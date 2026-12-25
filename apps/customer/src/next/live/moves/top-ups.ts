@@ -6,12 +6,13 @@
 import { div, mul } from '@intafaced/money-math';
 import type { AUTO_TOP_UP_GET } from '@intafaced/contracts/trade-auto-top-up-procedures';
 import type { z } from 'zod';
-import { add, compare, dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
-import { canonical, inMarket, type Acting } from '../../../features/trade/plain';
+import { add, dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
+import { canonical, type Acting } from '../../../features/trade/plain';
 import type { ApiResult } from '../../../shared/api';
-import type { Dec, Draft, Outcome, Preview, Problem, Refused, Reviewed, Short, TopUp, Underway } from '../../plug';
-import { cents, noAnswer, refusedAs, shown, type Refusal } from '../orders/words';
+import type { Dec, Draft, Outcome, Preview, Problem, Short, TopUp } from '../../plug';
+import { cents, refusedAs, shown, type Refusal } from '../orders/words';
 import { downTo, refusal, upTo } from './coin-figures';
+import { createRuleEngine, isRefusal, NOTHING, refused, sameAmount } from './rule-engine';
 
 type Asked = Extract<Draft, { do: 'top up' }>;
 type Terms = Exclude<Asked['set'], 'off'>;
@@ -20,8 +21,6 @@ export type TopUpView = Pick<Answer, 'position' | 'setting' | 'topUps'> & { read
 /** Where the exchange closes a trade by force. Null: it can't be told. */
 export type End = Dec | 'none' | null;
 
-const REVIEW_MS = 30_000;
-const TRIES = 4;
 /** The exchange counts margin in millionths of a dollar. */
 const MOST_PLACES = 6;
 
@@ -91,37 +90,32 @@ export function topUpOf({ setting, topUps }: Pick<TopUpView, 'setting' | 'topUps
   };
 }
 const sameTerms = (a: Terms | null, b: Terms | null): boolean =>
-  a === null || b === null ? a === b : ([a.at, a.each, a.most] as const).every((one, i) => same(one, [b.at, b.each, b.most][i]!));
-const same = (a: string, b: string): boolean => compare(dec(a) ?? ZERO, dec(b) ?? ZERO) === 0;
+  a === null || b === null ? a === b : ([a.at, a.each, a.most] as const).every((one, i) => sameAmount(one, [b.at, b.each, b.most][i]!));
 const places = (amount: string): number => canonical(amount).split('.')[1]?.length ?? 0;
-const isRefusal = (one: object): one is Refusal => 'refused' in one;
-const WALLET_FIRST = refusal('next.no_wallet', 'Connect the wallet you trade with first.');
 const money = (value: Scaled | string): string => `$${cents(typeof value === 'string' ? value : str(value))}`;
 /** A typed amount keeps every digit it has. */
 const typed = (value: string): string => (places(value) > 2 ? `$${shown(value)}` : money(value));
+const DONE: Outcome = { result: 'accepted', filled: '0', price: null, orders: [], protected: false };
+const unheard = (draft: Asked): Outcome => ({
+  result: 'unanswered',
+  words:
+    draft.set === 'off'
+      ? 'No answer yet, so it may still top this trade up. Look at its margin.'
+      : 'No answer yet, so don’t count on it. Look at the margin of this trade: it says whether it tops itself up.',
+});
 
 interface Judged {
   readonly problems: readonly Problem[];
   readonly terms: Terms | null;
-  readonly preview: Preview;
-  readonly words: string;
-}
-interface Made {
-  readonly owner: string;
-  readonly judged: Judged;
   /** What was switched on when it was reviewed. */
   readonly was: TopUp | null;
   readonly side: 'long' | 'short';
-  sending?: Promise<Outcome>;
+  readonly preview: Preview;
+  readonly words: string;
 }
 
 export function createTopUps(deps: TopUpsDeps) {
-  const { calls, acting, moved } = deps;
-  const locks = deps.locks ?? navigator.locks;
-  const pause = deps.pause ?? (() => new Promise<void>((go) => setTimeout(go, 900)));
-  const made = new WeakMap<Reviewed, Made>();
-  let names = 0;
-
+  const { calls } = deps;
   const isMine = (draft: Draft): draft is Asked => draft.do === 'top up';
 
   function judge(draft: Asked, now: TradeNow): Judged {
@@ -203,6 +197,8 @@ export function createTopUps(deps: TopUpsDeps) {
     return {
       problems,
       terms: terms && { at: canonical(terms.at), each: canonical(terms.each), most: canonical(terms.most) },
+      was: now.set,
+      side,
       words:
         terms === null
           ? `Nothing goes into your ${trade} by itself any more.${added > ZERO ? ` The ${money(added)} it added stay in the trade.` : ''}`
@@ -228,82 +224,19 @@ export function createTopUps(deps: TopUpsDeps) {
     };
   }
 
-  function preview(draft: Draft): Preview {
-    if (!isMine(draft)) return NOTHING;
-    const now = deps.glance(draft.market);
-    if (!('why' in now)) return judge(draft, now).preview;
-    return { ...NOTHING, problems: [{ field: 'market', words: now.why, weight: 'stops', ...(now.reading ? { reading: true } : {}) }] };
-  }
-
-  async function reviewNow(asked: Draft): Promise<Reviewed | Refused> {
-    const draft = structuredClone(asked);
-    if (!isMine(draft)) return refusal('next.failed', 'That went wrong. Nothing was sent.');
-    const { owner } = acting();
-    if (!owner) return WALLET_FIRST;
-    const now = await deps.fresh(owner, draft.market);
-    if (isRefusal(now)) return now;
-    const judged = judge(draft, now);
-    const first = judged.problems.find((one) => one.weight === 'stops');
-    if (first) return { ...refusal('next.no_top_up', first.words), ...(first.next ? { next: first.next } : {}) };
-    if (acting().owner !== owner) return refusal('next.other_wallet', 'Another wallet is connected now. Review it again.');
-    const reviewed = Object.freeze({
-      id: `${draft.market}-top-up-${Date.now().toString(36)}-${(names += 1)}`,
-      draft: Object.freeze(draft),
-      preview: judged.preview,
-      words: judged.words,
-      until: Date.now() + REVIEW_MS,
-    }) as Reviewed;
-    made.set(reviewed, { owner, judged, was: now.set, side: now.side });
-    return reviewed;
-  }
-
-  // ---------------------------------------------------------------- sending it
-
-  const refused = (why: Refusal): Outcome => ({ result: 'refused', code: why.refused, words: why.words });
-  /** Asked again until it is answered. Each of these questions means the same however often it arrives. */
-  async function answered(ask: () => Promise<ApiResult<TopUpView>>): Promise<ApiResult<TopUpView>> {
-    let last = await ask();
-    for (let tries = 1; tries < TRIES && noAnswer(last); tries += 1) {
-      await pause();
-      last = await ask();
-    }
-    return last;
-  }
-
-  function send(reviewed: Reviewed, underway?: Underway): Promise<Outcome> {
-    const mine = made.get(reviewed);
-    if (!mine) return Promise.resolve(refused(refusal('next.not_reviewed', 'Review this first. Nothing was sent.')));
-    if (!mine.sending) {
-      let left = false;
-      const leaves = () => {
-        left = true;
-        underway?.left();
-      };
-      mine.sending = sendOnce(reviewed, mine, leaves)
-        .catch((): Outcome => (left ? unheard(reviewed) : refused(refusal('next.failed', 'That went wrong before anything was sent.'))))
-        .finally(() => moved?.());
-    }
-    return mine.sending;
-  }
-  const marketOf = ({ draft }: Reviewed): string => (draft as Asked).market;
-  const unheard = (one: Reviewed): Outcome => ({
-    result: 'unanswered',
-    words:
-      (one.draft as Asked).set === 'off'
-        ? 'No answer yet, so it may still top this trade up. Look at its margin.'
-        : 'No answer yet, so don’t count on it. Look at the margin of this trade: it says whether it tops itself up.',
-  });
-  const DONE: Outcome = { result: 'accepted', filled: '0', price: null, orders: [], protected: false };
-
-  async function sendOnce(reviewed: Reviewed, { owner, judged, was, side }: Made, leaves: () => void): Promise<Outcome> {
-    const market = marketOf(reviewed);
-    const { terms } = judged;
-    return inMarket({ locks, owner, market, alone: true }, async (free): Promise<Outcome> => {
-      if (!free) return refused(refusal('next.busy', 'Something else is being sent in this market right now. Nothing was sent from here.'));
-      if (Date.now() >= reviewed.until)
-        return refused(refusal('next.review_old', 'This review is too old. Nothing was sent. Review it again.'));
-      if (acting().owner?.toLowerCase() !== owner.toLowerCase())
-        return refused(refusal('next.other_wallet', 'Another wallet is connected now. Nothing was sent. Review it again.'));
+  return createRuleEngine<Asked, TradeNow, Judged>({
+    deps,
+    isMine,
+    judge,
+    glanceField: 'market',
+    notMine: refusal('next.failed', 'That went wrong. Nothing was sent.'),
+    rejectCode: 'next.no_top_up',
+    idTag: 'top-up',
+    busyWords: () => 'Something else is being sent in this market right now. Nothing was sent from here.',
+    unheard,
+    async sendOnce({ draft, owner, judged, leaves, answered, askUncertain }) {
+      const { market } = draft;
+      const { terms, was, side } = judged;
       if (terms !== null) {
         // Another trade in this market is not the one that was looked at.
         const now = await deps.fresh(owner, market);
@@ -317,19 +250,14 @@ export function createTopUps(deps: TopUpsDeps) {
       }
       leaves();
       const ask = () => (terms === null ? calls().off(owner, market) : calls().set(owner, market, terms));
-      let doubt = false;
-      const last = await answered(async () => {
-        const one = await ask();
-        doubt ||= !one.ok && one.reason === 'uncertain';
-        return one;
-      });
+      const { last, doubt } = await askUncertain(ask);
       // A refusal of a later try proves nothing about the first one: what our service has written down decides.
       const now = last.ok || !doubt ? last : await answered(() => calls().get(owner, market));
-      if (!now.ok) return doubt ? unheard(reviewed) : refused(refusedAs(now));
+      if (!now.ok) return doubt ? unheard(draft) : refused(refusedAs(now));
       const set = topUpOf(now.data);
       if (!sameTerms(set, terms))
         return doubt
-          ? unheard(reviewed)
+          ? unheard(draft)
           : refused(refusal('next.no_top_up', 'Our service kept something else than you asked for. Look at the margin of this trade.'));
       if (terms !== null && !now.data.permission?.approved) {
         // Nobody would add anything: then nothing may say that it does.
@@ -338,31 +266,7 @@ export function createTopUps(deps: TopUpsDeps) {
         return refused(refusal('next.not_allowed', `${words} ${gone.ok ? 'Nothing is switched on.' : 'Until then nothing is added.'}`));
       }
       return DONE;
-    });
-  }
-
-  return {
-    isMine,
-    preview,
-    made: (reviewed: Reviewed): boolean => made.has(reviewed),
-    review: (draft: Draft): Promise<Reviewed | Refused> =>
-      reviewNow(draft).catch(() => refusal('next.failed', 'That went wrong. Nothing was sent.')),
-    send,
-  };
+    },
+  });
 }
-const NOTHING: Preview = {
-  problems: [],
-  size: null,
-  value: null,
-  margin: null,
-  price: null,
-  slippage: null,
-  worst: null,
-  fee: null,
-  liquidation: { before: null, after: null },
-  ifStop: null,
-  ifTarget: null,
-  before: { equity: null, free: null, marginUsed: null },
-  after: { equity: null, free: null, marginUsed: null },
-};
 export type TopUps = ReturnType<typeof createTopUps>;
