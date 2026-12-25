@@ -226,10 +226,10 @@ test('a new browser gets in, and a browser whose sign-in is gone signs in again'
   const { other } = run.read();
   await page.goto('/');
   await expectFront(page, 'next');
-  // An address of the app before this one says that its page isn't there yet.
+  // An address of the app before this one says that its page isn't part of the app.
   await page.goto('/status');
   await expectFront(page, 'next');
-  await expect(page.getByText('A page that says whether everything works isn’t in this app yet.')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('The page behind this link isn’t part of the app.')).toBeVisible({ timeout: 30_000 });
   // Help is the letter to Support: whoever isn't signed in stands at the door first, and it leads on to the letter.
   await page.goto('/help');
   await expectFront(page, 'next');
