@@ -3414,11 +3414,15 @@ export class UserVenueDoor {
     }
   }
 
-  private async assertStandsBeforeSending(row: StoredVenueAction, claim?: { readonly until: Date; cleared: boolean }): Promise<void> {
+  private async assertStandsBeforeSending(
+    row: StoredVenueAction,
+    claim?: { readonly until: Date; cleared: boolean },
+  ): Promise<VenueSubmitOutcome | null> {
     const { guard } = row;
-    if (!guard) return;
+    if (!guard) return null;
     try {
       await this.reviewed(async () => this.assertStands(guard, await this.venue(), { userId: row.userId, account: row.prepared.account }));
+      return null;
     } catch (error) {
       const recorded = await this.refuseUnsent(
         row,
@@ -3426,6 +3430,7 @@ export class UserVenueDoor {
         claim?.until,
       );
       if (claim && recorded.claimCleared === true) claim.cleared = true;
+      if (!recorded.recorded) return recorded.outcome;
       throw markedBeforeSending(error);
     }
   }
@@ -3715,15 +3720,17 @@ export class UserVenueDoor {
     const at = this.deps.now();
     const claimUntil = new Date(at.getTime() + SEND_CLAIM_MS);
     if (!(await this.deps.store.claimSend(principal.userId, actionKey, { at, until: claimUntil }))) return 'busy';
+    let claimCleared = false;
     try {
       const row = await this.deps.store.find(principal.userId, actionKey);
       if (!row) return 'absent';
       if (row.signature !== null) return 'signed';
       if (row.lastOutcome?.definite === true && !row.lastOutcome.accepted) return 'refused';
-      await this.refuseUnsent(row, 'withdrawn before it was signed and sent: nothing reached the venue');
-      return 'withdrawn';
+      const res = await this.refuseUnsent(row, 'withdrawn before it was signed and sent: nothing reached the venue', claimUntil);
+      if (res.claimCleared) claimCleared = true;
+      return res.recorded ? 'withdrawn' : 'busy';
     } finally {
-      await this.deps.store.releaseSend(principal.userId, actionKey, claimUntil);
+      if (!claimCleared) await this.deps.store.releaseSend(principal.userId, actionKey, claimUntil);
     }
   }
 
@@ -4107,7 +4114,12 @@ export class UserVenueDoor {
           heldClaim.until,
         );
         if (recorded.claimCleared === true) heldClaim.cleared = true;
-        return { actionKey: key, outcome: recorded.outcome, readBack: null, replayed: false };
+        return {
+          actionKey: key,
+          outcome: recorded.outcome,
+          readBack: readBackOfOutcome(loaded.prepared, recorded.outcome),
+          replayed: false,
+        };
       }
       return { ...(await this.send(principal, { key, row: loaded, signature, caller, claim: heldClaim })), replayed: false };
     } finally {
@@ -4126,6 +4138,7 @@ export class UserVenueDoor {
     },
   ): Promise<Omit<SubmitAnswer, 'replayed'>> {
     const { key, row, signature, caller, claim } = req;
+    const readBackOf = readBackOfOutcome;
     let signed = row;
     if (!row.signature) {
       await this.outlastRemoval(row.prepared);
@@ -4169,23 +4182,26 @@ export class UserVenueDoor {
       } catch (error) {
         // It was refused before it was signed, so nothing went out and its market is free. If this fails, the hold ends by itself.
         await this.abandon(principal, key).catch(() => undefined);
+        const now = await this.deps.store.find(principal.userId, key);
+        if (now?.signature) {
+          const outcome = now.lastOutcome ?? { definite: false, reason: 'already_submitted' };
+          return { actionKey: key, outcome, readBack: readBackOf(now.prepared, outcome) };
+        }
         throw markedBeforeSending(saidOnce(error));
       }
-      await this.assertStandsBeforeSending(signed, claim);
+      const withdrawn = withdrawnOutcome(signed);
+      if (withdrawn) return { actionKey: key, outcome: withdrawn, readBack: null };
+      if (!signed.signature) {
+        const outcome = signed.lastOutcome ?? { definite: false, reason: 'already_submitted' };
+        return { actionKey: key, outcome, readBack: readBackOf(signed.prepared, outcome) };
+      }
+      if (signed.lastOutcome?.definite) {
+        return { actionKey: key, outcome: signed.lastOutcome, readBack: null };
+      }
+      const stopped = await this.assertStandsBeforeSending(signed, claim);
+      if (stopped) return { actionKey: key, outcome: stopped, readBack: readBackOf(signed.prepared, stopped) };
     }
     const p = signed.prepared;
-    const readBackOf = (o: VenueSubmitOutcome): SubmitAnswer['readBack'] =>
-      o.definite
-        ? null
-        : p.intent.kind === 'place_orders'
-          ? { venueClientOrderIds: p.intent.orders.map((order) => venueClientOrderId(p.venueId, order.clientOrderKey)) }
-          : p.intent.kind === 'cancel_orders'
-            ? { venueClientOrderIds: p.intent.orders.map((order) => order.venueClientOrderId) }
-            : p.intent.kind === 'replace_order'
-              ? { venueClientOrderIds: [p.intent.venueClientOrderId, venueClientOrderId(p.venueId, p.intent.order.clientOrderKey)] }
-              : p.venueClientOrderId
-                ? { venueClientOrderId: p.venueClientOrderId }
-                : { nonce: p.nonce };
     if (row.signature && p.intent.kind === 'place_order' && p.venueClientOrderId) {
       const read = await this.orderState(principal.userId, signed);
       if (read.state === 'accepted') {
@@ -4202,20 +4218,20 @@ export class UserVenueDoor {
           : null;
     if (landed === 'venue_down') {
       const outcome: VenueSubmitOutcome = row.lastOutcome ?? { definite: false, reason: 'connection_lost' };
-      return { actionKey: key, outcome, readBack: readBackOf(outcome) };
+      return { actionKey: key, outcome, readBack: readBackOf(p, outcome) };
     }
     if (landed === 'exits_settling') {
       const outcome: VenueSubmitOutcome = row.lastOutcome ?? { definite: false, reason: 'already_submitted' };
-      return { actionKey: key, outcome, readBack: readBackOf(outcome) };
+      return { actionKey: key, outcome, readBack: readBackOf(p, outcome) };
     }
     if (landed) {
       const recorded = await this.deps.store.recordOutcome(principal.userId, key, landed, this.deps.now(), claim.until);
       if (recorded.claimCleared === true) claim.cleared = true;
-      return { actionKey: key, outcome: recorded.outcome, readBack: readBackOf(recorded.outcome) };
+      return { actionKey: key, outcome: recorded.outcome, readBack: readBackOf(p, recorded.outcome) };
     }
     if (row.signature && (expired(p, this.deps.now().getTime()) || !(await this.stillStands(signed)))) {
       const outcome = (await this.deps.store.find(principal.userId, key))?.lastOutcome ?? { definite: false, reason: 'connection_lost' };
-      return { actionKey: key, outcome, readBack: readBackOf(outcome) };
+      return { actionKey: key, outcome, readBack: readBackOf(p, outcome) };
     }
     let answered: VenueSubmitOutcome;
     try {
@@ -4223,7 +4239,7 @@ export class UserVenueDoor {
       // Bytes sent before are not sent again into a route that closed since. No refusal: the first send may have gone through.
       if (row.signature && (await this.withdrawalRouteRefusal(venue, p.account, p.intent)) !== null) {
         const outcome: VenueSubmitOutcome = row.lastOutcome ?? { definite: false, reason: 'already_submitted' };
-        return { actionKey: key, outcome, readBack: readBackOf(outcome) };
+        return { actionKey: key, outcome, readBack: readBackOf(p, outcome) };
       }
       const sent = signed.signature as VenueSignature;
       const removes = await this.removesAgent(venue, signed.prepared);
@@ -4232,7 +4248,7 @@ export class UserVenueDoor {
       const down = error instanceof VenueRefusalError && error.refusal.code === 'venue_down';
       if (down && row.signature) {
         const outcome: VenueSubmitOutcome = row.lastOutcome ?? { definite: false, reason: 'connection_lost' };
-        return { actionKey: key, outcome, readBack: readBackOf(outcome) };
+        return { actionKey: key, outcome, readBack: readBackOf(p, outcome) };
       }
       throw error;
     }
@@ -4245,7 +4261,7 @@ export class UserVenueDoor {
     }
     const recorded = await this.deps.store.recordOutcome(principal.userId, key, answered, this.deps.now(), claim.until);
     if (recorded.claimCleared === true) claim.cleared = true;
-    return { actionKey: key, outcome: recorded.outcome, readBack: readBackOf(recorded.outcome) };
+    return { actionKey: key, outcome: recorded.outcome, readBack: readBackOf(p, recorded.outcome) };
   }
 
   private async replacementOnVenue(
@@ -4906,8 +4922,9 @@ export class UserVenueDoor {
     if (expiresAtMs === undefined || !(await this.cannotLand(row.prepared, at))) return null;
     const claimUntil = new Date(at.getTime() + SEND_CLAIM_MS);
     if (!(await this.deps.store.claimSend(userId, row.businessKey, { at, until: claimUntil }))) return null;
+    let claimCleared = false;
     try {
-      const { outcome } = await this.deps.store.recordOutcome(
+      const recorded = await this.deps.store.recordOutcome(
         userId,
         row.businessKey,
         {
@@ -4923,12 +4940,28 @@ export class UserVenueDoor {
           asOf: at,
         },
         at,
+        claimUntil,
       );
-      return outcome.definite && !outcome.accepted ? outcome : null;
+      if (recorded.claimCleared) claimCleared = true;
+      return recorded.outcome.definite && !recorded.outcome.accepted ? recorded.outcome : null;
     } finally {
-      await this.deps.store.releaseSend(userId, row.businessKey, claimUntil);
+      if (!claimCleared) await this.deps.store.releaseSend(userId, row.businessKey, claimUntil);
     }
   }
+}
+
+function readBackOfOutcome(p: PreparedVenueAction, o: VenueSubmitOutcome): SubmitAnswer['readBack'] {
+  if (o.definite) return null;
+  if (p.intent.kind === 'place_orders') {
+    return { venueClientOrderIds: p.intent.orders.map((order) => venueClientOrderId(p.venueId, order.clientOrderKey)) };
+  }
+  if (p.intent.kind === 'cancel_orders') {
+    return { venueClientOrderIds: p.intent.orders.map((order) => order.venueClientOrderId) };
+  }
+  if (p.intent.kind === 'replace_order') {
+    return { venueClientOrderIds: [p.intent.venueClientOrderId, venueClientOrderId(p.venueId, p.intent.order.clientOrderKey)] };
+  }
+  return p.venueClientOrderId ? { venueClientOrderId: p.venueClientOrderId } : { nonce: p.nonce };
 }
 
 interface PastPricesAsk {
