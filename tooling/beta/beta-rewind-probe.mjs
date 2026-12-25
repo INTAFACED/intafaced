@@ -284,13 +284,21 @@ export const REWIND_PROBE_SCRIPT = `(() => {
     return Object.assign({}, init || {}, { headers });
   };
 
+  const failureName = (err) => {
+    try {
+      const name = err && err.name;
+      if (['AbortError', 'TimeoutError', 'NetworkError', 'TypeError', 'RangeError', 'SyntaxError'].includes(name)) return name;
+    } catch {}
+    return 'Error';
+  };
+
   const wrapResponse = (res, meta) => {
     if (!res || typeof res !== 'object') return res;
     let bodyDone = false;
-    const markBody = () => {
+    const markBody = (error) => {
       if (bodyDone || !active) return;
       bodyDone = true;
-      push({ kind: 'http.body', rid: meta.rid, status: meta.status, ok: meta.ok });
+      push({ kind: 'http.body', rid: meta.rid, status: meta.status, ok: !error && meta.ok, ...(error ? { error, errorMessage: '' } : {}) });
     };
     for (const method of ['text', 'json', 'arrayBuffer', 'blob']) {
       const orig = typeof res[method] === 'function' ? res[method] : null;
@@ -301,7 +309,7 @@ export const REWIND_PROBE_SCRIPT = `(() => {
           writable: true,
           value: function wrappedRead() {
             const p = orig.apply(this, arguments);
-            if (p && typeof p.then === 'function') p.then(markBody, () => {});
+            if (p && typeof p.then === 'function') p.then(() => markBody(), (err) => markBody(failureName(err)));
             return p;
           },
         });
@@ -369,18 +377,21 @@ export const REWIND_PROBE_SCRIPT = `(() => {
             const status = typeof res.status === 'number' ? res.status : 0;
             const ok = Boolean(res.ok);
             let contentType = '';
+            let headers;
             try {
               contentType = String(res.headers && res.headers.get ? res.headers.get('content-type') || '' : '')
                 .split(';')[0]
                 .trim()
                 .slice(0, 80);
+              const delay = res.headers.get('retry-after');
+              if (typeof delay === 'string' && /^[0-9]{1,5}$/.test(delay)) headers = { 'retry-after': delay };
             } catch {}
-            push({ kind: 'http.headers', rid, status, ok, contentType });
+            push({ kind: 'http.headers', rid, status, ok, contentType, headers });
             wrapResponse(res, { rid, status, ok });
           },
           (err) => {
             if (!active) return;
-            push({ kind: 'http.error', rid, error: String((err && err.name) || 'Error').slice(0, 80) });
+            push({ kind: 'http.error', rid, error: failureName(err) });
           },
         );
       }
@@ -645,11 +656,30 @@ export const REWIND_PROBE_SCRIPT = `(() => {
           downMs: nowPerf(),
           x: typeof e.clientX === 'number' ? e.clientX : 0,
           y: typeof e.clientY === 'number' ? e.clientY : 0,
+          peakDx: 0,
+          peakDy: 0,
+          peakSquared: 0,
           target: describeTarget(e.target, e),
         });
       },
       passiveCapture,
     );
+
+    // A hold can leave the button and return before release. Keep just the farthest point.
+    const trackMove = (rec, dx, dy) => {
+      const squared = dx * dx + dy * dy;
+      if (squared > rec.peakSquared) {
+        rec.peakSquared = squared;
+        rec.peakDx = dx;
+        rec.peakDy = dy;
+        rec.peakAtMs = nowPerf();
+      }
+    };
+    window.addEventListener('pointermove', (e) => {
+      if (!active || !pointers.size) return;
+      const rec = pointers.get(e.pointerId);
+      if (rec) trackMove(rec, e.clientX - rec.x, e.clientY - rec.y);
+    }, passiveCapture);
 
     const endPointer = (e, cancelled) => {
       if (!active) return;
@@ -668,11 +698,16 @@ export const REWIND_PROBE_SCRIPT = `(() => {
       const durationMs = Math.max(0, upMs - rec.downMs);
       const dx = (typeof e.clientX === 'number' ? e.clientX : rec.x) - rec.x;
       const dy = (typeof e.clientY === 'number' ? e.clientY : rec.y) - rec.y;
-      const movedPx = Math.round(Math.hypot(dx, dy));
+      trackMove(rec, dx, dy);
+      const movedPx = Math.round(Math.sqrt(rec.peakSquared));
       if (!cancelled && durationMs < HOLD_THRESHOLD_MS) {
         push({ kind: 'ui.press', target, durationMs, movedPx });
       } else {
-        push({ kind: 'ui.hold', target, downMs: rec.downMs, upMs, durationMs, cancelled, movedPx });
+        push({
+          kind: 'ui.hold', target, downMs: rec.downMs, upMs, durationMs, cancelled, movedPx,
+          peakDx: rec.peakDx, peakDy: rec.peakDy, peakAtMs: Math.min(rec.peakAtMs ?? upMs, upMs),
+          endDx: dx, endDy: dy,
+        });
       }
       scheduleDelayedBelief();
     };

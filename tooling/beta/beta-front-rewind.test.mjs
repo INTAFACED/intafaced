@@ -11,7 +11,7 @@ import { OWN_CODE_PATH, appRequestHeaders, frontApp, viewerToken } from './beta-
 import { archiveServedBuild, betaPaths, frontFingerprint, serveMailbox, syncFront } from './beta-host.mjs';
 import { purgeRevokedRewindTapes } from './beta-invited.mjs';
 import { REWIND_INGEST_PATH, REWIND_PROBE_HASH, REWIND_PROBE_PATH, REWIND_PROBE_SCRIPT, withRewindProbe } from './beta-rewind-probe.mjs';
-import { REDACTED, actorHash, scrubEvent } from './beta-rewind-scrub.mjs';
+import { REDACTED, actorHash, scrubEvent, scrubHttpExchange } from './beta-rewind-scrub.mjs';
 import { LIVE_REWIND_DIR, RETENTION_MS, RewindStore, rewindOptedIn } from './beta-rewind-store.mjs';
 
 const PUBLIC_WALLET_ADDR = '0x71C7656EC7ab88b098defB751B7401B5f6d8976F';
@@ -362,6 +362,11 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
     return res;
   };
 
+  const privateDetail = randomBytes(12).toString('hex');
+  const timeout = Object.assign(new Error(privateDetail), { name: 'TimeoutError' });
+  const rejectedRead = Promise.reject(timeout);
+  rejectedRead.catch(() => {});
+
   const sandbox = {
     console,
     URL,
@@ -443,6 +448,13 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
         return Promise.resolve({ ok: true, status: 204 });
       }
       origFetchCalls.push({ input, init });
+      if (input.endsWith('/slow')) {
+        const response = fakeResponse({});
+        response.headers.set('retry-after', '30');
+        response.headers.set('x-private', privateDetail);
+        response.text = () => rejectedRead;
+        return Promise.resolve(response);
+      }
       return Promise.resolve(fakeResponse({ positions: [] }));
     },
     WebSocket: FakeWebSocket,
@@ -479,6 +491,12 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   assert.equal(origFetchCalls[1].init, undefined);
   assert.equal(origFetchCalls[2].init, undefined);
 
+  const slow = await sandbox.fetch('/api/v1/slow');
+  const slowRid = origFetchCalls[3].init.headers.get('x-beta-rid');
+  const read = slow.text();
+  assert.equal(read, rejectedRead);
+  await assert.rejects(read, (err) => err === timeout);
+
   // Wrapped WebSocket records allowlisted ws.in/ws.out and strips auth tokens.
   const ws = new sandbox.WebSocket('wss://beta.intafaced.com/ws?token=secret_query');
   wsInstance.emit('open', {});
@@ -500,6 +518,15 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   for (const fn of winListeners.pointerdown) fn({ pointerId: 2, clientX: 10, clientY: 20, target: btn });
   perfNow += 320;
   for (const fn of winListeners.pointerup) fn({ pointerId: 2, clientX: 14, clientY: 23, target: btn });
+
+  const down = perfNow;
+  for (const fn of winListeners.pointerdown) fn({ pointerId: 3, clientX: 10, clientY: 20, target: btn });
+  perfNow += 100;
+  for (const fn of winListeners.pointermove) fn({ pointerId: 3, clientX: 65, clientY: 20 });
+  perfNow += 50;
+  for (const fn of winListeners.pointermove) fn({ pointerId: 3, clientX: 10, clientY: 20 });
+  perfNow += 580;
+  for (const fn of winListeners.pointerup) fn({ pointerId: 3, clientX: 10, clientY: 20, target: btn });
 
   // Input redaction on password vs numeric trade size.
   const pwdInput = {
@@ -538,6 +565,17 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   assert.ok(evs.some((e) => e.kind === 'http.start' && e.rid === sentRid && e.query.symbol === 'BTC-PERP' && !('token' in e.query)));
   assert.ok(evs.some((e) => e.kind === 'http.headers' && e.rid === sentRid && e.status === 200));
   assert.ok(evs.some((e) => e.kind === 'http.body' && e.rid === sentRid));
+  const retry = evs.find((e) => e.kind === 'http.headers' && e.rid === slowRid);
+  assert.deepEqual(retry.headers, { 'retry-after': '30' });
+  assert.equal(JSON.stringify(flushes).includes(privateDetail), false);
+  const rejected = evs.filter((e) => e.kind === 'http.body' && e.rid === slowRid);
+  assert.equal(rejected.length, 1);
+  assert.equal(rejected[0].error, 'TimeoutError');
+  assert.equal(rejected[0].ok, false);
+  assert.equal(rejected[0].errorMessage, '');
+  const unsafeHeaders = { ...retry, headers: { 'retry-after': '123456', 'x-private': privateDetail } };
+  assert.equal(scrubEvent(unsafeHeaders).headers, undefined);
+  assert.deepEqual(scrubEvent(retry).headers, retry.headers);
   assert.ok(evs.some((e) => e.kind === 'ws.open' && e.path === '/ws'));
   const wsOut = evs.filter((e) => e.kind === 'ws.out');
   assert.equal(wsOut.length, 1);
@@ -547,6 +585,8 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   assert.equal(wsIn[0].frame.email, undefined);
   assert.ok(evs.some((e) => e.kind === 'ui.press' && e.durationMs === 50 && e.target.label === 'Close position'));
   assert.ok(evs.some((e) => e.kind === 'ui.hold' && e.durationMs === 320 && e.cancelled === false));
+  const drag = evs.find((e) => e.kind === 'ui.hold' && e.durationMs === 730);
+  assert.deepEqual([drag.peakDx, drag.peakDy, drag.peakAtMs, drag.endDx, drag.endDy, drag.movedPx], [55, 0, down + 100, 0, 0, 55]);
   const inputs = evs.filter((e) => e.kind === 'ui.input');
   assert.equal(inputs[0].redacted, true);
   assert.equal(inputs[0].length, 'SensitiveValue123'.length);
@@ -590,6 +630,27 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   dclCb();
   noMarkerBox._flush?.();
   assert.equal(noMarkerFlushes.length, 0, 'missing test marker stops recording and never flushes');
+});
+
+// Catches: losing a partial notification outage or copying the alert details while recording it.
+test('only notification batch status and counts survive, including the partial failure of one read', () => {
+  const detail = randomBytes(16).toString('hex');
+  const resBody = [
+    { result: { data: { items: [{ id: detail }, { title: detail }], recipient: detail } } },
+    { error: { message: detail, data: { httpStatus: 503, path: detail } } },
+  ];
+  const projected = [{ result: { data: { items: [{}, {}] } } }, { error: { data: { httpStatus: 503 } } }];
+  for (const names of ['alerts.list,inbox.unreadCount', 'notify.alerts,notify.unreadCount']) {
+    const path = '/api/notify/trpc/' + names;
+    const rawUrl = path + '?batch=1&input=' + detail;
+    const exchange = scrubHttpExchange({ method: 'GET', rawUrl, resBody });
+    assert.deepEqual(exchange.resBody, projected);
+    assert.equal(JSON.stringify(exchange).includes(detail), false);
+    assert.equal(scrubHttpExchange({ method: 'GET', rawUrl: path, resBody }).mode, 'meta_only');
+    assert.equal(scrubHttpExchange({ method: 'GET', rawUrl, resBody: [resBody[0]] }).resBody, null);
+  }
+  const unknown = '/api/notify/trpc/notify.alerts,notify.unknown?batch=1';
+  assert.equal(scrubHttpExchange({ method: 'GET', rawUrl: unknown, resBody }).mode, 'meta_only');
 });
 
 // Catches: x-beta-rid leaking to upstream, cross-viewer rid/session spoofing poisoning another viewer's tape, or any planted secret surviving end-to-end Brotli/gzip HTTP tap + event ingest (project-state#5648).
