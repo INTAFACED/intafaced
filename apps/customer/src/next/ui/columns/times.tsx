@@ -70,11 +70,11 @@ export class Times {
   private key = '';
   private worth = new Map<string, number | null>();
   private ready = false;
-  private readonly offLine: () => void;
-  constructor(plug: Plug) {
+  private offLine: (() => void) | null = null;
+  constructor(plug: Plug, startOpen = true) {
     this.plug = plug;
     this.line.span = 'month';
-    this.engine = new Engine(plug, this.line, 'home', 'Columns');
+    this.engine = new Engine(plug, this.line, 'Columns', startOpen);
     this.engine.thenSays = 'This is how things stood. What you bought later wasn’t there yet.';
     this.engine.drawn.add(() => {
       this.at = this.line.moment;
@@ -84,10 +84,18 @@ export class Times {
       if (this.ready) this.follow();
       for (const f of this.all) f();
     });
+    if (startOpen) this.attachLine();
+  }
+  private attachLine(): void {
+    if (this.offLine) return;
     // Wait to subscribe to per-asset historical candles until the user actually scrubs or projects the timeline.
     this.offLine = this.line.watch(() => {
       if (this.line.moment.is !== 'now') this.wake();
     });
+  }
+  open(): void {
+    this.attachLine();
+    this.engine.open();
   }
   wake = (): void => {
     if (!this.ready) {
@@ -96,7 +104,8 @@ export class Times {
     }
   };
   close(): void {
-    this.offLine();
+    this.offLine?.();
+    this.offLine = null;
     this.engine.close();
   }
   watch = (f: () => void): (() => void) => {
@@ -127,14 +136,8 @@ export class Times {
     const n = this.engine.now,
       asset = (s: string) => known(this.plug.daily?.asset(s).read()) ?? null,
       rows: Row[] = [];
-    for (const m of n.positions.keys()) {
-      const a = asset(m);
-      rows.push({ id: `trade:${m}`, kind: 'trade', market: m, asset: a, symbol: a?.symbol ?? m, name: '', share: false });
-    }
-    for (const s of n.coins.keys()) {
-      const a = asset(s);
-      rows.push({ id: `coin:${s}`, kind: 'coin', market: a?.main ?? null, asset: a, symbol: s, name: '', share: false });
-    }
+    for (const m of n.positions.keys()) rows.push({ id: `trade:${m}`, market: m });
+    for (const s of n.coins.keys()) rows.push({ id: `coin:${s}`, market: asset(s)?.main ?? null });
     const key = rows.map((r) => r.id + r.market).join();
     if (key === this.key) return;
     this.key = key;
@@ -328,7 +331,7 @@ export class Times {
   /** How far its price has come since then, or would go. */
   went(asset: string): number | null {
     const m = this.at;
-    if (m.is === 'if') return m.move;
+    if (m.is === 'if') return !m.only || m.only.symbol === asset ? m.move : 0;
     const b = this.back(`coin:${asset}`);
     return b ? 1 / b - 1 : null;
   }
@@ -421,7 +424,7 @@ export class Times {
   /** Which moment it is, in words. */
   word(): string {
     const m = this.at;
-    return m.is === 'then' ? stamp(m.t, this.line.span) : m.is === 'if' ? moveWord(m.move) : '';
+    return m.is === 'then' ? stamp(m.t, this.line.span) : m.is === 'if' ? moveWord(m.move, m.only?.symbol) : '';
   }
 }
 
@@ -524,20 +527,14 @@ export function Stretch({ high }: { high: number }): JSX.Element {
     parts = useRef<HeadParts | null>(null),
     down = useRef<{ x: number; moved: boolean } | null>(null);
   useLayoutEffect(() => {
-    // The heads of the columns say the sum and the change, so here those have no place of their own.
-    const no = (): HTMLElement => document.createElement('i'),
-      p = {
-        total: no(),
-        when: no(),
-        change: no(),
-        split: no(),
-        words: words.current!,
-        canvas: canvas.current!,
-        axis: axis.current!,
-        tag: tag.current!,
-        rule: rule.current!,
-        veil: veil.current!,
-      };
+    const p = {
+      words: words.current!,
+      canvas: canvas.current!,
+      axis: axis.current!,
+      tag: tag.current!,
+      rule: rule.current!,
+      veil: veil.current!,
+    };
     parts.current = p;
     return t.show(p);
   }, [t]);

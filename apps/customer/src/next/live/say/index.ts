@@ -2,14 +2,15 @@
 import { dec, times, ZERO } from '../../../data/decimal';
 import { isOld } from '../../base/old';
 import { unreadOf } from '../../base/total';
-import type { Account, Exit, Holding, Known, Live, MarketId, Market, Plug, Position, Quote, Said } from '../../plug';
+import type { Account, Exit, Holding, Known, Live, MarketId, Market, Plug, Position, Quote, Said, Trade } from '../../plug';
 import type { Gap } from '../../plug/money';
 import { say } from './reader';
 import { ONE, type Look, type Mine } from './seen';
 
 type Held = Pick<Position, 'market' | 'side' | 'size' | 'entry' | 'leverage' | 'marginMode' | 'margin'> & {
-  readonly [role in 'stop' | 'target']: Pick<Exit, 'trigger'> | null;
-};
+  readonly profit?: Position['profit'];
+} & { readonly [role in 'stop' | 'target']: Pick<Exit, 'trigger'> | null };
+type Closed = Pick<Trade, 'market' | 'side' | 'size' | 'entry' | 'openedAt' | 'closedAt' | 'said'>;
 /** What a line is read against: the contract's own answers, and of each only what the reader needs. */
 export interface SayDeps {
   readonly markets: Live<readonly Market[]>;
@@ -21,6 +22,8 @@ export interface SayDeps {
   /** What of their money couldn't be read. The list of coins is there without it, and then says nothing about what lies in trading. */
   readonly gaps?: Live<readonly Gap[]>;
   readonly watchlist: Live<readonly MarketId[]>;
+  /** Recent closed trades, newest first, for "same as yesterday" / "repeat my last trade". */
+  readonly trades?: Live<readonly Closed[]>;
   /** The leverage and margin a new trade there would use. Null: not read yet. */
   readonly setting: (id: MarketId) => { readonly leverageBps: number; readonly marginMode: 'cross' | 'isolated' } | null;
   /** What the last trade sized by its risk could lose. */
@@ -32,10 +35,54 @@ export interface SayDeps {
 
 const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
 
+const TRADES_SETTLE_KEEP_MS = 15_000;
+const TRADES_WAIT_MS = 30_000;
+const tradeReaders = new WeakMap<Live<readonly Closed[]>, () => void>();
+
+/** Start reading a lazy `trades` store once on demand, lingering briefly once settled so a retry finds it warm. */
+function tradesReader(trades: SayDeps['trades']): (() => void) | undefined {
+  if (!trades) return undefined;
+  const existing = tradeReaders.get(trades);
+  if (existing) return existing;
+  let stop: (() => void) | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const release = () => {
+    clearTimeout(timer);
+    timer = undefined;
+    stop?.();
+    stop = null;
+  };
+  const schedule = (ms: number) => {
+    clearTimeout(timer);
+    timer = setTimeout(release, ms);
+    const handle: unknown = timer;
+    if (typeof handle === 'object' && handle !== null && 'unref' in handle && typeof (handle as { unref?: unknown }).unref === 'function') {
+      (handle as { unref: () => void }).unref();
+    }
+  };
+  const start = () => {
+    const now = trades.read();
+    if (now.is === 'known' || now.is === 'old') return;
+    if (!stop) {
+      stop = trades.watch(() => {
+        const next = trades.read();
+        if (next.is === 'known' || next.is === 'old' || next.is === 'unknown') schedule(TRADES_SETTLE_KEEP_MS);
+      });
+    }
+    const after = trades.read();
+    schedule(after.is === 'known' || after.is === 'old' || after.is === 'unknown' ? TRADES_SETTLE_KEEP_MS : TRADES_WAIT_MS);
+  };
+  tradeReaders.set(trades, start);
+  return start;
+}
+
 /** The account as the reader sees it. Without a wallet it is empty, and a line can still be read. */
 function mineOf(deps: SayDeps, all: readonly Market[]): Mine {
   const read = <T>(one: Live<T>): T | null => valueOf(one.read());
   const [positions, holdings, account] = [read(deps.positions), read(deps.holdings), read(deps.account)];
+  const tradesKnown = deps.trades?.read();
+  const pastTrades = tradesKnown ? valueOf(tradesKnown) : null;
+  const tradesWhy = tradesKnown?.is === 'unknown' ? tradesKnown.why : undefined;
   const guard = (one: { trigger: string } | null) => {
     const price = dec(one?.trigger ?? null);
     return price === null ? null : { price };
@@ -43,11 +90,13 @@ function mineOf(deps: SayDeps, all: readonly Market[]): Mine {
   return {
     pos: (positions ?? []).map((one) => {
       const size = dec(one.size) ?? ZERO;
+      const profit = dec(one.profit ?? null);
       return {
         market: one.market,
         dir: one.side === 'long' ? 1 : -1,
         size,
         cost: times(size, dec(one.entry) ?? ZERO),
+        ...(profit !== null ? { profit } : {}),
         lev: dec(one.leverage) ?? ONE,
         iso: one.marginMode === 'isolated' ? dec(one.margin) : null,
         stop: guard(one.stop),
@@ -70,6 +119,20 @@ function mineOf(deps: SayDeps, all: readonly Market[]): Mine {
     },
     lastRisk: dec(deps.lastRisk()),
     money: account && { equity: dec(account.equity) ?? ZERO, free: dec(account.free) ?? ZERO },
+    ...(tradesWhy ? { tradesWhy } : {}),
+    ...(pastTrades
+      ? {
+          trades: pastTrades.map((t) => ({
+            market: t.market,
+            dir: t.side === 'long' ? (1 as const) : (-1 as const),
+            size: dec(t.size) ?? ZERO,
+            entry: dec(t.entry) ?? ZERO,
+            openedAt: t.openedAt,
+            closedAt: t.closedAt,
+            stop: dec(t.said?.stop ?? null),
+          })),
+        }
+      : {}),
   };
 }
 
@@ -79,12 +142,14 @@ export function seenNow(deps: SayDeps): { readonly mine: Mine; readonly look: Lo
   if (all.length === 0) return null;
   const quotes = valueOf(deps.quotes.read()) ?? {};
   const by = new Map(all.map((one) => [one.id, one]));
+  const readTrades = tradesReader(deps.trades);
   const look: Look = {
     market: (id) => by.get(id) ?? null,
     mark: (id) => dec(quotes[id]?.mark ?? null),
     best: (id) => ({ bid: dec(quotes[id]?.bid ?? null), ask: dec(quotes[id]?.ask ?? null) }),
     ...(deps.preview ? { preview: deps.preview } : {}),
     ...(deps.reads ? { reads: deps.reads } : {}),
+    ...(readTrades ? { readTrades } : {}),
   };
   return { mine: mineOf(deps, all), look, all };
 }

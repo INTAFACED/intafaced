@@ -59,6 +59,8 @@ interface From {
   readonly ended: readonly Ended[];
   readonly untold: readonly Untold[];
   readonly rows: readonly Row[];
+  /** A list didn't answer that isn't about trades, and a fee can stand in it. */
+  readonly silent: boolean;
   /** From here on nothing is missing: no fill and no funding. Null: it holds from the first trade on. */
   readonly start: Time | null;
   /** Trades that aren't among these, so none of these is "the best one" and none "the most". */
@@ -95,7 +97,13 @@ export async function workedOut(from: From, stop: () => boolean): Promise<Made |
       const one = kind(past);
       if (one) found.push(one);
     }
-  const weeks: Weeks = { facts: past.facts, untold: from.untold, rows: from.rows, from: from.left ? Infinity : (start ?? 0) };
+  const weeks: Weeks = {
+    facts: past.facts,
+    untold: from.untold,
+    rows: from.rows,
+    silent: from.silent,
+    from: from.left ? Infinity : (start ?? 0),
+  };
   return { from, weeks, habits: ordered(found, past) };
 }
 /** Beside everything else. What was made last stays until the new one is there, and only for the same person. */
@@ -138,7 +146,7 @@ export function beforeOf(now: Known<CopyNow> | null): Before {
 }
 const here = (before: Before): CopiedPast | null => (before !== null && before !== 'loading' && before.state === 'here' ? before : null);
 
-interface Listed extends Pick<From, 'whose' | 'ended' | 'untold' | 'rows'> {
+interface Listed extends Pick<From, 'whose' | 'ended' | 'untold' | 'rows' | 'silent'> {
   /** The exchange lists no older fill than those that were read, though there were some. */
   readonly cut: boolean;
   readonly came: CopiedPast | null;

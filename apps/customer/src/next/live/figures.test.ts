@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { add, dec, str } from '../../data/decimal';
 import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
 import { hurtFixture, stopOrder, waitingOrder } from '../../features/trade/risk/__fixtures__/hurt-fixture';
-import { tradeEventOf } from './account';
+import { orderOf, tradeEventOf } from './account';
+import { firedOf } from './orders/guards';
+import { waitingSize } from '../base/distance';
 import { whatIf } from './act';
 import { coinPrice, dayMove, exitTold, slippageBps, standsAt } from './figures';
 import type { SoFar } from './orders/so-far';
@@ -451,4 +453,21 @@ it('counts the day of a price from where it began to that very price', () => {
   expect([dayMove(row, '49820'), dayMove(row, '48880'), dayMove(row, '46530')]).toEqual(['0.06', '0.04', '-0.01']);
   expect(dayMove({ open: null, changePct: '0.057' }, '49820')).toBe('0.057');
   expect([dayMove({}, '49820'), dayMove(undefined, '49820')]).toEqual([null, null]);
+});
+
+// Catches: a smaller closing order counted as a trade while its remaining quantity and the triggered stop are both still known.
+it('knows the remainder of a reduced order even when its trades are unavailable', () => {
+  const stop = stopOrder('ETH-PERP', 'sell', '1500', '0.0089');
+  const order = {
+    ...stop,
+    amount: '0.0127',
+    filled: '0.0038',
+    fillUnverified: true,
+    status: 'partially_filled',
+    trigger: { ...stop.trigger!, state: 'triggered' },
+  } as const;
+  const shown = orderOf(order, 0);
+  expect(shown.filled).toEqual({ remaining: '0.0089' });
+  expect(waitingSize(shown)).toBe('0.0089');
+  expect(firedOf({ symbol: stop.symbol, side: 'long', size: '0.02' }, [order])).toMatchObject({ left: '0.0089', done: null });
 });

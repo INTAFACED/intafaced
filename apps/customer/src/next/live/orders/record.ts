@@ -4,7 +4,7 @@ import { ratio, sumOf } from '../../../data/decimal';
 import type { VenueFill } from '../../../features/trade/plain';
 import type { Dec, Order, OrderRecord, Past } from '../../plug';
 import { isDollar } from '../money/past';
-import { feeForNext } from '../trades-of';
+import { feeForNext, groupRows } from '../trades-of';
 import { add, dec, str, sub, times, ZERO, type Scaled } from './amounts';
 import { endedBy } from './words';
 
@@ -21,11 +21,17 @@ export const endOf = ({ order, ended, words }: Past): Listed => {
   const why = ended === 'filled' ? null : endedBy(words);
   return { order, state: ended, ...(why ? { why } : {}) };
 };
-type Rest = Pick<OrderRecord, 'asked' | 'state' | 'why'>;
+type Rest = Pick<OrderRecord, 'asked' | 'state' | 'why' | 'remaining'>;
 const restOf = (one: Listed | undefined): Rest => {
   if (!one) return {};
   const { kind, size: of, price, trigger, closesOnly, at } = one.order;
-  return { asked: { kind, size: of, price, trigger, closesOnly, at }, state: one.state, ...(one.why ? { why: one.why } : {}) };
+  const remaining = one.state === 'waits' && typeof one.order.filled !== 'string' ? one.order.filled : {};
+  return {
+    ...remaining,
+    asked: { kind, size: of, price, trigger, closesOnly, at },
+    state: one.state,
+    ...(one.why ? { why: one.why } : {}),
+  };
 };
 const size = (value: Scaled): Scaled => (value < ZERO ? -value : value);
 
@@ -121,31 +127,21 @@ const unfilled = (listed: Listed): OrderRecord => {
 
 /** What somebody did on one day, order by order: the parts of each, the oldest first. One without an id of its own stands alone. */
 export function byOrder(fills: readonly VenueFill[]): readonly [VenueFill, ...VenueFill[]][] {
-  const by = new Map<string, [VenueFill, ...VenueFill[]]>();
-  for (const one of fills) {
-    const key = one.venueClientOrderId ? `${one.venueClientOrderId} ${new Date(one.filledAt).toDateString()}` : one.fillId;
-    const parts = by.get(key);
-    if (parts) parts.push(one);
-    else by.set(key, [one]);
-  }
+  const by = groupRows(fills, (one) =>
+    one.venueClientOrderId ? `${one.venueClientOrderId} ${new Date(one.filledAt).toDateString()}` : one.fillId,
+  );
   for (const parts of by.values()) parts.sort((a, b) => Date.parse(a.filledAt) - Date.parse(b.filledAt));
   return [...by.values()];
 }
 
 /** The newest first. An order whose fills can't be read whole is left out: a part of a sum is no sum. */
 export function recordsOf(fills: readonly VenueFill[], listed: readonly Listed[], wholeOf: WholeOf): OrderRecord[] {
-  const by = new Map<string, VenueFill[]>();
-  for (const one of fills) {
-    const id = one.venueClientOrderId ?? `fill:${one.fillId}`;
-    const known = by.get(id);
-    if (known) known.push(one);
-    else by.set(id, [one]);
-  }
+  const by = groupRows(fills, (one) => one.venueClientOrderId ?? `fill:${one.fillId}`);
   const lists = new Map(listed.map((one) => [one.order.id, one]));
   const filled = [...by].flatMap(([id, parts]) => recordOf(parts, id, wholeOf, restOf(lists.get(id))) ?? []);
   // One that the exchange calls filled, and whose fills aren't read, says nothing yet.
   const none = [...lists.values()].filter(
-    (one) => !by.has(one.order.id) && (dec(one.order.filled) ?? ZERO) === ZERO && one.state !== 'filled',
+    (one) => !by.has(one.order.id) && typeof one.order.filled === 'string' && dec(one.order.filled) === ZERO && one.state !== 'filled',
   );
   return [...filled, ...none.map(unfilled)].sort((a, b) => b.at - a.at);
 }

@@ -12,10 +12,8 @@ import { ACCOUNT_GAPS, ACCOUNT_LINKS } from '@/lib/ops-desk/accounts-gaps';
 import { formatAsOf } from '@/lib/as-of';
 import { ControlDesk } from '@/components/control-desk';
 import { AccountClosure } from '@/components/account-closure';
-import { AccountTierPanel } from '@/components/account-tier';
 import { AccountLimits } from '@/components/account-limits';
 import { AccountArchive } from '@/components/account-archive';
-import { AccountDetails } from '@/components/account-details';
 import { archivedNote } from '@/lib/accounts/archive-copy';
 
 const ARCHIVE_UNREAD =
@@ -297,9 +295,6 @@ export function AccountControls({ csrf, founderId }: { csrf: string; founderId: 
         </div>
       )}
       {state && area === 'identity' && (
-        <AccountDetails key={`details:${id.toLowerCase()}`} userId={id} founderId={founderId} readOnly={readOnly} />
-      )}
-      {state && area === 'identity' && (
         <AccountClosure
           key={id.toLowerCase()}
           userId={id}
@@ -318,17 +313,6 @@ export function AccountControls({ csrf, founderId }: { csrf: string; founderId: 
           userId={id}
           founderId={founderId}
           onState={onArchiveState}
-          onChanged={() => {
-            void inspect().catch(() => setError('The account could not be read again. Inspect the account again.'));
-          }}
-        />
-      )}
-      {state && area === 'identity' && (
-        <AccountTierPanel
-          key={`tier:${id.toLowerCase()}`}
-          userId={id}
-          founderId={founderId}
-          readOnly={readOnly}
           onChanged={() => {
             void inspect().catch(() => setError('The account could not be read again. Inspect the account again.'));
           }}

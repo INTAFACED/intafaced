@@ -142,7 +142,9 @@ function partsOf(id: string, ctx: Rolldown.ChunkingContext): Parts | null {
   }
   const ownersByRoot = new Map<string, Set<NextPage>>();
   for (const [pageName, pRoot] of pageRoots) {
-    for (const from of reach(pRoot, true)) {
+    // Replay can open Desk from Home or Phone. Once it does, Desk owns its own dialogs.
+    // Counting them under all three pages can pull Desk into Home's first download.
+    for (const from of reach(pRoot, true, (at) => at !== pRoot && isPageRoot(at))) {
       for (const root of ctx.getModuleInfo(from)?.dynamicallyImportedIds ?? []) {
         if (!otherRoots.has(root)) continue;
         let owners = ownersByRoot.get(root);
