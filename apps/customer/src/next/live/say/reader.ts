@@ -8,6 +8,7 @@ import type { Dec, Draft, Market, MarketId, Problem, Said, Size } from '../../pl
 import { AT_ONCE, laterIn } from '../../base/command/lines';
 import { shelf } from '../../base/command/markets';
 import { plain } from '../../base/command/match';
+import { plainly } from '../../base/command/numbers';
 import { coinOf as shortName, passedWords } from '../orders/words';
 import {
   abs,
@@ -249,11 +250,11 @@ function read(raw0: string, book: Names): Token[] {
     }
     // 44,200 · 0,5 · 44.2k · $500 · 2% · 10x · 2r
     const m =
-      /^(\$)?(0,\d+|\d{1,3}(?:,\d{3})+(?!\d)(?:\.\d+)?|\d+,\d{1,2}(?!\d)|\d+(?:\.\d+)?|\.\d+)(k(?![a-z])|m(?![a-z]))?\s?(%|percent\b|x\b|×|(?<=\d)rr?\b(?!\s*:)|rr?\b(?!\s*:?\s*\d)|\$|usd[ct]?\b|dollars?\b|bucks\b)?/i.exec(
+      /^(\$)?(0,\d+|[1-9]\d{0,2}(?:,\d{3})+(?!\d)(?:\.\d+)?|[1-9]\d{0,2}(?:\.\d{3})+,\d+(?!\d)|\d+,\d+(?!\d)|\d+(?:\.\d+)?|\.\d+)(k(?![a-z])|m(?![a-z]))?\s?(%|percent\b|x\b|×|(?<=\d)rr?\b(?!\s*:)|rr?\b(?!\s*:?\s*\d)|\$|usd[ct]?\b|dollars?\b|bucks\b)?/i.exec(
         rest,
       );
     if (m) {
-      const digits = /^\d+,\d{1,2}$|^0,\d+$/.test(m[2]!) ? m[2]!.replace(',', '.') : m[2]!.replace(/,/g, '');
+      const digits = plainly(m[2]!);
       const [w, f = ''] = digits.split('.');
       const k = m[3]?.toLowerCase(),
         u = m[4]?.toLowerCase();

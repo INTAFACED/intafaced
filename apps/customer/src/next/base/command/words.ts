@@ -1,7 +1,9 @@
 /** A draft in a few words, as a row and as what it means. */
-import type { Dec, Draft, Market, MarketId, Outcome } from '../../plug.ts';
+import type { Dec, Draft, Market, MarketId, Outcome, Size } from '../../plug.ts';
 import { abs, cmp, isDec, mul, plain as short, round, sign } from '../dec.ts';
+import { assertNever } from '../exhaustive.ts';
 import { percent, price, size } from '../format.ts';
+import { plainly } from './numbers.ts';
 
 const comma = (a: Dec): string => {
   const [w = '', f] = short(a).split('.');
@@ -15,21 +17,32 @@ export const cash = (a: Dec, plus = false, most = 2): string => {
 };
 export const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
+function sizeWords(s: Size, m: Market | undefined): string {
+  switch (s.in) {
+    case 'risk':
+      return `risk ${comma(s.amount)} ${m?.quote ?? ''}`.trim();
+    case 'quote':
+      return `${comma(s.amount)} ${m?.quote ?? ''}`.trim();
+    case 'base':
+      return `${comma(s.amount)} ${m?.base ?? ''}`.trim();
+    case 'free':
+      return cmp(s.amount, '1') === 0
+        ? 'max'
+        : `${percent(s.amount, { plus: false, places: 0 })} of free ${m?.kind === 'spot' ? m.quote || 'cash' : 'margin'}`;
+    default:
+      return assertNever(s.in, 'size unit');
+  }
+}
+
 export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m: Market) => string): { title: string; note: string } {
   const m = 'market' in d && d.market ? by.get(d.market) : undefined,
     name = m ? label(m) : 'market' in d ? (d.market ?? '') : '';
   const at = (p: Dec): string => (m ? price(p, m.priceStep(p)) : comma(p));
   switch (d.do) {
     case 'open': {
-      const size =
-        d.size.in === 'risk'
-          ? `risk ${comma(d.size.amount)} ${m?.quote ?? ''}`
-          : d.size.in === 'quote'
-            ? `${comma(d.size.amount)} ${m?.quote ?? ''}`
-            : `${comma(d.size.amount)} ${m?.base ?? ''}`;
       const verb = m?.kind === 'spot' ? (d.side === 'long' ? 'Buy' : 'Sell') : cap(d.side);
       return {
-        title: `${verb} ${name}, ${size.trim()}`,
+        title: `${verb} ${name}, ${sizeWords(d.size, m)}`,
         note: [
           d.kind === 'limit' && d.price ? `at ${at(d.price)}` : 'at market',
           d.stop === 'none' ? (m?.kind === 'spot' ? '' : 'no stop') : `stop ${at(d.stop)}`,
@@ -105,6 +118,8 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
         : { title: `Let ${name} top itself up`, note: `${cash(d.set.each)} at ${cash(d.set.at)} left, at most ${cash(d.set.most)}` };
     case 'withdraw':
       return { title: `Send out ${comma(d.amount)} ${d.asset}`, note: `to ${d.to.slice(0, 6)}…${d.to.slice(-4)}` };
+    default:
+      return assertNever(d, 'draft');
   }
 }
 /** What happened, in the past tense. Never "closed" while a part is open, and never silent about a stop that doesn't stand. */
@@ -137,8 +152,12 @@ export function answered(d: Draft, o: Extract<Outcome, { result: 'accepted' }>, 
       return d.set === 'off' ? 'Nothing tops it up by itself any more.' : 'It tops itself up from now on.';
     case 'withdraw':
       return 'Accepted. It is on its way out.';
-    default:
+    case 'protect':
+    case 'change order':
+    case 'leverage':
       return 'Changed.';
+    default:
+      return assertNever(d, 'draft');
   }
 }
 /** What must be the same when Enter lands: the market, the side and how much. Prices that follow the market may move; the review fixes them. */
@@ -154,10 +173,7 @@ export function meaning(d: Draft | null): string {
 export function amountOf(raw: string): Dec | null {
   const m = /^\$?\s*([\d.,\s]+?)\s*(k)?$/i.exec(raw.trim());
   if (!m) return null;
-  let t = m[1]!.replace(/\s/g, '');
-  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) t = t.replace(/,/g, '');
-  else if (/^\d+,\d{1,2}$/.test(t)) t = t.replace(',', '.');
-  if (t.startsWith('.')) t = `0${t}`;
+  const t = plainly(m[1]!.replace(/\s/g, ''));
   if (!isDec(t)) return null;
   return m[2] ? mul(t, '1000', 'half-up') : short(t);
 }

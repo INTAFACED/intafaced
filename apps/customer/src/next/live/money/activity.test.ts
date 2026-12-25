@@ -12,6 +12,7 @@ import {
   statementsOf,
   sumsOf,
   uncounted,
+  understood,
   yearsOf,
   type Row,
 } from './activity';
@@ -149,6 +150,16 @@ describe('the list of what happened', () => {
     expect(ids('btc-perp 20')).toEqual(['BTC-PERP-10']);
     expect(ids('nothing of that')).toEqual([]);
     expect(ask({ text: '22 dec 2' }).sums.net).toBe('0');
+  });
+
+  // Catches: European decimal commas ("20,50", "0,5") stripped into "2050" / "05" in activity search filters;
+  // search input is plain text so types miss comma stripping, and existing tests only search integers or dot decimals.
+  it('parses decimal commas and US thousands in activity amount filters', () => {
+    expect(understood('20,50', NOW).amounts).toEqual([{ way: '=', than: dec('20.5')!, cents: true }]);
+    expect(understood('0,5', NOW).amounts).toEqual([{ way: '=', than: dec('0.5')!, cents: true }]);
+    expect(understood('>1,200.50', NOW).amounts).toEqual([{ way: '>', than: dec('1200.5')!, cents: true }]);
+    expect(understood('1.234,56', NOW).amounts).toEqual([{ way: '=', than: dec('1234.56')!, cents: true }]);
+    expect(understood('1.2.3', NOW)).toMatchObject({ amounts: [], words: ['1.2.3'] });
   });
 
   // Catches: "mara" read as March, so that nothing she was sent is found.

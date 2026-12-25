@@ -29,6 +29,47 @@ const DAY = 86_400_000,
   HALF = 10 * DAY,
   LEARNED = 17 * DAY;
 const NAME = 'command';
+/** Extra token patterns beyond `isPersonalText`: prefixed API keys and JWTs shorter than the unbroken run check. */
+const SECRET_TOKEN = /\b(?:sk|pk|rk|ghp|gho|ghu|ghs|ghr|xox[baprs]|glpat)_[A-Za-z0-9_-]{8,}\b|\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/;
+const BLANKS = /\{(?:market|amount|price|stop|target)\}/g;
+
+const isSecretText = (text: string): boolean => isPersonalText(text) || SECRET_TOKEN.test(text);
+const isSecretId = (id: string): boolean =>
+  /0x[0-9a-f]{4}/i.test(id) ||
+  /[0-9a-f]{32,}/i.test(id) ||
+  /\S@\S/.test(id) ||
+  /\d(?:[ -]?\d){8}/.test(id) ||
+  SECRET_TOKEN.test(id) ||
+  (/\s/.test(id) && isPersonalText(id));
+
+function isPersonalLast(last: Last): boolean {
+  return (
+    isSecretId(last.row) ||
+    isSecretText(last.act) ||
+    (last.text !== undefined && isSecretText(last.text)) ||
+    (typeof last.here === 'string' && isSecretId(last.here))
+  );
+}
+function isPersonalWord(w: Word): boolean {
+  if (isSecretText(w.word)) return true;
+  if ('line' in w)
+    return (
+      isSecretText(w.line.replace(BLANKS, '')) ||
+      (!!w.first && Object.entries(w.first).some(([k, v]) => isSecretText(k) || isSecretText(v)))
+    );
+  return isSecretId(w.row) || isSecretText(w.title);
+}
+function sanitize(kept: Kept): Kept {
+  const uses: Record<string, Use> = {};
+  for (const [id, u] of Object.entries(kept.uses)) {
+    if (!u || isSecretId(id)) continue;
+    uses[id] = { ...u, texts: Array.isArray(u.texts) ? u.texts.filter((t) => t && !isSecretText(t)) : [] };
+  }
+  const words = kept.words.filter((w) => !isPersonalWord(w)),
+    recent = kept.recent.filter((t) => t.length >= 2 && !/0x|withdraw|send/i.test(t) && !isSecretText(t)),
+    last = kept.last && !isPersonalLast(kept.last) ? kept.last : null;
+  return { uses, words, recent, ...(last ? { last } : {}) };
+}
 
 /** The person's account keeps it when the plug can; else this browser does. */
 export function shelfOf(plug: Plug): Shelf {
@@ -40,12 +81,12 @@ export function shelfOf(plug: Plug): Shelf {
   try {
     const was = JSON.parse(store?.getItem(key) ?? 'null') as Partial<Kept> | null;
     if (was)
-      now = {
+      now = sanitize({
         uses: was.uses ?? {},
         words: Array.isArray(was.words) ? was.words : [],
         recent: Array.isArray(was.recent) ? was.recent : [],
         last: was.last ?? null,
-      };
+      });
   } catch {
     /* a broken note is an empty one */
   }
@@ -57,9 +98,10 @@ export function shelfOf(plug: Plug): Shelf {
       return () => on.delete(f);
     },
     set: (next) => {
-      known = { is: 'known', value: next, at: Date.now() };
+      const clean = sanitize(next);
+      known = { is: 'known', value: clean, at: Date.now() };
       try {
-        store?.setItem(key, JSON.stringify(next));
+        store?.setItem(key, JSON.stringify(clean));
       } catch {
         /* full or forbidden: it holds until the page closes */
       }
@@ -83,7 +125,7 @@ export class Mine {
     return this.shelf.watch(f);
   }
   private set(next: Partial<Kept>): void {
-    this.shelf.set({ ...this.kept, ...next });
+    this.shelf.set(sanitize({ ...this.kept, ...next }));
   }
 
   /** What was opened lately and often counts most; half of it is gone after ten days. */
@@ -103,11 +145,12 @@ export class Mine {
       .map(([id]) => id);
   }
   used(id: string, text: string): void {
+    if (isSecretId(id)) return;
     const was = this.kept.uses[id]?.texts ?? [],
       points = this.points(id) + 1;
     const uses = {
       ...this.kept.uses,
-      [id]: { points, at: this.now(), texts: text && !isPersonalText(text) ? [text, ...was.filter((x) => x !== text)].slice(0, 3) : was },
+      [id]: { points, at: this.now(), texts: text && !isSecretText(text) ? [text, ...was.filter((x) => x !== text)].slice(0, 3) : was },
     };
     const ids = Object.keys(uses);
     if (ids.length > 300) delete uses[ids.reduce((a, b) => (uses[a]!.at <= uses[b]!.at ? a : b))];
@@ -119,6 +162,7 @@ export class Mine {
   }
 
   last(last: Last): void {
+    if (isPersonalLast(last)) return;
     this.set({ last });
   }
 
@@ -129,6 +173,7 @@ export class Mine {
     return this.kept.words.find((w) => 'row' in w && w.row === row)?.word ?? null;
   }
   keep(w: Word): void {
+    if (isPersonalWord(w)) return;
     this.set({ words: [...this.kept.words.filter((x) => x.word !== w.word && !('row' in x && 'row' in w && x.row === w.row)), w] });
   }
   drop(word: string): void {
@@ -137,7 +182,7 @@ export class Mine {
 
   recent(text: string): void {
     const t = text.trim();
-    if (t.length < 2 || /0x|withdraw|send/i.test(t) || isPersonalText(t)) return;
-    this.set({ recent: [t, ...this.kept.recent.filter((x) => x !== t && !isPersonalText(x))].slice(0, 30) });
+    if (t.length < 2 || /0x|withdraw|send/i.test(t) || isSecretText(t)) return;
+    this.set({ recent: [t, ...this.kept.recent.filter((x) => x !== t && !isSecretText(x))].slice(0, 30) });
   }
 }
