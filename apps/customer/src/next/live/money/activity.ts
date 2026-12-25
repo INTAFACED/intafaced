@@ -513,6 +513,8 @@ function cell(value: string | null): string {
 }
 const sheet = (rows: readonly (readonly (string | null)[])[]) => `${rows.map((row) => row.map(cell).join(',')).join('\r\n')}\r\n`;
 const iso = (at: Time) => new Date(at).toISOString();
+/** Whoever is handed the file sees only the file. So it says itself what the account says of its money, in the same words. */
+export const NOT_REAL = sheet([[], ['The money here came from us, to trade with at real prices. It isn’t real money.']]);
 export const activityFile = ({ lines, sums, gaps }: Activity): string =>
   sheet([
     ['Time (UTC)', 'What', 'Detail', 'Market', 'Asset', 'Amount', 'Fee, USD', 'Changed your total by, USD', 'State'],
