@@ -642,6 +642,23 @@ export function reloadAllVenueReads() {
   for (const entry of entries.values()) restart(entry);
 }
 
+/** An order cannot change another coin's past prices. The compact read asks for whole history, but a fallback candle array may lack its newest minutes. */
+function currentOtherChart(entry: Entry, asset: string): boolean {
+  const other = /^next-past:([A-Z0-9]+)-(?:PERP|USDC) (?:15m|30m|2h|1d)$/.exec(entry.key)?.[1];
+  if (!other || other === asset) return false;
+  if (entry.live || entry.inFlight || entry.startedFromKept || entry.lastReadFailedAt !== null || entry.snapshot.failure || !fresh(entry))
+    return false;
+  const data = entry.snapshot.data;
+  const value = plain(data) ? data.value : null;
+  if (!plain(value) || typeof value.close !== 'string' || !value.close) return false;
+  return entry.timer !== undefined && nextRefreshAt(entry, every(entry)) > Date.now();
+}
+
+export function reloadAfterOrder(market: string) {
+  const asset = /^([A-Z0-9]+)-PERP$/.exec(market)?.[1];
+  for (const entry of entries.values()) if (!asset || !currentOtherChart(entry, asset)) restart(entry);
+}
+
 /** All that was read about this account, and nothing beside it: what every market looks like, or how somebody signs in, is the same for another one. */
 export function reloadAccountReads(owner: string) {
   const who = owner.toLowerCase();
