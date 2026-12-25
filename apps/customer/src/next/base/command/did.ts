@@ -127,12 +127,14 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
 /** What an order left behind can take it back: one that waits for its price is cancelled, as long as nothing of it was filled. Everything else as `undoOf` said before it went out. */
 export function undoAfter(plug: Plug, d: Draft, out: Outcome, before: Undo | null): Pick<Did, 'undo' | 'why'> {
   const waits =
-      (d.do === 'open' || (d.do === 'close' && d.kind === 'limit')) && out.result === 'accepted' && !Number(out.filled) ? out.orders : [],
+      (d.do === 'open' || d.do === 'ladder' || (d.do === 'close' && d.kind === 'limit')) && out.result === 'accepted' && !Number(out.filled)
+        ? out.orders
+        : [],
     still = (): boolean => !!val(plug.orders.read())?.some((o) => waits.includes(o.id) && !Number(o.filled));
   if (waits.length)
     return {
       undo: {
-        words: 'the order that waits',
+        words: d.do === 'ladder' ? 'the orders that wait' : 'the order that waits',
         do: { to: 'review', draft: { do: 'cancel', orders: waits, market: (d as { market: MarketId }).market } },
         still,
       },

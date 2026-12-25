@@ -58,6 +58,8 @@ const TITLE = (d: Draft, b: string, spot: boolean, name: (market: MarketId) => s
   switch (d.do) {
     case 'open':
       return `${spot ? (d.side === 'long' ? 'Buy' : 'Sell') : d.side === 'long' ? 'Long' : 'Short'} ${b}`;
+    case 'ladder':
+      return `${d.side === 'long' ? 'Long' : 'Short'} ${b} with ${d.count} orders`;
     case 'close':
       return spot
         ? `Sell ${d.share === '1' ? 'all' : d.share === '0.5' ? 'half' : 'part'} of your ${b}`

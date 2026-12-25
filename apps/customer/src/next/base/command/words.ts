@@ -53,6 +53,18 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
           .join(' · '),
       };
     }
+    case 'ladder':
+      return {
+        title: `${cap(d.side)} ${name}, ${sizeWords(d.size, m)}`,
+        note: [
+          `${d.count} orders from ${at(d.from)} to ${at(d.to)}`,
+          d.stop === 'none' ? 'no stop' : `stop ${at(d.stop)}`,
+          d.target !== 'none' && `target ${at(d.target)}`,
+          d.leverage && `${short(d.leverage)}×`,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      };
     case 'close': {
       const all = cmp(d.share, '1') >= 0,
         part = cmp(d.share, '0.5') === 0 ? 'half' : percent(d.share, { plus: false, places: 0 });
@@ -138,6 +150,10 @@ export function answered(d: Draft, o: Extract<Outcome, { result: 'accepted' }>, 
       const stop = d.do === 'open' && d.stop !== 'none' ? (o.protected ? ' Its stop stands.' : ' Its stop doesn’t stand yet.') : '';
       return `${d.do === 'open' ? (d.side === 'long' ? 'Bought' : 'Sold') : 'Closed'} ${m ? size(o.filled, m.sizeStep) : o.filled} ${m?.base ?? ''}${o.price ? ` at ${at(o.price)}` : ''}.${stop}`;
     }
+    case 'ladder':
+      return cmp(o.filled, '0') <= 0
+        ? `All ${d.count} orders wait.`
+        : `All ${d.count} orders are in, and ${m ? size(o.filled, m.sizeStep) : o.filled} ${m?.base ?? ''} filled at once.`;
     case 'close all':
       return d.only || d.except?.length ? 'Closed.' : 'Everything is closed.';
     case 'flip':
