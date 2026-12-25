@@ -176,6 +176,8 @@ export class Command {
   private ran = false;
   private pendingRefresh: ReturnType<typeof setTimeout> | null = null;
   private pendingTick: ReturnType<typeof setTimeout> | null = null;
+  private lastRefreshAt = -Infinity;
+  private lastTickAt = -Infinity;
 
   constructor(plug: Plug, host: Host, o: Options = {}) {
     this.plug = plug;
@@ -285,22 +287,40 @@ export class Command {
     }
   }
   private scheduleRefresh(): void {
-    if (!this.s.open || this.s.step !== 'list' || this.pendingRefresh !== null) return;
+    if (!this.s.open || this.s.step !== 'list') return;
+    const elapsed = this.now() - this.lastRefreshAt;
+    if (this.pendingRefresh === null && elapsed >= COALESCE_MS) {
+      this.refresh();
+      return;
+    }
+    if (this.pendingRefresh !== null) return;
     if (this.pendingTick !== null) {
       clearTimeout(this.pendingTick);
       this.pendingTick = null;
     }
-    this.pendingRefresh = setTimeout(() => {
-      this.pendingRefresh = null;
-      this.refresh();
-    }, COALESCE_MS);
+    this.pendingRefresh = setTimeout(
+      () => {
+        this.pendingRefresh = null;
+        this.refresh();
+      },
+      Math.max(1, COALESCE_MS - elapsed),
+    );
   }
   private scheduleTick(): void {
-    if (!this.s.open || this.s.step !== 'list' || this.pendingTick !== null || this.pendingRefresh !== null) return;
-    this.pendingTick = setTimeout(() => {
-      this.pendingTick = null;
+    if (!this.s.open || this.s.step !== 'list' || this.pendingRefresh !== null) return;
+    const elapsed = this.now() - this.lastTickAt;
+    if (this.pendingTick === null && elapsed >= COALESCE_MS) {
       this.tick();
-    }, COALESCE_MS);
+      return;
+    }
+    if (this.pendingTick !== null) return;
+    this.pendingTick = setTimeout(
+      () => {
+        this.pendingTick = null;
+        this.tick();
+      },
+      Math.max(1, COALESCE_MS - elapsed),
+    );
   }
   private listen(): void {
     const { plug } = this,
@@ -352,6 +372,8 @@ export class Command {
   }
   private list(text: string, choose: string | null): void {
     this.cancelPending();
+    this.lastRefreshAt = -Infinity;
+    this.lastTickAt = -Infinity;
     let groups: readonly Group[] = [],
       hint: string | null = null;
     try {
@@ -401,6 +423,7 @@ export class Command {
       this.pendingTick = null;
     }
     if (!this.s.open || this.s.step !== 'list') return;
+    this.lastTickAt = this.now();
     let same = true;
     const fresh = (r: Row): Row => {
       if (!r.of) return r;
@@ -443,6 +466,7 @@ export class Command {
   private refresh(): void {
     this.cancelPending();
     if (!this.s.open || this.s.step !== 'list') return;
+    this.lastRefreshAt = this.now();
     const { text, groups, rows, at } = this.s,
       now = this.now(),
       names = new Map(rows.map((r) => [r.id, r]));

@@ -119,7 +119,9 @@ function paced<T>(
     }
     if (!urgent()) return made.value;
     clearTimer();
-    return compute();
+    const next = compute();
+    if (owed && watchers.size > 0) queueMicrotask(notify);
+    return next;
   };
   const changed = () => {
     if (watchers.size === 0) return;

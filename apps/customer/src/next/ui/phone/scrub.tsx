@@ -156,12 +156,17 @@ export function Scrub(): JSX.Element {
     under = m.is === 'if' ? Math.sign(m.move) : 0;
   // Memoize the 41-point flat "what if" curve independently of 60Hz `useLean` / touch / Dock state, matching `glass/hero.tsx`.
   const own = usePart(plug.positions, (p) =>
-      p.map((x) => x.market + x.side + x.size + (x.stop?.trigger ?? '') + (x.target?.trigger ?? '')).join(),
+      p
+        .map(
+          (x) =>
+            `${x.market}|${x.side}|${x.size}|${x.entry}|${x.margin}|${x.liquidation ?? ''}|${x.leverage}|${x.marginMode}|${x.stop?.trigger ?? ''}|${x.stop?.covers ?? ''}|${x.target?.trigger ?? ''}|${x.target?.covers ?? ''}|${x.guards?.map((g) => `${g.kind}:${g.state}:${g.trigger}:${g.covers}`).join(',') ?? ''}`,
+        )
+        .join(';'),
     ),
     lie = usePart(seenOf(plug).holdings, (h) => h.map((x) => x.asset + (x.asset === 'USDC' ? '' : x.amount)).join()),
-    ord = usePart(plug.orders, (o) => o.map((x) => x.id + x.filled + (x.price ?? '') + (x.trigger ?? '')).join()),
+    ord = usePart(plug.orders, (o) => o.map((x) => `${x.id}|${x.size}|${x.filled}|${x.price ?? ''}|${x.trigger ?? ''}`).join(';')),
     base = useRef(0);
-  if (total !== null && Math.abs(total / (base.current || 1) - 1) > 0.0025) base.current = total;
+  if (total !== null && Math.abs(total / (base.current || 1) - 1) > 0.001) base.current = total;
   const flatData = useKept(
     [
       ahead > 0,

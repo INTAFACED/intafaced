@@ -197,15 +197,20 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
       return stood.current !== null && Math.abs(v - stood.current) < step.current ? stood.current : (stood.current = v);
     }),
     total = 'value' in k ? k.value : null;
-  // What a move of every price would make is worked out again when something was traded, or when equity moved by a quarter of a percent.
+  // What a move of every price would make is worked out again when a position/order/margin/guard changed, or when equity moved by 0.1%.
   const own = usePart(plug.positions, (p) =>
-      p.map((x) => x.market + x.side + x.size + (x.stop?.trigger ?? '') + (x.target?.trigger ?? '')).join(),
+      p
+        .map(
+          (x) =>
+            `${x.market}|${x.side}|${x.size}|${x.entry}|${x.margin}|${x.liquidation ?? ''}|${x.leverage}|${x.marginMode}|${x.stop?.trigger ?? ''}|${x.stop?.covers ?? ''}|${x.target?.trigger ?? ''}|${x.target?.covers ?? ''}|${x.guards?.map((g) => `${g.kind}:${g.state}:${g.trigger}:${g.covers}`).join(',') ?? ''}`,
+        )
+        .join(';'),
     ),
     lie = usePart(seenOf(plug).holdings, (h) => h.map((x) => x.asset + (x.asset === 'USDC' ? '' : x.amount)).join()),
-    ord = usePart(plug.orders, (o) => o.map((x) => x.id + x.filled + (x.price ?? '') + (x.trigger ?? '')).join()),
+    ord = usePart(plug.orders, (o) => o.map((x) => `${x.id}|${x.size}|${x.filled}|${x.price ?? ''}|${x.trigger ?? ''}`).join(';')),
     base = useRef(0),
     counted = useCounted();
-  if (total !== null && Math.abs(total / (base.current || 1) - 1) > 0.0025) base.current = total;
+  if (total !== null && Math.abs(total / (base.current || 1) - 1) > 0.001) base.current = total;
   // Who has been here for five weeks sees five weeks across the whole picture, not a tenth of a year.
   const ms = useMemo(() => fits(points, spanOf(span).ms), [points, span]),
     m = useSyncExternalStore(times.line.watch, () => times.line.moment),

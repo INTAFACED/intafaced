@@ -223,17 +223,14 @@ export function createMarkets(reads: MarketReads): MarketPart {
   });
 
   const did = perKey((id): Live<Did | null> => {
-    const timed = paced<Answer<Did | null>>(2_000, reads.now);
     let lastKey: {
       one: unknown;
       trades: unknown;
       untold: unknown;
       sold: unknown;
-      posStruct: string;
       late: boolean;
     } | null = null;
     let lastFlat: Answer<Did | null> | null = null;
-    let token = 0;
     return live(
       () => id,
       (get) => {
@@ -247,32 +244,31 @@ export function createMarkets(reads: MarketReads): MarketPart {
         if (!has(one)) return one;
         if (!has(positions) || !has(trades) || !has(untold) || !has(sold)) return unreadOf([positions, trades, untold, sold]) ?? LOADING;
         const mineMarkets = one.value.markets;
-        const posStruct = positions.value
-          .filter((p) => mineMarkets.includes(p.market))
-          .map((p) => `${p.market}:${p.side ?? ''}:${p.size ?? ''}:${p.paid === null ? 'null' : (p.paid?.funding ?? '')}`)
-          .join('|');
+        const hasOpen = positions.value.some((p) => mineMarkets.includes(p.market));
         const late = positions.late === true || trades.late === true || untold.late === true || sold.late === true;
         const at = Math.min(positions.at, trades.at, untold.at, sold.at);
-        const sameStruct =
+        const sameFlat =
+          !hasOpen &&
           lastKey !== null &&
           lastKey.one === one.value &&
           lastKey.trades === trades.value &&
           lastKey.untold === untold.value &&
           lastKey.sold === sold.value &&
-          lastKey.posStruct === posStruct &&
           lastKey.late === late;
         // No open position in this asset: unrelated position ticks cannot affect its result at all.
-        if (sameStruct && posStruct === '' && lastFlat !== null) return lastFlat;
-        if (!sameStruct) {
-          lastKey = { one: one.value, trades: trades.value, untold: untold.value, sold: sold.value, posStruct, late };
-          token += 1;
-        }
-        const ans = timed(token, () => ({
+        if (sameFlat && lastFlat !== null) return lastFlat;
+        const ans: Answer<Did | null> = {
           value: didOf(mineMarkets, { positions: positions.value, trades: trades.value, untold: untold.value, sold: sold.value }),
           at,
           ...(late ? { late } : {}),
-        }));
-        lastFlat = posStruct === '' ? ans : null;
+        };
+        if (!hasOpen) {
+          lastKey = { one: one.value, trades: trades.value, untold: untold.value, sold: sold.value, late };
+          lastFlat = ans;
+        } else {
+          lastKey = null;
+          lastFlat = null;
+        }
         return ans;
       },
     );
