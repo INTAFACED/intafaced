@@ -3,6 +3,7 @@ import { groupReasons, halfOf } from '../columns/half.ts';
 import { several, shareCovered } from '../../base/cover.ts';
 import { memo, useContext, useMemo, type JSX, type ReactNode } from 'react';
 import { add, cmp, mul, neg, sub, toStep, toPixel } from '../../base/dec.ts';
+import { gainOf } from '../../base/made.ts';
 import { atExit } from '../../base/exits.ts';
 import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
 import { NOT_YET } from '../../base/known.ts';
@@ -189,11 +190,6 @@ function Risk({ a, primary }: { a: Asset; primary: string | undefined }): JSX.El
   );
 }
 
-/** What it gained against what it was worth before that: "0.031" is +3.1 %. The price's own day says something else about a coin that was bought an hour ago. */
-export const gainOf = (worth: Dec, made: Dec): Dec | null => {
-  const before = Number(worth) - Number(made);
-  return before > 0 ? String(Number(made) / before) : null;
-};
 /** All of it was bought within the last day, so its day is shorter than the price's. */
 const bought = (all: readonly Holding[]): boolean => all.every((h) => h.bought && h.bought.at > Date.now() - 86_400_000);
 /** All of it that lies anywhere, as one figure. */
@@ -211,7 +207,7 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
       mine.length > 0 && mine.every((h) => of(h)) ? mine.map((h) => of(h)!).reduce((x, y) => add(x, y)) : null,
     worth = sum((h) => h.value),
     made = sum((h) => h.day),
-    share = worth && made ? gainOf(worth, made) : null,
+    share = gainOf(worth, made),
     all = sharesOf(plug),
     whole = all.reduce((n, x) => n + x.v, 0),
     part = whole ? ((all.find((x) => x.id === a.symbol)?.v ?? 0) / whole) * 100 : 0;

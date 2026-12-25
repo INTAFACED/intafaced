@@ -1,5 +1,5 @@
 /** The pages without a coin: everything he has, one place, what comes next, one line of what happened, what was said, and the coins to buy. Each in one narrow column, with one figure or one word that leads. */
-import { madeBy, madeUntil } from '../../base/made.ts';
+import { madeBy, madeUntil, gainOf } from '../../base/made.ts';
 import { isZero, toPixel } from '../../base/dec.ts';
 import { useId, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { useLive } from '../../base/use-live.ts';
@@ -10,7 +10,7 @@ import { inCents } from '../../base/total.ts';
 import { buysWith } from '../columns/can.ts';
 import { NOT_SAID, usePlaces, useLeaves } from '../columns/leaves.ts';
 import { booked, listed } from '../columns/cents.ts';
-import { Brings, Made, sharesOf, soon, swapOf, type Soon } from '../columns/home.tsx';
+import { Brings, Made, sharesOf, swapOf, byTime, useSoon, waitingFor, type Soon } from '../columns/home.tsx';
 import {
   Away,
   Face,
@@ -45,7 +45,7 @@ import { Lens } from './parts.tsx';
 import { notYet, useMadeInADay } from './reach.ts';
 import { SmallOf } from './small.tsx';
 import { told, useSince } from './since.ts';
-import { gainOf, useGo } from './stage-own.tsx';
+import { useGo } from './stage-own.tsx';
 import { Group, Line, Say, Tell } from './stage-parts.tsx';
 import { OrderSlip, Slip } from './stage-sure.tsx';
 import { trades } from '../columns/landed.ts';
@@ -266,7 +266,7 @@ export function Everything(): JSX.Element {
 
 /** What it did for him today, and only since he has it: the same share as on the coin's own page. */
 const OwnDay = ({ h }: { h: Holding }): JSX.Element => {
-  const v = h.value && h.day ? gainOf(h.value, h.day) : h.change24h;
+  const v = gainOf(h.value, h.day);
   return <span className={tone(v, 4)}>{pct(v)}</span>;
 };
 export function PlaceIs({ where }: { where: Where }): JSX.Element {
@@ -395,21 +395,12 @@ function Then({ x }: { x: Soon }): JSX.Element {
     </button>
   );
 }
-const useSoon = (): Soon[] => {
-  const plug = usePlug();
-  useLive(plug.orders);
-  useLive(plug.positions);
-  useLive(plug.quotes);
-  useKnown(plug.daily?.alerts);
-  useKnown(plug.money?.moves);
-  return soon(plug);
-};
 export function NextIs(): JSX.Element {
   const plug = usePlug(),
     all = useSoon(),
     leaving = useKnown(plug.leaving),
-    timed = all.filter((x) => x.until),
-    near = all.filter((x) => !x.until),
+    timed = all.filter(byTime),
+    near = all.filter((x) => !byTime(x)),
     funded = [...(known(plug.positions.read()) ?? [])]
       .filter((p) => p.carry)
       .sort((a, b) => Math.abs(Number(b.carry!.day)) - Math.abs(Number(a.carry!.day)));
@@ -431,7 +422,7 @@ export function NextIs(): JSX.Element {
           ))}
         </Group>
       ) : (
-        <Said what="Your trades and orders" of={[plug.positions, plug.orders]} none="No stop, target, order or alert waits for a price." />
+        <Said {...waitingFor(plug)} />
       )}
       {funded.length ? (
         <Group name="What holding brings" more="a day">
@@ -603,7 +594,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
 /** The page behind the card on Home: the same sum, and every part of it. */
 export function AwayIs(): JSX.Element {
   const plug = usePlug(),
-    { from, away: was, is, why, of } = useSince(),
+    { from, away: was, is, last, why, of } = useSince(),
     away = useKnown(plug.daily?.away),
     events = useKnown(plug.events) ?? [],
     did = events.filter((e) => e.at > from && (was || e.what !== 'funding')).slice(0, 40),
@@ -611,7 +602,7 @@ export function AwayIs(): JSX.Element {
     sum = (v: Dec): JSX.Element => <span className={tone(v)}>{cash(v, true)}</span>;
   return (
     <div className="lists">
-      <Head name={was ? 'Since you left' : 'In the last 24 hours'} more={was ? `${day(from)}, ${hour(from)}` : ''} />
+      <Head name={was ? 'Since you left' : 'In the last 24 hours'} more={was ? `${day(from)}, ${hour(from)}` : (last ?? '')} />
       {is && t ? (
         <>
           <div className="l-lead">

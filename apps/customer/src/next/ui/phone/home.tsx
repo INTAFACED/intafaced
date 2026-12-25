@@ -1,7 +1,7 @@
 import { useTradeNeeds, TradeRisks, type RiskInTrade } from '../first/trade-risks.tsx';
 import { isPart } from '../../base/cover.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
-import { useLastTrades } from '../columns/last-trades.ts';
+import { asSeen, useLastTrades } from '../columns/last-trades.ts';
 import { isWithout } from '../../base/fired.ts';
 import { useFirst } from '../first/entry.ts';
 import { PriceNotice, useScenario, cashThere, exitWord } from '../first/scenario.tsx';
@@ -48,7 +48,7 @@ import {
   when,
 } from '../columns/kit.tsx';
 import { Beside } from '../columns/beside.tsx';
-import { Brings, moveLines, sharesOf, soon, swapped } from '../columns/home.tsx';
+import { Brings, sharesOf, soon, swapped, useSoonLines } from '../columns/home.tsx';
 import { Mark } from '../columns/mark.tsx';
 import { useLeft } from '../columns/left.ts';
 import { WhatChanged, Why, useWhy } from '../columns/state.tsx';
@@ -263,8 +263,7 @@ const useSaid = <T,>(live: Live<T>, said: (v: T) => string): T | null => {
 };
 /** What the page draws again for: another line, never another price. */
 export const useLines = (plug: Plug): void => {
-  usePart(plug.orders, (o) => o.map((x) => [x.id, x.size, x.filled, x.price, x.trigger].join('|')).join());
-  usePart(plug.positions, (p) => p.map((x) => x.market + x.size + (x.stop?.trigger ?? '') + (x.target?.trigger ?? '')).join());
+  useSoonLines(plug);
   usePart(plug.dangers, (d) => d.map((x) => x.kind + x.market + (x.fix ? 1 : 0)).join());
   usePart(plug.holds, (x) => x.map((one) => one.market + one.since).join());
   usePart(plug.became ?? (NONE as never), toldLines);
@@ -273,11 +272,7 @@ export const useLines = (plug: Plug): void => {
       .map((x) => (x.asset === 'USDC' ? `${x.asset}:${x.where}:${x.onItsWay ? 1 : 0}:${x.aside ? 1 : 0}` : x.asset + x.where + x.amount))
       .join(),
   );
-  usePart(plug.money?.moves ?? (NONE as never), moveLines);
   usePart(plug.events, (e) => e[0]?.id ?? '');
-  usePart(plug.daily?.alerts ?? (NONE as never), (a: { list: readonly { id: string; state: string }[] }) =>
-    a.list.map((x) => x.id + x.state).join(),
-  );
 };
 /** An amount where the cents say nothing: "$12,020". */
 export const whole = (v: Dec): string => cash(v).split('.')[0]!;
@@ -335,7 +330,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     positions = known(plug.positions.read()),
     { need, repairs, calm } = useTradeNeeds(reading?.snapshot ? [] : needs(plug), positions),
     who = known(plug.who.read()),
-    next = reading?.snapshot ? [] : soon(plug),
+    next = reading?.snapshot ? [] : soon(last ? asSeen(plug) : plug),
     stranger = useVisits(under),
     visits = stranger && !reading,
     /** Before the wallet is open nothing is lost: its one button stands above. */ shut = visits || !!who?.next?.wallet,
@@ -480,7 +475,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       {visits ? firstCoins : null}
       {next.length ? (
         <Pane className="coming" label="Comes next">
-          <Title to={{ k: 'next' }} more={<span className="dim">by itself, from now</span>}>
+          <Title to={{ k: 'next' }} more={<span className="dim">{last?.from ?? 'by itself, from now'}</span>}>
             Comes next
           </Title>
           {next.slice(0, 7).map((x) => (
@@ -1212,7 +1207,7 @@ export const Tile = memo(function Tile({
 /** One sum for the time they weren't here, and what it is made of. The lines add up to the sum; what went off by itself stands under them. `quiet`: who has no coin and no trade reads it only when there is something to say. */
 function While({ quiet }: { quiet: boolean }): JSX.Element | null {
   const plug = usePlug(),
-    { from, away, came, is, of } = useSince(),
+    { from, away, came, is, last, of } = useSince(),
     lines = useKnown(plug.money?.activity({ from, what: 'trades' }))?.lines,
     t = is ? told(is, 3) : null;
   const did = (lines ?? known(plug.events.read()) ?? [])
@@ -1225,7 +1220,17 @@ function While({ quiet }: { quiet: boolean }): JSX.Element | null {
   if (quiet && !did.length && !(is && moved(is.made))) return null;
   return (
     <Pane className="while" label="Since you left">
-      <Title to={away ? { k: 'away' } : { k: 'activity' }} more={is ? sum(is.made) : null}>
+      <Title
+        to={away ? { k: 'away' } : { k: 'activity' }}
+        more={
+          is ? (
+            <>
+              {last ? <span className="dim">{last} </span> : null}
+              {sum(is.made)}
+            </>
+          ) : null
+        }
+      >
         {away ? `Since you left, ${long(Date.now() - from)} ago` : 'In the last 24 hours'}
       </Title>
       {!is || !t ? (
