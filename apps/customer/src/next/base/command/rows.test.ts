@@ -321,10 +321,10 @@ it('checks the same order at submit and distinguishes a lost read from a closed 
   }
   read = live([]).read();
   expect(submit()).toMatchObject({ field: 'price', words: expect.stringContaining('isn’t open') });
-  for (const next of [{ price: '1450' }, { size: '1' }, { filled: '1' }, { market: 'BTC-PERP' }]) {
+  for (const next of [{ price: '1450' }, { size: '1' }, { target: '1550' }, { market: 'BTC-PERP' }]) {
     read = live([{ ...order, ...next }]).read();
     expect(submit(), JSON.stringify(next)).toMatchObject({ field: 'price', words: expect.stringContaining('changed') });
   }
-  read = live([{ ...order, price: '1400.00', size: '2.0' }]).read();
+  read = live([{ ...order, price: '1400.00', size: '2.0', filled: '1' }]).read();
   expect(submit()).toEqual({ to: 'review', draft: { do: 'change order', orderId: 'o', size: '3' } });
 });

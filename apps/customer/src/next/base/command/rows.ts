@@ -1,4 +1,5 @@
 /** What can be found, in which order, and what can be done with each. No state: the same text and the same account give the same rows. */
+import { orderEditProblem } from '../order-edit.ts';
 import { waitingSize } from '../distance.ts';
 import { canOfferFix, coverAll, coversRest, currentPosition } from '../cover.ts';
 import { lastDid } from './did.ts';
@@ -443,17 +444,6 @@ function askAlias(s: Seen, r: Row): Ask {
     },
   };
 }
-/** An order can keep its id when changed. An untouched field must not undo that change. */
-function sameOrder(a: Order, b: Order): boolean {
-  return (
-    (['market', 'side', 'kind', 'closesOnly', 'role', 'waitsFor'] as const).every((k) => a[k] === b[k]) &&
-    (['size', 'filled', 'price', 'trigger', 'stop', 'target'] as const).every((k) => {
-      const x = a[k],
-        y = b[k];
-      return x == null || y == null ? x == null && y == null : cmp(x, y) === 0;
-    })
-  );
-}
 function askOrder(s: Seen, o: Order, m: Market | null): Ask {
   const priceKey = o.price ?? o.trigger ?? '';
   return {
@@ -463,21 +453,14 @@ function askOrder(s: Seen, o: Order, m: Market | null): Ask {
       { id: 'size', label: 'Size', first: o.size },
     ],
     done: (v) => {
-      const orders = s.plug.orders.read();
-      if (orders.is !== 'known')
-        return {
-          field: 'price',
-          words: orders.is === 'unknown' ? 'Your orders can’t be read right now.' : 'Your orders are being checked. Try again in a moment.',
-        };
-      const now = orders.value.find((x) => x.id === o.id);
-      if (!now) return { field: 'price', words: 'This order isn’t open any more.' };
-      if (!sameOrder(o, now)) return { field: 'price', words: 'This order changed. Open it again to see what changed.' };
+      const problem = orderEditProblem(s.plug.orders.read(), o);
+      if (problem) return { field: 'price', words: problem };
       const p = amountOf(v['price'] ?? ''),
         z = amountOf(v['size'] ?? '');
       if (!p) return { field: 'price', words: 'That isn’t a price.' };
       if (!z) return { field: 'size', words: 'That isn’t a size.' };
-      const newPrice = cmp(p, now.price ?? now.trigger ?? '0') !== 0,
-        newSize = cmp(z, now.size) !== 0;
+      const newPrice = cmp(p, o.price ?? o.trigger ?? '0') !== 0,
+        newSize = cmp(z, o.size) !== 0;
       if (!newPrice && !newSize) return { field: 'price', words: 'Nothing changed yet.' };
       return {
         to: 'review',
