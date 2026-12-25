@@ -24,10 +24,6 @@
     "labels": { "service": "redis", "__param_module": "tcp_connect" }
   },
   {
-    "targets": ["http://svc-agents:4008/health"],
-    "labels": { "service": "svc-agents", "__param_module": "http_2xx" }
-  },
-  {
     "targets": ["http://svc-bank:4009/health"],
     "labels": { "service": "svc-bank", "__param_module": "http_2xx" }
   },

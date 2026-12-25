@@ -78,6 +78,7 @@ test('the beta runs every service the walks use (#13674)', async () => {
       const restarted = [...text.matchAll(/restartService\(\s*'([^']+)'|'restart',\s*'([^']+)'/g)].map((m) => m[1] ?? m[2]);
       return [...new Set([...called, ...restarted])].filter((name) => name && off(name)).map((name) => `${f}: ${name}`);
     });
+  assert.ok(offOnBeta('agents'));
   assert.deepEqual(missing(offOnBeta), []);
   assert.deepEqual(
     missing((name) => name === 'bank').filter((m) => m.startsWith('next-frozen')),
@@ -129,9 +130,11 @@ test('beta sets 30s ws heartbeat and quiet edge request logging while local stac
 
   assert.equal(wsEnv(null).WS_HEARTBEAT_MS, '2000');
   assert.equal(wsEnv('https://beta.intafaced.com').WS_HEARTBEAT_MS, '30000');
+  for (const origin of [null, 'https://beta.intafaced.com'])
+    assert.ok(edgeEnv(origin).EDGE_UPSTREAMS_OFF.split(',').includes('AGENTS_URL'));
   assert.equal(edgeEnv(null).EDGE_REQUEST_LOGGING, undefined);
   assert.equal(edgeEnv('https://beta.intafaced.com').EDGE_REQUEST_LOGGING, 'false');
-  assert.deepEqual((edgeEnv(null).EDGE_UPSTREAMS_OFF ?? '').split(',').sort(), ['P2P_URL', 'PAY_URL']);
+  assert.deepEqual((edgeEnv(null).EDGE_UPSTREAMS_OFF ?? '').split(',').sort(), ['AGENTS_URL', 'P2P_URL', 'PAY_URL']);
 });
 
 test('fast reconciliation settle/poll overrides activate only when LOCAL_STACK_FAST_RECON=1 and LOCAL_STACK_PG_DURABLE!=1 (never on beta)', async () => {

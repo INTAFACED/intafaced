@@ -142,14 +142,23 @@ fn binding_refuses_a_spoofed_module_on_a_body_the_caller_is_otherwise_allowed_to
     let Some((_db, k)) = bound(Some(Mode::Keypair)) else {
         return;
     };
-    let body = cb("chargeEarnTrade");
+    let mut pairs = match cb("builderFeeEarn") {
+        Json::Object(p) => p,
+        other => panic!("expected object, got {other:?}"),
+    };
+    for (key, value) in &mut pairs {
+        if key == "module" {
+            *value = Json::str("agents");
+        }
+    }
+    let body = Json::Object(pairs);
     let err = refused(
-        k.keyed("svc-agents", "/trpc/post", &body),
+        k.keyed("svc-trade", "/trpc/post", &body),
         403,
         CALLER_FORBIDDEN,
     );
     assert!(
-        s(&err, "message").contains("module trade"),
+        s(&err, "message").contains("module agents"),
         "{}",
         err.compact()
     );
@@ -157,13 +166,17 @@ fn binding_refuses_a_spoofed_module_on_a_body_the_caller_is_otherwise_allowed_to
 }
 
 #[test]
-fn binding_posts_the_same_fee_when_the_module_is_the_one_svc_agents_actually_sends() {
+fn binding_refuses_svc_agents_on_historical_charge_earn_agents_after_removal() {
     let Some((_db, k)) = bound(Some(Mode::Keypair)) else {
         return;
     };
     let body = cb("chargeEarnAgents");
-    let tx = booked(k.keyed("svc-agents", "/trpc/post", &body));
-    assert_eq!(k.tx(&s(&body, "idempotencyKey")).unwrap().0, s(&tx, "txId"));
+    refused(
+        k.keyed("svc-agents", "/trpc/post", &body),
+        403,
+        CALLER_FORBIDDEN,
+    );
+    assert!(k.tx(&s(&body, "idempotencyKey")).is_none());
 }
 
 #[test]
@@ -171,9 +184,9 @@ fn binding_counts_and_logs_an_off_list_key_signed_post_and_refuses_it_in_dual_mo
     let Some((_db, k)) = bound(Some(Mode::Dual)) else {
         return;
     };
-    let body = cb("builderFeeEarn");
+    let body = cb("chargeEarnAgents");
     refused(
-        k.keyed("svc-agents", "/trpc/post", &body),
+        k.keyed("svc-trade", "/trpc/post", &body),
         403,
         CALLER_FORBIDDEN,
     );

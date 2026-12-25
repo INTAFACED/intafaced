@@ -37,6 +37,8 @@ const tempDir = (prefix) => {
 test('probe-targets.json is what docker-compose.apps.yml gives today, and holds every service with a healthcheck', () => {
   const config = composeConfig();
   assert.equal(readFileSync(OUT, 'utf8'), render(config), 'stale: run node tooling/infra/probe-targets.mjs');
+  assert.ok(config.services['svc-edge'].environment.EDGE_UPSTREAMS_OFF.split(',').includes('AGENTS_URL'));
+  assert.ok(!config.services['svc-agents']);
   const probed = new Set(targetsOf(config).map((g) => g.labels.service));
   const withHealthcheck = Object.entries(config.services)
     .filter(([, d]) => d.healthcheck && !(d.profiles ?? []).some((p) => p !== 'beta'))

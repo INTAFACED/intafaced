@@ -318,6 +318,119 @@ fn trade(k: &Kit, body: &Json) -> (u16, Json) {
     k.keyed("svc-trade", "/trpc/postRecipe", body)
 }
 
+// Historical charges still have to replay exactly once. Only the test harness posts them without a service name.
+const BUSINESS: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const EARN_KEY: &str = "charge:earned:agents:cccccccc-cccc-4ccc-8ccc-cccccccccccc.w1";
+const COLLECT_KEY: &str = "charge:collected:partner-reserve:reserve-a:USDC:pay_1";
+
+fn earn_call() -> Json {
+    call(
+        "chargeEarn",
+        Json::obj([
+            ("module", Json::str("agents")),
+            (
+                "saleId",
+                Json::str("cccccccc-cccc-4ccc-8ccc-cccccccccccc.w1"),
+            ),
+            ("userId", Json::str(BUSINESS)),
+            ("memberUserId", Json::str(USER)),
+            ("assetId", Json::str("USDC")),
+            ("price", Json::obj([("perUnit", Json::str("0.25"))])),
+            ("units", Json::str("1")),
+        ]),
+    )
+}
+
+fn collect_call(amount: &str) -> Json {
+    call(
+        "chargeCollect",
+        Json::obj([
+            ("module", Json::str("agents")),
+            ("userId", Json::str(BUSINESS)),
+            (
+                "to",
+                Json::obj([
+                    ("kind", Json::str("partner-reserve")),
+                    ("partnerId", Json::str("reserve-a")),
+                ]),
+            ),
+            ("paymentId", Json::str("pay_1")),
+            ("assetId", Json::str("USDC")),
+            ("amount", Json::str(amount)),
+        ]),
+    )
+}
+
+#[test]
+fn a_window_earned_then_collected_gets_the_ledgers_receipt_for_each_once_under_its_own_key() {
+    let Some((_db, k)) = share_door() else {
+        return;
+    };
+    let earn = earn_call();
+    let collect = collect_call("0.25");
+    let earned = s(&booked(post_recipe(&k, &earn)), "txId");
+    assert_eq!(k.tx(EARN_KEY).unwrap().0, earned);
+    let collected = s(&booked(post_recipe(&k, &collect)), "txId");
+    assert_eq!(k.tx(COLLECT_KEY).unwrap().0, collected);
+    assert_eq!(s(&booked(post_recipe(&k, &earn)), "txId"), earned);
+    assert_eq!(s(&booked(post_recipe(&k, &collect)), "txId"), collected);
+    let changed = collect_call("0.20");
+    let (status, error) = post_recipe(&k, &changed);
+    assert_eq!(
+        (status, code(&error).as_deref()),
+        (409, Some(IDEMPOTENCY_CONFLICT))
+    );
+    assert_eq!(k.rows(EARN_KEY), 1);
+    assert_eq!(k.rows(COLLECT_KEY), 1);
+    assert_eq!(k.bal(&usdc("house", "fees:agents")), "0.25");
+    assert_eq!(
+        k.bal(&usdc(
+            "treasury",
+            &format!("charge-receivable:agents.{BUSINESS}")
+        )),
+        "0"
+    );
+    assert_eq!(
+        k.bal(&usdc("treasury", "partner-reserve:reserve-a")),
+        "-0.25"
+    );
+    let (_, meta) = k.tx(EARN_KEY).unwrap();
+    assert_eq!(meta.get("memberUserId"), Some(&Json::str(USER)));
+}
+
+#[test]
+fn a_collect_before_the_earn_is_refused_insufficient_funds_and_nothing_is_booked() {
+    let Some((_db, k)) = share_door() else {
+        return;
+    };
+    let (status, body) = post_recipe(&k, &collect_call("0.25"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(COLLECT_KEY), 0);
+}
+
+#[test]
+fn svc_agents_is_refused_at_post_recipe_for_charge_recipes_and_nothing_is_booked() {
+    let Some((_db, k)) = share_door() else {
+        return;
+    };
+    for body in [earn_call(), collect_call("0.25")] {
+        let (status, res) = agents(&k, &body);
+        assert_eq!(
+            (status, code(&res).as_deref()),
+            (403, Some(CALLER_FORBIDDEN)),
+            "{}",
+            res.compact()
+        );
+    }
+    assert_eq!(k.rows(EARN_KEY), 0);
+    assert_eq!(k.rows(COLLECT_KEY), 0);
+}
+
 fn owe_share(fill: &str, fee: &str, bps: Option<f64>, amount: &str) -> Json {
     call(
         "feeShareOwe",

@@ -111,6 +111,18 @@ export const RECIPE_SOCKETS = {
     reason:
       '§13 — an unpaid owed campaign reward reclaimed back to the rewards engine by a risk decision. The campaigns service left the code until its turn (project-state decision PR #5314), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept.',
   },
+  chargeEarn: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — metered usage fee earned for a module. The agents service left the code until its turn (project-state decision PR #5314 / #5610, tag before-purge-2026-12-25), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept.',
+  },
+  chargeCollect: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — metered usage fee collected from a receivable into an own-funds place. The agents service left the code until its turn (project-state decision PR #5314 / #5610, tag before-purge-2026-12-25), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept.',
+  },
 } as const satisfies Partial<Record<RecipeName, RecipeSocket>>;
 
 interface RecipeMatrixRow {
