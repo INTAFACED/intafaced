@@ -14,9 +14,6 @@ export const minuteStart = (at) => Math.floor(ms(at) / MINUTE) * MINUTE;
 /** The start of the UTC day `at` (ms or Date) falls in, in ms. */
 export const dayStart = (at) => Math.floor(ms(at) / DAY) * DAY;
 
-/** The UTC day `at` (ms or Date) falls in, as `YYYY-MM-DD` (a date input's value, a period's key). */
-export const utcDay = (at) => new Date(ms(at)).toISOString().slice(0, 10);
-
 /** The UTC minute `at` (ms or Date) falls in, as `YYYY-MM-DDTHH:MM` (a datetime-local input's value). */
 export const utcMinuteOf = (at) => new Date(minuteStart(at)).toISOString().slice(0, 16);
 
