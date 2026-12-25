@@ -13,7 +13,6 @@ import { names } from './named';
 import type { Names } from './names';
 import { credits, intoSpending, mine, spending, takenName } from './reads';
 
-const BEGINNING = new Date(0).toISOString();
 /** Years of trades are many pages, so the whole list is read again seldom. The last week of it comes in by a read of its own. */
 const LONG_MS = 600_000;
 const AGAIN_MS = 15_000;
@@ -21,7 +20,7 @@ const AGAIN_MS = 15_000;
 /** From the first day on. */
 const allFills = account.own<VenueFill[]>(
   (one) => `next-fills-all:${one}`,
-  (from, one, signal) => account.orNone(from.fills(one, BEGINNING, signal, { origins: 'true' })),
+  (from, one, signal) => account.orNone(account.loadAllFills(from, one, signal)),
   LONG_MS,
   AGAIN_MS,
 );
@@ -29,7 +28,7 @@ const allFills = account.own<VenueFill[]>(
 export const everyFundingKey = (one: string): string => `next-funding-all:${one}`;
 const allFunding = account.own<VenueFundingPayment[]>(
   everyFundingKey,
-  (from, one, signal) => account.orNone(from.fundingPayments(one, BEGINNING, signal)),
+  (from, one, signal) => account.orNone(account.loadAllFunding(from, one, signal)),
   LONG_MS,
   AGAIN_MS,
 );

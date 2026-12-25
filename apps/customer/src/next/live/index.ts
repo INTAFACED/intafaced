@@ -400,14 +400,20 @@ const { which, ...ownCopy } = createCopy({
   changed() {
     const { address } = owner.read();
     standsAnew();
-    if (address) reloadAccountReads(address);
+    if (address) {
+      account.resetFillsAndFunding(address);
+      reloadAccountReads(address);
+    }
     orders.lookAgain();
     inboxAnew();
   },
   coming: pastComes,
   grew() {
     const { address } = owner.read();
-    if (address) reloadVenueReads(everyFundingKey(address));
+    if (address) {
+      account.resetFundingHistory(address);
+      reloadVenueReads(everyFundingKey(address));
+    }
   },
   whole: then.wholeSince,
 });

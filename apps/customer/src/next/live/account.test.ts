@@ -2,16 +2,25 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dec } from '../../data/decimal';
 import type { VenueListedWithdrawal } from '../../features/protocol/venue-wallet/venue-account-api';
-import type { VenueArrival } from '../../features/trade/venue-api';
+import type { VenueArrival, VenueFill, VenueFundingPayment } from '../../features/trade/venue-api';
+import { reloadAllVenueReads } from '../../features/trade/venue/shared-read';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 
 const w = vi.hoisted(() => {
   let spotUsdc = '100';
   const calls: string[] = [];
+  const fillCalls: string[] = [];
+  const fundingCalls: string[] = [];
+  let fillsRows: VenueFill[] = [];
+  let fundingRows: VenueFundingPayment[] = [];
   const store = <T>(value: T) => ({ read: () => value, watch: () => () => {} });
   return {
     setSpot: (next: string) => void (spotUsdc = next),
+    setFills: (next: VenueFill[]) => void (fillsRows = [...next]),
+    setFunding: (next: VenueFundingPayment[]) => void (fundingRows = [...next]),
     calls,
+    fillCalls,
+    fundingCalls,
     owner: store({ address: '0x00000000000000000000000000000000000000aa' as string | null, unknown: false }),
     userId: store<string | null>('ann'),
     venue: store({
@@ -30,6 +39,31 @@ const w = vi.hoisted(() => {
           },
         };
       },
+      fills: async (_owner: string, sinceIso: string) => {
+        fillCalls.push(sinceIso);
+        const sinceMs = Date.parse(sinceIso);
+        return {
+          ok: true as const,
+          data: {
+            value: fillsRows.filter((row) => Date.parse(row.filledAt) >= sinceMs),
+            asOf: new Date().toISOString(),
+          },
+        };
+      },
+      fundingPayments: async (_owner: string, sinceIso: string) => {
+        fundingCalls.push(sinceIso);
+        const sinceMs = Date.parse(sinceIso);
+        return {
+          ok: true as const,
+          data: {
+            value: fundingRows.filter((row) => Date.parse(row.periodAt) >= sinceMs),
+            asOf: new Date().toISOString(),
+          },
+        };
+      },
+      arrivals: async () => ({ ok: true as const, data: { value: [], asOf: new Date().toISOString() } }),
+      departures: async () => ({ ok: true as const, data: { value: [], asOf: new Date().toISOString() } }),
+      ownMoves: async () => ({ ok: true as const, data: { value: [], asOf: new Date().toISOString() } }),
     }),
   };
 });
@@ -39,7 +73,8 @@ vi.mock('./services', async (importOriginal) => {
   return { ...actual, owner: w.owner, userId: w.userId, venue: w.venue };
 });
 
-import { eventsOf, mode } from './account';
+import { eventsOf, funding, mode, readFills, resetFillsAndFunding } from './account';
+import { tradingReads } from './money/lists';
 import { totalOf } from './moves/owned';
 import { derive, has } from './store';
 
@@ -164,5 +199,94 @@ describe('shared account.mode cadence', () => {
     expect(totalOf([], next.value, 'USDC')).toBe(dec('250'));
     expect(w.calls.length).toBeGreaterThanOrEqual(2);
     stop();
+  });
+});
+
+describe('incremental fills and funding through shared-read', () => {
+  // Catches: Home Cold Open firing 2x fills + 2x funding, 2s polls re-downloading full 7d history, or reloadAllVenueReads returning stale cache.
+  it('coalesces cold-open all+recent reads, polls incrementally on 2s cadence, and refreshes immediately on reloadAllVenueReads', async () => {
+    vi.useFakeTimers();
+    resetFillsAndFunding();
+    w.fillCalls.length = 0;
+    w.fundingCalls.length = 0;
+
+    const now = Date.now();
+    const oldMs = now - 30 * 86_400_000;
+    const recentMs = now - 120_000;
+    const makeFill = (id: string, atMs: number): VenueFill => ({
+      fillId: id,
+      venueClientOrderId: null,
+      symbol: 'BTC-PERP',
+      side: 'buy',
+      price: '95000',
+      amount: '0.1',
+      role: 'taker',
+      venueFee: '1',
+      builderFee: '0',
+      feeAsset: 'USDC',
+      realisedPnl: '5',
+      filledAt: new Date(atMs).toISOString(),
+    });
+    const makeFund = (id: string, atMs: number): VenueFundingPayment => ({
+      paymentId: id,
+      symbol: 'BTC-PERP',
+      side: 'long',
+      size: '0.1',
+      markPrice: '95000',
+      rate: '0.0001',
+      amount: '-0.5',
+      asset: 'USDC',
+      periodAt: new Date(atMs).toISOString(),
+    });
+
+    w.setFills([makeFill('f-old', oldMs), makeFill('f-1', recentMs)]);
+    w.setFunding([makeFund('p-old', oldMs), makeFund('p-1', recentMs)]);
+
+    const watched = derive((get) => ({
+      all: tradingReads(get),
+      recentFills: readFills(get),
+      recentFunding: funding(get),
+    }));
+    const stop = watched.watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(10);
+
+    // Cold open coalesced into 1 fills call (BEGINNING) + 1 funding call (BEGINNING)
+    expect(w.fillCalls).toEqual(['1970-01-01T00:00:00.000Z']);
+    expect(w.fundingCalls).toEqual(['1970-01-01T00:00:00.000Z']);
+    const first = watched.read();
+    expect(has(first.all[0]!) && (first.all[0]!.value as VenueFill[]).map((f) => f.fillId)).toEqual(['f-old', 'f-1']);
+    expect(has(first.recentFills) && first.recentFills.value.map((f) => f.fillId)).toEqual(['f-1']);
+    expect(has(first.all[1]!) && (first.all[1]!.value as VenueFundingPayment[]).map((p) => p.paymentId)).toEqual(['p-old', 'p-1']);
+    expect(has(first.recentFunding) && first.recentFunding.value.map((p) => p.paymentId)).toEqual(['p-1']);
+
+    // 2s poll uses incremental watermark (~recentMs - 60s), NOT 7d ago, and merges a new fill
+    const secondMs = Date.now() + 1_500;
+    w.setFills([makeFill('f-old', oldMs), makeFill('f-1', recentMs), makeFill('f-2', secondMs)]);
+    await vi.advanceTimersByTimeAsync(VENUE_POLL_MS + 100);
+
+    expect(w.fillCalls).toHaveLength(2);
+    expect(w.fillCalls[1]).toBe(new Date(Math.floor((recentMs - 60_000) / 1000) * 1000).toISOString());
+    const afterPoll = watched.read();
+    expect(has(afterPoll.recentFills) && afterPoll.recentFills.value.map((f) => f.fillId)).toEqual(['f-1', 'f-2']);
+
+    // Order placed -> reloadAllVenueReads() coalesces allFills + readFills into 1 fresh incremental fetch immediately
+    const thirdMs = Date.now() + 50;
+    w.setFills([makeFill('f-old', oldMs), makeFill('f-1', recentMs), makeFill('f-2', secondMs), makeFill('f-3', thirdMs)]);
+    reloadAllVenueReads();
+    await vi.advanceTimersByTimeAsync(10);
+
+    expect(w.fillCalls).toHaveLength(3);
+    expect(w.fillCalls[2]).toBe(new Date(Math.floor((secondMs - 60_000) / 1000) * 1000).toISOString());
+    const afterReload = watched.read();
+    expect(has(afterReload.recentFills) && afterReload.recentFills.value.map((f) => f.fillId)).toEqual(['f-1', 'f-2', 'f-3']);
+    expect(has(afterReload.all[0]!) && (afterReload.all[0]!.value as VenueFill[]).map((f) => f.fillId)).toEqual([
+      'f-old',
+      'f-1',
+      'f-2',
+      'f-3',
+    ]);
+
+    stop();
+    resetFillsAndFunding();
   });
 });

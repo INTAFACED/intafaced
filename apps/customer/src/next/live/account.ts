@@ -20,10 +20,11 @@ import type {
 } from '../../features/trade/venue-api';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import { createVenueAccountApi, type VenueListedWithdrawal } from '../../features/protocol/venue-wallet/venue-account-api';
-import { accountStanding, accountTurn, watchAccountTurns } from '../../shared/account-stands';
+import { accountStanding, accountTurn, clearsWithAccount, watchAccountTurns } from '../../shared/account-stands';
 import type { ApiResult } from '../../shared/api';
 import type { Account, Event, Fill, Guard, Live, Order, Past, Point, Position, Range, Who } from '../plug';
 import { exitTold, type Trade } from './figures';
+import { createIncrementalHistory } from './incremental-history';
 import { HOLE, holed, isDollar } from './money/past';
 import { firedOf } from './orders/guards';
 import { isVenueOrderStatus, type VenueOrderStatus } from './orders/order-status';
@@ -70,6 +71,55 @@ export function own<T>(key: (owner: string) => string, load: Load<T>, everyMs = 
 const WEEK_MS = 7 * 24 * 3_600_000;
 /** What happened to an account is read back to here. */
 export const since = new Date(Date.now() - WEEK_MS).toISOString();
+const SINCE_MS = Date.parse(since);
+const SLOW_MS = 15_000;
+const TERMS_MS = 60_000;
+/** Overlap on incremental watermark polls so recent TWAP slices, order-origin joins and hourly funding boundaries are never missed. */
+const HISTORY_OVERLAP_MS = 60_000;
+
+const historyScope = {
+  userId: () => userId.read(),
+  venueId: () => venueStatus.read().up?.venue.id ?? null,
+  turn: accountTurn,
+  standing: accountStanding,
+  onAccountClear: clearsWithAccount,
+};
+
+const fillsHistory = createIncrementalHistory<VenueFill, VenueApi>({
+  ...historyScope,
+  idOf: (row) => row.fillId,
+  timeOf: (row) => Date.parse(row.filledAt),
+  overlapMs: HISTORY_OVERLAP_MS,
+  fetch: (from, one, sinceIso, signal) => from.fills(one, sinceIso, signal, { origins: 'true' }),
+  mergeRow: (prev, next) => (next.origin === undefined && prev.origin !== undefined ? { ...next, origin: prev.origin } : next),
+});
+
+const fundingHistory = createIncrementalHistory<VenueFundingPayment, VenueApi>({
+  ...historyScope,
+  idOf: (row) => row.paymentId,
+  timeOf: (row) => Date.parse(row.periodAt),
+  overlapMs: HISTORY_OVERLAP_MS,
+  fetch: (from, one, sinceIso, signal) => from.fundingPayments(one, sinceIso, signal),
+});
+
+/** Full-history fills load shared with `readFills` so Home and Desk never download fills twice (`project-state#5640`). */
+export const loadAllFills = (from: VenueApi, one: string, signal: AbortSignal) =>
+  fillsHistory.load(from, one, { id: 'all', floorMs: 0, reuseWindowMs: VENUE_POLL_MS }, signal);
+
+/** Full-history funding load shared with `funding` so Home and Desk never download funding twice (`project-state#5640`). */
+export const loadAllFunding = (from: VenueApi, one: string, signal: AbortSignal) =>
+  fundingHistory.load(from, one, { id: 'all', floorMs: 0, reuseWindowMs: SLOW_MS }, signal);
+
+/** Resets incremental fill and funding watermarks (e.g. when a copied account's older past finishes arriving). */
+export const resetFillsAndFunding = (ownerAddress?: string): void => {
+  fillsHistory.reset(ownerAddress);
+  fundingHistory.reset(ownerAddress);
+};
+
+/** Resets the incremental funding watermark (e.g. when older copied funding arrives and `everyFundingKey` reloads). */
+export const resetFundingHistory = (ownerAddress?: string): void => {
+  fundingHistory.reset(ownerAddress);
+};
 
 /** What this person pays, for a market whose fee the exchange tells to them alone. */
 export const tier = own(
@@ -92,7 +142,7 @@ export const openOrders = own<VenueOrder[]>(
 /** Each with what its order was, which the old desk doesn't ask. The key begins as its own does, so that a new fill brings both again. */
 export const readFills = own<VenueFill[]>(
   (one) => `f:${one}:origins`,
-  (from, one, signal) => from.fills(one, since, signal, { origins: 'true' }),
+  (from, one, signal) => fillsHistory.load(from, one, { id: 'recent', floorMs: SINCE_MS, reuseWindowMs: VENUE_POLL_MS }, signal),
 );
 export const balances = own(
   (one) => `b:${one}`,
@@ -102,8 +152,6 @@ export const summary = own(
   (one) => `perps-account-summary:${one}`,
   (from, one, signal) => from.accountSummary(one, signal),
 );
-const SLOW_MS = 15_000;
-const TERMS_MS = 60_000;
 /** The exchange answers each of these with the whole record and counts it dear. What an account is worth now comes from other reads. */
 const HISTORY_MS = 60_000;
 const history = perKey((range) =>
@@ -117,7 +165,7 @@ const history = perKey((range) =>
 export const historyOf = (get: Get, range: VenueHistoryRange) => history(range)(get);
 export const funding = own<VenueFundingPayment[]>(
   (one) => `next-funding:${one}`,
-  (from, one, signal) => from.fundingPayments(one, since, signal),
+  (from, one, signal) => fundingHistory.load(from, one, { id: 'recent', floorMs: SINCE_MS, reuseWindowMs: SLOW_MS }, signal),
   SLOW_MS,
 );
 export const placed = own(
