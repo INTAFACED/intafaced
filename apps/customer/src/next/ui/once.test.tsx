@@ -11,6 +11,7 @@ import { HouseIs, type House } from './columns/kit.tsx';
 import { Engine, Shell } from './desk/core.tsx';
 import { Review as DeskReview } from './desk/Review.tsx';
 import { Sure } from './columns/sure.tsx';
+import { still } from '../base/known.ts';
 import { useTaken } from './columns/taken.ts';
 import { Review as MacMoney } from './glass/money-form.tsx';
 import { Review as MacOrder, ReviewSale as MacSale } from './glass/stage-sure.tsx';
@@ -387,4 +388,71 @@ test('a real no takes the review away at once, also while its time isn’t over'
   expect(box.textContent).toContain('This market is closed.');
   await hold();
   expect(sent).toHaveLength(0);
+});
+
+// Catches: a review automatically renewing on a different copy while the page and the signed-in wallet stayed the same.
+const screens: readonly [string, JSX.Element][] = [
+  ['Mac order', <MacOrder draft={close} />],
+  ['phone order', <PhoneSure draft={close} at={0} />],
+  ['order beside another page', <Sure draft={close} />],
+  ['Mac transfer', <MacMoney draft={move} />],
+  ['phone transfer', <PhoneSureMoney draft={move} at={0} />],
+  ['Mac sale', <MacSale ask={ask} />],
+  ['phone sale', <PhoneSureSell ask={ask} at={0} />],
+];
+test.each(screens)('%s keeps a late read but never renews an unsent review for another account', async (_, page) => {
+  const draw = async (now: Live<unknown>) => {
+    const copy = partial<NonNullable<Plug['copy']>>({ now: now as never });
+    await act(async () => root.render(inHouse(page, { ...plug, copy })));
+    await pass(700);
+  };
+  const one = live({ at: 'copied', made: { copied: 1, address: 'TEST' } });
+  await draw(still({ is: 'loading' }));
+  await draw(one);
+  await draw(still({ is: 'unknown', why: 'Offline' }));
+  await draw(live({ at: 'copied', made: { copied: 1, address: null } }));
+  await draw(one);
+  expect(reviews).toBe(1);
+  expect(box.textContent).not.toContain('account changed');
+  await draw(live({ at: 'copied', made: { copied: 2, address: 'TEST' } }));
+  await pass(35_000);
+  await hold();
+  expect(reviews).toBe(1);
+  expect(sent).toEqual([]);
+  expect(box.textContent).toContain('account changed');
+  await draw(one);
+  await hold();
+  expect(sent).toEqual([]);
+});
+
+// Catches: an unconfirmed copy hiding a confirmed wallet switch at renewal.
+test.each(PAGES)('%s stops renewing after a wallet switch even while the copy is unavailable', async (_, page) => {
+  const draw = async (used: string) => {
+    const copy = partial<NonNullable<Plug['copy']>>({ now: still({ is: 'loading' }) });
+    const person = partial<NonNullable<Plug['person']>>({ wallets: live({ used }) as never });
+    await act(async () => root.render(page(close, { ...plug, copy, person })));
+    await pass(700);
+  };
+  await draw('TEST A');
+  await draw('test a');
+  expect(box.textContent).not.toContain('account changed');
+  await draw('TEST B');
+  expect(box.textContent).toContain('account changed');
+  await hold();
+  expect(sent).toEqual([]);
+});
+
+// Catches: the exchange's first answer, which says that this is play money and that a copy can stand here, taken for another account.
+test.each(screens)('%s stays while the exchange only now says what it is', async (_, page) => {
+  const draw = async (some: Partial<Plug>) => {
+    await act(async () => root.render(inHouse(page, { ...plug, ...some })));
+    await pass(700);
+  };
+  const copy = (now: Live<unknown>) => partial<NonNullable<Plug['copy']>>({ now: now as never });
+  await draw({ mode: 'test' });
+  await draw({ mode: 'practice', copy: copy(still({ is: 'loading' })) });
+  await draw({ mode: 'practice', copy: copy(live({ at: 'copied', made: { copied: 1, address: 'TEST' } })) });
+  expect(box.textContent).not.toContain('account changed');
+  await draw({ mode: 'practice', copy: copy(live({ at: 'none' })) });
+  expect(box.textContent).toContain('account changed');
 });
