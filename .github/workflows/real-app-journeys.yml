@@ -423,11 +423,11 @@ jobs:
           retention-days: 7
           compression-level: 1
 
-  # A focused branch run proves the short walk against the same artifact before a change to it reaches main.
+  # Full branch runs and the focused venue run exercise the short walk on the beta's pages (project-state decision PR #5649).
   try-short:
     name: Try short walk (${{ matrix.walk.on }})
     needs: [build, fronts]
-    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && inputs.journeys == 'next-front-venue.pw.mjs'
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && (inputs.journeys == '' || inputs.journeys == 'next-front-venue.pw.mjs')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions: *short-permissions
@@ -562,7 +562,6 @@ jobs:
 
       - name: Journeys in the running app (this shard)
         env:
-          JOURNEY_RETRIES: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && '1' || '0' }}
           SHARDS: ${{ needs.plan.outputs.shards }}
           SHARD: ${{ matrix.shard }}
         run: |
@@ -647,7 +646,6 @@ jobs:
         run: pnpm --filter '@intafaced/contracts...' build
       - name: Journeys on their own stack (this shard)
         env:
-          JOURNEY_RETRIES: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && '1' || '0' }}
           LOCAL_STACK_TEST_MARKETS: 'off'
           SHARDS: ${{ needs.plan.outputs.shards }}
           SHARD: ${{ matrix.shard }}
