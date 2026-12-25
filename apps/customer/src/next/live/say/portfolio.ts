@@ -42,11 +42,12 @@ const ORDINAL_SHARE_BLOCK_RE = new RegExp(
 
 /** Extract an explicit close share from a portfolio-close utterance. Returns null when full close (100%), or 'vague' when vague/unrecognized fraction or unconsumed number. */
 function extractShare(low: string): Amount | 'vague' | null {
-  // Strip unrelated commentary percentages and digit-containing tickers BEFORE scanning close share ("phone's on 2%", "down 4% today", "sp500", "kr200")
+  // Strip unrelated commentary percentages and digit-containing tickers BEFORE scanning close share ("phone's on 2%", "market is down 4% today", "I'm down 5%", "sp500", "kr200").
+  // NEVER strip bare "down 5%" / "up 5%" without an explicit commentary subject (e.g. "close all positions down 5%" is a P&L threshold filter, NOT commentary!).
   const cleaned = low
     .replace(/\b(?:my\s+|the\s+)?(?:phone|battery|laptop|akku)(?:'?s|\s+is)?\s+(?:at|on)\s+(?:like\s+|about\s+)?\d+(?:\.\d+)?%/g, ' ')
     .replace(
-      /\b(?:down|up|dropped|fell|rose|pumped|dumped|rallied|crashed|moved|off\s+the\s+highs?|from\s+the\s+highs?)\s+(?:by\s+|like\s+|about\s+)?\d+(?:\.\d+)?%/g,
+      /\b(?:i'?m|i\s+am|we'?re|we\s+are|it'?s|it\s+is|(?:the\s+)?market(?:'?s|\s+is)?|crypto(?:'?s|\s+is)?|(?:the\s+)?(?:whole\s+)?(?:book|account|portfolio)(?:'?s|\s+is)?)\s+(?:down|up|dropped|fell|rose|pumped|dumped|rallied|crashed|moved|off\s+the\s+highs?|from\s+the\s+highs?)\s+(?:by\s+|like\s+|about\s+)?\d+(?:\.\d+)?%/g,
       ' ',
     )
     .replace(/\b(?:sp500|kr200)\b/g, ' ');
@@ -139,8 +140,8 @@ function findHeldMarketsInClause(clause: string, s: Mine, all: readonly Market[]
 const MULTI_ACTION_RE =
   /\b(?:and|und|then|dann|plus)\s+(?:also\s+|auch\s+)?(?:go\s+|open\s+|put\s+|place\s+|set\s+)?(?:long|short|buy|sell|close|cancel|flip|reverse|add\s+\$?\d+\s+margin|take\s+\$?\d+\s+margin|kauf\w*|verkauf\w*|schliess\w*|stornier\w*)\b/;
 
-const SAFE_REL_WORDS = new Set([
-  // Known P&L & direction filter words that resolvePortfolioClose actually enforces
+const SAFE_POST_GROUP_WORDS = new Set([
+  // Supported P&L & direction filter words actually enforced by resolvePortfolioClose
   'red',
   'green',
   'losing',
@@ -152,13 +153,12 @@ const SAFE_REL_WORDS = new Set([
   'underwater',
   'profitable',
   'profit',
+  'profits',
   'loss',
   'negative',
   'positive',
   'bleeding',
-  'long',
   'longs',
-  'short',
   'shorts',
   'biggest',
   'largest',
@@ -181,7 +181,7 @@ const SAFE_REL_WORDS = new Set([
   'kleinste',
   'schlechteste',
   'beste',
-  // Trivial open-state & existential words (do not narrow beyond held positions)
+  // Trivial open-state, completeness, execution & politeness tokens (never narrow the set)
   'open',
   'active',
   'live',
@@ -189,6 +189,15 @@ const SAFE_REL_WORDS = new Set([
   'still',
   'currently',
   'actually',
+  'completely',
+  'entirely',
+  'fully',
+  'totally',
+  'wholly',
+  'alone',
+  'untouched',
+  'included',
+  'else',
   'offen',
   'offene',
   'offenen',
@@ -196,7 +205,26 @@ const SAFE_REL_WORDS = new Set([
   'gerade',
   'aktuell',
   'noch',
-  // Auxiliaries, pronouns, articles, harmless fillers
+  'market',
+  'order',
+  'orders',
+  'half',
+  'quarter',
+  'third',
+  'haelfte',
+  'halb',
+  'viertel',
+  'drittel',
+  'position',
+  'positions',
+  'positionen',
+  'perp',
+  'perps',
+  'trade',
+  'trades',
+  'book',
+  'account',
+  'screen',
   'a',
   'an',
   'the',
@@ -208,6 +236,8 @@ const SAFE_REL_WORDS = new Set([
   's',
   've',
   're',
+  'that',
+  'which',
   'in',
   'on',
   'of',
@@ -228,15 +258,7 @@ const SAFE_REL_WORDS = new Set([
   'both',
   'each',
   'every',
-  'position',
-  'positions',
-  'positionen',
-  'perp',
-  'perps',
-  'trade',
-  'trades',
-  'book',
-  'account',
+  'everything',
   'very',
   'so',
   'too',
@@ -244,13 +266,8 @@ const SAFE_REL_WORDS = new Set([
   'really',
   'pretty',
   'super',
-  'kind',
-  'sort',
-  'bit',
   'deep',
   'deeply',
-  'slightly',
-  'barely',
   'just',
   'only',
   'right',
@@ -307,68 +324,65 @@ const SAFE_REL_WORDS = new Set([
   'dicht',
   'weg',
   'raus',
+  'glatt',
+  'mitnehmen',
+  'schliessen',
+  'verkaufen',
 ]);
 
+const GROUP_NOUN_PAT =
+  '(?:positions?|positionen|trades?|everything|losers?|winners?|longs|shorts|book|perps?|ones?|alles|verlierer\\w*|gewinner\\w*)';
+
 /**
- * Detect any unrecognized relative, reduced-relative, or participle narrowing clause after a portfolio group noun
- * (e.g. "positions that are stocks", "losers that I opened today", "positions opened today", "positions I bought yesterday").
- * Returns the first unconsumed filter phrase, or null if every post-group clause uses only supported filters.
+ * Strict post-group-noun allow-list: any unconsumed words trailing a portfolio group noun
+ * (e.g. "positions down 5%", "positions up 5%", "positions older than a week", "positions that are stocks",
+ * "losers that I opened today", "positions in shib", "positions worth over 1000") are refused instead of
+ * silently widening the close to the whole book.
  */
-function findUnknownClauseFilter(clause: string): string | null {
-  const groupNoun =
-    '(?:positions?|positionen|trades?|everything|all|losers?|winners?|longs|shorts|book|perps?|ones?|alles|alle|verlierer\\w*|gewinner\\w*)';
-  const relPatterns = [
-    new RegExp(
-      `\\b${groupNoun}\\s*(?:,\\s*)?(?:that(?:'?s|\\s+(?:is|are|have|has|had|were|was))?|which(?:\\s+(?:is|are|have|has|were|was))?|where|whose|who|welche[rs]?|deren)\\s+([^,.!?;]+)`,
-      'g',
-    ),
-    new RegExp(
-      `\\b(?:positions?|positionen|trades?|alles|alle|verlierer\\w*|gewinner\\w*|longs|shorts|perps?)\\s*(?:,\\s*)?die\\s+([^,.!?;]+)`,
-      'g',
-    ),
-  ];
-  for (const re of relPatterns) {
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(clause)) !== null) {
-      let body = m[1]!.trim();
-      // Cut off explicit exclusions or a following action/commentary clause (never cut before "i opened / i entered / i bought ...").
-      body = body
-        .replace(
-          /\b(?:except(?:\s+for)?|but|besides|apart\s+from|other\s+than|excluding|aside\s+from|save(?:\s+for)?|ausser|abgesehen\s+von)\b.*$/,
-          '',
-        )
-        .replace(
-          /\b(?:i'?m\s+(?:tired|done|sick|bored|over|ready|scared|worried|nervous|happy|good)|just\s+(?:close|exit|flatten|cut|kill|dump|sell|get\s+me\s+out)|please\s+(?:close|exit|flatten|cut|kill|dump|sell)|close|exit|flatten|cut|kill|dump|sell|schliess\w*|mach\w*)\b.*$/,
-          '',
-        )
-        .trim();
-      // Strip known multi-word phrases whose filters are actually enforced (or trivial existential "i've got / i hold" / close-share tails).
-      const reduced = body
-        .replace(
-          /\b(?:in\s+the\s+(?:red|green)|showing\s+(?:a\s+)?(?:profit|red|green)|in\s+(?:a\s+)?(?:profit|loss)|under\s+water|up\s+money|making\s+money|losing\s+money|(?:made|making|losing|bleeding|hurting|costing|down|up)\s+(?:me\s+)?(?:the\s+)?most(?:\s+(?:in\s+)?(?:dollars|money))?|by\s+dollar\s+value|in\s+half|by\s+\d+(?:\.\d+)?%|all\s+the\s+way\s+out|at\s+(?:the\s+moment|market)|i(?:'?ve|\s+have)\s+got(?:\s+(?:open|on|running))?|i\s+(?:have|hold|am\s+holding|'?m\s+holding)(?:\s+(?:open|on|running))?|im\s+(?:minus|plus|verlust|gewinn))\b/g,
-          ' ',
-        )
-        .trim();
-      const tokens = reduced.split(/[^a-z0-9:-]+/).filter(Boolean);
-      const unknown = tokens.find((tok) => !SAFE_REL_WORDS.has(tok));
-      if (unknown) return body;
-    }
-  }
+function findUnknownPostGroupTail(clause: string): string | null {
+  // Choose which portion of the clause carries the close target:
+  // If a group noun appears AFTER the close verb ("my losers are killing me, take half off each position that's in the red"),
+  // inspect from the close verb onward so narrative commentary before the close verb doesn't false-positive.
+  // If the group noun is fronted BEFORE the close verb ("everything that's stocks, close it"), inspect the whole clause.
+  const verbMatch = CLOSE_VERB.exec(clause);
+  const afterVerb = verbMatch ? clause.slice(verbMatch.index) : clause;
+  const hasGroupAfterVerb = new RegExp(`\\b${GROUP_NOUN_PAT}\\b`).test(afterVerb);
+  const scan = hasGroupAfterVerb ? afterVerb : clause;
 
-  // Bare participle narrowing ("positions opened today", "losers entered yesterday", "positions held since monday")
-  const bareParticiple = new RegExp(
-    `\\b${groupNoun}\\s+(opened|entered|started|placed|created|taken|bought|sold|added|held|filled|listed|based|tagged|marked|denominated|quoted|settled|margined|geoeffnet|eroeffnet|aufgemacht|gekauft|verkauft|erstellt)\\b(?:\\s+([a-z0-9:-]+))?`,
-  ).exec(clause);
-  if (bareParticiple) {
-    return bareParticiple[2] ? `${bareParticiple[1]} ${bareParticiple[2]}` : bareParticiple[1]!;
-  }
+  const tails: string[] = [];
+  const groupRe = new RegExp(`\\b${GROUP_NOUN_PAT}\\b\\s+([^,.!?;]+)`, 'g');
+  let m: RegExpExecArray | null;
+  while ((m = groupRe.exec(scan)) !== null) tails.push(m[1]!);
+  // Also inspect appositive ", only ..." / ", ... only" clauses after a group noun ("close all my positions, stocks only")
+  const appositiveRe = /,\s*(?:(?:only|just)\s+[^,.!?;]+|[^,.!?;]+\s+only)\b/g;
+  while ((m = appositiveRe.exec(scan)) !== null) tails.push(m[0]!.replace(/^,\s*/, ''));
 
-  // Reduced subject-verb relative clause without "that" ("losers I opened today", "positions I bought yesterday")
-  const reducedRel = new RegExp(
-    `\\b${groupNoun}\\s+(?:i|we|ich|wir)\\s+(opened|entered|started|placed|created|took|bought|sold|added|put\\s+on|got\\s+into|made|aufgemacht|geoeffnet|eroeffnet|gekauft|verkauft)\\b(?:\\s+([a-z0-9:-]+))?`,
-  ).exec(clause);
-  if (reducedRel) {
-    return reducedRel[2] ? `${reducedRel[1]} ${reducedRel[2]}` : reducedRel[1]!;
+  for (const rawTail of tails) {
+    let tail = rawTail.trim();
+    // Stop before explicit exclusions (handled separately by except / leaveMatch)
+    tail = tail
+      .replace(
+        /\b(?:except(?:\s+for)?|but|besides|apart\s+from|other\s+than|excluding|aside\s+from|save(?:\s+for)?|ausser|abgesehen\s+von)\b.*$/,
+        '',
+      )
+      // Stop before an independent commentary or second-action clause
+      .replace(
+        /\b(?:i'?m\s+(?:tired|done|sick|bored|over|ready|scared|worried|nervous|happy|good|so\s+sick)|i\s+can'?t\s+look|it'?s\s+not\s+worth|its\s+not\s+worth|before\s+it\s+gets|just\s+(?:close|exit|flatten|cut|kill|dump|sell|get\s+me\s+out|take\s+)|please\s+(?:close|exit|flatten|cut|kill|dump|sell|get\s+me\s+out)|get\s+(?:me\s+)?(?:all\s+the\s+way\s+)?out|pull\s+(?:me\s+)?out|close|exit|flatten|cut|kill|dump|sell|halve|bank|take\s+(?:half|a\s+quarter|quarter|a\s+third|third|one\s+fifth|the\s+profits?|\d+(?:\.\d+)?%)|schliess\w*|mach\w*)\b.*$/,
+        '',
+      )
+      .trim();
+    if (!tail) continue;
+
+    // Strip known multi-word phrases whose semantics are enforced by resolvePortfolioClose (or trivial open-state / execution / share phrases).
+    const reduced = tail
+      .replace(
+        /\b(?:(?:that(?:'?s|\s+(?:is|are))|which\s+(?:is|are))\s+(?:a\s+)?(?:long|short)|in\s+the\s+(?:red|green)|showing\s+(?:a\s+)?(?:profit|red|green)|in\s+(?:a\s+)?(?:profit|loss)|under\s+water|up\s+money|making\s+money|losing\s+(?:me\s+)?money|(?:is\s+|that(?:'?s|\s+is)\s+)?(?:made|making|losing|bleeding|hurting|costing|down|up)\s+(?:me\s+)?(?:the\s+)?most(?:\s+(?:in\s+)?(?:dollars|money))?|with\s+the\s+highest\s+(?:dollar\s+)?(?:p\s+and\s+l|pnl|profit)|mit\s+dem\s+(?:groessten|hoechsten)\s+(?:offenen\s+)?(?:buch)?(?:verlust|gewinn)(?:\s+in\s+dollar)?|by\s+(?:dollar\s+value|dollars?|notional|value)|in\s+dollars|vom\s+dollarwert\s+her|in\s+half|in\s+full|in\s+one\s+go|in\s+total|by\s+\d+(?:\.\d+)?%|for\s+(?:the\s+day|now|me|today|sure|good)|(?:on|in|from)\s+(?:my\s+|the\s+)?(?:positions?\s+)?(?:account|book|screen|board|table)|across\s+the\s+board|with\s+(?:a\s+)?market(?:\s+order)?|at\s+(?:the\s+moment|market)|all\s+the\s+way\s+out|i(?:'?ve|\s+have)\s+got(?:\s+(?:open|on|running))?|i\s+(?:have|hold|am\s+holding|'?m\s+holding)(?:\s+(?:open|on|running))?|im\s+(?:minus|plus|verlust|gewinn)|as\s+is|how\s+they\s+are)\b/g,
+        ' ',
+      )
+      .trim();
+    const tokens = reduced.split(/[^a-z0-9:-]+/).filter(Boolean);
+    const unknown = tokens.find((tok) => !SAFE_POST_GROUP_WORDS.has(tok));
+    if (unknown) return tail;
   }
 
   return null;
@@ -492,7 +506,7 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
           );
         }
       }
-      const leaveUnknown = findUnknownClauseFilter(closePart) ?? findUnknownClauseFilter(keepPart);
+      const leaveUnknown = findUnknownPostGroupTail(closePart) ?? findUnknownPostGroupTail(keepPart);
       if (leaveUnknown) {
         return stopResult(
           'market',
@@ -722,42 +736,18 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
     }
   }
 
-  // IRON SAFETY GUARD 1f: NEVER silently drop a trailing qualifier after "positions/everything/all/losers/winners/longs/shorts"
-  // ("close all my positions in shib", "close all my positions in solan", "close all positions with isolated margin", "close all positions on xyz")!
+  // IRON SAFETY GUARD 1f: NEVER silently drop ANY unconsumed qualifier after a portfolio group noun
+  // ("close all positions down 5%", "close all positions up 5%", "close all positions older than a week",
+  // "close all positions that are stocks", "close all my losers that I opened today", "close all my positions in shib")!
   // Only applies when a portfolio group (with no single named target market) is being filtered.
   if (!hasNamedMarketGuard && /\b(?:isolated|cross|isoliert|margin|leverage|hebel|\d+x)\b/.test(low)) {
     return stopResult('market', 'I can’t filter positions by margin mode or leverage. Name the markets, longs/shorts, or winners/losers.');
   }
-  const trailingQual = !hasNamedMarketGuard
-    ? /\b(?:positions?|positionen|trades?|everything|all|losers?|winners?|longs|shorts|book|perps?)\s+(in|on|for|with|using|under|over|above|below|from|since|after|before|until|during|opened|entered|auf|mit|bei|ueber|unter|seit|vor|nach|ab)\s+([a-z0-9:-]+(?:\s+[a-z0-9:-]+)?)\b/.exec(
-        low,
-      )
-    : null;
-  if (trailingQual) {
-    const prep = trailingQual[1]!;
-    const rest = trailingQual[2]!;
-    const safeTrailing =
-      (prep === 'in' &&
-        /^(?:the\s+(?:red|green)|red|green|profit|a\s+loss|loss|half|full|one\s+go|total|all|my\s+(?:book|account)|the\s+(?:book|account))\b/.test(
-          rest,
-        )) ||
-      (prep === 'for' && /^(?:the\s+day|now|me|today|sure|good)\b/.test(rest)) ||
-      (prep === 'on' && /^(?:my\s+(?:account|book|screen)|the\s+(?:book|board|table)|here|this)\b/.test(rest)) ||
-      (prep === 'with' && /^(?:a\s+market|market|it|them|this|that)\b/.test(rest)) ||
-      (prep === 'from' && /^(?:my\s+(?:account|book)|here|now)\b/.test(rest)) ||
-      (prep === 'under' && /^water\b/.test(rest));
-    if (!safeTrailing) {
-      return stopResult(
-        'market',
-        `I don’t know how to filter positions by “${prep} ${rest}”. Name the markets, longs/shorts, or winners/losers.`,
-      );
-    }
-  }
-  const unknownClause = !hasNamedMarketGuard ? findUnknownClauseFilter(low) : null;
-  if (unknownClause) {
+  const unknownTail = !hasNamedMarketGuard ? findUnknownPostGroupTail(low) : null;
+  if (unknownTail) {
     return stopResult(
       'market',
-      `I don’t know how to filter positions by “${unknownClause}”. Name the markets, longs/shorts, or winners/losers.`,
+      `I don’t know how to filter positions by “${unknownTail}”. Name the markets, longs/shorts, or winners/losers.`,
     );
   }
 

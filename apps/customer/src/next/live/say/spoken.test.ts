@@ -811,9 +811,16 @@ describe('spoken trades', () => {
       }
     });
 
-    it('refuses unhandled post-group relative and participle filters instead of widening the close', () => {
+    it('refuses unhandled post-group qualifiers (thresholds, age, relative/participle clauses) instead of widening the close', () => {
       for (const line of [
+        'close all positions down 5%',
+        'close all positions up 5%',
+        'close all positions older than a week',
+        'close all positions worth over 1000',
+        'close all my losers down more than 100 dollars',
         'close all my positions that are stocks',
+        'close all my positions, the ones that are stocks',
+        'close all my positions, stocks only',
         'close all my positions that are crypto',
         'close all my positions that are red and stocks',
         'close all my losers that I opened today',
