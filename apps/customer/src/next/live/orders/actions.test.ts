@@ -578,6 +578,27 @@ describe('closing a part', () => {
     expect(x.resting(BTC)).toMatchObject([{ remaining: '0.2', trigger: { price: '50001' } }]);
   });
 
+  // Catches: replacing a closing order using a reduction as a fill. Both a trade and a cut give the same difference in sizes.
+  it('leaves a reduced close alone before and after review until its trades are known, but still allows cancellation', async () => {
+    const x = exchange(),
+      tab = x.tab();
+    await press(tab, open(BTC, 'long', '0.4', 'none'));
+    await press(tab, { do: 'close', market: BTC, share: '0.5', kind: 'limit', price: '53000' });
+    const order = x.resting(BTC)[0]!,
+      id = order.venueClientOrderId!;
+    const edit = { do: 'change order', orderId: id, price: '54000' } as const;
+    const cut = { ...order, amount: '0.3', filled: '0.1', remaining: '0.2', status: 'partially_filled' };
+    x.orders.set(id, cut);
+    const review = await reviewed(tab, edit);
+    const sent = x.state.submits;
+    x.orders.set(id, { ...cut, fillUnverified: true });
+    expect(await running(tab.send(review))).toMatchObject({ result: 'refused' });
+    expect(await refusedIn(tab, edit)).toMatchObject({ refused: 'next.old_order_unsure' });
+    expect(x.state.submits).toBe(sent);
+    expect(await press(tab, { do: 'cancel', orders: [id], market: BTC })).toMatchObject({ result: 'accepted' });
+    expect(x.resting(BTC)).toEqual([]);
+  });
+
   // Catches: cancelling a resting close after the wallet withdrew permission for its replacement.
   it('keeps a reduce-only limit when the fee was revoked after reviewing its new price', async () => {
     const x = exchange();
