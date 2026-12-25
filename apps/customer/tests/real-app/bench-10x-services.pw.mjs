@@ -1860,6 +1860,8 @@ async function measureRoad3({ primary, since7d, buyPrice, sellPrice }) {
   const dataProof = {};
 
   for (let c = 0; c < ROAD3_CYCLES; c += 1) {
+    // The walk uses a 60-second TEST connection. Authenticate before a block, never retry an order.
+    if (c % 4 === 0) await connectWalletWithToken(primary.token, primary.privateKey);
     const side = c % 2 === 0 ? 'buy' : 'sell';
     const order = await placeSessionOrder({
       trader: primary,
@@ -2119,6 +2121,7 @@ test('10x wins services benchmark — all three hot roads on big 90-day account 
     await pause(500);
 
     // 5A. ROAD 1 — 25 orders on the BIG ACCOUNT through svc-edge (prepare -> EIP-712 session sign -> submit)
+    await connectWalletWithToken(primary.token, primary.privateKey);
     const r1Prep = [];
     const r1Sign = [];
     const r1Sub = [];
@@ -2213,9 +2216,35 @@ test('10x wins services benchmark — all three hot roads on big 90-day account 
   );
   expect(results.road3.burstWallClockMs.count).toBeGreaterThan(0);
   expect(results.backgroundLoad.total).toBeGreaterThan(0);
+  expect(road1.ordersSucceeded).toBe(ROAD1_ORDERS);
+  expect(road3.orderErrors).toBe(0);
 
   // Additional browser phase on the same synthetic account. Keep it out of the API timing window.
   console.log('DESK_STAGE opening');
+  let wantedQuote = null;
+  let bookWireAt = null;
+  page.on('websocket', (ws) =>
+    ws.on('framereceived', ({ payload }) => {
+      if (wantedQuote && !bookWireAt && typeof payload === 'string' && payload.includes('BTC-PERP') && payload.includes(wantedQuote))
+        bookWireAt = Date.now();
+    }),
+  );
+  await page.addInitScript(() => {
+    window.deskTasks = [];
+    window.frameGaps = [];
+    let last = null;
+    const measureFrame = (time) => {
+      if (last !== null) window.frameGaps.push(time - last);
+      last = time;
+      requestAnimationFrame(measureFrame);
+    };
+    requestAnimationFrame(measureFrame);
+    const obs = new PerformanceObserver((events) => {
+      for (const l of events.getEntries())
+        window.deskTasks.push([Math.round(l.startTime + performance.timeOrigin), Math.round(l.duration)]);
+    });
+    obs.observe({ type: 'longtask' });
+  });
   page.setDefaultTimeout(20000);
   await page.setViewportSize({ width: 1710, height: 980 });
   await openToTrade(page, primary.who, primary.privateKey);
@@ -2228,8 +2257,23 @@ test('10x wins services benchmark — all three hot roads on big 90-day account 
     const samples = [];
     for (const price of [60050, 60100, 60150, 60200, 60150, 60100, 60050, 60000, 59950, 60000]) {
       const bid = String(price - 1);
+      wantedQuote = '"' + bid + '"';
+      bookWireAt = null;
       await page.evaluate((want) => {
         window.paintAt = null;
+        window.matchedAt = null;
+        const changes = new MutationObserver(() => {
+          if (document.querySelector('.summit .bids button[data-price="' + want + '"]')) {
+            window.matchedAt = Date.now();
+            changes.disconnect();
+          }
+        });
+        changes.observe(document.querySelector('.summit .bids'), {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['data-price'],
+        });
         const watch = () => {
           const row = document.querySelector('.summit .bids button[data-price="' + want + '"]');
           if (
@@ -2252,10 +2296,12 @@ test('10x wins services benchmark — all three hot roads on big 90-day account 
       expect(moved.ok).toBe(true);
       await page.waitForFunction(() => window.paintAt !== null, null, { timeout: 10000 });
       samples.push((await page.evaluate(() => window.paintAt)) - start);
+      const matched = await page.evaluate(() => window.matchedAt);
+      console.log('PRICE_PATH', bookWireAt ? bookWireAt - start : null, matched ? matched - start : null, samples.at(-1));
       await pause(150);
     }
     console.log('DESK_PRICES', JSON.stringify({ samples, ...summarizeSamples(samples) }));
-    for (let i = 0; i < 3; i += 1) {
+    for (let i = 0; i < 6; i += 1) {
       const pos = async () => (await venueRecord(primary.owner, '/positions')).value.find((row) => row.symbol === 'BTC-PERP');
       const current = await pos();
       expect(current.side).toBe('long');
@@ -2288,10 +2334,22 @@ test('10x wins services benchmark — all three hot roads on big 90-day account 
       await page.evaluate((wanted) => {
         window.confirmedAt = null;
         window.positionAt = null;
+        window.positionSeen = null;
         performance.clearResourceTimings();
         const pressed = (evt) => {
           if (!evt.target.closest('dialog.review .confirmFoot button')) return;
           window.confirmedAt = Date.now();
+          const check = new MutationObserver(() => {
+            const row = [...document.querySelectorAll('table.openPositions tbody tr')].find(
+              (r) => r.querySelector('.marketLink b')?.textContent.trim() === 'BTC' && r.getBoundingClientRect().height,
+            );
+            const quantity = row?.cells[1]?.innerText.replaceAll(',', '').match(/\d+(?:\.\d+)?/)?.[0];
+            if (quantity?.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '') === wanted) {
+              window.positionSeen = Date.now();
+              check.disconnect();
+            }
+          });
+          check.observe(document.querySelector('table.openPositions'), { subtree: true, characterData: true, childList: true });
           document.removeEventListener('pointerdown', pressed, true);
           const changed = () => {
             const row = [...document.querySelectorAll('table.openPositions tbody tr')].find(
@@ -2335,9 +2393,40 @@ test('10x wins services benchmark — all three hot roads on big 90-day account 
       await windowsAway(page);
       await page.waitForFunction(() => window.positionAt !== null, null, { timeout: 20000 });
       console.log('DESK_ACCOUNT', i, (await page.evaluate(() => window.positionAt)) - filled, 'ms after fill');
+      const trace = await page.evaluate(() => {
+        const clean = (value) => {
+          const url = new URL(value, location.origin);
+          const name = url.pathname.replace(/^\/api\/(v1\/venue|trade\/trpc)\//, '');
+          if (!/^[a-zA-Z./-]{1,45}$/.test(name)) return 'other';
+          return name + (name === 'fills' ? (url.searchParams.get('since')?.startsWith('1970') ? '-all' : '-recent') : '');
+        };
+        const ms = (x) => Math.round(performance.timeOrigin + x - window.confirmedAt);
+        const reqs = performance
+          .getEntriesByType('resource')
+          .filter((e) => e.name.includes('/api/') && ms(e.startTime) > -100)
+          .map((e) => {
+            const url = new URL(e.name);
+            return [
+              url.pathname.endsWith('/together') ? url.searchParams.getAll('ask').map(clean).join('+') : clean(e.name),
+              ms(e.startTime),
+              ms(e.responseStart),
+              ms(e.responseEnd),
+              e.decodedBodySize,
+              ms(e.requestStart),
+            ];
+          });
+        return {
+          dom: window.positionSeen ? window.positionSeen - window.confirmedAt : null,
+          screen: window.positionAt - window.confirmedAt,
+          reqs,
+          tasks: window.deskTasks.filter((t) => t[0] >= window.confirmedAt - 20).map((t) => [t[0] - window.confirmedAt, t[1]]),
+        };
+      });
+      console.log('BROWSER_PATH', i, JSON.stringify(trace));
     }
   } finally {
     const pressure = await crowd.stop();
     console.log('DESK_LOAD', pressure.total, pressure.failed);
+    console.log('FRAME_PATH', JSON.stringify(summarizeSamples(await page.evaluate(() => window.frameGaps))));
   }
 });
