@@ -105,7 +105,7 @@ import { requireMarketSlippageCapBps } from '../spot/risk.js';
 import { TradeError, type PublicTapePrint } from '../spot/types.js';
 import { ANALYTICS_MAX_PRINTS, computeAnalytics, parseAnalyticsWindow } from '../spot/market-analytics.js';
 import type { MarketMaintenanceBoard } from '../market-maintenance-read.js';
-import type { OwnOrderNotes, PlacingKind, PreparedActionStore, StoredVenueAction } from './prepared-action-store.js';
+import type { OwnOrderNotes, PlacingKind, PreparedActionStore, RecordedOutcome, StoredVenueAction } from './prepared-action-store.js';
 import { VenueRouteRefusal, type ListedVenueMarket, type VenueRouteRefusalCode, type VenueRoutingGate } from './venue-listing.js';
 import { BuilderFeeVersionError, builderFeeOf, type BuilderFeeBook } from './builder-fee-versions.js';
 import { requireCloseSlippageBps, stopWorstPrice } from './close-slippage.js';
@@ -1144,11 +1144,17 @@ async function assertSignatureRecovers(
 }
 
 const FINISHED_ORDERS_KEPT = 20_000;
+const ORDER_LABELS_CACHE_MAX = 20_000;
 const SESSION_SIGN_INS_CACHE_MAX = 10_000;
 const ORDER_HISTORY_PAGE_CACHE_MS = 5_000;
-const ORDER_HISTORY_CACHE_MAX = 64;
+const ORDER_HISTORY_CACHE_MAX = 256;
 const PROTECTION_ORDERS_LIMIT = 500;
 const VENUE_ORDER_READ_CONCURRENCY = 8;
+
+interface CachedOrderLabel {
+  readonly label: string | null;
+  readonly type: VenueOrderType | null;
+}
 
 interface PrefetchedRiskRecords {
   readonly dailyLoss?: DailyLossRecord | null;
@@ -1203,6 +1209,7 @@ export class UserVenueDoor {
   private orderHistoryEpoch = 0;
 
   private readonly finishedOrders = new Map<string, { readonly value: UserVenueOrder; readonly asOf: Date }>();
+  private readonly orderLabelCache = new Map<string, CachedOrderLabel>();
   private readonly sessionSignIns = new Map<string, ReadonlySet<string>>();
   private readonly orderHistoryPages = new Map<string, OrderHistoryCacheEntry>();
 
@@ -1213,11 +1220,17 @@ export class UserVenueDoor {
     if (this.sessionSignIns.size > SESSION_SIGN_INS_CACHE_MAX && oldest !== undefined) this.sessionSignIns.delete(oldest);
   }
 
-  private keepOrderHistory(key: string, entry: OrderHistoryCacheEntry): void {
+  private keepOrderHistory(key: string, entry: OrderHistoryCacheEntry, nowMs: number): void {
+    for (const [k, existing] of this.orderHistoryPages) {
+      if (nowMs - existing.at >= ORDER_HISTORY_PAGE_CACHE_MS) this.orderHistoryPages.delete(k);
+    }
     this.orderHistoryPages.delete(key);
     this.orderHistoryPages.set(key, entry);
-    const oldest = this.orderHistoryPages.keys().next().value;
-    if (this.orderHistoryPages.size > ORDER_HISTORY_CACHE_MAX && oldest !== undefined) this.orderHistoryPages.delete(oldest);
+    while (this.orderHistoryPages.size > ORDER_HISTORY_CACHE_MAX) {
+      const oldest = this.orderHistoryPages.keys().next().value;
+      if (oldest === undefined) break;
+      this.orderHistoryPages.delete(oldest);
+    }
   }
 
   private forgetOrderHistory(userId: string, account: UserVenueAccount): void {
@@ -1225,11 +1238,70 @@ export class UserVenueDoor {
     this.orderHistoryPages.delete(`${userId}:${account.venueId}:${account.owner.toLowerCase()}:${account.subAccount ?? ''}`);
   }
 
+  private getFinished(key: string): { readonly value: UserVenueOrder; readonly asOf: Date } | undefined {
+    const answer = this.finishedOrders.get(key);
+    if (!answer) return undefined;
+    this.finishedOrders.delete(key);
+    this.finishedOrders.set(key, answer);
+    return answer;
+  }
+
   private keepFinished(key: string, answer: { readonly value: UserVenueOrder; readonly asOf: Date }): void {
     this.finishedOrders.delete(key);
     this.finishedOrders.set(key, answer);
     const oldest = this.finishedOrders.keys().next().value;
     if (this.finishedOrders.size > FINISHED_ORDERS_KEPT && oldest !== undefined) this.finishedOrders.delete(oldest);
+  }
+
+  private orderLabelCacheKey(userId: string, account: UserVenueAccount, cloid: string): string {
+    return `${userId}\u0000${account.venueId}\u0000${account.owner.toLowerCase()}\u0000${(account.subAccount ?? '').toLowerCase()}\u0000${cloid.toLowerCase()}`;
+  }
+
+  private getCachedOrderLabel(key: string): CachedOrderLabel | undefined {
+    const cached = this.orderLabelCache.get(key);
+    if (!cached) return undefined;
+    this.orderLabelCache.delete(key);
+    this.orderLabelCache.set(key, cached);
+    return cached;
+  }
+
+  private keepOrderLabel(key: string, entry: CachedOrderLabel): void {
+    this.orderLabelCache.delete(key);
+    this.orderLabelCache.set(key, entry);
+    if (this.orderLabelCache.size > ORDER_LABELS_CACHE_MAX) {
+      const oldest = this.orderLabelCache.keys().next().value;
+      if (oldest !== undefined) this.orderLabelCache.delete(oldest);
+    }
+  }
+
+  private async readOrderLabels(userId: string, account: UserVenueAccount, ids: readonly string[]): Promise<OwnOrderNotes> {
+    const labels = new Map<string, string>();
+    const types = new Map<string, VenueOrderType>();
+    const missing: string[] = [];
+    const seen = new Set<string>();
+    for (const rawId of ids) {
+      const id = rawId.toLowerCase();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const cached = this.getCachedOrderLabel(this.orderLabelCacheKey(userId, account, id));
+      if (cached) {
+        if (cached.label !== null) labels.set(id, cached.label);
+        if (cached.type !== null) types.set(id, cached.type);
+      } else {
+        missing.push(id);
+      }
+    }
+    if (missing.length === 0) return { labels, types };
+    const fetched = await this.deps.store.orderLabels(userId, account, missing);
+    for (const id of missing) {
+      const label = fetched.labels.get(id) ?? null;
+      const type = fetched.types.get(id) ?? null;
+      if (label === null && type === null) continue;
+      this.keepOrderLabel(this.orderLabelCacheKey(userId, account, id), { label, type });
+      if (label !== null) labels.set(id, label);
+      if (type !== null) types.set(id, type);
+    }
+    return { labels, types };
   }
 
   constructor(private readonly deps: UserVenueDoorDeps) {}
@@ -3297,8 +3369,7 @@ export class UserVenueDoor {
   }
 
   private async reviewedOrderKey(principal: Principal, base: string, guard: Guard): Promise<string> {
-    const key = await this.retryOrderKey(principal, base, refusedOrder);
-    const earlier = await this.deps.store.find(principal.userId, key);
+    const { key, row: earlier } = await this.retryOrderSlot(principal, base, refusedOrder);
     if (!earlier || earlier.signature !== null || sameGuard(earlier.guard ?? null, guard)) return key;
     if ((await this.withdrawUnsent(principal, key)) === 'busy') {
       throw new UserVenueDoorError(
@@ -3340,13 +3411,18 @@ export class UserVenueDoor {
     }
   }
 
-  private async assertStandsBeforeSending(row: StoredVenueAction): Promise<void> {
+  private async assertStandsBeforeSending(row: StoredVenueAction, claim?: { readonly until: Date; cleared: boolean }): Promise<void> {
     const { guard } = row;
     if (!guard) return;
     try {
       await this.reviewed(async () => this.assertStands(guard, await this.venue(), { userId: row.userId, account: row.prepared.account }));
     } catch (error) {
-      await this.refuseUnsent(row, error instanceof UserVenueDoorError ? error.message : 'it could not be checked again: nothing was sent');
+      const recorded = await this.refuseUnsent(
+        row,
+        error instanceof UserVenueDoorError ? error.message : 'it could not be checked again: nothing was sent',
+        claim?.until,
+      );
+      if (claim && recorded.claimCleared === true) claim.cleared = true;
       throw markedBeforeSending(error);
     }
   }
@@ -3637,8 +3713,8 @@ export class UserVenueDoor {
   async withdrawUnsent(principal: Principal, actionKey: string): Promise<'withdrawn' | 'refused' | 'absent' | 'signed' | 'busy'> {
     if (!(await this.deps.store.find(principal.userId, actionKey))) return 'absent';
     const at = this.deps.now();
-    if (!(await this.deps.store.claimSend(principal.userId, actionKey, { at, until: new Date(at.getTime() + SEND_CLAIM_MS) })))
-      return 'busy';
+    const claimUntil = new Date(at.getTime() + SEND_CLAIM_MS);
+    if (!(await this.deps.store.claimSend(principal.userId, actionKey, { at, until: claimUntil }))) return 'busy';
     try {
       const row = await this.deps.store.find(principal.userId, actionKey);
       if (!row) return 'absent';
@@ -3647,14 +3723,20 @@ export class UserVenueDoor {
       await this.refuseUnsent(row, 'withdrawn before it was signed and sent: nothing reached the venue');
       return 'withdrawn';
     } finally {
-      await this.deps.store.releaseSend(principal.userId, actionKey);
+      await this.deps.store.releaseSend(principal.userId, actionKey, claimUntil);
     }
   }
 
-  private async refuseUnsent(row: StoredVenueAction, detail: string): Promise<VenueSubmitOutcome> {
+  private async refuseUnsent(row: StoredVenueAction, detail: string, releaseClaimUntil?: Date): Promise<RecordedOutcome> {
     const asOf = this.deps.now();
     const refusal: VenueRefusal = { venueId: row.prepared.venueId, code: 'never_sent', detail };
-    return this.deps.store.recordOutcome(row.userId, row.businessKey, { definite: true, accepted: false, refusal, asOf }, asOf);
+    return this.deps.store.recordOutcome(
+      row.userId,
+      row.businessKey,
+      { definite: true, accepted: false, refusal, asOf },
+      asOf,
+      releaseClaimUntil,
+    );
   }
 
   async fixedAgentApprovalKey(principal: Principal, agentAddress: string, base: string): Promise<string> {
@@ -3678,20 +3760,28 @@ export class UserVenueDoor {
     return this.cannotLand(row.prepared, at);
   }
 
-  private async retryOrderKey(
+  private async retryOrderSlot(
     principal: Principal,
     base: string,
     next: (latest: StoredVenueAction) => boolean | Promise<boolean>,
-  ): Promise<string> {
+  ): Promise<{ readonly key: string; readonly row: StoredVenueAction | null }> {
     const prefix = `${base}${ORDER_RETRY_INFIX}`;
     const first = await this.deps.store.find(principal.userId, base);
-    if (first === null) return base;
+    if (first === null) return { key: base, row: null };
     const n = (key: string) => (key === base ? 1 : Number(key.slice(prefix.length)));
     const tries = [first, ...(await this.deps.store.listByPrefix(principal.userId, prefix))].filter((r) =>
       Number.isInteger(n(r.businessKey)),
     );
     const latest = tries.reduce((a, r) => (n(r.businessKey) > n(a.businessKey) ? r : a));
-    return (await next(latest)) ? `${prefix}${n(latest.businessKey) + 1}` : latest.businessKey;
+    return (await next(latest)) ? { key: `${prefix}${n(latest.businessKey) + 1}`, row: null } : { key: latest.businessKey, row: latest };
+  }
+
+  private async retryOrderKey(
+    principal: Principal,
+    base: string,
+    next: (latest: StoredVenueAction) => boolean | Promise<boolean>,
+  ): Promise<string> {
+    return (await this.retryOrderSlot(principal, base, next)).key;
   }
 
   async storedByPrefix(principal: Principal, prefix: string): Promise<readonly StoredVenueAction[]> {
@@ -3940,6 +4030,7 @@ export class UserVenueDoor {
       }
       current = null;
     }
+    const heldClaim = { until: sendClaim.until, cleared: false };
     try {
       const loaded = current ?? (await this.deps.store.find(principal.userId, key));
       if (!loaded) {
@@ -3955,20 +4046,31 @@ export class UserVenueDoor {
       const withdrawnSince = withdrawnOutcome(loaded);
       if (withdrawnSince) return { actionKey: key, outcome: withdrawnSince, readBack: null, replayed: true };
       if (loaded.signature === null && expired(loaded.prepared, this.deps.now().getTime())) {
-        const outcome = await this.refuseUnsent(loaded, 'it expired before it was signed and sent: nothing reached the venue');
-        return { actionKey: key, outcome, readBack: null, replayed: false };
+        const recorded = await this.refuseUnsent(
+          loaded,
+          'it expired before it was signed and sent: nothing reached the venue',
+          heldClaim.until,
+        );
+        if (recorded.claimCleared === true) heldClaim.cleared = true;
+        return { actionKey: key, outcome: recorded.outcome, readBack: null, replayed: false };
       }
-      return { ...(await this.send(principal, { key, row: loaded, signature, caller })), replayed: false };
+      return { ...(await this.send(principal, { key, row: loaded, signature, caller, claim: heldClaim })), replayed: false };
     } finally {
-      await this.deps.store.releaseSend(principal.userId, key);
+      if (!heldClaim.cleared) await this.deps.store.releaseSend(principal.userId, key, heldClaim.until);
     }
   }
 
   private async send(
     principal: Principal,
-    req: { key: string; row: StoredVenueAction; signature: VenueSignature; caller?: DoorCaller },
+    req: {
+      key: string;
+      row: StoredVenueAction;
+      signature: VenueSignature;
+      caller?: DoorCaller;
+      claim: { readonly until: Date; cleared: boolean };
+    },
   ): Promise<Omit<SubmitAnswer, 'replayed'>> {
-    const { key, row, signature, caller } = req;
+    const { key, row, signature, caller, claim } = req;
     let signed = row;
     if (!row.signature) {
       await this.outlastRemoval(row.prepared);
@@ -4014,7 +4116,7 @@ export class UserVenueDoor {
         await this.abandon(principal, key).catch(() => undefined);
         throw markedBeforeSending(saidOnce(error));
       }
-      await this.assertStandsBeforeSending(signed);
+      await this.assertStandsBeforeSending(signed, claim);
     }
     const p = signed.prepared;
     const readBackOf = (o: VenueSubmitOutcome): SubmitAnswer['readBack'] =>
@@ -4043,8 +4145,9 @@ export class UserVenueDoor {
       return { actionKey: key, outcome, readBack: readBackOf(outcome) };
     }
     if (landed) {
-      const outcome = await this.deps.store.recordOutcome(principal.userId, key, landed, this.deps.now());
-      return { actionKey: key, outcome, readBack: readBackOf(outcome) };
+      const recorded = await this.deps.store.recordOutcome(principal.userId, key, landed, this.deps.now(), claim.until);
+      if (recorded.claimCleared === true) claim.cleared = true;
+      return { actionKey: key, outcome: recorded.outcome, readBack: readBackOf(recorded.outcome) };
     }
     if (row.signature && (expired(p, this.deps.now().getTime()) || !(await this.stillStands(signed)))) {
       const outcome = (await this.deps.store.find(principal.userId, key))?.lastOutcome ?? { definite: false, reason: 'connection_lost' };
@@ -4076,8 +4179,9 @@ export class UserVenueDoor {
     if (row.signature && answered.definite && !answered.accepted && (nearExpiry || answered.refusal.code === 'nonce_rejected')) {
       answered = { definite: false, reason: 'already_submitted' };
     }
-    const outcome = await this.deps.store.recordOutcome(principal.userId, key, answered, this.deps.now());
-    return { actionKey: key, outcome, readBack: readBackOf(outcome) };
+    const recorded = await this.deps.store.recordOutcome(principal.userId, key, answered, this.deps.now(), claim.until);
+    if (recorded.claimCleared === true) claim.cleared = true;
+    return { actionKey: key, outcome: recorded.outcome, readBack: readBackOf(recorded.outcome) };
   }
 
   private async entryAndExitsOnVenue(
@@ -4254,7 +4358,7 @@ export class UserVenueDoor {
     if (!row.signature || !p.venueClientOrderId) return false;
     if (recorded?.definite && !recorded.accepted) return false;
     if (recorded?.definite && recorded.accepted && recorded.order !== null && VENUE_ORDER_FINAL[recorded.order.status]) return false;
-    return !this.finishedOrders.has(this.finishedKey(p.account, p.venueClientOrderId));
+    return this.getFinished(this.finishedKey(p.account, p.venueClientOrderId)) === undefined;
   }
 
   private async openOrdersByClientId(account: UserVenueAccount): Promise<OpenOrdersSnapshot | null> {
@@ -4291,13 +4395,16 @@ export class UserVenueDoor {
     const entryLeg = acceptedLegs?.[0];
     const entryFinal =
       entryLeg?.definite === true && entryLeg.accepted && entryLeg.order !== null && VENUE_ORDER_FINAL[entryLeg.order.status];
-    if (!entryFinal && !this.finishedOrders.has(this.finishedKey(p.account, venueClientOrderId(p.venueId, group.entry.clientOrderKey)))) {
+    if (
+      !entryFinal &&
+      this.getFinished(this.finishedKey(p.account, venueClientOrderId(p.venueId, group.entry.clientOrderKey))) === undefined
+    ) {
       return true;
     }
     return group.exits.some(({ clientOrderKey }, index) => {
       const exitLeg = acceptedLegs?.[index + 1];
       if (exitLeg?.definite && !exitLeg.accepted) return false;
-      return !this.finishedOrders.has(this.finishedKey(p.account, venueClientOrderId(p.venueId, clientOrderKey)));
+      return this.getFinished(this.finishedKey(p.account, venueClientOrderId(p.venueId, clientOrderKey))) === undefined;
     });
   }
 
@@ -4372,7 +4479,7 @@ export class UserVenueDoor {
   ): Promise<{ readonly value: UserVenueOrder | null; readonly asOf: Date } | null> {
     const cloid = venueClientOrderId(p.venueId, clientOrderKey).toLowerCase();
     const doneKey = this.finishedKey(p.account, cloid);
-    const done = this.finishedOrders.get(doneKey);
+    const done = this.getFinished(doneKey);
     if (done) return done;
     const resting = open && sameVenueAccount(p.account, open.account) ? open.byId.get(cloid) : undefined;
     if (open && resting) {
@@ -4399,7 +4506,7 @@ export class UserVenueDoor {
     if (read.value.length === 0) return read;
     const ids = read.value.flatMap((o) => (o.venueClientOrderId ? [o.venueClientOrderId] : []));
     if (ids.length === 0) return read;
-    const labels = await this.deps.store.orderLabels(principal.userId, account, ids);
+    const labels = await this.readOrderLabels(principal.userId, account, ids);
     return { ...read, value: read.value.map((o) => this.enrichOrder(o, labels)) };
   }
 
@@ -4432,7 +4539,7 @@ export class UserVenueDoor {
     const venue = await this.venue();
     const [read, labels] = await Promise.all([
       venue.orderByClientId(account, cloid),
-      this.deps.store.orderLabels(principal.userId, account, [cloid]),
+      this.readOrderLabels(principal.userId, account, [cloid]),
     ]);
     return { ...read, value: read.value ? this.enrichOrder(read.value, labels) : null };
   }
@@ -4451,7 +4558,7 @@ export class UserVenueDoor {
       missing.push(id);
     }
     if (missing.length === 0) return;
-    const notes = await this.deps.store.orderLabels(userId, account, missing);
+    const notes = await this.readOrderLabels(userId, account, missing);
     for (const id of missing) entry.lookedUp.add(id);
     for (const [id, label] of notes.labels) entry.labels.set(id, label);
     for (const [id, type] of notes.types) entry.types.set(id, type);
@@ -4478,12 +4585,15 @@ export class UserVenueDoor {
       const cached = this.orderHistoryPages.get(cacheKey);
       let entry: OrderHistoryCacheEntry;
       if (cached && nowMs - cached.at < ORDER_HISTORY_PAGE_CACHE_MS) {
+        this.orderHistoryPages.delete(cacheKey);
+        this.orderHistoryPages.set(cacheKey, cached);
         entry = cached;
       } else {
+        if (cached) this.orderHistoryPages.delete(cacheKey);
         const epoch = this.orderHistoryEpoch;
         const read = await venue.orderHistory(account);
         entry = { at: nowMs, read, lookedUp: new Set(), labels: new Map(), types: new Map() };
-        if (this.orderHistoryEpoch === epoch) this.keepOrderHistory(cacheKey, entry);
+        if (this.orderHistoryEpoch === epoch) this.keepOrderHistory(cacheKey, entry, this.deps.now().getTime());
       }
       if (query.label === null) {
         const page = historyPage(entry.read, query, venue.venue.displayName);
@@ -4519,7 +4629,7 @@ export class UserVenueDoor {
     const rawOrder = placed?.order ?? (await venue.orderByClientId(account, cloid)).value;
     if (!rawOrder) throw new UserVenueDoorError('no such order on this account', 'trade.venue_order_not_found', 404);
     const [labels, rows, sent] = await Promise.all([
-      this.deps.store.orderLabels(principal.userId, account, [cloid]),
+      this.readOrderLabels(principal.userId, account, [cloid]),
       this.deps.store.listByPrefix(principal.userId, AMEND_KEY_PREFIX),
       this.deps.store.sentBuilderFeeOrders(account.venueId, account, [cloid]),
     ]);
@@ -4575,7 +4685,7 @@ export class UserVenueDoor {
         : { ...base, state: 'unknown', reason: 'not_on_venue_yet', order: null, asOf: null };
     }
     const doneKey = this.finishedKey(p.account, p.venueClientOrderId);
-    const done = this.finishedOrders.get(doneKey);
+    const done = this.getFinished(doneKey);
     if (done) return { ...base, state: 'accepted', order: done.value, asOf: done.asOf };
     const recordedFinal = accepted?.order && VENUE_ORDER_FINAL[accepted.order.status] ? accepted : null;
     if (recordedFinal?.order) {
@@ -4645,9 +4755,10 @@ export class UserVenueDoor {
   ): Promise<(VenueSubmitOutcome & { definite: true; accepted: false }) | null> {
     const { expiresAtMs, signedExpiryMs } = row.prepared;
     if (expiresAtMs === undefined || !(await this.cannotLand(row.prepared, at))) return null;
-    if (!(await this.deps.store.claimSend(userId, row.businessKey, { at, until: new Date(at.getTime() + SEND_CLAIM_MS) }))) return null;
+    const claimUntil = new Date(at.getTime() + SEND_CLAIM_MS);
+    if (!(await this.deps.store.claimSend(userId, row.businessKey, { at, until: claimUntil }))) return null;
     try {
-      const outcome = await this.deps.store.recordOutcome(
+      const { outcome } = await this.deps.store.recordOutcome(
         userId,
         row.businessKey,
         {
@@ -4666,7 +4777,7 @@ export class UserVenueDoor {
       );
       return outcome.definite && !outcome.accepted ? outcome : null;
     } finally {
-      await this.deps.store.releaseSend(userId, row.businessKey);
+      await this.deps.store.releaseSend(userId, row.businessKey, claimUntil);
     }
   }
 }

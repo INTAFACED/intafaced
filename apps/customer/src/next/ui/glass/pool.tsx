@@ -52,11 +52,13 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
     made = useRef<Liquid | null>(null),
     sizes = useRef<ResizeObserver | null>(null),
     until = useRef(0),
+    stirred = useRef(true),
     looks = useRef(new Map<HTMLElement, Look & { since: number }>()),
     [bare, setBare] = useState(false);
   const pool = useMemo<Pool>(() => {
     const stir = (ms = 700): void => {
       until.current = Math.max(until.current, performance.now() + ms);
+      stirred.current = true;
       made.current?.wake();
     };
     return {
@@ -129,7 +131,9 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
     l.measure = () => {
       const now = performance.now(),
         moves = now < until.current;
-      if (!moves && now - last < 1000) return false;
+      // Match Liquid's ~30fps cadence while panes rise instead of running getBoundingClientRect/getComputedStyle at 60–120fps.
+      if (!stirred.current && now - last < (moves ? 33 : 1000)) return moves;
+      stirred.current = false;
       last = now;
       read();
       if (!moves || now - slow > 250) {
@@ -265,13 +269,20 @@ function Ground({ pool, over, edge, bend }: { pool: Pool; over: boolean; edge: n
     g.place();
     l.after.add(paint);
     l.touch();
-    // The letters take longer than the liquid, so they come a picture later, and once more when the page behind has settled.
+    // The letters take longer than the liquid: defer past the opening paint so ⌘K/Stage accepts the first keystroke without a DOM-walk stall.
+    let dead = false,
+      firstFrame = 0;
     const marks = (): void => {
+        if (dead) return;
         g.letters();
         l.touch();
       },
       // Under a sheet that was there before its room, that room still fills with what it reads.
-      timers = [0, 620, ...(over ? [1600, 3200, 6400] : [])].map((ms) => setTimeout(marks, ms));
+      timers = [620, ...(over ? [1600, 3200, 6400] : [])].map((ms) => setTimeout(marks, ms));
+    firstFrame = requestAnimationFrame(() => {
+      firstFrame = 0;
+      if (!dead) timers.push(setTimeout(marks, 32));
+    });
     let late: ReturnType<typeof setTimeout> | undefined;
     const o = new ResizeObserver(() => {
       const moved = g.place();
@@ -279,11 +290,13 @@ function Ground({ pool, over, edge, bend }: { pool: Pool; over: boolean; edge: n
       l.redraw();
       if (moved === 'full') {
         clearTimeout(late);
-        late = setTimeout(marks, 60);
+        late = setTimeout(marks, 160);
       }
     });
     o.observe(sheet);
     return () => {
+      dead = true;
+      cancelAnimationFrame(firstFrame);
       free();
       o.disconnect();
       l.after.delete(paint);

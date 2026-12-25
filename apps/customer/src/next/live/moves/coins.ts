@@ -113,6 +113,7 @@ export interface CoinsDeps {
   readonly waiting: (draft: Draft) => Preview;
   /** Null: nobody has said yet what this wallet allowed here. */
   readonly missing: () => readonly Allow[] | null;
+  readonly unread: () => readonly Allow[] | null;
   /** Answers as soon as it is known whether this browser may trade, or that nobody can say. */
   readonly mayTrade: () => Promise<boolean | null>;
   readonly offer: (what: Offered) => NonNullable<Problem['next']>;
@@ -222,8 +223,10 @@ export function createCoins(deps: CoinsDeps) {
     const { owner } = acting();
     if (owner && unconfirmed === owner) return [{ field: 'account', words: CONFIRM_WALLET.words, weight: 'stops', next: confirm(owner) }];
     const lacks = missing();
-    // Without this a form offers its review first and asks for the permission a moment later, on the same button.
-    if (!lacks) return [{ field: 'account', words: 'Checking that you can trade.', weight: 'stops', reading: true }];
+    const unread = deps.unread();
+    // Wait for both answers on a sale so trading and the fee can still be offered together.
+    if (!lacks || !unread || unread.includes('trading') || (side === 'sell' && unread.includes('fee')))
+      return [{ field: 'account', words: 'Checking that you can trade.', weight: 'stops', reading: true }];
     const fee = side === 'sell' && lacks.includes('fee');
     if (!lacks.includes('trading') && !fee) return [];
     const first = lacks.includes('trading') ? tradingFirst(fee) : { words: feeFirst(status()).words, next: offer('fee') };

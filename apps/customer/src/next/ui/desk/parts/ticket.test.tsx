@@ -54,11 +54,14 @@ const answer: Preview = {
   before: { equity: '1234.79', free: '1000', marginUsed: '0' },
   after: { equity: '1234.515146575', free: '833.147313241666666665', marginUsed: '166.577833333333333335' },
 };
+/** What a test's own answer says differently. */
+let says: Partial<Preview> = {};
 const asked: Draft[] = [];
 const review = vi.fn();
 let root: Root;
 beforeEach(async () => {
   asked.length = 0;
+  says = {};
   review.mockClear();
   localStorage.clear();
   document.body.innerHTML = '<div id="root"></div>';
@@ -75,7 +78,7 @@ beforeEach(async () => {
     holds: live([]),
     preview: (draft: Draft) => {
       asked.push(draft);
-      return answer;
+      return { ...answer, ...says };
     },
   });
   const quotes = live(quote);
@@ -163,6 +166,19 @@ test('the ticket shows the size, value, fee and total of the order to the cent',
   expect(shown).toContain('Est. round trip$1.43');
   expect(shown).toContain('Available after$833.15');
   expect(shown).toContain('−$12.75');
+});
+
+// Catches: "−$2,597 if it only fills at 52,326" where the exchange closes the trade by force: the stop never fills there.
+test.each([
+  [{ price: '90', makes: '-55.471' }, '−$55.48 if it only fills at 90.00'],
+  [{ price: '91.2', makes: '-166.577', forced: true }, '−$166.58 at worst, closed by the exchange near 91.20'],
+  [{ price: '91.2', makes: null, forced: true }, 'At worst, closed by the exchange near 91.20'],
+] as const)('says how far the stop reaches: %j', async (stopReach, words) => {
+  says = { stopReach };
+  await act(async () => box().focus());
+  await typeIntoFocus('500');
+  const lines = [...document.querySelectorAll('.resultScale small')].map((one) => one.textContent);
+  expect(lines).toEqual([words]);
 });
 
 test('the ticket asks for exactly what was typed, and Max and a risk are never rounded up', async () => {

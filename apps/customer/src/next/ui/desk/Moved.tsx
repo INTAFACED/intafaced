@@ -5,6 +5,7 @@ import { dollars } from '../../base/dollars';
 import type { Live, Outcome, Preview } from '../../plug';
 import type { Rules } from '../../plug/rest';
 import { cash, Icon, Pair, price, units, useFeed, useNow, usePlug, useShell, val } from './core';
+import { ENTER } from '../../base/keys';
 
 /** Each order that moves, for whoever wants to see more than the average. */
 export function Moves({ list }: { list: NonNullable<Preview['moves']> }) {
@@ -46,7 +47,7 @@ export function Moved({ out, close }: { out: Extract<Outcome, { result: 'accepte
       <div className="confirmFoot">
         <span />
         <button className="primary" autoFocus onClick={close}>
-          Done <kbd>↵</kbd>
+          Done <kbd>{ENTER}</kbd>
         </button>
       </div>
     </div>

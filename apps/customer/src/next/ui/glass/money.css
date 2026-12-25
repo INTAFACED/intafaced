@@ -1819,6 +1819,12 @@
     & .name {
       color: var(--w1);
     }
+    & > i {
+      display: flex;
+      align-items: center;
+      font-size: 11px;
+      color: var(--w3);
+    }
     & .n {
       color: var(--w1);
       font-weight: 570;
@@ -2168,6 +2174,34 @@
 /* One line of people, whole, and not a second one cut in half. The heading leads to all of them. */
 @media (max-height: 840px) {
   .money .p-one:nth-child(n + 2):not(:last-child) {
+    display: none;
+  }
+}
+/* Beside the coins a trade's name, long or short, is worth more than its sign. */
+@media (max-width: 1300px) {
+  .money .v-two:not(.one) .v-row > .face {
+    display: none;
+  }
+}
+/* A low window, such as a laptop's at 125 or 150 %: the picture keeps the height its roads need, and the lower row takes what is left. */
+@media (max-height: 710px) {
+  .money {
+    grid-template-rows: minmax(410px, 1fr) minmax(0, 212px);
+  }
+  .money .m-rest {
+    display: none;
+  }
+  .money .m-hand {
+    flex: 1;
+  }
+}
+/* Not even two lines have room under the picture. What moved has its own page, Activity. */
+@media (max-height: 620px) {
+  .money {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: 'flow flow hand';
+  }
+  .money > :is(.lately, .months) {
     display: none;
   }
 }

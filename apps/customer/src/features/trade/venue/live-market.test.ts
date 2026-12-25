@@ -75,4 +75,39 @@ describe('createLiveMarket wake handling', () => {
 
     stop();
   });
+
+  // Catches: a mark stamped with the moment it reached this browser, so one that was held up on the way overtakes a newer listing; or an old set of marks replayed to whoever asks later.
+  it('gives a mark the moment the exchange’s side gave it, leaves out one without a moment, and replays none', () => {
+    const sockets: FakeSocket[] = [];
+    const market = createLiveMarket(() => 'wss://example.test/ws', {
+      open: () => {
+        const sock = new FakeSocket();
+        sockets.push(sock);
+        return sock;
+      },
+      now: () => 99_000,
+      lingerMs: 0,
+      link: () => () => undefined,
+    });
+    const heard: unknown[] = [];
+    const stop = market.watch({ ch: 'marks' }, { update: (u) => void heard.push(u), down: () => void heard.push('down') });
+    const sock = sockets[0]!;
+    sock.onopen?.();
+    const say = (data: unknown) => sock.onmessage?.({ data: JSON.stringify({ ch: 'marks', data }) });
+    say({ type: 'snapshot', at: 10_500, marks: { 'BTC-PERP': '95000.123456789', 'ETH-PERP': 3200 } });
+    for (const at of [undefined, null, '10600', -1, 1.5, 9e15]) say({ type: 'update', at, marks: { 'BTC-PERP': '1' } });
+    say({ type: 'update', at: 11_500, marks: { 'BTC-PERP': '95001' } });
+    expect(heard).toEqual([
+      { ch: 'marks', whole: true, marks: new Map([['BTC-PERP', '95000.123456789']]), at: 10_500 },
+      { ch: 'marks', whole: false, marks: new Map([['BTC-PERP', '95001']]), at: 11_500 },
+    ]);
+
+    const late: unknown[] = [];
+    const stopLate = market.watch({ ch: 'marks' }, { update: (u) => void late.push(u), down: () => undefined });
+    expect(late).toEqual([]);
+    say({ type: 'status', code: 'marks.unavailable' });
+    expect(heard.at(-1)).toBe('down');
+    stopLate();
+    stop();
+  });
 });

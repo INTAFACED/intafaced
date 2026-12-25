@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { Live, MarketId } from '../../../plug';
 import {
   useQuote,
@@ -34,11 +34,25 @@ function MarketLink({ id }: { id: MarketId }) {
     </button>
   );
 }
+const HISTORY_PAGE = 50;
 function Table<T>({ source, cols, empty, row }: { source: Live<readonly T[]>; cols: string[]; empty: string; row: (x: T) => ReactNode }) {
   const live = useFeed(source),
-    items = val(live);
+    items = val(live),
+    [limit, extend] = useState(HISTORY_PAGE);
+  useEffect(() => {
+    extend(HISTORY_PAGE);
+  }, [source]);
+  const total = items?.length ?? 0;
   return (
-    <div className="scroll historyTable" onClick={pressRow}>
+    <div
+      className="scroll historyTable"
+      onClick={pressRow}
+      onScroll={(e) => {
+        if (limit >= total) return;
+        const el = e.currentTarget;
+        if (el.scrollTop + el.clientHeight >= el.scrollHeight - 120) extend((n) => Math.min(total, n + HISTORY_PAGE));
+      }}
+    >
       <Buffered of={live}>
         {items?.length ? (
           <table>
@@ -49,7 +63,7 @@ function Table<T>({ source, cols, empty, row }: { source: Live<readonly T[]>; co
                 ))}
               </tr>
             </thead>
-            <tbody>{items.map(row)}</tbody>
+            <tbody>{items.slice(0, limit).map(row)}</tbody>
           </table>
         ) : live.is === 'known' ? (
           <div className="historyEmpty">
@@ -69,9 +83,19 @@ const spell = (words: string) => {
 function Funding() {
   const p = usePlug(),
     s = useFeed(p.events),
-    items = val(s)?.filter((e) => e.what === 'funding');
+    items = val(s)?.filter((e) => e.what === 'funding'),
+    [limit, extend] = useState(HISTORY_PAGE);
+  const total = items?.length ?? 0;
   return (
-    <div className="scroll historyTable" onClick={pressRow}>
+    <div
+      className="scroll historyTable"
+      onClick={pressRow}
+      onScroll={(e) => {
+        if (limit >= total) return;
+        const el = e.currentTarget;
+        if (el.scrollTop + el.clientHeight >= el.scrollHeight - 120) extend((n) => Math.min(total, n + HISTORY_PAGE));
+      }}
+    >
       <Buffered of={s}>
         {items?.length ? (
           <table>
@@ -84,7 +108,7 @@ function Funding() {
               </tr>
             </thead>
             <tbody>
-              {items.map((e) => (
+              {items.slice(0, limit).map((e) => (
                 <tr key={e.id}>
                   <td>{e.market ? <MarketLink id={e.market} /> : e.words}</td>
                   <td>{e.state === 'done' ? spell(e.words) : e.state}</td>

@@ -377,7 +377,11 @@ it('says whether the account can be left alone, and what needs the person', () =
     const x = asked(plug(one), text, false);
     return [x?.title, x?.topic?.text, x?.page?.[0]];
   };
-  expect(asks({ leaving: live({ ...leaving, walk }) })).toEqual(['Not yet', ['BTC has no stop.'], 'Set a stop for BTC']);
+  expect(asks({ leaving: live(leaving), walkAway: live({ ...leaving, walk }) })).toEqual([
+    'Not yet',
+    ['BTC has no stop.'],
+    'Set a stop for BTC',
+  ]);
   expect(asks({ leaving: live(leaving) })).toEqual(['Your account is still being read', [leaving.words], 'What comes next']);
   expect(title(plug({ leaving: { read: () => ({ is: 'loading' }), watch: () => () => undefined } }), 'can i walk away')).toBe(
     'Your trades are still being read',

@@ -104,7 +104,7 @@ const SCOPES = [
   },
 ];
 const MONEY_WORDS = new Set(
-  'amount balance fee price notional total minor cents units cost pnl margin collateral equity premium strike payout principal volume size qty quantity px sz mark bid ask mid last spot oracle high low'.split(
+  'amount balance carry fee price notional total minor cents units cost pnl margin collateral equity premium strike payout principal volume size qty quantity px sz mark bid ask mid last spot oracle high low'.split(
     ' ',
   ),
 );
@@ -131,15 +131,133 @@ function moneyName(arg) {
   if (parts.some((w) => NOT_MONEY_WORDS.has(w))) return null;
   return parts.some((w) => MONEY_WORDS.has(w) || (w.endsWith('s') && MONEY_WORDS.has(w.slice(0, -1)))) ? name : null;
 }
-const EXIT = 'chartValue';
-const EXIT_FILE = 'shared/chart-value.ts';
+const EXIT_FILES = new Map([
+  ['shared/chart-value.ts', 'chartValue'],
+  ['next/base/dec.ts', 'toPixel'],
+]);
+const EXITS = new Set(EXIT_FILES.values());
 const FLOAT_FIX =
   'keep money a decimal string and compute with parseAmount/formatAmount (@intafaced/money-math) or the data/decimal helpers ' +
-  '(AGENTS.md floor 2); a value drawn on a chart goes through chartValue() from shared/chart-value';
+  '(AGENTS.md floor 2); a value drawn on a chart goes through chartValue() from shared/chart-value or toPixel() from next/base/dec';
 const EXIT_FIX =
-  'chartValue() is the chart’s own float and never becomes text, a request body or money again: send or show the decimal string it was made from';
-const TEXT_CALLS = new Set(['String', 'BigInt', 'Decimal', 'Big', 'BigNumber', 'parseAmount', 'formatAmount', 'displayAmount']);
+  'chartValue() / toPixel() is a drawing-only float and never becomes text, a request body or money again: send or show the decimal string it was made from';
+const NEG_FLOAT_FIX =
+  'negating a decimal string via -Number(…) and turning it back into text makes a float (risking scientific notation and precision loss): use neg() from next/base/dec or @intafaced/money-math (AGENTS.md floor 2)';
+const TEXT_CALLS = new Set([
+  'String',
+  'BigInt',
+  'Decimal',
+  'Big',
+  'BigNumber',
+  'parseAmount',
+  'formatAmount',
+  'displayAmount',
+  'numberWords',
+]);
 const TEXT_METHODS = new Set(['toString', 'toFixed', 'toPrecision', 'toLocaleString', 'format', 'stringify']);
+const SVG_GEOM_ATTRS = new Set([
+  'd',
+  'viewBox',
+  'points',
+  'transform',
+  'x',
+  'y',
+  'x1',
+  'y1',
+  'x2',
+  'y2',
+  'cx',
+  'cy',
+  'r',
+  'rx',
+  'ry',
+  'width',
+  'height',
+  'strokeDasharray',
+  'strokeDashoffset',
+]);
+const SVG_PATH_START = /^[MLHVCSQTA](?:[\s,+-]*[\d.]+)*[\s,]*$/u;
+const SVG_PATH_PART = /^[\s,MLHVCSQTAZ+-]*$/u;
+const CSS_PIXEL_PART = /^(?:(?:translate[XY3d]*|scale[XY3d]*|rotate[XY3d]*|calc)\s*\(|[\s,()+-]*)(?:px)?[\s,()]*$/u;
+const GEOM_CLIMB = new Set([
+  'BinaryExpression',
+  'TemplateLiteral',
+  'ConditionalExpression',
+  'LogicalExpression',
+  'UnaryExpression',
+  'ParenthesizedExpression',
+  'TSAsExpression',
+  'TSSatisfiesExpression',
+  'TSNonNullExpression',
+  'Property',
+  'ObjectExpression',
+  'JSXExpressionContainer',
+]);
+
+function isInsideGeomAttr(node) {
+  let cur = node.parent;
+  let propKey = null;
+  while (cur && GEOM_CLIMB.has(cur.type)) {
+    if (cur.type === 'Property') propKey = keyName(cur.key);
+    cur = cur.parent;
+  }
+  if (cur?.type !== 'JSXAttribute') return false;
+  const attr = cur.name?.name;
+  if (attr === 'style') return propKey !== 'content';
+  return SVG_GEOM_ATTRS.has(attr);
+}
+
+function svgPathLiteral(n, re) {
+  const u = unwrap(n);
+  if (u?.type === 'Literal' && typeof u.value === 'string') return re.test(u.value);
+  if (u?.type === 'ConditionalExpression') return svgPathLiteral(u.consequent, re) && svgPathLiteral(u.alternate, re);
+  return false;
+}
+
+function isSvgPathConcat(node) {
+  let root = node;
+  while (root.parent?.type === 'BinaryExpression' && root.parent.operator === '+') root = root.parent;
+  if (root.type !== 'BinaryExpression' || root.operator !== '+') return false;
+  const parts = [];
+  const collect = (n) => {
+    if (n?.type === 'BinaryExpression' && n.operator === '+') {
+      collect(n.left);
+      collect(n.right);
+    } else parts.push(n);
+  };
+  collect(root);
+  if (!svgPathLiteral(parts[0], SVG_PATH_START)) return false;
+  for (let i = 1; i < parts.length; i++) {
+    const p = unwrap(parts[i]);
+    if (p?.type === 'Literal' && typeof p.value === 'string' && !SVG_PATH_PART.test(p.value) && !SVG_PATH_START.test(p.value)) return false;
+  }
+  return true;
+}
+
+function isGeometryText(node) {
+  if (isInsideGeomAttr(node)) return true;
+  if (node.type === 'TemplateLiteral') {
+    const quasis = node.quasis.map((q) => q.value?.cooked ?? '');
+    if (quasis.some((q) => q.includes('px')) && quasis.every((q) => CSS_PIXEL_PART.test(q))) return true;
+    if (SVG_PATH_START.test(quasis[0] ?? '') && quasis.slice(1).every((q) => SVG_PATH_PART.test(q))) return true;
+    return false;
+  }
+  if (node.type === 'BinaryExpression' && node.operator === '+') {
+    const isPx = (n) => n?.type === 'Literal' && n.value === 'px';
+    if (isPx(node.left) || isPx(node.right)) return true;
+    if (isSvgPathConcat(node)) return true;
+    return false;
+  }
+  if (node.type === 'CallExpression' && isSvgPathConcat(node)) return true;
+  return false;
+}
+
+function negatedFloatCall(n) {
+  const u = unwrap(n);
+  if (u?.type !== 'UnaryExpression' || u.operator !== '-') return null;
+  const arg = unwrap(u.argument);
+  return arg?.type === 'CallExpression' && floatCall(arg) ? arg : null;
+}
 
 function nameOf(n) {
   switch (n?.type) {
@@ -181,9 +299,44 @@ function customerFloats(context, strictOnly = false) {
   if (!rel || !SOURCE.test(rel)) return {};
   const strict = scope.kinds(rel);
   if ((strictOnly || !scope.everyFile) && !strict) return {};
-  const exitFile = rel === EXIT_FILE;
-  const exitValues = new Set();
-  const exitNames = new Set([EXIT]);
+  const exitFn = EXIT_FILES.get(rel);
+  const scopes = [new Map()];
+  const bindIds = (pat, out = []) => {
+    if (!pat) return out;
+    switch (pat.type) {
+      case 'Identifier':
+        out.push(pat.name);
+        break;
+      case 'AssignmentPattern':
+        bindIds(pat.left, out);
+        break;
+      case 'RestElement':
+        bindIds(pat.argument, out);
+        break;
+      case 'ArrayPattern':
+        for (const e of pat.elements) bindIds(e, out);
+        break;
+      case 'ObjectPattern':
+        for (const p of pat.properties) bindIds(p.type === 'Property' ? p.value : p.argument, out);
+        break;
+    }
+    return out;
+  };
+  const pushScope = (params = []) => {
+    const s = new Map();
+    for (const p of params) for (const name of bindIds(p)) s.set(name, false);
+    scopes.push(s);
+  };
+  const popScope = () => {
+    if (scopes.length > 1) scopes.pop();
+  };
+  const hasExitVar = (name) => {
+    for (let i = scopes.length - 1; i >= 0; i--) {
+      if (scopes[i].has(name)) return scopes[i].get(name);
+    }
+    return false;
+  };
+  const exitNames = new Set(EXITS);
   heldMoney = new Map();
   const held = [];
   const exitSpaces = new Set();
@@ -193,13 +346,25 @@ function customerFloats(context, strictOnly = false) {
       (n.callee?.type === 'MemberExpression' &&
         !n.callee.computed &&
         exitSpaces.has(n.callee.object?.name) &&
-        n.callee.property?.name === EXIT));
+        EXITS.has(n.callee.property?.name)));
   const holdsExit = (n) => {
     switch (n?.type) {
-      case 'CallExpression':
-        return isExit(n) || (n.callee?.type === 'MemberExpression' && n.callee.object?.name === 'Math' && n.arguments.some(holdsExit));
+      case 'CallExpression': {
+        if (isExit(n)) return true;
+        const c = n.callee;
+        if (c?.type === 'MemberExpression' && !c.computed) {
+          if (c.object?.name === 'Math' && n.arguments.some(holdsExit)) return true;
+          if (
+            (c.property?.name === 'reduce' || c.property?.name === 'reduceRight') &&
+            isFunction(n.arguments[0]) &&
+            holdsExit(n.arguments[0].body)
+          )
+            return true;
+        }
+        return false;
+      }
       case 'Identifier':
-        return exitValues.has(n.name);
+        return hasExitVar(n.name);
       case 'BinaryExpression':
       case 'LogicalExpression':
         return holdsExit(n.left) || holdsExit(n.right);
@@ -224,10 +389,10 @@ function customerFloats(context, strictOnly = false) {
   };
   let inExit = 0;
   const enterFn = (node) => {
-    if (exitFile && functionName(node) === EXIT) inExit += 1;
+    if (exitFn && functionName(node) === exitFn) inExit += 1;
   };
   const leaveFn = (node) => {
-    if (exitFile && functionName(node) === EXIT) inExit -= 1;
+    if (exitFn && functionName(node) === exitFn) inExit -= 1;
   };
   const float = (node, kind, arg) => {
     if (inExit) return;
@@ -235,16 +400,65 @@ function customerFloats(context, strictOnly = false) {
     if (name) context.report({ node, message: `\`${name}\` is money and ${kind} makes it a float: ${FLOAT_FIX}` });
     else if (strict?.has(kind)) context.report({ node, message: `${kind} in ${scope.where} makes a float: ${FLOAT_FIX}` });
   };
-  const leak = (node, what) => context.report({ node, message: `${what} of a chartValue() result: ${EXIT_FIX}` });
+  const leak = (node, what) => context.report({ node, message: `${what} of a chartValue()/toPixel() result: ${EXIT_FIX}` });
+  const checkNegFloat = (node, expr) => {
+    if (inExit) return;
+    const neg = negatedFloatCall(expr);
+    if (!neg) return;
+    const kind = floatCall(neg);
+    if (moneyName(neg.arguments[0]) || strict?.has(kind)) return;
+    context.report({ node, message: NEG_FLOAT_FIX });
+  };
   return {
-    FunctionDeclaration: enterFn,
-    'FunctionDeclaration:exit': leaveFn,
+    BlockStatement: () => pushScope(),
+    'BlockStatement:exit': popScope,
+    FunctionDeclaration(node) {
+      enterFn(node);
+      pushScope(node.params);
+    },
+    'FunctionDeclaration:exit'(node) {
+      popScope();
+      leaveFn(node);
+    },
+    FunctionExpression(node) {
+      pushScope(node.params);
+    },
+    'FunctionExpression:exit': popScope,
+    ArrowFunctionExpression(node) {
+      pushScope(node.params);
+    },
+    'ArrowFunctionExpression:exit': popScope,
+    ForStatement: () => pushScope(),
+    'ForStatement:exit': popScope,
+    ForInStatement: () => pushScope(),
+    'ForInStatement:exit': popScope,
+    CatchClause(node) {
+      pushScope(node.param ? [node.param] : []);
+    },
+    'CatchClause:exit': popScope,
     VariableDeclarator(node) {
-      if (node.id?.type === 'Identifier' && isFunction(node.init)) enterFn(node);
-      else if (node.id?.type === 'Identifier' && holdsExit(node.init)) exitValues.add(node.id.name);
+      if (node.id?.type === 'Identifier' && isFunction(node.init)) {
+        enterFn(node);
+        scopes.at(-1).set(node.id.name, false);
+      } else {
+        const taint = holdsExit(node.init);
+        for (const name of bindIds(node.id)) scopes.at(-1).set(name, taint);
+      }
     },
     'VariableDeclarator:exit'(node) {
       if (node.id?.type === 'Identifier' && isFunction(node.init)) leaveFn(node);
+    },
+    AssignmentExpression(node) {
+      if (node.left?.type === 'Identifier' && holdsExit(node.right)) {
+        const name = node.left.name;
+        for (let i = scopes.length - 1; i >= 0; i--) {
+          if (scopes[i].has(name)) {
+            scopes[i].set(name, true);
+            return;
+          }
+        }
+        scopes.at(-1).set(name, true);
+      }
     },
     CallExpression(node) {
       const kind = floatCall(node);
@@ -265,13 +479,15 @@ function customerFloats(context, strictOnly = false) {
       if (c?.type === 'MemberExpression' && c.object?.name === 'Array' && c.property?.name === 'from' && floatFn(node.arguments[1]))
         float(node, `Array.from(…, ${floatFn(node.arguments[1])})`, node.arguments[0]);
       if (strict && c?.type === 'MemberExpression' && !c.computed && c.property?.name === 'toFixed') float(node, '.toFixed()', c.object);
+      if (c?.type === 'Identifier' && c.name === 'String' && node.arguments[0]) checkNegFloat(node, node.arguments[0]);
       if (c?.type === 'Identifier' && TEXT_CALLS.has(c.name) && node.arguments.some(holdsExit)) leak(node, `${c.name}()`);
       if (c?.type === 'MemberExpression' && !c.computed && TEXT_METHODS.has(c.property?.name)) {
-        if (holdsExit(c.object)) leak(node, `.${c.property.name}()`);
+        if (holdsExit(c.object) && !isGeometryText(node)) leak(node, `.${c.property.name}()`);
         else if (['format', 'stringify'].includes(c.property.name) && node.arguments.some(holdsExit)) leak(node, `.${c.property.name}()`);
       }
     },
     ForOfStatement(node) {
+      pushScope();
       const array = moneyName(node.right);
       const id = node.left?.type === 'VariableDeclaration' ? node.left.declarations[0]?.id : null;
       if (!array || !id) return;
@@ -280,6 +496,7 @@ function customerFloats(context, strictOnly = false) {
       held.push([node, params]);
     },
     'ForOfStatement:exit'(node) {
+      popScope();
       if (held.at(-1)?.[0] !== node) return;
       for (const name of held.pop()[1]) heldMoney.get(name)?.pop();
     },
@@ -294,7 +511,7 @@ function customerFloats(context, strictOnly = false) {
       exitSpaces.add(node.local.name);
     },
     ImportSpecifier(node) {
-      if ((node.imported?.name ?? node.imported?.value) === EXIT) exitNames.add(node.local.name);
+      if (EXITS.has(node.imported?.name ?? node.imported?.value)) exitNames.add(node.local.name);
     },
     NewExpression(node) {
       if (node.callee?.type === 'Identifier' && node.callee.name === 'Number' && node.arguments[0])
@@ -306,11 +523,16 @@ function customerFloats(context, strictOnly = false) {
       if (node.operator === '+') float(node, 'unary +', node.argument);
     },
     TemplateLiteral(node) {
-      if (node.expressions.some(holdsExit)) leak(node, 'a template string');
+      if (node.expressions.length === 1 && node.quasis.every((q) => q.value?.cooked === '')) checkNegFloat(node, node.expressions[0]);
+      if (node.expressions.some(holdsExit) && !isGeometryText(node)) leak(node, 'a template string');
     },
     BinaryExpression(node) {
       const text = (x) => (x?.type === 'Literal' && typeof x.value === 'string') || x?.type === 'TemplateLiteral';
-      if (node.operator === '+' && ((text(node.left) && holdsExit(node.right)) || (text(node.right) && holdsExit(node.left))))
+      if (
+        node.operator === '+' &&
+        ((text(node.left) && holdsExit(node.right)) || (text(node.right) && holdsExit(node.left))) &&
+        !isGeometryText(node)
+      )
         leak(node, 'text joined to');
     },
   };

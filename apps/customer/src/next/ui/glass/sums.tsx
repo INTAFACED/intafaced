@@ -1,8 +1,7 @@
 /** What a sentence would do, in a few figures: the strip on the Mac and the panel on the phone say the same. */
 import { isUnread } from '../columns/can.ts';
-import { numberWords } from '../columns/locale.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
-import { add, neg, sub, toPixel } from '../../base/dec.ts';
+import { add, neg, sub } from '../../base/dec.ts';
 import { STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Plug, Preview } from '../../plug.ts';
@@ -95,7 +94,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
           </Pair>
         ) : null}
         {stop.reach ? (
-          <Pair name={STOP_SAYS.reach(priced(m, stop.reach.price))} t={tone(stop.reach.makes)}>
+          <Pair name={STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price))} t={tone(stop.reach.makes)}>
             {makes(stop.reach.makes)}
           </Pair>
         ) : null}
@@ -143,7 +142,7 @@ export function MoneySum({ page }: { page: Extract<Page, { k: 'suremoney' | 'sur
           <Pair name="You sell">
             {many(x.amount ?? '0', 5)} {x.asset}
           </Pair>
-          <Pair name="Price now">{x.price ? numberWords(toPixel(x.price), { maximumSignificantDigits: 6 }) : '–'}</Pair>
+          <Pair name="Price now">{x.price ? many(x.price, 6) : '–'}</Pair>
           <Pair name="You get" t="up">
             {gets(x.gets)}
           </Pair>

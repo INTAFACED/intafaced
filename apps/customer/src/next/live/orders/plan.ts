@@ -269,18 +269,22 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
   const near = preview.filled?.ifStop && preview.price ? cents(preview.filled.ifStop) : null;
   const both = near !== null && near.startsWith('-') && near.replace('-', '') !== lost;
   // A stop is no limit: where the price leaps over it, it fills at what is there.
-  const reach = preview.stopReach?.makes.startsWith('-') ? preview.stopReach : null;
-  const leaps = reach
-    ? `. If the price leaps past it, it may fill ${order.side === 'buy' ? 'down' : 'up'} to ${shown(reach.price)}, for a loss of about ${cents(reach.makes).replace('-', '')} ${market.quoteAsset}`
-    : '';
-  const costs = lost
-    ? `: if it fires there, ${preview.effect === 'adds' ? 'this order loses' : 'you lose'} about ${lost} ${market.quoteAsset}, ${fees}${both ? `, or about ${near.replace('-', '')} ${market.quoteAsset} if the order gets in at ${shown(str(nearStep(dec(preview.price!)!, market)))}` : ''}${leaps}`
-    : '';
+  const leaps = ({ stopReach: reach }: Preview): string =>
+    reach?.forced
+      ? `. If the price leaps past it, the exchange closes the trade near ${shown(reach.price)}`
+      : reach?.makes?.startsWith('-')
+        ? `. If the price leaps past it, it may fill ${order.side === 'buy' ? 'down' : 'up'} to ${shown(reach.price)}, for a loss of about ${cents(reach.makes).replace('-', '')} ${market.quoteAsset}`
+        : '';
+  const costs = (made: Preview): string =>
+    lost
+      ? `: if it fires there, ${preview.effect === 'adds' ? 'this order loses' : 'you lose'} about ${lost} ${market.quoteAsset}, ${fees}${both ? `, or about ${near.replace('-', '')} ${market.quoteAsset} if the order gets in at ${shown(str(nearStep(dec(preview.price!)!, market)))}` : ''}${leaps(made)}`
+      : '';
   steps.push({ do: 'order', words: entry, intent, together });
-  const brings = ({ stops, cover }: Preview): string => {
-    if (!cover || !stops) return `Stop at ${shown(stop!)}${costs}.`;
+  const brings = (made: Preview): string => {
+    const { stops, cover } = made;
+    if (!cover || !stops) return `Stop at ${shown(stop!)}${costs(made)}.`;
     const both = { closes: dec(stops.covers) ?? ZERO, of: dec(stops.of) ?? ZERO };
-    return `The added ${shown(cover.adds)} ${coin} gets your stop at ${shown(stop!)} too${costs}. ${coverWords(both, coin, order.rests)}`;
+    return `The added ${shown(cover.adds)} ${coin} gets your stop at ${shown(stop!)} too${costs(made)}. ${coverWords(both, coin, order.rests)}`;
   };
   const say = (made: Preview) => ({
     preview: made,

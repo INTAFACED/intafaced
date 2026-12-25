@@ -6,6 +6,22 @@ import { decryptDocument } from './document-crypto.js';
 const givenAtSignUp = z.object({ legalName: z.string() });
 
 /**
+ * Pure open-level policy: nobody loses a higher recorded level, and a person held on sanctions screening keeps what is on record.
+ */
+export function effectiveKycTier({
+  recorded,
+  openLevel,
+  screeningHeld,
+}: {
+  readonly recorded: KycTier;
+  readonly openLevel: 'full' | null;
+  readonly screeningHeld: boolean;
+}): KycTier {
+  if (openLevel === null || recorded === 'institutional') return recorded;
+  return screeningHeld ? recorded : openLevel;
+}
+
+/**
  * What an account may do where every account is let in at one level: the beta with TEST money (`betaShortcuts().openLevel`).
  * What is on record about the person stays as it is, nobody loses a higher level, and a person the sanctions check holds
  * keeps what is on record.
@@ -16,7 +32,7 @@ export async function openedLevel(
 ): Promise<KycTier> {
   if (openLevel === null || recorded === 'institutional') return recorded;
   const held = await sql`SELECT 1 FROM trading_checks WHERE user_id = ${userId} AND outcome = 'held' LIMIT 1`;
-  return held.length > 0 ? recorded : openLevel;
+  return effectiveKycTier({ recorded, openLevel, screeningHeld: held.length > 0 });
 }
 
 /**

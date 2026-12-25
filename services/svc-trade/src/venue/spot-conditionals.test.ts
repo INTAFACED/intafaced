@@ -803,4 +803,88 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       },
     );
   });
+
+  it('list() parallelizes view() with bounded concurrency, deduplicates lastPrice per symbol, and preserves exact row order', async () => {
+    await approveAgent();
+    const createdIds: string[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      const made = await s.create(
+        person,
+        {
+          owner,
+          kind: 'stop_limit',
+          symbol: SYM,
+          side: 'sell',
+          quantity: '0.1',
+          triggerPrice: String(90 - i),
+          limitPrice: String(89 - i),
+          clientOrderId: id('par-list'),
+        },
+        REGION,
+      );
+      if (made.restsOn !== 'engine') throw new Error('expected the engine');
+      createdIds.push(made.conditional.id);
+    }
+    const orderedRows = await store.listForOwner(USER, owner);
+    const expectedIds = orderedRows.map((r) => r.id);
+    expect(expectedIds).toHaveLength(6);
+
+    const venue = await door.venue();
+    const realTrades = venue.trades!.bind(venue);
+    let tradeCalls = 0;
+    venue.trades = async (...args) => {
+      tradeCalls += 1;
+      await Promise.resolve();
+      return realTrades(...args);
+    };
+
+    const realOrderOf = s.orderOf.bind(s);
+    let inFlight = 0;
+    let peakInFlight = 0;
+    // Also place 3 entry-bearing orders so orderOf runs concurrently across list().
+    const bracketIds: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      const made = await s.create(
+        person,
+        {
+          owner,
+          kind: 'oto',
+          symbol: SYM,
+          side: 'buy',
+          quantity: '0.1',
+          entryPrice: String(80 - i),
+          closePrice: String(110 + i),
+          clientOrderId: id('par-oto'),
+        },
+        REGION,
+      );
+      if (made.restsOn !== 'engine') throw new Error('expected the engine');
+      bracketIds.push(made.conditional.id);
+    }
+    const allExpectedIds = (await store.listForOwner(USER, owner)).map((r) => r.id);
+    expect(allExpectedIds).toHaveLength(9);
+    expect(bracketIds).toHaveLength(3);
+
+    s.orderOf = async (row, key) => {
+      inFlight += 1;
+      peakInFlight = Math.max(peakInFlight, inFlight);
+      await Promise.resolve();
+      try {
+        return await realOrderOf(row, key);
+      } finally {
+        inFlight -= 1;
+      }
+    };
+    try {
+      tradeCalls = 0;
+      const listed = await s.list(person, owner);
+      expect(listed.map((v) => v.id)).toEqual(allExpectedIds);
+      expect(tradeCalls).toBe(1);
+      expect(peakInFlight).toBeGreaterThan(1);
+      expect(peakInFlight).toBeLessThanOrEqual(8);
+    } finally {
+      s.orderOf = realOrderOf;
+      venue.trades = realTrades;
+    }
+  });
 });

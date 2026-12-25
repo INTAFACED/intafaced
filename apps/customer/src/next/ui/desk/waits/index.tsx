@@ -22,6 +22,7 @@ import {
   tone,
   Tool,
   units,
+  useDeskEvents,
   useFeed,
   useMarket,
   useNow,
@@ -33,6 +34,7 @@ import {
 import { useBars } from '../chart';
 import { ticketDraft, typedWait } from './typed';
 import './waits.css';
+import { ENTER } from '../../../base/keys.ts';
 
 const none: Live<readonly Wait[]> = still({ is: 'known', value: [], at: 0 });
 const LENGTH = { '5m': '5 min', '15m': '15 min', '1h': 'Hour', '4h': '4 h', '1d': 'Day' } as const;
@@ -256,7 +258,8 @@ export function useReady() {
 }
 export function Ready({ wait: w, more }: { wait: Wait; more: number }) {
   const p = usePlug(),
-    { review, tell, asking } = useShell(),
+    { review, tell } = useShell(),
+    { asking } = useDeskEvents(),
     ref = useRef<HTMLDivElement>(null);
   const drop = () =>
       void p.waits?.drop(w.id).then((r) => {
@@ -310,7 +313,7 @@ export function Ready({ wait: w, more }: { wait: Wait; more: number }) {
         {more > 0 && <span className="muted">{more} more</span>}
       </div>
       <button className="waitGo" onClick={send}>
-        {big(w.act)} <kbd>↵</kbd>
+        {big(w.act)} <kbd>{ENTER}</kbd>
       </button>
       <button className="afterDone" aria-label="Let it pass" onClick={drop}>
         Let it pass <kbd>Esc</kbd>
@@ -324,13 +327,14 @@ const nothing: Live<Leaving | null> = still({ is: 'known', value: null, at: 0 })
 export function LeavingLine() {
   const p = usePlug(),
     { review } = useShell(),
-    read = useFeed<Leaving | null>(p.leaving ?? nothing),
+    source = p.walkAway ?? p.leaving,
+    read = useFeed<Leaving | null>(source ?? nothing),
     l = val(read),
     all = useFeed(p.dangers),
     open = val(useFeed(p.positions));
   // Whoever asks gets an answer, also while there is none yet.
   if (!l)
-    return p.leaving && read.is !== 'known' ? (
+    return source && read.is !== 'known' ? (
       <div className="leaving">
         <h4>Can I walk away?</h4>
         <p role="status" className="muted">

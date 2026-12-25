@@ -1,4 +1,4 @@
-import Fastify from 'fastify';
+import Fastify, { LogController } from 'fastify';
 import { databaseRetrySeconds } from '@intafaced/db';
 import postgres from 'postgres';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
@@ -36,7 +36,7 @@ import { openLifecycleRepository } from './lifecycle/open.js';
 import { openApprovalRepository } from './approval/repository.js';
 import { capturePass, createMemoryLakeStore, createPostgresLakeStore, type LakeSettings } from './lake/lake.js';
 import { parseQuotaSeed } from './quota/quota.js';
-import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 import { registerTestAgeDoor, testAgeDoorOpen } from '@intafaced/service-kit';
 
 registerProcessHooks(
@@ -136,7 +136,11 @@ export const appRouter = createQuantRouter({
 });
 export type AppRouter = typeof appRouter;
 
-const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 });
+const app = Fastify({
+  logger: { level: env.LOG_LEVEL },
+  logController: quietFastifyLogController(LogController),
+  maxParamLength: 5_000,
+});
 
 const edgeContext = createEdgeContext({ secret: env.EDGE_PRINCIPAL_SECRET, ...edgeTrustFromEnv(env), serviceName: env.SERVICE_NAME });
 

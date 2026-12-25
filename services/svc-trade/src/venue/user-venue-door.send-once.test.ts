@@ -197,8 +197,7 @@ describe('UserVenueDoor sends a signed action once', () => {
       return super.claimSend(userId, businessKey, claim);
     }
 
-    override async releaseSend(userId: string, businessKey: string) {
-      await super.releaseSend(userId, businessKey);
+    private noteRelease() {
       if (this.armed) {
         this.releaseCount += 1;
         if (this.releaseCount === 1) {
@@ -206,6 +205,17 @@ describe('UserVenueDoor sends a signed action once', () => {
           this.firstReleased.resolve();
         }
       }
+    }
+
+    override async recordOutcome(userId: string, businessKey: string, outcome: VenueSubmitOutcome, at?: Date, releaseClaimUntil?: Date) {
+      const res = await super.recordOutcome(userId, businessKey, outcome, at, releaseClaimUntil);
+      if (res.claimCleared) this.noteRelease();
+      return res;
+    }
+
+    override async releaseSend(userId: string, businessKey: string, claimUntil: Date) {
+      await super.releaseSend(userId, businessKey, claimUntil);
+      this.noteRelease();
     }
   }
 
@@ -309,4 +319,159 @@ describe('UserVenueDoor sends a signed action once', () => {
       { numRuns: 40 },
     );
   }, 120_000);
+
+  it('clears the send claim inside recordOutcome in one update and skips releaseSend when claimCleared is true', async () => {
+    mode = 'ok';
+    const store = new InMemoryPreparedActionStore();
+    const releaseSpy = vi.spyOn(store, 'releaseSend');
+    const recordSpy = vi.spyOn(store, 'recordOutcome');
+    const d = door(store);
+    const prepared = await d.prepare(principal, { owner, signer, intent: buy(), idempotencyKey: 'bot-c1:order:single-update-release' });
+    const signature = await sign(prepared.prepared);
+    const submitted = await d.submit(principal, prepared.actionKey, signature);
+    expect(submitted.outcome).toMatchObject({ definite: true, accepted: true });
+    expect(recordSpy).toHaveBeenCalledTimes(1);
+    expect(recordSpy.mock.calls[0]![4]).toEqual(new Date(TEST_NOW_MS + 30_000));
+    expect(releaseSpy).toHaveBeenCalledTimes(0);
+    // Claim is genuinely released (not stuck for 30s).
+    expect(
+      await store.claimSend(USER, prepared.actionKey, {
+        at: new Date(TEST_NOW_MS + 1),
+        until: new Date(TEST_NOW_MS + 30_001),
+      }),
+    ).toBe(true);
+  });
+
+  it('a slow sender past the 30s lease cannot clear its successor claim via recordOutcome or releaseSend', async () => {
+    mode = 'ok';
+    let clockMs = TEST_NOW_MS;
+    const store = new InMemoryPreparedActionStore();
+    const enteredSubmit = deferred();
+    const allowFinish = deferred();
+    const connectDelayed = async (): Promise<UserVenue> => {
+      const v = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
+      const submit = async (): Promise<VenueSubmitOutcome> => {
+        enteredSubmit.resolve();
+        await allowFinish.promise;
+        return { definite: false, reason: 'timeout' };
+      };
+      return new Proxy(v, {
+        get(target, prop, receiver) {
+          if (prop === 'submit') return submit;
+          const x = Reflect.get(target, prop, receiver);
+          return typeof x === 'function' ? x.bind(target) : x;
+        },
+      }) as UserVenue;
+    };
+    const d = new UserVenueDoor({
+      connect: () => connectDelayed() as never,
+      appEnv: 'test',
+      store,
+      stepUp: noStepUp,
+      builder: null,
+      now: () => new Date(clockMs),
+      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
+      ordersPageMax: 50,
+      slippageCapBps: null,
+      closeSlippageBps: 1000,
+    });
+    const prepared = await d.prepare(principal, { owner, signer, intent: buy(), idempotencyKey: 'bot-c1:order:slow-sender-lease' });
+    const signature = await sign(prepared.prepared);
+    const releaseSpy = vi.spyOn(store, 'releaseSend');
+    const slow = d.submit(principal, prepared.actionKey, signature);
+    await enteredSubmit.promise;
+
+    // 30s lease expires and a successor claims the key.
+    clockMs = TEST_NOW_MS + 30_000;
+    const successorUntil = new Date(clockMs + 30_000);
+    expect(await store.claimSend(USER, prepared.actionKey, { at: new Date(clockMs), until: successorUntil })).toBe(true);
+
+    // Slow sender finishes: neither recordOutcome nor its fallback releaseSend may clear the successor's claim.
+    allowFinish.resolve();
+    const slowRes = await slow;
+    expect(slowRes.outcome).toEqual({ definite: false, reason: 'timeout' });
+    expect(releaseSpy).toHaveBeenCalledWith(USER, prepared.actionKey, new Date(TEST_NOW_MS + 30_000));
+    expect(
+      await store.claimSend(USER, prepared.actionKey, {
+        at: new Date(clockMs + 1),
+        until: new Date(clockMs + 30_001),
+      }),
+    ).toBe(false);
+    await expect(d.submit(principal, prepared.actionKey, signature)).rejects.toMatchObject({
+      code: 'idempotency.in_progress',
+      status: 409,
+    });
+
+    // Only the successor's own claimUntil releases it.
+    await store.releaseSend(USER, prepared.actionKey, successorUntil);
+    expect(
+      await store.claimSend(USER, prepared.actionKey, {
+        at: new Date(clockMs + 2),
+        until: new Date(clockMs + 30_002),
+      }),
+    ).toBe(true);
+  });
+
+  it('still calls releaseSend when recordOutcome matches 0 rows (concurrent orderState recorded accepted) and orderState never clears an active claim', async () => {
+    mode = 'ok';
+    const store = new InMemoryPreparedActionStore();
+    const sentToVenue = deferred();
+    const allowReturn = deferred();
+    const connectPaused = async (): Promise<UserVenue> => {
+      const v = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
+      const submit = async (prepared: PreparedVenueAction, signature: VenueSignature): Promise<VenueSubmitOutcome> => {
+        await v.submit(prepared, signature);
+        sentToVenue.resolve();
+        await allowReturn.promise;
+        return { definite: false, reason: 'timeout' };
+      };
+      return new Proxy(v, {
+        get(target, prop, receiver) {
+          if (prop === 'submit') return submit;
+          const x = Reflect.get(target, prop, receiver);
+          return typeof x === 'function' ? x.bind(target) : x;
+        },
+      }) as UserVenue;
+    };
+    const d = new UserVenueDoor({
+      connect: () => connectPaused() as never,
+      appEnv: 'test',
+      store,
+      stepUp: noStepUp,
+      builder: null,
+      now: () => new Date(TEST_NOW_MS),
+      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
+      ordersPageMax: 50,
+      slippageCapBps: null,
+      closeSlippageBps: 1000,
+    });
+    const prepared = await d.prepare(principal, { owner, signer, intent: buy(), idempotencyKey: 'bot-c1:order:orderstate-race' });
+    const signature = await sign(prepared.prepared);
+    const releaseSpy = vi.spyOn(store, 'releaseSend');
+
+    const pending = d.submit(principal, prepared.actionKey, signature);
+    await sentToVenue.promise;
+
+    // Concurrent orderState (via orderByKey) records definite accepted without clearing the active send claim.
+    expect(await d.orderByKey(principal, prepared.actionKey)).toMatchObject({ state: 'accepted' });
+    expect(
+      await store.claimSend(USER, prepared.actionKey, {
+        at: new Date(TEST_NOW_MS + 1),
+        until: new Date(TEST_NOW_MS + 30_001),
+      }),
+    ).toBe(false);
+
+    // Sender finishes: recordOutcome matches 0 rows (definite accept already recorded), so finally MUST run releaseSend.
+    allowReturn.resolve();
+    const ans = await pending;
+    expect(ans.outcome).toMatchObject({ definite: true, accepted: true });
+    expect(releaseSpy).toHaveBeenCalledTimes(1);
+    expect(releaseSpy).toHaveBeenCalledWith(USER, prepared.actionKey, new Date(TEST_NOW_MS + 30_000));
+    expect(
+      await store.claimSend(USER, prepared.actionKey, {
+        at: new Date(TEST_NOW_MS + 2),
+        until: new Date(TEST_NOW_MS + 30_002),
+      }),
+    ).toBe(true);
+  });
 });

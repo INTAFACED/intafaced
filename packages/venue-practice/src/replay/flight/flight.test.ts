@@ -599,4 +599,35 @@ describe('flight tape schedule, perturbations, verdicts, and counterfactual brid
       if (err instanceof FlightScheduleError) expect(err.code).toBe('invalid_tape');
     }
   });
+
+  // Catches: browser window.error "Uncaught TypeError: ..." prefix failing to match Playwright/sequencer pageerror verdicts; types do not cover runtime exception string formats.
+  it('normalizes browser Uncaught prefixes and rejection name prefixes in computeVerdict without matching distinct faults', () => {
+    const recordedError = makeTape([
+      { kind: 'fault', seq: 1, tMs: 50, faultKind: 'error', name: 'Error', message: 'Uncaught TypeError: cannot read remainder' },
+    ]);
+    const replayedError = makeTape([
+      { kind: 'fault', seq: 1, tMs: 55, faultKind: 'error', name: 'TypeError', message: 'cannot read remainder' },
+    ]);
+    const matched = computeVerdict({ recorded: recordedError, replayed: replayedError, elapsedMs: 120 });
+    expect(matched.reproduced).toBe(true);
+    expect(matched.matchedReason).toBe('fault');
+    expect(matched.matchedFaultCount).toBe(1);
+
+    const recordedRejection = makeTape([
+      { kind: 'fault', seq: 1, tMs: 60, faultKind: 'rejection', name: 'UnhandledRejection', message: 'Error: stale bid 65432.50' },
+    ]);
+    const replayedRejection = makeTape([
+      { kind: 'fault', seq: 1, tMs: 62, faultKind: 'rejection', name: 'Error', message: 'stale bid 65432.50' },
+    ]);
+    const matchedRej = computeVerdict({ recorded: recordedRejection, replayed: replayedRejection, elapsedMs: 120 });
+    expect(matchedRej.reproduced).toBe(true);
+    expect(matchedRej.matchedReason).toBe('fault');
+
+    const distinctError = makeTape([
+      { kind: 'fault', seq: 1, tMs: 55, faultKind: 'error', name: 'RangeError', message: 'cannot read remainder' },
+    ]);
+    const mismatched = computeVerdict({ recorded: recordedError, replayed: distinctError, elapsedMs: 120 });
+    expect(mismatched.reproduced).toBe(false);
+    expect(mismatched.firstDivergence?.field).toBe('fault.reason');
+  });
 });

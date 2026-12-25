@@ -96,12 +96,26 @@ function stand(
   };
   const sign = vi.fn(async () => ({ status: 'signed' as const, signature: '0x1' as const }));
   const watch = () => () => {};
-  const access = createAccess({ userId: () => 'TEST person', api: () => api, watch }, { address: () => OWNER, sign, watch });
+  let user: string | null = 'TEST person';
+  const watchers = new Set<() => void>();
+  const person = {
+    userId: () => user,
+    api: () => api,
+    watch(change: () => void) {
+      watchers.add(change);
+      return () => void watchers.delete(change);
+    },
+  };
+  const signedIn = (yes: boolean) => {
+    user = yes ? 'TEST person' : null;
+    for (const change of watchers) change();
+  };
+  const access = createAccess(person, { address: () => OWNER, sign, watch });
   const missing = () => {
     const now = access.now.read();
     return 'value' in now ? now.value.missing.map((one) => one.what) : null;
   };
-  return { access, sign, waiting, missing, asked, ended, changes, kept };
+  return { access, sign, waiting, missing, asked, ended, changes, kept, signedIn };
 }
 
 describe('a permission that was just given', () => {
@@ -277,6 +291,53 @@ describe('one balance for coins and futures', () => {
 });
 
 describe('sharing venue status and pausing while hidden', () => {
+  it('stops while signed out and checks permissions afresh even if the same wallet signs back in before its last answer', async () => {
+    vi.useFakeTimers();
+    const { access, signedIn, asked, waiting, missing } = stand();
+    signedIn(false);
+    const stop = access.start();
+    try {
+      await access.look();
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect(asked).toEqual([]);
+
+      signedIn(true);
+      await vi.advanceTimersByTimeAsync(0);
+      waiting[0]!.answer(false);
+      await access.look();
+      expect(missing()).toEqual(['trading']);
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(waiting).toHaveLength(2);
+
+      signedIn(false);
+      expect(access.status()).toBeNull();
+      expect(missing()).toBeNull();
+      const count = asked.length;
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect(asked).toHaveLength(count);
+
+      signedIn(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(waiting).toHaveLength(3);
+      waiting[1]!.answer(false);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(missing()).toBeNull();
+      waiting[2]!.answer(false);
+      await access.look();
+      expect(missing()).toEqual(['trading']);
+
+      void access.look();
+      signedIn(false);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(access.status()).toBeNull();
+      expect(waiting).toHaveLength(3);
+    } finally {
+      stop();
+      vi.useRealTimers();
+    }
+  });
+
   it('reuses a shared status store without firing its own /venue/status call, and pauses 4s polling while hidden', async () => {
     const asked: string[] = [];
     const api: ApiClient = {

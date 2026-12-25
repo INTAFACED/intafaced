@@ -5,7 +5,7 @@ import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
 import { testVenueMinuteHasRoom, venueInfo } from './venue.mjs';
 
 // Where a person presses and reads in the new front (apps/customer/src/next), each thing once. A new screen changes this file and
-// leaves the walks (next-front-venue.pw.mjs) as they are: they say what a person can do and which amounts are true. Nothing in
+// leaves both sets of next-front walks as they are: they say what a person can do and which amounts are true. Nothing in
 // here decides what is right, and what the page doesn't know is never read as a number.
 
 /** `next` once the app is drawn, and null before. There is only this one. */
@@ -65,7 +65,7 @@ export const ASKS = ['Open your wallet', CHOOSE, 'Allow trading', 'Agree to the 
 const OF = String.raw` of \d+(?:\.\d+)?%`;
 export const asksFor = (name) =>
   new RegExp(
-    `^${name}${name === 'Agree to the fee' ? `(?:${OF})?` : name.startsWith('Allow') ? `(?:, agree to the fee${OF})?` : ''}(?: ↵)?$`,
+    `^${name}${name === 'Agree to the fee' ? `(?:${OF})?` : name.startsWith('Allow') ? `(?:, agree to the fee${OF})?` : ''}(?: (?:↵|Enter))?$`,
   );
 /** What a press on it gives: "Allow trading, agree to the fee of 0.05%" is two of them, and none may be asked for again. */
 export const givenBy = (name, words) => [name, ...(/agree to the fee/.test(words) ? ['Agree to the fee'] : [])];

@@ -1,4 +1,4 @@
-import Fastify from 'fastify';
+import Fastify, { LogController } from 'fastify';
 import { createProtocolEscrowReader, parseContractEscrowTokens } from './contract-escrow.js';
 import { databaseRetrySeconds } from '@intafaced/db';
 import postgres from 'postgres';
@@ -40,7 +40,7 @@ import { isModerationConfigured, parseModeratorUserIds } from './moderation-auth
 import { moderationOnPublicDoor } from './moderation-honesty.js';
 import { P2pErasure } from './erasure.js';
 import { assertNoLocalTestFixtures, betaShortcuts } from '@intafaced/config';
-import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 import { instrumentKeyHealth } from './instrument-key-provider.js';
 import { parseVerificationLimits } from './verification-limits.js';
 import { parseActiveOrderCap, parseBuyerCancelLimit, parsePairLimits } from './take-limits.js';
@@ -199,7 +199,11 @@ export type AppRouter = typeof appRouter;
 
 const edgeContext = buildEdgeContext(env);
 
-const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 });
+const app = Fastify({
+  logger: { level: env.LOG_LEVEL },
+  logController: quietFastifyLogController(LogController),
+  maxParamLength: 5_000,
+});
 installP2pS2sRawBody(app);
 registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
 registerTestAgeDoor(app, {

@@ -14,7 +14,7 @@ import { gets } from '../columns/cents.ts';
 import { became, told } from './since.ts';
 import { formsOf, namedIn } from './stage-ask.ts';
 import { ReadSum, readsTrading } from './read-told.tsx';
-import { notKnown, toldOf } from './stage-told.ts';
+import { asksToWalk, notKnown, toldOf } from './stage-told.ts';
 import { whatIf } from './sums.tsx';
 
 const ASKS =
@@ -89,11 +89,19 @@ const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () =>
  * Listens to that time for as long as the question stands there, and says how far its reading is. What nobody listens to is never read: asked for the
  * month while the page shows a day, the answer stayed "Reading your account…" for good.
  */
-export function useAskedTime(plug: Plug, text: string): Known<unknown>['is'] {
+export function useAskedTime(plug: Plug, text: string): Known<unknown> {
   const t = text.trim(),
     made = t ? madeIn(plug, t) : null,
     paid = t && !made ? feesIn(plug, t) : null;
-  return useLive<unknown>(made ? plug.change(made, 'everything') : paid ? feesOver(plug, paid) : NEVER).is;
+  // A summary and its eventual verdict are both 'known'. The command list needs the snapshot to notice the change.
+  const source = made
+    ? plug.change(made, 'everything')
+    : paid
+      ? feesOver(plug, paid)
+      : asksToWalk(t)
+        ? (plug.walkAway ?? plug.leaving)
+        : undefined;
+  return useLive<unknown>(source ?? NEVER);
 }
 /** What everything cost in that time. Where an engine doesn't tell it alone, it comes with what changed. */
 const feesOver = (plug: Plug, span: keyof typeof SPANS): Live<Dec | Change> => plug.fees?.(span) ?? plug.change(span, 'everything');

@@ -1,5 +1,5 @@
 import { createArchiveClient } from './outreach/archive-publication.js';
-import Fastify from 'fastify';
+import Fastify, { LogController } from 'fastify';
 import { createHash } from 'node:crypto';
 import { databaseRetrySeconds } from '@intafaced/db';
 import postgres from 'postgres';
@@ -23,7 +23,7 @@ import { createWatermarkReader } from './restore/watermark-reader.js';
 import { reapplyCompletedErasures } from './outreach/restore-privacy.js';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { buildEdgeContext } from './edge-context.js';
-import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { DEFAULT_RECON_POLL_MS, DEFAULT_RELAY_POLL_MS, env } from './env.js';
 import { createOpsRouter, type OpsRouter } from './router.js';
@@ -160,7 +160,12 @@ const edgeContext = buildEdgeContext(env);
 
 assertIntakeProxyTrusted(process.env.OPS_OUTREACH_CONFIG, process.env.OPS_TRUSTED_PROXY_CIDRS);
 const resolveClientIp = createClientIpResolver(process.env.OPS_TRUSTED_PROXY_CIDRS);
-const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000, trustProxy: false });
+const app = Fastify({
+  logger: { level: env.LOG_LEVEL },
+  logController: quietFastifyLogController(LogController),
+  maxParamLength: 5_000,
+  trustProxy: false,
+});
 
 app.get('/health', async () => ({ ok: true, service: env.SERVICE_NAME }));
 app.get('/ready', async () => ({

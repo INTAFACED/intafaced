@@ -1,7 +1,13 @@
 import type { Sql } from 'postgres';
-import type { EmbeddedWalletProviderId } from '@intafaced/contracts/protocol-embedded-wallet';
+import { embeddedWalletKey, type EmbeddedWalletProviderId } from '@intafaced/contracts/protocol-embedded-wallet';
 import { getAddress } from 'viem';
-import { EMBEDDED_WALLET_MISMATCH, EmbeddedWalletRefusedError, type EmbeddedWalletRow, type EmbeddedWalletStore } from './embedded.js';
+import {
+  EMBEDDED_WALLET_MISMATCH,
+  EmbeddedWalletRefusedError,
+  type EmbeddedWalletRow,
+  type EmbeddedWalletStore,
+  type SecondWalletStore,
+} from './embedded.js';
 
 type Row = {
   user_id: string;
@@ -25,8 +31,20 @@ const toRow = (r: Row): EmbeddedWalletRow => ({
   ...(r.backed_up_at === null ? {} : { backedUpAt: new Date(r.backed_up_at) }),
 });
 
+function pgError(err: unknown): { code: string | undefined; constraint_name: string | undefined } {
+  if (typeof err !== 'object' || err === null) return { code: undefined, constraint_name: undefined };
+  return {
+    code: 'code' in err && typeof err.code === 'string' ? err.code : undefined,
+    constraint_name: 'constraint_name' in err && typeof err.constraint_name === 'string' ? err.constraint_name : undefined,
+  };
+}
+
 export class PostgresEmbeddedWalletStore implements EmbeddedWalletStore {
   constructor(private readonly sql: Sql) {}
+
+  sharesSql(sql: Sql): boolean {
+    return this.sql === sql;
+  }
 
   async find(userId: string): Promise<EmbeddedWalletRow | null> {
     const [row] = await this.sql<Row[]>`
@@ -45,7 +63,7 @@ export class PostgresEmbeddedWalletStore implements EmbeddedWalletStore {
       ON CONFLICT (idempotency_key) DO NOTHING
       RETURNING user_id, idempotency_key, provider, provider_wallet_id, address, test, created_at, backed_up_at`;
     } catch (err) {
-      const { code, constraint_name } = err as { code?: string; constraint_name?: string };
+      const { code, constraint_name } = pgError(err);
       const lost =
         code === '23505' && (constraint_name === 'embedded_wallets_user_idx' || constraint_name === 'embedded_wallets_provider_wallet_idx');
       if (!lost) throw err;
@@ -70,4 +88,48 @@ export class PostgresEmbeddedWalletStore implements EmbeddedWalletStore {
       WHERE user_id = ${userId}`;
     return this.find(userId);
   }
+}
+
+type SecondRow = Pick<Row, 'user_id' | 'provider_wallet_id' | 'address' | 'created_at'>;
+const toSecond = (r: SecondRow): EmbeddedWalletRow =>
+  toRow({ ...r, idempotency_key: embeddedWalletKey(r.user_id), provider: 'test', test: true, backed_up_at: null });
+
+/** In a table of its own: a wallet that opens with a passkey stays exactly as it was recorded. */
+export function postgresSecondWallets(sql: Sql): SecondWalletStore {
+  const find = async (userId: string): Promise<EmbeddedWalletRow | null> => {
+    const [row] = await sql<SecondRow[]>`
+      SELECT user_id, provider_wallet_id, address, created_at FROM protocol.second_wallets WHERE user_id = ${userId}`;
+    return row ? toSecond(row) : null;
+  };
+  return {
+    find,
+    async insert(input) {
+      if (!input.test || input.provider !== 'test') throw new Error('only a TEST wallet stands beside one that opens with a passkey');
+      let inserted: SecondRow | undefined;
+      try {
+        [inserted] = await sql<SecondRow[]>`
+        INSERT INTO protocol.second_wallets (user_id, provider_wallet_id, address, created_at)
+        VALUES (${input.userId}, ${input.providerWalletId}, ${getAddress(input.address)}, ${input.createdAt.toISOString()})
+        ON CONFLICT (user_id) DO NOTHING
+        RETURNING user_id, provider_wallet_id, address, created_at`;
+      } catch (err) {
+        const { code, constraint_name } = pgError(err);
+        const lost =
+          code === '23505' && (constraint_name === 'second_wallets_pkey' || constraint_name === 'second_wallets_provider_wallet_key');
+        if (!lost) throw err;
+        const won = await find(input.userId);
+        if (won) return { row: won, created: false };
+        if (constraint_name === 'second_wallets_provider_wallet_key')
+          throw new EmbeddedWalletRefusedError(
+            EMBEDDED_WALLET_MISMATCH,
+            'Your wallet provider returned a wallet already recorded for someone else, so nothing was recorded.',
+          );
+        throw err;
+      }
+      if (inserted) return { row: toSecond(inserted), created: true };
+      const row = await find(input.userId);
+      if (!row) throw new Error('protocol.second_wallets refused the row but holds none for this person');
+      return { row, created: false };
+    },
+  };
 }

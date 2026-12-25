@@ -6,7 +6,7 @@ import type { Activity, ActivityAsk, Day, Line, ResultRow, Results, Statement, S
 import { dayDate } from '../../../shared/time';
 import { soldOf } from './coins';
 import type { Moved } from './moved';
-import { cameIn, changeOf, isDollar, NOTHING, partsOf, touches, type Moment, type Past, type PastIn } from './past';
+import { cameIn, changeOf, isDollar, NOTHING, partsOf, touches, type Moment, type PastIn } from './past';
 
 const isTrade = (one: Pick<Moved, 'kind'>) => one.kind === 'perp' || one.kind === 'spot';
 const GROUP: Record<Moved['kind'], NonNullable<ActivityAsk['what']>> = {
@@ -300,20 +300,63 @@ function pageOf(hits: readonly Row[], many: number, funding: boolean): readonly 
   return end < 0 ? hits : hits.slice(0, end);
 }
 
+const byOrderByRows = new WeakMap<readonly Row[], Map<string, readonly Row[]>>();
+const searchTextByRow = new WeakMap<Row, string>();
+function searchTextOf(one: Row): string {
+  let says = searchTextByRow.get(one);
+  if (says === undefined) {
+    says =
+      `${one.words} ${one.more ?? ''} ${one.asset} ${one.amount ?? ''} ${one.market ?? ''} ${one.proof?.value ?? ''} ${one.other ?? ''} ${one.id}`.toLowerCase();
+    searchTextByRow.set(one, says);
+  }
+  return says;
+}
+
 export function activityOf(rows: readonly Row[], ask: ActivityAsk, many: number, gaps: readonly string[], now: Time): Activity {
   const { from, to, amounts, words } = understood(ask.text ?? '', now);
-  // The time is asked of each part: an order that began before it counts with what filled since, so the sums stay those of that time.
-  const inside = rows.filter((one) => {
-    if (one.at < Math.max(from, ask.from ?? -Infinity) || one.at >= Math.min(to, ask.to ?? Infinity)) return false;
-    if (ask.what && ask.what !== 'all' && one.group !== ask.what) return false;
-    return !ask.market || one.market === ask.market;
-  });
-  const hits = byOrder(inside).filter((one) => {
-    const says =
-      `${one.words} ${one.more ?? ''} ${one.asset} ${one.amount ?? ''} ${one.market ?? ''} ${one.proof?.value ?? ''} ${one.other ?? ''} ${one.id}`.toLowerCase();
-    if (ask.id && one.id !== ask.id && !one.parts?.includes(ask.id)) return false;
-    return words.every((word) => says.includes(word)) && amounts.every((amount) => fits(one, amount));
-  });
+  const minFrom = Math.max(from, ask.from ?? -Infinity);
+  const maxTo = Math.min(to, ask.to ?? Infinity);
+  const what = ask.what && ask.what !== 'all' ? ask.what : undefined;
+  const market = ask.market || undefined;
+  let grouped: readonly Row[];
+  if (minFrom === -Infinity && maxTo === Infinity) {
+    let byFilter = byOrderByRows.get(rows);
+    if (!byFilter) {
+      byFilter = new Map();
+      byOrderByRows.set(rows, byFilter);
+    }
+    const filterKey = `${what ?? ''}\0${market ?? ''}`;
+    const cached = byFilter.get(filterKey);
+    if (cached) {
+      grouped = cached;
+    } else {
+      const inside =
+        what === undefined && market === undefined
+          ? rows
+          : rows.filter((one) => (what === undefined || one.group === what) && (market === undefined || one.market === market));
+      grouped = byOrder(inside);
+      byFilter.set(filterKey, grouped);
+    }
+  } else {
+    // The time is asked of each part: an order that began before it counts with what filled since, so the sums stay those of that time.
+    const inside = rows.filter((one) => {
+      if (one.at < minFrom || one.at >= maxTo) return false;
+      if (what !== undefined && one.group !== what) return false;
+      return market === undefined || one.market === market;
+    });
+    grouped = byOrder(inside);
+  }
+  const hits =
+    !ask.id && words.length === 0 && amounts.length === 0
+      ? grouped
+      : grouped.filter((one) => {
+          if (ask.id && one.id !== ask.id && !one.parts?.includes(ask.id)) return false;
+          if (words.length > 0) {
+            const says = searchTextOf(one);
+            if (!words.every((word) => says.includes(word))) return false;
+          }
+          return amounts.every((amount) => fits(one, amount));
+        });
   const unread = hits.filter((one) => one.effect === null && one.blind === null).length;
   const blind = blindIn(hits),
     page = pageOf(hits, many, ask.what === 'funding');
@@ -400,6 +443,128 @@ export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Ti
 }
 const won = (one: Trade) => compare(dec(one.result) ?? ZERO, ZERO);
 
+export interface ResultsBase {
+  readonly since: Time;
+  readonly closed: Scaled;
+  readonly funding: Dec;
+  readonly fees: Dec;
+  readonly byMarket: ReadonlyMap<MarketId | null, { readonly closed: Scaled; readonly funding: Scaled; readonly fees: Scaled }>;
+  readonly wonByMarket: ReadonlyMap<MarketId | null, number>;
+  readonly lostByMarket: ReadonlyMap<MarketId | null, number>;
+  readonly won: number;
+  readonly lost: number;
+}
+
+/** The settled part of `resultsOf`, which depends only on the range start, rows and ended trades (not on live open marks). */
+export function resultsBaseOf(since: Time, rows: readonly Row[], trades: readonly Trade[]): ResultsBase {
+  let closedAll = ZERO;
+  let soldAll = ZERO;
+  let fundingAll = ZERO;
+  let feesAll = ZERO;
+  const byMarket = new Map<MarketId | null, { closed: Scaled; funding: Scaled; fees: Scaled }>();
+  for (const one of rows) {
+    if (one.at <= since) continue;
+    closedAll += one.closed;
+    if (one.sold !== null) soldAll += one.sold;
+    fundingAll += one.paid;
+    feesAll += one.cost;
+    if (one.closed === ZERO && one.paid === ZERO && one.cost === ZERO) continue;
+    let row = byMarket.get(one.market);
+    if (!row) {
+      row = { closed: ZERO, funding: ZERO, fees: ZERO };
+      byMarket.set(one.market, row);
+    }
+    row.closed += one.closed;
+    row.funding += one.paid;
+    row.fees += one.cost;
+  }
+  const wonByMarket = new Map<MarketId | null, number>();
+  const lostByMarket = new Map<MarketId | null, number>();
+  let wonCount = 0;
+  let lostCount = 0;
+  for (const trade of trades) {
+    if (trade.closedAt <= since) continue;
+    const outcome = won(trade);
+    if (outcome > 0) {
+      wonCount += 1;
+      wonByMarket.set(trade.market, (wonByMarket.get(trade.market) ?? 0) + 1);
+    } else if (outcome < 0) {
+      lostCount += 1;
+      lostByMarket.set(trade.market, (lostByMarket.get(trade.market) ?? 0) + 1);
+    }
+  }
+  return {
+    since,
+    // what a coin made until it was sold is in what the coins did, and would count twice
+    closed: sub(closedAll, soldAll),
+    funding: str(fundingAll),
+    fees: str(feesAll),
+    byMarket,
+    wonByMarket,
+    lostByMarket,
+    won: wonCount,
+    lost: lostCount,
+  };
+}
+
+/** Combines a memoized settled base with the current moment and open positions. */
+export function resultsFromBase(
+  start: Moment,
+  end: Moment,
+  base: ResultsBase,
+  open: readonly { readonly market: MarketId; readonly profit: Dec }[],
+): Results {
+  const change = changeOf(start, end);
+  let openNow = ZERO;
+  const by = new Map<MarketId | null, { closed: Scaled; open: Scaled; funding: Scaled; fees: Scaled }>();
+  for (const [id, row] of base.byMarket) {
+    by.set(id, { closed: row.closed, open: ZERO, funding: row.funding, fees: row.fees });
+  }
+  for (const one of open) {
+    const profit = dec(one.profit) ?? ZERO;
+    openNow += profit;
+    let row = by.get(one.market);
+    if (!row) {
+      row = { closed: ZERO, open: ZERO, funding: ZERO, fees: ZERO };
+      by.set(one.market, row);
+    }
+    row.open += profit;
+  }
+  const market = [...by].map(([id, one]): { readonly row: ResultRow; readonly magnitude: Scaled } => {
+    const total = sumOf([one.closed, one.open, one.funding, one.fees]);
+    return {
+      magnitude: total < ZERO ? -total : total,
+      row: {
+        market: id,
+        closed: str(one.closed),
+        openNow: str(one.open),
+        funding: str(one.funding),
+        fees: str(one.fees),
+        total: str(total),
+        won: base.wonByMarket.get(id) ?? 0,
+        lost: base.lostByMarket.get(id) ?? 0,
+      },
+    };
+  });
+  market.sort((a, b) => compare(b.magnitude, a.magnitude));
+  const coins = dec(change.coins)!;
+  return {
+    since: start.t,
+    total: str(sumOf([dec(change.trading)!, coins, dec(change.funding)!, dec(change.fees)!])),
+    closed: str(base.closed),
+    openNow: str(openNow),
+    // what trading made is what was closed and what the open trades moved by
+    openBefore: str(sub(add(base.closed, openNow), dec(change.trading)!)),
+    coins: change.coins,
+    funding: base.funding,
+    fees: base.fees,
+    rows: market.map((one) => one.row),
+    won: base.won,
+    lost: base.lost,
+    left: [],
+  };
+}
+
 /** What a range earned, from the same two moments as `change`, so that both say the same. */
 export function resultsOf(
   start: Moment,
@@ -408,57 +573,7 @@ export function resultsOf(
   trades: readonly Trade[],
   open: readonly { readonly market: MarketId; readonly profit: Dec }[],
 ): Results {
-  const change = changeOf(start, end);
-  const inside = rows.filter((one) => one.at > start.t);
-  const ended = trades.filter((one) => one.closedAt > start.t);
-  const { closed: all, sold = '0', funding, fees } = sumsOf(inside);
-  // what a coin made until it was sold is in what the coins did, and would count twice
-  const closed = str(sub(dec(all)!, dec(sold)!));
-  const openNow = sumOf(open.map((one) => dec(one.profit) ?? ZERO));
-  const by = new Map<MarketId | null, { closed: Scaled; open: Scaled; funding: Scaled; fees: Scaled }>();
-  const at = (market: MarketId | null) => {
-    const known = by.get(market) ?? { closed: ZERO, open: ZERO, funding: ZERO, fees: ZERO };
-    by.set(market, known);
-    return known;
-  };
-  for (const one of inside) {
-    if (one.closed === ZERO && one.paid === ZERO && one.cost === ZERO) continue;
-    const row = at(one.market);
-    row.closed += one.closed;
-    row.funding += one.paid;
-    row.fees += one.cost;
-  }
-  for (const one of open) at(one.market).open += dec(one.profit) ?? ZERO;
-  const size = (one: ResultRow) => {
-    const total = dec(one.total) ?? ZERO;
-    return total < ZERO ? -total : total;
-  };
-  const market = [...by].map(([id, one]): ResultRow => ({
-    market: id,
-    closed: str(one.closed),
-    openNow: str(one.open),
-    funding: str(one.funding),
-    fees: str(one.fees),
-    total: str(sumOf([one.closed, one.open, one.funding, one.fees])),
-    won: ended.filter((trade) => trade.market === id && won(trade) > 0).length,
-    lost: ended.filter((trade) => trade.market === id && won(trade) < 0).length,
-  }));
-  const coins = dec(change.coins)!;
-  return {
-    since: start.t,
-    total: str(sumOf([dec(change.trading)!, coins, dec(change.funding)!, dec(change.fees)!])),
-    closed,
-    openNow: str(openNow),
-    // what trading made is what was closed and what the open trades moved by
-    openBefore: str(sub(add(dec(closed)!, openNow), dec(change.trading)!)),
-    coins: change.coins,
-    funding,
-    fees,
-    rows: market.sort((a, b) => compare(size(b), size(a))),
-    won: ended.filter((one) => won(one) > 0).length,
-    lost: ended.filter((one) => won(one) < 0).length,
-    left: [],
-  };
+  return resultsFromBase(start, end, resultsBaseOf(start.t, rows, trades), open);
 }
 
 /** When anything was booked: a trade, a funding, or a withdrawal that cost something. */
@@ -490,54 +605,6 @@ export function yearsOf(rows: readonly Row[], trades: readonly Trade[], now: Tim
 }
 
 // ---------------------------------------------------------------- on paper
-
-const NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const DAY = 86_400_000;
-const dayOn = (at: Time): string => `${new Date(at).getUTCDate()} ${NAMES[new Date(at).getUTCMonth()]}`;
-/**
- * A statement for each month. Its two ends are moments that are over: midnight itself where every price of it is known, else the last one the exchange
- * recorded before it. `from` and `to` say which, so that the parts between them are exact and no day is in two of them. Of a time long ago the
- * exchange keeps one record a week: a month that begins or ends days away from the first says so.
- */
-export function statementsOf({ moments, note }: Past): Statement[] {
-  const [first, last] = [moments[0], moments.at(-1)];
-  if (!first || !last) return [];
-  const before = (at: Time) => moments.findLast((one) => one.t <= at) ?? first;
-  const out: Statement[] = [];
-  const begin = new Date(first.t);
-  for (
-    let [year, month] = [begin.getUTCFullYear(), begin.getUTCMonth()];
-    Date.UTC(year, month) <= last.t;
-    month === 11 ? ((month = 0), year++) : month++
-  ) {
-    const running = Date.UTC(year, month + 1) > last.t;
-    const [a, b] = [before(Date.UTC(year, month)), running ? last : before(Date.UTC(year, month + 1))];
-    // nothing was recorded in that month, so it stands in the next one. In the one that runs only this moment is known yet, and that is no beginning
-    if (a.t === b.t) continue;
-    const { from, to, deposits, withdrawals, apart, trading, coins, funding, fees } = changeOf(a, b);
-    const off = a.t < Date.UTC(year, month) - DAY || (!running && b.t < Date.UTC(year, month + 1) - DAY);
-    const dates = off ? `From ${dayOn(a.t)} to ${dayOn(b.t)}: the exchange recorded nothing nearer to the first of the month.` : null;
-    const words = [dates, note].filter((one) => one !== null).join(' ');
-    out.unshift({
-      id: `${year}-${String(month + 1).padStart(2, '0')}`,
-      name: `${NAMES[month]} ${year}`,
-      from: a.t,
-      to: b.t,
-      running,
-      start: from,
-      in: deposits,
-      out: withdrawals,
-      ...(apart === undefined ? {} : { apart }),
-      trading,
-      coins,
-      funding,
-      fees,
-      end: to,
-      ...(words === '' ? {} : { note: words }),
-    });
-  }
-  return out;
-}
 
 /** A cell that a spreadsheet reads as text or a number, never as a formula. */
 function cell(value: string | null): string {
@@ -597,11 +664,13 @@ export const yearFile = (one: Year, trades: readonly Trade[]): string =>
         : 'Every sale of a coin is in your activity list.',
     ],
   ]);
+/** "2026-12-01 00:00:00" */
+const clock = (at: Time) => iso(at).slice(0, 19).replace('T', ' ');
 export const statementFile = (one: Statement): string =>
   sheet([
     [one.name, 'USD'],
-    ['From (UTC)', iso(one.from)],
-    ['To (UTC)', iso(one.to)],
+    ['From (UTC)', clock(one.from)],
+    ['To (UTC)', clock(one.to)],
     ['At the start', one.start],
     ['Deposits', one.in],
     ['Sent', one.out],
@@ -610,6 +679,7 @@ export const statementFile = (one: Statement): string =>
     ['Coins', one.coins],
     ['Funding', one.funding],
     ['Fees', one.fees],
+    ...(one.corrected === undefined ? [] : [['Correction of the time before', one.corrected]]),
     [one.running ? 'Now' : 'At the end', one.end],
     ...(one.note === undefined ? [] : [[one.note]]),
   ]);

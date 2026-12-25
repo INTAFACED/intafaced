@@ -7,6 +7,7 @@ import {
   assertHeadlessBrowserAllowed,
   findChromiumExecutable,
   headlessBrowserGate,
+  headlessChromiumArgs,
   resolvePlaywrightBrowsersPath,
 } from './playwright-browsers.mjs';
 
@@ -104,4 +105,31 @@ test('headless browser gate refuses agent headless launches on darwin (#4160) an
     assert.notEqual(r.status, 0, 'control-intafaced.mjs launch refuses fast on darwin for agents');
     assert.match(`${r.stdout}${r.stderr}`, /project-state#4160/);
   }
+});
+
+// Catches: headless tooling launchers falling back to SwiftShader CPU burn on GPU-equipped Linux hosts or dropping CI/headless fallbacks (project-state#5643).
+test('headlessChromiumArgs enables Vulkan on Linux with /dev/dri/renderD128 off CI and falls back to --disable-gpu otherwise', () => {
+  assert.deepEqual(headlessChromiumArgs({ platform: 'linux', env: {}, hasDri: () => true }), [
+    '--use-angle=vulkan',
+    '--enable-features=Vulkan',
+    '--ignore-gpu-blocklist',
+    '--num-raster-threads=1',
+    '--disable-dev-shm-usage',
+  ]);
+  assert.deepEqual(headlessChromiumArgs({ platform: 'linux', env: { BOX_CHROME_GPU: '0' }, hasDri: () => true }), [
+    '--disable-gpu',
+    '--disable-dev-shm-usage',
+  ]);
+  assert.deepEqual(headlessChromiumArgs({ platform: 'linux', env: {}, hasDri: () => false }), ['--disable-gpu', '--disable-dev-shm-usage']);
+  assert.deepEqual(headlessChromiumArgs({ platform: 'linux', env: { CI: 'true' }, hasDri: () => true }), [
+    '--disable-gpu',
+    '--disable-dev-shm-usage',
+    '--no-sandbox',
+  ]);
+  assert.deepEqual(headlessChromiumArgs({ platform: 'linux', env: { CI: '1' }, hasDri: () => true }), [
+    '--disable-gpu',
+    '--disable-dev-shm-usage',
+    '--no-sandbox',
+  ]);
+  assert.deepEqual(headlessChromiumArgs({ platform: 'darwin', env: {}, hasDri: () => true }), ['--disable-gpu', '--disable-dev-shm-usage']);
 });

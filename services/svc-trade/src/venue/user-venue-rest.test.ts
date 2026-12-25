@@ -698,3 +698,150 @@ describe('/api/v1/venue/submit refused before anything is sent (#13001)', () => 
     expect(unknown.json()).not.toHaveProperty('sent');
   });
 });
+
+describe('/api/v1/venue/withdrawals done-only cache', () => {
+  it('caches only done withdrawals, never caches pending/null/failed/errors, and handles copied accounts safely', async () => {
+    let mode: 'null' | 'live' | 'error' = 'null';
+    const calls = new Map<string, number>();
+    const deps = doorDeps();
+    await mount(
+      new UserVenueDoor({
+        ...deps,
+        connect: async () => {
+          const venue = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
+          const withdrawal = async (account: UserVenueAccount, nonce: string) => {
+            calls.set(nonce, (calls.get(nonce) ?? 0) + 1);
+            if (mode === 'error') {
+              throw new VenueRefusalError({ venueId: venue.venue.id, code: 'venue_down', detail: 'TEST: transient withdrawal error' });
+            }
+            const answer = await venue.withdrawal(account, nonce);
+            return mode === 'null' ? { ...answer, value: null } : answer;
+          };
+          return new Proxy(venue, {
+            get: (target, prop) => {
+              if (prop === 'withdrawal') return withdrawal;
+              const value: unknown = Reflect.get(target, prop);
+              return typeof value === 'function' ? value.bind(target) : value;
+            },
+          });
+        },
+      }),
+    );
+
+    const me = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue rest withdrawals cache')));
+    const mine = me.address.toLowerCase();
+    const venueId = sim.venue.id;
+    sim.deposit({ venueId, owner: mine, subAccount: null }, 'USDC', parseAmount('100'), 'chain:rest-withdrawals-cache:1');
+
+    const submitWithdrawal = async (tag: string, amount: string) => {
+      const prep = await app.inject({
+        method: 'POST',
+        url: '/api/v1/venue/prepare',
+        payload: {
+          owner: mine,
+          signer: { role: 'owner', address: mine },
+          intent: {
+            kind: 'withdraw',
+            asset: 'USDC',
+            amount,
+            destination: mine,
+            withdrawalKey: `withdraw:${USER.userId}:cache:${tag}`,
+          },
+        },
+      });
+      expect(prep.statusCode, prep.body).toBe(200);
+      const { actionKey, prepared } = prep.json();
+      const t = prepared.typedData as TestVenueTypedData;
+      const signature = await me.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
+      const sub = await app.inject({
+        method: 'POST',
+        url: '/api/v1/venue/submit',
+        payload: { actionKey, signature: { digest: prepared.digest, signature, signedBy: mine } },
+      });
+      expect(sub.statusCode, sub.body).toBe(200);
+      expect(sub.json().outcome).toMatchObject({ definite: true, accepted: true });
+      return String(prepared.nonce);
+    };
+
+    const nonceDone = await submitWithdrawal('w1', '10');
+
+    // Never caches null
+    const pollNull1 = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals?owner=${mine}` });
+    const pollNull2 = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals?owner=${mine}` });
+    expect(pollNull1.statusCode).toBe(200);
+    expect(pollNull2.statusCode).toBe(200);
+    expect(calls.get(nonceDone)).toBe(2);
+
+    // Never caches pending
+    mode = 'live';
+    const pollPending1 = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals?owner=${mine}` });
+    const pollPending2 = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals?owner=${mine}` });
+    expect(pollPending1.json().value).toMatchObject([{ nonce: nonceDone, status: 'pending' }]);
+    expect(pollPending2.json().value).toMatchObject([{ nonce: nonceDone, status: 'pending' }]);
+    expect(calls.get(nonceDone)).toBe(4);
+
+    // Never caches errors
+    mode = 'error';
+    const pollErr = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals?owner=${mine}` });
+    expect(pollErr.statusCode).toBe(503);
+    expect(calls.get(nonceDone)).toBe(5);
+
+    // Settle w1 to done: read once from venue, then served from cache on subsequent polls.
+    mode = 'live';
+    sim.settleWithdrawals('done');
+    const pollDone1 = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals?owner=${mine}` });
+    expect(pollDone1.statusCode).toBe(200);
+    expect(pollDone1.json().value).toMatchObject([{ nonce: nonceDone, status: 'done' }]);
+    expect(calls.get(nonceDone)).toBe(6);
+
+    const pollDone2 = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals?owner=${mine}` });
+    expect(pollDone2.statusCode).toBe(200);
+    expect(pollDone2.json().value).toMatchObject([{ nonce: nonceDone, status: 'done' }]);
+    expect(calls.get(nonceDone)).toBe(6);
+
+    // A failed withdrawal is NOT cached (done-only), while w1 stays cached.
+    const nonceFailed = await submitWithdrawal('w2', '5');
+    sim.settleWithdrawals('failed');
+    const pollMixed1 = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals?owner=${mine}` });
+    const pollMixed2 = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals?owner=${mine}` });
+    expect(pollMixed1.statusCode).toBe(200);
+    expect(pollMixed2.statusCode).toBe(200);
+    expect(calls.get(nonceDone)).toBe(6);
+    expect(calls.get(nonceFailed)).toBe(2);
+
+    // Copied / swappable accounts (read.account present) never leak done withdrawals across account swaps.
+    let stand = '1';
+    let swappedNull = false;
+    await app.close();
+    await mount(
+      new UserVenueDoor({
+        ...doorDeps(),
+        connect: async () => {
+          const venue = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
+          const withdrawal = async (account: UserVenueAccount, nonce: string) => {
+            const answer = await venue.withdrawal(account, nonce);
+            return { ...answer, account: stand, ...(swappedNull ? { value: null } : {}) };
+          };
+          return new Proxy(venue, {
+            get: (target, prop) => {
+              if (prop === 'withdrawal') return withdrawal;
+              const value: unknown = Reflect.get(target, prop);
+              return typeof value === 'function' ? value.bind(target) : value;
+            },
+          });
+        },
+      }),
+    );
+    const swapNonce = await submitWithdrawal('w-swap', '4');
+    sim.settleWithdrawals('done');
+    const beforeSwap = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals?owner=${mine}` });
+    expect(beforeSwap.statusCode).toBe(200);
+    expect(beforeSwap.json()).toMatchObject({ account: '1', value: [{ nonce: swapNonce, status: 'done' }] });
+
+    stand = '2';
+    swappedNull = true;
+    const afterSwap = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals?owner=${mine}` });
+    expect(afterSwap.statusCode).toBe(200);
+    expect(afterSwap.json()).toMatchObject({ account: '2', value: [] });
+  });
+});
