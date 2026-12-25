@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type http from 'node:http';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
@@ -15,6 +18,7 @@ import {
 } from '@intafaced/venue-contracts';
 import { breakevenAnswerSchema, triggerMoveAnswerSchema } from '@intafaced/contracts/trade-venue-door';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
+import { PracticeStore, PracticeVenue, type ListedCoin } from '@intafaced/venue-practice';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
@@ -24,7 +28,7 @@ import { InMemoryEntryExitStore } from './entry-exit-store.js';
 import { VenueEntryExits } from './entry-exits.js';
 import { InMemoryServerAgentKeyStore, ServerAgentKeys } from './server-agent-keys.js';
 import { UserVenueDoor } from './user-venue-door.js';
-import { listedTestStore } from './venue-listing-store.js';
+import { listedTestStore, MemoryVenueListingStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { requestLane } from './venue-lane.js';
 import { watchedVenue } from './watched-venue.test-harness.js';
@@ -2204,3 +2208,988 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     });
   });
 });
+
+describe('engine protections against the real practice exchange (project-state#5683)', { timeout: 60_000 }, () => {
+  const ETH_COINS: readonly ListedCoin[] = [
+    { coin: 'ETH', dex: null, szDecimals: 4, maxLeverage: 20, onlyIsolated: false, marginTiers: [{ from: '0', maxLeverage: 20 }] },
+  ];
+
+  async function setupPractice() {
+    let clockMs = TEST_NOW_MS;
+    const dir = mkdtempSync(join(tmpdir(), 'protections-practice-'));
+    const dbPath = join(dir, 'practice.sqlite');
+    let practiceStore = new PracticeStore(dbPath);
+    const openPractice = () =>
+      new PracticeVenue({
+        id: 'practice',
+        displayName: 'Practice',
+        appEnv: 'test',
+        chainId: 421_614,
+        deposit: null,
+        clock: () => new Date(clockMs),
+        store: practiceStore,
+        markets: ETH_COINS,
+        start: a('100000'),
+        addresses: null,
+        history: {
+          candles: async () => [],
+          candlesSoFar: async ({ endMs }) => ({ rows: [], wholeToMs: endMs }),
+          fundingHistory: async () => [],
+          wideBook: async ({ coin }) => ({ coin, timeMs: clockMs, bids: [], asks: [] }),
+        },
+      });
+    let practice = openPractice();
+    const setMarket = (bid: string, ask: string, mark: string, oracle = mark) => {
+      practice.onBook({
+        coin: 'ETH',
+        timeMs: clockMs,
+        bids: [{ px: bid, sz: '500' }],
+        asks: [{ px: ask, sz: '500' }],
+      });
+      practice.onPrices({
+        coin: 'ETH',
+        mark,
+        oracle,
+        dayOpen: mark,
+        funding: null,
+        openInterest: null,
+        dayBaseVolume: null,
+        dayVolume: null,
+      });
+    };
+    setMarket('2999', '3000', '3000', '3000');
+
+    let submitInterceptor:
+      ((prepared: PreparedVenueAction, next: () => ReturnType<PracticeVenue['submit']>) => ReturnType<PracticeVenue['submit']>) | null =
+      null;
+    let onMarkets: (() => void) | null = null;
+    const wrappedVenue = new Proxy({} as PracticeVenue, {
+      get(_unused, prop, receiver) {
+        if (prop === 'submit') {
+          return async (prepared: PreparedVenueAction, sig: Parameters<PracticeVenue['submit']>[1]) => {
+            const run = () => practice.submit(prepared, sig);
+            return submitInterceptor ? submitInterceptor(prepared, run) : run();
+          };
+        }
+        if (prop === 'markets') {
+          return async (...args: Parameters<PracticeVenue['markets']>) => {
+            const res = await practice.markets(...args);
+            onMarkets?.();
+            return res;
+          };
+        }
+        const value = Reflect.get(practice, prop, receiver) as unknown;
+        return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(practice) : value;
+      },
+    });
+
+    const listings = new MemoryVenueListingStore();
+    await listings.appendListing({
+      venueId: 'practice',
+      symbol: ETH,
+      version: 1,
+      change: 'listing',
+      opensAt: new Date('2026-01-01T00:00:00.000Z'),
+      delistsAt: null,
+      routing: 'show',
+      approvalId: `test-stack-listing:practice:${ETH}`,
+      proposerId: 'TEST fixture',
+      approverId: 'TEST fixture approval',
+      executorId: 'TEST fixture',
+      reason: 'TEST fixture listing',
+      recordedAt: new Date('2026-01-01T00:00:00.000Z'),
+    });
+    const door = new UserVenueDoor({
+      connect: async () => wrappedVenue,
+      appEnv: 'test',
+      store: new InMemoryPreparedActionStore(),
+      stepUp: { check: async () => ({ ok: true }) } as never,
+      builder: { address: BUILDER, feeBps: a('1') },
+      listings: new StoreVenueRoutingGate(listings),
+      slippageCapBps: 500,
+      closeSlippageBps: CLOSE_BPS,
+      ordersPageMax: 100,
+      now: () => new Date(clockMs),
+    } as never);
+    const store = new InMemoryEngineProtectionStore();
+    const keys = new InMemoryServerAgentKeyStore();
+    const keySeed = 'intafaced unit TEST protection practice seed';
+    const freeze = new MemoryFreezeRead();
+    const now = () => new Date(clockMs);
+    const exits = new VenueEntryExits({
+      door,
+      store: new InMemoryEntryExitStore(),
+      keys: new ServerAgentKeys({ store: keys, keySeed, now }),
+      notices: { failed: async () => undefined },
+      closeSlippageBps: CLOSE_BPS,
+      liveTier: async () => 'basic',
+      freeze,
+      now,
+    });
+    const protections = new VenueProtections({
+      door,
+      store,
+      entryExits: exits,
+      keys,
+      keySeed,
+      closeSlippageBps: CLOSE_BPS,
+      liveTier: async () => 'basic',
+      freeze,
+      now,
+    });
+
+    const sendOwner = async (prepared: { actionKey: string; prepared: PreparedVenueAction }) =>
+      door.submit(person, prepared.actionKey, await signed(prepared.prepared));
+
+    expect(
+      (
+        await sendOwner(
+          await door.prepare(person, {
+            owner,
+            signer: { role: 'owner', address: owner },
+            intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
+            actionKey: `builder-fee:${owner}:practice`,
+          }),
+        )
+      ).outcome,
+    ).toMatchObject({ accepted: true });
+    expect((await sendOwner(await protections.prepareAgent(person, owner))).outcome).toMatchObject({ accepted: true });
+    expect(
+      (
+        await sendOwner(
+          await door.prepare(person, {
+            owner,
+            signer: { role: 'owner', address: owner },
+            intent: {
+              kind: 'place_order',
+              symbol: ETH,
+              side: 'buy',
+              type: 'market',
+              amount: a('1'),
+              price: a('3100'),
+              timeInForce: 'IOC',
+              reduceOnly: false,
+              clientOrderKey: `order:${owner}:practice-open`,
+              builderFee: null,
+            },
+          }),
+        )
+      ).outcome,
+    ).toMatchObject({ accepted: true, order: { filled: a('1') } });
+
+    const acct: UserVenueAccount = { venueId: 'practice', owner, subAccount: null };
+    return {
+      get practice() {
+        return practice;
+      },
+      restartBeforeFeed() {
+        practiceStore.close();
+        practiceStore = new PracticeStore(dbPath);
+        practice = openPractice();
+      },
+      close() {
+        practiceStore.close();
+        rmSync(dir, { recursive: true, force: true });
+      },
+      door,
+      store,
+      protections,
+      acct,
+      setMarket,
+      sendOwner,
+      advance: (ms: number) => {
+        clockMs += ms;
+      },
+      setSubmitInterceptor: (fn: typeof submitInterceptor) => {
+        submitInterceptor = fn;
+      },
+      setOnMarkets: (fn: typeof onMarkets) => {
+        onMarkets = fn;
+      },
+    };
+  }
+
+  // Catches: sendFresh cancelling a firing engine stop as position_closed when mark is unreadable (e.g., markets() read before first price tick after restart),
+  // leaving the open position permanently unprotected on the exchange.
+  it('keeps a firing stop alive when mark is unreadable and closes the position once mark returns', async () => {
+    const env = await setupPractice();
+    try {
+      const made = await env.protections.create(
+        person,
+        {
+          owner,
+          symbol: ETH,
+          kind: 'stop_market',
+          side: 'sell',
+          quantity: '1',
+          triggerSource: 'index',
+          triggerPrice: '2900',
+          clientOrderId: 'stop-away-mark',
+        },
+        REGION,
+      );
+      if (made.restsOn !== 'engine') throw new Error('expected engine stop');
+      const stopId = made.protection.id;
+
+      // Simulate crash right after moving armed -> firing before any try was prepared.
+      // PracticeVenue restarts before the first price tick arrives: markets() returns mark.known === false,
+      // and prices arrive just before positions() reads the live 1 ETH long.
+      expect(await env.store.move(stopId, 'armed', 'firing', new Date(TEST_NOW_MS))).toBe(true);
+      env.restartBeforeFeed();
+      expect((await env.practice.markets(null)).value.find((m) => m.symbol === ETH)?.mark.known).toBe(false);
+      env.setOnMarkets(() => {
+        env.setOnMarkets(null);
+        env.setMarket('2849', '2850', '2850', '2850');
+      });
+
+      env.advance(1_000);
+      await env.protections.tick();
+
+      // Position is still open on the practice exchange: the stop MUST stay firing (NOT cancelled as position_closed).
+      expect(await env.store.get(USER, stopId)).toMatchObject({ status: 'firing', cancelReason: null });
+      expect((await env.practice.positions(env.acct)).value.find((pos) => pos.symbol === ETH)?.size).toBe(a('1'));
+
+      // Next tick reads the now-known mark and closes the position once.
+      env.advance(1_000);
+      await env.protections.tick();
+
+      expect(await env.store.get(USER, stopId)).toMatchObject({ status: 'fired', failure: null });
+      expect((await env.practice.positions(env.acct)).value.find((pos) => pos.symbol === ETH)).toBeUndefined();
+      expect((await env.practice.fills(env.acct, new Date(0))).value.filter((f) => f.side === 'sell')).toHaveLength(1);
+    } finally {
+      env.close();
+    }
+  });
+
+  // Catches: send() marking a firing stop permanently failed when a previous IOC try ended and mark is unreadable during the ranPast check.
+  it('keeps a firing stop alive after an ended IOC try when mark is unreadable, then sends fresh once mark returns past worst', async () => {
+    const env = await setupPractice();
+    try {
+      const made = await env.protections.create(
+        person,
+        {
+          owner,
+          symbol: ETH,
+          kind: 'stop_market',
+          side: 'sell',
+          quantity: '1',
+          triggerSource: 'index',
+          triggerPrice: '2900',
+          clientOrderId: 'stop-ranpast-away',
+        },
+        REGION,
+      );
+      if (made.restsOn !== 'engine') throw new Error('expected engine stop');
+      const stopId = made.protection.id;
+
+      // First try at mark 2850 (worst = 2565): reply lost and never reaches venue.
+      let dropFirst = true;
+      env.setSubmitInterceptor(async (prepared, next) => {
+        if (dropFirst && prepared.intent.kind === 'place_order') {
+          dropFirst = false;
+          return { definite: false, reason: 'connection_lost' };
+        }
+        return next();
+      });
+      env.advance(1_000);
+      env.setMarket('2849', '2850', '2850', '2850');
+      await env.protections.tick();
+      expect(await env.store.get(USER, stopId)).toMatchObject({ status: 'firing' });
+
+      // Next tick: try #1 reaches the venue after book dropped below worst (2400 < 2565) so IOC fills nothing,
+      // then practice venue restarts before ranPast checks markets() (mark.known === false), and prices return right
+      // after markets() so positions() succeeds cleanly and exercises send()'s explicit missing-mark branch.
+      env.setSubmitInterceptor(async (prepared, next) => {
+        const res = await next();
+        if (prepared.intent.kind === 'place_order') {
+          env.restartBeforeFeed();
+          env.setOnMarkets(() => {
+            env.setOnMarkets(null);
+            env.setMarket('2399', '2400', '2400', '2400');
+          });
+        }
+        return res;
+      });
+      env.advance(1_000);
+      env.setMarket('2399', '2400', '2400', '2400');
+      await env.protections.tick();
+
+      // Must NOT fail permanently while mark is unreadable; explicit missing-mark note must be recorded.
+      expect(await env.store.get(USER, stopId)).toMatchObject({
+        status: 'firing',
+        failure: `our engine could not read a mark price for ${ETH}; it tries again on every pass`,
+      });
+      expect((await env.practice.positions(env.acct)).value.find((pos) => pos.symbol === ETH)?.size).toBe(a('1'));
+
+      // Next tick reads the now-known mark at 2400 (< worst 2565), sends fresh try #2, and closes the position once.
+      env.setSubmitInterceptor(null);
+      env.advance(1_000);
+      await env.protections.tick();
+
+      expect(await env.store.get(USER, stopId)).toMatchObject({ status: 'fired', failure: null });
+      expect((await env.practice.positions(env.acct)).value.find((pos) => pos.symbol === ETH)).toBeUndefined();
+      expect((await env.practice.fills(env.acct, new Date(0))).value.filter((f) => f.side === 'sell')).toHaveLength(1);
+    } finally {
+      env.close();
+    }
+  });
+
+  // Catches: a position closed and reopened on the same side while a firing stop waits on an unreadable mark
+  // getting closed by the old stop instead of cancelling it as position_closed.
+  it('cancels a firing stop as position_closed if the original position closed and a new same-side position opened before recovery', async () => {
+    const env = await setupPractice();
+    try {
+      const made = await env.protections.create(
+        person,
+        {
+          owner,
+          symbol: ETH,
+          kind: 'stop_market',
+          side: 'sell',
+          quantity: '1',
+          triggerSource: 'index',
+          triggerPrice: '2900',
+          clientOrderId: 'stop-reopened-away',
+        },
+        REGION,
+      );
+      if (made.restsOn !== 'engine') throw new Error('expected engine stop');
+      const stopId = made.protection.id;
+
+      // Move stop to firing while mark is unreadable, leaving a missing-mark note on the row.
+      expect(await env.store.move(stopId, 'armed', 'firing', new Date(TEST_NOW_MS))).toBe(true);
+      env.restartBeforeFeed();
+      env.setOnMarkets(() => {
+        env.setOnMarkets(null);
+        env.setMarket('2849', '2850', '2850', '2850');
+      });
+      env.advance(1_000);
+      await env.protections.tick();
+      expect(await env.store.get(USER, stopId)).toMatchObject({
+        status: 'firing',
+        failure: `our engine could not read a mark price for ${ETH}; it tries again on every pass`,
+      });
+
+      // Before the next pass, the trader closes the old long and opens a brand-new 1 ETH long.
+      env.advance(1_000);
+      expect(
+        (
+          await env.sendOwner(
+            await env.door.prepare(person, {
+              owner,
+              signer: { role: 'owner', address: owner },
+              intent: {
+                kind: 'place_order',
+                symbol: ETH,
+                side: 'sell',
+                type: 'market',
+                amount: a('1'),
+                price: a('2600'),
+                timeInForce: 'IOC',
+                reduceOnly: true,
+                clientOrderKey: `order:${owner}:practice-close-before-reopen`,
+                builderFee: null,
+              },
+            }),
+          )
+        ).outcome,
+      ).toMatchObject({ accepted: true, order: { filled: a('1') } });
+      env.advance(1_000);
+      expect(
+        (
+          await env.sendOwner(
+            await env.door.prepare(person, {
+              owner,
+              signer: { role: 'owner', address: owner },
+              intent: {
+                kind: 'place_order',
+                symbol: ETH,
+                side: 'buy',
+                type: 'market',
+                amount: a('1'),
+                price: a('3000'),
+                timeInForce: 'IOC',
+                reduceOnly: false,
+                clientOrderKey: `order:${owner}:practice-reopen-same-side`,
+                builderFee: null,
+              },
+            }),
+          )
+        ).outcome,
+      ).toMatchObject({ accepted: true, order: { filled: a('1') } });
+
+      // Next tick must see positionEnded === true, clear the stale note, cancel the old stop, and leave the new long open.
+      env.advance(1_000);
+      await env.protections.tick();
+      expect(await env.store.get(USER, stopId)).toMatchObject({ status: 'cancelled', cancelReason: 'position_closed', failure: null });
+      expect((await env.practice.positions(env.acct)).value.find((pos) => pos.symbol === ETH)?.size).toBe(a('1'));
+    } finally {
+      env.close();
+    }
+  });
+
+  // Control: a firing stop whose position really was closed is still cancelled as position_closed even when mark is unreadable.
+  it('still cancels a firing stop as position_closed when the position is actually gone even if mark is unreadable', async () => {
+    const env = await setupPractice();
+    try {
+      const made = await env.protections.create(
+        person,
+        {
+          owner,
+          symbol: ETH,
+          kind: 'stop_market',
+          side: 'sell',
+          quantity: '1',
+          triggerSource: 'index',
+          triggerPrice: '2900',
+          clientOrderId: 'stop-closed-away',
+        },
+        REGION,
+      );
+      if (made.restsOn !== 'engine') throw new Error('expected engine stop');
+      const stopId = made.protection.id;
+
+      // Close the position, move stop to firing, and restart venue before prices arrive (mark.known === false).
+      expect(
+        (
+          await env.sendOwner(
+            await env.door.prepare(person, {
+              owner,
+              signer: { role: 'owner', address: owner },
+              intent: {
+                kind: 'place_order',
+                symbol: ETH,
+                side: 'sell',
+                type: 'market',
+                amount: a('1'),
+                price: a('2700'),
+                timeInForce: 'IOC',
+                reduceOnly: true,
+                clientOrderKey: `order:${owner}:practice-close-manual`,
+                builderFee: null,
+              },
+            }),
+          )
+        ).outcome,
+      ).toMatchObject({ accepted: true, order: { filled: a('1') } });
+      expect(await env.store.move(stopId, 'armed', 'firing', new Date(TEST_NOW_MS))).toBe(true);
+      env.restartBeforeFeed();
+
+      env.advance(1_000);
+      await env.protections.tick();
+      expect(await env.store.get(USER, stopId)).toMatchObject({ status: 'cancelled', cancelReason: 'position_closed' });
+    } finally {
+      env.close();
+    }
+  });
+});
+
+describe(
+  'engine protections feed_stale recovery and partial IOC fills against practice exchange (project-state#5683)',
+  { timeout: 60_000 },
+  () => {
+    const ETH_COINS: readonly ListedCoin[] = [
+      { coin: 'ETH', dex: null, szDecimals: 4, maxLeverage: 20, onlyIsolated: false, marginTiers: [{ from: '0', maxLeverage: 20 }] },
+    ];
+
+    async function setupPractice() {
+      let clockMs = TEST_NOW_MS;
+      const dir = mkdtempSync(join(tmpdir(), 'protections-feed-partial-'));
+      const dbPath = join(dir, 'practice.sqlite');
+      const practiceStore = new PracticeStore(dbPath);
+      const practice = new PracticeVenue({
+        id: 'practice',
+        displayName: 'Practice',
+        appEnv: 'test',
+        chainId: 421_614,
+        deposit: null,
+        clock: () => new Date(clockMs),
+        store: practiceStore,
+        markets: ETH_COINS,
+        start: a('100000'),
+        addresses: null,
+        history: {
+          candles: async () => [],
+          candlesSoFar: async ({ endMs }) => ({ rows: [], wholeToMs: endMs }),
+          fundingHistory: async () => [],
+          wideBook: async ({ coin }) => ({ coin, timeMs: clockMs, bids: [], asks: [] }),
+        },
+      });
+      const setMarket = (bid: string, ask: string, opts: { mark: string; oracle?: string; bidSz?: string; askSz?: string }) => {
+        const oracle = opts.oracle ?? opts.mark;
+        practice.onBook({
+          coin: 'ETH',
+          timeMs: clockMs,
+          bids: [{ px: bid, sz: opts.bidSz ?? '500' }],
+          asks: [{ px: ask, sz: opts.askSz ?? '500' }],
+        });
+        practice.onPrices({
+          coin: 'ETH',
+          mark: opts.mark,
+          oracle,
+          dayOpen: opts.mark,
+          funding: null,
+          openInterest: null,
+          dayBaseVolume: null,
+          dayVolume: null,
+        });
+      };
+      setMarket('2999', '3000', { mark: '3000' });
+
+      let submitInterceptor:
+        ((prepared: PreparedVenueAction, next: () => ReturnType<PracticeVenue['submit']>) => ReturnType<PracticeVenue['submit']>) | null =
+        null;
+      let zeroTerminalRemaining = false;
+      const stripRemaining = <T extends { status: string; remaining: ReturnType<typeof a> } | null>(order: T): T =>
+        order && zeroTerminalRemaining && order.status !== 'open' && order.status !== 'partially_filled'
+          ? ({ ...order, remaining: a('0') } as T)
+          : order;
+      const wrappedVenue = new Proxy({} as PracticeVenue, {
+        get(_unused, prop, receiver) {
+          if (prop === 'submit') {
+            return async (prepared: PreparedVenueAction, sig: Parameters<PracticeVenue['submit']>[1]) => {
+              const run = async () => {
+                const res = await practice.submit(prepared, sig);
+                if (zeroTerminalRemaining && res.definite && res.accepted && res.order) {
+                  return { ...res, order: stripRemaining(res.order) };
+                }
+                return res;
+              };
+              return submitInterceptor ? submitInterceptor(prepared, run) : run();
+            };
+          }
+          if (prop === 'orderByClientId') {
+            return async (...args: Parameters<PracticeVenue['orderByClientId']>) => {
+              const res = await practice.orderByClientId(...args);
+              return zeroTerminalRemaining ? { ...res, value: stripRemaining(res.value) } : res;
+            };
+          }
+          const value = Reflect.get(practice, prop, receiver) as unknown;
+          return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(practice) : value;
+        },
+      });
+
+      const listings = new MemoryVenueListingStore();
+      await listings.appendListing({
+        venueId: 'practice',
+        symbol: ETH,
+        version: 1,
+        change: 'listing',
+        opensAt: new Date('2026-01-01T00:00:00.000Z'),
+        delistsAt: null,
+        routing: 'show',
+        approvalId: `test-stack-listing:practice:${ETH}`,
+        proposerId: 'TEST fixture',
+        approverId: 'TEST fixture approval',
+        executorId: 'TEST fixture',
+        reason: 'TEST fixture listing',
+        recordedAt: new Date('2026-01-01T00:00:00.000Z'),
+      });
+      const actionStore = new InMemoryPreparedActionStore();
+      const door = new UserVenueDoor({
+        connect: async () => wrappedVenue,
+        appEnv: 'test',
+        store: actionStore,
+        stepUp: { check: async () => ({ ok: true }) } as never,
+        builder: { address: BUILDER, feeBps: a('1') },
+        listings: new StoreVenueRoutingGate(listings),
+        slippageCapBps: 500,
+        closeSlippageBps: CLOSE_BPS,
+        ordersPageMax: 100,
+        now: () => new Date(clockMs),
+      } as never);
+      const store = new InMemoryEngineProtectionStore();
+      const keys = new InMemoryServerAgentKeyStore();
+      const keySeed = 'TEST-only-seed-for-protections-feed-partial-tests';
+      const freeze = new MemoryFreezeRead();
+      const now = () => new Date(clockMs);
+      const exits = new VenueEntryExits({
+        door,
+        store: new InMemoryEntryExitStore(),
+        keys: new ServerAgentKeys({ store: keys, keySeed, now }),
+        notices: { failed: async () => undefined },
+        liveTier: async () => 'basic',
+        closeSlippageBps: CLOSE_BPS,
+        freeze,
+        now,
+      });
+      const protections = new VenueProtections({
+        door,
+        store,
+        entryExits: exits,
+        keys,
+        keySeed,
+        closeSlippageBps: CLOSE_BPS,
+        liveTier: async () => 'basic',
+        freeze,
+        now,
+      });
+
+      const sendOwner = async (prepared: { actionKey: string; prepared: PreparedVenueAction }) =>
+        door.submit(person, prepared.actionKey, await signed(prepared.prepared));
+
+      expect(
+        (
+          await sendOwner(
+            await door.prepare(person, {
+              owner,
+              signer: { role: 'owner', address: owner },
+              intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
+              actionKey: `builder-fee:${owner}:feed-partial`,
+            }),
+          )
+        ).outcome,
+      ).toMatchObject({ accepted: true });
+      expect((await sendOwner(await protections.prepareAgent(person, owner))).outcome).toMatchObject({ accepted: true });
+      expect(
+        (
+          await sendOwner(
+            await door.prepare(person, {
+              owner,
+              signer: { role: 'owner', address: owner },
+              intent: {
+                kind: 'place_order',
+                symbol: ETH,
+                side: 'buy',
+                type: 'market',
+                amount: a('1'),
+                price: a('3100'),
+                timeInForce: 'IOC',
+                reduceOnly: false,
+                clientOrderKey: `order:${owner}:practice-open-fp`,
+                builderFee: null,
+              },
+            }),
+          )
+        ).outcome,
+      ).toMatchObject({ accepted: true, order: { filled: a('1') } });
+
+      const acct: UserVenueAccount = { venueId: 'practice', owner, subAccount: null };
+      return {
+        practice,
+        actionStore,
+        door,
+        store,
+        protections,
+        acct,
+        setMarket,
+        sendOwner,
+        advance: (ms: number) => {
+          clockMs += ms;
+        },
+        setSubmitInterceptor: (fn: typeof submitInterceptor) => {
+          submitInterceptor = fn;
+        },
+        setZeroTerminalRemaining: (on: boolean) => {
+          zeroTerminalRemaining = on;
+        },
+        close() {
+          practiceStore.close();
+          rmSync(dir, { recursive: true, force: true });
+        },
+      };
+    }
+
+    // Catches: a definite feed_stale refusal on an already-prepared stop try permanently failing the stop while the position stays open.
+    it('keeps a firing stop alive through a definite feed_stale refusal and closes with a fresh key once the feed returns', async () => {
+      const env = await setupPractice();
+      try {
+        const made = await env.protections.create(
+          person,
+          {
+            owner,
+            symbol: ETH,
+            kind: 'stop_market',
+            side: 'sell',
+            quantity: '1',
+            triggerSource: 'index',
+            triggerPrice: '2900',
+            clientOrderId: 'stop-feed-stale',
+          },
+          REGION,
+        );
+        if (made.restsOn !== 'engine') throw new Error('expected engine stop');
+        const stopId = made.protection.id;
+
+        // Trigger the stop, let try 1 prepare & sign, then drop its first submit before reaching the venue.
+        env.setMarket('2849', '2850', { mark: '2850' });
+        env.setSubmitInterceptor(async () => ({ definite: false, reason: 'connection_lost' }));
+        env.advance(1_000);
+        await env.protections.tick();
+        expect(await env.store.get(USER, stopId)).toMatchObject({ status: 'firing' });
+
+        // Feed goes away (onAway keeps mark.known === true, so submit hits a real PracticeVenue definite feed_stale refusal!).
+        env.setSubmitInterceptor(null);
+        env.practice.onAway(['ETH'], 'no new price for a minute');
+        env.advance(1_000);
+        await env.protections.tick();
+
+        // Stop MUST stay firing (NOT failed!) while feed is stale, and another tick while still stale must not mint extra keys.
+        expect(await env.store.get(USER, stopId)).toMatchObject({ status: 'firing' });
+        const storedAfterFirstStale = await env.door.storedByPrefix(person, `protection:fire:${owner}:stop-feed-stale`);
+        env.advance(1_000);
+        await env.protections.tick();
+        expect(await env.store.get(USER, stopId)).toMatchObject({ status: 'firing' });
+        expect((await env.door.storedByPrefix(person, `protection:fire:${owner}:stop-feed-stale`)).length).toBe(
+          storedAfterFirstStale.length,
+        );
+
+        // Feed returns live at the same price (not past worst!): next tick must send try 2 and close the position cleanly.
+        env.advance(1_000);
+        env.setMarket('2849', '2850', { mark: '2850' });
+        await env.protections.tick();
+
+        expect(await env.store.get(USER, stopId)).toMatchObject({ status: 'fired', failure: null });
+        expect((await env.practice.positions(env.acct)).value.find((pos) => pos.symbol === ETH)).toBeUndefined();
+        expect((await env.practice.fills(env.acct, new Date(0))).value.filter((f) => f.side === 'sell')).toHaveLength(1);
+      } finally {
+        env.close();
+      }
+    });
+
+    // Catches: a firing stop that hit feed_stale closing a brand-new same-side position opened after the original closed.
+    it('cancels a feed_stale firing stop as position_closed if the original position closed and reopened on the same side', async () => {
+      const env = await setupPractice();
+      try {
+        const made = await env.protections.create(
+          person,
+          {
+            owner,
+            symbol: ETH,
+            kind: 'stop_market',
+            side: 'sell',
+            quantity: '1',
+            triggerSource: 'index',
+            triggerPrice: '2900',
+            clientOrderId: 'stop-feed-stale-reopen',
+          },
+          REGION,
+        );
+        if (made.restsOn !== 'engine') throw new Error('expected engine stop');
+        const stopId = made.protection.id;
+
+        env.setMarket('2849', '2850', { mark: '2850' });
+        env.setSubmitInterceptor(async () => ({ definite: false, reason: 'connection_lost' }));
+        env.advance(1_000);
+        await env.protections.tick();
+
+        env.setSubmitInterceptor(null);
+        env.practice.onAway(['ETH'], 'no new price for a minute');
+        env.advance(1_000);
+        await env.protections.tick();
+        expect(await env.store.get(USER, stopId)).toMatchObject({ status: 'firing' });
+
+        // Feed comes back, trader manually closes old long and opens a new 1 ETH long before the next protection tick.
+        env.advance(1_000);
+        env.setMarket('2849', '2850', { mark: '2850' });
+        expect(
+          (
+            await env.sendOwner(
+              await env.door.prepare(person, {
+                owner,
+                signer: { role: 'owner', address: owner },
+                intent: {
+                  kind: 'place_order',
+                  symbol: ETH,
+                  side: 'sell',
+                  type: 'market',
+                  amount: a('1'),
+                  price: a('2600'),
+                  timeInForce: 'IOC',
+                  reduceOnly: true,
+                  clientOrderKey: `order:${owner}:fp-close-old`,
+                  builderFee: null,
+                },
+              }),
+            )
+          ).outcome,
+        ).toMatchObject({ accepted: true, order: { filled: a('1') } });
+        env.advance(1_000);
+        expect(
+          (
+            await env.sendOwner(
+              await env.door.prepare(person, {
+                owner,
+                signer: { role: 'owner', address: owner },
+                intent: {
+                  kind: 'place_order',
+                  symbol: ETH,
+                  side: 'buy',
+                  type: 'market',
+                  amount: a('1'),
+                  price: a('3000'),
+                  timeInForce: 'IOC',
+                  reduceOnly: false,
+                  clientOrderKey: `order:${owner}:fp-reopen-new`,
+                  builderFee: null,
+                },
+              }),
+            )
+          ).outcome,
+        ).toMatchObject({ accepted: true, order: { filled: a('1') } });
+
+        env.advance(1_000);
+        await env.protections.tick();
+        expect(await env.store.get(USER, stopId)).toMatchObject({ status: 'cancelled', cancelReason: 'position_closed', failure: null });
+        expect((await env.practice.positions(env.acct)).value.find((pos) => pos.symbol === ETH)?.size).toBe(a('1'));
+      } finally {
+        env.close();
+      }
+    });
+
+    // Catches: judge() marking a stop terminal 'fired' after a partial IOC fill on a thin book, leaving the remainder unprotected.
+    it('keeps a stop firing after a partial IOC fill and closes the remaining size once book liquidity returns', async () => {
+      const env = await setupPractice();
+      try {
+        const made = await env.protections.create(
+          person,
+          {
+            owner,
+            symbol: ETH,
+            kind: 'stop_market',
+            side: 'sell',
+            quantity: '1',
+            triggerSource: 'index',
+            triggerPrice: '2900',
+            clientOrderId: 'stop-partial-ioc',
+          },
+          REGION,
+        );
+        if (made.restsOn !== 'engine') throw new Error('expected engine stop');
+        const stopId = made.protection.id;
+
+        // Thin bid book: only 0.3 ETH available above worstPrice -> IOC fills 0.3 and cancels 0.7.
+        env.setMarket('2849', '2850', { mark: '2850', bidSz: '0.3' });
+        env.advance(1_000);
+        await env.protections.tick();
+
+        // 0.7 ETH is still open: stop MUST remain firing (NOT terminal 'fired') with a partial-fill note.
+        expect((await env.practice.positions(env.acct)).value.find((pos) => pos.symbol === ETH)?.size).toBe(a('0.7'));
+        expect(await env.store.get(USER, stopId)).toMatchObject({ status: 'firing' });
+
+        // Before the 15s backoff elapses (with mark not past worst), ticking again must NOT send try 2 yet.
+        env.advance(10_000);
+        env.setMarket('2849', '2850', { mark: '2850' });
+        await env.protections.tick();
+        expect((await env.practice.positions(env.acct)).value.find((pos) => pos.symbol === ETH)?.size).toBe(a('0.7'));
+        expect(await env.store.get(USER, stopId)).toMatchObject({ status: 'firing' });
+
+        // Once backoff elapses, try 2 closes the remaining 0.7 ETH exactly.
+        env.advance(10_000);
+        env.setMarket('2849', '2850', { mark: '2850' });
+        await env.protections.tick();
+
+        expect(await env.store.get(USER, stopId)).toMatchObject({ status: 'fired', failure: null });
+        expect((await env.practice.positions(env.acct)).value.find((pos) => pos.symbol === ETH)).toBeUndefined();
+        const sellFills = (await env.practice.fills(env.acct, new Date(0))).value.filter((f) => f.side === 'sell');
+        expect(sellFills.map((f) => formatAmount(f.amount))).toEqual(['0.3', '0.7']);
+      } finally {
+        env.close();
+      }
+    });
+
+    // Catches: retrying a partial IOC fill on a partial-size stop using full row.quantity instead of (row.quantity - filledSoFar), over-closing the position.
+    it('closes only the remaining target quantity on a partial-size stop after a partial IOC fill (never over-closes)', async () => {
+      const env = await setupPractice();
+      try {
+        const made = await env.protections.create(
+          person,
+          {
+            owner,
+            symbol: ETH,
+            kind: 'stop_market',
+            side: 'sell',
+            quantity: '0.5',
+            triggerSource: 'index',
+            triggerPrice: '2900',
+            clientOrderId: 'stop-partial-half',
+          },
+          REGION,
+        );
+        if (made.restsOn !== 'engine') throw new Error('expected engine stop');
+        const stopId = made.protection.id;
+
+        // Thin bid book: 0.3 ETH available -> fills 0.3 of the 0.5 stop, leaving 0.7 position and 0.2 stop remaining.
+        env.setMarket('2849', '2850', { mark: '2850', bidSz: '0.3' });
+        env.advance(1_000);
+        await env.protections.tick();
+
+        expect((await env.practice.positions(env.acct)).value.find((pos) => pos.symbol === ETH)?.size).toBe(a('0.7'));
+        expect(await env.store.get(USER, stopId)).toMatchObject({ status: 'firing' });
+
+        // Liquidity returns: try 2 must close ONLY 0.2 ETH (0.5 - 0.3), leaving 0.5 ETH long untouched!
+        env.advance(20_000);
+        env.setMarket('2849', '2850', { mark: '2850' });
+        await env.protections.tick();
+
+        expect(await env.store.get(USER, stopId)).toMatchObject({ status: 'fired', failure: null });
+        expect((await env.practice.positions(env.acct)).value.find((pos) => pos.symbol === ETH)?.size).toBe(a('0.5'));
+        const sellFills = (await env.practice.fills(env.acct, new Date(0))).value.filter((f) => f.side === 'sell');
+        expect(sellFills.map((f) => formatAmount(f.amount))).toEqual(['0.3', '0.2']);
+      } finally {
+        env.close();
+      }
+    });
+
+    // Catches: Hyperliquid-shaped terminal partial fills (remaining === 0, filled < amount) and stale accepted snapshots (order: null)
+    // across three tries causing filledOfTries to undercount and over-close a partial-size stop.
+    it('detects Hyperliquid-shaped terminal partial fills (remaining: 0) and accounts for try 1 stored with order: null across 3 tries', async () => {
+      const env = await setupPractice();
+      try {
+        env.setZeroTerminalRemaining(true);
+        const made = await env.protections.create(
+          person,
+          {
+            owner,
+            symbol: ETH,
+            kind: 'stop_market',
+            side: 'sell',
+            quantity: '0.5',
+            triggerSource: 'index',
+            triggerPrice: '2900',
+            clientOrderId: 'stop-hl-partial-3',
+          },
+          REGION,
+        );
+        if (made.restsOn !== 'engine') throw new Error('expected engine stop');
+        const stopId = made.protection.id;
+
+        // Try 1: book has 0.2 ETH; venue executes 0.2 of 0.5 (remaining reported as 0), AND submit returns accepted with order: null (lagging read-back).
+        env.setMarket('2849', '2850', { mark: '2850', bidSz: '0.2' });
+        let triesSent = 0;
+        env.setSubmitInterceptor(async (_prepared, next) => {
+          triesSent += 1;
+          const res = await next();
+          if (triesSent === 1 && res.definite && res.accepted) {
+            return { definite: true, accepted: true, venueRef: res.venueRef, order: null, asOf: res.asOf };
+          }
+          return res;
+        });
+        env.advance(1_000);
+        await env.protections.tick();
+        expect((await env.practice.positions(env.acct)).value.find((pos) => pos.symbol === ETH)?.size).toBe(a('0.8'));
+        expect(await env.store.get(USER, stopId)).toMatchObject({ status: 'firing' });
+
+        // Try 2 (after 15s backoff): book has 0.15 ETH -> try 1 read back via orderByKey (0.2), so try 2 sends 0.3, fills 0.15 (remaining reported as 0!).
+        env.setSubmitInterceptor(null);
+        env.advance(20_000);
+        env.setMarket('2849', '2850', { mark: '2850', bidSz: '0.15' });
+        await env.protections.tick();
+        expect((await env.practice.positions(env.acct)).value.find((pos) => pos.symbol === ETH)?.size).toBe(a('0.65'));
+        expect(await env.store.get(USER, stopId)).toMatchObject({ status: 'firing' });
+
+        // Try 3 (after 15s backoff): full book -> must count try 1 (0.2) + try 2 (0.15) = 0.35, sending ONLY 0.15 (leaving 0.5 ETH long untouched!).
+        env.advance(20_000);
+        env.setMarket('2849', '2850', { mark: '2850', bidSz: '500' });
+        await env.protections.tick();
+
+        expect(await env.store.get(USER, stopId)).toMatchObject({ status: 'fired', failure: null });
+        expect((await env.practice.positions(env.acct)).value.find((pos) => pos.symbol === ETH)?.size).toBe(a('0.5'));
+        const sellFills = (await env.practice.fills(env.acct, new Date(0))).value.filter((f) => f.side === 'sell');
+        expect(sellFills.map((f) => formatAmount(f.amount))).toEqual(['0.2', '0.15', '0.15']);
+      } finally {
+        env.close();
+      }
+    });
+  },
+);

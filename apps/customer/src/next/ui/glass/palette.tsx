@@ -833,6 +833,8 @@ export function Palette({
                   if (!cmd.c.read().open) {
                     pick(null);
                     cmd.c.open();
+                    // What was done a moment ago would stand here unmarked, and the next words would be typed behind it.
+                    if (cmd.c.read().text) cmd.c.type('');
                   }
                 }}
                 onChange={(e) => {

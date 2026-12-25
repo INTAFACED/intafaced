@@ -2,11 +2,12 @@
  * What can really be done from here. The screens ask this file before they offer something, so a choice that would be refused is left out in one place,
  * and where a person looks for it, the same sentence says why. The play engine of the private pages takes everything the screens can draw.
  */
-import { cmp } from '../../base/dec.ts';
+import { add, cmp, isDec, sub } from '../../base/dec.ts';
 import { mayHold, unreadOf } from '../../base/total.ts';
 import type { Account, Dec, Holding, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
-import type { Gap, Way, Where } from '../../plug/money.ts';
+import type { Gap, MoneyDraft, Way, Where } from '../../plug/money.ts';
+import { exact } from './cents.ts';
 import { known, type Page } from './trail.ts';
 
 /** Only the play engine can let money arrive by itself. What the exchange calls play money is another thing: there the services are real. */
@@ -74,6 +75,49 @@ export const isUnread = (plug: Plug, where: Where, asset: string): boolean =>
   (known(plug.money?.gaps.read()) ?? []).some(
     (g) => g.where === where && g.amount === null && /^(trading|spending)$|^wallet-/.test(g.id) && mayHold(g, asset),
   );
+
+/** The places that hold some of a coin and lead to somebody, the wallet before trading. */
+export const payers = (plug: Plug, asset: string): Where[] =>
+  waysOf(plug)
+    .filter((w) => w.to === 'somebody' && w.asset === asset && !!w.most && isDec(w.most) && cmp(w.most, '0') > 0)
+    .map((w) => w.from as Where)
+    .sort((a) => (a === 'wallet' ? -1 : 1));
+/** Where it leaves from: as the person chose, where that place can pay. */
+export const payFrom = (plug: Plug, asset: string, wish: Where = 'wallet'): Where => {
+  const all = payers(plug, asset);
+  return all.includes(wish) ? wish : (all[0] ?? 'wallet');
+};
+/**
+ * What comes first where money can't go to somebody because the wallet holds too little of it. `move`: out of trading, to the last digit, with
+ * what that costs on top. It is offered only where it is all that is missing, and never while money is on its way there already: then `words`
+ * say what is. Null: something else holds it up, or nobody knows what lies in the wallet.
+ */
+export function firstFor(
+  plug: Plug,
+  d: MoneyDraft | null,
+): { move: Extract<Page, { k: 'shift' }>; amount: Dec } | { move: null; words: string } | null {
+  const money = plug.money;
+  if (!money || d?.do !== 'send' || d.amount === 'all' || isUnread(plug, 'wallet', d.asset)) return null;
+  const stops = money.preview(d).problems.filter((p) => p.weight === 'stops');
+  if (!stops.length || stops.some((p) => p.field === 'to')) return null;
+  const ways = waysOf(plug),
+    out = ways.find((w) => w.from === 'trading' && w.to === 'wallet' && w.asset === d.asset),
+    lies = ways.find((w) => w.from === 'wallet' && w.to === 'somebody' && w.asset === d.asset && w.network === out?.network),
+    lacks = sub(d.amount, lies?.most ?? '0');
+  if (!out || out.dry === undefined || cmp(lacks, '0') <= 0) return null;
+  if (known(money.moves.read())?.some((m) => !m.endedAt && m.to.where === 'wallet' && m.asset === d.asset))
+    return { move: null, words: 'Money is on its way to your wallet. Once it’s there, you can send it.' };
+  if (out.dry)
+    return {
+      move: null,
+      words: `Your wallet needs ${exact(lacks)}${lies ? ' more' : ''} and a little ${out.dry}${out.network ? ` on ${out.network}` : ''} first. The network takes its fee in ${out.dry}.`,
+    };
+  if (out.off || out.fee === null) return null;
+  const amount = add(lacks, out.fee);
+  return money.preview({ do: 'move', asset: d.asset, amount, from: 'trading', to: 'wallet' }).problems.some((p) => p.weight === 'stops')
+    ? null
+    : { move: { k: 'shift', from: 'trading', to: 'wallet', amount }, amount };
+}
 /** The same of every place at once, for whoever says how much of a coin somebody has, or that they have none. */
 export function unreadHere(plug: Plug, asset?: string): readonly Gap[] {
   const gaps = plug.money?.gaps?.read();
