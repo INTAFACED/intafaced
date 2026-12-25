@@ -66,7 +66,7 @@ export function marksOf(m: Mine): Mark[] {
       const covers = add(...alike.map((x) => x.covers)),
         whole = cmp(covers, p.size) >= 0;
       const word = g.kind === 'stop' ? 'Stop' : 'Target';
-      const sure = p.guardsRead === undefined || p.guardsRead === 'known';
+      const sure = p.guardsRead === 'known';
       const first = (g.kind === 'stop' ? p.stop : p.target)?.orderId,
         only = alike.some((x) => x.orderId === first);
       const name = !sure ? `${word}?` : { armed: word, waiting: `${word} waits`, asked: `${word} sent`, lost: `${word} lost` }[g.state];
@@ -142,7 +142,7 @@ export function marksOf(m: Mine): Mark[] {
         key: 'draft',
         kind: 'draft',
         value: price,
-        name: 'Draft',
+        name: h.draft.when ? 'Trigger' : 'Limit',
         ...(h.preview.size ? { extra: m.size(h.preview.size) } : {}),
         ink: 'draft',
         firm: false,
@@ -150,13 +150,13 @@ export function marksOf(m: Mine): Mark[] {
       });
     const stands = (kind: 'stop' | 'target', at: Dec) => p?.[kind] && cmp(p[kind].trigger, at) === 0;
     if (h.draft.stop !== 'none' && !stands('stop', h.draft.stop))
-      out.push({ key: 'draft-stop', kind: 'draft stop', value: h.draft.stop, name: 'Draft stop', ink: 'warn', firm: false, drag: true });
+      out.push({ key: 'draft-stop', kind: 'draft stop', value: h.draft.stop, name: 'Stop', ink: 'warn', firm: false, drag: true });
     if (h.draft.target !== 'none' && !stands('target', h.draft.target))
       out.push({
         key: 'draft-target',
         kind: 'draft target',
         value: h.draft.target,
-        name: 'Draft target',
+        name: 'Target',
         ink: 'up',
         firm: false,
         drag: true,

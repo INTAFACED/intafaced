@@ -11,6 +11,7 @@ import {
   ScreeningMoneyPostureError,
   envScreeningList,
   evaluateScreeningMoneyPosture,
+  isFrozenScreeningList,
   isSubdivisionCode,
   regionCodeChain,
   screeningMoneyGrade,
@@ -250,9 +251,13 @@ export interface ScreeningProvenance {
   readonly readsAsScreenedClean: boolean;
 }
 
+const provenanceCache = new WeakMap<ScreeningList, ScreeningProvenance>();
+
 function provenanceOf(list: ScreeningList): ScreeningProvenance {
+  const cached = provenanceCache.get(list);
+  if (cached !== undefined) return cached;
   const moneyGrade = screeningMoneyGrade(list);
-  return {
+  const provenance: ScreeningProvenance = {
     listConfigured: list.configured,
     declaration: list.declaration,
     blockedRegionCount: list.regions.length,
@@ -260,6 +265,11 @@ function provenanceOf(list: ScreeningList): ScreeningProvenance {
     moneyGrade,
     readsAsScreenedClean: moneyGrade === 'counsel',
   };
+  if (isFrozenScreeningList(list)) {
+    Object.freeze(provenance);
+    provenanceCache.set(list, provenance);
+  }
+  return provenance;
 }
 
 export const UNRESOLVED_REGION = 'XX';

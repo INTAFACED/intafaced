@@ -563,4 +563,58 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
       await threads.close();
     }
   });
+
+  it('reads session rows in one listByPrefix call in parallel with venue.agents and skips liveSignIns when no other sign-in is active', async () => {
+    let liveCalls = 0;
+    const signedIn = new Set<string>([SIGN_IN_A]);
+    const w = world({
+      liveSignIns: async () => {
+        liveCalls += 1;
+        return signedIn;
+      },
+    });
+    const first = await startSession(w, SIGN_IN_A);
+    expect(liveCalls).toBe(0);
+
+    let inFlight = 0;
+    let release!: () => void;
+    const bothStarted = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const origList = w.store.listByPrefix.bind(w.store);
+    const listSpy = vi.spyOn(w.store, 'listByPrefix');
+    listSpy.mockImplementationOnce(async (userId, prefix) => {
+      inFlight += 1;
+      if (inFlight === 2) release();
+      await bothStarted;
+      return origList(userId, prefix);
+    });
+    const origAgents = w.sim.agents.bind(w.sim);
+    const agentsSpy = vi.spyOn(w.sim, 'agents');
+    agentsSpy.mockImplementationOnce(async (account) => {
+      inFlight += 1;
+      if (inFlight === 2) release();
+      await bothStarted;
+      return origAgents(account);
+    });
+
+    const st = await w.sessions.status(first.p, owner);
+    expect(st.current?.state).toBe('live');
+    expect(inFlight).toBe(2);
+    expect(listSpy).toHaveBeenCalledTimes(1);
+    expect(agentsSpy).toHaveBeenCalledTimes(1);
+    expect(liveCalls).toBe(0);
+
+    // Ending a session also skips liveSignIns.
+    const ended = await w.sessions.end(first.p, owner);
+    expect(ended.sessionId).toBe(first.started.sessionId);
+    expect(liveCalls).toBe(0);
+
+    // Once another sign-in is live on the venue, status reads liveSignIns for elsewhere.
+    const second = await startSession(w, SIGN_IN_B);
+    liveCalls = 0;
+    const multi = await w.sessions.status(second.p, owner);
+    expect(multi.elsewhere).toEqual([expect.objectContaining({ sessionId: `${SIGN_IN_A}.1`, signedIn: true })]);
+    expect(liveCalls).toBe(1);
+  });
 });

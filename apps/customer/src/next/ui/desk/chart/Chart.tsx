@@ -5,10 +5,12 @@ import { atThat, moved } from '../../../base/at-price';
 import { aheadAt, atExit, atStop, atTarget } from '../../../base/exits.ts';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { abs, cmp, div, sub, toPixel } from '../../../base/dec';
+import { dollars } from '../../../base/dollars';
 import { veil } from '../../../base/veil';
 import type { Dec, Market, MarketId, Time, Trade } from '../../../plug';
 import {
   cash,
+  makes,
   Icon,
   pct,
   price,
@@ -899,7 +901,13 @@ function Keys({ stage, plug }: { stage: Stage; plug: ReturnType<typeof usePlug> 
             type="button"
             key={k.key}
             className="screenOnly"
-            aria-label={k.name + ' ' + price(k.value) + (k.drag ? '. Arrows move it, Enter reviews.' : '')}
+            aria-label={
+              k.name +
+              ' ' +
+              price(k.value) +
+              (k.kind.startsWith('draft') ? ', not placed yet' : '') +
+              (k.drag ? '. Arrows move it, Enter reviews.' : '')
+            }
             onFocus={() => stage.look(k.key)}
             onBlur={() => {
               stage.cancel();
@@ -1007,7 +1015,7 @@ function Beside({ stage, m }: { stage: Stage; m: Market }) {
 }
 type Of<K extends Card['is']> = Extract<Card, { is: K }>;
 type Spot = { at: React.RefObject<HTMLDivElement | null> };
-const dollars = (v: Dec) => cash(v, true);
+const signed = (v: Dec) => cash(v, true);
 /** Point at any price, and the whole account answers. */
 function PointCard({ card, m, at, stage }: { card: Of<'point'>; m: Market; stage: Stage } & Spot) {
   const plug = usePlug(),
@@ -1025,7 +1033,7 @@ function PointCard({ card, m, at, stage }: { card: Of<'point'>; m: Market; stage
   const change = r && a && r.equity !== null ? sub(r.equity, a.equity) : null;
   const fills = now ? onTheWay(orders, m.id, now, card.price) : [];
   const fired = here?.ends ?? null,
-    makes = here && atThat(here);
+    worth = here && atThat(here);
   const room = mine?.liquidation && !fired ? div(abs(sub(card.price, mine.liquidation)), card.price, 'half-up') : null;
   const roomy = stage.wide >= 460;
   return (
@@ -1039,13 +1047,13 @@ function PointCard({ card, m, at, stage }: { card: Of<'point'>; m: Market; stage
           {roomy && change && <Curve stage={stage} m={m} at={card.price} />}
           <div className="worth">
             <b>{cash(r.equity)}</b>
-            {change && <span className={tone(change)}>{dollars(change)}</span>}
+            {change && <span className={tone(change)}>{signed(change)}</span>}
           </div>
           <div className="pair">
             <span>
               {m.base} {mine!.side}
             </span>
-            <span className={tone(makes)}>{makes ? dollars(makes) : 'Unknown'}</span>
+            <span className={tone(worth)}>{worth ? makes(worth) : 'Unknown'}</span>
           </div>
           {room && (
             <div className="pair">
@@ -1059,7 +1067,7 @@ function PointCard({ card, m, at, stage }: { card: Of<'point'>; m: Market; stage
                 ? 'Liquidated on the way, at ' +
                   price(here!.price ?? mine!.liquidation, m) +
                   '. This is the least it costs' +
-                  (r.worst ? ', at worst ' + dollars(r.worst) : '') +
+                  (r.worst ? ', at worst ' + makes(r.worst) : '') +
                   '.'
                 : 'Your ' + fired + ' closes it on the way, at ' + price(fired === 'stop' ? mine!.stop?.trigger : mine!.target?.trigger, m)}
             </p>
@@ -1112,7 +1120,7 @@ function Untaken({ m, at, now, away }: { m: Market; at: Dec; now: Dec; away: Dec
       {result && size && (
         <>
           <div className="worth">
-            <b className={tone(result)}>{dollars(result)}</b>
+            <b className={tone(result)}>{makes(result)}</b>
             <span>{gone ? 'or more, liquidated at ' + price(liquidation, m) : end ? 'at its ' + end : 'before fees'}</span>
           </div>
           <div className="pair">
@@ -1199,7 +1207,8 @@ function DragCard({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
   const drafted = card.mark.kind.startsWith('draft'),
     plan = drafted && held?.draft.market === m.id ? held : null;
   const preview = plan ? plan.preview : card.draft ? plug.preview(card.draft) : null;
-  const refused = preview?.problems.find((p) => p.weight === 'stops')?.words;
+  const no = preview?.problems.find((p) => p.weight === 'stops')?.words,
+    refused = no && dollars(no);
   const away = q?.mark ? div(sub(card.price, q.mark), q.mark, 'half-up') : null;
   const stands = card.still && !drafted ? (card.as === 'stop' ? mine?.stop : mine?.target) : null;
   const result = stands ? atExit(stands) : card.as === 'stop' ? atStop(preview) : card.as === 'target' ? atTarget(preview) : null;
@@ -1229,7 +1238,7 @@ function DragCard({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
         <>
           {result != null && (
             <div className="worth">
-              <b className={tone(result)}>{dollars(result)}</b>
+              <b className={tone(result)}>{makes(result)}</b>
               <span>
                 {kept && card.as === 'stop'
                   ? 'kept at least'
@@ -1271,7 +1280,9 @@ function DragCard({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
           {card.still
             ? card.as === 'stop' && parts
               ? 'Drag to move it: it takes the place of the others'
-              : 'Drag to move it'
+              : drafted
+                ? 'Not placed yet. Drag to move it'
+                : 'Drag to move it'
             : (card.mark.kind === 'alert' || card.mark.kind === 'wait'
                 ? 'Let go to set it here'
                 : refused && !drafted
@@ -1573,7 +1584,7 @@ function Replays({ m, play }: { m: Market; play: (t: Trade) => void }) {
             >
               {t.side === 'long' ? 'Long' : 'Short'} {units(t.size)}
               <span className="muted">{day(t.closedAt)}</span>
-              <small className={tone(t.result)}>{dollars(t.result)}</small>
+              <small className={tone(t.result)}>{signed(t.result)}</small>
             </button>
           ))}
         </>
@@ -1649,7 +1660,7 @@ function Replay({ trade: t, stage, m, close }: { trade: Trade; stage: Stage; m: 
         {day(now)} {clock(now)}
       </span>
       {now >= t.closedAt ? (
-        <b className={tone(t.result)}>{dollars(t.result)}</b>
+        <b className={tone(t.result)}>{signed(t.result)}</b>
       ) : (
         <b className={tone(move)}>{move === null ? '' : pct(move)}</b>
       )}

@@ -17,24 +17,18 @@ import * as m_agents_session_procedures from './agents-session-procedures.js';
 import * as m_agents_team_procedures from './agents-team-procedures.js';
 import * as m_agents_usage_procedures from './agents-usage-procedures.js';
 import * as m_agents_webhooks_procedures from './agents-webhooks-procedures.js';
-import * as m_bank_account_details_procedures from './bank-account-details-procedures.js';
-import * as m_bank_activity_procedures from './bank-activity-procedures.js';
 import * as m_bank_add_money_2_procedures from './bank-add-money-2-procedures.js';
 import * as m_bank_add_money_procedures from './bank-add-money-procedures.js';
 import * as m_bank_assets_procedures from './bank-assets-procedures.js';
 import * as m_bank_auto_invest_2_procedures from './bank-auto-invest-2-procedures.js';
 import * as m_bank_auto_invest_procedures from './bank-auto-invest-procedures.js';
-import * as m_bank_business_2_procedures from './bank-business-2-procedures.js';
-import * as m_bank_business_procedures from './bank-business-procedures.js';
 import * as m_bank_cards_2_procedures from './bank-cards-2-procedures.js';
 import * as m_bank_cards_procedures from './bank-cards-procedures.js';
 import * as m_bank_cash_leg_procedures from './bank-cash-leg-procedures.js';
 import * as m_bank_currencies_2_procedures from './bank-currencies-2-procedures.js';
 import * as m_bank_currencies_procedures from './bank-currencies-procedures.js';
-import * as m_bank_deposit_procedures from './bank-deposit-procedures.js';
 import * as m_bank_earn_2_procedures from './bank-earn-2-procedures.js';
 import * as m_bank_earn_procedures from './bank-earn-procedures.js';
-import * as m_bank_eligibility_procedures from './bank-eligibility-procedures.js';
 import * as m_bank_health_procedures from './bank-health-procedures.js';
 import * as m_bank_ops_3_procedures from './bank-ops-3-procedures.js';
 import * as m_bank_ops_procedures from './bank-ops-procedures.js';
@@ -42,17 +36,13 @@ import * as m_bank_own_moves_2_procedures from './bank-own-moves-2-procedures.js
 import * as m_bank_own_moves_procedures from './bank-own-moves-procedures.js';
 import * as m_bank_partner_holds_procedures from './bank-partner-holds-procedures.js';
 import * as m_bank_pay_yourself_procedures from './bank-pay-yourself-procedures.js';
-import * as m_bank_portfolio_procedures from './bank-portfolio-procedures.js';
 import * as m_bank_ramps_destinations_procedures from './bank-ramps-destinations-procedures.js';
 import * as m_bank_ramps_procedures from './bank-ramps-procedures.js';
 import * as m_bank_recovery_procedures from './bank-recovery-procedures.js';
 import * as m_bank_shared_pots_procedures from './bank-shared-pots-procedures.js';
-import * as m_bank_sorter_2_procedures from './bank-sorter-2-procedures.js';
-import * as m_bank_sorter_procedures from './bank-sorter-procedures.js';
 import * as m_bank_spaces_2_procedures from './bank-spaces-2-procedures.js';
 import * as m_bank_spaces_list from './bank-spaces-list.js';
 import * as m_bank_spaces_procedures from './bank-spaces-procedures.js';
-import * as m_bank_statements_procedures from './bank-statements-procedures.js';
 import * as m_bank_transfers_2_procedures from './bank-transfers-2-procedures.js';
 import * as m_bank_transfers_procedures from './bank-transfers-procedures.js';
 import * as m_campaigns_catalogue_procedures from './campaigns-catalogue-procedures.js';
@@ -103,14 +93,11 @@ import * as m_identity_list_orgs_procedures from './identity-list-orgs-procedure
 import * as m_identity_list_passkeys_procedures from './identity-list-passkeys-procedures.js';
 import * as m_identity_list_sessions_procedures from './identity-list-sessions-procedures.js';
 import * as m_identity_live_sign_ins_procedures from './identity-live-sign-ins-procedures.js';
-import * as m_identity_membership_procedures from './identity-membership-procedures.js';
 import * as m_identity_mfa_reset_procedures from './identity-mfa-reset-procedures.js';
-import * as m_identity_oauth_procedures from './identity-oauth-procedures.js';
 import * as m_identity_preferences_procedures from './identity-preferences-procedures.js';
 import * as m_identity_profile_procedures from './identity-profile-procedures.js';
 import * as m_identity_rank_procedures from './identity-rank-procedures.js';
 import * as m_identity_receive_contacts_procedures from './identity-receive-contacts-procedures.js';
-import * as m_identity_recipients_procedures from './identity-recipients-procedures.js';
 import * as m_identity_recovery_procedures from './identity-recovery-procedures.js';
 import * as m_identity_rename_passkey_procedures from './identity-rename-passkey-procedures.js';
 import * as m_identity_request_signing_policy_procedures from './identity-request-signing-policy-procedures.js';
@@ -127,7 +114,6 @@ import * as m_identity_set_idle_signout_procedures from './identity-set-idle-sig
 import * as m_identity_set_passkey_purposes_procedures from './identity-set-passkey-purposes-procedures.js';
 import * as m_identity_set_passkey_second_step_procedures from './identity-set-passkey-second-step-procedures.js';
 import * as m_identity_signin_methods_procedures from './identity-signin-methods-procedures.js';
-import * as m_identity_social_procedures from './identity-social-procedures.js';
 import * as m_identity_staff_procedures from './identity-staff-procedures.js';
 import * as m_identity_staff_test_status_procedures from './identity-staff-test-status-procedures.js';
 import * as m_identity_step_up_procedures from './identity-step-up-procedures.js';
@@ -151,11 +137,9 @@ import * as m_notify_reconciliation_alert_feed_procedures from './notify-reconci
 import * as m_notify_status_page_procedures from './notify-status-page-procedures.js';
 import * as m_notify_telegram_procedures from './notify-telegram-procedures.js';
 import * as m_ops_alerts_procedures from './ops-alerts-procedures.js';
-import * as m_ops_compliance_procedures from './ops-compliance-procedures.js';
 import * as m_ops_console_mode_procedures from './ops-console-mode-procedures.js';
 import * as m_ops_ledger_reversals_procedures from './ops-ledger-reversals-procedures.js';
 import * as m_ops_outreach_procedures from './ops-outreach-procedures.js';
-import * as m_ops_public_procedures from './ops-public-procedures.js';
 import * as m_ops_restore_procedures from './ops-restore-procedures.js';
 import * as m_p2p_disputes_procedures from './p2p-disputes-procedures.js';
 import * as m_p2p_ops_procedures from './p2p-ops-procedures.js';
@@ -434,15 +418,6 @@ const part_agents_webhooks_procedures: readonly ProcedureRecord[] = [
   m_agents_webhooks_procedures.AGENTS_WEBHOOK_DELIVERIES,
 ];
 
-const part_bank_account_details_procedures: readonly ProcedureRecord[] = [m_bank_account_details_procedures.BANK_ACCOUNT_DETAILS_LIST];
-
-const part_bank_activity_procedures: readonly ProcedureRecord[] = [
-  m_bank_activity_procedures.BANK_ACTIVITY_LIST,
-  m_bank_activity_procedures.BANK_ACTIVITY_TAX_EFFECTS,
-  m_bank_activity_procedures.BANK_ACTIVITY_NOTES,
-  m_bank_activity_procedures.BANK_ACTIVITY_NOTE_SET,
-];
-
 const part_bank_add_money_2_procedures: readonly ProcedureRecord[] = [m_bank_add_money_2_procedures.BANK_ADD_MONEY_START];
 
 const part_bank_add_money_procedures: readonly ProcedureRecord[] = [
@@ -460,10 +435,6 @@ const part_bank_auto_invest_procedures: readonly ProcedureRecord[] = [
   m_bank_auto_invest_procedures.BANK_AUTO_INVEST_CANCEL,
   m_bank_auto_invest_procedures.BANK_AUTO_INVEST_POLICY,
 ];
-
-const part_bank_business_2_procedures: readonly ProcedureRecord[] = [m_bank_business_2_procedures.BANK_BUSINESS_CREATE];
-
-const part_bank_business_procedures: readonly ProcedureRecord[] = [m_bank_business_procedures.BANK_BUSINESS_LIST];
 
 const part_bank_cards_2_procedures: readonly ProcedureRecord[] = [m_bank_cards_2_procedures.BANK_CARDS_ISSUE];
 
@@ -487,11 +458,6 @@ const part_bank_currencies_2_procedures: readonly ProcedureRecord[] = [m_bank_cu
 
 const part_bank_currencies_procedures: readonly ProcedureRecord[] = [m_bank_currencies_procedures.BANK_CURRENCIES_LIST];
 
-const part_bank_deposit_procedures: readonly ProcedureRecord[] = [
-  m_bank_deposit_procedures.BANK_DEPOSITS_ASSETS,
-  m_bank_deposit_procedures.BANK_DEPOSITS_PENDING,
-];
-
 const part_bank_earn_2_procedures: readonly ProcedureRecord[] = [
   m_bank_earn_2_procedures.BANK_EARN_DEPOSIT,
   m_bank_earn_2_procedures.BANK_EARN_WITHDRAW,
@@ -502,8 +468,6 @@ const part_bank_earn_procedures: readonly ProcedureRecord[] = [
   m_bank_earn_procedures.BANK_EARN_POSITIONS,
   m_bank_earn_procedures.BANK_EARN_INTEREST_HISTORY,
 ];
-
-const part_bank_eligibility_procedures: readonly ProcedureRecord[] = [m_bank_eligibility_procedures.BANK_ELIGIBILITY_GET];
 
 const part_bank_health_procedures: readonly ProcedureRecord[] = [m_bank_health_procedures.BANK_HEALTH];
 
@@ -533,15 +497,6 @@ const part_bank_pay_yourself_procedures: readonly ProcedureRecord[] = [
   m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_SUMMARY,
   m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_RECORD,
   m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_SET_RULE,
-];
-
-const part_bank_portfolio_procedures: readonly ProcedureRecord[] = [
-  m_bank_portfolio_procedures.BANK_PORTFOLIO_ALLOCATION,
-  m_bank_portfolio_procedures.BANK_PORTFOLIO_BALANCE_ENTRIES,
-  m_bank_portfolio_procedures.BANK_PORTFOLIO_HOLDINGS_CHANGE,
-  m_bank_portfolio_procedures.BANK_PORTFOLIO_VALUE_OVER_TIME,
-  m_bank_portfolio_procedures.BANK_PORTFOLIO_SUMMARY,
-  m_bank_portfolio_procedures.BANK_PORTFOLIO_BALANCE_BREAKDOWN,
 ];
 
 const part_bank_ramps_destinations_procedures: readonly ProcedureRecord[] = [
@@ -584,16 +539,6 @@ const part_bank_shared_pots_procedures: readonly ProcedureRecord[] = [
   m_bank_shared_pots_procedures.BANK_SHARED_POTS_LINK_CARD,
 ];
 
-const part_bank_sorter_2_procedures: readonly ProcedureRecord[] = [
-  m_bank_sorter_2_procedures.BANK_SORTER_CREATE,
-  m_bank_sorter_2_procedures.BANK_SORTER_CANCEL,
-];
-
-const part_bank_sorter_procedures: readonly ProcedureRecord[] = [
-  m_bank_sorter_procedures.BANK_SORTER_LIST,
-  m_bank_sorter_procedures.BANK_SORTER_RUNS,
-];
-
 const part_bank_spaces_2_procedures: readonly ProcedureRecord[] = [
   m_bank_spaces_2_procedures.BANK_SPACES_SET_GOAL,
   m_bank_spaces_2_procedures.BANK_SPACES_CREATE,
@@ -609,11 +554,6 @@ const part_bank_spaces_procedures: readonly ProcedureRecord[] = [
   m_bank_spaces_procedures.BANK_SPACES_REQUEST_UNLOCK,
   m_bank_spaces_procedures.BANK_SPACES_CANCEL_UNLOCK,
   m_bank_spaces_procedures.BANK_SPACES_ARCHIVE,
-];
-
-const part_bank_statements_procedures: readonly ProcedureRecord[] = [
-  m_bank_statements_procedures.BANK_STATEMENTS_EXPORT,
-  m_bank_statements_procedures.BANK_STATEMENTS_TOTALS,
 ];
 
 const part_bank_transfers_2_procedures: readonly ProcedureRecord[] = [
@@ -702,7 +642,6 @@ const part_campaigns_tasks_procedures: readonly ProcedureRecord[] = [
 
 const part_home_work_items_procedures: readonly ProcedureRecord[] = [
   m_home_work_items_procedures.IDENTITY_WORK_ITEMS,
-  m_home_work_items_procedures.BANK_WORK_ITEMS,
   m_home_work_items_procedures.PAY_WORK_ITEMS,
   m_home_work_items_procedures.TRADE_WORK_ITEMS,
 ];
@@ -916,8 +855,6 @@ const part_identity_handles: readonly ProcedureRecord[] = [
   m_identity_handles.IDENTITY_ME,
   m_identity_handles.IDENTITY_USERS_RESOLVE_HANDLE,
   m_identity_handles.IDENTITY_USERS_PAYEE_CARD,
-  m_identity_handles.IDENTITY_QR_MINE,
-  m_identity_handles.IDENTITY_QR_RESOLVE,
 ];
 
 const part_identity_kyc_procedures: readonly ProcedureRecord[] = [
@@ -975,25 +912,11 @@ const part_identity_list_sessions_procedures: readonly ProcedureRecord[] = [m_id
 
 const part_identity_live_sign_ins_procedures: readonly ProcedureRecord[] = [m_identity_live_sign_ins_procedures.IDENTITY_LIVE_SIGN_INS];
 
-const part_identity_membership_procedures: readonly ProcedureRecord[] = [m_identity_membership_procedures.IDENTITY_MEMBERSHIP_OFFER];
-
 const part_identity_mfa_reset_procedures: readonly ProcedureRecord[] = [
   m_identity_mfa_reset_procedures.IDENTITY_MFA_RESET_STATUS,
   m_identity_mfa_reset_procedures.IDENTITY_MFA_RESET_CANCEL,
   m_identity_mfa_reset_procedures.IDENTITY_MFA_RESET_CONFIRM,
   m_identity_mfa_reset_procedures.IDENTITY_MFA_RESET_START,
-];
-
-const part_identity_oauth_procedures: readonly ProcedureRecord[] = [
-  m_identity_oauth_procedures.IDENTITY_OAUTH_APPS_REGISTER,
-  m_identity_oauth_procedures.IDENTITY_OAUTH_APPS_LIST,
-  m_identity_oauth_procedures.IDENTITY_OAUTH_APPS_ROLL_SECRET,
-  m_identity_oauth_procedures.IDENTITY_OAUTH_APPS_QUEUE,
-  m_identity_oauth_procedures.IDENTITY_OAUTH_APPS_REVIEW,
-  m_identity_oauth_procedures.IDENTITY_OAUTH_AUTHORIZE_PREVIEW,
-  m_identity_oauth_procedures.IDENTITY_OAUTH_AUTHORIZE_DECIDE,
-  m_identity_oauth_procedures.IDENTITY_OAUTH_LIFETIMES,
-  m_identity_oauth_procedures.IDENTITY_OAUTH_TOKEN,
 ];
 
 const part_identity_preferences_procedures: readonly ProcedureRecord[] = [
@@ -1017,12 +940,6 @@ const part_identity_receive_contacts_procedures: readonly ProcedureRecord[] = [
   m_identity_receive_contacts_procedures.IDENTITY_RECEIVE_CONTACTS_ADD,
   m_identity_receive_contacts_procedures.IDENTITY_RECEIVE_CONTACTS_VERIFY,
   m_identity_receive_contacts_procedures.IDENTITY_RECEIVE_CONTACTS_REMOVE,
-];
-
-const part_identity_recipients_procedures: readonly ProcedureRecord[] = [
-  m_identity_recipients_procedures.IDENTITY_RECIPIENTS_LIST,
-  m_identity_recipients_procedures.IDENTITY_RECIPIENTS_ADD,
-  m_identity_recipients_procedures.IDENTITY_RECIPIENTS_REMOVE,
 ];
 
 const part_identity_recovery_procedures: readonly ProcedureRecord[] = [
@@ -1085,11 +1002,6 @@ const part_identity_set_passkey_second_step_procedures: readonly ProcedureRecord
 ];
 
 const part_identity_signin_methods_procedures: readonly ProcedureRecord[] = [m_identity_signin_methods_procedures.IDENTITY_SIGNIN_METHODS];
-
-const part_identity_social_procedures: readonly ProcedureRecord[] = [
-  m_identity_social_procedures.IDENTITY_SOCIAL_FEED,
-  m_identity_social_procedures.IDENTITY_SOCIAL_POST,
-];
 
 const part_identity_staff_procedures: readonly ProcedureRecord[] = [
   m_identity_staff_procedures.IDENTITY_STAFF_ACCEPT_INVITE,
@@ -1300,16 +1212,6 @@ const part_ops_alerts_procedures: readonly ProcedureRecord[] = [
   m_ops_alerts_procedures.OPS_ALERTS_UNSNOOZE,
 ];
 
-const part_ops_compliance_procedures: readonly ProcedureRecord[] = [
-  m_ops_compliance_procedures.OPS_COMPLIANCE_INBOXES_SET_FAVOURITE,
-  m_ops_compliance_procedures.OPS_COMPLIANCE_INBOXES_DEFINE,
-  m_ops_compliance_procedures.OPS_COMPLIANCE_INBOXES_LIST,
-  m_ops_compliance_procedures.OPS_COMPLIANCE_CASES_LIST,
-  m_ops_compliance_procedures.OPS_COMPLIANCE_INBOXES_ACCESS,
-  m_ops_compliance_procedures.OPS_COMPLIANCE_CASES_GET_BY_ID,
-  m_ops_compliance_procedures.OPS_COMPLIANCE_CASES_NEXT,
-];
-
 const part_ops_console_mode_procedures: readonly ProcedureRecord[] = [
   m_ops_console_mode_procedures.OPS_CONSOLE_MODE_GET,
   m_ops_console_mode_procedures.OPS_CONSOLE_MODE_SET,
@@ -1324,8 +1226,6 @@ const part_ops_ledger_reversals_procedures: readonly ProcedureRecord[] = [
 const part_ops_outreach_procedures: readonly ProcedureRecord[] = [
   m_ops_outreach_procedures.OPS_OUTREACH_PRIVACY_RETENTION_STATUS,
   m_ops_outreach_procedures.OPS_OUTREACH_OWNERS,
-  m_ops_outreach_procedures.OPS_OUTREACH_UPSERT_CAMPAIGN,
-  m_ops_outreach_procedures.OPS_OUTREACH_UPSERT_SOURCE_MAPPING,
   m_ops_outreach_procedures.OPS_OUTREACH_PRIVACY_RETENTION_REVIEW_STATUS,
   m_ops_outreach_procedures.OPS_OUTREACH_PRIVACY_PREVIEW,
   m_ops_outreach_procedures.OPS_OUTREACH_PRIVACY_STATUS,
@@ -1333,13 +1233,6 @@ const part_ops_outreach_procedures: readonly ProcedureRecord[] = [
   m_ops_outreach_procedures.OPS_OUTREACH_PRIVACY_BEGIN,
   m_ops_outreach_procedures.OPS_OUTREACH_PRIVACY_ADVANCE,
   m_ops_outreach_procedures.OPS_OUTREACH_LIST_OPPORTUNITIES,
-  m_ops_outreach_procedures.OPS_OUTREACH_METRICS,
-];
-
-const part_ops_public_procedures: readonly ProcedureRecord[] = [
-  m_ops_public_procedures.OPS_HOME_CONFIG,
-  m_ops_public_procedures.OPS_VALUATION_PRICES,
-  m_ops_public_procedures.OPS_OUTREACH_PUBLIC_SETTINGS,
 ];
 
 const part_ops_restore_procedures: readonly ProcedureRecord[] = [
@@ -1517,14 +1410,6 @@ const part_protocol_procedures: readonly ProcedureRecord[] = [
 ];
 
 const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
-  m_protocol_wallet_procedures.PROTOCOL_WALLET_SESSION_CHALLENGE,
-  m_protocol_wallet_procedures.PROTOCOL_WALLET_SESSION_OPEN,
-  m_protocol_wallet_procedures.PROTOCOL_ADDRESS_BOOK_LIST,
-  m_protocol_wallet_procedures.PROTOCOL_ADDRESS_BOOK_ADD_CONTACT,
-  m_protocol_wallet_procedures.PROTOCOL_ADDRESS_BOOK_REMOVE_CONTACT,
-  m_protocol_wallet_procedures.PROTOCOL_ADDRESS_BOOK_CREATE_GROUP,
-  m_protocol_wallet_procedures.PROTOCOL_ADDRESS_BOOK_GROUP,
-  m_protocol_wallet_procedures.PROTOCOL_ADDRESS_BOOK_REMOVE_GROUP,
   m_protocol_wallet_procedures.PROTOCOL_VENUE_WALLET_CHALLENGE,
   m_protocol_wallet_procedures.PROTOCOL_VENUE_WALLET_OPEN,
   m_protocol_wallet_procedures.PROTOCOL_VENUE_WALLET_STATUS,
@@ -2029,24 +1914,18 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_agents_team_procedures,
   ...part_agents_usage_procedures,
   ...part_agents_webhooks_procedures,
-  ...part_bank_account_details_procedures,
-  ...part_bank_activity_procedures,
   ...part_bank_add_money_2_procedures,
   ...part_bank_add_money_procedures,
   ...part_bank_assets_procedures,
   ...part_bank_auto_invest_2_procedures,
   ...part_bank_auto_invest_procedures,
-  ...part_bank_business_2_procedures,
-  ...part_bank_business_procedures,
   ...part_bank_cards_2_procedures,
   ...part_bank_cards_procedures,
   ...part_bank_cash_leg_procedures,
   ...part_bank_currencies_2_procedures,
   ...part_bank_currencies_procedures,
-  ...part_bank_deposit_procedures,
   ...part_bank_earn_2_procedures,
   ...part_bank_earn_procedures,
-  ...part_bank_eligibility_procedures,
   ...part_bank_health_procedures,
   ...part_bank_ops_3_procedures,
   ...part_bank_ops_procedures,
@@ -2054,17 +1933,13 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_bank_own_moves_procedures,
   ...part_bank_partner_holds_procedures,
   ...part_bank_pay_yourself_procedures,
-  ...part_bank_portfolio_procedures,
   ...part_bank_ramps_destinations_procedures,
   ...part_bank_ramps_procedures,
   ...part_bank_recovery_procedures,
   ...part_bank_shared_pots_procedures,
-  ...part_bank_sorter_2_procedures,
-  ...part_bank_sorter_procedures,
   ...part_bank_spaces_2_procedures,
   ...part_bank_spaces_list,
   ...part_bank_spaces_procedures,
-  ...part_bank_statements_procedures,
   ...part_bank_transfers_2_procedures,
   ...part_bank_transfers_procedures,
   ...part_campaigns_catalogue_procedures,
@@ -2115,14 +1990,11 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_list_passkeys_procedures,
   ...part_identity_list_sessions_procedures,
   ...part_identity_live_sign_ins_procedures,
-  ...part_identity_membership_procedures,
   ...part_identity_mfa_reset_procedures,
-  ...part_identity_oauth_procedures,
   ...part_identity_preferences_procedures,
   ...part_identity_profile_procedures,
   ...part_identity_rank_procedures,
   ...part_identity_receive_contacts_procedures,
-  ...part_identity_recipients_procedures,
   ...part_identity_recovery_procedures,
   ...part_identity_rename_passkey_procedures,
   ...part_identity_request_signing_policy_procedures,
@@ -2139,7 +2011,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_set_passkey_purposes_procedures,
   ...part_identity_set_passkey_second_step_procedures,
   ...part_identity_signin_methods_procedures,
-  ...part_identity_social_procedures,
   ...part_identity_staff_procedures,
   ...part_identity_staff_test_status_procedures,
   ...part_identity_step_up_procedures,
@@ -2163,11 +2034,9 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_notify_status_page_procedures,
   ...part_notify_telegram_procedures,
   ...part_ops_alerts_procedures,
-  ...part_ops_compliance_procedures,
   ...part_ops_console_mode_procedures,
   ...part_ops_ledger_reversals_procedures,
   ...part_ops_outreach_procedures,
-  ...part_ops_public_procedures,
   ...part_ops_restore_procedures,
   ...part_p2p_disputes_procedures,
   ...part_p2p_ops_procedures,

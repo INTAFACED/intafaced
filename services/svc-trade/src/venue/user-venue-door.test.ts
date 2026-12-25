@@ -1,18 +1,36 @@
 import http from 'node:http';
 import { afterAll, beforeAll, describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { keccak256, toHex } from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import { StepUpCheckError } from '@intafaced/contracts/step-up-check';
 import type { StepUpCheck, StepUpCheckRequest } from '@intafaced/contracts';
-import { parseAmount } from '@intafaced/ledger-client/money';
-import { VenueRefusalError, type PlaceUserOrderIntent, type PreparedVenueAction, type VenueIntent } from '@intafaced/venue-contracts';
+import { parseAmount, ZERO } from '@intafaced/ledger-client/money';
+import {
+  VenueRefusalError,
+  type PlaceUserOrderIntent,
+  type PreparedVenueAction,
+  type UserVenueOrder,
+  type VenueIntent,
+} from '@intafaced/venue-contracts';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
+import { MemoryFreezeRead } from '../quant/live-run/ports.js';
+import { CoolDownGuard } from './cool-down.js';
+import type { CoolDownRecord, CoolDownStore } from './cool-down-store.js';
+import { DailyLossGuard } from './daily-loss-limit.js';
+import { InMemoryDailyLossLimitStore } from './daily-loss-limit-store.js';
+import { InMemoryEntryExitStore } from './entry-exit-store.js';
+import { VenueEntryExits } from './entry-exits.js';
 import { HttpUserVenue, readDepositRoute, readWalletReads } from './http-user-venue.js';
+import { InMemoryServerAgentKeyStore, ServerAgentKeys } from './server-agent-keys.js';
+import { TradeLimitGuard } from './trade-limit.js';
+import type { TradeLimitRecord, TradeLimitStore } from './trade-limit-store.js';
+import { MemoryTradingRestrictionRead } from './trading-restriction.js';
 import { listedTestStore, type MemoryVenueListingStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore, type PreparedActionStore } from './prepared-action-store.js';
-import { UserVenueDoor, type BuilderFeeValue } from './user-venue-door.js';
+import { SESSION_KEY_PREFIX, UserVenueDoor, type BuilderFeeValue, type UserVenueDoorDeps } from './user-venue-door.js';
+import { MemoryWalletConnectionGate } from './wallet-connection.testkit.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -86,6 +104,7 @@ describe('UserVenueDoor against the TEST simulator over loopback HTTP', () => {
       appEnv?: string;
       now?: () => Date;
       listings?: MemoryVenueListingStore;
+      extra?: Partial<UserVenueDoorDeps>;
     } = {},
   ) {
     const store = opts.store ?? new InMemoryPreparedActionStore();
@@ -103,6 +122,7 @@ describe('UserVenueDoor against the TEST simulator over loopback HTTP', () => {
       closeSlippageBps: 1000,
       now: opts.now ?? (() => new Date(TEST_NOW_MS)),
       listings: new StoreVenueRoutingGate(opts.listings ?? listedTestStore(['BTC-USDC', 'BTC-PERP'])),
+      ...opts.extra,
     });
     return { d, store, connects: () => connects };
   }
@@ -213,6 +233,390 @@ describe('UserVenueDoor against the TEST simulator over loopback HTTP', () => {
     expect((await d.prepare(principal, { owner, signer, intent: order(7) })).actionKey).toBe(order(7).clientOrderKey);
     const cleared = { ...principal, tier: 'none', trd: true } as Principal;
     expect((await d.prepare(cleared, { owner, signer, intent: order(8) })).actionKey).toBe(order(8).clientOrderKey);
+  });
+
+  it('orderState prefers a recorded definite final order over lagging non-final venue read-backs', async () => {
+    const store = new InMemoryPreparedActionStore();
+    let byIdCalls = 0;
+    let openCalls = 0;
+    const laggingOrders = new Map<string, UserVenueOrder>();
+    const makeDoor = () =>
+      door({
+        store,
+        extra: {
+          ordersPageMax: 50,
+          connect: async () => {
+            const inner = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
+            return Object.assign(Object.create(inner) as typeof inner, {
+              openOrders: async () => {
+                openCalls += 1;
+                return { venueId: inner.venue.id, value: [...laggingOrders.values()], asOf: new Date(TEST_NOW_MS + 1000) };
+              },
+              orderByClientId: async (_account: Parameters<typeof inner.orderByClientId>[0], cloid: string) => {
+                byIdCalls += 1;
+                const lagging = laggingOrders.get(cloid.toLowerCase()) ?? null;
+                return { venueId: inner.venue.id, value: lagging, asOf: new Date(TEST_NOW_MS + 1000) };
+              },
+            });
+          },
+        },
+      }).d;
+
+    const d = makeDoor();
+    const cases: readonly ('filled' | 'canceled' | 'rejected')[] = ['filled', 'canceled', 'rejected'];
+    const keys: { actionKey: string; status: 'filled' | 'canceled' | 'rejected' }[] = [];
+    for (const [idx, finalStatus] of cases.entries()) {
+      const prepared = await d.prepare(principal, { owner, signer, intent: order(900 + idx) });
+      const cloid = prepared.prepared.venueClientOrderId!;
+      const sig = await sign(prepared.prepared);
+      await store.signOnce(USER, prepared.actionKey, sig, new Date(TEST_NOW_MS));
+      const baseOrder: UserVenueOrder = {
+        venueOrderId: `v-final-${idx}`,
+        venueClientOrderId: cloid,
+        symbol: 'BTC-USDC',
+        side: 'buy',
+        type: 'limit',
+        timeInForce: 'GTC',
+        price: a('60010'),
+        amount: a('0.1'),
+        filled: finalStatus === 'filled' ? a('0.1') : ZERO,
+        remaining: ZERO,
+        averagePrice: finalStatus === 'filled' ? a('60010') : null,
+        locked: ZERO,
+        lockedAsset: 'USDC',
+        reduceOnly: false,
+        status: finalStatus,
+        origin: 'user',
+        originRef: null,
+        label: null,
+      };
+      await store.recordOutcome(
+        USER,
+        prepared.actionKey,
+        { definite: true, accepted: true, venueRef: baseOrder.venueOrderId, order: baseOrder, asOf: new Date(TEST_NOW_MS) },
+        new Date(TEST_NOW_MS),
+      );
+      laggingOrders.set(cloid.toLowerCase(), { ...baseOrder, status: 'open', filled: ZERO, remaining: a('0.1') });
+      keys.push({ actionKey: prepared.actionKey, status: finalStatus });
+    }
+
+    // Use a fresh door with an empty in-memory finishedOrders cache to verify recorded lastOutcome alone prevents regression.
+    const fresh = makeDoor();
+    for (const { actionKey, status } of keys) {
+      const state = await fresh.orderByKey(principal, actionKey);
+      expect(state).toMatchObject({ state: 'accepted', order: { status } });
+    }
+    const freshForPage = makeDoor();
+    const page = await freshForPage.orders(principal, owner, undefined, '50');
+    expect(page.orders.map((o) => [o.actionKey, o.order?.status])).toEqual(keys.map((k) => [k.actionKey, k.status]));
+    expect(byIdCalls).toBe(0);
+    expect(openCalls).toBe(0);
+
+    // Negative control: a recorded non-final order ('open') still reads live venue state and transitions to final.
+    const openPrep = await d.prepare(principal, { owner, signer, intent: order(910) });
+    const openCloid = openPrep.prepared.venueClientOrderId!;
+    await store.signOnce(USER, openPrep.actionKey, await sign(openPrep.prepared), new Date(TEST_NOW_MS));
+    const openOrder: UserVenueOrder = {
+      venueOrderId: 'v-open-1',
+      venueClientOrderId: openCloid,
+      symbol: 'BTC-USDC',
+      side: 'buy',
+      type: 'limit',
+      timeInForce: 'GTC',
+      price: a('60010'),
+      amount: a('0.1'),
+      filled: ZERO,
+      remaining: a('0.1'),
+      averagePrice: null,
+      locked: a('6001'),
+      lockedAsset: 'USDC',
+      reduceOnly: false,
+      status: 'open',
+      origin: 'user',
+      originRef: null,
+      label: null,
+    };
+    await store.recordOutcome(
+      USER,
+      openPrep.actionKey,
+      { definite: true, accepted: true, venueRef: openOrder.venueOrderId, order: openOrder, asOf: new Date(TEST_NOW_MS) },
+      new Date(TEST_NOW_MS),
+    );
+    laggingOrders.set(openCloid.toLowerCase(), { ...openOrder, status: 'filled', filled: a('0.1'), remaining: ZERO });
+    const updated = await makeDoor().orderByKey(principal, openPrep.actionKey);
+    expect(updated).toMatchObject({ state: 'accepted', order: { status: 'filled' } });
+    expect(byIdCalls).toBe(1);
+  });
+
+  it('caches only non-empty session-key agentApprovals and still refuses signed-out families or caches nothing for non-session keys', async () => {
+    const store = new InMemoryPreparedActionStore();
+    const approvalsSpy = vi.spyOn(store, 'agentApprovals');
+    const { d } = door({ store });
+    const venueId = (await d.venue()).venue.id;
+    const sessionAccount = privateKeyToAccount(generatePrivateKey());
+    const sessionAddr = sessionAccount.address.toLowerCase();
+    const otherAgent = privateKeyToAccount(generatePrivateKey());
+    const otherAddr = otherAgent.address.toLowerCase();
+    const famA = '44444444-4444-4444-8444-4444444444a1';
+    const famB = '44444444-4444-4444-8444-4444444444b2';
+    const pA = { ...principal, fam: famA } as Principal;
+    const pB = { ...principal, fam: famB } as Principal;
+    const signBy = async (acct: typeof sessionAccount, prepared: PreparedVenueAction) => {
+      const t = prepared.typedData as TestVenueTypedData;
+      const signature = await acct.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
+      return { digest: prepared.digest, signature, signedBy: acct.address.toLowerCase() };
+    };
+
+    const approveSession = await d.prepare(
+      pA,
+      {
+        owner,
+        signer,
+        actionKey: `${SESSION_KEY_PREFIX}${USER}:${venueId}:${famA}.1`,
+        intent: { kind: 'approve_agent', agentAddress: sessionAddr, agentName: 'INTAFACED', validUntil: null },
+      },
+      { sessionKey: true },
+    );
+    await d.submit(pA, approveSession.actionKey, await sign(approveSession.prepared));
+    const approveOther = await d.prepare(pA, {
+      owner,
+      signer,
+      actionKey: `agent-approve:${USER}:non-session-cache-test`,
+      intent: { kind: 'approve_agent', agentAddress: otherAddr, agentName: 'assistant', validUntil: null },
+    });
+    await d.submit(pA, approveOther.actionKey, await sign(approveOther.prepared));
+
+    approvalsSpy.mockClear();
+    const first = await d.prepare(pA, { owner, signer: { role: 'agent', address: sessionAddr }, intent: order(920) });
+    await d.submit(pA, first.actionKey, await signBy(sessionAccount, first.prepared));
+    const second = await d.prepare(pA, { owner, signer: { role: 'agent', address: sessionAddr }, intent: order(921) });
+    await d.submit(pA, second.actionKey, await signBy(sessionAccount, second.prepared));
+    expect(approvalsSpy).toHaveBeenCalledTimes(1);
+
+    // Different sign-in family misses the cached family set, checks the store, and refuses.
+    await expect(d.prepare(pB, { owner, signer: { role: 'agent', address: sessionAddr }, intent: order(922) })).rejects.toMatchObject({
+      code: 'trade.venue_session_signed_out',
+      status: 403,
+    });
+    expect(approvalsSpy).toHaveBeenCalledTimes(2);
+
+    // Non-session agent has empty session sign-in list and is never cached.
+    approvalsSpy.mockClear();
+    const nonSession1 = await d.prepare(pA, { owner, signer: { role: 'agent', address: otherAddr }, intent: order(923) });
+    await d.submit(pA, nonSession1.actionKey, await signBy(otherAgent, nonSession1.prepared));
+    expect(approvalsSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('parallelizes walletConnection with identity admission on order prepare while keeping live uncached wallet checks on both prepare and submit', async () => {
+    const gate = new MemoryWalletConnectionGate();
+    gate.connect(USER, owner);
+    const restriction = new MemoryTradingRestrictionRead();
+
+    let inFlight = 0;
+    let releaseBarrier!: () => void;
+    const barrier = new Promise<void>((resolve) => {
+      releaseBarrier = resolve;
+    });
+    let liveChecks = 0;
+    const origAssertLive = gate.assertLive.bind(gate);
+    gate.assertLive = async (userId, addr) => {
+      liveChecks += 1;
+      if (liveChecks === 1) {
+        inFlight += 1;
+        if (inFlight === 2) releaseBarrier();
+        await barrier;
+      }
+      return origAssertLive(userId, addr);
+    };
+    const origRead = restriction.read.bind(restriction);
+    let identityReads = 0;
+    restriction.read = async (userId) => {
+      identityReads += 1;
+      if (identityReads === 1) {
+        inFlight += 1;
+        if (inFlight === 2) releaseBarrier();
+        await barrier;
+      }
+      return origRead(userId);
+    };
+
+    const { d } = door({ extra: { walletConnection: gate, tradingRestriction: restriction } });
+    const prepared = await d.prepare(principal, { owner, signer, intent: order(930) });
+    expect(inFlight).toBe(2);
+    expect(liveChecks).toBe(1);
+
+    const submitted = await d.submit(principal, prepared.actionKey, await sign(prepared.prepared));
+    expect(submitted.outcome).toMatchObject({ definite: true, accepted: true });
+    expect(liveChecks).toBe(2);
+
+    // Disconnecting after prepare must still fail on submit (never cached).
+    const second = await d.prepare(principal, { owner, signer, intent: order(931) });
+    gate.disconnect(USER, owner);
+    await expect(d.submit(principal, second.actionKey, await sign(second.prepared))).rejects.toMatchObject({
+      code: 'trade.wallet_connection_none',
+      status: 412,
+    });
+  });
+
+  it('prefetches dailyLoss, coolDown, and tradeLimit reads in parallel without firing lower-guard side effects on refusal', async () => {
+    const dailyStore = new InMemoryDailyLossLimitStore();
+    let coolRow: CoolDownRecord | null = null;
+    let coolNoteWarnedCalls = 0;
+    let tradeRow: TradeLimitRecord | null = null;
+
+    let started = 0;
+    let releaseAll!: () => void;
+    const allStarted = new Promise<void>((resolve) => {
+      releaseAll = resolve;
+    });
+    let barrierArmed = true;
+    const waitAll = async () => {
+      if (!barrierArmed) return;
+      started += 1;
+      if (started === 3) releaseAll();
+      await allStarted;
+    };
+
+    let dailyGets = 0;
+    let coolGets = 0;
+    let tradeGets = 0;
+    const origDailyGet = dailyStore.get.bind(dailyStore);
+    dailyStore.get = async (key) => {
+      dailyGets += 1;
+      await waitAll();
+      return origDailyGet(key);
+    };
+    const coolStore: CoolDownStore = {
+      get: async () => {
+        coolGets += 1;
+        await waitAll();
+        return coolRow;
+      },
+      update: async (_k, fn) => (coolRow = fn(coolRow)),
+      noteWarned: async () => {
+        coolNoteWarnedCalls += 1;
+      },
+      warned: async () => [],
+      holding: async () => [],
+    };
+    const tradeStore: TradeLimitStore = {
+      get: async () => {
+        tradeGets += 1;
+        await waitAll();
+        return tradeRow;
+      },
+      update: async (_k, fn) => (tradeRow = fn(tradeRow)),
+    };
+
+    let fillsCalls = 0;
+    let historyCalls = 0;
+    const now = () => new Date(TEST_NOW_MS);
+    const { d } = door({
+      extra: {
+        connect: async () => {
+          const inner = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
+          return Object.assign(Object.create(inner) as typeof inner, {
+            fills: async (...args: Parameters<typeof inner.fills>) => {
+              fillsCalls += 1;
+              return inner.fills(...args);
+            },
+            orderHistory: async (...args: Parameters<typeof inner.orderHistory>) => {
+              historyCalls += 1;
+              return inner.orderHistory(...args);
+            },
+          });
+        },
+        dailyLoss: new DailyLossGuard({ store: dailyStore, now }),
+        coolDown: new CoolDownGuard({ store: coolStore, now }),
+        tradeLimit: new TradeLimitGuard({ store: tradeStore, now }),
+      },
+    });
+
+    const prepared = await d.prepare(principal, { owner, signer, intent: order(940) });
+    expect(started).toBe(3);
+    expect([dailyGets, coolGets, tradeGets]).toEqual([1, 1, 1]);
+
+    barrierArmed = false;
+    const sent = await d.submit(principal, prepared.actionKey, await sign(prepared.prepared));
+    expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
+    expect([dailyGets, coolGets, tradeGets]).toEqual([2, 2, 2]);
+
+    // When dailyLoss refuses, coolDown and tradeLimit must not touch the venue or write warnings.
+    const venueId = (await d.venue()).venue.id;
+    await dailyStore.update({ userId: USER, venueId, owner }, () => ({
+      userId: USER,
+      venueId,
+      owner,
+      asset: 'USDC',
+      active: { mode: 'blocking', limit: a('50') },
+      pending: null,
+      reachedAt: new Date(TEST_NOW_MS),
+      createdAt: new Date(TEST_NOW_MS),
+      updatedAt: new Date(TEST_NOW_MS),
+    }));
+    coolRow = {
+      userId: USER,
+      venueId,
+      owner,
+      active: { mode: 'advisory', minutes: 60 },
+      pending: null,
+      heldUntil: null,
+      createdAt: new Date(TEST_NOW_MS),
+      updatedAt: new Date(TEST_NOW_MS),
+    };
+    tradeRow = {
+      userId: USER,
+      venueId,
+      owner,
+      active: { mode: 'advisory', perHour: 1, perDay: null },
+      pending: null,
+      countsFrom: new Date(TEST_NOW_MS - 1000),
+      createdAt: new Date(TEST_NOW_MS),
+      updatedAt: new Date(TEST_NOW_MS),
+    };
+    await expect(d.prepare(principal, { owner, signer, intent: order(941) })).rejects.toMatchObject({
+      code: 'trade.daily_loss_limit_reached',
+      status: 422,
+    });
+    expect(coolNoteWarnedCalls).toBe(0);
+    expect(fillsCalls).toBe(0);
+    expect(historyCalls).toBe(0);
+  });
+
+  it('coverParts.settle skips door.stored DB reads on non-place_orders submits', async () => {
+    const { d } = door();
+    const storedSpy = vi.spyOn(d, 'stored');
+    const now = () => new Date(TEST_NOW_MS);
+    const exits = new VenueEntryExits({
+      door: d,
+      store: new InMemoryEntryExitStore(),
+      keys: new ServerAgentKeys({ store: new InMemoryServerAgentKeyStore(), keySeed: 'intafaced unit TEST cover skip', now }),
+      notices: { failed: async () => {} },
+      closeSlippageBps: 1000,
+      liveTier: async () => 'basic',
+      freeze: new MemoryFreezeRead(),
+      now,
+    });
+    const cover = exits.coverParts(principal, 'DE');
+
+    const placed = await d.prepare(principal, { owner, signer, intent: order(950, { price: a('40000') }) });
+    const placedSent = await d.submit(principal, placed.actionKey, await sign(placed.prepared), { beforeFirstSend: cover.save });
+    await cover.settle(placedSent);
+
+    const cancelled = await d.prepare(principal, {
+      owner,
+      signer,
+      intent: { kind: 'cancel_order', symbol: 'BTC-USDC', clientOrderKey: order(950).clientOrderKey },
+    });
+    const cancelledSent = await d.submit(principal, cancelled.actionKey, await sign(cancelled.prepared), { beforeFirstSend: cover.save });
+    await cover.settle(cancelledSent);
+
+    const refused = await d.prepare(principal, { owner, signer, intent: order(951, { amount: a('1000'), price: a('40000') }) });
+    const refusedSent = await d.submit(principal, refused.actionKey, await sign(refused.prepared), { beforeFirstSend: cover.save });
+    expect(refusedSent.outcome).toMatchObject({ definite: true, accepted: false });
+    await cover.settle(refusedSent);
+
+    expect(storedSpy).not.toHaveBeenCalled();
   });
 });
 

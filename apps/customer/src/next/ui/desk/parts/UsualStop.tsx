@@ -1,5 +1,6 @@
 import { aheadAt, atStop } from '../../../base/exits';
 import { abs, cmp } from '../../../base/dec';
+import { noBetter } from '../../../base/dollars';
 import { usualStop } from '../../../base/usual-stop';
 import type { Dec, Draft, Live, Market, Order, Plug, Side } from '../../../plug';
 import { cash, pct, price, useFeed, usePlug, val } from '../core';
@@ -62,7 +63,7 @@ export function UsualLine({
         Stop {price(u.price, m)}, your usual {pct(u.away, 1, false)}.
       </span>{' '}
       <span className="keep">
-        You’d {cmp(u.loses, '0') < 0 ? 'lose' : 'keep'} {cash(abs(u.loses))}
+        You’d {cmp(u.loses, '0') < 0 ? 'lose' : 'keep'} {cash(abs(noBetter(u.loses)))}
         {u.ahead ? ' from now' : ''}.
         {tab && (
           <>

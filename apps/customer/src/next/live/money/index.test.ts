@@ -31,6 +31,10 @@ const w = vi.hoisted(() => {
 
 vi.mock('../services', () => {
   const nothing = { data: null, failure: null, at: 0 };
+  const read = (key: string) => {
+    if (!w.readings.has(key)) w.readings.set(key, w.store(w.answers.get(/^next-(passage|wallet):/.exec(key)?.[1] ?? key) ?? nothing));
+    return w.readings.get(key);
+  };
   return {
     api: w.store({}),
     userId: w.userId,
@@ -45,10 +49,7 @@ vi.mock('../services', () => {
     venueSays: w.venueSays,
     madeWallet: () => w.store({ data: { value: { wallet: null, provider: null } }, failure: null, at: 1 }),
     polled: () => w.store({ value: { value: { ...w.tickers, markets: [] } }, at: 1 }),
-    read: (key: string) => {
-      if (!w.readings.has(key)) w.readings.set(key, w.store(w.answers.get(/^next-(passage|wallet):/.exec(key)?.[1] ?? key) ?? nothing));
-      return w.readings.get(key);
-    },
+    read,
     answered: (one: { data: { value: unknown } | null; failure: { message: string } | null; at: number }) =>
       one.data
         ? { value: one.data.value, at: one.at }
@@ -68,8 +69,6 @@ function account(owner: string, user: string, equity: string) {
     [`o:${owner}`]: ok([]),
     [`next-deposits:${owner}`]: ok([]),
     [`next-withdrawals:${owner}`]: ok([]),
-    [`next-landings:${owner}`]: ok([]),
-    [`next-left:${owner}`]: ok([]),
     [`next-vaults:${owner}`]: ok([]),
     [`next-money-spaces:${user}`]: ok(null),
     [`next-money-pools:${user}`]: ok(null),
@@ -84,10 +83,9 @@ function history(owner: string) {
   const line = (...of: [number, string][]) => ({ known: true, value: of.map(([days, value]) => ({ at: ago(days), value })) });
   const record = ok({ pnl: line([6.9, '0'], [2, '0'], [0, '20.5']), accountValue: line([6.9, '0'], [2, '1000'], [0, '1020.5']) });
   for (const range of ['day', 'week', 'month', 'all']) w.answers.set(`perps-account-history:${owner}:${range}`, record);
-  for (const list of ['fills-all', 'funding-all', 'departures', 'own-moves', 'landings', 'left'])
-    w.answers.set(`next-${list}:${owner}`, ok([]));
+  for (const list of ['fills-all', 'funding-all', 'departures', 'own-moves']) w.answers.set(`next-${list}:${owner}`, ok([]));
   const came = { arrivalId: '1:0x1', kind: 'deposit', asset: 'USDC', amount: '1000', arrivedAt: ago(5) };
-  w.answers.set(`next-arrived:${owner}`, ok([came]));
+  w.answers.set(`next-arrivals:${owner}`, ok([came]));
   const passage = { network: 'Test', chainId: 1, from: 0, coins: null, rows: [], costs: [] };
   w.answers.set('passage', ok(passage));
 }
@@ -429,7 +427,7 @@ describe('whose money it is', () => {
       amount: i === 0 ? '999.6' : '0.4',
       arrivedAt: new Date(Date.now() - ago * 86_400_000).toISOString(),
     }));
-    w.answers.set('next-arrived:0xann', ok(came));
+    w.answers.set('next-arrivals:0xann', ok(came));
     const { began, worth } = await import('./then');
     const [line, first] = [worth('1Y', 'everything').read(), began.read()];
     if (!('value' in line) || !('value' in first)) throw new Error('nothing is known');
@@ -451,7 +449,7 @@ describe('whose money it is', () => {
       count('deposits', amount, { arrivalId, kind: 'deposit', asset: 'USDC', arrivedAt: new Date().toISOString() });
     const [first, second, came] = [trade('x', '0.1'), trade('y', '0.2'), deposit('1:0x1', '1000')];
     w.answers.set('next-fills-all:0xann', ok([first, second]));
-    w.answers.set('next-arrived:0xann', ok([came]));
+    w.answers.set('next-arrivals:0xann', ok([came]));
     const { listed } = await import('./lists');
     const reading = (key: string) => w.readings.get(`${key}:0xann`)!;
     const moved = () => {
@@ -462,12 +460,12 @@ describe('whose money it is', () => {
     expect(before).toHaveLength(3);
 
     // the same deposits, read again a moment later
-    reading('next-arrived').set({ ...(reading('next-arrived').read() as object), at: 2_000 });
+    reading('next-arrivals').set({ ...(reading('next-arrivals').read() as object), at: 2_000 });
     expect(moved()).toBe(before);
     expect(looked).toEqual(once);
 
     // one more of them, and the trades are still the same two
-    reading('next-arrived').set(ok([came, deposit('1:0x2', '7')]));
+    reading('next-arrivals').set(ok([came, deposit('1:0x2', '7')]));
     expect(moved().map((one) => one.amount)).toContain('7');
     expect(looked.trades).toBe(once.trades);
 
@@ -486,7 +484,7 @@ describe('whose money it is', () => {
     const record = ok({ pnl: { known: true, value: pnl }, accountValue: { known: false } });
     for (const range of ['day', 'week', 'month', 'all']) w.answers.set(`perps-account-history:0xann:${range}`, record);
     const came = { arrivalId: '1:0x1', kind: 'deposit', asset: 'USDC', amount: '10000', arrivedAt: at(5) };
-    w.answers.set('next-arrived:0xann', ok([came]));
+    w.answers.set('next-arrivals:0xann', ok([came]));
     const fill = (fillId: string, side: string, amount: string, price: string, venueFee: string, days: number) => ({
       fillId,
       venueClientOrderId: null,
@@ -637,7 +635,7 @@ describe('whose money it is', () => {
       account('0xann', 'ann', '1118');
       history('0xann');
       w.answers.set(
-        'next-arrived:0xann',
+        'next-arrivals:0xann',
         ok([{ arrivalId: '1:0x1', kind: 'deposit', asset: 'USDC', amount: '1000', arrivedAt: at('11-13T00:00') }]),
       );
       const held = {
@@ -822,7 +820,7 @@ describe('whose money it is', () => {
   it('says that it doesn’t know what changed when a list is silent', async () => {
     account('0xann', 'ann', '1020.5');
     history('0xann');
-    w.answers.set('next-arrived:0xann', no);
+    w.answers.set('next-arrivals:0xann', no);
     const { change } = await import('./then');
     expect(change('1W', 'everything').read()).toEqual({ is: 'unknown', why: 'Your deposits at the exchange couldn’t be read.' });
   });
@@ -880,7 +878,7 @@ describe('whose money it is', () => {
       amount: '1000',
       arrivedAt: new Date(Date.now() - 40 * 86_400_000).toISOString(),
     };
-    w.answers.set('next-arrived:0xann', ok([came]));
+    w.answers.set('next-arrivals:0xann', ok([came]));
     const { moneyWith } = await import('./rooms');
     const money = moneyWith(),
       [days, weeks, all] = [money.days!('ALL').read(), money.days!('ALL', 'week').read(), money.activity({}).read()];
@@ -897,7 +895,7 @@ describe('whose money it is', () => {
   it('still says what each day made while only the deposits are silent', async () => {
     account('0xann', 'ann', '1020.5');
     history('0xann');
-    w.answers.set('next-arrived:0xann', no);
+    w.answers.set('next-arrivals:0xann', no);
     const { moneyWith } = await import('./rooms');
     const money = moneyWith();
     expect(money.days!('1M').read()).toMatchObject({ is: 'known' });
@@ -1010,7 +1008,7 @@ describe('whose money it is', () => {
     w.answers.set('passage', ok({ network: 'Base Sepolia', chainId: 84532, from: 0, coins: null, rows, costs: [] }));
     w.answers.set('wallet', ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount: '491' }], unread: [] }));
     const waits = { status: 'confirming', txHash: '0xab', depositRef: 'd', asset: 'USDC', amount: '9', seenAt: ago(1) };
-    for (const list of ['landings', 'deposits']) w.answers.set(`next-${list}:${owner}`, ok([waits]));
+    w.answers.set(`next-deposits:${owner}`, ok([waits]));
     const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
     const up = { venue: { id: 'v', displayName: 'Hyperliquid', practice: true }, chainId: 84532, deposit };
     w.venueStatus.set({ up, closed: null });
@@ -1080,10 +1078,43 @@ describe('whose money it is', () => {
       arrivedAt: askedAt,
       txHash: '0xef',
     };
-    reading('next-left:').set(ok([{ ...row, fee: none, networkFee: { known: true, value: '1' } }]));
+    reading('next-withdrawals:').set(ok([{ ...row, fee: none, networkFee: { known: true, value: '1' } }]));
     expect(said()).toEqual(['1519.5', '0', '1519.5']);
     for (const stop of stops) stop();
     vi.unstubAllGlobals();
+  });
+  // Catches: "It began with" $5 higher until the wallet was read again, because the list of what left it was read first.
+  it('keeps what the month began with whichever of the wallet and its list tells of a payment first', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    beside('0xann');
+    const { change } = await import('./then');
+    const month = change('1W', 'everything');
+    const stop = month.watch(() => undefined);
+    const reading = (start: string) => [...w.readings].find(([name]) => name.startsWith(start))![1];
+    const ends = () => {
+      const now = month.read();
+      return 'value' in now ? [now.value.from, now.value.withdrawals, now.value.to] : now;
+    };
+    const lies = (amount: string) => reading('next-wallet:').set(ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount }], unread: [] }));
+    const listed = reading('next-passage:').read() as { data: { value: { rows: Record<string, unknown>[] } } };
+    const { value } = listed.data;
+    const tells = (hash: string) => {
+      const row = { ...value.rows[0], id: hash, hash, at: Date.now() - 60_000, amount: '5', way: 'out', with: '0xben' };
+      value.rows = [...value.rows, row];
+      reading('next-passage:').set(ok({ ...value }));
+    };
+    expect(ends()).toEqual(['0', '0', '1520.5']);
+    tells('0x01');
+    expect(ends()).toEqual(['0', '0', '1520.5']);
+    lies('486');
+    expect(ends()).toEqual(['0', '-5', '1515.5']);
+    // and the other way round
+    lies('481');
+    expect(ends()).toEqual(['0', '-5', '1515.5']);
+    tells('0x02');
+    expect(ends()).toEqual(['0', '-10', '1510.5']);
+    stop();
   });
   // Catches: "+$500 came in" on the account of somebody else, for money that a friend sent to the person's own wallet.
   it('adds nothing they moved themselves to a copied account, and still lists it', async () => {

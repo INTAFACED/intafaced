@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { baseEnvSchema, edgeEnvSchema, httpEnvSchema, loadEnv, otelEnvSchema, s2sEnvSchema } from '@intafaced/config';
 import { sandboxHostsValid } from './gateway-plane.js';
+import { DEFAULT_EDGE_REQUEST_LOGGING } from './request-logging.js';
 import { edgeTrustProxyValid } from './trust-proxy.js';
 
 const schema = baseEnvSchema
@@ -48,7 +49,7 @@ const schema = baseEnvSchema
 
       EDGE_REQUEST_LOGGING: z
         .union([z.boolean(), z.string()])
-        .default(true)
+        .default(DEFAULT_EDGE_REQUEST_LOGGING)
         .transform((v) => (typeof v === 'boolean' ? v : !['0', 'false', 'off', 'no'].includes(v.toLowerCase()))),
 
       EDGE_RATE_LIMIT_MAX: z.coerce.number().int().min(1),

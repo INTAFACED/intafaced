@@ -155,7 +155,6 @@ pub struct BankDoor {
     cards: crate::cards::Wiring,
     ramps: crate::ramps::Wiring,
     pub(crate) automations: crate::automations::Wiring,
-    activity: crate::activity::Wiring,
     test_age_open: bool,
     test_partner_tools_only: bool,
     partner_account: crate::partner_account::Wiring,
@@ -233,7 +232,6 @@ impl BankDoor {
             cards: crate::cards::Wiring::none(),
             ramps: crate::ramps::Wiring::none(),
             automations: crate::automations::Wiring::none(),
-            activity: crate::activity::Wiring::none(),
             test_age_open: false,
             test_partner_tools_only: test_partner_tools_only(&config.env)?,
             partner_account: crate::partner_account::Wiring::from_env(&config.env)?,
@@ -291,23 +289,6 @@ impl BankDoor {
             w: &self.ramps,
             now,
             clock: self.now,
-        })
-    }
-
-    pub fn with_activity(mut self, wiring: crate::activity::Wiring) -> BankDoor {
-        self.activity = wiring;
-        self
-    }
-
-    pub fn activity_deps<T>(
-        &self,
-        now: Instant,
-        f: impl FnOnce(&crate::activity::Deps<'_>) -> T,
-    ) -> T {
-        f(&crate::activity::Deps {
-            door: self,
-            w: &self.activity,
-            now,
         })
     }
 
@@ -398,7 +379,6 @@ impl BankDoor {
     pub fn partner_account(&self) -> crate::partner_account::Deps<'_> {
         crate::partner_account::Deps {
             store: &self.store,
-            partner: &self.partner,
             wiring: &self.partner_account,
             now: (self.now)(),
         }
@@ -408,6 +388,8 @@ impl BankDoor {
         &self.partner
     }
 
+    // Retired doors (activity, portfolio, statements, workItems, transfers.list, sorter, business,
+    // accountDetails, eligibility, deposits) wait in git at `before-purge-2026-12-25` (project-state decision PR #5314).
     fn handle_call(&self, ctx: &Ctx<'_>) -> Result<Option<Json>, TrpcError> {
         match ctx.call.slice {
             Slice::Door => Ok(Some(Json::obj([
@@ -433,9 +415,6 @@ impl BankDoor {
                 )
                 .unwrap_or_else(|| Err(not_ported(Slice::Spaces)))
             }
-            Slice::Transfers if ctx.call.path == "transfers.list" => self
-                .activity_deps(ctx.now, |d| crate::activity::feed::transfers_list(d, ctx))
-                .map(Some),
             Slice::Transfers => crate::transfers::router::answer(
                 &self.transfers,
                 &self.spaces,
@@ -488,15 +467,6 @@ impl BankDoor {
             Slice::Automations => self
                 .automations_deps(ctx.now, |d| crate::automations::router::answer(d, ctx))
                 .unwrap_or_else(|| Err(not_ported(Slice::Automations))),
-            Slice::Activity => self
-                .activity_deps(ctx.now, |d| crate::activity::answer(d, ctx))
-                .unwrap_or_else(|| Err(not_ported(Slice::Activity))),
-            Slice::Business => self
-                .transfers_deps(|d| {
-                    let d = crate::transfers::Deps { now: ctx.now, ..*d };
-                    crate::business::router::answer(&d, ctx)
-                })
-                .unwrap_or_else(|| Err(not_ported(Slice::Business))),
         }
     }
 

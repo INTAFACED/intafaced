@@ -2,9 +2,9 @@ import { Writable } from 'node:stream';
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 import { registerAccountCallLog, rememberCaller } from './account-call-log.js';
-import { EdgeLogController, isQuietProbePath } from './request-logging.js';
+import { DEFAULT_EDGE_REQUEST_LOGGING, EdgeLogController, isQuietProbePath } from './request-logging.js';
 
-function makeApp(options: { readonly requestLogging: boolean; readonly dedupeGetMs?: number; readonly clock?: () => number }) {
+function makeApp(options: { readonly requestLogging?: boolean; readonly dedupeGetMs?: number; readonly clock?: () => number } = {}) {
   const lines: Record<string, unknown>[] = [];
   const stream = new Writable({
     write(chunk, _enc, done) {
@@ -16,7 +16,8 @@ function makeApp(options: { readonly requestLogging: boolean; readonly dedupeGet
   });
   const app = Fastify({
     logger: { level: 'info', stream },
-    logController: new EdgeLogController({ requestLogging: options.requestLogging }),
+    logController:
+      options.requestLogging === undefined ? new EdgeLogController() : new EdgeLogController({ requestLogging: options.requestLogging }),
   });
   registerAccountCallLog(app, {
     ...(options.dedupeGetMs === undefined ? {} : { dedupeGetMs: options.dedupeGetMs }),
@@ -95,6 +96,22 @@ describe('svc-edge request logging', () => {
     const beforeMissing = lines.length;
     await app.inject({ method: 'GET', url: '/not-a-route' });
     expect(lines.length).toBe(beforeMissing);
+
+    await app.inject({ method: 'GET', url: '/boom' });
+    expect(lines.some((l) => l.msg === 'boom')).toBe(true);
+
+    await app.close();
+  });
+
+  it('defaults to quiet <500 request logging while keeping edge.account_call and 5xx errors', async () => {
+    expect(DEFAULT_EDGE_REQUEST_LOGGING).toBe(false);
+    const { app, lines } = makeApp();
+
+    await app.inject({ method: 'GET', url: '/api/v1/venue/orders/open' });
+    expect(lines.map((l) => l.msg)).toEqual(['edge.account_call']);
+
+    await app.inject({ method: 'GET', url: '/api/v1/venue/fail' });
+    expect(lines.filter((l) => l.msg === 'request completed')).toHaveLength(1);
 
     await app.inject({ method: 'GET', url: '/boom' });
     expect(lines.some((l) => l.msg === 'boom')).toBe(true);

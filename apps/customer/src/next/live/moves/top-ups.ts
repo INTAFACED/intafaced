@@ -10,7 +10,7 @@ import { add, compare, dec, str, sub, ZERO, type Scaled } from '../../../data/de
 import { canonical, inMarket, type Acting } from '../../../features/trade/plain';
 import type { ApiResult } from '../../../shared/api';
 import type { Dec, Draft, Outcome, Preview, Problem, Refused, Reviewed, Short, TopUp, Underway } from '../../plug';
-import { cents, refusedAs, shown, type Refusal } from '../orders/words';
+import { cents, noAnswer, refusedAs, shown, type Refusal } from '../orders/words';
 import { downTo, refusal, upTo } from './coin-figures';
 
 type Asked = Extract<Draft, { do: 'top up' }>;
@@ -263,7 +263,7 @@ export function createTopUps(deps: TopUpsDeps) {
   /** Asked again until it is answered. Each of these questions means the same however often it arrives. */
   async function answered(ask: () => Promise<ApiResult<TopUpView>>): Promise<ApiResult<TopUpView>> {
     let last = await ask();
-    for (let tries = 1; tries < TRIES && !last.ok && (last.reason === 'uncertain' || last.reason === 'unreachable'); tries += 1) {
+    for (let tries = 1; tries < TRIES && noAnswer(last); tries += 1) {
       await pause();
       last = await ask();
     }

@@ -67,6 +67,7 @@ import './desk.css';
 import './commands.css';
 import './after/after.css';
 import './look/finish.css';
+import { dollars } from '../../base/dollars';
 import type { ProductProps, Room } from '../../base/house';
 import { chosenName } from '../../base/named';
 import { pageSize, sharpOf } from '../../base/size';
@@ -333,7 +334,7 @@ function Footer() {
         ) : (
           waits.map((h) => (
             <span className="warn" key={h.market}>
-              {h.words}
+              {dollars(h.words)}
             </span>
           ))
         ))}
@@ -699,7 +700,7 @@ function WorkspaceApp({
           </div>
           {notice.words && (
             <div role={notice.good ? 'status' : 'alert'} className={'notice' + (notice.good ? ' good' : '')}>
-              <span>{notice.words}</span>
+              <span>{dollars(notice.words)}</span>
               <Tool name="close" label="Dismiss notification" click={() => tell('')} />
             </div>
           )}

@@ -21,7 +21,7 @@ pub enum BodyCheck {
     Schema,
 }
 
-pub const DOORS: [RestDoor; 3] = [
+pub const DOORS: [RestDoor; 2] = [
     RestDoor {
         path: "/internal/closure-check",
         caller: "svc-identity",
@@ -32,20 +32,6 @@ pub const DOORS: [RestDoor; 3] = [
         invalid: ("closure check input is invalid", "bank.closure_check_input"),
         body: BodyCheck::ClosureCheck,
         slice: Slice::PartnerAccount,
-    },
-    RestDoor {
-        path: "/internal/agents/team-membership",
-        caller: "svc-agents",
-        forbidden: (
-            "business team read is for the agents service only",
-            "bank.team_membership_forbidden",
-        ),
-        invalid: (
-            "team membership request is invalid",
-            "bank.team_membership_input",
-        ),
-        body: BodyCheck::Schema,
-        slice: Slice::Business,
     },
     RestDoor {
         path: "/internal/agents/usage-payment",
@@ -288,13 +274,6 @@ pub fn answer(door: &BankDoor, req: &Request<'_>) -> Option<Response> {
                 .and_then(Result::ok)
                 .unwrap_or(Value::Undefined);
             crate::partner::usage_payment::answer(door.partner(), door.store(), &parsed, door.now())
-        }
-        Ok(true) if rest.slice == Slice::Business => {
-            let parsed = inputs::parse_named(&rest.name(), body)
-                .ok()
-                .and_then(Result::ok)
-                .unwrap_or(Value::Undefined);
-            crate::business::team::answer(door.store(), &parsed)
         }
         Ok(true) if rest.slice == Slice::PartnerAccount => {
             crate::partner_account::closure_check(&door.partner_account(), &body)

@@ -1,5 +1,6 @@
 /** What happened to a person's money, line by line, and the sums of exactly those lines: by day, by market, by year and on paper. */
 import { add, compare, dec, ratio, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
+import { plainly } from '../../base/command/numbers';
 import type { Dec, MarketId, Time, Trade } from '../../plug';
 import type { Activity, ActivityAsk, Day, Line, ResultRow, Results, Statement, Sums, Year } from '../../plug/money';
 import { dayDate } from '../../../shared/time';
@@ -256,7 +257,9 @@ export function understood(typed: string, now: Time): Asked {
   for (let k = 0; k < list.length; k++) {
     const [word, next] = [list[k]!, list[k + 1] ?? ''];
     const iso = /^(\d{4})-(\d\d)-(\d\d)$/.exec(word);
-    const amount = /^([<>])?\$?(\d[\d,]*(?:\.\d+)?)$/.exec(word);
+    const amount = /^([<>])?\$?(\d[\d.,]*|[.,]\d+)$/.exec(word);
+    const plain = amount ? plainly(amount[2]!) : null;
+    const than = plain !== null ? dec(plain) : null;
     if (word === 'today') span(today.getFullYear(), today.getMonth(), today.getDate());
     else if (word === 'yesterday') span(today.getFullYear(), today.getMonth(), today.getDate() - 1);
     else if (iso) span(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
@@ -267,9 +270,8 @@ export function understood(typed: string, now: Time): Asked {
       const day = /^\d{1,2}$/.test(next) ? Number(next) : null;
       span(yearOf(monthOf(word)), monthOf(word), day);
       if (day !== null) k++;
-    } else if (amount) {
-      const plain = amount[2]!.replaceAll(',', '');
-      amounts.push({ way: (amount[1] as '<' | '>' | undefined) ?? '=', than: dec(plain) ?? ZERO, cents: plain.includes('.') });
+    } else if (amount && plain !== null && than !== null) {
+      amounts.push({ way: (amount[1] as '<' | '>' | undefined) ?? '=', than, cents: plain.includes('.') });
     } else words.push(word);
   }
   return { from, to, amounts, words };
@@ -490,9 +492,12 @@ export function yearsOf(rows: readonly Row[], trades: readonly Trade[], now: Tim
 // ---------------------------------------------------------------- on paper
 
 const NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const DAY = 86_400_000;
+const dayOn = (at: Time): string => `${new Date(at).getUTCDate()} ${NAMES[new Date(at).getUTCMonth()]}`;
 /**
  * A statement for each month. Its two ends are moments that are over: midnight itself where every price of it is known, else the last one the exchange
- * recorded before it. `from` and `to` say which, so that the parts between them are exact and no day is in two of them.
+ * recorded before it. `from` and `to` say which, so that the parts between them are exact and no day is in two of them. Of a time long ago the
+ * exchange keeps one record a week: a month that begins or ends days away from the first says so.
  */
 export function statementsOf({ moments, note }: Past): Statement[] {
   const [first, last] = [moments[0], moments.at(-1)];
@@ -510,6 +515,9 @@ export function statementsOf({ moments, note }: Past): Statement[] {
     // nothing was recorded in that month, so it stands in the next one. In the one that runs only this moment is known yet, and that is no beginning
     if (a.t === b.t) continue;
     const { from, to, deposits, withdrawals, apart, trading, coins, funding, fees } = changeOf(a, b);
+    const off = a.t < Date.UTC(year, month) - DAY || (!running && b.t < Date.UTC(year, month + 1) - DAY);
+    const dates = off ? `From ${dayOn(a.t)} to ${dayOn(b.t)}: the exchange recorded nothing nearer to the first of the month.` : null;
+    const words = [dates, note].filter((one) => one !== null).join(' ');
     out.unshift({
       id: `${year}-${String(month + 1).padStart(2, '0')}`,
       name: `${NAMES[month]} ${year}`,
@@ -525,7 +533,7 @@ export function statementsOf({ moments, note }: Past): Statement[] {
       funding,
       fees,
       end: to,
-      ...(note === null ? {} : { note }),
+      ...(words === '' ? {} : { note: words }),
     });
   }
   return out;

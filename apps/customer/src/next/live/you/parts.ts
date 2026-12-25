@@ -2,8 +2,9 @@
 import { IDENTITY_STEP_UP_BEGIN, IDENTITY_STEP_UP_COMPLETE } from '@intafaced/contracts/identity-step-up-procedures';
 import { refusalCopy } from '../../../data/refusals';
 import { confirmWithStepUp, type StepUpBegin } from '../../../features/account/plain';
-import type { ApiClient, ApiResult } from '../../../shared/api';
+import { wentNowhere, type ApiClient, type ApiResult } from '../../../shared/api';
 import type { Answer, Proof, Secret } from '../../plug/person';
+import { noAnswer, said } from '../orders/words';
 
 export type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -96,12 +97,12 @@ export function wordsOf({ code, message }: Failed): string {
   const known = WORDS[code ?? ''] ?? WORDS[message.trim()];
   if (known) return known;
   const raw = RAW.test(message.trim()) ? message.trim() : code && !message.trim() ? code : null;
-  return raw ? refusalCopy(raw).body : message;
+  return raw ? refusalCopy(raw).body : said(message, refusalCopy(code ?? '').body);
 }
 
 /** Whether a failed answer may hide something that happened: then nobody says that nothing did. */
-export const mayHaveHappened = ({ reason }: Failed): boolean =>
-  reason === 'uncertain' || reason === 'unreachable' || reason === 'invalid_response' || reason === 'aborted';
+export const mayHaveHappened = (one: Failed): boolean =>
+  !wentNowhere(one) && (noAnswer(one) || one.reason === 'invalid_response' || one.reason === 'aborted');
 export const failed = (one: Failed, field?: Extract<Answer, { result: 'refused' }>['field']): Answer =>
   mayHaveHappened(one)
     ? UNANSWERED
@@ -115,7 +116,7 @@ export const failed = (one: Failed, field?: Extract<Answer, { result: 'refused' 
 
 /** The same for a step that comes before the change: whatever became of it, the change itself wasn't sent. */
 export const notYet = (one: Failed): Answer =>
-  mayHaveHappened(one) ? refused('no_answer', 'No answer came. Nothing changed, so try again.') : failed(one, 'code');
+  wentNowhere(one) || mayHaveHappened(one) ? refused('no_answer', 'No answer came. Nothing changed, so try again.') : failed(one, 'code');
 
 /** The approval for one change, by a passkey, the authenticator or one of the recovery codes. */
 export async function approval(

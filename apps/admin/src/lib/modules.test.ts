@@ -78,11 +78,15 @@ describe('ADMIN_MODULES gate', () => {
 
   it('puts the trade desk pages and APIs behind the tradeops module', () => {
     expect(moduleForPage('/trade-ops')).toBe('tradeops');
-    expect(moduleForPage('/trade-ops/orders')).toBe('tradeops');
+    expect(moduleForPage('/trade-ops/markets')).toBe('tradeops');
     expect(moduleForPage('/%74rade-ops/kill-switch')).toBe('tradeops');
     expect(moduleForApi('/api/trade-ops/approvals')).toBe('tradeops');
     expect(moduleForApi('/api/trade-ops/kill-switch')).toBe('tradeops');
-    expect(MODULE_ROUTES.find((r) => r.id === 'tradeops')).toEqual({ id: 'tradeops', href: '/trade-ops', label: 'Trade desk' });
+    expect(MODULE_ROUTES.find((r) => r.id === 'tradeops')).toEqual({
+      id: 'tradeops',
+      href: '/trade-ops/kill-switch',
+      label: 'Trade desk',
+    });
     expect(isModuleEnabled('tradeops', { ADMIN_MODULES: 'accounts' })).toBe(false);
     expect(isModuleEnabled('tradeops', { ADMIN_MODULES: 'accounts,tradeops' })).toBe(true);
   });

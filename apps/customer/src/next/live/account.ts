@@ -1,5 +1,5 @@
 import { coinName } from '@intafaced/contracts/coin-name';
-import { add, dec, decOrNull, ratio, str, sub, sumOf, times, ZERO, type Scaled } from '../../data/decimal';
+import { add, dec, decOrNull, ratio, roundScaled, str, sub, sumOf, times, ZERO, type Scaled } from '../../data/decimal';
 import { closableSize, restingExits } from '../../features/trade/screen/futures/exit-figures';
 import { positionValue } from '../../features/trade/screen/futures/position-figures';
 import { withOwnRates } from '../../features/trade/screen/futures/own-rates';
@@ -9,6 +9,7 @@ import { askable, venueFigures } from '../../features/home/screen/pay-yourself';
 import type {
   VenueAccountSummary,
   VenueApi,
+  VenueArrival,
   VenueFill,
   VenueFundingPayment,
   VenueHistoryRange,
@@ -18,13 +19,14 @@ import type {
   VenueUp,
 } from '../../features/trade/venue-api';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
-import { createVenueAccountApi } from '../../features/protocol/venue-wallet/venue-account-api';
+import { createVenueAccountApi, type VenueListedWithdrawal } from '../../features/protocol/venue-wallet/venue-account-api';
 import { accountStanding, accountTurn, watchAccountTurns } from '../../shared/account-stands';
 import type { ApiResult } from '../../shared/api';
 import type { Account, Event, Fill, Guard, Live, Order, Past, Point, Position, Range, Who } from '../plug';
 import { exitTold, type Trade } from './figures';
-import { HOLE, holed } from './money/past';
+import { HOLE, holed, isDollar } from './money/past';
 import { firedOf } from './orders/guards';
+import { isVenueOrderStatus, type VenueOrderStatus } from './orders/order-status';
 import { evenAt, soFar, wayOutBps, type SoFar } from './orders/so-far';
 import type { Standing } from './orders/engine';
 import { byOrder } from './orders/record';
@@ -125,9 +127,31 @@ export const placed = own(
   },
   SLOW_MS,
 );
-export const arrivals = own(
+/** A list the exchange doesn't keep is an empty one: nothing of that kind can have happened there. */
+export const orNone = async <T>(
+  asked: Promise<ApiResult<{ value: readonly T[]; asOf: string }>>,
+): Promise<ApiResult<{ value: T[]; asOf: string }>> => {
+  const now = await asked;
+  const none = !now.ok && /not_offered/.test(`${now.code ?? ''} ${now.message}`);
+  if (none) return { ok: true, data: { value: [], asOf: new Date().toISOString() } };
+  return now.ok ? { ok: true, data: { value: [...now.data.value], asOf: now.data.asOf } } : now;
+};
+
+export const arrivals = own<VenueArrival[]>(
   (one) => `next-arrivals:${one}`,
-  (from, one, signal) => from.arrivals(one, signal),
+  async (from, one, signal) => {
+    const now = await from.arrivals(one, signal);
+    if (now.ok || !/not_offered/.test(`${now.code ?? ''} ${now.message}`)) return now;
+    // an exchange without that list still says which deposits it credited
+    const landed = await orNone(createVenueAccountApi(api.read()).deposits(one, signal));
+    if (!landed.ok) return landed;
+    const value = landed.data.value.flatMap((d): VenueArrival[] =>
+      d.status === 'credited'
+        ? [{ arrivalId: `deposit:${d.txHash}`, kind: 'deposit', asset: d.asset, amount: d.amount, arrivedAt: d.seenAt }]
+        : [],
+    );
+    return { ok: true, data: { value, asOf: landed.data.asOf } };
+  },
   SLOW_MS,
 );
 /** What the venue takes for a withdrawal, for each of the two dollars an account can hold. */
@@ -140,12 +164,12 @@ export const terms = perKey((asset) =>
 );
 export const withdrawals = own(
   (one) => `next-withdrawals:${one}`,
-  (_from, one, signal) => createVenueAccountApi(api.read()).withdrawals(one, signal),
+  (_from, one, signal) => orNone(createVenueAccountApi(api.read()).withdrawals(one, signal)),
   SLOW_MS,
 );
 export const deposits = own(
   (one) => `next-deposits:${one}`,
-  (_from, one, signal) => createVenueAccountApi(api.read()).deposits(one, signal),
+  (_from, one, signal) => orNone(createVenueAccountApi(api.read()).deposits(one, signal)),
   SLOW_MS,
 );
 
@@ -305,10 +329,13 @@ export function positionOf(
   const entry = dec(one.entryPrice) ?? ZERO;
   const profit = dec(one.unrealisedPnl) ?? ZERO;
   const lev = ratio(dec(String(one.leverageBps)) ?? ZERO, BPS) ?? ZERO;
-  const entryValue = times(size, entry);
-  // Hyperliquid's `returnOnEquity` divides unrealised PnL by initial margin (`|size| * entry / leverage`) for both cross and isolated
-  // positions, never by mark-based cross margin or negative isolated posted margin.
-  const share = size > ZERO && entry > ZERO && entryValue > ZERO && lev > ZERO ? decOrNull(ratio(times(profit, lev), entryValue)) : null;
+  // The exchange rounds the average entry price. Recover the original entry value before dividing
+  // by initial margin so rounding an entry after a partial fill cannot move the displayed return.
+  const value = positionValue(one);
+  const current = dec(value);
+  const entryValue = current === null ? ZERO : one.side === 'long' ? sub(current, profit) : add(current, profit);
+  const roe = size > ZERO && mark > ZERO && entry > ZERO && entryValue > ZERO && lev > ZERO ? ratio(times(profit, lev), entryValue) : null;
+  const share = roe === null ? null : str(roundScaled(roe, 10));
   const liquidation = one.liquidationPrice.known ? one.liquidationPrice.value : null;
   const gap = liquidation === null ? null : sub(mark, dec(liquidation) ?? ZERO);
   const paid = sum ? { fees: sum.fees, funding: sum.funding } : null;
@@ -324,7 +351,7 @@ export function positionOf(
     size: one.size,
     entry: one.entryPrice,
     mark: one.markPrice,
-    value: positionValue(one) ?? '0',
+    value: value ?? '0',
     profit: one.unrealisedPnl,
     share,
     margin: one.margin,
@@ -389,6 +416,7 @@ export const positions: Live<readonly Position[]> = live(whose, (get) => {
 
 // ---------------------------------------------------------------- what it could lose
 
+/** Shared across risk (`risked`, `walk`) and coin buy/sell/stop previews (`moves/`). Stays at 2s because `standard` accounts carry live `spot`/`perps` balances here. */
 export const mode = own(
   (one) => `risk-mode:${one}`,
   (from, one, signal) => from.accountMode(one, signal),
@@ -466,12 +494,20 @@ export const orders: Live<readonly Order[]> = live(whose, (get) => {
   );
 });
 
-const ENDED = { filled: 'filled', canceled: 'cancelled', rejected: 'refused', expired: 'expired' } as const;
+const ENDED: Readonly<Record<VenueOrderStatus, Past['ended'] | null>> = {
+  pending: null,
+  open: null,
+  partially_filled: null,
+  filled: 'filled',
+  canceled: 'cancelled',
+  rejected: 'refused',
+  expired: 'expired',
+};
 /** The last hundred orders that are over. The venue says when each was placed and not when it ended: `at` is the former. */
 export const past: Live<readonly Past[]> = live(whose, (get) =>
   map(placed(get), (rows) =>
     rows.flatMap(({ order, placedAt }): Past[] => {
-      const ended = ENDED[order.status as keyof typeof ENDED];
+      const ended = isVenueOrderStatus(order.status) ? ENDED[order.status] : null;
       const at = Date.parse(placedAt);
       return ended ? [{ order: orderOf(order, at), ended, words: order.cancelReason ?? '', at }] : [];
     }),
@@ -500,54 +536,74 @@ export const fills: Live<readonly Fill[]> = live(whose, (get) =>
 );
 
 const WITHDRAWAL = { pending: 'on its way', failed: 'failed' } as const;
+const dollarAsset = (asset: string): boolean => isDollar(coinName(asset.trim().toUpperCase()));
 
-/** Deposits, withdrawals, trades and funding of the last seven days, newest first. Each says only what its own read says. */
-export const events: Live<readonly Event[]> = live(whose, (get) =>
-  all([arrivals(get), withdrawals(get), readFills(get), funding(get)], (came, left, traded, paid) =>
-    newestFirst<Event>([
-      ...came.map((one) => ({
+/**
+ * Deposits, withdrawals, trades and funding of the last seven days, newest first. Each says only what its own read says.
+ * `Event.amount` is in quote currency (USD): non-dollar coin moves keep their exact quantity in `words` and emit `null` here.
+ */
+export function eventsOf(
+  came: readonly VenueArrival[],
+  left: readonly VenueListedWithdrawal[],
+  traded: readonly VenueFill[],
+  paid: readonly VenueFundingPayment[],
+): Event[] {
+  return newestFirst<Event>([
+    ...came.map((one) => {
+      const asset = coinName(one.asset);
+      const dollar = dollarAsset(one.asset);
+      const verb = one.kind === 'deposit' ? 'deposited' : 'received';
+      return {
         id: one.arrivalId,
         at: Date.parse(one.arrivedAt),
         what: one.kind === 'deposit' ? ('deposit' as const) : ('transfer' as const),
-        words: `${one.asset} ${one.kind === 'deposit' ? 'deposited' : 'received'}`,
+        words: dollar ? `${asset} ${verb}` : `${one.amount} ${asset} ${verb}`,
         market: null,
-        amount: one.amount,
+        amount: dollar ? one.amount : null,
         state: 'done' as const,
-      })),
-      ...left.map((one) => ({
+      };
+    }),
+    ...left.map((one) => {
+      const asset = coinName(one.asset);
+      const dollar = dollarAsset(one.asset);
+      return {
         id: `withdrawal:${one.nonce}`,
         at: Date.parse(one.askedAt),
         what: 'withdrawal' as const,
-        words: `${one.asset} withdrawn`,
+        words: dollar ? `${asset} withdrawn` : `${one.amount} ${asset} withdrawn`,
         market: null,
-        amount: `-${one.amount}`,
+        amount: dollar ? `-${one.amount}` : null,
         state: WITHDRAWAL[one.status as keyof typeof WITHDRAWAL] ?? ('done' as const),
-      })),
-      ...byOrder(traded).map((parts) => {
-        const made = parts.map((one) => dec(one.realisedPnl));
-        const amount = made.some((one) => one === null) ? null : sumOf(made as Scaled[]);
-        // The exchange's own figure leaves the fee out. A coin's fee can be in the coin, and its worth is told by its price.
-        const fees = sumOf(parts.map((one) => add(dec(one.venueFee) ?? ZERO, dec(one.builderFee) ?? ZERO)));
-        return {
-          id: parts[0].fillId,
-          at: Date.parse(parts.at(-1)!.filledAt),
-          what: 'trade' as const,
-          words: `${parts[0].symbol} ${parts[0].side === 'buy' ? 'bought' : 'sold'}`,
-          market: parts[0].symbol,
-          amount: amount === null ? null : str(amount),
-          ...(amount !== null && parts[0].symbol.endsWith('-PERP') ? { effect: str(sub(amount, fees)) } : {}),
-          state: 'done' as const,
-        };
-      }),
-      ...paid.map((one) => ({
-        id: one.paymentId,
-        at: Date.parse(one.periodAt),
-        what: 'funding' as const,
-        words: `${one.symbol} funding`,
-        market: one.symbol,
-        amount: one.amount,
+      };
+    }),
+    ...byOrder(traded).map((parts) => {
+      const made = parts.map((one) => dec(one.realisedPnl));
+      const amount = made.some((one) => one === null) ? null : sumOf(made as Scaled[]);
+      // The exchange's own figure leaves the fee out. A coin's fee can be in the coin, and its worth is told by its price.
+      const fees = sumOf(parts.map((one) => add(dec(one.venueFee) ?? ZERO, dec(one.builderFee) ?? ZERO)));
+      return {
+        id: parts[0].fillId,
+        at: Date.parse(parts.at(-1)!.filledAt),
+        what: 'trade' as const,
+        words: `${parts[0].symbol} ${parts[0].side === 'buy' ? 'bought' : 'sold'}`,
+        market: parts[0].symbol,
+        amount: amount === null ? null : str(amount),
+        ...(amount !== null && parts[0].symbol.endsWith('-PERP') ? { effect: str(sub(amount, fees)) } : {}),
         state: 'done' as const,
-      })),
-    ]),
-  ),
+      };
+    }),
+    ...paid.map((one) => ({
+      id: one.paymentId,
+      at: Date.parse(one.periodAt),
+      what: 'funding' as const,
+      words: `${one.symbol} funding`,
+      market: one.symbol,
+      amount: one.amount,
+      state: 'done' as const,
+    })),
+  ]);
+}
+
+export const events: Live<readonly Event[]> = live(whose, (get) =>
+  all([arrivals(get), withdrawals(get), readFills(get), funding(get)], eventsOf),
 );

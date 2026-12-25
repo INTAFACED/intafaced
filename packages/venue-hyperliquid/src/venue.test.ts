@@ -53,6 +53,7 @@ import {
 import type { MsgpackValue } from './msgpack.js';
 import { answerUserVenue, HL_TESTNET_WALLET_CHAIN_ID } from './http-server.js';
 import { BOX_WEIGHT_BUDGET } from './budget.js';
+import { amt } from './wire-json.js';
 
 const a = parseAmount;
 const NOW = Date.UTC(2026, 10, 9, 0, 0, 0);
@@ -1534,11 +1535,11 @@ describe('a placed order is read back until the venue record shows what its answ
     return () => reads;
   };
 
-  it('answered filled: read again while the record lists nothing or the order open, then the filled order', async () => {
+  it('answered filled on a reduce-only close: read again while the record lists nothing or the order open, then the filled order', async () => {
     const fake = fakeVenue();
     const reads = lagged(fake, ['unknown', 'open', 'filled']);
     const venue = venueWith(fake);
-    const prepared = await venue.prepare(account, ownerSigner, order());
+    const prepared = await venue.prepare(account, ownerSigner, order({ reduceOnly: true }));
     fake.exchange.push(orderStatus({ filled: { totalSz: '0.5', avgPx: '2000', oid: 77, cloid: prepared.venueClientOrderId } }));
     const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
     if (!outcome.definite || !outcome.accepted) throw new Error(`expected an accepted order, got ${JSON.stringify(outcome)}`);
@@ -1547,16 +1548,148 @@ describe('a placed order is read back until the venue record shows what its answ
     expect(reads(), 'read until the record caught up, no further').toBe(3);
   });
 
-  it('answered filled, the record still open after every read-back: no order is handed back, never "Open" after a fill', async () => {
+  it('answered filled on a reduce-only close, the record still open after every read-back: no order is handed back, never "Open" after a fill', async () => {
     const fake = fakeVenue();
     const reads = lagged(fake, ['open']);
     const venue = venueWith(fake);
-    const prepared = await venue.prepare(account, ownerSigner, order());
+    const prepared = await venue.prepare(account, ownerSigner, order({ reduceOnly: true }));
     fake.exchange.push(orderStatus({ filled: { totalSz: '0.5', avgPx: '2000', oid: 77, cloid: prepared.venueClientOrderId } }));
     const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
     if (!outcome.definite || !outcome.accepted) throw new Error(`expected an accepted order, got ${JSON.stringify(outcome)}`);
     expect(outcome.order).toBeNull();
     expect(reads()).toBe(7);
+  });
+
+  it('a full-size non-reduce-only non-trigger single fill skips orderStatus and returns the filled order directly', async () => {
+    for (const [intent, reply, expected] of [
+      [
+        order({ symbol: 'ETH-PERP', side: 'buy', type: 'limit', timeInForce: 'GTC', amount: a('0.5'), price: a('2000') }),
+        { filled: { totalSz: '0.5', avgPx: '1999.5', oid: 77 } },
+        {
+          venueOrderId: '77',
+          symbol: 'ETH-PERP',
+          side: 'buy',
+          type: 'limit',
+          timeInForce: 'GTC',
+          price: a('2000'),
+          amount: a('0.5'),
+          filled: a('0.5'),
+          remaining: ZERO,
+          averagePrice: a('1999.5'),
+          status: 'filled',
+          locked: ZERO,
+          lockedAsset: 'USDC',
+          reduceOnly: false,
+          origin: 'user',
+          originRef: null,
+        },
+      ],
+      [
+        order({ symbol: 'ETH-PERP', side: 'sell', type: 'market', timeInForce: 'IOC', amount: a('0.25'), price: a('1900') }),
+        { filled: { totalSz: '0.25', avgPx: '1950', oid: 78 } },
+        {
+          venueOrderId: '78',
+          symbol: 'ETH-PERP',
+          side: 'sell',
+          type: 'market',
+          timeInForce: 'IOC',
+          price: a('1900'),
+          amount: a('0.25'),
+          filled: a('0.25'),
+          remaining: ZERO,
+          averagePrice: a('1950'),
+          status: 'filled',
+          locked: ZERO,
+          lockedAsset: 'USDC',
+          reduceOnly: false,
+          origin: 'user',
+          originRef: null,
+        },
+      ],
+      [
+        order({ symbol: 'PURR-USDC', side: 'buy', type: 'limit', timeInForce: 'IOC', amount: a('10'), price: a('0.2') }),
+        { filled: { totalSz: '10', avgPx: '0.19', oid: 79 } },
+        {
+          venueOrderId: '79',
+          symbol: 'PURR-USDC',
+          side: 'buy',
+          type: 'limit',
+          timeInForce: 'IOC',
+          price: a('0.2'),
+          amount: a('10'),
+          filled: a('10'),
+          remaining: ZERO,
+          averagePrice: a('0.19'),
+          status: 'filled',
+          locked: ZERO,
+          lockedAsset: 'USDC',
+          reduceOnly: false,
+          origin: 'user',
+          originRef: null,
+        },
+      ],
+    ] as const) {
+      const fake = fakeVenue();
+      const reads = lagged(fake, ['filled']);
+      const venue = venueWith(fake);
+      const prepared = await venue.prepare(account, ownerSigner, intent);
+      fake.exchange.push(orderStatus(reply));
+      const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+      if (!outcome.definite || !outcome.accepted) throw new Error(`expected an accepted order, got ${JSON.stringify(outcome)}`);
+      expect(reads(), intent.symbol).toBe(0);
+      expect(outcome.venueRef).toBe(expected.venueOrderId);
+      expect(outcome.order).toEqual({ ...expected, venueClientOrderId: prepared.venueClientOrderId });
+    }
+  });
+
+  it('resting, partial fill, missing or non-positive avgPx, reduce-only, trigger, and multi-leg orders still read back via orderStatus', async () => {
+    const cases: [string, VenueIntent, Answer][] = [
+      ['resting', order(), orderStatus({ resting: { oid: 77 } })],
+      ['partial fill', order({ amount: a('0.5') }), orderStatus({ filled: { totalSz: '0.3', avgPx: '2000', oid: 77 } })],
+      ['missing avgPx', order(), orderStatus({ filled: { oid: 77 } })],
+      ['zero avgPx', order(), orderStatus({ filled: { totalSz: '0.5', avgPx: '0', oid: 77 } })],
+      ['reduce-only fill', order({ reduceOnly: true }), orderStatus({ filled: { totalSz: '0.5', avgPx: '2000', oid: 77 } })],
+      [
+        'trigger entry',
+        order({
+          symbol: 'BTC-PERP',
+          side: 'buy',
+          type: 'market',
+          timeInForce: 'IOC',
+          amount: a('0.02'),
+          price: a('67980'),
+          trigger: { role: 'stop_loss', source: 'mark', price: a('66000') },
+        }),
+        orderStatus({ filled: { totalSz: '0.02', avgPx: '66010', oid: 77 } }),
+      ],
+      [
+        'multi-leg batch',
+        {
+          kind: 'place_orders',
+          actionKey: 'split:test-user:ETH-PERP:fast-check',
+          orders: [
+            order({ clientOrderKey: 'split:test-user:ETH-PERP:fast-check:1' }),
+            order({ clientOrderKey: 'split:test-user:ETH-PERP:fast-check:2' }),
+          ],
+        },
+        ok({
+          type: 'order',
+          data: {
+            statuses: [{ filled: { totalSz: '0.5', avgPx: '2000', oid: 77 } }, { filled: { totalSz: '0.5', avgPx: '2000', oid: 78 } }],
+          },
+        }),
+      ],
+    ];
+    for (const [label, intent, answer] of cases) {
+      const fake = fakeVenue();
+      const reads = lagged(fake, ['filled']);
+      const venue = venueWith(fake);
+      const prepared = await venue.prepare(account, ownerSigner, intent);
+      fake.exchange.push(answer);
+      const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+      expect(outcome.definite && outcome.accepted, label).toBe(true);
+      expect(reads(), label).toBeGreaterThanOrEqual(intent.kind === 'place_orders' ? 2 : 1);
+    }
   });
 });
 
@@ -1759,6 +1892,56 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect((await venueWith(fake).accountSummary(account)).value.marginRatio).toEqual({ known: false });
   });
 
+  it('accountSummary runs clearinghouseState and userAbstraction in parallel and reads userAbstraction and spotClearinghouseState once', async () => {
+    for (const mode of ['default', 'unifiedAccount'] as const) {
+      const gates = new Map<string, () => void>();
+      const inFlight: string[] = [];
+      const counts = new Map<string, number>();
+      let bothStarted = () => {};
+      const ready = new Promise<void>((resolve) => {
+        bothStarted = resolve;
+      });
+      const answers: Record<string, unknown> = {
+        clearinghouseState: {
+          marginSummary: { accountValue: '100', totalMarginUsed: '20' },
+          crossMarginSummary: { accountValue: '100', totalMarginUsed: '20', totalNtlPos: '50' },
+          crossMaintenanceMarginUsed: '5',
+          withdrawable: '80',
+          assetPositions: [],
+          time: NOW,
+        },
+        userAbstraction: mode,
+        spotClearinghouseState: {
+          balances: [{ coin: 'USDC', token: 0, total: '500', hold: '20', entryNtl: '0' }],
+          tokenToAvailableAfterMaintenance: [[0, '495']],
+        },
+      };
+      const fetch: FetchLike = async (_url, init) => {
+        const type = String((JSON.parse(init.body) as { type: string }).type);
+        counts.set(type, (counts.get(type) ?? 0) + 1);
+        inFlight.push(type);
+        if (type === 'clearinghouseState' || type === 'userAbstraction') {
+          await new Promise<void>((resolve) => {
+            gates.set(type, resolve);
+            if (gates.size === 2) bothStarted();
+          });
+        }
+        return { ok: true, status: 200, text: async () => JSON.stringify(answers[type]) };
+      };
+      const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch, clock: () => new Date(NOW) });
+      const pending = venue.accountSummary(account);
+      await ready;
+      expect(inFlight.slice().sort(), mode).toEqual(['clearinghouseState', 'userAbstraction']);
+      gates.get('clearinghouseState')?.();
+      gates.get('userAbstraction')?.();
+      const summary = (await pending).value;
+      expect(counts.get('clearinghouseState'), mode).toBe(1);
+      expect(counts.get('userAbstraction'), mode).toBe(1);
+      expect(counts.get('spotClearinghouseState') ?? 0, mode).toBe(mode === 'unifiedAccount' ? 1 : 0);
+      expect(summary.crossAvailable, mode).toEqual({ known: true, value: a(mode === 'unifiedAccount' ? '495' : '95') });
+    }
+  });
+
   it("accountHistory (#11991): a recorded testnet portfolio answer reads as the perp account's value and P&L, oldest first", async () => {
     const recorded = JSON.parse(readFileSync(new URL('./fixtures/portfolio-account.json', import.meta.url), 'utf8')) as {
       calls: {
@@ -1918,6 +2101,110 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     ]);
     expect(history[1]!.order.locked).toBe(ZERO);
     expect(history.every((r) => r.order.origin === 'user')).toBe(true);
+    expect(Object.isFrozen(history)).toBe(true);
+  });
+
+  it('orderHistory parallelizes activeAssetData across coins and reuses the frozen array when unchanged', async () => {
+    let now = NOW;
+    const activeInFlight: string[] = [];
+    const activeGates = new Map<string, () => void>();
+    let bothStarted = () => {};
+    const ready = new Promise<void>((resolve) => {
+      bothStarted = resolve;
+    });
+    let btcLev = 10;
+    const rawOrder = (coin: string, oid: number, ts: number) => ({
+      order: {
+        coin,
+        side: 'B',
+        limitPx: '2000',
+        sz: '0.5',
+        origSz: '0.5',
+        oid,
+        cloid: `0x${String(oid).padStart(32, '0')}`,
+        tif: 'Gtc',
+        orderType: 'Limit',
+        reduceOnly: false,
+        timestamp: ts,
+      },
+      status: 'open',
+      statusTimestamp: ts,
+    });
+    const fetch: FetchLike = async (_url, init) => {
+      const body = JSON.parse(init.body) as { type: string; coin?: string };
+      if (body.type === 'meta') return { ok: true, status: 200, text: async () => JSON.stringify(META) };
+      if (body.type === 'spotMeta') return { ok: true, status: 200, text: async () => JSON.stringify(SPOT_META) };
+      if (body.type === 'metaAndAssetCtxs') return { ok: true, status: 200, text: async () => JSON.stringify([META, []]) };
+      if (body.type === 'predictedFundings') return { ok: true, status: 200, text: async () => JSON.stringify([]) };
+      if (body.type === 'historicalOrders') {
+        return { ok: true, status: 200, text: async () => JSON.stringify([rawOrder('BTC', 1, NOW - 1000), rawOrder('ETH', 2, NOW)]) };
+      }
+      if (body.type === 'activeAssetData') {
+        const coin = String(body.coin);
+        if (activeInFlight.length < 2) {
+          activeInFlight.push(coin);
+          await new Promise<void>((resolve) => {
+            activeGates.set(coin, resolve);
+            if (activeGates.size === 2) bothStarted();
+          });
+        }
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({ leverage: { type: 'cross', value: coin === 'BTC' ? btcLev : 20 } }),
+        };
+      }
+      return { ok: false, status: 400, text: async () => 'unexpected' };
+    };
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      fetch,
+      clock: () => new Date(now),
+      shareReads: true,
+    });
+    await venue.markets(null);
+    const pending = venue.orderHistory(account);
+    await ready;
+    expect(activeInFlight.slice().sort()).toEqual(['BTC', 'ETH']);
+    activeGates.get('BTC')?.();
+    activeGates.get('ETH')?.();
+    const first = await pending;
+    expect(Object.isFrozen(first.value)).toBe(true);
+    expect(first.value.find((r) => r.order.symbol === 'BTC-PERP')?.order.locked).toBe(a('100'));
+    now += 1_000;
+    const second = await venue.orderHistory(account);
+    expect(second.value).toBe(first.value);
+    expect(second.asOf).toEqual(new Date(now));
+    btcLev = 25;
+    now += 300_000;
+    const third = await venue.orderHistory(account);
+    expect(Object.isFrozen(third.value)).toBe(true);
+    expect(third.value).not.toBe(first.value);
+    expect(third.value.find((r) => r.order.symbol === 'BTC-PERP')?.order.locked).toBe(a('40'));
+  });
+
+  it('closedSizes evicts only the oldest 4,000 entries at the 20,000 cap instead of clearing the cache', () => {
+    class ClosedSizesProbe extends HyperliquidTestnetUserVenue {
+      record(id: string) {
+        this.noteTraded(id, { size: a('1'), price: a('100') });
+      }
+      size() {
+        return this.closedSizes.size;
+      }
+      has(id: string) {
+        return this.closedSizes.has(`${id}:${ZERO}`);
+      }
+    }
+    const probe = new ClosedSizesProbe({ appEnv: 'test', fetch: fakeVenue().fetch, clock: () => new Date(NOW) });
+    for (let i = 1; i <= 20_000; i += 1) probe.record(String(i));
+    expect(probe.size()).toBe(20_000);
+    probe.record('20001');
+    expect(probe.size()).toBe(16_001);
+    expect(probe.has('1')).toBe(false);
+    expect(probe.has('4000')).toBe(false);
+    expect(probe.has('4001')).toBe(true);
+    expect(probe.has('20000')).toBe(true);
+    expect(probe.has('20001')).toBe(true);
   });
 
   it('order history maps trigger and liquidation orders to their origin (J-derivatives-04 #2)', async () => {
@@ -2116,6 +2403,62 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       [`${NOW + 1}:ETH:9002`, 'maker', a('0.1'), ZERO, a('50'), null],
     ]);
     expect(fills.map((f) => f.positionBefore)).toEqual([ZERO, a('0.5')]);
+  });
+
+  // Catches: wire figures with more than 18 fractional digits throwing MoneyError and failing fills/positions reads; types accept any string and existing fixtures have at most 6 decimals.
+  it('wire amounts with more than 18 decimal places are cut toward zero instead of throwing; non-decimals still throw', async () => {
+    expect(amt('0.12345678901234567899', 'positive')).toBe(a('0.123456789012345678'));
+    expect(amt('-42.12345678901234567899', 'negative')).toBe(a('-42.123456789012345678'));
+    expect(amt('-0.0000000000000000009', 'tiny negative')).toBe(ZERO);
+    for (const bad of ['NaN', '1e-5', '', '123.', '.5', '+1', '1.2.3', '100000000000000000000']) {
+      expect(() => amt(bad, 'bad'), bad).toThrow();
+    }
+    const fake = fakeVenue();
+    fake.info.userFillsByTime = () => [
+      {
+        coin: 'ETH',
+        px: '2100.12345678901234567899',
+        sz: '0.5',
+        side: 'A',
+        time: NOW,
+        dir: 'Close Long',
+        startPosition: '0.50000000000000000099',
+        closedPnl: '12.12345678901234567899',
+        oid: 3,
+        crossed: true,
+        fee: '0.0000000000000000009',
+        tid: 9010,
+        feeToken: 'USDC',
+      },
+    ];
+    fake.info.clearinghouseState = () => ({
+      marginSummary: { accountValue: '100' },
+      withdrawable: '100',
+      time: NOW,
+      assetPositions: [
+        {
+          position: {
+            coin: 'ETH',
+            szi: '0.5',
+            entryPx: '2000',
+            positionValue: '1050',
+            unrealizedPnl: '50',
+            marginUsed: '100',
+            liquidationPx: '1850.12345678901234567899',
+            leverage: { type: 'cross', value: 10 },
+          },
+        },
+      ],
+    });
+    const [fill] = (await venueWith(fake).fills(account, new Date(NOW))).value;
+    expect([fill!.price, fill!.venueFee, fill!.realisedPnl, fill!.positionBefore]).toEqual([
+      a('2100.123456789012345678'),
+      ZERO,
+      a('12.123456789012345678'),
+      a('0.5'),
+    ]);
+    const [pos] = (await venueWith(fake).positions(account)).value;
+    expect(pos!.liquidationPrice).toEqual({ known: true, value: a('1850.123456789012345678') });
   });
 
   it("liquidations: the account's own liquidation fills, one liquidation per venue order with each fill a part; a counterparty's fill is left out (#14473)", async () => {
@@ -2331,11 +2674,95 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       margin: a('105'),
       leverageBps: 100_000,
       liquidationPrice: { known: false, none: true },
+      maintenanceMargin: { known: false },
     });
     const answer = fake.info.clearinghouseState!({}) as { assetPositions: { position: Record<string, unknown> }[] };
     delete answer.assetPositions[0]!.position.liquidationPx;
     fake.info.clearinghouseState = () => answer;
     expect((await venueWith(fake).positions(account)).value[0]!.liquidationPrice).toEqual({ known: false });
+  });
+
+  // Catches: Hyperliquid positions omitting maintenanceMargin so flip previews treat kept maintenance as 0 and isolated ratio/liquidation risk alerts stay blind, or passing signed notional / reporting 0 when margin tiers are unavailable; types allow maintenanceMargin to be omitted.
+  it('positions: maintenanceMargin uses deducted market tiers on abs(positionValue) for longs and shorts, and { known: false } when tiers are unavailable', async () => {
+    const fake = fakeVenue();
+    fake.info.meta = () => ({
+      universe: [
+        { name: 'BTC', szDecimals: 5, maxLeverage: 40, marginTableId: 54 },
+        { name: 'ETH', szDecimals: 4, maxLeverage: 25, marginTableId: 53 },
+        { name: 'ISO', szDecimals: 0, maxLeverage: 3, onlyIsolated: true },
+      ],
+      marginTables: [
+        [
+          53,
+          {
+            description: 'tiered 25x',
+            marginTiers: [
+              { lowerBound: '0.0', maxLeverage: 25 },
+              { lowerBound: '20000.0', maxLeverage: 10 },
+              { lowerBound: '50000.0', maxLeverage: 5 },
+            ],
+          },
+        ],
+        [
+          54,
+          {
+            description: 'tiered 40x',
+            marginTiers: [
+              { lowerBound: '0.0', maxLeverage: 40 },
+              { lowerBound: '10000.0', maxLeverage: 25 },
+              { lowerBound: '50000.0', maxLeverage: 10 },
+            ],
+          },
+        ],
+      ],
+    });
+    const position = (coin: string, szi: string, entryPx: string, positionValue: string) => ({
+      position: {
+        coin,
+        szi,
+        entryPx,
+        positionValue,
+        unrealizedPnl: '0',
+        marginUsed: '100',
+        liquidationPx: null,
+        leverage: { type: 'cross', value: 5 },
+      },
+    });
+    fake.info.clearinghouseState = () => ({
+      marginSummary: { accountValue: '0' },
+      withdrawable: '0',
+      time: NOW,
+      assetPositions: [
+        // BTC short in tier 3 (notional 65730.15992 > 50000): 65730.15992 * 0.05 - 1575 = 1711.507996
+        position('BTC', '-1.26902', '52763.3', '65730.15992'),
+        // ETH long in tier 2 (notional 20280.56696 > 20000): 20280.56696 * 0.05 - 600 = 414.028348
+        position('ETH', '12.9937', '1574.33', '20280.56696'),
+        // ISO listed without marginTableId: tiers absent -> { known: false }, never 0
+        position('ISO', '10', '100', '1000'),
+      ],
+    });
+    const venue = venueWith(fake);
+    const listed = (await venue.positions(account)).value;
+    expect(listed.map((p) => [p.symbol, p.side, p.maintenanceMargin])).toEqual([
+      ['BTC-PERP', 'short', { known: true, value: a('1711.507996') }],
+      ['ETH-PERP', 'long', { known: true, value: a('414.028348') }],
+      ['ISO-PERP', 'long', { known: false }],
+    ]);
+    // Markets are cached after the first lookup, so multiple positions do not N+1 fetch meta.
+    expect(fake.infoTypes.filter((t) => t === 'meta')).toHaveLength(1);
+
+    // Signed negative positionValue still uses abs(positionValue), and an unlisted coin reports { known: false }.
+    fake.info.clearinghouseState = () => ({
+      marginSummary: { accountValue: '0' },
+      withdrawable: '0',
+      time: NOW,
+      assetPositions: [position('BTC', '-1.26902', '52763.3', '-65730.15992'), position('UNLISTED', '1', '100', '100')],
+    });
+    const edge = (await venue.positions(account)).value;
+    expect(edge.map((p) => [p.symbol, p.maintenanceMargin])).toEqual([
+      ['BTC-PERP', { known: true, value: a('1711.507996') }],
+      ['UNLISTED', { known: false }],
+    ]);
   });
 
   // The bridge's own test token on the network it pays on: the token its deposits take.
@@ -3201,6 +3628,75 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     ]);
     const open = (await venue.openOrders(account)).value;
     expect(open.map((o) => [o.symbol, o.price])).toEqual([['xyz:TSLA-PERP', a('300')]]);
+  });
+
+  // Catches: historical fills on delisted perps or 0-OI HIP-3 perps losing realisedPnl, positionBefore, and -PERP symbols when marketOfCoin returns undefined; types allow null/undefined and existing fill tests only use listed markets.
+  it('fills, funding and liquidations on delisted or zero-OI perpetuals keep realisedPnl, positionBefore and -PERP symbols while unlisted spot/prediction fills stay non-perp', async () => {
+    const { fake, venue } = hip3Venue();
+    const row = (over: Record<string, unknown>) => ({
+      px: '100',
+      sz: '1',
+      side: 'A',
+      time: NOW,
+      oid: 10,
+      crossed: true,
+      fee: '0.05',
+      feeToken: 'USDC',
+      closedPnl: '0',
+      startPosition: '0',
+      ...over,
+    });
+    fake.info.userFillsByTime = () => [
+      // Delisted main-DEX perp: open then close + liquidation
+      row({ coin: 'OLDPERP', side: 'B', time: NOW + 1, tid: 1, dir: 'Open Long', startPosition: '0', closedPnl: '0' }),
+      row({ coin: 'OLDPERP', side: 'A', time: NOW + 2, tid: 2, dir: 'Close Long', startPosition: '2', closedPnl: '12.5' }),
+      // 0-OI HIP-3 perp (filtered out by core.ts openInterest === 0): close short
+      row({ coin: 'xyz:SKHX', side: 'B', time: NOW + 3, tid: 3, dir: 'Close Short', startPosition: '-1.5', closedPnl: '-4.25' }),
+      // Delisted HIP-3 perp (filtered out by core.ts isDelisted): settlement + liquidation
+      row({
+        coin: 'xyz:URANIUM',
+        side: 'A',
+        time: NOW + 4,
+        tid: 4,
+        oid: 44,
+        dir: 'Settlement',
+        startPosition: '0.5',
+        closedPnl: '3.75',
+        liquidation: { liquidatedUser: OWNER, markPx: '85', method: 'market' },
+      }),
+      // Unlisted spot, prediction, and dust conversion fills must NOT be treated as perpetuals
+      row({ coin: '@999', side: 'B', time: NOW + 5, tid: 5, dir: 'Buy', startPosition: '0', closedPnl: '0' }),
+      row({ coin: 'FOO/USDC', side: 'A', time: NOW + 6, tid: 6, dir: 'Sell', startPosition: '1', closedPnl: '1' }),
+      row({ coin: '#14881', side: 'A', time: NOW + 7, tid: 7, dir: 'Settlement', startPosition: '10', closedPnl: '5' }),
+      row({ coin: 'DUST', side: 'A', time: NOW + 8, tid: 8, dir: 'Spot Dust Conversion', startPosition: '0.001', closedPnl: '0' }),
+    ];
+    fake.info.userFunding = () => [
+      {
+        time: NOW + 1,
+        hash: `0x${'0'.repeat(64)}`,
+        delta: { type: 'funding', coin: 'OLDPERP', usdc: '-0.2', szi: '2', fundingRate: '0.0001' },
+      },
+      {
+        time: NOW + 2,
+        hash: `0x${'0'.repeat(64)}`,
+        delta: { type: 'funding', coin: 'xyz:SKHX', usdc: '0.35', szi: '-1.5', fundingRate: '0.0001' },
+      },
+    ];
+    const fills = (await venue.fills(account, new Date(NOW))).value;
+    expect(fills.map((f) => [f.symbol, f.realisedPnl, f.positionBefore])).toEqual([
+      ['OLDPERP-PERP', null, ZERO],
+      ['OLDPERP-PERP', a('12.5'), a('2')],
+      ['xyz:SKHX-PERP', a('-4.25'), a('-1.5')],
+      ['xyz:URANIUM-PERP', a('3.75'), a('0.5')],
+      ['@999', null, undefined],
+      ['FOO/USDC', null, undefined],
+      ['#14881', null, undefined],
+      ['DUST', null, undefined],
+    ]);
+    const funding = (await venue.fundingPayments(account, new Date(NOW))).value;
+    expect(funding.map((p) => p.symbol)).toEqual(['OLDPERP-PERP', 'xyz:SKHX-PERP']);
+    const liquidations = (await venue.liquidations(account, new Date(NOW))).value;
+    expect(liquidations.map((l) => [l.liquidationId, l.symbol])).toEqual([['44', 'xyz:URANIUM-PERP']]);
   });
 
   const USDC_TOKEN = 'USDC:0x6d1e7cde53ba9467b783cb7c530ce054';

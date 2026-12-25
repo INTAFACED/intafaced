@@ -2,8 +2,8 @@ import { expect, test } from 'vitest';
 import type { WhatIf } from '../plug.ts';
 import { byLoss } from './trade-risk.ts';
 
-const long = { market: 'ONE', mark: '100', side: 'long' } as const;
-const short = { market: 'TWO', mark: '320', side: 'short' } as const;
+const long = { market: 'ONE', mark: '100', side: 'long', guardsRead: 'known' } as const;
+const short = { market: 'TWO', mark: '320', side: 'short', guardsRead: 'known' } as const;
 const row = (market: string, profit: string, ends: 'stop' | 'liquidation' | null = null) => ({ market, profit, ends });
 
 // Catches a protected large long hiding the larger loss on a short, or comparing the

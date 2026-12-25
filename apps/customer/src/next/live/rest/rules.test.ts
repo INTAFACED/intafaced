@@ -87,9 +87,9 @@ function world() {
   const positions = (): Position[] =>
     [BTC, ETH].flatMap((market) => {
       const size = x.held(market);
-      return size === '0'
-        ? []
-        : [{ market, side: size.startsWith('-') ? 'short' : 'long', size: size.replace('-', ''), stop: null } as Position];
+      if (size === '0') return [];
+      const side = size.startsWith('-') ? 'short' : 'long';
+      return [{ market, side, size: size.replace('-', ''), stop: null, guardsRead: 'known' } as Position];
     });
   const now = <T>(read: () => T | null): Live<T> => ({
     read: () => {

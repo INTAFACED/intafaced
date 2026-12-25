@@ -6,8 +6,11 @@ import {
   encodeVenueWire,
   readFillPages,
   withdrawalAssetOf,
+  type AsOf,
   type UserVenueDepositRoute,
   type VenueLegOutcome,
+  type VenueMarksUpdate,
+  type VenueRefusal,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import { payPendingWithdrawals, type WithdrawalPayer } from '@intafaced/venue-sim';
@@ -807,6 +810,133 @@ describe('when the real prices are away', () => {
     w.venue.tick();
     expect(await codeOf(w.venue.prepare(ann.account, ann.signer, market('buy', { amount: '0.1', price: '101000' })))).toBe('feed_stale');
   });
+
+  // Catches: marks left unavailable on practice, fake zero marks for unpriced markets, duplicate pushes on unchanged marks, stale marks left standing on away, or listener leaks after unsubscribe.
+  it('pushes live perpetual marks with an initial snapshot, changed updates, away handling, and clean unsubscribe', async () => {
+    const w = world();
+    const updates: AsOf<VenueMarksUpdate>[] = [];
+    const refusals: VenueRefusal[] = [];
+    const flush = () => Promise.resolve();
+
+    // Before any prices arrive, refuses honestly instead of inventing zero or empty live marks.
+    const stopCold = w.venue.watchMarks({ onMarks: (u) => updates.push(u), onRefusal: (r) => refusals.push(r) });
+    expect(updates).toEqual([]);
+    expect(refusals).toMatchObject([{ venueId: 'practice', code: 'feed_stale' }]);
+
+    // First live marks arrive and coalesce into one whole snapshot.
+    w.live('BTC', { bid: '100000', ask: '100010' });
+    w.prices('HYPE', '40.5');
+    await flush();
+    expect(updates).toHaveLength(1);
+    expect(updates[0]!.value).toEqual({
+      whole: true,
+      marks: [
+        { symbol: 'BTC-PERP', mark: a('100000') },
+        { symbol: 'HYPE-PERP', mark: a('40.5') },
+      ],
+    });
+    expect(encodeVenueWire(updates[0])).toMatchObject({
+      venueId: 'practice',
+      value: {
+        whole: true,
+        marks: [
+          { symbol: 'BTC-PERP', mark: '100000' },
+          { symbol: 'HYPE-PERP', mark: '40.5' },
+        ],
+      },
+    });
+
+    // A late subscriber gets only perpetual markets with real live marks (xyz:TSLA has no price yet).
+    const lateUpdates: AsOf<VenueMarksUpdate>[] = [];
+    const lateRefusals: VenueRefusal[] = [];
+    const stopLate = w.venue.watchMarks({ onMarks: (u) => lateUpdates.push(u), onRefusal: (r) => lateRefusals.push(r) });
+    expect(lateRefusals).toEqual([]);
+    expect(lateUpdates).toHaveLength(1);
+    expect(lateUpdates[0]!.value).toEqual({
+      whole: true,
+      marks: [
+        { symbol: 'BTC-PERP', mark: a('100000') },
+        { symbol: 'HYPE-PERP', mark: a('40.5') },
+      ],
+    });
+
+    // Unchanged mark (even if funding/oracle updates) emits nothing.
+    w.venue.onPrices({
+      coin: 'BTC',
+      mark: '100000',
+      oracle: '100005',
+      dayOpen: '99000',
+      funding: '0.0001',
+      openInterest: '1000',
+      dayBaseVolume: '10',
+      dayVolume: '1000000',
+    });
+    await flush();
+    expect(updates).toHaveLength(1);
+
+    // Changed marks coalesce into one delta update.
+    w.prices('BTC', '100250');
+    w.prices('HYPE', '41');
+    await flush();
+    expect(updates).toHaveLength(2);
+    expect(updates[1]!.value).toEqual({
+      whole: false,
+      marks: [
+        { symbol: 'BTC-PERP', mark: a('100250') },
+        { symbol: 'HYPE-PERP', mark: a('41') },
+      ],
+    });
+    expect(lateUpdates).toHaveLength(2);
+    expect(lateUpdates[1]!.value).toEqual(updates[1]!.value);
+
+    // A quiet stretch sends a lightweight empty heartbeat before the downstream 10s silence cut-off.
+    w.now += 5_000;
+    w.venue.tick();
+    expect(updates).toHaveLength(3);
+    expect(updates[2]!.value).toEqual({ whole: false, marks: [] });
+
+    // One market going away sends a whole snapshot of only the remaining live markets.
+    w.venue.onAway(['BTC'], 'the line dropped');
+    await flush();
+    expect(updates).toHaveLength(4);
+    expect(updates[3]!.value).toEqual({ whole: true, marks: [{ symbol: 'HYPE-PERP', mark: a('41') }] });
+
+    // All markets going away emits feed_stale and suppresses heartbeats until a real price returns.
+    w.venue.onAway(['HYPE'], 'the line dropped');
+    expect(refusals).toHaveLength(2);
+    expect(refusals[1]).toMatchObject({ venueId: 'practice', code: 'feed_stale' });
+    w.now += 5_000;
+    w.venue.tick();
+    expect(updates).toHaveLength(4);
+
+    // Returning from away pushes a fresh whole snapshot.
+    w.prices('BTC', '99500');
+    await flush();
+    expect(updates).toHaveLength(5);
+    expect(updates[4]!.value).toEqual({ whole: true, marks: [{ symbol: 'BTC-PERP', mark: a('99500') }] });
+
+    // Unsubscribing cleans up cleanly and stops all further pushes, heartbeats, and refusals.
+    stopCold();
+    stopCold();
+    const coldCount = updates.length;
+    const coldRefusalCount = refusals.length;
+    w.prices('BTC', '99600');
+    await flush();
+    expect(updates).toHaveLength(coldCount);
+    expect(lateUpdates.at(-1)!.value).toEqual({ whole: false, marks: [{ symbol: 'BTC-PERP', mark: a('99600') }] });
+
+    // Silence past a minute expires live marks and notifies remaining listeners.
+    w.now += 61_000;
+    w.venue.tick();
+    expect(refusals).toHaveLength(coldRefusalCount);
+    expect(lateRefusals).toHaveLength(2);
+    expect(lateRefusals[1]).toMatchObject({ venueId: 'practice', code: 'feed_stale' });
+
+    stopLate();
+    w.prices('BTC', '99700');
+    await flush();
+    expect(lateUpdates.at(-1)!.value).toEqual({ whole: false, marks: [{ symbol: 'BTC-PERP', mark: a('99600') }] });
+  });
 });
 
 describe('a position', () => {
@@ -1177,7 +1307,7 @@ describe('as Hyperliquid answered the same', () => {
 });
 
 // Catches: a line of what an account was worth that leaves out what it is worth now, starts after what the first trade cost, or moves a point.
-it('draws the worth of an account from points evenly apart, from the last one before the range to the newest', () => {
+it('draws the worth of an account from the last one before the range to the newest', () => {
   const store = new PracticeStore(':memory:');
   const at = (i: number) => 1_000 + i * 300_000 + (i % 7);
   const all = Array.from({ length: 1_003 }, (_, i) => ({ at: new Date(at(i)), value: a(`${25_000 - i}.5`), pnl: a(`-${i}.25`) }));
@@ -1186,9 +1316,36 @@ it('draws the worth of an account from points evenly apart, from the last one be
   for (const since of [0, at(3), at(3) + 1, at(700), at(1_001) + 1, at(1_002) + 1]) {
     const from = all.findLastIndex((p) => p.at.getTime() < since);
     const range = from === -1 ? all : all.slice(from);
-    const step = Math.max(1, Math.ceil(range.length / 400));
-    expect(store.line(1, since, 400)).toEqual(range.filter((_, i) => i % step === 0 || i === range.length - 1));
+    const line = store.line(1, since, 400);
+    expect([line[0], line.at(-1)]).toEqual([range[0], range.at(-1)]);
+    expect(line).toEqual(range.filter((p) => line.some((one) => one.at.getTime() === p.at.getTime())));
+    expect(line.length).toBeLessThanOrEqual(400);
+    // no hole in it either: 1,003 points come down to every third
+    expect(line.length).toBeGreaterThanOrEqual(Math.min(range.length, 330));
   }
   expect([store.firstPoint(1), store.firstPoint(3), store.line(3, 0, 400)]).toEqual([all[0], null, []]);
+  store.close();
+});
+
+// Catches: a January that begins with what the account was worth at 23:05, five minutes later at 23:10, and then at 23:15.
+it('keeps the same moments of the past whenever the worth is read, and always the last of each day', () => {
+  const store = new PracticeStore(':memory:');
+  const [day, five, begin] = [86_400_000, 300_000, Date.UTC(2026, 10, 20)];
+  const point = (i: number) => store.point(1, begin + i * five + (i % 3) * 1_000, { value: a(`${i + 1}`), pnl: a('0') });
+  let last = 0;
+  for (; last < 40 * 288; last++) point(last);
+  const midnight = Date.UTC(2026, 11, 1);
+  const ends = new Set<string>();
+  // a month and everything, read every five minutes for four hours
+  for (let read = 0; read < 48; read++, last++) {
+    point(last);
+    for (const since of [0, begin + last * five - 30 * day]) {
+      const line = store.line(1, since, 400);
+      expect(line.length).toBeLessThanOrEqual(400);
+      const before = line.filter((p) => p.at.getTime() <= midnight).at(-1)!;
+      ends.add(`${before.at.toISOString()} ${before.value}`);
+    }
+  }
+  expect([...ends]).toEqual([`2026-12-01T00:00:00.000Z ${a('3169')}`]);
   store.close();
 });

@@ -190,9 +190,10 @@ function readComposeStack(marker, services) {
       }
       process.stdout.write(JSON.stringify(out));
     })();`;
+  // Decoupled from svc-p2p so compose ownership probes stay on a staying service (project-state decision PR #5314).
   const input = {
-    pkg: path.join(repo, 'services', 'svc-p2p', 'package.json'),
-    db: `postgres://svc_p2p:svc_p2p@127.0.0.1:${marker.ports.postgres}/${marker.database.name}`,
+    pkg: path.join(repo, 'services', 'svc-identity', 'package.json'),
+    db: `postgres://svc_identity:svc_identity@127.0.0.1:${marker.ports.postgres}/${marker.database.name}`,
     services: services.map((name) => [name, marker.ports[name]]),
   };
   const res = spawnSync(process.execPath, ['-e', script], { input: JSON.stringify(input), encoding: 'utf8', timeout: 30_000 });
@@ -216,7 +217,7 @@ function runComposeSql(db, sql) {
         process.stdout.write(JSON.stringify(rows.map((r) => r.map((v) => (v === null ? '' : String(v))))));
       } finally { await sql.end({ timeout: 2 }); }
     })().catch((err) => { process.stderr.write(String(err?.code ?? err?.message ?? err)); process.exit(1); });`;
-  const input = { pkg: path.join(repo, 'services', 'svc-p2p', 'package.json'), db, sql };
+  const input = { pkg: path.join(repo, 'services', 'svc-identity', 'package.json'), db, sql };
   const res = spawnSync(process.execPath, ['-e', script], { input: JSON.stringify(input), encoding: 'utf8', timeout: 30_000 });
   if (res.status !== 0) throw new Error(`compose database read failed: ${(res.stderr || res.error?.message || 'no answer').slice(0, 300)}`);
   return JSON.parse(res.stdout);

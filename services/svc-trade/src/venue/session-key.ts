@@ -19,6 +19,7 @@ const baseName = (name: string) => name.replace(/ valid_until \d+$/, '').trim();
 const isSessionName = (name: string) => SESSION_KEY_NAMES.includes(name);
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
+const SESSION_KEY_COMMON_PREFIX = SESSION_KEY_PREFIX.slice(0, -1);
 
 export type SessionKeyState = 'awaiting_signature' | 'approving' | 'live' | 'expired' | 'ended' | 'replaced' | 'refused';
 
@@ -98,6 +99,51 @@ interface Parsed {
   readonly agentName: string;
 }
 
+interface SessionViewContext {
+  readonly all: readonly Parsed[];
+  readonly ends: ReadonlyMap<string, StoredVenueAction>;
+  readonly agents: AsOf<readonly UserVenueAgent[]>;
+  readonly listed: ReadonlyMap<string, UserVenueAgent>;
+}
+
+function parseSessionRows(
+  rows: readonly StoredVenueAction[],
+  match: { readonly approvePrefix: string; readonly endPrefix: string; readonly owner: string },
+): { readonly every: Parsed[]; readonly all: Parsed[]; readonly ends: Map<string, StoredVenueAction> } {
+  const every: Parsed[] = [];
+  const ends = new Map<string, StoredVenueAction>();
+  for (const row of rows) {
+    if (row.businessKey.startsWith(match.endPrefix)) {
+      ends.set(row.businessKey.slice(match.endPrefix.length), row);
+      continue;
+    }
+    if (!row.businessKey.startsWith(match.approvePrefix)) continue;
+    const intent = row.prepared.intent;
+    if (intent.kind !== 'approve_agent') continue;
+    const m = /^(.+)\.(\d+)$/.exec(row.businessKey.slice(match.approvePrefix.length));
+    const sid = m?.[1];
+    const nText = m?.[2];
+    if (sid === undefined || nText === undefined) continue;
+    every.push({
+      row,
+      owner: row.prepared.account.owner.toLowerCase(),
+      sid,
+      n: Number(nText),
+      agentAddress: intent.agentAddress.toLowerCase(),
+      validUntil: intent.validUntil,
+      agentName: intent.agentName,
+    });
+  }
+  every.sort(
+    (a, b) =>
+      a.row.prepared.preparedAt.getTime() - b.row.prepared.preparedAt.getTime() ||
+      (a.sid < b.sid ? -1 : a.sid > b.sid ? 1 : 0) ||
+      a.n - b.n,
+  );
+  const all = every.filter((p) => p.owner === match.owner);
+  return { every, all, ends };
+}
+
 const sameAddress = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 function sessionPlaces(venue: Pick<UserVenueDescriptor, 'namedAgentsOnMain'>, agents: AsOf<readonly UserVenueAgent[]>): SessionPlaces {
@@ -147,33 +193,6 @@ export class SessionKeys {
     return `${end ? SESSION_KEY_END_PREFIX : SESSION_KEY_PREFIX}${principal.userId}:${venueId}:`;
   }
 
-  private async approvals(principal: Principal, venueId: string): Promise<Parsed[]> {
-    const prefix = this.prefix(principal, venueId);
-    const rows = await this.deps.store.listByPrefix(principal.userId, prefix);
-    const out: Parsed[] = [];
-    for (const row of rows) {
-      const intent = row.prepared.intent;
-      if (intent.kind !== 'approve_agent') continue;
-      const m = /^(.+)\.(\d+)$/.exec(row.businessKey.slice(prefix.length));
-      if (!m) continue;
-      out.push({
-        row,
-        owner: row.prepared.account.owner.toLowerCase(),
-        sid: m[1]!,
-        n: Number(m[2]),
-        agentAddress: intent.agentAddress.toLowerCase(),
-        validUntil: intent.validUntil,
-        agentName: intent.agentName,
-      });
-    }
-    return out.sort(
-      (a, b) =>
-        a.row.prepared.preparedAt.getTime() - b.row.prepared.preparedAt.getTime() ||
-        (a.sid < b.sid ? -1 : a.sid > b.sid ? 1 : 0) ||
-        a.n - b.n,
-    );
-  }
-
   private latestOf(all: readonly Parsed[], sid: string): Parsed | null {
     let latest: Parsed | null = null;
     for (const p of all) if (p.sid === sid && (!latest || p.n > latest.n)) latest = p;
@@ -185,13 +204,7 @@ export class SessionKeys {
     return listed.has(p.agentAddress) || (answer?.definite === true && answer.accepted);
   }
 
-  private view(
-    p: Parsed,
-    all: readonly Parsed[],
-    ends: ReadonlyMap<string, StoredVenueAction>,
-    agents: AsOf<readonly UserVenueAgent[]>,
-  ): SessionKeyView {
-    const listed = new Map(agents.value.map((a) => [a.address.toLowerCase(), a]));
+  private view(p: Parsed, { all, ends, agents, listed }: SessionViewContext): SessionKeyView {
     const onVenue = listed.get(p.agentAddress) ?? null;
     const sessionId = `${p.sid}.${p.n}`;
     const tail = p.row.businessKey.slice(SESSION_KEY_PREFIX.length);
@@ -267,50 +280,61 @@ export class SessionKeys {
     return { name: oldest.name, replaces };
   }
 
-  private async read(principal: Principal, ownerAddress: string) {
+  private async read(principal: Principal, ask: { readonly owner: string; readonly sid: string; readonly includeLive: boolean }) {
     const venue = await this.deps.door.venue();
-    const account = await this.deps.door.account(ownerAddress);
+    const account = await this.deps.door.account(ask.owner);
+    const approvePrefix = this.prefix(principal, venue.venue.id);
     const endPrefix = this.prefix(principal, venue.venue.id, true);
-    const [every, endRows, agents, live] = await Promise.all([
-      this.approvals(principal, venue.venue.id),
-      this.deps.store.listByPrefix(principal.userId, endPrefix),
-      venue.agents(account),
-      this.deps.liveSignIns(principal.userId),
+    let livePromise: Promise<ReadonlySet<string> | 'unknown'> | null = null;
+    const rowsPromise = this.deps.store.listByPrefix(principal.userId, SESSION_KEY_COMMON_PREFIX).then((rows) => {
+      const parsed = parseSessionRows(rows, { approvePrefix, endPrefix, owner: account.owner });
+      if (ask.includeLive && parsed.all.some((p) => p.sid !== ask.sid)) {
+        livePromise = this.deps.liveSignIns(principal.userId);
+        livePromise.catch(() => undefined);
+      }
+      return parsed;
+    });
+    const [{ every, all, ends }, agents] = await Promise.all([rowsPromise, venue.agents(account)]);
+    const listed = new Map(agents.value.map((a) => [a.address.toLowerCase(), a]));
+    const needsLive = ask.includeLive && all.some((p) => p.sid !== ask.sid && listed.has(p.agentAddress));
+    const pendingLanded = all.filter((p) => p.row.signature && !p.row.lastOutcome?.definite && listed.has(p.agentAddress));
+    const unknownLive: ReadonlySet<string> | 'unknown' = 'unknown';
+    const [live] = await Promise.all([
+      needsLive ? (livePromise ?? this.deps.liveSignIns(principal.userId)) : Promise.resolve(unknownLive),
+      Promise.all(
+        pendingLanded.map(async (p) => {
+          const landed: VenueSubmitOutcome = { definite: true, accepted: true, venueRef: null, order: null, asOf: agents.asOf };
+          p.row = {
+            ...p.row,
+            lastOutcome: await this.deps.store.recordOutcome(principal.userId, p.row.businessKey, landed, this.deps.now()),
+          };
+        }),
+      ),
     ]);
-    const ends = new Map(endRows.map((row) => [row.businessKey.slice(endPrefix.length), row]));
-    const all = every.filter((p) => p.owner === account.owner);
-    const listedNow = new Set(agents.value.map((a) => a.address.toLowerCase()));
-    for (const p of all) {
-      if (!p.row.signature || p.row.lastOutcome?.definite || !listedNow.has(p.agentAddress)) continue;
-      const landed: VenueSubmitOutcome = { definite: true, accepted: true, venueRef: null, order: null, asOf: agents.asOf };
-      p.row = { ...p.row, lastOutcome: await this.deps.store.recordOutcome(principal.userId, p.row.businessKey, landed, this.deps.now()) };
-    }
-    return { venue, account, all, every, ends, agents, live };
+    return { venue, account, all, every, ends, agents, listed, live };
   }
 
-  private runningOrLatest(
-    sid: string,
-    { all, ends, agents }: Pick<Awaited<ReturnType<SessionKeys['read']>>, 'all' | 'ends' | 'agents'>,
-  ): SessionKeyView | null {
-    const latest = this.latestOf(all, sid);
+  private runningOrLatest(sid: string, ctx: SessionViewContext): SessionKeyView | null {
+    const latest = this.latestOf(ctx.all, sid);
     if (!latest) return null;
-    const shown = this.view(latest, all, ends, agents);
+    const shown = this.view(latest, ctx);
     if (shown.state !== 'awaiting_signature') return shown;
-    const running = all.filter((p) => p.sid === sid).map((p) => this.view(p, all, ends, agents));
+    const running = ctx.all.filter((p) => p.sid === sid).map((p) => this.view(p, ctx));
     return running.findLast((one) => one.state === 'live') ?? shown;
   }
 
   async status(principal: Principal, owner: string): Promise<SessionStatus> {
     const sid = this.sid(principal);
-    const { venue, account, all, ends, agents, live } = await this.read(principal, owner);
+    const { venue, account, all, ends, agents, listed, live } = await this.read(principal, { owner, sid, includeLive: true });
+    const ctx: SessionViewContext = { all, ends, agents, listed };
     const places = sessionPlaces(venue.venue, agents);
     return {
       venueId: venue.venue.id,
       owner: account.owner,
-      current: this.runningOrLatest(sid, { all, ends, agents }),
+      current: this.runningOrLatest(sid, ctx),
       elsewhere: all
-        .filter((p) => p.sid !== sid)
-        .map((p) => ({ p, shown: this.view(p, all, ends, agents) }))
+        .filter((p) => p.sid !== sid && listed.has(p.agentAddress))
+        .map((p) => ({ p, shown: this.view(p, ctx) }))
         .filter(({ shown }) => shown.state === 'live')
         .map(({ p, shown }) => ({
           sessionId: shown.sessionId,
@@ -346,12 +370,13 @@ export class SessionKeys {
     if (!ADDRESS_RE.test(address)) {
       throw new UserVenueDoorError('agentAddress must be the session key’s address (0x and 40 hex)', 'trade.venue_request_invalid', 400);
     }
-    const { venue, account, all, every, ends, agents, live } = await this.read(principal, owner);
+    const { venue, account, all, every, ends, agents, listed, live } = await this.read(principal, { owner, sid, includeLive: true });
     if (sameAddress(address, account.owner)) {
       throw new UserVenueDoorError('the owner wallet cannot be its own session key', 'trade.venue_request_invalid', 400);
     }
+    const ctx: SessionViewContext = { all, ends, agents, listed };
     const latest = this.latestOf(all, sid);
-    const latestView = latest ? this.view(latest, all, ends, agents) : null;
+    const latestView = latest ? this.view(latest, ctx) : null;
     const signer = { role: 'owner' as const, address: account.owner };
     const again = (p: Parsed) =>
       this.deps.door.prepare(
@@ -413,12 +438,11 @@ export class SessionKeys {
   /** Ends this sign-in's key, or with `sessionId` the one another sign-in of the same person started for this wallet. The wallet signs either. */
   async end(principal: Principal, owner: string, sessionId?: string): Promise<PreparedAnswer & { sessionId: string }> {
     const sid = this.sid(principal);
-    const { account, all, ends, agents } = await this.read(principal, owner);
+    const { account, all, ends, agents, listed } = await this.read(principal, { owner, sid, includeLive: false });
     const status = { owner: account.owner };
-    const listed = new Set(agents.value.map((a) => a.address.toLowerCase()));
     const meant = (p: Parsed) => (sessionId === undefined ? p.sid === sid : `${p.sid}.${p.n}` === sessionId);
     const mine = all.filter((p) => meant(p) && listed.has(p.agentAddress)).sort((a, b) => b.n - a.n)[0];
-    const current = mine ? this.view(mine, all, ends, agents) : null;
+    const current = mine ? this.view(mine, { all, ends, agents, listed }) : null;
     if (!current || !current.onVenue) {
       throw new UserVenueDoorError(
         `${sessionId === undefined ? 'this sign-in' : 'that sign-in'} has no trading session on the venue to end`,

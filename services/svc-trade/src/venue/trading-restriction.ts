@@ -1,3 +1,4 @@
+import type { KycCapabilityState } from '@intafaced/contracts/identity-kyc-capabilities';
 import { IDENTITY_TRADING_RESTRICTION } from '@intafaced/contracts/identity-trading-restriction-procedures';
 import { callHttpRecord } from '@intafaced/contracts/procedure-http';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
@@ -9,6 +10,8 @@ export interface IdentityOrderGates {
   readonly selfFrozen: boolean;
   readonly emailProof: 'accepted' | 'missing';
   readonly rankFeeDiscountBps?: number;
+  /** Absent when an older identity service answered; callers must fall back to kyc.gates.read and never treat missing as active. */
+  readonly tradeCrypto?: KycCapabilityState;
 }
 
 export interface TradingRestrictionRead {
@@ -61,6 +64,7 @@ export function createIdentityTradingRestrictionRead(options: {
         selfFrozen: reply.selfFrozen,
         emailProof: reply.emailProof,
         ...(reply.rankFeeDiscountBps !== undefined ? { rankFeeDiscountBps: reply.rankFeeDiscountBps } : {}),
+        ...(reply.tradeCrypto !== undefined ? { tradeCrypto: reply.tradeCrypto } : {}),
       };
     },
   };
@@ -71,15 +75,18 @@ export class MemoryTradingRestrictionRead implements TradingRestrictionRead {
   readonly selfFrozenUsers = new Set<string>();
   readonly unprovedUsers = new Set<string>();
   readonly rankFeeDiscountBps = new Map<string, number>();
+  readonly tradeCryptoStates = new Map<string, KycCapabilityState>();
   down = false;
   async read(userId: string): Promise<IdentityOrderGates> {
     if (this.down) throw new TradingRestrictionUnavailable('TEST: identity down');
     const discount = this.rankFeeDiscountBps.get(userId);
+    const tradeCrypto = this.tradeCryptoStates.get(userId);
     return {
       restricted: this.restrictedUsers.has(userId),
       selfFrozen: this.selfFrozenUsers.has(userId),
       emailProof: this.unprovedUsers.has(userId) ? 'missing' : 'accepted',
       ...(discount !== undefined ? { rankFeeDiscountBps: discount } : {}),
+      ...(tradeCrypto !== undefined ? { tradeCrypto } : {}),
     };
   }
 }

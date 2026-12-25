@@ -16,6 +16,7 @@ import {
   ScreeningMoneyPostureError,
   UNSET_SCREENING_LIST,
   consultScreeningList,
+  envScreeningList,
   evaluateScreeningMoneyPosture,
   ownerListSatisfiesMoneyPosture,
   parseScreeningList,
@@ -106,5 +107,78 @@ describe('money posture — empty and fixtures never read as screened clean (D26
     expect(posture.code).toBe(SCREENING_REFUSE_FIXTURE);
     expect(posture.readsAsScreenedClean).toBe(false);
     expect(ownerListSatisfiesMoneyPosture(POPULATED)).toBe(false);
+  });
+
+  // Catches: stale screeningMoneyGrade/provenance cache hiding a mutated non-frozen list's fixture marker, or envScreeningList returning a mutable list; types, schemas, lint and existing tests only grade freshly parsed lists once.
+  it('freezes envScreeningList for grade caching while always recomputing mutable or half-frozen lists', () => {
+    const envList = envScreeningList({
+      APP_ENV: 'prod',
+      INTAFACED_SANCTIONS_REGIONS: 'AA:counsel record',
+      INTAFACED_SANCTIONS_LIST_SOURCE: 'counsel-memo-1',
+    });
+    expect(Object.isFrozen(envList)).toBe(true);
+    expect(Object.isFrozen(envList.regions)).toBe(true);
+    expect(envList.regions).toHaveLength(1);
+    expect(Object.isFrozen(envList.regions[0])).toBe(true);
+    expect(screeningMoneyGrade(envList)).toBe('counsel');
+    expect(screeningMoneyGrade(envList)).toBe('counsel');
+    const firstAccess = checkAccess({
+      module: 'dex',
+      plane: 'protocol',
+      region: 'DE',
+      kycTier: 'none',
+      screening: envList,
+      screeningFailClosed: true,
+    });
+    const secondAccess = checkAccess({
+      module: 'dex',
+      plane: 'protocol',
+      region: 'DE',
+      kycTier: 'none',
+      screening: envList,
+      screeningFailClosed: true,
+    });
+    expect(firstAccess.allowed).toBe(true);
+    expect(secondAccess.screening).toBe(firstAccess.screening);
+
+    const mutableRegion = { region: 'AA', reason: 'counsel record', source: 'counsel-memo-1', authority: 'screening' as const };
+    const mutableList = {
+      regions: [mutableRegion],
+      declaration: 'listed' as const,
+      configured: true,
+      source: 'counsel-memo-1',
+    };
+    expect(screeningMoneyGrade(mutableList)).toBe('counsel');
+    expect(
+      checkAccess({ module: 'dex', plane: 'protocol', region: 'DE', kycTier: 'none', screening: mutableList, screeningFailClosed: true })
+        .allowed,
+    ).toBe(true);
+    mutableRegion.reason = 'placeholder';
+    expect(screeningMoneyGrade(mutableList)).toBe('fixture');
+    expect(
+      checkAccess({ module: 'dex', plane: 'protocol', region: 'DE', kycTier: 'none', screening: mutableList, screeningFailClosed: true })
+        .code,
+    ).toBe(SCREENING_REFUSE_FIXTURE);
+
+    const halfFrozenRegion = { region: 'AA', reason: 'counsel record', source: 'counsel-memo-1', authority: 'screening' as const };
+    const halfFrozenList = Object.freeze({
+      regions: Object.freeze([halfFrozenRegion]),
+      declaration: 'listed' as const,
+      configured: true,
+      source: 'counsel-memo-1',
+    });
+    expect(screeningMoneyGrade(halfFrozenList)).toBe('counsel');
+    halfFrozenRegion.reason = 'placeholder';
+    expect(screeningMoneyGrade(halfFrozenList)).toBe('fixture');
+    expect(
+      checkAccess({
+        module: 'dex',
+        plane: 'protocol',
+        region: 'DE',
+        kycTier: 'none',
+        screening: halfFrozenList,
+        screeningFailClosed: true,
+      }).code,
+    ).toBe(SCREENING_REFUSE_FIXTURE);
   });
 });

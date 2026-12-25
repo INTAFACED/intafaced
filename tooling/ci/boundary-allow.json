@@ -110,11 +110,6 @@
       "rule": "R-reader",
       "file": "tooling/ci/boundary-scan.test.mjs",
       "reason": "the planted faults of the rule itself"
-    },
-    {
-      "rule": "R-reader",
-      "file": "apps/customer/src/app/beta-nav.test.ts",
-      "reason": "names the folder to skip it: a test, so it ships nowhere, and it loads nothing from there"
     }
   ]
 }

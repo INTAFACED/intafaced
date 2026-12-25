@@ -1,6 +1,4 @@
-pub mod account_details;
 pub mod closure;
-pub mod deposits;
 pub mod ledger;
 pub mod recovery;
 pub mod wire;
@@ -18,8 +16,6 @@ use crate::door::{Ctx, Slice};
 use crate::errors::to_trpc;
 
 pub struct Wiring {
-    pub account_details: account_details::Wiring,
-    pub deposits: deposits::Wiring,
     pub recovery: recovery::Wiring,
     pub closure: closure::Wiring,
 }
@@ -27,8 +23,6 @@ pub struct Wiring {
 impl Wiring {
     pub fn from_env(env: &BTreeMap<String, String>) -> Result<Wiring, String> {
         Ok(Wiring {
-            account_details: account_details::Wiring::from_env(env)?,
-            deposits: deposits::Wiring::from_env(env),
             recovery: recovery::Wiring::from_env(env)?,
             closure: closure::Wiring::from_env(env)?,
         })
@@ -37,7 +31,6 @@ impl Wiring {
 
 pub struct Deps<'a> {
     pub store: &'a Store,
-    pub partner: &'a crate::partner::router::Wiring,
     pub wiring: &'a Wiring,
     pub now: Instant,
 }
@@ -50,9 +43,7 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcEr
     if ctx.call.slice != Slice::PartnerAccount {
         return None;
     }
-    let out = account_details::answer(d, ctx)
-        .or_else(|| deposits::answer(d, ctx))
-        .or_else(|| recovery::answer(d, ctx))?;
+    let out = recovery::answer(d, ctx)?;
     Some(out.map(Some).map_err(|r| to_trpc(r, fresh_reference)))
 }
 

@@ -408,7 +408,7 @@ const useTimes = (): Times => useContext(HouseIs).times!,
 /** A few words that belong to the moment of the line, as one text. Null as long as it stands at now. */
 export function useAt(of: (t: Times) => string | null): string | null {
   const t = useContext(HouseIs).times,
-    read = (): string | null => (!t || t.at.is === 'now' ? null : of(t));
+    read = (): string | null => (!t || t.line.moment.is === 'now' || t.at.is === 'now' || (t.at.is === 'if' && t.at.typed) ? null : of(t));
   return useSyncExternalStore(t?.watch ?? never, read, read);
 }
 /** One figure. At another moment than now it says what was, or what would be. */

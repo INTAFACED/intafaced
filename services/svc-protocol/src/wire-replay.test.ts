@@ -16,7 +16,6 @@ import { createProtocolRouter } from './router.js';
 import { representationFromSetting } from './representation/representation.js';
 import { PostgresRepresentationStore } from './representation/representation.pg.js';
 import { walletSessionFromSetting } from './address-book/session.js';
-import { PostgresAddressBookStore } from './address-book/book.pg.js';
 import { venueConnectionTtlFromSetting, walletSanctionsFromSetting } from './venue-wallet/connection.js';
 import { PostgresVenueConnectionStore } from './venue-wallet/connection.pg.js';
 import { embeddedWalletFromSetting } from './embedded-wallet/provider.js';
@@ -109,12 +108,6 @@ export function createReplayProtocolRouter() {
         ? { usdTokens: env.PROTOCOL_PRICE_USD_TOKENS, minReserveUsd: env.PROTOCOL_PRICE_MIN_RESERVE_USD }
         : null,
     representation: { store: new PostgresRepresentationStore(sql), setting: () => representationSetting },
-    addressBook: {
-      store: new PostgresAddressBookStore(sql),
-      session: () => walletSessionSetting,
-      maxContacts: () => env.PROTOCOL_ADDRESS_BOOK_MAX_CONTACTS,
-      maxGroups: () => env.PROTOCOL_WALLET_GROUPS_MAX,
-    },
     venueWallet: {
       store: new PostgresVenueConnectionStore(sql),
       session: () => walletSessionSetting,
@@ -336,15 +329,9 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = 'c12b875a2de4c0067bb71da1648e7ad44ff3a71d50a5ea262a9ce6fb2eee011e';
-const EXPECTED_INPUTS_SHA256 = '388fe4627e17c90ff36d5a930ba38ce9c07eef2a8f8962b5398f57ffca5c9bdb';
+const EXPECTED_CALLERS_SHA256 = 'a61cdc0552fcb5b5e49b535f76ed544ec62d6591e2a9d99ca2f4cc2f2ba7abfd';
+const EXPECTED_INPUTS_SHA256 = '8ddbc568161772dc227ffb95f9896f18cec2c133a3a529c3e56aee50bff6e520';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
-  'addressBook.addContact': 'f382d24fcfec2f8f5b5b3e7cb652400d6eaab4d80e7ad0b910764ec88dbfa846',
-  'addressBook.createGroup': 'ac420956bef2f58f52ebda8896f1b3553bfcf7ceb6fb079c8e1d37be536ed276',
-  'addressBook.group': 'd6d05bf30be21909a133b477c2f0da9b1766c5446d0d268f117aa6dc6df167c5',
-  'addressBook.list': 'd4c09e5a21c7efcf16dda3775982fcf9d5fb93f84cc1375b36c8a0710145cb40',
-  'addressBook.removeContact': 'e1677dba953d95ce82c94b2dcc01f5a645a1a1f003ddd1a4114016cd3cd4f37e',
-  'addressBook.removeGroup': '442e82382fcf982823a1079604353a6e66d09d7bd0ba7c3519f853cfb07424c7',
   'amm.pairs': '7c31eb100f7966230e736fc8e284ccbbb402d142b7629a3e8bd4988269c65e60',
   buildSessionGrant: '0b1641097fea5ffe5cb64daae37d83320053f57b1eef4fb195c464b781e8f36b',
   buildSessionRevoke: 'ab5edd7be1a39b2ea5caf5ac676e78fa3067dfd5e34ee85e506757bd77286b73',
@@ -389,8 +376,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'venueWallet.screen': 'cc6f92b3f7770fba0645a7b93da328549c0e17764d9c711fad1b61eb0118e3d2',
   'venueWallet.status': '2403b06f7a192a473224f88e973dd80a1cf36c2da30fcf86370f4832f19ce19d',
   'venueWallet.walletsOf': '614778dd6e99a5dd50225a031ffdea936919392066d7fc26855ccbc6386ceada',
-  'walletSession.challenge': '14fea133105a5f12dd01248f81f7dfda7d1e6f321fb81d3da4e688e2982f9431',
-  'walletSession.open': '2aba90dbe8b3c9e978ca91fd0c76f40791a09d23891f7993a7adaa178fc59965',
 };
 
 describe('the wire replay: svc-protocol answers every protocol call as recorded', () => {

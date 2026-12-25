@@ -1,4 +1,5 @@
 import type { ApiResult } from '../../../shared/api';
+import { readNoAnswer } from './words';
 
 /** An answer takes a fifth of a second. After this long without one, the question is asked once more beside the first. */
 const LATE_MS = 2_500;
@@ -7,7 +8,7 @@ const AGAIN_MS = 400;
 
 type Answer = ApiResult<unknown>;
 /** The service gave no answer that says anything. A refusal says something, and asking again would only hear it again. */
-const silent = (answer: Answer): boolean => !answer.ok && (answer.reason === 'unreachable' || answer.reason === 'invalid_response');
+const silent = (answer: Answer): boolean => readNoAnswer(answer) || (!answer.ok && answer.reason === 'invalid_response');
 
 /**
  * Asks at most twice, and the first answer that says something counts. While a new version of a service starts, a question to the old one hangs until its

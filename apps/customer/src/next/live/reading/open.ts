@@ -4,6 +4,7 @@
  */
 import { add, dec, ratio, SCALE, str, sub, times, ZERO, type Scaled } from '../../../data/decimal';
 import { coverOf } from '../../base/cover';
+import { isWithout } from '../../base/fired';
 import { ifMoved, type Coin } from '../../base/if-moved';
 import type { Dec, Holding, MarketId, Plug, Position } from '../../plug';
 import type { Figure, Finding } from '../../plug/reading';
@@ -128,10 +129,10 @@ const heldOf = (coins: readonly Holding[] | null, asset: string) =>
 /** From here on one sentence about one trade says too little about all of them. */
 const MANY = 10;
 function noStop({ trades, coins, whatIf, borrowed }: Open, said: Said | null): Finding | null {
-  // while one can't be read, nobody can say how many have none
-  if (trades.some((one) => one.stop === null && (one.guardsRead ?? 'unknown') === 'unknown')) return null;
+  // while any trade without a stop wasn't freshly read, nobody can say how many have none
+  if (trades.some((one) => one.stop === null && one.guardsRead !== 'known')) return null;
   // a stop that fired and still sells is another sentence than none
-  const none = trades.filter((one) => one.stop === null && !one.fired);
+  const none = trades.filter(isWithout);
   // a short on a coin they own is there because of the coin: what a move does to both is another sentence
   const alone = none.filter((one) => one.side === 'long' || worth(heldOf(coins, coinOf(one.market))) * 2n < (dec(one.value) ?? ZERO));
   const largest = (of: readonly Position[]) =>

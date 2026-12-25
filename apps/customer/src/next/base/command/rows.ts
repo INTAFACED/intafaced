@@ -15,7 +15,7 @@ import { price, size } from '../format.ts';
 import { ADDRESS, fill, plainly, soundsLikeATrade, usedIn, USING, wordProblem, blanksOf } from './lines.ts';
 import { type Shelf, callsOf, label, shelf } from './markets.ts';
 import { BEGUN, EXACT, GAPPED, INSIDE, type Names, type Tier, WORDS, fits, namedOnce, plain, typedOf } from './match.ts';
-import type { Mine, Word } from './mine.ts';
+import { isPersonalWord, type Mine, type Word } from './mine.ts';
 import { numbersIn } from './numbers.ts';
 import { typedRow } from './typed.ts';
 import { amountOf, describe, meaning } from './words.ts';
@@ -413,11 +413,13 @@ export function askWord(s: Wording, word: string, line0: string): Ask {
       const { line: shape, first } = blanksOf(l, isMarket);
       if (!l || (!/\{\w+\}/.test(shape) && !soundsLikeATrade(shape) && !s.isRow(l, names)))
         return { field: 'line', words: 'Write it as you would type it.' };
-      const was = s.mine.word(w);
+      const was = s.mine.word(w),
+        next: Word = { word: w, line: shape, first: { ...(was && 'first' in was ? was.first : {}), ...first } };
+      if (isPersonalWord(next)) return { field: 'line', words: 'Keys, recovery phrases and personal details can’t be saved.' };
       return {
         to: 'stay',
         said: `Saved. Type “${w}”${/\{market\}/.test(shape) ? `, or “${w} eth”` : ''}.`,
-        run: () => s.mine.keep({ word: w, line: shape, first: { ...(was && 'first' in was ? was.first : {}), ...first } }),
+        run: () => s.mine.keep(next),
       };
     },
   };
@@ -432,7 +434,10 @@ function askAlias(s: Seen, r: Row): Ask {
       const wrong =
         wordProblem(w, (t) => names.own.has(t)) ??
         (s.mine.word(w) && s.mine.wordFor(r.id) !== w ? `“${w}” is already one of your words.` : null);
-      return wrong ? { field: 'word', words: wrong } : { to: 'stay', run: () => s.mine.keep({ word: w, row: r.id, title: r.title }) };
+      if (wrong) return { field: 'word', words: wrong };
+      const next: Word = { word: w, row: r.id, title: r.title };
+      if (isPersonalWord(next)) return { field: 'word', words: 'Personal details can’t be saved.' };
+      return { to: 'stay', run: () => s.mine.keep(next) };
     },
   };
 }

@@ -1,32 +1,27 @@
 import { randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { signUp } from './desk.mjs';
-import { api, journeyState, restartService, signOutBrowser } from './stack.mjs';
+import { signUpViaApi } from './desk.mjs';
+import { journeyState, restartService } from './stack.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { testDeposit, testVenue, venueForThisFile } from './venue.mjs';
 import { signedOnVenue, venueNow } from './venue-door.mjs';
 
 const AS_HYPERLIQUID = { tradesSignedBy: 'session_key', exitsWithEntry: true, cancelsPerAction: 20 };
 export const START = '1000';
-export function nextVenue(name) {
+export function nextVenue(name, { secondUser = false } = {}) {
   const run = journeyState(`next-${name}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 
   test.describe.configure({ mode: 'default' });
   venueForThisFile(test);
-  /** TEST setup: two people. */
-  test.beforeAll(async ({ browser }) => {
+  /** TEST setup: one person (plus a second when `secondUser` is requested), created through Edge's real identity API. */
+  test.beforeAll(async () => {
     test.setTimeout(300_000);
-    if (!(process.env.JOURNEY_RUN_ID && run.read().listed)) {
-      const page = await browser.newPage();
-      try {
-        const listed = await signUp(page, 'nextyes', { landing: '/verification' });
-        await signOutBrowser(page.context());
-        const other = await signUp(page, 'nextno', { landing: '/verification' });
-        run.reset({ listed: { ...listed, userId: (await api(listed)).userId }, other });
-      } finally {
-        await page.close();
-      }
+    const saved = run.read();
+    if (!(process.env.JOURNEY_RUN_ID && saved.listed && (!secondUser || saved.other))) {
+      const listed = await signUpViaApi('nextyes');
+      const other = secondUser ? await signUpViaApi('nextno') : undefined;
+      run.reset(other ? { listed, other } : { listed });
     }
     expect((await testVenue('/test/switches', AS_HYPERLIQUID)).body).toMatchObject(AS_HYPERLIQUID);
     for (const symbol of ['BTC-PERP', 'ETH-PERP'])

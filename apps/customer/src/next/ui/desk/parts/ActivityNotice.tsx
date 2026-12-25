@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react';
+import { still } from '../../../base/known';
 import type { Live } from '../../../plug';
 import type { Alerts } from '../../../plug/markets.ts';
 import { base, price, useFeed, usePlug, useShell } from '../core';
 import { useTicketOptions, chime } from './Preferences';
 
-const NOALERTS: Live<Pick<Alerts, 'list'>> = { read: () => ({ is: 'known', value: { list: [] }, at: 0 }), watch: () => () => {} };
+const NOALERTS: Live<Pick<Alerts, 'list'>> = still({ is: 'known', value: { list: [] }, at: 0 });
 /** The sound of a fill, an alert that rang, and what went wrong. What closed and what happened while nobody looked stands over the positions (`after/`). */
 export function ActivityNotice() {
   const p = usePlug(),

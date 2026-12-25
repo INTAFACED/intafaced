@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { assetIdSchema } from './asset-id.js';
 
 const isoDate = z.string().datetime({ offset: true });
 
@@ -125,18 +124,3 @@ export const trustedDevicesSchema = z.object({
 export const trustedDeviceRemovedSchema = z.object({ removed: z.boolean(), sessionsEnded: z.number().int().nonnegative() });
 export const trustedDeviceApprovedSchema = z.object({ approved: z.literal(true) });
 export const signInConfirmedSchema = z.object({ confirmed: z.number().int().nonnegative() });
-
-const membershipTierSchema = z
-  .object({
-    id: z.string(),
-    name: z.string(),
-    price: z.string(),
-    assetId: assetIdSchema,
-    periodDays: z.number().int(),
-    perks: z.array(z.string()),
-  })
-  .strict();
-export const membershipOfferSchema = z.union([
-  z.object({ offered: z.literal(false), code: z.literal('identity.membership_not_offered') }).strict(),
-  z.object({ offered: z.literal(true), tiers: z.array(membershipTierSchema), current: z.null() }).strict(),
-]);

@@ -10,6 +10,7 @@ import { atStop } from '../../base/exits.ts';
 import type { Candle, MarketId, Plug, Position, Side } from '../../plug.ts';
 import { useLive } from '../../base/use-live.ts';
 import { Face, cash, many, pct, priced, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
+import { costs, makes } from '../columns/cents.ts';
 import { idOf } from '../columns/trail.ts';
 import { reached } from '../desk/chart/noise.ts';
 import { amount, showLine, riskDollars } from './entry.ts';
@@ -184,10 +185,10 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
             Size<b>{read?.size ? many(read.size, 9) + ' ' + coin : '–'}</b>
           </span>
           <span>
-            Stop · worst entry<b className={tone(atStop(read))}>{cash(atStop(read), true)}</b>
+            Stop · worst entry<b className={tone(atStop(read))}>{makes(atStop(read))}</b>
           </span>
           <span>
-            Fee<b>{cash(read?.fee)}</b>
+            Fee<b>{costs(read?.fee)}</b>
           </span>
         </div>
         <p>
@@ -308,12 +309,12 @@ export function Stop({ source, trade, phone, updating }: { source: Plug; trade: 
             {scenario?.change !== undefined ? (
               <div className="ft-row">
                 <span>From now · before fees</span>
-                <b className={tone(scenario.change)}>{cash(scenario.change, true)}</b>
+                <b className={tone(scenario.change)}>{makes(scenario.change)}</b>
               </div>
             ) : null}
             <div className="ft-row">
               <small>From entry · before fees</small>
-              <span>{cash(result.profit, true)}</span>
+              <span>{makes(result.profit)}</span>
             </div>
           </>
         ) : (

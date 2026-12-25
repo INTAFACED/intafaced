@@ -28,6 +28,7 @@ export class Ghost {
   private y = 0;
   private w = 0;
   private h = 0;
+  private marksH = 0;
   private last = 0;
   private readonly stage: boolean;
   constructor(
@@ -43,7 +44,7 @@ export class Ghost {
   }
 
   /** Its place by the page's own rules, so that the way it comes in doesn't matter. */
-  place(): boolean {
+  place(): 'none' | 'size' | 'full' {
     const el = this.sheet,
       w = el.offsetWidth,
       h = el.offsetHeight;
@@ -57,18 +58,25 @@ export class Ghost {
       x -= w / 2;
       y -= h / 2;
     }
-    if (x === this.x && y === this.y && w === this.w && h === this.h) return false;
+    if (x === this.x && y === this.y && w === this.w && h === this.h) return 'none';
+    const sameAnchor = this.marksH > 0 && x === this.x && y === this.y && w === this.w && h <= this.marksH;
     Object.assign(this, { x, y, w, h });
     const W = Math.ceil((w + 2 * OUT) * Q),
       H = Math.ceil((h + 2 * OUT) * Q);
-    for (const { c } of [this.under, this.marks, this.soft]) {
+    for (const { c } of [this.under, this.soft]) {
       c.width = W;
       c.height = H;
     }
     this.ink.width = Math.ceil(w * Q);
     this.ink.height = Math.ceil(h * Q);
     this.last = 0;
-    return true;
+    if (sameAnchor) return 'size';
+    // Capture tall enough on open so height changes while typing in ⌘K reuse marks without re-walking the DOM.
+    const capH = Math.max(h, Math.min(Math.max(h, innerHeight - y), 640));
+    this.marksH = capH;
+    this.marks.c.width = W;
+    this.marks.c.height = Math.ceil((capH + 2 * OUT) * Q);
+    return 'full';
   }
 
   /** The letters, signs and lines under it, each as a mark of its colour and weight. Asked when the sheet comes and when it has another size. */
@@ -79,7 +87,7 @@ export class Ghost {
     const L = this.x - OUT,
       T = this.y - OUT,
       R = this.x + this.w + OUT,
-      B = this.y + this.h + OUT,
+      B = this.y + Math.max(this.h, this.marksH) + OUT,
       range = document.createRange();
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, c.width, c.height);

@@ -13,7 +13,6 @@ use service_kit::s2s_verify::{BodyBind, ServiceVerifier};
 use service_kit::server::{self, App};
 use service_kit::telemetry::{Logger, Telemetry};
 
-use svc_bank::activity;
 use svc_bank::automations;
 use svc_bank::cards;
 use svc_bank::db::{self, Store};
@@ -307,31 +306,6 @@ fn service_auth(env: &BankEnv) -> Result<ServiceAuth, String> {
     })
 }
 
-fn activity_wiring(env: &BankEnv) -> Result<activity::Wiring, String> {
-    let s2s = s2s_from_env(
-        env.str("S2S_AUTH_MODE").unwrap_or("off"),
-        env.str("S2S_KEYRING"),
-        env.str("S2S_SIGNING_KID"),
-        env.str("S2S_SIGNING_KEY"),
-        "svc-bank",
-    )?;
-    let keyed = match (s2s.signer, s2s.mode) {
-        (Some(signer), Some(mode)) => Some((signer, mode)),
-        _ => None,
-    };
-    let secret = env
-        .str("INTERNAL_SERVICE_SECRET")
-        .unwrap_or_default()
-        .to_owned();
-    let signer = |audience: &str| CallSigner::new("svc-bank", audience, &secret, keyed.clone());
-    let fetch = || -> Box<dyn Fetch> { Box::new(UreqFetch::new()) };
-    activity::wiring(&activity::Build {
-        env,
-        signer: &signer,
-        fetch: &fetch,
-    })
-}
-
 fn earn_settings(env: &BankEnv) -> earn::Settings {
     earn::Settings {
         native_asset_id: env.str("TOKEN_ASSET_ID").unwrap_or("IFC").to_owned(),
@@ -472,14 +446,7 @@ fn automations_wiring(env: &BankEnv) -> Result<automations::Wiring, String> {
     w.auto_invest = automations::auto_invest::Wiring {
         enabled: env.flag("AUTO_INVEST_ENABLED").unwrap_or(true),
     };
-    w.sorter = sorter_wiring(env);
     pay_and_own_moves_wiring(env, w)
-}
-
-fn sorter_wiring(env: &BankEnv) -> automations::sorter::Wiring {
-    automations::sorter::Wiring {
-        min_credit: env.raw.get("BANK_INCOME_SORTER_MIN_CREDIT").cloned(),
-    }
 }
 
 fn pay_and_own_moves_wiring(
@@ -546,7 +513,6 @@ fn door(env: &BankEnv, store: Store, bus: &Arc<JetStream>) -> Result<BankDoor, S
     .with_earn(earn_settings(env))
     .with_cards(cards)
     .with_ramps(ramps_wiring(env)?)
-    .with_activity(activity_wiring(env)?)
     .with_automations(automations_wiring(env)?);
     Ok(door)
 }

@@ -2,6 +2,8 @@
 import { coverOf, shareCovered } from '../../base/cover.ts';
 import { isWithout } from '../../base/fired.ts';
 import { toPixel, add } from '../../base/dec.ts';
+import { percent } from '../../base/format.ts';
+import { shareOf } from '../../base/made.ts';
 import { away, onAway } from '../../base/windows.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Candle, Plug } from '../../plug.ts';
@@ -882,14 +884,15 @@ export class Engine {
       );
     } else {
       const c = held(this.plug.change('1D', 'everything').read()),
-        by = c ? toPixel(add(c.trading, c.coins, c.funding, c.fees)) : null;
+        by = c ? toPixel(add(c.trading, c.coins, c.funding, c.fees)) : null,
+        share = c ? shareOf(c) : null;
       put(p.when, 'Everything you have');
       put(p.total, dollars(n.all));
       put(
         p.change,
         by === null || !c || (Math.abs(by) < 0.005 && !n.positions.size)
           ? ''
-          : `${dollars(by, 2, true)}  ${Number(c.from) ? pct(by / Number(c.from)) : ''} in 24h`,
+          : `${dollars(by, 2, true)}  ${share ? percent(share) : ''} in 24h`,
         tone(by),
       );
       const l = held(this.plug.leaving?.read()),

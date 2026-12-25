@@ -12,6 +12,7 @@ import type { Visit } from './base/house';
 import { holdViewport } from './base/larger-text';
 import { openAgainAt } from './base/open-again';
 import { openSize } from './base/size';
+import { still } from './base/known';
 import { useLive, usePart } from './base/use-live';
 import { openWay, type Way } from './desk-way';
 import { backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, otherDoor, signInAt, visitAt, whereIs } from './places';
@@ -105,8 +106,7 @@ function Leaves({ on, children }: { on: boolean; children: ReactNode }) {
   ) : null;
 }
 
-const NOBODY: Live<boolean> = { read: () => NOT_ASKED, watch: () => () => undefined };
-const NOT_ASKED = { is: 'known', value: false, at: 0 } as const;
+const NOBODY: Live<boolean> = still({ is: 'known', value: false, at: 0 });
 /** Which wallet is theirs can be asked on every page, so the card with that question belongs to none. */
 function Picking({ plug }: { plug: Plug }) {
   const asked = useLive(plug.person?.picking ?? NOBODY);
@@ -121,10 +121,7 @@ const leaveAccount = (): void =>
   void signOut().then(() => {
     if (isOwn(visitAt(location))) openAgainAt(hrefOf({ room: 'home' }));
   });
-const NOTHING_READ: NonNullable<Plug['copy']>['now'] = {
-  read: () => ({ is: 'known', value: { at: 'none' }, at: 0 }),
-  watch: () => () => undefined,
-};
+const NOTHING_READ: NonNullable<Plug['copy']>['now'] = still({ is: 'known', value: { at: 'none' as const }, at: 0 });
 export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const [now, stand] = useState(() => next(visitAt(location), null)),
     atDoor = now.at.room === 'door',

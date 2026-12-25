@@ -2,6 +2,7 @@
 import type { ClientFailure, NodeRead } from '../../../../features/protocol/embedded-wallet/provider-client';
 import { createEmbeddedWalletApi, embeddedWalletClient } from '../../../../features/protocol/plain';
 import { api, made, walletNow } from '../../services';
+import { said } from '../../orders/words';
 import { sign } from '../../wallet';
 import type { Node, Paid, Pay } from './send';
 
@@ -52,5 +53,10 @@ export const pay: Pay = async (call, owner, count) => {
   if (sent.status === 'rejected') return no('next.wallet_rejected', 'You turned it down in your wallet. Nothing left.');
   // a wallet that ran out of time or broke off may still have sent it
   if (sent.status === 'failed' && (sent.reason === 'timeout' || sent.reason === 'wallet_error')) return { is: 'lost' };
-  return no('next.wallet_failed', sent.status === 'failed' ? sent.message : 'Your wallet didn’t send it. Nothing left.');
+  return no(
+    'next.wallet_failed',
+    sent.status === 'failed'
+      ? said(sent.message, 'Your wallet didn’t send it. Nothing left.')
+      : 'Your wallet didn’t send it. Nothing left.',
+  );
 };
