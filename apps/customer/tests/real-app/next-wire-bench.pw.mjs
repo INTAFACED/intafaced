@@ -314,7 +314,7 @@ async function seedActiveAccountOffline(owner, userId) {
           if (res.status !== 200) return 0;
           const body = await res.json();
           const rows = Array.isArray(body?.value) ? body.value : [];
-          return rows.filter((m) => Number.isFinite(Number.parseFloat(m?.mark ?? m?.markPrice ?? m?.last))).length;
+          return rows.filter((m) => typeof m?.symbol === 'string' && m.symbol.length > 0).length;
         } catch {
           return 0;
         }
