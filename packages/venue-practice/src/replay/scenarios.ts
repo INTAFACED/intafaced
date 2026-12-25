@@ -84,7 +84,7 @@ export function buildRecordedScenarios(): readonly ReplayScenarioInternal[] {
   const btcSelloffSize = parseAmount('2.5');
   const btcSelloffEntry = parseAmount('49380');
   const selloffScenario: ReplayScenarioInternal = {
-    id: 'btc-selloff-dec24',
+    id: 'btc-dec24-1815',
     title: '2.5 BTC long · 40× isolated',
     subtitle: '24 Dec 2026, 18:15 UTC · Real BTC & ETH minutes',
     source: 'recorded',
@@ -126,7 +126,7 @@ export function buildRecordedScenarios(): readonly ReplayScenarioInternal[] {
   const ethSqueezeSize = parseAmount('-25');
   const ethSqueezeEntry = parseAmount('1555');
   const squeezeScenario: ReplayScenarioInternal = {
-    id: 'btc-eth-squeeze-dec24',
+    id: 'btc-eth-dec24-2216',
     title: 'BTC & ETH shorts · Cross margin',
     subtitle: '24 Dec 2026, 22:16 UTC · Real BTC & ETH minutes',
     source: 'recorded',

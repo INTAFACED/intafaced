@@ -94,7 +94,7 @@ export function worstWindow(tapes: Tape[], from: number, until: number) {
 }
 
 /**
- * Reconstructs exact position size and average entry at T0 for a coin using Hyperliquid's recorded fill history.
+ * Reconstructs position size and cost at T0. An inferred entry is always flagged.
  * Hyperliquid fills carry `before` (startPosition), so the first fill at or after T0 gives the exact position at T0.
  */
 function reconstructPositionAtT0(args: {
@@ -124,18 +124,25 @@ function reconstructPositionAtT0(args: {
   }
   if (sizeAtT0 === ZERO) return null;
 
-  // Walk fills strictly before T0 to compute exact average entry cost when the opening is within the 2,000-fill window.
+  // Walk fills strictly before T0 when the opening is within public history.
   const beforeFills = coinFills.filter((f) => f.atMs < t0Ms);
   let trackedSize = ZERO;
   let trackedCost = ZERO;
   let openedCleanly = false;
   for (const f of beforeFills) {
-    if (f.before === ZERO) {
-      trackedSize = ZERO;
-      trackedCost = ZERO;
+    const after = add(f.before, signed(f));
+    if (f.before === ZERO || (after !== ZERO && after > ZERO !== f.before > ZERO)) {
+      // A reversal opens the new side at the fill price, even if the old entry is missing.
+      trackedSize = after;
+      trackedCost = mul(after, f.price, 'half-up');
       openedCleanly = true;
+      continue;
     }
     if (!openedCleanly) continue;
+    if (trackedSize !== f.before) {
+      openedCleanly = false;
+      continue;
+    }
     const bought = f.side === 'buy';
     const held = abs(trackedSize);
     const closes = trackedSize !== ZERO && trackedSize > ZERO !== bought ? (compare(held, f.size) <= 0 ? held : f.size) : ZERO;
@@ -155,18 +162,32 @@ function reconstructPositionAtT0(args: {
   if (openedCleanly && trackedSize === sizeAtT0) {
     return { size: sizeAtT0, cost: trackedCost, entryEstimated: false };
   }
-  // If position stayed unchanged from T0 to now and matches current account snapshot, use exact current cost!
-  if (!firstAtOrAfter && currentPos && currentPos.size === sizeAtT0) {
-    return { size: sizeAtT0, cost: sub(currentPos.value, currentPos.profit), entryEstimated: false };
-  }
-  // A reduction before any add reveals the average entry. A reversal only
-  // realizes the old size. Public P&L can be rounded, so flag the inference.
-  const f = firstAtOrAfter;
-  if (f && f.made !== null && f.size > ZERO && (f.side === 'buy') !== sizeAtT0 > ZERO) {
-    const closed = min(abs(sizeAtT0), f.size);
+  // When the opening was clipped, the first reduction reveals the blended basis.
+  // Back out intervening additions at their own fill prices. A reversal only
+  // realizes the old size. Reported profit can be rounded, so flag the inference.
+  let size = sizeAtT0;
+  let addedCost = ZERO;
+  for (const f of coinFills) {
+    if (f.atMs < t0Ms) continue;
+    if (f.before !== size || f.size <= ZERO) return null;
+    if ((f.side === 'buy') === size > ZERO) {
+      const delta = signed(f);
+      addedCost = add(addedCost, mul(delta, f.price, 'half-up'));
+      size = add(size, delta);
+      continue;
+    }
+    if (f.made === null) return null;
+    const closed = min(abs(size), f.size);
     const movement = div(f.made, closed, 'half-up');
-    const entry = sizeAtT0 > ZERO ? sub(f.price, movement) : add(f.price, movement);
-    if (entry > ZERO) return { size: sizeAtT0, cost: mul(sizeAtT0, entry, 'half-up'), entryEstimated: true };
+    const entry = size > ZERO ? sub(f.price, movement) : add(f.price, movement);
+    const cost = sub(mul(size, entry, 'half-up'), addedCost);
+    if (cost === ZERO || cost > ZERO !== sizeAtT0 > ZERO) return null;
+    return { size: sizeAtT0, cost, entryEstimated: true };
+  }
+  if (currentPos && currentPos.size === size) {
+    const cost = sub(sub(currentPos.value, currentPos.profit), addedCost);
+    if (cost === ZERO || cost > ZERO !== sizeAtT0 > ZERO) return null;
+    return { size: sizeAtT0, cost, entryEstimated: addedCost !== ZERO };
   }
   return null;
 }
@@ -228,8 +249,12 @@ export async function buildScenarioFromAddress(args: {
   }
 
   const fills = fillsResult.lines;
+  if (!realAccount || !realAccount.steady)
+    return { ok: false, failure: 'no_answer', words: 'Could not verify the current open positions. Try again in a moment.' };
+  if (realAccount.lists.some((l) => l.token !== 0 && l.positions.some((p) => p.size !== ZERO)))
+    return { ok: false, failure: 'no_window', words: 'An open position settles outside USDC. Its effect on this portfolio is unknown.' };
   const currentPositions = new Map(
-    (realAccount?.lists ?? [])
+    realAccount.lists
       .filter((l) => l.token === 0)
       .flatMap((l) => l.positions)
       .filter((p) => p.size !== ZERO)
@@ -245,8 +270,6 @@ export async function buildScenarioFromAddress(args: {
   }
 
   const unavailable = (words: string): BuiltAddressScenario => ({ ok: false, failure: 'no_window', words });
-  if (!realAccount)
-    return { ok: false, failure: 'no_answer', words: 'Could not verify the current open positions. Try again in a moment.' };
   const maxEndMs = floorMinute(nowMs);
   const dayStartMs = maxEndMs - DAY_MS;
   const reachStartMs = maxEndMs - CANDLE_REACH_MS;
@@ -418,7 +441,7 @@ export async function buildScenarioFromAddress(args: {
   }
 
   if (anyEntryEstimated) {
-    gaps.push('Some entries and open profits are estimates inferred from the first reducing fill and its reported profit.');
+    gaps.push('Some entries and open profits are estimated from reported profit and fill prices. Later additions are backed out.');
   }
   if (anyLeverageEstimated) {
     gaps.push(

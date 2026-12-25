@@ -40,6 +40,7 @@ describe('ten-minute twin-future replay', () => {
     expect(result.differenceCents).toBe(a('-785.10'));
     const same = side('-28.4951', '-4049.3951');
     expect(buildReceipt(same, same).receipt.map((r) => r.key)).toEqual(['price', 'fees', 'rounding']);
+    expect(buildReceipt(same, { ...same, label: 'Different decision, same balance' }).identical).toBe(false);
   });
 
   // Catches: filling a synthetic market or accepting a trigger at a price the venue would reject.
@@ -177,6 +178,9 @@ describe('ten-minute twin-future replay', () => {
     }
     expect('revealedCandles' in pub).toBe(false);
     expect('steps' in pub).toBe(false);
+    for (const scenario of [selloff, squeeze]) {
+      expect([scenario.id, scenario.title, scenario.subtitle].join(' ')).not.toMatch(/selloff|squeeze|liquidat/i);
+    }
 
     // On BTC selloff: doing nothing liquidates; setting a stop at 49,050 avoids liquidation and saves real money.
     const withStop = await runTwinFutures(
@@ -302,6 +306,14 @@ describe('ten-minute twin-future replay', () => {
     expect(worstWindow([{ ...btc, fills: [{ ...fill, before: ZERO }] }], 0, TEN_MINUTES_MS).best).toBeNull();
     bars.delete(300000);
     expect(worstWindow([btc, ...others], 0, TEN_MINUTES_MS).best).toBeNull();
+    const sparse = buildStepsFromCandles({
+      coins: BTC_ETH_COINS,
+      tenMinCandles: [{ symbol: 'BTC-PERP', candles: [...bars.values()] }],
+      startMs: 0,
+      endMs: TEN_MINUTES_MS,
+    });
+    expect(sparse[0]?.quotes.map((q) => q.coin)).toEqual(['BTC']);
+    expect(sparse.find((s) => s.atMs === 300000)?.quotes).toEqual([]);
   });
 
   // Catches: public address replay leaking another caller's scenario, leaking borrowed addresses, or inventing missing history.
@@ -418,6 +430,36 @@ describe('ten-minute twin-future replay', () => {
         }
       } finally {
         clipped.close();
+      }
+
+      // A clipped short added 0.5 at $49,200 before its first reduction. Its
+      // $47,310 blended entry implies a $46,680 opening basis on 1.5 BTC.
+      const short = world({
+        now: new Date(nowMs).toISOString(),
+        addresses: {
+          ...addresses,
+          fills: async () => ({
+            fromMs: startMs,
+            lines: [
+              { ...fills[0]!, side: 'sell', before: a('-1.5'), size: a('0.5'), price: a('49200'), atMs: startMs + 100 },
+              { ...fills[1]!, side: 'buy', before: a('-2'), size: a('2'), price: a('49220'), made: a('-3820'), atMs: startMs + 200 },
+            ],
+          }),
+        },
+      });
+      try {
+        short.opens.push(...allBtc);
+        const historical = (await short.venue.replayFromAddress(SCOPE_A, { address: PUBLIC })).value;
+        expect(historical.ok).toBe(true);
+        if (historical.ok) {
+          const position = historical.scenario.positions[0];
+          expect(position?.side).toBe('short');
+          expect(position?.entryPrice).toBe(a('46680'));
+          expect(position?.unrealisedPnl).toBe(a('-3778.5'));
+          expect(historical.scenario.gaps.join(' ')).toContain('estimated from reported profit');
+        }
+      } finally {
+        short.close();
       }
 
       expect(loaded.scenario.gaps.some((g) => /order book/i.test(g))).toBe(true);

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { abs, add, compare, div, formatAmount, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
@@ -949,11 +950,6 @@ export function buildReceipt(
   const difference = sub(changed.endEquity, baseline.endEquity);
   const differenceCents = sub(roundToCent(changed.endEquity), roundToCent(baseline.endEquity));
 
-  const priceDelta = sub(changed.breakdown.pricePnl, baseline.breakdown.pricePnl);
-  const liqDelta = sub(changed.breakdown.liquidationPnl, baseline.breakdown.liquidationPnl);
-  const feesDelta = sub(changed.breakdown.feesTotal, baseline.breakdown.feesTotal);
-  const fundingDelta = sub(changed.breakdown.fundingTotal, baseline.breakdown.fundingTotal);
-
   const lines: ReplayReceiptLine[] = [];
   let sumA = ZERO;
   let sumB = ZERO;
@@ -1012,14 +1008,9 @@ export function buildReceipt(
     throw new Error(`receipt cent sum ${formatAmount(finalCentSum)} !== differenceCents ${formatAmount(differenceCents)}`);
   }
 
-  const identical =
-    difference === ZERO &&
-    priceDelta === ZERO &&
-    liqDelta === ZERO &&
-    feesDelta === ZERO &&
-    fundingDelta === ZERO &&
-    baseline.events.length === changed.events.length &&
-    baseline.refused === changed.refused;
+  // Two unfilled orders can have the same profit and event count. Only report
+  // identity when the decisions, fills, positions and equity path all match.
+  const identical = isDeepStrictEqual(baseline, changed);
 
   return { difference, differenceCents, receipt: lines, identical };
 }
@@ -1054,7 +1045,7 @@ export async function runTwinFutures(
     difference,
     differenceCents,
     receipt,
-    identical,
+    identical: identical && isDeepStrictEqual(decisionA, decisionB),
     actualEvents: scenario.actualEvents,
     gaps: scenario.selectionNote ? [scenario.selectionNote, ...scenario.gaps] : scenario.gaps,
   };
