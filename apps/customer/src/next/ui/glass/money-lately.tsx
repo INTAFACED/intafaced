@@ -129,7 +129,7 @@ export function Months({ each }: { each?: boolean }): JSX.Element {
     all = useKnown(plug.money?.statements) ?? [],
     [id, pick] = useState<string | null>(null),
     s = all.find((x) => x.id === id) ?? all[0],
-    [box, { w }] = useSize<HTMLDivElement>();
+    [box, { w, h }] = useSize<HTMLDivElement>();
   if (each && all.length > 1)
     return (
       <>
@@ -160,7 +160,7 @@ export function Months({ each }: { each?: boolean }): JSX.Element {
       </header>
       <div className="mo-in" ref={box}>
         {s ? (
-          <Month key={s.id} s={s} />
+          <Month key={s.id} s={s} low={h > 0 && h < LOW} />
         ) : (
           <Why what="Your months" of={[plug.money?.statements]} none="Your first month begins when money comes in." />
         )}
@@ -168,8 +168,10 @@ export function Months({ each }: { each?: boolean }): JSX.Element {
     </Pane>
   );
 }
-/** A month as a bank writes it: with what it began, what came and went, and with what it ends. Every bar stands where the one above it ended. */
-function Month({ s }: { s: Statement }): JSX.Element {
+/** Below this many pixels eight lines, the note and the button don't all have room. */
+const LOW = 210;
+/** A month as a bank writes it: with what it began, what came and went, and with what it ends. Every bar stands where the one above it ended. `low`: only the lines in which something happened. */
+function Month({ s, low }: { s: Statement; low?: boolean }): JSX.Element {
   const plug = usePlug(),
     [said, tell] = useState('');
   const lines: readonly (readonly [string, Dec])[] = [
@@ -182,11 +184,13 @@ function Month({ s }: { s: Statement }): JSX.Element {
   ];
   // Only for drawing: where each step begins and ends.
   let at = Number(s.start);
-  const steps = lines.map(([name, v]) => {
-      const a = at;
-      at += Number(v);
-      return { name, v, a, z: at };
-    }),
+  const steps = lines
+      .filter(([, v]) => !low || !isZero(v))
+      .map(([name, v]) => {
+        const a = at;
+        at += Number(v);
+        return { name, v, a, z: at };
+      }),
     lo = Math.min(Number(s.start), ...steps.flatMap((x) => [x.a, x.z])),
     hi = Math.max(Number(s.start), ...steps.flatMap((x) => [x.a, x.z])),
     pad = (hi - lo) * 0.04 || 1,
@@ -211,14 +215,15 @@ function Month({ s }: { s: Statement }): JSX.Element {
       ))}
       <div className="mo-line last">
         <span className="name">{s.running ? 'You have now' : 'It ended with'}</span>
-        <i>
-          <button type="button" onClick={() => void keep(plug.money!.file({ statement: s.id }), tell)}>
-            {said || 'Save it as a file'}
-          </button>
-        </i>
+        <i />
         <span className="n">{cash(s.end)}</span>
       </div>
-      {s.note ? <p className="words">{s.note}</p> : null}
+      <div className="mo-foot">
+        <p className="words">{s.note}</p>
+        <button type="button" onClick={() => void keep(plug.money!.file({ statement: s.id }), tell)}>
+          {said || 'Save it as a file'}
+        </button>
+      </div>
     </>
   );
 }
