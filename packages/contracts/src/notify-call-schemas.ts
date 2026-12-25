@@ -335,8 +335,6 @@ export const noticeLanguage = z.string().min(2).max(8);
 
 export const localizedNoticeOutput = noticeWireOutput.extend({ language: z.string() });
 
-export const NAV_METRIC_DAYS_MAX = 90;
-
 export const VENUE_INCIDENT_CODES = ['notify.incident_silence', 'notify.incident_all_clear_refused'] as const;
 
 export const venueIncidentOutput = z.object({

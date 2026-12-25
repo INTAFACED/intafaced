@@ -14,9 +14,11 @@ export interface VenueMarginSample {
   readonly crossState: 'healthy' | 'margin_call' | null;
 }
 
-export function sampleOf(read: AsOf<UserVenueAccountSummary>): VenueMarginSample {
+export function sampleOf(read: AsOf<UserVenueAccountSummary>): VenueMarginSample | null {
   const s = read.value;
   const c = s.cross ?? null;
+  // When whole account equity is not known (e.g. portfolio margin), s.equity is only a partial slice.
+  if (!c && s.whole?.known === false) return null;
   return {
     asOf: read.asOf,
     asset: s.asset,
@@ -53,6 +55,7 @@ export class VenueMarginSamples implements MarginSampleStore {
 
   async record(account: UserVenueAccount, read: AsOf<UserVenueAccountSummary>): Promise<void> {
     const s = sampleOf(read);
+    if (s === null) return;
     const owner = account.owner.toLowerCase();
     const sub = account.subAccount ?? '';
     const equity = formatAmount(s.equity);

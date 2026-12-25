@@ -48,9 +48,15 @@ export function workerExecArgv(version = process.versions.node, env = process.en
 
 const EXEC_ARGV = workerExecArgv();
 
+/** External: Node refuses `--max-old-space-size` and `--no-experimental-webstorage` in worker threads (ERR_WORKER_INVALID_EXEC_ARGV). */
+export function workerPool(budget = TEST_BUDGET) {
+  return budget.execArgv?.length ? 'forks' : 'threads';
+}
+
 export const TEST_BUDGET = Object.freeze({
   testTimeout: 30_000,
   hookTimeout: 30_000,
+  pool: workerPool({ execArgv: EXEC_ARGV }),
   ...localWorkers(),
   ...(EXEC_ARGV.length ? { execArgv: EXEC_ARGV } : {}),
   ...testResults(),
@@ -58,8 +64,3 @@ export const TEST_BUDGET = Object.freeze({
   ...workspaceExternalDeps(),
   sequence: { sequencer: TimedShardSequencer },
 });
-
-/** External: Node refuses `--max-old-space-size` and `--no-experimental-webstorage` in worker threads (ERR_WORKER_INVALID_EXEC_ARGV). */
-export function workerPool(budget = TEST_BUDGET) {
-  return budget.execArgv?.length ? 'forks' : 'threads';
-}

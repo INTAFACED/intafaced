@@ -65,7 +65,7 @@ export function testPackages(root = process.cwd(), seconds = readSeconds(root)) 
 
 export const needsServices = (shard, free = NO_SERVICES) => shard.names.some((name) => !free.has(name));
 
-export const EVM_PACKAGES = new Set(['@intafaced/svc-protocol', '@intafaced/svc-indexer', '@intafaced/svc-campaigns']);
+export const EVM_PACKAGES = new Set(['@intafaced/svc-protocol', '@intafaced/svc-indexer']);
 
 export const needsEvm = (shard, evm = EVM_PACKAGES) => shard.names.some((name) => evm.has(name));
 

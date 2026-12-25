@@ -12,7 +12,7 @@ Routes are `src/routes.ts` (`UPSTREAMS`). An unlisted prefix is 404, never a pas
 - A bad session token lands as anonymous so `auth.refresh` stays reachable. A bad API key is refused at the door (`src/api-key-refusal.ts`); only identity's verdict codes count, anything else is a retryable 503 `edge.authority_unavailable`. The scope refusal keeps its published CCXT class (DV-versioning-02).
 - Authenticated forwarding uses `IDENTITY_OWNERSHIP_SECRET` (matching identity's `IDENTITY_EDGE_AUTHORITY_SECRET`), never the generic service secret. `/ready` must not list `disabledModules`.
 - No database, bus or `INTERNAL_SERVICE_SECRET`. `/api/v1` with no version header and no account default is refused 400 `version.unset`; no `Sunset` header while the owner has set no removal date.
-- Upstream response headers are an allowlist (`reply-envelope.ts`, `idempotency-headers.ts`, `status-badge-proxy.ts`).
+- Upstream response headers are an allowlist (`reply-envelope.ts`, `idempotency-headers.ts`).
 - No other website may frame a ramp, checkout or bank page: passkeys and money-out step-up fail in cross-origin frames.
 
 ## Operator controls

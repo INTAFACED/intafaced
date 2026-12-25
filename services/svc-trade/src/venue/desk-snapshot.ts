@@ -72,7 +72,8 @@ async function readOpen(
     ]);
     asOf = [asOf, positions.asOf, fills.asOf, ...(summary ? [summary.asOf] : [])].reduce(later);
     const marginUsed = positions.value.reduce((t, p) => add(t, p.margin), ZERO);
-    const value = summary ? summary.value.equity : null;
+    // When whole account equity is not known (e.g. portfolio margin), equity is only the main perp slice.
+    const value = summary && summary.value.whole?.known !== false ? summary.value.equity : null;
     const used = summary ? summary.value.usedMargin : marginUsed;
     accounts.push({
       owner,

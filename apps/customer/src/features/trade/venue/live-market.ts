@@ -306,8 +306,13 @@ export function createLiveMarket(
       else if (now() - heardAt >= SILENT_MS) ask();
     }, LISTEN_MS);
     const unlink = (options.link ?? watchLink)((event) => {
-      if (event === 'woke') ask();
-      else if (event !== 'answered') reopen();
+      // Reopen on wake only when the socket has been silent for at least SILENT_MS (e.g. half-open after sleep); otherwise probe a healthy socket without dropping it.
+      if (event === 'woke') {
+        if (now() - heardAt >= SILENT_MS) reopen();
+        else ask();
+      } else if (event !== 'answered') {
+        reopen();
+      }
     });
     stop = () => {
       clearInterval(listen);

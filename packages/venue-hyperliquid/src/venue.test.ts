@@ -1789,6 +1789,28 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(await wholeOf(recorded.accounts[3]!)).toEqual({ equity: a('6187.520981'), whole: undefined });
   });
 
+  // Catches: portfolio-margin accounts dividing main-DEX maintenance margin by the main-DEX accountValue slice (producing bogus 100%+ marginRatio false alarms) instead of reporting marginRatio as unknown while whole account equity is unknown.
+  it('accountSummary: portfolio_margin leaves marginRatio unknown alongside whole: { known: false }', async () => {
+    const fake = fakeVenue();
+    fake.info.clearinghouseState = () => ({
+      marginSummary: { accountValue: '100', totalMarginUsed: '95' },
+      crossMaintenanceMarginUsed: '110',
+      withdrawable: '0',
+      assetPositions: [],
+      time: NOW,
+    });
+    fake.info.userAbstraction = () => 'portfolioMargin';
+    const summary = (await venueWith(fake).accountSummary(account)).value;
+    expect(summary).toMatchObject({
+      asset: 'USDC',
+      equity: a('100'),
+      usedMargin: a('95'),
+      maintenanceMargin: a('110'),
+      whole: { known: false },
+      marginRatio: { known: false },
+    });
+  });
+
   // Catches: an account with one balance told that it can use and take out nothing, and that all of its margin is in use, because the futures
   // state holds only the part its positions use.
   it('accountSummary: one balance says itself what may leave and what a trade may use, not the futures state', async () => {
@@ -1828,6 +1850,56 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(await read(apart!.clearinghouseState, apart!.spotClearinghouseState)).toMatchObject({
       free: a('960.970795'),
       withdrawable: a('960.970795'),
+    });
+  });
+
+  describe('accountSummary: what a trade may use beside what the venue keeps back for each position', () => {
+    const held = (coin: string, type: 'cross' | 'isolated', leverage: number, marginUsed: string, positionValue: string) => ({
+      type: 'oneWay',
+      position: { coin, szi: '1', marginUsed, positionValue, unrealizedPnl: '0', entryPx: '1', leverage: { type, value: leverage } },
+    });
+    const stateOf = (cross: Record<string, string>, withdrawable: string, ...assetPositions: unknown[]) => ({
+      marginSummary: cross,
+      crossMarginSummary: cross,
+      crossMaintenanceMarginUsed: '0',
+      withdrawable,
+      assetPositions,
+      time: NOW,
+    });
+    const read = async (state: unknown, mode = 'default', spot: unknown = { balances: [] }) => {
+      const fake = fakeVenue();
+      fake.info.clearinghouseState = () => state as never;
+      fake.info.spotClearinghouseState = () => spot as never;
+      fake.info.userAbstraction = () => mode;
+      const { free, withdrawable } = (await venueWith(fake).accountSummary(account)).value;
+      return { free, withdrawable };
+    };
+    // Kept back: 3000 for the 3x coin and 4000, a tenth, for BTC at 40x, together 7000. Margin in use: 3000 + 1000.
+    const alt = held('SOL', 'cross', 3, '3000', '9000');
+    const btc = held('BTC', 'cross', 40, '1000', '40000');
+    const mixed = { accountValue: '10000', totalNtlPos: '49000', totalMarginUsed: '4000' };
+
+    // Catches: a tenth of all positions together, where the high margin of one hides the tenth kept back for another, so the desk
+    // offers 3900 of the 6000 this account may use; both are valid amounts of it.
+    it('one coin at 3x beside BTC at 40x: the tenth kept back for BTC may still be traded', async () => {
+      expect(await read(stateOf(mixed, '3000', alt, btc))).toEqual({ free: a('6000'), withdrawable: a('3000') });
+      // 500 that resting orders hold stays out.
+      expect(await read(stateOf(mixed, '2500', alt, btc))).toEqual({ free: a('5500'), withdrawable: a('2500') });
+    });
+
+    // Catches: a tenth also counted for a position with margin of its own, so the desk offers 2000 that resting orders hold.
+    it('a position with margin of its own adds nothing to what may be traded', async () => {
+      const cross = { accountValue: '10000', totalNtlPos: '9000', totalMarginUsed: '3000' };
+      const isolated = held('BTC', 'isolated', 40, '500', '20000');
+      expect(await read(stateOf(cross, '4000', alt, isolated))).toEqual({ free: a('4000'), withdrawable: a('4000') });
+    });
+
+    // Catches: the futures state's own `withdrawable` added to what may leave the one balance, which counts the same 500 twice:
+    // that balance's `hold` is the state's value less its `withdrawable`, here 8500 - 500.
+    it('one balance: what may leave it is its total less the hold, and the futures withdrawable is not added', async () => {
+      const state = stateOf({ ...mixed, accountValue: '8500' }, '500', alt, btc);
+      const spot = { balances: [{ coin: 'USDC', token: 0, total: '20000', hold: '8000', entryNtl: '0' }] };
+      expect(await read(state, 'unifiedAccount', spot)).toEqual({ free: a('15000'), withdrawable: a('12000') });
     });
   });
 
@@ -3731,6 +3803,129 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     const later = hip3Venue();
     Object.assign(later.fake.info, fake.info);
     expect((await later.venue.balances(account)).value.map((row) => row.marginFor && formatAmount(row.marginFor.amount))).toEqual(['5']);
+  });
+
+  // Catches: unified accountSummary ignoring USDC HIP-3 DEX margin (under-reporting usedMargin, maintenanceMargin, and marginRatio), summing non-USDC DEX margin into USDC, or silently swallowing a failed USDC HIP-3 DEX read and returning main-only margin.
+  it('accountSummary: unified mode sums main + USDC HIP-3 DEX margin, excludes non-USDC DEXs, and throws if a USDC DEX read or metadata fails', async () => {
+    const FLX_META = {
+      universe: [{ name: 'flx:GOLD', szDecimals: 3, maxLeverage: 10 }],
+      collateralToken: 2,
+    };
+    const FLX_CTXS = [{ markPx: '2500', openInterest: '10', funding: '0.0' }];
+    const ALL_DEXS = [
+      ...PERP_DEXS,
+      { name: 'flx', fullName: 'FLX', deployer: '0x0000000000000000000000000000000000000f10', assetToStreamingOiCap: [] },
+    ];
+    const makeVenue = (perpDexs: readonly string[]) => {
+      const fake = fakeVenue();
+      fake.info.spotMeta = () => ({
+        ...SPOT_META,
+        tokens: [...SPOT_META.tokens, { name: 'USDH', szDecimals: 8, weiDecimals: 8, index: 2 }],
+      });
+      fake.info.perpDexs = () => ALL_DEXS;
+      fake.info.metaAndAssetCtxs = (b) => {
+        if (b.dex === 'xyz') return [XYZ_META, XYZ_CTXS];
+        if (b.dex === 'flx') return [FLX_META, FLX_CTXS];
+        return [META, [{ markPx: '60000' }, { markPx: '2010' }, { markPx: '1' }]];
+      };
+      fake.info.spotClearinghouseState = () => ({
+        balances: [{ coin: 'USDC', token: 0, total: '1000', hold: '300', entryNtl: '0' }],
+      });
+      fake.info.userAbstraction = () => 'unifiedAccount';
+      const venue = new HyperliquidTestnetUserVenue({
+        appEnv: 'test',
+        fetch: fake.fetch,
+        clock: () => new Date(NOW),
+        timeoutMs: 50,
+        perpDexs,
+        warn: () => undefined,
+      });
+      return { fake, venue };
+    };
+
+    const { fake, venue } = makeVenue(['xyz', 'flx']);
+    const clearinghouseDexs: (string | undefined)[] = [];
+    fake.info.clearinghouseState = (b) => {
+      clearinghouseDexs.push(typeof b.dex === 'string' ? b.dex : undefined);
+      if (b.dex === 'xyz') {
+        return {
+          marginSummary: { accountValue: '80', totalMarginUsed: '79.5' },
+          crossMaintenanceMarginUsed: '39.75',
+          withdrawable: '0',
+          assetPositions: [{ position: { coin: 'xyz:TSLA', szi: '1', marginUsed: '79.5', positionValue: '378.82' } }],
+          time: NOW,
+        };
+      }
+      if (b.dex === 'flx') {
+        return {
+          marginSummary: { accountValue: '500', totalMarginUsed: '350' },
+          crossMaintenanceMarginUsed: '175',
+          withdrawable: '0',
+          assetPositions: [{ position: { coin: 'flx:GOLD', szi: '1', marginUsed: '350', positionValue: '2500' } }],
+          time: NOW,
+        };
+      }
+      return {
+        marginSummary: { accountValue: '100', totalMarginUsed: '120.5' },
+        crossMaintenanceMarginUsed: '60.25',
+        withdrawable: '0',
+        assetPositions: [],
+        time: NOW,
+      };
+    };
+
+    const unified = (await venue.accountSummary(account)).value;
+    expect(unified).toMatchObject({
+      asset: 'USDC',
+      equity: a('1000'),
+      whole: { known: true, value: a('1000') },
+      usedMargin: a('200'),
+      maintenanceMargin: a('100'),
+      marginRatio: { known: true, value: a('0.1') },
+    });
+    expect(clearinghouseDexs).not.toContain('flx');
+
+    // Standard mode stays untouched (main DEX only).
+    fake.info.userAbstraction = () => 'default';
+    const standard = (await venue.accountSummary(account)).value;
+    expect(standard).toMatchObject({
+      asset: PERP_COLLATERAL_ASSET,
+      equity: a('100'),
+      usedMargin: a('120.5'),
+      maintenanceMargin: a('60.25'),
+      marginRatio: { known: true, value: a('0.6025') },
+    });
+    expect(standard.whole).toBeUndefined();
+
+    // If reading a USDC HIP-3 DEX clearinghouseState fails in unified mode, refuse instead of returning main-only margin.
+    const { fake: failRead, venue: failReadVenue } = makeVenue(['xyz']);
+    failRead.info.clearinghouseState = (b) => {
+      if (b.dex === 'xyz') throw new Error('xyz down');
+      return {
+        marginSummary: { accountValue: '100', totalMarginUsed: '120.5' },
+        crossMaintenanceMarginUsed: '60.25',
+        withdrawable: '0',
+        assetPositions: [],
+        time: NOW,
+      };
+    };
+    await expect(failReadVenue.accountSummary(account)).rejects.toThrow(/xyz down|venue_down|clearinghouseState/i);
+
+    // If a configured DEX's collateral metadata cannot be read, refuse rather than silently skipping it.
+    const { fake: failMeta, venue: failMetaVenue } = makeVenue(['xyz']);
+    const okMeta = failMeta.info.metaAndAssetCtxs!;
+    failMeta.info.metaAndAssetCtxs = (b) => {
+      if (b.dex === 'xyz') throw new Error('xyz meta down');
+      return okMeta(b);
+    };
+    failMeta.info.clearinghouseState = () => ({
+      marginSummary: { accountValue: '100', totalMarginUsed: '120.5' },
+      crossMaintenanceMarginUsed: '60.25',
+      withdrawable: '0',
+      assetPositions: [],
+      time: NOW,
+    });
+    await expect(failMetaVenue.accountSummary(account)).rejects.toThrow(/collateral|venue_down/i);
   });
 
   // Catches: one HIP-3 dex's failed read throwing away every perpetual's price, so BTC-PERP shows no price; each read alone passes its own test.

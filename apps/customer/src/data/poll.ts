@@ -53,6 +53,7 @@ const EARLY_RETRY_MS = 2_000;
 const EARLY_RETRIES = 3;
 /** A read that came back by itself waits this long for others to go with. */
 const COMPANY_MS = 2_000;
+const WAKE_COALESCE_MS = 250;
 
 class RequestBudget {
   private stamps: number[] = [];
@@ -106,6 +107,7 @@ interface Entry {
   failure: Failure | null;
   fails: number;
   startedAt: number;
+  startedWall: number;
   inflight: AbortController | null;
   timer: unknown;
   /** Its time came: nobody pressed or opened anything that waits for it. */
@@ -206,11 +208,12 @@ export function createPoller(options: PollerOptions = {}): Poller {
             : true);
     if (same) return;
     entry.snapshot = next;
-    for (const listener of [...entry.listeners]) listener();
+    for (const listener of Array.from(entry.listeners)) listener();
   }
 
   const dueNowUnlessSlowedDown = (entry: Entry): boolean =>
-    !entry.failure?.slowDown && (!entry.lastGood || now() - entry.startedAt >= interval(entry));
+    !entry.failure?.slowDown &&
+    (!entry.lastGood || now() - entry.startedAt >= interval(entry) || wall() - entry.startedWall >= interval(entry));
 
   function stop(entry: Entry) {
     if (entry.timer !== null) {
@@ -309,6 +312,7 @@ export function createPoller(options: PollerOptions = {}): Poller {
     entry.byItself = false;
     entry.inflight = controller;
     entry.startedAt = now();
+    entry.startedWall = wall();
     const finish = (outcome: Outcome<unknown> | null) => {
       if (entry.inflight !== controller) return;
       entry.inflight = null;
@@ -334,6 +338,10 @@ export function createPoller(options: PollerOptions = {}): Poller {
         stop(entry);
         continue;
       }
+      if (entry.lastGood && wall() - entry.lastGood.at > staleAfter(entry)) {
+        entry.lastGood = null;
+        recompute(entry);
+      }
       if (entry.intervals.size === 0 || entry.inflight) continue;
       if (dueNowUnlessSlowedDown(entry)) run(entry);
       else plan(entry);
@@ -346,7 +354,13 @@ export function createPoller(options: PollerOptions = {}): Poller {
     for (const entry of entries.values()) {
       if (entry.intervals.size === 0 || entry.failure?.slowDown) continue;
       if (event === 'woke') {
-        if (entry.lastGood && wall() - entry.lastGood.at > staleAfter(entry)) entry.lastGood.seenAt = -Infinity;
+        const wallNow = wall();
+        if (entry.lastGood && wallNow - entry.lastGood.at > staleAfter(entry)) {
+          entry.lastGood = null;
+          recompute(entry);
+        }
+        // Visibility change just started a fresh fetch moments ago (measured by wall clock, not monotonic clock which pauses during sleep): don't abort and restart it.
+        if (entry.inflight && wallNow >= entry.startedWall && wallNow - entry.startedWall < WAKE_COALESCE_MS) continue;
         entry.inflight?.abort();
         entry.inflight = null;
       } else if (!entry.failure) continue;
@@ -380,6 +394,7 @@ export function createPoller(options: PollerOptions = {}): Poller {
         failure: null,
         fails: 0,
         startedAt: -Infinity,
+        startedWall: -Infinity,
         inflight: null,
         timer: null,
         byItself: false,

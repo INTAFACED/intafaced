@@ -1,7 +1,21 @@
 import type { Sql } from 'postgres';
 import { z } from 'zod';
-import { dayLineSchema, type DayLine, type DayLines, type DayLineStep } from '@intafaced/contracts/trade-day-lines-procedures';
-import { marketDaysSchema, type EveryMarketsDays, type MarketDays } from '@intafaced/contracts/trade-market-days-procedures';
+import {
+  DAY_LINE_STEP_MS,
+  dayLineSchema,
+  encodeCompactDayLine,
+  type CompactDayLine,
+  type DayLine,
+  type DayLines,
+  type DayLineStep,
+} from '@intafaced/contracts/trade-day-lines-procedures';
+import {
+  encodeCompactMarketCloses,
+  marketDaysSchema,
+  type CompactMarketDays,
+  type EveryMarketsDays,
+  type MarketDays,
+} from '@intafaced/contracts/trade-market-days-procedures';
 import type { VenueTickerRow } from '@intafaced/contracts/trade-venue-door';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import type { UserVenueDoor } from './user-venue-door.js';
@@ -85,9 +99,9 @@ export function parseDayLinesPace(raw: string): number | null {
 
 export interface DayLinesReader {
   /** Hours unless half hours are asked for. */
-  answer(every?: DayLineStep): Promise<DayLines>;
+  answer(every?: DayLineStep, opts?: { readonly compact?: boolean }): Promise<DayLines>;
   /** The last three months of every market. */
-  days(): Promise<EveryMarketsDays>;
+  days(opts?: { readonly compact?: boolean }): Promise<EveryMarketsDays>;
   /** What a market's change since its home exchange's last close counts from. Null where no prices are kept, so it stays a day's change. */
   sinceClose(venueId: string, symbol: string, closedAt: Date): SinceClose | null;
 }
@@ -113,6 +127,11 @@ interface CachedAnswer<T> {
   readonly builtAtMs: number;
   readonly validUntilMs: number;
   readonly value: T;
+}
+
+interface CompactHalfHoursPayload {
+  readonly lines: Readonly<Record<string, DayLine>>;
+  readonly compact: Readonly<Record<string, CompactDayLine>>;
 }
 
 type Slice = { -readonly [K in keyof Candle]: K extends 'openAt' ? number : Candle[K] };
@@ -164,6 +183,27 @@ function plainLineOf(kept: KeptLine): DayLine {
 }
 
 const hours = new WeakMap<DayLine, DayLine>();
+const compactHalfHours = new WeakMap<DayLine, CompactDayLine | null>();
+const compactPastCloses = new WeakMap<Past, { readonly scale: number; readonly close: string } | null>();
+
+function compactHalfHourOf(line: DayLine): CompactDayLine | null {
+  const hit = compactHalfHours.get(line);
+  if (hit !== undefined) return hit;
+  const encoded = encodeCompactDayLine(line, DAY_LINE_STEP_MS['30m']);
+  if (encoded !== null) Object.freeze(encoded);
+  compactHalfHours.set(line, encoded);
+  return encoded;
+}
+
+function compactClosesOf(past: Past): { readonly scale: number; readonly close: string } | null {
+  const hit = compactPastCloses.get(past);
+  if (hit !== undefined) return hit;
+  const encoded = encodeCompactMarketCloses(past.close);
+  if (encoded !== null) Object.freeze(encoded);
+  compactPastCloses.set(past, encoded);
+  return encoded;
+}
+
 /** The same line by the hour, for the screens that count on 24 candles a day. An hour that began before the line did is left out. */
 function hourly(line: DayLine): DayLine {
   const made = hours.get(line);
@@ -243,19 +283,48 @@ export class VenueDayLines implements DayLinesReader {
   private listing: Promise<Listed> | null = null;
   private generation = 0;
   private readonly cachedAnswers = new Map<DayLineStep, CachedAnswer<DayLines>>();
+  private cachedCompactHalfHours: CachedAnswer<CompactHalfHoursPayload> | null = null;
   private cachedDays: CachedAnswer<EveryMarketsDays> | null = null;
+  private cachedCompactDays: CachedAnswer<EveryMarketsDays> | null = null;
 
   constructor(private readonly deps: { door: Door; store: DayLineStore; now: () => Date; paceMs: number }) {}
 
   private invalidate(): void {
     this.generation += 1;
     this.cachedAnswers.clear();
+    this.cachedCompactHalfHours = null;
     this.cachedDays = null;
+    this.cachedCompactDays = null;
   }
 
-  async answer(every: DayLineStep = '1h'): Promise<DayLines> {
+  async answer(every: DayLineStep = '1h', opts?: { readonly compact?: boolean }): Promise<DayLines> {
     const listed = this.listed ?? (await this.list());
     const now = this.deps.now().getTime();
+    if (opts?.compact && every === '30m') {
+      const hit = this.cachedCompactHalfHours;
+      if (hit && hit.generation === this.generation && now >= hit.builtAtMs && now <= hit.validUntilMs) {
+        return Object.freeze({ kept: true, asOf: new Date(now).toISOString(), lines: hit.value.lines, compact: hit.value.compact });
+      }
+      const oldest = now - HALVES_SHOWN_FOR_MS;
+      let validUntilMs = Number.POSITIVE_INFINITY;
+      const lines: Record<string, DayLine> = {};
+      const compact: Record<string, CompactDayLine> = {};
+      for (const [symbol, kept] of this.lines) {
+        if (!listed.symbolSet.has(symbol)) continue;
+        const readAtMs = readAtMsOf(kept);
+        if (readAtMs < oldest) continue;
+        const expiresAt = readAtMs + HALVES_SHOWN_FOR_MS;
+        if (expiresAt < validUntilMs) validUntilMs = expiresAt;
+        const encoded = compactHalfHourOf(kept);
+        if (encoded !== null) compact[symbol] = encoded;
+        else lines[symbol] = plainLineOf(kept);
+      }
+      Object.freeze(lines);
+      Object.freeze(compact);
+      const payload: CompactHalfHoursPayload = Object.freeze({ lines, compact });
+      this.cachedCompactHalfHours = { generation: this.generation, builtAtMs: now, validUntilMs, value: payload };
+      return Object.freeze({ kept: true, asOf: new Date(now).toISOString(), lines, compact });
+    }
     const hit = this.cachedAnswers.get(every);
     if (hit && hit.generation === this.generation && now >= hit.builtAtMs && now <= hit.validUntilMs) {
       return hit.value;
@@ -278,9 +347,51 @@ export class VenueDayLines implements DayLinesReader {
     return value;
   }
 
-  async days(): Promise<EveryMarketsDays> {
+  async days(opts?: { readonly compact?: boolean }): Promise<EveryMarketsDays> {
     const listed = this.listed ?? (await this.list());
     const now = this.deps.now().getTime();
+    if (opts?.compact) {
+      const hit = this.cachedCompactDays;
+      if (hit && hit.generation === this.generation && now >= hit.builtAtMs && now <= hit.validUntilMs) {
+        return hit.value;
+      }
+      const oldest = now - SHOWN_FOR_MS;
+      let validUntilMs = Number.POSITIVE_INFINITY;
+      const markets: Record<string, MarketDays> = {};
+      const compact: Record<string, CompactMarketDays> = {};
+      for (const [symbol, kept] of this.lines) {
+        const past = kept.here;
+        if (!listed.symbolSet.has(symbol) || !past) continue;
+        const readAtMs = readAtMsOf(kept);
+        const freshWeekAgo = readAtMs >= oldest ? (kept.weekAgo ?? null) : null;
+        if (freshWeekAgo !== null) {
+          const expiresAt = readAtMs + SHOWN_FOR_MS;
+          if (expiresAt < validUntilMs) validUntilMs = expiresAt;
+        }
+        const encoded = compactClosesOf(past);
+        if (encoded !== null) {
+          const entry: CompactMarketDays = {
+            firstDay: past.firstDay,
+            scale: encoded.scale,
+            close: encoded.close,
+            since: past.since,
+            top: past.top,
+            weekAgo: freshWeekAgo,
+          };
+          Object.freeze(entry);
+          compact[symbol] = entry;
+        } else {
+          const entry: MarketDays = { ...past, weekAgo: freshWeekAgo };
+          Object.freeze(entry);
+          markets[symbol] = entry;
+        }
+      }
+      Object.freeze(markets);
+      Object.freeze(compact);
+      const value: EveryMarketsDays = Object.freeze({ kept: true, markets, compact });
+      this.cachedCompactDays = { generation: this.generation, builtAtMs: now, validUntilMs, value };
+      return value;
+    }
     const hit = this.cachedDays;
     if (hit && hit.generation === this.generation && now >= hit.builtAtMs && now <= hit.validUntilMs) {
       return hit.value;

@@ -28,12 +28,15 @@ export function useTradeNeeds(all: readonly Need[], positions: readonly Position
     rows.every((p) => p.guardsRead !== 'old' && p.guardsRead !== 'unknown' && coverOf(p).is === 'whole'),
   );
   const current = usePart(plug.account, () => true);
+  // When positions are unread (`loading` or `unknown`, including before a wallet is open),
+  // `<Needs>` itself shows `useWhy` and the wallet action (`who.next.wallet`) rather than an all-clear.
+  // Once a positions array is present, require a fresh `known` read (and covered guards for open trades) before claiming calm.
   const calm =
     !repairs.size &&
-    positions !== null &&
-    protectedTrades.is === 'known' &&
-    (positions.length === 0 ||
-      (current.is === 'known' && protectedTrades.value && plug.orders.read().is === 'known' && plug.dangers.read().is === 'known'));
+    (positions === null ||
+      (protectedTrades.is === 'known' &&
+        (positions.length === 0 ||
+          (current.is === 'known' && protectedTrades.value && plug.orders.read().is === 'known' && plug.dangers.read().is === 'known'))));
   return { need, repairs, calm };
 }
 
