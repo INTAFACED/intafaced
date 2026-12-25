@@ -3596,10 +3596,16 @@ body {
     background: linear-gradient(to top, rgb(var(--g1)) 84%, rgba(var(--g1), 0.86) 92%, transparent);
   }
 }
-/* what happens once it is held: a dot for each step and a line that joins them */
+/* what happens once it is held: a dot for each step and a line that joins them. As dark as the button's own field, so that no edge runs between them */
 .ph .s-then {
-  list-style: none;
-  padding: 6px var(--pad) 4px;
+  background: rgb(var(--g1));
+  & .f-part {
+    padding-top: 2px;
+  }
+  & ol {
+    list-style: none;
+    padding: 6px var(--pad) 4px;
+  }
   & li {
     position: relative;
     padding: 0 0 10px 20px;

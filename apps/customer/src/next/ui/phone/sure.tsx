@@ -508,14 +508,14 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
         )}
       </div>
       {r?.steps.length ? (
-        <>
+        <div className="s-then">
           <p className="f-part">What happens then</p>
-          <ol className="s-then">
+          <ol>
             {r.steps.map((x) => (
               <li key={x}>{plain(x)}</li>
             ))}
           </ol>
-        </>
+        </div>
       ) : null}
     </div>
   );
