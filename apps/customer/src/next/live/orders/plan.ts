@@ -15,7 +15,7 @@ import {
   type VenuePosition,
 } from '../../../features/trade/plain';
 import type { VenuePreview } from '../../../features/trade/venue-api';
-import type { Draft, Preview } from '../../plug';
+import type { Draft, Order, Preview } from '../../plug';
 import type { Depth } from './cost';
 import { positionIn, type Facts } from './facts';
 import { isExit, kindOf } from './guards';
@@ -47,7 +47,7 @@ export interface Moving {
   /** "buy 0.1 BTC at 44,355", the one that takes its place. */
   readonly fresh: string;
   /** What of it had filled when it was reviewed. */
-  readonly filled: string;
+  readonly filled: Order['filled'];
   /** The new order itself, by what makes two orders the same. */
   readonly terms: string;
   /** Asked right before the old one goes. Null: it is as it was reviewed, and the new one may be placed. */
@@ -76,7 +76,7 @@ export type Step = {
       readonly intent: OrderIntent;
       readonly together: SentTogether | null;
       /** Goes only when this order is gone and nothing more of it has filled. Else one press would trade twice. */
-      readonly replaces?: { readonly id: string; readonly filled: string };
+      readonly replaces?: { readonly id: string; readonly filled: Order['filled'] };
       /** Goes only when nothing is open in this market any more. */
       readonly onceFlat?: true;
       /** The exchange must confirm this setting after a change and before each order of a ladder. */
