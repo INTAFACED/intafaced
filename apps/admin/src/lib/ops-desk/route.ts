@@ -1,14 +1,10 @@
 import 'server-only';
 import { adminBffSession } from '@/lib/admin-bff-gate';
-import { readAdminJson } from '@/lib/admin-json';
-import { explainRefusal, handleStep, refusalResponse, stepResponse } from '@/lib/desk';
-import { AdminSessionError, adminSessionErrorResponse } from '@/lib/founder-session';
+import { handleStep } from '@/lib/desk';
 import { moduleDisabledResponse } from '@/lib/modules';
 import { DESKS } from './catalog';
-import { readDirectRequest } from './direct-model';
-import { runDirect } from './direct';
 import { opsExecute } from './execute';
-import { loadCustomerBalances, loadCustomerEntries, loadDesk, loadDisputeFile, loadTransferDetail } from './server';
+import { loadCustomerBalances, loadCustomerEntries, loadDesk, loadTransferDetail } from './server';
 import { transferIdOf } from '@/lib/transfer-id';
 import type { OpsDeskId } from './types';
 
@@ -33,49 +29,6 @@ export async function deskPost(request: Request, deskId: OpsDeskId, kinds: reado
   const session = await adminBffSession(request);
   if (session instanceof Response) return session;
   return handleStep(request, session, { kinds, check: () => null, execute: opsExecute(session) });
-}
-
-export async function deskDirectPost(request: Request, deskId: OpsDeskId): Promise<Response> {
-  const disabled = moduleDisabledResponse(DESKS[deskId].module);
-  if (disabled) return disabled;
-  const session = await adminBffSession(request);
-  if (session instanceof Response) return session;
-  let raw: Record<string, unknown>;
-  try {
-    raw = await readAdminJson(request);
-  } catch (error) {
-    return adminSessionErrorResponse(error instanceof AdminSessionError ? error : new AdminSessionError('admin.json_required', 400));
-  }
-  const body = readDirectRequest(raw);
-  if (body === null) return refusalResponse('execute', explainRefusal('admin.request_invalid', 400, false), 400);
-  const reply = await runDirect(session, body);
-  console.warn(
-    JSON.stringify({
-      audit: 'admin.desk.direct',
-      at: new Date().toISOString(),
-      founder: session.session.userId,
-      action: body.action,
-      target: body.disputeId,
-      ok: reply.ok,
-      code: reply.ok ? null : reply.refusal.code,
-      changed: reply.ok ? 'yes' : reply.refusal.changed,
-    }),
-  );
-  return stepResponse(
-    reply.ok ? { ok: true, step: 'execute', detail: reply.detail } : { ok: false, step: 'execute', refusal: reply.refusal },
-  );
-}
-
-export async function disputeRulingGet(request: Request): Promise<Response> {
-  const disabled = moduleDisabledResponse(DESKS.p2p.module);
-  if (disabled) return disabled;
-  const site = request.headers.get('sec-fetch-site');
-  if (site !== null && site !== 'same-origin') return Response.json({ error: 'not_same_origin' }, { status: 403, headers: NO_STORE });
-  const session = await adminBffSession(request);
-  if (session instanceof Response) return session;
-  const tradeId = new URL(request.url).searchParams.get('trade') ?? '';
-  if (!CUSTOMER_ID.test(tradeId)) return Response.json({ error: 'trade_id_invalid' }, { status: 400, headers: NO_STORE });
-  return Response.json(await loadDisputeFile(session, tradeId), { headers: NO_STORE });
 }
 
 export async function bankTransferGet(request: Request): Promise<Response> {

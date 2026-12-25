@@ -20,7 +20,6 @@ export type ApprovalEndpoint =
   | '/api/ledger-reconciliation/lifecycle'
   | '/api/ledger-reconciliation/alerts/accept'
   | '/api/ledger-reversals/approve'
-  | '/api/p2p-ops/ruling'
   | '/api/bank-ops'
   | '/api/identity-ops/keys'
   | '/api/console-mode'

@@ -15,7 +15,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_ORIGIN }) => 
     DATABASE_URL: dbUrl('svc_notify', secrets),
     IDENTITY_URL: urlOf('identity'),
     TRADE_URL: urlOf('trade'),
-    P2P_URL: urlOf('p2p'),
     NOTIFY_REQUIRED_CHANNELS: 'none',
     NOTIFY_MAX_DELIVERY_ATTEMPTS: '3',
     NOTIFY_VERIFY_TTL_MINUTES: '15',

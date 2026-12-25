@@ -1,15 +1,9 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import { StepReplyView } from '@/components/approval-workbench';
+import { useState } from 'react';
 import { ControlDesk, type ControlAction } from '@/components/control-desk';
 import { REASON_MAX, REASON_MIN } from '@/lib/approval-fields';
-import { validReason, type CardStatus } from '@/lib/desk/approval-packet';
-import type { StepReply } from '@/lib/approval-types';
-import { disputeEscalationOffered, rowText } from '@/lib/ops-desk/actions-model';
-import { postDirect } from '@/lib/ops-desk/direct-browser';
-import { describeDirect, newRequestKey } from '@/lib/ops-desk/direct-model';
-import type { Row } from '@/lib/ops-desk/types';
+import type { CardStatus } from '@/lib/desk/approval-packet';
 import './desk.css';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -76,86 +70,5 @@ export function CardStatusAction({ userId, onChanged }: { userId: string; onChan
         onChanged={onChanged}
       />
     </div>
-  );
-}
-
-export function DisputeActions({ row, onChanged }: { row: Row; userId: string; onChanged: () => void }) {
-  const disputeId = rowText(row, 'id');
-  const status = rowText(row, 'status') ?? '';
-  const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [reply, setReply] = useState<StepReply | null>(null);
-  const attempt = useRef<{ reason: string; key: string } | null>(null);
-  const lock = useRef(false);
-  if (disputeId === null || !disputeEscalationOffered(status)) {
-    return (
-      <p className="dk-muted" data-testid="dispute-no-action">
-        Only an open dispute can be escalated. This one is {status === '' ? 'in a status this console does not act on' : status}.
-      </p>
-    );
-  }
-  const trimmed = reason.trim();
-  const ready = validReason(trimmed) && !busy;
-  async function submit() {
-    if (lock.current || disputeId === null || !validReason(trimmed)) return;
-    lock.current = true;
-    setBusy(true);
-    setReply(null);
-    try {
-      if (attempt.current?.reason !== trimmed) attempt.current = { reason: trimmed, key: newRequestKey() };
-      const result = await postDirect('/api/p2p-ops', {
-        action: 'p2p.dispute.escalate',
-        disputeId,
-        reason: trimmed,
-        clientRequestId: attempt.current.key,
-      });
-      setReply(result);
-      if (result.ok) {
-        attempt.current = null;
-        setReason('');
-        onChanged();
-      }
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
-  }
-  return (
-    <form
-      className="dk-stack"
-      data-testid="dispute-actions"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <h4>Escalate this dispute</h4>
-      <p className="dk-muted">
-        {describeDirect({ action: 'p2p.dispute.escalate', disputeId, reason: '', clientRequestId: '' })} svc-p2p asks for no second person
-        on an escalation. Your account must be a moderator (on the moderator list, or holding the compliance permission, and the P2P read
-        permission); svc-p2p refuses in words if it is not.
-      </p>
-      <div className="adm-field">
-        <label htmlFor={`escalate-reason-${disputeId}`}>
-          Why (kept with the escalation, {REASON_MIN} to {REASON_MAX} characters)
-        </label>
-        <textarea
-          id={`escalate-reason-${disputeId}`}
-          className="adm-textarea"
-          rows={3}
-          value={reason}
-          maxLength={REASON_MAX}
-          disabled={busy}
-          onChange={(e) => setReason(e.target.value)}
-        />
-      </div>
-      <div className="dk-row">
-        <button type="submit" className="adm-btn" data-tone="primary" disabled={!ready}>
-          {busy ? 'Sending…' : 'Escalate this dispute'}
-        </button>
-        {!ready && !busy && <span className="dk-why">Give a reason of at least {REASON_MIN} characters first.</span>}
-      </div>
-      {reply && <StepReplyView reply={reply} />}
-    </form>
   );
 }

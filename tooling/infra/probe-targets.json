@@ -56,10 +56,6 @@
     "labels": { "service": "svc-ops", "__param_module": "http_2xx" }
   },
   {
-    "targets": ["http://svc-p2p:4007/health"],
-    "labels": { "service": "svc-p2p", "__param_module": "http_2xx" }
-  },
-  {
     "targets": ["http://svc-pay:4006/health"],
     "labels": { "service": "svc-pay", "__param_module": "http_2xx" }
   },

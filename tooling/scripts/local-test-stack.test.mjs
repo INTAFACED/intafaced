@@ -294,20 +294,20 @@ console.log('local-test-stack: 6 refusal checks passed');
 
 {
   const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
-  const { localStackState } = await import('./local-test-state.mjs');
   const services = localTestServiceEnvs();
-  const p2p = services.find((service) => service.name === 'p2p');
-  assert.ok(p2p, 'p2p service missing');
-  assert.equal(p2p.env.APP_ENV, 'dev');
-  assert.equal(p2p.env.LOCAL_TEST_KMS, '1');
-  assert.equal(p2p.env.LOCAL_TEST_KMS_DIR, join(localStackState(), 'p2p-kms'));
-  assert.equal(p2p.env.P2P_FEE_BPS, '0');
+  assert.equal(
+    services.find((service) => service.name === 'p2p'),
+    undefined,
+    'retired p2p service must not be in local stack services',
+  );
+  const edge = services.find((service) => service.name === 'edge');
+  assert.ok(edge, 'edge service missing');
+  assert.ok(edge.env.EDGE_UPSTREAMS_OFF?.split(',').includes('P2P_URL'), 'edge must disable P2P_URL via EDGE_UPSTREAMS_OFF');
   for (const service of services) {
-    if (service.name === 'p2p') continue;
     assert.equal(service.env.LOCAL_TEST_KMS, undefined, `${service.name} must not set LOCAL_TEST_KMS`);
     assert.equal(service.env.LOCAL_TEST_KMS_DIR, undefined, `${service.name} must not set LOCAL_TEST_KMS_DIR`);
   }
-  console.log('local-test-stack: p2p local-test kms env checks passed');
+  console.log('local-test-stack: retired p2p service absent and edge disables P2P_URL');
 }
 
 {

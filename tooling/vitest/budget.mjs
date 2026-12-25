@@ -7,7 +7,6 @@ import { TimedShardSequencer } from './timed-shard.mjs';
 const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const MOCKED_DIST_BY_PKG = Object.freeze({
   'apps/customer': ['ui/dist/lit', 'contracts/dist/sleep'],
-  'services/svc-p2p': ['events/dist/'],
   'services/svc-pay': ['auth/dist/', 'contracts/dist/', 'service-kit/dist/'],
   'services/svc-ws': ['telemetry/dist/'],
 });
