@@ -710,16 +710,23 @@ export function Buy(): JSX.Element {
           spellCheck={false}
           onChange={(e) => set(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && shown[0]) {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing && shown[0]) {
               e.preventDefault();
-              go({ k: 'swap', id: shown[0].id, way: 'buy' });
+              if (!e.repeat) go({ k: 'swap', id: shown[0].id, way: 'buy' });
             }
           }}
         />
       </label>
       <div className="l-rows">
         {shown.map(row)}
-        {q && !shown.length ? <Say>No coin has that name.</Say> : null}
+        {!shown.length ? (
+          <Said
+            className="say-so"
+            what="The coins you can buy"
+            of={[plug.daily?.assets]}
+            none={q ? 'No coin has that name.' : 'No coin can be bought here right now.'}
+          />
+        ) : null}
       </div>
     </div>
   );
