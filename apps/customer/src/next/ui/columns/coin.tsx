@@ -1,6 +1,7 @@
 /** One coin, share or metal: where its price stands between your own things, what of it is yours, and how it moves. */
 import { makes } from './cents.ts';
-import { coverOf, isPart, shareCovered } from '../../base/cover.ts';
+import { shareCovered } from '../../base/cover.ts';
+import { currentStop } from '../../base/held.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { add, cmp, neg } from '../../base/dec.ts';
 import { dearestFirst } from '../../base/distance.ts';
@@ -51,14 +52,29 @@ export const spans = SPANS;
 /** Everything of yours that has a price, for the chart. */
 const NONE: Live<readonly Owned[]> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 /** What the line of its stop is called: "Stop, 6% of it" where that is all it closes. */
-const stopWord = (p: Position): string => {
-  const c = coverOf(p);
-  return c.is === 'part' ? `Stop, ${shareCovered(c, p.size)} of it` : 'Stop';
+const stopWord = (p: Position, line = false): string => {
+  const c = currentStop(p);
+  switch (c.is) {
+    case 'late':
+      return 'Stop after liquidation';
+    case 'part':
+      return line ? `Stop, ${shareCovered(c, p.size)} of it` : 'Stop for a part';
+    case 'fired':
+      return 'Stop fired';
+    case 'unread':
+      return 'Stop not read';
+    case 'none':
+      return 'No stop';
+    case 'whole':
+      return !line && p.stop?.ahead ? 'Stop, from now' : 'Stop';
+  }
 };
 export function useMarks(a: Asset | null): readonly Mark[] {
   const plug = usePlug();
   useLive(plug.orders);
-  usePart(plug.positions, (p) => p.map((x) => x.market + x.entry + x.stop?.trigger + x.stop?.covers + x.target?.trigger).join());
+  const marks = (x: Position) =>
+    [x.market, x.entry, x.stop?.trigger, x.stop?.covers, x.stop?.bare, x.size, x.target?.trigger, x.guardsRead].join('|');
+  usePart(plug.positions, (p) => p.map(marks).join());
   usePart(plug.owned ?? NONE, (all) => all.map((x) => x.market + x.stop?.trigger).join());
   const alerts = useKnown(plug.daily?.alerts);
   const owned = known(plug.owned?.read()),
@@ -66,7 +82,7 @@ export function useMarks(a: Asset | null): readonly Mark[] {
     positions = known(plug.positions.read()),
     key =
       (orders ?? []).map((o) => o.id + o.price).join() +
-      (positions ?? []).map((x) => x.market + x.entry + x.stop?.trigger + x.stop?.covers + x.target?.trigger).join() +
+      (positions ?? []).map(marks).join() +
       (owned ?? []).map((x) => x.market + x.stop?.trigger).join() +
       a?.id +
       (alerts?.list.length ?? 0);
@@ -76,7 +92,7 @@ export function useMarks(a: Asset | null): readonly Mark[] {
       out: Mark[] = [];
     if (p) {
       out.push({ price: p.entry, word: 'Entry', kind: 'entry' });
-      if (p.stop) out.push({ price: p.stop.trigger, word: stopWord(p), kind: 'stop', of: p.market });
+      if (p.stop) out.push({ price: p.stop.trigger, word: stopWord(p, true), kind: 'stop', of: p.market });
       if (p.target) out.push({ price: p.target.trigger, word: 'Target', kind: 'target', of: p.market });
     }
     // Its target is a sale that waits, and that is drawn with the orders.
@@ -100,6 +116,8 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
     own = useMarket(a.main),
     coin = (useKnown(plug.owned) ?? []).find((x) => x.asset === a.symbol),
     coinIs = useMarket(coin?.market),
+    cover = p && currentStop(p),
+    stop = cover?.is === 'unread' ? null : p?.stop,
     end = p ? atLiquidation(plug.whatIf, p) : null;
   const orders = (useKnown(plug.orders) ?? []).filter((o) => a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target'),
     alerts = (useKnown(plug.daily?.alerts)?.list ?? []).filter((x) => a.markets.includes(x.market) && x.state === 'watching');
@@ -144,7 +162,8 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           )}
           {coin
             ? (['stop', 'target'] as const).map((what) => {
-                const e = coin[what],
+                const unread = what === 'stop' && coin.stopsRead !== 'known',
+                  e = unread ? null : coin[what],
                   brings = atExit(e) ?? e?.open ?? null,
                   word = what === 'stop' ? 'Stop' : 'Target';
                 return (
@@ -153,7 +172,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
                     id={`own:${what}`}
                     to={{ k: 'exit', id: a.id, market: coin.market, what }}
                     warn={what === 'stop' && !e}
-                    name={e ? word : what === 'stop' && coin.stopsRead === 'unknown' ? 'Stop not read' : `No ${what}`}
+                    name={e ? word : unread ? 'Stop not read' : `No ${what}`}
                     a={e ? priced(coinIs, e.trigger) : ''}
                     b={e ? <span className={tone(brings)}>{brings ? makes(brings) : ''}</span> : 'Set one'}
                     c={e ? <Away id={coin.market} to={e.trigger} /> : ''}
@@ -195,23 +214,19 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           <Row
             id="do:stop"
             to={{ k: 'exit', id: a.id, market: p.market, what: 'stop' }}
-            warn={coverOf(p).is !== 'whole'}
-            name={
-              isPart(p)
-                ? 'Stop for a part'
-                : p.stop
-                  ? p.stop.ahead
-                    ? 'Stop, from now'
-                    : 'Stop'
-                  : p.fired
-                    ? 'Stop fired'
-                    : p.guardsRead === 'known'
-                      ? 'No stop'
-                      : 'Stop not read'
+            warn={cover?.is !== 'whole'}
+            name={stopWord(p)}
+            a={stop ? priced(m, stop.trigger) : p.fired ? stillGoes({ side: p.side, fired: p.fired }, a.symbol, (x) => many(x, 8)) : ''}
+            b={
+              stop && cover?.is !== 'late' ? (
+                <span className={tone(atExit(stop))}>{cash(atExit(stop), true)}</span>
+              ) : cover?.is === 'none' ? (
+                'Set one'
+              ) : (
+                ''
+              )
             }
-            a={p.stop ? priced(m, p.stop.trigger) : p.fired ? stillGoes({ side: p.side, fired: p.fired }, a.symbol, (x) => many(x, 8)) : ''}
-            b={p.stop ? <span className={tone(atExit(p.stop))}>{cash(atExit(p.stop), true)}</span> : p.fired ? '' : 'Set one'}
-            c={p.stop ? <Away id={p.market} to={p.stop.trigger} /> : ''}
+            c={stop ? <Away id={p.market} to={stop.trigger} /> : ''}
           />
           <Row
             id="do:target"

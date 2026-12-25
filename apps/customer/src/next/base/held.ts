@@ -52,6 +52,12 @@ export function heldIn(
 }
 /** How much of it its stop closes. */
 export const coverIn = ({ read, guards, ...h }: Held): Cover => coverOf({ ...h, guards: guards && [...guards], guardsRead: read });
+/** A previous stop can still be drawn at its old price, but only a fresh read says what protects the position now. */
+export function currentStop(p: Position | Held): Cover {
+  const read = 'read' in p ? p.read : p.guardsRead;
+  if (p.stop && read !== 'known') return { is: 'unread' };
+  return 'read' in p ? coverIn(p) : coverOf(p);
+}
 /** What setting this end sends. The target of a coin is a sale at that price: the one that waits already, or a new one of all of it. */
 export function endAt(h: Pick<Held, 'market' | 'coin' | 'target'>, what: 'stop' | 'target', price: Dec): Draft {
   if (what === 'stop') return { do: 'protect', market: h.market, stop: price, target: 'keep' };

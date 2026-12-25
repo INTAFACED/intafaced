@@ -3,7 +3,8 @@
  * stop covers now. The receipt, a line of what happened and the phone say exactly this; only `as`, how a line is drawn, differs.
  */
 import type { ComponentType, JSX, ReactNode } from 'react';
-import { bareOf } from '../../base/cover.ts';
+import { bareOf, several } from '../../base/cover.ts';
+import { currentStop } from '../../base/held.ts';
 import { firedWay } from '../../base/fired.ts';
 import { cmp, isZero, mul, places, round, sub } from '../../base/dec.ts';
 import { money } from '../../base/format.ts';
@@ -146,12 +147,12 @@ export function GuardedNow({
     b = baseOf(plug, market),
     p = (useKnown(plug.positions) ?? []).find((x) => x.market === market);
   if (!p || (since !== undefined && (p.openedAt === null || since < p.openedAt))) return null;
-  const several = (what: 'stop' | 'target'): boolean =>
-      new Set(p.guards?.filter((g) => g.kind === what && g.state === 'armed').map((g) => g.trigger)).size > 1,
+  const stop = currentStop(p),
     covers = (exit: Exit, what: 'stop' | 'target'): ReactNode => {
-      if (exit.covers !== undefined && cmp(exit.covers, '0') === 0) return <span className="warn">nothing, it closes by force first</span>;
-      const at = `${several(what) ? 'first at' : 'at'} ${priced(m, exit.trigger)}`;
-      if (exit.covers === undefined) return `all of it, ${at}`;
+      if (what === 'stop' ? stop.is === 'late' : exit.covers !== undefined && isZero(exit.covers))
+        return <span className="warn">nothing, it closes by force first</span>;
+      const at = `${several(p, what) ? 'first at' : 'at'} ${priced(m, exit.trigger)}`;
+      if (exit.covers === undefined || cmp(exit.covers, '1') >= 0) return `all of it, ${at}`;
       const much = `${many(sub(p.size, bareOf(exit, p.size)), 8)} of ${many(p.size, 8)} ${b}, ${at}`;
       return what === 'stop' ? <span className="warn">{much}</span> : much;
     };
@@ -163,14 +164,14 @@ export function GuardedNow({
     <>
       {over}
       <One name="Protected now">
-        {p.stop ? (
-          covers(p.stop, 'stop')
-        ) : fired ? (
-          <span className="warn">nothing is guaranteed, its stop fired</span>
-        ) : p.guardsRead === 'known' ? (
-          <span className="warn">nothing, it has no stop</span>
-        ) : (
+        {stop.is === 'unread' ? (
           'not read'
+        ) : p.stop ? (
+          covers(p.stop, 'stop')
+        ) : stop.is === 'fired' ? (
+          <span className="warn">nothing is guaranteed, its stop fired</span>
+        ) : (
+          <span className="warn">nothing, it has no stop</span>
         )}
       </One>
       {fired ? (
