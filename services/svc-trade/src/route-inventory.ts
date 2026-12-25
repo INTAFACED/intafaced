@@ -1,8 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { hasScope, type Scope } from '@intafaced/auth';
-import type { EdgeRequest } from '@intafaced/contracts';
-import { createEdgeContext } from '@intafaced/contracts/edge';
-import type { EdgeTrust } from './edge-trust.js';
+import { createRequestEdgeContext, type EdgeTrust } from './edge-trust.js';
 import type { RequestLane } from './venue/venue-lane.js';
 
 export type RouteDeclaration =
@@ -47,13 +45,12 @@ export interface RouteInventoryDeps {
 }
 
 export function installRouteInventory(app: FastifyInstance, deps: RouteInventoryDeps): () => readonly InventoryRoute[] {
-  const edgeContext = createEdgeContext({ secret: deps.edgeSecret, ...deps.edgeTrust, serviceName: deps.serviceName });
+  const edgeContext = createRequestEdgeContext({ secret: deps.edgeSecret, ...deps.edgeTrust, serviceName: deps.serviceName });
   const routes: InventoryRoute[] = [];
 
   const keyScopeGate = (scopes: readonly Scope[]) =>
     async function keyScope(req: FastifyRequest, reply: FastifyReply) {
-      const edgeReq: EdgeRequest = { headers: req.headers as Record<string, string | string[] | undefined>, id: req.id };
-      const principal = edgeContext(edgeReq).principal;
+      const principal = edgeContext(req).principal;
       if (!principal?.kid) return;
       const missing = scopes.find((scope) => !hasScope(principal.scopes, scope));
       if (missing === undefined) return;

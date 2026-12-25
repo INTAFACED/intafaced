@@ -310,9 +310,10 @@ const verifiedPrincipalByHeaders = new WeakMap<object, VerifiedPrincipalCacheEnt
  * costs more than most of the answers. A hit still compares the words, the region, the key and the time, exactly as below.
  */
 const verifiedPrincipalBySignature = new Map<string, VerifiedPrincipalCacheEntry>();
-const SIGNATURES_KEPT = 512;
+const SIGNATURES_KEPT = 4_096;
 function keepVerified(headersObj: object, entry: VerifiedPrincipalCacheEntry): void {
   verifiedPrincipalByHeaders.set(headersObj, entry);
+  verifiedPrincipalBySignature.delete(entry.sig);
   verifiedPrincipalBySignature.set(entry.sig, entry);
   for (const oldest of verifiedPrincipalBySignature.keys()) {
     if (verifiedPrincipalBySignature.size <= SIGNATURES_KEPT) return;
@@ -352,7 +353,10 @@ function readCachedPrincipal(input: {
     return undefined;
   }
   const expiresMs = entry.principal.expiresAt.getTime();
-  if (expiresMs <= nowMs) return undefined;
+  if (expiresMs <= nowMs) {
+    if (verifiedPrincipalBySignature.get(sig) === entry) verifiedPrincipalBySignature.delete(sig);
+    return undefined;
+  }
   if (entry.asymmetric) {
     if (
       entry.iatMs === undefined ||
@@ -364,6 +368,7 @@ function readCachedPrincipal(input: {
       return undefined;
     }
   }
+  keepVerified(headersObj, entry);
   return clonePrincipal(entry.principal);
 }
 

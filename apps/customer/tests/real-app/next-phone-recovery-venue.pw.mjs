@@ -137,6 +137,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   await expectFront(page, 'next');
   const market = async (tab) => {
     await button(tab.getByRole('navigation', { name: 'Rooms' }), 'Markets').tap(wait);
+    await expect(button(tab.getByRole('navigation', { name: 'What kind' }), 'All')).toHaveAttribute('aria-pressed', 'true', wait);
     await button(tab.getByRole('region', { name: 'Markets', exact: true }), /^(Bitcoin|BTC)\b/).tap(wait);
   };
   // Reload opens the trade that was on its way. Check the current coverage, separately from the history.
@@ -186,32 +187,30 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   const closeSheets = async () => {
     const close = button(page, 'Close this page');
     for (let i = 0; i < 4; i++) {
-      // An outgoing parent can disappear between reads. Use the same count to decide whether to tap and to check progress (#17904).
-      const before = await close.count();
-      if (before === 0) break;
-      // One close can also dismiss its parent. An outgoing sheet may leave while the tap waits for it to settle, and on a slow
-      // machine the one on top can need longer than one try to come to rest. A try that timed out touched nothing.
-      const until = Date.now() + wait.timeout;
-      for (let tapped = false; !tapped && (await close.count()) >= before;) {
-        try {
-          await close.last().tap({ timeout: 5000 });
-          tapped = true;
-        } catch (error) {
-          if (error.name !== 'TimeoutError' || (Date.now() >= until && (await close.count()) >= before)) throw error;
-        }
-      }
-      await expect.poll(() => close.count(), wait).toBeLessThan(before);
+      // A leaving sheet keeps its identity until it unmounts, but its controls are inert. Never let a tap
+      // follow a moving "last" button to a different sheet or a market filter underneath (#18390).
+      const live = await close.evaluateAll((buttons) => buttons.map((b) => b.closest('[role="dialog"]')?.getAttribute('data-id')));
+      if (!live.length) break;
+      const id = live.at(-1);
+      expect(id).toMatch(/^\d+$/);
+      const sheet = page.locator(`[role="dialog"][data-id="${id}"]`);
+      await button(sheet, 'Close this page').tap(wait);
+      await expect(sheet).toHaveCount(0, wait);
+      await expect.poll(() => close.count(), wait).toBeLessThan(live.length);
     }
     await expect(close).toHaveCount(0);
+    await expect(page.locator('[role="dialog"][data-id]')).toHaveCount(0, wait);
   };
   const edited = new Set();
   const move = async (what, price) => {
     const panel = bitcoin(page);
     if (what === 'target') await button(panel, 'More').tap();
     await button(panel, what === 'stop' ? 'Move stop' : 'Target').tap();
-    await fill(page, what === 'stop' ? /^Sell if it falls to/ : /^Sell when it reaches/, price);
+    await fill(page, what === 'stop' ? /^Sell if the mark price falls to/ : /^Sell when the mark price reaches/, price);
     await review(
-      page.getByRole('dialog').filter({ has: page.getByRole('textbox', { name: /^Sell (if it falls to|when it reaches)/ }) }),
+      page
+        .getByRole('dialog')
+        .filter({ has: page.getByRole('textbox', { name: /^Sell (if the mark price falls to|when the mark price reaches)/ }) }),
       edited,
     );
     const { hold, dialog } = await confirm('set the ' + what, edited);

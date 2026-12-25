@@ -2,7 +2,7 @@
  * Cents as the engine's own sentences say them, so that a figure in the list under a sentence is the same one: what a trade makes is never shown
  * better than it is, and what something costs never smaller.
  */
-import { abs, add, cmp, isDec, places, round } from '../../base/dec.ts';
+import { abs, add, cmp, isDec, isZero, places, round, sign, sub } from '../../base/dec.ts';
 import { noBetter, noLess } from '../../base/dollars.ts';
 import type { Dec } from '../../plug.ts';
 import { cash } from './kit.tsx';
@@ -40,3 +40,52 @@ export const digitsOf = (parts: readonly Dec[], whole: Dec): number =>
 /** The same for the sum of many trades, which stays in cents from a thousand dollars on: four more digits there are only in the way. */
 export const sumDigits = (parts: readonly Dec[], whole: Dec): number =>
   parts.some((x) => cmp(abs(x), '1000') >= 0) ? 2 : digitsOf(parts, whole);
+
+/** The parts of a sum in whole cents that come to it as it is written: the cent that is left over goes where the rounding was closest. Never to a part that is nothing. */
+export function centsTo(parts: readonly Dec[], whole: Dec): Dec[] {
+  const out = parts.map((x) => round(x, 2, 'half-up'));
+  for (let left = sub(whole, add('0', ...out)), n = 0; !isZero(left) && n < parts.length; n++) {
+    const cent = sign(left) > 0 ? '0.01' : '-0.01',
+      /** How far each part stands from what is written for it, on the side where the cent goes. */ off = parts.map((x, i) =>
+        isZero(x) ? '-1' : sign(left) > 0 ? sub(x, out[i]!) : sub(out[i]!, x),
+      ),
+      at = off.reduce((best, x, i) => (cmp(x, off[best]!) > 0 ? i : best), 0);
+    out[at] = add(out[at]!, cent);
+    left = sub(left, cent);
+  }
+  return out;
+}
+/**
+ * The lines of a list in whole cents, and one more for what none of them holds, so that together they come to the figure above it as it is written.
+ * `exact` is that figure before it was rounded. Where the lines come to it by themselves only the roundings differ: they go into the lines, and there is no rest.
+ */
+export function withRest(lines: readonly Dec[], whole: Dec, exact: Dec): { lines: readonly Dec[]; rest: Dec | null } {
+  if (cmp(abs(sub(exact, add('0', ...lines))), '0.005') < 0) {
+    const near = centsTo(lines, whole);
+    if (cmp(add('0', ...near), whole) === 0) return { lines: near, rest: null };
+  }
+  const each = lines.map((x) => round(x, 2, 'half-up')),
+    rest = sub(whole, add('0', ...each));
+  return { lines: each, rest: isZero(rest) ? null : rest };
+}
+type Booked = { readonly closed: Dec; readonly sold?: Dec; readonly funding: Dec; readonly fees: Dec; readonly cents: Dec };
+const totalOf = (all: readonly Dec[]): Dec => add('0', ...all);
+/** What some days made, and from what: always from the days themselves, so that the headline is their sum to the cent. */
+export function madeIn(days: readonly Booked[]): { made: Dec; closed: Dec; sold: Dec; funding: Dec; fees: Dec } {
+  const of = (part: (one: Booked) => Dec): Dec => totalOf(days.map(part));
+  return {
+    made: of((d) => d.cents),
+    closed: of((d) => d.closed),
+    sold: of((d) => d.sold ?? '0'),
+    funding: of((d) => d.funding),
+    fees: of((d) => d.fees),
+  };
+}
+/** Beside a sum in cents its parts come to it as they are written. One under a dime keeps its digits instead: a small fee is never shown as none. */
+export function partsIn({ made, closed, funding, fees }: ReturnType<typeof madeIn>): readonly string[] {
+  const parts = [closed, funding, fees],
+    small = parts.some((x) => !isZero(x) && cmp(abs(x), '0.1') < 0);
+  if (!small) return centsTo(parts, made).map((x) => cash(x, true));
+  const digits = sumDigits(parts, add(closed, funding, fees));
+  return parts.map((x) => booked(x, true, digits));
+}

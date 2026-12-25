@@ -126,8 +126,7 @@ export const GATES = [
     why:
       'the mutation proof for secret-scan, and it belongs beside it rather than in a doc nobody re-runs. ' +
       'A scanner that passes is indistinguishable from a scanner that is switched off — `process.exit(0)` on line 1 ' +
-      'prints the same green tick. This is what tells the two apart: 13 planted credentials must be caught and ' +
-      '15 credential-shaped-but-correct fixtures must NOT fire.',
+      'prints the same green tick. The scanner must flag every scored planted credential and accept every clean fixture.',
   },
   {
     id: 'money-property-mutation',
@@ -137,9 +136,9 @@ export const GATES = [
       'the mutation proof for the money property suite, by the same argument as secret-scan-mutation one layer ' +
       'down. Property tests are unusually good at looking rigorous while asserting little: `floor <= half-up <= ceil` ' +
       'reads like a claim about rounding and is satisfied by an implementation that ignores its rounding argument. ' +
-      'Measured, not assumed — the first version of money.property.test.ts caught 3 of these 6 mutants, and a ' +
+      'The first version of money.property.test.ts caught 3 of the original 6 mutants. A ' +
       'mulBps that ignores the caller, a parseAmount that truncates over-precision, and a proRata that pays the ' +
-      'SMALLEST remainders all survived eighteen green properties. 6 planted defects, all must die.',
+      'SMALLEST remainders all survived eighteen green properties. Every planted defect must fail a property.',
   },
   {
     id: 'lint-ratchet',
@@ -217,7 +216,9 @@ export function gateAnnotation(gate) {
 }
 
 export const GATES_FIRST = new Set(['tooling-tests']);
-export const GATES_LAST = new Set(['money-property-mutation']);
+// money-property-mutation runs in an isolated temp dir (never mutates tracked money.ts), so no gate needs serialisation at the end.
+export const GATES_LAST = new Set();
+const GATES_HEAVY = new Set(['money-property-mutation', 'brand', 'boundary', 'lint-ratchet']);
 /** External: How many of the other gates run at once: the runner's cores, at most 4 (GitHub's ubuntu-24.04 runner has 4). */
 export const GATES_AT_ONCE = Math.max(1, Math.min(4, availableParallelism()));
 
@@ -230,7 +231,11 @@ export async function runGates(gates, run = runGate, atOnce = GATES_AT_ONCE) {
       results[i] = await run(gates[i]);
     }
   };
-  const middle = queue(at((g) => !GATES_FIRST.has(g.id) && !GATES_LAST.has(g.id)));
+  const middleIdx = at((g) => !GATES_FIRST.has(g.id) && !GATES_LAST.has(g.id));
+  const middle = queue([
+    ...middleIdx.filter((i) => GATES_HEAVY.has(gates[i].id)),
+    ...middleIdx.filter((i) => !GATES_HEAVY.has(gates[i].id)),
+  ]);
   await queue(at((g) => GATES_FIRST.has(g.id)))();
   await Promise.all(Array.from({ length: atOnce }, middle));
   await queue(at((g) => GATES_LAST.has(g.id)))();

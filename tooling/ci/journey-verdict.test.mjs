@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   downloadReport,
+  failedBefore,
   journeyOfFile,
   judgeMain,
   judgeOwn,
@@ -73,6 +74,51 @@ test('running a version again clears a walk that failed, unless it is about mone
     [['J-bank-05 #1', 'flaky', 'paid twice']],
   );
   assert.deepEqual(passedSteps(both, got.failed), ['J-bank-05#2'], 'nor does the launch checklist show it as passed');
+});
+
+// Catches: losing an earlier money failure behind newer runs, or behind a successful second attempt.
+test('the verdict still sees a money failure beyond a hundred successful runs on one commit', () => {
+  const clean = {
+    event: 'workflow_dispatch',
+    status: 'completed',
+    conclusion: 'success',
+    run_attempt: 1,
+    head_sha: 'same',
+    path: '.github/workflows/real-app-journeys.yml',
+    repository: { full_name: REPO },
+    head_repository: { full_name: REPO },
+  };
+  const first = Array.from({ length: 100 }, (_, i) => ({ ...clean, id: i + 2 }));
+  const history = (over, secondPage) => {
+    const listed = [];
+    const get = (path) => {
+      if (path.includes('/artifacts?')) {
+        listed.push(Number(path.split('/runs/')[1].split('/')[0]));
+        return { artifacts: [{ name: JOURNEYS_ARTIFACT }] };
+      }
+      assert.match(path, /head_sha=same&per_page=100&page=[12]$/);
+      if (path.endsWith('1')) return { total_count: 101, workflow_runs: first };
+      // Another dispatch arrived, so the last item on page one appears again.
+      return secondPage ?? { total_count: 102, workflow_runs: [first.at(-1), { ...clean, id: 1, ...over }] };
+    };
+    const read = () => ({ failed: [{ walk: 'J-bank-05 #1', file: BANK, money: true, why: 'paid twice' }] });
+    const before = failedBefore(REPO, 'same', { get, read, current: '2' });
+    return { listed, before };
+  };
+  const { listed, before } = history({ run_attempt: 2 });
+  assert.deepEqual(listed, [1]);
+  const now = report(ok('J-bank-05 #1', BANK), ok('J-bank-05 #2', BANK));
+  const judged = judgeMain({ report: now, journeys: listOf({ 'J-bank-05': LIST['J-bank-05'] }), planned: [BANK], before });
+  assert.deepEqual(
+    judged.failed.map((r) => r.why),
+    ['paid twice'],
+  );
+  assert.deepEqual(history({}).listed, []);
+  for (const key of Object.keys(clean)) assert.deepEqual(history({ [key]: undefined }).listed, [1], key);
+  for (const changed of [{ status: 'in_progress' }, { conclusion: 'failure' }, { head_sha: 'other' }, { event: 'push' }])
+    assert.deepEqual(history(changed).listed, [1]);
+  for (const page of [{}, { total_count: 101, workflow_runs: [] }, { total_count: 1000, workflow_runs: first }])
+    assert.throws(() => history({}, page), /run history/);
 });
 
 // Catches: a walk that never ran counting as one that passed.
@@ -153,7 +199,7 @@ test('a pull request: every step of the journeys it ran was tried and passed, bu
 
 test('planted through the verdict itself: a failed step, a lost file, a step with no walk and a missing report are red', () => {
   const verdict = fileURLToPath(new URL('./journey-verdict.mjs', import.meta.url));
-  const go = ({ status = 'expected', main = false, planned = 'J-a-01.pw.mjs', rep = true, first = '1' } = {}) => {
+  const go = ({ status = 'expected', main = false, planned = 'J-a-01.pw.mjs', rep = true, first = '1', event } = {}) => {
     const dir = mkdtempSync(join(tmpdir(), 'verdict-own-'));
     try {
       mkdirSync(join(dir, 'docs/roadmap'), { recursive: true });
@@ -165,7 +211,7 @@ test('planted through the verdict itself: a failed step, a lost file, a step wit
       const env = {
         ...process.env,
         GITHUB_STEP_SUMMARY: '',
-        GITHUB_EVENT_NAME: main ? 'push' : 'pull_request',
+        GITHUB_EVENT_NAME: event ?? (main ? 'push' : 'pull_request'),
         SHARDS: JSON.stringify([planned]),
         JOURNEYS_TARGET: 'J-a-01.pw.mjs',
         GITHUB_RUN_ID: '7',
@@ -188,6 +234,9 @@ test('planted through the verdict itself: a failed step, a lost file, a step wit
     assert.equal(go({ main, rep: false }).status, 1, 'no report');
   }
   assert.match(go({ status: 'unexpected' }).stdout, /J-a-01#1: it failed/);
+  const dispatch = go({ event: 'workflow_dispatch', status: 'unexpected', first: '1$' });
+  assert.equal(dispatch.failed.failed[0].money, true);
+  assert.equal(dispatch.status, 1, 'a dispatch with a nonempty failure list cannot be green');
   const lost = go({ main: true, status: 'unexpected', planned: 'J-a-01.pw.mjs J-b-01.pw.mjs' });
   assert.deepEqual([lost.failed.failed.map((r) => r.walk), lost.failed.missing], [['J-a-01 #1'], ['J-b-01.pw.mjs']]);
   assert.equal(lost.passed, null, 'a run that lost a file is not the newest whole one');

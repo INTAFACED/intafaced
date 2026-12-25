@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { add, dec, str, sub, ZERO } from '../../../../data/decimal';
 import type { MoneyDraft } from '../../../plug/money';
 import { accountHeard } from '../../../../shared/account-stands';
-import { rowOf } from './rows';
+import { LOADING } from '../../store';
+import { depositIn, rowOf } from './rows';
 import { FAST, FRIEND, into, out, OWNER, reviewed, T0, world, type Tab, type World } from './sending.testkit';
 
 const MINUTE = 60_000;
@@ -456,6 +457,49 @@ describe('one confirmation puts money in once', () => {
     expect((await reviewed(tab, into('30'))).preview.amount).toBe('30');
   });
 
+  // Catches: "Should arrive in trading, takes longer than usual" on a deposit of two hours ago that the exchange had credited, because the
+  // list of deposits on their way couldn't be read or had let go of it (seen on the beta, 25 Dec 2026).
+  it('calls a deposit arrived as soon as any list has it, and late only when a list that would know was read', async () => {
+    const w = world({ wallet: '80' });
+    const tab = w.tab();
+    await tab.send(await reviewed(tab, into()));
+    await tab.look();
+    vi.setSystemTime(Date.now() + 120 * MINUTE);
+    const entry = w.kept()[0]!;
+    const list = <T>(value: T[]) => ({ value, at: Date.now() });
+    const unread = { missing: 'unread', why: 'The exchange didn’t answer.' } as const;
+    const arrival = (hash: string) => ({
+      arrivalId: `84532:${hash}:0`,
+      kind: 'deposit' as const,
+      asset: 'USDC',
+      amount: '50',
+      arrivedAt: new Date(T0).toISOString(),
+    });
+    const told = (...lists: [Parameters<typeof depositIn>[1], Parameters<typeof depositIn>[2]]) =>
+      rowOf(entry, depositIn(entry.tx, ...lists), Date.now()).move;
+    for (const coming of [unread, LOADING, list([])])
+      expect(told(coming, list([arrival(entry.tx!.toUpperCase().replace('0X', '0x'))]))).toMatchObject({
+        state: 'arrived',
+        late: false,
+        now: { words: 'It is in trading.' },
+      });
+    // Catches: "Money arrives +$50.00" for two seconds at every opening of Home, for a deposit that landed days ago (seen on the beta).
+    for (const nobody of [unread, LOADING])
+      expect(told(nobody, nobody)).toMatchObject({ state: 'moving', late: false, expected: null, unread: true });
+    const fresh = rowOf(
+      { ...entry, at: Date.now(), sentAt: Date.now(), takes: 60 },
+      depositIn(entry.tx, LOADING, LOADING),
+      Date.now(),
+    ).move;
+    expect(fresh).toMatchObject({ state: 'moving' });
+    expect(fresh.unread).toBeUndefined();
+    // One list alone can't say that it is missing: the other may have it.
+    for (const half of [told(list([]), LOADING), told(unread, list([arrival('0xother')]))])
+      expect(half).toMatchObject({ late: false, unread: true });
+    // both lists were read, and neither has it: that is late
+    expect(told(list([]), list([arrival('0xother')]))).toMatchObject({ state: 'moving', late: true });
+  });
+
   it('holds a second one back until the first is found, or the network knows of none after ten minutes', async () => {
     const w = world({ wallet: '200' });
     w.state.wallet_ = 'lost after';
@@ -572,6 +616,32 @@ describe('one confirmation puts money in once', () => {
     Object.assign(w.state, broken);
     expect(await words(w.tab(), into(amount))).toBe(said);
   });
+});
+
+// Catches: "Switch it to Base Sepolia" to a wallet that was on Base Sepolia and only didn't answer (the beta, 25 Dec 2026).
+it('asks to switch the network only of a wallet that is on another one, and offers what couldn’t be read again', async () => {
+  const w = world({ wallet: '80' });
+  w.state.away = 'silent';
+  const silent = await w.tab().review(into());
+  expect(silent).toMatchObject({ refused: 'next.unread', again: true });
+  expect(JSON.stringify(silent)).not.toMatch(/switch/i);
+  w.state.away = 'switched';
+  const other = await w.tab().review(into());
+  expect(other).not.toHaveProperty('again');
+  expect(JSON.stringify(other)).toMatch(/switch/i);
+});
+
+it('tells a withdrawal as arrived only once the wallet shows it', async () => {
+  const w = world();
+  const tab = w.tab();
+  const made = await tab.review(out('100'));
+  if ('refused' in made) throw new Error(made.words);
+  await tab.send(made);
+  const entry = { ...w.kept()[0]!, endedAt: Date.now() };
+  const told = (flying: boolean) => rowOf(entry, { flying }, Date.now()).move;
+  expect(told(true)).toMatchObject({ state: 'moving', endedAt: null, late: false, now: { where: 'on its way' } });
+  expect(told(true).steps.at(-1)).toMatchObject({ words: expect.stringContaining('It arrives'), state: 'now' });
+  expect(told(false)).toMatchObject({ state: 'arrived', now: { where: 'wallet' } });
 });
 
 describe('what can’t go this way says so in one sentence', () => {

@@ -325,8 +325,28 @@ export async function signForEngine(signer: PrivateKeyAccount, prepared: Prepare
   return { digest: prepared.digest, signature, signedBy: signer.address.toLowerCase() };
 }
 
+const FINAL_ENGINE_VIEWS_CACHE_MAX = 5_000;
+
 export class VenueProtections implements AgentUse {
   private readonly rt: VenueBotRuntime;
+  private readonly finalEngineViews = new Map<string, ProtectionView>();
+
+  private cachedFinalEngineView(key: string): ProtectionView | undefined {
+    const cached = this.finalEngineViews.get(key);
+    if (cached === undefined) return undefined;
+    this.finalEngineViews.delete(key);
+    this.finalEngineViews.set(key, cached);
+    return cached;
+  }
+
+  private keepFinalEngineView(key: string, view: ProtectionView): void {
+    this.finalEngineViews.delete(key);
+    this.finalEngineViews.set(key, view);
+    if (this.finalEngineViews.size > FINAL_ENGINE_VIEWS_CACHE_MAX) {
+      const oldest = this.finalEngineViews.keys().next().value;
+      if (oldest !== undefined) this.finalEngineViews.delete(oldest);
+    }
+  }
 
   constructor(private readonly deps: ProtectionsDeps) {
     this.rt = new VenueBotRuntime({
@@ -965,13 +985,20 @@ export class VenueProtections implements AgentUse {
     const rows = await this.deps.store.listForOwner(principal.userId, account.owner);
     const engineViews = await Promise.all(
       rows.map(async (row) => {
-        const fired =
-          row.status === 'fired' || row.status === 'failed'
-            ? await this.lastTry(engineActor(row.userId, 'none'), row).then((last) =>
-                this.deps.door.orderByKey(engineActor(row.userId, 'none'), last?.key ?? fireKey(row)).catch(noOrderYet),
-              )
-            : null;
-        return engineView(row, fired?.order ?? null);
+        if (row.status === 'fired' || row.status === 'failed') {
+          const cacheKey = `${row.userId}\u0000${row.id}`;
+          const cached = this.cachedFinalEngineView(cacheKey);
+          if (cached) return cached;
+          const fired = await this.lastTry(engineActor(row.userId, 'none'), row).then((last) =>
+            this.deps.door.orderByKey(engineActor(row.userId, 'none'), last?.key ?? fireKey(row)).catch(noOrderYet),
+          );
+          const view = engineView(row, fired?.order ?? null);
+          if (fired?.order && VENUE_ORDER_FINAL[fired.order.status]) {
+            this.keepFinalEngineView(cacheKey, view);
+          }
+          return view;
+        }
+        return engineView(row, null);
       }),
     );
     out.push(...engineViews);
@@ -1084,6 +1111,18 @@ export class VenueProtections implements AgentUse {
     const market = known ?? (await venue.markets(null)).value.find((m) => m.symbol === row.symbol);
     const intent = last.stored.prepared.intent;
     const worst = intent.kind === 'place_order' ? intent.price : null;
+    if (worst !== null && (!market || !market.mark.known)) {
+      const now = this.deps.now();
+      const account: UserVenueAccount = { venueId: row.venueId, owner: row.owner, subAccount: null };
+      const held = await heldPositions(venue, account, row.createdAt);
+      if (positionEnded(row, held)) {
+        await this.deps.store.note(row.id, null, now);
+        await this.deps.store.move(row.id, 'firing', 'cancelled', now, { cancelReason: 'position_closed' });
+        return;
+      }
+      await this.deps.store.note(row.id, `our engine could not read a mark price for ${row.symbol}; it tries again on every pass`, now);
+      return;
+    }
     const ranPast =
       worst !== null &&
       market?.mark.known === true &&
@@ -1098,17 +1137,24 @@ export class VenueProtections implements AgentUse {
     const account: UserVenueAccount = { venueId: row.venueId, owner: row.owner, subAccount: null };
     const venue = await this.deps.door.venue();
     const market = known ?? (await venue.markets(null)).value.find((m) => m.symbol === row.symbol);
-    const position = (await venue.positions(account)).value.find((p) => p.symbol === row.symbol && p.size !== ZERO);
-    if (!market || !market.mark.known || !position || (position.side === 'long') !== (row.side === 'sell')) {
+    const held = await heldPositions(venue, account, row.createdAt);
+    if (positionEnded(row, held)) {
+      await this.deps.store.note(row.id, null, now);
       await this.deps.store.move(row.id, 'firing', 'cancelled', now, { cancelReason: 'position_closed' });
       return;
     }
+    if (!market || !market.mark.known) {
+      await this.deps.store.note(row.id, `our engine could not read a mark price for ${row.symbol}; it tries again on every pass`, now);
+      return;
+    }
+    const signedSize = held.signed.get(row.symbol) ?? ZERO;
+    const positionSize = signedSize < ZERO ? -signedSize : signedSize;
     const intent: PlaceUserOrderIntent = {
       kind: 'place_order',
       symbol: row.symbol,
       side: row.side,
       type: 'market',
-      amount: min(row.quantity, position.size),
+      amount: min(row.quantity, positionSize),
       price: this.worstPrice(row.side, market.mark.value, market.tickSize),
       timeInForce: 'IOC',
       reduceOnly: true,

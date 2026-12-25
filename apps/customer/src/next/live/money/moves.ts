@@ -65,9 +65,15 @@ export function moveOf(one: Moved, now: Time): Move {
   // paid in another coin or to the network, it can't stand in `fee`, and it is never told as none
   const beside = !left && one.fee && !comesOff && one.fee.amount !== ZERO ? one.fee : null;
   const unsaid = one.unsaid !== undefined || kept === null || (left !== null && !left.networkFee.known);
-  // what a list tells of a move between two places is what arrived, and of one to somebody else what left
+  // A line between two places tells what arrived, so the fee comes on top. One to somebody else may have it inside already (a withdrawal) or
+  // not (a transfer): what went out of the account says it for both.
   const told = size(dec(one.amount) ?? ZERO);
-  const gross = left ? add(dec(left.amount) ?? ZERO, left.fee.known ? (dec(left.fee.value) ?? ZERO) : ZERO) : add(told, inside);
+  const went = one.legs.reduce((sum, leg) => (leg.where === one.where && leg.asset === one.asset ? sub(sum, leg.amount) : sum), ZERO);
+  const gross = left
+    ? add(dec(left.amount) ?? ZERO, left.fee.known ? (dec(left.fee.value) ?? ZERO) : ZERO)
+    : one.kind === 'out' && comesOff
+      ? went
+      : add(told, inside);
 
   const usual = left?.arrivalSeconds ?? null;
   const flying = one.state === 'on its way';
@@ -160,18 +166,28 @@ export function moveOf(one: Moved, now: Time): Move {
     steps,
     expected: !flying ? null : (due ?? (usual === null ? null : one.at + usual * 1000)),
     needs: null,
-    problem: lost ? one.more : one.state === 'failed' ? 'It didn’t go through, and nothing was taken.' : null,
+    problem: lost ? one.more : one.state === 'failed' ? 'It didn’t go through.' : null,
     canStop: false,
     proof: one.proof ?? null,
   };
 }
 
+/**
+ * Whether the picture of their places still counts this move as on its way (`flying`): its list can say that it is there some seconds before the
+ * wallet shows it. A move is named "withdrawal:7", "deposit:0x12ab" or "421614:0x12ab/1", and stands there by the number or the transaction in it.
+ */
+export const isFlying = (id: string, flying: readonly string[]): boolean =>
+  flying.length > 0 &&
+  id
+    .toLowerCase()
+    .split(/[:/]/)
+    .some((part) => flying.includes(part));
 const isMoney = (one: Moved) => one.kind === 'in' || one.kind === 'out' || one.kind === 'own';
 /** Open ones first, then the newest. */
-export const movesOf = (moved: readonly Moved[], now: Time): Move[] =>
+export const movesOf = (moved: readonly Moved[], now: Time, flying: readonly string[] = []): Move[] =>
   moved
     .filter(isMoney)
-    .map((one) => moveOf(one, now))
+    .map((one) => moveOf(one.state === 'done' && isFlying(one.id, flying) ? { ...one, state: 'on its way' } : one, now))
     .sort((a, b) => Number(a.endedAt !== null) - Number(b.endedAt !== null) || b.startedAt - a.startedAt);
 
 /** Everybody money was sent to, the last one first, and then those who only have a name so far. */

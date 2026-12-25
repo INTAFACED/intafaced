@@ -10,6 +10,7 @@ import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, sign, sub,
 import { noBetter } from '../dollars.ts';
 import { age, countdown, percent, price, size } from '../format.ts';
 import { madeBy } from '../made.ts';
+import { accountAmount } from '../total.ts';
 import { isOld } from '../old.ts';
 import { whileAway } from '../waits.ts';
 import { sendMoney } from './deeds.ts';
@@ -321,16 +322,18 @@ function whatIf(s: Seen, names: Shelf, t: string): Said | null {
 }
 function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: string): Said {
   const now = val(s.plug.account.read()),
+    equity = accountAmount(now, 'equity'),
     of = Object.keys(prices);
-  if (!now) return { title: 'Your account can’t be read right now', note: '', of };
+  if (!now) return { title: 'Your account can’t be read right now', note: words, of };
   const w = s.plug.whatIf(prices),
     ends = w.positions.filter((p) => p.ends),
     // Another order fills on the way, so its stop or target closes only a part of it.
     parts = w.positions.flatMap((p) =>
       p.ends ? [] : (p.met ?? []).filter((x) => x.what === 'stop' || x.what === 'target').map((x) => [p, x.what] as const),
     );
-  if (w.equity === null) return { title: 'Your account can’t be read right now', note: words, of };
-  const moved = sub(w.equity, now.equity);
+  const balance = equity !== null && w.equity !== null ? { from: equity, to: w.equity } : null;
+  const moved = balance ? sub(balance.to, balance.from) : w.change;
+  if (moved == null) return { title: 'Your account can’t be read right now', note: words, of };
   const how = [
     ...ends.map(
       (p) => `${names.by.get(p.market)?.base ?? p.market} ${p.ends === 'liquidation' ? 'is liquidated' : `ends at its ${p.ends}`}`,
@@ -340,10 +343,10 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
   ].join(', ');
   return {
     title: isZero(moved) ? 'Nothing would change' : usd(moved, true),
-    note: `${words} · account ${cash(now.equity)} → ${cash(w.equity)}${how ? ` · ${how}` : ''}`,
+    note: [words, balance && `account ${cash(balance.from)} → ${cash(balance.to)}`, how].filter(Boolean).join(' · '),
     tone: tone(moved),
     of,
-    copy: w.equity,
+    ...(balance ? { copy: balance.to } : {}),
   };
 }
 
@@ -449,45 +452,46 @@ function fact(s: Seen, names: Shelf, t: string): Said | null {
   }
 }
 
-const MINE: readonly [RegExp, (p: Plug) => Dec | null | undefined, string, boolean?][] = [
-  [/^(free|available|buying power)$/, (p) => val(p.account.read())?.free, 'What a new trade may use'],
-  [/^(equity|futures account)$/, (p) => val(p.account.read())?.equity, 'Your trading account'],
+/** Keep the time and availability of the read that actually supplied this figure. */
+function figure<T>(source: Known<T> | undefined, get: (value: T) => Dec | null | undefined): Known<Dec | null> | undefined {
+  return source && 'value' in source ? { ...source, value: get(source.value) ?? null } : source;
+}
+const MINE: readonly [RegExp, (p: Plug) => Known<Dec | null> | undefined, string, boolean?][] = [
+  [/^(free|available|buying power)$/, (p) => figure(p.account.read(), (a) => a.free), 'What a new trade may use'],
+  [/^(equity|futures account)$/, (p) => figure(p.account.read(), (a) => accountAmount(a, 'equity')), 'Your trading account'],
   [
     /^(balance|worth|total|net worth|everything i have)$/,
     // the trading account alone would be another sum under this name
-    (p) => val(p.account.read())?.everything,
+    (p) => figure(p.account.read(), (a) => a.everything),
     'Everything you have',
   ],
-  [/^(margin|margin used)$/, (p) => val(p.account.read())?.marginUsed, 'Held behind your positions'],
-  [/^(pnl|profit|open profit|open pnl|p&l)$/, (p) => val(p.account.read())?.openProfit, 'Open profit of all positions', true],
+  [/^(margin|margin used)$/, (p) => figure(p.account.read(), (a) => a.marginUsed), 'Held behind your positions'],
+  [/^(pnl|profit|open profit|open pnl|p&l)$/, (p) => figure(p.account.read(), (a) => a.openProfit), 'Open profit of all positions', true],
   [
     /^(today|pnl today|profit today|today pnl)$/,
-    (p) => {
-      const day = val(p.change('1D', 'place').read());
-      return day && madeBy(day);
-    },
+    (p) => figure(p.change('1D', 'place').read(), madeBy),
     'The last 24 hours, without deposits and withdrawals',
     true,
   ],
   [
     /^(withdrawable|can (i )?withdraw|may leave)$/,
-    (p) => val(p.money?.mayLeave.read()) ?? val(p.account.read())?.withdrawable,
+    (p) => (p.money ? p.money.mayLeave.read() : figure(p.account.read(), (a) => accountAmount(a, 'withdrawable'))),
     'What may leave now',
   ],
-  [/^(fees|fees today|fees paid)$/, (p) => val(p.money?.results('1D').read())?.fees, 'Fees in the last 24 hours', true],
-  [/^(fees this month|fees month)$/, (p) => val(p.money?.results('1M').read())?.fees, 'Fees in the last 30 days', true],
-  [/^(funding paid|funding today)$/, (p) => val(p.money?.results('1D').read())?.funding, 'Funding in the last 24 hours', true],
+  [/^(fees|fees today|fees paid)$/, (p) => figure(p.money?.results('1D').read(), (r) => r.fees), 'Fees in the last 24 hours', true],
+  [/^(fees this month|fees month)$/, (p) => figure(p.money?.results('1M').read(), (r) => r.fees), 'Fees in the last 30 days', true],
+  [/^(funding paid|funding today)$/, (p) => figure(p.money?.results('1D').read(), (r) => r.funding), 'Funding in the last 24 hours', true],
 ];
 function mine(s: Seen, t: string): Said | null {
   const hit = MINE.find(([re]) => re.test(t));
   if (!hit) return null;
-  const v = hit[1](s.plug),
-    k = s.plug.account.read();
+  const k = hit[1](s.plug),
+    v = val(k);
   return v === null || v === undefined
-    ? { title: k.is === 'loading' ? 'Loading' : 'Not known right now', note: hit[2] }
+    ? { title: k?.is === 'loading' ? 'Loading' : 'Not known right now', note: hit[2] }
     : {
         title: usd(v, hit[3]),
-        note: hit[2] + (k.is === 'old' ? ` · ${age(k.at, s.now())} old` : ''),
+        note: hit[2] + (k?.is === 'old' ? ` · ${age(k.at, s.now())} old` : ''),
         tone: hit[3] ? tone(v) : undefined,
         copy: v,
       };
