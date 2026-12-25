@@ -399,9 +399,3 @@ export function waiting(c: Pen, ms: number, s: Stage): void {
   c.setLineDash([]);
   c.lineDashOffset = 0;
 }
-/** After waiting Home is dark already, and doesn't get lighter again. */
-export function dim(c: Pen, s: Stage): void {
-  c.globalCompositeOperation = 'destination-over';
-  cover(c, s, DIM);
-  c.globalCompositeOperation = 'source-over';
-}
