@@ -59,6 +59,10 @@ export interface Moved {
   /** The row of the service that knows how far it is. */
   readonly row?: { readonly left: Left } | { readonly landing: Landing } | { readonly spending: Own };
   readonly proof?: NonNullable<Move['proof']>;
+  /** It arrived in trading while another account of theirs stood there, so nothing of it is in the one that stands there now. */
+  readonly elsewhere?: true;
+  /** No list has it yet, and not every list that could is read. Nobody can say that it is still on its way. */
+  readonly unread?: true;
 }
 
 type Known = { known: true; value: string } | { known: false };
@@ -174,6 +178,10 @@ export interface Lists {
   readonly walletTo?: Time;
   /** What Spending has seen come in since it last started. */
   readonly credits?: readonly { readonly txHash: string; readonly status: 'pending' | 'available' }[];
+  /** The transactions that paid into trading while another account of theirs stood there. No list above has them. */
+  readonly elsewhere?: ReadonlySet<string>;
+  /** Not everything is read that would say whether a payment into trading arrived. */
+  readonly unread?: true;
 }
 
 const of = (value: string | null | undefined): Scaled => dec(value) ?? ZERO;
@@ -590,7 +598,8 @@ export function movedOf(all: Lists): Moved[] {
       const to: Where | null = leads(all.door) ? 'trading' : leads(all.till) && one.sure ? 'spending' : null;
       const door = to !== null;
       const place = to === 'trading' ? 'trading' : 'Spending';
-      const flies = to === 'trading' ? !credited.has(low(one.hash)) : door && waiting.has(one.hash);
+      const elsewhere = to === 'trading' && all.elsewhere?.has(low(one.hash)) === true;
+      const flies = to === 'trading' ? !elsewhere && !credited.has(low(one.hash)) : door && waiting.has(one.hash);
       out.push({
         ...plain,
         id: one.id,
@@ -609,7 +618,9 @@ export function movedOf(all: Lists): Moved[] {
             : door
               ? flies
                 ? `To ${place}`
-                : 'From your wallet'
+                : elsewhere
+                  ? 'To the account you had then'
+                  : 'From your wallet'
               : `${one.way === 'in' ? 'From' : 'To'} ${short(one.with)}`,
         asset,
         // a move between one's own places takes nothing away, so it has no minus
@@ -620,7 +631,12 @@ export function movedOf(all: Lists): Moved[] {
         legs:
           one.failed || !one.sure
             ? []
-            : legs({ where: 'wallet', asset: one.asset, amount }, ...(to ? [{ where: to, asset: one.asset, amount: -amount }] : [])),
+            : legs(
+                { where: 'wallet', asset: one.asset, amount },
+                ...(to && !elsewhere ? [{ where: to, asset: one.asset, amount: -amount }] : []),
+              ),
+        ...(elsewhere ? { elsewhere } : {}),
+        ...(flies && to === 'trading' && all.unread ? { unread: true as const } : {}),
         ...net(one),
         ...proof(one),
       });

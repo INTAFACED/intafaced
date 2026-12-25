@@ -9,7 +9,7 @@ import { useLink } from '../Link';
 import { Exposure } from './Exposure';
 import { AtLevels, Profile } from './Levels';
 import { DepthCost } from './DepthCost';
-import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState } from 'react';
+import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState, type ReactNode } from 'react';
 import type { Market } from '../../../plug';
 import { cmp, div, mul, round, toPixel } from '../../../base/dec';
 import { waitingSize } from '../../../base/distance';
@@ -38,6 +38,7 @@ import {
 
 import { usePlan, valid, shifted, type Plan } from './plan';
 import { Field, Head, Leverage } from '../look';
+import { UnitPick, type UnitChoice } from './UnitPick';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { ENTER } from '../../../base/keys.ts';
 export { Field };
@@ -128,6 +129,69 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
     </section>
   );
 }
+/** How far a stop or a target stands from the price, in percent, with what the price is multiplied by to get there. */
+const AWAY = [
+  ['1', '1.01', '0.99'],
+  ['2', '1.02', '0.98'],
+  ['3', '1.03', '0.97'],
+  ['5', '1.05', '0.95'],
+] as const;
+/** A stop or a target: its field, and what puts its price at a distance. */
+interface Exit {
+  name: 'Stop' | 'Target';
+  /** Whether it stands above the price. */ up: boolean;
+  set(price: string): void;
+  field: ReactNode;
+}
+/**
+ * The stop and the target under each other. Only while somebody is in one of them, its distances lie under the last one, over figures that
+ * are only read: nothing moves, and no press on one field lands on a distance of the other.
+ */
+function ExitFields({
+  m,
+  from,
+  exits,
+}: {
+  m: Market;
+  /** The price they are counted from. */ from: string | null | undefined;
+  exits: Exit[];
+}) {
+  const [here, be] = useState<Exit['name'] | null>(null);
+  const exit = exits.find((one) => one.name === here);
+  // A field that goes while somebody is in it says nothing.
+  if (here && !exit) be(null);
+  if (!exits.length) return null;
+  return (
+    <div
+      className="exitFields"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) be(null);
+      }}
+    >
+      {exits.map((one) => (
+        <div key={one.name} onFocus={() => be(one.name)}>
+          {one.field}
+        </div>
+      ))}
+      {exit && from && valid(from) && (
+        <div className="chips exitChips" role="group" aria-label={exit.name + ' by distance'}>
+          <small>{exit.name}</small>
+          {AWAY.map(([n, above, below]) => (
+            <button
+              type="button"
+              key={n}
+              // The field keeps the focus, or these would be gone before the click.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => exit.set(shifted(m, from, exit.up ? above : below))}
+            >
+              {(exit.up ? '+' : '−') + n + '%'}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 /** Shares of the account that a trade may lose, in percent. */
 const RISKS = ['0.25', '0.5', '1'];
 export function Ticket({ m }: { m: Market }) {
@@ -147,6 +211,7 @@ function OrderTicket({ m }: { m: Market }) {
   const t = usePlan(m),
     { preview: v, quote: q, side, pos, selected } = t;
   const link = useLink();
+  const marketEstimate = m.kind === 'perp' && t.draft?.do === 'open' && t.draft.kind === 'market' && !t.draft.when;
   const cost = m.kind === 'perp' ? inAndOut(t.p, t.draft, v) : null;
   const [editing, edit] = useState(false);
   const urgent = useNearLiquidation(pos);
@@ -231,6 +296,31 @@ function OrderTicket({ m }: { m: Market }) {
     [link],
   );
   const byRisk = !selected && t.unit === 'risk';
+  const sizeUnits = [
+    { unit: 'quote', words: m.quote },
+    { unit: 'base', words: m.base },
+    { unit: 'percent', words: '% free' },
+    ...(m.kind === 'perp' ? [{ unit: 'risk', words: 'Risk' } as const] : []),
+  ] satisfies UnitChoice<typeof t.unit>[];
+  const rests = !selected && t.kind === 'limit' && t.when == null,
+    // Post only has its tick. The list is there only for what the tick can't say.
+    fills = rests && (t.ways?.once || t.ways?.time || t.lasts === 'now or never' || t.lasts === 'time');
+  const step = (raw: string | null | undefined) => m.priceStep(raw && valid(raw) ? raw : (q?.mark ?? '1'));
+  const exits: Exit[] = [];
+  if (!selected && t.protect)
+    exits.push({
+      name: 'Stop',
+      up: side === 'short',
+      set: t.stopTo,
+      field: <Field label="Stop price" step={step(t.stopValue)} value={t.stopValue} change={t.stopTo} {...watches(m)} />,
+    });
+  if (!selected && t.targetEnabled)
+    exits.push({
+      name: 'Target',
+      up: side === 'long',
+      set: t.targetTo,
+      field: <Field label="Target price" step={step(t.targetValue)} value={t.targetValue} change={t.targetTo} {...watches(m)} />,
+    });
   // Without a stop their own usual one is offered, where there is none on the position either: that one goes along in the review.
   const { accepted, limit, instruction } = useDeskEvents(),
     waiting = useFeed(t.p.orders);
@@ -267,7 +357,7 @@ function OrderTicket({ m }: { m: Market }) {
       pick(false);
     });
     const cancel = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open],:popover-open')) pick(false);
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open],:popover-open,[data-unit-menu]')) pick(false);
     };
     window.addEventListener('keydown', cancel, true);
     return () => {
@@ -275,7 +365,6 @@ function OrderTicket({ m }: { m: Market }) {
       window.removeEventListener('keydown', cancel, true);
     };
   }, [link, m.id, byRisk, picking, stopTo]);
-  const step = (raw: string | null | undefined) => m.priceStep(raw && valid(raw) ? raw : (q?.mark ?? '1'));
   const label =
     t.when != null && !selected ? (
       'trigger order'
@@ -352,6 +441,7 @@ function OrderTicket({ m }: { m: Market }) {
         }}
         onChange={() => edit(true)}
         className="scroll orderForm"
+        data-market-estimate={marketEstimate || undefined}
         data-open={t.typed || undefined}
         aria-label={'Order for ' + called(m.id)}
         onSubmit={(e) => {
@@ -437,7 +527,7 @@ function OrderTicket({ m }: { m: Market }) {
             </button>
           </Field>
         )}
-        {!selected && t.kind === 'limit' && t.when == null && (
+        {fills && (
           <label className="spread expires">
             <small>Fill</small>
             <select value={t.lasts} onChange={(e) => t.lastsFor(e.target.value as typeof t.lasts)}>
@@ -470,25 +560,18 @@ function OrderTicket({ m }: { m: Market }) {
           unit={selected ? '%' : undefined}
         >
           {!selected && (
-            <select
-              aria-label="Size in"
+            <UnitPick
+              label="Size in"
               value={t.unit}
-              onChange={(e) => {
-                const unit = e.target.value as typeof t.unit;
+              choices={sizeUnits}
+              change={(unit) => {
                 const risk = unit === 'risk';
-                // Focus commits the old value, so do it before clearing. By the next frame someone may be typing a price.
-                e.currentTarget.parentElement?.querySelector('input')?.focus();
                 t.unitTo(unit);
                 t.sizeTo('');
                 pick(risk);
                 if (risk) t.protectTo(true);
               }}
-            >
-              <option value="quote">{m.quote}</option>
-              <option value="base">{m.base}</option>
-              <option value="percent">% free</option>
-              {m.kind === 'perp' && <option value="risk">Risk</option>}
-            </select>
+            />
           )}
         </Field>
         {byRisk ? (
@@ -547,22 +630,35 @@ function OrderTicket({ m }: { m: Market }) {
           {!selected && m.kind === 'perp' && (
             <button
               type="button"
-              onClick={() => {
+              onClick={(e) => {
                 t.enableTarget(!t.targetEnabled);
                 t.targetTo(t.targetEnabled ? '' : t.ref && valid(t.ref) ? shifted(m, t.ref, side === 'long' ? '1.04' : '0.96') : '');
+                if (t.targetEnabled) return;
+                // Its distances stand there at once, without a press on the field. Another ticket may be open: only this one's field is meant.
+                const ticket = e.currentTarget.closest('.ticket');
+                requestAnimationFrame(() => {
+                  const input = ticket?.querySelector<HTMLInputElement>('[data-label="Target price"] input');
+                  input?.focus();
+                  input?.select();
+                });
               }}
             >
               {t.targetEnabled ? '− Target' : '+ Target'}
             </button>
           )}
+          {rests && (
+            <label>
+              <input
+                type="checkbox"
+                checked={t.lasts === 'maker only'}
+                onChange={(e) => t.lastsFor(e.target.checked ? 'maker only' : 'rests')}
+              />
+              Post only
+            </label>
+          )}
         </div>
         {usual && <UsualLine of={usual} m={m} tab={fresh} take={takeUsual} />}
-        {!selected && t.protect && (
-          <Field label="Stop price" step={step(t.stopValue)} value={t.stopValue} change={t.stopTo} {...watches(m)} />
-        )}
-        {!selected && t.targetEnabled && (
-          <Field label="Target price" step={step(t.targetValue)} value={t.targetValue} change={t.targetTo} {...watches(m)} />
-        )}
+        <ExitFields m={m} from={t.when ?? t.ref} exits={exits} />
         {v?.value != null && (
           <div className="estimate sizing">
             <Pair name={units(v.size) + ' ' + m.base}>

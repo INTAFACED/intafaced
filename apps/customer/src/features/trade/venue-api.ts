@@ -675,7 +675,10 @@ export function venueApi(api: ApiClient) {
       }),
     submit: async (actionKey: string, signature: { digest: string; signature: string; signedBy: string }) => {
       const answer = await write('/submit', submitAnswerSchema, { actionKey, signature });
-      (await walletReaderOf(api))?.forgetOwnReads(orderActions.delete(actionKey) ? 'order' : undefined);
+      const kind = orderActions.delete(actionKey) ? 'order' : undefined;
+      const kept = walletReaders.get(api);
+      if (kept?.built) kept.built.reader.forgetOwnReads(kind);
+      else if (kept) void kept.reader.then((reader) => reader?.forgetOwnReads(kind));
       return answer;
     },
     /** Gives back the market of an action that was made ready and never sent. It goes on when the page closes. */
