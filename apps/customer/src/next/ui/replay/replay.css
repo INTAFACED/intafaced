@@ -804,6 +804,10 @@
 .rp-actual-head h3 {
   margin-bottom: 0;
 }
+.rp-actual-sub {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+}
 .rp-gaps-box ul {
   margin: 0;
   padding-left: 18px;
@@ -974,6 +978,10 @@
 }
 
 /* Phone responsive adaptations (< 600px) */
+.rp-root.rp-phone {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
 .rp-phone .rp-topbar {
   padding: 8px 10px;
   gap: 8px;
@@ -1003,6 +1011,8 @@
   padding: 10px 12px;
 }
 .rp-phone .rp-main-scroll {
+  overflow: visible;
+  flex: none;
   padding: 10px 10px 44px;
 }
 .rp-phone .rp-charts-grid,

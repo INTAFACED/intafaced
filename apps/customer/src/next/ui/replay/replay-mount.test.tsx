@@ -90,4 +90,5 @@ test('Desktop renders cleanly on createReplayPlug without infinite re-renders', 
     root.render(<Desktop plug={plug} version={1} bolder={false} at={{ room: 'desk', market: 'BTC-PERP' }} />);
   });
   expect(document.querySelector('.summit')).not.toBeNull();
+  expect(document.body.textContent ?? '').not.toMatch(/damaged|Saved layout unavailable/i);
 });

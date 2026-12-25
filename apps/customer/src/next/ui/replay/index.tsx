@@ -6,6 +6,7 @@
  *   every dollar of the difference down to the cent, with 1-click Try Again & Identical Proof.
  */
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { cmp, mul } from '../../base/dec';
 import type { ProductProps } from '../../base/house';
 import { useLive } from '../../base/use-live';
 import type { Live } from '../../plug';
@@ -288,7 +289,7 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
             ref={inputRef}
             className="rp-addr-input"
             aria-label="Paste any public Hyperliquid 0x address"
-            placeholder="Paste public Hyperliquid address  0x…"
+            placeholder="Paste public 0x address…"
             disabled={lookingUp || running}
             autoCorrect="off"
             autoComplete="off"
@@ -390,19 +391,26 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
             </div>
 
             <div className="rp-brief-stats">
-              {scenario.positions.slice(0, 2).map((p) => (
-                <span key={p.symbol} className="rp-pos-chip">
-                  <b className={p.side === 'long' ? 'up' : 'down'}>
-                    {p.side.toUpperCase()} {p.size} {coinOf(p.symbol)}
-                  </b>
-                  <span>
-                    {p.leverage}× {p.marginMode}
+              {[...scenario.positions]
+                .sort((a, b) => {
+                  if (a.symbol === scenario.primaryMarket && b.symbol !== scenario.primaryMarket) return -1;
+                  if (b.symbol === scenario.primaryMarket && a.symbol !== scenario.primaryMarket) return 1;
+                  return cmp(mul(b.size, b.markPrice, 'half-up'), mul(a.size, a.markPrice, 'half-up'));
+                })
+                .slice(0, 2)
+                .map((p) => (
+                  <span key={p.symbol} className="rp-pos-chip">
+                    <b className={p.side === 'long' ? 'up' : 'down'}>
+                      {p.side.toUpperCase()} {p.size} {coinOf(p.symbol)}
+                    </b>
+                    <span>
+                      {p.leverage}× {p.marginMode}
+                    </span>
+                    <span>Entry {px(p.entryPrice)}</span>
+                    <span>Mark {px(p.markPrice)}</span>
+                    {p.liquidationPrice ? <span className="risk">Liq {px(p.liquidationPrice)}</span> : null}
                   </span>
-                  <span>Entry {px(p.entryPrice)}</span>
-                  <span>Mark {px(p.markPrice)}</span>
-                  {p.liquidationPrice ? <span className="risk">Liq {px(p.liquidationPrice)}</span> : null}
-                </span>
-              ))}
+                ))}
               {scenario.positions.length > 2 ? (
                 <span className="rp-pos-chip rp-dim">+{scenario.positions.length - 2} more in Positions below</span>
               ) : null}

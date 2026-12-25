@@ -307,33 +307,39 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
     at: scenario.startMs,
   }));
 
-  const positions: readonly Position[] = scenario.positions.map((p) => {
-    const value = mul(p.size, p.markPrice, 'half-up');
-    const room =
-      p.liquidationPrice && cmp(p.markPrice, '0') > 0 ? div(abs(sub(p.markPrice, p.liquidationPrice)), p.markPrice, 'half-up') : null;
-    const stopOrd = scenario.orders.find((o) => o.symbol === p.symbol && o.kind === 'stop' && o.triggerPrice);
-    const targetOrd = scenario.orders.find((o) => o.symbol === p.symbol && o.kind === 'target' && o.triggerPrice);
-    return {
-      market: p.symbol,
-      side: p.side,
-      size: p.size,
-      entry: p.entryPrice,
-      mark: p.markPrice,
-      value,
-      profit: p.unrealisedPnl,
-      margin: p.margin,
-      leverage: String(p.leverage),
-      marginMode: p.marginMode,
-      liquidation: p.liquidationPrice,
-      share: cmp(p.margin, '0') > 0 ? div(p.unrealisedPnl, p.margin, 'half-up') : null,
-      room,
-      stop: stopOrd?.triggerPrice ? { ...exitResult(p, stopOrd.triggerPrice, scenario.takerFeeBps), orderId: stopOrd.id } : null,
-      target: targetOrd?.triggerPrice ? { ...exitResult(p, targetOrd.triggerPrice, scenario.takerFeeBps), orderId: targetOrd.id } : null,
-      guardsRead: 'known',
-      paid: null,
-      openedAt: null,
-    };
-  });
+  const positions: readonly Position[] = [...scenario.positions]
+    .sort((a, b) => {
+      if (a.symbol === scenario.primaryMarket && b.symbol !== scenario.primaryMarket) return -1;
+      if (b.symbol === scenario.primaryMarket && a.symbol !== scenario.primaryMarket) return 1;
+      return cmp(mul(b.size, b.markPrice, 'half-up'), mul(a.size, a.markPrice, 'half-up'));
+    })
+    .map((p) => {
+      const value = mul(p.size, p.markPrice, 'half-up');
+      const room =
+        p.liquidationPrice && cmp(p.markPrice, '0') > 0 ? div(abs(sub(p.markPrice, p.liquidationPrice)), p.markPrice, 'half-up') : null;
+      const stopOrd = scenario.orders.find((o) => o.symbol === p.symbol && o.kind === 'stop' && o.triggerPrice);
+      const targetOrd = scenario.orders.find((o) => o.symbol === p.symbol && o.kind === 'target' && o.triggerPrice);
+      return {
+        market: p.symbol,
+        side: p.side,
+        size: p.size,
+        entry: p.entryPrice,
+        mark: p.markPrice,
+        value,
+        profit: p.unrealisedPnl,
+        margin: p.margin,
+        leverage: String(p.leverage),
+        marginMode: p.marginMode,
+        liquidation: p.liquidationPrice,
+        share: cmp(p.margin, '0') > 0 ? div(p.unrealisedPnl, p.margin, 'half-up') : null,
+        room,
+        stop: stopOrd?.triggerPrice ? { ...exitResult(p, stopOrd.triggerPrice, scenario.takerFeeBps), orderId: stopOrd.id } : null,
+        target: targetOrd?.triggerPrice ? { ...exitResult(p, targetOrd.triggerPrice, scenario.takerFeeBps), orderId: targetOrd.id } : null,
+        guardsRead: 'known',
+        paid: null,
+        openedAt: null,
+      };
+    });
 
   const account: Account = {
     equity: scenario.startEquity,
@@ -761,13 +767,106 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
     };
   }
 
+  const replayDeskBoxes: unknown = (() => {
+    const box = (kind: string, chosen?: unknown) => ({ kind, link: 1, market: null, chosen });
+    const fullBoxes = {
+      strip1: box('strip'),
+      chart1: box('chart', { step: '1m' }),
+      book1: box('book'),
+      trades1: box('trades'),
+      ticket1: box('ticket'),
+      watchlist1: box('watchlist'),
+      account1: box('account'),
+      positions1: box('positions'),
+      orders1: box('orders'),
+      history1: box('history'),
+      funding1: box('funding'),
+    };
+    const wideTree = {
+      dir: 'row',
+      sizes: [1140, 290],
+      parts: [
+        {
+          dir: 'col',
+          sizes: [1000, 230],
+          parts: [
+            {
+              dir: 'row',
+              sizes: [224, 1000],
+              parts: [
+                {
+                  dir: 'col',
+                  sizes: [183, 1000],
+                  parts: [
+                    { g: 'account', tabs: ['account1'], on: 'account1' },
+                    { g: 'watch', tabs: ['watchlist1'], on: 'watchlist1' },
+                  ],
+                },
+                {
+                  dir: 'col',
+                  sizes: [46, 1000],
+                  parts: [
+                    { g: 'strip', tabs: ['strip1'], on: 'strip1' },
+                    { g: 'chart', tabs: ['chart1'], on: 'chart1' },
+                  ],
+                },
+              ],
+            },
+            { g: 'foot', tabs: ['positions1', 'orders1', 'history1', 'funding1', 'book1', 'trades1'], on: 'positions1' },
+          ],
+        },
+        { g: 'ticket', tabs: ['ticket1'], on: 'ticket1' },
+      ],
+    };
+    const halfTree = {
+      dir: 'row',
+      sizes: [700, 264],
+      parts: [
+        {
+          dir: 'col',
+          sizes: [1000, 210],
+          parts: [
+            {
+              dir: 'col',
+              sizes: [46, 1000],
+              parts: [
+                { g: 'strip', tabs: ['strip1'], on: 'strip1' },
+                { g: 'chart', tabs: ['chart1'], on: 'chart1' },
+              ],
+            },
+            { g: 'foot', tabs: ['positions1', 'orders1', 'watchlist1', 'account1', 'book1', 'trades1'], on: 'positions1' },
+          ],
+        },
+        { g: 'ticket', tabs: ['ticket1'], on: 'ticket1' },
+      ],
+    };
+    const wideDesk = { tree: wideTree, boxes: fullBoxes };
+    const halfDesk = { tree: halfTree, boxes: fullBoxes };
+    return {
+      v: 2,
+      on: 'trading',
+      all: [
+        {
+          id: 'trading',
+          name: 'Trading',
+          made: 'trading',
+          at: { half: halfDesk, laptop: wideDesk, wide: wideDesk, ultra: wideDesk },
+        },
+      ],
+      gone: [],
+      links: {},
+    };
+  })();
+
   const keptStores = new Map<string, Live<unknown> & { set(next: unknown): void }>();
   function kept<T>(name: string, first: T): Live<T> & { set(next: T): void } {
     const existing = keptStores.get(name);
     if (existing) return existing as Live<T> & { set(next: T): void };
     let initial = first;
-    // Open ten-minute replay charts on 1-minute candles instead of the desk's 1-hour default.
-    if (name.startsWith('desk:chart:') && typeof first === 'object' && first !== null && 'step' in first) {
+    // Open ten-minute replay charts on 1-minute candles with full chart width instead of the desk's 1-hour default.
+    if (name === 'desk:boxes' && first === null) {
+      initial = replayDeskBoxes as T;
+    } else if (name.startsWith('desk:chart:') && typeof first === 'object' && first !== null && 'step' in first) {
       initial = { ...(first as Record<string, unknown>), step: '1m' } as T;
     }
     let snap: Known<T> = { is: 'known', value: initial, at };
@@ -803,19 +902,14 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
     },
   );
   const emptyWorth = still<readonly []>([], at);
-  const emptyChange = still(
-    {
-      from: scenario.startEquity,
-      to: scenario.startEquity,
-      deposits: '0',
-      withdrawals: '0',
-      trading: '0',
-      coins: '0',
-      funding: '0',
-      fees: '0',
-    },
-    at,
-  );
+  const unknownChangeSnap: Known<ReturnType<ReturnType<Plug['change']>['read']> extends Known<infer U> ? U : never> = {
+    is: 'unknown',
+    why: '24-hour account change is not shown for this historical minute.',
+  };
+  const unknownChange: ReturnType<Plug['change']> = {
+    read: () => unknownChangeSnap,
+    watch: () => () => undefined,
+  };
 
   return {
     mode: 'practice',
@@ -842,7 +936,7 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
     },
     account: fresh(account),
     worth: () => emptyWorth,
-    change: () => emptyChange,
+    change: () => unknownChange,
     holdings: fresh(holdings),
     positions: fresh(positions),
     orders: fresh(orders),

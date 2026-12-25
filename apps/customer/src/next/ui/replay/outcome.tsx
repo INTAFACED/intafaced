@@ -493,7 +493,12 @@ export function OutcomeView({
           {groupedActual.length > 0 ? (
             <div className="rp-actual-box">
               <div className="rp-actual-head">
-                <h3>What actually happened on Hyperliquid during these 10 minutes</h3>
+                <div>
+                  <h3>What actually happened on Hyperliquid during these 10 minutes</h3>
+                  <p className="rp-actual-sub rp-dim">
+                    Realized P&amp;L is from Hyperliquid public fills (vs the trader’s original entry, not T0).
+                  </p>
+                </div>
                 {groupedActual.length > 6 ? (
                   <button type="button" className="rp-link" onClick={() => setShowAllActual((v) => !v)}>
                     {showAllActual ? 'Show fewer' : `Show all ${groupedActual.length} events`}

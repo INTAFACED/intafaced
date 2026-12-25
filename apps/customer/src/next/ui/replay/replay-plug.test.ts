@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ReplayDecision, ReplayScenarioPublic } from '../../plug/replay';
+import { deskAt, metaOf, read as readDesks, type Kinds } from '../desk/boxes/desks';
 import { createReplayPlug } from './replay-plug';
 
 const START_MS = Date.parse('2026-12-24T18:15:00.000Z');
@@ -255,5 +256,24 @@ describe('createReplayPlug', () => {
     // Withdraw is refused cleanly
     const wd = await plug.review({ do: 'withdraw', asset: 'USDC', amount: '100', to: '0x1111111111111111111111111111111111111111' });
     expect('refused' in wd).toBe(true);
+
+    // 24h account change is honestly unknown (never fabricated $0.00)
+    expect(plug.change('1D').read().is).toBe('unknown');
+
+    // Replay desk layout parses cleanly with 1m candles active on chart1
+    const boxKinds: Kinds = new Map(
+      ['strip', 'chart', 'book', 'trades', 'ticket', 'watchlist', 'account', 'positions', 'orders', 'history', 'funding'].map((kind) => [
+        kind,
+        metaOf({ kind, least: { w: 180, h: 90 }, likes: { w: 400, h: 300 } }),
+      ]),
+    );
+    const rawBoxes = plug.kept?.<unknown>('desk:boxes', null).read();
+    expect(rawBoxes?.is).toBe('known');
+    const parsed = readDesks(rawBoxes && rawBoxes.is === 'known' ? rawBoxes.value : null, boxKinds);
+    expect(parsed.hurt).toBeNull();
+    expect(parsed.desks.on).toBe('trading');
+    const trading = parsed.desks.all.find((d) => d.id === 'trading')!;
+    const laptop = deskAt(trading, 1700, 880, boxKinds);
+    expect(laptop.boxes['chart1']?.chosen).toEqual({ step: '1m' });
   });
 });

@@ -11,14 +11,15 @@ type Tab = 'stop' | 'close' | 'margin' | 'flip';
 
 function suggestedStop(pos: ReplayPosition, m: ReplayMarketInfo): string {
   const tick = cmp(m.tickSize, '0') > 0 ? m.tickSize : '0.1';
+  const tightOffset = mul(pos.markPrice, '0.005', 'half-up');
+  const tightRaw = pos.side === 'long' ? sub(pos.markPrice, tightOffset) : add(pos.markPrice, tightOffset);
   if (pos.liquidationPrice) {
-    // Halfway between current mark and liquidation, nudged slightly closer to mark for clean execution
+    // Halfway between current mark and liquidation, capped within 0.5% of mark so low-leverage positions get a realistic 10-minute stop
     const mid = div(add(pos.markPrice, pos.liquidationPrice), '2', 'half-up');
-    return toStep(mid, tick, pos.side === 'long' ? 'ceil' : 'floor');
+    const chosen = pos.side === 'long' ? (cmp(mid, tightRaw) > 0 ? mid : tightRaw) : cmp(mid, tightRaw) < 0 ? mid : tightRaw;
+    return toStep(chosen, tick, pos.side === 'long' ? 'ceil' : 'floor');
   }
-  const offset = mul(pos.markPrice, '0.004', 'half-up');
-  const raw = pos.side === 'long' ? sub(pos.markPrice, offset) : add(pos.markPrice, offset);
-  return toStep(raw, tick, 'half-up');
+  return toStep(tightRaw, tick, 'half-up');
 }
 
 export function MobileTicket({
