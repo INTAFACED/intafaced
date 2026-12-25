@@ -19,9 +19,15 @@ const tell = (event: LinkEvent) => {
 function start(): () => void {
   let seenAt = Infinity;
   const look = () => {
-    if (!readsShown) return;
-    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     const now = Date.now();
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      if (!Number.isFinite(seenAt)) seenAt = now;
+      return;
+    }
+    if (!readsShown) {
+      seenAt = now;
+      return;
+    }
     const away = now - seenAt;
     seenAt = now;
     if (away >= SLEPT_MS) tell('woke');
