@@ -22,7 +22,8 @@ refuse() {
 
 # The refs this push sends (git gives them once, on stdin).
 PUSHED=$(mktemp)
-trap 'rm -f "$PUSHED"' EXIT
+FILES_TMP=""
+trap 'rm -f "$PUSHED" ${FILES_TMP:+"$FILES_TMP"}' EXIT
 cat > "$PUSHED"
 
 if awk '$3 == "refs/heads/main" { found = 1 } END { exit !found }' "$PUSHED"; then
@@ -46,20 +47,32 @@ TIPS=$(awk -v zero="$ZERO" '$2 != zero { print $2 }' "$PUSHED")
 [ -n "$TIPS" ] || exit 0
 cd "$TOP" || exit 1
 
+# Compute changed files and whether any pushed tip touches .github/workflows/ in a single pass per tip.
+# A branch with no history shared with origin/main has every file scanned and always runs workflow-writes.
+CHECK_WORKFLOWS=0
+FILES_TMP=$(mktemp)
+for sha in $TIPS; do
+  if base=$(git merge-base refs/remotes/origin/main "$sha" 2>/dev/null); then
+    if ! git -c core.quotePath=false diff --no-renames --name-only --diff-filter=d "$base" "$sha" >> "$FILES_TMP"; then
+      CHECK_WORKFLOWS=1
+    fi
+  else
+    CHECK_WORKFLOWS=1
+    git -c core.quotePath=false ls-tree -r --name-only "$sha" >> "$FILES_TMP"
+  fi
+done
+FILES=$(sort -u "$FILES_TMP")
+if [ "$CHECK_WORKFLOWS" = 0 ] && grep -qE '^\.github(/workflows(/|$)|$)' "$FILES_TMP"; then
+  CHECK_WORKFLOWS=1
+fi
+
 # A branch's workflow runs as soon as it is pushed, so CI's seal alone would stop one that writes statuses too late.
+# Only boot workflow-writes.mjs when a pushed tip adds/modifies/renames a path under .github/workflows/ or shares no merge base.
 # shellcheck disable=SC2086 # one sha per word
-if [ -f tooling/ci/workflow-writes.mjs ] && ! node tooling/ci/workflow-writes.mjs --pushed $TIPS </dev/null; then
+if [ "$CHECK_WORKFLOWS" = 1 ] && [ -f tooling/ci/workflow-writes.mjs ] && ! node tooling/ci/workflow-writes.mjs --pushed $TIPS </dev/null; then
   refuse 'workflow writes'
 fi
 
-# A branch with no history shared with origin/main has every file scanned.
-FILES=$(for sha in $TIPS; do
-  if base=$(git merge-base refs/remotes/origin/main "$sha" 2>/dev/null); then
-    git diff --name-only --diff-filter=d "$base" "$sha"
-  else
-    git ls-tree -r --name-only "$sha"
-  fi
-done | sort -u)
 # shellcheck disable=SC2086 # one path per word, as the scan's own --files takes them
 if [ -n "$FILES" ] && [ -f tooling/ci/secret-scan.mjs ] && ! node tooling/ci/secret-scan.mjs --files $FILES </dev/null; then
   refuse 'secrets'

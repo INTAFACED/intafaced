@@ -287,3 +287,57 @@ test('an orphan proto/* trial with a credential-shaped literal is refused by the
     p.done();
   }
 });
+
+test('a push touching no workflow file skips spawning workflow-writes.mjs', () => {
+  const p = plant({
+    prettier: 'exit 0',
+    base: { 'tooling/ci/workflow-writes.mjs': "console.error('workflow-writes ran unexpectedly');\nprocess.exit(1);\n" },
+  });
+  try {
+    const r = p.push();
+    assert.equal(r.code, 0, r.out);
+    assert.doesNotMatch(r.out, /workflow-writes ran unexpectedly/);
+  } finally {
+    p.done();
+  }
+});
+
+test('renaming a file into .github/workflows/ still invokes workflow-writes.mjs and refuses checks: write', () => {
+  const badWorkflow =
+    'on: pull_request\npermissions:\n  checks: write\njobs:\n  j:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n';
+  const p = plant({ prettier: 'exit 0', base: { 'draft-workflow.yml': badWorkflow } });
+  try {
+    mkdirSync(join(p.work, '.github', 'workflows'), { recursive: true });
+    mkdirSync(join(p.work, 'tooling', 'ci'), { recursive: true });
+    copyFileSync(join(ROOT, 'tooling', 'ci', 'workflow-writes.mjs'), join(p.work, 'tooling', 'ci', 'workflow-writes.mjs'));
+    git(p.work, 'mv', 'draft-workflow.yml', '.github/workflows/renamed.yml');
+    git(p.work, 'commit', '-q', '-m', 'rename into workflows');
+    const r = p.push('feat', { ...BUILDER, WORKFLOW_YAML_DIR: ROOT });
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /workflows may not write commit statuses or checks/);
+    assert.match(r.out, /- workflow writes/);
+  } finally {
+    p.done();
+  }
+});
+
+test('an orphan push with no merge-base against origin/main still invokes workflow-writes.mjs and refuses checks: write', () => {
+  const badWorkflow = 'on: push\npermissions:\n  checks: write\njobs:\n  j:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n';
+  const p = plant({ prettier: 'exit 0' });
+  try {
+    git(p.work, 'checkout', '-q', '--orphan', 'orphan-wf');
+    git(p.work, 'rm', '-rq', '--cached', '.');
+    mkdirSync(join(p.work, '.github', 'workflows'), { recursive: true });
+    writeFileSync(join(p.work, '.github', 'workflows', 'bad.yml'), badWorkflow);
+    mkdirSync(join(p.work, 'tooling', 'ci'), { recursive: true });
+    copyFileSync(join(ROOT, 'tooling', 'ci', 'workflow-writes.mjs'), join(p.work, 'tooling', 'ci', 'workflow-writes.mjs'));
+    git(p.work, 'add', '.github/workflows/bad.yml', 'tooling/ci/workflow-writes.mjs');
+    git(p.work, 'commit', '-q', '-m', 'orphan bad workflow');
+    const r = p.push('orphan-wf', { ...BUILDER, WORKFLOW_YAML_DIR: ROOT });
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /workflows may not write commit statuses or checks/);
+    assert.match(r.out, /- workflow writes/);
+  } finally {
+    p.done();
+  }
+});

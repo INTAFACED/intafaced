@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { isEntry } from '../scripts/is-entry.mjs';
 
 const ROOT = process.cwd();
@@ -13,27 +14,109 @@ export const STARTS = 'tooling/lint/ratchet.json';
 
 const git = (args, opts = {}) =>
   execFileSync('git', args, { cwd: opts.cwd ?? ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
-const gitOr = (args, fallback = null) => {
+const gitOr = (args, fallback = null, opts = {}) => {
   try {
-    return git(args);
+    return git(args, opts);
   } catch {
     return fallback;
   }
 };
+const gitAsync = (args, opts = {}) =>
+  new Promise((resolvePromise, reject) => {
+    execFile('git', args, { cwd: opts.cwd ?? ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }, (err, stdout) =>
+      err ? reject(err) : resolvePromise(stdout),
+    );
+  });
+const gitOrAsync = (args, fallback = null, opts = {}) => gitAsync(args, opts).catch(() => fallback);
 const show = (ref, path) => gitOr(['show', `${ref}:${path}`]);
 
-export function changedFiles(base, head) {
-  const out = git(['diff', '--name-status', '-M', base, head]);
+export function readBlobs(specs, cwd = ROOT) {
+  if (!specs.length) return [];
+  const buf = execFileSync('git', ['cat-file', '--batch'], {
+    cwd,
+    input: `${specs.join('\n')}\n`,
+    maxBuffer: 512 * 1024 * 1024,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  const out = [];
+  let offset = 0;
+  for (let i = 0; i < specs.length; i++) {
+    const nl = buf.indexOf(0x0a, offset);
+    if (nl === -1) throw new Error(`git cat-file --batch: truncated header at entry ${i}`);
+    const header = buf.subarray(offset, nl).toString('utf8');
+    offset = nl + 1;
+    if (header.endsWith(' missing') || header.endsWith(' ambiguous')) {
+      out.push(null);
+      continue;
+    }
+    const parts = header.split(' ');
+    const type = parts[1];
+    const size = Number(parts[2]);
+    if (!Number.isInteger(size) || size < 0 || offset + size > buf.length) {
+      throw new Error(`git cat-file --batch: invalid header ${JSON.stringify(header)}`);
+    }
+    out.push(type === 'blob' ? buf.subarray(offset, offset + size).toString('utf8') : null);
+    offset += size + 1;
+  }
+  return out;
+}
+
+export function gitCommonDir(cwd = ROOT) {
+  if (process.env.GIT_COMMON_DIR) return resolve(cwd, process.env.GIT_COMMON_DIR);
+  if (!process.env.GIT_DIR) {
+    const dotGit = join(cwd, '.git');
+    try {
+      const st = statSync(dotGit);
+      if (st.isDirectory()) return dotGit;
+      if (st.isFile()) {
+        const m = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, 'utf8'));
+        if (m) {
+          const gitDir = resolve(cwd, m[1].trim());
+          const commonFile = join(gitDir, 'commondir');
+          return existsSync(commonFile) ? resolve(gitDir, readFileSync(commonFile, 'utf8').trim()) : gitDir;
+        }
+      }
+    } catch {}
+  }
+  const out = gitOr(['rev-parse', '--git-common-dir'], null, { cwd })?.trim();
+  return out ? resolve(cwd, out) : null;
+}
+
+function parseNameStatus(out) {
   const files = [];
   for (const line of out.split('\n').filter(Boolean)) {
     const [status, a, b] = line.split('\t');
     const s = status[0];
     if (s === 'R') files.push({ base: a, head: b });
+    else if (s === 'C') files.push({ base: null, head: b });
     else if (s === 'A') files.push({ base: null, head: a });
     else if (s === 'D') files.push({ base: a, head: null });
     else files.push({ base: a, head: a });
   }
   return files.filter((f) => LINTABLE.test(f.head ?? f.base));
+}
+
+export function changedFiles(base, head, cwd = ROOT) {
+  return parseNameStatus(git(['-c', 'core.quotePath=false', 'diff', '--name-status', '-M', base, head], { cwd }));
+}
+
+export function changedWorkingTreeFiles(base, cwd = ROOT, untrackedOut = null) {
+  const files = parseNameStatus(git(['-c', 'core.quotePath=false', 'diff', '--name-status', '-M', base], { cwd }));
+  const untracked = untrackedOut ?? git(['-c', 'core.quotePath=false', 'ls-files', '--others', '--exclude-standard'], { cwd });
+  const byHead = new Set(files.map((f) => f.head).filter(Boolean));
+  const deletedByBase = new Map(files.filter((f) => f.base && !f.head).map((f) => [f.base, f]));
+  for (const path of untracked.split('\n').filter(Boolean)) {
+    if (!LINTABLE.test(path) || byHead.has(path)) continue;
+    const deleted = deletedByBase.get(path);
+    if (deleted) {
+      deleted.head = path;
+      byHead.add(path);
+    } else {
+      files.push({ base: null, head: path });
+      byHead.add(path);
+    }
+  }
+  return files;
 }
 
 export const RESTORE_DAYS = 90;
@@ -81,21 +164,83 @@ export const countedIn = (file, rule) =>
 
 export const fixOf = (rule, fixes = {}) => fixes[rule.replace(/\[[\w-]+\]$/u, '')] ?? fixes[rule.split('/')[0]];
 
-function rulesFrom(ref, dir) {
-  const configText = show(ref, CONFIG);
-  if (!configText) return null;
-  const listing = gitOr(['ls-tree', '-r', '--name-only', ref, '--', PLUGIN_DIR], '');
-  for (const path of listing.split('\n').filter(Boolean)) {
-    const text = show(ref, path);
-    if (text === null) continue;
-    mkdirSync(dirname(join(dir, 'rules', path)), { recursive: true });
-    writeFileSync(join(dir, 'rules', path), text);
+async function rulesTreeOids(ref, cwd = ROOT) {
+  const out = await gitOrAsync(['ls-tree', ref, '--', CONFIG, PLUGIN_DIR], '', { cwd });
+  let configOid = null;
+  let pluginOid = null;
+  for (const line of out.split('\n').filter(Boolean)) {
+    const tab = line.indexOf('\t');
+    if (tab < 0) continue;
+    const oid = line.slice(0, tab).split(' ')[2];
+    const path = line.slice(tab + 1);
+    if (path === CONFIG) configOid = oid;
+    else if (path === PLUGIN_DIR) pluginOid = oid;
   }
-  const config = JSON.parse(configText);
+  return configOid ? { configOid, pluginOid } : null;
+}
+
+function extractRulesArchive(ref, paths, dest, cwd = ROOT) {
+  mkdirSync(dest, { recursive: true });
+  const tarBuf = execFileSync('git', ['archive', '--format=tar', ref, '--', ...paths], {
+    cwd,
+    maxBuffer: 256 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  execFileSync('tar', ['-xf', '-', '-C', dest], { input: tarBuf, stdio: ['pipe', 'ignore', 'pipe'] });
+}
+
+export async function rulesFrom(ref, fallbackDir, cwd = ROOT) {
+  const oids = await rulesTreeOids(ref, cwd);
+  if (!oids) return null;
+  const archivePaths = oids.pluginOid ? [CONFIG, PLUGIN_DIR] : [CONFIG];
+  const hash = createHash('sha256')
+    .update(`${oids.configOid}:${oids.pluginOid ?? 'none'}`)
+    .digest('hex')
+    .slice(0, 24);
+
+  let rulesDir = null;
+  const common = gitCommonDir(cwd);
+  if (common) {
+    const cacheRoot = join(common, 'intafaced-lint-rules');
+    const cacheDir = join(cacheRoot, hash);
+    const ready = join(cacheDir, '.ready');
+    if (existsSync(ready)) {
+      rulesDir = cacheDir;
+    } else {
+      try {
+        mkdirSync(cacheRoot, { recursive: true });
+        const stage = join(cacheRoot, `.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+        try {
+          extractRulesArchive(ref, archivePaths, stage, cwd);
+          writeFileSync(join(stage, '.ready'), `${oids.configOid}\n${oids.pluginOid ?? ''}\n`);
+          try {
+            renameSync(stage, cacheDir);
+          } catch {
+            if (!existsSync(ready)) throw new Error('rules cache rename failed');
+          }
+          rulesDir = cacheDir;
+        } finally {
+          rmSync(stage, { recursive: true, force: true });
+        }
+      } catch {
+        rulesDir = null;
+      }
+    }
+  }
+
+  if (!rulesDir) {
+    rulesDir = join(fallbackDir, 'rules');
+    extractRulesArchive(ref, archivePaths, rulesDir, cwd);
+  }
+
+  const configText = readFileSync(join(rulesDir, CONFIG), 'utf8');
+  const rawConfig = JSON.parse(configText);
+  const config = { ...rawConfig };
   delete config.$schema;
-  config.jsPlugins = (config.jsPlugins ?? []).map((p) => join(dir, 'rules', p));
-  const starts = show(ref, STARTS);
-  return { config, starts: starts ? JSON.parse(starts) : {} };
+  config.jsPlugins = (config.jsPlugins ?? []).map((p) => join(rulesDir, p));
+  const startsPath = join(rulesDir, STARTS);
+  const starts = existsSync(startsPath) ? JSON.parse(readFileSync(startsPath, 'utf8')) : {};
+  return { config, rawConfig, configText, starts, cacheDir: rulesDir };
 }
 
 const POSITIVE_INT = /^[1-9]\d*$/u;
@@ -119,7 +264,24 @@ export function oxlintThreadArgs(env = process.env) {
   return ['--threads=2'];
 }
 
-export function lintSide(files, config, dir, oxlint, found = {}) {
+export function lintSidePlan(env = process.env, bothSides = true) {
+  const singleArgs = oxlintThreadArgs(env);
+  if (!bothSides) return { parallel: false, threadArgs: singleArgs };
+  if (env.CI) return { parallel: true, threadArgs: [] };
+  const explicit = env.OXLINT_THREADS?.trim();
+  if (explicit) {
+    const n = Number(explicit);
+    return n >= 2 ? { parallel: true, threadArgs: [`--threads=${Math.floor(n / 2)}`] } : { parallel: false, threadArgs: singleArgs };
+  }
+  const local = env.INTAFACED_LOCAL_JOBS?.trim();
+  if (local) {
+    const jobs = Number(local);
+    return jobs > 1 ? { parallel: true, threadArgs: ['--threads=1'] } : { parallel: false, threadArgs: ['--threads=1'] };
+  }
+  return { parallel: true, threadArgs: ['--threads=1'] };
+}
+
+function prepareLintDir(files, config, dir) {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, CONFIG), JSON.stringify(config));
@@ -129,19 +291,16 @@ export function lintSide(files, config, dir, oxlint, found = {}) {
     writeFileSync(join(dir, path), text);
     paths.push(path);
   }
+  return paths;
+}
+
+function collectLintCounts(files, stdout, stderr, status, found) {
   const counts = {};
-  if (!paths.length) return counts;
-  const run = spawnSync(oxlint, ['-c', CONFIG, '--format', 'json', '--report-unused-disable-directives', ...oxlintThreadArgs(), ...paths], {
-    cwd: dir,
-    encoding: 'utf8',
-    maxBuffer: 256 * 1024 * 1024,
-    env: { ...process.env, GARDEN_TREE: ROOT },
-  });
   let parsed;
   try {
-    parsed = JSON.parse(run.stdout);
+    parsed = JSON.parse(stdout);
   } catch {
-    throw new Error(`oxlint gave no JSON (exit ${run.status}): ${(run.stderr || run.stdout || '').slice(0, 800)}`);
+    throw new Error(`oxlint gave no JSON (exit ${status}): ${(stderr || stdout || '').slice(0, 800)}`);
   }
   for (const d of parsed.diagnostics ?? []) {
     const rule = ruleOf(d);
@@ -158,6 +317,43 @@ export function lintSide(files, config, dir, oxlint, found = {}) {
     }
   }
   return counts;
+}
+
+export function lintSide(files, config, dir, oxlint, found = {}) {
+  const paths = prepareLintDir(files, config, dir);
+  if (!paths.length) return {};
+  const run = spawnSync(oxlint, ['-c', CONFIG, '--format', 'json', '--report-unused-disable-directives', ...oxlintThreadArgs(), ...paths], {
+    cwd: dir,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+    env: { ...process.env, GARDEN_TREE: ROOT },
+  });
+  return collectLintCounts(files, run.stdout, run.stderr, run.status, found);
+}
+
+export async function lintSideAsync(files, config, dir, oxlint, found = {}, threadArgs = oxlintThreadArgs()) {
+  const paths = prepareLintDir(files, config, dir);
+  if (!paths.length) return {};
+  const { stdout, stderr, status } = await new Promise((resolvePromise, reject) => {
+    const child = spawn(oxlint, ['-c', CONFIG, '--format', 'json', '--report-unused-disable-directives', ...threadArgs, ...paths], {
+      cwd: dir,
+      env: { ...process.env, GARDEN_TREE: ROOT },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const outChunks = [];
+    const errChunks = [];
+    child.stdout.on('data', (c) => outChunks.push(c));
+    child.stderr.on('data', (c) => errChunks.push(c));
+    child.on('error', reject);
+    child.on('close', (code) =>
+      resolvePromise({
+        stdout: Buffer.concat(outChunks).toString('utf8'),
+        stderr: Buffer.concat(errChunks).toString('utf8'),
+        status: code,
+      }),
+    );
+  });
+  return collectLintCounts(files, stdout, stderr, status, found);
 }
 
 export function enabledRules(config) {
@@ -267,52 +463,117 @@ export function mainRef() {
   return gitOr(['rev-parse', '--verify', 'FETCH_HEAD^{commit}'])?.trim() ?? null;
 }
 
-export function run(argv = process.argv.slice(2)) {
+export async function run(argv = process.argv.slice(2)) {
   const arg = (name) => {
     const i = argv.indexOf(name);
     return i >= 0 ? argv[i + 1] : undefined;
   };
+  const workingTree = argv.includes('--working-tree');
+  const explicitHead = arg('--head');
+  if (workingTree && explicitHead !== undefined) {
+    console.error('✖ lint-ratchet: --working-tree cannot be combined with --head');
+    return 1;
+  }
   const main = arg('--rules-ref') ?? mainRef();
   if (!main) {
     console.error("✖ lint-ratchet: cannot fetch main from the repository; main's rules are what a change is judged by");
     return 1;
   }
-  const head = arg('--head') ?? 'HEAD';
-  const base = arg('--base') ?? gitOr(['merge-base', head, main])?.trim();
-  if (!base) {
-    console.error(`✖ lint-ratchet: no merge base between ${head} and ${main}; fetch main and run again`);
-    return 1;
-  }
+  const head = explicitHead ?? 'HEAD';
   const oxlint = join(ROOT, 'node_modules', '.bin', 'oxlint');
   if (!existsSync(oxlint)) {
     console.error('✖ lint-ratchet: node_modules/.bin/oxlint is missing; run pnpm install');
     return 1;
   }
-  const files = restoredFiles(changedFiles(base, head), deletedOn(base));
   const dir = mkdtempSync(join(tmpdir(), 'lint-ratchet-'));
   try {
-    const rules = rulesFrom(main, dir);
+    const explicitBase = arg('--base');
+    const [rules, base, untrackedOut] = await Promise.all([
+      rulesFrom(main, dir),
+      explicitBase ? Promise.resolve(explicitBase) : gitOrAsync(['merge-base', head, main]).then((s) => s?.trim() ?? null),
+      workingTree ? gitAsync(['-c', 'core.quotePath=false', 'ls-files', '--others', '--exclude-standard']) : Promise.resolve(null),
+    ]);
+    if (!base) {
+      console.error(`✖ lint-ratchet: no merge base between ${head} and ${main}; fetch main and run again`);
+      return 1;
+    }
     if (!rules) {
       console.log(`lint-ratchet: ${main} has no ${CONFIG} yet, nothing to judge with`);
       return 0;
     }
-    const read = (ref, key) =>
-      Object.fromEntries(
-        files
-          .filter((f) => f[key])
-          .flatMap((f) => {
-            const text = show(key === 'base' ? (f.baseRef ?? ref) : ref, f[key]);
-            return text === null ? [] : [[f[key], text]];
-          }),
-      );
+
+    const files = restoredFiles(
+      workingTree ? changedWorkingTreeFiles(base, ROOT, untrackedOut) : changedFiles(base, head),
+      deletedOn(base),
+    );
+
+    const baseSpecs = [];
+    for (const f of files) {
+      if (f.base) baseSpecs.push({ path: f.base, spec: `${f.baseRef ?? base}:${f.base}` });
+    }
+
+    const baseFiles = {};
+    const headFiles = {};
+    let headConfig = null;
+
+    if (workingTree) {
+      const blobs = readBlobs(baseSpecs.map((x) => x.spec));
+      for (let i = 0; i < baseSpecs.length; i++) {
+        if (blobs[i] !== null) baseFiles[baseSpecs[i].path] = blobs[i];
+      }
+      for (const f of files) {
+        if (!f.head) continue;
+        const abs = join(ROOT, f.head);
+        try {
+          if (statSync(abs).isFile()) headFiles[f.head] = readFileSync(abs, 'utf8');
+        } catch {}
+      }
+      const headConfigPath = join(ROOT, CONFIG);
+      headConfig = existsSync(headConfigPath) ? readFileSync(headConfigPath, 'utf8') : null;
+    } else {
+      const headSpecs = [];
+      for (const f of files) {
+        if (f.head) headSpecs.push({ path: f.head, spec: `${head}:${f.head}` });
+      }
+      const blobs = readBlobs([...baseSpecs.map((x) => x.spec), ...headSpecs.map((x) => x.spec), `${head}:${CONFIG}`]);
+      for (let i = 0; i < baseSpecs.length; i++) {
+        if (blobs[i] !== null) baseFiles[baseSpecs[i].path] = blobs[i];
+      }
+      const headOffset = baseSpecs.length;
+      for (let i = 0; i < headSpecs.length; i++) {
+        if (blobs[headOffset + i] !== null) headFiles[headSpecs[i].path] = blobs[headOffset + i];
+      }
+      headConfig = blobs[headOffset + headSpecs.length];
+    }
+
     const started = Date.now();
     const found = {};
-    const baseCounts = lintSide(read(base, 'base'), rules.config, join(dir, 'base'), oxlint);
-    const headFiles = read(head, 'head');
-    const headConfig = show(head, CONFIG);
-    const onMain = enabledRules(JSON.parse(show(main, CONFIG)));
-    const fresh = headConfig ? newRules(JSON.parse(show(base, CONFIG) ?? '{}'), JSON.parse(headConfig)).filter((r) => !onMain.has(r)) : [];
-    const headCounts = excuseUnused(lintSide(headFiles, rules.config, join(dir, 'head'), oxlint, found), headFiles, fresh);
+    let fresh = [];
+    if (headConfig && headConfig !== rules.configText) {
+      const onMain = enabledRules(rules.rawConfig);
+      const headParsed = JSON.parse(headConfig);
+      if ([...enabledRules(headParsed)].some((r) => !onMain.has(r))) {
+        const baseConfigText = base === main ? rules.configText : show(base, CONFIG);
+        fresh = newRules(JSON.parse(baseConfigText ?? '{}'), headParsed).filter((r) => !onMain.has(r));
+      }
+    }
+
+    const hasBase = Object.keys(baseFiles).length > 0;
+    const hasHead = Object.keys(headFiles).length > 0;
+    const plan = lintSidePlan(process.env, hasBase && hasHead);
+    let baseCounts;
+    let rawHeadCounts;
+    if (plan.parallel) {
+      [baseCounts, rawHeadCounts] = await Promise.all([
+        lintSideAsync(baseFiles, rules.config, join(dir, 'base'), oxlint, {}, plan.threadArgs),
+        lintSideAsync(headFiles, rules.config, join(dir, 'head'), oxlint, found, plan.threadArgs),
+      ]);
+    } else {
+      baseCounts = await lintSideAsync(baseFiles, rules.config, join(dir, 'base'), oxlint, {}, plan.threadArgs);
+      rawHeadCounts = await lintSideAsync(headFiles, rules.config, join(dir, 'head'), oxlint, found, plan.threadArgs);
+    }
+
+    const headCounts = excuseUnused(rawHeadCounts, headFiles, fresh);
     const added = new Set(files.filter((f) => !f.base).map((f) => f.head));
     const verdict = compare(baseCounts, headCounts, rules.starts, added, new Set(fresh.map((r) => `suppression/${r}`)));
     const backlog = fresh.length ? wholeTree(oxlint, fresh) : [];
@@ -350,4 +611,4 @@ export function run(argv = process.argv.slice(2)) {
   }
 }
 
-if (isEntry(import.meta.url)) process.exit(run());
+if (isEntry(import.meta.url)) process.exit(await run());

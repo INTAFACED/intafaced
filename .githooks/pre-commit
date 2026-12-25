@@ -7,7 +7,36 @@
 TOP=$(git rev-parse --show-toplevel)
 PRETTIER="$TOP/node_modules/.bin/prettier"
 [ -x "$PRETTIER" ] || { echo "pre-commit: no prettier in node_modules (pnpm install); format left to the push and CI" >&2; exit 0; }
-EXTS=$(sed -n 's/.*"format:check"[[:space:]]*:[[:space:]]*"[^{},]*{\([^}]*\)}.*/\1/p' "$TOP/package.json" 2>/dev/null | head -n 1 | tr ',' '|')
+EXTS=""
+if [ -f "$TOP/package.json" ]; then
+  FMT_KEY='"format:check"'
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      *"$FMT_KEY"*"{"*"}"*)
+        rest=${line#*"$FMT_KEY"}
+        rest=${rest#*:}
+        rest=${rest#*\"}
+        before=${rest%%\{*}
+        case "$before" in
+          *","*) ;;
+          *)
+            inside=${rest#*\{}
+            inside=${inside%%\}*}
+            if [ -n "$inside" ]; then
+              while :; do
+                case "$inside" in
+                  *,*) EXTS="${EXTS}${EXTS:+|}${inside%%,*}"; inside=${inside#*,} ;;
+                  *) EXTS="${EXTS}${EXTS:+|}${inside}"; break ;;
+                esac
+              done
+              break
+            fi
+            ;;
+        esac
+        ;;
+    esac
+  done < "$TOP/package.json"
+fi
 [ -n "$EXTS" ] || { echo "pre-commit: package.json's format:check changed shape; run pnpm format:check" >&2; exit 1; }
 FILES=$(git diff --cached --name-only --diff-filter=ACMR | grep -E "\.($EXTS)\$" || true)
 [ -z "$FILES" ] && exit 0
