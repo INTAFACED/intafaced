@@ -20,32 +20,25 @@ export interface Row {
 /** Which lines a sheet shows. Beside another sheet it leaves out what stands there. */
 export type Room = 'home' | 'alone' | 'markets' | 'coins' | 'shares';
 
-export interface Own {
-  asset: string;
-  name: string | null;
-  amount: number;
-  value: number;
-  day: number | null;
+export interface Own extends Pick<Holding, 'asset' | 'name' | 'amount' | 'value'> {
+  day: Dec | null;
   bought: Holding['bought'] | undefined;
 }
+/** One unpriced piece leaves the sum unknown, even beside a fully priced piece of the same coin. */
+export const sumKnown = (a: Dec | null, b: Dec | null | undefined): Dec | null => (a === null || b == null ? null : add(a, b));
 function ownOf(all: readonly Holding[]): Map<string, Own> {
   const out = new Map<string, Own>();
   for (const h of all) {
     if (h.asset === 'USDC') continue;
-    const o = out.get(h.asset),
-      day = h.day === null || h.day === undefined ? null : Number(h.day);
-    out.set(
-      h.asset,
-      o
-        ? {
-            ...o,
-            amount: o.amount + toPixel(h.amount),
-            value: o.value + Number(h.value ?? 0),
-            day: o.day === null ? day : o.day + (day ?? 0),
-            bought: undefined,
-          }
-        : { asset: h.asset, name: h.name, amount: toPixel(h.amount), value: Number(h.value ?? 0), day, bought: h.bought },
-    );
+    const o = out.get(h.asset);
+    out.set(h.asset, {
+      asset: h.asset,
+      name: o?.name ?? h.name,
+      amount: o ? add(o.amount, h.amount) : h.amount,
+      value: o ? sumKnown(o.value, h.value) : h.value,
+      day: o ? sumKnown(o.day, h.day) : (h.day ?? null),
+      bought: o ? undefined : h.bought,
+    });
   }
   return out;
 }
@@ -82,7 +75,7 @@ function inPlaces(holdings: readonly Holding[]): ReadonlyMap<string, Holding> {
         ? {
             ...(was.onItsWay ? h : was),
             amount: add(was.amount, h.amount),
-            value: was.value === null || h.value === null ? null : add(was.value, h.value),
+            value: sumKnown(was.value, h.value),
           }
         : h,
     );
