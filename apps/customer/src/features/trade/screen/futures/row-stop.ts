@@ -148,11 +148,3 @@ export function droppedBy(
   if (order) return samePrice(order.trigger?.price, picked.from) ? null : 'moved';
   return protections?.some((one) => sameId(one.venueClientOrderId) && one.status === 'cancelled') ? 'cancelled' : 'gone';
 }
-
-/** The stop the price reaches first, first. */
-export const nearestFirst = (position: Held, stops: readonly VenueOrder[]): VenueOrder[] =>
-  [...stops].sort((a, b) => {
-    const by = (dec(a.trigger?.price) ?? 0n) - (dec(b.trigger?.price) ?? 0n);
-    const way = position.side === 'long' ? -by : by;
-    return way < 0n ? -1 : way > 0n ? 1 : 0;
-  });

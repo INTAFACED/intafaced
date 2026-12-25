@@ -55,10 +55,6 @@ export function forgetEmbeddedWalletStatus(api: Pick<ApiClient, 'call'>): void {
   sharedStatuses.delete(api);
 }
 
-export function forgetAllEmbeddedWalletStatuses(): void {
-  statusGeneration += 1;
-}
-
 export function readSharedEmbeddedStatus(
   api: Pick<ApiClient, 'call'>,
   signal?: AbortSignal,

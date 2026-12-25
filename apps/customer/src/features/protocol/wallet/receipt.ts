@@ -11,7 +11,6 @@ export interface ChainReceipt {
   logs: readonly ReceiptLog[];
   fee: bigint | null;
 }
-export type ReadReceipt = (hash: string) => Promise<ChainReceipt | null>;
 
 const isLog = (log: unknown): log is ReceiptLog => {
   const l = log as Partial<ReceiptLog> | null;
