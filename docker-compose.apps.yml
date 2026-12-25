@@ -337,7 +337,7 @@ services:
       BANK_URL: http://svc-bank:4009
       P2P_URL: http://svc-p2p:4007
       # svc-pay retired (project-state#5641, project-state decision PR #5314 / #5610, tag before-purge-2026-12-25)
-      EDGE_UPSTREAMS_OFF: ${EDGE_UPSTREAMS_OFF:+${EDGE_UPSTREAMS_OFF},}PAY_URL
+      EDGE_UPSTREAMS_OFF: ${EDGE_UPSTREAMS_OFF:-},PAY_URL
       PROTOCOL_URL: http://svc-protocol:4012
       INDEXER_URL: http://svc-indexer:4013
       NOTIFY_URL: http://svc-notify:4015
