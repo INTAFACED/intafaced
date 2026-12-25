@@ -274,7 +274,11 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
 
   // IRON SAFETY GUARD 1b: If the utterance asks to keep/leave/spare something and `leaveMatch` did NOT resolve it,
   // NEVER fall through and close the very positions the person asked to keep!
-  if (/\b(?:keep|leave|spare|hands\s+off|hold\s+onto|don'?t\s+touch|in\s+ruhe)\b|\blass\w*\s+.*?(?:offen|stehen)\b/.test(low)) {
+  if (
+    /\b(?:keep|leave|spare|hands\s+off|hold\s+onto|don'?t\s+touch|in\s+ruhe|weiterlaufen)\b|\blass\w*\s+.*?(?:offen|stehen|laufen)\b/.test(
+      low,
+    )
+  ) {
     return stopResult('market', 'Which positions do you want to close?');
   }
 

@@ -697,6 +697,30 @@ describe('spoken trades', () => {
       expect(vagueHistStop.draft).toBeNull();
       expect(vagueHistStop.problems.some((p) => p.weight === 'stops')).toBe(true);
     });
+
+    it('never strips unresolved keep-open clauses or trailing pause/timing sentences', () => {
+      for (const line of [
+        'schließ alle Positionen, die beiden lass ich laufen',
+        'schließ alle Positionen, die beiden können weiterlaufen',
+        'close all my positions, leave the rest running',
+        'Close all my positions. Actually wait.',
+        'Long btc 500 dollars stop 2%. Later.',
+        'Close all my positions. Hold on.',
+        'Long eth 500 dollars stop 3%. Not yet.',
+        'Close all my positions. Stop that.',
+      ]) {
+        const r = run(line, { profile: 'full', here: 'BTC-PERP' });
+        expect(r.draft, line).toBeNull();
+        expect(
+          r.problems.some((p) => p.weight === 'stops'),
+          line,
+        ).toBe(true);
+      }
+
+      // With an explicit `außer` exclusion naming the kept markets, the trailing remark stays safe
+      const namedExcept = run('schließ alle Positionen außer BTC und ETH, die beiden lass ich laufen');
+      expect(namedExcept.draft).toEqual<Draft>({ do: 'close all', except: ['BTC-PERP', 'ETH-PERP'] });
+    });
   });
 
   describe('natural spoken trade journeys', () => {

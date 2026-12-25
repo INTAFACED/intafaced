@@ -1015,6 +1015,14 @@ function hasTradeSignal(clause: string, marketNames: ReadonlySet<string>): boole
 function stripSafeIdiomsAndPreamble(text: string, marketNames: ReadonlySet<string>): string {
   let s = text.replace(/\ball\s+right\b/gi, 'alright');
 
+  const hasExplicitExcept = (str: string): boolean =>
+    /\b(?:except|besides|apart\s+from|other\s+than|excluding|aside\s+from|save\s+for|außer|ausser|abgesehen\s+von)\b/i.test(str);
+  const hasPartialOrSubset = (str: string): boolean =>
+    hasExplicitExcept(str) ||
+    /\b(?:half|halve|quarter|third|hälfte|haelfte|halb|viertel|drittel|red|green|losers?|winners?|longs|shorts|biggest|largest|smallest|worst|best)\b|\d+(?:\.\d+)?%|\b\d+(?:\.\d+)?\s+[a-z]{2,}\b/i.test(
+      str,
+    );
+
   // 1. Safe discourse idioms that contain "not" / "don't" / "some" / "leave" / "keep" / "yesterday's high" WITHOUT scoping over any trade!
   s = s
     // Split German hyphenated trade compounds ("Bitcoin-Long", "Gold-Short", "Perp-Positionen") without touching market IDs ("BTC-PERP", "BTC-USDC")
@@ -1040,14 +1048,19 @@ function stripSafeIdiomsAndPreamble(text: string, marketNames: ReadonlySet<strin
     .replace(/\bthe\s+whole\s+(?:bag|lot)\b/gi, 'all')
     .replace(/\bmakes?\s+0\s+sense(?:\s+to\s+me)?\b/gi, ' ')
     .replace(/\b(?:boah\s+)?kein\s+bock\s+mehr(?:\s+auf\s+[^,.]{1,30})?/gi, ' ')
-    .replace(/\bdie\s+beiden\s+können\s+(?:einfach\s+)?weiterlaufen\b/gi, ' ')
-    .replace(/\bdie\s+(?:2|3|zwei|drei|beiden)\s+lass(?:e)?\s+ich\s+(?:noch\s+)?(?:laufen|offen|stehen)\b/gi, ' ')
-    .replace(/\bthe\s+rest\s+can\s+run\b/gi, ' ')
+    .replace(/\bdie\s+beiden\s+können\s+(?:einfach\s+)?weiterlaufen\b/gi, (m, _off: number, str: string) =>
+      hasExplicitExcept(str) ? ' ' : m,
+    )
+    .replace(
+      /\bdie\s+(?:2|3|zwei|drei|beiden)\s+lass(?:e)?\s+ich\s+(?:noch\s+)?(?:laufen|offen|stehen)\b/gi,
+      (m, _off: number, str: string) => (hasExplicitExcept(str) ? ' ' : m),
+    )
+    .replace(/\bthe\s+rest\s+can\s+run\b/gi, (m, _off: number, str: string) => (hasPartialOrSubset(str) ? ' ' : m))
     .replace(/\ball\s+through\s+[a-z]+(?:\s+[a-z]+)?\b/gi, ' ')
     .replace(/\bdie\s+positionsgröße\s+bleibt\s+so\b/gi, ' ')
     .replace(/\bich\s+halt\s+das\s+nicht\s+mehr\s+aus\b/gi, ' ')
     .replace(/\b(?:ich\s+)?will\s+kein\s+risiko\s+mehr\b/gi, ' ')
-    .replace(/\b(?:der\s+)?rest\s+bleibt\s+so\b/gi, ' ')
+    .replace(/\b(?:der\s+)?rest\s+bleibt\s+so\b/gi, (m, _off: number, str: string) => (hasPartialOrSubset(str) ? ' ' : m))
     .replace(/\bnot\s+the\s+other\s+(?:venue|one|exchange)\b/gi, ' ')
     .replace(/\b(?:die\s+)?brauch\s+ich\s+nicht\s+mehr\b/gi, ' ')
     .replace(/\bja\s+(isolated|cross)\s+nicht\s+(?:isolated|cross)\b/gi, '$1')
@@ -1094,7 +1107,9 @@ function stripSafeIdiomsAndPreamble(text: string, marketNames: ReadonlySet<strin
           ? all
           : '',
     )
-    .replace(/\b(?:leave\s+the\s+(?:rest|balance|remainder)\s+running)\b/gi, ' ')
+    .replace(/\b(?:leave\s+the\s+(?:rest|balance|remainder)\s+running)\b/gi, (m, _off: number, str: string) =>
+      hasPartialOrSubset(str) ? ' ' : m,
+    )
     .replace(/\bbecause\s+of\s+some\s+meme(?:\s+again)?\b/gi, ' ')
     .replace(/\b(?:we'?re|we\s+are)\s+still\s+(?:below|above)\s+yesterday(?:'?s)?\s+(?:high|low)\b/gi, ' ')
     .replace(
@@ -1113,7 +1128,7 @@ function stripSafeIdiomsAndPreamble(text: string, marketNames: ReadonlySet<strin
     )
     .replace(/\bi\s+already\s+have\s+some\s+but\s+i\s+want\s+more\b/gi, ' ')
     .replace(/\blast\s+time\s+i\s+forgot\b/gi, ' ')
-    .replace(/\b(?:leave\s+(?:me\s+)?alone\s+about\s+it|whatever\s+just\s+do\s+it|leave\s+the\s+rest\s+running)\b/gi, ' ')
+    .replace(/\b(?:leave\s+(?:me\s+)?alone\s+about\s+it|whatever\s+just\s+do\s+it)\b/gi, ' ')
     .replace(
       /\bi(?:'?m|\s+am)\s+(?:just\s+)?(?:tired\s+of\s+looking\s+at\s+it|done\s+with\s+(?:them|it|this)|done\s+bleeding|done\s+for\s+the\s+day)\b/gi,
       ' ',
@@ -1191,22 +1206,32 @@ function stripSafeIdiomsAndPreamble(text: string, marketNames: ReadonlySet<strin
 
   s = s.replace(/\b(?:anyway|anyways|whatever)\b/gi, ' ');
 
-  // 4. Drop pure non-trade sentences separated by hard sentence punctuation (. ! —) — NEVER drop any sentence with an abort/veto word!
+  // 4. Drop pure non-trade sentences separated by hard sentence punctuation (. ! —) — NEVER drop any sentence with a protected danger, pause, timing, or abort word!
   const sentences = s
     .split(/(?:\.\.\.|[.!]+(?=\s|$)|—)/)
     .map((x) => x.trim())
     .filter(Boolean);
   if (sentences.length > 1) {
-    const kept = sentences.filter((sent) => {
-      if (hasTradeSignal(sent, marketNames)) return true;
+    const hasProtectedDanger = (sent: string): boolean => {
       if (
-        /\b(?:don'?t|do not|never|never\s*mind|forget|leave|scratch|skip|pass|stand\s+down|nicht|nichts|maybe|perhaps|vielleicht|tomorrow|morgen|should i|what if|dunno|not sure|vergiss|abort|cancel|halt stopp)\b/i.test(
+        /\b(?:don'?t|do\s+not|do\s+nothing|never|never\s*mind|forget|leave|scratch|skip|pass|stand\s+down|hold\s+on|hang\s+on|hold\s+off|hold\s+it|stop\s+that|not\s+yet|noch\s+nicht|nicht|nichts|maybe|perhaps|vielleicht|tomorrow|morgen|later|später|spaeter|wait|warte|should\s+i|what\s+if|dunno|not\s+sure|vergiss|abort|cancel|halt\s+stopp?|weiterlaufen)\b/i.test(
           sent,
         )
-      )
+      ) {
         return true;
+      }
+      for (const rawTok of sent.toLowerCase().split(/[^a-zäöüß0-9'’-]+/)) {
+        if (!rawTok) continue;
+        const clean = rawTok.replace(/^['’]+|['’]+$/g, '');
+        const noApos = clean.replace(/['’]/g, '');
+        const folded = noApos.replace(/ß/g, 'ss').replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue');
+        if (PROTECTED_DANGER_WORDS.has(clean) || PROTECTED_DANGER_WORDS.has(noApos) || PROTECTED_DANGER_WORDS.has(folded)) {
+          return true;
+        }
+      }
       return false;
-    });
+    };
+    const kept = sentences.filter((sent) => hasTradeSignal(sent, marketNames) || hasProtectedDanger(sent));
     if (kept.length > 0) s = kept.join(', ');
   }
 
@@ -2252,9 +2277,9 @@ function scanSafetyVetoes(
     };
   }
 
-  // 4. Uncertainty / speculation / thinking out loud / hesitation-hold
+  // 4. Uncertainty / speculation / thinking out loud / unresolved hesitation-hold
   if (
-    /\b(?:maybe|perhaps|might|possibly|i\s+dunno|not\s+sure|unsure|i\s+was\s+thinking|thinking\s+about|tempted\s+to|considering\b|debating\b|wondering\s+(?:if|whether)|let\s+me\s+(?:think|look|check)\b|give\s+me\s+a\s+sec|one\s+sec\b|wait\s+a\s+sec|get\s+back\s+to\s+you|hold\s+on\b|hang\s+on\b|that\s+stop(?:'?s)?\s+wrong|vielleicht|eventuell|ich\s+(?:bin\s+am\s+)?überleg\w*|ich\s+(?:bin\s+am\s+)?ueberleg\w*|bin\s+mir\s+nicht\s+sicher)\b/i.test(
+    /\b(?:maybe|perhaps|might|possibly|i\s+dunno|not\s+sure|unsure|i\s+was\s+thinking|thinking\s+about|tempted\s+to|considering\b|debating\b|wondering\s+(?:if|whether)|let\s+me\s+(?:think|look|check)\b|give\s+me\s+a\s+sec|one\s+sec\b|wait\s+a\s+sec|get\s+back\s+to\s+you|hold\s+on\b|hang\s+on\b|hold\s+off\b|hold\s+it\b|not\s+yet\b|noch\s+nicht\b|stop\s+that\b|wait\b|warte\b|that\s+stop(?:'?s)?\s+wrong|vielleicht|eventuell|ich\s+(?:bin\s+am\s+)?überleg\w*|ich\s+(?:bin\s+am\s+)?ueberleg\w*|bin\s+mir\s+nicht\s+sicher)\b/i.test(
       low,
     ) ||
     /\bob\s+ich\b.*?\b(?:soll|sollte|kauf|verkauf|long|short|close|schließ)\b/i.test(low)
@@ -2281,7 +2306,7 @@ function scanSafetyVetoes(
     /\b(?:in|über|ueber|für|fuer|alle|jeden?)\s+(?:\d+(?:\.\d+)?\s*)?(?:sekunden?|minuten?|stunden?|tagen?|wochen?|monaten?)\b/i.test(
       rawBeforeRewrite,
     ) ||
-    /\b(?:tomorrow|tonight|next\s+week|next\s+month|morgen|übermorgen|heute\s+abend|später|spaeter|twap|vwap|dca|every\s+(?:day|week|hour|month)|jeden\s+tag|jede\s+woche|daily|weekly|monthly|trailing|trail|oco|scale\s+in|ladder|grid|iceberg)\b/i.test(
+    /\b(?:tomorrow|tonight|next\s+week|next\s+month|later|morgen|übermorgen|heute\s+abend|später|spaeter|twap|vwap|dca|every\s+(?:day|week|hour|month)|jeden\s+tag|jede\s+woche|daily|weekly|monthly|trailing|trail|oco|scale\s+in|ladder|grid|iceberg)\b/i.test(
       low,
     )
   ) {
