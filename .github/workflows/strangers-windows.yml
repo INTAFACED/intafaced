@@ -115,8 +115,8 @@ jobs:
           name: strangers-practice-js-build
           path: ${{ runner.temp }}/js-build
       - name: Unpack JS build outputs
-        shell: bash
-        run: tar -xf "$RUNNER_TEMP/js-build/js-outputs.tar"
+        shell: pwsh
+        run: tar.exe -xf "$env:RUNNER_TEMP\js-build\js-outputs.tar"
       - name: Compute Windows binary cache name
         id: bins-key
         shell: pwsh
