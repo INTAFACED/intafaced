@@ -90,37 +90,3 @@ export function asOfIso(asOf: AsOf): string | null {
   const ms = parseAsOf(asOf);
   return ms == null ? null : new Date(ms).toISOString();
 }
-
-export type HeldState = 'known' | 'stale' | 'unknown' | 'transit';
-
-export interface HeldStateInput {
-  asOf: AsOf;
-  now: number;
-  staleAfterMs: number | null | undefined;
-  unknown?: boolean;
-  transit?: boolean;
-}
-
-export function heldStateOf({ asOf, now, staleAfterMs, unknown, transit }: HeldStateInput): HeldState {
-  if (unknown) return 'unknown';
-  if (transit) return parseAsOf(asOf) == null ? 'unknown' : 'transit';
-  const freshness = freshnessOf({ asOf, now, staleAfterMs });
-  return freshness === 'live' ? 'known' : freshness === 'stale' ? 'stale' : 'unknown';
-}
-
-export interface TotalFreshness {
-  state: Exclude<HeldState, 'transit'>;
-  asOf: string | null;
-}
-
-export function totalFreshness(parts: ReadonlyArray<{ state: HeldState; asOf: string | null }>): TotalFreshness {
-  if (parts.length === 0 || parts.some((part) => part.state === 'unknown')) return { state: 'unknown', asOf: null };
-  let oldest: { asOf: string; ms: number } | null = null;
-  for (const part of parts) {
-    const ms = parseAsOf(part.asOf);
-    if (ms == null || part.asOf == null) return { state: 'unknown', asOf: null };
-    if (oldest == null || ms < oldest.ms) oldest = { asOf: part.asOf, ms };
-  }
-  if (oldest == null) return { state: 'unknown', asOf: null };
-  return { state: parts.some((part) => part.state === 'stale') ? 'stale' : 'known', asOf: oldest.asOf };
-}
