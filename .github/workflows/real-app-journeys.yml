@@ -774,6 +774,12 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
           compression-level: 1
+      - name: Prove the overall result requires a clean Compose runner
+        if: github.job == 'first'
+        run: |
+          jq -e '.stats.expected == 1 and .stats.unexpected == 0' "$JOURNEY_REPORT"
+          echo "::error::planted failure after the first shard reported green"
+          exit 1
       - name: How its images built
         if: failure()
         run: tail -n 60 "$RUNNER_TEMP"/image-*.log
