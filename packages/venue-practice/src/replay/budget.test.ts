@@ -1,0 +1,373 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { formatAmount, ZERO } from '@intafaced/ledger-client/money';
+import { AddressReader, type RealAccount, type RealFill, type RealRecord } from '@intafaced/address-reader';
+import { MarketReader, type MarketReaderEvents } from '@intafaced/market-reader';
+import type { ReplayAddressResult } from '@intafaced/venue-contracts';
+import type { ListedCoin } from '../market.js';
+import { a, money, order, person, send, world } from '../practice.testkit.js';
+import type { ReplayAddressReads } from './from-address.js';
+import { ReplayManager } from './manager.js';
+import { BTC_ETH_COINS, buildRecordedScenarios } from './scenarios.js';
+
+const NOW_MS = Date.parse('2026-12-24T20:00:00.000Z');
+const START_MS = Date.parse('2026-12-24T18:15:00.000Z');
+const EVENTS: MarketReaderEvents = { onBook() {}, onTrades() {}, onPrices() {}, onAway() {} };
+
+const COINS: readonly ListedCoin[] = [
+  ...BTC_ETH_COINS,
+  ...['SOL', 'XRP', 'DOGE', 'AVAX', 'LINK', 'SUI'].map((coin) => ({
+    coin,
+    dex: null,
+    szDecimals: 2,
+    maxLeverage: 20,
+    onlyIsolated: false,
+    marginTiers: [{ from: '0', maxLeverage: 20 }],
+  })),
+];
+
+function addressOf(n: number): string {
+  return `0x${String(n).padStart(40, '0')}`;
+}
+
+function sampleCandles() {
+  const [selloff] = buildRecordedScenarios();
+  const lead = selloff?.leadCandles.find((c) => c.symbol === 'BTC-PERP')?.candles ?? [];
+  const ten = selloff?.revealedCandles.find((c) => c.symbol === 'BTC-PERP')?.candles ?? [];
+  return [...lead, ...ten].map((c) => ({
+    openMs: c.openMs,
+    open: formatAmount(c.openPrice),
+    high: formatAmount(c.highPrice),
+    low: formatAmount(c.lowPrice),
+    close: formatAmount(c.closePrice),
+    volume: formatAmount(c.baseVolume),
+  }));
+}
+
+function sampleFills(coins: readonly string[]): RealFill[] {
+  return coins.flatMap((coin, i) => [
+    {
+      id: `open-${coin}-${i}`,
+      orderId: `ord-open-${i}`,
+      coin,
+      side: 'buy' as const,
+      price: a('49260'),
+      size: a('1.5'),
+      before: ZERO,
+      made: null,
+      taker: true,
+      fee: a('33.25'),
+      feeCoin: 'USDC',
+      liquidates: false,
+      atMs: START_MS - 5 * 60_000,
+    },
+    {
+      id: `close-${coin}-${i}`,
+      orderId: `ord-close-${i}`,
+      coin,
+      side: 'sell' as const,
+      price: a('48720'),
+      size: a('1.5'),
+      before: a('1.5'),
+      made: a('-810'),
+      taker: true,
+      fee: a('32.88'),
+      feeCoin: 'USDC',
+      liquidates: true,
+      atMs: START_MS + 8 * 60_000,
+    },
+  ]);
+}
+
+const SAMPLE_RECORD: RealRecord = {
+  now: { worth: a('50000'), futures: a('-810') },
+  points: [{ atMs: START_MS - 60_000, worth: a('60000'), made: ZERO }],
+  futures: [],
+};
+
+const EMPTY_ACCOUNT: RealAccount = {
+  money: 'together',
+  lists: [{ list: '', token: 0, worth: a('50000'), positions: [] }],
+  coins: [],
+  orders: [],
+  sliced: [],
+  leverage: new Map(),
+  atMs: NOW_MS,
+  steady: true,
+};
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('replay lookup budget, concurrency, cancellation and cache (project-state#5642)', () => {
+  // Catches: ten visitors looking up large public accounts flooding Hyperliquid's shared queue and delaying live prices, charts, or orders.
+  it('prices, books, charts and live orders do not wait while ten people look up large accounts', async () => {
+    vi.useFakeTimers({ now: NOW_MS });
+    const bars = sampleCandles();
+    const wireBars = bars.map((b) => ({
+      t: b.openMs,
+      T: b.openMs + 59_999,
+      o: b.open,
+      h: b.high,
+      l: b.low,
+      c: b.close,
+      v: b.volume,
+    }));
+
+    const reader = new MarketReader({
+      events: EVENTS,
+      clock: Date.now,
+      fetch: async (_url, init) => {
+        const body = JSON.parse(init.body) as { type: string; req?: { coin: string }; coin?: string };
+        if (body.type === 'l2Book') {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            text: async () =>
+              JSON.stringify({
+                coin: body.coin ?? 'BTC',
+                time: Date.now(),
+                levels: [
+                  [{ px: '49000', sz: '5', n: 1 }],
+                  [{ px: '49001', sz: '5', n: 1 }],
+                ],
+              }),
+          };
+        }
+        return { ok: true, status: 200, headers: { get: () => null }, text: async () => JSON.stringify(wireBars) };
+      },
+    });
+
+    const addressReader = new AddressReader({
+      allowance: reader,
+      clock: Date.now,
+      fetch: async (_url, init) => {
+        const body = JSON.parse(init.body) as { type: string };
+        if (body.type === 'userFills') {
+          const fills = sampleFills(['BTC', 'ETH', 'SOL', 'XRP', 'DOGE', 'AVAX']).map((f, idx) => ({
+            coin: f.coin,
+            px: formatAmount(f.price),
+            sz: formatAmount(f.size),
+            side: f.side === 'buy' ? 'B' : 'A',
+            time: f.atMs,
+            startPosition: formatAmount(f.before),
+            dir: f.made === null ? 'Open Long' : 'Close Long',
+            closedPnl: f.made === null ? '0' : formatAmount(f.made),
+            hash: `0x${String(idx).padStart(64, '0')}`,
+            oid: idx + 1,
+            crossed: true,
+            fee: formatAmount(f.fee),
+            tid: idx + 1,
+            feeToken: 'USDC',
+          }));
+          return { ok: true, status: 200, text: async () => JSON.stringify(fills) };
+        }
+        if (body.type === 'userTwapSliceFills') return { ok: true, status: 200, text: async () => '[]' };
+        if (body.type === 'userFees') return { ok: true, status: 200, text: async () => JSON.stringify({ dailyUserVlm: [] }) };
+        if (body.type === 'portfolio') {
+          const span = {
+            accountValueHistory: [[START_MS - 60_000, '60000']],
+            pnlHistory: [[START_MS - 60_000, '0']],
+          };
+          return {
+            ok: true,
+            status: 200,
+            text: async () =>
+              JSON.stringify([
+                ['day', span],
+                ['week', span],
+                ['month', span],
+                ['allTime', span],
+                ['perpDay', span],
+                ['perpWeek', span],
+                ['perpMonth', span],
+                ['perpAllTime', span],
+              ]),
+          };
+        }
+        return { ok: true, status: 200, text: async () => JSON.stringify({ role: 'user' }) };
+      },
+    });
+
+    const reads: ReplayAddressReads = {
+      account: async (_addr, opts) => {
+        if (opts?.signal?.aborted) throw new Error('aborted');
+        return EMPTY_ACCOUNT;
+      },
+      fills: (addr, turn, opts) => addressReader.fills(addr, turn, opts),
+      record: (addr, turn, opts) => addressReader.record(addr, turn, opts),
+      role: (addr, turn, opts) => addressReader.role(addr, turn, opts),
+      volume: (addr, turn, opts) => addressReader.volume(addr, turn, opts),
+    };
+
+    const manager = new ReplayManager({
+      now: Date.now,
+      listedCoins: () => COINS,
+      reads,
+      history: reader,
+      bookOf: () => null,
+    });
+
+    const w = world({ start: '10000' });
+    const trader = person('live-trader');
+    w.live('BTC', { bid: '49000', ask: '49001', mark: '49000' });
+
+    try {
+      // Launch 10 concurrent people looking up 10 distinct large accounts (6 markets each).
+      const lookups: Promise<ReplayAddressResult>[] = [];
+      for (let i = 1; i <= 10; i += 1) {
+        lookups.push(manager.fromAddress(`visitor:${i}`, { address: addressOf(i) }));
+      }
+      // At most 2 lookups execute concurrently; the other 8 wait in line.
+      expect(manager.stats().running).toBe(2);
+      expect(manager.stats().waiting).toBe(8);
+
+      await vi.advanceTimersByTimeAsync(50);
+
+      // While the 10 large lookups are running/queued, live prices, wide book, live chart, and live order all succeed immediately with 0 wait!
+      const liveWideBook = await reader.wideBook({ coin: 'BTC', figures: 3 });
+      expect(liveWideBook.bids[0]?.px).toBe('49000');
+
+      const liveChart = await reader.candles({ coin: 'LINK', interval: '1m', startMs: START_MS, endMs: START_MS + 600_000, turn: 'person' });
+      expect(liveChart.length).toBeGreaterThan(0);
+
+      const orderBefore = await money(w, trader);
+      await send(w, trader, order('buy', { amount: '0.05', price: '49100' }));
+      expect(await money(w, trader)).not.toBe(orderBefore);
+
+      const report = reader.line();
+      expect(report.person.waitedMs).toBe(0);
+      expect(report.first.waitedMs).toBe(0);
+      expect(report.replay.weight).toBeLessThanOrEqual(240);
+
+      // Cancel all 10 pending lookups cleanly.
+      for (let i = 1; i <= 10; i += 1) manager.cancel(`visitor:${i}`);
+      const results = await Promise.all(lookups);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(results.length).toBe(10);
+      expect(manager.stats().running).toBe(0);
+      expect(manager.stats().waiting).toBe(0);
+    } finally {
+      reader.close();
+      addressReader.close();
+      w.close();
+    }
+  });
+
+  // Catches: duplicate reads of the same 10 minutes, one person starting multiple lookups at once, or a cancelled lookup continuing to run.
+  it('enforces one lookup per person, cancels cleanly, coalesces concurrent identical reads, and caches completed windows', async () => {
+    const bars = sampleCandles();
+    const fills = sampleFills(['BTC']);
+    let nowMs = NOW_MS;
+    let activeReads = 0;
+    let maxConcurrent = 0;
+    let fillsCalls = 0;
+    const gates: { resolve: () => void; signal?: AbortSignal }[] = [];
+
+    const reads: ReplayAddressReads = {
+      fills: vi.fn(async (_addr, _turn, opts) => {
+        fillsCalls += 1;
+        activeReads += 1;
+        maxConcurrent = Math.max(maxConcurrent, activeReads);
+        try {
+          await new Promise<void>((resolve, reject) => {
+            if (opts?.signal?.aborted) {
+              reject(new Error('aborted'));
+              return;
+            }
+            const onAbort = () => reject(new Error('aborted'));
+            opts?.signal?.addEventListener('abort', onAbort, { once: true });
+            gates.push({
+              resolve: () => {
+                opts?.signal?.removeEventListener('abort', onAbort);
+                resolve();
+              },
+              signal: opts?.signal,
+            });
+          });
+          return { fromMs: null, lines: fills };
+        } finally {
+          activeReads -= 1;
+        }
+      }),
+      account: vi.fn(async () => EMPTY_ACCOUNT),
+      record: vi.fn(async () => SAMPLE_RECORD),
+      role: vi.fn(async () => ({ is: 'account' as const })),
+      volume: vi.fn(async () => new Map()),
+    };
+
+    const history = {
+      candles: vi.fn(async () => bars),
+      candlesSoFar: vi.fn(async () => ({ rows: bars, wholeToMs: NOW_MS })),
+      wideBook: vi.fn(async () => {
+        throw new Error('unused');
+      }),
+      fundingHistory: vi.fn(async () => []),
+    };
+
+    const manager = new ReplayManager({
+      now: () => nowMs,
+      listedCoins: () => COINS,
+      reads,
+      history,
+      bookOf: (id) => (id === 'book-1' ? addressOf(1) : null),
+    });
+
+    // Two different visitors ask for the SAME address concurrently -> coalesced into ONE upstream lookup!
+    const a1 = manager.fromAddress('visitor:a', { address: addressOf(1) });
+    const b1 = manager.fromAddress('visitor:b', { address: addressOf(1) });
+    // Visitor C starts a lookup for address 2, then immediately switches to address 3 -> address 2 is cancelled!
+    const c2 = manager.fromAddress('visitor:c', { address: addressOf(2) });
+    const c3 = manager.fromAddress('visitor:c', { address: addressOf(3) });
+    // Visitor D asks for address 4 while 2 lookups (addr 1 & addr 3) are already running -> queued!
+    const d4 = manager.fromAddress('visitor:d', { address: addressOf(4) });
+
+    expect(await c2).toMatchObject({ ok: false, failure: 'no_answer' });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(maxConcurrent).toBeLessThanOrEqual(2);
+    expect(manager.stats().running).toBe(2);
+    expect(manager.stats().waiting).toBe(1);
+
+    // Explicit cancel removes queued visitor D immediately without ever calling Hyperliquid for address 4.
+    expect(manager.cancel('visitor:d')).toBe(true);
+    expect(await d4).toMatchObject({ ok: false, failure: 'no_answer' });
+    expect(manager.stats().waiting).toBe(0);
+
+    // Release active gates for address 1 and address 3.
+    while (gates.length > 0) gates.shift()?.resolve();
+    const [resA1, resB1, resC3] = await Promise.all([a1, b1, c3]);
+    expect(resA1.ok).toBe(true);
+    expect(resB1.ok).toBe(true);
+    expect(resC3.ok).toBe(true);
+    // Caller A and Caller B got distinct caller-scoped IDs and cannot read each other's scenarios.
+    if (resA1.ok && resB1.ok) {
+      expect(resA1.scenario.id).not.toBe(resB1.scenario.id);
+      expect(manager.get('visitor:b', resA1.scenario.id)).toBeNull();
+      expect(manager.get('visitor:a', resA1.scenario.id)?.id).toBe(resA1.scenario.id);
+    }
+
+    const callsBeforeCacheHit = fillsCalls;
+    // Reading address 1 again (by visitor E OR via borrowed book pointing to address 1) makes ZERO upstream calls!
+    const e1 = await manager.fromAddress('visitor:e', { address: addressOf(1) });
+    const borrowed = await manager.fromAddress('visitor:f', { book: 'book-1' });
+    expect(e1.ok).toBe(true);
+    expect(borrowed.ok).toBe(true);
+    expect(fillsCalls).toBe(callsBeforeCacheHit);
+    // Borrowed lookup served from cache MUST NEVER leak the underlying address!
+    if (borrowed.ok) {
+      expect(borrowed.scenario.source).toBe('borrowed');
+      expect(borrowed.scenario.address).toBeNull();
+      expect(borrowed.scenario.title).toContain('Public trader');
+    }
+
+    // After cache TTL expires (16 minutes), a fresh lookup reads again.
+    nowMs += 16 * 60_000;
+    const e1Fresh = manager.fromAddress('visitor:e', { address: addressOf(1) });
+    await Promise.resolve();
+    while (gates.length > 0) gates.shift()?.resolve();
+    expect((await e1Fresh).ok).toBe(true);
+    expect(fillsCalls).toBe(callsBeforeCacheHit + 1);
+  });
+});

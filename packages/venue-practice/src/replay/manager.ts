@@ -9,7 +9,7 @@ import type {
 } from '@intafaced/venue-contracts';
 import type { RealHistory } from '../engine.js';
 import type { ListedCoin } from '../market.js';
-import { buildScenarioFromAddress, type ReplayAddressReads } from './from-address.js';
+import { buildScenarioFromAddress, shortAddress, type BuiltAddressScenario, type ReplayAddressReads } from './from-address.js';
 import { buildPublicScenario, runTwinFutures } from './run.js';
 import { buildRecordedScenarios } from './scenarios.js';
 import type { ReplayScenarioInternal } from './types.js';
@@ -29,18 +29,61 @@ interface KeptScenario {
   readonly publicView: ReplayScenarioPublic;
 }
 
+interface CachedTemplate {
+  readonly cachedAt: number;
+  /** Stored with the canonical resolved public address (never exposed to borrowed callers). */
+  readonly resolvedAddress: string;
+  readonly primaryCoin: string;
+  readonly scenario: ReplayScenarioInternal;
+}
+
+interface ScopeWaiter {
+  readonly scope: string;
+  readonly targetAddress: string;
+  readonly shown: boolean;
+  settled: boolean;
+  readonly finish: (result: ReplayAddressResult) => void;
+}
+
+interface SharedLookup {
+  readonly targetAddress: string;
+  state: 'waiting' | 'running' | 'done';
+  readonly abort: AbortController;
+  readonly waiters: Set<ScopeWaiter>;
+}
+
 const KEPT_MS = 15 * 60_000;
 const KEPT_MAX = 200;
+/** Shared in-memory cache of completed public-address windows so the same ten minutes are never read twice. */
+const CACHE_TTL_MS = 15 * 60_000;
+const CACHE_MAX = 100;
+/** At most two public replay lookups run across the whole exchange at once; additional callers wait in a small bounded line. */
+const MAX_CONCURRENT = 2;
+const MAX_QUEUE = 12;
+
+const CANCELLED_REPLY: ReplayAddressResult = { ok: false, failure: 'no_answer', words: 'Lookup was cancelled.' };
+const QUEUE_FULL_REPLY: ReplayAddressResult = {
+  ok: false,
+  failure: 'too_many_waiting',
+  words: 'Several public lookups are already running. Wait a moment and try again.',
+};
 
 /**
  * Manages built-in recorded scenarios and caller-scoped in-memory scenarios derived from public Hyperliquid addresses.
  * - Built-in scenarios are public and read-only.
- * - Address-derived scenarios are isolated by `scope` (owner wallet or visitor UUID), kept in memory only,
- *   never written to SQLite, and never logged.
+ * - Address-derived lookups run behind live traffic on their own budget, at most one at a time per person and two in total,
+ *   cancel cleanly when replaced or disconnected, coalesce duplicate in-flight requests, and cache completed windows so the
+ *   same ten minutes are never read twice.
+ * - Every returned scenario ID is isolated strictly by `scope` (never shared across callers, never written to SQLite, never logged).
  */
 export class ReplayManager {
   private readonly builtIn = new Map<string, { readonly scenario: ReplayScenarioInternal; readonly publicView: ReplayScenarioPublic }>();
   private readonly scoped = new Map<string, KeptScenario>();
+  private readonly cache = new Map<string, CachedTemplate>();
+  private readonly inFlight = new Map<string, SharedLookup>();
+  private readonly activeByScope = new Map<string, ScopeWaiter>();
+  private readonly queue: SharedLookup[] = [];
+  private runningCount = 0;
   private seq = 0;
 
   constructor(private readonly deps: ReplayManagerDeps) {
@@ -68,10 +111,26 @@ export class ReplayManager {
     return this.resolveScoped(scope, scenarioId)?.publicView ?? null;
   }
 
-  async fromAddress(scope: string, from: ReplayFrom): Promise<ReplayAddressResult> {
+  /** Cancels any queued or running public lookup belonging to `scope`. Returns true when an active lookup was stopped. */
+  cancel(scope: string): boolean {
+    const waiter = this.activeByScope.get(scope);
+    if (!waiter) return false;
+    this.dropWaiter(waiter, CANCELLED_REPLY);
+    return true;
+  }
+
+  /** Current scheduler counts for diagnostics and tests (never includes addresses or scopes). */
+  stats(): { readonly running: number; readonly waiting: number; readonly cached: number } {
+    this.pruneCache();
+    return { running: this.runningCount, waiting: this.queue.length, cached: this.cache.size };
+  }
+
+  async fromAddress(scope: string, from: ReplayFrom, signal?: AbortSignal): Promise<ReplayAddressResult> {
     if (!this.deps.reads) {
       return { ok: false, failure: 'no_answer', words: 'Reading public Hyperliquid addresses is not available on this exchange.' };
     }
+    if (signal?.aborted) return CANCELLED_REPLY;
+
     const isBook = 'book' in from;
     const rawAddress = isBook ? this.deps.bookOf(from.book) : AddressReader.address(from.address);
     if (rawAddress === null) {
@@ -84,29 +143,198 @@ export class ReplayManager {
       };
     }
 
-    this.prune();
-    const id = `addr-${this.deps.now()}-${++this.seq}`;
-    const built = await buildScenarioFromAddress({
-      rawAddress,
-      shown: !isBook,
-      id,
-      nowMs: this.deps.now(),
-      listedCoins: this.deps.listedCoins(),
-      reads: this.deps.reads,
-      history: this.deps.history,
-    });
-    if (!built.ok) return built;
+    const shown = !isBook;
+    const targetAddress = rawAddress.toLowerCase();
 
-    const publicView = buildPublicScenario(built.scenario);
-    this.scoped.set(this.keyOf(scope, id), { scope, createdAt: this.deps.now(), scenario: built.scenario, publicView });
-    this.trim();
-    return { ok: true, scenario: publicView };
+    // Serve from in-memory cache immediately with zero upstream reads, minting a fresh caller-scoped scenario ID.
+    this.pruneCache();
+    const cached = this.cache.get(targetAddress);
+    if (cached) {
+      this.cancel(scope);
+      // Touch for LRU order
+      this.cache.delete(targetAddress);
+      this.cache.set(targetAddress, cached);
+      return { ok: true, scenario: this.keepForScope(scope, cached, shown) };
+    }
+
+    // One active lookup per person: cancel any earlier lookup for a different target immediately.
+    // For the same target, attach the replacement waiter first so the shared upstream lookup stays alive.
+    const existing = this.activeByScope.get(scope);
+    if (existing && existing.targetAddress !== targetAddress) {
+      this.dropWaiter(existing, CANCELLED_REPLY);
+    }
+
+    let job = this.inFlight.get(targetAddress);
+    if (!job) {
+      if (this.runningCount >= MAX_CONCURRENT && this.queue.length >= MAX_QUEUE) {
+        return QUEUE_FULL_REPLY;
+      }
+      job = { targetAddress, state: 'waiting', abort: new AbortController(), waiters: new Set() };
+      this.inFlight.set(targetAddress, job);
+      this.queue.push(job);
+    }
+
+    return await new Promise<ReplayAddressResult>((resolve) => {
+      let detachSignal: (() => void) | undefined;
+      const waiter: ScopeWaiter = {
+        scope,
+        targetAddress,
+        shown,
+        settled: false,
+        finish: (result) => {
+          if (waiter.settled) return;
+          waiter.settled = true;
+          detachSignal?.();
+          if (this.activeByScope.get(scope) === waiter) this.activeByScope.delete(scope);
+          resolve(result);
+        },
+      };
+      if (signal) {
+        const onAbort = () => this.dropWaiter(waiter, CANCELLED_REPLY);
+        signal.addEventListener('abort', onAbort, { once: true });
+        detachSignal = () => signal.removeEventListener('abort', onAbort);
+      }
+      job.waiters.add(waiter);
+      if (existing && existing.targetAddress === targetAddress) {
+        this.dropWaiter(existing, CANCELLED_REPLY);
+      }
+      this.activeByScope.set(scope, waiter);
+      if (signal?.aborted) {
+        this.dropWaiter(waiter, CANCELLED_REPLY);
+        return;
+      }
+      this.drain();
+    });
   }
 
   async run(scope: string, request: ReplayRunRequest): Promise<ReplayRunResult | null> {
     const scenario = this.builtIn.get(request.scenarioId)?.scenario ?? this.resolveScoped(scope, request.scenarioId)?.scenario ?? null;
     if (!scenario) return null;
     return runTwinFutures(scenario, request.decisionB, request.decisionA ?? null);
+  }
+
+  private dropWaiter(waiter: ScopeWaiter, reply: ReplayAddressResult): void {
+    const job = this.inFlight.get(waiter.targetAddress);
+    waiter.finish(reply);
+    if (!job) return;
+    job.waiters.delete(waiter);
+    if (job.waiters.size > 0) return;
+    // Last waiter left: cancel queued or running work immediately and free capacity.
+    const idx = this.queue.indexOf(job);
+    if (idx !== -1) this.queue.splice(idx, 1);
+    if (job.state === 'waiting') {
+      job.state = 'done';
+      this.inFlight.delete(job.targetAddress);
+    } else if (job.state === 'running') {
+      job.abort.abort();
+    }
+    this.drain();
+  }
+
+  private drain(): void {
+    while (this.runningCount < MAX_CONCURRENT && this.queue.length > 0) {
+      const job = this.queue.shift();
+      if (!job || job.state !== 'waiting') continue;
+      if (job.waiters.size === 0) {
+        job.state = 'done';
+        this.inFlight.delete(job.targetAddress);
+        continue;
+      }
+      job.state = 'running';
+      this.runningCount += 1;
+      void this.execute(job);
+    }
+  }
+
+  private async execute(job: SharedLookup): Promise<void> {
+    const reads = this.deps.reads;
+    let built: BuiltAddressScenario;
+    try {
+      if (!reads) {
+        built = { ok: false, failure: 'no_answer', words: 'Reading public Hyperliquid addresses is not available on this exchange.' };
+      } else {
+        built = await buildScenarioFromAddress({
+          rawAddress: job.targetAddress,
+          shown: true,
+          id: `tpl-${this.deps.now()}-${++this.seq}`,
+          nowMs: this.deps.now(),
+          listedCoins: this.deps.listedCoins(),
+          reads,
+          history: this.deps.history,
+          signal: job.abort.signal,
+        });
+      }
+    } catch {
+      built = job.abort.signal.aborted
+        ? { ok: false, failure: 'no_answer', words: 'Lookup was cancelled.', cancelled: true }
+        : { ok: false, failure: 'no_answer', words: 'Hyperliquid did not answer in time. Try again in a moment.' };
+    } finally {
+      job.state = 'done';
+      this.runningCount = Math.max(0, this.runningCount - 1);
+      if (this.inFlight.get(job.targetAddress) === job) this.inFlight.delete(job.targetAddress);
+    }
+
+    const waiters = [...job.waiters];
+    job.waiters.clear();
+
+    if (built.ok) {
+      const resolvedAddress = (built.scenario.address ?? job.targetAddress).toLowerCase();
+      const primaryCoin = built.scenario.primaryMarket.replace(/-PERP$/i, '');
+      const template: CachedTemplate = {
+        cachedAt: this.deps.now(),
+        resolvedAddress,
+        primaryCoin,
+        scenario: built.scenario,
+      };
+      this.storeCache(job.targetAddress, template);
+      if (resolvedAddress !== job.targetAddress) this.storeCache(resolvedAddress, template);
+      this.drain();
+      for (const waiter of waiters) {
+        if (waiter.settled) continue;
+        waiter.finish({ ok: true, scenario: this.keepForScope(waiter.scope, template, waiter.shown) });
+      }
+      return;
+    }
+
+    this.drain();
+    const failureReply: ReplayAddressResult = { ok: false, failure: built.failure, words: built.words };
+    for (const waiter of waiters) {
+      if (!waiter.settled) waiter.finish(failureReply);
+    }
+  }
+
+  private keepForScope(scope: string, template: CachedTemplate, shown: boolean): ReplayScenarioPublic {
+    this.prune();
+    const id = `addr-${this.deps.now()}-${++this.seq}`;
+    const who = shown ? shortAddress(template.resolvedAddress) : 'Public trader';
+    const scenario: ReplayScenarioInternal = {
+      ...template.scenario,
+      id,
+      title: `${who} · ${template.primaryCoin} ten minutes`,
+      source: shown ? 'address' : 'borrowed',
+      address: shown ? template.resolvedAddress : null,
+    };
+    const publicView = buildPublicScenario(scenario);
+    this.scoped.set(this.keyOf(scope, id), { scope, createdAt: this.deps.now(), scenario, publicView });
+    this.trim();
+    return publicView;
+  }
+
+  private storeCache(key: string, entry: CachedTemplate): void {
+    this.pruneCache();
+    this.cache.delete(key);
+    this.cache.set(key, entry);
+    for (const oldest of this.cache.keys()) {
+      if (this.cache.size <= CACHE_MAX) break;
+      this.cache.delete(oldest);
+    }
+  }
+
+  private pruneCache(): void {
+    const cutoff = this.deps.now() - CACHE_TTL_MS;
+    for (const [k, v] of this.cache) {
+      if (v.cachedAt < cutoff) this.cache.delete(k);
+    }
   }
 
   private keyOf(scope: string, scenarioId: string): string {

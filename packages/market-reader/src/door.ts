@@ -145,10 +145,13 @@ export interface InfoAnswer {
   readonly answer: Json | undefined;
 }
 
-export async function askInfo(fetchImpl: ReaderFetch, request: InfoRequest): Promise<InfoAnswer> {
+export async function askInfo(fetchImpl: ReaderFetch, request: InfoRequest, signal?: AbortSignal): Promise<InfoAnswer> {
+  if (signal?.aborted) throw new MarketReaderError('aborted', `${request.type} was cancelled`);
   const body = infoBody(request);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ANSWER_MS);
+  const onAbort = () => controller.abort();
+  signal?.addEventListener('abort', onAbort, { once: true });
   try {
     const res = await fetchImpl(INFO_URL, {
       method: 'POST',
@@ -161,8 +164,12 @@ export async function askInfo(fetchImpl: ReaderFetch, request: InfoRequest): Pro
     const seconds = Number(res.headers?.get('retry-after') ?? Number.NaN);
     const parsed: Json | undefined = res.ok ? JSON.parse(text) : undefined;
     return { status: res.status, retryAfterMs: Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : null, answer: parsed };
+  } catch (error) {
+    if (signal?.aborted) throw new MarketReaderError('aborted', `${request.type} was cancelled`);
+    throw error;
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
   }
 }
 

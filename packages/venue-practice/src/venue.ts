@@ -107,7 +107,7 @@ import {
 } from '@intafaced/venue-contracts';
 import { MarketReaderError, type ReadTurn } from '@intafaced/market-reader';
 import { keccak256, toHex } from 'viem';
-import { homeTermsAt, requestLane } from '@intafaced/venue-hyperliquid';
+import { homeTermsAt, requestCaller, requestLane } from '@intafaced/venue-hyperliquid';
 import {
   atLeastZero,
   bookFill,
@@ -1957,7 +1957,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   async replayFromAddress(scope: string, from: ReplayFrom): Promise<AsOf<ReplayAddressResult>> {
-    return this.asOf(await this.replays.fromAddress(scope, from));
+    return this.asOf(await this.replays.fromAddress(scope, from, requestCaller() ?? undefined));
   }
 
   async replayRun(scope: string, request: ReplayRunRequest): Promise<AsOf<ReplayRunResult | null>> {

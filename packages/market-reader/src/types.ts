@@ -64,9 +64,10 @@ export interface MarketReaderEvents {
 
 /**
  * Whose turn a read is. `first` is money and the list of markets, `person` is somebody who looks at it now, `past` is what happened on
- * the account somebody just copied, which they see arrive, and `later` is what nobody waits for.
+ * the account somebody just copied, which they see arrive, `replay` is a ten-minute public lookup on its own budget behind everything live,
+ * and `later` is what nobody waits for.
  */
-export type ReadTurn = 'first' | 'person' | 'past' | 'later';
+export type ReadTurn = 'first' | 'person' | 'past' | 'replay' | 'later';
 
 export interface KeptChart {
   readonly coin: string;
@@ -85,7 +86,7 @@ export interface KeptCandles {
   save(charts: readonly KeptChart[]): void;
 }
 
-export type MarketReaderErrorCode = 'refused' | 'busy' | 'down' | 'closed';
+export type MarketReaderErrorCode = 'refused' | 'busy' | 'down' | 'closed' | 'aborted';
 
 export class MarketReaderError extends Error {
   constructor(

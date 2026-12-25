@@ -120,3 +120,40 @@ it('says what each turn asked in the last minute, and how long somebody waited i
   expect(line.report().past).toEqual({ asked: 0, weight: 0, waitedMs: 0 });
   line.close();
 });
+
+// Catches: public replay lookups starving live prices, books, or charts, or cancelled lookups continuing to spend weight.
+it('keeps replay lookups on their own small budget behind live traffic and drops cancelled reads immediately', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  let replaySent = 0;
+  const controllers: AbortController[] = [];
+  for (let i = 0; i < 40; i += 1) {
+    const controller = new AbortController();
+    controllers.push(controller);
+    void line.room(20, 'replay', controller.signal).then(
+      () => (replaySent += 1),
+      () => undefined,
+    );
+  }
+  await vi.advanceTimersByTimeAsync(100);
+  // Dedicated replay ceiling (240 weight/min = 12 reads of weight 20) leaves the rest of the 1,200/min exchange cap free.
+  expect(replaySent).toBe(12);
+
+  // Live listings (first), live wide books and charts (person), and account copies (room/person) all go through with zero wait.
+  const [liveBook, liveChart, liveCopy] = [vi.fn(), vi.fn(), vi.fn()];
+  void line.ask({ type: 'l2Book', coin: 'BTC', figures: 3 }, 'person').answer.then(liveBook);
+  void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'first').answer.then(liveChart);
+  void line.room(20, 'person').then(liveCopy);
+  await vi.advanceTimersByTimeAsync(100);
+  expect([liveBook.mock.calls.length, liveChart.mock.calls.length, liveCopy.mock.calls.length]).toEqual([1, 1, 1]);
+  const report = line.report();
+  expect(report.person.waitedMs).toBe(0);
+  expect(report.first.waitedMs).toBe(0);
+  expect(report.replay.weight).toBe(240);
+
+  // Cancelling all remaining queued replay requests removes them immediately so they spend zero weight in the next minute.
+  for (const c of controllers.slice(12)) c.abort();
+  await vi.advanceTimersByTimeAsync(65_000);
+  expect(replaySent).toBe(12);
+  expect(line.report()).toMatchObject({ replay: { asked: 0, weight: 0 }, waiting: 0 });
+  line.close();
+});

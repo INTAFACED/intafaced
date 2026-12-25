@@ -1,6 +1,6 @@
 import type { Amount } from '@intafaced/ledger-client/money';
 
-export type AddressReaderErrorCode = 'refused' | 'down' | 'unreadable' | 'closed';
+export type AddressReaderErrorCode = 'refused' | 'down' | 'unreadable' | 'closed' | 'aborted';
 
 /** What it says never holds the address: these words may stand in a log. */
 export class AddressReaderError extends Error {
@@ -193,10 +193,16 @@ export interface RealLines<T> {
   readonly lines: readonly T[];
 }
 
+/** Per-call cancellation and timeout controls. */
+export interface ReadOptions {
+  readonly signal?: AbortSignal;
+  readonly timeoutMs?: number;
+}
+
 /** How this reader takes its part of what one internet address may ask. It is counted together with the prices everybody uses. */
 export interface Allowance {
   /** Waits until this much more may be asked. `first`: every account needs it, so it is asked once for all of them and waits behind none. */
-  room(weight: number, turn: 'first' | 'person' | 'past'): Promise<void>;
+  room(weight: number, turn: 'first' | 'person' | 'past' | 'replay', signal?: AbortSignal): Promise<void>;
   /** The exchange said that it was asked too often. */
   held(ms: number): void;
 }

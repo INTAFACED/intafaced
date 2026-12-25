@@ -29,7 +29,7 @@ type CandidateWindow = { startMs: number; endMs: number; loss: Amount; primaryCo
 
 const floorMinute = (ms: number): number => Math.floor(ms / MINUTE_MS) * MINUTE_MS;
 
-function shortAddress(address: string): string {
+export function shortAddress(address: string): string {
   return `${address.slice(0, 6)}…${address.slice(-4)}`;
 }
 
@@ -195,11 +195,19 @@ function reconstructPositionAtT0(args: {
 
 export type BuiltAddressScenario =
   | { readonly ok: true; readonly scenario: ReplayScenarioInternal }
-  | { readonly ok: false; readonly failure: ReplayAddressFailure; readonly words: string };
+  | { readonly ok: false; readonly failure: ReplayAddressFailure; readonly words: string; readonly cancelled?: true };
+
+const CANCELLED: BuiltAddressScenario = { ok: false, failure: 'no_answer', words: 'Lookup was cancelled.', cancelled: true };
+
+const isCancelledError = (error: unknown, signal?: AbortSignal): boolean =>
+  signal?.aborted === true ||
+  (error instanceof AddressReaderError && error.code === 'aborted') ||
+  (error instanceof MarketReaderError && error.code === 'aborted');
 
 /**
  * Builds a complete isolated 10-minute replay scenario from any public Hyperliquid address (or borrowed active trader).
  * Reuses AddressReader + MarketReader without inventing missing history: every gap is listed explicitly in `gaps`.
+ * Every upstream read runs on the dedicated low-priority `'replay'` turn and checks `signal` so live traffic is never delayed.
  */
 export async function buildScenarioFromAddress(args: {
   readonly rawAddress: string;
@@ -209,8 +217,11 @@ export async function buildScenarioFromAddress(args: {
   readonly listedCoins: readonly ListedCoin[];
   readonly reads: ReplayAddressReads;
   readonly history: RealHistory;
+  readonly signal?: AbortSignal;
 }): Promise<BuiltAddressScenario> {
-  const { shown, id, nowMs, listedCoins, reads, history } = args;
+  const { shown, id, nowMs, listedCoins, reads, history, signal } = args;
+  if (signal?.aborted) return CANCELLED;
+  const readOpts = signal ? { signal } : undefined;
   const listedByCoin = new Map(listedCoins.map((c) => [c.coin, c]));
   const listedSet = new Set(listedByCoin.keys());
 
@@ -221,23 +232,31 @@ export async function buildScenarioFromAddress(args: {
   let volumeMap: ReadonlyMap<string, Amount> | null = null;
 
   try {
-    fillsResult = await reads.fills(address, 'person');
+    fillsResult = await reads.fills(address, 'replay', readOpts);
+    if (signal?.aborted) return CANCELLED;
     if (fillsResult.lines.length === 0) {
-      const role = await reads.role(address).catch(() => ({ is: 'account' as const }));
+      const role = await reads.role(address, 'replay', readOpts).catch((err: unknown) => {
+        if (isCancelledError(err, signal)) throw err;
+        return { is: 'account' as const };
+      });
+      if (signal?.aborted) return CANCELLED;
       if (role.is === 'trading key') {
         address = role.of;
-        fillsResult = await reads.fills(address, 'person');
+        fillsResult = await reads.fills(address, 'replay', readOpts);
       }
     }
+    if (signal?.aborted) return CANCELLED;
     const [accRes, recRes, volRes] = await Promise.allSettled([
-      reads.account(address),
-      reads.record(address, 'person'),
-      reads.volume(address),
+      reads.account(address, readOpts),
+      reads.record(address, 'replay', readOpts),
+      reads.volume(address, 'replay', readOpts),
     ]);
+    if (signal?.aborted) return CANCELLED;
     if (accRes.status === 'fulfilled') realAccount = accRes.value;
     if (recRes.status === 'fulfilled') record = recRes.value;
     if (volRes.status === 'fulfilled') volumeMap = volRes.value;
   } catch (error) {
+    if (isCancelledError(error, signal)) return CANCELLED;
     const code: ReplayAddressFailure = error instanceof AddressReaderError && error.code === 'unreadable' ? 'unreadable' : 'no_answer';
     return {
       ok: false,
@@ -294,6 +313,7 @@ export async function buildScenarioFromAddress(args: {
     const tapes: Tape[] = [];
     const names = [...coins].sort();
     for (let i = 0; i < names.length; i += 3) {
+      if (signal?.aborted) return CANCELLED;
       const batch = await Promise.allSettled(
         names.slice(i, i + 3).map(async (coin) => {
           const spec = listedByCoin.get(coin);
@@ -304,7 +324,8 @@ export async function buildScenarioFromAddress(args: {
             interval: '1m',
             startMs: since - LEAD_MINUTES * MINUTE_MS,
             endMs: maxEndMs - 1,
-            turn: 'person',
+            turn: 'replay',
+            ...(signal ? { signal } : {}),
           } as const;
           // A chart being refreshed can already have an entire day of closed candles.
           // Keep the same cutoff across markets and never include the unfinished minute.
@@ -340,9 +361,12 @@ export async function buildScenarioFromAddress(args: {
           };
         }),
       );
+      if (signal?.aborted) return CANCELLED;
       for (const item of batch) {
-        if (item.status === 'rejected')
+        if (item.status === 'rejected') {
+          if (isCancelledError(item.reason, signal)) return CANCELLED;
           return { ok: false, failure: 'no_answer', words: 'One or more markets did not return prices. Try again in a moment.' };
+        }
         tapes.push(item.value);
       }
     }
@@ -385,13 +409,22 @@ export async function buildScenarioFromAddress(args: {
   // Fetch hourly funding rates only if [startMs, endMs] crosses an hour boundary.
   const fundingRates: ReplayFundingRate[] = [];
   if (hourOf(endMs - 1) > hourOf(startMs)) {
+    if (signal?.aborted) return CANCELLED;
     const rateReads = await Promise.allSettled(
       validCoins.map(async (coinSpec) => {
-        const rows = await history.fundingHistory({ coin: coinSpec.coin, startMs: hourOf(startMs), endMs, turn: 'person' });
+        const rows = await history.fundingHistory({
+          coin: coinSpec.coin,
+          startMs: hourOf(startMs),
+          endMs,
+          turn: 'replay',
+          ...(signal ? { signal } : {}),
+        });
         return rows.map((r) => ({ coin: coinSpec.coin, timeMs: r.timeMs, rate: parseAmount(r.rate) }));
       }),
     );
+    if (signal?.aborted) return CANCELLED;
     for (const r of rateReads) {
+      if (r.status === 'rejected' && isCancelledError(r.reason, signal)) return CANCELLED;
       if (r.status !== 'fulfilled' || !r.value.some((rate) => rate.timeMs > startMs && rate.timeMs < endMs))
         return unavailable('The ten minutes cross a funding payment with no public rate. Its cost is unknown.');
       fundingRates.push(...r.value);
