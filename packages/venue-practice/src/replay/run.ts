@@ -1,4 +1,4 @@
-import { abs, add, compare, div, formatAmount, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { abs, add, compare, div, formatAmount, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
   venueClientOrderId,
@@ -18,7 +18,7 @@ import {
 } from '@intafaced/venue-contracts';
 import { atLeastZero, entryPriceOf, hourOf, moneyIn, settingOf, type PlacedOrder, type PositionRisk } from '../account.js';
 import type { AccountChange } from '../change.js';
-import { ASSET, crossesTrigger, PracticeEngine, toMoney, type Market } from '../engine.js';
+import { ASSET, crossesTrigger, isolatedMarginLimits, PracticeEngine, toMoney, type Market } from '../engine.js';
 import { dayOf, tierAt } from '../fees.js';
 import { PracticeStore } from '../store.js';
 import {
@@ -35,7 +35,6 @@ import {
 const REPLAY_OWNER = '0x0000000000000000000000000000000000000001';
 const REPLAY_VENUE_ID = 'intafaced-replay';
 const BOOK_DEPTH_SIZE = '1000000000000';
-const REMOVAL_FLOOR = parseAmount('0.1');
 
 const times = (x: number): Amount => parseAmount(String(x));
 const withCommas = (s: string): string => {
@@ -564,8 +563,7 @@ class ReplayEngine extends PracticeEngine {
       const free = atLeastZero(r.free);
       if (compare(amount, free) > 0) this.refuse('insufficient_balance', `only ${formatAmount(free)} ${ASSET} is free to add to margin`);
     } else {
-      const minimumMargin = max(pr.initial, mul(abs(pr.value), REMOVAL_FLOOR, 'ceil'));
-      const removable = toMoney(atLeastZero(sub(add(pr.position.margin, pr.unrealised), minimumMargin)));
+      const { removable } = isolatedMarginLimits(pr);
       if (compare(amount, removable) > 0)
         this.refuse('insufficient_balance', `at most ${formatAmount(removable)} ${ASSET} can be removed from margin`);
     }

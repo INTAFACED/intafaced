@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import { add, div, mul, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { add, div, mul, sub, ZERO } from '@intafaced/ledger-client/money';
 import {
   decodeVenueWire,
   encodeVenueWire,
@@ -1056,6 +1056,37 @@ describe('a position', () => {
     );
     expect(refusal(await leverage(w, ann, 10, 'cross'))).toBe('venue_rejected');
   });
+
+  // Catches: withdrawing open profit and keeping it as cash when the price returns to entry and the venue covers the deficit.
+  it.each(['long', 'short'] as const)('keeps only the starting balance less fees after a flat isolated round trip (%s)', async (side) => {
+    const w = world({ start: '10000' });
+    const entry = side === 'long' ? '100000' : '200000';
+    const mark = side === 'long' ? '200000' : '100000';
+    const remove = (amount: string) =>
+      send(w, ann, { kind: 'update_isolated_margin', symbol: BTC, direction: 'remove', amount: a(amount), changeKey: key('margin') });
+
+    w.live('BTC', { bid: entry, ask: entry });
+    expect(taken(await leverage(w, ann, 10, 'isolated'))).toBe(true);
+    expect(taken(await send(w, ann, market(side === 'long' ? 'buy' : 'sell', { amount: '0.1', price: entry })))).toBe(true);
+    w.live('BTC', { bid: mark, ask: mark });
+    const quote = (await w.venue.isolatedMargin(ann.account, BTC)).value;
+    expect((await positionOf(w, ann))!.unrealisedPnl).toBe(a('10000'));
+    const excess = await remove('8000');
+    const allowed = await remove('500');
+
+    w.live('BTC', { bid: entry, ask: entry });
+    const close = await send(w, ann, market(side === 'long' ? 'sell' : 'buy', { amount: '0.1', price: entry, reduceOnly: true }));
+    const fills = await fillsOf(w, ann);
+    expect(fills).toHaveLength(2);
+    const fees = add(fills[0]!.venueFee, fills[1]!.venueFee);
+    expect(await money(w, ann)).toBe(f(sub(a('10000'), fees)));
+    expect(quote.removable).toBe(quote.margin);
+    expect(refusal(excess)).toBe('venue_rejected');
+    expect(taken(allowed)).toBe(true);
+    expect(taken(close)).toBe(true);
+    expect(await positionOf(w, ann)).toBeNull();
+    w.close();
+  });
 });
 
 /**
@@ -1507,122 +1538,4 @@ describe('isolated position with negative posted margin', () => {
     expect(staged.s.cash).toBe(a('500'));
     expect(staged.s.positions.has(BTC)).toBe(false);
   });
-
-  // Catches: negative `removable`, negative `usedMargin` / `marginFor[].margin`, zero funding on negative-margin profitable positions, and fabricated `covered` entries end-to-end.
-  it.each(['long', 'short'] as const)(
-    'allows profit withdrawal past posted margin, keeps reads valid, closes without fabricated cover, and debits funding (%s)',
-    async (side) => {
-      const w = world({ start: '10000' });
-      const who = side === 'long' ? ann : ben;
-      const openPx = side === 'long' ? '100000' : '200000';
-      const movePx = side === 'long' ? '200000' : '100000';
-      const openSide = side === 'long' ? 'buy' : 'sell';
-      const closeSide = side === 'long' ? 'sell' : 'buy';
-      const worstOpen = side === 'long' ? '101000' : '199000';
-      const worstClose = side === 'long' ? '199000' : '101000';
-
-      w.live('BTC', { bid: openPx, ask: openPx });
-      w.book('HYPE', { bid: '50', ask: '50', size: '500' });
-      w.prices('HYPE', '50');
-      await leverage(w, who, 10, 'isolated', BTC);
-      await leverage(w, who, 5, 'isolated', 'HYPE-PERP');
-      expect(taken(await send(w, who, market(openSide, { amount: '0.1', price: worstOpen })))).toBe(true);
-      // A second positive-margin position larger than the removed margin makes `balances().locked > 0`, exercising `marginFor.positions`.
-      expect(taken(await send(w, who, market('buy', { symbol: 'HYPE-PERP', amount: '200', price: '51' })))).toBe(true);
-
-      // Price moves sharply in favor: unrealised = +10,000; posted margin ~ 995.5 (long) or 1,991 (short).
-      w.live('BTC', { bid: movePx, ask: movePx });
-      const beforeRemove = (await w.venue.isolatedMargin(who.account, BTC)).value;
-      const posBefore = (await positionOf(w, who, BTC))!;
-      const expectedRemovable = add(posBefore.margin, posBefore.unrealisedPnl) - beforeRemove.minimumMargin;
-      expect(beforeRemove.removable).toBe(expectedRemovable);
-      expect(beforeRemove.removable > posBefore.margin).toBe(true);
-
-      // Withdraw profit past posted margin so posted margin becomes strictly negative.
-      const takeOut = side === 'long' ? '2000' : '3000';
-      expect(
-        taken(
-          await send(w, who, {
-            kind: 'update_isolated_margin',
-            symbol: BTC,
-            direction: 'remove',
-            amount: a(takeOut),
-            changeKey: key('margin'),
-          } as never),
-        ),
-      ).toBe(true);
-
-      const negPos = (await positionOf(w, who, BTC))!;
-      expect(negPos.margin < ZERO).toBe(true);
-
-      const iso = (await w.venue.isolatedMargin(who.account, BTC)).value;
-      expect(iso.margin).toBe(negPos.margin);
-      expect(iso.removable >= ZERO).toBe(true);
-      expect(iso.removable).toBe(add(negPos.margin, negPos.unrealisedPnl) - iso.minimumMargin);
-
-      const levQuote = (await w.venue.leverageChange(who.account, BTC, 80_000, 'isolated')).value;
-      expect(levQuote).toMatchObject({ marginNow: negPos.margin, marginAfter: negPos.margin, difference: ZERO });
-
-      const summary = (await w.venue.accountSummary(who.account)).value;
-      expect(summary.usedMargin >= ZERO).toBe(true);
-
-      const [usdc] = (await w.venue.balances(who.account)).value;
-      expect(usdc?.marginFor).toBeDefined();
-      for (const row of usdc?.marginFor?.positions ?? []) expect(row.margin >= ZERO).toBe(true);
-
-      // Partial close (0.001 of 0.1 = 1%) must NOT fabricate `covered` money; equity changes only by fee.
-      const equityBefore = (await w.venue.accountSummary(who.account)).value.equity;
-      const fillsBefore = (await fillsOf(w, who)).length;
-      expect(taken(await send(w, who, market(closeSide, { amount: '0.001', price: worstClose, reduceOnly: true })))).toBe(true);
-      const closeFill = (await fillsOf(w, who))[fillsBefore]!;
-      const equityAfter = (await w.venue.accountSummary(who.account)).value.equity;
-      expect(equityAfter).toBe(sub(equityBefore, closeFill.venueFee));
-
-      const db = new DatabaseSync(w.copy(), { readOnly: true });
-      const coveredRows = db.prepare("SELECT amount FROM entries WHERE kind = 'covered'").all() as { amount: string }[];
-      const bookedSum = (db.prepare('SELECT amount FROM entries').all() as { amount: string }[]).reduce(
-        (sum, r) => sum + BigInt(r.amount),
-        ZERO,
-      );
-      db.close();
-      expect(coveredRows).toEqual([]);
-      expect(bookedSum).toBe((await w.venue.balances(who.account)).value[0]!.total);
-
-      // Hourly funding MUST still debit the negative-margin profitable isolated position.
-      const posBeforeFund = (await positionOf(w, who, BTC))!;
-      expect(posBeforeFund.margin < ZERO).toBe(true);
-      const nextHour = Date.parse('2026-12-22T11:00:00Z');
-      w.now = nextHour + 5_000;
-      w.live('BTC', { bid: movePx, ask: movePx });
-      w.live('HYPE', { bid: '50', ask: '50' });
-      // Positive rate debits longs; negative rate debits shorts.
-      w.rates.push({ timeMs: nextHour, rate: side === 'long' ? '0.001' : '-0.001', premium: null });
-      w.venue.tick();
-      await w.venue.settleFunding();
-      const btcFundings = (await w.venue.fundingPayments(who.account, new Date(0))).value.filter((p) => p.symbol === BTC);
-      expect(btcFundings).toHaveLength(1);
-      const expectedFunding = -mul(mul(posBeforeFund.size, a(movePx)), a('0.001'));
-      expect(btcFundings[0]!.amount).toBe(expectedFunding);
-      expect((await positionOf(w, who, BTC))!.margin).toBe(add(posBeforeFund.margin, expectedFunding));
-
-      // Extreme funding debit caps at current isolated equity (`margin + unrealised`), never exceeding it.
-      const beforeCap = (await positionOf(w, who, BTC))!;
-      const isoEquity = add(beforeCap.margin, beforeCap.unrealisedPnl);
-      const hourTwo = Date.parse('2026-12-22T12:00:00Z');
-      w.now = hourTwo + 5_000;
-      w.live('BTC', { bid: movePx, ask: movePx });
-      w.live('HYPE', { bid: '50', ask: '50' });
-      w.rates.push({ timeMs: hourTwo, rate: side === 'long' ? '2' : '-2', premium: null });
-      w.venue.tick();
-      await w.venue.settleFunding();
-      const afterCapFundings = (await w.venue.fundingPayments(who.account, new Date(0))).value.filter((p) => p.symbol === BTC);
-      expect(afterCapFundings).toHaveLength(2);
-      const cappedAmount: Amount = afterCapFundings[1]!.amount;
-      expect(cappedAmount < ZERO).toBe(true);
-      expect(-cappedAmount <= isoEquity).toBe(true);
-      expect(cappedAmount).toBe(-((isoEquity / a('0.000001')) * a('0.000001')));
-
-      w.close();
-    },
-  );
 });

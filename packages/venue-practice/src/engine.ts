@@ -162,6 +162,8 @@ export const MAX_OPEN_ORDERS = 1_000;
 export const MIN_ORDER_NOTIONAL = parseAmount('10');
 export const BUILDER_FEE_CAP_BPS = parseAmount('10');
 export const ASSET = 'USDC';
+/** External: margin may leave an isolated position while a tenth of its value stays (Hyperliquid's margining page, read 22 Dec 2026). */
+const REMOVAL_FLOOR = parseAmount('0.1');
 /**
  * External: Hyperliquid takes a price from a fifth of the reference price to five times it, for every kind of order. Its test network took
  * 0.201 and 4.9 times and refused 0.199 and 5.1 (25 Dec 2026); its error page says 95% either way.
@@ -180,6 +182,15 @@ export const waitingName = ({ reduceOnly }: { readonly reduceOnly: boolean }, { 
 
 const significantFigures = (price: Amount): number => formatAmount(price).replace('.', '').replace(/^0+/, '').length;
 export const toMoney = (a: Amount): Amount => (a / MONEY_UNIT) * MONEY_UNIT;
+
+/** Open profit can meet the minimum, but only posted money can move to cash. A copy can start with negative posted margin. */
+export function isolatedMarginLimits(p: PositionRisk): { minimumMargin: Amount; removable: Amount } {
+  const minimumMargin = max(p.initial, mul(abs(p.value), REMOVAL_FLOOR, 'ceil'));
+  const { margin } = p.position;
+  const excess = sub(add(margin, p.unrealised), minimumMargin);
+  return { minimumMargin, removable: toMoney(atLeastZero(min(margin, excess))) };
+}
+
 const levelsOf = (side: readonly RealLevel[]): Level[] => side.map((l) => ({ price: parseAmount(l.px), size: parseAmount(l.sz) }));
 const topPrice = (parsed: readonly Level[] | undefined, raw: readonly RealLevel[]): Amount | null => {
   if (parsed) return parsed[0]?.price ?? null;

@@ -430,61 +430,69 @@ describe('ten-minute twin-future replay', () => {
     expect(closed.differenceCents).toBe(sub(roundToCent(closed.changed.endEquity), roundToCent(closed.baseline.endEquity)));
   });
 
-  // Catches: negative `removable` blocking profit removal in replay and negative `marginUsed` on isolated positions with withdrawn profit.
-  it('allows removing margin from a profitable negative-margin isolated position in replay', async () => {
-    const startMs = Date.parse('2026-12-22T10:00:00Z');
-    const candles = Array.from({ length: 10 }, (_, i) => ({
-      openMs: startMs + i * 60_000,
-      openPrice: a('20000'),
-      highPrice: a('20000'),
-      lowPrice: a('20000'),
-      closePrice: a('20000'),
-      baseVolume: a('10'),
-    }));
-    const steps = buildStepsFromCandles({
-      coins: BTC_ETH_COINS,
-      tenMinCandles: [{ symbol: 'BTC-PERP', candles }],
-      startMs,
-      endMs: startMs + TEN_MINUTES_MS,
-    });
-    const scenario: ReplayScenarioInternal = {
-      id: 'test-negative-isolated-margin',
-      source: 'recorded',
-      address: null,
-      title: 'Negative isolated margin',
-      subtitle: 'Profit withdrawn while open',
-      startMs,
-      endMs: startMs + TEN_MINUTES_MS,
-      primaryMarket: 'BTC-PERP',
-      listedCoins: BTC_ETH_COINS,
-      leadCandles: [],
-      revealedCandles: [{ symbol: 'BTC-PERP', candles }],
-      fundingRates: [],
-      initialCash: a('1000'),
-      initialPositions: [
-        {
-          symbol: 'BTC-PERP',
-          size: a('1'),
-          cost: a('10000'),
-          margin: a('-300'),
-          leverage: 10,
-          marginMode: 'isolated',
-        },
-      ],
-      initialOrders: [],
-      volume14d: ZERO,
-      steps,
-      actualEvents: [],
-      gaps: [],
-    };
-    // Isolated equity = -300 + (20000 - 10000) = 9700; minimumMargin = 2000; removable = 7700.
-    expect(buildPublicScenario(scenario).marginUsed).toBe(ZERO);
-    const result = await runTwinFutures(scenario, { kind: 'margin', symbol: 'BTC-PERP', direction: 'remove', amount: a('500') }, null);
-    expect(result.changed.refused).toBeNull();
-    expect(result.changed.events.some((e) => e.what === 'decision')).toBe(true);
-    expect(result.changed.events.some((e) => e.what === 'refused')).toBe(false);
-    expect(result.changed.frames.at(-1)?.cash).toBe(a('1500'));
-    expect(result.changed.frames.at(-1)?.positions[0]?.margin).toBe(a('-800'));
-    expect(result.changed.endEquity).toBe(result.baseline.endEquity);
-  });
+  // Catches: releasing open profit as cash in replay, or counting negative imported margin as locked money.
+  it.each([
+    { posted: '-300', amount: '500', limit: '0', accepted: false },
+    { posted: '0', amount: '0.000001', limit: '0', accepted: false },
+    { posted: '500', amount: '500.000001', limit: '500', accepted: false },
+    { posted: '500', amount: '500', limit: '500', accepted: true },
+  ])(
+    'limits replay removal of $amount to positive posted margin ($posted) despite open profit',
+    async ({ posted, amount, limit, accepted }) => {
+      const startMs = Date.parse('2026-12-22T10:00:00Z');
+      const candles = Array.from({ length: 10 }, (_, i) => ({
+        openMs: startMs + i * 60_000,
+        openPrice: a('20000'),
+        highPrice: a('20000'),
+        lowPrice: a('20000'),
+        closePrice: a('20000'),
+        baseVolume: a('10'),
+      }));
+      const steps = buildStepsFromCandles({
+        coins: BTC_ETH_COINS,
+        tenMinCandles: [{ symbol: 'BTC-PERP', candles }],
+        startMs,
+        endMs: startMs + TEN_MINUTES_MS,
+      });
+      const scenario: ReplayScenarioInternal = {
+        id: 'test-isolated-margin',
+        source: 'recorded',
+        address: null,
+        title: 'Isolated margin',
+        subtitle: 'Open profit above posted margin',
+        startMs,
+        endMs: startMs + TEN_MINUTES_MS,
+        primaryMarket: 'BTC-PERP',
+        listedCoins: BTC_ETH_COINS,
+        leadCandles: [],
+        revealedCandles: [{ symbol: 'BTC-PERP', candles }],
+        fundingRates: [],
+        initialCash: a('1000'),
+        initialPositions: [
+          {
+            symbol: 'BTC-PERP',
+            size: a('1'),
+            cost: a('10000'),
+            margin: a(posted),
+            leverage: 10,
+            marginMode: 'isolated',
+          },
+        ],
+        initialOrders: [],
+        volume14d: ZERO,
+        steps,
+        actualEvents: [],
+        gaps: [],
+      };
+      // Each position has 10,000 of open profit and needs only 2,000 of equity. Only posted money may leave.
+      expect(buildPublicScenario(scenario).marginUsed).toBe(a(limit));
+      const result = await runTwinFutures(scenario, { kind: 'margin', symbol: 'BTC-PERP', direction: 'remove', amount: a(amount) }, null);
+      expect(result.changed.refused).toBe(accepted ? null : `at most ${limit} USDC can be removed from margin`);
+      expect(result.changed.events.some((e) => e.what === 'decision')).toBe(accepted);
+      expect(result.changed.events.some((e) => e.what === 'refused')).toBe(!accepted);
+      expect(result.changed.frames.at(-1)?.cash).toBe(accepted ? a('1500') : scenario.initialCash);
+      expect(result.changed.frames.at(-1)?.positions[0]?.margin).toBe(accepted ? ZERO : a(posted));
+      expect(result.changed.endEquity).toBe(result.baseline.endEquity);
+    },
+  );
 });
