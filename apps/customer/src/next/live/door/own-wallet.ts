@@ -35,12 +35,15 @@ async function once(api: ApiClient, make: ReturnType<typeof walletMaker>, made: 
   if (!client) return 'over';
   const venue = createVenueWalletApi(api);
   const { address, providerWalletId } = own;
-  const opened = await venue.status();
-  if (!opened.ok) return mayHaveHappened(opened) ? 'again' : 'over';
-  const lives = opened.data.connections.some(
-    (one) => one.address.toLowerCase() === address.toLowerCase() && one.status === 'live' && Date.parse(one.expiresAt) > Date.now(),
-  );
-  if (lives) return 'over';
+  // One made a moment ago can't be connected yet: nobody waits for that to be asked.
+  if (now.data.wallet) {
+    const opened = await venue.status();
+    if (!opened.ok) return mayHaveHappened(opened) ? 'again' : 'over';
+    const lives = opened.data.connections.some(
+      (one) => one.address.toLowerCase() === address.toLowerCase() && one.status === 'live' && Date.parse(one.expiresAt) > Date.now(),
+    );
+    if (lives) return 'over';
+  }
   const answer = await connectWallet(venue, address, async (request) => {
     const signed = await client.signMessage(providerWalletId, request.kind === 'message' ? request.message : '');
     return signed.ok

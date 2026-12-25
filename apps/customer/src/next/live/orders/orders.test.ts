@@ -85,6 +85,7 @@ function world() {
     feeTerms: { known: true, value: { feeTimes: '1', rebateTimes: '1' } },
     initialMarginBps: null,
     maintenanceMarginBps: null,
+    feed: { known: true, value: { state: 'live', lastOracleUpdateAt: stamp() } },
   };
   const legsOf = (intent: Intent): [Intent, ...Intent[]] => (intent.kind === 'place_orders' ? intent.orders : [intent]);
   const apply = (key: string) => {
@@ -314,7 +315,7 @@ function world() {
     }),
   };
   const status = {
-    venue: { id: 'sim' },
+    venue: { id: 'sim', practice: false },
     chainId: 1,
     tradesSignedBy: 'owner_wallet',
     builder: { address: '0x00000000000000000000000000000000000000b9', feeBps: '1' },
@@ -398,7 +399,7 @@ function world() {
     const actions = createVenueActions(acting as never, memory);
     return { press: (draft: string) => actions.run(deskBuy(draft)) };
   };
-  return { state, held, market, venue, api, box, tab, device, desk };
+  return { state, status, held, market, venue, api, box, tab, device, desk };
 }
 let idOf: (key: string) => string;
 
@@ -1094,6 +1095,21 @@ describe('the stop its owner asked for', () => {
     w.market.status = 'cancel_only';
     const close = { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' } as const;
     for (const draft of [buy(), close]) expect(await tab.review(draft)).toMatchObject({ refused: 'next.market_cancel_only' });
+  });
+
+  // Catches: "ETH takes no new orders right now" as a last word, while only the prices of the practice exchange were away for some seconds.
+  it('waits for fresh prices while the practice exchange hears none, and asks again by itself', async () => {
+    const w = world();
+    const tab = w.tab();
+    await tab.send(await reviewed(tab));
+    w.status.venue.practice = true;
+    w.market.feed.value.state = 'stale';
+    const close = { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' } as const;
+    for (const draft of [buy(), close])
+      expect(await tab.review(draft)).toEqual({ refused: 'next.prices_away', words: 'Waiting for fresh ETH prices.', again: true });
+    expect(w.state.submits).toBe(1);
+    w.market.feed.value.state = 'live';
+    expect(await tab.review(close)).toMatchObject({ draft: close });
   });
 
   it.each([

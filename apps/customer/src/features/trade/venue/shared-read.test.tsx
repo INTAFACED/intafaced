@@ -560,6 +560,48 @@ describe('useVenueRead with a live channel', () => {
     expect(load).toHaveBeenCalledTimes(3);
   });
 
+  // Catches: prices that are back within seconds, and a page that calls them old for another minute.
+  it('reads the whole at its own pace while it says that prices are away, and leaves it to the stream afterwards', async () => {
+    let away = false;
+    const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<{ away: boolean }>> => ({ ok: true, data: { away } }));
+    const marks: LiveRead<{ away: boolean }> = {
+      channel: { ch: 'marks' },
+      refreshMs: 60_000,
+      unsettled: (read) => read.away,
+      apply: (read) => ({ ...read }),
+    };
+    const seen: (boolean | undefined)[] = [];
+    function Markets() {
+      seen.push(useVenueRead(load, 'live:markets-away', 5_000, marks).data?.away);
+      return null;
+    }
+    const tick = async (seconds: number) => {
+      for (let s = 0; s < seconds; s += 1) {
+        await act(async () => {
+          watchers[0]!.watcher.update({ ch: 'marks', whole: false, marks: new Map([['BTC-PERP', '1']]), at: Date.now() });
+          await vi.advanceTimersByTimeAsync(1_000);
+        });
+      }
+    };
+    await act(async () => root.render(<Markets />));
+    await flush();
+    await tick(20);
+    expect(load).toHaveBeenCalledTimes(1);
+
+    away = true;
+    await act(async () => watchers[0]!.watcher.down());
+    await flush();
+    expect(seen.at(-1)).toBe(true);
+    // the first price is back, and with it the stream; the whole still says "away"
+    await tick(1);
+    away = false;
+    await tick(6);
+    expect(seen.at(-1)).toBe(false);
+    const read = load.mock.calls.length;
+    await tick(30);
+    expect(load).toHaveBeenCalledTimes(read);
+  });
+
   // Catches: live marks parking `/venue/markets` forever so funding/OI/status go stale, or failing a 60 s refresh into a 1 ms retry loop, or dropping in-flight mark deltas.
   it('refreshes metadata every refreshMs while marks stay live, merges in-flight deltas, backs off on failure, and falls back when down', async () => {
     type MarketRow = { symbol: string; mark: string; funding: string };

@@ -1851,6 +1851,7 @@ export class UserVenueDoor {
           assetClass: m.assetClass ?? null,
           ...(m.feeTerms ? { feeTerms: m.feeTerms } : {}),
           ...(m.upcomingMaintenance ? { upcomingMaintenance: m.upcomingMaintenance } : {}),
+          ...(m.feed.known && m.feed.value.state === 'stale' ? { pricesOf: m.feed.value.lastOracleUpdateAt } : {}),
           ...(m.kind === 'perpetual' ? perpFactsOf(m) : {}),
         })),
         test,

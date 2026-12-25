@@ -759,12 +759,15 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       const interval = req.query.interval ?? '';
       if (!Object.hasOwn(VENUE_CANDLE_INTERVALS, interval))
         throw new VenueWireError(`interval is one of ${Object.keys(VENUE_CANDLE_INTERVALS).join(', ')}`);
+      const [since, openBefore] = [timeIn(req.query.since, 'since'), timeIn(req.query.before, 'before')];
       return d.marketCandles({
         symbol: symbolOf(req.query.symbol),
         interval: interval as VenueCandleInterval,
         limit: whole(req.query.limit, 'limit', UserVenueDoor.CHART_CANDLE_DEPTH, 240),
-        since: timeIn(req.query.since, 'since'),
-        openBefore: timeIn(req.query.before, 'before'),
+        since,
+        openBefore,
+        // An open chart asks again by itself: while its newest minutes can't be read it keeps the ones that are held, and says until when.
+        soFar: !since && !openBefore,
       });
     });
   });

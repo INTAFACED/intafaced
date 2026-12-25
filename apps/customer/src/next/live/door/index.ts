@@ -144,7 +144,8 @@ export function createDoor(deps: DoorDeps): AtDoor {
     forget();
     sent = null;
     keep(null);
-    const limits = await frozenByThem();
+    // An account that was opened a moment ago was never frozen.
+    const limits = more.new ? [] : await frozenByThem();
     stand({
       at: 'in',
       new: more.new ?? false,
