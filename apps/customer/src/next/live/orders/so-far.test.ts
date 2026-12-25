@@ -127,6 +127,16 @@ describe('what a trade made so far', () => {
     expect(even('long', { ...soFar(held('long', '1'), FILLS, PAID)!, net: '150' })).toBeNull();
   });
 
+  // Catches hourly funding counted on both sides of a reversal, or carried in full after a partial close.
+  it('charges the hour to what was held before a simultaneous fill', () => {
+    const opening = fill(0, 'buy', '2', '100', '0', '0');
+    const hourly = [{ ...paid(60, '-2'), samples: 1, side: 'long' as const, size: '2' }];
+    const flip = fill(60, 'sell', '3', '100', '2', '0');
+    expect(soFar(held('short', '1'), [opening, flip], hourly)).toMatchObject({ funding: '0', carried: '0', net: '0' });
+    const half = fill(60, 'sell', '1', '100', '2', '0');
+    expect(soFar(held('long', '1'), [opening, half], hourly)).toMatchObject({ funding: '2', carried: '1', net: '-2' });
+  });
+
   // Catches: Hyperliquid opening-day daily-aggregated funding (00:00 UTC, samples >= 2) dropped for open positions, or misattributed when a prior same-day trade existed.
   it('attributes unambiguous opening-day daily funding for an open position and refuses ambiguous same-day rows', () => {
     const isoFill = (

@@ -154,23 +154,28 @@ export function soFar(position: VenuePosition, fills: readonly VenueFill[], paym
   if (openedAt === null || heldCheck !== (position.side === 'long' ? size : -size)) return null;
 
   // Pass 2: replay fills with hourly funding and strictly unambiguous daily-aggregated funding.
-  const moments = new Map<number, { deals: (Deal | null)[]; paid: Amount }>();
+  const moments = new Map<number, { deals: (Deal | null)[]; hourly: Amount; daily: Amount }>();
   const at = (time: number) => {
-    const known = moments.get(time) ?? { deals: [], paid: ZERO };
+    const known = moments.get(time) ?? { deals: [], hourly: ZERO, daily: ZERO };
     moments.set(time, known);
     return known;
   };
   for (const [time, deals] of fillMoments) at(time).deals = deals;
-  for (const [time, paid] of hourlyPaid) at(time).paid += paid;
+  for (const [time, paid] of hourlyPaid) at(time).hourly += paid;
   const openWindow = { side: position.side, openedAt, closedAt: Number.POSITIVE_INFINITY };
   for (const row of dailyRows) {
     if (lastPriorFillAt >= row.periodAtMs) continue;
     if (!fundingMatchesTrade({ periodAtMs: row.periodAtMs, side: row.side, samples: row.samples }, openWindow, [])) continue;
-    at(Math.max(row.periodAtMs, openedAt)).paid += row.paid;
+    at(Math.max(row.periodAtMs, openedAt)).daily += row.paid;
   }
   let open: Open | null = null;
   let held: Amount | null = null;
-  for (const [time, { deals, paid }] of [...moments].sort(([a], [b]) => a - b)) {
+  for (const [time, { deals, hourly, daily }] of [...moments].sort(([a], [b]) => a - b)) {
+    // The hourly payment belongs to the position held before a simultaneous fill, as in walked().
+    if (open) {
+      open.funding += hourly;
+      open.carried += hourly;
+    }
     if (deals.length > 0) {
       let chain = inOrder(held, deals);
       if (chain === null) {
@@ -208,9 +213,10 @@ export function soFar(position: VenuePosition, fills: readonly VenueFill[], paym
         }
       }
     }
+    // An opening day's aggregate is attached to its first fill, once the trade exists.
     if (open) {
-      open.funding += paid;
-      open.carried += paid;
+      open.funding += daily;
+      open.carried += daily;
     }
   }
   if (!open || held !== (position.side === 'long' ? size : -size)) return null;
