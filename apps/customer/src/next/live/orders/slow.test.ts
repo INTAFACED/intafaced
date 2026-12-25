@@ -28,7 +28,13 @@ const half: Draft = { do: 'close', market: BTC, share: '0.5', kind: 'market' };
 function slow() {
   const x = exchange();
   /** True: always. A market: only about that one. */
-  const quiet: Record<'positions' | 'prepare' | 'submit', boolean | string> = { positions: false, prepare: false, submit: false };
+  const quiet: Record<'positions' | 'prepare' | 'submit' | 'builderFeeApproval' | 'protectionAgent', boolean | string> = {
+    positions: false,
+    prepare: false,
+    submit: false,
+    builderFeeApproval: false,
+    protectionAgent: false,
+  };
   let speak: (() => void)[] = [];
   const venue = new Proxy(x.asked.venue as Record<string, (...asked: unknown[]) => Promise<unknown>>, {
     get: (from, name: string) =>
@@ -54,7 +60,7 @@ function slow() {
     tab,
     quiet,
     async speaks() {
-      Object.assign(quiet, { positions: false, prepare: false, submit: false });
+      Object.assign(quiet, { positions: false, prepare: false, submit: false, builderFeeApproval: false, protectionAgent: false });
       for (const go of speak) go();
       speak = [];
       await vi.advanceTimersByTimeAsync(5_000);
@@ -110,6 +116,22 @@ it('goes out when it was held near the end of its review, and not when that was 
   expect(one).toMatchObject({ answer: { result: 'accepted', filled: '0.4' }, left: 1 });
   expect(await tab.send(later)).toMatchObject({ code: 'next.review_old' });
   expect(x.state.submits).toBe(1);
+});
+
+// Catches: a quick refusal hidden by a slow, unrelated read. A close can still leave when it is the fee answer itself that is missing.
+it.each(['protectionAgent', 'builderFeeApproval'] as const)('uses the fee answer that is already in when %s hangs', async (waits) => {
+  const { x, tab, quiet, speaks } = slow();
+  await soon(tab.send(await reviewed(tab, buy)));
+  const made = await reviewed(tab, half);
+  const sent = x.state.submits;
+  quiet[waits] = true;
+  x.state.feeAgreed = '0';
+  const one = pressed(tab, made);
+  await vi.advanceTimersByTimeAsync(1_000);
+  const known = waits === 'protectionAgent';
+  expect(one.answer).toMatchObject(known ? { result: 'refused', code: 'next.fee_not_allowed' } : { result: 'accepted' });
+  await speaks();
+  expect(x.state.submits).toBe(sent + (known ? 0 : 1));
 });
 
 // Catches: "Hold to long BTC" beside two blanks, because one question of ten hung until its time was up.
