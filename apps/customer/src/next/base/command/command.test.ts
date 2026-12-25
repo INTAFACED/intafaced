@@ -490,6 +490,14 @@ it('reads decimal commas and US thousands the same way in pasted ideas and amoun
     line: 'long btc at 88000 stop 86500 target 92000',
     left: ['only the first target is used', '10× leverage'],
   });
+  // Catches: spaced target indices ("TP 1 - 85,000", "Target 1 85000", "TP 1) 85000") read as target $1,
+  // or a greedy index skipping the leading digit of "SL 86,500" into "6500".
+  for (const posted of [
+    'LONG $BTC entry: 80,000 SL 86,500 TP 1 - 85,000',
+    'LONG $BTC entry: 80,000 SL 86,500 Target 1 85000',
+    'LONG $BTC entry: 80,000 SL 86,500 TP 1) 85000',
+  ])
+    expect(idea(posted), posted).toEqual({ line: 'long btc at 80000 stop 86500 target 85000', left: [] });
   expect([amountOf('20,50'), amountOf('0,5'), amountOf('1,200.50'), amountOf('0,125'), amountOf('1.234,56'), amountOf('1.2.3')]).toEqual([
     '20.5',
     '0.5',
@@ -538,7 +546,10 @@ it('keeps private keys, recovery phrases and emails out of last-action and short
   mine.keep({ word: 'scalp', line: 'long {market} risk {amount} stop 1%', first: { market: 'btc', amount: '200' } });
   expect(mine.kept.last).toEqual({ row: 'line', act: 'review', text: 'close half' });
   expect(mine.kept.words).toHaveLength(1);
-  expect(bag.get('intafaced:command')).not.toMatch(/ababab|winner|person@example\.com/i);
+  // A rejected last action clears the previous one instead of leaving an older action behind for ⌘.
+  mine.last({ row: 'line', act: 'review', text: key });
+  expect(mine.kept.last).toBeUndefined();
+  expect(bag.get('intafaced:command')).not.toMatch(/ababab|winner|person@example\.com|close half/i);
 });
 
 // Catches: a max / free-margin sized order ({ in: 'free', amount: '1' }) described as "1 BTC" instead of max or a share of free margin;

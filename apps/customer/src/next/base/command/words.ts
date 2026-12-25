@@ -30,7 +30,7 @@ function sizeWords(s: Size, m: Market | undefined): string {
         ? 'max'
         : `${percent(s.amount, { plus: false, places: 0 })} of free ${m?.kind === 'spot' ? m.quote || 'cash' : 'margin'}`;
     default:
-      return assertNever(s.in, 'size unit');
+      return assertNever(s, 'size unit');
   }
 }
 

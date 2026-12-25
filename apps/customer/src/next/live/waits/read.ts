@@ -83,7 +83,7 @@ function lengthAt(rest: string): { step: WaitFrame | null; long: number; said: s
   return { step, long: x[0].length, said: x[0] };
 }
 const PRICE =
-  /^\$?(0,\d+|[1-9]\d{0,2}(?:,\d{3})+(?!\d)(?:\.\d+)?|[1-9]\d{0,2}(?:\.\d{3})+,\d+(?!\d)|\d+,\d+(?!\d)|\d+(?:\.\d+)?|\.\d+)(k(?![a-z]))?\s?(%|percent\b)?(?![\w])/i;
+  /^\$?(0,\d+|[1-9]\d{0,2}(?:,\d{3})+(?!\d)(?:\.\d+)?|[1-9]\d{0,2}(?:\.\d{3})+,\d+(?!\d)|\d+,\d{1,2}(?!\d)|\d+(?:\.\d+)?|\.\d+)(k(?![a-z]))?\s?(%|percent\b)?(?![\w])/i;
 
 /** Reads a condition from its first word on, and stops where it is complete. */
 function condition(line: string, from: number, all: readonly Market[], pick: (ms: readonly Market[]) => Market): Read {

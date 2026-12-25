@@ -162,8 +162,7 @@ export class Mine {
   }
 
   last(last: Last): void {
-    if (isPersonalLast(last)) return;
-    this.set({ last });
+    this.set({ last: isPersonalLast(last) ? null : last });
   }
 
   word(typed: string): Word | undefined {
