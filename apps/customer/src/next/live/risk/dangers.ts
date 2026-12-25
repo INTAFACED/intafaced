@@ -9,6 +9,7 @@ import {
   exitsOf,
   isLive,
   liquidationAfterStops,
+  marketOf,
   moveBy,
   percentMove,
   stopToOffer,
@@ -26,7 +27,7 @@ import type { Leaving } from '../../plug/waits';
 import { firedOf } from '../orders/guards';
 import { leaves } from '../orders/so-far';
 import { clock, coinOf } from '../orders/words';
-import { against, costs, mostOf, only } from './most';
+import { against, costsOnly, mostOf } from './most';
 import { bare, cash, num, pct, shareOf, some } from './words';
 
 export interface Around {
@@ -70,7 +71,7 @@ function leftUntil(account: HurtAccount, one: VenuePosition): Scaled | null {
 
 /** 3% away, or closer where that would be a large loss or past half the way to liquidation. On the market's step. Null: none can be offered. */
 export function shield({ account, equity }: Pick<Around, 'account' | 'equity'>, one: VenuePosition): Draft | null {
-  const market = account.markets?.find((x) => x.symbol === one.symbol);
+  const market = marketOf(account, one.symbol);
   const usual = stopToOffer(one);
   const mark = dec(one.markPrice) ?? ZERO;
   const least = dec(stopAway('0.03', { value: str(worth(one)), equity: equity === null ? null : str(equity) })) ?? ZERO;
@@ -88,8 +89,12 @@ export function shield({ account, equity }: Pick<Around, 'account' | 'equity'>, 
 }
 
 /** What makes a trade safe: the stop it has already, for all of it, where that covers a part and stands at one price. Otherwise a new one is offered. */
-function mend(around: Pick<Around, 'account' | 'equity' | 'fills'>, one: VenuePosition): Draft | null {
-  const { kind, not, price } = coverOf(one, around.account, around.fills);
+function mend(
+  around: Pick<Around, 'account' | 'equity' | 'fills'>,
+  one: VenuePosition,
+  cover: Cover = coverOf(one, around.account, around.fills),
+): Draft | null {
+  const { kind, not, price } = cover;
   const stops = exitsOf(one, around.account).filter(({ by }) => by === 'stop');
   return kind === 'part' && not === null && price !== null && stops.every((x) => compare(dec(x.price) ?? ZERO, dec(price) ?? ZERO) === 0)
     ? { do: 'protect', market: one.symbol, stop: price, target: 'keep' }
@@ -158,7 +163,7 @@ function ranked(around: Around): Ranked[] {
   };
   /** "≈−$4,201, 42% of equity" */
   const loss = (cost: Scaled): string => `≈−${cash(cost)}${share(cost)}`;
-  const weekend = weekendOf(account).positions;
+  const weekendByPosition = new Map(weekendOf(account).positions.map((x) => [x.position, x.close]));
 
   for (const one of account.positions) {
     const market = one.symbol;
@@ -168,13 +173,12 @@ function ranked(around: Around): Ranked[] {
     const value = worth(one);
     const far = dec(liquidationDistance(one));
     const cover = coverOf(one, account, around.fills);
-    const fix = ready(market) ? mend(around, one) : null;
     const near = far !== null && far < TENTH;
     const size = dec(one.size) ?? ZERO;
     const covered = dec(cover.covers) ?? ZERO;
     /** A stop closes a part of it on the way, and no other stop is in doubt: then that part loses no more than to its stop. */
     const inPart = cover.kind === 'part' && cover.not === null && covered > ZERO && covered < size;
-    const lossAt = (move: Scaled) => costs(account, only(one, move), inPart);
+    const lossAt = (move: Scaled) => costsOnly(account, one, move, inPart);
     /** How far the price has to go until the exchange closes it: with a part closed by its stop, what is left can stand longer. */
     const reach = inPart ? leftUntil(account, one) : far;
     const toEnd = reach === null || reach > HALF ? null : mostOf(account, one, reach, inPart);
@@ -186,6 +190,7 @@ function ranked(around: Around): Ranked[] {
     if (!stops) {
       const fires = firedOf(one, account.orders ?? []);
       const fired = fires && firedSays(name, one.side, fires);
+      const fix = !fired && ready(market) ? mend(around, one, cover) : null;
       const why = fired
         ? fired.whole
         : cover.not !== null
@@ -268,14 +273,14 @@ function ranked(around: Around): Ranked[] {
         cost: null,
         fix: null,
       });
-    const pause = weekend.find((x) => x.position === one)?.close;
+    const pause = weekendByPosition.get(one);
     if (
       pause &&
       Date.parse(pause.closesAt) - around.now < SOON_MS &&
       (pause.reopensAt === null || Date.parse(pause.reopensAt) > around.now)
     ) {
       // The price can jump over a stop, so none counts here.
-      const cost = costs(account, only(one, GAP));
+      const cost = costsOnly(account, one, GAP);
       const begun = Date.parse(pause.closesAt) <= around.now;
       const when = begun ? (pause.reopensAt === null ? 'right now' : `until ${clock(pause.reopensAt)}`) : `from ${clock(pause.closesAt)}`;
       put(1, cost ?? value / 20n, {
@@ -402,13 +407,14 @@ export function leavingOf(around: Pick<Around, 'account' | 'equity' | 'fills' | 
     ),
   ];
   // what is being sold already needs no stop from anybody
-  const first = open.find((one) => !one.fired)?.one;
+  const first = open.find((one) => !one.fired);
   return {
     words: words.filter(Boolean).join(' '),
     stays: { stops, targets, orders },
     // Our service watches the orders that wait and asks by message: none of them needs a page.
     ends: 0,
     bare: open.map(({ one }) => one.symbol),
-    fix: first && around.closed(first.symbol) === null && !around.silent(first.symbol) ? mend(around, first) : null,
+    fix:
+      first && around.closed(first.one.symbol) === null && !around.silent(first.one.symbol) ? mend(around, first.one, first.cover) : null,
   };
 }

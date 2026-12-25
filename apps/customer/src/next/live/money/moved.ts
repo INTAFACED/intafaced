@@ -256,8 +256,20 @@ export function movedOf(all: Lists): Moved[] {
   const out: Moved[] = [...all.fills.map(tradeOf), ...all.funding.map(fundingOf)];
   const used = new Set<string>();
   const wallet = all.passed.filter((one) => !one.failed);
-  const byHash = (hash: string, way: Passed['way']) =>
-    wallet.find((one) => !used.has(one.id) && one.sure && one.way === way && one.hash === low(hash));
+  const walletByHash = new Map<string, Passed[]>();
+  for (const one of wallet) {
+    if (!one.sure) continue;
+    const key = `${one.way}\0${one.hash}`;
+    const list = walletByHash.get(key);
+    if (list) list.push(one);
+    else walletByHash.set(key, [one]);
+  }
+  const byHash = (hash: string, way: Passed['way']) => {
+    const list = walletByHash.get(`${way}\0${low(hash)}`);
+    if (!list) return undefined;
+    for (const one of list) if (!used.has(one.id)) return one;
+    return undefined;
+  };
   const net = (one: Passed | undefined) => (one ? { on: one.network } : {});
   const proof = (one: Passed | undefined, value?: string) =>
     one
@@ -378,37 +390,68 @@ export function movedOf(all: Lists): Moved[] {
       }),
   ];
   type Out = (typeof both)[number];
-  // the network's own list says the same move again, with what arrived
-  const costs = (one: Out, line: Passed): Scaled => sub(one.lands ?? ZERO, of(line.amount));
   // the network's fee of an exit isn't in the exchange's list, so there a little less may come than left. A move tells one fee, so where
   // the exchange took its own in another coin the two stay apart: gone out, and come in
   const less = (one: Out) => one.exits && isDollar(one.asset) && one.fee.asset === one.asset;
-  const isIts = (one: Out, line: Passed, exactly: boolean) =>
-    line.sure &&
-    line.way === 'in' &&
-    line.asset === one.asset &&
-    one.lands !== null &&
-    (exactly
-      ? costs(one, line) === ZERO
-      : less(one) && low(line.with) === MADE_ANEW && costs(one, line) > ZERO && costs(one, line) <= EXIT_COSTS) &&
-    line.at <= one.at + 48 * HOUR &&
-    (one.to === null || low(one.to) === all.address);
   /**
    * What arrived of each. The newest that left takes the first arrival after it: that way a withdrawal that went to somebody else, or is still
    * on its way, never takes the arrival of a later one. The amounts can't tell two withdrawals apart, because what the network keeps differs by
    * a cent from one to the next. Only what is left over then may have come a little before, by a clock that is behind.
    */
-  const arrived = new Map<Out, Passed>();
+  interface Incoming {
+    readonly line: Passed;
+    readonly amount: Scaled;
+  }
+  const exactIn = new Map<string, Incoming[]>();
+  const mintIn = new Map<string, Incoming[]>();
+  const firstIn = wallet.filter((one) => one.sure && one.way === 'in').sort((a, b) => a.at - b.at);
+  for (const line of firstIn) {
+    const amount = of(line.amount);
+    const entry: Incoming = { line, amount };
+    const exactKey = `${line.asset}\0${amount}`;
+    const exactList = exactIn.get(exactKey);
+    if (exactList) exactList.push(entry);
+    else exactIn.set(exactKey, [entry]);
+    if (low(line.with) === MADE_ANEW) {
+      const mintList = mintIn.get(line.asset);
+      if (mintList) mintList.push(entry);
+      else mintIn.set(line.asset, [entry]);
+    }
+  }
+  const firstAtOrAfter = (list: readonly Incoming[], minAt: Time): number => {
+    let lo = 0;
+    let hi = list.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (list[mid]!.line.at < minAt) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  const arrived = new Map<Out, Incoming>();
   const newestOut = [...both].sort((a, b) => b.at - a.at);
-  const firstIn = [...wallet].sort((a, b) => a.at - b.at);
+  const eligible = newestOut.filter((one) => one.lands !== null && (one.to === null || low(one.to) === all.address));
   for (const exactly of [true, false])
     for (const early of [0, HOUR / 12])
-      for (const one of newestOut) {
+      for (const one of eligible) {
         if (arrived.has(one)) continue;
-        const line = firstIn.find((each) => !used.has(each.id) && each.at >= one.at - early && isIts(one, each, exactly));
-        if (!line) continue;
-        arrived.set(one, line);
-        used.add(line.id);
+        if (!exactly && !less(one)) continue;
+        const lands = one.lands!;
+        const list = exactly ? exactIn.get(`${one.asset}\0${lands}`) : mintIn.get(one.asset);
+        if (!list) continue;
+        const maxAt = one.at + 48 * HOUR;
+        for (let i = firstAtOrAfter(list, one.at - early); i < list.length; i += 1) {
+          const entry = list[i]!;
+          if (entry.line.at > maxAt) break;
+          if (used.has(entry.line.id)) continue;
+          if (!exactly) {
+            const diff = sub(lands, entry.amount);
+            if (diff <= ZERO || diff > EXIT_COSTS) continue;
+          }
+          arrived.set(one, entry);
+          used.add(entry.line.id);
+          break;
+        }
       }
   for (const one of both) {
     const came = arrived.get(one);
@@ -416,8 +459,8 @@ export function movedOf(all: Lists): Moved[] {
     const own = spent || came !== undefined || low(one.to) === all.address;
     const end: Where = spent ? 'spending' : 'wallet';
     const never = one.state === 'failed' || one.asking;
-    const paid = add(add(one.fee.inside, one.fee.beside), came && less(one) ? costs(one, came) : ZERO);
-    const lands = came ? of(came.amount) : (one.lands ?? one.gross);
+    const paid = add(add(one.fee.inside, one.fee.beside), came && less(one) ? sub(one.lands ?? ZERO, came.amount) : ZERO);
+    const lands = came ? came.amount : (one.lands ?? one.gross);
     const state =
       one.state === 'failed' ? 'failed' : one.state === 'pending' || (spent && waiting.has(low(one.ref))) ? 'on its way' : 'done';
     const place = spent ? 'Spending' : 'your wallet';
@@ -457,8 +500,8 @@ export function movedOf(all: Lists): Moved[] {
       fee: never || paid === ZERO ? null : { where: 'trading', asset: one.fee.asset, amount: paid },
       other: own ? null : one.to,
       ...one.row,
-      ...net(came),
-      ...proof(came, one.ref ?? undefined),
+      ...net(came?.line),
+      ...proof(came?.line, one.ref ?? undefined),
     });
   }
 
@@ -523,7 +566,12 @@ export function movedOf(all: Lists): Moved[] {
 
   // ---- what is left happened in the wallet alone
   const alone = new Map<string, Passed[]>();
-  for (const one of all.passed) if (!used.has(one.id)) alone.set(one.hash, [...(alone.get(one.hash) ?? []), one]);
+  for (const one of all.passed) {
+    if (used.has(one.id)) continue;
+    const list = alone.get(one.hash);
+    if (list) list.push(one);
+    else alone.set(one.hash, [one]);
+  }
   for (const rows of alone.values()) {
     // one coin went and another came in the same transaction: an exchange of one for the other
     const swap = rows.every((one) => one.sure && !one.failed) && new Set(rows.map((one) => one.way)).size === 2;
@@ -572,7 +620,10 @@ export function movedOf(all: Lists): Moved[] {
   const sent = new Map<string, number[]>();
   if (all.costs?.length)
     out.forEach(({ on, fee, proof: its }, i) => {
-      if (on !== undefined && fee === null && its) sent.set(its.value, [...(sent.get(its.value) ?? []), i]);
+      if (on === undefined || fee !== null || !its) return;
+      const list = sent.get(its.value);
+      if (list) list.push(i);
+      else sent.set(its.value, [i]);
     });
   for (const one of all.costs ?? []) {
     const fee: Leg = { where: 'wallet', asset: one.asset, amount: of(one.amount), gas: true };

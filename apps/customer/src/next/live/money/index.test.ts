@@ -1319,4 +1319,67 @@ describe('whose money it is', () => {
     expect(await money.review(draft)).toMatchObject({ refused: 'money.closed' });
     expect(await money.reply('one', 'go on')).toMatchObject({ refused: 'money.closed' });
   });
+
+  // Catches: `ends` creating fresh `price`/`paid` closures every 2s tick, missing WayKept 100% of the time and re-walking moves.
+  it('reuses ends wayBack cache across steady-state balance ticks and updates when 24h prices change', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T12:00:00Z') });
+    try {
+      account('0xann', 'ann', '1070.5');
+      history('0xann');
+      const at = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+      const record = ok({
+        pnl: {
+          known: true,
+          value: [
+            { at: at(6.9), value: '0' },
+            { at: at(1.01), value: '0' },
+            { at: at(0), value: '20.5' },
+          ],
+        },
+        accountValue: { known: false },
+      });
+      for (const range of ['day', 'week', 'month', 'all']) w.answers.set(`perps-account-history:0xann:${range}`, record);
+      w.answers.set(
+        'next-arrivals:0xann',
+        ok([
+          { arrivalId: '1:0x1', kind: 'deposit', asset: 'USDC', amount: '1000', arrivedAt: at(5) },
+          { arrivalId: '1:0x2', kind: 'deposit', asset: 'USDC', amount: '50', arrivedAt: at(0.5) },
+        ]),
+      );
+
+      const day = await import('./then');
+      const change = day.change('1D', 'everything');
+      const first = change.read();
+      expect(first).toMatchObject({ is: 'known', value: { from: '1000', to: '1070.5', deposits: '50', trading: '20.5' } });
+
+      // Spy on the recent move's legs getter on a subsequent tick: `ends` must hit WayKept and not re-walk moved legs on dollar-only ticks.
+      const { listed } = await import('./lists');
+      const movedNow = listed.read();
+      if (!('value' in movedNow)) throw new Error('expected listed');
+      let legReads = 0;
+      const recent = movedNow.value.moved.find((one) => one.id === '1:0x2')!;
+      const origLegs = recent.legs;
+      Object.defineProperty(recent, 'legs', {
+        configurable: true,
+        enumerable: true,
+        get() {
+          legReads += 1;
+          return origLegs;
+        },
+      });
+
+      // Advance clock by 2s and update equity/balance within drift tolerance (dollar-only tick, no new moves).
+      vi.setSystemTime(Date.now() + 2_000);
+      w.readings
+        .get('perps-account-summary:0xann')!
+        .set(ok({ asset: 'USDC', equity: '1071', free: '1071', usedMargin: '0', withdrawable: '1071' }));
+      w.readings.get('b:0xann')!.set(ok([{ asset: 'USDC', free: '1071', locked: '0', total: '1071' }]));
+
+      const second = change.read();
+      expect(second).toMatchObject({ is: 'known', value: { from: '1000', to: '1071', deposits: '50', trading: '21' } });
+      expect(legReads).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

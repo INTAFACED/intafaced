@@ -7,6 +7,8 @@ import {
   activityOf,
   coinsSold,
   daysOf,
+  resultsBaseOf,
+  resultsFromBase,
   resultsOf,
   rowsOf,
   sumsOf,
@@ -334,5 +336,33 @@ describe('what was earned', () => {
   it('puts every year on paper so that it adds up', () => {
     const [year] = yearsOf(rows, [trade], NOW);
     expect(year).toMatchObject({ id: '2026', closed: '20', funding: '-0.37', fees: '-2.04', booked: '17.59', won: 1, lost: 0 });
+  });
+
+  it('splits resultsOf into a reusable settled base that matches resultsOf across live open updates', () => {
+    const { moments } = past();
+    const [start, end] = [moments[0]!, moments.at(-1)!];
+    const lostTrade: Trade = { ...trade, id: 'ETH-PERP-1', market: 'ETH-PERP', result: '-5.5', closedAt: ago(8) };
+    const trades = [trade, lostTrade];
+    const base = resultsBaseOf(start.t, rows, trades);
+    for (const open of [
+      [],
+      [{ market: 'BTC-PERP', profit: '12.5' }],
+      [
+        { market: 'BTC-PERP', profit: '-3.25' },
+        { market: 'SOL-PERP', profit: '4.1' },
+      ],
+    ]) {
+      expect(resultsFromBase(start, end, base, open)).toEqual(resultsOf(start, end, rows, trades, open));
+    }
+  });
+
+  it('memoizes activityOf grouping and search text per rows array while updating on fresh rows', () => {
+    expect(ask({ text: 'btc' }).lines.map((one) => one.id)).toEqual(['BTC-PERP-10', 'f1', 'BTC-PERP-15']);
+    expect(ask({ text: 'btc 20' }).lines.map((one) => one.id)).toEqual(['BTC-PERP-10']);
+    expect(ask({ what: 'money' }).lines.length).toBeGreaterThan(0);
+    const extra: Row = { ...rows[0]!, id: 'extra-sol', words: 'SOL bought', asset: 'SOL', market: 'SOL-USDC' };
+    const fresh = [extra, ...rows];
+    expect(ask({ text: 'extra-sol' }, rows).lines).toEqual([]);
+    expect(ask({ text: 'extra-sol' }, fresh).lines.map((one) => one.id)).toEqual(['extra-sol']);
   });
 });
