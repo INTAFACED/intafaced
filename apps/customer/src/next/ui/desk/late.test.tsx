@@ -163,6 +163,8 @@ test.each([
   ['copy arriving', withCopy(loading), copied],
   ['copy temporarily unavailable', copied, withCopy(unknown)],
   ['wallet arriving', withWallet(loading), withWallet(live({ used: 'TEST' }))],
+  ['wallet disconnecting', withWallet(live({ used: 'TEST' })), withWallet(live({ used: null, made: { address: 'OTHER' } }))],
+  ['forgetting the address', copied, withCopy(live({ made: { copied: 1, address: null } }))],
 ] as const)('a late account read keeps Close available: %s', async (_, first, next) => {
   const dismiss = vi.fn();
   await show(close, first, dismiss);

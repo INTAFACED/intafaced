@@ -942,7 +942,7 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
           <span>{x.words}</span>
         </label>
       ))}
-      {step && !r ? (
+      {step && !r && !look.retired ? (
         <Bright press={() => {}} step={step}>
           {null}
         </Bright>
