@@ -906,16 +906,16 @@ function MoneyRooms({ money }: { money: Money }) {
       <section aria-label="Activity">
         <h2>Activity</h2>
         <Shown of={all} name="Activity">
-          {({ lines, sums, gaps }) => (
+          {({ lines, sums, gaps, coming = [] }) => (
             <>
               <p>
                 {(['in', 'out', 'closed', 'funding', 'fees', 'net'] as const).map((part) => (
                   <span key={part}>
-                    {part} <b data-bare={`sum-${part}`}>{sums[part]}</b>{' '}
+                    {part} <b data-bare={`sum-${part}`}>{orUnknown(sums?.[part] ?? null)}</b>{' '}
                   </span>
                 ))}
               </p>
-              {gaps.map((gap) => (
+              {[...coming, ...gaps].map((gap) => (
                 <p key={gap}>{gap}.</p>
               ))}
               <ul>

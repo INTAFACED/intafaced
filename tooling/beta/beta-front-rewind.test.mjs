@@ -11,8 +11,8 @@ import { OWN_CODE_PATH, appRequestHeaders, frontApp, viewerToken } from './beta-
 import { archiveServedBuild, betaPaths, frontFingerprint, serveMailbox, syncFront } from './beta-host.mjs';
 import { purgeRevokedRewindTapes } from './beta-invited.mjs';
 import { REWIND_INGEST_PATH, REWIND_PROBE_HASH, REWIND_PROBE_PATH, REWIND_PROBE_SCRIPT, withRewindProbe } from './beta-rewind-probe.mjs';
-import { REDACTED, actorHash, scrubEvent } from './beta-rewind-scrub.mjs';
-import { LIVE_REWIND_DIR, RETENTION_MS, RewindStore } from './beta-rewind-store.mjs';
+import { REDACTED, actorHash, scrubEvent, scrubHttpExchange } from './beta-rewind-scrub.mjs';
+import { LIVE_REWIND_DIR, RETENTION_MS, RewindStore, rewindOptedIn } from './beta-rewind-store.mjs';
 
 const PUBLIC_WALLET_ADDR = '0x71C7656EC7ab88b098defB751B7401B5f6d8976F';
 const TEST_HTML =
@@ -116,6 +116,43 @@ function collectAllDiskText(dir) {
   return chunks;
 }
 
+// Catches: unconfigured beta collecting a page, a stale tab's beacon, or a tagged API response.
+test('recording and build archiving need an explicit beta test opt-in', async (t) => {
+  const enabled = { APP_ENV: 'beta', INTAFACED_MONEY_MODE: 'test', BETA_REWIND: '1' };
+  assert.equal(rewindOptedIn(enabled), true);
+  for (const key of Object.keys(enabled)) assert.equal(rewindOptedIn({ ...enabled, [key]: undefined }), false);
+  assert.equal(rewindOptedIn({ ...enabled, APP_ENV: 'production' }), false);
+  assert.equal(rewindOptedIn({ ...enabled, INTAFACED_MONEY_MODE: 'real' }), false);
+  assert.equal(rewindOptedIn({ ...enabled, BETA_REWIND: '0' }), false);
+
+  const dir = makeTempDir(t);
+  const upstream = http.createServer((req, res) => {
+    const api = req.url.startsWith('/api/');
+    res.writeHead(200, { 'content-type': api ? 'application/json' : 'text/html' });
+    res.end(api ? '{}' : TEST_HTML);
+  });
+  const front = frontApp({ upstream: await listen(upstream), dir });
+  const port = await listen(front);
+  t.after(async () => {
+    await front.closeRewind();
+    front.close();
+    upstream.close();
+  });
+  const headers = accessHeaders('alice@example.org');
+  const page = await request(port, '/trade', { headers: { ...headers, accept: 'text/html' } });
+  assert.equal(page.status, 200);
+  assert.ok(page.text.includes('/assets/boot-abc123.js'));
+  assert.equal(page.text.includes(REWIND_PROBE_PATH), false);
+  assert.equal((await request(port, REWIND_PROBE_PATH, { headers })).status, 404);
+  const sessionId = randomBytes(12).toString('hex');
+  const body = { sessionId, events: [{ kind: 'ui.press', t: 1, seq: 1 }] };
+  assert.equal((await request(port, REWIND_INGEST_PATH, { method: 'POST', headers, body })).status, 204);
+  const api = await request(port, '/api/v1/venue/positions', { headers: { ...headers, 'x-beta-rid': sessionId + '.1' } });
+  assert.equal(api.status, 200);
+  await front.flushRewind();
+  assert.equal(fs.existsSync(path.join(dir, 'rewind')), false);
+});
+
 // Catches: non-POST methods on /__beta/rewind falling through to the app or exposing a read/delete door, or immutable caching breaking on the probe script (project-state#5648).
 test('rewind ingest rejects non-POST with 405 and probe script serves immutable write-only JS', async (t) => {
   const dir = makeTempDir(t);
@@ -125,7 +162,7 @@ test('rewind ingest rejects non-POST with 405 and probe script serves immutable 
     res.writeHead(200, { 'content-type': 'text/plain' });
     res.end('upstream');
   });
-  const front = frontApp({ upstream: await listen(upstream), dir, statusFile: '/nonexistent/status.json' });
+  const front = frontApp({ upstream: await listen(upstream), dir, rewindEnabled: true, statusFile: '/nonexistent/status.json' });
   const port = await listen(front);
   t.after(async () => {
     await front.closeRewind();
@@ -200,7 +237,7 @@ test('probe tag is injected immediately after <head> ONLY for eligible test-mode
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(htmlToServe);
   });
-  const front = frontApp({ upstream: await listen(upstream), dir, statusFile: '/nonexistent/status.json' });
+  const front = frontApp({ upstream: await listen(upstream), dir, rewindEnabled: true, statusFile: '/nonexistent/status.json' });
   const port = await listen(front);
   t.after(async () => {
     await front.closeRewind();
@@ -325,6 +362,11 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
     return res;
   };
 
+  const privateDetail = randomBytes(12).toString('hex');
+  const timeout = Object.assign(new Error(privateDetail), { name: 'TimeoutError' });
+  const rejectedRead = Promise.reject(timeout);
+  rejectedRead.catch(() => {});
+
   const sandbox = {
     console,
     URL,
@@ -406,6 +448,13 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
         return Promise.resolve({ ok: true, status: 204 });
       }
       origFetchCalls.push({ input, init });
+      if (input.endsWith('/slow')) {
+        const response = fakeResponse({});
+        response.headers.set('retry-after', '30');
+        response.headers.set('x-private', privateDetail);
+        response.text = () => rejectedRead;
+        return Promise.resolve(response);
+      }
       return Promise.resolve(fakeResponse({ positions: [] }));
     },
     WebSocket: FakeWebSocket,
@@ -442,6 +491,12 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   assert.equal(origFetchCalls[1].init, undefined);
   assert.equal(origFetchCalls[2].init, undefined);
 
+  const slow = await sandbox.fetch('/api/v1/slow');
+  const slowRid = origFetchCalls[3].init.headers.get('x-beta-rid');
+  const read = slow.text();
+  assert.equal(read, rejectedRead);
+  await assert.rejects(read, (err) => err === timeout);
+
   // Wrapped WebSocket records allowlisted ws.in/ws.out and strips auth tokens.
   const ws = new sandbox.WebSocket('wss://beta.intafaced.com/ws?token=secret_query');
   wsInstance.emit('open', {});
@@ -464,6 +519,15 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   perfNow += 320;
   for (const fn of winListeners.pointerup) fn({ pointerId: 2, clientX: 14, clientY: 23, target: btn });
 
+  const down = perfNow;
+  for (const fn of winListeners.pointerdown) fn({ pointerId: 3, clientX: 10, clientY: 20, target: btn });
+  perfNow += 100;
+  for (const fn of winListeners.pointermove) fn({ pointerId: 3, clientX: 65, clientY: 20 });
+  perfNow += 50;
+  for (const fn of winListeners.pointermove) fn({ pointerId: 3, clientX: 10, clientY: 20 });
+  perfNow += 580;
+  for (const fn of winListeners.pointerup) fn({ pointerId: 3, clientX: 10, clientY: 20, target: btn });
+
   // Input redaction on password vs numeric trade size.
   const pwdInput = {
     tagName: 'INPUT',
@@ -483,7 +547,17 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   };
   for (const fn of winListeners.input) fn({ target: pwdInput });
   for (const fn of winListeners.input) fn({ target: sizeInput });
+  const planted = String(100_000 + (randomBytes(3).readUIntBE(0, 3) % 900_000));
+  const unlabeled = { ...sizeInput, name: '', value: '1234', getAttribute: () => null };
+  const decimal = { ...unlabeled, value: '0.012', getAttribute: (a) => (a === 'inputmode' ? 'decimal' : null) };
+  for (const fn of winListeners.input) {
+    fn({ target: unlabeled });
+    fn({ target: { ...sizeInput, value: planted } });
+    fn({ target: decimal });
+    fn({ target: { ...pwdInput, name: privateDetail, getAttribute: () => privateDetail } });
+  }
   for (const fn of winListeners.keydown) fn({ key: 'a', target: pwdInput });
+  for (const fn of docListeners.visibilitychange) fn();
 
   // Belief sampling: emits once on initial sample, zero on unchanged repeat, emits again when changed.
   const beliefInterval = intervals.find((x) => x.ms === 2000);
@@ -501,6 +575,17 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   assert.ok(evs.some((e) => e.kind === 'http.start' && e.rid === sentRid && e.query.symbol === 'BTC-PERP' && !('token' in e.query)));
   assert.ok(evs.some((e) => e.kind === 'http.headers' && e.rid === sentRid && e.status === 200));
   assert.ok(evs.some((e) => e.kind === 'http.body' && e.rid === sentRid));
+  const retry = evs.find((e) => e.kind === 'http.headers' && e.rid === slowRid);
+  assert.deepEqual(retry.headers, { 'retry-after': '30' });
+  assert.equal(JSON.stringify(flushes).includes(privateDetail), false);
+  const rejected = evs.filter((e) => e.kind === 'http.body' && e.rid === slowRid);
+  assert.equal(rejected.length, 1);
+  assert.equal(rejected[0].error, 'TimeoutError');
+  assert.equal(rejected[0].ok, false);
+  assert.equal(rejected[0].errorMessage, '');
+  const unsafeHeaders = { ...retry, headers: { 'retry-after': '123456', 'x-private': privateDetail } };
+  assert.equal(scrubEvent(unsafeHeaders).headers, undefined);
+  assert.deepEqual(scrubEvent(retry).headers, retry.headers);
   assert.ok(evs.some((e) => e.kind === 'ws.open' && e.path === '/ws'));
   const wsOut = evs.filter((e) => e.kind === 'ws.out');
   assert.equal(wsOut.length, 1);
@@ -510,12 +595,23 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   assert.equal(wsIn[0].frame.email, undefined);
   assert.ok(evs.some((e) => e.kind === 'ui.press' && e.durationMs === 50 && e.target.label === 'Close position'));
   assert.ok(evs.some((e) => e.kind === 'ui.hold' && e.durationMs === 320 && e.cancelled === false));
+  const drag = evs.find((e) => e.kind === 'ui.hold' && e.durationMs === 730);
+  assert.deepEqual([drag.peakDx, drag.peakDy, drag.peakAtMs, drag.endDx, drag.endDy, drag.movedPx], [55, 0, down + 100, 0, 0, 55]);
   const inputs = evs.filter((e) => e.kind === 'ui.input');
   assert.equal(inputs[0].redacted, true);
   assert.equal(inputs[0].length, 'SensitiveValue123'.length);
   assert.equal('value' in inputs[0], false);
   assert.equal(inputs[1].value, '0.25');
   assert.equal(inputs[1].allowlistedTradeField, true);
+  assert.equal(inputs[2].redacted, true);
+  assert.equal(inputs[3].redacted, true);
+  assert.equal(scrubEvent(inputs[4]).value, '0.012');
+  assert.deepEqual(inputs[5].target, { tag: 'input' });
+  assert.ok(inputs.every((input) => input.value !== planted));
+  assert.equal(scrubEvent({ ...inputs[1], value: planted }).value, undefined);
+  assert.equal(scrubEvent({ ...inputs[1], value: privateDetail }).value, undefined);
+  assert.equal(scrubEvent({ ...inputs[1], target: {} }).value, undefined);
+  assert.ok(evs.some((e) => e.kind === 'ui.visibility' && e.state === 'visible'));
   assert.ok(evs.some((e) => e.kind === 'ui.key' && e.key === '[REDACTED]' && e.redacted === true));
   assert.equal(evs.filter((e) => e.kind === 'belief').length, 2, 'idle repeat emits zero duplicate belief events');
 
@@ -553,6 +649,27 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   dclCb();
   noMarkerBox._flush?.();
   assert.equal(noMarkerFlushes.length, 0, 'missing test marker stops recording and never flushes');
+});
+
+// Catches: losing a partial notification outage or copying the alert details while recording it.
+test('only notification batch status and counts survive, including the partial failure of one read', () => {
+  const detail = randomBytes(16).toString('hex');
+  const resBody = [
+    { result: { data: { items: [{ id: detail }, { title: detail }], recipient: detail } } },
+    { error: { message: detail, data: { httpStatus: 503, path: detail } } },
+  ];
+  const projected = [{ result: { data: { items: [{}, {}] } } }, { error: { data: { httpStatus: 503 } } }];
+  for (const names of ['alerts.list,inbox.unreadCount', 'notify.alerts,notify.unreadCount']) {
+    const path = '/api/notify/trpc/' + names;
+    const rawUrl = path + '?batch=1&input=' + detail;
+    const exchange = scrubHttpExchange({ method: 'GET', rawUrl, resBody });
+    assert.deepEqual(exchange.resBody, projected);
+    assert.equal(JSON.stringify(exchange).includes(detail), false);
+    assert.equal(scrubHttpExchange({ method: 'GET', rawUrl: path, resBody }).mode, 'meta_only');
+    assert.equal(scrubHttpExchange({ method: 'GET', rawUrl, resBody: [resBody[0]] }).resBody, null);
+  }
+  const unknown = '/api/notify/trpc/notify.alerts,notify.unknown?batch=1';
+  assert.equal(scrubHttpExchange({ method: 'GET', rawUrl: unknown, resBody }).mode, 'meta_only');
 });
 
 // Catches: x-beta-rid leaking to upstream, cross-viewer rid/session spoofing poisoning another viewer's tape, or any planted secret surviving end-to-end Brotli/gzip HTTP tap + event ingest (project-state#5648).
@@ -648,6 +765,7 @@ test('end-to-end proxy tap scrubs Brotli/gzip responses, strips x-beta-rid, bloc
   const front = frontApp({
     upstream: await listen(upstream),
     mailUpstream: mailPort,
+    rewindEnabled: true,
     dir,
     rewindDir,
     statusFile: '/nonexistent/status.json',

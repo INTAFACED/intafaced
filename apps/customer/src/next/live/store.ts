@@ -141,16 +141,22 @@ export function toldOnce<T>(one: Store<T>): Store<T> {
   };
 }
 
-/** Works something out again only when a part of what it is made from is another one: for a list of months, asked for at every new price. */
-export function kept<F extends object, R>(work: (from: F) => R): (from: F) => R {
-  let last: { readonly from: [string, unknown][]; readonly is: R } | null = null;
+/**
+ * Works something out again only when a part of what it is made from is another one: for a list of months, asked for at every new price. `sides`: so
+ * many who ask with parts of their own keep an answer each, or they would take it from each other at every turn.
+ */
+export function kept<F extends object, R>(work: (from: F) => R, sides = 1): (from: F) => R {
+  let last: readonly { readonly from: [string, unknown][]; readonly is: R }[] = [];
   return (from) => {
     const parts = Object.entries(from);
-    const was = last?.from;
-    if (!last || was?.length !== parts.length || parts.some(([key, one], at) => was[at]?.[0] !== key || !Object.is(one, was[at]?.[1])))
-      // the rows that stayed what they were stay the same objects, so that whoever compares the two lists is done at once
-      last = { from: parts, is: share(last?.is, work(from)) as R };
-    return last.is;
+    const same = last.find(
+      ({ from: was }) =>
+        was.length === parts.length && parts.every(([key, one], at) => was[at]?.[0] === key && Object.is(one, was[at]?.[1])),
+    );
+    // the rows that stayed what they were stay the same objects, so that whoever compares the two lists is done at once
+    const now = same ?? { from: parts, is: share(last[0]?.is, work(from)) as R };
+    if (now !== last[0]) last = [now, ...last.filter((one) => one !== now)].slice(0, sides);
+    return now.is;
   };
 }
 
@@ -163,6 +169,48 @@ export function perObject<K extends object, R>(work: (of: K) => R): (of: K) => R
     const one = { is: work(of) };
     made.set(of, one);
     return one.is;
+  };
+}
+
+const COMING = { is: 'loading' } as const;
+const NOT_HERE = { is: 'unknown', why: 'This didn’t load. Reload the page to try again.' } as const;
+/**
+ * An answer whose code comes only once somebody watches it, so that no page starts with it. Looking alone fetches nothing. Until the
+ * code is here it is loading. When it doesn't come the answer says so, and the next one who watches asks for it again.
+ */
+export function lazyLive<T>(load: () => Promise<Live<T>>): Live<T> {
+  let real: Live<T> | null = null;
+  let coming = false;
+  let missed = false;
+  /** Who watches, and what ends it once the real answer is there. */
+  const watchers = new Map<() => void, (() => void) | null>();
+  async function fetchIt() {
+    coming = true;
+    try {
+      real = await load();
+    } catch (error) {
+      missed = true;
+      reportError(error);
+    }
+    coming = false;
+    const now = real;
+    // as they are now: one that watches anew when it is told isn't told again
+    const all = [...watchers.keys()];
+    if (now) for (const tell of all) watchers.set(tell, now.watch(tell));
+    for (const tell of all) if (watchers.has(tell)) tell();
+  }
+  return {
+    read: () => real?.read() ?? (missed ? NOT_HERE : COMING),
+    watch(onChange) {
+      // one of its own for each: the same one may watch twice
+      const tell = () => onChange();
+      watchers.set(tell, real?.watch(tell) ?? null);
+      if (!real && !coming) void fetchIt();
+      return () => {
+        watchers.get(tell)?.();
+        watchers.delete(tell);
+      };
+    },
   };
 }
 

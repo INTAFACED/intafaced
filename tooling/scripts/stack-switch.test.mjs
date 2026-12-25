@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { text } from 'node:stream/consumers';
 import test from 'node:test';
 import { buildMarks, partsToSwitch, schemasBehind, switchParts } from './stack-switch.mjs';
 
@@ -24,17 +26,15 @@ const say = (w) => fs.appendFileSync(process.env.TOLD, w + ' ' + process.env.PAR
 const server = http.createServer((q, a) => (q.url === '/slow' ? (say('asked'), setTimeout(() => a.end('kept'), 600)) : a.end('ok')));
 process.on('SIGTERM', () => server.close(() => { say('stopped'); process.exit(0); }));
 // svc-trade checks signatures on a thread of its own. Such a thread once waited to be let in as well, for ever, and no order got through (#16746).
-new Worker(process.env.THREAD).once('message', () => server.listen(Number(process.env.PORT), '127.0.0.1', () => say('running')));`,
+new Worker(process.env.THREAD).once('message', () => server.listen(process.env.SOCKET, () => say('running')));`,
   );
   const thread = put('thread.mjs', `import { parentPort } from 'node:worker_threads'; parentPort.postMessage('ready');`);
-  const port = async () => {
-    const s = http.createServer().listen(0, '127.0.0.1');
-    await new Promise((r) => s.once('listening', r));
-    const p = s.address().port;
-    await new Promise((r) => s.close(r));
-    return p;
+  // Both versions must bind the same address. A socket in this test's own directory can't be claimed by another port probe (#18427).
+  const socket = (name) => path.join(dir, `${name}.sock`);
+  const slowRequest = async () => {
+    const [response] = await once(http.get({ socketPath: socket('door'), path: '/slow', agent: false }), 'response');
+    return text(response);
   };
-  const get = (at, url) => fetch(`http://127.0.0.1:${at}${url}`, { headers: { connection: 'close' } }).then((r) => r.text());
   fs.writeFileSync(told, '');
   const said = (line) =>
     new Promise((resolve, reject) => {
@@ -58,24 +58,20 @@ new Worker(process.env.THREAD).once('message', () => server.listen(Number(proces
   };
   const alive = (child) => child.exitCode === null && child.signalCode === null;
   const healthy = (part) => said(`running ${part.env.PART}`);
-  const part = async (name, version, at, extraEnv = {}) => ({
+  const part = (name, version, extraEnv = {}) => ({
     name,
     argv: [process.execPath, entry],
-    env: { PART: `${version} ${name}`, PORT: String(at), TOLD: told, THREAD: thread, ...extraEnv },
+    env: { PART: `${version} ${name}`, SOCKET: socket(name), TOLD: told, THREAD: thread, ...extraEnv },
   });
   try {
-    const ports = [await port(), await port()];
     const old = new Map();
-    for (const [i, name] of ['money', 'door'].entries()) {
-      const p = await part(name, 'old', ports[i]);
+    for (const name of ['money', 'door']) {
+      const p = part(name, 'old');
       old.set(name, run(p, p.argv, p.env));
       await healthy(p);
     }
     fs.writeFileSync(told, '');
-    const parts = [
-      await part('money', 'new', ports[0], { NODE_OPTIONS: '--max-semi-space-size=2' }),
-      { ...(await part('door', 'new', ports[1])), after: ['money'] },
-    ];
+    const parts = [part('money', 'new', { NODE_OPTIONS: '--max-semi-space-size=2' }), { ...part('door', 'new'), after: ['money'] }];
     let asked;
     const seams = {
       dir: path.join(dir, 'warm'),
@@ -86,7 +82,7 @@ new Worker(process.env.THREAD).once('message', () => server.listen(Number(proces
       keep: () => {},
       pause: async () => {
         assert.deepEqual(lines().sort(), ['loaded new door', 'loaded new money', 'loaded new tables'], 'all are loaded, and none runs yet');
-        asked = get(ports[1], '/slow');
+        asked = slowRequest();
         await said('asked old door');
       },
       steps: [{ name: 'tables', argv: [process.execPath, put('tables.mjs', `import './loads.mjs'; import fs from 'node:fs'; fs.appendFileSync(process.env.TOLD, 'new tables\\n');`)], env: { PART: 'new tables', TOLD: told } }], // prettier-ignore

@@ -1,0 +1,244 @@
+// @vitest-environment happy-dom
+/** The desk's review where every answer takes its time: it is read again in its place, and stays something to press. TEST figures. */
+import { sleep } from '@intafaced/contracts/sleep';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { Draft, Hold, Known, Live, Outcome, Plug, Position, Refused, Reviewed } from '../../plug';
+import { Engine, Shell } from './core';
+import { Review } from './Review';
+
+vi.mock('./parts/Exposure', () => ({ Exposure: () => null }));
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const partial = <T,>(some: Partial<T>): T => some as T;
+const live = <T,>(value: T, is: 'known' | 'old' = 'known'): Live<T> => {
+  const known: Known<T> = { is, value, at: 0 };
+  return { read: () => known, watch: () => () => {} };
+};
+const position = partial<Position>({
+  market: 'BTC-PERP',
+  side: 'long',
+  size: '0.001',
+  entry: '50000',
+  openedAt: 1,
+  guards: [],
+  guardsRead: 'old',
+});
+let price: Known<never> = { is: 'loading' };
+const fresh = () => (price = { is: 'known', value: {} as never, at: Date.now() });
+const quote: Live<never> = { read: () => price, watch: () => () => {} };
+/** How long a review takes, and what it says when it isn't one. */
+let takes = 0;
+let refuses: Refused | null = null;
+let asked = 0;
+/** The stop that stands until then, as the review read it. */
+let stood: { stop: string; makes: string } | null | undefined = null;
+const sent: string[] = [];
+/** How long the exchange takes to answer what was sent. Until then the engine holds the market, with words for whoever comes back later. */
+let answers = 0;
+let held: Known<readonly Hold[]> = { is: 'known', value: [], at: 0 };
+const watching = new Set<() => void>();
+const holds = (value: readonly Hold[]) => {
+  held = { is: 'known', value, at: 0 };
+  for (const tell of watching) tell();
+};
+const plug = partial<Plug>({
+  mode: 'test',
+  // A slow exchange makes what the page knows old, and the engine reads it again for each review and before each send.
+  account: live({}, 'old') as never,
+  positions: live([position], 'old'),
+  orders: live([], 'old'),
+  markets: live([]),
+  holds: { read: () => held, watch: (tell) => (watching.add(tell), () => watching.delete(tell)) },
+  who: live({ as: 'person', name: null, blocked: null }) as never,
+  quote: () => quote,
+  async review(draft) {
+    asked += 1;
+    const id = `review ${asked}`;
+    await sleep(takes);
+    if (refuses) return refuses;
+    const free = { equity: '1000', free: '900', marginUsed: '100' };
+    return partial<Reviewed>({
+      id,
+      draft,
+      words: `TEST ${id}`,
+      until: Date.now() + 30_000,
+      preview: {
+        size: '0.001',
+        effect: draft.do === 'close' ? 'closes' : 'same',
+        problems: [],
+        price: '50000',
+        worst: '45000',
+        fee: '0.03',
+        liquidation: { before: null, after: null },
+        before: free,
+        after: free,
+        ...(draft.do === 'protect' ? { stood, ifStop: '-1' } : {}),
+      } as never,
+    });
+  },
+  send: async (reviewed): Promise<Outcome> => {
+    sent.push(reviewed.id);
+    if (answers) {
+      holds([{ market: 'BTC-PERP', since: Date.now(), words: 'TEST sent, no answer yet' }]);
+      await sleep(answers);
+      holds([]);
+    }
+    return { result: 'accepted', filled: '0.001', price: '50000', orders: ['a'], protected: false };
+  },
+});
+const close: Draft = { do: 'close', kind: 'market', market: 'BTC-PERP', share: '1' };
+const stop = { do: 'protect', market: 'BTC-PERP', stop: '49000', target: 'keep' } as Draft;
+const buy = { do: 'open', kind: 'market', market: 'BTC-PERP', side: 'long', size: { in: 'base', amount: '0.001' }, stop: 'none' } as Draft;
+
+let root: Root;
+const show = (draft: Draft) =>
+  act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ review: () => {}, popup: () => {}, tell: () => {}, market: 'BTC-PERP' } as never}>
+          <Review draft={draft} close={() => {}} accepted={() => {}} />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+beforeEach(() => {
+  vi.useFakeTimers({
+    now: 1_000_000,
+    toFake: [
+      'Date',
+      'performance',
+      'setTimeout',
+      'clearTimeout',
+      'setInterval',
+      'clearInterval',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+    ],
+  });
+  localStorage.clear();
+  fresh();
+  [takes, refuses, asked, sent.length, stood, answers] = [0, null, 0, 0, null, 0];
+  holds([]);
+  document.body.innerHTML = '<div id="root"></div>';
+  root = createRoot(document.getElementById('root')!);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  vi.useRealTimers();
+});
+const pass = async (ms: number, each: () => void = () => {}) => {
+  for (let gone = 0; gone < ms; gone += 100) {
+    if (gone % 5_000 === 0) fresh();
+    await act(async () => vi.advanceTimersByTimeAsync(100));
+    each();
+  }
+};
+const said = () => document.querySelector('dialog')?.textContent ?? '';
+const go = () => document.querySelector<HTMLButtonElement>('dialog button.primary')!;
+const press = () => act(async () => go().click());
+
+// Catches: "Valid for 9s", then "This review is too old", then the whole way again, while the price falls (seen on the beta on 25 Dec 2026).
+test.each([
+  ['Close', 300, close],
+  ['Close', 3_000, close],
+  ['Close', 8_000, close],
+  ['a stop', 8_000, stop],
+  ['a trade', 8_000, buy],
+] as const)('%s is read again in its place and stays pressable, when an answer takes %i ms', async (_, ms, draft) => {
+  takes = ms;
+  await show(draft);
+  await pass(ms + 1_000);
+  const button = go();
+  expect(button.disabled).toBe(false);
+  await pass(70_000, () => {
+    expect(go()).toBe(button);
+    expect(button.disabled).toBe(false);
+    expect(said()).toMatch(/Valid for \d+s/);
+  });
+  expect(asked).toBeGreaterThan(2);
+  const now = said().match(/review \d+/)![0];
+  await press();
+  await pass(500);
+  expect(sent).toEqual([now]);
+});
+
+// Catches: a press on figures that changed under the hand, sent with the ones nobody has read.
+test('a press right after that sends what was read, not what has just come', async () => {
+  await show(close);
+  await pass(1_000);
+  let was = said().match(/review \d+/)![0];
+  while (said().includes(was)) await pass(100);
+  expect(said()).toContain('review 2');
+  await press();
+  await pass(500);
+  expect(sent).toEqual([was]);
+});
+
+test('without an answer it says so, sends nothing, and comes back by itself', async () => {
+  await show(close);
+  await pass(1_000);
+  refuses = { refused: 'next.exchange_away', words: 'TEST away', again: true };
+  await pass(28_000, () => expect(said()).toContain('TEST review 1'));
+  await pass(2_000);
+  expect(said()).toContain('Checking the price again…');
+  expect(go().disabled).toBe(true);
+  refuses = null;
+  await pass(2_000);
+  expect(said()).toMatch(/Valid for/);
+  await press();
+  await pass(500);
+  expect(sent).toHaveLength(1);
+});
+
+test('a close with no answer yet offers no second one, and looks by itself what became of it', async () => {
+  refuses = { refused: 'next.held', words: 'TEST no answer yet' };
+  await show(close);
+  await pass(500);
+  expect(said()).toContain('TEST no answer yet');
+  refuses = { refused: 'next.nothing_open', words: 'TEST nothing open' };
+  await pass(2_000);
+  expect(said()).toContain('TEST nothing open');
+  const before = asked;
+  await pass(5_000);
+  expect(asked).toBe(before);
+  expect(sent).toEqual([]);
+});
+
+// Catches: "no answer yet, don't send it again" flashing in every ordinary trade, for the second the exchange takes (beta, 25 Dec 2026).
+test('an order on its way says that it was sent, and warns only when the answer stays away', async () => {
+  answers = 12_000;
+  await show(close);
+  await pass(1_000);
+  await press();
+  await pass(4_000, () => expect(said()).not.toContain('TEST sent, no answer yet'));
+  expect(go().disabled).toBe(true);
+  await pass(3_000);
+  expect(said()).toContain('TEST sent, no answer yet');
+  expect(go().disabled).toBe(true);
+  await pass(6_000);
+  expect(said()).not.toContain('TEST sent, no answer yet');
+  expect(sent).toHaveLength(1);
+});
+
+// Catches: a stop moved further away without a word, because the page's own look at the old one was seconds old.
+test('a stop that moves further away is still accepted first, by the one that the review read', async () => {
+  stood = { stop: '49500', makes: '-0.5' };
+  await show(stop);
+  await pass(1_000);
+  expect(said()).toContain('$0.50 more at risk.');
+  expect(go().disabled).toBe(true);
+  await act(async () => document.querySelector<HTMLInputElement>('dialog input[type="checkbox"]')!.click());
+  expect(go().disabled).toBe(false);
+  // It stays accepted when the review is read again.
+  await pass(40_000);
+  expect(go().disabled).toBe(false);
+});
+test('a stop is not sent where nobody can say what stood there before', async () => {
+  stood = undefined;
+  await show(stop);
+  await pass(1_000);
+  expect(said()).toContain('Waiting for fresh data');
+  expect(go().disabled).toBe(true);
+});

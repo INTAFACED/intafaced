@@ -21,13 +21,14 @@ import { copyHistory } from './copy/line';
 import { standingOf } from './copy/standing';
 import { forVisitors } from './copy/visitor';
 import { createDaily } from './daily';
-import { createDeal } from './deal';
+import { lazyDeals } from './deal/lazy';
 import { accountScope, keeper } from './kept';
 import { createLists, readLists } from './lists';
 import * as market from './market';
 import * as money from './money';
 import { asksWhich } from './money/copied';
-import { moneyWith } from './money/rooms';
+import { lastWeeksOf } from './money/drawn';
+import { drawn, moneyWith } from './money/rooms';
 import { everyFundingKey } from './money/lists';
 import { pastComes, standsAnew } from './money/settled';
 import * as then from './money/then';
@@ -42,7 +43,7 @@ import { withMoves } from './moves/listed';
 import { createOrders } from './orders/engine';
 import { bothFirst, coinOf, feeShare } from './orders/words';
 import { createRest } from './rest';
-import { createReading } from './reading';
+import { startCandlesKept } from './candles-kept';
 import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
@@ -50,7 +51,7 @@ import { createRisk } from './risk';
 import { createSay, seenNow, type SayDeps } from './say';
 import { api, firstStep, madeWallet, owner, read, statusRead, userId, venue, venueStatus, walletNow, type Reading } from './services';
 import { createShared } from './shared';
-import { derive, has, LOADING, map, perKey, type Answer } from './store';
+import { derive, has, lazyLive, LOADING, map, perKey, type Answer } from './store';
 import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
@@ -468,7 +469,11 @@ const seenAccount = remembered('account', money.drawnAccount, {
       : null,
   keep: (now) => (now.everything === undefined ? null : now),
 });
-const seen: Plug['seen'] = { account: seenAccount, holdings: remembered('holdings', then.holdings, { stays: true }) };
+const seen: Plug['seen'] = {
+  account: seenAccount,
+  holdings: remembered('holdings', then.holdings, { stays: true }),
+  activity: remembered('activity', drawn, { stays: true, keep: lastWeeksOf }),
+};
 const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything')));
 
 /** The exchange says it of itself. Somebody without an account may only read its public list, which says it too. */
@@ -526,7 +531,7 @@ const plug: Plug = {
   fills: account.fills,
   trades,
   records,
-  deal: createDeal(orders),
+  deal: lazyDeals(() => import('./deal').then(({ createDeal }) => createDeal(orders))),
   past: account.past,
   events: account.events,
   dangers: withFailed(risk.dangers, owned),
@@ -550,7 +555,9 @@ const plug: Plug = {
   lasts: lasting.lasts,
   warmLasts: lasting.shown,
   usualStop,
-  reading: createReading(() => (access.status()?.venue.practice ? ownCopy.now : undefined)),
+  reading: lazyLive(() =>
+    import('./reading').then(({ createReading }) => createReading(() => (access.status()?.venue.practice ? ownCopy.now : undefined))),
+  ),
   whatIf: (prices, draft) => whatIf(prices, risk.after(draft)),
   say(text, here, how) {
     const said = saying(text, here, how);
@@ -610,7 +617,16 @@ const door = createDoor({
 export function openPlug(): { plug: Plug; door: AtDoor; stop(): void } {
   // A link to somebody's trade leaves the address before anything else reads it.
   watchSharedTrades();
-  const stops = [remember(), startWallet(), access.start(), orders.start(), waiting.start(), day.start(), sending.start()];
+  const stops = [
+    remember(),
+    startCandlesKept(),
+    startWallet(),
+    access.start(),
+    orders.start(),
+    waiting.start(),
+    day.start(),
+    sending.start(),
+  ];
   return {
     plug,
     door,

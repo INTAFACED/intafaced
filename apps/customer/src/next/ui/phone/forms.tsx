@@ -10,8 +10,8 @@ import { did } from '../../base/command/did.ts';
 import { atItsEnd } from '../../base/at-price.ts';
 import { add, cmp, div, isDec, min, mul, neg, round, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
-import { aheadAt, atStop, atTarget, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
-import { AHEAD_SAYS, endAhead, endAt, endMakes, coverIn } from '../../base/held.ts';
+import { aheadAt, atStop, atTarget, endLabel, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
+import { aheadSays, endAhead, endAt, endMakes, coverIn } from '../../base/held.ts';
 import { FIRST_LEVER, FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Live, Market, MarketId, Preview, Problem, Quote, Size } from '../../plug.ts';
@@ -1153,9 +1153,7 @@ export function ExitForm({
           market={market}
         />
         <label className={`f-amount${trouble?.weight === 'stops' ? ' wrong' : ''}`}>
-          <span>
-            {stops ? (up ? 'Sell if it falls to' : 'Buy back if it rises to') : up ? 'Sell when it reaches' : 'Buy back when it reaches'}
-          </span>
+          <span>{endLabel(what, up, !p.coin)}</span>
           <input
             value={typed.value}
             inputMode="decimal"
@@ -1199,7 +1197,7 @@ export function ExitForm({
           </Finger>
         </div>
         <div className="facts">
-          <Fact name={ahead ? AHEAD_SAYS[what] : stops ? `If it fires, ${it} makes` : 'If it gets there, you make'}>
+          <Fact name={ahead ? aheadSays(brings) : stops ? `If it fires, ${it} makes` : 'If it gets there, you make'}>
             {brings ? <span className={tone(brings)}>{makes(brings)}</span> : '–'}
           </Fact>
           {past ? (
@@ -1208,7 +1206,7 @@ export function ExitForm({
             </Fact>
           ) : null}
           {p.coin && v?.arrives ? <Fact name="You get about, after fees">{cash(v.arrives.amount)}</Fact> : null}
-          <Fact name="From the price of now">{far(price, mark)}</Fact>
+          <Fact name={`From the ${p.coin ? '' : 'mark '}price now`}>{far(price, mark)}</Fact>
           {now ? <Fact name={stops ? 'Your stop until now' : 'Your target until now'}>{priced(m, now)}</Fact> : null}
           {part ? (
             <Fact name="No stop until now" warn>
@@ -1241,7 +1239,7 @@ export function ExitForm({
             plain(trouble.words)
           ) : brings ? (
             <>
-              {ahead ? AHEAD_SAYS[what] : stops ? `If it fires, ${it} makes` : 'If it gets there, you make'}{' '}
+              {ahead ? aheadSays(brings, true) : stops ? `If it fires, ${it} makes` : 'If it gets there, you make'}{' '}
               <i className={tone(brings)}>{makes(brings)}</i>
             </>
           ) : null
@@ -1660,7 +1658,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
           />
         </label>
         <div className="facts">
-          <Fact name="From the price of now">{far(price, mark)}</Fact>
+          <Fact name="From the price now">{far(price, mark)}</Fact>
           {past ? (
             <Fact name={`In the last ${past.days} days it would have rung`}>
               {!past.at.length ? 'never' : past.at.length === 1 ? 'once' : `${past.at.length} times`}

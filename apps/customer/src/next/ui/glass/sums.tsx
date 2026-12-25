@@ -1,8 +1,8 @@
 /** What a sentence would do, in a few figures: the strip on the Mac and the panel on the phone say the same. */
 import { isUnread } from '../columns/can.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
-import { add, neg, sub } from '../../base/dec.ts';
-import { STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
+import { add, neg, round, sub } from '../../base/dec.ts';
+import { AHEAD_FOOT, STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Plug, Preview } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
@@ -12,9 +12,8 @@ import { arrives } from '../columns/sure.tsx';
 import { feeAhead } from '../columns/outcome.ts';
 import { baseOf, known, type Page } from '../columns/trail.ts';
 import { forced } from '../../base/if-moved.ts';
-import { dollars } from '../sheet/figures.ts';
 import { useCounted } from '../columns/state.tsx';
-import { ifAll, readNow, type If } from '../sheet/rows.ts';
+import { projectAll, readNow, type If } from '../sheet/rows.ts';
 import { useOnLayout } from '../columns/kept.ts';
 import { WouldIs, wouldOf } from './would.ts';
 
@@ -124,10 +123,9 @@ export function EndsFoot({ draft }: { draft: Draft }): JSX.Element {
   useLive(plug.account);
   useLive(plug.positions);
   const v = plug.preview(draft);
-  if (aheadAt(v, 'stop') !== null || aheadAt(v, 'target') !== null)
-    return <>What the trade still brings there is counted from the price of now. Nothing is sent yet.</>;
+  if (aheadAt(v, 'stop') !== null || aheadAt(v, 'target') !== null) return <>{AHEAD_FOOT} Nothing is sent yet.</>;
   if (stopOf(v).makes === null && targetOf(v).makes === null) return <>Nothing is sent yet.</>;
-  return <>What the trade makes there is counted from where you got in. Nothing is sent yet.</>;
+  return <>Estimated from your entry. Nothing is sent yet.</>;
 }
 export function MoneySum({ page }: { page: Extract<Page, { k: 'suremoney' | 'suresell' }> }): JSX.Element | null {
   const plug = usePlug();
@@ -182,34 +180,39 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
     // A coin without a price now isn't in the sum. Before any of it is read there is no sum, and never a nought.
     bare = owns?.filter((h) => h.value === null) ?? [],
     counted = useCounted(),
-    unread = counted !== 'all' || !owns || (bare.length > 0 && bare.length === owns.length),
-    wait = counted === 'unread' ? 'Can’t be read now' : 'Reading…',
+    x = counted === 'all' ? projectAll(plug, readNow(plug), move) : null,
+    unread = x?.change == null || !owns || (bare.length > 0 && bare.length === owns.length),
+    wait = counted === 'unread' || x?.change === null ? 'Can’t be read now' : 'Reading…',
     // What ends or fills on the way is said with the sum it belongs to, and not alone.
-    x: If = counted === 'all' ? ifAll(plug, readNow(plug), move) : { move, change: 0, trades: 0, ends: [], own: [], unsure: false },
+    ends = x?.ends ?? [],
+    own = x?.own ?? [],
     of = (e: string): string =>
-      x.ends
+      ends
         .filter((q) => q.ends === e)
         .map((q) => baseOf(plug, q.market))
         .join(', '),
-    stops = [of('stop'), ...ownAt(x.own, 'stop')].filter(Boolean).join(', '),
-    targets = [of('target'), ...ownAt(x.own, 'target')].filter(Boolean).join(', '),
-    gone = forced(of('liquidation') ? [of('liquidation')] : [], x.unsure),
-    fills = onTheWay(plug, x.ends, x.own),
-    // In whole dollars, as the big line says it. The third is what is left between the other two, so that they add up.
-    [all, trades] = [Math.round(x.change), Math.round(x.trades)],
-    sum = (v: number): string => dollars(v, 0, true);
+    stops = [of('stop'), ...ownAt(own, 'stop')].filter(Boolean).join(', '),
+    targets = [of('target'), ...ownAt(own, 'target')].filter(Boolean).join(', '),
+    gone = forced(of('liquidation') ? [of('liquidation')] : [], x?.unsure ?? false),
+    fills = onTheWay(plug, ends, own),
+    // The coin share is the difference between displayed dollars, including at negative half dollars.
+    all = unread ? null : round(x.change, 0, 'half-up'),
+    trades = x?.trades == null ? null : round(x.trades, 0, 'half-up'),
+    coins = all === null || trades === null ? null : sub(all, trades),
+    sum = (v: Dec | null): string => (v === null ? wait : cash(v, true, 0));
   useLive(plug.account);
+  useLive(plug.positions);
   useLive((plug.seen ?? plug).holdings);
   return (
     <dl className="a-sum">
-      <Pair name="Everything, before fees" t={unread ? '' : tone(String(all))}>
-        {unread ? wait : sum(all)}
+      <Pair name="Everything, before fees" t={tone(all)}>
+        {sum(all)}
       </Pair>
-      <Pair name="Your trades" t={counted === 'all' ? tone(String(trades)) : ''}>
-        {counted === 'all' ? sum(trades) : wait}
+      <Pair name="Your trades" t={tone(trades)}>
+        {sum(trades)}
       </Pair>
-      <Pair name="Your coins" t={unread ? '' : tone(String(all - trades))}>
-        {unread ? wait : sum(all - trades)}
+      <Pair name="Your coins" t={tone(coins)}>
+        {sum(coins)}
       </Pair>
       {!unread && bare.length ? <Pair name="No price now, not counted">{bare.map((h) => h.asset).join(', ')}</Pair> : null}
       {stops ? <Pair name="End at their stop">{stops}</Pair> : null}
@@ -220,9 +223,9 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
           {gone}
         </Pair>
       ) : null}
-      {x.worst != null ? (
+      {!unread && x.worst != null ? (
         <Pair name="At worst" t="down">
-          {sum(Math.round(x.worst))}
+          {sum(x.worst)}
         </Pair>
       ) : null}
     </dl>

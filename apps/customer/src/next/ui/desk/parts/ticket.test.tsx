@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Account, Draft, Known, Live, Market, Plug, Preview, Quote } from '../../../plug';
+import type { Account, Draft, Known, Live, Market, Plug, Position, Preview, Quote } from '../../../plug';
 import { Engine, Shell } from '../core';
 import { TicketLink } from '../Link';
 import { Ticket } from './Ticket';
@@ -59,20 +59,24 @@ let says: Partial<Preview> = {};
 const asked: Draft[] = [];
 const review = vi.fn();
 let root: Root;
-beforeEach(async () => {
+beforeEach(() => {
   asked.length = 0;
   says = {};
   review.mockClear();
   localStorage.clear();
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
+});
+afterEach(() => act(async () => root.unmount()));
+
+async function showTicket(positions: Position[] = []) {
   const plug = partial<Plug>({
     mode: 'test',
     who: live({ as: 'person', name: 'TEST', blocked: null }),
     markets: live([market]),
     quote: () => quotes,
     account: live(account),
-    positions: live([]),
+    positions: live(positions),
     orders: live([]),
     fills: live([]),
     holds: live([]),
@@ -94,8 +98,7 @@ beforeEach(async () => {
       </Engine.Provider>,
     ),
   );
-});
-afterEach(() => act(async () => root.unmount()));
+}
 
 const box = () => document.querySelector<HTMLInputElement>('[data-label="Size"] input,[data-label="Risk $"] input')!;
 const press = (words: string) =>
@@ -110,6 +113,7 @@ const typeIntoFocus = (value: string) =>
 
 // Catches: a unit change taking the next price keystrokes back into Size (#17985). Both fields accept decimal text.
 test('switching size units leaves the next edit in Limit price, even before the next frame', async () => {
+  await showTicket();
   await press('limit');
   const unit = document.querySelector<HTMLSelectElement>('[aria-label="Size in"]')!;
   const limit = document.querySelector<HTMLInputElement>('[data-label="Limit price"] input')!;
@@ -137,6 +141,7 @@ test('switching size units leaves the next edit in Limit price, even before the 
 
 // Catches: a comma that is taken for nothing, so that "0,5" goes out as 05, ten times the order that was typed.
 test('a comma is read as it was meant, and what can’t be read is no size', async () => {
+  await showTicket();
   const type = async (value: string) => {
     await act(async () => box().focus());
     await typeIntoFocus(value);
@@ -157,6 +162,7 @@ test('a comma is read as it was meant, and what can’t be read is no size', asy
 // Catches: an amount of the ticket that is rounded the wrong way on its way to the screen or from it (#17294). To a type each figure is
 // only text, and the tests of the engine end before the ticket draws it.
 test('the ticket shows the size, value, fee and total of the order to the cent', async () => {
+  await showTicket();
   const shown = document.querySelector('.estimate')!.textContent;
   expect(shown).toContain('4.97 X');
   expect(shown).toContain('$497.25');
@@ -168,12 +174,39 @@ test('the ticket shows the size, value, fee and total of the order to the cent',
   expect(shown).toContain('−$12.75');
 });
 
+// Catches: an add looks like it shows the cost from now (#18150). Both estimates are decimals and engine tests never see the labels.
+test('adding to a position labels both whole-position estimates from entry', async () => {
+  const held = partial<Position>({
+    market: market.id,
+    side: 'long',
+    size: '1',
+    entry: '102',
+    mark: '100',
+    stop: { orderId: 'stop', trigger: '98', result: '-4.10', open: '-4', ahead: '-2.05' },
+    target: { orderId: 'target', trigger: '104', result: '1.90', open: '2', ahead: '3.95' },
+  });
+  says = {
+    effect: 'adds',
+    stops: { covers: '5.97', of: '5.97' },
+    ifStop: '-16.85',
+    ifTarget: '18.50',
+    ownIfStop: '-12.75',
+    ownIfTarget: '16.60',
+  };
+  await showTicket([held]);
+  const shown = document.querySelector('.wholeRisk')!.textContent;
+  expect(shown).toContain('Whole position');
+  expect(shown).toContain('At stop from entry−$16.85');
+  expect(shown).toContain('At target from entry+$18.50');
+});
+
 // Catches: "−$2,597 if it only fills at 52,326" where the exchange closes the trade by force: the stop never fills there.
 test.each([
   [{ price: '90', makes: '-55.471' }, '−$55.48 if it only fills at 90.00'],
   [{ price: '91.2', makes: '-166.577', forced: true }, '−$166.58 at worst, closed by the exchange near 91.20'],
   [{ price: '91.2', makes: null, forced: true }, 'At worst, closed by the exchange near 91.20'],
 ] as const)('says how far the stop reaches: %j', async (stopReach, words) => {
+  await showTicket();
   says = { stopReach };
   await act(async () => box().focus());
   await typeIntoFocus('500');
@@ -182,6 +215,7 @@ test.each([
 });
 
 test('the ticket asks for exactly what was typed, and Max and a risk are never rounded up', async () => {
+  await showTicket();
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box(), '500.557');
     box().dispatchEvent(new Event('input', { bubbles: true }));

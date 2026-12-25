@@ -89,3 +89,17 @@ test('another filter reads on too, also when its first lines come late', async (
   expect(lines()).toBe(350);
   expect(box.textContent).not.toContain('Earlier');
 });
+
+// Catches: eight sources that didn't answer, each a line of its own above the list, which pushed it away under the hand (a walk on the beta, 25 Dec 2026).
+test('what is still being read is one line under the list, and nothing stands above the first line', async () => {
+  const eight = Array.from({ length: 8 }, (_, i) => `TEST list ${i} couldn’t be read`),
+    now: Known<Activity> = { is: 'known', at: 0, value: { lines: paid(1), sums: null, gaps: [], coming: eight, more: false } },
+    live = { read: () => now, watch: () => () => {}, older: () => Promise.resolve(false) };
+  await choose('funding', { funding: { live, tell: () => {} } });
+  expect(box.querySelector('.a-lines')!.firstElementChild!.querySelectorAll('[data-line]')).toHaveLength(1);
+  expect(box.querySelector('.a-lines')!.textContent).not.toContain('TEST list');
+  const rest = box.querySelector('.rest')!;
+  expect(rest.textContent).toBe('Still reading 8 more lists.');
+  act(() => rest.querySelector('button')!.click());
+  for (const one of eight) expect(rest.textContent).toContain(one);
+});

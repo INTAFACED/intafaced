@@ -4,7 +4,7 @@ import { guarding, ifMoved, resting, withWaits, type Coin, type CoinThere } from
 import { countedIn, totalOf } from '../../base/total.ts';
 import type { Asset, Board, Figures } from '../../plug/markets.ts';
 import type { Place } from '../../plug/money.ts';
-import type { Holding, Market, MarketId, Order, Plug, Position, Quote, Trade, WhatIf } from '../../plug.ts';
+import type { Dec, Holding, Market, MarketId, Order, Plug, Position, Quote, Trade, WhatIf } from '../../plug.ts';
 import { held } from './figures.ts';
 
 export type Kind = 'trade' | 'coin' | 'dollars' | 'watch' | 'done';
@@ -166,24 +166,25 @@ export interface If {
 export type Counted = 'all' | 'reading' | 'unread';
 export function countedOf(plug: Plug): Counted {
   const is = [plug.account, plug.positions, plug.holdings].map((one) => one.read().is);
-  if (is.includes('loading')) return 'reading';
-  const gaps = held(plug.money?.gaps.read()) ?? [];
-  return is.includes('unknown') || gaps.some((one) => one.id === 'trading') ? 'unread' : 'all';
+  const gaps = plug.money?.gaps.read();
+  if (is.includes('loading') || gaps?.is === 'loading') return 'reading';
+  if (is.some((state) => state !== 'known') || (gaps && gaps.is !== 'known')) return 'unread';
+  return gaps?.value.some((one) => one.id === 'trading') ? 'unread' : 'all';
 }
 /** Use the exchange's exact figures for the account, before converting to pixels for the line. */
-export function projectAll(plug: Plug, n: Now, move: number) {
+export function projectAll(plug: Plug, n: Now, move: Dec | number) {
   const opening = n.orders.flatMap(({ market }) => {
     const mark = n.positions.has(market) ? null : n.quotes[market]?.mark;
     return mark ? [{ market, mark }] : [];
   });
-  return ifMoved(plug.whatIf, [...n.positions.values()], n.lying, move.toFixed(12), opening);
+  return ifMoved(plug.whatIf, [...n.positions.values()], n.lying, typeof move === 'string' ? move : move.toFixed(12), opening);
 }
 export function ifAll(plug: Plug, n: Now, move: number): If {
   const x = projectAll(plug, n, move);
   const trades = toPixel(x.trades ?? '0');
   return {
     move,
-    change: trades + toPixel(x.coins),
+    change: toPixel(x.change ?? x.coins),
     trades,
     ends: x.ends,
     own: x.own,

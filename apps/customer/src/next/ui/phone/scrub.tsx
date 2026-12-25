@@ -159,7 +159,7 @@ export function Scrub(): JSX.Element {
   useEffect(() => {
     void document.fonts?.load('500 11px Glass').then(() => ready(true));
   }, []);
-  useOn([w, then, past, pts, plug, came, inked, turn, away, under, l, noLine], () => {
+  useOn([w, then, ahead, past, pts, plug, came, inked, turn, away, under, l, noLine], () => {
     const cv = ink.current;
     if (!cv || !w || total === null) return;
     const s = devicePixelRatio || 1;
@@ -168,23 +168,9 @@ export function Scrub(): JSX.Element {
     const g = cv.getContext('2d')!;
     g.setTransform(s, 0, 0, s, 0, 0);
     g.clearRect(0, 0, w, H);
-    const n = readNow(plug),
-      moves: If[] = [],
-      flat: number[] = [];
-    for (let i = 0; i <= 40; i++) {
-      const x = ifAll(plug, n, -REACH + (i / 40) * 2 * REACH);
-      flat.push(x.change);
-      moves.push({ ...x, change: x.change + lean(i) });
-    }
-    const leans = moves.some((x, i) => Math.abs(x.change - flat[i]!) > 0.5);
-    curve.current = moves;
-    // What would be has a scale of its own: from the largest loss to the largest win.
     const bottom = H - FOOT,
       { lo, hi, y } = past,
-      far = Math.max(...moves.map((x) => Math.abs(x.change)), ...flat.map(Math.abs), 1),
-      mid = (TOP + bottom) / 2,
-      yr = (v: number): number => mid - (v / far) * ((bottom - TOP) / 2);
-    bend.current = yr;
+      mid = (TOP + bottom) / 2;
     const path = (list: readonly (readonly [number, number])[]): void => {
       list.forEach(([X, V], i) => (i ? g.lineTo(X, V) : g.moveTo(X, V)));
     };
@@ -263,7 +249,24 @@ export function Scrub(): JSX.Element {
       g.fillRect(16, mid, here - 16, 1 / s);
     }
     // No right side: nothing there could move, or not everything is counted yet, and then no figure of it stands.
-    if (!ahead) return;
+    if (!ahead) {
+      curve.current = [];
+      return;
+    }
+    const n = readNow(plug),
+      moves: If[] = [],
+      flat: number[] = [];
+    for (let i = 0; i <= 40; i++) {
+      const x = ifAll(plug, n, -REACH + (i / 40) * 2 * REACH);
+      flat.push(x.change);
+      moves.push({ ...x, change: x.change + lean(i) });
+    }
+    const leans = moves.some((x, i) => Math.abs(x.change - flat[i]!) > 0.5);
+    curve.current = moves;
+    // What would be has a scale of its own: from the largest loss to the largest win.
+    const far = Math.max(...moves.map((x) => Math.abs(x.change)), ...flat.map(Math.abs), 1),
+      yr = (v: number): number => mid - (v / far) * ((bottom - TOP) / 2);
+    bend.current = yr;
     const X = (i: number): number => then + ROOM + (i / 40) * ahead;
     g.fillStyle = tint('t3', 0.26);
     g.fillRect(X(0), mid, ahead, 1 / s); // What the two ends would bring, in the same words as when the thumb stands there.

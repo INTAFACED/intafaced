@@ -50,7 +50,7 @@ function Before({ to, many: n }: { to: number; many: number }): JSX.Element {
       <Sign of="line" />
       <span className="name">
         {n} earlier
-        <small>{a ? inOut(a.sums) : ''}</small>
+        <small>{a?.sums ? inOut(a.sums) : ''}</small>
       </span>
     </button>
   );
@@ -64,14 +64,14 @@ export function Lately(): JSX.Element {
     all = a?.lines ?? [],
     cols = Math.min(w > 1500 ? 3 : w > 660 ? 2 : 1, Math.max(1, Math.ceil(all.length / fit))),
     // the newest, and one line for what came before them: the sums above are of all of it
-    ever = a?.sums.lines ?? 0,
+    ever = a?.sums?.lines ?? all.length,
     lines = all.slice(0, ever > cols * fit ? cols * fit - 1 : cols * fit),
     before = ever - lines.length,
     places = lines.length + (before > 0 ? 1 : 0),
     rows = Math.max(3, h > 340 ? Math.ceil(places / cols) : Math.min(fit, Math.max(5, Math.ceil(places / cols))));
   return (
     <Pane className="lately" label="What moved lately">
-      <Title press={() => open('', { k: 'activity' })} more={a ? <span className="dim">{inOut(a.sums)}</span> : null}>
+      <Title press={() => open('', { k: 'activity' })} more={a?.sums ? <span className="dim">{inOut(a.sums)}</span> : null}>
         What moved lately
       </Title>
       <div className="l-list" ref={box} style={{ gridTemplateRows: `repeat(${rows},minmax(0,${h > 340 ? '46px' : '1fr'}))` }}>

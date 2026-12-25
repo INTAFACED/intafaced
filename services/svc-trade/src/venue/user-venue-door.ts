@@ -1851,6 +1851,7 @@ export class UserVenueDoor {
           assetClass: m.assetClass ?? null,
           ...(m.feeTerms ? { feeTerms: m.feeTerms } : {}),
           ...(m.upcomingMaintenance ? { upcomingMaintenance: m.upcomingMaintenance } : {}),
+          ...(m.feed.known && m.feed.value.state === 'stale' ? { pricesOf: m.feed.value.lastOracleUpdateAt } : {}),
           ...(m.kind === 'perpetual' ? perpFactsOf(m) : {}),
         })),
         test,
@@ -3900,13 +3901,14 @@ export class UserVenueDoor {
     return { state: (await find())?.signature ? 'sent' : 'free' };
   }
 
-  /** Whether the venue shows one of the orders sent as one action. Null: it can't be asked now. */
+  /** Whether the venue shows an order placed by this action (a batch or a replacement). Null: it can't be asked now. */
   private async anyLegStands({ intent, venueId, account }: PreparedVenueAction): Promise<boolean | null> {
-    if (intent.kind !== 'place_orders') return false;
+    const orders = intent.kind === 'replace_order' ? [intent.order] : intent.kind === 'place_orders' ? claimedOrders(intent) : [];
+    if (orders.length === 0) return false;
     try {
       const venue = await this.venue();
-      for (const { clientOrderKey, trigger } of intent.orders)
-        if (!trigger && (await venue.orderByClientId(account, venueClientOrderId(venueId, clientOrderKey))).value) return true;
+      for (const { clientOrderKey } of orders)
+        if ((await venue.orderByClientId(account, venueClientOrderId(venueId, clientOrderKey))).value !== null) return true;
       return false;
     } catch (err) {
       if (err instanceof VenueRefusalError && err.refusal.code === 'venue_down') return null;
@@ -4139,7 +4141,16 @@ export class UserVenueDoor {
       }
     }
     const group = row.signature && p.intent.kind === 'place_orders' ? entryWithExitsOf(p.intent.orders) : null;
-    const landed = group ? await this.entryAndExitsOnVenue(row, group) : null;
+    const landed =
+      row.signature && p.intent.kind === 'replace_order'
+        ? await this.replacementOnVenue(p.venueId, p.account, p.intent)
+        : group
+          ? await this.entryAndExitsOnVenue(row, group)
+          : null;
+    if (landed === 'venue_down') {
+      const outcome: VenueSubmitOutcome = row.lastOutcome ?? { definite: false, reason: 'connection_lost' };
+      return { actionKey: key, outcome, readBack: readBackOf(outcome) };
+    }
     if (landed === 'exits_settling') {
       const outcome: VenueSubmitOutcome = row.lastOutcome ?? { definite: false, reason: 'already_submitted' };
       return { actionKey: key, outcome, readBack: readBackOf(outcome) };
@@ -4182,6 +4193,33 @@ export class UserVenueDoor {
     const recorded = await this.deps.store.recordOutcome(principal.userId, key, answered, this.deps.now(), claim.until);
     if (recorded.claimCleared === true) claim.cleared = true;
     return { actionKey: key, outcome: recorded.outcome, readBack: readBackOf(recorded.outcome) };
+  }
+
+  private async replacementOnVenue(
+    venueId: string,
+    account: UserVenueAccount,
+    intent: ReplaceUserOrderIntent,
+  ): Promise<VenueSubmitOutcome | 'venue_down' | null> {
+    let read: AsOf<UserVenueOrder | null>;
+    try {
+      const venue = await this.venue();
+      read = await venue.orderByClientId(account, venueClientOrderId(venueId, intent.order.clientOrderKey));
+    } catch (err) {
+      if (err instanceof VenueRefusalError && err.refusal.code === 'venue_down') return 'venue_down';
+      throw err;
+    }
+    if (read.value === null) return null;
+    const order = read.value;
+    const venueRef = order.venueOrderId;
+    const leg = { definite: true, accepted: true, venueRef, order, asOf: read.asOf } as const;
+    return {
+      definite: true,
+      accepted: true,
+      venueRef,
+      order,
+      legs: [{ definite: true, accepted: true, venueRef: null, order: null, asOf: read.asOf }, leg],
+      asOf: read.asOf,
+    };
   }
 
   private async entryAndExitsOnVenue(

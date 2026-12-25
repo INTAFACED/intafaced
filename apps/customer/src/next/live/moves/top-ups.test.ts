@@ -1,12 +1,12 @@
 /** Margin that goes in by itself, against a pretend service that can lose a question, lose its answer, or refuse. */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Draft, Outcome, Refused, Reviewed } from '../../plug';
 import { createTopUps, topUpOf, type TopUpView, type TradeNow } from './top-ups';
 
 const OWNER = '0x00000000000000000000000000000000000000a1';
 const MARKET = 'ETH-PERP';
 const lost = { ok: false as const, reason: 'uncertain' as const, message: 'the connection was cut' };
-type Fault = 'lost before' | 'lost after' | 'refused';
+type Fault = 'lost before' | 'lost after' | 'refused' | 'still on';
 type Setting = NonNullable<TopUpView['setting']>;
 
 function world() {
@@ -26,6 +26,7 @@ function world() {
     allowed: true as boolean | null,
     approved: true,
     owner: OWNER as string | null,
+    onRead: null as (() => void) | null,
     faults: [] as (Fault | null)[],
     /** How often it was really switched on or off. */
     asked: [] as string[],
@@ -48,7 +49,7 @@ function world() {
         code: 'trade.auto_top_up_no_position',
         message: 'no isolated position',
       };
-    act();
+    if (fault !== 'still on') act();
     return fault === 'lost after' ? lost : { ok: true as const, data: view() };
   };
   const now = (): TradeNow => ({
@@ -84,7 +85,10 @@ function world() {
     }),
     acting: () => ({ owner: state.owner }) as never,
     glance: now,
-    fresh: async () => now(),
+    fresh: async () => {
+      state.onRead?.();
+      return now();
+    },
     standing: () => ({ equity: '1000', free: '500', marginUsed: '40' }),
     allow: () => ({ words: 'Allow it first.', next: { words: 'Allow stops', start: async () => void (state.allow += 1) } }),
     locks: { request: (async (_name: string, _how: object, run: (lock: object) => unknown) => run({})) as never },
@@ -181,6 +185,20 @@ describe('what goes out', () => {
     expect(await press(on('16', '20', '60'))).toMatchObject({ result: 'refused', words: 'Allow it first. Nothing is switched on.' });
     expect(w.state.setting?.on).toBe(false);
   });
+  // Catches: setting it succeeded but switching it back off failed. A refusal of the second step says nothing about the first.
+  it.each(['refused', 'still on'] as const)('warns when switching back off left the setting uncertain (%s)', async (fault) => {
+    w.state.approved = false;
+    w.state.faults = [null, fault];
+    const one = await review(on('16', '20', '60'));
+    const sent = await w.tops.send(one);
+    expect(sent).toMatchObject({
+      result: 'unanswered',
+      words: expect.stringContaining('may still be on. Nothing is added until you give permission.'),
+    });
+    expect(await w.tops.send(one)).toEqual(sent);
+    expect(w.state.setting?.on).toBe(true);
+    expect(w.state.asked).toEqual(['on 16 20 60', 'off']);
+  });
   it('sends nothing when the trade, the top-up or the wallet changed since the review', async () => {
     const changes: (() => void)[] = [
       () => void (w.state.trade.side = 'short'),
@@ -206,6 +224,25 @@ describe('what goes out', () => {
       expect(w.state.asked).toEqual([]);
     }
   });
+  // Catches: the wallet or review can change while the last read is in flight, after the market lock is taken.
+  it.each(['next.other_wallet', 'next.review_old'])('stops before handing off a top-up when the last read ends with %s', async (code) => {
+    const one = await review(on('16', '20', '60'));
+    const clock = vi.spyOn(Date, 'now');
+    const left = vi.fn();
+    w.state.onRead = () => {
+      if (code === 'next.other_wallet') w.state.owner = null;
+      else clock.mockReturnValue(one.until);
+    };
+    try {
+      const result = await w.tops.send(one, { stop: new AbortController().signal, left });
+      expect(result).toMatchObject({ result: 'refused', code, words: expect.stringContaining('Nothing was sent.') });
+      expect(left).not.toHaveBeenCalled();
+      expect(w.state.asked).toEqual([]);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('switches off, and says what stays in the trade', async () => {
     await press(on('16', '20', '60'));
     w.state.setting!.added = '20';

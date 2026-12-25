@@ -442,7 +442,7 @@ function sayExit(one: ExitChange, position: VenuePosition): string {
   const coin = coinOf(position.symbol);
   const what = `the ${nameOf(one.role)} of your ${coin} ${position.side}`;
   if (one.kind === 'move') return `Move ${what} from ${shown(one.order.trigger!.price)} to ${shown(one.at)}.`;
-  if (one.kind === 'place') return `Set ${what} at ${shown(one.at)}, for all of it.`;
+  if (one.kind === 'place') return `Set ${what} at a mark price of ${shown(one.at)}, for all of it.`;
   return `Take the ${nameOf(one.role)} at ${shown(one.order.trigger!.price)} off your ${coin} ${position.side}.`;
 }
 /** Every old one that goes is named, so that nobody finds out afterwards. */

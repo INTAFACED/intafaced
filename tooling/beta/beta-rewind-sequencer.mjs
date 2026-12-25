@@ -117,6 +117,13 @@ export function buildSequencerInitScript(config) {
     } catch {}
   }
 
+  // useHold compares event timestamps with performance.now(), including at release.
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
+    globalThis.addEventListener(type, (event) => {
+      Object.defineProperty(event, 'timeStamp', { value: virtualPerf, configurable: true });
+    }, true);
+  }
+
   globalThis.setTimeout = (fn, delay = 0, ...args) => {
     const cb = typeof fn === 'function' ? fn : () => {};
     return scheduleTimer(cb, delay, false, false, args);
@@ -207,7 +214,7 @@ export function buildSequencerInitScript(config) {
   globalThis.addEventListener('unhandledrejection', (event) => {
     const reason = event && event.reason;
     const name = (reason && typeof reason === 'object' && reason.name) || 'UnhandledRejection';
-    const message = (reason && typeof reason === 'object' && reason.message) || String(reason || 'Unhandled rejection');
+    const message = reason && reason.message !== undefined ? reason.message : String(reason);
     recordFault('rejection', name, message, null, null, null);
   });
 
@@ -489,7 +496,7 @@ export function buildSequencerInitScript(config) {
     };
   }
 
-  function hydrateProjectedBody(pathname, body, ev, batchInfo) {
+  function hydrateProjectedBody(pathname, body, ev, batchInfo, recordedBatch) {
     if (pathname === '/api/identity/trpc/auth.refresh' || pathname === '/api/identity/trpc/auth.outerLogin') {
       const proj = ev.authProjection || (isPlainObj(body) && typeof body.authenticated === 'boolean' ? body : null);
       if (proj) return buildSyntheticAuthEnvelope(proj);
@@ -524,9 +531,14 @@ export function buildSequencerInitScript(config) {
     if (batchInfo && batchInfo.isBatch) {
       const expectedLen = batchInfo.procedures.length;
       if (Array.isArray(body) && body.length === expectedLen) {
+        // The matcher also accepts reordered batches. Keep each projected error with its procedure,
+        // consuming duplicates in their recorded order.
+        const remaining = [...recordedBatch.procedures];
         return {
-          body: body.map((item, i) => {
-            const proc = batchInfo.procedures[i] || '';
+          body: batchInfo.procedures.map((proc) => {
+            const index = remaining.indexOf(proc);
+            remaining[index] = null;
+            const item = body[index];
             if (isPlainObj(item) && 'syntheticUserId' in item && !('result' in item) && (proc === 'me' || proc === 'users.me')) {
               return buildSyntheticMeEnvelope(item);
             }
@@ -534,8 +546,8 @@ export function buildSequencerInitScript(config) {
           }),
         };
       }
-      if (body === undefined || ev.omitted) {
-        // Safe array matching exact batch length for meta_only / omitted identity & notify batches so trpc-batch.ts never errors on length mismatch.
+      if (batchInfo.module === 'identity' && (body === undefined || ev.omitted)) {
+        // Legacy identity tapes can contain only metadata. Never fabricate successful notification results.
         return {
           body: batchInfo.procedures.map((proc) => {
             if (proc === 'me' || proc === 'users.me') return buildSyntheticMeEnvelope(null);
@@ -783,6 +795,10 @@ export function buildSequencerInitScript(config) {
     const ok = typeof ev.ok === 'boolean' ? ev.ok : status >= 200 && status < 400;
     entry.statusState = { status, ok };
     const response = buildFakeResponse(entry.url, entry.statusState, ev.contentType || null, entry.bodyDeferred, entry.signal);
+    const retryAfter = ev.headers?.['retry-after'];
+    if ((typeof retryAfter === 'string' || typeof retryAfter === 'number') && /^[0-9]+$/.test(retryAfter)) {
+      response.headers.set('retry-after', String(retryAfter));
+    }
     entry.response = response;
     if (!entry.headersDeferred.settled) {
       entry.headersDeferred.settled = true;
@@ -790,8 +806,26 @@ export function buildSequencerInitScript(config) {
     }
   }
 
+  function recordedReadError(ev) {
+    const name = typeof ev.error === 'string' ? ev.error : ev.error.name;
+    const message = ev.errorMessage ?? ev.error.message ?? '';
+    const types = { Error, TypeError, SyntaxError, RangeError, ReferenceError, URIError, EvalError };
+    if (Object.hasOwn(types, name)) return new types[name](message);
+    return new DOMException(message, name || 'Error');
+  }
+
   function releaseBodyOnEntry(entry, ev) {
-    const hydrated = hydrateProjectedBody(entry.desc.pathname, ev.body, ev, entry.desc.batchInfo);
+    // A rejected read still has a Response. Only the body promise rejects, at this marker.
+    if (ev.error) {
+      if (!entry.headersReleased) releaseHeadersOnEntry(entry, ev);
+      if (!entry.bodyDeferred.settled) {
+        entry.bodyReleased = true;
+        entry.bodyDeferred.settled = true;
+        entry.bodyDeferred.reject(recordedReadError(ev));
+      }
+      return;
+    }
+    const hydrated = hydrateProjectedBody(entry.desc.pathname, ev.body, ev, entry.desc.batchInfo, entry.recordedBatch);
     const finalStatus = hydrated.statusOverride !== undefined ? hydrated.statusOverride : typeof ev.status === 'number' ? ev.status : 200;
     const finalOk = hydrated.okOverride !== undefined ? hydrated.okOverride : typeof ev.ok === 'boolean' ? ev.ok : finalStatus >= 200 && finalStatus < 400;
     const transformedBody = hydrated.body !== undefined ? rewritePayload(hydrated.body, entry.desc.pathname, null) : undefined;
@@ -818,7 +852,9 @@ export function buildSequencerInitScript(config) {
   }
 
   function releaseErrorOnEntry(entry, ev) {
-    const err = new TypeError(ev.error || 'Failed to fetch');
+    const err = typeof ev.error === 'string' && /^[a-zA-Z]*Error$/.test(ev.error)
+      ? recordedReadError(ev)
+      : new TypeError(ev.error || 'Failed to fetch');
     if (!entry.headersDeferred.settled) {
       entry.headersDeferred.settled = true;
       entry.headersDeferred.reject(err);
@@ -913,6 +949,7 @@ export function buildSequencerInitScript(config) {
 
     const entry = {
       rid: matched.rid,
+      recordedBatch: matched.batchInfo,
       url: rawUrl,
       desc,
       signal,

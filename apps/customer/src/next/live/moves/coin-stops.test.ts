@@ -1,5 +1,5 @@
 /** The stop on a coin, against a pretend service that keeps the stops, and can lose a question, lose its answer, or refuse. */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { dec, type Scaled } from '../../../data/decimal';
 import type { Draft, Outcome, Refused, Reviewed } from '../../plug';
 import { createCoinStops, type CoinNow, type StopRow } from './coin-stops';
@@ -23,6 +23,7 @@ function world() {
     agreed: true as boolean | null,
     readable: true,
     owner: OWNER as string | null,
+    onRead: null as (() => void) | null,
     /** What goes wrong, one for each question, in turn. */
     faults: [] as (Fault | null)[],
     allow: 0,
@@ -53,7 +54,10 @@ function world() {
   });
   const change = (one: Row, more: Partial<StopRow>) => Object.assign(one, more);
   const venue = {
-    spotOrders: async () => ({ ok: true, data: { orders: rows.map((one) => ({ ...one })) } }),
+    spotOrders: async () => {
+      state.onRead?.();
+      return { ok: true, data: { orders: rows.map((one) => ({ ...one })) } };
+    },
     createSpotOrder: (want: { clientOrderId: string; quantity: string; triggerPrice: string }) => {
       asked.push({ do: 'set', name: want.clientOrderId, quantity: want.quantity, at: want.triggerPrice });
       return through(() => {
@@ -204,6 +208,29 @@ describe('a stop on a coin', () => {
     expect(w.asked).toEqual([]);
     expect(w.live()).toMatchObject([{ triggerPrice: '65', quantity: '2' }]);
   });
+
+  // Catches: the wallet or review can change while the last read is in flight, after the market lock is taken.
+  it.each(['next.other_wallet', 'next.review_old'])(
+    'stops before handing off a coin stop when the last read ends with %s',
+    async (code) => {
+      const tab = w.tab();
+      const one = await reviewed(stop('70'), tab);
+      const clock = vi.spyOn(Date, 'now');
+      const left = vi.fn();
+      w.state.onRead = () => {
+        if (code === 'next.other_wallet') w.state.owner = null;
+        else clock.mockReturnValue(one.until);
+      };
+      try {
+        const result = await tab.send(one, { stop: new AbortController().signal, left });
+        expect(result).toMatchObject({ result: 'refused', code, words: expect.stringContaining('Nothing was sent.') });
+        expect(left).not.toHaveBeenCalled();
+        expect(w.asked).toEqual([]);
+      } finally {
+        clock.mockRestore();
+      }
+    },
+  );
 
   it('sends nothing for another wallet than the one that saw the review', async () => {
     const tab = w.tab();

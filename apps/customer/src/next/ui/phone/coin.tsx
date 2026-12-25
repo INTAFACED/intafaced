@@ -19,6 +19,7 @@ import { Lens, Track } from '../glass/parts.tsx';
 import { PhoneCandles } from './candles.tsx';
 import { Finger } from './finger.tsx';
 import { useOpens, type Any } from './opens.ts';
+import { contractOf } from '../columns/contract.ts';
 import { apart, placeOf } from './place.ts';
 import { RollPrice } from './roll.tsx';
 import { There, ThereActs, ThereSays, makeSpot, useSpot, type Spot } from './there.tsx';
@@ -31,15 +32,6 @@ const SPANS: readonly (readonly [Span, string])[] = [
 ];
 /** A long phone gives its chart more. */
 const HIGH = Math.round(Math.max(220, Math.min(300, innerHeight * 0.29)));
-const GROUP: Record<string, string> = {
-  crypto: 'coin',
-  stock: 'share',
-  index: 'index',
-  metal: 'metal',
-  commodity: 'raw material',
-  currency: 'currency',
-};
-
 const NONE: Live<readonly Owned[]> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 const NO_BOARD: Live<import('../../plug/markets.ts').Board> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 const coinOf = (x: Owned | undefined): string | null => (x ? `${x.market}|${x.stop?.trigger ?? ''}|${x.stopsRead}` : null);
@@ -169,7 +161,8 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
           <span className="c-name">
             <b>{a.name ?? a.symbol}</b>
             <small>
-              {a.symbol}, {GROUP[a.group] ?? ''} {apart(plug, a)}
+              {a.symbol}
+              {contractOf(a, m?.kind, apart(plug, a))}
             </small>
           </span>
         </div>
