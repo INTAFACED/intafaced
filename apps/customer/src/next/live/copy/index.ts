@@ -70,8 +70,9 @@ const LOST_MOST = 5;
 /** So long a press goes on by itself while our service doesn't answer. Its door is closed for some seconds whenever a new version of it starts. */
 const INSIST_MS = 45_000;
 const INSIST_EVERY_MS = 1_000;
-/** The total waits until somebody says whether this is a copy, so after that it is still asked for, at this pace. */
+/** The total needs this answer. Retry soon after a brief outage, then back off while the venue stays unavailable. */
 const AGAIN_MS = 5_000;
+const UNAVAILABLE_MS = 5 * 60_000;
 
 /** Sleeps `ms`, pausing while the tab is hidden and waking immediately once visible again. */
 async function waitVisible(ms: number): Promise<void> {
@@ -193,6 +194,7 @@ export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDep
   let last: CopyNow = { at: 'none' };
   /** A newer press, or another person, makes every older answer late. */
   let turn = 0;
+  let again = AGAIN_MS;
   let watching = 0;
   /** The last change of the account behind this address that was looked into, and how many presses are on their way. */
   let changedAt = 0;
@@ -258,6 +260,7 @@ export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDep
       const answer = await api().call(ACCOUNT_COPY_GET, { owner: of });
       if (mine !== turn) return;
       if (answer.ok) {
+        again = AGAIN_MS;
         lost = 0;
         show(answer.data);
         if (!running(answer.data)) return;
@@ -275,8 +278,9 @@ export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDep
 
   async function later(mine: number, of: string): Promise<void> {
     if (which.read().is === 'loading') which.set({ is: 'unknown', why: NOT_SENT });
-    await waitVisible(AGAIN_MS);
+    await waitVisible(again);
     if (mine !== turn) return;
+    again = Math.min(again * 2, UNAVAILABLE_MS);
     await follow(mine, of);
     if (mine === turn) void awaitPast(mine, of);
   }
@@ -319,6 +323,7 @@ export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDep
   ): Promise<CopyNow | null> {
     look();
     const of = whose;
+    again = AGAIN_MS;
     pressed = how;
     if (of === null) {
       notSent(NO_WALLET);
@@ -366,6 +371,7 @@ export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDep
       if (view?.stands === accountStanding(address)) return;
     }
     [whose, changedAt] = [address, changes];
+    again = AGAIN_MS;
     view = null;
     pressed = null;
     last = { at: 'none' };

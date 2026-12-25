@@ -19,7 +19,7 @@ import {
   networkLabel,
   type VenueDepositRoute,
 } from '../../../features/protocol/plain';
-import type { ApiResult } from '../../../shared/api';
+import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Coin, Network, Spending } from './have';
 import { answered, api, madeWallet, owner, read, userId, venueSays, walletNow } from '../services';
 import { has, LOADING, perKey, type Answer, type Get } from '../store';
@@ -245,12 +245,27 @@ export function partnerMemory(user: string, box: Kept = localStorage) {
 }
 const memoryOf = perKey((user) => partnerMemory(user));
 
+/** Verification can finish without a new session. Remember a refusal across room changes for at most a minute. */
+const FORBIDDEN_MS = 60_000;
+type Refusal = Extract<ApiResult<BankSpace[]>, { ok: false }>;
+let refused: { user: string; client: ApiClient; answer: Refusal; until: number } | null = null;
+
+async function listSpaces(client: ApiClient, user: string | null, signal: AbortSignal) {
+  if (refused && refused.user === user && refused.client === client && Date.now() < refused.until) return refused.answer;
+  refused = null;
+  const answer = await client.call(BANK_SPACES_LIST, { limit: 200 }, { signal });
+  if (!signal.aborted && user !== null && !answer.ok && answer.status === 403) {
+    refused = { user, client, answer, until: Date.now() + FORBIDDEN_MS };
+  }
+  return answer;
+}
+
 /** The accounts at the payment partner. Null: this person can't have one before they are verified. */
 const spaces = mine<BankSpace[] | null>(
   'money-spaces',
   async (signal) => {
     const user = userId.read();
-    const said = await api.read().call(BANK_SPACES_LIST, { limit: 200 }, { signal });
+    const said = await listSpaces(api.read(), user, signal);
     const now = user === null ? said : memoryOf(user)(said);
     if (now.ok) return now;
     const failed = partnerReadOf(null, now);
