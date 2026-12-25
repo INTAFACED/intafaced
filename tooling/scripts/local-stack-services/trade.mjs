@@ -157,7 +157,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
             process.env.LOCAL_STACK_AGENT_ACCOUNT_CEILING === 'off' ? '' : testValue('TRADE_AGENT_ACCOUNT_CEILING'),
           TRADE_AGENT_ACCOUNT_ASSET: testValue('TRADE_AGENT_ACCOUNT_ASSET'),
           TRADE_PROTECTION_ENGINE_INTERVAL_MS: '1000',
-          ...(userVenueKind(process.env.LOCAL_STACK_USER_VENUE) === 'hl-testnet'
+          ...(['hl-testnet', 'practice'].includes(userVenueKind(process.env.LOCAL_STACK_USER_VENUE))
             ? {
                 TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS: '15000',
                 TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE: '8',
@@ -180,8 +180,10 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
             process.env.LOCAL_STACK_BUILDER_FEE_POSTER === 'off' || userVenueKind(process.env.LOCAL_STACK_USER_VENUE) === 'practice'
               ? 'off'
               : 'on',
-          TRADE_BUILDER_FEE_POSTER_INTERVAL_MS: userVenueKind(process.env.LOCAL_STACK_USER_VENUE) === 'hl-testnet' ? '30000' : '2000',
-          ...(userVenueKind(process.env.LOCAL_STACK_USER_VENUE) === 'hl-testnet'
+          TRADE_BUILDER_FEE_POSTER_INTERVAL_MS: ['hl-testnet', 'practice'].includes(userVenueKind(process.env.LOCAL_STACK_USER_VENUE))
+            ? '30000'
+            : '2000',
+          ...(['hl-testnet', 'practice'].includes(userVenueKind(process.env.LOCAL_STACK_USER_VENUE))
             ? {
                 TRADE_BUILDER_FEE_POSTER_ACCOUNTS_PER_MINUTE: '3',
                 TRADE_BUILDER_FEE_RECON_ACCOUNTS_PER_MINUTE: '2',
@@ -195,7 +197,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
           TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS: testValue('TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS'),
           TRADE_OWN_FUNDS_WALLET: testValue('TRADE_OWN_FUNDS_WALLET'),
           TRADE_BUILDER_KEY_SEED: testValue('TRADE_BUILDER_KEY_SEED'),
-          ...(['hl-testnet', 'hl-recorded'].includes(userVenueKind(process.env.LOCAL_STACK_USER_VENUE))
+          ...(['hl-testnet', 'hl-recorded', 'practice'].includes(userVenueKind(process.env.LOCAL_STACK_USER_VENUE))
             ? {
                 TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS: '60000',
                 TRADE_BUILDER_MODE_CHECK_INTERVAL_MS: '60000',

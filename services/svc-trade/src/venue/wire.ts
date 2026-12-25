@@ -64,7 +64,7 @@ const SIGNER_RECOVERY_THREADS = 2;
  * Between the two, so the connector's own answer is heard.
  */
 const VENUE_SUBMIT_TIMEOUT_MS = 12_000;
-const DAY_LINES_AT_ONCE = 6;
+const DAY_LINES_AT_ONCE = 2;
 export function wireUserVenue(deps: {
   app: FastifyInstance;
   sql: Sql;

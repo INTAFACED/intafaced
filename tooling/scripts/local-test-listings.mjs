@@ -17,9 +17,9 @@ const listsTradedMarkets = (env) =>
 
 const listsEveryMarket = (env) => userVenueKind(env.LOCAL_STACK_USER_VENUE) === 'practice';
 
-/** How long the trade service waits between two markets when it reads their day charts. Practice answers from what it hears live. */
+/** How long the trade service waits between two markets when it reads their day charts. Practice still reads uncached history from the exchange, so pacing avoids queueing past its rate limit. */
 export function dayLinesPace(env) {
-  if (listsEveryMarket(env)) return { TRADE_VENUE_DAY_LINES_PACE_MS: '1000' };
+  if (listsEveryMarket(env)) return { TRADE_VENUE_DAY_LINES_PACE_MS: '5000' };
   return listsTradedMarkets(env) ? { TRADE_VENUE_DAY_LINES_PACE_MS: '12000' } : {};
 }
 
