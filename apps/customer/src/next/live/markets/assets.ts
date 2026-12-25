@@ -109,10 +109,8 @@ interface Hit {
 }
 /** Below this only a slip of the finger fits. */
 const SURE = 20;
-function hit(a: Asset, word: string): Hit | null {
+function hit(a: Asset, word: string, name: string, words: readonly string[]): Hit | null {
   const symbol = a.symbol.toLowerCase();
-  const name = plain(a.name ?? '');
-  const words = name.split(' ');
   const yes = (score: number, why: string | null = null): Hit => ({ score, why });
   if (symbol === word || name === word) return yes(100);
   if (ALSO[word] === a.symbol) return yes(95);
@@ -132,11 +130,22 @@ export function find(assets: readonly Asset[], text: string, most: number): Foun
   const all = whole.split(' ');
   const wanted = all.filter((w) => !FILL.has(w));
   const words = wanted.length > 0 ? wanted : all;
+  const phrase = words.join(' ');
   const out: (Found & { score: number })[] = [];
   for (const asset of assets) {
     // "sk hynix" as one, or every word by itself
-    const one = words.length > 1 ? hit(asset, words.join(' ')) : null;
-    const hits = one ? [one] : words.flatMap((w) => hit(asset, w) ?? []);
+    const name = plain(asset.name ?? '');
+    const parts = name.split(' ');
+    const one = hit(asset, phrase, name, parts);
+    if (!one && words.length === 1) continue;
+    const hits = one ? [one] : [];
+    if (!one) {
+      for (const word of words) {
+        const part = hit(asset, word, name, parts);
+        if (!part) break;
+        hits.push(part);
+      }
+    }
     if (hits.length < (one ? 1 : words.length)) continue;
     const named = hits.some((h) => h.why === null && h.score >= 80);
     out.push({ asset, score: Math.min(...hits.map((h) => h.score)), why: named ? null : (hits.find((h) => h.why)?.why ?? null) });
