@@ -1,11 +1,9 @@
 // @vitest-environment happy-dom
-import { Activity, act, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Activity, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Visit } from '../../base/house.ts';
-import type { Page } from '../columns/trail.ts';
-import type { Room } from './palette.tsx';
-import { standAt, useWayBack, visitOf } from './way-back.ts';
+import { useGlassStand } from './way-back.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -15,41 +13,8 @@ function hrefOf(v: Visit): string {
   return `/${v.room}`;
 }
 
-function GlassHistoryHarness({ at, under }: { at: Visit; under: boolean }) {
-  const [begun] = useState(() => standAt(at));
-  const [trail, set] = useState<readonly Page[]>(begun.trail);
-  const [room, go] = useState<Room>(begun.room);
-  const atRef = useRef(at);
-  atRef.current = at;
-  const standRef = useRef({ room, trail });
-  standRef.current = { room, trail };
-  const wasHidden = useRef(false);
-  const catchingUp = useRef(false);
-  catchingUp.current = false;
-  useLayoutEffect(() => {
-    if (wasHidden.current) {
-      wasHidden.current = false;
-      const next = standAt(atRef.current);
-      if (next.room !== standRef.current.room || JSON.stringify(next.trail) !== JSON.stringify(standRef.current.trail)) {
-        catchingUp.current = true;
-        go(next.room);
-        set(next.trail);
-      }
-    }
-    return () => {
-      wasHidden.current = true;
-    };
-  }, []);
-  useWayBack(
-    useMemo(() => ({ room, trail }), [room, trail]),
-    (s) => {
-      go(s.room);
-      set(s.trail);
-    },
-    (s) => hrefOf(visitOf(s)),
-    under,
-    catchingUp,
-  );
+function GlassStandProbe({ at, under }: { at: Visit; under: boolean }) {
+  const { room, trail, go, set } = useGlassStand(at, under, hrefOf);
   return (
     <div>
       <span data-room={room} data-trail={JSON.stringify(trail)} />
@@ -88,7 +53,7 @@ describe('Glass history & Activity hide/re-show invariants', () => {
     act(() =>
       root.render(
         <Activity mode="visible">
-          <GlassHistoryHarness at={{ room: 'home' }} under={false} />
+          <GlassStandProbe at={{ room: 'home' }} under={false} />
         </Activity>,
       ),
     );
@@ -98,7 +63,7 @@ describe('Glass history & Activity hide/re-show invariants', () => {
     act(() =>
       root.render(
         <Activity mode="hidden">
-          <GlassHistoryHarness at={{ room: 'home' }} under={false} />
+          <GlassStandProbe at={{ room: 'home' }} under={false} />
         </Activity>,
       ),
     );
@@ -110,7 +75,7 @@ describe('Glass history & Activity hide/re-show invariants', () => {
     act(() =>
       root.render(
         <Activity mode="visible">
-          <GlassHistoryHarness at={{ room: 'markets' }} under={false} />
+          <GlassStandProbe at={{ room: 'markets' }} under={false} />
         </Activity>,
       ),
     );
@@ -121,7 +86,7 @@ describe('Glass history & Activity hide/re-show invariants', () => {
   });
 
   // Catches: opening the sign-in Door over Markets with an open sheet wiping out the active room and sheet.
-  it('preserves active room and open sheet when Door opens over Home (under=true)', () => {
+  it('preserves active room and open sheet when Door opens over Home and closes via lookAround', () => {
     history.replaceState(null, '', '/home');
     const host = document.createElement('div');
     document.body.append(host);
@@ -130,7 +95,7 @@ describe('Glass history & Activity hide/re-show invariants', () => {
     act(() =>
       root.render(
         <Activity mode="visible">
-          <GlassHistoryHarness at={{ room: 'home' }} under={false} />
+          <GlassStandProbe at={{ room: 'home' }} under={false} />
         </Activity>,
       ),
     );
@@ -141,16 +106,111 @@ describe('Glass history & Activity hide/re-show invariants', () => {
     expect(host.querySelector('[data-room]')?.getAttribute('data-room')).toBe('markets');
     expect(host.querySelector('[data-room]')?.getAttribute('data-trail')).toContain('coin');
 
-    // Door opens over Glass (`at` changes to another Visit, `under` becomes true): must NOT wipe room or trail.
+    // Door opens over Glass (`under` becomes true), then closes back to same `at` (`lookAround`): must NOT wipe room or trail.
     act(() =>
       root.render(
         <Activity mode="visible">
-          <GlassHistoryHarness at={{ room: 'home' }} under={true} />
+          <GlassStandProbe at={{ room: 'home' }} under={true} />
         </Activity>,
       ),
     );
     expect(host.querySelector('[data-room]')?.getAttribute('data-room')).toBe('markets');
     expect(host.querySelector('[data-room]')?.getAttribute('data-trail')).toContain('coin');
+
+    act(() =>
+      root.render(
+        <Activity mode="visible">
+          <GlassStandProbe at={{ room: 'home' }} under={false} />
+        </Activity>,
+      ),
+    );
+    expect(host.querySelector('[data-room]')?.getAttribute('data-room')).toBe('markets');
+    expect(host.querySelector('[data-room]')?.getAttribute('data-trail')).toContain('coin');
+    act(() => root.unmount());
+  });
+
+  // Catches: visitor on Home opens Door (e.g. clicking Money) and signs in -> goOn navigates to Money without remounting Glass,
+  // and stale Home overwrites /money back to /home.
+  it('applies the new destination room when Door closes after sign-in', () => {
+    history.replaceState(null, '', '/home');
+    const ops: Array<{ op: 'push' | 'replace'; url: string | URL | null | undefined }> = [];
+    const origPush = history.pushState.bind(history);
+    const origReplace = history.replaceState.bind(history);
+    vi.spyOn(history, 'pushState').mockImplementation((state, unused, url) => {
+      ops.push({ op: 'push', url });
+      return origPush(state, unused, url);
+    });
+    vi.spyOn(history, 'replaceState').mockImplementation((state, unused, url) => {
+      ops.push({ op: 'replace', url });
+      return origReplace(state, unused, url);
+    });
+
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+
+    // Visitor stands on Home.
+    act(() =>
+      root.render(
+        <Activity mode="visible">
+          <GlassStandProbe at={{ room: 'home' }} under={false} />
+        </Activity>,
+      ),
+    );
+    // Visitor clicks Money -> Door opens over Home.
+    origPush(null, '', '/login?redirect=%2Fmoney');
+    act(() =>
+      root.render(
+        <Activity mode="visible">
+          <GlassStandProbe at={{ room: 'home' }} under={true} />
+        </Activity>,
+      ),
+    );
+    // Visitor signs in -> goOn replaces URL with /money and closes Door with at={room:'money'}.
+    origReplace(null, '', '/money');
+    ops.length = 0;
+    act(() =>
+      root.render(
+        <Activity mode="visible">
+          <GlassStandProbe at={{ room: 'money' }} under={false} />
+        </Activity>,
+      ),
+    );
+
+    expect(host.querySelector('[data-room]')?.getAttribute('data-room')).toBe('money');
+    expect(location.pathname).toBe('/money');
+    expect(ops).toEqual([{ op: 'replace', url: '/money' }]);
+    act(() => root.unmount());
+  });
+
+  // Catches: visitor landing directly on /money mounts Glass behind Door (`under=true`, `at={room:'home'}`),
+  // then signs in onto Money (`under=false`, `at={room:'money'}`).
+  it('applies destination when Glass initially mounts behind the Door and Door closes onto Money', () => {
+    history.replaceState(null, '', '/login?redirect=%2Fmoney');
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+
+    act(() =>
+      root.render(
+        <Activity mode="visible">
+          <GlassStandProbe at={{ room: 'home' }} under={true} />
+        </Activity>,
+      ),
+    );
+    expect(host.querySelector('[data-room]')?.getAttribute('data-room')).toBe('home');
+
+    history.replaceState(null, '', '/money');
+    act(() =>
+      root.render(
+        <Activity mode="visible">
+          <GlassStandProbe at={{ room: 'money' }} under={false} />
+        </Activity>,
+      ),
+    );
+
+    expect(host.querySelector('[data-room]')?.getAttribute('data-room')).toBe('money');
+    expect(location.pathname).toBe('/money');
     act(() => root.unmount());
   });
 });

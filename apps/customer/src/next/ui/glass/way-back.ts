@@ -1,5 +1,5 @@
 /** The browser's own Back and Forward walk through the rooms and the sheets, and never out of the app while something stands open. */
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Visit } from '../../base/house.ts';
 import { pageAt, type Page } from '../columns/trail.ts';
 import { dealOfPage, pressedIn } from '../columns/landed.ts';
@@ -51,10 +51,11 @@ export function useWayBack(
   const way = useRef<{ all: { key: string; s: Stand }[]; at: number; mute: number; under: boolean }>({ all: [], at: 0, mute: 0, under }),
     key = JSON.stringify(now);
   useOn([key, under], () => {
+    if (hold?.current) return;
     const w = way.current,
       through = w.under && !under;
     w.under = under;
-    if (under || hold?.current) return;
+    if (under) return;
     // After a reload the steps before this one still stand in the browser, so the count goes on from where it was.
     if (!w.all.length) {
       const n = Number((history.state as { glass?: number } | null)?.glass) || 0;
@@ -128,4 +129,75 @@ export function useWayBack(
       w.mute = 0;
     };
   }, []);
+}
+
+/** Room + sheet trail kept alive across Desk visits (`<Activity>`) and sign-in Door overlays (`under`), synced to `useWayBack`. */
+export function useGlassStand(
+  at: Visit | undefined,
+  under: boolean,
+  href?: (v: Visit) => string,
+): {
+  room: Room;
+  trail: readonly Page[];
+  go: React.Dispatch<React.SetStateAction<Room>>;
+  set: React.Dispatch<React.SetStateAction<readonly Page[]>>;
+} {
+  const [begun] = useState(() => standAt(at)),
+    [trail, set] = useState<readonly Page[]>(begun.trail),
+    [room, go] = useState<Room>(begun.room);
+  const atRef = useRef(at);
+  atRef.current = at;
+  const standRef = useRef({ room, trail });
+  standRef.current = { room, trail };
+  const wasHidden = useRef(false);
+  const wasUnder = useRef(under);
+  const underAt = useRef<string | null>(under ? JSON.stringify(at) : null);
+  const catchingUp = useRef(false);
+  catchingUp.current = false;
+  useLayoutEffect(() => {
+    if (wasHidden.current) {
+      wasHidden.current = false;
+      const next = standAt(atRef.current);
+      if (next.room !== standRef.current.room || JSON.stringify(next.trail) !== JSON.stringify(standRef.current.trail)) {
+        catchingUp.current = true;
+        go(next.room);
+        set(next.trail);
+      }
+    }
+    return () => {
+      wasHidden.current = true;
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const key = JSON.stringify(at);
+    if (under) {
+      if (!wasUnder.current) underAt.current = key;
+      wasUnder.current = true;
+      return;
+    }
+    if (wasUnder.current) {
+      wasUnder.current = false;
+      const before = underAt.current;
+      underAt.current = null;
+      if (before !== key) {
+        const next = standAt(at);
+        if (next.room !== standRef.current.room || JSON.stringify(next.trail) !== JSON.stringify(standRef.current.trail)) {
+          catchingUp.current = true;
+          go(next.room);
+          set(next.trail);
+        }
+      }
+    }
+  }, [under, at]);
+  useWayBack(
+    useMemo(() => ({ room, trail }), [room, trail]),
+    (s) => {
+      go(s.room);
+      set(s.trail);
+    },
+    href && ((s) => href(visitOf(s))),
+    under,
+    catchingUp,
+  );
+  return { room, trail, go, set };
 }

@@ -1,7 +1,7 @@
 /** The app outside the desk: dark liquid, glass on it, and one line that takes what you type. The desk is another product and looks like one. */
 // Before every other sheet: whatever is more particular than this stands later.
 import './veil.css';
-import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
+import { Activity, useCallback, useEffect, useMemo, useState, useSyncExternalStore, type JSX } from 'react';
 import type { ProductProps, Visit } from '../../base/house.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -25,7 +25,7 @@ import { Me } from './me.tsx';
 import { useStageKeys, type RoomProps } from './stage-keys.ts';
 import { useTuner } from './tuner-state.ts';
 import { useWake } from './wake.ts';
-import { standAt, useWayBack, visitOf } from './way-back.ts';
+import { useGlassStand } from './way-back.ts';
 import { Would, WouldIs } from './would.ts';
 import './glass.css';
 import './press.css';
@@ -77,32 +77,7 @@ const NAMES: readonly (readonly [Exclude<Room, 'account'>, string])[] = [
 ];
 
 export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false }: ProductProps): JSX.Element {
-  const [begun] = useState(() => standAt(at)),
-    [trail, set] = useState<readonly Page[]>(begun.trail),
-    [room, go] = useState<Room>(begun.room);
-  // When <Glass> stays alive in <Activity mode="hidden"> across a Desk visit, re-derive room/trail only on actual return from hidden
-  // (never when Door opens over an active room/sheet inside Home). Hold way-back for one commit if room/trail must catch up.
-  const atRef = useRef(at);
-  atRef.current = at;
-  const standRef = useRef({ room, trail });
-  standRef.current = { room, trail };
-  const wasHidden = useRef(false);
-  const catchingUp = useRef(false);
-  catchingUp.current = false;
-  useLayoutEffect(() => {
-    if (wasHidden.current) {
-      wasHidden.current = false;
-      const next = standAt(atRef.current);
-      if (next.room !== standRef.current.room || JSON.stringify(next.trail) !== JSON.stringify(standRef.current.trail)) {
-        catchingUp.current = true;
-        go(next.room);
-        set(next.trail);
-      }
-    }
-    return () => {
-      wasHidden.current = true;
-    };
-  }, []);
+  const { room, trail, go, set } = useGlassStand(at, under, href);
   // Keep visited desktop rooms alive in React 19 <Activity> so room switches stay instant with zero background effects while hidden.
   const [visited, setVisited] = useState<readonly Room[]>(() => [room]);
   useEffect(() => {
@@ -115,16 +90,6 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
     times.line.reach('week');
     return () => times.close();
   }, [times]);
-  useWayBack(
-    useMemo(() => ({ room, trail }), [room, trail]),
-    (s) => {
-      go(s.room);
-      set(s.trail);
-    },
-    href && ((s) => href(visitOf(s))),
-    under,
-    catchingUp,
-  );
   const gated = useCallback(
     (to: Visit): boolean => {
       if (elsewhere?.(to)) return true;
@@ -159,7 +124,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
       if (page && FORMS.has(page.k)) times.line.now();
       set((t) => (lane === 'stage' ? [...t.slice(0, at + 1), ...(page ? [page] : [])] : page ? [page] : []));
     },
-    [times, gated, leave],
+    [times, gated, leave, go, set],
   );
   useArrives(
     plug,
@@ -186,7 +151,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
       nearRoom(r);
       go(r);
     },
-    [leave, gated],
+    [leave, gated, go, set],
   );
   const would = useMemo(() => new Would(), []),
     asks = useSyncExternalStore(would.watch, () => !!would.read());
@@ -225,7 +190,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
     addEventListener('resize', f);
     return () => removeEventListener('resize', f);
   }, []);
-  const way = useMemo<RoomProps>(() => ({ trail, back: (n) => set((t) => t.slice(0, n + 1)), shut: () => set([]) }), [trail]);
+  const way = useMemo<RoomProps>(() => ({ trail, back: (n) => set((t) => t.slice(0, n + 1)), shut: () => set([]) }), [trail, set]);
   return (
     <HouseIs.Provider value={house}>
       <WouldIs.Provider value={would}>

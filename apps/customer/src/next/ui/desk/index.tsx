@@ -438,11 +438,15 @@ function WorkspaceApp({
   });
   // The address says which market, also when somebody comes back to a desk that was already open; and it follows the desk.
   const asked = useRef(at?.market);
+  // True only during the commit in which `arrive` adopted a new `at.market` before `setPlace` has re-rendered.
+  const arrived = useRef(false);
+  arrived.current = false;
   // Its words, until the list of markets has said which one they mean.
   const [unread, setUnread] = useState(at?.market ?? null);
   const arrive = useEffectEvent(() => {
     if (at?.market && at.market !== asked.current) {
       asked.current = at.market;
+      arrived.current = true;
       setUnread(at.market);
       setPlace((prev) => (prev.market === at.market ? prev : { page: 'desk', market: at.market! }));
       limitTo(null);
@@ -455,7 +459,7 @@ function WorkspaceApp({
   // The address leads here; the desk's own market is written back in the effect below.
   useEffect(() => arrive(), [at]);
   const follow = useEffectEvent(() => {
-    if (at?.market && at.market !== place.market) return;
+    if (arrived.current) return;
     if (at && place.market !== asked.current) {
       asked.current = place.market;
       here?.({ ...at, market: place.market });
