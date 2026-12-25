@@ -7,7 +7,7 @@
 import { add, dec, roundScaled, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
 import type { Dec, Holding } from '../../plug';
 import type { Place, Stuck } from '../../plug/money';
-import type { Have } from './have';
+import type { Have, Kept } from './have';
 
 const CENT = dec('0.01')!;
 /** `last`: the higher it is, the later the part is touched. A figure that stands somewhere by itself keeps its own rounding as long as another can take the cent. */
@@ -124,4 +124,21 @@ export function written(have: Written): Written {
   const now = writtenOf(have);
   done.set(have, now);
   return now;
+}
+
+/**
+ * What stands behind each trade in those cents, by market. Only where all of its margin stands there: once an account has lost so much that its
+ * dollars no longer cover every margin, a part is what is left for that trade, and nobody may read it as the margin.
+ */
+export function behindOf(have: Have, trades: readonly Kept[]): Readonly<Record<string, Dec>> {
+  const partsIn = ({ places }: Written) =>
+    places.find((one) => one.where === 'trading')?.stuck.find((one) => one.why === 'positions')?.parts ?? [];
+  const whole = new Map(partsIn(have).map((one) => [one.id, one.amount]));
+  const says = new Map(partsIn(written(have)).map((one) => [one.id, one.amount]));
+  return Object.fromEntries(
+    trades.flatMap(({ id, market, amount }) => {
+      const [is, cents] = [whole.get(id), says.get(id)];
+      return is !== undefined && cents !== undefined && dec(is) === dec(amount) ? [[market, cents]] : [];
+    }),
+  );
 }

@@ -150,7 +150,10 @@ export interface Account {
   forCoins?: { all: Dec; free: Dec };
   /** Signed dollars backing futures elsewhere. Included in inTrading, never in the main account's available money. */
   separateDollars?: Dec;
-  /** What stands behind each trade in the cents Money writes for it, by market. `Position.margin` is the exact figure, and what a form works with. */
+  /**
+   * The margin of each trade in the cents Money writes for it, by market. Not there for a trade whose margin the account no longer covers:
+   * `Position.margin` is the exact figure, and what a form works with.
+   */
   behind?: Readonly<Record<MarketId, Dec>>;
 }
 

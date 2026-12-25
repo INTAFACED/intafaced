@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { add, dec, roundScaled, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
 import type { Account, Dec } from '../../plug';
-import type { Place, Where } from '../../plug/money';
+import type { Place, Way, Where } from '../../plug/money';
 import { inTrading } from '../../ui/desk/core';
-import { shared, written } from './cents';
+import { previewOf } from '../moves/sending/ways';
+import { behindOf, shared, written } from './cents';
 import { haveOf, type Coin, type Have, type Kept, type Seen } from './have';
 
 const PRICES: Record<string, string> = { USDC: '1', ETH: '1703.77', BTC: '90123.45', HYPE: '27.183', SOL: '131.0049', PURR: '0.0731' };
@@ -180,6 +181,63 @@ describe('what a person has, as it is written', () => {
     }
     expect(all).toBeGreaterThan(400);
     expect(kept).toBe(all);
+  });
+});
+
+describe('the margin of a trade on the desk', () => {
+  const trade = (id: string, amount: Dec): Kept => ({
+    id,
+    words: id,
+    market: `${id}-PERP`,
+    amount,
+    free: { words: '', draft: {} as never },
+  });
+  const account = (dollars: Dec, leaves: Dec, positions: readonly Kept[]) =>
+    haveOf(
+      {
+        ...seenOf(1),
+        trading: { value: { coins: [coin('USDC', dollars)], leaves, stays: false, apart: [], positions, orders: [] }, at: 1_000 },
+      },
+      1_000,
+    );
+  it('stands there in the cents of Money, and they come to what is held', () => {
+    const positions = [trade('BTC', '1493.8751'), trade('ETH', '1201.5649')];
+    const have = account('10039.0179', '7343.5779', positions);
+    expect(behindOf(have, positions)).toEqual({ 'BTC-PERP': '1493.88', 'ETH-PERP': '1201.56' });
+    expect(written(have).places[0]).toMatchObject({ value: '10039.02', mayLeave: '7343.58' });
+  });
+  // Catches: what is left behind a trade told as its margin, once a loss has eaten into it ($20 for a margin of $50)
+  it('isn’t told by what is left for it, where the account no longer covers every margin', () => {
+    const positions = [trade('BTC', '100'), trade('ETH', '50')];
+    expect(behindOf(account('120', '0', positions), positions)).toEqual({ 'BTC-PERP': '100' });
+    expect(behindOf(account('10', '0', [trade('SOL', '40')]), [trade('SOL', '40')])).toEqual({});
+  });
+});
+
+describe('sending all of a place that stands in whole cents', () => {
+  const way = partial<Way>({
+    id: 'w',
+    from: 'wallet',
+    to: 'trading',
+    asset: 'USDC',
+    least: '1',
+    fee: '0',
+    legs: 1,
+    off: null,
+    dangers: [],
+    takes: 60,
+  });
+  const from = (most: Dec, amount: Dec, value: Dec) =>
+    previewOf(
+      { do: 'move', from: 'wallet', to: 'trading', asset: 'USDC', amount },
+      { ...way, most },
+      {
+        places: [partial<Place>({ where: 'wallet', value, read: 'known' })],
+      },
+    );
+  it('takes the last digit along and leaves nothing, never less than nothing', () => {
+    expect(from('40.004', 'all', '40')).toMatchObject({ amount: '40.004', from: { before: '40', after: '0' }, problems: [] });
+    expect(from('40.004', '50', '40')).toMatchObject({ from: { after: '-10' }, problems: [{ weight: 'stops' }] });
   });
 });
 

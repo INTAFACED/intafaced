@@ -11,7 +11,7 @@ import { its } from '../moves/sending/own';
 import { keeperOf, stays } from '../moves/sending/ways';
 import { owner, venueStatus } from '../services';
 import { all, derive, has, live, LOADING, map, type Answer, type Get } from '../store';
-import { written } from './cents';
+import { behindOf, written } from './cents';
 import { boughtOf, dayOf, soldInADay } from './coins';
 import { copyStands } from './copied';
 import { haveOf, type Coin, type Have, type Kept, type Seen, type Trading } from './have';
@@ -329,7 +329,7 @@ function inTrading(get: Get): Pick<Account, 'inTrading' | 'forCoins' | 'separate
   const alone = haveOf({ address: '', exchange: '', trading: own, ...nothing, ...pricesOf(prices) }, own.at);
   const { places, gaps } = alone;
   const value = places.find((one) => one.where === 'trading' && one.read !== 'unknown')?.value;
-  const behind = written(alone).places.flatMap((one) => one.stuck.find(({ why }) => why === 'positions')?.parts ?? []);
+  const behind = behindOf(alone, own.value.positions);
   const other = otherSide(now.value, rows.value);
   // while the prices are still on their way a coin would be missing from it
   const whole = has(prices) || !gaps.some((one) => one.id.startsWith('price-'));
@@ -338,7 +338,7 @@ function inTrading(get: Get): Pick<Account, 'inTrading' | 'forCoins' | 'separate
     inTrading: whole ? (value ?? null) : null,
     ...(other ? { forCoins: other } : {}),
     ...(separate?.length ? { separateDollars: str(sumOf(separate.map((one) => dec(one.amount)!))) } : {}),
-    ...(behind.length > 0 ? { behind: Object.fromEntries(behind.flatMap((one) => (one.market ? [[one.market, one.amount]] : []))) } : {}),
+    ...(Object.keys(behind).length > 0 ? { behind } : {}),
   };
 }
 
