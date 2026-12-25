@@ -3,7 +3,6 @@ import { mayOpenNext, pageSession, signedOut } from '../features/session/page-se
 import { RETRYABLE_4XX } from '../features/session/session-restore';
 import { createApiClient } from '../shared/api';
 import { couldNotOpen, FOR_EVERYBODY, hadNext, loadPage, rememberNext } from './front';
-import { FROM_A_LINK } from './next-paths';
 import { stopped } from './stopped';
 
 async function toTheOldFront(): Promise<void> {
@@ -31,14 +30,12 @@ async function askForVisitors(): Promise<void> {
   else if (answer.reason !== 'unreachable' && answer.reason !== 'uncertain' && !RETRYABLE_4XX.has(answer.status)) visitorsMay = false;
 }
 function may(): boolean {
-  if (FROM_A_LINK.test(location.pathname)) return false;
   return pageSession.getState().session === null ? visitorsMay === true || hadNext() : mayOpenNext();
 }
 
 const ASK_AGAIN_MS = 2_000;
 /** Nobody has answered yet: neither who this is, nor what somebody without a sign-in may see. */
 function unsaid(): boolean {
-  if (FROM_A_LINK.test(location.pathname)) return false;
   const { session, restoreFailed } = pageSession.getState();
   return session === null && (restoreFailed || (visitorsMay === null && !hadNext()));
 }
@@ -66,8 +63,8 @@ async function untilSaid(standBy: (askNow: () => void) => () => void): Promise<v
 
 /**
  * Asks the server whether this account, or somebody without one, gets the new front, and opens it only after a yes. For somebody without one a yes
- * that this browser heard before is enough. This runs only in a browser that had that yes, or where the new front is for everybody, so the files are fetched while the server is asked. After a no, at an address only the
- * old front has a page for, or when the server takes the account off its list, the page starts again with the old one.
+ * that this browser heard before is enough. This runs only in a browser that had that yes, or where the new front is for everybody, so the files are fetched while the server is asked. After a no, or
+ * when the server takes the account off its list, the page starts again with the old one.
  */
 export async function askForNext(): Promise<void> {
   const files = import('../next/boot');

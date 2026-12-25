@@ -165,25 +165,25 @@ it('sends an account that is not on the list back, whatever visitors may see', a
 });
 
 // Catches: a browser that used the new front and lost its sign-in getting the desk where it asked for a page to sign in with
-// (#17252). The new front draws every way in itself, and what a mail's link does; a link from Support still has only today's page.
+// (#17252). The new front draws every way in itself, and what a mail's link does.
 it.each([
-  ['a visitor at the desk', '/trade/futures', refused, true],
-  ['a visitor at the sign-in page', '/login', refused, true],
-  ['a visitor who makes an account', '/register', refused, true],
-  ['a visitor who has lost the password', '/findPwd', refused, true],
-  ['a visitor with the link for a new password', '/completePasswordReset', refused, true],
-  ['a visitor with the link of another mail', '/confirm-email', refused, true],
-  ['a visitor with a link from Support', '/support/guest/verify', refused, false],
-  ['a signed-in person at the sign-in page', '/login', () => session({ front: 'next' }), true],
-  ['a signed-in person with the link of a mail', '/freeze/confirm', () => session({ front: 'next' }), true],
-  ['a signed-in person with a link from Support', '/support/guest/verify', () => session({ front: 'next' }), false],
-])('with the new front open to everybody, %s gets the page that works there', async (_who, path, answer, next) => {
+  ['a visitor at the desk', '/trade/futures', refused],
+  ['a visitor at the sign-in page', '/login', refused],
+  ['a visitor who makes an account', '/register', refused],
+  ['a visitor who has lost the password', '/findPwd', refused],
+  ['a visitor with the link for a new password', '/completePasswordReset', refused],
+  ['a visitor with the link of another mail', '/confirm-email', refused],
+  ['a visitor with a link from Support', '/support/guest/verify', refused],
+  ['a signed-in person at the sign-in page', '/login', () => session({ front: 'next' })],
+  ['a signed-in person with the link of a mail', '/freeze/confirm', () => session({ front: 'next' })],
+  ['a signed-in person with a link from Support', '/support/guest/verify', () => session({ front: 'next' })],
+])('with the new front open to everybody, %s gets the page that works there', async (_who, path, answer) => {
   at(path);
   server(answer, 'next');
   await (await import('./next-door')).askForNext();
-  expect(opened).toHaveBeenCalledTimes(next ? 1 : 0);
-  expect(reload).toHaveBeenCalledTimes(next ? 0 : 1);
-  expect(localStorage.getItem(FRONT_MEMORY)).toBe(next ? 'next' : null);
+  expect(opened).toHaveBeenCalledOnce();
+  expect(reload).not.toHaveBeenCalled();
+  expect(localStorage.getItem(FRONT_MEMORY)).toBe('next');
 });
 
 // Catches: a signed-in phone that opens the app while the beta takes a new version getting today's sign-in page, and forgetting the
