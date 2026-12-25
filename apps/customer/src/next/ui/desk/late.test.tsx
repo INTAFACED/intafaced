@@ -4,7 +4,7 @@ import { sleep } from '@intafaced/contracts/sleep';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Draft, Known, Live, Outcome, Plug, Position, Refused, Reviewed } from '../../plug';
+import type { Draft, Hold, Known, Live, Outcome, Plug, Position, Refused, Reviewed } from '../../plug';
 import { Engine, Shell } from './core';
 import { Review } from './Review';
 
@@ -35,6 +35,14 @@ let asked = 0;
 /** The stop that stands until then, as the review read it. */
 let stood: { stop: string; makes: string } | null | undefined = null;
 const sent: string[] = [];
+/** How long the exchange takes to answer what was sent. Until then the engine holds the market, with words for whoever comes back later. */
+let answers = 0;
+let held: Known<readonly Hold[]> = { is: 'known', value: [], at: 0 };
+const watching = new Set<() => void>();
+const holds = (value: readonly Hold[]) => {
+  held = { is: 'known', value, at: 0 };
+  for (const tell of watching) tell();
+};
 const plug = partial<Plug>({
   mode: 'test',
   // A slow exchange makes what the page knows old, and the engine reads it again for each review and before each send.
@@ -42,7 +50,7 @@ const plug = partial<Plug>({
   positions: live([position], 'old'),
   orders: live([], 'old'),
   markets: live([]),
-  holds: live([]),
+  holds: { read: () => held, watch: (tell) => (watching.add(tell), () => watching.delete(tell)) },
   who: live({ as: 'person', name: null, blocked: null }) as never,
   quote: () => quote,
   async review(draft) {
@@ -72,6 +80,11 @@ const plug = partial<Plug>({
   },
   send: async (reviewed): Promise<Outcome> => {
     sent.push(reviewed.id);
+    if (answers) {
+      holds([{ market: 'BTC-PERP', since: Date.now(), words: 'TEST sent, no answer yet' }]);
+      await sleep(answers);
+      holds([]);
+    }
     return { result: 'accepted', filled: '0.001', price: '50000', orders: ['a'], protected: false };
   },
 });
@@ -106,7 +119,8 @@ beforeEach(() => {
   });
   localStorage.clear();
   fresh();
-  [takes, refuses, asked, sent.length, stood] = [0, null, 0, 0, null];
+  [takes, refuses, asked, sent.length, stood, answers] = [0, null, 0, 0, null, 0];
+  holds([]);
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
 });
@@ -190,6 +204,22 @@ test('a close with no answer yet offers no second one, and looks by itself what 
   await pass(5_000);
   expect(asked).toBe(before);
   expect(sent).toEqual([]);
+});
+
+// Catches: "no answer yet, don't send it again" flashing in every ordinary trade, for the second the exchange takes (beta, 25 Dec 2026).
+test('an order on its way says that it was sent, and warns only when the answer stays away', async () => {
+  answers = 12_000;
+  await show(close);
+  await pass(1_000);
+  await press();
+  await pass(4_000, () => expect(said()).not.toContain('TEST sent, no answer yet'));
+  expect(go().disabled).toBe(true);
+  await pass(3_000);
+  expect(said()).toContain('TEST sent, no answer yet');
+  expect(go().disabled).toBe(true);
+  await pass(6_000);
+  expect(said()).not.toContain('TEST sent, no answer yet');
+  expect(sent).toHaveLength(1);
 });
 
 // Catches: a stop moved further away without a word, because the page's own look at the old one was seconds old.

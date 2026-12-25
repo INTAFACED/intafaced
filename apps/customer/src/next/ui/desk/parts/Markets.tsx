@@ -345,12 +345,15 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
   }, [markets, watch, p]);
   const tabs = useFrame()?.tabs;
   const [visible, more] = useState(48);
-  const scroll = useRef<HTMLDivElement>(null),
-    { w, h } = useBox(scroll);
+  const panel = useRef<HTMLElement>(null),
+    scroll = useRef<HTMLDivElement>(null),
+    { h } = useBox(scroll);
+  // The same width the stylesheet asks for its column: inside a scrollbar that takes room, the list is narrower than its panel.
+  const lines = useBox(panel).w >= 280;
   const [first, setFirst] = useState(0);
   const rowOf = useFinish().watch;
   const seats = Math.max(1, Math.round(h / rowOf));
-  const trend = (i: number) => w >= 260 && i >= first - 1 && i <= first + seats + 1;
+  const trend = (i: number) => lines && i >= first - 1 && i <= first + seats + 1;
   const custom = lists?.find((x) => x.id === mode);
   const source = custom ? markets : mode === 'Watchlist' ? watch : mode === 'Held markets' ? positions : markets;
   const ids = custom
@@ -377,7 +380,7 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
   const ready = useChartPriority(
     market,
     (ids ?? []).slice(first, first + seats + 1).filter(asks),
-    w >= 260 ? extra.filter((id, i) => trend(i + (ids?.length ?? 0)) && asks(id)) : [],
+    lines ? extra.filter((id, i) => trend(i + (ids?.length ?? 0)) && asks(id)) : [],
   );
   const split = !!extra.length && (ids?.length ?? 0) < seats;
   const room = h - (split ? whole(20) : 0) - (source.is === 'known' ? 0 : whole(20)),
@@ -417,7 +420,7 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
     </>
   );
   return (
-    <section className="panel watch">
+    <section className="panel watch" ref={panel}>
       <Head name={choose}>
         {tabs && choose}
         <i className="grow" />

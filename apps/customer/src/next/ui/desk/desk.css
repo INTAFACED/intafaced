@@ -108,7 +108,7 @@
   & .watchrow{display:grid;width:100%;border-radius:0;grid-template-columns:1fr 0 74px 64px;text-align:right;padding:0 12px;height:var(--watch-row,28px);gap:0;align-items:baseline;align-content:center;white-space:nowrap}
   & .watchrow>:first-child{text-align:left}
   & .watchrow .trend{visibility:hidden;height:14px;opacity:.76}
-  @container watch (min-width:260px){& .watchrow{grid-template-columns:minmax(0,1fr) 44px 80px 66px}
+  @container watch (min-width:280px){& .watchrow{grid-template-columns:minmax(0,1fr) 44px 80px 66px}
   & .watchrow .trend{visibility:visible}}
   & .labels{color:var(--dim);font-size:var(--sm);height:20px;flex:none}
   & .strip{flex-direction:row;align-items:center;gap:clamp(14px,calc(1.25*var(--vw,1vw)),36px);padding:0 14px;white-space:nowrap;container-type:inline-size}
