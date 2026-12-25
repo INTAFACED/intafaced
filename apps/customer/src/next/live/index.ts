@@ -473,6 +473,7 @@ const seenAccount = remembered('account', money.drawnAccount, {
 const seen: Plug['seen'] = {
   account: seenAccount,
   holdings: remembered('holdings', then.holdings, { stays: true }),
+  positions: remembered('positions', account.positions, { stays: true }),
   activity: remembered('activity', drawn, { stays: true, keep: lastWeeksOf }),
 };
 const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything')));
