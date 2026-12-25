@@ -160,7 +160,7 @@ const DEEDS: readonly (readonly [Deed, RegExp])[] = [
       `^${SET}(?:target|take ?profits?|tp)\\b|^take (?:(?:half|a third|a quarter|part|some|\\d+ ?%) )?(?:of )?(?:the |my )?profits?\\b`,
     ),
   ],
-  ['stop', new RegExp(`^${SET}(?:stop(?:[- ]?loss)?|sl)\\b|^(?:buy|sell)[- ]stop\\b|^protect\\b`)],
+  ['stop', new RegExp(`^${SET}(?:trailing )?(?:stop(?:[- ]?loss)?|sl)\\b|^(?:buy|sell)[- ]stop\\b|^protect\\b`)],
   ['long', /^(?:go )?long\b/],
   ['short', /^(?:go )?short\b/],
   ['send', /^(?:send|pay|transfer|wire)\b/],
@@ -720,16 +720,17 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
     case 'target': {
       const set = (p: Held, x: Asset): Opens => {
         const now = p[deed],
-          // On the wrong side of the price, or a word nobody knows: said here, where the price that was typed goes on.
-          why = a && aim.at && plug.say(t, null).problems.find((x) => x.weight === 'stops' && !x.reading && x.field !== 'market')?.words;
+          // For a part, on the wrong side of the price, or with a word nobody knows. That only the price is missing is what the form asks itself.
+          no = a ? plug.say(t, null).problems.find((x) => x.weight === 'stops' && !x.reading && x.field !== 'market')?.words : undefined,
+          why = no && !/^Enter a (?:stop|target) price/.test(no) ? no : null;
         return of(
           deed,
           x,
           `${now ? 'Move' : 'Set'} the ${deed} of ${p.coin ? `the ${x.symbol} you own` : baseOf(plug, p.market)}`,
-          aim.part && a
-            ? `It covers all of your ${p.coin ? x.symbol : `${baseOf(plug, p.market)} ${p.side}`}, not a part of it.`
-            : why
-              ? why
+          why
+            ? why
+            : aim.part && a
+              ? `It covers all of your ${p.coin ? x.symbol : `${baseOf(plug, p.market)} ${p.side}`}, not a part of it.`
               : now
                 ? `It stands at ${numberWords(Number(now.trigger), { maximumFractionDigits: 6 })}.`
                 : p.read !== 'known'
