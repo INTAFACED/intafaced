@@ -1213,7 +1213,16 @@ export function sessionRecordToFlightTape(loadedSession, opts = {}) {
     ? loadedSession.header
     : (rawEvents.find((e) => isJsonObject(e) && e.type === 'header') ?? null);
 
-  let startedAtMs = Number.isFinite(loadedSession.startedAtMs) ? loadedSession.startedAtMs : Number.isFinite(header?.ts) ? header.ts : null;
+  // The server dates the header on receipt of the first batch. Browser event
+  // times are relative to the start of navigation, which can be seconds earlier.
+  const anchor = rawEvents.find((ev) => Number.isFinite(ev?.ts) && Number.isFinite(ev.tMs) && ev.tMs >= 0);
+  let startedAtMs = Number.isFinite(loadedSession.startedAtMs)
+    ? loadedSession.startedAtMs
+    : anchor
+      ? anchor.ts - anchor.tMs
+      : Number.isFinite(header?.ts)
+        ? header.ts
+        : null;
 
   if (startedAtMs === null) {
     let minTs = Number.POSITIVE_INFINITY;
