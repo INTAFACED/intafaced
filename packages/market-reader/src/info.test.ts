@@ -38,17 +38,20 @@ it('the past of a copied account comes before what nobody waits for, and leaves 
   const loaded = vi.fn();
   for (let i = 0; i < 500; i += 1) void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'later').answer.then(loaded, () => undefined);
   await vi.advanceTimersByTimeAsync(1_000);
-  expect(loaded).toHaveBeenCalledTimes(30);
+  expect(loaded).toHaveBeenCalledTimes(20);
   let past = 0;
   for (let i = 0; i < 20; i += 1) void line.room(20, 'past').then(() => (past += 1));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(past).toBe(6);
   await vi.advanceTimersByTimeAsync(60_000);
-  expect(past).toBe(14);
+  expect(past).toBe(12);
 
   const account = vi.fn();
-  void line.room(160, 'person').then(account);
-  await vi.advanceTimersByTimeAsync(1_000);
-  expect(account).toHaveBeenCalledTimes(1);
-  await vi.advanceTimersByTimeAsync(60_000);
+  // a very large one: twenty-two questions, all at once
+  for (let i = 0; i < 22; i += 1) void line.room(20, 'person').then(account);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(account).toHaveBeenCalledTimes(22);
+  await vi.advanceTimersByTimeAsync(240_000);
   expect(past).toBe(20);
   line.close();
 });
@@ -94,7 +97,7 @@ it('says what each turn asked in the last minute, and how long somebody waited i
   const line = new InfoLine(fetchImpl, Date.now);
   for (let i = 0; i < 20; i += 1) void line.room(20, 'past');
   await vi.advanceTimersByTimeAsync(1_000);
-  expect(line.report()).toMatchObject({ past: { asked: 14, weight: 280, waitedMs: 0 }, person: { asked: 0, weight: 0 }, waiting: 0 });
+  expect(line.report()).toMatchObject({ past: { asked: 6, weight: 120, waitedMs: 0 }, person: { asked: 0, weight: 0 }, waiting: 0 });
   await vi.advanceTimersByTimeAsync(60_000);
   const { past } = line.report();
   expect(past).toMatchObject({ asked: 6, weight: 120 });
