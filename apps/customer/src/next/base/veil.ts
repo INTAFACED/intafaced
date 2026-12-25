@@ -142,8 +142,9 @@ function overLine(line: readonly Piece[], open: boolean): void {
   let words = '';
   const starts = line.map((one, i) => {
     const last = line[i - 1];
-    // "$28.70" and "4.7%" side by side in a row are two figures, not one.
-    if (last && last.text.parentNode !== one.text.parentNode && /\d$/.test(last.raw) && /^\w/.test(one.raw)) words += '\n';
+    // "$28.70" and "4.7%" side by side in a row are two figures, and "Position" and "short" two words.
+    if (last && last.text.parentNode !== one.text.parentNode && /(?:\d\n\w|[a-z]\n[a-z])/i.test(`${last.raw.slice(-1)}\n${one.raw[0]}`))
+      words += '\n';
     words += one.raw;
     return words.length - one.raw.length;
   });

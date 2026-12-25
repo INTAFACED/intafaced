@@ -93,6 +93,7 @@ describe('hidden amounts', () => {
   it('reads a line as a person does, however many pieces it is written in', async () => {
     const Line = ({ side, size, cents }: { side: string; size: string; cents: string }) => (
       <>
+        <small>Position</small>
         <span>
           {side} {size} · {20}×
         </span>
@@ -117,14 +118,14 @@ describe('hidden amounts', () => {
     await show(<Line side="short" size="2.65458" cents="95" />);
     await turn(true);
     const covered =
-      'short •••• · 20×$••••The stop on ANT covers •••• of ••••. Only •••• of your •••• ANT short have a stop, at 158.80.BTC 49,205 Buy, 8 of 10 times, 3 of 4 trades$••••4.7%$••••Buy at 64.000';
+      'Positionshort •••• · 20×$••••The stop on ANT covers •••• of ••••. Only •••• of your •••• ANT short have a stop, at 158.80.BTC 49,205 Buy, 8 of 10 times, 3 of 4 trades$••••4.7%$••••Buy at 64.000';
     const seen = () => box.textContent!.replaceAll('\u200b', '');
     expect(seen()).toBe(covered);
     // Only the size changes, or only the cents: the line around them still says what they are.
     await show(<Line side="short" size="3.1" cents="96" />);
     expect(seen()).toBe(covered);
     await turn(false);
-    expect(box.textContent).toMatch(/^short 3\.1 · 20×\$10,000\.96The stop on ANT covers 7\.95 of 3\.1\. /);
+    expect(box.textContent).toMatch(/^Positionshort 3\.1 · 20×\$10,000\.96The stop on ANT covers 7\.95 of 3\.1\. /);
     expect(
       ['SOL: 9 of 10 has no stop', 'Partial · 7.95 of 130.34', '24 of 90 days', '0 of 1 won', 'SOL: 10% at 64.000'].map(cover),
     ).toEqual(['SOL: •••• of •••• has no stop', 'Partial · •••• of ••••', '24 of 90 days', '0 of 1 won', 'SOL: 10% at 64.000']);
