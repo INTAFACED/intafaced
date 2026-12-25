@@ -1170,7 +1170,7 @@ function sameVenueAccount(a: UserVenueAccount, b: UserVenueAccount): boolean {
 
 async function mapBounded<T, R>(items: readonly T[], concurrency: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   if (items.length === 0) return [];
-  const results = new Array<R>(items.length);
+  const results: R[] = [];
   const entries = items.entries();
   const worker = async () => {
     for (const [index, item] of entries) results[index] = await fn(item);
