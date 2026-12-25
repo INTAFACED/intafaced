@@ -202,7 +202,7 @@ const TITLE = (d: Draft, b: string, name: (market: MarketId) => string): string 
     case 'close':
       return d.share === '1' ? `Close ${b}` : d.share === '0.5' ? `Close half of ${b}` : `Sell ${b}`;
     case 'protect':
-      return guarded(d).does;
+      return d.stop === 'none' ? 'Take the stop away' : d.stop !== 'keep' ? 'Set the stop' : 'Set the target';
     case 'cancel':
       return d.orders === 'all' || d.orders.length > 1 ? 'Cancel the orders' : 'Cancel the order';
     case 'change order':
