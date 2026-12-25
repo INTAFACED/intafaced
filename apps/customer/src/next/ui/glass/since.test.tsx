@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, test } from 'vitest';
 import type { Change, Holding, Known, Live, Plug } from '../../plug.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
-import { useSince } from './since.ts';
+import { became, useSince } from './since.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -33,6 +33,18 @@ const made = (coins: string): Change => ({
   by: [{ asset: 'BTC', where: 'trading', made: coins, exact: coins, had: '100' }],
 });
 const btc = partial<Holding>({ asset: 'BTC', where: 'trading', value: '104', sold: true });
+
+// Catches: a correct daily total listed the wallet's coins under the copy (#17994) when no individual gains were available.
+test('the copy names only its own coins while the daily change is known as one sum', () => {
+  const day: Change = { from: '100', to: '104', deposits: '0', withdrawals: '0', trading: '0', coins: '4', funding: '0', fees: '0' };
+  const wallet = partial<Holding>({ asset: 'ETH', where: 'wallet', value: '500', aside: true });
+  const change = cell<Change>({ is: 'known', value: day, at: 0 });
+  const plug = partial<Plug>({
+    change: () => change,
+    holdings: cell<readonly Holding[]>({ is: 'known', value: [wallet, btc], at: 0 }),
+  });
+  expect(became(plug, '1D', null)).toMatchObject({ coins: '4', unread: [{ asset: 'BTC' }] });
+});
 
 // Catches: "Reading what changed…" in an empty card for as long as one list was slow, where the day of a minute ago was known (25 Dec 2026).
 test('the last known day stands with its time until the newest is there, and never for the time somebody was away', () => {

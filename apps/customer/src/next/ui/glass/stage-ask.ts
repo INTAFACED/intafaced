@@ -13,8 +13,9 @@ import { several, shareCovered } from '../../base/cover.ts';
 import { isOld } from '../../base/old.ts';
 import type { Dec, Market, Plug, Position } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
-import { inWallet, placesOf, sells as canSell, sendable, staysHome } from '../columns/can.ts';
+import { inWallet, isUnread, placesOf, sells as canSell, sendable, staysHome, unreadHere } from '../columns/can.ts';
 import { cash, many, marketsBy } from '../columns/kit.tsx';
+import { SOME, leftOut } from '../columns/state.tsx';
 import { baseOf, futureOf, idOf, known, marketOf, whereOf, type Page } from '../columns/trail.ts';
 
 const exactWords = (x: Dec): string => (isDec(x) ? cash(x, false, places(x)).replace('$', '') : x);
@@ -599,6 +600,16 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       : [`You have no open trade in ${x.name ?? x.symbol}`, note];
     return [of(deed, x, title, more, { k: 'coin', id: x.id }, `Open ${nameOf(x)}`)];
   };
+  /** Where a place that could hold this coin wasn't read, nobody says that they have none of it. */
+  const unknown = (x: Asset): Opens =>
+    of(
+      deed,
+      x,
+      `How much ${x.name ?? x.symbol} you have isn’t known now`,
+      `${leftOut(unreadHere(plug, x.symbol))} Try again in a moment.`,
+      { k: 'coin', id: x.id },
+      `Open ${nameOf(x)}`,
+    );
   const stands = (p: Position): string =>
       `${p.side === 'long' ? 'Long' : 'Short'} ${p.leverage}×, ${cash(p.value).split('.')[0]}, ${cash(p.profit, true)} now.`,
     /** Who says half is never offered all of it first. */ half = /\bhalf\b/.test(rest);
@@ -675,7 +686,11 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
     }
     case 'sell': {
       const sells = (x: Asset): Opens =>
-        swap(x, 'sell', `${/^(everything|all)\b/.test(rest) && !a ? 'One coin at a time. ' : ''}You have ${many(has(x))} ${x.symbol}.`);
+        swap(
+          x,
+          'sell',
+          `${/^(everything|all)\b/.test(rest) && !a ? 'One coin at a time. ' : ''}${unreadHere(plug, x.symbol).length ? `${SOME}:` : 'You have'} ${many(has(x))} ${x.symbol}.`,
+        );
       if (!a) {
         const by = new Map<string, number>();
         for (const h of holdings) by.set(h.asset, (by.get(h.asset) ?? 0) + Number(h.value ?? 0));
@@ -708,16 +723,19 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       return out.length
         ? out
         : [
-            Number(has(a))
-              ? of(deed, a, `Your ${nameOf(a)} stays where it is`, inWallet(a.symbol), { k: 'coin', id: a.id }, `Open ${nameOf(a)}`)
-              : of(
-                  deed,
-                  a,
-                  isOld(plug.holdings) ? `Checking how much ${a.name ?? a.symbol} you have` : `You have no ${a.name ?? a.symbol} to sell`,
-                  futureOf(plug, a) ? 'If you think it falls: a short earns when it does.' : 'It can only be bought here.',
-                  { k: 'coin', id: a.id },
-                  `Open ${nameOf(a)}`,
-                ),
+            // Only what lies in trading can be sold. While nobody could look there, what lies elsewhere is no answer.
+            !isOld(plug.holdings) && (isUnread(plug, 'trading', a.symbol) || (!Number(has(a)) && unreadHere(plug, a.symbol).length))
+              ? unknown(a)
+              : Number(has(a))
+                ? of(deed, a, `Your ${nameOf(a)} stays where it is`, inWallet(a.symbol), { k: 'coin', id: a.id }, `Open ${nameOf(a)}`)
+                : of(
+                    deed,
+                    a,
+                    isOld(plug.holdings) ? `Checking how much ${a.name ?? a.symbol} you have` : `You have no ${a.name ?? a.symbol} to sell`,
+                    futureOf(plug, a) ? 'If you think it falls: a short earns when it does.' : 'It can only be bought here.',
+                    { k: 'coin', id: a.id },
+                    `Open ${nameOf(a)}`,
+                  ),
           ];
     }
     case 'long':
@@ -777,7 +795,11 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         const x = a ?? thing(idOf(plug, h.market));
         return x?.markets.includes(h.market) ? [set(h, x)] : [];
       });
-      return all.length || !a ? all.slice(0, 6) : none(a, `So there is nothing a ${deed} could end.`);
+      if (all.length || !a) return all.slice(0, 6);
+      // A coin in trading can have one too.
+      return isUnread(plug, 'trading', a.symbol) && !isOld(plug.positions)
+        ? [unknown(a)]
+        : none(a, `So there is nothing a ${deed} could end.`);
     }
     case 'alert': {
       const rings = (x: Asset, note: string): Opens =>

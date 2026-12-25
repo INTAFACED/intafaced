@@ -40,7 +40,7 @@ import { known, type Page } from '../columns/trail.ts';
 import { Hold } from './hold.tsx';
 import { Dot, Lens } from './parts.tsx';
 import { sign } from './signs.ts';
-import { useGoing } from './stage-parts.tsx';
+import { entered, useGoing } from './stage-parts.tsx';
 import { useOn, useStill } from '../columns/kept.ts';
 import { pressedEnter, useMeant } from '../columns/meant.ts';
 import { ENTER } from '../../base/keys.ts';
@@ -289,9 +289,7 @@ function Amount({
             onFocus={(e) => e.target.select()}
             onChange={typed.onChange}
             onBlur={typed.left}
-            onKeyDown={(e) => {
-              if (pressedEnter(e)) go();
-            }}
+            onKeyDown={(e) => entered(e, go)}
           />
           {money ? null : <em>{asset}</em>}
         </div>
@@ -675,9 +673,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
           placeholder="Dinner on Friday"
           autoComplete="off"
           onChange={(e) => set({ note: e.target.value })}
-          onKeyDown={(e) => {
-            if (pressedEnter(e)) go(d, ok);
-          }}
+          onKeyDown={(e) => entered(e, () => go(d, ok))}
         />
       </label>
       {bad ? <Trouble>{bad.words}</Trouble> : null}
