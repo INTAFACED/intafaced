@@ -85,7 +85,7 @@ const orders = createOrders({
   depth: market.depth,
   offer: (what) => offer(what),
   turnedDown: (what) => turnedDown(what),
-  tradingFirst: () => lacks('trading'),
+  tradingFirst: async () => (await access.mayTrade()) === false,
   feeFirst: () => lacks('fee'),
   shownAt: (what, wallet) => shown.get(`${wallet} ${what}`) ?? null,
   lists: derive((get) => ({ open: account.openOrders(get), placed: account.placed(get) })),
