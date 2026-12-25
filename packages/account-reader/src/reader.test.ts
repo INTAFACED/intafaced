@@ -62,6 +62,33 @@ it('only the exchange’s own words make a stop, and only its own word makes one
   expect(last().orders.map(({ kind, triggersLimit }) => (triggersLimit ? `${kind} limit` : kind))).toEqual(kinds.map(([, kind]) => kind));
 });
 
+// Catches: unarmed TP/SL exits attached to an unfilled entry leaking out of `ordersOf` as live stops in "Can I walk away?"; types, wire-json checks and existing order tests miss it because the exchange repeats those exits at top level with identical stop fields and only the entry's `children` marks them as waiting.
+it('omits waiting exits nested under a resting entry’s children while keeping the entry and live stops', async () => {
+  follow();
+  const grandchild = order({ oid: 12, sz: '1', isPositionTpsl: false, orderType: 'Take Profit Market', children: [] });
+  const waitingStop = order({ oid: 11, sz: '1', isPositionTpsl: false, children: [grandchild] });
+  const entry = order({
+    oid: 10,
+    side: 'B',
+    sz: '1',
+    isTrigger: false,
+    isPositionTpsl: false,
+    reduceOnly: false,
+    orderType: 'Limit',
+    children: [waitingStop, order({ oid: 10, sz: '1', isPositionTpsl: false })],
+  });
+  const liveStop = order({ oid: 13, sz: '1', isPositionTpsl: false, children: [] });
+  const liveTarget = order({ oid: 14, sz: '1', isPositionTpsl: false, orderType: 'Take Profit Market', children: [liveStop] });
+  await open([place('', [position('BTC', '1')])], {
+    orders: [waitingStop, grandchild, entry, liveStop, liveTarget],
+  });
+  expect(last().orders.map(({ id, kind }) => [id, kind])).toEqual([
+    ['10', 'limit'],
+    ['13', 'stop'],
+    ['14', 'target'],
+  ]);
+});
+
 it.each([
   ['a position without its size', [place('', [position('BTC', 'much')])], []],
   ['a position with an unknown kind of margin', [place('', [position('BTC', '1', { leverage: { type: 'new', value: 3 } })])], []],
