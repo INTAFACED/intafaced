@@ -1654,7 +1654,7 @@
 .money .m-hand:has(.r-foot) {
   flex: 0 1 640px;
 }
-.money .m-hand:has(.m-address) {
+.money .m-hand:has(.r-foot):has(.m-address) {
   flex-basis: 780px;
 }
 @media (max-height: 860px) {
@@ -1663,7 +1663,7 @@
   }
 }
 @media (max-height: 1010px) {
-  .money .hand:has(.m-address) .m-rest {
+  .money .hand:has(.r-foot):has(.m-address) .m-rest {
     display: none;
   }
 }
