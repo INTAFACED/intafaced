@@ -244,7 +244,7 @@ function Made1({
   const at = useAt((t) => {
       const v = t.of(id),
         m = t.made();
-      return !v ? '' : `${((v / m.most) * 100).toFixed(1)}|${((v / m.sum) * 100).toFixed(1)}`;
+      return !m || !v ? '' : `${((v / m.most) * 100).toFixed(1)}|${((v / m.sum) * 100).toFixed(1)}`;
     }),
     s = still ? null : at,
     [b, c] = s === null ? [bar, share.toFixed(1)] : s ? [Number(s.split('|')[0]), s.split('|')[1]] : [0, ''];
