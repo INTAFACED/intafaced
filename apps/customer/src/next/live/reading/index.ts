@@ -2,7 +2,7 @@
  * `plug.reading`: what somebody's own account says, from the same lists and the same sums as every other screen. What stands open is looked at again
  * at every price and waits for nothing else. The past is worked out once for each new list, in small pieces so that the page never waits for it.
  */
-import { dec, sumOf, type Scaled } from '../../../data/decimal';
+import { dec, sumOf, ZERO, type Scaled } from '../../../data/decimal';
 import { adds, coverOf, type HurtAccount } from '../../../features/trade/risk/hurt';
 import { aged } from '../../base/held';
 import { resting, withWaits, type Coin } from '../../base/if-moved';
@@ -40,14 +40,14 @@ export function bookedOf(rows: readonly Row[]): Booked | null {
   const isCoin = (one: Row) => one.group !== 'money' && one.market !== null && tradesCoins(one.market);
   const own = rows.filter((one) => one.group !== 'money' && !isCoin(one));
   if (!own.length || own.some((one) => one.uncounted !== null)) return null;
-  const by = new Map<MarketId, Scaled[]>();
-  for (const one of own) if (one.market !== null) by.set(one.market, [...(by.get(one.market) ?? []), one.closed, one.paid, one.cost]);
+  const by = new Map<MarketId, Scaled>();
+  for (const one of own) if (one.market !== null) by.set(one.market, sumOf([by.get(one.market) ?? ZERO, one.closed, one.paid, one.cost]));
   return {
     closed: sumOf(own.map((one) => one.closed)),
     funding: sumOf(own.map((one) => one.paid)),
     fees: -sumOf(own.map((one) => one.cost)),
     moving: -sumOf(rows.filter((one) => one.group === 'money').map((one) => one.cost)),
-    by: new Map([...by].map(([market, sums]) => [market, sumOf(sums)])),
+    by,
     coins: rows.some(isCoin),
   };
 }
