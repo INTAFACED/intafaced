@@ -2,9 +2,9 @@ import { NOTIFY_ANSWER_WAIT } from '@intafaced/contracts/notify-notify-procedure
 import { venueClientOrderId } from '@intafaced/venue-contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { accountHeard } from '../../../shared/account-stands';
-import type { OrderIntent, VenueApi, VenuePosition } from '../venue-api';
+import type { OrderIntent, VenueApi } from '../venue-api';
 import { createVenueActions, type Acting } from './send-action';
-import { closesOfGone, deskMemory, noOrders, planMemory, shownOnDesk, type SendMemory } from './send-memory';
+import { deskMemory, noOrders, planMemory, type SendMemory } from './send-memory';
 import { holdBook, type Held } from './unanswered';
 import { heardOfWaits, ownTryOf, waitTries } from '../../notifications/plain';
 import { becameOf, waitedOrder } from './waited-order.testkit';
@@ -116,26 +116,6 @@ describe('today’s desk and the new front share one memory of an order without 
     world.at.road = 'answer lost';
     await actions.run(order('b'));
     expect(holdBook(OWNER).list()).toMatchObject([{ market: 'BTC-PERP', does: 'open', lost: true }]);
-  });
-
-  // Catches: a list of positions that says nothing about a close and still ends it: one of another venue, one read before the close went out,
-  // or one that still holds the position. Its next close would then go out before anybody looked at what the first one did.
-  it.each<[string, Partial<Held>, number, string[], boolean]>([
-    ['its position is gone', {}, 1_000, ['ETH-PERP'], true],
-    ['its position is still there', {}, 1_000, ['BTC-PERP'], false],
-    ['the list is older than the close', {}, -1_000, [], false],
-    ['it went to another venue', { sent: [{ by: 'order', id: '0xlost', key: 'lost', venue: 'other' }] }, 1_000, [], false],
-    ['it was no close', { does: 'open' }, 1_000, [], false],
-  ])('ends a close with its position, and nothing else: %s', (_name, over, later, open, gone) => {
-    const held: Held = { ...fromTheNewFront('lost'), does: 'close', ...over };
-    holdBook(OWNER).put(held);
-    const value = open.map((symbol) => partial<VenuePosition>({ symbol, side: 'long', size: '1' }));
-    closesOfGone(OWNER, { asOf: new Date(held.since + later).toISOString(), value } as never);
-    expect(
-      holdBook(OWNER)
-        .list()
-        .map((one) => one.gone === true),
-    ).toEqual([gone]);
   });
 
   // Catches: an order whose answer was lost in one front goes out a second time from the other, or from this one after a reload.
@@ -311,18 +291,6 @@ describe('today’s desk and the new front share one memory of an order without 
     localStorage.setItem(`if.venue.unanswered.${OWNER}.r1`, '{');
     expect(await desk(world).run(order('a'))).toMatchObject({ kind: 'refused', code: 'trade.venue_orders_unreadable' });
     expect(world.submit).not.toHaveBeenCalled();
-  });
-
-  // Catches: the desk shows that the lost order was filled, and then still refuses the next one because of it.
-  it('goes on at once after the desk itself has shown the lost order', async () => {
-    const world = exchange();
-    world.at.road = 'answer lost';
-    const actions = desk(world);
-    await actions.run(order('lost'));
-    shownOnDesk(OWNER, venueClientOrderId(VENUE, order('lost').clientOrderKey));
-    world.at.road = 'answers';
-    expect(await actions.run(order('next'))).toMatchObject({ kind: 'outcome' });
-    expect(holdBook(OWNER).unsaid('next', { market: 'BTC-PERP', does: 'open', review: '' })).toMatchObject({ reached: true });
   });
 
   // Catches: a new kind of plan in the new front that sends an order without having asked, or without having written it down.

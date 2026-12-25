@@ -1,6 +1,6 @@
 import { div, mul } from '@intafaced/money-math';
 import { add, compare, dec, SCALE, str, sub, ZERO, type Scaled } from '../../../../data/decimal';
-import type { VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
+import type { VenueOrder, VenuePosition } from '../../venue-api';
 import { guardsNow, stopWorth, type StopWorth } from './exit-figures';
 
 /** What a typed risk comes to in money, or why it has no amount. */
@@ -36,8 +36,6 @@ export interface RiskTotals {
   readonly unknownBecause: { readonly open: Unknown | null; readonly ifStops: Unknown | null; readonly ifTargets: Unknown | null };
   readonly count: number;
 }
-
-const num = (value: string): Scaled => dec(value) ?? ZERO;
 
 function closes(order: VenueOrder, p: VenuePosition): boolean {
   const against = p.side === 'long' ? 'sell' : 'buy';
@@ -189,17 +187,6 @@ export interface RiskFees {
   readonly venueUnread?: boolean;
 }
 
-/** What a stopped trade pays: into it the higher of the two fees, because it can fill either way, and out of it at market. */
-export function riskFees(
-  market: Pick<VenueMarket, 'makerFeeBps' | 'takerFeeBps'>,
-  builderBps: string | null,
-): Omit<RiskFees, 'venueUnread'> {
-  const maker = market.makerFeeBps.known ? market.makerFeeBps.value : null;
-  const taker = market.takerFeeBps.known ? market.takerFeeBps.value : null;
-  const higher = maker === null || taker === null ? null : num(maker) > num(taker) ? maker : taker;
-  return { venueInBps: higher, venueOutBps: taker, builderBps };
-}
-
 const BPS = SCALE * 10_000n;
 
 const feeAt = (price: Scaled, bps: Scaled): Scaled => div(mul(price, bps, 'ceil'), BPS, 'ceil');
@@ -216,14 +203,6 @@ function lossPerUnit(entry: Scaled, stop: Scaled, long: boolean, fees: RiskFees)
   if (venueIn === null || venueOut === null || builder === null) return null;
   const distance = long ? sub(entry, stop) : sub(stop, entry);
   return add(add(distance, feeAt(entry, add(venueIn, builder))), feeAt(stop, add(venueOut, builder)));
-}
-
-/** What this size loses at the stop when it fills at this entry, rounded up. Null when a part of it isn't known. */
-export function lossAtStop(input: { size: string; entry: string; stop: string; side: 'buy' | 'sell'; fees: RiskFees }): string | null {
-  const [size, entry, stop] = [dec(input.size), dec(input.entry), dec(input.stop)];
-  if (size === null || entry === null || stop === null) return null;
-  const perUnit = lossPerUnit(entry, stop, input.side === 'buy', input.fees);
-  return perUnit === null || perUnit <= ZERO ? null : str(mul(size, perUnit, 'ceil'));
 }
 
 export function sizeFromRisk(input: {

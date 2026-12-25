@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ProtectionView, VenueFill, VenueOrder, VenuePosition } from '../../venue-api';
+import { lateStop } from './exit-figures';
 import { liquidationDistance, nearLiquidation, stopOf, urgencyOf } from './position-urgency';
 
 const long = (over: Partial<VenuePosition> = {}) =>
@@ -67,6 +68,14 @@ describe('what a position still needs', () => {
     expect(urgencyOf(read(stopOrder('49', '2')), false)).toBe(urgencyOf({ kind: 'none' }, false));
     const unread = long({ liquidationPrice: { known: false } });
     expect(stopOf(unread, { resting: [stopOrder('49', '2')], protections: [], fills: opened })).toMatchObject({ late: null, part: null });
+  });
+
+  // Catches: a short's stop judged as if it were a long's.
+  it('knows a stop that liquidation comes before, for a long and mirrored for a short', () => {
+    const late = (side: 'long' | 'short', liquidation: string, price: string) =>
+      lateStop({ side, liquidationPrice: { known: true, value: liquidation } }, price);
+    expect([late('long', '54087', '54000'), late('long', '54087', '55000')]).toEqual([true, false]);
+    expect([late('short', '64000', '64100'), late('short', '64000', '63000')]).toEqual([true, false]);
   });
 
   // Catches: "No stop" shown while the venue's orders are still being read; an unread list and an empty one differ only in null, which every type here allows.
