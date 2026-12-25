@@ -365,13 +365,13 @@ export function usePlan(m: Market) {
   const order = { market: m.id, kind, ...(kind === 'limit' ? { price: ref } : {}) };
   const requested: Size =
     unit === 'percent' ? { in: 'free', amount: invalid ? '0' : div(sizeValue, '100', 'floor') } : { in: unit, amount: sizeValue };
+  const margin = { leverage: lev, ...(m.kind === 'perp' && mode ? { marginMode: mode } : {}) };
   const opens = (size: Size): Draft => ({
     ...order,
     do: 'open',
     side,
     size,
-    leverage: lev,
-    ...(m.kind === 'perp' && mode ? { marginMode: mode } : {}),
+    ...margin,
     ...(when != null ? { when } : kind === 'limit' ? { lasts: lasts === 'time' ? { until } : lasts } : {}),
     stop: protect ? stopValue : 'none',
     target: targetValue || 'none',
@@ -387,7 +387,7 @@ export function usePlan(m: Market) {
           from,
           to,
           count,
-          leverage: lev,
+          ...margin,
           lasts: lasts === 'maker only' ? 'maker only' : 'rests',
           stop: protect ? stopValue : 'none',
           target: targetValue || 'none',

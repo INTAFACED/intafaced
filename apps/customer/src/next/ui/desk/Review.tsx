@@ -163,7 +163,7 @@ function Details({ sealed }: { sealed: Reviewed }) {
       {d.do === 'ladder' && (
         <>
           <Pair name="Limit orders">
-            {d.count} {d.leverage && d.leverage + '×'}
+            {d.count} {d.leverage && d.leverage + '×'} {d.marginMode}
           </Pair>
           <Pair name="Fill">{d.lasts === 'maker only' ? 'Post only' : 'Until cancelled'}</Pair>
         </>
@@ -214,7 +214,7 @@ function Confirm({
   /** Where it is, while it is on its way. */
   says: (now: number) => string;
   sealed: Reviewed;
-  send: () => void;
+  send: (onStart: () => void) => void;
   busy: boolean;
   /** Asks for the same order with another stop. */ instead: (change: Exits) => void;
   turning: boolean;
@@ -305,9 +305,8 @@ function Confirm({
   const [holding, arm] = useState(!!hold && !hold.signal.aborted);
   /** As wide as it was when it was pressed: "Sending…" is shorter, and what stands around it would move. */
   const wide = useRef(0);
-  const press = () => {
+  const keepWidth = () => {
     wide.current = go.current?.offsetWidth ?? 0;
-    send();
   };
   const eligible =
     hold &&
@@ -324,7 +323,7 @@ function Confirm({
       hold.share,
     );
   // `send` is new at every draw and must never send again by itself.
-  const confirm = useEffectEvent(() => press());
+  const confirm = useEffectEvent(() => send(keepWidth));
   useEffect(() => {
     if (!hold || !holding) return;
     const stop = () => arm(false);
@@ -668,7 +667,7 @@ function Confirm({
           onKeyDown={(e) => {
             if (e.repeat) e.preventDefault();
           }}
-          onClick={press}
+          onClick={() => send(keepWidth)}
           style={busy ? { minWidth: wide.current } : undefined}
         >
           {busy ? (
@@ -1465,7 +1464,7 @@ export function Review({
     result(null);
     refresh();
   }
-  async function send() {
+  async function send(onStart: () => void) {
     if (!sealed || 'refused' in sealed || lock.current || out || turning) return;
     const read = was.current && Date.now() < was.current.until ? was.current.is : sealed;
     if (Date.now() >= read.until) return;
@@ -1486,7 +1485,9 @@ export function Review({
         return;
       }
     }
+    // Two clicks can arrive before React disables the button. Only the first starts the press.
     lock.current = true;
+    onStart();
     setSealed(read);
     refuse(null);
     sentAt.current = Date.now();
