@@ -325,7 +325,8 @@ export class Liquid {
     if (this.raf === -1) return;
     this.raf = 0;
     if (document.hidden) return;
-    const dt = Math.min(80, now - this.last);
+    const elapsed = now - this.last;
+    const dt = Math.min(80, elapsed);
     this.last = now;
     const moving = this.measure(),
       f = this.finger,
@@ -333,7 +334,8 @@ export class Liquid {
     if (lit) f.on += (f.want - f.on) * (1 - Math.exp(-dt / (f.want ? 70 : 210)));
     else f.on = f.want;
     const want = now < this.awake && !this.held && !this.calm && !this.fixed && !this.soft ? 1 : 0;
-    this.speed += (want - this.speed) * (1 - Math.exp(-dt / 700));
+    // A slow frame cannot jump the glass forward. Time behind the sheet still counts toward coming to rest.
+    this.speed += (want - this.speed) * (1 - Math.exp(-(this.held ? elapsed : dt) / 700));
     if (!want && this.speed < 0.02) this.speed = 0;
     // It is slow: from one picture to the next a fold moves less than half a px, so fifteen a second are enough. Only a pane or a light that moves needs every one.
     let flow = false;
