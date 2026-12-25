@@ -4,10 +4,10 @@ import { sleep } from '@intafaced/contracts/sleep';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Draft, Hold, Known, Live, Outcome, Plug, Position, Refused, Reviewed } from '../../plug';
+import type { Draft, Hold, Known, Live, Order, Outcome, Plug, Position, Refused, Reviewed } from '../../plug';
 import { still } from '../../base/known';
 import { Engine, Shell } from './core';
-import { Review } from './Review';
+import { Edit, Review } from './Review';
 
 vi.mock('./parts/Exposure', () => ({ Exposure: () => null }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -359,4 +359,47 @@ test('a stop that was read and is gone is said at once', async () => {
   await press();
   await pass(500);
   expect(document.querySelector('.receipt')?.textContent).toMatch(/no stop/i);
+});
+
+// Catches: editing just the size on the desk also putting back a price changed while the drawer was open.
+test('the desk checks the displayed order again at the press and only changes the edited field', async () => {
+  const item: Order = {
+    id: 'a',
+    market: 'BTC-PERP',
+    side: 'buy',
+    kind: 'limit',
+    price: '50000',
+    trigger: null,
+    size: '2',
+    filled: '0',
+    closesOnly: false,
+    at: 1,
+  };
+  let orders = live([item]).read();
+  const review = vi.fn(),
+    tell = vi.fn();
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={{ ...plug, orders: { ...live([]), read: () => orders } }}>
+        <Shell.Provider value={{ review, tell, popup: () => {}, market: item.market } as never}>
+          <Edit item={item} />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  const field = document.querySelector<HTMLInputElement>('[data-label="Size"] input')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, '1');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  orders = live([{ ...item, price: '51000' }]).read();
+  await press();
+  expect(review).not.toHaveBeenCalled();
+  expect(tell).toHaveBeenCalledWith(expect.stringContaining('changed'));
+  orders = live([item], 'old').read();
+  await press();
+  expect(review).not.toHaveBeenCalled();
+  orders = live([{ ...item, filled: '0.25' }]).read();
+  await press();
+  expect(review.mock.calls).toEqual([[{ do: 'change order', orderId: 'a', size: '1' }]]);
 });

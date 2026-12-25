@@ -206,6 +206,11 @@ it('says what was asked for, how much of it filled, and what became of the rest'
     at: Date.parse(at(4)),
     ...one,
   });
+  // Catches: an unverified reduction listed as a trade or as zero while the fills are missing.
+  const reduced = order('reduced', { filled: { remaining: '0.7' } });
+  expect(recordsOf([], [openOf(reduced)], wholeOf)).toEqual([]);
+  const cut = order('0xhalf', { size: '2', filled: { remaining: '0.7' } });
+  expect(recordsOf(fills.slice(1, 3), [openOf(cut)], wholeOf)).toMatchObject([{ size: '1', remaining: '0.7' }]);
   const half = order('0xhalf', { size: '1.5', filled: '1' });
   const [rests] = recordsOf(fills.slice(0, 3), [openOf(half)], wholeOf);
   expect(rests).toMatchObject({ state: 'waits', size: '1', asked: { size: '1.5', price: '59.8', at: Date.parse(at(4)) } });

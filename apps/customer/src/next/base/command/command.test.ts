@@ -1,4 +1,5 @@
 /** What Enter opens is what was typed, never what the line before it meant. */
+import { askTrades } from './copied.ts';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Account, Draft, Live, Market, MarketId, Order, Plug, Position, Quote, Size } from '../../plug.ts';
 import type { Copied, CopyNow, Found } from '../../plug/copy.ts';
@@ -305,6 +306,22 @@ it('offers the yes to a reading only under the address it was sent for', async (
   expect(titles()).toContain('Copy it in place of your account');
 });
 
+function withWallet(wallet: string) {
+  const ways = [
+    { id: 'key', kind: 'passkey', words: 'Passkey', added: null, for: ['sign in'] },
+    { id: `wallet:${wallet}`, kind: 'wallet', words: '0x8888…8888', added: null, for: ['sign in'] },
+  ] as const;
+  const unread: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
+  return partial<NonNullable<Plug['person']>>({
+    me: unread,
+    standing: unread,
+    devices: unread,
+    security: live(
+      partial<Security>({ ways, lock: { on: false, until: null }, idle: { seconds: null, range: { from: 5, to: 60 } }, open: [] }),
+    ),
+  });
+}
+
 // Catches: somebody who signs in with a wallet of their own having to paste its address, and a line that asks for a yes that it never takes.
 it('offers the trades of the wallet somebody signs in with', async () => {
   const wallet = `0x${'8'.repeat(40)}`;
@@ -314,19 +331,7 @@ it('offers the trades of the wallet somebody signs in with', async () => {
     async (): Promise<CopyNow> => (now = { at: 'read', found, asks: 'You have already traded here.', refused: null, made: null }),
   );
   const done = vi.fn(async (): Promise<CopyNow> => ({ at: 'none' }));
-  const ways = [
-    { id: 'key', kind: 'passkey', words: 'Passkey', added: null, for: ['sign in'] },
-    { id: `wallet:${wallet}`, kind: 'wallet', words: '0x8888…8888', added: null, for: ['sign in'] },
-  ] as const;
-  const unread: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
-  const person = partial<NonNullable<Plug['person']>>({
-    me: unread,
-    standing: unread,
-    devices: unread,
-    security: live(
-      partial<Security>({ ways, lock: { on: false, until: null }, idle: { seconds: null, range: { from: 5, to: 60 } }, open: [] }),
-    ),
-  });
+  const person = withWallet(wallet);
   const copy = partial<NonNullable<Plug['copy']>>({
     now: { read: () => ({ is: 'known', value: now, at: 0 }), watch: () => () => undefined },
     read,
@@ -593,4 +598,101 @@ it('describes every Size unit honestly, including free-margin orders', () => {
   expect(close(btcSpot.id, '0.5')).toBe('Sell half of your BTC');
   expect(close(btcSpot.id, '1')).toBe('Sell all of your BTC');
   expect(close(btcPerp.id, '0.5')).toBe('Close half of BTC');
+});
+
+// Catches: pressing Esc while an async command (`working: true`) is in flight fails to bump `turn` and clears `working`,
+// so reopening ⌘K before the first call settles lets the stale result hijack the reopened box or clear `working` for a new call.
+it('closing ⌘K while working invalidates the turn so reopening does not get hijacked or lose working state (project-state#5683)', async () => {
+  const addrA = `0x${'a'.repeat(40)}`;
+  const addrB = `0x${'b'.repeat(40)}`;
+  const resolvers: Array<(value: CopyNow) => void> = [];
+  const read = vi.fn(
+    () =>
+      new Promise<CopyNow>((resolve) => {
+        resolvers.push(resolve);
+      }),
+  );
+  const told = vi.fn();
+  const copy = partial<NonNullable<Plug['copy']>>({ now: live<CopyNow>({ at: 'none' }), read });
+  const box = new Command(partial<Plug>({ ...plug, copy }), { here: () => null, open: () => undefined, told });
+
+  // 1) Start async work A, press Esc (back) while pending, then reopen ⌘K and type something else.
+  box.open();
+  box.type(addrA);
+  box.run(box.read().rows.find((one) => one.title === 'Copy its trades into your account'));
+  expect(box.read().working).toBe(true);
+  box.back();
+  expect(box.read().open).toBe(false);
+
+  box.open();
+  box.type('ethereum');
+  expect(box.read().text).toBe('ethereum');
+  resolvers.shift()!({ at: 'failed', why: 'nothing there', words: 'Stale A failed.', others: [], made: null });
+  // Stale result A must go to host.told instead of mutating the reopened box's hint/state.
+  await vi.waitFor(() => expect(told).toHaveBeenCalledWith('Stale A failed.', false));
+  expect(box.read().hint).toBeNull();
+  expect(box.read().text).toBe('ethereum');
+
+  // 2) Start work A, press Esc, reopen and start work B; when A resolves, B must still show working: true.
+  box.close();
+  box.open();
+  box.type(addrA);
+  box.run(box.read().rows.find((one) => one.title === 'Copy its trades into your account'));
+  expect(box.read().working).toBe(true);
+  box.back();
+
+  box.open();
+  box.type(addrB);
+  box.run(box.read().rows.find((one) => one.title === 'Copy its trades into your account'));
+  expect(box.read().working).toBe(true);
+  expect(resolvers).toHaveLength(2);
+
+  // Resolve A while B is still pending: B's working flag must stay true!
+  resolvers.shift()!({ at: 'failed', why: 'nothing there', words: 'Stale A2.', others: [], made: null });
+  await vi.waitFor(() => expect(told).toHaveBeenCalledWith('Stale A2.', false));
+  expect(box.read().working).toBe(true);
+
+  // Resolve B: now working clears and B's hint appears in the open box.
+  resolvers.shift()!({ at: 'failed', why: 'nothing there', words: 'B finished.', others: [], made: null });
+  await vi.waitFor(() => expect(box.read().hint).toBe('B finished.'));
+  expect(box.read().working).toBe(false);
+});
+
+// Catches: Enter on an earlier copy question taking a new reading under exactly the same words.
+it.each(['typed', 'saved'])('a %s address needs a new press when another reading arrived', async (way) => {
+  const address = `0x${'8'.repeat(40)}`;
+  let now: CopyNow = { at: 'none' },
+    revision = 0;
+  const take = vi.fn(async (): Promise<CopyNow> => ({ at: 'none' }));
+  const copy = partial<NonNullable<Plug['copy']>>({
+    now: { ...live(now), read: () => ({ is: 'known', value: now, at: 0 }) },
+    read: async () =>
+      (now = {
+        at: 'read',
+        revision: ++revision,
+        found: partial<Found>({ address, at: 1 }),
+        asks: 'You have traded here.',
+        made: null,
+        refused: null,
+      }),
+    copy: take,
+  });
+  const person = withWallet(address);
+  const read = async () => {
+    const start = askTrades(copy);
+    if (start.to !== 'ask') throw new Error('missing question');
+    const work = start.ask.done({ address });
+    if (!('to' in work) || work.to !== 'work') throw new Error('missing read');
+    await work.run();
+  };
+  await read();
+  const box = new Command({ ...plug, copy, person }, { here: () => null, open: () => undefined, owns: true });
+  box.open();
+  box.type(way === 'typed' ? address : 'use the trades of');
+  const shown = box.read().rows.find((r) => r.title.includes('in place of your account'))!;
+  expect(shown).toBeDefined();
+  await read();
+  box.run(shown);
+  expect(take).not.toHaveBeenCalled();
+  expect(box.read().hint).toContain('just changed');
 });
