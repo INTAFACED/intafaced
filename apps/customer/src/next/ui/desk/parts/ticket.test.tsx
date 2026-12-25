@@ -2,10 +2,12 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { NOT_YET } from '../../../base/known';
 import type { Account, Draft, Known, Live, Market, Order, Plug, Position, Preview, Quote, Who } from '../../../plug';
 import { Engine, Shell } from '../core';
 import { TicketLink } from '../Link';
 import { Ticket } from './Ticket';
+import { ticket as LinkedTicket } from './Views';
 
 // What stands beside the order: none of it is a figure of the order.
 vi.mock('./Levels', () => ({ AtLevels: () => null, Profile: () => null }));
@@ -67,6 +69,25 @@ beforeEach(() => {
   root = createRoot(document.getElementById('root')!);
 });
 afterEach(() => act(async () => root.unmount()));
+
+// Catches: the desk rules out the name in an address before prices arrive (#17481).
+test('a linked ticket waits for quotes before calling the market unavailable', () => {
+  const markets = live([market]);
+  const read = (quotes: Plug['quotes']) => {
+    act(() =>
+      root.render(
+        <Engine.Provider value={partial<Plug>({ markets, quotes })}>
+          <LinkedTicket id="ticket" market="bitcoin" show={vi.fn()} w={300} h={500} chosen={{}} choose={vi.fn()} />
+        </Engine.Provider>,
+      ),
+    );
+    return document.getElementById('root')!.textContent;
+  };
+  const pending = read(NOT_YET);
+  expect(pending).toMatch(/^Loading/);
+  expect(pending).not.toContain('Market unavailable');
+  expect(read(live({ [market.id]: quote }))).toBe('Market unavailable');
+});
 
 async function showTicket(positions: Position[] = [], orders: Order[] = [], next?: Who['next']) {
   const plug = partial<Plug>({
