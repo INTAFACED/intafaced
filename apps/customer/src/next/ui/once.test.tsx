@@ -3,7 +3,7 @@
 import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Draft, Live, Market, Plug, Quote, Who } from '../plug.ts';
+import type { Draft, Live, Market, Plug, Position, Quote, Who } from '../plug.ts';
 import type { Asset } from '../plug/markets.ts';
 import type { Money, MoneyDraft, SaleAsk } from '../plug/money.ts';
 import type { SharedTrade } from '../plug/shared.ts';
@@ -16,6 +16,9 @@ import { useTaken } from './columns/taken.ts';
 import { Review as MacMoney } from './glass/money-form.tsx';
 import { Review as MacOrder, ReviewSale as MacSale } from './glass/stage-sure.tsx';
 import { PhoneSure, PhoneSureMoney, PhoneSureSell } from './phone/sure.tsx';
+import { TradeForm as MacTrade } from './glass/stage-forms.tsx';
+import { TradeForm as PhoneTrade } from './phone/forms.tsx';
+import { Opens } from './phone/opens.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T,
@@ -198,6 +201,136 @@ const hold = async () => {
     await hand(on, 'pointerup');
   } else await act(async () => (on.click(), on.click()));
 };
+
+// A reduction must reach review as a close. The order engine refuses an opposite open, even with closesOnly.
+function trading(held: 'short' | 'long', price = '', tiny = false) {
+  const market = 'ETH-PERP',
+    position = partial<Position>({
+      market,
+      side: held,
+      size: tiny ? '0.01' : '2',
+      entry: '59',
+      mark: tiny ? '60000' : '60',
+      value: tiny ? '600' : '120',
+      leverage: '5',
+      guardsRead: 'known',
+      guards: [],
+      stop: null,
+      target: null,
+    }),
+    quote = live(partial<Quote>({ mark: '60', bid: '60', ask: '60' })),
+    checked: Draft[] = [],
+    source: Plug = {
+      ...plug,
+      markets: live([
+        partial<Market>({
+          id: market,
+          base: 'ETH',
+          quote: 'USDC',
+          kind: 'perp',
+          priceStep: () => '0.01',
+          sizeStep: tiny ? '0.00001' : '0.01',
+          maxLeverage: 10,
+        }),
+      ]),
+      positions: live([position]),
+      candles: () => ({ ...live([]), older: async () => false }),
+      account: live({ ...free, openProfit: '0', withdrawable: '1000' }),
+      quote: () => quote,
+      preview: () => ({ ...order, value: '59.95', price: price || '60' }) as never,
+      review: async (draft) => {
+        checked.push(draft);
+        return review({ draft, preview: order }) as never;
+      },
+    };
+
+  const page = { k: 'trade', id: 'ETH', market, side: held === 'long' ? 'short' : 'long', ...(price ? { at: price } : {}) } as const;
+  const click = (label: string) =>
+    act(async () => [...box.querySelectorAll('button')].find((b) => b.textContent!.startsWith(label))!.click());
+  const show = (phone: boolean, amount: string, extra: Partial<Plug> = {}, risk?: string) =>
+    act(async () =>
+      root.render(
+        inHouse(
+          phone ? (
+            <Opens.Provider
+              value={(p) => {
+                if (p?.k === 'sure') checked.push(p.draft);
+              }}
+            >
+              <PhoneTrade at={0} page={{ ...page, amount, ...(risk ? { risk } : {}) }} />
+            </Opens.Provider>
+          ) : (
+            <MacTrade {...page} amount={amount} />
+          ),
+          { ...source, ...extra },
+        ),
+      ),
+    );
+  return { click, show, checked, position, market };
+}
+
+for (const phone of [false, true]) {
+  const where = phone ? 'phone' : 'Mac';
+  test.each([
+    ['short', 'Half', '', '', '0.5'],
+    ['long', 'Quarter', '', '70.01', '0.25'],
+    ['short', '', '55', '55', '0.5'],
+    ['long', '', '126', '70', '0.9'],
+    ['short', '', '120', '', '1'],
+    ['short', '', '599.99999999999999', '', '0.999'],
+  ] as const)(`${where} reduces a %s by %s%s at %s`, async (held, choice, amount, price, share) => {
+    const { click, show, checked, market } = trading(held, price, share === '0.999');
+    await show(phone, amount);
+    if (choice) {
+      await click(choice);
+      if (!phone) expect(box.querySelector<HTMLInputElement>('[data-main]')!.value).toBe('59.95');
+    }
+    await click('Review');
+    await pass(200);
+    expect(checked).toEqual([{ do: 'close', market, share, ...(price ? { kind: 'limit', price } : { kind: 'market' }) }]);
+    expect(sent).toEqual([]);
+  });
+  test(`${where} keeps a close on an older read and never converts a picked share into a new trade`, async () => {
+    const { show, click, position, checked } = trading('long');
+    await show(phone, '');
+    await click('Half');
+    const was = { is: 'old', value: [position], at: 100000 } as const;
+    await show(phone, '', { positions: { read: () => was, watch: () => () => {} } });
+    expect(box.textContent).toContain('you had a long');
+    expect([...box.querySelectorAll('button')].find((b) => b.textContent === 'Half')!.getAttribute('aria-pressed')).toBe('true');
+    await show(phone, '', { positions: live([]) });
+    expect(box.querySelector<HTMLInputElement>('input')!.value).toBe('');
+    if (phone) await click('Review');
+    else expect(box.textContent).toContain('Type how much');
+    expect(checked).toEqual([]);
+  });
+  test(`${where} cannot offer a flip above the whole trade`, async () => {
+    const { show, click, checked } = trading('short', '55');
+    await show(phone, '110.01');
+    expect(box.textContent).toContain('close your short first');
+    await click('Review');
+    expect(checked).toEqual([]);
+  });
+  test(`${where} can still open the wallet before any trade is read`, async () => {
+    const { show, click, checked } = trading('long');
+    const start = vi.fn(async () => {});
+    const next = { words: 'Open your wallet', start };
+    const waiting = { is: 'unknown', why: 'Connect a wallet to see it.' } as const;
+    await show(phone, '100', {
+      positions: { read: () => waiting, watch: () => () => {} },
+      preview: () => ({ ...order, problems: [{ weight: 'stops', field: 'account', words: 'Open it first', next }] }) as never,
+    });
+    await click(next.words);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(checked).toEqual([]);
+  });
+}
+test('a loss on the phone is not a request to close that many dollars', async () => {
+  const { show, click, checked } = trading('short');
+  await show(true, '', {}, '60');
+  await click('Review');
+  expect(checked).toEqual([]);
+});
 
 // Catches: the next permission on the account offered as the way to fix an order below the minimum.
 test.each(PAGES)('%s: only the refusal that needs permission offers it', async (_, page) => {
