@@ -4,7 +4,7 @@ import type { Danger, Live, Plug, Position } from '../../plug.ts';
 import { costOf } from './kit.tsx';
 import { hear } from './left.ts';
 import { closesWhat, guarded } from './sure.tsx';
-import { needs, received } from './trail.ts';
+import { needs, received, pressOf } from './trail.ts';
 
 // Catches: "Hold to set the target" and "Your target stands" for a target that was taken away.
 it('never says of a stop or a target that was taken away that it stands', () => {
@@ -117,4 +117,7 @@ it('Home omits just the repair its main sentence already names', () => {
     ['Set a stop', 'exit'],
     ['Cover it', 'sure'],
   ]);
+  // Catches: "Cover it" on Home that only opens the coin, where the same button waits for a second press (seen on the beta).
+  const ready = { id: 'x', market: 'BTC-PERP', words: '', cost: null, page: { k: 'sure', draft: risk('BTC-PERP').fix! } } as const;
+  expect([pressOf(plug, { ...ready, act: 'Cover it' }).k, pressOf(plug, { ...ready, act: 'Look at it' }).k]).toEqual(['sure', 'coin']);
 });
