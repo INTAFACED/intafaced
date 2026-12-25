@@ -1,8 +1,7 @@
 import { requireModulePage } from '@/lib/module-page-guard';
-import { readQueueQuery } from '@/lib/support/queue-query';
 import { SupportDeskPage } from './desk-page';
 
-export default async function SupportPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+export default async function SupportPage() {
   requireModulePage('support');
-  return <SupportDeskPage query={readQueueQuery(await searchParams)} />;
+  return <SupportDeskPage />;
 }
