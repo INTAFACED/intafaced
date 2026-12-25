@@ -1,6 +1,13 @@
 import { expect, it } from 'vitest';
 import { add, mul, sub } from '../../base/dec';
-import type { ReplayFrame, ReplayFutureOutcome, ReplayPosition, ReplayRunResult, ReplayScenarioPublic } from '../../plug/replay';
+import type {
+  ReplayFrame,
+  ReplayFutureOutcome,
+  ReplayPosition,
+  ReplayRunResult,
+  ReplayScenarioPublic,
+  ReplayStepMarks,
+} from '../../plug/replay';
 import { cents, displayedChange, fillTotals, marketRows, receiptView, stepBreakdown, visibleStepMarkets } from './receipt';
 
 // A one-cent chart mismatch and a one-cent public rebate mismatch both appeared on the recorded walkthrough.
@@ -198,7 +205,7 @@ it('reconciles every race step across visible markets, hidden rollup, fees and r
 
   const framesA: ReplayFrame[] = [];
   const framesB: ReplayFrame[] = [];
-  const stepMarks: ReplayRunResult['stepMarks'] = [];
+  const stepMarks: ReplayStepMarks[] = [];
 
   // Close all positions at step 0 in future B at closePx with fees
   let realisedB = '0';

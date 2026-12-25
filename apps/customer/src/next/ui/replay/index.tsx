@@ -48,6 +48,9 @@ export function ReplayRoom({
   const copyState = useLive(plug.copy?.now ?? NO_COPY);
   const walletsState = useLive(plug.person?.wallets ?? NO_WALLETS);
   const books = 'value' in booksState ? booksState.value : EMPTY_BOOKS;
+  const booksRef = useRef(books);
+  booksRef.current = books;
+  const hasBooks = books.length > 0;
 
   const accountTarget = useMemo<{ readonly kind: 'copied' | 'read' | 'own' | 'borrowed'; readonly address: string | null } | null>(() => {
     if ('value' in copyState) {
@@ -60,6 +63,7 @@ export function ReplayRoom({
     }
     return null;
   }, [copyState, walletsState]);
+  const targetKey = accountTarget ? `${accountTarget.kind}:${accountTarget.address ?? ''}` : 'none';
   const targetRef = useRef(accountTarget);
   targetRef.current = accountTarget;
 
@@ -77,7 +81,9 @@ export function ReplayRoom({
   const [infoOpen, setInfoOpen] = useState<boolean>(false);
   const [addressDraft, setAddressDraft] = useState<string>('');
   const selectedByVisitor = useRef(false);
-  const autoLoaded = useRef(false);
+  const loadedTargetKey = useRef<string | null>(null);
+  const prevTargetKey = useRef<string>(targetKey);
+  const requestGen = useRef(0);
   const sending = useRef(false);
 
   // Close "What is estimated" disclosure sheet on Escape
@@ -96,12 +102,14 @@ export function ReplayRoom({
   const loadScenario = useCallback(
     async (scenarioId: string) => {
       if (!replay || sending.current || lookingUp) return;
+      const gen = ++requestGen.current;
       selectedByVisitor.current = true;
       setLoading(true);
       setError('');
       setResult(null);
       setInfoOpen(false);
       const res = await replay.scenario(scenarioId);
+      if (requestGen.current !== gen) return;
       setLoading(false);
       if (!res.ok) {
         setError(res.words);
@@ -122,6 +130,7 @@ export function ReplayRoom({
         setAddrWarn('Use only a public 0x address (42 characters). Never paste a private key or recovery words.');
         return;
       }
+      const gen = ++requestGen.current;
       setAddrWarn('');
       setError('');
       selectedByVisitor.current = true;
@@ -131,6 +140,7 @@ export function ReplayRoom({
       setLoading(false);
       setLookingUp(true);
       const res = await replay.fromAddress({ address: trimmed });
+      if (requestGen.current !== gen) return;
       setLookingUp(false);
       if (!res.ok) {
         setError(res.words);
@@ -152,10 +162,24 @@ export function ReplayRoom({
   );
 
   // Never show a sample first when the person's own, read, or copied account exists.
+  // Keyed by targetKey so switching accounts on Home (including phone <Activity>) clears the previous replay cleanly.
   useEffect(() => {
-    if (autoLoaded.current || selectedByVisitor.current) return;
+    if (prevTargetKey.current !== targetKey) {
+      prevTargetKey.current = targetKey;
+      loadedTargetKey.current = null;
+      selectedByVisitor.current = false;
+      requestGen.current += 1;
+      setScenario(null);
+      setResult(null);
+      setLastDecision(null);
+      setOwnAccount(false);
+      setError('');
+      setInfoOpen(false);
+    }
+
+    if (loadedTargetKey.current === targetKey || selectedByVisitor.current) return;
     if (!replay) {
-      autoLoaded.current = true;
+      loadedTargetKey.current = targetKey;
       setLoading(false);
       setError('Ten-minute replay is unavailable right now.');
       return;
@@ -165,14 +189,21 @@ export function ReplayRoom({
     } catch {
       // storage unavailable
     }
+
     let alive = true;
+    const gen = ++requestGen.current;
+    setLoading(true);
     void (async () => {
       const list = await replay.scenarios();
-      if (!alive) return;
+      if (!alive || requestGen.current !== gen) return;
       if (list.ok) setSummaries(list.value);
-      if (selectedByVisitor.current) return;
+      if (selectedByVisitor.current) {
+        setLoading(false);
+        return;
+      }
 
       if (!list.ok) {
+        loadedTargetKey.current = targetKey;
         setLoading(false);
         setError(list.words);
         return;
@@ -180,10 +211,10 @@ export function ReplayRoom({
 
       const target = targetRef.current;
       if (target?.address) {
-        autoLoaded.current = true;
         setLookingUp(true);
         const from = await replay.fromAddress({ address: target.address });
-        if (!alive || selectedByVisitor.current) return;
+        if (!alive || requestGen.current !== gen || selectedByVisitor.current) return;
+        loadedTargetKey.current = targetKey;
         setLookingUp(false);
         setLoading(false);
         if (!from.ok) {
@@ -200,14 +231,15 @@ export function ReplayRoom({
         return;
       }
 
-      if (target?.kind === 'borrowed' && books.length > 0) {
-        autoLoaded.current = true;
+      const currentBooks = booksRef.current;
+      if (target?.kind === 'borrowed' && currentBooks.length > 0) {
         setLookingUp(true);
         let lastWords = 'This account does not have a complete ten-minute window to replay right now.';
-        for (const book of books.slice(0, 3)) {
+        for (const book of currentBooks.slice(0, 3)) {
           const from = await replay.fromAddress({ book: book.id });
-          if (!alive || selectedByVisitor.current) return;
+          if (!alive || requestGen.current !== gen || selectedByVisitor.current) return;
           if (from.ok && from.value.ok) {
+            loadedTargetKey.current = targetKey;
             setLookingUp(false);
             setLoading(false);
             setOwnAccount(false);
@@ -218,6 +250,7 @@ export function ReplayRoom({
           if (!from.ok) lastWords = from.words;
           else if (!from.value.ok) lastWords = from.value.words;
         }
+        loadedTargetKey.current = targetKey;
         setLookingUp(false);
         setLoading(false);
         setError(lastWords);
@@ -225,13 +258,16 @@ export function ReplayRoom({
       }
 
       // No own, read, or copied account: wait for a public address or recorded pick (no unsolicited sample flash when they came to paste).
-      if (target?.kind !== 'borrowed') autoLoaded.current = true;
+      if (target?.kind !== 'borrowed') loadedTargetKey.current = targetKey;
       setLoading(false);
     })();
     return () => {
       alive = false;
+      requestGen.current += 1;
+      setLookingUp(false);
+      setLoading(false);
     };
-  }, [replay, books]);
+  }, [replay, targetKey, hasBooks]);
 
   const runDecision = useCallback(
     async (decisionB: ReplayDecision, decisionA: ReplayDecision = null) => {
