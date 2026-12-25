@@ -2,7 +2,7 @@
 import { dateWords } from '../columns/locale.ts';
 import { memo, useCallback, useEffect, useRef, type JSX } from 'react';
 import { fromPixel, toPixel } from '../../base/dec.ts';
-import { highestFirst } from '../../base/distance.ts';
+import { highestFirst, namesOf } from '../../base/distance.ts';
 import type { Candle, Dec, Market, MarketId } from '../../plug.ts';
 import { WAY, hearCandles, steps, together, words, type Mark, type Span } from '../columns/chart.tsx';
 import { day, hour, usePlug } from '../columns/kit.tsx';
@@ -244,6 +244,11 @@ export const PhoneCandles = memo(function PhoneCandles({
       }
       return keep(best);
     };
+    // Orders that lie closer than a name is high share one name; one outside the picture has its own beside its price.
+    const inside = namesOf(
+      tags.map((q) => (q.out ? { ...q, word: '' } : q)),
+      19,
+    );
     // First every line, then every word, so that no line runs through a word.
     tags.forEach((q, i) => {
       if (q.out) return;
@@ -302,10 +307,11 @@ export const PhoneCandles = memo(function PhoneCandles({
         g.lineTo(c + 3, Y + 2.5);
         g.stroke();
       }
-      if (q.word) {
+      const name = q.out ? q.word : inside.get(i);
+      if (name) {
         g.fillStyle = q.color;
         g.font = '540 11px Glass, sans-serif';
-        const s = `${q.out}${q.word}`,
+        const s = `${q.out}${name}`,
           ww = g.measureText(s).width;
         if (q.out) {
           if (grip && seen.grip) seen.grip.left = X - 12 - ww;
