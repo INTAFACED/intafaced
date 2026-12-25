@@ -1,4 +1,6 @@
 /** Shared helpers for what comes next, what everything is made of, and what happened. */
+import { coinAtStops } from '../../base/if-moved.ts';
+import { stopRisk } from '../../base/held.ts';
 import { coverOf, shareCovered } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { alertStateLabel } from '../../base/alerts.ts';
@@ -7,11 +9,11 @@ import type { Gap, Move } from '../../plug/money.ts';
 import { listed } from './cents.ts';
 import { numberWords } from './locale.ts';
 import { memo, type JSX } from 'react';
-import { add, apportion, cmp, isZero, mul, sub, toPixel } from '../../base/dec.ts';
+import { add, apportion, cmp, isZero, mul, toPixel } from '../../base/dec.ts';
 import { countedIn, inCents, placesRead, pricesRead } from '../../base/total.ts';
 import { still } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
-import type { Dec, Holding, Live, MarketId, Owned, Plug, Position } from '../../plug.ts';
+import type { Danger, Dec, Holding, Known, Live, MarketId, Owned, Plug, Position } from '../../plug.ts';
 import {
   Away,
   Face,
@@ -72,9 +74,18 @@ export const moveLines = (moves: readonly Move[]): string =>
   JSON.stringify(moves.map((m) => [m.id, m.state, m.needs, m.arrives, m.late, m.expected, m.unread]));
 const carried = (all: readonly Position[]): Dec | null =>
   all.reduce<Dec | null>((n, p) => (p.carry ? add(n ?? '0', p.carry.amount) : n), null);
-/** What selling at the stop of a coin makes against its cost, without what it has made until now. */
-const coinAhead = (x: Owned): Dec | null =>
-  x.stop?.result && x.value && x.cost ? sub(x.stop.result, sub(x.value, mul(x.cost, x.size, 'half-up'))) : null;
+// A remembered trigger may still be drawn with its time. It cannot promise what a sale would make now.
+const coinAhead = (x: Owned): Dec | null => {
+  if (x.stop?.ahead == null && x.stop?.result == null) return null;
+  const sale = coinAtStops(x);
+  return sale?.fees ? sale.change : null;
+};
+function tradeAhead(p: Position, what: 'stop' | 'target', dangers: Known<readonly Danger[]> | undefined): Dec | null {
+  if (p.guardsRead !== 'known') return null;
+  if (what === 'target') return p.target?.ahead ?? null;
+  const risk = stopRisk(p, dangers);
+  return risk.is === 'whole' ? (risk.ahead ?? null) : null;
+}
 /** Extra sources of a waiting line, also when it appears without an order or position changing. */
 function useOtherLines(plug: Plug): void {
   usePart(plug.money?.moves ?? (NONE as never), moveLines);
@@ -151,7 +162,10 @@ export function soon(plug: Plug): Soon[] {
   const out: Soon[] = [],
     by = marketsBy(plug),
     quotes = known(plug.quotes.read()) ?? {},
-    positions = known(plug.positions.read()) ?? [],
+    read = plug.positions.read(),
+    positions = known(read) ?? [],
+    coins = plug.owned?.read(),
+    dangers = plug.dangers?.read(),
     orders = known(plug.orders.read()) ?? [];
   const face = (m: MarketId): JSX.Element => <Face of={baseOf(plug, m)} share={by.get(m)?.group === 'stock'} />;
   for (const m of known(plug.money?.moves.read()) ?? [])
@@ -178,7 +192,7 @@ export function soon(plug: Plug): Soon[] {
       name: `Funding on ${paid.length === 1 ? '1 trade' : `${paid.length} trades`}`,
       page: { k: 'next' },
       until: Math.min(...paid.map((p) => p.carry!.next)),
-      brings: carried(positions),
+      brings: read.is === 'known' ? carried(positions) : null,
     });
   const far = (m: MarketId, p: Dec): number => {
     const q = toPixel(quotes[m]?.mark ?? '0');
@@ -199,21 +213,21 @@ export function soon(plug: Plug): Soon[] {
           name: `${baseOf(plug, p.market)} ${what}${what === 'stop' && c.is === 'part' ? `, ${shareCovered(c, p.size)} of it` : ''}`,
           page: { k: 'exit', id: idOf(plug, p.market), market: p.market, what },
           at: e.trigger,
-          brings: e.ahead ?? null,
+          brings: read.is === 'known' ? tradeAhead(p, what, dangers) : null,
         });
   }
   // The target of a coin is a sale that waits, and stands with the orders.
-  for (const x of known(plug.owned?.read()) ?? [])
+  for (const x of known(coins) ?? [])
     if (x.stop)
       out.push({
         id: `stop:${x.market}`,
         near: far(x.market, x.stop.trigger),
         market: x.market,
         face: face(x.market),
-        name: `${x.asset} you own, stop`,
+        name: `${x.asset} you own, ${x.stop.covers != null && cmp(x.stop.covers, '1') < 0 ? 'partial stop' : 'stop'}`,
         page: { k: 'exit', id: idOf(plug, x.market), market: x.market, what: 'stop' },
         at: x.stop.trigger,
-        brings: coinAhead(x),
+        brings: coins?.is === 'known' ? coinAhead(x) : null,
       });
   for (const o of orders)
     if (o.role !== 'stop' && o.role !== 'target') {
@@ -248,14 +262,17 @@ export function soon(plug: Plug): Soon[] {
 export function Brings({ x, className = '' }: { x: Soon; className?: string }): JSX.Element {
   const plug = usePlug(),
     exit = x.page.k === 'exit' ? x.page : null,
-    trade = usePart(plug.positions, (all) =>
-      exit ? (all.find((p) => p.market === exit.market)?.[exit.what]?.ahead ?? null) : x.id === 'funding' ? carried(all) : null,
-    ),
+    risks = useLive<readonly Danger[]>(exit?.what === 'stop' ? (plug.dangers ?? (NONE as never)) : (NONE as never)),
+    trade = usePart(plug.positions, (all) => {
+      if (!exit) return x.id === 'funding' ? carried(all) : null;
+      const p = all.find((one) => one.market === exit.market);
+      return p ? tradeAhead(p, exit.what, risks) : null;
+    }),
     coin = usePart(plug.owned ?? (NONE as never), (all: readonly Owned[]) => {
       const own = exit?.what === 'stop' ? all.find((one) => one.market === exit.market) : undefined;
       return own ? coinAhead(own) : null;
     }),
-    v = known(trade) ?? known(coin) ?? (exit ? null : x.brings);
+    v = exit || x.id === 'funding' ? ((trade.is === 'known' ? trade.value : null) ?? (coin.is === 'known' ? coin.value : null)) : x.brings;
   const amount = v && x.asset && x.asset !== 'USDC' ? `${many(v, 32)} ${x.asset}` : v ? cash(v, true) : '';
   return <span className={`${className} ${v ? tone(v) : ''}`}>{amount}</span>;
 }
