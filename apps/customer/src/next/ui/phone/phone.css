@@ -3744,15 +3744,12 @@ body {
     background: linear-gradient(rgb(var(--g2)), rgb(var(--g1)) 40%);
   }
 }
-@media (prefers-reduced-transparency: reduce) {
+@media (prefers-reduced-transparency: reduce), (min-width: 0px) {
   .ph .float::before,
   .ph .sh::before {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     background: rgb(var(--g2));
-  }
-  .ph .lensed {
-    display: none;
   }
 }
 
