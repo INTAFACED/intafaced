@@ -60,6 +60,7 @@ function makePosition(overrides: Partial<Position> = {}): Position {
     room: '0.112',
     stop: null,
     target: null,
+    guardsRead: 'known',
     paid: null,
     openedAt: 1_700_000_000_000,
     ...overrides,
