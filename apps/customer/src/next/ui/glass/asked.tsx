@@ -14,7 +14,8 @@ import { gets } from '../columns/cents.ts';
 import { became, told } from './since.ts';
 import { formsOf, namedIn } from './stage-ask.ts';
 import { ReadSum, readsTrading } from './read-told.tsx';
-import { asksToWalk, notKnown, toldOf } from './stage-told.ts';
+import { useKept } from '../columns/kept.ts';
+import { asksRisk, asksToWalk, notKnown, toldOf } from './stage-told.ts';
 import { whatIf } from './sums.tsx';
 
 const ASKS =
@@ -89,7 +90,7 @@ const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () =>
  * Listens to that time for as long as the question stands there, and says how far its reading is. What nobody listens to is never read: asked for the
  * month while the page shows a day, the answer stayed "Reading your account…" for good.
  */
-export function useAskedTime(plug: Plug, text: string): Known<unknown> {
+export function useAskedTime(plug: Plug, text: string): object {
   const t = text.trim(),
     made = t ? madeIn(plug, t) : null,
     paid = t && !made ? feesIn(plug, t) : null;
@@ -105,7 +106,16 @@ export function useAskedTime(plug: Plug, text: string): Known<unknown> {
           : /\borders?\b/i.test(t)
             ? plug.orders
             : undefined;
-  return useLive<unknown>(source ?? NEVER);
+  // A stop, a missing wallet or a fresh position can arrive without changing the search results.
+  const time = useLive<unknown>(source ?? NEVER),
+    risk = asksRisk(t),
+    trade = useLive<unknown>(risk ? plug.positions : NEVER),
+    stops = useLive<unknown>(risk ? (plug.owned ?? NEVER) : NEVER),
+    holdings = useLive<unknown>(risk ? plug.holdings : NEVER),
+    risks = useLive<unknown>(risk ? (plug.dangers ?? NEVER) : NEVER),
+    gaps = useLive<unknown>(risk ? (plug.money?.gaps ?? NEVER) : NEVER),
+    markets = useLive<unknown>(risk ? plug.markets : NEVER);
+  return useKept([time, trade, stops, holdings, risks, gaps, markets], () => (risk ? {} : time));
 }
 /** What everything cost in that time. Where an engine doesn't tell it alone, it comes with what changed. */
 const feesOver = (plug: Plug, span: keyof typeof SPANS): Live<Dec | Change> => plug.fees?.(span) ?? plug.change(span, 'everything');
