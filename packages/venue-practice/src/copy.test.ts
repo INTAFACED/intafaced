@@ -940,8 +940,10 @@ describe('the last days come with the copy, and the older funding follows by its
     w.live('BTC', { bid: '99990', ask: '100010', mark: '100000' });
     older.go();
     w.venue.tick();
+    const boughtDay = Math.floor(bought.atMs / (24 * HOUR)) * 24 * HOUR;
     await vi.waitFor(async () =>
-      expect((await view(w, who)).copy?.past).toMatchObject({ older: false, fundingFrom: new Date(bought.atMs) }),
+      // Funding reads round down to 00:00 UTC of the opening day so older daily-aggregated funding rows are fetched.
+      expect((await view(w, who)).copy?.past).toMatchObject({ older: false, fundingFrom: new Date(boughtDay) }),
     );
     expect(await times(w, who)).toEqual(hours.filter((at) => at >= bought.atMs));
     const asked = from.funding.mock.calls.filter(([, , turn]) => turn === 'past').map(([, span]) => span.untilMs);
@@ -999,6 +1001,61 @@ describe('the last days come with the copy, and the older funding follows by its
     expect((await view(w, who)).copy).toMatchObject({ address: null, past: { state: 'here', older: false } });
     expect(from.funding).not.toHaveBeenCalled();
   });
+});
+
+// Catches: copied accounts starting funding reads at the first fill's timestamp instead of 00:00 UTC, missing older daily-aggregated opening-day funding rows and losing samples.
+it('fetches opening-day daily-aggregated funding stamped at 00:00 UTC before the first fill and keeps samples', async () => {
+  const [HOUR, DAY] = [3_600_000, 86_400_000];
+  const read = Date.parse('2026-12-22T10:10:00.000Z');
+  const openDay = Date.parse('2026-11-10T00:00:00.000Z');
+  const openedAt = openDay + 16 * HOUR + 29 * 60_000; // 16:29 UTC
+  const bought: RealFill = {
+    id: '1',
+    orderId: '91',
+    coin: 'BTC',
+    side: 'buy',
+    price: a('96000'),
+    size: a('0.1'),
+    before: ZERO,
+    made: null,
+    taker: true,
+    fee: a('4.32'),
+    feeCoin: 'USDC',
+    liquidates: false,
+    atMs: openedAt,
+  };
+  const fundingRows: RealFunding[] = [
+    { coin: 'BTC', size: a('0.1'), rate: a('0.0001'), amount: a('-1.4'), atMs: openDay, samples: 7 },
+    { coin: 'BTC', size: a('0.1'), rate: a('0.0001'), amount: a('-4.8'), atMs: openDay + DAY, samples: 24 },
+    { coin: 'BTC', size: a('0.1'), rate: a('0.0001'), amount: a('-0.2'), atMs: Math.floor(read / HOUR) * HOUR },
+  ];
+  const from = {
+    ...reads(there({ dollars: '9600', open: [long('BTC', '0.1', { from: '96000', now: '100000' })], atMs: read })),
+    fills: vi.fn(async () => ({ fromMs: null, lines: [bought] })),
+    funding: fundingIn(fundingRows),
+  };
+  const w = start(from);
+  const who = person('daily-opening-day');
+  await pasted(w, who);
+  await vi.waitFor(async () =>
+    expect((await view(w, who)).copy?.past).toMatchObject({ state: 'here', older: false, fundingFrom: new Date(openDay) }),
+  );
+  const check = async () =>
+    (await w.venue.fundingPayments(who.account, new Date(0), true)).value.map((p) => [
+      p.periodAt.toISOString(),
+      f(p.amount),
+      p.samples,
+      'samples' in p,
+    ]);
+  const expected = [
+    ['2026-11-10T00:00:00.000Z', '-1.4', 7, true],
+    ['2026-11-11T00:00:00.000Z', '-4.8', 24, true],
+    ['2026-12-22T10:00:00.000Z', '-0.2', undefined, false],
+  ];
+  expect(await check()).toEqual(expected);
+  // Persists samples cleanly across store freeze/thaw on restart.
+  w.restart();
+  expect(await check()).toEqual(expected);
 });
 
 // Catches: what happened there between the reading and a late yes told as well, so an hour of funding counts twice and a trade that is open here has ended.

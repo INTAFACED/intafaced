@@ -1280,6 +1280,8 @@ export interface UserVenueFundingPayment {
   readonly amount: Amount;
   readonly asset: string;
   readonly periodAt: Date;
+  /** Number of hourly funding settlements summed into this UTC-day row (`>= 2`). Absent on single-hour rows. */
+  readonly samples?: number;
 }
 
 export interface VenuePriceSample {

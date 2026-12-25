@@ -126,6 +126,87 @@ describe('what a trade made so far', () => {
     // so far ahead that no price above zero makes it lose
     expect(even('long', { ...soFar(held('long', '1'), FILLS, PAID)!, net: '150' })).toBeNull();
   });
+
+  // Catches: Hyperliquid opening-day daily-aggregated funding (00:00 UTC, samples >= 2) dropped for open positions, or misattributed when a prior same-day trade existed.
+  it('attributes unambiguous opening-day daily funding for an open position and refuses ambiguous same-day rows', () => {
+    const isoFill = (
+      iso: string,
+      side: 'buy' | 'sell',
+      amount: string,
+      price: string,
+      positionBefore: string,
+      fee: string,
+      realisedPnl = '0',
+    ) =>
+      ({
+        symbol: 'X-PERP',
+        side,
+        amount,
+        price,
+        positionBefore,
+        venueFee: fee,
+        builderFee: '0',
+        realisedPnl,
+        filledAt: iso,
+      }) as VenueFill;
+    const daily = (iso: string, amount: string, samples?: number, side: 'long' | 'short' = 'long') =>
+      ({
+        symbol: 'X-PERP',
+        side,
+        amount,
+        periodAt: iso,
+        ...(samples === undefined ? {} : { samples }),
+      }) as VenueFundingPayment;
+
+    // 1) Opened Day 1 at 16:29 UTC (size 2), Day 1 daily row (samples: 7, -0.7), Day 2 daily row (samples: 24, -2.4), partial close Day 3 (sell 1, +10), Day 15 hourly (-0.1)
+    const openFills = [
+      isoFill('2026-11-10T16:29:00.000Z', 'buy', '2', '100', '0', '0.1'),
+      isoFill('2026-11-12T10:00:00.000Z', 'sell', '1', '110', '2', '0.05', '10'),
+    ];
+    const openPaid = [
+      daily('2026-11-09T00:00:00.000Z', '-99', 24), // Day 0 before open -> ignored
+      daily('2026-11-10T00:00:00.000Z', '-0.7', 7), // Opening day -> attributed
+      daily('2026-11-11T00:00:00.000Z', '-2.4', 24), // Middle day -> attributed
+      daily('2026-11-25T10:00:00.000Z', '-0.1'), // Recent hourly -> attributed
+    ];
+    // Total fees = 0.15, total funding = 0.7 + 2.4 + 0.1 = 3.2, net = 10 - 0.15 - 3.2 = 6.65
+    // Carried before Day 3 partial close: 0.1 + 0.7 + 2.4 = 3.2 -> halved to 1.6, plus Day 15 hourly 0.1 = 1.7
+    expect(soFar(held('long', '1'), openFills, openPaid)).toMatchObject({
+      net: '6.65',
+      realised: '10',
+      fees: '0.15',
+      funding: '3.2',
+      carried: '1.7',
+      parted: true,
+    });
+
+    // 2) Ambiguous same-day: prior trade on Day 1 before 16:29 UTC -> Day 1 daily row NOT misattributed (even if samples matched or combined)
+    const priorSameDay = [
+      isoFill('2026-11-10T02:00:00.000Z', 'buy', '1', '100', '0', '0'),
+      isoFill('2026-11-10T10:00:00.000Z', 'sell', '1', '101', '1', '0', '1'),
+      isoFill('2026-11-10T16:29:00.000Z', 'buy', '1', '100', '0', '0'),
+    ];
+    expect(soFar(held('long', '1'), priorSameDay, [daily('2026-11-10T00:00:00.000Z', '-5', 15)])?.funding).toBe('0');
+    expect(soFar(held('long', '1'), priorSameDay, [daily('2026-11-10T00:00:00.000Z', '-5', 7)])?.funding).toBe('0');
+
+    // 3) Sample count mismatch without visible prior fills -> NOT misattributed
+    expect(
+      soFar(
+        held('long', '1'),
+        [isoFill('2026-11-10T16:29:00.000Z', 'buy', '1', '100', '0', '0')],
+        [daily('2026-11-10T00:00:00.000Z', '-5', 20)],
+      )?.funding,
+    ).toBe('0');
+
+    // 4) Hourly rows (no samples or samples: 1) before openedAt remain excluded
+    expect(
+      soFar(
+        held('long', '1'),
+        [isoFill('2026-11-10T16:29:00.000Z', 'buy', '1', '100', '0', '0')],
+        [daily('2026-11-10T00:00:00.000Z', '-9'), daily('2026-11-10T00:00:00.000Z', '-8', 1), daily('2026-11-10T17:00:00.000Z', '-0.4', 1)],
+      )?.funding,
+    ).toBe('0.4');
+  });
 });
 
 // Catches: a review that says another figure than the position shows afterwards.

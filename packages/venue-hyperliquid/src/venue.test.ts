@@ -2951,6 +2951,34 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(starts).toEqual([NOW, NOW + (VENUE_FUNDING_CAP - 1) * 3_600_000]);
   });
 
+  // Catches: daily-aggregated Hyperliquid userFunding rows (nSamples >= 2) losing their sample count while hourly/1-sample rows stay backwards-compatible.
+  it('funding payments preserve nSamples >= 2 as samples and omit samples on hourly or 1-sample rows', async () => {
+    const fake = fakeVenue();
+    const day1 = Date.parse('2026-11-10T00:00:00.000Z');
+    const day2 = day1 + 86_400_000;
+    const day3 = day2 + 86_400_000;
+    const zeroHash = `0x${'0'.repeat(64)}`;
+    fake.info.userFunding = () => [
+      { time: day1, hash: zeroHash, delta: { type: 'funding', coin: 'BTC', usdc: '-1.4', szi: '1', fundingRate: '0.0001', nSamples: 7 } },
+      { time: day2, hash: zeroHash, delta: { type: 'funding', coin: 'BTC', usdc: '-3.4', szi: '1', fundingRate: '0.0001', nSamples: 17 } },
+      { time: day3, hash: zeroHash, delta: { type: 'funding', coin: 'BTC', usdc: '-0.2', szi: '1', fundingRate: '0.0001', nSamples: 1 } },
+      {
+        time: day3 + 3_600_000,
+        hash: zeroHash,
+        delta: { type: 'funding', coin: 'BTC', usdc: '-0.2', szi: '1', fundingRate: '0.0001', nSamples: null },
+      },
+      { time: day3 + 7_200_000, hash: zeroHash, delta: { type: 'funding', coin: 'BTC', usdc: '-0.2', szi: '1', fundingRate: '0.0001' } },
+    ];
+    const payments = await fundingRead(fake, new Date(day1));
+    expect(payments.map((p) => [p.periodAt.toISOString(), p.samples, 'samples' in p])).toEqual([
+      ['2026-11-10T00:00:00.000Z', 7, true],
+      ['2026-11-11T00:00:00.000Z', 17, true],
+      ['2026-11-12T00:00:00.000Z', undefined, false],
+      ['2026-11-12T01:00:00.000Z', undefined, false],
+      ['2026-11-12T02:00:00.000Z', undefined, false],
+    ]);
+  });
+
   it('positions: the venue mark price, margin posted (an isolated marginUsed less its result) and liquidation price, none where the venue gives none, or "not known"', async () => {
     const fake = fakeVenue();
     fake.info.clearinghouseState = () => ({
