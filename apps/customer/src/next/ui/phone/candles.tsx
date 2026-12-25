@@ -2,6 +2,7 @@
 import { dateWords } from '../columns/locale.ts';
 import { memo, useCallback, useEffect, useRef, type JSX } from 'react';
 import { fromPixel, toPixel } from '../../base/dec.ts';
+import { highestFirst } from '../../base/distance.ts';
 import type { Candle, Dec, Market, MarketId } from '../../plug.ts';
 import { WAY, hearCandles, steps, together, words, type Mark, type Span } from '../columns/chart.tsx';
 import { day, hour, usePlug } from '../columns/kit.tsx';
@@ -141,12 +142,10 @@ export const PhoneCandles = memo(function PhoneCandles({
     /** The one line a finger can move, the same that it looks for. */
     const hand = lineOf(marks);
     // what is written at the right, each line with room for itself
-    const tags = [
+    const tags = highestFirst([
       ...marks.map((q) => ({ v: toPixel(q.price), word: q.word, color: color(q.kind), kind: q.kind as string, hand: q === hand })),
       { v: now, word: '', color: '#fff', kind: 'last', hand: false },
-    ]
-      .map((q) => ({ ...q, at: q.v > hi ? head : q.v < lo ? bottom - 10 : y(q.v), out: q.v > hi ? '↑ ' : q.v < lo ? '↓ ' : '' }))
-      .sort((a, b) => a.at - b.at);
+    ]).map((q) => ({ ...q, at: q.v > hi ? head : q.v < lo ? bottom - 10 : y(q.v), out: q.v > hi ? '↑ ' : q.v < lo ? '↓ ' : '' }));
     // A low chart has no room for every tag. Alerts go first, then waiting orders, then the entry; the price, the stop, the target and the line in hand always stay.
     const goes = (kind: string): number =>
       kind === 'alert' ? 3 : kind === 'entry' ? 1 : ['last', 'new', 'stop', 'target'].includes(kind) ? 0 : 2;
