@@ -447,6 +447,8 @@ export function usePlan(m: Market) {
   const warning = preview?.problems.find((i) => i.weight === 'warns')?.words;
   // The last permission can arrive between two prices. While the preview stops the ticket, recheck it on that answer too.
   useFeed(wrong && !blocked ? (p.previewChanges ?? NOT_YET) : NOT_YET);
+  // A personal limit or pause can take hold while the ticket is ready, without waiting for another price.
+  useFeed(!blocked ? (p.rest?.rules ?? NOT_YET) : NOT_YET);
   return {
     p,
     options,

@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { NOT_YET } from '../../../base/known';
 import type { Account, Draft, Known, Live, Market, Order, Plug, Position, Preview, Quote, Setting, Who } from '../../../plug';
+import type { Rules } from '../../../plug/rest';
 import { SEEN } from '../../columns/meant';
 import { DeskEvents, type DeskEventState, Engine, Shell, useDeskEvents } from '../core';
 import { TicketLink } from '../Link';
@@ -135,7 +136,13 @@ function Accepts() {
 }
 /** What a test's own market says differently. */
 let rules: Partial<Market> = {};
-async function showTicket(positions: Position[] = [], orders: Order[] = [], next?: Who['next'], previewChanges?: Live<number>) {
+async function showTicket(
+  positions: Position[] = [],
+  orders: Order[] = [],
+  next?: Who['next'],
+  previewChanges?: Live<number>,
+  ownRules?: Live<Rules>,
+) {
   const m = { ...market, ...rules };
   const now = set;
   const plug = partial<Plug>({
@@ -149,6 +156,7 @@ async function showTicket(positions: Position[] = [], orders: Order[] = [], next
     fills: live([]),
     holds: live([]),
     ...(previewChanges ? { previewChanges } : {}),
+    ...(ownRules ? { rest: partial<NonNullable<Plug['rest']>>({ rules: ownRules }) } : {}),
     ...(now ? { setting: () => now } : {}),
     kept: keeps as NonNullable<Plug['kept']>,
     send: sendToExchange,
@@ -168,10 +176,7 @@ async function showTicket(positions: Position[] = [], orders: Order[] = [], next
           <Shell.Provider value={{ ...shell, ...events } as never}>
             <TicketLink>
               <Accepts />
-              {children ??
-                Array.from({ length: copies }, (_, i) => (
-                  <Ticket key={copies > 1 ? i : m.id} m={m} />
-                ))}
+              {children ?? Array.from({ length: copies }, (_, i) => <Ticket key={copies > 1 ? i : m.id} m={m} />)}
             </TicketLink>
           </Shell.Provider>
         </Engine.Provider>,
@@ -235,6 +240,34 @@ test('a preview update rechecks the ticket without a price change and never gran
   expect(review).not.toHaveBeenCalled();
   await act(async () => action().click());
   expect(review).toHaveBeenCalledTimes(1);
+});
+
+// Catches: a personal day limit takes hold while Review is enabled on a quiet market and the ticket leaves Review clickable until another tick.
+test('a personal rule taking hold disables an enabled Review immediately without a price change', async () => {
+  const words = 'You lost $60.97 today. Your own limit is $50. New trades open again tomorrow 00:00.';
+  let ruleState: Known<Rules> = live(partial<Rules>({ met: null })).read();
+  const watchers = new Set<() => void>();
+  const pushRule = (met: Rules['met']) =>
+    act(async () => {
+      ruleState = live(partial<Rules>({ met })).read();
+      for (const tell of watchers) tell();
+    });
+  await showTicket([], [], undefined, undefined, {
+    read: () => ruleState,
+    watch(tell) {
+      watchers.add(tell);
+      return () => void watchers.delete(tell);
+    },
+  });
+  const action = () => document.querySelector<HTMLButtonElement>('.orderAction button[type=submit]')!;
+  const status = () => document.querySelector('.orderAction [role="status"]')!.textContent;
+  expect(action().disabled).toBe(false);
+  says = { problems: [{ field: 'account', weight: 'stops', words }] };
+  await pushRule({ rule: 'dayLoss', holds: true, words, until: Date.now() + 86_400_000 });
+  expect(action().disabled).toBe(true);
+  expect(status()).toContain(words);
+  await send();
+  expect(review).not.toHaveBeenCalled();
 });
 
 // Catches: showing resting orders on focus pushes Allow trading away between pointer down and click. A bare click skips focus.

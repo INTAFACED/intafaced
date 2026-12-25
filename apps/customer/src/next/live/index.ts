@@ -96,6 +96,10 @@ const orders = createOrders({
   },
   standing,
   whole: account.whole,
+  ownRule: () => {
+    const now = ownRules.rules.read();
+    return now.is === 'known' ? now.value.met : null;
+  },
   speaks: speaksForNow,
   onLookAgain,
   depth: market.depth,
@@ -396,7 +400,10 @@ const ownRules = createRules({
   loss: keptRules.loss,
   pause: keptRules.pause,
   count: keptRules.count,
-  again: keptRules.again,
+  again() {
+    keptRules.again();
+    orders.rulesChanged();
+  },
   owner: () => owner.read().address,
   api: () => api.read(),
   orders: account.orders,
