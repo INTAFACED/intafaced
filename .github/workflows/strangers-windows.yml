@@ -66,6 +66,8 @@ jobs:
                --filter @intafaced/svc-identity... \
                --filter @intafaced/svc-protocol... \
                --filter @intafaced/svc-trade... \
+               --filter @intafaced/svc-indexer... \
+               --filter @intafaced/svc-notify... \
                --filter @intafaced/svc-ws... \
                --filter @intafaced/svc-edge... \
                --filter @intafaced/venue-practice... \
