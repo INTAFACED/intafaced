@@ -85,8 +85,8 @@
   & .before .level i{background:var(--quiet)}
   & .before :is(.ratio,.depthcurve){filter:grayscale(1)}
   /* how old the prices are is said once: at the price, and only on a desk without that box in the foot */
-  & .sayShort,&:has(.asOf) .sayAll{display:none}
-  &:has(.asOf) .sayShort{display:inline}
+  & .sayShort,&[data-as-of] .sayAll{display:none}
+  &[data-as-of] .sayShort{display:inline}
   & .tape.past{opacity:.46;&:hover{opacity:1}}
   & .tape.past :is(.pos,.neg){color:var(--soft)}
   & .avatar.tip [role=tooltip]{left:auto;right:0;font-weight:400}
