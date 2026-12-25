@@ -370,7 +370,7 @@ export class VenueAutoTopUp implements AgentUse {
       return 0;
     }
     if (unresolved.length > 0) {
-      const trade = await this.tradeEnded(venue, { account, setting: s, position, fresh: true });
+      const trade = await this.tradeEnded(venue, { account, setting: s, position });
       if (trade === 'ended') {
         await this.stop(s.userId, [s], 'trade_ended');
         this.gone.delete(s.id);
@@ -384,18 +384,12 @@ export class VenueAutoTopUp implements AgentUse {
     if (!permission) return 0;
     const margin = add(position.margin, position.unrealisedPnl);
     if (compare(margin, s.triggerLevel) > 0) {
-      const trade = await this.tradeEnded(venue, { account, setting: s, position, fresh: false });
-      if (trade === 'ended') {
-        await this.stop(s.userId, [s], 'trade_ended');
-        this.gone.delete(s.id);
-        return 0;
-      }
       this.gone.delete(s.id);
-      if (!s.armed && trade === 'same') await this.deps.store.setArmed(s.id, true, at);
+      if (!s.armed) await this.deps.store.setArmed(s.id, true, at);
       return 0;
     }
     if (!s.armed) return 0;
-    const trade = await this.tradeEnded(venue, { account, setting: s, position, fresh: true });
+    const trade = await this.tradeEnded(venue, { account, setting: s, position });
     if (trade === 'ended') {
       await this.stop(s.userId, [s], 'trade_ended');
       this.gone.delete(s.id);
@@ -558,15 +552,13 @@ export class VenueAutoTopUp implements AgentUse {
       account,
       setting,
       position,
-      fresh,
     }: {
       readonly account: UserVenueAccount;
       readonly setting: AutoTopUpSetting;
       readonly position: UserVenuePosition;
-      readonly fresh: boolean;
     },
   ): Promise<'ended' | 'same' | 'unknown'> {
-    const fills = await venue.fills(account, setting.updatedAt, false, fresh ? { fresh: true } : undefined).then(
+    const fills = await venue.fills(account, setting.updatedAt, false, { fresh: true }).then(
       (read) => read.value,
       () => null,
     );

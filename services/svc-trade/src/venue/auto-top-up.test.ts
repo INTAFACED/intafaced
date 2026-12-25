@@ -716,12 +716,8 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
       });
     });
 
-    expect(await engine.tick()).toEqual({ sent: 0 });
-    expect((await store.enabled()).length).toBe(1);
-
-    // Now drop below trigger (size is 2 ETH, so -350 mark drops withResult by 700, well below level) while fills read fails:
+    // Drop below trigger (size is 2 ETH, so -350 mark drops withResult by 700, well below level) while fills read fails:
     // must NOT send until fills can be verified.
-    stalePos = false;
     failFills = true;
     const beforeDrop = await position();
     sim.setMark(ETH, sub(beforeDrop.markPrice, a('350')));
@@ -730,9 +726,11 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     expect(store.rows).toHaveLength(0);
     expect((await position()).margin).toBe(beforeDrop.margin);
 
-    // Once fills recover, the verified live position tops up once (with a fresh fills read before claiming).
+    // Once fills recover, even while positions still reports the stale pre-scale-up size (1 ETH),
+    // positionBefore=+1 proves it is the same live trade, so it stays ON and tops up once with a fresh fills read.
     failFills = false;
     expect(await engine.tick()).toEqual({ sent: 1 });
+    expect((await store.enabled()).length).toBe(1);
     expect(freshCalls.at(-1)).toBe(true);
     expect(store.rows.map((r) => r.state)).toEqual(['added']);
     expect((await position()).margin).toBe(add(beforeDrop.margin, a('10')));
