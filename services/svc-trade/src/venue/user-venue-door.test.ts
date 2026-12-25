@@ -32,8 +32,19 @@ import type { TradeLimitRecord, TradeLimitStore } from './trade-limit-store.js';
 import { MemoryTradingRestrictionRead } from './trading-restriction.js';
 import { listedTestStore, type MemoryVenueListingStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
-import { InMemoryPreparedActionStore, SqlPreparedActionStore, type PreparedActionStore } from './prepared-action-store.js';
-import { SESSION_KEY_PREFIX, UserVenueDoor, type BuilderFeeValue, type UserVenueDoorDeps } from './user-venue-door.js';
+import {
+  InMemoryPreparedActionStore,
+  SqlPreparedActionStore,
+  type PreparedActionStore,
+  type StoredVenueAction,
+} from './prepared-action-store.js';
+import {
+  SESSION_KEY_PREFIX,
+  UserVenueDoor,
+  type BuilderFeeValue,
+  type ConnectedUserVenue,
+  type UserVenueDoorDeps,
+} from './user-venue-door.js';
 import { MemoryWalletConnectionGate } from './wallet-connection.testkit.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
@@ -1028,6 +1039,74 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
     expect(groups[0]?.prepared.typedData).toBeUndefined();
     expect(groups[0]?.signature).toMatchObject({ signedBy: owner });
     expect(groups[0]?.prepared.intent.kind).toBe('place_orders');
+  });
+
+  // Catches: stale exits following a wallet into a different practice account, or a moved stop lost when history is incomplete.
+  it('reads many finished practice exits together and verifies unresolved ids against the same account', async () => {
+    const venueId = sim.venue.id;
+    const account = { venueId, owner, subAccount: null };
+    const asOf = new Date(TEST_NOW_MS);
+    let generation = '1';
+    const final = new Map<string, UserVenueOrder>();
+    const rows = Array.from({ length: 40 }, (_, i) => {
+      const actionKey = `order:${owner}:bracket:${i}`;
+      const entry = partial<PlaceUserOrderIntent>({ kind: 'place_order', symbol: 'BTC-PERP', clientOrderKey: actionKey + ':entry' });
+      const exit = { ...entry, clientOrderKey: actionKey + ':stop_loss', parentClientOrderKey: entry.clientOrderKey };
+      for (const leg of [entry, exit]) {
+        const id = venueClientOrderId(venueId, leg.clientOrderKey);
+        final.set(
+          id,
+          partial<UserVenueOrder>({ venueClientOrderId: id, symbol: leg.symbol, status: leg === entry ? 'filled' : 'canceled' }),
+        );
+      }
+      const prepared = partial<PreparedVenueAction>({
+        venueId,
+        account,
+        intent: { kind: 'place_orders', actionKey, orders: [entry, exit] },
+      });
+      return partial<StoredVenueAction>({ createdAt: asOf, prepared, lastOutcome: null });
+    });
+    const store = partial<PreparedActionStore>({ listSignedPlaceOrders: async () => rows, listSignedTriggerOrders: async () => [] });
+    const snapshot = <T>(value: T) => ({ venueId, account: generation, value, asOf });
+    const ids = [...final.keys()];
+    const singles = vi.fn(async (_account: typeof account, id: string) => snapshot(final.get(id) ?? null));
+    const history = vi.fn(async () => {
+      const records = [...final.values()].map((order) => ({ placedAt: asOf, order }));
+      // The last exit is missing, the preceding exit is ambiguous, and one hasn't finished in history.
+      records.pop();
+      records.push(records[77]!);
+      records[75] = { placedAt: asOf, order: { ...records[75]!.order, status: 'open' } };
+      return snapshot(records);
+    });
+    const d = door({
+      store,
+      connect: async () =>
+        partial<ConnectedUserVenue>({
+          venue: { ...sim.venue, practice: true },
+          openOrders: async () => snapshot([]),
+          orderHistory: history,
+          orderByClientId: async (_a, id) => singles(account, id),
+        }),
+    });
+    const list = () => d.venueProtectionOrders(principal, account);
+    const first = await list();
+    expect(first.map((v) => v.order?.status)).toEqual(Array(40).fill('canceled'));
+    expect(history).toHaveBeenCalledTimes(1);
+    expect(singles.mock.calls.length).toBeLessThan(40);
+    for (const index of [75, 77, 79]) expect(singles).toHaveBeenCalledWith(account, ids[index]);
+    singles.mockClear();
+    expect(await list()).toEqual(first);
+    expect(history).toHaveBeenCalledTimes(1);
+    expect(singles).not.toHaveBeenCalled();
+    generation = '2';
+    history.mockImplementationOnce(async () => ({ ...snapshot([]), account: '1' }));
+    await expect(list()).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
+    generation = '3';
+    final.clear();
+    history.mockRejectedValueOnce(new Error('history unavailable'));
+    singles.mockClear();
+    expect(await list()).toEqual([]);
+    expect(singles).toHaveBeenCalledTimes(40);
   });
 
   it('refreshes finishedOrders recency on get so active orders survive true LRU eviction ahead of colder entries', async () => {
