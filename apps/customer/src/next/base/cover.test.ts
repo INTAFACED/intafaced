@@ -2,6 +2,7 @@
 import { expect, it } from 'vitest';
 import type { Exit, Guard, Position } from '../plug.ts';
 import { coverAll, coverOf, coversRest, isPart, shareCovered } from './cover.ts';
+import { isWithout } from './fired.ts';
 
 const exit = (more: Partial<Exit> = {}): Exit => ({ orderId: '1', trigger: '158.8', result: null, open: null, ...more });
 const short = (more: Partial<Position> = {}): Position =>
@@ -39,4 +40,33 @@ it('covers the rest with one press at the price it has, and never guesses one', 
     ['none', null],
     ['unread', null],
   ]);
+});
+
+// Catches: "no stop" claimed when guards are stale ('old'), unread ('unknown'), runtime-missing, or when a stop already fired and is still filling; types alone cannot guard stale ('old') or fired states, and a runtime caller could still omit guardsRead.
+it('fails closed on stale, unread, missing or fired stops and honestly classifies partial and late stops', () => {
+  const fired = { trigger: '158.8', done: '30', left: '100.34' };
+  const missing = (p: Position): Position => {
+    const copy: Partial<Position> = { ...p };
+    delete copy.guardsRead;
+    return copy as Position;
+  };
+  expect(isWithout(short())).toBe(true);
+  expect(coverOf(short())).toEqual({ is: 'none' });
+  for (const blind of [short({ guardsRead: 'unknown' }), short({ guardsRead: 'old' }), missing(short())]) {
+    expect(isWithout(blind)).toBe(false);
+    expect(coverOf(blind)).toEqual({ is: 'unread' });
+  }
+  for (const guardsRead of ['known', 'old', 'unknown'] as const) {
+    const filling = short({ fired, guardsRead });
+    expect(isWithout(filling)).toBe(false);
+    expect(coverOf(filling)).toEqual({ is: 'fired' });
+  }
+  expect(coverOf(short({ stop: exit(), guardsRead: 'old' }))).toEqual({ is: 'whole', at: '158.8' });
+  expect(isWithout(short({ stop: exit(), guardsRead: 'old' }))).toBe(false);
+  const partialStop = short({ size: '100', stop: exit({ covers: '0.4' }), guards: [guard('158.8', '40')] });
+  expect(coverOf(partialStop)).toEqual({ is: 'part', at: '158.8', covered: '40', bare: '60', one: true });
+  expect(isWithout(partialStop)).toBe(false);
+  const lateStop = short({ size: '100', stop: exit({ covers: '0' }) });
+  expect(coverOf(lateStop)).toEqual({ is: 'late', at: '158.8' });
+  expect(isWithout(lateStop)).toBe(false);
 });

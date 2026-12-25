@@ -74,6 +74,26 @@ describe('what stands open', () => {
     const none = foundOpen(open({ whatIf: whatIf(), coins: null, atEntry: () => null, trades: [{ ...short, guardsRead: 'unknown' }] }));
     expect(none).toEqual([]);
   });
+  // Catches: "has no stop" emitted when guards are stale ('old'), unread ('unknown'), runtime-missing, or already fired; types alone do not prevent stale ('old') or fired positions from passing a loose absence check.
+  it('never claims a trade has no stop unless its guards were freshly read', () => {
+    const missing = (p: Position): Position => {
+      const copy: Partial<Position> = { ...p };
+      delete copy.guardsRead;
+      return copy as Position;
+    };
+    const ids = (trades: readonly Position[]) =>
+      foundOpen(open({ coins: [], whatIf: whatIf('-4500'), atEntry: () => null, trades })).map((one) => one.id);
+    expect(ids([short])).toEqual(['no stop']);
+    expect(ids([{ ...short, guardsRead: 'old' }])).toEqual(['if it moves']);
+    expect(ids([{ ...short, guardsRead: 'unknown' }])).toEqual(['if it moves']);
+    expect(ids([missing(short)])).toEqual(['if it moves']);
+    expect(ids([{ ...short, fired: { trigger: '48000', done: '0.5', left: '1.5' } }])).toEqual(['if it moves']);
+    // One stale stopless trade suppresses the count across the account, while a stale trade whose stop WAS seen does not.
+    const eth: Position = { ...short, market: 'ETH-PERP', side: 'long', value: '80000' };
+    expect(ids([short, { ...eth, guardsRead: 'old' }])).not.toContain('no stop');
+    const seen = { orderId: '1', trigger: '48000', result: null, open: null };
+    expect(ids([short, { ...eth, stop: seen, guardsRead: 'old' }])).toContain('no stop');
+  });
   // Catches: what can cost them most standing behind something else, and a cost in the direction that brings a short money.
   it('puts a near liquidation first, then the trade without a stop with what the move against it costs', () => {
     const asked: string[] = [];
