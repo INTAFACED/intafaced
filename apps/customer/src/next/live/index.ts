@@ -27,7 +27,8 @@ import { createLists, readLists } from './lists';
 import * as market from './market';
 import * as money from './money';
 import { asksWhich } from './money/copied';
-import { moneyWith } from './money/rooms';
+import { lastWeeksOf } from './money/drawn';
+import { drawn, moneyWith } from './money/rooms';
 import { everyFundingKey } from './money/lists';
 import { pastComes, standsAnew } from './money/settled';
 import * as then from './money/then';
@@ -103,6 +104,7 @@ const orders = createOrders({
     const now = account.soFars.read();
     return 'value' in now ? (now.value.get(one) ?? null) : null;
   },
+  atMost: (draft, then) => risk.atMost(draft, then),
 });
 
 // ---------------------------------------------------------------- who, and the one step that comes next
@@ -467,7 +469,11 @@ const seenAccount = remembered('account', money.drawnAccount, {
       : null,
   keep: (now) => (now.everything === undefined ? null : now),
 });
-const seen: Plug['seen'] = { account: seenAccount, holdings: remembered('holdings', then.holdings, { stays: true }) };
+const seen: Plug['seen'] = {
+  account: seenAccount,
+  holdings: remembered('holdings', then.holdings, { stays: true }),
+  activity: remembered('activity', drawn, { stays: true, keep: lastWeeksOf }),
+};
 const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything')));
 
 /** The exchange says it of itself. Somebody without an account may only read its public list, which says it too. */
@@ -531,6 +537,7 @@ const plug: Plug = {
   dangers: withFailed(risk.dangers, owned),
   dangersWith: risk.dangersWith,
   leaving: risk.leaving,
+  walkAway: risk.walkAway,
   shared,
   holds: orders.holds,
   told: orders.told,

@@ -100,12 +100,15 @@ const ruler = (): HTMLElement => {
 const hear = new Set<() => void>();
 if (typeof window !== 'undefined') {
   const v = window.visualViewport,
-    look = (): void => {
+    look = (fromScroll = false): void => {
+      const field = !!document.activeElement?.matches('input:not([type=checkbox]),textarea');
+      // Plain page scroll with no focused input and no active keyboard cannot open/close a keyboard: skip layout reads.
+      if (fromScroll && !field && !keys.types) return;
       const page = ruler(),
         full = page.offsetHeight || innerHeight;
       tallest = Math.max(tallest, full);
       const next = keyboardAt(
-        !!document.activeElement?.matches('input:not([type=checkbox]),textarea'),
+        field,
         full,
         tallest,
         ...inSight(v ?? { height: innerHeight, scale: 1, offsetTop: 0 }, drawnAt(), page.getBoundingClientRect().top),
@@ -114,9 +117,21 @@ if (typeof window !== 'undefined') {
       keys = next;
       for (const f of hear) f();
     };
+  let frame = 0,
+    pendingResize = false;
+  const schedule = (fromScroll: boolean): void => {
+    if (!fromScroll) pendingResize = true;
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      const isScroll = !pendingResize;
+      pendingResize = false;
+      look(isScroll);
+    });
+  };
   let after: ReturnType<typeof setTimeout> | undefined;
   const soon = (): void => {
-    setTimeout(look, 0);
+    setTimeout(() => look(false), 0);
     // What an iPhone moved up for the keyboard it doesn't always move back.
     clearTimeout(after);
     after = setTimeout(() => {
@@ -126,10 +141,10 @@ if (typeof window !== 'undefined') {
   tallest = innerHeight;
   addEventListener('focusin', soon);
   addEventListener('focusout', soon);
-  addEventListener('resize', look);
-  addEventListener('scroll', look);
-  v?.addEventListener('resize', look);
-  v?.addEventListener('scroll', look);
+  addEventListener('resize', () => schedule(false));
+  addEventListener('scroll', () => schedule(true), { passive: true });
+  v?.addEventListener('resize', () => schedule(false));
+  v?.addEventListener('scroll', () => schedule(true));
   addEventListener('orientationchange', () => {
     tallest = 0;
   });

@@ -325,8 +325,28 @@ export async function signForEngine(signer: PrivateKeyAccount, prepared: Prepare
   return { digest: prepared.digest, signature, signedBy: signer.address.toLowerCase() };
 }
 
+const FINAL_ENGINE_VIEWS_CACHE_MAX = 5_000;
+
 export class VenueProtections implements AgentUse {
   private readonly rt: VenueBotRuntime;
+  private readonly finalEngineViews = new Map<string, ProtectionView>();
+
+  private cachedFinalEngineView(key: string): ProtectionView | undefined {
+    const cached = this.finalEngineViews.get(key);
+    if (cached === undefined) return undefined;
+    this.finalEngineViews.delete(key);
+    this.finalEngineViews.set(key, cached);
+    return cached;
+  }
+
+  private keepFinalEngineView(key: string, view: ProtectionView): void {
+    this.finalEngineViews.delete(key);
+    this.finalEngineViews.set(key, view);
+    if (this.finalEngineViews.size > FINAL_ENGINE_VIEWS_CACHE_MAX) {
+      const oldest = this.finalEngineViews.keys().next().value;
+      if (oldest !== undefined) this.finalEngineViews.delete(oldest);
+    }
+  }
 
   constructor(private readonly deps: ProtectionsDeps) {
     this.rt = new VenueBotRuntime({
@@ -965,13 +985,20 @@ export class VenueProtections implements AgentUse {
     const rows = await this.deps.store.listForOwner(principal.userId, account.owner);
     const engineViews = await Promise.all(
       rows.map(async (row) => {
-        const fired =
-          row.status === 'fired' || row.status === 'failed'
-            ? await this.lastTry(engineActor(row.userId, 'none'), row).then((last) =>
-                this.deps.door.orderByKey(engineActor(row.userId, 'none'), last?.key ?? fireKey(row)).catch(noOrderYet),
-              )
-            : null;
-        return engineView(row, fired?.order ?? null);
+        if (row.status === 'fired' || row.status === 'failed') {
+          const cacheKey = `${row.userId}\u0000${row.id}`;
+          const cached = this.cachedFinalEngineView(cacheKey);
+          if (cached) return cached;
+          const fired = await this.lastTry(engineActor(row.userId, 'none'), row).then((last) =>
+            this.deps.door.orderByKey(engineActor(row.userId, 'none'), last?.key ?? fireKey(row)).catch(noOrderYet),
+          );
+          const view = engineView(row, fired?.order ?? null);
+          if (fired?.order && VENUE_ORDER_FINAL[fired.order.status]) {
+            this.keepFinalEngineView(cacheKey, view);
+          }
+          return view;
+        }
+        return engineView(row, null);
       }),
     );
     out.push(...engineViews);

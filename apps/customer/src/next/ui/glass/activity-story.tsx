@@ -201,7 +201,7 @@ function Steps({
     own = deal?.is === (open ? 'open' : 'closed') ? deal : null,
     // The all-activity read carries the funding between orders. A funding-only page ends after 100 payments.
     activity = useKnown(plug.money?.activity({ what: 'all', market, from, to: to + 1 })),
-    complete = activity && !activity.more && !activity.gaps.length,
+    complete = activity && !activity.more && !activity.gaps.length && !activity.coming,
     all = activity?.lines ?? [],
     funding = all.filter((l) => l.what === 'funding' && l.at > from && l.at <= to);
   // A reversal belongs to both trades. Only the trade itself knows how much of its size, result and fee belongs here.

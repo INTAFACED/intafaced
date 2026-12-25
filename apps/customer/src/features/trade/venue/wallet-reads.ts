@@ -16,6 +16,7 @@ import {
 } from '@intafaced/venue-contracts';
 import type { ZodType } from 'zod';
 import type { ApiResult } from '../../../shared/api';
+import { readFast } from '../../../shared/read-fast';
 import { accountMoved, setAccountStreamLive } from './account-moves';
 import { READS_HELD } from './poll';
 
@@ -77,20 +78,41 @@ export function walletReader(
         }
       : {}),
   });
-  const keptLabels = new Map<
-    string,
-    { notes: { labels: ReadonlyMap<string, string>; types: ReadonlyMap<string, VenueOrderType> }; seen: Set<string> }
-  >();
+  type LabelNotes = { readonly labels: ReadonlyMap<string, string>; readonly types: ReadonlyMap<string, VenueOrderType> };
+  const EMPTY_LABELS: ReadonlyMap<string, string> = new Map();
+  const EMPTY_TYPES: ReadonlyMap<string, VenueOrderType> = new Map();
+  let labelsGen = 0;
+  const keptLabels = new Map<string, { notes: LabelNotes; seen: Set<string> }>();
+  const pendingLabels = new Map<string, Promise<ApiResult<LabelNotes>>>();
   const keptHistory = new Map<string, { at: number; venueId: string; asOf: Date; value: readonly UserVenueOrderRecord[] }>();
   const HISTORY_PAGE_CACHE_MS = 5_000;
   const labelled = async (owner: string, orders: readonly UserVenueOrder[]): Promise<ApiResult<UserVenueOrder[]>> => {
     const ids = orders.flatMap((o) => (o.venueClientOrderId ? [o.venueClientOrderId.toLowerCase()] : []));
+    if (ids.length === 0) return { ok: true, data: orders.map((o) => withOwnOrderLabel(o, EMPTY_LABELS, EMPTY_TYPES)) };
     let kept = keptLabels.get(owner);
     if (!kept || ids.some((id) => !kept!.seen.has(id))) {
-      const read = await labels(owner);
+      const gen = labelsGen;
+      let inflight = pendingLabels.get(owner);
+      if (!inflight) {
+        inflight = labels(owner).finally(() => {
+          if (pendingLabels.get(owner) === inflight) pendingLabels.delete(owner);
+        });
+        pendingLabels.set(owner, inflight);
+      }
+      const read = await inflight;
       if (!read.ok) return read;
-      kept = { notes: read.data, seen: new Set(ids) };
-      keptLabels.set(owner, kept);
+      if (labelsGen === gen) {
+        const current = keptLabels.get(owner);
+        if (current && current.notes === read.data) {
+          for (const id of ids) current.seen.add(id);
+          kept = current;
+        } else {
+          kept = { notes: read.data, seen: new Set(ids) };
+          keptLabels.set(owner, kept);
+        }
+      } else {
+        kept = { notes: read.data, seen: new Set(ids) };
+      }
     }
     const notes = kept.notes;
     return { ok: true, data: orders.map((o) => withOwnOrderLabel(o, notes.labels, notes.types)) };
@@ -99,7 +121,9 @@ export function walletReader(
     venueId: target.venueId,
     forgetOwnReads: (actionType) => {
       reads.forgetOwnReads(actionType);
+      labelsGen += 1;
       keptLabels.clear();
+      pendingLabels.clear();
       keptHistory.clear();
     },
     async read<T>(read: WalletRead, owner: string, schema: ZodType<T>, arg?: string | WalletHistoryQuery): Promise<ApiResult<T>> {
@@ -169,7 +193,10 @@ export function walletReader(
         }
         return refused('error', 'trade.venue.wallet_read_failed', err instanceof Error ? err.message : String(err));
       }
-      const parsed = schema.safeParse(JSON.parse(JSON.stringify(encodeVenueWire(value))));
+      const wire = encodeVenueWire(value);
+      const fast = readFast(schema, wire);
+      if (fast.success) return { ok: true, data: fast.data };
+      const parsed = schema.safeParse(JSON.parse(JSON.stringify(wire)));
       if (!parsed.success) return refused('invalid_response', 'trade.venue.wallet_read_invalid', parsed.error.message);
       return { ok: true, data: parsed.data };
     },

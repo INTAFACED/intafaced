@@ -75,16 +75,62 @@ function inOrder(held: Amount | null, moment: readonly (Deal | null)[]): Deal[] 
   return chains.length === 1 ? chains[0]! : null;
 }
 
-/**
- * Null: where this trade began, or a part of it, isn't in what was read. Then nobody knows what it cost, and no figure is said.
- * Only the exchange's own "held before this fill" proves a beginning, so older trades in the same market don't matter.
- */
-export function soFar(position: VenuePosition, fills: readonly VenueFill[], payments: readonly VenueFundingPayment[]): SoFar | null {
-  const size = dec(position.size);
-  if (size === null) return null;
+const fillsBySymbolCache = new WeakMap<readonly VenueFill[], ReadonlyMap<string, readonly VenueFill[]>>();
+const EMPTY_FILLS: readonly VenueFill[] = [];
+function fillsForSymbol(fills: readonly VenueFill[], symbol: string): readonly VenueFill[] {
+  let by = fillsBySymbolCache.get(fills);
+  if (!by) {
+    const grouped = new Map<string, VenueFill[]>();
+    for (const one of fills) {
+      const list = grouped.get(one.symbol);
+      if (list) list.push(one);
+      else grouped.set(one.symbol, [one]);
+    }
+    by = grouped;
+    fillsBySymbolCache.set(fills, by);
+  }
+  return by.get(symbol) ?? EMPTY_FILLS;
+}
+
+const paymentsBySymbolCache = new WeakMap<readonly VenueFundingPayment[], ReadonlyMap<string, readonly VenueFundingPayment[]>>();
+const EMPTY_PAYMENTS: readonly VenueFundingPayment[] = [];
+function paymentsForSymbol(payments: readonly VenueFundingPayment[], symbol: string): readonly VenueFundingPayment[] {
+  let by = paymentsBySymbolCache.get(payments);
+  if (!by) {
+    const grouped = new Map<string, VenueFundingPayment[]>();
+    for (const one of payments) {
+      const list = grouped.get(one.symbol);
+      if (list) list.push(one);
+      else grouped.set(one.symbol, [one]);
+    }
+    by = grouped;
+    paymentsBySymbolCache.set(payments, by);
+  }
+  return by.get(symbol) ?? EMPTY_PAYMENTS;
+}
+
+interface WalkedSymbol {
+  readonly open: Readonly<Open> | null;
+  readonly held: Amount | null;
+}
+const walkedByInputs = new WeakMap<readonly VenueFill[], WeakMap<readonly VenueFundingPayment[], Map<string, WalkedSymbol>>>();
+
+function walkSymbol(symbol: string, fills: readonly VenueFill[], payments: readonly VenueFundingPayment[]): WalkedSymbol {
+  let byPayments = walkedByInputs.get(fills);
+  if (!byPayments) {
+    byPayments = new WeakMap();
+    walkedByInputs.set(fills, byPayments);
+  }
+  let bySymbol = byPayments.get(payments);
+  if (!bySymbol) {
+    bySymbol = new Map();
+    byPayments.set(payments, bySymbol);
+  }
+  const cached = bySymbol.get(symbol);
+  if (cached) return cached;
+
   const fillMoments = new Map<number, (Deal | null)[]>();
-  for (const one of fills) {
-    if (one.symbol !== position.symbol) continue;
+  for (const one of fillsForSymbol(fills, symbol)) {
     const time = Date.parse(one.filledAt);
     const list = fillMoments.get(time);
     if (list) list.push(dealOf(one));
@@ -97,10 +143,13 @@ export function soFar(position: VenuePosition, fills: readonly VenueFill[], paym
     readonly samples: number;
     readonly paid: Amount;
   }[] = [];
-  for (const one of payments) {
-    if (one.symbol !== position.symbol) continue;
+  for (const one of paymentsForSymbol(payments, symbol)) {
     const amount = dec(one.amount);
-    if (amount === null) return null;
+    if (amount === null) {
+      const invalid: WalkedSymbol = { open: null, held: null };
+      bySymbol.set(symbol, invalid);
+      return invalid;
+    }
     const time = Date.parse(one.periodAt);
     if (one.samples !== undefined && one.samples > 1) {
       dailyRows.push({ periodAtMs: time, side: one.side, samples: one.samples, paid: -amount });
@@ -151,7 +200,11 @@ export function soFar(position: VenuePosition, fills: readonly VenueFill[], paym
       }
     }
   }
-  if (openedAt === null || heldCheck !== (position.side === 'long' ? size : -size)) return null;
+  if (openedAt === null || heldCheck === null || heldCheck === ZERO) {
+    const empty: WalkedSymbol = { open: null, held: heldCheck };
+    bySymbol.set(symbol, empty);
+    return empty;
+  }
 
   // Pass 2: replay fills with hourly funding and strictly unambiguous daily-aggregated funding.
   const moments = new Map<number, { deals: (Deal | null)[]; hourly: Amount; daily: Amount }>();
@@ -162,7 +215,7 @@ export function soFar(position: VenuePosition, fills: readonly VenueFill[], paym
   };
   for (const [time, deals] of fillMoments) at(time).deals = deals;
   for (const [time, paid] of hourlyPaid) at(time).hourly += paid;
-  const openWindow = { side: position.side, openedAt, closedAt: Number.POSITIVE_INFINITY };
+  const openWindow = { side: heldCheck > ZERO ? ('long' as const) : ('short' as const), openedAt, closedAt: Number.POSITIVE_INFINITY };
   for (const row of dailyRows) {
     if (lastPriorFillAt >= row.periodAtMs) continue;
     if (!fundingMatchesTrade({ periodAtMs: row.periodAtMs, side: row.side, samples: row.samples }, openWindow, [])) continue;
@@ -219,7 +272,19 @@ export function soFar(position: VenuePosition, fills: readonly VenueFill[], paym
       open.carried += daily;
     }
   }
-  if (!open || held !== (position.side === 'long' ? size : -size)) return null;
+  const walked: WalkedSymbol = { open, held };
+  bySymbol.set(symbol, walked);
+  return walked;
+}
+
+/**
+ * Null: where this trade began, or a part of it, isn't in what was read. Then nobody knows what it cost, and no figure is said.
+ * Only the exchange's own "held before this fill" proves a beginning, so older trades in the same market don't matter.
+ */
+export function soFar(position: VenuePosition, fills: readonly VenueFill[], payments: readonly VenueFundingPayment[]): SoFar | null {
+  const { open, held } = walkSymbol(position.symbol, fills, payments);
+  const size = dec(position.size);
+  if (!open || size === null || held !== (position.side === 'long' ? size : -size)) return null;
   const { from, realised, fees, funding, carried, parted } = open;
   return {
     net: str(sub(sub(realised, fees), funding)),

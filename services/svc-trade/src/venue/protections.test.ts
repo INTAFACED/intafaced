@@ -2052,4 +2052,155 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       expect((await exits.list(person, owner)).exits.map((e) => e.status)).toEqual(['failed', 'failed']);
     });
   });
+
+  it('caches final fired and failed engine views without re-querying, never caches null or non-final orders, and isolates users', async () => {
+    build('intafaced unit TEST protection seed final-view-cache');
+    await flat();
+    await long('1');
+    await send(await p.prepareAgent(person, owner)).catch(() => undefined);
+
+    const firedStop = await p.create(person, base({ kind: 'stop_market', triggerSource: 'index', triggerPrice: '2900' }), REGION);
+    if (firedStop.restsOn !== 'engine') throw new Error('expected engine protection');
+    sim.setIndex(ETH, a('2890'));
+    await p.tick();
+    expect((await store.get(USER, firedStop.protection.id))?.status).toBe('fired');
+
+    const venueId = (await door.venue()).venue.id;
+    const at = new Date(testNowMs);
+    const addFailedRow = async (clientKey: string) =>
+      store.createOnce({
+        id: `failed-${clientKey}`,
+        userId: USER,
+        venueId,
+        owner,
+        clientKey,
+        symbol: ETH,
+        kind: 'stop_market',
+        side: 'sell',
+        quantity: a('0.5'),
+        triggerSource: 'index',
+        triggerPrice: a('2800'),
+        trailingDistance: null,
+        bestPrice: null,
+        agentAddress: owner,
+        region: REGION,
+        status: 'failed',
+        failure: 'TEST: did not fill',
+        cancelReason: null,
+        firedAt: at,
+        createdAt: at,
+      });
+
+    const failedFinal = await addFailedRow(id('failed-final'));
+    const failedNoOrder = await addFailedRow(id('failed-no-order'));
+    const failedNonFinal = await addFailedRow(id('failed-open'));
+
+    const origOrderByKey = door.orderByKey.bind(door);
+    const makeVenueOrder = (status: 'canceled' | 'open', keySuffix: string) => ({
+      venueOrderId: `v-${keySuffix}`,
+      venueClientOrderId: venueClientOrderId(venueId, `protection:fire:${owner}:${keySuffix}`),
+      symbol: ETH,
+      side: 'sell' as const,
+      type: 'market' as const,
+      timeInForce: 'IOC' as const,
+      price: a('2500'),
+      amount: a('0.5'),
+      filled: a('0'),
+      remaining: status === 'open' ? a('0.5') : a('0'),
+      averagePrice: null,
+      locked: a('0'),
+      lockedAsset: 'USDC',
+      reduceOnly: true,
+      status,
+    });
+
+    const orderByKeySpy = vi.spyOn(door, 'orderByKey').mockImplementation(async (who, key) => {
+      if (key === `protection:fire:${owner}:${failedFinal.clientKey}`) {
+        return {
+          actionKey: key,
+          clientOrderKey: key,
+          venueClientOrderId: venueClientOrderId(venueId, key),
+          placedAt: at,
+          origin: null,
+          state: 'accepted',
+          order: makeVenueOrder('canceled', failedFinal.clientKey),
+          asOf: at,
+        };
+      }
+      if (key === `protection:fire:${owner}:${failedNonFinal.clientKey}`) {
+        return {
+          actionKey: key,
+          clientOrderKey: key,
+          venueClientOrderId: venueClientOrderId(venueId, key),
+          placedAt: at,
+          origin: null,
+          state: 'accepted',
+          order: makeVenueOrder('open', failedNonFinal.clientKey),
+          asOf: at,
+        };
+      }
+      return origOrderByKey(who, key);
+    });
+    const storedSpy = vi.spyOn(door, 'stored');
+    const storedPrefixSpy = vi.spyOn(door, 'storedByPrefix');
+
+    const first = await p.list(person, owner);
+    const firstFired = first.find((v) => v.id === firedStop.protection.id);
+    const firstFailedFinal = first.find((v) => v.id === failedFinal.id);
+    const firstFailedNoOrder = first.find((v) => v.id === failedNoOrder.id);
+    const firstFailedNonFinal = first.find((v) => v.id === failedNonFinal.id);
+    expect(firstFired).toMatchObject({ status: 'filled', venueOrderId: expect.any(String) });
+    expect(firstFailedFinal).toMatchObject({ status: 'failed', venueOrderId: `v-${failedFinal.clientKey}` });
+    expect(firstFailedNoOrder).toMatchObject({ status: 'failed', venueOrderId: null });
+    expect(firstFailedNonFinal).toMatchObject({ status: 'failed', venueOrderId: `v-${failedNonFinal.clientKey}` });
+
+    orderByKeySpy.mockClear();
+    storedSpy.mockClear();
+    storedPrefixSpy.mockClear();
+
+    const second = await p.list(person, owner);
+    expect(second.find((v) => v.id === firedStop.protection.id)).toEqual(firstFired);
+    expect(second.find((v) => v.id === failedFinal.id)).toEqual(firstFailedFinal);
+    expect(second.find((v) => v.id === failedNoOrder.id)).toEqual(firstFailedNoOrder);
+    expect(second.find((v) => v.id === failedNonFinal.id)).toEqual(firstFailedNonFinal);
+
+    const queriedKeys = orderByKeySpy.mock.calls.map(([, key]) => key);
+    const storedKeys = storedSpy.mock.calls.map(([, key]) => key);
+    expect(queriedKeys).not.toContain(`protection:fire:${owner}:${firedStop.protection.clientOrderId}`);
+    expect(queriedKeys).not.toContain(`protection:fire:${owner}:${failedFinal.clientKey}`);
+    expect(storedKeys).not.toContain(`protection:fire:${owner}:${firedStop.protection.clientOrderId}`);
+    expect(storedKeys).not.toContain(`protection:fire:${owner}:${failedFinal.clientKey}`);
+    expect(queriedKeys).toContain(`protection:fire:${owner}:${failedNoOrder.clientKey}`);
+    expect(queriedKeys).toContain(`protection:fire:${owner}:${failedNonFinal.clientKey}`);
+
+    const otherPerson = { ...person, sub: '22222222-2222-4222-8222-22222222d303', userId: '22222222-2222-4222-8222-22222222d303' };
+    const otherList = await p.list(otherPerson, owner);
+    expect(otherList.some((v) => v.id === firedStop.protection.id || v.id === failedFinal.id)).toBe(false);
+
+    orderByKeySpy.mockRestore();
+    storedSpy.mockRestore();
+    storedPrefixSpy.mockRestore();
+  });
+
+  it('venue stops still appear in list() when listSignedTriggerOrders and listSignedPlaceOrders strip typedData', async () => {
+    await flat();
+    await long('1');
+    const stop = await p.create(person, base({ kind: 'stop_loss', triggerPrice: '2900' }), REGION);
+    if (stop.restsOn !== 'venue') throw new Error('expected venue stop');
+    await send(stop);
+
+    const account = await door.account(owner);
+    const triggers = await door.sessionDeps.store.listSignedTriggerOrders(USER, account, 50);
+    const matching = triggers.find((row) => row.businessKey === stop.actionKey);
+    expect(matching).toBeDefined();
+    expect(matching?.prepared.typedData).toBeUndefined();
+    expect(matching?.signature).not.toBeNull();
+
+    const listed = await p.list(person, owner);
+    expect(listed.find((v) => v.actionKey === stop.actionKey)).toMatchObject({
+      restsOn: 'venue',
+      kind: 'stop_loss',
+      status: 'armed',
+    });
+  });
 });

@@ -1,7 +1,7 @@
 // tooling-tests: first. Takes ~28 s on CI (run 49468002666).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, copyFileSync, rmSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -21,7 +21,17 @@ const VOLUME = `pg-backup-test-${tag}`;
 const containers = [];
 
 const docker = (args, opts = {}) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts });
+const dockerAsync = (args) =>
+  new Promise((resolve, reject) => {
+    execFile('docker', args, { encoding: 'utf8' }, (err, stdout, stderr) =>
+      err ? reject(new Error(stderr || stdout || err.message)) : resolve(stdout),
+    );
+  });
 const run = (args) => spawnSync('docker', args, { encoding: 'utf8' });
+const ensureImage = async (image) => {
+  if (run(['image', 'inspect', image]).status === 0) return;
+  await dockerAsync(['pull', '-q', image]);
+};
 
 function startPostgres(name, db) {
   const id = docker([
@@ -41,20 +51,27 @@ function startPostgres(name, db) {
     '-v',
     `${import.meta.dirname}:/backup-bin:ro`,
     PG_IMAGE,
+    '-c',
+    'fsync=off',
+    '-c',
+    'synchronous_commit=off',
+    '-c',
+    'full_page_writes=off',
   ]).trim();
   containers.push(id);
   return id;
 }
 
-function ready(id) {
-  const r = run([
+async function ready(id) {
+  await dockerAsync([
     'exec',
     id,
     'sh',
     '-c',
-    'for i in $(seq 120); do pg_isready -q -h 127.0.0.1 -U intafaced && exit 0; sleep 0.5; done; exit 1',
-  ]);
-  if (r.status !== 0) throw new Error(`postgres in ${id} never became ready`);
+    'for i in $(seq 600); do pg_isready -q -h 127.0.0.1 -U intafaced && exit 0; sleep 0.1; done; exit 1',
+  ]).catch(() => {
+    throw new Error(`postgres in ${id} never became ready`);
+  });
 }
 
 const ENV = ['-e', 'PGHOST=127.0.0.1', '-e', 'PGUSER=intafaced', '-e', 'PGPASSWORD=intafaced', '-e', 'BACKUP_DIR=/backups'];
@@ -74,13 +91,16 @@ const snapshot = (id) => ({
 
 let source;
 let fresh;
+let promImageReady;
 
-before(() => {
-  docker(['volume', 'create', VOLUME]);
+before(async () => {
+  // Pull PROM_IMAGE in the background while PG_IMAGE and the Postgres backup/restore tests run.
+  promImageReady = ensureImage(PROM_IMAGE);
+  promImageReady.catch(() => {});
+  await Promise.all([dockerAsync(['volume', 'create', VOLUME]), ensureImage(PG_IMAGE)]);
   source = startPostgres('pg-backup-source', 'intafaced');
   fresh = startPostgres('pg-backup-fresh', 'postgres');
-  ready(source);
-  ready(fresh);
+  await Promise.all([ready(source), ready(fresh)]);
   psql(
     source,
     'intafaced',
@@ -98,7 +118,7 @@ before(() => {
 });
 
 after(() => {
-  for (const id of containers) run(['rm', '-f', id]);
+  if (containers.length) run(['rm', '-f', ...containers]);
   run(['volume', 'rm', '-f', VOLUME]);
 });
 
@@ -190,7 +210,8 @@ test('only the newest KEEP backups are kept, and a leftover .partial is cleared'
 
 const promtool = (dir, args) => run(['run', '--rm', '--entrypoint', 'promtool', '-v', `${dir}:/cfg:ro`, '-w', '/cfg', PROM_IMAGE, ...args]);
 
-test('promtool loads prometheus.yaml with its alert rules, and the rules pass their unit tests', () => {
+test('promtool loads prometheus.yaml with its alert rules, and the rules pass their unit tests', async () => {
+  await promImageReady;
   const config = promtool(INFRA, ['check', 'config', 'prometheus.yaml']);
   assert.equal(config.status, 0, config.stdout + config.stderr);
   assert.match(config.stdout, /SUCCESS: 7 rules found/);
@@ -198,7 +219,8 @@ test('promtool loads prometheus.yaml with its alert rules, and the rules pass th
   assert.equal(rules.status, 0, rules.stdout + rules.stderr);
 });
 
-test('the rule tests fail on a planted fault: a down service waiting 10 minutes instead of 2', () => {
+test('the rule tests fail on a planted fault: a down service waiting 10 minutes instead of 2', async () => {
+  await promImageReady;
   const dir = mkdtempSync(join(tmpdir(), 'alerts-planted-'));
   chmodSync(dir, 0o755);
   try {

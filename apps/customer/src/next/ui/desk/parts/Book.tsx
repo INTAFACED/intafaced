@@ -68,7 +68,7 @@ const Ladder = memo(function Ladder({ rows, max, ask = false, m }: { rows: Depth
     </div>
   );
 });
-function DepthCurve({ asks, bids, max }: { asks: Depth; bids: Depth; max: number }) {
+const DepthCurve = memo(function DepthCurve({ asks, bids, max }: { asks: Depth; bids: Depth; max: number }) {
   return (
     <svg className="depthcurve" viewBox="0 0 200 60" preserveAspectRatio="none" role="img" aria-label="Cumulative bids and asks">
       {[bids, asks].map((rows, side) => {
@@ -86,7 +86,7 @@ function DepthCurve({ asks, bids, max }: { asks: Depth; bids: Depth; max: number
       })}
     </svg>
   );
-}
+});
 function SessionRange({ m }: { m: Market }) {
   const q = val(useQuote(m.id)),
     [s] = useBars(m.id, '1h'),
@@ -338,6 +338,14 @@ export function Tape({ m, large }: { m: Market; large: boolean }) {
     { h } = useBox(ref);
   const L = useFinish().level,
     { row, rows } = fit(h, h > 700 ? L + 2 : L);
+  const [limit, extend] = useState(40),
+    [scope, setScope] = useState(`${m.id}|${large}`);
+  if (scope !== `${m.id}|${large}`) {
+    setScope(`${m.id}|${large}`);
+    if (limit !== 40) extend(40);
+  }
+  const shown = useMemo(() => (large ? prints?.filter((t) => toPixel(t.size) >= cut) : prints), [prints, large, cut]);
+  const cap = Math.max(limit, rows + 16);
   // Other rows, another height: the newest stays whole at the top. Whoever has scrolled down to read stays where they are.
   useLayoutEffect(() => {
     const el = ref.current;
@@ -357,21 +365,25 @@ export function Tape({ m, large }: { m: Market; large: boolean }) {
         onPointerLeave={study.clear}
         onFocus={study.show}
         onBlur={study.clear}
-        onScroll={study.clear}
+        onScroll={(e) => {
+          study.clear();
+          if (shown && cap < shown.length) {
+            const el = e.currentTarget;
+            if (el.scrollTop + el.clientHeight >= el.scrollHeight - 100) extend((n) => Math.min(shown.length, n + 40));
+          }
+        }}
         style={h ? ({ '--level': row + 'px', clipPath: `inset(0 0 ${Math.max(0, h - row * rows)}px)` } as CSSProperties) : undefined}
       >
         <Buffered of={s}>
-          {prints
-            ?.filter((t) => !large || toPixel(t.size) >= cut)
-            .map((t) => (
-              <Trade
-                t={t}
-                key={t.id}
-                m={m}
-                heavy={!!sizes && sizes.length >= 10 && toPixel(t.size) >= sizes[Math.floor(sizes.length * 0.07)]!}
-                past={t.at <= before}
-              />
-            ))}
+          {shown?.slice(0, cap).map((t) => (
+            <Trade
+              t={t}
+              key={t.id}
+              m={m}
+              heavy={!!sizes && sizes.length >= 10 && toPixel(t.size) >= sizes[Math.floor(sizes.length * 0.07)]!}
+              past={t.at <= before}
+            />
+          ))}
           {prints && !prints.length && <div className="pending">Waiting for trades</div>}
         </Buffered>
       </div>

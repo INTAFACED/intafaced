@@ -37,30 +37,40 @@ export type Workspace = 'Trading' | 'Chart focus' | 'Two charts';
 export type DeskOptions = { volume: boolean; rail: boolean; levels: boolean };
 export const Engine = createContext<Plug>(null!);
 export const usePlug = () => useContext(Engine);
+export type DeskEventState = {
+  limit: { price: Dec; market: MarketId; review?: boolean; side?: 'long' | 'short' } | null;
+  accepted: Draft | null;
+  /** What the open review asks about. */
+  asking?: Draft | null;
+  instruction: Intent | null;
+};
+export const DeskEvents = createContext<DeskEventState | null>(null);
 export const Shell = createContext<
-  Place & {
-    connected: boolean;
-    /** `good`: it goes away by itself. */
-    tell(words: string, good?: boolean): void;
-    go(page: Page, market?: MarketId, part?: string): void;
-    /** Signs out. Absent for a visitor, and where the page can't. */
-    out?: (() => void) | undefined;
-    popup(p: Popup | null, text?: string): void;
-    review(d: Draft, hold?: import('./parts/RowExit').RowHold): void;
-    workspace: Workspace;
-    layout(w: Workspace): void;
-    settings: DeskOptions;
-    setSettings(opt: DeskOptions): void;
-    limit: { price: Dec; market: MarketId; review?: boolean; side?: 'long' | 'short' } | null;
-    at(price: Dec, market: MarketId, side?: 'long' | 'short'): void;
-    accepted: Draft | null;
-    /** What the open review asks about. */
-    asking?: Draft | null;
-    instruction: Intent | null;
-    prepare(intent: Intent): void;
-  }
+  Place &
+    DeskEventState & {
+      connected: boolean;
+      /** `good`: it goes away by itself. */
+      tell(words: string, good?: boolean): void;
+      go(page: Page, market?: MarketId, part?: string): void;
+      /** Signs out. Absent for a visitor, and where the page can't. */
+      out?: (() => void) | undefined;
+      popup(p: Popup | null, text?: string): void;
+      review(d: Draft, hold?: import('./parts/RowExit').RowHold): void;
+      workspace: Workspace;
+      layout(w: Workspace): void;
+      settings: DeskOptions;
+      setSettings(opt: DeskOptions): void;
+      at(price: Dec, market: MarketId, side?: 'long' | 'short'): void;
+      prepare(intent: Intent): void;
+    }
 >(null!);
 export const useShell = () => useContext(Shell);
+/** Volatile ticket/review events kept out of Shell so clicking a book price or opening Review doesn't re-render every Desk panel. Falls back to Shell in standalone tests. */
+export const useDeskEvents = (): DeskEventState => {
+  const events = useContext(DeskEvents);
+  const shell = useContext(Shell);
+  return events ?? shell;
+};
 function network(wake: () => void) {
   window.addEventListener('online', wake);
   window.addEventListener('offline', wake);
@@ -79,10 +89,19 @@ export function useFeed<T>(source: Live<T>) {
   return useLive(source);
 }
 export const val = <T,>(state: Known<T>) => (state.is === 'known' || state.is === 'old' ? state.value : undefined);
+const marketIndex = new WeakMap<readonly Market[], Map<string, Market>>();
+function marketsById(list: readonly Market[]): Map<string, Market> {
+  let map = marketIndex.get(list);
+  if (!map) {
+    map = new Map(list.map((m) => [m.id, m]));
+    marketIndex.set(list, map);
+  }
+  return map;
+}
 export function useMarket(id: MarketId) {
   const p = usePlug();
-  const all = useFeed(p.markets);
-  return val(all)?.find((m) => m.id === id);
+  const list = val(useFeed(p.markets));
+  return list ? marketsById(list).get(id) : undefined;
 }
 export function useQuote(id: MarketId) {
   const p = usePlug();

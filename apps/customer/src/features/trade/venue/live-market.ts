@@ -41,7 +41,16 @@ export type LiveUpdate =
       readonly at: number;
     }
   | { readonly ch: 'candles'; readonly candle: LiveCandle; readonly at: number }
-  | { readonly ch: 'marks'; readonly whole: boolean; readonly marks: ReadonlyMap<string, string>; readonly at: number }
+  | {
+      readonly ch: 'marks';
+      readonly whole: boolean;
+      /** Null: the stream carried this market's mark and has taken it back. */
+      readonly marks: ReadonlyMap<string, string | null>;
+      /** When the exchange's side says these were the marks. Not when they came here. */
+      readonly at: number;
+      /** For marks gathered from several updates: the moment of each. */
+      readonly times?: ReadonlyMap<string, number>;
+    }
   | { readonly ch: 'trades'; readonly prints: readonly LivePrint[]; readonly at: number };
 
 export interface LiveWatcher {
@@ -90,6 +99,10 @@ function marksOf(data: Record<string, unknown>): ReadonlyMap<string, string> | n
   for (const [symbol, mark] of Object.entries(data.marks)) if (typeof mark === 'string' && DECIMAL.test(mark)) marks.set(symbol, mark);
   return marks;
 }
+
+/** A moment that no date can hold would throw where it is written out. */
+const momentOf = (at: unknown): number | null =>
+  typeof at === 'number' && Number.isSafeInteger(at) && at > 0 && !Number.isNaN(new Date(at).getTime()) ? at : null;
 
 export function createLiveMarket(
   url: () => string | null,
@@ -237,7 +250,8 @@ export function createLiveMarket(
       if (!sub) return;
       if (data.type === 'status') return down(sub);
       const marks = data.type === 'snapshot' || data.type === 'update' ? marksOf(data) : null;
-      if (marks) tell(sub, { ch: 'marks', whole: data.type === 'snapshot', marks, at: now() });
+      const at = momentOf(data.at);
+      if (marks && at !== null) tell(sub, { ch: 'marks', whole: data.type === 'snapshot', marks, at });
       return;
     }
     if (body.ch === 'candles') {

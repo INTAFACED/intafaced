@@ -154,54 +154,12 @@ export function Scrub(): JSX.Element {
   const away = m.is !== 'now', // the words under the thumb stand where the lowest figure stood
     /** On the side where the thumb is, the figure over the line says it, and the rule would run through the one at its end. */
     under = m.is === 'if' ? Math.sign(m.move) : 0;
-  // Memoize the 41-point flat "what if" curve independently of 60Hz `useLean` / touch / Dock state, matching `glass/hero.tsx`.
-  const own = usePart(plug.positions, (p) =>
-      p
-        .map(
-          (x) =>
-            `${x.market}|${x.side}|${x.size}|${x.entry}|${x.margin}|${x.liquidation ?? ''}|${x.leverage}|${x.marginMode}|${x.stop?.trigger ?? ''}|${x.stop?.covers ?? ''}|${x.target?.trigger ?? ''}|${x.target?.covers ?? ''}|${x.guards?.map((g) => `${g.kind}:${g.state}:${g.trigger}:${g.covers}`).join(',') ?? ''}`,
-        )
-        .join(';'),
-    ),
-    lie = usePart(seenOf(plug).holdings, (h) => h.map((x) => x.asset + (x.asset === 'USDC' ? '' : x.amount)).join()),
-    ord = usePart(plug.orders, (o) => o.map((x) => `${x.id}|${x.size}|${x.filled}|${x.price ?? ''}|${x.trigger ?? ''}`).join(';')),
-    base = useRef(0);
-  if (total !== null && Math.abs(total / (base.current || 1) - 1) > 0.001) base.current = total;
-  const flatData = useKept(
-    [
-      ahead > 0,
-      plug,
-      total === null,
-      counted,
-      base.current,
-      'value' in own && own.value,
-      'value' in lie && lie.value,
-      'value' in ord && ord.value,
-    ],
-    () => {
-      if (!ahead || total === null || counted !== 'all') return null;
-      const n = readNow(plug),
-        flat: If[] = [],
-        stops: { v: number; good: boolean }[] = [];
-      for (let i = 0; i <= 40; i++) flat.push(ifAll(plug, n, -REACH + (i / 40) * 2 * REACH));
-      for (const p of n.positions.values())
-        for (const [e, good] of [
-          [p.stop, false],
-          [p.target, true],
-        ] as const)
-          if (e) {
-            const v = toPixel(e.trigger) / toPixel(p.mark) - 1;
-            if (Math.abs(v) <= REACH) stops.push({ v, good });
-          }
-      return { flat, stops };
-    },
-  );
   const l = useLook(),
     [inked, ready] = useState(false);
   useEffect(() => {
     void document.fonts?.load('500 11px Glass').then(() => ready(true));
   }, []);
-  useOn([w, then, past, pts, plug, came, inked, turn, away, under, l, noLine, flatData], () => {
+  useOn([w, then, ahead, past, pts, plug, came, inked, turn, away, under, l, noLine], () => {
     const cv = ink.current;
     if (!cv || !w || total === null) return;
     const s = devicePixelRatio || 1;
@@ -291,14 +249,19 @@ export function Scrub(): JSX.Element {
       g.fillRect(16, mid, here - 16, 1 / s);
     }
     // No right side: nothing there could move, or not everything is counted yet, and then no figure of it stands.
-    if (!ahead || !flatData) {
+    if (!ahead) {
       curve.current = [];
-      bend.current = () => mid;
       return;
     }
-    const flat = flatData.flat.map((x) => x.change),
-      moves: If[] = flatData.flat.map((x, i) => ({ ...x, change: x.change + lean(i) })),
-      leans = moves.some((x, i) => Math.abs(x.change - flat[i]!) > 0.5);
+    const n = readNow(plug),
+      moves: If[] = [],
+      flat: number[] = [];
+    for (let i = 0; i <= 40; i++) {
+      const x = ifAll(plug, n, -REACH + (i / 40) * 2 * REACH);
+      flat.push(x.change);
+      moves.push({ ...x, change: x.change + lean(i) });
+    }
+    const leans = moves.some((x, i) => Math.abs(x.change - flat[i]!) > 0.5);
     curve.current = moves;
     // What would be has a scale of its own: from the largest loss to the largest win.
     const far = Math.max(...moves.map((x) => Math.abs(x.change)), ...flat.map(Math.abs), 1),
@@ -349,12 +312,20 @@ export function Scrub(): JSX.Element {
         g.stroke();
       }
     // where something happens by itself
-    for (const { v, good } of flatData.stops) {
-      g.beginPath();
-      g.arc(X(((v + REACH) / (2 * REACH)) * 40), mid, 2, 0, 7);
-      g.fillStyle = good ? UP : DOWN;
-      g.fill();
-    }
+    for (const p of n.positions.values())
+      for (const [e, col] of [
+        [p.stop, DOWN],
+        [p.target, UP],
+      ] as const)
+        if (e) {
+          const v = toPixel(e.trigger) / toPixel(p.mark) - 1;
+          if (Math.abs(v) <= REACH) {
+            g.beginPath();
+            g.arc(X(((v + REACH) / (2 * REACH)) * 40), mid, 2, 0, 7);
+            g.fillStyle = col;
+            g.fill();
+          }
+        }
   });
   // ---- the thumb. The whole page follows it, so a scroll that only begins here must not: it counts once it goes sideways, or rests a moment.
   const latest = useRef({ momentAt, times });

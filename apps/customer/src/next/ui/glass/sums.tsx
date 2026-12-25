@@ -2,7 +2,7 @@
 import { isUnread } from '../columns/can.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
 import { add, neg, sub } from '../../base/dec.ts';
-import { STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
+import { AHEAD_FOOT, STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Plug, Preview } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
@@ -13,74 +13,16 @@ import { feeAhead } from '../columns/outcome.ts';
 import { baseOf, known, type Page } from '../columns/trail.ts';
 import { forced } from '../../base/if-moved.ts';
 import { dollars } from '../sheet/figures.ts';
-import { REACH } from '../sheet/moment.ts';
 import { useCounted } from '../columns/state.tsx';
 import { ifAll, readNow, type If } from '../sheet/rows.ts';
 import { useOnLayout } from '../columns/kept.ts';
-import { WouldIs, wouldOf, type Then } from './would.ts';
-
-const BEND_SAMPLES = 41;
-function sameBend(a: (move: number) => number, b: (move: number) => number): boolean {
-  let peak = 1;
-  let diff = 0;
-  for (let i = 0; i < BEND_SAMPLES; i++) {
-    const m = -REACH + (i / (BEND_SAMPLES - 1)) * 2 * REACH,
-      va = a(m),
-      vb = b(m);
-    const absMax = Math.max(Math.abs(va), Math.abs(vb));
-    if (absMax > peak) peak = absMax;
-    const d = Math.abs(va - vb);
-    if (d > diff) diff = d;
-  }
-  return diff < Math.max(0.05, peak * 0.005);
-}
-function sameMap<K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>, eq: (x: V, y: V) => boolean): boolean {
-  if (a.size !== b.size) return false;
-  for (const [k, v] of a) {
-    if (!b.has(k) || !eq(v, b.get(k)!)) return false;
-  }
-  return true;
-}
-function sameThen(a: Then, b: Then): boolean {
-  return (
-    a.key === b.key &&
-    a.total === b.total &&
-    a.bend === b.bend &&
-    sameMap(
-      a.trades,
-      b.trades,
-      (x, y) =>
-        x.side === y.side &&
-        x.size === y.size &&
-        x.value === y.value &&
-        x.brings === y.brings &&
-        x.stop === y.stop &&
-        x.target === y.target &&
-        x.fresh?.market === y.fresh?.market &&
-        x.fresh?.leverage === y.fresh?.leverage,
-    ) &&
-    sameMap(a.coins, b.coins, (x, y) => x.amount === y.amount && x.value === y.value) &&
-    sameMap(a.cash, b.cash, (x, y) => x === y)
-  );
-}
+import { WouldIs, wouldOf } from './would.ts';
 
 /** The words can stay the same while the price changes. Show the figures of this answer on Home until the answer leaves. */
 function useProjection(plug: Plug, page: Page, inputs: readonly unknown[], preview?: Preview): void {
   const would = useContext(WouldIs);
   useOnLayout([would], () => () => would.say(null));
-  useOnLayout([would, plug, JSON.stringify(page), ...inputs], () => {
-    const next = wouldOf(plug, page, preview);
-    const prev = would.read();
-    // Preserve the prior `bend` closure on quote-only ticks when the curve hasn't meaningfully moved,
-    // so `useLean` does not restart a 60Hz easing loop on every quote update.
-    if (prev && next && prev.key === next.key && sameBend(prev.bend, next.bend)) {
-      const kept: Then = { ...next, bend: prev.bend };
-      if (sameThen(prev, kept)) return;
-      would.say(kept);
-      return;
-    }
-    would.say(next);
-  });
+  useOnLayout([would, plug, JSON.stringify(page), ...inputs], () => would.say(wouldOf(plug, page, preview)));
 }
 
 const AT: Record<Where, string> = { wallet: 'in your wallet', trading: 'in trading', spending: 'to spend' };
@@ -152,7 +94,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
           </Pair>
         ) : null}
         {stop.reach ? (
-          <Pair name={STOP_SAYS.reach(priced(m, stop.reach.price))} t={tone(stop.reach.makes)}>
+          <Pair name={STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price))} t={tone(stop.reach.makes)}>
             {makes(stop.reach.makes)}
           </Pair>
         ) : null}
@@ -182,10 +124,9 @@ export function EndsFoot({ draft }: { draft: Draft }): JSX.Element {
   useLive(plug.account);
   useLive(plug.positions);
   const v = plug.preview(draft);
-  if (aheadAt(v, 'stop') !== null || aheadAt(v, 'target') !== null)
-    return <>What the trade still brings there is counted from the price of now. Nothing is sent yet.</>;
+  if (aheadAt(v, 'stop') !== null || aheadAt(v, 'target') !== null) return <>{AHEAD_FOOT} Nothing is sent yet.</>;
   if (stopOf(v).makes === null && targetOf(v).makes === null) return <>Nothing is sent yet.</>;
-  return <>What the trade makes there is counted from where you got in. Nothing is sent yet.</>;
+  return <>Estimated from your entry. Nothing is sent yet.</>;
 }
 export function MoneySum({ page }: { page: Extract<Page, { k: 'suremoney' | 'suresell' }> }): JSX.Element | null {
   const plug = usePlug();
