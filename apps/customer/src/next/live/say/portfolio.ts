@@ -122,7 +122,7 @@ function findHeldMarketsInClause(clause: string, s: Mine, all: readonly Market[]
   const ids: MarketId[] = [];
   for (const w of words) {
     if (
-      /^(?:for|me|my|the|now|please|position|positions|right|here|long|short|perp|perps|spot|trade|trades|alone|untouched|open|as|is|off|only|just|all|other|others|rest|keep|leave|spare|touch)$/.test(
+      /^(?:for|me|my|the|now|please|position|positions|positionen|right|here|long|short|perp|perps|spot|trade|trades|alone|untouched|open|offen|offenen|as|is|are|that|of|in|on|off|only|just|all|alle|other|others|rest|keep|leave|spare|touch|running|meine|meinen|meiner|die|den|das|der|noch)$/.test(
         w,
       )
     )
@@ -229,45 +229,106 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
       ) {
         return stopResult('market', 'Name the specific position you want to keep.');
       }
+      if (/\d|\b(?:half|halve|quarter|third|haelfte|halb|viertel|drittel|some|most|part|partly|partially)\b/.test(keepPart)) {
+        return stopResult('market', 'Choose which whole positions to keep, or name the percentage to close.');
+      }
+      if (
+        ORDINAL_RANK_RE.test(closePart) ||
+        /\b(?:biggest|largest|smallest|worst|best|groesst\w*|kleinst\w*|schlechtest\w*|beste\w*|isolated|cross|isoliert|margin|leverage|hebel|\d+x)\b/.test(
+          closePart,
+        )
+      ) {
+        return stopResult('market', 'Which of the remaining positions do you want to close?');
+      }
+      const closePartMod =
+        /\b(?:all|every|each|other|others|rest|half|quarter|third|\d+(?:\.\d+)?%|alle|alles|saemtliche\w*)\s+(?:of\s+)?(?:all\s+)?(?:of\s+)?(?:my\s+|the\s+|meine\w*\s+|die\s+|den\s+)?(?:other\s+)?([a-z][a-z0-9-]+)\b/.exec(
+          closePart,
+        );
+      if (closePartMod) {
+        const cm = closePartMod[1]!;
+        const safeCloseMod =
+          /^(?:open|active|live|current|remaining|other|others|rest|perp|perps|long|longs|short|shorts|red|green|losing|winning|loser|losers|winner|winners|profitable|underwater|negative|positive|position|positions|positionen|trade|trades|book|everything|all|them|those|these|else|mine|my|the|of|off|in|on|at|now|please|way|half|quarter|third|offene|offenen|rote|roten|gruene|gruenen|verlierer|verlierern|gewinner|gewinnern|meine|meinen|meiner|alle|alles|anderen|im|minus|plus|verlust|gewinn)$/.test(
+            cm,
+          );
+        if (!safeCloseMod) {
+          return stopResult(
+            'market',
+            `I don’t know how to filter positions by “${cm}”. Name the markets, longs/shorts, or winners/losers.`,
+          );
+        }
+      }
+
       const keepWinners = /\b(?:winners?|green|in\s+profit|profitable|gewinner\w*|im\s+plus|gruen\w*)\b/.test(keepPart);
       const keepLosers = /\b(?:losers?|red|underwater|in\s+a\s+loss|verlierer\w*|im\s+minus|rot\w*)\b/.test(keepPart);
       const keepLongs = /\b(?:longs|long\s+positions?|long\s+positionen)\b/.test(keepPart);
       const keepShorts = /\b(?:shorts|short\s+positions?|short\s+positionen)\b/.test(keepPart);
-      if (keepWinners || keepLosers || keepLongs || keepShorts) {
-        if ((keepWinners && keepLosers) || (keepLongs && keepShorts)) {
-          return stopResult('market', 'Choose one group of positions to keep.');
-        }
-        if ((keepWinners || keepLosers) && s.pos.some((p) => p.profit === undefined)) {
-          return stopResult('market', 'Open profit for your positions isn’t known right now.');
-        }
-        const keptIds = s.pos
-          .filter((p) => (keepWinners ? p.profit! > ZERO : keepLosers ? p.profit! < ZERO : keepLongs ? p.dir === 1 : p.dir === -1))
-          .map((p) => p.market);
-        const remaining = s.pos.filter((p) => !keptIds.includes(p.market));
-        if (remaining.length === 0) return stopResult('market', 'Nothing else is open.');
-        const shareText = text(share);
-        if (remaining.length === 1) {
-          return {
-            draft: { do: 'close', market: remaining[0]!.market, share: shareText, kind: 'market' },
-            parts: [{ text: cleaned, means: 'close' }],
-            problems: [],
-            next: [],
-          };
-        }
-        const draft: Draft =
-          keptIds.length > 0
-            ? { do: 'close all', except: keptIds, ...(share < ONE ? { share: shareText } : {}) }
-            : { do: 'close all', only: remaining.map((p) => p.market), ...(share < ONE ? { share: shareText } : {}) };
-        return { draft, parts: [{ text: cleaned, means: 'close' }], problems: [], next: [] };
+      const hasKeepGroup = keepWinners || keepLosers || keepLongs || keepShorts;
+      if ((keepWinners && keepLosers) || (keepLongs && keepShorts) || ((keepWinners || keepLosers) && (keepLongs || keepShorts))) {
+        return stopResult('market', 'Choose one group of positions to keep.');
       }
-      const kept = findHeldMarketsInClause(keepPart, s, all);
-      if (kept.unknown || kept.ids.length === 0) {
-        return stopResult('market', `You hold no ${(kept.unknown ?? keepPart).toUpperCase()} position, so nothing is closed.`);
+
+      const closeWinners = /\b(?:winners?|green|in\s+profit|profitable|gewinner\w*|im\s+plus|gruen\w*)\b/.test(closePart);
+      const closeLosers = /\b(?:losers?|red|underwater|in\s+a\s+loss|verlierer\w*|im\s+minus|rot\w*)\b/.test(closePart);
+      const closeLongs = /\b(?:longs|long\s+positions?|long\s+positionen)\b/.test(closePart);
+      const closeShorts = /\b(?:shorts|short\s+positions?|short\s+positionen)\b/.test(closePart);
+      const hasCloseGroup = closeWinners || closeLosers || closeLongs || closeShorts;
+      if ((closeWinners && closeLosers) || (closeLongs && closeShorts)) {
+        return stopResult('market', 'Choose one group of positions to close.');
       }
-      const remaining = s.pos.filter((p) => !kept.ids.includes(p.market));
+
+      if ((keepWinners || keepLosers || closeWinners || closeLosers) && s.pos.some((p) => p.profit === undefined)) {
+        return stopResult('market', 'Open profit for your positions isn’t known right now.');
+      }
+
+      const keptSet = new Set<MarketId>();
+      if (hasKeepGroup) {
+        for (const p of s.pos) {
+          const match = keepWinners ? p.profit! > ZERO : keepLosers ? p.profit! < ZERO : keepLongs ? p.dir === 1 : p.dir === -1;
+          if (match) keptSet.add(p.market);
+        }
+        // Also resolve any named markets combined with the group ("leave solana and my winners alone and close the rest")
+        // and refuse any unrecognized words left in keepPart!
+        const keepRemainder = keepPart
+          .replace(
+            /\b(?:winners?|green|in\s+profit|profitable|gewinner\w*|im\s+plus|gruen\w*|losers?|red|underwater|in\s+a\s+loss|verlierer\w*|im\s+minus|rot\w*|longs|long\s+positions?|long\s+positionen|shorts|short\s+positions?|short\s+positionen)\b/g,
+            ' ',
+          )
+          .trim();
+        if (keepRemainder) {
+          const extraKept = findHeldMarketsInClause(keepRemainder, s, all);
+          if (extraKept.unknown) {
+            return stopResult('market', `You hold no ${extraKept.unknown.toUpperCase()} position, so nothing is closed.`);
+          }
+          for (const id of extraKept.ids) keptSet.add(id);
+        }
+      } else {
+        const kept = findHeldMarketsInClause(keepPart, s, all);
+        if (kept.unknown || kept.ids.length === 0) {
+          return stopResult('market', `You hold no ${(kept.unknown ?? keepPart).toUpperCase()} position, so nothing is closed.`);
+        }
+        for (const id of kept.ids) keptSet.add(id);
+      }
+
+      let remaining = s.pos.filter((p) => !keptSet.has(p.market));
+      if (closeWinners) remaining = remaining.filter((p) => p.profit! > ZERO);
+      if (closeLosers) remaining = remaining.filter((p) => p.profit! < ZERO);
+      if (closeLongs) remaining = remaining.filter((p) => p.dir === 1);
+      if (closeShorts) remaining = remaining.filter((p) => p.dir === -1);
       if (remaining.length === 0) return stopResult('market', 'Nothing else is open.');
       const shareText = text(share);
-      const draft: Draft = { do: 'close all', except: kept.ids, ...(share < ONE ? { share: shareText } : {}) };
+      if (remaining.length === 1) {
+        return {
+          draft: { do: 'close', market: remaining[0]!.market, share: shareText, kind: 'market' },
+          parts: [{ text: cleaned, means: 'close' }],
+          problems: [],
+          next: [],
+        };
+      }
+      const keptIds = [...keptSet];
+      const draft: Draft =
+        !hasCloseGroup && keptIds.length > 0
+          ? { do: 'close all', except: keptIds, ...(share < ONE ? { share: shareText } : {}) }
+          : { do: 'close all', only: remaining.map((p) => p.market), ...(share < ONE ? { share: shareText } : {}) };
       return { draft, parts: [{ text: cleaned, means: 'close' }], problems: [], next: [] };
     }
   }
@@ -686,6 +747,10 @@ const HISTORY_CUE =
 /** UTC calendar-day start for a timestamp. */
 const utcDayStart = (ms: number): number => ms - (((ms % DAY_MS) + DAY_MS) % DAY_MS);
 
+/** True only when the past stop sat strictly on the losing side of entry (below for a long, above for a short). */
+const isLosingSideStop = (t: PastTrade): boolean =>
+  t.stop !== null && t.entry > ZERO && (t.dir === 1 ? t.stop < t.entry : t.stop > t.entry);
+
 function formatPastChoice(t: PastTrade, scale: Amount, look: Look, overrideStopPct?: string): string {
   const m = look.market(t.market);
   const coin = (m?.base ?? shortName(t.market)).toLowerCase();
@@ -694,8 +759,8 @@ function formatPastChoice(t: PastTrade, scale: Amount, look: Look, overrideStopP
   let stopPart = '';
   if (overrideStopPct !== undefined) {
     stopPart = ` stop ${overrideStopPct}`;
-  } else if (t.stop !== null && t.entry > ZERO) {
-    const pct = mul(div(abs(t.entry - t.stop), t.entry), 100n * ONE);
+  } else if (isLosingSideStop(t)) {
+    const pct = mul(div(abs(t.entry - t.stop!), t.entry), 100n * ONE);
     stopPart = ` stop ${num(pct, 2)}%`;
   }
   return `${side} ${sz} ${coin}${stopPart}`;
@@ -992,6 +1057,14 @@ export function resolveHistoryTrade(
   } else if (stopAbs) {
     stopClause = `stop ${stopAbs[1]}`;
   } else if (prev.stop !== null && prev.entry > ZERO) {
+    // Only reuse the historical stop distance when the last stop was strictly on the losing side of entry
+    // (never turn a trailed-into-profit or breakeven stop into a fabricated loss stop).
+    if (!isLosingSideStop(prev)) {
+      return stopResult('stop', 'Yesterday’s stop was moved to entry or profit, so it can’t set a new stop. Where should the stop be?', [
+        formatPastChoice(prev, scale, look, '2%'),
+        formatPastChoice(prev, scale, look, '3%'),
+      ]);
+    }
     const mark = look.mark(m.id);
     if (mark === null) return stopResult('market', `No price for ${m.base} yet.`);
     const b = look.best(m.id);

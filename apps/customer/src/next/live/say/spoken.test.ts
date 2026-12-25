@@ -756,6 +756,47 @@ describe('spoken trades', () => {
       expect(groupIso.draft).toBeNull();
       expect(groupIso.problems.some((p) => p.weight === 'stops')).toBe(true);
     });
+
+    it('applies closePart filters, honors combined coin+group keeps, and refuses fractional keeps in leave-rest clauses', () => {
+      expect(run('leave btc alone and close all the other losers').draft).toEqual<Draft>({
+        do: 'close all',
+        only: ['SOL-PERP', 'LINK-PERP', 'HYPE-PERP'],
+      });
+      expect(run('keep btc open and close the rest of my longs').draft).toEqual<Draft>({
+        do: 'close all',
+        only: ['SOL-PERP', 'LINK-PERP', 'AVAX-PERP'],
+      });
+      expect(run('leave solana and my winners alone and close the rest').draft).toEqual<Draft>({
+        do: 'close all',
+        except: ['BTC-PERP', 'ETH-PERP', 'AVAX-PERP', 'SOL-PERP'],
+      });
+      const halfKeep = run('keep half my winners and close the rest');
+      expect(halfKeep.draft).toBeNull();
+      expect(halfKeep.problems.some((p) => p.weight === 'stops')).toBe(true);
+      const unknownCloseMod = run('leave btc alone and close the other memecoins');
+      expect(unknownCloseMod.draft).toBeNull();
+    });
+
+    it('refuses to reuse yesterday’s stop when it was trailed to breakeven or profit', () => {
+      const base = mine('full');
+      const trailedLong: Mine = {
+        ...base,
+        trades: [{ ...base.trades![0]!, entry: parse('60'), stop: parse('63') }],
+      };
+      const breakevenLong: Mine = {
+        ...base,
+        trades: [{ ...base.trades![0]!, entry: parse('60'), stop: parse('60') }],
+      };
+      const trailedShort: Mine = {
+        ...base,
+        trades: [{ ...base.trades![0]!, dir: -1, entry: parse('60'), stop: parse('57') }],
+      };
+      for (const m of [trailedLong, breakevenLong, trailedShort]) {
+        const r = say(m, look, listed, 'same as yesterday', null);
+        expect(r.draft).toBeNull();
+        expect(r.problems.some((p) => p.weight === 'stops' && p.field === 'stop')).toBe(true);
+      }
+    });
   });
 
   describe('natural spoken trade journeys', () => {
