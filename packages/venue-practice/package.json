@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./flight": {
+      "types": "./dist/replay/flight/index.d.ts",
+      "default": "./dist/replay/flight/index.js"
     }
   },
   "scripts": {
