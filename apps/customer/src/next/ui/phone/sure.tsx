@@ -1,7 +1,7 @@
 /** The review on the phone. What stands here is fixed by the engine; the thumb holds the button until it fills, and it is sent once. */
 import { Fragment, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
-import { STOP_SAYS, aheadAt, endsAt, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
+import { STOP_SAYS, aheadAt, endsAt, exitsOf, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
 import { cmp, neg } from '../../base/dec.ts';
 import { renew } from '../../base/use-hold.ts';
 import { Hold } from '../glass/hold.tsx';
@@ -228,7 +228,7 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
                 far ? STOP_SAYS.ahead('stop', priced(m, stop.at)) : STOP_SAYS.at(priced(m, stop.at)),
                 <span className={tone(stop.makes)}>{makes(stop.makes)}</span>,
               )
-            : v.exits && draft.do !== 'cancel' && m?.kind !== 'spot'
+            : exitsOf(v) && draft.do !== 'cancel' && m?.kind !== 'spot'
               ? fact('Stop', <span className="warn">none, all of it can go</span>)
               : null}
           {past.stop ? fact(STOP_SAYS.since, <span className={tone(past.stop)}>{makes(past.stop)}</span>) : null}

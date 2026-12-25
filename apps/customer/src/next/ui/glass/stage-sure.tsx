@@ -3,7 +3,7 @@ import { timeWords } from '../columns/locale.ts';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../base/dec.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
-import { AHEAD_FOOT, STOP_SAYS, aheadAt, atStop, endsAt, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
+import { AHEAD_FOOT, STOP_SAYS, aheadAt, atStop, endsAt, exitsOf, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
 import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { costs, gets, makes, afterwards } from '../columns/cents.ts';
@@ -134,7 +134,7 @@ export function Ends({
   spot?: boolean;
   /** The trade is open already: what its ends bring counts from where he got in, not from now. */ old?: boolean;
 }): JSX.Element | null {
-  if (!v.exits || spot) return null;
+  if (!exitsOf(v) || spot) return null;
   const stop = stopOf(v),
     target = targetOf(v),
     s = stop.at,
