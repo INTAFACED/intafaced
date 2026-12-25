@@ -1,8 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
 import { chromium } from 'playwright-core';
 import { open } from './serve.mjs';
-import jpeg from 'jpeg-js';
 const browser = await chromium.launch({ channel: 'chrome', headless: true, ignoreDefaultArgs: ['--hide-scrollbars'] });
 const vp = { width: 1536, height: 730 };
 const save = (path, obj) => writeFileSync(path, JSON.stringify(obj, null, 2));
@@ -153,149 +151,60 @@ const start = async (app, dir, record) => {
         return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : null;
       }),
     };
-    const frames = [],
-      ses = await ctx.newCDPSession(p);
-    if (record) {
-      await p.screenshot({ path: dir + '/home.png' });
-      ses.on('Page.screencastFrame', (e) => {
-        ses.send('Page.screencastFrameAck', { sessionId: e.sessionId }).catch(() => {});
-        frames.push({ ts: e.metadata.timestamp * 1000, buf: Buffer.from(e.data, 'base64') });
-      });
-      await ses.send('Page.startScreencast', { format: 'jpeg', quality: 87, maxWidth: 1920, maxHeight: 914, everyNthFrame: 1 });
-      await p.waitForTimeout(480);
-    }
-    for (const target of ['desk', 'home', 'desk', 'home']) {
-      const btn = p.locator(target === 'desk' ? '.glass .door:visible' : '.summit .topbar .brand:visible').first();
-      await btn.click();
-      await p.waitForFunction((n) => window.events[n]?.done, info.steps?.length ?? 0);
-      (info.steps ??= []).push(target);
-      if (record && info.steps.length < 3) await p.screenshot({ path: dir + '/' + target + '-settled.png' });
-    }
-    if (record) await ses.send('Page.stopScreencast');
-    info.events = await p.evaluate(() => window.events);
-    save(dir + (record ? '/film.json' : '/timing.json'), info);
-    if (record) {
-      // Layout-only fixture. No new data in the app: repeat the test DOM rows after recording.
-      const samples = [];
-      for (const height of [730, 864, 980]) {
-        await p.setViewportSize({ width: 1536, height });
-        await p.waitForTimeout(450);
-        const result = await p.evaluate((height) => {
-          const el = [...document.querySelectorAll('.risk-rows')].find((x) => x.offsetWidth);
-          if (!el?.children.length) return null;
-          const group = el.closest('.trade-risks');
-          const host = group.cloneNode(true);
-          const rect = group.getBoundingClientRect();
-          host.style.cssText =
-            'width:' +
-            rect.width +
-            'px;position:fixed;left:115px;top:98px;z-index:20;background:#090e0b;overflow:visible;max-height:none;height:auto';
-          group.parentElement.appendChild(host);
-          const sample = host.querySelector('.risk-rows');
-          const rows = [...sample.children];
-          host.querySelector('h2').textContent = 'TEST · repeated rows';
-          const results = [];
-          for (let i = 1; i <= 12; i++) {
-            sample.replaceChildren(...Array.from({ length: i }, (_, j) => rows[j % rows.length].cloneNode(true)));
-            const diff = () => {
-              const b = sample.getBoundingClientRect().bottom;
-              const ends = [...sample.children].map((row) => row.getBoundingClientRect().bottom - b);
-              return Math.min(...ends.map((x) => Math.abs(x)));
-            };
-            sample.scrollTop = 0;
-            const gap = diff();
-            const count = [...sample.children].filter(
-              (row) => row.getBoundingClientRect().bottom <= sample.getBoundingClientRect().bottom + 0.25,
-            ).length;
-            sample.scrollTop = sample.scrollHeight;
-            const end = diff();
-            results.push({ i, height, h: sample.clientHeight, full: count, gap, end, scroll: sample.scrollHeight });
+    const evidence = [];
+    for (const height of [730, 864, 980]) {
+      await p.setViewportSize({ width: 1536, height });
+      await p.waitForTimeout(500);
+      const check = await p.evaluate(async (height) => {
+        const list = [...document.querySelectorAll('.risk-rows')].find((x) => x.offsetWidth);
+        const rows = [...list.children];
+        const first = rows[0].querySelector('small'),
+          normal = first.textContent;
+        const detail = 'Stop covers part of the position · Liquidation 3% away · May jump at open · High funding';
+        const samples = [];
+        const measure = () => {
+          list.scrollTop = 0;
+          const b = list.getBoundingClientRect().bottom;
+          const ends = [...list.children].map((row) => row.getBoundingClientRect().bottom - b);
+          const gap = Math.min(...ends.map(Math.abs));
+          const count = ends.filter((x) => x <= 0.4).length;
+          list.scrollTop = list.scrollHeight;
+          const end = Math.abs(list.lastElementChild.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom);
+          return { gap, end, count, h: list.clientHeight, first: rows[0].getBoundingClientRect().height };
+        };
+        for (const wrapped of [false, true]) {
+          first.textContent = wrapped ? detail : normal;
+          for (let n = 1; n <= 12; n++) {
+            list.replaceChildren(...Array.from({ length: n }, (_, i) => rows[i] ?? rows[1].cloneNode(true)));
+            window.dispatchEvent(new Event('resize'));
+            samples.push({ wrapped, n, ...measure() });
           }
-          sample.scrollTop = 0;
-          host.dataset.probe = 'yes';
-          return results;
-        }, height);
-        samples.push(result);
-        if (result) {
-          const e = p.locator('[data-probe="yes"]');
-          await e.screenshot({ path: dir + '/rows-' + height + '.png', animations: 'disabled' });
-          await e.evaluate((x) => x.remove());
         }
-      }
-      save(dir + '/rows.json', samples);
+        first.textContent = normal;
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const short = measure();
+        first.textContent = detail;
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const tall = measure();
+        first.textContent = normal;
+        list.replaceChildren(...rows);
+        window.dispatchEvent(new Event('resize'));
+        return { height, samples, short, tall };
+      }, height);
+      evidence.push(check);
+      console.log(dir, height, 'normal', check.short, 'wrapped', check.tall);
     }
-    for (const e of info.events) {
-      const f = e.frames,
-        at = f.find((x) => x.shown === e.target),
-        ready = f.find((x) => !x.covered && x.shown === e.target);
-      console.log(dir, record ? 'film' : 'timing', e.target, at?.t, ready?.t, [...new Set(f.flatMap((x) => x.status))].slice(0, 6));
-    }
-    if (record && frames.length) {
-      const raw = dir + '/raw';
-      mkdirSync(raw, { recursive: true });
-      const rows = [];
-      let last = 0;
-      const list = [];
-      for (const [i, m] of frames.entries()) {
-        const stamp = Math.round(m.ts - frames[0].ts),
-          name = i + '.jpg';
-        writeFileSync(raw + '/' + name, m.buf);
-        const index = info.events.findLastIndex((e) => m.ts >= e.epoch);
-        const dt = index < 0 ? null : Math.round(m.ts - info.events[index].epoch);
-        const a = jpeg.decode(m.buf, { useTArray: true, formatAsRGBA: false });
-        let bright = 0,
-          total = 0;
-        for (let z = 1; z < a.data.length; z += 39) {
-          total++;
-          if (a.data[z] > 50) bright++;
-        }
-        rows.push([i, stamp, index, dt, Math.round((100000 * bright) / total) / 1000]);
-        if (i) list.push('duration ' + Math.max(0.01, (stamp - last) / 1000));
-        last = stamp;
-        list.push('file ' + name);
-        if (index >= 0 && [0, 90, 220, 500, 1100, 1900].some((t) => dt >= t && !rows.slice(0, -1).some((r) => r[2] === index && r[3] >= t)))
-          writeFileSync(dir + '/leg-' + index + '-' + dt + '.jpg', m.buf);
-      }
-      list.push('duration 0.55', 'file ' + (frames.length - 1) + '.jpg');
-      save(dir + '/frames.json', rows);
-      writeFileSync(raw + '/frames.txt', list.join('\n') + '\n');
-      const ff = spawnSync(
-        'node_modules/@ffmpeg-installer/win32-x64/ffmpeg.exe',
-        [
-          '-v',
-          'error',
-          '-f',
-          'concat',
-          '-safe',
-          '0',
-          '-i',
-          raw + '/frames.txt',
-          '-vf',
-          'pad=ceil(iw/2)*2:ceil(ih/2)*2,fps=30',
-          '-an',
-          '-pix_fmt',
-          'yuv420p',
-          '-c:v',
-          'libx264',
-          '-preset',
-          'veryfast',
-          '-crf',
-          '16',
-          '-movflags',
-          '+faststart',
-          dir + '/switch.mp4',
-        ],
-        { stdio: 'inherit' },
-      );
-      console.log('video', ff.status, 'frames', frames.length);
-      if (ff.status === 0) {
-        const fs = await import('node:fs');
-        fs.rmSync(raw, { recursive: true });
-      }
-    }
+    save(dir + '/row-measure.json', evidence);
+    if (
+      dir.endsWith('/after') &&
+      evidence.some(
+        (x) => x.tall.first <= x.short.first || [...x.samples, x.tall, x.short].some((t) => t.gap > 0.55 || t.end > 0.8 || t.count < 1),
+      )
+    )
+      throw Error('a row ended behind the note');
   } catch (e) {
     console.log(e.name, e.message.split('\n')[0].slice(0, 120));
-    await p.screenshot({ path: dir + '/interrupted.png' }).catch(() => {});
+
     save(dir + '/interrupted.json', await p.evaluate(() => window.events).catch(() => []));
     process.exitCode = 1;
   } finally {
@@ -310,7 +219,6 @@ try {
     const app = await open(name, 'rooms.json.gz', port);
     try {
       await start(app, dir, false);
-      await start(app, dir, true);
     } finally {
       app.close();
     }
