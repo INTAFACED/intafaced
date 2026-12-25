@@ -191,7 +191,7 @@ export function LiveTapeChart({
   readonly symbol: string;
   readonly leadCandles: readonly ReplayCandle[];
   readonly revealedCandles: readonly ReplayCandle[];
-  readonly stepMarks: readonly { readonly atMs: number; readonly price: number }[];
+  readonly stepMarks: readonly { readonly atMs: number; readonly price: string }[];
   readonly stepIndex: number;
   readonly startMs: number;
   readonly endMs: number;
@@ -219,7 +219,8 @@ export function LiveTapeChart({
 
   const currentMark = stepMarks[Math.min(stepIndex, stepMarks.length - 1)];
   const currentMs = currentMark?.atMs ?? startMs;
-  const currentPrice = currentMark?.price ?? (revealedCandles[0] ? toPixel(revealedCandles[0].openPrice) : 0);
+  const markText = currentMark?.price ?? revealedCandles[0]?.openPrice;
+  const currentPrice = markText ? toPixel(markText) : 0;
 
   // Build progressive bars for the 10-minute window up to currentMs (never spoil future bars mid-animation!)
   const visibleTen: {
@@ -246,7 +247,7 @@ export function LiveTapeChart({
       // Partial current minute built strictly from stepMarks seen so far in this minute
       const subMarks = stepMarks.slice(0, stepIndex + 1).filter((m) => m.atMs >= bar.openMs && m.atMs <= barEnd);
       const o = toPixel(bar.openPrice);
-      const prices = [o, ...subMarks.map((m) => m.price)];
+      const prices = [o, ...subMarks.map((m) => toPixel(m.price))];
       visibleTen.push({
         idx: i,
         o,
@@ -338,7 +339,7 @@ export function LiveTapeChart({
           <strong>{coinOf(symbol)}</strong> · Recorded minutes{stopPrice ? ` · Stop ${px(stopPrice)}` : null}
           {liquidationPrice && !liqInScale ? <span className="risk"> · Liq {px(liquidationPrice)}</span> : null}
         </span>
-        <span className="rp-mono rp-fg">{fixedDec(currentPrice.toFixed(4), currentPrice >= 1000 ? 1 : currentPrice >= 1 ? 2 : 5)}</span>
+        <span className="rp-mono rp-fg">{markText ? px(markText) : 'Unknown'}</span>
       </div>
       <svg viewBox={`0 0 ${w} ${h}`} className="rp-svg" role="img" aria-label={`${coinOf(symbol)} synchronized ten-minute market tape`}>
         {ticks.map((t, i) => {

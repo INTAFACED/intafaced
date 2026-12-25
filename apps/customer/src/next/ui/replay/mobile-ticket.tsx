@@ -3,7 +3,7 @@
  * Uses 16px inputs (so mobile browsers never auto-zoom), exact decimal math, and one review before running.
  */
 import { useEffect, useRef, useState } from 'react';
-import { add, cmp, div, isDec, mul, sub, toStep } from '../../base/dec';
+import { add, cmp, div, isDec, mul, toStep } from '../../base/dec';
 import type { ReplayDecision, ReplayScenarioPublic } from '../../plug/replay';
 import { coinOf, px, usd } from './format';
 

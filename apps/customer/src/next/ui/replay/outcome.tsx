@@ -3,7 +3,7 @@
  * Works identically on Mac (1710x980) and Phone (393x852).
  */
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { abs, add, cmp, round, sub, toPixel } from '../../base/dec';
+import { abs, add, cmp, round, sub } from '../../base/dec';
 import type { ReplayDecision, ReplayEvent, ReplayFutureOutcome, ReplayRunResult, ReplayScenarioPublic } from '../../plug/replay';
 import { DualEquityChart, LiveTapeChart } from './charts';
 import { coinOf, deltaTone, px, signedUsd, usd, utcClock } from './format';
@@ -240,9 +240,9 @@ export function OutcomeView({
   const liveDiff = liveA && liveB ? displayedChange(liveB.equity, liveA.equity) : '0';
 
   const marksForSymbol = useMemo(() => {
-    return result.stepMarks.map((s) => {
-      const found = s.marks.find((m) => m.symbol === chartSymbol) ?? s.marks[0];
-      return { atMs: s.atMs, price: found ? toPixel(found.markPrice) : 0 };
+    return result.stepMarks.flatMap((s) => {
+      const found = s.marks.find((m) => m.symbol === chartSymbol);
+      return found ? [{ atMs: s.atMs, price: found.markPrice }] : [];
     });
   }, [result.stepMarks, chartSymbol]);
 

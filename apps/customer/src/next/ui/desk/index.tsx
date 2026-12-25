@@ -71,6 +71,7 @@ import { dollars } from '../../base/dollars';
 import type { ProductProps, Room } from '../../base/house';
 import { chosenName } from '../../base/named';
 import { pageSize, sharpOf } from '../../base/size';
+import { clockTime, dayDate } from '../../base/shared';
 import { usePrices, useUnsure } from '../../base/prices';
 import { HandsContext, type Hands, type Held } from './parts';
 import { cap, keys } from '../../base/keys';
@@ -325,7 +326,7 @@ function Footer() {
       <span role="status">
         <i className="dot" />
         <span className="sayAll">
-          {p.replayAt === undefined ? told.say : `Replay · ${new Date(p.replayAt).toISOString().slice(0, 16).replace('T', ' ')} UTC`}
+          {p.replayAt === undefined ? told.say : `Replay · ${dayDate(p.replayAt, 'UTC')}, ${clockTime(p.replayAt, 'UTC')}`}
         </span>
         <span className="sayShort">{p.replayAt !== undefined ? 'Replay' : online ? 'Reconnecting…' : 'Offline'}</span>
       </span>
