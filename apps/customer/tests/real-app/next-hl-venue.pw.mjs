@@ -271,7 +271,8 @@ test('on Hyperliquid’s test network more margin goes into a trade and part of 
   await quiet();
   await openToTrade(page, run.read().person, privateKey);
   await quiet();
-  await chooseMargin(page, 'ETH', shares ? 'isolated' : '2x isolated');
+  // Half of how a trade stands is typed, and the page has to read the other half: no page has looked at this market before.
+  await chooseMargin(page, 'ETH', shares ? 'isolated' : '2x');
   await expect
     .poll(() => exchange.setting(owner, 'ETH'), { timeout: 60_000, message: 'the margin that was typed' })
     .toBe(shares ? '1x isolated' : '2x isolated');

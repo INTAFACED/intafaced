@@ -785,7 +785,9 @@ export function find(s: Seen, raw: string): readonly Group[] {
   if (!typedNow && (!line || line.off)) {
     const acts = actRows(s, names, typed);
     for (const r of acts) hits.push({ part: 'do', row: r, tier: -2, weight: 0 });
-    if (line && acts.some((r) => !TRADES.test(r.id)))
+    // A line that only waits for a reading is understood: nothing else takes its place, or Enter would write other words than were typed.
+    const waits = (line?.thing as Line | undefined)?.said.problems.some((x) => x.reading);
+    if (line && !waits && acts.some((r) => !TRADES.test(r.id)))
       for (let i = hits.length - 1; i >= 0; i--) if (hits[i]!.part === 'line' || hits[i]!.part === 'more') hits.splice(i, 1);
     const all = /^(?:(?:top|biggest|best|worst|todays?|the)\s+)*(gainers?|losers?|winners?|movers?)(?:\s+today)?$/.exec(typed)?.[1];
     if (all)

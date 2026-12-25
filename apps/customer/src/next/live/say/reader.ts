@@ -1273,7 +1273,10 @@ export function say(
       const set = p ? { lev: p.lev, mode: p.iso !== null ? ('isolated' as const) : ('cross' as const) } : s.setting(m.id);
       const x = lev ?? set?.lev,
         how = mode ?? set?.mode;
-      if (x === undefined || !how) return no('leverage', `Your leverage in ${m.base} is still being read.`);
+      if (x === undefined || !how) {
+        problems.push({ field: 'leverage', words: `Your leverage in ${m.base} is still being read.`, weight: 'stops', reading: true });
+        return done(null);
+      }
       return done({ do: 'leverage', market: m.id, leverage: text(x), marginMode: how });
     }
     if (lev !== null || mode) return done(null);
