@@ -194,6 +194,7 @@ export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDep
   let last: CopyNow = { at: 'none' };
   /** A newer press, or another person, makes every older answer late. */
   let turn = 0;
+  let revision = 0;
   let again = AGAIN_MS;
   let watching = 0;
   /** The last change of the account behind this address that was looked into, and how many presses are on their way. */
@@ -214,7 +215,11 @@ export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDep
     // the total of the one before doesn't stand until the exchange answers again
     if (whose !== null && before && before.stands !== next.stands) accountChanged(whose, next.stands);
     if (waits) coming(NONE_YET);
-    const state = nowOf(next, pressed);
+    // A late chart for the same account leaves the question in place. Another account or reading needs its own yes.
+    if (!before || before.stands !== next.stands || before.reading?.id !== next.reading?.id || before.copy?.reading !== next.copy?.reading)
+      revision++;
+    const result = nowOf(next, pressed);
+    const state = result.at === 'read' || result.at === 'copied' ? { ...result, revision } : result;
     // The public read expires independently of the copy. A later poll about the old fills can no longer
     // return the line. Keep it for this copy only, without putting the expired reading back into the API view.
     const prior = last.at === 'copied' || last.at === 'read' ? last.found : null;

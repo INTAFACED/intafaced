@@ -326,14 +326,15 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           asks ?? 'the wallet you sign in with',
         );
       }
-    const asked = s.host.owns && now?.at === 'copied' ? now.asks : null;
+    const asked = s.host.owns && now?.at === 'copied' && now.asks && !now.refused ? now : undefined;
     if (now && now.at !== 'none' && now.made)
       one(
         'clear the copy',
         asked ? 'Clear the copy, and what you did on it' : 'Clear the copied account',
         'undo copy copied account trades hyperliquid back',
-        takeBack(plug.copy, s.host.owns ? 'line' : 'window', asked !== null),
-        asked ?? '',
+        takeBack(plug.copy, s.host.owns ? 'line' : 'window', asked),
+        asked?.asks ?? '',
+        { means: `clear|${now.made.copied}|${asked?.revision ?? ''}|${asked?.asks ?? ''}` },
       );
     if (now && now.at !== 'none' && now.made?.address)
       one(
