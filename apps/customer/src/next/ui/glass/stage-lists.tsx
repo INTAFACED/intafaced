@@ -1,5 +1,5 @@
 /** The pages without a coin: everything he has, one place, what comes next, one line of what happened, what was said, and the coins to buy. Each in one narrow column, with one figure or one word that leads. */
-import { madeBy, madeUntil } from '../../base/made.ts';
+import { madeBy, madeUntil, gainOf } from '../../base/made.ts';
 import { isZero, toPixel } from '../../base/dec.ts';
 import { useId, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { useLive } from '../../base/use-live.ts';
@@ -44,7 +44,7 @@ import { Lens } from './parts.tsx';
 import { notYet, useMadeInADay } from './reach.ts';
 import { SmallOf } from './small.tsx';
 import { told, useSince } from './since.ts';
-import { gainOf, useGo } from './stage-own.tsx';
+import { useGo } from './stage-own.tsx';
 import { Group, Line, Say, Tell } from './stage-parts.tsx';
 import { OrderSlip, Slip } from './stage-sure.tsx';
 import { trades } from '../columns/landed.ts';
@@ -265,7 +265,7 @@ export function Everything(): JSX.Element {
 
 /** What it did for him today, and only since he has it: the same share as on the coin's own page. */
 const OwnDay = ({ h }: { h: Holding }): JSX.Element => {
-  const v = h.value && h.day ? gainOf(h.value, h.day) : h.change24h;
+  const v = gainOf(h.value, h.day);
   return <span className={tone(v, 4)}>{pct(v)}</span>;
 };
 export function PlaceIs({ where }: { where: Where }): JSX.Element {
