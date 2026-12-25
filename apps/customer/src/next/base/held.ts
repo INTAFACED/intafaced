@@ -1,5 +1,6 @@
 /** What a stop or a target can end, in one shape for every form and list: an open trade, or a coin somebody owns. */
-import type { Dec, Draft, Exit, Fired, MarketId, Owned, Position, Preview, Side } from '../plug.ts';
+import type { Dec, Draft, Exit, Fired, Guard, MarketId, Owned, Position, Preview, Side } from '../plug.ts';
+import { coverOf, type Cover } from './cover.ts';
 import { mul, sub } from './dec.ts';
 import { aheadAt, atStop, atTarget } from './exits.ts';
 
@@ -17,6 +18,7 @@ export interface Held {
   readonly room?: Dec | null;
   readonly stop: Exit | null;
   readonly target: Exit | null;
+  readonly guards?: readonly Guard[];
   /** Its stop fired and still has a part to go. */
   readonly fired?: Fired;
   /** `unknown`: nobody may say "no stop". */
@@ -39,6 +41,7 @@ export function heldIn(
       room: p.room,
       stop: p.stop,
       target: p.target,
+      ...(p.guards ? { guards: p.guards } : {}),
       ...(p.fired ? { fired: p.fired } : {}),
       read: p.guardsRead ?? 'unknown',
     };
@@ -47,6 +50,8 @@ export function heldIn(
   const { size, value, cost, stop, target, stopsRead } = o;
   return { market, coin: true, side: 'long', size, value, entry: cost, leverage: null, stop, target, read: stopsRead };
 }
+/** How much of it its stop closes. */
+export const coverIn = ({ read, guards, ...h }: Held): Cover => coverOf({ ...h, guards: guards && [...guards], guardsRead: read });
 /** What setting this end sends. The target of a coin is a sale at that price: the one that waits already, or a new one of all of it. */
 export function endAt(h: Pick<Held, 'market' | 'coin' | 'target'>, what: 'stop' | 'target', price: Dec): Draft {
   if (what === 'stop') return { do: 'protect', market: h.market, stop: price, target: 'keep' };

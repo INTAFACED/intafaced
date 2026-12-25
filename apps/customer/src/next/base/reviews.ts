@@ -3,6 +3,7 @@
  * say when one of them is met. Every engine takes these sentences from here, so that the same line in ⌘K can't promise one thing in one
  * place and another in the next. It is arithmetic and words only: what is true is read by the engine that asks.
  */
+import { coverOf } from './cover.ts';
 import type { Dec, Order, Position, Time } from '../plug';
 import type { RestOrder, Rules } from '../plug/rest';
 import { abs, add, cmp, div, isDec, mul, places, plain, sign, sub } from './dec';
@@ -88,7 +89,7 @@ function staysOpen(all: readonly Position[], names: Names): string {
   const known = all.filter((p) => !dark(p));
   const fired = known.filter((p) => !p.stop && p.fired);
   const bare = known.filter((p) => !p.stop && !p.fired);
-  const part = known.filter((p) => p.stop?.covers && cmp(p.stop.covers, '1') < 0);
+  const part = known.filter((p) => /part|late/.test(coverOf(p).is));
   const who = all.length <= 3 ? list(all.map(called), 3) : `${all.length} positions`;
   const stays = `${who} ${one ? 'stays' : 'stay'} open`;
   if (!unread.length && !part.length && !bare.length && !fired.length) return `${stays}, ${one ? 'with its stop' : 'each with its stop'}.`;

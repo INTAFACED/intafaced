@@ -181,6 +181,18 @@ describe('can I walk away', () => {
     expect(walkOf(ownOf(pressed(pressed(x, first.fix!), next.fix!)))).toMatchObject({ is: 'go' });
   });
 
+  // Catches: "Not yet" over a stop for a part, without how much is open or with a repair that repairs nothing.
+  it('says how much of a trade its stop covers, and after the same stop for all of it you can go', () => {
+    const x = long([stop(95, { size: 0.06, whole: false })]);
+    const first = walkOf(ownOf(x));
+    expect(first).toMatchObject({
+      is: 'not yet',
+      line: 'The BTC stop covers only 0.06 of 1.',
+      fix: { do: 'protect', market: 'BTC-PERP', stop: '95' },
+    });
+    expect(walkOf(ownOf(pressed(x, first.fix!))).is).toBe('go');
+  });
+
   it('is a yes on the practice exchange, which lends nothing, unless a market there is full; elsewhere those stay unknown', () => {
     const safe = long([stop(95)]);
     const market = (size: string, capSize: string | null) =>

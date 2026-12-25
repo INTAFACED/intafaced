@@ -1,5 +1,6 @@
 /** One trade on the phone: its picture, what it made, what is protected, and every step of it. */
 import type { JSX } from 'react';
+import { coverAll } from '../../base/cover.ts';
 import { isWithout } from '../../base/fired.ts';
 import { signed, standsOf, useDeal } from '../columns/deal.tsx';
 import { nameOf } from '../columns/deal-words.ts';
@@ -19,8 +20,10 @@ export function PhoneDeal({ market, id, at }: DealPage & { at: number }): JSX.El
     open = useOpens(),
     t = useDeal(market, id),
     { d, p, m, b } = t;
+  const all = p ? coverAll(p) : null;
   const acts: [string, Page, string?][] = p
     ? [
+        ...(all ? [['Cover it', { k: 'sure', draft: all }, 'main'] satisfies [string, Page, string]] : []),
         [
           p.stop ? 'Move stop' : 'Set stop',
           { k: 'exit', id: idOf(plug, market), market, what: 'stop' },

@@ -15,6 +15,7 @@ export type FindingId =
   | 'near liquidation'
   | 'late stop'
   | 'no stop'
+  | 'part stop'
   | 'limit stop'
   // what stands open now: something to try
   | 'if it moves'

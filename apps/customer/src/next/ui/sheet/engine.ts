@@ -1,4 +1,5 @@
 /** Keeps the sheet true: it writes the figures of every line and draws its picture whenever a price or the moment moves. React only says which lines there are. */
+import { coverOf, shareCovered } from '../../base/cover.ts';
 import { isWithout } from '../../base/fired.ts';
 import { toPixel, add } from '../../base/dec.ts';
 import { away, onAway } from '../../base/windows.ts';
@@ -400,12 +401,17 @@ export class Engine {
       const near = marksOf(n, r)
           .filter((x) => x.kind === 'stop' || x.kind === 'target')
           .sort((a, b) => Math.abs(a.at) - Math.abs(b.at)),
-        say = (x: (typeof near)[number]): string => `${x.kind === 'stop' ? 'Stop' : 'Target'} ${pct(Math.abs(x.at), 1, false)}`,
+        c = coverOf(p),
+        part = c.is === 'part' ? shareCovered(c, p.size) : null,
+        say = (x: (typeof near)[number]): Cell =>
+          part && x.kind === 'stop'
+            ? [`Stop ${pct(Math.abs(x.at), 1, false)}, ${part} of it`, 'warn']
+            : [`${x.kind === 'stop' ? 'Stop' : 'Target'} ${pct(Math.abs(x.at), 1, false)}`],
         gain = p.openedAt && Date.now() - p.openedAt < 86_400_000 ? made : p.day ? Number(p.day) : null;
       const lines: readonly Cell[] =
         p.guardsRead === 'unknown' || (p.guardsRead === 'old' && !p.stop && !p.fired)
           ? [['Stops not read', 'warn']]
-          : [...(p.stop ? [] : [[p.fired ? 'Stop fired' : 'No stop', 'warn'] as Cell]), ...near.map((x): Cell => [say(x)])];
+          : [...(p.stop ? [] : [[p.fired ? 'Stop fired' : 'No stop', 'warn'] as Cell]), ...near.map(say)];
       return {
         cells: [
           amount,
@@ -895,7 +901,7 @@ export class Engine {
             ? `${n.coins.size ? 'You can leave it alone. ' : ''}No trade is open.`
             : ''
           : bare.length
-            ? l!.bare.some((id) => n.positions.get(id)?.fired)
+            ? l!.bare.some((id) => n.positions.get(id)?.fired || n.positions.get(id)?.stop)
               ? `Don’t leave it alone yet. ${l!.words}`
               : `Don’t leave it alone yet: ${bare.join(' and ')} ha${bare.length > 1 ? 've' : 's'} no stop.`
             : 'You can leave it alone. Every trade has its stop.',
