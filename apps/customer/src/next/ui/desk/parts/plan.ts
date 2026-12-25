@@ -3,6 +3,7 @@ import { useTicketOptions } from './Preferences';
 import { coverage } from '../protection';
 import { useRef, useEffect, useEffectEvent, useState } from 'react';
 import type { Dec, Draft, Market, Plug, Side, Size } from '../../../plug';
+import { NOT_YET } from '../../../base/known';
 import { cmp, div, isDec, min, max, mul, round, toStep } from '../../../base/dec';
 import { useDeskEvents, useFeed, useOnline, usePlug, usePosition, useQuote, useShell, val } from '../core';
 
@@ -320,6 +321,8 @@ export function usePlan(m: Market) {
     issue = blocked ?? invalid ?? wrong?.words,
     fits = blocked || invalid ? undefined : wrong?.fits;
   const warning = preview?.problems.find((i) => i.weight === 'warns')?.words;
+  // The last permission can arrive between two prices. While the preview stops the ticket, recheck it on that answer too.
+  useFeed(wrong && !blocked ? (p.previewChanges ?? NOT_YET) : NOT_YET);
   return {
     p,
     options,

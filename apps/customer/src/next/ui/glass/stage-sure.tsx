@@ -1,16 +1,16 @@
 /** The review, in the place of the form, and the receipt. What stands here is fixed by the engine; it is held until it fills, and it goes out once. */
 import { timeWords } from '../columns/locale.ts';
-import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { missingSays } from '../../base/aside.ts';
 import { cmp } from '../../base/dec.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
 import { AHEAD_FOOT, STOP_SAYS, aheadAt, atStop, endsAt, exitsOf, notSet, onLine, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
 import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
-import { costs, gets, makes, afterwards } from '../columns/cents.ts';
+import { costs, exact, gets, makes, afterwards } from '../columns/cents.ts';
 import { becameOf, becameWords, closed, turnedWords, useMade, useTurned, worthOf, type Made } from '../columns/made.ts';
 import { useStands } from '../columns/stands.ts';
-import { GuardedNow, OrderRows, figureOf, idleTitle, underOf } from '../columns/record.tsx';
+import { GuardSoon, GuardedNow, OrderRows, figureOf, idleTitle, stopSent, underOf } from '../columns/record.tsx';
 import { useLeftOpen } from '../columns/all-ends.tsx';
 import { useMarks } from '../columns/coin.tsx';
 import { marginDone, marginRows } from '../columns/margin.ts';
@@ -124,6 +124,17 @@ function Lead({
     </header>
   );
 }
+/** Short sentences, each with its amount behind a colon. A line may end anywhere but inside an amount: a minus never stands alone. */
+const Sentences = ({ of }: { of: readonly (readonly [says: string, amount?: string])[] }): JSX.Element => (
+  <>
+    {of.map(([says, amount], i) => (
+      <Fragment key={says}>
+        {`${i ? '. ' : ''}${says}${amount ? ': ' : ''}`}
+        {amount ? <b>{amount}</b> : null}
+      </Fragment>
+    ))}
+  </>
+);
 /** What it would do at its two ends, in the same two places as in the form. */
 export function Ends({
   v,
@@ -153,15 +164,19 @@ export function Ends({
         <span>{s && sets && sets.stop !== 'keep' ? notSet('stop') : 'Stop'}</span>
         <strong className={s ? tone(stop.makes) : 'warn'}>{s ? makes(stop.makes) : 'None'}</strong>
         <small>
-          {s
-            ? [
-                `${far ? 'from now' : 'estimated'}, at ${priced(m, s)}${stop.whole ? ' for this order' : ''}`,
-                ...(past.stop ? [`${STOP_SAYS.since}: ${makes(past.stop)}`] : []),
-                ...(stop.near ? [`${STOP_SAYS.opened(priced(m, v.price))}: ${makes(stop.near)}`] : []),
-                ...(stop.reach ? [`${STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price))}: ${makes(stop.reach.makes)}`] : []),
-                ...(stop.whole ? [`The whole trade: ${makes(stop.whole)}`] : []),
-              ].join('. ')
-            : 'all of it can go'}
+          {s ? (
+            <Sentences
+              of={[
+                [`${far ? 'from now' : 'estimated'}, at ${priced(m, s)}${stop.whole ? ' for this order' : ''}`],
+                ...(past.stop ? [[STOP_SAYS.since, makes(past.stop)] as const] : []),
+                ...(stop.near ? [[STOP_SAYS.opened(priced(m, v.price)), makes(stop.near)] as const] : []),
+                ...(stop.reach ? [[STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price)), makes(stop.reach.makes)] as const] : []),
+                ...(stop.whole ? [['The whole trade', makes(stop.whole)] as const] : []),
+              ]}
+            />
+          ) : (
+            'all of it can go'
+          )}
         </small>
       </div>
       {target.held ? null : (
@@ -169,12 +184,16 @@ export function Ends({
           <span>{t && sets && sets.target !== 'keep' ? notSet('target') : 'Target'}</span>
           <strong className={t ? tone(target.makes) : ''}>{t ? makes(target.makes) : 'None'}</strong>
           <small>
-            {t
-              ? [
-                  `${near ? 'from now, ' : ''}at ${priced(m, t)}`,
-                  ...(past.target ? [`${STOP_SAYS.since}: ${makes(past.target)}`] : []),
-                ].join('. ')
-              : 'you close it yourself'}
+            {t ? (
+              <Sentences
+                of={[
+                  [`${near ? 'from now, ' : ''}at ${priced(m, t)}`],
+                  ...(past.target ? [[STOP_SAYS.since, makes(past.target)] as const] : []),
+                ]}
+              />
+            ) : (
+              'you close it yourself'
+            )}
           </small>
         </div>
       )}
@@ -261,7 +280,8 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
       no,
       waits,
       awake,
-      step = first,
+      retired,
+      step = retired ? undefined : first,
     } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read', 0, notYet(draft) ?? undefined);
   if (state === 'read') had.current = !!market && !!known(plug.positions.read())?.some((p) => p.market === market);
   const guards = m?.kind === 'spot' && draft.do === 'protect';
@@ -358,7 +378,7 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
         />
       ) : null}
       {no && step ? (
-        <Press press={() => {}} step={step}>
+        <Press autoFocus press={() => {}} step={step}>
           {null}
         </Press>
       ) : (
@@ -773,7 +793,13 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
             priced(m, set.trigger)
           ) : null
         }
-        foot={p && trade && !now.reads && became !== 'closed' && (filled || !buys) ? <GuardedNow market={p.market} as={Tell} /> : null}
+        foot={
+          p && trade && !now.reads && became !== 'closed' && (filled || !buys) ? (
+            <GuardedNow market={p.market} as={Tell} />
+          ) : trade && filled && became === 'open' && stopSent(draft) ? (
+            <GuardSoon as={Tell} />
+          ) : null
+        }
       >
         {/* What the engine said at the press is only true as long as the order still waits, and what has happened since goes before it. */}
         <div role="status">
@@ -877,7 +903,7 @@ export function SoldSlip(x: {
           {many(x.amount, 8)} {x.asset}
         </Tell>
         <Tell name="At">{priced(m, x.price)}</Tell>
-        <Tell name="Fee inside it">{cash(x.fee)}</Tell>
+        <Tell name="Fee inside it">{exact(x.fee)}</Tell>
       </Slip>
       <div className="from-here">
         <Line to={{ k: 'place', where: 'wallet' }} face={<Sign of="wallet" />} name="Look at your wallet" />

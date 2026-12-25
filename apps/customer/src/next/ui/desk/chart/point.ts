@@ -2,6 +2,7 @@
  * What somebody can do with an open trade at a price they point at: end it there, or take half. One answer for the desk's card and for the phone's.
  * The exit itself gets a new price here. `whatIf` observes the exits that stand already on the way there, which is another question.
  */
+import { currentStop } from '../../../base/held.ts';
 import { cmp } from '../../../base/dec.ts';
 import type { Dec, Draft, Order, Plug, Position } from '../../../plug.ts';
 import { coverage, waitingAtStop } from '../protection.ts';
@@ -18,7 +19,7 @@ export interface AtPoint {
 }
 /** `waiting`: the orders that fill on the way there and make the trade larger. Null: nothing can be said or done there now. */
 export function atPoint(plug: Plug, row: Position, price: Dec, mark: Dec, waiting: readonly Order[]): AtPoint | null {
-  if (plug.mode === 'watching' || cmp(price, mark) === 0 || row.guardsRead === 'old' || row.guardsRead === 'unknown') return null;
+  if (plug.mode === 'watching' || cmp(price, mark) === 0 || row.guardsRead !== 'known') return null;
   const { market } = row,
     stop = exitAt(row, price, mark) === 'stop',
     exit = coverage(row, stop ? 'stop' : 'target');
@@ -28,7 +29,8 @@ export function atPoint(plug: Plug, row: Position, price: Dec, mark: Dec, waitin
     net = result.fromEntry;
   const targetFirst = exit.full && exit.trigger && cmp(price, exit.trigger) * (row.side === 'long' ? 1 : -1) >= 0;
   const part = !stop && !targetFirst ? plug.preview(half) : null;
-  const all = !result.problems.some((x) => x.weight === 'stops') && net != null && exit.trigger !== price ? net : null;
+  const changes = !exit.trigger || cmp(exit.trigger, price) !== 0 || (stop && currentStop(row).is === 'part');
+  const all = changes && !result.problems.some((x) => x.weight === 'stops') && net != null ? net : null;
   const split = part && part.effect === 'shrinks' && !part.problems.some((x) => x.weight === 'stops') ? (part.fromEntry ?? null) : null;
   if (!all && !split) return null;
   return {

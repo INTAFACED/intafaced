@@ -1,20 +1,21 @@
 import { groupReasons, halfOf } from '../columns/half.ts';
 /** A coin, a share or a metal on the phone: its price, its chart with what is yours on it, your trade between its stop and its target, and what you can do under the thumb. */
-import { coverOf, shareCovered } from '../../base/cover.ts';
+import { several, shareCovered } from '../../base/cover.ts';
+import { currentStop, positionsWithExits } from '../../base/held.ts';
 import { cmp, neg, toPixel } from '../../base/dec.ts';
 import { useEffect, useMemo, useState, type JSX } from 'react';
 import { atExit } from '../../base/exits.ts';
 import { short } from '../../base/format.ts';
-import { usePart } from '../../base/use-live.ts';
+import { useLive, usePart } from '../../base/use-live.ts';
 import type { Draft, Exit, Live, Owned } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Mark, Span } from '../columns/chart.tsx';
 import { inWallet } from '../columns/can.ts';
 import { Moves, Yours, useMarks } from '../columns/coin.tsx';
 import { Face, Moved, Price, Sign, cash, pct, plain, priced, tone, useAsset, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
-import { isLeft, leave, mayLeave, useLeft } from '../columns/left.ts';
+import { leave, mayLeave, useLeft } from '../columns/left.ts';
 import { Why } from '../columns/state.tsx';
-import { known, type Page, leadsTo } from '../columns/trail.ts';
+import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
 import { Lens, Track } from '../glass/parts.tsx';
 import { PhoneCandles } from './candles.tsx';
 import { Finger } from './finger.tsx';
@@ -284,20 +285,11 @@ function Picture({ a, market, span, spot }: { a: Asset; market: string | null; s
   );
 }
 /** What may go wrong with his trade here, in words, and the one press that makes it smaller. Nothing is sent before its review. */
-const ELSEWHERE = new Set(['no stop', 'stop fired', 'stop', 'one way', 'slip', 'away']);
 function Risk({ a, at, primary }: { a: Asset; at: number; primary: string | undefined }): JSX.Element | null {
   useLeft();
   const plug = usePlug(),
     open = useOpens(),
-    all = (useKnown(plug.dangers) ?? []).filter(
-      (d) =>
-        !isLeft(d) &&
-        d.market &&
-        a.markets.includes(d.market) &&
-        !d.draft &&
-        // that it has no stop says the trade itself, unless a stop stands there for a part of it
-        (!ELSEWHERE.has(d.kind) || (d.kind === 'no stop' && !!d.fix && leadsTo(plug, d.market, d.fix).covers)),
-    );
+    all = coinRisks(a.markets, useKnown(plug.positions), useKnown(plug.dangers) ?? []);
   if (!all.length) return null;
   return (
     <>
@@ -369,22 +361,34 @@ function Between({ id }: { id: string }): JSX.Element {
 }
 export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any): void }): JSX.Element | null {
   const plug = usePlug(),
-    p = (useKnown(plug.positions) ?? []).find((x) => x.market === market);
+    m = useMarket(market),
+    p = positionsWithExits(useLive(plug.positions))?.find((x) => x.market === market);
   if (!p) return null;
-  const c = coverOf(p),
+  const c = currentStop(p),
     part = c.is === 'part' ? shareCovered(c, p.size) : null;
   const end = (what: 'stop' | 'target', name: string, e: Exit | null): JSX.Element => (
     <button type="button" onClick={() => go({ k: 'exit', id: a.id, market, what })}>
-      {e ? (
-        <>
-          {name} <b className={tone(atExit(e))}>{cash(atExit(e), true)}</b>
-          {e.ahead ? ' from now' : ''}
-          {part && what === 'stop' ? <b className="warn">, for {part} of it</b> : null}
-        </>
-      ) : what === 'stop' && p.fired ? (
+      {what === 'stop' && c.is === 'late' ? (
+        <b className="warn">Stop after liquidation</b>
+      ) : what === 'stop' && c.is === 'fired' ? (
         <b className="warn">Stop fired</b>
       ) : p.guardsRead !== 'known' ? (
-        `${name} not read`
+        p.guardsRead === 'old' && e ? (
+          `${name} ${priced(m, e.trigger)}, not checked`
+        ) : (
+          `${name} not read`
+        )
+      ) : e ? (
+        <>
+          {name}{' '}
+          {several(p, what) ? (
+            `first at ${priced(m, e.trigger)}`
+          ) : (
+            <b className={tone(atExit(e))}>{atExit(e) === null ? priced(m, e.trigger) : cash(atExit(e), true)}</b>
+          )}
+          {e.ahead && !several(p, what) ? ' from now' : ''}
+          {part && what === 'stop' ? <b className="warn">, for {part} of it</b> : null}
+        </>
       ) : (
         `Set a ${what}`
       )}

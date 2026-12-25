@@ -13,6 +13,7 @@ import {
   paysCents,
   refusal,
   sellsAll,
+  unsoldStep,
   upTo,
   type Around,
   type CoinDraft,
@@ -221,12 +222,7 @@ function sell({ give, amount, pair, best, limit }: Typed, facts: AskFacts): Swap
       problems.push(
         stop('size', `The smallest sale is ${shown(str(least))} ${base} now, about ${paysCents(mul(least, best, 'ceil'))} ${quote}.`),
       );
-    else if ((amount === null || wants === coin) && all < coin)
-      problems.push({
-        field: 'size',
-        words: `${shown(str(sub(coin, all)))} ${base} stays: ${base} goes in steps of ${shown(lotSize)}.`,
-        weight: 'warns',
-      });
+    else problems.push(...unsoldStep(coin, size, base, lotSize));
   }
   // A share is rounded up, so that the last step isn't lost when it is turned into an amount again.
   const share = size >= all ? ONE : div(size, coin, 'ceil');

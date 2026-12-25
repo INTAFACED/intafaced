@@ -26,6 +26,7 @@ const buy: Draft = {
   stop: '48000',
   target: 'none',
 } as Draft;
+const bare: Draft = { ...buy, stop: 'none' } as Draft;
 const close: Draft = { do: 'close', market: BTC, share: '1', kind: 'market' };
 const half: Draft = { do: 'close', market: BTC, share: '0.5', kind: 'market' };
 const lift: Draft = { do: 'protect', market: BTC, stop: '49000', target: 'keep' };
@@ -38,7 +39,18 @@ type Ask = (...asked: unknown[]) => Promise<unknown>;
 /** The same exchange, each answer of it as late as `takes` says. What it was told to do is done all the same, also when nobody hears of it. */
 function lateOne() {
   const x = exchange();
-  const now = { takes: 0, /** Nothing is made ready any more: that step has no answer. */ unready: false };
+  const now = {
+    takes: 0,
+    /** Nothing is made ready any more: that step has no answer. */
+    unready: false,
+    /** On an exchange that takes its prices from the real market: whether it hears them. */
+    prices: null as 'live' | 'stale' | null,
+    /** Whether the market takes orders. */
+    market: 'open' as 'open' | 'halted',
+    /** How often the page was told to read everything anew, and how late every answer comes from then on: its many reads stand in line together. */
+    waves: 0,
+    wave: null as number | null,
+  };
   const slowed = (ask: Ask, name: string): Ask => {
     const writes = name === 'submit' || name === 'prepare' || name === 'moveTrigger';
     const most = name === 'prepare' ? READY_MS : GIVES_UP_MS;
@@ -53,13 +65,34 @@ function lateOne() {
       return Promise.race([said, none]);
     };
   };
+  const priced = (ask: Ask): Ask => {
+    return async (...asked) => {
+      const status = now.market;
+      const answer = (await ask(...asked)) as { data: { value: object[] } };
+      if (!now.prices) return { ...answer, data: { ...answer.data, value: answer.data.value.map((one) => ({ ...one, status })) } };
+      const feed = { known: true, value: { state: now.prices, lastOracleUpdateAt: null, staleRule: { known: false } } };
+      return { ...answer, data: { ...answer.data, value: answer.data.value.map((one) => ({ ...one, status, feed })) } };
+    };
+  };
   const venue = new Proxy(x.asked.venue as Record<string, Ask>, {
-    get: (from, name: string) => (typeof from[name] === 'function' ? slowed(from[name]!, name) : from[name]),
+    get: (from, name: string) => {
+      if (typeof from[name] !== 'function') return from[name];
+      return slowed(name === 'markets' ? priced(from[name]!) : from[name]!, name);
+    },
   });
   const api = { call: slowed((x.asked.api as { call: Ask }).call, 'call') };
   const over = {
     venue: () => venue,
     api: () => api,
+    status: () => ({
+      venue: { id: 'sim', practice: now.prices !== null },
+      chainId: 1,
+      tradesSignedBy: 'owner_wallet',
+      builder: { address: '0x00000000000000000000000000000000000000b9', feeBps: '1' },
+      closeSlippageBps: 1000,
+      exitsWithEntry: true,
+      cancelsPerAction: x.state.cancelsPerAction,
+    }),
     acting: () => ({
       owner: OWNER,
       venue,
@@ -68,6 +101,10 @@ function lateOne() {
       session: () => null,
       say: (words: string) => words,
     }),
+    moved: () => {
+      now.waves += 1;
+      if (now.wave !== null) now.takes = now.wave;
+    },
   } as never;
   return { x, now, tab: x.tab(over), other: () => x.tab(over) };
 }
@@ -166,6 +203,93 @@ describe('whoever presses Close gets out', () => {
     } as never);
     expect((await timed(own.send(await reviewed(own, close)))).said).toMatchObject({ result: 'accepted', filled: '0.4' });
     expect(x.took).toHaveLength(1);
+  });
+
+  // Catches: "Declined. Waiting for fresh BTC prices." over a close whose review had just gone on, because a figure on the screen was read while the
+  // prices were away and came in last. The last look then judged that older answer and not its own (#18504).
+  it.each([0, 8_000])('when the prices are back, whatever an older look still says of them (answers take %i ms)', async (takes) => {
+    const { x, now, tab } = await open();
+    await vi.advanceTimersByTimeAsync(30_000);
+    Object.assign(now, { prices: 'stale', takes: 6_000 });
+    // Somebody looks at it, and that look is heard after the review.
+    tab.preview(close);
+    await vi.advanceTimersByTimeAsync(4_000);
+    Object.assign(now, { prices: 'live', takes: 0 });
+    const made = await reviewed(tab, close);
+    await vi.advanceTimersByTimeAsync(3_000);
+    now.takes = takes;
+    expect((await timed(tab.send(made))).said).toMatchObject({ result: 'accepted', filled: '0.4' });
+    expect(x.took).toMatchObject([{ side: 'sell', reduceOnly: true, filled: '0.4' }]);
+    expect(x.held(BTC)).toBe('0');
+  });
+
+  // Catches: the same for whatever else that older look found against it, such as a market that was halted then. It may let a close go, never turn it away.
+  it('when the market is open again, whatever an older look still says of it', async () => {
+    const { x, now, tab } = await open();
+    await vi.advanceTimersByTimeAsync(30_000);
+    Object.assign(now, { market: 'halted', takes: 6_000 });
+    tab.preview(close);
+    await vi.advanceTimersByTimeAsync(4_000);
+    Object.assign(now, { market: 'open', takes: 0 });
+    const made = await reviewed(tab, close);
+    await vi.advanceTimersByTimeAsync(3_000);
+    now.takes = 8_000;
+    expect((await timed(tab.send(made))).said).toMatchObject({ result: 'accepted', filled: '0.4' });
+    expect(x.took).toHaveLength(1);
+    // Its own look still counts.
+    const next = await open();
+    const again = await reviewed(next.tab, close);
+    next.now.market = 'halted';
+    expect((await timed(next.tab.send(again))).said).toMatchObject({ result: 'refused', code: 'next.market_halted' });
+    expect(next.x.took).toEqual([]);
+  });
+
+  // Catches: the way out above taken too far, so that an order goes out though its own last look says that the prices are away.
+  it('and nothing goes out while they are away', async () => {
+    const { x, now, tab } = await open();
+    now.prices = 'live';
+    const made = await reviewed(tab, close);
+    now.prices = 'stale';
+    expect((await timed(tab.send(made))).said).toMatchObject({ result: 'refused', code: 'next.prices_away' });
+    expect(x.took).toEqual([]);
+    expect(x.held(BTC)).toBe('0.4');
+  });
+
+  // Catches: a receipt that comes seconds after the exchange has answered, because the one look it waits for stands in line behind everything the page
+  // reads anew. The page isn't kept waiting for that look either.
+  it('and the receipt goes before what the page reads anew', async () => {
+    // Without a stop: then nothing is left to tidy up behind the close.
+    const { x, now, tab } = lateOne();
+    await timed(tab.send(await reviewed(tab, bare)));
+    const calls = (each: Draft) => async () => {
+      const made = await reviewed(tab, each);
+      Object.assign(now, { takes: 300, waves: 0, wave: 5_000 });
+      const { said, after } = await timed(tab.send(made));
+      const { waves } = now;
+      Object.assign(now, { takes: 0, wave: null });
+      await vi.advanceTimersByTimeAsync(10_000);
+      return { said, after, waves };
+    };
+    const more = await calls(bare)();
+    expect(more).toMatchObject({ said: { result: 'accepted', left: { size: '0.8' } }, waves: 1 });
+    expect(more.after).toBeLessThanOrEqual(2_000);
+    const out = await calls(close)();
+    expect(out).toMatchObject({ said: { result: 'accepted', left: null }, waves: 1 });
+    expect(out.after).toBeLessThanOrEqual(1_600);
+    expect(x.held(BTC)).toBe('0');
+  });
+
+  // Catches: a page that goes on showing the old trade for as long as that look takes.
+  it('and a look that comes late keeps the page from reading for a second at most', async () => {
+    const { now, tab } = await open();
+    const made = await reviewed(tab, bare);
+    Object.assign(now, { takes: 8_000, waves: 0 });
+    const sent = tab.send(made);
+    let told = false;
+    void sent.then(() => (told = true));
+    while (now.waves === 0 && !told) await vi.advanceTimersByTimeAsync(100);
+    expect(told).toBe(false);
+    expect((await timed(sent)).said).toMatchObject({ result: 'accepted' });
   });
 
   // Catches: two windows that both ask to close everything while the account is still being read, and two orders that go out.

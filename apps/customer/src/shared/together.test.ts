@@ -34,6 +34,51 @@ function page(
 }
 
 describe('what comes back by itself goes out together', () => {
+  // Catches: attaching a new price to a different chart, or keeping the old time after a partial read.
+  it('uses the latest chart envelope and refuses a last row without the confirmed history', async () => {
+    const barPrefix = 'A'.repeat(43);
+    const rows = Array.from({ length: 32 }, (_, i) => ({ closePrice: `${i}.000000000000000001` }));
+    const latest = { closePrice: '31.000000000000000002' };
+    const seen: string[][] = [];
+    let release!: () => void;
+    const delayed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const gather = gatherer(async (url) => {
+      seen.push(new URL(url, 'https://app.test').searchParams.getAll('bars'));
+      const count = seen.length;
+      if (count === 4) await delayed;
+      const chart =
+        count === 1 || count === 5
+          ? { body: { asOf: 'old', value: rows }, barPrefix: count === 5 ? 'B'.repeat(43) : barPrefix }
+          : { candleEnd: { asOf: 'new', value: [latest] }, rowCount: rows.length, barPrefix };
+      return json({
+        answers: [
+          { status: 200, etag: 'current', ...chart },
+          { status: 200, body: {} },
+        ],
+      });
+    });
+    const read = async (token: string, advance = true) => {
+      const first = gather('/api/v1/venue/candles?symbol=BTC-PERP', token, inCompany());
+      const other = gather('/api/v1/venue/status', token, inCompany());
+      if (advance) await vi.advanceTimersByTimeAsync(35);
+      await other;
+      return first;
+    };
+    await read('one');
+    const next = await read('one');
+    expect(await next?.json()).toEqual({ asOf: 'new', value: [...rows.slice(0, -1), latest] });
+    expect(await read('two')).toBeNull();
+    expect(seen).toEqual([['0:-'], [`0:${barPrefix}`], ['0:-']]);
+    const earlier = read('one', false);
+    await vi.advanceTimersByTimeAsync(35);
+    expect(seen).toHaveLength(4);
+    await read('one');
+    release();
+    expect(await earlier).toBeNull();
+  });
+
   it('each read gets its own answer out of one question', async () => {
     const { read, asked } = page();
     const all = Promise.all([read('/venue/positions'), read('/venue/balances'), read('/venue/positions')]);
@@ -54,6 +99,53 @@ describe('what comes back by itself goes out together', () => {
     void api.plain('notify', '/alerts', z.unknown(), { signal });
     await vi.advanceTimersByTimeAsync(0);
     expect(asked.map((one) => one.split(' ').at(-1)).sort()).toEqual(['/api/notify/alerts', '/api/v1/venue/positions']);
+  });
+
+  // A position read after an order must start again, even while the previous readers are still waiting.
+  it('shares one identical GET within a burst and keeps cancellation, the next read and another sign-in independent', async () => {
+    const schema = z.object({ size: z.string() });
+    const sent: string[] = [];
+    let token = 'TEST-A';
+    let finish!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    const api = createApiClient({
+      token: () => token,
+      fetch: async (url, init) => {
+        sent.push(`${new Headers(init?.headers).get('authorization')} ${String(url)}`);
+        if (sent.length === 1) return pending;
+        if (sent.length === 2) return json({ code: 'TEST.not_yours', message: 'No' }, 403);
+        return json({ size: '0.00000001' });
+      },
+    });
+    const read = (signal?: AbortSignal) => api.rest('/venue/positions', schema, signal ? { signal } : {});
+    const left = new AbortController();
+    const first = read(left.signal);
+    const second = read(new AbortController().signal);
+    const third = read(new AbortController().signal);
+    token = 'TEST-B';
+    const other = Promise.all([read(), read()]);
+    await vi.advanceTimersByTimeAsync(0);
+    left.abort();
+    expect(await first).toMatchObject({ ok: false, reason: 'aborted' });
+    expect(await other).toMatchObject([
+      { ok: false, reason: 'forbidden' },
+      { ok: false, reason: 'forbidden' },
+    ]);
+    token = 'TEST-A';
+    const after = read();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await after).toEqual({ ok: true, data: { size: '0.00000001' } });
+    finish(json({ size: '100000000000000000.12345678' }));
+    for (const result of await Promise.all([second, third])) {
+      expect(result).toEqual({ ok: true, data: { size: '100000000000000000.12345678' } });
+    }
+    expect(sent).toEqual([
+      'Bearer TEST-A /api/v1/venue/positions',
+      'Bearer TEST-B /api/v1/venue/positions',
+      'Bearer TEST-A /api/v1/venue/positions',
+    ]);
   });
 
   // Catches: the reads of the person before, waiting for company, that leave with the next person's sign-in.
@@ -386,6 +478,26 @@ describe('initial-burst coalescing without mayWait', () => {
     ]);
   });
 
+  // A nested filter containing another ask or a plus must still be exactly one read, with its own validator.
+  it('shortens paths and validators without changing nested inputs or separating a tag from its read', async () => {
+    const paths = ['/api/v1/venue/positions?owner=a+b&ask=b%2Fc%3Ad', '/api/trade/trpc/accountCopy.get?input=%7B%22n%22%3A1%7D'];
+    const tags = ['W/"1111111111111111"', 'W/"2222222222222222"'];
+    const urls: string[] = [];
+    const gather = gatherer(async (url) => {
+      urls.push(url);
+      return json({ answers: tags.map((etag) => ({ status: 200, etag, body: { ok: true } })) });
+    });
+    const read = () => Promise.all(paths.map((path) => gather(path, 'TEST', undefined)));
+    await read();
+    await read();
+    const sent = urls[1]!;
+    expect(partsOf(sent)).toEqual(paths);
+    expect(inmsOf(sent)).toEqual(tags.map((tag, i) => `${i}:${tag}`));
+    expect(sent).toContain('ask=/api/v1/venue/positions');
+    expect(sent).toContain('inm=0:W/%22');
+    expect(sent).toContain('a%2Bb%26ask%3Db%252Fc%253Ad');
+  });
+
   // Catches: initial batched reads failing to warm the per-part ETag cache, causing the first 2s poll to re-download full 200 payloads.
   it('sends the initial ETags on the first poll and reuses unchanged answers on 304', async () => {
     const schema = z.object({ value: z.string(), asOf: z.string() });
@@ -601,7 +713,7 @@ describe('initial-burst coalescing without mayWait', () => {
     const res = await Promise.all([olderApi.rest('/venue/balances', schema), olderApi.rest('/venue/positions', schema)]);
     expect(res.every((r) => r.ok)).toBe(true);
     expect(fallbackSeen).toEqual([
-      '/api/v1/together?ask=%2Fapi%2Fv1%2Fvenue%2Fbalances&ask=%2Fapi%2Fv1%2Fvenue%2Fpositions',
+      '/api/v1/together?ask=/api/v1/venue/balances&ask=/api/v1/venue/positions',
       '/api/v1/venue/balances',
       '/api/v1/venue/positions',
     ]);

@@ -12,6 +12,7 @@ import {
   expectSignedIn,
   fillTicket,
   goToSignIn,
+  lastTotalShown,
   moneyShown,
   openToTrade,
   ordersShown,
@@ -112,7 +113,7 @@ test('an account that can’t be read is never shown as zero or empty, and no ne
   await openToTrade(page, run.read().listed, privateKey);
   await honestAccount(page, owner);
 
-  // The person's connection loses these reads, and only these. The page starts again with nothing of them kept.
+  // The person's connection loses these reads, and only these. The page starts again and knows only what it saw last.
   let lost = 0;
   const lostPaths = ['/api/v1/venue/account-summary', '/api/v1/venue/positions', '/api/v1/venue/orders/open'];
   await retryAlone(page, lostPaths);
@@ -127,7 +128,14 @@ test('an account that can’t be read is never shown as zero or empty, and no ne
   await expectFront(page, 'next');
   await expect.poll(() => positionsShown(page), { timeout: 45_000, message: 'the page says that it can’t tell' }).toBe('unknown');
   await expect.poll(() => ordersShown(page), { timeout: 45_000 }).toBe('unknown');
-  expect(await accountShown(page)).toEqual({ equity: null, free: null });
+  const now = await accountShown(page);
+  expect(now.free, 'what can be used is never an old figure').toBeNull();
+  // The last total may stay, as what it is: the one that was read before, with its time beside it. Nothing else passes for the account.
+  if (now.equity !== null) {
+    const then = await lastTotalShown(page);
+    expect(then, `${now.equity} stands there and says from when it is`).not.toBeNull();
+    expect(sameDecimal(then, START), `${then} is the total that was read before`).toBe(true);
+  }
   expect(
     Object.keys(await moneyShown(page)).filter((name) => name.startsWith('trading-')),
     'nobody knows what changed',

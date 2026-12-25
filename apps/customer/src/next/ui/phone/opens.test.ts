@@ -140,6 +140,11 @@ it('allows at most one live REVIEW sheet per market or domain', () => {
   stack = applyOpen(stack, sureHalf, 0, stack[0]!.id, make);
   const sameTop = applyOpen(stack, sureHalf, 1, stack[1]!.id, make);
   expect(sameTop).toBe(stack);
+  // Catches: the same request from underneath remounting an in-flight review (#18360). Counting live pages misses a changed sheet id.
+  const covered = applyOpen(stack, solCoin, 1, stack[1]!.id, make);
+  const reopened = applyOpen(covered, sureHalf, 0, stack[0]!.id, make);
+  expect(reopened.filter((x) => !x.out)).toEqual(stack);
+  expect(reopened.find((x) => x.id === covered[2]!.id)?.out).toBe(true);
   const replaced = applyOpen(stack, sureAll, 1, stack[1]!.id, make);
   expect(replaced.filter((x) => !x.out).map((x) => x.page)).toEqual([ethCoin, sureAll]);
 });

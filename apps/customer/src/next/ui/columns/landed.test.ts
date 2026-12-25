@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it } from 'vitest';
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, expect, it, vi } from 'vitest';
 import type { Draft, Outcome } from '../../plug.ts';
-import { standAt, visitOf } from '../glass/way-back.ts';
+import { standAt, useWayBack, visitOf } from '../glass/way-back.ts';
 import { tellPressed } from './landed.ts';
 import type { Page } from './trail.ts';
 
@@ -31,4 +33,37 @@ it('lands on the trade a receipt is about, and says so in the address', () => {
   expect(standAt(undefined).trail).toEqual([coin]);
   at(coin, { ...done, draft: { ...close, market: 'HYPE-USDC' } as Draft });
   expect(standAt(undefined).trail).toEqual([coin]);
+});
+
+// Catches: Back circling through sign-in or reopening a review after it was sent (#17718, #17781). Reload tests start with the final entry.
+it('uses the sign-in step for its destination and the review step for its receipt', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const root = createRoot(document.createElement('div')),
+    restore = vi.fn();
+  function Browser({ trail, under }: { trail: Page[]; under: boolean }) {
+    useWayBack({ room: 'home', trail }, restore, undefined, under);
+    return null;
+  }
+  const visit = (trail: Page[], under = false) => act(() => root.render(createElement(Browser, { trail, under })));
+  try {
+    visit([]);
+    history.pushState({ login: true }, '');
+    const depth = history.length;
+    visit([coin], true);
+    expect(history.state).toEqual({ login: true });
+    visit([coin]);
+    expect(history.length).toBe(depth);
+    const back: unknown = history.state;
+    expect(back).toMatchObject({ s: { trail: [coin] } });
+    visit([coin, { k: 'sure', draft: close }]);
+    expect(history.length).toBe(depth + 1);
+    visit([coin, { k: 'done', draft: close, out: accepted, words: '' }]);
+    expect(history.length).toBe(depth + 1);
+    expect(standAt(undefined).trail.at(-1)).toEqual({ k: 'deal', market: 'ETH-PERP', id: '0xclose' });
+    window.dispatchEvent(new PopStateEvent('popstate', { state: back }));
+    expect(restore).toHaveBeenCalledWith({ room: 'home', trail: [coin] });
+  } finally {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
 });

@@ -69,7 +69,8 @@ async function venue(stateDir) {
     }
     await sleep(500);
   }
-  await serveTestVenue({
+  const kind = testVenueKind(process.env.TEST_VENUE_KIND);
+  const started = await serveTestVenue({
     host: HOST,
     port: STACK_PORTS['test-venue'],
     appEnv: process.env.APP_ENV,
@@ -77,10 +78,15 @@ async function venue(stateDir) {
     rpcUrl: `http://${HOST}:${CHAIN_PORTS.anvil}`,
     depositToken: usdToken,
     id: testVenueId(process.env.TEST_VENUE_ID),
-    kind: testVenueKind(process.env.TEST_VENUE_KIND),
+    kind,
     hl: hlSource(process.env),
     practiceFile: practiceAccountsFile(stateDir),
   });
+  // The simulator runs as PID 1 in Compose. Close its listener on stop so its deposit and order readers shut down too.
+  if (kind === 'sim') {
+    const stop = () => started.server.close();
+    process.once('SIGTERM', stop).once('SIGINT', stop);
+  }
   return null;
 }
 

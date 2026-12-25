@@ -1007,7 +1007,7 @@
 }
 @keyframes ft-settle {
   from {
-    opacity: 0;
+    opacity: 0.5;
   }
   to {
     opacity: 1;
@@ -1126,8 +1126,10 @@
   flex: 0 0 auto;
 }
 .glass .home.ft-reading .own .coins.few .have {
-  flex-basis:37px;
+  flex-basis: 37px;
 }
-@media (min-height:1300px){
-  .glass .home.ft-reading .own .coins.few .have{ flex-basis:46px; }
+@media (min-height: 1300px) {
+  .glass .home.ft-reading .own .coins.few .have {
+    flex-basis: 46px;
+  }
 }
