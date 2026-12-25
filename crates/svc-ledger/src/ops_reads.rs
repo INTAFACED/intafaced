@@ -207,6 +207,15 @@ pub fn reconciliation_evaluations(
     c: &mut impl GenericClient,
     input: &Value,
 ) -> Result<Json, Failure> {
+    reconciliation_evaluations_with_settle(c, input, RECONCILIATION_EVALUATION_SETTLE_SECONDS)
+}
+
+pub fn reconciliation_evaluations_with_settle(
+    c: &mut impl GenericClient,
+    input: &Value,
+    settle_seconds: i64,
+) -> Result<Json, Failure> {
+    let settle_seconds = settle_seconds.max(1);
     let after = input.get("after");
     let limit = input.get("limit").as_number().ok_or(Failure::Fault)?;
     #[expect(
@@ -233,7 +242,7 @@ pub fn reconciliation_evaluations(
            JOIN reconciliation_controls c ON c.id = r.control_id
           WHERE r.status <> 'started'
             AND r.finished_at IS NOT NULL
-            AND r.finished_at <= clock_timestamp() - make_interval(secs => {RECONCILIATION_EVALUATION_SETTLE_SECONDS})"
+            AND r.finished_at <= clock_timestamp() - make_interval(secs => {settle_seconds})"
     );
     let tail = "ORDER BY r.finished_at ASC, r.id ASC LIMIT $1";
     let rows = match &cursor {
@@ -307,6 +316,7 @@ pub fn answer(
     input: &Value,
     body: Option<&Json>,
     clock_skew_bound_ms: Option<i64>,
+    reconciliation_evaluation_settle_seconds: i64,
     now_ms: fn() -> i64,
 ) -> Result<Json, Failure> {
     match door {
@@ -321,7 +331,13 @@ pub fn answer(
             };
             Ok(restore_reply(&at, Instant(now_ms()), as_of.as_deref()))
         }
-        "reconciliationEvaluations" => read(store, |c| reconciliation_evaluations(c, input)),
+        "reconciliationEvaluations" => read(store, |c| {
+            reconciliation_evaluations_with_settle(
+                c,
+                input,
+                reconciliation_evaluation_settle_seconds,
+            )
+        }),
         "transactionsExist" => read(store, |c| transactions_exist(c, input)),
         _ => Err(Failure::Fault),
     }

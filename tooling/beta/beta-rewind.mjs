@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { assertHeadlessBrowserAllowed, findChromiumExecutable } from '../uiproof/playwright-browsers.mjs';
+import { assertHeadlessBrowserAllowed, findChromiumExecutable, headlessChromiumArgs } from '../uiproof/playwright-browsers.mjs';
 import { emitRegressionTest } from './beta-rewind-emit-test.mjs';
 import { loadFlightEngine, readTapeFile, sessionRecordToFlightTape } from './beta-rewind-flight.mjs';
 import { actorHash, assertZeroLeaks } from './beta-rewind-scrub.mjs';
@@ -603,7 +603,7 @@ export async function launchReplayBrowser({ repoRoot = DEFAULT_REPO_ROOT } = {})
   assertHeadlessBrowserAllowed();
   const pw = await loadPlaywright({ repoRoot });
   const executablePath = resolveReplayChromiumExecutable();
-  const args = ['--disable-gpu', '--disable-dev-shm-usage', ...(process.env.CI === 'true' ? ['--no-sandbox'] : [])];
+  const args = headlessChromiumArgs();
   return pw.chromium.launch({
     headless: true,
     ...(executablePath ? { executablePath } : {}),

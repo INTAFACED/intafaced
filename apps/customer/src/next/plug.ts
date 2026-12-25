@@ -148,6 +148,8 @@ export interface Account {
   inTrading?: Dec | null;
   /** Only where the exchange keeps the dollars that buy coins apart from those behind futures, which `equity` and `free` count: how many there are, and how many can buy. */
   forCoins?: { all: Dec; free: Dec };
+  /** Signed dollars backing futures elsewhere. Included in inTrading, never in the main account's available money. */
+  separateDollars?: Dec;
 }
 
 export type Side = 'long' | 'short';

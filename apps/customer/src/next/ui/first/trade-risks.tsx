@@ -7,6 +7,7 @@ import type { Danger, Position } from '../../plug.ts';
 import { baseOf, coinOf, type Need } from '../columns/trail.ts';
 import { cash, Face, marketsBy, pct, tone, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
 import { isLeft } from '../columns/left.ts';
+import { useScenario, exitWord } from './scenario.tsx';
 import { useReading } from './book.tsx';
 import './trade-risks.css';
 
@@ -142,7 +143,11 @@ function Comparison({
   const plug = usePlug(),
     open = useOpen(),
     dangers = useKnown(plug.dangers) ?? [];
+  const scenario = useScenario();
+  const forecast = scenario?.result;
+  const target = (id: string) => forecast?.ends.get(id);
   const limited = rows.some((r) => r.unsure);
+  const shown = scenario ? rows.map((row) => ({ ...row, change: target(row.trade.market)?.change ?? null })) : rows;
   const repairFor = (market: string) => {
     const repair = repairs.get(market);
     if (!repair) return null;
@@ -165,28 +170,37 @@ function Comparison({
       {!inTrades || updating || repairs.size ? (
         <div className="risk-head">
           <h2>
-            {updating
-              ? 'Updating risk…'
-              : repairs.size > 1
-                ? repairs.size + ' things need you'
-                : repairs.size
-                  ? 'One thing needs you'
-                  : 'Open risk'}
+            {scenario
+              ? 'Change by trade'
+              : updating
+                ? 'Updating risk…'
+                : repairs.size > 1
+                  ? repairs.size + ' things need you'
+                  : repairs.size
+                    ? 'One thing needs you'
+                    : 'Open risk'}
           </h2>
-          <span>{percent}% against each trade</span>
+          <span>{scenario ? cash(forecast?.parts.trades, true) : percent + '% against each trade'}</span>
         </div>
       ) : null}
       {!updating && lead && lead.change !== null && cmp(lead.change, '0') < 0 ? (
-        <p className="risk-lead">
-          If {baseOf(plug, lead.trade.market)} {lead.trade.side === 'long' ? 'falls' : 'rises'} {percent}%, you lose{' '}
-          <b className="down">{cash(abs(lead.change))}</b>.
-        </p>
+        scenario ? (
+          <p className="risk-lead">
+            {baseOf(plug, lead.trade.market)} {lead.trade.side} ·{' '}
+            {target(lead.trade.market) ? exitWord(target(lead.trade.market)?.ends) : 'Unknown'}
+          </p>
+        ) : (
+          <p className="risk-lead">
+            If {baseOf(plug, lead.trade.market)} {lead.trade.side === 'long' ? 'falls' : 'rises'} {percent}%, you lose{' '}
+            <b className="down">{cash(abs(lead.change))}</b>.
+          </p>
+        )
       ) : null}
       {inTrades ? (
         inTrades(
-          rows.map(({ trade, change, liquidated }) => {
+          shown.map(({ trade, change, liquidated }) => {
             const why = reasons(trade, dangers, true);
-            const repair = repairFor(trade.market);
+            const repair = scenario ? null : repairFor(trade.market);
             return {
               trade,
               needs: !!repair || !!liquidated.length || !!why,
@@ -200,8 +214,14 @@ function Comparison({
                     aria-pressed={chosen === undefined ? undefined : chosen === trade.market}
                   >
                     <span>
-                      If {baseOf(plug, trade.market)} {trade.side === 'long' ? 'falls' : 'rises'} {percent}%{why ? ' · ' + why : ''}
-                      {ends(liquidated)}
+                      {scenario ? (
+                        'Change from now'
+                      ) : (
+                        <>
+                          If {baseOf(plug, trade.market)} {trade.side === 'long' ? 'falls' : 'rises'} {percent}%{why ? ' · ' + why : ''}
+                          {ends(liquidated)}
+                        </>
+                      )}
                     </span>
                     <b className={tone(change)}>{change === null ? 'Unknown' : cash(change, true)}</b>
                   </button>
@@ -213,7 +233,7 @@ function Comparison({
         )
       ) : (
         <div className="risk-rows">
-          {rows.map(({ trade: p, change, liquidated }) => {
+          {shown.map(({ trade: p, change, liquidated }) => {
             const symbol = baseOf(plug, p.market);
             return (
               <div key={p.market} className="risk-row">
@@ -226,19 +246,25 @@ function Comparison({
                   <Face of={symbol} share={marketsBy(plug).get(p.market)?.group === 'stock'} />
                   <span>
                     <strong>{symbol}</strong> {p.side}{' '}
-                    <span className="risk-move">
-                      {p.side === 'long' ? '−' : '+'}
-                      {percent}%
-                    </span>
-                    <small>
-                      {reasons(p, dangers)}
-                      {ends(liquidated)}
-                    </small>
+                    {scenario ? (
+                      <small>{target(p.market) ? exitWord(target(p.market)?.ends) : 'Unknown'}</small>
+                    ) : (
+                      <>
+                        <span className="risk-move">
+                          {p.side === 'long' ? '−' : '+'}
+                          {percent}%
+                        </span>
+                        <small>
+                          {reasons(p, dangers)}
+                          {ends(liquidated)}
+                        </small>
+                      </>
+                    )}
                   </span>
                 </button>
                 <span className="risk-value">
                   <b className={tone(change)}>{change === null ? 'Unknown' : cash(change, true)}</b>
-                  {repairFor(p.market)}
+                  {scenario ? null : repairFor(p.market)}
                 </span>
               </div>
             );
@@ -246,8 +272,18 @@ function Comparison({
         </div>
       )}
       <p className="risk-note">
-        {updating ? 'Last reading' : 'From now'} · one trade at a time · before fees{limited ? ' · Incomplete margin or stop data' : ''}
-        {rows.some((r) => r.liquidated.length) ? ' · The exchange could keep more' : ''}
+        {scenario ? (
+          <>
+            {'From now · before fees'}
+            {forecast?.answer.unsure ? ' · Liquidations are possible' : ''}
+            {forecast?.answer.worst != null ? ' · Worst change ' + cash(forecast.answer.worst, true) : ''}
+          </>
+        ) : (
+          <>
+            {updating ? 'Last reading' : 'From now'} · one trade at a time · before fees{limited ? ' · Incomplete margin or stop data' : ''}
+            {rows.some((r) => r.liquidated.length) ? ' · The exchange could keep more' : ''}
+          </>
+        )}
       </p>
     </>
   );

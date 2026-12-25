@@ -49,6 +49,7 @@ import { Moved, Moves } from './Moved';
 import { Drawer, Window } from './look';
 import { HoldingCost, memory, TradeReceipt } from './after';
 import { isTrade, type Kept } from './after/receipt';
+import { ENTER } from '../../base/keys.ts';
 export { Window };
 /** An order that ends says the day, the year and the second. */
 const untilWhen = (at: number) => `${dayDate(at, shownZone(), Date.now(), { year: true })}, ${time(at)}`;
@@ -606,7 +607,7 @@ function Confirm({
               'Sending…'
             ) : (
               <>
-                {d.do === 'protect' ? pressed(d) : 'Confirm ' + pressed(d).replace(/^./, (s) => s.toLowerCase())} <kbd>↵</kbd>
+                {d.do === 'protect' ? pressed(d) : 'Confirm ' + pressed(d).replace(/^./, (s) => s.toLowerCase())} <kbd>{ENTER}</kbd>
               </>
             )}
           </button>
@@ -651,7 +652,7 @@ function Late({ told, draft: d, close }: { told: Told; draft: Draft; close: () =
       <div className="confirmFoot">
         <span />
         <button className="primary" autoFocus onClick={close}>
-          Done <kbd>↵</kbd>
+          Done <kbd>{ENTER}</kbd>
         </button>
       </div>
     </div>
@@ -918,7 +919,7 @@ function Receipt({
           <span />
         )}
         <button className="primary" autoFocus onClick={close}>
-          Done <kbd>↵</kbd>
+          Done <kbd>{ENTER}</kbd>
         </button>
       </div>
     </div>
@@ -1052,7 +1053,7 @@ function Cleared({
       <div className="confirmFoot">
         <span />
         <button className="primary" autoFocus onClick={close}>
-          Done <kbd>↵</kbd>
+          Done <kbd>{ENTER}</kbd>
         </button>
       </div>
     </div>
@@ -1113,7 +1114,7 @@ function Bare({ pos, stop, filled, close }: { pos: Position; stop: string; fille
             setTimeout(() => review(again));
           }}
         >
-          Set stop {price(stop)} again <kbd>↵</kbd>
+          Set stop {price(stop)} again <kbd>{ENTER}</kbd>
         </button>
       </div>
     </div>

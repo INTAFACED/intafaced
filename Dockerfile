@@ -1,9 +1,9 @@
-# INTAFACED — one image for the whole platform.
+# INTAFACED — one image for the Node services and Admin.
 #
 # ── Why ONE image and not thirteen ──────────────────────────────────────────
 #
-# Every service and both apps live in a single pnpm workspace with shared
-# `@intafaced/*` packages. `turbo run build` already builds the whole graph in
+# The Node services and Admin live in a single pnpm workspace with shared
+# `@intafaced/*` packages. `turbo run build` builds their graph in
 # dependency order, once, with one node_modules. Cutting that into thirteen
 # per-service images would mean thirteen `pnpm install`s of the same lockfile
 # and thirteen copies of the same `packages/contracts` build — the same work,
@@ -121,15 +121,13 @@ FROM deps AS build
 # out of the context, so this cannot overwrite it with a foreign install.
 COPY . .
 
-# turbo builds the dependency graph once: packages, then services, then the two
-# Next apps. Nothing here touches Postgres or NATS — a build must not need the
-# platform to be running.
-# Native packaging requires a verified HTTPS origin and ships separately.
-# This image is for HTTP services and browser apps, including Customer and Invitation.
+# Compose starts Admin from this image. The customer site builds in
+# apps/customer/Dockerfile for vendor-shell. Invitation and mobile ship
+# separately (project-state decision PR #5649).
 # Package builds call tooling/scripts/tsc.mjs, which runs tsc only when CI is set (tsrs otherwise): the image is
 # built by the same compiler that judged it in CI.
 ENV CI=true
-RUN pnpm exec turbo run build --filter='!mobile'
+RUN pnpm exec turbo run build --filter='!mobile' --filter='!@intafaced/customer' --filter='!@intafaced/invitation'
 
 # ── runtime ─────────────────────────────────────────────────────────────────
 # Deliberately keeps devDependencies. `tsx` is a devDependency and every

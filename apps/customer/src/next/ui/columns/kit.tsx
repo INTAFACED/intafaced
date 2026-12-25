@@ -16,6 +16,7 @@ import type { Times } from './times.tsx';
 import { plainly, useNumber } from './number.ts';
 import { known, type Need, type Page } from './trail.ts';
 import { useMeant } from './meant.ts';
+import { ENTER } from '../../base/keys.ts';
 
 /** Pages that do something. Walking over a line never opens one; going there puts the keys in its first field. */
 export const ACTS: ReadonlySet<string> = new Set([
@@ -568,7 +569,7 @@ export function Go({
   press,
   off,
   kind = '',
-  hint = '↵',
+  hint = ENTER,
   step,
 }: {
   children: ReactNode;
@@ -651,7 +652,6 @@ export function Rest({ least = 4, children }: { least?: number; children: (rows:
   }, []);
   return <div ref={ref}>{rows >= least ? children(rows) : null}</div>;
 }
-export const useOnce = <T,>(make: () => T): T => useState(make)[0];
 
 /**
  * The engine counts in USDC; a person reads dollars. "200 USDC" becomes "$200"; where the coin itself matters, it is named on its own line. "≈" is said as

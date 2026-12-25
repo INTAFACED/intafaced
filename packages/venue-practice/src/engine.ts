@@ -26,6 +26,7 @@ import {
   isForCoin,
   isWaiting,
   madeOf,
+  midnightOf,
   newAccount,
   riskOf,
   settingOf,
@@ -162,6 +163,8 @@ export const MAX_OPEN_ORDERS = 1_000;
 export const MIN_ORDER_NOTIONAL = parseAmount('10');
 export const BUILDER_FEE_CAP_BPS = parseAmount('10');
 export const ASSET = 'USDC';
+/** External: margin may leave an isolated position while a tenth of its value stays (Hyperliquid's margining page, read 22 Dec 2026). */
+const REMOVAL_FLOOR = parseAmount('0.1');
 /**
  * External: Hyperliquid takes a price from a fifth of the reference price to five times it, for every kind of order. Its test network took
  * 0.201 and 4.9 times and refused 0.199 and 5.1 (25 Dec 2026); its error page says 95% either way.
@@ -180,6 +183,15 @@ export const waitingName = ({ reduceOnly }: { readonly reduceOnly: boolean }, { 
 
 const significantFigures = (price: Amount): number => formatAmount(price).replace('.', '').replace(/^0+/, '').length;
 export const toMoney = (a: Amount): Amount => (a / MONEY_UNIT) * MONEY_UNIT;
+
+/** Open profit can meet the minimum, but only posted money can move to cash. A copy can start with negative posted margin. */
+export function isolatedMarginLimits(p: PositionRisk): { minimumMargin: Amount; removable: Amount } {
+  const minimumMargin = max(p.initial, mul(abs(p.value), REMOVAL_FLOOR, 'ceil'));
+  const { margin } = p.position;
+  const excess = sub(add(margin, p.unrealised), minimumMargin);
+  return { minimumMargin, removable: toMoney(atLeastZero(min(margin, excess))) };
+}
+
 const levelsOf = (side: readonly RealLevel[]): Level[] => side.map((l) => ({ price: parseAmount(l.px), size: parseAmount(l.sz) }));
 const topPrice = (parsed: readonly Level[] | undefined, raw: readonly RealLevel[]): Amount | null => {
   if (parsed) return parsed[0]?.price ?? null;
@@ -229,6 +241,8 @@ export class PracticeEngine {
   private settling: Promise<void> | null = null;
   private fundingAskedAt = 0;
   private pointsAt = 0;
+  /** The midnight (UTC) with which this day began. */
+  private day: number;
   protected readonly store: PracticeStore;
   protected readonly clock: () => Date;
 
@@ -236,6 +250,7 @@ export class PracticeEngine {
     this.store = options.store;
     this.clock = options.clock;
     this.startedAt = this.clock().getTime();
+    this.day = midnightOf(this.startedAt);
     this.noStart = new Set((options.noStart ?? []).map((a) => a.toLowerCase()));
     this.list(options.markets);
     for (const state of this.store.load()) this.keep(state);
@@ -346,6 +361,7 @@ export class PracticeEngine {
 
   /** The only way an account changes: worked out on a copy, written whole, and only then true. */
   protected change<T>(no: number, work: (tx: AccountChange) => T): T {
+    this.turnDay();
     const tx = new AccountChange(this.loaded(no), this.clock());
     this.countFunding(tx);
     const out = work(tx);
@@ -458,6 +474,7 @@ export class PracticeEngine {
   onPrices(p: RealPrices): void {
     const m = this.traded.get(symbolOf(p.coin));
     if (!m) return;
+    this.turnDay();
     const at = this.clock();
     m.prices = {
       mark: parseAmount(p.mark),
@@ -1470,7 +1487,9 @@ export class PracticeEngine {
         const p = s.positions.get(symbol);
         const alone = p !== undefined && settingOf(s, this.market(symbol)).mode === 'isolated';
         const due = toMoney(-mul(mul(owed.size, price), rate));
-        const has = alone ? p.margin : s.positions.size === 0 ? s.cash : null;
+        // Cap isolated funding at current isolated equity (`margin + unrealised`) so negative posted margin with open profit still pays.
+        const mark = this.markOf(symbol) ?? price;
+        const has = alone ? toMoney(atLeastZero(add(p.margin, sub(mul(p.size, mark), p.cost)))) : s.positions.size === 0 ? s.cash : null;
         const amount = has === null ? due : max(due, -atLeastZero(has));
         const ref = `funding:${symbol}:${owed.hour}`;
         tx.book('funding', ref, amount);
@@ -1498,6 +1517,7 @@ export class PracticeEngine {
   /** Once a second: what happens by time and not by a price. */
   tick(): void {
     const now = this.clock().getTime();
+    this.turnDay();
     for (const m of this.traded.values())
       if ((!m.away || m.fresh.prices) && m.prices && now - m.prices.at.getTime() > PRICES_SILENT_MS)
         this.goAway(m, 'no new price for a minute');
@@ -1532,10 +1552,36 @@ export class PracticeEngine {
     }
   }
 
-  private pointOf(no: number): PointRow | null {
+  private worthNow(no: number): { readonly value: Amount; readonly pnl: Amount } | null {
     const s = this.accounts.get(no);
     const now = s ? riskOf(s, this.markOf, this.marketOf) : null;
-    return s && now ? { no, at: this.clock().getTime(), value: now.equity, pnl: madeOf(s, now.equity) } : null;
+    return s && now ? { value: now.equity, pnl: madeOf(s, now.equity) } : null;
+  }
+
+  private pointOf(no: number): PointRow | null {
+    const now = this.worthNow(no);
+    return now ? { no, at: this.clock().getTime(), ...now } : null;
+  }
+
+  /**
+   * What each account was worth at midnight (UTC) itself, by the last prices of the day that ends. Asked before anything of the new day counts: a
+   * month begins there, and nobody can work it out later for somebody with open trades. A midnight at which nothing ran has no such point.
+   */
+  private turnDay(): void {
+    const day = midnightOf(this.clock().getTime());
+    if (day <= this.day) return;
+    this.day = day;
+    const month = new Date(day).getUTCDate() === 1;
+    const kept = new Map<number, { readonly value: Amount; readonly pnl: Amount }>();
+    try {
+      for (const s of this.accounts.values()) {
+        const then = month || s.positions.size > 0 ? this.worthNow(s.no) : null;
+        if (then) kept.set(s.no, then);
+      }
+      this.store.pointsAt(day, kept);
+    } catch (error) {
+      this.warn(`midnight was not kept: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   private fireScheduledCancel(tx: AccountChange): void {

@@ -181,7 +181,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     const isRead = (url) => url.pathname === '/api/v1/venue/session' && url.searchParams.get('owner') === owner;
     if (request.method() !== 'GET' || !asksOf(request.url()).some(isRead)) return false;
     const response = await request.response();
-    return response !== null && (await answersOf(response)).some(({ url, status }) => isRead(url) && status === 200);
+    return response !== null && (await answersOf(response)).some(({ url, status }) => isRead(url) && (status === 200 || status === 304));
   }, wait);
   const closeSheets = async () => {
     const close = button(page, 'Close this page');

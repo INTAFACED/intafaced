@@ -10,6 +10,7 @@ import { AddressBox, ChangeAddress, inField, textOf, useAnywhere } from './addre
 import type { Exchange } from './exchange';
 import { FUNDS } from './funds';
 import { follow } from './live';
+import { keys } from '../base/keys';
 
 interface Route {
   address: string | null;
@@ -221,7 +222,7 @@ export const Foot = () => (
     <span>Read only · Hyperliquid</span>
     <span className="key-hint">
       <kbd>←</kbd>
-      <kbd>→</kbd> Nights <kbd>Esc</kbd> Reset <kbd>⌘ K</kbd> Change address
+      <kbd>→</kbd> Nights <kbd>Esc</kbd> Reset <kbd>{keys('mod K')}</kbd> Change address
     </span>
     <a href="/">
       Trade with this built in <Icon of="out" size={13} />

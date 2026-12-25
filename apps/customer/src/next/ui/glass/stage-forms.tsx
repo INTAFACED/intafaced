@@ -1,4 +1,5 @@
 /** The forms at the right of the chart: buy, sell, long, short, a stop, a target, an alert, one order. What they ask of the engine is what they always asked; the review comes in their own place. */
+import { alertSubtext } from '../../base/alerts.ts';
 import { openPart } from '../../base/cover.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
@@ -1468,12 +1469,14 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
           {mine.slice(0, 16).map((x) => {
             const b = baseOf(plug, x.market),
               k = marketsBy(plug).get(x.market) ?? null,
-              on = x.state === 'watching';
+              on = x.state === 'watching',
+              more = alertSubtext(x);
             return (
               <Line
                 key={x.id}
                 press={() => void drop(x)}
                 title="Take it away"
+                warn={x.state === 'blind'}
                 face={<Face of={b} share={k?.group === 'stock'} />}
                 name={
                   x.on
@@ -1484,8 +1487,8 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
                         : 'Near liquidation'
                     : priced(k, x.price)
                 }
-                {...(x.note ? { more: x.note } : on ? {} : { more: 'rang' })}
-                b={x.on ? '' : on ? <Away id={x.market} to={x.price} /> : x.rang ? when(x.rang.at) : ''}
+                {...(more ? { more } : {})}
+                b={x.on ? '' : on ? <Away id={x.market} to={x.price} /> : x.state === 'rang' && x.rang ? when(x.rang.at) : ''}
               />
             );
           })}

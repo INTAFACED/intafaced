@@ -84,6 +84,62 @@ describe('the long lists of accounts', () => {
     expect(again.asOf).toEqual(new Date(3_000));
     expect(venueWireText(theirs)).toBe(JSON.stringify(encodeVenueWire(theirs)));
   });
+
+  // Catches: small market-wide lists skipping sameList() because of LONG_LIST, forcing JSON.parse + decodeVenueWire on every read, or keeping stale prices after a change.
+  it('reuses decoded /perpetual-prices, /spot-now, and /spot-days lists below LONG_LIST while updating asOf and reflecting changes at once', async () => {
+    let now = 0;
+    let moved = false;
+    const said = vi.fn(async (url: Parameters<typeof fetch>[0]) => {
+      const path = new URL(String(url)).pathname;
+      if (path === '/venue')
+        return Response.json({ venue: { id: 'practice', displayName: 'TEST', proofLevel: 'simulator' }, chainId: 1, deposit: null });
+      const at = new Date((now += 1_000)).toISOString();
+      if (path === '/perpetual-prices') {
+        return Response.json({
+          venueId: 'practice',
+          value: [{ symbol: 'BTC-PERP', markPrice: moved ? '101000' : '100000', indexPrice: '100000' }],
+          asOf: at,
+          reportedAt: at,
+        });
+      }
+      if (path === '/spot-now') {
+        return Response.json({
+          venueId: 'practice',
+          value: [{ symbol: 'BTC-USDC', bid: moved ? '100990' : '99990', ask: '100010', newest: null }],
+          asOf: at,
+          reportedAt: at,
+        });
+      }
+      if (path === '/spot-days') {
+        return Response.json({
+          venueId: 'practice',
+          value: [{ symbol: 'BTC-USDC', openPrice: moved ? '99500' : '98000' }],
+          asOf: at,
+          reportedAt: at,
+        });
+      }
+      throw new Error(`unexpected path ${path}`);
+    });
+    const venue = await HttpUserVenue.connect({ baseUrl: 'http://test.invalid', timeoutMs: 1_000, fetch: said });
+
+    const [p1, n1, d1] = [await venue.perpetualPrices(), await venue.spotNow(), await venue.spotDays()];
+    const [p2, n2, d2] = [await venue.perpetualPrices(), await venue.spotNow(), await venue.spotDays()];
+    expect(p2.value).toBe(p1.value);
+    expect(n2.value).toBe(n1.value);
+    expect(d2.value).toBe(d1.value);
+    expect(p2.asOf.getTime()).toBeGreaterThan(p1.asOf.getTime());
+    expect(n2.asOf.getTime()).toBeGreaterThan(n1.asOf.getTime());
+    expect(d2.asOf.getTime()).toBeGreaterThan(d1.asOf.getTime());
+
+    moved = true;
+    const [p3, n3, d3] = [await venue.perpetualPrices(), await venue.spotNow(), await venue.spotDays()];
+    expect(p3.value).not.toBe(p1.value);
+    expect(n3.value).not.toBe(n1.value);
+    expect(d3.value).not.toBe(d1.value);
+    expect(formatAmount(p3.value[0]!.markPrice)).toBe('101000');
+    expect(formatAmount(n3.value[0]!.bid!)).toBe('100990');
+    expect(formatAmount(d3.value[0]!.openPrice!)).toBe('99500');
+  });
 });
 
 describe('concurrent read singleflight', () => {
@@ -314,5 +370,107 @@ describe('concurrent read singleflight', () => {
     expect(calls.filter((c) => c.path === '/balances')).toHaveLength(4);
     for (const item of pending.splice(0)) item.release(Response.json({ venueId: 'practice', value: [], asOf: t2, reportedAt: t2 }));
     await Promise.all([preUndo, postUndo]);
+  });
+
+  // Catches: duplicate concurrent /order-by-client-id or /withdrawal reads hammering the venue, or post-submit lookups joining stale pre-submit reads.
+  it('coalesces concurrent /order-by-client-id and /withdrawal reads, isolates keys and lanes, and invalidates on submit()', async () => {
+    const { pending, calls, fetchImpl } = deferredFetch();
+    const venue = await HttpUserVenue.connect({ baseUrl: 'http://test.invalid', timeoutMs: 2_000, fetch: fetchImpl });
+    const t0 = '2026-12-24T10:00:00.000Z';
+    const t1 = '2026-12-24T10:00:01.000Z';
+    const t2 = '2026-12-24T10:00:02.000Z';
+
+    const o1 = venue.orderByClientId(acct('0x01'), 'cloid-1');
+    const o2 = venue.orderByClientId(acct('0x01'), 'cloid-1');
+    const oOtherId = venue.orderByClientId(acct('0x01'), 'cloid-2');
+    const oOtherAcct = venue.orderByClientId(acct('0x02'), 'cloid-1');
+    const oOrderLane = inOrderLane(() => venue.orderByClientId(acct('0x01'), 'cloid-1'));
+    expect(calls.filter((c) => c.path === '/order-by-client-id')).toHaveLength(4);
+
+    const w1 = venue.withdrawal(acct('0x01'), '1001');
+    const w2 = venue.withdrawal(acct('0x01'), '1001');
+    const wOtherNonce = venue.withdrawal(acct('0x01'), '1002');
+    const wOtherAcct = venue.withdrawal(acct('0x02'), '1001');
+    const wWatchLane = inWatchLane(() => venue.withdrawal(acct('0x01'), '1001'));
+    expect(calls.filter((c) => c.path === '/withdrawal')).toHaveLength(4);
+
+    for (const item of pending.splice(0)) item.release(Response.json({ venueId: 'practice', value: null, asOf: t0, reportedAt: t0 }));
+    const [ro1, ro2, , , , rw1, rw2] = await Promise.all([
+      o1,
+      o2,
+      oOtherId,
+      oOtherAcct,
+      oOrderLane,
+      w1,
+      w2,
+      wOtherNonce,
+      wOtherAcct,
+      wWatchLane,
+    ]);
+    expect(ro2).toBe(ro1);
+    expect(rw2).toBe(rw1);
+
+    // Epoch invalidation: submit() for 0x01 invalidates in-flight /order-by-client-id and /withdrawal for 0x01, never for 0x02.
+    const prepared = {
+      venueId: 'practice',
+      account: acct('0x01'),
+      signer: { role: 'owner' as const, address: '0x01' },
+      intent: { kind: 'cancel_order' as const, symbol: 'BTC-PERP', clientOrderKey: 'k1' },
+      nonce: '1',
+      venueClientOrderId: null,
+      typedData: { domain: {}, types: {}, primaryType: 'T', message: {} },
+      digest: `0x${'2'.repeat(64)}`,
+      builderFee: null,
+      preparedAt: new Date(t0),
+    };
+    const sig = { signedBy: '0x01', digest: prepared.digest, signature: '0xabcd' };
+
+    const preOrder = venue.orderByClientId(acct('0x01'), 'cloid-1');
+    const preWithdraw = venue.withdrawal(acct('0x01'), '1001');
+    const otherPreOrder = venue.orderByClientId(acct('0x02'), 'cloid-1');
+
+    const sub = venue.submit(prepared, sig);
+    const otherDuringOrder = venue.orderByClientId(acct('0x02'), 'cloid-1');
+    const subItem = pending.find((p) => p.path === '/submit')!;
+    pending.splice(pending.indexOf(subItem), 1);
+    subItem.release(Response.json({ definite: true, accepted: true, venueRef: '1', order: null, asOf: t1 }));
+    await sub;
+
+    const postOrder1 = venue.orderByClientId(acct('0x01'), 'cloid-1');
+    const postOrder2 = venue.orderByClientId(acct('0x01'), 'cloid-1');
+    const postWithdraw1 = venue.withdrawal(acct('0x01'), '1001');
+    const postWithdraw2 = venue.withdrawal(acct('0x01'), '1001');
+
+    const orders01 = pending.filter((p) => p.path === '/order-by-client-id' && p.body.includes('0x01'));
+    const orders02 = pending.filter((p) => p.path === '/order-by-client-id' && p.body.includes('0x02'));
+    const withdraws01 = pending.filter((p) => p.path === '/withdrawal' && p.body.includes('0x01'));
+    expect(orders01).toHaveLength(2);
+    expect(orders02).toHaveLength(1);
+    expect(withdraws01).toHaveLength(2);
+
+    orders01[0]!.release(Response.json({ venueId: 'practice', value: null, asOf: t0, reportedAt: t0 }));
+    orders01[1]!.release(Response.json({ venueId: 'practice', value: null, asOf: t2, reportedAt: t2 }));
+    orders02[0]!.release(Response.json({ venueId: 'practice', value: null, asOf: t0, reportedAt: t0 }));
+    withdraws01[0]!.release(Response.json({ venueId: 'practice', value: null, asOf: t0, reportedAt: t0 }));
+    withdraws01[1]!.release(Response.json({ venueId: 'practice', value: null, asOf: t2, reportedAt: t2 }));
+    pending.length = 0;
+
+    const [rPreO, rPostO1, rPostO2, rPreW, rPostW1, rPostW2, rOtherO1, rOtherO2] = await Promise.all([
+      preOrder,
+      postOrder1,
+      postOrder2,
+      preWithdraw,
+      postWithdraw1,
+      postWithdraw2,
+      otherPreOrder,
+      otherDuringOrder,
+    ]);
+    expect(rPreO.asOf).toEqual(new Date(t0));
+    expect(rPostO1.asOf).toEqual(new Date(t2));
+    expect(rPostO2).toBe(rPostO1);
+    expect(rPreW.asOf).toEqual(new Date(t0));
+    expect(rPostW1.asOf).toEqual(new Date(t2));
+    expect(rPostW2).toBe(rPostW1);
+    expect(rOtherO2).toBe(rOtherO1);
   });
 });

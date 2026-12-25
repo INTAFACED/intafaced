@@ -10,13 +10,14 @@ import {
   type RealOrder,
   type RealPosition,
 } from '@intafaced/address-reader';
-import { ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { add, mul, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { decodeVenueWire, encodeVenueWire, type AccountCopyPast, type UserVenueAccountCopy } from '@intafaced/venue-contracts';
 import {
   a,
   BTC,
   f,
   fillsOf,
+  key,
   market,
   openOf,
   person,
@@ -256,6 +257,109 @@ describe('a copied account is worth here what it is worth there', () => {
     expect((await equity(w, who)) + (coin * a('60')) / a('1')).toBe(here);
   });
 });
+
+// Catches: treating a copied position's open profit as removable cash or writing off its negative posted margin on a partial close.
+it.each(['long', 'short'] as const)(
+  'keeps signed copied margin, refuses removal, closes proportionally and charges funding (%s)',
+  async (side) => {
+    const who = person('own');
+    const movePx = side === 'long' ? '200000' : '100000';
+    const closeSide = side === 'long' ? 'sell' : 'buy';
+    // The source reports 9,700 of isolated equity including 10,000 of open profit. Its posted margin is therefore -300.
+    const btc = long('BTC', side === 'long' ? '0.1' : '-0.1', {
+      from: side === 'long' ? '100000' : '200000',
+      now: movePx,
+      isolated: true,
+      margin: a('9700'),
+    });
+    // A second positive margin keeps the balance breakdown visible.
+    const hype = long('HYPE', '200', { from: '50', now: '50', isolated: true, leverage: 5, margin: a('2000') });
+    const w = start(reads(there({ dollars: '10000', open: [btc, hype] })));
+    w.live('BTC', { bid: movePx, ask: movePx });
+    w.live('HYPE', { bid: '50', ask: '50' });
+    expect((await pasted(w, who)).copy?.positions).toBe(2);
+    const negPos = (await positionOf(w, who, BTC))!;
+    expect(negPos.margin).toBe(a('-300'));
+    const iso = (await w.venue.isolatedMargin(who.account, BTC)).value;
+    expect(iso.margin).toBe(negPos.margin);
+    expect(iso.removable).toBe(ZERO);
+    expect(
+      await send(w, who, {
+        kind: 'update_isolated_margin',
+        symbol: BTC,
+        direction: 'remove',
+        amount: a('0.000001'),
+        changeKey: key('margin'),
+      }),
+    ).toMatchObject({ definite: true, accepted: false, refusal: { code: 'venue_rejected' } });
+    expect((await positionOf(w, who, BTC))!.margin).toBe(negPos.margin);
+
+    const levQuote = (await w.venue.leverageChange(who.account, BTC, 80_000, 'isolated')).value;
+    expect(levQuote).toMatchObject({ marginNow: negPos.margin, marginAfter: negPos.margin, difference: ZERO });
+
+    const summary = (await w.venue.accountSummary(who.account)).value;
+    expect(summary.usedMargin).toBe(a('2000'));
+
+    const [usdc] = (await w.venue.balances(who.account)).value;
+    expect(usdc?.marginFor?.positions).toContainEqual({ symbol: BTC, side, margin: ZERO });
+    for (const row of usdc?.marginFor?.positions ?? []) expect(row.margin >= ZERO).toBe(true);
+
+    // Partial close (0.001 of 0.1 = 1%) must NOT fabricate `covered` money; equity changes only by fee.
+    const equityBefore = summary.equity;
+    const fillsBefore = (await fillsOf(w, who)).length;
+    expect(await send(w, who, market(closeSide, { amount: '0.001', price: movePx, reduceOnly: true }))).toMatchObject({
+      definite: true,
+      accepted: true,
+    });
+    const closeFill = (await fillsOf(w, who))[fillsBefore]!;
+    const equityAfter = await equity(w, who);
+    expect(equityAfter).toBe(sub(equityBefore, closeFill.venueFee));
+
+    const db = new DatabaseSync(await w.copy(), { readOnly: true });
+    const coveredRows = db.prepare("SELECT amount FROM entries WHERE kind = 'covered'").all() as { amount: string }[];
+    const bookedSum = (db.prepare('SELECT amount FROM entries JOIN copies USING (account)').all() as { amount: string }[]).reduce(
+      (sum, r) => sum + BigInt(r.amount),
+      ZERO,
+    );
+    db.close();
+    expect(coveredRows).toEqual([]);
+    expect(bookedSum).toBe((await w.venue.balances(who.account)).value[0]!.total);
+
+    // Hourly funding MUST still debit the negative-margin profitable isolated position.
+    const posBeforeFund = (await positionOf(w, who, BTC))!;
+    expect(posBeforeFund.margin < ZERO).toBe(true);
+    const nextHour = Date.parse('2026-12-22T11:00:00Z');
+    w.now = nextHour + 5_000;
+    w.live('BTC', { bid: movePx, ask: movePx });
+    w.live('HYPE', { bid: '50', ask: '50' });
+    // Positive rate debits longs; negative rate debits shorts.
+    w.rates.push({ timeMs: nextHour, rate: side === 'long' ? '0.001' : '-0.001', premium: null });
+    w.venue.tick();
+    await w.venue.settleFunding();
+    const btcFundings = (await w.venue.fundingPayments(who.account, new Date(0))).value.filter((p) => p.symbol === BTC);
+    expect(btcFundings).toHaveLength(1);
+    const expectedFunding = -mul(mul(posBeforeFund.size, a(movePx)), a('0.001'));
+    expect(btcFundings[0]!.amount).toBe(expectedFunding);
+    expect((await positionOf(w, who, BTC))!.margin).toBe(add(posBeforeFund.margin, expectedFunding));
+
+    // Extreme funding debit caps at current isolated equity (`margin + unrealised`), never exceeding it.
+    const beforeCap = (await positionOf(w, who, BTC))!;
+    const isoEquity = add(beforeCap.margin, beforeCap.unrealisedPnl);
+    const hourTwo = Date.parse('2026-12-22T12:00:00Z');
+    w.now = hourTwo + 5_000;
+    w.live('BTC', { bid: movePx, ask: movePx });
+    w.live('HYPE', { bid: '50', ask: '50' });
+    w.rates.push({ timeMs: hourTwo, rate: side === 'long' ? '2' : '-2', premium: null });
+    w.venue.tick();
+    await w.venue.settleFunding();
+    const afterCapFundings = (await w.venue.fundingPayments(who.account, new Date(0))).value.filter((p) => p.symbol === BTC);
+    expect(afterCapFundings).toHaveLength(2);
+    const cappedAmount: Amount = afterCapFundings[1]!.amount;
+    expect(cappedAmount < ZERO).toBe(true);
+    expect(-cappedAmount <= isoEquity).toBe(true);
+    expect(cappedAmount).toBe(-((isoEquity / a('0.000001')) * a('0.000001')));
+  },
+);
 
 it('is a person’s own from then on: a trade is closed and a stop moved, and its orders do what they did there', async () => {
   const entry = waits({ price: a('98000'), size: a('0.02') });
@@ -940,8 +1044,10 @@ describe('the last days come with the copy, and the older funding follows by its
     w.live('BTC', { bid: '99990', ask: '100010', mark: '100000' });
     older.go();
     w.venue.tick();
+    const boughtDay = Math.floor(bought.atMs / (24 * HOUR)) * 24 * HOUR;
     await vi.waitFor(async () =>
-      expect((await view(w, who)).copy?.past).toMatchObject({ older: false, fundingFrom: new Date(bought.atMs) }),
+      // Funding reads round down to 00:00 UTC of the opening day so older daily-aggregated funding rows are fetched.
+      expect((await view(w, who)).copy?.past).toMatchObject({ older: false, fundingFrom: new Date(boughtDay) }),
     );
     expect(await times(w, who)).toEqual(hours.filter((at) => at >= bought.atMs));
     const asked = from.funding.mock.calls.filter(([, , turn]) => turn === 'past').map(([, span]) => span.untilMs);
@@ -999,6 +1105,61 @@ describe('the last days come with the copy, and the older funding follows by its
     expect((await view(w, who)).copy).toMatchObject({ address: null, past: { state: 'here', older: false } });
     expect(from.funding).not.toHaveBeenCalled();
   });
+});
+
+// Catches: copied accounts starting funding reads at the first fill's timestamp instead of 00:00 UTC, missing older daily-aggregated opening-day funding rows and losing samples.
+it('fetches opening-day daily-aggregated funding stamped at 00:00 UTC before the first fill and keeps samples', async () => {
+  const [HOUR, DAY] = [3_600_000, 86_400_000];
+  const read = Date.parse('2026-12-22T10:10:00.000Z');
+  const openDay = Date.parse('2026-11-10T00:00:00.000Z');
+  const openedAt = openDay + 16 * HOUR + 29 * 60_000; // 16:29 UTC
+  const bought: RealFill = {
+    id: '1',
+    orderId: '91',
+    coin: 'BTC',
+    side: 'buy',
+    price: a('96000'),
+    size: a('0.1'),
+    before: ZERO,
+    made: null,
+    taker: true,
+    fee: a('4.32'),
+    feeCoin: 'USDC',
+    liquidates: false,
+    atMs: openedAt,
+  };
+  const fundingRows: RealFunding[] = [
+    { coin: 'BTC', size: a('0.1'), rate: a('0.0001'), amount: a('-1.4'), atMs: openDay, samples: 7 },
+    { coin: 'BTC', size: a('0.1'), rate: a('0.0001'), amount: a('-4.8'), atMs: openDay + DAY, samples: 24 },
+    { coin: 'BTC', size: a('0.1'), rate: a('0.0001'), amount: a('-0.2'), atMs: Math.floor(read / HOUR) * HOUR },
+  ];
+  const from = {
+    ...reads(there({ dollars: '9600', open: [long('BTC', '0.1', { from: '96000', now: '100000' })], atMs: read })),
+    fills: vi.fn(async () => ({ fromMs: null, lines: [bought] })),
+    funding: fundingIn(fundingRows),
+  };
+  const w = start(from);
+  const who = person('daily-opening-day');
+  await pasted(w, who);
+  await vi.waitFor(async () =>
+    expect((await view(w, who)).copy?.past).toMatchObject({ state: 'here', older: false, fundingFrom: new Date(openDay) }),
+  );
+  const check = async () =>
+    (await w.venue.fundingPayments(who.account, new Date(0), true)).value.map((p) => [
+      p.periodAt.toISOString(),
+      f(p.amount),
+      p.samples,
+      'samples' in p,
+    ]);
+  const expected = [
+    ['2026-11-10T00:00:00.000Z', '-1.4', 7, true],
+    ['2026-11-11T00:00:00.000Z', '-4.8', 24, true],
+    ['2026-12-22T10:00:00.000Z', '-0.2', undefined, false],
+  ];
+  expect(await check()).toEqual(expected);
+  // Persists samples cleanly across store freeze/thaw on restart.
+  w.restart();
+  expect(await check()).toEqual(expected);
 });
 
 // Catches: what happened there between the reading and a late yes told as well, so an hour of funding counts twice and a trade that is open here has ended.

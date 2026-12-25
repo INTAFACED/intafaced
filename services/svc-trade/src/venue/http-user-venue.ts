@@ -138,13 +138,15 @@ export type ConnectedHttpUserVenue = HttpUserVenue & UserVenueReads;
 const BOOK_STREAM_RETRY_MS = 1_000;
 const BOOK_STREAM_SILENT_MS = 40_000;
 
-/** The lists that come back the very same for a long time: the markets, and what a busy account has done. A chart moves with every price. */
-const LISTS_KEPT: ReadonlySet<string> = new Set(['/markets', '/fills', '/funding-payments', '/order-history']);
+/** Market-wide lists read constantly: kept for `sameList` reuse regardless of byte length. */
+const MARKET_LISTS_KEPT: ReadonlySet<string> = new Set(['/markets', '/perpetual-prices', '/spot-now', '/spot-days']);
+/** The lists that come back the very same for a long time: market lists, and what a busy account has done. A chart moves with every price. */
+const LISTS_KEPT: ReadonlySet<string> = new Set([...MARKET_LISTS_KEPT, '/fills', '/funding-payments', '/order-history']);
 const LONG_LIST = 50_000;
 /** As much text as may be kept of them together. */
 const LONG_LISTS_KEPT = 64_000_000;
 const endOfLongList = (path: string, text: string): number =>
-  path === '/markets' || (LISTS_KEPT.has(path) && text.length >= LONG_LIST) ? endOfList(text) : 0;
+  MARKET_LISTS_KEPT.has(path) || (LISTS_KEPT.has(path) && text.length >= LONG_LIST) ? endOfList(text) : 0;
 
 /** Pure read-only venue endpoints that may coalesce identical concurrent in-flight requests within the same lane. Never includes `/prepare`, `/submit`, or any mutation. */
 const SINGLEFLIGHT_READS: ReadonlySet<string> = new Set([
@@ -163,9 +165,11 @@ const SINGLEFLIGHT_READS: ReadonlySet<string> = new Set([
   '/balances',
   '/balance-glance',
   '/open-orders',
+  '/order-by-client-id',
   '/order-history',
   '/fills',
   '/positions',
+  '/withdrawal',
   '/withdrawal-terms',
   '/deposit-routes',
   '/deposits',

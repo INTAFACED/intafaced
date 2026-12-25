@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { founderMutationHeaders } from '@/lib/founder-browser';
+import { useHydrated } from '@/lib/hooks/use-outside';
 import { refusalWords } from '@/lib/recon-alerts/model';
 import '../desk.css';
 
@@ -47,6 +48,7 @@ export function AlertActions({
   resolveBlocked: string | null;
 }) {
   const router = useRouter();
+  const hydrated = useHydrated();
   const [note, setNote] = useState('');
   const [endsAt, setEndsAt] = useState('');
   const [txIds, setTxIds] = useState('');
@@ -66,94 +68,96 @@ export function AlertActions({
   };
   return (
     <section className="dk-stack" aria-label="Alert actions" data-testid="alert-actions">
-      {state === 'open' && (
+      <fieldset className="dk-stack dk-fieldset" disabled={!hydrated} data-testid="alert-actions-controls">
+        {state === 'open' && (
+          <div className="dk-row">
+            <div className="adm-field">
+              <label htmlFor="ra-note">Acknowledgement note</label>
+              <input id="ra-note" className="adm-input" autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} />
+            </div>
+            <button
+              type="button"
+              className="adm-btn"
+              disabled={busy}
+              data-testid="alert-ack"
+              onClick={() => run({ action: 'acknowledge', note })}
+            >
+              Acknowledge
+            </button>
+          </div>
+        )}
         <div className="dk-row">
           <div className="adm-field">
-            <label htmlFor="ra-note">Acknowledgement note</label>
-            <input id="ra-note" className="adm-input" autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} />
+            <label htmlFor="ra-until">Snooze notices until (UTC, e.g. 2026-10-30T12:00:00Z)</label>
+            <input id="ra-until" className="adm-input" autoComplete="off" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
           </div>
           <button
             type="button"
             className="adm-btn"
             disabled={busy}
-            data-testid="alert-ack"
-            onClick={() => run({ action: 'acknowledge', note })}
+            data-testid="alert-snooze"
+            onClick={() => run({ action: 'snooze', endsAt })}
           >
-            Acknowledge
+            Snooze
           </button>
+          {snoozed && (
+            <button
+              type="button"
+              className="adm-btn"
+              disabled={busy}
+              data-testid="alert-unsnooze"
+              onClick={() => run({ action: 'unsnooze' })}
+            >
+              Lift snooze
+            </button>
+          )}
         </div>
-      )}
-      <div className="dk-row">
-        <div className="adm-field">
-          <label htmlFor="ra-until">Snooze notices until (UTC, e.g. 2026-10-30T12:00:00Z)</label>
-          <input id="ra-until" className="adm-input" autoComplete="off" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
-        </div>
-        <button
-          type="button"
-          className="adm-btn"
-          disabled={busy}
-          data-testid="alert-snooze"
-          onClick={() => run({ action: 'snooze', endsAt })}
+        <form
+          className="dk-stack"
+          aria-label="Resolve as fixed"
+          data-testid="alert-resolve"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!busy && resolveBlocked === null) void run({ action: 'resolve', txIds, note: resolveNote });
+          }}
         >
-          Snooze
-        </button>
-        {snoozed && (
-          <button
-            type="button"
-            className="adm-btn"
-            disabled={busy}
-            data-testid="alert-unsnooze"
-            onClick={() => run({ action: 'unsnooze' })}
-          >
-            Lift snooze
-          </button>
-        )}
-      </div>
-      <form
-        className="dk-stack"
-        aria-label="Resolve as fixed"
-        data-testid="alert-resolve"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!busy && resolveBlocked === null) void run({ action: 'resolve', txIds, note: resolveNote });
-        }}
-      >
-        <h3>Resolve as fixed</h3>
-        <p className="dk-muted">
-          Link the corrective transactions already booked in the ledger. svc-ops checks each one exists before it resolves; it moves no
-          money and changes no balance. A repeat failure in this period reopens the alert.
-        </p>
-        <div className="adm-field">
-          <label htmlFor="ra-tx">Corrective transaction ids</label>
-          <input
-            id="ra-tx"
-            className="adm-input"
-            autoComplete="off"
-            value={txIds}
-            disabled={resolveBlocked !== null}
-            onChange={(e) => setTxIds(e.target.value)}
-          />
-        </div>
-        <div className="adm-field">
-          <label htmlFor="ra-resolve-note">Resolution note (optional)</label>
-          <input
-            id="ra-resolve-note"
-            className="adm-input"
-            autoComplete="off"
-            value={resolveNote}
-            disabled={resolveBlocked !== null}
-            onChange={(e) => setResolveNote(e.target.value)}
-          />
-        </div>
-        {resolveBlocked && (
-          <p className="dk-muted" data-testid="alert-resolve-why">
-            {resolveBlocked}
+          <h3>Resolve as fixed</h3>
+          <p className="dk-muted">
+            Link the corrective transactions already booked in the ledger. svc-ops checks each one exists before it resolves; it moves no
+            money and changes no balance. A repeat failure in this period reopens the alert.
           </p>
-        )}
-        <button type="submit" className="adm-btn" disabled={busy || resolveBlocked !== null} data-testid="alert-resolve-submit">
-          Resolve with these transactions
-        </button>
-      </form>
+          <div className="adm-field">
+            <label htmlFor="ra-tx">Corrective transaction ids</label>
+            <input
+              id="ra-tx"
+              className="adm-input"
+              autoComplete="off"
+              value={txIds}
+              disabled={resolveBlocked !== null}
+              onChange={(e) => setTxIds(e.target.value)}
+            />
+          </div>
+          <div className="adm-field">
+            <label htmlFor="ra-resolve-note">Resolution note (optional)</label>
+            <input
+              id="ra-resolve-note"
+              className="adm-input"
+              autoComplete="off"
+              value={resolveNote}
+              disabled={resolveBlocked !== null}
+              onChange={(e) => setResolveNote(e.target.value)}
+            />
+          </div>
+          {resolveBlocked && (
+            <p className="dk-muted" data-testid="alert-resolve-why">
+              {resolveBlocked}
+            </p>
+          )}
+          <button type="submit" className="adm-btn" disabled={busy || resolveBlocked !== null} data-testid="alert-resolve-submit">
+            Resolve with these transactions
+          </button>
+        </form>
+      </fieldset>
       {problem && (
         <div role="alert" data-testid="alert-refused">
           <p>{problem.text}</p>

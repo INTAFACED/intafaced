@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { ensureHooksPath, parseRustToolchain, pinnedRustToolchainInstalled, pnpmInstallArgs } from './setup-worktree.mjs';
+import { ensureHooksPath, parseRustToolchain, pinnedRustToolchainInstalled, pnpmInstallArgs, pnpmInstallEnv } from './setup-worktree.mjs';
 
 test('pnpmInstallArgs passes --ignore-scripts and bounded concurrency', () => {
   assert.deepEqual(pnpmInstallArgs({}), [
@@ -22,6 +22,32 @@ test('pnpmInstallArgs passes --ignore-scripts and bounded concurrency', () => {
     '--child-concurrency=4',
     '--network-concurrency=4',
   ]);
+});
+
+test('pnpmInstallEnv sets CI=1 and bounds PNPM_MAX_WORKERS unless explicitly overridden', () => {
+  assert.deepEqual(pnpmInstallEnv({ PATH: '/usr/bin' }), {
+    PATH: '/usr/bin',
+    CI: '1',
+    PNPM_MAX_WORKERS: '2',
+  });
+  assert.deepEqual(pnpmInstallEnv({ INTAFACED_LOCAL_JOBS: '4' }), {
+    INTAFACED_LOCAL_JOBS: '4',
+    CI: '1',
+    PNPM_MAX_WORKERS: '4',
+  });
+  assert.deepEqual(pnpmInstallEnv({ PNPM_MAX_WORKERS: '3' }), {
+    CI: '1',
+    PNPM_MAX_WORKERS: '3',
+  });
+  assert.deepEqual(pnpmInstallEnv({ INTAFACED_LOCAL_JOBS: '4', PNPM_MAX_WORKERS: '3' }), {
+    INTAFACED_LOCAL_JOBS: '4',
+    CI: '1',
+    PNPM_MAX_WORKERS: '3',
+  });
+  assert.deepEqual(pnpmInstallEnv({ PNPM_MAX_WORKERS: '' }), {
+    CI: '1',
+    PNPM_MAX_WORKERS: '2',
+  });
 });
 
 test('parseRustToolchain reads pinned channel and components while ignoring comments', () => {

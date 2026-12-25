@@ -13,6 +13,8 @@ import { firstSetting, type PracticeMarket } from './market.js';
 
 export const HOUR_MS = 3_600_000;
 export const hourOf = (ms: number): number => Math.floor(ms / HOUR_MS) * HOUR_MS;
+/** The midnight (UTC) before it. */
+export const midnightOf = (ms: number): number => Math.floor(ms / (24 * HOUR_MS)) * 24 * HOUR_MS;
 
 /**
  * `size` and `cost` are signed: above zero for a long, below for a short. `cost` is what the open size was traded for, so no
@@ -177,7 +179,10 @@ export function bookFill(s: AccountState, m: PracticeMarket, f: Fill): BookedFil
     // External: what stays open keeps its share of the cost, cut to a millionth. On isolated margin the fee comes out of the position's
     // own margin first, and what stays open keeps its share of what is left of that (Hyperliquid's test network, 25 Dec 2026).
     const stays = (whole: Amount): Amount => cutTo((whole * sub(held, closes)) / held, MILLIONTH);
-    const [cost, margin] = [stays(p.cost), mode === 'isolated' ? stays(atLeastZero(sub(p.margin, closeFees))) : ZERO];
+    // Keep negative posted margin (profit withdrawn while open) proportional on partial closes; clamping it to zero dumps the full
+    // negative margin into `back` and fabricates `covered` play money.
+    const marginLeft = sub(p.margin, closeFees);
+    const [cost, margin] = [stays(p.cost), mode === 'isolated' ? stays(p.margin < ZERO ? marginLeft : atLeastZero(marginLeft)) : ZERO];
     // The money stays exact: what the cut takes off the cost that stays is counted in what this part made, so nothing is lost or gained.
     made = sub(before > ZERO ? value : -value, sub(p.cost, cost));
     let back = sub(add(sub(p.margin, margin), made), closeFees);

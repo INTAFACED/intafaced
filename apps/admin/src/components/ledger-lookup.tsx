@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from 'react';
 import { useResource } from '@/lib/hooks/use-resource';
-import { useHydrated } from '@/lib/use-hydrated';
+import { useHydrated } from '@/lib/hooks/use-outside';
 import { formatWhen } from '@/lib/as-of';
 import { LedgerReversal } from '@/components/ledger-reversal';
 import { lookupQuery, lookupRefusal, type LedgerLookupAnswer, type LedgerLookupQuery, type LedgerTransaction } from '@/lib/ledger-lookup';

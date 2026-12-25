@@ -19,6 +19,7 @@ import { isPersonalWord, type Mine, type Word } from './mine.ts';
 import { numbersIn } from './numbers.ts';
 import { typedRow } from './typed.ts';
 import { amountOf, describe, meaning } from './words.ts';
+import { keys } from '../keys.ts';
 
 // ---------------------------------------------------------------- what the product gives
 
@@ -1117,7 +1118,9 @@ function start(s: Seen, names: Shelf): readonly Group[] {
       ...[
         [
           waits && !waits.length ? line(plug.waits!.look('if ', s.here)?.next[0], 'Waits until it happens') : null,
-          s.mine.kept.words.some((w) => 'line' in w) ? null : line(`long ${base} $500 stop 1% target 2%`, 'Your own word with ⌘S'),
+          s.mine.kept.words.some((w) => 'line' in w)
+            ? null
+            : line(`long ${base} $500 stop 1% target 2%`, `Your own word with ${keys('mod+S')}`),
         ].filter((r): r is Row => !!r),
       ]
         .filter((rows) => rows.length)

@@ -1,22 +1,18 @@
-/** Money: everything together, one place, putting some in, taking some out, sending it, and where it is on its way. */
+/** Money: everything together, one place, people, and where a move is on its way. */
 import { useContext, useState, useSyncExternalStore, type JSX } from 'react';
-import { useLive } from '../../base/use-live.ts';
 import type { Change, Dec, Range } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
-import { ToReview } from './act.tsx';
-import { Between, Moves } from './below.tsx';
+import { Moves } from './below.tsx';
 import { PASTE, ends, looksUpNames, staysHome } from './can.ts';
 import { MadeOf } from './home.tsx';
 import { PLACE } from './mine.tsx';
 import { sentTo } from './called.tsx';
-import { Dollars } from './sure.tsx';
 import { Why } from './state.tsx';
 import { Worth } from './chart.tsx';
 import { rangeOf, SPANS, YEAR, type Span } from '../sheet/moment.ts';
 import { useMadeInADay } from '../glass/reach.ts';
 import { At, Back, Stretch, Word, money, useAt, useHead, type Cell, type Times } from './times.tsx';
 import {
-  Chips,
   Face,
   Fact,
   Field,
@@ -35,17 +31,14 @@ import {
   many,
   pct,
   tone,
-  typedNumber,
   useCol,
   useKnown,
   useOpen,
   usePlug,
-  useStep,
   when,
-  plain,
 } from './kit.tsx';
 import { dueWords, feeOf, hasLeft, outcomeOf, sumIn } from './outcome.ts';
-import { baseOf, coinOf, known, type Page } from './trail.ts';
+import { baseOf, coinOf } from './trail.ts';
 import { sign } from '../glass/signs.ts';
 
 export const NAME: Record<Where, string> = { trading: 'Trading', wallet: 'Your wallet', spending: 'Spending' };
@@ -341,57 +334,6 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
 }
 
 export const NO_WAY_IN = 'No way to add money from outside is open for you right now.';
-export function Add(): JSX.Element {
-  const plug = usePlug(),
-    ways = (useKnown(plug.money?.ways) ?? []).filter((w) => w.from === 'outside' && w.network),
-    own = (useKnown(plug.money?.ways) ?? []).find((w) => w.from === 'wallet' && w.to === 'trading'),
-    [said, tell] = useState('');
-  return (
-    <>
-      <Head face={<Sign of="in" />} name="Add money" sub={ways.length ? 'From outside, or from your own wallet' : 'From your own wallet'} />
-      <div className="body">
-        {ways.length ? null : <Why what="The ways to add money" of={[plug.money?.ways]} none={NO_WAY_IN} />}
-        {ways.map((w) => (
-          <div key={w.id}>
-            <Part name={`Send ${w.asset} on ${w.network} to`} />
-            <p className="address">{w.address}</p>
-            <Go
-              kind="quiet"
-              hint="⌘C"
-              press={() => {
-                void navigator.clipboard?.writeText(w.address ?? '').then(
-                  () => tell('Copied.'),
-                  () => tell('Your browser didn’t allow it. Mark the address and copy it.'),
-                );
-              }}
-            >
-              {said || 'Copy the address'}
-            </Go>
-            {w.dangers.map((d) => (
-              <Words key={d} warn>
-                {d}
-              </Words>
-            ))}
-            <Fact name="Fee">{w.feeWords}</Fact>
-            {w.takes ? <Fact name="Takes about">{w.takes} seconds</Fact> : null}
-          </div>
-        ))}
-        <Part name="You have it already" />
-        <Row
-          id="wallet"
-          to={{ k: 'shift', from: 'wallet', to: 'trading' }}
-          face={<Sign of="between" />}
-          name="From your wallet to trading"
-          b={own?.most ? cash(own.most) : ''}
-        />
-        {plug.mode === 'practice' && plug.money?.pretend ? (
-          <Row id="play" press={() => void plug.money!.pretend!('deposit')} face={<Sign of="go" />} name="Let some dollars arrive" />
-        ) : null}
-        <Moves />
-      </div>
-    </>
-  );
-}
 /** Why there is nothing to send. A wallet that couldn’t be read is never called empty. */
 function NothingToSend(): JSX.Element {
   const money = usePlug().money,
@@ -462,160 +404,6 @@ export function People({ asset }: { asset?: string }): JSX.Element {
           />
         ))}
         {stays ? <Words>{stays}</Words> : null}
-      </div>
-    </>
-  );
-}
-export function Send({
-  to,
-  name,
-  asset: first,
-  amount,
-}: {
-  to: string;
-  name: string | null;
-  asset?: string;
-  amount?: string;
-}): JSX.Element {
-  const step = useStep('wallet');
-  const plug = usePlug(),
-    money = plug.money!,
-    open = useOpen(),
-    ways = (useKnown(money.ways) ?? []).filter((w) => w.to === 'somebody' && Number(w.most) > 0),
-    [text, set] = useState(amount ?? ''),
-    [note, write] = useState('');
-  useLive(plug.holdings);
-  const [asset, pick] = useState(first ?? 'USDC'),
-    froms = ways
-      .filter((w) => w.asset === asset)
-      .map((w) => w.from as Where)
-      .sort((a) => (a === 'wallet' ? -1 : 1)),
-    [from, take] = useState<Where>('wallet'),
-    at = froms.includes(from) ? from : (froms[0] ?? 'wallet'),
-    way = ways.find((w) => w.asset === asset && w.from === at);
-  const n = typedNumber(text),
-    draft = n ? { do: 'send' as const, asset, amount: n, from: at, to, ...(note.trim() ? { note: note.trim() } : {}) } : null,
-    v = draft ? money.preview(draft) : null,
-    bad = v?.problems.find((p) => p.weight === 'stops') ?? v?.problems[0],
-    ready = !!draft && bad?.weight !== 'stops',
-    go = (): void => {
-      if (draft && ready) open('go', { k: 'suremoney', draft }, true);
-    },
-    usd = asset === 'USDC';
-  const coins = [...new Set(ways.map((w) => w.asset))];
-  return (
-    <>
-      <Head face={<Sign of="person" />} name={`Send to ${name ?? 'this address'}`} sub={`${to.slice(0, 10)}…${to.slice(-6)}`} />
-      <div className="body">
-        {froms.length > 1 ? (
-          <Tabs<Where> of={froms.map((f) => [f, `From ${f === 'wallet' ? 'your wallet' : f}`] as const)} on={at} set={take} />
-        ) : null}
-        <Field
-          main
-          label="Amount"
-          value={text}
-          set={set}
-          unit={usd ? '$' : asset}
-          onUnit={coins.length > 1 ? () => pick(coins[(coins.indexOf(asset) + 1) % coins.length]!) : undefined}
-          go={go}
-          placeholder="0"
-          wrong={bad?.weight === 'stops' ? bad.words : null}
-        />
-        <Chips
-          on={text}
-          of={
-            usd
-              ? [
-                  ['$20', '20'],
-                  ['$50', '50'],
-                  ['$100', '100'],
-                  ['$200', '200'],
-                  ['$500', '500'],
-                ]
-              : [['All', way?.most ?? '0']]
-          }
-          set={set}
-        />
-        <Field label="For" wide value={note} set={write} placeholder="Dinner on Friday" go={go} />
-        <div style={{ height: 7 }} />
-        {bad ? <Words warn>{plain(bad.words)}</Words> : null}
-        <Dollars form draft={draft ?? { do: 'send', asset, amount: '0', from: at, to }} v={v?.way ? v : null} />
-        {way?.dangers.map((d) => (
-          <Words key={d}>{d}</Words>
-        ))}
-        <ToReview
-          go={go}
-          off={!ready}
-          step={step}
-          page={draft ? { k: 'suremoney', draft } : null}
-          say={n ? `${text}|${asset}|${at}|${note}` : ''}
-        />
-        <Between to={to} name={name} />
-      </div>
-    </>
-  );
-}
-export function Shift({ from: a, to: z }: { from: Where; to: Where }): JSX.Element {
-  const step = useStep('wallet');
-  const plug = usePlug(),
-    money = plug.money!,
-    open = useOpen(),
-    ways = useKnown(money.ways) ?? [],
-    [turn, set2] = useState(false),
-    from = turn ? z : a,
-    to = turn ? a : z,
-    way = ways.find((w) => w.from === from && w.to === to),
-    [text, set] = useState('');
-  useLive(plug.account);
-  const n = typedNumber(text),
-    draft = n ? { do: 'move' as const, asset: 'USDC', amount: n, from, to } : null,
-    v = draft ? money.preview(draft) : null,
-    bad = v?.problems.find((p) => p.weight === 'stops') ?? v?.problems[0],
-    ready = !!draft && bad?.weight !== 'stops',
-    go = (): void => {
-      if (draft && ready) open('go', { k: 'suremoney', draft }, true);
-    };
-  return (
-    <>
-      <Head
-        face={<Sign of="between" />}
-        name={to === 'wallet' ? 'Withdraw to your wallet' : `Move to ${NAME[to].toLowerCase()}`}
-        sub={`From ${NAME[from].toLowerCase()}`}
-        figure={way?.most ? cash(way.most) : null}
-        more={way?.most ? 'available' : ''}
-      />
-      <div className="body">
-        <Field
-          main
-          label="Amount"
-          value={text}
-          set={set}
-          unit="$"
-          go={go}
-          placeholder="0"
-          wrong={bad?.weight === 'stops' ? bad.words : null}
-        />
-        <Chips
-          on={text}
-          of={[
-            ['$100', '100'],
-            ['$500', '500'],
-            ['$1,000', '1000'],
-            ['All', way?.most ?? '0'],
-          ]}
-          set={set}
-        />
-        {bad ? <Words warn>{plain(bad.words)}</Words> : null}
-        {way?.off ? <Words warn>{way.off.words}</Words> : null}
-        <Dollars form draft={draft ?? { do: 'move', asset: 'USDC', amount: '0', from, to }} v={v?.way ? v : null} />
-        <ToReview go={go} off={!ready} step={step} page={draft ? { k: 'suremoney', draft } : null} say={n ? `${text}|${from}` : ''} />
-        <Row
-          id="turn"
-          press={() => set2(!turn)}
-          face={<Sign of="between" />}
-          name={`The other way: ${NAME[to].toLowerCase()} to ${NAME[from].toLowerCase()}`}
-        />
-        <Moves />
       </div>
     </>
   );
@@ -741,5 +529,3 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
     </>
   );
 }
-export const page = (p: Page): Page => p;
-void known;

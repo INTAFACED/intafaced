@@ -928,8 +928,9 @@ export function createSending(deps: SendingDeps) {
         kept.put(entry);
         // read back: what can't be found again may not leave
         if (!kept.of(entry.id)) return refusal(NO_MEMORY);
-        await carried(kept, entry.id, { passkey: true });
-        return outcomeOf(kept.of(entry.id)!);
+        const why = await carried(kept, entry.id, { passkey: true });
+        const current = kept.of(entry.id)!;
+        return current.is === 'over' && why ? refusal(why) : outcomeOf(current);
       },
       true,
     );
@@ -1153,7 +1154,14 @@ export function createSending(deps: SendingDeps) {
       kept.change(id, { is: 'asking', sentAt: kept.of(id)?.sentAt ?? now(), why: null });
       return null;
     }
-    if (result.kind === 'rejected') return waits(kept, id, no('next.wallet_rejected', 'You turned it down in your wallet. Nothing left.'));
+    if (result.kind === 'rejected') {
+      const turned = no('next.wallet_rejected', 'You turned it down in your wallet. Nothing left.');
+      const one = kept.of(id);
+      end(kept, id, turned.words);
+      // our service forgets it too, so it can't be signed later from anywhere
+      if (one && one.nonce !== null) await api().call(VENUE_ACTION_SETTLE, { actionKey: one.key });
+      return turned;
+    }
     if (result.kind === 'waiting')
       return waits(kept, id, no('next.wallet_waiting', 'Another request is still open in your wallet. Nothing left.'));
     const signed = kept.of(id)?.is === 'going';
@@ -1229,14 +1237,10 @@ export function createSending(deps: SendingDeps) {
       const text = await api().call(BANK_OWN_MOVES_MESSAGE, outOf(one));
       if (!text.ok) return waits(kept, one.id, said(text));
       const signed = await acting().sign({ kind: 'message', message: text.data.message });
-      if (signed.status !== 'signed')
-        return waits(
-          kept,
-          one.id,
-          signed.status === 'failed'
-            ? no('next.wallet_failed', `${sentence(signed.message)} Nothing left.`)
-            : no('next.wallet_rejected', 'You turned it down in your wallet. Nothing left.'),
-        );
+      if (signed.status !== 'signed') {
+        if (signed.status === 'failed') return waits(kept, one.id, no('next.wallet_failed', `${sentence(signed.message)} Nothing left.`));
+        return ends(kept, one.id, no('next.wallet_rejected', 'You turned it down in your wallet. Nothing left.'));
+      }
       kept.change(one.id, { signature: signed.signature });
     }
     // from here on it may be out
@@ -1371,8 +1375,15 @@ export function createSending(deps: SendingDeps) {
     if (sent.is === 'sent') kept.change(one.id, { is: 'left', tx: low(sent.hash) });
     else if (sent.is === 'lost') kept.change(one.id, { is: 'asking' });
     else {
+      handed.delete(one.id);
+      const turned = no(sent.refused, sent.words);
+      const rejected = sent.refused === 'next.wallet_rejected' || sent.refused === 'wallet.passkey' || sent.refused === 'wallet.refused';
+      if (rejected && one.passed === null) {
+        end(kept, one.id, sent.words, { sentAt: null, count: null });
+        return turned;
+      }
       kept.change(one.id, { is: 'sign', sentAt: null, count: null, why: sent.words });
-      return no(sent.refused, sent.words);
+      return turned;
     }
     return null;
   }

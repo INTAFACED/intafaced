@@ -62,6 +62,7 @@ export function betaPaths(home = os.homedir()) {
     wanted: path.join(root, 'wanted.json'),
     pause: path.join(root, 'pause'),
     backTo: path.join(root, 'back-to.json'),
+    hold: path.join(root, 'hold.json'),
     ownerWalk: path.join(root, 'owner-walk'),
     userVenue: path.join(root, 'user-venue'),
   };
@@ -815,6 +816,35 @@ export function askBack(paths, { sha, bad }, now = new Date()) {
   fs.writeFileSync(paths.backTo, `${JSON.stringify({ sha, bad, at: now.toISOString() })}\n`);
 }
 
+/**
+ * One version of main that the beta stays on while main goes on (`hold`), named in one file, until that file is gone. A file that
+ * can't be read holds what serves: it never lets a newer version in.
+ */
+export function readHold(paths) {
+  let raw;
+  try {
+    raw = fs.readFileSync(paths.hold, 'utf8');
+  } catch (e) {
+    return e.code === 'ENOENT' ? null : { sha: null, at: null };
+  }
+  try {
+    const { sha, at = null } = JSON.parse(raw);
+    return { sha: /^[0-9a-f]{40}$/.test(sha) ? sha : null, at };
+  } catch {
+    return { sha: null, at: null };
+  }
+}
+
+/** Asks for a hold, or ends it (`sha` null). The supervisor looks at it within 15 seconds. */
+export function askHold(paths, { sha }, now = new Date()) {
+  fs.mkdirSync(paths.root, { recursive: true, mode: 0o700 });
+  if (sha) {
+    fs.writeFileSync(`${paths.hold}.new`, `${JSON.stringify({ sha, at: now.toISOString() })}\n`);
+    fs.renameSync(`${paths.hold}.new`, paths.hold);
+  } else fs.rmSync(paths.hold, { force: true });
+  askMove(paths, {}, now);
+}
+
 function holdFor({ held = null, ask = null, asked = false, main, served }) {
   if (ask?.sha) {
     const bad = ask.bad ?? served ?? null;
@@ -1096,28 +1126,43 @@ export async function round(paths = betaPaths(), io = {}) {
   const served = readJson(paths.served, {}) ?? {};
   let restartedAt = served.restartedAt ?? null;
   let good = served.good ?? (prev.state === 'up' ? prev.sha : null) ?? null;
-  let refused = served.refused?.sha === newest || !proven.sha ? (served.refused ?? null) : null;
+  const pinned = readHold(paths);
+  // Of a held version that didn't come up only a new `hold` makes another try, not every step of main.
+  const stillRefused = pinned
+    ? served.refused?.sha === pinned.sha && !(Date.parse(pinned.at) > Date.parse(served.refused.at))
+    : served.refused?.sha === newest || !proven.sha;
+  let refused = stillRefused ? (served.refused ?? null) : null;
   const resumed = served.handover === head;
   let handover = null;
   const asked = fs.existsSync(paths.moveNow);
   const backAsk = readJson(paths.backTo, null);
-  const hold = proven.sha
-    ? holdFor({ held: served.held ?? null, ask: backAsk, asked, main: newest, served: prev.sha ?? head })
-    : { held: served.held ?? null, line: null };
+  if (pinned && backAsk) log(paths, `hold: \`back\` to ${String(backAsk.sha).slice(0, 9)} is not taken while the beta is held`);
+  const hold = pinned
+    ? { held: { sha: pinned.sha ?? head, at: pinned.at, pinned: true }, line: null }
+    : proven.sha
+      ? holdFor({ held: served.held ?? null, ask: backAsk, asked, main: newest, served: prev.sha ?? head })
+      : { held: served.held ?? null, line: null };
   if (hold.line) log(paths, hold.line);
   let held = hold.held;
   const askedTo = held?.sha ?? null;
   const askGate = askedTo && askedTo !== head ? await gateWith(askedTo) : null;
-  const stayWhy = askGate && !askGate.ok ? `back to ${askedTo.slice(0, 9)} is refused: ${askGate.why}` : null;
+  const stayWhy =
+    askGate && !askGate.ok
+      ? `${pinned ? 'the hold on' : 'back to'} ${askedTo.slice(0, 9)} is refused: ${askGate.why}${pinned ? `; the beta stays on ${head.slice(0, 9)}, and no newer version comes while the hold stands` : ''}`
+      : null;
   if (stayWhy) {
     log(paths, stayWhy);
     held = null;
   }
   const target = stayWhy ? head : held ? held.sha : judged;
-  const heldWhy = held
-    ? `held on ${held.sha.slice(0, 9)} (beta-host.mjs back)${held.bad ? `: ${held.bad.slice(0, 9)} broke testers` : ''}; main waits until it moves past ${held.mainAt.slice(0, 9)} (beta-host.mjs move ends the hold now)`
-    : null;
-  const step = decide({ screening, head, target, refused: held ? null : refused?.sha });
+  const heldWhy = held?.pinned
+    ? `held on ${held.sha.slice(0, 9)} since ${held.at ?? 'an unreadable note'} (beta-host.mjs hold); no newer version comes until beta-host.mjs hold --end`
+    : held
+      ? `held on ${held.sha.slice(0, 9)} (beta-host.mjs back)${held.bad ? `: ${held.bad.slice(0, 9)} broke testers` : ''}; main waits until it moves past ${held.mainAt.slice(0, 9)} (beta-host.mjs move ends the hold now)`
+      : null;
+  // Testers were hurt by the version that serves (`back`). A `hold` says nothing against it.
+  const hurt = Boolean(held) && !held.pinned;
+  const step = decide({ screening, head, target, refused: hurt ? null : refused?.sha });
   log(paths, `round: ${step} (checkout ${head.slice(0, 9)}, main ${target.slice(0, 9)})`);
   if (step === 'blocked')
     return finish(paths, {
@@ -1126,11 +1171,14 @@ export async function round(paths = betaPaths(), io = {}) {
       sha: head,
     });
   if (asked) fs.rmSync(paths.moveNow, { force: true });
-  if (backAsk && proven.sha) fs.rmSync(paths.backTo, { force: true });
+  if (backAsk && (proven.sha || pinned)) fs.rmSync(paths.backTo, { force: true });
+  if (held?.pinned) log(paths, `hold: ${heldWhy}`);
   let why = stayWhy
     ? stayWhy
     : held
-      ? heldWhy
+      ? held.pinned && refused
+        ? `${heldWhy}; that one is refused (${refused.reason}), so the beta stays on ${head.slice(0, 9)}`
+        : heldWhy
       : step === 'update'
         ? `moved to main ${target.slice(0, 9)}, ${proven.why}`
         : head === target
@@ -1139,7 +1187,7 @@ export async function round(paths = betaPaths(), io = {}) {
   const record = () =>
     fs.writeFileSync(
       paths.served,
-      `${JSON.stringify({ good, refused, ...(restartedAt ? { restartedAt } : {}), ...(held ? { held } : {}), ...(handover ? { handover } : {}) }, null, 2)}\n`,
+      `${JSON.stringify({ good, refused, ...(restartedAt ? { restartedAt } : {}), ...(hurt ? { held } : {}), ...(handover ? { handover } : {}) }, null, 2)}\n`,
     );
   let underway = null;
   const end = async (ended) => {
@@ -1186,8 +1234,8 @@ export async function round(paths = betaPaths(), io = {}) {
   const moves = step === 'update' || resumed || (prev.state === 'up' && (prev.sha !== head || halfBuilt));
   // While the next version is installed and built, the one that serves goes on serving, and the switch holds what people ask
   // for a few seconds. The beta closes only when that switch fails.
-  // It closes at once when testers were hurt by the version it leaves (held), or when its TEST chain was just replaced.
-  const mayServe = prev.state === 'up' && (moves ? !held && !chain.fresh : !whole);
+  // It closes at once when testers were hurt by the version it leaves (`back`), or when its TEST chain was just replaced.
+  const mayServe = prev.state === 'up' && (moves ? !hurt && !chain.fresh : !whole);
   // The version that served until now had no prices either, so the venue is out and not the version that comes next.
   let venueOut = false;
   const stillServes = async () => {
@@ -1220,7 +1268,7 @@ export async function round(paths = betaPaths(), io = {}) {
     writeStatus(paths, underway, provider);
   };
   const next = step === 'update' ? target : head;
-  let moving = !moves ? 'starting what is down' : held ? `going back to ${next.slice(0, 9)}` : `moving to main ${next.slice(0, 9)}`;
+  let moving = !moves ? 'starting what is down' : hurt ? `going back to ${next.slice(0, 9)}` : `moving to main ${next.slice(0, 9)}`;
   let switched = false;
   const serving = () => beside && !underway && !switched;
   const goingLive = (sha) => {
@@ -1377,14 +1425,14 @@ export async function round(paths = betaPaths(), io = {}) {
   // An update that was cut off left a version here that never proved itself: it gets the same way back.
   if (head !== good) {
     const updatedAt = new Date(now()).toISOString();
-    const known = !held && good && refused?.sha === head;
+    const known = !hurt && good && refused?.sha === head;
     const tried = known ? { state: 'down', reason: refused.reason } : await bring(head, { move: false, updatedAt });
     return end(await goBack(tried, updatedAt));
   }
   return end(await bring(head, { move: false, updatedAt: prev.updatedAt }));
 
   async function goBack(failed, updatedAt) {
-    if (failed.state === 'up' || held || !good || good === next) return failed;
+    if (failed.state === 'up' || hurt || !good || good === next) return failed;
     const findings = (failed.check ?? []).filter((l) => l.startsWith('FAIL'));
     refused = { sha: next, reason: failed.reason, at: new Date(now()).toISOString(), ...(findings.length ? { findings } : {}) };
     record();
@@ -1718,6 +1766,8 @@ async function serve(paths) {
     const served = git(paths.checkout, 'rev-parse', 'HEAD').stdout.trim();
     return { served, fits: mayTake(paths, served) };
   });
+  // Nor does any version while the beta is held.
+  const finished = async () => !readHold(paths) && proven.finished();
   for (;;) {
     proven.begin();
     try {
@@ -1786,7 +1836,7 @@ async function serve(paths) {
     }
     await waitForRound(paths, {
       ms: nextRoundIn(readJson(paths.status, null), everyMin),
-      finished: proven.finished,
+      finished,
     });
   }
 }
@@ -2061,6 +2111,32 @@ async function main(argv) {
     });
     process.exit(r.status ?? 1);
   }
+  if (cmd === 'hold') {
+    const now = readHold(paths);
+    if (!rest[0])
+      return console.log(
+        now ? `held on ${now.sha ?? 'what it serves (the note is unreadable)'} since ${now.at} (${paths.hold})` : 'not held',
+      );
+    if (rest[0] === '--end') {
+      askHold(paths, { sha: null });
+      return console.log(
+        now ? 'asked: the hold ends, and the supervisor takes the newest version that passed within 15 seconds' : 'not held',
+      );
+    }
+    git(paths.checkout, 'fetch', '--quiet', 'origin', 'main');
+    const sha = mainCommit(paths, rest[0]);
+    // The supervisor runs from the version it serves, so one from before `hold` would move on by itself.
+    if (!/function readHold\(/.test(git(paths.checkout, 'show', `${sha}:tooling/beta/beta-host.mjs`).stdout ?? ''))
+      throw new Error(`${sha.slice(0, 9)} is from before \`hold\`: it can't be held`);
+    const gate = await passedNow(sha);
+    if (!gate.ok) throw new Error(`${sha.slice(0, 9)} can't be held: ${gate.why}`);
+    askHold(paths, { sha });
+    return console.log(
+      `asked: the supervisor takes ${sha.slice(0, 9)} within 15 seconds and nothing newer until \`beta-host.mjs hold --end\` (${paths.hold}); status: beta-host.mjs status`,
+    );
+  }
+  if ((cmd === 'move' || cmd === 'back') && readHold(paths))
+    throw new Error(`the beta is held (${paths.hold}): \`hold <sha>\` moves it to another version, \`hold --end\` lets it go on`);
   if (cmd === 'move') {
     if (rest[0]) git(paths.checkout, 'fetch', '--quiet', 'origin', 'main');
     const sha = rest[0] ? mainCommit(paths, rest[0]) : null;
@@ -2145,7 +2221,7 @@ async function main(argv) {
     return;
   }
   console.error(
-    'usage: beta-host.mjs serve | round | move [<sha>] | back [<sha>] | check [--state <dir>] | status | fronts <folder> | testers [--json] | backup | stop | install | owner-walk <email> | owner-walk --clear | venue [hl-testnet|practice] | revoke <email>',
+    'usage: beta-host.mjs serve | round | move [<sha>] | back [<sha>] | hold [<sha> | --end] | check [--state <dir>] | status | fronts <folder> | testers [--json] | backup | stop | install | owner-walk <email> | owner-walk --clear | venue [hl-testnet|practice] | revoke <email>',
   );
   process.exit(2);
 }
