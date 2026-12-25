@@ -88,7 +88,7 @@ export function leftOpen(
       .map((p) => p.market)
       .filter((id) => (draft.only ? draft.only.includes(id) : !draft.except?.includes(id)))
       .filter(stayed);
-  return only.length ? { do: 'close all', only } : null;
+  return only.length ? { do: 'close all', only, ...(draft.share ? { share: draft.share } : {}) } : null;
 }
 export function useLeftOpen(draft: Draft, out: Outcome, since: number | undefined): ReturnType<typeof leftOpen> {
   const plug = usePlug(),

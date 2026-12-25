@@ -4,7 +4,7 @@
  */
 import type { VenueOrder, VenuePosition } from '../../../features/trade/plain';
 import type { Draft, Outcome, Preview, Problem } from '../../plug';
-import { add, dec, str, times, ZERO, type Scaled } from './amounts';
+import { add, dec, SCALE, str, times, ZERO, type Scaled } from './amounts';
 import { kept, once } from './aside';
 import { planChange } from './change';
 import { ofCoin, planCoin } from './coin';
@@ -64,9 +64,14 @@ export function onesOf(draft: Wide, { positions, orders, listed }: Whole): reado
     return listed === null
       ? refusal('next.market_unknown', "The list of markets can't be read right now, so the name can't be checked. Nothing was sent.")
       : refusal('next.market_unknown', `There is no market called ${coinOf(odd)}.`);
+  const shareScaled = draft.share === undefined ? SCALE : dec(draft.share);
+  if (shareScaled === null || shareScaled <= ZERO || shareScaled > SCALE)
+    return refusal('next.invalid_share', 'Choose a share between 0% and 100%.');
+  const share = draft.share ?? '1';
+  const partial = shareScaled < SCALE;
   const markets = held.map((one) => one.symbol).filter((one) => (!draft.only || draft.only.includes(one)) && !draft.except?.includes(one));
   if (markets.length === 0) return refusal('next.nothing_open', held.length > 0 ? 'Nothing else is open.' : 'You have no open position.');
-  return markets.map((market) => ({ do: 'close', market, share: '1', kind: 'market', orders: 'cancel' }));
+  return markets.map((market) => ({ do: 'close', market, share, kind: 'market', orders: partial ? 'keep' : 'cancel' }));
 }
 
 export interface Turned {
@@ -117,6 +122,9 @@ export function together(
   quote: string,
 ): { readonly preview: Preview; readonly words: string } | Refusal {
   const closing = draft.do === 'close all';
+  const shareScaled = closing && draft.share !== undefined ? dec(draft.share) : null;
+  const partial = shareScaled !== null && shareScaled < SCALE;
+  const partLabel = partial ? (shareScaled === SCALE / 2n ? 'half of ' : `${shown(str(shareScaled * 100n))}% of `) : '';
   const first = plans[0];
   if (!first)
     return refusal(turned[0]?.why.refused ?? 'next.failed', turned.map((one) => `${coinOf(one.market)}: ${one.why.words}`).join(' '));
@@ -126,21 +134,24 @@ export function together(
     words: `${coinOf(market)} ${closing ? 'stays open' : 'stays as it is'}: ${why.words}`,
   }));
   const going = plans.map((one) => one.market);
+  const byMarket = new Map(plans.map((one) => [one.market, one]));
   const held = open(positions ?? []);
-  const names = held.filter((one) => going.includes(one.symbol)).map((one) => `${coinOf(one.symbol)} ${one.side} ${shown(one.size)}`);
+  const names = held
+    .filter((one) => going.includes(one.symbol))
+    .map((one) => `${coinOf(one.symbol)} ${one.side} ${shown((partial ? sizeOf(byMarket.get(one.symbol)!) : null) ?? one.size)}`);
   const stays = held.filter((one) => !going.includes(one.symbol) && !turned.some((other) => other.market === one.symbol));
-  const resting = (orders ?? []).filter((o) => going.includes(o.symbol) && (closing ? !o.reduceOnly : !isExit(o))).length;
+  const resting = partial ? 0 : (orders ?? []).filter((o) => going.includes(o.symbol) && (closing ? !o.reduceOnly : !isExit(o))).length;
   const earned = total(plans.map((one) => one.preview.earns?.amount));
   const whole = plans.every((one) => one.preview.earns?.whole === true);
   const words = closing
     ? [
-        `Close ${some(plans.length, 'position')} at market: ${list(names)}.`,
+        `Close ${partLabel}${some(plans.length, 'position')} at market: ${list(names)}.`,
         ...(stays.length > 0 ? [`${list(stays.map((one) => coinOf(one.symbol)))} ${stays.length === 1 ? 'stays' : 'stay'} open.`] : []),
         earned === null
           ? "What that makes or loses can't be worked out right now."
           : `At the prices now that ${earned.startsWith('-') ? 'loses' : 'makes'} about ${cents(earned).replace('-', '')} ${quote}, ${whole ? 'fees included' : 'the fees of closing included'}.`,
         ...(resting > 0 ? [`${some(resting, 'resting order')} ${resting === 1 ? 'is' : 'are'} cancelled too.`] : []),
-        'Each stop stays until its position is closed.',
+        partial ? 'Your stops stay in place.' : 'Each stop stays until its position is closed.',
       ]
     : [
         draft.orders === 'all'
@@ -155,26 +166,26 @@ export function together(
     preview: {
       ...first.preview,
       problems,
-      effect: closing ? 'closes' : undefined,
+      effect: closing ? (partial ? 'shrinks' : 'closes') : undefined,
       closes: closing
         ? plans.flatMap((one) => {
             const size = sizeOf(one);
             return size === null ? [] : [{ market: one.market, size, brings: one.preview.earns?.amount ?? null }];
           })
         : undefined,
-      removes: [...new Set(plans.flatMap((one) => one.preview.removes ?? []))],
+      removes: partial ? [] : [...new Set(plans.flatMap((one) => one.preview.removes ?? []))],
       size: null,
       price: null,
       worst: null,
       value: closing ? total(plans.map((one) => one.preview.value)) : null,
       fee: closing ? total(plans.map((one) => one.preview.fee)) : null,
       liquidation: { before: null, after: null },
-      exits: null,
+      exits: partial ? undefined : null,
       ifStop: null,
       ifTarget: null,
       earns: earned === null || !closing ? undefined : { amount: earned, whole },
       fromEntry: undefined,
-      after: afterAll(plans, closing && stays.length === 0 && turned.length === 0 ? restOf(orders, going) : null),
+      after: afterAll(plans, closing && !partial && stays.length === 0 && turned.length === 0 ? restOf(orders, going) : null),
     },
   };
 }

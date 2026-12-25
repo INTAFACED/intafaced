@@ -31,11 +31,14 @@ export function receiptWords(d: Draft, out: Kept['out']): string {
       }
       if (!parts.length) return '';
     }
+    const part = d.share && cmp(d.share, '1') < 0 ? (cmp(d.share, '0.5') === 0 ? 'half of ' : 'part of ') : '';
     return d.only
-      ? 'Closed ' + d.only.map(base).join(', ')
+      ? `Closed ${part}` + d.only.map(base).join(', ')
       : d.except?.length
-        ? 'Closed all except ' + d.except.map(base).join(', ')
-        : 'Closed all positions';
+        ? `Closed ${part}all except ` + d.except.map(base).join(', ')
+        : part
+          ? `Closed ${part}all positions`
+          : 'Closed all positions';
   }
   const market = 'market' in d ? d.market : null;
   const size = market ? units(out.filled) + ' ' + base(market) + (out.price ? ' at ' + price(out.price) : '') : '';

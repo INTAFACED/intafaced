@@ -97,15 +97,32 @@ function headline(d: Draft) {
   if (d.do === 'open') return (d.side === 'long' ? 'Buy ' : 'Sell ') + base(d.market);
   // The button never says "all" when some stay open.
   if (d.do === 'cancel' && d.orders === 'all') return d.market ? `Cancel ${base(d.market)} orders` : 'Cancel all orders';
-  if (d.do === 'close all' && d.only) return 'Close ' + (d.only.length > 4 ? d.only.length + ' positions' : d.only.map(base).join(', '));
-  if (d.do === 'close all' && d.except?.length) return 'Close all except ' + d.except.map(base).join(', ');
+  if (d.do === 'close all') {
+    const part =
+      d.share && cmp(d.share, '1') < 0
+        ? cmp(d.share, '0.5') === 0
+          ? 'half of '
+          : pct(d.share, 2, false).replace('.00%', '%') + ' of '
+        : '';
+    if (d.only) return `Close ${part}` + (d.only.length > 4 ? d.only.length + ' positions' : d.only.map(base).join(', '));
+    if (d.except?.length) return `Close ${part}all except ` + d.except.map(base).join(', ');
+    if (part) return `Close ${part}all positions`;
+  }
   return names[d.do];
 }
 /** On the button there is room for a number, not for every name: those stand in the title. */
 function pressed(d: Draft) {
-  if (d.do === 'close all' && d.only && d.only.length > 1) return 'Close ' + d.only.length + ' positions';
-  if (d.do === 'close all' && d.except?.length)
-    return 'Close all but ' + (d.except.length > 1 || base(d.except[0]!).length > 5 ? d.except.length : base(d.except[0]!));
+  if (d.do === 'close all') {
+    const part =
+      d.share && cmp(d.share, '1') < 0
+        ? cmp(d.share, '0.5') === 0
+          ? 'half of '
+          : pct(d.share, 2, false).replace('.00%', '%') + ' of '
+        : '';
+    if (d.only && d.only.length > 1) return `Close ${part}` + d.only.length + ' positions';
+    if (d.except?.length)
+      return `Close ${part}all but ` + (d.except.length > 1 || base(d.except[0]!).length > 5 ? d.except.length : base(d.except[0]!));
+  }
   return headline(d);
 }
 const long = (x: { days: number; over: boolean }) => (x.over ? 'over ' : '') + x.days;

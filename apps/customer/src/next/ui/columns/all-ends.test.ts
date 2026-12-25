@@ -82,4 +82,10 @@ it('offers again only what surely stayed open', () => {
   const lost: Outcome = { result: 'unanswered', words: '' };
   expect(leftOpen(all, lost, open, [], true)).toBeNull();
   expect(leftOpen(but, lost, open, [{ market: 'SOL', reached: true }], false)).toEqual({ do: 'close all', only: ['BTC', 'ETH'] });
+  // Catches: retrying unclosed legs of a partial close-all dropping `share` and closing 100% instead of the requested half.
+  expect(leftOpen({ do: 'close all', only: ['BTC', 'ETH'], share: '0.5' }, out, open, [], true)).toEqual({
+    do: 'close all',
+    only: ['ETH'],
+    share: '0.5',
+  });
 });
