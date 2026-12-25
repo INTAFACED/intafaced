@@ -2229,9 +2229,7 @@ export class Stage implements Drawn {
       const to = this.exact(this.ruler.value(this.yAt(Number(this.drag.from)) + p.y - this.drag.y));
       if (to !== this.drag.to) {
         this.drag.to = to;
-        const held = this.mine.held,
-          kind = this.drag.mark.kind;
-        if (held && kind.startsWith('draft')) held.move(kind === 'draft stop' ? 'stop' : kind === 'draft target' ? 'target' : 'price', to);
+        this.pull(this.drag.mark, to);
       }
       this.redraw();
       return;
@@ -2330,10 +2328,8 @@ export class Stage implements Drawn {
   }
   cancel = (): boolean => {
     const d = this.drag,
-      held = this.mine.held,
       busy = !!(d?.moved || this.pencil || this.making || this.tool);
-    if (d?.moved && held && d.mark.kind.startsWith('draft'))
-      held.move(d.mark.kind === 'draft stop' ? 'stop' : d.mark.kind === 'draft target' ? 'target' : 'price', d.from);
+    if (d?.moved) this.pull(d.mark, d.from);
     if (d?.moved) this.manual = null;
     this.drag = null;
     this.pencil = null;
@@ -2438,9 +2434,13 @@ export class Stage implements Drawn {
     const to = this.exact(Number(from) + by * step);
     this.drag = { mark: m, from: this.drag?.mark.key === key ? this.drag.from : m.value, to, y: 0, moved: true };
     this.pointer ??= { x: this.X - 1, y: this.yAt(Number(to)) };
-    if (this.mine.held && m.kind.startsWith('draft'))
-      this.mine.held.move(m.kind === 'draft stop' ? 'stop' : m.kind === 'draft target' ? 'target' : 'price', to);
+    this.pull(m, to);
     this.redraw();
+  }
+  /** What isn't placed yet stands in the ticket: that goes along with the hand. */
+  private pull(m: Mark, to: Dec): void {
+    if (m.kind.startsWith('draft'))
+      this.mine.held?.move(m.kind === 'draft stop' ? 'stop' : m.kind === 'draft target' ? 'target' : (m.end ?? 'price'), to);
   }
   /** The keyboard stands on this mark. */
   look(key: string | null): void {

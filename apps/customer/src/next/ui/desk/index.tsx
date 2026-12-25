@@ -389,6 +389,7 @@ function WithHands({ children }: { children: ReactNode }) {
                 move: (what, to) => {
                   if (what === 'stop') plan.move(to);
                   else if (what === 'price') plan.movePrice(to);
+                  else if (what === 'from' || what === 'to') plan.moveEnd(what, to);
                   else plan.moveTarget(to);
                 },
               },

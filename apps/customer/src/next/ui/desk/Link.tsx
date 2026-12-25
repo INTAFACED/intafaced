@@ -2,11 +2,13 @@ import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNod
 import type { Dec, Draft, Preview } from '../../plug';
 
 type Proposal = {
-  draft: Extract<Draft, { do: 'open' }>;
+  draft: Extract<Draft, { do: 'open' | 'ladder' }>;
   preview: Preview;
   move: (to: Dec) => void;
   movePrice: (to: Dec) => void;
   moveTarget: (to: Dec) => void;
+  /** One end of the price band of a ladder. */
+  moveEnd: (end: 'from' | 'to', to: Dec) => void;
 };
 function makeLink() {
   const events = new Set<() => void>();

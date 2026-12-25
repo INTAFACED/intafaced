@@ -43,10 +43,13 @@ export interface Part<S = unknown> {
 
 /** What the ticket holds at this moment. The chart draws it and can drag it. */
 export interface Held {
-  draft: Extract<Draft, { do: 'open' }>;
+  draft: Extract<Draft, { do: 'open' | 'ladder' }>;
   preview: Preview;
-  move(what: 'price' | 'stop' | 'target', to: Dec): void;
+  /** `from` and `to`: the ends of the price band of a ladder, which has no one price. */
+  move(what: 'price' | 'stop' | 'target' | 'from' | 'to', to: Dec): void;
 }
+/** Where the trade in the ticket starts: at its limit, or for several orders at their average once all of them filled. Null: not known, or the market. */
+export const entryOf = ({ draft, preview }: Held): Dec | null => (draft.do === 'ladder' ? preview.average : draft.price) ?? null;
 
 /** The one pair of hands of the desk. */
 export interface Hands {
