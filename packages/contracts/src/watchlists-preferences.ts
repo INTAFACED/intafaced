@@ -1,8 +1,7 @@
 import { z } from 'zod';
 import { marketSymbolSchema } from './market-symbol.js';
 
-import { WATCHLISTS_NAMESPACE } from './desk-preference-namespaces.js';
-export { WATCHLISTS_NAMESPACE };
+export const WATCHLISTS_NAMESPACE = 'trade.watchlists' as const;
 export const SAVED_SCREENS_NAMESPACE = 'trade.screens' as const;
 
 export const WATCHLIST_FLAGS = ['red', 'amber', 'green', 'blue'] as const;

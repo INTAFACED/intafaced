@@ -242,7 +242,6 @@ if (!available) {
         sql: db.sql,
         approvals: { consume: async () => ({}) } as never,
         mail: { send: async (m: { code: string }) => void mailed.push(m.code) } as never,
-        phone: undefined,
         ttlSeconds: 600,
         maxAttempts: 5,
         now: () => new Date(nowMs),

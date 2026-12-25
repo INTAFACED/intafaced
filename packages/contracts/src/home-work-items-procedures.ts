@@ -24,16 +24,6 @@ const base = {
   refusals: {},
 } as const;
 
-export const IDENTITY_WORK_ITEMS = defineProcedure({
-  ...base,
-  name: 'identity.workItems.list',
-  service: 'svc-identity',
-  module: 'identity',
-  access: { caller: 'signedIn' },
-  accept: accept('identity'),
-  samples: [{ verdict: 'accept' }],
-});
-
 export const TRADE_WORK_ITEMS = defineProcedure({
   ...base,
   name: 'trade.workItems.list',
@@ -46,6 +36,5 @@ export const TRADE_WORK_ITEMS = defineProcedure({
 });
 
 export const WORK_ITEMS_RECORDS = {
-  identity: IDENTITY_WORK_ITEMS,
   trade: TRADE_WORK_ITEMS,
-} as const satisfies Record<Exclude<WorkItemSource, 'bank' | 'pay'>, unknown>;
+} as const satisfies Record<Exclude<WorkItemSource, 'bank' | 'pay' | 'identity'>, unknown>;

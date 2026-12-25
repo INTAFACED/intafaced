@@ -18,7 +18,6 @@ import { registerApiKeyOwnershipRoute } from './auth/api-key-ownership-route.js'
 import { registerServiceMailRoute } from './auth/service-mail.js';
 import { registerRotationRequestRoutes } from './auth/key-rotation-requests.js';
 import { linkedWallets, registerLinkedWalletsRoute } from './auth/linked-wallets.js';
-import { deskLayoutsFor, registerSupportDeskLayoutsRoute } from './preferences/desk-layouts-support-read.js';
 import { readAgentKey, readAgentKeyCalls, registerAgentKeyCallsRoute, registerAgentKeyReadRoute } from './auth/agent-key-read.js';
 import { registerTrustedDeviceReadRoute } from './auth/trusted-device-read.js';
 import { founderEnrolmentConfig } from './auth/founder-enrolment.js';
@@ -58,7 +57,6 @@ import { createPasskeyManageRouter } from './passkey-manage-router.js';
 import { createFactorStatusRouter } from './factor-status-router.js';
 import { createSecurityLogRouter } from './security-log-router.js';
 import { createSigninMethodsRouter } from './signin-methods-router.js';
-import { createWorkItemsRouter } from './work-items.js';
 import { createServerTimeRouter } from './server-time-router.js';
 import { createTotpLifecycleRouter } from './totp-lifecycle-router.js';
 import { createSelfFreezeLiftRouter } from './self-freeze-lift-router.js';
@@ -89,7 +87,6 @@ import { requestIpAls } from './auth/auth-service-ip.js';
 import { requestProductAls } from './auth/auth-service-product.js';
 import { installRefreshCookieHooks } from './auth/refresh-cookie.js';
 import { parseRequestSignWindow } from './auth/api-key-request-sign.js';
-import { createRequestSigningPolicyRouter } from './request-signing-policy-router.js';
 import { createDeveloperKeysRouter } from './developer-keys-router.js';
 import { parseApiKeyCapByTier, parsePortfolioKeyCap, parseApiKeyIdleExpirySeconds, passkeyMintRule } from './auth/developer-keys.js';
 import { parseDeveloperRoles } from './auth/developer-team.js';
@@ -233,7 +230,6 @@ export function createReplayIdentityRouter() {
       antiPhishing: stub('antiPhishing'),
     }),
     createClosureOpsRouter(sql),
-    createRequestSigningPolicyRouter(requestSignWindowSeconds),
     createApiKeyAccountRouter(sql, auth),
     createApiKeyRevokeAllRouter(sql),
     createDeveloperKeysRouter({
@@ -270,11 +266,6 @@ export function createReplayIdentityRouter() {
         listCap: env.IDENTITY_WATCHLIST_LIST_CAP ?? null,
         symbolCap: env.IDENTITY_WATCHLIST_SYMBOL_CAP ?? null,
         savedScreenCap: env.IDENTITY_SAVED_SCREEN_CAP ?? null,
-      },
-      deskLayouts: {
-        layoutCap: env.IDENTITY_DESK_LAYOUT_CAP ?? null,
-        restoreCap: env.IDENTITY_DESK_LAYOUT_RESTORE_CAP ?? null,
-        restoreDays: env.IDENTITY_DESK_LAYOUT_RESTORE_DAYS ?? null,
       },
     }),
     createOperationIdentityRouter(new OperationIdentityDecisions(sql)),
@@ -321,7 +312,6 @@ export function createReplayIdentityRouter() {
       social: stub('social'),
       phone: { sms: stub('sms') },
     }),
-    createWorkItemsRouter(sql),
     createServerTimeRouter(),
     createSelfFreezeLiftRouter(stub('selfFreezeLift'), securityStepUp),
     createSecurityLockRouter(stub('securityLock'), securityStepUp),
@@ -410,7 +400,6 @@ function registerRest(app: ReturnType<typeof Fastify>) {
     ...door,
   });
   registerLinkedWalletsRoute(app, { read: (userId) => linkedWallets(sql, userId), ...door });
-  registerSupportDeskLayoutsRoute(app, { read: (userId) => deskLayoutsFor(sql, userId), ...door });
   registerAgentKeyReadRoute(app, { read: (userId, keyId) => readAgentKey(sql, userId, keyId), ...door });
   registerAgentKeyCallsRoute(app, { read: (userId, keyId, limit) => readAgentKeyCalls(sql, userId, keyId, limit), ...door });
   registerTrustedDeviceReadRoute(app, {
@@ -737,12 +726,11 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = '50378fa87842ef42aecce4df4c36c6c5fd73bee531e6a33b6908ef1c7776178b';
-const EXPECTED_INPUTS_SHA256 = '67dae7ebdf69ad5896ca594a1090ad9578e92041ba79dee2c1c56a6796079ec3';
+const EXPECTED_CALLERS_SHA256 = '77507d7ad326a33e986797dfb6d2f82684992a09b98ac86039262387fb3b43ee';
+const EXPECTED_INPUTS_SHA256 = '992041ffe14a31d73f5f48668846491275e7b345f9c4bccafd565e65b720a5cd';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'GET /internal/agents/navigator-session/:sessionId': 'c5e11984aa93cfce15a9344dd0dec0eae85d0ebe88193d6f28d3afad9d014972',
   'GET /internal/api-keys/:keyId': 'a9f3712254bd8aaf17650e54dd7af1aa808fca08fe7a7d39b98f1fe192e29e0b',
-  'GET /internal/desk-layouts/:userId': '85463d34f24a136754b47eb4be25f0a144656d5fb108be3d875bc1d3dc225cdf',
   'GET /internal/recovery-claims/estates/:heirUserId': '59761bc9f33f3f7640546039eb0b35dc3538d443b6f84665b3eb2b978e043113',
   'GET /internal/trusted-devices/:userId/:deviceId': 'e82a98dad022af730cfcdaf73dbefd69246dcc11c1a5c375d9dc83dbc63b9c3b',
   'POST /internal/affiliates/accrue': '502ab78e15d9b4059cea79ec9a924ebae4d229d0e740d6cedaf510229af82628',
@@ -768,9 +756,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'account.compromised.start': '06715f6950d7b425f3d1d3fbca797f586673443db54df783fc1fb4722ceaf2d7',
   'account.email.begin': 'ed44302b8d950e1420cfb09bf646d2ce855fe681b7868645f1146861c247c732',
   'account.email.confirm': 'ce2312069ad4e186855d577abaf9005bd9b136a08fc1b614558e274f4eea9aa1',
-  'account.phone.begin': '1f94cd00a31f2e0dabdfc7b82e5a9f89b1b5c97430acc7c7a63a9d0fdb4702ab',
-  'account.phone.confirm': 'e90408e9530b6af2284c63a9010a8555e78e7af5463d6b56a0a75c3ddcc32eff',
-  'account.phone.remove': 'c305098be5a3f1f11ab0e8dddacdf630b9cd3e2709155e474d64b0ed318778ef',
   'account.safety.clearExtraControls': 'a0d411e2ac51cd42ffd38cf88bf191f9bc90c4e090e39027881afda4d4ed307f',
   'account.safety.read': 'e77d83491fe5297df4d1180f5fd11c1e19f069cbc80570b68aa34e88e18a3e38',
   'account.safety.setExtraControls': 'f34ccf48673d49e5279795f1ae91b396e1ecc8bcfbd6ac90b4dc2f0334d60341',
@@ -994,7 +979,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'recovery.plan.set': '454fbd4f501821cb0b52806ed4ecdd6a71dfd402f081006ba51f2ef3c8667405',
   removeOrgMember: '52cdf3ab30b167b156f3b900f4a9945c2aaba17c7b12086c0c60d89138526ac6',
   renamePasskey: '7678f15c9498091f7d549c2b4aff8590f5d61ce664ea43cf74781128c33c6985',
-  requestSigningPolicy: '9a4cfdb29e72df71fb3f80f87c0bad11b1d7c8f8901d805a7ccfb04a0e546267',
   revokeAllApiKeys: '0b29adb2ced6344aa43f7b414a1909899837e739052765939120e768b978336a',
   revokeAllSessions: '5557be80b735db0b2975b4298e7e0476936092c2a147758f7aa97ec9a9144299',
   revokeOtherSessions: 'd2828002188205e5896be4b01c3221a33eab3b20a09077e86dc7b799ae3ded33',
@@ -1064,7 +1048,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'webauthn.registerOptions': '0ec3187de8c330b6120be251493dfaef5660a1d8967ce5b500464db007677c7c',
   'webauthn.registerVerify': '5391c9ca1c76636c16eb7cc77c18f536ede383b30dd17d6441f5dcd6b059bb2c',
   'webauthn.remove': 'd4f8ffb4fe189f87300be4b37273cba8fc2cf612c04909dca26c41a987fa353a',
-  'workItems.list': '40368249a33084559b0041c69b5a56bf24df31be8747109a0f3c0a0396b56056',
 };
 
 describe('the wire replay: svc-identity answers every identity call as recorded', () => {
