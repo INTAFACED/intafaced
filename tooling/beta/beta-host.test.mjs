@@ -587,14 +587,25 @@ test("#12399: a viewer's own code stays on their mailbox page however many other
   }
 });
 
-test("the stack's logs are cut before they fill the disk, and the last copy is kept", () => {
+test("the stack's logs are cut before they fill the disk, and stale or orphaned backups are pruned", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-logs-'));
-  fs.writeFileSync(path.join(dir, 'edge.log'), 'x'.repeat(2048));
-  assert.deepEqual(rotateLogs(dir, { maxBytes: 1024 }), ['edge.log']);
-  assert.deepEqual(
-    ['edge.log', 'edge.log.1'].map((f) => fs.statSync(path.join(dir, f)).size),
-    [0, 2048],
-  );
+  try {
+    const now = Date.now();
+    fs.writeFileSync(path.join(dir, 'edge.log'), 'x'.repeat(2048));
+    fs.writeFileSync(path.join(dir, 'trade.log'), 'ok');
+    fs.writeFileSync(path.join(dir, 'trade.log.1'), 'stale');
+    fs.utimesSync(path.join(dir, 'trade.log.1'), (now - 48 * 3600_000) / 1000, (now - 48 * 3600_000) / 1000);
+    fs.writeFileSync(path.join(dir, 'removed.log.1'), 'orphan');
+    assert.deepEqual(rotateLogs(dir, { maxBytes: 1024, now }), ['edge.log']);
+    assert.deepEqual(
+      ['edge.log', 'edge.log.1'].map((f) => fs.statSync(path.join(dir, f)).size),
+      [0, 2048],
+    );
+    assert.equal(fs.existsSync(path.join(dir, 'trade.log.1')), false);
+    assert.equal(fs.existsSync(path.join(dir, 'removed.log.1')), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("the beta's balance watch stays inside the test network's 1200 weight a minute for its one address", () => {

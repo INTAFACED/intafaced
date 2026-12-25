@@ -119,6 +119,7 @@ test("Node's own localStorage is off in the test workers from Node 25, and CI's 
 
 test('a config that prefers threads runs processes when the workers take node flags', async () => {
   assert.equal(workerPool({}), 'threads');
+  assert.equal(TEST_BUDGET.pool, workerPool(TEST_BUDGET));
   assert.equal(workerPool({ execArgv: [] }), 'threads');
   assert.equal(workerPool({ execArgv: ['--max-old-space-size=1024'] }), 'forks');
   assert.equal(workerPool({ execArgv: ['--no-experimental-webstorage'] }), 'forks');
