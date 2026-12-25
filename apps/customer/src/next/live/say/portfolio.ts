@@ -161,10 +161,18 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
     isTakeProfitOrder ||
     /\b(?:limits?|targets?|tps?|stopp?s?|stop[- ]?loss(?:es)?|sls?|triggers?|brackets?|trailing|breakeven|break\s+even)\b/.test(guardLow);
   const isOrderOp = /\b(?:orders?|auftr(?:ag|aege))\b/.test(guardLow);
+  const beforeExceptGuard = low.replace(
+    /\b(?:except(?:\s+for)?|but|besides|apart\s+from|other\s+than|excluding|aside\s+from|save(?:\s+for)?|ausser|abgesehen\s+von)\b.*$/,
+    '',
+  );
+  const hasNamedMarketGuard = beforeExceptGuard.split(/[^a-z0-9:-]+/).some((w) => {
+    if (!w || w.length < 2 || ORDINARY_TICKERS.has(w)) return false;
+    return all.some((m) => m.base.toLowerCase() === w || m.id.toLowerCase() === w || m.name?.toLowerCase() === w);
+  });
   if (isProtection || (isOrderOp && (hasSpecificGroup || CLOSE_VERB.test(low)))) {
-    // If a portfolio group was targeted ("put a take profit on my winners", "kill the stops on my losers", "cut the targets on my winners"),
-    // refuse explicitly here so it can NEVER prepare a market close OR fall through to `here`!
-    if ((isProtection && hasPortfolioGroup) || (isOrderOp && hasSpecificGroup)) {
+    // If a portfolio group (with no single named target market) was targeted ("put a take profit on my winners", "kill the stops on my losers",
+    // "cut the targets on my winners"), refuse explicitly here so it can NEVER prepare a market close OR fall through to `here`!
+    if (!hasNamedMarketGuard && ((isProtection && hasPortfolioGroup) || (isOrderOp && hasSpecificGroup))) {
       return stopResult('stop', 'Stops, targets, and orders are set one market at a time.');
     }
     return null;
@@ -822,7 +830,11 @@ export function resolveHistoryTrade(
   if (!m) return stopResult('market', `Market ${prev.market} is no longer listed.`);
 
   const noStop = /\b(?:no stop|without (?:a )?stop|ohne stopp?)\b/.test(low);
-  const stopPct = /\b(?:stopp?|sl)\b[^%]{0,30}?(\d+(?:\.\d+)?)\s*%/.exec(low) ?? /(\d+(?:\.\d+)?)\s*%\s*(?:stopp?|sl)\b/.exec(low);
+  const stopPctRaw =
+    /\b(?:stopp?|sl)\b[^%,.;!?]{0,30}?(?<!\b(?:than|als)\s)(\d+(?:\.\d+)?)\s*%(?!\s+(?:felt|was|were|seemed|war|is\s+too|was\s+too)\b)/.exec(
+      low,
+    ) ?? /(?<!\b(?:than|als)\s)(\d+(?:\.\d+)?)\s*%\s*(?:stopp?|sl)\b/.exec(low);
+  const stopPct = stopPctRaw;
   const stopAbs =
     /\b(?:stopp?|sl)\b[^,.]{0,28}?(?:at|to|bei|auf)\s*\$?(\d+(?:\.\d+)?)\b(?!\s*%)/.exec(low) ??
     /\b(?:stopp?|sl)\s+\$?(\d+(?:\.\d+)?)\b(?!\s*%)/.exec(low);

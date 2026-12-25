@@ -386,8 +386,10 @@ function addDecStr(a: string, b: string): string {
  * percents, R-ratios, and leverage phrases into clean canonical numeric tokens.
  */
 export function compileSpokenNumbers(input: string, nearMark?: (val: string) => boolean): string {
-  // 0. Normalize numeric commas & spacing FIRST (NEVER treat "0,345" as a thousands comma!)
+  // 0. Normalize numeric commas, hyphenated English compounds, & spacing FIRST (NEVER treat "0,345" as a thousands comma!)
   let s = input
+    // Hyphenated English numbers: "forty-three" -> "forty three", "seventy-five" -> "seventy five"
+    .replace(/\b(twenty|thirty|forty|fourty|fifty|sixty|seventy|eighty|ninety)-(one|two|three|four|five|six|seven|eight|nine)\b/gi, '$1 $2')
     // Thousands commas: 46,750 / 12,500.50 -> 46750 / 12500.50 (MUST start with 1-9!)
     .replace(
       /(?<!\d)([1-9]\d{0,2}(?:,\d{3})+)(?:\.(\d+))?(?!\d)/g,
@@ -446,9 +448,9 @@ export function compileSpokenNumbers(input: string, nearMark?: (val: string) => 
       return /^\d+$/.test(n) ? `${n}.5%` : `${w} and a half percent`;
     })
     .replace(/(?<!\band\s)\b(?:one|an?)\s+eighth\s+of\s+(?:one|a)\s+percent\b/gi, '0.125%')
-    .replace(/(?<!\band\s)\bthree\s+quarters?\s+(?:of\s+a\s+)?percent\b/gi, '0.75%')
-    .replace(/(?<!\band\s)(?<!\band\sa\s)\bhalf\s+(?:a|of\s+a)\s+percent\b/gi, '0.5%')
-    .replace(/(?<!\band\s)(?<!\band\sa\s)(?<!\bthree\s)\b(?:a\s+)?quarter\s+(?:of\s+a\s+)?percent\b/gi, '0.25%')
+    .replace(/(?<!\band\s)\bthree\s+quarters?\s+(?:of\s+(?:a|one)\s+)?percent\b/gi, '0.75%')
+    .replace(/(?<!\band\s)(?<!\band\sa\s)\bhalf\s+(?:a|of\s+(?:a|one))\s+percent\b/gi, '0.5%')
+    .replace(/(?<!\band\s)(?<!\band\sa\s)(?<!\bthree\s)\b(?:a\s+)?quarter\s+(?:of\s+(?:a|one)\s+)?percent\b/gi, '0.25%')
     .replace(/(?<!\bund\s)(?<!\bund\sein\s)\b(?:ein\s+)?halbes\s+prozent\b/gi, '0.5%')
     .replace(/(?<!\bund\s)(?<!\bund\sein\s)\b(?:ein\s+)?viertel\s+prozent\b/gi, '0.25%')
     .replace(/(?<!\bund\s)\bdrei\s+viertel\s+prozent\b/gi, '0.75%')

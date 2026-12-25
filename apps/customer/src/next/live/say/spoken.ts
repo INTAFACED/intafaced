@@ -1782,7 +1782,7 @@ function rewriteNaturalClauses(
     .replace(/\btake-profit\b/gi, 'target')
     // Require `%` on relative-move exit clauses ("drops 3%", NOT bare dollar offset "drops 20" which must NEVER become an absolute stop at $20!)
     .replace(
-      /\b(?:and\s+)?(?:just\s+)?(?:get|pull|take|bail)\s*(?:me\s+)?(?:out\s+)?(?:if\s+(?:it|we)\s+|when\s+(?:it|we)\s+)?(drops?|falls?|dumps?|dips?|loses?|lose|goes?\s+down|goes?\s+up|rises?|pumps?|rips?|spikes?|rallies|tanks?|crashes?|sells?\s+off|reverses?|moves?)\s*(?:(?:by|uh+|um+|like)\s+)*(\d+(?:\.\d+)?%)(\s+against(?:\s+me)?)?/gi,
+      /\b(?:and\s+)?(?:just\s+)?(?:get|pull|take|bail|cut|stop)\s*(?:me\s+)?(?:out\s+)?(?:if\s+(?:it|we)\s+|when\s+(?:it|we)\s+)?(drops?|falls?|dumps?|dips?|loses?|lose|goes?\s+down|goes?\s+up|rises?|pumps?|rips?|spikes?|rallies|tanks?|crashes?|sells?\s+off|reverses?|moves?)\s*(?:(?:by|uh+|um+|like)\s+)*(\d+(?:\.\d+)?%)(\s+against(?:\s+me)?)?/gi,
       (all, move: string, val: string, against?: string) => {
         const k = exitKindForMove(move, Boolean(against));
         return k ? `${k} ${val}` : all;
@@ -1881,19 +1881,19 @@ function rewriteNaturalClauses(
       'no target',
     );
 
-  // 2. Natural target clauses (EN + DE) -> canonical `target <X>`
+  // 2. Natural target clauses (EN + DE) -> canonical `target <X>` (explicit "take profit/tp/ziel" BEFORE generic "bei <N>r"!)
   s = s
+    .replace(
+      /\b(?:take\s+profit|tp|ziel)\s+(?:bei|on|for|auf)\s+(?:my\s+|the\s+|meinem?\s+)?([a-z0-9:-]+)(?:\s+(?:long|short|position))?\s+(?:(?:up|down)\s+)?(?:at|to|bei|auf)\s+\$?(\d+(?:\.\d+)?(?:r|%|\b))/gi,
+      '$1 target $2 ',
+    )
+    .replace(/\b(?:take\s+profit|tp|ziel)\s*(?:(?:up|down)\s+)?(?:at|to|bei|auf)?\s*\$?(\d+(?:\.\d+)?(?:r|%|\b))/gi, 'target $1 ')
     .replace(
       /\b(?:give(?:\s+me)?|aim\s+for|shoot\s+for|pay(?:\s+me)?\s+at|take(?:\s+the\s+lot\s+off\s+at)?|target\s+of|bei)\s+(\d+(?:\.\d+)?r)\s*(?:on\s+(?:the\s+)?(?:take\s*profit|target|tp)|(?:den\s+)?gewinn\s+mitnehmen|kasse\s+machen)?\b/gi,
       'target $1 ',
     )
     .replace(/\b(?:kasse\s+machen|gewinn\s+mitnehmen|gewinnmitnahme)\s+(?:bei|at)\s+\$?(\d+(?:\.\d+)?(?:r|%|\b))/gi, 'target $1 ')
     .replace(/\bbei\s+\$?(\d+(?:\.\d+)?)\s+glattstellen\b/gi, 'target $1 ')
-    .replace(
-      /\b(?:take\s+profit|tp|ziel)\s+(?:bei|on|for|auf)\s+(?:my\s+|the\s+|meinem?\s+)?([a-z0-9:-]+)(?:\s+(?:long|short|position))?\s+(?:(?:up|down)\s+)?(?:at|to|bei|auf)\s+\$?(\d+(?:\.\d+)?(?:r|%|\b))/gi,
-      '$1 target $2 ',
-    )
-    .replace(/\b(?:take\s+profit|tp|ziel)\s*(?:(?:up|down)\s+)?(?:at|to|bei|auf)?\s*\$?(\d+(?:\.\d+)?(?:r|%|\b))/gi, 'target $1 ')
     .replace(/\bcover\s+at\s+\$?(\d+(?:\.\d+)?)\b/gi, (all, p: string) => (/\bshort\b/i.test(s) ? `target ${p}` : all));
 
   // 3. Natural limit, cancel, flip, close, margin, leverage, & German verb translations
@@ -1926,7 +1926,7 @@ function rewriteNaturalClauses(
     )
     .replace(/\btop\s+up\s+(?:the\s+|my\s+)?([a-z0-9:-]+)\s+margin\s+(?:by|with)\s+(\$?\d+(?:\.\d+)?)\b/gi, 'add $2 margin to $1')
     .replace(
-      /\b(?:add|pack|schieb)\s+(?:(?:mal|another)\s+)*(?:beim?\s+([a-z0-9:-]+)(?:\s+(?:long|short))?\s+(?:noch\s+)?)?(\$?\d+(?:\.\d+)?)\s+(?:(?:of|in|als)\s+)?margin(?:\s+(?:to|into|in)\s+(?:my\s+|that\s+|the\s+|meinen?\s+)?([a-z0-9:-]+)(?:\s+(?:long|short|trade|position))?)?(?:\s+(?:dazu|rein))?\b/gi,
+      /\b(?:add|pack|schieb)\s+(?:(?:mal|another)\s+)*(?:beim?\s+([a-z0-9:-]+)(?:\s+(?:long|short))?\s+(?:noch\s+)?)?(\$?\d+(?:\.\d+)?)\s+(?:(?:of|in|als)\s+)?margin(?:\s+(?:to|into|in|onto|on)\s+(?:my\s+|that\s+|the\s+|meinen?\s+)?([a-z0-9:-]+)(?:\s+(?:long|short|trade|position))?)?(?:\s+(?:dazu|rein))?\b/gi,
       (_, c1?: string, amt?: string, c2?: string) => `add ${amt} margin to ${c1 ?? c2 ?? ''}`,
     )
     .replace(/\badd\s+(?:another\s+)?(\$?\d+(?:\.\d+)?)\s+to\s+(?:its|the|my)\s+margin\b/gi, 'add $1 margin')
@@ -2730,13 +2730,16 @@ function compileCanonical(
       if (
         low === 'all' &&
         out.some((x) => x.toLowerCase() === 'close') &&
-        out.some((x) => {
-          const xl = x.toLowerCase();
-          return lookup.exact.has(xl) && !/^(?:me|not|move|s)$/.test(xl);
-        }) &&
         !rawTokens.some((x) => /^(?:except|but|longs|shorts|orders?)$/i.test(x))
-      )
-        continue;
+      ) {
+        const singleNamedBases = new Set(
+          rawTokens
+            .map((x) => x.toLowerCase())
+            .filter((xl) => lookup.exact.has(xl) && !/^(?:me|not|move|s)$/.test(xl))
+            .map((xl) => lookup.toBase.get(xl) ?? xl),
+        );
+        if (singleNamedBases.size === 1) continue;
+      }
       if (low === 'take' && /^(?:half|quarter|third|\d+%)$/.test(rawTokens[i + 1]?.toLowerCase() ?? '')) {
         out.push('close');
         continue;

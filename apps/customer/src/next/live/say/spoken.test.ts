@@ -659,6 +659,44 @@ describe('spoken trades', () => {
       const bestLoser = say(allRed, look, listed, 'close my best loser', null);
       expect(bestLoser.draft).toEqual<Draft>({ do: 'close', market: 'HYPE-PERP', share: '1', kind: 'market' });
     });
+
+    it('catches ASR alternative disagreements on close share, unlisted coins, missing stops, and vetoed alts', () => {
+      const shareDisagree = run('close half of my chain link long now', {
+        here: 'SOL-PERP',
+        alternatives: ['close half of my chain link long now', 'close all of my chain link long now'],
+      });
+      expect(shareDisagree.draft).toBeNull();
+      expect(shareDisagree.problems.some((p) => p.weight === 'stops')).toBe(true);
+      expect(shareDisagree.next.length).toBe(2);
+
+      const coinDisagree = run('long btc $500 stop 2%', {
+        profile: 'empty',
+        alternatives: ['long btc $500 stop 2%', 'long xlm $500 stop 2%'],
+      });
+      expect(coinDisagree.draft).toBeNull();
+
+      const missingStopAlt = run('long btc $500 stop 2%', {
+        profile: 'empty',
+        alternatives: ['long btc $500 stop 2%', 'long btc $500'],
+      });
+      expect(missingStopAlt.draft).toBeNull();
+
+      const vetoedAlt = run('close half of my chain link long now', {
+        alternatives: ['close half of my chain link long now', 'close most of my chain link long now'],
+      });
+      expect(vetoedAlt.draft).toBeNull();
+
+      // Single-market "close all of my <coin>" parses cleanly when unambiguous
+      const closeAllSingle = run('close all of my chain link long now');
+      expect(closeAllSingle.draft).toEqual<Draft>({ do: 'close', market: 'LINK-PERP', share: '1', kind: 'market' });
+
+      // Vague history stop commentary ("tighter stop, three percent felt like a lot") must NEVER reuse 3%
+      const vagueHistStop = run(
+        "run yesterday's trade back same size same direction but give it a tighter stop, three percent felt like a lot",
+      );
+      expect(vagueHistStop.draft).toBeNull();
+      expect(vagueHistStop.problems.some((p) => p.weight === 'stops')).toBe(true);
+    });
   });
 
   describe('natural spoken trade journeys', () => {

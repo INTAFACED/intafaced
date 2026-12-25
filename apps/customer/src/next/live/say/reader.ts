@@ -487,13 +487,88 @@ export function say(s: Mine, look: Look, all: readonly Market[], line: string, h
   }
 
   const pSig = JSON.stringify(draftSignature(primary.draft));
-  // Extract core canonical signature (numbers, sides, markets) for catching acoustic conflicts even when an alt failed a range/side check!
+  // Full semantic fingerprint for catching acoustic disagreements even when a competing ASR transcript failed a safety/parse check
+  // (e.g. different share "half" vs "all", different/unlisted coin "btc" vs "xlm", missing stop, or vetoed modifier like "not"/"most").
+  const ALT_FILLERS = new Set([
+    'uh',
+    'um',
+    'umm',
+    'er',
+    'ah',
+    'like',
+    'just',
+    'please',
+    'bitte',
+    'mal',
+    'now',
+    'right',
+    'here',
+    'okay',
+    'ok',
+    'yeah',
+    'hey',
+    'so',
+    'well',
+    'actually',
+    'basically',
+    'honestly',
+    'the',
+    'a',
+    'an',
+    'my',
+    'me',
+    'i',
+    'of',
+    'on',
+    'in',
+    'at',
+    'for',
+    'to',
+    'with',
+    'mit',
+    'und',
+    'and',
+    'der',
+    'die',
+    'das',
+    'den',
+    'dem',
+    'mein',
+    'meine',
+    'meinen',
+    'meiner',
+    'position',
+    'positions',
+    'positionen',
+    'trade',
+    'trades',
+    'bucks',
+    'dollars',
+    'dollar',
+    'usdc',
+    'usd',
+    'worth',
+    'order',
+    'orders',
+    'market',
+    'it',
+    'this',
+    'that',
+  ]);
   const coreFact = (raw: string): string => {
     const n = normalizeSpoken(raw, all, Boolean(how0.owns), markHint(raw, all, look, how0.pasted ? null : here0));
-    const txt = n.kind === 'ok' ? n.canonical.toLowerCase() : raw.toLowerCase();
-    const nums = (txt.match(/\$?\d+(?:\.\d+)?[%xr]?/g) ?? []).join('|');
-    const sides = (txt.match(/\b(?:long|short|buy|sell|close|flip|cancel)\b/g) ?? []).join('|');
-    return `${sides}::${nums}`;
+    if (n.kind === 'veto') return `VETO:${n.words}`;
+    const canonTokens = n.canonical
+      .toLowerCase()
+      .split(/[^a-z0-9$%.:-]+/)
+      .filter((w) => w && !ALT_FILLERS.has(w));
+    const preTokens =
+      n.preFillers
+        .toLowerCase()
+        .match(
+          /\$?\d+(?:\.\d+)?[%xr]?|\b(?:half|quarter|third|all|everything|full|entire|whole|most|some|rest|haelfte|hälfte|halb|viertel|drittel|alles|komplett|ganz|long|short|buy|sell|close|flip|reverse|cancel|protect|limit|stop|target|no|none|entry|spot|perp|isolated|cross|margin|add|take|red|green|losers?|winners?|biggest|largest|smallest|worst|best|except|yesterday|gestern|last|not|don'?t|never|if|when)\b/g,
+        ) ?? [];
+    return `${canonTokens.join('|')}::${preTokens.join('|')}`;
   };
   const pFact = coreFact(line);
 
