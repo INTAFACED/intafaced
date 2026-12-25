@@ -419,10 +419,20 @@ const togetherRoutes = new Set(
 
 // Count identical rows on successive full reads. Keep values in this test only.
 const previousRows = new Map();
-const charts = { full: 0, ends: 0, checked: 0, original: 0, shortened: 0 };
+const charts = { full: 0, ends: 0, checked: 0, original: 0, shortened: 0, extraQuery:0, wireBodies:0, brBefore:0, brAfter:0, gzipBefore:0, gzipAfter:0 };
+const comparisons = [];
+function compressedSizes() {
+  const br = raw=>zlib.brotliCompressSync(raw,{params:{[zlib.constants.BROTLI_PARAM_QUALITY]:4,[zlib.constants.BROTLI_PARAM_MODE]:zlib.constants.BROTLI_MODE_TEXT,[zlib.constants.BROTLI_PARAM_SIZE_HINT]:raw.byteLength}}).length;
+  for(const [before,after] of comparisons) {
+    charts.brBefore+=br(before);
+    charts.brAfter+=br(after);
+    charts.gzipBefore+=zlib.gzipSync(before,{level:6}).length;
+    charts.gzipAfter+=zlib.gzipSync(after,{level:6}).length;
+  }
+}
 function checkChart(key, answer) {
   if (answer?.status !== 200) return;
-  if (answer.body) { charts.full++; return; }
+  if (answer.body) { charts.full++; return answer.body; }
   charts.ends++;
   const prior = previousRows.get(key);
   if (!prior || prior.length !== answer.rowCount || answer.candleEnd?.value?.length !== 1) return;
@@ -434,6 +444,7 @@ function checkChart(key, answer) {
   charts.checked++;
   charts.original+=Buffer.byteLength(JSON.stringify(body));
   charts.shortened+=Buffer.byteLength(JSON.stringify(answer));
+  return body;
 }
 function measureOverlap(key, route, answer) {
   if (answer?.status !== 200 || !['fills','candles','markets','account-history'].includes(route)) return;
@@ -462,10 +473,14 @@ function countTogether(stats, rawUrl, encoding, chunks) {
     const decode = { br: zlib.brotliDecompressSync, gzip: zlib.gunzipSync, deflate: zlib.inflateSync }[encoding];
     const { answers } = JSON.parse((decode ? decode(bytes) : bytes).toString('utf8'));
     if (!Array.isArray(answers) || answers.length !== asks.length) throw new Error('Incomplete batch');
+    const withoutChartCheck = answers.slice();
     for (const [i, answer] of answers.entries()) {
       const path = asks[i].split('?')[0].replace(/^\/api\/(?:v1\/venue|trade\/trpc)\//, '');
       const route = togetherRoutes.has(path) ? path : 'other';
-      if(route==='candles') checkChart(asks[i],answer);
+      if(route==='candles') {
+        const exact = checkChart(asks[i],answer);
+        if (exact) withoutChartCheck[i] = {status:200, body:exact, etag:answer.etag};
+      }
       measureOverlap(asks[i],route,answer);
       const row = stats.routes.get(route) ?? { count: 0, notModified: 0, bodyBytes: 0, pieceBytes: 0, missing: 0 };
       row.count += 1;
@@ -474,6 +489,11 @@ function countTogether(stats, rawUrl, encoding, chunks) {
       if (answer?.body !== undefined) row.bodyBytes += Buffer.byteLength(JSON.stringify(answer.body));
       row.pieceBytes += Buffer.byteLength(JSON.stringify(answer));
       stats.routes.set(route, row);
+    }
+    if (rawUrl.includes('&bars=')) {
+      charts.extraQuery+=Buffer.byteLength(rawUrl)-Buffer.byteLength(rawUrl.replace(/&bars=[^&]*/g,''));
+      charts.wireBodies+=bytes.length;
+      comparisons.push([Buffer.from(JSON.stringify({answers:withoutChartCheck})),decode?decode(bytes):bytes]);
     }
   } catch {
     stats.unreadableBatches += 1;
@@ -1410,9 +1430,12 @@ test('see which watched data a buy and close restart on a large account', async 
     await dwell(8000);
     report(proxy.cut());
     expect(changes).toBeGreaterThanOrEqual(2);
+    compressedSizes();
     console.log('CHART_CHECK '+JSON.stringify(charts));
     expect(charts.ends).toBeGreaterThan(0);
     expect(charts.checked).toBe(charts.ends);
+    expect(charts.brAfter+charts.extraQuery).toBeLessThan(charts.brBefore);
+    expect(charts.gzipAfter+charts.extraQuery).toBeLessThan(charts.gzipBefore);
   } finally {
     await mac.ctx.close();
   }
