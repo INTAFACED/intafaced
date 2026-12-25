@@ -49,6 +49,9 @@ export const FULL_ALLOWLIST_PATHS = new Set([
 
 const VENUE_COPY_PREFIX = '/api/v1/venue/copy/';
 const TRADE_TRPC_PREFIX = '/api/trade/trpc/';
+const NOTIFY_TRPC_PREFIX = '/api/notify/trpc/';
+const ALERT_LIST = new Set(['notify.alerts', 'alerts.list']);
+const UNREAD_COUNT = new Set(['notify.unreadCount', 'inbox.unreadCount']);
 
 export const ALLOWLISTED_TRADE_TRPC_PROCS = new Set([
   'facts.dayLines',
@@ -288,7 +291,7 @@ const NUMERIC_CODE_PROSE_RE =
   /\b((?:verification|login|device|reset|mailed|one[- ]time|security|confirm(?:ation)?)\s+(?:code|pin|passcode)\s+["']?)\d{4,8}\b/gi;
 const SENSITIVE_QUERY_RE =
   /([?&#])(token|code|access|email|password|passwd|pwd|secret|key|api_key|apikey|signerTicket|ticket|auth|jwt|session|for|redirect|next|ifc_rt|CF_Authorization)=([^&#\s"'`<>]+)/gi;
-const JSON_STRING_PAIR_RE = /"([^"\\]{1,120})"\s*:\s*"((?:[^"\\]|\\.)*)"/g;
+const JSON_STRING_PAIR_RE = /"([^"\\]{1,120})"\s*:\s*"([^"\\]*(?:\\.[^"\\]*)*)"/g;
 
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -331,6 +334,24 @@ export function isSensitiveKey(key) {
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
   return tokens.some((tok) => SENSITIVE_KEY_TOKENS.has(tok));
+}
+
+// Only constant schema names can be retained between scans. Run the same
+// classifier for them so a policy change also applies to frequent fields.
+const commonFields = new Map(
+  'kind seq ts tMs rid method path query headers contentType status ok target tag testId cssPath label x y durationMs movedPx symbol ask bid price size tickers type url mode body actor sessionId'
+    .split(' ')
+    .map((key) => [key, isSensitiveKey(key)]),
+);
+
+// Repeat fields in a book or position list need classifying only once per scan.
+// Keep untrusted field names local to that scan.
+function sensitiveKeyIn(key, cache) {
+  const known = commonFields.get(key) ?? cache.get(key);
+  if (known !== undefined) return known;
+  const sensitive = isSensitiveKey(key);
+  if (cache.size < 512) cache.set(key, sensitive);
+  return sensitive;
 }
 
 function isErrorDataPath(pathStack) {
@@ -387,6 +408,17 @@ export function classifyHttpPath(rawUrl) {
   if (decoded === TOGETHER_PATH) {
     return { mode: 'together', allowReqBody: false, normalizedPath: decoded };
   }
+  if (decoded.startsWith(NOTIFY_TRPC_PREFIX)) {
+    const procedures = decoded.slice(NOTIFY_TRPC_PREFIX.length).split(',');
+    if (
+      procedures.length >= 2 &&
+      procedures.length <= 16 &&
+      procedures.every((p) => ALERT_LIST.has(p) || UNREAD_COUNT.has(p)) &&
+      new URL(rawUrl, 'http://front.invalid').searchParams.get('batch') === '1'
+    ) {
+      return { mode: 'project_notify', allowReqBody: false, normalizedPath: decoded, procedures };
+    }
+  }
   if (Object.hasOwn(PROJECTION_PATHS, decoded)) {
     return { mode: PROJECTION_PATHS[decoded], allowReqBody: false, normalizedPath: decoded };
   }
@@ -412,9 +444,8 @@ export function classifyHttpPath(rawUrl) {
   return { mode: 'meta_only', reason: 'not_allowlisted', allowReqBody: false, normalizedPath: decoded };
 }
 
-function scrubContextLiterals(text, canaryContext) {
-  if (!canaryContext || typeof canaryContext !== 'object') return text;
-  let out = text;
+function contextPatterns(canaryContext) {
+  if (!canaryContext || typeof canaryContext !== 'object') return [];
   const targets = [];
   const rawEmail =
     typeof canaryContext.viewerEmail === 'string' && canaryContext.viewerEmail.trim()
@@ -439,11 +470,7 @@ function scrubContextLiterals(text, canaryContext) {
       targets.push(a, a.replace(/@/g, '%40'), encodeURIComponent(a));
     }
   }
-  for (const target of targets) {
-    if (!target) continue;
-    out = out.replace(new RegExp(escapeRegex(target), 'gi'), REDACTED);
-  }
-  return out;
+  return [...new Set(targets)].map((target) => ({ length: target.length, pattern: new RegExp(escapeRegex(target), 'gi') }));
 }
 
 /**
@@ -451,6 +478,19 @@ function scrubContextLiterals(text, canaryContext) {
  */
 export function scrubString(text, opts = {}) {
   if (typeof text !== 'string' || text.length === 0) return text;
+  return scrubText(text, contextPatterns(opts?.canaryContext));
+}
+
+function scrubText(text, patterns) {
+  // Short decimal amounts cannot contain a pattern below, but can match viewer literals.
+  let out = text.length < 64 && /^-?\d+(?:\.\d+)?$/.test(text) ? text : scrubPatterns(text);
+  for (const { length, pattern } of patterns) {
+    if (out.length >= length) out = out.replace(pattern, REDACTED);
+  }
+  return out;
+}
+
+function scrubPatterns(text) {
   let out = text;
   out = out.replace(PEM_KEY_RE, REDACTED);
   out = out.replace(OTPAUTH_URI_RE, REDACTED);
@@ -458,15 +498,14 @@ export function scrubString(text, opts = {}) {
   out = out.replace(BEARER_BASIC_RE, REDACTED);
   out = out.replace(SESSION_COOKIE_KV_RE, (m) => (/^[\s;,"']/.test(m) ? `${m[0]}${REDACTED}` : REDACTED));
   out = out.replace(PREFIXED_KEY_RE, REDACTED);
-  out = out.replace(EMAIL_PLAIN_RE, REDACTED);
-  out = out.replace(EMAIL_ENCODED_RE, REDACTED);
+  if (out.includes('@')) out = out.replace(EMAIL_PLAIN_RE, REDACTED);
+  if (out.includes('%40') || out.includes('%2540')) out = out.replace(EMAIL_ENCODED_RE, REDACTED);
   out = out.replace(HEX_64_RE, REDACTED);
   out = out.replace(RECOVERY_GROUP_RE, (match) => (isRecoveryCodeMatch(match) ? REDACTED : match));
   out = out.replace(BIP39_CANDIDATE_RE, (match) => (isRecoveryPhraseMatch(match) ? REDACTED : match));
   out = out.replace(NUMERIC_CODE_KV_RE, `$1${REDACTED}`);
   out = out.replace(NUMERIC_CODE_PROSE_RE, `$1${REDACTED}`);
   out = out.replace(SENSITIVE_QUERY_RE, `$1$2=${REDACTED}`);
-  out = scrubContextLiterals(out, opts?.canaryContext);
   return out;
 }
 
@@ -558,7 +597,18 @@ export function scrubInputEvent(ev, opts = {}) {
       base[k] = scrubDeep(v, opts);
     }
   }
-  if (ev.allowlistedTradeField === true && hasValue && ev.redacted !== true) {
+  const field = /^(?:order[-_])?(?:size|price|quantity|amount|limit|stop|leverage|percent)$/i;
+  const trade =
+    ev.target?.inputMode === 'decimal' ||
+    [ev.target, ev.target?.testId, ev.target?.name].some((value) => typeof value === 'string' && field.test(value));
+  if (
+    trade &&
+    ev.allowlistedTradeField === true &&
+    hasValue &&
+    ev.redacted !== true &&
+    /^[0-9.,%+-]{0,24}$/.test(rawVal) &&
+    !/^[0-9]{6,8}$/.test(rawVal)
+  ) {
     const scrubbedVal = scrubString(rawVal, opts);
     const leaks = findSecretLeaks(rawVal, opts?.canaryContext);
     if (scrubbedVal === rawVal && leaks.length === 0) {
@@ -573,8 +623,12 @@ export function scrubInputEvent(ev, opts = {}) {
  * Deep recursive scrubber for arbitrary JSON-like structures.
  */
 export function scrubDeep(value, opts = {}, state = { depth: 0, path: [], seen: new WeakSet() }) {
+  return scrubValue(value, { patterns: contextPatterns(opts?.canaryContext), keys: new Map() }, state);
+}
+
+function scrubValue(value, scan, state) {
   if (value === null || value === undefined) return value;
-  if (typeof value === 'string') return scrubString(value, opts);
+  if (typeof value === 'string') return scrubText(value, scan.patterns);
   if (typeof value === 'number' || typeof value === 'boolean') return value;
   if (typeof value === 'bigint') return value.toString();
   if (typeof value !== 'object') return undefined;
@@ -583,7 +637,7 @@ export function scrubDeep(value, opts = {}, state = { depth: 0, path: [], seen: 
   state.seen.add(value);
 
   if (Array.isArray(value)) {
-    const out = value.map((item) => scrubDeep(item, opts, { depth: state.depth + 1, path: state.path, seen: state.seen }));
+    const out = value.map((item) => scrubValue(item, scan, { depth: state.depth + 1, path: state.path, seen: state.seen }));
     state.seen.delete(value);
     return out;
   }
@@ -610,11 +664,11 @@ export function scrubDeep(value, opts = {}, state = { depth: 0, path: [], seen: 
       }
       continue;
     }
-    if (isSensitiveKey(key)) {
+    if (sensitiveKeyIn(key, scan.keys)) {
       out[key] = REDACTED;
       continue;
     }
-    out[key] = scrubDeep(val, opts, {
+    out[key] = scrubValue(val, scan, {
       depth: state.depth + 1,
       path: [...state.path, key],
       seen: state.seen,
@@ -758,10 +812,50 @@ export function projectWalletResponse(parsed, opts = {}) {
   return { hasWallet, walletId, address, chainId, keptInBrowser };
 }
 
-/**
- * Scrub `/api/v1/together` by classifying each `ask=` inner URL independently via `classifyHttpPath`.
- */
-export function scrubTogetherResponse(rawUrl, parsed, { salt, nowMs = Date.now(), canaryContext } = {}) {
+// Preserve the outcome and cardinality of each read. Never copy notification text,
+// recipients, identifiers, or provider error details into the projection.
+function projectNotifyBatch(procedures, body) {
+  if (!Array.isArray(body) || body.length !== procedures.length) return null;
+  return body.map((item, i) => {
+    if (!item || typeof item !== 'object') return null;
+    if (Object.hasOwn(item, 'error')) {
+      const status = item.error?.data?.httpStatus;
+      return { error: { data: Number.isInteger(status) && status >= 400 && status <= 599 ? { httpStatus: status } : {} } };
+    }
+    if (!item.result || !Object.hasOwn(item.result, 'data')) return null;
+    const source = item.result.data;
+    const data = {};
+    if (ALERT_LIST.has(procedures[i]) && Array.isArray(source?.items) && source.items.length <= 100) {
+      data.items = Array.from({ length: source.items.length }, () => ({}));
+    }
+    if (UNREAD_COUNT.has(procedures[i]) && Number.isSafeInteger(source?.count) && source.count >= 0) data.count = source.count;
+    return { result: { data } };
+  });
+}
+
+// The client needs equality across reads, never the original validator. Keep that
+// equality local to this recording, including when an older reply arrives late.
+function togetherCacheFields(ans, salt, sessionId) {
+  if (!salt || !sessionId || typeof ans.etag !== 'string' || !/^W\/"[0-9a-f]{16}"$/.test(ans.etag)) return {};
+  const alias = createHmac('sha256', salt).update(`together:${sessionId}:${ans.etag}`).digest('hex').slice(0, 16);
+  const fields = { etag: `W/"${alias}"` };
+  if (ans.status === 304) {
+    for (const name of ['asOf', 'reportedAt']) {
+      const stamp = ans[name];
+      if (
+        typeof stamp === 'string' &&
+        /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(stamp) &&
+        Number.isFinite(Date.parse(stamp))
+      ) {
+        fields[name] = stamp;
+      }
+    }
+  }
+  return fields;
+}
+
+// Classify each inner URL separately before projecting its answer.
+export function scrubTogetherResponse(rawUrl, parsed, { salt, sessionId, nowMs = Date.now(), canaryContext } = {}) {
   if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.answers)) return null;
   let asks = [];
   try {
@@ -775,7 +869,9 @@ export function scrubTogetherResponse(rawUrl, parsed, { salt, nowMs = Date.now()
     const askUrl = asks[idx];
     const cls = typeof askUrl === 'string' ? classifyHttpPath(askUrl) : { mode: 'meta_only', reason: 'missing_ask' };
     if (cls.mode === 'allow') {
-      return { status, body: scrubDeep(ans.body, { canaryContext }) };
+      if (status === 304) return { status, ...togetherCacheFields(ans, salt, sessionId) };
+      const body = scrubDeep(ans.body, { canaryContext });
+      return status === 200 ? { status, body, ...togetherCacheFields(ans, salt, sessionId) } : { status, body };
     }
     if (cls.mode === 'project_auth') {
       return { status, body: projectAuthResponse(ans.body, salt, nowMs) };
@@ -786,6 +882,9 @@ export function scrubTogetherResponse(rawUrl, parsed, { salt, nowMs = Date.now()
     if (cls.mode === 'project_wallet') {
       return { status, body: projectWalletResponse(ans.body, { canaryContext }) };
     }
+    if (cls.mode === 'project_notify') {
+      return { status, body: projectNotifyBatch(cls.procedures, ans.body) };
+    }
     return { status, omitted: true, reason: cls.reason ?? cls.mode };
   });
   return { answers };
@@ -794,7 +893,7 @@ export function scrubTogetherResponse(rawUrl, parsed, { salt, nowMs = Date.now()
 /**
  * High-level allowlist-first HTTP exchange scrubber for server-side capture.
  */
-export function scrubHttpExchange({ method, rawUrl, reqBody, resBody, salt, nowMs = Date.now(), canaryContext } = {}) {
+export function scrubHttpExchange({ method, rawUrl, reqBody, resBody, salt, sessionId, nowMs = Date.now(), canaryContext } = {}) {
   const cls = classifyHttpPath(rawUrl);
   if (cls.mode === 'ignore' || cls.mode === 'omit') {
     return { mode: cls.mode, reason: cls.reason ?? cls.mode, record: false };
@@ -810,8 +909,10 @@ export function scrubHttpExchange({ method, rawUrl, reqBody, resBody, salt, nowM
     cleanRes = projectMeResponse(resBody, salt);
   } else if (cls.mode === 'project_wallet') {
     cleanRes = projectWalletResponse(resBody, { canaryContext });
+  } else if (cls.mode === 'project_notify') {
+    cleanRes = projectNotifyBatch(cls.procedures, resBody);
   } else if (cls.mode === 'together') {
-    cleanRes = scrubTogetherResponse(rawUrl, resBody, { salt, nowMs, canaryContext });
+    cleanRes = scrubTogetherResponse(rawUrl, resBody, { salt, sessionId, nowMs, canaryContext });
   } else if (cls.mode === 'allow') {
     cleanRes = resBody === undefined ? undefined : scrubDeep(resBody, { canaryContext });
   }
@@ -825,6 +926,11 @@ export function scrubHttpExchange({ method, rawUrl, reqBody, resBody, salt, nowM
  */
 export function scrubEvent(ev, opts = {}) {
   if (!ev || typeof ev !== 'object' || Array.isArray(ev)) return null;
+  if (ev.kind === 'http.headers') {
+    const delay = ev.headers?.['retry-after'];
+    const headers = typeof delay === 'string' && /^[0-9]{1,5}$/.test(delay) ? { 'retry-after': delay } : undefined;
+    ev = { ...ev, headers };
+  }
   if (ev.type === 'storage' || ev.kind === 'storage.seed') {
     const entry = scrubStorageEntry(ev.area, ev.key, ev.value, opts);
     if (!entry) return null;
@@ -851,12 +957,9 @@ export function scrubEvent(ev, opts = {}) {
 function stripAllowedBodyRefs(text, allowedBodyRefs) {
   if (!allowedBodyRefs) return text;
   const refs = Array.isArray(allowedBodyRefs) ? allowedBodyRefs : [...allowedBodyRefs];
-  let out = text;
-  for (const ref of refs) {
-    if (typeof ref !== 'string' || !/^[0-9a-f]{64}$/i.test(ref)) continue;
-    out = out.replace(new RegExp(`"(?:bodyRef|reqBodyRef)"\\s*:\\s*"${ref}"`, 'g'), '"bodyRef":"<REF>"');
-  }
-  return out;
+  return text.replace(/"(?:bodyRef|reqBodyRef)"\s*:\s*"([0-9a-fA-F]{64})"/g, (pair, ref) =>
+    refs.includes(ref) ? '"bodyRef":"<REF>"' : pair,
+  );
 }
 
 /**
@@ -886,7 +989,11 @@ export function findSecretLeaks(serializedText, context = {}) {
   if (PREFIXED_KEY_RE.test(text)) categories.add('prefixed_api_key');
   PREFIXED_KEY_RE.lastIndex = 0;
 
-  if (EMAIL_PLAIN_RE.test(text) || EMAIL_ENCODED_RE.test(text)) categories.add('email');
+  if (
+    (text.includes('@') && EMAIL_PLAIN_RE.test(text)) ||
+    ((text.includes('%40') || text.includes('%2540')) && EMAIL_ENCODED_RE.test(text))
+  )
+    categories.add('email');
   EMAIL_PLAIN_RE.lastIndex = 0;
   EMAIL_ENCODED_RE.lastIndex = 0;
 
@@ -929,12 +1036,13 @@ export function findSecretLeaks(serializedText, context = {}) {
   SENSITIVE_QUERY_RE.lastIndex = 0;
 
   const allowedSessionId = typeof context?.allowedSessionId === 'string' ? context.allowedSessionId : null;
+  const keys = new Map();
   JSON_STRING_PAIR_RE.lastIndex = 0;
   while ((m = JSON_STRING_PAIR_RE.exec(text)) !== null) {
     const [, key, val] = m;
     if (!val || val === REDACTED) continue;
     if (key === 'sessionId' && allowedSessionId !== null && val === allowedSessionId) continue;
-    if (isSensitiveKey(key)) {
+    if (sensitiveKeyIn(key, keys)) {
       categories.add('sensitive_field_value');
       break;
     }

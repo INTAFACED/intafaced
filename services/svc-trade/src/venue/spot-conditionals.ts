@@ -772,34 +772,34 @@ export class VenueSpotConditionals implements AgentUse {
         price: p.prices.limitPrice ?? p.prices.triggerPrice!,
         quantity: p.quantity,
       });
-    const out: SpotFeeLeg[] = [];
-    for (const leg of legs) {
-      const rate = leg.liquidity === 'maker' ? market.makerFeeBps : market.takerFeeBps;
-      const builder = await this.deps.door.builderFeeFor(p.symbol, leg.side);
-      const builderBps = builder === null ? null : builder.carries ? builder.feeBps : ZERO;
-      const notional = leg.side === 'buy' ? leg.quantity : mul(leg.quantity, leg.price, 'ceil');
-      const bps = rate.known && builderBps !== null ? add(rate.value, builderBps) : null;
-      out.push({
-        role: leg.role,
-        side: leg.side,
-        liquidity: leg.liquidity,
-        price: formatAmount(leg.price),
-        quantity: formatAmount(leg.quantity),
-        venueFeeBps: rate.known ? formatAmount(rate.value) : null,
-        builderFeeBps: fmt(builderBps),
-        feeAsset: leg.side === 'buy' ? market.baseAsset : market.quoteAsset,
-        estimatedFee: bps === null ? null : formatAmount(div(mul(notional, bps, 'ceil'), TEN_THOUSAND, 'ceil')),
-      });
-    }
+    const out = await Promise.all(
+      legs.map(async (leg): Promise<SpotFeeLeg> => {
+        const rate = leg.liquidity === 'maker' ? market.makerFeeBps : market.takerFeeBps;
+        const builder = await this.deps.door.builderFeeFor(p.symbol, leg.side);
+        const builderBps = builder === null ? null : builder.carries ? builder.feeBps : ZERO;
+        const notional = leg.side === 'buy' ? leg.quantity : mul(leg.quantity, leg.price, 'ceil');
+        const bps = rate.known && builderBps !== null ? add(rate.value, builderBps) : null;
+        return {
+          role: leg.role,
+          side: leg.side,
+          liquidity: leg.liquidity,
+          price: formatAmount(leg.price),
+          quantity: formatAmount(leg.quantity),
+          venueFeeBps: rate.known ? formatAmount(rate.value) : null,
+          builderFeeBps: fmt(builderBps),
+          feeAsset: leg.side === 'buy' ? market.baseAsset : market.quoteAsset,
+          estimatedFee: bps === null ? null : formatAmount(div(mul(notional, bps, 'ceil'), TEN_THOUSAND, 'ceil')),
+        };
+      }),
+    );
     return { legs: out };
   }
 
   async list(principal: Principal, owner: string): Promise<readonly SpotConditionalView[]> {
     const account = await this.deps.door.account(owner);
-    const prices = new Map<string, Amount | null>();
-    const out: SpotConditionalView[] = [];
-    for (const row of await this.deps.store.listForOwner(principal.userId, account.owner)) out.push(await this.view(row, prices));
-    return out;
+    const prices = new Map<string, Promise<Amount | null>>();
+    const rows = await this.deps.store.listForOwner(principal.userId, account.owner);
+    return mapBounded(rows, SPOT_VIEW_CONCURRENCY, (row) => this.view(row, prices));
   }
 
   async cancel(principal: Principal, id: string): Promise<SpotConditionalView> {
@@ -872,7 +872,7 @@ export class VenueSpotConditionals implements AgentUse {
 
   async tick(): Promise<{ readonly fired: number }> {
     let fired = 0;
-    const prices = new Map<string, Amount | null>();
+    const prices = new Map<string, Promise<Amount | null>>();
     for (const row of await this.deps.store.live()) {
       try {
         if (row.status === 'firing') await inOrderLane(() => this.fire(row));
@@ -904,9 +904,16 @@ export class VenueSpotConditionals implements AgentUse {
     return { fired };
   }
 
-  private async cachedLast(prices: Map<string, Amount | null>, symbol: string): Promise<Amount | null> {
-    if (!prices.has(symbol)) prices.set(symbol, await this.lastPrice(symbol));
-    return prices.get(symbol) ?? null;
+  private cachedLast(prices: Map<string, Promise<Amount | null>>, symbol: string): Promise<Amount | null> {
+    let pending = prices.get(symbol);
+    if (!pending) {
+      pending = this.lastPrice(symbol).catch((err) => {
+        prices.delete(symbol);
+        throw err;
+      });
+      prices.set(symbol, pending);
+    }
+    return pending;
   }
 
   async orderOf(row: Pick<SpotConditional, 'userId'>, key: string): Promise<VenueOrderByKey | null> {
@@ -1345,21 +1352,33 @@ export class VenueSpotConditionals implements AgentUse {
     return outcomeOf(outcome);
   }
 
-  private async view(row: SpotConditional, prices: Map<string, Amount | null>): Promise<SpotConditionalView> {
+  private async view(row: SpotConditional, prices: Map<string, Promise<Amount | null>>): Promise<SpotConditionalView> {
     const live = LIVE.includes(row.status);
-    const last = live ? await this.cachedLast(prices, row.symbol) : null;
     const exitSide = exitSideOf(row);
+    const hasEngineLeg = row.kind === 'stop_limit' || row.kind === 'stop_market' || row.kind === 'oco' || row.kind === 'bracket';
+    const needFire = hasEngineLeg && (row.status === 'fired' || row.status === 'failed' || row.status === 'firing');
+    const needEntry = ENTRY_KINDS.has(row.kind);
+    const needTp = row.kind === 'oco' || row.kind === 'bracket';
+    const needClose = row.kind === 'oto';
+    const [last, fireRead, entryRead, tpRead, closeRead] = await Promise.all([
+      live ? this.cachedLast(prices, row.symbol) : Promise.resolve(null),
+      needFire ? this.orderOf(row, spotKeys.fire(row)).catch(() => null) : Promise.resolve(null),
+      needEntry ? this.orderOf(row, spotKeys.leg(row, 'entry')).catch(() => null) : Promise.resolve(null),
+      needTp ? this.orderOf(row, spotKeys.leg(row, 'tp')).catch(() => null) : Promise.resolve(null),
+      needClose ? this.orderOf(row, spotKeys.leg(row, 'close')).catch(() => null) : Promise.resolve(null),
+    ]);
     const legs: SpotLegView[] = [];
-    const venueLeg = async (
-      role: SpotLegRole,
-      key: string,
-      side: 'buy' | 'sell',
-      price: Amount,
-      size: Amount,
-      signedBy: 'wallet' | 'agent',
-      linkedTo: SpotLegRole | null,
-    ) => {
-      const read = await this.orderOf(row, key).catch(() => null);
+    const pushVenueLeg = (leg: {
+      role: SpotLegRole;
+      key: string;
+      side: 'buy' | 'sell';
+      price: Amount;
+      size: Amount;
+      signedBy: 'wallet' | 'agent';
+      linkedTo: SpotLegRole | null;
+      read: VenueOrderByKey | null;
+    }) => {
+      const { role, key, side, price, size, signedBy, linkedTo, read } = leg;
       const order = read?.state === 'accepted' ? read.order : null;
       const status: SpotLegStatus = order
         ? legStatusOf(order)
@@ -1387,11 +1406,7 @@ export class VenueSpotConditionals implements AgentUse {
       });
       return order;
     };
-    const engineLeg = async (role: SpotLegRole, size: Amount) => {
-      const sent =
-        row.status === 'fired' || row.status === 'failed' || row.status === 'firing'
-          ? await this.orderOf(row, spotKeys.fire(row)).catch(() => null)
-          : null;
+    const pushEngineLeg = (role: SpotLegRole, size: Amount, sent: VenueOrderByKey | null) => {
       const order = sent?.state === 'accepted' ? sent.order : null;
       const status: SpotLegStatus =
         row.status === 'armed' || row.status === 'open'
@@ -1425,24 +1440,45 @@ export class VenueSpotConditionals implements AgentUse {
         linkedTo: role === 'stop_loss' ? 'take_profit' : null,
       });
     };
-    if (row.kind === 'stop_limit' || row.kind === 'stop_market') await engineLeg('stop', row.quantity);
-    if (ENTRY_KINDS.has(row.kind))
-      await venueLeg('entry', spotKeys.leg(row, 'entry'), row.side, row.entryPrice!, row.quantity, 'wallet', null);
-    if (row.kind === 'oco' || row.kind === 'bracket') {
-      const size = row.exitQuantity ?? row.quantity;
-      const tp = await venueLeg(
-        'take_profit',
-        spotKeys.leg(row, 'tp'),
-        exitSide,
-        row.takeProfitPrice!,
-        size,
-        'agent',
-        row.kind === 'bracket' ? 'entry' : null,
-      );
-      await engineLeg('stop_loss', tp ? sub(size, tp.filled) : size);
+    if (row.kind === 'stop_limit' || row.kind === 'stop_market') pushEngineLeg('stop', row.quantity, fireRead);
+    if (needEntry && row.entryPrice !== null) {
+      pushVenueLeg({
+        role: 'entry',
+        key: spotKeys.leg(row, 'entry'),
+        side: row.side,
+        price: row.entryPrice,
+        size: row.quantity,
+        signedBy: 'wallet',
+        linkedTo: null,
+        read: entryRead,
+      });
     }
-    if (row.kind === 'oto')
-      await venueLeg('close', spotKeys.leg(row, 'close'), exitSide, row.closePrice!, row.exitQuantity ?? row.quantity, 'agent', 'entry');
+    if (needTp && row.takeProfitPrice !== null) {
+      const size = row.exitQuantity ?? row.quantity;
+      const tp = pushVenueLeg({
+        role: 'take_profit',
+        key: spotKeys.leg(row, 'tp'),
+        side: exitSide,
+        price: row.takeProfitPrice,
+        size,
+        signedBy: 'agent',
+        linkedTo: row.kind === 'bracket' ? 'entry' : null,
+        read: tpRead,
+      });
+      pushEngineLeg('stop_loss', tp ? sub(size, tp.filled) : size, fireRead);
+    }
+    if (needClose && row.closePrice !== null) {
+      pushVenueLeg({
+        role: 'close',
+        key: spotKeys.leg(row, 'close'),
+        side: exitSide,
+        price: row.closePrice,
+        size: row.exitQuantity ?? row.quantity,
+        signedBy: 'agent',
+        linkedTo: 'entry',
+        read: closeRead,
+      });
+    }
     return {
       id: row.id,
       clientOrderId: row.clientKey,
@@ -1476,6 +1512,28 @@ function legStatusOf(order: UserVenueOrder): SpotLegStatus {
   if (order.status === 'filled') return 'filled';
   if (VENUE_ORDER_FINAL[order.status]) return order.filled !== ZERO ? 'partially_filled' : 'cancelled';
   return order.filled !== ZERO ? 'partially_filled' : 'open';
+}
+
+const SPOT_VIEW_CONCURRENCY = 8;
+
+async function mapBounded<T, R>(items: readonly T[], concurrency: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results: R[] = Array.from({ length: items.length });
+  const entries = items.entries();
+  let failed = false;
+  const worker = async () => {
+    for (const [index, item] of entries) {
+      if (failed) return;
+      try {
+        results[index] = await fn(item);
+      } catch (err) {
+        failed = true;
+        throw err;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+  return results;
 }
 
 function outcomeOf(

@@ -1,4 +1,3 @@
-import { useChange } from './change';
 import { useMemo, useState, type ReactNode } from 'react';
 import type { Dec, Market, Side } from '../../plug';
 import { add, cmp, div, sub, mul, round, min, toPixel } from '../../base/dec';
@@ -26,9 +25,13 @@ import { snapped, Spark, trendInk, useBars, useLastDay } from './chart';
 import { shifted, stopPrice } from './parts/plan';
 import { keys } from '../../base/keys';
 
+/** What stands over the markets: that nothing is open only where that is known. */
+const useHeading = (): string => (val(useFeed(usePlug().positions))?.length === 0 ? 'No open positions' : 'Markets');
+
 /** Each choice is a preview of the actual ticket. Selecting a row changes only its draft stop. */
 function StopStudy({ m, swap }: { m: Market; swap: ReactNode }) {
   const p = usePlug(),
+    heading = useHeading(),
     plan = useProposal(m.id);
   if (!plan || plan.draft.stop === 'none' || !plan.preview.price || plan.draft.size.in === 'risk') return <MarketStudy swap={swap} />;
   const { draft, preview, move } = plan;
@@ -47,7 +50,7 @@ function StopStudy({ m, swap }: { m: Market; swap: ReactNode }) {
   return (
     <div className="study">
       <div className="studyHead">
-        <b>No open positions</b>
+        <b>{heading}</b>
         <small>
           {m.base} {draft.side} · Try a stop
         </small>
@@ -103,7 +106,6 @@ function RangeRow({ id }: { id: string }) {
     quote = useQuote(id),
     q = val(quote),
     day = useLastDay(id);
-  const change = useChange(useMarket(id), q);
   const bars = day?.length && q ? [...day, { t: day.at(-1)!.t, v: toPixel(q.mark) }] : day;
   return (
     <tr>
@@ -111,18 +113,14 @@ function RangeRow({ id }: { id: string }) {
         <button onClick={() => go('desk', id)}>{base(id)}</button>
       </td>
       <td>{price(q?.mark)}</td>
-      <td className={tone(change.value, 'percent')}>
-        {pct(change.value)}
-        <small>
-          {' '}
-          {change.label}
-          {change.stock ? ' NY' : ''}
-        </small>
+      <td className={tone(q?.change24h, 'percent')}>
+        {pct(q?.change24h)}
+        <small> 24h</small>
       </td>
       <td className="plotCell">
         {!!bars?.length && (
           <div className="rangeSpark">
-            <Spark points={bars} color={trendInk(change.value)} />
+            <Spark points={bars} color={trendInk(q?.change24h)} />
           </div>
         )}
       </td>
@@ -145,11 +143,12 @@ function MarketStudy({
 }) {
   const p = usePlug(),
     watch = useFeed(p.watchlist),
+    heading = useHeading(),
     { popup, go } = useShell();
   return (
     <div className="study">
       <div className="studyHead">
-        <b>{bare ? cash(bare) + ' free' : 'No open positions'}</b>
+        <b>{bare ? cash(bare) + ' free' : heading}</b>
         {bare && (
           <>
             <small>Too little for an order</small>

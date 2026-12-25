@@ -1,6 +1,6 @@
-import type { HttpServiceRequest, RawBodyHost, ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
-import { retainRawBody } from '@intafaced/contracts/raw-body';
-import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
+import { retainRawBody, type RawBodyHost } from '@intafaced/contracts/raw-body';
+import { verifyServiceRequest, type HttpServiceRequest, type ServiceAuthMode } from '@intafaced/contracts/service-auth-http';
+import type { ServiceVerifier } from '@intafaced/contracts/service-keys';
 import { answerTestAgeDoor, type TestAgeSubject } from './test-age.js';
 
 export const TEST_AGE_PATH = '/internal/test/age' as const;

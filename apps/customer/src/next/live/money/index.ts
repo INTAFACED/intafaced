@@ -11,7 +11,8 @@ import { its } from '../moves/sending/own';
 import { keeperOf, stays } from '../moves/sending/ways';
 import { owner, venueStatus } from '../services';
 import { all, derive, has, live, LOADING, map, type Answer, type Get } from '../store';
-import { boughtOf, dayOf } from './coins';
+import { behindOf, written } from './cents';
+import { boughtOf, dayOf, soldInADay } from './coins';
 import { copyStands } from './copied';
 import { haveOf, type Coin, type Have, type Kept, type Seen, type Trading } from './have';
 import { listed } from './lists';
@@ -195,11 +196,22 @@ function between(get: Get): Answer<readonly Way[]> {
 function lyingNow(get: Get, networks: Seen['wallet'], bank: Seen['spending']): Lying[] {
   const [cash, now] = [account.balances(get), account.summary(get)];
   const known = (coins: Answer<readonly Coin[]>) => (has(coins) && !coins.late ? coins.value.filter((one) => one.sure) : null);
+  const atOf = (one: Answer<unknown>) => (has(one) ? one.at : undefined);
+  const silent = (one: Answer<unknown>) => 'missing' in one && one.missing === 'unread';
   const rows = has(cash) && !cash.late ? cash.value.map(({ asset, total }) => ({ asset: coinName(asset), amount: total })) : null;
   return [
-    { id: 'trading', where: 'trading', coins: rows, worth: has(now) && !now.late ? account.worthNow(now.value) : null },
-    ...networks.map(({ chainId, coins, unread }): Lying => ({ id: `wallet-${chainId}`, where: 'wallet', coins: known(coins), unread })),
-    ...(bank ? [{ id: 'spending', where: 'spending' as const, coins: known(map(bank, (one) => one.coins)) }] : []),
+    { id: 'trading', where: 'trading', coins: rows, at: atOf(cash), worth: has(now) && !now.late ? account.worthNow(now.value) : null },
+    ...networks.map(({ chainId, coins, unread }): Lying => ({
+      id: `wallet-${chainId}`,
+      where: 'wallet',
+      coins: known(coins),
+      unread,
+      at: atOf(coins),
+      silent: silent(coins),
+    })),
+    ...(bank
+      ? [{ id: 'spending', where: 'spending' as const, coins: known(map(bank, (one) => one.coins)), at: atOf(bank), silent: silent(bank) }]
+      : []),
   ];
 }
 
@@ -240,7 +252,7 @@ function seenOf(get: Get, coins: Seen['wallet'], bank: Seen['spending'], moving:
   return {
     value: {
       address,
-      exchange: keeperOf(get(venueStatus).up) ?? 'The exchange',
+      exchange: keeperOf(get(venueStatus).up) ?? null,
       trading: own,
       wallet: coins,
       // a bank that names no address for this person pays nothing out for them either
@@ -260,18 +272,22 @@ const part = <T>(pick: (all: Have) => T): Live<T> => live(account.whose, (get) =
 
 /** The coins, each with what it did in a day and since it was bought, where the lists of what happened tell it. */
 export const holdings: Live<readonly Holding[]> = live(account.whose, (get) => {
-  const [now, lists] = [asAnswer(get(have)), get(listed)];
-  return map(now, ({ holdings: rows }) => {
+  const [there, lists] = [asAnswer(get(have)), get(listed)];
+  return map(there, (all) => {
+    const rows = written(all).holdings;
     const whole = has(lists) && lists.value.gaps.length === 0 ? lists.value.moved : null;
     return rows.map((one) => {
       if (whole === null) return { ...one, day: null };
       const bought = boughtOf(one, whole);
-      return { ...one, day: dayOf(one, whole, Date.now()), ...(bought ? { bought } : {}) };
+      const now = Date.now();
+      return { ...one, day: dayOf(one, whole, now), ...(soldInADay(one, whole, now) ? { sold: true } : {}), ...(bought ? { bought } : {}) };
     });
   });
 });
-export const places: Live<readonly Place[]> = part((now) => now.places);
+export const places: Live<readonly Place[]> = part((now) => written(now).places);
 export const gaps: Live<readonly Gap[]> = part((now) => now.gaps);
+/** The moves that the picture above still counts as on their way, by the number or the transaction of each: none of them is told as arrived. */
+export const flying: Live<Have['flying']> = part((now) => now.flying);
 
 const UNSAID = 'What may leave can’t be read right now.';
 /** All that may leave now. Where one place didn't say, nobody knows the sum. */
@@ -280,11 +296,13 @@ export const mayLeave: Live<Dec> = live(account.whose, (get) => {
   if (!has(now)) return now;
   const unsaid = now.value.gaps.some((one) => one.id.startsWith('leaves-') || one.id === 'trading' || one.id === 'spending');
   if (unsaid) return { missing: 'unread', why: UNSAID };
-  const sum = sumOf(now.value.places.map((one) => dec(one.mayLeave) ?? ZERO));
+  const sum = sumOf(written(now.value).places.map((one) => dec(one.mayLeave) ?? ZERO));
   // A separate account with no price makes trading's total unknown, but the main account still says what may leave.
   if (sum === ZERO && now.value.places.some((one) => one.where !== 'trading' && one.read === 'unknown'))
     return { missing: 'unread', why: UNSAID };
-  return { ...now, value: str(sum) };
+  // what a place said before it fell silent is no promise for now: the sum is of that time
+  const { stands } = now.value;
+  return { ...now, value: str(sum), ...(stands && stands.without.length > 0 ? { at: stands.since, late: true } : {}) };
 });
 
 /** From outside and not here yet, or gone to somebody else and not there yet. What goes between the person's own places is in `everything`. */
@@ -303,13 +321,15 @@ function movingNow(get: Get): Account['moving'] | null {
 }
 
 /** What lies in the trading account, by the same count as its place in `have`, but without waiting for the wallet and Spending. */
-function inTrading(get: Get): Pick<Account, 'inTrading' | 'forCoins' | 'separateDollars'> {
+function inTrading(get: Get): Pick<Account, 'inTrading' | 'forCoins' | 'separateDollars' | 'behind'> {
   const [own, rows, now] = [trading(get), account.balances(get), account.summary(get)];
   if (!has(own) || !has(rows) || !has(now)) return { inTrading: null };
   const prices = asAnswer(get(quotes));
   const nothing = { wallet: [], spending: null, between: { value: [], at: own.at } };
-  const { places, gaps } = haveOf({ address: '', exchange: '', trading: own, ...nothing, ...pricesOf(prices) }, own.at);
+  const alone = haveOf({ address: '', exchange: '', trading: own, ...nothing, ...pricesOf(prices) }, own.at);
+  const { places, gaps } = alone;
   const value = places.find((one) => one.where === 'trading' && one.read !== 'unknown')?.value;
+  const behind = behindOf(alone, own.value.positions);
   const other = otherSide(now.value, rows.value);
   // while the prices are still on their way a coin would be missing from it
   const whole = has(prices) || !gaps.some((one) => one.id.startsWith('price-'));
@@ -318,6 +338,7 @@ function inTrading(get: Get): Pick<Account, 'inTrading' | 'forCoins' | 'separate
     inTrading: whole ? (value ?? null) : null,
     ...(other ? { forCoins: other } : {}),
     ...(separate?.length ? { separateDollars: str(sumOf(separate.map((one) => dec(one.amount)!))) } : {}),
+    ...(Object.keys(behind).length > 0 ? { behind } : {}),
   };
 }
 

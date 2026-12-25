@@ -945,7 +945,7 @@ describe('when the real prices are away', () => {
   });
 
   // Catches: marks left unavailable on practice, fake zero marks for unpriced markets, duplicate pushes on unchanged marks, stale marks left standing on away, or listener leaks after unsubscribe.
-  it('pushes live perpetual marks with an initial snapshot, changed updates, away handling, and clean unsubscribe', async () => {
+  it('pushes live marks with an initial snapshot, changed updates, away handling, and clean unsubscribe', async () => {
     const w = world();
     const updates: AsOf<VenueMarksUpdate>[] = [];
     const refusals: VenueRefusal[] = [];
@@ -965,7 +965,9 @@ describe('when the real prices are away', () => {
       whole: true,
       marks: [
         { symbol: 'BTC-PERP', mark: a('100000') },
+        { symbol: 'BTC-USDC', mark: a('100000') },
         { symbol: 'HYPE-PERP', mark: a('40.5') },
+        { symbol: 'HYPE-USDC', mark: a('40.5') },
       ],
     });
     expect(encodeVenueWire(updates[0])).toMatchObject({
@@ -974,12 +976,14 @@ describe('when the real prices are away', () => {
         whole: true,
         marks: [
           { symbol: 'BTC-PERP', mark: '100000' },
+          { symbol: 'BTC-USDC', mark: '100000' },
           { symbol: 'HYPE-PERP', mark: '40.5' },
+          { symbol: 'HYPE-USDC', mark: '40.5' },
         ],
       },
     });
 
-    // A late subscriber gets only perpetual markets with real live marks (xyz:TSLA has no price yet).
+    // A late subscriber gets only markets with real live marks (xyz:TSLA has no price yet).
     const lateUpdates: AsOf<VenueMarksUpdate>[] = [];
     const lateRefusals: VenueRefusal[] = [];
     const stopLate = w.venue.watchMarks({ onMarks: (u) => lateUpdates.push(u), onRefusal: (r) => lateRefusals.push(r) });
@@ -989,7 +993,9 @@ describe('when the real prices are away', () => {
       whole: true,
       marks: [
         { symbol: 'BTC-PERP', mark: a('100000') },
+        { symbol: 'BTC-USDC', mark: a('100000') },
         { symbol: 'HYPE-PERP', mark: a('40.5') },
+        { symbol: 'HYPE-USDC', mark: a('40.5') },
       ],
     });
 
@@ -1016,7 +1022,9 @@ describe('when the real prices are away', () => {
       whole: false,
       marks: [
         { symbol: 'BTC-PERP', mark: a('100250') },
+        { symbol: 'BTC-USDC', mark: a('100250') },
         { symbol: 'HYPE-PERP', mark: a('41') },
+        { symbol: 'HYPE-USDC', mark: a('41') },
       ],
     });
     expect(lateUpdates).toHaveLength(2);
@@ -1032,7 +1040,13 @@ describe('when the real prices are away', () => {
     w.venue.onAway(['BTC'], 'the line dropped');
     await flush();
     expect(updates).toHaveLength(4);
-    expect(updates[3]!.value).toEqual({ whole: true, marks: [{ symbol: 'HYPE-PERP', mark: a('41') }] });
+    expect(updates[3]!.value).toEqual({
+      whole: true,
+      marks: [
+        { symbol: 'HYPE-PERP', mark: a('41') },
+        { symbol: 'HYPE-USDC', mark: a('41') },
+      ],
+    });
 
     // All markets going away emits feed_stale and suppresses heartbeats until a real price returns.
     w.venue.onAway(['HYPE'], 'the line dropped');
@@ -1046,7 +1060,13 @@ describe('when the real prices are away', () => {
     w.prices('BTC', '99500');
     await flush();
     expect(updates).toHaveLength(5);
-    expect(updates[4]!.value).toEqual({ whole: true, marks: [{ symbol: 'BTC-PERP', mark: a('99500') }] });
+    expect(updates[4]!.value).toEqual({
+      whole: true,
+      marks: [
+        { symbol: 'BTC-PERP', mark: a('99500') },
+        { symbol: 'BTC-USDC', mark: a('99500') },
+      ],
+    });
 
     // Unsubscribing cleans up cleanly and stops all further pushes, heartbeats, and refusals.
     stopCold();
@@ -1056,7 +1076,13 @@ describe('when the real prices are away', () => {
     w.prices('BTC', '99600');
     await flush();
     expect(updates).toHaveLength(coldCount);
-    expect(lateUpdates.at(-1)!.value).toEqual({ whole: false, marks: [{ symbol: 'BTC-PERP', mark: a('99600') }] });
+    expect(lateUpdates.at(-1)!.value).toEqual({
+      whole: false,
+      marks: [
+        { symbol: 'BTC-PERP', mark: a('99600') },
+        { symbol: 'BTC-USDC', mark: a('99600') },
+      ],
+    });
 
     // Silence past a minute expires live marks and notifies remaining listeners.
     w.now += 61_000;
@@ -1068,7 +1094,59 @@ describe('when the real prices are away', () => {
     stopLate();
     w.prices('BTC', '99700');
     await flush();
-    expect(lateUpdates.at(-1)!.value).toEqual({ whole: false, marks: [{ symbol: 'BTC-PERP', mark: a('99600') }] });
+    expect(lateUpdates.at(-1)!.value).toEqual({
+      whole: false,
+      marks: [
+        { symbol: 'BTC-PERP', mark: a('99600') },
+        { symbol: 'BTC-USDC', mark: a('99600') },
+      ],
+    });
+  });
+
+  // Catches: a coin's price standing still for a minute on the desk while its future moves each second: the listing gives it a mark, and the stream left it out.
+  it('streams the mark of every listed market that has one, coins too, and takes a coin away with its future', async () => {
+    const w = world();
+    w.venue.list(
+      ['BTC', 'ETH', 'HYPE', 'KAITO'].map((coin) => ({
+        coin,
+        dex: null,
+        szDecimals: 2,
+        maxLeverage: 10,
+        onlyIsolated: false,
+        marginTiers: [{ from: '0', maxLeverage: 10 }],
+      })),
+    );
+    for (const [coin, mark] of Object.entries({ BTC: '100000', ETH: '3200', HYPE: '40.5', KAITO: '1.5' }))
+      w.live(coin, { bid: mark, ask: `${Number(mark) + 1}`, mark });
+    const streamed = new Map<string, unknown>();
+    const stop = w.venue.watchMarks({
+      onMarks: ({ value }) => {
+        if (value.whole) streamed.clear();
+        for (const { symbol, mark } of value.marks) streamed.set(symbol, mark);
+      },
+      onRefusal: () => streamed.clear(),
+    });
+    const listed = async () => {
+      w.now += 2_000; // the listing is kept for a moment
+      const { value } = await w.venue.markets(null);
+      return new Map(
+        value.flatMap((m) => (m.mark.known && m.feed.known && m.feed.value.state === 'live' ? [[m.symbol, m.mark.value]] : [])),
+      );
+    };
+    expect(streamed).toEqual(await listed());
+    expect([...streamed.keys()].filter((symbol) => symbol.endsWith('-USDC')).sort()).toEqual(['BTC-USDC', 'ETH-USDC', 'HYPE-USDC']);
+
+    w.prices('ETH', '3333.3');
+    w.prices('KAITO', '1.6');
+    await Promise.resolve();
+    expect(streamed.get('ETH-USDC')).toEqual(a('3333.3'));
+    expect(streamed).toEqual(await listed());
+
+    w.venue.onAway(['ETH'], 'the line dropped');
+    await Promise.resolve();
+    expect(streamed.has('ETH-PERP') || streamed.has('ETH-USDC')).toBe(false);
+    expect(streamed).toEqual(await listed());
+    stop();
   });
 });
 

@@ -1,4 +1,3 @@
-import { useChange } from '../change';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { MarketId } from '../../../plug';
@@ -6,14 +5,21 @@ import { boxOf, roomOf } from '../../../base/size';
 import { Spark, useBars } from '../chart';
 import { called, compact, Pair, pct, price, State, tone, useMarket, usePlug, useQuote, val } from '../core';
 
+const EMPTY_READY: ReadonlySet<string> = new Set();
+
 /** Prime the active chart before filling the visible watchlist. A saved
  * series can already be drawn without asking the exchange for it again. */
 export function useChartPriority(market: MarketId, own: readonly MarketId[], extra: readonly MarketId[]) {
   const p = usePlug(),
     primary = own.join('|'),
     secondary = extra.join('|');
-  const [ready, show] = useState<ReadonlySet<string>>(new Set());
+  const [ready, show] = useState<ReadonlySet<string>>(EMPTY_READY);
   useEffect(() => {
+    // Nothing in the watchlist needs individual candles: don't subscribe to active 1h/1d candles or extra quotes.
+    if (!primary && !secondary) {
+      show((prev) => (prev.size ? EMPTY_READY : prev));
+      return;
+    }
     const active = p.candles(market, '1h'),
       day = p.candles(market, '1d'),
       quote = p.quote(market);
@@ -117,17 +123,12 @@ export function MarketPeek({ id, x, y, root }: { id: MarketId; x: number; y: num
     s = useQuote(id),
     q = val(s),
     [daily] = useBars(id, '1h');
-  const change = useChange(m, q);
   const bars = val(daily)?.slice(-25);
   if (!m) return null;
   return createPortal(
     <div role="tooltip" className="marketPeek" style={{ top: y, left: x }}>
       <Pair name={<b>{called(id)}</b>}>
-        <b>{price(q?.mark, m)}</b>{' '}
-        <span className={tone(change.value, 'percent')}>
-          {pct(change.value)}
-          {change.stock && <small> {change.label} NY</small>}
-        </span>
+        <b>{price(q?.mark, m)}</b> <span className={tone(q?.change24h, 'percent')}>{pct(q?.change24h)}</span>
       </Pair>
       <div className="peekCurve">{bars?.length ? <Spark points={bars} fill marker /> : <State of={daily} />}</div>
       {q?.low24h && q.high24h && (

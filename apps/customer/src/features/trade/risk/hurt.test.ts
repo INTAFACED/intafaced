@@ -3,7 +3,20 @@ import { describe, expect, it } from 'vitest';
 import { SCALE, dec } from '../../../data/decimal';
 import type { VenuePosition } from '../venue-api';
 import { followedStop, hurtFixture as account, stopOrder, waitingOrder } from './__fixtures__/hurt-fixture';
-import { addingOrders, coverOf, firstOut, kindOf, moveBy, percentMove, stopToOffer, weekendOf, type HurtAccount } from './hurt';
+import {
+  addingOrders,
+  coverOf,
+  exitsOf,
+  firstOut,
+  kindOf,
+  moveBy,
+  moveOnly,
+  percentMove,
+  poolsOf,
+  stopToOffer,
+  weekendOf,
+  type HurtAccount,
+} from './hurt';
 
 /** The one market moves this share of the way to the liquidation price the exchange reports; 1004 is just past it. */
 const toward = (position: VenuePosition, permille: bigint) => (symbol: string) => {
@@ -250,4 +263,62 @@ it('a list of markets that didn’t load leaves the hours and the kind of every 
     'stocks',
     'other',
   ]);
+});
+
+describe('cached pools, exits and single-symbol moves stay exact on changes', () => {
+  it('moveOnly matches moveBy across every fixture, with and without stops, including already-past positions', () => {
+    for (const name of ['isolated', 'sharedStocks', 'ownBesideShared', 'mixed', 'twoAccounts', 'past', 'contradicts'] as const) {
+      const held = account(name);
+      for (const position of held.positions) {
+        const share = position.side === 'long' ? percentMove('12', true) : percentMove('12', false);
+        const fullWithStops = moveBy(held, (s) => (s === position.symbol ? share : null));
+        const fastWithStops = moveOnly(held, position.symbol, share, true);
+        expect(fastWithStops.change).toBe(dec(fullWithStops.change));
+        expect(fastWithStops.unknown).toEqual(fullWithStops.unknown);
+
+        const bareAccount: HurtAccount = { ...held, orders: [], protections: [] };
+        const fullNoStops = moveBy(bareAccount, (s) => (s === position.symbol ? share : null));
+        const fastNoStops = moveOnly(held, position.symbol, share, false);
+        expect(fastNoStops.change).toBe(dec(fullNoStops.change));
+        expect(fastNoStops.unknown).toEqual(fullNoStops.unknown);
+      }
+    }
+  });
+
+  it('invalidates cached pools and exits when positions, marks, orders, markets, mode or crossAvailable change', () => {
+    const pos = btc({ marginMode: 'cross', liquidationPrice: { known: true, value: '91' } });
+    const positions = [pos];
+    const base = one(pos, { positions, orders: [stopAt('95')], mode: 'standard', crossAvailable: '10' });
+    expect(exitsOf(pos, base)).toHaveLength(1);
+    expect(coverOf(pos, base).kind).toBe('whole');
+
+    // Same position object, different orders array -> must see updated exits and cover.
+    const noOrders = { ...base, orders: [] };
+    expect(exitsOf(pos, noOrders)).toEqual([]);
+    expect(coverOf(pos, noOrders).kind).toBe('none');
+
+    // Same positions array, updated mode / crossAvailable -> poolsOf must recompute.
+    const crossPos = btc({ marginMode: 'cross', liquidationPrice: { known: false } });
+    const crossMarket = {
+      symbol: 'BTC-PERP',
+      tickSize: '1',
+      marginTiers: { known: true, value: [{ maintenanceRate: '0.05' }] },
+      listedBy: { known: true, value: { kind: 'venue', name: 'TEST Venue' } },
+    } as NonNullable<HurtAccount['markets']>[number];
+    const crossBase = one(crossPos, {
+      positions: [crossPos],
+      markets: [crossMarket],
+      mode: 'standard',
+      crossAvailable: '10',
+    });
+    const beforePools = poolsOf(crossBase);
+    const updatedCross = { ...crossBase, crossAvailable: '50' };
+    expect(poolsOf(updatedCross)[0]?.equity).toBe(dec('55'));
+    expect(beforePools[0]?.equity).toBe(dec('15'));
+
+    // New position object with moved mark price -> moveOnly reflects new mark.
+    const movedPos = btc({ markPrice: '200', liquidationPrice: { known: false, none: true } });
+    const movedAccount = one(movedPos);
+    expect(moveOnly(movedAccount, 'BTC-PERP', percentMove('10', true), false).change).toBe(dec('-20'));
+  });
 });

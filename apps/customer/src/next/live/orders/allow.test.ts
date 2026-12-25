@@ -231,6 +231,18 @@ describe('an account that agreed to nothing yet', () => {
     expect(await tab.review({ do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' })).toMatchObject({ draft: { do: 'close' } });
   });
 
+  // Catches: a fee revoked after review. A missing answer still permits a close, so the two answers must stay distinct until send.
+  it.each(['0', 'unread'])('checks the fee again before closing when the last answer is %s', async (answer) => {
+    const { x, tab, sent } = await newcomer(true);
+    x.state.feeAgreed = '1';
+    const review = await tab.review({ do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' });
+    if ('refused' in review) throw new Error(review.words);
+    x.state.feeAgreed = answer;
+    const result = await tab.send(review);
+    expect(result).toMatchObject(answer === '0' ? { result: 'refused', code: 'next.fee_not_allowed' } : { result: 'accepted' });
+    expect(x.state.submits).toBe(sent + (answer === '0' ? 0 : 1));
+  });
+
   it('says why it didn’t come, and still what it is', async () => {
     const x = exchange();
     x.state.feeAgreed = '0';

@@ -398,9 +398,12 @@ describe('live/orders/words and order-status invariants (#16862, #18227)', () =>
 describe('live/orders/facts invariants (#17322)', () => {
   // Catches: readFacts omitting `terms: true` on DAILY_LOSS_GET so every ticket refresh triggers a full-day fills+funding scan for users with no daily limit (#17322).
   it('reads daily loss with terms: true and skips leverage calls for spot markets', async () => {
-    const requests: string[] = [];
-    const fetchMock = vi.fn(async (url: string | URL | Request) => {
-      requests.push(String(url));
+    const paths: string[] = [];
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      const url = new URL(input instanceof Request ? input.url : input, 'https://here.test');
+      if (url.pathname === '/api/v1/together') {
+        for (const part of url.searchParams.getAll('ask')) paths.push(new URL(part, url).pathname);
+      } else paths.push(url.pathname);
       return new Response(JSON.stringify({ code: 'away', message: 'away' }), {
         status: 503,
         headers: { 'content-type': 'application/json' },
@@ -413,10 +416,11 @@ describe('live/orders/facts invariants (#17322)', () => {
     await readFacts({ venue: venueApi(api), api, status, owner: OWNER, rates: Promise.resolve(null) }, 'BTC-PERP');
     expect(callSpy).toHaveBeenCalledWith(DAILY_LOSS_GET, { owner: OWNER, terms: true }, expect.anything());
 
-    requests.length = 0;
+    expect(paths).toContain('/api/v1/venue/leverage');
+    paths.length = 0;
     await readFacts({ venue: venueApi(api), api, status, owner: OWNER, rates: Promise.resolve(null) }, 'ETH-USDC');
-    expect(requests.some((u) => u.includes('/venue/leverage'))).toBe(false);
-    expect(requests.some((u) => u.includes('/venue/balances'))).toBe(true);
+    expect(paths).not.toContain('/api/v1/venue/leverage');
+    expect(paths).toContain('/api/v1/venue/balances');
   });
 
   // Catches: stale post-fill position snapshots misreported as open or closed.

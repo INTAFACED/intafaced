@@ -1,5 +1,5 @@
 import http from 'node:http';
-import Fastify from 'fastify';
+import Fastify, { LogController } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { createDb } from '@intafaced/db/drizzle';
 import { createEdgeContext } from '@intafaced/contracts/edge';
@@ -36,7 +36,7 @@ import { monthOf, paidSignatureCeilingFromSetting } from './embedded-wallet/paid
 import { relayCapFromSetting } from './pq-account/relay-cap.js';
 import { PostgresRelaySendStore } from './pq-account/relay-cap.pg.js';
 import { chainIsMainnet, loadNetworkRegistry, networksRegistryPathFromSetting } from './networks/registry.js';
-import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
 registerProcessHooks(
   startTelemetry({
@@ -213,6 +213,7 @@ const interceptHotDoors = createProtocolHotDoorsHttpInterceptor({
 
 const app = Fastify({
   logger: { level: env.LOG_LEVEL },
+  logController: quietFastifyLogController(LogController),
   maxParamLength: 5_000,
   serverFactory: (handler) =>
     http.createServer((req, res) => {

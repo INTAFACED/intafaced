@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { judgeAgain, judgeSwitch, readSwitch, switchProblem } from './factory-switch.mjs';
+import { judgeAgain, judgeSwitch, readSwitch, switchProblem, WAIT_FAST_MS, WAIT_SLOW_MS, waitMsFor } from './factory-switch.mjs';
 
 test('run passes, with or without a trailing newline', () => {
   assert.equal(judgeSwitch('run').pass, true);
@@ -94,4 +95,20 @@ test('judgeAgain re-runs the newest seal, and waits first for one that is judgin
   states.push('completed');
   answers.push({ status: 403, message: 'API rate limit exceeded' });
   await assert.rejects(ask(3), /HTTP 403 API rate limit exceeded/);
+});
+
+test('waitMsFor polls fast for early tries then backs off to the slow interval', () => {
+  for (let n = 1; n <= 8; n++) assert.equal(waitMsFor(n), WAIT_FAST_MS, `try ${n}`);
+  for (const n of [9, 10, 285]) assert.equal(waitMsFor(n), WAIT_SLOW_MS, `try ${n}`);
+  assert.ok(WAIT_FAST_MS < WAIT_SLOW_MS);
+});
+
+// Catches: a skipped ci-review completion queueing in the same concurrency group and cancelling a real pending seal rerun.
+test('seal-again.yml skips skipped ci-review runs and isolates them in their own concurrency group', () => {
+  const yml = readFileSync(new URL('../../.github/workflows/seal-again.yml', import.meta.url), 'utf8');
+  assert.match(yml, /conclusion == 'skipped' && '-skipped'/);
+  assert.match(
+    yml,
+    /!\(github\.event\.workflow_run\.path == '\.github\/workflows\/ci-review\.yml' && github\.event\.workflow_run\.conclusion == 'skipped'\)/,
+  );
 });

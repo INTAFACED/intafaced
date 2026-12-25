@@ -84,7 +84,7 @@ describe('an account that is filled with a past', () => {
       appEnv: 'test',
       chainId: 421_614,
     });
-    store.copyTo(lived);
+    await store.copyTo(lived);
     store.close();
     expect(out.warnings).toEqual([]);
 
