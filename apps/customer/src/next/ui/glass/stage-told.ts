@@ -18,7 +18,7 @@ import type { Dec, Holding, Live, Plug, Position, Trade } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Asked } from './asked.tsx';
 import { booked, costs as estimatedCost, sumDigits } from '../columns/cents.ts';
-import { sumIn } from '../columns/outcome.ts';
+import { feeAhead } from '../columns/outcome.ts';
 import { cash, costOf, day, everyTrade, long, many, marketsBy, pct, plain, priced, seenOf, waitingOrder, when } from '../columns/kit.tsx';
 import { hadWords } from '../columns/state.tsx';
 import { sharesOf, shareText } from '../columns/home.tsx';
@@ -1630,7 +1630,7 @@ function costs(plug: Plug, t: string): Asked | null {
     [
       ...(buy ? [says('Buying a coin for $1,000', estimatedCost(buy))] : []),
       ...(trade ? [says('A trade of $1,000, each way', estimatedCost(trade))] : []),
-      ...(out ? [says('Withdrawing to your wallet', out.fee === null ? 'Not known' : sumIn(out.asset, out.fee))] : []),
+      ...(out ? [says('Withdrawing to your wallet', feeAhead({ way: out, fee: out.fee }))] : []),
       ...(paid ? [made('You paid in 30 days', paid, 2)] : []),
     ],
     ACTIVITY,
