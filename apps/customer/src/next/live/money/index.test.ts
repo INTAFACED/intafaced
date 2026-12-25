@@ -68,6 +68,8 @@ function account(owner: string, user: string, equity: string) {
     [`o:${owner}`]: ok([]),
     [`next-deposits:${owner}`]: ok([]),
     [`next-withdrawals:${owner}`]: ok([]),
+    [`next-landings:${owner}`]: ok([]),
+    [`next-left:${owner}`]: ok([]),
     [`next-vaults:${owner}`]: ok([]),
     [`next-money-spaces:${user}`]: ok(null),
     [`next-money-pools:${user}`]: ok(null),
@@ -1024,6 +1026,62 @@ describe('whose money it is', () => {
     expect(change('1W', 'trading').read()).toMatchObject({ value: { deposits: '1000', trading: '20.5', to: '1020.5' } });
     // it left nothing of theirs: with it on its way there everything is as much as before
     expect(change('1W', 'everything').read()).toMatchObject({ value: { deposits: '1500', trading: '20.5', to: '1520.5' } });
+  });
+  // Catches: $100 on its way to their own wallet missing from the total, and a month that began $100 lower, until the exchange's list told of it.
+  it('counts what this browser just withdrew before any list tells of it, and once when it does', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    beside('0xann');
+    const [open, key] = [{ to: null, into: null, way: null, door: null, gas: null, code: false, approval: null }, 'if.next.money.0xann.m'];
+    const sent = {
+      id: 'm',
+      kind: 'withdraw',
+      owner: '0xann',
+      asset: 'USDC',
+      coin: 'USDC',
+      amount: '100',
+      fee: '1',
+      signed: '100',
+      ...open,
+    };
+    const now = { takes: 10, network: null, key: 'k', at: Date.now(), is: 'left', confirmedAt: null, sentAt: Date.now(), endedAt: null };
+    const text = JSON.stringify({ ...sent, ...now, nonce: '77', count: null, tx: null, why: null, back: false, doubt: false });
+    vi.stubGlobal('localStorage', { length: 1, key: () => key, getItem: () => text });
+    const [{ change }, money] = [await import('./then'), await import('./index')];
+    const month = change('1W', 'everything');
+    const reading = (start: string) => [...w.readings].find(([name]) => name.startsWith(start))![1];
+    const said = () => {
+      const [now, past] = [money.drawnAccount.read(), month.read()];
+      if (!('value' in now) || !('value' in past)) throw new Error(`${now.is} ${past.is}`);
+      return [now.value.everything, past.value.from, past.value.to];
+    };
+    const stops = [month, money.drawnAccount].map((one) => one.watch(() => undefined));
+    expect(said()).toEqual(['1520.5', '0', '1520.5']);
+
+    // trading is read again, and no list knows of it: the total goes on without the fee, and the month waits
+    reading('b:0xann').set(ok([{ asset: 'USDC', free: '920.5', locked: '0', total: '920.5' }]));
+    reading('perps-account-summary:0xann').set(
+      ok({ asset: 'USDC', equity: '920.5', free: '920.5', usedMargin: '0', withdrawable: '920.5' }),
+    );
+    expect(said()).toEqual(['1519.5', '0', '1520.5']);
+    // it lies in the wallet, and then its list tells of it for the first time
+    reading('next-wallet:').set(ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount: '590' }], unread: [] }));
+    expect(said()).toEqual(['1519.5', '0', '1520.5']);
+    const [askedAt, none] = [new Date().toISOString(), { known: true, value: '0' }];
+    const row = {
+      nonce: '77',
+      asset: 'USDC',
+      amount: '100',
+      destination: '0xann',
+      status: 'done',
+      askedAt,
+      arrivedAt: askedAt,
+      txHash: '0xef',
+    };
+    reading('next-left:').set(ok([{ ...row, fee: none, networkFee: { known: true, value: '1' } }]));
+    expect(said()).toEqual(['1519.5', '0', '1519.5']);
+    for (const stop of stops) stop();
+    vi.unstubAllGlobals();
   });
   // Catches: "+$500 came in" on the account of somebody else, for money that a friend sent to the person's own wallet.
   it('adds nothing they moved themselves to a copied account, and still lists it', async () => {

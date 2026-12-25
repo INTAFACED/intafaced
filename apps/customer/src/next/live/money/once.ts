@@ -2,6 +2,7 @@
  * Money on its way between two of the person's own places, counted once. Trading is read every two seconds, the wallet every ten, and the lists that
  * say "on its way" every fifteen. So the money often lies in its new place already, or still in its old one, while its list says that it is between
  * them. What a place shows comes first: the money has left when its old place falls by it, and it is there when its new place rises by it.
+ * Only while a list says that it flies does it count without that, once its old place was surely read again.
  */
 import { add, compare, dec, sub, times, ZERO, type Scaled } from '../../../data/decimal';
 import type { Dec } from '../../plug';
@@ -15,6 +16,8 @@ export interface Way extends Between {
   readonly takes: Dec;
   /** Its list says that it is there. */
   readonly there?: true;
+  /** No list tells it yet: this browser sent it. */
+  readonly unsaid?: true;
 }
 /** What lies in one place now. The wallet is one for each network, because one can be silent while the other answers. */
 export interface Lying {
@@ -42,6 +45,8 @@ interface Step {
 interface Known {
   way: Way;
   readonly first: number;
+  /** When its list first said that it is on its way. */
+  toldAt: number | null;
   left: boolean;
   landed: boolean;
   thereAt: number | null;
@@ -104,20 +109,23 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
     for (const way of ways.value) {
       const had = before.get(way.id);
       // what had arrived before anybody looked lies in its place
-      if (!had && way.there) continue;
-      const one = had ?? { way, first: now, left: opened, landed: false, thereAt: null };
+      if (!had && way.there && opened) continue;
+      const one = had ?? { way, first: now, toldAt: null, left: opened && !way.unsaid, landed: false, thereAt: null };
       known.set(way.id, one);
       one.way = way;
+      if (!way.there && !way.unsaid) one.toldAt ??= now;
       one.thereAt = way.there ? (one.thereAt ?? now) : null;
     }
     const counted = [...known.values()].filter((one) => {
       const { from, to, takes, amount } = one.way;
       const answers = places.some((place) => place.where === from && place.coins !== null);
-      one.left ||= moved(one, from, false, dec(takes) ?? ZERO) || (answers && now - one.first >= AGAIN_MS[from]);
+      const over = one.thereAt !== null && now - one.thereAt >= AGAIN_MS[to];
+      one.left ||= !over && moved(one, from, false, dec(takes) ?? ZERO);
+      one.left ||= answers && one.toldAt !== null && now - one.toldAt >= AGAIN_MS[from];
       // the exchange can also put it back, before its list says that it didn't go
       const back = () => from === 'trading' && moved(one, from, true, dec(takes) ?? ZERO);
       one.landed ||= one.left && (moved(one, to, true, dec(amount) ?? ZERO) || back());
-      return one.left && !one.landed && (one.thereAt === null || now - one.thereAt < AGAIN_MS[to]);
+      return one.left && !one.landed && !over;
     });
     return { ...ways, value: counted.map(({ way: { id, to, asset, amount } }) => ({ id, to, asset, amount })) };
   };

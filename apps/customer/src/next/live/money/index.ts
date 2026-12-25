@@ -7,13 +7,14 @@ import type { Account, Dec, Holding, Known, Live, Quote } from '../../plug';
 import type { Gap, Place, Where } from '../../plug/money';
 import * as account from '../account';
 import { quotes } from '../market';
+import { its } from '../moves/sending/own';
 import { keeperOf, stays } from '../moves/sending/ways';
 import { owner, venueStatus } from '../services';
 import { all, derive, has, live, LOADING, map, type Answer, type Get } from '../store';
 import { boughtOf, dayOf } from './coins';
 import { copyStands } from './copied';
 import { haveOf, type Coin, type Have, type Kept, type Seen, type Trading } from './have';
-import { listed } from './lists';
+import { landings, left, listed } from './lists';
 import { createOnce, type Lying, type Way } from './once';
 import { credits, depositRoute, intoSpending, spending, wallet } from './reads';
 import { createStands } from './stands';
@@ -88,10 +89,16 @@ const ownEnd = (address: string | null, to: string | null) => to !== null && to.
 
 /** So long a payment that left trading and that Spending hasn't seen yet can still be on its way there: it looks at the network every few seconds. */
 const UNSEEN_MS = 2 * 60_000;
+/** A transaction has its number before any list tells of it, so a move keeps that one. Of several in one transaction only the first goes by it. */
+const nameOf = <T extends { readonly txHash: string }>(rows: readonly T[], other: (one: T) => string) => {
+  const first = new Map<string, T>();
+  for (const one of rows) if (!first.has(one.txHash.toLowerCase())) first.set(one.txHash.toLowerCase(), one);
+  return (one: T): string => (first.get(one.txHash.toLowerCase()) === one ? one.txHash.toLowerCase() : other(one));
+};
 /** What its list says is between two of the person's own places, or is there by now. */
 function between(get: Get): Answer<readonly Way[]> {
   const { address } = get(owner);
-  const coming = account.deposits(get);
+  const [coming, sent] = [landings(get), get(its) ?? []];
   const waits = has(coming) && coming.value.some((one) => one.status === 'confirming');
   // only a deposit that is under way needs to know whose money it can be
   const route: Answer<{ credits?: 'sender' | 'account' } | null> = waits ? depositRoute(get) : { value: null, at: Date.now() };
@@ -99,22 +106,41 @@ function between(get: Get): Answer<readonly Way[]> {
   const bank = spending(get) !== null;
   const into = bank ? intoSpending(get) : none;
   const filling: ReturnType<typeof credits> = bank ? credits(get) : { value: [], at: none.at };
-  return all([coming, account.withdrawals(get), route, into, filling], (landing, going, by, till, filled): Way[] => {
+  return all([coming, left(get), route, into, filling], (landing, going, by, till, filled): Way[] => {
     const seen = (tx: string | undefined) => filled.find((one) => one.txHash.toLowerCase() === tx?.toLowerCase());
     /** Paid out to Spending a moment ago, and not on its list. */
     const unseen = (one: (typeof going)[number]) => !seen(one.txHash) && Date.now() - Date.parse(one.arrivedAt ?? one.askedAt) < UNSEEN_MS;
     const paidOut = new Set<unknown>();
+    const [landed, credited] = [nameOf(landing, (one) => one.depositRef), nameOf(filled, (one) => one.key)];
+    const listed = new Set([...going.map((one) => one.nonce), ...[...landing, ...filled].map((one) => one.txHash.toLowerCase())]);
     return [
+      // this browser sent it a moment ago, and no list tells it yet
+      ...sent.flatMap((one): Way[] => {
+        const id = one.kind === 'withdraw' ? one.nonce : one.kind === 'deposit' || one.kind === 'fill' ? one.tx?.toLowerCase() : null;
+        const out = one.is === 'going' || one.is === 'asking' || one.is === 'left';
+        if (!id || !out || one.to !== null || listed.has(id) || one.sentAt === null || Date.now() - one.sentAt > UNSEEN_MS) return [];
+        return [
+          {
+            id,
+            from: one.kind === 'withdraw' ? 'trading' : 'wallet',
+            to: one.kind === 'deposit' ? 'trading' : one.into === null ? 'wallet' : 'spending',
+            asset: one.coin,
+            amount: str(sub(dec(one.amount) ?? ZERO, dec(one.fee) ?? ZERO)),
+            takes: one.amount,
+            unsaid: true,
+          },
+        ];
+      }),
       ...landing
         .filter((one) => one.status !== 'not_credited' && by?.credits !== 'account')
-        .map(({ depositRef, status, amount, asset }) => ({
-          id: depositRef,
+        .map((one) => ({
+          id: landed(one),
           from: 'wallet' as const,
           to: 'trading' as const,
-          asset: coinName(asset),
-          amount,
-          takes: amount,
-          ...(status === 'credited' ? { there: true as const } : {}),
+          asset: coinName(one.asset),
+          amount: one.amount,
+          takes: one.amount,
+          ...(one.status === 'credited' ? { there: true as const } : {}),
         })),
       // one without an answer may still lie in the trading account, so counting it here could count it twice
       ...going.flatMap((one): Way[] => {
@@ -140,14 +166,14 @@ function between(get: Get): Answer<readonly Way[]> {
       // Spending has seen it and doesn't let it be spent yet
       ...filled
         .filter((one) => !paidOut.has(one))
-        .map(({ key, status, amount }) => ({
-          id: key,
+        .map((one) => ({
+          id: credited(one),
           from: 'wallet' as const,
           to: 'spending' as const,
           asset: till?.asset ?? 'USDC',
-          amount,
-          takes: amount,
-          ...(status === 'pending' ? {} : { there: true as const }),
+          amount: one.amount,
+          takes: one.amount,
+          ...(one.status === 'pending' ? {} : { there: true as const }),
         })),
     ];
   });
@@ -239,7 +265,7 @@ export const mayLeave: Live<Dec> = live(account.whose, (get) => {
 /** From outside and not here yet, or gone to somebody else and not there yet. What goes between the person's own places is in `everything`. */
 function movingNow(get: Get): Account['moving'] | null {
   const { address } = get(owner);
-  const [coming, going, route] = [account.deposits(get), account.withdrawals(get), depositRoute(get)];
+  const [coming, going, route] = [landings(get), left(get), depositRoute(get)];
   if (!has(coming) || !has(going) || !has(route)) return null;
   const into = spending(get) === null ? null : intoSpending(get);
   const till = into && has(into) ? (into.value?.address ?? null) : null;
