@@ -547,7 +547,17 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   };
   for (const fn of winListeners.input) fn({ target: pwdInput });
   for (const fn of winListeners.input) fn({ target: sizeInput });
+  const planted = String(100_000 + (randomBytes(3).readUIntBE(0, 3) % 900_000));
+  const unlabeled = { ...sizeInput, name: '', value: '1234', getAttribute: () => null };
+  const decimal = { ...unlabeled, value: '0.012', getAttribute: (a) => (a === 'inputmode' ? 'decimal' : null) };
+  for (const fn of winListeners.input) {
+    fn({ target: unlabeled });
+    fn({ target: { ...sizeInput, value: planted } });
+    fn({ target: decimal });
+    fn({ target: { ...pwdInput, name: privateDetail, getAttribute: () => privateDetail } });
+  }
   for (const fn of winListeners.keydown) fn({ key: 'a', target: pwdInput });
+  for (const fn of docListeners.visibilitychange) fn();
 
   // Belief sampling: emits once on initial sample, zero on unchanged repeat, emits again when changed.
   const beliefInterval = intervals.find((x) => x.ms === 2000);
@@ -593,6 +603,15 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   assert.equal('value' in inputs[0], false);
   assert.equal(inputs[1].value, '0.25');
   assert.equal(inputs[1].allowlistedTradeField, true);
+  assert.equal(inputs[2].redacted, true);
+  assert.equal(inputs[3].redacted, true);
+  assert.equal(scrubEvent(inputs[4]).value, '0.012');
+  assert.deepEqual(inputs[5].target, { tag: 'input' });
+  assert.ok(inputs.every((input) => input.value !== planted));
+  assert.equal(scrubEvent({ ...inputs[1], value: planted }).value, undefined);
+  assert.equal(scrubEvent({ ...inputs[1], value: privateDetail }).value, undefined);
+  assert.equal(scrubEvent({ ...inputs[1], target: {} }).value, undefined);
+  assert.ok(evs.some((e) => e.kind === 'ui.visibility' && e.state === 'visible'));
   assert.ok(evs.some((e) => e.kind === 'ui.key' && e.key === '[REDACTED]' && e.redacted === true));
   assert.equal(evs.filter((e) => e.kind === 'belief').length, 2, 'idle repeat emits zero duplicate belief events');
 
