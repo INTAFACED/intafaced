@@ -1,24 +1,32 @@
 /** The review on the phone. What stands here is fixed by the engine; the thumb holds the button until it fills, and it is sent once. */
-import { Fragment, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
-import { did, undoAfter, undoOf } from '../../base/command/did.ts';
+import { Fragment, useRef, useState, type JSX, type ReactNode } from 'react';
 import { STOP_SAYS, aheadAt, endsAt, exitsOf, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
 import { missingSays } from '../../base/aside.ts';
 import { cmp, neg } from '../../base/dec.ts';
 import { Hold } from '../glass/hold.tsx';
-import type { Dec, Draft, MarketId, Refused, Reviewed } from '../../plug.ts';
+import type { Dec, Draft, Refused, Reviewed } from '../../plug.ts';
 import type { MoneyDraft, MoneyReviewed, SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { Face, Sign, cash, many, plain, priced, tone, useAsset, useMarket, usePlug, useStep, type Step } from '../columns/kit.tsx';
-import { tellPressed } from '../columns/landed.ts';
-import { leave } from '../columns/left.ts';
 import { personAt } from '../columns/called.tsx';
 import { marginRows } from '../columns/margin.ts';
-import { topUpRows, topUpTitle } from '../columns/top-up.ts';
+import { topUpRows } from '../columns/top-up.ts';
 import { isOut } from '../columns/can.ts';
 import { amountIs, useAsked, useFirst, waitsFor } from '../columns/money-asked.ts';
 import { useMust } from '../columns/must.ts';
-import { GOING, arrives, closesWhat, guarded, leaving, notYet, priceIs, useCuts, useReview, type Going } from '../columns/sure.tsx';
+import {
+  GOING,
+  arrives,
+  draftTitle,
+  notYet,
+  priceIs,
+  sendReviewed,
+  soldPage,
+  useCuts,
+  useReview,
+  useWatchBook,
+  type Going,
+} from '../columns/sure.tsx';
 import { baseOf, known } from '../columns/trail.ts';
-import { keepTyped } from '../columns/typed.ts';
 import { sign } from '../glass/signs.ts';
 import { lies } from '../glass/sums.tsx';
 import { feeAhead } from '../columns/outcome.ts';
@@ -27,41 +35,13 @@ import { afterLift, useOpens } from './opens.ts';
 import { useStill } from '../columns/kept.ts';
 import { useMeant } from '../columns/meant.ts';
 
-/** `spot`: it is bought or sold to own, never a long or a short. */
-const TITLE = (d: Draft, b: string, spot: boolean, name: (market: MarketId) => string): string => {
-  switch (d.do) {
-    case 'open':
-      return `${spot ? (d.side === 'long' ? 'Buy' : 'Sell') : d.side === 'long' ? 'Long' : 'Short'} ${b}`;
-    case 'ladder':
-      return `${d.side === 'long' ? 'Long' : 'Short'} ${b} with ${d.count} orders`;
-    case 'close':
-      return spot
-        ? `Sell ${d.share === '1' ? 'all' : d.share === '0.5' ? 'half' : 'part'} of your ${b}`
-        : d.share === '1'
-          ? `Close ${b}`
-          : d.share === '0.5'
-            ? `Close half of ${b}`
-            : `Close part of ${b}`;
-    case 'protect':
-      return guarded(d).does;
-    case 'cancel':
-      return d.orders === 'all' || d.orders.length > 1 ? 'Cancel the orders' : 'Cancel the order';
-    case 'change order':
-      return 'Change the order';
-    case 'flip':
-      return `Turn ${b} around`;
-    case 'close all':
-      return closesWhat(d, name);
-    case 'leverage':
-      return 'Change the leverage';
-    case 'margin':
-      return d.change === 'add' ? `Add margin to ${b}` : `Take margin out of ${b}`;
-    case 'top up':
-      return topUpTitle(d, b);
-    default:
-      return 'Send it';
-  }
-};
+const fact = (name: string, value: JSX.Element | string | null): JSX.Element | null =>
+  value === null ? null : (
+    <div className="fct">
+      <span>{name}</span>
+      <b>{value}</b>
+    </div>
+  );
 
 /** What has to be allowed first stands where the hold would stand. */
 function StepBar({ step }: { step: Step }): JSX.Element {
@@ -98,52 +78,24 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
       retired,
       step = retired ? undefined : first,
     } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read', 0, none ?? undefined);
-  useEffect(() => {
-    if (!market) return;
-    const off = [plug.book(market).watch(() => {}), plug.quote(market).watch(() => {})];
-    return () => off.forEach((f) => f());
-  }, [plug, market]);
+  useWatchBook(market);
   const go = (): void => {
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;
     sent.current = r.id;
     put('checking');
-    tellPressed(r.draft);
     navigator.vibrate?.(12);
-    const undo = undoOf(plug, r.draft),
-      since = Date.now();
-    plug
-      .send(
-        r,
-        leaving(() => put('sending')),
-      )
-      .then(
-        (out) => {
-          if (out.result === 'accepted') {
-            keepTyped(plug, said, out);
-            did(plug, { words: title, ...undoAfter(plug, r.draft, out, undo) });
-            if (market && r.draft.do === 'close') leave({ kind: 'weekend', market });
-          }
-          put('sent');
-          tellPressed(null);
-          afterLift(() => open({ k: 'done', draft: r.draft, out, words: r.words, since }, at));
-        },
-        () => {
-          put('sent');
-          tellPressed(null);
-          afterLift(() =>
-            open(
-              {
-                k: 'done',
-                draft: r.draft,
-                out: { result: 'unanswered', words: 'No answer yet. It may have gone out, so it isn’t sent again. Look at your orders.' },
-                words: r.words,
-                since,
-              },
-              at,
-            ),
-          );
-        },
-      );
+    sendReviewed(
+      plug,
+      r,
+      market,
+      said,
+      title,
+      () => put('sending'),
+      (out, words, d, since) => {
+        put('sent');
+        afterLift(() => open({ k: 'done', draft: d, out, words, since }, at));
+      },
+    );
   };
   const v = r?.preview,
     own = v ? marginRows(m, v) : null,
@@ -155,15 +107,8 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
     past = { stop: sinceAt(v, 'stop'), target: sinceAt(v, 'target') },
     ends = endsAt(v, (x) => priced(m, x)),
     cuts = useCuts(draft, v),
-    title = cuts ?? TITLE(draft, b, m?.kind === 'spot', (one) => baseOf(plug, one)),
+    title = cuts ?? draftTitle(draft, b, m?.kind === 'spot', (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || draft.do === 'close' || (draft.do === 'protect' && draft.stop === 'none');
-  const fact = (name: string, value: JSX.Element | string | null): JSX.Element | null =>
-    value === null ? null : (
-      <div className="fct">
-        <span>{name}</span>
-        <b>{value}</b>
-      </div>
-    );
   return (
     <div className="sure">
       <div className="s-head">
@@ -359,12 +304,6 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
       },
     );
   };
-  const fact = (name: string, value: string | JSX.Element): JSX.Element => (
-    <div className="fct">
-      <span>{name}</span>
-      <b>{value}</b>
-    </div>
-  );
   return (
     <div className="sure">
       <div className="s-head">
@@ -517,23 +456,7 @@ export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.El
           return;
         }
         put('sent');
-        const x = o.sale;
-        afterLift(() =>
-          open(
-            {
-              k: 'sold',
-              asset: x.asset,
-              amount: x.amount!,
-              price: x.price!,
-              gets: x.gets!,
-              fee: x.fee!,
-              left: x.left!,
-              dollars: x.dollars!.after,
-              at: o.at,
-            },
-            at,
-          ),
-        );
+        afterLift(() => open(soldPage(o), at));
       },
       () => {
         put('sent');
@@ -542,19 +465,13 @@ export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.El
     );
   };
   const s = r?.sale,
-    fact = (n: string, value: JSX.Element | string): JSX.Element => (
-      <div className="fct">
+    two = (n: string, x: string, z: string): JSX.Element => (
+      <div className="fct two">
         <span>{n}</span>
-        <b>{value}</b>
+        <small>{x}</small>
+        <b className={x === z ? 'same' : ''}>{z}</b>
       </div>
     );
-  const two = (n: string, x: string, z: string): JSX.Element => (
-    <div className="fct two">
-      <span>{n}</span>
-      <small>{x}</small>
-      <b className={x === z ? 'same' : ''}>{z}</b>
-    </div>
-  );
   return (
     <div className="sure">
       <div className="s-head">
