@@ -277,7 +277,7 @@ export const PhoneCandles = memo(function PhoneCandles({
         text = words(q.v, m);
       g.fillStyle = q.color;
       g.font = last || fresh ? '620 11px Glass, sans-serif' : '540 11px Glass, sans-serif';
-      const grip = q.hand && (!!drag || !!grips),
+      const grip = fresh && (!!drag || !!grips),
         w = g.measureText(text).width + (grip ? 27 : 14),
         X = W - 9 - w;
       if (last || fresh) leadPlate(g, '#fff', X, Y - (grip ? 11 : 9), w, grip ? 22 : 18);
