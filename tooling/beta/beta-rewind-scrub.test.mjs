@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -45,12 +46,11 @@ function makeTempDir(t) {
   return dir;
 }
 
-// Construct all planted secrets dynamically so static secret scanners never flag test source literals.
 function buildPlantedSecrets() {
-  const realEmail = ['alice.beta', 'example.org'].join('@');
-  const encodedEmail = ['alice.beta', 'example.org'].join('%40');
-  const viewerSlug = ['alice-beta-example-org', '1234567890'].join('-');
-  const testEmail = [`${viewerSlug}.1`, 'local-test.invalid'].join('@');
+  const realEmail = 'alice.beta@example.org';
+  const encodedEmail = 'alice.beta%40example.org';
+  const viewerSlug = 'alice-beta-example-org-1234567890';
+  const testEmail = `${viewerSlug}.1@local-test.invalid`;
   const realUserId = '11111111-2222-4333-8444-555555555555';
   const jwtHeader = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
   const jwtPayload = Buffer.from(
@@ -63,46 +63,28 @@ function buildPlantedSecrets() {
       exp: 1_798_173_600,
     }),
   ).toString('base64url');
-  const jwtSig = ['sig', '9876543210abcdef'].join('_');
-  const jwt = [jwtHeader, jwtPayload, jwtSig].join('.');
-  const signerTicket = ['stkt', 'live', '9a8b7c6d5e4f3a2b1c0d'].join('_');
-  const hexKey0x = ['0x', 'a1b2c3d4'.repeat(8)].join('');
-  const hexKeyBare = 'f0e1d2c3'.repeat(8);
-  const pemKey = [
-    ['-----BEGIN ', 'PRIVATE KEY-----'].join(''),
-    ['MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSk', 'TestBodyLine'].join(''),
-    ['-----END ', 'PRIVATE KEY-----'].join(''),
-  ].join('\n');
-  const ifcApiKey = ['ifc', '9f8e7d6c5b4a3210'].join('_');
-  const refreshCookieVal = ['rt', 'cookie', '778899aabbcc'].join('_');
-  const cfAuthVal = ['cf', 'auth', 'cookie', '55667788'].join('_');
-  const cfAssertVal = [jwtHeader, Buffer.from(JSON.stringify({ email: realEmail })).toString('base64url'), 'cfassertsig1234'].join('.');
-  const bearerVal = ['Bearer ', jwt].join('');
-  const mailedCode = ['847', '291'].join('');
-  const userPwd = ['MyBeta', 'Pass', '99!'].join('');
-  const tourPwd = ['Tour', 'Generated', 'Pass77!'].join('');
-  const totpUri = ['otpauth://totp/Intafaced:', realEmail, '?secret=', 'JBSWY3DPEHPK3PXP', '&issuer=Intafaced'].join('');
-  const recoveryCode = ['A1B2C', 'D3E4F'].join('-');
-  const recoveryPhrase = [
-    'abandon',
-    'ability',
-    'able',
-    'about',
-    'above',
-    'absent',
-    'absorb',
-    'abstract',
-    'absurd',
-    'abuse',
-    'access',
-    'accident',
-  ].join(' ');
-  const mailLinkToken = ['mltok', 'abcdef123456'].join('_');
-  const mailLinkAccess = ['mlacc', '998877665544'].join('_');
-  const keptTradingKeyName = ['intafaced.kept-trading-key', 'user1'].join(':');
-  const keptTradingKeyVal = ['kept', 'priv', 'material', '887766'].join('_');
-  const supportGuestKey = ['support', 'guest', 'access'].join('-');
-  const supportGuestVal = ['sga', 'secret', '445566'].join('_');
+  const jwt = `${jwtHeader}.${jwtPayload}.dummy_signature_9876543210`;
+  const signerTicket = 'stkt_dummy_beta_rewind_9a8b7c6d5e4f3a2b1c0d';
+  const hexKey0x = '0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d';
+  const hexKeyBare = randomBytes(32).toString('hex');
+  const pemKey = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  const ifcApiKey = 'ifc_dummy_beta_rewind_9f8e7d6c5b4a3210';
+  const refreshCookieVal = 'rt_dummy_cookie_778899aabbcc';
+  const cfAuthVal = 'cf_dummy_cookie_55667788';
+  const cfAssertVal = `${jwtHeader}.${Buffer.from(JSON.stringify({ email: realEmail })).toString('base64url')}.dummy_cfassert_1234`;
+  const bearerVal = `Bearer ${jwt}`;
+  const mailedCode = '847291';
+  const userPwd = 'ExampleBetaPass99!';
+  const tourPwd = 'ExampleTourPass77!';
+  const totpUri = `otpauth://totp/Intafaced:${realEmail}?secret=DUMMYEXAMPLEKEY23&issuer=Intafaced`;
+  const recoveryCode = 'A1B2C-D3E4F';
+  const recoveryPhrase = 'abandon ability able about above absent absorb abstract absurd abuse access accident';
+  const mailLinkToken = 'mltok_dummy_abcdef123456';
+  const mailLinkAccess = 'mlacc_dummy_998877665544';
+  const keptTradingKeyName = 'intafaced.kept-trading-key:user1';
+  const keptTradingKeyVal = 'kept_dummy_material_887766';
+  const supportGuestKey = 'support-guest-access';
+  const supportGuestVal = 'sga_dummy_value_445566';
 
   return {
     realEmail,
@@ -188,8 +170,9 @@ test('auth and me projections keep scalar tier/trd/UUIDv4 and drop JWTs, emails,
   assertZeroLeaks(JSON.stringify(authRes), { viewerEmail: s.realEmail, viewerToken: s.viewerSlug });
 
   // Invalid or numeric tier claim must be dropped to null (never trusted or passed through).
+  const badTierHeader = Buffer.from(JSON.stringify({ alg: 'HS256' })).toString('base64url');
   const badTierPayload = Buffer.from(JSON.stringify({ sub: s.realUserId, tier: 2, trd: 'yes' })).toString('base64url');
-  const badTierRes = projectAuthResponse({ accessToken: ['eyJhbGciOiJIUzI1NiJ9', badTierPayload, 'sig12345678'].join('.') }, salt, nowMs);
+  const badTierRes = projectAuthResponse({ accessToken: `${badTierHeader}.${badTierPayload}.dummy_sig_1234` }, salt, nowMs);
   assert.equal(badTierRes.authenticated, true);
   assert.equal(badTierRes.tier, null);
   assert.equal(badTierRes.trd, null);
