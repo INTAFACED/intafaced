@@ -94,7 +94,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
           </Pair>
         ) : null}
         {stop.reach ? (
-          <Pair name={STOP_SAYS.reach(priced(m, stop.reach.price))} t={tone(stop.reach.makes)}>
+          <Pair name={STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price))} t={tone(stop.reach.makes)}>
             {makes(stop.reach.makes)}
           </Pair>
         ) : null}

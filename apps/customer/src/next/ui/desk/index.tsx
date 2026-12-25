@@ -67,6 +67,7 @@ import './desk.css';
 import './commands.css';
 import './after/after.css';
 import './look/finish.css';
+import { missingSays } from '../../base/aside';
 import { dollars } from '../../base/dollars';
 import type { ProductProps, Room } from '../../base/house';
 import { chosenName } from '../../base/named';
@@ -144,6 +145,7 @@ function AccountBox() {
             <Pair name="Margin used">{cash(a.marginUsed)}</Pair>
             <Pair name="Open P&L">{cash(a.openProfit, true)}</Pair>
             {!a.unread?.includes('withdrawable') && <Pair name="Withdrawable">{cash(a.withdrawable)}</Pair>}
+            {missingSays({ before: a, after: a }, cash) && <p className="warn">{missingSays({ before: a, after: a }, cash)}</p>}
           </>
         )}
       </Buffered>

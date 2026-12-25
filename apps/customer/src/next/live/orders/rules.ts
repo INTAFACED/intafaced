@@ -53,6 +53,17 @@ type Open = Extract<Draft, { do: 'open' }>;
 type Close = Extract<Draft, { do: 'close' }>;
 type Protect = Extract<Draft, { do: 'protect' }>;
 
+/**
+ * What a stop makes where it may still fill at the farthest. A trade that the exchange closes by force before that price never gets there: then this is where
+ * it does so, and what goes with it is counted for the whole account (`atMost` in live/risk). Null: nothing is known about it.
+ */
+function reaches(side: 'buy' | 'sell', reach: string | null, makes: string | null, end: string | null): Pick<Preview, 'stopReach'> {
+  if (!reach) return {};
+  if (end !== null && stopPastLiquidation({ side, stop: reach, liquidation: end, reduceOnly: false }))
+    return { stopReach: { price: end, makes: null, forced: true } };
+  return makes ? { stopReach: { price: reach, makes } } : {};
+}
+
 /** How far past its price the exchange may still fill a stop, as our service sends it. Null: it doesn't say. */
 function reachOf(closes: 'buy' | 'sell', stop: string, { status, market }: Pick<Facts, 'status' | 'market'>): string | null {
   const [from, bps] = [dec(stop), status.closeSlippageBps];
@@ -605,7 +616,6 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     ifTarget: held ? decOrNull(targets?.whole ?? null) : own(atTarget),
     ...(unpaid && (unpaid.stop ?? unpaid.target) !== null ? { bare: unpaid } : {}),
     ...(held || rests ? { ownAt: { stop: exitAt('stop_loss'), target: exitAt('take_profit') } } : {}),
-    ...(reach && atReach ? { stopReach: { price: reach, makes: atReach } } : {}),
     ...(held && atStop ? { ownIfStop: own(atStop) } : {}),
     ...(held && atTarget ? { ownIfTarget: own(atTarget) } : {}),
     ...(targets?.rest ? { restIfTarget: str(targets.rest) } : {}),
@@ -634,6 +644,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
       problems: found,
       liquidation: { before: preview.liquidation.before, after: end },
       ...(none ? { noLiquidationAfter: true } : {}),
+      ...reaches(side, reach, atReach, end),
       // An order that waits for its price changes nothing on the position yet, and without one there is nothing to guard yet.
       exits: rests
         ? held && standsOn(held, f)
@@ -1273,7 +1284,7 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
       ifTarget: whole(target.makes),
       aheadIfStop: ahead(stop.makes),
       aheadIfTarget: ahead(target.makes),
-      ...(reach && makesThere ? { stopReach: { price: reach, makes: makesThere } } : {}),
+      ...reaches(position.side === 'long' ? 'buy' : 'sell', reach, makesThere, endOf(position)),
       ...(asked !== null && sum ? { fromEntry: str(sub(asked, dec(sum.carried)!)) } : {}),
       ...(sum?.parted ? { restIfStop: decOrNull(stop.makes), restIfTarget: decOrNull(target.makes) } : {}),
     },

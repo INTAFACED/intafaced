@@ -2,6 +2,7 @@
 import { timeWords } from './locale.ts';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, stopOf, targetOf, wholeAhead } from '../../base/exits.ts';
+import { missingSays } from '../../base/aside.ts';
 import { add, cmp, sub } from '../../base/dec.ts';
 import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
 import type { MoneyDraft, MoneyPreview, Where } from '../../plug/money.ts';
@@ -293,7 +294,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
                   </Fact>
                 ) : null}
                 {stop.reach ? (
-                  <Fact name={STOP_SAYS.reach(priced(m, stop.reach.price))}>
+                  <Fact name={STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price))}>
                     <span className={tone(stop.reach.makes)}>{makes(stop.reach.makes)}</span>
                   </Fact>
                 ) : null}
@@ -341,6 +342,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
                     ([, , z]) => m?.kind !== 'spot' || z !== null,
                   )}
                 />
+                {missingSays(v, cash) ? <Words warn>{missingSays(v, cash)}</Words> : null}
               </>
             )}
             {m?.kind === 'spot' ? (

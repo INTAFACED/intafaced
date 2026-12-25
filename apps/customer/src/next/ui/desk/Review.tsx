@@ -37,6 +37,7 @@ import { Exposure } from './parts/Exposure';
 import { recordOf } from './parts/Shared';
 import { toldOf, type Told } from './told';
 import { Field, Leverage } from './look';
+import { missingSays } from '../../base/aside';
 import { add, cmp, mul, sub, toPixel } from '../../base/dec';
 import { dollars, noLess } from '../../base/dollars';
 import { asMeant, stopPrice, valid } from './parts/plan';
@@ -447,7 +448,7 @@ function Confirm({
               </Pair>
             )}
             {reach && (
-              <Pair name={STOP_SAYS.reach(price(reach.price))}>
+              <Pair name={STOP_SAYS.reach(reach, price(reach.price))}>
                 <span className={tone(reach.makes)}>{makes(reach.makes)}</span>
               </Pair>
             )}
@@ -541,6 +542,7 @@ function Confirm({
         )}
         {d.do === 'leverage' && <Pair name="Margin change">{cash(v.margin, true)}</Pair>}
       </div>
+      {missingSays(v, cash) && <p className="warn">{missingSays(v, cash)}</p>}
       {market && <Exposure id={market} draft={d} preview={v} busy={busy} />}
       <details>
         <summary>Order details</summary>
