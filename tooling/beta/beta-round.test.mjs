@@ -663,9 +663,17 @@ test('until the launch a version is ready once its short walks and fast checks p
 // Catches: a renamed job, after which the beta would wait for a name that never comes, and a short walk that can't end red.
 test('the jobs the beta waits for exist, and the short walk runs on main on the build the beta takes', () => {
   const read = (file) => parse(fs.readFileSync(new URL(`../../.github/workflows/${file}`, import.meta.url), 'utf8')).jobs;
-  const { build, fronts, short, 'try-short': tryShort, journeys } = read('real-app-journeys.yml');
+  const { build, fronts, short, 'try-short': tryShort, 'short-proof': proof, journeys } = read('real-app-journeys.yml');
   const walks = short.strategy.matrix.walk.map(({ on }) => short.name.replace('${{ matrix.walk.on }}', on));
-  assert.ok(walks.includes(host.SHORT_WALK));
+  // Only the job downstream of both runners may report the name the beta requires.
+  assert.equal(proof.name, host.SHORT_WALK);
+  assert.ok(!walks.includes(host.SHORT_WALK));
+  assert.deepEqual(proof.needs, ['short', 'try-short']);
+  assert.ok([proof, ...proof.steps].every((s) => s['continue-on-error'] === undefined));
+  assert.match(
+    proof.steps[0].run,
+    /github\.ref == 'refs\/heads\/main' && needs\.short\.result \|\| needs\.try-short\.result .* = success$/,
+  );
   assert.ok(
     walks.every((name) => name.startsWith('Short walk (')),
     'one with another name would hold nothing back',

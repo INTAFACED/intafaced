@@ -332,7 +332,7 @@ jobs:
       fail-fast: false
       matrix:
         walk:
-          - { on: the new front, file: next-front-venue.pw.mjs, select: --grep-invert }
+          - { on: sign-in and trading, file: next-front-venue.pw.mjs, select: --grep-invert }
           - { on: lost reply and recovery, file: next-front-venue.pw.mjs, select: --grep }
     env: &short-env
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
@@ -416,6 +416,16 @@ jobs:
     strategy: *short-strategy
     env: *short-env
     steps: *short-steps
+
+  # The beta requires this exact name. Even a partial list of jobs cannot show it green before both walks pass.
+  short-proof:
+    name: Short walk (the new front)
+    needs: [short, try-short]
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.try-short.result != 'skipped') }}
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - run: test "${{ github.ref == 'refs/heads/main' && needs.short.result || needs.try-short.result }}" = success
 
   journeys:
     name: Journeys (shard ${{ matrix.shard }} of ${{ needs.plan.outputs.count }})
