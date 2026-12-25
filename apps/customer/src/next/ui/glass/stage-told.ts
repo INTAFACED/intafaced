@@ -7,7 +7,7 @@ import { coverAll, coverOf, openPart } from '../../base/cover.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import { dateWords } from '../columns/locale.ts';
 import { abs, add, cmp, div, isDec, mul, neg, round, sub } from '../../base/dec.ts';
-import { countedIn } from '../../base/total.ts';
+import { accountAmount, countedIn } from '../../base/total.ts';
 import { forced, ifMoved } from '../../base/if-moved.ts';
 import { madeBy } from '../../base/made.ts';
 import { isOld } from '../../base/old.ts';
@@ -387,13 +387,16 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   }
   const drawn = seenOf(plug).account.read(),
     day = known(plug.change('1D', 'place').read()),
-    last = drawn.is === 'old' ? drawn.value.everything : undefined;
+    last = drawn.is === 'old' ? drawn.value.everything : undefined,
+    equity = accountAmount(account, 'equity');
   return say(
     account.everything
       ? `You have ${usd(account.everything, false)}`
       : drawn.is === 'old' && last
         ? `${hadWords(drawn.at)}: ${usd(last, false)}`
-        : `You have ${usd(account.equity, false)} in trading. The rest isn’t known now`,
+        : equity === null
+          ? 'What lies in trading isn’t known now'
+          : `You have ${usd(equity, false)} in trading. The rest isn’t known now`,
     [
       ...places.map((p) => says(`${p.name}${p.aside ? NOT_COUNTED : ''}`, p.read === 'unknown' ? NOT_READ : usd(p.value, false))),
       ...(day ? [gain('Your trading account, in 24 hours', madeBy(day))] : []),
@@ -574,7 +577,7 @@ function lists(plug: Plug, t: string): Asked | null {
   if (/\bleverage\b/.test(t) && !/\b(change|set|can|max\w*|most)\b/.test(t)) {
     const no = noTrades(plug) ?? (open.length ? null : notSure('trades', plug.positions));
     if (no) return no;
-    const held = known(plug.account.read())?.equity ?? null,
+    const held = accountAmount(known(plug.account.read()), 'equity'),
       v = tot(open.map((p) => p.value));
     return say(
       open.length
