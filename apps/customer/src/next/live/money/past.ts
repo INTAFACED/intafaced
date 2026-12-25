@@ -89,17 +89,35 @@ export function worthAt(leg: Pick<Leg, 'asset' | 'amount'>, at: Time, price: Pas
   return each === null ? null : times(leg.amount, each);
 }
 
-/** The futures result between any two moments, from several of the exchange's records. A finer one wins where both have a moment. */
-export function madeOf(records: readonly (readonly { readonly at: string; readonly value: Dec }[])[]): Made[] {
-  const by = new Map<Time, Scaled>();
-  for (const one of records) {
-    const last = dec(one.at(-1)?.value);
-    if (last === null) continue;
-    for (const { at, value } of one) {
+/** What trading had made at each moment, counted from the beginning of the record. */
+type Line = readonly { readonly at: string; readonly value: Dec }[];
+/**
+ * The futures result between any two moments, from several of the exchange's records. A finer one wins where both have a moment.
+ *
+ * Every record counts from a beginning of its own and ends when it was read, up to a minute apart, and the open trades go on in between. Laid end on
+ * end, a day of last month was worth something else after every read. So each is laid on `whole`, the one that `drift` counts from, by the last
+ * moment that both hold. `ahead`: for one that shares none, what was made between its end and the end of `whole`.
+ */
+export function madeOf(records: readonly Line[], whole: Line = records[0] ?? [], ahead: (record: number) => Scaled = () => ZERO): Made[] {
+  const end = dec(whole.at(-1)?.value);
+  if (end === null) return [];
+  const laid = new Map<Time, Scaled>();
+  const lay = (line: Line, by: Scaled) => {
+    for (const { at, value } of line) {
       const then = dec(value);
-      if (then !== null) by.set(Date.parse(at), sub(last, then));
+      if (then !== null) laid.set(Date.parse(at), add(then, by));
     }
-  }
+  };
+  lay(whole, ZERO);
+  const by = new Map<Time, Scaled>();
+  records.forEach((line, i) => {
+    const last = dec(line.at(-1)?.value);
+    if (last === null) return;
+    const both = line === whole ? undefined : line.findLast((one) => laid.has(Date.parse(one.at)) && dec(one.value) !== null);
+    if (both) lay(line, sub(laid.get(Date.parse(both.at))!, dec(both.value)!));
+    else if (line !== whole) lay(line, sub(sub(end, ahead(i)), last));
+    for (const { at, value } of line) if (dec(value) !== null) by.set(Date.parse(at), sub(end, laid.get(Date.parse(at))!));
+  });
   return [...by].map(([at, until]) => ({ at, until })).sort((a, b) => a.at - b.at);
 }
 
@@ -467,7 +485,7 @@ export const touches = (one: Moved, only: readonly Leg['where'][]): boolean =>
     : [...one.legs, ...(one.fee ? [one.fee] : [])].some((leg) => only.includes(leg.where));
 
 /** What every move since then put into the dollars of the trading account. */
-const listedSince = perObject((moved: readonly Moved[]) =>
+export const listedSince = perObject((moved: readonly Moved[]) =>
   perKey((from) => {
     const own = moved.flatMap((one) => (one.at > Number(from) ? one.legs : []));
     return sumOf(own.filter((leg) => leg.where === 'trading' && isDollar(leg.asset)).map((leg) => leg.amount));

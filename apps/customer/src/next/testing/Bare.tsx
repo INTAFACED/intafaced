@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { signOut } from '../../features/session/page-session';
 import { clockTime } from '../../shared/time';
+import { madeBy } from '../base/made';
 import type { Dec, Draft, Exit, Known, Lasts, Live, Order, Outcome, Plug, Position, Preview, Reviewed, Side, Size } from '../plug';
 import type { MarketsPart } from '../plug/markets';
 import type { Money } from '../plug/money';
@@ -551,6 +552,7 @@ function answerWords(outcome: Outcome): string {
 
 function AccountLine({ plug }: { plug: Plug }) {
   const account = useLive(plug.account);
+  const day = useLive(plug.change('1D', 'place'));
   return (
     <section aria-label="Account">
       <h2>Trading account</h2>
@@ -560,7 +562,7 @@ function AccountLine({ plug }: { plug: Plug }) {
             Equity <b data-bare="equity">{one.equity}</b>, free <span data-bare="free">{one.free}</span>, can leave{' '}
             <span data-bare="withdrawable">{one.unread?.includes('withdrawable') ? 'not known' : one.withdrawable}</span>, margin{' '}
             {one.marginUsed}, open profit {one.openProfit}, last 24 hours{' '}
-            <span data-bare="today">{one.today ? `${one.today.change} (${orUnknown(one.today.share)})` : 'not known'}</span>
+            <span data-bare="today">{'value' in day ? madeBy(day.value) : 'not known'}</span>
           </p>
         )}
       </Shown>

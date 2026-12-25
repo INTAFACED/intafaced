@@ -433,8 +433,7 @@ const seenAccount = remembered('account', money.drawnAccount, {
     now.everything === undefined && last.everything !== undefined && get(money.have).is === 'loading'
       ? { ...now, everything: last.everything }
       : null,
-  // what it did "today" is only true today
-  keep: (now) => (now.everything === undefined ? null : { ...now, today: null }),
+  keep: (now) => (now.everything === undefined ? null : now),
 });
 const seen: Plug['seen'] = { account: seenAccount, holdings: remembered('holdings', then.holdings, { stays: true }) };
 const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything')));

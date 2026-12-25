@@ -48,7 +48,8 @@ const plugWith = (value: string | null, quote: Partial<Quote>): Plug =>
     positions: live([]),
     orders: live([]),
     trades: live([]),
-    account: live(partial<Account>({ equity: '100', free: '100', today: null })),
+    account: live(partial<Account>({ equity: '100', free: '100' })),
+    change: () => ({ read: () => ({ is: 'loading' }), watch: () => () => undefined }),
     holdings: live([
       partial<Holding>({ asset: 'BTC', name: 'Bitcoin', where: 'wallet', amount: '0.00000012', price: null, value, day: null }),
     ]),

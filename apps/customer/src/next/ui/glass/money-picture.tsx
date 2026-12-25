@@ -302,7 +302,7 @@ const HELD: Partial<Record<Place['stuck'][number]['why'], string>> = { positions
 function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: string }): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
-    today = useMadeInADay('place'),
+    today = useMadeInADay('place', p?.value),
     coins = useLying(plug, 'trading').filter((x) => x.asset !== 'USDC'),
     lies = p?.stuck.find((s) => s.why === 'coins'),
     held = (p?.stuck ?? []).filter((s) => s.why !== 'coins' && Math.abs(toPixel(s.amount)) >= CENT),
