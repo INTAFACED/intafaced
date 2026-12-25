@@ -2127,10 +2127,6 @@
   .money .people .title {
     height: 32px;
   }
-  /* two lines of people, and the way to all of them */
-  .money .p-one:nth-child(n + 4):not(:last-child) {
-    display: none;
-  }
   .money .p-one {
     height: 36px;
   }
@@ -2139,6 +2135,12 @@
   }
   .money .hand:has(.m-waits) .m-hand {
     flex: 1;
+  }
+}
+/* Two lines of people, and the way to all of them. */
+@media (max-height: 940px) {
+  .money .p-one:nth-child(n + 4):not(:last-child) {
+    display: none;
   }
 }
 /* Not even one line of people has room. Its frame stays whole, because a road ends there. */
