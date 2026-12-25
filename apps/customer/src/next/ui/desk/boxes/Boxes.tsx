@@ -6,6 +6,7 @@ import {
   Component,
   createContext,
   memo,
+  startTransition,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -108,6 +109,11 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
       room: () => {},
       second: (on) => make(new Store(kinds, kept, undefined, top, { desks: store.read().desks, on })),
     });
+    const room = typeof window !== 'undefined' ? roomOf(window) : null;
+    const initialArea =
+      room && room.w > 8 && room.h > 62
+        ? { w: Math.max(300, Math.round(room.w - 8)), h: Math.max(200, Math.round(room.h - 62)) }
+        : undefined;
     return make(
       new Store(
         kinds,
@@ -116,6 +122,7 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
         top,
         undefined,
         initialOn.current,
+        initialArea,
       ),
     );
   }, [p]);
@@ -277,6 +284,17 @@ const Content = memo(function Content({
     full = useSome((n) => n.full === at);
   const seen = useRef(shown);
   if (shown) seen.current = true;
+  // Secondary (beside) charts mount one animation frame after the primary desk so Frame 1 stays lean and responsive,
+  // while rendering a matching `.panel` shell immediately for layout measurement and zero shift.
+  const defer = box.kind === 'chart' && box.link !== 1;
+  const [hydrated, hydrate] = useState(!defer);
+  const ready = !defer || hydrated;
+  useEffect(() => {
+    if (ready || !shown) return;
+    const win = hand.slots.get(id)?.ownerDocument.defaultView ?? window;
+    const raf = win.requestAnimationFrame(() => startTransition(() => hydrate(true)));
+    return () => win.cancelAnimationFrame(raf);
+  }, [ready, shown, hand, id]);
   const tabs = g && g.tabs.length > 1;
   const frame = useMemo(
     () => ({
@@ -316,17 +334,23 @@ const Content = memo(function Content({
       <FrameContext.Provider value={frame}>
         <Shell.Provider value={here}>
           <Guard name={name} close={() => store.close([id], name)}>
-            <View
-              id={id}
-              market={market}
-              show={go}
-              w={rect.w}
-              h={Math.max(0, rect.h - 33)}
-              chosen={box.chosen ?? part.first}
-              choose={(next) => store.set1(at, { chosen: next }, 'Setting', 'choose:' + id)}
-            />
-            {box.kind === 'chart' && shown && (
-              <PreviewCanvas id={id} current={market} chosen={box.chosen as Partial<ChartChoice> | undefined} />
+            {ready ? (
+              <>
+                <View
+                  id={id}
+                  market={market}
+                  show={go}
+                  w={rect.w}
+                  h={Math.max(0, rect.h - 33)}
+                  chosen={box.chosen ?? part.first}
+                  choose={(next) => store.set1(at, { chosen: next }, 'Setting', 'choose:' + id)}
+                />
+                {box.kind === 'chart' && shown && (
+                  <PreviewCanvas id={id} current={market} chosen={box.chosen as Partial<ChartChoice> | undefined} />
+                )}
+              </>
+            ) : (
+              <section className="chart panel" data-market={market} />
             )}
           </Guard>
         </Shell.Provider>
@@ -474,7 +498,7 @@ export function Desk() {
     { market } = useShell();
   const ref = useRef<HTMLElement>(null),
     layer = useRef<HTMLDivElement>(null),
-    { w, h } = useBox(ref);
+    { w, h } = useBox(ref, now.area);
   const hosts = useRef(new Map<string, HTMLElement>()),
     settled = useRef('');
   const [sizes, size] = useState<Record<Id, { w: number; h: number }>>({});

@@ -50,6 +50,7 @@ function pack(dots: readonly Dot[], w: number, h: number) {
   }
   const marks = [1, 2, 4, 8].filter((t) => t < top * 0.94).map(Y);
   for (let n = 0; n < 130; n++) {
+    let hadOverlap = false;
     for (let i = 0; i < all.length; i++)
       for (let j = i + 1; j < all.length; j++) {
         const p = all[i]!,
@@ -59,6 +60,7 @@ function pack(dots: readonly Dot[], w: number, h: number) {
           need = p.r + q.r + 1.6,
           near = dx * dx + dy * dy;
         if (near >= need * need) continue;
+        hadOverlap = true;
         const len = Math.sqrt(near) || 0.01,
           k = (need - len) / len / 2,
           heavy = q.r / (p.r + q.r);
@@ -68,13 +70,18 @@ function pack(dots: readonly Dot[], w: number, h: number) {
         q.y += dy * k * (1 - heavy) * 2;
       }
     const pull = n < 110 ? 0.05 : 0;
+    let clamped = false;
     for (const p of all) {
+      const ox = p.x,
+        oy = p.y;
       p.x += (p.tx - p.x) * pull;
       p.y = Math.max(HEAD + p.r, Math.min(base - p.r - 1, p.y + (p.ty - p.y) * pull));
       p.x = Math.max(SIDE + p.r, Math.min(w - SIDE - p.r, p.x));
       const l = p.x < 108 + p.r ? marks.find((v) => p.y + p.r > v - 17 && p.y - p.r < v + 1) : undefined;
       if (l !== undefined) p.y = l + 2 + p.r;
+      if (p.x !== ox || p.y !== oy) clamped = true;
     }
+    if (pull === 0 && !hadOverlap && !clamped) break;
   }
   const levels = [1, 2, 4, 8].filter((t) => t < top * 0.94).map((t) => ({ t, y: Y(t) })),
     ticks = [0.01, 0.03, 0.1, 0.3].filter((v) => v < far * 0.97),

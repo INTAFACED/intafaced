@@ -8,26 +8,50 @@ import { Sign, priced, useMarket, usePlug } from '../columns/kit.tsx';
 import { useAt } from '../columns/times.tsx';
 import type { TradeThen } from './would.ts';
 
+const fitsCallbacks = new WeakMap<Element, () => void>();
+let sharedFitsObserver: ResizeObserver | null = null;
+function watchFits(el: Element, cb: () => void): () => void {
+  if (!sharedFitsObserver) {
+    sharedFitsObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) fitsCallbacks.get(entry.target)?.();
+    });
+  }
+  fitsCallbacks.set(el, cb);
+  sharedFitsObserver.observe(el);
+  return () => {
+    fitsCallbacks.delete(el);
+    sharedFitsObserver?.unobserve(el);
+  };
+}
+
 /**
  * Words with a short form for where the whole ones have no room: a name cut in the middle says neither. The place has a width of its own (`flex: 1`),
  * and the whole words stay in it unseen, so that they are measured, and read out, all the same.
  */
 export function Fits({ of, short }: { of: string; short: string }): JSX.Element {
   const box = useRef<HTMLSpanElement>(null),
+    same = of === short,
     [tight, put] = useState(false);
   useLayoutEffect(() => {
-    const el = box.current!,
-      read = (): void => put((el.firstElementChild as HTMLElement).offsetWidth > el.clientWidth);
+    if (same) {
+      put(false);
+      return;
+    }
+    const el = box.current!;
+    const child = el.firstElementChild as HTMLElement;
+    const read = (): void => put(child.offsetWidth > el.clientWidth);
     read();
-    const o = new ResizeObserver(read);
-    o.observe(el);
-    o.observe(el.firstElementChild!);
-    return () => o.disconnect();
-  }, []);
+    const stopBox = watchFits(el, read);
+    const stopChild = watchFits(child, read);
+    return () => {
+      stopBox();
+      stopChild();
+    };
+  }, [same]);
   return (
-    <span className={`fits${tight ? ' tight' : ''}`} ref={box} title={tight ? of : undefined}>
+    <span className={`fits${!same && tight ? ' tight' : ''}`} ref={box} title={!same && tight ? of : undefined}>
       <span>{of}</span>
-      {tight ? <span aria-hidden>{short}</span> : null}
+      {!same && tight ? <span aria-hidden>{short}</span> : null}
     </span>
   );
 }

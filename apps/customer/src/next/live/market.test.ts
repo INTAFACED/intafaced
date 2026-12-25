@@ -101,4 +101,64 @@ describe('a chart whose candles did not come', () => {
     expect(asked.some((url) => url.includes('FRONT-PERP') && url.includes('candles'))).toBe(true);
     for (const end of [...small, front]) end();
   });
+
+  // Catches: leaving Desk leaving inFront() pinned to BTC-PERP forever so Home quotes keep polling Desk-only best/tape channels.
+  it('clears inFront after the last front book/prints watcher leaves, while bridging brief handovers and ignoring beside watchers', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-25T00:30:00Z') });
+    vi.stubGlobal('fetch', () => new Promise(() => undefined));
+    vi.resetModules();
+    const { book, inFront } = await import('./market');
+
+    // Beside watcher (e.g. Door warm-up or side chart) never takes front.
+    const stopBeside = book('ETH-PERP', undefined, true).watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(inFront()).toBeNull();
+
+    // Primary Desk book watcher takes front.
+    const stopFront = book('BTC-PERP').watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(inFront()).toBe('BTC-PERP');
+
+    // Brief handover (< 400ms) keeps front pinned.
+    stopFront();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(inFront()).toBe('BTC-PERP');
+    const stopAgain = book('BTC-PERP').watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(inFront()).toBe('BTC-PERP');
+
+    // Leaving Desk completely clears front after 400ms even if a beside watcher still exists.
+    stopAgain();
+    await vi.advanceTimersByTimeAsync(450);
+    expect(inFront()).toBeNull();
+    stopBeside();
+  });
+
+  // Catches: StrictMode immediate watch()->unwatch() leaving the pre-watch microtask to cancel cleanup,
+  // or an overlapping secondary front watcher leaving the departed market pinned.
+  it('clears front after synchronous watch/unwatch and restores the remaining active front market on overlap', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-25T00:30:00Z') });
+    vi.stubGlobal('fetch', () => new Promise(() => undefined));
+    vi.resetModules();
+    const { book, inFront } = await import('./market');
+
+    book('BTC-PERP').watch(() => undefined)();
+    await vi.advanceTimersByTimeAsync(450);
+    expect(inFront()).toBeNull();
+
+    const stopBtc = book('BTC-PERP').watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(inFront()).toBe('BTC-PERP');
+
+    const stopEth = book('ETH-PERP').watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(inFront()).toBe('ETH-PERP');
+
+    stopEth();
+    expect(inFront()).toBe('BTC-PERP');
+
+    stopBtc();
+    await vi.advanceTimersByTimeAsync(450);
+    expect(inFront()).toBeNull();
+  });
 });
