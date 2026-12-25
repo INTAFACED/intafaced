@@ -560,6 +560,11 @@ jobs:
           files=$(jq -r --argjson n "$SHARD" '.[$n - 1]' <<<"$SHARDS")
           bash tooling/ci/journey-shard.sh shard "$files"
 
+      - name: Check transitions with the permission reply held
+        if: success() || failure()
+        working-directory: apps/customer
+        run: node_modules/.bin/vitest run src/next/live/orders/orders.test.ts
+
       - name: No Content-Security-Policy violation (the production policy)
         if: (success() || failure()) && steps.shard.outputs.stack == 'shared'
         run: node tooling/scripts/local-test-stack.mjs csp-report --fail
