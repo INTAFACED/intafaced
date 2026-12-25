@@ -2,14 +2,14 @@
   "_generated": "pnpm --filter @intafaced/svc-protocol contracts:build — do not edit by hand",
   "contractName": "DeployerReputation",
   "sourceName": "trust/DeployerReputation.sol",
-  "suite": "vaults",
+  "suite": "trust",
   "solcVersion": "0.8.28",
   "evmVersion": "paris",
   "optimizer": {
     "enabled": true,
     "runs": 200
   },
-  "sourceHash": "0xf41d38cb45c9b0b61c4aba38a02a276f3821cef946a621d4bbe932fab06ab358",
+  "sourceHash": "0xd21c039b8051cd5898ef87d513f83dc661f359bc6b432a1b937db78754dc3c88",
   "abi": [
     {
       "inputs": [],

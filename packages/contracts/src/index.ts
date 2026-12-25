@@ -60,7 +60,6 @@ export * from './protocol-networks.js';
 export * from './protocol-representation.js';
 export * from './protocol-swap.js';
 export * from './protocol-portfolio.js';
-export * from './protocol-address-book.js';
 export * from './protocol-sessions.js';
 export * from './protocol-escrow.js';
 export * from './protocol-venue-wallet.js';

@@ -1,21 +1,5 @@
 import { defineProcedure, NO_INPUT, type RefusalStatus, type Refusals } from './procedure.js';
 import {
-  protocolAddressBookAddContactInputSchema,
-  protocolAddressBookCreateGroupInputSchema,
-  protocolAddressBookGroupInputSchema,
-  protocolAddressBookListInputSchema,
-  protocolAddressBookListOutputSchema,
-  protocolAddressBookRemoveContactInputSchema,
-  protocolAddressBookRemovedOutputSchema,
-  protocolAddressBookRemoveGroupInputSchema,
-  protocolContactSchema,
-  protocolWalletGroupSchema,
-  protocolWalletSessionChallengeInputSchema,
-  protocolWalletSessionChallengeOutputSchema,
-  protocolWalletSessionOpenInputSchema,
-  protocolWalletSessionOpenOutputSchema,
-} from './protocol-address-book.js';
-import {
   protocolEmbeddedWalletBackedUpOutputSchema,
   protocolEmbeddedWalletCreateInputSchema,
   protocolEmbeddedWalletOutcomeInputSchema,
@@ -53,7 +37,6 @@ const base = { service: 'svc-protocol', module: 'protocol', transport: 'trpc' } 
 const serviceBase = { service: 'svc-protocol', transport: 'trpc' } as const;
 const SIGNATURE_PREPARE_SERVICES = { caller: 'service', callers: ['svc-trade'] } as const;
 
-const JURISDICTION = { caller: 'jurisdiction', module: 'protocol', plane: 'protocol' } as const;
 const SIGNED_IN = { caller: 'scope', scope: 'protocol:read', module: 'protocol', plane: 'protocol' } as const;
 const PERSON = { ...SIGNED_IN, person: true } as const;
 
@@ -68,156 +51,6 @@ const PAID_SIGNATURES = join(
 );
 const ID = '00000000-0000-4000-8000-000000000001';
 const SIGNATURE = `0x${'ab'.repeat(65)}`;
-const SESSION = 'TEST-session';
-
-const SESSION_UNSET = refuse('PRECONDITION_FAILED', 'protocol.wallet_session_unset');
-const BOOK_SESSION = join(SESSION_UNSET, refuse('UNAUTHORIZED', 'protocol.wallet_session_invalid'));
-
-export const PROTOCOL_WALLET_SESSION_CHALLENGE = defineProcedure({
-  ...base,
-  name: 'protocol.walletSession.challenge',
-  kind: 'mutation',
-  path: 'walletSession.challenge',
-  access: JURISDICTION,
-  refusals: join(SESSION_UNSET, refuse('BAD_REQUEST', 'protocol.wallet_session_origin_unlisted')),
-  input: protocolWalletSessionChallengeInputSchema,
-  output: protocolWalletSessionChallengeOutputSchema,
-  samples: [
-    { verdict: 'accept', input: { address: ADDRESS, origin: 'https://example.com' } },
-    { verdict: 'refuse', input: { address: '0x12', origin: 'https://example.com' } },
-    { verdict: 'refuse', input: { address: ADDRESS } },
-  ],
-});
-
-export const PROTOCOL_WALLET_SESSION_OPEN = defineProcedure({
-  ...base,
-  name: 'protocol.walletSession.open',
-  kind: 'mutation',
-  path: 'walletSession.open',
-  access: JURISDICTION,
-  refusals: join(
-    SESSION_UNSET,
-    refuse('UNAUTHORIZED', 'protocol.wallet_challenge_invalid'),
-    refuse('FORBIDDEN', 'protocol.wallet_signature_not_owner'),
-  ),
-  input: protocolWalletSessionOpenInputSchema,
-  output: protocolWalletSessionOpenOutputSchema,
-  samples: [
-    { verdict: 'accept', input: { challenge: 'TEST-challenge', signature: SIGNATURE } },
-    { verdict: 'refuse', input: { challenge: 'TEST-challenge', signature: '0xab' } },
-    { verdict: 'refuse', input: { signature: SIGNATURE } },
-  ],
-});
-
-export const PROTOCOL_ADDRESS_BOOK_LIST = defineProcedure({
-  ...base,
-  name: 'protocol.addressBook.list',
-  kind: 'mutation',
-  path: 'addressBook.list',
-  access: JURISDICTION,
-  refusals: BOOK_SESSION,
-  input: protocolAddressBookListInputSchema,
-  output: protocolAddressBookListOutputSchema,
-  samples: [
-    { verdict: 'accept', input: { session: SESSION } },
-    { verdict: 'refuse', input: {} },
-    { verdict: 'refuse', input: { session: '' } },
-  ],
-});
-
-export const PROTOCOL_ADDRESS_BOOK_ADD_CONTACT = defineProcedure({
-  ...base,
-  name: 'protocol.addressBook.addContact',
-  kind: 'mutation',
-  path: 'addressBook.addContact',
-  access: JURISDICTION,
-  refusals: join(
-    BOOK_SESSION,
-    refuse('PRECONDITION_FAILED', 'protocol.address_book_max_contacts_unset'),
-    refuse('CONFLICT', 'protocol.address_book_full', 'protocol.contact_duplicate'),
-    refuse('BAD_REQUEST', 'protocol.contact_label_invalid', 'protocol.contact_address_invalid', 'protocol.contact_self'),
-  ),
-  input: protocolAddressBookAddContactInputSchema,
-  output: protocolContactSchema,
-  samples: [
-    { verdict: 'accept', input: { session: SESSION, label: 'TEST', address: ADDRESS } },
-    { verdict: 'accept', input: { session: SESSION, label: 'TEST', address: 'not-an-address' } },
-    { verdict: 'refuse', input: { session: SESSION, label: 7, address: ADDRESS } },
-    { verdict: 'refuse', input: { label: 'TEST', address: ADDRESS } },
-  ],
-});
-
-export const PROTOCOL_ADDRESS_BOOK_REMOVE_CONTACT = defineProcedure({
-  ...base,
-  name: 'protocol.addressBook.removeContact',
-  kind: 'mutation',
-  path: 'addressBook.removeContact',
-  access: JURISDICTION,
-  refusals: join(BOOK_SESSION, refuse('NOT_FOUND', 'protocol.contact_not_found')),
-  input: protocolAddressBookRemoveContactInputSchema,
-  output: protocolAddressBookRemovedOutputSchema,
-  samples: [
-    { verdict: 'accept', input: { session: SESSION, id: ID } },
-    { verdict: 'refuse', input: { session: SESSION, id: 'x' } },
-  ],
-});
-
-export const PROTOCOL_ADDRESS_BOOK_CREATE_GROUP = defineProcedure({
-  ...base,
-  name: 'protocol.addressBook.createGroup',
-  kind: 'mutation',
-  path: 'addressBook.createGroup',
-  access: JURISDICTION,
-  refusals: join(
-    BOOK_SESSION,
-    refuse('PRECONDITION_FAILED', 'protocol.wallet_groups_max_unset'),
-    refuse('CONFLICT', 'protocol.wallet_groups_full', 'protocol.group_name_duplicate'),
-    refuse(
-      'BAD_REQUEST',
-      'protocol.group_name_invalid',
-      'protocol.group_members_empty',
-      'protocol.group_member_unknown',
-      'protocol.contact_address_invalid',
-    ),
-  ),
-  input: protocolAddressBookCreateGroupInputSchema,
-  output: protocolWalletGroupSchema,
-  samples: [
-    { verdict: 'accept', input: { session: SESSION, name: 'TEST', members: [ADDRESS] } },
-    { verdict: 'accept', input: { session: SESSION, name: 'TEST', members: [] } },
-    { verdict: 'refuse', input: { session: SESSION, name: 'TEST', members: ADDRESS } },
-  ],
-});
-
-export const PROTOCOL_ADDRESS_BOOK_GROUP = defineProcedure({
-  ...base,
-  name: 'protocol.addressBook.group',
-  kind: 'mutation',
-  path: 'addressBook.group',
-  access: JURISDICTION,
-  refusals: join(BOOK_SESSION, refuse('NOT_FOUND', 'protocol.group_not_found')),
-  input: protocolAddressBookGroupInputSchema,
-  output: protocolWalletGroupSchema,
-  samples: [
-    { verdict: 'accept', input: { session: SESSION, id: ID } },
-    { verdict: 'refuse', input: { session: SESSION } },
-  ],
-});
-
-export const PROTOCOL_ADDRESS_BOOK_REMOVE_GROUP = defineProcedure({
-  ...base,
-  name: 'protocol.addressBook.removeGroup',
-  kind: 'mutation',
-  path: 'addressBook.removeGroup',
-  access: JURISDICTION,
-  refusals: join(BOOK_SESSION, refuse('NOT_FOUND', 'protocol.group_not_found')),
-  input: protocolAddressBookRemoveGroupInputSchema,
-  output: protocolAddressBookRemovedOutputSchema,
-  samples: [
-    { verdict: 'accept', input: { session: SESSION, id: ID } },
-    { verdict: 'refuse', input: { session: SESSION, id: 'x' } },
-  ],
-});
 
 const VENUE_SANCTIONS = join(
   refuse('PRECONDITION_FAILED', 'protocol.wallet_sanctions_unset'),
@@ -465,15 +298,6 @@ export const PROTOCOL_TEST_GIFT_STATUS = defineProcedure({
 });
 
 export const PROTOCOL_WALLET_PROCEDURES = [
-  PROTOCOL_WALLET_SESSION_CHALLENGE,
-  PROTOCOL_WALLET_SESSION_OPEN,
-  PROTOCOL_ADDRESS_BOOK_LIST,
-  PROTOCOL_ADDRESS_BOOK_ADD_CONTACT,
-  PROTOCOL_ADDRESS_BOOK_REMOVE_CONTACT,
-  PROTOCOL_ADDRESS_BOOK_CREATE_GROUP,
-  PROTOCOL_ADDRESS_BOOK_GROUP,
-  PROTOCOL_ADDRESS_BOOK_REMOVE_GROUP,
-
   PROTOCOL_VENUE_WALLET_CHALLENGE,
   PROTOCOL_VENUE_WALLET_OPEN,
   PROTOCOL_VENUE_WALLET_STATUS,

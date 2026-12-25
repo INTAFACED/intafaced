@@ -16,7 +16,8 @@ Internal tRPC (`createProtocolRouter`). Nearly everything is `publicJurisdiction
 
 - `totalSupply` for a token template is a decimal string of whole tokens, scaled to `bigint` in `src/launch/params.ts` only; never a JS `number`. Decimals 0-18 (`numeric(38,18)`); supply up to 10^20 - 1 is enforced in `params.ts` only, the contract allows full `uint256`.
 - Token launch decisions: anyone may deploy and the creator signs and sends; nobody keeps mint authority (no mint, owner, pause or upgrade); the factory is not payable and takes no fee (a fee is a ledger recipe); the template is not audited. A repeated `createToken` reverts `TokenAlreadyDeployed` where `createAccount` returns the existing account, deliberately.
-- `walletSession`/`addressBook`: ownership is proved by a signed EIP-4361 message from `src/address-book/session.ts`; every `addressBook.*` call is a mutation so the token never sits in a URL; the owner comes from the session, never from a named address.
+- `venueWallet`: ownership is proved by a signed EIP-4361 message from `src/address-book/session.ts`.
+- Unused contract families (card, merchant, rwa, vaults, nft, attestations, privacy, recovery) and address-book CRUD doors left the code until their turn and wait in git at the tag `before-purge-2026-12-25` (project-state decision PR #5314).
 - `deployments/networks.json` is the owner-published registry that says whether the configured chain is a mainnet (`chainIsMainnet`); a registry naming `mainnet` or `intachain` refuses to load (`protocol.network_kind_forbidden`). `deployments/router-versions.json` carries the owner-set `sunsetAt`.
 - `GET /health` is liveness only (chain `unprobed`); `GET /ready` is 503 when the chain is unreachable.
 

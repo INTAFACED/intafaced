@@ -41,12 +41,6 @@ import {
   type RepresentationSetting,
   type RepresentationStore,
 } from './representation/representation.js';
-import {
-  createAddressBookRouter,
-  createWalletSessionRouter,
-  unwiredAddressBookStore,
-  type AddressBookDeps,
-} from './address-book/router.js';
 import { createVenueWalletRouter, unwiredVenueConnectionStore } from './venue-wallet/router.js';
 import type { VenueConnectionDeps } from './venue-wallet/connection.js';
 import {
@@ -115,7 +109,6 @@ export interface ProtocolRouterDeps {
     store: RepresentationStore;
     setting: () => RepresentationSetting | null;
   };
-  addressBook?: Omit<AddressBookDeps, 'chainId'>;
   venueWallet?: Omit<VenueConnectionDeps, 'chainId'> & { chainId?: VenueConnectionDeps['chainId'] };
   embeddedWallet?: EmbeddedWalletRouterDeps;
   testGifts?: TestGiftStore;
@@ -137,15 +130,6 @@ const unwiredRepresentationStore: RepresentationStore = {
 export function createProtocolRouter(deps: ProtocolRouterDeps) {
   const { chain, relay } = deps;
   const readPairs = pairsReader(chain);
-  const addressBookDeps: AddressBookDeps = {
-    chainId: () => chain.config.chainId,
-    ...(deps.addressBook ?? {
-      store: unwiredAddressBookStore,
-      session: () => null,
-      maxContacts: () => undefined,
-      maxGroups: () => undefined,
-    }),
-  };
 
   const venueWalletDeps: VenueConnectionDeps = {
     ...(deps.venueWallet ?? {
@@ -278,8 +262,6 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
       }),
     }),
 
-    walletSession: createWalletSessionRouter(addressBookDeps),
-    addressBook: createAddressBookRouter(addressBookDeps),
     venueWallet: createVenueWalletRouter(venueWalletRouterDeps),
     embeddedWallet: createEmbeddedWalletRouter(
       deps.embeddedWallet ?? {
