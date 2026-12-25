@@ -58,7 +58,7 @@ export function untilBeat(waitMs: number, now = performance.now()): number {
 
 type Settled = { readonly status: number; readonly body: unknown; readonly id: string | null } | { readonly response: Response };
 type CacheEntry = { readonly etag: string; readonly body: unknown; readonly barPrefix?: string };
-const isChart = (url: string) => /^\/api\/v1\/venue\/candles(?:\?|$)/.test(url);
+const isChart = (url: string) => /^\/api\/v1\/venue\/candles(?:\?|$)/.test(url) && !/[?&](?:before|since)=/.test(url);
 type Lane = 'company' | 'burst:fast' | 'burst:heavy';
 
 interface Waiter {
