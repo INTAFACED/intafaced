@@ -2205,6 +2205,11 @@ body {
   -webkit-backdrop-filter: blur(30px) saturate(0.85) brightness(0.92);
   backdrop-filter: blur(30px) saturate(0.85) brightness(0.92);
 }
+.ph .sh.under::before {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: linear-gradient(rgb(var(--g2)), rgb(var(--g1)) 40%);
+}
 .ph .sh.typing {
   transition-property: bottom;
 }
