@@ -4,6 +4,8 @@
  * other only through this file. Add to it and say so in the commit; never rename.
  */
 import { createContext, useContext, type ReactNode } from 'react';
+import { moved } from '../../base/at-price';
+import { add } from '../../base/dec';
 import type { Dec, Draft, Live, MarketId, Order, Position, Preview } from '../../plug';
 
 /** Boxes with the same number change market together. 0 stands alone. */
@@ -50,6 +52,16 @@ export interface Held {
 }
 /** Where the trade in the ticket starts: at its limit, or for several orders at their average once all of them filled. Null: not known, or the market. */
 export const entryOf = ({ draft, preview }: Held): Dec | null => (draft.do === 'ladder' ? preview.average : draft.price) ?? null;
+/**
+ * What all of it would make at another price, before fees, having started at `from`. Several orders are counted one by one, each from its own price:
+ * their average has a rounded last digit, and times the whole size that can be a cent. Null: how big it is isn't known.
+ */
+export const madeAt = ({ draft, preview }: Held, from: Dec, to: Dec): Dec | null =>
+  draft.do === 'ladder' && preview.rungs
+    ? add(...preview.rungs.map((one) => moved(draft.side, one.size, one.price, to)))
+    : preview.size
+      ? moved(draft.side, preview.size, from, to)
+      : null;
 
 /** The one pair of hands of the desk. */
 export interface Hands {

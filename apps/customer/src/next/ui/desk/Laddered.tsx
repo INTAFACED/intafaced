@@ -1,4 +1,4 @@
-import { cmp } from '../../base/dec';
+import { add, cmp, mul, sub } from '../../base/dec';
 import { dollars } from '../../base/dollars';
 import { ENTER } from '../../base/keys';
 import type { Dec, Draft, Outcome, Preview, Reviewed, Size } from '../../plug';
@@ -9,29 +9,50 @@ import { valid } from './parts/plan';
 type Ladder = Extract<Draft, { do: 'ladder' }>;
 type Accepted = Extract<Outcome, { result: 'accepted' }>;
 
+/** The same orders: each with the price and the size that it had. */
+const alike = (one: Preview['rungs'], other: Preview['rungs']) =>
+  !!one && one.length === other?.length && one.every((r, i) => cmp(r.price, other[i]!.price) === 0 && cmp(r.size, other[i]!.size) === 0);
 /**
- * How big it is when the same ladder is asked for once more: exactly what was read. Its dollars are shared out over prices that stand still, so the same
- * dollars are the same orders. A risk and a share of what is free would each become another size, so they go as the coins or the dollars they came to.
+ * How big it is when the same ladder is asked for once more, so that every order keeps the size that was read. Coins and dollars that somebody typed do
+ * that by themselves. A risk and a share of what is free would each become another size, so for those it is looked for: `comesTo` is what the engine
+ * makes of a size, and only one that makes these very orders is taken. Null: there is none right now, such as while the price can't be read.
+ *
+ * Coins are shared out evenly, dollars so that each order is worth the same, and what is left over goes to the nearest ones, a step each. So neither the
+ * coins of all of them nor their dollars always come back to the same orders. But where some amount of dollars does, the least one that does is what
+ * they are worth, or just enough for the whole steps of one of them, or for one step fewer: these are all there are to look at.
  */
-export function sizeRead({ size }: Pick<Ladder, 'size'>, read: Preview): Size {
-  if (size.in === 'risk' && read.size) return { in: 'base', amount: read.size };
-  if (size.in === 'free' && read.value) return { in: 'quote', amount: read.value };
-  return size;
+export function sizeRead({ size }: Pick<Ladder, 'size'>, read: Preview, step: Dec, comesTo: (size: Size) => Preview['rungs']): Size | null {
+  const { rungs } = read;
+  if (size.in === 'base' || size.in === 'quote' || !rungs) return size;
+  const all = String(rungs.length),
+    enough = (at: Dec, coins: Dec) => mul(mul(at, coins, 'ceil'), all, 'ceil');
+  const amounts = [
+    add(...rungs.map((one) => one.value)),
+    ...rungs.flatMap((one) => [enough(one.price, one.size), enough(one.price, sub(one.size, step))]),
+  ];
+  const sizes: Size[] = [
+    { in: 'base', amount: add(...rungs.map((one) => one.size)) },
+    ...amounts.map((amount) => ({ in: 'quote', amount }) as const),
+  ];
+  return sizes.find((one) => alike(comesTo(one), rungs)) ?? null;
 }
 /** The stop that goes with each of them: their own, or the one of the position that they take along. */
 const stopOf = (d: Ladder, v: Preview): Dec | null => (valid(d.stop) ? d.stop : v.cover?.taken ? v.cover.stop : null);
 
-/** How many of them are at the exchange, and what became of each. Before them stands what had to go first, such as another leverage. */
+/** How many of them are at the exchange, and what became of each. What had to go first, such as another leverage, is none of them. */
 function placedOf({ draft, preview }: Reviewed, out: Accepted) {
   const d = draft as Ladder,
     all = out.parts ?? [],
-    first = Math.max(0, all.length - d.count),
-    each = all.slice(first),
-    whole = each.filter((p) => p.state === 'done').length;
-  // One that was taken without its target is there all the same, and it ends the press: its order is named, and its answer isn't "done".
+    each = all.filter((p) => p.placed !== undefined),
+    before = all.filter((p) => p.placed === undefined),
+    there = each.filter((p) => p.placed),
+    whole = there.filter((p) => p.state === 'done').length;
+  // One can be there without its stop or its target. The names in the answer are of what stands: nothing beside that one means that its stop doesn't
+  // either. With one of the two, only its own line says which.
   const names = 1 + (stopOf(d, preview) ? 1 : 0) + (valid(d.target) ? 1 : 0),
-    odd = whole < each.length && out.orders.length > whole * names ? 1 : 0;
-  return { of: d.count, placed: whole + odd, whole: whole === d.count, each, before: all.slice(0, first) };
+    odd = there.length > whole,
+    bare = odd && out.orders.length <= whole * names + 1;
+  return { of: d.count, placed: there.length, whole: whole === d.count, odd, bare, each, before };
 }
 /** "3 orders placed", or "2 of 3 orders placed". */
 export function placedWords(sealed: Reviewed, out: Accepted): string {
@@ -43,7 +64,7 @@ export function Laddered({ out, sealed, close }: { out: Accepted; sealed: Review
   const d = sealed.draft as Ladder,
     v = sealed.preview,
     stop = stopOf(d, v),
-    { whole, each, before } = placedOf(sealed, out),
+    { whole, odd, bare, each, before } = placedOf(sealed, out),
     // Nothing more to say about any of them than where it waits.
     quiet = whole && cmp(out.filled, '0') <= 0 && !!v.rungs;
   return (
@@ -62,7 +83,15 @@ export function Laddered({ out, sealed, close }: { out: Accepted; sealed: Review
           ))
         )}
         {quiet && <Pair name="Average if all fill">{price(v.average)}</Pair>}
-        <Pair name="Stop">{stop ? price(stop) + ' · With each order' : <span className="warn">No stop</span>}</Pair>
+        <Pair name="Stop">
+          {stop && !odd ? (
+            price(stop) + ' · With each order'
+          ) : (
+            <span className="warn">
+              {!stop ? 'No stop' : bare ? 'Not with every order · Check open orders' : 'A stop or a target is missing · Check open orders'}
+            </span>
+          )}
+        </Pair>
         {before.map((p, i) => (
           <p key={'before' + i} className={p.state === 'done' ? '' : 'warn'}>
             {dollars(p.words)}

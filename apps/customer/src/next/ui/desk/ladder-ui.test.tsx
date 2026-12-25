@@ -1,16 +1,18 @@
 // @vitest-environment happy-dom
 /** Several limit orders across a price band, from the ticket to the receipt, on the real rules and an exchange that can turn one down. TEST figures. */
-import { act, useState } from 'react';
+import { act, useEffect, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { VenueApi } from '../../../features/trade/venue-api';
 import { exchange, type Exchange, type Fault } from '../../live/orders/exchange.testkit';
 import type { Orders } from '../../live/orders/engine';
-import type { Account, Draft, Known, Live, Market, Order, Plug, Position, Quote } from '../../plug';
+import type { Account, Candle, Dec, Draft, Known, Live, Market, Order, Outcome, Plug, Position, Quote, Reviewed } from '../../plug';
 import { type DeskEventState, Engine, Shell } from './core';
 import { marksOf } from './chart/marks';
-import { TicketLink, useLink } from './Link';
-import { entryOf, type Held } from './parts';
+import { Stage } from './chart/stage';
+import { Laddered } from './Laddered';
+import { heldOf, TicketLink, useLink } from './Link';
+import { entryOf, madeAt, type Held } from './parts';
 import { Ticket } from './parts/Ticket';
 import { Review } from './Review';
 
@@ -46,11 +48,21 @@ type Ladder = Extract<Draft, { do: 'ladder' }>;
 /** 3,000 USDC over 49,500, 49,000 and 48,500 in steps of 0.001: 0.02 each, and what is left over buys one step more at the first. Worth 2,989.50. */
 const THREE = ['149,5000.021 BTC', '249,0000.02 BTC', '348,5000.02 BTC'];
 
+const CANDLES = Array.from({ length: 200 }, (_, i): Candle => {
+  const t = Date.parse('2026-12-13T00:00:00.000Z') - (199 - i) * 3_600_000;
+  return { t, o: 50_000, h: 52_000, l: 47_000, c: 50_000, v: 1 };
+});
+
 let x: Exchange, tab: Orders, root: Root;
 /** The price that the desk last saw. Null: it has been silent since long ago. */
 let quote: Known<Quote>;
 let held: ReturnType<ReturnType<typeof useLink>['read']>;
 let shown: (events: Partial<DeskEventState>) => void;
+/** How far their stop usually is from where they start. */
+let usual: Dec;
+let stage: Stage | null;
+/** What the exchange's answer to the last press came to. */
+let answer: Outcome | null;
 const asked: Draft[] = [];
 
 function Reads() {
@@ -59,7 +71,32 @@ function Reads() {
   link.watch(() => (held = link.read()));
   return null;
 }
-function Desk({ plug }: { plug: Plug }) {
+/** The chart beside the ticket, 800 by 600, on a canvas that draws nothing. */
+function Chart({ plug }: { plug: Plug }) {
+  const link = useLink(),
+    host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const at = host.current!,
+      box = new DOMRect(0, 0, 800, 600);
+    Object.defineProperties(at, { clientWidth: { value: 800 }, clientHeight: { value: 600 }, getBoundingClientRect: { value: () => box } });
+    at.setPointerCapture = () => {};
+    const setup = { iv: '1h', style: 'candles', scale: 'linear', volume: false, mine: true, studies: [], vs: [] } as const;
+    const s = new Stage(at, [...at.querySelectorAll('canvas')], plug, market, setup, {
+      hands: { held: heldOf(link) },
+      still: true,
+    } as never);
+    stage = s;
+    return () => s.end();
+  }, [plug, link]);
+  return (
+    <div ref={host}>
+      <canvas />
+      <canvas />
+      <canvas />
+    </div>
+  );
+}
+function Desk({ plug, chart }: { plug: Plug; chart: boolean }) {
   const [draft, review] = useState<Draft | null>(null),
     [events, tell] = useState<Partial<DeskEventState>>({});
   shown = tell;
@@ -70,15 +107,16 @@ function Desk({ plug }: { plug: Plug }) {
         <TicketLink>
           <Reads />
           <Ticket m={market} />
+          {chart && <Chart plug={plug} />}
         </TicketLink>
         {draft && <Review draft={draft} close={() => review(null)} accepted={(accepted) => tell({ accepted })} />}
       </Shell.Provider>
     </Engine.Provider>
   );
 }
-async function desk(positions: Position[] = [], orders: Order[] = []) {
+async function desk(positions: Position[] = [], orders: Order[] = [], chart = false) {
   const plug = partial<Plug>({
-    usualStop: live('0.05'),
+    usualStop: live(usual),
     mode: 'test',
     who: live({ as: 'person', name: 'TEST', blocked: null }),
     markets: live([market]),
@@ -93,9 +131,11 @@ async function desk(positions: Position[] = [], orders: Order[] = []) {
       return tab.preview(draft);
     },
     review: tab.review,
-    send: (reviewed) => tab.send(reviewed),
+    send: async (reviewed) => (answer = await tab.send(reviewed)),
+    candles: () => ({ ...live(CANDLES), older: async () => false }),
+    book: () => ({ read: () => ({ is: 'loading' }), watch: () => () => {} }),
   });
-  await act(async () => root.render(<Desk plug={plug} />));
+  await act(async () => root.render(<Desk plug={plug} chart={chart} />));
 }
 const pass = async (ms: number) => {
   for (let gone = 0; gone < ms; gone += 100) await act(async () => vi.advanceTimersByTimeAsync(100));
@@ -108,6 +148,12 @@ const type = (name: string, value: string) =>
   act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(name), value);
     input(name)!.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+const choose = (query: string, value: string) =>
+  act(async () => {
+    const list = document.querySelector<HTMLSelectElement>(query)!;
+    list.value = value;
+    list.dispatchEvent(new Event('change', { bubbles: true }));
   });
 const send = () => act(async () => document.querySelector('form')!.requestSubmit());
 const last = () => asked.at(-1) as Ladder;
@@ -140,6 +186,17 @@ beforeEach(async () => {
   localStorage.clear();
   asked.length = 0;
   held = null;
+  usual = '0.05';
+  stage = null;
+  answer = null;
+  const pen: object = new Proxy(() => pen, {
+    get: (_, key) => (key === 'width' ? 40 : key === Symbol.toPrimitive ? () => 0 : pen),
+    set: () => true,
+  });
+  vi.stubGlobal('Path2D', function () {
+    return pen;
+  });
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => pen as never);
   Element.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 40, 20);
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
@@ -154,10 +211,14 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await act(async () => root.unmount());
+  // The charts' one loop runs out before its clock goes.
+  await pass(100);
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
-async function laddered(positions?: Position[]) {
-  await desk(positions);
+async function laddered(positions?: Position[], chart?: boolean) {
+  await desk(positions, [], chart);
   await press('limit');
   await press('+ Ladder');
 }
@@ -230,6 +291,35 @@ describe('the ticket', () => {
     expect(last()).toMatchObject({ from: '47519', to: '46559' });
   });
 
+  // Catches: a ladder that opens where the price was when somebody last looked at one.
+  test('starts from the price of now each time that it is asked for', async () => {
+    await laddered();
+    expect(last()).toMatchObject({ from: '49500', to: '48500' });
+    for (const leave of [() => press('− Ladder'), async () => (await press('market'), press('limit'))]) {
+      await leave();
+      quote = { ...quote, value: partial<Quote>({ mark: '52000', last: '52000', bid: '51999', ask: '52001' }) } as Known<Quote>;
+      await press('+ Ladder');
+      expect(last()).toMatchObject({ from: '51480', to: '50440' });
+      await press('− Ladder');
+      quote = { ...quote, value: partial<Quote>({ mark: '50000', last: '50000', bid: '49999', ask: '50001' }) } as Known<Quote>;
+      await press('+ Ladder');
+      expect(last()).toMatchObject({ from: '49500', to: '48500' });
+    }
+  });
+
+  // Catches: a usual stop of one percent counted from the middle of the orders, where it can't stand, so that nobody ever hears of it.
+  test('offers the usual stop behind the last of its orders, in the ticket and in the review', async () => {
+    usual = '0.01';
+    await laddered();
+    await press('Stop', document.querySelector('.toggles input')!);
+    await type('Size', '3000');
+    // 48,500 less one percent.
+    expect(text('.ticket .offer')).toContain('Stop 48,015, your usual 1.0%');
+    await send();
+    await pass(1_000);
+    expect(text('dialog .offer')).toContain('Stop 48,015, your usual 1.0%');
+  });
+
   // Catches: a ladder still behind a close, which would open more instead, and the stop of the position taken for one between its orders.
   test('beside a position it keeps its stop behind its last order, and Reduce only is a plain close', async () => {
     await laddered([
@@ -282,6 +372,7 @@ const drawn = (h: Held) =>
     cash: (v) => v,
     share: (v) => v,
     size: (v) => v,
+    step: (v) => v,
   });
 
 describe('the chart', () => {
@@ -305,9 +396,112 @@ describe('the chart', () => {
     await type('From', '51500');
     await type('To', '50500');
     expect(drawn(onChart()).flatMap((one) => (one.end ? [[one.name, one.value, one.end]] : []))).toEqual([
-      ['Sell 1', '50500', 'to'],
       ['Sell 3', '51500', 'from'],
+      ['Sell 1', '50500', 'to'],
     ]);
+  });
+
+  /** Pulls a line with the mouse, held down until `drop`. */
+  const hand = async (key: string) => {
+    // The chart fits its prices again after the last pull.
+    await pass(500);
+    const value = stage!.standing().find((one) => one.key === key)!.value,
+      down = stage!.yAt(Number(value)),
+      canvas = document.querySelector('canvas')!;
+    const fire = (name: string, y: number) =>
+      act(async () => {
+        canvas.dispatchEvent(new PointerEvent(name, { bubbles: true, button: 0, pointerId: 1, clientX: 300, clientY: y }));
+        await vi.advanceTimersByTimeAsync(50);
+      });
+    return {
+      take: () => fire('pointerdown', down),
+      to: (price: Dec) => fire('pointermove', down + stage!.yAt(Number(price)) - stage!.yAt(Number(value))),
+      drop: () => fire('pointerup', down),
+    };
+  };
+  const escape = () => act(async () => void stage!.key({ key: 'Escape' } as KeyboardEvent as never));
+  const lines = () => Object.fromEntries(stage!.standing().flatMap((one) => (one.key === 'last' ? [] : [[one.key, one.value]])));
+
+  // Catches: an end pulled over a price where it can't wait, which took every line of the ladder away and left the hand holding nothing: neither
+  // back nor Escape did anything, and the bad price stayed in the ticket.
+  test('lets an end be pulled over a price where it can’t wait, and back, and Escape puts it where it was', async () => {
+    await laddered(undefined, true);
+    await type('Size', '3000');
+    await pass(1_000);
+    expect(lines()).toEqual({ 'draft-from': '49500', 'draft-rung-1': '49000', 'draft-to': '48500', 'draft-stop': '47530' });
+    const from = await hand('draft-from');
+    await from.take();
+    await from.to('50100');
+    expect(input('From')!.value).toBe('50100');
+    expect(text('.orderAction')).toContain('At 50,100 it would buy at once');
+    expect(lines()).toEqual({ 'draft-from': '50100', 'draft-rung-1': '49300', 'draft-to': '48500', 'draft-stop': '47530' });
+    // None of these lines says a size: none was worked out.
+    expect(stage!.standing().some((one) => one.key.startsWith('draft') && one.extra)).toBe(false);
+    await from.to('49400');
+    expect(input('From')!.value).toBe('49400');
+    expect(last()).toMatchObject({ from: '49400', to: '48500' });
+    expect(tab.preview(last()).problems).toEqual([]);
+    await from.to('50100');
+    await escape();
+    expect(input('From')!.value).toBe('49500');
+    expect(last()).toMatchObject({ from: '49500', to: '48500' });
+    expect(lines()).toMatchObject({ 'draft-from': '49500', 'draft-to': '48500' });
+
+    // Onto the other end, and past it: the line stays the one that the hand took.
+    const past = await hand('draft-from');
+    await past.take();
+    await past.to('48500');
+    expect(lines()).toMatchObject({ 'draft-from': '48500', 'draft-to': '48500' });
+    await past.to('48000');
+    expect(last()).toMatchObject({ from: '48000', to: '48500' });
+    expect(stage!.standing().flatMap((one) => (one.end ? [[one.key, one.name, one.value]] : []))).toEqual([
+      ['draft-from', 'Buy 3', '48000'],
+      ['draft-to', 'Buy 1', '48500'],
+    ]);
+    await past.drop();
+    expect(last()).toMatchObject({ from: '48000', to: '48500' });
+    // Let go where it can't be placed: it stays there to be taken again.
+    const again = await hand('draft-to');
+    await again.take();
+    await again.to('50200');
+    await again.drop();
+    expect(lines()).toMatchObject({ 'draft-from': '48000', 'draft-to': '50200' });
+    const back = await hand('draft-to');
+    await back.take();
+    await back.to('49000');
+    await back.drop();
+    expect(last()).toMatchObject({ from: '48000', to: '49000' });
+  });
+
+  // Catches: the same for the stop of a single order, pulled above its price for a moment.
+  test('lets the stop of one order be pulled over a price where it can’t stand, and back', async () => {
+    await desk([], [], true);
+    await press('limit');
+    await type('Limit price', '49500');
+    await type('Stop price', '48000');
+    await pass(1_000);
+    const stop = await hand('draft-stop');
+    await stop.take();
+    await stop.to('49800');
+    expect(input('Stop price')!.value).toBe('49800');
+    expect(lines()).toMatchObject({ 'draft-stop': '48000', draft: '49500' });
+    await stop.to('48200');
+    expect(last()).toMatchObject({ do: 'open', stop: '48200' });
+    await stop.to('49800');
+    await escape();
+    expect(last()).toMatchObject({ do: 'open', stop: '48000' });
+    expect(lines()).toMatchObject({ 'draft-stop': '48000' });
+  });
+
+  // Catches: a cent too little, because the average of the orders was rounded before it was multiplied by all of them.
+  test('counts what it would make at another price order by order, to the cent', async () => {
+    await laddered();
+    await type('Size', '31457');
+    const now = onChart();
+    expect(now.preview.size).toBe('0.642');
+    // 0.642 at 49,900 is 32,035.80. They cost 31,456.00.
+    expect(now.preview.value).toBe('31456');
+    expect(madeAt(now, entryOf(now)!, '49900')).toBe('579.8');
   });
 });
 
@@ -323,6 +517,11 @@ describe('the review and its receipt', () => {
     await pass(3_000);
   };
   const facts = () => [...document.querySelectorAll('dialog .facts .pair')].map((one) => one.textContent);
+  const stopSaid = () =>
+    [...document.querySelectorAll('.receipt .pair')]
+      .map((one) => one.textContent!)
+      .find((one) => one.startsWith('Stop'))!
+      .slice(4);
   const receipt = () => ({
     title: text('.receipt h2'),
     role: document.querySelector('.receipt')!.getAttribute('role'),
@@ -369,9 +568,41 @@ describe('the review and its receipt', () => {
     expect(facts()).toContain('StopNo stop');
     await press('Stop', document.querySelector<HTMLButtonElement>('dialog .offer')!);
     await pass(1_000);
-    expect(facts().find((one) => one!.startsWith('Stop 46,5'))).toMatch(/−\$/);
+    expect(facts().find((one) => one!.startsWith('Stop 46,075'))).toMatch(/−\$/);
     expect(rungs('dialog')).toEqual(read);
   });
+
+  // Catches: a share of what is free that becomes other orders than the ones that were read, once a stop is added in the review. Neither the coins of
+  // all of them nor their dollars always come back to the same orders: each of these is a case where one of the two doesn't.
+  test.each<[string, string, string, number, string[]]>([
+    ['short', '0.65', '1', 2, ['0.005', '0.005']], // its dollars come back as 0.006 and 0.004
+    ['short', '2.05', '1', 2, ['0.017', '0.015']], // its coins as 0.016 twice
+    ['short', '1.14', '1', 3, ['0.007', '0.005', '0.005']], // neither of them
+    ['long', '2.61', '5', 3, ['0.071', '0.07', '0.071']], // neither of them
+  ])(
+    'keeps the size of every order of a %s of %s percent of what is free at %sx when a stop is added',
+    async (side, share, lever, count, sizes) => {
+      await laddered();
+      if (side === 'short') await press('Sell / Short');
+      await press('Stop', document.querySelector('.toggles input')!);
+      await choose('[aria-label="Leverage"]', lever);
+      await choose('[aria-label="Orders"]', String(count));
+      await choose('.ticket [data-label="Size"] select', 'percent');
+      await type('Size', share);
+      expect(last().size.in).toBe('free');
+      await send();
+      await pass(1_000);
+      const read = rungs('dialog');
+      expect(read.map((one) => one!.match(/(0\.\d+) BTC$/)![1])).toEqual(sizes);
+      await press('Stop', document.querySelector<HTMLButtonElement>('dialog .offer')!);
+      await pass(1_000);
+      expect(facts().some((one) => /^Stop \d/.test(one!))).toBe(true);
+      expect(rungs('dialog')).toEqual(read);
+      // And these are what goes out.
+      await confirm();
+      expect(x.resting(BTC).flatMap((one) => (one.trigger ? [] : [one.amount]))).toEqual(sizes);
+    },
+  );
 
   // Catches: a leverage that was set first counted as one more order, and a ticket that still holds the same ladder for a second press.
   test('says that all of them are placed, and the ticket is empty for the next one', async () => {
@@ -380,6 +611,9 @@ describe('the review and its receipt', () => {
     // The leverage that was set first is told, and is no fourth order.
     expect(receipt()).toEqual({ title: '3 orders placed', role: 'status', each: ['Set your leverage in BTC to 1x, cross margin.'] });
     expect(rungs('.receipt')).toEqual(THREE);
+    // The engine calls nothing protected while all of them wait, and each has its stop with it all the same.
+    expect(answer).toMatchObject({ result: 'accepted', protected: false });
+    expect(stopSaid()).toBe('47,530 · With each order');
     expect(x.resting(BTC).filter((one) => !one.trigger)).toHaveLength(3);
     expect(all('− Ladder')).toHaveLength(0);
     expect(input('Size')!.value).toBe('');
@@ -412,11 +646,7 @@ describe('the review and its receipt', () => {
     ],
   ])('says what became of each when %s', async (_, fields, plan, title, each) => {
     await laddered();
-    const lever = document.querySelector<HTMLSelectElement>('[aria-label="Leverage"]')!;
-    await act(async () => {
-      lever.value = '7';
-      lever.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await choose('[aria-label="Leverage"]', '7');
     if ('Target price' in fields) {
       await press('Stop', document.querySelector('.toggles input')!);
       await press('+ Target');
@@ -432,5 +662,37 @@ describe('the review and its receipt', () => {
     expect(said.each.slice(0, 3)).toEqual(each);
     expect(said.each[3]).toMatch(/^Set your leverage in BTC to 7x/);
     expect(x.resting(BTC).filter((one) => !one.trigger)).toHaveLength(1);
+  });
+
+  // Catches: "47,530 · With each order" under an order that stands without one, because the exchange turned down its stop and then its cancel too.
+  test('never says that a stop is with each order when one of them stands without it', async () => {
+    await laddered();
+    await type('Size', '3000');
+    faulty(null, 'stops', 'cancels');
+    await send();
+    await pass(1_000);
+    await confirm();
+    expect(x.resting(BTC).map((one) => !!one.trigger)).toEqual([false]);
+    expect(receipt()).toMatchObject({ title: '1 of 3 orders placed', role: 'alert' });
+    expect(receipt().each[0]).toMatch(/^! Order 1 of 3 .* was placed\. The exchange turned down the stop at 47,530\./);
+    expect(stopSaid()).toBe('Not with every order · Check open orders');
+    expect(text('.receipt')).not.toContain('With each order');
+  });
+
+  // Catches: the same where a target was asked for too. Only one of the two is there, and how many are there doesn't say which.
+  test('says that one of the two is missing when it can’t say which', async () => {
+    const draft = { do: 'ladder', market: BTC, side: 'long', count: 2, stop: '47530', target: '52000' } as Ladder,
+      parts = [
+        {
+          market: BTC,
+          words: 'Order 1 of 2 was placed. The exchange turned down the stop at 47,530.',
+          state: 'refused' as const,
+          placed: true,
+        },
+        { market: BTC, words: 'Order 2 of 2 wasn’t sent.', state: 'refused' as const, placed: false },
+      ];
+    const out = { result: 'accepted', filled: '0', price: null, orders: ['entry', 'target'], protected: false, parts } as const;
+    await act(async () => root.render(<Laddered out={out} sealed={partial<Reviewed>({ draft, preview: {} as never })} close={() => {}} />));
+    expect(stopSaid()).toBe('A stop or a target is missing · Check open orders');
   });
 });

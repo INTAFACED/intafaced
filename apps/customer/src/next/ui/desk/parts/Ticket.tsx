@@ -181,7 +181,9 @@ function OrderTicket({ m }: { m: Market }) {
   const roomy = m.kind === 'spot' && t.draft?.do === 'open' && t.draft.kind === 'market';
   const reason = depth ? 'Book depth' : !smaller ? null : roomy ? 'Price room' : 'Size step';
   // The ticket is a new object at every draw; only push into `link` when the chart-visible draft/preview fields actually change.
-  const { issue: wrong, stopTo: moveStop, enableTarget, targetTo, kindTo, limitTo, fromTo, toTo } = t;
+  // A ladder that can't be placed at these prices keeps its lines, so that a hand can pull them back.
+  const { stopTo: moveStop, enableTarget, targetTo, kindTo, limitTo, fromTo, toTo } = t,
+    wrong = t.ladder && t.turnedDown ? null : t.issue;
   const linkKey =
     opens && v && !wrong
       ? JSON.stringify([
@@ -200,6 +202,7 @@ function OrderTicket({ m }: { m: Market }) {
           v.effect,
           v.rungs,
           v.average,
+          t.issue,
         ])
       : '';
   const lastLink = useRef<string | null>(null);
@@ -246,7 +249,7 @@ function OrderTicket({ m }: { m: Market }) {
     [tabbed, tab] = useState<{ market: string; after: unknown } | null>(null);
   const usual =
     none && opens && !t.issue
-      ? usualFor(t.p, m, habit, side, t.when ?? v?.price ?? t.ref, (stop) => {
+      ? usualFor(t.p, m, habit, side, t.when ?? (v?.rungs ? v.rungs.at(-1)!.price : v?.price) ?? t.ref, (stop) => {
           const { cover: _c, ...o } = opens;
           return { ...o, stop };
         })

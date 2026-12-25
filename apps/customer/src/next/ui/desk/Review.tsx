@@ -382,7 +382,7 @@ function Confirm({
     habit = useUsual(naked && m?.kind === 'perp' && p.mode !== 'watching');
   const usual =
     naked && opens && !held && !busy
-      ? usualFor(p, m, habit, opens.side, d.do === 'open' ? (d.when ?? v.price ?? d.price) : v.average, (stop) => {
+      ? usualFor(p, m, habit, opens.side, d.do === 'open' ? (d.when ?? v.price ?? d.price) : v.rungs?.at(-1)?.price, (stop) => {
           const { cover: _c, ...o } = opens;
           return { ...o, stop };
         })
@@ -1347,13 +1347,16 @@ export function Review({
     if (!opening(now) || lock.current || out) return;
     // The size that was read, in coins: dollars, a share or a risk would each become another one at the next look.
     const read = sealed && !('refused' in sealed) ? sealed.preview : null;
-    const size = !read ? null : now.do === 'ladder' ? sizeRead(now, read) : read.size && ({ in: 'base', amount: read.size } as const);
-    const next: Draft = { ...now, ...(size ? { size } : {}), ...change },
-      n = ++wish.current;
-    if (change.stop && change.stop !== 'none') {
-      offered.current = true;
-      delete next.cover;
+    const next: Draft = { ...now, ...(now.do === 'open' && read?.size ? { size: { in: 'base', amount: read.size } } : {}), ...change };
+    if (change.stop && change.stop !== 'none') delete next.cover;
+    if (next.do === 'ladder' && read) {
+      const step = val(p.markets.read())?.find((one) => one.id === next.market)?.sizeStep ?? '0';
+      const size = sizeRead(next, read, step, (size) => p.preview({ ...next, size }).rungs);
+      if (!size) return refuse('The sizes of these orders can’t be kept right now. Try again in a moment.');
+      next.size = size;
     }
+    const n = ++wish.current;
+    if (change.stop && change.stop !== 'none') offered.current = true;
     turns(true);
     refuse(null);
     const answer = (v: Reviewed | Refused) => {

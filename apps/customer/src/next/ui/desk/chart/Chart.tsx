@@ -1,7 +1,7 @@
 import { useStopMove } from '../parts/StopKeys';
 import { Shell } from '../core';
 // The chart as an instrument. The Stage draws and feels; here stand only the words, the menus and what they change.
-import { atThat, moved } from '../../../base/at-price';
+import { atThat } from '../../../base/at-price';
 import { aheadAt, atExit, atStop, atTarget } from '../../../base/exits.ts';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { abs, cmp, div, sub, toPixel } from '../../../base/dec';
@@ -28,7 +28,7 @@ import {
   val,
   units,
 } from '../core';
-import { entryOf, FrameContext, useFrame, useHands, type BoxProps, type Part } from '../parts';
+import { entryOf, madeAt, FrameContext, useFrame, useHands, type BoxProps, type Part } from '../parts';
 import { More, Named } from '../look';
 import { plotInk } from '../look/chart';
 import './chart.css';
@@ -1134,12 +1134,12 @@ function Untaken({ m, at, now, away }: { m: Market; at: Dec; now: Dec; away: Dec
     !plan || !size
       ? null
       : gone
-        ? moved(plan.draft.side, size, from, liquidation)
+        ? madeAt(plan, from, liquidation)
         : end === 'stop'
           ? plan.preview.ifStop
           : end === 'target'
             ? plan.preview.ifTarget
-            : moved(plan.draft.side, size, from, at);
+            : madeAt(plan, from, at);
   const far = Math.abs(Number(away)),
     way = cmp(at, now) < 0 ? ('down' as const) : ('up' as const),
     n = daily && far >= 0.002 ? reached(daily, within, way, far, Date.now()) : null;

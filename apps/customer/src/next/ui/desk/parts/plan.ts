@@ -128,11 +128,14 @@ export function usePlan(m: Market) {
   const [laddered, ladders] = useState(false),
     [from0, fromTo] = useState<Dec | null>(null),
     [to0, toTo] = useState<Dec | null>(null),
-    [count, counts] = useState<number>(RUNGS.first);
+    [count, counts] = useState<number>(RUNGS.first),
+    /** Where its untouched ends stand: worked out when it is asked for, and forgotten with it. */
+    [band, bandTo] = useState<{ side: Side; from: Dec; to: Dec } | null>(null);
   const ladderTo = (on: boolean) => {
     ladders(on);
     fromTo(null);
     toTo(null);
+    bandTo(null);
     counts(RUNGS.first);
     // All of its orders wait: a way to fill that it doesn't have never stands beside it.
     if (on && lasts !== 'maker only') lastsFor('rests');
@@ -195,7 +198,6 @@ export function usePlan(m: Market) {
     ladder = laddered && canLadder;
   // As the untouched limit: its two ends stand still under the cursor, and start again for the other side or once the market came to them.
   const begins = ladder ? bandOf(m, side, quote) : null,
-    [band, bandTo] = useState<{ side: Side; from: Dec; to: Dec } | null>(null),
     bandWaits = band?.side === side && !(other && (buy ? cmp(band.from, other) >= 0 : cmp(band.from, other) <= 0));
   const beginFrom = begins?.from,
     beginTo = begins?.to;
@@ -309,6 +311,7 @@ export function usePlan(m: Market) {
       ladders(false);
       fromTo(null);
       toTo(null);
+      bandTo(null);
       counts(RUNGS.first);
       unitTo('quote');
       protectTo(null);
@@ -478,6 +481,8 @@ export function usePlan(m: Market) {
     draft,
     preview,
     issue,
+    /** Nothing else is in the way: only the order as it stands can't be placed. */
+    turnedDown: !blocked && !invalid && !!wrong,
     fits,
     warning,
     submit: () => {
