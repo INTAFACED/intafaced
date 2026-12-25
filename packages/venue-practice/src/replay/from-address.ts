@@ -494,7 +494,8 @@ export async function buildScenarioFromAddress(args: {
       initialOrders: [],
       volume14d,
       actualEvents,
-      selectionNote: `The largest ten-minute drop across ${selection.compared} eligible windows was $${formatAmount(abs(loss))}, including public trades and USDC fees before funding. A and B start from those holdings and make their own decisions.`,
+      selectionNote: `This was the largest ten-minute drop across ${selection.compared} eligible windows, including public trades and USDC fees before funding. A and B start from those holdings and make their own decisions.`,
+      traderChangeBeforeFunding: loss,
       gaps,
     },
   };

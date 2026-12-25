@@ -63,6 +63,44 @@ describe('ten-minute twin-future replay', () => {
     for (const leg of closed.baseline.events.filter((e) => e.what === 'liquidation')) expect(detail).toContain(leg.words);
   });
 
+  // Catches the recorded case where filling a stop at the low turned a gain into a loss.
+  it('matches a stop on the way to a candle extreme but never interpolates across a gap', async () => {
+    const starter = buildRecordedScenarios()[0]!;
+    const decision: ReplayDecision = {
+      kind: 'protect',
+      symbol: 'BTC-PERP',
+      stopAction: 'set',
+      stopPrice: a('49050'),
+      targetAction: 'keep',
+      targetPrice: null,
+    };
+    for (const gap of [false, true]) {
+      const candles = Array.from({ length: 10 }, (_, i) => ({
+        openMs: starter.startMs + i * 60000,
+        openPrice: a(i === 0 ? '49199' : '49002'),
+        highPrice: a(i === 0 ? '49210' : '49010'),
+        lowPrice: a(i === 0 && gap ? '49190' : '48900'),
+        closePrice: a(i === 0 && gap ? '49199' : '49002'),
+        baseVolume: a('10'),
+      }));
+      const coins = [BTC_ETH_COINS[0]!];
+      const tenMinCandles = [{ symbol: 'BTC-PERP', candles }];
+      const scenario = {
+        ...starter,
+        listedCoins: coins,
+        revealedCandles: tenMinCandles,
+        steps: buildStepsFromCandles({ ...starter, coins, tenMinCandles }),
+      };
+      const run = await runTwinFutures(scenario, decision);
+      const stops = run.changed.events.filter((e) => e.what === 'stop');
+      expect(stops).toHaveLength(1);
+      expect(stops[0]?.price).toBe(a(gap ? '49002' : '49050'));
+      expect(stops[0]?.words).toContain(gap ? 'cost $120.00' : '$0.00 gap');
+      expect(run.priceByMarket?.[0]).toEqual({ symbol: 'BTC-PERP', a: run.baseline.breakdown.pricePnl, b: run.changed.breakdown.pricePnl });
+      expect(run.changed.frames.map((f) => f.atMs)).toEqual(run.baseline.frames.map((f) => f.atMs));
+    }
+  });
+
   // Catches: non-determinism (clock, random epoch, shared mutable state) causing identical decisions to diverge.
   it('always produces identical receipts when two decisions are identical', async () => {
     const [selloff, squeeze] = buildRecordedScenarios();

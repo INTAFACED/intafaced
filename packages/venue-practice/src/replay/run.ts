@@ -27,6 +27,7 @@ import {
   protectivePrice,
   roundToCent,
   snapVenuePrice,
+  syntheticBookAt,
   type ReplayFundingRate,
   type ReplayScenarioInternal,
   type ReplayStep,
@@ -151,6 +152,32 @@ class ReplayEngine extends PracticeEngine {
         dayBaseVolume: null,
         dayVolume: null,
       });
+    }
+  }
+
+  /** Between the open, extremes and close we assume continuous movement. Match a
+   * resting stop at the first touch, before consuming the rest of the move.
+   * At an opening gap only the new book exists. Captured quotes stay discrete. */
+  matchStops(no: number, before: ReplayStep, next: ReplayStep): void {
+    if (!next.withinCandle) return;
+    const hits = [];
+    for (const placed of this.loaded(no).orders.values()) {
+      const { symbol, trigger, side } = placed.order;
+      if (trigger?.role !== 'stop_loss' || trigger.state !== 'waiting' || placed.parent?.live === true) continue;
+      const start = before.quotes.find((q) => q.symbol === symbol);
+      const end = next.quotes.find((q) => q.symbol === symbol);
+      if (!start || !end || crossesTrigger(side, trigger, start.mark) || !crossesTrigger(side, trigger, end.mark)) continue;
+      const tick = this.marketOf(symbol).tick;
+      const book = syntheticBookAt(trigger.price, tick);
+      // A buy touches the offer on the way up. A sell touches the bid on the way down.
+      const bid = side === 'buy' ? snapVenuePrice(sub(trigger.price, tick), tick) : book.bid;
+      const ask = side === 'buy' ? trigger.price : book.ask;
+      if (bid >= ask) continue;
+      const fraction = div(abs(sub(trigger.price, start.mark)), abs(sub(end.mark, start.mark)), 'floor');
+      hits.push({ fraction, quote: { ...end, mark: trigger.price, oracle: trigger.price, bid, ask } });
+    }
+    for (const hit of hits.sort((a, b) => compare(a.fraction, b.fraction))) {
+      this.feedStep({ atMs: next.atMs, quotes: [hit.quote] });
     }
   }
 
@@ -736,6 +763,16 @@ async function runSingleFuture(
               : f.side === 'buy'
                 ? 'Bought'
                 : 'Sold';
+        let words = `${action} ${fmtPx(f.amount)} ${coin} at $${fmtPx(f.price)}`;
+        if (what === 'stop' && orig?.trigger != null) {
+          const move = f.side === 'sell' ? sub(f.price, orig.trigger) : sub(orig.trigger, f.price);
+          const effect = mul(move, f.amount);
+          words += `. Trigger $${fmtPx(orig.trigger)}. `;
+          words +=
+            move === ZERO
+              ? 'Filled at trigger ($0.00 gap).'
+              : `The next quote was $${fmtPx(abs(move))} per ${coin} away. Gap ${effect < ZERO ? 'cost' : 'saved'} $${fmtShort(abs(effect))} before fees.`;
+        }
         stepEvents.push({
           atMs: f.filledAt.getTime(),
           symbol: f.symbol,
@@ -745,7 +782,7 @@ async function runSingleFuture(
           price: f.price,
           fee: f.venueFee,
           realisedPnl: f.settledPnl ?? f.realisedPnl,
-          words: `${action} ${fmtPx(f.amount)} ${coin} at $${fmtPx(f.price)}`,
+          words,
         });
       }
       seenFills = fills.length;
@@ -811,8 +848,11 @@ async function runSingleFuture(
     });
 
     // Step through remaining market tape [step 1 .. N-1]
+    let previous = firstStep;
     for (const step of scenario.steps.slice(1)) {
+      engine.matchStops(no, previous, step);
       engine.feedStep(step);
+      previous = step;
       engine.tick();
       if (engine.needsFundingSettlement(no)) await engine.settleFunding();
       const events = collectNewEvents(step.atMs);
@@ -1045,6 +1085,12 @@ export async function runTwinFutures(
     difference,
     differenceCents,
     receipt,
+    priceByMarket: [...new Set([...a.keys(), ...b.keys()])].map((symbol) => ({
+      symbol,
+      a: a.get(symbol) ?? ZERO,
+      b: b.get(symbol) ?? ZERO,
+    })),
+    ...(scenario.traderChangeBeforeFunding === undefined ? {} : { traderChangeBeforeFunding: scenario.traderChangeBeforeFunding }),
     identical: identical && isDeepStrictEqual(decisionA, decisionB),
     actualEvents: scenario.actualEvents,
     gaps: scenario.selectionNote ? [scenario.selectionNote, ...scenario.gaps] : scenario.gaps,
