@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { expect } from './journey.mjs';
 import { testVenue, venueInfo } from './venue.mjs';
-import { approverSessions, makeContext, twoPerson } from '../../../../tooling/scripts/local-test-gates.mjs';
+import { twoPerson } from '../../../../tooling/scripts/local-test-gates.mjs';
+import { workerApproverSessions } from './worker-approvers.mjs';
 
 // A journey step that prices off a book owns that book. On a shared market (BTC-USDC) whatever another journey left
 // resting decides what this step's order meets: J-cex-spot-02 #7 priced a maker buy one tick over the venue maker's bid,
@@ -9,14 +10,7 @@ import { approverSessions, makeContext, twoPerson } from '../../../../tooling/sc
 // the helper below, which lived in J-cex-spot-02 until it moved here). A fresh market has an empty book that only this
 // step trades. garden/no-shared-market-on-book (tooling/lint/oxlint-plugin-garden/shared-market-rule.js) names this file.
 
-let operators;
-async function ops() {
-  if (!operators) {
-    const ctx = await makeContext({ log: () => undefined });
-    operators = { ctx, sessions: await approverSessions(ctx) };
-  }
-  return operators;
-}
+const ops = () => workerApproverSessions();
 
 /** Keys sorted, no spaces: the canonical form svc-trade hashes (services/svc-trade/src/admin/common.ts payloadHash). */
 function canonical(value) {

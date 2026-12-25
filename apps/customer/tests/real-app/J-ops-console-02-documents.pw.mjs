@@ -58,16 +58,15 @@ test('J-ops-console-02 #5 the documents list shows each document with its status
   const record = submitted.body?.result?.data;
   expect(record?.status, JSON.stringify(submitted.body).slice(0, 300)).toBe('pending');
   const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-  const ctx = await gates.makeContext({ log: () => {} });
+  const ctx = await gates.makeContext({ log: () => {}, shareSessions: true });
   const image = await gates.storeTestKycDocument(ctx, { userId: record.userId, contentType: 'image/png', bytes: testPng() });
   const pdf = await gates.storeTestKycDocument(ctx, { userId: record.userId, contentType: 'application/pdf', bytes: TEST_PDF });
   await gates.bindTestKycDocument(ctx, { recordId: record.id, documentId: image.id });
 
   const a = await (await browser.newContext()).newPage();
   const b = await (await browser.newContext()).newPage();
-  await founderSignIn(a, 'a');
-  await founderSignIn(b, 'b');
   try {
+    await Promise.all([founderSignIn(a, 'a'), founderSignIn(b, 'b')]);
     // Founder A opens the customer's documents: each document with its status.
     await a.goto(`${ADMIN}/accounts/${record.userId}`, { waitUntil: 'load' });
     await a.getByTestId('customer-tab-documents').click();

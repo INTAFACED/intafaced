@@ -287,8 +287,77 @@ function readJson(file, fallback) {
 }
 function writePrivate(file, obj) {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  fs.writeFileSync(file, `${JSON.stringify(obj, null, 2)}\n`, { mode: 0o600 });
-  fs.chmodSync(file, 0o600);
+  const tmp = `${file}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  try {
+    fs.writeFileSync(tmp, `${JSON.stringify(obj, null, 2)}\n`, { mode: 0o600 });
+    fs.chmodSync(tmp, 0o600);
+    fs.renameSync(tmp, file);
+  } catch (err) {
+    try {
+      fs.unlinkSync(tmp);
+    } catch {}
+    throw err;
+  }
+}
+
+const LOCK_TIMEOUT_MS = 180_000;
+const LOCK_RETRY_MS = 50;
+const SYNC_SLEEP_BUF = new Int32Array(new SharedArrayBuffer(4));
+
+/** Runs `fn` holding `file`'s lock file (`wx`), so concurrent workers serialize read-modify-write on founder step files. */
+async function withFileLock(file, fn, pause = sleep) {
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  const lock = `${file}.lock`;
+  const until = Date.now() + LOCK_TIMEOUT_MS;
+  for (;;) {
+    try {
+      fs.closeSync(fs.openSync(lock, 'wx', 0o600));
+      break;
+    } catch (error) {
+      if (error?.code !== 'EEXIST') throw error;
+      if (Date.now() > until) throw new Error(`${lock} has been held for 3 minutes: another run stopped while holding it; remove it`);
+      await pause(LOCK_RETRY_MS);
+    }
+  }
+  try {
+    return await fn();
+  } finally {
+    fs.rmSync(lock, { force: true });
+  }
+}
+
+/** Synchronous counterpart for `founderStepRefused`; callbacks on the steps file are synchronous, so this never deadlocks in-process. */
+function withFileLockSync(file, fn) {
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  const lock = `${file}.lock`;
+  const until = Date.now() + LOCK_TIMEOUT_MS;
+  for (;;) {
+    try {
+      fs.closeSync(fs.openSync(lock, 'wx', 0o600));
+      break;
+    } catch (error) {
+      if (error?.code !== 'EEXIST') throw error;
+      if (Date.now() > until) throw new Error(`${lock} has been held for 3 minutes: another run stopped while holding it; remove it`);
+      Atomics.wait(SYNC_SLEEP_BUF, 0, 0, LOCK_RETRY_MS);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    fs.rmSync(lock, { force: true });
+  }
+}
+
+/** Monotonically merges per-key TOTP step numbers so a stale snapshot never clobbers a newer step backwards. */
+export function mergeSteps(existing, updates) {
+  const next = { ...existing };
+  for (const [key, raw] of Object.entries(updates)) {
+    const candidate = Number(raw ?? 0);
+    if (!Number.isFinite(candidate)) continue;
+    const prev = Number(next[key] ?? 0);
+    next[key] = Math.max(Number.isFinite(prev) ? prev : 0, candidate);
+  }
+  return next;
 }
 
 const load = (rel) => import(pathToFileURL(path.join(REPO, rel)).href);
@@ -572,9 +641,10 @@ async function freshCode(ctx, op) {
 
 const mfaRefused = (res) => res.status === 401 && JSON.stringify(res.json?.error ?? null).includes('auth.mfa_invalid');
 
-async function operatorLogin(ctx, op) {
+async function operatorLogin(ctx, op, { nextCode, onRefusal } = {}) {
   const input = { identifier: op.email ?? op.handle, password: op.password, deviceKey: LOCAL_TEST_DEVICE_KEY };
-  if (op.totpSecret) input.totpCode = await freshCode(ctx, op);
+  const getCode = nextCode ?? (() => freshCode(ctx, op));
+  if (op.totpSecret) input.totpCode = await getCode();
   let res = await ctx.edge.mutate('identity', 'auth.login', input);
   let retried = '';
   if (op.totpSecret && !data(res)?.accessToken && mfaRefused(res)) {
@@ -583,8 +653,9 @@ async function operatorLogin(ctx, op) {
     ctx.log(
       `operator ${op.handle}: identity refused TOTP step ${refused} at step ${current} (auth.mfa_invalid); signing in once more at the next window`,
     );
-    op.lastStep = stepAfterRefusal(refused, current);
-    input.totpCode = await freshCode(ctx, op);
+    if (onRefusal) await onRefusal(refused, current);
+    else op.lastStep = stepAfterRefusal(refused, current);
+    input.totpCode = await getCode();
     res = await ctx.edge.mutate('identity', 'auth.login', input);
     retried = ` (retried at TOTP step ${op.lastStep} after step ${refused} was refused)`;
     if (data(res)?.accessToken) ctx.log(`operator ${op.handle}: signed in at TOTP step ${op.lastStep} on the retry`);
@@ -699,6 +770,26 @@ async function founderSession(ctx, key) {
 // and taken up only while identity still answers for it. A journey signs in for itself.
 const FOUNDER_SESSION_MS = 5 * 60_000;
 
+async function reserveFounderStep(ctx, key) {
+  const stepsFile = path.join(ctx.paths.stateDir, FOUNDER_STEPS_NAME);
+  const pause = ctx.sleep ?? sleep;
+  for (;;) {
+    const step = await withFileLock(
+      stepsFile,
+      () => {
+        const all = readJson(stepsFile, {});
+        const chosen = nextTotpStep(all[key], stepOf(ctx));
+        if (chosen === null) return null;
+        writePrivate(stepsFile, mergeSteps(all, { [key]: chosen }));
+        return chosen;
+      },
+      pause,
+    );
+    if (step !== null) return step;
+    await pause(1000);
+  }
+}
+
 export async function founderSignIn(ctx, key, op) {
   const stepsFile = path.join(ctx.paths.stateDir, FOUNDER_STEPS_NAME);
   const kept = ctx.keepSignIns ? readJson(stepsFile, {}).sessions?.[key] : undefined;
@@ -710,15 +801,43 @@ export async function founderSignIn(ctx, key, op) {
       return kept.token;
     }
   }
-  op.lastStep = Number(readJson(stepsFile, {})[key] ?? 0);
+  const pause = ctx.sleep ?? sleep;
   let token = null;
   try {
-    token = await operatorLogin(ctx, op);
+    token = await operatorLogin(ctx, op, {
+      nextCode: async () => {
+        const step = await reserveFounderStep(ctx, key);
+        op.lastStep = step;
+        return ctx.totp.totp(op.totpSecret, { at: new Date(step * STEP_MS) });
+      },
+      onRefusal: async (refused, current) => {
+        const next = stepAfterRefusal(refused, current);
+        op.lastStep = next;
+        await withFileLock(
+          stepsFile,
+          () => {
+            const all = readJson(stepsFile, {});
+            writePrivate(stepsFile, mergeSteps(all, { [key]: next }));
+          },
+          pause,
+        );
+      },
+    });
     return token;
   } finally {
-    const all = readJson(stepsFile, {});
-    const sessions = { ...all.sessions, ...(token && ctx.keepSignIns ? { [key]: { handle: op.handle, token, at: Date.now() } } : {}) };
-    writePrivate(stepsFile, { ...all, [key]: op.lastStep, sessions });
+    await withFileLock(
+      stepsFile,
+      () => {
+        const all = readJson(stepsFile, {});
+        const merged = mergeSteps(all, { [key]: op.lastStep });
+        const sessions = {
+          ...merged.sessions,
+          ...(token && ctx.keepSignIns ? { [key]: { handle: op.handle, token, at: Date.now() } } : {}),
+        };
+        writePrivate(stepsFile, { ...merged, sessions });
+      },
+      pause,
+    );
   }
 }
 
@@ -727,7 +846,15 @@ function founderOps(ctx, pair) {
   const steps = readJson(stepsFile, {});
   const ops = {};
   for (const { key, ...f } of pair) ops[key] = { ...f, founder: key, lastStep: Number(steps[key] ?? 0) };
-  const saveSteps = () => writePrivate(stepsFile, { ...readJson(stepsFile, {}), a: ops.a.lastStep, b: ops.b.lastStep });
+  const saveSteps = () =>
+    withFileLock(
+      stepsFile,
+      () => {
+        const all = readJson(stepsFile, {});
+        writePrivate(stepsFile, mergeSteps(all, { a: ops.a.lastStep, b: ops.b.lastStep }));
+      },
+      ctx.sleep ?? sleep,
+    );
   return { ops, saveSteps };
 }
 
@@ -740,27 +867,25 @@ export async function consoleTreasuryToken(ctx, { ttlSeconds }) {
 }
 
 export async function founderTotp(ctx, key, secret) {
-  const stepsFile = path.join(ctx.paths.stateDir, FOUNDER_STEPS_NAME);
-  const op = { totpSecret: secret, lastStep: Number(readJson(stepsFile, {})[key] ?? 0) };
-  const code = await freshCode(ctx, op);
-  writePrivate(stepsFile, { ...readJson(stepsFile, {}), [key]: op.lastStep });
-  return code;
+  const step = await reserveFounderStep(ctx, key);
+  return ctx.totp.totp(secret, { at: new Date(step * STEP_MS) });
 }
 
 export function founderStepRefused(ctx, key) {
   const stepsFile = path.join(ctx.paths.stateDir, FOUNDER_STEPS_NAME);
-  const all = readJson(stepsFile, {});
-  const refused = Number(all[key] ?? 0);
-  const current = stepOf(ctx);
-  const next = stepAfterRefusal(refused, current);
-  writePrivate(stepsFile, { ...all, [key]: next });
-  return { refused, current, next };
+  return withFileLockSync(stepsFile, () => {
+    const all = readJson(stepsFile, {});
+    const refused = Number(all[key] ?? 0);
+    const current = stepOf(ctx);
+    const next = stepAfterRefusal(refused, current);
+    writePrivate(stepsFile, mergeSteps(all, { [key]: next }));
+    return { refused, current, next };
+  });
 }
 
 async function signInPair(ctx, ops, saveSteps) {
-  const sessions = {};
-  for (const l of ['a', 'b']) sessions[l] = await signInOne(ctx, ops[l], saveSteps);
-  return sessions;
+  const [a, b] = await Promise.all([signInOne(ctx, ops.a, saveSteps), signInOne(ctx, ops.b, saveSteps)]);
+  return { a, b };
 }
 
 async function signInOne(ctx, op, saveSteps) {
@@ -768,7 +893,7 @@ async function signInOne(ctx, op, saveSteps) {
   try {
     loginToken = await (op.founder ? founderSignIn(ctx, op.founder, op) : operatorLogin(ctx, op));
   } finally {
-    saveSteps();
+    await saveSteps();
   }
   return {
     op,
@@ -1975,30 +2100,24 @@ async function scopedConsoleSession(ctx, without) {
   const a = founderSignIns(readJson(path.join(ctx.paths.stateDir, FOUNDER_VAULT_NAME), null)).find((f) => f.key === 'a');
   if (!a) throw new Error('the founder pair is not enrolled on this stack');
   const scopes = scopesWithout(await stackFounderScopes(ctx.paths.stateDir), without);
-  const stepsFile = path.join(ctx.paths.stateDir, FOUNDER_STEPS_NAME);
-  const op = { ...a, lastStep: Number(readJson(stepsFile, {}).a ?? 0) };
-  let reply;
-  try {
-    assertActiveLocalStack();
-    const login = await fetch(`${ctx.url('edge')}/api/identity/trpc/auth.login`, {
-      redirect: 'error',
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        identifier: op.email ?? op.handle,
-        password: op.password,
-        deviceKey: LOCAL_TEST_DEVICE_KEY,
-        totpCode: await freshCode(ctx, op),
-      }),
-      signal: AbortSignal.timeout(30_000),
-    });
-    const res = { status: login.status, json: await login.json().catch(() => null) };
-    reply = data(res);
-    if (!reply?.accessToken || !reply?.refreshToken)
-      throw new Error(`founder a login refused (${res.status}): ${res.json?.error ? refusalText(res) : 'no session in the reply'}`);
-  } finally {
-    writePrivate(stepsFile, { ...readJson(stepsFile, {}), a: op.lastStep });
-  }
+  const op = { ...a };
+  assertActiveLocalStack();
+  const login = await fetch(`${ctx.url('edge')}/api/identity/trpc/auth.login`, {
+    redirect: 'error',
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      identifier: op.email ?? op.handle,
+      password: op.password,
+      deviceKey: LOCAL_TEST_DEVICE_KEY,
+      totpCode: await founderTotp(ctx, 'a', op.totpSecret),
+    }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  const res = { status: login.status, json: await login.json().catch(() => null) };
+  const reply = data(res);
+  if (!reply?.accessToken || !reply?.refreshToken)
+    throw new Error(`founder a login refused (${res.status}): ${res.json?.error ? refusalText(res) : 'no session in the reply'}`);
   op.userId = reply.userId;
   op.sessionId = decodeJwtPayload(reply.accessToken).sid;
   const minted = await mintSessionToken(ctx, op, scopes, SCOPED_SESSION_TTL_SECONDS);
