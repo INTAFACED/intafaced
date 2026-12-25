@@ -28,7 +28,9 @@ const pageOf = (from: End, to: End): Page =>
 /** Money that arrived stays at its end for a moment, so that nobody has to wonder where it went. */
 const STAYS = 4000;
 
-const costs = (w: Road): string => (w.fee === null ? 'cost ?' : !isZero(w.fee) ? cash(w.fee) : paysNetwork(w) ? 'network fee' : 'free');
+/** Beside a time there is room for a sum and no more: then only the whole sentence names the network. */
+const costs = (w: Road): string =>
+  w.fee === null ? 'cost ?' : !isZero(w.fee) ? cash(w.fee) : !paysNetwork(w) ? 'free' : w.takes ? '' : 'network fee';
 /** A way that is shut for another reason than an empty place. An empty place is only quieter: its figures still count. */
 const shut = (w: Road): boolean => !!w.off && Number(w.most ?? 0) > 0;
 function sentence(w: Road): [string, string] {
