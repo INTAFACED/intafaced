@@ -130,13 +130,52 @@ const ALONE = 60_000,
   LULL = 5000;
 const HANDS = ['pointerdown', 'wheel', 'keydown', 'focus'] as const;
 /** What it draws when one picture takes the graphics chip too long: fewer points first, then fewer pictures, then no light that follows the hand. The last one stands still and is drawn again only when something on it changes. */
-const STEPS = [
+export const STEPS = [
   { sharp: 1, every: 41, light: true },
   { sharp: 0.75, every: 41, light: true },
   { sharp: 0.6, every: 62, light: true },
   { sharp: 0.5, every: 100, light: false },
   { sharp: 0.5, every: Infinity, light: false },
 ] as const;
+const SOFTWARE_GPU = /SwiftShader|llvmpipe|Software|Basic Render/i;
+interface RendererContext {
+  readonly RENDERER: number;
+  getExtension(name: string): unknown;
+  getParameter(pname: number): unknown;
+}
+/** Whether the WebGL context renders on the CPU instead of a graphics chip. */
+export function isSoftwareGpu(gl: RendererContext): boolean {
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const unmasked =
+    info && typeof info === 'object' && 'UNMASKED_RENDERER_WEBGL' in info && typeof info.UNMASKED_RENDERER_WEBGL === 'number'
+      ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL)
+      : null;
+  const renderer = unmasked || gl.getParameter(gl.RENDERER);
+  return typeof renderer === 'string' && SOFTWARE_GPU.test(renderer);
+}
+/** How long (in ms) the loop sleeps between checks when nothing is moving. */
+export function sleepFor({
+  rests,
+  flows,
+  over,
+  busy,
+  now,
+  every,
+  elapsed,
+  wakesOnBusy = flows,
+}: {
+  rests: boolean;
+  flows: boolean;
+  over: number;
+  busy: number;
+  now: number;
+  every: number;
+  elapsed: number;
+  wakesOnBusy?: boolean;
+}): number {
+  if (rests) return !over && wakesOnBusy && busy > now ? Math.max(1, Math.min(1000, busy - now + 1)) : 1000;
+  return flows ? Math.max(0, every - 6 - elapsed) : 1000;
+}
 /** No more points than this to one px of the page: the liquid and its glass are soft, and the letters above them are drawn by the browser. */
 const FINE = 1.5;
 /** In ms: longer than this and it steps down, shorter than that for a while and it tries the step above again. */
@@ -268,6 +307,7 @@ export class Liquid {
       this.tex.push({ t, f, w: 0, h: 0 });
     }
     this.watch = new Watch(gl);
+    if (this.watch.software) this.step = STEPS.length - 1;
     this.size();
     this.sizes = new ResizeObserver(() => {
       this.size();
@@ -295,12 +335,12 @@ export class Liquid {
   private point = (e: PointerEvent): void => {
     this.aim = [e.clientX / innerWidth, e.clientY / innerHeight];
     this.hand = performance.now();
-    this.wake();
+    if (this.flows || (STEPS[this.step]!.light && !this.still)) this.wake();
   };
   private here = (): void => {
     const was = this.hand;
     this.hand = performance.now();
-    if (this.hand - was > ALONE) this.wake();
+    if (this.hand - was > ALONE && this.flows) this.wake();
   };
   /** Its size is read when it changes, never while it draws. */
   private size(): void {
@@ -410,11 +450,16 @@ export class Liquid {
       clearTimeout(this.sleep);
       this.sleep = window.setTimeout(
         this.wake,
-        rests
-          ? Math.max(1, Math.min(1000, this.over ? 1000 : this.busy - now + 1))
-          : flows
-            ? Math.max(0, every - 6 - (performance.now() - this.last))
-            : 1000,
+        sleepFor({
+          rests,
+          flows,
+          over: this.over,
+          busy: this.busy,
+          now,
+          every,
+          elapsed: performance.now() - this.last,
+          wakesOnBusy: (flows || (light && !this.still)) && now - this.hand <= ALONE,
+        }),
       );
     }
   };
@@ -555,8 +600,19 @@ export class Liquid {
   }
 }
 
+interface WatchContext extends RendererContext {
+  readonly QUERY_RESULT_AVAILABLE: number;
+  readonly QUERY_RESULT: number;
+  createQuery(): WebGLQuery | null;
+  beginQuery(target: number, query: WebGLQuery): void;
+  endQuery(target: number): void;
+  deleteQuery(query: WebGLQuery | null): void;
+  getQueryParameter(query: WebGLQuery, pname: number): unknown;
+}
+
 /** How long the graphics chip needs for one picture, asked of the chip itself at the first ones and then at every eighth. It never makes the page wait for the answer. */
-class Watch {
+export class Watch {
+  readonly software: boolean;
   private readonly ext: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null;
   private asks: WebGLQuery | null = null;
   private open = false;
@@ -565,8 +621,9 @@ class Watch {
   private took: number[] = [];
   private since = performance.now();
   private wait = 20_000;
-  constructor(private readonly gl: WebGL2RenderingContext) {
-    this.ext = gl.getExtension('EXT_disjoint_timer_query_webgl2') as Watch['ext'];
+  constructor(private readonly gl: WatchContext) {
+    this.software = isSoftwareGpu(gl);
+    this.ext = this.software ? null : (gl.getExtension('EXT_disjoint_timer_query_webgl2') as Watch['ext']);
   }
   begin(): void {
     const { gl, ext } = this;
@@ -602,7 +659,7 @@ class Watch {
     if (this.took.length > 5) this.took.shift();
     const mid = [...this.took].sort((a, b) => a - b)[2]!,
       t = performance.now();
-    if (mid > SLOW && now < STEPS.length - 2) {
+    if (mid > SLOW && now < STEPS.length - 1) {
       this.took = [];
       this.since = t;
       return now + 1;
