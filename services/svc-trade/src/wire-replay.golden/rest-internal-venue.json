@@ -2,28 +2,14 @@
   "inputs": {},
   "bodies": [
     "{\"error\":\"service credentials required\",\"code\":\"trade.unauthenticated\"}",
-    "{\"error\":\"this deposit read is for svc-campaigns only\",\"code\":\"trade.deposit_read_forbidden\"}",
-    "{\"error\":\"owner must be a wallet address (0x and 40 hex)\",\"code\":\"trade.deposit_read_input\"}",
-    "{\"error\":\"this fill read is for svc-campaigns only\",\"code\":\"trade.fill_read_forbidden\"}",
-    "{\"error\":\"userId and an ISO since are required\",\"code\":\"trade.fill_read_input\"}",
     "{\"error\":\"this realised read is for svc-bank only\",\"code\":\"trade.realised_read_forbidden\"}",
     "{\"error\":\"userId, an asset and a since time before until are required\",\"code\":\"trade.realised_read_input\"}"
   ],
   "answers": {
-    "GET /internal/venue/deposits": {
-      "401 0": "absent anon | absent no-scope | absent trader | absent all | absent all-US",
-      "403 1": "absent svc-trade | absent svc-ops | absent svc-identity | absent svc-bank | absent svc-token | absent svc-support | absent svc-market | absent svc-agents | absent svc-tax",
-      "400 2": "absent svc-campaigns"
-    },
-    "GET /internal/venue/our-fills": {
-      "401 0": "absent anon | absent no-scope | absent trader | absent all | absent all-US",
-      "403 3": "absent svc-trade | absent svc-ops | absent svc-identity | absent svc-bank | absent svc-token | absent svc-support | absent svc-market | absent svc-agents | absent svc-tax",
-      "400 4": "absent svc-campaigns"
-    },
     "GET /internal/venue/realised": {
       "401 0": "absent anon | absent no-scope | absent trader | absent all | absent all-US",
-      "403 5": "absent svc-trade | absent svc-ops | absent svc-identity | absent svc-campaigns | absent svc-token | absent svc-support | absent svc-market | absent svc-agents | absent svc-tax",
-      "400 6": "absent svc-bank"
+      "403 1": "absent svc-trade | absent svc-ops | absent svc-identity | absent svc-campaigns | absent svc-token | absent svc-support | absent svc-market | absent svc-agents | absent svc-tax",
+      "400 2": "absent svc-bank"
     }
   }
 }

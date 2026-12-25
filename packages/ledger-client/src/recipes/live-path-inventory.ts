@@ -69,6 +69,48 @@ export const RECIPE_SOCKETS = {
     reason:
       "§13 — our share of a partner's payment fee, owed to us. The payment server's money part left the code until its turn (project-state decision PR #5488), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
   },
+  sweepFeesToRewards: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — house fee revenue swept into the rewards engine pot. The campaigns service left the code until its turn (project-state decision PR #5314), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept.',
+  },
+  campaignRewardLock: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — reward funds locked from the rewards engine into a campaign lock pot. The campaigns service left the code until its turn (project-state decision PR #5314), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept.',
+  },
+  campaignRewardForfeit: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — locked campaign reward funds returned from the lock pot to the rewards engine. The campaigns service left the code until its turn (project-state decision PR #5314), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept.',
+  },
+  campaignBudgetFund: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — rewards engine funds set aside for a campaign budget. The campaigns service left the code until its turn (project-state decision PR #5314), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept.',
+  },
+  rewardOwe: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — a campaign reward owed from a campaign budget to the owed pot, refused past the owner ceilings. The campaigns service left the code until its turn (project-state decision PR #5314), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept.',
+  },
+  rewardPayOut: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — an owed campaign reward paid from an own-funds place to the winner wallet, keyed on the chain transaction. The campaigns service left the code until its turn (project-state decision PR #5314), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept.',
+  },
+  rewardReclaim: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — an unpaid owed campaign reward reclaimed back to the rewards engine by a risk decision. The campaigns service left the code until its turn (project-state decision PR #5314), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept.',
+  },
 } as const satisfies Partial<Record<RecipeName, RecipeSocket>>;
 
 interface RecipeMatrixRow {

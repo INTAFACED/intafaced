@@ -23,7 +23,6 @@ export const UPSTREAMS: readonly Upstream[] = [
   { prefix: '/api/support', module: 'support', envVar: 'SUPPORT_URL', devUrl: 'http://localhost:4017' },
   { prefix: '/api/tax', module: 'tax', envVar: 'TAX_URL', devUrl: 'http://localhost:4020' },
   { prefix: '/api/quant', module: 'quant', envVar: 'QUANT_URL', devUrl: 'http://localhost:4021' },
-  { prefix: '/api/campaigns', module: 'campaigns', envVar: 'CAMPAIGNS_URL', devUrl: 'http://localhost:4024' },
   { prefix: '/api/ops', module: 'core-ops', envVar: 'OPS_URL', devUrl: 'http://localhost:4022' },
 ] as const;
 

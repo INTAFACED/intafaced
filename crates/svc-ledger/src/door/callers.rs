@@ -4,8 +4,8 @@
 
 /// `(door, callers)`, in the gate's order.
 pub const DOOR_CALLERS: [(&str, &[&str]); 15] = [
-    ("post", &["svc-agents", "svc-campaigns", "svc-trade"]),
-    ("postRecipe", &["svc-agents", "svc-campaigns", "svc-trade"]),
+    ("post", &["svc-agents", "svc-trade"]),
+    ("postRecipe", &["svc-agents", "svc-trade"]),
     (
         "balance",
         &["svc-agents", "svc-trade", "svc-bank", "svc-tax"],
@@ -16,14 +16,7 @@ pub const DOOR_CALLERS: [(&str, &[&str]); 15] = [
     ),
     (
         "txByKey",
-        &[
-            "svc-agents",
-            "svc-trade",
-            "svc-bank",
-            "svc-tax",
-            "svc-ops",
-            "svc-campaigns",
-        ],
+        &["svc-agents", "svc-trade", "svc-bank", "svc-tax", "svc-ops"],
     ),
     (
         "txById",

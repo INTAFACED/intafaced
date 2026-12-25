@@ -63,7 +63,6 @@ import { registerGreeksWhatIfRest } from './greeks/what-if-rest.js';
 import { registerDeltaHedgeRest } from './greeks/delta-hedge-rest.js';
 import { registerQuantLiveDeployRest } from './quant/live-deploy-rest.js';
 import { registerFeeTierRest } from './spot/fee-tier-rest.js';
-import { registerTierPassGrant } from './spot/tier-pass-internal.js';
 import { endExpiredPasses } from './spot/tier-passes.js';
 import { registerVipRest } from './spot/vip-rest.js';
 import { installRouteInventory } from './route-inventory.js';
@@ -892,12 +891,6 @@ registerFeeTierRest(app, {
   scheduleAt: (at) => feeScheduleAt(sql, feeSchedule, at),
   bootSchedule: feeSchedule,
   snapshotsRunning: env.TRADE_FEE_TIER_JOBS_INTERVAL_MS !== null && env.TRADE_FEE_TIER_JOBS_INTERVAL_MS > 0,
-});
-registerTierPassGrant(app, {
-  sql,
-  secret: env.INTERNAL_SERVICE_SECRET,
-  s2s: doorS2s,
-  scheduleAt: (at) => feeScheduleAt(sql, feeSchedule, at),
 });
 setInterval(() => {
   trade

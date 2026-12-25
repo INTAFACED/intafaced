@@ -152,7 +152,6 @@ export const EDGE_PERIMETER_MODULES: ReadonlySet<ModuleId> = new Set([
   'support',
   'tax',
   'quant',
-  'campaigns',
   'core-ops',
 ]);
 

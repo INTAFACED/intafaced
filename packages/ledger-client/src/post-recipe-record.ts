@@ -398,7 +398,7 @@ export const LEDGER_POST_RECIPE = defineProcedure({
   path: '/trpc/postRecipe',
   access: {
     caller: 'service',
-    callers: ['svc-agents', 'svc-campaigns', 'svc-trade'],
+    callers: ['svc-agents', 'svc-trade'],
   },
   refusals: {
     [POST_RECIPE_UNKNOWN]: 'BAD_REQUEST',
