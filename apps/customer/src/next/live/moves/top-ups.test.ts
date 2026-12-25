@@ -152,7 +152,8 @@ describe('what somebody agrees to', () => {
 describe('what goes out', () => {
   it('is exactly what the review said, once, however often it is pressed', async () => {
     const one = await review(on('16', '20', '60'));
-    const [a, b] = await Promise.all([w.tops.send(one), w.tops.send(one)]);
+    const quit = new AbortController();
+    const [a, b] = await Promise.all([w.tops.send(one, { stop: quit.signal, left: () => quit.abort() }), w.tops.send(one)]);
     expect([a.result, b.result]).toEqual(['accepted', 'accepted']);
     expect(w.state.asked).toEqual(['on 16 20 60']);
     expect(w.state.setting).toMatchObject({ on: true, triggerLevel: '16', amountEach: '20', cap: '60' });
@@ -225,23 +226,28 @@ describe('what goes out', () => {
     }
   });
   // Catches: the wallet or review can change while the last read is in flight, after the market lock is taken.
-  it.each(['next.other_wallet', 'next.review_old'])('stops before handing off a top-up when the last read ends with %s', async (code) => {
-    const one = await review(on('16', '20', '60'));
-    const clock = vi.spyOn(Date, 'now');
-    const left = vi.fn();
-    w.state.onRead = () => {
-      if (code === 'next.other_wallet') w.state.owner = null;
-      else clock.mockReturnValue(one.until);
-    };
-    try {
-      const result = await w.tops.send(one, { stop: new AbortController().signal, left });
-      expect(result).toMatchObject({ result: 'refused', code, words: expect.stringContaining('Nothing was sent.') });
-      expect(left).not.toHaveBeenCalled();
-      expect(w.state.asked).toEqual([]);
-    } finally {
-      clock.mockRestore();
-    }
-  });
+  it.each(['next.other_wallet', 'next.review_old', 'next.stopped'])(
+    'stops before handing off a top-up when the last read ends with %s',
+    async (code) => {
+      const one = await review(on('16', '20', '60'));
+      const clock = vi.spyOn(Date, 'now');
+      const quit = new AbortController();
+      const left = vi.fn();
+      w.state.onRead = () => {
+        if (code === 'next.other_wallet') w.state.owner = null;
+        else if (code === 'next.review_old') clock.mockReturnValue(one.until);
+        else quit.abort();
+      };
+      try {
+        const result = await w.tops.send(one, { stop: quit.signal, left });
+        expect(result).toMatchObject({ result: 'refused', code, words: expect.stringContaining('Nothing was sent.') });
+        expect(left).not.toHaveBeenCalled();
+        expect(w.state.asked).toEqual([]);
+      } finally {
+        clock.mockRestore();
+      }
+    },
+  );
 
   it('switches off, and says what stays in the trade', async () => {
     await press(on('16', '20', '60'));

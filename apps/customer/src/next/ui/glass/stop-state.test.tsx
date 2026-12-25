@@ -1,0 +1,118 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { expect, it, vi } from 'vitest';
+import { still } from '../../base/known.ts';
+import type { Guard, Market, Plug, Position, Preview, Quote } from '../../plug.ts';
+import type { Asset } from '../../plug/markets.ts';
+import { HouseIs, type House } from '../columns/kit.tsx';
+import { GuardedNow } from '../columns/record.tsx';
+import { Mine } from '../phone/coin.tsx';
+import { TradeCard } from './stage-own.tsx';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const partial = <T,>(fields: Partial<T>): T => fields as T;
+const live = <T,>(value: T) => still<T>({ is: 'known', value, at: 0 });
+const market = 'SOL-PERP',
+  a = partial<Asset>({ id: 'SOL', symbol: 'SOL', markets: [market] });
+const stop = { orderId: 's', trigger: '55', result: null, open: null };
+const guard = (trigger: string) => partial<Guard>({ kind: 'stop', state: 'armed', trigger, covers: '2' });
+
+// Catches: “no stop” while it is still selling (#17906), or a partial stop without its price or coverage (#18063, #18132).
+it('keeps both stop buttons and the receipt in step as the exchange answers', () => {
+  const box = document.createElement('div'),
+    root = createRoot(box),
+    open = vi.fn();
+  const show = (change: Partial<Position>, old = false) => {
+    const position = partial<Position>({
+      market,
+      side: 'long',
+      size: '10',
+      entry: '60',
+      mark: '60',
+      value: '600',
+      leverage: '2',
+      stop: null,
+      target: null,
+      guardsRead: 'known',
+      ...change,
+    });
+    const quote = partial<Quote>({ mark: '60' });
+    const plug = partial<Plug>({
+      positions: old ? still({ is: 'old', value: [position], at: 0 }) : live([position]),
+      markets: live([partial<Market>({ id: market, base: 'SOL', priceStep: () => '0.01' })]),
+      quotes: live({ [market]: quote }),
+      quote: () => live(quote),
+      preview: () => partial<Preview>({}),
+    });
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug, open })}>
+          <TradeCard market={market} a={a} />
+          <Mine a={a} market={market} go={open} />
+          <section>
+            <GuardedNow
+              market={market}
+              as={({ name, children }) => (
+                <div>
+                  {name} {children}
+                </div>
+              )}
+            />
+          </section>
+        </HouseIs.Provider>,
+      ),
+    );
+    const buttons = [...box.querySelectorAll('button')].filter((b) => /stop/i.test(b.getAttribute('aria-label') ?? b.textContent ?? ''));
+    expect(buttons).toHaveLength(2);
+    return {
+      buttons,
+      words: buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent),
+      receipt: box.lastElementChild!.textContent,
+    };
+  };
+  try {
+    for (const state of [{ guardsRead: 'unknown' }, { guardsRead: 'old' }] as const) {
+      const s = show(state);
+      expect(s.words[0]).toMatch(/not known/i);
+      expect(s.words[1]).toMatch(/not read/i);
+      expect(s.receipt).toContain('not read');
+    }
+    expect(show({}, true).receipt).toContain('not read');
+    for (const stale of [show({ stop, guardsRead: 'old' }), show({ stop }, true)]) {
+      for (const words of stale.words) expect(words).toMatch(/55.*not checked/i);
+      expect(stale.receipt).toContain('not read');
+    }
+    expect(show({ stop }).receipt).toContain('all of it, at 55');
+    const part = {
+      stop: { ...stop, covers: '0.4', bare: '6' },
+      guards: [guard('55'), guard('55.0'), { ...guard('54'), state: 'waiting' as const }],
+    };
+    const covered = show(part);
+    for (const words of covered.words) {
+      expect(words).toContain('55');
+      expect(words).toContain('40%');
+    }
+    expect(covered.receipt).toContain('4 of 10 SOL, at 55');
+    const split = show({ ...part, guards: [guard('55'), guard('54.99')] });
+    for (const words of split.words) expect(words).toContain('first at 55');
+    expect(split.receipt).toContain('first at 55');
+    const late = show({ stop: { ...stop, covers: '0' } });
+    expect(late.words[0]).toContain('closes by force first');
+    expect(late.words[1]).toContain('after liquidation');
+    expect(late.receipt).toContain('closes by force first');
+    const fired = show({ size: '6', fired: { trigger: '55', done: '4', left: '6' } });
+    for (const words of fired.words) {
+      expect(words).toContain('fired');
+      expect(words).not.toContain('all of it can go');
+    }
+    expect(fired.receipt).toContain('Still being sold 6 SOL');
+    act(() => fired.buttons[0]!.click());
+    expect(open).toHaveBeenCalledWith('home', 0, '', { k: 'exit', id: 'SOL', market, what: 'stop' });
+    const none = show({});
+    expect(none.words[0]).toContain('all of it can go');
+    expect(none.receipt).toContain('has no stop');
+  } finally {
+    act(() => root.unmount());
+  }
+});

@@ -88,7 +88,8 @@ function buildPlantedSecrets() {
   const cfAuthVal = `cf_${randHex(12)}`;
   const cfAssertVal = `${jwtHeader}.${Buffer.from(JSON.stringify({ email: realEmail })).toString('base64url')}.${randomBytes(16).toString('base64url')}`;
   const bearerVal = `Bearer ${jwt}`;
-  const mailedCode = String(100_000 + (randomBytes(3).readUIntBE(0, 3) % 900_000));
+  // Fixed six-digit code disjoint from test timestamps and deterministic hashes so raw disk scans never false-match index metadata (#18691).
+  const mailedCode = '549273';
   const userPwd = `U${randHex(6)}!9a`;
   const tourPwd = `T${randHex(6)}!7z`;
   const totpUri = `otpauth://totp/Intafaced:${realEmail}?secret=${randBase32(16)}&issuer=Intafaced`;
@@ -356,6 +357,35 @@ test('HTTP endpoint classification is allowlist-first and scrubs /api/v1/togethe
   assertZeroLeaks(text, { viewerEmail: s.realEmail, viewerToken: s.viewerSlug });
 });
 
+// Catches: a free-form validator or clock value being retained in a cached reply.
+test('cached answers keep only session-local validator equality and valid freshness stamps', () => {
+  const s = buildPlantedSecrets();
+  const salt = randomBytes(32);
+  const etag = 'W/"' + randomBytes(8).toString('hex') + '"';
+  const asOf = '2026-12-25T07:08:09.012Z';
+  const url = '/api/v1/together?ask=/api/v1/venue/positions&ask=/api/identity/trpc/auth.login&ask=/api/v1/venue/tickers';
+  const project = (sessionId) =>
+    scrubTogetherResponse(
+      url,
+      {
+        answers: [
+          { status: 304, etag, asOf, reportedAt: s.realEmail, body: { value: s.userPwd } },
+          { status: 304, etag, asOf },
+          { status: 304, etag: s.jwt, asOf: s.userPwd },
+        ],
+      },
+      { salt, sessionId },
+    ).answers;
+  const first = project('first');
+  const alias = first[0].etag;
+  assert.match(alias, /^W\/"[0-9a-f]{16}"$/);
+  assert.notEqual(alias, etag);
+  assert.equal(project('first')[0].etag, alias);
+  assert.notEqual(project('second')[0].etag, alias);
+  assert.deepEqual(first, [{ status: 304, etag: alias, asOf }, { status: 304, omitted: true, reason: 'not_allowlisted' }, { status: 304 }]);
+  assertZeroLeaks(JSON.stringify(first), { viewerEmail: s.realEmail });
+});
+
 // Catches: deep scrubber missing secret key patterns, URL params, storage allowlist, input masking, or corrupting safe market symbols/error codes (project-state#5648).
 test('deep scrubber, URL scrubber, storage allowlist, and input masking strip all planted secrets while preserving safe trading values', () => {
   const s = buildPlantedSecrets();
@@ -522,6 +552,8 @@ test('deep scrubber, URL scrubber, storage allowlist, and input masking strip al
 // Catches: end-to-end worker pipeline (including Brotli & gzip HTTP bodies, blob dedup, and tape hydration) ever persisting a single byte of any planted secret (project-state#5648).
 test('createRewindWorker scrubs Brotli/gzip HTTP bodies and events end-to-end with zero planted bytes on disk', async (t) => {
   const dir = makeTempDir(t);
+  // Deterministic test salt so derived actor/session hashes in index.ndjson and tapes never randomly contain mailedCode (#18691).
+  fs.writeFileSync(path.join(dir, 'salt'), Buffer.alloc(32, 0x42), { mode: 0o600 });
   const s = buildPlantedSecrets();
   const alarms = [];
   const worker = createRewindWorker({ dir, onAlarm: (a) => alarms.push(a) });

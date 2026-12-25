@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { ifMoved, withWaits } from '../../base/if-moved.ts';
 import { toPixel } from '../../base/dec.ts';
 import type { Holding } from '../../plug.ts';
-import { coinsThere } from './times.tsx';
+import { coinsThere, sampleShare } from './times.tsx';
 
 const btc = (where: Holding['where'], price = '100') => ({ asset: 'BTC', amount: '1', price, value: price, where });
 const noTrades = (): never => {
@@ -51,4 +51,11 @@ it('puts what is sold and bought on the way into the trading account, and leaves
       cash = there.own.reduce((n, x) => n + toPixel(x.cash), 0);
     expect(places.reduce((n, x) => n + (x.value ?? 0), 0) + cash - before).toBeCloseTo(toPixel(there.change!), 6);
   }
+});
+
+// Catches: dividing the current share first erased a small lot before the historical price was applied.
+it('preserves a small place in a large historical balance and rejects an undefined share', () => {
+  expect(sampleShare(2e18, '0.49', '1000000000000000000')).toBe(0.98);
+  expect(sampleShare(0, '0', '0')).toBe(0);
+  expect(sampleShare(100, '0', '0')).toBeNull();
 });

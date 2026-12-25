@@ -37,6 +37,8 @@ interface Intent {
   orders?: Intent[];
   direction?: 'add' | 'remove';
   changeKey?: string;
+  leverageBps?: number;
+  marginMode?: 'cross' | 'isolated';
 }
 type Leg = { definite: true; accepted: boolean; venueRef: null; order: VenueOrder | null; asOf: string; refusal?: unknown };
 /** One order the exchange took, and what it did to the position. */
@@ -300,6 +302,9 @@ export function exchange() {
     return accepted(gone);
   }
 
+  /** How each market is set for the next trade in it. */
+  const settings = new Map<string, { leverageBps: number; marginMode: 'cross' | 'isolated' }>();
+  const settingOf = (symbol: string) => settings.get(symbol) ?? { leverageBps: 50_000, marginMode: 'cross' as const };
   function apply(intent: Intent): Leg & { legs?: Leg[] } {
     if (intent.kind === 'place_order') return place(intent);
     if (intent.kind === 'place_orders') {
@@ -327,6 +332,8 @@ export function exchange() {
       orders.set(intent.venueClientOrderId!, next);
       return accepted(next);
     }
+    if (intent.kind === 'update_leverage')
+      settings.set(intent.symbol, { leverageBps: intent.leverageBps!, marginMode: intent.marginMode! });
     return accepted(null);
   }
 
@@ -404,8 +411,8 @@ export function exchange() {
             state.forced !== null ? { known: true, value: state.forced } : marginOf(symbol) ? endOf(symbol) : { known: false },
           unrealisedPnl: str(times(sub(mark, from), held)),
           marginMode: margins.has(symbol) ? 'isolated' : 'cross',
-          leverageBps: 50_000,
-          margin: str(margins.get(symbol) ?? times(mark, abs(held)) / 5n),
+          leverageBps: settingOf(symbol).leverageBps,
+          margin: str(margins.get(symbol) ?? (times(mark, abs(held)) * 10_000n) / BigInt(settingOf(symbol).leverageBps)),
         },
       ];
     });
@@ -493,7 +500,7 @@ export function exchange() {
         rule: 'TEST',
       });
     },
-    leverage: async (_owner: string, symbol: string) => as({ symbol, leverageBps: 50_000, marginMode: 'cross' }),
+    leverage: async (_owner: string, symbol: string) => as({ symbol, ...settingOf(symbol) }),
     // As Hyperliquid: it doesn't say beforehand what another leverage changes.
     leverageChange: async () => ({ ok: false as const, code: 'trade.venue.not_offered', message: 'not offered' }),
     protectionAgent: async () => ok({ approved: state.stopsAllowed }),

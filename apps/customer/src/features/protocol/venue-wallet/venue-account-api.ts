@@ -16,6 +16,7 @@ import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door
 import type { ApiClient, ApiResult, RefusalReason } from '../../../shared/api';
 import { accountHeard, ofStandingAccount } from '../../../shared/account-stands';
 import { notePractice } from '../../../shared/practice';
+import { sharedPollSignal } from '../../../shared/together';
 
 export * from '@intafaced/contracts/protocol-venue-account';
 
@@ -76,7 +77,8 @@ export function readSharedWithdrawals(
   }
   if (entry?.inFlight) return awaitWithSignal(entry.inFlight, signal);
   const next: SharedWithdrawalsEntry = entry ?? { inFlight: null, data: null, at: 0 };
-  const ask = () => api.rest('/venue/withdrawals', venueWithdrawalsSchema, { query: { owner } });
+  const poll = sharedPollSignal(signal);
+  const ask = () => api.rest('/venue/withdrawals', venueWithdrawalsSchema, { query: { owner }, signal: poll });
   const flight = ofStandingAccount(owner, ask).then((result) => {
     if (next.inFlight === flight) next.inFlight = null;
     if (result.ok && sharedWithdrawals.get(api)?.get(key) === next) {

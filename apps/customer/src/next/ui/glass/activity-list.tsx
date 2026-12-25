@@ -1,6 +1,6 @@
 /** What happened, line by line and day by day. A press opens a line where it stands, with everything that led to it. */
 import { numberWords } from '../columns/locale.ts';
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import { startTransition, useDeferredValue, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { isZero } from '../../base/dec.ts';
 import type { Dec, Known, Trade } from '../../plug.ts';
 import type { Activity, ActivityAsk, Day, Drawn, Line } from '../../plug/money.ts';
@@ -9,7 +9,7 @@ import { paidOn, rowsOf, type Gathered } from '../columns/happened.ts';
 import { Face, Sign, cash, day, hour, inCoin, many, plain, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { Rest } from '../columns/rest.tsx';
 import { Why, summed } from '../columns/state.tsx';
-import { lastOf, madeBy, onlyFee, partOf, starts } from '../columns/trade-line.ts';
+import { closesAll, lastOf, madeBy, onlyFee, partOf, starts } from '../columns/trade-line.ts';
 import { baseOf } from '../columns/trail.ts';
 import { daySpan, keyDay, longDay, useRoom, type Kind } from './activity-look.ts';
 import { Story } from './activity-story.tsx';
@@ -50,6 +50,7 @@ const wordsOf = (l: Line): ReactNode => {
 };
 
 const nearEnd = (el: HTMLElement): boolean => el.scrollHeight - el.scrollTop - el.clientHeight < 500;
+const FIRST_FRAME_ROWS = 30;
 
 export function List({
   days,
@@ -111,6 +112,28 @@ export function List({
     look.open === null
       ? null
       : ((rows.find((r) => r.key === look.open) ?? rows.find((r) => r.line && r.line.trade === look.open && !starts(r.line)))?.key ?? null);
+  const [expanded, expand] = useState(false);
+  useEffect(() => {
+    if (expanded) return;
+    const raf = requestAnimationFrame(() => startTransition(() => expand(true)));
+    return () => cancelAnimationFrame(raf);
+  }, [expanded]);
+  const visibleGroups = useMemo(() => {
+    if (expanded || open !== null || rows.length <= FIRST_FRAME_ROWS) return groups;
+    const sliced: { key: string; rows: Row[] }[] = [];
+    let left = FIRST_FRAME_ROWS;
+    for (const g of groups) {
+      if (left <= 0) break;
+      if (g.rows.length <= left) {
+        sliced.push(g);
+        left -= g.rows.length;
+      } else {
+        sliced.push({ key: g.key, rows: g.rows.slice(0, left) });
+        left = 0;
+      }
+    }
+    return sliced;
+  }, [groups, expanded, open, rows.length]);
   // What stands open is brought into sight, and a new question begins at its first line.
   useEffect(() => {
     if (open)
@@ -130,10 +153,10 @@ export function List({
   // Only what answers this question counts, and only when it really asks: the next lines are here before the last reading is over.
   const had = useRef(0);
   useOn([ask], () => void (had.current = 0));
-  useOn([rows, far], () => {
+  useOn([rows, far, expanded], () => {
     const el = box.current,
       n = now?.lines.length ?? 0;
-    if (!el || far || n <= had.current || !nearEnd(el)) return;
+    if (!expanded || !el || far || n <= had.current || !nearEnd(el)) return;
     had.current = n;
     older();
   });
@@ -239,10 +262,10 @@ export function List({
         ref={box}
         onKeyDown={walk}
         onScroll={(e) => {
-          if (nearEnd(e.currentTarget)) older();
+          if (expanded && nearEnd(e.currentTarget)) older();
         }}
       >
-        {groups.map((g) => {
+        {visibleGroups.map((g) => {
           const d = days.get(g.key);
           return (
             <section key={g.key}>
@@ -283,7 +306,8 @@ export function List({
           </button>
         ) : a && rows.length ? (
           <>
-            {look.span && rows.some((r) => r.line?.trade && byId.has(r.line.trade) && !starts(r.line)) ? (
+            {look.span &&
+            rows.some((r) => r.line && last.has(r.line.id) && !starts(r.line) && closesAll(r.line, byId.get(r.line.trade!)!)) ? (
               <p className="a-note">What a trade made counts everything it paid since its first day, also before this one.</p>
             ) : null}
             <Save ask={ask} />

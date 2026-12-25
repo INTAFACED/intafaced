@@ -10,9 +10,14 @@ export const madeBy = (c: Change): Dec => round(exactGain(c), 2, 'half-up');
  * Positive deposits count in the base so putting money in never reads like a gain. Null when nothing positive was there.
  */
 export function shareOf(c: Change): Dec | null {
-  const had = add(c.from, max(c.deposits, '0'));
-  return sign(had) > 0 ? div(exactGain(c), had, 'half-up') : null;
+  return rate(exactGain(c), add(c.from, max(c.deposits, '0')));
 }
+function rate(made: Dec, before: Dec): Dec | null {
+  return sign(before) > 0 ? div(made, before, 'half-up') : null;
+}
+/** A holding only earns the return of the coins still there, from the time they were bought. */
+export const gainOf = (worth: Dec | null, made: Dec | null | undefined): Dec | null =>
+  worth == null || made == null ? null : rate(made, sub(worth, made));
 /**
  * A gain beside the sum it ends at. While it can't be counted again its last answer stays, and the sum beside it goes on: then it waits, because it would
  * say something else than every other room says of the same sum.

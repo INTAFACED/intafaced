@@ -1,5 +1,6 @@
 import type { Draft, Preview } from '../../../plug';
-import { add, cmp, sub } from '../../../base/dec';
+import { add, cmp } from '../../../base/dec';
+import { waitingSize } from '../../../base/distance';
 import { waitingAtStop } from '../protection';
 import { base, makes, Pair, units, useFeed, useMarket, useNow, usePlug, useShell } from '../core';
 import { newYork, nyTime, usListed } from '../sessions';
@@ -17,7 +18,7 @@ export function Exposure({ draft: d, preview: v, id, busy }: { draft: Draft | nu
     known = stock && usListed.has(m.base) && !!session.next;
   const exchange = stock && (!known || !session.open);
   const row = positions.is === 'known' ? positions.value.find((r) => r.market === id) : undefined;
-  const side = d?.do === 'open' && !d.closesOnly ? d.side : null;
+  const side = (d?.do === 'open' && !d.closesOnly) || d?.do === 'ladder' ? d.side : null;
   const pending =
     side && orders.is === 'known'
       ? orders.value.filter(
@@ -31,7 +32,7 @@ export function Exposure({ draft: d, preview: v, id, busy }: { draft: Draft | nu
             cmp(o.size, o.filled) > 0,
         )
       : [];
-  const amount = add(...pending.map((o) => sub(o.size, o.filled)));
+  const amount = add(...pending.map(waitingSize));
   const total =
     v?.size && positions.is === 'known' ? add(amount, v.size, row ? (row.side === side ? row.size : '-' + row.size) : '0') : null;
   const grows = !!side && !!total && cmp(total, '0') > 0 && pending.length > 0;

@@ -4,9 +4,11 @@ import type { KeptMonths } from '@intafaced/contracts/trade-kept-months-procedur
 import { dec, str, times, ZERO } from '../../../data/decimal';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import type { Dec, Live, Range, Refused, Time, Trade } from '../../plug';
+import type { Paid } from '../../plug/rest';
 import type { Activity, ActivityAsk, Drawn, Fees, Money, MoneyPreview, Move, Rate, Somebody, Statement, Way, Year } from '../../plug/money';
 import { dayDate } from '../../../shared/time';
 import * as account from '../account';
+import { feesIn } from '../rest/fees';
 import { soonOf } from '../moves/sending/pace';
 import { keeperOf, stays } from '../moves/sending/ways';
 import { owner, venueSays, venueStatus } from '../services';
@@ -30,12 +32,12 @@ import {
   type Row,
 } from './activity';
 import { copyStands } from './copied';
-import { gaps, mayLeave, places } from './index';
+import { flying, gaps, mayLeave, places } from './index';
 import { listed, type Listed } from './lists';
 import { keep, keptMonths } from './months-kept';
 import { recalled } from './recalled';
 import { keptAlone, monthsOf } from './months';
-import { movesOf, peopleOf } from './moves';
+import { isFlying, movesOf, peopleOf } from './moves';
 import { call, names } from './named';
 import { within, type Past } from './past';
 import { depositRoute, intoSpending, spending, wallet } from './reads';
@@ -81,6 +83,16 @@ const counted = kept(({ fills, funding }: Pick<Listed, 'fills' | 'funding'>) => 
   const { ended, untold } = walked(fills, funding);
   return { ended, trades: ended.map((one) => one.trade), untold };
 });
+/** What their picture of now still counts as on its way. */
+const flies = (get: Get): readonly string[] => {
+  const now = get(flying);
+  return 'value' in now ? now.value : [];
+};
+/** Their lines say so too, for the few seconds until the wallet shows it. Without one of them the same list goes on. */
+const inFlight = (rows: readonly Row[], ids: readonly string[]): readonly Row[] =>
+  rows.some((one) => one.state === 'done' && isFlying(one.id, ids))
+    ? rows.map((one) => (one.state === 'done' && isFlying(one.id, ids) ? { ...one, state: 'on its way' as const } : one))
+    : rows;
 const OLDER = 'What older trades paid in funding is still being read';
 type Lined = Pick<Listed, 'moved' | 'fills'> & { price: Parameters<typeof rowsOf>[1]; trades: readonly Trade[]; copied: boolean };
 const lined = kept(({ moved, price, trades, fills, copied }: Lined) => {
@@ -102,7 +114,7 @@ const told = derive((get): Answer<Told> => {
   return {
     ...lists,
     value: {
-      rows: lined({ moved, price, trades, fills, copied: copied.value }),
+      rows: inFlight(lined({ moved, price, trades, fills, copied: copied.value }), flies(get)),
       trades,
       ended,
       untold,
@@ -133,8 +145,23 @@ export const everyUntold = everyOne((now) => now.untold);
 const sold = kept(({ rows }: Pick<Told, 'rows'>) => coinsSold(rows));
 /** What came of the coins they sold, by market. */
 export const everySold = everyOne(({ rows }) => sold({ rows }));
-/** What the reading of somebody's trades is made from: the same lines and the same trades that Activity shows. `cut`: there were older ones. */
-export const everyEnded = everyOne(({ ended, untold, rows, fills }) => ({ ended, untold, rows, cut: fills >= MOST_FILLS }));
+/**
+ * What the reading of somebody's trades is made from: the same lines and the same trades that Activity shows. `cut`: there were older ones. `silent`: a
+ * list didn't answer that isn't about trades, and a fee can stand in it.
+ */
+export const everyEnded = everyOne((now) => {
+  const { ended, untold, rows, fills } = now;
+  return { ended, untold, rows, cut: fills >= MOST_FILLS, silent: unbooked(now) !== null };
+});
+
+const [WEEK_AGO, feesSince] = [Date.parse(account.since), kept(feesIn)];
+/** Every fee of the last days, of the same lines that Activity and `results` add up. While a list is missing that can hold one, nobody knows them. */
+export const weekFees = part((get): Answer<readonly Paid[]> => {
+  if (!isHere(get, WEEK_AGO)) return LOADING;
+  const now = get(told);
+  const out = has(now) ? unbooked(now.value) : null;
+  return out === null ? map(now, ({ rows }) => feesSince({ rows, since: WEEK_AGO })) : unread(out);
+});
 
 const PAGE = 100;
 type Shown = { count: number; whole: boolean; today: Time };
@@ -320,7 +347,7 @@ const years = part((get): Answer<readonly Year[]> => {
 
 // ---------------------------------------------------------------- moving
 
-const moves = part((get): Answer<readonly Move[]> => map(get(listed), ({ moved }) => movesOf(moved, Date.now())));
+const moves = part((get): Answer<readonly Move[]> => map(get(listed), ({ moved }) => movesOf(moved, Date.now(), flies(get))));
 const moveOn = perKey((id): Live<Move | null> =>
   part((get) => map(answer(get(moves)), (rows) => rows.find((one) => one.id === id) ?? null)),
 );

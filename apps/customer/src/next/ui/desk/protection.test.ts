@@ -21,6 +21,14 @@ const review = (share: '1' | '0.5', draft: Partial<Close> = {}, preview: Partial
     },
     ...more,
   }) as Reviewed;
+// Catches: a cached firing exit reverting to “No stop” and a missing read flag looking like verified absence.
+it('requires a read to claim there is no stop and remembers a firing one', () => {
+  const firing = was({ guardsRead: 'known', fired: { trigger: '55', done: '0.1', left: '0.4' } });
+  expect(coverage(was()).status).toBe('Unknown');
+  expect(asRead(was()).status).toBe('Unknown');
+  expect(coverage(firing).status).toBe('Stop fired');
+  expect(asRead(aged(firing)).status).toBe('Stop fired');
+});
 const problem = { field: 'market', words: 'TEST', weight: 'warns' } as const;
 
 // Catches: "No stop" said of a position whose stop stands at the exchange, because the orders were never read and the position is old.

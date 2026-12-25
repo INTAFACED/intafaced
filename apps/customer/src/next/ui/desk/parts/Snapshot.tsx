@@ -1,4 +1,4 @@
-import { useChange } from '../change';
+import { useSinceBell } from '../change';
 import type { Market } from '../../../plug';
 import { snapped, Spark, useBars } from '../chart';
 import { compact, Pair, pct, price, stamp, State, tone, useMarket, useQuote, useShell, val } from '../core';
@@ -54,7 +54,7 @@ export function Snapshot({ m }: { m: Market }) {
     bars = val(feed)?.slice(-168);
   const s = useQuote(m.id),
     q = val(s);
-  const change = useChange(m, q);
+  const bell = useSinceBell(m, q);
   return (
     <div className="marketSnapshot">
       <Pair name={<b>{m.base} · Last read</b>}>
@@ -66,9 +66,14 @@ export function Snapshot({ m }: { m: Market }) {
             {price(q.bid, m)} / {price(q.ask, m)}
           </Pair>
           <Pair name="Index">{price(q.index, m)}</Pair>
-          <Pair name={change.stock ? change.label + ' NY' : '24h change'}>
-            <span className={tone(change.value, 'percent')}>{pct(change.value)}</span>
+          <Pair name="24h change">
+            <span className={tone(q.change24h, 'percent')}>{pct(q.change24h)}</span>
           </Pair>
+          {bell && (
+            <Pair name={bell.label}>
+              <span className={tone(bell.value, 'percent')}>{pct(bell.value)}</span>
+            </Pair>
+          )}
           <Pair name="24h volume">
             <span data-open>{compact(q.volume24h)}</span>
           </Pair>

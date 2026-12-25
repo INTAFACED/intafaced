@@ -78,6 +78,26 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+// Catches: "SOL is closed" with "Comes next: SOL stop 64.67" under it for two seconds, because the receipt comes before the list is read anew (beta, phone).
+test('what a trade had stops being announced the moment its receipt says that it is closed', () => {
+  const positions = cell<readonly Position[]>([short('64.67', '54.67')]),
+    close: Draft = { do: 'close', market: 'SOL-PERP', share: '1', kind: 'market' },
+    told = (left: Extract<Outcome, { result: 'accepted' }>['left']): void =>
+      show(
+        <Done key={String(left?.size)} draft={close} out={accepted({ filled: '2', price: '59.827', left })} words="TEST" since={SENT} />,
+        {
+          positions,
+        },
+      );
+  told(null);
+  expect(text()).toContain('SOL is closed');
+  expect(text()).not.toMatch(/SOL (stop|target)|64\.67|54\.67/);
+  // What is still open keeps its own.
+  told({ side: 'short', size: '1' });
+  expect(text()).toContain('SOL is smaller now');
+  expect(text()).toContain('64.67');
+});
+
 for (const [where, Page] of BOTH) {
   // Catches: "Your stop stands. Nothing else needs you. You can leave it alone" 25 seconds after another device had closed the trade and the exchange had
   // cancelled that stop (two devices on one account, seen on the beta).

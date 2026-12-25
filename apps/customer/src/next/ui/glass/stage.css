@@ -23,7 +23,6 @@
 }
 @keyframes up {
   from {
-    opacity: 0;
     scale: 0.955;
     translate: -50% calc(-50% + 26px);
   }
@@ -98,9 +97,9 @@
     animation: in 0.3s var(--ease);
   }
 }
+/* A page only slides to its place, and never begins unseen: where the machine draws late, its first picture stands for seconds. So do the review and the receipt. */
 @keyframes in {
   from {
-    opacity: 0;
     translate: 12px 0;
   }
 }
@@ -1176,6 +1175,47 @@
     line-height: 16px;
     color: var(--w3);
   }
+  & small b {
+    font-weight: inherit;
+    white-space: nowrap;
+  }
+}
+/* A low window, such as a laptop's at 150 %: the amount, the stop and the button stand together without scrolling. */
+@media (max-height: 660px) {
+  .glass .s-page > .form {
+    gap: 8px;
+  }
+  /* What stands under the amount goes beside its name, and to a line of its own where both don't fit. */
+  .glass .s-page > .form:has(> .ends) > .big {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 12px;
+    padding-block: 7px;
+    & label {
+      display: contents;
+    }
+    & label > span:first-child {
+      flex: 1 0 auto;
+    }
+    & .big-under {
+      order: 1;
+    }
+    & .big-row {
+      order: 2;
+      flex: 0 0 100%;
+    }
+  }
+  .glass .s-page > .form > .ends {
+    & .end {
+      padding-block: 7px;
+    }
+    & strong {
+      line-height: 22px;
+    }
+    & .picks {
+      margin-top: 4px;
+    }
+  }
 }
 .glass .f-if {
   border-radius: var(--r);
@@ -1274,9 +1314,104 @@
 .glass .review {
   animation: swap 0.34s var(--ease);
 }
+.glass :is(.review, .r-foot) > .press {
+  /* Leave the width of the key cap on both sides, even when the permission needs two lines. */
+  --bp: 56px;
+  min-height: var(--bh);
+  height: auto;
+  padding-block: 5px;
+  white-space: normal;
+  text-wrap: balance;
+}
+/*
+ * What is held stands at the foot of its panel, and it stands there from the first picture on: the words and figures come in above it, into room that is
+ * theirs already. A sheet without a chart is as tall from the start as such a review gets. In a low window the figures pass under the foot.
+ */
+.glass .r-foot {
+  position: sticky;
+  /* The room below it is its page's own padding, which is counted here too. */
+  bottom: 0;
+  z-index: 2;
+  margin-top: auto;
+  padding-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  container: foot / scroll-state;
+}
+.glass .s-page:has(.r-foot) {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 22px;
+  animation: none;
+  scroll-padding-bottom: 84px;
+  & > .review,
+  & > .money.in-sheet,
+  & > .money.in-sheet > .review {
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+    animation: none;
+  }
+}
+/* A sentence can lead straight to a review. Its panel doesn't rise then, or the plate would rise with it. */
+.glass .stage.still {
+  animation: none;
+}
+/* In a low window there is no room for a soft edge below it. */
+@media (max-height: 660px) {
+  .glass .s-page:has(.r-foot) {
+    padding-bottom: 12px;
+    mask: none;
+  }
+}
+/* At a laptop's height the longest review, an order with its stop, still stands there whole. */
+@media (max-height: 780px) {
+  .glass .s-page > .review:has(.r-foot) {
+    gap: 8px;
+    & .r-title {
+      min-height: 24px;
+    }
+    & .tells {
+      padding-top: 4px;
+    }
+    & .tell {
+      min-height: 22px;
+      padding-block: 2px;
+    }
+  }
+}
+/* What is longer goes by under the foot, and no line looks cut there. */
+@container foot scroll-state(stuck: bottom) {
+  .glass .r-foot::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -12px -18px -22px;
+    background: linear-gradient(transparent, #0c0f10 16px);
+    pointer-events: none;
+  }
+}
+/* Beside Home the panel is as tall as the window. There the foot stays near its words. */
+.glass .stage.dock .s-page:has(.r-foot) > * {
+  flex: 0 0 auto;
+  min-height: min(100%, 720px);
+}
+.glass .stage.sheet:not(.two):has(.r-foot) {
+  height: 480px;
+  &:has(.brief) {
+    height: 210px;
+  }
+  &:has(.m-form .r-foot) {
+    height: 600px;
+  }
+  /* An address, and its last four typed again. */
+  &:has(.m-form .m-address) {
+    height: 740px;
+  }
+}
 @keyframes swap {
   from {
-    opacity: 0;
     translate: 0 10px;
   }
 }
@@ -1455,12 +1590,7 @@
 }
 @keyframes slip {
   from {
-    opacity: 0;
     translate: 0 -14px;
-    clip-path: inset(0 0 70% 0 round 22px);
-  }
-  to {
-    clip-path: inset(0 0 0 0 round 22px);
   }
 }
 @keyframes draw {

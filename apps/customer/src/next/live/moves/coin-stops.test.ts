@@ -150,7 +150,9 @@ describe('a stop on a coin', () => {
       ifStop: '-20.238',
     });
     expect(review.words).toMatch(/70 or lower, 2 SOL is sold at the market, for about 139\.76 USDC after fees of about 0\.24 USDC/);
-    expect(await tab.send(review)).toMatchObject({ result: 'accepted', protected: true });
+    // Giving up after handoff can no longer change the answer.
+    const quit = new AbortController();
+    expect(await tab.send(review, { stop: quit.signal, left: () => quit.abort() })).toMatchObject({ result: 'accepted', protected: true });
     expect(w.asked).toMatchObject([{ do: 'set', quantity: review.preview.size, at: '70' }]);
     // the same review sent again is the same answer, and nothing more goes out
     await tab.send(review);
@@ -210,19 +212,24 @@ describe('a stop on a coin', () => {
   });
 
   // Catches: the wallet or review can change while the last read is in flight, after the market lock is taken.
-  it.each(['next.other_wallet', 'next.review_old'])(
+  it.each(['next.other_wallet', 'next.review_old', 'next.stopped'])(
     'stops before handing off a coin stop when the last read ends with %s',
     async (code) => {
       const tab = w.tab();
       const one = await reviewed(stop('70'), tab);
       const clock = vi.spyOn(Date, 'now');
+      const quit = new AbortController();
       const left = vi.fn();
       w.state.onRead = () => {
         if (code === 'next.other_wallet') w.state.owner = null;
-        else clock.mockReturnValue(one.until);
+        else if (code === 'next.review_old') clock.mockReturnValue(one.until);
+        else {
+          quit.abort();
+          w.rows[0] = w.row('changed', '65', '2');
+        }
       };
       try {
-        const result = await tab.send(one, { stop: new AbortController().signal, left });
+        const result = await tab.send(one, { stop: quit.signal, left });
         expect(result).toMatchObject({ result: 'refused', code, words: expect.stringContaining('Nothing was sent.') });
         expect(left).not.toHaveBeenCalled();
         expect(w.asked).toEqual([]);

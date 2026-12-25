@@ -29,6 +29,21 @@ it('waits for a slow answer after a refusal, so that the review comes back', asy
   asked[1]!({ id: 'review' });
   await vi.advanceTimersByTimeAsync(0);
   expect(shown).toBe('review');
+
+  // A changed draft cancels the old read. Neither its late approval nor a late refusal may replace or retry the new one.
+  for (let i = 0; i < 3; i++) {
+    ask();
+    await vi.advanceTimersByTimeAsync(100);
+  }
+  asked[4]!({ id: 'new size' });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(shown).toBe('new size');
+  asked[2]!({ id: 'old size' });
+  asked[3]!({ refused: 'next.no_price', words: 'No price' });
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(shown).toBe('new size');
+  expect(asked).toHaveLength(5);
+  stop();
 });
 
 // Catches: whoever agreed to what was missing waits up to four seconds more in front of the same refusal, or is asked again while the wallet still waits.
@@ -96,4 +111,29 @@ it('asks again soon where nobody said no, says so, and does it at once on a pres
   void step!.start();
   await vi.advanceTimersByTimeAsync(100);
   expect([shown, asked]).toEqual(['review', 3]);
+});
+
+// Catches: the sentence that an earlier order did arrive gone after four seconds, with the next review standing in its place though nobody had asked for it.
+it('lets the news of an earlier order stand until the person asks for another review', async () => {
+  vi.useFakeTimers();
+  const words = 'TEST Your order did reach the exchange.';
+  let asked = 0,
+    shown = '',
+    step: Refused['next'],
+    stop = (): void => undefined;
+  const ask = (): void => {
+    stop();
+    stop = askReview<{ id: string }>(async () => (++asked === 1 ? { refused: 'next.arrived', words } : { id: 'review' }), 0, {
+      got: (r) => void (shown = r.id),
+      not: (says, next) => void ((shown = says), (step = next)),
+      again: ask,
+    });
+  };
+  ask();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect([asked, shown, step?.words]).toEqual([1, words, 'Review again']);
+  void step!.start();
+  await vi.advanceTimersByTimeAsync(100);
+  expect([asked, shown]).toEqual([2, 'review']);
+  stop();
 });

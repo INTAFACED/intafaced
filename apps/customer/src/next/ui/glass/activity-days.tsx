@@ -4,7 +4,7 @@ import { memo, useMemo, useState, type ComponentProps, type CSSProperties, type 
 import { cutTo, largestFirst } from '../../base/all-of-it.ts';
 import { abs, cmp, mul, round } from '../../base/dec.ts';
 import type { Dec, Trade } from '../../plug.ts';
-import type { Day } from '../../plug/money.ts';
+import type { Day, Drawn } from '../../plug/money.ts';
 import { Face, cash, tone, useKnown, useOpen, usePlug, useSize } from '../columns/kit.tsx';
 import { baseOf, coinOf } from '../columns/trail.ts';
 import { ENDED, daySpan, keyDay, longDay, plusDays, useLamp, useRoom, type Lit } from './activity-look.ts';
@@ -156,10 +156,14 @@ export interface Shown {
 }
 export function Days({
   s,
+  left,
+  checking,
   turn,
   why,
 }: {
   s: Shown;
+  left: Drawn['untold'];
+  checking: boolean;
   /** Why no day has a figure, when that is so. */ why: JSX.Element | null;
   /** To earlier and later weeks, when there are any. */ turn: JSX.Element | null;
 }): JSX.Element {
@@ -184,15 +188,28 @@ export function Days({
   const room = Math.max(12, tall - (counts ? 66 : 42)),
     k = Math.min(room / 1.25 / (won + lost), (wide * 0.22) / Math.max(won, lost)) ** 2,
     zero = `${((won / (won + lost)) * 100).toFixed(1)}%`;
+  const missing = useMemo(() => new Set(left.map((t) => keyDay(t.at))), [left]);
+  const tally = (d: Day, incomplete: boolean, ended: number): string =>
+    ended
+      ? `${d.won} of ${ended} won${incomplete ? ' (partial)' : ''}`
+      : incomplete
+        ? 'trades missing'
+        : checking
+          ? 'checking…'
+          : 'no trade ended';
   const cells: JSX.Element[] = [];
   for (let r = 0; r < s.rows; r++) {
     const mon = plusDays(s.from, r * 7),
       week = s.weeks.get(keyDay(mon));
-    let ahead = 0;
+    let ahead = 0,
+      closed = 0,
+      incomplete = false;
     for (let c = 0; c < 7; c++) {
       const at = plusDays(mon, c),
         key = keyDay(at),
         d = s.days.get(key),
+        partial = missing.has(key),
+        ended = s.trades.get(key)?.length ?? 0,
         date = new Date(at).getDate(),
         month = date === 1 || (!r && !c) ? ` ${dateWords(at, { month: 'short' })}` : '',
         late = { animationDelay: `${0.05 + (r * 7 + c) * 0.011}s` };
@@ -209,6 +226,8 @@ export function Days({
         ahead = 7 - c;
         break;
       }
+      closed += ended;
+      if (partial) incomplete = true;
       if (!d) {
         cells.push(
           <div key={key} className="a-well">
@@ -236,7 +255,7 @@ export function Days({
             type="button"
             data-day={at}
             aria-pressed={on}
-            aria-label={`${longDay(at)}, ${cash(d.cents, true)}, ${d.won} won, ${d.lost} lost`}
+            aria-label={`${longDay(at)}, ${cash(d.cents, true)}, ${tally(d, partial, ended)}`}
             onClick={() => put(on ? { span: null, open: null } : { span: daySpan(at), open: null })}
           >
             <span className="a-top">
@@ -251,11 +270,7 @@ export function Days({
             ) : (
               <Blocks of={s.trades.get(key) ?? []} k={k} base={base} />
             )}
-            {counts && d.won + d.lost ? (
-              <span className="a-won">
-                {d.won} of {d.won + d.lost} won
-              </span>
-            ) : null}
+            {counts && (partial || ended) ? <span className="a-won">{tally(d, partial, ended)}</span> : null}
           </button>
         </Pane>,
       );
@@ -293,7 +308,7 @@ export function Days({
             <strong className={tone(week.cents)}>
               <Amount of={week.cents} />
             </strong>
-            <small>{week.won + week.lost ? `${week.won} of ${week.won + week.lost} won` : 'no trade ended'}</small>
+            <small>{tally(week, incomplete, closed)}</small>
           </>
         ) : (
           <small>–</small>
@@ -340,7 +355,17 @@ export interface Brought {
   /** The whole of it in words. */ says: string;
   press(): void;
 }
-export function Few({ of, k, w }: { of: readonly Brought[]; k: number; /** The room of one, in px. */ w: number }): JSX.Element {
+export function Few({
+  of,
+  k,
+  w,
+  low = false,
+}: {
+  of: readonly Brought[];
+  k: number;
+  /** The room of one, in px. */ w: number;
+  /** There is no room above the line for the words of the others: they stand under it, and their amount is said on hover. */ low?: boolean;
+}): JSX.Element {
   const plug = usePlug();
   return (
     <>
@@ -350,11 +375,11 @@ export function Few({ of, k, w }: { of: readonly Brought[]; k: number; /** The r
         return (
           <button key={p.key} type="button" title={p.says} aria-label={p.says} onClick={p.press}>
             <i className={v >= 0 ? 'up' : 'down'}>
-              {p.market === null ? <em>{p.name}</em> : <b style={{ width: s.width, height: s.height }} />}
+              {p.market === null ? low ? null : <em>{p.name}</em> : <b style={{ width: s.width, height: s.height }} />}
             </i>
             <span>
               {p.market === null ? null : <Face of={baseOf(plug, p.market)} share={p.market.includes(':')} />}
-              <small className={tone(p.made)}>{inRoom(p.made, (w - 24) / 6)}</small>
+              {p.market === null && low ? <small>{p.name}</small> : <small className={tone(p.made)}>{inRoom(p.made, (w - 24) / 6)}</small>}
             </span>
           </button>
         );
@@ -402,6 +427,7 @@ function Ahead({ days, k: scale, wide, up, down }: { days: number; k: number; wi
         <Few
           k={k}
           w={room / Math.min(list.length, fits)}
+          low={up < 18}
           of={[
             ...cut.shown.map((p) => ({
               key: p.market,

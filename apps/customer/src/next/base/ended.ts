@@ -1,6 +1,11 @@
 /** What is said beside a sum of trading in which no whole trade ended. */
 import { isZero, sub } from './dec.ts';
-import type { Day } from '../plug/money.ts';
+import type { Known } from '../plug.ts';
+import type { Day, Drawn } from '../plug/money.ts';
+
+/** A remembered page may cover only five weeks. Only a fresh account-wide reading can say "never". */
+export const tradeHistory = (now: Known<Drawn>): 'checking' | 'some' | 'none' =>
+  now.is !== 'known' ? 'checking' : now.value.trades.length || now.value.untold.length ? 'some' : 'none';
 
 /** Whether closing brought something: coins that were sold are no part of a trade. */
 export const closedParts = (of: Pick<Day, 'closed' | 'sold'>): boolean => !isZero(sub(of.closed, of.sold ?? '0'));

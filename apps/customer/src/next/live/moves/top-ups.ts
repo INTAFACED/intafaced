@@ -279,7 +279,7 @@ export function createTopUps(deps: TopUpsDeps) {
         left = true;
         underway?.left();
       };
-      mine.sending = sendOnce(reviewed, mine, leaves)
+      mine.sending = sendOnce(reviewed, mine, leaves, underway?.stop)
         .catch((): Outcome => (left ? unheard(reviewed) : refused(refusal('next.failed', 'That went wrong before anything was sent.'))))
         .finally(() => moved?.());
     }
@@ -295,16 +295,23 @@ export function createTopUps(deps: TopUpsDeps) {
   });
   const DONE: Outcome = { result: 'accepted', filled: '0', price: null, orders: [], protected: false };
 
-  async function sendOnce(reviewed: Reviewed, { owner, judged, was, side }: Made, leaves: () => void): Promise<Outcome> {
+  async function sendOnce(
+    reviewed: Reviewed,
+    { owner, judged, was, side }: Made,
+    leaves: () => void,
+    stop?: AbortSignal,
+  ): Promise<Outcome> {
     const market = marketOf(reviewed);
     const { terms } = judged;
     return inMarket({ locks, owner, market, alone: true }, async (free): Promise<Outcome> => {
       if (!free) return refused(refusal('next.busy', 'Something else is being sent in this market right now. Nothing was sent from here.'));
-      const before = staleReview(reviewed.until, owner, acting().owner);
+      const before = staleReview(reviewed.until, owner, acting().owner, stop);
       if (before) return refused(before);
       if (terms !== null) {
         // Another trade in this market is not the one that was looked at.
         const now = await deps.fresh(owner, market);
+        const after = staleReview(reviewed.until, owner, acting().owner, stop);
+        if (after) return refused(after);
         if (isRefusal(now)) return refused(now);
         const no =
           now.side !== side ? null : judge({ do: 'top up', market, set: terms }, now).problems.find((one) => one.weight === 'stops');
@@ -313,8 +320,6 @@ export function createTopUps(deps: TopUpsDeps) {
             refusal('next.changed', `${no?.words ?? 'This trade changed since you looked.'} Nothing was sent. Review it again.`),
           );
       }
-      const after = staleReview(reviewed.until, owner, acting().owner);
-      if (after) return refused(after);
       leaves();
       const ask = () => (terms === null ? calls().off(owner, market) : calls().set(owner, market, terms));
       let doubt = false;

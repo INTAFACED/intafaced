@@ -59,22 +59,27 @@ const less = (a: Dec, b: Dec): Dec => {
   return x.startsWith('-') ? '0' : x;
 };
 /** One trade at a move of its price, stopped where it would be stopped. */
-const makes = (side: Side, size: number, mark: number, stop: Dec | null, target: Dec | null, move: number): number => {
+const makes = (side: Side, size: Dec, mark: Dec, stop: Dec | null, target: Dec | null, move: Dec): Dec => {
   const up = side === 'long' ? 1 : -1;
-  let p = mark * (1 + move);
-  if (stop && (p - Number(stop)) * up < 0) p = Number(stop);
-  if (target && (p - Number(target)) * up > 0) p = Number(target);
-  return size * (p - mark) * up;
+  let p = mul(mark, add('1', move), 'half-up');
+  if (stop && cmp(p, stop) * up < 0) p = stop;
+  if (target && cmp(p, target) * up > 0) p = target;
+  return mul(size, up === 1 ? sub(p, mark) : sub(mark, p), 'half-up');
 };
 function ofDraft(plug: Plug, d: Draft, v = plug.preview(d)): Omit<Then, 'key' | 'money'> | null {
   if (v.problems.some((p) => p.weight === 'stops')) return null;
-  const all = known(plug.positions.read()) ?? [],
+  const market = 'market' in d && d.market ? d.market : null,
+    m = market ? known(plug.markets.read())?.find((x) => x.id === market) : null,
+    positions = m?.kind === 'spot' ? null : plug.positions.read();
+  if (positions && positions.is !== 'known') return null;
+  const all = positions?.value ?? [],
     trades = new Map<MarketId, TradeThen>(),
     coins = new Map<string, { amount: Dec; value: Dec }>(),
     cash = new Map<Where, Dec>(),
     moved = v.after.equity === null || v.before.equity === null ? null : sub(v.after.equity, v.before.equity),
     total: Dec | null = moved,
-    marks = new Map<MarketId, number>();
+    marks = new Map<MarketId, Dec>();
+  let changed: Dec = '0';
   const same = (p: Position): TradeThen => ({
     side: p.side,
     size: p.size,
@@ -85,12 +90,11 @@ function ofDraft(plug: Plug, d: Draft, v = plug.preview(d)): Omit<Then, 'key' | 
   });
   const put = (p: Position, x: Partial<TradeThen>): void => {
     const t = { ...same(p), ...x };
-    marks.set(p.market, toPixel(p.mark));
+    marks.set(p.market, p.mark);
     trades.set(p.market, { ...t, value: cmp(t.size, p.size) === 0 ? p.value : mul(t.size, p.mark, 'half-up') });
   };
-  const market = 'market' in d && d.market ? d.market : null,
-    m = market ? known(plug.markets.read())?.find((x) => x.id === market) : null,
-    p = all.find((x) => x.market === market);
+  if (d.do === 'open' && !m) return null;
+  const p = all.find((x) => x.market === market);
   const exits = v.exits === undefined ? {} : { stop: v.exits?.stop ?? null, target: v.exits?.target ?? null };
   // What the review closes, and only that: a trade that stays, or that refuses, keeps its row.
   if (d.do === 'close all')
@@ -100,23 +104,32 @@ function ofDraft(plug: Plug, d: Draft, v = plug.preview(d)): Omit<Then, 'key' | 
     }
   // Until a limit fills it changes no trade and no coin.
   else if ((d.do === 'open' || d.do === 'close') && d.kind === 'limit') return null;
-  else if (m?.kind === 'spot' && d.do === 'open' && v.size && v.value) {
-    const has = countedIn(known(plug.holdings.read()) ?? []).filter((h) => h.asset === m.base),
-      buys = d.side === 'long',
-      n = (x: Dec, y: Dec): Dec => (buys ? add(x, y) : less(x, y)),
-      net = less(v.value, v.fee ?? '0');
-    // A purchase pays its fee in the coin, a sale in the dollars.
-    coins.set(m.base, {
-      amount: n(
-        has.map((h) => h.amount).reduce<Dec>((x, y) => add(x, y), '0'),
-        buys ? (v.arrives?.amount ?? v.size) : v.size,
-      ),
-      value: n(
-        has.map((h) => h.value ?? '0').reduce<Dec>((x, y) => add(x, y), '0'),
-        buys ? net : v.value,
-      ),
-    });
-    cash.set('trading', buys ? neg(v.value) : net);
+  else if (m?.kind === 'spot' && (d.do === 'open' || d.do === 'close') && v.size && v.value) {
+    const holdings = plug.holdings.read();
+    if (holdings.is !== 'known' || v.fee === null) return null;
+    const has = countedIn(holdings.value).filter((h) => h.asset === m.base);
+    let was = '0';
+    for (const h of has) {
+      if (h.value === null) return null;
+      was = add(was, h.value);
+    }
+    const buys = d.do === 'open' && d.side === 'long';
+    if (v.arrives && v.arrives.asset !== (buys ? m.base : m.quote)) return null;
+    // The fee in dollars cannot tell us the exact number of coins that landed.
+    const received = v.arrives?.amount ?? (buys ? (cmp(v.fee, '0') === 0 ? v.size : null) : less(v.value, v.fee));
+    if (received === null) return null;
+    const held = add('0', ...has.map((h) => h.amount)),
+      amount = buys ? add(held, received) : less(held, v.size),
+      price = has.find((h) => h.where === 'trading' && !h.onItsWay)?.price ?? v.price;
+    if (price == null) return null;
+    const value =
+      cmp(amount, '0') === 0 ? '0' : buys ? add(was, mul(received, price, 'half-up')) : less(was, mul(v.size, price, 'half-up'));
+    changed = sub(value, was);
+    coins.set(m.base, { amount, value });
+    cash.set(
+      'trading',
+      buys ? (v.before.free != null && v.after.free != null ? sub(v.after.free, v.before.free) : neg(v.value)) : received,
+    );
   } else if (d.do === 'close' && p && v.size) put(p, { ...exits, size: less(p.size, v.size), brings: v.earns?.amount ?? null });
   else if (d.do === 'protect' && p) put(p, exits);
   else if (d.do === 'flip' && p && v.size)
@@ -132,7 +145,8 @@ function ofDraft(plug: Plug, d: Draft, v = plug.preview(d)): Omit<Then, 'key' | 
         ...exits,
       });
     } else {
-      marks.set(market, toPixel(v.price ?? '0'));
+      if (v.price === null) return null;
+      marks.set(market, v.price);
       trades.set(market, {
         side: d.side,
         size: v.size,
@@ -145,32 +159,23 @@ function ofDraft(plug: Plug, d: Draft, v = plug.preview(d)): Omit<Then, 'key' | 
     }
   }
   if (!trades.size && !coins.size) return null;
-  if (trades.size && moved && Number(moved)) cash.set('trading', moved);
-  const before = new Map(all.map((x) => [x.market, x])),
-    was = new Map(
-      [...coins.keys()].map((k) => [
-        k,
-        countedIn(known(plug.holdings.read()) ?? [])
-          .filter((h) => h.asset === k)
-          .reduce((n, h) => n + Number(h.value ?? 0), 0),
-      ]),
-    );
+  if (trades.size && moved && cmp(moved, '0') !== 0) cash.set('trading', moved);
+  const before = new Map(all.map((x) => [x.market, x]));
   return {
     trades,
     coins,
     cash,
     total,
     bend: (move) => {
-      let x = 0;
+      const by = move.toFixed(12);
+      let x = mul(changed, by, 'half-up');
       for (const [id, t] of trades) {
         const o = before.get(id),
           mark = marks.get(id)!;
-        x +=
-          makes(t.side, toPixel(t.size), mark, t.stop, t.target, move) -
-          (o ? makes(o.side, toPixel(o.size), mark, o.stop?.trigger ?? null, o.target?.trigger ?? null, move) : 0);
+        x = add(x, makes(t.side, t.size, mark, t.stop, t.target, by));
+        if (o) x = sub(x, makes(o.side, o.size, mark, o.stop?.trigger ?? null, o.target?.trigger ?? null, by));
       }
-      for (const [k, c] of coins) x += (Number(c.value) - was.get(k)!) * move;
-      return x;
+      return toPixel(x);
     },
   };
 }
@@ -180,40 +185,43 @@ const lieAside = (plug: Plug, where: Where): boolean =>
 function ofMoney(plug: Plug, d: MoneyDraft): Omit<Then, 'key'> | null {
   const v = plug.money?.preview(d);
   if (!v?.amount || v.problems.some((p) => p.weight === 'stops') || lieAside(plug, d.from)) return null;
-  const has = countedIn(known(plug.holdings.read()) ?? []),
-    price = d.asset === 'USDC' ? '1' : (has.find((h) => h.asset === d.asset)?.price ?? null);
-  const cash = new Map<Where, Dec>(),
+  const holdings = plug.holdings.read();
+  const has = holdings.is === 'known' ? countedIn(holdings.value).filter((h) => h.asset === d.asset) : [],
+    price = d.asset === 'USDC' ? '1' : has.find((h) => h.where === d.from && !h.onItsWay)?.price,
+    cash = new Map<Where, Dec>(),
     coins = new Map<string, { amount: Dec; value: Dec }>(),
-    gone = d.do === 'send' ? v.amount : (v.fee ?? '0');
+    gone = d.do === 'send' ? v.amount : v.fee;
+  const total = price && gone !== null ? neg(mul(gone, price, 'half-up')) : null;
   if (d.asset === 'USDC') {
     cash.set(d.from, neg(v.amount));
     if (d.do === 'move' && v.arrives) cash.set(d.to, v.arrives);
-  } else if (price) {
-    const all = has.filter((h) => h.asset === d.asset).reduce<Dec>((n, h) => add(n, h.amount), '0'),
-      amount = less(all, gone);
+  } else if (price && gone !== null) {
+    const amount = less(add('0', ...has.map((h) => h.amount)), gone);
     coins.set(d.asset, { amount, value: mul(amount, price, 'half-up') });
   }
   return {
     trades: new Map(),
     coins,
     cash,
-    total: price ? neg(mul(gone, price, 'half-up')) : null,
+    total,
     money: d,
-    bend: (move) => (d.asset === 'USDC' || !price ? 0 : -Number(gone) * toPixel(price) * move),
+    bend: (move) => (d.asset === 'USDC' || total === null ? 0 : toPixel(mul(total, move.toFixed(12), 'half-up'))),
   };
 }
 function ofSale(plug: Plug, ask: SaleAsk): Omit<Then, 'key' | 'money'> | null {
   const s = plug.money?.sale?.look(ask);
   if (!s || s.problem || !s.left || !s.price || !s.dollars || lieAside(plug, 'wallet')) return null;
-  const all = (known(plug.holdings.read()) ?? []).filter((h) => h.asset === ask.asset).reduce<Dec>((n, h) => add(n, h.amount), '0'),
-    amount = less(all, s.amount ?? '0'),
-    sold = Number(s.value ?? 0);
+  const holdings = plug.holdings.read();
+  if (holdings.is !== 'known' || s.amount === null || s.value === null) return null;
+  const all = countedIn(holdings.value).filter((h) => h.asset === ask.asset),
+    amount = less(add('0', ...all.map((h) => h.amount)), s.amount),
+    sold = neg(s.value);
   return {
     trades: new Map(),
     coins: new Map([[ask.asset, { amount, value: mul(amount, s.price, 'half-up') }]]),
     cash: new Map([['wallet', sub(s.dollars.after, s.dollars.before)]]),
     total: s.fee ? neg(s.fee) : null,
-    bend: (move) => -sold * move,
+    bend: (move) => toPixel(mul(sold, move.toFixed(12), 'half-up')),
   };
 }
 export function wouldOf(plug: Plug, page: Page | null | undefined, preview?: Preview): Then | null {

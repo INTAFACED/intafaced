@@ -1,6 +1,5 @@
 import {
   createPublicClient,
-  createTestClient,
   createWalletClient,
   encodeFunctionData,
   getAddress,
@@ -288,9 +287,13 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
     },
     async send(to, units) {
       // Nobody outside can send coins to a TEST chain, so dollars paid out here would be stuck in a wallet that has none for the network's fee.
+      // It is a payment like any other: a balance that only changed would stand in no list, and the person's books would miss it.
       const address = getAddress(to);
       if (opts.makesDollars && (await client.getBalance({ address })) < FEE_COINS / 2n)
-        await createTestClient({ mode: 'anvil', transport }).setBalance({ address, value: FEE_COINS });
+        await wallet
+          .sendTransaction({ chain: null, to: address, value: FEE_COINS })
+          // The dollars go out all the same, to a contract that takes no coins for example.
+          .catch((err: unknown) => opts.log?.({ msg: 'could not pay coins for the network fee', err: String(err) }));
       return wallet.sendTransaction({
         chain: null,
         to: token,

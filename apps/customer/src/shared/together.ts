@@ -36,11 +36,18 @@ export function readParsedBody(response: Response): { readonly ok: true; readonl
 
 /** This signal's next reads come back by themselves, so they may wait this long for others to go with. */
 export const mayWait = (signal: AbortSignal, ms = COMPANY_MS): void => void patience.set(signal, ms);
+export const canWaitForPolls = (signal: AbortSignal | undefined): boolean => signal !== undefined && (patience.get(signal) ?? 0) > 0;
 /** A signal of that kind for reads that nobody ends early. */
-export function inCompany(): AbortSignal {
+export function inCompany(ms = COMPANY_MS): AbortSignal {
   const { signal } = new AbortController();
-  mayWait(signal);
+  mayWait(signal, ms);
   return signal;
+}
+
+/** A shared read can join the initiating poll's batch, but none of its readers can cancel the others. */
+export function sharedPollSignal(initiator?: AbortSignal): AbortSignal | undefined {
+  const wait = initiator && patience.get(initiator);
+  return wait === undefined ? undefined : inCompany(wait);
 }
 
 /** How long until the last beat before `waitMs` from now, so that whatever comes back every two seconds comes back together. */
@@ -51,7 +58,8 @@ export function untilBeat(waitMs: number, now = performance.now()): number {
 }
 
 type Settled = { readonly status: number; readonly body: unknown; readonly id: string | null } | { readonly response: Response };
-type CacheEntry = { readonly etag: string; readonly body: unknown };
+type CacheEntry = { readonly etag: string; readonly body: unknown; readonly barPrefix?: string };
+const isChart = (url: string) => /^\/api\/v1\/venue\/candles(?:\?|$)/.test(url) && !/[?&](?:before|since)=/.test(url);
 type Lane = 'company' | 'burst:fast' | 'burst:heavy';
 
 interface Waiter {
@@ -74,9 +82,10 @@ interface Group {
   timer: ReturnType<typeof setTimeout> | undefined;
 }
 
-// Slashes in each route and the colon and slash in each validator are literal query characters.
-// Keep escaping nested query delimiters, plus signs and existing percent escapes.
-const parameter = (value: string): string => encodeURIComponent(value).replaceAll('%2F', '/').replaceAll('%3A', ':');
+// Inside an ask value, ? and = belong to the inner URL. Only & starts the next parameter.
+// Keep escaping ampersands, plus signs, fragments and existing percent escapes.
+const parameter = (value: string): string =>
+  encodeURIComponent(value).replaceAll('%2F', '/').replaceAll('%3A', ':').replaceAll('%3F', '?').replaceAll('%3D', '=');
 type BatchedPart = { readonly part: QueuedPart; readonly route: string; readonly validator: string | undefined };
 
 interface TogetherAnswer {
@@ -233,8 +242,10 @@ export function gatherer(
       while (parts.length > 0 && some.length < MOST) {
         const next = parts[0];
         if (!next) break;
-        const etag = cache.get(cacheKey(group.token, next.url))?.etag;
-        const route = `ask=${parameter(next.url)}`;
+        const cached = cache.get(cacheKey(group.token, next.url));
+        const etag = cached?.etag;
+        const bars = isChart(next.url) ? `&bars=${some.length}:${cached?.barPrefix ?? '-'}` : '';
+        const route = `ask=${parameter(next.url)}${bars}`;
         const validator = etag === undefined ? undefined : `inm=${parameter(`${some.length}:${etag}`)}`;
         length += 1 + route.length + (validator === undefined ? 0 : 1 + validator.length);
         if (some.length > 0 && length > LONGEST) break;
@@ -288,7 +299,8 @@ export function gatherer(
       const id = response.headers.get('x-request-id');
       parts.forEach(({ part }, i) => {
         const { url } = part;
-        const said = parseTogetherAnswer(answers[i]);
+        const raw: unknown = answers[i];
+        const said = parseTogetherAnswer(raw);
         if (!said) return settlePart(part, null);
         if (said.status === 304) {
           const entry = cacheGet(token, url);
@@ -300,14 +312,37 @@ export function gatherer(
           }
           return settlePart(part, { status: 200, body: stamped.body, id });
         }
-        if (!said.hasBody) return settlePart(part, null);
+        let body = said.body;
+        const barPrefix =
+          isChart(url) && isRecord(raw) && typeof raw.barPrefix === 'string' && /^[\w-]{43}$/.test(raw.barPrefix)
+            ? raw.barPrefix
+            : undefined;
+        if (!said.hasBody) {
+          // A concurrent reply, eviction or sign-in change can invalidate the prefix we sent.
+          // Ask for the full chart if this exact copy is no longer here.
+          if (said.status !== 200 || !said.etag || !barPrefix || !isRecord(raw)) return settlePart(part, null);
+          const entry = cacheGet(token, url);
+          const rows: unknown = isRecord(entry?.body) ? entry.body.value : null;
+          const end = raw.candleEnd;
+          if (
+            entry?.barPrefix !== barPrefix ||
+            !Array.isArray(rows) ||
+            rows.length !== raw.rowCount ||
+            rows.length < 32 ||
+            !isRecord(end) ||
+            !Array.isArray(end.value) ||
+            end.value.length !== 1
+          )
+            return settlePart(part, null);
+          body = { ...end, value: [...rows.slice(0, -1), end.value[0]] };
+        }
         if (said.status === 200) {
-          if (said.etag !== undefined) cacheSet(token, url, { etag: said.etag, body: said.body });
+          if (said.etag !== undefined) cacheSet(token, url, { etag: said.etag, body, ...(barPrefix && { barPrefix }) });
         } else {
           cache.delete(cacheKey(token, url));
         }
         if (said.status < 200 || said.status > 599 || said.status === 204 || said.status === 205) return settlePart(part, null);
-        settlePart(part, { status: said.status, body: said.body, id });
+        settlePart(part, { status: said.status, body, id });
       });
     } catch (error) {
       const failure = error instanceof Error ? error : new Error('no answer');

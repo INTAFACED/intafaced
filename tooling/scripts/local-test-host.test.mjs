@@ -295,3 +295,78 @@ test('a restarted service leaves no idle connection for the next request to be l
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('concurrent cold starts reuse a busy host instead of shutting it down and stranding the first unit', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'local-test-host-cold-'));
+  const stateDir = path.join(tmp, 'state');
+  fs.mkdirSync(path.join(stateDir, 'logs'), { recursive: true });
+  fs.mkdirSync(path.join(stateDir, 'run'), { recursive: true });
+
+  const freePort = () =>
+    new Promise((resolve, reject) => {
+      const s = net.createServer();
+      s.listen(0, '127.0.0.1', () => {
+        const { port } = s.address();
+        s.close((err) => (err ? reject(err) : resolve(port)));
+      });
+    });
+  const portA = await freePort();
+  const portB = await freePort();
+  let markEntered;
+  const entered = new Promise((resolve) => {
+    markEntered = resolve;
+  });
+  const signalServer = http.createServer((req, res) => {
+    res.end('go');
+    markEntered();
+  });
+  await new Promise((resolve) => signalServer.listen(0, '127.0.0.1', resolve));
+  const { port: signalPort } = signalServer.address();
+
+  const slowEntry = path.join(tmp, 'slow.mjs');
+  fs.writeFileSync(
+    slowEntry,
+    `import http from 'node:http';
+await (await fetch('http://127.0.0.1:${signalPort}/')).text();
+// Block the host event loop longer than hostHealth()'s 3 s timeout before processes.json has any hosted record.
+for (const until = Date.now() + 3_600; Date.now() < until; );
+const server = http.createServer((req, res) => res.end('slow-ok'));
+await new Promise((resolve) => server.listen(${portA}, '127.0.0.1', resolve));
+`,
+  );
+  const fastEntry = path.join(tmp, 'fast.mjs');
+  fs.writeFileSync(
+    fastEntry,
+    `import http from 'node:http';
+const server = http.createServer((req, res) => res.end('fast-ok'));
+await new Promise((resolve) => server.listen(${portB}, '127.0.0.1', resolve));
+`,
+  );
+
+  const prevState = process.env.LOCAL_STACK_STATE;
+  process.env.LOCAL_STACK_STATE = stateDir;
+  let shutdownHost;
+  try {
+    const mod = await import(`./local-test-stack.mjs?cold-start-race=${Date.now()}`);
+    shutdownHost = mod.shutdownHost;
+    const first = mod.startHostedUnit({ name: 'slow-unit', kind: 'service', entry: slowEntry, env: {} });
+    // Wait until the first unit is actually running inside POST /start on host #1 before the second call asks ensureHost() for it.
+    await entered;
+    const second = mod.startHostedUnit({ name: 'fast-unit', kind: 'service', entry: fastEntry, env: {} });
+    const [recA, recB] = await Promise.all([first, second]);
+
+    assert.equal(recA.pid, recB.pid, 'both units must share the single host without replacing it mid-boot');
+    const hostLog = fs.readFileSync(path.join(stateDir, 'logs', 'host.log'), 'utf8');
+    const readyLines = hostLog.match(/host ready pid=\d+/g) ?? [];
+    assert.equal(readyLines.length, 1, `expected one host boot, saw: ${hostLog}`);
+    assert.equal(await (await fetch(`http://127.0.0.1:${portA}/`)).text(), 'slow-ok');
+    assert.equal(await (await fetch(`http://127.0.0.1:${portB}/`)).text(), 'fast-ok');
+  } finally {
+    signalServer.closeAllConnections();
+    signalServer.close();
+    if (shutdownHost) await shutdownHost().catch(() => {});
+    if (prevState === undefined) delete process.env.LOCAL_STACK_STATE;
+    else process.env.LOCAL_STACK_STATE = prevState;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

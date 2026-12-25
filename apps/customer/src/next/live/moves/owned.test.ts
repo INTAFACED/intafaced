@@ -2,6 +2,7 @@
 import { expect, it } from 'vitest';
 import { dec, type Scaled } from '../../../data/decimal';
 import type { StopRow } from './coin-stops';
+import { coinAtStops } from '../../base/if-moved';
 import { endsOf } from './owned';
 
 const parse = (text: string): Scaled => dec(text) ?? 0n;
@@ -21,6 +22,17 @@ const row = (more: Partial<StopRow> = {}): StopRow => ({
 });
 const ends = (stops: StopRow[], size = '2', boughtAt: number | null = null) =>
   endsOf(parse(size), { stops, lot: '0.01', least: '10', bps: null, cost: null }, [], null, boughtAt);
+
+// Catches: the last unsellable fraction makes a stop look partial even though it covers every lot.
+it('counts all tradable lots at their stops and values the dust at the last price', () => {
+  const stop = row({ status: 'armed', triggerPrice: '60', quantity: '9.99' });
+  const coin = { market: stop.symbol, asset: 'SOL', size: '9.993', value: '699.51', cost: null, stopsRead: 'known' } as const;
+  const all = ends([stop], coin.size);
+  expect(all.stop?.covers).toBeUndefined();
+  expect(all.guards).toEqual([{ price: '60', size: '9.99' }]);
+  expect(coinAtStops({ ...coin, ...all })).toEqual({ change: '-99.93', fees: false });
+  expect(coinAtStops({ ...coin, ...ends([{ ...stop, quantity: '9.98' }], coin.size) })).toBeNull();
+});
 
 it('a stop that was set long ago and doesn’t sell now is told, for as long as nothing replaces it', () => {
   expect(ends([row()]).failed?.stop).toBe('60');

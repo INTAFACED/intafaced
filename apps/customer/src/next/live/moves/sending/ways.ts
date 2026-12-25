@@ -304,7 +304,10 @@ export function previewOf(
   const worth = (where: Where, by: Scaled) => {
     const place = places?.find((one) => one.where === where && one.read !== 'unknown');
     const before = PAR_ASSETS.has(way.asset) ? dec(place?.value) : null;
-    return before === null ? null : { before: str(before), after: str(add(before, by)) };
+    if (before === null) return null;
+    // a place stands in whole cents, and what is sent goes to the last digit: nobody is left with less than nothing by that
+    const after = add(before, by);
+    return { before: str(before), after: str(after < ZERO && after > -CENT ? ZERO : after) };
   };
   return {
     problems,

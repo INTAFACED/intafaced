@@ -2,7 +2,7 @@ import { isRecord } from '@intafaced/contracts/guards';
 
 /**
  * Coalesces concurrent tRPC GET queries to the same service and credential scope into a single
- * `?batch=1` HTTP request on the current microtask turn.
+ * `?batch=1` HTTP request. Only scheduled notification reads can wait for other timers due now.
  */
 export const TRPC_BATCH_MODULES: ReadonlySet<string> = new Set(['identity', 'notify']);
 
@@ -184,15 +184,24 @@ export function trpcBatcher(send: (url: string, token: string | undefined, signa
     }
   }
 
-  return (url: string, token: string | undefined, credentials: string, signal: AbortSignal): Promise<Response | null> | undefined => {
+  return (
+    url: string,
+    token: string | undefined,
+    credentials: string,
+    signal: AbortSignal,
+    mayWait = false,
+  ): Promise<Response | null> | undefined => {
     const parsed = parseTrpcGet(url);
     if (!parsed) return undefined;
-    const key = `${parsed.module}\0${credentials}\0${token ?? ''}`;
+    const poll = parsed.module === 'notify' && mayWait;
+    const key = `${parsed.module}\0${credentials}\0${poll}\0${token ?? ''}`;
     let group = groups.get(key);
     if (!group) {
       group = { module: parsed.module, token, items: [] };
       groups.set(key, group);
-      queueMicrotask(() => flush(key));
+      // The browser drains microtasks between the inbox and alert timers, even on the same beat.
+      if (poll) setTimeout(() => flush(key), 0);
+      else queueMicrotask(() => flush(key));
     }
     return new Promise<Response | null>((resolve, reject) => {
       group.items.push({ parsed, signal, resolve, reject });

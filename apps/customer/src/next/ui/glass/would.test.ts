@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import type { Draft, Plug, Side } from '../../plug.ts';
+import type { Draft, Plug, Preview, Side } from '../../plug.ts';
 import { exchange } from '../../live/orders/exchange.testkit.ts';
 import { Would, wouldOf } from './would.ts';
 
@@ -13,6 +13,87 @@ const [BTC, ETH] = ['BTC-PERP', 'ETH-PERP'] as const;
 beforeEach(() => {
   vi.useFakeTimers({ now: Date.parse('2026-12-13T00:00:00.000Z'), shouldAdvanceTime: true, advanceTimeDelta: 200 });
   return () => vi.useRealTimers();
+});
+
+// Catches: a one-cent draft lost by subtracting chart coordinates, or unavailable holdings and fees read as zero.
+it('computes a coin order against the exact balance and waits for the missing inputs', () => {
+  const draft = partial<Draft>({ do: 'open', kind: 'market', market: 'BTC-USDC', side: 'long' });
+  const after = (value: string | null, fee: string | null = '0') => {
+    const plug = partial<Plug>({
+      positions: { read: () => ({ is: 'loading' }) },
+      markets: { read: () => ({ is: 'known', value: [{ id: 'BTC-USDC', kind: 'spot', base: 'BTC' }] }) },
+      holdings: { read: () => ({ is: 'known', value: [{ asset: 'BTC', where: 'trading', amount: '1', value }] }) },
+    });
+    const preview = partial<Preview>({
+      problems: [],
+      before: { equity: '1' },
+      after: { equity: '1' },
+      fee,
+      price: '50000',
+      size: '0.0000002',
+      value: '0.01',
+    });
+    return wouldOf(plug, { k: 'sure', draft }, preview);
+  };
+  expect(after(null)).toBeNull();
+  expect(after('0', null)).toBeNull();
+  expect(after('0')?.coins.get('BTC')?.value).toBe('0.01');
+  const result = after('10000000000000000');
+  expect(result?.coins.get('BTC')?.value).toBe('10000000000000000.01');
+  expect(result?.bend(-0.5)).toBe(-0.005);
+});
+
+// Catches: the review takes a fee in BTC but Home credits the gross purchase, or a sale is mistaken for a futures close.
+it('uses what arrives on spot purchases and sales while futures are still loading', () => {
+  const market = 'BTC-USDC';
+  const plug = partial<Plug>({
+    positions: { read: () => ({ is: 'loading' }) },
+    markets: { read: () => ({ is: 'known', value: [{ id: market, kind: 'spot', base: 'BTC', quote: 'USDC' }] }) },
+    holdings: { read: () => ({ is: 'known', value: [{ asset: 'BTC', where: 'trading', amount: '0.5', price: '50000', value: '25000' }] }) },
+  });
+  const buy = partial<Draft>({ do: 'open', kind: 'market', market, side: 'long' });
+  const preview = partial<Preview>({
+    problems: [],
+    before: { equity: null, free: '1000' },
+    after: { equity: null, free: '900' },
+    fee: '0.07',
+    value: '100',
+    size: '0.002',
+    price: '50000',
+  });
+  const page = { k: 'sure', draft: buy } as const;
+  expect(wouldOf(plug, page, preview)).toBeNull();
+  const bought = wouldOf(plug, page, { ...preview, arrives: { asset: 'BTC', amount: '0.0019986' } });
+  expect(bought?.coins.get('BTC')).toEqual({ amount: '0.5019986', value: '25099.93' });
+  expect(bought?.cash.get('trading')).toBe('-100');
+  const sold = wouldOf(
+    plug,
+    { k: 'sure', draft: { do: 'close', kind: 'market', market, share: '0.5' } },
+    {
+      ...preview,
+      fee: '21.24575',
+      price: '49990',
+      size: '0.25',
+      value: '12497.5',
+      arrives: { asset: 'USDC', amount: '12476.25425' },
+    },
+  );
+  expect(sold?.coins.get('BTC')).toEqual({ amount: '0.25', value: '12500' });
+  expect(sold?.cash.get('trading')).toBe('12476.25425');
+  expect(sold?.bend(0.1)).toBe(-1250);
+});
+
+// Catches: an unpriced movement erasing its own route or saying the fee is free.
+it('keeps the route while the coin price is missing', () => {
+  const draft = { do: 'move', from: 'wallet', to: 'trading', amount: '1', asset: 'BTC' } as const;
+  const plug = partial<Plug>({
+    holdings: { read: () => ({ is: 'known', value: [{ asset: 'BTC', where: 'wallet', amount: '2', price: null }] }) },
+    money: { places: { read: () => ({ is: 'known', value: [] }) }, preview: () => ({ amount: '1', fee: '0.01', problems: [] }) },
+  });
+  const route = wouldOf(plug, { k: 'suremoney', draft });
+  expect(route?.money).toEqual(draft);
+  expect(route?.total).toBeNull();
+  expect(route?.coins.size).toBe(0);
 });
 
 /** A long of 0.4 BTC and a short of 2 ETH, each with a stop, seen by the engine's own preview. */

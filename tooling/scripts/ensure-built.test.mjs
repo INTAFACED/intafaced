@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -11,6 +11,7 @@ import ensureBuiltDefault, {
   ensureBuilt,
   isBuildMissing,
   localTurboOptions,
+  withBuildCache,
 } from './ensure-built.mjs';
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url));
@@ -63,6 +64,61 @@ test('localTurboOptions falls back cleanly outside a git repository', (t) => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ensure-built-nogit-')));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   assert.deepEqual(localTurboOptions({ cwd: dir, env: {} }), { args: ['--concurrency=2'], env: {} });
+});
+
+test('matching builds wait for the first, then restore independently and report their own failures', async (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'ensure-built-cache-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const cache = join(root, 'cache');
+  const env = { TURBO_CACHE_DIR: cache };
+  const first = join(root, 'first');
+  const second = join(root, 'second');
+  mkdirSync(join(first, 'packages'), { recursive: true });
+  runGit(first, 'init', '-q');
+  writeFileSync(join(first, 'packages', 'input'), 'original');
+  runGit(first, 'add', 'packages');
+  runGit(first, 'commit', '-qm', 'initial');
+  runGit(first, 'worktree', 'add', '-q', '--detach', second);
+
+  const calls = [];
+  let follower;
+  await withBuildCache(first, ['b', 'a'], env, async () => {
+    calls.push('first');
+    follower = withBuildCache(second, ['a', 'b'], env, () => {
+      assert.deepEqual(readdirSync(cache), [], 'a follower does not lock out other restores');
+      calls.push('second');
+    });
+    await withBuildCache(second, ['c'], env, () => calls.push('other'));
+    await withBuildCache(second, ['a', 'b'], env, () => calls.push('timeout'), 0);
+    for (const skip of [{ CI: '1' }, { TURBO_HASH: 'nested' }]) {
+      await withBuildCache(second, ['a', 'b'], { ...env, ...skip }, () => calls.push('skip'));
+    }
+    assert.deepEqual(calls, ['first', 'other', 'timeout', 'skip', 'skip']);
+  });
+  await follower;
+  assert.equal(calls.at(-1), 'second');
+  assert.deepEqual(readdirSync(cache), []);
+
+  let attempts = 0;
+  const fail = () => {
+    attempts++;
+    throw new Error('compiler failed');
+  };
+  await assert.rejects(withBuildCache(first, ['a'], env, fail), /compiler failed/);
+  assert.deepEqual(readdirSync(cache), []);
+  const file = join(root, 'not-a-directory');
+  writeFileSync(file, '');
+  await assert.rejects(withBuildCache(first, ['a'], { TURBO_CACHE_DIR: file }, fail), /compiler failed/);
+  assert.equal(attempts, 2);
+
+  let marker;
+  await withBuildCache(first, ['a'], env, () => {
+    marker = join(cache, readdirSync(cache)[0]);
+  });
+  mkdirSync(marker);
+  utimesSync(marker, 1, 1);
+  assert.equal(await withBuildCache(second, ['a'], env, () => 'restored'), 'restored');
+  assert.deepEqual(readdirSync(cache), []);
 });
 
 test('builtPackagesOf for test excludes typecheck-only turbo deps so Vitest never triggers nested builds in CI', () => {

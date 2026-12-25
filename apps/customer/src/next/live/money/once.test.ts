@@ -124,10 +124,61 @@ describe('money on its way is counted once', () => {
         }
   });
 
+  // Catches: "Arrived in your wallet" beside a wallet of $0 and $9 on its way, because the exchange's list was read before the wallet (the beta, 25 Dec 2026).
+  it('stays on its way until its new place was read again, also when that place answers slowly', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const [once, T] = [createOnce(), 1_800_000_000_000];
+    const look = (t: number, way: Partial<Way> | null, wallet: string, read: number) => {
+      vi.setSystemTime(T + t * 1000);
+      const places: Lying[] = [
+        { id: 'trading', where: 'trading', coins: [{ asset: 'USDC', amount: t < 2 ? '10000' : '9900' }], at: T + t * 1000 },
+        { id: 'wallet', where: 'wallet', coins: [{ asset: 'USDC', amount: wallet }], at: T + read * 1000 },
+      ];
+      const now = once('ann', places, { value: way ? [{ ...out, ...way }] : [], at: Date.now() });
+      return [now.flying, 'value' in now ? now.value.length : null];
+    };
+    look(0, null, '0', 0);
+    // its list knows it at once, before anybody saw it leave
+    expect(look(1, { there: true }, '0', 0)).toEqual([['1'], 0]);
+    expect(look(3, { there: true }, '0', 0)).toEqual([['1'], 1]);
+    // twenty seconds without an answer from the wallet: nothing is told as there, and the sum doesn't fall
+    expect(look(21, { there: true }, '0', 0)).toEqual([['1'], 1]);
+    expect(look(22, { there: true }, '99', 22)).toEqual([[], 0]);
+    // a wallet that says nothing, or of which only an old amount is known, is waited for no longer than ten minutes
+    const never = createOnce();
+    const silent = (t: number) => {
+      vi.setSystemTime(T + t * 1000);
+      const places: Lying[] = [{ id: 'wallet', where: 'wallet', coins: t === 0 ? [] : null, at: T + t * 1000 }];
+      return never('ann', places, { value: t === 0 ? [out] : [{ ...out, there: true }], at: Date.now() }).flying;
+    };
+    expect([silent(0), silent(5), silent(300), silent(700)]).toEqual([['1'], ['1'], ['1'], []]);
+  });
+
+  // Catches: "Should arrive" for ten minutes on a page that can't read the wallet at all and shows no amount of it, while the exchange has long paid out (main's walk, 25 Dec 2026).
+  it('takes its list’s word for a place that never answered, but not while it is still being read', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const T = 1_800_000_000_000;
+    const said = (silent: boolean) => {
+      const once = createOnce();
+      return [0, 2, 5, 20].map((t) => {
+        vi.setSystemTime(T + t * 1000);
+        const places: Lying[] = [
+          { id: 'trading', where: 'trading', coins: [{ asset: 'USDC', amount: t < 2 ? '10000' : '9900' }], at: T + t * 1000 },
+          { id: 'wallet', where: 'wallet', coins: null, silent },
+        ];
+        return once('ann', places, { value: t < 2 ? [] : [{ ...out, ...(t < 5 ? {} : { there: true as const }) }], at: Date.now() }).flying;
+      });
+    };
+    expect(said(true)).toEqual([[], ['1'], ['1'], []]);
+    expect(said(false)).toEqual([[], ['1'], ['1'], ['1']]);
+  });
+
   it('counts what was on its way before the page was opened, and forgets it with the person', () => {
     const lies: Lying[] = [{ id: 'trading', where: 'trading', coins: [{ asset: 'USDC', amount: '9900' }] }];
     const once = createOnce();
     expect(once('ann', lies, { value: [out], at: 1 })).toMatchObject({ value: [{ id: '1', amount: '99' }] });
-    expect(once('ben', lies, { value: [{ ...out, there: true }], at: 1 })).toMatchObject({ value: [] });
+    // what had arrived before is there, however often its list says it again
+    for (let i = 0; i < 2; i += 1)
+      expect(once('ben', lies, { value: [{ ...out, there: true }], at: 1 })).toMatchObject({ value: [], flying: [] });
   });
 });

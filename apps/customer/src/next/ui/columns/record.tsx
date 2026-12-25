@@ -3,12 +3,14 @@
  * stop covers now. The receipt, a line of what happened and the phone say exactly this; only `as`, how a line is drawn, differs.
  */
 import type { ComponentType, JSX, ReactNode } from 'react';
-import { bareOf } from '../../base/cover.ts';
+import { bareOf, several } from '../../base/cover.ts';
+import { useLive } from '../../base/use-live.ts';
+import { currentStop, positionsWithExits } from '../../base/held.ts';
 import { firedWay } from '../../base/fired.ts';
 import { cmp, isZero, mul, places, round, sub } from '../../base/dec.ts';
 import { money } from '../../base/format.ts';
-import type { Dec, Exit, Market, MarketId, OrderRecord, Time } from '../../plug.ts';
-import { cash, many, priced, tone, useKnown, useMarket, usePlug } from './kit.tsx';
+import type { Dec, Draft, Exit, Market, MarketId, OrderRecord, Time } from '../../plug.ts';
+import { cash, many, priced, tone, useMarket, usePlug } from './kit.tsx';
 import { booked, gets } from './cents.ts';
 import { timeWords } from './locale.ts';
 import { closed, countsWords, worthOf, type Made } from './made.ts';
@@ -129,6 +131,13 @@ export function OrderRows({
   );
 }
 
+/** The stop that went out with an order, until the list has its trade: left out here, it looks like a trade without one. */
+export const stopSent = (draft: Draft): boolean => draft.do === 'open' && draft.stop !== undefined && draft.stop !== 'none';
+export const GuardSoon = ({ as: One }: { as: As }): JSX.Element => (
+  <One name="Protected now">
+    <span className="old">being read</span>
+  </One>
+);
 /** How much of the trade that is open now a stop closes, and where. `since`: only if it is still the trade of that moment. `over`: what stands above it. */
 export function GuardedNow({
   market,
@@ -144,18 +153,18 @@ export function GuardedNow({
   const plug = usePlug(),
     m = useMarket(market),
     b = baseOf(plug, market),
-    p = (useKnown(plug.positions) ?? []).find((x) => x.market === market);
+    p = positionsWithExits(useLive(plug.positions))?.find((x) => x.market === market);
   if (!p || (since !== undefined && (p.openedAt === null || since < p.openedAt))) return null;
-  const several = (what: 'stop' | 'target'): boolean =>
-      new Set(p.guards?.filter((g) => g.kind === what && g.state === 'armed').map((g) => g.trigger)).size > 1,
+  const stop = currentStop(p),
     covers = (exit: Exit, what: 'stop' | 'target'): ReactNode => {
-      if (exit.covers !== undefined && cmp(exit.covers, '0') === 0) return <span className="warn">nothing, it closes by force first</span>;
-      const at = `${several(what) ? 'first at' : 'at'} ${priced(m, exit.trigger)}`;
-      if (exit.covers === undefined) return `all of it, ${at}`;
+      if (what === 'stop' ? stop.is === 'late' : exit.covers !== undefined && isZero(exit.covers))
+        return <span className="warn">nothing, it closes by force first</span>;
+      const at = `${several(p, what) ? 'first at' : 'at'} ${priced(m, exit.trigger)}`;
+      if (exit.covers === undefined || cmp(exit.covers, '1') >= 0) return `all of it, ${at}`;
       const much = `${many(sub(p.size, bareOf(exit, p.size)), 8)} of ${many(p.size, 8)} ${b}, ${at}`;
       return what === 'stop' ? <span className="warn">{much}</span> : much;
     };
-  const { fired } = p,
+  const fired = p.fired,
     [did, goes] = firedWay(p.side),
     from = fired?.trigger ? `the stop at ${priced(m, fired.trigger)}` : 'its stops',
     size = (x: Dec): string => `${many(x, 8)} ${b}`;
@@ -163,14 +172,18 @@ export function GuardedNow({
     <>
       {over}
       <One name="Protected now">
-        {p.stop ? (
+        {stop.is === 'unread' ? (
+          p.guardsRead === 'old' && p.stop ? (
+            `not read now, last at ${priced(m, p.stop.trigger)}`
+          ) : (
+            'not read'
+          )
+        ) : p.stop ? (
           covers(p.stop, 'stop')
-        ) : fired ? (
+        ) : stop.is === 'fired' ? (
           <span className="warn">nothing is guaranteed, its stop fired</span>
-        ) : p.guardsRead === 'known' ? (
-          <span className="warn">nothing, it has no stop</span>
         ) : (
-          'not read'
+          <span className="warn">nothing, it has no stop</span>
         )}
       </One>
       {fired ? (
@@ -183,7 +196,7 @@ export function GuardedNow({
           </One>
         </>
       ) : null}
-      {p.target ? <One name="Target">{covers(p.target, 'target')}</One> : null}
+      {p.target && p.guardsRead === 'known' ? <One name="Target">{covers(p.target, 'target')}</One> : null}
     </>
   );
 }

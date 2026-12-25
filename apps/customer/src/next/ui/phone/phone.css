@@ -290,6 +290,8 @@ body {
   z-index: -1;
   border-radius: inherit;
   background: linear-gradient(rgba(var(--g2), 0.6), rgba(var(--g1), 0.7));
+}
+.ph .float::before {
   -webkit-backdrop-filter: blur(24px) saturate(0.85) brightness(0.86);
   backdrop-filter: blur(24px) saturate(0.85) brightness(0.86);
 }
@@ -1086,6 +1088,20 @@ body {
   color: var(--w2);
   text-wrap: pretty;
   white-space: normal;
+}
+/* the places that nobody could read, each on a line of its own */
+.ph .words .unread {
+  & button {
+    font: inherit;
+    color: inherit;
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+  }
+  & .unread-list {
+    display: grid;
+    gap: 4px;
+    margin-top: 8px;
+  }
 }
 .ph .words.warn {
   color: var(--warn);
@@ -2186,10 +2202,12 @@ body {
   isolation: isolate;
   outline: 0;
 }
-.ph .sh::before {
-  background: linear-gradient(rgba(var(--g2), 0.64), rgba(var(--g1), 0.8) 40%);
-  -webkit-backdrop-filter: blur(30px) saturate(0.85) brightness(0.92);
-  backdrop-filter: blur(30px) saturate(0.85) brightness(0.92);
+/* WebKit can accept backdrop-filter without painting the blur behind a sheet.
+   Blur the covered page and older sheets themselves so their words cannot show through. */
+.ph .scene[inert],
+.ph .sh.under,
+[data-phone]:has(dialog.glass.over[open]) .ph :is(.scene, .sh) {
+  filter: blur(10px);
 }
 .ph .sh.typing {
   transition-property: bottom;
@@ -2203,6 +2221,7 @@ body {
   border-radius: calc(11px * var(--k)) calc(11px * var(--k)) 0 0;
 }
 .ph .sh::before {
+  background: linear-gradient(rgba(var(--g2), 0.76), rgba(var(--g1), 0.86) 40%);
   opacity: var(--body, 1);
 }
 .ph .c-name b {
@@ -2708,6 +2727,10 @@ body {
   background: rgba(var(--g2), 0.96);
   outline: 0;
   animation: later 0.2s 0.2s backwards;
+  /* The box comes late enough already: its words come with it. */
+  & p[role='status'] {
+    animation: none;
+  }
 }
 @keyframes later {
   from {
@@ -3406,10 +3429,11 @@ body {
     height: 1px;
     background: var(--hair);
   }
-  /* with large letters, or on a narrow phone, a name takes a second line: it is never cut */
+  /* with large letters, or on a narrow phone, a name takes a second line: it is never cut, nor broken inside a word */
   & > span {
     flex: 1;
-    min-width: 0;
+    min-width: min-content;
+    overflow-wrap: break-word;
     padding: 6px 0;
     line-height: 16px;
     white-space: normal;
@@ -3427,6 +3451,12 @@ body {
   &.warn > span,
   &.warn > b {
     color: var(--warn);
+  }
+  /* this one is a sentence, and takes a second line before it leaves its name no room */
+  &.warn > b {
+    min-width: 0;
+    white-space: normal;
+    text-wrap: balance;
   }
   &.head {
     min-height: 36px;
@@ -3607,6 +3637,14 @@ body {
     font-size: 20px;
     letter-spacing: 0.2em;
   }
+  /* As high as a thumb needs, over the button that is off until there is an answer. */
+  & .s-again {
+    display: flex;
+    margin: 0 auto 10px;
+    --bh: 44px;
+    --bp: 22px;
+    --bf: 14px;
+  }
   /* a review longer than the screen goes away under it: no figure is ever read through the button */
   & .s-waits {
     margin: 0 4px 8px;
@@ -3711,11 +3749,34 @@ body {
   .ph .float::before {
     background: rgb(var(--g2));
   }
+}
+@supports not (filter: blur(1px)) {
   .ph .sh::before {
-    background: linear-gradient(rgb(var(--g2)), rgb(var(--g1)) 40%);
+    background: rgb(var(--g2));
   }
 }
+/* Fall back to solid glass when the phone stalls during interaction. */
+[data-phone]:has(.page[data-stalled]) :is(.ph, .glass.over) {
+  --main-blur: none;
+}
+.ph:has(.page[data-stalled]) :is(.scene[inert], .sh.under),
+[data-phone]:has(.page[data-stalled]):has(dialog.glass.over[open]) .ph :is(.scene, .sh) {
+  filter: none;
+}
+.ph:has(.page[data-stalled]) :is(.float, .sh)::before {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgb(var(--g2));
+}
+.ph:has(.page[data-stalled]) .lensed {
+  display: none;
+}
 @media (prefers-reduced-transparency: reduce) {
+  .ph .scene[inert],
+  .ph .sh.under,
+  [data-phone]:has(dialog.glass.over[open]) .ph :is(.scene, .sh) {
+    filter: none;
+  }
   .ph .float::before,
   .ph .sh::before {
     -webkit-backdrop-filter: none;

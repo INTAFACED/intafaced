@@ -1,5 +1,6 @@
 /** What can be found, in which order, and what can be done with each. No state: the same text and the same account give the same rows. */
-import { coverAll } from '../cover.ts';
+import { waitingSize } from '../distance.ts';
+import { canOfferFix, coverAll, coversRest, currentPosition } from '../cover.ts';
 import { lastDid } from './did.ts';
 import type { Danger, Draft, Known, Live, Market, MarketId, Order, Plug, Position, Said, Time, Trade } from '../../plug.ts';
 import type { MoneyDraft } from '../../plug/money.ts';
@@ -113,6 +114,8 @@ export interface Row {
   tone?: 'up' | 'down';
   /** The markets its figure follows. The box keeps it fresh by itself. */
   of?: readonly MarketId[];
+  /** What its figure is read from, when it is only read while somebody watches it: the box does so for as long as the row stands. */
+  from?: Live<unknown>;
   /** For an order that waits: everything a screen can draw of it, and whole lines to go on with. */
   wait?: WaitLook;
   next?: readonly string[];
@@ -247,6 +250,7 @@ function positionRow(s: Seen, p: Position, by: Shelf['by']): Row {
 }
 function orderRow(s: Seen, o: Order, by: Shelf['by']): Row {
   const m = by.get(o.market) ?? null,
+    left = waitingSize(o),
     at = o.price ?? o.trigger;
   const what =
     o.role === 'stop' || (o.kind === 'stop' && o.role !== 'entry')
@@ -258,7 +262,7 @@ function orderRow(s: Seen, o: Order, by: Shelf['by']): Row {
     s,
     `order:${o.id}`,
     `${m ? label(m, by) : o.market} ${what} order`,
-    `${m ? bare(size(o.size, m.sizeStep)) : o.size}${at ? ` at ${m ? price(at, m.priceStep(at)) : at}` : ''}`,
+    `${m ? bare(size(left, m.sizeStep)) : left}${at ? ` at ${m ? price(at, m.priceStep(at)) : at}` : ''}`,
     { is: 'order', order: o, market: m },
     `order:${o.id}|${o.side}|${o.size}|${o.price}|${o.trigger}`,
   );
@@ -1346,7 +1350,8 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       if (host.visit) act('story', 'Everything that happened to it', room(s, 'deal', undefined, id));
       act('half', 'Close half', { to: 'review', draft: { do: 'close', market: id, share: '0.5', kind: 'market' } });
       const all = coverAll(p);
-      if (all) act('cover', 'Cover all of it at its stop', { to: 'review', draft: all });
+      if (all && coversRest(currentPosition(plug.positions.read(), id), all))
+        act('cover', 'Cover all of it at its stop', { to: 'review', draft: all });
       act(
         'stop',
         p.stop ? 'Move the stop…' : 'Set a stop…',
@@ -1421,7 +1426,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       act('copy', 'Copy the result', { to: 'copy', text: t.trade.result }, { key: 'mod+c' });
       break;
     case 'danger':
-      if (t.danger.fix) act('fix', 'Fix it', { to: 'review', draft: t.danger.fix });
+      if (t.danger.fix && canOfferFix(plug.positions.read(), t.danger.fix)) act('fix', 'Fix it', { to: 'review', draft: t.danger.fix });
       if (t.danger.market) act('open', `Open ${t.market?.base ?? t.danger.market}`, open(t.danger.market));
       break;
     case 'place':

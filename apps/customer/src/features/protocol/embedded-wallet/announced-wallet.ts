@@ -1,6 +1,6 @@
 import type { ProtocolEmbeddedWalletProvider, ProtocolEmbeddedWalletRecord } from '@intafaced/contracts/protocol-embedded-wallet';
 import { embeddedProvider, EMBEDDED_WALLET_ICON, EMBEDDED_WALLET_RDNS, type Announced } from './embedded-provider';
-import { embeddedWalletClient } from './provider-client';
+import { embeddedWalletClient, type NodeRead } from './provider-client';
 import { letSignByItself } from '../wallet/signs-by-itself';
 
 const providers = new Map<string, Announced>();
@@ -40,12 +40,14 @@ export function announcedWallet(
   name: string,
   makeClient = embeddedWalletClient,
   rdns = EMBEDDED_WALLET_RDNS,
+  /** Who answers what lies on the chain, for a wallet that has no network of its own: one that opens with a passkey. */
+  read?: NodeRead,
 ): Announced | null {
   const key = `${provider.id}:${provider.test}:${wallet.providerWalletId}:${wallet.address.toLowerCase()}:${name}:${rdns}:${wallet.signerTicket ? 'ticket' : ''}`;
   const kept = providers.get(key);
   if (kept) return kept;
   const { address, providerWalletId, signerTicket } = wallet;
-  const client = makeClient(provider, { address, providerWalletId, signerTicket });
+  const client = makeClient(provider, { address, providerWalletId, signerTicket }, read);
   if (!client) return null;
   const walletId = wallet.providerWalletId;
   const made: Announced = {

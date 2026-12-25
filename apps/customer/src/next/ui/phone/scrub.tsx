@@ -13,13 +13,14 @@ import { usePart } from '../../base/use-live.ts';
 import { totalOf } from '../../base/total.ts';
 import type { Dec, Point } from '../../plug.ts';
 import { HouseIs, cash, pct, seenOf, tone, useKnown, usePlug } from '../columns/kit.tsx';
-import { PriceTotal, useScenario } from '../first/scenario.tsx';
+import { nameOf, PriceTotal, useScenario } from '../first/scenario.tsx';
 import { useAt } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
 import { Lens } from '../glass/parts.tsx';
 import { dollars } from '../sheet/figures.ts';
 import { REACH, moveWord, rangeOf, spanOf, stamp, type Moment, type Span } from '../sheet/moment.ts';
 import { ifAll, readNow, type If } from '../sheet/rows.ts';
+import { gainsIn } from '../glass/hero-ink.ts';
 import { useLean } from '../glass/lean.ts';
 import { fits, useGain, useSpans } from '../glass/reach.ts';
 import { DOWN, UP, tint, useLook } from '../glass/tone.ts';
@@ -28,6 +29,7 @@ import { onOpen } from './opens.ts';
 import { Roll } from './roll.tsx';
 import { EDGE, SWIPES, tick } from './touch.ts';
 import { useKept, useOn } from '../columns/kept.ts';
+import { BehindSheet } from './pool.tsx';
 import { useOutside } from '../columns/outside.ts';
 
 const PAST = 0.58,
@@ -60,7 +62,7 @@ const labelOf = (m: Moment, span: Span, soon: boolean, part = false): string =>
         : 'Everything you have'
       : m.is === 'then'
         ? stamp(m.t, span)
-        : moveWord(m.move);
+        : moveWord(m.move, m.only && nameOf(m.only));
 
 export function Scrub(): JSX.Element {
   const plug = usePlug(),
@@ -77,7 +79,9 @@ export function Scrub(): JSX.Element {
     only = usePartOnly(),
     all = only ? null : known(read),
     span = useSyncExternalStore(line.watch, () => line.span),
-    m = useSyncExternalStore(line.watch, () => line.moment);
+    m = useSyncExternalStore(line.watch, () => line.moment),
+    scenario = useScenario(),
+    one = scenario?.only;
   const points = useKnown(plug.worth(rangeOf(span), 'everything')),
     ms = useMemo(() => fits(points, spanOf(span).ms), [points, span]),
     spans = useSpans(SPANS),
@@ -160,10 +164,11 @@ export function Scrub(): JSX.Element {
   useEffect(() => {
     void document.fonts?.load('500 11px Glass').then(() => ready(true));
   }, []);
-  const blank = useBlank(ink);
-  useOn([w, then, ahead, past, pts, plug, came, inked, turn, away, under, l, noLine, blank], () => {
+  const blank = useBlank(ink),
+    covered = useContext(BehindSheet);
+  useOn([w, then, ahead, past, pts, plug, came, inked, turn, away, under, l, noLine, blank, covered, one], () => {
     const cv = ink.current;
-    if (!cv || !w || total === null) return;
+    if (covered || !cv || !w || total === null) return;
     const s = devicePixelRatio || 1;
     cv.width = Math.round(w * s);
     cv.height = Math.round(H * s);
@@ -259,7 +264,7 @@ export function Scrub(): JSX.Element {
       moves: If[] = [],
       flat: number[] = [];
     for (let i = 0; i <= 40; i++) {
-      const x = ifAll(plug, n, -REACH + (i / 40) * 2 * REACH);
+      const x = ifAll(plug, n, -REACH + (i / 40) * 2 * REACH, one);
       flat.push(x.change);
       moves.push({ ...x, change: x.change + lean(i) });
     }
@@ -294,21 +299,23 @@ export function Scrub(): JSX.Element {
       g.restore();
     }
     if (far > 1)
-      for (const side of [0, 1] as const) {
-        const part = moves.map((v, i) => [X(i), yr(v.change)] as const).filter((_, i) => (side ? i >= 20 : i <= 20)),
-          col = side ? UP : DOWN,
-          f = g.createLinearGradient(0, side ? TOP : bottom, 0, mid);
-        f.addColorStop(0, `${col}4a`);
-        f.addColorStop(1, `${col}00`);
+      for (const { up, part } of gainsIn(moves)) {
+        const col = up === null ? tint('t2', 0.55) : up ? UP : DOWN,
+          at = part.map((q) => [X(((q.move + REACH) / (2 * REACH)) * 40), yr(q.change)] as const);
+        if (up !== null) {
+          const f = g.createLinearGradient(0, up ? TOP : bottom, 0, mid);
+          f.addColorStop(0, `${col}4a`);
+          f.addColorStop(1, `${col}00`);
+          g.beginPath();
+          path(at);
+          g.lineTo(at.at(-1)![0], mid);
+          g.lineTo(at[0]![0], mid);
+          g.closePath();
+          g.fillStyle = f;
+          g.fill();
+        }
         g.beginPath();
-        path(part);
-        g.lineTo(part.at(-1)![0], mid);
-        g.lineTo(part[0]![0], mid);
-        g.closePath();
-        g.fillStyle = f;
-        g.fill();
-        g.beginPath();
-        path(part);
+        path(at);
         g.strokeStyle = col;
         g.lineWidth = 1.6;
         g.stroke();
@@ -442,7 +449,7 @@ export function Scrub(): JSX.Element {
     };
   }, []);
   const x = xOf(m);
-  const cur = m.is === 'if' && moves_ && total !== null ? ifAll(plug, readNow(plug), m.move) : null;
+  const cur = m.is === 'if' && moves_ && total !== null ? ifAll(plug, readNow(plug), m.move, m.only) : null;
   /** The height of the drawn line there, also between two of its points. */
   const onLine = (move: number): number => {
     const at = ((move + REACH) / (2 * REACH)) * 40,
@@ -450,7 +457,6 @@ export function Scrub(): JSX.Element {
       b = curve.current[Math.ceil(at)]?.change ?? a;
     return a + (b - a) * (at % 1);
   };
-  const scenario = useScenario();
   const dotY =
     m.is === 'if'
       ? bend.current(scenario?.result ? Number(scenario.result.answer.change) : onLine(m.move))
@@ -505,7 +511,7 @@ export function Scrub(): JSX.Element {
         {ahead && total !== null ? (
           <span style={{ width: Math.max(0, ahead), marginRight: END - 16 }}>
             <small>−20%</small>
-            <small>all prices</small>
+            <small>{one ? `only ${one.symbol}` : 'all prices'}</small>
             <small>+20%</small>
           </span>
         ) : null}
@@ -535,7 +541,7 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
   useKnown(m.is === 'if' ? plug.account : undefined);
   const counted = useCounted();
   const change =
-    m.is === 'if' && counted === 'all' && total !== null ? ifAll(plug, readNow(plug), m.move).change + (bent?.(m.move) ?? 0) : null;
+    m.is === 'if' && counted === 'all' && total !== null ? ifAll(plug, readNow(plug), m.move, m.only).change + (bent?.(m.move) ?? 0) : null;
   const [was = null, made = null, added = null] =
     useAt((t) => {
       const v = t.whole(),

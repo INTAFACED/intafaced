@@ -565,4 +565,240 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     expect(finalView.permission?.used).toBe('10');
     expect(finalView.permission?.room).toBe('0');
   });
+
+  // Catches: closing an isolated position and opening a new one (within TRADE_ENDED_MS or across an OOM restart)
+  // keeping the old auto top-up enabled and adding margin to the new trade the person never turned it on for.
+  it('turns off via fill history when a position is closed and reopened within 60s or across a restart, while keeping same-trade scaling on (project-state#5683)', async () => {
+    await isolatedLong();
+    const level = a('200');
+    await turnOn({ level, each: '10', cap: '50', permissionCap: '50' });
+
+    // Control: partially reducing the same trade must NOT turn off auto top-up.
+    clock += 5_000;
+    vi.setSystemTime(clock);
+    await ownerAct({
+      kind: 'place_order',
+      symbol: ETH,
+      side: 'sell',
+      type: 'market',
+      amount: a('0.4'),
+      price: a('2900'),
+      timeInForce: 'IOC',
+      reduceOnly: true,
+      clientOrderKey: `order:${owner}:${id('partial-close')}`,
+      builderFee: null,
+    });
+    expect(await engine.tick()).toEqual({ sent: 0 });
+    expect((await store.enabled()).length).toBe(1);
+
+    // Close the remaining 0.6 ETH and immediately reopen a fresh 1 ETH long 5s later (well under TRADE_ENDED_MS = 60s).
+    clock += 5_000;
+    vi.setSystemTime(clock);
+    await ownerAct({
+      kind: 'place_order',
+      symbol: ETH,
+      side: 'sell',
+      type: 'market',
+      amount: a('0.6'),
+      price: a('2900'),
+      timeInForce: 'IOC',
+      reduceOnly: true,
+      clientOrderKey: `order:${owner}:${id('full-close')}`,
+      builderFee: null,
+    });
+    clock += 5_000;
+    vi.setSystemTime(clock);
+    await ownerAct({
+      kind: 'place_order',
+      symbol: ETH,
+      side: 'buy',
+      type: 'market',
+      amount: a('1'),
+      price: a('3100'),
+      timeInForce: 'IOC',
+      reduceOnly: false,
+      clientOrderKey: `order:${owner}:${id('reopen')}`,
+      builderFee: null,
+    });
+
+    // Even after an OOM restart (fresh engine with empty in-memory `gone`), the new trade gets no top-up.
+    engine = newEngine();
+    const reopened = await position();
+    await marginTo(sub(level, a('1')));
+    expect(await engine.tick()).toEqual({ sent: 0 });
+    expect((await store.enabled()).length).toBe(0);
+    expect((await position()).margin).toBe(reopened.margin);
+  });
+
+  // Catches: on a venue without marginChange (not_offered), an applied top-up whose reply was lost loops door.submit forever
+  // on every tick after receiving already_submitted.
+  it('stops re-submitting after already_submitted when marginChange is not_offered while keeping the cap reserved (project-state#5683)', async () => {
+    await isolatedLong();
+    const start = await position();
+    const level = sub(start.withResult, a('20'));
+    await turnOn({ level, each: '10', cap: '50', permissionCap: '50' });
+    const lost = venueLosing(autoTopUpChangeKey(owner, ETH, 1), 'applied');
+    lost.ctl.record = 'not_offered';
+
+    await marginTo(sub(level, a('1')));
+    // Tick 1: first submit lands at venue, reply lost -> timeout; marginChange is not_offered.
+    expect(await engine.tick()).toEqual({ sent: 1 });
+    expect(lost.ctl.sends).toBe(1);
+    expect(store.rows[0]?.state).toBe('sending');
+
+    // Tick 2: resends once -> venue answers already_submitted.
+    expect(await engine.tick()).toEqual({ sent: 0 });
+    expect(lost.ctl.sends).toBe(2);
+
+    // Ticks 3-6 (including after an OOM restart): must NOT keep hammering submit with the spent nonce.
+    for (let i = 0; i < 3; i += 1) expect(await engine.tick()).toEqual({ sent: 0 });
+    engine = newEngine();
+    expect(await engine.tick()).toEqual({ sent: 0 });
+    expect(lost.ctl.sends).toBe(2);
+    expect(store.rows[0]?.state).toBe('sending');
+    expect((await position()).margin).toBe(add(start.margin, a('10')));
+    expect((await view()).permission?.used).toBe('10');
+
+    // On a venue where marginChange is readable later, the same engine settles it to added without restarting or re-submitting.
+    lost.ctl.record = 'read';
+    expect(await engine.tick()).toEqual({ sent: 0 });
+    expect(lost.ctl.sends).toBe(2);
+    expect(store.rows[0]?.state).toBe('added');
+    lost.restore();
+  });
+
+  // Catches: failing fills read (unknown continuity) still claiming and sending a top-up when armed and below trigger,
+  // or a stale position during scale-up falsely turning off auto top-up.
+  it('fails closed when fills cannot be read, and keeps a live scaled-up position on even with a stale position size (project-state#5683)', async () => {
+    await isolatedLong();
+    const start = await position();
+    const level = sub(start.withResult, a('20'));
+    await turnOn({ level, each: '10', cap: '50', permissionCap: '50' });
+
+    // Scale up +1 ETH while returning a stale 1 ETH position snapshot: positionBefore=+1 -> must stay ON.
+    clock += 5_000;
+    vi.setSystemTime(clock);
+    await ownerAct({
+      kind: 'place_order',
+      symbol: ETH,
+      side: 'buy',
+      type: 'market',
+      amount: a('1'),
+      price: a('3100'),
+      timeInForce: 'IOC',
+      reduceOnly: false,
+      clientOrderKey: `order:${owner}:${id('scale-up')}`,
+      builderFee: null,
+    });
+    const real = door.venue.bind(door);
+    let failFills = false;
+    let stalePos = true;
+    const freshCalls: boolean[] = [];
+    const spy = vi.spyOn(door, 'venue').mockImplementation(async () => {
+      const v = await real();
+      return new Proxy(v, {
+        get(target, prop) {
+          if (prop === 'fills') {
+            return async (who: never, since: never, past?: boolean, opts?: { fresh?: boolean }) => {
+              freshCalls.push(opts?.fresh === true);
+              if (failFills) throw new Error('TEST: fills unavailable');
+              return target.fills(who, since, past, opts);
+            };
+          }
+          if (prop === 'positions' && stalePos)
+            return async (who: never) => ({
+              ...(await target.positions(who)),
+              value: (await target.positions(who)).value.map((p) => (p.symbol === ETH ? { ...p, size: a('1') } : p)),
+            });
+          const value: unknown = Reflect.get(target, prop, target);
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      });
+    });
+
+    // Drop below trigger (size is 2 ETH, so -350 mark drops withResult by 700, well below level) while fills read fails:
+    // must NOT send until fills can be verified.
+    failFills = true;
+    const beforeDrop = await position();
+    sim.setMark(ETH, sub(beforeDrop.markPrice, a('350')));
+    expect(compare((await position()).withResult, level) < 0).toBe(true);
+    expect(await engine.tick()).toEqual({ sent: 0 });
+    expect(store.rows).toHaveLength(0);
+    expect((await position()).margin).toBe(beforeDrop.margin);
+
+    // Once fills recover, even while positions still reports the stale pre-scale-up size (1 ETH),
+    // positionBefore=+1 proves it is the same live trade, so it stays ON and tops up once with a fresh fills read.
+    failFills = false;
+    expect(await engine.tick()).toEqual({ sent: 1 });
+    expect((await store.enabled()).length).toBe(1);
+    expect(freshCalls.at(-1)).toBe(true);
+    expect(store.rows.map((r) => r.state)).toEqual(['added']);
+    expect((await position()).margin).toBe(add(beforeDrop.margin, a('10')));
+    spy.mockRestore();
+  });
+
+  // Catches: pending unsigned or signed-but-unsent top-ups bypassing continuity checks after a crash and close+reopen.
+  it.each(['unsigned', 'signed'] as const)(
+    'does not sign or resend a %s pending top-up into a reopened trade (project-state#5683)',
+    async (mode) => {
+      await isolatedLong();
+      const start = await position();
+      const level = sub(start.withResult, a('20'));
+      await turnOn({ level, each: '10', cap: '50', permissionCap: '50' });
+      await marginTo(sub(level, a('1')));
+
+      if (mode === 'unsigned') {
+        watched.downOnceAt('prepare');
+        await engine.tick();
+      } else {
+        const lost = venueLosing(autoTopUpChangeKey(owner, ETH, 1), 'silent');
+        await engine.tick();
+        lost.restore();
+      }
+      expect(store.rows).toHaveLength(1);
+      expect(store.rows[0]?.state).toBe('sending');
+
+      // Close the trade and open a new isolated long before the next tick recovers the pending row.
+      clock += 5_000;
+      vi.setSystemTime(clock);
+      await ownerAct({
+        kind: 'place_order',
+        symbol: ETH,
+        side: 'sell',
+        type: 'market',
+        amount: a('1'),
+        price: a('2500'),
+        timeInForce: 'IOC',
+        reduceOnly: true,
+        clientOrderKey: `order:${owner}:${id('close-pending')}`,
+        builderFee: null,
+      });
+      clock += 5_000;
+      vi.setSystemTime(clock);
+      await ownerAct({
+        kind: 'place_order',
+        symbol: ETH,
+        side: 'buy',
+        type: 'market',
+        amount: a('1'),
+        price: a('3100'),
+        timeInForce: 'IOC',
+        reduceOnly: false,
+        clientOrderKey: `order:${owner}:${id('reopen-pending')}`,
+        builderFee: null,
+      });
+
+      const reopened = await position();
+      engine = newEngine();
+      expect(await engine.tick()).toEqual({ sent: 0 });
+      expect((await store.enabled()).length).toBe(0);
+      expect((await position()).margin).toBe(reopened.margin);
+      if (mode === 'unsigned') {
+        expect(store.rows[0]).toMatchObject({ state: 'refused', refusal: 'trade_ended' });
+      } else {
+        // Signed row stays reserved in sending so the permission cap is never exceeded, and is not resent.
+        expect(store.rows[0]?.state).toBe('sending');
+      }
+    },
+  );
 });

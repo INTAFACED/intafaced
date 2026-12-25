@@ -1,5 +1,5 @@
 /** The small pieces of the glass: a switch whose lens flows to what is chosen, a drawn line, a trade on its way from stop to target. */
-import { coverOf, shareCovered } from '../../base/cover.ts';
+import { coverOf, several, shareCovered } from '../../base/cover.ts';
 import { toPixel } from '../../base/dec.ts';
 import { memo, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { usePart } from '../../base/use-live.ts';
@@ -8,26 +8,50 @@ import { Sign, priced, useMarket, usePlug } from '../columns/kit.tsx';
 import { useAt } from '../columns/times.tsx';
 import type { TradeThen } from './would.ts';
 
+const fitsCallbacks = new WeakMap<Element, () => void>();
+let sharedFitsObserver: ResizeObserver | null = null;
+function watchFits(el: Element, cb: () => void): () => void {
+  if (!sharedFitsObserver) {
+    sharedFitsObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) fitsCallbacks.get(entry.target)?.();
+    });
+  }
+  fitsCallbacks.set(el, cb);
+  sharedFitsObserver.observe(el);
+  return () => {
+    fitsCallbacks.delete(el);
+    sharedFitsObserver?.unobserve(el);
+  };
+}
+
 /**
  * Words with a short form for where the whole ones have no room: a name cut in the middle says neither. The place has a width of its own (`flex: 1`),
  * and the whole words stay in it unseen, so that they are measured, and read out, all the same.
  */
 export function Fits({ of, short }: { of: string; short: string }): JSX.Element {
   const box = useRef<HTMLSpanElement>(null),
+    same = of === short,
     [tight, put] = useState(false);
   useLayoutEffect(() => {
-    const el = box.current!,
-      read = (): void => put((el.firstElementChild as HTMLElement).offsetWidth > el.clientWidth);
+    if (same) {
+      put(false);
+      return;
+    }
+    const el = box.current!;
+    const child = el.firstElementChild as HTMLElement;
+    const read = (): void => put(child.offsetWidth > el.clientWidth);
     read();
-    const o = new ResizeObserver(read);
-    o.observe(el);
-    o.observe(el.firstElementChild!);
-    return () => o.disconnect();
-  }, []);
+    const stopBox = watchFits(el, read);
+    const stopChild = watchFits(child, read);
+    return () => {
+      stopBox();
+      stopChild();
+    };
+  }, [same]);
   return (
-    <span className={`fits${tight ? ' tight' : ''}`} ref={box} title={tight ? of : undefined}>
+    <span className={`fits${!same && tight ? ' tight' : ''}`} ref={box} title={!same && tight ? of : undefined}>
       <span>{of}</span>
-      {tight ? <span aria-hidden>{short}</span> : null}
+      {!same && tight ? <span aria-hidden>{short}</span> : null}
     </span>
   );
 }
@@ -157,13 +181,8 @@ function alike(a: string, b: string): boolean {
 /** What the left end says of it: how its stops were read, and "part 6%" where they close only that much. */
 function saidOf(p: Position): string {
   const c = coverOf(p);
-  return c.is === 'part'
-    ? `part ${shareCovered(c, p.size)}`
-    : c.is === 'late'
-      ? 'part Late,'
-      : c.is === 'fired'
-        ? 'fired'
-        : (p.guardsRead ?? '');
+  const part = c.is === 'part' ? `part ${shareCovered(c, p.size)}` : c.is === 'late' ? 'part Late,' : c.is === 'fired' ? 'fired' : '';
+  return [part, p.guardsRead ?? 'unknown', several(p) ? 'split' : ''].join(':');
 }
 /** A trade between the two prices that end it. The bead is the price of now, or of the moment the line stands at; the notch is where they got in. */
 export const Track = memo(function Track({
@@ -214,10 +233,11 @@ export const Track = memo(function Track({
     e = Number(entry),
     S = Number(stop) || null,
     T = Number(target) || null,
-    /** Its exits couldn't be read just now. */ unsure = read === 'unknown' || read === 'old',
+    [state = '', freshness, split] = read.split(':'),
+    unsure = k.is === 'old' || freshness === 'unknown' || freshness === 'old',
     reach = Math.max(S ? Math.abs(now - S) : 0, T ? Math.abs(T - now) : 0, Math.abs(now - e) * 1.25, now * 0.02);
   /** Its stop closes only this much of it, or comes after the liquidation. */
-  const part = read.startsWith('part ') ? read.slice(5) : '';
+  const part = state.startsWith('part ') ? state.slice(5) : '';
   const a = S ?? now - up * reach,
     b = T ?? now + up * reach,
     at = (v: number): number => Math.max(0, Math.min(100, ((v - a) / (b - a || 1)) * 100)),
@@ -229,7 +249,7 @@ export const Track = memo(function Track({
     xe = at(e);
   return (
     <span className={`track${then || projected ? ' moved' : ''}${away ? ' away' : ''}`} title={`In at ${priced(m, entry)}`}>
-      <i className={`rail${S && !part ? '' : ' open-l'}${T ? '' : ' open-r'}`} />
+      <i className={`rail${S && !part && !unsure ? '' : ' open-l'}${T ? '' : ' open-r'}`} />
       <i className={`run ${win ? 'up' : 'down'}`} style={{ left: `${Math.min(x, xe)}%`, width: `${Math.abs(x - xe)}%` }} />
       <i className="in" style={{ left: `${xe}%` }} />
       <i className="bead" style={{ left: `${x}%` }} />
@@ -239,8 +259,18 @@ export const Track = memo(function Track({
       ) : (
         <>
           {/* A dash, not "not known": both ends have to fit into the narrow line of a phone. */}
-          <small className={S && !part ? '' : 'warn'}>
-            {S ? `${part ? `${part} at ` : ''}${priced(m, stop)}` : unsure ? 'Stop –' : read === 'fired' ? 'Stop fired' : 'No stop'}
+          <small className={S && !part && !unsure ? '' : 'warn'}>
+            {unsure && !would
+              ? S && (k.is === 'old' || freshness === 'old')
+                ? `${priced(m, stop)}, not checked`
+                : 'Stop –'
+              : S
+                ? `${part ? `${part} ` : ''}${split ? 'first at ' : part ? 'at ' : ''}${priced(m, stop)}`
+                : unsure
+                  ? 'Stop –'
+                  : state === 'fired'
+                    ? 'Stop fired'
+                    : 'No stop'}
           </small>
           <small>{T ? priced(m, target) : unsure ? 'Target –' : 'No target'}</small>
         </>

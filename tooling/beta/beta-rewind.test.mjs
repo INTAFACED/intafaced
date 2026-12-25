@@ -710,22 +710,31 @@ test('strict offline isolation blocks external HTTP and WebSocket requests clean
       }));
     }
 
+    // Chromium rejects fetch on its own clock. Let the replay barrier wait for
+    // both callbacks before sampling the page, even on a busy runner (#18411).
+    function signalIfReady() {
+      if (status.fetchBlocked && status.wsBlocked) void fetch('/api/v1/venue/status');
+    }
     fetch('https://example.invalid/exfil').catch(() => {
       status.fetchBlocked = true;
+      signalIfReady();
     });
 
     const ws = new WebSocket('wss://example.invalid/exfil');
     ws.onerror = () => {
       status.wsBlocked = true;
+      signalIfReady();
     };
   </script>
 </body>
 </html>`);
 
   const tape = makeBaseTape([
+    { kind: 'http.start', seq: 1, tMs: 1, rid: 'ready', method: 'GET', path: '/api/v1/venue/status' },
+    { kind: 'http.body', seq: 2, tMs: 2, rid: 'ready', status: 200, ok: true, body: {} },
     {
       kind: 'belief',
-      seq: 1,
+      seq: 3,
       tMs: 100,
       route: '/',
       product: 'home',
@@ -752,6 +761,8 @@ test('strict offline isolation blocks external HTTP and WebSocket requests clean
   const parsed = JSON.parse(res.finalBelief.mode);
   assert.equal(parsed.fetchBlocked, true, 'external fetch must be blocked');
   assert.equal(parsed.wsBlocked, true, 'external WebSocket must be blocked');
+  assert.deepEqual(res.divergences, [], 'both callbacks must run before the replay barrier expires');
+  assert.equal(res.verdict.reproduced, true, res.verdict.summary);
   assert.ok(
     res.blockedExternalRequests.some((r) => r.url.includes('https://example.invalid/exfil')),
     'Playwright offline barrier must log blocked external HTTP request',
@@ -1292,6 +1303,55 @@ test('retry delay arrives with headers, a socket price arrives next and only the
   const engine = await loadFlightEngine({ preferFallback: true });
   const changed = { ...result.beliefs[0], account: { ...snapshot.account, equity: '9007199254740993.000002' } };
   assert.equal(engine.compareBeliefs([result.tape.events.at(-1)], [changed])[0].field, 'account.equity');
+});
+
+// Catches: losing a 304 validator and forcing the customer to fetch a new price instead of refreshing its clock.
+test('the customer batch reader reuses the exact price with the new time on a cached answer', async () => {
+  const js = (file) => stripTypeScriptTypes(fs.readFileSync(new URL(file, import.meta.url), 'utf8'));
+  const distDir = writeDistApp(
+    `<!doctype html><html data-money-mode="test">
+    <script type="importmap">{"imports":{"@intafaced/contracts/guards":"/guards.js"}}</script>
+    <script type="module">
+      import { gatherer } from '/together.js';
+      const send = gatherer(url => fetch(url));
+      const read = () => Promise.all(['tickers', 'positions'].map(part => send('/api/v1/venue/' + part, 'fixture')));
+      let mode = 'pending';
+      globalThis[Symbol.for('intafaced.beta.rewind.belief')](() => ({ mode }));
+      read().then(read).then(async ([price, positions]) => {
+        mode = JSON.stringify([await price.json(), await positions.json()]);
+      });
+    </script></html>`,
+    { 'together.js': js('../../apps/customer/src/shared/together.ts'), 'guards.js': js('../../packages/contracts/src/guards.ts') },
+  );
+  const store = new RewindStore({ dir: makeTempDir('rewind-cached-') });
+  const sessionId = 'sess_cached';
+  const actor = actorHash(store.getSalt(), 'fixture');
+  const price = '42.0000000000000001';
+  const asOf = '2026-12-25T07:08:09.012Z';
+  const reportedAt = '2026-12-25T07:08:10.123Z';
+  const etag = 'W/"' + randomBytes(8).toString('hex') + '"';
+  const rawUrl = '/api/v1/together?ask=/api/v1/venue/tickers&ask=/api/v1/venue/positions';
+  const events = [];
+  for (const [i, answer] of [
+    { status: 200, etag, body: { price, asOf: '2026-12-25T07:07:00Z', reportedAt: '2026-12-25T07:07:01Z' } },
+    { status: 304, etag, asOf, reportedAt },
+  ].entries()) {
+    const rid = 'read-' + i;
+    const rawBodyBuffer = Buffer.from(JSON.stringify({ answers: [answer, { status: 200, body: { positions: [] } }] }));
+    const url = i ? rawUrl + '&inm=0:' + etag.replaceAll('"', '%22') : rawUrl.replaceAll('ask=/api/', 'ask=%2Fapi%2F');
+    assert.ok(store.storeHttpBody({ actor, sessionId, rid, rawUrl: url, status: 200, rawBodyBuffer }).stored);
+    events.push(
+      { kind: 'http.start', rid, tMs: i * 10 + 1, path: '/api/v1/together' },
+      { kind: 'http.headers', rid, tMs: i * 10 + 2, status: 200 },
+      { kind: 'http.body', rid, tMs: i * 10 + 3, status: 200 },
+    );
+  }
+  const { httpByRid } = store.loadSessionTape(sessionId);
+  assert.ok(!JSON.stringify(httpByRid).includes(etag.slice(3, -1)));
+  const result = await replayTape({ tape: { events, httpByRid }, distDir, browser: sharedBrowser });
+  assert.deepEqual(result.divergences, []);
+  assert.deepEqual(result.faults, []);
+  assert.deepEqual(JSON.parse(result.finalBelief.mode), [{ price, asOf, reportedAt }, { positions: [] }]);
 });
 
 // Catches: a projected partial notification failure going to the other caller if their requests swap order.

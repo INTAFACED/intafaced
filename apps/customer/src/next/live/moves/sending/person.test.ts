@@ -185,6 +185,28 @@ describe('sending to somebody out of the wallet', () => {
     expect(await words(tab, into('25'))).toBe('20 USDC may leave your wallet now.');
   });
 
+  it('never offers an unread payment as spare money, and counts it again once the list returns', async () => {
+    const w = world({ wallet: '80' });
+    w.state.wallet_ = 'lost before';
+    const tab = w.tab();
+    await tab.send(await reviewed(tab, into('50')));
+    const key = `if.next.money.${OWNER}.broken`;
+    const all: MoneyDraft[] = [toFriend('wallet', 'all'), { do: 'move', from: 'wallet', to: 'spending', asset: 'USDC', amount: 'all' }];
+    w.text.set(key, '{');
+    for (const draft of all) {
+      const answer = await tab.review(draft);
+      expect(answer).toMatchObject({ refused: 'next.no_memory' });
+      expect(tab.preview(draft)).toMatchObject({
+        amount: null,
+        arrives: null,
+        way: null,
+        problems: [{ field: 'account', weight: 'stops', words: answer.words }],
+      });
+    }
+    w.text.delete(key);
+    for (const draft of all) expect(tab.preview(draft).amount).toBe('30');
+  });
+
   it('counts each coin for itself, also while one of them is still out', async () => {
     const w = world({ wallet: '80' });
     w.state.wallet_ = 'lost before';

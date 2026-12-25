@@ -5,12 +5,13 @@
 import { listAlerts, listAlertTriggers, readAlertQuota, type AlertList } from '../../features/notifications/screen/notify-api';
 import { browserHost, readPermission } from '../../features/notifications/screen/push-device';
 import { pageSession } from '../../features/session/page-session';
-import { onLookAgain, reloadAccountReads, reloadVenueReads, speaksForNow } from '../../features/trade/venue/shared-read';
+import { onLookAgain, reloadAccountReads, reloadAfterOrder, reloadVenueReads, speaksForNow } from '../../features/trade/venue/shared-read';
 import { reloadAllVenueReads } from '../../features/trade/venue/venue-reads';
 import { venueApi } from '../../features/trade/venue-api';
+import { dec, str, ZERO } from '../../data/decimal';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
-import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Who } from '../plug';
+import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, Who } from '../plug';
 import { createAccess, partsOf, type Allow, type Offered } from './access';
 import { createAlerts } from './alerts';
 import { cell } from './cell';
@@ -29,6 +30,7 @@ import * as money from './money';
 import { asksWhich } from './money/copied';
 import { lastWeeksOf } from './money/drawn';
 import { drawn, moneyWith } from './money/rooms';
+import { lacksPlace, lacksTrading } from './money/have';
 import { everyFundingKey } from './money/lists';
 import { pastComes, standsAnew } from './money/settled';
 import * as then from './money/then';
@@ -49,10 +51,11 @@ import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
 import { createRisk } from './risk';
+import { createBills } from './risk/bills';
 import { createSay, seenNow, type SayDeps } from './say';
 import { api, firstStep, madeWallet, owner, read, statusRead, userId, venue, venueStatus, walletNow, type Reading } from './services';
 import { createShared } from './shared';
-import { derive, has, lazyLive, LOADING, map, perKey, type Answer } from './store';
+import { derive, has, lazyLive, LOADING, map, perKey, type Answer, type Get } from './store';
 import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
@@ -88,7 +91,7 @@ const orders = createOrders({
   watchActing: walletNow.watch,
   moved(market) {
     account.orderSent(market);
-    reloadAllVenueReads();
+    reloadAfterOrder(market);
   },
   standing,
   whole: account.whole,
@@ -266,6 +269,7 @@ const typed: SayDeps = {
   positions: account.positions,
   orders: account.orders,
   holdings: money.holdings,
+  gaps: money.gaps,
   watchlist,
   setting: (id) => orders.leverage(id),
   lastRisk: () => {
@@ -275,7 +279,28 @@ const typed: SayDeps = {
   preview: orders.preview,
   reads: orders.reads,
 };
-const risk = createRisk({ holds: orders.holds, preview: orders.preview, setting: (id) => orders.seen(id)?.leverage ?? null });
+const risk = createRisk({
+  holds: orders.holds,
+  preview: orders.preview,
+  setting: orders.terms,
+  bills: {
+    read: () => bills.read(),
+    watch: (onChange) => bills.watch(onChange),
+  },
+  have: money.have,
+  platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
+});
+let previewTick = 0;
+const previewChanges: Live<number> = derive((get) => {
+  get(orders.looks);
+  const activeBills = get(bills);
+  if ((activeBills.is === 'known' || activeBills.is === 'old') && activeBills.value.some((one) => !one.locked)) {
+    get(money.have);
+  }
+  get(account.risked);
+  previewTick += 1;
+  return { is: 'known', value: previewTick, at: 0 };
+});
 const counted = derive((get): Counted | null => {
   const { address } = get(owner);
   const [positions, openOrders] = [account.orNull(account.heldPositions(get)), account.orNull(account.openOrders(get))];
@@ -287,7 +312,7 @@ const lasting = createLasts({
   venue: () => venue.read(),
   account: () => counted.read(),
   preview: orders.preview,
-  setting: (id) => orders.seen(id)?.leverage ?? null,
+  setting: orders.terms,
   front: market.inFront,
 });
 const shared = createShared({
@@ -426,6 +451,12 @@ const riskScope = accountScope({
   },
 });
 const lastRisk = keeper(riskScope, { visitor: false })<string | null>('last-risk', null);
+const billsScope = derive((get): string | null => {
+  const w = get(account.who);
+  if (!(w.is === 'known' || w.is === 'old') || w.value.as !== 'person') return null;
+  return get(riskScope);
+});
+const bills = createBills(billsScope);
 const withVisitors = forVisitors({
   api: () => api.read(),
   who: derive((get) => {
@@ -461,6 +492,11 @@ const copied = {
   history: copyHistory(ownCopy.now, remembered),
   seen: remembered('copy', withVisitors.now, { keep: standingOf, stays: true }),
 };
+/** What is told of everything they have is kept only with every place in it: the next visit draws it before it knows any gap. */
+function whole<T>(now: T): T | null {
+  const all = money.have.read();
+  return 'value' in all && lacksPlace(all.value) ? null : now;
+}
 const seenAccount = remembered('account', money.drawnAccount, {
   stays: true,
   // trading answers first: until the other places did, the sum is still the last one that was whole
@@ -468,15 +504,40 @@ const seenAccount = remembered('account', money.drawnAccount, {
     now.everything === undefined && last.everything !== undefined && get(money.have).is === 'loading'
       ? { ...now, everything: last.everything }
       : null,
-  keep: (now) => (now.everything === undefined ? null : now),
+  keep: (now) => (now.everything === undefined ? null : whole(now)),
 });
+const withoutTrading = (get: Get): boolean => {
+  const all = get(money.have);
+  return 'value' in all && lacksTrading(all.value);
+};
 const seen: Plug['seen'] = {
   account: seenAccount,
-  holdings: remembered('holdings', then.holdings, { stays: true }),
+  holdings: remembered('holdings', then.holdings, {
+    stays: true,
+    fill: (get, _, last) => (withoutTrading(get) ? last : null),
+    keep: whole,
+  }),
   positions: remembered('positions', account.positions, { stays: true }),
+  orders: remembered('orders', account.orders, { stays: true }),
+  day: remembered('day', then.change('1D', 'everything'), { stays: true, keep: whole }),
   activity: remembered('activity', drawn, { stays: true, keep: lastWeeksOf }),
 };
-const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything')));
+const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything'), { keep: whole }));
+
+/** How the next trade in a market would stand. Asking reads it, and every read of a market tells whoever watches. */
+const setting = perKey((id: MarketId) =>
+  derive((get): Known<Setting> => {
+    get(orders.looks);
+    const now = orders.leverage(id);
+    if (now)
+      return {
+        is: 'known',
+        value: { leverage: str((dec(String(now.leverageBps)) ?? ZERO) / 10_000n), marginMode: now.marginMode },
+        at: orders.seen(id)?.at ?? Date.now(),
+      };
+    return orders.reads(id) ? { is: 'loading' } : { is: 'unknown', why: 'The leverage in this market can’t be read right now.' };
+  }),
+);
 
 /** The exchange says it of itself. Somebody without an account may only read its public list, which says it too. */
 const practice = (): boolean => access.status()?.venue.practice ?? market.prices.read() === 'real';
@@ -545,12 +606,15 @@ const plug: Plug = {
   told: orders.told,
   became: orders.became,
   watchlist,
+  bills,
   kept,
+  previewChanges,
+  setting,
   preview(draft) {
     if (topUps.isMine(draft)) return topUps.preview(draft);
     if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
-    if (coins.isMine(draft)) return opensFirst(coins.preview(draft));
-    return opensFirst(orders.preview(draft));
+    if (coins.isMine(draft)) return risk.withImpact(draft, opensFirst(coins.preview(draft)));
+    return risk.withImpact(draft, opensFirst(orders.preview(draft)));
   },
   marginFor: orders.marginFor,
   topUp: topUps.of,

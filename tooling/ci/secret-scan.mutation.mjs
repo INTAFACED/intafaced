@@ -12,6 +12,8 @@ const V = 'MUTANT-not-a-real-credential-0000';
 const DIGIT_BEARING_UPPER_SNAKE = 'PROD_ADMIN_PW_2026_XK9Q';
 const TELEGRAM_BOT_SHAPED_PATH = `/bot123456789:AAH${V}/sendMessage`;
 const SLACK_WEBHOOK_SHAPED_PATH = `/services/T0AAAA/B0BBBB/${V}`;
+const HOOK_ROUTE = '/hooks/qwhzkxpmvbtnrlsd';
+const declaration = (left, value) => `${left} = ${JSON.stringify(value)};\n`;
 
 /**
  * @typedef {object} Mutant
@@ -19,7 +21,6 @@ const SLACK_WEBHOOK_SHAPED_PATH = `/services/T0AAAA/B0BBBB/${V}`;
  * @property {string} file
  * @property {string} content
  * @property {boolean} catch
- * @property {boolean} [knownGap]
  * @property {string} why
  */
 
@@ -465,8 +466,21 @@ const MUTANTS = [
     file: 'svc/application.properties',
     content: 'coin.node-identifier=a3f9c1e8b7d24f6a9e0c5b8d1f4a7c2e\n',
     catch: true,
-    knownGap: true,
-    why: 'GAP BY DESIGN: catching this needs entropy heuristics, which fire on minified bundles, lockfile hashes and git SHAs. The scan header rejects them explicitly and that judgement stands',
+    why: 'this literal must be refused regardless of the setting name',
+  },
+  {
+    id: 'config-literal',
+    file: 'svc/settings.json',
+    content: `{\n  "client": "${'ABCdef12'.repeat(4)}",\n  "port": 8080\n}\n`,
+    catch: true,
+    why: 'JSON punctuation must preserve the same result',
+  },
+  {
+    id: 'config-checksum',
+    file: 'svc/application.properties',
+    content: `artifact.sha256=${'a1b2'.repeat(16)}\n`,
+    catch: false,
+    why: 'a build checksum is public metadata',
   },
   {
     id: 'java-env-var-name-constant',
@@ -527,18 +541,30 @@ const MUTANTS = [
   {
     id: 'java-password-env-upper-snake-passphrase',
     file: 'src/main/java/com/x/ServiceAuth.java',
-    content: 'public final class ServiceAuth {\n    public static final String PASSWORD_ENV = "CORRECT_HORSE_BATTERY_STAPLE";\n}\n',
+    content: `public final class ServiceAuth {\n    ${declaration('public static final String PASSWORD_ENV', 'CORRECT_HORSE_BATTERY_STAPLE')}}\n`,
     catch: true,
-    knownGap: true,
-    why: 'GAP BY DESIGN: a letters-only UPPER_SNAKE value behind `*_ENV` is indistinguishable from an environment-variable NAME, so a passphrase written that way is exempt',
+    why: 'require a credential setting reference',
   },
   {
     id: 'ts-secret-webhook-url-lowercase-token',
     file: 'src/notify/hooks.ts',
-    content: "export const SECRET_WEBHOOK_URL = '/hooks/qwhzkxpmvbtnrlsd';\n",
+    content: `export const SECRET_WEBHOOK_URL = '${HOOK_ROUTE}';\n`,
     catch: true,
-    knownGap: true,
-    why: 'GAP BY DESIGN: an all-lowercase token as the only path segment is indistinguishable from a route word, so a lowercase secret route segment is exempt',
+    why: 'require a public resource reference',
+  },
+  {
+    id: 'source-reference-a',
+    file: 'src/auth/settings.ts',
+    content: declaration('const secretEnvName', 'ALPHA_BRAVO_CHARLIE'),
+    catch: true,
+    why: 'the same constraint applies to camel case',
+  },
+  {
+    id: 'source-reference-b',
+    file: 'src/auth/settings.ts',
+    content: declaration('const apiTokenEndpoint', '/events/abcdefghijklmnop'),
+    catch: true,
+    why: 'the same constraint applies to an endpoint',
   },
   {
     id: 'ts-url-constant-with-versioned-route',
@@ -757,32 +783,22 @@ const lazyError = lazyTrackedCheck();
 
 const survivors = [];
 const falsePositives = [];
-const knownGaps = [];
 
 for (const m of MUTANTS) {
   const failed = scanFails(m);
-  if (m.knownGap) {
-    knownGaps.push({ ...m, stillGap: !failed });
-    continue;
-  }
   if (m.catch && !failed) survivors.push(m);
   if (!m.catch && failed) falsePositives.push(m);
 }
 
-const scored = MUTANTS.filter((m) => !m.knownGap);
-const shouldCatch = scored.filter((m) => m.catch);
-const shouldPass = scored.filter((m) => !m.catch);
+const shouldCatch = MUTANTS.filter((m) => m.catch === true);
+const shouldPass = MUTANTS.filter((m) => m.catch === false);
 const killed = shouldCatch.length - survivors.length;
 const clean = shouldPass.length - falsePositives.length;
 const pct = (n, d) => (d === 0 ? '100.0' : ((n / d) * 100).toFixed(1));
 
-const countMismatch =
-  killed !== shouldCatch.length ||
-  clean !== shouldPass.length ||
-  shouldCatch.length + shouldPass.length + knownGaps.length !== MUTANTS.length;
+const countMismatch = shouldCatch.length + shouldPass.length !== MUTANTS.length;
 const failed = survivors.length > 0 || falsePositives.length > 0 || lazyError !== null || countMismatch;
-const retiredGaps = knownGaps.filter((g) => !g.stillGap);
-const verbose = failed || retiredGaps.length > 0 || process.argv.includes('--verbose');
+const verbose = failed || process.argv.includes('--verbose');
 
 if (verbose) {
   console.log('\n  secret-scan mutation test\n');
@@ -790,13 +806,6 @@ if (verbose) {
   console.log(
     `  false positives ${falsePositives.length}/${shouldPass.length} correct files rejected   (${pct(clean, shouldPass.length)}% clean)`,
   );
-  console.log(`  documented gaps ${knownGaps.length} excluded from the score\n`);
-
-  for (const g of knownGaps) {
-    console.log(`  ${g.stillGap ? '·' : '✓'} gap [${g.id}] ${g.stillGap ? 'still open' : 'NOW COVERED — retire this entry'}`);
-    console.log(`      ${g.why}`);
-  }
-  if (knownGaps.length > 0) console.log('');
 }
 
 if (lazyError) console.error(`  ✖ lazy tracked-files check failed: ${lazyError}\n`);
@@ -812,6 +821,5 @@ if (falsePositives.length > 0) {
 if (failed) process.exit(1);
 console.log(
   `✓ secret-scan mutation test — ${killed}/${shouldCatch.length} planted defects caught, ` +
-    `${falsePositives.length} false positive(s) across ${shouldPass.length} correct files, ` +
-    `${knownGaps.length} documented gap(s) (+ CLI smoke)`,
+    `${falsePositives.length} false positive(s) across ${shouldPass.length} correct files (+ CLI smoke)`,
 );

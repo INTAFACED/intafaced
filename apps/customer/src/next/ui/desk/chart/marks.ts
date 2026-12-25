@@ -1,7 +1,8 @@
 /** Everything of mine that stands at a price: what it is called, how sure it is, and what dragging it would ask for. */
 import type { Alert } from '../../../plug/markets.ts';
 import type { Wait, WaitLook } from '../../../plug/waits.ts';
-import { add, cmp, div, sub } from '../../../base/dec.ts';
+import { add, cmp, div, mul, sub } from '../../../base/dec.ts';
+import { waitingSize } from '../../../base/distance.ts';
 import type { Dec, Draft, Order, Position } from '../../../plug.ts';
 import type { Held } from '../parts.ts';
 
@@ -21,6 +22,8 @@ export interface Mark {
   quiet?: boolean;
   /** Where it still stands while the review asks about another price. */
   faint?: boolean;
+  /** Of a ladder that isn't placed yet: the end of its price band that moves with this mark. */
+  end?: 'from' | 'to';
   /** Can be taken back with one press: an order, an alert. */
   gone?: 'order' | 'alert' | 'wait';
   /** The length of the candle whose close it waits for. */
@@ -40,6 +43,37 @@ export interface Mine {
   cash(value: Dec): string;
   share(value: Dec): string;
   size(value: Dec): string;
+  /** The nearest price that this market has. */
+  step(value: Dec): Dec;
+}
+
+/**
+ * Every order of the ladder in the ticket at its own price. The first and the last are the ends of the band, so those two can be pulled. An end keeps
+ * its line, its key and its place in the list, also when it is pulled past the other one and becomes the last to be met. While the ladder can't be placed
+ * the way it stands, its lines stay where they would be, and none of them says a size that nobody worked out.
+ */
+function rungsOf(d: Extract<Held['draft'], { do: 'ladder' }>, { rungs }: Held['preview'], m: Mine): Mark[] {
+  // They are sent from the price outwards: a purchase starts at the upper end of the band, a sale at the lower one.
+  const near = cmp(d.from, d.to) > 0 === (d.side === 'long') ? 'from' : 'to',
+    far = near === 'from' ? 'to' : 'from',
+    last = d.count - 1;
+  const marks = Array.from({ length: d.count }, (_, i): Mark => {
+    const end = i === 0 ? near : i === last ? far : null,
+      along = () => add(d[near], div(mul(sub(d[far], d[near]), String(i), 'half-up'), String(last), 'half-up')),
+      rung = rungs?.[i];
+    return {
+      key: end ? `draft-${end}` : `draft-rung-${i}`,
+      kind: 'draft',
+      value: end ? d[end] : (rung?.price ?? m.step(along())),
+      name: `${d.side === 'long' ? 'Buy' : 'Sell'} ${i + 1}`,
+      ...(rung ? { extra: m.size(rung.size) } : {}),
+      ink: 'draft',
+      firm: false,
+      drag: end !== null,
+      ...(end ? { end } : {}),
+    };
+  });
+  return near === 'from' ? marks : marks.reverse();
 }
 
 export function marksOf(m: Mine): Mark[] {
@@ -106,7 +140,7 @@ export function marksOf(m: Mine): Mark[] {
     const value = o.kind === 'limit' ? o.price : (o.trigger ?? o.price);
     if (!value) continue;
     const waits = o.trigger !== null && o.kind !== 'limit';
-    const left = sub(o.size, o.filled);
+    const left = waitingSize(o);
     out.push({
       key: o.id,
       id: o.id,
@@ -136,18 +170,21 @@ export function marksOf(m: Mine): Mark[] {
   }
   const h = m.held;
   if (h) {
-    const price = h.draft.when ?? (h.draft.kind === 'limit' ? h.draft.price : undefined);
-    if (price)
-      out.push({
-        key: 'draft',
-        kind: 'draft',
-        value: price,
-        name: h.draft.when ? 'Trigger' : 'Limit',
-        ...(h.preview.size ? { extra: m.size(h.preview.size) } : {}),
-        ink: 'draft',
-        firm: false,
-        drag: h.draft.when === undefined,
-      });
+    if (h.draft.do === 'ladder') out.push(...rungsOf(h.draft, h.preview, m));
+    else {
+      const price = h.draft.when ?? (h.draft.kind === 'limit' ? h.draft.price : undefined);
+      if (price)
+        out.push({
+          key: 'draft',
+          kind: 'draft',
+          value: price,
+          name: h.draft.when ? 'Trigger' : 'Limit',
+          ...(h.preview.size ? { extra: m.size(h.preview.size) } : {}),
+          ink: 'draft',
+          firm: false,
+          drag: h.draft.when === undefined,
+        });
+    }
     const stands = (kind: 'stop' | 'target', at: Dec) => p?.[kind] && cmp(p[kind].trigger, at) === 0;
     if (h.draft.stop !== 'none' && !stands('stop', h.draft.stop))
       out.push({ key: 'draft-stop', kind: 'draft stop', value: h.draft.stop, name: 'Stop', ink: 'warn', firm: false, drag: true });

@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import type { Exit, Guard, Position } from '../plug.ts';
 import { coverAll, coverOf, coversRest, isPart, shareCovered } from './cover.ts';
 import { isWithout } from './fired.ts';
+import { aged, exitChange, heldIn, type Held } from './held.ts';
 
 const exit = (more: Partial<Exit> = {}): Exit => ({ orderId: '1', trigger: '158.8', result: null, open: null, ...more });
 const short = (more: Partial<Position> = {}): Position =>
@@ -10,6 +11,28 @@ const short = (more: Partial<Position> = {}): Position =>
 const guard = (trigger: string, covers: string): Guard =>
   ({ orderId: trigger, kind: 'stop', trigger, covers, state: 'armed', rests: 'exchange' }) as Guard;
 const part = short({ stop: exit({ covers: '0.060994322541046493', bare: '122.39' }), guards: [guard('158.8', '7.95')] });
+
+// Catches: the stop editor offers to cover the rest at an old price when the position's coverage has gone stale.
+it('offers the same price for the rest only while the partial stop is confirmed', () => {
+  const edit = (p: Position) => exitChange(heldIn(part.market, { positions: [p], owned: null }), 'stop', '158.80');
+  expect(edit(part)).toMatchObject({ now: '158.8', part: { bare: '122.39' }, changed: true, action: 'Review' });
+  for (const p of [aged(part), { ...part, guardsRead: 'unknown' as const }]) {
+    expect(coverOf(p).is).toBe('part');
+    expect(coverAll(p)).toBeNull();
+    expect(coversRest(p, coverAll(part)!)).toBe(false);
+    expect(edit(p)).toEqual({ now: undefined, part: null, changed: false, action: 'Stop not checked' });
+  }
+  expect(edit(short({ stop: exit() }))).toMatchObject({ changed: false, action: 'Your stop stands here' });
+});
+// Catches: "Your target stands here" from what was read last. A coin's target is one of its orders, and those are read apart from its stop.
+it('says that a target stands only while it is read', () => {
+  const edit = (h: Held) => exitChange(h, 'target', '140').action;
+  const trade = (p: Position) => heldIn(part.market, { positions: [p], owned: null })!;
+  const aims = short({ target: exit({ trigger: '140' }) });
+  expect(edit(trade(aims))).toBe('Your target stands here');
+  expect(edit(trade(aged(aims)))).toBe('Target not checked');
+  expect(edit({ ...trade(aims), coin: true, read: 'unknown' })).toBe('Your target stands here');
+});
 
 it('tells a part as a part, to the last digit', () => {
   const cover = coverOf(part);
@@ -25,6 +48,8 @@ it('tells a part as a part, to the last digit', () => {
 it('covers the rest with one press at the price it has, and never guesses one', () => {
   const all = { do: 'protect', market: 'ANT-PERP', stop: '158.8', target: 'keep' } as const;
   expect(coverAll(part)).toEqual(all);
+  expect(coversRest(part, { ...all, market: 'BTC-PERP' })).toBe(false);
+  expect(coversRest(part, { ...all, target: 'none' })).toBe(false);
   expect([coversRest(part, { ...all, stop: '158.80' }), coversRest(part, { ...all, stop: '160' }), coversRest(undefined, all)]).toEqual([
     true,
     false,

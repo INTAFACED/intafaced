@@ -1,7 +1,7 @@
 import { useStopMove } from '../parts/StopKeys';
 import { Shell } from '../core';
 // The chart as an instrument. The Stage draws and feels; here stand only the words, the menus and what they change.
-import { atThat, moved } from '../../../base/at-price';
+import { atThat } from '../../../base/at-price';
 import { aheadAt, atExit, atStop, atTarget } from '../../../base/exits.ts';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { abs, cmp, div, sub, toPixel } from '../../../base/dec';
@@ -21,6 +21,7 @@ import {
   Tool,
   useDeskEvents,
   useFeed,
+  useOpening,
   useMarket,
   usePlug,
   useShell,
@@ -28,7 +29,7 @@ import {
   val,
   units,
 } from '../core';
-import { FrameContext, useFrame, useHands, type BoxProps, type Part } from '../parts';
+import { entryOf, madeAt, FrameContext, useFrame, useHands, type BoxProps, type Part } from '../parts';
 import { More, Named } from '../look';
 import { plotInk } from '../look/chart';
 import './chart.css';
@@ -239,34 +240,62 @@ function View({
   );
   const now = useRef({ hands, shell, keep });
   now.current = { hands, shell, keep };
+  // Keep the Stage instance alive across `<Activity mode="hidden">` -> `visible` flips (pausing all feeds/listeners/RAF while hidden)
+  // so tab/focus switches (and Home <-> Desk when paired with `<Activity>`) never rebuild canvases or reset pan/zoom.
+  const kept = useRef<{ plug: typeof plug; marketId: MarketId; hands: typeof hands; host: HTMLDivElement; stage: Stage } | null>(null);
   const build = useEffectEvent(() => {
-    const s = new Stage(
-      host.current!,
-      sheets.map((x) => x.current!),
-      plug,
-      m,
-      setup,
-      {
-        hands: {
-          held: hands.held,
-          press: (...a) => now.current.hands.press(...a),
-          review: (d) => now.current.hands.review(d),
-          open: (x) => now.current.hands.open(x),
-          find: (x) => now.current.hands.find?.(x),
+    const hostEl = host.current!;
+    const win = hostEl.ownerDocument.defaultView ?? window;
+    const reusable = kept.current;
+    let s: Stage;
+    let resumeRaf = 0;
+    if (reusable && reusable.plug === plug && reusable.marketId === m.id && reusable.hands === hands && reusable.host === hostEl) {
+      s = reusable.stage;
+      // Defer secondary (beside) chart resume by one frame so Desk reveal paints the main desk immediately.
+      if (now.current.shell.market !== m.id) {
+        resumeRaf = win.requestAnimationFrame(() => {
+          resumeRaf = 0;
+          s.resume();
+        });
+      } else {
+        s.resume();
+      }
+    } else {
+      reusable?.stage.end();
+      s = new Stage(
+        hostEl,
+        sheets.map((x) => x.current!),
+        plug,
+        m,
+        setup,
+        {
+          hands: {
+            held: hands.held,
+            press: (...a) => now.current.hands.press(...a),
+            review: (d) => now.current.hands.review(d),
+            open: (x) => now.current.hands.open(x),
+            find: (x) => now.current.hands.find?.(x),
+          },
+          say: (words) => now.current.shell.tell(words),
+          drawn: (next) => now.current.keep(next),
+          tool: hold,
+          write,
+          menu: (x, y, price, mark, drawing) => open({ x, y, price, mark, drawing }),
+          beside: () => now.current.shell.market !== m.id,
+          still: win.matchMedia('(prefers-reduced-motion: reduce)').matches,
         },
-        say: (words) => now.current.shell.tell(words),
-        drawn: (next) => now.current.keep(next),
-        tool: hold,
-        write,
-        menu: (x, y, price, mark, drawing) => open({ x, y, price, mark, drawing }),
-        beside: () => now.current.shell.market !== m.id,
-        still: (host.current!.ownerDocument.defaultView ?? window).matchMedia('(prefers-reduced-motion: reduce)').matches,
-      },
-    );
-    ready(s);
+      );
+      kept.current = { plug, marketId: m.id, hands, host: hostEl, stage: s };
+      ready(s);
+    }
     return () => {
-      s.end();
-      ready(null);
+      if (resumeRaf) win.cancelAnimationFrame(resumeRaf);
+      s.pause();
+      queueMicrotask(() => {
+        if (!hostEl.isConnected && kept.current?.stage === s) {
+          kept.current = null;
+        }
+      });
     };
   });
   // A stage lives as long as its market; the setup is given to it in the effects below.
@@ -715,11 +744,20 @@ function Reading({ stage, m, w }: { stage: Stage; m: Market; w: number }) {
     s = useSlot(stage.state),
     plug = usePlug(),
     q = useFeed(useMemo(() => plug.quote(m.id), [plug, m.id])),
+    opening = useOpening(),
     late = useLate(!c && s.is === 'loading');
   if (!c)
     return (
       <div className="pending" role="status">
-        {s.is === 'loading' ? (late ? LATE : 'Loading candles…') : s.is === 'unknown' ? s.why || 'No candles' : 'No candles yet'}
+        {s.is === 'loading'
+          ? opening
+            ? null
+            : late
+              ? LATE
+              : 'Loading candles…'
+          : s.is === 'unknown'
+            ? s.why || 'No candles'
+            : 'No candles yet'}
       </div>
     );
   const waits = stage.waits && !r.chosen; // only the price is here, its candle is on its way
@@ -1124,7 +1162,8 @@ function Untaken({ m, at, now, away }: { m: Market; at: Dec; now: Dec; away: Dec
     size = plan?.preview.size;
   const ends = (p: Dec | undefined, kind: 'stop' | 'target') =>
     !!p && p !== 'none' && (cmp(at, p) === 0 || cmp(at, p) < 0 === (long === (kind === 'stop')));
-  const from = plan?.draft.when ?? plan?.draft.price ?? now,
+  const orders = plan?.draft.do === 'ladder' ? plan.draft.count : 1,
+    from = (plan?.draft.do === 'open' ? plan.draft.when : null) ?? (plan && entryOf(plan)) ?? now,
     liquidation = plan?.preview.liquidation.after;
   // Without a stop that comes first, the exchange ends the trade there: farther away it makes no more.
   const gone = !!liquidation && plan?.draft.stop === 'none' && (long ? cmp(at, liquidation) <= 0 : cmp(at, liquidation) >= 0);
@@ -1133,12 +1172,12 @@ function Untaken({ m, at, now, away }: { m: Market; at: Dec; now: Dec; away: Dec
     !plan || !size
       ? null
       : gone
-        ? moved(plan.draft.side, size, from, liquidation)
+        ? madeAt(plan, from, liquidation)
         : end === 'stop'
           ? plan.preview.ifStop
           : end === 'target'
             ? plan.preview.ifTarget
-            : moved(plan.draft.side, size, from, at);
+            : madeAt(plan, from, at);
   const far = Math.abs(Number(away)),
     way = cmp(at, now) < 0 ? ('down' as const) : ('up' as const),
     n = daily && far >= 0.002 ? reached(daily, within, way, far, Date.now()) : null;
@@ -1151,7 +1190,9 @@ function Untaken({ m, at, now, away }: { m: Market; at: Dec; now: Dec; away: Dec
             <span>{gone ? 'or more, liquidated at ' + price(liquidation, m) : end ? 'at its ' + end : 'before fees'}</span>
           </div>
           <div className="pair">
-            <span>The {long ? 'long' : 'short'} in your ticket</span>
+            <span>
+              The {long ? 'long' : 'short'} in your ticket{orders > 1 && ', all ' + orders + ' filled'}
+            </span>
             <span>
               {units(size)} {m.base}
             </span>
@@ -1262,7 +1303,7 @@ function DragCard({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
   const before = !card.still && card.as === 'stop' && !drafted && card.mark.kind === 'stop' ? atExit(mine?.stop) : null;
   const more = before && result ? sub(before, result) : null;
   const side = plan ? plan.draft.side : mine?.side;
-  const from = plan?.draft.price ?? q?.mark;
+  const from = (plan && entryOf(plan)) ?? q?.mark;
   const way = side === 'short' ? 'up' : 'down';
   const far = from && card.as === 'stop' ? Math.abs(toPixel(card.price) / Number(from) - 1) : 0;
   const n = card.as === 'stop' && daily && far > 0 ? reached(daily, within, way, far, Date.now()) : null;
@@ -1309,7 +1350,7 @@ function DragCard({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
           )}
           {card.as === 'price' && preview?.value && (
             <div className="pair">
-              <span>Order value</span>
+              <span>{plan?.draft.do === 'ladder' ? 'Value of all ' + plan.draft.count : 'Order value'}</span>
               <span>{cash(preview.value)}</span>
             </div>
           )}
@@ -1714,6 +1755,13 @@ function Replay({ trade: t, stage, m, close }: { trade: Trade; stage: Stage; m: 
         min={0}
         max={1000}
         value={Math.round(at * 1000)}
+        onKeyDown={(e) => {
+          // Home on the first frame leaves the range at zero and fires no change event. It still means to stop there.
+          if (e.key !== 'Home' && e.key !== 'End') return;
+          e.preventDefault();
+          run(false);
+          go(e.key === 'Home' ? 0 : 1);
+        }}
         onChange={(e) => {
           run(false);
           go(+e.target.value / 1000);

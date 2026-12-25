@@ -1,0 +1,266 @@
+// @vitest-environment happy-dom
+/** The desk stands on what it knew at the last visit until the newest is read. TEST figures. */
+import { act, Activity } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { cell } from '../../../live/cell';
+import type { Account, Candle, Known, Live, Market, Order, Plug, Position, Quote } from '../../../plug';
+import { DeskEntrance, Engine, Shell } from '../core';
+import { FirstSteps } from '../FirstTrade';
+import { TicketLink } from '../Link';
+import { Ledger } from './Ledger';
+import { Wallet, Watch } from './Markets';
+
+// The line above a list belongs to the desk's boxes, which don't stand here.
+vi.mock('../after', async (real) => ({ ...(await real<object>()), AfterLine: () => null }));
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const partial = <T,>(some: Partial<T>): T => some as T;
+const live = <T,>(now: Known<T>): Live<T> => ({ read: () => now, watch: () => () => {} });
+const known = <T,>(value: T): Live<T> => live({ is: 'known', value, at: 0 });
+const account = (sum: string) =>
+  partial<Account>({ equity: sum, free: sum, inTrading: sum, marginUsed: '0', openProfit: '0', withdrawable: sum });
+const AT = Date.now() - 5 * 60_000;
+const btc = partial<Position>({
+  market: 'BTC-PERP',
+  side: 'long',
+  size: '0.03',
+  leverage: '1',
+  entry: '49734',
+  mark: '49876',
+  value: '1496.28',
+  profit: '4.26',
+  share: '0.0028',
+});
+
+const bid = partial<Order>({
+  id: 'TEST-1',
+  market: 'BTC-PERP',
+  side: 'buy',
+  kind: 'limit',
+  size: '0.02',
+  filled: '0',
+  price: '48000',
+  trigger: null,
+  closesOnly: false,
+  at: AT,
+});
+
+let root: Root;
+interface Now {
+  account: Known<Account>;
+  positions: Known<readonly Position[]>;
+  orders: Known<readonly Order[]>;
+}
+const all = (one: { is: 'loading' } | { is: 'unknown'; why: string }): Now => ({ account: one, positions: one, orders: one });
+const draw = async (now: Now, was = { positions: [btc], orders: [bid] }, mode: Plug['mode'] = 'test') => {
+  const plug = partial<Plug>({
+    mode,
+    who: known({ as: 'person', name: 'TEST', blocked: null }),
+    markets: known([]),
+    account: live(now.account),
+    positions: live(now.positions),
+    orders: live(now.orders),
+    worth: () => known([]),
+    change: () => live({ is: 'loading' }),
+    seen: partial<NonNullable<Plug['seen']>>({
+      account: live({ is: 'old', value: account('9000'), at: AT }),
+      positions: live({ is: 'old', value: was.positions, at: AT }),
+      orders: live({ is: 'old', value: was.orders, at: AT }),
+    }),
+  });
+  const shell = { popup: () => {}, go: () => {}, market: 'ETH-PERP' } as never;
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={shell}>
+          <Wallet />
+          <Ledger type="Positions" />
+          <Ledger type="Open orders" />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  const [wallet, positions, orders] = [...document.querySelectorAll('section')].map((one) => one.textContent!);
+  return { wallet: wallet!, positions: positions!, orders: orders! };
+};
+beforeEach(() => {
+  document.body.innerHTML = '<div id="root"></div>';
+  root = createRoot(document.getElementById('root')!);
+});
+afterEach(() => act(async () => root.unmount()));
+
+const LOST = { is: 'unknown', why: 'The service could not be reached. Try again.' } as const;
+const THEN = /As of \d{2}:\d{2}/;
+
+// Catches: "Loading…" in the place of a balance and of open positions that were known a moment before the reload (25 Dec 2026), and a total of
+// then beside positions and orders of which nothing is told (#18525).
+test.each([{ is: 'loading' } as const, LOST])(
+  'the last total, positions and orders all stand with their time, while the newest are $is',
+  async (is) => {
+    const { wallet, positions, orders } = await draw(all(is));
+    expect(wallet).toMatch(/\$9,000\.00As of \d{2}:\d{2}/);
+    expect(positions).toMatch(THEN);
+    expect(positions).toContain('▲ Long 1×0.03 BTC$1,496.28');
+    expect(orders).toMatch(THEN);
+    expect(orders).toContain('▲ Buylimit48,000');
+    // Nothing on a row of then closes, moves or cancels anything: it only leads to its market.
+    expect(document.querySelectorAll('[data-last]')).toHaveLength(2);
+    expect([...document.querySelectorAll('[data-last] :is(button, input)')].map((one) => one.textContent)).toEqual(['BTC▲ Long 1×', 'BTC']);
+    expect(document.body.textContent).not.toMatch(/Close all|Cancel/);
+  },
+);
+// Catches: a sum of the last visit that somebody takes for what they can use now.
+test('what can be used for a new trade is never a figure of then', async () => {
+  expect((await draw(all({ is: 'loading' }))).wallet).toMatch(/AvailableReading…Margin usedReading…/);
+  const { wallet } = await draw(all(LOST));
+  expect(wallet).toMatch(/AvailableCan’t be readMargin usedCan’t be read/);
+  expect(wallet.match(/9,000/g)).toHaveLength(1);
+});
+// Catches: an account that can't be read and looks like an empty one.
+test('nothing open at the last visit is told as what it was then', async () => {
+  const { positions, orders } = await draw(all(LOST), { positions: [], orders: [] });
+  expect(positions).toMatch(/As of \d{2}:\d{2}No positions then\. This can’t be read right now\./);
+  expect(orders).toMatch(/No open orders then\. This can’t be read right now\./);
+});
+test('the newest takes their place, also when nothing is open any more', async () => {
+  const at = Date.now();
+  const { wallet, positions, orders } = await draw({
+    account: { is: 'known', value: account('8000'), at },
+    positions: { is: 'known', value: [], at },
+    orders: { is: 'known', value: [], at },
+  });
+  expect(wallet).toContain('$8,000.00');
+  expect(wallet + positions + orders).not.toMatch(/9,000|1,496|48,000|As of/);
+  expect(document.querySelector('[data-last]')).toBeNull();
+});
+// Catches: one's own balance on the account of somebody else.
+test('a public account never shows one’s own last figures', async () => {
+  const { wallet, positions, orders } = await draw(all({ is: 'loading' }), undefined, 'watching');
+  expect(wallet + positions + orders).not.toMatch(/9,000|1,496|48,000/);
+});
+
+// A return from Home flashed the last balance as current or pushed rows down by the height of the age label.
+test('a visit waits for a fresh balance once and labels a late one, even on a retained desk', async () => {
+  vi.useFakeTimers();
+  const show = (is: 'old' | 'known', mode: 'visible' | 'hidden' = 'visible') => {
+    const plug = partial<Plug>({
+      mode: 'test',
+      who: known({ as: 'person', name: 'TEST', blocked: null }),
+      markets: known([]),
+      account: live({ is, value: account(is === 'old' ? '9000' : '9100'), at: AT }),
+      worth: () => known([]),
+      change: () => live({ is: 'loading' }),
+    });
+    return act(async () =>
+      root.render(
+        <Engine.Provider value={plug}>
+          <Shell.Provider value={{ popup: () => {} } as never}>
+            <Activity mode={mode}>
+              <DeskEntrance>
+                <Wallet />
+              </DeskEntrance>
+            </Activity>
+          </Shell.Provider>
+        </Engine.Provider>,
+      ),
+    );
+  };
+  try {
+    await show('old');
+    await act(async () => {
+      vi.advanceTimersByTime(1999);
+    });
+    expect(document.body.textContent).not.toMatch(/9,000|old|Loading/);
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(document.body.textContent).toMatch(/old.*9,000/);
+    await show('old', 'hidden');
+    await show('old');
+    expect(document.body.textContent).not.toMatch(/9,000|old|Loading/);
+    await show('known');
+    expect(document.body.textContent).toContain('9,100');
+    await show('old');
+    expect(document.body.textContent).toMatch(/old.*9,000/);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+// Catches: small market lists starving order reviews with one history request per row (#17238, #17280, #18398).
+// Reading cached points is free. It is the subscriptions made by the mounted list that start work.
+test.each(['Watchlist', 'First steps'])('%s opens markets through a stalled batch and asks only for missing histories in turns', (room) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(500);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(500);
+  const go = vi.fn(),
+    ids = ['BTC-PERP', 'ETH-PERP', 'SOL-PERP', 'XRP-PERP', 'AVAX-PERP'],
+    markets = ids.map((id) =>
+      partial<Market>({ id, base: id.split('-')[0]!, kind: 'perp', open: true, group: 'crypto', priceStep: () => '1' }),
+    ),
+    quote = known(partial<Quote>({ mark: '10', change24h: '0' })),
+    points = [1, 2].map((t) => ({ t, o: 10, h: 10, l: 10, c: 10, v: 1 })),
+    all = Object.fromEntries(ids.map((id) => [id, points])),
+    lately = cell<Readonly<Record<string, readonly Candle[]>>>(),
+    watching = new Set<{ id: string }>(),
+    active = () => new Set([...watching].map((x) => x.id)),
+    plug = partial<Plug>({
+      mode: 'watching',
+      watchlist: Object.assign(known(ids), { set: vi.fn() }),
+      account: known(account('0')),
+      positions: known([]),
+      markets: known(markets),
+      quotes: known({}),
+      quote: () => quote,
+      candles: (id) => ({
+        ...known(points),
+        older: async () => false,
+        watch() {
+          const row = { id };
+          watching.add(row);
+          return () => void watching.delete(row);
+        },
+      }),
+    });
+  const draw = (batch: boolean) =>
+    act(() =>
+      root.render(
+        <Engine.Provider value={batch ? { ...plug, lately } : plug}>
+          <Shell.Provider value={{ market: 'BTC-PERP', go } as never}>
+            <TicketLink>{room === 'Watchlist' ? <Watch /> : <FirstSteps orders={false} />}</TicketLink>
+          </Shell.Provider>
+        </Engine.Provider>,
+      ),
+    );
+  const read = (value: typeof all) => act(() => lately.set({ is: 'known', at: 1, value }));
+  try {
+    draw(true);
+    expect(watching.size).toBe(0);
+    act(() => lately.set(LOST));
+    act(() => [...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith('ETH'))!.click());
+    expect(go).toHaveBeenCalledWith('desk', 'ETH-PERP');
+    expect(watching.size).toBe(0);
+    read(all);
+    expect(watching.size).toBe(0);
+
+    const filtered = { ...all };
+    delete filtered['ETH-PERP'];
+    read(filtered);
+    expect(active().has('ETH-PERP')).toBe(true);
+    expect(active().has('SOL-PERP')).toBe(false);
+    read(all);
+    expect(watching.size).toBe(0);
+
+    // A service that keeps no lines returns an empty record. Another source may omit the batch altogether.
+    if (room === 'First steps') read({});
+    else draw(false);
+    expect(active().size).toBeLessThan(ids.length);
+    act(() => void vi.advanceTimersByTime(10_000));
+    expect(active()).toEqual(new Set(ids));
+    act(() => root.render(null));
+    expect(watching.size).toBe(0);
+  } finally {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  }
+});

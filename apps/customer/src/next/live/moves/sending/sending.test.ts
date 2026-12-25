@@ -132,6 +132,29 @@ describe('one confirmation takes money out once', () => {
     expect(w.state.submits).toBe(1);
   });
 
+  // Catches: edge.module_killed or edge.upstream_unwired ending a withdrawal and clearing its step-up approval instead of keeping it open to retry.
+  it.each(['edge.module_killed', 'edge.upstream_unwired'] as const)(
+    'keeps a withdrawal waiting with its approval when prepare returns %s (project-state#5683)',
+    async (code) => {
+      const w = world();
+      w.state.prepareFail = { code, message: 'Something went wrong. Try again.', afterApproval: true };
+      const tab = w.tab();
+      const made = await reviewed(tab);
+      const first = await tab.send(made);
+      expect(first).toEqual({ result: 'accepted', move: made.id });
+      expect(w.kept()[0]).toMatchObject({ is: 'sign', approval: 'approval-1', why: 'Prepare unread.' });
+      expect(w.row().move.state).toBe('needs you');
+      expect(w.proofs).toHaveLength(1);
+      expect(w.paid).toHaveLength(0);
+
+      w.state.prepareFail = null;
+      const resumed = await tab.reply(made.id, 'go on');
+      expect(resumed).toEqual({ ok: true });
+      expect(w.proofs).toHaveLength(1);
+      expect(w.paid).toHaveLength(1);
+    },
+  );
+
   it('pays once when two tabs confirm at once, and refuses what was read before the other one left', async () => {
     const w = world();
     const [a, b] = [w.tab(), w.tab()];
@@ -483,7 +506,19 @@ describe('one confirmation puts money in once', () => {
         late: false,
         now: { words: 'It is in trading.' },
       });
-    for (const nobody of [unread, LOADING]) expect(told(nobody, nobody)).toMatchObject({ state: 'moving', late: false, expected: null });
+    // Catches: "Money arrives +$50.00" for two seconds at every opening of Home, for a deposit that landed days ago (seen on the beta).
+    for (const nobody of [unread, LOADING])
+      expect(told(nobody, nobody)).toMatchObject({ state: 'moving', late: false, expected: null, unread: true });
+    const fresh = rowOf(
+      { ...entry, at: Date.now(), sentAt: Date.now(), takes: 60 },
+      depositIn(entry.tx, LOADING, LOADING),
+      Date.now(),
+    ).move;
+    expect(fresh).toMatchObject({ state: 'moving' });
+    expect(fresh.unread).toBeUndefined();
+    // One list alone can't say that it is missing: the other may have it.
+    for (const half of [told(list([]), LOADING), told(unread, list([arrival('0xother')]))])
+      expect(half).toMatchObject({ late: false, unread: true });
     // both lists were read, and neither has it: that is late
     expect(told(list([]), list([arrival('0xother')]))).toMatchObject({ state: 'moving', late: true });
   });
@@ -604,6 +639,32 @@ describe('one confirmation puts money in once', () => {
     Object.assign(w.state, broken);
     expect(await words(w.tab(), into(amount))).toBe(said);
   });
+});
+
+// Catches: "Switch it to Base Sepolia" to a wallet that was on Base Sepolia and only didn't answer (the beta, 25 Dec 2026).
+it('asks to switch the network only of a wallet that is on another one, and offers what couldn’t be read again', async () => {
+  const w = world({ wallet: '80' });
+  w.state.away = 'silent';
+  const silent = await w.tab().review(into());
+  expect(silent).toMatchObject({ refused: 'next.unread', again: true });
+  expect(JSON.stringify(silent)).not.toMatch(/switch/i);
+  w.state.away = 'switched';
+  const other = await w.tab().review(into());
+  expect(other).not.toHaveProperty('again');
+  expect(JSON.stringify(other)).toMatch(/switch/i);
+});
+
+it('tells a withdrawal as arrived only once the wallet shows it', async () => {
+  const w = world();
+  const tab = w.tab();
+  const made = await tab.review(out('100'));
+  if ('refused' in made) throw new Error(made.words);
+  await tab.send(made);
+  const entry = { ...w.kept()[0]!, endedAt: Date.now() };
+  const told = (flying: boolean) => rowOf(entry, { flying }, Date.now()).move;
+  expect(told(true)).toMatchObject({ state: 'moving', endedAt: null, late: false, now: { where: 'on its way' } });
+  expect(told(true).steps.at(-1)).toMatchObject({ words: expect.stringContaining('It arrives'), state: 'now' });
+  expect(told(false)).toMatchObject({ state: 'arrived', now: { where: 'wallet' } });
 });
 
 describe('what can’t go this way says so in one sentence', () => {

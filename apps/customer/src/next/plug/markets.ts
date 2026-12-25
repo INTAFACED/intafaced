@@ -112,6 +112,8 @@ export interface GroupDay {
 }
 export interface Board {
   rows: Readonly<Record<string, Figures>>;
+  /** The days before this one aren't in it: nobody can say yet what is usual. Absent once they are. */
+  without?: 'reading' | 'unread';
   groups: readonly GroupDay[];
 }
 export type Back = '1D' | '1W' | '1M' | '3M';

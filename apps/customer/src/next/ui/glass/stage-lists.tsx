@@ -1,14 +1,17 @@
 /** The pages without a coin: everything he has, one place, what comes next, one line of what happened, what was said, and the coins to buy. Each in one narrow column, with one figure or one word that leads. */
-import { madeBy, madeUntil } from '../../base/made.ts';
+import { madeBy, madeUntil, gainOf } from '../../base/made.ts';
 import { isZero, toPixel } from '../../base/dec.ts';
 import { useId, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Holding, Plug, Point, Range, Live } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Where } from '../../plug/money.ts';
+import { inCents } from '../../base/total.ts';
+import { pressedEnter } from '../columns/meant.ts';
 import { buysWith } from '../columns/can.ts';
+import { NOT_SAID, usePlaces, useLeaves } from '../columns/leaves.ts';
 import { booked, listed } from '../columns/cents.ts';
-import { Brings, Made, sharesOf, soon, swapOf, type Soon } from '../columns/home.tsx';
+import { Brings, Made, sharesOf, shareText, swapOf, byTime, useSoon, waitingFor, type Soon } from '../columns/home.tsx';
 import {
   Away,
   Face,
@@ -36,14 +39,14 @@ import {
 } from '../columns/kit.tsx';
 import { baseOf, coinOf, known, type Page } from '../columns/trail.ts';
 import { brought, onlyPaid } from '../columns/trade-line.ts';
-import { Did, useHad, Why as Said } from '../columns/state.tsx';
+import { Did, SOME, useHad, useUnread, Why as Said } from '../columns/state.tsx';
 import { shadeOf, useLook } from './tone.ts';
 import { Copy } from './money-form.tsx';
 import { Lens } from './parts.tsx';
 import { notYet, useMadeInADay } from './reach.ts';
 import { SmallOf } from './small.tsx';
 import { told, useSince } from './since.ts';
-import { gainOf, useGo } from './stage-own.tsx';
+import { useGo } from './stage-own.tsx';
 import { Group, Line, Say, Tell } from './stage-parts.tsx';
 import { OrderSlip, Slip } from './stage-sure.tsx';
 import { trades } from '../columns/landed.ts';
@@ -183,16 +186,14 @@ export function Everything(): JSX.Element {
     go = useGo(),
     [range, set] = useState<Range>('1W'),
     a = useKnown(seenOf(plug).account),
-    had = useHad(),
+    unread = useUnread().length > 0,
+    had = useHad() ?? (unread ? SOME : null),
     c = madeUntil(useLive(plug.change(range, 'everything')), a?.everything),
     points = useKnown(plug.worth(range, 'everything')),
-    places = useKnown(plug.money?.places) ?? [],
-    gaps = useKnown(plug.money?.gaps) ?? [];
-  useLive(plug.holdings);
+    { places, gaps, byPlace } = usePlaces();
+  useLive(seenOf(plug).holdings);
   useLook();
   const parts = sharesOf(plug),
-    sum = parts.reduce((n, x) => n + x.v, 0) || 1,
-    whole = places.reduce((n, p) => (p.aside ? n : n + Number(p.value)), 0) || 1,
     why = !c
       ? []
       : (
@@ -236,7 +237,7 @@ export function Everything(): JSX.Element {
             name={NAME[p.where]}
             more={p.where === 'wallet' ? 'only you hold it' : p.keptBy}
             a={p.read === 'unknown' ? 'Not read' : cash(p.value)}
-            b={p.read === 'unknown' ? '–' : p.aside ? 'not counted' : pct(String(Number(p.value) / whole), 0, false)}
+            b={p.read === 'unknown' ? '–' : p.aside ? 'not counted' : (byPlace.get(p.where) ?? '–')}
           />
         ))}
         {gaps.map((g) => (
@@ -252,10 +253,10 @@ export function Everything(): JSX.Element {
               <Face of={x.id} />
               <span>{x.name}</span>
               <i className="l-bar" style={{ '--of': shadeOf(x.id, parts) } as CSSProperties}>
-                <b style={{ width: `${Math.max(0.8, (x.v / parts[0]!.v) * 100)}%` }} />
+                <b style={{ width: x.tenths === null ? 0 : `${Math.max(0.8, (x.v / parts[0]!.v) * 100)}%` }} />
               </i>
-              <em>{cash(x.v.toFixed(2))}</em>
-              <small>{((x.v / sum) * 100).toFixed(1)}%</small>
+              <em>{cash(x.cents)}</em>
+              <small>{shareText(x)}</small>
             </button>
           ))}
         </div>
@@ -266,7 +267,7 @@ export function Everything(): JSX.Element {
 
 /** What it did for him today, and only since he has it: the same share as on the coin's own page. */
 const OwnDay = ({ h }: { h: Holding }): JSX.Element => {
-  const v = h.value && h.day ? gainOf(h.value, h.day) : h.change24h;
+  const v = gainOf(h.value, h.day);
   return <span className={tone(v, 4)}>{pct(v)}</span>;
 };
 export function PlaceIs({ where }: { where: Where }): JSX.Element {
@@ -275,6 +276,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
     /** The span Home opens with: its prices are there already, and a month reads those of every coin first. */ [range, set] =
       useState<Range>('1W'),
     p = useKnown(plug.money?.places)?.find((x) => x.where === where),
+    may = useLeaves(p),
     ways = useKnown(plug.money?.ways) ?? [],
     trades = where === 'trading',
     points = useKnown(trades ? plug.worth(range, 'place') : undefined),
@@ -284,7 +286,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
       .sort((a, b) => Number(b.value ?? 0) - Number(a.value ?? 0)),
     done = useKnown(plug.trades) ?? [],
     coins = mine.some((h) => h.asset !== 'USDC');
-  if (!p) return <Head name={NAME[where]} more="Reading…" />;
+  if (!p || !may) return <Head name={NAME[where]} more="Reading…" />;
   const act = (w: string, page: Page): JSX.Element => (
       <button key={w} type="button" onClick={() => go(page)}>
         {w}
@@ -297,7 +299,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
         {trades ? (
           <Lens<Range> label="How far back" of={RANGES.map(([k, w]) => [k, w === '3 months' ? '3 m' : w] as const)} on={range} set={set} />
         ) : (
-          <small>{where === 'wallet' ? 'Only you hold it' : `Kept by ${p.keptBy}`}</small>
+          <small>{where === 'wallet' ? 'Only you hold it' : p.keptBy ? `Kept by ${p.keptBy}` : null}</small>
         )}
       </Head>
       <div className="l-lead">
@@ -312,7 +314,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
             'It is still yours'
           ) : (
             <>
-              <b>{cash(p.mayLeave).replace(/\.\d+$/, '')}</b> can leave now
+              {may.label} <b>{may.amount === null ? NOT_SAID.toLowerCase() : cash(may.amount).replace(/\.\d+$/, '')}</b>
             </>
           )}
         </span>
@@ -347,7 +349,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
               face={<Face of={h.asset} />}
               name={usd ? 'Dollars' : (h.name ?? h.asset)}
               more={usd ? '' : <span data-own>{many(h.amount)}</span>}
-              a={cash(h.value)}
+              a={cash(inCents(h))}
               {...(coins ? { b: usd ? '' : <OwnDay h={h} /> } : {})}
             />
           );
@@ -394,21 +396,12 @@ function Then({ x }: { x: Soon }): JSX.Element {
     </button>
   );
 }
-const useSoon = (): Soon[] => {
-  const plug = usePlug();
-  useLive(plug.orders);
-  useLive(plug.positions);
-  useLive(plug.quotes);
-  useKnown(plug.daily?.alerts);
-  useKnown(plug.money?.moves);
-  return soon(plug);
-};
 export function NextIs(): JSX.Element {
   const plug = usePlug(),
     all = useSoon(),
     leaving = useKnown(plug.leaving),
-    timed = all.filter((x) => x.until),
-    near = all.filter((x) => !x.until),
+    timed = all.filter(byTime),
+    near = all.filter((x) => !byTime(x)),
     funded = [...(known(plug.positions.read()) ?? [])]
       .filter((p) => p.carry)
       .sort((a, b) => Math.abs(Number(b.carry!.day)) - Math.abs(Number(a.carry!.day)));
@@ -430,7 +423,7 @@ export function NextIs(): JSX.Element {
           ))}
         </Group>
       ) : (
-        <Said what="Your trades and orders" of={[plug.positions, plug.orders]} none="No stop, target, order or alert waits for a price." />
+        <Said {...waitingFor(plug)} />
       )}
       {funded.length ? (
         <Group name="What holding brings" more="a day">
@@ -602,7 +595,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
 /** The page behind the card on Home: the same sum, and every part of it. */
 export function AwayIs(): JSX.Element {
   const plug = usePlug(),
-    { from, away: was, is, why, of } = useSince(),
+    { from, away: was, is, last, why, of } = useSince(),
     away = useKnown(plug.daily?.away),
     events = useKnown(plug.events) ?? [],
     did = events.filter((e) => e.at > from && (was || e.what !== 'funding')).slice(0, 40),
@@ -610,7 +603,7 @@ export function AwayIs(): JSX.Element {
     sum = (v: Dec): JSX.Element => <span className={tone(v)}>{cash(v, true)}</span>;
   return (
     <div className="lists">
-      <Head name={was ? 'Since you left' : 'In the last 24 hours'} more={was ? `${day(from)}, ${hour(from)}` : ''} />
+      <Head name={was ? 'Since you left' : 'In the last 24 hours'} more={was ? `${day(from)}, ${hour(from)}` : (last ?? '')} />
       {is && t ? (
         <>
           <div className="l-lead">
@@ -688,7 +681,10 @@ export function Buy(): JSX.Element {
     can = buysWith(useKnown(plug.account)),
     list = useKept([all, !!board], () => biggest(all, (a) => toPixel(board?.rows[a.id]?.volume ?? '0'))),
     q = text.trim().toLowerCase();
-  const shown = list.filter((a) => !q || a.symbol.toLowerCase().startsWith(q) || (a.name ?? '').toLowerCase().includes(q)).slice(0, 60),
+  // A name containing the typed ticker must not take its place when Enter opens the first result.
+  const matches = list.filter((a) => !q || a.symbol.toLowerCase().startsWith(q) || (a.name ?? '').toLowerCase().includes(q)),
+    exact = q && matches.find((a) => a.symbol.toLowerCase() === q),
+    shown = (exact ? [exact, ...matches.filter((a) => a !== exact)] : matches).slice(0, 60),
     row = (a: Asset): JSX.Element => (
       <button key={a.id} type="button" className="l-buy" onClick={() => go({ k: 'swap', id: a.id, way: 'buy' })}>
         <Face of={a.symbol} />
@@ -718,16 +714,20 @@ export function Buy(): JSX.Element {
           spellCheck={false}
           onChange={(e) => set(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && shown[0]) {
-              e.preventDefault();
-              go({ k: 'swap', id: shown[0].id, way: 'buy' });
-            }
+            if (shown[0] && pressedEnter(e)) go({ k: 'swap', id: shown[0].id, way: 'buy' });
           }}
         />
       </label>
       <div className="l-rows">
         {shown.map(row)}
-        {q && !shown.length ? <Say>No coin has that name.</Say> : null}
+        {!shown.length ? (
+          <Said
+            className="say-so"
+            what="The coins you can buy"
+            of={[plug.daily?.assets]}
+            none={q ? 'No coin has that name.' : 'No coin can be bought here right now.'}
+          />
+        ) : null}
       </div>
     </div>
   );

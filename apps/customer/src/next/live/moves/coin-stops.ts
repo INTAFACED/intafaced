@@ -311,7 +311,7 @@ export function createCoinStops(deps: CoinStopsDeps) {
         left = true;
         underway?.left();
       };
-      mine.sending = sendOnce(reviewed, mine, leaves)
+      mine.sending = sendOnce(reviewed, mine, leaves, underway?.stop)
         .catch((): Outcome =>
           left
             ? {
@@ -327,14 +327,16 @@ export function createCoinStops(deps: CoinStopsDeps) {
   const marketOf = ({ draft }: Reviewed): string => (draft as Protect).market;
   const reviewedCoin = (one: Reviewed): string => marketOf(one).split('-')[0]!;
 
-  async function sendOnce(reviewed: Reviewed, { owner, judged }: Made, leaves: () => void): Promise<Outcome> {
+  async function sendOnce(reviewed: Reviewed, { owner, judged }: Made, leaves: () => void, stop?: AbortSignal): Promise<Outcome> {
     const market = marketOf(reviewed);
     const coin = reviewedCoin(reviewed);
     return inMarket({ locks, owner, market, alone: true }, async (free): Promise<Outcome> => {
       if (!free) return refused(refusal('next.busy', `Something else is being sent in ${coin} right now. Nothing was sent from here.`));
-      const before = staleReview(reviewed.until, owner, acting().owner);
+      const before = staleReview(reviewed.until, owner, acting().owner, stop);
       if (before) return refused(before);
       const read = await answered(() => venue().spotOrders(owner));
+      const after = staleReview(reviewed.until, owner, acting().owner, stop);
+      if (after) return refused(after);
       if (!read.ok) return refused(refusedAs(read));
       const old = read.data.orders.filter((one) => one.symbol === market && stands(one));
       if (old.some(tied))
@@ -351,8 +353,6 @@ export function createCoinStops(deps: CoinStopsDeps) {
         );
       if (!sameStops(judged.seen, old))
         return refused(refusal('next.stop_changed', 'Your stops changed since this review. Nothing was sent. Review them again.'));
-      const after = staleReview(reviewed.until, owner, acting().owner);
-      if (after) return refused(after);
       leaves();
       return judged.at === null ? takeAway({ owner, old, coin }) : set({ owner, market, coin, old, at: judged.at, size: judged.size });
     });

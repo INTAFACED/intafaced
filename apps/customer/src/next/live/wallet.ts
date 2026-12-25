@@ -1,11 +1,11 @@
 import { announce, FIRST_WALLET_RDNS } from '../../features/protocol/embedded-wallet/embedded-provider';
-import { runSignRequest, type SignRequest, type SignResult } from '../../features/protocol/plain';
+import { createEmbeddedWalletApi, runSignRequest, type NodeRead, type SignRequest, type SignResult } from '../../features/protocol/plain';
 import { onForgetDeviceSessionKeys } from '../../shared/device-session-key';
 import { firstAddress, type DiscoveredWallet } from '../../shared/eip1193';
 import type { Refused } from '../plug';
 import { cell } from './cell';
 import { chosenOf } from './chosen';
-import { choice, made, madeWallet, passkeyHere, signIn, userId, wallet, walletNow } from './services';
+import { api, choice, made, madeWallet, passkeyHere, signIn, userId, wallet, walletNow } from './services';
 import type { Get } from './store';
 
 const OWN = 'INTAFACED wallet';
@@ -28,6 +28,9 @@ async function letsIn(one: DiscoveredWallet): Promise<boolean> {
   return firstAddress(await Promise.race([one.provider.request({ method: 'eth_accounts' }), late]).catch(() => null)) !== null;
 }
 
+/** What lies on the chain, asked through our service: a wallet that opens with a passkey can't say it itself. */
+const onChain: NodeRead = (...asked) => createEmbeddedWalletApi(api.read()).read(...asked);
+
 /** The wallet INTAFACED made for this person stands beside the ones their browser brings, as in every other wallet list. */
 async function offer(): Promise<void> {
   const own = made.read(),
@@ -35,12 +38,12 @@ async function offer(): Promise<void> {
   if (!own?.provider || !own.wallet) return;
   const { announcedWallet } = await import('../../features/protocol/embedded-wallet/announced-wallet');
   if (userId.read() !== user) return;
-  const one = announcedWallet(own.provider, own.wallet, OWN);
+  const one = announcedWallet(own.provider, own.wallet, OWN, undefined, undefined, onChain);
   shut = !one;
   if (!one) return;
   ours = one.provider;
   announce(window, one);
-  const first = own.first && announcedWallet(own.first.provider, own.first.wallet, FIRST, undefined, FIRST_WALLET_RDNS);
+  const first = own.first && announcedWallet(own.first.provider, own.first.wallet, FIRST, undefined, FIRST_WALLET_RDNS, onChain);
   if (first) announce(window, first);
   if (walletNow.read().status !== 'disconnected' || opened) return;
   opened = true;

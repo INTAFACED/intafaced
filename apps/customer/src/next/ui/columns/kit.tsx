@@ -2,13 +2,13 @@
 import { dateWords } from './locale.ts';
 import { createContext, memo, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { abs, cmp, isDec, round, sign, toPixel } from '../../base/dec.ts';
-import { farTold } from '../../base/distance.ts';
+import { farTold, waitingSize } from '../../base/distance.ts';
 import { dollars } from '../../base/dollars.ts';
 import * as f from '../../base/format.ts';
 import type { ProductProps } from '../../base/house.ts';
-import { heldIn, type Held } from '../../base/held.ts';
+import { coinsWithStops, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
 import { useLive, useNow, usePart } from '../../base/use-live.ts';
-import type { Dec, Holding, Known, Live, Market, MarketId, Plug, Problem, Quote } from '../../plug.ts';
+import type { Order, Owned, Dec, Holding, Known, Live, Market, MarketId, Plug, Problem, Quote } from '../../plug.ts';
 import type { Gap } from '../../plug/money.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { State } from '../../base/command/index.ts';
@@ -16,7 +16,7 @@ import { Coin } from '../app/coin.tsx';
 import type { Times } from './times.tsx';
 import { plainly, useNumber } from './number.ts';
 import { known, type Need, type Page } from './trail.ts';
-import { useMeant } from './meant.ts';
+import { pressedEnter, useMeant } from './meant.ts';
 import { ENTER } from '../../base/keys.ts';
 
 /** Pages that do something. Walking over a line never opens one; going there puts the keys in its first field. */
@@ -96,7 +96,10 @@ export function saleBalance(
 /** What stands in this market and a stop or a target can end: a trade, or a coin that is owned. */
 export function useHeld(market: MarketId): Held | null {
   const plug = usePlug();
-  return heldIn(market, { positions: useKnown(plug.positions), owned: useKnown(plug.owned) });
+  return heldIn(market, {
+    positions: positionsWithExits(useLive(plug.positions)),
+    owned: coinsWithStops(useLive<readonly Owned[]>(plug.owned ?? NEVER)),
+  });
 }
 /** For whatever says something of a longer time than a week. An account that is only watched has no more than that week. */
 export const everyTrade = (plug: Plug): Plug['trades'] => plug.money?.trades ?? plug.trades;
@@ -152,6 +155,8 @@ export function many(of: Dec, most = 6): string {
   const cut = round(a, Math.min(18, keep), 'floor').split('.');
   return `${cut[0]!.replace('-', '−').replace(/\B(?=(\d{3})+$)/g, ',')}${cut[1] ? `.${cut[1]}` : ''}`;
 }
+/** A waiting order on a chart, in a list or in the answer to a question. */
+export const waitingOrder = (o: Order): string => `${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(waitingSize(o))}`;
 /** "+0.05 ETH": what moved where that was a coin and no dollars. Null: the line is about dollars. */
 export const inCoin = ({ coin, asset }: { coin?: Dec | undefined; asset: string }): string | null =>
   coin ? `${coin.startsWith('-') ? '' : '+'}${many(coin, 5)} ${asset}` : null;
@@ -522,10 +527,7 @@ export function Field({
         onChange={(e) => (wide ? set(e.target.value) : n.onChange(e))}
         onBlur={n.left}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && go) {
-            e.preventDefault();
-            if (!e.repeat) go();
-          }
+          if (go && pressedEnter(e)) go();
         }}
       />
       {onUnit ? (
@@ -602,15 +604,7 @@ export function Go({
   const go = useMeant(step?.words ?? '', !step && !!off, () => (step ? void step.start() : press()));
   return (
     <div className="gobox">
-      <button
-        type="button"
-        className={`go ${kind}`}
-        data-go=""
-        {...go}
-        onKeyDown={(e) => {
-          if (e.repeat && e.key === 'Enter') e.preventDefault();
-        }}
-      >
+      <button key={step?.words} type="button" className={`go ${kind}`} data-go="" {...go}>
         {step ? step.words : children}
         <kbd>{hint}</kbd>
       </button>

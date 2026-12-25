@@ -64,6 +64,8 @@ describe('what was reviewed is what is sent', () => {
   it('buys the amount, at the worst price and for the fee that the review named', async () => {
     const tab = w.tab();
     const review = await reviewed(tab, buying('0.002'));
+    expect(review.preview.arrives).toEqual({ asset: 'BTC', amount: '0.0019986' });
+    expect(tab.coins.preview(buying('0.002')).arrives).toEqual(review.preview.arrives);
     // 0.002 at 50,000 is 100 dollars. The price may run 1.5 percent, and the exchange keeps 0.07 percent of the coin.
     expect(review.words).toBe(
       'Buy 0.002 BTC at the price of now, for about 100.00 USDC and never more than 101.50 USDC. 0.0019986 BTC reaches you, after a fee of about 0.07 USDC. What can’t be had for 50,750 USDC or less isn’t bought.',
@@ -86,6 +88,8 @@ describe('what was reviewed is what is sent', () => {
   it('sells the share of what is there, and names the least that arrives with both fees taken off', async () => {
     const tab = w.tab();
     const review = await reviewed(tab, selling('0.5'));
+    expect(review.preview.arrives).toEqual({ asset: 'USDC', amount: '12476.25425' });
+    expect(tab.coins.preview(selling('0.5')).arrives).toEqual(review.preview.arrives);
     // 0.25 at 49,990 is 12,497.50. The exchange takes 8.74825 and we take 12.4975. At 49,241 the least is 12,310.25 less both.
     expect(review.words).toBe(
       'Sell 0.25 BTC at the price of now, for about 12,476.25 USDC after fees of about 21.25 USDC, and at least 12,289.00 USDC. What can’t be sold for 49,241 USDC or more stays yours.',

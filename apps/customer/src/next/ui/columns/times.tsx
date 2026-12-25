@@ -3,9 +3,9 @@
  * the figures beside it follow. Each cell asks for its own figure, so that a moving line draws a few words again and never a page.
  */
 import { exactGain } from '../../base/made.ts';
-import { cmp, sub, toPixel, add } from '../../base/dec.ts';
+import { cmp, sub, toPixel, add, div, mul, isZero } from '../../base/dec.ts';
 import { useContext, useLayoutEffect, useRef, useSyncExternalStore, type JSX, type ReactNode } from 'react';
-import type { Change, Holding, MarketId, Plug } from '../../plug.ts';
+import type { Change, Dec, Holding, MarketId, Plug } from '../../plug.ts';
 import { Engine, type HeadParts, type Shape } from '../sheet/engine.ts';
 import { dollars, pct, tone as toneOf } from '../sheet/figures.ts';
 import { Line, momentAt, moveWord, placeOf, rangeOf, spanOf, stamp, type Moment } from '../sheet/moment.ts';
@@ -38,20 +38,25 @@ export function coinsThere(
   own: If['own'],
   move: number,
 ): { asset: string; where: string; value: number | null }[] {
-  const left = new Map(own.map((x) => [x.asset, toPixel(sub(x.change, x.cash))])),
+  const left = new Map(own.map((x) => [x.asset, sub(x.change, x.cash)])),
+    factor = add('1', move.toFixed(12)),
     held = [...holdings]
       .filter((h) => h.asset !== 'USDC')
       .map((h) => {
         // What is still on its way there can't be sold yet.
         const more = h.where === 'trading' && !h.onItsWay ? left.get(h.asset) : undefined;
         if (more !== undefined) left.delete(h.asset);
-        const value = h.value === null ? null : more === undefined ? toPixel(h.value) * (1 + move) : toPixel(h.value) + more;
+        const value = h.value === null ? null : toPixel(more === undefined ? mul(h.value, factor, 'half-up') : add(h.value, more));
         return { asset: h.asset, where: h.where as string, value };
       });
-  return [...held, ...[...left].map(([asset, value]) => ({ asset, where: 'trading', value }))];
+  return [...held, ...[...left].map(([asset, value]) => ({ asset, where: 'trading', value: toPixel(value) }))];
 }
 const total = (all: readonly { value: number | null }[]): number | null =>
   all.reduce<number | null>((n, x) => (n === null || x.value === null ? null : n + x.value), 0);
+
+/** A chart sample already has pixel precision. Scale it before dividing so a small place cannot round out of a large balance. */
+export const sampleShare = (sample: number, piece: Dec, whole: Dec): number | null =>
+  isZero(whole) ? (sample === 0 ? 0 : null) : (sample * toPixel(piece)) / toPixel(whole);
 
 export class Times {
   readonly line = new Line();
@@ -183,7 +188,7 @@ export class Times {
   /** How much of a coin they had. */
   many(asset: string): number {
     const m = this.at,
-      now = this.engine.now.coins.get(asset)?.amount ?? 0;
+      now = toPixel(this.engine.now.coins.get(asset)?.amount ?? '0');
     if (m.is !== 'then') return now;
     const was = this.lots.reduce((n, x) => (x.asset === asset && x.at > m.t ? n - x.many : n), now);
     return was < now * 1e-6 ? 0 : was;
@@ -290,38 +295,49 @@ export class Times {
         const there = this.there(m.move).filter((x) => x.asset === asset);
         return there.length ? total(there) : null;
       }
-      if (v === undefined) return null;
-      const now = this.engine.now.coins.get(asset)!.amount,
+      if (v == null) return null;
+      const now = toPixel(this.engine.now.coins.get(asset)!.amount),
         had = this.many(asset);
       if (!had) return 0;
       const b = this.back(`coin:${asset}`);
-      return b === null ? null : v * b * (had / (now || 1));
+      return b === null ? null : toPixel(v) * b * (had / (now || 1));
     });
   }
   /** What one of it cost then, or would. */
   each(asset: string): number | null {
     const m = this.at,
       now = this.engine.now.coins.get(asset);
-    if (m.is === 'if') return now?.amount ? (now.value / now.amount) * (1 + m.move) : null;
+    if (m.is === 'if')
+      return now?.value == null || isZero(now.amount)
+        ? null
+        : toPixel(mul(div(now.value, now.amount, 'half-up'), add('1', m.move.toFixed(12)), 'half-up'));
     const [v, n] = [this.coin(asset), this.many(asset)];
-    return v && n ? v / n : null;
+    return v !== null && n ? v / n : null;
   }
   /** A stop, or a sale that waits, sells all of it before the prices are there. */
   sold(asset: string): boolean {
     const [left, now] = [this.coin(asset), this.engine.now.coins.get(asset)?.value];
-    return this.at.is === 'if' && !!this.ahead?.own.some((x) => x.asset === asset && x.ends) && left !== null && !!now && left < now / 100;
+    return (
+      this.at.is === 'if' &&
+      !!this.ahead?.own.some((x) => x.asset === asset && x.ends) &&
+      left !== null &&
+      now != null &&
+      left < toPixel(now) / 100
+    );
   }
   /** How far its price has come since then, or would go. */
   went(asset: string): number | null {
     const m = this.at;
-    if (m.is === 'if') return m.move;
+    if (m.is === 'if') return !m.only || m.only.symbol === asset ? m.move : 0;
     const b = this.back(`coin:${asset}`);
     return b ? 1 / b - 1 : null;
   }
   cash(where: string): number | null {
     return this.once(`cash:${where}`, () => {
       const m = this.at,
-        v = Number(this.engine.now.holdings.get(`USDC|${where}`)?.value ?? 0);
+        value = this.engine.now.holdings.get(`USDC|${where}`)?.value;
+      if (value === null || this.engine.now.places.get(where)?.read === 'unknown') return null;
+      const v = toPixel(value ?? '0');
       if (m.is === 'then') {
         const was = this.engine.dollarsAt(where, v, m.t);
         if (was === null || where !== 'wallet') return was;
@@ -348,7 +364,10 @@ export class Times {
         if (h.where !== where || h.asset === 'USDC' || sum === null) continue;
         const own = this.engine.now.coins.get(h.asset),
           v = this.coin(h.asset);
-        sum = v === null || !own?.value ? null : sum + v * (Number(h.value ?? 0) / own.value);
+        if (v === null || own?.value == null || h.value === null) return null;
+        const part = sampleShare(v, h.value, own.value);
+        if (part === null) return null;
+        sum += part;
       }
       return sum;
     });
@@ -368,13 +387,14 @@ export class Times {
       : this.coin(asset);
   }
   /** What everything is made of, at this moment: the sum and the largest. */
-  made(): { sum: number; most: number } {
+  made(): { sum: number; most: number } | null {
     let sum = 0,
       most = 0;
     // A buy that waits may bring a coin that isn't held yet.
     const bought = this.at.is === 'if' ? (this.ahead?.own ?? []).map((x) => x.asset) : [];
     for (const s of new Set(['USDC', ...this.engine.now.coins.keys(), ...bought])) {
-      const v = this.of(s) ?? 0;
+      const v = this.of(s);
+      if (v === null) return null;
       sum += v;
       most = Math.max(most, v);
     }
@@ -401,7 +421,7 @@ export class Times {
   /** Which moment it is, in words. */
   word(): string {
     const m = this.at;
-    return m.is === 'then' ? stamp(m.t, this.line.span) : m.is === 'if' ? moveWord(m.move) : '';
+    return m.is === 'then' ? stamp(m.t, this.line.span) : m.is === 'if' ? moveWord(m.move, m.only?.symbol) : '';
   }
 }
 

@@ -1,7 +1,7 @@
+@import './primary.css';
 /*
  * Everything that is pressed, on the Mac and on the phone, in one language. A press is flat: one hairline, a breath of light, no depth of its own.
- * The line is the hand: it lights up under the pointer. Light is the choice: a chosen plate stays lit. The one thing to do is the darkest plate with
- * the clearest letters and the brightest line: no pale slab lies on the glass, not even while a hold fills up.
+ * A choice stays lit. The primary action has the brighter rim in primary.css.
  * Long, Short and loss carry their colour in their letters and their line. It answers in the first frame: nothing fades in under a finger, only out.
  * Heights are 24, 28, 32 and 40, under a thumb 32, 36, 44 and 48; one corner, --r. What needs another height, width, size or ink says so where it stands:
  * --bh, --bp, --bf, --bi. These rules weigh little, so that such a word always wins. Read after glass.css and phone.css.
@@ -15,20 +15,6 @@
   /* What is chosen: a breath of light on the same glass and a thin line, never a grey slab. */
   --plate: rgba(var(--t3), 0.1);
   --plate-line: rgba(var(--t1), 0.36);
-  /* The one thing to do, all of it in these lines: the plate, the light that comes over it under the pointer, the plate while it is pressed, what a hold
-     fills up with, and the line, brightest at its top like the edge of every glass. */
-  --main: rgb(8, 27, 23);
-  --main-lit: rgba(var(--u), 0.09);
-  --main-down: rgb(34, 72, 61);
-  --main-full: rgb(33, 79, 66);
-  --line-top: 1;
-  --line-foot: 0.66;
-}
-/* How far the line has woken up, from the side the pointer came from (wake.ts). */
-@property --wake {
-  syntax: '<percentage>';
-  inherits: false;
-  initial-value: 0%;
 }
 /* A line on the phone is two points of its screen: that is exact at 3 to a px, where .7 px would have a soft side. */
 .ph {
@@ -186,76 +172,6 @@
     color: var(--w1);
   }
 }
-/* The one thing to do. */
-:is(.glass, .ph)
-  :is(button, em):where(
-    .press:not(.quiet, em),
-    .main-do,
-    .m-go,
-    .go:not(.quiet),
-    .ans-go,
-    .m-act,
-    .bright,
-    .risk button:not(.quiet),
-    .item.need:first-child > em,
-    .ttl + .need > em,
-    .c-bar .main,
-    .top > *
-  ) {
-  --lead: 1;
-  --bi: var(--t1);
-  --ground: var(--main);
-  /* What takes something away has the rose of loss in the same place. */
-  &.red {
-    --bi: var(--d);
-    --main: rgb(33, 11, 18);
-    --main-lit: rgba(var(--d), 0.1);
-    --main-down: rgb(84, 33, 46);
-    color: #fff;
-  }
-  border: 1px solid transparent;
-  color: #fff;
-  font-weight: 620;
-  transition: --wake 0.24s cubic-bezier(0.3, 0, 0.2, 1);
-  &,
-  &:hover,
-  &:active,
-  button:active & {
-    background:
-      radial-gradient(circle farthest-side at var(--x, 50%) var(--y, 50%), var(--main-lit) calc(var(--wake) - 70%), transparent var(--wake))
-        padding-box,
-      linear-gradient(var(--ground), var(--ground)) padding-box,
-      radial-gradient(circle farthest-side at var(--x, 50%) var(--y, 50%), rgb(var(--bi)) calc(var(--wake) - 50%), transparent var(--wake))
-        border-box,
-      linear-gradient(rgba(var(--bi), var(--line-top)), rgba(var(--bi), var(--line-foot))) border-box,
-      linear-gradient(var(--ground), var(--ground)) border-box;
-  }
-  @media (hover: hover) {
-    &:hover,
-    button:hover & {
-      --wake: 270%;
-      border-color: transparent;
-    }
-  }
-  &:active,
-  button:active & {
-    --ground: var(--main-down);
-    --line-foot: 1;
-    border-color: transparent;
-    transition: none;
-  }
-  /* It is being asked: the light steps back, the words say what is happening. */
-  &[aria-busy='true'] {
-    --wake: 0%;
-    --line-top: 0.4;
-    --line-foot: 0.26;
-    color: var(--w2);
-  }
-  & kbd {
-    background: none;
-    color: var(--w2);
-  }
-}
 /* Not now: its own letters say why. */
 :is(.glass, .ph)
   button:where(.press, .main-do, .m-go, .m-act, .go, .hold, .hold-it, .picks > *, .m-also, .tn-back):is(
@@ -290,26 +206,14 @@
   width: 100%;
   height: var(--bh, 40px);
   overflow: hidden;
-  border: 1px solid transparent;
+  --lip: 0px;
+  border: 0;
   border-radius: var(--r);
-  background:
-    linear-gradient(var(--main), var(--main)) padding-box,
-    linear-gradient(rgba(var(--bi), var(--line-top)), rgba(var(--bi), var(--line-foot))) border-box,
-    linear-gradient(var(--main), var(--main)) border-box;
   color: #fff;
   font-size: 13px;
   font-weight: 620;
   text-align: center;
   touch-action: none;
-  &.red {
-    --bi: var(--d);
-    --main: rgb(33, 11, 18);
-    --main-full: rgb(98, 38, 54);
-  }
-  &:hover,
-  &.held {
-    --line-foot: 1;
-  }
   & > * {
     position: absolute;
     inset: 0;
@@ -320,40 +224,26 @@
   & > i {
     overflow: hidden;
     background: var(--main-full);
-    box-shadow: inset -1.5px 0 0 rgb(var(--bi));
-    color: inherit;
-    &,
-    & > b {
-      transition: transform linear 0.14s;
-      transition-duration: inherit;
-    }
+    box-shadow: inset -1.5px 0 0 rgb(var(--light));
+    /* The face stays readable through the translucent fill. */
+    z-index: -1;
+    transition: transform linear 0.14s;
     & b {
-      position: absolute;
-      inset: 0;
-      display: grid;
-      place-items: center;
-      font-weight: inherit;
-      transform: translateX(100%);
+      display: none;
     }
     transform: translateX(-100%);
   }
-  &.held > i,
-  &.held > i > b {
+  &.held > i {
     transform: none;
   }
   @media (prefers-reduced-motion: reduce) {
-    &.held > i,
-    &.held > i > b {
+    &.held > i {
       transition-duration: 0.65s !important;
     }
   } /* how far it is, not a decoration */
   &.out {
-    &,
-    &:hover {
-      --main: var(--main-full);
-      --line-top: 0.4;
-      --line-foot: 0.26;
-      color: var(--w1);
+    &::before {
+      background-image: linear-gradient(var(--main-full) 0 0);
     }
     & > i {
       display: none;
@@ -493,5 +383,32 @@
   &.on:not(.v-group) {
     background: var(--plate);
     box-shadow: inset 0 0 0 var(--hl) var(--plate-line);
+  }
+}
+/* A form longer than its window, as at 150 % on a laptop: the one thing to do waits at the foot, and what goes by under it is covered. */
+.glass :is(.s-page > .form > .press:not(.quiet), .m-form > .m-inside > .m-go) {
+  position: sticky;
+  bottom: 22px;
+  z-index: 2;
+  container: foot / scroll-state;
+}
+/* In a low window there is no room for a soft foot beside it. */
+@media (max-height: 660px) {
+  .glass .s-page:has(> .form:not([hidden]) > .press:not(.quiet)) {
+    mask: none;
+  }
+  .glass :is(.s-page > .form > .press:not(.quiet), .m-form > .m-inside > .m-go) {
+    bottom: 12px;
+  }
+}
+/* This window has its room below the button in its own padding, which is counted here too: any more lifts the button onto the line above it. */
+.glass .stage.sheet .m-form > .m-inside > .m-go {
+  bottom: 0;
+}
+@container foot scroll-state(stuck: bottom) {
+  .glass :is(.press, .m-go, .hold)::before {
+    --main-blur: blur(20px) saturate(0.35);
+    --under-foot: #0c0f10;
+    --foot-shadow: 0 8px 6px 14px rgb(var(--g1));
   }
 }

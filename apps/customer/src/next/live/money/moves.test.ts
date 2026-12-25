@@ -4,7 +4,7 @@ import type { VenueDepositRoute, VenueWithdrawalTerms } from '../../../features/
 import type { Way } from '../../plug/money';
 import type { Answer } from '../store';
 import { ago, cost, hash, iso, month, moved, none, NOW, passed } from './month.testkit';
-import { movedOf, type Departed, type Landing, type Left, type Moved, type Own } from './moved';
+import { movedOf, type Departed, type Landing, type Left, type Lists, type Moved, type Own } from './moved';
 import { movesOf, peopleOf } from './moves';
 import { waysOf, type WaysIn } from './ways';
 
@@ -39,6 +39,13 @@ describe('where money is that moves', () => {
       ['deposit', '700', '0', '700', 'arrived'],
       ['receive', '1000', '0', '1000', 'arrived'],
     ]);
+  });
+
+  it('is on its way as long as the place it went to doesn’t show it, whatever its list says', () => {
+    const [done] = movesOf(moved, NOW).filter((one) => one.kind === 'withdraw');
+    const told = (id: string) => movesOf(moved, NOW, [id]).find((one) => one.id === done!.id);
+    expect(told(done!.id.split(':').at(-1)!.toLowerCase())).toMatchObject({ state: 'moving', endedAt: null, now: { where: 'on its way' } });
+    expect(told('another')).toEqual(done);
   });
 
   // Catches: a fee that was paid in another coin told as no fee at all.
@@ -97,6 +104,36 @@ describe('where money is that moves', () => {
       arrives: '0',
       now: { where: 'outside' },
     });
+  });
+
+  // Catches: "Arrived" on the receipt while the line beside it says "on its way", or "Deposited", as if it had come from outside (25 Dec 2026). The
+  // exchange's lists and the wallet's are read apart, some seconds from each other.
+  it('tells a deposit as moved to trading as soon as one of the lists shows it there', () => {
+    const line = (more: Partial<Lists>) => {
+      const [one, ...rest] = movedOf({ ...none, ...more });
+      expect(rest).toEqual([]);
+      return {
+        state: one!.state,
+        words: one!.words,
+        more: one!.more,
+        kind: one!.kind,
+        stays: one!.legs.reduce((sum, leg) => sum + leg.amount, 0n),
+      };
+    };
+    const there = { state: 'done', words: 'USDC moved to trading', more: 'From your wallet', kind: 'own', stays: 0n };
+    const way = [passed('out', 'USDC', '50', minutes(3), hash('9'), { with: '0xdoor' })];
+    const arrival = (arrivalId: string) =>
+      ({ arrivalId, kind: 'deposit', asset: 'USDC', amount: '50', arrivedAt: iso(ago(minutes(1))) }) as const;
+    expect(line({ passed: way })).toMatchObject({ state: 'on its way', words: 'USDC on its way' });
+    expect(line({ passed: way, landings: [landing('credited')] })).toEqual(there);
+    expect(line({ passed: way, arrivals: [arrival(hash('9'))] })).toEqual(there);
+    // the wallet's list is older than the arrival, so it can't show it yet
+    expect(line({ arrivals: [arrival(hash('9'))], walletTo: ago(minutes(2)) })).toEqual(there);
+    const outside = { words: 'USDC deposited', kind: 'in' };
+    expect(line({ arrivals: [arrival(hash('9'))], walletTo: ago(0) })).toMatchObject(outside);
+    expect(line({ arrivals: [arrival(hash('9'))] })).toMatchObject(outside);
+    // an account's first dollars came in no transaction
+    expect(line({ arrivals: [arrival('first')], walletTo: ago(minutes(2)) })).toMatchObject(outside);
   });
 
   // Catches: a payment that takes three days called late from its first quarter of an hour on.

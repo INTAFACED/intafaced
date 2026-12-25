@@ -79,7 +79,8 @@ export function moveOf(one: Moved, now: Time): Move {
   const flying = one.state === 'on its way';
   const asking = left?.unanswered === true && flying;
   const due = time(landing?.arrivesAt);
-  const late = flying && isLate(due, usual, one.at, now);
+  const over = flying && isLate(due, usual, one.at, now);
+  const [late, unread] = [over && !one.unread, over && one.unread === true];
   const lost = landing?.status === 'not_credited';
   const state: Move['state'] = lost
     ? 'not credited'
@@ -93,7 +94,9 @@ export function moveOf(one: Moved, now: Time): Move {
   const start = 'where' in from && from.where !== 'outside' && from.where !== 'somebody' ? from.where : null;
   const there = to.where === 'somebody' ? 'somebody' : to.where === 'outside' ? 'outside' : to.where;
   const them = to.where === 'somebody' ? to.name : null;
-  const name = them ?? (to.where === 'somebody' || to.where === 'outside' ? 'its address' : PLACE[to.where]);
+  const name =
+    them ??
+    (to.where === 'somebody' || to.where === 'outside' ? 'its address' : one.elsewhere ? 'the account you had then' : PLACE[to.where]);
 
   const steps: MoveStep[] = [];
   if (start === null) steps.push(step('Seen on the network', one.at));
@@ -123,7 +126,9 @@ export function moveOf(one: Moved, now: Time): Move {
       words:
         there === 'somebody' || there === 'outside'
           ? `It arrived at ${them === null ? 'the address you sent it to' : `${them}’s address`}.`
-          : HOLDS[there],
+          : one.elsewhere
+            ? 'It arrived in the account you had then.'
+            : HOLDS[there],
     },
     moving:
       spending && spending.status !== 'sent'
@@ -162,22 +167,34 @@ export function moveOf(one: Moved, now: Time): Move {
     endedAt: state === 'moving' || state === 'asking' ? null : (time(left?.arrivedAt) ?? one.at),
     state,
     late,
+    ...(unread ? { unread } : {}),
+    ...(one.elsewhere ? { elsewhere: true as const } : {}),
     now: all[state],
     steps,
-    expected: !flying ? null : (due ?? (usual === null ? null : one.at + usual * 1000)),
+    expected: !flying || unread ? null : (due ?? (usual === null ? null : one.at + usual * 1000)),
     needs: null,
-    problem: lost ? one.more : one.state === 'failed' ? 'It didn’t go through, and nothing was taken.' : null,
+    problem: lost ? one.more : one.state === 'failed' ? 'It didn’t go through.' : null,
     canStop: false,
     proof: one.proof ?? null,
   };
 }
 
+/**
+ * Whether the picture of their places still counts this move as on its way (`flying`): its list can say that it is there some seconds before the
+ * wallet shows it. A move is named "withdrawal:7", "deposit:0x12ab" or "421614:0x12ab/1", and stands there by the number or the transaction in it.
+ */
+export const isFlying = (id: string, flying: readonly string[]): boolean =>
+  flying.length > 0 &&
+  id
+    .toLowerCase()
+    .split(/[:/]/)
+    .some((part) => flying.includes(part));
 const isMoney = (one: Moved) => one.kind === 'in' || one.kind === 'out' || one.kind === 'own';
 /** Open ones first, then the newest. */
-export const movesOf = (moved: readonly Moved[], now: Time): Move[] =>
+export const movesOf = (moved: readonly Moved[], now: Time, flying: readonly string[] = []): Move[] =>
   moved
     .filter(isMoney)
-    .map((one) => moveOf(one, now))
+    .map((one) => moveOf(one.state === 'done' && isFlying(one.id, flying) ? { ...one, state: 'on its way' } : one, now))
     .sort((a, b) => Number(a.endedAt !== null) - Number(b.endedAt !== null) || b.startedAt - a.startedAt);
 
 /** Everybody money was sent to, the last one first, and then those who only have a name so far. */

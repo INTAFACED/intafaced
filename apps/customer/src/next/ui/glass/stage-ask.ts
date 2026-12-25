@@ -8,18 +8,23 @@ import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/ma
 import { badNumberIn, numbersIn, priceWord } from '../../base/command/numbers.ts';
 import { marketsOf } from '../../base/command/rows.ts';
 import { amountOf, describe } from '../../base/command/words.ts';
-import { heldIn, type Held } from '../../base/held.ts';
+import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
+import { several, shareCovered } from '../../base/cover.ts';
 import { isOld } from '../../base/old.ts';
 import type { Dec, Market, Plug, Position } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
-import { inWallet, placesOf, sells as canSell, sendable, staysHome } from '../columns/can.ts';
+import { inWallet, isUnread, payFrom, placesOf, sells as canSell, sendable, staysHome, unreadHere } from '../columns/can.ts';
+import { nameAt } from '../columns/called.tsx';
 import { cash, many, marketsBy } from '../columns/kit.tsx';
+import { short } from '../columns/outcome.ts';
+import { SOME, leftOut } from '../columns/state.tsx';
 import { baseOf, futureOf, idOf, known, marketOf, whereOf, type Page } from '../columns/trail.ts';
 
 const exactWords = (x: Dec): string => (isDec(x) ? cash(x, false, places(x)).replace('$', '') : x);
 /** The dollars that were typed, to the last digit of them: "$0.001" is no "$0". */
 const inSum = (much: Dec): string => (/\.\d\d\d*[1-9]/.test(much) ? `$${exactWords(much)}` : cash(much).replace(/\.00$/, ''));
 const words = (t: string): ReadonlySet<string> => new Set(t.split(' '));
+const ADDRESS_IN = /\b0x[0-9a-f]{40}\b/i;
 /** Said around the name of a thing, never the name itself. */
 const AROUND = words(
   'a an the my your our some of for on in at to into from with and or now please worth all half quarter part more less another it its one coin coins token tokens share shares stock stocks price position positions trade trades today usd usdc dollar dollars buck bucks market if when as is s that this',
@@ -58,6 +63,15 @@ function byName(plug: Plug): ReadonlyMap<string, readonly Asset[]> {
     names.set(all, (by = m));
   }
   return by;
+}
+/** The one thing these words name, when they are its name and nothing more: "shiba inu", never "eth funding" or "eth never". */
+export function nameAlone(plug: Plug, text: string): Asset | null {
+  const [one, second] = namedIn(plug, text),
+    said = bare(text).split(' ').filter(Boolean);
+  if (!one || second || said.length < 2) return second ? null : (one ?? null);
+  const shelf = marketsOf(plug),
+    w = said.join('');
+  return (thingOf(plug, shelf.calls.get(w) ?? shelf.said.get(w) ?? [], w) ?? byName(plug).get(w)?.[0])?.id === one.id ? one : null;
 }
 /** What the beginning of a name can mean, what trades most first: "pen" is Pudgy Penguins or Pendle. */
 function begins(plug: Plug, said: string): readonly Asset[] {
@@ -180,7 +194,9 @@ const BESIDE =
  * carry at different prices, isn't guessed: each of them stands there, and he picks.
  */
 export function formsOf(plug: Plug, text: string): readonly Opens[] {
-  const low = numbersIn(text)
+  // As it was typed: its capitals are what tells a typing mistake.
+  const to = ADDRESS_IN.exec(text)?.[0] ?? null,
+    low = numbersIn(to ? text.replace(to, ' ') : text)
       .trim()
       .toLowerCase()
       .replace(/[’‘]/g, "'")
@@ -192,7 +208,9 @@ export function formsOf(plug: Plug, text: string): readonly Opens[] {
   if (behind) return [behind];
   const hit = DEEDS.find(([, re]) => re.test(t));
   if (!hit) return [];
-  const [deed, re] = hit,
+  const [said, re] = hit,
+    // "Withdraw 50 to 0x…" goes to whoever has that address.
+    deed = to && said === 'withdraw' ? 'send' : said,
     later = /^(?:buy|sell|long|short|close|stop|target)$/.test(deed) ? laterIn(t) : [],
     rest = later
       .reduce((left, one) => left.replace(one.text, ' '), t)
@@ -246,9 +264,9 @@ export function formsOf(plug: Plug, text: string): readonly Opens[] {
   return could.length > 1
     ? could
         .slice(0, 5)
-        .flatMap((x) => opens(plug, t, deed, rest, x, '').slice(0, 1))
+        .flatMap((x) => opens(plug, t, deed, rest, x, '', to).slice(0, 1))
         .map((o) => ({ ...o, which: true as const }))
-    : opens(plug, t, deed, rest, could[0] ?? first, could.length ? '' : lost);
+    : opens(plug, t, deed, rest, could[0] ?? first, could.length ? '' : lost, to);
 }
 const EXIT_IN = /\b(?:stop|stop-?loss|sl|target|tp|take ?profit)\b/;
 const TOPS = /\btop(?:s|ping)?[- ]?(?:\S+ )??(?:itself )?ups?\b|\btop-?ups?\b/;
@@ -376,11 +394,27 @@ function numberIn(said: string, a: Asset | null): { n: RegExpExecArray | null; s
     coins: !!n && !n[1] && !!n[4] && callsIt(a, n[4]),
   };
 }
-/** `lost`: what was asked for by a name nobody here has. */
-function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null, lost: string): readonly Opens[] {
+function standing(p: Held, what: 'stop' | 'target'): string {
+  const c = what === 'stop' ? currentStop(p) : null;
+  if (c?.is === 'fired') return 'Its stop fired and is still filling.';
+  const last = p[what];
+  if (p.read !== 'known')
+    return p.read === 'old' && last
+      ? `Its ${what} can’t be read right now. Last at ${exactWords(last.trigger)}.`
+      : `Its ${what} can’t be read right now, so it may have one.`;
+  if (c?.is === 'late') return 'It closes by force before its stop.';
+  const exit = p[what];
+  if (!exit) return what === 'stop' ? 'It has none: all of it can go.' : 'It has none yet.';
+  const part = c?.is === 'part' ? ` for ${shareCovered(c, p.size)} of it` : '';
+  return several(p, what)
+    ? `Several prices${part}, first at ${exactWords(exit.trigger)}.`
+    : `It stands at ${exactWords(exit.trigger)}${part}.`;
+}
+/** `lost`: what was asked for by a name nobody here has. `to`: the address that was typed. */
+function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null, lost: string, to: string | null = null): readonly Opens[] {
   const bad = /\b(worst|losing|losers?|red)\b/.test(rest),
     fine = /\b(best|winning|winners?|green)\b/.test(rest),
-    positions = [...(known(plug.positions.read()) ?? [])]
+    positions = [...(positionsWithExits(plug.positions.read()) ?? [])]
       .filter((p) => (bad ? Number(p.profit) < 0 : fine ? Number(p.profit) > 0 : true))
       .sort((x, y) =>
         bad ? Number(x.profit) - Number(y.profit) : fine ? Number(y.profit) - Number(x.profit) : Number(y.value) - Number(x.value),
@@ -582,6 +616,16 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       : [`You have no open trade in ${x.name ?? x.symbol}`, note];
     return [of(deed, x, title, more, { k: 'coin', id: x.id }, `Open ${nameOf(x)}`)];
   };
+  /** Where a place that could hold this coin wasn't read, nobody says that they have none of it. */
+  const unknown = (x: Asset): Opens =>
+    of(
+      deed,
+      x,
+      `How much ${x.name ?? x.symbol} you have isn’t known now`,
+      `${leftOut(unreadHere(plug, x.symbol))} Try again in a moment.`,
+      { k: 'coin', id: x.id },
+      `Open ${nameOf(x)}`,
+    );
   const stands = (p: Position): string =>
       `${p.side === 'long' ? 'Long' : 'Short'} ${p.leverage}×, ${cash(p.value).split('.')[0]}, ${cash(p.profit, true)} now.`,
     /** Who says half is never offered all of it first. */ half = /\bhalf\b/.test(rest);
@@ -658,7 +702,11 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
     }
     case 'sell': {
       const sells = (x: Asset): Opens =>
-        swap(x, 'sell', `${/^(everything|all)\b/.test(rest) && !a ? 'One coin at a time. ' : ''}You have ${many(has(x))} ${x.symbol}.`);
+        swap(
+          x,
+          'sell',
+          `${/^(everything|all)\b/.test(rest) && !a ? 'One coin at a time. ' : ''}${unreadHere(plug, x.symbol).length ? `${SOME}:` : 'You have'} ${many(has(x))} ${x.symbol}.`,
+        );
       if (!a) {
         const by = new Map<string, number>();
         for (const h of holdings) by.set(h.asset, (by.get(h.asset) ?? 0) + Number(h.value ?? 0));
@@ -691,16 +739,19 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       return out.length
         ? out
         : [
-            Number(has(a))
-              ? of(deed, a, `Your ${nameOf(a)} stays where it is`, inWallet(a.symbol), { k: 'coin', id: a.id }, `Open ${nameOf(a)}`)
-              : of(
-                  deed,
-                  a,
-                  isOld(plug.holdings) ? `Checking how much ${a.name ?? a.symbol} you have` : `You have no ${a.name ?? a.symbol} to sell`,
-                  futureOf(plug, a) ? 'If you think it falls: a short earns when it does.' : 'It can only be bought here.',
-                  { k: 'coin', id: a.id },
-                  `Open ${nameOf(a)}`,
-                ),
+            // Only what lies in trading can be sold. While nobody could look there, what lies elsewhere is no answer.
+            !isOld(plug.holdings) && (isUnread(plug, 'trading', a.symbol) || (!Number(has(a)) && unreadHere(plug, a.symbol).length))
+              ? unknown(a)
+              : Number(has(a))
+                ? of(deed, a, `Your ${nameOf(a)} stays where it is`, inWallet(a.symbol), { k: 'coin', id: a.id }, `Open ${nameOf(a)}`)
+                : of(
+                    deed,
+                    a,
+                    isOld(plug.holdings) ? `Checking how much ${a.name ?? a.symbol} you have` : `You have no ${a.name ?? a.symbol} to sell`,
+                    futureOf(plug, a) ? 'If you think it falls: a short earns when it does.' : 'It can only be bought here.',
+                    { k: 'coin', id: a.id },
+                    `Open ${nameOf(a)}`,
+                  ),
           ];
     }
     case 'long':
@@ -736,37 +787,35 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
     case 'stop':
     case 'target': {
       const set = (p: Held, x: Asset): Opens => {
-        const now = p[deed],
+        const now = p.read === 'known' ? p[deed] : null,
           // For a part, on the wrong side of the price, or with a word nobody knows. That only the price is missing is what the form asks itself.
           no = a ? plug.say(t, null).problems.find((x) => x.weight === 'stops' && !x.reading && x.field !== 'market')?.words : undefined,
           why = no && !/^Enter a (?:stop|target) price/.test(no) ? no : null;
         return of(
           deed,
           x,
-          `${now ? 'Move' : 'Set'} the ${deed} of ${p.coin ? `the ${x.symbol} you own` : baseOf(plug, p.market)}`,
+          `${p.read !== 'known' ? 'Check' : now ? 'Move' : 'Set'} the ${deed} of ${p.coin ? `the ${x.symbol} you own` : baseOf(plug, p.market)}`,
           why
             ? why
             : aim.part && a
               ? `It covers all of your ${p.coin ? x.symbol : `${baseOf(plug, p.market)} ${p.side}`}, not a part of it.`
-              : now
-                ? `It stands at ${exactWords(now.trigger)}.`
-                : p.read !== 'known'
-                  ? `Its ${deed} can’t be read right now, so it may have one.`
-                  : deed === 'stop'
-                    ? 'It has none: all of it can go.'
-                    : 'It has none yet.',
+              : standing(p, deed),
           { k: 'exit', id: x.id, market: p.market, what: deed, ...(aim.at && a ? { at: aim.at } : {}) },
           'Say where',
         );
       };
       const all = [
         ...positions.flatMap((p) => heldIn(p.market, { positions: [p], owned: null }) ?? []),
-        ...(known(plug.owned?.read()) ?? []).flatMap((o) => heldIn(o.market, { positions: null, owned: [o] }) ?? []),
+        ...(coinsWithStops(plug.owned?.read()) ?? []).flatMap((o) => heldIn(o.market, { positions: null, owned: [o] }) ?? []),
       ].flatMap((h) => {
         const x = a ?? thing(idOf(plug, h.market));
         return x?.markets.includes(h.market) ? [set(h, x)] : [];
       });
-      return all.length || !a ? all.slice(0, 6) : none(a, `So there is nothing a ${deed} could end.`);
+      if (all.length || !a) return all.slice(0, 6);
+      // A coin in trading can have one too.
+      return isUnread(plug, 'trading', a.symbol) && !isOld(plug.positions)
+        ? [unknown(a)]
+        : none(a, `So there is nothing a ${deed} could end.`);
     }
     case 'alert': {
       const rings = (x: Asset, note: string): Opens =>
@@ -824,19 +873,27 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         ),
       ];
     case 'send': {
-      const meant = whoIn(known(plug.money?.people.read()) ?? [], /\bto\s+(.+)$/.exec(rest)?.[1] ?? rest),
-        who = meant.length === 1 ? meant[0] : undefined,
+      const people = known(plug.money?.people.read()) ?? [],
+        meant = to ? [] : whoIn(people, /\bto\s+(.+)$/.exec(rest)?.[1] ?? rest),
+        who = to ? { address: to, name: nameAt(people, to) } : meant.length === 1 ? meant[0] : undefined,
         asset = a && Number(has(a)) && mayGo.includes(a.symbol) ? a.symbol : undefined,
         stays = a && !asset && Number(has(a)) ? staysHome(plug) : null,
-        amount = goes(asset);
+        amount = goes(asset),
+        // The form says it as well; here it stands before anything is opened.
+        why =
+          who && amount
+            ? plug.money
+                ?.preview({ do: 'send', asset: asset ?? 'USDC', amount, from: payFrom(plug, asset ?? 'USDC'), to: who.address })
+                .problems.find((p) => p.weight === 'stops')?.words
+            : undefined;
       if (stays) return [of(deed, a, `${nameOf(a!)} can’t be sent from here`, stays, { k: 'people' }, 'Send something else', 'person')];
       return [
         who
           ? of(
               deed,
               null,
-              `Send ${asset ?? (amount ? `$${amount}` : 'money')} to ${who.name}`,
-              amount && !asset ? 'You see the review before anything is sent.' : 'Say how much.',
+              `Send ${asset ?? (amount ? `$${amount}` : 'money')} to ${who.name ?? short(who.address)}`,
+              why ?? (amount ? 'You see the review before anything is sent.' : 'Say how much.'),
               { k: 'send', to: who.address, name: who.name, ...(asset ? { asset } : {}), ...(amount ? { amount } : {}) },
               amount ? 'Go on' : 'Say how much',
               'person',
@@ -847,10 +904,14 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
               `Send ${asset ?? 'money'} to somebody`,
               meant.length > 1
                 ? `${meant.length} people are called that. Choose who.`
-                : /\bto [a-z]/.test(rest)
-                  ? 'I don’t know that name yet. Choose who, or type the address.'
-                  : 'Choose who, then say how much.',
-              { k: 'people', ...(asset ? { asset } : {}) },
+                : /\b0x/.test(rest)
+                  ? 'An address is 0x and 40 more characters. Paste it again, or choose who.'
+                  : /\bto [a-z]/.test(rest)
+                    ? 'I don’t know that name yet. Choose who, or type the address.'
+                    : amount
+                      ? 'Choose who.'
+                      : 'Choose who, then say how much.',
+              { k: 'people', ...(asset ? { asset } : {}), ...(amount ? { amount } : {}) },
               'Choose who',
               'person',
             ),

@@ -116,10 +116,11 @@ describe('useKept account isolation and partial receipt display', () => {
       refused: null,
     };
     const copyNow = box<CopyNow>(known(whaleCopy));
+    const fills = box<readonly Fill[]>(known([]));
     const plug = partial<Plug>({
       mode: 'practice',
       who,
-      fills: box<readonly Fill[]>(known([])),
+      fills,
       positions: box<readonly Position[]>(known([])),
       copy: partial<CopyPart>({ now: copyNow }),
     });
@@ -160,6 +161,19 @@ describe('useKept account isolation and partial receipt display', () => {
     await act(async () => copyNow.set(known(whaleCopy)));
     expect(document.querySelector('output')!.textContent).toBe('Closed 1 of 2 · 1 to check');
 
+    // Catches: replacing a copy at the same address (#17931), or a late answer writing through to the new account (#17953).
+    // Two copies with different addresses and times cannot tell which part of their identity mattered.
+    const finish = api.keep;
+    await act(async () => copyNow.set(known({ ...whaleCopy, made: { ...whaleCopy.made, copied: 3000 } })));
+    expect(api.kept).toBeNull();
+    const sealed = reviewed({ do: 'close', market: 'SOL-PERP', share: '0.5', kind: 'market' });
+    await act(async () => finish({ at: beforeOpen, out: accepted(undefined, '0.5'), sealed }));
+    expect(api.kept).toBeNull();
+    await act(async () => copyNow.set(known({ ...whaleCopy, made: { ...whaleCopy.made, address: '0xother' } })));
+    expect(api.kept).toBeNull();
+    await act(async () => copyNow.set(known(whaleCopy)));
+    expect(api.kept?.sealed.draft).toEqual(sealed.draft);
+
     // While the standing copy is loading (such as a cross-tab switch), no stale receipt is displayed.
     await act(async () => copyNow.set({ is: 'loading' }));
     expect(api.kept).toBeNull();
@@ -172,5 +186,17 @@ describe('useKept account isolation and partial receipt display', () => {
     });
     expect(api.kept).toBeNull();
     expect(document.querySelector('output')!.textContent).toBe('');
+
+    await act(async () => who.set(known({ as: 'person', name: 'bob', blocked: null })));
+    expect(api.kept).toBeNull();
+    await act(async () => who.set(known({ as: 'person', name: 'alice', blocked: null })));
+    expect(api.kept?.sealed.draft).toEqual(sealed.draft);
+
+    // Only a later fill in the receipt's own market makes its account of that trade stale.
+    const fill = (market: string) => partial<Fill>({ market, at: beforeOpen + 10_000 });
+    await act(async () => fills.set(known([fill('BTC-PERP')])));
+    expect(api.kept?.sealed.draft).toEqual(sealed.draft);
+    await act(async () => fills.set(known([fill('SOL-PERP')])));
+    expect(api.kept).toBeNull();
   });
 });
