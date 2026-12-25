@@ -344,7 +344,7 @@ function altConflictQuestion(a: Draft, b: Draft): { field: Problem['field']; wor
 
 /** Fast heuristic: returns true when the raw line contains spoken-language features that must pass through the spoken pipeline. */
 const SPOKEN_TRIGGER =
-  /(?<![a-zäöüß])(?:wait|actually|sorry|meant|scratch|never\s*mind|forget|vergiss|warte|nee|nein|lieber|stattdessen|correction|korrektur|halt\s+stopp?|gar\s+nichts|lass\s+alles\s+offen|leave\s+.*\s+(?:alone|untouched|open)|yesterday|yesterdays|gestern|same\s+as|repeat|run\s+(?:it\s+)?back|red|green|losers?|winners?|underwater|under\s+water|biggest|largest|smallest|worst|best|bleeding|profit|loss|book|minus|plus|buchgewinn|buchverlust|rot|rote|roten|grün|gruen|grüne|verlierer|gewinner|größte|kleinste|schlechteste|beste|sole|soul|etherium|suey|dodge|peppy|silber|rohöl|öl|euro?s?|eur|gbp|pounds?|chf|franken|yen|jpy|maybe|perhaps|might|dunno|should\s+i|what\s+if|soll\s+ich|vielleicht|eventuell|überlege|ueberlege|trailing|dca|weekly|daily|monthly|morgen|später|hundred|thousand|grand|point|komma|percent|prozent|bucks|dollars?|cents?|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|zero|one|two|three|four|five|six|seven|eight|nine|ten|zwanzig|dreißig|dreissig|vierzig|fünfzig|fuenfzig|sechzig|siebzig|achtzig|neunzig|hundert|tausend|zwei|drei|vier|fünf|fuenf|sechs|sieben|acht|neun|zehn|elf|zwölf|zwoelf|hälfte|haelfte|halb|viertel|drittel|fünftel|fuenftel|achtel|zehntel|quarters?|fifths?|eighths?|tenths?|kauf\w*|verkauf\w*|schließ\w*|schliess\w*|stornier\w*|risikier\w*|riskier\w*|shorten|longen|dreh\w*|hebel|isoliert|ohne|einstand|einstieg|raus|weg|drunter|drüber|drueber|flatten|halve|dump|cut|chop|wipe|scrap|bail|perps?|coins|pull|switch|pare|clear|me|bit\s+coin|chain\s+link|polka\s+dot|uni\s+swap|card\s+an|a\s+vax|hyper\s+liquid|doge\s+coin|s\s+and\s+p|b\s+t\s+c|e\s+t\s+h|s\s+o\s+l)(?![a-zäöüß])|[€£¥]|^\s*by\s+|\ball\s+of\s+it\b|\btake\s+(?:the\s+|my\s+)?(?:stop|target)\s+off\b|,\s*limit\b/i;
+  /(?<![a-zäöüß])(?:wait|actually|sorry|meant|scratch|never\s*mind|forget|vergiss|warte|nee|nein|lieber|stattdessen|correction|korrektur|halt\s+stopp?|gar\s+nichts|lass\s+alles\s+offen|leave\s+.*\s+(?:alone|untouched|open)|yesterday|yesterdays|gestern|same\s+as|repeat|run\s+(?:it\s+)?back|red|green|losers?|winners?|underwater|under\s+water|biggest|largest|smallest|worst|best|bleeding|(?<!take-)profit|(?<!stop-)loss|book|minus|plus|buchgewinn|buchverlust|rot|rote|roten|grün|gruen|grüne|verlierer|gewinner|größte|kleinste|schlechteste|beste|sole|soul|etherium|suey|dodge|peppy|silber|rohöl|öl|euro?s?|eur|gbp|pounds?|chf|francs?|franken|yen|jpy|maybe|perhaps|might|dunno|should\s+(?:i|we)|reckon|what\s+if|soll\w*\s+ich|vielleicht|eventuell|überlege|ueberlege|dca|weekly|daily|monthly|morgen|später|hundred|thousand|grand|point|komma|percent|prozent|bucks|dollars?|cents?|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|zero|one|two|three|four|five|six|seven|eight|nine|ten|zwanzig|dreißig|dreissig|vierzig|fünfzig|fuenfzig|sechzig|siebzig|achtzig|neunzig|hundert|tausend|zwei|drei|vier|fünf|fuenf|sechs|sieben|acht|neun|zehn|elf|zwölf|zwoelf|hälfte|haelfte|halb|viertel|drittel|fünftel|fuenftel|achtel|zehntel|quarters?|fifths?|eighths?|tenths?|kauf\w*|verkauf\w*|schließ\w*|schliess\w*|stornier\w*|risikier\w*|riskier\w*|shorten|shorte|longen|longe|dreh\w*|hebel|isoliert|ohne|einstand|einstieg|raus|weg|drunter|drüber|drueber|flatten|halve|dump|cut|chop|wipe|scrap|bail|coins|pull|switch|pare|clear|(?:buy|get|put|give|sell|pull|take|close|pick|bail)\s+me|bit\s+coin|chain\s+link|polka\s+dot|uni\s+swap|card\s+an|a\s+vax|hyper\s+liquid|doge\s+coin|s\s+and\s+p|b\s+t\s+c|e\s+t\s+h|s\s+o\s+l)(?![a-zäöüß])|[€£¥]|^\s*by\s+|\ball\s+of\s+it\b|\btake\s+(?:the\s+|my\s+)?(?:stop|target)\s+off\b|,\s*limit\b/i;
 
 /** Estimate the referenced market's mark price for 100x-separated spoken price pairs ("fifty five fifty" -> 55.50 vs 5550).
  *  Uses the LAST mentioned market when multiple coins appear in rambling ("silver lags gold... long silver stop thirty nine fifty" -> Silver!). */
@@ -406,7 +406,7 @@ function saySingle(s: Mine, look: Look, all: readonly Market[], line: string, he
     // Offer concrete clickable close-share buttons when close size is vague ("close most of btc", "close some eth")
     if (
       choices.length === 0 &&
-      norm.words === 'How much exactly?' &&
+      norm.words.startsWith('How much exactly?') &&
       /\b(?:close|sell|exit|cut|trim|reduce|schließ|schliess|verkauf)\b/i.test(line)
     ) {
       const hitPos = s.pos.find((p) => {
@@ -1090,7 +1090,12 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     if (!v?.side || more || !exits || !['long', 'short'].includes(v.t.low) || !before || isName(after)) return null;
     if (!isName(before) && !WHOSE.includes(before.low)) return null;
     if (riskSaid || has.risk.length || has.lev.length) return null;
-    if (exits && (has.entry.length || has.size.length)) return null;
+    if (
+      exits &&
+      (has.size.some((x) => x.unit === '$' || x.unit === '%') ||
+        (has.size.length > 0 && !STOP.includes(first.low) && !first.means?.startsWith('target')))
+    )
+      return null;
     const mine = found.some((f) => f.ms.some((m) => posOf(s, m.id)?.dir === (v.side === 'long' ? 1 : -1)));
     return mine || STOP.includes(first.low) || first.means?.startsWith('target') ? v.side : null;
   })();
@@ -1116,7 +1121,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
       .filter((v) => v.v === 'open')
       .every((v) => {
         const prev = tk[tk.indexOf(v.t) - 1];
-        return prev && isName(prev) && !/[,;&]|\b(and|then)\b/i.test(line.slice(0, v.t.at));
+        return prev && (isName(prev) || ALL.includes(prev.low)) && !/[,;&]|\b(and|then)\b/i.test(line.slice(0, v.t.at));
       })
       ? sides[0]!
       : null;

@@ -1,5 +1,5 @@
 /**
- * Money-safety and spoken-trade tests for SAY IT (project-state#5682).
+ * Money-safety and spoken-trade tests for the on-device spoken command reader.
  *
  * Guards every zero-wrong-trade invariant (exclusions, bare-number self-corrections,
  * bilingual aborts, ASR alternative conflicts, negative/foreign-currency/vague traps,
@@ -141,7 +141,7 @@ function run(line: string, opts: { profile?: 'full' | 'empty' | 'multi_yesterday
   return say(mine(profile), look, listed, line, here, how);
 }
 
-describe('spoken trades (SAY IT · project-state#5682)', () => {
+describe('spoken trades', () => {
   describe('zero-wrong-trade safety invariants', () => {
     it('never inverts an exclusion ("leave X alone and close the rest")', () => {
       const r = run('leave ethereum alone and close the rest');
@@ -235,6 +235,7 @@ describe('spoken trades (SAY IT · project-state#5682)', () => {
         'do you reckon I should be shorting cardano here, like two hundred bucks with a three percent stop',
         'long nvidia 500 bucks stop 3%',
         'short oil 500 bucks stop 3%',
+        'same as yesterday but half, no wait, smaller than that, you pick',
       ]) {
         const r = run(line, { profile: 'empty' });
         expect(r.draft, line).toBeNull();
@@ -256,6 +257,25 @@ describe('spoken trades (SAY IT · project-state#5682)', () => {
 
       const marketDrop = run('market is down four percent today so close all my losers');
       expect(marketDrop.draft).toEqual<Draft>({ do: 'close all', only: ['SOL-PERP', 'LINK-PERP', 'HYPE-PERP'] });
+
+      const singleRedLink = run(
+        'you know what i keep staring at this chainlink position all morning and it just sits there being red and my tea got cold twice so yeah close the whole chainlink position im done with it',
+      );
+      expect(singleRedLink.draft).toEqual<Draft>({ do: 'close', market: 'LINK-PERP', share: '1', kind: 'market' });
+
+      const preambleAtPrice = run(
+        'okay so i was on the phone with my accountant right and he thinks ethereum is way overvalued at fourteen hundred so yeah fine lets short eight hundred dollars of eth stop two percent above entry and take profit at two r',
+        { profile: 'empty' },
+      );
+      expect(preambleAtPrice.draft).toEqual<Draft>({
+        do: 'open',
+        market: 'ETH-PERP',
+        side: 'short',
+        size: { in: 'quote', amount: '800' },
+        kind: 'market',
+        stop: '1499.5',
+        target: '1411.3',
+      });
     });
 
     it('never lets fractional coin quantities ("an eighth of a bitcoin") become % of free balance', () => {

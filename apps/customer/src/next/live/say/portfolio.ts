@@ -270,7 +270,7 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
     if (!w || w.length < 2 || ORDINARY_TICKERS.has(w)) return false;
     return all.some((m) => m.base.toLowerCase() === w || m.id.toLowerCase() === w || m.name?.toLowerCase() === w);
   });
-  if (namedNonExcluded && !hasFilter) return null;
+  if (namedNonExcluded) return null;
 
   let pool = s.pos.filter((p) => !exceptIds.includes(p.market));
   if (realLongs) pool = pool.filter((p) => p.dir === 1);
@@ -507,11 +507,16 @@ export function resolveHistoryTrade(
 
   const isVagueSmaller = /\b(?:smaller|less|lighter|tiny|kleiner|weniger)\b/.test(low);
   const isVagueBigger = /\b(?:bigger|larger|more|heavier|groesser|mehr)\b/.test(low);
+  const overridesScaleVaguely =
+    /\b(?:(?:smaller|bigger|larger|less|more|kleiner|groesser)\s+(?:than|als)|you\s+pick|up\s+to\s+you|no\s+wait|wait\b|sorry\b)\b/.test(
+      low,
+    );
   const hasExplicitScale =
-    !!baseSizeMatch ||
-    !!dollarSizeMatch ||
-    /\b(?:half|halb\w*|haelfte|50%|quarter|viertel|25%|third|drittel|double|twice|doppelt\w*|triple|dreifach\w*)\b/.test(low) ||
-    /\b\d+(?:\.\d+)?%\s*(?:of\s+(?:the\s+)?(?:number|size|coins|original)|size)\b/.test(low);
+    !overridesScaleVaguely &&
+    (!!baseSizeMatch ||
+      !!dollarSizeMatch ||
+      /\b(?:half|halb\w*|haelfte|50%|quarter|viertel|25%|third|drittel|double|twice|doppelt\w*|triple|dreifach\w*)\b/.test(low) ||
+      /\b\d+(?:\.\d+)?%\s*(?:of\s+(?:the\s+)?(?:number|size|coins|original)|size)\b/.test(low));
 
   if ((isVagueSmaller || isVagueBigger) && !hasExplicitScale) {
     const coin = m.base;

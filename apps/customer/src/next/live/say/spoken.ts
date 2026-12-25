@@ -240,6 +240,9 @@ const PROTECTED_DANGER_WORDS = new Set([
   'scalp',
   // Unsupported order flags & signal status words
   'post',
+  'gtc',
+  'alo',
+  'tif',
   'fok',
   'ioc',
   'hidden',
@@ -486,7 +489,6 @@ const SAFE_FUNCTION_WORDS = new Set([
   'got',
   'put',
   'putting',
-  'make',
   'making',
   'give',
   'take',
@@ -780,6 +782,12 @@ function stripSafeIdiomsAndPreamble(text: string, marketNames: ReadonlySet<strin
     .replace(/\b\d+\s*(?:hour|hr)s?\s+(?:candle|chart|bar)\b/gi, ' ')
     .replace(/\b(?:at\s+(?:like\s+)?)?\d+\s+(?:in\s+the\s+morning|o'?clock)\b/gi, ' ')
     .replace(/\b(?:my\s+|the\s+)?(?:phone|battery|laptop|akku)(?:'?s|\s+is)?\s+(?:at|on)\s+(?:like\s+|about\s+)?\d+(?:\.\d+)?%/gi, ' ')
+    .replace(
+      /\b(?:overvalued|undervalued|overpriced|underpriced|expensive|cheap|rich|trading|sitting|hovering|stuck|priced)\s+at\s+\$?\d+(?:\.\d+)?\b/gi,
+      ' ',
+    )
+    .replace(/\b(?:and\s+)?it\s+(?:just\s+)?sits?\s+there\s+being\s+(?:red|green)\b/gi, ' ')
+    .replace(/\b(?:got\s+cold|rang|called|checked|tried)\s+(?:twice|once)\b/gi, ' ')
     .replace(/\b(?:i'?ve\s+)?got\s+(?:about\s+|like\s+)?\d+\s+(?:seconds?|secs?|minutes?|mins?)\b/gi, ' ')
     .replace(/\bslept\s+\d+\s+hours?\b/gi, ' ')
     .replace(/\ba\s+day\s+or\s+2\b/gi, ' ')
@@ -1459,6 +1467,8 @@ function rewriteNaturalClauses(
 
   // 1. Natural stop-exit clauses (EN + DE) -> canonical `stop <X>`
   s = s
+    .replace(/\bstop-loss\b/gi, 'stop')
+    .replace(/\btake-profit\b/gi, 'target')
     .replace(
       /\b(?:and\s+)?(?:just\s+)?(?:get|pull|take|bail)\s*(?:me\s+)?(?:out\s+)?(?:if\s+(?:it|we)\s+|when\s+(?:it|we)\s+)?(?:drops?|falls?|dumps?|dips?|loses?|lose|goes?\s+down|goes?\s+up|rises?|pumps?|rips?|spikes?|rallies|tanks?|crashes?|sells?\s+off|reverses?|moves?)\s*(?:(?:by|uh+|um+|like)\s+)*(\$?\d+(?:\.\d+)?%?)(?:\s+against(?:\s+me)?)?/gi,
       'stop $1',
@@ -1703,8 +1713,18 @@ function rewriteNaturalClauses(
     // 8. "add 0.1 btc long" -> put `long`/`short` BEFORE size+coin so `reader.ts` never misreads it as `protect`!
     .replace(/\badd\s+(\$?\d+(?:\.\d+)?\s+[a-z0-9:-]+)\s+(long|short)\b/gi, '$2 $1')
     .replace(/\ball\s+of\s+it\b/gi, '')
-    .replace(/\b(?:with\s+)?(?:a\s+|my\s+|the\s+)?stop\s+at\s+/gi, 'stop ')
-    .replace(/(?<!-)\b(?:perps?|perpetual|futures?|spot|coins)\b/gi, '');
+    .replace(/\b(?:with\s+)?(?:a\s+|my\s+|the\s+)?stop\s+at\s+/gi, 'stop ');
+
+  // Only strip bare "perp/futures/spot/coins" modifiers when a listed market or group noun is present (preserves "close my perp" refusal!).
+  const hasAnyMarketOrGroup =
+    /\b(?:all|everything|book|positions?|longs|shorts)\b/i.test(s) ||
+    s
+      .toLowerCase()
+      .split(/[^a-z0-9:-]+/)
+      .some((w) => w.length >= 2 && lookup.exact.has(w) && !/^(?:me|not|move|s)$/.test(w));
+  if (hasAnyMarketOrGroup) {
+    s = s.replace(/(?<!-)\b(?:perps?|perpetual|futures?|spot|coins)\b/gi, '');
+  }
 
   // Put `long`/`short` BEFORE the coin when written as "<coin> long/short <size>"
   s = s.replace(/\b([a-z0-9:-]+)\s+(long|short)\s+(?=(?:für\s+|fuer\s+|for\s+)?(?:\$\d|\d+(?:\.\d+)?%|\d+x|risk\b))/gi, '$2 $1 ');
@@ -1895,14 +1915,24 @@ function scanSafetyVetoes(postCorrectionText: string, rawBeforeRewrite: string, 
   ) {
     return { kind: 'veto', field: 'size', words: 'Say an exact amount — nothing is guessed.', next: [] };
   }
-  if (
-    /\b(?:some|a\s+bit|little\s+bit|most\s+of|smaller|bigger|larger|etwas|ein\s+bisschen|bisschen|kleiner|größer|groesser|großteil|meiste)\b/i.test(
+  const vagueMatch =
+    /\b(some|a\s+bit|little\s+bit|most(?:\s+of)?|smaller|bigger|larger|etwas|ein\s+bisschen|bisschen|kleiner|größer|groesser|großteil|meiste)\b/i.exec(
       low,
-    ) &&
+    );
+  const isHistoryRelSize =
+    !!vagueMatch &&
+    /^(?:smaller|bigger|larger|kleiner|größer|groesser)$/i.test(vagueMatch[1]!) &&
+    /\b(?:yesterday|yesterdays|gestern)\b/i.test(low);
+  if (
+    vagueMatch &&
+    !isHistoryRelSize &&
     !/\$\d+|\b\d+(?:\.\d+)?\s*(?:%|btc|eth|sol|link|avax|hype|sui|xrp|doge|ada|aave|near|uni|dot|pepe|nvda|gold|silver)\b/i.test(low) &&
-    !/\b(?:making\s+(?:me\s+)?the\s+most|bleeding\s+the\s+most|losing\s+the\s+most|hurting\s+(?:the\s+)?most)\b/i.test(low)
+    !/\b(?:making\s+(?:me\s+)?the\s+most|bleeding\s+the\s+most|losing\s+(?:me\s+)?the\s+most|hurting\s+(?:me\s+)?(?:the\s+)?most)\b/i.test(
+      low,
+    )
   ) {
-    return { kind: 'veto', field: 'size', words: 'How much exactly?', next: [] };
+    const word = vagueMatch[1]!.replace(/\s+of$/i, '');
+    return { kind: 'veto', field: 'size', words: `How much exactly? “${word}” isn’t an exact amount.`, next: [] };
   }
 
   // 8. "close my sole [remaining/open/...] position"
@@ -1960,10 +1990,9 @@ function compileCanonical(
   const isSpokenProse =
     hasExplicitVerb &&
     hasResolvedMarketOrAll &&
-    (rawTokens.length >= 6 ||
-      /\b(?:i|im|i'm|ive|i've|we|you|my|me|uh|um|hey|so|yeah|okay|ok|please|bitte|mal|ich|mir|mein\w*|kannst|will|bin|auf|bei|von|für|fuer|mit|und)\b/i.test(
-        originalRaw,
-      ));
+    /\b(?:i|im|i'm|ive|i've|we|you|my|me|uh|um|hey|so|yeah|okay|ok|please|bucks|dollars?|percent|prozent|worth|right|now|quick|quickly|just|let'?s|lets|gotta|wanna|gonna|here|there|actually|really|basically|honestly|literally|totally|completely|straight|directly|already|still|need|want|give|put|grab|scoop|pick|pack|bitte|mal|ich|mir|mein\w*|kannst|will|bin|auf|bei|von|für|fuer|mit|und|mach\w*|geh\w*|nimm|stell\w*|zieh\w*|kauf\w*|verkauf\w*|schließ\w*|schliess\w*|stornier\w*|dreh\w*|halt|eben|einfach|direkt|sofort|komplett|ganz|noch|wieder|einmal|gerade|kurz)\b/i.test(
+      originalRaw,
+    );
 
   const out: string[] = [];
   for (let i = 0; i < rawTokens.length; i++) {
@@ -2036,8 +2065,13 @@ function compileCanonical(
       continue;
     }
 
-    // 4. Preserve "at" right before a limit price number!
-    if (low === 'at' && /^\$?\d/.test(rawTokens[i + 1] ?? '') && !out.some((x) => /^(?:limit|at|stop|target|sl|tp)$/i.test(x))) {
+    // 4. Preserve "at" right before a limit price number ONLY after a trade verb/keyword has appeared!
+    if (
+      low === 'at' &&
+      /^\$?\d/.test(rawTokens[i + 1] ?? '') &&
+      out.some((x) => /^(?:long|short|buy|sell|bid|close|limit|stop|target|sl|tp)$/i.test(x)) &&
+      !out.some((x) => /^(?:limit|at|stop|target|sl|tp)$/i.test(x))
+    ) {
       out.push('at');
       continue;
     }

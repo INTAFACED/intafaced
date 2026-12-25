@@ -7,8 +7,7 @@ import { ONE, type Look, type Mine } from './seen';
 
 type Held = Pick<Position, 'market' | 'side' | 'size' | 'entry' | 'leverage' | 'marginMode' | 'margin'> & {
   readonly profit?: Position['profit'];
-  readonly [(role in 'stop') | 'target']: Pick<Exit, 'trigger'> | null;
-};
+} & { readonly [role in 'stop' | 'target']: Pick<Exit, 'trigger'> | null };
 type Closed = Pick<Trade, 'market' | 'side' | 'size' | 'entry' | 'openedAt' | 'closedAt' | 'said'>;
 /** What a line is read against: the contract's own answers, and of each only what the reader needs. */
 export interface SayDeps {

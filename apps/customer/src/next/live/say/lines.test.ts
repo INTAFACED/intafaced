@@ -163,7 +163,7 @@ describe('must not act on a misreading', () => {
     },
     { lastRisk: true },
   );
-  // Partial multi-position close-all is supported through single-review share (project-state#5682, PR #18648).
+  // Partial multi-position close-all is supported through the single-review share option.
   reads('close half of everything', { do: 'close all', share: '0.5' });
   refuses('close everything except banana', /banana/i);
   refuses('close everything except btc and banana', /banana/i);
@@ -908,7 +908,7 @@ describe('is right, and has to stay right', () => {
     stop: '44100',
     target: 'none',
   });
-  // Risk-sizing requires a stop (matching orders/rules.ts next.risk_needs_stop, project-state#5682).
+  // Risk-sizing requires a stop (matching orders/rules.ts next.risk_needs_stop).
   refuses('long btc no stop risk 200', /risk|stop/i);
   reads('long btc 500 stop none', {
     do: 'open',
@@ -946,7 +946,7 @@ describe('is right, and has to stay right', () => {
     stop: '44200',
     target: '46747',
   });
-  // Spoken bilingual number words are supported (project-state#5682).
+  // Spoken bilingual number words are compiled into exact decimal amounts.
   reads('long btc risk two hundred stop 44100', {
     do: 'open',
     market: 'BTC-PERP',
