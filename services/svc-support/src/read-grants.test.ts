@@ -3,6 +3,7 @@ import { MemoryReadGrantBook, ReadGrants } from './read-grants.js';
 import { MemorySupportStore } from './store.js';
 import { SupportService } from './support-service.js';
 import { MemoryLinkBook, TicketLinks } from './ticket-links.js';
+import { WithdrawalFreezes } from './withdrawal-freeze.js';
 
 const ANN = '11111111-1111-4111-8111-111111111111';
 const BEN = '22222222-2222-4222-8222-222222222222';
@@ -92,5 +93,66 @@ describe('support reads a customer’s money only with that customer’s leave',
     expect(await reads.read(DESK, anns, 'destination')).toMatchObject({
       withdrawals: [{ withdrawalId: 'wd-ann-1', destination: { ref: 'TEST-wd-ann-1' } }],
     });
+  });
+});
+
+// Catches: a customer reading what staff wrote about them, a card number or a recovery phrase stored because one of the ways to write stopped asking, and
+// a freeze recorded for a closed request; only an old walk of the console held these, and the finder's own test never writes a comment.
+describe('what is written on a request', () => {
+  const PHRASE = 'abandon ability able about above absent absorb abstract absurd abuse access accident';
+  async function request() {
+    const support = new SupportService(new MemorySupportStore());
+    const { id: ticketId } = await support.createTicket({ userId: ANN, category: 'account', subject: 'TEST help', body: 'TEST please' });
+    return { support, ticketId };
+  }
+
+  it('a note for staff only is read by staff and never by the customer', async () => {
+    const { support, ticketId } = await request();
+    await support.addInternalNote({ userId: DESK, ticketId, body: 'TEST she called twice', clientRequestId: 'note-1' });
+    await support.comment({ userId: DESK, ticketId, body: 'TEST we are on it', asOperator: true });
+    const read = async (who: { userId: string; asOperator?: boolean }) =>
+      (await support.listComments({ ...who, ticketId, limit: 50 })).map((one) => one.body);
+    const staff = await read({ userId: DESK, asOperator: true });
+    expect(staff).toContain('TEST she called twice');
+    expect(staff).toContain('TEST we are on it');
+    const hers = await read({ userId: ANN });
+    expect(hers).toContain('TEST we are on it');
+    expect(hers).not.toContain('TEST she called twice');
+    expect(await read({ userId: ANN, asOperator: true })).toEqual(hers);
+  });
+
+  it.each(['TEST my card is 4111 1111 1111 1111', `TEST ${PHRASE}`])('refuses and stores nothing of: %s', async (body) => {
+    const { support, ticketId } = await request();
+    const all = () => support.listComments({ userId: DESK, ticketId, asOperator: true, limit: 50 });
+    const before = await all();
+    for (const write of [
+      () => support.comment({ userId: ANN, ticketId, body }),
+      () => support.comment({ userId: DESK, ticketId, body, asOperator: true }),
+      () => support.addInternalNote({ userId: DESK, ticketId, body, clientRequestId: 'note-2' }),
+    ])
+      await expect(write()).rejects.toMatchObject({ code: 'support.comment_secret_refused' });
+    expect(await all()).toEqual(before);
+  });
+
+  it('a withdrawal freeze is asked for the customer the request belongs to, and a closed request asks for none', async () => {
+    const { support, ticketId } = await request();
+    const asked: string[] = [];
+    const freezes = new WithdrawalFreezes(support, {
+      freeze: async (input) => {
+        asked.push(input.userId);
+        return {
+          recordedBy: 'svc-identity',
+          lock: { userId: input.userId, locked: true, lockedAt: null, setBy: 'support', unlockRequestedAt: null, unlocksAt: null },
+          changed: true,
+          auditId: BEN,
+          recordedAt: '2026-12-25T00:00:00.000Z',
+        };
+      },
+      records: async () => null,
+    });
+    expect(await freezes.request(DESK, { ticketId, reason: 'TEST taken over' })).toMatchObject({ lock: { userId: ANN, locked: true } });
+    await support.setStatus({ operatorId: DESK, ticketId, status: 'closed' });
+    await expect(freezes.request(DESK, { ticketId, reason: 'TEST again' })).rejects.toMatchObject({ code: 'support.ticket_closed' });
+    expect(asked).toEqual([ANN]);
   });
 });
