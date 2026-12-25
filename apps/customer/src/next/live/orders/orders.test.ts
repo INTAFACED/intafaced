@@ -20,6 +20,8 @@ interface Intent {
   clientOrderKey: string;
   actionKey?: string;
   trigger?: { price: string; source: string; role: string } | null;
+  leverageBps?: number;
+  marginMode?: 'cross' | 'isolated';
   orders: [Intent, ...Intent[]];
 }
 type Turn = (lock: { name: string } | null) => Promise<unknown>;
@@ -42,6 +44,8 @@ function world() {
     apart: false,
     /** How the market is set for the next trade in it. */
     set: { leverageBps: 50_000, marginMode: 'cross' as 'cross' | 'isolated' },
+    /** The exchange takes a change of it and never shows it. */
+    setSlow: false,
     /** The margins the market takes. */
     modes: ['cross', 'isolated'],
     margin: '100',
@@ -95,6 +99,11 @@ function world() {
   const apply = (key: string) => {
     const row = prepared.get(key)!;
     row.accepted = true;
+    if (row.intent.kind === 'update_leverage') {
+      const { leverageBps, marginMode } = row.intent;
+      if (!state.setSlow) state.set = { leverageBps: leverageBps!, marginMode: marginMode! };
+      return;
+    }
     const [entry, ...exits] = legsOf(row.intent);
     held.set(key, { id: key, intent: entry, stop: state.stopRefused ? null : (exits[0]?.trigger?.price ?? null) });
     if (entry.reduceOnly && state.slow > 0) state.closed = state.position;
@@ -1285,6 +1294,60 @@ describe('the margin an order names', () => {
     w.state.set = { leverageBps: 50_000, marginMode: 'isolated' };
     expect(await tab.send(made)).toMatchObject({ result: 'refused', code: 'next.account_changed' });
     expect(w.state.submits).toBe(0);
+  });
+
+  // Catches: a leverage that nobody named and that another device changed, or one that can't be read, passing as if it still stood there.
+  it('holds an order that names none to what stood there at its review', async () => {
+    const w = world();
+    const tab = w.tab();
+    const made = await reviewed(tab);
+    w.state.set = { leverageBps: 200_000, marginMode: 'cross' };
+    expect(await tab.send(made)).toMatchObject({ result: 'refused', code: 'next.account_changed' });
+    expect(w.state.submits).toBe(0);
+  });
+  it.each([buy(), buy({ leverage: '3', marginMode: 'isolated' })])(
+    'never takes a setting that is not there for one that still stands',
+    async (draft) => {
+      const w = world();
+      const tab = w.tab();
+      const made = await reviewed(tab, draft);
+      w.venue.leverage.mockResolvedValue(ok({ venueId: 'sim', value: null, asOf: new Date().toISOString() }) as never);
+      expect(await tab.send(made)).toMatchObject({ result: 'refused', code: 'next.leverage_unread' });
+      expect(w.state.submits).toBe(0);
+    },
+  );
+
+  // Catches: an order that goes out on the old margin, because the exchange said yes to the change and it doesn't stand there.
+  it('sends the order only once the exchange itself shows the new setting', async () => {
+    const w = world();
+    const tab = w.tab();
+    const made = await reviewed(tab, buy({ leverage: '3', marginMode: 'isolated' }));
+    w.state.setSlow = true;
+    const sent = tab.send(made);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await sent).toMatchObject({
+      result: 'refused',
+      code: 'next.leverage_unsure',
+      words: expect.stringContaining("We can't see yet that ETH is set to 3x, isolated margin. Your order has not been sent."),
+    });
+    expect(w.venue.prepare.mock.calls.map(([asked]) => asked.intent.kind)).toEqual(['update_leverage']);
+    expect(w.state.position).toBeNull();
+  });
+
+  // Catches: an add that goes out under a liquidation price that money put in or taken out has moved since. A close never waits for that.
+  it('reviews an add again when the money behind an isolated position changed, and still closes it', async () => {
+    const w = world();
+    w.state.apart = true;
+    w.state.set = { leverageBps: 50_000, marginMode: 'isolated' };
+    w.state.position = { side: 'long', size: '1' };
+    w.state.aside = '1000';
+    const tab = w.tab();
+    const add = await reviewed(tab, buy({ leverage: '5', marginMode: 'isolated' }));
+    const close = await reviewed(tab, { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' });
+    w.state.margin = '100.000001';
+    expect(await tab.send(add)).toMatchObject({ result: 'refused', code: 'next.account_changed' });
+    expect(w.state.submits).toBe(0);
+    expect(await tab.send(close)).toMatchObject({ result: 'accepted' });
   });
 
   it('is refused while a position with the other one is open, and taken with its own', async () => {

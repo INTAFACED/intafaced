@@ -10,6 +10,7 @@ import { toldOf } from './told';
 import { Lists } from './parts/Lists';
 import { Switch } from './look';
 import { TicketLink, useLink } from './Link';
+import { useAcceptedMargins } from './margins';
 import {
   useCallback,
   useEffect,
@@ -505,6 +506,7 @@ function WorkspaceApp({
     instruct(intent);
   }, []);
   const [accepted, setAccepted] = useState<Draft | null>(null);
+  useAcceptedMargins(accepted);
   const go = useCallback(
     (page: Page, market?: string, part?: string) => {
       show(null);

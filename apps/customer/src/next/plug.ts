@@ -1092,8 +1092,8 @@ export interface Plug {
   /** A read used by a preview has finished. Ask again for this draft, since the answer can be for any market. */
   readonly previewChanges?: Live<number>;
   /**
-   * The leverage and the margin a new trade in this market would use if its draft names none. Optional: without it a screen starts from cross,
-   * or from isolated where the market has only that (`Market.isolatedOnly`).
+   * The leverage and the margin a new trade in this market would use if its draft names none. Optional: without it, and while it
+   * loads or can't be read, a screen names no margin (`Market.isolatedOnly` says it for a market that has only its own).
    */
   setting?(market: MarketId): Live<Setting>;
   /**

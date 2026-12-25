@@ -296,8 +296,7 @@ function OrderTicket({ m }: { m: Market }) {
       t.reduceTo(false);
       t.sideChange(example.side);
       t.kindTo('market');
-      t.levTo(example.leverage);
-      t.modeTo(null);
+      t.pick({ leverage: example.leverage, marginMode: null });
       t.unitTo(example.unit);
       t.sizeTo(example.amount);
       t.protectTo(true);

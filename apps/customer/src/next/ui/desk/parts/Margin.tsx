@@ -26,7 +26,7 @@ export function Margin({ m, t }: { m: Market; t: Plan }) {
       disabled={most === null}
       face={
         <>
-          <span id={now}>{NAMES[t.mode] + ' · ' + (most === null && !t.pos ? 'Unknown' : t.lev + '×')}</span>
+          <span id={now}>{(t.mode ? NAMES[t.mode] + ' · ' : 'Leverage ') + (most === null && !t.pos ? 'Unknown' : t.lev + '×')}</span>
           <Icon name="down" size={9} />
         </>
       }
@@ -44,21 +44,24 @@ function Choices({ m, t, most, close }: { m: Market; t: Plan; most: number; clos
   const { review } = useShell(),
     why = useId();
   const { pos, setting } = t;
-  // What stands in the field, also while it is no leverage yet: "1" on its way to "12".
+  // What stands in the field until it is left: "4" may be on its way to "40", and 40 to a slip of the hand. Only then does the order get it.
   const [typed, type] = useState<string | null>(null);
   const shown = typed ?? t.lev,
     fits = (v: Dec) => /^[1-9]\d{0,3}$/.test(v) && Number(v) <= most,
     good = fits(shown);
   const stands = pos ? { leverage: pos.leverage, marginMode: pos.marginMode } : setting;
-  const changed = !stands || stands.leverage !== shown || stands.marginMode !== t.mode;
-  const pick = (v: string) => {
-    type(v);
-    if (!pos && fits(v)) t.levTo(v);
+  // Without a margin that was read or picked, nothing says what would be set.
+  const changed = t.mode !== null && (!stands || stands.leverage !== shown || stands.marginMode !== t.mode);
+  const take = (v: Dec) => {
+    if (pos) return type(v);
+    type(null);
+    if (v !== t.lev) t.pick({ leverage: v });
   };
   const barred = (mode: Mode) => (m.isolatedOnly ? mode === 'cross' : !!pos && mode !== pos.marginMode);
   const note = m.isolatedOnly ? m.base + ' takes isolated margin only' : pos ? 'Close position to switch mode' : null;
   const ask = () => {
-    if (!good || !changed) return;
+    if (!good || !changed || !t.mode) return;
+    take(shown);
     close();
     review({ do: 'leverage', market: m.id, leverage: shown, marginMode: t.mode });
   };
@@ -68,8 +71,10 @@ function Choices({ m, t, most, close }: { m: Market; t: Plan; most: number; clos
       onKeyDown={(e) => {
         if (e.key !== 'Enter' || e.nativeEvent.isComposing || !(e.target instanceof HTMLInputElement)) return;
         e.preventDefault();
-        if (pos) ask();
-        else if (good) close();
+        if (!good) return;
+        if (pos && changed) return ask();
+        take(shown);
+        close();
       }}
     >
       <div className="tabs segment" role="group" aria-label="Margin mode">
@@ -79,11 +84,11 @@ function Choices({ m, t, most, close }: { m: Market; t: Plan; most: number; clos
             key={mode}
             aria-pressed={t.mode === mode}
             aria-describedby={barred(mode) ? why : undefined}
-            data-start={t.mode === mode ? '' : undefined}
+            data-start={(t.mode ?? 'cross') === mode ? '' : undefined}
             className={t.mode === mode ? 'active' : ''}
             disabled={barred(mode)}
             onClick={() => {
-              if (!pos) t.modeTo(mode);
+              if (!pos) t.pick({ marginMode: mode });
             }}
           >
             {NAMES[mode]}
@@ -102,7 +107,7 @@ function Choices({ m, t, most, close }: { m: Market; t: Plan; most: number; clos
             key={n}
             aria-pressed={shown === String(n)}
             className={shown === String(n) ? 'active' : ''}
-            onClick={() => pick(String(n))}
+            onClick={() => take(String(n))}
           >
             {n}×
           </button>
@@ -111,17 +116,27 @@ function Choices({ m, t, most, close }: { m: Market; t: Plan; most: number; clos
       <Field
         label="Leverage"
         value={shown}
-        change={pick}
+        change={type}
         range={['1', String(most)]}
         unit={'max ' + most + '×'}
         hint="Drag the label or use ↑ ↓"
         finish={() => {
-          if (!good) type(null);
+          if (typed === null) return;
+          if (good) take(typed);
+          else type(null);
         }}
       />
       <div className="marginFoot">
         <small role="status">
-          {!good ? 'Whole number, 1 to ' + most : !changed ? 'Set in ' + m.base : pos ? '' : 'Goes with your order'}
+          {!good
+            ? 'Whole number, 1 to ' + most
+            : !t.mode
+              ? 'Choose cross or isolated'
+              : !changed
+                ? 'Set in ' + m.base
+                : pos
+                  ? ''
+                  : 'Goes with your order'}
         </small>
         <button type="button" disabled={!good || !changed} onClick={ask}>
           {pos ? 'Review leverage' : 'Apply now'}

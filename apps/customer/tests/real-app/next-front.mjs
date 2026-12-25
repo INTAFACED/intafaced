@@ -306,7 +306,7 @@ export async function ticketLeverage(page, leverage) {
   await panel.getByRole('textbox', { name: 'Leverage', exact: true }).fill(String(leverage));
   await page.keyboard.press('Enter');
   await expect(panel).toBeHidden();
-  await expect(marginFace(page)).toContainText(`· ${leverage}×`);
+  await expect(marginFace(page)).toHaveText(new RegExp(`(· |Leverage )${leverage}×$`));
 }
 /** The fee the ticket says this trade costs, or null while it doesn't say. */
 export const feeShown = (page) => amountIn(fact(ticket(page), /fee/i).locator('data'));
