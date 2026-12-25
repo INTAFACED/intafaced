@@ -221,7 +221,7 @@ export function Lead({
     lost = days.reduce((n, d) => n + d.lost, 0),
     busy = days.filter((d) => Number(d.booked)).length,
     ended = useMemo(() => [...trades.values()].flat(), [trades]),
-    ever = !!useKnown(everyTrade(plug))?.length,
+    never = useKnown(everyTrade(plug))?.length === 0,
     parts = !!sums && closedParts(sums),
     [whole, cents] = (sums ? cash(sums.earned, true) : gap).split('.'),
     digits = sums ? sumDigits([sums.closed, sums.funding, sums.fees], sums.earned) : 2;
@@ -247,7 +247,7 @@ export function Lead({
         <Outcomes
           of={ended}
           day={days.length === 1 ? days[0]!.at : null}
-          none={`${noneEnded({ parts, untold: !!left.length, when: ever ? 'in these weeks' : 'yet' })}.`}
+          none={`${noneEnded({ parts, untold: !!left.length, when: never ? 'yet' : 'in these weeks' })}.`}
         />
       )}
       <div className="a-facts">

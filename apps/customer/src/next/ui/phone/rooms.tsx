@@ -689,7 +689,7 @@ export function ActivityRoom(): JSX.Element {
         : noneEnded({
             parts: seen.some(closedParts),
             untold: !!untold?.some((x) => x.at >= from && (!one || new Date(x.at).toDateString() === new Date(one.at).toDateString())),
-            when: one ? 'that day' : 'yet',
+            when: one ? 'that day' : trades?.length === 0 ? 'yet' : 'in 30 days',
           });
   return (
     <div className="activity">

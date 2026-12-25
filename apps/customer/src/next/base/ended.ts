@@ -6,7 +6,7 @@ import type { Day } from '../plug/money.ts';
 export const closedParts = (of: Pick<Day, 'closed' | 'sold'>): boolean => !isZero(sub(of.closed, of.sold ?? '0'));
 /**
  * `parts`: something was closed, so what stands beside these words isn't nothing. `untold`: the exchange no longer lists every trade that ended, so
- * nobody can say that none did.
+ * nobody can say that none did. `when`: "yet" only where the list of ended trades has been read and is empty.
  */
 export function noneEnded({
   parts,
@@ -15,7 +15,7 @@ export function noneEnded({
 }: {
   parts: boolean;
   untold: boolean;
-  when: 'yet' | 'that day' | 'in these weeks';
+  when: 'yet' | 'that day' | 'in these weeks' | 'in 30 days';
 }): string {
   if (untold) return 'The exchange no longer lists every trade';
   const full = parts ? ' in full' : '';
