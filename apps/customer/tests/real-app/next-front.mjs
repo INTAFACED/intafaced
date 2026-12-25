@@ -85,7 +85,7 @@ export async function openWallet(page, how = 'click') {
 }
 
 /** Room for a whole step: it opens the desk, looks at the money and comes back. The heaviest one spent 7,900 of the TEST venue's 20,000. */
-const STEP_WEIGHT = 10_000;
+export const STEP_WEIGHT = 10_000;
 const ticket = (page) => page.getByRole('form', { name: /^Order for / });
 const reviewButton = (page) => ticket(page).locator('button[type="submit"]');
 /**
