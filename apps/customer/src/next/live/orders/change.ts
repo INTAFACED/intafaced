@@ -58,6 +58,7 @@ export function planChange(draft: Change, f: Facts): Planned {
   if (order.trigger && isExit(order)) return moveExit(draft, order, f);
   if (order.trigger) return no('next.not_here', 'This order waits for its price. Cancel it and place it again with the price you want.');
   if (order.type !== 'limit') return no('next.not_here', 'Only a limit order can be changed.');
+  if (order.fillUnverified) return no('next.old_order_unsure', 'How much of this order filled is still unknown. You can still cancel it.');
   const [filled, total] = [dec(order.filled) ?? ZERO, dec(order.amount) ?? ZERO];
   const price = draft.price ?? order.price;
   const size = draft.size === undefined ? total : (dec(draft.size) ?? ZERO);
@@ -160,6 +161,7 @@ export function planChange(draft: Change, f: Facts): Planned {
       again: (now) => {
         const there = orderIn(now, id);
         if (!there) return GONE;
+        if (there.fillUnverified) return CHANGED;
         if (compare(dec(there.filled) ?? ZERO, filled) !== 0)
           return { refused: 'next.account_changed', words: 'Part of it has filled since your review. Nothing was sent. Review it again.' };
         const moved = compare(dec(there.price) ?? ZERO, dec(order.price)!) !== 0 || compare(dec(there.amount) ?? ZERO, total) !== 0;

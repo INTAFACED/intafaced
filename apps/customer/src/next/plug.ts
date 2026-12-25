@@ -199,7 +199,7 @@ export interface Fired {
   /** Where it stood. Null: several fired, at different prices. */
   trigger: Dec | null;
   /** What it closed so far and what it still tries to close, in base. */
-  done: Dec;
+  done: Dec | null;
   left: Dec;
 }
 export interface Position {
@@ -249,7 +249,8 @@ export interface Order {
   side: 'buy' | 'sell';
   kind: 'limit' | 'market' | 'stop' | 'target';
   size: Dec;
-  filled: Dec;
+  /** A closing order can be reduced without trading. Until its trades are known, only the rest is certain. */
+  filled: Dec | { remaining: Dec };
   price: Dec | null;
   trigger: Dec | null;
   closesOnly: boolean;

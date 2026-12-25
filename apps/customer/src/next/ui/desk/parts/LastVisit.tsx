@@ -86,7 +86,7 @@ function OrderThen({ row: r }: { row: Order }) {
       </td>
       <td>{price(r.trigger ?? r.price, m)}</td>
       <td>{units(r.size)}</td>
-      <td>{units(r.filled)}</td>
+      <td>{typeof r.filled === 'string' ? units(r.filled) : 'Unknown'}</td>
       <td>{r.closesOnly ? 'Yes' : 'No'}</td>
       <td>{r.undated ? 'Unknown' : clock(r.at)}</td>
     </tr>

@@ -471,7 +471,7 @@ function orderOf(one: VenueOrder, at: number): Order {
     side: one.side,
     kind: one.trigger ? (role ?? 'stop') : market ? 'market' : 'limit',
     size: one.amount,
-    filled: one.filled,
+    filled: one.fillUnverified ? { remaining: one.remaining } : one.filled,
     price: market ? null : one.price,
     trigger: one.trigger?.price ?? null,
     closesOnly: one.reduceOnly,

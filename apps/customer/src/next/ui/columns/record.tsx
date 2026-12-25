@@ -182,7 +182,7 @@ export function GuardedNow({
       {fired ? (
         <>
           <One name={`${did[0]!.toUpperCase()}${did.slice(1)} so far`}>
-            {isZero(fired.done) ? `nothing yet, by ${from}` : `${size(fired.done)}, by ${from}`}
+            {fired.done === null ? 'Not known' : isZero(fired.done) ? `nothing yet, by ${from}` : `${size(fired.done)}, by ${from}`}
           </One>
           <One name={`Still ${goes}`}>
             <span className="warn">{size(fired.left)}, at whatever price it gets</span>

@@ -70,7 +70,7 @@ export function firedOf(position: Pick<VenuePosition, 'symbol' | 'side' | 'size'
   const prices = new Set(all.map((o) => str(dec(o.trigger!.price) ?? ZERO)));
   return {
     trigger: prices.size === 1 ? [...prices][0]! : null,
-    done: str(sum((o) => dec(o.filled) ?? ZERO)),
+    done: all.some((o) => o.fillUnverified) ? null : str(sum((o) => dec(o.filled) ?? ZERO)),
     left: str(asks < size ? asks : size),
   };
 }

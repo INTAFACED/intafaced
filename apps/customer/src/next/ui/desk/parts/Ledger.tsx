@@ -193,7 +193,7 @@ const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Ord
   const { market, go, popup, review } = useShell(),
     m = useMarket(r.market),
     watching = usePlug().mode === 'watching';
-  const partial = cmp(r.filled, '0') > 0 && cmp(r.filled, r.size) < 0;
+  const partial = typeof r.filled === 'string' && cmp(r.filled, '0') > 0 && cmp(r.filled, r.size) < 0;
   return (
     <tr className={market === r.market ? 'selected' : ''}>
       <td>
@@ -226,7 +226,7 @@ const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Ord
         className={partial ? 'partial' : ''}
         aria-label={partial ? units(r.filled) + ' of ' + units(r.size) + ' filled' : undefined}
       >
-        {units(r.filled)}
+        {typeof r.filled === 'string' ? units(r.filled) : 'Unknown'}
         {partial && <small> / {units(r.size)}</small>}
       </td>
       <td>{r.closesOnly ? 'Yes' : 'No'}</td>

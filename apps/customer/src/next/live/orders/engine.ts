@@ -1549,7 +1549,7 @@ export function createOrders(deps: OrdersDeps) {
   async function endOf({ id, filled }: Moving, owner: string): Promise<Refusal> {
     const back = await venue().orderByClientId(owner, id);
     const order = back.ok ? back.data.value : null;
-    const more = (dec(order?.filled) ?? ZERO) > (dec(filled) ?? ZERO);
+    const more = !order?.fillUnverified && (dec(order?.filled) ?? ZERO) > (dec(filled) ?? ZERO);
     const working = order !== null && isVenueOrderWorking(order.status);
     return refusal(
       'next.no_such_order',
@@ -1715,7 +1715,7 @@ export function createOrders(deps: OrdersDeps) {
         if (look > 0) await pause();
         const back = await venue().orderByClientId(owner, replaces.id);
         const order = back.ok ? back.data.value : null;
-        if (!order) continue;
+        if (!order || order.fillUnverified) continue;
         const more = sub(dec(order.filled) ?? ZERO, dec(replaces.filled) ?? ZERO);
         if (more > ZERO) return refusal('next.filled_meanwhile', `${shown(str(more))} ${coin} of the old order filled before it was gone.`);
         if (isVenueOrderFinal(order.status) && order.status !== 'filled') return null;

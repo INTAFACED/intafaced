@@ -216,6 +216,7 @@ function movingOf(order: VenueOrder, to: string, f: Facts): Moving {
     still: (now) => {
       const there = orderIn(now, id);
       if (!there) return { refused: 'next.no_such_order', words: 'it is no longer open' };
+      if (there.fillUnverified) return { refused: 'next.old_order_unsure', words: 'how much filled is unknown, so the order stays' };
       if (compare(dec(there.filled) ?? ZERO, dec(order.filled) ?? ZERO) !== 0)
         return { refused: 'next.filled_meanwhile', words: 'part of it filled before it moved, so the rest stays' };
       const same = (['price', 'amount'] as const).every((what) => compare(dec(there[what]) ?? ZERO, dec(order[what]) ?? ZERO) === 0);

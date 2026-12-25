@@ -19,7 +19,8 @@ export function farTold(now: Dec, to: Dec, step: Dec): string | null {
 /** The highest price stands highest, also where several of them share a pixel. */
 export const highestFirst = <T extends { v: number }>(all: readonly T[]): T[] => [...all].sort((a, b) => b.v - a.v);
 /** Only this much can still fill. Details and edits keep the original size alongside what filled. */
-export const waitingSize = (o: Pick<Order, 'size' | 'filled'>): Dec => sub(o.size, o.filled);
+export const waitingSize = (o: Pick<Order, 'size' | 'filled'>): Dec =>
+  typeof o.filled === 'string' ? sub(o.size, o.filled) : o.filled.remaining;
 /** Waiting orders in the order of their prices, the highest first, as they stand on the chart. One without a price comes last. */
 export const dearestFirst = <T extends Pick<Order, 'price' | 'trigger'>>(all: readonly T[]): T[] =>
   [...all].sort((a, b) => cmp(b.price ?? b.trigger ?? '-1', a.price ?? a.trigger ?? '-1'));

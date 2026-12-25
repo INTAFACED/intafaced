@@ -85,7 +85,8 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
   }
   if (d.do === 'cancel' && d.orders !== 'all' && d.orders.length === 1) {
     const o = val(plug.orders.read())?.find((x) => x.id === d.orders[0]);
-    if (!o?.price || o.kind !== 'limit' || o.role || o.trigger || o.waitsFor || Number(o.filled)) return null;
+    if (!o?.price || o.kind !== 'limit' || o.role || o.trigger || o.waitsFor || typeof o.filled !== 'string' || Number(o.filled))
+      return null;
     return {
       words: 'cancelling the order: it is placed again',
       do: {
@@ -128,7 +129,8 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
 export function undoAfter(plug: Plug, d: Draft, out: Outcome, before: Undo | null): Pick<Did, 'undo' | 'why'> {
   const waits =
       (d.do === 'open' || (d.do === 'close' && d.kind === 'limit')) && out.result === 'accepted' && !Number(out.filled) ? out.orders : [],
-    still = (): boolean => !!val(plug.orders.read())?.some((o) => waits.includes(o.id) && !Number(o.filled));
+    still = (): boolean =>
+      !!val(plug.orders.read())?.some((o) => waits.includes(o.id) && typeof o.filled === 'string' && !Number(o.filled));
   if (waits.length)
     return {
       undo: {

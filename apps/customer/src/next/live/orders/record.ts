@@ -145,7 +145,7 @@ export function recordsOf(fills: readonly VenueFill[], listed: readonly Listed[]
   const filled = [...by].flatMap(([id, parts]) => recordOf(parts, id, wholeOf, restOf(lists.get(id))) ?? []);
   // One that the exchange calls filled, and whose fills aren't read, says nothing yet.
   const none = [...lists.values()].filter(
-    (one) => !by.has(one.order.id) && (dec(one.order.filled) ?? ZERO) === ZERO && one.state !== 'filled',
+    (one) => !by.has(one.order.id) && typeof one.order.filled === 'string' && dec(one.order.filled) === ZERO && one.state !== 'filled',
   );
   return [...filled, ...none.map(unfilled)].sort((a, b) => b.at - a.at);
 }

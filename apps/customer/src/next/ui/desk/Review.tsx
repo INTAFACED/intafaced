@@ -1,3 +1,4 @@
+import { waitingSize } from '../../base/distance.ts';
 import { coverAll, coversRest, currentPosition } from '../../base/cover.ts';
 import { useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
@@ -761,7 +762,7 @@ function Receipt({
         !o.waitsFor &&
         o.role !== 'stop' &&
         o.role !== 'target' &&
-        cmp(o.filled, o.size) < 0,
+        cmp(waitingSize(o), '0') > 0,
     );
   /** What the close did. A position that isn't in the list, or still is, may have been read before it. */
   const became = filled ? becameOf(d, out, made.record, undefined) : null;
