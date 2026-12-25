@@ -4,7 +4,10 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { localTurboOptions } from './ensure-built.mjs';
+import { fileURLToPath } from 'node:url';
+import { builtPackagesOf, localTurboOptions } from './ensure-built.mjs';
+
+const REPO = fileURLToPath(new URL('../..', import.meta.url));
 
 function runGit(cwd, ...args) {
   const r = spawnSync(
@@ -54,4 +57,25 @@ test('localTurboOptions falls back cleanly outside a git repository', (t) => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ensure-built-nogit-')));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   assert.deepEqual(localTurboOptions({ cwd: dir, env: {} }), { args: ['--concurrency=2'], env: {} });
+});
+
+test('builtPackagesOf for test excludes typecheck-only turbo deps so Vitest never triggers nested builds in CI', () => {
+  const adminDir = join(REPO, 'apps/admin');
+  const forTest = builtPackagesOf(adminDir, ['test']);
+  const forBoth = builtPackagesOf(adminDir);
+
+  assert.equal(forTest.has('@intafaced/exchange-contract'), true);
+  assert.equal(forTest.has('@intafaced/ledger-client'), true);
+  assert.equal(forTest.has('@intafaced/telemetry'), true);
+  assert.equal(forTest.has('@intafaced/venue-contracts'), true);
+
+  assert.equal(forTest.has('@intafaced/venue-hyperliquid'), false);
+  assert.equal(forTest.has('@intafaced/address-reader'), false);
+  assert.equal(forTest.has('@intafaced/market-reader'), false);
+  assert.equal(forBoth.has('@intafaced/venue-hyperliquid'), true);
+  assert.equal(forBoth.has('@intafaced/address-reader'), true);
+
+  const configDir = join(REPO, 'packages/config');
+  assert.equal(builtPackagesOf(configDir, ['test']).has('@intafaced/auth'), false);
+  assert.equal(builtPackagesOf(configDir).has('@intafaced/auth'), true);
 });
