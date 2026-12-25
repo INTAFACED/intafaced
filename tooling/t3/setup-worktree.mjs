@@ -85,6 +85,24 @@ export function ensureHooksPath(cwd, runSync = spawnSync) {
   return true;
 }
 
+const GIT_WORKTREE_PERF_SETTINGS = [
+  ['core.untrackedCache', 'true'],
+  ['feature.manyFiles', 'true'],
+];
+
+/** Enables Git worktree performance settings once when unset, preserving explicit values and avoiding `.git/config.lock` contention. */
+export function ensureGitWorktreePerf(cwd, runSync = spawnSync) {
+  const applied = [];
+  for (const [key, value] of GIT_WORKTREE_PERF_SETTINGS) {
+    const current = runSync('git', ['config', '--get', key], { cwd, stdio: 'ignore' });
+    if (current.error || (current.status !== 0 && current.status !== 1)) return applied;
+    if (current.status === 0) continue;
+    const write = runSync('git', ['config', key, value], { cwd, stdio: 'ignore' });
+    if (write.status === 0) applied.push(key);
+  }
+  return applied;
+}
+
 async function main() {
   const worktree = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
   const dir = join(worktree, 'node_modules', '.t3-setup');
@@ -146,6 +164,7 @@ async function main() {
 
   // Because pnpm runs with --ignore-scripts, apply the root prepare hook's core.hooksPath once if unset.
   ensureHooksPath(worktree);
+  ensureGitWorktreePerf(worktree);
 
   if (!pinnedRustToolchainInstalled(worktree)) {
     const rustup = spawnSync('rustup', ['toolchain', 'install'], { cwd: worktree, stdio: ['ignore', 'inherit', 'inherit'] });
