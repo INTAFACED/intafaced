@@ -5,7 +5,10 @@ import type { Activity } from '../../../plug/money';
 import type { Away } from '../../../plug/markets';
 import { age } from '../../../base/format';
 import { isZero } from '../../../base/dec';
+import { urgencyOf } from '../../../base/one-line';
+import type { Line } from '../../../plug/lines';
 import { base, cash, price, tone, useFeed, usePlug, useShell, useStored, val } from '../core';
+import { runDeskLinePress, useDeskOneLine } from '../one-line';
 import { useBench, useDesk } from '../boxes/Boxes';
 import { groups } from '../boxes/layout';
 import { coverage } from '../protection';
@@ -61,6 +64,7 @@ export function AfterLine({ kind, head }: { kind: string; head?: boolean }) {
     gap = val(useFeed(m.gap)),
     bare = useBare(),
     ready = useReady(),
+    oneLine = useDeskOneLine('positions'),
     { store } = useBench(),
     { desk } = useDesk();
   const all = groups(desk.tree),
@@ -76,10 +80,29 @@ export function AfterLine({ kind, head }: { kind: string; head?: boolean }) {
   );
   if (p.mode === 'watching' || !place || of(place.on) !== kind) return null;
   const away = gap?.to ? <WhileAway key={gap.to} from={gap.from} to={gap.to} open={open} head={head} /> : null;
-  if (head) return away;
+  if (head) return oneLine ? null : away;
   if (bare) return <NoStop {...bare} />;
+  if (oneLine && (urgencyOf(oneLine) === 'forced' || urgencyOf(oneLine) === 'unprotected')) return <OneLineAfter line={oneLine} />;
   if (ready.first) return <Ready key={ready.first.id} wait={ready.first} more={ready.more} />;
+  if (oneLine) return <OneLineAfter line={oneLine} />;
   return away && !IN_HEAD.includes(kind) ? away : <LastTrade open={open} />;
+}
+function OneLineAfter({ line }: { line: Line }) {
+  const p = usePlug();
+  const shell = useShell();
+  const positions = val(useFeed(p.positions));
+  const tier = urgencyOf(line);
+  const urgent = tier === 'forced' || tier === 'unprotected';
+  return (
+    <Strip label={line.words} done={tier === 'forced' ? undefined : () => p.lines?.ignore(line)}>
+      <b className={urgent ? 'warn' : ''}>{line.words}</b>
+      {line.button && (
+        <button type="button" onClick={() => runDeskLinePress(line, p, shell, positions)}>
+          {line.button}
+        </button>
+      )}
+    </Strip>
+  );
 }
 /** The stop that was asked for and isn't there: it stays over everything else until it stands or somebody says to leave it so. */
 function useBare() {

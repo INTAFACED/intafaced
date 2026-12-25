@@ -14,6 +14,7 @@ import { Exposure } from './Exposure';
 import { AtLevels, Profile } from './Levels';
 import { DepthCost } from './DepthCost';
 import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { TicketOneLine, useDeskOneLine } from '../one-line';
 import type { Bill, Live, Market } from '../../../plug';
 import { cmp, div, mul, round, toPixel } from '../../../base/dec';
 import { waitingSize } from '../../../base/distance';
@@ -352,6 +353,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
   useFeed(hasBills && t.p.money?.places ? t.p.money.places : NO_PLACES);
   useFeed(hasBills && t.p.money?.gaps ? t.p.money.gaps : NO_PLACES);
   const hidden = useSyncExternalStore(veil.watch, veil.on);
+  const deskLine = useDeskOneLine('ticket', selected ? null : t.draft, selected ? null : v);
   const sums = shownOpenSums(v);
   const sizingPx =
     t.draft?.do === 'open' && t.draft.kind === 'limit'
@@ -466,7 +468,8 @@ function OrderTicket({ m, orderLine }: TicketProps) {
   }, [limit, m.id, t]);
   // It stands where the review stands otherwise: a press meant for the review never starts it (#17797).
   const emptySize = t.sizeText === '' && t.issue === 'Enter a size above zero';
-  const line = !t.next && !t.warning && (!t.issue || emptySize) ? orderLine : null;
+  const resolvedOrderLine = orderLine ?? (deskLine ? <TicketOneLine line={deskLine} /> : null);
+  const line = !t.next && !t.warning && (!t.issue || emptySize) ? resolvedOrderLine : null;
   const go = useMeant(t.next?.words ?? '', false, () => void t.next?.start());
   return (
     <section className="panel ticket" data-market={m.id}>
@@ -889,11 +892,15 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             className={
               !t.next && ((!emptySize && t.issue) || t.warning)
                 ? 'warn'
-                : !t.next && !t.issue && !t.warning && !line && impactNotice
-                  ? impactNotice.warn
-                    ? 'draftImpact'
-                    : 'draftImpact unknown'
-                  : ''
+                : line != null
+                  ? deskLine?.unread && orderLine == null
+                    ? 'draftImpact unknown'
+                    : 'draftImpact'
+                  : !t.next && !t.issue && !t.warning && impactNotice
+                    ? impactNotice.warn
+                      ? 'draftImpact'
+                      : 'draftImpact unknown'
+                    : ''
             }
           >
             {line != null ? (

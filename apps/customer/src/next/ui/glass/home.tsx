@@ -5,8 +5,11 @@ import { FirstHome, ReadLine, Finding, useReading } from '../first/book.tsx';
 import { Balance, Welcome } from '../first/welcome.tsx';
 /** Home: what you have, whether anything needs you, what happened and what comes next. For when you are not trading. */
 import { numberWords } from '../columns/locale.ts';
-import { memo, useMemo, useState, useRef, type CSSProperties, type JSX, type ReactNode } from 'react';
+import { memo, useContext, useMemo, useState, useRef, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { add, isZero, toPixel } from '../../base/dec.ts';
+import { isOpen, urgencyOf } from '../../base/one-line.ts';
+import type { Line } from '../../plug/lines.ts';
+import { pageForLine, useHomeOneLine } from '../columns/one-line.ts';
 import { useUnsure } from '../../base/prices.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastTrades } from '../columns/last-trades.ts';
@@ -19,6 +22,7 @@ import {
   costOf,
   Away,
   Face,
+  HouseIs,
   Left,
   Moved,
   Price,
@@ -145,6 +149,8 @@ function GlassBody({
     positions = known(plug.positions.read()),
     { need, repairs, calm } = useTradeNeeds(reading?.snapshot ? [] : needs(plug), positions),
     visits = useVisits(under) && !reading,
+    rawOneLine = useHomeOneLine(plug),
+    oneLine = reading?.snapshot || visits ? null : rawOneLine,
     next = reading?.snapshot ? [] : soon(last ? asSeen(plug) : plug);
   const worth = (asset: string): number => (holdings ?? []).reduce((n, h) => (h.asset === asset ? n + Number(h.value ?? 0) : n), 0);
   const coins = useKept([holdings && lines(holdings)], () =>
@@ -240,7 +246,7 @@ function GlassBody({
             ) : null}
             {!reading?.snapshot ? (
               <>
-                {need.length || (!first.visible && calm) ? <Needs all={need} /> : null}
+                {oneLine || need.length || (!first.visible && calm) ? <Needs all={need} oneLine={oneLine} /> : null}
                 <Received />
                 <While />
               </>
@@ -436,11 +442,50 @@ function CalmLeaving({ why }: { why: string | null }): JSX.Element {
     leaving = useKnown(why ? undefined : plug.leaving);
   return <p className="words">{why ?? leaving?.words ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')}</p>;
 }
-function Needs({ all }: { all: readonly Need[] }): JSX.Element {
+function OneLineNeed({ line }: { line: Line }): JSX.Element {
+  const plug = usePlug();
+  const house = useContext(HouseIs);
+  const page = pageForLine(plug, line);
+  const press = (): void => {
+    if (!line.press || (isOpen(line.press) && line.press.open === 'dismiss')) {
+      plug.lines?.dismiss(line);
+      return;
+    }
+    if (isOpen(line.press) && line.press.open === 'day-limit') {
+      house.finds.say(line.press.most ? `day limit ${line.press.most}` : 'day limit ');
+    }
+  };
+  return (
+    <Pane className="needs warm" needs label="Needs you">
+      <Title
+        more={
+          urgencyOf(line) !== 'forced' && line.press !== null ? (
+            <button type="button" className="dim" onClick={() => plug.lines?.ignore(line)}>
+              Later
+            </button>
+          ) : null
+        }
+      >
+        Needs you
+      </Title>
+      <div className="list">
+        <Item {...(page ? { to: page } : { press })} className="need">
+          {line.market ? <Face of={baseOf(plug, line.market)} share={share(plug, line.market)} /> : <Sign of="between" />}
+          <span className="name">
+            <b>{line.words}</b>
+          </span>
+          {line.button ? <em>{line.button}</em> : null}
+        </Item>
+      </div>
+    </Pane>
+  );
+}
+function Needs({ all, oneLine }: { all: readonly Need[]; oneLine?: Line | null }): JSX.Element {
   const plug = usePlug(),
     todo = known(plug.daily?.todo.read())?.filter((t) => t.state === 'open') ?? [],
     who = useKnown(plug.who),
     why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers);
+  if (oneLine) return <OneLineNeed line={oneLine} />;
   if (all.length)
     return (
       <Pane className="needs warm" needs label="Needs you">

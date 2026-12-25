@@ -38,6 +38,7 @@ import { everyFundingKey } from './money/lists';
 import { pastComes, standsAnew } from './money/settled';
 import * as then from './money/then';
 import { createLasts, type Counted } from './lasts';
+import { createLines, EMPTY_NOTICE_MEMORY, EMPTY_SILENCE, type NoticeMemory, type Silence } from './lines';
 import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
@@ -599,6 +600,33 @@ const person = createPerson({
   trading: access,
 });
 
+const liveDangers = withFailed(risk.dangers, owned);
+const lineKept = keeper(riskScope, { visitor: false });
+const oneLine = createLines({
+  mode: () => (practice() ? 'practice' : 'test'),
+  account: money.ownAccount,
+  positions: account.positions,
+  orders: account.orders,
+  markets: market.markets,
+  quotes: market.quotes,
+  dangers: liveDangers,
+  bills,
+  holds: orders.holds,
+  trades,
+  fills: account.fills,
+  change1d: then.change('1D', 'trading'),
+  usualStop,
+  places: liveMoney.places,
+  gaps: money.gaps,
+  rules: ownRules.rules,
+  leaving: risk.leaving,
+  silence: lineKept<Silence>('one-line-silence', EMPTY_SILENCE),
+  dayOffered: lineKept<boolean>('one-line-day-offered', false),
+  noticed: lineKept<NoticeMemory>('one-line-noticed', EMPTY_NOTICE_MEMORY),
+  noticeWays: alerts.ways,
+  permission: () => readPermission(browserHost()),
+});
+
 const plug: Plug = {
   /** The venue itself says when its balances and orders are play money. */
   get mode() {
@@ -640,10 +668,11 @@ const plug: Plug = {
   deal: lazyDeals(() => import('./deal').then(({ createDeal }) => createDeal(orders))),
   past: account.past,
   events: account.events,
-  dangers: withFailed(risk.dangers, owned),
+  dangers: liveDangers,
   dangersWith: risk.dangersWith,
   leaving: risk.leaving,
   walkAway: risk.walkAway,
+  lines: oneLine.lines,
   shared,
   holds: orders.holds,
   told: orders.told,
@@ -737,6 +766,7 @@ export function openPlug(): { plug: Plug; door: AtDoor; stop(): void } {
     waiting.start(),
     day.start(),
     sending.start(),
+    oneLine.start(),
   ];
   return {
     plug,

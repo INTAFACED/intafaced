@@ -1,0 +1,108 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Draft, Plug, Position } from '../../plug.ts';
+import type { Line } from '../../plug/lines.ts';
+import { pageForLine } from '../columns/one-line.ts';
+import { runDeskLinePress } from './one-line.tsx';
+
+const NOW = Date.UTC(2026, 11, 26, 14, 0, 0);
+
+const makePlug = (positions: readonly Position[] = []): Plug => {
+  const stub: Partial<Plug> = {
+    mode: 'test',
+    positions: { read: () => ({ is: 'known', value: positions, at: NOW }), watch: () => () => {} },
+    markets: { read: () => ({ is: 'known', value: [], at: NOW }), watch: () => () => {} },
+    lines: {
+      on: true,
+      now: { read: () => ({ is: 'known', value: null, at: NOW }), watch: () => () => {} },
+      ignore: vi.fn(),
+      dismiss: vi.fn(),
+    },
+  };
+  return stub as Plug;
+};
+
+describe('desk & home one-line press routing', () => {
+  it('always prepares through review/search/rooms on desk and never sends directly', () => {
+    const plug = makePlug();
+    const shell = { review: vi.fn(), go: vi.fn(), popup: vi.fn() };
+
+    const protect: Draft = { do: 'protect', market: 'BTC-PERP', stop: '87300', target: 'keep' };
+    const leaveLine: Line = {
+      id: 'leave:BTC-PERP:no-stop',
+      moment: 'leave',
+      words: 'BTC has no stop. A bad night could cost you $1,140.',
+      button: 'Add a stop',
+      press: protect,
+      stake: '1140',
+      until: null,
+      market: 'BTC-PERP',
+    };
+    runDeskLinePress(leaveLine, plug, shell, []);
+    expect(shell.review).toHaveBeenCalledWith(protect);
+
+    const dayOffer: Line = {
+      id: 'day:offer',
+      moment: 'day',
+      words: 'You’ve lost $250 today with no daily limit. Pause new trades at $500 a day?',
+      button: 'Set $500 limit',
+      press: { open: 'day-limit', most: '500' },
+      stake: '250',
+      until: NOW + 3_600_000,
+    };
+    runDeskLinePress(dayOffer, plug, shell, []);
+    expect(shell.popup).toHaveBeenCalledWith('search', 'day limit 500');
+
+    const dayReached: Line = {
+      id: 'day:reached:2026-12-26',
+      moment: 'day',
+      words: 'You’ve lost $300 today, your own limit. New trades open again tomorrow.',
+      button: 'OK',
+      press: null,
+      stake: '300',
+      until: NOW + 3_600_000,
+    };
+    runDeskLinePress(dayReached, plug, shell, []);
+    expect(plug.lines!.dismiss).toHaveBeenCalledWith(dayReached);
+  });
+
+  it('routes Home & Phone button presses to confirmation or stop editor pages', () => {
+    const plug = makePlug();
+    const protect: Draft = { do: 'protect', market: 'BTC-PERP', stop: '87300', target: 'keep' };
+    expect(
+      pageForLine(plug, {
+        id: 'leave:BTC-PERP:no-stop',
+        moment: 'leave',
+        words: 'BTC has no stop. A bad night could cost you $1,140.',
+        button: 'Add a stop',
+        press: protect,
+        stake: '1140',
+        until: null,
+        market: 'BTC-PERP',
+      }),
+    ).toEqual({ k: 'exit', id: 'BTC', market: 'BTC-PERP', what: 'stop', at: '87300' });
+
+    expect(
+      pageForLine(plug, {
+        id: 'win:1',
+        moment: 'win',
+        words: 'You made $900. Move $300 to your safe money?',
+        button: 'Move $300',
+        press: { do: 'move', asset: 'USDC', amount: '300', from: 'trading', to: 'wallet' },
+        stake: '300',
+        until: null,
+      }),
+    ).toEqual({ k: 'suremoney', draft: { do: 'move', asset: 'USDC', amount: '300', from: 'trading', to: 'wallet' } });
+
+    expect(
+      pageForLine(plug, {
+        id: 'day:offer',
+        moment: 'day',
+        words: 'Offer',
+        button: 'Set $500 limit',
+        press: { open: 'day-limit', most: '500' },
+        stake: '250',
+        until: NOW + 3_600_000,
+      }),
+    ).toBeNull();
+  });
+});
