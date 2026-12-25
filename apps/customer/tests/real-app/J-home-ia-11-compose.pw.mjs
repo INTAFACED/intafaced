@@ -48,11 +48,23 @@ function compose(args, env, { timeout = 120_000 } = {}) {
       'tester',
       ...args,
     ],
-    { cwd: ROOT, env: { ...process.env, ...env }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout },
+    {
+      cwd: ROOT,
+      env: { ...process.env, ...env, BUILDKIT_PROGRESS: 'plain' },
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout,
+    },
   );
   const out = `${res.stdout ?? ''}${res.stderr ?? ''}${res.error ? `\n${res.error.message}` : ''}`;
   console.log('TIMED', args[0], begin - start, Date.now() - begin);
   if (args[0] === 'up') {
+    for (const line of out.split('\n')) {
+      const stage = line.match(
+        /^#(\d+) (?:\[([\w.-]+) [\w/ -]+\] )?(exporting layers|exporting to image|unpacking to|DONE|CACHED|COPY|RUN pnpm|merging manifest list|load metadata|importing cache)\b/,
+      );
+      if (stage) console.log('BUILD', stage[1], stage[2] ?? '-', stage[3], line.match(/(\d+\.\d+s) ?(?:done)?$/)?.[1] ?? '-');
+    }
     const list = spawnSync('docker', ['ps', '-aq', '--filter', 'label=com.docker.compose.project=intafaced-tester-journey'], {
       encoding: 'utf8',
     });
