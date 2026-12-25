@@ -9,7 +9,7 @@ import { paidOn, rowsOf, type Gathered } from '../columns/happened.ts';
 import { Face, Sign, cash, day, hour, inCoin, many, plain, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { Rest } from '../columns/rest.tsx';
 import { Why, summed } from '../columns/state.tsx';
-import { lastOf, madeBy, onlyFee, partOf, starts } from '../columns/trade-line.ts';
+import { closesAll, lastOf, madeBy, onlyFee, partOf, starts } from '../columns/trade-line.ts';
 import { baseOf } from '../columns/trail.ts';
 import { daySpan, keyDay, longDay, useRoom, type Kind } from './activity-look.ts';
 import { Story } from './activity-story.tsx';
@@ -283,7 +283,8 @@ export function List({
           </button>
         ) : a && rows.length ? (
           <>
-            {look.span && rows.some((r) => r.line?.trade && byId.has(r.line.trade) && !starts(r.line)) ? (
+            {look.span &&
+            rows.some((r) => r.line && last.has(r.line.id) && !starts(r.line) && closesAll(r.line, byId.get(r.line.trade!)!)) ? (
               <p className="a-note">What a trade made counts everything it paid since its first day, also before this one.</p>
             ) : null}
             <Save ask={ask} />
