@@ -9,6 +9,7 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -282,7 +283,12 @@ function found(
   // A question gets its answer from his own account, before anything that only shares a word with it.
   const allRows = groups.flatMap((g) => g.rows),
     clear = groups.some((g) => understood(g.rows)),
-    tradeChoice = allRows.some((r) => (r.thing.is === 'line' && r.off && r.thing.said.next.length > 0) || r.id === 'spoken:conflict'),
+    tradeChoice = allRows.some(
+      (r) =>
+        (r.thing.is === 'line' && r.off && r.thing.said.next.length > 0) ||
+        (r.thing.is === 'more' && Boolean(r.thing.ask)) ||
+        r.id === 'spoken:conflict',
+    ),
     spokenLine =
       tradeChoice ||
       allRows.some(
@@ -586,14 +592,29 @@ export function Palette({
     },
   });
   const voiceHint =
-    voice.state.status === 'listening'
-      ? `Listening on-device (${voice.state.lang === 'de-DE' ? 'DE' : 'EN'}) · nothing sends alone`
-      : voice.state.notice;
+    voice.state.status === 'listening' ? 'Your voice stays on this computer. Nothing is sent by speaking.' : voice.state.notice;
   const hintText = s.hint ?? voiceHint;
+  const voiceQuiet = !s.hint && voice.state.status === 'listening';
   const clearVoiceNotice = voice.clearNotice;
   useEffect(() => {
     if (s.refused) clearVoiceNotice();
   }, [s.refused, clearVoiceNotice]);
+  // While speaking, scroll the line to the end (and keep it pinned as the palette animates width) so the stop just spoken stays in view.
+  const spokenNow = cmd.c.isSpoken() || voice.state.status === 'listening';
+  useLayoutEffect(() => {
+    const el = field.current;
+    if (!el || !s.open || !spokenNow || !s.text) return;
+    const pinEnd = (): void => {
+      const end = el.value.length;
+      if (document.activeElement === el) el.setSelectionRange(end, end);
+      el.scrollLeft = el.scrollWidth;
+    };
+    pinEnd();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(pinEnd);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [s.text, s.open, spokenNow]);
   useFirstLine(plug, (text) => {
     if (!cmd.c.read().open) cmd.c.open();
     cmd.c.type(text);
@@ -619,22 +640,29 @@ export function Palette({
     return false;
   };
   // The list skips a market that stands twice, so the chosen one is found by its name and not by its place.
-  const at = Math.max(
-      0,
-      Math.min(
-        entries.length - 1,
-        own?.text === s.text
-          ? own.i
-          : blank || entries[0]?.group === 'People' || entries[0]?.group === 'Answer' || entries[0]?.key.startsWith('form')
-            ? 0
-            : firstOf(
-                entries,
-                entries.findIndex((e) => e.key === s.rows[s.at]?.id),
-                s.text,
-              ),
-      ),
-    ),
-    on = entries[at];
+  // On a spoken disambiguation ("$50 or $15?"), nothing is preselected so Enter alone cannot pick.
+  const disambig = entries.length > 0 && entries.every((e) => e.row?.thing.is === 'more' && Boolean(e.row.thing.ask)),
+    disambigTitle = disambig && entries[0]?.row?.thing.is === 'more' ? entries[0].row.thing.ask : undefined;
+  const at = disambig
+      ? own?.text === s.text
+        ? Math.max(0, Math.min(entries.length - 1, own.i))
+        : -1
+      : Math.max(
+          0,
+          Math.min(
+            entries.length - 1,
+            own?.text === s.text
+              ? own.i
+              : blank || entries[0]?.group === 'People' || entries[0]?.group === 'Answer' || entries[0]?.key.startsWith('form')
+                ? 0
+                : firstOf(
+                    entries,
+                    entries.findIndex((e) => e.key === s.rows[s.at]?.id),
+                    s.text,
+                  ),
+          ),
+        ),
+    on = at >= 0 ? entries[at] : undefined;
   const choose = (i: number): void => {
     const e = entries[i];
     if (!e) return;
@@ -760,14 +788,28 @@ export function Palette({
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       e.stopPropagation();
-      choose(Math.max(0, Math.min(entries.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))));
+      choose(
+        at < 0
+          ? e.key === 'ArrowDown'
+            ? 0
+            : entries.length - 1
+          : Math.max(0, Math.min(entries.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))),
+      );
     } else if (e.key === 'Tab' && !e.shiftKey && document.querySelector('.palette .a-read button')) {
       // the sentences of an answer are pressed too, so Tab goes on to them
       return;
-    } else if (e.key === 'Tab' && st.open && st.ghost && !e.shiftKey) {
+    } else if (e.key === 'Tab' && !entries.length) {
+      // Nothing to choose from: Tab goes on to what stands there, and out of the line.
+      return;
+    } else if (e.key === 'Tab' && st.open) {
+      if (e.shiftKey && voice.supported) return;
       e.preventDefault();
-      voice.abort();
-      cmd.c.take();
+      if (st.ghost && !e.shiftKey) {
+        voice.abort();
+        cmd.c.take();
+      } else {
+        choose(at < 0 ? (e.shiftKey ? entries.length - 1 : 0) : (at + (e.shiftKey ? entries.length - 1 : 1)) % Math.max(1, entries.length));
+      }
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
@@ -859,38 +901,40 @@ export function Palette({
             ) : s.ghost ? (
               <kbd>Tab</kbd>
             ) : null}
-            <span className="voice-bar">
-              {s.open && voice.supported ? (
+            {voice.supported ? (
+              <span className="voice-bar">
+                {s.open && voice.multiLang ? (
+                  <button
+                    type="button"
+                    className="voice-lang"
+                    aria-label={`Speech language: ${voice.state.lang === 'de-DE' ? 'German' : 'English'}. Switch language`}
+                    title={voice.state.lang === 'de-DE' ? 'Switch voice to English' : 'Switch voice to German'}
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      voice.setLang(voice.state.lang === 'de-DE' ? 'en-US' : 'de-DE');
+                    }}
+                  >
+                    {voice.state.lang === 'de-DE' ? 'DE' : 'EN'}
+                  </button>
+                ) : null}
                 <button
                   type="button"
-                  className="voice-lang"
-                  aria-label={`Speech language: ${voice.state.lang === 'de-DE' ? 'German' : 'English'}. Switch language`}
-                  title={voice.state.lang === 'de-DE' ? 'Switch on-device voice to English' : 'Switch on-device voice to German'}
+                  className={`voice-btn${voice.state.status === 'listening' ? ' listening' : ''}`}
+                  aria-label="Speak a trade (on-device)"
+                  aria-pressed={voice.state.status === 'listening'}
+                  aria-busy={voice.state.status === 'downloading' || undefined}
+                  title={voice.state.status === 'listening' ? 'Stop listening' : 'Speak a trade (on-device)'}
                   onPointerDown={(e) => e.preventDefault()}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    voice.setLang(voice.state.lang === 'de-DE' ? 'en-US' : 'de-DE');
-                  }}
+                  onClick={toggleVoice}
                 >
-                  {voice.state.lang === 'de-DE' ? 'DE' : 'EN'}
+                  <Sign of="mic" />
+                  {voice.state.status === 'listening' ? <span>Listening</span> : null}
+                  {voice.state.status === 'downloading' ? <span>Loading…</span> : null}
                 </button>
-              ) : null}
-              <button
-                type="button"
-                className={`voice-btn${voice.state.status === 'listening' ? ' listening' : ''}`}
-                aria-label="Speak a trade (on-device)"
-                aria-pressed={voice.state.status === 'listening'}
-                aria-busy={voice.state.status === 'downloading' || undefined}
-                title={voice.state.status === 'listening' ? 'Stop listening' : 'Speak a trade (on-device)'}
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={toggleVoice}
-              >
-                <Sign of="mic" />
-                {voice.state.status === 'listening' ? <span>Listening</span> : null}
-                {voice.state.status === 'downloading' ? <span>Loading…</span> : null}
-              </button>
-            </span>
+              </span>
+            ) : null}
             <kbd>{s.open ? 'Esc' : keys('mod+K')}</kbd>
           </label>
         </Pane>
@@ -1016,11 +1060,15 @@ export function Palette({
                         ) : null}
                       </div>
                     </>
+                  ) : disambigTitle ? (
+                    <div className="look-in">
+                      <Plain sign="line" title={disambigTitle} words="Pick which one you meant. Nothing is sent by choosing." />
+                    </div>
                   ) : null}
                 </aside>
               </>
             )}
-            <p className="hint" role="status" aria-live="polite" hidden={!hintText}>
+            <p className={`hint${voiceQuiet ? ' voice-quiet' : ''}`} role="status" aria-live="polite" hidden={!hintText}>
               {hintText ?? ''}
             </p>
           </div>

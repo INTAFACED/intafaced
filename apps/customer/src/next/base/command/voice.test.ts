@@ -79,7 +79,7 @@ const MARKETS: Market[] = [
 ];
 
 function makeFakeRecognition(opts: {
-  avail?: LocalAvailability | (() => Promise<LocalAvailability>);
+  avail?: LocalAvailability | ((args: { langs: readonly string[]; processLocally: true }) => Promise<LocalAvailability>);
   install?: (args: { langs: readonly string[]; processLocally?: true }) => Promise<boolean>;
   ignoreProcessLocally?: boolean;
 }) {
@@ -177,10 +177,11 @@ describe('LocalVoice (100% on-device)', () => {
       { onHear: () => undefined, onChange: () => undefined },
       { env: { Recognition: MissingLocalRec as SpeechRecognitionCtor } },
     );
+    expect(await missing.probe()).toBe('unavailable');
     expect(await missing.start(MARKETS)).toBe(false);
-    expect(missingInstances).toHaveLength(1);
-    expect(missingInstances[0]!.started).toBe(0);
+    expect(missingInstances).toHaveLength(0);
     expect(missing.read().status).toBe('unavailable');
+    expect(missing.read().langs).toEqual([]);
     expect(missing.read().notice).toBe(UNAVAILABLE_NOTICE);
 
     // 2. Engine whose processLocally setter ignores `true`.
@@ -320,11 +321,21 @@ describe('LocalVoice (100% on-device)', () => {
     });
   });
 
-  it('builds public-only contextual phrases for EN and DE', () => {
+  it('builds public-only contextual phrases for EN and DE and auto-selects EN on EN-only browsers', async () => {
     const de = buildVoicePhrases(MARKETS, 'de-DE').map((x) => x.phrase);
     expect(de).toContain('Bitcoin');
     expect(de).toContain('Prozent');
-    expect(de).toContain('Hebel');
+    // EN-only engine (like Brave desktop): probe auto-selects EN and exposes only ['en-US'] so DE toggle stays hidden.
+    const { Ctor: enOnlyCtor } = makeFakeRecognition({
+      avail: async (o) => (o.langs.includes('en-US') ? 'available' : 'unavailable'),
+    });
+    const enOnly = new LocalVoice(
+      { onHear: () => undefined, onChange: () => undefined },
+      { lang: 'de-DE', env: { Recognition: enOnlyCtor } },
+    );
+    expect(await enOnly.probe()).toBe('ready');
+    expect(enOnly.read().lang).toBe('en-US');
+    expect(enOnly.read().langs).toEqual(['en-US']);
   });
 });
 
@@ -452,14 +463,31 @@ describe('⌘K spoken-trade wiring', () => {
     expect(soundsLikeATrade('settings')).toBe(false);
   });
 
-  it('surfaces competing ASR alternatives as clickable choices and never auto-sends', () => {
+  it('surfaces competing ASR alternatives as two human-formatted choices with nothing preselected', () => {
     const { box, review } = makeBox(true);
     box.say('long btc fifty bucks stop 3%', ['long btc fifty bucks stop 3%', 'long btc fifteen bucks stop 3%']);
-    const line = box.read().rows.find((r) => r.id === 'line');
-    expect(line?.off).toMatch(/\$50 or \$15/i);
-    const choices = box.read().rows.filter((r) => r.thing.is === 'more');
-    expect(choices.length).toBe(2);
+    // Only the 2 answers under the "$50 or $15?" group heading — no duplicate 3rd row, and nothing preselected!
+    expect(box.read().groups).toHaveLength(1);
+    expect(box.read().groups[0]!.title).toMatch(/\$50 or \$15/i);
+    expect(box.read().at).toBe(-1);
+    const choices = box.read().rows;
+    expect(choices).toHaveLength(2);
+    expect(choices.map((c) => c.title)).toEqual(['Long BTC, $50 · stop 3%', 'Long BTC, $15 · stop 3%']);
+    // Pressing Enter alone cannot pick either answer.
+    box.key({
+      key: 'Enter',
+      code: 'Enter',
+      metaKey: false,
+      ctrlKey: false,
+      altKey: false,
+      shiftKey: false,
+      repeat: false,
+      isComposing: false,
+      keyCode: 13,
+    });
     expect(review).not.toHaveBeenCalled();
+    expect(box.read().at).toBe(-1);
+    expect(box.read().hint).toMatch(/pick one/i);
 
     // Choosing one clickable choice clears stale voice alternatives and prepares the exact draft (still requiring explicit Review!)
     box.run(choices[0]);
@@ -544,7 +572,8 @@ describe('⌘K spoken-trade wiring', () => {
     // 2. Unresolved competing alternatives must NEVER survive close() + open() as a ready $50 trade.
     box.open();
     box.say('long btc fifty bucks stop 3%', ['long btc fifty bucks stop 3%', 'long btc fifteen bucks stop 3%']);
-    expect(box.read().rows.find((r) => r.id === 'line')?.off).toMatch(/\$50 or \$15/i);
+    expect(box.read().groups[0]?.title).toMatch(/\$50 or \$15/i);
+    expect(box.read().at).toBe(-1);
     box.close();
     clock += 1000;
     box.open();
@@ -573,16 +602,18 @@ describe('⌘K spoken-trade wiring', () => {
     });
     const { box, review } = makeBox(true, { money });
     box.say('send 50 to Alex', ['send 50 to Alex', 'send 15 to Alex']);
-    const conflict = box.read().rows.find((r) => r.id === 'spoken:conflict');
-    expect(conflict?.off).toMatch(/which one/i);
-    const choices = box.read().rows.filter((r) => r.thing.is === 'more');
-    expect(choices.map((c) => c.title)).toEqual(['send 50 to Alex', 'send 15 to Alex']);
+    expect(box.read().groups).toHaveLength(1);
+    expect(box.read().groups[0]!.title).toMatch(/\$50 or \$15|which one/i);
+    expect(box.read().at).toBe(-1);
+    const choices = box.read().rows;
+    expect(choices).toHaveLength(2);
+    expect(choices.map((c) => c.title)).toEqual(['Send $50 to Alex', 'Send $15 to Alex']);
     expect(review).not.toHaveBeenCalled();
 
     // Selecting the second choice resolves cleanly to "send 15 to Alex".
     box.run(choices[1]);
     expect(box.read().text).toBe('send 15 to Alex');
-    expect(box.read().rows.some((r) => r.id === 'spoken:conflict')).toBe(false);
+    expect(box.read().rows.every((r) => !(r.thing.is === 'more' && r.thing.ask))).toBe(true);
   });
 
   it('adds disambiguation choices on refresh() when markets finish loading after say()', () => {
@@ -601,8 +632,9 @@ describe('⌘K spoken-trade wiring', () => {
 
     curMarkets = MARKETS;
     for (const fn of listeners) fn();
-    expect(box.read().rows.find((r) => r.id === 'line')?.off).toMatch(/\$50 or \$15/i);
-    expect(box.read().rows.filter((r) => r.thing.is === 'more')).toHaveLength(2);
+    expect(box.read().groups[0]?.title).toMatch(/\$50 or \$15/i);
+    expect(box.read().at).toBe(-1);
+    expect(box.read().rows).toHaveLength(2);
   });
 
   it('yields Tab on Desk when nothing is takeable so keyboard users can reach the mic button', () => {

@@ -191,9 +191,7 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
     c = box.command,
     preview = usePreviewMarket();
   const voiceStatus =
-    voice.state.status === 'listening'
-      ? `Listening on-device (${voice.state.lang === 'de-DE' ? 'DE' : 'EN'}) · nothing sends alone`
-      : voice.state.notice;
+    voice.state.status === 'listening' ? 'Your voice stays on this computer. Nothing is sent by speaking.' : voice.state.notice;
   const line = s.rows.find((r) => r.thing.is === 'line')?.thing;
   const match = s.rows.find(
     (r) =>
@@ -250,34 +248,36 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
             <kbd>Tab</kbd>
           </button>
         )}
-        <div className="voiceBar">
-          {voice.supported && (
+        {voice.supported && (
+          <div className="voiceBar">
+            {voice.multiLang && (
+              <button
+                type="button"
+                className="voiceLang"
+                aria-label={`Speech language: ${voice.state.lang === 'de-DE' ? 'German' : 'English'}. Switch language`}
+                title={voice.state.lang === 'de-DE' ? 'Switch voice to English' : 'Switch voice to German'}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => voice.setLang(voice.state.lang === 'de-DE' ? 'en-US' : 'de-DE')}
+              >
+                {voice.state.lang === 'de-DE' ? 'DE' : 'EN'}
+              </button>
+            )}
             <button
               type="button"
-              className="voiceLang"
-              aria-label={`Speech language: ${voice.state.lang === 'de-DE' ? 'German' : 'English'}. Switch language`}
-              title={voice.state.lang === 'de-DE' ? 'Switch on-device voice to English' : 'Switch on-device voice to German'}
+              className={'voiceBtn' + (voice.state.status === 'listening' ? ' listening' : '')}
+              aria-label="Speak a trade (on-device)"
+              aria-pressed={voice.state.status === 'listening'}
+              aria-busy={voice.state.status === 'downloading' || undefined}
+              title={voice.state.status === 'listening' ? 'Stop listening' : 'Speak a trade (on-device)'}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => voice.setLang(voice.state.lang === 'de-DE' ? 'en-US' : 'de-DE')}
+              onClick={voice.toggle}
             >
-              {voice.state.lang === 'de-DE' ? 'DE' : 'EN'}
+              <Icon name="mic" size={16} />
+              {voice.state.status === 'listening' && <span>Listening</span>}
+              {voice.state.status === 'downloading' && <span>Loading…</span>}
             </button>
-          )}
-          <button
-            type="button"
-            className={'voiceBtn' + (voice.state.status === 'listening' ? ' listening' : '')}
-            aria-label="Speak a trade (on-device)"
-            aria-pressed={voice.state.status === 'listening'}
-            aria-busy={voice.state.status === 'downloading' || undefined}
-            title={voice.state.status === 'listening' ? 'Stop listening' : 'Speak a trade (on-device)'}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={voice.toggle}
-          >
-            <Icon name="mic" size={16} />
-            {voice.state.status === 'listening' && <span>Listening</span>}
-            {voice.state.status === 'downloading' && <span>Loading…</span>}
-          </button>
-        </div>
+          </div>
+        )}
         <button onClick={box.close} aria-label="Close search">
           <kbd>Esc</kbd>
         </button>

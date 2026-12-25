@@ -103,6 +103,15 @@ export function useCommand(plug: Plug, host: Host) {
   useLayoutEffect(() => {
     if (state.open && state.select) input.current?.select();
   }, [state.select, state.open]);
+  // While speaking, scroll the field to the end so the words just spoken (e.g. the stop) stay in view.
+  const spokenText = state.open && state.step === 'list' && command.isSpoken() ? state.text : '';
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (!el || !spokenText) return;
+    const end = el.value.length;
+    if (document.activeElement === el) el.setSelectionRange(end, end);
+    el.scrollLeft = el.scrollWidth;
+  }, [spokenText]);
   // A review counts as seen once it has been painted.
   const reviewed = state.open && state.review?.state === 'ready' ? state.review.reviewed?.id : undefined;
   useEffect(() => {

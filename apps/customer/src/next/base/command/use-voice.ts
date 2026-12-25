@@ -9,8 +9,10 @@ export interface VoiceHook {
   readonly setLang: (lang: VoiceLang) => void;
   readonly abort: () => void;
   readonly clearNotice: () => void;
-  /** True when the browser exposes the on-device speech API (`ready`, `downloadable`, `downloading`, `listening`). */
+  /** True when the browser exposes true on-device speech recognition (`ready`, `downloadable`, `downloading`, `listening`). */
   readonly supported: boolean;
+  /** True when both EN and DE packs are available/downloadable on this browser. */
+  readonly multiLang: boolean;
 }
 
 export function useVoice(opts: {
@@ -75,5 +77,6 @@ export function useVoice(opts: {
     abort,
     clearNotice,
     supported: state.status !== 'unavailable' && state.status !== 'checking',
+    multiLang: state.langs.length > 1,
   };
 }

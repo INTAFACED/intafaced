@@ -268,7 +268,9 @@ export class Command {
       }, WARM);
     const { text, rows, at, review } = this.s;
     const unresolvedSpoken =
-      this.alternatives.length > 0 || (this.spoken && rows.some((r) => (r.id === 'line' || r.id === 'spoken:conflict') && !!r.off));
+      this.alternatives.length > 0 ||
+      isSpokenAsk(rows) ||
+      (this.spoken && rows.some((r) => (r.id === 'line' || r.id === 'spoken:conflict') && !!r.off));
     if (text && !unresolvedSpoken) this.mine.recent(text);
     this.kept =
       text && !unresolvedSpoken
@@ -377,7 +379,8 @@ export class Command {
       text,
       groups,
       rows,
-      at: at >= 0 ? at : rows.length ? 0 : -1,
+      // On a spoken disambiguation ("$50 or $15?"), nothing is preselected so Enter alone cannot pick.
+      at: at >= 0 ? at : isSpokenAsk(rows) ? -1 : rows.length ? 0 : -1,
       menu: null,
       hint,
     });
@@ -476,6 +479,12 @@ export class Command {
       this.show({ groups: [], rows: [], at: -1, menu: null, hint: 'This line can’t be read here.' });
       return;
     }
+    const foundRows = foundGroups.flatMap((g) => g.rows);
+    if (isSpokenAsk(foundRows) && !isSpokenAsk(rows)) {
+      for (const r of foundRows) this.changed.set(r.id, now);
+      this.show({ groups: foundGroups, rows: foundRows, at: -1, menu: null });
+      return;
+    }
     const byId = new Map<string, Row>();
     for (const g of foundGroups) for (const r of g.rows) byId.set(r.id, r);
     let same = true;
@@ -540,7 +549,9 @@ export class Command {
   }
   private move(by: number): void {
     const n = this.s.rows.length;
-    if (n) this.choose(Math.max(0, Math.min(n - 1, this.s.at + by)));
+    if (!n) return;
+    if (this.s.at < 0) return this.choose(by > 0 ? 0 : n - 1);
+    this.choose(Math.max(0, Math.min(n - 1, this.s.at + by)));
   }
   /** To the first row of the next or the previous group. */
   private jump(way: 1 | -1): void {
@@ -908,6 +919,7 @@ export class Command {
     if (text) {
       const unresolvedSpoken =
         this.alternatives.length > 0 ||
+        isSpokenAsk(this.s.rows) ||
         (this.spoken && this.s.rows.some((r) => (r.id === 'line' || r.id === 'spoken:conflict') && !!r.off));
       if (!unresolvedSpoken) this.mine.recent(text);
       this.alternatives = [];
@@ -987,6 +999,7 @@ export class Command {
       return once(() => {
         if (enter === 'enter') {
           if (target) this.run(target);
+          else if (isSpokenAsk(this.s.rows)) this.no('Pick one of the choices.');
           else if (this.s.text) this.no('Nothing fits this.');
         }
       });
@@ -1047,6 +1060,11 @@ export class Command {
     this.put({ select: this.s.select + 1 });
     return true;
   }
+}
+
+/** True when every row is a competing-transcript choice ("$50 or $15?"), where nothing may be preselected. */
+function isSpokenAsk(rows: readonly Row[]): boolean {
+  return rows.length > 0 && rows.every((r) => r.thing.is === 'more' && Boolean(r.thing.ask));
 }
 
 // Two different amounts can round to the same displayed cents.

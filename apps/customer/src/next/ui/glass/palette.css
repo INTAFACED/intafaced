@@ -166,6 +166,15 @@
       inset 0 0.5px 0 rgba(var(--s), 0.35),
       0 8px 24px rgba(0, 0, 0, 0.4);
   }
+  & .hint.voice-quiet {
+    left: 19px;
+    bottom: 12px;
+    padding: 0;
+    border-radius: 0;
+    color: var(--w3);
+    background: none;
+    box-shadow: none;
+  }
 }
 @keyframes drop {
   from {
@@ -192,6 +201,9 @@
   position: static;
   max-width: none;
   margin-top: 10px;
+}
+.glass .found:is(.answer, .none) .hint.voice-quiet {
+  margin-top: 8px;
 }
 .glass .palette.open:has(.answer, .none) {
   /* never as wide as to lie over the column at the right */

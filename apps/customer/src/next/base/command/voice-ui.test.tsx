@@ -135,8 +135,9 @@ describe('Voice & Command React wiring', () => {
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     });
     expect(review).not.toHaveBeenCalled();
-    expect(api.command.read().rows.find((r) => r.id === 'line')?.off).toMatch(/\$50 or \$15/i);
-    expect(api.command.read().rows.filter((r) => r.thing.is === 'more')).toHaveLength(2);
+    expect(api.command.read().groups[0]?.title).toMatch(/\$50 or \$15/i);
+    expect(api.command.read().at).toBe(-1);
+    expect(api.command.read().rows.map((r) => r.title)).toEqual(['Long BTC, $50 · stop 3%', 'Long BTC, $15 · stop 3%']);
 
     // Now resolve to an exact trade and focus the Mic button: Enter on the button must NOT open Review.
     await act(async () => {
@@ -158,7 +159,7 @@ describe('Voice & Command React wiring', () => {
       continuous = false;
       interimResults = true;
       maxAlternatives = 3;
-      processLocally = false;
+      private _local = false;
       onstart: (() => void) | null = null;
       onend: (() => void) | null = null;
       onresult: (() => void) | null = null;
@@ -167,6 +168,12 @@ describe('Voice & Command React wiring', () => {
       aborted = 0;
       constructor() {
         instances.push(this);
+      }
+      get processLocally(): boolean {
+        return this._local;
+      }
+      set processLocally(v: boolean) {
+        this._local = v;
       }
       start() {
         this.started += 1;

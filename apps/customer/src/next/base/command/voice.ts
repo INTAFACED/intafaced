@@ -17,6 +17,8 @@ export type VoiceStatus = 'checking' | 'ready' | 'downloadable' | 'downloading' 
 export interface VoiceState {
   readonly status: VoiceStatus;
   readonly lang: VoiceLang;
+  /** Languages supported on-device by this browser (`en-US`, `de-DE`). Empty when unavailable. */
+  readonly langs: readonly VoiceLang[];
   /** Plain-language notice when unavailable, installing, or an error occurred. */
   readonly notice: string | null;
 }
@@ -264,6 +266,7 @@ export class LocalVoice {
     this.state = {
       status: this.hasLocalApi() ? 'checking' : 'unavailable',
       lang: opts.lang ?? defaultVoiceLang(),
+      langs: [],
       notice: null,
     };
   }
@@ -277,39 +280,54 @@ export class LocalVoice {
 
   private hasLocalApi(): boolean {
     const Ctor = this.env.Recognition;
-    return !!Ctor && typeof Ctor.available === 'function';
+    if (!Ctor || typeof Ctor.available !== 'function') return false;
+    // Real Web Speech on-device engines define `processLocally` on the recognizer prototype.
+    // Checking before probing keeps the microphone hidden in browsers that lack true local mode.
+    const proto: unknown = Ctor.prototype;
+    return typeof proto === 'object' && proto !== null && 'processLocally' in proto;
   }
 
-  /** Probe on-device model availability for the active language. Never contacts a speech server. */
+  /** Probe on-device model availability for EN and DE independently. Never contacts a speech server. */
   async probe(): Promise<VoiceStatus> {
     const token = ++this.gen;
     const Ctor = this.env.Recognition;
-    if (!Ctor || typeof Ctor.available !== 'function') {
-      this.set({ status: 'unavailable' });
+    if (!this.hasLocalApi() || !Ctor || typeof Ctor.available !== 'function') {
+      this.set({ status: 'unavailable', langs: [] });
       return 'unavailable';
     }
-    try {
-      const avail = await Ctor.available({ langs: [this.state.lang], processLocally: true });
-      if (token !== this.gen) return this.state.status;
-      const status: VoiceStatus =
-        avail === 'available'
-          ? 'ready'
-          : avail === 'downloadable' && typeof Ctor.install === 'function'
-            ? 'downloadable'
-            : avail === 'downloading'
-              ? 'downloading'
-              : 'unavailable';
-      this.set({ status, notice: status === 'unavailable' ? null : this.state.notice });
-      return status;
-    } catch {
-      if (token !== this.gen) return this.state.status;
-      this.set({ status: 'unavailable' });
+    const statusOf = (avail: LocalAvailability): VoiceStatus =>
+      avail === 'available'
+        ? 'ready'
+        : avail === 'downloadable' && typeof Ctor.install === 'function'
+          ? 'downloadable'
+          : avail === 'downloading'
+            ? 'downloading'
+            : 'unavailable';
+    const checkOne = async (lang: VoiceLang): Promise<VoiceStatus> => {
+      try {
+        return statusOf(await Ctor.available!({ langs: [lang], processLocally: true }));
+      } catch {
+        return 'unavailable';
+      }
+    };
+    const all: readonly VoiceLang[] = ['en-US', 'de-DE'];
+    const results = await Promise.all(all.map(async (l) => [l, await checkOne(l)] as const));
+    if (token !== this.gen) return this.state.status;
+    const byLang = new Map<VoiceLang, VoiceStatus>(results);
+    const langs = all.filter((l) => byLang.get(l) !== 'unavailable');
+    if (!langs.length) {
+      this.set({ status: 'unavailable', langs: [], notice: null });
       return 'unavailable';
     }
+    const lang = langs.includes(this.state.lang) ? this.state.lang : langs[0]!;
+    const status = byLang.get(lang) ?? 'unavailable';
+    this.set({ status, lang, langs, notice: status === 'unavailable' ? null : this.state.notice });
+    return status;
   }
 
   setLang(lang: VoiceLang): void {
     if (lang === this.state.lang) return;
+    if (this.state.langs.length > 0 && !this.state.langs.includes(lang)) return;
     this.abort();
     this.set({ lang, notice: null, status: this.hasLocalApi() ? 'checking' : 'unavailable' });
     void this.probe();
@@ -324,8 +342,8 @@ export class LocalVoice {
     if (this.state.status === 'listening') return true;
     const token = ++this.gen;
     const Ctor = this.env.Recognition;
-    if (!Ctor || typeof Ctor.available !== 'function') {
-      this.set({ status: 'unavailable', notice: UNAVAILABLE_NOTICE });
+    if (!this.hasLocalApi() || !Ctor || typeof Ctor.available !== 'function') {
+      this.set({ status: 'unavailable', langs: [], notice: UNAVAILABLE_NOTICE });
       return false;
     }
 
@@ -344,17 +362,20 @@ export class LocalVoice {
         return false;
       }
       const label = this.state.lang === 'de-DE' ? 'German' : 'English';
-      this.set({ status: 'downloading', notice: `Downloading on-device ${label} speech model…` });
+      this.set({
+        status: 'downloading',
+        notice: `Downloading ${label} voice pack onto this computer (one-time download)…`,
+      });
       try {
         const installed = await Ctor.install({ langs: [this.state.lang], processLocally: true });
         if (token !== this.gen) return false;
         if (!installed) {
-          this.set({ status: 'downloadable', notice: `On-device ${label} speech model didn’t finish installing.` });
+          this.set({ status: 'downloadable', notice: `The ${label} voice pack didn’t finish downloading.` });
           return false;
         }
         avail = await Ctor.available({ langs: [this.state.lang], processLocally: true });
       } catch {
-        if (token === this.gen) this.set({ status: 'downloadable', notice: `On-device ${label} speech model couldn’t be installed.` });
+        if (token === this.gen) this.set({ status: 'downloadable', notice: `The ${label} voice pack couldn’t be downloaded.` });
         return false;
       }
       if (token !== this.gen) return false;
