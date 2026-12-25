@@ -2,6 +2,7 @@
  * What people ask about their own money and about one coin, each answered with the figure that stands on its own page. A question that nobody can answer
  * ("will it rise?") gets told so, with what is known beside it. Null: it is none of these, and somebody else may answer.
  */
+import { alertStateLabel } from '../../base/alerts.ts';
 import { carried } from '../../base/carried.ts';
 import { coinsWithStops, currentStop, positionsWithExits, stopRisk } from '../../base/held.ts';
 import { coverAll, openPart, several } from '../../base/cover.ts';
@@ -644,15 +645,19 @@ function lists(plug: Plug, t: string): Asked | null {
     );
   }
   if (/\balerts?\b/.test(t)) {
-    const no = notRead('alerts', plug.daily?.alerts);
+    const no = notRead('alerts', plug.daily?.alerts) ?? (plug.daily?.alerts && notSure('alerts', plug.daily.alerts));
     if (no) return no;
-    const all = (known(plug.daily?.alerts.read())?.list ?? []).filter((x) => x.state === 'watching' && !x.on);
+    const all = (known(plug.daily?.alerts.read())?.list ?? []).filter((x) => (x.state === 'watching' || x.state === 'blind') && !x.on);
     return say(
-      all.length ? `${some(all.length, 'price alert')} ${all.length === 1 ? 'waits' : 'wait'}` : 'No price alert waits',
+      all.some((x) => x.state === 'blind')
+        ? 'Some price alerts can’t watch right now'
+        : all.length
+          ? `${some(all.length, 'price alert')} ${all.length === 1 ? 'waits' : 'wait'}`
+          : 'No price alert waits',
       upTo(
         MOST,
         all,
-        (x) => says(b(x.market), priced(marketsBy(plug).get(x.market) ?? null, x.price)),
+        (x) => says(b(x.market), x.state === 'blind' ? alertStateLabel(x) : priced(marketsBy(plug).get(x.market) ?? null, x.price)),
         (more) => says(`${more} alerts`, ''),
       ),
       ['What comes next', { k: 'next' }],
