@@ -3506,17 +3506,14 @@ export class UserVenueDoor {
   }
 
   private async answered(row: StoredVenueAction): Promise<boolean> {
-    const { intent, venueId, account } = row.prepared;
-    if (intent.kind === 'place_order') {
+    if (row.prepared.intent.kind === 'place_order') {
       const { state } = await this.orderState(row.userId, row);
       return state === 'accepted' || state === 'refused';
     }
     const asked = this.deps.now();
-    const venue = await this.venue();
-    for (const order of claimedOrders(intent)) {
-      if ((await venue.orderByClientId(account, venueClientOrderId(venueId, order.clientOrderKey))).value) return true;
-    }
-    return this.cannotLand(row.prepared, asked);
+    const over = await this.cannotLand(row.prepared, asked);
+    const stands = await this.actionStands(row.prepared, over);
+    return stands === true || over;
   }
 
   private async landBy(
@@ -3875,11 +3872,7 @@ export class UserVenueDoor {
     }
     // Asked for the time first: an order that isn't there after its deadline can't arrive any more.
     const over = await this.cannotLand(signed.prepared, this.deps.now());
-    // The venue keeps no record of a leverage change, only the leverage itself, and that settles it once these bytes can't land any more.
-    const stands =
-      over && signed.prepared.intent.kind === 'update_leverage'
-        ? await this.leverageStands(signed.prepared.account, signed.prepared.intent)
-        : await this.anyLegStands(signed.prepared);
+    const stands = await this.actionStands(signed.prepared, over);
     if (stands) return { state: 'accepted', detail: null };
     return over && stands !== null ? LAPSED : { state: 'waiting', detail: null };
   }
@@ -3903,15 +3896,52 @@ export class UserVenueDoor {
     return { state: (await find())?.signature ? 'sent' : 'free' };
   }
 
-  /** Whether the venue shows an order placed by this action (a batch or a replacement). Null: it can't be asked now. */
-  private async anyLegStands({ intent, venueId, account }: PreparedVenueAction): Promise<boolean | null> {
-    const orders = intent.kind === 'replace_order' ? [intent.order] : intent.kind === 'place_orders' ? claimedOrders(intent) : [];
-    if (orders.length === 0) return false;
+  /** Whether the venue shows the effect of this signed action. Null: cannot be checked (never report lapsed without checking). */
+  private async actionStands(prepared: PreparedVenueAction, over: boolean): Promise<boolean | null> {
+    const { intent, venueId, account, nonce } = prepared;
+    if (intent.kind === 'update_leverage') return over ? this.leverageStands(account, intent) : false;
     try {
       const venue = await this.venue();
-      for (const { clientOrderKey } of orders)
-        if ((await venue.orderByClientId(account, venueClientOrderId(venueId, clientOrderKey))).value !== null) return true;
-      return false;
+      switch (intent.kind) {
+        case 'replace_order':
+        case 'place_orders': {
+          const orders = intent.kind === 'replace_order' ? [intent.order] : claimedOrders(intent);
+          if (orders.length === 0) return null;
+          for (const { clientOrderKey } of orders)
+            if ((await venue.orderByClientId(account, venueClientOrderId(venueId, clientOrderKey))).value !== null) return true;
+          return false;
+        }
+        case 'cancel_order': {
+          const order = (await venue.orderByClientId(account, venueClientOrderId(venueId, intent.clientOrderKey))).value;
+          return order?.status === 'canceled';
+        }
+        case 'cancel_orders': {
+          if (intent.orders.length === 0) return null;
+          const orders = await Promise.all(intent.orders.map((o) => venue.orderByClientId(account, o.venueClientOrderId.toLowerCase())));
+          if (orders.every(({ value }) => value?.status === 'canceled')) return true;
+          return over && orders.some(({ value }) => value?.status === 'canceled');
+        }
+        case 'amend_order': {
+          const order = (await venue.orderByClientId(account, intent.venueClientOrderId.toLowerCase())).value;
+          return order !== null && compare(order.price, intent.price) === 0 && compare(order.amount, intent.amount) === 0;
+        }
+        case 'move_trigger': {
+          const order = (await venue.orderByClientId(account, intent.venueClientOrderId.toLowerCase())).value;
+          return (
+            order?.trigger != null && compare(order.trigger.price, intent.triggerPrice) === 0 && compare(order.price, intent.price) === 0
+          );
+        }
+        case 'update_isolated_margin': {
+          if (!venue.marginChange) return null;
+          return (await venue.marginChange(account, nonce)).value !== null;
+        }
+        case 'withdraw': {
+          if (!venue.withdrawal) return null;
+          return (await venue.withdrawal(account, nonce)).value !== null;
+        }
+        default:
+          return null;
+      }
     } catch (err) {
       if (err instanceof VenueRefusalError && err.refusal.code === 'venue_down') return null;
       throw err;
@@ -4775,12 +4805,12 @@ export class UserVenueDoor {
         ? { ...base, state: 'accepted', order: accepted.order, asOf: accepted.asOf }
         : { ...base, state: 'unknown', reason: 'not_on_venue_yet', order: null, asOf: null };
     }
-    const doneKey = this.finishedKey(p.account, p.venueClientOrderId);
+    const doneKey = this.finishedKey(p.account, p.venueClientOrderId, open?.generation);
     const done = this.getFinished(doneKey);
     if (done) return { ...base, state: 'accepted', order: done.value, asOf: done.asOf };
     const recordedFinal = accepted?.order && VENUE_ORDER_FINAL[accepted.order.status] ? accepted : null;
     if (recordedFinal?.order) {
-      this.keepFinished(doneKey, { value: recordedFinal.order, asOf: recordedFinal.asOf });
+      if (open !== undefined) this.keepFinished(doneKey, { value: recordedFinal.order, asOf: recordedFinal.asOf });
       return { ...base, state: 'accepted', order: recordedFinal.order, asOf: recordedFinal.asOf };
     }
     const resting = open && sameVenueAccount(p.account, open.account) ? open.byId.get(p.venueClientOrderId.toLowerCase()) : undefined;
@@ -4815,7 +4845,9 @@ export class UserVenueDoor {
           this.deps.now(),
         );
       }
-      if (VENUE_ORDER_FINAL[read.value.status]) this.keepFinished(doneKey, { value: read.value, asOf: read.asOf });
+      if (VENUE_ORDER_FINAL[read.value.status]) {
+        this.keepFinished(this.finishedKey(p.account, p.venueClientOrderId, read.account), { value: read.value, asOf: read.asOf });
+      }
       return { ...base, state: 'accepted', order: read.value, asOf: read.asOf };
     }
     if (accepted) return { ...base, state: 'accepted', order: accepted.order, asOf: accepted.asOf };
