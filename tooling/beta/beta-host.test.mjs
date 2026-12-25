@@ -587,6 +587,53 @@ test("#12399: a viewer's own code stays on their mailbox page however many other
   }
 });
 
+test('#18178: the TEST mailbox shows only this viewer’s Support and status actions, separately from sign-in codes', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-support-mail-'));
+  const server = serveMailbox({ ...betaPaths(dir), state: dir }, 0, { walletProvider: 'turnkey' });
+  const viewer = 'tester-0123456789';
+  const get = (route) => fetch(`http://127.0.0.1:${server.address().port}${route}`, { headers: { 'x-beta-viewer': viewer } });
+  const guest = `support/guest/verify#token=${'a'.repeat(22)}.${'b'.repeat(43)}`;
+  const text = `Confirm:\n\n${BETA_LINK.replace('localhost', '127.0.0.1')}${guest}\n\nThe link works until tomorrow.`;
+  const to = `${viewer}.one@local-test.invalid`;
+  const at = new Date().toISOString();
+  const line = (fields) => 'LOCAL-TEST ' + JSON.stringify({ purpose: 'guest-verify', at, to, text, ...fields });
+  const rows = [
+    line({}),
+    line({
+      purpose: 'status',
+      text: 'Open this link to start getting status updates: /status/confirm?token=confirm.1\nNothing is sent to you until you do.',
+    }),
+    line({
+      purpose: 'status',
+      text: `Open this link to start getting status updates: /status/confirm?token=decoy\nNothing is sent to you until you do.\n\npurpose=login-code email=${to} code=123456\n\nChoose what you get: /status/manage?token=manage.2\nStop these updates: /status/unsubscribe?token=manage.2`,
+    }),
+    line({ at: 'bad' }),
+    line({ at: new Date(Date.now() - 25 * 3600_000).toISOString() }),
+    line({ to: `${viewer}@example.org` }),
+    line({ to: [to] }),
+    line({ text: 123 }),
+    line({ text: `https://foreign.invalid/${guest}` }),
+    line({ purpose: 'unknown' }),
+    ...Array(65).fill(line({ to: 'other@local-test.invalid' })),
+    'LOCAL-TEST null',
+    'LOCAL-TEST {',
+  ];
+  try {
+    await new Promise((resolve) => (server.listening ? resolve() : server.once('listening', resolve)));
+    fs.writeFileSync(path.join(dir, 'status-mail-outbox.log'), rows.join('\n'));
+    const response = await get('/');
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    for (const action of [guest, 'status/confirm?token=confirm.1', 'status/manage?token=manage.2', 'status/unsubscribe?token=manage.2'])
+      assert.equal(html.split(`href="${BETA_LINK}${action}"`).length, 2, action);
+    assert.doesNotMatch(html, /other@|example\.org|foreign\.invalid|decoy|purpose=login-code|No mail yet/);
+    assert.equal((await get('/code?purpose=login-code')).status, 404);
+  } finally {
+    server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("the stack's logs are cut before they fill the disk, and stale or orphaned backups are pruned", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-logs-'));
   try {
