@@ -60,7 +60,7 @@ import { Rooms } from './boxes/Rooms';
 import { DeskBar } from './boxes/DeskBar';
 import { Flow } from './parts/Book';
 import { Watch } from './parts/Markets';
-import { Card, Edit, PastReceipt, Review, Risk } from './Review';
+import { Card, Edit, EditMargin, PastReceipt, Review, Risk } from './Review';
 import { AGAIN, Commands, useLook, useDeskReader } from './Commands';
 import { Pulse } from './after';
 import { finish, useFinish, type FinishId } from './look/finish';
@@ -739,6 +739,8 @@ function WorkspaceApp({
                 <SharedTrade raw={modal.trade} />
               ) : 'edit' in modal ? (
                 <Edit item={modal.edit} />
+              ) : 'margin' in modal ? (
+                <EditMargin r={modal.margin} />
               ) : 'receipt' in modal ? (
                 <PastReceipt kept={modal.receipt} close={() => show(null)} />
               ) : (
