@@ -356,6 +356,8 @@ export interface LiveImpactInputs {
   readonly safeMoneyTarget?: string | null;
   readonly draftBook: Depth | null;
   readonly draftMarketId: string;
+  /** Optional per-market L2 books for multi-position checks (e.g. BEST CUT). When provided, overrides `draftBook`. */
+  readonly booksBySymbol?: ReadonlyMap<string, Depth | null>;
   readonly now: number;
 }
 
@@ -383,6 +385,7 @@ export function buildImpactAccount(inputs: LiveImpactInputs): ImpactAccount {
   const platBps = inputs.platformFeeBps ?? null;
   const safeTarget = inputs.safeMoneyTarget ?? null;
   if (
+    !inputs.booksBySymbol &&
     lastMemo &&
     lastMemo.account === inputs.account &&
     lastMemo.venueMarkets === inputs.venueMarkets &&
@@ -402,7 +405,11 @@ export function buildImpactAccount(inputs: LiveImpactInputs): ImpactAccount {
   const marketsBySymbol = new Map<string, ImpactMarket>();
   if (inputs.venueMarkets) {
     for (const vm of inputs.venueMarkets) {
-      const book = vm.symbol === inputs.draftMarketId ? inputs.draftBook : null;
+      const book = inputs.booksBySymbol
+        ? (inputs.booksBySymbol.get(vm.symbol) ?? null)
+        : vm.symbol === inputs.draftMarketId
+          ? inputs.draftBook
+          : null;
       marketsBySymbol.set(vm.symbol, mapVenueMarket(vm, book, platBps));
     }
   }
@@ -444,7 +451,9 @@ export function buildImpactAccount(inputs: LiveImpactInputs): ImpactAccount {
     markets: [...marketsBySymbol.values()],
     bills: impactBills,
   };
-  lastMemo = { ...inputs, openOrdersMarginHold: aggHold, platformFeeBps: platBps, safeMoneyTarget: safeTarget, dayBucket, built };
+  if (!inputs.booksBySymbol) {
+    lastMemo = { ...inputs, openOrdersMarginHold: aggHold, platformFeeBps: platBps, safeMoneyTarget: safeTarget, dayBucket, built };
+  }
   return built;
 }
 

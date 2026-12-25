@@ -1,0 +1,635 @@
+import { describe, expect, it } from 'vitest';
+import { isValidLine } from '../../../base/one-line.ts';
+import type { VenueMarket, VenuePosition } from '../../../../features/trade/venue-api.ts';
+import { hurtFixture, stopOrder, waitingOrder } from '../../../../features/trade/risk/__fixtures__/hurt-fixture.ts';
+import type { HurtAccount } from '../../../../features/trade/risk/hurt.ts';
+import { judgeClose } from '../../orders/rules.ts';
+import type { Facts as OrderFacts } from '../../orders/facts.ts';
+import { chooseLine } from '../index.ts';
+import {
+  formatDec,
+  parseDec,
+  SCALE,
+  type CrashScenario,
+  type ImpactAccount,
+  type ImpactMarket,
+  type ImpactPosition,
+  type MarginTier,
+} from '../../risk/draft-impact.ts';
+import {
+  assessLiveBestCut,
+  bestCutLine,
+  closeShareForSize,
+  evaluateBestCutHeadless,
+  findBestCut,
+  ordinaryFall,
+  type MarketHistory,
+} from './index.ts';
+import { bruteForceBestCut, oracleVerifySingleCut } from './__verify__/brute-oracle.testkit.ts';
+import { generateCrashCase, loadAllRecordedOpenAccounts } from './__verify__/fuzz-generator.testkit.ts';
+
+const NOW = Date.UTC(2026, 11, 26, 12, 0, 0);
+const DAY_MS = 86_400_000;
+
+const flatTier = (rate: string, maxLeverage: number): readonly MarginTier[] => [
+  { lowerBound: '0', maxLeverage, maintenanceRate: rate, maintenanceDeduction: '0' },
+];
+
+function market(symbol: string, mark: string, more: Partial<ImpactMarket> = {}): ImpactMarket {
+  return {
+    symbol,
+    kind: 'perp',
+    dex: '',
+    collateralAsset: 'USDC',
+    mark,
+    tickSize: '0.01',
+    lotSize: '0.01',
+    minOrderNotional: '10',
+    maxLeverage: 10,
+    tiers: flatTier('0.05', 10),
+    takerFeeRate: '0.00045',
+    makerFeeRate: '0.00015',
+    hourlyFundingRate: '0.0000125',
+    crossWithdrawalFloorRate: '0.1',
+    book: null,
+    ...more,
+  };
+}
+
+function position(symbol: string, side: 'long' | 'short', size: string, mark: string, more: Partial<ImpactPosition> = {}): ImpactPosition {
+  return {
+    symbol,
+    side,
+    size,
+    entryPrice: mark,
+    markPrice: mark,
+    marginMode: 'cross',
+    leverage: 10,
+    margin: '0',
+    unrealisedPnl: '0',
+    isolatedEquity: null,
+    liquidationPrice: { known: false },
+    ...more,
+  };
+}
+
+describe('BEST CUT — hand-worked case & economic ranking', () => {
+  // Hand-worked case from brief:
+  // $5,000 equity, $10,000 long SOL (5% MM), $40,000 long ETH (2% MM), 8% drop.
+  // Before cut: equity = $1,000, shocked MM = 0.05*9200 + 0.02*36800 = $1,196 (mark MM = $1,300) -> force-closed.
+  // Selling SOL frees $0.08 + $0.046 = $0.126 per $1 cut (minus fee); ETH frees only $0.08 + $0.0184 = $0.0984.
+  // So SOL wins as the smallest, cheapest cut, and selling a third of SOL leaves $1,266.67 > $1,042.67 (survives!).
+  it('picks SOL over ETH on the hand-worked $5k / $10k SOL / $40k ETH 8% fall and verifies survival & minimality', () => {
+    const account: ImpactAccount = {
+      mode: 'standard',
+      poolCrossEquity: { 'shared:USDC': '5000' },
+      tradingWithdrawable: null,
+      safeOutsideCash: null,
+      cashReserve: '0',
+      positions: [position('SOL-PERP', 'long', '100', '100'), position('ETH-PERP', 'long', '20', '2000', { leverage: 25 })],
+      orders: [],
+      markets: [
+        market('SOL-PERP', '100', { lotSize: '0.01', tiers: flatTier('0.05', 10), takerFeeRate: '0.00045' }),
+        market('ETH-PERP', '2000', { lotSize: '0.001', tiers: flatTier('0.02', 25), takerFeeRate: '0.00045' }),
+      ],
+      bills: [],
+    };
+    const scenario: CrashScenario = { prices: { 'SOL-PERP': '92', 'ETH-PERP': '1840' }, horizonDays: 0, includeCarry: false };
+
+    const res = findBestCut(account, scenario);
+    expect(res.status).toBe('cut');
+    if (res.status !== 'cut' || res.best.kind !== 'single') throw new Error('expected single cut');
+
+    // Exact analytic solution: 1000 + 7.955*q > 1196 - 4.6*q => 12.555*q > 196 => q > 15.61131 => q* = 15.62 SOL.
+    expect(res.best.symbol).toBe('SOL-PERP');
+    expect(res.best.cutBase).toBe('15.62');
+    expect(res.best.cutNotional).toBe('1562');
+    expect(res.best.exitCost).toBe('0.7029');
+    expect(res.best.equityAfterFall).toBe('1124.2571');
+    expect(res.best.mmAfterFall).toBe('1124.148');
+
+    // Verify against independent oracle: 15.62 survives, 15.61 fails, and a third (33.33 SOL) survives!
+    expect(oracleVerifySingleCut(account, scenario, 'shared:USDC', 'SOL-PERP', '15.62').survives).toBe(true);
+    expect(oracleVerifySingleCut(account, scenario, 'shared:USDC', 'SOL-PERP', '15.61').survives).toBe(false);
+    expect(oracleVerifySingleCut(account, scenario, 'shared:USDC', 'SOL-PERP', '33.33').survives).toBe(true);
+
+    // Verify Line contract passes ONE LINE's strict validator (`isValidLine` & `chooseLine`)
+    const line = bestCutLine(res, { fall: { headlineMove: '0.08', direction: 'drop' } });
+    expect(line).not.toBeNull();
+    expect(isValidLine(line!, NOW)).toBe(true);
+    expect(chooseLine([line], NOW)).toEqual(line);
+    expect(line!.moment).toBe('open');
+    expect(line!.words).toContain('An 8% drop would close both trades.');
+    expect(line!.words).toContain('SOL');
+    expect(line!.press).toEqual({ do: 'close', market: 'SOL-PERP', share: res.best.share, kind: 'market' });
+  });
+
+  it('picks the trade that frees the most room per dollar of exit cost, NOT merely the smallest notional or highest MM', () => {
+    // Same positions, EXCEPT SOL has a wide/illiquid 1% exit spread in its L2 book while ETH has a tight 4.5 bps exit!
+    // Cutting SOL ($1,562+) costs ~$16+ in slippage+fee; cutting ETH ($2,002) costs ~$0.90!
+    // ETH frees >17x more room per dollar of exit cost and MUST win.
+    const account: ImpactAccount = {
+      mode: 'standard',
+      poolCrossEquity: { 'shared:USDC': '5000' },
+      tradingWithdrawable: null,
+      safeOutsideCash: null,
+      cashReserve: '0',
+      positions: [position('SOL-PERP', 'long', '100', '100'), position('ETH-PERP', 'long', '20', '2000', { leverage: 25 })],
+      orders: [],
+      markets: [
+        market('SOL-PERP', '100', {
+          lotSize: '0.01',
+          tiers: flatTier('0.05', 10),
+          takerFeeRate: '0.00045',
+          book: { bids: [{ price: '99', size: '200' }], asks: [{ price: '101', size: '200' }] },
+        }),
+        market('ETH-PERP', '2000', { lotSize: '0.001', tiers: flatTier('0.02', 25), takerFeeRate: '0.00045' }),
+      ],
+      bills: [],
+    };
+    const scenario: CrashScenario = { prices: { 'SOL-PERP': '92', 'ETH-PERP': '1840' }, horizonDays: 0, includeCarry: false };
+
+    const res = findBestCut(account, scenario);
+    expect(res.status).toBe('cut');
+    if (res.status !== 'cut' || res.best.kind !== 'single') throw new Error('expected single cut');
+    expect(res.best.symbol).toBe('ETH-PERP');
+    expect(res.best.cutBase).toBe('1.001');
+    expect(res.best.exitCost).toBe('0.9009');
+  });
+
+  it('emits an exact Draft share that judgeClose executes on the exact target lot (never rounds one lot short)', () => {
+    const absSize = parseDec('100')!;
+    const lotSize = parseDec('0.01')!;
+    const targetQ = parseDec('15.62')!;
+    const share = closeShareForSize(absSize, targetQ, lotSize);
+
+    const venueMarket = {
+      symbol: 'SOL-PERP',
+      kind: 'perpetual',
+      status: 'trading',
+      baseAsset: 'SOL',
+      quoteAsset: 'USDC',
+      tickSize: '0.01',
+      lotSize: '0.01',
+      priceSignificantFigures: 5,
+      minOrderNotional: '10',
+      maxLeverageBps: 100_000,
+      marginModes: ['cross', 'isolated'],
+      orderTypes: ['market', 'limit'],
+      timeInForce: ['GTC', 'IOC'],
+      mark: { known: true, value: '100' },
+      takerFeeBps: { known: true, value: '4.5' },
+      makerFeeBps: { known: true, value: '1.5' },
+      funding: { known: true, value: { rate: '0.0000125', intervalSeconds: 3600, nextFundingAt: '2026-12-26T13:00:00Z' } },
+      marginTiers: {
+        known: true,
+        value: [{ fromNotional: '0', maxLeverageBps: 100_000, maintenanceRate: '0.05', maintenanceDeduction: '0' }],
+      },
+      listedBy: { known: false },
+      session: { known: false },
+      feed: { known: false },
+    } as unknown as VenueMarket;
+
+    const heldPos: VenuePosition = {
+      symbol: 'SOL-PERP',
+      side: 'long',
+      size: '100',
+      entryPrice: '100',
+      markPrice: '100',
+      unrealisedPnl: '0',
+      marginMode: 'cross',
+      margin: '1000',
+      leverageBps: 100_000,
+      liquidationPrice: { known: false },
+    };
+
+    const facts = {
+      market: venueMarket,
+      best: { bid: '100', ask: '100.01' },
+      status: { venue: { id: 'hl', practice: false }, closeSlippageBps: 500, builder: null },
+      summary: { asset: 'USDC', equity: '5000', free: '1000', usedMargin: '4000', crossAvailable: { known: true, value: '3700' } },
+      positions: [heldPos],
+      orders: [],
+      leverage: { symbol: 'SOL-PERP', leverageBps: 100_000, marginMode: 'cross' },
+      capBps: '500',
+      feeAllowed: true,
+      stopsAllowed: true,
+      soFar: null,
+      ownRule: null,
+      rulesUnread: false,
+    } as unknown as OrderFacts;
+
+    const judged = judgeClose({ do: 'close', market: 'SOL-PERP', share, kind: 'market' }, facts);
+    expect(judged.problems.filter((p) => p.weight === 'stops')).toEqual([]);
+    expect(judged.order?.size).toBe('15.62');
+  });
+});
+
+describe('BEST CUT — stops, waiting orders, non-monotone books, portfolio margin & multi-trade fallback', () => {
+  it('handles non-monotone shallow/steep L2 order books (false -> true -> false) via breakpoint ternary search', () => {
+    // 100 SOL long @ $100, 10% drop to $90, equity $1,400, MM 5%:
+    // Without cut: eq = 400 <= mm = 450 (liquidates).
+    // Bids: 15 SOL @ $100 (0 slippage), then 200 SOL @ $60 ($40/SOL slippage!).
+    // Cutting 10 SOL @ $100 -> eq = 1400 - 0.45 - 900 = 499.55 > mm = 405 -> SURVIVES!
+    // Cutting 50 SOL wipes out $60 bids -> loses $1,400 in slippage at t=0 -> DIES!
+    const account: ImpactAccount = {
+      mode: 'standard',
+      poolCrossEquity: { 'shared:USDC': '1400' },
+      tradingWithdrawable: null,
+      safeOutsideCash: null,
+      cashReserve: '0',
+      positions: [position('SOL-PERP', 'long', '100', '100')],
+      orders: [],
+      markets: [
+        market('SOL-PERP', '100', {
+          lotSize: '0.01',
+          tiers: flatTier('0.05', 10),
+          takerFeeRate: '0.00045',
+          book: {
+            bids: [
+              { price: '100', size: '15' },
+              { price: '60', size: '200' },
+            ],
+            asks: [{ price: '100.1', size: '200' }],
+          },
+        }),
+      ],
+      bills: [],
+    };
+    const scenario: CrashScenario = { prices: { 'SOL-PERP': '90' }, horizonDays: 0, includeCarry: false };
+
+    // Force piecewise-concave solver (`_directScanMaxSteps: 0n`) so we directly prove it beats the non-monotone cliff!
+    const res = findBestCut(account, scenario, { _directScanMaxSteps: 0n });
+    expect(res.status).toBe('cut');
+    if (res.status !== 'cut' || res.best.kind !== 'single') throw new Error('expected single cut');
+    // 400 + 10*q - 0.045*q > 450 - 4.5*q => 14.455*q > 50 => q > 3.459 => q* = 3.46 SOL.
+    expect(res.best.cutBase).toBe('3.46');
+    expect(oracleVerifySingleCut(account, scenario, 'shared:USDC', 'SOL-PERP', '3.46').survives).toBe(true);
+    expect(oracleVerifySingleCut(account, scenario, 'shared:USDC', 'SOL-PERP', '3.45').survives).toBe(false);
+    expect(oracleVerifySingleCut(account, scenario, 'shared:USDC', 'SOL-PERP', '50').survives).toBe(false);
+  });
+
+  it('respects exchange market stops and ignores unreliable limit stops conservatively', () => {
+    const baseAccount = (reliability: 'exchange_market' | 'exchange_limit'): ImpactAccount => ({
+      mode: 'standard',
+      poolCrossEquity: { 'shared:USDC': '5000' },
+      tradingWithdrawable: null,
+      safeOutsideCash: null,
+      cashReserve: '0',
+      positions: [position('SOL-PERP', 'long', '100', '100'), position('ETH-PERP', 'long', '20', '2000', { leverage: 25 })],
+      orders: [
+        {
+          id: 'sol-stop',
+          symbol: 'SOL-PERP',
+          side: 'sell',
+          kind: 'stop',
+          remaining: '100',
+          price: '96',
+          triggerPrice: '96',
+          reduceOnly: true,
+          reliability,
+          lockedMargin: '0',
+        },
+      ],
+      markets: [market('SOL-PERP', '100', { tiers: flatTier('0.05', 10) }), market('ETH-PERP', '2000', { tiers: flatTier('0.02', 25) })],
+      bills: [],
+    });
+    const scenario: CrashScenario = { prices: { 'SOL-PERP': '92', 'ETH-PERP': '1840' }, horizonDays: 0, includeCarry: false };
+
+    // Reliable exchange market stop at 96 closes SOL with -$404.32 -> leaves $1,395.68 > $736 ETH MM -> SAFE!
+    expect(findBestCut(baseAccount('exchange_market'), scenario).status).toBe('safe');
+    // Limit stop can be jumped in a fast drop -> NOT trusted -> still requires a cut!
+    expect(findBestCut(baseAccount('exchange_limit'), scenario).status).toBe('cut');
+  });
+
+  it('counts waiting limit orders that open or add on the way down', () => {
+    const account: ImpactAccount = {
+      mode: 'standard',
+      poolCrossEquity: { 'shared:USDC': '5200' },
+      tradingWithdrawable: null,
+      safeOutsideCash: null,
+      cashReserve: '0',
+      positions: [position('SOL-PERP', 'long', '100', '100'), position('ETH-PERP', 'long', '20', '2000', { leverage: 25 })],
+      orders: [
+        {
+          id: 'btc-dip-buy',
+          symbol: 'BTC-PERP',
+          side: 'buy',
+          kind: 'limit',
+          remaining: '0.5',
+          price: '96000',
+          triggerPrice: null,
+          reduceOnly: false,
+          reliability: 'exchange_market',
+          lockedMargin: '0',
+        },
+      ],
+      markets: [
+        market('SOL-PERP', '100', { tiers: flatTier('0.05', 10) }),
+        market('ETH-PERP', '2000', { tiers: flatTier('0.02', 25) }),
+        market('BTC-PERP', '100000', { lotSize: '0.001', tiers: flatTier('0.02', 25) }),
+      ],
+      bills: [],
+    };
+    const scenario: CrashScenario = {
+      prices: { 'SOL-PERP': '92', 'ETH-PERP': '1840', 'BTC-PERP': '92000' },
+      horizonDays: 0,
+      includeCarry: false,
+    };
+
+    // Without the resting BTC buy limit, $5,200 survives ($1,200 > $1,196).
+    expect(findBestCut({ ...account, orders: [] }, scenario).status).toBe('safe');
+    // With the BTC buy limit filling at 96k and losing $2,000 + $920 MM down to 92k, it liquidates and finds an exact cut!
+    const res = findBestCut(account, scenario);
+    expect(res.status).toBe('cut');
+    if (res.status !== 'cut' || res.best.kind !== 'single') throw new Error('expected single cut');
+    expect(oracleVerifySingleCut(account, scenario, 'shared:USDC', res.best.symbol, res.best.cutBase).survives).toBe(true);
+  });
+
+  it('falls back to one-press uniform close-all when no single trade even at 100% can rescue the pool', () => {
+    const account: ImpactAccount = {
+      mode: 'standard',
+      poolCrossEquity: { 'shared:USDC': '2500' },
+      tradingWithdrawable: null,
+      safeOutsideCash: null,
+      cashReserve: '0',
+      positions: [position('SOL-PERP', 'long', '200', '100'), position('ETH-PERP', 'long', '10', '2000', { leverage: 25 })],
+      orders: [],
+      markets: [
+        market('SOL-PERP', '100', { lotSize: '1', tiers: flatTier('0.05', 10) }),
+        market('ETH-PERP', '2000', { lotSize: '0.1', tiers: flatTier('0.02', 25) }),
+      ],
+      bills: [],
+    };
+    // 15% drop: -$3,000 SOL + -$3,000 ETH = -$6,000 -> even closing 100% of one leaves -$3,000 on $2,500 equity!
+    const scenario: CrashScenario = { prices: { 'SOL-PERP': '85', 'ETH-PERP': '1700' }, horizonDays: 0, includeCarry: false };
+    const res = findBestCut(account, scenario);
+    const oracle = bruteForceBestCut(account, scenario);
+    expect(res.status).toBe('cut');
+    expect(oracle.status).toBe('cut');
+    if (res.status !== 'cut' || oracle.status !== 'cut') throw new Error('expected cut');
+    expect(res.best.kind).toBe('pool');
+    expect(oracle.best.kind).toBe('pool');
+    if (res.best.kind === 'pool' && oracle.best.kind === 'pool') {
+      expect(res.best.share).toBe(oracle.best.share);
+      expect(res.best.totalExitCost).toBe(oracle.best.totalExitCost);
+      expect(res.best.equityAfterFall).toBe(oracle.best.equityAfterFall);
+      expect(res.best.draft.do).toBe('close all');
+    }
+  });
+
+  it('honestly returns unknown on portfolio margin or missing venue figures, never guessing', () => {
+    const portfolio: ImpactAccount = {
+      mode: 'portfolio_margin',
+      poolCrossEquity: { 'shared:USDC': '5000' },
+      tradingWithdrawable: null,
+      safeOutsideCash: null,
+      cashReserve: '0',
+      positions: [position('SOL-PERP', 'long', '100', '100')],
+      orders: [],
+      markets: [market('SOL-PERP', '100')],
+      bills: [],
+    };
+    const scenario: CrashScenario = { prices: { 'SOL-PERP': '90' }, horizonDays: 0, includeCarry: false };
+    const res = findBestCut(portfolio, scenario);
+    expect(res.status).toBe('unknown');
+    const line = bestCutLine(res);
+    expect(line?.unread).toBe(true);
+    expect(line?.button).toBeNull();
+    expect(line?.press).toBeNull();
+    expect(isValidLine(line!, NOW)).toBe(true);
+  });
+});
+
+describe('BEST CUT — historical co-movement (ordinaryFall, zero fixed percent)', () => {
+  function makeCoMoveHistory(daysCount: number): Record<string, MarketHistory> {
+    const startMs = NOW - daysCount * DAY_MS;
+    const solClose: string[] = [];
+    const ethClose: string[] = [];
+    // Build 90 days where ~15% of rolling weeks drop SOL by 12% while ETH drops 7% (real co-movement, NOT uniform!)
+    let sol = 100;
+    let eth = 2000;
+    for (let d = 0; d < daysCount; d += 1) {
+      const cycle = d % 28;
+      if (cycle >= 12 && cycle < 20) {
+        // Realistic week-long pullback (~11% SOL, ~6% ETH) that holds near its trough for several days
+        const step = Math.min(5, cycle - 11);
+        sol = 100 - step * 2.2;
+        eth = 2000 - step * 24;
+      } else {
+        sol = 100 + ((d % 5) - 2) * 0.4;
+        eth = 2000 + ((d % 5) - 2) * 5;
+      }
+      solClose.push(sol.toFixed(2));
+      ethClose.push(eth.toFixed(2));
+    }
+    return {
+      'SOL-PERP': { firstDayMs: startMs, close: solClose },
+      'ETH-PERP': { firstDayMs: startMs, close: ethClose },
+    };
+  }
+
+  it('derives joint multi-coin move from real aligned history (different % per coin, never a fixed percent)', () => {
+    const history = makeCoMoveHistory(90);
+    const fall = ordinaryFall(
+      [
+        { symbol: 'SOL-PERP', side: 'long', size: '100', mark: '100' },
+        { symbol: 'ETH-PERP', side: 'long', size: '20', mark: '2000' },
+      ],
+      history,
+    );
+    expect(fall.status).toBe('fall');
+    if (fall.status !== 'fall') throw new Error('expected fall');
+    expect(fall.direction).toBe('drop');
+    // SOL dropped more than ETH in those real weeks — NOT a uniform fixed percent!
+    expect(Number(fall.moves['SOL-PERP'])).toBeLessThan(Number(fall.moves['ETH-PERP']));
+    expect(Number(fall.moves['SOL-PERP'])).toBeLessThan(-0.08);
+    expect(Number(fall.moves['ETH-PERP'])).toBeLessThan(-0.04);
+  });
+
+  it('returns honest unknown when history is missing or too short', () => {
+    const short = ordinaryFall([{ symbol: 'SOL-PERP', side: 'long', size: '10', mark: '100' }], {
+      'SOL-PERP': { firstDayMs: NOW - 10 * DAY_MS, close: Array(10).fill('100') },
+    });
+    expect(short.status).toBe('unknown');
+
+    const missing = ordinaryFall([{ symbol: 'SOL-PERP', side: 'long', size: '10', mark: '100' }], {});
+    expect(missing.status).toBe('unknown');
+  });
+
+  it('works headlessly for REPLAY via evaluateBestCutHeadless and bridges HurtAccount via assessLiveBestCut', () => {
+    const history = makeCoMoveHistory(90);
+    const account: ImpactAccount = {
+      mode: 'standard',
+      poolCrossEquity: { 'shared:USDC': '4000' },
+      tradingWithdrawable: null,
+      safeOutsideCash: null,
+      cashReserve: '0',
+      positions: [position('SOL-PERP', 'long', '100', '100'), position('ETH-PERP', 'long', '20', '2000', { leverage: 25 })],
+      orders: [],
+      markets: [market('SOL-PERP', '100', { tiers: flatTier('0.05', 10) }), market('ETH-PERP', '2000', { tiers: flatTier('0.02', 25) })],
+      bills: [],
+    };
+    const headless = evaluateBestCutHeadless({ account, history });
+    expect(headless.fall?.status).toBe('fall');
+    expect(headless.cut.status).toBe('cut');
+    expect(headless.line).not.toBeNull();
+    expect(isValidLine(headless.line!, NOW)).toBe(true);
+
+    // Live HurtAccount bridge check on a recorded fixture
+    const hurt: HurtAccount = {
+      ...hurtFixture('twoAccounts'),
+      orders: [
+        stopOrder('XTEN-PERP', 'sell', '0.11', '414'),
+        waitingOrder({ symbol: 'XTEN-PERP', side: 'buy', price: '0.12', remaining: '50' }),
+      ],
+    };
+    const live = assessLiveBestCut({
+      account: hurt,
+      venueMarkets: null,
+      scenario: { prices: { 'XTEN-PERP': '0.09', 'xyz:PLTR-PERP': '150' }, horizonDays: 0, includeCarry: false },
+      now: NOW,
+    });
+    expect(['safe', 'cut', 'unknown']).toContain(live.cut.status);
+  });
+});
+
+describe('BEST CUT — every open account in the recorded data verified against brute force', () => {
+  const recordedAccounts = loadAllRecordedOpenAccounts();
+
+  it('loads all 14 recorded open accounts (6 Hyperliquid liquidation-positions + 8 hurt-accounts)', () => {
+    expect(recordedAccounts.length).toBe(14);
+  });
+
+  for (const { name, account } of recordedAccounts) {
+    it(`matches exhaustive brute force across adverse crashes on recorded account: ${name}`, () => {
+      // Test 4 realistic adverse crash magnitudes (5%, 15%, 35%, 60%) against every position's side!
+      for (const dropPct of [5, 15, 35, 60]) {
+        const prices: Record<string, string> = {};
+        for (const p of account.positions) {
+          const mk = parseDec(p.markPrice)!;
+          const mult = p.side === 'long' ? BigInt(100 - dropPct) : BigInt(100 + dropPct);
+          prices[p.symbol] = formatDec((mk * mult) / 100n);
+        }
+        const scenario: CrashScenario = { prices, horizonDays: 0, includeCarry: false };
+        const ours = findBestCut(account, scenario);
+        const forcedPiecewise = findBestCut(account, scenario, { _directScanMaxSteps: 0n });
+
+        // Both fast direct-scan and forced piecewise-concave breakpoint solver must agree identically!
+        expect(forcedPiecewise.status).toBe(ours.status);
+        if (ours.status === 'cut' && forcedPiecewise.status === 'cut') {
+          expect(forcedPiecewise.best).toEqual(ours.best);
+        }
+
+        // Verify survival + strict minimality against independent clean-room oracle!
+        if (ours.status === 'cut' && ours.best.kind === 'single') {
+          const v = oracleVerifySingleCut(account, scenario, ours.best.poolKey, ours.best.symbol, ours.best.cutBase);
+          expect(v.ok).toBe(true);
+          expect(v.survives).toBe(true);
+          expect(v.exitCost).toBe(ours.best.exitCost);
+          expect(v.cutNotional).toBe(ours.best.cutNotional);
+          expect(v.equityAfterFall).toBe(ours.best.equityAfterFall);
+          expect(v.mmAfterFall).toBe(ours.best.mmAfterFall);
+
+          // Strict minimality: one lot smaller must NOT survive (unless at minOrderNotional floor)
+          const mkt = account.markets.find((m) => m.symbol === ours.best.symbol)!;
+          const lot = parseDec(mkt.lotSize)!;
+          const cutQ = parseDec(ours.best.cutBase)!;
+          const prevQ = cutQ - lot;
+          const minNtl = parseDec(mkt.minOrderNotional) ?? 0n;
+          const mk = parseDec(account.positions.find((p) => p.symbol === ours.best.symbol)!.markPrice)!;
+          if (prevQ > 0n && (prevQ * mk) / SCALE >= minNtl) {
+            expect(oracleVerifySingleCut(account, scenario, ours.best.poolKey, ours.best.symbol, formatDec(prevQ)).survives).toBe(false);
+          }
+        }
+
+        // For accounts where every position has <= 5,000 lots, ALSO run 100% literal brute-force over every single lot!
+        const allSmall = account.positions.every((p) => {
+          const mkt = account.markets.find((m) => m.symbol === p.symbol);
+          const sz = parseDec(p.size) ?? 0n;
+          const lot = parseDec(mkt?.lotSize) ?? SCALE;
+          return lot > 0n && sz / lot <= 5_000n;
+        });
+        if (allSmall) {
+          const oracle = bruteForceBestCut(account, scenario);
+          expect(ours.status).toBe(oracle.status);
+          if (ours.status === 'cut' && oracle.status === 'cut') {
+            expect(ours.best.kind).toBe(oracle.best.kind);
+            expect(ours.best.poolKey).toBe(oracle.best.poolKey);
+            if (ours.best.kind === 'single' && oracle.best.kind === 'single') {
+              expect(ours.best.symbol).toBe(oracle.best.symbol);
+              expect(ours.best.cutBase).toBe(oracle.best.cutBase);
+              expect(ours.best.exitCost).toBe(oracle.best.exitCost);
+              expect(ours.best.cutNotional).toBe(oracle.best.cutNotional);
+              expect(ours.best.equityAfterFall).toBe(oracle.best.equityAfterFall);
+              expect(ours.best.mmAfterFall).toBe(oracle.best.mmAfterFall);
+            } else if (ours.best.kind === 'pool' && oracle.best.kind === 'pool') {
+              expect(ours.best.share).toBe(oracle.best.share);
+              expect(ours.best.totalExitCost).toBe(oracle.best.totalExitCost);
+              expect(ours.best.totalCutNotional).toBe(oracle.best.totalCutNotional);
+              expect(ours.best.equityAfterFall).toBe(oracle.best.equityAfterFall);
+              expect(ours.best.mmAfterFall).toBe(oracle.best.mmAfterFall);
+            }
+          }
+        }
+      }
+    });
+  }
+});
+
+describe('BEST CUT — deterministic differential fuzz against clean-room brute-force oracle (350 fast CI cases)', () => {
+  it('matches literal every-single-lot brute force on 250 small-lot crashes (both direct and forced piecewise solver) + 100 large-lot crashes with 0 mismatches', () => {
+    for (let i = 0; i < 250; i += 1) {
+      const { account, scenario } = generateCrashCase(10_000 + i, false);
+      const ours = findBestCut(account, scenario);
+      const piecewise = findBestCut(account, scenario, { _directScanMaxSteps: 0n });
+      const oracle = bruteForceBestCut(account, scenario);
+
+      expect(ours.status, `seed ${10_000 + i} status`).toBe(oracle.status);
+      expect(piecewise.status, `seed ${10_000 + i} piecewise status`).toBe(oracle.status);
+      if (ours.status === 'cut' && oracle.status === 'cut' && piecewise.status === 'cut') {
+        expect(ours.best.kind, `seed ${10_000 + i} kind`).toBe(oracle.best.kind);
+        expect(piecewise.best, `seed ${10_000 + i} piecewise === direct`).toEqual(ours.best);
+        if (ours.best.kind === 'single' && oracle.best.kind === 'single') {
+          expect(ours.best.symbol).toBe(oracle.best.symbol);
+          expect(ours.best.cutBase).toBe(oracle.best.cutBase);
+          expect(ours.best.exitCost).toBe(oracle.best.exitCost);
+          expect(ours.best.cutNotional).toBe(oracle.best.cutNotional);
+          expect(ours.best.equityAfterFall).toBe(oracle.best.equityAfterFall);
+          expect(ours.best.mmAfterFall).toBe(oracle.best.mmAfterFall);
+        } else if (ours.best.kind === 'pool' && oracle.best.kind === 'pool') {
+          expect(ours.best.share).toBe(oracle.best.share);
+          expect(ours.best.totalExitCost).toBe(oracle.best.totalExitCost);
+          expect(ours.best.totalCutNotional).toBe(oracle.best.totalCutNotional);
+          expect(ours.best.equityAfterFall).toBe(oracle.best.equityAfterFall);
+          expect(ours.best.mmAfterFall).toBe(oracle.best.mmAfterFall);
+        }
+      }
+    }
+
+    // 100 large-lot crashes (2,500..40,000 lots per position): verify exact survival + strict 1-lot minimality!
+    for (let i = 0; i < 100; i += 1) {
+      const { account, scenario } = generateCrashCase(90_000 + i, true);
+      const ours = findBestCut(account, scenario);
+      if (ours.status === 'cut' && ours.best.kind === 'single') {
+        const v = oracleVerifySingleCut(account, scenario, ours.best.poolKey, ours.best.symbol, ours.best.cutBase);
+        expect(v.ok, `large seed ${90_000 + i}`).toBe(true);
+        expect(v.survives, `large seed ${90_000 + i}`).toBe(true);
+        expect(v.exitCost).toBe(ours.best.exitCost);
+        expect(v.cutNotional).toBe(ours.best.cutNotional);
+        expect(v.equityAfterFall).toBe(ours.best.equityAfterFall);
+        expect(v.mmAfterFall).toBe(ours.best.mmAfterFall);
+
+        const mkt = account.markets.find((m) => m.symbol === ours.best.symbol)!;
+        const lot = parseDec(mkt.lotSize)!;
+        const cutQ = parseDec(ours.best.cutBase)!;
+        const prevQ = cutQ - lot;
+        const minNtl = parseDec(mkt.minOrderNotional) ?? 0n;
+        const mk = parseDec(account.positions.find((p) => p.symbol === ours.best.symbol)!.markPrice)!;
+        if (prevQ > 0n && (prevQ * mk) / SCALE >= minNtl) {
+          expect(oracleVerifySingleCut(account, scenario, ours.best.poolKey, ours.best.symbol, formatDec(prevQ)).survives).toBe(false);
+        }
+      }
+    }
+  }, 60_000);
+});
