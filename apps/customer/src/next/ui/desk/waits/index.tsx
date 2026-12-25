@@ -22,6 +22,7 @@ import {
   tone,
   Tool,
   units,
+  useDeskEvents,
   useFeed,
   useMarket,
   useNow,
@@ -257,7 +258,8 @@ export function useReady() {
 }
 export function Ready({ wait: w, more }: { wait: Wait; more: number }) {
   const p = usePlug(),
-    { review, tell, asking } = useShell(),
+    { review, tell } = useShell(),
+    { asking } = useDeskEvents(),
     ref = useRef<HTMLDivElement>(null);
   const drop = () =>
       void p.waits?.drop(w.id).then((r) => {

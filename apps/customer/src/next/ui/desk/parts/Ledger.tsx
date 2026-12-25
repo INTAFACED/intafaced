@@ -280,7 +280,12 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
   const comingMarkets = useMemo(() => {
     if (!isPositions || !os?.length) return null;
     const set = new Set<string>();
-    for (const o of os) if (onItsWay([o], o.market)) set.add(o.market);
+    const checked = new Set<string>();
+    for (const o of os) {
+      if (checked.has(o.market)) continue;
+      checked.add(o.market);
+      if (onItsWay(os, o.market)) set.add(o.market);
+    }
     return set;
   }, [isPositions, os]);
   const stopKeys = useStopKeys(isPositions ? ps : undefined, online && visible.is === 'known');
@@ -437,7 +442,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                         <PositionRow
                           stopKeys={stopKeys}
                           key={r.market}
-                          coming={comingMarkets?.has(r.market) ?? false}
+                          coming={!os || (comingMarkets?.has(r.market) ?? false)}
                           row={visible.is === 'known' || quiet ? r : aged(r)}
                           old={visible.is === 'old' && !quiet}
                         />

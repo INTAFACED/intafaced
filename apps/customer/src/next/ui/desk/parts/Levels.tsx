@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
-import type { Dec, Market, Position } from '../../../plug';
+import type { Dec, Market, Order, Position } from '../../../plug';
 import { ifClosed } from '../../../base/at-price';
 import { cmp, isDec, toPixel } from '../../../base/dec';
 import { makes, Pair, price, tone, useFeed, usePlug, useShell, val } from '../core';
@@ -20,25 +20,34 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
     pos = t.pos;
   const [expanded, expand] = useState(false),
     readOnly = t.p.mode === 'watching';
+  const allOrders = val(orders);
   const marketOrders = useMemo(
-    () => (val(orders) ?? []).filter((o) => o.market === m.id && o.kind === 'limit' && !o.waitsFor),
-    [orders, m.id],
+    () => (allOrders ?? []).filter((o) => o.market === m.id && o.kind === 'limit' && !o.waitsFor),
+    [allOrders, m.id],
   );
-  const marketOrdersKey = marketOrders.map((o) => `${o.side}:${o.price}`).join('|');
+  const marketOrdersKey = marketOrders.map((o) => `${o.id}:${o.side}:${o.price}:${o.size}:${o.filled}`).join('|');
   const draftKey =
     t.draft?.do === 'open'
-      ? `${t.draft.side}|${t.kind}|${t.ref ?? ''}|${t.draft.stop}|${t.draft.target}|${t.preview?.price ?? ''}|${t.preview?.size ?? ''}|${t.preview?.effect ?? ''}|${t.preview?.ifStop ?? ''}|${t.preview?.ifTarget ?? ''}|${t.preview?.problems.some((x) => x.weight === 'stops') ? 1 : 0}`
+      ? `${JSON.stringify(t.draft)}|${t.kind}|${t.ref ?? ''}|${t.preview?.price ?? ''}|${t.preview?.size ?? ''}|${t.preview?.effect ?? ''}|${t.preview?.ifStop ?? ''}|${t.preview?.ifTarget ?? ''}|${t.preview?.problems.some((x) => x.weight === 'stops') ? 1 : 0}`
       : `${t.kind}|${t.ref ?? ''}`;
   const quoteKey = `${t.quote?.mark ?? ''}|${t.quote?.last ?? ''}|${t.quote?.index ?? ''}|${t.quote?.high24h ?? ''}|${t.quote?.low24h ?? ''}|${t.quote?.ask ?? ''}|${t.quote?.bid ?? ''}`;
   const rowsKey = `${marketOrdersKey}#${draftKey}#${quoteKey}`;
   type LevelRow = { key: string; name: string; value: Dec; profit?: Dec | null; result?: string; scenario?: boolean };
-  const rowsCache = useRef<{ key: string; m: Market; pos: Position | undefined; p: Plan['p']; rows: LevelRow[] } | null>(null);
+  const rowsCache = useRef<{
+    key: string;
+    m: Market;
+    pos: Position | undefined;
+    orders: readonly Order[] | undefined;
+    p: Plan['p'];
+    rows: LevelRow[];
+  } | null>(null);
   let rows: LevelRow[];
   if (
     rowsCache.current &&
     rowsCache.current.key === rowsKey &&
     rowsCache.current.m === m &&
     rowsCache.current.pos === pos &&
+    rowsCache.current.orders === allOrders &&
     rowsCache.current.p === t.p
   ) {
     rows = rowsCache.current.rows;
@@ -97,7 +106,7 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
     }
     out.sort((a, b) => cmp(b.value, a.value));
     rows = out;
-    rowsCache.current = { key: rowsKey, m, pos, p: t.p, rows };
+    rowsCache.current = { key: rowsKey, m, pos, orders: allOrders, p: t.p, rows };
   }
   // Compact tickets keep as many useful rows as they can show in full.
   const first = rows.filter((r) => r.profit != null);
@@ -187,6 +196,8 @@ function returnsAt(m: Market, t: Plan, price: Dec) {
 /** The desk can draw straight lines between exits. At the cursor it always
  * asks the engine again, including any stop or target on the way. */
 export function Profile({ m, t }: { m: Market; t: Plan }) {
+  const orders = useFeed(usePlug().orders);
+  const allOrders = val(orders);
   const gradient = useId(),
     [step, change] = useState(-50);
   const select = (n: number) => change(Math.max(-50, Math.min(50, n)));
@@ -197,7 +208,7 @@ export function Profile({ m, t }: { m: Market; t: Plan }) {
   const mark = t.quote?.mark;
   const draftKey =
     t.draft?.do === 'open'
-      ? `${t.draft.side}|${t.draft.stop}|${t.draft.target}|${t.preview?.price ?? ''}|${t.preview?.size ?? ''}|${t.preview?.effect ?? ''}|${t.preview?.ifStop ?? ''}|${t.preview?.ifTarget ?? ''}|${t.preview?.problems.some((x) => x.weight === 'stops') ? 1 : 0}`
+      ? `${JSON.stringify(t.draft)}|${t.preview?.price ?? ''}|${t.preview?.size ?? ''}|${t.preview?.effect ?? ''}|${t.preview?.ifStop ?? ''}|${t.preview?.ifTarget ?? ''}|${t.preview?.problems.some((x) => x.weight === 'stops') ? 1 : 0}`
       : '';
   type CurveData = {
     left: ReturnType<typeof returnsAt>;
@@ -210,15 +221,23 @@ export function Profile({ m, t }: { m: Market; t: Plan }) {
     y: (val: Dec | null | undefined) => number;
     index: 0 | 1;
   } | null;
-  const curveCache = useRef<{ key: string; m: Market; pos: Position | undefined; p: Plan['p']; curve: CurveData } | null>(null);
+  const curveCache = useRef<{
+    key: string;
+    m: Market;
+    pos: Position | undefined;
+    orders: readonly Order[] | undefined;
+    p: Plan['p'];
+    curve: CurveData;
+  } | null>(null);
   const curveKey = `${mark ?? ''}#${draftKey}`;
-  // Recompute the ±5% curve only when mark/position/draft change — scrubbing `step` only evaluates the cursor point.
+  // Recompute the ±5% curve only when mark/position/orders/draft change — scrubbing `step` only evaluates the cursor point.
   let curve: CurveData;
   if (
     curveCache.current &&
     curveCache.current.key === curveKey &&
     curveCache.current.m === m &&
     curveCache.current.pos === t.pos &&
+    curveCache.current.orders === allOrders &&
     curveCache.current.p === t.p
   ) {
     curve = curveCache.current.curve;
@@ -257,7 +276,7 @@ export function Profile({ m, t }: { m: Market; t: Plan }) {
       const line = draft ? 'M0 ' + y(left[1]) + own.join('') + 'L260 ' + y(right[1]) : existing;
       return { left, right, draft, current, existing, line, x, y, index: (draft ? 1 : 0) as 0 | 1 };
     })();
-    curveCache.current = { key: curveKey, m, pos: t.pos, p: t.p, curve };
+    curveCache.current = { key: curveKey, m, pos: t.pos, orders: allOrders, p: t.p, curve };
   }
   if (!mark || !curve) return null;
   const { left, right, draft, current, existing, line, x, y, index } = curve;
