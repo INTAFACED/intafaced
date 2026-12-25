@@ -113,10 +113,10 @@ const DOLLAR_OFF = parseAmount('1000');
 const AGAIN_MS = 60_000;
 const TRIES = 5;
 /**
- * The first screen tells the last 24 hours, from a moment up to an hour before they begin. Eight days are the week every list of today is made of.
- * All of that is asked at once, for more open trades in more answers.
+ * The first screen tells the last 24 hours, from a moment up to an hour before they begin. One answer holds them, and up to weeks before; for many open
+ * trades it takes some more, all asked at once. Every question more would be one less for whoever copies an account in the same minute.
  */
-const [SHOWN_FIRST_HOURS, FIRST_HOURS, FIRST_ASKED, FIRST_ASKED_MOST] = [26, 8 * 24, 4, 8];
+const [SHOWN_FIRST_HOURS, FIRST_ASKED_MOST] = [26, 8];
 /** External: an answer holds 500 lines. A little less is asked for, because a trade may have been open that is closed now. */
 const LINES_ASKED = 450;
 /** Older funding is asked for this often at most, for one account. After a time the exchange sums it up to a day each, so that is a long time. */
@@ -311,9 +311,8 @@ export class AccountPasts {
   /** The funding of the last days, up to the end of the hour of the reading: the copy pays from the next one on. */
   private async lastDays({ address, at, positions }: Before, turn: 'person' | 'past'): Promise<{ fromMs: number; lines: RealFunding[] }> {
     const hours = hoursIn(positions);
-    const most = Math.min(FIRST_ASKED_MOST, Math.max(FIRST_ASKED, Math.ceil(SHOWN_FIRST_HOURS / hours)));
     const end = hourOf(at.getTime()) + HOUR_MS;
-    const spans = Array.from({ length: Math.min(most, Math.ceil(FIRST_HOURS / hours)) }, (_, i) => ({
+    const spans = Array.from({ length: Math.min(FIRST_ASKED_MOST, Math.ceil(SHOWN_FIRST_HOURS / hours)) }, (_, i) => ({
       fromMs: end - (i + 1) * hours * HOUR_MS,
       untilMs: end - i * hours * HOUR_MS - 1,
     }));
