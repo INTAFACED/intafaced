@@ -1,6 +1,6 @@
 /** The other three rooms. Each begins with one figure that lies on the liquid, as Home does, and has quiet glass under it. */
 import { dateWords, numberWords } from '../columns/locale.ts';
-import { memo, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import { cmp, isZero, toPixel } from '../../base/dec.ts';
 import { closedParts, noneEnded } from '../../base/ended.ts';
 import { countedIn } from '../../base/total.ts';
@@ -83,6 +83,21 @@ const GROUPS: readonly (readonly [Market['group'] | 'all', string])[] = [
   ['commodity', 'Oil, gas'],
 ];
 
+function hasAnyQuote(q: Readonly<Record<string, unknown>> | null | undefined): boolean {
+  if (!q) return false;
+  for (const _ in q) return true;
+  return false;
+}
+
+/** Flips false -> true once when quotes first populate, without re-rendering on subsequent price ticks. */
+function useQuotesReady(): boolean {
+  const plug = usePlug();
+  return useSyncExternalStore(
+    (cb) => plug.quotes.watch(cb),
+    () => hasAnyQuote(known(plug.quotes.read())),
+  );
+}
+
 export function MarketsRoom(): JSX.Element {
   const plug = usePlug(),
     [back, reach] = useState<Back>('1D'),
@@ -91,9 +106,10 @@ export function MarketsRoom(): JSX.Element {
     gap = useGap(plug.daily?.assets, plug.daily?.board),
     moved = useKnown(read),
     all = useKnown(plug.daily?.assets) ?? [],
-    board = useKnown(plug.daily?.board);
+    board = useKnown(plug.daily?.board),
+    quotesReady = useQuotesReady();
   // What went furthest today, up or down, among what is really traded.
-  const far = useKept([all, !!board, back, board ? Math.floor(Date.now() / 60_000) : 0], () => {
+  const far = useKept([all, !!board, quotesReady, back, board ? Math.floor(Date.now() / 60_000) : 0], () => {
     const quotes = known(plug.quotes.read());
     return all
       .flatMap((a) => {
@@ -193,9 +209,10 @@ export function MarketsList({
     [group, show] = useState<Market['group'] | 'all'>('all'),
     all = useKnown(plug.daily?.assets) ?? [],
     board = useKnown(plug.daily?.board),
+    quotesReady = useQuotesReady(),
     paths = useKnown(plug.daily?.paths?.(back)),
     list = useKnown(plug.watchlist) ?? [];
-  const shown = useKept([all, sort, group, back, board ? Math.floor(Date.now() / 15_000) : 0, list, buy], () => {
+  const shown = useKept([all, sort, group, back, quotesReady, board ? Math.floor(Date.now() / 15_000) : 0, list, buy], () => {
     const quotes = known(plug.quotes.read());
     let x: readonly Asset[] = buy
       ? biggest(all, (a) => toPixel(board?.rows[a.id]?.volume ?? '0'))

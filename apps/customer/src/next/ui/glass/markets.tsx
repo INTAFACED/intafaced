@@ -416,6 +416,7 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
           </span>
         </header>
         <List
+          group={group}
           lines={lines}
           sort={sort}
           by={by}
@@ -440,6 +441,7 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
 const HEADS = 28,
   ROW = 30;
 function List({
+  group,
   lines,
   sort,
   by,
@@ -452,6 +454,7 @@ function List({
   mine,
   empty,
 }: {
+  group: Group;
   lines: { follow: readonly Asset[]; rest: readonly Asset[] };
   sort: { k: Key; up: boolean };
   by(s: { k: Key; up: boolean }): void;
@@ -470,12 +473,20 @@ function List({
     body = useRef<HTMLDivElement>(null),
     [topRow, setTopRow] = useState(0),
     quotes = known(plug.quotes.read());
+  useEffect(() => {
+    setTopRow(0);
+    if (body.current) body.current.scrollTop = 0;
+  }, [group]);
   const followOffset = lines.follow.length * ROW + (lines.follow.length && lines.rest.length ? 11 : 0);
   const viewH = Math.max(300, h - HEADS);
   const overscan = 10;
   const visibleRows = Math.ceil(viewH / ROW);
-  const restStart = Math.max(0, Math.floor(Math.max(0, topRow * ROW - followOffset) / ROW) - overscan);
+  const maxTopRow = Math.max(0, Math.ceil((followOffset + lines.rest.length * ROW) / ROW));
+  const clampedTopRow = Math.min(topRow, maxTopRow);
+  const restStart = Math.min(lines.rest.length, Math.max(0, Math.floor(Math.max(0, clampedTopRow * ROW - followOffset) / ROW) - overscan));
   const restEnd = Math.min(lines.rest.length, restStart + visibleRows + overscan * 2);
+  const layoutRef = useRef({ rest: lines.rest, followOffset });
+  layoutRef.current = { rest: lines.rest, followOffset };
   useEffect(() => {
     const el = body.current;
     if (!el || !on) return;
@@ -484,12 +495,13 @@ function List({
       found.scrollIntoView({ block: 'nearest' });
       return;
     }
-    const idx = lines.rest.findIndex((a) => a.id === on);
+    const { rest, followOffset: offset } = layoutRef.current;
+    const idx = rest.findIndex((a) => a.id === on);
     if (idx < 0) return;
-    const rowTop = followOffset + idx * ROW;
+    const rowTop = offset + idx * ROW;
     if (rowTop < el.scrollTop) el.scrollTop = rowTop;
     else if (rowTop + ROW > el.scrollTop + el.clientHeight) el.scrollTop = Math.max(0, rowTop + ROW - el.clientHeight);
-  }, [on, lines.rest, followOffset]);
+  }, [on]);
   const few = useMemo(() => [...lines.follow, ...lines.rest], [lines]),
     /** What a short list leaves free. */
     room = h - HEADS - few.length * ROW - (lines.follow.length && lines.rest.length ? 11 : 0) - 12,
