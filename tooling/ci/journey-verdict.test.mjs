@@ -214,13 +214,20 @@ test('a title proves every step it begins with, and none it only mentions', () =
   assert.equal(onMain(report(retried('J-bank-05 #2 and #1 paid', BANK)), { list: LIST }).failed.length, 1, 'one of the two is about money');
 });
 
-// Catches: a step on the list that no walk is titled with, which main would only say after the merge.
+// Catches: a launch step, its money mark or the reason one waits leaving the list unseen, and a step no walk is titled with, which main would only say after the merge.
 test('every step on the list has a walk, once, and says whether it is about money', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
   const journeys = journeysAt(root);
   const steps = journeys.flatMap((j) => j.steps.map((s) => ({ key: `${j.id}#${s.n}`, ...s })));
-  assert.equal(new Set(steps.map((s) => s.key)).size, steps.length);
-  assert.ok(steps.length > 0 && steps.every((s) => typeof s.money === 'boolean'));
+  assert.deepEqual(
+    [journeys.length, steps.length, new Set(steps.map((s) => s.key)).size, steps.filter((s) => s.money === true).length],
+    [63, 422, 422, 213],
+  );
+  assert.ok(steps.every((s) => typeof s.money === 'boolean'));
+  assert.deepEqual(
+    [steps.filter((s) => s.waits).map((s) => s.key), journeys.filter((j) => j.after).map((j) => j.id)],
+    [['J-derivatives-07#6', 'J-derivatives-07#7', 'J-derivatives-27#9', 'J-derivatives-27#10'], ['J-wallet-27']],
+  );
   const dir = join(root, JOURNEY_DIR);
   const walked = new Set(
     launchFiles(readdirSync(dir).filter((f) => f.endsWith('.pw.mjs'))).flatMap((f) => {
