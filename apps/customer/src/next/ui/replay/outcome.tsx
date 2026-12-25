@@ -578,10 +578,10 @@ export function OutcomeView({
                   <span className="rp-ph-mkt-id">
                     <Face of={coinOf(selectedMkt.symbol)} />
                     <b>{coinOf(selectedMkt.symbol)}</b>
-                    {selectedFill ? <span className="dim rp-ph-mkt-note">· {selectedFill}</span> : null}
                   </span>
                   <span className={`rp-ph-line-val ${deltaTone(selectedMkt.diff)}`}>{signedUsd(selectedMkt.diff)}</span>
                 </div>
+                {selectedFill ? <div className="rp-ph-line-sub rp-ph-fill-note">{selectedFill}</div> : null}
                 <div className="rp-ph-line-sub">
                   {baselineName} {signedUsd(selectedMkt.a)} · {changedName} {signedUsd(selectedMkt.b)}
                 </div>

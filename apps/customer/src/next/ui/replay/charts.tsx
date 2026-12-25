@@ -402,7 +402,7 @@ export function DualRaceChart({
             {!identical ? (
               <text
                 x={phoneLabelX}
-                y={Math.min(h - padB - 14, Math.max(padT + 22, labelYA - (finished ? 18 : -4)))}
+                y={Math.min(h - padB - 6, Math.max(padT + 22, labelYA + (finished ? 14 : 4)))}
                 textAnchor={phoneAnchor}
                 fill={strokeA}
                 fontSize="10.5"

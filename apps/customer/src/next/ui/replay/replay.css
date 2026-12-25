@@ -171,6 +171,26 @@
   color: var(--w3);
 }
 
+.rp-desk-screen .rp-link-quiet {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--w3);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.25);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.rp-desk-screen .rp-link-quiet:hover {
+  color: var(--w1);
+}
+
+.rp-ph-fill-note {
+  color: var(--w2);
+}
+
 .rp-desk-screen .rp-modal .press {
   display: inline-flex;
   align-items: center;
