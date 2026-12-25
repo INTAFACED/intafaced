@@ -1,0 +1,120 @@
+import {test, vi} from 'vitest'
+import assert from 'node:assert/strict'
+import v8 from 'node:v8'
+import {share} from '../../shared/same-answer'
+import { Feed } from '../ui/desk/chart/feed'
+import { withLiveCandle } from '../../features/trade/venue/live-updates'
+import * as before from './before-candles'
+import * as after from './market'
+const sources = vi.hoisted(() => new Map())
+vi.mock('./services', async (original) => {
+  const real = await original()
+  return { ...real, read(...args) {
+    const key = args[0]
+    if(!key.startsWith('venue-candles:')) return real.read(...args)
+    if(!sources.has(key)) {
+      let last={data:null, failure:null, at:0}
+      const watch = new Set()
+      sources.set(key,{read:()=>last,watch(f){watch.add(f);return()=>watch.delete(f)},send(v){last=v;for(const f of watch)f()}})
+    }
+    return sources.get(key)
+  }}
+})
+const start=Date.parse('2026-01-05T00:00:00Z')
+const generate = (n=240) => Array.from({length:n},(_,i)=>Object.freeze({openAt:new Date(start+i*60000).toISOString(),openPrice:'100.51',highPrice:'110.000009',lowPrice:'98.011781',closePrice:'103.200003',baseVolume:String(278+i)}))
+function change(rows,i){
+  const next = i % 80 === 0
+  const t = Date.parse(rows.at(-1).openAt) + (next?60000:0)
+  return withLiveCandle(rows,{ch:'candles',candle:{t,o:'102.5',h:'109.75002',l:'99.50012',c:'104.'+i,v:String(i*3)}},240)
+}
+function make(mod,id,step='1m'){
+  const feed=new Feed({candles:mod.candles},id,step,()=>{})
+  const send=(rows,i,unsure=false)=>sources.get('venue-candles:'+id+':'+step).send({data:{value:rows},at:start+i,unsure,failure:null})
+  return {feed,send,read:()=>mod.candles(id,step).read()}
+}
+function check(a,b){
+  assert.deepStrictEqual(a.read(),b.read())
+  for(const k of ['list','state','why','at','whole'])assert.deepStrictEqual(a.feed[k],b.feed[k])
+}
+test('live and refreshed charts',()=>{
+  let seen=0
+  for(const step of ['1m','1d']){
+    const a=make(before,'A-'+step,step),b=make(after,'B-'+step,step)
+    check(a,b)
+    let rows=generate()
+    for(let i=1;i<=560;i++){
+      rows=change(rows,i)
+      if(i%107===0)rows=rows.map(x=>({...x}))
+      if(i%71===0)rows[17]={...rows[17],openPrice:String(101+i/1000)}
+      if(i===288)rows=rows.slice(15)
+      if(i===330)rows=generate()
+      if(i===341){ a.send([],i); b.send([],i); check(a,b) }
+      a.send(rows,i,i%9===0);b.send(rows,i,i%9===0)
+      check(a,b)
+      assert.equal(b.read().value[17].o,Number(rows[17].openPrice))
+      assert.equal(b.read().value.at(-1).c,Number(rows.at(-1).closePrice))
+      seen++
+    }
+    a.feed.end();b.feed.end()
+  }
+  console.log('MATCHED',seen)
+})
+test('temporary prices do not become part of the underlying source',()=>{
+  for(const mod of [before,after]){
+    const id=mod===before?'OLD-PERP':'NEW-PERP'
+    const q=mod.quote(id)
+    let value='999'
+    const read=vi.spyOn(q,'read').mockImplementation(()=>({is:'known',value:{last:value},at:start}))
+    const watch=vi.spyOn(q,'watch').mockImplementation(()=>()=>{})
+    mod.testNear.set({is:'known',value:id,at:start})
+    const c=make(mod,id,'1d')
+    const rows=generate()
+    c.send(rows,1)
+    assert.equal(c.read().value.at(-1).h,999)
+    value='1'
+    c.send(rows,2)
+    assert.equal(c.read().value.at(-1).h,110.000009)
+    assert.equal(c.read().value.at(-1).l,1)
+    c.send(change(rows,80),3)
+    assert.equal(c.read().value.at(-2).l,98.011781)
+    assert.equal(c.read().value.at(-2).h,110.000009)
+    mod.testNear.set({is:'known',value:null,at:start+1})
+    assert.equal(c.read().value.at(-1).l,99.50012)
+    c.feed.end();read.mockRestore();watch.mockRestore()
+  }
+  console.log('OVERLAY restored')
+})
+let id=0
+function bench(mode,scenario,n){
+  const b=make(mode==='before'?before:after,'S'+(++id)+'-PERP')
+  let rows=generate(),sum=0
+  b.send(rows,0)
+  for(let i=1;i<=90;i++){rows=change(rows,i); b.send(rows,i)}
+  const stats=()=>v8.getHeapStatistics()
+  const initial=stats()
+  let last=initial.used_heap_size,positive=0,peak=last
+  const startUsage=process.cpuUsage()
+  const t=performance.now()
+  for(let i=1;i<=n;i++){
+    const prior=rows
+    rows=change(rows,i)
+    if(scenario==='fresh')rows=rows.map(x=>({...x}))
+    if(scenario==='shared')rows=share(prior,JSON.parse(JSON.stringify(rows)))
+    if(scenario==='different')rows=rows.map((x,j)=>({...x,baseVolume:String(3*i+j-239)}))
+    b.send(rows,i)
+    sum+=b.feed.list.at(-1).v
+    if(i%8===0){const h=stats().used_heap_size;positive+=Math.max(0,h-last);peak=Math.max(peak,h);last=h}
+  }
+  const elapsed=performance.now()-t
+  const cpu=process.cpuUsage(startUsage)
+
+  assert.equal(sum,3*n*(n+1)/2)
+  b.feed.end()
+  const mib=x=>+(x/1048576).toFixed(2)
+  console.log('TIMED',mode,scenario,n,((cpu.user+cpu.system)/1000).toFixed(2),elapsed.toFixed(2),mib(positive),mib(peak),sum)
+}
+test('time',()=>{
+  for(const scenario of process.env.PROFILE.split(',')){
+    bench(process.env.ONLY_THIS,scenario,scenario==='live'?5000:scenario==='shared'?900:2500)
+  }
+})
