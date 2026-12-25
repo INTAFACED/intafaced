@@ -2,6 +2,7 @@ import { keccak256, toHex } from 'viem';
 import { abs, add, compare, div, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
+  maintenanceMarginOf,
   marketFeeRates,
   type AsOf,
   type LiquidationPrice,
@@ -1590,21 +1591,26 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         const coin = str(p.coin, 'position coin');
         const szi = amt(p.szi, 'szi');
         if (szi === ZERO) continue;
+        const market = await this.marketOfCoin(coin);
         const leverage = obj(p.leverage, 'position leverage');
         const isolated = leverage.type === 'isolated';
+        const positionValue = amt(p.positionValue, 'positionValue');
         const unrealisedPnl = amt(p.unrealizedPnl, 'unrealizedPnl');
         const marginUsed = amt(p.marginUsed, 'marginUsed');
+        const tiers = market?.marginTiers;
         list.push({
-          symbol: await this.symbolOfCoin(coin),
+          symbol: market?.symbol ?? coin,
           side: compare(szi, ZERO) > 0 ? 'long' : 'short',
           size: abs(szi),
           entryPrice: amt(p.entryPx, 'entryPx'),
-          markPrice: markOfPosition(amt(p.positionValue, 'positionValue'), abs(szi)),
+          markPrice: markOfPosition(positionValue, abs(szi)),
           unrealisedPnl,
           marginMode: isolated ? 'isolated' : 'cross',
           margin: marginPosted(isolated, marginUsed, unrealisedPnl),
           leverageBps: int(leverage.value, 'leverage value') * BPS_PER_X,
           liquidationPrice: venueLiquidationPx(p.liquidationPx),
+          maintenanceMargin:
+            tiers && tiers.length > 0 ? { known: true, value: maintenanceMarginOf(tiers, abs(positionValue)) } : { known: false },
         });
       }
     list.sort((a, b) => a.symbol.localeCompare(b.symbol));
