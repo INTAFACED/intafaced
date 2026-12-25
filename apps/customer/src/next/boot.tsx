@@ -4,11 +4,13 @@ import './base/fonts.css';
 import './boot.css';
 import { createApiClient } from '../shared/api';
 import { FromMail } from './enter/from-mail';
+import { LetterPage } from './enter/letter';
 import { Waiting } from './enter/waiting';
 import { Whole } from './enter/whole';
 import { openVeil } from './base/veil';
 import { begin, comeAlong, Front, takeDown } from './front';
 import { openPlug } from './live';
+import { takeGuestLetter } from './live/door/guest-letter';
 import { takeMailLink } from './live/door/mail-links';
 
 /** For somebody the old front serves who signed in at the door here. */
@@ -43,9 +45,11 @@ export function standBy(askNow: () => void): () => void {
 /** Draws the new front in the page and starts its reads. What it returns takes both away again. */
 export function open(): () => void {
   const root = emptyPage();
-  const link = takeMailLink(location, (to) => history.replaceState(null, '', to), createApiClient);
-  if (link) {
-    root.render(<FromMail link={link} />);
+  const leave = (to: string): void => history.replaceState(null, '', to),
+    link = takeMailLink(location, leave, createApiClient),
+    letter = link ? null : takeGuestLetter(location, leave, createApiClient);
+  if (link || letter) {
+    root.render(link ? <FromMail link={link} /> : <LetterPage mine={letter!} />);
     return () => root.unmount();
   }
   begin();
