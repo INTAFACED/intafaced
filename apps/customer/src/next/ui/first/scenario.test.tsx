@@ -4,11 +4,11 @@ import { createRoot } from 'react-dom/client';
 import { expect, it } from 'vitest';
 import type { Account, Live, Plug, Position } from '../../plug.ts';
 import type { Copied } from '../../plug/copy.ts';
-import { HouseIs, type House } from '../columns/kit.tsx';
+import { cash, HouseIs, type House } from '../columns/kit.tsx';
 import type { Times } from '../columns/times.tsx';
 import { Line } from '../sheet/moment.ts';
 import { FirstHome } from './book.tsx';
-import { usePriceCommand } from './scenario.tsx';
+import { PriceTotal, useScenario, usePriceCommand } from './scenario.tsx';
 import type { First } from './entry.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -17,6 +17,21 @@ const READ = Date.now() - 3600000;
 const known = <T,>(value: T) => ({ is: 'known' as const, value, at: READ });
 function cell<T>(start: ReturnType<typeof known<T>>): Live<T> {
   return { read: () => start, watch: () => () => undefined };
+}
+function HomePanel() {
+  const s = useScenario();
+  return (
+    <div data-home="">
+      {s ? (
+        <>
+          <PriceTotal />
+          <span>{cash(s.result?.ends.get('BTC-PERP')?.profit, true)}</span>
+        </>
+      ) : (
+        <span>Live $5,200</span>
+      )}
+    </div>
+  );
 }
 const worth = (everything: string): Account => partial<Account>({ everything });
 // A held price question used to change only the rows. The balance stayed live and the question survived a trip out of Home.
@@ -52,14 +67,18 @@ it.each([false, true])('keeps the projected total and trades together and clears
       root.render(
         <HouseIs.Provider value={partial<House>({ plug, times: { line } as Times })}>
           <FirstHome first={first}>
-            <span>Live $5,200</span>
+            <HomePanel />
           </FirstHome>
         </HouseIs.Provider>,
       ),
     );
   const ask = () => act(() => line.put({ is: 'if', move: -0.1, typed: true }, true));
   home();
+  const panel = box.querySelector('[data-home]');
+  expect(panel).not.toBeNull();
   ask();
+  expect(box.querySelector('[data-home]')).toBe(panel);
+  expect(box.querySelector('table')).toBeNull();
   expect(box.textContent).toContain('If every price falls 10%');
   expect(box.textContent).toContain('$5,100');
   expect(box.textContent).toContain('−$80');
