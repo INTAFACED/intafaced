@@ -41,7 +41,8 @@ async function packedScript(file, raw) {
     const stat = fs.lstatSync(copy, { throwIfNoEntry: false });
     if (!stat?.isFile() || stat.size >= raw.length) return null;
     const body = fs.readFileSync(copy);
-    return (await unpack(body, { maxOutputLength: raw.length })).equals(raw) ? body : null;
+    const { engine, buffer } = await unpack(body, { info: true, maxOutputLength: raw.length });
+    return engine.bytesWritten === body.length && buffer.equals(raw) ? body : null;
   } catch {
     return null;
   }
