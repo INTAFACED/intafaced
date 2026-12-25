@@ -8,7 +8,7 @@ import type { Known, Live, Plug, Who } from '../../plug.ts';
 import type { Activity, Gap, Line, Money, MoneyDraft, MoneyPreview, MoneyReviewed, Move, Place, Statement, Way } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { MoveIs } from '../columns/money.tsx';
-import { MoveCard, Review, part, planOf, sliderAmount, type Till } from './money-form.tsx';
+import { Form, MoveCard, Review, part, planOf, sliderAmount, type Till } from './money-form.tsx';
 import { Opens } from '../phone/opens.ts';
 import { PhoneSureMoney } from '../phone/sure.tsx';
 import { sign } from './signs.ts';
@@ -122,6 +122,33 @@ const wallet = (read: Place['read'], value = '0'): readonly Place[] => [
   ];
 
 // Catches: "Move" turning into "Add money" by itself because a wallet that couldn't be read counted as an empty one, also after the person chose "Move".
+// Catches: Add showing only the wallet while the list of outside routes hasn't answered (#17392).
+test('adding money distinguishes a slow route list, an unreadable list and no route', () => {
+  const box = document.createElement('div'),
+    root = createRoot(box);
+  const show = (ways: Money['ways']) => {
+    const plug = partial<Plug>({ money: partial<Money>({ ways }), holdings: live([]), account: live({}) as never });
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <Form t={partial<Till>({ mode: 'add' })} set={() => {}} />
+        </HouseIs.Provider>,
+      ),
+    );
+    return box.textContent;
+  };
+  try {
+    expect(show({ read: () => ({ is: 'loading' }), watch: () => () => {} })).toMatch(/Reading the ways to add money/);
+    const unread = { is: 'unknown', why: 'unavailable' } as const;
+    expect(show({ read: () => unread, watch: () => () => {} })).toMatch(/can’t be read/);
+    const old = { is: 'old', value: [], at: 1 } as const;
+    expect(show({ read: () => old, watch: () => () => {} })).toMatch(/Checking the ways to add money/);
+    expect(show(live([]))).toMatch(/No way to add money from outside/);
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
 test('only a wallet that was read and holds nothing begins with adding money, and never under a hand', () => {
   const box = document.createElement('div');
   let root = createRoot(box);
