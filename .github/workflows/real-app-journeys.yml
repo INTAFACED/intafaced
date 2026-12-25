@@ -651,8 +651,39 @@ jobs:
       - name: Install the browser
         timeout-minutes: 15
         uses: ./.github/actions/browser
+      # Docker builds from source. The Playwright process outside Docker imports only this run's compiled packages.
+      - name: Get the same run's build for the walk
+        id: packages
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: real-app-journeys-build
+          path: ${{ runner.temp }}/stack-build
+      - name: Check the contracts and their workspace dependencies
+        if: steps.packages.outcome == 'success'
+        id: imports
+        continue-on-error: true
+        run: |
+          stage="$RUNNER_TEMP/walk-imports"
+          mkdir -p "$stage"
+          pnpm --filter '@intafaced/contracts...' list --depth -1 --json | jq -er '.[] | .path' > "$stage/packages"
+          tar -xf "$RUNNER_TEMP/stack-build/outputs.tar" -C "$stage" --wildcards 'packages/*/dist/*'
+          while read -r dir; do
+            pkg=${dir#"$PWD"/}
+            test -d "$stage/$pkg/dist"
+            echo "Found $pkg"
+          done < "$stage/packages"
       - name: Build what the walks import
+        if: steps.imports.outcome != 'success'
         run: pnpm --filter '@intafaced/contracts...' build
+      - name: Use the compiled imports
+        if: steps.imports.outcome == 'success'
+        run: |
+          stage="$RUNNER_TEMP/walk-imports"
+          while read -r dir; do
+            mv "$stage/${dir#"$PWD"/}/dist" "$dir/dist"
+          done < "$stage/packages"
       - name: Journeys on their own stack (this shard)
         env:
           LOCAL_STACK_TEST_MARKETS: 'off'
