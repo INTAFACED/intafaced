@@ -109,6 +109,7 @@ const VENUE: Record<string, unknown> = {
   spotMeta: { universe: [], tokens: [] },
   userFunding: [],
   userFillsByTime: [],
+  userTwapSliceFillsByTime: [],
 };
 
 const LABELS = [{ venueClientOrderId: '0x000000000000000000000000000000ab', label: 'my-dip-buy' }];

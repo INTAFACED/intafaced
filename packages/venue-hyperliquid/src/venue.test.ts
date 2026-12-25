@@ -50,6 +50,7 @@ import {
   type FetchLike,
   type HyperliquidNonceSource,
 } from './venue.js';
+import type { VenueWeightMinute } from './core.js';
 import type { MsgpackValue } from './msgpack.js';
 import { answerUserVenue, HL_TESTNET_WALLET_CHAIN_ID } from './http-server.js';
 import { BOX_WEIGHT_BUDGET } from './budget.js';
@@ -138,6 +139,7 @@ function fakeVenue(): Fake {
       clearinghouseState: () => ({ marginSummary: { accountValue: '0' }, withdrawable: '0', assetPositions: [], time: NOW }),
       userAbstraction: () => 'default',
       frontendOpenOrders: () => [],
+      userTwapSliceFillsByTime: () => [],
     },
     fetch: async (url, init) => {
       const body = JSON.parse(init.body) as Record<string, unknown>;
@@ -2403,6 +2405,242 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       [`${NOW + 1}:ETH:9002`, 'maker', a('0.1'), ZERO, a('50'), null],
     ]);
     expect(fills.map((f) => f.positionBefore)).toEqual([ZERO, a('0.5')]);
+  });
+
+  // Catches: Hyperliquid TWAP slice fills omitted by userFillsByTime breaking fill history and daily-loss position chains; types accept any array and existing tests only stub userFillsByTime.
+  it('fills: merges userTwapSliceFillsByTime chronologically with realisedPnl, positionBefore, origin, unlisted perp, and deduplicates by fillId', async () => {
+    const fake = fakeVenue();
+    const sharedFill = {
+      coin: 'ETH',
+      px: '2020',
+      sz: '0.2',
+      side: 'B',
+      time: NOW + 200,
+      dir: 'Open Long',
+      startPosition: '0.6',
+      closedPnl: '0.0',
+      oid: 102,
+      crossed: true,
+      fee: '0.1',
+      builderFee: '0.02',
+      tid: 2,
+      feeToken: 'USDC',
+      cloid: '0xbb',
+    };
+    fake.info.userFillsByTime = () => [
+      {
+        coin: 'ETH',
+        px: '2000',
+        sz: '1.0',
+        side: 'B',
+        time: NOW + 100,
+        dir: 'Open Long',
+        startPosition: '0.0',
+        closedPnl: '0.0',
+        oid: 101,
+        crossed: true,
+        fee: '0.4',
+        tid: 1,
+        feeToken: 'USDC',
+      },
+      sharedFill,
+      {
+        coin: 'ETH',
+        px: '2100',
+        sz: '0.8',
+        side: 'A',
+        time: NOW + 300,
+        dir: 'Close Long',
+        startPosition: '0.8',
+        closedPnl: '12.5',
+        oid: 103,
+        crossed: false,
+        fee: '0.15',
+        tid: 3,
+        feeToken: 'USDC',
+      },
+    ];
+    fake.info.userTwapSliceFillsByTime = () => [
+      { twapId: 41, fill: { ...sharedFill, builderFee: undefined, twapId: 41 } },
+      {
+        twapId: 42,
+        fill: {
+          coin: 'ETH',
+          px: '2050',
+          sz: '0.4',
+          side: 'A',
+          time: NOW + 150,
+          dir: 'Close Long',
+          startPosition: '1.0',
+          closedPnl: '20.0',
+          hash: `0x${'1'.repeat(64)}`,
+          oid: 8801,
+          crossed: true,
+          fee: '0.12',
+          tid: 901,
+          feeToken: 'USDC',
+          twapId: 42,
+        },
+      },
+      {
+        twapId: 43,
+        fill: {
+          coin: 'OLDPERP',
+          px: '10',
+          sz: '2',
+          side: 'B',
+          time: NOW + 250,
+          dir: 'Close Short',
+          startPosition: '-2.0',
+          closedPnl: '5.5',
+          hash: `0x${'2'.repeat(64)}`,
+          oid: 8802,
+          crossed: true,
+          fee: '0.01',
+          tid: 902,
+          feeToken: 'USDC',
+          twapId: 43,
+          liquidation: { liquidatedUser: OWNER, markPx: '10', method: 'market' },
+        },
+      },
+    ];
+    const fills = (await venueWith(fake).fills(account, new Date(NOW))).value;
+    expect(
+      fills.map((f) => [f.fillId, f.symbol, f.filledAt.getTime(), f.realisedPnl, f.positionBefore, f.venueFee, f.builderFee, f.origin]),
+    ).toEqual([
+      [`${NOW + 100}:ETH:1`, 'ETH-PERP', NOW + 100, null, ZERO, a('0.4'), ZERO, undefined],
+      [`${NOW + 150}:ETH:901`, 'ETH-PERP', NOW + 150, a('20'), a('1'), a('0.12'), ZERO, undefined],
+      [`${NOW + 200}:ETH:2`, 'ETH-PERP', NOW + 200, null, a('0.6'), a('0.08'), a('0.02'), undefined],
+      [`${NOW + 250}:OLDPERP:902`, 'OLDPERP-PERP', NOW + 250, a('5.5'), a('-2'), a('0.01'), ZERO, 'liquidation'],
+      [`${NOW + 300}:ETH:3`, 'ETH-PERP', NOW + 300, a('12.5'), a('0.8'), a('0.15'), ZERO, undefined],
+    ]);
+    expect(fills[1]!.venueOrderId).toBe('8801');
+
+    // Safeguard 1: liquidations() does not spend weight on userTwapSliceFillsByTime.
+    fake.infoTypes.length = 0;
+    await venueWith(fake).liquidations(account, new Date(NOW));
+    expect(fake.infoTypes).not.toContain('userTwapSliceFillsByTime');
+  });
+
+  // Catches: userTwapSliceFillsByTime paginating infinitely on identical-ms boundaries or truncating at the 2,000-row venue cap.
+  it('fills: paginates userTwapSliceFillsByTime past the 2,000-row cap across identical-ms boundaries and refuses >2,000 slices in one millisecond', async () => {
+    const fake = fakeVenue();
+    fake.info.userFillsByTime = () => [];
+    const slice = (tid: number, time: number) => ({
+      twapId: 7,
+      fill: {
+        coin: 'ETH',
+        px: '2000',
+        sz: '0.01',
+        side: 'B',
+        time,
+        dir: 'Open Long',
+        startPosition: '0',
+        closedPnl: '0',
+        oid: 1,
+        crossed: true,
+        fee: '0.01',
+        tid,
+        feeToken: 'USDC',
+        twapId: 7,
+      },
+    });
+    const all = Array.from({ length: 2050 }, (_, i) => slice(i + 1, i < 1990 ? NOW + i : NOW + 1990));
+    const starts: number[] = [];
+    fake.info.userTwapSliceFillsByTime = (b) => {
+      starts.push(Number(b.startTime));
+      return all.filter((row) => row.fill.time >= Number(b.startTime)).slice(0, FILLS_PAGE_CAP);
+    };
+    const fills = (await venueWith(fake).fills(account, new Date(NOW))).value;
+    expect(fills).toHaveLength(2050);
+    expect(new Set(fills.map((f) => f.fillId)).size).toBe(2050);
+    expect(fills.at(-1)!.fillId).toBe(`${NOW + 1990}:ETH:2050`);
+    expect(starts).toEqual([NOW, NOW + 1990]);
+
+    const sameMs = Array.from({ length: FILLS_PAGE_CAP + 1 }, (_, i) => slice(i + 1, NOW));
+    fake.info.userTwapSliceFillsByTime = () => sameMs.slice(0, FILLS_PAGE_CAP);
+    await refusedWith(venueWith(fake).fills(account, new Date(NOW)), 'venue_rejected');
+  });
+
+  // Catches: a failed userTwapSliceFillsByTime silently returning partial fills from userFillsByTime alone, which corrupts daily loss and P&L.
+  it('fills: fails instead of returning partial history when userTwapSliceFillsByTime fails', async () => {
+    const fake = fakeVenue();
+    fake.info.userFillsByTime = () => [
+      {
+        coin: 'ETH',
+        px: '2000',
+        sz: '0.5',
+        side: 'B',
+        time: NOW,
+        dir: 'Open Long',
+        startPosition: '0',
+        closedPnl: '0',
+        oid: 2,
+        crossed: true,
+        fee: '0.4',
+        tid: 9001,
+        feeToken: 'USDC',
+      },
+    ];
+    const baseFetch = fake.fetch;
+    const failingFetch: FetchLike = async (url, init) => {
+      const body = JSON.parse(init.body) as { type?: string };
+      if (url.endsWith('/info') && body.type === 'userTwapSliceFillsByTime') {
+        return { ok: false, status: 500, text: async () => 'upstream error' };
+      }
+      return baseFetch(url, init);
+    };
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      fetch: failingFetch,
+      clock: () => new Date(NOW),
+      timeoutMs: 50,
+      readBackGapMs: 0,
+    });
+    const error = await refusedWith(venue.fills(account, new Date(NOW)), 'venue_down');
+    expect(error.refusal.detail).toContain('userTwapSliceFillsByTime');
+  });
+
+  // Catches: userTwapSliceFillsByTime omitted from PER_ITEM_READS, undercounting Hyperliquid's per-20-item rate-limit weight on TWAP accounts.
+  it('PER_ITEM_READS accounts extra weight per 20 rows answered by userTwapSliceFillsByTime', async () => {
+    const fake = fakeVenue();
+    fake.info.allMids = () => ({});
+    fake.info.userFillsByTime = () => [];
+    fake.info.userTwapSliceFillsByTime = () =>
+      Array.from({ length: 200 }, (_, i) => ({
+        twapId: 9,
+        fill: {
+          coin: 'ETH',
+          px: '2000',
+          sz: '0.01',
+          side: 'B',
+          time: NOW + i,
+          dir: 'Open Long',
+          startPosition: '0',
+          closedPnl: '0',
+          oid: i + 1,
+          crossed: true,
+          fee: '0.01',
+          tid: i + 1,
+          feeToken: 'USDC',
+          twapId: 9,
+        },
+      }));
+    let now = NOW;
+    const minutes: VenueWeightMinute[] = [];
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      fetch: fake.fetch,
+      clock: () => new Date(now),
+      timeoutMs: 50,
+      readBackGapMs: 0,
+      onWeightMinute: (spent) => minutes.push(spent),
+    });
+    await venue.fills(account, new Date(NOW));
+    now += 60_000;
+    await venue.mids();
+    expect(minutes).toHaveLength(1);
+    expect(minutes[0]!.byType.userTwapSliceFillsByTime).toEqual({ requests: 1, weight: 30, accounts: 1 });
   });
 
   // Catches: wire figures with more than 18 fractional digits throwing MoneyError and failing fills/positions reads; types accept any string and existing fixtures have at most 6 decimals.
