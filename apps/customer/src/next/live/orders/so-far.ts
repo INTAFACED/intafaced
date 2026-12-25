@@ -1,7 +1,7 @@
 /** What a position's whole trade has made or lost so far, and what it makes when it leaves at a price. */
 import { breakevenAt, fillChainFrom, netIfClosedAt } from '@intafaced/venue-contracts';
 import { priceStepOf, type VenueFill, type VenueFundingPayment, type VenuePosition, type VenueUp } from '../../../features/trade/plain';
-import { dollarFee } from '../trades-of';
+import { dollarFee, feeForNext } from '../trades-of';
 import { add, compare, dec, str, sub, ZERO } from './amounts';
 import type { Facts } from './facts';
 
@@ -115,7 +115,7 @@ export function soFar(position: VenuePosition, fills: readonly VenueFill[], paym
         }
         if (before === ZERO || (after !== ZERO && before > ZERO !== after > ZERO)) {
           // One fill can end a trade and begin the next: its fee is shared by size.
-          const share = up(fee * bare(after), one.amount);
+          const share = feeForNext(fee, bare(after), one.amount);
           open = { from: time, realised: ZERO, fees: share, funding: ZERO, carried: share, parted: false };
         } else if (after === ZERO) open = null;
         else if (open && bare(after) > bare(before)) {
