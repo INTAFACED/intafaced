@@ -119,7 +119,6 @@ import * as m_identity_webauthn_procedures from './identity-webauthn-procedures.
 import * as m_indexer_procedures from './indexer-procedures.js';
 import * as m_notify_health_procedures from './notify-health-procedures.js';
 import * as m_notify_inbox_policy from './notify-inbox-policy.js';
-import * as m_notify_nav_metrics_procedures from './notify-nav-metrics-procedures.js';
 import * as m_notify_notify_procedures from './notify-notify-procedures.js';
 import * as m_notify_procedures from './notify-procedures.js';
 import * as m_notify_reconciliation_alert_feed_procedures from './notify-reconciliation-alert-feed-procedures.js';
@@ -1009,11 +1008,6 @@ const part_notify_health_procedures: readonly ProcedureRecord[] = [m_notify_heal
 
 const part_notify_inbox_policy: readonly ProcedureRecord[] = [m_notify_inbox_policy.NOTIFY_INBOX_POLICY];
 
-const part_notify_nav_metrics_procedures: readonly ProcedureRecord[] = [
-  m_notify_nav_metrics_procedures.NOTIFY_NAV_METRICS_SEARCH_MISSES,
-  m_notify_nav_metrics_procedures.NOTIFY_NAV_METRICS_SEARCH_MISS,
-];
-
 const part_notify_notify_procedures: readonly ProcedureRecord[] = [
   m_notify_notify_procedures.NOTIFY_CHANNEL_SETTINGS,
   m_notify_notify_procedures.NOTIFY_TEMPLATES,
@@ -1071,17 +1065,9 @@ const part_notify_reconciliation_alert_feed_procedures: readonly ProcedureRecord
 ];
 
 const part_notify_status_page_procedures: readonly ProcedureRecord[] = [
-  m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_POSTMORTEMS_FOR_INCIDENTS,
-  m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_TEMPLATES_LIST,
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_DEFINITION,
-  m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_POSTMORTEMS_PROPOSAL,
-  m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_POSTMORTEMS_WRITE,
-  m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_POSTMORTEMS_PUBLISH,
-  m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_TEMPLATES_DEFINE,
-  m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_TEMPLATES_RETIRE,
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_MAINTENANCE_WINDOWS,
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_MAINTENANCE_MOVE,
-  m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_READ,
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_RECORD,
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CHANNELS,
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_LIST,
@@ -1089,7 +1075,6 @@ const part_notify_status_page_procedures: readonly ProcedureRecord[] = [
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_RESEND,
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_IMPORT,
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_CONFIGURE,
-  m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_POSTMORTEMS_PUBLISHED,
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_POLICY,
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CHALLENGE,
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_SUBSCRIBE,
@@ -1920,7 +1905,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_indexer_procedures,
   ...part_notify_health_procedures,
   ...part_notify_inbox_policy,
-  ...part_notify_nav_metrics_procedures,
   ...part_notify_notify_procedures,
   ...part_notify_procedures,
   ...part_notify_reconciliation_alert_feed_procedures,

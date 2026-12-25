@@ -10,12 +10,10 @@ import {
 import { guestNotificationsRouter } from './guests/router.js';
 import { guestVerificationRouter } from './guests/verification-router.js';
 import { statusPageRouter, type StatusPageDeps } from './status-page/router.js';
-import { navMetricsRouter } from './nav-metrics/router.js';
 import { telegramRouter } from './telegram/router.js';
 import type { TelegramDesk } from './telegram/desk.js';
 import { reconAlertFeedRouter } from './reconciliation-alert-feed/router.js';
 import { MemoryReconAlertFeedStore, type ReconAlertFeedStore } from './reconciliation-alert-feed/feed.js';
-import type { NavMetricStore } from './nav-metrics/counts.js';
 import type { GuestNotificationService } from './guests/service.js';
 import type { GuestVerificationService } from './guests/verification.js';
 import { marketMaintenanceReadSchema } from '@intafaced/contracts/market-maintenance';
@@ -310,7 +308,6 @@ export function createNotifyRouter(
   guests?: GuestNotificationService,
   inbox: InboxSettings = BLANK_INBOX_SETTINGS,
   statusPage?: StatusPageDeps,
-  navMetrics?: NavMetricStore,
   verifications?: GuestVerificationService,
   watchRules?: WatchRuleService,
   reconAlertFeed: { store: ReconAlertFeedStore; attached: () => boolean } = {
@@ -324,7 +321,6 @@ export function createNotifyRouter(
     reconciliationAlertFeed: reconAlertFeedRouter(reconAlertFeed.store, reconAlertFeed.attached),
     guestNotifications: guestNotificationsRouter(guests),
     guestVerification: guestVerificationRouter(verifications),
-    navMetrics: navMetricsRouter(navMetrics),
     statusPage: statusPageRouter(statusPage),
     health: mountRecord(
       NOTIFY_HEALTH,

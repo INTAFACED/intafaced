@@ -22,7 +22,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "clean": "rimraf dist .turbo",
-    "procedures:write": "node scripts/procedure-registry.mjs . CONTRACT_PROCEDURES ./procedure.js && node ../../tooling/scripts/tsc.mjs -p tsconfig.json && node scripts/write-procedures.mjs ./dist/procedure-registry.js CONTRACT_PROCEDURES && prettier --write procedures"
+    "procedures:write": "node scripts/procedure-registry.mjs . CONTRACT_PROCEDURES ./procedure.js"
   },
   "dependencies": {
     "@intafaced/auth": "workspace:*",

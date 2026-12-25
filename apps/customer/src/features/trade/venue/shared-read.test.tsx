@@ -6,6 +6,7 @@ import type { ApiResult } from '../../../shared/api';
 import { PAINT_GAP_MS, paceStartsAfresh, pacedPaint } from '../../../data/paint-pace';
 import { setAccountStreamLive } from './account-moves';
 import { VENUE_IDLE_POLL_MS, VENUE_POLL_MS } from './poll';
+import { venueRead } from './venue-reads';
 import {
   READ_STALE,
   forgetLastAnswers,
@@ -708,6 +709,103 @@ describe('visibility pause and adaptive account polling', () => {
     await flush();
     expect(load).toHaveBeenCalledTimes(2);
     expect(seen.get('p')?.data).toBe(2);
+  });
+
+  it('coalesces visibilitychange, woke, and online after 1h asleep into one single fetch without aborting it', async () => {
+    let wakeAborts = 0;
+    let calls = 0;
+    let resolveWake!: () => void;
+    const load = vi.fn(async (signal: AbortSignal): Promise<ApiResult<number>> => {
+      calls += 1;
+      if (calls === 1) return { ok: true, data: 1 };
+      signal.addEventListener('abort', () => {
+        wakeAborts += 1;
+      });
+      await new Promise<void>((resolve) => {
+        resolveWake = resolve;
+      });
+      return { ok: true, data: calls };
+    });
+    await act(async () => root.render(<Panel name="p" load={load} readKey="p:0xsleep:true" />));
+    await flush();
+    expect(calls).toBe(1);
+
+    await act(async () => setHidden(true));
+    vi.setSystemTime(Date.now() + 3_600_000);
+    await act(async () => {
+      setHidden(false);
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(calls).toBe(2);
+    expect(wakeAborts).toBe(0);
+    await act(async () => {
+      resolveWake();
+      await flush();
+    });
+    expect(seen.get('p')?.data).toBe(2);
+  });
+
+  // Catches: hiding and showing the tab within 250 ms of a completed read starving polling permanently.
+  it('keeps polling after a brief tab hide/show within 250 ms of a completed read', async () => {
+    let n = 0;
+    const load = vi.fn(async (): Promise<ApiResult<number>> => ({ ok: true, data: ++n }));
+    await act(async () => root.render(<Panel name="p" load={load} readKey="vis:quick-flip" />));
+    await flush();
+    expect(load).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      vi.advanceTimersByTime(50);
+      setHidden(true);
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(50);
+      setHidden(false);
+    });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(VENUE_POLL_MS * 3)));
+    expect(load.mock.calls.length).toBeGreaterThanOrEqual(3);
+  });
+
+  // Catches: warm market cache resurrecting a failed read as healthy or leaking private account answers across remounts.
+  it('only caches public opt-in reads without failure, never failed reads or default account reads', async () => {
+    let fail = false;
+    const marketLoad = vi.fn(async (): Promise<ApiResult<number>> =>
+      fail ? { ok: false, reason: 'unreachable', message: 'down' } : { ok: true, data: 42 },
+    );
+    const pub = venueRead('venue-book:TEST-CACHE', marketLoad, VENUE_POLL_MS, undefined, VENUE_POLL_MS, true);
+    const stop1 = pub.subscribe(() => undefined);
+    await flush();
+    expect(pub.getSnapshot().data).toBe(42);
+    stop1();
+
+    // Opt-in healthy read starts warm on remount.
+    const stop2 = pub.subscribe(() => undefined);
+    expect(pub.getSnapshot().data).toBe(42);
+    // Next poll fails: unmounting while failed must drop any previously kept healthy snapshot.
+    fail = true;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(VENUE_POLL_MS)));
+    expect(pub.getSnapshot().failure).not.toBeNull();
+    stop2();
+
+    const stop3 = pub.subscribe(() => undefined);
+    expect(pub.getSnapshot().data).toBeNull();
+    stop3();
+    forgetLastAnswers();
+
+    // Default venueRead (keepsLastAnswer = false) never caches private reads across unmount/remount.
+    let balance = 100;
+    const acctLoad = vi.fn(async (): Promise<ApiResult<number>> => ({ ok: true, data: balance }));
+    const acct = venueRead('b:0xnocache', acctLoad, 10_000);
+    const stopA = acct.subscribe(() => undefined);
+    await flush();
+    expect(acct.getSnapshot().data).toBe(100);
+    stopA();
+
+    balance = 40;
+    const stopB = acct.subscribe(() => undefined);
+    expect(acct.getSnapshot().data).toBeNull();
+    await flush();
+    expect(acct.getSnapshot().data).toBe(40);
+    stopB();
   });
 
   // Catches: a trade opened in another tab, and this one saying "nothing open" from what it had read before it was out of sight.

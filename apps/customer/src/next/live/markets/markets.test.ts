@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { MarketDays } from '@intafaced/contracts/trade-market-days-procedures';
+import { encodeCompactMarketDays, type MarketDays } from '@intafaced/contracts/trade-market-days-procedures';
 import type { Candle, Known, Market, MarketId, Position, Quote, Trade } from '../../plug';
 import { cell } from '../cell';
 import type { Answer } from '../store';
 import type { Untold } from '../trades-of';
 import { createMarkets } from './index';
-import { DAY, HOUR, type Pasts } from './pasts';
+import { DAY, decodeMarketDaysAnswer, HOUR, type Pasts } from './pasts';
 
 const TODAY = Date.UTC(2026, 11, 24);
 const NOW = TODAY + 9 * HOUR;
@@ -285,5 +285,16 @@ describe('what one asset did for a person', () => {
     expect(valueOf(did.read())).not.toHaveProperty('sold');
     reads.positions.set({ is: 'unknown', why: 'Sign in to see it.' });
     expect(part().did('BTC').read()).toEqual({ is: 'unknown', why: 'Sign in to see it.' });
+  });
+
+  // Catches: compact marketDays replies losing null days or tiny decimals when decoded on the client.
+  it('decodes compact and legacy marketDays replies identically', () => {
+    const sample = days([null, '0.00001234', null, '0.000012', '0', '123456.789']);
+    const compact = encodeCompactMarketDays(sample)!;
+    expect(decodeMarketDaysAnswer({ kept: true, markets: {}, compact: { 'BTC-PERP': compact } })).toEqual({ 'BTC-PERP': sample });
+    expect(decodeMarketDaysAnswer({ kept: true, markets: { 'ETH-PERP': sample }, compact: { 'BTC-PERP': compact } })).toEqual({
+      'ETH-PERP': sample,
+      'BTC-PERP': sample,
+    });
   });
 });
