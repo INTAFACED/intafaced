@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { classify, reachesLook, SHARD_COUNT } from './ci-affected.mjs';
 import { switchProblem } from './factory-switch.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
-import { claimedSteps, JOURNEY_DIR, JOURNEY_TEST, journeyOf, journeysRun, pickWalks, walksIn } from './journey-pick.mjs';
+import { claimedSteps, JOURNEY_DIR, journeyOf, journeysRun, pickWalks, WALK, walksIn } from './journey-pick.mjs';
 import { downloadReport, isMainRun, journeysAt, JOURNEYS_PATH, judgeOwn, readReport } from './journey-verdict.mjs';
 import { httpMessage } from './api-budget.mjs';
 import { reachesModel } from './model-check.mjs';
@@ -83,7 +83,7 @@ export function needsReviewPass(files) {
   if (!files?.length) return 'its files could not be listed whole';
   const gate = gateFilesTouched(files)[0];
   if (gate) return `it changes ${gate.file}`;
-  const journey = files.find((f) => JOURNEY_TEST.test(f));
+  const journey = files.find((f) => WALK.test(f));
   if (journey) return `it changes the journey test ${journey}`;
   const room = files.find((f) => reachesLook([f]) && !TEST_PATH.test(f));
   return room ? `it changes the customer screens (${room})` : null;
@@ -146,7 +146,7 @@ export function judgeJourneys({ picked, claimed, run, report, red, mainRed = new
 // crate, package or room.
 
 const NOT_RUN = /\.md$|\/(?:tests?|__tests__|fixtures|stories)\/|\.(?:test|spec|compare)\.[cm]?[jt]sx?$/;
-const runs = (f) => /^(?:services|crates|packages|apps)\//.test(f) && (JOURNEY_TEST.test(f) || !NOT_RUN.test(f));
+const runs = (f) => /^(?:services|crates|packages|apps)\//.test(f) && (WALK.test(f) || !NOT_RUN.test(f));
 const MONEY = /^(?:(?:services|crates)\/svc-(?:bank|ledger|p2p|pay|tax|token|trade)|packages\/(?:ledger-client|money-math))\//;
 const needsCare = (f) => MONEY.test(f) || flowsOf([f]).some(({ flow }) => flow !== STACK);
 const AREA = /^(?:(?:services|crates)\/([a-z0-9-]+)|(packages\/[a-z0-9-]+)|(apps\/customer\/src\/features\/[^/]+))\//;

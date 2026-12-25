@@ -115,7 +115,8 @@ test('the review: a FAIL stands, and a change to the checks, the screens or a jo
     'tooling/ci/merge-seal.mjs',
     '.github/workflows/ci.yml',
     'AGENTS.md',
-    'apps/customer/tests/real-app/J-wallet-01.pw.mjs',
+    'apps/customer/tests/real-app/J-ops-console-07.pw.mjs',
+    'apps/customer/tests/real-app/next-front-venue.pw.mjs',
     'apps/customer/src/features/pay/screen/Pay.tsx',
   ]) {
     assert.ok(needsReviewPass([f]), f);

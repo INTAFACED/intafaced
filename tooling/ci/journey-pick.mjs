@@ -11,6 +11,8 @@ import { isEntry } from '../scripts/is-entry.mjs';
 import { launchFiles } from '../scripts/journey-shards.mjs';
 
 export const JOURNEY_DIR = 'apps/customer/tests/real-app/';
+// Every browser walk, whatever its name. JOURNEY_TEST below knows only the walks that carry the number of a journey.
+export const WALK = /^apps\/customer\/tests\/real-app\/[^/]+\.pw\.mjs$/;
 export const JOURNEY_TEST = /^apps\/customer\/tests\/real-app\/(J-[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d+)(?:-[a-z0-9-]+)?\.pw\.mjs$/;
 const RECORDING = /^packages\/venue-hyperliquid\/recordings\/(J-[a-z-]+-\d+)-[a-z0-9-]+\.json$/;
 const FILES_MAX = 3000; // GitHub lists no more of a pull request's files
