@@ -1317,6 +1317,19 @@ describe('a stop or a target sells and buys nothing', () => {
       expect([line, read(line, { lastRisk: true }).draft]).toEqual([line, want]);
   });
 
+  // Two things, said one after the other: half goes now, and the stop is for the rest.
+  it.each([
+    ['sell half btc, stop to entry', 'entry'],
+    ['sell half btc stop to entry', 'entry'],
+    ['sell half btc, stop 44000', '44000'],
+    ['sell half of my btc and move the stop to 44000', '44000'],
+    ['close half btc, stop 44000', '44000'],
+    ['half off btc, stop 44000', '44000'],
+  ])('“%s” still does both', (line, stopTo) => {
+    const { draft, problems } = read(line, {});
+    expect([draft, problems]).toEqual([{ do: 'close', market: 'BTC-PERP', share: '0.5', kind: 'market', stopTo }, []]);
+  });
+
   // Now, or at that price? Both can be meant, and only the harmless one is offered.
   it.each([
     ['sell half link stop 7', 'link stop 7'],

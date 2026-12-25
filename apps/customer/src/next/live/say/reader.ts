@@ -871,9 +871,11 @@ export function say(
   if (sides.length > 1) return no('account', 'Two sides: long and short. Keep one.');
   const selling = joined.length === 1 && joined[0] === 'open' && sides[0] === 'short' && verbs.some((v) => v.t.low.startsWith('sell'));
   const partly = has.share.length > 0 || everything || only !== null || has.size.some((x) => x.unit === '%');
-  // "Sell half of it" closes; it doesn't go short. "Stop on half of it" closes nothing: beside a stop or a target only "half off" does.
-  const taken = !exits || tk.some((t) => t.low === 'off' && t.means === '');
-  if ((selling || (joined.length === 0 && taken)) && has.share.length) joined.splice(0, 1, 'close');
+  // "Sell half of it" closes, also with "stop to entry" behind it; it doesn't go short. Without a deed "half of it" and "half off" close too, but
+  // "stop on half of it" closes nothing: beside a stop or a target only the word "off" does.
+  const off = tk.some((t) => t.low === 'off' && t.means === ''),
+    closes = selling || (joined.length === 0 && (off || !exits));
+  if (closes && has.share.length) joined.splice(0, 1, 'close');
   // "close btc long" names what is held; it opens nothing. With a comma or an "and" it could be two things.
   const holding =
     joined.length === 2 &&
