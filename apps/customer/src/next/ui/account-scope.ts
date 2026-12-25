@@ -23,7 +23,7 @@ export function useReviewChanged(p: Plug, submitted: boolean): boolean {
   const walletChanged = useChanged(wallets.is === 'known' ? wallets.value.used?.toLowerCase() || null : null);
   const made = copy.is === 'known' && 'made' in copy.value ? copy.value.made : null;
   const copyChanged = useChanged(p.copy && copy.is !== 'known' ? null : made ? String(made.copied) : 'own');
-  const viewChanged = useChanged(looking.is === 'known' && looking.value.state === 'open' ? looking.value.address.toLowerCase() : null);
+  const viewChanged = useChanged(looking.is === 'known' && looking.value?.state === 'open' ? looking.value.address.toLowerCase() : null);
   const modeChanged = useChanged(p.mode);
   const changed = modeChanged || (p.mode === 'watching' ? viewChanged : walletChanged || copyChanged);
   const [retired, retire] = useState(false);
