@@ -15,8 +15,26 @@ export function useLean(bend: ((move: number) => number) | null): { lean(i: numb
   useEffect(() => {
     const to = Array.from({ length: N }, (_, i) => (bend ? bend(-REACH + (i / (N - 1)) * 2 * REACH) : 0)),
       from = to.map((_, i) => lean(i));
-    if (!bend && from.every((x) => Math.abs(x) < 0.01)) return;
-    at.current = { from, to, at: performance.now() };
+    if (!bend && from.every((x) => Math.abs(x) < 0.01)) {
+      at.current = { from: to, to, at: 0 };
+      return;
+    }
+    const prev = at.current,
+      now = performance.now();
+    const peak = Math.max(1, ...to.map(Math.abs), ...prev.to.map(Math.abs)),
+      eps = Math.max(0.05, peak * 0.005);
+    const sameTarget = prev.to.length === N && to.every((v, i) => Math.abs(v - prev.to[i]!) < eps);
+    if (sameTarget) {
+      // Already settled on the same curve: avoid restarting a 60Hz animation on quote-only closure churn.
+      if (now - prev.at >= MS + 20) {
+        at.current = { from: to, to, at: prev.at };
+        return;
+      }
+      // Mid-animation toward the same target: finish the remaining frames without resetting the easing clock.
+      at.current = { from: prev.from, to, at: prev.at };
+    } else {
+      at.current = { from, to, at: now };
+    }
     let run = 0;
     const go = (): void => {
       spin((n) => n + 1);

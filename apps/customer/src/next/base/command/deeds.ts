@@ -37,8 +37,17 @@ const list = <T>(l: Live<readonly T[]> | undefined): readonly T[] => (l && val(l
 export function room(s: Seen, to: Room, part?: string, market?: MarketId): Do {
   const { visit } = s.host,
     place = s.places().find((p) => p.id === to);
-  if (visit) return { to: 'go', run: () => visit({ room: to, ...(part ? { part } : {}), ...(market ? { market } : {}) }) };
-  return place ? { to: 'go', run: () => place.go() } : told('That room isn’t open here.', false);
+  if (visit) return { to: 'go', run: () => s.host.visit?.({ room: to, ...(part ? { part } : {}), ...(market ? { market } : {}) }) };
+  return place
+    ? {
+        to: 'go',
+        run: () =>
+          s
+            .places()
+            .find((p) => p.id === to)
+            ?.go(),
+      }
+    : told('That room isn’t open here.', false);
 }
 /** "Are you sure", only where something is lost: it says what. */
 export const sure = (title: string, note: string, then: Do, go = title): Do => ({
@@ -136,9 +145,8 @@ function after(s: Seen, a: Answer, at?: string): Do {
   }
 }
 /** The form of the product itself, where it has one: there every change to the account is seen, proved and sent, from wherever somebody comes. */
-function formOf({ host }: Seen, what: PersonOrder['do'], id?: string): Do | null {
-  const { person: open } = host;
-  return open ? { to: 'go', run: () => open({ do: what, ...(id ? { id } : {}) }) } : null;
+function formOf(s: Seen, what: PersonOrder['do'], id?: string): Do | null {
+  return s.host.person ? { to: 'go', run: () => s.host.person?.({ do: what, ...(id ? { id } : {}) }) } : null;
 }
 /** An order as its form is asked for: what it is about goes along, so that the form sends this very order. A switch has no form: null. */
 export function formFor(o: PersonOrder): { do: PersonOrder['do']; id?: string } | null {
@@ -183,8 +191,7 @@ export function rest(s: Seen, o: RestOrder, title: string, go?: string, grave = 
 export function sendMoney(s: Seen, d: MoneyDraft): Do {
   const m = s.plug.money!;
   if (s.host.money) {
-    const { money } = s.host;
-    return { to: 'go', run: () => money(d) };
+    return { to: 'go', run: () => s.host.money?.(d) };
   }
   return work(async () => {
     const r = await m.review(d);
@@ -252,8 +259,90 @@ function reply(s: Seen, x: Move): Do {
 
 // ---------------------------------------------------------------- the list
 
-/** Everything that can be done now, as rows. Cheap: called on every key press. */
+const deedsCache = new WeakMap<Seen, { readonly deps: readonly unknown[]; readonly value: Deed[] }>();
+function deedsDeps(s: Seen, names: Shelf): unknown[] {
+  const { plug } = s,
+    d = plug.daily,
+    m = plug.money,
+    p = plug.person,
+    r = plug.rest,
+    places = s.places();
+  const deps: unknown[] = [
+    plug,
+    names,
+    s.here,
+    s.mine,
+    s.mine.kept.words,
+    plug.mode,
+    plug.examples,
+    plug.look,
+    plug.again,
+    plug.copy,
+    plug.waits,
+    d,
+    m,
+    p,
+    p?.picking,
+    p?.can,
+    !!p?.letters,
+    r,
+    r?.before,
+    r?.do,
+    plug.promise,
+    !!s.host.owns,
+    !!s.host.visit,
+    !!s.host.person,
+    !!s.host.money,
+    places.some((x) => x.id === 'hide'),
+    s.host.visit ? '' : places.map((x) => x.id).join(','),
+  ];
+  const pushLive = (l: Live<unknown> | undefined): void => {
+    if (!l) {
+      deps.push(undefined, undefined);
+      return;
+    }
+    const k = l.read();
+    deps.push(k.is, 'value' in k ? k.value : null);
+  };
+  pushLive(plug.who);
+  pushLive(plug.copy?.now);
+  pushLive(plug.waits);
+  pushLive(d?.alerts);
+  pushLive(d?.alerts.ways);
+  pushLive(d?.lists);
+  pushLive(d?.inbox);
+  pushLive(m?.ways);
+  pushLive(m?.moves);
+  pushLive(m?.statements);
+  pushLive(p?.me);
+  pushLive(p?.security);
+  pushLive(p?.standing);
+  pushLive(p?.devices);
+  pushLive(p?.keys);
+  pushLive(p?.telling);
+  pushLive(p?.traders);
+  pushLive(p?.settings);
+  pushLive(r?.rules);
+  pushLive(r?.agents);
+  pushLive(r?.talks);
+  pushLive(r?.status);
+  pushLive(plug.promise?.now);
+  const doneAt = r?.before && r?.do && r?.rules ? val(r.rules.read())?.done : null;
+  deps.push(doneAt ? moment(doneAt, s.now()) : '');
+  return deps;
+}
+
+/** Everything that can be done now, as rows. Memoized by store references so keystrokes and live ticks skip rebuilds. */
 export function deeds(s: Seen, names: Shelf): Deed[] {
+  const deps = deedsDeps(s, names),
+    hit = deedsCache.get(s);
+  if (hit && hit.deps.length === deps.length && deps.every((x, i) => Object.is(x, hit.deps[i]))) return hit.value;
+  const value = buildDeeds(s, names);
+  deedsCache.set(s, { deps, value });
+  return value;
+}
+
+function buildDeeds(s: Seen, names: Shelf): Deed[] {
   const { plug } = s,
     out: Deed[] = [],
     visitor = val(plug.who.read())?.as === 'visitor';
@@ -302,7 +391,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         'welcome onboarding borrow a public account',
         {
           to: 'go',
-          run: () => firstLook(copy, () => visit({ room: 'home' })),
+          run: () => firstLook(copy, () => s.host.visit?.({ room: 'home' })),
         },
         'Open the starting screen on Home',
       );

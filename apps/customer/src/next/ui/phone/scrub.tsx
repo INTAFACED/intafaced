@@ -154,12 +154,49 @@ export function Scrub(): JSX.Element {
   const away = m.is !== 'now', // the words under the thumb stand where the lowest figure stood
     /** On the side where the thumb is, the figure over the line says it, and the rule would run through the one at its end. */
     under = m.is === 'if' ? Math.sign(m.move) : 0;
+  // Memoize the 41-point flat "what if" curve independently of 60Hz `useLean` / touch / Dock state, matching `glass/hero.tsx`.
+  const own = usePart(plug.positions, (p) =>
+      p.map((x) => x.market + x.side + x.size + (x.stop?.trigger ?? '') + (x.target?.trigger ?? '')).join(),
+    ),
+    lie = usePart(seenOf(plug).holdings, (h) => h.map((x) => x.asset + (x.asset === 'USDC' ? '' : x.amount)).join()),
+    ord = usePart(plug.orders, (o) => o.map((x) => x.id + x.filled + (x.price ?? '') + (x.trigger ?? '')).join()),
+    base = useRef(0);
+  if (total !== null && Math.abs(total / (base.current || 1) - 1) > 0.0025) base.current = total;
+  const flatData = useKept(
+    [
+      ahead > 0,
+      plug,
+      total === null,
+      counted,
+      base.current,
+      'value' in own && own.value,
+      'value' in lie && lie.value,
+      'value' in ord && ord.value,
+    ],
+    () => {
+      if (!ahead || total === null || counted !== 'all') return null;
+      const n = readNow(plug),
+        flat: If[] = [],
+        stops: { v: number; good: boolean }[] = [];
+      for (let i = 0; i <= 40; i++) flat.push(ifAll(plug, n, -REACH + (i / 40) * 2 * REACH));
+      for (const p of n.positions.values())
+        for (const [e, good] of [
+          [p.stop, false],
+          [p.target, true],
+        ] as const)
+          if (e) {
+            const v = toPixel(e.trigger) / toPixel(p.mark) - 1;
+            if (Math.abs(v) <= REACH) stops.push({ v, good });
+          }
+      return { flat, stops };
+    },
+  );
   const l = useLook(),
     [inked, ready] = useState(false);
   useEffect(() => {
     void document.fonts?.load('500 11px Glass').then(() => ready(true));
   }, []);
-  useOn([w, then, past, pts, plug, came, inked, turn, away, under, l, noLine], () => {
+  useOn([w, then, past, pts, plug, came, inked, turn, away, under, l, noLine, flatData], () => {
     const cv = ink.current;
     if (!cv || !w || total === null) return;
     const s = devicePixelRatio || 1;
@@ -168,23 +205,9 @@ export function Scrub(): JSX.Element {
     const g = cv.getContext('2d')!;
     g.setTransform(s, 0, 0, s, 0, 0);
     g.clearRect(0, 0, w, H);
-    const n = readNow(plug),
-      moves: If[] = [],
-      flat: number[] = [];
-    for (let i = 0; i <= 40; i++) {
-      const x = ifAll(plug, n, -REACH + (i / 40) * 2 * REACH);
-      flat.push(x.change);
-      moves.push({ ...x, change: x.change + lean(i) });
-    }
-    const leans = moves.some((x, i) => Math.abs(x.change - flat[i]!) > 0.5);
-    curve.current = moves;
-    // What would be has a scale of its own: from the largest loss to the largest win.
     const bottom = H - FOOT,
       { lo, hi, y } = past,
-      far = Math.max(...moves.map((x) => Math.abs(x.change)), ...flat.map(Math.abs), 1),
-      mid = (TOP + bottom) / 2,
-      yr = (v: number): number => mid - (v / far) * ((bottom - TOP) / 2);
-    bend.current = yr;
+      mid = (TOP + bottom) / 2;
     const path = (list: readonly (readonly [number, number])[]): void => {
       list.forEach(([X, V], i) => (i ? g.lineTo(X, V) : g.moveTo(X, V)));
     };
@@ -263,7 +286,19 @@ export function Scrub(): JSX.Element {
       g.fillRect(16, mid, here - 16, 1 / s);
     }
     // No right side: nothing there could move, or not everything is counted yet, and then no figure of it stands.
-    if (!ahead) return;
+    if (!ahead || !flatData) {
+      curve.current = [];
+      bend.current = () => mid;
+      return;
+    }
+    const flat = flatData.flat.map((x) => x.change),
+      moves: If[] = flatData.flat.map((x, i) => ({ ...x, change: x.change + lean(i) })),
+      leans = moves.some((x, i) => Math.abs(x.change - flat[i]!) > 0.5);
+    curve.current = moves;
+    // What would be has a scale of its own: from the largest loss to the largest win.
+    const far = Math.max(...moves.map((x) => Math.abs(x.change)), ...flat.map(Math.abs), 1),
+      yr = (v: number): number => mid - (v / far) * ((bottom - TOP) / 2);
+    bend.current = yr;
     const X = (i: number): number => then + ROOM + (i / 40) * ahead;
     g.fillStyle = tint('t3', 0.26);
     g.fillRect(X(0), mid, ahead, 1 / s); // What the two ends would bring, in the same words as when the thumb stands there.
@@ -309,20 +344,12 @@ export function Scrub(): JSX.Element {
         g.stroke();
       }
     // where something happens by itself
-    for (const p of n.positions.values())
-      for (const [e, col] of [
-        [p.stop, DOWN],
-        [p.target, UP],
-      ] as const)
-        if (e) {
-          const v = toPixel(e.trigger) / toPixel(p.mark) - 1;
-          if (Math.abs(v) <= REACH) {
-            g.beginPath();
-            g.arc(X(((v + REACH) / (2 * REACH)) * 40), mid, 2, 0, 7);
-            g.fillStyle = col;
-            g.fill();
-          }
-        }
+    for (const { v, good } of flatData.stops) {
+      g.beginPath();
+      g.arc(X(((v + REACH) / (2 * REACH)) * 40), mid, 2, 0, 7);
+      g.fillStyle = good ? UP : DOWN;
+      g.fill();
+    }
   });
   // ---- the thumb. The whole page follows it, so a scroll that only begins here must not: it counts once it goes sideways, or rests a moment.
   const latest = useRef({ momentAt, times });

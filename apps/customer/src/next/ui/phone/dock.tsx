@@ -69,6 +69,7 @@ export function Dock({
   const field = useRef<HTMLInputElement>(null),
     list = useRef<HTMLDivElement>(null),
     hereRef = useRef(here),
+    blurTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
     [high, setHigh] = useState(0),
     house = useRef(useContext(HouseIs)),
     walk = useRef(visit);
@@ -78,10 +79,12 @@ export function Dock({
   const cmd = useMemo(() => {
     let caught: Page | null = null,
       looking = false;
-    // Whatever the line opens, the words are gone from it, and they don't come back when it is touched again.
+    // Whatever the line opens, the words are gone from it, and the command closes so its store watchers stop when idle.
     const clear = (): void => {
-      if (!c.read().open) c.open();
-      c.type('');
+      if (c.read().open) {
+        if (c.read().text) c.type('');
+        c.close();
+      }
     };
     const to = (p: Page): void => {
       if (looking) caught = p;
@@ -243,9 +246,25 @@ export function Dock({
     };
   }, [answers, room]);
   const leave = (): void => {
+    clearTimeout(blurTimer.current);
+    setFocus(false);
     cmd.clear();
     field.current?.blur();
   };
+  useEffect(
+    () => () => {
+      clearTimeout(blurTimer.current);
+      cmd.c.close();
+    },
+    [cmd],
+  );
+  useEffect(() => {
+    if (under && cmd.c.read().open && !cmd.c.read().text) {
+      clearTimeout(blurTimer.current);
+      setFocus(false);
+      cmd.c.close();
+    }
+  }, [under, cmd]);
   const goes = (to: Page): void => {
     open(to, 99);
     leave();
@@ -400,7 +419,7 @@ export function Dock({
                   }}
                   go={(p) => {
                     open(p, -1);
-                    field.current?.blur();
+                    leave();
                   }}
                 />
               )}
@@ -421,10 +440,18 @@ export function Dock({
               autoCapitalize="none"
               spellCheck={false}
               onFocus={() => {
+                clearTimeout(blurTimer.current);
                 setFocus(true);
                 if (!cmd.c.read().open) cmd.c.open();
               }}
-              onBlur={() => setTimeout(() => setFocus(false), 60)}
+              onBlur={() => {
+                clearTimeout(blurTimer.current);
+                blurTimer.current = setTimeout(() => {
+                  if (document.activeElement === field.current) return;
+                  setFocus(false);
+                  if (cmd.c.read().open && !cmd.c.read().text) cmd.c.close();
+                }, 60);
+              }}
               onChange={(e) => {
                 if (!cmd.c.read().open) cmd.c.open();
                 cmd.c.type(e.target.value);

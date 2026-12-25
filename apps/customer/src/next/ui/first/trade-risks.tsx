@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { coverOf, shareCovered } from '../../base/cover.ts';
-import { usePart } from '../../base/use-live.ts';
+import { usePart, whileSeen } from '../../base/use-live.ts';
 import { abs, cmp } from '../../base/dec.ts';
 import { byLoss, DEFAULT_MOVE } from '../../base/trade-risk.ts';
-import type { Danger, Position } from '../../plug.ts';
-import { baseOf, coinOf, type Need } from '../columns/trail.ts';
+import type { Danger, Order, Position } from '../../plug.ts';
+import { useKept } from '../columns/kept.ts';
+import { baseOf, coinOf, known, type Need } from '../columns/trail.ts';
 import { cash, Face, marketsBy, pct, tone, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
 import { isLeft } from '../columns/left.ts';
 import { useScenario, exitWord } from './scenario.tsx';
@@ -91,18 +92,81 @@ export function TradeRisks({ onLead, repairs, inTrades }: Choice) {
   );
 }
 
+const RISK_PACE_MS = 2_500;
+const positionRiskKey = (all: readonly Position[]): string =>
+  all
+    .map((p) =>
+      [
+        p.market,
+        p.side,
+        p.size,
+        p.leverage,
+        p.marginMode,
+        p.guardsRead ?? '',
+        p.fired ? '1' : '0',
+        p.stop?.trigger ?? '',
+        p.stop?.covers ?? '',
+        p.target?.trigger ?? '',
+        p.target?.covers ?? '',
+        (p.guards ?? []).map((g) => `${g.orderId}:${g.kind}:${g.trigger}:${g.covers}:${g.state}`).join(','),
+      ].join(':'),
+    )
+    .join('|');
+const orderRiskKey = (all: readonly Order[]): string =>
+  all
+    .map((o) => `${o.id}:${o.market}:${o.side}:${o.kind}:${o.size}:${o.filled}:${o.price ?? ''}:${o.trigger ?? ''}:${o.role ?? ''}`)
+    .join('|');
+
 // Ordinary Home listens here, so that a price change needn't redraw all its charts.
 function LiveRisks({ onLead, repairs, inTrades }: Choice) {
   const plug = usePlug(),
     open = useOpen(),
-    positions = useKnown(plug.positions),
-    orders = useKnown(plug.orders),
-    account = useKnown(plug.account);
-  const rows = useMemo(() => byLoss(orders && account ? plug.whatIf : null, positions ?? []), [plug, positions, orders, account]);
+    posStruct = usePart(plug.positions, positionRiskKey),
+    ordStruct = usePart(plug.orders, orderRiskKey),
+    acctState = usePart(plug.account, () => true),
+    [tick, setTick] = useState(0),
+    lastRun = useRef(0),
+    timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const posKey = 'value' in posStruct ? posStruct.value : '',
+    ordKey = 'value' in ordStruct ? ordStruct.value : '',
+    hasPositions = posKey.length > 0,
+    hasOrders = 'value' in ordStruct,
+    hasAccount = 'value' in acctState,
+    ready = posStruct.is === 'known' && ordStruct.is === 'known' && acctState.is === 'known';
+  const rows = useKept([plug, posKey, ordKey, hasOrders, hasAccount, ready, tick], () => {
+    const positions = known(plug.positions.read()) ?? [],
+      orders = known(plug.orders.read()),
+      account = known(plug.account.read());
+    return byLoss(orders && account ? plug.whatIf : null, positions);
+  });
+  useEffect(() => {
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    lastRun.current = Date.now();
+  }, [rows]);
+  // Recompute immediately when positions/orders/stops structurally change; pace mark-only equity/PnL ticks.
+  useEffect(() => {
+    if (!hasPositions || !hasOrders || !hasAccount) return;
+    const poke = () => {
+      if (timer.current !== undefined) return;
+      const wait = Math.max(0, RISK_PACE_MS - (Date.now() - lastRun.current));
+      timer.current = setTimeout(() => {
+        timer.current = undefined;
+        setTick((n) => n + 1);
+      }, wait);
+    };
+    const offPos = whileSeen(plug.positions.watch)(poke),
+      offAcct = whileSeen(plug.account.watch)(poke);
+    return () => {
+      offPos();
+      offAcct();
+      clearTimeout(timer.current);
+      timer.current = undefined;
+    };
+  }, [plug, hasPositions, hasOrders, hasAccount]);
   const [pinned, pin] = useState<string>();
   const lead = rows.find((x) => x.trade.market === pinned) ?? rows[0];
   const market = lead?.trade.market;
-  const ready = plug.positions.read().is === 'known' && plug.orders.read().is === 'known' && plug.account.read().is === 'known';
   useEffect(() => {
     if (ready && market) {
       pin(market);

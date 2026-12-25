@@ -36,6 +36,37 @@ export const SPANS: readonly (readonly [Span, string])[] = [
 ];
 /** Beside the right half stand the dollars it goes by. */
 const END = 60;
+/** Nearby stops/targets within 0.25% coalesce into one breakpoint pair; keep at most 9 extra pairs so total samples stay <= 59. */
+const BREAKPOINT_MERGE = 0.0025;
+const MAX_BREAKPOINT_CLUSTERS = 9;
+const BREAKPOINT_EPS = 0.0002;
+
+function sampleMoves(points: readonly { readonly move: number; readonly weight: number }[]): number[] {
+  const inRange = points.filter((q) => Math.abs(q.move) <= REACH).sort((a, b) => a.move - b.move);
+  const clusters: { lo: number; hi: number; weight: number }[] = [];
+  for (const q of inRange) {
+    const last = clusters.at(-1);
+    if (last && q.move - last.lo <= BREAKPOINT_MERGE) {
+      last.hi = q.move;
+      last.weight += q.weight;
+    } else {
+      clusters.push({ lo: q.move, hi: q.move, weight: q.weight });
+    }
+  }
+  const kept =
+    clusters.length > MAX_BREAKPOINT_CLUSTERS
+      ? [...clusters].sort((a, b) => b.weight - a.weight).slice(0, MAX_BREAKPOINT_CLUSTERS)
+      : clusters;
+  const raw = [
+    ...Array.from({ length: 41 }, (_, i) => -REACH + (i / 40) * 2 * REACH),
+    ...kept.flatMap((c) => [c.lo - BREAKPOINT_EPS, c.hi + BREAKPOINT_EPS]),
+  ]
+    .filter((v) => Math.abs(v) <= REACH + 1e-9)
+    .sort((a, b) => a - b);
+  const out: number[] = [];
+  for (const v of raw) if (!out.length || v - out.at(-1)! > 1e-5) out.push(v);
+  return out;
+}
 
 export function Hero({ children }: { children?: React.ReactNode }): JSX.Element {
   const s = useScenario();
@@ -166,14 +197,15 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
       return stood.current !== null && Math.abs(v - stood.current) < step.current ? stood.current : (stood.current = v);
     }),
     total = 'value' in k ? k.value : null;
-  // What a move of every price would make is worked out again when something was traded, or when prices went a twentieth of a percent.
+  // What a move of every price would make is worked out again when something was traded, or when equity moved by a quarter of a percent.
   const own = usePart(plug.positions, (p) =>
       p.map((x) => x.market + x.side + x.size + (x.stop?.trigger ?? '') + (x.target?.trigger ?? '')).join(),
     ),
     lie = usePart(seenOf(plug).holdings, (h) => h.map((x) => x.asset + (x.asset === 'USDC' ? '' : x.amount)).join()),
+    ord = usePart(plug.orders, (o) => o.map((x) => x.id + x.filled + (x.price ?? '') + (x.trigger ?? '')).join()),
     base = useRef(0),
     counted = useCounted();
-  if (total !== null && Math.abs(total / (base.current || 1) - 1) > 0.0005) base.current = total;
+  if (total !== null && Math.abs(total / (base.current || 1) - 1) > 0.0025) base.current = total;
   // Who has been here for five weeks sees five weeks across the whole picture, not a tenth of a year.
   const ms = useMemo(() => fits(points, spanOf(span).ms), [points, span]),
     m = useSyncExternalStore(times.line.watch, () => times.line.moment),
@@ -228,37 +260,47 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
         a = Math.floor(i);
       return lean(a) + (lean(Math.min(40, a + 1)) - lean(a)) * (i - a);
     };
-  // One step for each percent, and one on both sides of every stop and target: there the line bends, and nowhere else.
+  // One step for each percent, and bounded coalesced breakpoints around stops and targets where the line bends.
   const right = useKept(
-    [w > 0, plug, total === null, counted, base.current, 'value' in own && own.value, 'value' in lie && lie.value, points],
+    [
+      w > 0,
+      plug,
+      total === null,
+      counted,
+      base.current,
+      'value' in own && own.value,
+      'value' in lie && lie.value,
+      'value' in ord && ord.value,
+    ],
     () => {
       if (!w || total === null || counted !== 'all') return null;
       const n = readNow(plug),
-        stops = [...n.positions.values()].flatMap((p) =>
-          (
+        stops = [...n.positions.values()].flatMap((p) => {
+          const weight = Math.abs(toPixel(p.value));
+          return (
             [
               [p.stop, false],
               [p.target, true],
             ] as const
           ).flatMap(([e, good]) => {
             const v = e ? toPixel(e.trigger) / toPixel(p.mark) - 1 : 9;
-            return Math.abs(v) <= REACH ? [{ move: v, good }] : [];
-          }),
-        ),
+            return Math.abs(v) <= REACH ? [{ move: v, good, weight }] : [];
+          });
+        }),
         // A coin that is owned bends it where its stop or its order waits.
         waits = n.lying.flatMap((c) => {
           const now = c.price ? toPixel(c.price) : 0;
           return now
-            ? (c.waits ?? []).map((x) => ({ move: toPixel(x.price) / now - 1, good: x.what === 'sell', buys: x.what === 'buy' }))
+            ? (c.waits ?? []).map((x) => ({
+                move: toPixel(x.price) / now - 1,
+                good: x.what === 'sell',
+                buys: x.what === 'buy',
+                weight: Math.abs(toPixel(x.price) * toPixel(x.size)),
+              }))
             : [];
         }),
         met = [...stops, ...waits.filter((x) => !x.buys && Math.abs(x.move) <= REACH)],
-        at = [
-          ...Array.from({ length: 41 }, (_, i) => -REACH + (i / 40) * 2 * REACH),
-          ...[...stops, ...waits].flatMap((q) => [q.move - 0.0002, q.move + 0.0002]),
-        ]
-          .filter((v) => Math.abs(v) <= REACH + 1e-9)
-          .sort((a, b) => a - b);
+        at = sampleMoves([...stops, ...waits]);
       return { stops: met, flat: at.map((v): Bend => ({ move: v, change: ifAll(plug, n, v).change })) };
     },
   );

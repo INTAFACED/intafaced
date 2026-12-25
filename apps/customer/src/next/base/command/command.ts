@@ -120,6 +120,8 @@ export const ASLEEP = 700;
 export const KEEP = 90_000,
   KEEP_AFTER = 15_000,
   WARM = 20_000;
+/** Passive background store/quote notifications while open coalesce into one refresh per window; typing/open/run stay synchronous. */
+const COALESCE_MS = 100;
 
 const CLOSED: State = {
   open: false,
@@ -172,6 +174,8 @@ export class Command {
   private turn = 0;
   private armed = 0;
   private ran = false;
+  private pendingRefresh: ReturnType<typeof setTimeout> | null = null;
+  private pendingTick: ReturnType<typeof setTimeout> | null = null;
 
   constructor(plug: Plug, host: Host, o: Options = {}) {
     this.plug = plug;
@@ -185,9 +189,12 @@ export class Command {
     this.seen = this.sight(null, new Map());
   }
   private sight(here: MarketId | null, volume: Seen['volume']): Seen {
+    const readHost = (): Host => this.host;
     return {
       plug: this.plug,
-      host: this.host,
+      get host(): Host {
+        return readHost();
+      },
       mine: this.mine,
       here,
       volume,
@@ -199,7 +206,6 @@ export class Command {
   /** The product around the box, as it is now. */
   around(host: Host): void {
     this.host = host;
-    this.seen = { ...this.seen, host };
   }
 
   // ---- being read
@@ -245,6 +251,7 @@ export class Command {
   }
   close(): void {
     if (!this.s.open) return;
+    this.cancelPending();
     for (const f of [...this.off.splice(0), ...this.unfollow.splice(0)]) f();
     this.follows = '';
     // The review that comes next still needs it.
@@ -267,9 +274,37 @@ export class Command {
     else if (this.s.menu) this.put({ menu: null });
     else if (this.s.step === 'list') this.menu();
   }
+  private cancelPending(): void {
+    if (this.pendingRefresh !== null) {
+      clearTimeout(this.pendingRefresh);
+      this.pendingRefresh = null;
+    }
+    if (this.pendingTick !== null) {
+      clearTimeout(this.pendingTick);
+      this.pendingTick = null;
+    }
+  }
+  private scheduleRefresh(): void {
+    if (!this.s.open || this.s.step !== 'list' || this.pendingRefresh !== null) return;
+    if (this.pendingTick !== null) {
+      clearTimeout(this.pendingTick);
+      this.pendingTick = null;
+    }
+    this.pendingRefresh = setTimeout(() => {
+      this.pendingRefresh = null;
+      this.refresh();
+    }, COALESCE_MS);
+  }
+  private scheduleTick(): void {
+    if (!this.s.open || this.s.step !== 'list' || this.pendingTick !== null || this.pendingRefresh !== null) return;
+    this.pendingTick = setTimeout(() => {
+      this.pendingTick = null;
+      this.tick();
+    }, COALESCE_MS);
+  }
   private listen(): void {
     const { plug } = this,
-      look = (): void => this.refresh(),
+      look = (): void => this.scheduleRefresh(),
       d = plug.daily,
       p = plug.person,
       r = plug.rest,
@@ -316,6 +351,7 @@ export class Command {
     return true;
   }
   private list(text: string, choose: string | null): void {
+    this.cancelPending();
     let groups: readonly Group[] = [],
       hint: string | null = null;
     try {
@@ -345,7 +381,7 @@ export class Command {
     if (key === this.follows) return;
     this.follows = key;
     for (const f of this.unfollow.splice(0)) f();
-    for (const id of ids) this.unfollow.push(this.plug.quote(id).watch(() => this.tick()));
+    for (const id of ids) this.unfollow.push(this.plug.quote(id).watch(() => this.scheduleTick()));
   }
   /** The price and the book of the market a trade names are read from the moment it is named, so that its review has them at once. */
   private heat(id: MarketId | null): void {
@@ -360,6 +396,10 @@ export class Command {
     this.warm = null;
   }
   private tick(): void {
+    if (this.pendingTick !== null) {
+      clearTimeout(this.pendingTick);
+      this.pendingTick = null;
+    }
     if (!this.s.open || this.s.step !== 'list') return;
     let same = true;
     const fresh = (r: Row): Row => {
@@ -401,6 +441,7 @@ export class Command {
   }
   /** The account or the market changed while the box is open. The order stays; only what a row says may change. */
   private refresh(): void {
+    this.cancelPending();
     if (!this.s.open || this.s.step !== 'list') return;
     const { text, groups, rows, at } = this.s,
       now = this.now(),
