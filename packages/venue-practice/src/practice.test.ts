@@ -1000,6 +1000,53 @@ describe('a position', () => {
     expect(f(a(await money(w, ann)) - a(before))).toBe('0.077');
   });
 
+  // Catches: a month of somebody with open trades that begins at whatever moment was kept near it, with a price of the new day, without the funding
+  // of its first hour, or with two answers to two readers; and a midnight nobody saw, told as if it were known.
+  it('keeps what an account with an open trade was worth at midnight itself, also over New Year', async () => {
+    const w = world({ now: '2026-12-30T23:59:50Z' });
+    w.live('BTC', { bid: '100000', ask: '100000' });
+    await send(w, ann, market('buy', { amount: '0.1', price: '101000' }));
+    const cash = a(await money(w, ann));
+    const at = async (time: string) => {
+      const { accountValue } = (await w.venue.accountHistory(ann.account, 'all')).value;
+      const then = accountValue.known ? accountValue.value.find((p) => p.at.getTime() === Date.parse(time)) : undefined;
+      return then ? f(then.value) : null;
+    };
+    const worth = (gain: string, more = '0') => f(cash + a(gain) + a(more));
+
+    w.prices('BTC', '102000');
+    w.now = Date.parse('2026-12-31T00:00:00.4Z');
+    w.prices('BTC', '90000');
+    w.venue.tick();
+    expect(await at('2026-12-31T00:00Z')).toBe(worth('200'));
+
+    w.now = Date.parse('2026-12-31T00:06:00Z');
+    w.prices('BTC', '90000');
+    w.venue.tick();
+    w.rates.push({ timeMs: Date.parse('2026-12-31T00:00Z') + 9, rate: '0.00001', premium: null });
+    await w.venue.settleFunding();
+    await w.venue.settleFunding();
+    expect(await at('2026-12-31T00:00Z'), 'the funding of that hour is of that hour, however late it is paid').toBe(worth('200', '-0.09'));
+
+    w.now = Date.parse('2026-12-31T23:59:59Z');
+    w.prices('BTC', '101000');
+    w.now = Date.parse('2027-01-01T00:00:01Z');
+    w.venue.tick();
+    const began = await at('2027-01-01T00:00Z');
+    expect(began).toBe(worth('100', '-0.09'));
+    for (let minute = 5; minute < 3 * 24 * 60; minute += 5) {
+      w.now = Date.parse('2027-01-01T00:00Z') + minute * 60_000;
+      w.prices('BTC', String(100_000 + minute));
+      w.venue.tick();
+      if (minute % 505 === 0) expect(await at('2027-01-01T00:00Z')).toBe(began);
+    }
+
+    w.restart(() => (w.now = Date.parse('2027-02-01T00:03:00Z')));
+    w.live('BTC', { bid: '100000', ask: '100000' });
+    w.venue.tick();
+    expect(await at('2027-02-01T00:00Z'), 'nothing ran at that midnight').toBeNull();
+  });
+
   // Catches: a past price that differs from the market's own candle, and a market that can't be read, or whose answer never comes, taking all others with it.
   it('tells the past of several markets in one answer, each as its own candles say', async () => {
     const w = btc();

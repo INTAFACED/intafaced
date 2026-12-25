@@ -69,6 +69,7 @@ import { installRouteInventory } from './route-inventory.js';
 import { installOwnWalletGuard } from './venue/own-wallets.js';
 import { SqlPreparedActionStore } from './venue/prepared-action-store.js';
 import { SharedTrades, SqlSharedTradeStore } from './venue/shared-trades.js';
+import { SqlKeptMonthsStore } from './statements/kept-months.js';
 import { SqlTradeJournalStore } from './venue/trade-journal-store.js';
 import { UserVenueDoorError, parseBuilderFee } from './venue/user-venue-door.js';
 import { wireUserVenue } from './venue/wire.js';
@@ -763,6 +764,7 @@ export const appRouter = createTradeRouter(
   async (copy) => {
     await bus.publish('venueCopyClosed', copy, { idempotencyKey: `${copy.copyKey}:${copy.userId}` });
   },
+  new SqlKeptMonthsStore(sql),
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({

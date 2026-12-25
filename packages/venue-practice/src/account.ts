@@ -13,6 +13,8 @@ import { firstSetting, type PracticeMarket } from './market.js';
 
 export const HOUR_MS = 3_600_000;
 export const hourOf = (ms: number): number => Math.floor(ms / HOUR_MS) * HOUR_MS;
+/** The midnight (UTC) before it. */
+export const midnightOf = (ms: number): number => Math.floor(ms / (24 * HOUR_MS)) * 24 * HOUR_MS;
 
 /**
  * `size` and `cost` are signed: above zero for a long, below for a short. `cost` is what the open size was traded for, so no
