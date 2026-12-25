@@ -336,7 +336,7 @@ services:
       BANK_URL: http://svc-bank:4009
       # svc-p2p and svc-pay are retired (project-state#5641, project-state decision PR #5314 / #5610, tag before-purge-2026-12-25);
       # /api/p2p and /api/pay stay on svc-edge's kill-switch surface and refuse as unwired in every APP_ENV.
-      EDGE_UPSTREAMS_OFF: ${EDGE_UPSTREAMS_OFF:+${EDGE_UPSTREAMS_OFF},}P2P_URL,PAY_URL,AGENTS_URL
+      EDGE_UPSTREAMS_OFF: ${EDGE_UPSTREAMS_OFF:-},P2P_URL,PAY_URL,AGENTS_URL
       PROTOCOL_URL: http://svc-protocol:4012
       INDEXER_URL: http://svc-indexer:4013
       NOTIFY_URL: http://svc-notify:4015
