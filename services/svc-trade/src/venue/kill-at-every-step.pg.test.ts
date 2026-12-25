@@ -39,6 +39,7 @@ const PKG = join(HERE, '..', '..');
 const DRIZZLE_DIR = join(PKG, 'drizzle');
 const CHAIN_ID = 421_614;
 const USER_ID = '11111111-1111-4111-8111-111111112401';
+const BUILDER = { address: '0x00000000000000000000000000000000000000b9', feeBps: parseAmount('1') } as const;
 
 const PRACTICE_COINS: readonly ListedCoin[] = [
   {
@@ -154,9 +155,9 @@ async function runSvcTradeChild(): Promise<void> {
     appEnv: 'test',
     store,
     stepUp: { require: async () => ({ stepUpEventId: 'unused', consumedAt: null, replayed: false }) },
-    builder: null,
+    builder: BUILDER,
     now: () => new Date(),
-    listings: new StoreVenueRoutingGate(listedTestStore(['BTC-PERP', 'ETH-PERP', 'HYPE-PERP'])),
+    listings: new StoreVenueRoutingGate(listedTestStore(['BTC-PERP', 'ETH-PERP', 'HYPE-PERP'], PRACTICE_VENUE_ID)),
     slippageCapBps: 50,
     spreadLimitBps: 100,
     closeSlippageBps: 1000,
@@ -735,6 +736,14 @@ if (process.env.KILL_TEST_ROLE === 'venue-practice') {
       sqliteFile = join(tempDir, 'practice-accounts.sqlite');
       const v = await startVenue();
       venueId = v.venueId ?? PRACTICE_VENUE_ID;
+      const directVenue = await HttpUserVenue.connect({ baseUrl: `http://127.0.0.1:${v.port}`, timeoutMs: 5000 });
+      const approvalPrepared = await directVenue.prepare({ venueId, owner, subAccount: null }, signer, {
+        kind: 'approve_builder_fee',
+        builder: BUILDER.address,
+        maxFeeBps: BUILDER.feeBps,
+      });
+      const approvalOutcome = await directVenue.submit(approvalPrepared, await signPrepared(approvalPrepared));
+      expect(approvalOutcome).toMatchObject({ definite: true, accepted: true });
       venueProxy = await startVenueProxy(v.port);
       await startSvc();
     }, 60_000);
@@ -1142,8 +1151,9 @@ if (process.env.KILL_TEST_ROLE === 'venue-practice') {
           digest: string;
           outcome: string;
         }[];
-        expect(actionRows).toHaveLength(expectedCloids.length);
-        expect(new Set(actionRows.map((r) => r.nonce)).size).toBe(expectedCloids.length);
+        // +1 for the initial approve_builder_fee action committed during beforeAll setup.
+        expect(actionRows).toHaveLength(expectedCloids.length + 1);
+        expect(new Set(actionRows.map((r) => r.nonce)).size).toBe(expectedCloids.length + 1);
         for (const row of actionRows) {
           const parsed = JSON.parse(row.outcome) as { definite?: boolean; accepted?: boolean };
           expect(parsed.definite).toBe(true);
