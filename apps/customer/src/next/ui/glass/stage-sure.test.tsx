@@ -40,7 +40,7 @@ import { asked, useAskedTime } from './asked.tsx';
 import { useLines as macLines } from './home.tsx';
 import { EndsFoot, WhatSum } from './sums.tsx';
 import { Everything } from './stage-lists.tsx';
-import { LostIs, Receipt } from './stage-sure.tsx';
+import { LostIs, Receipt, Review } from './stage-sure.tsx';
 import { ENTER } from '../../base/keys.ts';
 import { still } from '../../base/known.ts';
 
@@ -93,6 +93,41 @@ beforeEach(() => {
   root = createRoot(box);
 });
 afterEach(() => act(() => root.unmount()));
+
+// The wallet step replaces the hold button after the review arrives. The old Enter may still be down.
+test('a review hands focus to Allow trading and needs a fresh Enter to start it once', async () => {
+  let started = 0;
+  const next = {
+    words: 'Allow trading',
+    start: async () => {
+      started++;
+    },
+  };
+  document.body.append(box);
+  try {
+    draw(<Review draft={{ do: 'cancel', orders: 'all' }} />, {
+      who: cell({ as: 'person', name: null, blocked: null }),
+      review: async () => ({ refused: 'trade.venue_session_needed', words: 'Trading needs permission.', next }),
+    });
+    await act(async () => {});
+    const button = box.querySelector<HTMLButtonElement>('button.press')!;
+    expect(button.textContent).toContain('Allow trading');
+    expect(document.activeElement).toBe(button);
+    const enter = (repeat: boolean) =>
+      act(async () => {
+        const key = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, repeat });
+        const target = document.activeElement as HTMLElement;
+        if (target.dispatchEvent(key)) target.click();
+      });
+    await enter(true);
+    expect(started).toBe(0);
+    await enter(false);
+    await enter(true);
+    expect(started).toBe(1);
+  } finally {
+    box.remove();
+  }
+});
 
 test('a lost answer stands until the engine knows, and then its own sentence stands there', () => {
   holds.set([{ market: 'ETH-PERP', since: SENT } as Hold]);

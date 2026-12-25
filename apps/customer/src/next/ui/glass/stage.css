@@ -1315,6 +1315,15 @@
 .glass .review {
   animation: swap 0.34s var(--ease);
 }
+.glass .review > .press {
+  /* Leave the width of the key cap on both sides, even when the permission needs two lines. */
+  --bp: 56px;
+  min-height: var(--bh);
+  height: auto;
+  padding-block: 5px;
+  white-space: normal;
+  text-wrap: balance;
+}
 @keyframes swap {
   from {
     opacity: 0;

@@ -378,7 +378,7 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
         />
       ) : null}
       {no && step ? (
-        <Press press={() => {}} step={step}>
+        <Press autoFocus press={() => {}} step={step}>
           {null}
         </Press>
       ) : (
