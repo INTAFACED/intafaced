@@ -228,16 +228,17 @@ export const Track = memo(function Track({
       <i className={`run ${win ? 'up' : 'down'}`} style={{ left: `${Math.min(x, xe)}%`, width: `${Math.abs(x - xe)}%` }} />
       <i className="in" style={{ left: `${xe}%` }} />
       <i className="bead" style={{ left: `${x}%` }} />
+      {/* A dash, not "not known": both ends have to fit into the narrow line of a phone. */}
       <small className={S && !part ? '' : 'warn'}>
         {S
           ? `${part ? `${part} at ` : ''}${priced(m, stop)}`
           : read === 'unknown' || read === 'old'
-            ? 'Stop not known'
+            ? 'Stop –'
             : read === 'fired'
               ? 'Stop fired'
               : 'No stop'}
       </small>
-      <small>{T ? priced(m, target) : read === 'unknown' || read === 'old' ? 'Target not known' : 'No target'}</small>
+      <small>{T ? priced(m, target) : read === 'unknown' || read === 'old' ? 'Target –' : 'No target'}</small>
     </span>
   );
 });

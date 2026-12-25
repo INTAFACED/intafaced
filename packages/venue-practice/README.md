@@ -30,8 +30,8 @@ test network, so the app and `svc-trade` work with it as with any outside exchan
     `fundingPayments` with `past` tell them, as `arrivals`, `departures` and `ownMoves` do the money that came and went: they moved no dollar here,
     so no fee tier, daily limit or notice counts them. `past` says from when on nothing is missing. The line of what it was worth is worked out from
     those lists and from what futures made in the exchange's record, and begins where they stop explaining that record.
-  - **All that the first screen shows comes with the copy:** the record, every fill, every move and the funding of the last days are asked for at
-    once while the account itself is shown. What isn't there after two seconds comes behind the copy (`coming`). The funding from before those days
+  - **All that the first screen shows comes with the copy:** the record, every fill, every move and the funding of at least the last day are asked for
+    at once while the account itself is shown, in as few questions as that takes: who copies in the same minute shares the minute. What isn't there after two seconds comes behind the copy (`coming`). The funding from before those days
     follows by itself, the newest first, and `older` says that some is still on its way. Each part is written once. A stop in the middle leaves the
     copy without the rest, and the next start reads it.
   - The address lies only in this file, and no log line holds it. It goes on one press (`forgetCopied`), out of every copy of theirs, and with a copy that is taken back:

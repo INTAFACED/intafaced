@@ -46,8 +46,10 @@ export interface CopyDeps {
   changed(): void;
   /** Since then everything that happened is with our service. What was before is still being read. */
   coming(from: Time): void;
-  /** The oldest of it came too, and nothing else changed. */
+  /** More of it came, and nothing else changed. */
   grew(): void;
+  /** How many of the times a page tells sums of are whole when everything since then is known. */
+  whole(from: Time): number;
 }
 
 /** The first who asks waits while they are picked. After that they stay for half an hour. */
@@ -161,7 +163,7 @@ function nowOf(view: View, pressed: Press | null): CopyNow {
 }
 
 /** `which`: the account our service last said stands there. It is asked for as long as somebody watches this or `now`. */
-export function createCopy({ api, owner, changed, coming, grew }: CopyDeps): CopyPart & { readonly which: Store<Known<Which>> } {
+export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDeps): CopyPart & { readonly which: Store<Known<Which>> } {
   const now = cell<CopyNow>();
   const which = cell<Which>();
   let whose: string | null = null;
@@ -209,7 +211,7 @@ export function createCopy({ api, owner, changed, coming, grew }: CopyDeps): Cop
     if (before && (before.stands !== next.stands || (came && !waits))) changed();
     // only now: until everything was read again, what stands there is still without that past
     if (!waits) coming(hereFrom(next));
-    if (before?.stands === next.stands && older(before) && !older(next)) grew();
+    if (before?.stands === next.stands && !came && hereFrom(next) < hereFrom(before)) grew();
   };
 
   /** Asks for the past of a copy until all of it is there, and for the line of an account that waits for a yes. */
@@ -221,8 +223,10 @@ export function createCopy({ api, owner, changed, coming, grew }: CopyDeps): Cop
       if (mine !== turn) return;
       const answer = await api().call(ACCOUNT_COPY_GET, { owner: of });
       if (mine !== turn) return;
-      const came = answer.ok && [comes, older, lacksLine].some((misses) => misses(view) && !misses(answer.data));
-      if (came) show(answer.data);
+      if (!answer.ok) continue;
+      // the newest comes first, so a week is whole long before a year is
+      const came = [comes, older, lacksLine].some((misses) => misses(view) && !misses(answer.data));
+      if (came || whole(hereFrom(answer.data)) > whole(hereFrom(view))) show(answer.data);
     }
   }
 

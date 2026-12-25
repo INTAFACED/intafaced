@@ -847,6 +847,8 @@ export interface Refused {
   readonly words: string;
   /** What the person can allow right here. Afterwards the same draft can be reviewed again. */
   readonly next?: NonNullable<Problem['next']>;
+  /** Something couldn't be read just now, and nobody said no: the same draft is worth asking again, and a screen does that by itself. */
+  readonly again?: true;
 }
 export type Outcome =
   | {

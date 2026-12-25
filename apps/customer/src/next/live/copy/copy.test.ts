@@ -56,6 +56,7 @@ function page(says: (View | null | 'no')[], address: string | null = ME) {
     changed,
     coming: (from) => void (waits.at(-1) !== from && waits.push(from)),
     grew,
+    whole: (from) => [1, 7, 30].filter((days) => from <= Date.now() - days * 86_400_000).length + (from === ALL_HERE ? 1 : 0),
   });
   const seen: CopyNow[] = [];
   part.now.watch(() => {
@@ -272,6 +273,7 @@ it('the past comes behind the copy, and once it is there everything is read agai
 
 // Catches: the first screen of a copy that waits for years of funding, or those years never read again (seen on the beta, 25 Dec 2026).
 it('the last days are there with the copy, and the oldest funding is read alone once it came', async () => {
+  vi.setSystemTime('2026-12-24T12:00:02.000Z');
   const from = '2026-12-17T12:00:00.000Z';
   const here = { state: 'here' as const, trades: 1612, tradesFrom: null, fundingFrom: from, older: true, left: 0 };
   const made = (past: NonNullable<View['copy']>['past']): View => ({ ...none, reading: done, stands: '2', copy: { ...copy, past } });
@@ -290,8 +292,33 @@ it('the last days are there with the copy, and the oldest funding is read alone 
   await pass(30_000);
   expect(seen.at(-1)).toMatchObject({ made: { past: { older: false, words: '1,612 past trades came along.' } } });
   expect(waits.at(-1)).toBe(ALL_HERE);
-  // nothing that stood there is thrown away for it, and once it is there nobody asks again
-  expect([changed.mock.calls.length, grew.mock.calls.length, sent.length]).toEqual([1, 1, 4]);
+  // nothing that stood there is thrown away for a whole month and then for the rest, and once it is there nobody asks again
+  expect([changed.mock.calls.length, grew.mock.calls.length, sent.length]).toEqual([1, 2, 4]);
+});
+
+// Catches: a week that is told only once the funding of a whole year is there, or a list that is read again for every hour that came.
+it('a week is whole as soon as its funding is there, and the page reads that list again only when another one is', async () => {
+  vi.setSystemTime('2026-12-24T12:00:02.000Z');
+  const since = (day: string, older = true) => ({
+    ...none,
+    reading: done,
+    stands: '2',
+    copy: {
+      ...copy,
+      past: { state: 'here' as const, trades: 9, tradesFrom: null, fundingFrom: `2026-${day}T00:00:00.000Z`, older, left: 0 },
+    },
+  });
+  const { part, changed, grew, waits } = page([
+    none,
+    since('12-22'),
+    ...['12-20', '12-18', '12-16', '12-10', '11-30', '11-20', '11-10'].map((day) => since(day)),
+    since('10-20', false),
+  ]);
+  await pass();
+  await part.read({ address: THERE });
+  await pass(30_000);
+  expect(waits).toEqual([ALL_HERE, ...['12-22', '12-16', '11-20'].map((day) => Date.parse(`2026-${day}T00:00:00Z`)), ALL_HERE]);
+  expect([changed.mock.calls.length, grew.mock.calls.length]).toEqual([1, 3]);
 });
 
 // Catches: an account that waits for a yes without its line, because the exchange gave it a few seconds after the rest and nobody asked again.

@@ -19,9 +19,9 @@ import { baseOf, known } from '../columns/trail.ts';
 import { keepTyped } from '../columns/typed.ts';
 import { sign } from '../glass/signs.ts';
 import { lies } from '../glass/sums.tsx';
-import { costs, exact, gets, makes } from './cents.ts';
+import { costs, exact, gets, makes, afterwards } from './cents.ts';
 import { afterLift, useOpens } from './opens.ts';
-import { askReview, useOn, useStill } from '../columns/kept.ts';
+import { askReview, useOn, useStill, useWaits } from '../columns/kept.ts';
 import { useMeant } from '../columns/meant.ts';
 
 /** `spot`: it is bought or sold to own, never a long or a short. */
@@ -88,7 +88,8 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
     [awake, wake] = useState(false),
     [turn, again] = useState(0),
     [state, put] = useState<Going>('read'),
-    sent = useRef<string | null>(null);
+    sent = useRef<string | null>(null),
+    waits = useWaits(!r && !no);
   const key = JSON.stringify(draft);
   useOn([key, turn, state], () => {
     if (state !== 'read') return;
@@ -197,7 +198,7 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
           <small>{state === 'read' ? 'Look once, then hold to send' : SAYS[state]}</small>
         </span>
       </div>
-      {no ? <p className="lead warn">{no}</p> : <p className="lead">{r ? plain(r.words) : 'Reading the price and the rules…'}</p>}
+      {no ? <p className="lead warn">{no}</p> : <p className="lead">{r ? plain(r.words) : waits}</p>}
       {r?.changed?.map((x) => (
         <p key={x} className="note warn">
           {x}
@@ -297,7 +298,7 @@ function BeforeAfter({ name, a, z }: { name: string; a: Dec | null; z: Dec | nul
     <div className="fct two">
       <span>{name}</span>
       <small>{cash(a)}</small>
-      <b className={a === z || (a !== null && z !== null && cmp(a, z) === 0) ? 'same' : ''}>{cash(z)}</b>
+      <b className={a === z || (a !== null && z !== null && cmp(a, z) === 0) ? 'same' : ''}>{afterwards(a, z)}</b>
     </div>
   );
 }

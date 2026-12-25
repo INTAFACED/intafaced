@@ -67,3 +67,33 @@ it('asks again at once when what was missing was given, and not while the wallet
   expect([asked, shown]).toEqual([2, 'review']);
   stop();
 });
+
+// Catches: a service error that stands there for four seconds with nothing to press, though the next question is answered at once.
+it('asks again soon where nobody said no, says so, and does it at once on a press', async () => {
+  vi.useFakeTimers();
+  let away = true,
+    asked = 0,
+    shown = '',
+    step: Refused['next'],
+    stop = (): void => undefined;
+  const ask = (): void => {
+    stop();
+    stop = askReview<{ id: string }>(
+      async () => (
+        asked++,
+        away ? { refused: 'next.unreachable', words: 'No answer. Try again in a moment.', again: true } : { id: 'review' }
+      ),
+      60,
+      { got: (r) => void (shown = r.id), not: (words, next) => void ((shown = words), (step = next)), again: ask },
+    );
+  };
+  ask();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(shown).toBe('No answer. Your order stays here. Trying again…');
+  await vi.advanceTimersByTimeAsync(1_300);
+  expect(asked).toBe(2);
+  away = false;
+  void step!.start();
+  await vi.advanceTimersByTimeAsync(100);
+  expect([shown, asked]).toEqual(['review', 3]);
+});
