@@ -10,7 +10,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rm
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { lintSide, oxlintThreadArgs, wholeTree } from './lint-ratchet.mjs';
+import { lintSide, mainRef, oxlintThreadArgs, wholeTree } from './lint-ratchet.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(ROOT, 'tooling', 'ci', 'lint-ratchet.mjs');
@@ -291,6 +291,24 @@ test('real oxlint runs cleanly off CI with bounded --threads (default and INTAFA
     assert.equal(unboundedLocal.code, 0, unboundedLocal.out);
     const sharedBox = r.pr({ 'src/clean2.ts': 'export const ok = 2;\n' }, { ...localEnv, INTAFACED_LOCAL_JOBS: '2' });
     assert.equal(sharedBox.code, 0, sharedBox.out);
+  } finally {
+    r.done();
+  }
+});
+
+test('mainRef skips local git fetch when origin main was fetched within TTL, but still fetches when stale or in CI', () => {
+  const r = repo(ENFORCING);
+  try {
+    const mainSha = r.git('rev-parse', 'origin/main').trim();
+    r.git('remote', 'add', 'origin', join(r.dir, 'missing-remote.git'));
+    const fh = join(r.dir, '.git', 'FETCH_HEAD');
+    writeFileSync(fh, `${mainSha}\t\tbranch 'main' of https://example.invalid/repo\n`);
+    const now = Date.now();
+    assert.equal(mainRef({ cwd: r.dir, env: {}, now }), mainSha);
+    assert.equal(mainRef({ cwd: r.dir, env: {}, now: now + 120_000 }), null);
+    assert.equal(mainRef({ cwd: r.dir, env: { CI: 'true' }, now }), null);
+    writeFileSync(fh, `${mainSha}\t\tbranch 'other' of https://example.invalid/repo\n`);
+    assert.equal(mainRef({ cwd: r.dir, env: {}, now }), null);
   } finally {
     r.done();
   }

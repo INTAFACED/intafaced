@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { isEntry } from '../scripts/is-entry.mjs';
 
 const ROOT = process.cwd();
@@ -13,9 +13,9 @@ export const STARTS = 'tooling/lint/ratchet.json';
 
 const git = (args, opts = {}) =>
   execFileSync('git', args, { cwd: opts.cwd ?? ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
-const gitOr = (args, fallback = null) => {
+const gitOr = (args, fallback = null, opts = {}) => {
   try {
-    return git(args);
+    return git(args, opts);
   } catch {
     return fallback;
   }
@@ -256,15 +256,31 @@ export function table({ rows }, nFiles) {
   return lines.join('\n');
 }
 
-export function mainRef() {
-  if (process.env.GITHUB_ACTIONS && process.env.GITHUB_REPOSITORY) {
-    const url = `${process.env.GITHUB_SERVER_URL ?? 'https://github.com'}/${process.env.GITHUB_REPOSITORY}`;
-    if (gitOr(['fetch', '--no-tags', '--quiet', url, '+refs/heads/main:refs/lint-ratchet/main']) === null) return null;
+export const MAIN_FETCH_TTL_MS = 60_000;
+
+export function mainRef({ cwd = ROOT, env = process.env, now = Date.now(), ttlMs = MAIN_FETCH_TTL_MS } = {}) {
+  const gitIn = (args) => gitOr(args, null, { cwd });
+  if (env.GITHUB_ACTIONS && env.GITHUB_REPOSITORY) {
+    const url = `${env.GITHUB_SERVER_URL ?? 'https://github.com'}/${env.GITHUB_REPOSITORY}`;
+    if (gitIn(['fetch', '--no-tags', '--quiet', url, '+refs/heads/main:refs/lint-ratchet/main']) === null) return null;
     return 'refs/lint-ratchet/main';
   }
-  if (gitOr(['remote', 'get-url', 'origin']) === null) return 'origin/main';
-  if (gitOr(['fetch', '--no-tags', '--quiet', 'origin', 'main']) === null) return null;
-  return gitOr(['rev-parse', '--verify', 'FETCH_HEAD^{commit}'])?.trim() ?? null;
+  if (gitIn(['remote', 'get-url', 'origin']) === null) return 'origin/main';
+  if (!env.CI) {
+    const rel = gitIn(['rev-parse', '--git-path', 'FETCH_HEAD'])?.trim();
+    const fh = rel ? resolve(cwd, rel) : null;
+    const mtimeMs = fh ? (statSync(fh, { throwIfNoEntry: false })?.mtimeMs ?? 0) : 0;
+    if (fh && now - mtimeMs < ttlMs) {
+      try {
+        if (/\tbranch 'main' of /u.test(readFileSync(fh, 'utf8'))) {
+          const cached = gitIn(['rev-parse', '--verify', 'origin/main^{commit}'])?.trim();
+          if (cached) return cached;
+        }
+      } catch {}
+    }
+  }
+  if (gitIn(['fetch', '--no-tags', '--quiet', 'origin', 'main']) === null) return null;
+  return gitIn(['rev-parse', '--verify', 'FETCH_HEAD^{commit}'])?.trim() ?? null;
 }
 
 export function run(argv = process.argv.slice(2)) {

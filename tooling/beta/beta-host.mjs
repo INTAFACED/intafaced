@@ -1412,21 +1412,32 @@ const fileHash = (file) => {
 const LOADED = selfHash();
 
 const LOG_ROTATE_BYTES = 100 * 1024 * 1024;
+const LOG_BACKUP_MAX_AGE_MS = 24 * 60 * 60_000;
 
-export function rotateLogs(dir, { maxBytes = LOG_ROTATE_BYTES } = {}) {
-  let names;
+export function rotateLogs(dir, { maxBytes = LOG_ROTATE_BYTES, maxBackupAgeMs = LOG_BACKUP_MAX_AGE_MS, now = Date.now() } = {}) {
+  let entries;
   try {
-    names = fs.readdirSync(dir).filter((n) => n.endsWith('.log'));
+    entries = fs.readdirSync(dir);
   } catch {
     return [];
   }
+  const active = new Set(entries.filter((n) => n.endsWith('.log')));
   const rotated = [];
-  for (const name of names) {
+  for (const name of active) {
     const file = path.join(dir, name);
     if (fs.statSync(file).size <= maxBytes) continue;
     fs.copyFileSync(file, `${file}.1`);
     fs.truncateSync(file, 0);
     rotated.push(name);
+  }
+  for (const name of entries) {
+    if (!name.endsWith('.log.1')) continue;
+    const file = path.join(dir, name);
+    const live = name.slice(0, -2);
+    if (rotated.includes(live)) continue;
+    try {
+      if (!active.has(live) || now - fs.statSync(file).mtimeMs > maxBackupAgeMs) fs.rmSync(file, { force: true });
+    } catch {}
   }
   return rotated;
 }
