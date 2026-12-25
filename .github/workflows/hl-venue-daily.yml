@@ -7,7 +7,12 @@
 # green run closes it. When a venue file asks for something new, commit its recording from the run's `hl-recordings` artifact.
 # The `next-hl-*` walks keep no recording: they walk signing itself (session, orders, exits, withdrawal) and ask the
 # exchange and the chain directly after each step (tests/real-app/exchange-reads.mjs), because on play money nobody on the beta
-# signs for the exchange any more (project-state decision PR #5418, #16632). One day costs the wallet about 1.6 TEST USDC.
+# signs for the exchange any more (project-state decision PR #5418, #16632). One day costs the wallet about 4.6 TEST USDC:
+# hl-testnet-send.yml refills it.
+# J-wallet-22-hl-venue makes a new TEST wallet at the owner's wallet provider each day, with his three keys (the owner:
+# "Yes, CI and the beta may use my Turnkey and OpenSanctions keys", project-state decision PR #4050, then asked about one
+# TEST wallet; #16632 asks for it daily). He pays for each signature there: the walk makes 4 and fails on any other
+# number, and the stack refuses a person's seventh.
 # The key is used only from main's own copy of this file (the owner allowed a capped testnet-only key in CI from main,
 # project-state decision PR #3989; TEST funds only: nothing trades or is sent on mainnet). This browser suite uses its
 # own dedicated testnet-only secret `HL_TESTNET_DAILY_KEY`, never `HL_TESTNET_TRADER_KEY` (#12387).
@@ -102,6 +107,22 @@ jobs:
           bash tooling/ci/journey-shard.sh markets
           bash tooling/ci/journey-shard.sh content
 
+      # svc-identity reads the wallet provider's keys only from this file (local-test-stack.mjs `vendorKeys`), only while
+      # J-wallet-22-hl-venue runs. Read from the step's environment, never a command line; an unset one fails here by its name.
+      - name: Hand the stack the wallet provider's keys
+        if: steps.plan.outputs.files != ''
+        env:
+          TURNKEY_ORGANIZATION_ID: ${{ secrets.TURNKEY_ORGANIZATION_ID }}
+          TURNKEY_API_PUBLIC_KEY: ${{ secrets.TURNKEY_API_PUBLIC_KEY }}
+          TURNKEY_API_PRIVATE_KEY: ${{ secrets.TURNKEY_API_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for name in TURNKEY_ORGANIZATION_ID TURNKEY_API_PUBLIC_KEY TURNKEY_API_PRIVATE_KEY; do
+            if [ -z "${!name}" ]; then echo "::error::the secret $name is unset"; exit 1; fi
+          done
+          jq -cn 'env | {TURNKEY_ORGANIZATION_ID, TURNKEY_API_PUBLIC_KEY, TURNKEY_API_PRIVATE_KEY}' > "$LOCAL_STACK_STATE/vendors.local.json"
+
       # HL_VENUE_LIVE=1 makes each opted-in file run `hl-testnet` and write its recording. The key
       # reaches the files only as an environment value; nothing prints it. LOCAL_STACK_LIVE_TEST_NETWORK=on lets the stack
       # reach the live test network at all: only this run and the hosted beta set it (#11061).
@@ -121,6 +142,10 @@ jobs:
         run: |
           grep -ahF '"hl.venue_weight_minute"' "$LOCAL_STACK_STATE"/logs/*.log \
             | jq -r '"\(.minute) \(.weight) \(.byType | to_entries | sort_by(-.value.weight) | .[:6] | map("\(.key) \(.value.weight)") | join(", "))"' || true
+
+      - name: Take the wallet provider's keys away
+        if: always() && steps.plan.outputs.files != ''
+        run: rm -f "$LOCAL_STACK_STATE/vendors.local.json"
 
       # What Hyperliquid answered, per recording: each call's path, request type and status. The recordings hold the
       # trader as `<trader>` and no signature (venue-hyperliquid recorded.ts traderRecording).

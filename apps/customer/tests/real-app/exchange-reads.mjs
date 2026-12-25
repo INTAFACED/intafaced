@@ -68,6 +68,14 @@ const hyperliquid = {
   async free(owner) {
     return (await info({ type: 'clearinghouseState', user: user(owner) })).withdrawable;
   },
+  /** The money that other accounts sent this one on the exchange, as it lists each: what was sent, and what it kept to open the account. */
+  async arrivals(owner) {
+    const moves = await info({ type: 'userNonFundingLedgerUpdates', user: user(owner), startTime: 0 });
+    return moves
+      .map((m) => m.delta)
+      .filter((d) => d.type === 'internalTransfer' && d.destination.toLowerCase() === user(owner))
+      .map((d) => ({ sent: d.usdc, kept: d.fee ?? '0' }));
+  },
   /** The keys that may trade for this account now, by address. */
   async tradingKeys(owner) {
     return (await info({ type: 'extraAgents', user: user(owner) }))
@@ -118,6 +126,12 @@ const simulator = {
   },
   async free(owner) {
     return (await venueRecord(owner, '/balances')).value.find((b) => b.asset === 'USDC')?.free ?? '0';
+  },
+  async arrivals(owner) {
+    return (await venueRecord(owner, '/arrivals')).value.map(({ amount, accountFee: kept = '0' }) => ({
+      sent: fromUnits(toUnits(amount) + toUnits(kept)),
+      kept,
+    }));
   },
   async tradingKeys(owner) {
     return (await venueRecord(owner, '/agents')).value.map((a) => a.address.toLowerCase());
