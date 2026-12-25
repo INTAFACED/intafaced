@@ -31,6 +31,15 @@ function shareWord(share: Amount): string {
   return `${num((share * 100n) / ONE, 2)}% `;
 }
 
+const RANK_WORD_PAT =
+  '(?:biggest|largest|smallest|worst|best|highest|lowest|top|bottom|most|least|losing|winning|loser|winner|groesst\\w*|kleinst\\w*|schlechtest\\w*|beste\\w*|verlierer\\w*|gewinner\\w*)';
+const ORDINAL_RANK_RE = new RegExp(
+  `\\b(?:(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|quarter|1st|2nd|3rd|4th|5th|6th|7th|8th|9th|10th|next|other|runner[- ]?up|(?:erst|zweit|dritt|viert|fuenft|naechst)(?:e[nsr]?)?)\\s*(?:-\\s*)?${RANK_WORD_PAT}|(?:my|the|mein\\w*|der|die|das)\\s+(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|1st|2nd|3rd|4th|5th|6th|7th|8th|9th|10th|next|(?:erst|zweit|dritt|viert|fuenft|naechst)e[nsr]?)\\s+(?:open\\s+)?(?:position|positions|positionen|trade|trades|long|short|red|green)|(?:top|bottom|first|last)\\s+\\d+|\\d+\\s+${RANK_WORD_PAT})\\b`,
+);
+const ORDINAL_SHARE_BLOCK_RE = new RegExp(
+  `\\b(?:quarter|third|viertel|drittel)\\s*(?:-\\s*)?(?:${RANK_WORD_PAT}|(?:open\\s+)?(?:position|positions|positionen|trade|trades|long|short))\\b`,
+);
+
 /** Extract an explicit close share from a portfolio-close utterance. Returns null when full close (100%), or 'vague' when vague/unrecognized fraction or unconsumed number. */
 function extractShare(low: string): Amount | 'vague' | null {
   // Strip unrelated commentary percentages and digit-containing tickers BEFORE scanning close share ("phone's on 2%", "down 4% today", "sp500", "kr200")
@@ -41,6 +50,11 @@ function extractShare(low: string): Amount | 'vague' | null {
       ' ',
     )
     .replace(/\b(?:sp500|kr200)\b/g, ' ');
+
+  // Ordinals like "third biggest" or "quarter worst" are rank qualifiers, never fractional shares.
+  if (ORDINAL_RANK_RE.test(cleaned) || ORDINAL_SHARE_BLOCK_RE.test(cleaned)) {
+    return 'vague';
+  }
 
   if (
     /\b(?:some|a bit|little bit|most|part of|partially|etwas|bisschen|grossteil|meiste|teil)\b/.test(cleaned) &&
@@ -76,9 +90,9 @@ function extractShare(low: string): Amount | 'vague' | null {
     remainder = cleaned.slice(0, tiedPct.index) + ' ' + cleaned.slice(tiedPct.index + tiedPct[0].length);
   } else if (/\b(?:halve|half|in half|haelfte|die haelfte|halb)\b/.test(cleaned)) {
     share = ONE / 2n;
-  } else if (/\b(?:a quarter|quarter|ein viertel|viertel)\b/.test(cleaned)) {
+  } else if (/\b(?:a quarter|quarter|ein viertel|viertel)\b/.test(cleaned) && !ORDINAL_SHARE_BLOCK_RE.test(cleaned)) {
     share = ONE / 4n;
-  } else if (/\b(?:a third|third|ein drittel|drittel)\b/.test(cleaned)) {
+  } else if (/\b(?:a third|third|ein drittel|drittel)\b/.test(cleaned) && !ORDINAL_SHARE_BLOCK_RE.test(cleaned)) {
     share = ONE / 3n;
   }
 
@@ -201,6 +215,12 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
         ]);
       }
       const share = shareVal ?? ONE;
+      if (
+        ORDINAL_RANK_RE.test(keepPart) ||
+        /\b(?:biggest|largest|smallest|worst|best|groesst\w*|kleinst\w*|schlechtest\w*|beste\w*)\b/.test(keepPart)
+      ) {
+        return stopResult('market', 'Name the specific position you want to keep.');
+      }
       const keepWinners = /\b(?:winners?|green|in\s+profit|profitable|gewinner\w*|im\s+plus|gruen\w*)\b/.test(keepPart);
       const keepLosers = /\b(?:losers?|red|underwater|in\s+a\s+loss|verlierer\w*|im\s+minus|rot\w*)\b/.test(keepPart);
       const keepLongs = /\b(?:longs|long\s+positions?|long\s+positionen)\b/.test(keepPart);
@@ -258,6 +278,13 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
     )
   ) {
     return stopResult('account', 'This sounds negated, so nothing was prepared.');
+  }
+
+  // IRON SAFETY GUARD 1c-2: Refuse ordinals or multi-rank qualifiers ("second biggest", "third worst", "2nd largest", "next best", "top 2", "quarter worst")
+  // BEFORE share extraction so "third biggest" is NEVER misread as a 1/3 share of the biggest position!
+  if (ORDINAL_RANK_RE.test(low)) {
+    const choices = s.unread || s.old ? [] : s.pos.slice(0, 4).map((p) => `close ${shortName(p.market).toLowerCase()}`);
+    return stopResult('market', 'Which position do you want to close?', choices);
   }
 
   // IRON SAFETY GUARD 1d: NEVER widen an unrecognized group/category filter ("close all my stock positions", "close half of all my memecoins") into closing EVERY position!
@@ -544,7 +571,18 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
   if (isBiggest || isSmallest) {
     const valued = pool.map((p) => ({ p, v: posValue(p, look) }));
     if (valued.some((x) => x.v === null)) return stopResult('market', 'Prices for all open positions aren’t known yet.');
-    if (!valued.length) return stopResult('market', 'You have no open position.');
+    if (!valued.length) {
+      const what = realRed
+        ? 'red positions'
+        : realGreen
+          ? 'green positions'
+          : realLongs
+            ? 'longs'
+            : realShorts
+              ? 'shorts'
+              : 'open positions';
+      return stopResult('market', `You have no ${what} to close.`);
+    }
     valued.sort((a, b) => (isBiggest ? (b.v! > a.v! ? 1 : b.v! < a.v! ? -1 : 0) : a.v! > b.v! ? 1 : a.v! < b.v! ? -1 : 0));
     if (valued.length > 1 && valued[0]!.v === valued[1]!.v) {
       return stopResult(
@@ -555,7 +593,25 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
     }
     pool = [valued[0]!.p];
   } else if (isWorst || isBest) {
-    if (!pool.length) return stopResult('market', 'You have no open position.');
+    if (isBest && !realRed) pool = pool.filter((p) => p.profit! > ZERO);
+    if (isWorst && !realGreen) pool = pool.filter((p) => p.profit! < ZERO);
+    if (!pool.length) {
+      const what =
+        isBest && !realRed
+          ? realLongs
+            ? 'winning longs'
+            : realShorts
+              ? 'winning shorts'
+              : 'winning positions'
+          : isWorst && !realGreen
+            ? realLongs
+              ? 'losing longs'
+              : realShorts
+                ? 'losing shorts'
+                : 'losing positions'
+            : 'open positions';
+      return stopResult('market', `You have no ${what} to close.`);
+    }
     const ranked = [...pool].sort((a, b) =>
       isWorst ? (a.profit! < b.profit! ? -1 : a.profit! > b.profit! ? 1 : 0) : b.profit! < a.profit! ? -1 : b.profit! > a.profit! ? 1 : 0,
     );
@@ -650,6 +706,13 @@ export function resolveHistoryTrade(
     )
   ) {
     return stopResult('account', 'This sounds negated, so nothing was prepared.');
+  }
+  if (
+    /\b(?:(?:second|third|fourth|fifth|2nd|3rd|4th|5th|(?:zweit|dritt|viert)e[nsr]?)\s+(?:trade|long|short|position|one|to\s+last|from\s+last)|second[- ]to[- ]last|next[- ]to[- ]last|penultimate|vorletzte\w*)\b/.test(
+      low,
+    )
+  ) {
+    return stopResult('account', 'Which past trade do you want to repeat?');
   }
   const lowForAction = low
     .replace(/\b(?:that\s+|which\s+)?i\s+(?:closed|exited|sold|covered|cancelled|canceled)\b/g, ' ')

@@ -587,6 +587,78 @@ describe('spoken trades', () => {
       expect(ambiguousLot.draft).toBeNull();
       expect(ambiguousLot.next).toEqual(['close BTC-PERP', 'close BTC-USDC']);
     });
+
+    it('refuses ordinal-qualified ranks and never treats "third" or "quarter" before a rank as a close share', () => {
+      for (const line of [
+        'close my second biggest position',
+        'close my third biggest position',
+        'close my third worst position',
+        'close my 2nd largest position',
+        'close my next biggest position',
+        'close my quarter worst position',
+        'close my zweitgrößte position',
+        'close my top 2 positions',
+        'close my second position',
+        'leave my biggest winner alone and close the rest',
+        'repeat my second to last trade',
+      ]) {
+        const r = run(line, { here: 'BTC-PERP' });
+        expect(r.draft, line).toBeNull();
+        expect(
+          r.problems.some((p) => p.weight === 'stops'),
+          line,
+        ).toBe(true);
+      }
+
+      // Fractional shares followed by "of" still work on single ranked positions
+      const thirdOfBiggest = run('close a third of my biggest position');
+      expect(thirdOfBiggest.draft?.do).toBe('close');
+      if (thirdOfBiggest.draft?.do === 'close') {
+        expect(thirdOfBiggest.draft.market).toBe('BTC-PERP');
+        expect(Number(thirdOfBiggest.draft.share)).toBeCloseTo(1 / 3, 5);
+      }
+      const quarterOfBest = run('close a quarter of my best performing position');
+      expect(quarterOfBest.draft).toEqual<Draft>({ do: 'close', market: 'BTC-PERP', share: '0.25', kind: 'market' });
+    });
+
+    it('requires profit > 0 for winner/best picks and profit < 0 for loser/worst picks', () => {
+      const full = mine('full');
+      const allRed: Mine = { ...full, pos: full.pos.filter((p) => (p.profit ?? 0n) < 0n) };
+      const allGreen: Mine = { ...full, pos: full.pos.filter((p) => (p.profit ?? 0n) > 0n) };
+
+      for (const line of [
+        'close my biggest winner',
+        'close my best winner',
+        'close my best position',
+        'close my biggest winning position',
+      ]) {
+        const r = say(allRed, look, listed, line, 'SOL-PERP');
+        expect(r.draft, `allRed: ${line}`).toBeNull();
+        expect(
+          r.problems.some((p) => p.weight === 'stops'),
+          `allRed: ${line}`,
+        ).toBe(true);
+      }
+      for (const line of [
+        'close my biggest loser',
+        'close my worst loser',
+        'close my worst position',
+        'close my biggest losing position',
+      ]) {
+        const r = say(allGreen, look, listed, line, 'BTC-PERP');
+        expect(r.draft, `allGreen: ${line}`).toBeNull();
+        expect(
+          r.problems.some((p) => p.weight === 'stops'),
+          `allGreen: ${line}`,
+        ).toBe(true);
+      }
+
+      // Cross-sign picks still work when positions of that sign exist
+      const worstWinner = say(allGreen, look, listed, 'close my worst winner', null);
+      expect(worstWinner.draft).toEqual<Draft>({ do: 'close', market: 'AVAX-PERP', share: '1', kind: 'market' });
+      const bestLoser = say(allRed, look, listed, 'close my best loser', null);
+      expect(bestLoser.draft).toEqual<Draft>({ do: 'close', market: 'HYPE-PERP', share: '1', kind: 'market' });
+    });
   });
 
   describe('natural spoken trade journeys', () => {
