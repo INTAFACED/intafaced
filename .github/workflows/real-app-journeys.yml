@@ -697,7 +697,7 @@ jobs:
       - name: Start building the Node image
         env:
           CACHE_HIT: ${{ steps.node-deps.outputs.cache-hit }}
-          SAVE_IMAGES: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.node-deps.outputs.cache-hit != 'true' }}
+          SAVE_IMAGES: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.ref == 'refs/heads/zero-flakes/measure-compose-deps') && steps.node-deps.outputs.cache-hit != 'true' }}
         run: bash tooling/ci/journey-shard.sh node-image
       - name: Restore the exact Rust images
         id: rust
@@ -808,7 +808,7 @@ jobs:
           key: ${{ steps.images.outputs.key }}
       - name: Pack the cold Node deps image
         id: pack-deps
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.node-deps.outputs.cache-hit != 'true'
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.ref == 'refs/heads/zero-flakes/measure-compose-deps') && steps.node-deps.outputs.cache-hit != 'true'
         continue-on-error: true
         run: bash tooling/ci/journey-shard.sh save-deps
       - name: Save the Node deps image

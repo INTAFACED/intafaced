@@ -67,7 +67,7 @@ case "${1:-}" in
     deps_id=$(git ls-files -s -z -- Dockerfile .dockerignore package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc patches 'apps/*/package.json' 'packages/*/package.json' 'services/*/package.json' | sha256sum | cut -d' ' -f1)
     {
       echo "key=compose-rust-v1-$RUNNER_OS-$RUNNER_ARCH-$id"
-      echo "deps_key=compose-node-deps-v1-$RUNNER_OS-$RUNNER_ARCH-$deps_id"
+      echo "deps_key=compose-node-deps-trial-v1-$RUNNER_OS-$RUNNER_ARCH-$deps_id"
     } >> "$GITHUB_OUTPUT"
     ;;
 
