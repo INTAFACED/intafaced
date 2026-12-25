@@ -160,6 +160,11 @@ function OrderTicket({ m }: { m: Market }) {
           ? (v?.ownIfTarget ?? null)
           : null
         : atTarget(v);
+  const exitLabel = (what: 'stop' | 'target') => {
+    const fromNow = !own && aheadAt(v, what) !== null;
+    const basis = fromNow ? ' from now' : !part && v?.effect === 'adds' ? ' from entry' : '';
+    return <span aria-label={`Estimated profit or loss${basis} if filled at the ${what}`}>{`At ${what}${basis}`}</span>;
+  };
   const smaller =
     t.draft?.do === 'open' &&
     t.draft.size.in === 'quote' &&
@@ -627,9 +632,7 @@ function OrderTicket({ m }: { m: Market }) {
                 <div className="resultScale">
                   {ifStop != null && (
                     <span>
-                      <span aria-label="Estimated profit or loss if filled at the stop">
-                        At stop{!own && aheadAt(v, 'stop') !== null ? ' from now' : ''}
-                      </span>
+                      {exitLabel('stop')}
                       <b className={tone(ifStop)}>{makes(ifStop)}</b>
                       {near && <small>{makes(near) + ' opened at ' + price(v?.price, m)}</small>}
                       {reach && <small>{STOP_SAYS.beside(reach, reach.makes && makes(reach.makes), price(reach.price, m))}</small>}
@@ -637,9 +640,7 @@ function OrderTicket({ m }: { m: Market }) {
                   )}
                   {ifTarget != null && (
                     <span>
-                      <span aria-label="Estimated profit or loss if filled at the target">
-                        At target{!own && aheadAt(v, 'target') !== null ? ' from now' : ''}
-                      </span>
+                      {exitLabel('target')}
                       <b className={tone(ifTarget)}>{makes(ifTarget)}</b>
                     </span>
                   )}
