@@ -33,6 +33,9 @@
   & .ink .inkmenu{max-height:75%;overflow:auto;width:280px;bottom:42px;right:10px;backdrop-filter:var(--blur);background:var(--glass);border:1px solid var(--edge)}
   & .inkmenu input{height:33px;border-top:1px solid var(--line);padding-left:9px;margin-top:4px}
   & .k-act{justify-content:space-between;font-size:var(--body)}
+  & .inkAnswer{display:grid;gap:5px;padding:12px 10px}
+  & .inkAnswer>b{font-size:var(--heading);font-weight:520;margin-bottom:5px;overflow-wrap:anywhere}
+  & .inkAnswer>small{color:var(--dim);font-size:var(--sm);margin-top:5px}
   & .window.ink:has(.commandAsk){height:fit-content}
   & .commandAsk{display:grid;gap:15px;padding:22px}
   & .commandAsk .grave{font-size:var(--heading);font-weight:520;line-height:1.55}

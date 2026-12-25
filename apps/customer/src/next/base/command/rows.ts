@@ -114,6 +114,8 @@ export interface Row {
   tone?: 'up' | 'down';
   /** The markets its figure follows. The box keeps it fresh by itself. */
   of?: readonly MarketId[];
+  /** What its figure is read from, when it is only read while somebody watches it: the box does so for as long as the row stands. */
+  from?: Live<unknown>;
   /** For an order that waits: everything a screen can draw of it, and whole lines to go on with. */
   wait?: WaitLook;
   next?: readonly string[];
