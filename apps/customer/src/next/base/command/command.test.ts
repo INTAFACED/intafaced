@@ -615,7 +615,11 @@ it.each(['typed', 'saved'])('a %s address needs a new press when another reading
       }),
     copy: take,
   });
+  const unread: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
   const person = partial<NonNullable<Plug['person']>>({
+    me: unread,
+    standing: unread,
+    devices: unread,
     security: live(
       partial<Security>({ ways: [{ id: 'wallet:' + address, kind: 'wallet', words: '0x8888…8888', added: null, for: ['sign in'] }] }),
     ),
