@@ -12,7 +12,7 @@ import { archiveServedBuild, betaPaths, frontFingerprint, serveMailbox, syncFron
 import { purgeRevokedRewindTapes } from './beta-invited.mjs';
 import { REWIND_INGEST_PATH, REWIND_PROBE_HASH, REWIND_PROBE_PATH, REWIND_PROBE_SCRIPT, withRewindProbe } from './beta-rewind-probe.mjs';
 import { REDACTED, actorHash, scrubEvent, scrubHttpExchange } from './beta-rewind-scrub.mjs';
-import { LIVE_REWIND_DIR, RETENTION_MS, RewindStore, rewindOptedIn } from './beta-rewind-store.mjs';
+import { LIVE_REWIND_DIR, RETENTION_MS, RewindStore, hourKeyOf, rewindOptedIn } from './beta-rewind-store.mjs';
 
 const PUBLIC_WALLET_ADDR = '0x71C7656EC7ab88b098defB751B7401B5f6d8976F';
 const TEST_HTML =
@@ -1088,6 +1088,34 @@ test('syncFront fingerprint tracks rewind sibling files and archiveServedBuild a
   const meta = JSON.parse(fs.readFileSync(path.join(buildsDir, curSha, 'meta.json'), 'utf8'));
   assert.equal(meta.sha, curSha);
   assert.equal(meta.archivedAt, new Date(now).toISOString());
+});
+
+// Catches: a fast browser clock extending retention after recording stops (project-state#5648).
+test('an idle beta expires old recordings by receipt time without archiving another build', (t) => {
+  const paths = betaPaths(makeTempDir(t));
+  const dir = path.join(paths.root, 'rewind');
+  const dist = path.join(paths.checkout, 'apps', 'customer', 'dist');
+  fs.mkdirSync(dist, { recursive: true });
+  fs.writeFileSync(path.join(dist, 'index.html'), TEST_HTML);
+  const now = Date.UTC(2026, 11, 25, 9);
+  const expired = now - RETENTION_MS - 3_600_000;
+  const fresh = now - RETENTION_MS + 3_600_000;
+  const store = new RewindStore({ dir });
+  for (const ts of [expired, fresh]) {
+    const result = store.appendEvents({
+      actor: 'a_0000000000000001',
+      sessionId: 'idle_fixture',
+      ts,
+      events: [{ kind: 'ui.press', ts: now + 60_000 }],
+    });
+    assert.equal(result.hourKey, hourKeyOf(ts));
+  }
+  const result = archiveServedBuild(paths, null, { now });
+  assert.equal(result.archived, false);
+  assert.equal(fs.existsSync(path.join(dir, 'builds')), false);
+  assert.deepEqual(result.prunedRewind.deletedHours, [hourKeyOf(expired)]);
+  assert.equal(fs.existsSync(path.join(dir, hourKeyOf(expired))), false);
+  assert.equal(fs.existsSync(path.join(dir, hourKeyOf(fresh))), true);
 });
 
 // Catches: revoking a viewer failing to delete their rewind tapes, deleting another viewer's tapes, or creating rewind/ when rewind was never used (project-state#5648).
