@@ -67,9 +67,10 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
     typed = useWould((x) => x.money),
     d = typed ?? (side?.k === 'suremoney' ? side.draft : draftOf(plug, t)),
     plan = planOf(plug, t, d),
+    opened = useKnown(side?.k === 'move' ? plug.money?.move(side.id) : undefined)?.id,
     waits = (useKnown(plug.money?.moves) ?? [])
       .filter((m) => m.needs && !m.endedAt)
-      .sort((a, b) => Number(side?.k === 'move' && side.id === b.id) - Number(side?.k === 'move' && side.id === a.id));
+      .sort((a, b) => Number(opened === b.id) - Number(opened === a.id));
   const wide = useMedia(WIDE),
     vast = useMedia(VAST),
     /** Three months side by side fill the widest screen. With fewer, the years stand beside them. */

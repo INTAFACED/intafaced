@@ -32,6 +32,7 @@ import {
 import { Called, nameAt, personAt } from '../columns/called.tsx';
 import { useMust } from '../columns/must.ts';
 import { useNumber } from '../columns/number.ts';
+import { useMove } from '../columns/state.tsx';
 import { useReview } from '../columns/sure.tsx';
 import { dueWords, endWords, feeAhead, feeOf, hasLeft, outcomeOf, short, sumIn } from '../columns/outcome.ts';
 import { known, type Page } from '../columns/trail.ts';
@@ -1091,14 +1092,13 @@ export function Waits({ m }: { m: Move }): JSX.Element {
 }
 /** One move, from its first second to its last. */
 export function MoveCard({ id }: { id: string }): JSX.Element {
-  const plug = usePlug(),
-    m = (useKnown(plug.money?.moves) ?? []).find((x) => x.id === id),
-    { bad, reply } = useReply(id);
+  const { move: m, why } = useMove(id),
+    { bad, reply } = useReply(m?.id ?? id);
   if (!m)
     return (
       <div className="m-form">
         <h3>This move</h3>
-        <p className="m-lead">Reading…</p>
+        <p className="m-lead">{why}</p>
       </div>
     );
   const o = outcomeOf(m);

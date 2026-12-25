@@ -7,7 +7,7 @@ import { PASTE, ends, looksUpNames, staysHome } from './can.ts';
 import { MadeOf } from './home.tsx';
 import { PLACE } from './mine.tsx';
 import { sentTo } from './called.tsx';
-import { Why } from './state.tsx';
+import { Why, useMove } from './state.tsx';
 import { Worth } from './chart.tsx';
 import { rangeOf, SPANS, YEAR, type Span } from '../sheet/moment.ts';
 import { useMadeInADay } from '../glass/reach.ts';
@@ -412,7 +412,7 @@ export function People({ asset }: { asset?: string }): JSX.Element {
 export function MoveIs({ id }: { id: string }): JSX.Element {
   const plug = usePlug(),
     money = plug.money!,
-    m = (useKnown(money.moves) ?? []).find((x) => x.id === id),
+    { move: m, why } = useMove(id),
     [code, type] = useState(''),
     [bad, say] = useState<string | null>(null),
     [busy, work] = useState(false);
@@ -420,19 +420,19 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
     return (
       <>
         <Head face={<Sign of="between" />} name="This move" />
-        <div className="empty">Reading…</div>
+        <div className="empty">{why}</div>
       </>
     );
   const reply = async (x: Parameters<typeof money.reply>[1]): Promise<void> => {
     if (busy) return;
     work(true);
     say(null);
-    const r = await money.reply(id, x).catch(() => ({ refused: 'x', words: 'No answer. Look again in a moment.' }));
+    const r = await money.reply(m.id, x).catch(() => ({ refused: 'x', words: 'No answer. Look again in a moment.' }));
     work(false);
     if ('refused' in r) say(r.words);
     else {
       type('');
-      if (typeof x === 'object' && 'code' in x) void sign(money, id);
+      if (typeof x === 'object' && 'code' in x) void sign(money, m.id);
     }
   };
   const sum = (x: Dec | null): string => (x === null ? 'Not known' : sumIn(m.asset, x)),
