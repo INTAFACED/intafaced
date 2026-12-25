@@ -952,6 +952,8 @@ test.beforeAll(async ({ browser }) => {
     await signIn(linkPage, listed, '/verification');
     await linkPage.goto('/trade/futures');
     await expectFront(linkPage, 'next');
+    await expect(linkPage.locator('.orderAction button[data-fresh]')).toHaveCount(0, { timeout: 10_000 }).catch(() => {});
+    await dwell(600);
     await readyToTrade(linkPage);
   } finally {
     await linkCtx.close();
@@ -1061,6 +1063,9 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
     await macPage.getByRole('button', { name: 'Open the desk', exact: true }).click({ timeout: 20_000 });
     await waitDeskLive(macPage);
     await switchDeskMarket(macPage, 'BTC-PERP');
+    // Wait past useMeant() data-fresh cooldown (~450ms) so readyToTrade clicks are not silently ignored.
+    await expect(macPage.locator('.orderAction button[data-fresh]')).toHaveCount(0, { timeout: 10_000 });
+    await dwell(600);
     await readyToTrade(macPage);
     await expect
       .poll(
