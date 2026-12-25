@@ -272,6 +272,17 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
     'Cover all of BTC',
     { k: 'sure', draft: { do: 'protect', market: 'BTC-PERP', stop: '49000', target: 'keep' } },
   ]);
+  // The live reader reports the uncovered part with the same danger kind as a missing stop.
+  const partialRisk = live([partial<Danger>({ kind: 'no stop', market: 'BTC-PERP', title: 'BTC: 0.6 of 1 has no stop', cost: '24000' })]);
+  const withRest = asked({ ...partly, dangers: partialRisk }, risk, false);
+  expect(withRest?.title).toEqual(title(partly, risk));
+  expect(withRest?.lines[0]?.text).toBe('0.6 of 1 BTC has no stop');
+  expect(withRest?.page).toEqual(asked(partly, risk, false)?.page);
+  const limited = trade('BTC-PERP', 'long', { trigger: '49000', covers: '0.4' });
+  const guard = partial<NonNullable<Position['guards']>[number]>({ kind: 'stop', state: 'armed', trigger: '49000', limit: '48950' });
+  const jumped = asked({ ...plug({ ...limited, guards: [guard] }), dangers: warning }, risk, false);
+  expect(jumped?.lines[0]?.words).toContain('jump over');
+  expect(jumped?.page?.[1]).toEqual({ k: 'next' });
   // Catches: "Your BTC long has no stop" while the exchange still sells the rest of the stop that fired.
   const fired: Position = {
     ...trade('BTC-PERP', 'long', null),

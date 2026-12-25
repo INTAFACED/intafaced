@@ -99,11 +99,13 @@ export function stopRisk(p: Position, risks: Known<readonly Danger[]> | undefine
   if (c.is === 'unread') return c;
   if (d?.kind === 'stop fired') return { is: 'unsafe', why: d.title ?? 'Its stop fired' } as const;
   if (c.is === 'none' || c.is === 'late') return c;
-  if (d?.kind === 'no stop' || d?.kind === 'late stop') return { is: 'unsafe', why: d.title ?? d.words } as const;
+  // The risk reader calls the uncovered part "no stop" too. Its cost is the worst case, never the loss at this stop.
+  const conditional = p.guards?.some((g) => g.kind === 'stop' && g.state === 'armed' && (g.limit != null || g.rests === 'ours'));
+  if ((d?.kind === 'no stop' && (c.is === 'whole' || conditional)) || d?.kind === 'late stop')
+    return { is: 'unsafe', why: d.title ?? d.words } as const;
   if (p.unread?.includes('liquidation')) return { is: 'unsafe', why: 'Its liquidation price isn’t known' } as const;
+  if (d?.cost == null && conditional) return { is: 'unsafe', why: 'A stop may not fill' } as const;
   if (c.is === 'part') return c;
-  if (d?.cost == null && p.guards?.some((g) => g.kind === 'stop' && g.state === 'armed' && (g.limit != null || g.rests === 'ours')))
-    return { is: 'unsafe', why: 'A stop may not fill' } as const;
   const ahead = d?.cost != null ? neg(d.cost) : p.stop?.ahead;
   return { ...c, ahead };
 }
