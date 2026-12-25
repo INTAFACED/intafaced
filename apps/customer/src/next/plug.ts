@@ -626,7 +626,8 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
       slip?: Dec;
     }
   | { do: 'flip'; market: MarketId }
-  | { do: 'close all'; except?: readonly MarketId[]; only?: readonly MarketId[] }
+  /** `share` "0.5" closes half of each matched position and leaves stops and resting orders in place. Absent or "1" closes all of each and cancels its resting orders. */
+  | { do: 'close all'; except?: readonly MarketId[]; only?: readonly MarketId[]; share?: Dec }
   | { do: 'protect'; market: MarketId; stop: Dec | 'entry' | 'none' | 'keep'; target: Dec | 'none' | 'keep' }
   | { do: 'change order'; orderId: string; price?: Dec; size?: Dec }
   /**
@@ -893,6 +894,7 @@ export type Outcome =
         market: MarketId;
         words: string;
         state: 'done' | 'refused' | 'unanswered';
+        /** What filled before a partial refusal, in base. Present only when some size already went through. */ filled?: Dec;
         /** What the trade it closed earned: its `Trade.result`. */ result?: Dec;
       }[];
       /** Several markets: what everything this press closed earned, fees and funding included, the sum of its `parts`. Of one market says `Plug.records`. */

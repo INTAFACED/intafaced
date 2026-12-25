@@ -154,10 +154,14 @@ export class Liquid {
   flying = false;
   readonly fixed: boolean;
   private readonly soft: boolean;
+  private lateFrames = 0;
+  private sampleUntil = 0;
+  private active = false;
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   constructor(
     readonly canvas: HTMLCanvasElement,
     seed: number | null,
+    private readonly onStall: () => void,
   ) {
     this.fixed = seed !== null;
     if (seed !== null) this.t = seed;
@@ -169,7 +173,9 @@ export class Liquid {
     this.build();
     canvas.addEventListener('webglcontextlost', this.lose);
     canvas.addEventListener('webglcontextrestored', this.back);
-    document.addEventListener('visibilitychange', this.wake);
+    document.addEventListener('visibilitychange', this.visibility);
+    document.addEventListener('pointerdown', this.interact, true);
+    document.addEventListener('keydown', this.interact, true);
     this.go();
   }
   close(): void {
@@ -177,7 +183,9 @@ export class Liquid {
     this.raf = -1;
     this.canvas.removeEventListener('webglcontextlost', this.lose);
     this.canvas.removeEventListener('webglcontextrestored', this.back);
-    document.removeEventListener('visibilitychange', this.wake);
+    document.removeEventListener('visibilitychange', this.visibility);
+    document.removeEventListener('pointerdown', this.interact, true);
+    document.removeEventListener('keydown', this.interact, true);
     this.gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
   // A phone takes the graphics away from a page that was put aside for long. It says so, and gives them back.
@@ -253,9 +261,27 @@ export class Liquid {
   }
 
   // ---- what wakes it
+  // Loading and waking a tab can both take seconds. Only measure a visible page someone is using.
+  private interact = (): void => {
+    if (document.hidden || document.readyState !== 'complete') return;
+    if (!this.active) this.last = performance.now();
+    this.active = true;
+    // Check the first frames of the response even if the room has stopped drawing.
+    this.sampleUntil = performance.now() + 800;
+    this.go();
+  };
+  private visibility = (): void => {
+    this.active = false;
+    this.lateFrames = 0;
+    this.sampleUntil = 0;
+    this.wake();
+  };
   private go(): void {
     if (!this.raf && !document.hidden) {
-      if (performance.now() - this.last > 80) this.last = performance.now();
+      if (performance.now() - this.last > 80) {
+        this.last = performance.now();
+        this.lateFrames = 0;
+      }
       this.raf = requestAnimationFrame(this.frame);
     }
   }
@@ -325,14 +351,30 @@ export class Liquid {
     if (this.raf === -1) return;
     this.raf = 0;
     if (document.hidden) return;
-    const dt = Math.min(80, now - this.last);
+    // go() resets the clock after an idle spell. Count only consecutive late frames during motion.
+    const gap = now - this.last;
+    this.lateFrames = this.active && gap > 200 ? this.lateFrames + 1 : 0;
+    if (this.lateFrames === 3) return this.onStall();
+    // Input can arrive after the browser timestamps the frame which is about to run.
+    const dt = Math.max(0, Math.min(80, gap));
     this.last = now;
+    // Leave the last picture behind the sheet. A resize or a new price can
+    // dirty it, but only lifting the sheet needs a fresh picture.
+    if (this.held) {
+      this.speed = 0;
+      this.finger.on = 0;
+      this.stale = true;
+      // Rotation or a restored graphics context needs one new background.
+      if (!this.fresh) this.draw();
+      if (now < this.sampleUntil || this.lateFrames) this.raf = requestAnimationFrame(this.frame);
+      return;
+    }
     const moving = this.measure(),
       f = this.finger,
       lit = Math.abs(f.want - f.on) > 0.01;
     if (lit) f.on += (f.want - f.on) * (1 - Math.exp(-dt / (f.want ? 70 : 210)));
     else f.on = f.want;
-    const want = now < this.awake && !this.held && !this.calm && !this.fixed && !this.soft ? 1 : 0;
+    const want = now < this.awake && !this.calm && !this.fixed && !this.soft ? 1 : 0;
     this.speed += (want - this.speed) * (1 - Math.exp(-dt / 700));
     if (!want && this.speed < 0.02) this.speed = 0;
     // It is slow: from one picture to the next a fold moves less than half a px, so fifteen a second are enough. Only a pane or a light that moves needs every one.

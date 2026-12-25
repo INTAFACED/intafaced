@@ -78,8 +78,18 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
             return x ? label(x) : id;
           })
           .join(', ');
+      const part =
+        d.share && cmp(d.share, '1') < 0
+          ? cmp(d.share, '0.5') === 0
+            ? 'half of '
+            : `${percent(d.share, { plus: false, places: cmp(d.share, '0.99') > 0 ? 1 : 0 })} of `
+          : '';
       return {
-        title: d.only ? `Close ${names(d.only)}` : d.except?.length ? `Close everything except ${names(d.except)}` : 'Close everything',
+        title: d.only
+          ? `Close ${part}${names(d.only)}`
+          : d.except?.length
+            ? `Close ${part}everything except ${names(d.except)}`
+            : `Close ${part}everything`,
         note: 'at market',
       };
     }
@@ -139,7 +149,11 @@ export function answered(d: Draft, o: Extract<Outcome, { result: 'accepted' }>, 
       return `${d.do === 'open' ? (d.side === 'long' ? 'Bought' : 'Sold') : 'Closed'} ${m ? size(o.filled, m.sizeStep) : o.filled} ${m?.base ?? ''}${o.price ? ` at ${at(o.price)}` : ''}.${stop}`;
     }
     case 'close all':
-      return d.only || d.except?.length ? 'Closed.' : 'Everything is closed.';
+      return d.share && cmp(d.share, '1') < 0
+        ? 'Closed the requested part.'
+        : d.only || d.except?.length
+          ? 'Closed.'
+          : 'Everything is closed.';
     case 'flip':
       return 'Turned around.';
     case 'move orders':
