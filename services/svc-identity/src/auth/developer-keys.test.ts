@@ -17,6 +17,12 @@ describe('portfolio-scoped and organisation keys (J-developer-15 #2)', () => {
     expect(refusal).toBeInstanceOf(DeveloperKeyError);
     expect((refusal as DeveloperKeyError).code).toBe('identity.key_account_required');
   });
+
+  // Catches: a key made with no permission named, which would take whatever a later default gives it; the record's schema lets an empty list through
+  // so that the person gets this refusal by name.
+  it('refuses a key that names no permission', () => {
+    expect(() => checkCreate({ name: 'bot-1', scopes: [] }, session, now)).toThrow(expect.objectContaining({ code: 'auth.scope_empty' }));
+  });
 });
 
 describe('agent keys (J-developer-15 #5): tagged and restricted at create', () => {
