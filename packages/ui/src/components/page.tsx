@@ -1,10 +1,8 @@
 'use client';
 
 import * as React from 'react';
-import { ChevronRight } from 'lucide-react';
-import { cn, focusRing } from './cn.js';
+import { cn } from './cn.js';
 import { DEFAULT_DENSITY, type Density } from './density.js';
-import { Skeleton } from './skeleton.js';
 
 export type PageWidth = 'narrow' | 'content' | 'full';
 
@@ -41,55 +39,12 @@ export function Page({ width = 'content', landmark = true, density = DEFAULT_DEN
   );
 }
 
-export interface BreadcrumbItem {
-  label: string;
-  href?: string;
-}
-
-export interface BreadcrumbsProps extends Omit<React.ComponentProps<'nav'>, 'children'> {
-  items: BreadcrumbItem[];
-  label?: string;
-}
-
-export function Breadcrumbs({ items, label = 'Breadcrumb', className, ...props }: BreadcrumbsProps) {
-  return (
-    <nav data-slot="breadcrumbs" aria-label={label} className={cn('min-w-0 text-sm text-fg-2', className)} {...props}>
-      <ol className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-        {items.map((item, i) => {
-          const last = i === items.length - 1;
-          const text = 'block max-w-[24ch] break-words';
-          return (
-            <li key={`${i}-${item.label}`} className="flex min-w-0 items-center gap-1.5">
-              {item.href && !last ? (
-                <a href={item.href} title={item.label} className={cn(text, 'rounded-xs text-fg-2 hover:text-fg', focusRing)}>
-                  {item.label}
-                </a>
-              ) : (
-                <span title={item.label} aria-current={last ? 'page' : undefined} className={cn(text, last ? 'text-fg' : 'text-fg-2')}>
-                  {item.label}
-                </span>
-              )}
-              {last ? null : (
-                <span data-slot="breadcrumbs-separator" aria-hidden="true" className="flex shrink-0 text-fg-3">
-                  <ChevronRight size={14} />
-                </span>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-    </nav>
-  );
-}
-
 export interface PageHeaderProps extends Omit<React.ComponentProps<'header'>, 'title'> {
   title: React.ReactNode;
   description?: React.ReactNode;
-  breadcrumbs?: React.ReactNode;
   actions?: React.ReactNode;
   meta?: React.ReactNode;
   divider?: boolean;
-  loading?: boolean;
   headingLevel?: HeadingLevel;
   density?: Density;
 }
@@ -97,11 +52,9 @@ export interface PageHeaderProps extends Omit<React.ComponentProps<'header'>, 't
 export function PageHeader({
   title,
   description,
-  breadcrumbs,
   actions,
   meta,
   divider = false,
-  loading = false,
   headingLevel = 1,
   density: densityProp,
   className,
@@ -114,40 +67,26 @@ export function PageHeader({
     <header
       data-slot="page-header"
       data-density={density}
-      data-loading={loading ? 'true' : undefined}
-      aria-busy={loading ? 'true' : undefined}
       className={cn('flex flex-col', density === 'dense' ? 'gap-2 pb-3' : 'gap-3 pb-4', divider && 'border-b border-line', className)}
       {...props}
     >
-      {breadcrumbs ? <div data-slot="page-header-breadcrumbs">{breadcrumbs}</div> : null}
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
-          {loading ? (
-            <>
-              <div data-slot="page-header-title" className="m-0 h-7">
-                <Skeleton height={28} width="40%" className="min-w-40" />
-              </div>
-              {description ? <Skeleton height={20} width="60%" className="min-w-56" /> : null}
-            </>
-          ) : (
-            <>
-              <Heading data-slot="page-header-title" className="m-0 text-xl font-semibold text-fg">
-                {title}
-              </Heading>
-              {description ? (
-                <p data-slot="page-header-description" className={cn('m-0 text-fg-2', density === 'dense' ? 'text-sm' : 'text-base')}>
-                  {description}
-                </p>
-              ) : null}
-            </>
-          )}
-          {meta && !loading ? (
+          <Heading data-slot="page-header-title" className="m-0 text-xl font-semibold text-fg">
+            {title}
+          </Heading>
+          {description ? (
+            <p data-slot="page-header-description" className={cn('m-0 text-fg-2', density === 'dense' ? 'text-sm' : 'text-base')}>
+              {description}
+            </p>
+          ) : null}
+          {meta ? (
             <div data-slot="page-header-meta" className="flex flex-wrap items-center gap-2 pt-1 text-xs text-fg-2">
               {meta}
             </div>
           ) : null}
         </div>
-        {actions && !loading ? (
+        {actions ? (
           <div data-slot="page-header-actions" className="flex flex-wrap items-center gap-2 sm:justify-end">
             {actions}
           </div>
