@@ -584,8 +584,8 @@ export const venueLeverageChangeSchema = z.object({
   marginMode,
   maxLeverageBps: z.number().int().positive().nullable(),
   positionSize: decimalSchema,
-  marginNow: decimalSchema,
-  marginAfter: decimalSchema,
+  marginNow: signedDecimalSchema,
+  marginAfter: signedDecimalSchema,
   difference: signedDecimalSchema,
 });
 export type VenueLeverageChange = z.infer<typeof venueLeverageChangeSchema>;
@@ -594,7 +594,8 @@ export const venueIsolatedMarginSchema = z.object({
   symbol: z.string(),
   side: z.enum(['long', 'short']),
   size: decimalSchema,
-  margin: decimalSchema,
+  /** What was put in. Below zero on an isolated position whose winnings were taken out while it stayed open. */
+  margin: signedDecimalSchema,
   minimumMargin: decimalSchema,
   removable: decimalSchema,
   free: decimalSchema,
