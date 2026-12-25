@@ -271,6 +271,12 @@ function Confirm({
     ((d.do === 'open' || d.do === 'flip') && (!online || val(account) == null || quote?.is !== 'known' || now - quote.at > 15000));
   const held = val(holds)?.find((h) => h.market === market);
   const [holding, arm] = useState(!!hold && !hold.signal.aborted);
+  /** As wide as it was when it was pressed: "Sending…" is shorter, and what stands around it would move. */
+  const wide = useRef(0);
+  const press = () => {
+    wide.current = go.current?.offsetWidth ?? 0;
+    send();
+  };
   const eligible =
     hold &&
     holding &&
@@ -286,7 +292,7 @@ function Confirm({
       hold.share,
     );
   // `send` is new at every draw and must never send again by itself.
-  const confirm = useEffectEvent(() => send());
+  const confirm = useEffectEvent(() => press());
   useEffect(() => {
     if (!hold || !holding) return;
     const stop = () => arm(false);
@@ -597,14 +603,18 @@ function Confirm({
           <input type="checkbox" checked={acknowledged} onChange={(e) => acknowledge(e.target.checked)} />
         </label>
       )}
-      <div className="confirmFoot">
+      <div className="confirmFoot counts">
         <small role={busy ? 'status' : undefined}>
-          {busy
-            ? says(now)
-            : turning
-              ? 'Checking the order…'
-              : (notYet(d) ? 'Not set yet · ' : '') +
-                (stale ? 'Waiting for fresh data' : remaining ? 'Valid for ' + remaining + 's' : 'Checking the price again…')}
+          {busy ? (
+            says(now)
+          ) : turning ? (
+            'Checking the order…'
+          ) : (
+            <>
+              {notYet(d) ? 'Not set yet · ' : ''}
+              {stale ? 'Waiting for fresh data' : remaining ? <span>Valid for {remaining}s</span> : 'Checking the price again…'}
+            </>
+          )}
         </small>
         <button
           ref={go}
@@ -614,7 +624,8 @@ function Confirm({
           onKeyDown={(e) => {
             if (e.repeat) e.preventDefault();
           }}
-          onClick={send}
+          onClick={press}
+          style={busy ? { minWidth: wide.current } : undefined}
         >
           {busy ? (
             'Sending…'
@@ -1493,8 +1504,10 @@ export function Review({
           : 'Unconfirmed'
       : 'Review · ' + headline(sealed && !('refused' in sealed) ? sealed.draft : draft);
   if (dismiss) return null;
+  /** There is nothing left to decide or to find out. */
+  const final = late ? late.reached : out?.result === 'accepted' && (out.parts ?? []).every((x) => x.state === 'done');
   return (
-    <Window title={title} kind="review" busy={busy} stop={stop} close={close}>
+    <Window title={title} kind="review" busy={busy} beside={final} stop={stop} close={close}>
       {p.mode === 'watching' && <small>View only</small>}
       {!sealed ? (
         <Checking hold={revision === 0 ? hold : undefined} />
