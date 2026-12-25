@@ -7,13 +7,6 @@
   background-image: linear-gradient(rgba(var(--t1), 0.13) 0 0);
   transition-duration: 0s !important;
 }
-.ph [data-down]:is(.main, .go, .ans-go, .main-do, .m-go, .m-act, .press, .bright):not(.quiet),
-.ph .top > [data-down] {
-  --line-foot: 1;
-  background-image: linear-gradient(var(--main-down), var(--main-down)), linear-gradient(rgb(var(--bi)), rgb(var(--bi)));
-  background-clip: padding-box, border-box;
-  background-origin: padding-box, border-box;
-}
 /* A press of its own size gives way a little; a line of a list and a pane keep theirs, because the letters beside them would seem to move. */
 .ph
   [data-down]:is(

@@ -64,6 +64,7 @@ import { finish, useFinish, type FinishId } from './look/finish';
 import mark from './mark.svg';
 import { LeftToday } from './Moved';
 import { ticketDraft } from './waits/typed';
+import { useWake } from '../glass/wake.ts';
 import './desk.css';
 import './commands.css';
 import './after/after.css';
@@ -767,6 +768,7 @@ function AccountScope({
 }
 /** The desk. Alone it opens as `out/desk.html`; inside the desktop it is one of its rooms. */
 export default function Desktop({ plug, version, ...rest }: ProductProps & { version: FinishId; bolder?: boolean }) {
+  useWake();
   useLayoutEffect(() => {
     finish.set(version);
   }, [version]);

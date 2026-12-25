@@ -1,3 +1,4 @@
+@import '../glass/primary.css';
 @import './look/tokens.css';
 @import './look/controls.css';
 .summit {
@@ -229,10 +230,8 @@
   & .window .statement{font-size:var(--last);color:var(--fg);line-height:1.45;text-wrap:pretty;font-weight:500;letter-spacing:-.015em}
   & .window .impact,& .facts{border-top:1px solid var(--line);padding-top:12px}
   & .window .address{overflow-wrap:anywhere}
-  & .primary{width:100%;padding:8px 14px;border-radius:var(--corner);font-weight:610;color:var(--fg);background:#0a1b17;box-shadow:inset 0 0 0 1px var(--last-ink)}
-  & .primary.danger{color:var(--canvas);background:var(--risk);box-shadow:none}
-  & .primary:enabled:hover{background:#16382f}
-  & .primary.danger:enabled:hover{background:var(--fg)}
+  & .primary{width:100%;padding:8px 14px;border-radius:var(--corner);font-weight:610}
+  & .primary:not(.long,.short),& .orderAction .cta[type=button]{position:relative;--lip:0px}
   & .primary:focus-visible{outline-offset:2px}
   & .statement:focus-visible,& .pending:focus-visible{outline:none}
   & .primary kbd{margin-left:6px;color:inherit;background:#ffffff1a;box-shadow:none}
