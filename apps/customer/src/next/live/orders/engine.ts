@@ -1020,9 +1020,10 @@ export function createOrders(deps: OrdersDeps) {
 
   /**
    * A close may rest on what was read last: it can only make a position smaller, so neither a read that fails nor one that comes late stops it. What
-   * this read already said of the price and the position goes before that: the rest of it, such as a permission, is never waited for.
+   * this read already said of the price and the position goes before that: the rest of it, such as a permission, is never waited for. `sends`: the last
+   * look before it leaves, which is about nothing else.
    */
-  async function readFor(closes: boolean, market: string, reads?: Reads) {
+  async function readFor(closes: boolean, market: string, reads?: Reads, sends = false) {
     const heard: { facts: Facts | null; first?: () => void } = { facts: null };
     const first = new Promise<null>((resolve) => (heard.first = () => resolve(null)));
     const asked = read(market, reads, (facts) => {
@@ -1034,7 +1035,7 @@ export function createOrders(deps: OrdersDeps) {
     const then = (last: Facts) => ({ ok: true as const, facts: last, from: last.at });
     if (rests) {
       void asked.catch(() => {});
-      const early = await within(asked, WAITS_MS);
+      const early = await within(sends ? Promise.race([asked, first]) : asked, WAITS_MS);
       const last = lastOf(market);
       if (!early && !heard.facts && last && Date.now() - last.at < RECENT_MS) return then(last);
       if (!early) await Promise.race([asked, first]);
@@ -1209,7 +1210,7 @@ export function createOrders(deps: OrdersDeps) {
     if (holdsHere.turn(market) !== mine.turn) return refused(passed);
     const not = await first?.();
     if (not) return refused(not);
-    const now = await readFor(mine.plan.closes, market, reads);
+    const now = await readFor(mine.plan.closes, market, reads, true);
     if (!now.ok) return refused({ ...now.refusal, words: `${now.refusal.words} Nothing was sent.` });
     const seen = mine.draft.do === 'margin' ? await readMargin(now.facts) : now.facts;
     // What was read before its review says nothing new about it.
@@ -1300,7 +1301,7 @@ export function createOrders(deps: OrdersDeps) {
       parts.push({ ...last, words: [sentence(last.words), words].join(' ') });
     };
     const placed = new Set<string>();
-    /** What was asked for has its answer, so it holds nothing any more, and the page reads what it did. The person hears it in a moment, whatever else runs. */
+    /** What was asked for has its answer: the person hears it in a moment, whatever else still runs. */
     let saysIn: ReturnType<typeof setTimeout> | undefined;
     /** How much had gone wrong when the person heard it. Null: they didn't yet. */
     let early: number | null = null;
@@ -1328,13 +1329,6 @@ export function createOrders(deps: OrdersDeps) {
     const answers = () => {
       const did = main;
       if (saysIn !== undefined || did === null) return;
-      try {
-        holdsHere.drop(mine.id);
-      } catch {
-        // It stays on the list, where it is asked about again: it can hold an order back, never send one twice.
-      }
-      tellHolds();
-      moved?.(market);
       saysIn = setTimeout(() => {
         early = failed().length;
         says(endedAs(did, null));
@@ -1343,7 +1337,16 @@ export function createOrders(deps: OrdersDeps) {
     for (const [i, step] of steps.entries()) {
       const { moves } = step;
       // Nothing that was asked for is still to come: only what it leaves behind.
-      if (ordered && steps.slice(i).every((one) => one.do === 'sweep')) answers();
+      if (ordered && saysIn === undefined && steps.slice(i).every((one) => one.do === 'sweep')) {
+        try {
+          holdsHere.drop(mine.id);
+        } catch {
+          // It stays on the list, where it is asked about again: it can hold an order back, never send one twice.
+        }
+        tellHolds();
+        moved?.(market);
+        answers();
+      }
       if (step.do === 'keep' && (moves ? moves !== filled : !gone)) continue;
       if (moves && moves === over && step.do !== 'keep') continue;
       at = i;

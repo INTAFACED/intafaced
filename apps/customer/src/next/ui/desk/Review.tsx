@@ -5,7 +5,7 @@ import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, stopOf } from '../../bas
 import { RiskList } from './waits';
 import { takeWarmReview, type RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
-import { coverage, lessAtStop, sameReduction, several as severalOf, tooLate } from './protection';
+import { coverage, lessAtStop, lessThanStood, sameReduction, several as severalOf, tooLate } from './protection';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import { NOT_YET } from '../../base/known';
 import type { Draft, Live, Order, Outcome, Plug, Position, Quote, Reviewed, Refused } from '../../plug';
@@ -244,7 +244,12 @@ function Confirm({
   const current = positions.is === 'known' ? positions.value.find((r) => r.market === market) : null,
     // As last read, where the account answers late. The engine read it for this review, and reads it again before anything leaves.
     last = val(positions)?.find((r) => r.market === market);
-  const wider = last && d.do === 'protect' && valid(d.stop) ? lessAtStop(last, d.stop, v.ifStop) : null;
+  const wider =
+    last && d.do === 'protect' && valid(d.stop)
+      ? last.guardsRead === 'old'
+        ? lessThanStood(last, v.stood, d.stop, v.ifStop)
+        : lessAtStop(last, d.stop, v.ifStop)
+      : null;
   const [acknowledged, acknowledge] = useState(false);
   const quoteSource = useMemo<Live<Quote>>(() => (market ? p.quote(market) : NOT_YET), [p, market]);
   const quoteFeed = useFeed(quoteSource);
@@ -256,7 +261,10 @@ function Confirm({
   const owned = useFeed(spot && p.owned ? p.owned : NOCOINS);
   const guardsMissing = spot
     ? owned.is !== 'known' || owned.value.find((o) => o.market === market)?.stopsRead !== 'known'
-    : !last || last.guardsRead === 'unknown';
+    : // A look of a moment ago is enough where the review itself read which stop it moves: the engine sends it only while that one still stands.
+      !last ||
+      last.guardsRead === 'unknown' ||
+      (last.guardsRead === 'old' && d.do === 'protect' && d.stop !== 'keep' && v.stood === undefined);
   const stale =
     (d.do === 'protect' && (!online || guardsMissing)) ||
     ((d.do === 'open' || d.do === 'flip') && (!online || val(account) == null || quote?.is !== 'known' || now - quote.at > 15000));

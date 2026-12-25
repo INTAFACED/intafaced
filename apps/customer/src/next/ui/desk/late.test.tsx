@@ -31,6 +31,8 @@ const quote: Live<never> = { read: () => price, watch: () => () => {} };
 let takes = 0;
 let refuses: Refused | null = null;
 let asked = 0;
+/** The stop that stands until then, as the review read it. */
+let stood: { stop: string; makes: string } | null | undefined = null;
 const sent: string[] = [];
 const plug = partial<Plug>({
   mode: 'test',
@@ -63,6 +65,7 @@ const plug = partial<Plug>({
         liquidation: { before: null, after: null },
         before: free,
         after: free,
+        ...(draft.do === 'protect' ? { stood, ifStop: '-1' } : {}),
       } as never,
     });
   },
@@ -102,7 +105,7 @@ beforeEach(() => {
   });
   localStorage.clear();
   fresh();
-  [takes, refuses, asked, sent.length] = [0, null, 0, 0];
+  [takes, refuses, asked, sent.length, stood] = [0, null, 0, 0, null];
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
 });
@@ -186,4 +189,25 @@ test('a close with no answer yet offers no second one, and looks by itself what 
   await pass(5_000);
   expect(asked).toBe(before);
   expect(sent).toEqual([]);
+});
+
+// Catches: a stop moved further away without a word, because the page's own look at the old one was seconds old.
+test('a stop that moves further away is still accepted first, by the one that the review read', async () => {
+  stood = { stop: '49500', makes: '-0.5' };
+  await show(stop);
+  await pass(1_000);
+  expect(said()).toContain('$0.50 more at risk.');
+  expect(go().disabled).toBe(true);
+  await act(async () => document.querySelector<HTMLInputElement>('dialog input[type="checkbox"]')!.click());
+  expect(go().disabled).toBe(false);
+  // It stays accepted when the review is read again.
+  await pass(40_000);
+  expect(go().disabled).toBe(false);
+});
+test('a stop is not sent where nobody can say what stood there before', async () => {
+  stood = undefined;
+  await show(stop);
+  await pass(1_000);
+  expect(said()).toContain('Waiting for fresh data');
+  expect(go().disabled).toBe(true);
 });

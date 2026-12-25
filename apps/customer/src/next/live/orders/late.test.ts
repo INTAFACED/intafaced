@@ -202,6 +202,25 @@ describe('whoever presses Close gets out', () => {
     expect([x.took, x.held(BTC)]).toEqual([[], '0.4']);
   });
 
+  // What the desk compares a new stop with, when its own look at the old one is of a moment ago.
+  it.each([
+    ['one for all of it', null, { stop: '48000', makes: expect.stringMatching(/^-/) }],
+    ['none', [], null],
+    ['several', ['0.1', '0.3'], undefined],
+    ['one for a part', ['0.1'], undefined],
+  ] as const)('and a review of a stop says where it stood: %s', async (_, parts, stood) => {
+    const { x, tab } = await open();
+    if (parts) await timed(tab.send(await reviewed(tab, { ...lift, stop: 'none' } as Draft)));
+    for (const [i, amount] of (parts ?? []).entries()) {
+      const price = String(47000 - i * 1000);
+      const trigger = { price, source: 'mark', role: 'stop_loss' } as const;
+      x.place({ symbol: BTC, side: 'sell', type: 'market', price, amount, reduceOnly: true, trigger });
+    }
+    await vi.advanceTimersByTimeAsync(5_000);
+    const made = await reviewed(tab, lift);
+    expect(made.preview.stood).toEqual(stood);
+  });
+
   it('is said to rest on what was read last, and only then', async () => {
     const { now, tab } = await open();
     expect((await reviewed(tab, close)).words).not.toContain('this is how it was');
