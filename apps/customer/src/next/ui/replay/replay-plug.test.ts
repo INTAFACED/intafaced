@@ -298,6 +298,38 @@ describe('createReplayPlug', () => {
       expect(failOut).toEqual({ result: 'refused', code: 'replay.failed', words: 'Replay expired.' });
     }
 
+    // Removing margin above isolatedMarginLimits (10% notional floor + open P&L) is blocked in preview and review
+    const takeTooMuch = plug.preview({ do: 'margin', market: 'BTC-PERP', change: 'take', amount: '1000' });
+    expect(takeTooMuch.problems.some((p) => p.weight === 'stops')).toBe(true);
+    expect(takeTooMuch.ownMargin?.most).toBe('0');
+    expect(takeTooMuch.ownMargin?.after).toBeNull();
+    const revTakeTooMuch = await plug.review({ do: 'margin', market: 'BTC-PERP', change: 'take', amount: '1000' });
+    expect('refused' in revTakeTooMuch).toBe(true);
+
+    // Opening with a marginMode that differs from what the replay engine uses is refused cleanly
+    const wrongMode = plug.preview({
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'base', amount: '0.1' },
+      kind: 'market',
+      marginMode: 'cross',
+      stop: 'none',
+      target: 'none',
+    });
+    expect(wrongMode.problems.some((p) => p.weight === 'stops')).toBe(true);
+    const revWrongMode = await plug.review({
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'base', amount: '0.1' },
+      kind: 'market',
+      marginMode: 'cross',
+      stop: 'none',
+      target: 'none',
+    });
+    expect('refused' in revWrongMode).toBe(true);
+
     // Withdraw is refused cleanly
     const wd = await plug.review({ do: 'withdraw', asset: 'USDC', amount: '100', to: '0x1111111111111111111111111111111111111111' });
     expect('refused' in wd).toBe(true);

@@ -163,11 +163,22 @@ function exitResult(pos: ReplayPosition, trigger: Dec, feeBps: Dec): Exit {
 }
 
 /** Converts a real Desk Draft (and its resolved Preview) into an exact ReplayDecision. */
-export function draftToDecision(
-  draft: Draft,
-  preview: Preview,
-  scenario: ReplayScenarioPublic,
-): ReplayDecision | { readonly error: string } {
+export /** Matches packages/venue-practice/src/engine.ts isolatedMarginLimits: 10% notional removal floor + open P&L. */
+function isolatedLimits(pos: ReplayPosition): { readonly keeps: Dec; readonly removable: Dec } {
+  const value = abs(mul(pos.size, pos.markPrice, 'half-up'));
+  const initial = div(value, String(pos.leverage), 'ceil');
+  const keeps = max(initial, mul(value, '0.1', 'ceil'));
+  const excess = sub(add(pos.margin, pos.unrealisedPnl), keeps);
+  const raw = cmp(pos.margin, excess) < 0 ? pos.margin : excess;
+  const removable = cmp(raw, '0') > 0 ? toStep(raw, '0.000001', 'floor') : '0';
+  return { keeps, removable };
+}
+
+function activeMarginMode(m: ReplayMarketInfo, pos: ReplayPosition | undefined): 'cross' | 'isolated' {
+  return pos ? pos.marginMode : m.onlyIsolated ? 'isolated' : 'cross';
+}
+
+function draftToDecision(draft: Draft, preview: Preview, scenario: ReplayScenarioPublic): ReplayDecision | { readonly error: string } {
   switch (draft.do) {
     case 'protect':
       return {
@@ -199,6 +210,14 @@ export function draftToDecision(
     case 'open': {
       if (draft.when !== undefined) return { error: 'Trigger entries are not offered in ten-minute replay. Use a market or limit order.' };
       if (draft.lasts && draft.lasts !== 'rests') return { error: 'Only standard resting limit orders are offered in ten-minute replay.' };
+      const mOpen = scenario.markets.find((x) => x.symbol === draft.market);
+      const posOpen = scenario.positions.find((x) => x.symbol === draft.market);
+      if (mOpen && draft.marginMode) {
+        const expectedMode = activeMarginMode(mOpen, posOpen);
+        if (draft.marginMode !== expectedMode) {
+          return { error: `This market runs in ${expectedMode} margin during this replay. Keep ${expectedMode} to open here.` };
+        }
+      }
       const size = preview.size;
       if (!size || cmp(size, '0') <= 0) return { error: 'Enter a size above zero.' };
       const lev = draft.leverage ? Math.round(Number(draft.leverage)) : null;
@@ -227,13 +246,24 @@ export function draftToDecision(
       if (!Number.isFinite(lev) || lev < 1) return { error: 'Leverage must be at least 1x.' };
       return { kind: 'leverage', symbol: draft.market, leverage: lev, marginMode: draft.marginMode };
     }
-    case 'margin':
+    case 'margin': {
+      const posMarg = scenario.positions.find((x) => x.symbol === draft.market);
+      if (!posMarg || posMarg.marginMode !== 'isolated') {
+        return { error: 'Only an isolated position can change its own margin.' };
+      }
+      if (draft.change === 'take') {
+        const { removable } = isolatedLimits(posMarg);
+        if (cmp(draft.amount, removable) > 0) {
+          return { error: `At most ${usd(removable)} can be removed while keeping required margin at this minute.` };
+        }
+      }
       return {
         kind: 'margin',
         symbol: draft.market,
         direction: draft.change === 'add' ? 'add' : 'remove',
         amount: draft.amount,
       };
+    }
     case 'cancel':
       return {
         kind: 'cancel',
@@ -623,6 +653,14 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
         });
       }
       const pos = posByMarket.get(draft.market);
+      const expectedMode = activeMarginMode(m, pos);
+      if (draft.marginMode && draft.marginMode !== expectedMode) {
+        problems.push({
+          field: 'leverage',
+          words: `This market runs in ${expectedMode} margin during this replay. Keep ${expectedMode} to open here.`,
+          weight: 'stops',
+        });
+      }
       const lev = draft.leverage ?? (pos ? String(pos.leverage) : String(Math.min(10, m.maxLeverage)));
       const px = draft.kind === 'limit' && draft.price ? draft.price : draft.side === 'long' ? m.ask : m.bid;
       const bps = draft.kind === 'limit' ? scenario.makerFeeBps : scenario.takerFeeBps;
@@ -736,13 +774,12 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
         return baseEmpty;
       }
       const amt = draft.amount;
-      const keeps = div(mul(pos.size, pos.markPrice, 'ceil'), String(pos.leverage), 'ceil');
-      const removable = max('0', sub(pos.margin, keeps));
+      const { keeps, removable } = isolatedLimits(pos);
       if (cmp(amt, '0') <= 0) problems.push({ field: 'size', words: 'Amount must be above zero.', weight: 'stops' });
       if (draft.change === 'add' && cmp(amt, scenario.free) > 0) {
         problems.push({ field: 'size', words: `Only ${usd(scenario.free)} is free to add at this minute.`, weight: 'stops' });
       }
-      if (draft.change === 'remove' && cmp(amt, removable) > 0) {
+      if (draft.change === 'take' && cmp(amt, removable) > 0) {
         problems.push({
           field: 'size',
           words: `At most ${usd(removable)} can be removed while keeping required margin at this minute.`,
