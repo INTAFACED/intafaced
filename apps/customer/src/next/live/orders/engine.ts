@@ -38,7 +38,7 @@ import type { Draft, Guard, Hold, Known, Live, MarketId, Outcome, Preview, Probl
 import type { Allow, Offered } from '../access';
 import { cell } from '../cell';
 import type { Store } from '../store';
-import { add, compare, dec, str, sub, ZERO, type Scaled } from './amounts';
+import { add, compare, dec, SCALE, str, sub, ZERO, type Scaled } from './amounts';
 import { openAfter, positionIn, readFacts, readResults, readSoFar, shifted, type Facts } from './facts';
 import { guardsOf } from './guards';
 import {
@@ -1126,10 +1126,13 @@ export function createOrders(deps: OrdersDeps) {
       ),
     );
     if (!wide) return answers[0]!;
-    const closes = each.flatMap(({ plan }, i) => {
-      const answer = answers[i]!;
-      return answer.result === 'accepted' && closedAll(plan, answer) ? [{ market: plan.market, orders: answer.orders }] : [];
-    });
+    const partial = reviewed.draft.do === 'close all' && reviewed.draft.share !== undefined && (dec(reviewed.draft.share) ?? SCALE) < SCALE;
+    const closes = partial
+      ? []
+      : each.flatMap(({ plan }, i) => {
+          const answer = answers[i]!;
+          return answer.result === 'accepted' && closedAll(plan, answer) ? [{ market: plan.market, orders: answer.orders }] : [];
+        });
     // Without it a figure is missing, never the answer.
     const results =
       closes.length > 0

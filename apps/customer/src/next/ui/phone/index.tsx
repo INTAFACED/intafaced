@@ -2,7 +2,18 @@
  * The phone, a product of its own. A dark liquid scrolls with the page and quiet glass lies in it; one dock floats under the thumb; whatever is
  * touched comes up as a sheet of glass from below and is thrown down again. It shares its material with the desktop, never its pages.
  */
-import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
+import {
+  Activity,
+  startTransition,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type JSX,
+} from 'react';
 import type { ProductProps, Visit } from '../../base/house.ts';
 import type { MarketId, Plug } from '../../plug.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
@@ -340,15 +351,42 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
   useEffect(() => {
     setVisited((prev) => (prev.includes(room) ? prev : [...prev, room]));
   }, [room]);
+  // Once a non-Home room is already open (phone_later loaded), pre-mount sibling Money/Activity rooms inside hidden <Activity> (0 effects/subscriptions while hidden) so their first tap is instant.
+  useEffect(() => {
+    if (room === 'home' || under) return;
+    const rest = (['money', 'activity'] as const).filter((r) => !visited.includes(r));
+    if (!rest.length) return;
+    let dead = false;
+    const t = setTimeout(() => {
+      void Promise.all(rest.map((r) => LATER[r].prefetch())).then(
+        () => {
+          if (dead) return;
+          startTransition(() =>
+            setVisited((prev) => {
+              const add = rest.filter((r) => !prev.includes(r));
+              return add.length ? [...prev, ...add] : prev;
+            }),
+          );
+        },
+        () => undefined,
+      );
+    }, 80);
+    return () => {
+      dead = true;
+      clearTimeout(t);
+    };
+  }, [room, under, visited]);
   const mounted = visited.includes(room) ? visited : [...visited, room];
+
+  const covered = live.length > 0 || under;
 
   return (
     <HouseIs.Provider value={house}>
       <Opens.Provider value={open}>
         <WouldIs.Provider value={would}>
           <div className={`ph${asks ? ' asks' : ''}`} ref={box} inert={under}>
-            <div className={`scene${(SheetIs && live.length) || under ? ' back' : ''}`} ref={scene} inert={live.length > 0}>
-              <Pool held={live.length > 0} name={room} over={over}>
+            <div className={`scene${(SheetIs && live.length) || under ? ' back' : ''}`} ref={scene} inert={covered}>
+              <Pool held={covered} name={room} over={over}>
                 {mounted.map((r) => (
                   <Activity key={r} mode={r === room ? 'visible' : 'hidden'}>
                     <Guard>
@@ -370,7 +408,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
                 plug={plug}
                 open={open}
                 under={under}
-                covered={live.length > 0 || asks}
+                covered={covered || asks}
                 here={hereOf(live.at(-1)?.page, plug)}
                 room={room}
                 visit={visit}
@@ -392,7 +430,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
                     close={() => shutId(x.id)}
                     stay={() => stay(x.id)}
                     gone={() => gone(x.id)}
-                    top={x.out || x.id === live.at(-1)?.id}
+                    top={!under && (x.out || x.id === live.at(-1)?.id)}
                     under={() => behind(x.id)}
                   />
                 );
