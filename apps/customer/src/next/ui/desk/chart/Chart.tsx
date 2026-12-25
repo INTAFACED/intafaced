@@ -1714,6 +1714,13 @@ function Replay({ trade: t, stage, m, close }: { trade: Trade; stage: Stage; m: 
         min={0}
         max={1000}
         value={Math.round(at * 1000)}
+        onKeyDown={(e) => {
+          // Home on the first frame leaves the range at zero and fires no change event. It still means to stop there.
+          if (e.key !== 'Home' && e.key !== 'End') return;
+          e.preventDefault();
+          run(false);
+          go(e.key === 'Home' ? 0 : 1);
+        }}
         onChange={(e) => {
           run(false);
           go(+e.target.value / 1000);
