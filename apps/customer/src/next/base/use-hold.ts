@@ -185,7 +185,7 @@ export function useHold(off: boolean, go: () => void): Holding {
       onLostPointerCapture: stop,
       onBlur: stop,
       onKeyDown: (e) => {
-        if (key(e) && !e.repeat) start(e.timeStamp);
+        if (!e.nativeEvent.isComposing && !e.defaultPrevented && key(e) && !e.repeat) start(e.timeStamp);
       },
       onKeyUp: (e) => {
         if (key(e)) now.current?.left(e.timeStamp);

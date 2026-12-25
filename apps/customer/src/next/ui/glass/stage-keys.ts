@@ -33,7 +33,7 @@ export function useStageKeys(on: boolean, back: () => void): void {
   useEffect(() => {
     if (!on) return;
     const f = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && !e.defaultPrevented) {
+      if (e.key === 'Escape' && !e.isComposing && !e.repeat && !e.defaultPrevented) {
         e.preventDefault();
         if (!onItsWay()) b.current();
       }
