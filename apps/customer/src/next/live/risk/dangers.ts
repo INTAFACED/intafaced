@@ -142,7 +142,7 @@ const sized = (size: string): string => num(dec(size) ?? ZERO);
 /** A stop that fired and still has a part to go: whole, for a list, and for what stays when the page closes. */
 function firedSays(name: string, side: VenuePosition['side'], { trigger, done, left }: Fired): Record<'whole' | 'short' | 'stays', string> {
   const [did, goes, does] = firedWay(side);
-  const part = (dec(done) ?? ZERO) > ZERO ? `${sized(done)} is ${did}, and ` : '';
+  const part = done !== null && (dec(done) ?? ZERO) > ZERO ? `${sized(done)} is ${did}, and ` : '';
   return {
     whole: `Your ${name} stop${trigger === null ? '' : ` at ${sized(trigger)}`} fired. ${part}${sized(left)} is still ${goes}, at no guaranteed price`,
     // Home's list has room for some 40 letters beside its button
