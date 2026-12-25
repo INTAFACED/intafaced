@@ -76,6 +76,7 @@ const carried = (all: readonly Position[]): Dec | null =>
   all.reduce<Dec | null>((n, p) => (p.carry ? add(n ?? '0', p.carry.amount) : n), null);
 // A remembered trigger may still be drawn with its time. It cannot promise what a sale would make now.
 const coinAhead = (x: Owned): Dec | null => {
+  if (x.stop?.ahead == null && x.stop?.result == null) return null;
   const sale = coinAtStops(x);
   return sale?.fees ? sale.change : null;
 };
