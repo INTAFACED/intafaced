@@ -29,7 +29,8 @@ import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAske
 import { GoIs } from '../glass/read-told.tsx';
 import { formsOf } from '../glass/stage-ask.ts';
 import { Track } from '../glass/parts.tsx';
-import { DraftSum, MoneySum, WhatSum, whatIf } from '../glass/sums.tsx';
+import { useAskedMove } from '../glass/if-asked.ts';
+import { DraftSum, MoneySum, WhatSum } from '../glass/sums.tsx';
 import { turn } from '../glass/tuner-state.ts';
 import { useWould } from '../glass/would.ts';
 import { PRESSES } from './home.tsx';
@@ -218,10 +219,14 @@ export function Dock({
     on = typed.rows[at];
   // ---- a sentence that was understood: one answer, and the page behind it stands as it would afterwards
   const time = useAskedTime(plug, typed.open ? typed.text : ''),
-    told = useKept([typed.open, typed.text, typed.rows, time], () =>
+    words = useKept([typed.open, typed.text, typed.rows, time], () =>
       exact >= 0 || !typed.open ? null : asked(plug, typed.text, understood(typed.rows)),
-    );
-  const move = typed.open && !told ? whatIf(typed.text) : null,
+    ),
+    home = room === 'home' && !under && !covered,
+    asks = useAskedMove(times.line.shows ?? plug, typed.open ? typed.text : ''),
+    /** What one price does is shown on Home itself. Anywhere else it is told in words. */ shows = home && !!asks?.only,
+    told = shows ? null : words;
+  const move = !told && (shows || !asks?.only) ? asks : null,
     lead = useKept([on, said, told, move], () => (on && said && !told && move === null ? cmd.lead(on) : null)),
     page = lead && (lead.k === 'sure' || lead.k === 'suremoney' || lead.k === 'suresell') ? lead : null;
   /** The margin of a trade, and a coin bought or sold in words the line alone can't make an order of ("sell all my sol at 70"): the form opens with what was said in it. */
@@ -230,7 +235,6 @@ export function Dock({
       ? (formsOf(plug, typed.text).find((f) => f.deed === 'margin' || fills(f.page)) ?? null)
       : null,
   );
-  const home = room === 'home' && !under && !covered;
   const stays = usePriceCommand(times.line, move, home, () => leave());
   // Home shows the answer in its total and its line, so it comes back to them, and goes back to where it was.
   const answers = !!page || move !== null;
@@ -341,7 +345,7 @@ export function Dock({
                   press={() => take(on)}
                   foot="Nothing happens to your money. This is only a look."
                 >
-                  {home || under || covered ? null : <WhatSum move={move} />}
+                  {home || under || covered ? null : <WhatSum move={move.move} />}
                 </Answer>
               ) : page && on ? (
                 <Answer

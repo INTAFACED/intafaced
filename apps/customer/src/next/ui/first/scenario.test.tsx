@@ -99,7 +99,7 @@ it('ends a held question before review and closes an unpinned question with one 
     root = createRoot(box);
   let closed = 0;
   function Command({ move, home }: { move: number | null; home: boolean }) {
-    const stays = usePriceCommand(line, move, home, () => {
+    const stays = usePriceCommand(line, move === null ? null : { move }, home, () => {
       closed += 1;
     });
     return (

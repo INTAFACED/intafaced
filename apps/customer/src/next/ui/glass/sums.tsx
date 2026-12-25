@@ -249,7 +249,7 @@ export const ownAt = (own: If['own'], e: 'stop' | 'target'): string[] => own.fla
 /** "what if everything falls 10%": the big line goes there by itself. Null for any other sentence, and beyond what it can show. */
 export function whatIf(text: string): number | null {
   const m =
-    /^\s*(?:what if|if)\s+(?:everything|all(?: prices)?|every price|the market|prices)\s+(?:(falls?|drops?|sinks?|crash(?:es)?|goes down|down|loses?)|(?:rises?|climbs?|goes up|up|gains?|moves?))?\s*(?:by\s+)?([+-]?\d+(?:\.\d+)?)\s*%?\s*$/i.exec(
+    /^\s*(?:what if|if)\s+(?:everything|all(?: prices)?|every price|the market|prices)\s+(?:(falls?|drops?|sinks?|crash(?:es)?|goes down|down|loses?)|(?:rises?|climbs?|goes up|up|gains?|moves?))?\s*(?:by\s+)?([+-]?\d+(?:\.\d+)?)\s*%?\s*\??\s*$/i.exec(
       text,
     );
   if (!m) return null;

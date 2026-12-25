@@ -55,6 +55,7 @@ import {
 import { unreadHere } from '../columns/can.ts';
 import { SOME } from '../columns/state.tsx';
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from './asked.tsx';
+import { useAskedMove } from './if-asked.ts';
 import { GoIs } from './read-told.tsx';
 import { Dot, Track } from './parts.tsx';
 import { Pane, useLens } from './pool.tsx';
@@ -683,7 +684,9 @@ export function Palette({
   // A sentence that was understood needs no list: the panel becomes one strip, and the room under it shows what the sentence would do.
   const answer = s.open && !blank && !!on?.sum && !on.off,
     others = answer ? entries.filter((e, i) => i !== at && e.row?.thing.is === 'line' && !e.off).slice(0, 3) : [],
-    move = answer ? whatIf(s.text) : null,
+    asks = useAskedMove(times?.line.shows ?? plug, answer ? s.text : ''),
+    // Away from Home one price's answer stays in words, in the card.
+    move = home || !asks?.only ? asks : null,
     lists = s.open && !answer && entries.length > 0;
   const stays = usePriceCommand(times?.line, move, home, () => shut());
   // On Home the answer to "what if everything falls 10%" stands in the picture itself, so the card ends where that side of it begins. Counted from

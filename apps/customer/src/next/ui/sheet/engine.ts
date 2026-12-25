@@ -572,7 +572,7 @@ export class Engine {
       }
     }
     const m = this.line.moment,
-      i = m.is === 'if' && countedOf(this.plug) === 'all' ? ifAll(this.plug, this.now, m.move) : null,
+      i = m.is === 'if' && countedOf(this.plug) === 'all' ? ifAll(this.plug, this.now, m.move, m.only) : null,
       then = this.time();
     this.fit(then.from);
     for (const d of this.rows.values()) {

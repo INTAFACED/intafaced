@@ -1,16 +1,18 @@
 /** A question from the command line has one answer across the whole of Home. A chart scrub keeps its own pointer. */
 import { createContext, useContext, type ReactNode, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
-import { add, mul, sub } from '../../base/dec.ts';
+import { add, isZero, mul, round, sub } from '../../base/dec.ts';
 import { centsOf, splitCents } from './parts.ts';
+import type { Asset } from '../../plug/markets.ts';
 import type { Dec, Plug, Time } from '../../plug.ts';
+import { inCents } from '../../base/total.ts';
 import { cash, tone, useKnown, seenOf, when } from '../columns/kit.tsx';
-import type { Line } from '../sheet/moment.ts';
+import type { Ask, Line } from '../sheet/moment.ts';
 import { countedOf, projectAll, readNow } from '../sheet/rows.ts';
 import './scenario.css';
 
 const idle = () => () => {};
 const LATE_MS = 60_000;
-export function useQuestion(line: Line | undefined) {
+export function useQuestion(line: Line | undefined): Ask | null {
   // On phone the hidden room is kept in Activity. Its layout effects still clean up.
   useLayoutEffect(
     () => () => {
@@ -18,11 +20,13 @@ export function useQuestion(line: Line | undefined) {
     },
     [line],
   );
-  return useSyncExternalStore(line?.watch ?? idle, () => (line?.moment.is === 'if' && line.moment.typed ? line.moment.move : null));
+  return useSyncExternalStore(line?.watch ?? idle, () => (line?.moment.is === 'if' && line.moment.typed ? line.moment : null));
 }
 
 /** The same lifetime on both devices. Back also dismisses a question still being typed. */
-export function usePriceCommand(line: Line | undefined, move: number | null, allowed: boolean, close: () => void) {
+export function usePriceCommand(line: Line | undefined, ask: Ask | null, allowed: boolean, close: () => void) {
+  const move = ask?.move ?? null,
+    only = ask?.only;
   const stays = useRef(false);
   const cancel = useRef(close);
   cancel.current = close;
@@ -33,7 +37,7 @@ export function usePriceCommand(line: Line | undefined, move: number | null, all
       return;
     }
     if (move === null) return;
-    line.put({ is: 'if', move, typed: true }, true);
+    line.put({ is: 'if', move, typed: true, ...(only ? { only } : {}) }, true);
     const off = line.watch(() => {
       if (line.moment.is === 'now') cancel.current();
     });
@@ -42,19 +46,25 @@ export function usePriceCommand(line: Line | undefined, move: number | null, all
       if (!stays.current) line.now();
       stays.current = false;
     };
-  }, [move, line, allowed]);
+  }, [move, only, line, allowed]);
   return stays;
 }
 
-export function question(move: number) {
-  return 'If every price ' + (move < 0 ? 'falls ' : 'rises ') + Number(Math.abs(move * 100).toFixed(10)) + '%';
+export const nameOf = (a: Pick<Asset, 'name' | 'symbol'>) => a.name ?? a.symbol;
+export function question({ move, only }: Ask) {
+  return (
+    'If ' + (only ? nameOf(only) : 'every price') + ' ' + (move < 0 ? 'falls ' : 'rises ') + Number(Math.abs(move * 100).toFixed(10)) + '%'
+  );
 }
 
+/** An amount as it stands on the page. */
+const shown = (amount: Dec) => round(amount, 2, 'half-up');
 /**
  * One reading for the existing chart, positions and holdings. The chart alone needs pixel coordinates. While the newest answers are away it is
  * worked out from the last ones, and `at` says from when the oldest of them is. Without one of them there is no answer: half a sum is a wrong one.
+ * With `only` one price moves, and every line of anything else keeps the figures it has now.
  */
-function forecast(plug: Plug, move: number) {
+function forecast(plug: Plug, { move, only }: Ask) {
   const n = readNow(plug);
   const account = seenOf(plug).account.read();
   const parts = [account, ...[plug.orders, plug.positions, plug.holdings, seenOf(plug).holdings].map((s) => s.read())];
@@ -67,20 +77,32 @@ function forecast(plug: Plug, move: number) {
   if (!there) return null;
   const late = parts.flatMap((s) => (s.is === 'old' ? [s.at] : []));
   const at: Time | null = late.length ? Math.min(...late) : null;
-  const answer = projectAll(plug, n, move);
+  const answer = projectAll(plug, n, move, only);
   if (answer.trades == null || answer.change == null) return null;
   const cents = splitCents(answer.trades, answer.coins);
-  const total = add(account.value.everything!, answer.change);
+  // What moves is one price, so everybody can check it: what stood here, and the change beside it, make the new figure to the cent.
+  const total = only ? add(shown(account.value.everything!), cents.change) : add(account.value.everything!, answer.change);
   const profits = answer.ends.map((e) => e.profit);
-  const rounded = centsOf(profits);
-  const deltas = answer.ends.map((e) => sub(e.profit, n.positions.get(e.market)?.profit ?? '0'));
+  const had = answer.ends.map((e) => n.positions.get(e.market)?.profit ?? '0');
+  const deltas = answer.ends.map((e, i) => sub(e.profit, had[i]!));
+  // One that never moved takes no cent of what the others make.
+  const moved = deltas.flatMap((d, i) => (only && isZero(d) ? [] : [i]));
   // Never assign a fee or a liquidation penalty to a trade unless the venue did.
-  const changes = centsOf(deltas, add(...deltas) === answer.trades ? cents.trades : undefined);
-  const ends = new Map(answer.ends.map((e, i) => [e.market, { ...e, profit: rounded[i]!, change: changes[i]! }]));
+  const shares = centsOf(
+    moved.map((i) => deltas[i]!),
+    add(...deltas) === answer.trades ? cents.trades : undefined,
+  );
+  const changes = deltas.map((_, i) => shares[moved.indexOf(i)] ?? '0');
+  const rounded = only ? changes.map((c, i) => add(shown(had[i]!), c)) : centsOf(profits);
+  const ends = new Map<string, Pick<(typeof answer.ends)[number], 'ends' | 'price'> & { profit: Dec; change: Dec }>(
+    answer.ends.map((e, i) => [e.market, { ...e, profit: rounded[i]!, change: changes[i]! }]),
+  );
+  for (const p of n.positions.values())
+    if (!ends.has(p.market)) ends.set(p.market, { profit: p.profit, change: '0', price: p.mark, ends: null });
   const coins = new Map<string, { amount: Dec; price: Dec | null; value: Dec; change: Dec }>();
-  const factor = move.toFixed(12);
   for (const c of n.lying) {
     if (c.asset === 'USDC' || c.value === null) continue;
+    const factor = !only || c.asset === only.symbol ? move.toFixed(12) : '0';
     const fill = c.market ? answer.own.find((x) => x.market === c.market) : undefined;
     const old = coins.get(c.asset);
     const change = fill?.change ?? mul(c.value, factor, 'half-up');
@@ -96,9 +118,26 @@ function forecast(plug: Plug, move: number) {
     coinRows.map((c) => c.change),
     cents.coins,
   );
+  const profit = only ? add(shown(account.value.openProfit), cents.trades) : add(...profits);
+  const places = n.each.filter((h) => h.asset === 'USDC' && !h.onItsWay && h.value !== null);
+  const dollars = new Map<string, Dec>();
+  if (only) {
+    const held = n.coins.get(only.symbol)?.cents ?? '0';
+    const [fill] = answer.own;
+    // What was sold on the way becomes dollars. When nothing is left of the coin, those are all of it.
+    const got = !fill ? '0' : isZero(fill.left) ? add(held, cents.coins) : shown(fill.cash);
+    for (const [asset, coin] of coins)
+      Object.assign(
+        coin,
+        asset === only.symbol
+          ? { change: cents.coins, value: sub(add(held, cents.coins), got) }
+          : { change: '0', value: n.coins.get(asset)?.cents ?? coin.value },
+      );
+    for (const h of places) dollars.set(h.where, h.where === 'trading' ? add(inCents(h)!, cents.trades, got) : inCents(h)!);
+    return { at, parts: cents, answer, total, ends, profit, coins, dollars };
+  }
   // Apply the same rule to what remains in the account. A sale moves value from a coin to trading dollars.
   const proceeds = add(answer.trades, ...answer.own.map((c) => c.cash));
-  const places = n.each.filter((h) => h.asset === 'USDC' && !h.onItsWay && h.value !== null);
   const values = centsOf([
     ...coinRows.map((c) => c.value),
     ...places.map((h) => (h.where === 'trading' ? add(h.value!, proceeds) : h.value!)),
@@ -107,15 +146,15 @@ function forecast(plug: Plug, move: number) {
     coin.change = roundedCoins[i]!;
     coin.value = values[i]!;
   });
-  const dollars = new Map<string, Dec>(places.map((h, i) => [h.where, values[coinRows.length + i]!]));
-  return { at, parts: cents, answer, total, ends, profit: add(...profits), coins, dollars };
+  places.forEach((h, i) => dollars.set(h.where, values[coinRows.length + i]!));
+  return { at, parts: cents, answer, total, ends, profit, coins, dollars };
 }
-type View = { move: number; back(): void; result: ReturnType<typeof forecast> };
+type View = Ask & { back(): void; result: ReturnType<typeof forecast> };
 const Projection = createContext<View | null>(null);
 export const useScenario = () => useContext(Projection);
 
-export function Scenario({ plug, move, back, children }: { plug: Plug; move: number | null; back(): void; children: ReactNode }) {
-  const source = move === null ? undefined : plug;
+export function Scenario({ plug, ask, back, children }: { plug: Plug; ask: Ask | null; back(): void; children: ReactNode }) {
+  const source = ask === null ? undefined : plug;
   useKnown(source?.account);
   useKnown(source?.seen?.account);
   useKnown(source?.positions);
@@ -124,7 +163,7 @@ export function Scenario({ plug, move, back, children }: { plug: Plug; move: num
   useKnown(source?.orders);
   useKnown(source?.owned);
   useKnown(source?.money?.gaps);
-  const value = move === null ? null : { move, back, result: forecast(plug, move) };
+  const value = ask === null ? null : { move: ask.move, ...(ask.only ? { only: ask.only } : {}), back, result: forecast(plug, ask) };
   return <Projection.Provider value={value}>{children}</Projection.Provider>;
 }
 
@@ -136,7 +175,7 @@ export function PriceNotice() {
   if (!s) return null;
   return (
     <div className="price-notice">
-      <span role="status">{question(s.move)}</span>
+      <span role="status">{question(s)}</span>
       <button type="button" onClick={s.back}>
         Back to now
       </button>

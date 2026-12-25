@@ -160,7 +160,7 @@ function Comparison({
   rows,
   percent,
   chosen,
-  lead,
+  lead: worst,
   select,
 }: Repairs & {
   updating?: boolean;
@@ -177,7 +177,11 @@ function Comparison({
   const forecast = scenario?.result;
   const target = (id: string) => forecast?.ends.get(id);
   const limited = rows.some((r) => r.unsure);
-  const shown = scenario ? rows.map((row) => ({ ...row, change: target(row.trade.market)?.change ?? null })) : rows;
+  const asked = (row: Rows[number]) => scenario?.only?.markets.includes(row.trade.market) === true;
+  const all = scenario ? rows.map((row) => ({ ...row, change: target(row.trade.market)?.change ?? null })) : rows;
+  // Asked about one price, its trade stands first: the others keep their order and their figures below it.
+  const shown = scenario?.only ? [...all.filter(asked), ...all.filter((row) => !asked(row))] : all;
+  const lead = scenario?.only ? rows.find(asked) : worst;
   const list = useRiskRows(inTrades ? '' : shown.map((row) => row.trade.market).join('|'));
   const repairFor = (market: string) => {
     const repair = repairs.get(market);
