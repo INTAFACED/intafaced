@@ -1181,6 +1181,43 @@
     white-space: nowrap;
   }
 }
+/* A low window, such as a laptop's at 150 %: the amount, the stop and the button stand together without scrolling. */
+@media (max-height: 660px) {
+  .glass .s-page > .form {
+    gap: 8px;
+  }
+  /* What stands under the amount goes beside its name, and to a line of its own where both don't fit. */
+  .glass .s-page > .form:has(> .ends) > .big {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 12px;
+    padding-block: 7px;
+    & label {
+      display: contents;
+    }
+    & label > span:first-child {
+      flex: 1 0 auto;
+    }
+    & .big-under {
+      order: 1;
+    }
+    & .big-row {
+      order: 2;
+      flex: 0 0 100%;
+    }
+  }
+  .glass .s-page > .form > .ends {
+    & .end {
+      padding-block: 7px;
+    }
+    & strong {
+      line-height: 22px;
+    }
+    & .picks {
+      margin-top: 4px;
+    }
+  }
+}
 .glass .f-if {
   border-radius: var(--r);
   background: rgba(var(--t3), 0.04);
