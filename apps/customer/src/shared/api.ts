@@ -44,6 +44,8 @@ export type SecondStep = z.infer<typeof secondStepSchema>;
 export type P2pLimit = z.infer<typeof p2pLimitSchema>;
 export type RequestOptions = {
   signal?: AbortSignal;
+  /** Allow a slower public history lookup to finish without changing other requests. */
+  timeoutMs?: number;
   bearer?: string;
   keepSessionFor?: readonly string[];
   keepalive?: boolean;
@@ -166,7 +168,10 @@ export function createApiClient(
     const cancel = () => controller.abort(requestOptions.signal?.reason);
     if (requestOptions.signal?.aborted) cancel();
     else requestOptions.signal?.addEventListener('abort', cancel, { once: true });
-    const timeout = setTimeout(() => controller.abort(new Error('Request timed out')), options.timeoutMs ?? 15_000);
+    const timeout = setTimeout(
+      () => controller.abort(new Error('Request timed out')),
+      requestOptions.timeoutMs ?? options.timeoutMs ?? 15_000,
+    );
     try {
       const kept =
         method === 'GET'

@@ -856,7 +856,7 @@
 }
 .rp-phone-pos-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr));
   gap: 6px;
 }
 .rp-phone-pos-grid span {
@@ -1021,7 +1021,13 @@
   grid-template-columns: 1fr;
 }
 .rp-phone .rp-summary-strip {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 138px), 1fr));
+  overflow-x: auto;
+}
+.rp-phone .rp-summary-strip strong,
+.rp-phone .rp-summary-strip small,
+.rp-phone-pos-grid b {
+  white-space: nowrap;
 }
 .rp-phone .rp-hero-diff {
   font-size: 22px;
@@ -1029,23 +1035,60 @@
 .rp-phone .rp-col-wide {
   display: none;
 }
-.rp-phone .rp-td-sub {
-  display: table-row;
+.rp-phone .rp-table,
+.rp-phone .rp-table tbody,
+.rp-phone .rp-table tfoot {
+  display: block;
 }
-.rp-phone .rp-table th,
+.rp-phone .rp-table thead {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.rp-phone .rp-table tr {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(max-content, 1fr));
+  gap: 4px 12px;
+}
+.rp-phone .rp-table tr:not(.rp-td-sub) {
+  border-top: 1px solid var(--rp-line);
+  padding-block: 10px 4px;
+}
 .rp-phone .rp-table td {
-  padding: 8px 6px;
+  border: 0;
+  padding: 0;
+  font-size: 13px;
+}
+.rp-phone .rp-td-sub td {
+  grid-column: 1 / -1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding-block: 0 10px;
   font-size: 12px;
 }
-
-.rp-phone .rp-td-sub td {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  padding-block-start: 0;
-}
 .rp-phone .rp-table .num {
-  white-space: normal;
-  overflow-wrap: anywhere;
+  text-align: left;
+  white-space: nowrap;
+}
+.rp-phone .rp-table .num:last-child {
+  grid-row: 1;
+  grid-column: 2;
+  font-weight: 650;
+}
+.rp-phone .rp-table .num:nth-last-child(-n + 2) {
+  text-align: right;
+}
+.rp-phone .rp-table .num:nth-last-child(3)::before,
+.rp-phone .rp-table .num:nth-last-child(2)::before {
+  margin-inline-end: 5px;
+  color: var(--rp-soft);
+  font-size: 11px;
+  content: 'A';
+}
+.rp-phone .rp-table .num:nth-last-child(2)::before {
+  content: 'B';
 }
 .rp-phone .rp-m-review {
   scroll-margin-block: 12px;

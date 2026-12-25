@@ -68,6 +68,10 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
   const inputRef = useRef<HTMLInputElement>(null);
   const selectedByVisitor = useRef(false);
   const sending = useRef(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (root.current) root.current.scrollTop = 0;
+  }, [result, scenario]);
 
   const loadScenario = useCallback(
     async (scenarioId: string) => {
@@ -197,6 +201,8 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
       setError('');
       selectedByVisitor.current = true;
       setLoading(false);
+      setScenario(null);
+      setResult(null);
       setLookingUp(true);
       const res = await replay.fromAddress({ address: trimmed });
       setLookingUp(false);
@@ -220,6 +226,8 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
     if (!replay || lookingUp || sending.current || books.length === 0) return;
     selectedByVisitor.current = true;
     setLoading(false);
+    setScenario(null);
+    setResult(null);
     setAddrWarn('');
     setError('');
     setLookingUp(true);
@@ -286,7 +294,7 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
   );
 
   return (
-    <div className={`rp-root ${small ? 'rp-phone' : 'rp-mac'}`}>
+    <div ref={root} className={`rp-root ${small ? 'rp-phone' : 'rp-mac'}`}>
       {/* Top bar: Home back, title, public 0x address paste, active trader & starter scenario switcher */}
       <header className="rp-topbar">
         <div className="rp-brand-row">
@@ -312,7 +320,7 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
             className="rp-addr-input"
             aria-label="Paste any public Hyperliquid 0x address"
             placeholder="Paste public 0x address…"
-            disabled={lookingUp || running}
+            disabled={lookingUp || running || summaries.length === 0}
             autoCorrect="off"
             autoComplete="off"
             autoCapitalize="none"
@@ -331,7 +339,7 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
               else setAddrWarn('');
             }}
           />
-          <button type="submit" className="rp-btn rp-btn-accent" disabled={lookingUp || running}>
+          <button type="submit" className="rp-btn rp-btn-accent" disabled={lookingUp || running || summaries.length === 0}>
             {lookingUp ? 'Finding worst 10m…' : 'Load trader'}
           </button>
         </form>
@@ -348,7 +356,7 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
               {s.title}
             </button>
           ))}
-          {books.length > 0 ? (
+          {books.length > 0 && summaries.length > 0 ? (
             <button
               type="button"
               className={`rp-pill ${scenario?.source === 'borrowed' ? 'on' : ''}`}
@@ -358,7 +366,7 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
               Active trader
             </button>
           ) : null}
-          {copiedAddress ? (
+          {copiedAddress && summaries.length > 0 ? (
             <button
               type="button"
               className={`rp-pill ${scenario?.address?.toLowerCase() === copiedAddress.toLowerCase() ? 'on' : ''}`}
@@ -410,6 +418,9 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
               <span className="rp-hidden-badge">Next 10 minutes hidden</span>
               <strong className="rp-brief-title">{scenario.title}</strong>
               <span className="rp-dim">{scenario.subtitle}</span>
+              {scenario.source !== 'recorded' && (
+                <span className="rp-dim">Entry, open P&amp;L, leverage and liquidation are estimates.</span>
+              )}
             </div>
 
             <div className="rp-brief-stats">
@@ -444,7 +455,8 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
 
             <div className="rp-brief-actions">
               <span className="rp-hint">
-                Change one decision. Race it against holding for ten minutes in ten seconds. Fills assume unlimited depth.
+                Change one decision. Race it against holding for ten minutes in ten seconds. Simulated spread, unlimited depth and assumed
+                high/low order.
               </span>
               <div className="rp-brief-btns">
                 {scenario.gaps.length > 0 ? (
@@ -500,6 +512,9 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
             </div>
             <div className="rp-brief-stats">
               <span className="rp-dim">{scenario.subtitle}</span>
+              {scenario.source !== 'recorded' && (
+                <span className="rp-dim">Entry, open P&amp;L, leverage and liquidation are estimates.</span>
+              )}
               <span className="rp-eq-chip">
                 {scenario.source === 'recorded' ? 'Scenario equity' : 'Estimated equity'} <b>{usd(scenario.startEquity)}</b> · Simulated
                 free <b>{usd(scenario.free)}</b>

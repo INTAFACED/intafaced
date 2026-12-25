@@ -87,6 +87,24 @@ const SAMPLE: ReplayScenarioPublic = {
 };
 
 describe('createReplayPlug', () => {
+  // Catches: using rounded entry in a what-if or the opening mark for a short's closing fee.
+  it('preserves open profit at the mark and quotes the ask for a short close', () => {
+    const position = SAMPLE.positions[0];
+    const market = SAMPLE.markets[0];
+    if (!position || !market) throw new Error('Missing BTC position');
+    const plug = createReplayPlug({
+      scenario: {
+        ...SAMPLE,
+        positions: [{ ...position, side: 'short', size: '10', entryPrice: '49000', unrealisedPnl: '-1989.962', liquidationPrice: null }],
+        markets: [{ ...market, ask: '49200' }],
+      },
+      onDecision: async () => ({ ok: true }),
+    });
+    expect(plug.whatIf({ 'BTC-PERP': '49199' }).positions[0]?.profit).toBe('-1989.962');
+    expect(plug.whatIf({ 'BTC-PERP': '49200' }).positions[0]?.profit).toBe('-1999.962');
+    expect(plug.preview({ do: 'close all' }).fee).toBe('221.4');
+  });
+
   // Catches: future candles leaking onto the desk chart before the user runs, or send failing to isolate decisions.
   it('hides candles at or after startMs and intercepts confirmed desk decisions cleanly', async () => {
     const received: ReplayDecision[] = [];

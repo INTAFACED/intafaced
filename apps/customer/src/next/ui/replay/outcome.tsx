@@ -210,6 +210,13 @@ export function OutcomeView({
   }, [result, scenario.primaryMarket]);
 
   const groupedActual = useMemo(() => groupActualFills(result.actualEvents), [result.actualEvents]);
+  const publicFills = useMemo(() => {
+    if (!result.actualEvents.length || result.actualEvents.some((e) => e.fee === null)) return null;
+    // A public opening fill realizes nothing. A reduction includes its profit since entry.
+    const gross = result.actualEvents.reduce((sum, e) => (e.realisedPnl === null ? sum : add(sum, e.realisedPnl)), '0');
+    const fees = result.actualEvents.reduce((sum, e) => add(sum, e.fee ?? '0'), '0');
+    return { gross, fees, net: sub(gross, fees) };
+  }, [result.actualEvents]);
 
   useEffect(() => {
     if (!playing) return;
@@ -302,7 +309,7 @@ export function OutcomeView({
             </span>
           </div>
           <div className="rp-hero-diff-row">
-            <span className="rp-hero-label">{finished ? 'Final difference' : `B minus A · Minute ${minuteNum} of 10`}</span>
+            <span className="rp-hero-label">{finished ? 'Final difference · B minus A' : `B minus A · Minute ${minuteNum} of 10`}</span>
             <strong className="rp-hero-diff" style={{ color: diffColor }}>
               {signedUsd(finished ? difference : liveDiff)}
             </strong>
@@ -421,7 +428,7 @@ export function OutcomeView({
             <div>
               <h2>Where every dollar of the difference came from</h2>
               <p className="rp-dim">
-                Both versions started at {usd(result.startEquity)} and stepped through the exact same {utcClock(result.startMs)}–
+                Both versions started at {usd(result.startEquity)} and stepped through the same {utcClock(result.startMs)}–
                 {utcClock(result.endMs)} UTC market. Neither touched your account.
               </p>
             </div>
@@ -446,12 +453,12 @@ export function OutcomeView({
               <strong>{usd(result.startEquity)}</strong>
             </div>
             <div>
-              <span className="rp-k">{result.baseline.label}</span>
+              <span className="rp-k">A · {result.baseline.label}</span>
               <strong>{usd(result.baseline.endEquity)}</strong>
               <small className={deltaTone(totalA)}>{signedUsd(totalA)}</small>
             </div>
             <div>
-              <span className="rp-k">{result.changed.label}</span>
+              <span className="rp-k">B · {result.changed.label}</span>
               <strong>{usd(result.changed.endEquity)}</strong>
               <small className={deltaTone(totalB)}>{signedUsd(totalB)}</small>
             </div>
@@ -518,6 +525,12 @@ export function OutcomeView({
               <div className="rp-actual-head">
                 <div>
                   <h3>What actually happened on Hyperliquid during these 10 minutes</h3>
+                  {publicFills && (
+                    <p className="rp-actual-sub">
+                      Realized {signedUsd(publicFills.gross)} · Fees {usd(publicFills.fees)} · After fees {signedUsd(publicFills.net)}{' '}
+                      before funding
+                    </p>
+                  )}
                   <p className="rp-actual-sub rp-dim">
                     Realized P&amp;L on public fills is measured from the trader’s original entry. The receipt measures changes from the
                     start of these ten minutes.
