@@ -171,13 +171,13 @@ describe('PULL THE PLUG — browser send-action interruption fuzzing (project-st
         });
 
         const releases: string[] = [];
-        const venue = {
-          prepare: (body: unknown) => transport.rest('/venue/prepare', preparedAnswerSchema, { method: 'POST', body }),
-          submit: (actionKey: string, signature: unknown) =>
+        const venue: Acting['venue'] = {
+          prepare: (body) => transport.rest('/venue/prepare', preparedAnswerSchema, { method: 'POST', body }),
+          submit: (actionKey, signature) =>
             transport.rest('/venue/submit', submitAnswerSchema, { method: 'POST', body: { actionKey, signature } }),
           release: vi.fn(async (actionKey: string) => {
             releases.push(actionKey);
-            return { ok: true as const, data: { released: true } };
+            return { ok: true as const, data: { state: 'free' as const } };
           }),
         };
 
@@ -191,7 +191,7 @@ describe('PULL THE PLUG — browser send-action interruption fuzzing (project-st
 
         const acting: Acting = {
           owner: OWNER,
-          venue: venue as unknown as Acting['venue'],
+          venue,
           sign,
           connect: async () => {
             if (declineNextConnect) {

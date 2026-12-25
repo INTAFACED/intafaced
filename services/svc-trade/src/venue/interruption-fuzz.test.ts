@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { keccak256, toHex, type TypedDataDefinition } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
-import { add, compare, formatAmount, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { add, compare, formatAmount, parseAmount, sub, ZERO } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
   venueClientOrderId,
@@ -121,6 +121,13 @@ interface ChaosHarness {
   readonly getSpot: () => VenueSpotConditionals;
   readonly getExits: () => VenueEntryExits;
   readonly getTopUp: () => VenueAutoTopUp;
+  readonly makeReplica: () => {
+    readonly door: UserVenueDoor;
+    readonly protections: VenueProtections;
+    readonly spot: VenueSpotConditionals;
+    readonly exits: VenueEntryExits;
+    readonly topUp: VenueAutoTopUp;
+  };
   readonly oomRestart: () => void;
   readonly advance: (ms: number) => void;
   readonly nowMs: () => number;
@@ -2533,21 +2540,22 @@ describe('PULL THE PLUG — real-code PracticeVenue interruption fuzz harness (p
           amountEach: '10',
           cap: '20',
           permissionCap: '20',
-          signature: { digest: `0x${'22'.repeat(32)}`, signature: `0x${'33'.repeat(65)}`, signedBy: trader.owner },
         });
-        if (topView.agentApproval) await env.signAndSubmit(trader, topView.agentApproval);
-        // Arm while above trigger (margin ~600 > 550), then drop price so margin falls below 550 and BOTH replicas tick concurrently!
+        expect(topView.setting?.on).toBe(true);
+        const btcPosBefore = (await env.getPractice().positions(trader.account)).value.find((p) => p.symbol === 'BTC-PERP')!;
+        // Arm while above trigger (margin ~600 > 550), then drop price so margin + uPnL falls below 550 and BOTH replicas tick concurrently!
         env.advance(1_000);
         await Promise.all([env.getTopUp().tick(), replica2.topUp.tick()]);
         env.advance(2_000);
         env.setBook('BTC', '58000', '58010', { mark: '58005' });
         await Promise.all([env.getTopUp().tick(), replica2.topUp.tick()]);
         await Promise.all([env.getTopUp().tick(), replica2.topUp.tick()]);
-        const btcPos = (await env.getPractice().positions(trader.account)).value.find((p) => p.symbol === 'BTC-PERP');
-        const adds = await env.topUpStore.adds(topView.setting.id);
-        const totalAdded = adds.reduce((sum, x) => add(sum, x.amount), ZERO);
+        const btcPos = (await env.getPractice().positions(trader.account)).value.find((p) => p.symbol === 'BTC-PERP')!;
+        const btcAdds = env.topUpStore.rows.filter((x) => x.symbol === 'BTC-PERP');
+        const totalAdded = btcAdds.reduce((sum, x) => add(sum, x.amount), ZERO);
+        expect(compare(totalAdded, ZERO) > 0, `seed=${s} 2-replica top-up never fired`).toBe(true);
         expect(compare(totalAdded, a('20')) <= 0, `seed=${s} 2-replica top-up exceeded cap: ${formatAmount(totalAdded)}`).toBe(true);
-        expect(btcPos).toBeDefined();
+        expect(btcPos.margin, `seed=${s} 2-replica top-up margin mismatch`).toBe(add(btcPosBefore.margin, totalAdded));
 
         // --- E. Concurrent 2-replica overlapping ticks on VenueEntryExits (partial fill -> full fill -> takeBackParts) ---
         const eeBase = `order:${trader.owner}:eth-perp:r7-ee:${s}`;

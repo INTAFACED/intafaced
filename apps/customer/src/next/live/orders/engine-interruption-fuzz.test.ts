@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { compare, dec, ZERO } from '../../../data/decimal';
-import type { Draft, Outcome, Reviewed } from '../../plug';
+import type { Draft, Outcome } from '../../plug';
 import { exchange, OWNER } from './exchange.testkit';
 
 const T0 = Date.parse('2026-12-25T10:19:00.000Z');
