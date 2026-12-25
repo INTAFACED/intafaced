@@ -49,6 +49,7 @@ import { Hero } from './hero.tsx';
 import { Today, useVisits } from '../columns/today.tsx';
 import { Title, Track } from './parts.tsx';
 import { Pane } from './pool.tsx';
+import { Below } from './below.tsx';
 import { notYet } from './reach.ts';
 import { told, useSince } from './since.ts';
 import { Small, SmallOf } from './small.tsx';
@@ -273,6 +274,7 @@ function GlassBody({
               ))}
               {!reading ? <Coming1 /> : null}
             </div>
+            <Below rows={trades.map((p) => p.market)} />
             {!reading ? <AllEnds close={(draft) => open('', { k: 'sure', draft })} /> : null}
             <Holds name="trades" waits={false} />
           </Pane>
