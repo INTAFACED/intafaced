@@ -275,3 +275,108 @@ describe('one balance for coins and futures', () => {
     expect([changes.length, kept.mode]).toEqual([1, 'standard']);
   });
 });
+
+describe('sharing venue status and pausing while hidden', () => {
+  it('reuses a shared status store without firing its own /venue/status call, and pauses 4s polling while hidden', async () => {
+    const asked: string[] = [];
+    const api: ApiClient = {
+      ...createApiClient(),
+      rest: async <T>(path: string) => {
+        asked.push(path);
+        if (path === '/venue/session')
+          return { ok: true, data: { venueId: 'TEST', owner: OWNER, current: null, elsewhere: [], asOf: '' } as T };
+        return { ok: true, data: { approved: true } as T };
+      },
+    };
+    const statusValue = {
+      enabled: true as const,
+      available: true as const,
+      chainId: 1,
+      tradesSignedBy: 'session_key' as const,
+      venue: { id: 'TEST', displayName: 'Test', proofLevel: 'simulator' as const },
+      test: true,
+      builder: null,
+    };
+    const sharedStatus = {
+      read: () => ({ data: { value: statusValue }, failure: null, at: 1 }),
+      watch: () => () => {},
+    };
+    const sign = vi.fn(async () => ({ status: 'signed' as const, signature: '0x1' as const }));
+    const watch = () => () => {};
+    const access = createAccess(
+      { userId: () => 'TEST person', api: () => api, watch, status: () => sharedStatus },
+      { address: () => OWNER, sign, watch },
+    );
+
+    vi.useFakeTimers();
+    const prevVisibility = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    let state: DocumentVisibilityState = 'hidden';
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    try {
+      const stop = access.start();
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(asked).toEqual([]);
+
+      state = 'visible';
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(asked.filter((p) => p === '/venue/status')).toEqual([]);
+      expect(asked.filter((p) => p === '/venue/session')).toHaveLength(1);
+      expect(access.status()?.venue.id).toBe('TEST');
+      stop();
+    } finally {
+      if (prevVisibility) Object.defineProperty(document, 'visibilityState', prevVisibility);
+      else delete (document as { visibilityState?: unknown }).visibilityState;
+      vi.useRealTimers();
+    }
+  });
+
+  // Catches: staying stuck on a stale 60s unavailable/failed statusRead instead of probing /venue/status directly at 4s to recover fast.
+  it('falls back to asking /venue/status directly when the shared status read failed or says unavailable', async () => {
+    const asked: string[] = [];
+    const available = {
+      enabled: true as const,
+      available: true as const,
+      chainId: 1,
+      tradesSignedBy: 'session_key' as const,
+      venue: { id: 'TEST', displayName: 'Test', proofLevel: 'simulator' as const },
+      test: true,
+      builder: null,
+    };
+    const api: ApiClient = {
+      ...createApiClient(),
+      rest: async <T>(path: string) => {
+        asked.push(path);
+        if (path === '/venue/status') return { ok: true, data: available as T };
+        if (path === '/venue/session')
+          return { ok: true, data: { venueId: 'TEST', owner: OWNER, current: null, elsewhere: [], asOf: '' } as T };
+        return { ok: true, data: { approved: true } as T };
+      },
+    };
+    type StatusSnapshot = {
+      data: { value: typeof available | { enabled: true; available: false; refusal: { code: string; detail: string } } } | null;
+      failure: { ok: false; reason: 'unreachable'; message: string } | null;
+      at: number;
+    };
+    let current: StatusSnapshot = {
+      data: { value: { enabled: true, available: false, refusal: { code: 'down', detail: 'Down.' } } },
+      failure: null,
+      at: 1,
+    };
+    const sharedStatus = { read: () => current, watch: () => () => {} };
+    const sign = vi.fn(async () => ({ status: 'signed' as const, signature: '0x1' as const }));
+    const watch = () => () => {};
+    const access = createAccess(
+      { userId: () => 'TEST person', api: () => api, watch, status: () => sharedStatus as never },
+      { address: () => OWNER, sign, watch },
+    );
+
+    await access.look();
+    expect(asked.filter((p) => p === '/venue/status')).toHaveLength(1);
+    expect(access.status()?.venue.id).toBe('TEST');
+
+    current = { data: { value: available }, failure: { ok: false, reason: 'unreachable', message: 'Network down' }, at: 1 };
+    await access.look();
+    expect(asked.filter((p) => p === '/venue/status')).toHaveLength(2);
+  });
+});

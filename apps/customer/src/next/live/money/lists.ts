@@ -2,14 +2,13 @@
 import { BANK_OWN_MOVES_LIST } from '@intafaced/contracts/bank-own-moves-procedures';
 import type { ExplorerAddressTxsPage } from '@intafaced/contracts/indexer-procedures';
 import { formatUnits } from 'viem';
-import { APP_CHAIN_ID, createExplorerApi, createVenueAccountApi, nativeCurrency, networkLabel } from '../../../features/protocol/plain';
+import { APP_CHAIN_ID, createExplorerApi, nativeCurrency, networkLabel } from '../../../features/protocol/plain';
 import type { VenueFill, VenueFundingPayment } from '../../../features/trade/venue-api';
-import type { ApiResult } from '../../../shared/api';
 import type { Time } from '../../plug';
 import * as account from '../account';
 import { answered, api, owner, read, userId, venueSays } from '../services';
 import { all, derive, has, kept, LOADING, perKey, type Answer, type Get, type Store } from '../store';
-import { movedOf, namedIn, type Apart, type Arrived, type Cost, type Departed, type Moved, type Passed } from './moved';
+import { movedOf, namedIn, type Apart, type Cost, type Departed, type Moved, type Passed } from './moved';
 import { names } from './named';
 import type { Names } from './names';
 import { credits, intoSpending, mine, spending, takenName } from './reads';
@@ -19,19 +18,10 @@ const BEGINNING = new Date(0).toISOString();
 const LONG_MS = 600_000;
 const AGAIN_MS = 15_000;
 
-/** A list the exchange doesn't keep is an empty one: nothing of that kind can have happened there. */
-const orNone = async <T>(
-  asked: Promise<ApiResult<{ value: readonly T[]; asOf: string }>>,
-): Promise<ApiResult<{ value: T[]; asOf: string }>> => {
-  const now = await asked;
-  const none = !now.ok && /not_offered/.test(`${now.code ?? ''} ${now.message}`);
-  if (none) return { ok: true, data: { value: [], asOf: new Date().toISOString() } };
-  return now.ok ? { ok: true, data: { value: [...now.data.value], asOf: now.data.asOf } } : now;
-};
 /** From the first day on. */
 const allFills = account.own<VenueFill[]>(
   (one) => `next-fills-all:${one}`,
-  (from, one, signal) => orNone(from.fills(one, BEGINNING, signal, { origins: 'true' })),
+  (from, one, signal) => account.orNone(from.fills(one, BEGINNING, signal, { origins: 'true' })),
   LONG_MS,
   AGAIN_MS,
 );
@@ -39,46 +29,18 @@ const allFills = account.own<VenueFill[]>(
 export const everyFundingKey = (one: string): string => `next-funding-all:${one}`;
 const allFunding = account.own<VenueFundingPayment[]>(
   everyFundingKey,
-  (from, one, signal) => orNone(from.fundingPayments(one, BEGINNING, signal)),
+  (from, one, signal) => account.orNone(from.fundingPayments(one, BEGINNING, signal)),
   LONG_MS,
   AGAIN_MS,
 );
 const departed = account.own<Departed[]>(
   (one) => `next-departures:${one}`,
-  (from, one, signal) => orNone(from.departures(one, signal)),
+  (from, one, signal) => account.orNone(from.departures(one, signal)),
   15_000,
 );
 const apart = account.own<Apart[]>(
   (one) => `next-own-moves:${one}`,
-  (from, one, signal) => orNone(from.ownMoves(one, signal)),
-  15_000,
-);
-const arrived = account.own<Arrived[]>(
-  (one) => `next-arrived:${one}`,
-  async (from, one, signal) => {
-    const now = await from.arrivals(one, signal);
-    if (now.ok || !/not_offered/.test(`${now.code ?? ''} ${now.message}`)) return now;
-    // an exchange without that list still says which deposits it credited
-    const landed = await orNone(createVenueAccountApi(api.read()).deposits(one, signal));
-    if (!landed.ok) return landed;
-    const value = landed.data.value.flatMap((d): Arrived[] =>
-      d.status === 'credited'
-        ? [{ arrivalId: `deposit:${d.txHash}`, kind: 'deposit', asset: d.asset, amount: d.amount, arrivedAt: d.seenAt }]
-        : [],
-    );
-    return { ok: true, data: { value, asOf: landed.data.asOf } };
-  },
-  15_000,
-);
-/** Also what the total counts as on its way (`index.ts`): read twice, one of the two knew of a move ten seconds before the other. */
-export const landings = account.own(
-  (one) => `next-landings:${one}`,
-  (_from, one, signal) => orNone(createVenueAccountApi(api.read()).deposits(one, signal)),
-  15_000,
-);
-export const left = account.own(
-  (one) => `next-left:${one}`,
-  (_from, one, signal) => orNone(createVenueAccountApi(api.read()).withdrawals(one, signal)),
+  (from, one, signal) => account.orNone(from.ownMoves(one, signal)),
   15_000,
 );
 
@@ -228,25 +190,27 @@ export const passing: Store<Answer<readonly Moved[]>> = derive((get) => {
   const none = { value: null, at: Date.now() };
   const [own, till, filled] = spending(get) === null ? [none, none, none] : [ownMoves(get), intoSpending(get), credits(get)];
   const called = names(get);
-  return all([arrived(get), landings(get), left(get), departed(get), own, till, filled], (came, coming, went, sent, bank, into, seen) =>
-    namedIn(
-      movedOf({
-        address: low(address),
-        fills: [],
-        funding: [],
-        arrivals: came,
-        landings: coming,
-        left: went,
-        departed: sent,
-        apart: [],
-        passed: [],
-        own: bank ?? [],
-        door: null,
-        till: into?.address ?? null,
-        credits: seen ?? [],
-      }),
-      called,
-    ),
+  return all(
+    [account.arrivals(get), account.deposits(get), account.withdrawals(get), departed(get), own, till, filled],
+    (came, coming, went, sent, bank, into, seen) =>
+      namedIn(
+        movedOf({
+          address: low(address),
+          fills: [],
+          funding: [],
+          arrivals: came,
+          landings: coming,
+          left: went,
+          departed: sent,
+          apart: [],
+          passed: [],
+          own: bank ?? [],
+          door: null,
+          till: into?.address ?? null,
+          credits: seen ?? [],
+        }),
+        called,
+      ),
   );
 });
 
@@ -281,7 +245,7 @@ const named = kept(({ moved, called }: { moved: readonly Moved[]; called: Names 
 
 /** The exchange's own lists, each as it was read last. */
 export const tradingReads = (get: Get): readonly Answer<unknown>[] =>
-  [allFills, allFunding, arrived, departed, apart].map((one) => one(get));
+  [allFills, allFunding, account.arrivals, departed, apart].map((one) => one(get));
 
 /** Everything that happened, from every list that answers. While one is still being read, the whole is. */
 export const listed: Store<Answer<Listed>> = derive((get) => {
@@ -301,9 +265,9 @@ export const listed: Store<Answer<Listed>> = derive((get) => {
   };
   const trading = 'at the exchange couldn’t be read';
   const [fills, paid] = [take(whole, 'trading', `Your trades ${trading}`), take(allFunding(get), 'trading', `Your funding ${trading}`)];
-  const came = take(arrived(get), 'trading', `Your deposits ${trading}`, { came: true });
-  const coming = take(landings(get), 'trading', `Deposits on their way ${trading}`, { came: true });
-  const went = take(left(get), 'trading', `Your withdrawals ${trading}`);
+  const came = take(account.arrivals(get), 'trading', `Your deposits ${trading}`, { came: true });
+  const coming = take(account.deposits(get), 'trading', `Deposits on their way ${trading}`, { came: true });
+  const went = take(account.withdrawals(get), 'trading', `Your withdrawals ${trading}`);
   const sent = take(departed(get), 'trading', `What you sent ${trading}`);
   const beside = take(apart(get), 'trading', `What you moved to and from sub-accounts and vaults ${trading}`);
   const passed = passages(get).flatMap(

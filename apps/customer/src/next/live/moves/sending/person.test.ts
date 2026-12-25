@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { add, dec, str, sub, ZERO } from '../../../../data/decimal';
+import { APP_CHAIN_ID } from '../../../../features/protocol/plain';
 import type { MoneyDraft } from '../../../plug/money';
+import type { WalletChainState } from '../../money/reads';
+import { pursesFromReads } from './index';
 import { DOLLAR, FAST, FRIEND, into, KNOWS, out, OWNER, reviewed, T0, toFriend, world, type Tab } from './sending.testkit';
 
 const MINUTE = 60_000;
@@ -386,5 +389,62 @@ describe('whatever goes wrong while somebody is paid', () => {
       const gone = w.chain.sent.reduce((sum, one) => (one.token === null || one.failed ? sum : add(sum, one.units * 10n ** 12n)), ZERO);
       expect(add(add(w.state.trading, w.state.wallet), add(away, gone))).toBe(start);
     }
+  });
+});
+
+describe('pursesGlance from shared wallet reads', () => {
+  const up = {
+    chainId: APP_CHAIN_ID,
+    deposit: { chainId: APP_CHAIN_ID, token: DOLLAR, tokenDecimals: 6, address: OWNER, asset: 'USDC' },
+  };
+  const freshRows = [
+    { symbol: 'ETH', token: null, amount: '1.5' },
+    { symbol: 'USDC', token: DOLLAR, amount: '80' },
+  ];
+  const chainOf = (over: { late?: boolean; kept?: true; unread?: string[]; rows?: typeof freshRows } = {}): WalletChainState => ({
+    chainId: APP_CHAIN_ID,
+    state: {
+      value: {
+        ok: true,
+        chainId: APP_CHAIN_ID,
+        address: OWNER,
+        block: '1',
+        asOf: new Date(T0).toISOString(),
+        rows: over.rows ?? freshRows,
+        unread: over.unread ?? [],
+        ...(over.kept ? { kept: true } : {}),
+      },
+      at: T0,
+      ...(over.late ? { late: true } : {}),
+    },
+    sure: () => true,
+    listed: null,
+  });
+
+  // Catches: stale (`late`) or retained (`kept`) balances from money/reads.ts shown as spendable in Send preview.
+  it('returns fresh balances and treats late or retained (kept) wallet reads as unknown (has: null)', () => {
+    const fresh = pursesFromReads(up, [chainOf()]);
+    expect(fresh.map(({ coin, has }) => [coin, has])).toEqual([
+      ['ETH', dec('1.5')],
+      ['USDC', dec('80')],
+    ]);
+
+    const late = pursesFromReads(up, [chainOf({ late: true })]);
+    expect(late.map(({ coin, has }) => [coin, has])).toEqual([
+      ['ETH', null],
+      ['USDC', null],
+    ]);
+
+    const retained = pursesFromReads(up, [chainOf({ kept: true })]);
+    expect(retained.map(({ coin, has }) => [coin, has])).toEqual([
+      ['ETH', null],
+      ['USDC', null],
+    ]);
+
+    const unreadUsdc = pursesFromReads(up, [chainOf({ rows: [freshRows[0]!], unread: ['USDC'] })]);
+    expect(unreadUsdc.map(({ coin, has }) => [coin, has])).toEqual([
+      ['ETH', dec('1.5')],
+      ['USDC', null],
+    ]);
   });
 });

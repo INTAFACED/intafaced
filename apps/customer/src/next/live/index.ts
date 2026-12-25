@@ -2,7 +2,6 @@
  * INTAFACED's own services behind the plug: the screens' one contract, filled with what the services answer. Each question about
  * money has one answer, worked out in one place from the services' own figures. What isn't answered says so and is never empty or zero.
  */
-import { everyAlertWay } from '../../features/notifications/screen/alert-ways';
 import { listAlerts, listAlertTriggers, readAlertQuota, type AlertList } from '../../features/notifications/screen/notify-api';
 import { browserHost, readPermission } from '../../features/notifications/screen/push-device';
 import { pageSession } from '../../features/session/page-session';
@@ -49,7 +48,7 @@ import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
 import { createRisk } from './risk';
 import { createSay, seenNow, type SayDeps } from './say';
-import { api, firstStep, madeWallet, owner, read, userId, venue, venueStatus, walletNow, type Reading } from './services';
+import { api, firstStep, madeWallet, owner, read, statusRead, userId, venue, venueStatus, walletNow, type Reading } from './services';
 import { createShared } from './shared';
 import { derive, has, LOADING, map, perKey, type Answer } from './store';
 import { records } from './records';
@@ -60,9 +59,18 @@ import { connect, connected, sign, startWallet, suggested } from './wallet';
 import { walletFirst } from './wallet-first';
 import { createInbox, createPerson } from './you';
 import { withAnswers } from './you/answers';
+import { alertWaysOf, readNotifyChannels } from './you/telling';
 
 const access = createAccess(
-  { userId: () => userId.read(), api: () => api.read(), watch: userId.watch },
+  {
+    userId: () => userId.read(),
+    api: () => api.read(),
+    watch: userId.watch,
+    status: () => {
+      const user = userId.read();
+      return user === null ? null : statusRead(user);
+    },
+  },
   { address: connected, sign, watch: walletNow.watch },
 );
 /** The exchange said that this isn't allowed yet. False while nobody knows. */
@@ -314,9 +322,9 @@ const rang = own(
   'What rang can’t be read right now.',
 );
 const quota = own('alert-quota', (signal) => readAlertQuota(api.read(), signal), SLOW_MS, 'It can’t be read right now.');
-const alertWays = own(
+const notifyChannels = own(
   'alert-ways',
-  (signal) => everyAlertWay(api.read(), signal),
+  (signal) => readNotifyChannels(api.read(), signal),
   SLOW_MS,
   'How alerts reach you can’t be read right now.',
 );
@@ -326,9 +334,9 @@ const alerts = createAlerts({
   kept: watched.now,
   rang: derive((get) => map(get(rang.now), ({ items }) => items)),
   quota: quota.now,
-  ways: alertWays.now,
+  ways: derive((get) => map(get(notifyChannels.now), alertWaysOf)),
   again(what) {
-    if (what === 'ways') return alertWays.again();
+    if (what === 'ways') return notifyChannels.again();
     watched.again();
     quota.again();
   },
