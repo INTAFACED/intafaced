@@ -242,7 +242,10 @@ function world() {
     orderByClientId: vi.fn(async (_owner: string, id: string) => {
       if (!state.settle) return lost;
       const row = [...held.values()].find((one) => idOf(one.intent.clientOrderKey) === id);
-      return as(row ? orderOf(row.intent) : null);
+      // It knows the stop and the target it took along with an order by their own names too.
+      const along = [...prepared.values()].flatMap((one) => (one.accepted && !state.stopRefused ? legsOf(one.intent).slice(1) : []));
+      const one = row?.intent ?? along.find((leg) => idOf(leg.clientOrderKey) === id);
+      return as(one ? orderOf(one) : null);
     }),
     prepare: vi.fn(async ({ intent, actionKey, reviewedAt }: { intent: Intent; actionKey: string; reviewedAt?: string }) => {
       const key = intent.actionKey ?? intent.clientOrderKey ?? actionKey;

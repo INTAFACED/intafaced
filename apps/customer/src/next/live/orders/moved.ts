@@ -59,8 +59,8 @@ function exitsMoved(was: Facts, is: Facts): string[] {
 }
 
 function leverageMoved(draft: Draft, was: Facts, is: Facts): string[] {
-  if (draft.do !== 'open' && draft.do !== 'flip') return [];
-  const uses = (f: Facts) => (draft.do === 'open' ? leverageFor(draft, f).leverage : f.leverage);
+  if (draft.do !== 'open' && draft.do !== 'flip' && draft.do !== 'ladder') return [];
+  const uses = (f: Facts) => (draft.do === 'flip' ? f.leverage : leverageFor(draft, f).leverage);
   const [before, now] = [uses(was), uses(is)];
   if (!before || !now || (before.leverageBps === now.leverageBps && before.marginMode === now.marginMode)) return [];
   const said = (one: typeof now) => `${one.leverageBps / 10_000}x ${one.marginMode}`;
