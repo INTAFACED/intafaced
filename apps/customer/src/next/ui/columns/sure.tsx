@@ -86,7 +86,7 @@ export function useReview<D, R extends { until: number; id: string }>(
   awake: boolean;
   again(): void;
 } {
-  const retired = useReviewChanged(usePlug()) && !still;
+  const retired = useReviewChanged(usePlug(), still) && !still;
   const [kept, keep] = useState<{ key: string; is: R } | null>(null),
     [no, refuse] = useState<string | null>(null),
     [away, lose] = useState(false),
