@@ -52,7 +52,7 @@ export type WalletHistoryQuery = Readonly<Record<string, string | undefined>>;
 
 export interface WalletReader {
   readonly venueId: string;
-  read<T>(read: WalletRead, owner: string, schema: ZodType<T>, arg?: string | WalletHistoryQuery): Promise<ApiResult<T>>;
+  read<T>(read: WalletRead, owner: string, schema: ZodType<T>, arg?: string | WalletHistoryQuery, fresh?: boolean): Promise<ApiResult<T>>;
   forgetOwnReads(actionType?: 'order'): void;
 }
 
@@ -83,12 +83,17 @@ export function walletReader(
   const EMPTY_TYPES: ReadonlyMap<string, VenueOrderType> = new Map();
   let labelsGen = 0;
   const keptLabels = new Map<string, { notes: LabelNotes; seen: Set<string> }>();
+  /** Last successfully fetched labels/types per owner, kept across forgetOwnReads so a subsequent svc-trade outage preserves known metadata. */
+  const knownNotes = new Map<string, LabelNotes>();
   const pendingLabels = new Map<string, Promise<ApiResult<LabelNotes>>>();
   const keptHistory = new Map<string, { at: number; venueId: string; asOf: Date; value: readonly UserVenueOrderRecord[] }>();
   const HISTORY_PAGE_CACHE_MS = 5_000;
-  const labelled = async (owner: string, orders: readonly UserVenueOrder[]): Promise<ApiResult<UserVenueOrder[]>> => {
+  const labelled = async (
+    owner: string,
+    orders: readonly UserVenueOrder[],
+  ): Promise<{ readonly orders: UserVenueOrder[]; readonly degraded: boolean }> => {
     const ids = orders.flatMap((o) => (o.venueClientOrderId ? [o.venueClientOrderId.toLowerCase()] : []));
-    if (ids.length === 0) return { ok: true, data: orders.map((o) => withOwnOrderLabel(o, EMPTY_LABELS, EMPTY_TYPES)) };
+    if (ids.length === 0) return { orders: orders.map((o) => withOwnOrderLabel(o, EMPTY_LABELS, EMPTY_TYPES)), degraded: false };
     let kept = keptLabels.get(owner);
     if (!kept || ids.some((id) => !kept!.seen.has(id))) {
       const gen = labelsGen;
@@ -99,9 +104,16 @@ export function walletReader(
         });
         pendingLabels.set(owner, inflight);
       }
-      const read = await inflight;
-      if (!read.ok) return read;
+      const read = await inflight.catch(() => null);
+      if (!read || !read.ok) {
+        const fallback = kept?.notes ?? knownNotes.get(owner);
+        return {
+          orders: orders.map((o) => withOwnOrderLabel(o, fallback?.labels ?? EMPTY_LABELS, fallback?.types ?? EMPTY_TYPES)),
+          degraded: true,
+        };
+      }
       if (labelsGen === gen) {
+        knownNotes.set(owner, read.data);
         const current = keptLabels.get(owner);
         if (current && current.notes === read.data) {
           for (const id of ids) current.seen.add(id);
@@ -115,7 +127,7 @@ export function walletReader(
       }
     }
     const notes = kept.notes;
-    return { ok: true, data: orders.map((o) => withOwnOrderLabel(o, notes.labels, notes.types)) };
+    return { orders: orders.map((o) => withOwnOrderLabel(o, notes.labels, notes.types)), degraded: false };
   };
   return {
     venueId: target.venueId,
@@ -126,7 +138,13 @@ export function walletReader(
       pendingLabels.clear();
       keptHistory.clear();
     },
-    async read<T>(read: WalletRead, owner: string, schema: ZodType<T>, arg?: string | WalletHistoryQuery): Promise<ApiResult<T>> {
+    async read<T>(
+      read: WalletRead,
+      owner: string,
+      schema: ZodType<T>,
+      arg?: string | WalletHistoryQuery,
+      fresh?: boolean,
+    ): Promise<ApiResult<T>> {
       const account: UserVenueAccount = { venueId: target.venueId, owner: owner.trim().toLowerCase(), subAccount: null };
       let value: unknown;
       try {
@@ -136,15 +154,15 @@ export function walletReader(
           if (cached && Date.now() - cached.at < HISTORY_PAGE_CACHE_MS) {
             value = historyPage(cached, query, reads.venue.displayName);
           } else {
+            const histGen = labelsGen;
             const history = await reads.orderHistory(account);
             const shown = await labelled(
               account.owner,
               history.value.map((r) => r.order),
             );
-            if (!shown.ok) return shown;
-            const records = history.value.map((r, i) => ({ ...r, order: shown.data[i]! }));
+            const records = history.value.map((r, i) => ({ ...r, order: shown.orders[i]! }));
             const enriched = { ...history, value: records };
-            keptHistory.set(account.owner, { at: Date.now(), ...enriched });
+            if (!shown.degraded && labelsGen === histGen) keptHistory.set(account.owner, { at: Date.now(), ...enriched });
             value = historyPage(enriched, query, reads.venue.displayName);
           }
         } else if (read === 'fills' || read === 'fundingPayments') {
@@ -153,7 +171,7 @@ export function walletReader(
           value = read === 'fills' ? await reads.fills(account, from) : await reads.fundingPayments(account, from);
         } else if (read === 'leverage' || read === 'openingRoom' || read === 'isolatedMargin') {
           if (typeof arg !== 'string' || arg === '') return refused('error', 'trade.venue_request_invalid', 'symbol is required', 400);
-          value = await reads[read](account, arg);
+          value = read === 'leverage' ? await reads.leverage(account, arg, { fresh: fresh === true }) : await reads[read](account, arg);
         } else if (read === 'balances') value = await reads.balances(account);
         else if (read === 'accountMode') value = await reads.accountMode(account);
         else if (read === 'accountSummary') value = await reads.accountSummary(account);
@@ -164,16 +182,14 @@ export function walletReader(
         } else if (read === 'openOrders') {
           const open = await reads.openOrders(account);
           const shown = await labelled(account.owner, open.value);
-          if (!shown.ok) return shown;
-          value = { ...open, value: shown.data };
+          value = { ...open, value: shown.orders };
         } else if (read === 'theirOpenOrders') value = await reads.openOrders(account);
         else if (read === 'orderByClientId') {
           const one = await reads.orderByClientId(account, typeof arg === 'string' ? arg : '');
           if (one.value === null) value = one;
           else {
             const shown = await labelled(account.owner, [one.value]);
-            if (!shown.ok) return shown;
-            value = { ...one, value: shown.data[0] };
+            value = { ...one, value: shown.orders[0] };
           }
         } else if (read === 'agents') {
           value = await reads.agents(account);

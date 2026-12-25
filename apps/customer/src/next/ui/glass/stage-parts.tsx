@@ -4,9 +4,9 @@ import { HouseIs, useCol, type Step } from '../columns/kit.tsx';
 import { grouped, useNumber } from '../columns/number.ts';
 import type { Page } from '../columns/trail.ts';
 import { Lens } from './parts.tsx';
-import { onItsWay, useGoing } from './stage-keys.ts';
+import { onItsWay, useGoing, useStageKeys } from './stage-keys.ts';
 import { useOn } from '../columns/kept.ts';
-import { useMeant } from '../columns/meant.ts';
+import { pressedEnter, useMeant } from '../columns/meant.ts';
 import { ENTER } from '../../base/keys.ts';
 export { onItsWay, useGoing };
 
@@ -139,9 +139,7 @@ interface BigProps {
  * too, and waits as long as the button does until new words were seen (`useMeant`).
  */
 export function entered(e: React.KeyboardEvent<HTMLInputElement>, go: () => void): void {
-  if (e.key !== 'Enter') return;
-  e.preventDefault();
-  if (e.repeat) return;
+  if (!pressedEnter(e)) return;
   const button = e.currentTarget.closest('.form, .m-form')?.querySelector<HTMLButtonElement>('button.press:not(.quiet), button.m-go');
   if (button) button.click();
   else go();
@@ -343,17 +341,5 @@ export function useAfter(): (page: Page, coin: Page | null) => void {
 }
 /** Escape takes one step back inside a form before it leaves it. */
 export function useBack(on: boolean, back: () => void): void {
-  const b = useRef(back);
-  b.current = back;
-  useEffect(() => {
-    if (!on) return;
-    const f = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        if (!onItsWay()) b.current();
-      }
-    };
-    addEventListener('keydown', f, true);
-    return () => removeEventListener('keydown', f, true);
-  }, [on]);
+  useStageKeys(on, back, true);
 }

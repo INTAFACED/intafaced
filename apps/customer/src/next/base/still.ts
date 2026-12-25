@@ -1,1 +1,1 @@
-export { NOT_YET, still } from './known.ts';
+export { still } from './known.ts';

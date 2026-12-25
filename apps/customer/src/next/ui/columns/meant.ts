@@ -9,6 +9,14 @@ import {
   type MouseEvent,
   type RefCallback,
 } from 'react';
+import { composing } from '../../base/keys.ts';
+
+/** Composing a character owns Enter. A held key is still the first press. */
+export function pressedEnter(e: KeyboardEvent): boolean {
+  if (e.key !== 'Enter' || composing(e.nativeEvent) || e.defaultPrevented) return false;
+  e.preventDefault();
+  return !e.repeat;
+}
 
 /** About as long as somebody needs to see that the words are other ones, and to hold back a finger that is on its way. */
 export const SEEN = 400;

@@ -1,8 +1,10 @@
+import { orderEditProblem } from '../../base/order-edit.ts';
 import { coverAll, coversRest, currentPosition } from '../../base/cover.ts';
 import { useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
 import { ifClosed } from '../../base/at-price';
 import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
+import { waitingSize } from '../../base/distance.ts';
 import { RiskList } from './waits';
 import { takeWarmReview, type RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
@@ -761,7 +763,7 @@ function Receipt({
         !o.waitsFor &&
         o.role !== 'stop' &&
         o.role !== 'target' &&
-        cmp(o.filled, o.size) < 0,
+        cmp(waitingSize(o), '0') > 0,
     );
   /** What the close did. A position that isn't in the list, or still is, may have been read before it. */
   const became = filled ? becameOf(d, out, made.record, undefined) : null;
@@ -1671,14 +1673,22 @@ function EditPosition({ r }: { r: Position }) {
   );
 }
 function EditOrder({ r }: { r: Order }) {
-  const { review } = useShell(),
+  const { review, tell } = useShell(),
+    orders = usePlug().orders,
     m = useMarket(r.market);
   const [value, edit] = useState(r.trigger ?? r.price ?? ''),
     [size, set] = useState(r.size);
   function change() {
+    const problem = orderEditProblem(orders.read(), r);
+    if (problem) return tell(problem);
     if (r.role !== 'entry' && (r.kind === 'stop' || r.kind === 'target'))
       review({ do: 'protect', market: r.market, stop: 'keep', target: 'keep', [r.kind]: value });
-    else review({ do: 'change order', orderId: r.id, price: value, size });
+    else {
+      const newPrice = cmp(value, r.trigger ?? r.price ?? '0') !== 0,
+        newSize = cmp(size, r.size) !== 0;
+      if (!newPrice && !newSize) return tell('Nothing changed yet.');
+      review({ do: 'change order', orderId: r.id, ...(newPrice ? { price: value } : {}), ...(newSize ? { size } : {}) });
+    }
   }
   return (
     <Card typed title={'Change ' + base(r.market) + ' ' + r.kind}>

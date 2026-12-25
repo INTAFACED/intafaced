@@ -78,12 +78,14 @@ const ENDS: Record<NonNullable<VenueFill['origin']>, Trade['ended']> = {
   adl: 'unknown',
 };
 
-function byMarket<T>(rows: readonly T[], of: (one: T) => string): Map<string, T[]> {
-  const by = new Map<string, T[]>();
+/** Each key keeps the exchange's order, with at least one row. Sorting a group leaves the source list untouched. */
+export function groupRows<T>(rows: readonly T[], of: (one: T) => string): Map<string, [T, ...T[]]> {
+  const by = new Map<string, [T, ...T[]]>();
   for (const one of rows) {
-    const known = by.get(of(one));
+    const key = of(one);
+    const known = by.get(key);
     if (known) known.push(one);
-    else by.set(of(one), [one]);
+    else by.set(key, [one]);
   }
   return by;
 }
@@ -225,13 +227,13 @@ export function walked(
   fills: readonly VenueFill[],
   payments: readonly VenueFundingPayment[],
 ): { readonly ended: readonly Ended[]; readonly running: readonly Running[]; readonly untold: readonly Untold[] } {
-  const paid = byMarket(payments, (one) => one.symbol);
+  const paid = groupRows(payments, (one) => one.symbol);
   const ended: Ended[] = [];
   const running: Running[] = [];
   const untold: Untold[] = [];
   // Buying and selling a coin opens and closes nothing. The exchange says a position before a fill only for futures.
   const futures = fills.filter((one) => one.positionBefore !== undefined || /-PERP$/i.test(one.symbol));
-  for (const [market, rows] of byMarket(futures, (one) => one.symbol)) {
+  for (const [market, rows] of groupRows(futures, (one) => one.symbol)) {
     const missed = (at: number) => void untold.push({ market, at });
     const closedTrips: { readonly open: Open; readonly last: VenueFill; readonly closedAt: number }[] = [];
     const extraWindows: Window[] = [];
@@ -239,7 +241,7 @@ export function walked(
     let unknownOpen: { readonly side: 'long' | 'short'; readonly from: number } | null = null;
     let lastFlatAt: number | null = null;
     let held: Scaled | null = null;
-    for (const [at, moment] of [...byMarket(rows, (one) => one.filledAt)]
+    for (const [at, moment] of [...groupRows(rows, (one) => one.filledAt)]
       .map(([key, of]) => [Date.parse(key), of] as const)
       .sort(([a], [b]) => a - b)) {
       const deals = moment.map(dealOf);

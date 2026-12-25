@@ -1,16 +1,10 @@
-/**
- * The candles of the whole wall, asked for calmly: what is large and yours first, never more than a few at a time. What is yours stays on the
- * line. Of the others the history is read once, and from then on the price itself carries it on, so that a hundred charts cost one message.
- */
+/** Read a few candle histories at a time when the account timeline needs them, then extend them with the current price. */
 import type { Candle, MarketId, Plug, Step } from '../../plug.ts';
 
 export interface Want {
   market: MarketId;
   step: Step;
-  stays: boolean;
-  /** Only when the exchange has nothing in this finer step. */ behind?: Step;
-  /** What the picture shows begins here: a history that starts later is asked for once more. */ from?: number;
-  /** Not on the wall yet. */ absent?: true;
+  /** What the picture shows begins here: a history that starts later is asked for once more. */ from: number;
 }
 export interface Past {
   list: Candle[];
@@ -42,8 +36,8 @@ export class Histories {
   private readonly lines = new Map<string, Line>();
   private wants: readonly Want[] = [];
   private readonly plug: Plug;
-  private readonly changed: (market: MarketId) => void;
-  constructor(plug: Plug, changed: (market: MarketId) => void) {
+  private readonly changed: () => void;
+  constructor(plug: Plug, changed: () => void) {
     this.plug = plug;
     this.changed = changed;
   }
@@ -94,20 +88,14 @@ export class Histories {
     for (const l of this.lines.values()) if (l.asks) asking++;
     for (const w of this.wants) {
       if (asking >= AT_ONCE) return;
-      if (w.behind && this.line(w.market, w.behind).state !== 'none') continue;
       const l = this.line(w.market, w.step);
-      if (
-        l.off ||
-        (l.state === 'live' && !w.stays && (l.whole || w.from === undefined || (l.list[0]?.t ?? 0) <= w.from + 2 * MS[w.step])) ||
-        l.state === 'none' ||
-        l.tries > 2
-      )
+      if (l.off || (l.state === 'live' && (l.whole || (l.list[0]?.t ?? 0) <= w.from + 2 * MS[w.step])) || l.state === 'none' || l.tries > 2)
         continue;
-      this.ask(l, w.stays, w.from);
+      this.ask(l, w.from);
       asking++;
     }
   }
-  private ask(l: Line, stays: boolean, from?: number): void {
+  private ask(l: Line, from: number): void {
     const feed = this.plug.candles(l.market, l.step);
     l.asks = true;
     l.tries++;
@@ -116,16 +104,14 @@ export class Histories {
     l.late = setTimeout(() => {
       if (!l.asks) return;
       l.asks = false;
-      if (!stays) {
-        l.off?.();
-        l.off = null;
-      }
+      l.off?.();
+      l.off = null;
       this.go();
     }, 40_000);
     let deeper = false;
     const look = (): void => {
       const now = feed.read();
-      if (now.is === 'known' && !l.whole && !deeper && from !== undefined && (now.value[0]?.t ?? 0) > from + 2 * MS[l.step]) {
+      if (now.is === 'known' && !l.whole && !deeper && (now.value[0]?.t ?? 0) > from + 2 * MS[l.step]) {
         // What was at hand reaches less far back than the picture: the part before it is asked for as well.
         deeper = true;
         l.list = now.value.slice(-520);
@@ -134,12 +120,12 @@ export class Histories {
           l.whole = true;
           look();
         });
-        this.changed(l.market);
+        this.changed();
         return;
       }
       if (deeper && !l.whole) {
         if ('value' in now) l.list = now.value.slice(-520);
-        this.changed(l.market);
+        this.changed();
         return;
       }
       if (now.is === 'known') {
@@ -149,10 +135,8 @@ export class Histories {
         l.tries = 0;
         if (l.asks) {
           l.asks = false;
-          if (!stays) {
-            l.off?.();
-            l.off = null;
-          }
+          l.off?.();
+          l.off = null;
           this.go();
         }
       } else if (now.is === 'old' && now.value.length) {
@@ -168,7 +152,7 @@ export class Histories {
           this.go();
         }
       }
-      this.changed(l.market);
+      this.changed();
     };
     l.off = feed.watch(look);
     if (feed.read().is === 'known' || feed.read().is === 'unknown') queueMicrotask(look);
@@ -189,15 +173,6 @@ export class Histories {
     if (last.t === t) l.list[l.list.length - 1] = { ...last, c: mark, h: Math.max(last.h, mark), l: Math.min(last.l, mark) };
     else l.list.push({ t, o: last.c, h: Math.max(last.c, mark), l: Math.min(last.c, mark), c: mark, v: 0 });
   }
-  waiting(): number {
-    let n = 0;
-    for (const w of this.wants) {
-      if (w.absent || (w.behind && this.line(w.market, w.behind).state !== 'none')) continue;
-      const s = this.line(w.market, w.step).state;
-      if (s === 'waits' || s === 'old') n++;
-    }
-    return n;
-  }
   close(): void {
     for (const l of this.lines.values()) {
       l.off?.();
@@ -207,4 +182,3 @@ export class Histories {
     this.wants = [];
   }
 }
-export { MS };
