@@ -290,7 +290,9 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
   ): Promise<ActionResult> => {
     const sent = await whenConnected({ connect, owner: owner ?? '' }, () => venue.submit(key, signature));
     if ('kind' in sent) {
-      if (!lost.has(key)) refusedBeforeSend.add(key);
+      const before = lost.get(key);
+      if (before) return before;
+      refusedBeforeSend.add(key);
       return { kind: 'wallet_failed', message: sent.detail ?? say('Connect declined') };
     }
     if (!sent.ok) {
@@ -335,7 +337,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     const { intent } = leave.action;
     const send = async (): Promise<ActionResult> => {
       if (!leaves()) return { kind: 'rejected' };
-      const result = await submitSigned(now, actionKey, prepared, signature, isCancel(intent));
+      const result = noted(actionKey, await submitSigned(now, actionKey, prepared, signature, isCancel(intent)));
       reconcileAcceptedCancel({ owner: now.owner, intent, prepared, result });
       return result;
     };
