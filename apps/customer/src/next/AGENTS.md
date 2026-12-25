@@ -8,4 +8,4 @@
 - **Open it once, when it is finished:** ready (the review doesn't read a draft), with the label `design` and squash auto-merge on. Until the launch it waits for no walk and lands about 3 minutes later (`tooling/ci/phase.mjs`). To show it before that, use the preview link (project-state's `product/BETA.md`).
 - **These start every check again:** your own push, and a conflict, which you solve yourself. Main moving doesn't.
 - **Did you build on a branch that has landed since?** `git rebase --onto origin/main <its last commit>`. A plain merge conflicts, because main holds it as one new commit.
-- **Everybody else sees no difference,** and each change proves it: `wall.test.ts` refuses old parts in here and any way in but the door, and today's app is walked on main right after the merge, before the beta takes it. The play-money engine (`practice/`, `house/`) can't come along.
+- **This is the app everybody gets,** at every address (project-state decision PR #5630), so what lands here is on the beta for all. `wall.test.ts` still refuses old parts in here and any way in but the door. The play-money engine (`practice/`, `house/`) can't come along.

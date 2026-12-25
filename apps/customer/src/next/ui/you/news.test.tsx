@@ -80,3 +80,40 @@ it('marks as read only what stood in sight for two seconds', async () => {
   await act(async () => all.click());
   expect(mark).toHaveBeenLastCalledWith('all');
 });
+
+// Catches: an order whose twenty-nine fills nobody can look at, and one that says of each of them what is open now.
+it('shows how an order filled behind one press', async () => {
+  const fills = [
+      { id: 'f1', at, size: '0.5', price: '3.021', left: '2.1' },
+      { id: 'f2', at, size: '2.1', price: '3.02', left: '0' },
+    ],
+    list = [
+      { ...note('order', 'order'), fills },
+      { ...note('one', 'order'), fills: fills.slice(0, 1) },
+    ],
+    inbox = {
+      ...partial<NonNullable<Plug['daily']>['inbox']>({ mark: async () => ({ done: true as const }), older: async () => false }),
+      read: () => now,
+      watch: () => () => undefined,
+    },
+    now = { is: 'known' as const, value: partial<Inbox>({ list, unread: 2 }), at: 0 };
+  const house = partial<NonNullable<ComponentProps<typeof HouseIs.Provider>['value']>>({
+    plug: partial<Plug>({ daily: partial<NonNullable<Plug['daily']>>({ inbox }) }),
+  });
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={house}>
+        <News open={() => undefined} />
+      </HouseIs.Provider>,
+    ),
+  );
+  const [press, ...more] = [...document.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')];
+  expect([press!.textContent, more.length]).toEqual(['Show the 2 fills', 0]);
+  await act(async () => press!.click());
+  expect([...document.querySelectorAll('li :is(span, small)')].map((one) => one.textContent)).toEqual([
+    '0.5 at 3.021',
+    '2.1 left after this fill',
+    '2.1 at 3.02',
+    'Nothing left after this fill',
+  ]);
+});

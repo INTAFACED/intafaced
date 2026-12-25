@@ -173,6 +173,7 @@ describe('an address from before', () => {
     ['/uc/safe/all', { room: 'account', part: 'security' }],
     ['/uc/safe/api-keys/new', { room: 'account', part: 'keys' }],
     ['/support/requests/0198', { room: 'account', part: 'support' }],
+    ['/help', { room: 'account', part: 'support' }],
   ])('%s opens the same thing here', (href, to) => expect(at(href)).toEqual(to));
 
   it.each([
@@ -182,7 +183,6 @@ describe('an address from before', () => {
     ['/developers/permissions', 'For developers'],
     ['/uc/sub-accounts#subaccount-list-heading', 'Sub-accounts'],
     ['/verification', 'Verification'],
-    ['/help', 'Help'],
     ['/no/such/page', 'Nothing is here'],
   ])('%s says that it isn’t here', (href, title) => {
     const to = at(href);

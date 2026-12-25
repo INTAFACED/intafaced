@@ -1,0 +1,203 @@
+import { useEffect, useMemo, useState } from 'react';
+import { coverOf, shareCovered } from '../../base/cover.ts';
+import { usePart } from '../../base/use-live.ts';
+import { abs, cmp } from '../../base/dec.ts';
+import { byLoss, DEFAULT_MOVE } from '../../base/trade-risk.ts';
+import type { Danger, Position } from '../../plug.ts';
+import { baseOf, coinOf, type Need } from '../columns/trail.ts';
+import { cash, Face, marketsBy, pct, tone, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
+import { isLeft } from '../columns/left.ts';
+import { useReading } from './book.tsx';
+import './trade-risks.css';
+
+// Keep order replies and money separate. Give each trade one route to a repair,
+// with stop protection taking priority over a general link to the coin.
+export function useTradeNeeds(all: readonly Need[], positions: readonly Position[] | null) {
+  const markets = new Set(positions?.map((p) => p.market));
+  const repairs = new Map<string, Need>();
+  const need = all.filter((n) => {
+    if (!n.market || n.page.k === 'lost' || !markets.has(n.market)) return true;
+    if (!repairs.has(n.market) || n.page.k === 'exit' || n.act === 'Cover it') repairs.set(n.market, n);
+    return false;
+  });
+  // A refresh can take the repair away before it brings the orders back.
+  // Never mistake that interval, or a missing stop action, for an all-clear.
+  const plug = usePlug();
+  const protectedTrades = usePart(plug.positions, (rows) =>
+    rows.every((p) => p.guardsRead !== 'old' && p.guardsRead !== 'unknown' && coverOf(p).is === 'whole'),
+  );
+  const current = usePart(plug.account, () => true);
+  const calm =
+    !repairs.size &&
+    (!positions?.length ||
+      (current.is === 'known' &&
+        protectedTrades.is === 'known' &&
+        protectedTrades.value &&
+        plug.orders.read().is === 'known' &&
+        plug.dangers.read().is === 'known'));
+  return { need, repairs, calm };
+}
+
+function reasons(p: Position, dangers: readonly Danger[]) {
+  const cover = coverOf(p);
+  const parts = [
+    cover.is === 'part'
+      ? 'Stop covers ' + shareCovered(cover, p.size)
+      : cover.is === 'none'
+        ? 'No stop'
+        : cover.is === 'whole'
+          ? 'Stop set'
+          : cover.is === 'late'
+            ? 'Stop after liquidation'
+            : cover.is === 'fired'
+              ? 'Stop still filling'
+              : 'Stops unknown',
+  ];
+  if (p.room !== null && cmp(p.room, '0.1') <= 0) parts.push('Liquidation ' + pct(p.room, 1, false) + ' away');
+  for (const d of dangers) {
+    if (d.market !== p.market || d.draft || isLeft(d)) continue;
+    if (d.kind === 'weekend' || d.kind === 'closed market') parts.push('May jump at open');
+    if (d.kind === 'funding') parts.push('High funding');
+    if (d.kind === 'crash') parts.push('Sharp move');
+    if (d.kind === 'stop' && d.fix) parts.push('Large loss at stop');
+    if (d.kind === 'near liquidation' && p.room === null) parts.push('Near liquidation');
+  }
+  return [...new Set(parts)].join(' · ');
+}
+
+type Rows = ReturnType<typeof byLoss<Position>>;
+type Repairs = { repairs: ReadonlyMap<string, Need> };
+type Choice = Repairs & { onLead?: ((market: string) => void) | undefined };
+export function TradeRisks({ onLead, repairs }: Choice) {
+  const r = useReading();
+  if (!r) return <LiveRisks repairs={repairs} onLead={onLead} />;
+  return r.ranked.length ? (
+    <Comparison updating={!r.ready} repairs={repairs} rows={r.ranked} percent={r.percent} chosen={r.focus?.market} select={r.choose} />
+  ) : (
+    <p className="words">Reading trades…</p>
+  );
+}
+
+// Ordinary Home listens here, so that a price change needn't redraw all its charts.
+function LiveRisks({ onLead, repairs }: Choice) {
+  const plug = usePlug(),
+    open = useOpen(),
+    positions = useKnown(plug.positions),
+    orders = useKnown(plug.orders),
+    account = useKnown(plug.account);
+  const rows = useMemo(() => byLoss(orders && account ? plug.whatIf : null, positions ?? []), [plug, positions, orders, account]);
+  const [pinned, pin] = useState<string>();
+  const lead = rows.find((x) => x.trade.market === pinned) ?? rows[0];
+  const market = lead?.trade.market;
+  const ready = plug.positions.read().is === 'known' && plug.orders.read().is === 'known' && plug.account.read().is === 'known';
+  useEffect(() => {
+    if (ready && market) {
+      pin(market);
+      onLead?.(market);
+    }
+  }, [ready, market, onLead]);
+  if (!rows.length) return <p className="words">Waiting for current positions, orders and margin.</p>;
+  return (
+    <Comparison
+      updating={!ready}
+      repairs={repairs}
+      rows={rows}
+      percent={DEFAULT_MOVE}
+      lead={lead}
+      select={(market) => open('', coinOf(plug, market))}
+    />
+  );
+}
+
+function Comparison({
+  updating = false,
+  repairs,
+  rows,
+  percent,
+  chosen,
+  lead,
+  select,
+}: Repairs & {
+  updating?: boolean;
+  rows: Rows;
+  percent: number;
+  chosen?: string | undefined;
+  lead?: Rows[number] | undefined;
+  select: (market: string) => void;
+}) {
+  const plug = usePlug(),
+    open = useOpen(),
+    dangers = useKnown(plug.dangers) ?? [];
+  const limited = rows.some((r) => r.unsure);
+  return (
+    <>
+      <div className="risk-head">
+        <h2>
+          {updating
+            ? 'Updating risk…'
+            : repairs.size > 1
+              ? repairs.size + ' things need you'
+              : repairs.size
+                ? 'One thing needs you'
+                : 'Open risk'}
+        </h2>
+        <span>{percent}% against each trade</span>
+      </div>
+      {!updating && lead && lead.change !== null && cmp(lead.change, '0') < 0 ? (
+        <p className="risk-lead">
+          If {baseOf(plug, lead.trade.market)} {lead.trade.side === 'long' ? 'falls' : 'rises'} {percent}%, you lose{' '}
+          <b className="down">{cash(abs(lead.change))}</b>.
+        </p>
+      ) : null}
+      <div className="risk-rows">
+        {rows.map(({ trade: p, change, liquidated }) => {
+          const symbol = baseOf(plug, p.market);
+          const repair = repairs.get(p.market);
+          return (
+            <div key={p.market} className="risk-row">
+              <button
+                className="risk-pick"
+                type="button"
+                aria-pressed={chosen === undefined ? undefined : chosen === p.market}
+                onClick={() => select(p.market)}
+              >
+                <Face of={symbol} share={marketsBy(plug).get(p.market)?.group === 'stock'} />
+                <span>
+                  <strong>{symbol}</strong> {p.side}{' '}
+                  <span className="risk-move">
+                    {p.side === 'long' ? '−' : '+'}
+                    {percent}%
+                  </span>
+                  <small>
+                    {reasons(p, dangers)}
+                    {liquidated.length ? ' · Liquidation of ' + liquidated.map((id) => baseOf(plug, id)).join(', ') : ''}
+                  </small>
+                </span>
+              </button>
+              <span className="risk-value">
+                <b className={tone(change)}>{change === null ? 'Unknown' : cash(change, true)}</b>
+                {repair ? (
+                  <button
+                    className="risk-repair"
+                    type="button"
+                    aria-label={repair.act + ' · ' + symbol}
+                    onClick={() => {
+                      const page = repair.page;
+                      open('', page.k === 'sure' && page.draft.do === 'close' ? coinOf(plug, p.market) : page);
+                    }}
+                  >
+                    {repair.act}
+                  </button>
+                ) : null}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      <p className="risk-note">
+        {updating ? 'Last reading' : 'From now'} · one trade at a time · before fees{limited ? ' · Incomplete margin or stop data' : ''}
+        {rows.some((r) => r.liquidated.length) ? ' · The exchange could keep more' : ''}
+      </p>
+    </>
+  );
+}

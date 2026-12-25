@@ -57,7 +57,7 @@ test('J-cex-spot-01 #12 one signed withdrawal from verification through pending,
   await expect(fact('Arrives')).toContainText('$9.75');
   await expect(fact('Costs')).toContainText('$1.25');
   for (const risk of await page.getByRole('checkbox').all()) await risk.check();
-  const yes = page.getByRole('button', { name: /^Hold to move \$11\.00/ });
+  const yes = page.getByRole('button', { name: /^Hold to withdraw \$11\.00/ });
   await expect(yes).toBeEnabled(wait);
   const signed = () => connected.requests.filter((r) => r.method === 'eth_signTypedData_v4').length;
   const asked = signed(),

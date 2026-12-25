@@ -96,9 +96,9 @@ it('offers with play money only what leads somewhere', () => {
   ];
   const offered = (...one: Parameters<typeof of>) => pages.map((page) => leads(of(...one), page));
   // play money that can't leave, and an empty wallet
-  expect(offered(true, [])).toEqual([false, false, false, true]);
+  expect(offered(true, [])).toEqual([true, false, false, true]);
   // it can leave, and only to the person's own wallet until they are verified
-  expect(offered(false, [], false)).toEqual([false, false, true, true]);
-  expect(offered(false, [])).toEqual([false, true, true, true]);
+  expect(offered(false, [], false)).toEqual([true, false, true, true]);
+  expect(offered(false, [])).toEqual([true, true, true, true]);
   expect(offered(false, [{ asset: 'USDC', amount: '40', sure: true }], false)).toEqual([true, true, true, true]);
 });

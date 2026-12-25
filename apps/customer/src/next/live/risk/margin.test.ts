@@ -3,6 +3,7 @@ import { hurtFixture, stopOrder, waitingOrder } from '../../../features/trade/ri
 import { moveBy, percentMove, type HurtAccount } from '../../../features/trade/risk/hurt';
 import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
 import { mul } from '../../base/dec';
+import { byLoss } from '../../base/trade-risk';
 import { whatIf } from '../act';
 
 /** The exchange keeps 1 % of a position here, in one step. */
@@ -79,6 +80,22 @@ describe('trades that share a margin fall together', () => {
     ]);
     expect(at(stopped(), both('88')).unsure).toBeUndefined();
     expect(at(stopped('limit'), both('88')).unsure).toBe(true);
+  });
+  // Catches Home charging all 50 to the stop or treating the two moves as simultaneous.
+  it('compares the stopped part and the remainder, retaining the shared margin behind each move', () => {
+    const own = account(two.positions.slice(), [stopOrder(BTC, 'sell', '98', '25')]);
+    const trades = own.positions.map((p) => ({ market: p.symbol, side: p.side, mark: p.markPrice }));
+    const compare = (percent: number) => byLoss((prices) => at(own, prices), trades, percent);
+    // 25 lose 2 at the stop. The other 25 lose 5. The unprotected trade loses the full 250.
+    expect(compare(5).map((r) => [r.trade.market, r.change])).toEqual([
+      [ETH, '-250'],
+      [BTC, '-175'],
+    ]);
+    // A fall in ETH can force both trades out, the same fall in BTC cannot.
+    expect(compare(20).map((r) => [r.trade.market, r.liquidated])).toEqual([
+      [ETH, [BTC, ETH]],
+      [BTC, []],
+    ]);
   });
   it('an order that adds on the way brings it nearer', () => {
     const more = account(two.positions.slice(0, 1), [waitingOrder({ symbol: BTC, side: 'buy', price: '95', remaining: '50' })], {

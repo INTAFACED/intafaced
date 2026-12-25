@@ -5,9 +5,10 @@ import { MarketReaderError, type ReadTurn } from './types.js';
 
 /**
  * External: one address may spend a weight of 1,200 a minute on reads. What money and the list of markets need always fits; a
- * person's chart comes next, then the past of a copied account, and what nobody waits for uses only what they leave.
+ * person's chart comes next, then the past of a copied account, and what nobody waits for uses only what they leave. Whoever comes in the next
+ * minute finds room for their first page and a whole account.
  */
-const MOST_WEIGHT: Readonly<Record<ReadTurn, number>> = { first: 1_000, person: 900, past: 600, later: 600 };
+const MOST_WEIGHT: Readonly<Record<ReadTurn, number>> = { first: 1_000, person: 900, past: 600, later: 400 };
 /** While people open charts, what nobody waits for leaves them this much more. */
 const LATER_BESIDE_PEOPLE = 300;
 const PEOPLE_LEFT_MS = 120_000;
@@ -17,8 +18,11 @@ const HOLD_MS = 10_000;
 const HOLD_MAX_MS = 60_000;
 /** What the reader of public accounts may ask of it in a minute: two or three of them, and a third stays with the charts. */
 const BESIDE_WEIGHT = 560;
-/** The past of one account leaves room for the next person, who waits for the account itself. */
-const BESIDE_PAST_WEIGHT = 280;
+/**
+ * Nobody waits for the older past of an account, so it goes slowly: whatever is still read of others, all that the first screen of the next one needs
+ * fits at once. A very large account asks 440 for it, an ordinary one half of that.
+ */
+const BESIDE_PAST_WEIGHT = 120;
 /** A chart that nobody asked for again in this time has been passed by: it is not read any more. */
 const WANTED_MS = 15_000;
 const TURNS: readonly ReadTurn[] = ['first', 'person', 'past', 'later'];

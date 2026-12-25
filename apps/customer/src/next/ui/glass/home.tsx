@@ -1,9 +1,10 @@
+import { useTradeNeeds, TradeRisks } from '../first/trade-risks.tsx';
 import { useFirst } from '../first/entry.ts';
 import { FirstHome, ReadLine, Finding, useReading } from '../first/book.tsx';
 import { Balance, Welcome } from '../first/welcome.tsx';
 /** Home: what you have, whether anything needs you, what happened and what comes next. For when you are not trading. */
 import { numberWords } from '../columns/locale.ts';
-import { memo, useMemo, useRef, type CSSProperties, type JSX, type ReactNode } from 'react';
+import { memo, useMemo, useState, useRef, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { countedIn } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -28,6 +29,7 @@ import {
   priced,
   seenOf,
   tone,
+  useAsset,
   useKnown,
   useMarket,
   useOpen,
@@ -40,7 +42,7 @@ import { leads } from '../columns/can.ts';
 import { useLeft } from '../columns/left.ts';
 import { Why, useLeftOut, useWhy } from '../columns/state.tsx';
 import { At, coinWas, money, tradeMade, tradeShare, useAt, went } from '../columns/times.tsx';
-import { baseOf, coinOf, idOf, known, needs, received, toldLines, type Need, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, idOf, known, largest, needs, received, toldLines, type Need, type Page } from '../columns/trail.ts';
 import { Hero } from './hero.tsx';
 import { Today, useVisits } from '../columns/today.tsx';
 import { Title, Track } from './parts.tsx';
@@ -48,7 +50,9 @@ import { Pane } from './pool.tsx';
 import { notYet } from './reach.ts';
 import { told, useSince } from './since.ts';
 import { Small, SmallOf } from './small.tsx';
-import { brief } from './stage.tsx';
+import { brief, CoinIs, Dock, type RoomProps } from './stage.tsx';
+import { Guard } from '../columns/guard.tsx';
+import { TradeCard } from './stage-own.tsx';
 import { Tiles } from './tiles.tsx';
 import { shadeOf, useLook } from './tone.ts';
 import { useWould, type TradeThen } from './would.ts';
@@ -95,15 +99,57 @@ export const Item = ({
   );
 };
 
-export const GlassHome = memo(function GlassHome({ under }: { under: boolean }): JSX.Element {
+export const GlassHome = memo(function GlassHome({ under, dock }: { under: boolean; dock: RoomProps | null }): JSX.Element {
   const first = useFirst();
+  const [lead, pin] = useState<string>();
   return (
-    <FirstHome first={first}>
-      <GlassBody first={first} under={under} />
+    <FirstHome first={first} onChoose={dock?.shut}>
+      <main>
+        <GlassBody first={first} under={under} onLead={dock ? pin : undefined} />
+      </main>
+      {dock ? (
+        <Guard>
+          <HomeDetail way={dock} lead={lead} />
+        </Guard>
+      ) : null}
     </FirstHome>
   );
 });
-function GlassBody({ first, under }: { first: ReturnType<typeof useFirst>; under: boolean }): JSX.Element {
+
+// The chart and its trade belong to the account on the left. A public read
+// has neither an order ticket nor access to the signed-in trader's holdings.
+function HomeDetail({ way, lead }: { way: RoomProps; lead: string | undefined }) {
+  const reading = useReading(),
+    plug = usePlug();
+  const positions = useKnown(plug.positions);
+  const market = reading?.focus?.market ?? positions?.find((p) => p.market === lead)?.market;
+  const id = market ? idOf(plug, market) : largest(plug);
+  const asset = useAsset(id);
+  if (reading?.snapshot)
+    return (
+      <Pane className={'stage dock' + (market ? ' two' : '')} edge={20}>
+        <CoinIs id={id} shown={null} free={false} readOnly />
+        {market ? (
+          <div className="side">
+            <div className="s-page">
+              <TradeCard market={market} a={asset} quiet />
+            </div>
+          </div>
+        ) : null}
+      </Pane>
+    );
+  return <Dock {...way} trail={way.trail.length ? way.trail : [{ k: 'coin', id }]} />;
+}
+
+function GlassBody({
+  first,
+  under,
+  onLead,
+}: {
+  first: ReturnType<typeof useFirst>;
+  under: boolean;
+  onLead: ((market: string) => void) | undefined;
+}): JSX.Element {
   const reading = useReading();
   const plug = usePlug(),
     open = useOpen();
@@ -111,10 +157,10 @@ function GlassBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   useLines(plug);
   useLeft();
   const [box, size] = useSize<HTMLDivElement>();
-  const need = reading?.snapshot ? [] : needs(plug, reading?.spokenNeed),
-    has = known(seenOf(plug).holdings.read()),
+  const has = known(seenOf(plug).holdings.read()),
     holdings = has && countedIn(has),
     positions = known(plug.positions.read()),
+    { need, repairs, calm } = useTradeNeeds(reading?.snapshot ? [] : needs(plug), positions),
     visits = useVisits(under) && !reading,
     next = reading?.snapshot ? [] : soon(plug);
   const worth = (asset: string): number => (holdings ?? []).reduce((n, h) => (h.asset === asset ? n + Number(h.value ?? 0) : n), 0);
@@ -186,16 +232,19 @@ function GlassBody({ first, under }: { first: ReturnType<typeof useFirst>; under
               <Pane className="ft-focus" label="What needs you">
                 <Finding />
               </Pane>
-            ) : first.visible && !need.length ? (
+            ) : first.visible && !trades.length && !need.length ? (
               <Pane label="Your money">
                 <Balance />
               </Pane>
-            ) : (
-              <Needs all={need} />
-            )}
+            ) : null}
+            {trades.length ? (
+              <Pane className="needs trade-risks" label={repairs.size ? 'Needs you' : 'Risk by trade'}>
+                <TradeRisks repairs={repairs} onLead={onLead} />
+              </Pane>
+            ) : null}
             {!reading?.snapshot ? (
               <>
-                {reading && need.length ? <Needs all={need} /> : null}
+                {need.length || (!first.visible && calm) ? <Needs all={need} /> : null}
                 <Received />
                 <While />
               </>
@@ -203,7 +252,7 @@ function GlassBody({ first, under }: { first: ReturnType<typeof useFirst>; under
             {!reading?.snapshot ? <Coming all={next} short={quiet} /> : null}
           </>
         )}
-        {quiet ? <Movers busy={vast} /> : null}
+        {quiet && !(vast && few && reading) ? <Movers busy={vast} /> : null}
       </div>
       {vast ? <Movers /> : null}
       <div className="mid">

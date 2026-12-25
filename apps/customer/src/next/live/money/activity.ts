@@ -83,6 +83,8 @@ export function rowsOf(
     const closed = add(ended, sold ?? ZERO);
     const trade = isTrade(one) ? tradeAt(one) : undefined;
     const coin = GROUP[one.kind] === 'money' && !isDollar(one.asset) ? one.amount : null;
+    // what never left has no amount beside it, which would read as money that is gone: its words say how much stayed
+    const stayed = one.state === 'failed' && one.what !== 'deposit';
     const order = isTrade(one) ? orders?.get(one.id) : undefined;
     return {
       id: one.id,
@@ -90,11 +92,11 @@ export function rowsOf(
       what: one.what,
       words: one.words,
       market: one.market,
-      amount: coin === null ? one.amount : null,
+      amount: coin === null && !stayed ? one.amount : null,
       state: one.state,
       more: one.more,
       asset: one.asset,
-      ...(coin === null ? {} : { coin }),
+      ...(coin === null || stayed ? {} : { coin }),
       effect: parts && blind === null ? str(sumOf([put, apart, closed, paid, cost])) : null,
       fee: aside ? own && str(-own.fees) : parts ? str(-cost) : null,
       where: one.where,

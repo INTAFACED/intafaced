@@ -339,6 +339,8 @@ body {
     display: flex;
     align-items: center;
     gap: 6px;
+    flex: none;
+    white-space: nowrap;
   }
   & .feed i {
     width: 5px;
@@ -353,10 +355,22 @@ body {
     margin-left: auto;
     font-weight: 540;
     color: var(--w2);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   & > button,
   & > .me {
     margin-left: auto;
+  }
+  & > .me {
+    min-width: 0;
+  }
+  & .me-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   & > .me + button {
     margin-left: 0;
@@ -410,6 +424,40 @@ body {
     & > span:not(.t-gain) + span {
       margin-left: -7px;
     }
+  }
+  /* a sentence keeps all its words */
+  & .t-more.says {
+    position: relative;
+    z-index: 8;
+    height: auto;
+    min-height: 17px;
+    overflow: visible;
+    white-space: normal;
+  }
+  & .unread {
+    position: relative;
+    & button {
+      font: inherit;
+      color: var(--w2);
+      text-decoration: underline dotted;
+      text-underline-offset: 3px;
+    }
+  }
+  & .unread-list {
+    position: absolute;
+    inset-inline-start: -8px;
+    top: 24px;
+    display: grid;
+    gap: 4px;
+    width: max-content;
+    max-width: calc(100vw - 2 * var(--side) - 8px);
+    padding: 10px 14px 11px 12px;
+    color: var(--w1);
+    border-radius: 10px;
+    background: #101111;
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+      0 18px 50px -6px rgba(0, 0, 0, 0.75);
   }
   & .t-gain {
     display: flex;
@@ -636,13 +684,13 @@ body {
   & small:last-child {
     right: 0;
   }
+  & small.both {
+    left: 0;
+    text-align: center;
+  }
   & small.warn {
     color: var(--warn);
   }
-}
-/* Exits that couldn't be read: "Stop not known" is all that is true, so it doesn't stand beside "No target". */
-.ph .unread .track small:last-child {
-  display: none;
 }
 .ph :is(.tube, .breadth) {
   display: flex;
@@ -3533,6 +3581,13 @@ body {
     letter-spacing: 0.2em;
   }
   /* a review longer than the screen goes away under it: no figure is ever read through the button */
+  & .s-waits {
+    margin: 0 4px 8px;
+    font-size: 13px;
+    line-height: 18px;
+    text-align: center;
+    color: var(--w2);
+  }
   & .hold-box {
     position: sticky;
     z-index: 1;

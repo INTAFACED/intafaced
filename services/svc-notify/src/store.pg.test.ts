@@ -87,4 +87,38 @@ describe.skipIf(!available)('PostgresNotifyStore — the inbox, executed', () =>
       expect(await store().unreadCount(BOB)).toBe(1);
     });
   });
+
+  describe('one order that fills in several messages', () => {
+    const filled = (key: string, ids: string[], over: Partial<Parameters<PostgresNotifyStore['insert']>[0]> = {}) =>
+      insert({
+        sourceSubject: 'fills',
+        sourceIdempotencyKey: `venue-fill:0xa1:${key}`,
+        params: { order: 'one', fills: ids.map((id) => ({ id, at: Number(id) })) },
+        ...over,
+      });
+    const shown = async (userId = ALICE) =>
+      (await store().list({ userId, limit: 10, unreadOnly: false })).items.map(({ params }) =>
+        (params.fills as { id: string }[]).map(({ id }) => id).join(),
+      );
+
+    // Catches: two messages of one order at the same moment that each miss the other's fills, and somebody else's order drawn into it.
+    it('is one row with every fill once, also when its messages come at once and twice', async () => {
+      await filled('b', ['7'], { userId: BOB });
+      await Promise.all([filled('1', ['1', '2']), filled('2', ['2', '3']), filled('3', ['4'])]);
+      expect((await filled('1', ['1', '2'])).inserted).toBe(false);
+      expect(await shown()).toEqual(['1,2,3,4']);
+      expect(await store().unreadCount(ALICE)).toBe(1);
+      expect(await shown(BOB)).toEqual(['7']);
+    });
+
+    it('leaves with the account it is about, and nothing older or of another one does', async () => {
+      await filled('1', ['1']);
+      const since = new Date((await store().list({ userId: ALICE, limit: 1, unreadOnly: false })).items[0]!.createdAt.getTime() + 1);
+      const gone = { userId: ALICE, owner: '0xa1', since, sourceSubjects: ['fills'] };
+      expect(await store().hideGone(gone)).toBe(0);
+      expect(await store().hideGone({ ...gone, since: new Date(0), owner: '0xb2' })).toBe(0);
+      expect(await store().hideGone({ ...gone, since: new Date(0) })).toBe(1);
+      expect(await shown()).toEqual([]);
+    });
+  });
 });

@@ -1,0 +1,46 @@
+// @vitest-environment happy-dom
+/** "Live" stands over an account only once it was read. TEST figures. */
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { expect, it } from 'vitest';
+import type { Account, Known, Live, Plug, Who } from '../plug.ts';
+import { usePrices, useUnsure } from './prices.ts';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const partial = <T,>(some: Partial<T>): T => some as T;
+const still = <T,>(one: Known<T>): Live<T> => ({ read: () => one, watch: () => () => undefined });
+type Is = 'known' | 'old' | 'loading' | 'unknown';
+const of = <T,>(is: Is, value: T): Known<T> =>
+  is === 'loading' ? { is } : is === 'unknown' ? { is, why: 'It can’t be read right now.' } : { is, value, at: 1 };
+
+function said(as: 'person' | 'visitor', parts: Partial<Record<'account' | 'holdings' | 'positions' | 'orders', Is>>): string {
+  const plug = partial<Plug>({
+    who: still(of('known', partial<Who>({ as }))),
+    account: still(of(parts.account ?? 'known', partial<Account>({}))),
+    holdings: still(of(parts.holdings ?? 'known', [])),
+    positions: still(of(parts.positions ?? 'known', [])),
+    orders: still(of(parts.orders ?? 'known', [])),
+  });
+  const Head = () => {
+    const p = usePrices(of('known', null), useUnsure(plug));
+    return <>{p.live ? 'Live' : p.say}</>;
+  };
+  const box = document.createElement('div'),
+    root = createRoot(box);
+  act(() => root.render(<Head />));
+  const words = box.textContent;
+  act(() => root.unmount());
+  return words;
+}
+
+it('waits with "Live" until what somebody has was read', () => {
+  expect(said('person', {})).toBe('Live');
+  for (const part of ['account', 'holdings', 'positions', 'orders'] as const)
+    expect(said('person', { [part]: 'loading' }), part).toBe('Checking your account…');
+  for (const part of ['account', 'positions', 'orders'] as const)
+    expect(said('person', { [part]: 'old' }), part).toBe('Checking your account…');
+});
+it('doesn’t wait for a visitor, who has nothing to read, or for a place that can’t be read', () => {
+  expect(said('visitor', { account: 'loading', holdings: 'loading', positions: 'loading', orders: 'loading' })).toBe('Live');
+  expect(said('person', { holdings: 'unknown' })).toBe('Live');
+});

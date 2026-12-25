@@ -1,3 +1,4 @@
+import { groupReasons, halfOf } from '../columns/half.ts';
 /** What stands beside the chart before anything is pressed: what you can do, what of it is yours, what waits, what it made you, and what is usual for it. */
 import { shareCovered } from '../../base/cover.ts';
 import { memo, useContext, useMemo, type JSX, type ReactNode } from 'react';
@@ -85,7 +86,7 @@ export function Own({ id }: { id: string }): JSX.Element | null {
         </button>
       </nav>
       <div className="own">
-        <Risk a={a} />
+        <Risk a={a} primary={p?.market} />
         {!mine.length && !p && !stranger ? (
           <Why
             what="What you have of it"
@@ -113,7 +114,7 @@ export function Own({ id }: { id: string }): JSX.Element | null {
 }
 
 /** What may go wrong with a trade of his here, in words, and the one press that makes it smaller. Nothing is sent before its review. */
-function Risk({ a }: { a: Asset }): JSX.Element | null {
+function Risk({ a, primary }: { a: Asset; primary: string | undefined }): JSX.Element | null {
   useLeft();
   const plug = usePlug(),
     go = useGo(),
@@ -130,18 +131,24 @@ function Risk({ a }: { a: Asset }): JSX.Element | null {
   if (!all.length) return null;
   return (
     <>
-      {all.map((d) => {
-        const f = d.fix;
+      {groupReasons(all, primary).map(({ key, reasons, fix: f }) => {
+        const d = reasons[0]!;
+        const other = f?.do === 'close' && f.share === '0.5' ? halfOf(plug, f.market, a.symbol) : null;
+        const dismiss = reasons.filter(mayLeave);
         return (
-          <div key={d.kind} className="risk">
+          <div key={key} className="risk">
             <Sign of="warn" />
-            <p>{plain(d.words)}</p>
+            <p>
+              {reasons.map((reason) => (
+                <span key={reason.kind}>{plain(reason.words)}</span>
+              ))}
+            </p>
             <nav>
               {f ? (
                 <button type="button" onClick={() => go(leadsTo(plug, d.market!, f).page)}>
                   {f.do === 'close'
-                    ? f.share === '0.5'
-                      ? 'Close half of it'
+                    ? other
+                      ? 'Close ' + other.amount
                       : 'Make it smaller'
                     : f.do === 'protect'
                       ? leadsTo(plug, d.market!, f).covers
@@ -150,9 +157,14 @@ function Risk({ a }: { a: Asset }): JSX.Element | null {
                       : 'Repair it'}
                 </button>
               ) : null}
-              {mayLeave(d) ? (
-                <button type="button" className="quiet" title="Hide this until it changes" onClick={() => leave(d)}>
-                  Leave it
+              {dismiss.length ? (
+                <button
+                  type="button"
+                  className="quiet"
+                  title="Hide this until it changes"
+                  onClick={() => dismiss.forEach((reason) => leave(reason))}
+                >
+                  {dismiss.length === 1 ? 'Leave it' : 'Leave these'}
                 </button>
               ) : null}
             </nav>
@@ -301,6 +313,7 @@ export function TradeCard({
     p = known(useLive(plug.positions))?.find((x) => x.market === market),
     m = useMarket(market);
   if (!p || !a) return null;
+  const half = quiet ? null : halfOf(plug, market, a.symbol);
   const h = heldIn(market, { positions: [p], owned: null })!;
   const cell = (n: string, v: ReactNode, t = ''): JSX.Element => (
     <div>
@@ -325,9 +338,17 @@ export function TradeCard({
         </span>
         {quiet ? null : (
           <nav>
-            <button type="button" onClick={() => go({ k: 'sure', draft: { do: 'close', market, share: '0.5', kind: 'market' } })}>
-              Close half
-            </button>
+            {half ? (
+              <button
+                type="button"
+                className="half-size"
+                aria-label="Close half"
+                aria-description={half.amount}
+                onClick={() => go({ k: 'sure', draft: half.draft })}
+              >
+                Close half <small>{half.amount}</small>
+              </button>
+            ) : null}
             <button type="button" onClick={() => go({ k: 'sure', draft: { do: 'close', market, share: '1', kind: 'market' } })}>
               Close
             </button>

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { partial } from '@intafaced/service-kit/testing';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
+import { venueOrderFilled } from '@intafaced/events';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
@@ -227,7 +228,12 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
         trigger: { price: a('45115'), source: 'mark', role: 'stop_loss', state: 'triggered', triggeredAt: new Date(NOW), failure: null },
       }),
     });
-    async function told(fills: UserVenueFill[], orderHistory: NonNullable<UserVenue['orderHistory']>, later = 0) {
+    async function told(
+      fills: UserVenueFill[],
+      orderHistory: NonNullable<UserVenue['orderHistory']>,
+      later = 0,
+      store = new InMemoryBalanceWatchStore(),
+    ) {
       let total = a('100');
       let now = NOW;
       const notices: VenueFillNotice[] = [];
@@ -241,7 +247,7 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
             orderHistory,
           }),
         accounts: async () => [{ userId: USER, owner: account.owner, subAccount: null }],
-        store: new InMemoryBalanceWatchStore(),
+        store,
         publish: async () => {},
         publishFill: async (_userId, notice) => void notices.push(notice),
         now: () => new Date(now),
@@ -273,6 +279,63 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
         asset: 'USDC',
         stillOpen: '0.001',
       });
+    });
+
+    // Catches: three purchases that filled the inbox with twenty-nine lines, and an order whose fills count twice or not at all after a stop between
+    // telling and writing down: the message of the second look has another key and names every fill.
+    it('tells an order once with each of its fills, and after a stop once more with the ones that came since', async () => {
+      const fills = [
+        // the same moment, and an id that sorts the other way
+        part({ fillId: 'f-2', price: a('45107'), amount: a('0.0005'), positionBefore: a('0.002') }),
+        part({ fillId: 'f-10' }),
+        part({ fillId: 'f-3', venueClientOrderId: '0xbb', amount: a('0.0015'), positionBefore: a('0.0015'), filledAt: new Date(NOW + 2) }),
+      ];
+      const placed = (venueClientOrderId: string) =>
+        partial<UserVenueOrderRecord>({
+          placedAt: new Date(NOW),
+          order: partial<UserVenueOrderRecord['order']>({ venueClientOrderId, symbol: 'BTC-PERP', side: 'sell' }),
+        });
+      const history = async () => asOf([placed('0xaa'), placed('0xbb')]);
+      const { notices } = await told(fills, history);
+      const tag = `${account.venueId}:${account.owner}:-`;
+      expect(notices.map(({ fillKey, orderKey, amount, stillOpen }) => ({ fillKey, orderKey, amount, stillOpen }))).toEqual([
+        { fillKey: `venue-fill:${tag}:f-10~f-2`, orderKey: `venue-order:${tag}:0xaa`, amount: '0.0015', stillOpen: '0.0015' },
+        { fillKey: `venue-fill:${tag}:f-3`, orderKey: `venue-order:${tag}:0xbb`, amount: '0.0015', stillOpen: '0' },
+      ]);
+      expect(notices[0]!.fills).toMatchObject([
+        { fillId: 'f-10', amount: '0.001', price: '45109', result: '-0.2', fee: '0.03', stillOpen: '0.002' },
+        { fillId: 'f-2', amount: '0.0005', price: '45107', stillOpen: '0.0015' },
+      ]);
+
+      const stopped = new InMemoryBalanceWatchStore();
+      const write = stopped.write.bind(stopped);
+      let writes = 0;
+      stopped.write = async (...args) => {
+        writes += 1;
+        if (writes === 2) {
+          fills.push(part({ fillId: 'f-4', amount: a('0.0002'), positionBefore: a('0.0015'), filledAt: new Date(NOW + 1) }));
+          throw new Error('stopped here');
+        }
+        return write(...args);
+      };
+      const again = await told(fills, history, 1_000, stopped);
+      const ours = again.notices.filter((n) => n.orderKey?.endsWith('0xaa'));
+      expect(ours.map((n) => n.fills!.map((f) => f.fillId))).toEqual([
+        ['f-10', 'f-2'],
+        ['f-10', 'f-2', 'f-4'],
+      ]);
+    });
+
+    // Catches: an order in more fills than one message takes, which the bus refuses whole, so that nobody hears of it.
+    it('tells an order of very many fills in several messages under one key', async () => {
+      const many = Array.from({ length: 101 }, (_, i) =>
+        part({ fillId: `m-${i}`, amount: a('0.00001'), positionBefore: a('0.003') - a('0.00001') * BigInt(i) }),
+      );
+      const listed = partial<UserVenueOrderRecord['order']>({ venueClientOrderId: '0xaa', symbol: 'BTC-PERP', side: 'sell' });
+      const { notices } = await told(many, async () => asOf([partial<UserVenueOrderRecord>({ placedAt: new Date(NOW), order: listed })]));
+      expect(notices.map((n) => n.fills?.length)).toEqual([100, 1]);
+      expect(new Set(notices.map((n) => n.orderKey)).size).toBe(1);
+      for (const notice of notices) expect(venueOrderFilled.schema.safeParse({ ...notice, userId: USER }).success).toBe(true);
     });
 
     // Catches: a fill lost, or a reason made up, when the venue does not give its orders; and one told without its reason when asking again in a moment would give it.

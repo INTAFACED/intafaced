@@ -546,7 +546,9 @@
 .glass .g-lead {
   display: flex;
   align-items: baseline;
-  gap: 12px;
+  /* a large figure sends the buttons to a line of their own */
+  flex-wrap: wrap;
+  gap: 4px 12px;
   white-space: nowrap;
   & strong {
     font-size: 21px;

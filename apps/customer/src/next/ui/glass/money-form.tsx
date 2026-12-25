@@ -10,7 +10,7 @@ import { useLive } from '../../base/use-live.ts';
 import type { Dec, Plug } from '../../plug.ts';
 import type { Gap, Money, Move, MoneyDraft, MoneyPreview, MoneyReviewed, Place, Where, Way } from '../../plug/money.ts';
 import { Between } from '../columns/below.tsx';
-import { PASTE, looksUpNames, placesOf, staysHome, waysOf } from '../columns/can.ts';
+import { PASTE, isOut, looksUpNames, placesOf, staysHome, waysOf } from '../columns/can.ts';
 import { exact } from '../columns/cents.ts';
 import {
   Face,
@@ -377,7 +377,8 @@ export function Form({ t, set }: { t: Till; set: Set }): JSX.Element {
     <div className="m-form" data-open={(t.mode !== 'add' && t.text !== '') || undefined}>
       <Lens<Mode>
         of={[
-          ['move', 'Move'],
+          // the same word as on Home for the same thing
+          ['move', isOut(t) ? 'Withdraw' : 'Move'],
           ['send', 'Send'],
           ['add', 'Add money'],
         ]}
@@ -829,7 +830,7 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
           words:
             draft.do === 'send'
               ? `Send ${typed(v?.amount)} to ${who?.name ?? short(draft.to)}`
-              : `${draft.to === 'wallet' && draft.from === 'trading' ? 'Withdraw' : 'Move'} ${typed(v?.amount)}`,
+              : `${isOut(draft) ? 'Withdraw' : 'Move'} ${typed(v?.amount)}`,
           ...backOf(money, o.move, draft),
         });
         void sign(money, o.move).finally(() => open('done', { k: 'move', id: o.move }, true));
@@ -921,9 +922,10 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
               ? 'Sent'
               : draft.do === 'send'
                 ? `Hold to send ${typed(v?.amount)}`
-                : `Hold to move ${typed(v?.amount)}`}
+                : `Hold to ${isOut(draft) ? 'withdraw' : 'move'} ${typed(v?.amount)}`}
         </Hold>
       )}
+      {r && state === 'read' && must.missing ? <p className="m-note">{must.missing}</p> : null}
       {r?.steps.length ? (
         <>
           <h4>What happens then</h4>

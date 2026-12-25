@@ -284,11 +284,13 @@ const BOTH = spans.map(
       </span>,
     ] as const,
 );
-function CoinIs({
+export function CoinIs({
   id,
   shown,
   free,
+  readOnly = false,
 }: {
+  readOnly?: boolean;
   id: string;
   shown: Shown | null;
   /** No form is open: the ends of his own trade can be taken in the hand. */ free: boolean;
@@ -393,10 +395,12 @@ function CoinIs({
           <Lens<Length> of={LENGTHS} on={length ?? (WAY[span][0] as Length)} set={long} label="How long one candle is" />
         </div>
         <Lens<Span> of={BOTH} on={span} set={set} label="How far back" />
-        <button type="button" className="c-desk" title="Open on the desk" onClick={() => house.desk(mine || a?.future || trades)}>
-          <Sign of="go" />
-          <span>Open on the desk</span>
-        </button>
+        {readOnly ? null : (
+          <button type="button" className="c-desk" title="Open on the desk" onClick={() => house.desk(mine || a?.future || trades)}>
+            <Sign of="go" />
+            <span>Open on the desk</span>
+          </button>
+        )}
       </header>
       <div className="c-chart">
         <Candles market={trades} now={market} m={m} span={span} length={length} lines={lines} bands={shown?.bands} press={shown?.press} />
@@ -409,7 +413,7 @@ function CoinIs({
           </div>
         ))}
       </dl>
-      {facts?.alike.length ? (
+      {!readOnly && facts?.alike.length ? (
         <div className="c-alike">
           <span>Moves like it</span>
           {facts.alike.slice(0, 6).map((x) => (

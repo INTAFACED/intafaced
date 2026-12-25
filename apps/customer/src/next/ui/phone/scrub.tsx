@@ -5,7 +5,7 @@
  * follows the thumb: each trade slides to where it stood, or to where it would end.
  */
 import { isWithout } from '../../base/fired.ts';
-import { SOME, useCounted, useGap, useHad, useLeftOut, useNoLine, usePartOnly, useWhy } from '../columns/state.tsx';
+import { SOME, Unread, useCounted, useGap, useHad, useLeftOut, useNoLine, usePartOnly, useUnread, useWhy } from '../columns/state.tsx';
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { add, cmp, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
@@ -509,6 +509,7 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
     part = known(usePart(seenOf(plug).account, (a) => a.everything === undefined)) === true && !only,
     why = useWhy('Your account', plug.account),
     left = useLeftOut(),
+    unread = useUnread(),
     /** The line over it already says that it is trading alone. */ out = part ? null : left,
     had = useHad(),
     gap = useGap(plug.account),
@@ -546,12 +547,17 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
               ? 'Not known'
               : gap
             : dollars(total + change, 0),
-    up = (v: number): string => (v >= 0 ? 'up' : 'down');
+    up = (v: number): string => (v >= 0 ? 'up' : 'down'),
+    /** A sentence stands under the figure and not what it made. */ says = !soon && m.is === 'now' && !!(had || (why ?? out));
   const more = soon ? (
     <span>now {cash(all)}</span>
   ) : m.is === 'now' ? (
-    had || (why ?? out) ? (
-      <span>{why ?? out}</span>
+    says ? (
+      why === null && unread.length > 1 && out ? (
+        <Unread all={unread} />
+      ) : (
+        <span>{why ?? out}</span>
+      )
     ) : (
       <Gains span={span} />
     )
@@ -588,7 +594,7 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
         ) : null}
       </div>
       <strong className="t-fig">{/\d/.test(figure) ? <Roll text={figure} /> : figure}</strong>
-      <p className="t-more">{more}</p>
+      <p className={`t-more${says ? ' says' : ''}`}>{more}</p>
     </>
   );
 }

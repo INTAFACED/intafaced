@@ -12,16 +12,19 @@ import { known, type Page } from './trail.ts';
 const plays = (plug: Plug): boolean => !!plug.money?.pretend;
 export const waysOf = (plug: Plug): readonly Way[] => known(plug.money?.ways.read()) ?? [];
 
+/** Out of trading into the wallet is a withdrawal, on every screen and in every word. Everything else between two places is a move. */
+export const isOut = (d: { readonly from: Where; readonly to: Where | string }): boolean => d.from === 'trading' && d.to === 'wallet';
+
 /**
- * Whether a press under the total leads somewhere for this person. An empty wallet brings nothing in and sends nothing, and out of trading money goes to somebody
+ * Whether a press under the total leads somewhere for this person. An empty wallet sends nothing, and out of trading money goes to somebody
  * only once the person is verified: then the press isn't there. While the ways are still being read all of them stand, so that nothing jumps for who has money.
  */
 export function leads(plug: Plug, to: Page): boolean {
   const all = known(plug.money?.ways.read());
   if (!all || plays(plug)) return true;
   const ways = all.filter((w) => !w.off?.closed);
-  // on a test network an address of one's own brings nothing in, unless something leads on into trading
-  if (to.k === 'add') return ways.some((w) => w.to === 'trading' || (w.from === 'outside' && plug.mode !== 'practice'));
+  // it stays there whether something lies in the wallet or not: a press that comes and goes with that looks broken
+  if (to.k === 'add') return ways.some((w) => w.to === 'trading' || w.from === 'outside');
   if (to.k === 'people') return ways.some((w) => w.to === 'somebody');
   return to.k !== 'shift' || ways.some((w) => w.from === to.from && w.to !== 'somebody');
 }

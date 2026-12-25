@@ -19,6 +19,7 @@ import * as account from './account';
 import { standing, whatIf } from './act';
 import { createCopy } from './copy';
 import { copyHistory } from './copy/line';
+import { standingOf } from './copy/standing';
 import { forVisitors } from './copy/visitor';
 import { createDaily } from './daily';
 import { createDeal } from './deal';
@@ -385,6 +386,7 @@ const ownRules = createRules({
 const day = createDay({ lists, alerts, holds: orders.holds, waits: waiting.waits });
 const saying = createSay(typed);
 
+const { anew: inboxAnew, ...inbox } = createInbox({ api: () => api.read(), userId, own });
 const { which, ...ownCopy } = createCopy({
   api: () => api.read(),
   owner,
@@ -393,6 +395,7 @@ const { which, ...ownCopy } = createCopy({
     standsAnew();
     if (address) reloadAccountReads(address);
     orders.lookAgain();
+    inboxAnew();
   },
   coming: pastComes,
   grew() {
@@ -432,7 +435,11 @@ const { remembered, start: remember } = createRemembered({
     return address === null ? null : get(account.standing(address));
   },
 });
-const copied = { ...withVisitors, history: copyHistory(ownCopy.now, remembered) };
+const copied = {
+  ...withVisitors,
+  history: copyHistory(ownCopy.now, remembered),
+  seen: remembered('copy', withVisitors.now, { keep: standingOf, stays: true }),
+};
 const seenAccount = remembered('account', money.drawnAccount, {
   stays: true,
   // trading answers first: until the other places did, the sum is still the last one that was whole
@@ -533,7 +540,7 @@ const plug: Plug = {
     lists,
     alerts,
     swap: (ask) => opensFirst(coins.swap(ask)),
-    inbox: withAnswers(createInbox({ api: () => api.read(), userId, own }), person.letters.list, kept('answers-read', {}), userId),
+    inbox: withAnswers(inbox, person.letters.list, kept('answers-read', {}), userId),
     ...day.part,
   }),
   person,

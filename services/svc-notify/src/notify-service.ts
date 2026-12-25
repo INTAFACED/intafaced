@@ -1,5 +1,5 @@
 import { createHmac, randomInt } from 'node:crypto';
-import type { InsertNotificationInput, ListQuery, ListResult, Notification, NotifyStore, SystemNoticeInput } from './store.js';
+import type { GoneAccount, InsertNotificationInput, ListQuery, ListResult, Notification, NotifyStore, SystemNoticeInput } from './store.js';
 import { type ChannelTarget, type DeliveryRecord, type DeliveryStore, type TargetStore } from './channel-store.js';
 import type { DispatchReport, NotificationDispatcher } from './dispatch.js';
 import type { ChannelRegistry, ChannelStatus } from './channels/registry.js';
@@ -214,6 +214,15 @@ export class NotifyService {
   async createSystemNotice(input: SystemNoticeInput): Promise<{ inserted: boolean }> {
     if (!this.options.fanoutEnabled) return { inserted: false };
     return this.store.insertSystemNotice(input);
+  }
+
+  /** What was told of an account that is gone leaves the inbox with it. */
+  hideGone(gone: GoneAccount): Promise<number> {
+    return withNotifySpan('notify.hideGone', { op: 'hideGone' }, async (span) => {
+      const hidden = await this.store.hideGone(gone);
+      span.setAttribute('intafaced.notify.item_count', hidden);
+      return hidden;
+    });
   }
 
   list(query: ListQuery): Promise<ListResult> {

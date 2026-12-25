@@ -14,7 +14,6 @@ const LATER = {
   },
   'sub-accounts': { title: 'Sub-accounts', words: 'Sub-accounts aren’t in this app yet.' },
   verification: { title: 'Verification', words: 'Showing who you are isn’t in this app yet.' },
-  help: { title: 'Help', words: 'Help has no page in this app yet. Ask your question in the search line.' },
   status: { title: 'Is everything working?', words: 'A page that says whether everything works isn’t in this app yet.' },
   fees: { title: 'Fees', words: 'The list of fees isn’t in this app yet. Every review says its fee before you send.' },
   nothing: { title: 'Nothing is here', words: 'There is no page at this address.' },

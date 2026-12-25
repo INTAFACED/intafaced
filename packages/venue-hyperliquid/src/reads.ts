@@ -1339,6 +1339,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         fillId,
         tid: String(int(f.tid, 'tid')),
         venueClientOrderId: typeof f.cloid === 'string' ? f.cloid.toLowerCase() : null,
+        ...(typeof f.oid === 'number' ? { venueOrderId: String(f.oid) } : {}),
         symbol: m?.symbol ?? coin,
         side: f.side === 'B' ? 'buy' : 'sell',
         price: amt(f.px, 'fill px'),

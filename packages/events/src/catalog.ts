@@ -946,8 +946,41 @@ export const venueOrderFilled = defineEvent(
     fee: signedAmountSchema.optional(),
     asset: z.string().min(1).max(32).optional(),
     stillOpen: amountSchema.optional(),
+    orderKey: z.string().min(1).max(400).optional(),
+    fills: z
+      .array(
+        z.object({
+          fillId: z.string().min(1).max(256),
+          filledAt: z.string().datetime({ offset: true }),
+          price: amountSchema,
+          amount: amountSchema,
+          result: signedAmountSchema.optional(),
+          fee: signedAmountSchema.optional(),
+          stillOpen: amountSchema.optional(),
+        }),
+      )
+      .min(1)
+      .max(100)
+      .optional(),
   }),
-  "One fill of a person's own order on their venue account, spot or perpetual, or all new fills of one stop, target or liquidation together (exit). svc-trade's balance watch publishes each fill it has not seen before it records it, republishing until recorded; consumers dedupe on (fillKey). result, fee and stillOpen come with a fill that made a perpetual position smaller, as the venue states them; one it did not state is left out.",
+  "The new fills of one order of a person on their venue account, spot or perpetual, as far as one reading found them. svc-trade's balance watch publishes the fills it has not seen before it records them, republishing until recorded; consumers dedupe on (fillKey). An order that fills over several readings comes several times: orderKey is the same each time, and a fill can come twice after a stop, so whoever adds up an order goes by the fillId of its fills. An order the venue doesn't name comes fill by fill, without orderKey. result, fee and stillOpen come with what made a perpetual position smaller, as the venue states them; one it did not state is left out.",
+);
+
+export const venueCopyClosed = defineEvent(
+  'trade',
+  'venue_copy',
+  'closed',
+  1,
+  z.object({
+    copyKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    venueId: z.string().min(1),
+    owner: z.string().regex(/^0x[0-9a-f]{40}$/),
+    subAccount: z.string().nullable(),
+    copiedAt: z.string().datetime({ offset: true }),
+    leftAt: z.string().datetime({ offset: true }),
+  }),
+  'A person left the copy of a public account that stood in place of their own play-money account, or put another one there. What was told of it since copiedAt is about an account that is gone. Consumers dedupe on (copyKey).',
 );
 
 export const walletArrivalConfirmed = defineEvent(
@@ -1353,6 +1386,7 @@ export const EVENT_CATALOG = {
   venueRiskAlerted,
   venueMarginUseWarned,
   venueOrderFilled,
+  venueCopyClosed,
   walletArrivalConfirmed,
   venueProfitLockReady,
   venueExitFailed,

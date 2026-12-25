@@ -1473,7 +1473,19 @@
   & input::placeholder {
     color: var(--w4);
   }
+  /* the words take a second line, so that all four characters stand in the field */
+  &.four {
+    height: auto;
+    padding-block: 6px;
+  }
+  &.four span {
+    flex: 1;
+    white-space: normal;
+    line-height: 17px;
+    text-wrap: pretty;
+  }
   &.four input {
+    flex: 0 0 76px;
     font-size: 16px;
     font-weight: 600;
     letter-spacing: 0.12em;
@@ -1575,6 +1587,8 @@
 .money .m-address {
   user-select: text;
   word-break: break-all;
+  /* its last characters are compared, so they never stand alone on a line */
+  text-wrap: balance;
   font-size: 14px;
   line-height: 20px;
   color: var(--w1);

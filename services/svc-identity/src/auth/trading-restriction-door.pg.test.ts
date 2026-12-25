@@ -13,7 +13,9 @@ import { createTestDb } from '../fixture-truncate.testkit.js';
 import { AuthService } from './auth-service.js';
 import { RankService } from '../rank/rank-service.js';
 import { SelfFreezeLift } from './self-freeze-lift.js';
+import { SecurityLock, assertNotSecurityLocked } from './security-lock.js';
 import { freezeAccountForSupport } from './support-account-freeze.js';
+import { freezeWithdrawalsForSupport, supportWithdrawalFreezeRecords } from './support-withdrawal-freeze.js';
 import { readTradingRestriction, registerTradingRestrictionRoute } from './trading-restriction-door.js';
 
 function testDatabaseUrl(): string {
@@ -74,6 +76,29 @@ if (!(await postgresAvailable(TEST_URL))) {
       url: IDENTITY_TRADING_RESTRICTION.path.replace(':userId', userId),
       headers: serviceAuthHeadersForBody(service, SECRET, ''),
     });
+
+  // Catches: support believing that a taken-over account is frozen while withdrawals stay open; every other test of this door runs on a stand-in for the lock.
+  it("support's withdrawal freeze locks that account and no other, once per request, and leaves one record", async () => {
+    const [userId, other] = [await person(), await person()];
+    const lock = new SecurityLock(db.sql, undefined);
+    lock.useLogger({ warn: () => undefined });
+    const ticketId = randomUUID();
+    const ask = () => freezeWithdrawalsForSupport(lock, { userId, ticketId, operatorId: OPERATOR, reason: 'TEST taken over' });
+    await expect(assertNotSecurityLocked(db.sql, userId)).resolves.toBeUndefined();
+
+    const first = await ask();
+    expect(first).toMatchObject({
+      recordedBy: 'svc-identity',
+      changed: true,
+      lock: { userId, locked: true, setBy: 'support', unlocksAt: null },
+    });
+    expect(await ask()).toMatchObject({ changed: false, auditId: first.auditId });
+    await expect(assertNotSecurityLocked(db.sql, userId)).rejects.toMatchObject({ code: 'identity.security_locked' });
+    await expect(assertNotSecurityLocked(db.sql, other)).resolves.toBeUndefined();
+    expect((await supportWithdrawalFreezeRecords(db.sql, { userId, ticketId })).records).toEqual([
+      { id: first.auditId, ticketId, operatorId: OPERATOR, reason: 'TEST taken over', lockSet: true, recordedAt: first.recordedAt },
+    ]);
+  });
 
   describe('trading restriction read', () => {
     it('answers unrestricted, then restricted after a support agent freezes the account, then unrestricted once staff lift it', async () => {

@@ -64,7 +64,7 @@ test.each([
     expect(await figure(<Review draft={draft} />)).toBe(figures);
     expect(box.textContent).toContain(`Leaves${leaves}`);
     expect(box.textContent).toContain(`Arrives${figures}`);
-    expect(box.textContent).toContain(`Hold to move ${leaves}`);
+    expect(box.textContent).toContain(`Hold to withdraw ${leaves}`);
     expect(await figure(<MoveCard id="m" />)).toBe(figures);
     expect(box.textContent).toContain(`${leaves}Fee$1.00Arrives${figures}`);
     act(() => root.unmount());

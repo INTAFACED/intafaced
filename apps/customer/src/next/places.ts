@@ -95,8 +95,7 @@ const BEFORE: readonly (readonly [RegExp, Visit | ((rest: string | undefined) =>
   [/^\/(?:agents|bots)(?:\/|$)/, later('agents')],
   [/^\/developers(?:\/|$)/, later('developers')],
   [/^\/(?:verification|identbusiness)(?:\/|$)/, later('verification')],
-  [/^\/support(?:\/|$)/, { room: 'account', part: 'support' }],
-  [/^\/(?:help|helplist|helpdetail)(?:\/|$)/, later('help')],
+  [/^\/(?:support|help|helplist|helpdetail)(?:\/|$)/, { room: 'account', part: 'support' }],
   [/^\/status(?:\/|$)/, later('status')],
   [/^\/fees(?:\/|$)/, later('fees')],
 ];

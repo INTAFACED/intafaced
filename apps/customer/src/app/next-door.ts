@@ -2,6 +2,7 @@ import { changedHands, pageSession } from '../features/session/page-session';
 import { pageAt } from './next-paths';
 import { stopped } from './stopped';
 
+// One app, for everybody and at every address: nothing here asks or remembers which.
 const ASK_AGAIN_MS = 2_000;
 /** Nobody has answered yet who this is. That says nothing about the person: the server takes a new version, or a phone has no line. */
 function unsaid(): boolean {

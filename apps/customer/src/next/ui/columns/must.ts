@@ -13,6 +13,8 @@ export interface Looked {
   agree(x: Risk, on: boolean): void;
   /** Everything that was asked for is done. */
   readonly all: boolean;
+  /** What is still to be done before the button works, for under it. Null: nothing. */
+  readonly missing: string | null;
   readonly given: MoneyGiven;
 }
 /** A risk is agreed to as it reads: when its words change in a newer review it is asked again, and another draft starts with nothing done. */
@@ -28,6 +30,7 @@ export function useMust(draft: MoneyDraft, r: Pick<MoneyReviewed, 'must'> | null
     four = mine.four.trim(),
     agreed = (x: Risk): boolean => mine.yes.includes(said(x)),
     put = (x: Partial<typeof empty>): void => keep((o) => ({ ...(o.key === key ? o : empty), ...x }));
+  const [typed, open] = [!asks || four.length === 4, risks.filter((x) => !agreed(x)).length];
   return {
     asks,
     four: mine.four,
@@ -35,7 +38,12 @@ export function useMust(draft: MoneyDraft, r: Pick<MoneyReviewed, 'must'> | null
     risks,
     agreed,
     agree: (x, on) => put({ yes: on ? [...mine.yes, said(x)] : mine.yes.filter((y) => y !== said(x)) }),
-    all: (!asks || four.length === 4) && risks.every(agreed),
+    all: typed && open === 0,
+    missing: !typed
+      ? 'It waits for the last four characters.'
+      : open
+        ? `It waits for ${open > 1 ? `${open} ticks` : 'the tick'} above.`
+        : null,
     given: { ...(asks ? { lastFour: four } : {}), accept: risks.filter(agreed).map((x) => x.id) },
   };
 }

@@ -140,6 +140,7 @@ export function Wallet() {
               <strong>{lies!.all === null ? '…' : <Cash of={lies!.all} />}</strong>
               <small>
                 {made !== null ? <b className={tone(made)}>{cash(made, true)}</b> : day.is === 'unknown' ? <State of={day} /> : '…'} · 24h
+                {!flat && history.is === 'old' && <State of={history} />}
               </small>
               {visitor && p.look && p.mode !== 'watching' ? (
                 <form
@@ -169,15 +170,15 @@ export function Wallet() {
               ) : (
                 <div className="worthline">
                   {flat ? (
+                    // The panel has room for five rows. What lies apart in it comes first, and "Withdrawable" stands in the account's details as well.
                     <>
-                      <Pair name="Open P&L">{cash(v.openProfit, true)}</Pair>
-                      {!v.unread?.includes('withdrawable') && <Pair name="Withdrawable">{cash(v.withdrawable)}</Pair>}
+                      {lies!.parts.length > 2 ? null : <Pair name="Open P&L">{cash(v.openProfit, true)}</Pair>}
+                      {!lies!.parts.length && !v.unread?.includes('withdrawable') && (
+                        <Pair name="Withdrawable">{cash(v.withdrawable)}</Pair>
+                      )}
                     </>
                   ) : (
-                    <>
-                      <EquityCurve points={points} equity={lies!.all ?? v.equity} change={made} />
-                      {history.is === 'old' && <State of={history} />}
-                    </>
+                    <EquityCurve points={points} equity={lies!.all ?? v.equity} change={made} />
                   )}
                 </div>
               )}

@@ -272,10 +272,12 @@ export interface Message {
   /** What closed, and what the whole trade earned, fees and funding included: "BTC stopped −$78.63". The result is `Trade.result`. Absent while it isn't known. */
   closed?: { by: 'stop' | 'target' | 'liquidation'; result: Dec };
   /**
-   * A fill that closed something. `net` is what it made with its own fee paid; what the whole trade made says its order in `Plug.records`. `open` is
-   * what was left of the trade, and `said` the part of `words` that stands before all this.
+   * An order that closed something. `net` is what it made with its own fees paid; what the whole trade made says its order in `Plug.records`. `open` is
+   * what was left of the trade after it, and `said` the part of `words` that stands before all this.
    */
   closes?: { side: 'buy' | 'sell'; size: Dec; net: Dec; open: Dec; said: string };
+  /** The order it tells of, fill by fill, the first one first. `left` is what was open right after that fill. Absent: only its sum is known. */
+  fills?: readonly { id: string; at: Time; size: Dec; price: Dec; left: Dec | null }[];
   /** `act`: the person has to do something. `urgent`: now. */
   weight: 'calm' | 'act' | 'urgent';
   read: boolean;
