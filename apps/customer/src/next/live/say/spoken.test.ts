@@ -242,12 +242,15 @@ describe('spoken trades', () => {
         'close two thirds of my sol',
         'close two sevenths of my btc',
         'close my sol in two hours',
+        'Be honest, would going long three hundred dollars of Aave here with a stop at 149 be chasing it?',
+        'yeah buy like eight hundred bucks of link, stop two percent... actually you know what, nah, forget the whole thing, scrap that',
+        'Buy five hundred bucks of spot bitcoin with five x leverage and a three percent stop.',
       ]) {
         const r = run(line, { profile: 'empty' });
         expect(r.draft, line).toBeNull();
         expect(r.problems.length, line).toBeGreaterThan(0);
       }
-      // Negated portfolio closes and negated history repeats (tested against the 'full' profile with held positions & past trades!)
+      // Negated portfolio closes, unrecognized group filters, and negated history repeats (tested against 'full' profile!)
       for (const line of [
         "I don't want to close my losers",
         "I'd rather not close my losers",
@@ -255,11 +258,18 @@ describe('spoken trades', () => {
         "don't repeat yesterday's trade",
         "never run yesterday's trade again",
         'nicht wie gestern nochmal machen',
+        'close all my stock positions',
+        'close all my stocks',
+        'close all my memecoins',
+        'close half of all my stock positions',
       ]) {
         const r = run(line, { profile: 'full' });
         expect(r.draft, line).toBeNull();
         expect(r.problems.length, line).toBeGreaterThan(0);
       }
+      // Sentence-ending period must never drop trailing margin mode ("isolated.")
+      const isoLev = run('Switch my solana leverage to fifteen x isolated.', { profile: 'empty' });
+      expect(isoLev.draft).toEqual<Draft>({ do: 'leverage', market: 'SOL-PERP', leverage: '15', marginMode: 'isolated' });
     });
 
     it('never drops portfolio filters via preamble stripping or turns a named single-market close into close-all', () => {

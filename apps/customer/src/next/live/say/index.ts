@@ -1,7 +1,9 @@
 /** "long btc 20 stop 3%": what a line means for the account it is typed in. Nothing here sends anything. */
 import { dec, times, ZERO } from '../../../data/decimal';
 import { isOld } from '../../base/old';
+import { unreadOf } from '../../base/total';
 import type { Account, Exit, Holding, Known, Live, MarketId, Market, Plug, Position, Quote, Said, Trade } from '../../plug';
+import type { Gap } from '../../plug/money';
 import { say } from './reader';
 import { ONE, type Look, type Mine } from './seen';
 
@@ -17,6 +19,8 @@ export interface SayDeps {
   readonly positions: Live<readonly Held[]>;
   readonly orders: Live<readonly { readonly market: MarketId }[]>;
   readonly holdings: Live<readonly Pick<Holding, 'asset' | 'amount' | 'where'>[]>;
+  /** What of their money couldn't be read. The list of coins is there without it, and then says nothing about what lies in trading. */
+  readonly gaps?: Live<readonly Gap[]>;
   readonly watchlist: Live<readonly MarketId[]>;
   /** Recent closed trades, newest first, for "same as yesterday" / "repeat my last trade". */
   readonly trades?: Live<readonly Closed[]>;
@@ -58,6 +62,7 @@ function mineOf(deps: SayDeps, all: readonly Market[]): Mine {
     }),
     unread: positions === null || holdings === null,
     old: isOld(deps.positions) || isOld(deps.holdings),
+    coinsUnread: unreadOf((deps.gaps && read(deps.gaps)) ?? []).some((one) => one.id === 'trading'),
     coins: (holdings ?? []).flatMap((one) => {
       const amount = dec(one.amount) ?? ZERO;
       const market = one.where === 'trading' ? all.find((m) => m.kind === 'spot' && m.base === one.asset && m.quote === 'USDC') : undefined;

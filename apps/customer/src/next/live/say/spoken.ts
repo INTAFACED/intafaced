@@ -135,6 +135,7 @@ const PROTECTED_DANGER_WORDS = new Set([
   'keiner',
   'keinem',
   'abort',
+  'scrap',
   'vergiss',
   'abbrechen',
   'skip',
@@ -471,6 +472,35 @@ const PROTECTED_DANGER_WORDS = new Set([
   'nein',
   'stattdessen',
   'no',
+  // Asset-class / group filter words (NEVER drop silently on close-all / cancel-all lines!)
+  'stock',
+  'stocks',
+  'equity',
+  'equities',
+  'crypto',
+  'cryptos',
+  'alt',
+  'alts',
+  'altcoin',
+  'altcoins',
+  'meme',
+  'memes',
+  'memecoin',
+  'memecoins',
+  'major',
+  'majors',
+  'defi',
+  'commodity',
+  'commodities',
+  'metal',
+  'metals',
+  'index',
+  'indices',
+  'forex',
+  'fx',
+  'tech',
+  'aktien',
+  'krypto',
   // Portfolio / history words that shouldn't silently disappear if unresolved
   'losers',
   'loser',
@@ -1031,7 +1061,7 @@ function resolveSelfCorrections(
 
   // 1. Abort markers (EN + DE) — IRON LAW: unconditional abort phrases abort ANYWHERE in the sentence, even with trailing chatter ("forget it, leave it, i'm gonna go eat")!
   const UNCONDITIONAL_ABORT =
-    /\b(?:forget\s+(?:it|about\s+it)|cancel\s+that\s+thought|skip\s+(?:it|that)|pass\s+on\s+(?:that|it)|i'?ll\s+pass|i\s+don'?t\s+think\s+so|keep\s+it\s+open|don'?t\s+do\s+(?:it|anything)|do\s+nothing|leave\s+everything\s+open|stand\s+down|abort|vergiss\s+(?:es|das|den\s+\w+)|doch\s+(?:lieber\s+)?nicht|doch\s+keinen?\s+trade|lass\s+(?:es|mal)(?:\s+(?:lieber|stecken))?|nein\s+doch\s+nicht|nee\s+doch\s+nicht|mach\s+doch\s+nicht|lieber\s+nicht|streich\s+das|abbrechen|halt\s+stopp?|mach\s+gar\s+nichts|gar\s+nichts|nichts\s+machen|lass\s+alles\s+offen|alles\s+offen\s+lassen|auf\s+keinen\s+fall|blo(?:ß|ss)\s+nicht)\b/i;
+    /\b(?:forget\s+(?:it|about\s+it|the\s+whole\s+thing|everything|all\s+of\s+it)|scrap\s+(?:that|it|the\s+whole\s+thing|everything)|drop\s+(?:it|that|the\s+whole\s+thing)|call\s+it\s+off|bin\s+(?:it|that)|toss\s+(?:it|that)|leave\s+it\s+be|don'?t\s+bother|cancel\s+that\s+thought|skip\s+(?:it|that)|pass\s+on\s+(?:that|it)|i'?ll\s+pass|i\s+don'?t\s+think\s+so|keep\s+it\s+open|don'?t\s+do\s+(?:it|anything)|do\s+nothing|leave\s+everything\s+open|stand\s+down|abort|vergiss\s+(?:es|das|den\s+\w+)|doch\s+(?:lieber\s+)?nicht|doch\s+keinen?\s+trade|lass\s+(?:es|mal)(?:\s+(?:lieber|stecken))?|nein\s+doch\s+nicht|nee\s+doch\s+nicht|mach\s+doch\s+nicht|lieber\s+nicht|streich\s+das|abbrechen|halt\s+stopp?|mach\s+gar\s+nichts|gar\s+nichts|nichts\s+machen|lass\s+alles\s+offen|alles\s+offen\s+lassen|auf\s+keinen\s+fall|blo(?:ß|ss)\s+nicht)\b/i;
   if (
     UNCONDITIONAL_ABORT.test(s) ||
     /\b(?:actually\s+)?(?:never\s*mind|forget\s+that|scratch\s+(?:that|it)|cancel\s+that)\s*[.!?]*$/i.test(s)
@@ -1555,9 +1585,13 @@ function rewriteNaturalClauses(
     const base = lookup.toBase.get(coin.toLowerCase());
     return base && lookup.hasPerp.has(base.toLowerCase()) ? `${base}-PERP` : all;
   });
-  s = s.replace(/\bspot\s+([a-z][a-z0-9]*)\b|\b([a-z][a-z0-9]*)\s+(?:spot|coins)\b/gi, (all, c1?: string, c2?: string) => {
-    const coin = (c1 ?? c2 ?? '').toLowerCase();
-    const base = lookup.toBase.get(coin);
+  // Run "spot <coin>" BEFORE "<coin> spot|coins" so "of spot bitcoin" matches "spot bitcoin", NEVER "of spot"!
+  s = s.replace(/\bspot\s+([a-z][a-z0-9]*)\b/gi, (all, coin: string) => {
+    const base = lookup.toBase.get(coin.toLowerCase());
+    return base && lookup.hasSpot.has(base.toLowerCase()) ? `${base}-USDC` : all;
+  });
+  s = s.replace(/\b([a-z][a-z0-9]*)\s+(?:spot|coins)\b/gi, (all, coin: string) => {
+    const base = lookup.toBase.get(coin.toLowerCase());
     return base && lookup.hasSpot.has(base.toLowerCase()) ? `${base}-USDC` : all;
   });
   s = s.replace(/\b(?:in\s+(?:my\s+)?)?spot\s+wallet\b/gi, '');
@@ -1996,11 +2030,26 @@ function scanSafetyVetoes(postCorrectionText: string, rawBeforeRewrite: string, 
 
   // 3. Questions / advice / hypotheticals
   if (
-    /\b(?:should\s+(?:i|we)|(?:i|we)\s+should\s+(?:be\s+)?(?:going\s+)?(?:long|short|buy|sell|close|open|enter)|(?:do\s+you|d'?you|would\s+you)\s+(?:think|reckon|feel|advise|suggest|recommend)|reckon\s+(?:i|we)\s+should|what\s+(?:do|would)\s+you\s+(?:think|reckon|do|say)|what'?s\s+your\s+take|would\s+it\s+make\s+sense|is\s+it\s+(?:worth|smart|wise|time\s+to|too\s+late\s+to)|worth\s+(?:going|buying|selling|longing|shorting|entering)|am\s+i\s+crazy\s+to|what\s+if|what\s+happens\s+(?:if|to|when)|suppose|supposing|hypothetically|imagine\s+if|soll(?:te|ten)?\s+(?:ich|wir|man)|meinst\s+du\s+ich\s+soll|lohnt\s+(?:es\s+)?sich|was\s+meinst\s+du|würdest\s+du|wuerdest\s+du|was\s+wäre\s+wenn|was\s+passiert\s+wenn|is\s+\S+\s+a\s+(?:good\s+)?(?:buy|long|short))\b/i.test(
+    /\b(?:should\s+(?:i|we)|(?:i|we)\s+should\s+(?:be\s+)?(?:going\s+)?(?:long|short|buy|sell|close|open|enter)|(?:do\s+you|d'?you|would\s+you)\s+(?:think|reckon|feel|advise|suggest|recommend)|would\s+(?:going|buying|selling|longing|shorting|entering|closing|opening|taking|putting)\b|be\s+honest\b|chasing\s+it\b|too\s+(?:late|early|risky)\s+to\b|(?:good|bad|smart|dumb)\s+idea\b|reckon\s+(?:i|we)\s+should|what\s+(?:do|would)\s+you\s+(?:think|reckon|do|say)|what'?s\s+your\s+take|would\s+it\s+make\s+sense|is\s+it\s+(?:worth|smart|wise|time\s+to|too\s+late\s+to)|worth\s+(?:going|buying|selling|longing|shorting|entering)|am\s+i\s+crazy\s+to|what\s+if|what\s+happens\s+(?:if|to|when)|suppose|supposing|hypothetically|imagine\s+if|soll(?:te|ten)?\s+(?:ich|wir|man)|meinst\s+du\s+ich\s+soll|lohnt\s+(?:es\s+)?sich|was\s+meinst\s+du|würdest\s+du|wuerdest\s+du|was\s+wäre\s+wenn|was\s+passiert\s+wenn|is\s+\S+\s+a\s+(?:good\s+)?(?:buy|long|short))\b/i.test(
       low,
     )
   ) {
     return { kind: 'veto', field: 'account', words: 'That sounds like a question, not an order to prepare.', next: [] };
+  }
+
+  // 3b. Contradictory spot + leverage / attached stop on a buy/open ("buy $500 of spot bitcoin with 5x leverage and a 3% stop")
+  if (
+    /\b(?:buy\w*|long\w*|open\w*|enter\w*|kauf\w*)\b/i.test(rawBeforeRewrite) &&
+    /\bspot\b/i.test(rawBeforeRewrite) &&
+    !/\bnot\s+(?:the\s+)?spot\b/i.test(rawBeforeRewrite) &&
+    /\b(?:\d+x|leverage|lev|hebel|stopp?\b|sl\b)\b/i.test(low)
+  ) {
+    return {
+      kind: 'veto',
+      field: 'stop',
+      words: 'Spot coins don’t use leverage or attached stops. Buy the spot coin without them, or use futures.',
+      next: [],
+    };
   }
 
   // 4. Uncertainty / speculation / thinking out loud / hesitation-hold
@@ -2139,7 +2188,7 @@ function compileCanonical(
     .replace(/\bhalf\b([^0-9]{0,20}?)\b50%/gi, '50%');
 
   const rawTokens = s
-    .replace(/[,;!?]+(?!\d)/g, ' ')
+    .replace(/(?<=[a-zäöüß%])\.(?=\s|$)|[,;!?]+(?!\d)/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .split(' ')
@@ -2256,18 +2305,37 @@ function compileCanonical(
     }
 
     // 7. ALWAYS PROTECT unknown tokens that look like tickers, pairs, single letters, sit in an ASSET SLOT,
-    //    OR immediately follow a bare unitless number (unknown units, fraction denominators, currencies, time units like "2 sevenths", "2 hours", "5 lots")!
+    //    immediately follow a bare unitless number (unknown units, fraction denominators, currencies, time units),
+    //    OR sit in a GROUP-FILTER SLOT on a close/cancel-all line ("close all my stock positions", "close all my memecoins")!
     const prevOut = out.at(-1)?.toLowerCase() ?? '';
     const prevRaw = rawTokens[i - 1] ?? '';
+    const prevRawLow = prevRaw.toLowerCase();
+    const nextRawLow = (rawTokens[i + 1] ?? '').toLowerCase();
     const isAfterExcept = prevOut === 'except' || (out.includes('except') && !hasResolvedMarketOrAll);
     const isAfterBareNumber = /^\d+(?:\.\d+)?$/.test(prevRaw);
+    const isCloseOrCancelAll =
+      rawTokens.some((t) => /^(?:close|cancel|sell|exit)$/i.test(t)) &&
+      rawTokens.some((t) => /^(?:all|everything|every|positions?|positionen|orders?|longs|shorts)$/i.test(t));
+    const isGroupFilterSlot =
+      isCloseOrCancelAll &&
+      (/^(?:positions?|positionen|trades?|orders?|perps?|longs|shorts)$/.test(nextRawLow) ||
+        (/^(?:all|every|my|the|meine\w*)$/.test(prevRawLow) &&
+          rawTokens.slice(Math.max(0, i - 3), i).some((t) => /^(?:all|every|alle|saemtliche|sämtliche)$/i.test(t))));
     const isSingleLetter = low.length === 1;
     const isAllCapsTicker =
       !wholeUpper && /^[A-Z]{2,6}$/.test(raw) && !/^(?:US|UK|EU|OK|TV|AI|PC|PM|AM|HR|PNL|USD|USDC|USDT|SL|TP|BE|RR)$/.test(raw);
     const isTickerShape = /[:/]/.test(raw) || /-(?:perp|usdc|usdt)$/i.test(raw);
     const isUnresolvedAssetSlot = !hasResolvedMarketOrAll && /^(?:long|short|buy|sell|close|flip|reverse|cancel|add)$/.test(prevOut);
 
-    if (isAfterExcept || isAfterBareNumber || isSingleLetter || isAllCapsTicker || isTickerShape || isUnresolvedAssetSlot) {
+    if (
+      isAfterExcept ||
+      isAfterBareNumber ||
+      isGroupFilterSlot ||
+      isSingleLetter ||
+      isAllCapsTicker ||
+      isTickerShape ||
+      isUnresolvedAssetSlot
+    ) {
       out.push(raw);
       continue;
     }
