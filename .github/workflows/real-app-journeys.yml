@@ -792,7 +792,7 @@ jobs:
             ${{ runner.temp }}/compose-rust/digest
           key: ${{ steps.images.outputs.key }}
 
-  # On full runs start Compose while the planner reads the previous runs (project-state decision PR #5649).
+  # On full runs start Compose while the planner reads the previous runs (project-state#5649).
   first:
     name: Journeys (shard 1 of full run, its own stack)
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || inputs.journeys == ''))
