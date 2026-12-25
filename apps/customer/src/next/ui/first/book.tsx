@@ -68,8 +68,11 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
   const move = scenario?.stage === stage ? scenario.value : null;
   const change = (value: number | null) => preview(value === null ? null : { stage, value });
   const [all, together] = useState(false);
-  const percent = Math.abs(move ?? DEFAULT_MOVE);
-  const ranked = useMemo(() => byLoss(source.whatIf, positions ?? [], percent), [source, positions, orders, account, percent]);
+  const percent = Math.abs(move || DEFAULT_MOVE);
+  const ranked = useMemo(
+    () => (orders && account ? byLoss(source.whatIf, positions ?? [], percent) : []),
+    [source, positions, orders, account, percent],
+  );
   // Pin the trade once the account is readable. A tick may update its loss, never
   // replace the sentence or the stop somebody is editing with another trade's.
   const [asset, select] = useState<string>();
@@ -671,7 +674,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
             {amount != null ? (
               <>
                 {resultWords(amount, borrowed)} <b className={tone(amount)}>{cash(abs(amount))}</b>
-                {held ? ' on this trade' : ''}.
+                {held ? ' across open trades' : ''}.
               </>
             ) : (
               'the result is unknown.'

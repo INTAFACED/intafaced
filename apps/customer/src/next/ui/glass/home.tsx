@@ -1,4 +1,4 @@
-import { otherNeeds, TradeRisks } from '../first/trade-risks.tsx';
+import { splitNeeds, TradeRisks } from '../first/trade-risks.tsx';
 import { useFirst } from '../first/entry.ts';
 import { FirstHome, ReadLine, Finding, useReading } from '../first/book.tsx';
 import { Balance, Welcome } from '../first/welcome.tsx';
@@ -161,7 +161,7 @@ function GlassBody({
   const has = known(seenOf(plug).holdings.read()),
     holdings = has && countedIn(has),
     positions = known(plug.positions.read()),
-    need = reading?.snapshot ? [] : otherNeeds(plug, positions),
+    { need, repairs } = splitNeeds(reading?.snapshot ? [] : needs(plug), positions),
     visits = useVisits(under) && !reading,
     next = reading?.snapshot ? [] : soon(plug);
   const worth = (asset: string): number => (holdings ?? []).reduce((n, h) => (h.asset === asset ? n + Number(h.value ?? 0) : n), 0);
@@ -239,13 +239,13 @@ function GlassBody({
               </Pane>
             ) : null}
             {trades.length ? (
-              <Pane className="needs trade-risks" label="Risk by trade">
-                <TradeRisks onLead={onLead} />
+              <Pane className="needs trade-risks" label={repairs.size ? 'Needs you' : 'Risk by trade'}>
+                <TradeRisks repairs={repairs} onLead={onLead} />
               </Pane>
             ) : null}
             {!reading?.snapshot ? (
               <>
-                {need.length || (!first.visible && !trades.length) ? <Needs all={need} /> : null}
+                {need.length || (!first.visible && !repairs.size) ? <Needs all={need} /> : null}
                 <Received />
                 <While />
               </>

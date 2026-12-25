@@ -27,12 +27,44 @@
     overflow: auto;
     scrollbar-width: thin;
   }
-  & .risk-rows button {
+  & .risk-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(44%);
+    align-items: center;
+    border-top: 1px solid var(--hair);
+  }
+  & .risk-value {
+    display: grid;
+    justify-items: end;
+    margin-right: var(--inset);
+    overflow-wrap: anywhere;
+    gap: 1px;
+  }
+  & .risk-value .down {
+    color: var(--down);
+  }
+  & .risk-value .up {
+    color: var(--up);
+  }
+  & .risk-repair {
+    display: block;
+    color: var(--w1);
+    font-size: 11.5px;
+    line-height: 19px;
+    border-radius: 5px;
+    padding-inline: 6px;
+    background: rgba(255, 255, 255, 0.05);
+    box-shadow: inset 0 0 0 1px var(--hair);
+  }
+  & .risk-repair:hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
+  & .risk-pick {
     width: 100%;
     min-height: 50px;
     display: grid;
     align-items: center;
-    grid-template-columns: auto minmax(0, 1fr) fit-content(44%);
+    grid-template-columns: auto minmax(0, 1fr);
     column-gap: 10px;
     padding: 7px var(--inset);
     text-align: left;
@@ -40,10 +72,9 @@
     color: var(--w2);
     font-size: 12px;
     line-height: 16px;
-    border-top: 1px solid var(--hair);
   }
-  & .risk-rows button:is(:hover, [aria-pressed='true']) {
-    background: rgba(var(--g1), 0.06);
+  & .risk-row:has(.risk-pick:is(:hover, [aria-pressed='true'])) {
+    background: rgba(255, 255, 255, 0.045);
   }
   & .risk-rows button[aria-pressed='true'] {
     box-shadow: inset 2px 0 var(--w2);
@@ -91,8 +122,18 @@
   & .risk-rows {
     max-height: none;
   }
-  & .risk-rows button {
-    min-height: 54px;
+  & .risk-repair {
+    height: 29px;
+    font-size: 12px;
+    position: relative;
+  }
+  & .risk-repair::after {
+    content: '';
+    position: absolute;
+    inset: -8px -5px;
+  }
+  & .risk-pick {
+    min-height: 56px;
     font-size: 13px;
   }
   & small,
