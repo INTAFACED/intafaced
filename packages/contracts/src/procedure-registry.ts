@@ -1486,14 +1486,6 @@ const part_protocol_procedures: readonly ProcedureRecord[] = [
 ];
 
 const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
-  m_protocol_wallet_procedures.PROTOCOL_WALLET_SESSION_CHALLENGE,
-  m_protocol_wallet_procedures.PROTOCOL_WALLET_SESSION_OPEN,
-  m_protocol_wallet_procedures.PROTOCOL_ADDRESS_BOOK_LIST,
-  m_protocol_wallet_procedures.PROTOCOL_ADDRESS_BOOK_ADD_CONTACT,
-  m_protocol_wallet_procedures.PROTOCOL_ADDRESS_BOOK_REMOVE_CONTACT,
-  m_protocol_wallet_procedures.PROTOCOL_ADDRESS_BOOK_CREATE_GROUP,
-  m_protocol_wallet_procedures.PROTOCOL_ADDRESS_BOOK_GROUP,
-  m_protocol_wallet_procedures.PROTOCOL_ADDRESS_BOOK_REMOVE_GROUP,
   m_protocol_wallet_procedures.PROTOCOL_VENUE_WALLET_CHALLENGE,
   m_protocol_wallet_procedures.PROTOCOL_VENUE_WALLET_OPEN,
   m_protocol_wallet_procedures.PROTOCOL_VENUE_WALLET_STATUS,

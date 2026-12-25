@@ -14,15 +14,10 @@ export type ArtifactName =
   | 'LiquidityRouter'
   | 'FailClosedOracle'
   | 'IsolatedLendingMarket'
-  | 'MerchantAccept'
   | 'SovereignRouter'
-  | 'CrewVault'
-  | 'LegacyVault'
   | 'LaunchLpLock'
   | 'LaunchVesting'
   | 'DeployerReputation'
-  | 'TreasuryYieldVault'
-  | 'StealthAnnouncer'
   | 'SovereignVenue'
   | 'SovereignEscrow'
   | 'EscrowJudge'
@@ -37,12 +32,8 @@ export type ArtifactName =
   | 'TestCoreWriter'
   | 'P256'
   | 'EntryPointGetUserOpHash'
-  | 'SovereignNft'
-  | 'RoyaltyMarket'
   | 'MemeLaunch'
-  | 'RankAttestation'
   | 'FairLaunch'
-  | 'UserElectedRecovery'
   | 'ScopedPaymaster'
   | 'FeeTokenRelay'
   | 'ClaimLinkEscrow'
@@ -52,9 +43,7 @@ export type ArtifactName =
   | 'TestWrappedNative'
   | 'TestBridgeToken'
   | 'SovereignPermit'
-  | 'SovereignRouterV2'
-  | 'RwaRegistry'
-  | 'CardPull';
+  | 'SovereignRouterV2';
 
 export interface ContractArtifact {
   readonly contractName: string;
