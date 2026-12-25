@@ -221,10 +221,11 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
     return stopResult('market', 'Which positions do you want to close?');
   }
 
-  // IRON SAFETY GUARD 1c: Refuse any negation scoping over closing ("I don't want to close my losers", "I'd rather not close my losers", "not going to close").
+  // IRON SAFETY GUARD 1c: Refuse any negation scoping over closing OR over a group filter ("I don't want to close my losers", "close everything that isn't red", "close all positions that are not in profit", "non-profitable").
+  const lowWithoutWorth = low.replace(/\bnot\s+(?:even\s+)?worth\b/g, ' ');
   if (
-    /\b(?:don'?t|do\s+not|doesn'?t|didn'?t|won'?t|will\s+not|wouldn'?t|would\s+not|shouldn'?t|should\s+not|never|rather\s+not|prefer\s+not|better\s+not|not\s+(?:going\s+to|gonna|trying\s+to|looking\s+to|wanting\s+to|closing|selling|exiting|cutting|dumping)|nicht\b|niemals)\b/.test(
-      low,
+    /\b(?:don'?t|do\s+not|doesn'?t|didn'?t|won'?t|will\s+not|wouldn'?t|would\s+not|shouldn'?t|should\s+not|isn'?t|aren'?t|wasn'?t|weren'?t|never|rather\s+not|prefer\s+not|better\s+not|non-[a-z]+|non\s+[a-z]+|not|nicht|niemals)\b/.test(
+      lowWithoutWorth,
     )
   ) {
     return stopResult('account', 'This sounds negated, so nothing was prepared.');
@@ -372,9 +373,11 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
     );
   const isAll = isWholeBook || /\b(?:everything|all|alle|alles|allem|every|each|saemtlichen)\b/.test(low);
 
-  // Check if user excluded a P&L/side group ("close everything but my winners" / "except my losers")
+  // Check if user excluded a P&L/side group ("close everything but my winners" / "except my losers" / "apart from my losers" / "other than my winners")
   const exceptGroupMatch =
-    /\b(?:except|but|besides|ausser)\s+(?:for\s+)?(?:my\s+|the\s+)?(winners?|green|losers?|red|longs?|shorts?)\b/.exec(low);
+    /\b(?:except(?:\s+for)?|but|besides|apart\s+from|other\s+than|excluding|aside\s+from|save(?:\s+for)?|ausser|abgesehen\s+von)\s+(?:my\s+|the\s+|meine\w*\s+|die\s+|den\s+)?(winners?|green|losers?|red|longs?|shorts?)\b/.exec(
+      low,
+    );
   const exceptGroup = exceptGroupMatch?.[1] ?? null;
 
   const hasFilter = isRed || isGreen || isBiggest || isSmallest || isWorst || isBest || !!exceptGroup;
@@ -416,13 +419,26 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
 
   const wantsOnlyOne = /\b(?:one\s+of|any\s+one\s+of|einen\s+(?:meiner|der)|eine\s+(?:meiner|der))\b/.test(low);
 
-  // Check if any specific position is explicitly excluded ("except btc" / "except for my Ethereum short")
+  // Check if any specific position is explicitly excluded ("except btc" / "apart from my Ethereum short" / "excluding sol")
   const exceptIds: MarketId[] = [];
-  const exceptMatch = !exceptGroup ? /\b(?:except|but|besides|ausser)\s+(.+)$/.exec(low) : null;
+  const exceptMatch = !exceptGroup
+    ? /\b(?:except(?:\s+for)?|but|besides|apart\s+from|other\s+than|excluding|aside\s+from|save(?:\s+for)?|ausser|abgesehen\s+von)\s+(.+)$/.exec(
+        low,
+      )
+    : null;
   if (exceptMatch) {
     const found = findHeldMarketsInClause(exceptMatch[1]!, s, all);
     if (found.unknown) return stopResult('market', `You hold no ${found.unknown.toUpperCase()} position, so nothing is closed.`);
     exceptIds.push(...found.ids);
+  }
+
+  // IRON SAFETY GUARD 1e: If an unrecognized exclusion phrase ("apart from", "other than", "excluding", "aside from", "without", "ohne") appears and was NOT resolved, NEVER close the excluded group!
+  if (
+    !exceptGroup &&
+    exceptIds.length === 0 &&
+    /\b(?:apart\s+from|other\s+than|exclud\w*|aside\s+from|save\s+for|abgesehen\s+von|without|ohne)\b/.test(low)
+  ) {
+    return stopResult('market', 'Which positions do you want to exclude?');
   }
 
   // IRON SAFETY GUARD 2: If a specific listed market is named OUTSIDE an exclusion clause (e.g. "close my entire ethereum short position, just close all"),

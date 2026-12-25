@@ -262,11 +262,27 @@ describe('spoken trades', () => {
         'close all my stocks',
         'close all my memecoins',
         'close half of all my stock positions',
+        "close everything that isn't red",
+        'close all positions that are not in profit',
+        'close all non-profitable positions',
       ]) {
         const r = run(line, { profile: 'full' });
         expect(r.draft, line).toBeNull();
         expect(r.problems.length, line).toBeGreaterThan(0);
       }
+      // Alternate exclusion phrasings ("apart from", "other than", "excluding") exclude instead of inverting
+      expect(run('close everything apart from my losers').draft).toEqual<Draft>({
+        do: 'close all',
+        except: ['SOL-PERP', 'LINK-PERP', 'HYPE-PERP'],
+      });
+      expect(run('close everything other than my winners').draft).toEqual<Draft>({
+        do: 'close all',
+        except: ['BTC-PERP', 'ETH-PERP', 'AVAX-PERP'],
+      });
+      expect(run('close everything excluding btc').draft).toEqual<Draft>({
+        do: 'close all',
+        except: ['BTC-PERP'],
+      });
       // Sentence-ending period must never drop trailing margin mode ("isolated.")
       const isoLev = run('Switch my solana leverage to fifteen x isolated.', { profile: 'empty' });
       expect(isoLev.draft).toEqual<Draft>({ do: 'leverage', market: 'SOL-PERP', leverage: '15', marginMode: 'isolated' });
