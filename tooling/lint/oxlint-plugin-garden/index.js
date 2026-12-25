@@ -133,7 +133,7 @@ const containsSetTimeout = (node) => {
   return found;
 };
 const waitFix = (rule) =>
-  `an expiry or window: age the record with agePast (the test-age helper in apps/customer/tests/real-app; a service with TEST_AGE_DOOR in tooling/scripts/local-stack-services has the door, another mounts packages/service-kit test-age-door.ts first); an outcome: await its locator, response or event; a unit test's timer: vi.useFakeTimers(); proving a timer's worker did nothing: run one pass through its service's signed job door (as apps/customer/tests/real-app/J-bank-31.pw.mjs does) and check what the pass did; a wait no pass replaces: keep it with \`// oxlint-disable-next-line garden/${rule} -- why\``;
+  `an expiry or window: age the record through its service's TEST age door (packages/service-kit test-age-door.ts; a service with TEST_AGE_DOOR in tooling/scripts/local-stack-services has it, another mounts it first), signed with makeContext of tooling/scripts/local-test-gates.mjs; an outcome: await its locator, response or event; a unit test's timer: vi.useFakeTimers(); proving a timer's worker did nothing: run one pass through its service's signed job door (/internal/jobs/…, signed the same way) and check what the pass did; a wait no pass replaces: keep it with \`// oxlint-disable-next-line garden/${rule} -- why\``;
 const SLEEP_CALLS = new Set(['sleep', 'delay', 'wait', 'pause', 'waitMs']);
 const noRealClockWaitInTests = {
   meta: { type: 'problem', docs: { description: 'Tests wait on an event or a fake clock, never on the wall clock.' } },
