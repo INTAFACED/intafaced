@@ -50,6 +50,32 @@ const basePlug = (more: Partial<Plug> = {}): Plug =>
 
 afterEach(() => vi.unstubAllGlobals());
 
+// Catches: reporting no position, or no change in a fall, before the list has been read.
+it.each(['eth profit', 'eth to entry', 'what if everything falls 10%'])(
+  '%s needs a current list before claiming nothing is open',
+  (line) => {
+    const answer = (read: Plug['positions']['read']) => {
+      const box = new Command(basePlug({ positions: { ...live([]), read } }), { here: () => ETH.id, open: () => undefined });
+      box.open();
+      box.type(line);
+      return box.read().rows.find((r) => r.id === 'answer');
+    };
+    for (const read of [
+      { is: 'loading' },
+      { is: 'unknown', why: 'offline' },
+      { is: 'old', value: [], at: 1 },
+      { is: 'old', value: [ethPos], at: 1 },
+    ] as const) {
+      const row = answer(() => read);
+      expect(row?.title).toMatch(/checking|can’t be read/i);
+      expect(row?.note).not.toMatch(/no .*position|nothing would change/i);
+      expect(row?.acts?.some((a) => a.id === 'copy')).toBe(false);
+    }
+    const empty = answer(() => ({ is: 'known', value: [], at: 2 }));
+    expect([empty?.title, empty?.note].join(' ')).toMatch(/no .*position/i);
+  },
+);
+
 // Catches: a command row kept open while a partial stop changed or its read went stale.
 it('offers to cover the rest only at a confirmed price and leaves Close available', () => {
   const p = { ...ethPos, stop: { ...ethPos.stop!, covers: '0.25' } };
