@@ -337,8 +337,8 @@ function Footer() {
           ))
         ))}
       <i className="grow" />
-      <button onClick={() => popup('watch')}>↑ ↓　Markets</button>
-      <button onClick={() => popup('search')}>⌘ K　Search</button>
+      <button onClick={() => popup('watch')}>↑ ↓ Markets</button>
+      <button onClick={() => popup('search')}>⌘ K Search</button>
       <DeskKeys />
       <button aria-label="Desk keys" onClick={() => popup('keyGuide')}>
         ?

@@ -188,7 +188,7 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
         </Pair>
         {t.closedAt !== null && (
           <Pair name={'Closed ' + stamp(t.closedAt)}>
-            {t.exit ? 'at ' + price(t.exit, m) + '　' : ''}
+            {t.exit ? 'at ' + price(t.exit, m) + ' ' : ''}
             <span className={tone(t.result, 'percent')}>{pct(t.result)}</span>
             {t.result !== null && <small>{t.afterFees ? ' after fees' : ' before fees'}</small>}
           </Pair>
@@ -205,7 +205,7 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
         )}
         {t.closedAt === null && (
           <Pair name="Now · trade since entry">
-            {price(now, m)}　<span className={tone(change, 'percent')}>{pct(change)}</span>
+            {price(now, m)} <span className={tone(change, 'percent')}>{pct(change)}</span>
           </Pair>
         )}
       </div>
@@ -435,7 +435,7 @@ function Take({ t, m }: { t: NonNullable<ReturnType<typeof unpack>>; m: Market }
         </Pair>
         <Pair name="Mark at share">{price(t.mark, m)}</Pair>
         <Pair name="Now · trade since entry">
-          {price(now, m)}　<span className={tone(change, 'percent')}>{pct(change)}</span>
+          {price(now, m)} <span className={tone(change, 'percent')}>{pct(change)}</span>
         </Pair>
       </div>
       <div className="spread">

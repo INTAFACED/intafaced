@@ -247,15 +247,6 @@ export function Buffered({ of: s, children }: { of: Known<unknown>; children: Re
   );
 }
 export { Icon, Pair, Tabs, Tick, Tool, type IconName } from './look';
-export function HeroAmount({ value }: { value?: Dec }) {
-  const [whole, cents] = cash(value).split('.');
-  return (
-    <strong>
-      {whole}
-      {cents && <span>{`.${cents}`}</span>}
-    </strong>
-  );
-}
 
 export function mostTraded(p: Plug) {
   const quotes = val(p.quotes.read()),

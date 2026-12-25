@@ -102,7 +102,7 @@ export function useStopKeys(rows: Position[] | undefined, fresh: boolean) {
         <small className="warn">{problem}</small>
       ) : (
         <>
-          <small>↑ ↓ Step　⇧ ×10</small>
+          <small>↑ ↓ Step ⇧ ×10</small>
           {row.breakEven && onSide(row, row.breakEven) && (
             <small>
               <kbd>E</kbd> Break-even
