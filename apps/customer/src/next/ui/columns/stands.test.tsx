@@ -81,7 +81,7 @@ afterEach(() => {
 // Catches: "SOL is closed" with "Comes next: SOL stop 64.67" under it for two seconds, because the receipt comes before the list is read anew (beta, phone).
 test('what a trade had stops being announced the moment its receipt says that it is closed', () => {
   const positions = cell<readonly Position[]>([short('64.67', '54.67')]),
-    close = { do: 'close', market: 'SOL-PERP', part: '1', kind: 'market' } as Draft,
+    close: Draft = { do: 'close', market: 'SOL-PERP', share: '1', kind: 'market' },
     told = (left: Extract<Outcome, { result: 'accepted' }>['left']): void =>
       show(
         <Done key={String(left?.size)} draft={close} out={accepted({ filled: '2', price: '59.827', left })} words="TEST" since={SENT} />,
