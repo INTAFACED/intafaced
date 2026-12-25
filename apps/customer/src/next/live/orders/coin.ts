@@ -24,7 +24,7 @@ import type { Draft, Preview, Problem } from '../../plug';
 import { apartWords, downTo, getsCents, paysCents, sellsAll } from '../moves/coin-figures';
 import type { Facts } from './facts';
 import { CHANGED, first, newDraft, unchanged, type Plan, type Planned } from './plan';
-import { blank, CLOSED, onlyCancels, OWN_RULE, PASSED, type Found, type Judged } from './rules';
+import { blank, CLOSED, onlyCancels, onlyCancelsWhy, OWN_RULE, PASSED, type Found, type Judged } from './rules';
 import { coinOf, feeFirst, passedWords, shown, type Refusal } from './words';
 
 export type CoinDraft = Extract<Draft, { do: 'open' | 'close' }>;
@@ -188,7 +188,7 @@ export function judgeCoin(draft: CoinDraft, f: Facts): Judged<CoinOrder> {
   // What is owned can still be sold where nothing new may be bought.
   if (closed && (side === 'buy' || (closed !== 'close_only' && closed !== 'delisted_here')))
     stops('market', `next.market_${closed}`, `${coin} ${CLOSED[closed]}.`);
-  else if (onlyCancels(f)) stops('market', 'next.market_cancel_only', `${coin} takes no new orders right now.`);
+  else if (onlyCancels(f)) stops('market', ...onlyCancelsWhy(f, `${coin} takes no new orders right now.`));
   if (side === 'buy') {
     if (f.ownRule)
       problems.push({

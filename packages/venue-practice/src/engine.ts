@@ -97,8 +97,10 @@ export interface RealHistory {
   /** What rests far from the price, in wide steps. Only for looking: nothing here is filled from it. */
   wideBook(want: { readonly coin: string; readonly figures: VenueBookFigures }): Promise<RealBook>;
   candles(want: CandleWant): Promise<readonly RealBar[]>;
-  /** What is known of them right now, and until when nothing is missing from it. */
-  candlesSoFar(want: CandleWant): Promise<{ readonly rows: readonly RealBar[]; readonly wholeToMs: number }>;
+  /** What is known of them after at most `patienceMs`, and until when nothing is missing from it. */
+  candlesSoFar(
+    want: CandleWant & { readonly patienceMs?: number },
+  ): Promise<{ readonly rows: readonly RealBar[]; readonly wholeToMs: number }>;
   fundingHistory(want: {
     readonly coin: string;
     readonly startMs: number;

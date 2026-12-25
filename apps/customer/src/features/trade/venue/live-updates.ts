@@ -116,6 +116,7 @@ export function liveMarks(refreshMs = LIVE_MARKS_REFRESH_MS): LiveRead<AsOf<Venu
   return {
     channel: { ch: 'marks' },
     refreshMs,
+    unsettled: (read) => read.value.some(feedIsStale),
     apply: (read, update) => {
       if (update.ch !== 'marks') return undefined;
       const readAt = Date.parse(read.asOf);

@@ -193,7 +193,14 @@ function Said({ it, now, give, shut }: { it: Wallets; now: Now; give: Give; shut
         </p>
       )}
       {address && (inUse?.ours ?? true) && made ? (
-        <Ours made={made} second={!!it.second} busy={busy} waits={now.waits} give={give} shut={shut} />
+        <Ours
+          made={made}
+          second={it.second ? (it.here.find((one) => one.ours)?.id ?? '') : null}
+          busy={busy}
+          waits={now.waits}
+          give={give}
+          shut={shut}
+        />
       ) : null}
       {canMake ? (
         <>
@@ -297,15 +304,16 @@ function Ours({
   shut,
 }: {
   made: NonNullable<Wallets['made']>;
-  second: boolean;
+  /** This one, where a second one without a passkey can be made beside it. */
+  second: string | null;
   busy: boolean;
   waits: string | null;
   give: Give;
   shut(): void;
 }): JSX.Element {
   const { opens, keptBy, backup, backedUp, since } = made;
-  const makeSecond = (): void =>
-    void give({ do: 'make a wallet', second: true }, 'second').then((answer) => {
+  const then = (order: Parameters<Give>[0], waiting: string): void =>
+    void give(order, waiting).then((answer) => {
       if (answer.result === 'done') shut();
     });
   if (opens === 'sign-in')
@@ -314,10 +322,10 @@ function Ours({
     );
   return (
     <>
-      {second ? (
+      {second !== null ? (
         <>
           <p className="wl-small">
-            You made it on {day(since)}, and only the passkey from then opens it. Is that passkey not on this device? Then trade from a new
+            You made it on {day(since)}, and only the passkey from then opens it. If that passkey isn’t on this device, trade from a new
             wallet that needs none.
           </p>
           <button
@@ -326,9 +334,17 @@ function Ours({
             data-first=""
             aria-busy={waits === 'second'}
             aria-disabled={busy || undefined}
-            onClick={() => (busy ? undefined : makeSecond())}
+            onClick={() => (busy ? undefined : then({ do: 'make a wallet', second: true }, 'second'))}
           >
             {waits === 'second' ? 'Making it…' : 'Make one without a passkey'}
+          </button>
+          <button
+            type="button"
+            className="press quiet wl-main"
+            aria-disabled={busy || undefined}
+            onClick={() => (busy ? undefined : then({ do: 'connect a wallet', id: second }, 'first'))}
+          >
+            I have its passkey here
           </button>
           <p className="wl-small">It opens by itself wherever you sign in. The one above stays yours, and stays on this card.</p>
         </>
@@ -364,7 +380,7 @@ function Ours({
             ) : null}
           </ul>
         </>
-      ) : second ? null : (
+      ) : second !== null ? null : (
         <p className="wl-small wl-heed">
           There is no second way in yet. Keep this passkey: without it nobody can open your wallet, not even us.
         </p>
