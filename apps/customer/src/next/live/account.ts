@@ -1,5 +1,5 @@
 import { coinName } from '@intafaced/contracts/coin-name';
-import { add, dec, decOrNull, ratio, str, sub, sumOf, ZERO, type Scaled } from '../../data/decimal';
+import { add, dec, decOrNull, ratio, str, sub, sumOf, times, ZERO, type Scaled } from '../../data/decimal';
 import { closableSize, restingExits } from '../../features/trade/screen/futures/exit-figures';
 import { positionValue } from '../../features/trade/screen/futures/position-figures';
 import { withOwnRates } from '../../features/trade/screen/futures/own-rates';
@@ -289,7 +289,9 @@ export function orderSent(market: string): void {
 }
 const mayMiss = (market: string, orders: { readonly at: number }): boolean => orders.at <= (sentAfter.get(market) ?? -1);
 
-function positionOf(
+const BPS = dec('10000')!;
+
+export function positionOf(
   one: VenuePosition,
   open: Answer<VenueOrder[]>,
   sum: SoFar | null,
@@ -299,7 +301,14 @@ function positionOf(
   const orders = has(open) ? open.value : null;
   const trade: Trade = { sum, bps: market && up ? wayOutBps({ market, status: up }) : null };
   const mark = dec(one.markPrice) ?? ZERO;
+  const size = dec(one.size) ?? ZERO;
+  const entry = dec(one.entryPrice) ?? ZERO;
   const profit = dec(one.unrealisedPnl) ?? ZERO;
+  const lev = ratio(dec(String(one.leverageBps)) ?? ZERO, BPS) ?? ZERO;
+  const entryValue = times(size, entry);
+  // Hyperliquid's `returnOnEquity` divides unrealised PnL by initial margin (`|size| * entry / leverage`) for both cross and isolated
+  // positions, never by mark-based cross margin or negative isolated posted margin.
+  const share = size > ZERO && entry > ZERO && entryValue > ZERO && lev > ZERO ? decOrNull(ratio(times(profit, lev), entryValue)) : null;
   const liquidation = one.liquidationPrice.known ? one.liquidationPrice.value : null;
   const gap = liquidation === null ? null : sub(mark, dec(liquidation) ?? ZERO);
   const paid = sum ? { fees: sum.fees, funding: sum.funding } : null;
@@ -317,9 +326,9 @@ function positionOf(
     mark: one.markPrice,
     value: positionValue(one) ?? '0',
     profit: one.unrealisedPnl,
-    share: decOrNull(ratio(profit, dec(one.margin) ?? ZERO)),
+    share,
     margin: one.margin,
-    leverage: str(ratio(dec(String(one.leverageBps)) ?? ZERO, dec('10000')!) ?? ZERO),
+    leverage: str(lev),
     marginMode: one.marginMode,
     liquidation,
     ...(!one.liquidationPrice.known && one.liquidationPrice.none ? { noLiquidation: true } : {}),
