@@ -27,3 +27,21 @@ export async function nextReads(page, path, n) {
       { timeout: 30_000 },
     );
 }
+
+/** A missing part is retried alone, where the walk can hold or lose it without disturbing the other answers. */
+export function retryAlone(page, paths) {
+  return page.route(
+    (url) => url.pathname === '/api/v1/together',
+    async (route) => {
+      const asked = asksOf(route.request().url());
+      if (!asked.some((url) => paths.includes(url.pathname))) return route.fallback();
+      const response = await route.fetch();
+      if (!response.ok()) return route.fulfill({ response });
+      const json = await response.json();
+      asked.forEach((url, i) => {
+        if (paths.includes(url.pathname)) json.answers[i] = null;
+      });
+      return route.fulfill({ response, json });
+    },
+  );
+}
