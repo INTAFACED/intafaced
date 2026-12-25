@@ -374,7 +374,7 @@ export function Buffered({ of: s, children }: { of: Known<unknown>; children: Re
     </>
   );
 }
-export { Icon, Pair, Tabs, Tick, Tool, type IconName } from './look';
+export { Icon, Pair, Tabs, Tick, Tool } from './look';
 
 export function mostTraded(p: Plug) {
   const quotes = val(p.quotes.read()),

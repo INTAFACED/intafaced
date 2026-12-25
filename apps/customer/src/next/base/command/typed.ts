@@ -753,7 +753,7 @@ const TELL = String.raw`(?:alert|alarm|tell me|notify me|remind me|ping me|wake 
 const BESIDE = new Set(
   'a an my of all half third quarter part some new long short position trade so i can and then price alerts'.split(' '),
 );
-export function alertLine(s: Seen, names: Shelf, text: string): Row | null {
+function alertLine(s: Seen, names: Shelf, text: string): Row | null {
   const alerts = s.plug.daily?.alerts,
     t = text.trim().toLowerCase();
   if (!alerts || !new RegExp(`(^|\\s)${TELL}(\\s|$)`).test(t)) return null;
@@ -857,7 +857,7 @@ const PLACE: readonly [RegExp, Where, string][] = [
   [/\b(trading|futures|account|desk|margin)\b/, 'trading', 'trading'],
   [/\b(spending|card)\b/, 'spending', 'spending'],
 ];
-export function moneyLine(s: Seen, text: string): Row | null {
+function moneyLine(s: Seen, text: string): Row | null {
   const money = s.plug.money,
     t = text.trim(),
     a = new RegExp(String.raw`^(move|transfer|deposit|withdraw|send|pay|take out)\s+(?:(all|everything|max)|(${NUM}))?\s*(.*)$`, 'i').exec(
@@ -938,7 +938,7 @@ function slipOf(s: Seen, names: Shelf, words: string): Market | null {
   return new Set(all.map((m) => m.base)).size === 1 ? marketBy(s, names, all[0]!.base) : null;
 }
 /** "sell half of my solana", "sell 500 of xrp", "sell $200 of eth", "sell all my doge": a coin that lies in the wallet. Any other word in it, and it is an order. */
-export function saleLine(s: Seen, names: Shelf, text: string): Row | null {
+function saleLine(s: Seen, names: Shelf, text: string): Row | null {
   const sale = saleOf(s.plug),
     { host } = s;
   if (!sale) return null;
@@ -1015,7 +1015,7 @@ export function saleLine(s: Seen, names: Shelf, text: string): Row | null {
     () => ({ asset: m.base, amount: count().amount ?? amount }),
   );
 }
-export function swapLine(s: Seen, names: Shelf, text: string): Row | null {
+function swapLine(s: Seen, names: Shelf, text: string): Row | null {
   const a = new RegExp(
       String.raw`^(?:convert|swap|exchange|change)\s+(all|${NUM})\s*(?:of\s+)?([a-z][\w]*)\s+(?:to|into|for|in)\s+(.+)$`,
       'i',
@@ -1053,7 +1053,7 @@ export function swapLine(s: Seen, names: Shelf, text: string): Row | null {
 // ---------------------------------------------------------------- an order that waits
 
 /** "if btc closes the hour below 44k, close half": Enter lets it wait, and it asks when it happens. */
-export function waitLine(s: Seen, names: Shelf, text: string): Row | null {
+function waitLine(s: Seen, names: Shelf, text: string): Row | null {
   const { waits } = s.plug,
     w = waits?.look(text, s.here);
   if (!waits || !w || (!w.ask && !w.act && answer(s, names, text))) return null;
