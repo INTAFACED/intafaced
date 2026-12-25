@@ -44,35 +44,51 @@ export class Engine {
   thenSays = 'Each line shows what you have today, at the price of then.';
   private frame = 0;
   private slow = 0;
+  private laterTimer = 0;
+  private closed = false;
   private readonly offs: (() => void)[] = [];
   private readonly headOffs: (() => void)[] = [];
   private headDirty = true;
   private span = '';
   private worthAt = 0;
 
-  constructor(plug: Plug, line: Line, letters = 'Inter') {
+  constructor(plug: Plug, line: Line, letters = 'Inter', startOpen = true) {
     this.plug = plug;
     this.line = line;
     this.letters = letters;
+    this.closed = !startOpen;
     this.now = readNow(plug);
     this.past = new Histories(plug, () => this.go());
     const lang = this.letters;
+    if (startOpen) this.open();
+    // A picture drawn before its letters are there would keep the wrong ones.
+    void Promise.all([`500 11px ${lang}`, `460 12px ${lang}`].map((f) => document.fonts.load(f))).then(() => {
+      if (this.closed) return;
+      this.headDirty = true;
+      this.go();
+    });
+  }
+  /** Reconnect the feeds and redraw the timeline when its room becomes visible again. */
+  open(): void {
+    if (!this.closed && this.offs.length > 0) return;
+    this.closed = false;
+    const { plug, line } = this;
     this.offs.push(
       onAway(() => {
         if (!away()) this.go(true);
       }),
     );
     const idle = (): boolean => !this.parts && !this.following.length && !this.drawn.size;
-    let due = false;
     const later = (): void => {
+      if (this.closed) return;
       if (away() || idle()) {
         this.stale = true;
         return;
       }
-      if (due) return;
-      due = true;
-      setTimeout(() => {
-        due = false;
+      if (this.laterTimer) return;
+      this.laterTimer = window.setTimeout(() => {
+        this.laterTimer = 0;
+        if (this.closed) return;
         if (away() || idle()) {
           this.stale = true;
           return;
@@ -100,11 +116,7 @@ export class Engine {
         this.go();
       }),
     );
-    // A picture drawn before its letters are there would keep the wrong ones.
-    void Promise.all([`500 11px ${lang}`, `460 12px ${lang}`].map((f) => document.fonts.load(f))).then(() => {
-      this.headDirty = true;
-      this.go();
-    });
+    if (this.parts && this.headOffs.length === 0) this.attachHead();
     this.slow = window.setInterval(() => {
       if (away() || idle()) {
         this.stale = true;
@@ -113,11 +125,20 @@ export class Engine {
       this.headDirty = true;
       this.go(true);
     }, 15_000);
+    this.headDirty = true;
+    this.want();
+    this.go(true);
   }
   close(): void {
+    if (this.closed) return;
+    this.closed = true;
     cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    clearTimeout(this.laterTimer);
+    this.laterTimer = 0;
     clearInterval(this.slow);
-    for (const f of this.offs) f();
+    this.slow = 0;
+    for (const f of this.offs.splice(0)) f();
     this.detachHead();
     this.past.close();
   }
@@ -127,18 +148,19 @@ export class Engine {
     this.go();
   }
 
+  private attachHead(): void {
+    const redraw = () => {
+      this.headDirty = true;
+      this.go();
+    };
+    for (const range of ['3M', '1D'] as const) this.headOffs.push(this.plug.worth(range, 'everything').watch(redraw));
+  }
   private detachHead(): void {
     for (const off of this.headOffs.splice(0)) off();
   }
   head(parts: HeadParts | null): void {
     if (!parts) this.detachHead();
-    else if (!this.parts) {
-      const redraw = () => {
-        this.headDirty = true;
-        this.go();
-      };
-      for (const range of ['3M', '1D'] as const) this.headOffs.push(this.plug.worth(range, 'everything').watch(redraw));
-    }
+    else if (!this.parts || this.headOffs.length === 0) this.attachHead();
     this.parts = parts;
     this.headDirty = true;
     this.go();

@@ -370,6 +370,8 @@ export interface Line extends Event {
   effect: Dec | null;
   /** The fee inside it, positive. Null: not known. */
   fee: Dec | null;
+  /** A coin bought or sold: what arrived for it, a fee in the same asset paid, as in `OrderRecord.arrives`. Absent: it is no such line, or nobody can say. */
+  arrives?: { amount: Dec; asset: string };
   where: Where | null;
   /** They did it beside a copied account (`Holding.aside`): it isn't in `effect`, which is "0", and so in no sum. `fee` is still what it cost. */
   aside?: true;

@@ -1233,6 +1233,9 @@ describe('whose money it is', () => {
     const now = statements.read();
     if (!('value' in now)) throw new Error(now.is);
     expect(now.value[0]).toMatchObject({ end: '1020.5', note: expect.stringContaining('Spending isn’t in here') });
+    // Catches: the statement omits why a transfer to Spending appears as money out (#17645).
+    expect(now.value[0]!.note).toContain('what you move there counts as gone out');
+    expect('value' in change && change.value.note).not.toContain('counts as gone out');
     expect(now.value.at(-1)!.start).toBe('0');
   });
   // Catches: a statement of money that isn't real handed to somebody who can't know it, and one of real money that says it isn't.
