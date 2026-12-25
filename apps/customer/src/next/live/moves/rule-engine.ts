@@ -75,7 +75,7 @@ export function createRuleEngine<
   const { acting, moved } = deps;
   const locks = deps.locks ?? navigator.locks;
   const pause = deps.pause ?? (() => new Promise<void>((go) => setTimeout(go, 900)));
-  const made = new WeakMap<Reviewed, { readonly owner: string; readonly judged: J; sending?: Promise<Outcome> }>();
+  const made = new WeakMap<Reviewed, { readonly owner: string; readonly draft: D; readonly judged: J; sending?: Promise<Outcome> }>();
   let names = 0;
 
   const answered: AnsweredFn = async (ask) => {
@@ -118,19 +118,19 @@ export function createRuleEngine<
     if (acting().owner !== owner) return refusal('next.other_wallet', 'Another wallet is connected now. Review it again.');
     const reviewed = Object.freeze({
       id: `${draft.market}-${spec.idTag}-${Date.now().toString(36)}-${(names += 1)}`,
-      draft: Object.freeze(draft),
+      draft: Object.freeze<Draft>(draft),
       preview: judged.preview,
       words: judged.words,
       until: Date.now() + REVIEW_MS,
     }) as Reviewed;
-    made.set(reviewed, { owner, judged });
+    made.set(reviewed, { owner, draft, judged });
     return reviewed;
   }
   function send(reviewed: Reviewed, underway?: Underway): Promise<Outcome> {
     const mine = made.get(reviewed);
     if (!mine) return Promise.resolve(refused(refusal('next.not_reviewed', 'Review this first. Nothing was sent.')));
     if (!mine.sending) {
-      const draft = reviewed.draft as D;
+      const { draft } = mine;
       let left = false;
       const leaves = () => {
         left = true;
