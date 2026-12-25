@@ -48,8 +48,13 @@ const warmDeskFonts = (): Promise<void> => {
   const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
   if (!fonts?.load) return Promise.resolve();
   // Avoid FOIT (blank-text first frame) on Desk's font-display:block faces without ever stalling on slow lines.
-  const load = Promise.allSettled([fonts.load('400 12px Geist'), fonts.load('460 12px "Instrument Sans"')]).then(() => undefined);
-  return Promise.race([load, new Promise<void>((r) => setTimeout(r, 80))]);
+  const load = Promise.allSettled([
+    fonts.load('400 12px Inter'),
+    fonts.load('500 12px Inter'),
+    fonts.load('400 12px Geist'),
+    fonts.load('460 12px "Instrument Sans"'),
+  ]).then(() => undefined);
+  return Promise.race([load, new Promise<void>((r) => setTimeout(r, 120))]);
 };
 const bring = <K extends NextPage>(is: K): Promise<void> => {
   if (here[is]) return Promise.resolve();
