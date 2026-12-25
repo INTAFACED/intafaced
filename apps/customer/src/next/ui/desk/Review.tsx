@@ -703,7 +703,7 @@ function Receipt({
           </button>
         ) : (
           <button className="primary" onClick={close}>
-            {out.result === 'unanswered' ? 'Back to desk' : 'Edit draft'}
+            {out.result === 'unanswered' ? 'Back to desk' : 'Go back'}
           </button>
         )}
       </div>
