@@ -294,6 +294,15 @@ export function usePlan(m: Market) {
           (!m.open ? (m.closed ?? 'Market closed') : !selected && m.unread?.includes('maxLeverage') ? 'Waiting for market rules' : waits));
   // At a price that isn't fresh, or with a permission still to give, the figures stand there all the same, and nothing can be sent.
   const preview = draft && (!blocked || ((blocked === waits || blocked === barred) && val(q) && val(account))) ? p.preview(draft) : null;
+  // Warm the historical replay only for the actual ticket draft (not synthetic level/depth probes) so it settles before Review opens.
+  const warmDraft = draft?.do === 'open' && !draft.closesOnly ? asMeant(draft) : null;
+  const warmKey = warmDraft ? JSON.stringify(warmDraft) : null;
+  const warmLatest = useEffectEvent(() => {
+    if (warmDraft) p.warmLasts?.(warmDraft);
+  });
+  useEffect(() => {
+    if (warmKey) warmLatest();
+  }, [p, warmKey]);
   const wrong = preview?.problems.find((i) => i.weight === 'stops'),
     issue = blocked ?? invalid ?? wrong?.words,
     fits = blocked || invalid ? undefined : wrong?.fits;

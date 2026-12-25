@@ -97,7 +97,7 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
     if (state !== 'read') return;
     return askReview(
       () => plug.review(draft),
-      60,
+      0,
       {
         got(x) {
           refuse(null);
@@ -339,7 +339,7 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
     if (state !== 'read') return;
     return askReview(
       () => money.review(draft),
-      60,
+      0,
       {
         got(x) {
           refuse(null);
@@ -544,7 +544,7 @@ export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.El
     if (state !== 'read') return;
     return askReview(
       () => sale.review(ask),
-      60,
+      0,
       {
         got(x) {
           refuse(null);
