@@ -602,7 +602,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
 /** The page behind the card on Home: the same sum, and every part of it. */
 export function AwayIs(): JSX.Element {
   const plug = usePlug(),
-    { from, away: was, is, why, of } = useSince(),
+    { from, away: was, is, last, why, of } = useSince(),
     away = useKnown(plug.daily?.away),
     events = useKnown(plug.events) ?? [],
     did = events.filter((e) => e.at > from && (was || e.what !== 'funding')).slice(0, 40),
@@ -610,7 +610,7 @@ export function AwayIs(): JSX.Element {
     sum = (v: Dec): JSX.Element => <span className={tone(v)}>{cash(v, true)}</span>;
   return (
     <div className="lists">
-      <Head name={was ? 'Since you left' : 'In the last 24 hours'} more={was ? `${day(from)}, ${hour(from)}` : ''} />
+      <Head name={was ? 'Since you left' : 'In the last 24 hours'} more={was ? `${day(from)}, ${hour(from)}` : (last ?? '')} />
       {is && t ? (
         <>
           <div className="l-lead">

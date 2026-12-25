@@ -1022,6 +1022,8 @@ export interface Plug {
     readonly positions?: Live<readonly Position[]>;
     /** What rested there. The same holds: one of them can have filled by now. */
     readonly orders?: Live<readonly Order[]>;
+    /** What the last 24 hours did, up to its time. */
+    readonly day?: Live<Change>;
     /** All that Activity shows, from one reading. As `old` it is the last one that was whole: nothing in it is ever added up while a list is missing. */
     readonly activity?: Live<Drawn>;
   };
