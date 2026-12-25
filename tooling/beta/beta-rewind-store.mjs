@@ -598,6 +598,7 @@ export class RewindStore {
     const salt = this.getSalt();
     const exchanged = this._scrubHttp({
       method: safeMethod,
+      sessionId,
       rawUrl,
       reqBody: reqParsed,
       resBody: resParsed,

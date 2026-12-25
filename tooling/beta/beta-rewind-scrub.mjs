@@ -833,8 +833,29 @@ function projectNotifyBatch(procedures, body) {
   });
 }
 
+// The client needs equality across reads, never the original validator. Keep that
+// equality local to this recording, including when an older reply arrives late.
+function togetherCacheFields(ans, salt, sessionId) {
+  if (!salt || !sessionId || typeof ans.etag !== 'string' || !/^W\/"[0-9a-f]{16}"$/.test(ans.etag)) return {};
+  const alias = createHmac('sha256', salt).update(`together:${sessionId}:${ans.etag}`).digest('hex').slice(0, 16);
+  const fields = { etag: `W/"${alias}"` };
+  if (ans.status === 304) {
+    for (const name of ['asOf', 'reportedAt']) {
+      const stamp = ans[name];
+      if (
+        typeof stamp === 'string' &&
+        /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(stamp) &&
+        Number.isFinite(Date.parse(stamp))
+      ) {
+        fields[name] = stamp;
+      }
+    }
+  }
+  return fields;
+}
+
 // Classify each inner URL separately before projecting its answer.
-export function scrubTogetherResponse(rawUrl, parsed, { salt, nowMs = Date.now(), canaryContext } = {}) {
+export function scrubTogetherResponse(rawUrl, parsed, { salt, sessionId, nowMs = Date.now(), canaryContext } = {}) {
   if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.answers)) return null;
   let asks = [];
   try {
@@ -848,7 +869,9 @@ export function scrubTogetherResponse(rawUrl, parsed, { salt, nowMs = Date.now()
     const askUrl = asks[idx];
     const cls = typeof askUrl === 'string' ? classifyHttpPath(askUrl) : { mode: 'meta_only', reason: 'missing_ask' };
     if (cls.mode === 'allow') {
-      return { status, body: scrubDeep(ans.body, { canaryContext }) };
+      if (status === 304) return { status, ...togetherCacheFields(ans, salt, sessionId) };
+      const body = scrubDeep(ans.body, { canaryContext });
+      return status === 200 ? { status, body, ...togetherCacheFields(ans, salt, sessionId) } : { status, body };
     }
     if (cls.mode === 'project_auth') {
       return { status, body: projectAuthResponse(ans.body, salt, nowMs) };
@@ -870,7 +893,7 @@ export function scrubTogetherResponse(rawUrl, parsed, { salt, nowMs = Date.now()
 /**
  * High-level allowlist-first HTTP exchange scrubber for server-side capture.
  */
-export function scrubHttpExchange({ method, rawUrl, reqBody, resBody, salt, nowMs = Date.now(), canaryContext } = {}) {
+export function scrubHttpExchange({ method, rawUrl, reqBody, resBody, salt, sessionId, nowMs = Date.now(), canaryContext } = {}) {
   const cls = classifyHttpPath(rawUrl);
   if (cls.mode === 'ignore' || cls.mode === 'omit') {
     return { mode: cls.mode, reason: cls.reason ?? cls.mode, record: false };
@@ -889,7 +912,7 @@ export function scrubHttpExchange({ method, rawUrl, reqBody, resBody, salt, nowM
   } else if (cls.mode === 'project_notify') {
     cleanRes = projectNotifyBatch(cls.procedures, resBody);
   } else if (cls.mode === 'together') {
-    cleanRes = scrubTogetherResponse(rawUrl, resBody, { salt, nowMs, canaryContext });
+    cleanRes = scrubTogetherResponse(rawUrl, resBody, { salt, sessionId, nowMs, canaryContext });
   } else if (cls.mode === 'allow') {
     cleanRes = resBody === undefined ? undefined : scrubDeep(resBody, { canaryContext });
   }
