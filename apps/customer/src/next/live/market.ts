@@ -119,8 +119,9 @@ export const markets: Live<readonly Market[]> = live(everywhere, (get) => {
 // ---------------------------------------------------------------- the prices
 
 /**
- * The mark comes from the person's own listing (every 5 seconds) and, until they are signed in, from the public tickers
- * (every 30). Bid and ask come from the ticker here, and from the live book in `quote`.
+ * The mark comes from the person's own listing (live WS marks with 60-second metadata refresh, falling back to 5-second
+ * polling when the stream is away) and, until they are signed in, from the public tickers (every 30). Bid and ask come
+ * from the ticker here, and from the live book in `quote`.
  */
 export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, (get) => {
   const own = ownListing(get);
