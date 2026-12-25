@@ -461,7 +461,7 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     const id = this.id(userId, businessKey);
     const row = this.rows.get(id);
     if (!row) throw new Error(`no prepared venue action under ${businessKey}`);
-    if (row.signature) return row;
+    if (row.signature || row.lastOutcome?.definite) return row;
     if (row.reviewedAt) assertNotSentAlready(row, this.signedAfter(userId, row.reviewedAt));
     if (claim) this.holdMarkets(claim, at, null);
     this.signedAt.set(id, at);
@@ -480,10 +480,19 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     const id = this.id(userId, businessKey);
     const row = this.rows.get(id);
     if (!row) throw new Error(`no prepared venue action under ${businessKey}`);
-    if (outcome.definite) await this.releaseMarkets({ userId, businessKey });
     if (row.lastOutcome?.definite && (!outcome.definite || row.lastOutcome.accepted)) {
       return { outcome: row.lastOutcome, recorded: false, claimCleared: false };
     }
+    if (releaseClaimUntil !== undefined && outcome.definite && !outcome.accepted) {
+      if (this.claims.get(id) !== releaseClaimUntil.getTime()) {
+        return {
+          outcome: row.lastOutcome ?? { definite: false, reason: 'already_submitted' },
+          recorded: false,
+          claimCleared: false,
+        };
+      }
+    }
+    if (outcome.definite) this.markets = this.markets.filter((h) => !holdsMarkets(h, { userId, businessKey }));
     const next = { ...row, sentAt: at ?? row.sentAt ?? null, lastOutcome: wire(outcome) };
     this.rows.set(id, next);
     let claimCleared = false;
@@ -933,6 +942,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
   async signOnce(userId: string, businessKey: string, signature: VenueSignature, at: Date, claim: MarketClaim | null = null) {
     const json = encodeVenueWire(signature) as Parameters<Sql['json']>[0];
     const updated: { row: Row | null } = { row: null };
+    const endedBeforeSign = Symbol('endedBeforeSign');
     const sign = async (tx: TransactionSql) => {
       await claimRow(tx, {
         lock: (locked) => locked<Row[]>`
@@ -941,6 +951,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
         decide: async ([unsigned], locked) => {
           if (!unsigned) return;
           const mine = fromRow(unsigned);
+          if (mine.lastOutcome?.definite) throw endedBeforeSign;
           if (mine.prepared.intent.kind === 'place_order' || mine.prepared.intent.kind === 'place_orders') {
             await locked`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.same_order:${userId}`}, 0))`;
           }
@@ -953,8 +964,12 @@ export class SqlPreparedActionStore implements PreparedActionStore {
         },
       });
     };
-    if (claim) await this.onMarkets({ claim, at, until: null }, sign);
-    else await this.sql.begin('isolation level read committed', sign);
+    try {
+      if (claim) await this.onMarkets({ claim, at, until: null }, sign);
+      else await this.sql.begin('isolation level read committed', sign);
+    } catch (error) {
+      if (error !== endedBeforeSign) throw error;
+    }
     if (updated.row) {
       bumpSignedActionsEpoch(this.sql);
       return fromRow(updated.row);
@@ -976,6 +991,10 @@ export class SqlPreparedActionStore implements PreparedActionStore {
       releaseClaimUntil === undefined
         ? this.sql``
         : this.sql`, sending_until = CASE WHEN sending_until = ${releaseClaimUntil} THEN NULL ELSE sending_until END`;
+    const requireClaim =
+      releaseClaimUntil !== undefined && outcome.definite && !outcome.accepted
+        ? this.sql` AND sending_until = ${releaseClaimUntil}`
+        : this.sql``;
     const claimClearedCol = releaseClaimUntil === undefined ? this.sql`false` : this.sql`(sending_until IS NULL)`;
     const updated = outcome.definite
       ? await this.sql<Array<{ last_outcome: unknown; claim_cleared: boolean }>>`
@@ -983,11 +1002,13 @@ export class SqlPreparedActionStore implements PreparedActionStore {
             UPDATE trade.user_venue_actions SET last_outcome = ${this.sql.json(json)}::jsonb, submitted_at = ${at}${clearClaim}
             WHERE user_id = ${userId} AND business_key = ${businessKey}
               AND (last_outcome IS NULL OR last_outcome->>'definite' IS DISTINCT FROM 'true'
-                OR (${outcome.definite} AND last_outcome->>'accepted' IS DISTINCT FROM 'true'))
+                OR (${outcome.definite} AND last_outcome->>'accepted' IS DISTINCT FROM 'true'))${requireClaim}
             RETURNING last_outcome, ${claimClearedCol} AS claim_cleared
           ),
           rel AS (
-            DELETE FROM trade.user_venue_market_claims WHERE user_id = ${userId} AND business_key = ${businessKey}
+            DELETE FROM trade.user_venue_market_claims
+            WHERE user_id = ${userId} AND business_key = ${businessKey}
+              AND EXISTS (SELECT 1 FROM upd)
           )
           SELECT last_outcome, claim_cleared FROM upd`
       : await this.sql<Array<{ last_outcome: unknown; claim_cleared: boolean }>>`
@@ -1004,8 +1025,12 @@ export class SqlPreparedActionStore implements PreparedActionStore {
       };
     }
     const stored = await this.find(userId, businessKey);
-    if (!stored?.lastOutcome) throw new Error(`no prepared venue action under ${businessKey}`);
-    return { outcome: stored.lastOutcome, recorded: false, claimCleared: false };
+    if (!stored) throw new Error(`no prepared venue action under ${businessKey}`);
+    return {
+      outcome: stored.lastOutcome ?? { definite: false, reason: 'already_submitted' },
+      recorded: false,
+      claimCleared: false,
+    };
   }
 
   async claimSend(userId: string, businessKey: string, { at, until }: SendClaim) {
