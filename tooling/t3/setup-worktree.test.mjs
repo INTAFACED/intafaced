@@ -3,7 +3,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { ensureHooksPath, parseRustToolchain, pinnedRustToolchainInstalled, pnpmInstallArgs, pnpmInstallEnv } from './setup-worktree.mjs';
+import {
+  ensureGitWorktreePerf,
+  ensureHooksPath,
+  parseRustToolchain,
+  pinnedRustToolchainInstalled,
+  pnpmInstallArgs,
+  pnpmInstallEnv,
+} from './setup-worktree.mjs';
 
 test('pnpmInstallArgs passes --ignore-scripts and bounded concurrency', () => {
   assert.deepEqual(pnpmInstallArgs({}), [
@@ -106,4 +113,62 @@ test('ensureHooksPath skips writing git config when core.hooksPath is already .g
     ['git', ['config', '--get', 'core.hooksPath']],
     ['git', ['config', 'core.hooksPath', '.githooks']],
   ]);
+});
+
+test('ensureGitWorktreePerf sets core.untrackedCache and feature.manyFiles only when unset', () => {
+  const calls = [];
+  const appliedWhenUnset = ensureGitWorktreePerf('/tmp/wt', (cmd, args) => {
+    calls.push([cmd, args]);
+    return args[1] === '--get' ? { status: 1, stdout: '' } : { status: 0 };
+  });
+  assert.deepEqual(appliedWhenUnset, ['core.untrackedCache', 'feature.manyFiles']);
+  assert.deepEqual(calls, [
+    ['git', ['config', '--get', 'core.untrackedCache']],
+    ['git', ['config', 'core.untrackedCache', 'true']],
+    ['git', ['config', '--get', 'feature.manyFiles']],
+    ['git', ['config', 'feature.manyFiles', 'true']],
+  ]);
+
+  calls.length = 0;
+  const alreadyTrue = ensureGitWorktreePerf('/tmp/wt', (cmd, args) => {
+    calls.push([cmd, args]);
+    return { status: 0, stdout: 'true\n' };
+  });
+  assert.deepEqual(alreadyTrue, []);
+  assert.deepEqual(calls, [
+    ['git', ['config', '--get', 'core.untrackedCache']],
+    ['git', ['config', '--get', 'feature.manyFiles']],
+  ]);
+
+  calls.length = 0;
+  const explicitFalse = ensureGitWorktreePerf('/tmp/wt', (cmd, args) => {
+    calls.push([cmd, args]);
+    return { status: 0, stdout: 'false\n' };
+  });
+  assert.deepEqual(explicitFalse, []);
+  assert.deepEqual(calls, [
+    ['git', ['config', '--get', 'core.untrackedCache']],
+    ['git', ['config', '--get', 'feature.manyFiles']],
+  ]);
+
+  calls.length = 0;
+  const mixed = ensureGitWorktreePerf('/tmp/wt', (cmd, args) => {
+    calls.push([cmd, args]);
+    if (args[1] === '--get' && args[2] === 'core.untrackedCache') return { status: 0, stdout: 'false\n' };
+    return args[1] === '--get' ? { status: 1, stdout: '' } : { status: 0 };
+  });
+  assert.deepEqual(mixed, ['feature.manyFiles']);
+  assert.deepEqual(calls, [
+    ['git', ['config', '--get', 'core.untrackedCache']],
+    ['git', ['config', '--get', 'feature.manyFiles']],
+    ['git', ['config', 'feature.manyFiles', 'true']],
+  ]);
+
+  calls.length = 0;
+  const notGitRepo = ensureGitWorktreePerf('/tmp/wt', (cmd, args) => {
+    calls.push([cmd, args]);
+    return { status: 128, stdout: '' };
+  });
+  assert.deepEqual(notGitRepo, []);
+  assert.deepEqual(calls, [['git', ['config', '--get', 'core.untrackedCache']]]);
 });

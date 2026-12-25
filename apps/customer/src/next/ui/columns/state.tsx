@@ -5,6 +5,7 @@ import { still } from '../../base/known.ts';
 import { usePart, whileSeen } from '../../base/use-live.ts';
 import type { Dec, Live } from '../../plug.ts';
 import type { CopyNow } from '../../plug/copy.ts';
+import type { Move } from '../../plug/money.ts';
 import { cash, day, hour, seenOf, tone, useKnown, usePlug } from './kit.tsx';
 import { countedOf, type Counted } from '../sheet/rows.ts';
 import { useKept } from './kept.ts';
@@ -50,6 +51,15 @@ function useWhyOr(none: string | null, what: string, of: readonly Source[], long
 export function Why({ what, of, none, long }: { what: string; of: readonly Source[]; none?: string; long?: string }): JSX.Element | null {
   const w = useWhyOr(none ?? null, what, of, long);
   return w ? <p className="words">{w}</p> : null;
+}
+/**
+ * One move under whichever name a line, a notice or a review has for it: what left from here is written down under another name than the one the
+ * exchange lists it by, so a search in `money.moves` misses it. Answer it under `move.id`. `why`: what stands in its place while it isn't there.
+ */
+export function useMove(id: string | undefined): { move: Move | null; why: string | null } {
+  const { money } = usePlug(),
+    one = id ? money?.move(id) : undefined;
+  return { move: useKnown(one), why: useWhyOr('This move isn’t on your lists. Activity shows what moved.', 'This move', [one]) };
 }
 const NO_COPY = { at: 'none' } as const satisfies CopyNow;
 const NO_COPIES: Live<CopyNow> = still({ is: 'known', value: NO_COPY, at: 0 });

@@ -1,4 +1,4 @@
-import Fastify from 'fastify';
+import Fastify, { LogController } from 'fastify';
 import { createDb } from '@intafaced/db/drizzle';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import { checkAccess, edgeTrustFromEnv, urlForLog } from '@intafaced/config';
@@ -13,7 +13,7 @@ import { Indexer } from './indexer.js';
 import { shutdownIndexer } from './shutdown.js';
 import { createIndexerRouter } from './router.js';
 import { registerIndexerPublicHttp } from './public-http.js';
-import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
 registerProcessHooks(
   startTelemetry({
@@ -52,7 +52,11 @@ const chainSource = evmSource ? 'evm' : 'null';
 
 let ingestEnabled = env.INDEXER_INGEST_ENABLED;
 
-const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 });
+const app = Fastify({
+  logger: { level: env.LOG_LEVEL },
+  logController: quietFastifyLogController(LogController),
+  maxParamLength: 5_000,
+});
 
 const indexer = new Indexer({
   source,

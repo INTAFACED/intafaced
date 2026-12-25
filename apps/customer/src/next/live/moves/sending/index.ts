@@ -1,7 +1,7 @@
 /** Moving money between trading and the wallet, and to somebody, joined to today's services: the same doors, checks and signatures. */
 import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
 import { INDEXER_EXPLORER_ADDRESS_SUMMARY } from '@intafaced/contracts/indexer-procedures';
-import { has, type Answer, derive, live, perKey } from '../../store';
+import { has, type Answer, derive, live, LOADING, perKey } from '../../store';
 import { compare, dec, sub, ZERO } from '../../../../data/decimal';
 import { confirmWithStepUp } from '../../../../features/account/plain';
 import { readWallet } from '../../../../features/money/screen/where-it-sits';
@@ -34,7 +34,7 @@ import { books, its, mine } from './own';
 import { soonOf, type Soon } from './pace';
 import { nodeFor, pay } from './pay';
 import type { Known, Purse } from './person';
-import { rowOf, type Row } from './rows';
+import { depositIn, rowOf, type Row } from './rows';
 import { createSending, gone, networkOf, outFacts, type Passed, type Why } from './send';
 import { keeperOf, type InFacts, type OutFacts, type TillFacts } from './ways';
 
@@ -286,13 +286,14 @@ const rows: Live<readonly Row[]> = live(account.whose, (get): Answer<readonly Ro
   if (now === null) return { missing: 'unread', why: UNKEPT.why };
   if (now.length === 0) return { value: [], at: Date.now() };
   const [out, into] = [account.withdrawals(get), account.deposits(get)];
+  const came = now.some((one) => one.kind === 'deposit' && one.tx !== null) ? account.arrivals(get) : LOADING;
   const [called, busy] = [names(get), get(atWork)];
   const value = now.map((one) =>
     rowOf(
       one,
       {
         out: has(out) && one.nonce !== null ? out.value.find((each) => each.nonce === one.nonce) : undefined,
-        in: has(into) && one.tx !== null ? into.value.find((each) => each.txHash.toLowerCase() === one.tx) : undefined,
+        ...(one.kind === 'deposit' ? depositIn(one.tx, into, came) : {}),
       },
       Date.now(),
       one.to === null ? null : called.get(one.to.toLowerCase()),

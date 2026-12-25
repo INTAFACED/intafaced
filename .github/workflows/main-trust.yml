@@ -14,8 +14,11 @@ on:
         description: 'The id of a finished CI or Real-app journeys run, on main or a branch, to judge again.'
         required: true
         type: string
-  push:
-    branches: [main]
+  # Until the launch stale-refresh.mjs does nothing (tooling/ci/phase.mjs), and starting this on every merge booted a runner
+  # to exit at once. The word `launch` in tooling/ci/phase.mjs needs these two lines back under `on:`, and
+  # stale-refresh.test.mjs is red without them:
+  #   push:
+  #     branches: [main]
 
 permissions: {}
 
@@ -40,9 +43,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
+          filter: blob:none
+          sparse-checkout: |
+            tooling/ci
+            tooling/scripts
       - name: Tell it what fails
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -62,9 +66,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
+          filter: blob:none
+          sparse-checkout: |
+            tooling/ci
+            tooling/scripts
       - name: Update the armed pull requests this merge crosses
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

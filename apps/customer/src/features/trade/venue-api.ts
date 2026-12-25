@@ -437,6 +437,11 @@ const sentNothing = <T>(answer: ApiResult<T>): ApiResult<T> =>
     : answer;
 const refusedBy = new WeakMap<ApiClient, { readonly answers: Map<string, { answer: Refused; at: number }>; status: string | null }>();
 const ASKED_AGAIN_AFTER_MS = 5 * 60_000;
+/**
+ * How long somebody's order may take to be made ready. Nothing is signed or sent in that step, and the same order asked for again is the same one, so a
+ * slow line costs time there and never the order. Given up after 15 seconds like any other call, a close on such a line could never leave.
+ */
+const READY_MS = 30_000;
 const VARIES_WITHIN_AN_OFFER: ReadonlySet<string> = new Set(['leverageBps', 'since']);
 
 function refusedOf(api: ApiClient) {
@@ -472,8 +477,8 @@ export function venueApi(api: ApiClient) {
     refused.status = says;
     return answer;
   };
-  const write = async <T>(path: string, schema: z.ZodType<T>, body: unknown): Promise<ApiResult<T>> =>
-    named(await api.rest(`/venue${path}`, schema, { method: 'POST', body }));
+  const write = async <T>(path: string, schema: z.ZodType<T>, body: unknown, timeoutMs?: number): Promise<ApiResult<T>> =>
+    named(await api.rest(`/venue${path}`, schema, { method: 'POST', body, ...(timeoutMs ? { timeoutMs } : {}) }));
   const check = async <T>(path: string, schema: z.ZodType<T>, body: unknown): Promise<ApiResult<T>> =>
     sentNothing(await write(path, schema, body));
   const ownRead = async <T>(
@@ -644,21 +649,26 @@ export function venueApi(api: ApiClient) {
       reviewedAt?: string;
     }) =>
       throughHeldReads(() =>
-        write('/prepare', preparedAnswerSchema, {
-          ...(input.venueId ? { venueId: input.venueId } : {}),
-          ...(input.subAccount ? { subAccount: input.subAccount } : {}),
-          owner: input.owner,
-          signer: input.signer ?? { role: 'owner', address: input.owner },
-          intent: input.intent,
-          actionKey: input.actionKey ?? null,
-          stepUpApprovalId: input.stepUpApprovalId ?? null,
-          ...(input.retryRefused ? { retryRefused: true } : {}),
-          ...(input.removesStop ? { removesStop: true } : {}),
-          ...(input.replacedBy ? { replacedBy: input.replacedBy } : {}),
-          ...(input.instant ? { instant: true } : {}),
-          ...(input.instantMaxQuote ? { instantMaxQuote: input.instantMaxQuote } : {}),
-          ...(input.reviewedAt ? { reviewedAt: input.reviewedAt } : {}),
-        }),
+        write(
+          '/prepare',
+          preparedAnswerSchema,
+          {
+            ...(input.venueId ? { venueId: input.venueId } : {}),
+            ...(input.subAccount ? { subAccount: input.subAccount } : {}),
+            owner: input.owner,
+            signer: input.signer ?? { role: 'owner', address: input.owner },
+            intent: input.intent,
+            actionKey: input.actionKey ?? null,
+            stepUpApprovalId: input.stepUpApprovalId ?? null,
+            ...(input.retryRefused ? { retryRefused: true } : {}),
+            ...(input.removesStop ? { removesStop: true } : {}),
+            ...(input.replacedBy ? { replacedBy: input.replacedBy } : {}),
+            ...(input.instant ? { instant: true } : {}),
+            ...(input.instantMaxQuote ? { instantMaxQuote: input.instantMaxQuote } : {}),
+            ...(input.reviewedAt ? { reviewedAt: input.reviewedAt } : {}),
+          },
+          READY_MS,
+        ),
       ).then((answer) => {
         if (answer.ok && ORDER_INTENTS.has(input.intent.kind)) orderActions.add(answer.data.actionKey);
         return answer;

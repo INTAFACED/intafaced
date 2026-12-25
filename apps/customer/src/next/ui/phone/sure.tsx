@@ -2,10 +2,10 @@
 import { Fragment, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
 import { STOP_SAYS, aheadAt, endsAt, exitsOf, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
+import { missingSays } from '../../base/aside.ts';
 import { cmp, neg } from '../../base/dec.ts';
-import { renew } from '../../base/use-hold.ts';
 import { Hold } from '../glass/hold.tsx';
-import type { Dec, Draft, MarketId, Reviewed } from '../../plug.ts';
+import type { Dec, Draft, MarketId, Refused, Reviewed } from '../../plug.ts';
 import type { MoneyDraft, MoneyReviewed, SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { Face, Sign, cash, many, plain, priced, tone, useAsset, useMarket, usePlug, useStep, type Step } from '../columns/kit.tsx';
 import { tellPressed } from '../columns/landed.ts';
@@ -15,7 +15,7 @@ import { marginRows } from '../columns/margin.ts';
 import { topUpRows, topUpTitle } from '../columns/top-up.ts';
 import { isOut } from '../columns/can.ts';
 import { useMust } from '../columns/must.ts';
-import { GOING, arrives, closesWhat, guarded, leaving, priceIs, useCuts, type Going } from '../columns/sure.tsx';
+import { GOING, arrives, closesWhat, guarded, leaving, notYet, priceIs, useCuts, useReview, type Going } from '../columns/sure.tsx';
 import { baseOf, known } from '../columns/trail.ts';
 import { keepTyped } from '../columns/typed.ts';
 import { sign } from '../glass/signs.ts';
@@ -23,7 +23,7 @@ import { lies } from '../glass/sums.tsx';
 import { feeAhead } from '../columns/outcome.ts';
 import { costs, exact, gets, makes, afterwards } from './cents.ts';
 import { afterLift, useOpens } from './opens.ts';
-import { askReview, useOn, useStill, useWaits } from '../columns/kept.ts';
+import { useStill } from '../columns/kept.ts';
 import { useMeant } from '../columns/meant.ts';
 
 /** `spot`: it is bought or sold to own, never a long or a short. */
@@ -83,48 +83,17 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
     m = useMarket(market),
     b = market ? baseOf(plug, market) : '',
     buys = m?.kind === 'spot' && draft.do === 'open' && draft.side === 'long';
-  const [r, set] = useState<Reviewed | null>(null),
-    [no, refuse] = useState<string | null>(null),
-    [allow, asks] = useState<Step>(),
-    step = allow ?? first,
-    [awake, wake] = useState(false),
-    [turn, again] = useState(0),
-    [state, put] = useState<Going>('read'),
+  const [state, put] = useState<Going>('read'),
     sent = useRef<string | null>(null),
-    waits = useWaits(!r && !no);
-  const key = JSON.stringify(draft);
-  useOn([key, turn, state], () => {
-    if (state !== 'read') return;
-    return askReview(
-      () => plug.review(draft),
-      0,
-      {
-        got(x) {
-          refuse(null);
-          asks(undefined);
-          set(x);
-        },
-        not(words, next) {
-          refuse(words);
-          asks(next);
-          set(null);
-        },
-        again: () => again((n) => n + 1),
-      },
-      r?.until,
-    );
-  });
-  // A review can't be confirmed in its first moment, and is read again when its time is over.
-  useEffect(() => {
-    wake(false);
-    if (!r) return;
-    const t = setTimeout(() => wake(true), 450),
-      end = renew(r.until, () => again((n) => n + 1));
-    return () => {
-      clearTimeout(t);
-      end();
-    };
-  }, [r]);
+    none = notYet(draft),
+    {
+      r,
+      old,
+      no,
+      waits,
+      awake,
+      step = first,
+    } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read', 0, none ?? undefined);
   useEffect(() => {
     if (!market) return;
     const off = [plug.book(market).watch(() => {}), plug.quote(market).watch(() => {})];
@@ -197,10 +166,10 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
         {b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
         <span>
           <b>{title}</b>
-          <small>{state === 'read' ? 'Look once, then hold to send' : SAYS[state]}</small>
+          <small>{state === 'read' ? `${none ? 'Not set yet. ' : ''}Look once, then hold to send` : SAYS[state]}</small>
         </span>
       </div>
-      {no ? <p className="lead warn">{plain(no)}</p> : <p className="lead">{r ? plain(r.words) : waits}</p>}
+      {no ? <p className="lead warn">{plain(no)}</p> : <p className="lead">{r && !old ? plain(r.words) : waits}</p>}
       {r?.changed?.map((x) => (
         <p key={x} className="note warn">
           {x}
@@ -234,7 +203,10 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
           {past.stop ? fact(STOP_SAYS.since, <span className={tone(past.stop)}>{makes(past.stop)}</span>) : null}
           {stop.near ? fact(STOP_SAYS.opened(priced(m, v.price)), <span className={tone(stop.near)}>{makes(stop.near)}</span>) : null}
           {stop.reach
-            ? fact(STOP_SAYS.reach(priced(m, stop.reach.price)), <span className={tone(stop.reach.makes)}>{makes(stop.reach.makes)}</span>)
+            ? fact(
+                STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price)),
+                <span className={tone(stop.reach.makes)}>{makes(stop.reach.makes)}</span>,
+              )
             : null}
           {stop.whole ? fact('The whole trade at its stops', <span className={tone(stop.whole)}>{makes(stop.whole)}</span>) : null}
           {target.at
@@ -279,6 +251,7 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
                 // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
                 m?.kind === 'spot' && z === null ? null : <BeforeAfter key={w} name={w} a={a1} z={z} />,
               )}
+              {missingSays(v, cash) ? <p className="note warn">{missingSays(v, cash)}</p> : null}
             </>
           )}
         </div>
@@ -327,43 +300,10 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
     step = useStep('wallet'),
     money = plug.money!,
     open = useOpens(),
-    [r, set] = useState<MoneyReviewed | null>(null),
-    [no, refuse] = useState<string | null>(null),
-    [awake, wake] = useState(false),
-    [turn, again] = useState(0);
-  const [state, put] = useState<'read' | 'sending' | 'sent'>('read'),
+    [state, put] = useState<'read' | 'sending' | 'sent'>('read'),
     [bad, fail] = useState<string | null>(null),
     once = useRef(false),
-    key = JSON.stringify(draft);
-  useOn([key, turn, state], () => {
-    if (state !== 'read') return;
-    return askReview(
-      () => money.review(draft),
-      0,
-      {
-        got(x) {
-          refuse(null);
-          set(x);
-        },
-        not(words) {
-          refuse(words);
-          set(null);
-        },
-        again: () => again((n) => n + 1),
-      },
-      r?.until,
-    );
-  });
-  useEffect(() => {
-    wake(false);
-    if (!r) return;
-    const t = setTimeout(() => wake(true), 450),
-      end = renew(r.until, () => again((n) => n + 1));
-    return () => {
-      clearTimeout(t);
-      end();
-    };
-  }, [r]);
+    { r, old, no, awake } = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read', 0);
   const v = r?.preview,
     must = useMust(draft, r),
     ready = awake && must.all;
@@ -431,7 +371,7 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
       {no || bad ? (
         <p className="lead warn">{bad ?? no}</p>
       ) : (
-        <p className="lead">{r ? named(plain(r.words), draft.do === 'send' ? draft.to : '') : 'Reading the rules…'}</p>
+        <p className="lead">{r && !old ? named(plain(r.words), draft.do === 'send' ? draft.to : '') : 'Reading the rules…'}</p>
       )}
       {r?.changed?.map((x) => (
         <p key={x} className="note warn">
@@ -532,43 +472,15 @@ export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.El
     a = useAsset(ask.asset),
     m = useMarket(a?.main),
     name = a?.name ?? ask.asset;
-  const [r, set] = useState<SaleReviewed | null>(null),
-    [no, refuse] = useState<string | null>(null),
-    [awake, wake] = useState(false),
-    [turn, again] = useState(0),
-    [state, put] = useState<'read' | 'sending' | 'sent'>('read'),
+  const [state, put] = useState<'read' | 'sending' | 'sent'>('read'),
     [bad, fail] = useState<string | null>(null),
     once = useRef<string | null>(null),
-    key = JSON.stringify(ask);
-  useOn([key, turn, state], () => {
-    if (state !== 'read') return;
-    return askReview(
-      () => sale.review(ask),
+    { r, old, no, awake } = useReview<SaleAsk, SaleReviewed>(
+      ask,
+      (d) => sale.review(d) as Promise<SaleReviewed | Refused>,
+      state !== 'read',
       0,
-      {
-        got(x) {
-          refuse(null);
-          set(x);
-        },
-        not(words) {
-          refuse(words);
-          set(null);
-        },
-        again: () => again((n) => n + 1),
-      },
-      r?.until,
     );
-  });
-  useEffect(() => {
-    wake(false);
-    if (!r) return;
-    const t = setTimeout(() => wake(true), 450),
-      end = renew(r.until, () => again((n) => n + 1));
-    return () => {
-      clearTimeout(t);
-      end();
-    };
-  }, [r]);
   const go = (): void => {
     if (!r || !awake || state !== 'read' || once.current === r.id) return;
     once.current = r.id;
@@ -634,7 +546,11 @@ export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.El
         </span>
       </div>
       {bad ? <p className="lead warn">{plain(bad)}</p> : null}
-      {no ? <p className="lead warn">{plain(no)}</p> : bad ? null : <p className="lead">{r ? plain(r.words) : 'Reading the price…'}</p>}
+      {no ? (
+        <p className="lead warn">{plain(no)}</p>
+      ) : bad ? null : (
+        <p className="lead">{r && !old ? plain(r.words) : 'Reading the price…'}</p>
+      )}
       {r?.changed?.map((x) => (
         <p key={x} className="note warn">
           {x}

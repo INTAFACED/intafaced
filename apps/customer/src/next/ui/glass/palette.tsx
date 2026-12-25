@@ -950,7 +950,7 @@ export function Palette({
                     </div>
                   ))}
                 </div>
-                <aside className="look" key={on?.key ?? 'none'}>
+                <aside className="look">
                   {on ? (
                     <>
                       <div className="look-in">{on.look}</div>
@@ -1087,7 +1087,7 @@ function CoinLook({
             </span>
             <b className={tone(p.profit)}>{cash(p.profit, true)}</b>
           </div>
-          <Track id={p.market} />
+          <Track key={p.market} id={p.market} />
         </div>
       ) : null}
     </div>
@@ -1141,7 +1141,7 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
           </Pair>
         ) : null}
         {stop.reach ? (
-          <Pair name={STOP_SAYS.reach(priced(m, stop.reach.price))} t={tone(stop.reach.makes)}>
+          <Pair name={STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price))} t={tone(stop.reach.makes)}>
             {makes(stop.reach.makes)}
           </Pair>
         ) : null}

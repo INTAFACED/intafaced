@@ -6,7 +6,7 @@ import type { Mark } from '../columns/chart.tsx';
 /** Move the stop and the size changes underneath it. Size, loss and fee all come from search's own order preview. */
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { abs, add, cmp, div, mul, round, sub, toPixel, toStep } from '../../base/dec.ts';
-import { atStop } from '../../base/exits.ts';
+import { atStop, notSet } from '../../base/exits.ts';
 import type { Candle, MarketId, Plug, Position, Side } from '../../plug.ts';
 import { useLive } from '../../base/use-live.ts';
 import { Face, cash, many, pct, priced, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
@@ -252,7 +252,7 @@ export function Stop({ source, trade, phone, updating }: { source: Plug; trade: 
   };
   const lines: Mark[] = [
     { kind: 'entry', word: 'Entry', price: trade.entry },
-    ...(stop ? [{ kind: 'new' as const, word: 'Stop', price: stop }] : []),
+    ...(stop ? [{ kind: 'new' as const, word: notSet('stop'), price: stop }] : []),
   ];
   return (
     <div ref={chart} className="ft-stop-edit">
@@ -276,7 +276,7 @@ export function Stop({ source, trade, phone, updating }: { source: Plug; trade: 
               length="1h"
               lines={[
                 { id: 'entry', kind: 'entry', word: 'Entry', price: trade.entry },
-                { id: 'stop', kind: 'stop', word: 'Stop', price: stop, bright: true, drag, drop: drag },
+                { id: 'stop', kind: 'stop', word: notSet('stop'), price: stop, bright: true, drag, drop: drag },
               ]}
               press={drag}
             />

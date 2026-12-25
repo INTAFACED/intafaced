@@ -1,5 +1,5 @@
 /** What a form lays over the large chart beside it: its own lines, which the hand can move there, and the way from the price of now to them. */
-import { createContext, useContext, useEffect, useRef } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef } from 'react';
 import type { Dec, MarketId } from '../../plug.ts';
 import type { Mark } from '../columns/chart.tsx';
 
@@ -41,7 +41,8 @@ export function useShown(s: Shown): void {
     now = useRef(s),
     key = JSON.stringify([s.lines.map((l) => [l.id, l.price, l.word, l.kind, l.bright, !!l.drag]), s.bands, !!s.press, s.market]);
   now.current = s;
-  useEffect(() => {
+  // Before anything is painted: a line that came a moment after its form said what the stop loses at the price before.
+  useLayoutEffect(() => {
     at?.({
       ...(now.current.bands ? { bands: now.current.bands } : {}),
       ...(now.current.press ? { press: (p: Dec) => now.current.press?.(p) } : {}),
@@ -51,5 +52,5 @@ export function useShown(s: Shown): void {
       ),
     });
   }, [key, at]);
-  useEffect(() => () => at?.(null), [at]);
+  useLayoutEffect(() => () => at?.(null), [at]);
 }

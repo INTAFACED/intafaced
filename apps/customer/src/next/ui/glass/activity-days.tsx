@@ -236,7 +236,7 @@ export function Days({
             type="button"
             data-day={at}
             aria-pressed={on}
-            aria-label={`${longDay(at)}, ${cash(d.booked, true)}, ${d.won} won, ${d.lost} lost`}
+            aria-label={`${longDay(at)}, ${cash(d.cents, true)}, ${d.won} won, ${d.lost} lost`}
             onClick={() => put(on ? { span: null, open: null } : { span: daySpan(at), open: null })}
           >
             <span className="a-top">
@@ -244,7 +244,7 @@ export function Days({
                 <span>{key === today && wide > 118 ? 'Today' : date}</span>
                 {month && !(key === today && wide > 118) ? <span>{month.trim()}</span> : null}
               </span>
-              <span className={`a-fig ${tone(d.booked)}`}>{v ? <Amount of={d.booked} /> : '–'}</span>
+              <span className={`a-fig ${tone(d.cents)}`}>{v ? <Amount of={d.cents} /> : '–'}</span>
             </span>
             {wide > 330 && counts ? (
               <Hours of={s.trades.get(key) ?? []} k={k} base={base} at={at} w={wide - 24} />
@@ -290,8 +290,8 @@ export function Days({
       >
         {week ? (
           <>
-            <strong className={tone(week.booked)}>
-              <Amount of={week.booked} />
+            <strong className={tone(week.cents)}>
+              <Amount of={week.cents} />
             </strong>
             <small>{week.won + week.lost ? `${week.won} of ${week.won + week.lost} won` : 'no trade ended'}</small>
           </>

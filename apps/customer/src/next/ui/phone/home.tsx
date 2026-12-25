@@ -496,8 +496,10 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   );
 }
 
+const QUOTE_STATUS = (): number => 0;
 function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
-  const p = usePrices(useLive(plug.quotes), useUnsure(plug)),
+  // Top only displays quote connection/staleness state — avoid re-rendering the header on every 200-market price tick.
+  const p = usePrices(usePart(plug.quotes, QUOTE_STATUS), useUnsure(plug)),
     who = useKnown(plug.who),
     open = useOpens(),
     house = useContext(HouseIs);
@@ -970,7 +972,11 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
   const line = (
     <Line
       {...(reading ? { press: () => reading.choose(id) } : { to: coinOf(plug, id) })}
-      className={'trade' + (p?.guardsRead === 'unknown' ? ' unread' : '') + (reading?.focus?.market === id ? ' ft-chosen' : '')}
+      className={
+        'trade' +
+        (p && (p.guardsRead === 'unknown' || p.guardsRead === 'old') ? ' unread' : '') +
+        (reading?.focus?.market === id ? ' ft-chosen' : '')
+      }
       face={<Face of={b} share={isShare(plug, id)} />}
       name={
         <>

@@ -9,7 +9,8 @@
 /*
  * The signs that neither our letters nor a Mac's own hold: ⌘ (on a key), ↵, ⇄ and the wide space. A Mac searches all its fonts for each of them,
  * 15 to 180 ms whenever a page opens. These are the very fonts it finds, in the weight it takes, by name: the same picture in 5 ms. Keys stands
- * last in a list, so it only gives what the others lack. A machine without these fonts searches as before.
+ * last in a list, so it only gives what the others lack. Windows took ⇄ from a font for formulas; its own signs hold it too. A machine without these
+ * fonts searches as before.
  */
 @font-face {
   font-family: Keys;
@@ -25,25 +26,25 @@
 }
 @font-face {
   font-family: Keys;
-  src: local('HiraginoSans-W3');
+  src: local('HiraginoSans-W3'), local('Segoe UI Symbol');
   font-weight: 100 449;
   unicode-range: U+21C4;
 }
 @font-face {
   font-family: Keys;
-  src: local('HiraginoSans-W4');
+  src: local('HiraginoSans-W4'), local('Segoe UI Symbol');
   font-weight: 450 549;
   unicode-range: U+21C4;
 }
 @font-face {
   font-family: Keys;
-  src: local('HiraginoSans-W5');
+  src: local('HiraginoSans-W5'), local('Segoe UI Symbol');
   font-weight: 550 649;
   unicode-range: U+21C4;
 }
 @font-face {
   font-family: Keys;
-  src: local('HiraginoSans-W6');
+  src: local('HiraginoSans-W6'), local('Segoe UI Symbol');
   font-weight: 650 900;
   unicode-range: U+21C4;
 }

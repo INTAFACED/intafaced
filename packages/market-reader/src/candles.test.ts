@@ -107,6 +107,35 @@ it('says after a restart at once what it knew, until when, and asks for the rest
   await whole;
 });
 
+// Catches: an open chart that says "The candles are late" for a minute after the live line fell silent or the service started again,
+// although nearly all of it is held here, or one that hides that its newest minutes are missing.
+it('keeps showing an open chart while its newest minutes are on their way, and says until when it is whole', async () => {
+  const { candles, answers } = busy();
+  const ask = (): CandleAsk => ({ coin: 'BTC', interval: '1d', startMs: TODAY - 9 * DAY_MS, endMs: Date.now(), turn: 'person' });
+  candles.hears('BTC', TODAY);
+  const first = candles.soFar(ask(), 700);
+  await vi.advanceTimersByTimeAsync(1_000);
+  answers();
+  await expect(first).resolves.toMatchObject({ rows: { length: 10 }, wholeToMs: TODAY + 1 });
+
+  vi.setSystemTime(TODAY + 600_000);
+  candles.hears('BTC', null);
+  const cut = Date.now();
+  vi.setSystemTime(cut + 60_000);
+  candles.hears('BTC', Date.now());
+  const shown = candles.soFar(ask(), 700);
+  await vi.advanceTimersByTimeAsync(700);
+  await expect(shown).resolves.toMatchObject({ rows: { length: 10 }, wholeToMs: cut - 30_000 });
+
+  // its newest minutes came in time: then it is whole at once
+  const last = ask();
+  const whole = candles.soFar(last, 700);
+  await vi.advanceTimersByTimeAsync(100);
+  answers();
+  await vi.advanceTimersByTimeAsync(0);
+  expect((await whole).wholeToMs).toBe(last.endMs);
+});
+
 const HOUR_MS = 3_600_000;
 
 function instantSource(): CandleSource {

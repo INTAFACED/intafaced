@@ -217,7 +217,9 @@ export function gateAnnotation(gate) {
 }
 
 export const GATES_FIRST = new Set(['tooling-tests']);
-export const GATES_LAST = new Set(['money-property-mutation']);
+// money-property-mutation runs in an isolated temp dir (never mutates tracked money.ts), so no gate needs serialisation at the end.
+export const GATES_LAST = new Set();
+const GATES_HEAVY = new Set(['money-property-mutation', 'brand', 'boundary', 'lint-ratchet']);
 /** External: How many of the other gates run at once: the runner's cores, at most 4 (GitHub's ubuntu-24.04 runner has 4). */
 export const GATES_AT_ONCE = Math.max(1, Math.min(4, availableParallelism()));
 
@@ -230,7 +232,11 @@ export async function runGates(gates, run = runGate, atOnce = GATES_AT_ONCE) {
       results[i] = await run(gates[i]);
     }
   };
-  const middle = queue(at((g) => !GATES_FIRST.has(g.id) && !GATES_LAST.has(g.id)));
+  const middleIdx = at((g) => !GATES_FIRST.has(g.id) && !GATES_LAST.has(g.id));
+  const middle = queue([
+    ...middleIdx.filter((i) => GATES_HEAVY.has(gates[i].id)),
+    ...middleIdx.filter((i) => !GATES_HEAVY.has(gates[i].id)),
+  ]);
   await queue(at((g) => GATES_FIRST.has(g.id)))();
   await Promise.all(Array.from({ length: atOnce }, middle));
   await queue(at((g) => GATES_LAST.has(g.id)))();

@@ -364,9 +364,16 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
     mode !== 'All markets' ? popular.filter((id) => !ids?.includes(id)).slice(0, Math.max(12, visible - (ids?.length ?? 0))) : [];
   const { peek, hide, reveal } = useMarketPeek();
   const lately = useFeed(p.lately ?? NO_DAYS),
-    days = val(lately);
+    days = val(lately),
+    hasBatch = !!p.lately,
+    hasDays = useMemo(() => {
+      if (!days) return false;
+      for (const _ in days) return true;
+      return false;
+    }, [days]);
   // Only a market that isn't in the one read asks the exchange for its own candles.
-  const asks = (id: MarketId) => lately.is !== 'loading' && !days?.[id];
+  // When batch day-lines exist, wait until they arrive non-empty instead of fanning out 18+ per-market candle calls on failure/boot.
+  const asks = (id: MarketId) => (hasBatch ? hasDays && !days?.[id] : lately.is !== 'loading' && !days?.[id]);
   const ready = useChartPriority(
     market,
     (ids ?? []).slice(first, first + seats + 1).filter(asks),
@@ -376,10 +383,14 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
   const room = h - (split ? whole(20) : 0) - (source.is === 'known' ? 0 : whole(20)),
     { row, rows } = fit(room, rowOf),
     rowHeight = h > 65 ? row : whole(rowOf);
-  const stocks = new Set(
-    val(markets)
-      ?.filter((m) => m.group === 'stock' && usListed.has(m.base))
-      .map((m) => m.id),
+  const stocks = useMemo(
+    () =>
+      new Set(
+        val(markets)
+          ?.filter((m) => m.group === 'stock' && usListed.has(m.base))
+          .map((m) => m.id),
+      ),
+    [markets],
   );
   const mixed = ids?.some((id) => stocks.has(id)),
     ny = 'NY ' + newYork().label;

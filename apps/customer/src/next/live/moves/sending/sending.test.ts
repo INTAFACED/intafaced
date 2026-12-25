@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { add, dec, str, sub, ZERO } from '../../../../data/decimal';
 import type { MoneyDraft } from '../../../plug/money';
 import { accountHeard } from '../../../../shared/account-stands';
-import { rowOf } from './rows';
+import { LOADING } from '../../store';
+import { depositIn, rowOf } from './rows';
 import { FAST, FRIEND, into, out, OWNER, reviewed, T0, world, type Tab, type World } from './sending.testkit';
 
 const MINUTE = 60_000;
@@ -454,6 +455,37 @@ describe('one confirmation puts money in once', () => {
     expect(w.row().move).toMatchObject({ state: 'arrived', now: { where: 'trading' }, amount: '50', fee: '0', arrives: '50' });
     expect(w.row().move.words).toBe('Moved 50 USDC to trading');
     expect((await reviewed(tab, into('30'))).preview.amount).toBe('30');
+  });
+
+  // Catches: "Should arrive in trading, takes longer than usual" on a deposit of two hours ago that the exchange had credited, because the
+  // list of deposits on their way couldn't be read or had let go of it (seen on the beta, 25 Dec 2026).
+  it('calls a deposit arrived as soon as any list has it, and late only when a list that would know was read', async () => {
+    const w = world({ wallet: '80' });
+    const tab = w.tab();
+    await tab.send(await reviewed(tab, into()));
+    await tab.look();
+    vi.setSystemTime(Date.now() + 120 * MINUTE);
+    const entry = w.kept()[0]!;
+    const list = <T>(value: T[]) => ({ value, at: Date.now() });
+    const unread = { missing: 'unread', why: 'The exchange didn’t answer.' } as const;
+    const arrival = (hash: string) => ({
+      arrivalId: `84532:${hash}:0`,
+      kind: 'deposit' as const,
+      asset: 'USDC',
+      amount: '50',
+      arrivedAt: new Date(T0).toISOString(),
+    });
+    const told = (...lists: [Parameters<typeof depositIn>[1], Parameters<typeof depositIn>[2]]) =>
+      rowOf(entry, depositIn(entry.tx, ...lists), Date.now()).move;
+    for (const coming of [unread, LOADING, list([])])
+      expect(told(coming, list([arrival(entry.tx!.toUpperCase().replace('0X', '0x'))]))).toMatchObject({
+        state: 'arrived',
+        late: false,
+        now: { words: 'It is in trading.' },
+      });
+    for (const nobody of [unread, LOADING]) expect(told(nobody, nobody)).toMatchObject({ state: 'moving', late: false, expected: null });
+    // both lists were read, and neither has it: that is late
+    expect(told(list([]), list([arrival('0xother')]))).toMatchObject({ state: 'moving', late: true });
   });
 
   it('holds a second one back until the first is found, or the network knows of none after ten minutes', async () => {

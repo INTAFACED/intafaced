@@ -130,7 +130,7 @@ test.each(['Half', 'Close'])('%s goes out once while the hand stays, however lon
   silent = true;
   await hand('pointerdown', {}, button(words));
   await pass(9_000);
-  expect(said()).toContain('The exchange is slow. Keep holding');
+  expect(said()).toContain('This takes longer than usual. Keep holding');
   await pass(5_000);
   expect(sent).toEqual([]);
   speaks();

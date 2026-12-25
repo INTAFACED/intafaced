@@ -200,21 +200,41 @@ export async function stranger({ note, fail, stay = false }) {
     const from = page.getByRole('radiogroup', { name: 'From' });
     await from.or(front.walletPress(page)).first().waitFor(wait);
     if (!(await from.isVisible())) await front.openWallet(page);
-    // No chain here, so the wallet can't be read, and the page then turns to "Add money" by itself.
-    await page.getByRole('tab', { name: 'Add money', selected: true }).waitFor(wait);
-    await page.getByRole('tab', { name: 'Move', exact: true }).click(wait);
+    // With no chain the wallet is unread. Only a known empty wallet starts on Add money.
+    await page.getByRole('tab', { name: 'Move', exact: true, selected: true }).waitFor(wait);
     await pick('From', 'Trading');
     await pick('To', 'Your wallet');
     await page.getByRole('textbox', { name: /^Amount/ }).fill('11');
     await page.getByRole('button', { name: /^Review\b/ }).click(wait);
+    await page.getByRole('heading', { name: 'Withdraw to your wallet', exact: true }).waitFor(wait);
     for (const risk of await page.getByRole('checkbox').all()) await risk.check();
-    await page.getByRole('button', { name: /^Hold to move/ }).click({ delay: 1200, ...wait });
+    await page.getByRole('button', { name: /^Hold to withdraw \$11\.00\b/ }).click({ delay: 1200, ...wait });
     // An authenticator's code works once, and this one was just used to turn it on.
     await pause(Math.max(0, (auth.step + 1) * 30_000 - Date.now()) + 500);
     await page.getByRole('textbox', { name: 'The six digits from your authenticator' }).fill(totpNow(auth.secret), wait);
-    await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+    const [submitted] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith('/venue/submit') && r.request().method() === 'POST', wait),
+      page.getByRole('button', { name: 'Confirm', exact: true }).click(),
+    ]);
+    const { outcome } = await submitted.json();
+    if (!submitted.ok() || !outcome?.definite || !outcome.accepted || !outcome.venueRef)
+      throw new Error('the exchange did not confirm the withdrawal');
     const paid = (text) => BigInt(text.split('.')[0]) * 10n ** 18n + BigInt((text.split('.')[1] ?? '').padEnd(18, '0'));
     await until(async () => String(paid(before) - paid(await free())), String(11n * 10n ** 18n), 'the exchange let go of');
+    const w = await onRecord(person.owner, '/withdrawal', { nonce: outcome.venueRef });
+    if (
+      w?.nonce !== outcome.venueRef ||
+      w.destination !== person.owner ||
+      w.asset !== 'USDC' ||
+      !['pending', 'done'].includes(w.status) ||
+      !w.fee.known ||
+      !w.networkFee.known ||
+      paid(w.amount) !== paid('10') ||
+      paid(w.fee.value) !== paid('1') ||
+      paid(w.networkFee.value) !== paid('0.25')
+    )
+      throw new Error('the exchange record does not match the reviewed withdrawal');
+    note(`the exchange recorded the withdrawal to the connected wallet (${w.status}) with both fees and the exact debit`);
   });
   await browser.close();
   return { reached, person };

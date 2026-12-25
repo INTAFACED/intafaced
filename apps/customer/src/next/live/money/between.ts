@@ -68,36 +68,75 @@ const tradingOf = perObject((moved: readonly Moved[]) =>
   moved.filter((one) => one.traded || one.funding !== ZERO).sort((a, b) => b.at - a.at),
 );
 
-export function between({ now, made, drift, open, moved, closes, every, seen }: BetweenIn): readonly Made[] {
-  const first = made[0]?.at;
-  if (first === undefined || !explains(open, moved)) return made;
+type PreparedEntry =
+  | { readonly kind: 'grid'; readonly at: Time; readonly base: Scaled }
+  | { readonly kind: 'record'; readonly at: Time; readonly until: Scaled; readonly base: Scaled | null; readonly most: Scaled };
+
+interface WalkKey {
+  readonly made: readonly Made[];
+  readonly moved: readonly Moved[];
+  readonly held: readonly (readonly [MarketId, Scaled])[];
+  readonly closes: BetweenIn['closes'];
+  readonly every: number | null;
+  readonly seen: BetweenIn['seen'];
+  readonly lastGrid: number | null;
+  readonly hasSeen: boolean;
+}
+
+/** The last walk over moves and candles, so steady-state ticks skip re-walking thousands of moves when only live marks or `now` advance. */
+export interface BetweenKept {
+  walk?: { readonly key: WalkKey; readonly entries: readonly PreparedEntry[] };
+  applied?: {
+    readonly entries: readonly PreparedEntry[];
+    readonly delta: Scaled;
+    readonly beside: number;
+    readonly is: readonly Made[];
+  };
+}
+
+const sameWalkKey = (a: WalkKey, b: WalkKey): boolean =>
+  a.made === b.made &&
+  a.moved === b.moved &&
+  a.closes === b.closes &&
+  a.every === b.every &&
+  a.seen === b.seen &&
+  a.lastGrid === b.lastGrid &&
+  a.hasSeen === b.hasSeen &&
+  a.held.length === b.held.length &&
+  a.held.every(([market, amount], i) => market === b.held[i]![0] && amount === b.held[i]![1]);
+
+function prepareWalk(
+  first: Time,
+  { made, moved, closes, every, seen }: Pick<BetweenIn, 'made' | 'moved' | 'closes' | 'every' | 'seen'>,
+  heldInitial: readonly (readonly [MarketId, Scaled])[],
+  lastGrid: number | null,
+  hasSeen: boolean,
+): readonly PreparedEntry[] {
   const records = new Map(made.map((one) => [one.at, one.until]));
   const grid: Time[] = [];
-  if (every !== null) for (let at = Math.ceil(first / every) * every; at < now; at += every) grid.push(at);
-  if (seen && seen.at > first && seen.at < now) grid.push(seen.at);
+  if (every !== null && lastGrid !== null) {
+    const startStep = Math.ceil(first / every);
+    for (let step = startStep; step <= lastGrid; step += 1) grid.push(step * every);
+  }
+  if (hasSeen && seen) grid.push(seen.at);
   const moments = [...new Set([...records.keys(), ...grid])].sort((a, b) => b - a);
 
-  const held = new Map(open.filter((one) => one.size !== ZERO).map((one) => [one.market, one.size]));
-  let all = ZERO;
-  for (const { size: amount, mark } of open) {
-    if (mark === null) return made;
-    all += times(amount, mark);
-  }
+  const held = new Map<MarketId, Scaled>(heldInitial);
   const rows = tradingOf(moved);
   let next = 0;
   let later = ZERO;
-  /** What had been made since then, at these prices. Null: one of them isn't known. */
-  const since = (price: (market: MarketId) => Scaled | null): Scaled | null => {
+  /** What the held positions were worth at these prices. Null: one of them isn't known. */
+  const worthOf = (price: (market: MarketId) => Scaled | null): Scaled | null => {
     let worth = ZERO;
     for (const [market, amount] of held) {
       const each = price(market);
       if (each === null) return null;
       worth += times(amount, each);
     }
-    return all - worth - later;
+    return worth;
   };
 
-  const out: (Made & { readonly fits: boolean | null })[] = [];
+  const entries: PreparedEntry[] = [];
   for (const at of moments) {
     for (; next < rows.length && rows[next]!.at > at; next++) {
       const { traded, fee, funding } = rows[next]!;
@@ -111,40 +150,73 @@ export function between({ now, made, drift, open, moved, closes, every, seen }: 
     }
     const until = records.get(at);
     if (until === undefined) {
-      const looked = at === seen?.at ? since(seen.price) : null;
-      const value = looked ?? since((market) => closeAt(closes(market), at));
-      if (value !== null) out.push({ at, until: sub(value, drift), fits: null });
-      continue;
-    }
-    // its last record is this very moment, and what the lists don't explain of it is in `drift`
-    if (now - at < BESIDE) {
-      out.push({ at, until, fits: true });
+      const looked = at === seen?.at ? worthOf(seen.price) : null;
+      const worth = looked ?? worthOf((market) => closeAt(closes(market), at));
+      if (worth !== null) entries.push({ kind: 'grid', at, base: -worth - later });
       continue;
     }
     let most = DOLLAR;
-    const value = since((market) => {
+    const worth = worthOf((market) => {
       const one = near(closes(market), at);
       if (one) most += times(size(held.get(market) ?? ZERO), one.off + one.price / MARK_OFF);
       return one?.price ?? null;
     });
-    out.push({ at, until, fits: value !== null && size(value - drift - until) <= most });
+    entries.push({ kind: 'record', at, until, base: worth === null ? null : -worth - later, most });
+  }
+  return entries;
+}
+
+export function between({ now, made, drift, open, moved, closes, every, seen }: BetweenIn, kept?: BetweenKept): readonly Made[] {
+  const first = made[0]?.at;
+  if (first === undefined || !explains(open, moved)) return made;
+  let all = ZERO;
+  const heldMap = new Map<MarketId, Scaled>();
+  for (const { market, size: amount, mark } of open) {
+    if (mark === null) return made;
+    all += times(amount, mark);
+    if (amount !== ZERO) heldMap.set(market, amount);
+  }
+  const heldInitial = [...heldMap];
+  const lastGrid = every === null ? null : Math.ceil(now / every) - 1;
+  const hasSeen = Boolean(seen && seen.at > first && seen.at < now);
+  const key: WalkKey = { made, moved, held: heldInitial, closes, every, seen, lastGrid, hasSeen };
+  let entries: readonly PreparedEntry[];
+  if (kept?.walk && sameWalkKey(kept.walk.key, key)) {
+    entries = kept.walk.entries;
+  } else {
+    entries = prepareWalk(first, { made, moved, closes, every, seen }, heldInitial, lastGrid, hasSeen);
+    if (kept) kept.walk = { key, entries };
+  }
+
+  const delta = sub(all, drift);
+  let beside = 0;
+  for (const entry of entries) {
+    if (entry.kind !== 'record') continue;
+    if (now - entry.at < BESIDE) beside += 1;
+    else break;
+  }
+  if (kept?.applied && kept.applied.entries === entries && kept.applied.delta === delta && kept.applied.beside === beside) {
+    return kept.applied.is;
   }
 
   // from now back: the newest stretch ends now, and what they hold now is known
   let newer = { fits: true, at: Infinity };
   let waiting: Made[] = [];
-  const kept: Made[] = [];
-  for (const { at, until, fits } of out) {
-    if (fits === null) {
-      if (newer.fits && newer.at - at >= BESIDE) waiting.push({ at, until });
+  const out: Made[] = [];
+  for (const entry of entries) {
+    if (entry.kind === 'grid') {
+      if (newer.fits && newer.at - entry.at >= BESIDE) waiting.push({ at: entry.at, until: delta + entry.base });
       continue;
     }
-    if (fits) kept.push(...waiting.filter((one) => one.at - at >= BESIDE));
-    kept.push({ at, until });
+    const fits = now - entry.at < BESIDE || (entry.base !== null && size(delta + entry.base - entry.until) <= entry.most);
+    if (fits) out.push(...waiting.filter((one) => one.at - entry.at >= BESIDE));
+    out.push({ at: entry.at, until: entry.until });
     waiting = [];
-    newer = { fits, at };
+    newer = { fits, at: entry.at };
   }
-  return kept.reverse();
+  const result = out.reverse();
+  if (kept) kept.applied = { entries, delta, beside, is: result };
+  return result;
 }
 
 /** What was worked out for the moments between the records, counted from the beginning of the longest one: the same for as long as the page is open. */
