@@ -45,6 +45,8 @@ export interface ReplayStepQuote {
 export interface ReplayStep {
   readonly atMs: number;
   readonly quotes: readonly ReplayStepQuote[];
+  /** Only between consecutive points of the SAME modeled minute. Never bridge an opening gap or a captured tape. */
+  readonly withinCandle?: true;
 }
 
 export interface ReplayFundingRate {
@@ -74,6 +76,7 @@ export interface ReplayScenarioInternal {
   readonly volume14d: Amount;
   /** Selection result stays private until the run ends. */
   readonly selectionNote?: string;
+  readonly traderChangeBeforeFunding?: Amount;
   readonly actualEvents: readonly ReplayEvent[];
   readonly gaps: readonly string[];
 }
@@ -142,7 +145,7 @@ export function buildStepsFromCandles(args: {
         const { mark, bid, ask } = syntheticBookAt(rawPrice, m.tick);
         quotes.push({ coin: m.coin, symbol, mark, oracle: mark, bid, ask });
       }
-      steps.push({ atMs, quotes });
+      steps.push({ atMs, quotes, ...(phase === 0 ? {} : { withinCandle: true }) });
     }
   }
   return steps;
