@@ -46,11 +46,10 @@ export interface Stage {
   parts: readonly Part[];
 }
 export type Pen = CanvasRenderingContext2D;
-/** `front`: the canvas covers everything, so the screens may change places. `stands`: the boxes stand, so the keys are heard. `shows`: this place has opened, so a press there may reach it: nobody presses what they can't see. */
+/** `front`: the canvas covers everything, so the screens may change places. `shows`: this place has opened, so a press there may reach it: nobody presses what they can't see. */
 export interface Take {
   ms: number;
   front: number;
-  stands: number;
   paint(c: Pen, ms: number, s: Stage): void;
   shows(ms: number, s: Stage, x: number, y: number): boolean;
 }
@@ -329,68 +328,60 @@ function edge(c: Pen, s: Stage): void {
 // ---------------------------------------------------------------- in, back, and while it waits
 
 /** When its edges set out: near the button first. */
-const sets = (b: Part): number => 10 + b.far * 170;
+const sets = (b: Part): number => b.far * 40;
 /** How far a chart is, and how far a row is, at this millisecond. */
-const begins = (b: Part): number => 170 + b.turn * 50,
-  swept = (b: Part, ms: number): number => both(part(ms, begins(b), begins(b) + (b.main ? 620 : 430)));
+const begins = (b: Part): number => 20 + b.turn * 16,
+  swept = (b: Part, ms: number): number => both(part(ms, begins(b), begins(b) + (b.main ? 160 : 120)));
 const opened = (b: Part, i: number, ms: number): number => {
   const n = b.rows.length,
-    t = begins(b) + (Math.abs(i - b.mid) / Math.max(1, b.mid, n - 1 - b.mid)) * Math.min(400, n * 15);
-  return part(ms, t, t + (b.rows[i]!.drawn ? 280 : 170));
+    t = begins(b) + (Math.abs(i - b.mid) / Math.max(1, b.mid, n - 1 - b.mid)) * Math.min(95, n * 4);
+  return part(ms, t, t + (b.rows[i]!.drawn ? 75 : 50));
 };
 /** Lines trace every part where it belongs, then all parts load at the same time. */
 export const LOADS: Take = {
-  ms: 1050,
-  front: 120,
-  stands: 220,
+  ms: 280,
+  front: 0,
   paint(c, ms, s) {
     c.clearRect(0, 0, s.w, s.h);
     if (ms >= this.ms) return;
-    if (ms < this.front) cover(c, s, out(part(ms, -14, this.front)));
-    else {
-      shut(c, s, 1 - both(part(ms, 260, 820)));
-      // The ground of every box comes up with its edges, so there is a desk before anything is written on it.
-      for (const b of s.parts)
-        if (!b.bare) {
-          c.fillStyle = ink(0.034 * both(part(ms, sets(b) + 40, sets(b) + 240)));
-          c.beginPath();
-          c.roundRect(b.x, b.y, b.w, b.h, b.round);
-          c.fill();
-        }
-      for (const b of s.parts)
-        if (b.swept) sweep(c, s, b, swept(b, ms));
-        else b.rows.forEach((r, i) => open(c, s, b, r, opened(b, i, ms)));
-    }
+    shut(c, s, 1 - both(part(ms, 40, 220)));
+    // The ground of every box comes up with its edges, so there is a desk before anything is written on it.
+    for (const b of s.parts)
+      if (!b.bare) {
+        c.fillStyle = ink(0.034 * both(part(ms, sets(b) + 10, sets(b) + 65)));
+        c.beginPath();
+        c.roundRect(b.x, b.y, b.w, b.h, b.round);
+        c.fill();
+      }
+    for (const b of s.parts)
+      if (b.swept) sweep(c, s, b, swept(b, ms));
+      else b.rows.forEach((r, i) => open(c, s, b, r, opened(b, i, ms)));
     for (const b of s.parts) {
-      trace(c, s, b, out(part(ms, sets(b), sets(b) + 220)), 0.4 * (1 - part(ms, 780, this.ms)));
+      trace(c, s, b, out(part(ms, sets(b), sets(b) + 70)), 0.4 * (1 - part(ms, 200, this.ms)));
     }
-    leaves(c, s, 0.7 * (1 - part(ms, 60, 260)));
+    leaves(c, s, 0.7 * (1 - part(ms, 15, 75)));
   },
   shows(ms, s, x, y) {
-    const b = ms < this.stands ? null : s.parts.find((p) => x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h);
-    return (
-      !!b &&
-      (b.swept
-        ? x - b.x < reach(b, swept(b, ms))
-        : opened(
-            b,
-            b.rows.findIndex((r) => y < r.y + r.h),
-            ms,
-          ) > 0.5)
-    );
+    if (ms >= this.ms) return true;
+    const X = x * s.k,
+      Y = y * s.k;
+    const b = s.parts.find((p) => X >= p.x && X <= p.x + p.w && Y >= p.y && Y <= p.y + p.h);
+    if (!b) return false;
+    if (b.swept) return X - b.x < reach(b, swept(b, ms));
+    const i = b.rows.findIndex((r) => Y >= r.y && Y <= r.y + r.h);
+    return i >= 0 && opened(b, i, ms) > 0.35;
   },
 };
 /** The way back: calm, a short dark between the two. */
 export const BACK: Take = {
-  ms: 240,
-  front: 110,
-  stands: 110,
+  ms: 140,
+  front: 50,
   paint(c, ms, s) {
     c.clearRect(0, 0, s.w, s.h);
-    if (ms < this.ms) cover(c, s, ms < this.front ? both(part(ms, -8, this.front)) : 1 - both(part(ms, this.front, this.ms)));
+    if (ms < this.ms) cover(c, s, ms < this.front ? both(part(ms, -4, this.front)) : 1 - both(part(ms, this.front, this.ms)));
   },
   shows(ms) {
-    return ms >= this.front;
+    return ms >= this.front + 45;
   },
 };
 /** Nothing stands there to trace yet: Home stays in sight, darker, and one short light goes round the button until the desk is there. */

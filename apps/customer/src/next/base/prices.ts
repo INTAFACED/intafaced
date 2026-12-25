@@ -1,7 +1,7 @@
 /** What the house says about its prices: one thing, true and the same in every room. */
 import { clockTime, dayDate, dayIn } from './shared.ts';
 import { useSyncExternalStore } from 'react';
-import type { Known, Plug, Time } from '../plug.ts';
+import type { Known, Live, Plug, Time } from '../plug.ts';
 import { usePart } from './use-live.ts';
 
 /** What they are called while they come in: `word` in the line at the foot, `short` within a sentence. A page that plays a recording
@@ -42,9 +42,11 @@ export function pricesSay(q: Known<unknown>, online: boolean, quiet: boolean, un
   return q.is === 'old' ? `Prices of ${clock(q.at)}` : 'Waiting for prices';
 }
 const ANY = (): boolean => true;
+const READY: Live<readonly unknown[]> = { read: () => ({ is: 'known', value: [], at: 0 }), watch: () => () => undefined };
 /**
  * What they have, what is open or what waits is of a while ago, or still being read: nothing calls itself live over that. Somebody who only looks
  * around has none of it to wait for. A place that can't be read says so itself, and doesn't hold this up.
+ * Surfaces that only show trading state (like the desk) may omit `holdings` so wallet chains and bank reads never hold up trading readiness.
  */
 export function useUnsure({
   who,
@@ -52,9 +54,9 @@ export function useUnsure({
   holdings,
   positions,
   orders,
-}: Pick<Plug, 'who' | 'account' | 'holdings' | 'positions' | 'orders'>): boolean {
+}: Pick<Plug, 'who' | 'account' | 'positions' | 'orders'> & { readonly holdings?: Plug['holdings'] }): boolean {
   const theirs = usePart(who, (w) => w.as === 'person' && !w.next?.wallet);
-  const [sum, own, open, waits] = [usePart(account, ANY), usePart(holdings, ANY), usePart(positions, ANY), usePart(orders, ANY)];
+  const [sum, own, open, waits] = [usePart(account, ANY), usePart(holdings ?? READY, ANY), usePart(positions, ANY), usePart(orders, ANY)];
   if (sum.is === 'old' || open.is === 'old' || waits.is === 'old') return true;
   return 'value' in theirs && theirs.value && [sum, own, open, waits].some((one) => one.is === 'loading');
 }

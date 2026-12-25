@@ -44,3 +44,24 @@ it('doesn’t wait for a visitor, who has nothing to read, or for a place that c
   expect(said('visitor', { account: 'loading', holdings: 'loading', positions: 'loading', orders: 'loading' })).toBe('Live');
   expect(said('person', { holdings: 'unknown' })).toBe('Live');
 });
+it('lets trading-only surfaces omit holdings without waiting on wallet/bank reads', () => {
+  const plug = partial<Plug>({
+    who: still(of('known', partial<Who>({ as: 'person' }))),
+    account: still(of('known', partial<Account>({}))),
+    holdings: still(of('loading', [])),
+    positions: still(of('known', [])),
+    orders: still(of('known', [])),
+  });
+  const box = document.createElement('div'),
+    root = createRoot(box);
+  const DeskHead = () => {
+    const p = usePrices(
+      of('known', null),
+      useUnsure({ who: plug.who, account: plug.account, positions: plug.positions, orders: plug.orders }),
+    );
+    return <>{p.live ? 'Live' : p.say}</>;
+  };
+  act(() => root.render(<DeskHead />));
+  expect(box.textContent).toBe('Live');
+  act(() => root.unmount());
+});
