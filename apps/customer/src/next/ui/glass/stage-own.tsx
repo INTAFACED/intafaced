@@ -183,15 +183,18 @@ export const gainOf = (worth: Dec, made: Dec): Dec | null => {
 /** All of it was bought within the last day, so its day is shorter than the price's. */
 const bought = (all: readonly Holding[]): boolean => all.every((h) => h.bought && h.bought.at > Date.now() - 86_400_000);
 /** All of it that lies anywhere, as one figure. */
-function Has({ a }: { a: Asset }): JSX.Element {
+function Has({ a }: { a: Asset }): JSX.Element | null {
   const plug = usePlug(),
     go = useGo(),
     coin = (useKnown(plug.owned) ?? []).find((x) => x.asset === a.symbol),
     h = coin ? heldIn(coin.market, { positions: null, owned: [coin] }) : null,
     m = useMarket(a.main),
-    mine = (useKnown(plug.holdings) ?? []).filter((h) => h.asset === a.symbol && !h.onItsWay),
-    sum = (of: (h: (typeof mine)[number]) => Dec | null | undefined): Dec | null =>
-      mine.every((h) => of(h)) ? mine.map((h) => of(h)!).reduce((x, y) => add(x, y)) : null,
+    holdings = useKnown(plug.holdings);
+  if (!holdings) return null;
+  const mine = holdings.filter((h) => h.asset === a.symbol && !h.onItsWay);
+  if (!mine.length) return null;
+  const sum = (of: (h: (typeof mine)[number]) => Dec | null | undefined): Dec | null =>
+      mine.length > 0 && mine.every((h) => of(h)) ? mine.map((h) => of(h)!).reduce((x, y) => add(x, y)) : null,
     worth = sum((h) => h.value),
     made = sum((h) => h.day),
     share = worth && made ? gainOf(worth, made) : null,

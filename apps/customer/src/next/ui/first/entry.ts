@@ -1,5 +1,6 @@
 /** The invitation is about a known, untouched practice account. A previous visit or a partial read is never evidence of that. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { still } from '../../base/known.ts';
 import { usePart } from '../../base/use-live.ts';
 import { onFirstLook } from '../../base/first-look.ts';
 import { cmp, isZero, mul, round } from '../../base/dec.ts';
@@ -26,7 +27,7 @@ export function useExample(plug: Plug) {
   return live.is !== 'known' ? 'Find a market' : live.value.length ? 'what if everything falls 10%' : (idea(plug) ?? 'Find a market');
 }
 
-const NOT_YET: Live<boolean> = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
+const NOT_YET: Live<boolean> = still({ is: 'loading' });
 
 /** Open the ordinary line at either edge of the page. No command is run. */
 const lines = new WeakMap<Plug, (text: string) => void>();
@@ -90,7 +91,7 @@ export function useFirst() {
     orders.is === 'known' &&
     account.is === 'known' &&
     account.value &&
-    !gaps?.some((g) => g.id === 'trading');
+    (!plug.money || (plug.money.gaps.read().is === 'known' && gaps !== null && !gaps.some((g) => g.id === 'trading')));
   // On the first day a reload or trip to the desk brings the story back. Never close it under somebody's hand.
   const [arrived] = useState(Date.now);
   const returning = now?.at === 'copied' && now.made.copied !== dismissed && arrived - now.made.copied < 24 * 3_600_000;

@@ -1,6 +1,7 @@
 /** Why a piece of a page is empty, in words. Only what was read and holds nothing may say "nothing", and reading never goes on for ever without a word. */
 import { useEffect, useState, useSyncExternalStore, type JSX } from 'react';
 import { add } from '../../base/dec.ts';
+import { still } from '../../base/known.ts';
 import { usePart, whileSeen } from '../../base/use-live.ts';
 import type { Dec, Live } from '../../plug.ts';
 import type { CopyNow } from '../../plug/copy.ts';
@@ -51,7 +52,7 @@ export function Why({ what, of, none, long }: { what: string; of: readonly Sourc
   return w ? <p className="words">{w}</p> : null;
 }
 const NO_COPY = { at: 'none' } as const satisfies CopyNow;
-const NO_COPIES: Live<CopyNow> = { read: () => ({ is: 'known', value: NO_COPY, at: 0 }), watch: () => () => undefined };
+const NO_COPIES: Live<CopyNow> = still({ is: 'known', value: NO_COPY, at: 0 });
 /** The past of a copied account arrives with the copy, or behind it while many are copied. */
 const usePastComes = (): boolean =>
   known(usePart(usePlug().copy?.now ?? NO_COPIES, (c) => 'made' in c && c.made?.past?.state === 'coming')) === true;

@@ -29,9 +29,10 @@ export function useTradeNeeds(all: readonly Need[], positions: readonly Position
   const current = usePart(plug.account, () => true);
   const calm =
     !repairs.size &&
-    (!positions?.length ||
+    positions !== null &&
+    protectedTrades.is === 'known' &&
+    (positions.length === 0 ||
       (current.is === 'known' &&
-        protectedTrades.is === 'known' &&
         protectedTrades.value &&
         plug.orders.read().is === 'known' &&
         plug.dangers.read().is === 'known'));
