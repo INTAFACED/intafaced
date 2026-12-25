@@ -4,6 +4,7 @@
  */
 import { useEffect, useRef, useState, type JSX } from 'react';
 import type { ProductProps } from '../../base/house.ts';
+import { chosenName } from '../../base/named.ts';
 import { Eye } from '../you/eye.tsx';
 import { NewMark } from '../you/news.tsx';
 import '../you/you.css';
@@ -44,21 +45,22 @@ export function Me({
     };
   }, [on]);
   if (!known) return null;
+  const called = chosenName(name) ?? 'Your account';
   if (account)
     return (
       <div className="me">
         <Eye />
         <button type="button" onClick={account}>
-          <span className="me-name">{name ?? 'Account'}</span>
+          <span className="me-name">{called}</span>
           <NewMark />
         </button>
       </div>
     );
-  if (!leave && !out) return <b>{name ?? ''}</b>;
+  if (!leave && !out) return <b>{name ? called : ''}</b>;
   return (
     <div className="me" ref={box}>
       <button type="button" aria-expanded={on} onClick={() => set(!on)}>
-        {name ?? 'Account'}
+        {called}
       </button>
       {on ? (
         <div className="me-list">

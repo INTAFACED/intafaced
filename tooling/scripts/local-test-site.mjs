@@ -397,7 +397,11 @@ export function serveCustomer(port = PORTS.customer, site = SITES.customer) {
             ...security,
             'content-type': MIME[path.extname(target)] ?? 'application/octet-stream',
             'content-length': body.length,
-            'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-store',
+            'cache-control': immutable
+              ? 'public, max-age=31536000, immutable'
+              : p.startsWith('/coins/')
+                ? 'public, max-age=86400' // as apps/customer/nginx.conf says it: else every opening asks for every coin's picture again
+                : 'no-store',
             ...(encoding ? { 'content-encoding': encoding } : {}),
             ...(vary ? { vary: 'Accept-Encoding' } : {}),
           });
