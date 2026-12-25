@@ -1,0 +1,142 @@
+name: Measure ten simultaneous worktrees through their first and second tests
+on:
+  push:
+    branches: [measure/checkout-through-test-5643]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Compare ten isolated caches with one initially empty build cache
+        run: |
+          python3 -u - <<'PY'
+          import hashlib,json,os,pathlib,resource,shutil,subprocess,time
+          from collections import defaultdict
+          P=pathlib.Path
+          tmp=P(os.environ['RUNNER_TEMP'])/'measure-installs'
+          tmp.mkdir()
+          # Model local worktrees in an isolated environment. No CI credentials or server configuration.
+          env={x:os.environ[x] for x in ('PATH','HOME','LANG','PNPM_HOME') if x in os.environ}
+          env.update(PNPM_MAX_WORKERS='2',GOMAXPROCS='2',RAYON_NUM_THREADS='2',VITEST_MAX_WORKERS='1',TURBO_CONCURRENCY='2',TURBO_TELEMETRY_DISABLED='1')
+          print('FIXTURES',subprocess.check_output(['pnpm','--version'],env=env,text=True).strip(),shutil.disk_usage(tmp).free//(1<<20),'MiB free')
+          cases=['alerts','all-of-it','card/facts','command/buy','command/command','command/rows','cover','desk-entry','distance','ended']
+          ref={}
+          def memory(pids):
+              # Walk ancestry, including compilers which change process group.
+              by_parent=defaultdict(list)
+              for f in P('/proc').glob('[0-9]*/stat'):
+                  try:
+                      cols=f.read_text().rsplit(')',1)[1].split()
+                      by_parent[int(cols[1])].append(int(f.parent.name))
+                  except (IndexError,OSError,ValueError):pass
+              seen = list(pids)
+              for pid in seen: seen.extend(by_parent[pid])
+              rss=pss=nc=0
+              for pid in seen:
+                  try:
+                      with open('/proc/%s/smaps_rollup'%pid) as fp:
+                          for l in fp:
+                              if l.startswith('Pss:'):pss+=int(l.split()[1])
+                              elif l.startswith('Rss:'):rss+=int(l.split()[1])
+                      nc+=1
+                  except (OSError,ValueError): pass
+              return rss,pss,nc
+
+          def install(root,mode):
+              args=['pnpm','install','--frozen-lockfile','--ignore-scripts','--prefer-offline','--child-concurrency=2','--network-concurrency=4','--reporter=append-only']
+
+              return args
+          def group(label,paths,cmd,overrides={}):
+              first=resource.getrusage(resource.RUSAGE_CHILDREN)
+              start=prev=time.monotonic()
+              previous=peak=area=0
+              live=[]
+              for n,root in enumerate(paths):
+                  log=tmp/(label+str(n)+'.log')
+                  with log.open('w') as f:
+                      live.append((subprocess.Popen(cmd(root,n),cwd=root,env={**env,**(overrides(root) if callable(overrides) else overrides)},stdout=f,stderr=f),log))
+              while not all(p.poll()!=None for p,_ in live):
+                  now=time.monotonic()
+                  v=memory([p.pid for p,_ in live if p.poll()==None])[1]/1024
+                  peak=max(peak,v)
+                  area+=(now-prev)*(previous+v)/2
+                  prev=now
+                  previous=v
+                  time.sleep(.1)
+              end=time.monotonic()
+              last=resource.getrusage(resource.RUSAGE_CHILDREN)
+              cpu=last.ru_utime+last.ru_stime-first.ru_utime-first.ru_stime
+              print('RESULT',label,'cpu',round(cpu,2),'wall',round(end-start,2),'peakPSSMiB',round(peak),'MiBsec',round(area),'nonzero',sum(p.returncode!=0 for p,_ in live))
+              for p,log in live:
+                  if p.returncode:
+                      print('FAIL',log.name,p.returncode);print([v[:95] for v in log.read_text().splitlines() if 'Error' in v or 'ERR_' in v][-3:])
+                      raise RuntimeError('failed '+label)
+          def checkout(label,n):
+              roots=[tmp/(label+str(i)) for i in range(n)]
+              for root in roots:subprocess.run(['git','worktree','add','-q','--detach',str(root),'HEAD'],check=True)
+              return roots
+          def layout(root):
+              return 'local' if (root/'node_modules/typescript').resolve(strict=True).is_relative_to(root) else 'central'
+          def verify(mode,roots):
+              count=0
+              for root in roots:
+                  assert (root/"node_modules/.pnpm/lock.yaml").read_bytes()==locked
+                  for pkg in [root/'package.json',*root.glob('apps/*/package.json'),*root.glob('packages/*/package.json'),*root.glob('services/*/package.json'),*root.glob('tooling/*/package.json')]:
+                      j=json.loads(pkg.read_text())
+                      for section in ['dependencies','devDependencies']:
+                          for name,spec in j.get(section,{}).items():
+                              if not spec.startswith('workspace:'):continue
+                              real=(pkg.parent/'node_modules'/name).resolve(strict=True)
+                              assert real.is_relative_to(root),(pkg,name,real)
+                              count+=1
+              print('LAYOUT',mode,'local links',count,'root tool layouts',sorted(set(map(layout,roots))),'distinct typescript folders',len(set((r/'node_modules/typescript').resolve() for r in roots)))
+              assert count>0
+
+          env['INTAFACED_LOCAL_JOBS']='2'
+          revision=subprocess.check_output(['git','rev-parse','HEAD^'],text=True).strip()
+          print('TREE',revision)
+          locked=P('node_modules/.pnpm/lock.yaml').read_bytes()
+          original={}
+          ref_files={}
+          for mode in ('separate','reuse'):
+              roots=[tmp/(mode+str(n)) for n in range(10)]
+              group(mode+'-checkout',[P.cwd()]*10,lambda wd,i:['git','worktree','add','--detach','-q',str(roots[i]),revision])
+              group(mode+'-install',roots,lambda root,n:install(root,'standard'),{'CI':'1','PNPM_MAX_WORKERS':'2' if mode=='separate' else '1'})
+              verify(mode,roots)
+              def params(root):
+                  here=root.parent.parent
+                  return {'TURBO_CACHE_DIR':str(tmp/('shared' if mode=='reuse' else 'cache-'+here.name)),'PNPM_MAX_WORKERS':'2' if mode=='separate' else '1'}
+              for phase in ('cold','warm'):
+                  def command(app,n):
+                      return [str(roots[n]/'node_modules/.bin/vitest'),'run','src/next/base/'+cases[n]+'.test.ts','--reporter=json','--outputFile='+str(tmp/(mode+phase+str(n)+'.json'))]
+                  group(mode+'-'+phase,[p/'apps/customer' for p in roots],command,params)
+                  for n,root in enumerate(roots):
+                      data=json.loads((tmp/(mode+phase+str(n)+'.json')).read_text())
+                      names=sorted((f['name'].split('/apps/customer/')[-1],t['fullName'],t['status']) for f in data['testResults'] for t in f['assertionResults'])
+                      assert data['success'] and len(names)==data['numTotalTests']>0 and all(s=='passed' and f=='src/next/base/'+cases[n]+'.test.ts' for f,_,s in names)
+                      assert original.setdefault(n,names)==names
+                      files={str(f.relative_to(root)):hashlib.sha256(f.read_bytes()).hexdigest() for f in root.glob('packages/*/dist/**/*') if f.is_file()}
+                      assert files and ref_files.setdefault(n,files)==files
+                      if mode=='separate' and phase=='cold':print('INPUT',n,cases[n],len(names),len(files))
+                  print('VERIFIED',mode,phase,len(roots),sum(map(len,original.values())),sum(map(len,ref_files.values())))
+              entries=sorted(f for f in tmp.glob('*/**/*.tar.zst') if 'cache-' in str(f) or 'shared' in str(f))
+              print('ARCHIVES',mode,sum(1 for p in entries if 'cache-' in str(p)),sum(1 for p in entries if 'shared' in str(p)))
+              for root in roots:
+                  assert root.is_relative_to(tmp)
+                  subprocess.run(['git','worktree','remove','--force',str(root)],check=True)
+          print('MATCH',len(original),sum(map(len,original.values())),sum(map(len,ref_files.values())))
+
+          PY
