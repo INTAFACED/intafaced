@@ -77,6 +77,7 @@ export class Engine {
   private frame = 0;
   private slow = 0;
   private readonly offs: (() => void)[] = [];
+  private readonly headOffs: (() => void)[] = [];
   private headDirty = true;
   private span = '';
   private worthAt = 0;
@@ -151,18 +152,6 @@ export class Engine {
         this.go();
       }),
     );
-    const w = plug.worth('3M', 'everything'),
-      w1 = plug.worth('1D', 'everything');
-    this.offs.push(
-      w.watch(() => {
-        this.headDirty = true;
-        this.go();
-      }),
-      w1.watch(() => {
-        this.headDirty = true;
-        this.go();
-      }),
-    );
     // A picture drawn before its letters are there would keep the wrong ones.
     void Promise.all([`500 11px ${lang}`, `460 12px ${lang}`].map((f) => document.fonts.load(f))).then(() => {
       this.all();
@@ -181,6 +170,7 @@ export class Engine {
     cancelAnimationFrame(this.frame);
     clearInterval(this.slow);
     for (const f of this.offs) f();
+    this.detachHead();
     this.eye.disconnect();
     this.past.close();
   }
@@ -229,7 +219,18 @@ export class Engine {
     this.want();
     this.go(true);
   }
+  private detachHead(): void {
+    for (const off of this.headOffs.splice(0)) off();
+  }
   head(parts: HeadParts | null): void {
+    if (!parts) this.detachHead();
+    else if (!this.parts) {
+      const redraw = () => {
+        this.headDirty = true;
+        this.go();
+      };
+      for (const range of ['3M', '1D'] as const) this.headOffs.push(this.plug.worth(range, 'everything').watch(redraw));
+    }
     this.parts = parts;
     this.headDirty = true;
     this.go();
@@ -287,7 +288,7 @@ export class Engine {
     return lo === list.length - 1 ? (markOf(this.now, row) ?? c.c) : c.o + (c.c - c.o) * f;
   }
   worthAtTime(t: number): number | null {
-    for (const range of ['1D', '1M', '3M', ...(this.line.span === 'year' ? (['1Y'] as const) : [])] as const) {
+    for (const range of new Set([rangeOf(this.line.span), '1D', '1M', '3M'] as const)) {
       const w = held(this.plug.worth(range, 'everything').read());
       if (!w?.length || t < w[0]!.t) continue;
       const i = w.findIndex((p) => p.t >= t);

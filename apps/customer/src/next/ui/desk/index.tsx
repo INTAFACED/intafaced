@@ -477,15 +477,6 @@ function WorkspaceApp({
   useEffect(() => {
     if (looking?.words) tell(looking.words);
   }, [looking, tell]);
-  // "Can I walk away?" needs more reads than any other answer here: they begin once the desk stands, so it is there when somebody asks.
-  useEffect(() => {
-    let stop: (() => void) | undefined;
-    const begins = setTimeout(() => (stop = p.leaving?.watch(() => undefined)), 1500);
-    return () => {
-      clearTimeout(begins);
-      stop?.();
-    };
-  }, [p]);
   const [modal, show] = useState<Dialog | null>(() => (recordOf(p) ? null : sharedAtStart())),
     [command, seed] = useState('');
   // A shared trade opens by itself, and never over something that is being looked at or reviewed.

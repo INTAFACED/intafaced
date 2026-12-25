@@ -327,13 +327,14 @@ const nothing: Live<Leaving | null> = still({ is: 'known', value: null, at: 0 })
 export function LeavingLine() {
   const p = usePlug(),
     { review } = useShell(),
-    read = useFeed<Leaving | null>(p.leaving ?? nothing),
+    source = p.walkAway ?? p.leaving,
+    read = useFeed<Leaving | null>(source ?? nothing),
     l = val(read),
     all = useFeed(p.dangers),
     open = val(useFeed(p.positions));
   // Whoever asks gets an answer, also while there is none yet.
   if (!l)
-    return p.leaving && read.is !== 'known' ? (
+    return source && read.is !== 'known' ? (
       <div className="leaving">
         <h4>Can I walk away?</h4>
         <p role="status" className="muted">

@@ -601,7 +601,7 @@ function Table<T>(props: { of: Live<readonly T[]>; name: string; heads: string[]
 /** What could cost the most, worst first, each with the same one review behind its button, and what stays when the page closes. */
 function Dangers({ plug }: { plug: Plug }) {
   const dangers = useLive(plug.dangers);
-  const leaving = useLive(plug.leaving ?? NOTHING);
+  const leaving = useLive(plug.walkAway ?? plug.leaving ?? NOTHING);
   return (
     <section aria-label="What can hurt me">
       <h2>What can hurt me?</h2>

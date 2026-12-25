@@ -362,7 +362,7 @@ const behind = derive((get): boolean => {
   const silent = lists.value.gaps.map((one) => one.words);
   return isBehind([whichOne(get), ...silent].join('\n'), lies, inWallet(lists.value.moved));
 });
-const groundNow = perKey((key) => {
+function groundNow(key: string, firstOnly: boolean) {
   const [range, asked] = key.split(' ') as [Range, Of];
   /** `one`: the account's own worth counts all its dollars. */
   const recorded = kept(({ whole, moved, one, ...rest }: Records & { [of: number]: VenueAccountHistory }) => {
@@ -376,8 +376,9 @@ const groundNow = perKey((key) => {
   return derive((get): Answer<Ground> => {
     const [lists, seen, now, held] = [get(listed), answer(get(have)), account.summary(get), account.heldPositions(get)];
     const of = asked !== 'trading' && has(seen) && seen.value.copied ? 'place' : asked;
-    const written = RECORDS[range].map((one) => account.historyOf(get, one));
     const all = account.historyOf(get, 'all');
+    // Start with the full record. The finer points only matter if they could reach an earlier move.
+    const written = firstOnly ? [all] : RECORDS[range].map((one) => account.historyOf(get, one));
     const parts: readonly Answer<unknown>[] = [lists, seen, now, held, all, ...written];
     for (const one of parts) if (!has(one)) return one;
     if (!has(lists) || !has(seen) || !has(now) || !has(held) || !has(all)) return LOADING;
@@ -476,9 +477,9 @@ const groundNow = perKey((key) => {
       ...(late ? { late } : {}),
     };
   });
-});
-const ground = perKey((key) => {
-  const now = groundNow(key);
+}
+function groundFor(key: string, firstOnly = false) {
+  const now = groundNow(key, firstOnly);
   if (atExchange(key.split(' ')[1] as Of)) return now;
   let last: { readonly whose: string; readonly is: Answer<Ground> } | null = null;
   return derive((get): Answer<Ground> => {
@@ -488,7 +489,9 @@ const ground = perKey((key) => {
     last = has(is) ? { whose, is } : null;
     return is;
   });
-});
+}
+const ground = perKey(groundFor);
+const beginning = groundFor('ALL everything', true);
 type Visit = ReturnType<typeof seenBy>;
 const seenPrice = (visit: Visit, asset: string): Scaled | null =>
   visit ? marketsOf(asset).reduce<Scaled | null>((found, one) => found ?? visit.price(one) ?? null, null) : null;
@@ -759,7 +762,7 @@ export const fees = perKey((range) =>
 
 /** From when on anything of theirs is known, without the price of a single coin. */
 export const began = live<Time | null>(whichOne, (get): Answer<Time | null> => {
-  const on = get(ground('ALL everything'));
+  const on = get(beginning);
   if (!has(on)) return on;
   const all = account.historyOf(get, 'all');
   const worth = has(all) && all.value.accountValue.known ? all.value.accountValue.value : [];
@@ -767,11 +770,12 @@ export const began = live<Time | null>(whichOne, (get): Answer<Time | null> => {
   const { moved } = on.value.lists;
   const first = Math.min(firstMove(atExchange(on.value.of) ? atTrading(cameIn(moved)) : moved), held ? Date.parse(held.at) : Infinity);
   const known = atExchange(on.value.of) ? [] : reaches(get, on.value.lists, on.value.time);
-  // a line has only moments that the exchange recorded
-  const recordedFrom = on.value.records[0]?.at ?? 0;
+  // A month can reach further back than the full record, but never move the start before the first money.
+  const history = first < (on.value.records[0]?.at ?? 0) ? get(ground('ALL everything')) : on;
+  if (!has(history)) return history;
   return {
-    ...on,
-    value: first === Infinity ? null : Math.max(first, recordedFrom, ...known.map((one) => one.from)),
+    ...history,
+    value: first === Infinity ? null : Math.max(first, history.value.records[0]?.at ?? 0, ...known.map((one) => one.from)),
   };
 });
 

@@ -475,6 +475,58 @@ describe('whose money it is', () => {
     expect(change('1W', 'everything').read().is).toBe('loading');
     expect(changeUntil('1W', Date.now(), 'everything')).toBeNull();
   });
+  // Catches: Home waiting on a month of detail just to place the first deposit, before anyone asks for a chart.
+  it('dates the first move from the full record alone and still reads the finer record for a three-month chart', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const { began, worth } = await import('./then');
+    const stop = began.watch(() => undefined);
+    const first = began.read();
+    stop();
+    if (first.is !== 'known' || first.value === null) throw new Error('missing first deposit');
+    expect(Math.round((Date.now() - first.value) / 86_400_000)).toBe(5);
+    const ranges = () => [...w.readings.keys()].filter((key) => key.startsWith('perps-account-history:'));
+    expect(ranges()).toEqual(['perps-account-history:0xann:all']);
+    worth('3M', 'everything').read();
+    expect(ranges()).toContain('perps-account-history:0xann:month');
+  });
+  // Catches: Month disappearing for an eight-day account when the full record starts only six days ago.
+  it.each([
+    [6, 9, 8, true],
+    [6, 7, 7, true],
+    [6, 5, 6, true],
+    [8, 9, 8, false],
+    [9, 6, 8, false],
+  ])('dates an eight-day deposit with records starting %i and %i days ago', async (all, month, start, needsMonth) => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const now = Date.now();
+    const ago = (days: number) => now - days * 86_400_000;
+    const at = (days: number) => new Date(ago(days)).toISOString();
+    const record = (days: number) =>
+      ok({
+        pnl: {
+          known: true,
+          value: [
+            { at: at(days), value: '0' },
+            { at: at(0), value: '20.5' },
+          ],
+        },
+        accountValue: {
+          known: true,
+          value: [
+            { at: at(days), value: days < 8 ? '1000' : '0' },
+            { at: at(0), value: '1020.5' },
+          ],
+        },
+      });
+    w.answers.set('perps-account-history:0xann:all', record(all));
+    w.answers.set('perps-account-history:0xann:month', record(month));
+    w.answers.set('next-arrivals:0xann', ok([{ arrivalId: '1:0x1', kind: 'deposit', asset: 'USDC', amount: '1000', arrivedAt: at(8) }]));
+    const { began } = await import('./then');
+    expect(began.read()).toMatchObject({ is: 'known', value: ago(start) });
+    expect(w.readings.has('perps-account-history:0xann:month')).toBe(needsMonth);
+  });
   // Catches: "since you began" over a line that only starts where the exchange's record does, long after their first deposit.
   it.each([
     ['nothing was there before it', [5, 6], false],
