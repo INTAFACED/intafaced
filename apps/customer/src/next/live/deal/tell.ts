@@ -224,6 +224,16 @@ const openAt = (steps: readonly Step[], at: Time): Scaled | null => {
   const last = steps.findLast((one) => one.at <= at);
   return last ? (last.adds ? add(last.before, last.amount) : sub(last.before, last.amount)) : null;
 };
+/** The largest open size held across the trade's steps. */
+const peakOf = (steps: readonly Step[]): Scaled => {
+  let open = ZERO;
+  let peak = ZERO;
+  for (const one of steps) {
+    open = one.adds ? add(open, one.amount) : sub(open, one.amount);
+    if (open > peak) peak = open;
+  }
+  return peak;
+};
 
 /** Every stop and target of that time: set, moved and taken away. */
 function exitsOf({ signed }: Known, asked: readonly Asked[], span: Span, steps: readonly Step[], opener: Asked | undefined): DealExit[] {
@@ -371,7 +381,7 @@ function ofRun(all: Known, run: Run, asked: readonly Asked[]): Deal {
     openedAt: steps[0]!.at,
     closedAt: end,
     ...(opener ? { asked: openedBy(opener, asked, changes) } : {}),
-    size: str(sumOf(adds.map((one) => one.amount))),
+    size: str(peakOf(steps)),
     open: str(open ?? ZERO),
     // The exchange counts the entry of what is open its own way, and every other screen shows that one.
     entry: trade?.entry ?? all.position?.entry ?? (entry === null ? null : str(entry)),

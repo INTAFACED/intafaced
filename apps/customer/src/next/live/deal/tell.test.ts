@@ -182,3 +182,35 @@ it('says that a stop isn’t known, and not that there was none, where nobody li
   expect(dealOf(known([opened], [], { listed }), null)!.asked).toMatchObject({ size: '2', stop: null, partly: true });
   expect(dealOf(known([opened], [act('a', 1, order('0xopen', 'buy', '2'))]), null)!.asked).not.toHaveProperty('partly');
 });
+
+// Catches: Deal.size summing every adding fill instead of reporting the peak open position size for open and closed deals.
+it('reports peak open size rather than cumulative adds for open and closed deals', () => {
+  const openFills = [
+    fill('0xopen', 1, 'buy', '2', '0', '60'),
+    fill('0xpart', 2, 'sell', '1', '2', '62', '2'),
+    fill('0xadd', 3, 'buy', '1', '1', '63'),
+  ];
+  expect(dealOf(known(openFills, []), '0xopen')).toMatchObject({ side: 'long', is: 'open', size: '2', open: '2' });
+
+  const closedFills = [...openFills, fill('0xclose', 4, 'sell', '2', '2', '65', '7')];
+  expect(dealOf(known(closedFills, []), '0xopen')).toMatchObject({ side: 'long', is: 'closed', size: '2', open: '0' });
+
+  // Scaling past initial size after a partial close: peak is 2.5 (not cumulative adds 3).
+  const grownFills = [
+    fill('0xg1', 10, 'buy', '1', '0', '60'),
+    fill('0xg2', 11, 'sell', '0.5', '1', '62', '1'),
+    fill('0xg3', 12, 'buy', '2', '0.5', '61'),
+    fill('0xg4', 13, 'sell', '2.5', '2.5', '64', '7.5'),
+  ];
+  expect(dealOf(known(grownFills, []), '0xg1')).toMatchObject({ side: 'long', is: 'closed', size: '2.5', open: '0' });
+
+  // Short: sell 2, buy 1, sell 1 -> peak is 2 (not 3), both while open and once closed.
+  const shortOpen = [
+    fill('0xs1', 20, 'sell', '2', '0', '60'),
+    fill('0xs2', 21, 'buy', '1', '-2', '58', '2'),
+    fill('0xs3', 22, 'sell', '1', '-1', '59'),
+  ];
+  expect(dealOf(known(shortOpen, []), '0xs1')).toMatchObject({ side: 'short', is: 'open', size: '2', open: '2' });
+  const shortClosed = [...shortOpen, fill('0xs4', 23, 'buy', '2', '-2', '55', '9')];
+  expect(dealOf(known(shortClosed, []), '0xs1')).toMatchObject({ side: 'short', is: 'closed', size: '2', open: '0' });
+});
