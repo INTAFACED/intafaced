@@ -101,6 +101,43 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   };
   await signIn(page, run.read().listed, '/verification');
   await coin(page);
+  const panel = page.locator('.sh.on[data-page="coin"][data-still]');
+  await expect(panel).toBeVisible(wait);
+  const observed = await panel.evaluate(async (sheet) => {
+    const buttons = [...document.querySelectorAll('.scene .groups button')];
+    const oil = buttons.find((b) => b.textContent === 'Oil, gas');
+    const all = buttons.find((b) => b.textContent === 'All');
+    if (!oil || all?.getAttribute('aria-pressed') !== 'true') throw Error('Expected All on Markets');
+    oil.parentElement.scrollLeft = oil.parentElement.scrollWidth;
+    let clicks = 0;
+    oil.addEventListener('click', () => clicks++);
+    sheet.querySelector('.sh-x').click();
+    await Promise.resolve();
+    if (!sheet.isConnected || sheet.matches('.on') || !sheet.querySelector('.sh-head[inert]')) throw Error('Expected an exiting sheet');
+    const r = oil.getBoundingClientRect();
+    const point = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    const stack = document.elementsFromPoint(point.clientX, point.clientY);
+    const touch = (type, touches) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperties(event, { touches: { value: touches }, changedTouches: { value: [point] } });
+      sheet.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    touch('touchstart', [point]);
+    const prevented = touch('touchend', []);
+    await Promise.resolve();
+    return {
+      panelHit: stack[0] === sheet,
+      oilBehind: stack.includes(oil),
+      prevented,
+      clicks,
+      all: all.getAttribute('aria-pressed'),
+      oil: oil.getAttribute('aria-pressed'),
+    };
+  });
+  expect(observed).toEqual({ panelHit: true, oilBehind: true, prevented: true, clicks: 0, all: 'true', oil: 'false' });
+  await expect(page.locator('.sh')).toHaveCount(0);
+  await button(page.getByRole('region', { name: 'Markets', exact: true }), /^(Bitcoin|BTC)\b/).tap(wait);
   await button(bitcoin(page), 'Long').tap();
   const ticket = page.getByRole('dialog', { name: 'Long Bitcoin', exact: true });
   await fill(ticket, /^Worth/, '607');
