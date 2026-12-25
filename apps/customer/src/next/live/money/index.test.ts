@@ -172,6 +172,29 @@ describe('whose money it is', () => {
     expect([of('0'), of(undefined)]).toEqual([[], []]);
   });
 
+  // Catches: "$0.00" beside a purchase that cost two cents: its fee of 0.00028 SOL read as dollars (seen on the beta, 25 Dec 2026).
+  it('says in dollars what a fill cost, also where the exchange took it in the coin', async () => {
+    account('0xann', 'ann', '1000');
+    const at = new Date(Date.now() - 60_000).toISOString();
+    const one = { side: 'buy', price: '61.308', amount: '0.4', role: 'taker', builderFee: '0', realisedPnl: null, filledAt: at };
+    w.answers.set(
+      'f:0xann:origins',
+      ok([
+        { ...one, fillId: 'coin', symbol: 'SOL-USDC', venueFee: '0.00028', feeAsset: 'SOL' },
+        { ...one, fillId: 'futures', symbol: 'SOL-PERP', venueFee: '0.011', builderFee: '0.002', feeAsset: 'USDC' },
+        { ...one, fillId: 'other', symbol: 'SOL-USDC', venueFee: '0.1', feeAsset: 'AAA' },
+      ]),
+    );
+    const { fills } = await import('../account');
+    expect(fills.read()).toMatchObject({
+      value: [
+        { id: 'coin', fee: '0.01716624' },
+        { id: 'futures', fee: '0.013' },
+        { id: 'other', fee: null },
+      ],
+    });
+  });
+
   // Catches: $298,739 on Home for $313,002, as long as the page was open: the network answered before the exchange did, so the dollars in the wallet
   // went by their contract's own name, which has no price.
   it('counts the dollars in the wallet whichever of the exchange and the network answers first', async () => {

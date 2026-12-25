@@ -28,6 +28,7 @@ import { firedOf } from './orders/guards';
 import { evenAt, soFar, wayOutBps, type SoFar } from './orders/so-far';
 import type { Standing } from './orders/engine';
 import { byOrder } from './orders/record';
+import { feeOfFill } from './rest/fees';
 import { answered, api, firstStep, listing, me, owner, read, signIn, userId, venue, venueStatus } from './services';
 import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get } from './store';
 
@@ -469,7 +470,7 @@ export const fills: Live<readonly Fill[]> = live(whose, (get) =>
         side: one.side,
         size: one.amount,
         price: one.price,
-        fee: str(add(dec(one.venueFee) ?? ZERO, dec(one.builderFee) ?? ZERO)),
+        fee: feeOfFill(one),
         profit: one.realisedPnl,
         at: Date.parse(one.filledAt),
       })),

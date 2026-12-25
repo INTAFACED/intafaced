@@ -19,7 +19,7 @@ import {
   useShell,
   val,
 } from '../core';
-import { listed } from '../../columns/cents.ts';
+import { booked, listed } from '../../columns/cents.ts';
 import { FirstSteps } from '../FirstTrade';
 import { usePlayed, Picture, Why } from '../after';
 import { pressRow } from '../look/walk';
@@ -240,7 +240,7 @@ export function Activity({ funding = false, orders = false }: { funding?: boolea
               <td className={r.side === 'buy' ? 'pos' : 'neg'}>{r.side === 'buy' ? '▲ Buy' : '▼ Sell'}</td>
               <td data-own>{units(r.size)}</td>
               <td>{price(r.price)}</td>
-              <td>{cash(r.fee)}</td>
+              <td>{r.fee === null ? cash(null) : booked(r.fee)}</td>
               <td className={tone(r.profit)}>{r.profit == null ? 'Entry' : cash(r.profit, true)}</td>
               <td>
                 {day(r.at)} · {clock(r.at)}
