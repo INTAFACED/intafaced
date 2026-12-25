@@ -158,14 +158,22 @@ export function DualRaceChart({
   const yB = lastB ? yOf(toPixel(lastB.equity)) : yStart;
   const yA = lastA ? yOf(toPixel(lastA.equity)) : yStart;
 
-  // Avoid overlapping end labels when the two lines sit close together
+  const placeRightOfPlayhead = !compact && (finished || xNow + 168 < w - padR);
+  const flippedLeft = !compact && !finished && !placeRightOfPlayhead;
+  const bAbove = yB <= yA;
+
+  // Avoid overlapping end labels when the two lines sit close together, and when labels
+  // flip left of the playhead near the end of the race keep them above/below their lines.
   const sep = Math.abs(yA - yB);
   const minSep = compact ? 22 : 40;
-  let labelYB = yB;
-  let labelYA = yA;
-  if (sep < minSep) {
+  let labelYB = flippedLeft ? yB + (bAbove ? -22 : 20) : yB;
+  let labelYA = flippedLeft ? yA + (bAbove ? 20 : -22) : yA;
+  if (sep < minSep && !flippedLeft) {
     const mid = (yA + yB) / 2;
-    const bAbove = yB <= yA;
+    labelYB = bAbove ? mid - minSep / 2 : mid + minSep / 2;
+    labelYA = bAbove ? mid + minSep / 2 : mid - minSep / 2;
+  } else if (Math.abs(labelYA - labelYB) < minSep) {
+    const mid = (labelYA + labelYB) / 2;
     labelYB = bAbove ? mid - minSep / 2 : mid + minSep / 2;
     labelYA = bAbove ? mid + minSep / 2 : mid - minSep / 2;
   }
@@ -184,7 +192,6 @@ export function DualRaceChart({
     }
   }
 
-  const placeRightOfPlayhead = !compact && (finished || xNow + 168 < w - padR);
   const inlineX = placeRightOfPlayhead ? xNow + 14 : xNow - 14;
   const inlineAnchor = placeRightOfPlayhead ? 'start' : 'end';
 
@@ -319,7 +326,12 @@ export function DualRaceChart({
         {/* Desktop inline labels beside the leading beads */}
         {!compact && lastA && lastB ? (
           <>
-            <g transform={`translate(${inlineX.toFixed(1)}, ${labelYB.toFixed(1)})`}>
+            <g
+              transform={`translate(${inlineX.toFixed(1)}, ${labelYB.toFixed(1)})`}
+              style={
+                flippedLeft ? { paintOrder: 'stroke', stroke: 'rgba(var(--g1), 0.92)', strokeWidth: 4, strokeLinejoin: 'round' } : undefined
+              }
+            >
               <text
                 x="0"
                 y="-4"
@@ -344,7 +356,14 @@ export function DualRaceChart({
               </text>
             </g>
             {!identical ? (
-              <g transform={`translate(${inlineX.toFixed(1)}, ${labelYA.toFixed(1)})`}>
+              <g
+                transform={`translate(${inlineX.toFixed(1)}, ${labelYA.toFixed(1)})`}
+                style={
+                  flippedLeft
+                    ? { paintOrder: 'stroke', stroke: 'rgba(var(--g1), 0.92)', strokeWidth: 4, strokeLinejoin: 'round' }
+                    : undefined
+                }
+              >
                 <text
                   x="0"
                   y="-4"
@@ -390,7 +409,7 @@ export function DualRaceChart({
           <>
             <text
               x={phoneLabelX}
-              y={Math.max(padT + 10, labelYB - 8)}
+              y={bAbove ? Math.max(padT + 10, labelYB - 8) : Math.min(h - padB - 6, labelYB + 14)}
               textAnchor={phoneAnchor}
               fill={strokeB}
               fontSize="10.5"
@@ -402,7 +421,7 @@ export function DualRaceChart({
             {!identical ? (
               <text
                 x={phoneLabelX}
-                y={Math.min(h - padB - 6, Math.max(padT + 22, labelYA + (finished ? 14 : 4)))}
+                y={bAbove ? Math.min(h - padB - 6, Math.max(padT + 22, labelYA + 14)) : Math.max(padT + 10, labelYA - 8)}
                 textAnchor={phoneAnchor}
                 fill={strokeA}
                 fontSize="10.5"
