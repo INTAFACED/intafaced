@@ -125,10 +125,22 @@ export interface NewVenueConnection {
 
 export const venueConnectKey = (chainId: number, nonce: string) => `venue-connect:${chainId}:${nonce}`;
 
+export interface VenueWalletLookupInput {
+  readonly userId: string;
+  readonly chainId: number;
+  readonly address: Address;
+  readonly checksummed?: boolean;
+}
+
+export type VenueWalletLookupResult =
+  { readonly kind: 'connection'; readonly record: VenueConnectionRecord } | { readonly kind: 'embedded'; readonly address: Address } | null;
+
 export interface VenueConnectionStore {
   open(input: NewVenueConnection): Promise<VenueConnectionRecord | null>;
   list(userId: string, chainId: number): Promise<VenueConnectionRecord[]>;
   find(userId: string, chainId: number, address: Address): Promise<VenueConnectionRecord | null>;
+  findConnectionOrEmbedded?(input: VenueWalletLookupInput): Promise<VenueWalletLookupResult>;
+  canLookupEmbedded?(embedded: Pick<EmbeddedWalletStore, 'find'>): boolean;
   revoke(userId: string, chainId: number, address: Address, at: Date): Promise<boolean>;
 }
 
@@ -350,14 +362,37 @@ export async function authorizeVenueAction(
   return { address: row.address, action: input.action, live: true, expiresAt: row.expiresAt.toISOString() };
 }
 
-export async function checkVenueWalletLive(
+async function checkNormalizedVenueWalletLive(
   deps: VenueConnectionDeps & { embedded?: Pick<EmbeddedWalletStore, 'find'> },
-  input: { userId: string; address: string },
-  now: Date = new Date(),
+  input: { readonly userId: string; readonly address: Address; readonly lower: string },
+  now: Date,
 ): Promise<{ address: string; live: true; expiresAt: string | null }> {
-  const address = toChecksum(input.address.toLowerCase());
+  const { userId, address, lower } = input;
   screenWallet(deps.sanctions(), address);
-  const row = await deps.store.find(input.userId, deps.chainId(), address);
+  const chainId = deps.chainId();
+  let row: VenueConnectionRecord | null;
+  let embeddedAddress: Address | null = null;
+  if (
+    deps.embedded &&
+    deps.store.findConnectionOrEmbedded &&
+    (deps.store.canLookupEmbedded ? deps.store.canLookupEmbedded(deps.embedded) : true)
+  ) {
+    const found = await deps.store.findConnectionOrEmbedded({ userId, chainId, address, checksummed: true });
+    if (found?.kind === 'connection') {
+      row = found.record;
+    } else {
+      row = null;
+      embeddedAddress = found?.kind === 'embedded' ? found.address : null;
+    }
+  } else {
+    row = await deps.store.find(userId, chainId, address);
+    if (!row) {
+      const embedded = await deps.embedded?.find(userId);
+      if (embedded && embedded.address.toLowerCase() === lower) {
+        embeddedAddress = embedded.address;
+      }
+    }
+  }
   if (row) {
     if (row.revokedAt !== null) {
       throw new VenueConnectionRefusedError(VENUE_CONNECTION_NONE, 'This wallet is not connected to your account. Connect it first.');
@@ -370,11 +405,20 @@ export async function checkVenueWalletLive(
       'This wallet’s connection has expired. Sign again in the wallet to connect it before any signed action.',
     );
   }
-  const embedded = await deps.embedded?.find(input.userId);
-  if (embedded && embedded.address.toLowerCase() === address.toLowerCase()) {
-    return { address: embedded.address, live: true, expiresAt: null };
+  if (embeddedAddress !== null) {
+    return { address: embeddedAddress, live: true, expiresAt: null };
   }
   throw new VenueConnectionRefusedError(VENUE_CONNECTION_NONE, 'This wallet is not connected to your account. Connect it first.');
+}
+
+export async function checkVenueWalletLive(
+  deps: VenueConnectionDeps & { embedded?: Pick<EmbeddedWalletStore, 'find'> },
+  input: { userId: string; address: string },
+  now: Date = new Date(),
+): Promise<{ address: string; live: true; expiresAt: string | null }> {
+  const lower = input.address.toLowerCase();
+  const address = toChecksum(lower);
+  return checkNormalizedVenueWalletLive(deps, { userId: input.userId, address, lower }, now);
 }
 
 export type MadeWalletStatus = 'live' | 'expired' | 'disconnected' | 'blocked';
@@ -386,9 +430,10 @@ export async function madeWalletVerdict(
 ): Promise<{ address: string; status: MadeWalletStatus } | null> {
   const made = await deps.embedded?.find(userId);
   if (!made) return null;
-  const address = toChecksum(made.address.toLowerCase());
+  const lower = made.address.toLowerCase();
+  const address = toChecksum(lower);
   try {
-    await checkVenueWalletLive(deps, { userId, address }, now);
+    await checkNormalizedVenueWalletLive(deps, { userId, address, lower }, now);
     return { address, status: 'live' };
   } catch (err) {
     if (!(err instanceof VenueConnectionRefusedError)) throw err;

@@ -4,7 +4,12 @@ import type { CurrentAuthorityInput, CurrentAuthorityResult, ServiceBodyBindMode
 import { IDENTITY_TRADING_RESTRICTION } from '@intafaced/contracts/identity-trading-restriction-procedures';
 import { verifyServiceHeaders } from '@intafaced/contracts/service-auth';
 import { S2S_KID_HEADER } from '@intafaced/contracts/service-keys';
-import { readTradingRestriction, type KycCapabilitiesReader, type RankDiscountLookup } from '../auth/trading-restriction-door.js';
+import {
+  readTradingRestriction,
+  type KycCapabilitiesReader,
+  type RankDiscountLookup,
+  type TradingRestrictionKycPolicy,
+} from '../auth/trading-restriction-door.js';
 import type { IdentityS2s } from '../s2s-door.js';
 import {
   authenticateCurrentAuthorityCaller,
@@ -45,6 +50,7 @@ const PAYLOAD_TOO_LARGE_413 = JSON.stringify({
 export interface HotDoorsHttpOptions {
   readonly sql: Sql;
   readonly rank?: RankDiscountLookup;
+  readonly kyc?: TradingRestrictionKycPolicy | undefined;
   readonly listKycCapabilities?: KycCapabilitiesReader | undefined;
   readonly readCurrentAuthority: (input: CurrentAuthorityInput) => Promise<CurrentAuthorityResult>;
   readonly internalSecret: string;
@@ -129,6 +135,7 @@ async function handleTradingRestriction(req: IncomingMessage, res: ServerRespons
   try {
     const state = await readTradingRestriction(options.sql, userId, {
       rank: options.rank,
+      kyc: options.kyc,
       listKycCapabilities: options.listKycCapabilities,
     });
     if (!state) {

@@ -28,6 +28,10 @@ const toRow = (r: Row): EmbeddedWalletRow => ({
 export class PostgresEmbeddedWalletStore implements EmbeddedWalletStore {
   constructor(private readonly sql: Sql) {}
 
+  sharesSql(sql: Sql): boolean {
+    return this.sql === sql;
+  }
+
   async find(userId: string): Promise<EmbeddedWalletRow | null> {
     const [row] = await this.sql<Row[]>`
       SELECT user_id, idempotency_key, provider, provider_wallet_id, address, test, created_at, backed_up_at
