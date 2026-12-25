@@ -9,13 +9,27 @@ export const DOING = new Set(
     ' ',
   ),
 );
+const SPOKEN_TRADE_CUE =
+  /\b(?:same\s+(?:trade\s+|thing\s+)?as\s+yesterday|yesterday(?:'?s)?\s+\S*\s*(?:trade|long|short)|repeat\s+(?:my\s+|the\s+)?(?:last|yesterday)|run\s+(?:it\s+|yesterday\S*\s+)?back|wie\s+gestern|gestern\s+nochmal|trades?\s+von\s+gestern|flatten|halve|liquidate|unwind|kauf\w*|verkauf\w*|schließ\w*|schliess\w*|stornier\w*|glattstell\w*|hebel|risikier\w*|dreh\w*)\b/i;
+const SPOKEN_PORTFOLIO_CUE =
+  /\b(?:leave|keep|spare|lass\w*|red|green|losers?|winners?|underwater|biggest|smallest|worst|best|verlierer\w*|gewinner\w*)\b.*\b(?:close|exit|flatten|cut|sell|halve|dump|kill|out|schließ\w*|schliess\w*|verkauf\w*|zu|dicht)\b/i;
+const SPOKEN_VERB_ANYWHERE = new Set(
+  'long short buy sell bid close exit flatten halve flip reverse cancel stop sl target tp risk risking leverage'.split(' '),
+);
 export const soundsLikeATrade = (text: string): boolean => {
-  const w = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const w = text
+    .toLowerCase()
+    .split(/[\s,;.!?]+/)
+    .filter(Boolean);
   // "Add 20 margin to sol", "increase sol margin by 20": the word may stand anywhere, and an amount belongs to it.
   if (/\d/.test(text) && w.includes('margin')) return true;
   // "ETH isolated" is a whole sentence without a deed. One of the two words by itself is a search.
   if (w.length > 1 && w.slice(0, 3).some((x) => x === 'isolated' || x === 'cross')) return true;
-  return w.slice(0, 3).some((x) => DOING.has(x) || /^\d+x$/.test(x));
+  if (w.slice(0, 3).some((x) => DOING.has(x) || /^\d+x$/.test(x))) return true;
+  if (w.length >= 2 && (SPOKEN_TRADE_CUE.test(text) || SPOKEN_PORTFOLIO_CUE.test(text))) return true;
+  // Rambling spoken sentences ("okay so um buy five hundred dollars of bitcoin...") carry a trade verb past word 3.
+  if (w.length >= 4 && w.some((x) => SPOKEN_VERB_ANYWHERE.has(x))) return true;
+  return false;
 };
 
 const LONG_SPAN = '(?:\\d+(?:\\.\\d+)? ?)?(?:secs?|seconds?|mins?|minutes?|hrs?|hours?|days?|weeks?|months?)',

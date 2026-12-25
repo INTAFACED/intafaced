@@ -5,9 +5,20 @@ import { question, usePriceCommand } from '../first/scenario.tsx';
  * that what the chosen one is or would do, before anything is pressed. Enter goes there; whatever moves money goes to its review first.
  */
 import { add } from '../../base/dec.ts';
-import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
+import {
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type JSX,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import { UNSEEN } from '../../base/command/command.ts';
-import type { Row as Found } from '../../base/command/index.ts';
+import { useVoice, type Row as Found } from '../../base/command/index.ts';
 import { NOTHING } from '../../base/nowhere.ts';
 import { STOP_SAYS, aheadAt, stopOf, targetOf } from '../../base/exits.ts';
 import { NOT_YET } from '../../base/known.ts';
@@ -557,6 +568,20 @@ export function Palette({
     blank = !s.text.trim(),
     times = useContext(HouseIs).times;
   const { suggestion, placeholder } = useExample(plug);
+  const markets = known(useLive(plug.markets)) ?? [];
+  const voice = useVoice({
+    open: s.open,
+    markets,
+    onHear: (text, alts) => {
+      if (!cmd.c.read().open) cmd.c.open();
+      cmd.c.say(text, alts);
+    },
+  });
+  const voiceHint =
+    voice.state.status === 'listening'
+      ? `Listening on-device (${voice.state.lang === 'de-DE' ? 'DE' : 'EN'}) — nothing sends until you confirm`
+      : voice.state.notice;
+  const hintText = voiceHint ?? s.hint;
   useFirstLine(plug, (text) => {
     if (!cmd.c.read().open) cmd.c.open();
     cmd.c.type(text);
@@ -628,10 +653,23 @@ export function Palette({
     setEnds(past + Math.min(760, innerWidth * 0.44) / 2 >= LEAST ? past : null);
   });
   const shut = (): void => {
+    voice.abort();
+    voice.clearNotice();
     cmd.c.type('');
     cmd.c.close();
     pick(null);
     field.current?.blur();
+  };
+  const toggleVoice = (e: MouseEvent): void => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!cmd.c.read().open) {
+      pick(null);
+      cmd.c.open();
+      if (cmd.c.read().text) cmd.c.type('');
+    }
+    field.current?.focus();
+    voice.toggle();
   };
   const to = (p: Page): void => {
     shut();
@@ -768,6 +806,8 @@ export function Palette({
                   }
                 }}
                 onChange={(e) => {
+                  voice.abort();
+                  voice.clearNotice();
                   if (!cmd.c.read().open) cmd.c.open();
                   cmd.c.type(e.target.value);
                 }}
@@ -794,6 +834,44 @@ export function Palette({
             ) : s.ghost ? (
               <kbd>Tab</kbd>
             ) : null}
+            <span className="voice-bar">
+              {s.open && voice.supported ? (
+                <button
+                  type="button"
+                  className="voice-lang"
+                  aria-label={`Speech language: ${voice.state.lang === 'de-DE' ? 'German' : 'English'}. Switch language`}
+                  title={voice.state.lang === 'de-DE' ? 'Switch on-device voice to English' : 'Switch on-device voice to German'}
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    voice.setLang(voice.state.lang === 'de-DE' ? 'en-US' : 'de-DE');
+                  }}
+                >
+                  {voice.state.lang === 'de-DE' ? 'DE' : 'EN'}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className={`voice-btn${voice.state.status === 'listening' ? ' listening' : ''}`}
+                aria-label={
+                  voice.state.status === 'listening'
+                    ? 'Stop listening'
+                    : voice.state.status === 'downloading'
+                      ? 'Cancel speech model download'
+                      : 'Speak a trade (on-device)'
+                }
+                aria-pressed={voice.state.status === 'listening'}
+                aria-busy={voice.state.status === 'downloading' || undefined}
+                title={voice.state.status === 'listening' ? 'Stop listening' : 'Speak a trade (on-device)'}
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={toggleVoice}
+              >
+                <Sign of="mic" />
+                {voice.state.status === 'listening' ? <span>Listening</span> : null}
+                {voice.state.status === 'downloading' ? <span>Loading…</span> : null}
+              </button>
+            </span>
             <kbd>{s.open ? 'Esc' : keys('mod+K')}</kbd>
           </label>
         </Pane>
@@ -923,7 +1001,11 @@ export function Palette({
                 </aside>
               </>
             )}
-            {s.hint ? <p className="hint">{s.hint}</p> : null}
+            {hintText ? (
+              <p className="hint" role="status">
+                {hintText}
+              </p>
+            ) : null}
           </div>
         ) : null}
       </div>

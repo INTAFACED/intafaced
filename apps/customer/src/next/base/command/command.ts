@@ -175,6 +175,8 @@ export class Command {
   private turn = 0;
   private armed = 0;
   private ran = false;
+  private alternatives: readonly string[] = [];
+  private spoken = false;
 
   constructor(plug: Plug, host: Host, o: Options = {}) {
     this.plug = plug;
@@ -197,6 +199,8 @@ export class Command {
       now: this.now,
       places: () => placesOf(this.host),
       undo: () => this.undo,
+      alternatives: () => this.alternatives,
+      spoken: () => this.spoken,
     };
   }
   /** The product around the box, as it is now. */
@@ -232,6 +236,8 @@ export class Command {
     this.changed.clear();
     this.recall = -1;
     this.ran = false;
+    this.alternatives = [];
+    this.spoken = false;
     // A trade that didn't name its market must not come back in front of another one.
     const k = this.kept && !text && this.now() < this.kept.until && this.kept.here === here ? this.kept : null;
     this.kept = null;
@@ -264,6 +270,8 @@ export class Command {
     // A review that was only being read or looked at is gone with the box. One that is on its way isn't.
     const alive = review?.state === 'sending' ? review : null;
     if (!alive) this.turn++;
+    this.alternatives = [];
+    this.spoken = false;
     this.put({ ...CLOSED, refused: this.s.refused, select: this.s.select, review: alive });
   }
   /** The key that opens the box: again, it opens the actions of the chosen row; once more, it closes them. */
@@ -304,8 +312,22 @@ export class Command {
   // ---- the list
   /** What is typed. The rows are there when this returns. */
   type(text: string): void {
-    if (!this.s.open || text === this.s.text) return;
+    if (!this.s.open) return;
+    if (text === this.s.text && !this.spoken && !this.alternatives.length) return;
+    this.alternatives = [];
+    this.spoken = false;
     if (this.recall >= 0 && text !== this.mine.kept.recent[this.recall]) this.recall = -1;
+    this.list(text, null);
+  }
+  /** What was heard by on-device speech recognition, with competing N-best transcripts. Never sends or confirms. */
+  say(text: string, alternatives: readonly string[] = []): void {
+    if (!this.s.open) return;
+    const sameAlts =
+      this.spoken && this.alternatives.length === alternatives.length && this.alternatives.every((a, i) => a === alternatives[i]);
+    if (text === this.s.text && sameAlts) return;
+    this.recall = -1;
+    this.spoken = true;
+    this.alternatives = alternatives;
     this.list(text, null);
   }
   /** Pasted text. An address or a trade idea is turned into a line the person can read; anything else is left to the field. */
@@ -595,6 +617,8 @@ export class Command {
   private do(d: Do): void {
     switch (d.to) {
       case 'line':
+        this.alternatives = [];
+        this.spoken = false;
         return this.list(d.text, null);
       case 'stay':
         d.run();

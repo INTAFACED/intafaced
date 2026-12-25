@@ -62,6 +62,7 @@ const paths = {
   history: 'M3 12a9 9 0 1 1 3 7M3 5v7h6M12 7v5l3 2',
   edit: 'M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4',
   move: 'M3 8h17l-5-5M21 16H4l5 5',
+  mic: 'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6',
 };
 export type IconName = keyof typeof paths;
 export function Icon({ name, size = 15, fill = false }: { name: IconName; size?: number; fill?: boolean }) {

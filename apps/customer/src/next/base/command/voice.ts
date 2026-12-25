@@ -1,0 +1,459 @@
+/**
+ * Pure on-device Web Speech API wrapper for spoken trade entry.
+ *
+ * Privacy law: audio NEVER leaves the device. `processLocally = true` is required and verified
+ * before starting; browsers without on-device recognition support report `unavailable` honestly
+ * instead of falling back to cloud recognition.
+ *
+ * Safety law: voice ONLY fills the command line and supplies competing N-best transcripts.
+ * It NEVER confirms or sends an order.
+ */
+import type { Market } from '../../plug.ts';
+
+export type VoiceLang = 'en-US' | 'de-DE';
+
+export type VoiceStatus = 'checking' | 'ready' | 'downloadable' | 'downloading' | 'listening' | 'unavailable';
+
+export interface VoiceState {
+  readonly status: VoiceStatus;
+  readonly lang: VoiceLang;
+  /** Plain-language notice when unavailable, installing, or an error occurred. */
+  readonly notice: string | null;
+}
+
+export interface SpeechPhraseSpec {
+  readonly phrase: string;
+  readonly boost: number;
+}
+
+export interface SpeechAlternativeLike {
+  readonly transcript: string;
+  readonly confidence?: number;
+}
+
+export interface SpeechResultLike {
+  readonly isFinal: boolean;
+  readonly length: number;
+  readonly [index: number]: SpeechAlternativeLike | undefined;
+}
+
+export interface SpeechResultEventLike {
+  readonly results: {
+    readonly length: number;
+    readonly [index: number]: SpeechResultLike | undefined;
+  };
+}
+
+export interface SpeechErrorEventLike {
+  readonly error: string;
+  readonly message?: string;
+}
+
+export interface SpeechRecognitionInstance {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  maxAlternatives: number;
+  processLocally?: boolean;
+  phrases?: unknown;
+  onstart: (() => void) | null;
+  onend: (() => void) | null;
+  onresult: ((e: SpeechResultEventLike) => void) | null;
+  onerror: ((e: SpeechErrorEventLike) => void) | null;
+  start(): void;
+  stop(): void;
+  abort(): void;
+}
+
+export type LocalAvailability = 'available' | 'downloadable' | 'downloading' | 'unavailable';
+
+export interface SpeechRecognitionCtor {
+  new (): SpeechRecognitionInstance;
+  available?: (opts: { langs: readonly string[]; processLocally: true }) => Promise<LocalAvailability>;
+  install?: (opts: { langs: readonly string[]; processLocally?: true }) => Promise<boolean>;
+}
+
+export interface SpeechPhraseCtor {
+  new (phrase: string, boost?: number): unknown;
+}
+
+export interface VoiceEnv {
+  readonly Recognition?: SpeechRecognitionCtor | null;
+  readonly Phrase?: SpeechPhraseCtor | null;
+}
+
+export const UNAVAILABLE_NOTICE =
+  'On-device voice needs Chrome, Brave, Edge (139+) or Firefox (160+). Use your keyboard’s dictation key here instead.';
+
+const CORE_TERMS: Readonly<Record<VoiceLang, readonly string[]>> = {
+  'en-US': [
+    'stop',
+    'target',
+    'limit',
+    'market',
+    'breakeven',
+    'isolated',
+    'cross',
+    'leverage',
+    'margin',
+    'risk',
+    'percent',
+    'losers',
+    'winners',
+    'flatten',
+    'cancel',
+    'flip',
+    'yesterday',
+    'half',
+    'quarter',
+  ],
+  'de-DE': [
+    'Stopp',
+    'Target',
+    'Limit',
+    'Einstand',
+    'isoliert',
+    'Hebel',
+    'Margin',
+    'Risiko',
+    'Prozent',
+    'Verlierer',
+    'Gewinner',
+    'schließen',
+    'glattstellen',
+    'stornieren',
+    'gestern',
+    'Hälfte',
+    'Viertel',
+  ],
+};
+
+/** Default language from browser locale, falling back to English. */
+export function defaultVoiceLang(locale?: string): VoiceLang {
+  const raw = locale ?? (typeof navigator !== 'undefined' ? navigator.language : '');
+  return /^de\b/i.test(raw) ? 'de-DE' : 'en-US';
+}
+
+function readGlobalCtor<T>(name: string): T | null {
+  const v: unknown = Reflect.get(globalThis, name);
+  return typeof v === 'function' ? (v as T) : null;
+}
+
+/** Resolve Web Speech API constructors from the current window/global environment. */
+export function browserVoiceEnv(): VoiceEnv {
+  return {
+    Recognition:
+      readGlobalCtor<SpeechRecognitionCtor>('SpeechRecognition') ?? readGlobalCtor<SpeechRecognitionCtor>('webkitSpeechRecognition'),
+    Phrase: readGlobalCtor<SpeechPhraseCtor>('SpeechRecognitionPhrase'),
+  };
+}
+
+/**
+ * Build public contextual-biasing phrases from listed markets and generic EN/DE trading terms.
+ * Never includes private account data (balances, addresses, or position sizes).
+ */
+export function buildVoicePhrases(markets: readonly Market[], lang: VoiceLang): readonly SpeechPhraseSpec[] {
+  const seen = new Set<string>();
+  const out: SpeechPhraseSpec[] = [];
+  const add = (raw: string, boost: number): void => {
+    const phrase = raw.trim();
+    if (!phrase || phrase.length < 2) return;
+    const key = phrase.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ phrase, boost });
+  };
+
+  // Prioritize common perp markets first so SODA's phrase budget focuses on traded tickers/names.
+  for (const m of markets) {
+    if (out.length >= 28) break;
+    if (!m.open) continue;
+    if (m.base.length >= 2 && m.base.length <= 8 && !/^(?:ME|NOT|MOVE|S)$/i.test(m.base)) add(m.base, 5);
+    if (m.name && m.name !== m.base && m.name.length <= 20) add(m.name, 5);
+  }
+  for (const term of CORE_TERMS[lang]) add(term, 3);
+  return out;
+}
+
+/**
+ * Extract the primary utterance and up to 3 distinct full-utterance N-best transcripts
+ * from a Web Speech API result list.
+ */
+export function extractTranscripts(e: SpeechResultEventLike): {
+  readonly text: string;
+  readonly alternatives: readonly string[];
+  readonly isFinal: boolean;
+} {
+  const len = e.results.length;
+  if (!len) return { text: '', alternatives: [], isFinal: false };
+
+  const primaries: string[] = [];
+  let isFinal = true;
+  for (let i = 0; i < len; i++) {
+    const r = e.results[i];
+    if (!r || !r.length) continue;
+    if (!r.isFinal) isFinal = false;
+    const t = r[0]?.transcript?.trim() ?? '';
+    if (t) primaries.push(t);
+  }
+  const clean = (parts: readonly string[]): string => parts.join(' ').replace(/\s+/g, ' ').trim();
+  const text = clean(primaries);
+  if (!text) return { text: '', alternatives: [], isFinal };
+
+  const seen = new Set<string>([text.toLowerCase()]);
+  const alts: string[] = [text];
+  // Collect competing alternatives from newest segment first (up to 3 total distinct utterances).
+  for (let i = len - 1; i >= 0 && alts.length < 3; i--) {
+    const r = e.results[i];
+    if (!r || r.length <= 1) continue;
+    for (let k = 1; k < r.length && alts.length < 3; k++) {
+      const altSeg = r[k]?.transcript?.trim() ?? '';
+      if (!altSeg) continue;
+      const assembled: string[] = [];
+      for (let j = 0; j < len; j++) {
+        const seg = j === i ? altSeg : (e.results[j]?.[0]?.transcript?.trim() ?? '');
+        if (seg) assembled.push(seg);
+      }
+      const candidate = clean(assembled);
+      const key = candidate.toLowerCase();
+      if (candidate && !seen.has(key)) {
+        seen.add(key);
+        alts.push(candidate);
+      }
+    }
+  }
+  return { text, alternatives: alts, isFinal };
+}
+
+function errorNotice(error: string): string | null {
+  switch (error) {
+    case 'aborted':
+      return null;
+    case 'not-allowed':
+    case 'service-not-allowed':
+      return 'Microphone access was blocked. Allow it in your browser settings.';
+    case 'audio-capture':
+      return 'No microphone was found.';
+    case 'no-speech':
+      return 'Nothing was heard. Speak closer to the mic and try again.';
+    case 'language-not-supported':
+      return 'On-device speech for this language isn’t installed yet.';
+    default:
+      return 'On-device voice stopped. Type or use your keyboard’s dictation key instead.';
+  }
+}
+
+export interface VoiceCallbacks {
+  readonly onHear: (text: string, alternatives: readonly string[], isFinal: boolean) => void;
+  readonly onChange: (state: VoiceState) => void;
+}
+
+/**
+ * Stateful controller for on-device speech capture. Pure TS without React so it can be tested directly.
+ */
+export class LocalVoice {
+  private env: VoiceEnv;
+  private cb: VoiceCallbacks;
+  private state: VoiceState;
+  private rec: SpeechRecognitionInstance | null = null;
+  private gen = 0;
+
+  constructor(cb: VoiceCallbacks, opts: { lang?: VoiceLang; env?: VoiceEnv } = {}) {
+    this.cb = cb;
+    this.env = opts.env ?? browserVoiceEnv();
+    this.state = {
+      status: this.hasLocalApi() ? 'checking' : 'unavailable',
+      lang: opts.lang ?? defaultVoiceLang(),
+      notice: null,
+    };
+  }
+
+  read = (): VoiceState => this.state;
+
+  private set(next: Partial<VoiceState>): void {
+    this.state = { ...this.state, ...next };
+    this.cb.onChange(this.state);
+  }
+
+  private hasLocalApi(): boolean {
+    const Ctor = this.env.Recognition;
+    return !!Ctor && typeof Ctor.available === 'function';
+  }
+
+  /** Probe on-device model availability for the active language. Never contacts a speech server. */
+  async probe(): Promise<VoiceStatus> {
+    const token = ++this.gen;
+    const Ctor = this.env.Recognition;
+    if (!Ctor || typeof Ctor.available !== 'function') {
+      this.set({ status: 'unavailable' });
+      return 'unavailable';
+    }
+    try {
+      const avail = await Ctor.available({ langs: [this.state.lang], processLocally: true });
+      if (token !== this.gen) return this.state.status;
+      const status: VoiceStatus =
+        avail === 'available'
+          ? 'ready'
+          : avail === 'downloadable' && typeof Ctor.install === 'function'
+            ? 'downloadable'
+            : avail === 'downloading'
+              ? 'downloading'
+              : 'unavailable';
+      this.set({ status, notice: status === 'unavailable' ? null : this.state.notice });
+      return status;
+    } catch {
+      if (token !== this.gen) return this.state.status;
+      this.set({ status: 'unavailable' });
+      return 'unavailable';
+    }
+  }
+
+  setLang(lang: VoiceLang): void {
+    if (lang === this.state.lang) return;
+    this.abort();
+    this.set({ lang, notice: null, status: this.hasLocalApi() ? 'checking' : 'unavailable' });
+    void this.probe();
+  }
+
+  clearNotice(): void {
+    if (this.state.notice) this.set({ notice: null });
+  }
+
+  /** Start on-device listening (or install the on-device language pack first if downloadable). */
+  async start(markets: readonly Market[] = []): Promise<boolean> {
+    if (this.state.status === 'listening') return true;
+    const token = ++this.gen;
+    const Ctor = this.env.Recognition;
+    if (!Ctor || typeof Ctor.available !== 'function') {
+      this.set({ status: 'unavailable', notice: UNAVAILABLE_NOTICE });
+      return false;
+    }
+
+    let avail: LocalAvailability;
+    try {
+      avail = await Ctor.available({ langs: [this.state.lang], processLocally: true });
+    } catch {
+      if (token === this.gen) this.set({ status: 'unavailable', notice: UNAVAILABLE_NOTICE });
+      return false;
+    }
+    if (token !== this.gen) return false;
+
+    if (avail === 'downloadable' || avail === 'downloading') {
+      if (typeof Ctor.install !== 'function') {
+        this.set({ status: 'unavailable', notice: UNAVAILABLE_NOTICE });
+        return false;
+      }
+      const label = this.state.lang === 'de-DE' ? 'German' : 'English';
+      this.set({ status: 'downloading', notice: `Downloading on-device ${label} speech model…` });
+      try {
+        const installed = await Ctor.install({ langs: [this.state.lang], processLocally: true });
+        if (token !== this.gen) return false;
+        if (!installed) {
+          this.set({ status: 'downloadable', notice: `On-device ${label} speech model didn’t finish installing.` });
+          return false;
+        }
+        avail = await Ctor.available({ langs: [this.state.lang], processLocally: true });
+      } catch {
+        if (token === this.gen) this.set({ status: 'downloadable', notice: `On-device ${label} speech model couldn’t be installed.` });
+        return false;
+      }
+      if (token !== this.gen) return false;
+    }
+
+    if (avail !== 'available') {
+      this.set({ status: 'unavailable', notice: UNAVAILABLE_NOTICE });
+      return false;
+    }
+
+    let rec: SpeechRecognitionInstance;
+    try {
+      rec = new Ctor();
+    } catch {
+      this.set({ status: 'unavailable', notice: UNAVAILABLE_NOTICE });
+      return false;
+    }
+
+    // IRON PRIVACY INVARIANT: hard-pin on-device recognition and verify the property took effect before starting.
+    rec.processLocally = true;
+    if (rec.processLocally !== true) {
+      this.set({ status: 'unavailable', notice: UNAVAILABLE_NOTICE });
+      return false;
+    }
+
+    rec.lang = this.state.lang;
+    rec.continuous = false;
+    rec.interimResults = true;
+    rec.maxAlternatives = 3;
+
+    if (this.env.Phrase) {
+      try {
+        const PhraseCtor = this.env.Phrase;
+        const specs = buildVoicePhrases(markets, this.state.lang);
+        rec.phrases = specs.map((p) => new PhraseCtor(p.phrase, p.boost));
+      } catch {
+        // Contextual biasing is optional; recognition still runs strictly locally without it.
+      }
+    }
+
+    rec.onstart = () => {
+      if (token !== this.gen) return;
+      this.set({ status: 'listening', notice: null });
+    };
+    rec.onresult = (e) => {
+      if (token !== this.gen) return;
+      const { text, alternatives, isFinal } = extractTranscripts(e);
+      if (text) this.cb.onHear(text, alternatives.length > 1 ? alternatives : [], isFinal);
+    };
+    rec.onerror = (e) => {
+      if (token !== this.gen) return;
+      this.rec = null;
+      const notice = errorNotice(e.error);
+      this.set({ status: 'ready', notice });
+    };
+    rec.onend = () => {
+      if (token !== this.gen) return;
+      this.rec = null;
+      if (this.state.status === 'listening') this.set({ status: 'ready' });
+    };
+
+    this.rec = rec;
+    try {
+      rec.start();
+      this.set({ status: 'listening', notice: null });
+      return true;
+    } catch {
+      this.rec = null;
+      this.set({ status: 'ready', notice: 'Microphone couldn’t start. Try again.' });
+      return false;
+    }
+  }
+
+  /** Gracefully stop listening so the recognizer finishes its last word. */
+  stop(): void {
+    const active = this.rec;
+    if (!active) return;
+    try {
+      active.stop();
+    } catch {
+      this.abort();
+    }
+  }
+
+  /** Immediately cancel any active or pending capture (used on ⌘K close, Escape, manual typing, or unmount). */
+  abort(): void {
+    this.gen++;
+    const active = this.rec;
+    this.rec = null;
+    if (active) {
+      active.onstart = active.onend = active.onresult = active.onerror = null;
+      try {
+        active.abort();
+      } catch {
+        // Ignore already-stopped recognizer errors.
+      }
+    }
+    if (this.state.status === 'listening' || this.state.status === 'downloading') {
+      this.set({ status: this.hasLocalApi() ? 'ready' : 'unavailable' });
+    }
+  }
+}

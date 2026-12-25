@@ -188,6 +188,10 @@ export interface Seen {
   now(): Time;
   places(): readonly Place[];
   undo(): Undo | null;
+  /** Competing N-best transcripts from on-device speech capture, when the current line was spoken. */
+  alternatives?(): readonly string[];
+  /** True while the current line came from on-device speech capture. */
+  spoken?(): boolean;
 }
 const NONE: readonly never[] = [];
 export const val = <T>(k: Known<T> | undefined): T | null => (k && 'value' in k ? k.value : null);
@@ -481,13 +485,15 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
     word: string | null = null,
     missed: string | null = null,
     ghost = '';
+  const spoken = Boolean(s.spoken?.());
+  const alts = s.alternatives?.() ?? [];
   if (own && 'line' in own) {
     const f = fill(own, more.join(' '));
     line = f.line;
     word = own.word;
     missed = f.missing;
     ghost = f.ghost;
-  } else if (!soundsLikeATrade(text)) return null;
+  } else if (!spoken && !soundsLikeATrade(text)) return null;
   if (missed) {
     const said: Said = {
       draft: null,
@@ -509,18 +515,26 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
     const k = plain(t).replaceAll(' ', '');
     return names.own.has(k) || names.said.has(k);
   });
-  let said = s.plug.say(line, s.here);
+  const readLine = (l: string): Said => {
+    const how = alts.length ? { ...(s.host.owns ? { owns: true } : {}), alternatives: alts } : s.host.owns ? { owns: true } : undefined;
+    return how ? s.plug.say(l, s.here, how) : s.plug.say(l, s.here);
+  };
+  let said = readLine(line);
   // Who says "buy" outside the desk wants to have it. Long and short stay words for futures. The reader asks which of the two is meant and
   // offers a line for each, with the market's own id in it: the coin's is taken, and what it goes on with stays in the words that were typed.
   if (s.host.owns && !said.draft && /^\s*(buy|get|purchase)\b/i.test(line)) {
     const asked = line.trimEnd(),
       // "Get" is said of many things; before an amount it is a purchase.
       buys = line.replace(/^\s*(?:get|purchase)\s+(?=\$?\d)/i, 'buy ');
-    if (buys !== line) said = s.plug.say((line = buys), s.here);
+    if (buys !== line) {
+      const rewritten = buys;
+      said = readLine((line = buys));
+      said = { ...said, next: said.next.map((n) => (n.startsWith(rewritten) ? asked + n.slice(rewritten.length) : n)) };
+    }
     const own = said.next.find((n) => n.split(/\s+/).some((w) => names.by.get(w)?.kind === 'spot' && !line.includes(w)));
     if (own) {
       line = own;
-      said = s.plug.say(line, s.here);
+      said = readLine(line);
       said = { ...said, next: said.next.map((n) => (n.startsWith(own) ? asked + n.slice(own.length) : n)) };
     }
   }
@@ -530,11 +544,11 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
       const ms = p.means === null ? names.said.get(plain(p.text).replaceAll(' ', '')) : undefined;
       if (ms && new Set(ms.map((m) => m.base)).size === 1) {
         line = line.replace(p.text, ms[0]!.base);
-        said = s.plug.say(line, s.here);
+        said = readLine(line);
         break;
       }
     }
-  if (!said.draft && !said.parts.some((p) => p.means)) return null;
+  if (!said.draft && !said.parts.some((p) => p.means) && !said.next.length && !(spoken && said.problems.length)) return null;
   const d = said.draft,
     id = d && 'market' in d ? d.market : undefined,
     m = id ? names.by.get(id) : undefined;
@@ -705,8 +719,9 @@ export function find(s: Seen, raw: string): readonly Group[] {
   else if (line) {
     hits.push({ part: 'line', row: line, tier: -2, weight: 0 });
     const t = line.thing as Line;
+    const keepSame = Boolean(line.off && (s.alternatives?.().length ?? 0) > 0);
     for (const next of t.said.next)
-      if (next.trim().toLowerCase() !== typed)
+      if (keepSame || next.trim().toLowerCase() !== typed)
         hits.push({
           part: 'more',
           row: row(s, `more:${next}`, next.trim(), named(next, names), { is: 'more', line: next }),

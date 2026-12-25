@@ -2,3 +2,15 @@
 export { Command, type State } from './command.ts';
 export type { Place, Row, Thing } from './rows.ts';
 export { useCommand, type Box } from './use-command.ts';
+export {
+  LocalVoice,
+  UNAVAILABLE_NOTICE,
+  buildVoicePhrases,
+  defaultVoiceLang,
+  extractTranscripts,
+  type LocalAvailability,
+  type VoiceLang,
+  type VoiceState,
+  type VoiceStatus,
+} from './voice.ts';
+export { useVoice, type VoiceHook } from './use-voice.ts';
