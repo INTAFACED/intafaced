@@ -2206,7 +2206,7 @@ body {
    Blur the covered page and older sheets themselves so their words cannot show through. */
 .ph .scene[inert],
 .ph .sh.under {
-  filter: blur(10px);
+  filter: none;
 }
 .ph .sh.typing {
   transition-property: bottom;
