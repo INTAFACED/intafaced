@@ -233,6 +233,7 @@ export const PROTOCOL_EMBEDDED_WALLET_CREATE = defineProcedure({
   output: protocolEmbeddedWalletCreateOutputSchema,
   samples: [
     { verdict: 'accept', input: { passkey: { credentialId: 'TEST-credential', publicKey: 'TEST-key', algorithm: -7 } } },
+    { verdict: 'accept', input: { second: true } },
     { verdict: 'refuse', input: { passkey: { credentialId: 'TEST-credential', publicKey: 'TEST-key', algorithm: -8 } } },
     { verdict: 'refuse', input: {} },
   ],

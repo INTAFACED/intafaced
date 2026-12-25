@@ -416,7 +416,7 @@ export const venuePriceHistoryReadSchema = z.object({
 });
 export type VenuePriceHistoryRead = z.infer<typeof venuePriceHistoryReadSchema>;
 
-export const venueBalanceSchema = z.object({
+const unsignedBalance = z.object({
   asset: z.string(),
   free: decimalSchema,
   locked: decimalSchema,
@@ -437,6 +437,21 @@ export const venueBalanceSchema = z.object({
     })
     .optional(),
 });
+
+// A copied position's open profit can be greater than the dollars in the account. Practice
+// books the difference as negative margin, with no free dollars and no other holds.
+const bookedDebt = unsignedBalance
+  .extend({
+    asset: z.literal('USDC'),
+    free: z.literal('0'),
+    total: signedDecimalSchema.refine((amount) => !decimalSchema.safeParse(amount).success),
+    locked: signedDecimalSchema,
+    lockedBy: z.strictObject({ inOrders: z.literal('0'), margin: signedDecimalSchema, staked: z.literal('0') }),
+    marginFor: z.never().optional(),
+  })
+  .refine(({ total, locked, lockedBy }) => locked === total && lockedBy.margin === total);
+
+export const venueBalanceSchema = unsignedBalance.or(bookedDebt);
 export type VenueBalance = z.infer<typeof venueBalanceSchema>;
 
 export const venueOrderOriginSchema = z.enum(['user', 'stop', 'take_profit', 'liquidation', 'adl']);
@@ -891,6 +906,8 @@ export const venueMarketStateSchema = z.object({
   assetClass: z.enum(['crypto', 'equity']).nullable().optional(),
   feeTerms: feeTermsSchema.optional(),
   upcomingMaintenance: venueUpcomingMaintenanceSchema.optional(),
+  /** Its live prices are away: when the last one came. It takes only cancels until the next one, and isn't closed. */
+  pricesOf: isoTime.optional(),
   maxLeverage: decimalSchema.nullable().optional(),
   funding1h: signedDecimalSchema.nullable().optional(),
   openInterest: decimalSchema.nullable().optional(),

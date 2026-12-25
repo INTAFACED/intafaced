@@ -88,7 +88,8 @@ function buildPlantedSecrets() {
   const cfAuthVal = `cf_${randHex(12)}`;
   const cfAssertVal = `${jwtHeader}.${Buffer.from(JSON.stringify({ email: realEmail })).toString('base64url')}.${randomBytes(16).toString('base64url')}`;
   const bearerVal = `Bearer ${jwt}`;
-  const mailedCode = String(100_000 + (randomBytes(3).readUIntBE(0, 3) % 900_000));
+  // Fixed six-digit code disjoint from test timestamps and deterministic hashes so raw disk scans never false-match index metadata (#18691).
+  const mailedCode = '549273';
   const userPwd = `U${randHex(6)}!9a`;
   const tourPwd = `T${randHex(6)}!7z`;
   const totpUri = `otpauth://totp/Intafaced:${realEmail}?secret=${randBase32(16)}&issuer=Intafaced`;
@@ -356,6 +357,35 @@ test('HTTP endpoint classification is allowlist-first and scrubs /api/v1/togethe
   assertZeroLeaks(text, { viewerEmail: s.realEmail, viewerToken: s.viewerSlug });
 });
 
+// Catches: a free-form validator or clock value being retained in a cached reply.
+test('cached answers keep only session-local validator equality and valid freshness stamps', () => {
+  const s = buildPlantedSecrets();
+  const salt = randomBytes(32);
+  const etag = 'W/"' + randomBytes(8).toString('hex') + '"';
+  const asOf = '2026-12-25T07:08:09.012Z';
+  const url = '/api/v1/together?ask=/api/v1/venue/positions&ask=/api/identity/trpc/auth.login&ask=/api/v1/venue/tickers';
+  const project = (sessionId) =>
+    scrubTogetherResponse(
+      url,
+      {
+        answers: [
+          { status: 304, etag, asOf, reportedAt: s.realEmail, body: { value: s.userPwd } },
+          { status: 304, etag, asOf },
+          { status: 304, etag: s.jwt, asOf: s.userPwd },
+        ],
+      },
+      { salt, sessionId },
+    ).answers;
+  const first = project('first');
+  const alias = first[0].etag;
+  assert.match(alias, /^W\/"[0-9a-f]{16}"$/);
+  assert.notEqual(alias, etag);
+  assert.equal(project('first')[0].etag, alias);
+  assert.notEqual(project('second')[0].etag, alias);
+  assert.deepEqual(first, [{ status: 304, etag: alias, asOf }, { status: 304, omitted: true, reason: 'not_allowlisted' }, { status: 304 }]);
+  assertZeroLeaks(JSON.stringify(first), { viewerEmail: s.realEmail });
+});
+
 // Catches: deep scrubber missing secret key patterns, URL params, storage allowlist, input masking, or corrupting safe market symbols/error codes (project-state#5648).
 test('deep scrubber, URL scrubber, storage allowlist, and input masking strip all planted secrets while preserving safe trading values', () => {
   const s = buildPlantedSecrets();
@@ -522,6 +552,8 @@ test('deep scrubber, URL scrubber, storage allowlist, and input masking strip al
 // Catches: end-to-end worker pipeline (including Brotli & gzip HTTP bodies, blob dedup, and tape hydration) ever persisting a single byte of any planted secret (project-state#5648).
 test('createRewindWorker scrubs Brotli/gzip HTTP bodies and events end-to-end with zero planted bytes on disk', async (t) => {
   const dir = makeTempDir(t);
+  // Deterministic test salt so derived actor/session hashes in index.ndjson and tapes never randomly contain mailedCode (#18691).
+  fs.writeFileSync(path.join(dir, 'salt'), Buffer.alloc(32, 0x42), { mode: 0o600 });
   const s = buildPlantedSecrets();
   const alarms = [];
   const worker = createRewindWorker({ dir, onAlarm: (a) => alarms.push(a) });
@@ -923,4 +955,120 @@ test('isRewindAllowed is fail-closed and refuseLiveFilesUnderTest blocks live ~/
   assert.equal(isRewindAllowed({ ...good, disabled: true }), false);
 
   assert.throws(() => refuseLiveFilesUnderTest(LIVE_REWIND_DIR), /touch live beta files/);
+});
+
+// Catches: a decimal or repeated JSON field bypassing redaction, or an unrelated hash being excused as a body reference (project-state#5648).
+test('repeated fields and short amounts still use the current viewer and exact reference allowlist', () => {
+  const canaryContext = { viewerToken: '987654' };
+  const rows = [
+    { price: '987654.25', memo: 'a%2540b%2Ecd' },
+    { price: '94200.00', memo: 'a@b.cd' },
+  ];
+  const clean = scrubDeep(rows, { canaryContext });
+  assert.equal(clean[0].price, REDACTED + '.25');
+  assert.equal(clean[1].price, '94200.00');
+  assert.ok(clean.every((row) => row.memo === REDACTED));
+  canaryContext.viewerToken = '94200';
+  assert.equal(scrubDeep(rows, { canaryContext })[1].price, REDACTED + '.00');
+  assert.ok(findSecretLeaks(JSON.stringify(rows)).includes('email'));
+  const ref = randomBytes(32).toString('hex');
+  const context = { allowedBodyRefs: [ref] };
+  assert.deepEqual(findSecretLeaks({ bodyRef: ref, reqBodyRef: ref }, context), []);
+  assert.ok(findSecretLeaks({ bodyRef: ref, note: ref }, context).includes('hex_64_secret'));
+  assert.ok(findSecretLeaks({ bodyRef: randomBytes(32).toString('hex') }, context).includes('hex_64_secret'));
+  assert.ok(findSecretLeaks({ password: 'quoted "field"' }).includes('sensitive_field_value'));
+  assert.equal(scrubString('1'.repeat(64)), REDACTED);
+});
+
+// Catches: a worker batch losing actions, crossing an expiry boundary, or failing to drain on shutdown (project-state#5648).
+test('worker combines checked events with existing gzip members and closes across hours', async (t) => {
+  const dir = makeTempDir(t);
+  const store = new RewindStore({ dir });
+  const ts = Date.UTC(2026, 11, 25, 11, 59, 59);
+  const actor = actorHash(store.getSalt(), 'batch');
+  const sessionId = 'sess_batch';
+  const base = { ts, actor, sessionId };
+  store.appendEvents({ ...base, header: { servedCommit: 'abcdef1', route: '/trade' } });
+  const worker = createRewindWorker({ dir });
+  t.after(() => worker.close());
+  for (let seq = 0; seq < 16; seq++) {
+    assert.ok(worker.appendEvents({ ...base, events: [{ type: 'nav', seq, route: '/markets' }] }));
+  }
+  assert.ok(worker.storeHttpBody({ ...base, rid: 'r1', rawUrl: '/api/v1/venue/positions', rawBodyBuffer: Buffer.from('[]'), status: 503 }));
+  assert.ok(worker.appendEvents({ ...base, ts: ts + 1000, events: [{ type: 'error' }] }));
+  assert.ok(worker.appendEvents({ ...base, ts: ts + 1001, events: [{ type: 'nav', route: '/home' }] }));
+  await worker.close();
+  const rows = fs
+    .readFileSync(path.join(dir, hourKeyOf(ts), 'index.ndjson'), 'utf8')
+    .trim()
+    .split('\n')
+    .map(JSON.parse);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1].events, 17);
+  assert.equal(rows[1].lastRoute, '/markets');
+  const tape = store.loadSessionTape(sessionId);
+  assert.deepEqual(
+    tape.events.filter((event) => event.seq !== undefined).map((event) => event.seq),
+    Array.from({ length: 16 }, (_, i) => i),
+  );
+  assert.deepEqual(tape.httpByRid.r1.body, []);
+  const [summary] = store.listSessions();
+  assert.equal(summary.events, 20);
+  assert.equal(summary.faults, 2);
+  assert.equal(summary.lastRoute, '/home');
+  assert.equal(summary.servedCommit, 'abcdef1');
+  assert.equal(summary.endMs, ts + 1001);
+  pruneExpired(dir, { now: ts + 1000 + RETENTION_MS });
+  assert.equal(store.loadSessionTape(sessionId).events.length, 2);
+});
+
+// Catches: batched quote replies losing their exact amounts, bypassing scrubbing,
+// or allocating an extra file per tick even when prices differ by a single digit.
+test('short checked replies round trip beside large shared bodies', (t) => {
+  const dir = makeTempDir(t);
+  const store = new RewindStore({ dir, batchWrites: true });
+  const actor = actorHash(store.getSalt(), 'fixture');
+  const sessionId = 'sess_quotes';
+  const ts = Date.UTC(2026, 11, 25, 11);
+  const base = { sessionId, actor, ts, rawUrl: '/api/v1/venue/tickers', status: 200 };
+  const secret = randomBytes(12).toString('hex');
+  const body = (rid, bid) => store.storeHttpBody({ ...base, rid, rawBodyBuffer: Buffer.from(JSON.stringify({ bid, password: secret })) });
+  body('first', '100.000000001');
+  body('last', '100.000000002');
+  const many = Array.from({ length: 900 }, () => '22.123');
+  body('large', many);
+  body('repeat', many);
+  store.flushPending();
+  const tape = store.loadSessionTape(sessionId);
+  assert.equal(tape.blobsCount, 1);
+  assert.equal(tape.httpByRid.first.body.bid, '100.000000001');
+  assert.equal(tape.httpByRid.last.body.bid, '100.000000002');
+  assert.deepEqual(tape.httpByRid.large.body.bid, many);
+  assert.equal(tape.httpByRid.large.bodyRef, tape.httpByRid.repeat.bodyRef);
+  assert.equal(JSON.stringify(tape).includes(secret), false);
+  assert.equal(tape.httpByRid.last.body.password, REDACTED);
+});
+
+// Catches: delayed writes re-creating a purged recording or writing anything after a leak alarm (project-state#5648).
+test('a purge or a canary trip discards pending tape and body writes', (t) => {
+  const dir = makeTempDir(t);
+  const store = new RewindStore({ dir, batchWrites: true, eventScrubber: (event) => event });
+  const ts = Date.UTC(2026, 11, 25, 14);
+  const actor = actorHash(store.getSalt(), 'purge');
+  const base = { ts, actor, sessionId: 'sess_purge' };
+  const append = () => store.appendEvents({ ...base, events: [{ type: 'nav' }] });
+  const body = () => store.storeHttpBody({ ...base, rawUrl: '/api/v1/venue/positions', rawBodyBuffer: Buffer.from('[]') });
+  append();
+  body();
+  assert.equal(store.hasPending, true);
+  deleteActorTapes(dir, actor);
+  store.flushPending();
+  assert.equal(fs.existsSync(path.join(dir, hourKeyOf(ts))), false);
+
+  append();
+  body();
+  const before = collectAllDiskText(dir);
+  assert.equal(store.appendEvents({ ...base, events: [{ type: 'note', password: 'blocked' }] }).tripped, true);
+  store.flushPending();
+  assert.deepEqual(collectAllDiskText(dir), before);
 });

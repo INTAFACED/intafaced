@@ -44,9 +44,13 @@ const subAccounts = own<number>(
   async (from, one, signal) => {
     const listed = await from.subAccounts(one, signal);
     if (!listed.ok) return listed;
+    const checks = await Promise.all(
+      listed.data.value.map(({ subAccount }) =>
+        Promise.all([from.balances(one, signal, subAccount), from.positions(one, signal, { subAccount })]),
+      ),
+    );
     let used = 0;
-    for (const { subAccount } of listed.data.value) {
-      const [money, held] = await Promise.all([from.balances(one, signal, subAccount), from.positions(one, signal, { subAccount })]);
+    for (const [money, held] of checks) {
       if (!money.ok) return money;
       if (!held.ok) return held;
       if (held.data.value.length > 0 || money.data.value.some(({ total }) => (dec(total) ?? ZERO) !== ZERO)) used += 1;

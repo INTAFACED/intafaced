@@ -47,7 +47,7 @@ describe('createTradeHttpMarkSource', () => {
       },
       asOf: now,
     };
-    const { alerts, store } = rig(world);
+    const { alerts, store, asked } = rig(world);
     await alerts.create({ userId: USER, marketId: MARKET_ID, direction: 'above', targetPrice: '200' }, now);
     await alerts.create({ userId: USER, marketId: 'ETH-USDC', marketKind: 'venue', direction: 'above', targetPrice: '200' }, now);
     await alerts.create({ userId: USER, marketId: 'SOL-USDC', marketKind: 'venue', direction: 'above', targetPrice: '200' }, now);
@@ -57,6 +57,7 @@ describe('createTradeHttpMarkSource', () => {
     expect(report.markets).toBe(3);
     expect(report.held).toBe(3);
     expect(expireSpy).toHaveBeenCalledTimes(1);
+    expect(asked.filter((path) => path === '/api/v1/venue/tickers')).toHaveLength(1);
 
     await alerts.evaluateMarket('ETH-USDC', now, 'venue');
     expect(expireSpy).toHaveBeenCalledTimes(2);

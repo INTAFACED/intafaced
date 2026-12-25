@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { building } from './phase.mjs';
 import { refresh } from './stale-refresh.mjs';
 
 const REPO = 'INTAFACED/intafaced';
@@ -67,4 +69,11 @@ test('a conflict is left to whoever opened it, and an unreadable main changes no
     },
   });
   assert.deepEqual([down.updated, down.lines], [[], ['#1: left as it is, HTTP 502']]);
+});
+
+// Catches: the switch set to `launch` while main-trust.yml still has no `push` trigger, or booting a no-op runner on every merge during `building`.
+test('stale-refresh starts on pushes to main exactly when the switch says launch', () => {
+  const text = readFileSync(new URL('../../.github/workflows/main-trust.yml', import.meta.url), 'utf8');
+  const starts = /^on:\n(?: .*\n|\n)*? {2}push:\n {4}branches: \[main\]\n/m.test(text);
+  assert.equal(starts, !building, 'put the two lines named in main-trust.yml back under `on:`, or take them out');
 });

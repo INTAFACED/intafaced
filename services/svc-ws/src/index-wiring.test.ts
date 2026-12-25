@@ -15,15 +15,16 @@ const calls = vi.hoisted(() => ({
 }));
 
 vi.mock('fastify', async (importOriginal) => {
-  const real = (await importOriginal<typeof import('fastify')>()).default;
+  const mod = await importOriginal<typeof import('fastify')>();
   return {
+    ...mod,
     default: (opts?: FastifyServerOptions) => {
       const logger = opts?.logger;
       const withStream =
         logger && typeof logger === 'object'
           ? { ...opts, logger: { ...logger, stream: { write: (line: string) => void calls.logLines.push(line) } } }
           : opts;
-      const app = real(withStream);
+      const app = mod.default(withStream);
       const listen = app.listen.bind(app);
       (app as { listen: unknown }).listen = () => listen({ host: '127.0.0.1', port: 0 });
       calls.apps.push(app);
@@ -166,5 +167,19 @@ describe('boot log (#7470)', () => {
     const ready = parsed().find((l) => 'listing' in l && 'port' in l);
     expect(ready).toMatchObject({ listing: 'http://127.0.0.1:9' });
     expect(JSON.stringify(ready)).not.toContain('trade-7470');
+  });
+
+  it('silences <500 request access logs while preserving 5xx responses and uncaught error logs', async () => {
+    await boot({ LOG_LEVEL: 'info', WS_GATEWAY_ENABLED: 'false' });
+    const app = calls.apps.at(-1);
+    if (!app) throw new Error('svc-ws did not build a Fastify app');
+
+    calls.logLines.length = 0;
+    expect((await app.inject({ method: 'GET', url: '/health' })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/not-a-route' })).statusCode).toBe(404);
+    expect(parsed()).toEqual([]);
+
+    expect((await app.inject({ method: 'GET', url: '/ready' })).statusCode).toBe(503);
+    expect(parsed().filter((l) => l.msg === 'request completed')).toHaveLength(1);
   });
 });

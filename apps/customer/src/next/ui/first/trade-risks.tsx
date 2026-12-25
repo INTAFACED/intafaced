@@ -109,7 +109,7 @@ function LiveRisks({ onLead, repairs, inTrades }: Choice) {
       onLead?.(market);
     }
   }, [ready, market, onLead]);
-  if (!rows.length) return <p className="words">Waiting for current positions, orders and margin.</p>;
+  if (!rows.length) return <p className="words">Reading your trades…</p>;
   return (
     <Comparison
       updating={!ready}
@@ -183,11 +183,18 @@ function Comparison({
           <span>{scenario ? cash(forecast?.parts.trades, true) : percent + '% against each trade'}</span>
         </div>
       ) : null}
-      {!scenario && !updating && lead && lead.change !== null && cmp(lead.change, '0') < 0 ? (
-        <p className="risk-lead">
-          If {baseOf(plug, lead.trade.market)} {lead.trade.side === 'long' ? 'falls' : 'rises'} {percent}%, you lose{' '}
-          <b className="down">{cash(abs(lead.change))}</b>.
-        </p>
+      {!updating && lead && lead.change !== null && cmp(lead.change, '0') < 0 ? (
+        scenario ? (
+          <p className="risk-lead">
+            {baseOf(plug, lead.trade.market)} {lead.trade.side} ·{' '}
+            {target(lead.trade.market) ? exitWord(target(lead.trade.market)?.ends) : 'Unknown'}
+          </p>
+        ) : (
+          <p className="risk-lead">
+            If {baseOf(plug, lead.trade.market)} {lead.trade.side === 'long' ? 'falls' : 'rises'} {percent}%, you lose{' '}
+            <b className="down">{cash(abs(lead.change))}</b>.
+          </p>
+        )
       ) : null}
       {inTrades ? (
         inTrades(
@@ -274,6 +281,7 @@ function Comparison({
         ) : (
           <>
             {updating ? 'Last reading' : 'From now'} · one trade at a time · before fees{limited ? ' · Incomplete margin or stop data' : ''}
+            {rows.some((r) => r.joins) ? ' · With the orders that fill on the way' : ''}
             {rows.some((r) => r.liquidated.length) ? ' · The exchange could keep more' : ''}
           </>
         )}

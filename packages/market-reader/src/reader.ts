@@ -268,9 +268,12 @@ export class MarketReader {
     return this.charts.rows(this.askOf(q));
   }
 
-  /** The same, but what is held right now is enough, and `wholeToMs` says until when nothing is missing from it. */
-  async candlesSoFar(q: CandleWindow & { readonly turn?: ReadTurn }): Promise<CandlesSoFar> {
-    return this.charts.soFar(this.askOf(q));
+  /** The same, but what is held after at most `patienceMs` is enough, and `wholeToMs` says until when nothing is missing from it. */
+  async candlesSoFar({
+    patienceMs = 0,
+    ...q
+  }: CandleWindow & { readonly turn?: ReadTurn; readonly patienceMs?: number }): Promise<CandlesSoFar> {
+    return this.charts.soFar(this.askOf(q), patienceMs);
   }
 
   private askOf({ interval, startMs, endMs, turn = 'person', ...q }: CandleWindow & { readonly turn?: ReadTurn }): CandleAsk {

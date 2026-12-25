@@ -3,7 +3,7 @@ import { cmp, isZero, neg } from '../../base/dec.ts';
 import type { Dec, Event, Trade } from '../../plug.ts';
 import type { Line } from '../../plug/money.ts';
 
-/** The exchange tells every part of an order by itself. The last part of each trade that is over stands for the whole of it. Newest line first. */
+/** The exchange tells every part of an order by itself. The last part of each trade that is over opens the whole of it. Newest line first. */
 export function lastOf(lines: readonly Line[], byId: ReadonlyMap<string, Trade>): ReadonlySet<string> {
   const seen = new Set<string>(),
     out = new Set<string>();
@@ -20,9 +20,16 @@ export function lastOf(lines: readonly Line[], byId: ReadonlyMap<string, Trade>)
 export const partOf = (l: Line, trade: Trade | undefined, last: boolean): boolean => !!trade && / (bought|sold)$/.test(l.words) && !last;
 export const starts = (l: Line): boolean => / opened| increased/.test(l.words);
 const isPerp = (l: Line): boolean => l.what === 'trade' && /-PERP$/i.test(l.market ?? '');
-/** The exchange's own figure for a fill leaves its fee out: a trade that lost by its fees would read as won. So a trade says its result, and a part of one what it did, fee and all. */
-export const madeBy = (l: Line, trade: Trade | undefined, part: boolean): Dec | null =>
-  trade && !part && !starts(l) ? trade.result : isPerp(l) || part ? l.effect : l.amount;
+/** It closed the trade alone. Where others closed parts of it before, the whole result beside theirs would count those twice. */
+export const closesAll = (l: Line, trade: Trade): boolean => {
+  const size = /^(\d+(?:\.\d+)?) at /.exec(l.more ?? '')?.[1];
+  return size === undefined || cmp(size, trade.traded ?? trade.size) >= 0;
+};
+/** The exchange's own figure for a fill leaves its fee out: a trade that lost by its fees would read as won. So a trade closed at once says its result, and a part of one what it did, fee and all. */
+export const madeBy = (l: Line, trade: Trade | undefined, part: boolean): Dec | null => {
+  const ends = trade && !part && !starts(l);
+  return ends && closesAll(l, trade) ? trade.result : isPerp(l) || part || ends ? l.effect : l.amount;
+};
 /** The same where the trade it belongs to isn't at hand: a close counts after its fee, as its receipt does. */
 export const brought = (l: Pick<Event, 'what' | 'amount' | 'effect'>): Dec | null =>
   l.what === 'trade' && l.effect && l.amount && !isZero(l.amount) ? l.effect : l.amount;

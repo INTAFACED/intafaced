@@ -7,6 +7,7 @@ import { FromMail } from './enter/from-mail';
 import { LetterPage } from './enter/letter';
 import { Waiting } from './enter/waiting';
 import { Whole } from './enter/whole';
+import { isApple } from './base/keys';
 import { openVeil } from './base/veil';
 import { begin, comeAlong, Front } from './front';
 import { openPlug } from './live';
@@ -40,6 +41,7 @@ export function standBy(askNow: () => void): () => void {
 /** Draws the app in the page and starts its reads. */
 export function open(): void {
   const root = emptyPage();
+  document.documentElement.toggleAttribute('data-bars', !isApple());
   const leave = (to: string): void => history.replaceState(null, '', to),
     link = takeMailLink(location, leave, createApiClient),
     letter = link ? null : takeGuestLetter(location, leave, createApiClient);

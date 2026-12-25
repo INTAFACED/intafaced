@@ -202,6 +202,47 @@ describe('what a person confirmed is checked again before anything is sent', () 
     expect(landed).toMatchObject({ pending: null, position: { before: { size: a('1.5') }, after: { size: a('1.6') } } });
     expect(formatAmount(landed.position.before!.size)).toBe('1.5');
   });
+
+  it('reviewedOrderKey reuses the loaded row without a redundant store.find while preserving guard, fresh lookup after withdrawal, and lost-reply reuse', async () => {
+    const order = market('order:review:dedup', 'buy', '0.1');
+    const findSpy = vi.spyOn(kit.store, 'find');
+
+    // Fresh reviewed order: retryOrderSlot finds base once, prepare existingRead finds base once (no duplicate find in reviewedOrderKey).
+    const asked1 = await review(order);
+    findSpy.mockClear();
+    const prep1 = await prepare(asked1.order, asked1.guard);
+    expect(prep1).toMatchObject({ actionKey: order.clientOrderKey, reused: false });
+    expect(findSpy.mock.calls.filter(([, k]) => k === order.clientOrderKey)).toHaveLength(2);
+
+    // Same guard while unsigned on base: reuses without withdrawing or duplicate find.
+    findSpy.mockClear();
+    const prep1Again = await prepare(asked1.order, asked1.guard);
+    expect(prep1Again).toMatchObject({ actionKey: order.clientOrderKey, reused: true });
+    expect(findSpy.mock.calls.filter(([, k]) => k === order.clientOrderKey)).toHaveLength(2);
+
+    // New guard while unsigned on base: withdraws unsent and advances to :retry:2 via fresh lookup.
+    kit.setClock(kit.clock + 1_000);
+    const asked2 = await review(order);
+    const prep2 = await prepare(asked2.order, asked2.guard);
+    expect(prep2).toMatchObject({ actionKey: `${order.clientOrderKey}:retry:2`, reused: false });
+
+    // Same guard while unsigned on :retry:2 (loaded via listByPrefix): preserves guard, reuses without withdrawing, and does not issue a redundant store.find for :retry:2.
+    findSpy.mockClear();
+    const prep2Again = await prepare(asked2.order, asked2.guard);
+    expect(prep2Again).toMatchObject({ actionKey: `${order.clientOrderKey}:retry:2`, reused: true });
+    expect(findSpy.mock.calls.filter(([, k]) => k === `${order.clientOrderKey}:retry:2`)).toHaveLength(1);
+
+    // Lost reply on signed :retry:2: even with a fresh guard, keeps :retry:2 (never withdraws or opens :retry:3) and issues no redundant store.find.
+    kit.wire = 'never arrives';
+    expect((await submit(prep2.actionKey, prep2.prepared)).definite).toBe(false);
+    kit.wire = 'through';
+    kit.setClock(kit.clock + 1_000);
+    const asked3 = await review(order);
+    findSpy.mockClear();
+    const prepLost = await prepare(asked3.order, asked3.guard);
+    expect(prepLost).toMatchObject({ actionKey: `${order.clientOrderKey}:retry:2`, reused: true, signed: true });
+    expect(findSpy.mock.calls.filter(([, k]) => k === `${order.clientOrderKey}:retry:2`)).toHaveLength(1);
+  });
 });
 
 // Catches: an account that holds a long and a short side by side, shown a review of an order that cannot say which of the two it means.

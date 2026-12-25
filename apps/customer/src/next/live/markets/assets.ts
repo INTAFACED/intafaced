@@ -23,7 +23,12 @@ function near(a: Quote | undefined, b: Quote | undefined): boolean {
 const symbolOf = (g: Group): string => (g.find((m) => !m.id.includes(':') && m.kind === 'perp') ?? g[0]).base;
 
 /** The most traded first. `before` keeps the market that spoke for an asset, unless another trades twice as much: a price that changes its source jumps. */
-export function assetsOf(markets: readonly Market[], quotes: Quotes, before: ReadonlyMap<string, MarketId>): Asset[] {
+export function assetsOf(
+  markets: readonly Market[],
+  quotes: Quotes,
+  before: ReadonlyMap<string, MarketId>,
+  pending: Set<MarketId>,
+): Asset[] {
   const volumes = new Map(markets.map((m) => [m.id, volumeOf(quotes, m.id)]));
   const volume = (m: Market): Scaled => volumes.get(m.id) ?? -1n;
   const groups: [Market, ...Market[]][] = [];
@@ -39,6 +44,10 @@ export function assetsOf(markets: readonly Market[], quotes: Quotes, before: Rea
       const list = by.get(k) ?? [];
       if (!list.includes(g)) by.set(k, [...list, g]);
     }
+  }
+  // Without both prices near() cannot yet decide whether namesakes belong together.
+  for (const namesakes of by.values()) {
+    if (namesakes.length > 1) for (const [m] of namesakes) if (!quotes[m.id]) pending.add(m.id);
   }
   // The exchange's own markets get the short address first: STX is the coin, and the share is "xyz:STX".
   const own = (g: Group) => (g.some((m) => !m.id.includes(':')) ? 0 : 1);
@@ -100,10 +109,8 @@ interface Hit {
 }
 /** Below this only a slip of the finger fits. */
 const SURE = 20;
-function hit(a: Asset, word: string): Hit | null {
+function hit(a: Asset, word: string, name: string, words: readonly string[]): Hit | null {
   const symbol = a.symbol.toLowerCase();
-  const name = plain(a.name ?? '');
-  const words = name.split(' ');
   const yes = (score: number, why: string | null = null): Hit => ({ score, why });
   if (symbol === word || name === word) return yes(100);
   if (ALSO[word] === a.symbol) return yes(95);
@@ -123,11 +130,22 @@ export function find(assets: readonly Asset[], text: string, most: number): Foun
   const all = whole.split(' ');
   const wanted = all.filter((w) => !FILL.has(w));
   const words = wanted.length > 0 ? wanted : all;
+  const phrase = words.join(' ');
   const out: (Found & { score: number })[] = [];
   for (const asset of assets) {
     // "sk hynix" as one, or every word by itself
-    const one = words.length > 1 ? hit(asset, words.join(' ')) : null;
-    const hits = one ? [one] : words.flatMap((w) => hit(asset, w) ?? []);
+    const name = plain(asset.name ?? '');
+    const parts = name.split(' ');
+    const one = hit(asset, phrase, name, parts);
+    if (!one && words.length === 1) continue;
+    const hits = one ? [one] : [];
+    if (!one) {
+      for (const word of words) {
+        const part = hit(asset, word, name, parts);
+        if (!part) break;
+        hits.push(part);
+      }
+    }
     if (hits.length < (one ? 1 : words.length)) continue;
     const named = hits.some((h) => h.why === null && h.score >= 80);
     out.push({ asset, score: Math.min(...hits.map((h) => h.score)), why: named ? null : (hits.find((h) => h.why)?.why ?? null) });

@@ -1,10 +1,12 @@
 /** What this browser wrote down of a move, as the screens tell it: how far it is, where the money is this moment, and what it needs. */
 import type { VenueDeposit, VenueListedWithdrawal } from '@intafaced/contracts/protocol-venue-account';
+import type { VenueArrival } from '@intafaced/contracts/trade-venue-door';
 import { dec, str, sub, ZERO } from '../../../../data/decimal';
 import { carried } from '../../../base/carried';
 import type { Time } from '../../../plug';
 import type { Move, MoveStep, Where } from '../../../plug/money';
 import { isLate, lands, LATE } from '../../money/moves';
+import { has, type Answer } from '../../store';
 import { begun, type Entry } from './book';
 import { UNANSWERED } from './send';
 import { short } from './person';
@@ -13,7 +15,28 @@ import { many } from './ways';
 /** What the exchange lists of it. Undefined: not on the list, or the list wasn't read. */
 export interface Seen {
   readonly out?: VenueListedWithdrawal | undefined;
-  readonly in?: VenueDeposit | undefined;
+  readonly in?: Pick<VenueDeposit, 'status' | 'seenAt' | 'arrivesAt' | 'explorerUrl'> | undefined;
+  /** No list that would know it could be read, so nobody can say that it is late. */
+  readonly unread?: boolean;
+  /** Its list may say that it is there, and the place it went to doesn't show it yet. */
+  readonly flying?: boolean;
+}
+/**
+ * How far the exchange is with what the wallet paid in under this transaction. Two lists know it: the one of deposits on their way, and the
+ * one of everything that came in. What stands on the second is there, also while the first can't be read or has let go of it.
+ */
+export function depositIn(
+  tx: string | null,
+  coming: Answer<readonly VenueDeposit[]>,
+  came: Answer<readonly VenueArrival[]>,
+): Pick<Seen, 'in' | 'unread'> {
+  if (tx === null) return {};
+  const one = has(coming) ? coming.value.find((each) => each.txHash.toLowerCase() === tx) : undefined;
+  if (one?.status === 'credited' || one?.status === 'not_credited') return { in: one };
+  const there = has(came) ? came.value.find((each) => each.arrivalId.toLowerCase().split(/[:/]/).includes(tx)) : undefined;
+  if (there) return { in: { status: 'credited', seenAt: there.arrivedAt, explorerUrl: one?.explorerUrl ?? null } };
+  // The first list knows those on their way, the second those that landed. One that neither has is missing only once both were read.
+  return { in: one, unread: one === undefined && !(has(coming) && has(came)) };
 }
 /** From where to where it goes in all, and where it lies until its next step. */
 export function placesOf(one: Pick<Entry, 'kind' | 'into' | 'onward' | 'passed'>): { from: Where; to: Where; rests: Where } {
@@ -89,7 +112,9 @@ function listedAs({ kind, nonce, tx, key }: Entry): string | null {
   return kind === 'deposit' ? tx && `deposit:${tx}` : null;
 }
 export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null = null, busy = false): Row {
-  const state = stateOf(one, seen, busy);
+  const listed = stateOf(one, seen, busy);
+  // "Arrived" stands only beside a place that shows it: both come from one reading
+  const state = listed === 'arrived' && seen.flying ? 'moving' : listed;
   const { to, passed } = one;
   const { from: start, to: there, rests: here } = placesOf(one);
   const name = PLACE;
@@ -102,7 +127,8 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
   const arrived = one.into === null && seen.out?.arrivedAt ? Date.parse(seen.out.arrivedAt) : one.endedAt;
   const mined = one.endedAt !== null || seen.in !== undefined || (one.kind === 'fill' && passed !== null);
   const due = seen.in?.arrivesAt ? Date.parse(seen.in.arrivesAt) : null;
-  const late = state === 'moving' && one.is === 'left' && isLate(due, one.takes, since, now);
+  const late = listed === 'moving' && one.is === 'left' && !seen.unread && isLate(due, one.takes, since, now);
+  const unread = state === 'moving' && seen.unread && now >= since + (one.takes ?? 0) * 1000;
 
   // not everybody is asked who they are: it is a step only for those who were
   const asked = one.is === 'confirm' || one.confirmedAt !== null;
@@ -224,9 +250,11 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
       endedAt: over ? (arrived ?? since) : null,
       state,
       late,
+      ...(unread ? { unread } : {}),
       now: told[state],
       steps: stepsOf(steps, behind, over),
-      expected: state !== 'moving' || one.is !== 'left' ? null : (due ?? (one.takes === null ? null : since + one.takes * 1000)),
+      expected:
+        state !== 'moving' || one.is !== 'left' || seen.unread ? null : (due ?? (one.takes === null ? null : since + one.takes * 1000)),
       needs: state === 'needs you' ? needsOf(one) : null,
       problem: over || state === 'asking' ? one.why : null,
       canStop: state === 'needs you' && !begun(one),

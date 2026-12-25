@@ -17,6 +17,7 @@ import {
   type VenueIntent,
 } from '@intafaced/venue-contracts';
 import { TEST_VENUE_MARKETS, TestVenueSimulator, seedTestVenue, type TestVenueTypedData } from '@intafaced/venue-sim';
+import { AccountPace } from './account-pace.js';
 import { InMemoryBalanceWatchStore } from './balance-watch-store.js';
 import { VenueBalanceWatch, type VenueBalanceChange } from './balance-watch.js';
 import type { VenueFillNotice } from './fill-notices.js';
@@ -447,5 +448,152 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
     await w.watch.tick();
     expect(w.published.map((p) => p.userId).sort()).toEqual([USER, OTHER_USER].sort());
     expect(new Set(w.published.map((p) => p.change.changeId)).size).toBe(1);
+  });
+
+  describe('onDesk caching and pacing', () => {
+    const VENUE_ID = 'hyperliquid-testnet';
+    const nthOwner = (n: number) => `0x${n.toString(16).padStart(40, '0')}`;
+    const nthUser = (n: number) => `11111111-1111-4111-8111-${String(n).padStart(12, '0')}`;
+
+    it('reuses the 30s accounts cache for desk users, caches accountsOf, and still discovers a newly-signed account promptly', async () => {
+      let now = Date.UTC(2026, 11, 25, 1, 0, 0);
+      const clock = () => new Date(now);
+      const EXISTING_USER = nthUser(1);
+      const NEW_USER = nthUser(2);
+      const EXISTING_OWNER = nthOwner(1);
+      const NEW_OWNER = nthOwner(2);
+      let newUserSigned = false;
+      let accountsAllCalls = 0;
+      const accountsOfCalls: string[] = [];
+      const glanced: string[] = [];
+      const deskUsers = new Map<string, number>([
+        [EXISTING_USER, now],
+        [NEW_USER, now],
+      ]);
+      const asOf = <T>(value: T): AsOf<T> => ({ venueId: VENUE_ID, value, asOf: clock() });
+      const venue = partial<UserVenue>({
+        venue: partial<UserVenue['venue']>({ id: VENUE_ID }),
+        markets: async () => asOf([]),
+        fills: async () => asOf([]),
+        balanceGlance: async (account) => {
+          glanced.push(account.owner);
+          return asOf({ spot: [{ asset: 'USDC', total: a('10') }], perps: { asset: 'USDC-PERP', total: a('0'), settled: a('0') } });
+        },
+        balances: async () => asOf([{ asset: 'USDC', free: a('10'), locked: a('0'), total: a('10') }]),
+      });
+      const watch = new VenueBalanceWatch({
+        venue: async () => venue,
+        accounts: async () => {
+          accountsAllCalls++;
+          return [{ userId: EXISTING_USER, owner: EXISTING_OWNER, subAccount: null }];
+        },
+        onDesk: {
+          users: () => deskUsers,
+          accountsOf: async (_venueId, userId) => {
+            accountsOfCalls.push(userId);
+            if (userId === NEW_USER && newUserSigned) return [{ owner: NEW_OWNER, subAccount: null }];
+            return [];
+          },
+        },
+        store: new InMemoryBalanceWatchStore(),
+        publish: async () => {},
+        now: clock,
+      });
+
+      // Tick 1: EXISTING_USER is served from accountsAll (0 accountsOf calls); NEW_USER checks accountsOf once ([]).
+      expect(await watch.tick()).toMatchObject({ accounts: 1, read: 1, failed: 0 });
+      expect(accountsAllCalls).toBe(1);
+      expect(accountsOfCalls).toEqual([NEW_USER]);
+      expect(glanced).toEqual([EXISTING_OWNER]);
+
+      // Tick 2 at +2s: EXISTING_USER keeps touching desk, NEW_USER did not make a new call -> 0 accountsOf calls, 0 re-reads (< 10s).
+      now += 2_000;
+      deskUsers.set(EXISTING_USER, now);
+      glanced.length = 0;
+      expect(await watch.tick()).toMatchObject({ accounts: 1, read: 0, failed: 0 });
+      expect(accountsAllCalls).toBe(1);
+      expect(accountsOfCalls).toEqual([NEW_USER]);
+      expect(glanced).toEqual([]);
+
+      // Tick 3 at +4s: NEW_USER signs a wallet and makes a desk call -> discovered immediately!
+      now += 2_000;
+      newUserSigned = true;
+      deskUsers.set(EXISTING_USER, now);
+      deskUsers.set(NEW_USER, now);
+      expect(await watch.tick()).toMatchObject({ accounts: 2, read: 1, failed: 0 });
+      expect(accountsOfCalls).toEqual([NEW_USER, NEW_USER]);
+      expect(glanced).toEqual([NEW_OWNER]);
+
+      // Tick 4 at +6s: NEW_USER now has a cached non-empty account -> 0 accountsOf calls even as lastCall advances!
+      now += 2_000;
+      deskUsers.set(EXISTING_USER, now);
+      deskUsers.set(NEW_USER, now);
+      glanced.length = 0;
+      expect(await watch.tick()).toMatchObject({ accounts: 2, read: 0, failed: 0 });
+      expect(accountsOfCalls).toEqual([NEW_USER, NEW_USER]);
+      expect(glanced).toEqual([]);
+
+      // Tick 5 at +11s (past 10s deskMinIntervalMs for EXISTING_USER): EXISTING_USER is polled again.
+      now += 5_000;
+      deskUsers.set(EXISTING_USER, now);
+      deskUsers.set(NEW_USER, now);
+      expect(await watch.tick()).toMatchObject({ accounts: 2, read: 1, failed: 0 });
+      expect(glanced).toEqual([EXISTING_OWNER]);
+    });
+
+    it('caps and paces 100 active desk users round-robin instead of polling all 100 on every tick', async () => {
+      let now = Date.UTC(2026, 11, 25, 2, 0, 0);
+      const clock = () => new Date(now);
+      const all = Array.from({ length: 100 }, (_, i) => ({
+        userId: nthUser(i + 1),
+        owner: nthOwner(i + 1),
+        subAccount: null,
+      }));
+      const deskUsers = new Map(all.map((a) => [a.userId, now]));
+      let accountsOfCalls = 0;
+      const seen = new Set<string>();
+      const asOf = <T>(value: T): AsOf<T> => ({ venueId: VENUE_ID, value, asOf: clock() });
+      const venue = partial<UserVenue>({
+        venue: partial<UserVenue['venue']>({ id: VENUE_ID }),
+        markets: async () => asOf([]),
+        fills: async () => asOf([]),
+        balanceGlance: async (account) => {
+          seen.add(account.owner);
+          return asOf({ spot: [{ asset: 'USDC', total: a('10') }], perps: { asset: 'USDC-PERP', total: a('0'), settled: a('0') } });
+        },
+        balances: async () => asOf([{ asset: 'USDC', free: a('10'), locked: a('0'), total: a('10') }]),
+      });
+      const watch = new VenueBalanceWatch({
+        venue: async () => venue,
+        accounts: async () => all,
+        onDesk: {
+          users: () => deskUsers,
+          accountsOf: async () => {
+            accountsOfCalls++;
+            return [];
+          },
+        },
+        store: new InMemoryBalanceWatchStore(),
+        pace: new AccountPace(120, clock),
+        publish: async () => {},
+        now: clock,
+      });
+
+      // Tick 1: bounded burst (<= 20, NOT all 100) and 0 accountsOf queries.
+      const first = await watch.tick();
+      expect(first).toMatchObject({ accounts: 100, read: 20, failed: 0 });
+      expect(accountsOfCalls).toBe(0);
+
+      // Next ticks every 2s: smooth 4 accounts/tick (120/min) with all 100 covered round-robin in 20 ticks (40s).
+      for (let i = 0; i < 20; i++) {
+        now += 2_000;
+        for (const a of all) deskUsers.set(a.userId, now);
+        const res = await watch.tick();
+        expect(res.read).toBeLessThanOrEqual(20);
+        expect(res.read).toBeGreaterThan(0);
+      }
+      expect(seen.size).toBe(100);
+      expect(accountsOfCalls).toBe(0);
+    });
   });
 });

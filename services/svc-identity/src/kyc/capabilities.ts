@@ -196,6 +196,63 @@ export async function assertDeactivatable(sql: Sql, userId: string, capability: 
     throw new KycCapabilityError(`${capability} is already inactive with ${row.reason_code}`, 'kyc.capability_state');
 }
 
+export interface KycCapabilityRowSnapshot {
+  readonly capability: KycCapability;
+  readonly state: KycCapabilityState;
+  readonly reason_code: string | null;
+  readonly at: Date;
+}
+
+export function evaluateKycCapabilityState(
+  map: KycCapabilityMap,
+  capability: KycCapability,
+  {
+    heldTier,
+    alsoHeld = [],
+    rowState,
+  }: {
+    readonly heldTier: KycTier;
+    readonly alsoHeld?: readonly KycCapability[];
+    readonly rowState: KycCapabilityState | null | undefined;
+  },
+): KycCapabilityState {
+  if (rowState === 'inactive') return 'inactive';
+  const held =
+    capabilitiesOfLevel(map, heldTier).includes(capability) || (alsoHeld.includes(capability) && lowestLevelOf(map, capability) !== null);
+  if (held) return 'active';
+  if (rowState === 'pending') return 'pending';
+  return 'unrequested';
+}
+
+export function evaluateKycCapabilities(
+  map: KycCapabilityMap,
+  rows: readonly KycCapabilityRowSnapshot[],
+  input: {
+    readonly heldTier: KycTier;
+    readonly reasons: KycRejectReasons;
+    readonly alsoHeld?: readonly KycCapability[];
+  },
+): KycCapabilitiesOutput {
+  const byCap = new Map(rows.map((r) => [r.capability, r]));
+  const alsoHeld = input.alsoHeld ?? [];
+  return {
+    mapped: map.size > 0,
+    capabilities: KYC_CAPABILITIES.map((capability) => {
+      const row = byCap.get(capability);
+      const state = evaluateKycCapabilityState(map, capability, { heldTier: input.heldTier, alsoHeld, rowState: row?.state });
+      const code = state === 'inactive' ? (row?.reason_code ?? null) : null;
+      return {
+        capability,
+        state,
+        grantedAt: lowestLevelOf(map, capability),
+        reasonCode: code,
+        reasonText: code ? (input.reasons.get(code)?.reason ?? null) : null,
+        changedAt: row ? row.at.toISOString() : null,
+      };
+    }),
+  };
+}
+
 export async function listCapabilities(
   sql: Sql,
   map: KycCapabilityMap,
@@ -206,23 +263,5 @@ export async function listCapabilities(
 ): Promise<KycCapabilitiesOutput> {
   const rows = await sql<CapabilityRow[]>`
     SELECT capability, state, case_id, version, reason_code, at FROM kyc_capabilities WHERE user_id = ${userId}`;
-  const byCap = new Map(rows.map((r) => [r.capability, r]));
-  const held = new Set([...capabilitiesOfLevel(map, heldTier), ...alsoHeld.filter((cap) => lowestLevelOf(map, cap) !== null)]);
-  return {
-    mapped: map.size > 0,
-    capabilities: KYC_CAPABILITIES.map((capability) => {
-      const row = byCap.get(capability);
-      const state: KycCapabilityState =
-        row?.state === 'inactive' ? 'inactive' : held.has(capability) ? 'active' : row?.state === 'pending' ? 'pending' : 'unrequested';
-      const code = state === 'inactive' ? (row?.reason_code ?? null) : null;
-      return {
-        capability,
-        state,
-        grantedAt: lowestLevelOf(map, capability),
-        reasonCode: code,
-        reasonText: code ? (reasons.get(code)?.reason ?? null) : null,
-        changedAt: row ? row.at.toISOString() : null,
-      };
-    }),
-  };
+  return evaluateKycCapabilities(map, rows, { heldTier, reasons, alsoHeld });
 }

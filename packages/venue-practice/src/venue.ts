@@ -149,6 +149,7 @@ import {
   type PracticeOptions,
   type RealBook,
   type RealPrices,
+  type RealTrade,
 } from './engine.js';
 import { feeOn, PRACTICE_FEE_SCHEDULE, tierAt, volumeOf } from './fees.js';
 import { BPS_PER_X, PRICE_SIGNIFICANT_FIGURES, symbolOf } from './market.js';
@@ -200,6 +201,8 @@ const ORDERS_KEPT_IN_HISTORY = 2_000;
 const MOST_CANDLES = 5_000;
 /** Twenty markets come in one answer. One whose candles are still on their way to us by then is left out, and is asked for alone. */
 const PAST_WAITS_MS = 300;
+/** Whoever looks at a chart waits this long for its newest minutes, and sees what is held of it until they are here. */
+const CHART_PATIENCE_MS = 700;
 const HISTORY_POINTS = 400;
 const FIGURES_OLD_AFTER_MS = 60_000;
 
@@ -253,6 +256,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   private readonly paysOn: UserVenueWithdrawalNetwork | null;
   private lastNonce = 0;
   private listings: Map<string, AsOf<readonly UserVenueMarket[]>> | null = null;
+  private spotDaysCache: AsOf<readonly VenueSpotDay[]> | null = null;
+  private spotNowCache: AsOf<readonly VenueSpotNow[]> | null = null;
+  private perpetualPricesCache: AsOf<readonly VenuePerpetualPrice[]> | null = null;
   private readonly joinFills = joiner<UserVenueFill>();
   private readonly joinFundings = joiner<UserVenueFundingPayment>();
   private readonly copies: AccountCopies | null;
@@ -376,19 +382,29 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     this.store.forgetActionsBefore(now - ACTIONS_FORGOTTEN_AFTER_MS);
   }
 
-  override onPrices(p: RealPrices): void {
-    if (this.markListeners.size === 0) {
-      super.onPrices(p);
-      return;
+  override onBook(book: RealBook): void {
+    super.onBook(book);
+    if (this.spotNowCache !== null && isOwnable(book.coin) && this.traded.has(symbolOf(book.coin))) {
+      this.spotNowCache = null;
     }
+  }
+
+  override onPrices(p: RealPrices): void {
     const m = this.traded.get(symbolOf(p.coin));
     if (!m) {
       super.onPrices(p);
       return;
     }
-    const prevLive = this.hasLiveMark(m);
+    const prevDayOpen = isOwnable(m.coin) ? (m.prices?.dayOpen ?? null) : null;
+    const trackMarks = this.markListeners.size > 0;
+    const prevLive = trackMarks ? this.hasLiveMark(m) : false;
     const prevMark = prevLive && m.prices !== null ? m.prices.mark : null;
     super.onPrices(p);
+    this.perpetualPricesCache = null;
+    if (isOwnable(m.coin) && (m.prices?.dayOpen ?? null) !== prevDayOpen) {
+      this.spotDaysCache = null;
+    }
+    if (!trackMarks) return;
     const prices = m.prices;
     if (!m.fresh.prices || prices === null || prices.mark <= ZERO) {
       if (prevLive) {
@@ -407,20 +423,31 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     this.queueMarksFlush();
   }
 
+  override onTrades(coin: string, trades: readonly RealTrade[]): void {
+    const m = isOwnable(coin) ? this.traded.get(symbolOf(coin)) : undefined;
+    const prevLast = m?.prints.at(-1);
+    super.onTrades(coin, trades);
+    if (m && m.prints.at(-1) !== prevLast) this.spotNowCache = null;
+  }
+
   override onAway(coins: readonly string[], why: string): void {
-    if (this.markListeners.size === 0) {
-      super.onAway(coins, why);
-      return;
-    }
+    const trackMarks = this.markListeners.size > 0;
     let lostAny = false;
+    let touched = false;
+    let touchedOwnable = false;
     for (const coin of coins) {
       const m = this.traded.get(symbolOf(coin));
-      if (m && this.hasLiveMark(m)) {
+      if (!m) continue;
+      touched = true;
+      if (isOwnable(m.coin)) touchedOwnable = true;
+      if (trackMarks && this.hasLiveMark(m)) {
         lostAny = true;
         this.pendingMarks.delete(m.symbol);
       }
     }
     super.onAway(coins, why);
+    if (touched) this.perpetualPricesCache = null;
+    if (touchedOwnable) this.spotNowCache = null;
     if (!lostAny) return;
     this.syncMarksAfterAway(why);
   }
@@ -458,6 +485,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   protected override listingChanged(): void {
     this.listings = null;
+    this.spotDaysCache = null;
+    this.spotNowCache = null;
+    this.perpetualPricesCache = null;
   }
 
   /** Everybody's pages ask for this list, and it is long: for a moment they all get the same one per fee tier, which says when it was made. */
@@ -642,9 +672,15 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const marks: { symbol: string; mark: Amount }[] = [];
     for (const m of this.traded.values()) {
       const prices = m.prices;
-      if (m.fresh.prices && prices !== null && prices.mark > ZERO) marks.push({ symbol: m.symbol, mark: prices.mark });
+      if (m.fresh.prices && prices !== null && prices.mark > ZERO) this.pushMark(marks, m, prices.mark);
     }
     return marks;
+  }
+
+  /** A coin's mark is its future's (`coinMarket`), so the two always move in the same update. */
+  private pushMark(marks: { symbol: string; mark: Amount }[], m: Market, mark: Amount): void {
+    marks.push({ symbol: m.symbol, mark });
+    if (isOwnable(m.coin)) marks.push({ symbol: coinSymbol(m.coin), mark });
   }
 
   private countLiveMarks(): number {
@@ -684,7 +720,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     }
     if (this.pendingMarks.size === 0) return;
     const marks: { symbol: string; mark: Amount }[] = [];
-    for (const [symbol, mark] of this.pendingMarks) marks.push({ symbol, mark });
+    for (const [symbol, mark] of this.pendingMarks) {
+      const m = this.traded.get(symbol);
+      if (m) this.pushMark(marks, m, mark);
+    }
     this.pendingMarks.clear();
     this.emitMarks({ whole: false, marks });
   }
@@ -736,17 +775,19 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   /** A coin's day here is its future's. How much of the coin itself was traded nobody says. */
   async spotDays(): Promise<AsOf<readonly VenueSpotDay[]>> {
-    return this.asOf(
-      [...this.traded.values()]
-        .filter((m) => isOwnable(m.coin))
-        .map((m) => {
-          const openPrice = m.prices?.dayOpen;
-          return { symbol: coinSymbol(m.coin), ...(openPrice ? { openPrice } : {}) };
-        }),
-    );
+    if (this.spotDaysCache !== null) return this.spotDaysCache;
+    const list: VenueSpotDay[] = [];
+    for (const m of this.traded.values()) {
+      if (!isOwnable(m.coin)) continue;
+      const openPrice = m.prices?.dayOpen;
+      list.push({ symbol: coinSymbol(m.coin), ...(openPrice ? { openPrice } : {}) });
+    }
+    this.spotDaysCache = Object.freeze(this.asOf(Object.freeze(list)));
+    return this.spotDaysCache;
   }
 
   async spotNow(): Promise<AsOf<readonly VenueSpotNow[]>> {
+    if (this.spotNowCache !== null) return this.spotNowCache;
     const list: VenueSpotNow[] = [];
     for (const m of this.traded.values()) {
       if (!isOwnable(m.coin)) continue;
@@ -760,7 +801,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         newest: last ? { ...last, symbol } : null,
       });
     }
-    return this.asOf(list);
+    this.spotNowCache = Object.freeze(this.asOf(Object.freeze(list)));
+    return this.spotNowCache;
   }
 
   private readable(symbol: string): Market | null {
@@ -776,6 +818,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   async perpetualPrices(): Promise<AsOf<readonly VenuePerpetualPrice[]>> {
+    if (this.perpetualPricesCache !== null) return this.perpetualPricesCache;
     const list: VenuePerpetualPrice[] = [];
     let live = false;
     let last: Date | undefined;
@@ -795,7 +838,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     }
     if (list.length === 0) this.refuse('feed_stale', 'The live prices have not arrived yet.');
     list.sort((a, b) => a.symbol.localeCompare(b.symbol));
-    return this.asOf(list, live ? undefined : last);
+    this.perpetualPricesCache = Object.freeze(this.asOf(Object.freeze(list), live ? undefined : last));
+    return this.perpetualPricesCache;
   }
 
   async priceHistory(
@@ -872,10 +916,12 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const endMs = Math.min(openBefore?.getTime() ?? next, next);
     const startMs = Math.max(since?.getTime() ?? 0, endMs - Math.min(limit, MOST_CANDLES) * stepMs);
     if (startMs >= endMs) return { rows: [], wholeToMs: null };
-    const want = { coin, interval, startMs, endMs: endMs - 1, turn: turnNow() };
+    const turn = turnNow();
+    const want = { coin, interval, startMs, endMs: endMs - 1, turn };
     const { history } = this.options;
+    const patienceMs = turn === 'person' ? CHART_PATIENCE_MS : 0;
     const { rows, wholeToMs } = await this.history(async () =>
-      soFar ? history.candlesSoFar(want) : { rows: await history.candles(want), wholeToMs: null },
+      soFar ? history.candlesSoFar({ ...want, patienceMs }) : { rows: await history.candles(want), wholeToMs: null },
     );
     return { rows: rows.filter((c) => c.openMs < endMs).slice(-limit), wholeToMs };
   }
@@ -1010,7 +1056,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       return this.rehearse(state, (tx) => {
         // A person sees the preview first and approves the fee after it.
         if (intent.builderFee) tx.state.builderApprovals.set(intent.builderFee.builder.toLowerCase(), intent.builderFee.feeBps);
-        return this.placeOrder(tx, intent, 'tell').short;
+        return this.placeOrderDirect(tx, intent, 'tell').short;
       });
     } catch (error) {
       if (error instanceof VenueRefusalError) return error.refusal;
@@ -1209,7 +1255,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const digest = digestOf(typedData);
     if (digest.toLowerCase() !== prepared.digest.toLowerCase())
       this.refuse('signature_mismatch', 'what was signed is not what was prepared');
-    if ((await signerOf(typedData, signature.signature)) !== prepared.signer.address.toLowerCase())
+    if ((await signerOf(digest, signature.signature)) !== prepared.signer.address.toLowerCase())
       this.refuse('signature_mismatch', 'the signature was not made by the wallet or the session it names');
     // From here to the end nothing waits: two copies of one signed action can never both be applied.
     const { no } = this.of(prepared.account);
@@ -1226,7 +1272,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return this.change(no, (tx) => {
       let outcome: VenueSubmitOutcome;
       try {
-        outcome = tx.attempt(() => {
+        outcome = tx.attemptFromStart(() => {
           this.checkSigner(tx.state, prepared);
           return this.act(tx, prepared.intent, prepared.nonce);
         });
@@ -1263,14 +1309,14 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const seen = (order: UserVenueOrder): UserVenueOrder => this.shown(order, this.holdsIn(tx.state));
     switch (intent.kind) {
       case 'place_order':
-        return this.accepted(seen(this.placeOrder(tx, intent).order));
+        return this.accepted(seen(this.placeOrderDirect(tx, intent).order));
       case 'place_orders': {
         // Each part is answered for itself. An entry that is refused leaves its stop and target nothing to belong to: the whole is refused.
         const group = entryWithExitsOf(intent.orders);
-        const entry = group ? [this.accepted(this.placeOrder(tx, group.entry).order)] : [];
+        const entry = group ? [this.accepted(this.placeOrderDirect(tx, group.entry).order)] : [];
         return this.accepted(null, [
           ...entry,
-          ...(group?.exits ?? intent.orders).map((o) => this.leg(tx, () => this.placeOrder(tx, o).order)),
+          ...(group?.exits ?? intent.orders).map((o) => this.leg(tx, () => this.placeOrderDirect(tx, o).order)),
         ]);
       }
       case 'cancel_order':
@@ -1284,7 +1330,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         const old = this.resting(tx, intent.symbol, intent.venueClientOrderId.toLowerCase());
         if (old.order.trigger) this.refuse('not_offered', triggerChangeRule(old.order.trigger.role));
         this.cancel(tx, old, null);
-        const placed = seen(this.placeOrder(tx, intent.order).order);
+        const placed = seen(this.placeOrderDirect(tx, intent.order).order);
         return this.accepted(placed, [this.accepted(old.order), this.accepted(placed)]);
       }
       case 'move_trigger':

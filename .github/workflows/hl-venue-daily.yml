@@ -113,7 +113,7 @@ jobs:
           LOCAL_STACK_LIVE_TEST_NETWORK: 'on'
           HL_TESTNET_TRADER_KEY: ${{ secrets.HL_TESTNET_DAILY_KEY }}
           JOURNEY_RUN_ID: hl-daily-${{ github.run_id }}
-        run: pnpm exec playwright test --config apps/customer/tests/real-app/real-app.playwright.config.mjs --trace off
+        run: node_modules/.bin/playwright test --config apps/customer/tests/real-app/real-app.playwright.config.mjs --trace off
 
       # One address may ask the exchange for 1,200 a minute (packages/venue-hyperliquid/src/budget.ts): what each minute spent, and on what.
       - name: What each minute asked of the exchange

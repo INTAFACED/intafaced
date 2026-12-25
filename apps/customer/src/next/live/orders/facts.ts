@@ -217,10 +217,17 @@ export async function readFacts(
   early?: (facts: Facts) => void,
   signal?: AbortSignal,
 ): Promise<{ ok: true; facts: Facts } | { ok: false; refusal: Refusal }> {
+  // A close need not wait for permissions. It must still use a fee answer that came before the position.
+  const { builder } = status;
+  let feeAllowed: Facts['feeAllowed'] = builder ? null : true;
   const allowed = Promise.all([
     venue.entryExits(owner, signal),
     venue.protectionAgent(owner, signal),
-    status.builder ? venue.builderFeeApproval(owner, signal) : null,
+    builder
+      ? venue.builderFeeApproval(owner, signal).then((fee) => {
+          if (fee.ok) feeAllowed = compare(dec(fee.data.value) ?? ZERO, dec(builder.feeBps) ?? ZERO) >= 0;
+        })
+      : null,
     // Without a limit the day isn't counted, so an order costs the exchange nothing extra.
     api.call(DAILY_LOSS_GET, { owner, terms: true }, { signal }),
     api.call(COOL_DOWN_GET, { owner }, { signal }),
@@ -259,8 +266,8 @@ export async function readFacts(
     saidAt: Math.min(...[positions, orders].map((one) => (one.ok ? Date.parse(one.data.asOf) : 0))),
     at: Date.now(),
   };
-  early?.({ ...seen, owed: null, ownRule: null, stopsAllowed: true, feeAllowed: true, partial: true });
-  const [owed, agent, fee, loss, pause, own] = await allowed;
+  early?.({ ...seen, owed: null, ownRule: null, stopsAllowed: true, feeAllowed, partial: true });
+  const [owed, agent, , loss, pause, own] = await allowed;
   return {
     ok: true,
     facts: {
@@ -270,8 +277,7 @@ export async function readFacts(
       ownRule: metIn({ loss: loss.ok ? loss.data : null, pause: pause.ok ? pause.data : null }, seen.at),
       ...(loss.ok && pause.ok ? {} : { rulesUnread: true as const }),
       stopsAllowed: agent.ok ? agent.data.approved : null,
-      feeAllowed:
-        status.builder === null || (fee?.ok ? compare(dec(fee.data.value) ?? ZERO, dec(status.builder.feeBps) ?? ZERO) >= 0 : null),
+      feeAllowed,
     },
   };
 }

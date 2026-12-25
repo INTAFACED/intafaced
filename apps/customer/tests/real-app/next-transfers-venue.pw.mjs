@@ -151,4 +151,19 @@ test('send dollars to the checked address once and reconcile both wallets on the
   expect(await other(owner)).toBe(25_000_000n);
   expect(await other(friend)).toBe(0n);
   expect(browserWallet.sends).toHaveLength(1);
+
+  // Catches: a sliver of the recent address above Spending (#18179). A clipped button still passes toBeVisible.
+  const card = page.getByRole('region', { name: 'Send to somebody', exact: true });
+  const address = new RegExp(`${friend.slice(0, 6)}…${friend.slice(-4)}`, 'i');
+  const recent = card.getByRole('button', { name: address });
+  await expect(recent).toBeInViewport({ ...wait, ratio: 1 });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const heading = card.getByRole('button', { name: 'Send to somebody', exact: true });
+  await expect(heading).toBeInViewport({ ratio: 1 });
+  if (await recent.isVisible()) await expect(recent).toBeInViewport({ ratio: 1 });
+  const spending = page.getByRole('region', { name: 'Spending', exact: true });
+  const { y, height } = await card.boundingBox();
+  expect(y + height).toBeLessThanOrEqual((await spending.boundingBox()).y);
+  await heading.click();
+  await expect(receipt.getByRole('button', { name: address })).toBeInViewport({ ratio: 1 });
 });

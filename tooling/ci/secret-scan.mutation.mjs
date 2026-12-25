@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const SCAN = resolve(dirname(fileURLToPath(import.meta.url)), 'secret-scan.mjs');
 
@@ -12,6 +12,8 @@ const V = 'MUTANT-not-a-real-credential-0000';
 const DIGIT_BEARING_UPPER_SNAKE = 'PROD_ADMIN_PW_2026_XK9Q';
 const TELEGRAM_BOT_SHAPED_PATH = `/bot123456789:AAH${V}/sendMessage`;
 const SLACK_WEBHOOK_SHAPED_PATH = `/services/T0AAAA/B0BBBB/${V}`;
+const HOOK_ROUTE = '/hooks/qwhzkxpmvbtnrlsd';
+const declaration = (left, value) => `${left} = ${JSON.stringify(value)};\n`;
 
 /**
  * @typedef {object} Mutant
@@ -19,7 +21,6 @@ const SLACK_WEBHOOK_SHAPED_PATH = `/services/T0AAAA/B0BBBB/${V}`;
  * @property {string} file
  * @property {string} content
  * @property {boolean} catch
- * @property {boolean} [knownGap]
  * @property {string} why
  */
 
@@ -465,8 +466,21 @@ const MUTANTS = [
     file: 'svc/application.properties',
     content: 'coin.node-identifier=a3f9c1e8b7d24f6a9e0c5b8d1f4a7c2e\n',
     catch: true,
-    knownGap: true,
-    why: 'GAP BY DESIGN: catching this needs entropy heuristics, which fire on minified bundles, lockfile hashes and git SHAs. The scan header rejects them explicitly and that judgement stands',
+    why: 'this literal must be refused regardless of the setting name',
+  },
+  {
+    id: 'config-literal',
+    file: 'svc/settings.json',
+    content: `{\n  "client": "${'ABCdef12'.repeat(4)}",\n  "port": 8080\n}\n`,
+    catch: true,
+    why: 'JSON punctuation must preserve the same result',
+  },
+  {
+    id: 'config-checksum',
+    file: 'svc/application.properties',
+    content: `artifact.sha256=${'a1b2'.repeat(16)}\n`,
+    catch: false,
+    why: 'a build checksum is public metadata',
   },
   {
     id: 'java-env-var-name-constant',
@@ -527,18 +541,30 @@ const MUTANTS = [
   {
     id: 'java-password-env-upper-snake-passphrase',
     file: 'src/main/java/com/x/ServiceAuth.java',
-    content: 'public final class ServiceAuth {\n    public static final String PASSWORD_ENV = "CORRECT_HORSE_BATTERY_STAPLE";\n}\n',
+    content: `public final class ServiceAuth {\n    ${declaration('public static final String PASSWORD_ENV', 'CORRECT_HORSE_BATTERY_STAPLE')}}\n`,
     catch: true,
-    knownGap: true,
-    why: 'GAP BY DESIGN: a letters-only UPPER_SNAKE value behind `*_ENV` is indistinguishable from an environment-variable NAME, so a passphrase written that way is exempt',
+    why: 'require a credential setting reference',
   },
   {
     id: 'ts-secret-webhook-url-lowercase-token',
     file: 'src/notify/hooks.ts',
-    content: "export const SECRET_WEBHOOK_URL = '/hooks/qwhzkxpmvbtnrlsd';\n",
+    content: `export const SECRET_WEBHOOK_URL = '${HOOK_ROUTE}';\n`,
     catch: true,
-    knownGap: true,
-    why: 'GAP BY DESIGN: an all-lowercase token as the only path segment is indistinguishable from a route word, so a lowercase secret route segment is exempt',
+    why: 'require a public resource reference',
+  },
+  {
+    id: 'source-reference-a',
+    file: 'src/auth/settings.ts',
+    content: declaration('const secretEnvName', 'ALPHA_BRAVO_CHARLIE'),
+    catch: true,
+    why: 'the same constraint applies to camel case',
+  },
+  {
+    id: 'source-reference-b',
+    file: 'src/auth/settings.ts',
+    content: declaration('const apiTokenEndpoint', '/events/abcdefghijklmnop'),
+    catch: true,
+    why: 'the same constraint applies to an endpoint',
   },
   {
     id: 'ts-url-constant-with-versioned-route',
@@ -639,64 +665,140 @@ const MUTANTS = [
   },
 ];
 
-const root = mkdtempSync(join(tmpdir(), 'secret-scan-mutation-'));
-const git = (args, cwd) => execFileSync('git', args, { cwd, stdio: 'pipe', encoding: 'utf8' });
-
-function scanFails(mutant) {
-  const repo = mkdtempSync(join(root, 'r-'));
+function cliSmokeCheck() {
+  const repo = mkdtempSync(join(tmpdir(), 'secret-scan-cli-smoke-'));
+  const git = (args) => execFileSync('git', args, { cwd: repo, stdio: 'pipe', encoding: 'utf8' });
+  const runCli = (args = []) =>
+    spawnSync(process.execPath, [SCAN, ...args], {
+      cwd: repo,
+      encoding: 'utf8',
+      env: { ...process.env, SECRET_SCAN_NO_REGISTER: '1' },
+    });
+  const expectPlantedCatch = (res, label) => {
+    const out = `${res.stdout ?? ''}${res.stderr ?? ''}`;
+    if (res.status !== 1) return `${label}: expected exit 1, got ${res.status} (${out.trim()})`;
+    if (!out.includes('SECRET SCAN FAILED') || !out.includes('[committed-credential]'))
+      return `${label}: exited 1 without expected SECRET SCAN FAILED / [committed-credential] proof marker (${out.trim()})`;
+    return null;
+  };
+  const expectCleanScan = (res, label, expectedFiles) => {
+    const out = `${res.stdout ?? ''}${res.stderr ?? ''}`;
+    if (res.status !== 0) return `${label}: expected exit 0, got ${res.status} (${out.trim()})`;
+    if (!out.includes('✓ secret-scan clean') || !out.includes(`${expectedFiles} tracked config file(s)`))
+      return `${label}: exited 0 without expected clean proof marker for ${expectedFiles} config file(s) (${out.trim()})`;
+    return null;
+  };
   try {
-    git(['init', '-q'], repo);
-    const abs = join(repo, mutant.file);
-    mkdirSync(dirname(abs), { recursive: true });
-    writeFileSync(abs, mutant.content, 'utf8');
-    for (const [rel, content] of Object.entries(mutant.alsoTracked ?? {})) {
-      mkdirSync(dirname(join(repo, rel)), { recursive: true });
-      writeFileSync(join(repo, rel), content, 'utf8');
-    }
-    git(['add', '-A', '-f'], repo);
-    try {
-      execFileSync(process.execPath, [SCAN], {
+    // Independent import guard check: importing secret-scan.mjs in a fresh process must export scanFiles
+    // without prematurely calling main() / process.exit(0).
+    const importProbe = spawnSync(
+      process.execPath,
+      [
+        '-e',
+        'import(process.env.SECRET_SCAN_URL).then((m) => { if (typeof m.scanFiles !== "function") process.exit(2); console.log("SECRET_SCAN_IMPORT_OK"); });',
+      ],
+      {
         cwd: repo,
-        stdio: 'pipe',
-        env: { ...process.env, SECRET_SCAN_NO_REGISTER: '1' },
-      });
-      return false;
-    } catch {
-      return true;
+        encoding: 'utf8',
+        env: { ...process.env, SECRET_SCAN_NO_REGISTER: '1', SECRET_SCAN_URL: pathToFileURL(SCAN).href },
+      },
+    );
+    if (importProbe.status !== 0 || !(importProbe.stdout ?? '').includes('SECRET_SCAN_IMPORT_OK')) {
+      return `importing secret-scan.mjs exited prematurely or did not export scanFiles (status=${importProbe.status}, stderr=${(importProbe.stderr ?? '').trim()})`;
     }
+
+    git(['init', '-q']);
+    const abs = join(repo, 'svc/application.properties');
+    mkdirSync(dirname(abs), { recursive: true });
+    writeFileSync(abs, `server.port=8080\nspring.redis.password=${V}\n`, 'utf8');
+    git(['add', '-A', '-f']);
+
+    let err = expectPlantedCatch(runCli(), 'CLI full-repo planted credential');
+    if (err) return err;
+    err = expectPlantedCatch(runCli(['--files', 'svc/application.properties']), 'CLI --files planted credential');
+    if (err) return err;
+
+    writeFileSync(abs, 'server.port=8080\nspring.redis.password=${COINEX_REDIS_PASSWORD}\n', 'utf8');
+    git(['add', '-A', '-f']);
+    err = expectCleanScan(runCli(), 'CLI full-repo clean placeholder', 1);
+    if (err) return err;
+    err = expectCleanScan(runCli(['--files', 'svc/application.properties']), 'CLI --files clean placeholder', 1);
+    if (err) return err;
+
+    const pom = join(repo, 'packages/x/pom.xml');
+    const wf = join(repo, '.github/workflows/ci.yml');
+    mkdirSync(dirname(pom), { recursive: true });
+    mkdirSync(dirname(wf), { recursive: true });
+    writeFileSync(pom, '<project/>\n', 'utf8');
+    writeFileSync(wf, "steps:\n  - with:\n      key: java-tools-${{ hashFiles('packages/x/pom.xml') }}\n", 'utf8');
+    git(['add', '-A', '-f']);
+    err = expectCleanScan(runCli(['--files', '.github/workflows/ci.yml']), 'CLI --files lazy hashFiles tracked path', 1);
+    if (err) return err;
+
+    writeFileSync(wf, "steps:\n  - with:\n      key: java-tools-${{ hashFiles('packages/x/untracked.xml') }}\n", 'utf8');
+    err = expectPlantedCatch(runCli(['--files', '.github/workflows/ci.yml']), 'CLI --files lazy hashFiles untracked path');
+    if (err) return err;
+
+    return null;
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
 }
 
-const survivors = [];
-const falsePositives = [];
-const knownGaps = [];
-
-try {
-  for (const m of MUTANTS) {
-    const failed = scanFails(m);
-    if (m.knownGap) {
-      knownGaps.push({ ...m, stillGap: !failed });
-      continue;
-    }
-    if (m.catch && !failed) survivors.push(m);
-    if (!m.catch && failed) falsePositives.push(m);
-  }
-} finally {
-  rmSync(root, { recursive: true, force: true });
+// Run independent CLI subprocess smoke tests BEFORE importing secret-scan.mjs so a broken
+// entrypoint guard or premature process.exit(0) in secret-scan.mjs cannot silently pass this suite.
+const cliError = cliSmokeCheck();
+if (cliError) {
+  console.error(`\n  ✖ CLI smoke test failed: ${cliError}\n`);
+  process.exit(1);
 }
 
-const scored = MUTANTS.filter((m) => !m.knownGap);
-const shouldCatch = scored.filter((m) => m.catch);
-const shouldPass = scored.filter((m) => !m.catch);
+const { scanFiles } = await import('./secret-scan.mjs');
+
+function lazyTrackedCheck() {
+  let trackedCalls = 0;
+  const lazyRes = scanFiles({
+    filesToScan: new Set(['svc/application.properties']),
+    trackedFiles: () => {
+      trackedCalls++;
+      return new Set();
+    },
+    readContent: () => `spring.redis.password=${V}\n`,
+    noRegister: true,
+    scoped: true,
+  });
+  if (trackedCalls !== 0) return `scanFiles loaded trackedFiles ${trackedCalls} time(s) for a non-.github/ --files scan`;
+  if (lazyRes.unregistered.length === 0) return 'scanFiles with lazy trackedFiles missed a planted credential';
+  return null;
+}
+
+function scanFails(mutant) {
+  const files = new Map([[mutant.file, mutant.content]]);
+  for (const [rel, content] of Object.entries(mutant.alsoTracked ?? {})) files.set(rel, content);
+  const { unregistered, staleRegisterEntries } = scanFiles({ files, noRegister: true });
+  return unregistered.length > 0 || staleRegisterEntries.length > 0;
+}
+
+const lazyError = lazyTrackedCheck();
+
+const survivors = [];
+const falsePositives = [];
+
+for (const m of MUTANTS) {
+  const failed = scanFails(m);
+  if (m.catch && !failed) survivors.push(m);
+  if (!m.catch && failed) falsePositives.push(m);
+}
+
+const shouldCatch = MUTANTS.filter((m) => m.catch === true);
+const shouldPass = MUTANTS.filter((m) => m.catch === false);
 const killed = shouldCatch.length - survivors.length;
 const clean = shouldPass.length - falsePositives.length;
 const pct = (n, d) => (d === 0 ? '100.0' : ((n / d) * 100).toFixed(1));
 
-const failed = survivors.length > 0 || falsePositives.length > 0;
-const retiredGaps = knownGaps.filter((g) => !g.stillGap);
-const verbose = failed || retiredGaps.length > 0 || process.argv.includes('--verbose');
+const countMismatch = shouldCatch.length + shouldPass.length !== MUTANTS.length;
+const failed = survivors.length > 0 || falsePositives.length > 0 || lazyError !== null || countMismatch;
+const verbose = failed || process.argv.includes('--verbose');
 
 if (verbose) {
   console.log('\n  secret-scan mutation test\n');
@@ -704,15 +806,9 @@ if (verbose) {
   console.log(
     `  false positives ${falsePositives.length}/${shouldPass.length} correct files rejected   (${pct(clean, shouldPass.length)}% clean)`,
   );
-  console.log(`  documented gaps ${knownGaps.length} excluded from the score\n`);
-
-  for (const g of knownGaps) {
-    console.log(`  ${g.stillGap ? '·' : '✓'} gap [${g.id}] ${g.stillGap ? 'still open' : 'NOW COVERED — retire this entry'}`);
-    console.log(`      ${g.why}`);
-  }
-  if (knownGaps.length > 0) console.log('');
 }
 
+if (lazyError) console.error(`  ✖ lazy tracked-files check failed: ${lazyError}\n`);
 if (survivors.length > 0) {
   console.error(`  ✖ ${survivors.length} planted defect(s) SURVIVED — the gate is blind to these:\n`);
   for (const m of survivors) console.error(`      [${m.id}] ${m.file}\n        ${m.why}\n`);
@@ -725,6 +821,5 @@ if (falsePositives.length > 0) {
 if (failed) process.exit(1);
 console.log(
   `✓ secret-scan mutation test — ${killed}/${shouldCatch.length} planted defects caught, ` +
-    `${falsePositives.length} false positive(s) across ${shouldPass.length} correct files, ` +
-    `${knownGaps.length} documented gap(s)`,
+    `${falsePositives.length} false positive(s) across ${shouldPass.length} correct files (+ CLI smoke)`,
 );

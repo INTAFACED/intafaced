@@ -48,7 +48,6 @@
 }
 @keyframes ov-up {
   from {
-    opacity: 0;
     scale: 0.955;
     translate: 0 26px;
   }

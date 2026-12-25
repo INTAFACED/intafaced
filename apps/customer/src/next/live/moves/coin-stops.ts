@@ -16,7 +16,7 @@ import {
 } from '../../../features/trade/plain';
 import type { ApiResult } from '../../../shared/api';
 import type { Dec, Draft, Outcome, Preview, Problem, Refused, Reviewed, Short, Underway } from '../../plug';
-import { noAnswer, refusedAs, shown, type Refusal } from '../orders/words';
+import { noAnswer, refusedAs, shown, staleReview, type Refusal } from '../orders/words';
 import { downTo, getsCents, paysCents, refusal, upTo } from './coin-figures';
 
 type Protect = Extract<Draft, { do: 'protect' }>;
@@ -311,7 +311,7 @@ export function createCoinStops(deps: CoinStopsDeps) {
         left = true;
         underway?.left();
       };
-      mine.sending = sendOnce(reviewed, mine, leaves)
+      mine.sending = sendOnce(reviewed, mine, leaves, underway?.stop)
         .catch((): Outcome =>
           left
             ? {
@@ -327,16 +327,16 @@ export function createCoinStops(deps: CoinStopsDeps) {
   const marketOf = ({ draft }: Reviewed): string => (draft as Protect).market;
   const reviewedCoin = (one: Reviewed): string => marketOf(one).split('-')[0]!;
 
-  async function sendOnce(reviewed: Reviewed, { owner, judged }: Made, leaves: () => void): Promise<Outcome> {
+  async function sendOnce(reviewed: Reviewed, { owner, judged }: Made, leaves: () => void, stop?: AbortSignal): Promise<Outcome> {
     const market = marketOf(reviewed);
     const coin = reviewedCoin(reviewed);
     return inMarket({ locks, owner, market, alone: true }, async (free): Promise<Outcome> => {
       if (!free) return refused(refusal('next.busy', `Something else is being sent in ${coin} right now. Nothing was sent from here.`));
-      if (Date.now() >= reviewed.until)
-        return refused(refusal('next.review_old', 'This review is too old. Nothing was sent. Review it again.'));
-      if (acting().owner?.toLowerCase() !== owner.toLowerCase())
-        return refused(refusal('next.other_wallet', 'Another wallet is connected now. Nothing was sent. Review it again.'));
+      const before = staleReview(reviewed.until, owner, acting().owner, stop);
+      if (before) return refused(before);
       const read = await answered(() => venue().spotOrders(owner));
+      const after = staleReview(reviewed.until, owner, acting().owner, stop);
+      if (after) return refused(after);
       if (!read.ok) return refused(refusedAs(read));
       const old = read.data.orders.filter((one) => one.symbol === market && stands(one));
       if (old.some(tied))

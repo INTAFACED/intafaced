@@ -1,17 +1,31 @@
 /** Keeps the sheet true: it writes the figures of every line and draws its picture whenever a price or the moment moves. React only says which lines there are. */
 import { coverOf, shareCovered } from '../../base/cover.ts';
 import { isWithout } from '../../base/fired.ts';
-import { toPixel, add } from '../../base/dec.ts';
-import { percent } from '../../base/format.ts';
-import { shareOf } from '../../base/made.ts';
+import { toPixel, add, cmp, mul, sub } from '../../base/dec.ts';
+import { money, percent } from '../../base/format.ts';
+import { exactGain, shareOf } from '../../base/made.ts';
 import { away, onAway } from '../../base/windows.ts';
 import type { Asset } from '../../plug/markets.ts';
-import type { Candle, Plug } from '../../plug.ts';
+import type { Candle, Dec, Plug } from '../../plug.ts';
+import { inCents } from '../../base/total.ts';
 import { ahead, C, hair, kept, level, past, pen, upright, type Then } from './draw.ts';
-import { brief, dollars, held, pct, placesOf, plain, tone } from './figures.ts';
+import { brief, dollars, fromNumber, held, pct, placesOf, plain, tone } from './figures.ts';
 import { Histories, type Want } from './histories.ts';
 import { dayWord, moveWord, placeOf, rangeOf, REACH, spanOf, stamp, timeWord, type Line } from './moment.ts';
-import { countedOf, figuresOf, ifAll, marksOf, markOf, readNow, type If, type Kind, type Now, type Room, type Row } from './rows.ts';
+import {
+  countedOf,
+  figuresOf,
+  ifAll,
+  marksOf,
+  markOf,
+  readNow,
+  sumKnown,
+  type If,
+  type Kind,
+  type Now,
+  type Room,
+  type Row,
+} from './rows.ts';
 
 type Cell = readonly [text: string, tone?: string];
 interface Drawn {
@@ -77,6 +91,7 @@ export class Engine {
   private frame = 0;
   private slow = 0;
   private readonly offs: (() => void)[] = [];
+  private readonly headOffs: (() => void)[] = [];
   private headDirty = true;
   private span = '';
   private worthAt = 0;
@@ -113,9 +128,10 @@ export class Engine {
         if (!away()) this.go(true);
       }),
     );
+    const idle = (): boolean => !this.parts && !this.rows.size && !this.also.length && !this.drawn.size;
     let due = false;
     const later = (): void => {
-      if (away()) {
+      if (away() || idle()) {
         this.stale = true;
         return;
       }
@@ -123,6 +139,10 @@ export class Engine {
       due = true;
       setTimeout(() => {
         due = false;
+        if (away() || idle()) {
+          this.stale = true;
+          return;
+        }
         this.go(true);
       }, 160);
     };
@@ -133,7 +153,7 @@ export class Engine {
       plug.orders,
       (plug.seen ?? plug).account,
       ...(plug.trades ? [plug.trades] : []),
-      ...(plug.money ? [plug.money.places, plug.money.moves] : []),
+      ...(plug.money ? [plug.money.places, plug.money.moves, plug.money.gaps] : []),
     ])
       this.offs.push(l.watch(later));
     this.offs.push(
@@ -146,24 +166,16 @@ export class Engine {
         this.go();
       }),
     );
-    const w = plug.worth('3M', 'everything'),
-      w1 = plug.worth('1D', 'everything');
-    this.offs.push(
-      w.watch(() => {
-        this.headDirty = true;
-        this.go();
-      }),
-      w1.watch(() => {
-        this.headDirty = true;
-        this.go();
-      }),
-    );
     // A picture drawn before its letters are there would keep the wrong ones.
     void Promise.all([`500 11px ${lang}`, `460 12px ${lang}`].map((f) => document.fonts.load(f))).then(() => {
       this.all();
       this.go();
     });
     this.slow = window.setInterval(() => {
+      if (away() || idle()) {
+        this.stale = true;
+        return;
+      }
       this.all();
       this.go(true);
     }, 15_000);
@@ -172,6 +184,7 @@ export class Engine {
     cancelAnimationFrame(this.frame);
     clearInterval(this.slow);
     for (const f of this.offs) f();
+    this.detachHead();
     this.eye.disconnect();
     this.past.close();
   }
@@ -220,7 +233,18 @@ export class Engine {
     this.want();
     this.go(true);
   }
+  private detachHead(): void {
+    for (const off of this.headOffs.splice(0)) off();
+  }
   head(parts: HeadParts | null): void {
+    if (!parts) this.detachHead();
+    else if (!this.parts) {
+      const redraw = () => {
+        this.headDirty = true;
+        this.go();
+      };
+      for (const range of ['3M', '1D'] as const) this.headOffs.push(this.plug.worth(range, 'everything').watch(redraw));
+    }
     this.parts = parts;
     this.headDirty = true;
     this.go();
@@ -278,7 +302,7 @@ export class Engine {
     return lo === list.length - 1 ? (markOf(this.now, row) ?? c.c) : c.o + (c.c - c.o) * f;
   }
   worthAtTime(t: number): number | null {
-    for (const range of ['1D', '1M', '3M', ...(this.line.span === 'year' ? (['1Y'] as const) : [])] as const) {
+    for (const range of new Set([rangeOf(this.line.span), '1D', '1M', '3M'] as const)) {
       const w = held(this.plug.worth(range, 'everything').read());
       if (!w?.length || t < w[0]!.t) continue;
       const i = w.findIndex((p) => p.t >= t);
@@ -310,7 +334,9 @@ export class Engine {
         p = n.places.get(where),
         have = n.holdings.get(`USDC|${where}`);
       if (!p || !have) return { cells: none, note: EMPTY };
-      const value = Number(have.value ?? 0),
+      if (p.read === 'unknown' || have.value === null)
+        return { cells: [EMPTY, ['not known', 'dim'], EMPTY, EMPTY, EMPTY, EMPTY], note: EMPTY };
+      const value = toPixel(inCents(have)!),
         open = where === 'trading' && m.is === 'if' && i ? i.trades : 0;
       if (m.is === 'then') {
         const v = this.dollarsAt(where, value, m.t),
@@ -334,7 +360,7 @@ export class Engine {
           EMPTY,
           EMPTY,
           EMPTY,
-          m.is === 'now' ? [dollars(Math.min(value, Number(p.mayLeave)))] : EMPTY,
+          m.is === 'now' && !p.stuck.some((s) => s.why === 'check') ? [dollars(Math.min(value, Number(p.mayLeave)))] : EMPTY,
         ],
         note: EMPTY,
       };
@@ -455,31 +481,27 @@ export class Engine {
       const h = n.coins.get(r.id.slice(5));
       if (!h) return { cells: none, note: EMPTY };
       const { amount, value } = h,
-        many: Cell = [plain(amount, amount >= 1000 ? 0 : amount >= 10 ? 2 : 4)],
+        many: Cell = [money(amount, { places: cmp(amount, '1000') >= 0 ? 0 : cmp(amount, '10') >= 0 ? 2 : 4 })],
         order = marksOf(n, r).sort((a, b) => Math.abs(a.at) - Math.abs(b.at))[0];
       if (m.is === 'then') {
         if (then === null) return { cells: [many, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY], note: EMPTY };
-        const since = mark / then - 1;
+        const since = mark / then - 1,
+          old = mul(amount, fromNumber(then), 'half-up'),
+          by = value === null ? null : sub(value, old);
         return {
-          cells: [
-            many,
-            [dollars(amount * then, 0)],
-            [price(then)],
-            [pct(since), tone(since)],
-            [dollars(value - amount * then, 0, true), tone(since)],
-            EMPTY,
-          ],
+          cells: [many, [dollars(old, 0)], [price(then)], [pct(since), tone(since)], [dollars(by, 0, true), tone(by)], EMPTY],
           note: EMPTY,
         };
       }
-      if (m.is === 'if')
+      if (m.is === 'if') {
+        const by = value === null ? null : mul(value, m.move.toFixed(12), 'half-up');
         return {
           cells: [
             many,
-            [dollars(value * (1 + m.move), 0)],
+            [dollars(sumKnown(value, by), 0)],
             [price(mark * (1 + m.move))],
             [pct(m.move, 1), tone(m.move)],
-            [dollars(value * m.move, 0, true), tone(m.move)],
+            [dollars(by, 0, true), tone(by)],
             EMPTY,
           ],
           note:
@@ -487,15 +509,16 @@ export class Engine {
               ? [`${order.kind === 'buy' ? 'Buys' : 'Sells'} at ${price(order.price)}`, 'ink']
               : EMPTY,
         };
+      }
       const gain = h.day;
       return {
         cells: [
           many,
-          [dollars(value)],
+          [dollars(h.cents)],
           [price(mark)],
           [day === null ? '' : pct(day), tone(day)],
           [gain === null ? '' : dollars(gain, 2, true), tone(gain)],
-          [n.all ? pct(value / n.all, 1, false) : '', 'soft'],
+          [n.all && value !== null ? pct(toPixel(value) / n.all, 1, false) : '', 'soft'],
         ],
         note: order ? [`${order.kind === 'buy' ? 'Buy' : 'Sell'} ${pct(Math.abs(order.at), 1, false)}`] : EMPTY,
       };
@@ -750,7 +773,9 @@ export class Engine {
     return a.v + ((b.v - a.v) * (t - a.t)) / (b.t - a.t || 1);
   }
   private dollarsLine(where: string, t: Then): { t: number; v: number }[] {
-    const value = Number(this.now.holdings.get(`USDC|${where}`)?.value ?? 0);
+    const amount = this.now.holdings.get(`USDC|${where}`)?.value;
+    if (amount == null) return [];
+    const value = toPixel(amount);
     if (where === 'trading')
       return [...this.own('trading', t.from).filter((p) => p.t >= t.from && p.t < t.to && p.v > 0), { t: t.to, v: value }];
     const steps = this.flows(where, t.from);
@@ -884,7 +909,7 @@ export class Engine {
       );
     } else {
       const c = held(this.plug.change('1D', 'everything').read()),
-        by = c ? toPixel(add(c.trading, c.coins, c.funding, c.fees)) : null,
+        by = c ? toPixel(exactGain(c)) : null,
         share = c ? shareOf(c) : null;
       put(p.when, 'Everything you have');
       put(p.total, dollars(n.all));
@@ -920,31 +945,28 @@ export class Engine {
   private splitOwn(i: If | null): readonly (readonly Cell[])[] {
     const n = this.now,
       m = this.line.moment;
-    let trading = 0,
-      coins = 0,
-      dollar = 0,
-      day = 0,
-      known = true;
+    let trading: Dec | null = '0',
+      coins: Dec | null = '0',
+      dollar: Dec | null = '0',
+      day: Dec | null = '0';
     for (const h of n.holdings.values())
       if (h.asset === 'USDC') {
-        if (h.where === 'trading') trading += Number(h.value ?? 0);
-        else dollar += Number(h.value ?? 0);
+        if (h.where === 'trading') trading = sumKnown(trading, inCents(h));
+        else dollar = sumKnown(dollar, inCents(h));
       }
     for (const h of n.coins.values()) {
-      day += h.day ?? 0;
+      day = sumKnown(day, h.day);
       if (m.is === 'then') {
         const d = this.rows.get(`coin:${h.asset}`),
           at = d ? this.priceAt(d.row, m.t) : null;
-        if (at === null) known = false;
-        else coins += h.amount * at;
-      } else coins += m.is === 'if' ? h.value * (1 + m.move) : h.value;
+        coins = sumKnown(coins, at === null ? null : mul(h.amount, fromNumber(at), 'half-up'));
+      } else coins = sumKnown(coins, m.is === 'if' && h.value !== null ? mul(h.value, add('1', m.move.toFixed(12)), 'half-up') : h.cents);
     }
-    // The same split the figure above them is made of, so the parts add up to it.
     const today = held(this.plug.change('1D', 'everything').read());
-    if (today) day = Number(today.coins);
+    if (today) day = today.coins;
     const open = today
-        ? toPixel(add(today.trading, today.funding, today.fees))
-        : [...n.positions.values()].reduce((x, p) => x + Number(p.day ?? 0), 0),
+        ? add(today.trading, today.funding, today.fees)
+        : [...n.positions.values()].reduce<Dec | null>((x, p) => sumKnown(x, p.day), '0'),
       whole = m.is === 'now' ? 2 : 0;
     if (m.is === 'then') {
       const since = [...this.rows.values()]
@@ -957,7 +979,7 @@ export class Engine {
         a = since[0],
         b = since.at(-1);
       return [
-        [['Today’s coins, then'], [known ? dollars(coins, 0) : ''], EMPTY],
+        [['Today’s coins, then'], [dollars(coins, 0)], EMPTY],
         a && b && a !== b ? [['Best since'], [a.s], [pct(a.v, 1), tone(a.v)]] : [EMPTY, EMPTY, EMPTY],
         a && b && a !== b ? [['Worst since'], [b.s], [pct(b.v, 1), tone(b.v)]] : [EMPTY, EMPTY, EMPTY],
       ];
@@ -965,18 +987,22 @@ export class Engine {
     if (m.is === 'if' && i)
       return [
         [['Coins'], [dollars(coins, 0)], [dollars(i.change - i.trades, 0, true), tone(i.change - i.trades)]],
-        [['Trading account'], [dollars(trading + i.trades, 0)], [dollars(i.trades, 0, true), tone(i.trades)]],
+        [
+          ['Trading account'],
+          [dollars(trading === null ? null : toPixel(trading) + i.trades, 0)],
+          [dollars(i.trades, 0, true), tone(i.trades)],
+        ],
         [['Wallet, spending'], [dollars(dollar, 0)], EMPTY],
       ];
-    if (!coins && !open && !(trading && dollar))
+    if (coins === '0' && open === '0' && (trading === '0' || dollar === '0'))
       return [
         [EMPTY, EMPTY, EMPTY],
         [EMPTY, EMPTY, EMPTY],
         [EMPTY, EMPTY, EMPTY],
       ];
     return [
-      [['Coins'], [dollars(coins, whole)], [day ? dollars(day, 2, true) : '', tone(day)]],
-      [['Trading account'], [dollars(trading, whole)], [open ? dollars(open, 2, true) : '', tone(open)]],
+      [['Coins'], [dollars(coins, whole)], [day === null ? '' : dollars(day, 2, true), tone(day)]],
+      [['Trading account'], [dollars(trading, whole)], [open === null ? '' : dollars(open, 2, true), tone(open)]],
       [['Wallet, spending'], [dollars(dollar, whole)], EMPTY],
     ];
   }
@@ -1128,7 +1154,7 @@ export class Engine {
     }
     // Both halves say what they are, right where they begin.
     const c = held(this.plug.change(rangeOf(this.line.span), 'everything').read()),
-      by = c ? toPixel(add(c.trading, c.coins, c.funding, c.fees)) : null;
+      by = c ? toPixel(exactGain(c)) : null;
     if (drawn && seen.length > 2 && by !== null) {
       const s = `${spanOf(this.line.span).says}  `,
         w = g.measureText(s).width,

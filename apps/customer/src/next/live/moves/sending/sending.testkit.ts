@@ -110,6 +110,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     onSubmit: null as null | (() => void),
     keeps: true,
     node: true,
+    /** Nobody reads the wallet on that network: it doesn't answer, or it says itself that it is on another one. */
+    away: null as null | 'silent' | 'switched',
     door: `0x${'22'.repeat(20)}`,
     reverts: false,
     /** The exchange shows a payment at once. */
@@ -504,7 +506,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
         return state.connected ? ok({ live: true }) : says('protocol.venue_connection_none', 'connect first');
       },
       confirm,
-      node: () => (state.node ? node : null),
+      node: () => (state.node && !state.away ? node : null),
+      elsewhere: () => state.away === 'switched',
       pay,
       hides,
       purses: async () => purses(),

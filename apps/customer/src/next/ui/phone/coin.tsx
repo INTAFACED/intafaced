@@ -1,24 +1,26 @@
 import { groupReasons, halfOf } from '../columns/half.ts';
 /** A coin, a share or a metal on the phone: its price, its chart with what is yours on it, your trade between its stop and its target, and what you can do under the thumb. */
-import { coverOf, shareCovered } from '../../base/cover.ts';
+import { several, shareCovered } from '../../base/cover.ts';
+import { currentStop, positionsWithExits } from '../../base/held.ts';
 import { cmp, neg, toPixel } from '../../base/dec.ts';
 import { useEffect, useMemo, useState, type JSX } from 'react';
 import { atExit } from '../../base/exits.ts';
 import { short } from '../../base/format.ts';
-import { usePart } from '../../base/use-live.ts';
+import { useLive, usePart } from '../../base/use-live.ts';
 import type { Draft, Exit, Live, Owned } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Mark, Span } from '../columns/chart.tsx';
 import { inWallet } from '../columns/can.ts';
 import { Moves, Yours, useMarks } from '../columns/coin.tsx';
 import { Face, Moved, Price, Sign, cash, pct, plain, priced, tone, useAsset, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
-import { isLeft, leave, mayLeave, useLeft } from '../columns/left.ts';
+import { leave, mayLeave, useLeft } from '../columns/left.ts';
 import { Why } from '../columns/state.tsx';
-import { known, type Page, leadsTo } from '../columns/trail.ts';
+import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
 import { Lens, Track } from '../glass/parts.tsx';
 import { PhoneCandles } from './candles.tsx';
 import { Finger } from './finger.tsx';
 import { useOpens, type Any } from './opens.ts';
+import { contractOf } from '../columns/contract.ts';
 import { apart, placeOf } from './place.ts';
 import { RollPrice } from './roll.tsx';
 import { There, ThereActs, ThereSays, makeSpot, useSpot, type Spot } from './there.tsx';
@@ -31,15 +33,6 @@ const SPANS: readonly (readonly [Span, string])[] = [
 ];
 /** A long phone gives its chart more. */
 const HIGH = Math.round(Math.max(220, Math.min(300, innerHeight * 0.29)));
-const GROUP: Record<string, string> = {
-  crypto: 'coin',
-  stock: 'share',
-  index: 'index',
-  metal: 'metal',
-  commodity: 'raw material',
-  currency: 'currency',
-};
-
 const NONE: Live<readonly Owned[]> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 const NO_BOARD: Live<import('../../plug/markets.ts').Board> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 const coinOf = (x: Owned | undefined): string | null => (x ? `${x.market}|${x.stop?.trigger ?? ''}|${x.stopsRead}` : null);
@@ -118,7 +111,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         [
           stop ? 'Move stop' : 'Set stop',
           { k: 'exit', id: a.id, market, what: 'stop' },
-          /* bright only when it is certain that there is none */ stop || guards === 'unknown' || guards === 'fired' ? '' : 'main',
+          /* bright only when it is certain that there is none */ stop || guards !== 'known' ? '' : 'main',
         ],
         // how much is said already: straight to the review, as from a row on Home and from what is typed
         ...(half ? [['Close half', sure(half.draft), 'half-size'] as [string, Page, string]] : []),
@@ -132,7 +125,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
           [
             `${held ? 'Move' : 'Set'} ${market ? `stop of your ${a.symbol}` : 'stop'}`,
             { k: 'exit', id: a.id, market: owned, what: 'stop' },
-            held || read === 'unknown' || market ? '' : 'main',
+            held || read !== 'known' || market ? '' : 'main',
           ],
           [market ? `Target of your ${a.symbol}` : 'Target', { k: 'exit', id: a.id, market: owned, what: 'target' }],
         ]
@@ -169,7 +162,8 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
           <span className="c-name">
             <b>{a.name ?? a.symbol}</b>
             <small>
-              {a.symbol}, {GROUP[a.group] ?? ''} {apart(plug, a)}
+              {a.symbol}
+              {contractOf(a, m?.kind, apart(plug, a))}
             </small>
           </span>
         </div>
@@ -291,20 +285,11 @@ function Picture({ a, market, span, spot }: { a: Asset; market: string | null; s
   );
 }
 /** What may go wrong with his trade here, in words, and the one press that makes it smaller. Nothing is sent before its review. */
-const ELSEWHERE = new Set(['no stop', 'stop fired', 'stop', 'one way', 'slip', 'away']);
 function Risk({ a, at, primary }: { a: Asset; at: number; primary: string | undefined }): JSX.Element | null {
   useLeft();
   const plug = usePlug(),
     open = useOpens(),
-    all = (useKnown(plug.dangers) ?? []).filter(
-      (d) =>
-        !isLeft(d) &&
-        d.market &&
-        a.markets.includes(d.market) &&
-        !d.draft &&
-        // that it has no stop says the trade itself, unless a stop stands there for a part of it
-        (!ELSEWHERE.has(d.kind) || (d.kind === 'no stop' && !!d.fix && leadsTo(plug, d.market, d.fix).covers)),
-    );
+    all = coinRisks(a.markets, useKnown(plug.positions), useKnown(plug.dangers) ?? []);
   if (!all.length) return null;
   return (
     <>
@@ -374,24 +359,36 @@ function Between({ id }: { id: string }): JSX.Element {
   );
   return <i className="day">{at === null ? null : <b style={{ left: `${at}%` }} />}</i>;
 }
-function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any): void }): JSX.Element | null {
+export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any): void }): JSX.Element | null {
   const plug = usePlug(),
-    p = (useKnown(plug.positions) ?? []).find((x) => x.market === market);
+    m = useMarket(market),
+    p = positionsWithExits(useLive(plug.positions))?.find((x) => x.market === market);
   if (!p) return null;
-  const c = coverOf(p),
+  const c = currentStop(p),
     part = c.is === 'part' ? shareCovered(c, p.size) : null;
   const end = (what: 'stop' | 'target', name: string, e: Exit | null): JSX.Element => (
     <button type="button" onClick={() => go({ k: 'exit', id: a.id, market, what })}>
-      {e ? (
+      {what === 'stop' && c.is === 'late' ? (
+        <b className="warn">Stop after liquidation</b>
+      ) : what === 'stop' && c.is === 'fired' ? (
+        <b className="warn">Stop fired</b>
+      ) : p.guardsRead !== 'known' ? (
+        p.guardsRead === 'old' && e ? (
+          `${name} ${priced(m, e.trigger)}, not checked`
+        ) : (
+          `${name} not read`
+        )
+      ) : e ? (
         <>
-          {name} <b className={tone(atExit(e))}>{cash(atExit(e), true)}</b>
-          {e.ahead ? ' from now' : ''}
+          {name}{' '}
+          {several(p, what) ? (
+            `first at ${priced(m, e.trigger)}`
+          ) : (
+            <b className={tone(atExit(e))}>{atExit(e) === null ? priced(m, e.trigger) : cash(atExit(e), true)}</b>
+          )}
+          {e.ahead && !several(p, what) ? ' from now' : ''}
           {part && what === 'stop' ? <b className="warn">, for {part} of it</b> : null}
         </>
-      ) : p.guardsRead === 'unknown' ? (
-        `${name} not read`
-      ) : what === 'stop' && p.fired ? (
-        <b className="warn">Stop fired</b>
       ) : (
         `Set a ${what}`
       )}
@@ -399,7 +396,7 @@ function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any): void
     </button>
   );
   return (
-    <div className={p.guardsRead === 'unknown' ? 'own-trade unread' : 'own-trade'}>
+    <div className={p.guardsRead !== 'known' ? 'own-trade unread' : 'own-trade'}>
       <div>
         <b>
           <span className={p.side}>{p.side === 'long' ? 'Long' : 'Short'}</span> {p.leverage}× {placeOf(plug, a, market)}
