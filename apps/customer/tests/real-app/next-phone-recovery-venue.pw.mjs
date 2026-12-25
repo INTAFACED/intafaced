@@ -19,7 +19,7 @@ const wait = { timeout: 30_000 };
 test('one phone long survives a lost reply, a reconnect and a second tab, then both exits follow the remaining size', async ({
   page,
   context,
-}) => {
+}, testInfo) => {
   test.setTimeout(480_000);
   page.setDefaultTimeout(30_000);
   const { privateKey, owner } = await wallet('BTC-PERP');
@@ -99,6 +99,14 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     await field.blur();
     await expect(field).toHaveValue(value, wait);
   };
+  await page.goto('/login');
+  await page.waitForSelector('.ph .scene', { timeout: 15_000 });
+  await page.waitForTimeout(800);
+  const signInStalled = await page.evaluate(() => !!document.querySelector('.page[data-stalled]'));
+  const signInPath = testInfo.outputPath('signin-over-home.png');
+  await page.screenshot({ path: signInPath, animations: 'disabled' });
+  await testInfo.attach('signin-over-home', { path: signInPath, contentType: 'image/png' });
+  console.log('OPERATOR_PIC_SIGNIN=' + JSON.stringify({ stalled: signInStalled }));
   await signIn(page, run.read().listed, '/verification');
   await coin(page);
   await button(bitcoin(page), 'Long').tap();
@@ -207,6 +215,14 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     if (what === 'target') await button(panel, 'More').tap();
     await button(panel, what === 'stop' ? 'Move stop' : 'Target').tap();
     await fill(page, what === 'stop' ? /^Sell if the mark price falls to/ : /^Sell when the mark price reaches/, price);
+    if (what === 'stop') {
+      await page.waitForTimeout(600);
+      const stopStalled = await page.evaluate(() => !!document.querySelector('.page[data-stalled]'));
+      const stopPath = testInfo.outputPath('stop-sheet.png');
+      await page.screenshot({ path: stopPath, animations: 'disabled' });
+      await testInfo.attach('stop-sheet', { path: stopPath, contentType: 'image/png' });
+      console.log('OPERATOR_PIC_STOP=' + JSON.stringify({ stalled: stopStalled }));
+    }
     await review(
       page
         .getByRole('dialog')
