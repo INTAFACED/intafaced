@@ -5,8 +5,7 @@ import { setDisplayLocale } from '@intafaced/i18n/display';
 import { canonicalUiLocale } from './locale';
 import { setShownZone, validTimeZone } from './time';
 
-export const ALERT_SOUND_NAMES = ['chime', 'bell', 'rise', 'low', 'off'] as const;
-export type AlertSound = (typeof ALERT_SOUND_NAMES)[number];
+const ALERT_SOUND_NAMES = ['chime', 'bell', 'rise', 'low', 'off'] as const;
 
 const fields = z.object({
   theme: z.enum(['dark', 'light', 'system']).default('dark'),
@@ -68,29 +67,6 @@ try {
 setDisplayLocale(snapshot.language);
 setShownZone(snapshot.timeZone);
 const listeners = new Set<() => void>();
-let editSeq = 0;
-const edited = new Map<keyof Preferences, number>();
-export function preferenceEditSeq(field: keyof Preferences): number {
-  return edited.get(field) ?? 0;
-}
-export function clearPreferenceEdit(field: keyof Preferences, seq: number): void {
-  if (edited.get(field) === seq) edited.delete(field);
-}
-export function clearAllPreferenceEdits(): void {
-  edited.clear();
-}
-let preferenceObservation = 0;
-export function currentPreferenceObservation() {
-  return preferenceObservation;
-}
-export function usePreferenceObservation() {
-  return useSyncExternalStore((notify) => {
-    listeners.add(notify);
-    return () => {
-      listeners.delete(notify);
-    };
-  }, currentPreferenceObservation);
-}
 function notifyChanges() {
   for (const notify of [...listeners]) notify();
 }
@@ -107,7 +83,6 @@ if (typeof window !== 'undefined') {
     } catch {
       return;
     }
-    preferenceObservation++;
     if (JSON.stringify(next) === JSON.stringify(snapshot)) {
       notifyChanges();
       return;
@@ -118,43 +93,9 @@ if (typeof window !== 'undefined') {
     notifyChanges();
   });
 }
-const PREFERENCE_FIELDS: readonly (keyof Preferences)[] = [
-  'theme',
-  'language',
-  'hideBalances',
-  'accessibleColours',
-  'soundLoading',
-  'soundTrading',
-  'alertSound',
-  'deskKeys',
-  'displayCurrency',
-  'phoneChart',
-  'upColor',
-  'timeZone',
-  'timeZoneChosen',
-  'dailyStart',
-  'dailyZone',
-  'showOrders',
-  'showFills',
-  'confirmSend',
-  'confirmCancel',
-  'resetSizeOnSubmit',
-  'quickSizes',
-  'favoritesView',
-  'activeProfile',
-];
 export type PreferencePersistence = 'device' | 'visit';
-export function savePreferences(patch: Partial<Preferences>, options?: { remote?: boolean }): PreferencePersistence {
-  const before = snapshot;
+export function savePreferences(patch: Partial<Preferences>, _options?: { remote?: boolean }): PreferencePersistence {
   snapshot = schema.parse({ ...snapshot, ...patch, ...(patch.timeZone !== undefined ? { timeZoneChosen: true } : {}) });
-  if (!options?.remote) {
-    for (const field of PREFERENCE_FIELDS) {
-      if (patch[field] !== undefined && snapshot[field] !== before[field]) {
-        editSeq += 1;
-        edited.set(field, editSeq);
-      }
-    }
-  }
   setDisplayLocale(snapshot.language);
   setShownZone(snapshot.timeZone);
   let persistence: PreferencePersistence = 'visit';
@@ -180,32 +121,4 @@ export function usePreferences() {
 }
 export function currentPreferences() {
   return snapshot;
-}
-
-const SCHEME_KEY = 'intafaced.look.scheme';
-
-function remembered<T extends string>(search: string, param: string, key: string, values: readonly T[], off: string): T | null {
-  const asked = new URLSearchParams(search).get(param);
-  try {
-    if (asked !== null && (values as readonly string[]).includes(asked)) {
-      localStorage.setItem(key, asked);
-      return asked as T;
-    }
-    if (asked === off) {
-      localStorage.removeItem(key);
-      return null;
-    }
-    const kept = localStorage.getItem(key);
-    return kept !== null && (values as readonly string[]).includes(kept) ? (kept as T) : null;
-  } catch {
-    return asked !== null && (values as readonly string[]).includes(asked) ? (asked as T) : null;
-  }
-}
-
-function resolvePreviewScheme(search: string = typeof location === 'undefined' ? '' : location.search): 'light' | 'dark' {
-  return remembered(search, 'scheme', SCHEME_KEY, ['light'] as const, 'dark') ?? 'dark';
-}
-
-export function useResolvedTheme(_theme: Preferences['theme']): 'light' | 'dark' {
-  return resolvePreviewScheme();
 }
