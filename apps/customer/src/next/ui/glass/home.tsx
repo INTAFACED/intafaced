@@ -9,6 +9,7 @@ import { memo, useMemo, useState, useRef, type CSSProperties, type JSX, type Rea
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { useUnsure } from '../../base/prices.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
+import { useLastTrades } from '../columns/last-trades.ts';
 import { countedIn } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
@@ -140,7 +141,9 @@ function GlassBody({
   const [own, { h: room }] = useSize<HTMLDivElement>();
   const scenario = useScenario();
   const holdingsTitle = reading?.borrowed ? 'Account holdings' : 'What you own';
-  const expected = useExpected(),
+  const lastTrades = useLastTrades(),
+    last = reading ? null : lastTrades,
+    expected = useExpected() || last !== null,
     unsure = useUnsure(plug);
   const has = known(seenOf(plug).holdings.read()),
     holdings = has && countedIn(has),
@@ -256,8 +259,16 @@ function GlassBody({
       <div className="mid">
         {expected && !visits ? (
           <Pane className="trades" label="Open trades">
-            <Title>Open trades</Title>
-            <p className="words">Reading your trades…</p>
+            <Title more={last ? <span className="dim">{last.from}</span> : null}>Open trades</Title>
+            {last ? (
+              <div className="list">
+                {last.all.map((p) => (
+                  <LastTrade key={p.market} p={p} />
+                ))}
+              </div>
+            ) : (
+              <p className="words">Reading your trades…</p>
+            )}
             <Holds name="trades" waits />
           </Pane>
         ) : null}
@@ -744,6 +755,29 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
     </Item>
   );
 });
+/** One of the last visit (`useLastTrades`). It opens its coin and does nothing else. */
+function LastTrade({ p }: { p: Position }): JSX.Element {
+  const plug = usePlug(),
+    b = baseOf(plug, p.market);
+  return (
+    <Item to={coinOf(plug, p.market)} className="trade">
+      <Face of={b} share={share(plug, p.market)} />
+      <span className="name">
+        <b>{b}</b>
+        <small>
+          <span className={p.side}>{p.side === 'long' ? 'Long' : 'Short'}</span> {p.leverage}×, {cash(p.value).split('.')[0]}
+        </small>
+      </span>
+      <span className="track" />
+      <span className="two">
+        <b>
+          <span className={tone(p.profit)}>{cash(p.profit, true)}</span>
+        </b>
+        <small>{p.share ? <span className={tone(p.share, 3)}>{pct(p.share, 1)}</span> : ''}</small>
+      </span>
+    </Item>
+  );
+}
 /** The same trade as it would stand after what is typed at the top. Nothing of it was sent. */
 function Then({ id, t, was, lever }: { id: MarketId; t: TradeThen; was: Dec | null; lever: string }): JSX.Element {
   const plug = usePlug(),

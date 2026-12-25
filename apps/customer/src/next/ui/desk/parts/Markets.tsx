@@ -23,6 +23,7 @@ import {
   Tool,
   units,
   useFeed,
+  useLast,
   useMarket,
   useOnline,
   usePlug,
@@ -113,7 +114,9 @@ export function Wallet() {
   const { popup } = useShell(),
     p = usePlug(),
     online = useOnline(),
-    a = useFeed(p.account),
+    now = useFeed(p.account),
+    last = useLast(now, p.seen?.account),
+    a: typeof now = last ? { is: 'known', value: last.value, at: 0 } : now,
     v = val(a),
     lies = v && inTrading(v),
     // with coins beside the dollars, the dollars alone would tell a coin that was bought as a loss
@@ -147,7 +150,16 @@ export function Wallet() {
             <>
               <strong>{lies!.all === null ? '…' : <Cash of={lies!.all} />}</strong>
               <small>
-                {made !== null ? <b className={tone(made)}>{cash(made, true)}</b> : day.is === 'unknown' ? <State of={day} /> : '…'} · 24h
+                {last ? (
+                  last.from
+                ) : made !== null ? (
+                  <b className={tone(made)}>{cash(made, true)}</b>
+                ) : day.is === 'unknown' ? (
+                  <State of={day} />
+                ) : (
+                  '…'
+                )}{' '}
+                · 24h
                 {!flat && history.is === 'old' && <State of={history} />}
               </small>
               {visitor && p.look && p.mode !== 'watching' ? (
@@ -305,7 +317,7 @@ const WatchRow = memo(function WatchRow({
       {q ? (
         <>
           <span>{price(q.mark, m)}</span>
-          <span className={s.is === 'old' ? 'past' : tone(change.value, 'percent')}>{pct(change.value)}</span>
+          <span className={s.is === 'old' ? 'past' : tone(change.value, 'percent')}>{change.reading ? '…' : pct(change.value)}</span>
         </>
       ) : (
         <State of={s} />

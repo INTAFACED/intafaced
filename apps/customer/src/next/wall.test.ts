@@ -625,6 +625,19 @@ function floatMoneyMath(src: string): string[] {
   return found.sort();
 }
 
+/** A fee can be less than a cent and can be in a coin. Use its asset or the explicit booked or estimated cost. */
+function feeAsCash(src: string): string[] {
+  const found: string[] = [];
+  for (const { rel, program, lineAt } of parsedNext(src)) {
+    if (!rel.startsWith('ui/')) continue;
+    walkAst(program, (one) => {
+      if (one.type === 'CallExpression' && identName(one.callee) === 'cash' && memberProp(one.arguments?.[0])?.prop === 'fee')
+        found.push(`${rel}:${lineAt(one.start ?? 0)}`);
+    });
+  }
+  return found.sort();
+}
+
 /** TRUTH WINS PR #4: Desk Activity tab in `ui/desk/parts/History.tsx` must render net `effect` (`e.effect ?? e.amount`), never raw `e.amount`. */
 function grossEventAmountInDeskActivity(src: string): string[] {
   const found: string[] = [];
@@ -918,6 +931,13 @@ describe('the law enforcement fortress AST walls (project-state#5644)', () => {
       'base/made.ts': `export const s = (v: string) => Number(v);\n`,
     });
     expect(floatMoneyMath(fault)).toEqual(['base/made.ts:1', 'ui/glass/stage-told.ts:1']);
+  });
+
+  // Catches: a 0.001 fee printed as $0.00 on the route or receipt, or a coin fee labelled in dollars.
+  it('keeps raw fees out of the ordinary cash formatter', () => {
+    expect(feeAsCash(SRC)).toEqual([]);
+    const fault = plant({ 'ui/phone/route.tsx': 'const fee = (way: Way) => cash(way.fee);' });
+    expect(feeAsCash(fault)).toEqual(['ui/phone/route.tsx:1']);
   });
 
   // Catches: TRUTH WINS PR #4 Desk Activity tab displaying gross pre-fee `e.amount` instead of net `e.effect ?? e.amount` (#18264).

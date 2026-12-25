@@ -6,7 +6,7 @@ import type { Line, Statement, Sums, Year } from '../../plug/money.ts';
 import { Face, Sign, cash, day, hour, inCoin, many, pct, plain, tone, useKnown, useOpen, usePlug, useSize, when } from '../columns/kit.tsx';
 import { listed } from '../columns/cents.ts';
 import { everywhere, numberWords } from '../columns/locale.ts';
-import { paysNetwork } from '../columns/outcome.ts';
+import { paysNetwork, sumIn } from '../columns/outcome.ts';
 import { Why } from '../columns/state.tsx';
 import { secs } from './money-form.tsx';
 import { Lens, Title } from './parts.tsx';
@@ -64,6 +64,9 @@ export function Lately(): JSX.Element {
     all = a?.lines ?? [],
     cols = Math.min(w > 1500 ? 3 : w > 660 ? 2 : 1, Math.max(1, Math.ceil(all.length / fit))),
     // the newest, and one line for what came before them: the sums above are of all of it
+    /** With a list missing, no line proves nothing: money may have moved that nobody could read. */ silent = a?.gaps?.some((x) =>
+      x.includes('couldn’t be read'),
+    ),
     ever = a?.sums?.lines ?? all.length,
     lines = all.slice(0, ever > cols * fit ? cols * fit - 1 : cols * fit),
     before = ever - lines.length,
@@ -111,7 +114,11 @@ export function Lately(): JSX.Element {
           <Why
             what="What moved"
             of={[plug.money?.activity({ what: 'money' })]}
-            none="No money has moved yet. What comes in, goes out or changes place stands here."
+            none={
+              silent
+                ? 'What moved can’t be read right now.'
+                : 'No money has moved yet. What comes in, goes out or changes place stands here.'
+            }
           />
         )}
       </div>
@@ -362,7 +369,7 @@ export function Costs(): JSX.Element {
                     {twice(x) && x.network ? <small>on {x.network}</small> : null}
                   </span>
                   <span className="n" data-open>
-                    {x.fee === null ? 'not known' : !isZero(x.fee) ? cash(x.fee) : paysNetwork(x) ? 'network’s' : 'free'}
+                    {x.fee === null ? 'not known' : !isZero(x.fee) ? sumIn(x.asset, x.fee) : paysNetwork(x) ? 'network’s' : 'free'}
                   </span>
                   <span className="n">{x.takes === null ? '–' : secs(x.takes)}</span>
                 </div>

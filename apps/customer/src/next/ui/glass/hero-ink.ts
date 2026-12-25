@@ -382,12 +382,19 @@ export function drawRight(p: Pen, r: Right, s: Scale): void {
     g.fillText(word, X(m), h - 8);
   }
   if (s.far < 1.5) {
+    // No dollar labels on a flat line. Both sentences can use that space, and the last line must clear the ticks.
+    const width = r.edge - x0 - 2,
+      above = wrapped(g, 'Dollars stand still, whatever prices do.', width),
+      below = wrapped(g, 'Buy a coin to see how price moves affect you.', width),
+      leading = bottom - mid < 30 ? 12 : 15,
+      first = Math.max(TOP, mid - 12 - (above.length - 1) * leading),
+      next = Math.min(mid + 22, bottom - 4 - (below.length - 1) * leading);
     g.fillStyle = tint('t3', 0.26);
     g.fillRect(x0, mid, x1 - x0, hair);
     g.textAlign = 'left';
     g.fillStyle = tint('t3', 0.58);
-    g.fillText('Dollars stand still, whatever prices do.', x0, mid - 12);
-    wrapped(g, 'Buy a coin to see how price moves affect you.', x1 - x0).forEach((line, i) => g.fillText(line, x0, mid + 22 + i * 15));
+    above.forEach((line, i) => g.fillText(line, x0, first + i * leading));
+    below.forEach((line, i) => g.fillText(line, x0, next + i * leading));
     return;
   }
   g.font = '480 10.5px Glass, sans-serif';

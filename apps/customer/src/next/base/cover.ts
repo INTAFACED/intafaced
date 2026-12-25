@@ -3,7 +3,7 @@
  * stop" alone sounds like all of it, and somebody walks away from a trade of which most can go.
  */
 import type { Dec, Draft, Exit, Position } from '../plug.ts';
-import { cmp, div, isDec, mul, round, sub } from './dec.ts';
+import { cmp, div, isDec, mul, plain, round, sub } from './dec.ts';
 
 type Of = Pick<Position, 'size' | 'stop' | 'fired' | 'guardsRead' | 'guards'>;
 export type Cover =
@@ -18,6 +18,11 @@ export type Cover =
   /** Nobody may say that it has none. */
   | { readonly is: 'unread' };
 
+/** Count distinct armed prices. Two orders at 123 and 123.0 stand at one price. */
+export function several(p: Pick<Position, 'guards'> | null | undefined, kind: 'stop' | 'target' = 'stop'): number {
+  const prices = new Set(p?.guards?.filter((g) => g.kind === kind && g.state === 'armed').map((g) => plain(g.trigger)));
+  return prices.size > 1 ? prices.size : 0;
+}
 /** What an exit leaves open of a trade: nothing, unless it closes only a part of it. */
 export const bareOf = ({ covers, bare }: Pick<Exit, 'covers' | 'bare'>, size: Dec): Dec =>
   covers === undefined || cmp(covers, '1') >= 0 ? '0' : (bare ?? sub(size, round(mul(covers, size, 'half-up'), 8, 'half-up')));

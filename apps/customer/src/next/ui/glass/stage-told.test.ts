@@ -77,6 +77,9 @@ it('says that a figure is missing instead of counting it as nothing', () => {
   expect(title(dark, 'what if btc drops 20%')).toBe('What that does to your BTC can’t be counted right now');
   expect(title(dark, 'is btc up today')).toBe('How Bitcoin moved in 24 hours isn’t known now');
   expect(title(dark, 'how much money do i have')).toBe('You have $100.00 in trading. The rest isn’t known now');
+  // Catches: a partial account carrying a fallback equity that looks like an ordinary read of the trading balance.
+  const missing = live(partial<Account>({ equity: '100', unread: ['equity'] }));
+  expect(title({ ...dark, account: missing }, 'how much money do i have')).toBe('What lies in trading isn’t known now');
 });
 it('tells the same figures when they are known', () => {
   const lit = plugWith('5000', { change24h: '0.0123' });

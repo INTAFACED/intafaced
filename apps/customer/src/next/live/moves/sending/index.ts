@@ -1,7 +1,7 @@
 /** Moving money between trading and the wallet, and to somebody, joined to today's services: the same doors, checks and signatures. */
 import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
 import { INDEXER_EXPLORER_ADDRESS_SUMMARY } from '@intafaced/contracts/indexer-procedures';
-import { has, type Answer, derive, live, LOADING, perKey } from '../../store';
+import { has, type Answer, derive, type Get, live, LOADING, perKey } from '../../store';
 import { compare, dec, sub, ZERO } from '../../../../data/decimal';
 import { confirmWithStepUp } from '../../../../features/account/plain';
 import { readWallet } from '../../../../features/money/screen/where-it-sits';
@@ -21,10 +21,10 @@ import { reloadAllVenueReads } from '../../../../features/trade/venue/venue-read
 import type { Live } from '../../../plug';
 import * as account from '../../account';
 import { quotes } from '../../market';
-import { places } from '../../money';
+import { flying, places } from '../../money';
 import { listed } from '../../money/lists';
 import { names } from '../../money/named';
-import { peopleOf } from '../../money/moves';
+import { isFlying, peopleOf } from '../../money/moves';
 import { isDollar } from '../../money/past';
 import { askTill, depositRoute, spending, till, wallet, walletReads, type WalletChainState } from '../../money/reads';
 import { refusedAs, type Refusal } from '../../orders/words';
@@ -41,6 +41,12 @@ import { keeperOf, type InFacts, type OutFacts, type TillFacts } from './ways';
 const READING: Why = { why: 'Still being read. One moment.' };
 const why = (one: Answer<unknown>): Why => ('why' in one ? { why: one.why } : READING);
 const hides = (chainId: number): boolean => walletHides(walletNow.read().connected?.info.rdns, chainId);
+/** Whether the wallet that is open here says itself that it is on another network than that one. */
+const isElsewhere = (get: Get, address: string | null, chainId: number): boolean => {
+  const now = get(walletNow);
+  return !!now.connected && now.address?.toLowerCase() === address?.toLowerCase() && now.chainId !== null && now.chainId !== chainId;
+};
+const AWAY = 'Your wallet can’t be read right now.';
 const UNKEPT: Why = { why: 'This browser can’t show what it sent before, so nothing can leave from here.' };
 
 const outNow = derive((get): OutFacts | Why => {
@@ -64,9 +70,15 @@ const inNow = derive((get): InFacts | Why => {
   const [coin, network] = [depositCoin(route), networkOf(route)];
   const on = wallet(get).find((one) => one.chainId === route.chainId);
   if (!on) return READING;
-  if (!has(on.coins)) return 'why' in on.coins ? { why: `Your wallet can’t be read on ${network}. Switch it to ${network}.` } : READING;
+  if (!has(on.coins)) {
+    if (!('why' in on.coins)) return READING;
+    // a wallet that is on the right network and just doesn't answer is never asked to switch to where it is
+    return {
+      why: isElsewhere(get, get(owner).address, route.chainId) ? `Your wallet is on another network. Switch it to ${network}.` : AWAY,
+    };
+  }
   const gas = nativeCurrency(route.chainId)?.symbol ?? on.gas ?? 'coin';
-  if (on.unread.includes(coin) || on.unread.includes(gas)) return { why: 'Your wallet couldn’t be read. Try again in a moment.' };
+  if (on.unread.includes(coin) || on.unread.includes(gas)) return { why: AWAY };
   const holds = (asset: string) =>
     dec(
       (on.coins as { value: readonly { asset: string; amount: string; sure: boolean }[] }).value.find(
@@ -287,13 +299,15 @@ const rows: Live<readonly Row[]> = live(account.whose, (get): Answer<readonly Ro
   if (now.length === 0) return { value: [], at: Date.now() };
   const [out, into] = [account.withdrawals(get), account.deposits(get)];
   const came = now.some((one) => one.kind === 'deposit' && one.tx !== null) ? account.arrivals(get) : LOADING;
-  const [called, busy] = [names(get), get(atWork)];
+  const [called, busy, fly] = [names(get), get(atWork), get(flying)];
+  const flies = 'value' in fly ? fly.value : [];
   const value = now.map((one) =>
     rowOf(
       one,
       {
         out: has(out) && one.nonce !== null ? out.value.find((each) => each.nonce === one.nonce) : undefined,
         ...(one.kind === 'deposit' ? depositIn(one.tx, into, came) : {}),
+        flying: one.to === null && isFlying((one.kind === 'withdraw' ? one.nonce : one.tx) ?? '', flies),
       },
       Date.now(),
       one.to === null ? null : called.get(one.to.toLowerCase()),
@@ -323,6 +337,7 @@ export function joinSending({ acting, status, whileAsked }: SendingJoins) {
     allowed: (address, action) => createVenueWalletApi(api.read()).authorize(address, action),
     confirm: confirmWithStepUp,
     node: nodeFor,
+    elsewhere: (address, chainId) => isElsewhere((one) => one.read(), address, chainId),
     pay,
     hides,
     purses: pursesNow,

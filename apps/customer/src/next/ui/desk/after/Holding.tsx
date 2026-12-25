@@ -105,7 +105,7 @@ export function HoldingCost({ r }: { r: Position }) {
         </>
       )}
       {week != null && (
-        <Pair name="Past 7 days">
+        <Pair name="Funding, past 7 days">
           <span className={tone(week)}>{cash(week, true)}</span>
         </Pair>
       )}

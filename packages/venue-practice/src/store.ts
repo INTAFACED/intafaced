@@ -191,6 +191,9 @@ export class PracticeStore {
   private readonly pastFundingLists = new KeptLists<UserVenueFundingPayment>();
   private readonly liquidationLists = new KeptLists<UserVenueLiquidation>();
   readonly orderLists = new KeptLists<UserVenueOrderRecord>();
+  // Keep only the last page per account for a few active traders. SQLite still selects
+  // every row and its position. Only byte-identical bodies can skip decoding again.
+  private readonly decodedOrders = new Map<number, Map<string, UserVenueOrderRecord>>();
   /** Told apart from every other file, so an id is never used again after a fresh start. */
   readonly epoch: string;
 
@@ -543,10 +546,12 @@ export class PracticeStore {
   }
 
   private forgetLists(no: number): void {
+    this.decodedOrders.delete(no);
     for (const lists of [this.fillLists, this.fundingLists, this.liquidationLists, this.orderLists]) lists.forget(no);
   }
 
   private clearLists(): void {
+    this.decodedOrders.clear();
     for (const lists of [
       this.fillLists,
       this.fundingLists,
@@ -746,10 +751,26 @@ export class PracticeStore {
   }
 
   orderHistory(no: number, most: number): UserVenueOrderRecord[] {
-    return this.rows('SELECT body FROM orders WHERE account = ? ORDER BY placed_at DESC, seq DESC LIMIT ?', no, most).map((r) => {
-      const { order, placedAt } = thaw<PlacedOrder>(text(r, 'body'));
-      return { order, placedAt };
+    const previous = this.decodedOrders.get(no);
+    const next = new Map<string, UserVenueOrderRecord>();
+    const rows = this.rows('SELECT body FROM orders WHERE account = ? ORDER BY placed_at DESC, seq DESC LIMIT ?', no, most);
+    const records = rows.map((row) => {
+      const body = text(row, 'body');
+      let record = previous?.get(body);
+      if (!record) {
+        const { order, placedAt } = thaw<PlacedOrder>(body);
+        record = { order, placedAt };
+      }
+      next.set(body, record);
+      return record;
     });
+    this.decodedOrders.delete(no);
+    this.decodedOrders.set(no, next);
+    if (this.decodedOrders.size > 4) {
+      const oldest = this.decodedOrders.keys().next().value;
+      if (oldest !== undefined) this.decodedOrders.delete(oldest);
+    }
+    return records;
   }
 
   fills(no: number, since: number): readonly UserVenueFill[] {

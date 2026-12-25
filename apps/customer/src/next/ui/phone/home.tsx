@@ -1,6 +1,7 @@
 import { useTradeNeeds, TradeRisks, type RiskInTrade } from '../first/trade-risks.tsx';
 import { isPart } from '../../base/cover.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
+import { useLastTrades } from '../columns/last-trades.ts';
 import { isWithout } from '../../base/fired.ts';
 import { useFirst } from '../first/entry.ts';
 import { PriceNotice, useScenario, cashThere, exitWord } from '../first/scenario.tsx';
@@ -18,7 +19,7 @@ import { short } from '../../base/format.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
 import { still as stillLive } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
-import type { Dec, Holding, Live, MarketId, Plug } from '../../plug.ts';
+import type { Dec, Holding, Live, MarketId, Plug, Position } from '../../plug.ts';
 import type { Back } from '../../plug/markets.ts';
 import { AllEnds } from '../columns/all-ends.tsx';
 import { leads, sells, sendable } from '../columns/can.ts';
@@ -39,6 +40,7 @@ import {
   pct,
   plain,
   priced,
+  seenOf,
   useMarket,
   tone,
   useKnown,
@@ -266,7 +268,7 @@ export const useLines = (plug: Plug): void => {
   usePart(plug.dangers, (d) => d.map((x) => x.kind + x.market + (x.fix ? 1 : 0)).join());
   usePart(plug.holds, (x) => x.map((one) => one.market + one.since).join());
   usePart(plug.became ?? (NONE as never), toldLines);
-  usePart(plug.holdings, (h) =>
+  usePart(seenOf(plug).holdings, (h) =>
     h
       .map((x) => (x.asset === 'USDC' ? `${x.asset}:${x.where}:${x.onItsWay ? 1 : 0}:${x.aside ? 1 : 0}` : x.asset + x.where + x.amount))
       .join(),
@@ -324,8 +326,12 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
 
   useLines(plug);
   useLeft();
-  const has = known(plug.holdings.read()),
+  // what stood here at the last visit stands from the first moment, and its title says that the newest is on its way
+  const has = known(seenOf(plug).holdings.read()),
     holdings = has && countedIn(has),
+    again = !!holdings?.length && plug.holdings.read().is === 'loading',
+    lastTrades = useLastTrades(),
+    last = reading ? null : lastTrades,
     positions = known(plug.positions.read()),
     { need, repairs, calm } = useTradeNeeds(reading?.snapshot ? [] : needs(plug), positions),
     who = known(plug.who.read()),
@@ -333,9 +339,9 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     stranger = useVisits(under),
     visits = stranger && !reading,
     /** Before the wallet is open nothing is lost: its one button stands above. */ shut = visits || !!who?.next?.wallet,
-    noCoins = !shut && plug.holdings.read().is === 'unknown',
-    noTrades = !shut && plug.positions.read().is === 'unknown',
-    expected = useExpected(),
+    noCoins = !shut && !holdings?.length && plug.holdings.read().is === 'unknown',
+    noTrades = !shut && !last && plug.positions.read().is === 'unknown',
+    expected = useExpected() || last !== null,
     unsure = useUnsure(plug);
   const coins = useKept([holdings?.map((h) => h.asset + h.where + h.amount).join()], () =>
     [...new Map((holdings ?? []).filter((h) => h.asset !== 'USDC').map((h) => [h.asset, h])).values()].sort(
@@ -403,8 +409,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
         </>
       )}
       {trades.length || fresh || (expected && !visits) ? (
-        <Pane className="trades" label="Open trades" style={{ '--ln': `${wideOf(plug, trades)}px` } as CSSProperties}>
-          <Title more={<Sum />}>Open trades</Title>
+        <Pane className="trades" label="Open trades" style={{ '--ln': `${wideOf(plug, last?.all ?? trades)}px` } as CSSProperties}>
+          <Title more={last ? <span className="dim">{last.from}</span> : <Sum />}>Open trades</Title>
           {fresh ? <Then id={fresh.fresh!.market} t={fresh} was={null} lever={fresh.fresh!.leverage || '1'} /> : null}
           {trades.length ? (
             !visits && !first.previewing ? (
@@ -414,6 +420,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
             ) : (
               <TradeRows rows={trades.map((trade) => ({ trade, needs: false, priced: false, detail: null }))} />
             )
+          ) : last && !fresh ? (
+            last.all.map((p) => <LastTrade key={p.market} p={p} />)
           ) : expected && !fresh ? (
             <p className="words">Reading your trades…</p>
           ) : null}
@@ -446,7 +454,9 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           <Title
             to={{ k: 'worth' }}
             more={
-              coins.length ? (
+              again ? (
+                <span className="dim">Reading the newest…</span>
+              ) : coins.length ? (
                 <span className="dim">{coins.length === 1 ? 'one coin and dollars' : `${coins.length} coins and dollars`}</span>
               ) : null
             }
@@ -671,7 +681,7 @@ const Cost = ({ need }: { need: Need }): JSX.Element => {
 export const Tube = memo(function Tube(): JSX.Element {
   const plug = usePlug();
   useLook();
-  usePart(plug.holdings, (h) => {
+  usePart(seenOf(plug).holdings, (h) => {
     let sum = 0;
     const by = new Map<string, number>();
     for (const x of h) {
@@ -708,7 +718,7 @@ const Have = memo(function Have({
   const plug = usePlug(),
     lies = (x: Holding): boolean => !x.aside && x.asset === asset && (!where || x.where === where) && !(asset === 'USDC' && x.onItsWay),
     all = (
-      useSaid(plug.holdings, (l) =>
+      useSaid(seenOf(plug).holdings, (l) =>
         l
           .filter(lies)
           .map((x) => [x.where, x.amount, cash(x.value), cash(x.day), pct(x.change24h)].join('|'))
@@ -793,7 +803,8 @@ const Have = memo(function Have({
     />
   );
   // Only what the engine can really do with it: a coin in the wallet is sold there only where it sells from the wallet.
-  return usd || reading?.snapshot || scenario ? (
+  // And nothing is sold or sent from what stood here at the last visit.
+  return usd || reading?.snapshot || scenario || !('value' in plug.holdings.read()) ? (
     line
   ) : (
     <Swipe
@@ -813,7 +824,7 @@ const FIRST = 6;
 function Others({ of, open, turn }: { of: readonly (readonly [string, string])[]; open: boolean; turn(): void }): JSX.Element {
   const plug = usePlug(),
     mine = (
-      useSaid(plug.holdings, (l) =>
+      useSaid(seenOf(plug).holdings, (l) =>
         l
           .filter((h) => !h.aside && of.some(([a]) => a === h.asset))
           .map((h) => h.asset + cash(h.value) + cash(h.day))
@@ -941,6 +952,32 @@ function Sum(): JSX.Element {
     >
       {a ? <span className={tone(a.openProfit)}>{cash(a.openProfit, true)}</span> : null}
     </At>
+  );
+}
+/** One of the last visit (`useLastTrades`). It opens its coin and does nothing else. */
+function LastTrade({ p }: { p: Position }): JSX.Element {
+  const plug = usePlug(),
+    b = baseOf(plug, p.market);
+  return (
+    <Line
+      to={coinOf(plug, p.market)}
+      className="trade"
+      face={<Face of={b} share={isShare(plug, p.market)} />}
+      name={
+        <>
+          {b}
+          <em>{p.leverage}×</em>
+        </>
+      }
+      sub={
+        <>
+          <span className={p.side}>{p.side === 'long' ? 'Long' : 'Short'}</span> {worthSaid(p.value)}
+        </>
+      }
+      mid={<span className="track" />}
+      b={<span className={tone(p.profit)}>{trim(p.profit, true)}</span>}
+      d={p.share ? <span className={tone(p.share, 3)}>{pct(p.share, 1)}</span> : ''}
+    />
   );
 }
 const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {

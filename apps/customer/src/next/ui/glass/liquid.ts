@@ -228,34 +228,54 @@ function checked(gl: WebGL2RenderingContext, programs: Programs): Programs {
 /**
  * Starts the liquid without holding up the page. On a PC the four programs are translated into Direct3D first, and on a first visit the page stood
  * still for half a second while it waited for them. There they are asked for together, and the page goes on until all of them have come; elsewhere it
- * begins at once. `fail`: this browser can't draw it. What it returns stops the waiting.
+ * begins at once. A PC that wakes up, or whose graphics start anew, takes everything drawn away: `gone` says so, and `begin` comes again as soon as
+ * the graphics are back. `fail`: this browser can't draw it. What it returns stops all of it.
  */
-export function startLiquid(canvas: HTMLCanvasElement, begin: (liquid: Liquid) => void, fail: () => void, apple = isApple()): () => void {
+export function startLiquid(
+  canvas: HTMLCanvasElement,
+  { begin, gone, fail }: { begin(liquid: Liquid): void; gone(): void; fail(): void },
+  apple = isApple(),
+): () => void {
   let next = 0;
-  try {
-    const gl = contextOf(canvas),
-      // Only a browser with this one says how far a program is without waiting for it, and only of what is asked for after it is switched on.
-      ext = apple ? null : (gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null),
-      programs = askAll(gl);
-    const look = (): void => {
-      if (ext && !gl.isContextLost() && NAMES.some((name) => !gl.getProgramParameter(programs[name], ext.COMPLETION_STATUS_KHR))) {
-        next = requestAnimationFrame(look);
-        return;
-      }
-      let liquid: Liquid;
+  const start = (): void => {
       try {
-        liquid = new Liquid(canvas, programs);
+        const gl = contextOf(canvas),
+          // Only a browser with this one says how far a program is without waiting for it, and only of what is asked for after it is switched on.
+          ext = apple ? null : (gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null),
+          programs = askAll(gl);
+        const look = (): void => {
+          if (ext && !gl.isContextLost() && NAMES.some((name) => !gl.getProgramParameter(programs[name], ext.COMPLETION_STATUS_KHR))) {
+            next = requestAnimationFrame(look);
+            return;
+          }
+          let liquid: Liquid;
+          try {
+            liquid = new Liquid(canvas, programs);
+          } catch {
+            fail();
+            return;
+          }
+          begin(liquid);
+        };
+        look();
       } catch {
         fail();
-        return;
       }
-      begin(liquid);
+    },
+    lost = (e: Event): void => {
+      // Without this the browser never gives it back.
+      e.preventDefault();
+      cancelAnimationFrame(next);
+      gone();
     };
-    look();
-  } catch {
-    fail();
-  }
-  return () => cancelAnimationFrame(next);
+  canvas.addEventListener('webglcontextlost', lost);
+  canvas.addEventListener('webglcontextrestored', start);
+  start();
+  return () => {
+    canvas.removeEventListener('webglcontextlost', lost);
+    canvas.removeEventListener('webglcontextrestored', start);
+    cancelAnimationFrame(next);
+  };
 }
 const NEAR = [0, 1] as const,
   FROST = [2, 3] as const,
@@ -450,6 +470,7 @@ export class Liquid {
   }
   /** Draws at once, for who needs its picture in this very moment. */
   redraw(): void {
+    if (this.closed) return;
     this.stale = true;
     this.draw(false);
   }

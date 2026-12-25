@@ -5,6 +5,7 @@
  * follows the thumb: each trade slides to where it stood, or to where it would end.
  */
 import { isWithout } from '../../base/fired.ts';
+import { useBlank } from '../../base/blank.ts';
 import { SOME, Unread, useCounted, useGap, useHad, useLeftOut, useNoLine, usePartOnly, useUnread, useWhy } from '../columns/state.tsx';
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { add, cmp, toPixel } from '../../base/dec.ts';
@@ -159,7 +160,8 @@ export function Scrub(): JSX.Element {
   useEffect(() => {
     void document.fonts?.load('500 11px Glass').then(() => ready(true));
   }, []);
-  useOn([w, then, ahead, past, pts, plug, came, inked, turn, away, under, l, noLine], () => {
+  const blank = useBlank(ink);
+  useOn([w, then, ahead, past, pts, plug, came, inked, turn, away, under, l, noLine, blank], () => {
     const cv = ink.current;
     if (!cv || !w || total === null) return;
     const s = devicePixelRatio || 1;

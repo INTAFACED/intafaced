@@ -1016,6 +1016,8 @@ export interface Plug {
   seen?: {
     readonly account: Live<Account>;
     readonly holdings: Live<readonly Holding[]>;
+    /** What was open. Nothing that is sent may begin from it: a trade in it can be closed by now. */
+    readonly positions?: Live<readonly Position[]>;
     /** All that Activity shows, from one reading. As `old` it is the last one that was whole: nothing in it is ever added up while a list is missing. */
     readonly activity?: Live<Drawn>;
   };

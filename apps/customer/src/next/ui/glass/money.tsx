@@ -9,7 +9,8 @@ import { useBeside } from '../columns/beside.tsx';
 import type { Dec } from '../../plug.ts';
 import type { Place, Where } from '../../plug/money.ts';
 import { Guard } from '../columns/guard.tsx';
-import { useGap, useHad, useWhy } from '../columns/state.tsx';
+import { leavesOf, useAllLeaves } from '../columns/leaves.ts';
+import { Unread, useGap, useHad, useUnread, useWhy } from '../columns/state.tsx';
 import { ColIs, HouseIs, Sign, cash, pct, seenOf, useKnown, useOpen, usePlug, type Col, type House } from '../columns/kit.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
 import { keyOf, type Page } from '../columns/trail.ts';
@@ -192,6 +193,7 @@ interface Slice {
   name: string;
   amount: Dec;
   is: 'free' | 'held' | 'way';
+  /** What could leave when its place was last read: nobody promises it now. */ was?: true;
   /** The whole sentence, where the name is shorter. */ words?: string;
   /** Beside a copied account: it stands in the list, and has no share of the total. */ aside?: true;
   to: Page;
@@ -215,6 +217,7 @@ function useSlices(): readonly Slice[] {
     places = useKnown(plug.money?.places) ?? [],
     holdings = useKnown(plug.holdings) ?? [],
     moves = useKnown(plug.money?.moves) ?? [],
+    gaps = useKnown(plug.money?.gaps) ?? [],
     all: Slice[] = [];
   for (const p of places)
     all.push({
@@ -222,6 +225,7 @@ function useSlices(): readonly Slice[] {
       name: FREE[p.where],
       amount: p.mayLeave,
       is: 'free',
+      ...(leavesOf(p, gaps).now ? {} : { was: true as const }),
       ...(p.aside ? { aside: p.aside } : {}),
       to: p.where === 'trading' ? { k: 'shift', from: 'trading', to: 'wallet' } : { k: 'place', where: p.where },
     });
@@ -253,14 +257,19 @@ function useSlices(): readonly Slice[] {
     });
   return all.filter((x) => toPixel(x.amount) >= CENT);
 }
-const SAYS: Record<Slice['is'], string> = { free: 'can leave', held: 'held', way: 'coming' };
+const SAYS = { held: 'held', way: 'coming' } as const,
+  says = ({ is, was }: Slice, brief: boolean): string => (is !== 'free' ? SAYS[is] : `${was ? 'could' : 'can'} ${brief ? 'go' : 'leave'}`);
 /** The sum, and one bar of all of it: first what can leave now, then what is held and by what. */
 function Total(): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
     a = useKnown(seenOf(plug).account),
-    may = useKnown(plug.money?.mayLeave),
+    may = useAllLeaves(),
     gaps = useKnown(plug.money?.gaps) ?? [],
+    unread = useUnread(),
+    /** One calm line for all places that don't answer. What may leave one of them isn't said a second time. */ others = gaps.filter(
+      (g) => !unread.some((x) => x.id === g.id) && !(unread.length && g.id.startsWith('leaves-')),
+    ),
     why = useWhy('Your account', plug.account, plug.holdings),
     had = useHad(),
     gap = useGap(plug.account),
@@ -283,13 +292,20 @@ function Total(): JSX.Element {
             (had
               ? ' '
               : may
-                ? `${cash(may)} ${beside ? '' : 'of it '}can leave now`
+                ? may.now
+                  ? `${cash(may.amount)} ${beside ? '' : 'of it '}can leave now`
+                  : `${may.label}: ${cash(may.amount)}`
                 : a && !a.everything
                   ? 'The sum can’t be shown here yet.'
                   : ' ')}
         </p>
         {beside ? <p>{beside}</p> : null}
-        {gaps.map((g) => (
+        {unread.length > 1 ? (
+          <p>
+            <Unread all={unread} />
+          </p>
+        ) : null}
+        {(unread.length > 1 ? others : [...unread, ...others]).map((g) => (
           <p key={g.id} className="warn">
             {g.words}
           </p>
@@ -313,8 +329,8 @@ function Total(): JSX.Element {
                 <b>{cash(x.amount)}</b>
                 <small>
                   {x.aside ? 'not counted' : pct(isZero(total) ? '0' : div(x.amount, total, 'half-up'), 1, false)},{' '}
-                  <em className="whole">{SAYS[x.is]}</em>
-                  <em className="brief">{x.is === 'free' ? 'can go' : SAYS[x.is]}</em>
+                  <em className="whole">{says(x, false)}</em>
+                  <em className="brief">{says(x, true)}</em>
                 </small>
               </button>
             ))}

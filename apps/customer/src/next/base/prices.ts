@@ -33,14 +33,17 @@ function network(f: () => void): () => void {
     removeEventListener('offline', f);
   };
 }
+/** Prices of less than this long ago are as good as of now. */
+const AGO_MS = 60_000;
 /** Short, beside a price: the day only when it is another day. */
 const clock = (at: Time): string => (dayIn(at) === dayIn(Date.now()) ? clockTime(at) : `${dayDate(at)}, ${clockTime(at)}`);
 export function pricesSay(q: Known<unknown>, online: boolean, quiet: boolean, unsure = false): string {
   if (!online) return 'at' in q && q.at ? `Offline, prices of ${clock(q.at)}` : 'Offline';
   if (q.is === 'known' && unsure) return 'Checking your account…';
   if (q.is === 'known') return prices.word;
-  if (quiet) return 'Connecting…';
-  return q.is === 'old' ? `Prices of ${clock(q.at)}` : 'Waiting for prices';
+  // what stands there from the last visit says so from the first moment
+  if (quiet && (q.is !== 'old' || Date.now() - q.at < AGO_MS)) return 'Connecting…';
+  return q.is === 'old' ? `Prices of ${clock(q.at)}` : 'Reading prices…';
 }
 const ANY = (): boolean => true;
 export const READY: Live<readonly unknown[]> = still<readonly unknown[]>({ is: 'known', value: [], at: 0 });

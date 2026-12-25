@@ -1087,6 +1087,20 @@ body {
   text-wrap: pretty;
   white-space: normal;
 }
+/* the places that nobody could read, each on a line of its own */
+.ph .words .unread {
+  & button {
+    font: inherit;
+    color: inherit;
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+  }
+  & .unread-list {
+    display: grid;
+    gap: 4px;
+    margin-top: 8px;
+  }
+}
 .ph .words.warn {
   color: var(--warn);
 }
@@ -3606,6 +3620,14 @@ body {
   & .s-must .f-amount input {
     font-size: 20px;
     letter-spacing: 0.2em;
+  }
+  /* As high as a thumb needs, over the button that is off until there is an answer. */
+  & .s-again {
+    display: flex;
+    margin: 0 auto 10px;
+    --bh: 44px;
+    --bp: 22px;
+    --bf: 14px;
   }
   /* a review longer than the screen goes away under it: no figure is ever read through the button */
   & .s-waits {

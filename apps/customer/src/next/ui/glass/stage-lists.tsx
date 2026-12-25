@@ -7,6 +7,7 @@ import type { Dec, Holding, Plug, Point, Range, Live } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Where } from '../../plug/money.ts';
 import { buysWith } from '../columns/can.ts';
+import { NOT_SAID, useLeaves } from '../columns/leaves.ts';
 import { booked, listed } from '../columns/cents.ts';
 import { Brings, Made, sharesOf, soon, swapOf, type Soon } from '../columns/home.tsx';
 import {
@@ -275,6 +276,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
     /** The span Home opens with: its prices are there already, and a month reads those of every coin first. */ [range, set] =
       useState<Range>('1W'),
     p = useKnown(plug.money?.places)?.find((x) => x.where === where),
+    may = useLeaves(p),
     ways = useKnown(plug.money?.ways) ?? [],
     trades = where === 'trading',
     points = useKnown(trades ? plug.worth(range, 'place') : undefined),
@@ -284,7 +286,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
       .sort((a, b) => Number(b.value ?? 0) - Number(a.value ?? 0)),
     done = useKnown(plug.trades) ?? [],
     coins = mine.some((h) => h.asset !== 'USDC');
-  if (!p) return <Head name={NAME[where]} more="Reading…" />;
+  if (!p || !may) return <Head name={NAME[where]} more="Reading…" />;
   const act = (w: string, page: Page): JSX.Element => (
       <button key={w} type="button" onClick={() => go(page)}>
         {w}
@@ -297,7 +299,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
         {trades ? (
           <Lens<Range> label="How far back" of={RANGES.map(([k, w]) => [k, w === '3 months' ? '3 m' : w] as const)} on={range} set={set} />
         ) : (
-          <small>{where === 'wallet' ? 'Only you hold it' : `Kept by ${p.keptBy}`}</small>
+          <small>{where === 'wallet' ? 'Only you hold it' : p.keptBy ? `Kept by ${p.keptBy}` : null}</small>
         )}
       </Head>
       <div className="l-lead">
@@ -312,7 +314,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
             'It is still yours'
           ) : (
             <>
-              <b>{cash(p.mayLeave).replace(/\.\d+$/, '')}</b> can leave now
+              {may.label} <b>{may.amount === null ? NOT_SAID.toLowerCase() : cash(may.amount).replace(/\.\d+$/, '')}</b>
             </>
           )}
         </span>

@@ -6,9 +6,10 @@ import { farTold } from '../../base/distance.ts';
 import { dollars } from '../../base/dollars.ts';
 import * as f from '../../base/format.ts';
 import type { ProductProps } from '../../base/house.ts';
-import { heldIn, type Held } from '../../base/held.ts';
+import { coinsWithStops, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
 import { useLive, useNow, usePart } from '../../base/use-live.ts';
-import type { Dec, Live, Market, MarketId, Plug, Problem, Quote } from '../../plug.ts';
+import type { Owned, Dec, Holding, Known, Live, Market, MarketId, Plug, Problem, Quote } from '../../plug.ts';
+import type { Gap } from '../../plug/money.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { State } from '../../base/command/index.ts';
 import { Coin } from '../app/coin.tsx';
@@ -73,10 +74,32 @@ export function useOpen(): (id: string, page: Page | null, walk?: boolean) => vo
 }
 const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 export const useKnown = <T,>(live: Live<T> | undefined): T | null => known(useLive<T>(live ?? NEVER));
+/** Only a fresh trading balance can say how much there is to sell. A wallet or an incoming transfer cannot fill that gap. */
+export function useSaleBalance(plug: Plug, asset: string | undefined): { amount: Dec | null; words: string } {
+  const holdings = useLive(plug.holdings),
+    source = plug.money?.gaps,
+    gaps = useLive<readonly Gap[]>(source ?? NEVER);
+  return saleBalance(holdings, source && gaps, asset);
+}
+export function saleBalance(
+  holdings: Known<readonly Holding[]>,
+  gaps: Known<readonly Gap[]> | undefined,
+  asset: string | undefined,
+): { amount: Dec | null; words: string } {
+  if (!asset || holdings.is === 'loading' || gaps?.is === 'loading') return { amount: null, words: 'Reading your balance' };
+  if (holdings.is === 'old' || gaps?.is === 'old') return { amount: null, words: 'Waiting for a fresh balance' };
+  if (holdings.is !== 'known' || (gaps && (gaps.is !== 'known' || gaps.value.some((g) => g.id === 'trading'))))
+    return { amount: null, words: 'Balance unavailable' };
+  const amount = holdings.value.find((h) => h.asset === asset && h.where === 'trading' && !h.aside && !h.onItsWay)?.amount ?? '0';
+  return { amount, words: `You have ${many(amount)} ${asset}` };
+}
 /** What stands in this market and a stop or a target can end: a trade, or a coin that is owned. */
 export function useHeld(market: MarketId): Held | null {
   const plug = usePlug();
-  return heldIn(market, { positions: useKnown(plug.positions), owned: useKnown(plug.owned) });
+  return heldIn(market, {
+    positions: positionsWithExits(useLive(plug.positions)),
+    owned: coinsWithStops(useLive<readonly Owned[]>(plug.owned ?? NEVER)),
+  });
 }
 /** For whatever says something of a longer time than a week. An account that is only watched has no more than that week. */
 export const everyTrade = (plug: Plug): Plug['trades'] => plug.money?.trades ?? plug.trades;

@@ -1,4 +1,9 @@
-import { venueBookReadSchema, type VenueCandle } from '@intafaced/contracts/trade-venue-door';
+import {
+  venueBookReadSchema,
+  venueMarketStatesSchema,
+  venueTickersReadSchema,
+  type VenueCandle,
+} from '@intafaced/contracts/trade-venue-door';
 import { MOST_PAST_MARKETS, PAST_STEPS, TRADE_PAST_PRICES, type PastPrices } from '@intafaced/contracts/trade-past-prices-procedures';
 import { dec, str, times, ZERO } from '../../data/decimal';
 import {
@@ -19,6 +24,7 @@ import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import type { Book, Candle, Dec, Known, Level, Live, Market, MarketId, Print, Quote, Step, Time } from '../plug';
 import { answered, api, firstStep, listing, polled, read, venue, type Reading } from './services';
 import { keepCandles, keptCandles } from './candles-kept';
+import { keptList } from './lists-kept';
 import { cell } from './cell';
 import { coinPrice, dayMove, dayRange, figuresAt, joined, queue, slippageBps } from './figures';
 import { everyHour } from './markets/pasts';
@@ -32,8 +38,14 @@ const TAPE_ROWS = 60;
 const CANDLES = 240;
 const OLDER_PAGE = 720;
 
-const states = polled(venueMarketStatesSource, 'The list of markets could not be read.');
-const tickers = polled(venueTickersSource, 'The prices could not be read.');
+const states = keptList('markets', polled(venueMarketStatesSource, 'The list of markets could not be read.'), (was) => {
+  const now = venueMarketStatesSchema.safeParse(was);
+  return now.success ? now.data : null;
+});
+const tickers = keptList('prices', polled(venueTickersSource, 'The prices could not be read.'), (was) => {
+  const now = venueTickersReadSchema.safeParse(was);
+  return now.success ? now.data : null;
+});
 
 /** The person's own listing, or an answer that says it isn't theirs to read yet. */
 const ownListing = (get: Get): Answer<readonly VenueMarket[]> =>

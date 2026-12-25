@@ -12,7 +12,7 @@ import { archiveServedBuild, betaPaths, frontFingerprint, serveMailbox, syncFron
 import { purgeRevokedRewindTapes } from './beta-invited.mjs';
 import { REWIND_INGEST_PATH, REWIND_PROBE_HASH, REWIND_PROBE_PATH, REWIND_PROBE_SCRIPT, withRewindProbe } from './beta-rewind-probe.mjs';
 import { REDACTED, actorHash, scrubEvent, scrubHttpExchange } from './beta-rewind-scrub.mjs';
-import { LIVE_REWIND_DIR, RETENTION_MS, RewindStore, rewindOptedIn } from './beta-rewind-store.mjs';
+import { LIVE_REWIND_DIR, RETENTION_MS, RewindStore, hourKeyOf, rewindOptedIn } from './beta-rewind-store.mjs';
 
 const PUBLIC_WALLET_ADDR = '0x71C7656EC7ab88b098defB751B7401B5f6d8976F';
 const TEST_HTML =
@@ -567,11 +567,13 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   beliefInterval.fn();
 
   // Trigger fetch flush and assert recorded events.
-  const flushInterval = intervals.find((x) => x.ms === 1000);
+  sandbox.innerWidth = 960;
+  const flushInterval = intervals.find((x) => x.ms === 2500);
   flushInterval.fn();
   assert.equal(flushes.length, 1);
   const evs = flushes[0].events;
   assert.ok(flushes[0].header?.route === '/trade');
+  assert.equal(flushes[0].header.viewport.width, 1440, 'the first upload keeps the initial screen size');
   assert.ok(evs.some((e) => e.kind === 'http.start' && e.rid === sentRid && e.query.symbol === 'BTC-PERP' && !('token' in e.query)));
   assert.ok(evs.some((e) => e.kind === 'http.headers' && e.rid === sentRid && e.status === 200));
   assert.ok(evs.some((e) => e.kind === 'http.body' && e.rid === sentRid));
@@ -615,6 +617,16 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   assert.ok(evs.some((e) => e.kind === 'ui.key' && e.key === '[REDACTED]' && e.redacted === true));
   assert.equal(evs.filter((e) => e.kind === 'belief').length, 2, 'idle repeat emits zero duplicate belief events');
 
+  // Exceeding 128 buffered events schedules an immediate async flush (0ms timeout) without blocking the event handler.
+  const timeoutsBeforeBurst = timeouts.length;
+  for (let i = 0; i < 130; i += 1) {
+    sandbox.history.pushState({}, '', `/trade/burst-${i}`);
+  }
+  const immediateFlushTimeout = timeouts.slice(timeoutsBeforeBurst).find((x) => x.ms === 0);
+  assert.ok(immediateFlushTimeout, 'exceeding 128 events schedules immediate flush');
+  immediateFlushTimeout.fn();
+  assert.equal(flushes.length, 2, 'scheduled immediate flush posts buffered burst');
+
   // Beacon cap <= 58 KB drops oldest events so the tail always fits.
   for (let i = 0; i < 400; i += 1) {
     sandbox.history.pushState({}, '', `/trade/market-${i}-${'a'.repeat(120)}`);
@@ -637,7 +649,7 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
       },
     },
     addEventListener: () => {},
-    setInterval: (fn, ms) => (ms === 1000 ? (noMarkerBox._flush = fn) : null),
+    setInterval: (fn, ms) => (ms === 2500 ? (noMarkerBox._flush = fn) : null),
     fetch: (input, init) => {
       if (input === REWIND_INGEST_PATH) noMarkerFlushes.push(init.body);
       return Promise.resolve({ ok: true, status: 204 });
@@ -1076,6 +1088,34 @@ test('syncFront fingerprint tracks rewind sibling files and archiveServedBuild a
   const meta = JSON.parse(fs.readFileSync(path.join(buildsDir, curSha, 'meta.json'), 'utf8'));
   assert.equal(meta.sha, curSha);
   assert.equal(meta.archivedAt, new Date(now).toISOString());
+});
+
+// Catches: a fast browser clock extending retention after recording stops (project-state#5648).
+test('an idle beta expires old recordings by receipt time without archiving another build', (t) => {
+  const paths = betaPaths(makeTempDir(t));
+  const dir = path.join(paths.root, 'rewind');
+  const dist = path.join(paths.checkout, 'apps', 'customer', 'dist');
+  fs.mkdirSync(dist, { recursive: true });
+  fs.writeFileSync(path.join(dist, 'index.html'), TEST_HTML);
+  const now = Date.UTC(2026, 11, 25, 9);
+  const expired = now - RETENTION_MS - 3_600_000;
+  const fresh = now - RETENTION_MS + 3_600_000;
+  const store = new RewindStore({ dir });
+  for (const ts of [expired, fresh]) {
+    const result = store.appendEvents({
+      actor: 'a_0000000000000001',
+      sessionId: 'idle_fixture',
+      ts,
+      events: [{ kind: 'ui.press', ts: now + 60_000 }],
+    });
+    assert.equal(result.hourKey, hourKeyOf(ts));
+  }
+  const result = archiveServedBuild(paths, null, { now });
+  assert.equal(result.archived, false);
+  assert.equal(fs.existsSync(path.join(dir, 'builds')), false);
+  assert.deepEqual(result.prunedRewind.deletedHours, [hourKeyOf(expired)]);
+  assert.equal(fs.existsSync(path.join(dir, hourKeyOf(expired))), false);
+  assert.equal(fs.existsSync(path.join(dir, hourKeyOf(fresh))), true);
 });
 
 // Catches: revoking a viewer failing to delete their rewind tapes, deleting another viewer's tapes, or creating rewind/ when rewind was never used (project-state#5648).

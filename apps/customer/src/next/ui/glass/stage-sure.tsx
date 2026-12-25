@@ -7,8 +7,8 @@ import { did } from '../../base/command/did.ts';
 import { AHEAD_FOOT, STOP_SAYS, aheadAt, atStop, endsAt, exitsOf, notSet, onLine, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
 import type { Dec, Draft, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
-import { costs, gets, makes, afterwards } from '../columns/cents.ts';
 import { becameOf, closed, useMade, useTurned, worthOf, type Made } from '../columns/made.ts';
+import { costs, exact, gets, makes, afterwards } from '../columns/cents.ts';
 import { useStands } from '../columns/stands.ts';
 import { GuardedNow, OrderRows, figureOf, idleTitle, underOf } from '../columns/record.tsx';
 import { useLeftOpen } from '../columns/all-ends.tsx';
@@ -786,7 +786,7 @@ export function SoldSlip(x: {
           {many(x.amount, 8)} {x.asset}
         </Tell>
         <Tell name="At">{priced(m, x.price)}</Tell>
-        <Tell name="Fee inside it">{cash(x.fee)}</Tell>
+        <Tell name="Fee inside it">{exact(x.fee)}</Tell>
       </Slip>
       <div className="from-here">
         <Line to={{ k: 'place', where: 'wallet' }} face={<Sign of="wallet" />} name="Look at your wallet" />

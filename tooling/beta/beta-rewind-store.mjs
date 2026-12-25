@@ -527,7 +527,8 @@ export class RewindStore {
     }
 
     const row = { sessionId, actor, startMs, endMs, servedCommit, lastRoute, events: lines.length, faults };
-    const result = this._appendTape(ndjson, row, [], canaryContext);
+    // Keep browser time for replay. The host's receipt time determines expiry.
+    const result = this._appendTape(ndjson, row, [], canaryContext, ts);
     if (result.tripped) return { written: 0, ...result };
     return { written: lines.length, bytes: result.bytes, hourKey: result.hourKey };
   }
@@ -597,6 +598,7 @@ export class RewindStore {
     const salt = this.getSalt();
     const exchanged = this._scrubHttp({
       method: safeMethod,
+      sessionId,
       rawUrl,
       reqBody: reqParsed,
       resBody: resParsed,
@@ -612,6 +614,7 @@ export class RewindStore {
     const allowedBodyRefs = [];
     let bodyRef = null;
     let reqBodyRef = null;
+    let inlineBody;
 
     if (exchanged.mode !== 'meta_only' && exchanged.resBody !== undefined) {
       const serializedRes = JSON.stringify(exchanged.resBody);
@@ -619,9 +622,15 @@ export class RewindStore {
       if (!resCheck.ok) {
         return { stored: false, tripped: true, categories: resCheck.categories };
       }
-      bodyRef = createHash('sha256').update(serializedRes, 'utf8').digest('hex');
-      allowedBodyRefs.push(bodyRef);
-      blobsToWrite.push({ hash: bodyRef, serialized: serializedRes });
+      // Short, changing replies compress with their neighbours. Avoid a separate
+      // disk allocation per tick. Large replies still share content-addressed blobs.
+      if (this._batchWrites && Buffer.byteLength(serializedRes) <= 4096) {
+        inlineBody = exchanged.resBody;
+      } else {
+        bodyRef = createHash('sha256').update(serializedRes, 'utf8').digest('hex');
+        allowedBodyRefs.push(bodyRef);
+        blobsToWrite.push({ hash: bodyRef, serialized: serializedRes });
+      }
     }
 
     if (exchanged.mode !== 'meta_only' && exchanged.reqBody !== undefined) {
@@ -646,6 +655,7 @@ export class RewindStore {
       mode: exchanged.mode,
       ...(exchanged.reason ? { reason: exchanged.reason } : {}),
       ...(bodyRef ? { bodyRef } : {}),
+      ...(inlineBody !== undefined ? { body: inlineBody } : {}),
       ...(reqBodyRef ? { reqBodyRef } : {}),
       ...(bodyOmitted ? { bodyOmitted } : {}),
     };
@@ -673,8 +683,8 @@ export class RewindStore {
 
   // Only the worker batches. It receives private copies of each message and
   // checks each event and body before it can join a batch (project-state decision PR #5648).
-  _appendTape(ndjson, row, blobs, canaryContext) {
-    const hourKey = hourKeyOf(row.endMs);
+  _appendTape(ndjson, row, blobs, canaryContext, receivedMs = row.endMs) {
+    const hourKey = hourKeyOf(receivedMs);
     const tape = path.join(this.dir, hourKey, `${row.sessionId}.ndjson.gz`);
     const chunk = { hourKey, tape, ndjson, row, blobs, canaryContext };
     if (!this._batchWrites) return this._writeTape(chunk);
