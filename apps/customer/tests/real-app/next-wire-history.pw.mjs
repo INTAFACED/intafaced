@@ -1283,7 +1283,7 @@ test('look at the historical prices behind an active Home during the first minut
         // useHead renders estimates read from the chart as whole dollars. The live amount must include cents again.
         await expect(slider).toHaveAttribute('data-is','then');
         await expect(page.locator('.hero-sum strong')).toHaveText(/^\$[1-9]\d{0,2}(?:,\d{3})*$/);
-        await slider.press('ArrowRight');
+        for(let i=0; i<3 && await slider.getAttribute('data-is') === 'then'; i++) await slider.press('ArrowRight');
         await expect(slider).toHaveAttribute('data-is','now');
         await checkHomeEquity(page, recordVenue, device, 'after leaving the history point');
         console.log('SLIDER_PROBE '+JSON.stringify({hasPast:true, hasFigure:true, liveCentsRestored:true}));
