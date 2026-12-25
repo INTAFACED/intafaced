@@ -2,7 +2,7 @@
  * The way to the desk, alone at the bottom left. It is the one thing here that isn't glass: a small piece of the desk itself, in the desk's own
  * black. Under the hand it says what waits there. What it looks like is one component, `DoorFace`; what a press does is shell.ts.
  */
-import { useState, type JSX } from 'react';
+import { useRef, useState, type JSX } from 'react';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Plug } from '../../plug.ts';
 import { Price, Moved, cash, tone } from '../columns/kit.tsx';
@@ -19,7 +19,8 @@ export function Door({
   go(): void;
   /** The hand is on its way: the desk may get ready. */ near(): void;
 }): JSX.Element {
-  const [on, set] = useState(false);
+  const [on, set] = useState(false),
+    took = useRef(false);
   const come = (): void => {
     set(true);
     near();
@@ -30,11 +31,34 @@ export function Door({
         type="button"
         className="door"
         aria-label="Open the desk"
-        onClick={go}
+        onMouseDown={(e) => {
+          took.current = false;
+          if (
+            e.button ||
+            (e.nativeEvent as MouseEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } }).sourceCapabilities?.firesTouchEvents
+          )
+            return;
+          e.preventDefault();
+          took.current = true;
+          go();
+        }}
+        onClick={(e) => {
+          if (e.detail === 0 || !took.current) go();
+          took.current = false;
+        }}
         onPointerEnter={come}
-        onPointerLeave={() => set(false)}
+        onPointerLeave={() => {
+          took.current = false;
+          set(false);
+        }}
+        onPointerCancel={() => {
+          took.current = false;
+        }}
         onFocus={come}
-        onBlur={() => set(false)}
+        onBlur={() => {
+          took.current = false;
+          set(false);
+        }}
       >
         <DoorFace on={on} />
       </button>

@@ -55,6 +55,7 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
     sizes = useRef<ResizeObserver | null>(null),
     until = useRef(0),
     stirred = useRef(true),
+    born = useRef(new WeakMap<HTMLElement, number>()),
     looks = useRef(new Map<HTMLElement, Look & { since: number }>()),
     calmNow = useRef(calm),
     [bare, setBare] = useState(false);
@@ -70,9 +71,15 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
       },
       stir,
       add: (el, look) => {
-        looks.current.set(el, { ...look, since: looks.current.get(el)?.since ?? performance.now() });
+        const now = performance.now();
+        let since = born.current.get(el);
+        if (since === undefined) {
+          since = now;
+          born.current.set(el, since);
+        }
+        looks.current.set(el, { ...look, since });
         sizes.current?.observe(el);
-        stir(RISES);
+        stir(now - since > RISES ? 80 : RISES);
         return () => {
           looks.current.delete(el);
           sizes.current?.unobserve(el);
@@ -121,7 +128,14 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
         if (more !== el.hasAttribute('data-cut')) el.toggleAttribute('data-cut', more);
       },
       cuts = (): void => {
-        for (const el of looks.current.keys()) for (const x of el.getElementsByClassName('list')) cut(x);
+        const changes: [Element, boolean][] = [];
+        for (const el of looks.current.keys()) {
+          for (const x of el.getElementsByClassName('list')) {
+            const more = x.scrollHeight - x.clientHeight - x.scrollTop > 11;
+            if (more !== x.hasAttribute('data-cut')) changes.push([x, more]);
+          }
+        }
+        for (const [x, more] of changes) x.toggleAttribute('data-cut', more);
       };
     let last = 0,
       slow = 0;
