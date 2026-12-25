@@ -3,8 +3,8 @@
  * every word is understood does it become a desk; so a trade or a search is never taken for one.
  */
 import type { MarketId, Step } from '../../../plug.ts';
-import { type Box, type Boxes, type Desk, type Kinds, knows, ready, suit, withCharts } from './desks.ts';
-import { groupOf, groups, type Id, ids, type Node, plant, settle, tidy, without } from './layout.ts';
+import { type Box, type Desk, type Kinds, knows, ready, suit, withCharts } from './desks.ts';
+import { groupOf, type Id, type Node, plant, settle, tidy, without } from './layout.ts';
 
 export interface Known {
   base: string;
@@ -311,4 +311,3 @@ export function built(s: Said, w: number, h: number, kinds: Kinds): Desk {
   boxes['chart1'] = of(0);
   return withCharts({ tree: settle(tree, w, h, all), boxes }, s.charts.length, w, h, kinds, of);
 }
-export const whole = (d: { tree: Node; boxes: Boxes }): boolean => groups(d.tree).length > 0 && ids(d.tree).every((id) => id in d.boxes);

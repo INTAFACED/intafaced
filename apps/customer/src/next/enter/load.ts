@@ -303,7 +303,6 @@ export const BACK: Take = {
   },
 };
 /** Nothing stands there to trace yet: never black out the screen — keep only a calm light moving round the Door edge. */
-const DIM = 0.62;
 export function waiting(c: Pen, ms: number, s: Stage): void {
   c.clearRect(0, 0, s.w, s.h);
   const all = 2 * (s.door.w + s.door.h) - 8 * s.k * (8 - 2 * Math.PI);
@@ -315,10 +314,4 @@ export function waiting(c: Pen, ms: number, s: Stage): void {
   c.stroke();
   c.setLineDash([]);
   c.lineDashOffset = 0;
-}
-/** After waiting Home is dark already, and doesn't get lighter again. */
-export function dim(c: Pen, s: Stage): void {
-  c.globalCompositeOperation = 'destination-over';
-  cover(c, s, DIM);
-  c.globalCompositeOperation = 'source-over';
 }
