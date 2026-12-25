@@ -179,7 +179,7 @@ describe('how long the account would have lasted, for the new front', () => {
   });
 
   // Catches: a review that opens before the count is there and never says it, or one that waits for a count that doesn't come.
-  it('has its answer when the review opens, holds a review up for two seconds at most, and never a refusal', async () => {
+  it('has its answer when the review opens, holds a review up for a third of a second at most, and never a refusal', async () => {
     const one = engine();
     const opened = vi.fn();
     void one.beside(open(), Promise.resolve({ id: 'r' })).then((answer) => opened(answer, one.lasts(open())));
@@ -189,7 +189,7 @@ describe('how long the account would have lasted, for the new front', () => {
     counted.hold = new Promise(() => {});
     const late = vi.fn();
     void one.beside(open({ stop: '95' }), Promise.resolve({ id: 's' })).then(late);
-    await vi.advanceTimersByTimeAsync(1_999);
+    await vi.advanceTimersByTimeAsync(299);
     expect(late).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(late).toHaveBeenCalledWith({ id: 's' });

@@ -1,12 +1,5 @@
 /** How long the account would have lasted in the past, now and with a draft: the same count as in today's review. */
-import {
-  accountKey,
-  inTime,
-  LINE_WITHIN_MS,
-  readLasts,
-  type AccountRead,
-  type OrderAsked,
-} from '../../features/trade/screen/futures/account-lasts-read';
+import { accountKey, inTime, readLasts, type AccountRead, type OrderAsked } from '../../features/trade/screen/futures/account-lasts-read';
 import type { Replayed } from '../../features/trade/screen/futures/account-replay';
 import type { VenueApi, VenueOrder } from '../../features/trade/venue-api';
 import { dec, ZERO } from '../../data/decimal';
@@ -34,8 +27,11 @@ const AGAIN_MS = 60_000;
 const FAILED_MS = 10_000;
 /** After this the prices are others, and an old answer is no answer. */
 const OLD_MS = 180_000;
-/** A review is asked once for this line, so it opens this much later at most while the count is under way: as long as today's review waits. */
-const HELD_MS = LINE_WITHIN_MS;
+/**
+ * A review is asked once for this line, so it opens this much later at most while the count is under way. The count begins while the order is typed, so
+ * it is nearly always there; terms that everybody waits for never stand still for a line that is only nice to have.
+ */
+const HELD_MS = 300;
 
 /** The exchange writes an exit on a whole position with size 0. */
 function sized({ positions, openOrders, ...rest }: Counted): Counted {
@@ -149,7 +145,7 @@ export function createLasts({ venue, account, preview, setting, front }: LastsDe
     shown(draft: Draft): void {
       if ('market' in draft && draft.market === front()) soon(draft);
     },
-    /** A review with the count beside it. The count never decides whether a review opens, and holds it up for two seconds at most. */
+    /** A review with the count beside it. The count never decides whether a review opens, and holds it up for a moment at most. */
     async beside<T extends object>(draft: Draft, review: Promise<T>): Promise<T> {
       const counted = count(draft).catch(() => undefined);
       const answer = await review;

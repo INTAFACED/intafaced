@@ -546,10 +546,11 @@ const plug: Plug = {
   }),
   person,
   rest: { ...createRest(trades, orders.preview), ...ownRules },
-  review(draft) {
+  review(draft, along) {
     if (topUps.isMine(draft)) return topUps.review(draft);
     if (coinStops.isMine(draft)) return coinStops.review(draft);
-    return coins.isMine(draft) ? coins.review(draft) : lasting.beside(draft, waiting.review(draft));
+    if (coins.isMine(draft)) return coins.review(draft);
+    return along === 'lasts' ? lasting.beside(draft, waiting.review(draft)) : waiting.review(draft);
   },
   send(reviewed, underway) {
     if (topUps.made(reviewed)) return topUps.send(reviewed, underway);

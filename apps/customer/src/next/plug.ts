@@ -1067,9 +1067,10 @@ export interface Plug {
   say(text: string, here: MarketId | null, how?: { pasted?: boolean }): Said;
   /**
    * Reads everything again, checks every rule and fixes the result for the person to see. No market order on a price older
-   * than 15 seconds. A close is never refused because a read failed: it can only make a position smaller.
+   * than 15 seconds. A close is never refused because a read failed: it can only make a position smaller. `along`: the screen shows
+   * `lasts` beside it, so the review waits a moment for that count. Nobody else waits for it.
    */
-  review(draft: Draft): Promise<Reviewed | Refused>;
+  review(draft: Draft, along?: 'lasts'): Promise<Reviewed | Refused>;
   /** Sending the same `Reviewed` twice is one order. Once the review is over nothing leaves any more: a send that hasn't left by then is refused. */
   send(reviewed: Reviewed, underway?: Underway): Promise<Outcome>;
 

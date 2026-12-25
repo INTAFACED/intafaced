@@ -1252,13 +1252,13 @@ export function Review({
         setSealed(v);
       }
     };
-    void p.review(next).then(answer, () => answer({ refused: 'offline', words: 'Check your connection and review again.' }));
+    void p.review(next, 'lasts').then(answer, () => answer({ refused: 'offline', words: 'Check your connection and review again.' }));
   }
   useEffect(() => {
     // A room that comes back runs this again. What went out isn't asked about twice: its receipt stands as it was.
     if (lock.current) return;
     let alive = true;
-    void p.review(meant.current.is).then(
+    void p.review(meant.current.is, 'lasts').then(
       (v) => {
         if (alive) setSealed(v);
       },
