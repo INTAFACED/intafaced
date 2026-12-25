@@ -672,6 +672,14 @@ test('the jobs the beta waits for exist, and the short walk runs on main on the 
   );
   for (const { file } of short.strategy.matrix.walk)
     assert.ok(fs.existsSync(new URL(`../../apps/customer/tests/real-app/${file}`, import.meta.url)), file);
+  // Catches: two green runners both testing the same half of the money journey.
+  assert.deepEqual(short.strategy.matrix.walk.map(({ file, select }) => [file, select]).sort(), [
+    ['next-front-venue.pw.mjs', '--grep'],
+    ['next-front-venue.pw.mjs', '--grep-invert'],
+  ]);
+  const step = short.steps.find((s) => s.env?.JOURNEY_FILES);
+  assert.equal(step.env.SELECT, '${{ matrix.walk.select }}');
+  assert.match(step.run, /journey-shard\.sh journeys "\$SELECT" /);
   assert.equal(short.if, "github.ref == 'refs/heads/main'");
   assert.ok([short, ...short.steps].every((s) => s['continue-on-error'] === undefined));
   const takes = (job) => job.steps.find((s) => s.uses?.startsWith('actions/download-artifact@')).with.name;
