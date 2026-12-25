@@ -120,6 +120,12 @@ function Card({ person }: { person: Mine }): JSX.Element {
         // A key that is shown once is put away only by the press that says so.
         if (!now.key) shut();
       }}
+      // A browser ignores cancel on repeated Escape and closes the dialog natively; keep the one-time key open or sync picking state.
+      onClose={() => {
+        if (!here.current || !box.current || box.current.open) return;
+        if (now.key && box.current.isConnected) box.current.showModal();
+        else shut();
+      }}
       onKeyDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         if ((e.target as Element).matches('.ov-veil') && !now.key) shut();

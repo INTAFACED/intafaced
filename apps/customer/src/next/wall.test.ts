@@ -28,11 +28,13 @@ interface Syntax {
   specifiers?: Syntax[];
   importKind?: string;
   exportKind?: string;
+  name?: string | Syntax | null;
+  attributes?: Syntax[];
 }
 const isType = (one: Syntax) => one.importKind === 'type' || one.exportKind === 'type';
 
-/** Everything a file loads when it runs, now or later: imports, re-exports, `import()` and globs. Types load nothing. */
-function importsOf(file: string): { found: Import[]; globs: Import[] } {
+/** Everything a file loads when it runs, now or later: imports, re-exports, `import()` and globs. Pass `includeTypes` to include type-only edges. */
+function importsOf(file: string, includeTypes = false): { found: Import[]; globs: Import[] } {
   const code = readFileSync(file, 'utf8');
   const { program, errors } = parseSync(file, code);
   if (errors.length > 0) throw new Error(`${file}: ${errors[0]!.message}`);
@@ -46,8 +48,9 @@ function importsOf(file: string): { found: Import[]; globs: Import[] } {
     const one = node as Syntax;
     if (/^(Import|ExportNamed|ExportAll)Declaration$/.test(one.type ?? '') && one.source) {
       const names = one.specifiers ?? [];
-      if (!isType(one) && !(names.length > 0 && names.every(isType))) add(String(one.source.value), one.start ?? 0);
+      if (includeTypes || (!isType(one) && !(names.length > 0 && names.every(isType)))) add(String(one.source.value), one.start ?? 0);
     }
+    if (includeTypes && one.type === 'TSImportType' && typeof one.source?.value === 'string') add(one.source.value, one.start ?? 0);
     if (one.type === 'ImportExpression')
       add(typeof one.source?.value === 'string' ? one.source.value : '(a path built from values)', one.start ?? 0);
     // import.meta.glob takes in whole folders by a pattern
@@ -163,6 +166,123 @@ function trialWords(src: string): string[] {
     });
 }
 
+/** Production layer direction inside `src/next/`: `plug/` -> `base/` -> `live/` and `ui/` (never backwards, and `ui/` never reads `live/`). */
+const LAYER_WALL: Readonly<Record<string, ReadonlySet<string>>> = {
+  live: new Set(['ui']),
+  base: new Set(['live', 'ui']),
+  plug: new Set(['live', 'ui', 'base']),
+  ui: new Set(['live']),
+};
+
+const layerOf = (rel: string): string | null => {
+  const parts = rel.split(/[/\\]/);
+  return parts.length > 1 ? (parts[0] ?? null) : null;
+};
+
+function layerInversions(src: string): string[] {
+  const next = join(src, 'next') + sep;
+  const found: string[] = [];
+  for (const one of readdirSync(next, { recursive: true }) as string[]) {
+    if (!/\.tsx?$/.test(one) || TEST.test(one)) continue;
+    const file = join(next, one);
+    if (!statSync(file).isFile()) continue;
+    const fromLayer = layerOf(one);
+    const forbidden = fromLayer ? LAYER_WALL[fromLayer] : undefined;
+    if (!forbidden) continue;
+    for (const { from, line } of importsOf(file, true).found) {
+      if (!from.startsWith('.')) continue;
+      const raw = join(dirname(file), from.replace(/\?.*$/, ''));
+      const target = fileOf(raw) ?? raw;
+      if (!target.startsWith(next)) continue;
+      const toLayer = layerOf(relative(next, target));
+      if (toLayer && forbidden.has(toLayer)) found.push(`${one}:${line} (${fromLayer} -> ${toLayer}) -> ${from}`);
+    }
+  }
+  return found.sort();
+}
+
+/** Every `<dialog>` in production TSX must wire `onClose` so native Escape dismissal cannot leave React open state stuck. */
+function dialogsWithoutClose(src: string): string[] {
+  const next = join(src, 'next') + sep;
+  const found: string[] = [];
+  for (const one of readdirSync(next, { recursive: true }) as string[]) {
+    if (!one.endsWith('.tsx') || TEST.test(one)) continue;
+    const file = join(next, one);
+    if (!statSync(file).isFile()) continue;
+    const code = readFileSync(file, 'utf8');
+    const { program, errors } = parseSync(file, code);
+    if (errors.length > 0) throw new Error(`${file}: ${errors[0]?.message}`);
+    const lineAt = (at: number) => code.slice(0, at).split('\n').length;
+    const visit = (node: unknown): void => {
+      if (Array.isArray(node)) return node.forEach(visit);
+      if (typeof node !== 'object' || node === null) return;
+      const el = node as Syntax;
+      if (
+        el.type === 'JSXOpeningElement' &&
+        el.name !== null &&
+        typeof el.name === 'object' &&
+        el.name.type === 'JSXIdentifier' &&
+        el.name.name === 'dialog'
+      ) {
+        const hasClose = (el.attributes ?? []).some(
+          (attr) =>
+            attr.type === 'JSXAttribute' &&
+            attr.name !== null &&
+            typeof attr.name === 'object' &&
+            attr.name.type === 'JSXIdentifier' &&
+            attr.name.name === 'onClose',
+        );
+        if (!hasClose) found.push(`${one}:${lineAt(el.start ?? 0)}`);
+      }
+      Object.values(el).forEach(visit);
+    };
+    visit(program);
+  }
+  return found.sort();
+}
+
+/** Full-width ideographic spaces (`\u3000`) in production JSX render as awkward CJK gaps; use ordinary spacing or CSS instead. */
+function fullWidthSpaces(src: string): string[] {
+  const next = join(src, 'next') + sep;
+  const found: string[] = [];
+  for (const one of readdirSync(next, { recursive: true }) as string[]) {
+    if (!one.endsWith('.tsx') || TEST.test(one)) continue;
+    const file = join(next, one);
+    if (!statSync(file).isFile()) continue;
+    const code = readFileSync(file, 'utf8');
+    const { program, errors } = parseSync(file, code);
+    if (errors.length > 0) throw new Error(`${file}: ${errors[0]?.message}`);
+    const lineAt = (at: number) => code.slice(0, at).split('\n').length;
+    const visit = (node: unknown): void => {
+      if (Array.isArray(node)) return node.forEach(visit);
+      if (typeof node !== 'object' || node === null) return;
+      const item = node as Syntax;
+      const text = item.type === 'TemplateElement' ? (item.value as { cooked?: string | null } | undefined)?.cooked : item.value;
+      if (/^(Literal|StringLiteral|JSXText|TemplateElement)$/.test(item.type ?? '') && typeof text === 'string' && text.includes('\u3000'))
+        found.push(`${one}:${lineAt(item.start ?? 0)}`);
+      Object.values(item).forEach(visit);
+    };
+    visit(program);
+  }
+  return found.sort();
+}
+
+const ZOOM_LOCK = /maximum-scale\s*=\s*1(?:\.0+)?(?![.\d])/i;
+
+/** Viewport `maximum-scale=1` blocks pinch-to-zoom accessibility across the app. */
+function zoomLocks(src: string): string[] {
+  const next = join(src, 'next') + sep;
+  const found: string[] = [];
+  for (const one of readdirSync(next, { recursive: true }) as string[]) {
+    if (!/\.(tsx?|css|html)$/.test(one) || TEST.test(one)) continue;
+    const file = join(next, one);
+    if (!statSync(file).isFile()) continue;
+    const lines = readFileSync(file, 'utf8').split('\n');
+    for (let i = 0; i < lines.length; i++) if (ZOOM_LOCK.test(lines[i] ?? '')) found.push(`${one}:${i + 1}`);
+  }
+  return found.sort();
+}
+
 const planted: string[] = [];
 afterEach(() => planted.splice(0).forEach((dir) => rmSync(dir, { recursive: true })));
 
@@ -198,5 +318,33 @@ describe('the clean ground', () => {
   // see or fetch it. The page still builds and every type is right.
   it('is reached from the rest of the app only through the door', () => {
     expect(newBehind(SRC)).toEqual([]);
+  });
+});
+
+describe('the layer boundaries', () => {
+  // Catches: engine (`live/`), shared helpers (`base/`), or contracts (`plug/`) reaching back into a higher layer such as `ui/`, or a screen
+  // bypassing `plug.ts` to import `live/` directly; TypeScript and lint allow any relative import that typechecks, creating hidden coupling and cycles.
+  it('keeps prod imports flowing one way through plug, base, live and ui', () => {
+    expect(layerInversions(SRC)).toEqual([]);
+  });
+});
+
+describe('the mechanical DOM and JSX walls', () => {
+  // Catches: a `<dialog>` element without `onClose` getting dismissed natively after repeated Escape presses while React state stays open,
+  // leaving the page locked behind a stale modal state; TypeScript and lint do not require `onClose` on `<dialog>`.
+  it('wires onClose on every production <dialog>', () => {
+    expect(dialogsWithoutClose(SRC)).toEqual([]);
+  });
+
+  // Catches: stray full-width CJK ideographic spaces (`\u3000`) sneaking into production JSX text or expressions and producing inconsistent
+  // layout gaps and screen-reader pauses; TypeScript, Prettier and oxlint treat `\u3000` as ordinary text.
+  it('contains no full-width spaces in production JSX', () => {
+    expect(fullWidthSpaces(SRC)).toEqual([]);
+  });
+
+  // Catches: `maximum-scale=1` disabling browser pinch-to-zoom accessibility in any viewport meta or script under `next/`; TypeScript and lint
+  // do not inspect viewport strings.
+  it('never disables pinch-to-zoom with maximum-scale=1', () => {
+    expect(zoomLocks(SRC)).toEqual([]);
   });
 });

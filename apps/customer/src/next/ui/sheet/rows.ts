@@ -17,17 +17,8 @@ export interface Row {
   name: string;
   share: boolean;
 }
-export interface Part {
-  id: string;
-  kind: Kind;
-  name: string;
-  heads: readonly string[];
-  rows: readonly Row[];
-}
 /** Which lines a sheet shows. Beside another sheet it leaves out what stands there. */
 export type Room = 'home' | 'alone' | 'markets' | 'coins' | 'shares';
-/** The least a line needs in height. What is over goes to the open trades first. */
-export const LOW: Record<Kind | 'title', number> = { trade: 42, coin: 26, dollars: 26, watch: 26, done: 26, title: 31 };
 
 export interface Own {
   asset: string;
@@ -125,129 +116,6 @@ export function readNow(plug: Plug): Now {
     board: held(plug.daily?.board?.read()),
     all: toPixel((a && totalOf(a)) ?? '0'),
   };
-}
-
-const OWN: Record<Kind, readonly string[]> = {
-  trade: ['Size', 'Worth', 'Price', '24 h', '24 h, $', 'Made so far', 'Nearest'],
-  coin: ['Amount', 'Worth', 'Price', '24 h', '24 h, $', 'Of everything', 'Order'],
-  dollars: ['', 'Worth', '', '', '', 'Can leave now', ''],
-  done: ['Size', 'Worth', 'Got in at', 'Got out at', 'After', 'Made', 'Closed by'],
-  watch: ['Traded, 24 h', 'Usual day', 'Price', '24 h', 'Week', 'Month', '× usual'],
-};
-const PLACE: Record<string, string> = { wallet: 'Your wallet', trading: 'Trading account', spending: 'Spending' };
-
-/** Which lines there are, from the largest to the smallest. The figures inside them change without this. */
-export function partsOf(plug: Plug, room: Room, found: readonly Asset[] | null, high: number): readonly Part[] {
-  const daily = plug.daily,
-    assets = held(daily?.assets.read()) ?? [],
-    by = new Map<string, Asset>();
-  for (const a of assets) {
-    if (!by.has(a.symbol) || a.group === 'crypto') by.set(a.symbol, a);
-  }
-  const byMarket = new Map<string, Asset>();
-  for (const a of assets) for (const m of a.markets) byMarket.set(m, a);
-  const positions = held(plug.positions.read()) ?? [],
-    holdings = held(plug.holdings.read()) ?? [],
-    places = held(plug.money?.places.read()) ?? [];
-  const row = (kind: Kind, a: Asset | null, market: MarketId | null, symbol: string, name: string, id: string): Row => ({
-    id,
-    kind,
-    market,
-    asset: a,
-    symbol,
-    name,
-    share: a?.group === 'stock',
-  });
-  const watch = (a: Asset): Row => row('watch', a, a.main, a.symbol, a.name ?? '', `watch:${a.id}`);
-  // What was found stands first and everything of theirs stays below it, so looking for something never empties the page.
-  const seen = new Set<string>(),
-    parts: Part[] = found
-      ? [
-          {
-            id: 'found',
-            kind: 'watch',
-            name: !found.length ? 'Nothing goes by that name' : found.length > 12 ? `12 of ${found.length} found` : `${found.length} found`,
-            heads: OWN.watch,
-            rows: found.slice(0, 12).map((a) => ({ ...watch(a), id: `find:${a.id}` })),
-          },
-        ]
-      : [];
-  const trades = positions
-    .map((p) => {
-      const a = byMarket.get(p.market) ?? null;
-      if (a) seen.add(a.id);
-      return {
-        w: Number(p.value),
-        r: row('trade', a, p.market, a?.symbol ?? p.market.replace(/^.*:/, '').replace(/-.*$/, ''), a?.name ?? '', `trade:${p.market}`),
-      };
-    })
-    .sort((a, b) => b.w - a.w);
-  const coins = [...ownOf(holdings).values()]
-    .map((h) => {
-      const a = by.get(h.asset) ?? null;
-      if (a) seen.add(a.id);
-      return { w: h.value, r: row('coin', a, a?.main ?? null, h.asset, h.name ?? a?.name ?? '', `coin:${h.asset}`) };
-    })
-    .sort((a, b) => b.w - a.w);
-  if (room !== 'home' && room !== 'alone') {
-    const groups: readonly [string, string, (a: Asset) => boolean][] = [
-      ['crypto', 'Coins', (a) => a.group === 'crypto'],
-      ['stock', 'Shares', (a) => a.group === 'stock'],
-      ['index', 'Indices', (a) => a.group === 'index'],
-      ['metal', 'Metals and raw materials', (a) => a.group === 'metal' || a.group === 'commodity'],
-      ['currency', 'Currencies', (a) => a.group === 'currency'],
-    ];
-    return [
-      ...parts,
-      ...groups
-        .map(([id, name, is]): Part => ({ id, kind: 'watch', name, heads: OWN.watch, rows: assets.filter(is).map(watch) }))
-        .filter((p) => p.rows.length && (room === 'markets' || (p.id === 'crypto') === (room === 'coins'))),
-    ];
-  }
-  if (trades.length) parts.push({ id: 'trades', kind: 'trade', name: 'Open trades', heads: OWN.trade, rows: trades.map((x) => x.r) });
-  if (coins.length) parts.push({ id: 'coins', kind: 'coin', name: 'Coins you own', heads: OWN.coin, rows: coins.map((x) => x.r) });
-  const money = places.filter((p) => holdings.some((h) => h.asset === 'USDC' && h.where === p.where && Number(h.value) > 0));
-  if (money.length)
-    parts.push({
-      id: 'dollars',
-      kind: 'dollars',
-      name: 'Dollars',
-      heads: OWN.dollars,
-      rows: money.map((p) => row('dollars', null, null, 'USDC', PLACE[p.where] ?? p.name, `dollars:${p.where}`)),
-    });
-  // What is left of the page goes to what they watch and then to what trades most.
-  const listed = (held(plug.watchlist.read()) ?? []).flatMap((m) => {
-    const a = byMarket.get(m);
-    return a && !seen.has(a.id) ? [a] : [];
-  });
-  for (const a of listed) seen.add(a.id);
-  const used = parts.reduce((n, p) => n + LOW.title + p.rows.length * LOW[p.kind], LOW.title),
-    free = Math.max(room === 'home' ? 4 : 0, Math.floor((high - used) / LOW.watch));
-  const rest =
-      room === 'home' ? assets.filter((a) => !seen.has(a.id) && a.group !== 'currency').slice(0, Math.max(0, free - listed.length)) : [],
-    rows = [...listed, ...rest].map(watch);
-  if (rows.length)
-    parts.push({
-      id: 'watch',
-      kind: 'watch',
-      name: !rest.length ? 'You watch' : listed.length ? 'You watch, and most traded' : 'Most traded',
-      heads: OWN.watch,
-      rows,
-    });
-  const done =
-    room === 'alone' ? (held(plug.trades?.read()) ?? []).slice(0, Math.max(0, free - (rows.length ? rows.length + 2 : 0) - 1)) : [];
-  if (done.length)
-    parts.push({
-      id: 'done',
-      kind: 'done',
-      name: 'Finished trades',
-      heads: OWN.done,
-      rows: done.map((t) => {
-        const a = byMarket.get(t.market) ?? null;
-        return row('done', a, t.market, a?.symbol ?? t.market, a?.name ?? '', `done:${t.id}`);
-      }),
-    });
-  return parts;
 }
 
 export const markOf = (n: Now, r: Row): number | null => {

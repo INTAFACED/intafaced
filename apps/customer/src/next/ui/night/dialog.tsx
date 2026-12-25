@@ -5,10 +5,15 @@ import { Icon } from './art';
 export function Sheet({ title, close, children }: { title: string; close(): void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const label = useId();
+  const here = useRef(true);
   useLayoutEffect(() => {
     const dialog = ref.current!;
+    here.current = true;
     dialog.showModal();
-    return () => dialog.close();
+    return () => {
+      here.current = false;
+      dialog.close();
+    };
   }, []);
   return (
     <dialog
@@ -16,6 +21,10 @@ export function Sheet({ title, close, children }: { title: string; close(): void
       aria-labelledby={label}
       onCancel={(e) => {
         e.preventDefault();
+        close();
+      }}
+      onClose={() => {
+        if (!here.current || !ref.current || ref.current.open) return;
         close();
       }}
       onClick={(e) => {

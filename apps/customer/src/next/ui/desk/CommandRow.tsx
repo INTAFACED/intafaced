@@ -121,7 +121,7 @@ function Price({ plug, market }: { plug: Plug; market: Market }) {
           style={change.stock ? { width: 'auto' } : undefined}
           data-tone={change.value ? tone(round(change.value, 4, 'half-up')) : undefined}
         >
-          {change.stock && <small>{change.label} NY　</small>}
+          {change.stock && <small>{change.label} NY </small>}
           {change.value ? f.percent(change.value) : '—'}
         </span>
       )}

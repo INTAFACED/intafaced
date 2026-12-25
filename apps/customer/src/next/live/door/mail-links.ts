@@ -7,7 +7,7 @@ import { IDENTITY_FREEZE_LINK_REDEEM } from '@intafaced/contracts/identity-freez
 import { SUPPORT_GUEST_REQUEST_PATH, SUPPORT_GUEST_VERIFY_PATH } from '@intafaced/contracts/support-guest';
 import { SUPPORT_GUEST_VERIFY } from '@intafaced/contracts/support-guest-verify-procedures';
 import type { ApiClient } from '../../../shared/api';
-import { dateWords, timeWords } from '../../ui/columns/locale';
+import { dateWords, timeWords } from '../../base/locale.ts';
 import { mayHaveHappened, wordsOf, type Failed } from '../you/parts';
 import { isGone, WRITE_AGAIN } from './guest-letter';
 
