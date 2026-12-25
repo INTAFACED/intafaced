@@ -21,7 +21,8 @@ describe('sending to somebody out of the wallet', () => {
     const made = await reviewed(tab, toFriend('wallet'));
     expect(made.words).toBe(`Send 20 USDC from your wallet to ${FRIEND} on Base Sepolia. You can’t undo it.`);
     expect(made.preview).toMatchObject({ amount: '20', fee: '0', arrives: '20', to: null, from: { before: '80', after: '60' } });
-    expect(ids(made.must)).toEqual(['last four', 'first']);
+    // Catches: two proofs of the same thing. The one that is typed is asked for, and it says that the address is new.
+    expect(made.must).toEqual([{ must: 'last four', words: 'You never sent to this address before. Type its last four characters.' }]);
     await Promise.all([tab.send(made, KNOWS), tab.send(made, KNOWS), tab.send(made, KNOWS)]);
     expect(await tab.send(made, KNOWS)).toEqual({ result: 'accepted', move: made.id });
     expect(w.chain.sent).toMatchObject([{ to: FRIEND, token: DOLLAR, units: 20_000_000n, count: 4 }]);
@@ -47,11 +48,11 @@ describe('sending to somebody out of the wallet', () => {
     w.state.contract = true;
     const tab = w.tab();
     const made = await reviewed(tab, toFriend('wallet'));
-    expect(ids(made.must)).toEqual(['last four', 'first', 'contract']);
+    expect(ids(made.must)).toEqual(['last four', 'contract']);
     expect(await tab.send(made)).toMatchObject({ code: 'next.last_four' });
     expect(await tab.send(made, { ...KNOWS, lastFour: 'aeda' })).toMatchObject({ code: 'next.last_four' });
-    expect(await tab.send(made, { ...KNOWS, accept: ['contract'] })).toMatchObject({ code: 'next.not_agreed' });
-    expect(await tab.send(made, { ...KNOWS, accept: ['first'] })).toMatchObject({ code: 'next.not_agreed' });
+    expect(await tab.send(made, { ...KNOWS, lastFour: '' })).toMatchObject({ code: 'next.last_four' });
+    expect(await tab.send(made, { ...KNOWS, accept: [] })).toMatchObject({ code: 'next.not_agreed' });
     expect([w.chain.sent.length, w.state.prompts, w.kept().length]).toEqual([0, 0, 0]);
     expect(await tab.send(made, KNOWS)).toMatchObject({ result: 'accepted' });
   });
@@ -62,8 +63,8 @@ describe('sending to somebody out of the wallet', () => {
     w.state.known = { to: [alike], whole: false };
     w.state.contract = null;
     const { must } = await reviewed(w.tab(), toFriend('wallet'));
-    expect(ids(must)).toEqual(['last four', 'alike', 'first', 'contract']);
-    expect(must.map((one) => one.words).join(' ')).toMatch(/only looks like it.*couldn’t read whether.*couldn’t check whether/);
+    expect(ids(must)).toEqual(['last four', 'alike', 'contract']);
+    expect(must.map((one) => one.words).join(' ')).toMatch(/couldn’t read whether.*only looks like it.*couldn’t check whether/);
     w.state.known = { to: [FRIEND], whole: false };
     w.state.contract = false;
     expect(ids((await reviewed(w.tab(), toFriend('wallet'))).must)).toEqual(['last four']);
@@ -147,7 +148,7 @@ describe('sending to somebody out of the wallet', () => {
     const tab = w.tab();
     const old = await reviewed(tab, toFriend('wallet'));
     expect(old.must.at(-1)).toEqual({ must: 'accept', id: 'terms', words: 'It is my own money.' });
-    expect(await tab.send(old, { ...KNOWS, accept: ['first'] })).toMatchObject({ code: 'next.not_agreed' });
+    expect(await tab.send(old, { ...KNOWS, accept: [] })).toMatchObject({ code: 'next.not_agreed' });
     w.state.version = 'v2';
     expect(await tab.send(old, KNOWS)).toMatchObject({ code: 'next.terms' });
     w.state.wallet_ = 'turns down';
@@ -256,7 +257,7 @@ describe('sending to somebody out of trading', () => {
     expect(made.words).toBe(
       `Send 20 USDC from trading to ${FRIEND}. 19 USDC arrives there on Main Net in about 5 minutes. You can’t undo it.`,
     );
-    expect(ids(made.must)).toEqual(['last four', 'first']);
+    expect(ids(made.must)).toEqual(['last four']);
     expect(await tab.send(made)).toMatchObject({ code: 'next.last_four' });
     expect(w.proofs).toHaveLength(0);
     await Promise.all([tab.send(made, KNOWS), tab.send(made, KNOWS)]);
@@ -270,7 +271,7 @@ describe('sending to somebody out of trading', () => {
     const w = world();
     const tab = w.tab();
     await tab.send(await reviewed(tab, out('20')));
-    expect(ids((await reviewed(tab, toFriend('trading'))).must)).toEqual(['last four', 'first']);
+    expect(ids((await reviewed(tab, toFriend('trading'))).must)).toEqual(['last four']);
   });
 
   it('is closed until the person is verified, before anything is asked of them', async () => {

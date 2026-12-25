@@ -49,7 +49,7 @@ test('move dollars to trading and back once, matching the review to the chain an
     await expect(fact('Arrived')).toHaveText(expected);
     await expect(fact('Fee')).toHaveText(fee);
     await panel.getByRole('button', { name: 'Back', exact: true }).click();
-    await expect(panel.getByRole('tab', { name: 'Move', exact: true })).toBeVisible(wait);
+    await expect(panel.getByRole('tab', { name: /^(Move|Withdraw)$/ })).toBeVisible(wait);
   };
   const move = async (inbound) => {
     const select = (name, where) =>
@@ -61,7 +61,7 @@ test('move dollars to trading and back once, matching the review to the chain an
     await expect(page.getByRole('heading', { name: inbound ? 'Move to trading' : 'Withdraw to your wallet' })).toBeVisible(wait);
     const arrives = page.getByText('Arrives', { exact: true }).locator('..');
     await expect(arrives).toContainText(inbound ? '$25.00' : '$9.75', wait);
-    const hold = page.getByRole('button', { name: inbound ? /^Hold to move \$25\.00/ : /^Hold to move \$11\.00/ });
+    const hold = page.getByRole('button', { name: inbound ? /^Hold to move \$25\.00/ : /^Hold to withdraw \$11\.00/ });
     for (const risk of await page.getByRole('checkbox').all()) await risk.check();
     await expect(hold).toBeEnabled(wait);
     await hold.click({ delay: 1200 });

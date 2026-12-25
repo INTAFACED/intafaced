@@ -3581,6 +3581,13 @@ body {
     letter-spacing: 0.2em;
   }
   /* a review longer than the screen goes away under it: no figure is ever read through the button */
+  & .s-waits {
+    margin: 0 4px 8px;
+    font-size: 13px;
+    line-height: 18px;
+    text-align: center;
+    color: var(--w2);
+  }
   & .hold-box {
     position: sticky;
     z-index: 1;

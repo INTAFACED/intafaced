@@ -13,6 +13,7 @@ import { leave } from '../columns/left.ts';
 import { personAt } from '../columns/called.tsx';
 import { marginRows } from '../columns/margin.ts';
 import { topUpRows, topUpTitle } from '../columns/top-up.ts';
+import { isOut } from '../columns/can.ts';
 import { useMust } from '../columns/must.ts';
 import { GOING, arrives, closesWhat, guarded, leaving, priceIs, useCuts, type Going } from '../columns/sure.tsx';
 import { baseOf, known } from '../columns/trail.ts';
@@ -491,6 +492,7 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
         </div>
       ) : null}
       <div className="hold-box nodrag">
+        {r && state === 'read' && must.missing ? <p className="s-waits">{must.missing}</p> : null}
         {step && !r ? (
           <StepBar step={step} />
         ) : (
@@ -501,7 +503,7 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
                 ? 'Sent'
                 : draft.do === 'send'
                   ? `Hold to send ${typed(v?.amount)}`
-                  : `Hold to move ${typed(v?.amount)}`}
+                  : `Hold to ${isOut(draft) ? 'withdraw' : 'move'} ${typed(v?.amount)}`}
           </Hold>
         )}
       </div>

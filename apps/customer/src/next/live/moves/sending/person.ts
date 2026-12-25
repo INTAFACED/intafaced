@@ -52,19 +52,16 @@ const ends = (address: string) => address.slice(2, 6) + address.slice(-4);
 
 /** What has to be looked at in the review. The send is refused without each of them. */
 export function mustOf({ address, coin, network, contract, known }: About): Must[] {
-  const must: Must[] = [{ must: 'last four', words: 'Type the last four characters of the address.' }];
-  const say = (id: string, words: string) => must.push({ must: 'accept', id, words });
   const before = known.to.includes(address);
+  // that it is new asks for nothing of its own: whoever types the end of the address has looked at it, and a tick beside it would prove less
+  const first = known.whole
+    ? 'You never sent to this address before. Type its last four characters.'
+    : 'We couldn’t read whether you sent to this address before. Check every character, then type the last four characters.';
+  const must: Must[] = [{ must: 'last four', words: before ? 'Type the last four characters of the address.' : first }];
+  const say = (id: string, words: string) => must.push({ must: 'accept', id, words });
   const alike = before ? undefined : known.to.find((one) => ends(one) === ends(address));
   if (alike)
     say('alike', `This is another address than ${short(alike)}, which you sent to before. It only looks like it. Check every character.`);
-  if (!before)
-    say(
-      'first',
-      known.whole
-        ? 'You never sent to this address before.'
-        : 'We couldn’t read whether you sent to this address before. Check every character.',
-    );
   const lost = `If it can’t take ${coin}${network ? ` on ${network}` : ''}, the money is lost.`;
   if (contract === true) say('contract', `This address is a contract. ${lost}`);
   if (contract === null) say('contract', `We couldn’t check whether this address is a contract. ${lost}`);

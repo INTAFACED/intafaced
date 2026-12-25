@@ -585,7 +585,7 @@ export const toFriend = (from: 'wallet' | 'trading', amount: string | 'all' = '2
   from,
   to,
 });
-export const KNOWS = { lastFour: 'BeAed'.slice(1), accept: ['first', 'contract', 'terms', 'again'] };
+export const KNOWS = { lastFour: 'BeAed'.slice(1), accept: ['contract', 'terms', 'again'] };
 export async function reviewed(tab: Tab, draft: MoneyDraft = out()): Promise<MoneyReviewed> {
   const made = await tab.review(draft);
   if ('refused' in made) throw new Error(`${made.refused}: ${made.words}`);
