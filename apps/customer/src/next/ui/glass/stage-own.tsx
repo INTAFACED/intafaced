@@ -244,7 +244,8 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
     m = useMarket(h.market),
     e = h[what],
     brings = atExit(e) ?? (h.coin ? (e?.open ?? null) : null),
-    /** What a coin cost isn't always known. Then its price is the figure. */ bare = !!e && h.coin && brings === null,
+    /** What a coin cost isn't always known, nor what a stop for a part brings. Then its price is the figure. */ bare =
+      !!e && brings === null,
     none = !e && !(what === 'stop' && h.read === 'unknown'),
     c = what === 'stop' ? coverIn(h) : null,
     part = c?.is === 'part' ? shareCovered(c, h.size) : null;

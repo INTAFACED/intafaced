@@ -1,4 +1,4 @@
-import { useTradeNeeds, TradeRisks } from '../first/trade-risks.tsx';
+import { useTradeNeeds, TradeRisks, type RiskInTrade } from '../first/trade-risks.tsx';
 import { isPart } from '../../base/cover.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { isWithout } from '../../base/fired.ts';
@@ -325,7 +325,6 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     /** Before the wallet is open nothing is lost: its one button stands above. */ shut = visits || !!who?.next?.wallet,
     noCoins = !shut && plug.holdings.read().is === 'unknown',
     noTrades = !shut && plug.positions.read().is === 'unknown',
-    [every, showEvery] = useState(false),
     expected = useExpected(),
     unsure = useUnsure(plug);
   const coins = useKept([holdings?.map((h) => h.asset + h.where + h.amount).join()], () =>
@@ -387,10 +386,23 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           {!first.previewing ? <Presses /> : null}
         </>
       )}
-      {!visits && !first.previewing && (trades.length || expected) ? (
-        <Pane className="needs trade-risks" label={repairs.size ? 'Needs you' : 'Risk by trade'}>
-          <TradeRisks repairs={repairs} />
-          <Holds name="risks-phone" waits={unsure} />
+      {trades.length || fresh || (expected && !visits) ? (
+        <Pane className="trades" label="Open trades" style={{ '--ln': `${wideOf(plug, trades)}px` } as CSSProperties}>
+          <Title more={<Sum />}>Open trades</Title>
+          {fresh ? <Then id={fresh.fresh!.market} t={fresh} was={null} lever={fresh.fresh!.leverage || '1'} /> : null}
+          {trades.length ? (
+            !visits && !first.previewing ? (
+              <div className="trade-risks">
+                <TradeRisks repairs={repairs} inTrades={(rows) => <TradeRows rows={rows} />} />
+              </div>
+            ) : (
+              <TradeRows rows={trades.map((trade) => ({ trade, needs: false, priced: false, detail: null }))} />
+            )
+          ) : expected && !fresh ? (
+            <p className="words">Reading your trades…</p>
+          ) : null}
+          {!reading && (trades.length || fresh) ? <AllEnds close={(draft) => open({ k: 'sure', draft })} /> : null}
+          <Holds name="open-trades-phone" waits={!!expected || unsure} />
         </Pane>
       ) : null}
       {!visits && !reading?.snapshot && !first.previewing ? (
@@ -403,27 +415,6 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
         <Pane label="Open trades">
           <Title>Open trades</Title>
           <p className="words">They can’t be read right now. They may still be open.</p>
-        </Pane>
-      ) : null}
-      {expected && !visits && !fresh ? (
-        <Pane className="trades" label="Open trades">
-          <Title>Open trades</Title>
-          <p className="words">Reading your trades…</p>
-          <Holds name="trades-phone" waits />
-        </Pane>
-      ) : null}
-      {trades.length || fresh ? (
-        <Pane className="trades" label="Open trades" style={{ '--ln': `${wideOf(plug, trades)}px` } as CSSProperties}>
-          <Title more={<Sum />}>Open trades</Title>
-          {fresh ? <Then id={fresh.fresh!.market} t={fresh} was={null} lever={fresh.fresh!.leverage || '1'} /> : null}
-          {(every || trades.length <= MOST + 1 ? trades : trades.slice(0, MOST)).map((p) => (
-            <Trade key={p.market} id={p.market} />
-          ))}
-          {trades.length > MOST + 1 ? (
-            <Rest of={trades.slice(MOST).map((p) => p.market)} open={every} turn={() => showEvery(!every)} />
-          ) : null}
-          {!reading ? <AllEnds close={(draft) => open({ k: 'sure', draft })} /> : null}
-          <Holds name="trades-phone" waits={false} />
         </Pane>
       ) : null}
       {!reading?.snapshot && !first.previewing && holdings?.length ? <While quiet={!coins.length && !trades.length} /> : null}
@@ -800,6 +791,41 @@ function Others({ of, open, turn }: { of: readonly (readonly [string, string])[]
 
 /** A long list stops after the eight largest trades. The others are one line with what they make together, and a touch lays them out. */
 const MOST = 8;
+
+function TradeRows({ rows }: { rows: readonly RiskInTrade[] }) {
+  const [every, showEvery] = useState(false);
+  const reading = useReading();
+  // Start with the largest loss. A live price tick must never move a row during a swipe.
+  const ids = useKept(
+    [
+      rows
+        .map(({ trade, priced }) => trade.market + ':' + trade.size + ':' + trade.side + ':' + priced)
+        .sort()
+        .join(),
+      reading?.percent,
+    ],
+    () => rows.map(({ trade }) => trade.market),
+  );
+  const byId = new Map(rows.map((row) => [row.trade.market, row]));
+  const rest = ids.length > MOST + 1 ? ids.slice(MOST).filter((id) => !byId.get(id)?.needs) : [];
+  return (
+    <>
+      {ids.map((id) => {
+        if (!every && rest.includes(id)) return null;
+        const detail = byId.get(id)?.detail;
+        return detail ? (
+          <div className="risk-position" key={id}>
+            <Trade id={id} />
+            {detail}
+          </div>
+        ) : (
+          <Trade key={id} id={id} />
+        );
+      })}
+      {rest.length ? <Rest of={rest} open={every} turn={() => showEvery(!every)} /> : null}
+    </>
+  );
+}
 function Rest({ of, open, turn }: { of: readonly MarketId[]; open: boolean; turn(): void }): JSX.Element {
   const plug = usePlug(),
     mine = (

@@ -131,6 +131,19 @@ it('the past joins the account they are looking at, however late it comes', asyn
   expect(one.sent.length).toBe(many);
 });
 
+it('a visitor sees the borrowed positions first and the public balance line as soon as it arrives', async () => {
+  const one = page([
+    { ...done, found: { ...found, address: null } },
+    { ...whole, found: { ...found, address: null, history: past } },
+  ]);
+  void one.part.read({ book: '1' });
+  await pass(100);
+  expect(one.last()).toMatchObject({ at: 'read', found: { address: null, history: null } });
+  await pass();
+  expect(one.last()).toMatchObject({ at: 'read', found: { address: null, history: { points: [{ v: 0 }, { v: 7050 }] } } });
+  expect(asked(one.sent, 'accountLook.read')).toHaveLength(2);
+});
+
 // Catches: a phone that loads the page anew on the way back from the mail with the code, and has forgotten the account they were about to keep.
 it('a page that begins anew shows it again, and reads it again when our service has forgotten it', async () => {
   const first = page([whole]);

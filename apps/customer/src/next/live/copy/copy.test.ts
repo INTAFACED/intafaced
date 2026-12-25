@@ -322,7 +322,7 @@ it('a week is whole as soon as its funding is there, and the page reads that lis
 });
 
 // Catches: an account that waits for a yes without its line, because the exchange gave it a few seconds after the rest and nobody asked again.
-it('the line of an account that waits for a yes may come later, and a borrowed one is asked for none', async () => {
+it('a late line joins a pending read, including a borrowed one, and requests stop on arrival', async () => {
   const asked = (more: Partial<NonNullable<Reading['found']>>): View => ({
     ...none,
     traded: true,
@@ -340,11 +340,28 @@ it('the line of an account that waits for a yes may come later, and a borrowed o
   await pass(10_000);
   expect(sent).toHaveLength(calls);
   expect(changed).not.toHaveBeenCalled();
-  const other = page([none, asked({ address: null, history: null })]);
+  const other = page([none, asked({ address: null, history: null }), asked({ address: null })]);
   await pass();
   void other.part.read({ book: '1' });
   await pass(10_000);
-  expect(other.sent).toHaveLength(2);
+  expect(other.seen.at(-1)).toMatchObject({ at: 'read', found: { address: null, history: { points: [{ v: 5000 }, { v: 7050 }] } } });
+  expect(other.sent).toHaveLength(3);
+});
+
+it('the public line may follow an automatically copied book and never survives forgetting it', async () => {
+  const book = (history: typeof line | null): View => ({
+    ...none,
+    stands: '2',
+    copy: { ...copy, address: null },
+    reading: { ...done, found: { ...found!, address: null, history } },
+  });
+  const other = page([none, book(null), book(line), { ...book(null), reading: null }]);
+  await pass();
+  void other.part.read({ book: '1' });
+  await pass(4_000);
+  expect(other.seen.at(-1)).toMatchObject({ at: 'copied', found: { address: null, history: { points: [{ v: 5000 }, { v: 7050 }] } } });
+  expect(other.sent).toHaveLength(3);
+  expect(await other.part.forget()).toMatchObject({ at: 'copied', found: null });
 });
 
 // Catches: a line drawn across a time nobody knows, or an account's whole life called its last week.

@@ -431,6 +431,39 @@ function Keep() {
 }
 
 const mark = (n: number) => (n < 0 ? '−' : n > 0 ? '+' : '') + Math.abs(n) + '%';
+
+/** Keep the projection in the same place even if the exchange never sends a history. */
+function Exposure() {
+  const { account, ranked } = useReading()!;
+  const sides = (['long', 'short'] as const).map((side) => {
+    const trades = ranked.filter(({ trade }) => trade.side === side);
+    return {
+      name: side === 'long' ? 'Long' : 'Short',
+      value: add(...trades.map(({ trade }) => abs(trade.value))),
+      result: add(...trades.map(({ trade }) => trade.profit)),
+    };
+  });
+  const rows = ranked.length
+    ? sides
+    : [
+        { name: 'Trading equity', value: account?.equity, result: null },
+        { name: 'Free margin', value: account?.free, result: null },
+      ];
+  return (
+    <div className="ft-exposure">
+      <div className="ft-caption">{ranked.length ? 'Position size · Open P&L' : 'Trading account'}</div>
+      {rows.map(({ name, value, result }) => (
+        <div key={name}>
+          <span>{name}</span>
+          <b>{cash(value)}</b>
+          {result !== null ? <span className={tone(result)}>{cash(result, true)}</span> : null}
+        </div>
+      ))}
+      <div className="ft-caption">No history yet</div>
+    </div>
+  );
+}
+
 export function ReadLine({ phone = false }: { phone?: boolean }) {
   const { symbol, every, together, account, change, move, project, answer, calc, empty, focus, state, info, made, original, snapshot } =
     useReading()!;
@@ -534,7 +567,7 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
       </header>
       {knownLine || record ? (
         <div className="ft-plot">
-          {record ? <Past history={record} /> : null}
+          {record ? <Past history={record} /> : <Exposure />}
           {knownLine ? (
             <div className="ft-forecast">
               <span className="ft-caption">{every ? 'If every price moves' : 'If only ' + symbol + ' moves'}</span>
@@ -592,7 +625,7 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
                 </i>
               </div>
               <div className="ft-axis">
-                {(phone && record ? [-20, 0, 20] : [-20, -10, 0, 10, 20]).map((n) => (
+                {(phone ? [-20, 0, 20] : [-20, -10, 0, 10, 20]).map((n) => (
                   <span key={n}>{n ? mark(n) : 'Now'}</span>
                 ))}
               </div>

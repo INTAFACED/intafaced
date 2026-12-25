@@ -999,6 +999,40 @@ body {
   }
 }
 /* All of them together, as the last line of the card. It stays where it is while the trades above it move under it. */
+/* what the list has no room for, under it */
+.glass .below {
+  flex: none;
+  & button {
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
+    width: 100%;
+    padding: 5px 18px 9px;
+    font-size: 12px;
+    line-height: 16px;
+    text-align: start;
+    color: var(--w3);
+  }
+  & button:hover {
+    color: var(--w1);
+  }
+  & b {
+    flex: none;
+    font-weight: 540;
+    color: var(--w2);
+  }
+  & button > span:not([class]) {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & em {
+    font-style: normal;
+    font-variant-numeric: tabular-nums;
+  }
+}
 .home .together {
   flex: none;
   display: flex;
