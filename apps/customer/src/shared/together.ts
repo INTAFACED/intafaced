@@ -74,7 +74,10 @@ interface Group {
   timer: ReturnType<typeof setTimeout> | undefined;
 }
 
-type BatchedPart = { readonly part: QueuedPart; readonly etag: string | undefined };
+// Slashes in each route and the colon and slash in each validator are literal query characters.
+// Keep escaping nested query delimiters, plus signs and existing percent escapes.
+const parameter = (value: string): string => encodeURIComponent(value).replaceAll('%2F', '/').replaceAll('%3A', ':');
+type BatchedPart = { readonly part: QueuedPart; readonly route: string; readonly validator: string | undefined };
 
 interface TogetherAnswer {
   readonly status: number;
@@ -231,12 +234,12 @@ export function gatherer(
         const next = parts[0];
         if (!next) break;
         const etag = cache.get(cacheKey(group.token, next.url))?.etag;
-        const askLen = encodeURIComponent(next.url).length + 5;
-        const inmLen = etag === undefined ? 0 : encodeURIComponent(`${some.length}:${etag}`).length + 5;
-        length += askLen + inmLen;
+        const route = `ask=${parameter(next.url)}`;
+        const validator = etag === undefined ? undefined : `inm=${parameter(`${some.length}:${etag}`)}`;
+        length += 1 + route.length + (validator === undefined ? 0 : 1 + validator.length);
         if (some.length > 0 && length > LONGEST) break;
         parts.shift();
-        some.push({ part: next, etag });
+        some.push({ part: next, route, validator });
       }
       void ask(some, group.token);
     }
@@ -271,10 +274,8 @@ export function gatherer(
     try {
       // Several readers asked for the same URL. Falling back here would send one GET per reader.
       if (only) return settlePart(only, { response: await send(only.url, token, batchController.signal) });
-      const params = parts.map(({ part }) => `ask=${encodeURIComponent(part.url)}`);
-      parts.forEach(({ etag }, idx) => {
-        if (etag !== undefined) params.push(`inm=${encodeURIComponent(`${idx}:${etag}`)}`);
-      });
+      const params = parts.map(({ route }) => route);
+      for (const { validator } of parts) if (validator !== undefined) params.push(validator);
       const response = await send(`${DOOR}?${params.join('&')}`, token, batchController.signal);
       if (response.status === 400 || response.status === 404) {
         apartUntil = Date.now() + APART_MS;
