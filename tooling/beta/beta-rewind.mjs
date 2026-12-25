@@ -1317,21 +1317,28 @@ export async function runCompare({
       browser,
     });
 
-    const recordedHadFault = recorded.verdict.recordedFaultCount > 0 || recorded.faults.length > 0;
-    const fixed = recordedHadFault
-      ? recorded.verdict.reproduced && !today.verdict.reproduced && today.faults.length === 0
-      : recorded.verdict.reproduced && !today.verdict.reproduced && today.faults.length === 0;
+    // A missed click or reply can make the exception disappear without repairing anything.
+    const incomplete = [recorded, today].some((r) => r.divergences.length || r.blockedExternalRequests.length);
+    const fixed =
+      !incomplete &&
+      recorded.verdict.recordedFaultCount > 0 &&
+      recorded.verdict.reproduced &&
+      recorded.faults.length === recorded.verdict.recordedFaultCount &&
+      !today.verdict.reproduced &&
+      today.faults.length === 0;
 
     return {
       sessionId: recorded.sessionId,
       recorded,
       today,
       fixed,
-      summary: fixed
-        ? `Today's build fixed the fault (reproduced on recorded build, gone on today's build).`
-        : recorded.verdict.reproduced && today.verdict.reproduced
-          ? `Fault still reproduces on today's build.`
-          : `Recorded build: ${recorded.verdict.summary}; Today's build: ${today.verdict.summary}`,
+      summary: incomplete
+        ? 'Replay incomplete. Check divergences and blocked requests before judging the repair.'
+        : fixed
+          ? `Today's build fixed the fault (reproduced on recorded build, gone on today's build).`
+          : recorded.verdict.reproduced && today.verdict.reproduced
+            ? `Fault still reproduces on today's build.`
+            : `Recorded build: ${recorded.verdict.summary}; Today's build: ${today.verdict.summary}`,
     };
   } finally {
     if (ownedBrowser) {
@@ -1473,6 +1480,7 @@ export async function main(argv = process.argv.slice(2), { env = process.env, re
 
   if (args.compare) {
     const recDist = resolveDistDir({ against: 'recorded', servedCommit: resolved.tape.servedCommit, rewindDir, repoRoot });
+    if (recDist.fallbackFromRecorded) throw new Error('Cannot compare builds without the archived recording build.');
     const todayDist = resolveDistDir({ against: 'today', servedCommit: resolved.tape.servedCommit, rewindDir, repoRoot });
     const cmp = await runCompare({
       tape: resolved.tape,
@@ -1490,7 +1498,6 @@ export async function main(argv = process.argv.slice(2), { env = process.env, re
       emitted = emitRegressionTest({
         tape: cmp.recorded.tape,
         verdict: cmp.recorded.verdict,
-        perturbations: args.perturbations,
         outPath: typeof args.emitTest === 'string' ? args.emitTest : null,
         rewindDir,
         recordedBuild: recDist.distDir,
@@ -1526,19 +1533,19 @@ export async function main(argv = process.argv.slice(2), { env = process.env, re
 
   let emitted = null;
   if (args.emitTest) {
+    // replayTape returns the prepared slice. Applying the CLI changes again undoes a swap.
     emitted = emitRegressionTest({
       tape: result.tape,
       verdict: result.verdict,
-      perturbations: args.perturbations,
       outPath: typeof args.emitTest === 'string' ? args.emitTest : null,
       rewindDir,
-      recordedBuild: args.against === 'recorded' ? targetDist.distDir : null,
-      targetBuild: args.against !== 'recorded' ? targetDist.distDir : null,
+      recordedBuild: args.against === 'recorded' && !targetDist.fallbackFromRecorded ? targetDist.distDir : null,
+      targetBuild: args.against !== 'recorded' || targetDist.fallbackFromRecorded ? targetDist.distDir : null,
     });
   }
 
   if (args.json) {
-    const printable = { ...result, emitted };
+    const printable = { ...result, emitted, fallbackFromRecorded: targetDist.fallbackFromRecorded };
     delete printable.tape;
     process.stdout.write(`${JSON.stringify(printable, null, 2)}\n`);
   } else {
