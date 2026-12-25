@@ -1,4 +1,3 @@
-import { isRecord } from '@intafaced/contracts/guards';
 import { createContext, useCallback, useContext, useMemo, useRef, useSyncExternalStore } from 'react';
 import { isVerifyFirst, type ApiResult } from '../../../shared/api';
 import { answeredAgain, watchLink } from '../../../data/feed-link';
@@ -601,8 +600,8 @@ function currentOtherChart(entry: Entry, asset: string): boolean {
   if (!other || other === asset) return false;
   if (entry.inFlight || entry.startedFromKept || entry.lastReadFailedAt !== null || entry.snapshot.failure || !fresh(entry)) return false;
   const data = entry.snapshot.data;
-  const value = isRecord(data) ? data.value : null;
-  if (!(Array.isArray(value) ? value.length : isRecord(value) && typeof value.close === 'string' && value.close.length)) return false;
+  const value = plain(data) ? data.value : null;
+  if (Array.isArray(value) ? value.length === 0 : !plain(value) || !value.close) return false;
   if (entry.live) return entry.parked && entry.live.up && Date.now() >= entry.live.heardAt && standsFor(entry.live, entry) > 0;
   return entry.timer !== undefined && nextRefreshAt(entry, every(entry)) > Date.now();
 }
