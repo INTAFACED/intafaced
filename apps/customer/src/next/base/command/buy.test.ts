@@ -145,3 +145,33 @@ it('takes a coin with isolated or cross for the change that it is, and either wo
   box.type('btc isolated');
   expect(box.read().rows[0]).toMatchObject({ id: 'line' });
 });
+
+// Catches: the same sentence before anybody read how that market stands: the menu took its place, and Enter wrote "leverage" where "isolated" was typed (daily run 51685296625).
+it('keeps a sentence that waits for a reading as it was typed, and takes it once the reading is there', () => {
+  let read: { leverageBps: number; marginMode: 'cross' } | null = null;
+  const say = createSay({
+    markets,
+    quotes,
+    account: live({ equity: '10000', free: '10000' }),
+    positions: live([]),
+    orders: live([]),
+    holdings: live([]),
+    watchlist: live([]),
+    setting: () => read,
+    lastRisk: () => null,
+  } as SayDeps);
+  const box = new Command({ ...plug, say }, { here: () => null, open: () => undefined, owns: true });
+  box.open();
+  box.type('btc isolated');
+  const first = box.read().rows[box.read().at];
+  expect(first).toMatchObject({ id: 'line', off: 'Your leverage in BTC is still being read.' });
+  box.run(first);
+  expect(box.read()).toMatchObject({ text: 'btc isolated', hint: 'Your leverage in BTC is still being read.' });
+  read = { leverageBps: 50_000, marginMode: 'cross' };
+  box.type('btc isolated ');
+  expect(box.read().rows[box.read().at]).toMatchObject({
+    id: 'line',
+    off: null,
+    thing: { said: { draft: { do: 'leverage', market: 'BTC-PERP', leverage: '5', marginMode: 'isolated' } } },
+  });
+});

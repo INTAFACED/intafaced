@@ -256,7 +256,7 @@ const typed: SayDeps = {
   orders: account.orders,
   holdings: money.holdings,
   watchlist,
-  setting: (id) => orders.seen(id)?.leverage ?? null,
+  setting: (id) => orders.leverage(id),
   lastRisk: () => {
     const now = lastRisk.read();
     return 'value' in now ? now.value : null;
