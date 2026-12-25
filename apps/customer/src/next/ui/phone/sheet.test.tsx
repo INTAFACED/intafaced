@@ -194,6 +194,14 @@ it.each(['point', 'drag'] as const)('abandons a two-finger %s until a fresh tap'
     touch('touchend', 92, 60);
     expect(prices).toEqual([]);
 
+    touch('touchstart', 100, 61);
+    const outside = fingerOn(document.body);
+    outside('touchstart', 100, 62, 250, 100);
+    outside('touchend', 100, 64, 250, 100);
+    touch('touchend', 100, 65);
+    expect(prices).toEqual([]);
+    expect(seen.still.current).toBeNull();
+
     touch('touchstart', 150, 80);
     touch('touchend', 150, 95);
     expect(prices).toEqual(['50']);

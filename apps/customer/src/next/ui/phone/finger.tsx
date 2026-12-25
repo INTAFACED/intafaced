@@ -237,13 +237,19 @@ export function Finger({ m, marks, span = '1D', drag, point, says, children }: P
     };
     // A second finger gives the whole gesture to the browser. Neither release is a price tap.
     let touching = false;
+    const finishTouch = (): void => {
+      touching = false;
+      document.removeEventListener('touchstart', tc, true);
+    };
     const tc = (): void => {
-        touching = false;
+        finishTouch();
         rest();
       },
       ts = (e: TouchEvent): void => {
         if (e.touches.length !== 1) return tc();
         touching = true;
+        // The next finger can land and leave outside this chart, without ever sending a move here.
+        document.addEventListener('touchstart', tc, { capture: true, passive: true });
         start(e.touches[0]!, e);
       },
       tm = (e: TouchEvent): void => {
@@ -254,7 +260,7 @@ export function Finger({ m, marks, span = '1D', drag, point, says, children }: P
       te = (e: TouchEvent): void => {
         if (!touching) return;
         if (e.touches.length) return tc();
-        touching = false;
+        finishTouch();
         stop(e.changedTouches[0] ?? null);
       };
     let mouse = false;
@@ -286,7 +292,7 @@ export function Finger({ m, marks, span = '1D', drag, point, says, children }: P
     el.addEventListener('pointermove', mm);
     el.addEventListener('pointerup', mu);
     return () => {
-      rest();
+      tc();
       page?.removeEventListener('scroll', roll);
       el.removeEventListener('touchstart', ts);
       el.removeEventListener('touchmove', tm);
