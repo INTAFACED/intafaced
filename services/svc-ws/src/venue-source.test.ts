@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DepthSourceError } from './depth/source.js';
-import type { MarketDirectory } from './mux/sources.js';
+import { lookUpMarket, type MarketDirectory } from './mux/sources.js';
 import { VenueDepthSource, VenueOrEngineMarketDirectory } from './venue-source.js';
 
 const jsonRes = (status: number, body: unknown) =>
@@ -67,5 +67,51 @@ describe('svc-ws venue-source (J-cex-spot-14 #8)', () => {
     expect(fetches).toBe(3);
     expect(directory.symbolFor('BTC-USDC')).toBe('BTC-USDC');
     expect(directory.idForSymbol('BTC/USDC')).toBe('BTC-USDC');
+  });
+
+  // Catches: VenueOrEngineMarketDirectory firing redundant engine refreshes during steady-state venue mode, or breaking door_off fallback and hybrid engine-market lookups; types and lint cannot verify refresh gating across modes.
+  it('VenueOrEngineMarketDirectory skips engine.refresh on regular venue refreshes while keeping door_off fallback and hybrid miss lookup intact', async () => {
+    let now = 1_000;
+    let doorOff = false;
+    let engineLoaded = false;
+    const engineRefreshes: boolean[] = [];
+    const engine: MarketDirectory = {
+      async refresh(force = false) {
+        engineRefreshes.push(force);
+        engineLoaded = true;
+      },
+      idForSymbol: (symbol) => (engineLoaded && symbol === 'SOL/USDC' ? 'eng-sol' : null),
+      symbolFor: (id) => (engineLoaded && id === 'eng-sol' ? 'SOL/USDC' : null),
+    };
+    const directory = new VenueOrEngineMarketDirectory(engine, {
+      tradeUrl: 'http://trade',
+      now: () => now,
+      fetch: vi.fn(async () => {
+        if (doorOff) return jsonRes(404, { intafacedCode: 'trade.user_venue_off' });
+        return jsonRes(200, { value: { markets: [{ symbol: 'BTC-USDC', baseAsset: 'BTC', quoteAsset: 'USDC' }] } });
+      }),
+    });
+
+    // Regular refresh in active venue mode must NOT call engine.refresh.
+    await directory.refresh();
+    expect(engineRefreshes).toEqual([]);
+    expect(directory.idForSymbol('BTC/USDC')).toBe('BTC-USDC');
+
+    // Subsequent regular refresh after TTL expiry still skips engine.refresh.
+    now += 31_000;
+    await directory.refresh();
+    expect(engineRefreshes).toEqual([]);
+
+    // Hybrid mode: missing symbol triggers lookUpMarket's forced refresh, which loads the engine market.
+    expect(await lookUpMarket(directory, () => directory.idForSymbol('SOL/USDC'))).toBe('eng-sol');
+    expect(engineRefreshes).toEqual([true]);
+
+    // Fallback mode: when venue door turns off, regular refresh calls engine.refresh(false).
+    doorOff = true;
+    now += 31_000;
+    await directory.refresh();
+    expect(engineRefreshes).toEqual([true, false]);
+    expect(directory.idForSymbol('BTC/USDC')).toBeNull();
+    expect(directory.idForSymbol('SOL/USDC')).toBe('eng-sol');
   });
 });
