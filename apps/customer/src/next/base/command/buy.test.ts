@@ -1,5 +1,5 @@
 /** "Buy", and "close" without an account, with the engine's own reader behind the line, as the Mac's Home and the phone show it. TEST figures. */
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { Account, Live, Market, Plug, Preview, Quote } from '../../plug.ts';
 import { createSay, type SayDeps } from '../../live/say/index.ts';
 import { Command } from './command.ts';
@@ -174,4 +174,40 @@ it('keeps a sentence that waits for a reading as it was typed, and takes it once
     off: null,
     thing: { said: { draft: { do: 'leverage', market: 'BTC-PERP', leverage: '5', marginMode: 'isolated' } } },
   });
+});
+
+// Catches: one "borrow" that went through, and from then on every "b" shows eight actions and no Bitcoin.
+it('puts a market that begins with the letters above what they led to before, and says which of the two it is', () => {
+  let kept: unknown = null;
+  const remembers = {
+      ...plug,
+      kept: <T>(_: string, first: T) => ({
+        read: () => ({ is: 'known', value: (kept ?? first) as T, at: 0 }),
+        watch: () => () => undefined,
+        set: (next: T) => void (kept = next),
+      }),
+    } as Plug,
+    run = vi.fn(),
+    places = [
+      { id: 'borrow', title: 'Borrow a public account', kind: 'room' as const, go: run },
+      { id: 'backup', title: 'Backup codes', kind: 'room' as const, go: run },
+    ],
+    box = new Command(remembers, { here: () => null, open: () => undefined, places }),
+    found = (text: string) => {
+      box.open();
+      box.type(text);
+      return box.read().rows;
+    };
+  const first = found('borrow')[0]!;
+  expect(first.title).toBe('Borrow a public account');
+  box.run(first);
+  expect(run).toHaveBeenCalledOnce();
+  const rows = found('b');
+  expect(rows.slice(0, 2).map((r) => [r.title, r.note])).toEqual([
+    ['BTC', 'Bitcoin, future'],
+    ['BTC coin', 'Bitcoin, the coin itself'],
+  ]);
+  expect(rows.map((r) => r.title)).toContain('Borrow a public account');
+  // What is typed whole is still what opens.
+  expect(found('borrow a public account')[0]!.title).toBe('Borrow a public account');
 });

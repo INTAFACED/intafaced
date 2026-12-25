@@ -100,6 +100,8 @@ export function Dock({
         ['trading', 'Trading account', 'margin free', { k: 'place', where: 'trading' }],
         ['wallet', 'Your wallet', 'coins', { k: 'place', where: 'wallet' }],
         ['buy', 'Buy a coin', 'purchase', { k: 'markets', buy: true }],
+        // The desk needs a big screen. Who looks for it here wants to trade, and that is on the page of a coin.
+        ['desk', 'Trade on the phone', 'desk terminal', coinOf(plug, hereRef.current ?? 'BTC-PERP')],
         [
           'account',
           'Your account',
@@ -282,7 +284,10 @@ export function Dock({
         ? []
         : one
           ? typed.rows.filter((r, i) => i !== at && r.thing.is === 'line' && !r.off).slice(0, 2)
-          : typed.rows.filter((r) => !endsHere(r)).slice(0, 8),
+          : onePage(
+              typed.rows.filter((r) => !endsHere(r)),
+              plug,
+            ).slice(0, 8),
     /** Only lines stand there: with an answer above them it is no list to choose from. */ lists = !one && rows.length > 0,
     up = focus || (typed.open && !!typed.text);
   useLayoutEffect(() => {
@@ -380,7 +385,14 @@ export function Dock({
               ) : null}
               {rows.length ? (
                 rows.map((r, i) => (
-                  <FoundRow key={r.id} id={lists ? `${LIST}-${i}` : undefined} r={r} on={!one && r === on} press={() => take(r)} />
+                  <FoundRow
+                    key={r.id}
+                    id={lists ? `${LIST}-${i}` : undefined}
+                    r={r}
+                    both={bothOf(typed.rows, plug, r)}
+                    on={!one && r === on}
+                    press={() => take(r)}
+                  />
                 ))
               ) : one ? null : typed.text ? (
                 <p className="words">{typed.hint ?? (typed.loading ? 'Reading…' : `Try “${suggestion}”.`)}</p>
@@ -484,6 +496,18 @@ export function Dock({
       </div>
     </>
   );
+}
+
+/** The coin and its future have one page here, so they are one line. */
+const isOf = (plug: Plug, r: Found): string | null => (r.thing.is === 'market' ? idOf(plug, r.thing.market.id) : null);
+const onePage = (all: readonly Found[], plug: Plug): Found[] =>
+  all.filter((r, i) => isOf(plug, r) === null || all.findIndex((x) => isOf(plug, x) === isOf(plug, r)) === i);
+/** What that line says when both are on its page: neither of the two alone. */
+function bothOf(all: readonly Found[], plug: Plug, r: Found): { title: string; note: string } | undefined {
+  if (r.thing.is !== 'market') return undefined;
+  const { name, base, kind } = r.thing.market,
+    both = all.some((x) => x.thing.is === 'market' && x.thing.market.kind !== kind && isOf(plug, x) === isOf(plug, r));
+  return both ? { title: base, note: `${name && name !== base ? `${name}, ` : ''}coin and future` } : undefined;
 }
 
 /** Before anything is typed: the four things done most, and what one could say, with the person's own coins and people in it. */
@@ -595,7 +619,19 @@ function RowFace({ r }: { r: Found }): JSX.Element {
     />
   );
 }
-function FoundRow({ id, r, on, press }: { id: string | undefined; r: Found; on: boolean; press(): void }): JSX.Element {
+function FoundRow({
+  id,
+  r,
+  both,
+  on,
+  press,
+}: {
+  id: string | undefined;
+  r: Found;
+  both: { title: string; note: string } | undefined;
+  on: boolean;
+  press(): void;
+}): JSX.Element {
   const t = r.thing;
   return (
     <button
@@ -609,8 +645,8 @@ function FoundRow({ id, r, on, press }: { id: string | undefined; r: Found; on: 
     >
       <RowFace r={r} />
       <span className="fn">
-        <b className={r.tone === 'up' ? 'up' : r.tone === 'down' ? 'down' : ''}>{r.title}</b>
-        {r.note || r.off ? <small>{r.off ?? r.note}</small> : null}
+        <b className={r.tone === 'up' ? 'up' : r.tone === 'down' ? 'down' : ''}>{both?.title ?? r.title}</b>
+        {r.note || r.off ? <small>{r.off ?? both?.note ?? r.note}</small> : null}
       </span>
       {t.is === 'market' ? (
         <span className="fp">
