@@ -90,14 +90,17 @@ test.each([
         button.dispatchEvent(new Event('pointerdown', { bubbles: true }));
         button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
       });
-  const review = show(),
-    grant = show({ words: 'Agree to the fee', start });
+  const review = show();
+  review.focus();
+  const grant = show({ words: 'Agree to the fee', start });
+  expect(document.activeElement).toBe(grant);
   pass(SEEN);
   tap(review);
   expect(start).not.toHaveBeenCalled();
   tap(grant);
   expect(start).toHaveBeenCalledOnce();
   const back = show();
+  expect(document.activeElement).toBe(back);
   pass(SEEN);
   tap(grant);
   expect(press).not.toHaveBeenCalled();

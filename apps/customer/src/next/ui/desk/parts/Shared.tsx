@@ -163,7 +163,7 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
     taking.is === 'no' ? taking.words : (asked ?? (d && 'refused' in d ? d.words : v?.problems.find((x) => x.weight === 'stops')?.words));
   // The figures here are from a moment ago. Before the review their trade, the price and your own positions are read again.
   async function take() {
-    if (problem || busy) return;
+    if (step || problem || busy) return;
     wait(true);
     say('');
     const answer = await rec.take(link, how).catch(() => null);
@@ -287,6 +287,7 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
                   type="submit"
                   className={'cta ' + side}
                   disabled={!!problem || !v?.size || busy}
+                  ref={go.ref}
                   onPointerDown={go.onPointerDown}
                   onKeyDown={go.onKeyDown}
                 >

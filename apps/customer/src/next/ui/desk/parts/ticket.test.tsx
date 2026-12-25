@@ -217,11 +217,14 @@ test('the desk needs a new press for each permission that replaces Review', asyn
   await typeIntoFocus('100');
   const original = current();
   expect(original.disabled).toBe(false);
+  act(() => original.focus());
+  expect(document.activeElement).toBe(original);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   try {
     await showTicket([], [], { words: 'Allow trading', start: allow });
     act(() => void vi.advanceTimersByTime(SEEN));
     const first = current();
+    expect(document.activeElement).toBe(first);
     act(() => original.click());
     enter(first, true);
     expect(allow).not.toHaveBeenCalled();
@@ -232,6 +235,7 @@ test('the desk needs a new press for each permission that replaces Review', asyn
     act(() => void vi.advanceTimersByTime(SEEN));
     act(() => first.click());
     expect(fee).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(current());
     enter(current(), false);
     expect(fee).toHaveBeenCalledOnce();
     expect(review).not.toHaveBeenCalled();

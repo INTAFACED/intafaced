@@ -711,6 +711,7 @@ function OrderTicket({ m }: { m: Market }) {
               className={'cta ' + (selected ? 'short' : side)}
               disabled={!!t.issue || !v}
               type="submit"
+              ref={go.ref}
               onPointerDown={go.onPointerDown}
               onKeyDown={go.onKeyDown}
             >
