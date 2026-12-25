@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { allEdges, pathReadEdges } from './cross-package-reads.mjs';
 import { reachesLook } from './look-paths.mjs';
@@ -86,14 +86,32 @@ export const isRustFile = (file) => {
     f.startsWith('.cargo/')
   );
 };
+let _rustCrates;
 export function rustCrates(root = ROOT) {
+  if (root === ROOT && _rustCrates) return _rustCrates;
+  const names = new Set();
+  let readDirOk = false;
   try {
-    return readdirSync(`${root}/crates`, { withFileTypes: true })
-      .filter((d) => d.isDirectory())
-      .map((d) => d.name);
-  } catch {
-    return [];
+    for (const d of readdirSync(`${root}/crates`, { withFileTypes: true })) if (d.isDirectory()) names.add(d.name);
+    readDirOk = true;
+  } catch (e) {
+    if (e?.code !== 'ENOENT') throw e;
   }
+  // If crates/ is absent on disk (e.g. a sparse checkout without /crates/*/Cargo.toml), read tracked crates from git's
+  // index and fail closed if git cannot answer (never silently cache an empty list).
+  if (!readDirOk && existsSync(`${root}/.git`)) {
+    for (const f of execFileSync('git', ['ls-files', '-z', '--', 'crates'], {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 64 << 20,
+    }).split('\0')) {
+      const name = /^crates\/([^/]+)\//.exec(f)?.[1];
+      if (name) names.add(name);
+    }
+  }
+  const sorted = [...names].sort();
+  if (root === ROOT) _rustCrates = sorted;
+  return sorted;
 }
 const RUST_READS = new Set([
   'docker-compose.apps.yml',
@@ -160,13 +178,14 @@ export function classify(files, { forceFull = false, crates = rustCrates(), read
   const list = (files || []).map(posix).filter(Boolean);
   const rust = list.some((f) => reachesRust(f, crates) || RUST_JOB_FILES.includes(f));
   const ours = new Set(outside(list));
-  let affected = ours.size > 0 && Object.keys(readers ?? outsideReaders([...ours])).length > 0;
+  let affected = false;
   for (const file of list) {
     if (ours.has(file) || isDoc(file) || isNonVitestFile(file)) continue;
     if (FULL_TRIGGERS.some((t) => matchesPrefix(file, t))) return { full: true, affected: false, rust };
     if (PRODUCT_DIRS.test(file)) affected = true;
     else if (!isRustFile(file)) return { full: true, affected: false, rust };
   }
+  if (!affected && ours.size > 0) affected = Object.keys(readers ?? outsideReaders([...ours])).length > 0;
   return { full: false, affected, rust };
 }
 
