@@ -87,7 +87,6 @@ const schema = serviceEnvSchema
       PROTOCOL_URL: z.string().default(''),
       PROTOCOL_PQ_ACCOUNT_URL: z.string().default(''),
       AGENTS_URL: z.string().default(''),
-      QUANT_URL: z.string().default(''),
       TRADE_QUANT_LIVE: z.string().default(''),
       /** Owner value: the heartbeat interval a live run's process is watched by, in milliseconds (at least 200). A run with no heartbeat for this long reads unknown and goes to the reconciler. Blank refuses every start quant.heartbeat_interval_unset. */
       TRADE_QUANT_LIVE_HEARTBEAT_MS: z.string().default(''),

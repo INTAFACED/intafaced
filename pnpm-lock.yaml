@@ -31,6 +31,9 @@ overrides:
   viem>ws: 8.23.0
 
 patchedDependencies:
+  metal-fx@2.0.11:
+    hash: 4194ca3a508874775bf0fc36b25bbbbb80a8e5211ec766c25f400506b962cff3
+    path: patches/metal-fx@2.0.11.patch
   typescript@5.9.3:
     hash: b36ac69c8b1d9f2db6fd4bd090ccf2cae0dcd626658e2d06c479e6692ee80db1
     path: patches/typescript@5.9.3.patch
@@ -230,6 +233,9 @@ importers:
       clsx:
         specifier: 2.1.1
         version: 2.1.1
+      metal-fx:
+        specifier: 2.0.11
+        version: 2.0.11(patch_hash=4194ca3a508874775bf0fc36b25bbbbb80a8e5211ec766c25f400506b962cff3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       motion:
         specifier: 14.14.0
         version: 14.14.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -4018,6 +4024,12 @@ packages:
     resolution: {integrity: sha512-S3UwM3yj5mtUSEfP41UZmt/0SCoVYUcU1rkXv+BQ5Ig8ndL4sPoJNBUJERafdPb5jjHJGuMgytgKvKIf58XNBw==}
     engines: {node: '>= 0.10.0'}
 
+  metal-fx@2.0.11:
+    resolution: {integrity: sha512-BdAdXXmJmqVbPxwjb3mN5TmS9r1+fde4RhGdK6In3ktT53/oLNFIwM2idRxR9KmVCa+7Yod1i0tR9nljsfLH1g==}
+    peerDependencies:
+      react: '>=18.0.0'
+      react-dom: '>=18.0.0'
+
   minimatch@11.0.10:
     resolution: {integrity: sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==}
     engines: {node: 20 || >=22}
@@ -6881,6 +6893,11 @@ snapshots:
       '@jridgewell/sourcemap-codec': 1.6.0
 
   memorystream@0.3.1: {}
+
+  metal-fx@2.0.11(patch_hash=4194ca3a508874775bf0fc36b25bbbbb80a8e5211ec766c25f400506b962cff3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+    dependencies:
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
 
   minimatch@11.0.10:
     dependencies:

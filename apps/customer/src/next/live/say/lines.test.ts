@@ -163,7 +163,8 @@ describe('must not act on a misreading', () => {
     },
     { lastRisk: true },
   );
-  refuses('close half of everything', /half|one market/i);
+  // Partial multi-position close-all is supported through the single-review share option.
+  reads('close half of everything', { do: 'close all', share: '0.5' });
   refuses('close everything except banana', /banana/i);
   refuses('close everything except btc and banana', /banana/i);
   refuses('cancel everything except btc', /cancel|except/i);
@@ -223,6 +224,9 @@ describe('must not act on a misreading', () => {
   reads('trim btc 25%', { do: 'close', market: 'BTC-PERP', share: '0.25', kind: 'market' });
   // A side in a close names what is held. The other side is never closed for it, and two things in one line stay refused.
   reads('close btc long', { do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' });
+  reads('close my long btc', { do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' });
+  reads('close long btc', { do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' });
+  reads('close the short eth', { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' });
   reads('close half eth short', { do: 'close', market: 'ETH-PERP', share: '0.5', kind: 'market' });
   refuses('close btc short', /no BTC short.*is a long/);
   refuses('close half eth long', /no ETH long.*is a short/);
@@ -907,15 +911,8 @@ describe('is right, and has to stay right', () => {
     stop: '44100',
     target: 'none',
   });
-  reads('long btc no stop risk 200', {
-    do: 'open',
-    market: 'BTC-PERP',
-    side: 'long',
-    size: { in: 'risk', amount: '200' },
-    kind: 'market',
-    stop: 'none',
-    target: 'none',
-  });
+  // Risk-sizing requires a stop (matching orders/rules.ts next.risk_needs_stop).
+  refuses('long btc no stop risk 200', /risk|stop/i);
   reads('long btc 500 stop none', {
     do: 'open',
     market: 'BTC-PERP',
@@ -952,7 +949,16 @@ describe('is right, and has to stay right', () => {
     stop: '44200',
     target: '46747',
   });
-  refuses('long btc risk two hundred stop 44100', /two/i);
+  // Spoken bilingual number words are compiled into exact decimal amounts.
+  reads('long btc risk two hundred stop 44100', {
+    do: 'open',
+    market: 'BTC-PERP',
+    side: 'long',
+    size: { in: 'risk', amount: '200' },
+    kind: 'market',
+    stop: '44100',
+    target: 'none',
+  });
   reads('long btc risk 200 stop 44100 market', {
     do: 'open',
     market: 'BTC-PERP',

@@ -2,8 +2,6 @@
 //! module here, so a test build links one binary, not one per file (intafaced#9589). Written by
 //! `node tooling/scripts/rust-test-roots.mjs`; do not edit by hand. One file's tests: `--test it -- <file>::`.
 
-#[path = "agents_ledger_http_pg.rs"]
-mod agents_ledger_http_pg;
 #[path = "approval_hash.rs"]
 mod approval_hash;
 #[path = "assets_pg.rs"]

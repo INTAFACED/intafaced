@@ -1,3 +1,4 @@
+import { askTrades, takeBack } from '../../base/command/copied.ts';
 import { resting, withWaits, ifMoved } from '../../base/if-moved.ts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { accountChanged, accountHeard } from '../../../shared/account-stands';
@@ -500,12 +501,12 @@ it('carries the read account’s resting sale into a price scenario before the c
 
 // Catches: no total at all until the page is loaded again, because one answer got lost while it was opened. The total waits for `which`.
 it('asks on until it is known whether a copy stands, and says so with the account it means', async () => {
-  const { part } = page([null, null, { ...none, stands: '2', copy }]);
+  const { part } = page([null, null, { ...none, stands: '2', copy, paidElsewhere: ['7:0xab:0'] }]);
   const stop = part.which.watch(() => undefined);
   await pass(1_000);
   expect(part.which.read().is).toBe('unknown');
   await pass(15_000);
-  expect(part.which.read()).toMatchObject({ is: 'known', value: { account: '2', copy: true } });
+  expect(part.which.read()).toMatchObject({ is: 'known', value: { account: '2', copy: true, paidElsewhere: ['7:0xab:0'] } });
   stop();
 });
 
@@ -601,4 +602,58 @@ it('a wallet change or sign-out starts afresh, and an account change still toler
   await pass(300_000);
   expect(call).toHaveBeenCalledTimes(12);
   stop();
+});
+
+// Catches: a yes still on the screen taking a later reading or clearing another copy.
+it.each(['copy', 'clear'] as const)('one yes to %s belongs only to the question it answered', async (how) => {
+  const asks: View = { ...none, traded: true, refused: 'has_traded', reading: done };
+  const made: View = { ...asks, stands: '2', copy };
+  const taking = how === 'copy';
+  const original = taking ? asks : made;
+  // Identical displayed amounts, address and time. Only the service knows this is a different reading or account.
+  const newer = taking ? { ...asks, reading: { ...done, id: '1-2' } } : { ...made, stands: '3' };
+  const { part, sent } = page([taking ? none : made, original, newer, taking ? made : none]);
+  await pass();
+  async function question() {
+    const start = askTrades(part);
+    if (start.to !== 'ask') throw new Error('missing address form');
+    const read = taking ? start.ask.done({ address: THERE }) : takeBack(part, 'window');
+    if (!('to' in read) || read.to !== 'work') throw new Error('missing request');
+    const result = await read.run();
+    if (result.to !== 'ask') throw new Error('missing confirmation');
+    return async () => {
+      const yes = result.ask.done({});
+      return 'to' in yes && yes.to === 'work' ? yes.run() : yes;
+    };
+  }
+  const previous = await question(),
+    current = await question();
+  const count = sent.length;
+  expect(await previous()).toMatchObject({ to: 'told', good: false });
+  expect(sent).toHaveLength(count);
+  await current();
+  expect(sent).toHaveLength(count + 1);
+  expect(sent.at(-1)?.input).toMatchObject(taking ? { reading: '1-2', over: '1' } : { stands: '3', evenTraded: true });
+});
+
+// Catches: the GET that supplies history does not repeat the refusal sent in response to Clear.
+it('keeps the same Clear question when only the chart arrives', async () => {
+  const made = { ...none, copy, stands: '2', traded: true, reading: done };
+  const { part, sent, seen } = page([
+    made,
+    { ...made, refused: 'has_traded', reading: { ...done, found: { ...found!, history: null } } },
+    made,
+    none,
+  ]);
+  await pass();
+  const clear = takeBack(part, 'window');
+  if (clear.to !== 'work') throw new Error('missing clear');
+  const question = await clear.run();
+  if (question.to !== 'ask') throw new Error('missing confirmation');
+  await pass();
+  expect(seen.at(-1)).toMatchObject({ at: 'copied', asks: expect.any(String), found: { history: expect.anything() } });
+  const yes = question.ask.done({});
+  if (!('to' in yes) || yes.to !== 'work') throw new Error('missing answer');
+  await yes.run();
+  expect(sent.at(-1)?.input).toMatchObject({ stands: '2', evenTraded: true });
 });

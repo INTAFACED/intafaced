@@ -4,7 +4,7 @@
  */
 import type { Alert } from '../../../plug/markets.ts';
 import { onBlank } from '../../../base/blank.ts';
-import { cmp, fromPixel, toPixel } from '../../../base/dec.ts';
+import { cmp, fromPixel, toPixel, toStep } from '../../../base/dec.ts';
 import { money, percent, price as stepped, short } from '../../../base/format.ts';
 import { sameKnown } from '../../../base/known.ts';
 import { boxOf, pointOf, rollOf, sharpOf } from '../../../base/size.ts';
@@ -87,6 +87,22 @@ const PAD = 12,
 const LANDS = 950;
 const wordWidth = new Map<string, number>();
 const val = <T>(k: { is: string; value?: T }): T | undefined => (k.is === 'known' || k.is === 'old' ? k.value : undefined);
+/** Index immutable fills arrays once by market so mounting 3–4 charts never scans 10,000 fills per chart. */
+const fillsIndex = new WeakMap<readonly Fill[], Map<MarketId, Fill[]>>();
+function fillsForMarket(all: readonly Fill[] | undefined, market: MarketId): readonly Fill[] {
+  if (!all || all.length === 0) return [];
+  let byMarket = fillsIndex.get(all);
+  if (!byMarket) {
+    byMarket = new Map();
+    for (const f of all) {
+      const list = byMarket.get(f.market);
+      if (list) list.push(f);
+      else byMarket.set(f.market, [f]);
+    }
+    fillsIndex.set(all, byMarket);
+  }
+  return byMarket.get(market) ?? [];
+}
 const feedState = (is: Feed['state'], at: Time, why: string): Known<null> =>
   is === 'known' || is === 'old' ? { is, value: null, at } : is === 'unknown' ? { is, why } : { is: 'loading' };
 interface Shown extends Mark {
@@ -128,9 +144,11 @@ export class Stage implements Drawn {
   private readonly market: Market;
   private readonly ears: Ears;
   private setup: Setup;
-  private feed: Feed;
+  private feed!: Feed;
   private others = new Map<MarketId, Feed>();
   private readonly ends: (() => void)[] = [];
+  private attached = false;
+  private fontsDirty = false;
 
   private w = 0;
   private h = 0;
@@ -196,7 +214,8 @@ export class Stage implements Drawn {
   private hover: Shown | null = null;
   private touches = new Map<number, { x: number; y: number }>();
   private hold: Hold | null = null;
-  private drag: { mark: Mark; from: Dec; to: Dec; y: number; moved: boolean } | null = null;
+  /** `move`: how the ticket hears of it. It is the one from the start until the hand lets go, whatever becomes of the ticket's draft on the way. */
+  private drag: { mark: Mark; from: Dec; to: Dec; y: number; moved: boolean; move: Held['move'] | undefined } | null = null;
 
   drawings: readonly Drawing[] = [];
   private readonly steps = new Steps<readonly Drawing[]>();
@@ -215,6 +234,25 @@ export class Stage implements Drawn {
     this.market = market;
     this.setup = setup;
     this.ears = ears;
+    this.attach();
+    void document.fonts?.ready.then(() => {
+      if (!this.attached) {
+        this.fontsDirty = true;
+        return;
+      }
+      wordWidth.clear();
+      this.gutterKey = '';
+      this.needMeasure = true;
+      this.redraw();
+    });
+  }
+  private attach(): void {
+    if (this.attached) return;
+    this.attached = true;
+    const { host, sheets, plug, market, setup, ears } = this;
+    // A fresh Feed starts its `whole` counter at 0/1; reset `seen` and `worked` so resumed side charts never keep pre-pause candles.
+    this.seen = -1;
+    this.worked.clear();
     this.feed = new Feed(plug, market.id, setup.iv, (whole) => this.fed(whole));
     this.takeFeed();
     this.compare();
@@ -250,10 +288,18 @@ export class Stage implements Drawn {
     follow(plug.fills, () => {
       const feed = plug.fills.read(),
         was = this.known;
-      this.fills = (val(feed) ?? []).filter((f) => f.market === market.id);
+      this.fills = fillsForMarket(val(feed), market.id);
       if (feed.is === 'known') {
-        this.known = new Set(this.fills.map((f) => f.id));
-        const news = was && this.fills.find((f) => !was.has(f.id) && Date.now() - f.at < 5_000);
+        const recent = Date.now() - 60_000;
+        const nextKnown = new Set<string>();
+        let news: Fill | undefined;
+        for (const f of this.fills) {
+          if (f.at >= recent) {
+            nextKnown.add(f.id);
+            if (!news && was && !was.has(f.id) && Date.now() - f.at < 5_000) news = f;
+          }
+        }
+        this.known = nextKnown;
         if (news && !ears.still && !document.hidden)
           this.landed = { at: performance.now(), price: toPixel(news.price), up: news.side === 'buy' };
       }
@@ -280,11 +326,7 @@ export class Stage implements Drawn {
       this.mine = { ...this.mine, typed: typed?.market === market.id ? typed : null };
       this.remark();
     });
-    follow(ears.hands.held, () => {
-      const h = val(ears.hands.held.read()) ?? null;
-      this.mine = { ...this.mine, held: h?.draft.market === market.id ? h : null };
-      this.remark();
-    });
+    follow(ears.hands.held, () => this.takeHeld());
     this.ends.push(
       shared.watch(() => {
         if (!this.pointer) this.lay('over');
@@ -303,23 +345,61 @@ export class Stage implements Drawn {
           this.redraw();
         }),
       );
-    void document.fonts?.ready.then(() => {
-      wordWidth.clear();
-      this.gutterKey = '';
-      this.needMeasure = true;
-      this.redraw();
-    });
     wake(this, this.win);
   }
-  end(): void {
+  /** Detaches all feeds, listeners, observers and RAF while hidden in `<Activity>`, preserving pan/zoom and canvases. */
+  pause(): void {
+    if (!this.attached) return;
+    this.attached = false;
     rest(this);
     this.feed.end();
     for (const f of this.others.values()) f.end();
+    this.others.clear();
     this.wallsEnd?.();
+    this.wallsEnd = null;
+    this.wallsOf = '';
     window.clearTimeout(this.restLate);
+    this.restLate = 0;
     window.clearTimeout(this.askedLate);
+    this.askedLate = 0;
+    if (this.asked) {
+      this.asked = null;
+      this.manual = null;
+    }
+    window.clearTimeout(this.workLate);
+    this.workLate = 0;
+    window.clearTimeout(this.ticking);
+    this.ticking = 0;
+    window.clearTimeout(this.later);
+    this.later = 0;
+    this.pointer = null;
+    this.hover = null;
+    this.hold = null;
+    this.drag = null;
+    this.touches.clear();
+    this.making = null;
+    this.pencil = null;
+    this.calm = false;
+    this.throwing = 0;
+    this.card.set(null);
     for (const f of this.ends) f();
+    this.ends.length = 0;
     if (shared.read()?.from === this) shared.set(null);
+  }
+  /** Re-attaches feeds, listeners and RAF when revealed from `<Activity>`. */
+  resume(): void {
+    if (this.attached) return;
+    if (this.fontsDirty) {
+      this.fontsDirty = false;
+      wordWidth.clear();
+      this.gutterKey = '';
+    }
+    this.needMeasure = true;
+    this.attach();
+    this.redraw();
+  }
+  end(): void {
+    this.pause();
   }
 
   // ---------------------------------------------------------------- what changes from outside
@@ -327,6 +407,24 @@ export class Stage implements Drawn {
   change(next: Setup): void {
     const was = this.setup;
     this.setup = next;
+    this.seen = -1;
+    this.worked.clear();
+    if (!this.attached) {
+      if (next.iv !== was.iv) {
+        this.manual = null;
+        this.range = null;
+        this.bar = this.barTo = FIRST;
+        this.anchor = null;
+        this.follow = true;
+        this.lengthBefore = 0;
+        this.firstBefore = 0;
+      }
+      if (next.scale !== was.scale) {
+        this.manual = null;
+        this.range = null;
+      }
+      return;
+    }
     if (next.iv !== was.iv) {
       this.feed.end();
       const middle = this.follow ? null : this.timeOf(this.X / 2);
@@ -345,8 +443,6 @@ export class Stage implements Drawn {
       this.manual = null;
       this.range = null;
     }
-    this.seen = -1;
-    this.worked.clear();
     this.redraw();
   }
   draw(next: readonly Drawing[]): void {
@@ -401,13 +497,15 @@ export class Stage implements Drawn {
     if (!sameKnown(feedState(was.is, was.at, was.why), feedState(f.state, at, f.why))) this.state.set({ is: f.state, at, why: f.why });
     const first = list[0]?.t ?? 0;
     // Older candles came in on the left: what is on the screen stays where it is.
-    if (this.lengthBefore && first < this.firstBefore) {
+    if (list.length && this.lengthBefore && first < this.firstBefore) {
       const by = placeOf(list, this.firstBefore, f.iv);
       this.right += by;
       if (this.anchor) this.anchor.place += by;
     }
-    this.lengthBefore = list.length;
-    this.firstBefore = first;
+    if (list.length) {
+      this.lengthBefore = list.length;
+      this.firstBefore = first;
+    }
     if (this.setup.studies.length && !this.workLate)
       this.workLate = window.setTimeout(() => {
         this.workLate = 0;
@@ -423,6 +521,18 @@ export class Stage implements Drawn {
       }
     for (const id of this.setup.vs)
       if (!this.others.has(id)) this.others.set(id, new Feed(this.plug, id, this.setup.iv, () => this.lay('back')));
+  }
+  /** What the ticket holds. It holds nothing at a price that can't stand: a line that is being pulled over one stays under the hand all the same. */
+  private takeHeld(): void {
+    const h = val(this.ears.hands.held.read()) ?? null,
+      held = h?.draft.market === this.market.id ? h : null;
+    if (!held && this.drag?.mark.kind.startsWith('draft')) return;
+    this.mine = { ...this.mine, held };
+    this.remark();
+  }
+  private letGo(): void {
+    this.drag = null;
+    this.takeHeld();
   }
   private pickedStop: Dec | null = null;
   moveStop(value: Dec | null): void {
@@ -444,6 +554,7 @@ export class Stage implements Drawn {
             name(v)
               .replace(/(\.\d*?)0+$/, '$1')
               .replace(/\.$/, ''),
+          step: (v) => toStep(v, this.market.priceStep(v), 'half-up'),
         })
       : [];
     if (this.pickedStop) {
@@ -473,11 +584,11 @@ export class Stage implements Drawn {
   }
   private redraw(): void {
     this.back = this.live = this.over = true;
-    wake(this, this.win);
+    if (this.attached) wake(this, this.win);
   }
   private lay(sheet: 'back' | 'live' | 'over'): void {
     this[sheet] = true;
-    wake(this, this.win);
+    if (this.attached) wake(this, this.win);
   }
 
   // ---------------------------------------------------------------- where things stand
@@ -577,13 +688,15 @@ export class Stage implements Drawn {
     this.last = now;
     const dpr = sharpOf(this.host.ownerDocument.defaultView ?? window);
     if (this.needMeasure || dpr !== this.dpr) {
-      this.needMeasure = false;
-      this.measure();
+      // Measured until its box stands: a glide ends without a word from the ResizeObserver.
+      const glides = !!this.host.closest('.box')?.getAnimations?.().length;
+      this.needMeasure = glides;
+      this.measure(glides);
     } else {
       this.updateGutter();
     }
-    if (!this.w || !this.h) return false;
-    let more = false;
+    let more = this.needMeasure;
+    if (!this.w || !this.h) return more;
     if (this.throwing) {
       this.right -= (this.throwing * passed) / this.bar;
       this.throwing *= Math.exp(-passed / 260);
@@ -612,8 +725,8 @@ export class Stage implements Drawn {
       }
     }
     const list = this.feed.list;
-    if (list.length && this.seen !== this.feed.whole) {
-      this.shown = this.setup.style === 'heikin' ? heikin(list) : list;
+    if (this.seen !== this.feed.whole) {
+      this.shown = list.length ? (this.setup.style === 'heikin' ? heikin(list) : list) : [];
       this.seen = this.feed.whole;
       this.back = true;
     }
@@ -697,17 +810,18 @@ export class Stage implements Drawn {
       this.w >= 560 ? Math.max(131, Math.min(172, this.w * 0.2), figures + 78) : this.w >= 300 ? figures + 66 : figures + 26,
     );
   }
-  private measure(): void {
+  /** `glides`: its box is on the way to its place (`glide`), and the browser shows it moved and stretched. Only its own pixels say its size. */
+  private measure(glides: boolean): void {
     const w = this.host.clientWidth,
       h = this.host.clientHeight,
       d = sharpOf(this.host.ownerDocument.defaultView ?? window);
     // Every pixel of the sheet is one of the screen: the sheet is a whole number of them and lies on them, whatever size the page has.
     const box = boxOf(this.host),
-      wide = Math.round(box.width * d),
-      tall = Math.round(box.height * d);
+      wide = Math.round((glides ? w : box.width) * d),
+      tall = Math.round((glides ? h : box.height) * d);
     const dx = Math.round(box.left * d) / d - box.left,
       dy = Math.round(box.top * d) / d - box.top;
-    if (Math.abs(dx - this.dx) > 0.01 || Math.abs(dy - this.dy) > 0.01) {
+    if (!glides && (Math.abs(dx - this.dx) > 0.01 || Math.abs(dy - this.dy) > 0.01)) {
       this.dx = dx;
       this.dy = dy;
       for (const s of this.sheets) s.style.translate = `${dx}px ${dy}px`;
@@ -1238,7 +1352,11 @@ export class Stage implements Drawn {
     const t = this.stamps,
       need = Math.ceil(this.right) + 2;
     for (; t.upto < need; t.upto++) {
-      const m = moment(t.upto < list.length ? (list[t.upto] as Candle).t : timeAt(list, t.upto, iv), byDate);
+      const m = moment(
+        t.upto < list.length ? (list[t.upto] as Candle).t : timeAt(list, t.upto, iv),
+        byDate,
+        this.plug.replayAt !== undefined,
+      );
       if (t.was && piece(m, space) !== piece(t.was, space)) t.list.push({ i: t.upto, text: timeLabel(m, t.was, space) });
       t.was = m;
     }
@@ -1988,7 +2106,12 @@ export class Stage implements Drawn {
   private when(c: CanvasRenderingContext2D, x: number, place: number): void {
     const list = this.feed.list,
       past = x > this.xOf(list.length - 1) + this.bar;
-    const text = fullTime(past ? this.timeOf(x) : (list[place]?.t ?? 0), lasts(this.setup.iv) >= DAY, Date.now()),
+    const text = fullTime(
+        past ? this.timeOf(x) : (list[place]?.t ?? 0),
+        lasts(this.setup.iv) >= DAY,
+        this.plug.replayAt ?? Date.now(),
+        this.plug.replayAt !== undefined,
+      ),
       font = face(500),
       w = this.width(text, font) + 14;
     const at = Math.max(4 + w / 2, Math.min(this.X - w / 2, x));
@@ -2134,7 +2257,7 @@ export class Stage implements Drawn {
         speed: 0,
         at: e.timeStamp,
       };
-      this.drag = null;
+      this.letGo();
       return;
     }
     const plain = { x: p.x, y: p.y, moved: false, free: false, apart: 0, bar: this.bar, place: 0, speed: 0, at: e.timeStamp };
@@ -2153,7 +2276,7 @@ export class Stage implements Drawn {
     }
     const mark = this.markAt(p.x, p.y);
     if (mark) {
-      this.drag = { mark, from: mark.value, to: mark.value, y: p.y, moved: false };
+      this.drag = { mark, from: mark.value, to: mark.value, y: p.y, moved: false, move: this.mine.held?.move };
       this.hold = { ...plain, what: 'mark' };
       this.lay('live');
       return;
@@ -2214,7 +2337,7 @@ export class Stage implements Drawn {
       h.moved = true;
       // On the line of a mark, away from its label: up and down moves the mark, sideways moves the chart as everywhere else.
       if (h.what === 'mark' && h.x < this.X && Math.abs(dx) > Math.abs(dy) * 1.2) {
-        this.drag = null;
+        this.letGo();
         h.what = 'pan';
         h.free = this.manual !== null;
       }
@@ -2229,9 +2352,7 @@ export class Stage implements Drawn {
       const to = this.exact(this.ruler.value(this.yAt(Number(this.drag.from)) + p.y - this.drag.y));
       if (to !== this.drag.to) {
         this.drag.to = to;
-        const held = this.mine.held,
-          kind = this.drag.mark.kind;
-        if (held && kind.startsWith('draft')) held.move(kind === 'draft stop' ? 'stop' : kind === 'draft target' ? 'target' : 'price', to);
+        this.pull(this.drag.mark, to);
       }
       this.redraw();
       return;
@@ -2330,12 +2451,10 @@ export class Stage implements Drawn {
   }
   cancel = (): boolean => {
     const d = this.drag,
-      held = this.mine.held,
       busy = !!(d?.moved || this.pencil || this.making || this.tool);
-    if (d?.moved && held && d.mark.kind.startsWith('draft'))
-      held.move(d.mark.kind === 'draft stop' ? 'stop' : d.mark.kind === 'draft target' ? 'target' : 'price', d.from);
+    if (d?.moved) this.pull(d.mark, d.from);
     if (d?.moved) this.manual = null;
-    this.drag = null;
+    this.letGo();
     this.pencil = null;
     if (this.making || this.tool) this.ears.tool(null);
     this.making = null;
@@ -2348,7 +2467,7 @@ export class Stage implements Drawn {
   };
   private dropped(p: { x: number; y: number }): void {
     const d = this.drag;
-    this.drag = null;
+    this.letGo();
     this.card.set(null);
     this.lay('live');
     if (!d) return;
@@ -2433,14 +2552,19 @@ export class Stage implements Drawn {
   nudge(key: string, by: number): void {
     const m = this.marks.find((x) => x.key === key);
     if (!m?.drag) return;
-    const from = this.drag?.mark.key === key ? this.drag.to : m.value,
+    const was = this.drag?.mark.key === key ? this.drag : null,
+      from = was?.to ?? m.value,
       step = Number(this.market.priceStep(from));
     const to = this.exact(Number(from) + by * step);
-    this.drag = { mark: m, from: this.drag?.mark.key === key ? this.drag.from : m.value, to, y: 0, moved: true };
+    this.drag = { mark: m, from: was?.from ?? m.value, to, y: 0, moved: true, move: was ? was.move : this.mine.held?.move };
     this.pointer ??= { x: this.X - 1, y: this.yAt(Number(to)) };
-    if (this.mine.held && m.kind.startsWith('draft'))
-      this.mine.held.move(m.kind === 'draft stop' ? 'stop' : m.kind === 'draft target' ? 'target' : 'price', to);
+    this.pull(m, to);
     this.redraw();
+  }
+  /** What isn't placed yet stands in the ticket: that goes along with the hand. */
+  private pull(m: Mark, to: Dec): void {
+    if (m.kind.startsWith('draft'))
+      this.drag?.move?.(m.kind === 'draft stop' ? 'stop' : m.kind === 'draft target' ? 'target' : (m.end ?? 'price'), to);
   }
   /** The keyboard stands on this mark. */
   look(key: string | null): void {
@@ -2451,7 +2575,7 @@ export class Stage implements Drawn {
   enter(mark: Mark): void {
     const d = this.drag;
     if (!d?.moved || d.mark.key !== mark.key) return this.press(mark);
-    this.drag = null;
+    this.letGo();
     this.leave();
     if (d?.moved) this.settle(d.mark, d.to, this.mine.position);
   }
@@ -2629,7 +2753,7 @@ export class Stage implements Drawn {
   spoken(): string {
     const { candle: b } = this.reading.read();
     if (!b || isHole(b)) return b ? 'No trades here' : '';
-    return `${fullTime(b.t, lasts(this.setup.iv) >= DAY, Date.now())}: open ${this.words(b.o)}, high ${this.words(b.h)}, low ${this.words(b.l)}, close ${this.words(b.c)}`;
+    return `${fullTime(b.t, lasts(this.setup.iv) >= DAY, this.plug.replayAt ?? Date.now(), this.plug.replayAt !== undefined)}: open ${this.words(b.o)}, high ${this.words(b.h)}, low ${this.words(b.l)}, close ${this.words(b.c)}`;
   }
   get plotWidth(): number {
     return this.X;

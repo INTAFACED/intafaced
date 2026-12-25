@@ -30,7 +30,6 @@ export const NO_SERVICES = new Set([
   '@intafaced/market-data',
   '@intafaced/market-reader',
   '@intafaced/money-math',
-  '@intafaced/quant-honesty',
   '@intafaced/safe-regex',
   '@intafaced/service-kit',
   '@intafaced/svc-edge',

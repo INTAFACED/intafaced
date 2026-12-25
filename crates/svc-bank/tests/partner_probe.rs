@@ -656,7 +656,7 @@ fn convert_cash_offers_and_carry_handle_down_off_slippage_and_venue_retry() {
 }
 
 #[test]
-fn usage_payment_partner_reads_and_test_age_door() {
+fn test_partner_validation_and_test_age_door() {
     let Some(db) = TestDb::new() else { return };
     db.migrated();
     let world = World::open();
@@ -667,97 +667,6 @@ fn usage_payment_partner_reads_and_test_age_door() {
         c.execute("INSERT INTO bank.business_invites (id, account_id, kind, token_hash, role, invited_by, status, created_at, expires_at) VALUES ($1::text::uuid, $2::text::uuid, 'link', 'probe-hash', 'admin', $3, 'open', '2026-11-22T10:00:00.000Z', '2026-11-29T10:00:00.000Z')", &[&INVITE, &BIZ_ADA, &ADA]).unwrap();
     }
     let bank = mk_door(&db, &world);
-    let ada = user_headers(ADA);
-    assert_eq!(
-        call(
-            &bank,
-            "POST",
-            "/trpc/testPartner.set",
-            &ada,
-            r#"{"custody":"off"}"#
-        )
-        .0,
-        200
-    );
-    assert_eq!(
-        call(
-            &bank,
-            "POST",
-            "/trpc/testPartner.fund",
-            &ada,
-            r#"{"fundId":"fund-uf001","assetId":"EUR","amount":"25"}"#
-        )
-        .0,
-        200
-    );
-
-    let usage = |body: &str| {
-        call(
-            &bank,
-            "POST",
-            "/internal/agents/usage-payment",
-            &s2s_headers("svc-agents", body),
-            body,
-        )
-    };
-    // Unheld read -> {"heldBy":"none"}; Bob with Ada's uppercase businessId resolves owner Ada.
-    let (st, body) = usage(&format!(
-        r#"{{"action":"read","userId":"{BOB}","assetId":"EUR"}}"#
-    ));
-    assert_eq!(
-        (st, body.compact()),
-        (200, r#"{"heldBy":"none"}"#.to_owned())
-    );
-    let (st, body) = usage(&format!(
-        r#"{{"action":"read","userId":"{BOB}","assetId":"EUR","businessId":"{}"}}"#,
-        BIZ_ADA.to_uppercase()
-    ));
-    assert_eq!(st, 200);
-    assert!(
-        body.compact().contains(r#""heldBy":"partner""#)
-            && body.compact().contains(r#""available":"25""#),
-        "{body:?}"
-    );
-
-    // Collect once, replay while frozen returns original (#10063), new collect while frozen/stopped/unheld/zero refused.
-    let c1 = format!(
-        r#"{{"action":"collect","userId":"{ADA}","assetId":"EUR","amount":"2.5","chargeKey":"agent.usage:w1"}}"#
-    );
-    let (st, first) = usage(&c1);
-    assert_eq!(st, 200);
-    assert_eq!(first.get("ok"), Some(&Json::Bool(true)));
-    {
-        let mut w = world.lock().unwrap();
-        w.posting = false;
-        w.cause = Some("person".to_owned());
-    }
-    let (st, replay) = usage(&c1);
-    assert_eq!((st, replay.get("paymentId")), (200, first.get("paymentId")));
-    let (st, frozen) = usage(&format!(
-        r#"{{"action":"collect","userId":"{ADA}","assetId":"EUR","amount":"1","chargeKey":"agent.usage:w2"}}"#
-    ));
-    assert_eq!(
-        (st, frozen.get("reason")),
-        (200, Some(&Json::str("posting_frozen")))
-    );
-    {
-        world.lock().unwrap().posting = true;
-    }
-    set_stops(&db, &["bank_move"]);
-    assert_eq!(
-        usage(&format!(r#"{{"action":"collect","userId":"{ADA}","assetId":"EUR","amount":"1","chargeKey":"agent.usage:w2"}}"#))
-            .1
-            .get("reason"),
-        Some(&Json::str("partner_stopped"))
-    );
-    set_stops(&db, &[]);
-    assert_eq!(usage(&format!(r#"{{"action":"collect","userId":"{ADA}","assetId":"EUR","amount":"0","chargeKey":"agent.usage:w3"}}"#)).0, 503);
-    assert_eq!(
-        usage(&format!(r#"{{"action":"collect","userId":"{BOB}","assetId":"EUR","amount":"1","chargeKey":"agent.usage:w4"}}"#))
-            .1
-            .get("reason"),
-        Some(&Json::str("not_partner_held"))
-    );
 
     // /test-partner/* validation and /internal/test/age auth & subject bounds.
     assert_eq!(call(&bank, "GET", "/test-partner/venue", &[], "").0, 200);

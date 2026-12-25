@@ -7,7 +7,7 @@ export const OPS_RESTORE_WATERMARKS_DISAGREE = 'ops.restore_watermarks_disagree'
 export const OPS_RESTORE_TARGET_UNSET = 'ops.restore_target_unset' as const;
 export const OPS_RESTORE_STEP_OUT_OF_ORDER = 'ops.restore_step_out_of_order' as const;
 
-export const RESTORE_SERVICES = ['ledger', 'identity', 'bank', 'pay'] as const;
+export const RESTORE_SERVICES = ['ledger', 'identity', 'bank'] as const;
 export type RestoreService = (typeof RESTORE_SERVICES)[number];
 
 export const restoreWatermarkReadSchema = z.object({

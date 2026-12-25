@@ -5,10 +5,7 @@ dist
 coverage
 pnpm-lock.yaml
 drizzle
-
-# Third-party source we redistribute (apps/invitation/src/vendor).
-# Formatting it only turns CI red. Brand-scan skips vendor/ too; format must match.
-vendor/
+crates/vendor/
 
 # Retired Graphify installer remnants and generated maps in older checkouts.
 .agents/skills/graphify/

@@ -1,3 +1,4 @@
+import { waitingSize } from '../../base/distance.ts';
 import { useEffect, useRef } from 'react';
 export { aged } from '../../base/held.ts';
 import { bareOf, several } from '../../base/cover.ts';
@@ -161,7 +162,7 @@ export function waitingAtStop(orders: readonly Order[], stop?: Dec | null): Dec 
   let sum = '0';
   for (const o of orders)
     if (o.price) {
-      const lost = mul(o.side === 'buy' ? sub(stop, o.price) : sub(o.price, stop), sub(o.size, o.filled), 'half-up');
+      const lost = mul(o.side === 'buy' ? sub(stop, o.price) : sub(o.price, stop), waitingSize(o), 'half-up');
       if (cmp(lost, '0') < 0) sum = add(sum, lost);
     }
   return cmp(sum, '0') < 0 ? sum : null;

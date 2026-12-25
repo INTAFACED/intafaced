@@ -1,7 +1,7 @@
 /** The app outside the desk: dark liquid, glass on it, and one line that takes what you type. The desk is another product and looks like one. */
 // Before every other sheet: whatever is more particular than this stands later.
 import './veil.css';
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type JSX } from 'react';
+import { Activity, startTransition, useCallback, useEffect, useMemo, useState, useSyncExternalStore, type JSX } from 'react';
 import type { ProductProps, Visit } from '../../base/house.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -25,7 +25,7 @@ import { Me } from './me.tsx';
 import { useStageKeys, type RoomProps } from './stage-keys.ts';
 import { useTuner } from './tuner-state.ts';
 import { useWake } from './wake.ts';
-import { standAt, useWayBack, visitOf } from './way-back.ts';
+import { useGlassStand } from './way-back.ts';
 import { Would, WouldIs } from './would.ts';
 import './glass.css';
 import './press.css';
@@ -34,6 +34,13 @@ const MarketsRoom = later<RoomProps>(() => import('./markets.tsx').then((m) => m
 const MoneyRoom = later<RoomProps>(() => import('./money.tsx').then((m) => m.MoneyRoom));
 const ActivityRoom = later<RoomProps>(() => import('./activity.tsx').then((m) => m.ActivityRoom));
 const AccountRoom = later<RoomProps>(() => import('../you/room.tsx').then((m) => m.AccountRoom));
+const ReplayRoom = later<{
+  plug: Plug;
+  back: () => void;
+  phone: boolean;
+  leave?: ProductProps['leave'];
+  onDeskOpen?: (open: boolean) => void;
+}>(() => import('../replay/index.tsx').then((m) => m.ReplayRoom));
 const Stage = later<RoomProps>(
   () => import('./stage.tsx').then((m) => m.Stage),
   (p) => p.shut,
@@ -42,11 +49,13 @@ const Tuner = later<{ shut(): void }>(
   () => import('./tuner.tsx').then((m) => m.Tuner),
   (p) => p.shut,
 );
-const LATER = { markets: MarketsRoom, money: MoneyRoom, activity: ActivityRoom, account: AccountRoom };
+const LATER = { markets: MarketsRoom, money: MoneyRoom, activity: ActivityRoom, account: AccountRoom, replay: ReplayRoom };
+const QUIET_WAY: RoomProps = { trail: [], back: () => {}, shut: () => {} };
 /** What opens the sheet: a press on Home, and one in what the line at the top found. */
 const OPENS = '.glass main button:not([type=submit]), .glass .found button';
 const nearRoom = (r: Room): void => (r === 'home' ? undefined : LATER[r].near());
 
+const REVIEW_PAGES: ReadonlySet<string> = new Set(['sure', 'suremoney', 'suresell']);
 const FORMS = new Set([
   'swap',
   'trade',
@@ -62,37 +71,78 @@ const FORMS = new Set([
   'people',
   'move',
 ]);
-const ICON: Record<Exclude<Room, 'account'>, string> = {
+const ICON: Record<Exclude<Room, 'account' | 'replay'>, string> = {
   home: 'M3 8.200 9 3l6 5.200V15H3zM7.200 15v-4h3.600v4',
   markets: 'M3 13l3.600-4.500 3 2.500L15 4M11.200 4H15v3.800',
   money: 'M3 5.500h12v8.500H3zM3 5.500 12 3v2.500M11.800 9.800h.2',
   activity: 'M2.500 9.500h3L7.500 4l3 10 2-4.500h3',
 };
-const NAMES: readonly (readonly [Exclude<Room, 'account'>, string])[] = [
+const NAMES: readonly (readonly [Exclude<Room, 'account' | 'replay'>, string])[] = [
   ['home', 'Home'],
   ['markets', 'Markets'],
   ['money', 'Money'],
   ['activity', 'Activity'],
 ];
 
-export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false }: ProductProps): JSX.Element {
-  const [begun] = useState(() => standAt(at)),
-    [trail, set] = useState<readonly Page[]>(begun.trail),
-    [room, go] = useState<Room>(begun.room);
-  const times = useMemo(() => new Times(plug), [plug]);
+export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, scope = 0 }: ProductProps): JSX.Element {
+  const { room, trail, go, set } = useGlassStand(at, under, href);
+  // Keep visited desktop rooms alive in React 19 <Activity> so room switches stay instant with zero background effects while hidden.
+  // Drop hidden rooms synchronously on sign-out or account switch (`scope` bump).
+  const [visited, setVisited] = useState<{ scope: number; rooms: readonly Room[] }>(() => ({ scope, rooms: [room] }));
+  const mounted = visited.scope === scope ? (visited.rooms.includes(room) ? visited.rooms : [...visited.rooms, room]) : [room];
   useEffect(() => {
+    setVisited((prev) => {
+      if (prev.scope !== scope) return { scope, rooms: [room] };
+      return prev.rooms.includes(room) ? prev : { scope, rooms: [...prev.rooms, room] };
+    });
+  }, [scope, room]);
+  // Once a main rail room (Markets, Money, Activity) is open, pre-mount sibling Desktop rooms inside hidden <Activity>
+  // (0 effects/subscriptions while hidden, 0 extra idle Home or Account/recovery traffic/DOM) so their first click is instant.
+  useEffect(() => {
+    if (room === 'home' || room === 'replay' || room === 'account' || under) return;
+    const rooms = visited.scope === scope ? visited.rooms : [room];
+    const who = plug.who.read();
+    const signedIn = 'value' in who && who.value.as !== 'visitor';
+    const candidates: readonly ('markets' | 'money' | 'activity' | 'account')[] =
+      plug.person && signedIn ? ['markets', 'money', 'activity', 'account'] : ['markets', 'money', 'activity'];
+    const rest = candidates.filter((r) => !rooms.includes(r));
+    if (!rest.length) return;
+    let dead = false;
+    const t = setTimeout(() => {
+      void Promise.allSettled(rest.map((r) => LATER[r].prefetch())).then((settled) => {
+        if (dead) return;
+        const ready = rest.filter((_, i) => settled[i]?.status === 'fulfilled');
+        if (!ready.length) return;
+        startTransition(() =>
+          setVisited((prev) => {
+            if (prev.scope !== scope) return prev;
+            const add = ready.filter((r) => !prev.rooms.includes(r));
+            return add.length ? { scope, rooms: [...prev.rooms, ...add] } : prev;
+          }),
+        );
+      });
+    }, 80);
+    return () => {
+      dead = true;
+      clearTimeout(t);
+    };
+  }, [room, under, scope, visited, plug]);
+  // Leaving Glass (including into hidden <Activity> or via browser Back) never keeps a review sheet open behind it.
+  useEffect(
+    () => () => {
+      set((t) => {
+        const cut = t.findIndex((p) => REVIEW_PAGES.has(p.k));
+        return cut < 0 ? t : t.slice(0, cut);
+      });
+    },
+    [set],
+  );
+  const times = useMemo(() => new Times(plug, false), [plug]);
+  useEffect(() => {
+    times.open();
     times.line.reach('week');
     return () => times.close();
   }, [times]);
-  useWayBack(
-    useMemo(() => ({ room, trail }), [room, trail]),
-    (s) => {
-      go(s.room);
-      set(s.trail);
-    },
-    href && ((s) => href(visitOf(s))),
-    under,
-  );
   const gated = useCallback(
     (to: Visit): boolean => {
       if (elsewhere?.(to)) return true;
@@ -127,7 +177,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
       if (page && FORMS.has(page.k)) times.line.now();
       set((t) => (lane === 'stage' ? [...t.slice(0, at + 1), ...(page ? [page] : [])] : page ? [page] : []));
     },
-    [times, gated, leave],
+    [times, gated, leave, go, set],
   );
   useArrives(
     plug,
@@ -154,7 +204,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
       nearRoom(r);
       go(r);
     },
-    [leave, gated],
+    [leave, gated, go, set],
   );
   const would = useMemo(() => new Would(), []),
     asks = useSyncExternalStore(would.watch, () => !!would.read());
@@ -164,7 +214,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
       plug,
       open,
       times,
-      ...(leave ? { leave } : {}),
+      leave: (to) => (to.room === 'replay' ? visit('replay') : leave?.(to)),
       ...(elsewhere ? { elsewhere } : {}),
       ...(href ? { href } : {}),
       desk: (market) => leave?.({ room: 'desk', ...(market ? { market } : {}) }),
@@ -184,8 +234,10 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
   useIntent(Stage, OPENS);
   // The strip of colours lies over everything, so Escape takes it away first.
   const [tuner, tune] = useTuner();
-  useStageKeys(!under && (tuner || trail.length > 0), () => (tuner ? tune(false) : set((t) => t.slice(0, -1))));
-  useStageKeys(!under && !tuner && !trail.length, () => times.line.now());
+  const [replayDeskOpen, setReplayDeskOpen] = useState(false);
+  const covered = !!under || (room === 'replay' && replayDeskOpen);
+  useStageKeys(!covered && (tuner || trail.length > 0), () => (tuner ? tune(false) : set((t) => t.slice(0, -1))));
+  useStageKeys(!covered && !tuner && !trail.length, () => times.line.now());
   const some = known(usePart(seenOf(plug).holdings, () => sharesOf(plug).length > 2)) === true;
   const [wide, stretch] = useState(innerWidth >= 2600);
   useEffect(() => {
@@ -193,14 +245,14 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
     addEventListener('resize', f);
     return () => removeEventListener('resize', f);
   }, []);
-  const way: RoomProps = { trail, back: (n) => set((t) => t.slice(0, n + 1)), shut: () => set([]) };
+  const way = useMemo<RoomProps>(() => ({ trail, back: (n) => set((t) => t.slice(0, n + 1)), shut: () => set([]) }), [trail, set]);
   return (
     <HouseIs.Provider value={house}>
       <WouldIs.Provider value={would}>
         <Pool calm={some ? 0 : 0.8}>
           <div
-            className={`glass${under ? ' staged' : room !== 'home' ? '' : wide ? ' wide' : trail.length ? ' staged' : ''}${asks ? ' asks' : ''}`}
-            inert={under}
+            className={`glass${covered ? ' staged' : room === 'home' ? (wide ? ' wide' : trail.length ? ' staged' : '') : room === 'replay' && trail.length ? ' staged' : ''}${asks ? ' asks' : ''}`}
+            inert={covered}
           >
             <header className="bar">
               <span className="brand">
@@ -210,7 +262,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
                 plug={plug}
                 cmd={cmd}
                 go={(p) => open('home', 0, '', p)}
-                home={room === 'home' && !under && !trail.length && !asks}
+                home={room === 'home' && !covered && !trail.length && !asks}
                 reviewing={trail.some((p) => p.k === 'sure' || p.k === 'suresell' || p.k === 'suremoney')}
               />
               <Who
@@ -225,7 +277,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
               <Lens<Room>
                 tall
                 label="Rooms"
-                on={room}
+                on={room === 'replay' ? 'home' : room}
                 set={visit}
                 near={nearRoom}
                 of={NAMES.map(
@@ -243,28 +295,53 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
               />
             </Pane>
             <Door plug={plug} go={() => visit('desk')} near={() => ahead?.('desk')} />
-            {room === 'home' ? (
-              <Guard>
-                <GlassHome under={under} dock={wide ? way : null} />
-              </Guard>
-            ) : room === 'markets' ? (
-              <Guard key="markets">
-                <MarketsRoom {...way} />
-              </Guard>
-            ) : room === 'money' ? (
-              <Guard key="money">
-                <MoneyRoom {...way} />
-              </Guard>
-            ) : room === 'account' ? (
-              <Guard key="account">
-                <AccountRoom {...way} />
-              </Guard>
-            ) : (
-              <Guard key="activity">
-                <ActivityRoom {...way} />
-              </Guard>
-            )}
-            {room === 'home' && !wide && trail.length ? <Stage {...way} /> : null}
+            {mounted.map((r) => {
+              const shown = r === room;
+              const props = shown ? way : QUIET_WAY;
+              return (
+                <Activity key={r} mode={shown ? 'visible' : 'hidden'}>
+                  <Guard key={r}>
+                    {r === 'home' ? (
+                      <GlassHome under={under} dock={wide && shown ? way : null} />
+                    ) : r === 'markets' ? (
+                      <MarketsRoom {...props} />
+                    ) : r === 'money' ? (
+                      <MoneyRoom {...props} />
+                    ) : r === 'account' ? (
+                      <AccountRoom {...props} />
+                    ) : r === 'replay' ? (
+                      shown ? (
+                        <main>
+                          <ReplayRoom
+                            plug={plug}
+                            back={() => visit('home')}
+                            phone={false}
+                            onDeskOpen={setReplayDeskOpen}
+                            leave={(to) => {
+                              if (
+                                to.room === 'home' ||
+                                to.room === 'markets' ||
+                                to.room === 'money' ||
+                                to.room === 'activity' ||
+                                to.room === 'account' ||
+                                to.room === 'replay'
+                              ) {
+                                visit(to.room);
+                                return;
+                              }
+                              leave?.(to);
+                            }}
+                          />
+                        </main>
+                      ) : null
+                    ) : (
+                      <ActivityRoom {...props} />
+                    )}
+                  </Guard>
+                </Activity>
+              );
+            })}
+            {((room === 'home' && !wide) || room === 'replay') && trail.length ? <Stage {...way} /> : null}
             {tuner ? <Tuner shut={() => tune(false)} /> : null}
           </div>
         </Pool>

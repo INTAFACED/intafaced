@@ -1,5 +1,9 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { Sql } from 'postgres';
 import { describe, expect, it } from 'vitest';
+import { createTestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import type { AsOf, UserVenueAccount, UserVenueAccountSummary } from '@intafaced/venue-contracts';
 import { VenueMarginSamples } from './venue-margin-samples.js';
@@ -31,7 +35,9 @@ function readOf(
   };
 }
 
-function fakeSql(handler: () => Promise<unknown[]> = () => Promise.resolve([])): {
+const confirmed = [{ confirmed: 1 }];
+
+function fakeSql(handler: () => Promise<unknown[]> = () => Promise.resolve(confirmed)): {
   sql: Sql;
   queries: () => number;
 } {
@@ -53,13 +59,45 @@ function deferred(): Deferred {
   let resolve!: () => void;
   let reject!: (err: Error) => void;
   const promise = new Promise<unknown[]>((res, rej) => {
-    resolve = () => res([]);
+    resolve = () => res(confirmed);
     reject = rej;
   });
   return { promise, resolve, reject };
 }
 
 describe('VenueMarginSamples in-memory deduplication', () => {
+  // Catches: a timestamp conflict or late insert hiding the next change in margin history (#18621).
+  // Both statements succeed, so the fake database cannot tell which value is actually newest.
+  it('keeps the next current reading after a timestamp conflict and after a backfill', async () => {
+    const drizzle = fileURLToPath(new URL('../../drizzle/', import.meta.url));
+    const migrations = readdirSync(drizzle)
+      .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
+      .sort()
+      .map((f) => readFileSync(join(drizzle, f), 'utf8'));
+    const db = await createTestDatabase({ service: 'trade', migrations });
+    try {
+      const samples = new VenueMarginSamples(db.sql);
+      const account = accountOf();
+      const start = Date.parse('2026-12-25T05:00:00.000Z');
+      const record = (ms: number, equity: string) => samples.record(account, readOf({ equity: a(equity) }, new Date(start + ms)));
+      await record(2, '1000');
+      await record(2, '1100'); // Same timestamp. PostgreSQL keeps the first reading.
+      await record(3, '1100');
+      await record(1, '900'); // Inserted, but older than the latest reading.
+      await record(4, '900');
+      await record(5, '900');
+      const history = await samples.history(account);
+      expect(history.map((row) => [row.asOf.getTime() - start, row.equity])).toEqual([
+        [4, a('900')],
+        [3, a('1100')],
+        [2, a('1000')],
+        [1, a('900')],
+      ]);
+    } finally {
+      await db.drop();
+    }
+  });
+
   it('skips SQL on consecutive identical samples even as asOf, non-sampled fields, owner casing, or empty subAccount vary', async () => {
     const { sql, queries } = fakeSql();
     const samples = new VenueMarginSamples(sql);
@@ -141,7 +179,7 @@ describe('VenueMarginSamples in-memory deduplication', () => {
     let failNext = true;
     const { sql, queries } = fakeSql(() => {
       if (failNext) return Promise.reject(new Error('pg unavailable'));
-      return Promise.resolve([]);
+      return Promise.resolve(confirmed);
     });
     const errors: unknown[] = [];
     const samples = new VenueMarginSamples(sql, (err) => errors.push(err));

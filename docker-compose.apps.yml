@@ -333,16 +333,15 @@ services:
       IDENTITY_URL: http://svc-identity:4002
       TRADE_URL: http://svc-trade:4004
       LEDGER_URL: http://svc-ledger:4001
-      AGENTS_URL: http://svc-agents:4008
       BANK_URL: http://svc-bank:4009
-      P2P_URL: http://svc-p2p:4007
-      PAY_URL: http://svc-pay:4006
+      # svc-p2p, svc-pay and svc-agents are retired (project-state#5641, project-state decision PR #5314 / #5610, tag before-purge-2026-12-25);
+      # /api/p2p, /api/pay and /api/agents stay on svc-edge's kill-switch surface and refuse as unwired in every APP_ENV.
+      EDGE_UPSTREAMS_OFF: ${EDGE_UPSTREAMS_OFF:-},P2P_URL,PAY_URL,AGENTS_URL
       PROTOCOL_URL: http://svc-protocol:4012
       INDEXER_URL: http://svc-indexer:4013
       NOTIFY_URL: http://svc-notify:4015
       SUPPORT_URL: http://svc-support:4017
       TAX_URL: http://svc-tax:4020
-      QUANT_URL: http://svc-quant:4021
       OPS_URL: http://svc-ops:4022
     ports: ['127.0.0.1:4000:4000']
     # The kill-switch state file (EDGE_KILL_STATE_PATH, relative to /app) outlives a recreated container, so an
@@ -455,16 +454,10 @@ services:
       # Live-partition cap — pass-through, no compose default. Blank stays refuse-closed.
       # Host must set IDENTITY_MAX_SUB_ACCOUNTS (explicit 25 allowed). Never invent 25.
       IDENTITY_MAX_SUB_ACCOUNTS: ${IDENTITY_MAX_SUB_ACCOUNTS:-}
-      # Where identity asks what is still open: bank and trade before a sub-account is revoked or deleted, all four before an account closes.
+      # Where identity asks what is still open: bank and trade before a sub-account is revoked or deleted, all three before an account closes.
       # Unset, those doors refuse (check unavailable); they never read as "nothing open".
       IDENTITY_CLOSURE_BANK_URL: http://svc-bank:4009
       IDENTITY_CLOSURE_TRADE_URL: http://svc-trade:4004
-      IDENTITY_CLOSURE_P2P_URL: http://svc-p2p:4007
-      IDENTITY_CLOSURE_PAY_URL: http://svc-pay:4006
-      # Claim merchant email invites once the mailbox is confirmed. Unset leaves
-      # them pending. No depends_on svc-pay: pay already waits for identity, and
-      # a down pay must not block sign-in. The next confirmed session retries.
-      PAY_URL: http://svc-pay:4006
     # L5-7: S2S — not published on host (compose network only)
     expose: ['4002']
     healthcheck: *healthcheck
@@ -494,10 +487,8 @@ services:
       LEDGER_URL: http://svc-ledger:4001
       IDENTITY_URL: http://svc-identity:4002
       PROTOCOL_URL: http://svc-protocol:4012
-      AGENTS_URL: http://svc-agents:4008
       BANK_URL: http://svc-bank:4009
       NOTIFY_URL: http://svc-notify:4015
-      QUANT_URL: http://svc-quant:4021
       # Access-token lifetime / iss / aud (authEnvSchema defaults 900 /
       # intafaced / intafaced.api). Host `.env` can pin token life for trade;
       # without these names the container keeps schema-only defaults.
@@ -672,83 +663,7 @@ services:
       default:
       front: { ipv4_address: 172.30.0.13 }
 
-  # ── Phase 3 · PAY + P2P ────────────────────────────────────
-
-  svc-pay:
-    <<: *app
-    container_name: intafaced-svc-pay
-    command: ['node', 'services/svc-pay/dist/index.js']
-    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-pay.env', required: false }]
-    environment:
-      <<: [*service-env, *edge-verify, *internal-secret]
-      SERVICE_NAME: svc-pay
-      HTTP_PORT: '4006'
-      DATABASE_URL: postgres://svc_pay:${SVC_PAY_DB_PASSWORD:-svc_pay}@postgres:5432/intafaced
-      IDENTITY_URL: http://svc-identity:4002
-    # L5-7: S2S — not published on host (compose network only)
-    expose: ['4006']
-    healthcheck: *healthcheck
-    depends_on:
-      <<: *needs-schema
-      svc-identity:
-        condition: service_healthy
-
-  svc-p2p:
-    <<: *app
-    container_name: intafaced-svc-p2p
-    command: ['node', 'services/svc-p2p/dist/index.js']
-    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-p2p.env', required: false }]
-    environment:
-      <<: [*service-env, *edge-verify, *internal-secret]
-      SERVICE_NAME: svc-p2p
-      # 4007: the code default is 4004, which svc-trade already holds.
-      HTTP_PORT: '4007'
-      DATABASE_URL: postgres://svc_p2p:${SVC_P2P_DB_PASSWORD:-svc_p2p}@postgres:5432/intafaced
-      IDENTITY_URL: http://svc-identity:4002
-      PROTOCOL_URL: http://svc-protocol:4012
-      # p2p.merchants — host `.env` must reach the container. Empty ceilings stay
-      # unset (env.ts maps "" → omitted). Never seed a magnitude or `unlimited`.
-      P2P_OFFER_MAX_STANDARD: ${P2P_OFFER_MAX_STANDARD:-}
-      P2P_OFFER_MAX_MERCHANT: ${P2P_OFFER_MAX_MERCHANT:-}
-      P2P_MODERATOR_USER_IDS: ${P2P_MODERATOR_USER_IDS:-}
-      # Dispute rulings stay single-moderator until a lead turns this on.
-      # Empty is off. Do not set true here.
-      P2P_DISPUTE_RESOLVE_REQUIRES_APPROVAL: ${P2P_DISPUTE_RESOLVE_REQUIRES_APPROVAL:-}
-      # Kill new offers/takes. Default ON matches env.ts; host can set false.
-      P2P_TRADING_ENABLED: ${P2P_TRADING_ENABLED:-true}
-      # Escrow clocks + sweep. env.ts already names these; without compose
-      # pass-through a host `.env` never reaches the container. Owner publishes
-      # every clock; empty is unset, never a baked 120 / 900 / 1800 / 30.
-      # Blank env refuses p2p.escrow_deadline_unset / payment_deadline_unset /
-      # release_deadline_unset / sweep_interval_unset. House take is owner —
-      # empty pass-through, never a baked 30. Blank env refuses p2p.fee_bps_unset.
-      P2P_FEE_BPS: ${P2P_FEE_BPS:-}
-      P2P_ESCROW_DEADLINE_SECONDS: ${P2P_ESCROW_DEADLINE_SECONDS:-}
-      P2P_PAYMENT_DEADLINE_SECONDS: ${P2P_PAYMENT_DEADLINE_SECONDS:-}
-      P2P_RELEASE_DEADLINE_SECONDS: ${P2P_RELEASE_DEADLINE_SECONDS:-}
-      P2P_SWEEP_INTERVAL_SECONDS: ${P2P_SWEEP_INTERVAL_SECONDS:-}
-      # Dispute SLA + escalation re-check. Owner publishes; empty is unset,
-      # never a baked 604800 / 3600. Blank env refuses p2p.dispute_sla_unset /
-      # p2p.dispute_escalation_recheck_unset. Escalation is a re-raise, not auto-settle.
-      P2P_DISPUTE_SLA_SECONDS: ${P2P_DISPUTE_SLA_SECONDS:-}
-      P2P_DISPUTE_ESCALATION_RECHECK_SECONDS: ${P2P_DISPUTE_ESCALATION_RECHECK_SECONDS:-}
-      # Closed-trade instrument purge. env.ts already names this; without compose
-      # pass-through a host `.env` never reaches the container. Owner publishes
-      # the days; empty is unset, never a baked 90. Blank env refuses
-      # p2p.instrument_retention_unset. When set, env.ts forbids retention
-      # shorter than the dispute SLA.
-      P2P_INSTRUMENT_RETENTION_DAYS: ${P2P_INSTRUMENT_RETENTION_DAYS:-}
-      # Access-token TTL / iss / aud. authEnvSchema defaults match identity
-      # (900 / intafaced / intafaced.api). Without compose pass-through a host
-      # `.env` never reaches the container.
-      JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
-      JWT_ISSUER: ${JWT_ISSUER:-intafaced}
-      JWT_AUDIENCE: ${JWT_AUDIENCE:-intafaced.api}
-    # L5-7: S2S — not published on host (compose network only)
-    expose: ['4007']
-    healthcheck: *healthcheck
-    depends_on:
-      <<: [*needs-schema, *needs-bus]
+  # ── Phase 3 · P2P ──────────────────────────────────────────
 
   # ── Phase 5 · SURFACES ─────────────────────────────────────
 
@@ -799,7 +714,6 @@ services:
       # Portfolio values read svc-trade public REST. env.ts defaults to
       # http://localhost:4004, which is unreachable inside compose.
       TRADE_URL: http://svc-trade:4004
-      PAY_URL: http://svc-pay:4006
       TOKEN_ASSET_ID: ${TOKEN_ASSET_ID:-IFC}
       # `none` means this deployment has NO CARD PROGRAMME, and every card
       # procedure refuses `bank.no_card_issuer` by name. The only other value is
@@ -865,170 +779,6 @@ services:
       svc-trade:
         condition: service_healthy
 
-  # ── The AI gateway socket (docs/AI-GATEWAY-SOCKET.md) ─────────────────────
-  #
-  # svc-agents already terminates at an operator-set URL and names no provider
-  # anywhere below `providers/upstream.ts`. This is the thing that URL is
-  # meant to point at: one proxy that owns routing, failover, per-key budgets,
-  # caching and cost accounting, so `gateway.ts` does not grow them by hand.
-  #
-  # OFF BY DEFAULT — `profiles` means it starts only under `--profile ai`. It
-  # cannot run without a config the operator supplies, and a service that
-  # crash-loops in every developer's `platform:up` is one people learn to delete.
-  #
-  # NO CONFIG IS COMMITTED, and that is doctrine rather than laziness: a LiteLLM
-  # model list names providers and models, `.yaml` is inside the brand scan's
-  # EXTENSIONS, and those names are not allowed in this repo. The routing table is
-  # a deployment secret mounted from `LITELLM_CONFIG_PATH`, exactly as the
-  # provider's own key already is.
-  #
-  # Pinned by DIGEST rather than the moving `main-stable` tag — same reasoning
-  # as the Action digests in .github/workflows.
-  litellm:
-    image: ghcr.io/berriai/litellm:main-stable@sha256:af806882b7a6ced41658db5b6a7e98ed7b9b51d03b935e0417bf1c8552d688af
-    container_name: intafaced-litellm
-    profiles: ['ai']
-    restart: unless-stopped
-    logging: *logs
-    command: ['--config', '/etc/litellm/config.yaml', '--port', '4400', '--num_workers', '1']
-    volumes:
-      # Read-only, and REQUIRED: compose refuses to start rather than run a
-      # proxy with no routing table.
-      - ${LITELLM_CONFIG_PATH:?set LITELLM_CONFIG_PATH — see docs/AI-GATEWAY-SOCKET.md}:/etc/litellm/config.yaml:ro
-    environment:
-      # The key svc-agents presents. Not defaulted: an unauthenticated proxy
-      # holding provider credentials is the worst shape this can take.
-      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY}
-      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:-}
-    # Compose network only. It holds provider credentials, so it is never
-    # published to the host and never reachable through svc-edge.
-    expose: ['4400']
-
-  # svc-agents' own `agents` schema migrations, applied once by its Rust binary as its own role (svc_agents), before the
-  # service starts, as svc-ledger-migrate does for the ledger.
-  svc-agents-migrate:
-    image: intafaced/svc-agents:dev
-    build:
-      context: .
-      dockerfile: crates/svc-agents/Dockerfile
-    container_name: intafaced-svc-agents-migrate
-    restart: 'no'
-    command: ['/app/svc-agents', 'migrate']
-    environment:
-      DATABASE_URL: postgres://svc_agents:${SVC_AGENTS_DB_PASSWORD:-svc_agents}@postgres:5432/intafaced
-    depends_on:
-      postgres:
-        condition: service_healthy
-
-  # The Rust binary (crates/svc-agents), its own image, like svc-ledger's.
-  svc-agents:
-    image: intafaced/svc-agents:dev
-    build:
-      context: .
-      dockerfile: crates/svc-agents/Dockerfile
-    restart: unless-stopped
-    logging: *logs
-    container_name: intafaced-svc-agents
-    command: ['/app/svc-agents']
-    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-agents.env', required: false }]
-    environment:
-      <<: [*service-env, *edge-verify, *internal-secret]
-      SERVICE_NAME: svc-agents
-      HTTP_PORT: '4008'
-      DATABASE_URL: postgres://svc_agents:${SVC_AGENTS_DB_PASSWORD:-svc_agents}@postgres:5432/intafaced
-      LEDGER_URL: http://svc-ledger:4001
-      # Affiliate accrue + payout after usage feeCharge. env.rs is optional with
-      # no localhost default (unset = noop). Compose pins identity on the fleet
-      # network. Never invents rates; identity owns the payout door.
-      IDENTITY_URL: http://svc-identity:4002
-      # Scanner live spot tickers (`GET /api/v1/tickers`). Unset locally stays
-      # dark (`no_live_tickers`). Compose pins trade on the fleet network.
-      TRADE_URL: http://svc-trade:4004
-      # Merchant approval-rate watch (`GET /internal/agents/merchant-watch-metrics`).
-      # Unset locally stays dark (`no_live_metrics`). Compose pins pay on fleet.
-      PAY_URL: http://svc-pay:4006
-      # Support agent live KB/ticket desk. Unset locally stays dark (`no_live_kb`).
-      SUPPORT_URL: http://svc-support:4017
-      # A business team's members for team agents (`POST /internal/agents/team-membership`).
-      # Unset refuses every team call (`agents.membership_unavailable`). Compose pins bank on fleet.
-      BANK_URL: http://svc-bank:4009
-      # `mock` by default so bringing the fleet up cannot spend money. The
-      # upstream's identity is deployment configuration — set the
-      # AGENTS_UPSTREAM_* block in .env to point it somewhere real.
-      AGENTS_PROVIDER: ${AGENTS_PROVIDER:-mock}
-      # Fee asset: no git default — blank refuses (never IFC). Owner may set
-      # an explicit asset (see .env.example). Same `:?` shape as the metering
-      # switch and usage window so compose-up fails instead of inventing IFC.
-      AGENTS_FEE_ASSET_ID: ${AGENTS_FEE_ASSET_ID:?missing — copy .env.example to .env}
-      # Metering kill-switch: no git default — blank refuses (never true).
-      # Owner may set true (see .env.example). Same `:?` shape as the usage
-      # window so compose-up fails instead of inventing a billing window.
-      AGENTS_METERING_ENABLED: ${AGENTS_METERING_ENABLED:?missing — copy .env.example to .env}
-      # Billing window: no git default — blank refuses (never 60). Owner may
-      # set 60 explicitly (see .env.example). Same `:?` shape as pay
-      # confirmations so compose-up fails instead of publishing a 60-minute
-      # bill window. Window must divide 1440 (env.rs). Timeout still 60000.
-      AGENTS_USAGE_WINDOW_MINUTES: ${AGENTS_USAGE_WINDOW_MINUTES:?missing — copy .env.example to .env}
-      AGENTS_UPSTREAM_TIMEOUT_MS: ${AGENTS_UPSTREAM_TIMEOUT_MS:-60000}
-      # Upstream auth header name + prefix (env.rs defaults x-api-key / empty).
-      # Without compose pass-through a host `.env` pin never reaches the container.
-      AGENTS_UPSTREAM_AUTH_HEADER: ${AGENTS_UPSTREAM_AUTH_HEADER:-x-api-key}
-      AGENTS_UPSTREAM_AUTH_PREFIX: ${AGENTS_UPSTREAM_AUTH_PREFIX:-}
-      # Access-token TTL / iss / aud (authEnvSchema defaults 900 / intafaced /
-      # intafaced.api). Without compose pass-through a host `.env` pin never
-      # reaches the container. Do not add JWT_ACCESS_SECRET here — agents
-      # authenticates the edge via *edge-verify, not a local signing key.
-      JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
-      JWT_ISSUER: ${JWT_ISSUER:-intafaced}
-      JWT_AUDIENCE: ${JWT_AUDIENCE:-intafaced.api}
-      # Pass-through form (key, no value): compose forwards these ONLY if they
-      # are set in .env, and omits them entirely otherwise. `${VAR:-}` would set
-      # them to the empty string instead, and the schema types them as an
-      # optional URL and a min(1) string — an empty string is a present, invalid
-      # value, and svc-agents would refuse to boot with `mock` selected.
-      AGENTS_UPSTREAM_BASE_URL:
-      AGENTS_UPSTREAM_API_KEY:
-      AGENTS_UPSTREAM_HEADERS:
-      AGENTS_UPSTREAM_MODELS:
-      AGENTS_UPSTREAM_COMPLETIONS_PATH:
-      AGENTS_UPSTREAM_EMBEDDINGS_PATH:
-      AGENTS_ROUTING_TABLE:
-      # The scanner, navigator and support doors' tier law (pass-through). Unset
-      # refuses each door with tier_law_blank.
-      AGENTS_TIER_LAWS:
-      # The own-agent templates the builder offers (pass-through). Unset offers every built-in template.
-      AGENTS_OWN_TEMPLATES:
-      # The operator agent log's owner values (pass-through form, as above: an
-      # empty string would be a present value). Unset refuses every log read,
-      # and keeps no transcript.
-      AGENTS_LOG_READ_REASONS:
-      AGENTS_OPS_ACTIONS_LIMIT:
-      AGENTS_TRANSCRIPT_RETENTION_DAYS:
-      # The operator fleet registry's page size; unset refuses the registry read.
-      AGENTS_REGISTRY_LIST_LIMIT:
-      # Spend hold reconciler's max age in seconds (ops.reconcileSpendHolds); unset refuses agents.spend_hold_max_age_unset.
-      AGENTS_SPEND_HOLD_MAX_AGE_SECONDS:
-      # Background test runs of an own agent; unset refuses a new one.
-      AGENTS_BACKGROUND_TEST_STEPS:
-      AGENTS_BACKGROUND_STEP_MS:
-      # Background runs of sessions (J-agents-06): the most steps one may take; unset refuses a new one.
-      AGENTS_SESSION_RUN_MAX_STEPS:
-      # Research answers (J-agents-10 #4): the uncertainty scale, lowest first; unset refuses an answer about a market.
-      AGENTS_RESEARCH_UNCERTAINTY_SCALE:
-    # L5-7: S2S — not published on host (compose network only)
-    expose: ['4008']
-    healthcheck:
-      <<: *healthcheck
-      test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:4008/health']
-    depends_on:
-      <<: *needs-bus
-      postgres:
-        condition: service_healthy
-      svc-agents-migrate:
-        condition: service_completed_successfully
-      svc-ledger:
-        condition: service_healthy
-
   # In-app inbox always; email / push / SMS whenever the owner supplies a gateway.
   #
   # The six gateway variables below have NO DEFAULT AND NO PLACEHOLDER, which is
@@ -1055,7 +805,6 @@ services:
       # though trade is up and the live MarkSource factory is wired in code.
       TRADE_URL: http://svc-trade:4004
       IDENTITY_URL: http://svc-identity:4002
-      P2P_URL: http://svc-p2p:4007
       NOTIFY_FANOUT_ENABLED: ${NOTIFY_FANOUT_ENABLED:-true}
       NOTIFY_OUT_OF_APP_ENABLED: ${NOTIFY_OUT_OF_APP_ENABLED:-true}
       NOTIFY_EMAIL_GATEWAY_URL: ${NOTIFY_EMAIL_GATEWAY_URL:-}
@@ -1193,33 +942,6 @@ services:
       svc-ledger:
         condition: service_healthy
 
-  # Strategy sandbox (§29). Paper book, no ledger. Port 4021: 4020 held for tax.
-  svc-quant:
-    <<: *app
-    container_name: intafaced-svc-quant
-    command: ['node', 'services/svc-quant/dist/index.js']
-    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-quant.env', required: false }]
-    environment:
-      <<: [*service-env, *edge-verify, *internal-secret]
-      SERVICE_NAME: svc-quant
-      HTTP_PORT: '4021'
-      TRADE_URL: http://svc-trade:4004
-      # Owner-published isolate ceilings. Blank = sandbox refuses quant.sandbox_max_ops_unset / quant.sandbox_max_source_unset.
-      SANDBOX_MAX_OPS: ${SANDBOX_MAX_OPS:-}
-      SANDBOX_MAX_SOURCE: ${SANDBOX_MAX_SOURCE:-}
-      # Paper-book fee in basis points. Blank = every paper order refuses quant.paper_fee_unset (never invented as zero).
-      QUANT_PAPER_FEE_BPS: ${QUANT_PAPER_FEE_BPS:-}
-      # Venue Vault trade-only pin. Blank = venue OMS refuses quant.venue_vault_unset.
-      QUANT_VENUE_VAULT: ${QUANT_VENUE_VAULT:-}
-      # Role svc_quant and schema quant come from postgres-init.
-      # migrate-all applies the drizzle files. Blank DATABASE_POOL_MAX (x-service-env)
-      # still refuses quant.database_pool_max_unset.
-      DATABASE_URL: postgres://svc_quant:${SVC_QUANT_DB_PASSWORD:-svc_quant}@postgres:5432/intafaced
-    expose: ['4021']
-    healthcheck: *healthcheck
-    depends_on:
-      <<: *needs-schema
-
   # The invitation page's enquiries, Home's owner values and the staff desks: holds, reversals, restore, reconciliation
   # alerts, compliance cases and the console mode. Non-custodial.
   svc-ops:
@@ -1252,7 +974,6 @@ services:
       # the second-founder approval wiring.
       IDENTITY_URL: http://svc-identity:4002
       BANK_URL: http://svc-bank:4009
-      PAY_URL: http://svc-pay:4006
       NOTIFY_URL: http://svc-notify:4015
       # Reconciliation alerts read the ledger's settled evaluations through LEDGER_URL. Blank repeat → a repeat failure
       # still counts and its notice reads ops.alert_repeat_unset.
@@ -1312,7 +1033,6 @@ services:
       # chain:deploy.
       PROTOCOL_FACTORY_ADDRESS: ${PROTOCOL_FACTORY_ADDRESS:-}
       PROTOCOL_IMPLEMENTATION_ADDRESS: ${PROTOCOL_IMPLEMENTATION_ADDRESS:-}
-      PROTOCOL_TOKEN_FACTORY_ADDRESS: ${PROTOCOL_TOKEN_FACTORY_ADDRESS:-}
       PROTOCOL_AMM_FACTORY_ADDRESS: ${PROTOCOL_AMM_FACTORY_ADDRESS:-}
     # L5-7: S2S — not published on host (compose network only)
     expose: ['4012']

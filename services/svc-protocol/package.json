@@ -16,7 +16,6 @@
     "contracts:build": "node scripts/compile-contracts.mjs",
     "chain:deploy": "tsx scripts/deploy-dev.ts",
     "chain:deploy-sepolia": "tsx scripts/deploy-sepolia.ts",
-    "chain:deploy-sepolia-vesting": "tsx scripts/deploy-sepolia-vesting.ts",
     "clean": "rimraf dist .turbo"
   },
   "dependencies": {

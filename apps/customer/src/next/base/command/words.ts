@@ -53,6 +53,18 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
           .join(' · '),
       };
     }
+    case 'ladder':
+      return {
+        title: `${cap(d.side)} ${name}, ${sizeWords(d.size, m)}`,
+        note: [
+          `${d.count} orders from ${at(d.from)} to ${at(d.to)}`,
+          d.stop === 'none' ? 'no stop' : `stop ${at(d.stop)}`,
+          d.target !== 'none' && `target ${at(d.target)}`,
+          d.leverage && `${short(d.leverage)}×`,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      };
     case 'close': {
       const all = cmp(d.share, '1') >= 0,
         part = cmp(d.share, '0.5') === 0 ? 'half' : percent(d.share, { plus: false, places: 0 });
@@ -78,8 +90,18 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
             return x ? label(x) : id;
           })
           .join(', ');
+      const part =
+        d.share && cmp(d.share, '1') < 0
+          ? cmp(d.share, '0.5') === 0
+            ? 'half of '
+            : `${percent(d.share, { plus: false, places: cmp(d.share, '0.99') > 0 ? 1 : 0 })} of `
+          : '';
       return {
-        title: d.only ? `Close ${names(d.only)}` : d.except?.length ? `Close everything except ${names(d.except)}` : 'Close everything',
+        title: d.only
+          ? `Close ${part}${names(d.only)}`
+          : d.except?.length
+            ? `Close ${part}everything except ${names(d.except)}`
+            : `Close ${part}everything`,
         note: 'at market',
       };
     }
@@ -122,6 +144,25 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
       return assertNever(d, 'draft');
   }
 }
+/**
+ * How many orders of a ladder are there, counted by what became of each: the leverage that was set first is none of them, and one that is there without its
+ * target is one of them.
+ */
+function laddered(count: number, o: Extract<Outcome, { result: 'accepted' }>, m: Market | undefined): string {
+  const each = o.parts?.filter((p) => p.placed !== undefined) ?? [],
+    there = each.filter((p) => p.placed),
+    bare = there.filter((p) => p.state !== 'done').length,
+    filled = cmp(o.filled, '0') > 0 ? `${m ? size(o.filled, m.sizeStep) : o.filled}${m ? ` ${m.base}` : ''} filled at once` : null;
+  if (!each.length) return 'Not every order is known to be there. Look at your orders.';
+  const said =
+    there.length === count
+      ? filled
+        ? `All ${count} orders are in, and ${filled}.`
+        : `All ${count} orders ${bare ? 'are in' : 'wait'}.`
+      : `${there.length} of ${count} orders ${there.length === 1 ? 'is' : 'are'} in${filled ? `, and ${filled}` : ''}. The rest ${count - there.length === 1 ? 'was' : 'were'} not placed.`;
+  // Whatever ends a ladder ends it at once, so this is about one of them at most. Its stop can be missing, or have been set by itself afterwards.
+  return bare ? `${said} ${there.length === 1 ? 'It' : 'One of them'} didn’t get its stop or target the way you asked: look at it.` : said;
+}
 /** What happened, in the past tense. Never "closed" while a part is open, and never silent about a stop that doesn't stand. */
 export function answered(d: Draft, o: Extract<Outcome, { result: 'accepted' }>, m: Market | undefined): string {
   const open = o.parts?.filter((p) => p.state !== 'done').length ?? 0,
@@ -130,6 +171,7 @@ export function answered(d: Draft, o: Extract<Outcome, { result: 'accepted' }>, 
     const stays = o.parts!.filter((p) => p.state !== 'done').map((p) => p.words);
     return `${o.parts!.length - open} of ${o.parts!.length} moved. ${stays.join('. ')}.`;
   }
+  if (d.do === 'ladder') return laddered(d.count, o, m);
   if (open) return `${o.parts!.length - open} of ${o.parts!.length} went through. Look at the rest.`;
   switch (d.do) {
     case 'open':
@@ -139,7 +181,11 @@ export function answered(d: Draft, o: Extract<Outcome, { result: 'accepted' }>, 
       return `${d.do === 'open' ? (d.side === 'long' ? 'Bought' : 'Sold') : 'Closed'} ${m ? size(o.filled, m.sizeStep) : o.filled} ${m?.base ?? ''}${o.price ? ` at ${at(o.price)}` : ''}.${stop}`;
     }
     case 'close all':
-      return d.only || d.except?.length ? 'Closed.' : 'Everything is closed.';
+      return d.share && cmp(d.share, '1') < 0
+        ? 'Closed the requested part.'
+        : d.only || d.except?.length
+          ? 'Closed.'
+          : 'Everything is closed.';
     case 'flip':
       return 'Turned around.';
     case 'move orders':

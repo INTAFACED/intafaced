@@ -105,7 +105,6 @@ const schema = serviceEnvSchema
           'PROTOCOL_PRICE_MIN_RESERVE_USD must be blank or whole US dollars above 0',
         )
         .transform(parseMinReserveUsd),
-      PROTOCOL_TOKEN_FACTORY_ADDRESS: evmAddressDefaultZero,
 
       PROTOCOL_BUNDLER_URL: z.string().url().optional(),
 

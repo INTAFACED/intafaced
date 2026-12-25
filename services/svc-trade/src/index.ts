@@ -68,7 +68,7 @@ import { SqlAgentConnectionStore } from './venue/agent-connection-store.js';
 import { installAgentKeyConfinement, isConfinedAgentKey } from './venue/agent-key-confinement.js';
 import { LiveRuns, parseLiveRunValues } from './quant/live-run/live-runs.js';
 import { StrategyHaltDesk } from './quant/live-run/halts.js';
-import { createIdentityFreezeRead, createQuantStrategySource } from './quant/live-run/ports.js';
+import { createIdentityFreezeRead } from './quant/live-run/ports.js';
 import { SqlLiveRunStore } from './quant/live-run/sql-store.js';
 import { VenueProtections } from './venue/protections.js';
 import { SqlEngineProtectionStore } from './venue/protection-store.js';
@@ -575,7 +575,8 @@ const liveRuns = userVenue
         },
         { asset: agentAccountValues.asset, keySeed: agentAccountValues.keySeed, bounds: agentAccountValues.bounds },
       ),
-      strategies: env.QUANT_URL.trim() ? createQuantStrategySource(env.QUANT_URL.trim()) : null,
+      // No strategy service is wired; live-run deployment refuses with 503 while halts and self-freeze stay active.
+      strategies: null,
       freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
       liveTier: (userId) => liveRunTier.tierOf(userId),
       halts: quantHalts,

@@ -29,14 +29,6 @@
       "verified": false
     },
     {
-      "name": "TokenFactory",
-      "address": "0x2df184ca3191285b772b6f65bb310ff8117bf5fd",
-      "sourceHash": "0x5238d653ed2c94792c45f1dd6be21142516bab9c657c492b55d4d9a5c913baa2",
-      "suite": "launch",
-      "explorerUrl": "https://sepolia.basescan.org/address/0x2df184ca3191285b772b6f65bb310ff8117bf5fd",
-      "verified": false
-    },
-    {
       "name": "PoolFactory",
       "address": "0x0ddaf1c1d7b3cabb38b083052e73d4285dce8611",
       "sourceHash": "0x08ab68462a82cd120f8228fd7a849d88476c40e649e03826fd5fa69ef847212d",
@@ -101,27 +93,11 @@
       "verified": false
     },
     {
-      "name": "DeployerReputation",
-      "address": "0x0291749959de97b688658babc05445389d651540",
-      "sourceHash": "0x949de360172e5e35ee54115fd2dae9c94b865c324ed280d0b0a8ab5106e11640",
-      "suite": "vaults",
-      "explorerUrl": "https://sepolia.basescan.org/address/0x0291749959de97b688658babc05445389d651540",
-      "verified": false
-    },
-    {
       "name": "RoyaltyMarket",
       "address": "0xb53c0ad55ef393a5d768b9e595319ed5f60233d3",
       "sourceHash": "0x0f4235aed40995773d60fec161e7202ec00f731d6e48907a00dcdbe32ed64347",
       "suite": "nft",
       "explorerUrl": "https://sepolia.basescan.org/address/0xb53c0ad55ef393a5d768b9e595319ed5f60233d3",
-      "verified": false
-    },
-    {
-      "name": "PasskeyOwner",
-      "address": "0x8e6c9bca18fda27d4742cabfaa12312f4e5f461c",
-      "sourceHash": "0x860dca9d47d054d6bb2890047e970ac78213cdfde613898c79f8565e9de63206",
-      "suite": "passkey",
-      "explorerUrl": "https://sepolia.basescan.org/address/0x8e6c9bca18fda27d4742cabfaa12312f4e5f461c",
       "verified": false
     },
     {
@@ -165,14 +141,6 @@
       "verified": false
     },
     {
-      "name": "MemeLaunch",
-      "address": "0x211ab60691cb309505f6ce3c1761ad362d05506a",
-      "sourceHash": "0xfdd84955cec0cc16f67813549b202ce3ba401da18fcd6da2396aa37c8dc4a298",
-      "suite": "meme",
-      "explorerUrl": "https://sepolia.basescan.org/address/0x211ab60691cb309505f6ce3c1761ad362d05506a",
-      "verified": false
-    },
-    {
       "name": "CrewVault",
       "address": "0xcbf56214139bf9698ba7f2b1231f1f87f86b0903",
       "sourceHash": "0x949de360172e5e35ee54115fd2dae9c94b865c324ed280d0b0a8ab5106e11640",
@@ -194,38 +162,6 @@
       "sourceHash": "0xe5b294fc95139fd8be24966e142b2545ad052f72e83b4e1390fe5aa9e5dee203",
       "suite": "oracle",
       "explorerUrl": "https://sepolia.basescan.org/address/0x630b0e0df4edc7423a36f3afca477819d6581678",
-      "verified": false
-    },
-    {
-      "name": "IsolatedLendingMarket",
-      "address": "0x7abcf6cdb6bdf481c318562a075369160c575e7d",
-      "sourceHash": "0x003a68be2bbca92787b9fbb478fca3c91b1ec9cbfab630fd22d33926211a8636",
-      "suite": "lending",
-      "explorerUrl": "https://sepolia.basescan.org/address/0x7abcf6cdb6bdf481c318562a075369160c575e7d",
-      "verified": false
-    },
-    {
-      "name": "LaunchLpLock",
-      "address": "0x8425454b749c6898afd573cb230bba991ed79215",
-      "sourceHash": "0x949de360172e5e35ee54115fd2dae9c94b865c324ed280d0b0a8ab5106e11640",
-      "suite": "vaults",
-      "explorerUrl": "https://sepolia.basescan.org/address/0x8425454b749c6898afd573cb230bba991ed79215",
-      "verified": false
-    },
-    {
-      "name": "FairLaunch",
-      "address": "0xbc5227e71f456e3910ba7b5382054c8f1b2bfaf3",
-      "sourceHash": "0x061a1d85d526fb5596c9972210e87977da5f5a8cbb5b8b3e83bc084df5600fca",
-      "suite": "launchpad",
-      "explorerUrl": "https://sepolia.basescan.org/address/0xbc5227e71f456e3910ba7b5382054c8f1b2bfaf3",
-      "verified": false
-    },
-    {
-      "name": "LaunchVesting",
-      "address": "0x6813b7f4215bc3b9658080900e97322122a3f475",
-      "sourceHash": "0x949de360172e5e35ee54115fd2dae9c94b865c324ed280d0b0a8ab5106e11640",
-      "suite": "vaults",
-      "explorerUrl": "https://sepolia.basescan.org/address/0x6813b7f4215bc3b9658080900e97322122a3f475",
       "verified": false
     }
   ]

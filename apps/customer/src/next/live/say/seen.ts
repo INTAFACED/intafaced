@@ -13,11 +13,24 @@ export interface Pos {
   readonly size: Amount;
   /** What it was bought or sold for. */
   readonly cost: Amount;
+  /** Open profit in quote, signed. Absent when not supplied. */
+  readonly profit?: Amount;
   readonly lev: Amount;
   /** The margin set apart for it. Null: it shares the account. */
   readonly iso: Amount | null;
   readonly stop: { readonly price: Amount } | null;
   readonly target: { readonly price: Amount } | null;
+}
+/** A closed trade from history, newest first, for "same as yesterday" and "repeat my last BTC trade". */
+export interface PastTrade {
+  readonly market: MarketId;
+  readonly dir: Dir;
+  readonly size: Amount;
+  readonly entry: Amount;
+  readonly openedAt: number;
+  readonly closedAt: number;
+  /** The last stop price on that trade, if known. */
+  readonly stop: Amount | null;
 }
 export interface Mine {
   readonly pos: readonly Pos[];
@@ -36,6 +49,14 @@ export interface Mine {
   readonly lastRisk: Amount | null;
   /** Null: the account can't be read, so no share of it can be worked out. */
   readonly money: { readonly equity: Amount; readonly free: Amount } | null;
+  /** Recent closed trades, newest first. Absent when unread or unavailable. */
+  readonly trades?: readonly PastTrade[];
+  /** Why trade history couldn't be read, when a read failed rather than still loading. */
+  readonly tradesWhy?: string;
+  /** Current clock in ms UTC for "yesterday" resolution. Defaults to Date.now(). */
+  readonly now?: number;
+  /** Minutes ahead of UTC for "yesterday" calendar day (e.g. 480 for UTC+8). Defaults to the runtime's local timezone. */
+  readonly dayOffsetMin?: number;
 }
 export interface Look {
   market(id: MarketId): Market | null;
@@ -46,6 +67,8 @@ export interface Look {
   preview?(draft: Draft): Pick<Preview, 'ifStop' | 'ifTarget' | 'ownIfStop' | 'ownIfTarget'>;
   /** Its first answer about this market is on its way. */
   reads?(id: MarketId): boolean;
+  /** Start reading closed trade history when a history-relative line arrives before it has loaded. */
+  readTrades?(): void;
 }
 
 export const parse = (one: string): Amount => parseAmount(one);

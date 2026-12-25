@@ -1,5 +1,5 @@
 import type { ModuleId } from '@intafaced/config';
-import { readSpecFor, type OpsDeskId, type ReadData, type ReadOutcome, type ReadSpec } from '@/lib/ops-desk';
+import type { ReadData, ReadOutcome, ReadSpec } from '@/lib/ops-desk';
 
 export const HEALTH_SOURCE_UNWIRED = 'ops.health_source_unwired';
 export const HEALTH_SOURCE_UNAVAILABLE = 'ops.health_source_unavailable';
@@ -59,31 +59,6 @@ export type HealthRow =
       readonly asOf: string;
     };
 
-function parseCount(value: unknown): bigint | null {
-  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return BigInt(value);
-  if (typeof value === 'string' && /^\d+$/.test(value)) return BigInt(value);
-  return null;
-}
-
-function count(data: ReadData, key: string): bigint | null {
-  return data.shape === 'record' ? parseCount(data.cells.find((c) => c.key === key)?.value) : null;
-}
-
-function sum(values: readonly (bigint | null)[]): bigint | null {
-  return values.some((v) => v === null) ? null : (values as bigint[]).reduce((a, b) => a + b, 0n);
-}
-
-const fig = (value: bigint | null, note: string, missing: string): Figure =>
-  value === null ? { value: null, note: missing } : { value: value.toString(), note };
-
-const notGiven = (note: string): Figure => ({ value: null, note });
-
-const spec = (desk: OpsDeskId, id: string): ReadSpec => {
-  const found = readSpecFor(desk, id);
-  if (!found) throw new Error(`module health: desk ${desk} has no read ${id}`);
-  return found;
-};
-
 const unwired = (module: ModuleId, label: string, desk: HealthRowSpec['desk'], blocker?: string): HealthRowSpec => ({
   module,
   label,
@@ -104,39 +79,14 @@ const HEALTH_ROWS: readonly HealthRowSpec[] = [
   unwired('trade', 'Trade', { href: '/trade-ops/kill-switch', label: 'Trade desk' }),
   unwired('ws', 'Live feeds', null),
   unwired('pay', 'Merchant pay', { href: '/ledger', label: 'Ledger ops' }),
-  {
-    module: 'p2p',
-    label: 'P2P',
-    desk: { href: '/p2p-ops', label: 'P2P ops' },
-    source: {
-      kind: 'sourced',
-      reads: [spec('p2p', 'p2p.counts'), spec('p2p', 'p2p.backlog')],
-      volume: (read) =>
-        fig(
-          sum(
-            ['created', 'escrowed', 'fiat_sent', 'released', 'cancelled', 'disputed'].map((s) => count(read('p2p.counts'), `trades.${s}`)),
-          ),
-          'trades, all time',
-          'svc-p2p gave no trade counts',
-        ),
-      failures: (read) =>
-        fig(count(read('p2p.counts'), 'trades.disputed'), 'trades that went to dispute, all time', 'svc-p2p gave no dispute count'),
-      oldest: (read) => {
-        const open = count(read('p2p.backlog'), 'open');
-        const overdue = count(read('p2p.backlog'), 'overdue');
-        return notGiven(
-          `svc-p2p gives no age for its oldest open dispute${open === null ? '' : `; ${open} open now${overdue === null ? '' : `, ${overdue} overdue`}`}`,
-        );
-      },
-    },
-  },
+  unwired('p2p', 'P2P', null, 'No P2P service runs on this deployment, so there is nothing to read.'),
   unwired('blueprint', 'Blueprint', null),
   unwired('bank', 'Bank', { href: '/bank-ops', label: 'Bank ops' }),
   unwired('launch', 'Launch', null),
   unwired('academy', 'Academy', null),
   unwired('market', 'Market', null),
   unwired('mining-pool', 'Mining pool', null),
-  unwired('agents', 'Agents', { href: '/more-ops/agents', label: 'Agent fleet' }),
+  unwired('agents', 'Agents', null),
   unwired('core-ops', 'Operations', null),
   unwired('notify', 'Notifications', null),
   unwired('support', 'Support', { href: '/support', label: 'Support queue' }),
@@ -159,7 +109,6 @@ export function boardReads(rows: readonly HealthRowSpec[] = HEALTH_ROWS): ReadSp
 
 const SERVICE_OF: Partial<Record<ReadSpec['module'], string>> = {
   bank: 'svc-bank',
-  p2p: 'svc-p2p',
 };
 
 export function buildBoard(outcomes: Readonly<Record<string, ReadOutcome>>, rows: readonly HealthRowSpec[] = HEALTH_ROWS): HealthRow[] {

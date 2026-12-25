@@ -3977,7 +3977,6 @@
     "ramps.destinations.remove": 265,
     "ramps.destinations.rename": 268,
     "ramps.destinations.save": 271,
-    "ramps.destinations.sendable": 280,
     "recovery.claims.execute": 285,
     "recovery.claims.open": 294,
     "safety.transferSent": 296,
@@ -4013,7 +4012,6 @@
     "transfers.schedule": 420,
     "transfers.sent": 410,
     "transfers.toUser": 428,
-    "POST /internal/agents/usage-payment": 438,
     "ramps.partnerSend.quote": 454,
     "ramps.partnerSend.start": 455
   }

@@ -23,6 +23,3 @@ export const ink = {
   fg: '#fff',
   axis: '450 11px Inter, sans-serif',
 };
-
-/** Ordered plot colours shared across comparisons, drawings and studies. */
-export const studyInk = ['#ddbf81', '#8fbcf4', '#c3a5f2', '#74cfc8', '#f0a3bd', '#c9d3d8'] as const;

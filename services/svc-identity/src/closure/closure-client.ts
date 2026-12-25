@@ -67,13 +67,13 @@ type ClosureChecker = {
   check(input: { userId: string; subAccountIds: readonly string[] }): Promise<ClosureCheckResult>;
 };
 
-export type ClosureDoors = Readonly<Record<'bank' | 'trade' | 'p2p' | 'pay', ClosureChecker>>;
+export type ClosureDoors = Readonly<Record<'bank' | 'trade', ClosureChecker>>;
 
 export async function checkClosureDoors(
   doors: ClosureDoors,
   input: { userId: string; subAccountIds: readonly string[] },
 ): Promise<ClosureCheckResult> {
-  const results = await Promise.all([doors.bank.check(input), doors.trade.check(input), doors.p2p.check(input), doors.pay.check(input)]);
+  const results = await Promise.all([doors.bank.check(input), doors.trade.check(input)]);
   const blockers: ClosureBlocker[] = [];
   const balances: ClosureBalance[] = [];
   for (const result of results) {

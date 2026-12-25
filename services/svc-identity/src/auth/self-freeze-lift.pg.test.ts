@@ -128,7 +128,6 @@ if (!(await postgresAvailable(TEST_URL))) {
           sql: db.sql,
           approvals: { consume: async () => undefined },
           mail: { send: async () => undefined },
-          phone: undefined,
           ttlSeconds: 600,
           maxAttempts: 3,
           now: () => new Date('2026-06-01T00:00:00.000Z'),

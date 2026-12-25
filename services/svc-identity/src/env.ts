@@ -6,7 +6,7 @@ import { assertWebauthnPosture } from './webauthn-posture.js';
 import { parseInviteExpiry, parseInviteHashes } from './auth/founder-enrolment.js';
 import { parseRefreshRecoverySeconds } from './auth/refresh-cookie.js';
 import { parseRegistrationAllowlist } from './registration-allowlist.js';
-import { parseDisplayCurrencyList } from './preferences/account-display.js';
+import { parseDisplayCurrencyList } from './preferences/display-currencies.js';
 import { parseSelfFreezeLiftWait } from './auth/self-freeze-lift.js';
 import { parseAppealWindowDays } from './account/appeals.js';
 import { parseSecurityLockUnlockWait } from './auth/security-lock.js';
@@ -236,21 +236,6 @@ const schema = serviceEnvSchema
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.coerce.number().int().min(1).max(50).optional()),
-      IDENTITY_DESK_LAYOUT_CAP: z.preprocess((v) => {
-        if (v === undefined || v === null) return undefined;
-        if (typeof v === 'string' && v.trim() === '') return undefined;
-        return v;
-      }, z.coerce.number().int().min(1).max(100).optional()),
-      IDENTITY_DESK_LAYOUT_RESTORE_CAP: z.preprocess((v) => {
-        if (v === undefined || v === null) return undefined;
-        if (typeof v === 'string' && v.trim() === '') return undefined;
-        return v;
-      }, z.coerce.number().int().min(1).max(200).optional()),
-      IDENTITY_DESK_LAYOUT_RESTORE_DAYS: z.preprocess((v) => {
-        if (v === undefined || v === null) return undefined;
-        if (typeof v === 'string' && v.trim() === '') return undefined;
-        return v;
-      }, z.coerce.number().int().min(1).max(3650).optional()),
       /** Owner-published lifetime cap on handle changes per account (PP-send-request-03). Blank / unset → unpublished; every handle change refuses (`identity.handle_change_cap_unset`). Never invent a default: the stack sets a labelled TEST value only. */
       IDENTITY_HANDLE_CHANGE_MAX: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
@@ -616,16 +601,6 @@ const schema = serviceEnvSchema
         return typeof v === 'string' ? v.trim() : v;
       }, z.string().optional()),
       IDENTITY_CLOSURE_TRADE_URL: z.preprocess((v) => {
-        if (v === undefined || v === null) return undefined;
-        if (typeof v === 'string' && v.trim() === '') return undefined;
-        return typeof v === 'string' ? v.trim() : v;
-      }, z.string().optional()),
-      IDENTITY_CLOSURE_P2P_URL: z.preprocess((v) => {
-        if (v === undefined || v === null) return undefined;
-        if (typeof v === 'string' && v.trim() === '') return undefined;
-        return typeof v === 'string' ? v.trim() : v;
-      }, z.string().optional()),
-      IDENTITY_CLOSURE_PAY_URL: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return typeof v === 'string' ? v.trim() : v;

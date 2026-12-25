@@ -18,7 +18,6 @@ const ROOM = {
   bank: 'Money',
   identity: 'Account and verification',
   p2p: 'P2P',
-  agents: 'Navigator',
   notify: 'Notifications',
   quant: 'Trade tools',
   support: 'Support',

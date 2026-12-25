@@ -208,13 +208,6 @@ fn call(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
         "ramps.destinations.readiness" => {
             customer::readiness(&b, user, destination_id).map(|r| r.json())
         }
-        "ramps.destinations.sendable" => customer::sendable(
-            &b,
-            text(input, "userId"),
-            text(input, "assetId"),
-            text(input, "network"),
-            text(input, "ref"),
-        ),
         "ramps.destinations.remove" => {
             store::remove(d.store, user, destination_id, text(input, "idempotencyKey")).map(|id| {
                 Json::obj([

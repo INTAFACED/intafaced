@@ -37,8 +37,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
       : {}),
     PROTOCOL_PQ_ACCOUNT_URL: urlOf('protocol'),
     BANK_URL: urlOf('bank'),
-    AGENTS_URL: urlOf('agents'),
-    QUANT_URL: urlOf('quant'),
     NOTIFY_URL: urlOf('notify'),
     IDENTITY_ADMISSION_SECRET: secrets.tradeAdmission,
     TEST_AGE_DOOR: 'on',

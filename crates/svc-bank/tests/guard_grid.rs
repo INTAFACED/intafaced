@@ -1,4 +1,4 @@
-//! Guard-grid test: checks all 110 guarded calls across the 198-caller matrix.
+//! Guard-grid test: checks all 109 guarded calls across the 198-caller matrix.
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -210,11 +210,7 @@ const GROUPS: &[Group] = &[
         "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111222233332222445533334455222233332222445533334455222233332222665533336655222233332222665533336655",
     ),
     (
-        &[
-            "ramps.destinations.sendable",
-            "safety.transferSent",
-            "spaces.ownedAccounts",
-        ],
+        &["safety.transferSent", "spaces.ownedAccounts"],
         &[
             Some(
                 "UNAUTHORIZED This procedure is callable only by another INTAFACED service with valid service credentials (§2)",

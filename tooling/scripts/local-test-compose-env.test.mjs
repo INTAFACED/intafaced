@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  PARSE_ONLY,
   blankKeys,
   blankableVariable,
   composeMarker,
@@ -40,7 +39,7 @@ test('fills only what the started services run with on the stack, never a value 
   const started = startedBy(services, 'seed');
   assert.deepEqual([...started].sort(), ['seed', 'svc-edge']);
   const { values, conflicts, unfilled } = composeEnvValues({ services, stackEnvs, example, started });
-  assert.deepEqual(values, { EDGE_BODY_LIMIT_BYTES: '1048576', ...PARSE_ONLY }, 'svc-ws does not start, so its value never counts');
+  assert.deepEqual(values, { EDGE_BODY_LIMIT_BYTES: '1048576' }, 'svc-ws does not start, so its value never counts');
   assert.deepEqual(conflicts, []);
   assert.deepEqual(unfilled, []);
   assert.match(composeEnvValues({ services, stackEnvs, example }).conflicts[0], /EDGE_BODY_LIMIT_BYTES: svc-edge and svc-ws/);
@@ -76,7 +75,6 @@ test('marks only whole environment values a port or path never uses, and reads t
   const marked = markedVariables(compose, 'SET_IN_EXAMPLE=1\nNEEDED=\n');
   assert.deepEqual(Object.fromEntries(marked), { EDGE_BODY_LIMIT_BYTES: '${EDGE_BODY_LIMIT_BYTES:-}', NEEDED: '${NEEDED:?}' });
   assert.match(markerEnvFile(marked), /^EDGE_BODY_LIMIT_BYTES=__compose_env_EDGE_BODY_LIMIT_BYTES__$/m);
-  assert.match(markerEnvFile(marked), /^LITELLM_CONFIG_PATH=\/dev\/null$/m, 'parse-only values ride along');
   const services = unmark({ edge: { environment: { A: marker('NEEDED'), B: 'fixed' } }, seed: {} }, marked);
   assert.deepEqual(services.edge.environment, { A: '${NEEDED:?}', B: 'fixed' });
   assert.deepEqual(services.seed.environment, {});

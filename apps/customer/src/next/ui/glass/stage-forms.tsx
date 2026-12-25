@@ -1,8 +1,11 @@
 /** The forms at the right of the chart: buy, sell, long, short, a stop, a target, an alert, one order. What they ask of the engine is what they always asked; the review comes in their own place. */
 import { alertSubtext } from '../../base/alerts.ts';
 import { openPart } from '../../base/cover.ts';
+import { shownOpenSums } from '../../base/dollars.ts';
+import { impactLine } from '../../base/draft-impact-words.ts';
+import { cover, veil } from '../../base/veil.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
-import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import { abs, add, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { did } from '../../base/command/did.ts';
@@ -163,8 +166,14 @@ export function TradeForm({
     a = useAsset(id),
     m = useMarket(market),
     account = useKnown(plug.account),
+    positions = useKnown(plug.positions),
+    bills = useKnown(plug.bills),
+    hasBills = bills?.some((b) => !b.locked) ?? false,
     mark = known(useLive(plug.quote(market)))?.mark,
     all = useMarks(a);
+  useKnown(plug.previewChanges);
+  useKnown(hasBills ? plug.money?.places : undefined);
+  useKnown(hasBills ? plug.money?.gaps : undefined);
   const most = m?.maxLeverage || 1,
     [side, turn] = useState(first),
     [pulled, pull] = useState<number | null>(times ?? null),
@@ -246,8 +255,24 @@ export function TradeForm({
               }
             : null;
   const v: Preview | null = draft ? plug.preview(draft) : null,
+    sums = shownOpenSums(v),
+    hidden = useSyncExternalStore(veil.watch, veil.on),
     trouble = worst(v?.problems),
     ready = !!draft && trouble?.weight !== 'stops',
+    hasContext = (positions?.some((p) => p.market !== market) ?? false) || hasBills,
+    sizingPx = limit ?? (side === 'long' ? (v?.worst ?? v?.price ?? from ?? null) : (v?.price ?? from ?? null)),
+    impactNotice =
+      !less && !blocked && !unread && trouble?.weight !== 'stops'
+        ? impactLine(v?.impact, {
+            base: a?.symbol ?? '',
+            price: sizingPx,
+            sizeStep: m?.sizeStep ?? null,
+            hasContext,
+            sized: Boolean(draft?.do === 'open' && v?.size),
+            availableAfter: sums.freeAfter,
+            exactAfterFree: v?.after?.free ?? null,
+          })
+        : null,
     go = (): void => {
       if (draft && ready) ask(draft);
     };
@@ -480,6 +505,29 @@ export function TradeForm({
       {blocked ? <Say warn>{blocked}</Say> : null}
       {unread ? <Say warn>{`This ${unread} can’t be read as a price.`}</Say> : null}
       {trouble && !(less && trouble.weight !== 'stops') ? <Say warn>{plain(trouble.words)}</Say> : null}
+      {hasContext && !less && !blocked && !unread && trouble?.weight !== 'stops' ? (
+        <div className="impact-slot">
+          {impactNotice ? (
+            <p className={`say-so impact${impactNotice.warn ? '' : ' unknown'}`} role="status">
+              {impactNotice.parts.map((part, idx) => {
+                const line = hidden ? cover(part.text) : part.text;
+                return part.red ? (
+                  <span key={idx} className="impact-mark">
+                    {line}
+                  </span>
+                ) : (
+                  line
+                );
+              })}
+              {impactNotice.cutLabel && impactNotice.safeQuote && cmp(impactNotice.safeQuote, '0') > 0 ? (
+                <button type="button" className="impact-cut" onClick={() => set(impactNotice.safeQuote!)}>
+                  {hidden ? cover(impactNotice.cutLabel) : impactNotice.cutLabel}
+                </button>
+              ) : null}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       {stopAt === 'none' && !less ? <Say warn>Without a stop all of it can go.</Say> : null}
       <Press press={go} off={!ready} step={stepOf(trouble)}>
         {draft || unread || blocked ? <Fresh market={market}>Review</Fresh> : 'Type how much'}
@@ -585,9 +633,15 @@ function Exchange({
     a = useAsset(id),
     m = useMarket(a?.own),
     account = useKnown(plug.account),
+    positions = useKnown(plug.positions),
+    bills = useKnown(plug.bills),
+    hasBills = bills?.some((b) => !b.locked) ?? false,
     { amount: here, words: balance } = useSaleBalance(plug, a?.symbol),
     all = useMarks(a),
     quote = known(useLive(a?.own ? plug.quote(a.own) : NO_QUOTE));
+  useKnown(plug.previewChanges);
+  useKnown(hasBills ? plug.money?.places : undefined);
+  useKnown(hasBills ? plug.money?.gaps : undefined);
   useLive(a?.own ? plug.book(a.own) : NO_BOOK);
   const [text, set] = useState(amount ?? ''),
     [coins, count] = useState(way === 'sell'),
@@ -611,8 +665,29 @@ function Exchange({
         }
       : null;
   const s = ask && plug.daily ? plug.daily.swap(ask as never) : null,
+    hidden = useSyncExternalStore(veil.watch, veil.on),
+    swapPreview = s?.draft ? plug.preview(s.draft) : null,
     trouble = worst(s?.problems),
     ready = !!s?.draft && !(kind === 'at' && !good(at)),
+    hasContext = (positions?.some((p) => p.market !== a?.own) ?? false) || hasBills,
+    inCoinMode = inCoins || Boolean(word),
+    swapSizingPx =
+      (kind === 'at' ? good(at) : null) ??
+      (buys ? (swapPreview?.worst ?? swapPreview?.price ?? quote?.mark ?? null) : (swapPreview?.price ?? quote?.mark ?? null)),
+    swapSums = shownOpenSums(swapPreview),
+    impactNotice =
+      trouble?.weight !== 'stops'
+        ? impactLine(swapPreview?.impact, {
+            base: a?.symbol ?? '',
+            price: swapSizingPx,
+            sizeStep: m?.sizeStep ?? null,
+            unit: inCoinMode ? 'coin' : 'usd',
+            hasContext,
+            sized: Boolean(s?.draft?.do === 'open' && swapPreview?.size),
+            availableAfter: swapSums.freeAfter,
+            exactAfterFree: swapPreview?.after?.free ?? null,
+          })
+        : null,
     go = (): void => {
       if (s?.draft && ready) review(s.draft);
     };
@@ -742,6 +817,44 @@ function Exchange({
         )}
       </div>
       {trouble ? <Say warn>{plain(trouble.words)}</Say> : null}
+      {hasContext && trouble?.weight !== 'stops' ? (
+        <div className="impact-slot">
+          {impactNotice ? (
+            <p className={`say-so impact${impactNotice.warn ? '' : ' unknown'}`} role="status">
+              {impactNotice.parts.map((part, idx) => {
+                const line = hidden ? cover(part.text) : part.text;
+                return part.red ? (
+                  <span key={idx} className="impact-mark">
+                    {line}
+                  </span>
+                ) : (
+                  line
+                );
+              })}
+              {impactNotice.cutLabel && (inCoinMode ? impactNotice.safeBase : impactNotice.safeQuote) ? (
+                <button
+                  type="button"
+                  className="impact-cut"
+                  onClick={() => {
+                    if (inCoinMode && impactNotice.safeBase) {
+                      count(true);
+                      set(impactNotice.safeBase);
+                    } else if (impactNotice.safeQuote && cmp(impactNotice.safeQuote, '0') > 0) {
+                      count(false);
+                      set(impactNotice.safeQuote);
+                    } else if (impactNotice.safeBase) {
+                      count(true);
+                      set(impactNotice.safeBase);
+                    }
+                  }}
+                >
+                  {hidden ? cover(impactNotice.cutLabel) : impactNotice.cutLabel}
+                </button>
+              ) : null}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       <Press press={go} off={!ready} step={stepOf(trouble)}>
         {n ? <Fresh market={a?.own}>Review</Fresh> : 'Type how much'}
       </Press>
@@ -1592,7 +1705,11 @@ export function OrderForm({ id }: { id: string }): JSX.Element {
                 ' '
               )}
             </span>
-            <span>{`${many(o.filled)} of ${many(o.size)} filled`}</span>
+            <span>
+              {typeof o.filled === 'string'
+                ? `${many(o.filled)} of ${many(o.size)} filled`
+                : `${many(o.filled.remaining)} left · Fill unknown`}
+            </span>
           </>
         }
       />

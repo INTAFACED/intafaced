@@ -23,7 +23,7 @@ use service_kit::edge;
 use service_kit::http::{Fetch, FetchError, HttpRequest, HttpResponse};
 use service_kit::json::{self, Json};
 use service_kit::money::Amount;
-use service_kit::s2s::{self, CallSigner};
+use service_kit::s2s::CallSigner;
 use service_kit::s2s_verify::BodyBind;
 use service_kit::server::Request;
 use service_kit::time::Instant;
@@ -691,13 +691,6 @@ fn call_as(door: &BankDoor, headers: Vec<(String, String)>, path: &str, input: &
 
 fn call(door: &BankDoor, user: &str, path: &str, input: &Json) -> Answer {
     call_as(door, person(user, STEPPED), path, input)
-}
-
-fn call_service(door: &BankDoor, service: &str, path: &str, input: &Json) -> Answer {
-    let body = input.compact();
-    let headers =
-        s2s::legacy_headers(service, INTERNAL, &body, clock().0.div_euclid(1000)).unwrap();
-    send(door, path, Some(&body), headers)
 }
 
 fn obj(fields: &[(&str, Json)]) -> Json {
@@ -2978,7 +2971,6 @@ fn refuses_saving_again_an_entry_saved_before_it_was_listed_rather_than_answerin
 }
 
 const SEND_ADDRESS: &str = "0x52908400098527886E0F7030069857D2E4169EE7";
-const SEND_UNLOCKS_AT: &str = "2026-10-25T08:00:00.000Z";
 const HOUR: i64 = 3_600_000;
 
 fn send_owner(hours: Option<&str>, sanctions: Option<&str>) -> Settings {
@@ -2989,8 +2981,12 @@ fn send_owner(hours: Option<&str>, sanctions: Option<&str>) -> Settings {
     }
 }
 
+fn send_settings() -> Settings {
+    send_owner(Some("24"), Some(SANCTIONS))
+}
+
 fn send_bank() -> Option<Bank> {
-    let b = bank_with(send_owner(Some("24"), Some(SANCTIONS)))?;
+    let b = bank_with(send_settings())?;
     b.registry.set(Some(vec![registry_row(
         "USDT",
         &["ethereum", "base"],
@@ -3034,31 +3030,32 @@ fn ready_entry(b: &Bank, user: &str, network: &str, tag: Option<&str>) -> String
     id
 }
 
-fn sendable(door: &BankDoor, user: &str, asset: &str, network: &str, r: &str) -> Answer {
-    call_service(
-        door,
-        "svc-pay",
-        "ramps.destinations.sendable",
-        &obj(&[
-            ("userId", s(user)),
-            ("assetId", s(asset)),
-            ("network", s(network)),
-            ("ref", s(r)),
-        ]),
-    )
+fn sendable(
+    b: &Bank,
+    settings: &Settings,
+    user: &str,
+    asset: &str,
+    network: &str,
+    address: &str,
+) -> Result<customer::Sendable, Refusal> {
+    let book = customer::Book {
+        store: &b.db.store(),
+        ledger: &b.registry,
+        lock: &b.lock,
+        settings,
+        now: clock(),
+    };
+    customer::sendable_state(&book, user, asset, network, address)
 }
 
-fn ask(door: &BankDoor, user: &str) -> Answer {
-    sendable(door, user, "USDT", "ethereum", SEND_ADDRESS)
+fn ask(b: &Bank, user: &str, settings: &Settings) -> Result<customer::Sendable, Refusal> {
+    sendable(b, settings, user, "USDT", "ethereum", SEND_ADDRESS)
 }
 
-fn answer_of(state: &str, id: Option<&str>, ends: Option<&str>) -> String {
-    obj(&[
-        ("state", s(state)),
-        ("destinationId", id.map_or(Json::Null, Json::str)),
-        ("coolingOffEndsAt", ends.map_or(Json::Null, Json::str)),
-    ])
-    .compact()
+fn assert_sendable(answer: customer::Sendable, state: &str, id: Option<&str>, ends: Option<&str>) {
+    assert_eq!(answer.state, state);
+    assert_eq!(answer.destination_id.as_deref(), id);
+    assert_eq!(answer.cooling_off_ends_at.as_deref(), ends);
 }
 
 #[test]
@@ -3067,22 +3064,18 @@ fn answers_ready_for_a_saved_approved_entry_past_its_cooling_off_on_that_network
     let Some(b) = send_bank() else { return };
     let u = fresh();
     let id = ready_entry(&b, &u, "ethereum", None);
-    assert_eq!(
-        ask(&b.door, &u).ok().compact(),
-        answer_of("ready", Some(&id), None)
-    );
+    let settings = send_settings();
+    assert_sendable(ask(&b, &u, &settings).unwrap(), "ready", Some(&id), None);
     let lower = sendable(
-        &b.door,
+        &b,
+        &settings,
         &u,
         "usdt",
         "ethereum",
         &SEND_ADDRESS.to_lowercase(),
     )
-    .ok();
-    assert_eq!(
-        (text(&lower, "state"), text(&lower, "destinationId")),
-        ("ready".to_owned(), id)
-    );
+    .unwrap();
+    assert_sendable(lower, "ready", Some(&id), None);
 }
 
 #[test]
@@ -3090,12 +3083,9 @@ fn answers_other_network_when_the_address_is_saved_for_the_asset_only_on_another
     let Some(b) = send_bank() else { return };
     let u = fresh();
     ready_entry(&b, &u, "ethereum", None);
-    assert_eq!(
-        sendable(&b.door, &u, "USDT", "base", SEND_ADDRESS)
-            .ok()
-            .compact(),
-        answer_of("other_network", None, None)
-    );
+    let settings = send_settings();
+    let other = sendable(&b, &settings, &u, "USDT", "base", SEND_ADDRESS).unwrap();
+    assert_sendable(other, "other_network", None, None);
 }
 
 #[test]
@@ -3103,45 +3093,49 @@ fn answers_not_saved_for_an_address_not_in_the_book_another_asset_or_another_per
     let Some(b) = send_bank() else { return };
     let u = fresh();
     ready_entry(&b, &u, "ethereum", None);
-    let not_saved = answer_of("not_saved", None, None);
-    assert_eq!(
-        sendable(&b.door, &u, "USDT", "ethereum", EVM)
-            .ok()
-            .compact(),
-        not_saved
-    );
-    assert_eq!(
-        sendable(&b.door, &u, "ETH", "ethereum", SEND_ADDRESS)
-            .ok()
-            .compact(),
-        not_saved
-    );
-    assert_eq!(ask(&b.door, &fresh()).ok().compact(), not_saved);
+    let settings = send_settings();
+    for answer in [
+        sendable(&b, &settings, &u, "USDT", "ethereum", EVM),
+        sendable(&b, &settings, &u, "ETH", "ethereum", SEND_ADDRESS),
+        ask(&b, &fresh(), &settings),
+    ] {
+        assert_sendable(answer.unwrap(), "not_saved", None, None);
+    }
 }
 
 #[test]
 fn does_not_match_an_entry_saved_with_a_tag_since_a_send_carries_none() {
     let Some(b) = send_bank() else { return };
     let u = fresh();
+    let settings = send_settings();
     ready_entry(&b, &u, "ethereum", Some("memo-1"));
-    assert_eq!(text(&ask(&b.door, &u).ok(), "state"), "not_saved");
+    assert_sendable(ask(&b, &u, &settings).unwrap(), "not_saved", None, None);
     let v = fresh();
     ready_entry(&b, &v, "base", Some("memo-1"));
-    assert_eq!(text(&ask(&b.door, &v).ok(), "state"), "not_saved");
+    assert_sendable(ask(&b, &v, &settings).unwrap(), "not_saved", None, None);
 }
 
 #[test]
 fn answers_approval_pending_for_a_saved_entry_not_approved_yet() {
     let Some(b) = send_bank() else { return };
     let u = fresh();
-    call(
-        &b.door,
-        &u,
-        "ramps.destinations.save",
-        &send_entry("ethereum", None),
-    )
-    .ok();
-    assert_eq!(text(&ask(&b.door, &u).ok(), "state"), "approval_pending");
+    let id = text(
+        &call(
+            &b.door,
+            &u,
+            "ramps.destinations.save",
+            &send_entry("ethereum", None),
+        )
+        .ok(),
+        "destinationId",
+    );
+    let settings = send_settings();
+    assert_sendable(
+        ask(&b, &u, &settings).unwrap(),
+        "approval_pending",
+        Some(&id),
+        None,
+    );
 }
 
 #[test]
@@ -3160,35 +3154,40 @@ fn answers_cooling_with_its_end_inside_the_cooling_off_and_cooling_unset_when_no
     );
     let approved = store::approve(&mut b.client(), &u, &id, "link").unwrap();
     let ends = Instant(approved.updated_at.0 + 24 * HOUR).iso();
-    assert_eq!(
-        ask(&b.door, &u).ok().compact(),
-        answer_of("cooling", Some(&id), Some(&ends))
+    let settings = send_settings();
+    assert_sendable(
+        ask(&b, &u, &settings).unwrap(),
+        "cooling",
+        Some(&id),
+        Some(&ends),
     );
     let v = fresh();
-    ready_entry(&b, &v, "ethereum", None);
-    let unset = b.reopened(send_owner(Some(""), Some(SANCTIONS)));
-    assert_eq!(text(&ask(&unset, &v).ok(), "state"), "cooling_unset");
+    let other = ready_entry(&b, &v, "ethereum", None);
+    let unset = send_owner(Some(""), Some(SANCTIONS));
+    assert_sendable(
+        ask(&b, &v, &unset).unwrap(),
+        "cooling_unset",
+        Some(&other),
+        None,
+    );
 }
 
 #[test]
 fn answers_locked_while_the_security_lock_holds_and_refuses_when_the_lock_cannot_be_read() {
     let Some(b) = send_bank() else { return };
     let u = fresh();
-    ready_entry(&b, &u, "ethereum", None);
-    b.lock.0.set_lock(
-        &u,
-        LockState {
-            locked: true,
-            unlocks_at: Some(SEND_UNLOCKS_AT.to_owned()),
-            self_frozen: false,
-        },
-    );
-    assert_eq!(text(&ask(&b.door, &u).ok(), "state"), "locked");
+    let id = ready_entry(&b, &u, "ethereum", None);
+    let settings = send_settings();
+    b.lock.0.set_lock(&u, lock_state(true, false));
+    assert_sendable(ask(&b, &u, &settings).unwrap(), "locked", Some(&id), None);
     b.lock.fail_with(Some(refuse(
         "bank.security_lock_unavailable",
         "identity is down",
     )));
-    assert_eq!(ask(&b.door, &u).code(), "bank.security_lock_unavailable");
+    assert_eq!(
+        code_of(ask(&b, &u, &settings).map(|answer| answer.state)),
+        "bank.security_lock_unavailable"
+    );
 }
 
 #[test]
@@ -3196,15 +3195,11 @@ fn answers_blocked_for_a_saved_ready_entry_whose_address_is_sanctioned_afterward
     let Some(b) = send_bank() else { return };
     let u = fresh();
     let id = ready_entry(&b, &u, "ethereum", None);
-    let listed = b.reopened(send_owner(
+    let listed = send_owner(
         Some("24"),
         Some(&format!("ethereum:{}", SEND_ADDRESS.to_lowercase())),
-    ));
-    let a = ask(&listed, &u).ok();
-    assert_eq!(
-        (text(&a, "state"), text(&a, "destinationId")),
-        ("blocked".to_owned(), id)
     );
+    assert_sendable(ask(&b, &u, &listed).unwrap(), "blocked", Some(&id), None);
 }
 
 #[test]
@@ -3213,12 +3208,8 @@ fn answers_blocked_for_a_saved_ready_entry_once_the_sanctions_list_is_unset_noth
     let Some(b) = send_bank() else { return };
     let u = fresh();
     let id = ready_entry(&b, &u, "ethereum", None);
-    let unset = b.reopened(send_owner(Some("24"), None));
-    let a = ask(&unset, &u).ok();
-    assert_eq!(
-        (text(&a, "state"), text(&a, "destinationId")),
-        ("blocked".to_owned(), id)
-    );
+    let unset = send_owner(Some("24"), None);
+    assert_sendable(ask(&b, &u, &unset).unwrap(), "blocked", Some(&id), None);
 }
 
 const LOCK_USER: &str = CUSTOMER;

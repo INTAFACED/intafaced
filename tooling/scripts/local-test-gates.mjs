@@ -9,7 +9,6 @@
  *   node tooling/scripts/local-test-gates.mjs kyc-reject <handle> <reasonCode>   test operators reject a journey account's request
  *   node tooling/scripts/local-test-gates.mjs terms      publish TEST personal transfer limits (two-person approval)
  *   node tooling/scripts/local-test-gates.mjs assets     publish TEST supported assets and networks (two-person approval)
- *   node tooling/scripts/local-test-gates.mjs withdraw-limit <tier> <asset> unset|test  clear one TEST withdrawal limit, or put it back
  *   node tooling/scripts/local-test-gates.mjs options    list the TEST paper options again, publish their lifecycles
  *   node tooling/scripts/local-test-gates.mjs futures    list the TEST perpetual, publish TEST derivatives terms and quiz
  *   node tooling/scripts/local-test-gates.mjs trade-audit --kind <k> --account <userId>   svc-trade operator audit rows, as one JSON line
@@ -1281,106 +1280,6 @@ async function publishAssetRegistry(ctx) {
   return out;
 }
 
-function payProposal(actionType, payloadHash) {
-  return {
-    actionType,
-    targetService: 'svc-pay',
-    targetId: actionType,
-    expectedVersion: '1',
-    payloadHash,
-    policyVersion: MARKERS.policyVersion,
-  };
-}
-
-async function payFounderSave(ctx, sessions, { preview, previewInput, save, input, what }) {
-  const token = sessions.a.token;
-  const looked = await ctx.edge.query('pay', preview, previewInput, token);
-  const plan = data(looked);
-  if (!plan?.payloadHash) throw new Error(`pay ${preview} for ${what} refused (${looked.status}): ${refusalText(looked)}`);
-  const ids = plan.needsDualControl ? await twoPerson(ctx, sessions, payProposal(plan.actionType, plan.payloadHash)) : {};
-  assertActiveLocalStack({ stateDir: ctx.paths.stateDir });
-  const saved = await ctx.edge.mutate('pay', save, { ...input, ...ids }, token);
-  const row = data(saved);
-  if (!row) throw new Error(`pay ${save} for ${what} refused (${saved.status}): ${refusalText(saved)}`);
-  return { row, approvalId: ids.approvalId ?? null };
-}
-
-/**
- * LOCAL TEST withdrawal limits (svc-pay `founderAdmin.limits`, W-withdraw-05), not owner values: TEST 1000 a withdrawal and
- * TEST 5000 a rolling day, for every verified tier and both TEST coins, so the limits page has figures to show. The `none`
- * tier stays unset: an unverified account withdraws nothing.
- */
-const TEST_WITHDRAWAL_LIMITS = Object.freeze({
-  tiers: ['basic', 'full', 'institutional'],
-  assetIds: ['USDC', 'USDT'],
-  perTx: '1000',
-  rolling24h: '5000',
-});
-
-async function publishWithdrawalLimits(ctx) {
-  const sessions = await approverSessions(ctx);
-  const token = sessions.a.token;
-  const listed = await ctx.edge.query('pay', 'founderAdmin.limits.list', {}, token);
-  if (!Array.isArray(data(listed))) throw new Error(`pay limits.list refused (${listed.status}): ${refusalText(listed)}`);
-  const want = { perTx: TEST_WITHDRAWAL_LIMITS.perTx, rolling24h: TEST_WITHDRAWAL_LIMITS.rolling24h };
-  const out = [];
-  for (const assetId of TEST_WITHDRAWAL_LIMITS.assetIds) {
-    for (const tier of TEST_WITHDRAWAL_LIMITS.tiers) {
-      const what = `withdrawal limit ${tier} ${assetId}`;
-      const row = data(listed).find((r) => r.tier === tier && r.assetId === assetId) ?? null;
-      if (row?.limit && row.limit.perTx === want.perTx && row.limit.rolling24h === want.rolling24h) {
-        out.push({ what, status: 'already published' });
-        continue;
-      }
-      const change = {
-        tier,
-        assetId,
-        limit: want,
-        expectedVersion: row ? row.version : null,
-        reason: `${MARKERS.label}: TEST withdrawal limit`,
-      };
-      const r = await payFounderSave(ctx, sessions, {
-        preview: 'founderAdmin.limits.preview',
-        previewInput: change,
-        save: 'founderAdmin.limits.change',
-        input: change,
-        what,
-      });
-      out.push({ what, status: 'published', approvalId: r.approvalId });
-      ctx.log(`${what}: ${want.perTx} a withdrawal, ${want.rolling24h} a day (${MARKERS.label})`);
-    }
-  }
-  return out;
-}
-
-async function setWithdrawalLimit(ctx, tier, assetId, value) {
-  if (!TEST_WITHDRAWAL_LIMITS.tiers.includes(tier) || !TEST_WITHDRAWAL_LIMITS.assetIds.includes(assetId))
-    throw new Error(`withdraw-limit refuses ${tier} ${assetId}: only the TEST tiers and coins can be changed`);
-  if (value !== 'unset' && value !== 'test') throw new Error(`withdraw-limit takes unset or test, not ${value}`);
-  const limit = value === 'unset' ? null : { perTx: TEST_WITHDRAWAL_LIMITS.perTx, rolling24h: TEST_WITHDRAWAL_LIMITS.rolling24h };
-  const sessions = await approverSessions(ctx);
-  const listed = await ctx.edge.query('pay', 'founderAdmin.limits.list', {}, sessions.a.token);
-  if (!Array.isArray(data(listed))) throw new Error(`pay limits.list refused (${listed.status}): ${refusalText(listed)}`);
-  const row = data(listed).find((r) => r.tier === tier && r.assetId === assetId) ?? null;
-  const what = `withdrawal limit ${tier} ${assetId}`;
-  if (JSON.stringify(row?.limit ?? null) === JSON.stringify(limit)) return { what, status: `already ${value}` };
-  const change = {
-    tier,
-    assetId,
-    limit,
-    expectedVersion: row ? row.version : null,
-    reason: `${MARKERS.label}: TEST withdrawal limit ${value}`,
-  };
-  const r = await payFounderSave(ctx, sessions, {
-    preview: 'founderAdmin.limits.preview',
-    previewInput: change,
-    save: 'founderAdmin.limits.change',
-    input: change,
-    what,
-  });
-  return { what, status: value === 'unset' ? 'cleared to unset' : 'back to the TEST figures', approvalId: r.approvalId };
-}
-
 /**
  * LOCAL TEST operator limits for every openable market: not owner values. A price band of 10% around the middle of
  * the book, and 20 open orders per account per market. Written
@@ -2020,7 +1919,7 @@ async function scopedConsoleSession(ctx, without) {
 }
 
 function gatesUsage() {
-  return 'usage: local-test-gates.mjs apply | operators | lifecycle | terms | assets | withdraw-limit <tier> <assetId> unset|test | options | futures | limits | charts | risk <SYMBOL> k=v... | verify | kyc-reject <handle> <reasonCode> | posting-freeze on|off | age <handle> <seconds> | scoped-session --without <scope> | status';
+  return 'usage: local-test-gates.mjs apply | operators | lifecycle | terms | assets | options | futures | limits | charts | risk <SYMBOL> k=v... | verify | kyc-reject <handle> <reasonCode> | posting-freeze on|off | age <handle> <seconds> | scoped-session --without <scope> | status';
 }
 
 async function main() {
@@ -2083,15 +1982,8 @@ async function main() {
       for (const a of v.approved) say(`  verify    ${a.handle} ${a.tier}: ${a.ok ? 'approved' : a.why}`);
       if (v.stillWithoutFull.length)
         say(`  still without a verified tier (they must submit the request themselves): ${v.stillWithoutFull.join(', ')}`);
-      if (profileOff('pay')) say('  pay       skipped: svc-pay is off in this profile');
-      else for (const r of await publishWithdrawalLimits(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);
     } else if (cmd === 'assets') {
       for (const r of await publishAssetRegistry(ctx)) say(`  asset     ${r.assetId.padEnd(10)} ${r.status} (revision ${r.revision})`);
-    } else if (cmd === 'withdraw-limit') {
-      const [tier, assetId, value] = process.argv.slice(3);
-      if (!tier || !assetId || !value) die('usage: local-test-gates.mjs withdraw-limit <tier> <assetId> unset|test', 2);
-      const r = await setWithdrawalLimit(ctx, tier, assetId, value);
-      say(`  withdraw  ${r.what}: ${r.status}`);
     } else if (cmd === 'trade-audit') {
       const args = process.argv.slice(3);
       const flag = (name) => {
