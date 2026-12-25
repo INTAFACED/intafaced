@@ -2,13 +2,14 @@
 import { createContext, useContext, type ReactNode, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { add, mul, sub } from '../../base/dec.ts';
 import { centsOf, splitCents } from './parts.ts';
-import type { Dec, Plug } from '../../plug.ts';
-import { cash, tone, useKnown, seenOf } from '../columns/kit.tsx';
+import type { Dec, Plug, Time } from '../../plug.ts';
+import { cash, tone, useKnown, seenOf, when } from '../columns/kit.tsx';
 import type { Line } from '../sheet/moment.ts';
 import { countedOf, projectAll, readNow } from '../sheet/rows.ts';
 import './scenario.css';
 
 const idle = () => () => {};
+const LATE_MS = 60_000;
 export function useQuestion(line: Line | undefined) {
   // On phone the hidden room is kept in Activity. Its layout effects still clean up.
   useLayoutEffect(
@@ -49,26 +50,32 @@ export function question(move: number) {
   return 'If every price ' + (move < 0 ? 'falls ' : 'rises ') + Number(Math.abs(move * 100).toFixed(10)) + '%';
 }
 
-/** One reading for the existing chart, positions and holdings. The chart alone needs pixel coordinates. */
+/**
+ * One reading for the existing chart, positions and holdings. The chart alone needs pixel coordinates. While the newest answers are away it is
+ * worked out from the last ones, and `at` says from when the oldest of them is. Without one of them there is no answer: half a sum is a wrong one.
+ */
 function forecast(plug: Plug, move: number) {
   const n = readNow(plug);
   const account = seenOf(plug).account.read();
-  const known =
+  const parts = [account, ...[plug.orders, plug.positions, plug.holdings, seenOf(plug).holdings].map((s) => s.read())];
+  const there =
     countedOf(plug) === 'all' &&
-    account.is === 'known' &&
+    'value' in account &&
     account.value.everything != null &&
-    [plug.orders, plug.positions, plug.holdings, seenOf(plug).holdings].every((s) => s.read().is === 'known') &&
+    parts.every((s) => 'value' in s) &&
     !n.each.some((c) => c.asset !== 'USDC' && c.value === null);
-  if (!known) return null;
+  if (!there) return null;
+  const late = parts.flatMap((s) => (s.is === 'old' ? [s.at] : []));
+  const at: Time | null = late.length ? Math.min(...late) : null;
   const answer = projectAll(plug, n, move);
   if (answer.trades == null || answer.change == null) return null;
-  const parts = splitCents(answer.trades, answer.coins);
+  const cents = splitCents(answer.trades, answer.coins);
   const total = add(account.value.everything!, answer.change);
   const profits = answer.ends.map((e) => e.profit);
   const rounded = centsOf(profits);
   const deltas = answer.ends.map((e) => sub(e.profit, n.positions.get(e.market)?.profit ?? '0'));
   // Never assign a fee or a liquidation penalty to a trade unless the venue did.
-  const changes = centsOf(deltas, add(...deltas) === answer.trades ? parts.trades : undefined);
+  const changes = centsOf(deltas, add(...deltas) === answer.trades ? cents.trades : undefined);
   const ends = new Map(answer.ends.map((e, i) => [e.market, { ...e, profit: rounded[i]!, change: changes[i]! }]));
   const coins = new Map<string, { amount: Dec; price: Dec | null; value: Dec; change: Dec }>();
   const factor = move.toFixed(12);
@@ -87,7 +94,7 @@ function forecast(plug: Plug, move: number) {
   const coinRows = [...coins.values()];
   const roundedCoins = centsOf(
     coinRows.map((c) => c.change),
-    parts.coins,
+    cents.coins,
   );
   // Apply the same rule to what remains in the account. A sale moves value from a coin to trading dollars.
   const proceeds = add(answer.trades, ...answer.own.map((c) => c.cash));
@@ -101,7 +108,7 @@ function forecast(plug: Plug, move: number) {
     coin.value = values[i]!;
   });
   const dollars = new Map<string, Dec>(places.map((h, i) => [h.where, values[coinRows.length + i]!]));
-  return { parts, answer, total, ends, profit: add(...profits), coins, dollars };
+  return { at, parts: cents, answer, total, ends, profit: add(...profits), coins, dollars };
 }
 type View = { move: number; back(): void; result: ReturnType<typeof forecast> };
 const Projection = createContext<View | null>(null);
@@ -121,6 +128,9 @@ export function Scenario({ plug, move, back, children }: { plug: Plug; move: num
   return <Projection.Provider value={value}>{children}</Projection.Provider>;
 }
 
+/** What the last figures are of, where the newest aren't there. A read that comes a little late is of now. */
+export const asOf = (at: Time | null | undefined): string | null => (at == null || Date.now() - at < LATE_MS ? null : `As of ${when(at)}`);
+
 export function PriceNotice() {
   const s = useScenario();
   if (!s) return null;
@@ -137,7 +147,7 @@ export function PriceNotice() {
 export function PriceTotal({ phone = false }: { phone?: boolean }) {
   const view = useScenario()!;
   const { result } = view;
-  const [whole, cents] = result ? cash(result.total).split('.') : ['Unknown'];
+  const [whole, cents] = result ? cash(result.total).split('.') : ['…'];
   return (
     <div className="hero-sum price-total">
       {phone ? <h2>Projected account value</h2> : <PriceNotice />}
@@ -155,9 +165,10 @@ export function PriceTotal({ phone = false }: { phone?: boolean }) {
             <span>
               Coins <b className={tone(result.parts.coins)}>{cash(result.parts.coins, true)}</b>
             </span>
+            {asOf(result.at) ? <span>{asOf(result.at)}</span> : null}
           </>
         ) : (
-          <span>Waiting for current prices and trades</span>
+          <span>Reading your prices and trades…</span>
         )}
       </p>
     </div>

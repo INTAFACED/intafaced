@@ -306,10 +306,15 @@ export const day = (at: number) => dayDate(at);
 export const clock = (at: number) => clockTime(at);
 export const time = (at: number) => clockTime(at, shownZone(), { seconds: true });
 export const stamp = (at: number) => day(at) + ' ' + clock(at);
+/** A panel is read again by itself, so it never asks anybody to do that. */
+const calmly = (why: string) =>
+  why
+    .replace(/^The service could not be reached\./, 'This can’t be read right now.')
+    .replace(/(?:Please )?try again(?: in a (?:moment|minute)| when the connection returns)?\.$/i, 'We keep asking.');
 export function Buffered({ of: s, children }: { of: Known<unknown>; children: ReactNode }) {
   // A whole panel has room for the reason, so it says what would fill it.
   return val(s) == null ? (
-    <div className="pending">{s.is === 'unknown' && s.why ? <span className="muted">{s.why}</span> : <State of={s} />}</div>
+    <div className="pending">{s.is === 'unknown' && s.why ? <span className="muted">{calmly(s.why)}</span> : <State of={s} />}</div>
   ) : (
     <>
       {s.is === 'old' && <State of={s} />}

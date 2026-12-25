@@ -27,7 +27,7 @@ function stateOf(of: readonly Source[]): string {
 /** The reason, or null once all of it was read. `what` begins the sentence: "Your account". */
 export const useWhy = (what: string, ...of: readonly Source[]): string | null => useWhyOr(null, what, of);
 /** The same, for whoever has nothing to show: `none` is said only of what was read just now, since something may have come since the last reading. */
-function useWhyOr(none: string | null, what: string, of: readonly Source[], long = 'It takes longer than usual.'): string | null {
+function useWhyOr(none: string | null, what: string, of: readonly Source[], long?: string): string | null {
   const watch = useKept(of, () => (f: () => void) => {
     const off = of.map((l) => l && whileSeen(l.watch)(f));
     return () => off.forEach((x) => x?.());
@@ -44,7 +44,7 @@ function useWhyOr(none: string | null, what: string, of: readonly Source[], long
   if (!is) return none;
   if (is === 'old') return none && `Checking ${small}…`;
   if (is === 'not here') return `${what} can’t be shown here.`;
-  if (is === 'reading') return `Reading ${small}…${late ? ` ${long}` : ''}`;
+  if (is === 'reading') return late ? (long ? `Reading ${small}… ${long}` : `Still reading ${small}…`) : `Reading ${small}…`;
   return is.slice(3) || `${what} can’t be read right now.`;
 }
 /** The reason as a line of words. `none` is what it says when everything was read and there is nothing, and `long` why the reading takes long, where that is known. */
@@ -100,7 +100,7 @@ export function useCounted(): Counted {
 /** What stands where a figure isn't there: dots while it is being read, and a dash once it is clear that nobody can say it now. */
 export function useGap(...of: readonly Source[]): '…' | '–' {
   const why = useWhy('It', ...of);
-  return why === null || why.startsWith('Reading') ? '…' : '–';
+  return why === null || /^(Still r|R)eading /.test(why) ? '…' : '–';
 }
 
 /**

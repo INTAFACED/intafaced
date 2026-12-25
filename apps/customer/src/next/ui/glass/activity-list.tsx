@@ -17,6 +17,7 @@ import { KIND, coinIn } from './money-lately.tsx';
 import { Lens } from './parts.tsx';
 import { Pane } from './pool.tsx';
 import { useOn } from '../columns/kept.ts';
+import { withKept } from '../columns/with-kept.ts';
 
 /** One line of the list: one thing that happened, or the funding of a day (of an hour, for who asks for funding alone). */
 type Row = { key: string; at: number; line: Line; all?: undefined } | { key: string; at: number; all: readonly Line[]; line?: undefined };
@@ -84,7 +85,7 @@ export function List({
   const narrowed = !!(look.span || look.market || text || look.kind !== 'all'),
     /** Only the list with everything: what fits a question isn't known from the few lines that are kept. */
     kept = narrowed || !seen || !('value' in seen) ? undefined : seen,
-    a = useMemo<Activity | null>(() => now ?? was.current ?? (kept ? { ...kept.value, sums: null } : null), [now, kept]),
+    a = useMemo(() => withKept(now ?? was.current, kept?.value ?? null), [now, kept]),
     sums = a?.sums,
     /** What the picked days made is what the calendar says of them, to the cent. */
     made = useMemo(() => {
