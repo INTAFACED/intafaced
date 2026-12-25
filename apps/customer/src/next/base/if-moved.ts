@@ -2,6 +2,7 @@
  * What a move does to what somebody owns and trades together: of one coin, or of everything at once. This is the one sum behind the search line
  * ("what if btc falls 10%"), Home's line, the move that can be changed by hand, and what the reading says about it.
  */
+import { waitingSize } from './distance.ts';
 import type { Dec, Holding, MarketId, Order, Owned, Plug, Position, WhatIf } from '../plug.ts';
 import { abs, add, cmp, div, max, min, mul, sub } from './dec.ts';
 
@@ -54,7 +55,7 @@ export interface IfMoved {
 export const resting = (orders: readonly Order[]): { market: MarketId; side: Order['side']; price: Dec; size: Dec }[] =>
   orders.flatMap((o) =>
     o.kind === 'limit' && o.price && !o.trigger && (o.role ?? 'entry') === 'entry' && !o.waitsFor && !o.closesOnly
-      ? [{ market: o.market, side: o.side, price: o.price, size: sub(o.size, o.filled) }]
+      ? [{ market: o.market, side: o.side, price: o.price, size: waitingSize(o) }]
       : [],
   );
 export const guarding = (owned: readonly Owned[] | null): { market: MarketId; price: Dec; size: Dec }[] =>
