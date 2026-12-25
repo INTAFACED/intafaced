@@ -65,7 +65,7 @@ describe('what a trade made so far', () => {
     expect(soFar(held('short', '2'), turned, [])).toMatchObject({ net: '-0.2', parted: false });
   });
 
-  // Catches a rounding remainder assigned to both the closed trade and the new position (project-state decision PR #5647).
+  // Catches a rounding remainder assigned to both the closed trade and the new position.
   it.each(['0.1', '-0.1', '0.000000000000000001'])('counts the reversal fee of %s exactly once', (fee) => {
     const fills = [fill(0, 'buy', '1', '100', '0', '0'), fill(5, 'sell', '3', '100', '1', fee)];
     const { ended, running } = walked(fills, []);
