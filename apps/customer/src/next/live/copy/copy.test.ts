@@ -635,3 +635,25 @@ it.each(['copy', 'clear'] as const)('one yes to %s belongs only to the question 
   expect(sent).toHaveLength(count + 1);
   expect(sent.at(-1)?.input).toMatchObject(taking ? { reading: '1-2', over: '1' } : { stands: '3', evenTraded: true });
 });
+
+// Catches: the GET that supplies history does not repeat the refusal sent in response to Clear.
+it('keeps the same Clear question when only the chart arrives', async () => {
+  const made = { ...none, copy, stands: '2', traded: true, reading: done };
+  const { part, sent, seen } = page([
+    made,
+    { ...made, refused: 'has_traded', reading: { ...done, found: { ...found!, history: null } } },
+    made,
+    none,
+  ]);
+  await pass();
+  const clear = takeBack(part, 'window');
+  if (clear.to !== 'work') throw new Error('missing clear');
+  const question = await clear.run();
+  if (question.to !== 'ask') throw new Error('missing confirmation');
+  await pass();
+  expect(seen.at(-1)).toMatchObject({ at: 'copied', asks: expect.any(String), found: { history: expect.anything() } });
+  const yes = question.ask.done({});
+  if (!('to' in yes) || yes.to !== 'work') throw new Error('missing answer');
+  await yes.run();
+  expect(sent.at(-1)?.input).toMatchObject({ stands: '2', evenTraded: true });
+});
