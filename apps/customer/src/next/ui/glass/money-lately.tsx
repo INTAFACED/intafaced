@@ -6,7 +6,7 @@ import type { Line, Statement, Sums, Year } from '../../plug/money.ts';
 import { Face, Sign, cash, day, hour, inCoin, many, pct, plain, tone, useKnown, useOpen, usePlug, useSize, when } from '../columns/kit.tsx';
 import { listed } from '../columns/cents.ts';
 import { everywhere, numberWords } from '../columns/locale.ts';
-import { paysNetwork } from '../columns/outcome.ts';
+import { paysNetwork, sumIn } from '../columns/outcome.ts';
 import { Why } from '../columns/state.tsx';
 import { secs } from './money-form.tsx';
 import { Lens, Title } from './parts.tsx';
@@ -362,7 +362,7 @@ export function Costs(): JSX.Element {
                     {twice(x) && x.network ? <small>on {x.network}</small> : null}
                   </span>
                   <span className="n" data-open>
-                    {x.fee === null ? 'not known' : !isZero(x.fee) ? cash(x.fee) : paysNetwork(x) ? 'network’s' : 'free'}
+                    {x.fee === null ? 'not known' : !isZero(x.fee) ? sumIn(x.asset, x.fee) : paysNetwork(x) ? 'network’s' : 'free'}
                   </span>
                   <span className="n">{x.takes === null ? '–' : secs(x.takes)}</span>
                 </div>
