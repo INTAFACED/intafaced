@@ -12,7 +12,7 @@ import type {
   AccountReading,
   UserVenueAccountCopy,
 } from '@intafaced/venue-contracts';
-import { besideOf, type CopySource } from './copy.js';
+import { besideOf, historyOf, type CopySource } from './copy.js';
 
 export type AddressReads = Pick<AddressReader, 'account' | 'coins' | 'volume' | 'record' | 'role' | 'others'>;
 
@@ -139,9 +139,21 @@ export class AccountCopies {
 
   private readingOf(job: Job): AccountReading {
     const { id, state, failure, byKey, others, found, source } = job;
-    const beside = found && source && besideOf(source, found.there);
     const ahead = Math.max(0, this.waiting().indexOf(job));
-    if (job.book !== null) return { id, state, ahead, failure, byKey: false, others: [], found: state === 'done' && found ? found : null };
+    if (job.book !== null) {
+      // Only this reading gets the public line. The copy keeps neither it nor the source.
+      const history = source?.record?.points.length ? historyOf(source.record) : null;
+      return {
+        id,
+        state,
+        ahead,
+        failure,
+        byKey: false,
+        others: [],
+        found: state === 'done' && found ? { ...found, address: null, elsewhere: null, history } : null,
+      };
+    }
+    const beside = found && source && besideOf(source, found.there);
     return { id, state, ahead, failure, byKey, others, found: state === 'done' && found ? { ...found, ...beside } : null };
   }
 

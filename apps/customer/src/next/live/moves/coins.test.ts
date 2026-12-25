@@ -441,6 +441,28 @@ describe('what isn’t known, or isn’t allowed, stops it with a reason', () =>
     expect(await refusedBy(tab, buying('0.002'))).toBe('next.no_wallet');
   });
 
+  // Catches: whoever just chose their wallet sees "Review", and the same button asks for "Allow trading" a moment later, or is told
+  // to allow what they had allowed already.
+  it('offers no review before it is known whether this browser may trade, and a review waits for that', async () => {
+    const tab = w.tab();
+    const ask = { from: 'USDC', to: 'BTC', give: '100' } as const;
+    w.state.missing = null;
+    expect(tab.coins.swap(ask)).toMatchObject({ draft: null, problems: [{ field: 'account', weight: 'stops', reading: true }] });
+    let known = () => {};
+    w.state.checking = new Promise((go) => (known = go));
+    w.state.session = 'needed';
+    const heard = vi.fn();
+    const answer = refusedBy(tab, buying('0.002')).then(heard);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(heard).not.toHaveBeenCalled();
+    w.state.session = 'none';
+    known();
+    await answer;
+    expect(heard).toHaveBeenCalledWith('reviewed');
+    w.state.missing = [];
+    expect(tab.coins.swap(ask).draft).not.toBeNull();
+  });
+
   it('never opens a wallet from a review, and offers the step where one is needed', async () => {
     const tab = w.tab();
     w.state.quote = 'no connection';

@@ -75,7 +75,9 @@ export function world() {
     storage: true,
     owner: OWNER as string | null,
     session: 'none' as 'none' | 'needed',
-    missing: [] as ('trading' | 'fee' | 'stops')[],
+    missing: [] as ('trading' | 'fee' | 'stops')[] | null,
+    /** Runs until it is known whether this browser may trade. */
+    checking: null as Promise<void> | null,
     submits: 0,
     prompts: 0,
     asked: 0,
@@ -387,6 +389,10 @@ export function world() {
         isCoin: (symbol: string) => !symbol.endsWith('-PERP'),
       },
       missing: () => state.missing,
+      mayTrade: async () => {
+        await state.checking;
+        return state.session !== 'needed';
+      },
       offer: (what: string) => ({ words: what, start: async () => undefined }),
       turnedDown: (what: string) => state.turnedDown[what] ?? null,
       standing,

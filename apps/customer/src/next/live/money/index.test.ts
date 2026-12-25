@@ -787,6 +787,42 @@ describe('whose money it is', () => {
     const { worth } = await import('./then');
     expect(worth('1W', 'everything').read()).toMatchObject({ is: 'unknown' });
   });
+  // Catches: "Trading made, 10 Dec to today +$43,844.45" over days that came to +$44,759.18, because the days began only where the line of worth does.
+  it('has a day for everything that was booked, so the days come to the sum over them', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const paid = (days: number, amount: string) => ({
+      paymentId: `paid-${days}`,
+      symbol: 'ETH-PERP',
+      side: 'long',
+      size: '1',
+      markPrice: null,
+      rate: '0.0001',
+      amount,
+      asset: 'USDC',
+      periodAt: new Date(Date.now() - days * 86_400_000).toISOString(),
+    });
+    w.answers.set('next-funding-all:0xann', ok([paid(1, '-3.25'), paid(12, '-2.5')]));
+    const came = {
+      arrivalId: '1:0x1',
+      kind: 'deposit',
+      asset: 'USDC',
+      amount: '1000',
+      arrivedAt: new Date(Date.now() - 40 * 86_400_000).toISOString(),
+    };
+    w.answers.set('next-arrived:0xann', ok([came]));
+    const { moneyWith } = await import('./rooms');
+    const money = moneyWith(),
+      [days, weeks, all] = [money.days!('ALL').read(), money.days!('ALL', 'week').read(), money.activity({}).read()];
+    if (!('value' in days) || !('value' in weeks) || !('value' in all)) throw new Error('nothing is known');
+    expect(all.value.sums.earned).toBe('-5.75');
+    expect([days.value.at(-1)!.soFar, weeks.value.at(-1)!.soFar]).toEqual(['-5.75', '-5.75']);
+    // and it begins there: the deposit of 40 days ago booked nothing, and would stand over weeks of empty days
+    expect(days.value[0]).toMatchObject({ booked: '-2.5' });
+    // a range that begins after it still begins there
+    const week = money.days!('1W').read();
+    expect('value' in week && week.value.at(-1)!.soFar).toBe('-3.25');
+  });
   // Catches: a calendar of what each day made going blank because the list of deposits didn't answer, which no day's result needs.
   it('still says what each day made while only the deposits are silent', async () => {
     account('0xann', 'ann', '1020.5');
