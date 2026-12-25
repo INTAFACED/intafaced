@@ -14,7 +14,8 @@ export const REWIND_PROBE_SCRIPT = `(() => {
   const INGEST = ${JSON.stringify(REWIND_INGEST_PATH)};
   const BELIEF_SYM = Symbol.for('intafaced.beta.rewind.belief');
   const MAX_BUF = 512;
-  const FLUSH_MS = 1000;
+  const FLUSH_MS = 2500;
+  const FLUSH_THRESHOLD = 128;
   const BELIEF_MS = 2000;
   const BEACON_MAX_BYTES = 58 * 1024;
   const HOLD_THRESHOLD_MS = 180;
@@ -118,6 +119,7 @@ export const REWIND_PROBE_SCRIPT = `(() => {
   let beliefReader = null;
   let lastBeliefJson = null;
   let flushTimer = null;
+  let immediateFlushTimer = null;
   let beliefTimer = null;
   let delayedBeliefTimer = null;
   let resizeTimer = null;
@@ -163,6 +165,10 @@ export const REWIND_PROBE_SCRIPT = `(() => {
     if (flushTimer !== null) {
       clearInterval(flushTimer);
       flushTimer = null;
+    }
+    if (immediateFlushTimer !== null) {
+      clearTimeout(immediateFlushTimer);
+      immediateFlushTimer = null;
     }
     if (beliefTimer !== null) {
       clearInterval(beliefTimer);
@@ -244,19 +250,30 @@ export const REWIND_PROBE_SCRIPT = `(() => {
     dpr: typeof window.devicePixelRatio === 'number' && window.devicePixelRatio > 0 ? window.devicePixelRatio : 1,
   });
 
-  const initialHeader = () => ({
+  const initialHeader = {
     route: cleanPath(typeof location !== 'undefined' ? location.pathname : '/'),
     viewport: viewportOf(),
-  });
+  };
+
+  const scheduleImmediateFlush = () => {
+    if (!active || immediateFlushTimer !== null) return;
+    if (typeof setTimeout === 'function') {
+      immediateFlushTimer = setTimeout(() => {
+        immediateFlushTimer = null;
+        flushFetch();
+      }, 0);
+    }
+  };
 
   const push = (ev) => {
     if (!active) return;
     const item = Object.assign({ seq: ++seq, tMs: nowPerf(), ts: Date.now() }, ev);
     if (buf.length >= MAX_BUF) buf.shift();
     buf.push(item);
+    if (buf.length > FLUSH_THRESHOLD) scheduleImmediateFlush();
   };
 
-  push({ kind: 'session.coord', route: cleanPath(typeof location !== 'undefined' ? location.pathname : '/'), viewport: viewportOf() });
+  push({ kind: 'session.coord', ...initialHeader });
 
   const allowQuery = (urlObj) => {
     const out = {};
@@ -579,6 +596,7 @@ export const REWIND_PROBE_SCRIPT = `(() => {
     return parts.join(' > ').slice(0, 140);
   };
 
+  const safeId = (s) => typeof s === 'string' && /^[a-zA-Z][a-zA-Z0-9_-]{0,47}$/.test(s) && scrubInline(s) === s;
   const describeTarget = (el, pt) => {
     if (!el || typeof el !== 'object') return null;
     const sensitive = isSensitiveElement(el);
@@ -586,9 +604,20 @@ export const REWIND_PROBE_SCRIPT = `(() => {
     const out = {};
     if (tag) out.tag = tag;
     if (sensitive) return out;
-    const safeId = (s) => typeof s === 'string' && /^[a-zA-Z][a-zA-Z0-9_-]{0,47}$/.test(s) && scrubInline(s) === s;
+    if (pt && typeof pt.clientX === 'number' && typeof pt.clientY === 'number') {
+      out.x = Math.round(pt.clientX);
+      out.y = Math.round(pt.clientY);
+    }
     const testId = attrOf(el, 'data-testid');
-    if (safeId(testId)) out.testId = testId;
+    if (safeId(testId)) {
+      out.testId = testId;
+      // A named button can be located directly without walking its DOM on the press.
+      if (tag === 'button') {
+        const label = el.textContent;
+        if (STATIC_LABELS.has(label)) out.label = label;
+        return out;
+      }
+    }
     const role = attrOf(el, 'role');
     if (safeId(role)) out.role = role;
     const name = el.name || attrOf(el, 'name');
@@ -602,10 +631,6 @@ export const REWIND_PROBE_SCRIPT = `(() => {
     if (btn && !isSensitiveElement(btn) && tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
       const rawText = String(btn.textContent || '').replace(/\\s+/g, ' ').trim();
       if (STATIC_LABELS.has(rawText)) out.label = rawText;
-    }
-    if (pt && typeof pt.clientX === 'number' && typeof pt.clientY === 'number') {
-      out.x = Math.round(pt.clientX);
-      out.y = Math.round(pt.clientY);
     }
     return out;
   };
@@ -853,7 +878,7 @@ export const REWIND_PROBE_SCRIPT = `(() => {
 
   const buildPayload = (events, maxBytes) => {
     const list = events.slice();
-    const hdr = headerSent ? undefined : initialHeader();
+    const hdr = headerSent ? undefined : initialHeader;
     let json = JSON.stringify(hdr ? { sessionId, header: hdr, events: list } : { sessionId, events: list });
     if (maxBytes !== undefined) {
       while (list.length > 1 && utf8ByteLength(json) > maxBytes) {

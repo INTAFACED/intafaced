@@ -567,11 +567,13 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   beliefInterval.fn();
 
   // Trigger fetch flush and assert recorded events.
-  const flushInterval = intervals.find((x) => x.ms === 1000);
+  sandbox.innerWidth = 960;
+  const flushInterval = intervals.find((x) => x.ms === 2500);
   flushInterval.fn();
   assert.equal(flushes.length, 1);
   const evs = flushes[0].events;
   assert.ok(flushes[0].header?.route === '/trade');
+  assert.equal(flushes[0].header.viewport.width, 1440, 'the first upload keeps the initial screen size');
   assert.ok(evs.some((e) => e.kind === 'http.start' && e.rid === sentRid && e.query.symbol === 'BTC-PERP' && !('token' in e.query)));
   assert.ok(evs.some((e) => e.kind === 'http.headers' && e.rid === sentRid && e.status === 200));
   assert.ok(evs.some((e) => e.kind === 'http.body' && e.rid === sentRid));
@@ -615,6 +617,16 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   assert.ok(evs.some((e) => e.kind === 'ui.key' && e.key === '[REDACTED]' && e.redacted === true));
   assert.equal(evs.filter((e) => e.kind === 'belief').length, 2, 'idle repeat emits zero duplicate belief events');
 
+  // Exceeding 128 buffered events schedules an immediate async flush (0ms timeout) without blocking the event handler.
+  const timeoutsBeforeBurst = timeouts.length;
+  for (let i = 0; i < 130; i += 1) {
+    sandbox.history.pushState({}, '', `/trade/burst-${i}`);
+  }
+  const immediateFlushTimeout = timeouts.slice(timeoutsBeforeBurst).find((x) => x.ms === 0);
+  assert.ok(immediateFlushTimeout, 'exceeding 128 events schedules immediate flush');
+  immediateFlushTimeout.fn();
+  assert.equal(flushes.length, 2, 'scheduled immediate flush posts buffered burst');
+
   // Beacon cap <= 58 KB drops oldest events so the tail always fits.
   for (let i = 0; i < 400; i += 1) {
     sandbox.history.pushState({}, '', `/trade/market-${i}-${'a'.repeat(120)}`);
@@ -637,7 +649,7 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
       },
     },
     addEventListener: () => {},
-    setInterval: (fn, ms) => (ms === 1000 ? (noMarkerBox._flush = fn) : null),
+    setInterval: (fn, ms) => (ms === 2500 ? (noMarkerBox._flush = fn) : null),
     fetch: (input, init) => {
       if (input === REWIND_INGEST_PATH) noMarkerFlushes.push(init.body);
       return Promise.resolve({ ok: true, status: 204 });

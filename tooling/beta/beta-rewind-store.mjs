@@ -612,6 +612,7 @@ export class RewindStore {
     const allowedBodyRefs = [];
     let bodyRef = null;
     let reqBodyRef = null;
+    let inlineBody;
 
     if (exchanged.mode !== 'meta_only' && exchanged.resBody !== undefined) {
       const serializedRes = JSON.stringify(exchanged.resBody);
@@ -619,9 +620,15 @@ export class RewindStore {
       if (!resCheck.ok) {
         return { stored: false, tripped: true, categories: resCheck.categories };
       }
-      bodyRef = createHash('sha256').update(serializedRes, 'utf8').digest('hex');
-      allowedBodyRefs.push(bodyRef);
-      blobsToWrite.push({ hash: bodyRef, serialized: serializedRes });
+      // Short, changing replies compress with their neighbours. Avoid a separate
+      // disk allocation per tick. Large replies still share content-addressed blobs.
+      if (this._batchWrites && Buffer.byteLength(serializedRes) <= 4096) {
+        inlineBody = exchanged.resBody;
+      } else {
+        bodyRef = createHash('sha256').update(serializedRes, 'utf8').digest('hex');
+        allowedBodyRefs.push(bodyRef);
+        blobsToWrite.push({ hash: bodyRef, serialized: serializedRes });
+      }
     }
 
     if (exchanged.mode !== 'meta_only' && exchanged.reqBody !== undefined) {
@@ -646,6 +653,7 @@ export class RewindStore {
       mode: exchanged.mode,
       ...(exchanged.reason ? { reason: exchanged.reason } : {}),
       ...(bodyRef ? { bodyRef } : {}),
+      ...(inlineBody !== undefined ? { body: inlineBody } : {}),
       ...(reqBodyRef ? { reqBodyRef } : {}),
       ...(bodyOmitted ? { bodyOmitted } : {}),
     };

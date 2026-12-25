@@ -336,10 +336,18 @@ export function isSensitiveKey(key) {
   return tokens.some((tok) => SENSITIVE_KEY_TOKENS.has(tok));
 }
 
+// Only constant schema names can be retained between scans. Run the same
+// classifier for them so a policy change also applies to frequent fields.
+const commonFields = new Map(
+  'kind seq ts tMs rid method path query headers contentType status ok target tag testId cssPath label x y durationMs movedPx symbol ask bid price size tickers type url mode body actor sessionId'
+    .split(' ')
+    .map((key) => [key, isSensitiveKey(key)]),
+);
+
 // Repeat fields in a book or position list need classifying only once per scan.
 // Keep untrusted field names local to that scan.
 function sensitiveKeyIn(key, cache) {
-  const known = cache.get(key);
+  const known = commonFields.get(key) ?? cache.get(key);
   if (known !== undefined) return known;
   const sensitive = isSensitiveKey(key);
   if (cache.size < 512) cache.set(key, sensitive);
@@ -462,7 +470,7 @@ function contextPatterns(canaryContext) {
       targets.push(a, a.replace(/@/g, '%40'), encodeURIComponent(a));
     }
   }
-  return targets.map((target) => ({ length: target.length, pattern: new RegExp(escapeRegex(target), 'gi') }));
+  return [...new Set(targets)].map((target) => ({ length: target.length, pattern: new RegExp(escapeRegex(target), 'gi') }));
 }
 
 /**

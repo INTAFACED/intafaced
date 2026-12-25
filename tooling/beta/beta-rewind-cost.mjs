@@ -136,7 +136,8 @@ async function measure(browser, cdp, enabled) {
       assert.equal(tape.events.filter((e) => e.kind === 'http.body').length, requests);
       assert.equal(Object.keys(tape.httpByRid).length, requests);
     }
-    return { enabled, elapsed, node: end.node - start.node, browser: end.browser - start.browser, size: diskBytes(dir), press };
+    const files = fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).length;
+    return { enabled, elapsed, node: end.node - start.node, browser: end.browser - start.browser, size: diskBytes(dir), files, press };
   } finally {
     await page.close();
     server.close();
@@ -156,6 +157,7 @@ function summarize(samples) {
     chromiumCorePct: round((100 * total('browser')) / seconds),
     totalCorePct: round((100 * (total('browser') + total('node'))) / seconds),
     tapeMBPerHour: round((3600 * total('size')) / seconds / 1e6),
+    filesPerPhase: total('files') / samples.length,
   };
 }
 
