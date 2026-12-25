@@ -2,7 +2,7 @@
 import { dateWords } from '../columns/locale.ts';
 import { memo, useCallback, useEffect, useRef, type JSX } from 'react';
 import { fromPixel, toPixel } from '../../base/dec.ts';
-import { highestFirst } from '../../base/distance.ts';
+import { highestFirst, namesOf } from '../../base/distance.ts';
 import type { Candle, Dec, Market, MarketId, Step } from '../../plug.ts';
 import { uncovered } from '../../base/veil.ts';
 import { WAY, hearCandles, steps, together, words, type Span } from '../columns/chart.tsx';
@@ -353,6 +353,12 @@ export const Candles = memo(function Candles({
         g.fillStyle = tint('t2', 0.62);
         g.fillText(word, X, Y);
       }
+    // Four orders or more in one place share a name, so that a stack of them doesn't cover the newest candles. A line in hand keeps its own.
+    const names = namesOf(
+      tags.map((q) => ({ at: q.at, kind: q.bright ? 'new' : q.kind, word: q.out ? '' : q.word })),
+      19,
+      4,
+    );
     tags.forEach((q, i) => {
       const Y = place[i]!,
         last = q.kind === 'last',
@@ -386,10 +392,11 @@ export const Candles = memo(function Candles({
       }
       g.textAlign = 'right';
       g.fillText(text, W - 10, Y + 0.5);
-      if (q.word) {
+      const name = q.out ? q.word : names.get(i);
+      if (name) {
         g.fillStyle = q.color;
         g.font = `${fresh ? 600 : 540} 11px Glass, sans-serif`;
-        const s = `${q.out}${q.word}`,
+        const s = `${q.out}${name}`,
           ww = g.measureText(s).width;
         g.globalAlpha = fresh ? 1 : 0.82;
         g.fillStyle = tint('g1');

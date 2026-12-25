@@ -2,6 +2,7 @@
 import { coverOf, isPart, shareCovered } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { add, neg } from '../../base/dec.ts';
+import { dearestFirst } from '../../base/distance.ts';
 import { memo, useContext, type JSX } from 'react';
 import { atExit } from '../../base/exits.ts';
 import { short } from '../../base/format.ts';
@@ -350,7 +351,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
       {orders.length ? (
         <>
           <Part name="Your orders" a="at" b="" c="away" />
-          {orders.map((o) => (
+          {dearestFirst(orders).map((o) => (
             <Row
               key={o.id}
               id={`order:${o.id}`}
