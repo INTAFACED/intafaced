@@ -52,7 +52,7 @@ export type WalletHistoryQuery = Readonly<Record<string, string | undefined>>;
 
 export interface WalletReader {
   readonly venueId: string;
-  read<T>(read: WalletRead, owner: string, schema: ZodType<T>, arg?: string | WalletHistoryQuery): Promise<ApiResult<T>>;
+  read<T>(read: WalletRead, owner: string, schema: ZodType<T>, arg?: string | WalletHistoryQuery, fresh?: boolean): Promise<ApiResult<T>>;
   forgetOwnReads(actionType?: 'order'): void;
 }
 
@@ -126,7 +126,13 @@ export function walletReader(
       pendingLabels.clear();
       keptHistory.clear();
     },
-    async read<T>(read: WalletRead, owner: string, schema: ZodType<T>, arg?: string | WalletHistoryQuery): Promise<ApiResult<T>> {
+    async read<T>(
+      read: WalletRead,
+      owner: string,
+      schema: ZodType<T>,
+      arg?: string | WalletHistoryQuery,
+      fresh?: boolean,
+    ): Promise<ApiResult<T>> {
       const account: UserVenueAccount = { venueId: target.venueId, owner: owner.trim().toLowerCase(), subAccount: null };
       let value: unknown;
       try {
