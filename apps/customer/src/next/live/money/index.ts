@@ -195,11 +195,18 @@ function between(get: Get): Answer<readonly Way[]> {
 function lyingNow(get: Get, networks: Seen['wallet'], bank: Seen['spending']): Lying[] {
   const [cash, now] = [account.balances(get), account.summary(get)];
   const known = (coins: Answer<readonly Coin[]>) => (has(coins) && !coins.late ? coins.value.filter((one) => one.sure) : null);
+  const atOf = (one: Answer<unknown>) => (has(one) ? one.at : undefined);
   const rows = has(cash) && !cash.late ? cash.value.map(({ asset, total }) => ({ asset: coinName(asset), amount: total })) : null;
   return [
-    { id: 'trading', where: 'trading', coins: rows, worth: has(now) && !now.late ? account.worthNow(now.value) : null },
-    ...networks.map(({ chainId, coins, unread }): Lying => ({ id: `wallet-${chainId}`, where: 'wallet', coins: known(coins), unread })),
-    ...(bank ? [{ id: 'spending', where: 'spending' as const, coins: known(map(bank, (one) => one.coins)) }] : []),
+    { id: 'trading', where: 'trading', coins: rows, at: atOf(cash), worth: has(now) && !now.late ? account.worthNow(now.value) : null },
+    ...networks.map(({ chainId, coins, unread }): Lying => ({
+      id: `wallet-${chainId}`,
+      where: 'wallet',
+      coins: known(coins),
+      unread,
+      at: atOf(coins),
+    })),
+    ...(bank ? [{ id: 'spending', where: 'spending' as const, coins: known(map(bank, (one) => one.coins)), at: atOf(bank) }] : []),
   ];
 }
 
@@ -272,6 +279,8 @@ export const holdings: Live<readonly Holding[]> = live(account.whose, (get) => {
 });
 export const places: Live<readonly Place[]> = part((now) => now.places);
 export const gaps: Live<readonly Gap[]> = part((now) => now.gaps);
+/** The moves that the picture above still counts as on their way, by the number or the transaction of each: none of them is told as arrived. */
+export const flying: Live<Have['flying']> = part((now) => now.flying);
 
 const UNSAID = 'What may leave can’t be read right now.';
 /** All that may leave now. Where one place didn't say, nobody knows the sum. */

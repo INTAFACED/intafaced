@@ -26,14 +26,21 @@ export interface Lying {
   /** Null: it didn't answer, and what it said before proves nothing now. */
   readonly coins: readonly { readonly asset: string; readonly amount: Dec }[] | null;
   readonly unread?: readonly string[];
+  /** When it was read. */
+  readonly at?: number | undefined;
   /** Trading: what the account is worth, which the total counts. It is another read than its cash, up to two seconds apart. */
   readonly worth?: Dec | null;
 }
-/** `apart`: only one of trading's two reads knows of a move, so the sum of now would have it twice or not at all. */
-export type Moving = Answer<readonly Between[]> & { readonly apart?: true };
+/**
+ * `apart`: only one of trading's two reads knows of a move, so the sum of now would have it twice or not at all.
+ * `flying`: every move that its new place doesn't show yet, whatever its list says.
+ */
+export type Moving = Answer<readonly Between[]> & { readonly apart?: true; readonly flying?: readonly string[] };
 
 /** After this long a place was surely read again. */
 const AGAIN_MS: Readonly<Record<Where, number>> = { trading: 5_000, wallet: 13_000, spending: 13_000 };
+/** A place that answers slowly gets this long to be read again before nobody waits for it any more. */
+const SLOW_MS = 60_000;
 /** The lists are read at least this often, so money can have moved this long before its list was seen to say so. */
 const LIST_MS = 20_000;
 const KEEP_MS = 60 * 60_000;
@@ -158,10 +165,14 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
     }
     const worth = dec(places.find((one) => one.where === 'trading')?.worth ?? null);
     let apart = false;
+    const flying: string[] = [];
     const counted = [...known.values()].filter((one) => {
       const { from, to, takes, amount } = one.way;
       const answers = places.some((place) => place.where === from && place.coins !== null);
-      const over = one.thereAt !== null && now - one.thereAt >= AGAIN_MS[to];
+      // its list says that it is there: it goes on counting as on its way until the new place was read after that
+      const gone = one.thereAt === null ? 0 : now - one.thereAt;
+      const again = !places.some((place) => place.where === to && place.at !== undefined && place.at < one.thereAt!);
+      const over = one.thereAt !== null && gone >= AGAIN_MS[to] && (again || gone >= SLOW_MS);
       one.left ||= !over && moved(one, from, false, dec(takes) ?? ZERO);
       const late = !one.left && answers && one.toldAt !== null && now - one.toldAt >= AGAIN_MS[from];
       one.left ||= late;
@@ -171,12 +182,14 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       // it had moved before anybody could compare the two
       if (from === 'trading' && one.left && (late || one.worth === null)) one.whole = true;
       if (isApart(one, worth, now)) apart = true;
+      if (!one.landed && !over) flying.push(one.way.id);
       return one.left && !one.landed && !over;
     });
     return {
       ...ways,
       value: counted.map(({ way: { id, to, asset, amount } }) => ({ id, to, asset, amount })),
       ...(apart ? { apart } : {}),
+      flying,
     };
   };
 }

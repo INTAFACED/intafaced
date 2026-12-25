@@ -18,6 +18,8 @@ export interface Seen {
   readonly in?: Pick<VenueDeposit, 'status' | 'seenAt' | 'arrivesAt' | 'explorerUrl'> | undefined;
   /** No list that would know it could be read, so nobody can say that it is late. */
   readonly unread?: boolean;
+  /** Its list may say that it is there, and the place it went to doesn't show it yet. */
+  readonly flying?: boolean;
 }
 /**
  * How far the exchange is with what the wallet paid in under this transaction. Two lists know it: the one of deposits on their way, and the
@@ -109,7 +111,9 @@ function listedAs({ kind, nonce, tx, key }: Entry): string | null {
   return kind === 'deposit' ? tx && `deposit:${tx}` : null;
 }
 export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null = null, busy = false): Row {
-  const state = stateOf(one, seen, busy);
+  const listed = stateOf(one, seen, busy);
+  // "Arrived" stands only beside a place that shows it: both come from one reading
+  const state = listed === 'arrived' && seen.flying ? 'moving' : listed;
   const { to, passed } = one;
   const { from: start, to: there, rests: here } = placesOf(one);
   const name = PLACE;
@@ -122,7 +126,7 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
   const arrived = one.into === null && seen.out?.arrivedAt ? Date.parse(seen.out.arrivedAt) : one.endedAt;
   const mined = one.endedAt !== null || seen.in !== undefined || (one.kind === 'fill' && passed !== null);
   const due = seen.in?.arrivesAt ? Date.parse(seen.in.arrivesAt) : null;
-  const late = state === 'moving' && one.is === 'left' && !seen.unread && isLate(due, one.takes, since, now);
+  const late = listed === 'moving' && one.is === 'left' && !seen.unread && isLate(due, one.takes, since, now);
 
   // not everybody is asked who they are: it is a step only for those who were
   const asked = one.is === 'confirm' || one.confirmedAt !== null;

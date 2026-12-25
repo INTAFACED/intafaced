@@ -21,10 +21,10 @@ import { reloadAllVenueReads } from '../../../../features/trade/venue/venue-read
 import type { Live } from '../../../plug';
 import * as account from '../../account';
 import { quotes } from '../../market';
-import { places } from '../../money';
+import { flying, places } from '../../money';
 import { listed } from '../../money/lists';
 import { names } from '../../money/named';
-import { peopleOf } from '../../money/moves';
+import { isFlying, peopleOf } from '../../money/moves';
 import { isDollar } from '../../money/past';
 import { askTill, depositRoute, spending, till, wallet, walletReads, type WalletChainState } from '../../money/reads';
 import { refusedAs, type Refusal } from '../../orders/words';
@@ -299,13 +299,15 @@ const rows: Live<readonly Row[]> = live(account.whose, (get): Answer<readonly Ro
   if (now.length === 0) return { value: [], at: Date.now() };
   const [out, into] = [account.withdrawals(get), account.deposits(get)];
   const came = now.some((one) => one.kind === 'deposit' && one.tx !== null) ? account.arrivals(get) : LOADING;
-  const [called, busy] = [names(get), get(atWork)];
+  const [called, busy, fly] = [names(get), get(atWork), get(flying)];
+  const flies = 'value' in fly ? fly.value : [];
   const value = now.map((one) =>
     rowOf(
       one,
       {
         out: has(out) && one.nonce !== null ? out.value.find((each) => each.nonce === one.nonce) : undefined,
         ...(one.kind === 'deposit' ? depositIn(one.tx, into, came) : {}),
+        flying: one.to === null && isFlying((one.kind === 'withdraw' ? one.nonce : one.tx) ?? '', flies),
       },
       Date.now(),
       one.to === null ? null : called.get(one.to.toLowerCase()),

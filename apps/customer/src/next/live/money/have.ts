@@ -71,7 +71,7 @@ export interface Seen {
   readonly wallet: readonly Network[];
   /** Null: there is no such account. */
   readonly spending: Answer<Spending> | null;
-  readonly between: Answer<readonly Between[]>;
+  readonly between: Answer<readonly Between[]> & { readonly flying?: readonly string[] };
   readonly price: (asset: string, where: Where) => Dec | null;
   readonly change: (asset: string, where: Where) => Dec | null;
   readonly name: (asset: string) => string | null;
@@ -84,6 +84,8 @@ export interface Have {
   readonly everything: Dec | null;
   readonly places: readonly Place[];
   readonly gaps: readonly Gap[];
+  /** The moves between two places that the new one doesn't show yet, by the id of each. */
+  readonly flying: readonly string[];
   readonly copied: boolean;
   /**
    * The places behind these gaps had answered and don't now. In the rows, and so in `everything`, stands what they said. The sum to show is the last
@@ -329,5 +331,5 @@ export function haveOf(seen: Seen, now: number): Have {
   const sum = sumOf(counted.flatMap((one) => dec(one.value) ?? []));
   // "$0.00" beside a place that nobody could read looks like money that is gone
   const nobody = from.every((one) => one.read === 'unknown') || (sum === ZERO && from.some((one) => one.read === 'unknown'));
-  return { holdings, places, gaps, copied, everything: incomplete || nobody ? null : str(sum) };
+  return { holdings, places, gaps, flying: seen.between.flying ?? [], copied, everything: incomplete || nobody ? null : str(sum) };
 }
