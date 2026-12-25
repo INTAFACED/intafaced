@@ -308,6 +308,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       : `${buys} ${shown(order.size)} ${coin} at ${shown(order.price)} or better${intent.timeInForce === 'ALO' ? ', post only: the exchange turns it down if it would trade at once' : ''}.`;
   const sooner = goesFirst(draft, f);
   if ('refused' in sooner) return { ok: false, refusal: sooner };
+  const wanted = leverageFor(draft, f);
   const steps: Step[] = [...sooner];
   const before = steps.map((step) => step.words);
   const lost = order.atStop?.money ? cents(order.atStop.money).replace('-', '') : null;
