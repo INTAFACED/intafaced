@@ -148,6 +148,7 @@ export class Stage implements Drawn {
   private others = new Map<MarketId, Feed>();
   private readonly ends: (() => void)[] = [];
   private attached = false;
+  private fontsDirty = false;
 
   private w = 0;
   private h = 0;
@@ -234,7 +235,10 @@ export class Stage implements Drawn {
     this.ears = ears;
     this.attach();
     void document.fonts?.ready.then(() => {
-      if (!this.attached) return;
+      if (!this.attached) {
+        this.fontsDirty = true;
+        return;
+      }
       wordWidth.clear();
       this.gutterKey = '';
       this.needMeasure = true;
@@ -245,6 +249,9 @@ export class Stage implements Drawn {
     if (this.attached) return;
     this.attached = true;
     const { host, sheets, plug, market, setup, ears } = this;
+    // A fresh Feed starts its `whole` counter at 0/1; reset `seen` and `worked` so resumed side charts never keep pre-pause candles.
+    this.seen = -1;
+    this.worked.clear();
     this.feed = new Feed(plug, market.id, setup.iv, (whole) => this.fed(whole));
     this.takeFeed();
     this.compare();
@@ -355,7 +362,29 @@ export class Stage implements Drawn {
     this.wallsEnd = null;
     this.wallsOf = '';
     window.clearTimeout(this.restLate);
+    this.restLate = 0;
     window.clearTimeout(this.askedLate);
+    this.askedLate = 0;
+    if (this.asked) {
+      this.asked = null;
+      this.manual = null;
+    }
+    window.clearTimeout(this.workLate);
+    this.workLate = 0;
+    window.clearTimeout(this.ticking);
+    this.ticking = 0;
+    window.clearTimeout(this.later);
+    this.later = 0;
+    this.pointer = null;
+    this.hover = null;
+    this.hold = null;
+    this.drag = null;
+    this.touches.clear();
+    this.making = null;
+    this.pencil = null;
+    this.calm = false;
+    this.throwing = 0;
+    this.card.set(null);
     for (const f of this.ends) f();
     this.ends.length = 0;
     if (shared.read()?.from === this) shared.set(null);
@@ -363,6 +392,11 @@ export class Stage implements Drawn {
   /** Re-attaches feeds, listeners and RAF when revealed from `<Activity>`. */
   resume(): void {
     if (this.attached) return;
+    if (this.fontsDirty) {
+      this.fontsDirty = false;
+      wordWidth.clear();
+      this.gutterKey = '';
+    }
     this.needMeasure = true;
     this.attach();
     this.redraw();
@@ -376,7 +410,24 @@ export class Stage implements Drawn {
   change(next: Setup): void {
     const was = this.setup;
     this.setup = next;
-    if (!this.attached) return;
+    this.seen = -1;
+    this.worked.clear();
+    if (!this.attached) {
+      if (next.iv !== was.iv) {
+        this.manual = null;
+        this.range = null;
+        this.bar = this.barTo = FIRST;
+        this.anchor = null;
+        this.follow = true;
+        this.lengthBefore = 0;
+        this.firstBefore = 0;
+      }
+      if (next.scale !== was.scale) {
+        this.manual = null;
+        this.range = null;
+      }
+      return;
+    }
     if (next.iv !== was.iv) {
       this.feed.end();
       const middle = this.follow ? null : this.timeOf(this.X / 2);
@@ -395,8 +446,6 @@ export class Stage implements Drawn {
       this.manual = null;
       this.range = null;
     }
-    this.seen = -1;
-    this.worked.clear();
     this.redraw();
   }
   draw(next: readonly Drawing[]): void {
@@ -451,13 +500,15 @@ export class Stage implements Drawn {
     if (!sameKnown(feedState(was.is, was.at, was.why), feedState(f.state, at, f.why))) this.state.set({ is: f.state, at, why: f.why });
     const first = list[0]?.t ?? 0;
     // Older candles came in on the left: what is on the screen stays where it is.
-    if (this.lengthBefore && first < this.firstBefore) {
+    if (list.length && this.lengthBefore && first < this.firstBefore) {
       const by = placeOf(list, this.firstBefore, f.iv);
       this.right += by;
       if (this.anchor) this.anchor.place += by;
     }
-    this.lengthBefore = list.length;
-    this.firstBefore = first;
+    if (list.length) {
+      this.lengthBefore = list.length;
+      this.firstBefore = first;
+    }
     if (this.setup.studies.length && !this.workLate)
       this.workLate = window.setTimeout(() => {
         this.workLate = 0;
@@ -662,8 +713,8 @@ export class Stage implements Drawn {
       }
     }
     const list = this.feed.list;
-    if (list.length && this.seen !== this.feed.whole) {
-      this.shown = this.setup.style === 'heikin' ? heikin(list) : list;
+    if (this.seen !== this.feed.whole) {
+      this.shown = list.length ? (this.setup.style === 'heikin' ? heikin(list) : list) : [];
       this.seen = this.feed.whole;
       this.back = true;
     }

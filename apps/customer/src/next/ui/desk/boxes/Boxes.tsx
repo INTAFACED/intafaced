@@ -288,11 +288,13 @@ const Content = memo(function Content({
   // while rendering a matching `.panel` shell immediately for layout measurement and zero shift.
   const defer = box.kind === 'chart' && box.link !== 1;
   const [hydrated, hydrate] = useState(!defer);
+  const ready = !defer || hydrated;
   useEffect(() => {
-    if (!defer || hydrated || !shown) return;
-    const raf = requestAnimationFrame(() => startTransition(() => hydrate(true)));
-    return () => cancelAnimationFrame(raf);
-  }, [defer, hydrated, shown]);
+    if (ready || !shown) return;
+    const win = hand.slots.get(id)?.ownerDocument.defaultView ?? window;
+    const raf = win.requestAnimationFrame(() => startTransition(() => hydrate(true)));
+    return () => win.cancelAnimationFrame(raf);
+  }, [ready, shown, hand, id]);
   const tabs = g && g.tabs.length > 1;
   const frame = useMemo(
     () => ({
@@ -332,7 +334,7 @@ const Content = memo(function Content({
       <FrameContext.Provider value={frame}>
         <Shell.Provider value={here}>
           <Guard name={name} close={() => store.close([id], name)}>
-            {hydrated ? (
+            {ready ? (
               <>
                 <View
                   id={id}

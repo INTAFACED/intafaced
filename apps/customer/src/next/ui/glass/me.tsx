@@ -57,6 +57,15 @@ export function Me({
           type="button"
           onPointerEnter={near}
           onFocus={near}
+          onPointerLeave={() => {
+            took.current = false;
+          }}
+          onPointerCancel={() => {
+            took.current = false;
+          }}
+          onBlur={() => {
+            took.current = false;
+          }}
           onMouseDown={(e) => {
             took.current = false;
             if (
@@ -68,8 +77,8 @@ export function Me({
             took.current = true;
             account();
           }}
-          onClick={() => {
-            if (!took.current) account();
+          onClick={(e) => {
+            if (e.detail === 0 || !took.current) account();
             took.current = false;
           }}
         >

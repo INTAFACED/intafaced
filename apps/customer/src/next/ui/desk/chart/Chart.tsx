@@ -240,10 +240,11 @@ function View({
   const now = useRef({ hands, shell, keep });
   now.current = { hands, shell, keep };
   // Keep the Stage instance alive across `<Activity mode="hidden">` -> `visible` flips (pausing all feeds/listeners/RAF while hidden)
-  // so repeat visits to Desk never rebuild canvases or reset pan/zoom.
+  // so tab/focus switches (and Home <-> Desk when paired with `<Activity>`) never rebuild canvases or reset pan/zoom.
   const kept = useRef<{ plug: typeof plug; marketId: MarketId; hands: typeof hands; host: HTMLDivElement; stage: Stage } | null>(null);
   const build = useEffectEvent(() => {
     const hostEl = host.current!;
+    const win = hostEl.ownerDocument.defaultView ?? window;
     const reusable = kept.current;
     let s: Stage;
     let resumeRaf = 0;
@@ -251,7 +252,7 @@ function View({
       s = reusable.stage;
       // Defer secondary (beside) chart resume by one frame so Desk reveal paints the main desk immediately.
       if (now.current.shell.market !== m.id) {
-        resumeRaf = requestAnimationFrame(() => {
+        resumeRaf = win.requestAnimationFrame(() => {
           resumeRaf = 0;
           s.resume();
         });
@@ -280,14 +281,14 @@ function View({
           write,
           menu: (x, y, price, mark, drawing) => open({ x, y, price, mark, drawing }),
           beside: () => now.current.shell.market !== m.id,
-          still: (hostEl.ownerDocument.defaultView ?? window).matchMedia('(prefers-reduced-motion: reduce)').matches,
+          still: win.matchMedia('(prefers-reduced-motion: reduce)').matches,
         },
       );
       kept.current = { plug, marketId: m.id, hands, host: hostEl, stage: s };
       ready(s);
     }
     return () => {
-      if (resumeRaf) cancelAnimationFrame(resumeRaf);
+      if (resumeRaf) win.cancelAnimationFrame(resumeRaf);
       s.pause();
       queueMicrotask(() => {
         if (!hostEl.isConnected && kept.current?.stage === s) {

@@ -41,8 +41,10 @@ const readings = new Map<string, Store<Reading<unknown>>>();
 /** Short handover window so Home <-> Desk and Room <-> Room switches never drop shared live subscriptions 1 -> 0 -> 1. */
 const HANDOVER_MS = 350;
 const handovers = new Set<() => void>();
-/** Immediately closes all lingering handover subscriptions (e.g. on sign-out or wallet/account switch). */
+let scopeVersion = 0;
+/** Immediately closes all lingering handover subscriptions and invalidates active scopes so sign-out/account/wallet switches tear down at 0 ms. */
 export function flushHandovers(): void {
+  scopeVersion += 1;
   for (const end of Array.from(handovers)) end();
 }
 userId.watch(flushHandovers);
@@ -94,6 +96,7 @@ export function read<T>(
   let activeStop: (() => void) | null = null;
   let lingerTimer: ReturnType<typeof setTimeout> | null = null;
   let flushSelf: (() => void) | null = null;
+  let watchScope = scopeVersion;
   let clock: () => void = () => undefined;
   let trackedData: unknown;
   let told = readingNow();
@@ -138,6 +141,7 @@ export function read<T>(
     watch(onChange) {
       const own = () => onChange();
       watchers.add(own);
+      watchScope = scopeVersion;
       if (lingerTimer !== null) {
         clearTimeout(lingerTimer);
         lingerTimer = null;
@@ -161,6 +165,11 @@ export function read<T>(
         watchers.delete(own);
         if (watchers.size > 0) return;
         untold.delete(tell);
+        // If user/wallet/choice changed while this read was watched, tear down at 0 ms so stale reads never poll under a new session.
+        if (watchScope !== scopeVersion) {
+          teardown();
+          return;
+        }
         flushSelf = teardown;
         handovers.add(teardown);
         lingerTimer = setTimeout(teardown, HANDOVER_MS);
@@ -196,6 +205,7 @@ export function polled<T>(make: (env: DataEnv) => Source<T>, why: string): Store
   let activeStop: (() => void) | null = null;
   let lingerTimer: ReturnType<typeof setTimeout> | null = null;
   let flushSelf: (() => void) | null = null;
+  let watchScope = scopeVersion;
   const notify = () => {
     for (const watcher of Array.from(watchers)) if (watchers.has(watcher)) watcher();
   };
@@ -216,6 +226,7 @@ export function polled<T>(make: (env: DataEnv) => Source<T>, why: string): Store
     watch(onChange) {
       const ownCb = () => onChange();
       watchers.add(ownCb);
+      watchScope = scopeVersion;
       if (lingerTimer !== null) {
         clearTimeout(lingerTimer);
         lingerTimer = null;
@@ -247,6 +258,10 @@ export function polled<T>(make: (env: DataEnv) => Source<T>, why: string): Store
         gone = true;
         watchers.delete(ownCb);
         if (watchers.size > 0) return;
+        if (watchScope !== scopeVersion) {
+          teardown();
+          return;
+        }
         flushSelf = teardown;
         handovers.add(teardown);
         lingerTimer = setTimeout(teardown, HANDOVER_MS);
@@ -362,6 +377,14 @@ export const choice: Store<string | null> & { set(next: string | null): void } =
   watch: keptChoice.watch,
   set: keptChoice.set,
 };
+let lastChoice = choice.read();
+choice.watch(() => {
+  const next = choice.read();
+  if (next !== lastChoice) {
+    lastChoice = next;
+    flushHandovers();
+  }
+});
 
 const keptPasskey = keeper(userId)<string | null>('wallet-passkey', null);
 /** The wallet of ours whose passkey this device has, as far as this browser knows: it opened here before, or they said so. */

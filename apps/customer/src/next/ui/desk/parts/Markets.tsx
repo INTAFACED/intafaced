@@ -348,8 +348,8 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
       .filter((id) => !val(watch)?.includes(id));
   }, [markets, watch, p]);
   const tabs = useFrame()?.tabs;
-  // Render the visible viewport slice on Frame 1 and expand below-fold rows on the next frame.
-  const [visible, more] = useState(16);
+  // Render the visible viewport slice on Frame 1 (sized to fill even tall monitors) and expand below-fold rows on the next frame.
+  const [visible, more] = useState(() => Math.max(24, Math.ceil((typeof window !== 'undefined' ? window.innerHeight : 900) / 34)));
   useEffect(() => {
     if (visible >= 48) return;
     const raf = requestAnimationFrame(() => startTransition(() => more((n) => (n < 48 ? 48 : n))));
