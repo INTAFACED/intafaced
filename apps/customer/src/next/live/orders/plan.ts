@@ -310,6 +310,8 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       closes: false,
       again: (now) => {
         if (!unchanged(f, now)) return CHANGED;
+        // The steps are fixed. A leverage change since review could require a step that was never planned.
+        if (f.leverage?.leverageBps !== now.leverage?.leverageBps || f.leverage?.marginMode !== now.leverage?.marginMode) return CHANGED;
         if (order.type === 'market' && (!f.best || !now.best || pastHalf(order.side, order.price, f.best, now.best))) return MOVED;
         return first(judgeOpen(fixed, now).problems);
       },
