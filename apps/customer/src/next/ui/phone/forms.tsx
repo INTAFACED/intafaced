@@ -11,7 +11,7 @@ import { atItsEnd } from '../../base/at-price.ts';
 import { add, cmp, div, isDec, min, mul, neg, round, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { aheadAt, atStop, atTarget, endLabel, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
-import { aheadSays, endAhead, endAt, endMakes, coverIn } from '../../base/held.ts';
+import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { FIRST_LEVER, FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Live, Market, MarketId, Preview, Problem, Quote, Size } from '../../plug.ts';
@@ -1087,7 +1087,6 @@ export function ExitForm({
     mark = known(useLive(plug.quote(market)))?.mark,
     all = useMarks(a);
   const stops = what === 'stop',
-    now = stops ? p?.stop?.trigger : p?.target?.trigger,
     up = p?.side !== 'short',
     down = stops === up;
   const weighs = { value: p?.coin ? null : p?.value, equity: account?.equity, room: p?.room },
@@ -1095,15 +1094,13 @@ export function ExitForm({
       mark && m ? away(mark, m, stops ? Number(stopAway('0.05', weighs)) : 0.1, down) : '',
     );
   const [text, set] = useState<string | null>(null),
-    value = text ?? first ?? now ?? offer,
+    value = text ?? first ?? p?.[what]?.trigger ?? offer,
     price = good(value),
     typed = useTyped(value, set, nearer(mark));
   const draft: Draft | null = price && p ? endAt(p, what, price) : null,
     v = draft ? plug.preview(draft) : null,
     trouble = worst(v?.problems);
-  const cover = p && stops ? coverIn(p) : null,
-    /** Where it stands for a part, the same price is news: this one is for all of it. */ part = cover?.is === 'part' ? cover : null,
-    changed = !!price && (!now || !!part || cmp(price, now) !== 0),
+  const { now, part, changed, action } = exitChange(p, what, price),
     ready = !!draft && changed && trouble?.weight !== 'stops',
     brings = p ? endMakes(p, what, v) : null,
     ahead = p ? endAhead(p, what, v) : null,
@@ -1249,7 +1246,7 @@ export function ExitForm({
           ) : null
         }
       >
-        {changed ? 'Review' : `Your ${what} stands here`}
+        {action}
       </GoBar>
     </>
   );
