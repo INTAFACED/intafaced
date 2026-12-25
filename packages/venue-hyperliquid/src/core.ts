@@ -277,6 +277,8 @@ type DexTokenRow = { readonly name: string; readonly wire: string | null; readon
 export interface MarketIndex {
   readonly bySymbol: Map<string, HlMarket>;
   readonly byCoin: Map<string, HlMarket>;
+  /** Collateral token name of each configured HIP-3 DEX whose metadata was read (`null` if its collateral token was unlisted). */
+  readonly dexCollateral: ReadonlyMap<string, string | null>;
 }
 
 export function refusal(venueId: string, code: VenueRefusalCode, detail: string): VenueRefusalError {
@@ -844,7 +846,8 @@ export abstract class HyperliquidCore {
         weiDecimals: typeof token.weiDecimals === 'number' && Number.isSafeInteger(token.weiDecimals) ? token.weiDecimals : null,
       });
     }
-    list.push(...(await this.readDexMarkets(tokens)));
+    const { markets: dexMarkets, dexCollateral } = await this.readDexMarkets(tokens);
+    list.push(...dexMarkets);
     const pairs = arr(spot.universe, 'spotMeta.universe').map((p) => {
       const pair = obj(p, 'spot pair');
       const [base, quote] = arr(pair.tokens, 'pair tokens').map((x) => tokens.get(int(x, 'pair token')));
@@ -887,21 +890,32 @@ export abstract class HyperliquidCore {
         byCoin.set(market.coin, market);
       });
     }
-    return { bySymbol, byCoin };
+    return { bySymbol, byCoin, dexCollateral };
   }
 
   /** External: A HIP-3 market's asset number is 100000 + the DEX's index × 10000 + its index in the DEX's own listing (Hyperliquid's asset-ids docs). */
-  private async readDexMarkets(tokens: ReadonlyMap<number, DexTokenRow>): Promise<(HlMarket & { canonical: boolean })[]> {
-    if (this.perpDexs.length === 0) return [];
+  private async readDexMarkets(tokens: ReadonlyMap<number, DexTokenRow>): Promise<{
+    readonly markets: (HlMarket & { canonical: boolean })[];
+    readonly dexCollateral: Map<string, string | null>;
+  }> {
+    const dexCollateral = new Map<string, string | null>();
+    if (this.perpDexs.length === 0) return { markets: [], dexCollateral };
+    const restoreCollateral = (name: string) => {
+      const kept = this.marketsCache?.index.dexCollateral.get(name);
+      if (kept !== undefined) dexCollateral.set(name, kept);
+    };
     let dexs: Json[];
     try {
       dexs = arr(await this.info({ type: 'perpDexs' }, { forAll: true }), 'perpDexs');
     } catch (error) {
-      const kept = this.perpDexs.flatMap((name) => this.lastReadOfDex(name));
+      const kept = this.perpDexs.flatMap((name) => {
+        restoreCollateral(name);
+        return this.lastReadOfDex(name);
+      });
       this.warn(
         `venue listing: the perp DEXs ${this.perpDexs.join(', ')} are ${kept.length > 0 ? 'kept as last read' : 'left out'}: ${messageOf(error)}`,
       );
-      return kept;
+      return { markets: kept, dexCollateral };
     }
     const out: (HlMarket & { canonical: boolean })[] = [];
     for (const name of this.perpDexs) {
@@ -911,14 +925,17 @@ export abstract class HyperliquidCore {
         continue;
       }
       try {
-        out.push(...(await this.readDex({ name, index, dex: obj(dexs[index], 'perpDexs[]'), tokens })));
+        const read = await this.readDex({ name, index, dex: obj(dexs[index], 'perpDexs[]'), tokens });
+        dexCollateral.set(name, read.collateralAsset);
+        out.push(...read.markets);
       } catch (error) {
+        restoreCollateral(name);
         const kept = this.lastReadOfDex(name);
         this.warn(`venue listing: the perp DEX ${name} is ${kept.length > 0 ? 'kept as last read' : 'left out'}: ${messageOf(error)}`);
         out.push(...kept);
       }
     }
-    return out;
+    return { markets: out, dexCollateral };
   }
 
   private lastReadOfDex(name: string): (HlMarket & { canonical: boolean })[] {
@@ -936,7 +953,7 @@ export abstract class HyperliquidCore {
     readonly index: number;
     readonly dex: Record<string, Json>;
     readonly tokens: ReadonlyMap<number, DexTokenRow>;
-  }): Promise<(HlMarket & { canonical: boolean })[]> {
+  }): Promise<{ readonly markets: (HlMarket & { canonical: boolean })[]; readonly collateralAsset: string | null }> {
     const fullName = typeof dex.fullName === 'string' && dex.fullName !== '' ? dex.fullName : name;
     const both = arr(await this.info({ type: 'metaAndAssetCtxs', dex: name }, { forAll: true }), `metaAndAssetCtxs ${name}`);
     const ctxs = arr(both[1], `asset contexts ${name}`);
@@ -955,6 +972,7 @@ export abstract class HyperliquidCore {
       }
     };
     const token = typeof meta.collateralToken === 'number' ? tokens.get(meta.collateralToken) : undefined;
+    const collateralAsset = token?.name ?? null;
     const collateral: HlToken | null =
       token && token.wire !== null && token.weiDecimals !== null
         ? { name: token.name, wire: token.wire, weiDecimals: token.weiDecimals }
@@ -984,7 +1002,7 @@ export abstract class HyperliquidCore {
         canonical: true,
       });
     });
-    return out;
+    return { markets: out, collateralAsset };
   }
 
   protected async market(symbol: string): Promise<HlMarket> {
