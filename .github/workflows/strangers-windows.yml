@@ -165,6 +165,17 @@ jobs:
         run: |
           export LOCAL_STACK_STATE="$RUNNER_TEMP/strangers-win-state"
           mkdir -p "$RUNNER_TEMP/win-out"
+          SHARD_COUNT=$(node -e '
+            const fs = require("node:fs");
+            const files = fs.existsSync("tooling/strangers/tapes") ? fs.readdirSync("tooling/strangers/tapes").filter((f) => f.endsWith(".json")).sort() : [];
+            const assigned = files.filter((_, i) => i % 4 === (${{ matrix.shard }} - 1));
+            console.log(assigned.length);
+          ')
+          echo "Shard ${{ matrix.shard }}/4 assigned $SHARD_COUNT tape(s)."
+          if [ "$SHARD_COUNT" -eq 0 ]; then
+            echo '{"runs":[]}' > "$RUNNER_TEMP/win-out/windows-results.json"
+            exit 0
+          fi
           node tooling/strangers/windows-practice-stack.mjs \
             --run node tooling/strangers/windows-replay.mjs tooling/strangers/tapes "$RUNNER_TEMP/win-out" "${{ matrix.shard }}/4"
       - name: Upload Real Windows Chrome results and screenshots

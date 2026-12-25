@@ -207,8 +207,11 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
     if (wallet?.address) hidden.push(wallet.address, wallet.address.toLowerCase());
   }
 
+  const screenW = Math.max(tape.profile.width, Math.round(1920 / (tape.profile.deviceScaleFactor || 1)));
+  const screenH = Math.max(tape.profile.height + 127, Math.round(1080 / (tape.profile.deviceScaleFactor || 1)));
   const ctx = await browser.newContext({
     viewport: { width: tape.profile.width, height: tape.profile.height },
+    screen: { width: screenW, height: screenH },
     deviceScaleFactor: tape.profile.deviceScaleFactor,
     locale: tape.profile.locale,
   });
@@ -448,7 +451,7 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
         label: 'windows_exchange_usdc_total',
         shown: String(lastEquity ?? usdc.total),
         expected: String(usdc.total),
-        toleranceUnits: HALF_CENT_UNITS,
+        toleranceUnits: HALF_CENT_UNITS.toString(),
       });
     }
     if (departures.length > 0) {

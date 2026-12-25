@@ -63,7 +63,12 @@ export function verifyExactAmounts(checks) {
   for (const check of checks) {
     const shownUnits = check.shown === null || check.shown === undefined ? null : parseMoneyUnits(String(check.shown));
     const expectedUnits = check.expected === null || check.expected === undefined ? null : parseMoneyUnits(String(check.expected));
-    const tolerance = check.toleranceUnits ?? 0n;
+    const tolerance =
+      typeof check.toleranceUnits === 'bigint'
+        ? check.toleranceUnits
+        : check.toleranceUnits !== undefined && check.toleranceUnits !== null
+          ? BigInt(String(check.toleranceUnits))
+          : 0n;
     const diff =
       shownUnits !== null && expectedUnits !== null
         ? shownUnits >= expectedUnits
