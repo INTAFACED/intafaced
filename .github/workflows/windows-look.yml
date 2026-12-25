@@ -31,18 +31,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          . ./run.env
+          cp -r . "$RUNNER_TEMP/look" && cd "$RUNNER_TEMP/look" && echo '{"private":true}' > package.json && . ./run.env
           if [ -f dist.tgz ]; then mkdir -p fronts/customer && tar -xzf dist.tgz -C fronts/customer; else gh run download "$BUILD" --repo "$GITHUB_REPOSITORY" --name beta-fronts --dir fronts; fi
           npm install --no-save --no-audit --no-fund playwright-core@1.66.1
       - name: Look
         run: |
-          . ./run.env
+          cd "$RUNNER_TEMP/look" && . ./run.env
           node look.mjs fronts/customer rooms.json.gz "out/$TAG" '${{ matrix.rooms }}'
           mv "out/$TAG/said.json" "out/$TAG/said-${{ strategy.job-index }}.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: windows-look-${{ strategy.job-index }}
-          path: windows-look/out
+          path: ${{ runner.temp }}/look/out
           retention-days: 7
           compression-level: 1
