@@ -530,6 +530,21 @@ describe('whose money it is', () => {
     paid.set({ ...was, at: Date.now() + 1 } as never);
     expect([day(), month()]).toEqual(['known', true]);
 
+    // Catches: the week that has just become whole going back to dots while the funding of the month before it is read.
+    const week = () => isHere((one) => one.read(), then.beganBy('1W'));
+    const readAgain = (after: number) => paid.set({ ...was, at: Date.now() + after } as never);
+    pastComes(Date.now() - 2 * 86_400_000);
+    // after everything was here less of it can't be: that is another copy, and nothing of it is known before its lists are read
+    expect([day(), week()]).toEqual(['known', false]);
+    pastComes(Date.now() - 9 * 86_400_000);
+    expect([day(), week()]).toEqual(['known', false]);
+    readAgain(2);
+    expect([week(), month()]).toEqual([true, false]);
+    pastComes(Date.now() - 40 * 86_400_000);
+    expect([week(), month()]).toEqual([true, false]);
+    readAgain(3);
+    expect([week(), month()]).toEqual([true, true]);
+
     // somebody else, or another wallet, waits for nobody's past
     pastComes(NONE_YET);
     expect(day()).toBe('loading');

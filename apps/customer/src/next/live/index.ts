@@ -399,6 +399,7 @@ const { which, ...ownCopy } = createCopy({
     const { address } = owner.read();
     if (address) reloadVenueReads(everyFundingKey(address));
   },
+  whole: then.wholeSince,
 });
 asksWhich(which);
 const withVisitors = forVisitors({

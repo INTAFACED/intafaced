@@ -53,6 +53,8 @@ const LONG: Record<Range, number> = {
 };
 /** Where the sum of a range may begin: at the last moment that the exchange recorded before it. */
 export const beganBy = (range: Range): Time => Date.now() - LONG[range] - HOLE[range];
+/** How many of the ranges are whole for whoever knows everything since then. */
+export const wholeSince = (from: Time): number => (Object.keys(LONG) as Range[]).filter((range) => from <= beganBy(range)).length;
 const RECORDS = {
   '1D': ['day'],
   '1W': ['week', 'day'],
