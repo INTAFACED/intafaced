@@ -2,6 +2,7 @@
 import { Fragment, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
 import { STOP_SAYS, aheadAt, endsAt, exitsOf, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
+import { missingSays } from '../../base/aside.ts';
 import { cmp, neg } from '../../base/dec.ts';
 import { renew } from '../../base/use-hold.ts';
 import { Hold } from '../glass/hold.tsx';
@@ -234,7 +235,10 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
           {past.stop ? fact(STOP_SAYS.since, <span className={tone(past.stop)}>{makes(past.stop)}</span>) : null}
           {stop.near ? fact(STOP_SAYS.opened(priced(m, v.price)), <span className={tone(stop.near)}>{makes(stop.near)}</span>) : null}
           {stop.reach
-            ? fact(STOP_SAYS.reach(priced(m, stop.reach.price)), <span className={tone(stop.reach.makes)}>{makes(stop.reach.makes)}</span>)
+            ? fact(
+                STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price)),
+                <span className={tone(stop.reach.makes)}>{makes(stop.reach.makes)}</span>,
+              )
             : null}
           {stop.whole ? fact('The whole trade at its stops', <span className={tone(stop.whole)}>{makes(stop.whole)}</span>) : null}
           {target.at
@@ -279,6 +283,7 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
                 // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
                 m?.kind === 'spot' && z === null ? null : <BeforeAfter key={w} name={w} a={a1} z={z} />,
               )}
+              {missingSays(v, cash) ? <p className="note warn">{missingSays(v, cash)}</p> : null}
             </>
           )}
         </div>

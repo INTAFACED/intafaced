@@ -42,7 +42,7 @@ export function stopOf(v: Preview | null | undefined): {
   at: Dec | null;
   makes: Dec | null;
   near: Dec | null;
-  reach: { price: Dec; makes: Dec } | null;
+  reach: Preview['stopReach'] | null;
   whole: Dec | null;
 } {
   const own = v?.effect === 'adds' ? (v.ownIfStop ?? null) : null,
@@ -74,7 +74,8 @@ export const STOP_SAYS = {
   ahead: (what: 'stop' | 'target', price: string): string => `${what === 'stop' ? 'Stop' : 'Target'} at ${price}, from now about`,
   since: 'The same, counted from where you got in',
   opened: (price: string): string => `The same, opened at ${price}`,
-  reach: (price: string): string => `If the stop only fills at ${price}`,
+  reach: ({ forced }: NonNullable<Preview['stopReach']>, price: string): string =>
+    forced ? `At worst, closed by the exchange near ${price}` : `If the stop only fills at ${price}`,
 } as const;
 /** Where the exchange closes the trade by force, now and once this is through. Null: nobody can tell, and then nothing is said. */
 export const endsAt = (v: Preview | null | undefined, say: (at: Dec) => string): string | null => {

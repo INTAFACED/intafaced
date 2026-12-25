@@ -1,5 +1,5 @@
 /** "What can hurt me?" and what stays when the last page closes, for the person's own account. Nothing here sends anything. */
-import { dec, type Scaled } from '../../../data/decimal';
+import { dec, str, type Scaled } from '../../../data/decimal';
 import type { Danger, Draft, Known, Live, MarketId, Preview } from '../../plug';
 import type { Leaving } from '../../plug/waits';
 import { account, leaveBps, positions, readFills, risked, whose } from '../account';
@@ -7,6 +7,7 @@ import type { After } from '../act';
 import { markets, quote } from '../market';
 import { has, lingering, live, map, type Get } from '../store';
 import { dangersAfter, dangersOf, leavingOf, type Around } from './dangers';
+import { mostOf } from './most';
 import { supposed } from './suppose';
 import { reading as readingOf } from './own';
 import { walkOf } from './walk';
@@ -73,6 +74,19 @@ export function createRisk({ holds, preview, setting }: RiskDeps) {
     dangers,
     leaving,
     after,
+    /**
+     * A stop that may only fill past the price where the exchange closes the trade by force never fills there. What goes then is all that stands behind the
+     * trade, the figure that is also said where it has no stop, and never more than that.
+     */
+    atMost(draft: Draft, then: Preview): Preview {
+      const reach = then.stopReach;
+      const own = reach?.forced && 'market' in draft ? risked.read() : null;
+      if (!reach || !own || !has(own)) return then;
+      const made = draft.do === 'open' ? supposed(own.value, draft, then, setting(draft.market)) : own.value;
+      const one = made?.positions.find(({ symbol }) => 'market' in draft && symbol === draft.market);
+      const most = made && one ? mostOf(made, one) : null;
+      return most === null ? then : { ...then, stopReach: { ...reach, makes: str(-most) } };
+    },
     dangersWith(draft: Draft): readonly Danger[] {
       const own = risked.read();
       if (!has(own)) return [];

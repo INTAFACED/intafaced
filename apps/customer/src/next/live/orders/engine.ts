@@ -144,6 +144,8 @@ export interface OrdersDeps {
   readonly lists?: Store<Lists>;
   /** What the open trade in a market made or lost so far, as far as the account's own reads reach back. */
   readonly soFar?: (market: string) => SoFar | null;
+  /** What goes at worst with a trade that ends before its stop can fill at the farthest: counted for the whole account, like the warning about a missing stop. */
+  readonly atMost?: (draft: Draft, then: Preview) => Preview;
 }
 
 /** Whether anything of it is an order that has our fee: every one, except where a coin is bought. */
@@ -312,6 +314,7 @@ export function createOrders(deps: OrdersDeps) {
     whole,
     speaks = (askedAt: number) => Date.now() - askedAt < SPEAKS_MS,
     onLookAgain,
+    atMost = (_, then) => then,
   } = deps;
   /** What is being sent right now, by its review: from the moment nothing unanswered stood in its way until its answer. */
   const plans = new Map<string, Held>();
@@ -636,7 +639,7 @@ export function createOrders(deps: OrdersDeps) {
       }
       return judged(draft, withMargin(facts));
     }
-    return judged(draft, summed, depth?.(market));
+    return atMost(draft, judged(draft, summed, depth?.(market)));
   }
 
   function judged(draft: Draft, facts: Facts, seen?: Depth | null): Preview {
@@ -885,7 +888,7 @@ export function createOrders(deps: OrdersDeps) {
     const reviewed = frozen({
       id: name,
       draft,
-      preview: structuredClone(preview),
+      preview: structuredClone(wide ? preview : atMost(draft, preview)),
       words: said,
       until: (from === null ? Math.min(...each.map((one) => one.facts.at)) : Date.now()) + REVIEW_MS,
       ...(changed.length > 0 ? { changed } : {}),

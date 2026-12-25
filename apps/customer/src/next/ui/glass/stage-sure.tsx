@@ -1,6 +1,7 @@
 /** The review, in the place of the form, and the receipt. What stands here is fixed by the engine; it is held until it fills, and it goes out once. */
 import { timeWords } from '../columns/locale.ts';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { missingSays } from '../../base/aside.ts';
 import { cmp } from '../../base/dec.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
 import { AHEAD_FOOT, STOP_SAYS, aheadAt, atStop, endsAt, exitsOf, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
@@ -153,7 +154,7 @@ export function Ends({
                 `${far ? 'from now, ' : ''}about, at ${priced(m, s)}${stop.whole ? ' for this order' : ''}`,
                 ...(past.stop ? [`${STOP_SAYS.since}: ${makes(past.stop)}`] : []),
                 ...(stop.near ? [`${STOP_SAYS.opened(priced(m, v.price))}: ${makes(stop.near)}`] : []),
-                ...(stop.reach ? [`${STOP_SAYS.reach(priced(m, stop.reach.price))}: ${makes(stop.reach.makes)}`] : []),
+                ...(stop.reach ? [`${STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price))}: ${makes(stop.reach.makes)}`] : []),
                 ...(stop.whole ? [`The whole trade: ${makes(stop.whole)}`] : []),
               ].join('. ')
             : 'all of it can go'}
@@ -410,6 +411,7 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
                   </Tell>
                 ),
               )}
+              {missingSays(v, cash) ? <Say warn>{missingSays(v, cash)}</Say> : null}
             </>
           )}
         </div>
