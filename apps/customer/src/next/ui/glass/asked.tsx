@@ -5,16 +5,21 @@
 import type { JSX } from 'react';
 import type { Row } from '../../base/command/index.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
-import { useLive } from '../../base/use-live.ts';
+import { useLive, usePart } from '../../base/use-live.ts';
 import type { Change, Dec, Known, Live, MarketId, Plug } from '../../plug.ts';
+import type { Gap } from '../../plug/money.ts';
 import type { Told } from '../../plug/rest.ts';
+import { inCents } from '../../base/total.ts';
+import { unreadHere } from '../columns/can.ts';
+import { SOME } from '../columns/state.tsx';
 import { Moved, Price, cash, many, pct, plain, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { known, type Page } from '../columns/trail.ts';
 import { gets } from '../columns/cents.ts';
 import { became, told } from './since.ts';
 import { formsOf, namedIn } from './stage-ask.ts';
 import { ReadSum, readsTrading } from './read-told.tsx';
-import { notKnown, toldOf } from './stage-told.ts';
+import { useKept } from '../columns/kept.ts';
+import { asksRisk, asksToWalk, notKnown, toldOf } from './stage-told.ts';
 import { whatIf } from './sums.tsx';
 
 const ASKS =
@@ -89,11 +94,37 @@ const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () =>
  * Listens to that time for as long as the question stands there, and says how far its reading is. What nobody listens to is never read: asked for the
  * month while the page shows a day, the answer stayed "Reading your account…" for good.
  */
-export function useAskedTime(plug: Plug, text: string): Known<unknown>['is'] {
+export function useAskedTime(plug: Plug, text: string): object {
   const t = text.trim(),
     made = t ? madeIn(plug, t) : null,
     paid = t && !made ? feesIn(plug, t) : null;
-  return useLive<unknown>(made ? plug.change(made, 'everything') : paid ? feesOver(plug, paid) : NEVER).is;
+  // A summary and its eventual verdict are both 'known'. The command list needs the snapshot to notice the change.
+  const source = made
+    ? plug.change(made, 'everything')
+    : paid
+      ? feesOver(plug, paid)
+      : asksToWalk(t)
+        ? (plug.walkAway ?? plug.leaving)
+        : /\bif\b/i.test(t)
+          ? plug.money?.gaps
+          : /\balerts?\b/i.test(t)
+            ? plug.daily?.alerts
+            : /\borders?\b/i.test(t)
+              ? plug.orders
+              : undefined;
+  // A stop, a missing wallet or a fresh position can arrive without changing the search results.
+  const time = useLive<unknown>(source ?? NEVER),
+    risk = asksRisk(t),
+    trade = useLive<unknown>(risk ? plug.positions : NEVER),
+    stops = useLive<unknown>(risk ? (plug.owned ?? NEVER) : NEVER),
+    holdings = useLive<unknown>(risk ? plug.holdings : NEVER),
+    risks = useLive<unknown>(risk ? (plug.dangers ?? NEVER) : NEVER),
+    gaps = useLive<unknown>(risk ? (plug.money?.gaps ?? NEVER) : NEVER),
+    markets = useLive<unknown>(risk ? plug.markets : NEVER),
+    /** What somebody has is told with the places that weren't read, so the answer changes as soon as one of them answers or falls silent. */ mine =
+      /\b(i|my|mine)\b/i.test(t),
+    unread = usePart<readonly Gap[], string>(mine ? (plug.money?.gaps ?? NEVER) : NEVER, (all) => all.map((g) => g.id).join());
+  return useKept([time, trade, stops, holdings, risks, gaps, markets, unread], () => (risk || mine ? {} : time));
 }
 /** What everything cost in that time. Where an engine doesn't tell it alone, it comes with what changed. */
 const feesOver = (plug: Plug, span: keyof typeof SPANS): Live<Dec | Change> => plug.fees?.(span) ?? plug.change(span, 'everything');
@@ -182,6 +213,7 @@ function whichMoved(plug: Plug, t: string): Asked | null {
     all = known(plug.daily?.assets?.read()) ?? [];
   if (!rows) return null;
   const mine = /\b(mine|own|my)\b/i.test(t) ? new Set((known(plug.holdings.read()) ?? []).map((h) => h.asset)) : null,
+    /** With a place unread, one of theirs that did more could lie there. */ part = !!mine && unreadHere(plug).length > 0,
     span = /\bmonth\b/i.test(t) ? 'month' : /\bweek\b/i.test(t) ? 'week' : 'day',
     only = /\b(coins?|crypto\w*|tokens?)\b/i.test(t)
       ? 'crypto'
@@ -218,8 +250,8 @@ function whichMoved(plug: Plug, t: string): Asked | null {
   return {
     ...NOTHING,
     title: none
-      ? `Nothing ${mine ? 'of yours ' : ''}${way < 0 ? 'fell' : 'rose'} ${when}`
-      : `${name(first.a)} ${way < 0 ? 'fell' : way ? 'rose' : 'moved'} most ${when}${mine ? ', of what you own' : ''}`,
+      ? `Nothing ${part ? 'that could be read ' : mine ? 'of yours ' : ''}${way < 0 ? 'fell' : 'rose'} ${when}`
+      : `${name(first.a)} ${way < 0 ? 'fell' : way ? 'rose' : 'moved'} most ${when}${part ? ', of what could be read' : mine ? ', of what you own' : ''}`,
     go: null,
     page: [`Open ${name(first.a)}`, { k: 'coin', id: first.a.id }],
     common: !mine,
@@ -303,19 +335,21 @@ const inkOf = (l: Told['lines'][number] & { good?: boolean }): string =>
           : '';
 /** How much of it they own, wherever it lies. */
 function Yours({ of }: { of: string }): JSX.Element | null {
-  const all = (useKnown(usePlug().holdings) ?? []).filter((h) => h.asset === of && cmp(h.amount, '0') > 0);
+  const plug = usePlug(),
+    all = (useKnown(plug.holdings) ?? []).filter((h) => h.asset === of && cmp(h.amount, '0') > 0);
+  useLive<unknown>(plug.money?.gaps ?? NEVER);
   if (!all.length) return null;
   return (
     <p>
       <span>
-        You own{' '}
+        {unreadHere(plug, of).length ? `${SOME}:` : 'You own'}{' '}
         {many(
           all.reduce((n, h) => add(n, h.amount), '0'),
           5,
         )}
       </span>
       <i />
-      <strong>{all.every((h) => h.value !== null) ? cash(all.reduce((n, h) => add(n, h.value!), '0')) : '–'}</strong>
+      <strong>{all.every((h) => h.value !== null) ? cash(all.reduce((n, h) => add(n, inCents(h)!), '0')) : '–'}</strong>
     </p>
   );
 }

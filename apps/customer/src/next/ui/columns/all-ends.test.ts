@@ -35,6 +35,21 @@ it('adds up what the stops and targets make from now, and says which trades stay
   expect(allEnds([...both, trade('SOL', { stop: exit(undefined) })])[0]).toEqual({ sum: null, words: 'Stops not known' });
 });
 
+// Catches: stale ('old') guard reads treated as known in allEnds, showing "No stop" or a partial stop/target sum over unverified exits.
+it('fails closed on both unknown and old guard reads for stops and targets', () => {
+  const both = [trade('BTC', { stop: exit('-100.01'), target: exit('250') }), trade('ETH', { stop: exit('-20.02') })];
+  for (const guardsRead of ['unknown', 'old'] as const) {
+    expect(allEnds([...both, trade('SOL', { guardsRead })])).toEqual([
+      { sum: null, words: 'Stops not known' },
+      { sum: null, words: 'Targets not known' },
+    ]);
+    expect(allEnds([trade('SOL', { guardsRead }), trade('XRP', { guardsRead })])).toEqual([
+      { sum: null, words: 'Stops not known' },
+      { sum: null, words: 'Targets not known' },
+    ]);
+  }
+});
+
 // Catches: a second "close" for a trade whose first answer was lost and may be on its way, which would close it twice or open the other side.
 it('offers again only what surely stayed open', () => {
   const open = ['BTC', 'ETH', 'SOL', 'XRP'].map((x) => trade(x)),
@@ -61,6 +76,8 @@ it('offers again only what surely stayed open', () => {
   // The answer came: it never got there, or it did.
   expect(leftOpen(but, out, open, [{ market: 'SOL', reached: false }], false)).toEqual({ do: 'close all', only: ['ETH', 'SOL'] });
   expect(leftOpen(but, out, open, [{ market: 'SOL', reached: true }], false)).toEqual({ do: 'close all', only: ['ETH'] });
+  // A later refusal in the same market cannot reopen a part that was done.
+  expect(leftOpen(but, out, open, [{ market: 'BTC', reached: false }], true)).toEqual({ do: 'close all', only: ['ETH'] });
   // Not one answer: nothing until all of them are here.
   const lost: Outcome = { result: 'unanswered', words: '' };
   expect(leftOpen(all, lost, open, [], true)).toBeNull();

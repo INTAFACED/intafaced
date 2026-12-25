@@ -89,7 +89,7 @@ import { brotliDecompressSync, createGzip, gunzipSync } from 'node:zlib';
 import { outerLoginKey } from '../scripts/short-way-in.mjs';
 import { REWIND_INGEST_PATH, REWIND_PROBE_PATH, REWIND_PROBE_SCRIPT, withRewindProbe } from './beta-rewind-probe.mjs';
 import { actorHash, classifyHttpPath } from './beta-rewind-scrub.mjs';
-import { isRewindAllowed, loadOrCreateSalt } from './beta-rewind-store.mjs';
+import { isRewindAllowed, loadOrCreateSalt, rewindOptedIn } from './beta-rewind-store.mjs';
 import { createRewindWorker } from './beta-rewind-worker.mjs';
 
 export const PUBLIC_ORIGIN = 'https://beta.intafaced.com';
@@ -542,6 +542,9 @@ export function holdOf(status) {
   return null;
 }
 
+/** The version the beta is held on while main goes on (`beta-host.mjs hold`). */
+const heldOn = (status) => (status?.held?.pinned ? { heldOn: status.held.sha } : {});
+
 const HOLD_RECHECK_S = 20;
 
 const HOLD_COPY = {
@@ -836,19 +839,26 @@ function tryPage({ name, site }) {
   }
 }
 
+export function tryCacheControl(pathname) {
+  if (pathname.startsWith('/assets/')) return 'private, max-age=31536000, immutable';
+  if (pathname.startsWith('/coins/') || pathname.startsWith('/brand/') || pathname === '/manifest.webmanifest')
+    return 'private, max-age=3600';
+  return 'private, no-store';
+}
+
 /** The preview's own file for this address; null for a page, a call and whatever only the beta has. */
 function tryFile({ site }, pathname) {
   const type = TRY_TYPES[TRY_FILE.exec(pathname)?.[1]];
   const file = path.join(site, pathname);
-  return type && fs.statSync(file, { throwIfNoEntry: false })?.isFile() ? { file, type, named: pathname.startsWith('/assets/') } : null;
+  return type && fs.statSync(file, { throwIfNoEntry: false })?.isFile() ? { file, type, cacheControl: tryCacheControl(pathname) } : null;
 }
 
-function sendTryFile(req, res, { file, type, named }, upstream) {
+function sendTryFile(req, res, { file, type, cacheControl }, upstream) {
   const up = http.request({ host: '127.0.0.1', port: upstream, method: 'HEAD', path: '/', headers: { host: APP.upstreamHost } }, (ur) => {
     ur.resume();
     const zip = /\bgzip\b/.test(String(req.headers['accept-encoding'])) && !/^(?:image\/(?!svg)|font)/.test(type);
     const out = { ...responseHeaders(ur), 'content-type': type, vary: 'Accept-Encoding' };
-    out['cache-control'] = named ? 'private, max-age=31536000, immutable' : 'private, no-store';
+    out['cache-control'] = cacheControl;
     delete out['content-length'];
     if (zip) out['content-encoding'] = 'gzip';
     res.writeHead(200, out);
@@ -1045,12 +1055,12 @@ export function frontApp({
   rewindDir = path.join(dir, 'rewind'),
   servedFile = path.join(dir, 'served.json'),
   settingsFile = path.join(dir, 'stack-settings'),
-  rewindEnabled = undefined,
+  rewindEnabled = rewindOptedIn(),
   rewindWorker = undefined,
   rewindViewers = undefined,
 } = {}) {
   refuseLiveFilesUnderTest({ statusFile, changedFile, invitedFile, eventsFile, answersFile, secretsFile });
-  if (rewindEnabled !== false && !rewindWorker) refuseLiveFilesUnderTest({ rewindDir });
+  if (!rewindWorker) refuseLiveFilesUnderTest({ rewindDir });
   const status = statusReader(statusFile, cacheMs);
   const served = statusReader(servedFile, cacheMs);
   const settingsText = textReader(settingsFile, cacheMs);
@@ -1079,7 +1089,7 @@ export function frontApp({
   };
 
   const rewindActiveFor = (who, { tried = false, tour = false, html } = {}) => {
-    if (rewindEnabled === false) return false;
+    if (rewindEnabled !== true) return false;
     if (process.env.BETA_REWIND === '0') return false;
     if (!who || who === SERVICE_VIEWER) return false;
     if (settingsDisallowRewind()) return false;
@@ -1317,11 +1327,12 @@ export function frontApp({
       const moved = (viewer && changes()?.tokens?.[viewer]) || null;
       // A preview built again, or over, reloads its open page too: the files that page would ask for next are gone.
       const changed = tried ? `${moved} ${tried.at}` : moved;
-      return send(res, 200, 'application/json; charset=utf-8', JSON.stringify({ hold: holdOf(status()), changed }));
+      return send(res, 200, 'application/json; charset=utf-8', JSON.stringify({ hold: holdOf(status()), changed, ...heldOn(status()) }));
     }
     if (pathname === WATCH_PATH) return send(res, 200, 'text/javascript; charset=utf-8', WATCH_SCRIPT);
     if (pathname === REWIND_PROBE_PATH) {
       req.resume();
+      if (rewindEnabled !== true) return refuse(res, 404, 'not found');
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         return send(res, 405, 'text/plain; charset=utf-8', 'GET only', { allow: 'GET, HEAD' });
       }
@@ -1385,6 +1396,7 @@ export function frontApp({
           const actor = actorHash(salt, who);
           if (actor) {
             ensureRewindWorker().appendEvents({
+              approxBytes: size,
               sessionId,
               actor,
               header,

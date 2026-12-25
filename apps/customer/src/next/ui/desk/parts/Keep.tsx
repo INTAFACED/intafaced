@@ -7,6 +7,7 @@ import { dollars } from '../../../base/dollars';
 import { base, costs, makes, number, Pair, tone, units, useFeed, useNow, usePlug, val } from '../core';
 import { Window } from '../look';
 import './keep.css';
+import { ENTER } from '../../../base/keys';
 
 type Change = { row: Position; left: string; draft: Draft };
 type Edits = Record<string, { row: Position; raw: string }>;
@@ -104,7 +105,7 @@ export function useKeep(active: boolean) {
           Cancel <kbd>Esc</kbd>
         </button>
         <button className="active" disabled={!!error || !changes.length} onClick={submit}>
-          Review{changes.length ? ' (' + changes.length + ')' : ''} <kbd>↵</kbd>
+          Review{changes.length ? ' (' + changes.length + ')' : ''} <kbd>{ENTER}</kbd>
         </button>
       </div>
     </>
@@ -256,7 +257,13 @@ function Batch({ changes, close, done }: { changes: Change[]; close: () => void;
     wait(false);
   }
   return (
-    <Window kind="review" title={answers ? 'Receipt' : 'Review · Size to keep'} busy={busy} close={answers ? done : close}>
+    <Window
+      kind="review"
+      title={answers ? 'Receipt' : 'Review · Size to keep'}
+      busy={busy}
+      beside={!!answers}
+      close={answers ? done : close}
+    >
       <p className="statement" tabIndex={-1} data-start>
         Reduce {changes.length} position{changes.length === 1 ? '' : 's'} at market.{' '}
         {all.length ? 'Closing ' + all.join(' and ') + ' also cancels its waiting orders.' : 'Waiting orders stay open.'}
@@ -324,7 +331,7 @@ function Batch({ changes, close, done }: { changes: Change[]; close: () => void;
             'Sending…'
           ) : seals ? (
             <>
-              Confirm reductions <kbd>↵</kbd>
+              Confirm reductions <kbd>{ENTER}</kbd>
             </>
           ) : (
             'Checking orders…'

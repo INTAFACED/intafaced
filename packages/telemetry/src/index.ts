@@ -21,3 +21,5 @@ export { parseExposition, metricNamesIn } from './exposition.js';
 export type { ParsedExposition, ParsedSample } from './exposition.js';
 export { runActiveSpan, createMoneySpan } from './span.js';
 export type { RunSpanSpec, SpanAttrValue } from './span.js';
+export { quietFastifyLogController } from './fastify-log-controller.js';
+export type { FastifyLogControllerCtor, FastifyLogControllerLike } from './fastify-log-controller.js';

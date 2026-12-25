@@ -20,7 +20,6 @@ export const PLACES = [
   'account',
   'help',
   'door',
-  'replay',
 ] as const;
 /** `deal` is one trade: an address, and no room somebody walks to. */
 export type Room = (typeof PLACES)[number] | 'deal';

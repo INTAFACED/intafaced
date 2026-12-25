@@ -3,9 +3,9 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { builtPackagesOf, localTurboOptions } from './scripts/ensure-built.mjs';
+import { ENSURE_BUILT_DONE_ENV, builtPackagesOf, isBuildMissing, localTurboOptions, withBuildCache } from './scripts/ensure-built.mjs';
 import { localJobs } from './scripts/local-jobs.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -18,10 +18,195 @@ export const PROVE_ON_MAIN_FLAG = '--prove-on-main';
 export const PROVE_ON_MAIN_HINT = '(pass --prove-on-main to also run changed tests against main)';
 export const TYPECHECK_ARGS = Object.freeze(['--run', 'typecheck']);
 
+const ROOT_BUILD_CONFIG_FILES = new Set([
+  'tsconfig.base.json',
+  'pnpm-lock.yaml',
+  'pnpm-workspace.yaml',
+  'package.json',
+  'turbo.json',
+  '.env',
+  'tooling/scripts/tsc.mjs',
+]);
+const DIRECT_TYPECHECK_SCRIPTS = new Set(['tooling/scripts/tsc.mjs', 'tooling/ci/test-typecheck.mjs']);
+const SAFE_TYPECHECK_ARG = /^[\w./:@=+,-]+$/;
+
 const lines = (text) => text.split('\n').filter(Boolean);
 const tail = (text, n) => lines(text).slice(-n).join('\n');
 const bin = (name) => join(ROOT, 'node_modules', '.bin', name);
 export const packageOf = (f) => /^(?:apps|packages|services)\/[^/]+(?=\/)/.exec(f)?.[0];
+export const isRootBuildConfig = (file) => ROOT_BUILD_CONFIG_FILES.has(file) || file.startsWith('patches/');
+
+/**
+ * Return only the workspace dependency package names that actually need `turbo run build`:
+ * skip dependencies whose built `dist/` output already exists when neither the dependency,
+ * any of its transitive workspace build dependencies, nor any root build config is in `touched`.
+ */
+export function neededBuilds({ packages, touched, root = ROOT }) {
+  if (!packages.length) return [];
+  const realRoot = existsSync(root) ? realpathSync(root) : root;
+  const relDir = (absDir) => {
+    const resolved = existsSync(absDir) ? realpathSync(absDir) : absDir;
+    return relative(realRoot, resolved).split('\\').join('/');
+  };
+  const rootConfigTouched = touched.some(isRootBuildConfig);
+  const touchedPackages = new Set(touched.map(packageOf).filter(Boolean));
+  const buildDepsCache = new Map();
+  const buildDepsOf = (absDir) => {
+    if (!buildDepsCache.has(absDir)) {
+      buildDepsCache.set(absDir, existsSync(join(absDir, 'package.json')) ? builtPackagesOf(absDir, ['build'], root) : new Map());
+    }
+    return buildDepsCache.get(absDir);
+  };
+  const needsRebuildCache = new Map();
+  const depNeedsRebuild = (absDir) => {
+    if (needsRebuildCache.has(absDir)) return needsRebuildCache.get(absDir);
+    const queue = [absDir];
+    const seen = new Set([absDir]);
+    let dirty = false;
+    while (queue.length) {
+      const cur = queue.shift();
+      if (isBuildMissing(cur) || touchedPackages.has(relDir(cur))) {
+        dirty = true;
+        break;
+      }
+      for (const childDir of buildDepsOf(cur).values()) {
+        if (!seen.has(childDir)) {
+          seen.add(childDir);
+          queue.push(childDir);
+        }
+      }
+    }
+    needsRebuildCache.set(absDir, dirty);
+    return dirty;
+  };
+
+  const needed = new Set();
+  for (const dir of packages) {
+    const deps = builtPackagesOf(join(root, dir), ['test', 'typecheck'], root);
+    for (const [name, depDir] of deps) {
+      if (rootConfigTouched || depNeedsRebuild(depDir)) needed.add(name);
+    }
+  }
+  return [...needed];
+}
+
+/**
+ * Parse a package's `scripts.typecheck` into direct `node` argv arrays when every `&&`-chained
+ * command invokes `tooling/scripts/tsc.mjs` or `tooling/ci/test-typecheck.mjs` with plain args.
+ * Returns null for any non-standard script so the caller falls back to `node --run typecheck`.
+ */
+export function typecheckCommands(script, dir, root = ROOT) {
+  if (typeof script !== 'string' || !script.trim()) return null;
+  if (/[|;<>`$"'\\()*\n\r]/.test(script)) return null;
+  const segments = script.split('&&').map((s) => s.trim());
+  if (!segments.length || segments.some((s) => !s || s.includes('&'))) return null;
+  const cwd = join(root, dir);
+  const commands = [];
+  for (const segment of segments) {
+    const parts = segment.split(/\s+/);
+    if (parts.length < 2 || parts[0] !== 'node') return null;
+    const [, scriptArg, ...rest] = parts;
+    if (!SAFE_TYPECHECK_ARG.test(scriptArg) || rest.some((arg) => !SAFE_TYPECHECK_ARG.test(arg))) return null;
+    const resolved = resolve(cwd, scriptArg);
+    const rel = relative(root, resolved).split('\\').join('/');
+    if (!DIRECT_TYPECHECK_SCRIPTS.has(rel)) return null;
+    commands.push([resolved, ...rest]);
+  }
+  return commands;
+}
+
+/**
+ * Run a package's `scripts.typecheck` directly via `process.execPath` when `typecheckCommands`
+ * recognizes it, short-circuiting chained `&&` commands on failure, and falling back to
+ * `node --run typecheck` for any non-standard script.
+ */
+export async function executeTypecheck({ script, dir, root = ROOT, extraEnv = {}, run }) {
+  const cwd = join(root, dir);
+  const direct = typecheckCommands(script, dir, root);
+  if (!direct) return run(process.execPath, TYPECHECK_ARGS, cwd, extraEnv);
+  let out = '';
+  for (const args of direct) {
+    const res = await run(process.execPath, args, cwd, extraEnv);
+    out += res.out;
+    if (res.code) return { code: res.code, out };
+  }
+  return { code: 0, out };
+}
+
+/** The changed tests, and the ones that import a changed file: those nearest to it first. */
+export function testsFor(files, git) {
+  const own = files.filter((f) => TEST.test(f));
+  const sources = files.filter((f) => !TEST.test(f) && /\.[cm]?[jt]sx?$/.test(f));
+  const stemOf = (f) => basename(f).replace(/\.[cm]?[jt]sx?$/, '');
+  const scope = (f) => packageOf(f) ?? 'tooling';
+  const escapeStem = (stem) => stem.replace(/[.+$]/g, '\\$&');
+  const pattern = (name) => `(from|import|mock|importActual)[( ]*['"]([^'"]*/)?${name}(\\.[cm]?[jt]sx?)?['"]`;
+
+  // A superset of TEST, including files directly in the package. Avoid scanning assets and production code.
+  const testPaths = (where) =>
+    process.env.GIT_LITERAL_PATHSPECS || !/^[\w./@-]+$/.test(where)
+      ? [where]
+      : [`:(glob)${where}/**/*.test.*`, `:(glob)${where}/**/*.spec.*`];
+
+  // One working-tree scan per package. Only combine literal stems whose Git and JS regexes agree.
+  function batch(where, stems) {
+    if (stems.length < 2 || stems.length > 64 || !stems.every((s) => /^[\w.+$-]+$/.test(s))) return;
+    const combined = pattern(`(${stems.map(escapeStem).join('|')})`);
+    if (combined.length > 4096) return;
+    try {
+      const output = git([
+        'grep',
+        '-zE',
+        '--threads=1',
+        '--no-color',
+        '--no-line-number',
+        '--no-column',
+        combined,
+        '--',
+        ...testPaths(where),
+      ]);
+      if (output.length > 4 * 1024 * 1024 || output.includes('\ufffd')) return;
+      const hits = new Map(stems.map((s) => [s, new Set()]));
+      const matchers = stems.map((s) => [new RegExp(pattern(escapeStem(s))), hits.get(s)]);
+      for (const line of lines(output)) {
+        const [path, text, extra] = line.split('\0');
+        // Fall back if -l might quote the path, or Git printed a binary match or another unexpected record.
+        if (!/^[\w./ @+-]+$/.test(path) || text === undefined || extra !== undefined) return;
+        if (!TEST.test(path)) continue;
+        for (const [re, paths] of matchers) if (re.test(text)) paths.add(path);
+      }
+      return hits;
+    } catch (error) {
+      if (error.status === 1 && error.stdout === '') return new Map(); // grep found no matches
+    }
+  }
+
+  function single(where, stem) {
+    try {
+      return lines(git(['grep', '-lE', '--threads=1', pattern(escapeStem(stem)), '--', ...testPaths(where)])).filter((t) => TEST.test(t));
+    } catch {
+      return [];
+    }
+  }
+
+  const byPackage = new Map();
+  for (const [where, group] of Map.groupBy(sources, scope)) {
+    const stems = [...new Set(group.map(stemOf))];
+    byPackage.set(where, batch(where, stems) ?? new Map(stems.map((s) => [s, single(where, s)])));
+  }
+
+  const near = [];
+  for (const f of sources) {
+    const stem = stemOf(f);
+    const found = [...(byPackage.get(scope(f)).get(stem) ?? [])];
+    const shared = (t) => t.split('/').findIndex((part, i) => part !== f.split('/')[i]);
+    near.push(
+      ...found.sort((a, b) => Number(basename(b).startsWith(stem)) - Number(basename(a).startsWith(stem)) || shared(b) - shared(a)),
+    );
+  }
+  const all = [...new Set([...own, ...near])];
+  return { chosen: all.slice(0, Math.max(MAX_TESTS, own.length)), left: Math.max(0, all.length - Math.max(MAX_TESTS, own.length)) };
+}
 
 export function parseCheckArgs(argv = process.argv.slice(2)) {
   return { proveOnMain: argv.includes(PROVE_ON_MAIN_FLAG) };
@@ -132,65 +317,6 @@ async function main(argv = process.argv.slice(2)) {
   const manifest = (dir) => JSON.parse(readFileSync(join(ROOT, dir, 'package.json'), 'utf8'));
   const packages = [...new Set(touched.map(packageOf))].filter((d) => d && existsSync(join(ROOT, d, 'package.json')));
 
-  /** The changed tests, and the ones that import a changed file: those nearest to it first. */
-  function testsFor() {
-    const own = files.filter((f) => TEST.test(f));
-    const sources = files.filter((f) => !TEST.test(f) && /\.[cm]?[jt]sx?$/.test(f));
-    const stemOf = (f) => basename(f).replace(/\.[cm]?[jt]sx?$/, '');
-    const scope = (f) => packageOf(f) ?? 'tooling';
-    const escapeStem = (stem) => stem.replace(/[.+$]/g, '\\$&');
-    const pattern = (name) => `(from|import|mock|importActual)[( ]*['"]([^'"]*/)?${name}(\\.[cm]?[jt]sx?)?['"]`;
-
-    // One working-tree scan per package. Only combine literal stems whose Git and JS regexes agree.
-    function batch(where, stems) {
-      if (stems.length < 2 || stems.length > 64 || !stems.every((s) => /^[\w.+$-]+$/.test(s))) return;
-      const combined = pattern(`(${stems.map(escapeStem).join('|')})`);
-      if (combined.length > 4096) return;
-      try {
-        const output = git(['grep', '-zE', '--no-color', '--no-line-number', '--no-column', combined, '--', where]);
-        if (output.length > 4 * 1024 * 1024 || output.includes('\ufffd')) return;
-        const hits = new Map(stems.map((s) => [s, new Set()]));
-        const matchers = stems.map((s) => [new RegExp(pattern(escapeStem(s))), hits.get(s)]);
-        for (const line of lines(output)) {
-          const [path, text, extra] = line.split('\0');
-          // Fall back if -l might quote the path, or Git printed a binary match or another unexpected record.
-          if (!/^[\w./ @+-]+$/.test(path) || text === undefined || extra !== undefined) return;
-          if (!TEST.test(path)) continue;
-          for (const [re, paths] of matchers) if (re.test(text)) paths.add(path);
-        }
-        return hits;
-      } catch (error) {
-        if (error.status === 1 && error.stdout === '') return new Map(); // grep found no matches
-      }
-    }
-
-    function single(where, stem) {
-      try {
-        return lines(git(['grep', '-lE', pattern(escapeStem(stem)), '--', where])).filter((t) => TEST.test(t));
-      } catch {
-        return [];
-      }
-    }
-
-    const byPackage = new Map();
-    for (const [where, group] of Map.groupBy(sources, scope)) {
-      const stems = [...new Set(group.map(stemOf))];
-      byPackage.set(where, batch(where, stems) ?? new Map(stems.map((s) => [s, single(where, s)])));
-    }
-
-    const near = [];
-    for (const f of sources) {
-      const stem = stemOf(f);
-      const found = [...(byPackage.get(scope(f)).get(stem) ?? [])];
-      const shared = (t) => t.split('/').findIndex((part, i) => part !== f.split('/')[i]);
-      near.push(
-        ...found.sort((a, b) => Number(basename(b).startsWith(stem)) - Number(basename(a).startsWith(stem)) || shared(b) - shared(a)),
-      );
-    }
-    const all = [...new Set([...own, ...near])];
-    return { chosen: all.slice(0, Math.max(MAX_TESTS, own.length)), left: Math.max(0, all.length - Math.max(MAX_TESTS, own.length)) };
-  }
-
   const failures = [];
   const fail = (name, problem) => {
     failures.push(name);
@@ -215,8 +341,10 @@ async function main(argv = process.argv.slice(2)) {
   const crates = [...new Set(touched.map((f) => /^crates\/(?!vendor)([^/]+)\//.exec(f)?.[1]).filter(Boolean))].flatMap((c) => ['-p', c]);
   if (pretty.length || crates.length)
     await step('format', async () => {
+      // A second check revisits every file since main. The commit hook has its own cache.
+      const cache = '--cache-location=node_modules/.cache/prettier-write';
       const all = await Promise.all([
-        pretty.length ? run(bin('prettier'), ['--write', '--log-level', 'warn', ...pretty]) : { out: '' },
+        pretty.length ? run(bin('prettier'), ['--write', '--cache', cache, '--log-level', 'warn', ...pretty]) : { out: '' },
         crates.length ? run('cargo', ['fmt', ...crates]) : { out: '' },
       ]);
       return all
@@ -225,7 +353,7 @@ async function main(argv = process.argv.slice(2)) {
         .join('\n');
     });
 
-  const { chosen, left } = testsFor();
+  const { chosen, left } = testsFor(files, git);
   const usesVitest = (dir) => /\bvitest\b/.test(manifest(dir).scripts?.test ?? '');
   const isNodeTest = (f) => !packageOf(f) || !usesVitest(packageOf(f)) || /from 'node:test'/.test(readFileSync(join(ROOT, f), 'utf8'));
   const nodeTests = chosen.filter(isNodeTest);
@@ -234,12 +362,12 @@ async function main(argv = process.argv.slice(2)) {
     packageOf,
   );
 
-  const needs = packages.flatMap((dir) => [...builtPackagesOf(join(ROOT, dir)).keys()]);
+  const needs = neededBuilds({ packages, touched, root: ROOT });
 
   const oldCode = [];
   let skippedOldCode = false;
   /** Runs the changed tests on the code as it was on main. One that passes there too doesn't show the fault. */
-  async function onOldCode(dir, changed, isVitest) {
+  async function onOldCode(dir, changed, isVitest, extraEnv = {}) {
     if (over) {
       oldCode.push('no answer in time');
       return;
@@ -260,6 +388,7 @@ async function main(argv = process.argv.slice(2)) {
           bin('vitest'),
           ['run', '--reporter=json', `--outputFile=${report}`, ...changed.map((t) => t.slice(dir.length + 1))],
           join(old, dir),
+          extraEnv,
         );
         const { testResults } = JSON.parse(readFileSync(report, 'utf8'));
         const notes = [];
@@ -320,25 +449,29 @@ async function main(argv = process.argv.slice(2)) {
     (async () => {
       if (needs.length) {
         await step('build of what it depends on', async () => {
-          const filters = [...new Set(needs)].map((n) => `--filter=${n}`);
+          const filters = needs.map((n) => `--filter=${n}`);
           const local = localTurboOptions({ cwd: ROOT });
-          const { code, out } = await run(
-            bin('turbo'),
-            ['run', 'build', '--output-logs=errors-only', ...local.args, ...filters],
-            ROOT,
-            local.env,
-          );
+          const build = () => run(bin('turbo'), ['run', 'build', '--output-logs=errors-only', ...local.args, ...filters], ROOT, local.env);
+          const remaining = LIMIT_MS - (Date.now() - started);
+          const { code, out } = await withBuildCache(ROOT, needs, { ...process.env, ...local.env }, build, Math.min(15_000, remaining));
           const errors = lines(out).filter((l) => /error TS\d+/.test(l));
           return code && (errors.slice(0, 25).join('\n') || tail(out, 25));
         });
         if (!passed.some((p) => p.startsWith('build'))) return late.push('types and tests, which need that build');
       }
+      const builtEnv = { [ENSURE_BUILT_DONE_ENV]: '1' };
       const typecheckTasks = packages
         .filter((dir) => manifest(dir).scripts?.typecheck)
         .map(
           (dir) => () =>
             step(`types ${dir.split('/')[1]}`, async () => {
-              const { code, out } = await run(process.execPath, TYPECHECK_ARGS, join(ROOT, dir));
+              const { code, out } = await executeTypecheck({
+                script: manifest(dir).scripts?.typecheck,
+                dir,
+                root: ROOT,
+                extraEnv: builtEnv,
+                run,
+              });
               const errors = [...new Set(lines(out).filter((l) => /error TS\d+|NEW type error|^\s+src\//.test(l)))];
               return code && (errors.slice(0, 25).join('\n') || tail(out, 25));
             }),
@@ -347,7 +480,12 @@ async function main(argv = process.argv.slice(2)) {
         ([dir, tests]) =>
           () =>
             step(`tests ${tests.map((t) => basename(t)).join(' ')}`, async () => {
-              const { code, out } = await run(bin('vitest'), ['run', ...tests.map((t) => t.slice(dir.length + 1))], join(ROOT, dir));
+              const { code, out } = await run(
+                bin('vitest'),
+                ['run', ...tests.map((t) => t.slice(dir.length + 1))],
+                join(ROOT, dir),
+                builtEnv,
+              );
               const skipped = /^\s*Tests .*?(\d+) skipped/m.exec(out)?.[1];
               if (skipped) notRun.push(`${skipped} in ${dir}`);
               return (
@@ -368,7 +506,7 @@ async function main(argv = process.argv.slice(2)) {
             onSkip: () => {
               skippedOldCode = true;
             },
-            onRun: (changed) => onOldCode(dir, changed, true),
+            onRun: (changed) => onOldCode(dir, changed, true, builtEnv),
           }),
         )
         .filter(Boolean);

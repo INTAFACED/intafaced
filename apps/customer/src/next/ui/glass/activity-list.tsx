@@ -2,13 +2,14 @@
 import { numberWords } from '../columns/locale.ts';
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { isZero } from '../../base/dec.ts';
-import type { Dec, Trade } from '../../plug.ts';
-import type { Activity, ActivityAsk, Day, Line } from '../../plug/money.ts';
-import { booked, listed } from '../columns/cents.ts';
+import type { Dec, Known, Trade } from '../../plug.ts';
+import type { Activity, ActivityAsk, Day, Drawn, Line } from '../../plug/money.ts';
+import { booked, listed, madeIn } from '../columns/cents.ts';
 import { paidOn, rowsOf, type Gathered } from '../columns/happened.ts';
 import { Face, Sign, cash, day, hour, inCoin, many, plain, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
+import { Rest } from '../columns/rest.tsx';
 import { Why, summed } from '../columns/state.tsx';
-import { lastOf, madeBy, onlyFee, partOf, starts } from '../columns/trade-line.ts';
+import { closesAll, lastOf, madeBy, onlyFee, partOf, starts } from '../columns/trade-line.ts';
 import { baseOf } from '../columns/trail.ts';
 import { daySpan, keyDay, longDay, useRoom, type Kind } from './activity-look.ts';
 import { Story } from './activity-story.tsx';
@@ -16,6 +17,7 @@ import { KIND, coinIn } from './money-lately.tsx';
 import { Lens } from './parts.tsx';
 import { Pane } from './pool.tsx';
 import { useOn } from '../columns/kept.ts';
+import { withKept } from '../columns/with-kept.ts';
 
 /** One line of the list: one thing that happened, or the funding of a day (of an hour, for who asks for funding alone). */
 type Row = { key: string; at: number; line: Line; all?: undefined } | { key: string; at: number; all: readonly Line[]; line?: undefined };
@@ -49,7 +51,15 @@ const wordsOf = (l: Line): ReactNode => {
 
 const nearEnd = (el: HTMLElement): boolean => el.scrollHeight - el.scrollTop - el.clientHeight < 500;
 
-export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades: readonly Trade[] }): JSX.Element {
+export function List({
+  days,
+  trades,
+  seen,
+}: {
+  days: ReadonlyMap<string, Day>;
+  trades: readonly Trade[];
+  /** The last whole reading, which stands here until this list answers. */ seen?: Known<Drawn>;
+}): JSX.Element {
   const plug = usePlug(),
     { look, put } = useRoom(),
     // The letter stands first, and what fits it comes right after: a full account is looked through in two or three ms.
@@ -72,12 +82,20 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
     was = useRef<Activity | null>(null);
   // Being read from the beginning is another account in the place of the one before: its lines go at once.
   if (now || live?.read().is === 'loading') was.current = now;
-  const a = now ?? was.current,
+  const narrowed = !!(look.span || look.market || text || look.kind !== 'all'),
+    /** Only the list with everything: what fits a question isn't known from the few lines that are kept. */
+    kept = narrowed || !seen || !('value' in seen) ? undefined : seen,
+    a = useMemo(() => withKept(now ?? was.current, kept?.value ?? null), [now, kept]),
     sums = a?.sums,
-    narrowed = !!(look.span || look.market || text || look.kind !== 'all');
+    /** What the picked days made is what the calendar says of them, to the cent. */
+    made = useMemo(() => {
+      if (!look.span || look.market || text || look.kind !== 'all') return sums?.earned ?? null;
+      const { from, to } = look.span;
+      return madeIn([...days.values()].filter((d) => d.at >= from && d.at < to)).made;
+    }, [look.span, look.market, look.kind, text, days, sums]);
   const rows = useMemo(() => rowsOf(a?.lines ?? [], look.kind === 'funding' ? 'hour' : 'day', a?.more).map(rowOf), [a, look.kind]),
     /** Lines that stand together count as one, so who sees all of them hears a number only when the last one is read. */
-    count = a?.more ? a.sums.lines : rows.length,
+    count = a?.more ? (sums?.lines ?? null) : rows.length,
     byId = useMemo(() => new Map(trades.map((t) => [t.id, t])), [trades]);
   const groups = useMemo(() => {
     const out: { key: string; rows: Row[] }[] = [];
@@ -198,10 +216,10 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
           </button>
         ) : null}
         <span>
-          {sums ? (
+          {a ? (
             <>
-              {a!.more && look.kind === 'all' ? '' : count === 1 ? 'one line' : `${count} lines`}
-              {money ? (
+              {count === null || (a.more && look.kind === 'all') ? '' : count === 1 ? 'one line' : `${count} lines`}
+              {!sums ? null : money ? (
                 <>
                   {Number(sums.in) ? <b className="up">{cash(sums.in, true)}</b> : null}
                   {Number(sums.out) ? <b>{cash(sums.out, true)}</b> : null}
@@ -209,8 +227,8 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
               ) : text && !look.span && !look.market && !Number(sums.closed) && !Number(sums.funding) && Number(sums.net) ? (
                 // only money that came or went fits: what the lines come to together, and not what their fees took
                 <b className={Number(sums.net) > 0 ? 'up' : undefined}>{cash(sums.net, true)}</b>
-              ) : (look.span || (text && !look.market)) && Number(sums.earned) ? (
-                <b className={tone(sums.earned)}>{cash(sums.earned, true)}</b>
+              ) : (look.span || (text && !look.market)) && Number(made) ? (
+                <b className={tone(made)}>{cash(made, true)}</b>
               ) : null}
             </>
           ) : null}
@@ -224,11 +242,6 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
           if (nearEnd(e.currentTarget)) older();
         }}
       >
-        {a?.gaps.map((g) => (
-          <p key={g} className="words warn">
-            {g}
-          </p>
-        ))}
         {groups.map((g) => {
           const d = days.get(g.key);
           return (
@@ -239,7 +252,7 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
                     {longDay(g.rows[0]!.at)}
                   </button>
                   {d && !look.market && !text && (look.kind === 'all' || look.kind === 'trades') && Number(d.booked) ? (
-                    <span className={tone(d.booked)}>{cash(d.booked, true)}</span>
+                    <span className={tone(d.cents)}>{cash(d.cents, true)}</span>
                   ) : null}
                 </h3>
               )}
@@ -270,13 +283,15 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
           </button>
         ) : a && rows.length ? (
           <>
-            {look.span && rows.some((r) => r.line?.trade && byId.has(r.line.trade) && !starts(r.line)) ? (
+            {look.span &&
+            rows.some((r) => r.line && last.has(r.line.id) && !starts(r.line) && closesAll(r.line, byId.get(r.line.trade!)!)) ? (
               <p className="a-note">What a trade made counts everything it paid since its first day, also before this one.</p>
             ) : null}
             <Save ask={ask} />
           </>
         ) : null}
       </div>
+      {live ? <Rest of={live} {...(kept ? { seen: kept } : {})} /> : null}
     </Pane>
   );
 }

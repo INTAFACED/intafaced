@@ -36,32 +36,40 @@ const AGAIN_MS = 4000;
 const SOON_MS = 1200;
 /** An answer takes less than a second. After this long the person hears that it is the exchange, and that nothing is lost. */
 const SLOW_MS = 3000;
-/** What stands in the place of a review for as long as there is none. */
-export function useWaits(waits: boolean): string {
+/** What a person wants to know first while there is no answer: that nothing has happened. A stop says it by its name. */
+export const NOT_SENT = 'Nothing is sent yet.';
+/** Whether somebody waits longer than an answer usually takes. `turn`: asked anew, so the wait begins again. */
+export function useSlow(waits: boolean, turn = 0): boolean {
   const [slow, set] = useState(false);
   useEffect(() => {
     set(false);
     if (!waits) return;
     const t = setTimeout(() => set(true), SLOW_MS);
     return () => clearTimeout(t);
-  }, [waits]);
-  return slow
-    ? 'The exchange takes longer than usual. Your order stays here, and nothing is sent yet.'
-    : 'Reading the price and the rules…';
+  }, [waits, turn]);
+  return slow;
+}
+/** What stands in the place of a review for as long as there is none. */
+export function waitsWords(slow: boolean, none = NOT_SENT): string {
+  return slow ? `This takes longer than usual. ${none}` : 'Reading the price and the rules…';
 }
 /** The refusal of something that couldn't be read. It is asked again by itself, so nobody is told to do that. */
-export const triesAgain = (no: string): string =>
-  `${no.replace(/ ?(?:Please )?try again(?: in a (?:moment|minute))?\.$/i, '').trim()} Your order stays here. Trying again…`;
+export const triesAgain = (no: string, none = NOT_SENT): string =>
+  `${no
+    .replace(/ ?Nothing (?:left|was sent)\.(?= ?(?:Please )?try again|$)/i, '')
+    .replace(/ ?(?:Please )?try again(?: in a (?:moment|minute)| when the connection returns)?\.$/i, '')
+    .trim()} ${none} Trying again…`;
 /**
  * Asks for a review, and after a refusal once more, some seconds after that answer came. Counted from the question instead, an answer that took longer was thrown
  * away for the next one each time, and on a slow day the review never came back. `until`: how long the review that stands there now is good. A new one never
- * takes its place under a hand that holds it.
+ * takes its place under a hand that holds it. `away`: nobody said no, there was only no answer. `none`: what hasn't happened yet, in words.
  */
 export function askReview<R extends object>(
   ask: () => Promise<R | Refused>,
   wait: number,
-  heard: { got(r: R): void; not(words: string, next?: Refused['next']): void; again(): void },
+  heard: { got(r: R): void; not(words: string, next?: Refused['next'], away?: boolean): void; again(): void },
   until = 0,
+  none = NOT_SENT,
 ): () => void {
   let on = true,
     t: ReturnType<typeof setTimeout> | undefined,
@@ -75,7 +83,7 @@ export function askReview<R extends object>(
   };
   const not = (words: string, next?: Refused['next'], tries = false): void => {
     if (!on) return;
-    if (tries) heard.not(triesAgain(words), { words: 'Try again now', start: async () => heard.again() });
+    if (tries) heard.not(triesAgain(words, none), { words: 'Try again now', start: async () => heard.again() }, true);
     else heard.not(words, next && { ...next, start: () => give(words, next) });
     t = setTimeout(heard.again, tries ? SOON_MS : AGAIN_MS);
   };
@@ -83,7 +91,10 @@ export function askReview<R extends object>(
     if (!on) return;
     ask().then(
       (x) => {
-        if ('refused' in x) not(x.words, x.next, x.again);
+        // Said only once, so it stands until the person asks for another review.
+        if ('refused' in x && x.refused === 'next.arrived') {
+          if (on) heard.not(x.words, { words: 'Review again', start: async () => heard.again() });
+        } else if ('refused' in x) not(x.words, x.next, x.again);
         else if (on) drop = unheld(() => heard.got(x), until);
       },
       () => not('No answer. Try again.', undefined, true),

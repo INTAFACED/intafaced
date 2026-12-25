@@ -1,26 +1,61 @@
 /** Figures for the sheet. Exact ones come from `base/format.ts`; what is read off a line at another moment is rounded to whole dollars, so nobody takes it for a booked amount. */
-import type { Known } from '../../plug.ts';
+import { abs, cmp, div, mul, round } from '../../base/dec.ts';
+import { money } from '../../base/format.ts';
+import type { Dec, Known } from '../../plug.ts';
 export const held = <T>(k: Known<T> | undefined): T | null => (k && 'value' in k ? k.value : null);
 const group = (s: string): string => s.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-export function plain(n: number, places: number): string {
-  const [w = '0', d] = Math.abs(n).toFixed(places).split('.');
+/**
+ * The decimals a number is written with, without its sign: -0.415 is "0.415" and 1e-7 is "0.0000001". Past the 18 that
+ * `base/dec.ts` holds they are cut, not rounded, so that less than a half never becomes a half.
+ */
+export function fromNumber(n: number): Dec {
+  const [mantissa = '0', exponent = '0'] = String(Math.abs(n)).split('e');
+  const [w = '0', d = ''] = mantissa.split('.');
+  const at = w.length + Number(exponent);
+  const all = ('0'.repeat(Math.max(0, 1 - at)) + w + d).padEnd(at, '0');
+  const point = Math.max(1, at);
+  return `${all.slice(0, point)}.${all.slice(point, point + 18) || '0'}`;
+}
+/** `toFixed` on those decimals instead of the float behind them: a half goes up, as in `base/format.ts`. What is no number is never drawn as zero. */
+function fixed(n: number, places: number, to = (a: Dec): Dec => a): string {
+  if (!Number.isFinite(n)) return String(Math.abs(n));
+  const [w = '0', d = ''] = round(to(fromNumber(n)), places, 'half-up').split('.');
+  return w + (places ? `.${d.padEnd(places, '0')}` : '');
+}
+function apart(s: string): string {
+  const [w = '0', d] = s.split('.');
   return group(w) + (d ? `.${d}` : '');
 }
+export const plain = (n: number, places: number): string => apart(fixed(n, places));
 const isNil = (s: string): boolean => !/[1-9]/.test(s);
-export function dollars(n: number, places = 2, plus = false): string {
+export function dollars(n: number | Dec | null, places = 2, plus = false): string {
+  if (n === null) return 'Not known';
+  if (typeof n === 'string') return money(n, { places, plus }).replace(/^(−|\+)?/, '$1$$');
   const s = plain(n, places);
   return `${isNil(s) ? '' : n < 0 ? '−' : plus ? '+' : ''}$${s}`;
 }
 export function pct(n: number, places = 2, plus = true): string {
-  const s = plain(n * 100, places);
+  const s = apart(fixed(n, places, (a) => mul(a, '100', 'half-up')));
   return `${isNil(s) ? '' : n < 0 ? '−' : plus ? '+' : ''}${s}%`;
 }
 export function brief(n: number): string {
   const a = Math.abs(n),
-    [v, u] = a >= 1e12 ? [a / 1e12, 'T'] : a >= 1e9 ? [a / 1e9, 'B'] : a >= 1e6 ? [a / 1e6, 'M'] : a >= 1e3 ? [a / 1e3, 'K'] : [a, ''];
-  return `$${v >= 100 || !u ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)}${u}`;
+    [by, u] = a >= 1e12 ? [1e12, 'T'] : a >= 1e9 ? [1e9, 'B'] : a >= 1e6 ? [1e6, 'M'] : a >= 1e3 ? [1e3, 'K'] : [1, ''],
+    places = a >= 100 * by || !u ? 0 : a >= 10 * by ? 1 : 2;
+  return `$${fixed(a, places, (x) => div(x, String(by), 'floor'))}${u}`;
 }
 /** As many places as a price of this height needs. */
 export const placesOf = (p: number): number =>
   p >= 10_000 ? 0 : p >= 1000 ? 1 : p >= 100 ? 2 : p >= 10 ? 3 : p >= 1 ? 4 : p >= 0.1 ? 5 : p >= 0.01 ? 6 : 7;
-export const tone = (n: number | null): '' | 'up' | 'dn' => (n === null || Math.abs(n) < 1e-9 ? '' : n > 0 ? 'up' : 'dn');
+export const tone = (n: number | Dec | null): '' | 'up' | 'dn' =>
+  typeof n === 'string'
+    ? cmp(abs(n), '0.000000001') < 0
+      ? ''
+      : n.startsWith('-')
+        ? 'dn'
+        : 'up'
+    : n === null || Math.abs(n) < 1e-9
+      ? ''
+      : n > 0
+        ? 'up'
+        : 'dn';

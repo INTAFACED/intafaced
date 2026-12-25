@@ -330,6 +330,7 @@ pub struct DoorConfig {
     pub now_ms: fn() -> i64,
     pub log: Logger,
     pub reconcile_statement_timeout_ms: i64,
+    pub reconciliation_evaluation_settle_seconds: i64,
     pub posting: crate::posting::Posting,
     pub reconciliation_sources: Arc<dyn crate::controls::sources::Sources>,
 }
@@ -594,6 +595,7 @@ impl LedgerDoor {
                     input,
                     body,
                     self.cfg.clock_skew_bound_ms,
+                    self.cfg.reconciliation_evaluation_settle_seconds,
                     self.cfg.now_ms,
                 );
                 answer(reply.map_or_else(|e| errors::http_error(&e), |j| (200, j)))

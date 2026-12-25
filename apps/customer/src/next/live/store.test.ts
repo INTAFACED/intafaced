@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { derive, lingering, live, perKeyLately, toldOnce, type Store } from './store';
+import type { Known } from '../plug';
+import { derive, lazyLive, lingering, live, perKeyLately, toldOnce, type Store } from './store';
 
 /** A store the test changes by hand. It tells the ones that watch it in the order in which they came. */
 function source<T>(first: T): Store<T> & { set(next: T): void } {
@@ -125,6 +126,63 @@ describe('questions somebody types', () => {
     made.length = 0;
     ask('btc');
     expect(made).toEqual(['btc']);
+  });
+});
+
+describe('an answer whose code comes later', () => {
+  const said = (value: number): Known<number> => ({ is: 'known', value, at: 0 });
+
+  // Catches: a start that fetches it all the same, a screen that goes on loading, and one that is told after it left.
+  it('is fetched once somebody watches, once for all of them, and told until they leave', async () => {
+    const real = source(said(1));
+    const [stops, watch] = [vi.fn(), real.watch];
+    real.watch = (tell) => {
+      const stop = watch(tell);
+      return () => {
+        stops();
+        stop();
+      };
+    };
+    const load = vi.fn(async () => real);
+    const one = lazyLive(load);
+    expect(one.read()).toEqual({ is: 'loading' });
+    expect(load).not.toHaveBeenCalled();
+
+    const [tell, gone] = [vi.fn(), vi.fn()];
+    const leave = one.watch(tell);
+    one.watch(gone)();
+    expect([load.mock.calls.length, one.read().is]).toEqual([1, 'loading']);
+    await vi.waitFor(() => expect(tell).toHaveBeenCalledTimes(1));
+    expect(one.read()).toBe(real.read());
+
+    real.set(said(2));
+    expect([tell.mock.calls.length, one.read()]).toEqual([2, said(2)]);
+    leave();
+    leave();
+    real.set(said(3));
+    expect([tell.mock.calls.length, gone.mock.calls.length, stops.mock.calls.length]).toEqual([2, 0, 1]);
+
+    // whoever comes back has it at once
+    const again = screen(one);
+    real.set(said(4));
+    expect([again.shows, again.told, load.mock.calls.length]).toEqual([said(4), 1, 1]);
+  });
+
+  // Catches: a file that didn't come, and a page that says "loading" for ever or can never get it again.
+  it('says so when its code did not come, and the next one who watches gets it', async () => {
+    const logged = vi.fn();
+    vi.stubGlobal('reportError', logged);
+    const load = vi.fn(async (): Promise<Store<Known<number>>> => source(said(1)));
+    load.mockRejectedValueOnce(new Error('no line'));
+    const one = lazyLive(load);
+    const first = screen(one);
+    await vi.waitFor(() => expect(first.shows.is).toBe('unknown'));
+    expect([first.told, load.mock.calls.length, logged.mock.calls.length]).toEqual([1, 1, 1]);
+
+    const second = screen(one);
+    await vi.waitFor(() => expect(second.shows).toEqual(said(1)));
+    expect([first.shows, load.mock.calls.length]).toEqual([said(1), 2]);
+    vi.unstubAllGlobals();
   });
 });
 

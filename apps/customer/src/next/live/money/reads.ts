@@ -19,7 +19,8 @@ import {
   networkLabel,
   type VenueDepositRoute,
 } from '../../../features/protocol/plain';
-import type { ApiResult } from '../../../shared/api';
+import type { ApiClient, ApiResult } from '../../../shared/api';
+import { ANY_COINS } from '../../base/total';
 import type { Coin, Network, Spending } from './have';
 import { answered, api, madeWallet, owner, read, userId, venueSays, walletNow } from '../services';
 import { has, LOADING, perKey, type Answer, type Get } from '../store';
@@ -97,16 +98,26 @@ function nodeOf(get: Get, address: string, chainId: number): { via: string; node
 type Seen = Extract<WalletRead, { ok: true }> & {
   /** The amount of a coin in here is the last one that could be read. */
   kept?: true;
+  /** When all of it was read last. */
+  keptAt?: number;
 };
 /** A coin that was read before and doesn't answer now keeps its last amount, the way a network that doesn't answer keeps all of them. */
 export function withLast(now: Seen, last: Seen | null, tokens: readonly Pick<WalletToken, 'symbol'>[]): Seen {
-  // two coins of one name can't be told apart in `unread`
-  const before = now.unread.filter((one) => last && !last.unread.includes(one) && tokens.filter((all) => all.symbol === one).length === 1);
-  if (!last || before.length === 0) return now;
+  if (!last) return now;
+  // by its address; without one, two coins of one name can't be told apart
+  const before = now.unread.map((symbol, i) => {
+    const token = now.missed?.[i];
+    if (token === undefined) return !last.unread.includes(symbol) && tokens.filter((all) => all.symbol === symbol).length === 1;
+    return !(last.missed ? last.missed.includes(token) : last.unread.includes(symbol));
+  });
+  if (!before.includes(true)) return now;
+  const isIt = (row: Seen['rows'][number]) =>
+    now.unread.some((symbol, i) => before[i] && row.symbol === symbol && (now.missed?.[i] === undefined || now.missed[i] === row.token));
   return {
     ...now,
-    rows: [...now.rows, ...last.rows.filter((one) => before.includes(one.symbol))],
-    unread: now.unread.filter((one) => !before.includes(one)),
+    rows: [...now.rows, ...last.rows.filter(isIt)],
+    unread: now.unread.filter((_, i) => !before[i]),
+    ...(now.missed ? { missed: now.missed.filter((_, i) => !before[i]) } : {}),
     kept: true,
   };
 }
@@ -118,6 +129,7 @@ function balancesOn(user: string, address: string, chainId: number, via: string,
   const known = kept.get(key);
   if (known) return known;
   let last: Seen | null = null;
+  let whole = 0;
   const made = read<{ value: Seen; asOf: string }>(
     key,
     async () => {
@@ -125,7 +137,9 @@ function balancesOn(user: string, address: string, chainId: number, via: string,
       const by = nodeOf((one) => one.read(), address, chainId);
       const now = by === null || by === 'loading' ? { ok: false as const } : await readWallet(by.node, chainId, address, tokens);
       if (now.ok) {
-        last = withLast(now, last, tokens);
+        const next = withLast(now, last, tokens);
+        if (!next.kept) whole = Date.now();
+        last = next.kept ? { ...next, keptAt: whole } : next;
         return { ok: true, data: { value: last, asOf: now.asOf } };
       }
       return { ok: false, reason: 'unreachable', message: 'The network didn’t answer.' };
@@ -203,9 +217,12 @@ export function wallet(get: Get): Network[] {
     });
     if (!has(state) || sure === null) return none(state as Network['coins']);
     const coins = state.value.rows.map(({ symbol, token, amount }): Coin => ({ asset: symbol, amount, sure: sure(token) }));
-    const unlisted = listed !== null && !has(listed) ? ['Some coins'] : [];
+    const unlisted = listed !== null && !has(listed) ? [ANY_COINS] : [];
     const late = state.late || state.value.kept === true;
-    return { ...none({ value: coins, at: state.at, ...(late ? { late } : {}) }), unread: [...state.value.unread, ...unlisted] };
+    return {
+      ...none({ value: coins, at: state.value.keptAt ?? state.at, ...(late ? { late } : {}) }),
+      unread: [...state.value.unread, ...unlisted],
+    };
   });
 }
 
@@ -245,12 +262,27 @@ export function partnerMemory(user: string, box: Kept = localStorage) {
 }
 const memoryOf = perKey((user) => partnerMemory(user));
 
+/** Verification can finish without a new session. Remember a refusal across room changes for at most a minute. */
+const FORBIDDEN_MS = 60_000;
+type Refusal = Extract<ApiResult<BankSpace[]>, { ok: false }>;
+let refused: { user: string; client: ApiClient; answer: Refusal; until: number } | null = null;
+
+async function listSpaces(client: ApiClient, user: string | null, signal: AbortSignal) {
+  if (refused && refused.user === user && refused.client === client && Date.now() < refused.until) return refused.answer;
+  refused = null;
+  const answer = await client.call(BANK_SPACES_LIST, { limit: 200 }, { signal });
+  if (!signal.aborted && user !== null && !answer.ok && answer.status === 403) {
+    refused = { user, client, answer, until: Date.now() + FORBIDDEN_MS };
+  }
+  return answer;
+}
+
 /** The accounts at the payment partner. Null: this person can't have one before they are verified. */
 const spaces = mine<BankSpace[] | null>(
   'money-spaces',
   async (signal) => {
     const user = userId.read();
-    const said = await api.read().call(BANK_SPACES_LIST, { limit: 200 }, { signal });
+    const said = await listSpaces(api.read(), user, signal);
     const now = user === null ? said : memoryOf(user)(said);
     if (now.ok) return now;
     const failed = partnerReadOf(null, now);

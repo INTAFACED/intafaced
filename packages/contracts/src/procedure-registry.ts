@@ -190,6 +190,7 @@ import * as m_trade_desk_snapshot from './trade-desk-snapshot.js';
 import * as m_trade_entry_exits_procedures from './trade-entry-exits-procedures.js';
 import * as m_trade_headlines_procedures from './trade-headlines-procedures.js';
 import * as m_trade_journal_procedures from './trade-journal-procedures.js';
+import * as m_trade_kept_months_procedures from './trade-kept-months-procedures.js';
 import * as m_trade_limit_procedures from './trade-limit-procedures.js';
 import * as m_trade_market_days_procedures from './trade-market-days-procedures.js';
 import * as m_trade_otc_procedures from './trade-otc-procedures.js';
@@ -1679,6 +1680,11 @@ const part_trade_journal_procedures: readonly ProcedureRecord[] = [
   m_trade_journal_procedures.TRADE_JOURNAL_REPLAY,
 ];
 
+const part_trade_kept_months_procedures: readonly ProcedureRecord[] = [
+  m_trade_kept_months_procedures.KEPT_MONTHS_LIST,
+  m_trade_kept_months_procedures.KEPT_MONTHS_KEEP,
+];
+
 const part_trade_limit_procedures: readonly ProcedureRecord[] = [
   m_trade_limit_procedures.TRADE_LIMIT_GET,
   m_trade_limit_procedures.TRADE_LIMIT_SET,
@@ -1959,6 +1965,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_entry_exits_procedures,
   ...part_trade_headlines_procedures,
   ...part_trade_journal_procedures,
+  ...part_trade_kept_months_procedures,
   ...part_trade_limit_procedures,
   ...part_trade_market_days_procedures,
   ...part_trade_otc_procedures,

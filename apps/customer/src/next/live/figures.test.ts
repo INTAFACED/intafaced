@@ -303,8 +303,86 @@ describe('what a finished trade earned', () => {
     const zeroHype = tradeEventOf([{ ...fill('12:30', 'sell', '1', '10'), venueFee: '0', builderFee: '0', feeAsset: 'HYPE' }] as never);
     expect(zeroHype.effect).toBe('10');
   });
+  // Catches: a buy that only opens saying "Unknown" on the desk, so that its line and the sale's don't come to the trade (seen on the beta).
+  it('counts the fee of a fill that opens, so that the lines of a round trip come to its result', () => {
+    const buy = { ...fill('12:30', 'buy', '0.0004', '0'), realisedPnl: null, venueFee: '0.01005', builderFee: '0', feeAsset: 'USDC' };
+    const sale = { ...fill('12:31', 'sell', '0.0004', '0.038'), venueFee: '0.010068', builderFee: '0', feeAsset: 'USDC' };
+    const [opened, closed] = [tradeEventOf([buy] as never), tradeEventOf([sale] as never)];
+    expect(opened).toMatchObject({ amount: null, effect: '-0.01005' });
+    expect(closed).toMatchObject({ amount: '0.038', effect: '0.027932' });
+    // one order that closed and turned: what it closed, less both fees
+    expect(tradeEventOf([sale, buy] as never)).toMatchObject({ amount: null, effect: '0.017882' });
+    // a result nobody can read, a fee in another coin and a coin bought for dollars stay unknown
+    for (const other of [{ realisedPnl: 'x' }, { feeAsset: 'HYPE' }, { symbol: 'HYPE-USDC' }])
+      expect(tradeEventOf([{ ...buy, ...other }] as never)).not.toHaveProperty('effect');
+  });
   it('keeps the minus of a loss under one dollar', () => {
     expect([cents('-0.5'), cents('-0.001'), cents('0.009'), cents('-1234.561')]).toEqual(['-0.50', '-0.01', '0.00', '-1,234.57']);
+  });
+  // Catches: Hyperliquid daily-aggregated funding rows (00:00 UTC, samples >= 2) dropped on opening day or misattributed when multiple trades share a UTC day.
+  it('attributes unambiguous daily-aggregated funding (opening/middle/closing days) and refuses ambiguous same-day rows', () => {
+    const dayFill = (iso: string, side: 'buy' | 'sell', positionBefore: string, realisedPnl: string) => ({
+      fillId: iso,
+      symbol: 'BTC-PERP',
+      side,
+      amount: '1',
+      price: '100',
+      positionBefore,
+      realisedPnl,
+      venueFee: '0',
+      builderFee: '0',
+      filledAt: iso,
+    });
+    const daily = (dayIso: string, amount: string, samples?: number, side: 'long' | 'short' = 'long') => ({
+      symbol: 'BTC-PERP',
+      side,
+      amount,
+      periodAt: dayIso,
+      ...(samples === undefined ? {} : { samples }),
+    });
+    // 1) Opening day (16:29 UTC -> 7 marks), middle day (24 marks), closing day (16:10 UTC -> 17 marks)
+    const single = tradesOf(
+      [dayFill('2026-11-10T16:29:00.000Z', 'buy', '0', '0'), dayFill('2026-11-12T16:10:00.000Z', 'sell', '1', '20')] as never,
+      [
+        daily('2026-11-10T00:00:00.000Z', '-1.4', 7),
+        daily('2026-11-11T00:00:00.000Z', '-4.8', 24),
+        daily('2026-11-12T00:00:00.000Z', '-3.4', 17),
+      ] as never,
+    );
+    expect(single[0]?.result).toBe('10.4');
+    // 2) Two trades on the SAME UTC day (same market/side, combined samples: 20) -> NOT misattributed to either trade
+    const twoSameDay = tradesOf(
+      [
+        dayFill('2026-11-10T00:30:00.000Z', 'buy', '0', '0'),
+        dayFill('2026-11-10T10:30:00.000Z', 'sell', '1', '5'),
+        dayFill('2026-11-10T12:30:00.000Z', 'buy', '0', '0'),
+        dayFill('2026-11-10T22:30:00.000Z', 'sell', '1', '6'),
+      ] as never,
+      [daily('2026-11-10T00:00:00.000Z', '-4', 20)] as never,
+    );
+    expect(twoSameDay.map((t) => t.result)).toEqual(['6', '5']);
+    // 3) Mixed closing day: Trade 1 closed 16:10 UTC (17 marks), Trade 2 opened 17:30 UTC (still running, 6 marks), samples: 23 -> Day 2 row NOT misattributed
+    const mixedClose = tradesOf(
+      [
+        dayFill('2026-11-10T16:29:00.000Z', 'buy', '0', '0'),
+        dayFill('2026-11-11T16:10:00.000Z', 'sell', '1', '10'),
+        dayFill('2026-11-11T17:30:00.000Z', 'buy', '0', '0'),
+      ] as never,
+      [daily('2026-11-10T00:00:00.000Z', '-1.4', 7), daily('2026-11-11T00:00:00.000Z', '-4.6', 23)] as never,
+    );
+    expect(mixedClose).toHaveLength(1);
+    expect(mixedClose[0]?.result).toBe('8.6');
+    // 4) Hourly rows (no samples or samples: 1) keep exact periodAt > openedAt && periodAt <= closedAt rule
+    const hourlyOnly = tradesOf(
+      [dayFill('2026-11-10T16:29:00.000Z', 'buy', '0', '0'), dayFill('2026-11-10T19:10:00.000Z', 'sell', '1', '10')] as never,
+      [
+        daily('2026-11-10T00:00:00.000Z', '-9'),
+        daily('2026-11-10T00:00:00.000Z', '-8', 1),
+        daily('2026-11-10T17:00:00.000Z', '-0.5'),
+        daily('2026-11-10T18:00:00.000Z', '-0.3', 1),
+      ] as never,
+    );
+    expect(hourlyOnly[0]?.result).toBe('9.2');
   });
 });
 

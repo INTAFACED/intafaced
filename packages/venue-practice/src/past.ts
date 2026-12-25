@@ -294,8 +294,9 @@ export class AccountPasts {
       this.reads.moves(address, at.getTime() - MOVES_DAYS * DAY_MS, turn),
       this.lastDays({ address, at, positions }, turn),
     ]);
-    // As far back as the trades: what one of them came to is wrong without the funding it paid.
-    const since = fills.fromMs ?? fills.lines[0]?.atMs ?? at.getTime() - FUNDING_DAYS * DAY_MS;
+    // As far back as the trades, rounded down to 00:00 UTC so older daily-aggregated opening-day funding rows are fetched.
+    const rawSince = fills.fromMs ?? fills.lines[0]?.atMs ?? at.getTime() - FUNDING_DAYS * DAY_MS;
+    const since = Math.floor(rawSince / DAY_MS) * DAY_MS;
     took?.('past', {
       behindMs: began - at.getTime(),
       tookMs: now() - began,
@@ -327,7 +328,7 @@ export class AccountPasts {
 
   private async readOlder({ no, address, positions, from, to }: Older): Promise<void> {
     const { asked, hours } = this.paces.get(no) ?? { asked: 0, hours: hoursIn(positions) };
-    const [untilMs, last] = [from.getTime() - 1, to.getTime()];
+    const [untilMs, last] = [from.getTime() - 1, Math.floor(to.getTime() / DAY_MS) * DAY_MS];
     const fromMs = Math.max(last, from.getTime() - hours * HOUR_MS);
     const lines = await this.reads.funding(address, { fromMs, untilMs }, 'past');
     const all = asked + 1 + Math.floor((lines?.length ?? 0) / 500);
@@ -397,6 +398,7 @@ const paidOf = (lines: readonly RealFunding[]): UserVenueFundingPayment[] =>
     amount: one.amount,
     asset: ASSET,
     periodAt: new Date(one.atMs),
+    ...(one.samples !== undefined && one.samples > 1 ? { samples: one.samples } : {}),
   }));
 
 export function pastOf(

@@ -14,12 +14,12 @@ import { liveDeps } from './beta-testnet.mjs';
 import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
 import { downIssuePath, downPass } from './beta-down.mjs';
 import { ghDeps } from './beta-reports.mjs';
-import { RETENTION_MS, pruneExpired } from './beta-rewind-store.mjs';
+import { RETENTION_MS, pruneExpired, rewindOptedIn } from './beta-rewind-store.mjs';
 import { isMainRun } from '../ci/journey-verdict.mjs';
 import { building } from '../ci/phase.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 import { HL_TESTNET_BALANCE_NODE, HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
-import { processRecordMatches, readProcessIdentity } from '../scripts/local-test-state.mjs';
+import { processRecordMatches, readKernelStart, readProcessIdentity } from '../scripts/local-test-state.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
@@ -62,6 +62,7 @@ export function betaPaths(home = os.homedir()) {
     wanted: path.join(root, 'wanted.json'),
     pause: path.join(root, 'pause'),
     backTo: path.join(root, 'back-to.json'),
+    hold: path.join(root, 'hold.json'),
     ownerWalk: path.join(root, 'owner-walk'),
     userVenue: path.join(root, 'user-venue'),
   };
@@ -448,6 +449,53 @@ export function viewerRows(rows, token) {
   });
 }
 
+// Notify writes JSON separately from identity mail. Only the generated actions belong here,
+// never a notice's body, an arbitrary destination, or anything the sign-in code reader can see.
+function letterLinks({ purpose, text }) {
+  if (purpose === 'guest-verify') {
+    const address = text.split('\n').find((line) => line.includes('/support/guest/verify#token='));
+    if (!address) return [];
+    const link = new URL(address);
+    if (
+      link.username ||
+      link.password ||
+      ![PUBLIC_ORIGIN, new URL(BETA_LINK).origin, new URL(BETA_LINK.replace('localhost', '127.0.0.1')).origin].includes(link.origin)
+    )
+      return [];
+    if (link.pathname !== '/support/guest/verify' || link.search || !/^#token=[\w-]{16,64}\.[\w-]{32,128}$/.test(link.hash)) return [];
+    return [['Confirm Support request', link.pathname + link.hash]];
+  }
+  if (purpose !== 'status') return [];
+  const footer =
+    /\nChoose what you get: (\/status\/manage\?token=[\w.-]+)\nStop these updates: (\/status\/unsubscribe\?token=[\w.-]+)$/.exec(text);
+  if (footer)
+    return [
+      ['Manage status updates', footer[1]],
+      ['Stop status updates', footer[2]],
+    ];
+  const confirm =
+    /^Open this link to start getting status updates: (\/status\/confirm\?token=[\w.-]+)\nNothing is sent to you until you do\./.exec(text);
+  return confirm ? [['Confirm status updates', confirm[1]]] : [];
+}
+
+function statusMailboxRows(text, viewer, now = Date.now()) {
+  const rows = [];
+  for (const line of text.split('\n')) {
+    if (!line.startsWith('LOCAL-TEST ')) continue;
+    try {
+      const mail = JSON.parse(line.slice('LOCAL-TEST '.length));
+      if (typeof mail?.to !== 'string' || !/^[^@\s]+@local-test\.invalid$/i.test(mail.to) || typeof mail.text !== 'string') continue;
+      const at = typeof mail.at === 'string' ? Date.parse(mail.at) : NaN;
+      if (!Number.isFinite(at) || at > now || now - at > 86400_000) continue;
+      const links = letterLinks(mail);
+      if (links.length) rows.push({ email: mail.to, at: mail.at, links });
+    } catch {
+      // A partial line or a malformed link must not hide the rest of the mailbox.
+    }
+  }
+  return (viewer === undefined ? rows : viewerRows(rows, viewer)).reverse().slice(0, 60);
+}
+
 const TOUR_CODE_PURPOSES = Object.freeze(['signup-code', 'login-code', 'new-device-code']);
 
 function tourCode(text, viewer, purposes, now = Date.now()) {
@@ -489,7 +537,13 @@ function signUpLead(viewer, link) {
 <script>document.getElementById('copy-address').onclick=function(){navigator.clipboard.writeText(${JSON.stringify(address)}).then(()=>{this.textContent='Copied'})}</script>`;
 }
 
-export function mailboxPage(rows, { link = BETA_LINK, status = null, viewer = null } = {}) {
+export function mailboxPage(rows, { link = BETA_LINK, status = null, viewer = null, letters = [] } = {}) {
+  const actions = letters
+    .map(({ email, at, links }) => {
+      const buttons = links.map(([name, path]) => `<a href="${esc(new URL(path, link))}">${esc(name)}</a>`).join('<br>');
+      return `<tr><td>${buttons}</td><td>${esc(email)}</td><td>${esc(at)}</td></tr>`;
+    })
+    .join('');
   const body = rows.length
     ? rows
         .map(
@@ -497,7 +551,9 @@ export function mailboxPage(rows, { link = BETA_LINK, status = null, viewer = nu
             `<tr><td>${esc(r.purpose)}</td><td>${esc(r.email)}</td><td class="code">${r.code ? esc(r.code) : r.link ? `<a href="${esc(new URL(r.link.replace(/^\//, ''), link))}">open the link</a>` : ''}</td><td>${esc(r.expires)}</td></tr>`,
         )
         .join('\n')
-    : '<tr><td colspan="4">No mail yet. Sign up in the app, then reload this page.</td></tr>';
+    : letters.length
+      ? ''
+      : '<tr><td colspan="4">No mail yet. Sign up in the app, then reload this page.</td></tr>';
   const state = status
     ? `<p>Beta: ${esc(status.state)}${status.sha ? ` on main ${esc(status.sha.slice(0, 9))}` : ''}${status.mainAt && status.sha && status.mainAt !== status.sha ? ` (main is at ${esc(status.mainAt.slice(0, 9))}${status.why ? '' : '; the beta moves to it in its next round'})` : ''}${status.why ? `: ${esc(status.why)}` : ''}${status.reason ? `: ${esc(status.reason)}` : ''}</p>`
     : '';
@@ -510,9 +566,8 @@ td,th{border-bottom:1px solid #333;padding:.4rem;text-align:start;word-break:bre
 ${viewer ? signUpLead(viewer, link) : ''}<h1>Codes and links the beta app sent</h1>${state}
 ${viewer ? `<p>You see only mail to TEST addresses that start with <b>${esc(viewer)}</b>: that one, or it, a dot and anything, at local-test.invalid. Mail to any other address, your own email included, never arrives here.</p>` : ''}
 <p><a href="${esc(link)}">Open the beta app</a>. This page reloads every 10 seconds.</p>
-<table><thead><tr><th>What</th><th>To</th><th>Code</th><th>Expires</th></tr></thead><tbody>
-${body}
-</tbody></table></body></html>`;
+${actions ? `<table><thead><tr><th>Support and status</th><th>To</th><th>Sent</th></tr></thead><tbody>${actions}</tbody></table>` : ''}
+${body ? `<table><thead><tr><th>What</th><th>To</th><th>Code</th><th>Expires</th></tr></thead><tbody>${body}</tbody></table>` : ''}</body></html>`;
 }
 
 export function serveMailbox(paths, port = MAILBOX_PORT, { walletProvider = BETA_WALLET_PROVIDER, onViewer = null } = {}) {
@@ -563,9 +618,14 @@ export function serveMailbox(paths, port = MAILBOX_PORT, { walletProvider = BETA
       });
       return void res.end(body);
     }
+    let letters = [];
+    try {
+      letters = statusMailboxRows(fs.readFileSync(path.join(paths.state, 'status-mail-outbox.log'), 'utf8'), viewer);
+    } catch {}
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY' });
     res.end(
       mailboxPage(mailboxRows(text, { viewer: viewer === undefined ? undefined : String(viewer) }), {
+        letters,
         status: readJson(paths.status),
         viewer: viewer ?? null,
       }),
@@ -813,6 +873,35 @@ export function askMove(paths, { sha = null } = {}, now = new Date()) {
 export function askBack(paths, { sha, bad }, now = new Date()) {
   fs.mkdirSync(paths.root, { recursive: true, mode: 0o700 });
   fs.writeFileSync(paths.backTo, `${JSON.stringify({ sha, bad, at: now.toISOString() })}\n`);
+}
+
+/**
+ * One version of main that the beta stays on while main goes on (`hold`), named in one file, until that file is gone. A file that
+ * can't be read holds what serves: it never lets a newer version in.
+ */
+export function readHold(paths) {
+  let raw;
+  try {
+    raw = fs.readFileSync(paths.hold, 'utf8');
+  } catch (e) {
+    return e.code === 'ENOENT' ? null : { sha: null, at: null };
+  }
+  try {
+    const { sha, at = null } = JSON.parse(raw);
+    return { sha: /^[0-9a-f]{40}$/.test(sha) ? sha : null, at };
+  } catch {
+    return { sha: null, at: null };
+  }
+}
+
+/** Asks for a hold, or ends it (`sha` null). The supervisor looks at it within 15 seconds. */
+export function askHold(paths, { sha }, now = new Date()) {
+  fs.mkdirSync(paths.root, { recursive: true, mode: 0o700 });
+  if (sha) {
+    fs.writeFileSync(`${paths.hold}.new`, `${JSON.stringify({ sha, at: now.toISOString() })}\n`);
+    fs.renameSync(`${paths.hold}.new`, paths.hold);
+  } else fs.rmSync(paths.hold, { force: true });
+  askMove(paths, {}, now);
 }
 
 function holdFor({ held = null, ask = null, asked = false, main, served }) {
@@ -1096,28 +1185,43 @@ export async function round(paths = betaPaths(), io = {}) {
   const served = readJson(paths.served, {}) ?? {};
   let restartedAt = served.restartedAt ?? null;
   let good = served.good ?? (prev.state === 'up' ? prev.sha : null) ?? null;
-  let refused = served.refused?.sha === newest || !proven.sha ? (served.refused ?? null) : null;
+  const pinned = readHold(paths);
+  // Of a held version that didn't come up only a new `hold` makes another try, not every step of main.
+  const stillRefused = pinned
+    ? served.refused?.sha === pinned.sha && !(Date.parse(pinned.at) > Date.parse(served.refused.at))
+    : served.refused?.sha === newest || !proven.sha;
+  let refused = stillRefused ? (served.refused ?? null) : null;
   const resumed = served.handover === head;
   let handover = null;
   const asked = fs.existsSync(paths.moveNow);
   const backAsk = readJson(paths.backTo, null);
-  const hold = proven.sha
-    ? holdFor({ held: served.held ?? null, ask: backAsk, asked, main: newest, served: prev.sha ?? head })
-    : { held: served.held ?? null, line: null };
+  if (pinned && backAsk) log(paths, `hold: \`back\` to ${String(backAsk.sha).slice(0, 9)} is not taken while the beta is held`);
+  const hold = pinned
+    ? { held: { sha: pinned.sha ?? head, at: pinned.at, pinned: true }, line: null }
+    : proven.sha
+      ? holdFor({ held: served.held ?? null, ask: backAsk, asked, main: newest, served: prev.sha ?? head })
+      : { held: served.held ?? null, line: null };
   if (hold.line) log(paths, hold.line);
   let held = hold.held;
   const askedTo = held?.sha ?? null;
   const askGate = askedTo && askedTo !== head ? await gateWith(askedTo) : null;
-  const stayWhy = askGate && !askGate.ok ? `back to ${askedTo.slice(0, 9)} is refused: ${askGate.why}` : null;
+  const stayWhy =
+    askGate && !askGate.ok
+      ? `${pinned ? 'the hold on' : 'back to'} ${askedTo.slice(0, 9)} is refused: ${askGate.why}${pinned ? `; the beta stays on ${head.slice(0, 9)}, and no newer version comes while the hold stands` : ''}`
+      : null;
   if (stayWhy) {
     log(paths, stayWhy);
     held = null;
   }
   const target = stayWhy ? head : held ? held.sha : judged;
-  const heldWhy = held
-    ? `held on ${held.sha.slice(0, 9)} (beta-host.mjs back)${held.bad ? `: ${held.bad.slice(0, 9)} broke testers` : ''}; main waits until it moves past ${held.mainAt.slice(0, 9)} (beta-host.mjs move ends the hold now)`
-    : null;
-  const step = decide({ screening, head, target, refused: held ? null : refused?.sha });
+  const heldWhy = held?.pinned
+    ? `held on ${held.sha.slice(0, 9)} since ${held.at ?? 'an unreadable note'} (beta-host.mjs hold); no newer version comes until beta-host.mjs hold --end`
+    : held
+      ? `held on ${held.sha.slice(0, 9)} (beta-host.mjs back)${held.bad ? `: ${held.bad.slice(0, 9)} broke testers` : ''}; main waits until it moves past ${held.mainAt.slice(0, 9)} (beta-host.mjs move ends the hold now)`
+      : null;
+  // Testers were hurt by the version that serves (`back`). A `hold` says nothing against it.
+  const hurt = Boolean(held) && !held.pinned;
+  const step = decide({ screening, head, target, refused: hurt ? null : refused?.sha });
   log(paths, `round: ${step} (checkout ${head.slice(0, 9)}, main ${target.slice(0, 9)})`);
   if (step === 'blocked')
     return finish(paths, {
@@ -1126,11 +1230,14 @@ export async function round(paths = betaPaths(), io = {}) {
       sha: head,
     });
   if (asked) fs.rmSync(paths.moveNow, { force: true });
-  if (backAsk && proven.sha) fs.rmSync(paths.backTo, { force: true });
+  if (backAsk && (proven.sha || pinned)) fs.rmSync(paths.backTo, { force: true });
+  if (held?.pinned) log(paths, `hold: ${heldWhy}`);
   let why = stayWhy
     ? stayWhy
     : held
-      ? heldWhy
+      ? held.pinned && refused
+        ? `${heldWhy}; that one is refused (${refused.reason}), so the beta stays on ${head.slice(0, 9)}`
+        : heldWhy
       : step === 'update'
         ? `moved to main ${target.slice(0, 9)}, ${proven.why}`
         : head === target
@@ -1139,7 +1246,7 @@ export async function round(paths = betaPaths(), io = {}) {
   const record = () =>
     fs.writeFileSync(
       paths.served,
-      `${JSON.stringify({ good, refused, ...(restartedAt ? { restartedAt } : {}), ...(held ? { held } : {}), ...(handover ? { handover } : {}) }, null, 2)}\n`,
+      `${JSON.stringify({ good, refused, ...(restartedAt ? { restartedAt } : {}), ...(hurt ? { held } : {}), ...(handover ? { handover } : {}) }, null, 2)}\n`,
     );
   let underway = null;
   const end = async (ended) => {
@@ -1152,7 +1259,7 @@ export async function round(paths = betaPaths(), io = {}) {
     if (status.state === 'up') {
       good = status.sha;
       try {
-        archiveServedBuild(paths, status.sha, { now: now() });
+        if (rewindOptedIn()) archiveServedBuild(paths, status.sha, { now: now() });
       } catch (err) {
         log(paths, `rewind archive: ${err.message}`);
       }
@@ -1186,8 +1293,8 @@ export async function round(paths = betaPaths(), io = {}) {
   const moves = step === 'update' || resumed || (prev.state === 'up' && (prev.sha !== head || halfBuilt));
   // While the next version is installed and built, the one that serves goes on serving, and the switch holds what people ask
   // for a few seconds. The beta closes only when that switch fails.
-  // It closes at once when testers were hurt by the version it leaves (held), or when its TEST chain was just replaced.
-  const mayServe = prev.state === 'up' && (moves ? !held && !chain.fresh : !whole);
+  // It closes at once when testers were hurt by the version it leaves (`back`), or when its TEST chain was just replaced.
+  const mayServe = prev.state === 'up' && (moves ? !hurt && !chain.fresh : !whole);
   // The version that served until now had no prices either, so the venue is out and not the version that comes next.
   let venueOut = false;
   const stillServes = async () => {
@@ -1220,7 +1327,7 @@ export async function round(paths = betaPaths(), io = {}) {
     writeStatus(paths, underway, provider);
   };
   const next = step === 'update' ? target : head;
-  let moving = !moves ? 'starting what is down' : held ? `going back to ${next.slice(0, 9)}` : `moving to main ${next.slice(0, 9)}`;
+  let moving = !moves ? 'starting what is down' : hurt ? `going back to ${next.slice(0, 9)}` : `moving to main ${next.slice(0, 9)}`;
   let switched = false;
   const serving = () => beside && !underway && !switched;
   const goingLive = (sha) => {
@@ -1377,14 +1484,14 @@ export async function round(paths = betaPaths(), io = {}) {
   // An update that was cut off left a version here that never proved itself: it gets the same way back.
   if (head !== good) {
     const updatedAt = new Date(now()).toISOString();
-    const known = !held && good && refused?.sha === head;
+    const known = !hurt && good && refused?.sha === head;
     const tried = known ? { state: 'down', reason: refused.reason } : await bring(head, { move: false, updatedAt });
     return end(await goBack(tried, updatedAt));
   }
   return end(await bring(head, { move: false, updatedAt: prev.updatedAt }));
 
   async function goBack(failed, updatedAt) {
-    if (failed.state === 'up' || held || !good || good === next) return failed;
+    if (failed.state === 'up' || hurt || !good || good === next) return failed;
     const findings = (failed.check ?? []).filter((l) => l.startsWith('FAIL'));
     refused = { sha: next, reason: failed.reason, at: new Date(now()).toISOString(), ...(findings.length ? { findings } : {}) };
     record();
@@ -1681,10 +1788,136 @@ export function provenLook(ask = ghConditional, at = () => ({ served: null, fits
 
 const askWaiting = (paths) => fs.existsSync(paths.moveNow) || fs.existsSync(paths.backTo);
 
+/** A service that died is noticed within this time, not at the next round: at 18:19 on 25 December nobody could trade for 2 minutes 40. */
+export const DIED_POLL_MS = 2_000;
+
+const stillRuns = (rec) => {
+  const now = readKernelStart(rec.pid);
+  return now !== null && (typeof rec.kernelStart !== 'string' || now === rec.kernelStart);
+};
+
+/**
+ * The processes of the stack that ran at an earlier look and are gone, each told once. `seen` is what the looks remember: a name and its
+ * pid. The records also name processes of versions long gone, so only one that was seen running counts.
+ */
+export function goneProcesses(records, seen, runs = stillRuns) {
+  const gone = [];
+  for (const [name, rec] of Object.entries(records ?? {})) {
+    if (!Number.isInteger(rec?.pid)) continue;
+    if (runs(rec)) seen.set(name, rec.pid);
+    else if (seen.delete(name)) gone.push(name);
+  }
+  return gone;
+}
+
+/** Why a process ended, by what its log says since byte `from`: only Node's own sentence, never a line of the service. */
+export function lastWords(file, from = 0, read = fs.readFileSync) {
+  try {
+    const all = Buffer.from(read(file));
+    // A log that was put away and begun again is shorter than it was.
+    const since = all.subarray(from <= all.length ? from : 0).subarray(-65_536);
+    return /FATAL ERROR: [^\n]{0,160}/.exec(since.toString('utf8'))?.[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const sizeOf = (file) => fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0;
+
+/**
+ * Looks for processes that ended by themselves and starts them again, each alone. True: that wasn't enough, and a whole round has to do it.
+ * `forget`: what ended just now was stopped on purpose, and stays stopped.
+ */
+export function bringBack(
+  paths,
+  {
+    records = () => readJson(path.join(paths.state, 'run', 'processes.json'), {}),
+    runs = stillRuns,
+    revive = (names) =>
+      run(paths, 'node', [path.join(paths.checkout, 'tooling', 'scripts', 'local-test-stack.mjs'), 'revive', ...names], {
+        cwd: paths.checkout,
+        env: stackEnv(paths, process.env, fs.existsSync(paths.anvil), BETA_PAID_SIGNATURES_PER_MONTH),
+      }),
+    clock = Date.now,
+  } = {},
+) {
+  const seen = new Map();
+  // Its log also holds how earlier ones of its name ended, so each is read from where it stood when this one was first seen.
+  const logs = new Map();
+  const logOf = (name) => path.join(paths.state, 'logs', `${name}.log`);
+  const goneNow = (now) => {
+    const gone = goneProcesses(now, seen, runs);
+    for (const [name, pid] of seen) if (logs.get(name)?.pid !== pid) logs.set(name, { pid, from: sizeOf(logOf(name)) });
+    return gone;
+  };
+  const look = async () => {
+    const now = records();
+    const gone = goneNow(now);
+    if (gone.length === 0) return false;
+    const began = clock();
+    log(paths, `died: ${gone.map((name) => [name, lastWords(logOf(name), logs.get(name)?.from)].filter(Boolean).join(', ')).join('; ')}`);
+    // Units of one host share its process: they end together and start together, with a round.
+    const alone = gone.every((name) => !now[name].hosted);
+    if (alone && (await revive(gone)) === 0) {
+      log(paths, `died: ${gone.join(', ')} answers again after ${((clock() - began) / 1000).toFixed(1)} s`);
+      return goneNow(records()).length > 0;
+    }
+    log(paths, 'died: a whole round starts what is missing');
+    return true;
+  };
+  return { look, forget: () => seen.clear() };
+}
+
+/** What a round does to the services itself. */
+const STARTS_OR_STOPS = new Set(['start', 'switch', 'stop']);
+
+/**
+ * The watch goes on while a round installs, builds and waits for prices: a service that died then kept a round waiting for it for up to
+ * READY_WAIT_MS. It keeps its hands off while the round itself starts or stops services: `run` is the round's `run`, and tells it.
+ */
+export function watchBeside(paths, { back = bringBack(paths), runWith = run } = {}) {
+  let touching = 0;
+  let looking = null;
+  let whole = false;
+  return {
+    look: async () => {
+      if (touching > 0 || looking) return;
+      looking = back
+        .look()
+        .then((more) => {
+          whole ||= more;
+        })
+        .catch((err) => log(paths, `died: ${err.message}`))
+        .finally(() => {
+          looking = null;
+        });
+      await looking;
+    },
+    run: async (p, cmd, args, opts) => {
+      if (!STARTS_OR_STOPS.has(args[1])) return runWith(p, cmd, args, opts);
+      touching += 1;
+      try {
+        await looking;
+        return await runWith(p, cmd, args, opts);
+      } finally {
+        if (args[1] === 'stop') back.forget();
+        touching -= 1;
+      }
+    },
+    /** Whether something is missing that only a whole round starts. Asked once, told once. */
+    wantsRound: () => {
+      const wants = whole;
+      whole = false;
+      return wants;
+    },
+  };
+}
+
 export async function waitForRound(
   paths,
   {
     ms,
+    died = null,
     finished = async () => false,
     clock = Date.now,
     sleep = (t) => new Promise((r) => setTimeout(r, t)),
@@ -1695,13 +1928,14 @@ export async function waitForRound(
   const until = clock() + ms;
   let nextProven = clock() + provenEveryMs;
   while (clock() < until && !askWaiting(paths)) {
+    if (died?.()) return;
     if (clock() >= nextProven) {
       if (await finished()) return;
       nextProven = clock() + provenEveryMs;
     }
     const left = until - clock();
     if (left <= 0) return;
-    await sleep(Math.min(pollMs, left));
+    await sleep(Math.min(died ? DIED_POLL_MS : pollMs, left));
   }
 }
 
@@ -1718,10 +1952,15 @@ async function serve(paths) {
     const served = git(paths.checkout, 'rev-parse', 'HEAD').stdout.trim();
     return { served, fits: mayTake(paths, served) };
   });
+  // Nor does any version while the beta is held.
+  const finished = async () => !readHold(paths) && proven.finished();
+  // A held beta too: it keeps its version, and its services.
+  const watch = watchBeside(paths);
+  setInterval(watch.look, DIED_POLL_MS);
   for (;;) {
     proven.begin();
     try {
-      await round(paths);
+      await round(paths, { run: watch.run });
     } catch (err) {
       finishRound(paths, { state: 'down', reason: `round threw: ${err.message}` });
     }
@@ -1786,7 +2025,8 @@ async function serve(paths) {
     }
     await waitForRound(paths, {
       ms: nextRoundIn(readJson(paths.status, null), everyMin),
-      finished: proven.finished,
+      finished,
+      died: watch.wantsRound,
     });
   }
 }
@@ -2061,6 +2301,32 @@ async function main(argv) {
     });
     process.exit(r.status ?? 1);
   }
+  if (cmd === 'hold') {
+    const now = readHold(paths);
+    if (!rest[0])
+      return console.log(
+        now ? `held on ${now.sha ?? 'what it serves (the note is unreadable)'} since ${now.at} (${paths.hold})` : 'not held',
+      );
+    if (rest[0] === '--end') {
+      askHold(paths, { sha: null });
+      return console.log(
+        now ? 'asked: the hold ends, and the supervisor takes the newest version that passed within 15 seconds' : 'not held',
+      );
+    }
+    git(paths.checkout, 'fetch', '--quiet', 'origin', 'main');
+    const sha = mainCommit(paths, rest[0]);
+    // The supervisor runs from the version it serves, so one from before `hold` would move on by itself.
+    if (!/function readHold\(/.test(git(paths.checkout, 'show', `${sha}:tooling/beta/beta-host.mjs`).stdout ?? ''))
+      throw new Error(`${sha.slice(0, 9)} is from before \`hold\`: it can't be held`);
+    const gate = await passedNow(sha);
+    if (!gate.ok) throw new Error(`${sha.slice(0, 9)} can't be held: ${gate.why}`);
+    askHold(paths, { sha });
+    return console.log(
+      `asked: the supervisor takes ${sha.slice(0, 9)} within 15 seconds and nothing newer until \`beta-host.mjs hold --end\` (${paths.hold}); status: beta-host.mjs status`,
+    );
+  }
+  if ((cmd === 'move' || cmd === 'back') && readHold(paths))
+    throw new Error(`the beta is held (${paths.hold}): \`hold <sha>\` moves it to another version, \`hold --end\` lets it go on`);
   if (cmd === 'move') {
     if (rest[0]) git(paths.checkout, 'fetch', '--quiet', 'origin', 'main');
     const sha = rest[0] ? mainCommit(paths, rest[0]) : null;
@@ -2145,7 +2411,7 @@ async function main(argv) {
     return;
   }
   console.error(
-    'usage: beta-host.mjs serve | round | move [<sha>] | back [<sha>] | check [--state <dir>] | status | fronts <folder> | testers [--json] | backup | stop | install | owner-walk <email> | owner-walk --clear | venue [hl-testnet|practice] | revoke <email>',
+    'usage: beta-host.mjs serve | round | move [<sha>] | back [<sha>] | hold [<sha> | --end] | check [--state <dir>] | status | fronts <folder> | testers [--json] | backup | stop | install | owner-walk <email> | owner-walk --clear | venue [hl-testnet|practice] | revoke <email>',
   );
   process.exit(2);
 }

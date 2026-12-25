@@ -1,15 +1,11 @@
-/** The lists: markets, what happened, what comes next, one order, and what the one line at the top finds. */
-import { isZero, toPixel } from '../../base/dec.ts';
+/** The lists: what happened, what comes next, and one order. */
+import { Rest } from './rest.tsx';
+import { isZero, mul, toStep } from '../../base/dec.ts';
 import { Why, Did } from './state.tsx';
-import { memo, useContext, useRef, useState, type JSX } from 'react';
-import { short } from '../../base/format.ts';
-import { isOld } from '../../base/old.ts';
-import { useLive, usePart } from '../../base/use-live.ts';
-import type { Draft, Market } from '../../plug.ts';
-import type { Asset, Figures } from '../../plug/markets.ts';
+import { useState, type JSX } from 'react';
+import type { Draft } from '../../plug.ts';
 import type { ActivityAsk } from '../../plug/money.ts';
-import { booked } from './cents.ts';
-import { Spark } from './chart.tsx';
+import { booked, listed } from './cents.ts';
 import {
   Away as Far,
   Chips,
@@ -17,16 +13,13 @@ import {
   Face,
   Field,
   Head,
-  HouseIs,
   Moved,
   Part,
   Price,
-  Rest,
   Row,
   Sign,
   Tabs,
   Words,
-  biggest,
   cash,
   day,
   everyTrade,
@@ -35,7 +28,6 @@ import {
   inCoin,
   long,
   many,
-  pct,
   plain,
   priced,
   tone,
@@ -48,180 +40,11 @@ import {
 } from './kit.tsx';
 import { ToReview } from './act.tsx';
 import { Soonest } from './below.tsx';
-import { Made, SinceMoved, SoonRow, soon, swapOf, swapped } from './home.tsx';
+import { Made, SinceMoved, SoonRow, swapOf, swapped, byTime, useSoon, waitingFor } from './home.tsx';
 import { baseOf, coinOf, known } from './trail.ts';
 import { brought, onlyPaid } from './trade-line.ts';
-import { useKept } from './kept.ts';
 import { useRecord, useRecordOf, type Made as OrderMade } from './made.ts';
 import { GuardedNow, OrderRows, figureOf, idleTitle, underOf } from './record.tsx';
-
-type Sort = 'busy' | 'up' | 'down' | 'yours';
-export function Markets({ buy }: { buy?: true }): JSX.Element {
-  const plug = usePlug(),
-    col = useCol(),
-    [sort, set] = useState<Sort>('busy'),
-    [group, show] = useState<Market['group'] | 'all'>('all'),
-    all = useKnown(plug.daily?.assets) ?? [],
-    board = useKnown(plug.daily?.board),
-    paths = useKnown(plug.daily?.paths?.('1D')),
-    list = useKnown(plug.watchlist) ?? [],
-    wide = col.span === 2;
-  const moved = useKnown(plug.daily?.moved()),
-    quotes = useKnown(plug.quotes);
-  const shown = useKept(
-    [all, sort, group, board ? Math.floor(Date.now() / 15_000) : 0, quotes ? Math.floor(Date.now() / 15_000) : 0, list, buy, col.rows],
-    () => {
-      // To buy: the coins people know, the largest first, never a dollar coin or a wrapped one.
-      let x: readonly Asset[] = buy
-        ? biggest(all, (a) => toPixel(board?.rows[a.id]?.volume ?? '0'))
-        : all.filter((a) => group === 'all' || a.group === group);
-      if (sort === 'yours') x = list.flatMap((id) => all.find((a) => a.markets.includes(id)) ?? []);
-      // Up and Down follow the figure that stands in the line: the change of the price shown.
-      else if (sort !== 'busy') {
-        const k = sort === 'up' ? -1 : 1,
-          ch = (a: Asset): number => Number(quotes?.[a.main]?.change24h ?? NaN);
-        x = x
-          .filter((a) => Number.isFinite(ch(a)) && (sort === 'up' ? ch(a) > 0 : ch(a) < 0))
-          .slice()
-          .sort((a, b) => k * (ch(a) - ch(b)));
-      }
-      return x.slice(0, Math.max(60, col.rows));
-    },
-  );
-  return (
-    <>
-      <Head
-        face={<Sign of={buy ? 'in' : 'chart'} />}
-        name={buy ? 'Buy a coin' : 'Markets'}
-        sub={
-          buy
-            ? 'Pick one, then say how much'
-            : moved
-              ? `${moved.rose} rose and ${moved.fell} fell in 24 hours`
-              : `${all.length} to choose from`
-        }
-        figure={buy ? '' : moved?.traded ? <span data-open>${short(moved.traded)}</span> : ''}
-        more={buy ? '' : 'traded in a day'}
-      />
-      <Tabs<Sort>
-        of={[
-          ['busy', buy ? 'Largest' : 'Most traded'],
-          ['up', 'Up in 24h'],
-          ['down', 'Down in 24h'],
-          ['yours', 'Your list'],
-        ]}
-        on={sort}
-        set={set}
-      />
-      {buy ? null : (
-        <Tabs<Market['group'] | 'all'>
-          of={[
-            ['all', 'All'],
-            ['crypto', 'Coins'],
-            ['stock', 'Shares'],
-            ['index', 'Indexes'],
-            ['metal', 'Metals'],
-          ]}
-          on={group}
-          set={show}
-        />
-      )}
-      <div className={`part m${wide ? ' far' : ''}`}>
-        <span className="name">Name</span>
-        <span className="n s">day</span>
-        <span className="n b">price</span>
-        <span className="n c">24h</span>
-        {wide ? (
-          <>
-            <span className="n c">week</span>
-            <span className="n c">month</span>
-            <span className="n c">90 days</span>
-            <span className="n a">usual day</span>
-            <span className="n a">traded</span>
-          </>
-        ) : null}
-      </div>
-      <div className="body">
-        {shown.map((a) => (
-          <Line key={a.id} a={a} buy={!!buy} wide={wide} path={paths?.[a.id]} f={wide ? board?.rows[a.id] : undefined} />
-        ))}
-        {all.length && !shown.length ? (
-          <p className="empty">
-            {sort === 'down'
-              ? 'None of these fell in 24 hours.'
-              : sort === 'up'
-                ? 'None of these rose in 24 hours.'
-                : sort === 'yours'
-                  ? 'Your list is empty.'
-                  : buy
-                    ? 'No coin can be bought here right now. You can still trade its price: open it in Markets.'
-                    : 'Nothing of this kind is traded here right now.'}
-          </p>
-        ) : null}
-      </div>
-    </>
-  );
-}
-const Line = memo(
-  function Line({
-    a,
-    buy,
-    wide,
-    path,
-    f,
-  }: {
-    a: Asset;
-    buy: boolean;
-    wide: boolean;
-    path: readonly { t: number; v: number }[] | undefined;
-    f: Figures | undefined;
-  }): JSX.Element {
-    const col = useCol(),
-      open = useOpen(),
-      id = `m:${a.id}`,
-      on = col.pick === id,
-      to = buy ? { k: 'swap' as const, id: a.id, way: 'buy' as const } : { k: 'coin' as const, id: a.id },
-      one = (v: string | null | undefined): JSX.Element => <span className={`n c ${tone(v, 3)}`}>{v ? pct(v, 1) : '–'}</span>;
-    return (
-      <button
-        type="button"
-        className={`row m${on ? ' on' : ''}`}
-        data-row="to"
-        data-id={id}
-        aria-current={on || undefined}
-        onClick={(e) => {
-          e.currentTarget.focus({ preventScroll: true });
-          open(id, to);
-        }}
-      >
-        <Face of={a.symbol} share={a.group === 'stock'} />
-        <span className="name">
-          {a.name ?? a.symbol}
-          {a.name && a.name !== a.symbol && a.name.length + a.symbol.length < (wide ? 24 : 15) ? <small>{a.symbol}</small> : null}
-        </span>
-        <span className="n s">
-          <Spark path={path} up={(path?.at(-1)?.v ?? 0) >= 0} />
-        </span>
-        <span className="n b">
-          <Price id={a.main} />
-        </span>
-        <span className="n c">
-          <Moved id={a.main} />
-        </span>
-        {wide ? (
-          <>
-            {one(f?.week)}
-            {one(f?.month)}
-            {one(f?.quarter)}
-            <span className="n a">{f?.usual ? `±${pct(f.usual, 1, false)}` : '–'}</span>
-            <span className="n a">{f?.volume ? short(f.volume) : '–'}</span>
-          </>
-        ) : null}
-      </button>
-    );
-  },
-  (a, b) => a.a === b.a && a.buy === b.buy && a.wide === b.wide && a.path === b.path && a.f === b.f,
-);
 
 /** In a list, the short way to say how a trade ended. */
 const brief = (t: string): string =>
@@ -245,7 +68,8 @@ export function Activity(): JSX.Element {
   const plug = usePlug(),
     col = useCol(),
     [what, set] = useState<NonNullable<ActivityAsk['what']>>('all'),
-    a = useKnown(plug.money?.activity({ what })),
+    live = plug.money?.activity({ what }),
+    a = useKnown(live),
     shown = (a?.lines ?? []).slice(0, Math.max(40, col.rows + 4));
   let last = '';
   return (
@@ -254,8 +78,8 @@ export function Activity(): JSX.Element {
         face={<Sign of="clock" />}
         name="Activity"
         sub={a ? 'What happened, newest first' : 'Reading…'}
-        figure={a ? <span className={tone(a.sums.earned)}>{cash(a.sums.earned, true)}</span> : ''}
-        more="made by trading"
+        figure={a?.sums ? <span className={tone(a.sums.earned)}>{cash(a.sums.earned, true)}</span> : ''}
+        more={a?.sums ? 'made by trading' : ''}
       />
       <Tabs<NonNullable<ActivityAsk['what']>>
         of={[
@@ -289,12 +113,8 @@ export function Activity(): JSX.Element {
           );
         })}
         {a && !a.lines.length ? <p className="empty">Nothing has happened yet. What you do shows up here.</p> : null}
-        {a?.gaps.map((g) => (
-          <Words key={g} warn>
-            {g}
-          </Words>
-        ))}
       </div>
+      {live ? <Rest of={live} /> : null}
     </>
   );
 }
@@ -355,7 +175,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
             // what came of it: the coin, or the dollars. What went stands under it.
             <>{swap.bought ? swap.coin : cash(swap.usd)}</>
           ) : brought(x) ? (
-            <span className={tone(brought(x))}>{cash(brought(x), true)}</span>
+            <span className={tone(brought(x))}>{listed(x.what, brought(x)!, true)}</span>
           ) : (
             ''
           )
@@ -391,7 +211,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
               <>
                 {paid ? null : (
                   <Fact name={swap && !swap.bought ? 'Made by its price, after this fee' : 'Changed what you have by'}>
-                    <Did of={l.effect} />
+                    <Did of={l.effect} what={l.what} />
                   </Fact>
                 )}
                 {l.fee !== null && isZero(l.fee) ? null : (
@@ -443,13 +263,9 @@ export function LineIs({ id }: { id: string }): JSX.Element {
 
 export function Next(): JSX.Element {
   const plug = usePlug();
-  useLive(plug.orders);
-  useLive(plug.positions);
-  useLive(plug.quotes);
-  useKnown(plug.daily?.alerts);
-  const all = soon(plug),
-    timed = all.filter((x) => x.until),
-    near = all.filter((x) => !x.until),
+  const all = useSoon(),
+    timed = all.filter(byTime),
+    near = all.filter((x) => !byTime(x)),
     leaving = useKnown(plug.leaving),
     funded = [...(known(plug.positions.read()) ?? [])]
       .filter((p) => p.carry)
@@ -491,11 +307,7 @@ export function Next(): JSX.Element {
             ))}
           </>
         ) : (
-          <p className="empty">
-            {isOld(plug.positions) || isOld(plug.orders)
-              ? 'Your trades and orders are being checked.'
-              : 'No stop, target, order or alert waits for a price.'}
-          </p>
+          <Why {...waitingFor(plug)} className="empty" />
         )}
       </div>
     </>
@@ -585,8 +397,7 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
     changed = !!price && price !== at,
     draft: Draft = { do: 'change order', orderId: o.id, ...(price ? { price } : {}) },
     mark = known(plug.quote(o.market).read())?.mark,
-    by = (x: number): string =>
-      mark && m ? String(Number((toPixel(mark) * (1 + x)).toFixed(m.priceStep(mark).split('.')[1]?.length ?? 0))) : '',
+    by = (x: number): string => (mark && m ? toStep(mul(mark, String(1 + x), 'half-up'), m.priceStep(mark), 'half-up') : ''),
     go = (): void => {
       if (changed) open('go', { k: 'sure', draft }, true);
     };
@@ -638,17 +449,6 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
   );
 }
 
-/** "about −$27": two signs in a row before a figure can't be read. */
-const clean = (t: string): string => t.replace(/≈ ?/g, 'about ');
-const SAY = [
-  ['buy 0.01 btc coin', 'to own it'],
-  ['long eth $300 stop 3%', 'a trade with its stop'],
-  ['close half of btc', 'part of a trade'],
-  ['btc stop 45000', 'where it ends'],
-  ['tell me when btc hits 50000', 'an alert'],
-  ['send 50 to mara', 'money to a person'],
-  ['withdraw 500', 'to your wallet'],
-] as const;
 /** What became of something that needs no review. */
 export function Told({ words, good, title }: { words: string; good: boolean; title?: string }): JSX.Element {
   return (
@@ -665,78 +465,3 @@ export function Told({ words, good, title }: { words: string; good: boolean; tit
     </>
   );
 }
-/** What the words at the top mean. The first line is chosen already, and its page stands beside. */
-export function Find(): JSX.Element {
-  const { finds } = useContext(HouseIs),
-    live = finds.use(),
-    was = useRef(live),
-    s = live.text ? live : was.current,
-    col = useCol();
-  if (live.text) was.current = live;
-  let i = -1;
-  return (
-    <>
-      <Head face={<Sign of="find" />} name={s.text || 'Search'} sub={s.rows.length ? `${s.rows.length} found` : 'Nothing has that name'} />
-      <div className="body">
-        {s.groups.map((g, n) => (
-          <div key={g.title + n}>
-            <Part name={g.title} />
-            {g.rows.map((r) => {
-              const k = ++i,
-                t = r.thing,
-                base =
-                  t.is === 'market' || t.is === 'position' || t.is === 'order' || t.is === 'trade' || t.is === 'danger'
-                    ? (t as { market: Market | null }).market
-                    : null;
-              return (
-                <button
-                  key={r.id}
-                  type="button"
-                  className={`row${k === s.at ? ' on' : ''}`}
-                  data-row="to"
-                  data-id={r.id}
-                  aria-current={k === s.at || undefined}
-                  disabled={r.gone}
-                  onClick={() => finds.pick(k)}
-                >
-                  {base ? (
-                    <Face of={base.base} share={base.group === 'stock'} />
-                  ) : (
-                    <Sign of={t.is === 'line' ? 'chart' : t.is === 'place' ? 'go' : 'line'} />
-                  )}
-                  <span className="name">
-                    {plain(clean(r.title))}
-                    {t.is === 'danger' ? null : <small>{plain(clean(r.off ?? r.note))}</small>}
-                  </span>
-                  {t.is === 'market' ? (
-                    <>
-                      <span className="n b">
-                        <Price id={t.market.id} />
-                      </span>
-                      <span className="n c">
-                        <Moved id={t.market.id} />
-                      </span>
-                    </>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-        ))}
-        {col.next ? null : s.rows[s.at]?.off ? <Words warn>{plain(s.rows[s.at]!.off!)}</Words> : null}
-        <Rest least={9}>
-          {() => (
-            <>
-              <Part name="You can also say" />
-              {SAY.map(([t, w]) => (
-                <Row key={t} id={`say:${t}`} press={() => finds.say(t)} face={<Sign of="go" />} name={t} more={w} />
-              ))}
-            </>
-          )}
-        </Rest>
-      </div>
-    </>
-  );
-}
-void usePart;
-void Tabs;

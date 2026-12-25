@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Principal } from '@intafaced/auth';
+import { isRecord } from '@intafaced/contracts/guards';
 import { badRequest, permissionDenied } from './ccxt-errors.js';
 import { privateRead } from './route-inventory.js';
 
@@ -18,6 +19,7 @@ const PART = /^\/api\/(v1\/venue|trade\/trpc)(\/[A-Za-z0-9][A-Za-z0-9._-]*)+(\?[
 /** These never end, or are files. */
 const NOT_A_READ = /\/(stream|file)(\?|$)/;
 const INM_ENTRY = /^(\d{1,2}):(W\/"[0-9a-f]{16}")$/;
+const BARS_ENTRY = /^(\d{1,2}):(-|[\w-]{43})$/;
 
 const partOf = (address: string): string | null =>
   PART.test(address) && !NOT_A_READ.test(address) ? address.replace(/^\/api\/trade\//, '/') : null;
@@ -184,12 +186,26 @@ function canonicalStamp(
   };
 }
 
-function parseInm(raw: string | string[] | undefined, count: number): Map<number, string> {
+/** A chart's last candle is still moving. Only omit the others if this read confirms each of them,
+ * in order. Always send the new envelope, including the time of partial history. */
+function chartAnswer(payload: string, prior: string, etag: string): string | null {
+  const body: unknown = JSON.parse(payload);
+  if (!isRecord(body) || !Array.isArray(body.value) || body.value.length < 32 || JSON.stringify(body) !== payload) return null;
+  const rows: unknown[] = body.value;
+  const barPrefix = createHash('sha256')
+    .update(JSON.stringify(rows.slice(0, -1)))
+    .digest('base64url');
+  if (barPrefix !== prior) return `{"status":200,"etag":${JSON.stringify(etag)},"barPrefix":"${barPrefix}","body":${payload}}`;
+  const candleEnd = { ...body, value: [rows.at(-1)] };
+  return JSON.stringify({ status: 200, etag, barPrefix, rowCount: rows.length, candleEnd });
+}
+
+function parseTags(raw: string | string[] | undefined, count: number, pattern: RegExp): Map<number, string> {
   const tags = new Map<number, string>();
   if (raw === undefined) return tags;
   const list = Array.isArray(raw) ? raw : [raw];
   for (const entry of list.slice(0, TOGETHER_MOST)) {
-    const match = INM_ENTRY.exec(entry);
+    const match = pattern.exec(entry);
     if (!match) continue;
     const idx = Number(match[1]);
     const tag = match[2];
@@ -202,10 +218,12 @@ export interface TogetherDeps {
   readonly requirePrincipal: (req: FastifyRequest, reply: FastifyReply) => Principal | null;
   readonly lateMs?: number;
 }
+type TogetherQuery = { ask?: string | string[]; inm?: string | string[]; bars?: string | string[] };
+type Validators = { readonly inm: string | undefined; readonly bars: string | undefined };
 
 export function attachTogether(app: FastifyInstance, { requirePrincipal, lateMs = LATE_MS }: TogetherDeps): void {
   /** What its own route says, word for word, or null: then the page asks for this part alone. */
-  const answer = async (req: FastifyRequest, url: string, inm: string | undefined): Promise<string> => {
+  const answer = async (req: FastifyRequest, url: string, { inm, bars }: Validators): Promise<string> => {
     const { statusCode, headers, payload } = await app.inject({ method: 'GET', url, headers: req.headers });
     if (!/^application\/json\b/.test(String(headers['content-type'])) || payload === '') return 'null';
     if (statusCode !== 200) return `{"status":${statusCode},"body":${payload}}`;
@@ -216,10 +234,14 @@ export function attachTogether(app: FastifyInstance, { requirePrincipal, lateMs 
       const reportedAtPart = reportedAtRaw === undefined ? '' : `,"reportedAt":${reportedAtRaw}`;
       return `{"status":304,"etag":${etagJson}${asOfPart}${reportedAtPart}}`;
     }
+    if (bars && /^\/api\/v1\/venue\/candles(?:\?|$)/.test(url)) {
+      const chart = chartAnswer(payload, bars, etag);
+      if (chart) return chart;
+    }
     return `{"status":200,"body":${payload},"etag":${etagJson}}`;
   };
 
-  app.get<{ Querystring: { ask?: string | string[]; inm?: string | string[] } }>(TOGETHER_PATH, privateRead, async (req, reply) => {
+  app.get<{ Querystring: TogetherQuery }>(TOGETHER_PATH, privateRead, async (req, reply) => {
     const principal = requirePrincipal(req, reply);
     if (!principal) return reply;
     if (principal.kid) {
@@ -232,12 +254,16 @@ export function attachTogether(app: FastifyInstance, { requirePrincipal, lateMs 
       const refused = badRequest(`ask names 1 to ${TOGETHER_MOST} reads of this service`, 'trade.venue_request_invalid');
       return reply.code(refused.status).send(refused.body);
     }
-    const inmByIndex = parseInm(req.query.inm, parts.length);
+    const inmByIndex = parseTags(req.query.inm, parts.length, INM_ENTRY);
+    const barsByIndex = parseTags(req.query.bars, parts.length, BARS_ENTRY);
     let timer: ReturnType<typeof setTimeout> | undefined;
     /** One slow part doesn't hold up the others. */
     const late = new Promise<string>((go) => (timer = setTimeout(go, lateMs, 'null')));
     const answers = await Promise.all(
-      parts.map((url, idx) => Promise.race([answer(req, url, inmByIndex.get(idx)).catch(() => 'null'), late])),
+      parts.map((url, idx) => {
+        const validators = { inm: inmByIndex.get(idx), bars: barsByIndex.get(idx) };
+        return Promise.race([answer(req, url, validators).catch(() => 'null'), late]);
+      }),
     );
     clearTimeout(timer);
     return reply

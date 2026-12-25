@@ -1,6 +1,3 @@
-import { newYork, usListed } from '../sessions';
-import { useChange } from '../change';
-import { useMarket } from '../core';
 import { useMemo, useState } from 'react';
 import type { MarketId } from '../../../plug';
 import { base, Icon, pct, price, tone, useFeed, usePlug, useQuote, useShell, val } from '../core';
@@ -10,6 +7,7 @@ import { boxOf } from './store';
 import type { Id } from './layout';
 import { Pop } from './Pop';
 import { away } from './window';
+import { keys } from '../../../base/keys';
 
 export const LINKS = [1, 2, 3, 4, 5, 6] as const;
 /** Its number and its colour: boxes with the same one change market together. The number stands before a coin's name and is no amount of it. */
@@ -22,13 +20,12 @@ export const Ring = ({ link }: { link: Link }) => (
 function MarketRow({ id, choose }: { id: MarketId; choose: () => void }) {
   const s = useQuote(id),
     q = val(s);
-  const change = useChange(useMarket(id), q);
   return (
     <button className="pickRow" onClick={choose}>
       <b>{base(id)}</b>
       <span>{price(q?.mark)}</span>
-      <span title={change.stock ? change.label + ' NY' : '24h'} className={tone(change.value, 'percent')}>
-        {pct(change.value)}
+      <span title="24h" className={tone(q?.change24h, 'percent')}>
+        {pct(q?.change24h)}
       </span>
     </button>
   );
@@ -77,7 +74,6 @@ function MarketPick({ id, close }: { id: Id; close: () => void }) {
           spellCheck={false}
         />
       </div>
-      {list.some((m) => m.group === 'stock' && usListed.has(m.base)) && <small>US stocks {newYork().label} NY · Other 24h</small>}
       <div className="pickList">
         {list.map((m) => (
           <MarketRow key={m.id} id={m.id} choose={() => take(m.id)} />
@@ -216,7 +212,7 @@ function Menu({ id, name, close }: { id: Id; name: string; close: () => void }) 
               <button data-start onClick={act(() => store.fill(id))}>
                 <Icon name="expand" size={13} />
                 {now.full === id ? 'Back to the desk' : 'Fill the desk'}
-                <kbd>⌥ ↵</kbd>
+                <kbd>{keys('alt enter')}</kbd>
               </button>
               <button
                 onClick={act(() => {
@@ -224,17 +220,17 @@ function Menu({ id, name, close }: { id: Id; name: string; close: () => void }) 
                 })}
               >
                 <Icon name="plus" size={13} />
-                Duplicate<kbd>⌥ D</kbd>
+                Duplicate<kbd>{keys('alt D')}</kbd>
               </button>
               <button onClick={act(() => away(bench, id, name))}>
                 <Icon name="north" size={13} />
-                Own window<kbd>⌥ O</kbd>
+                Own window<kbd>{keys('alt O')}</kbd>
               </button>
             </>
           )}
           <button onClick={act(() => store.close([id], name))}>
             <Icon name="close" size={13} />
-            Close<kbd>⌥ W</kbd>
+            Close<kbd>{keys('alt W')}</kbd>
           </button>
           {!bar && (
             <>

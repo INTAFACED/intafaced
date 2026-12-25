@@ -3,13 +3,14 @@
  * are. Every page may have a line that is chosen already (`first`), so a trail goes on by itself to the right with what matters most.
  */
 import { carried } from '../../base/carried.ts';
-import { coversRest } from '../../base/cover.ts';
+import { coversRest, currentPosition, isPart } from '../../base/cover.ts';
 import { plain as bare } from '../../base/dec.ts';
 import { isHeard, isLeft } from './left.ts';
 import { dateWords, timeWords } from './locale.ts';
-import type { Visit } from '../../base/house.ts';
+import type { Room, Visit } from '../../base/house.ts';
 import { nowhereOf, type Nowhere } from '../../base/nowhere.ts';
-import type { Dec, Draft, Known, MarketId, Outcome, Plug, Told } from '../../plug.ts';
+import { isPrivateRoom } from '../../places.ts';
+import type { Danger, Dec, Draft, Known, MarketId, Outcome, Plug, Position, Told } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { MoneyDraft, SaleAsk, Where } from '../../plug/money.ts';
 import type { PersonOrder } from '../../plug/person.ts';
@@ -84,26 +85,77 @@ export interface Step {
 }
 export type Trail = readonly Step[];
 
-/** The room of the house a page belongs to, and the part of it. The house may have that place in another product. */
-export function houseRoom(p: { readonly k: string; readonly from?: unknown }): Visit | null {
+/**
+ * The room of the house each page belongs to, or null when a page lives inside the current room without a house room of its own.
+ * Exhaustive over `Page['k']` so adding a page requires classifying its room and `ROOM_AUTH` policy.
+ */
+const PAGE_ROOM: Readonly<Record<Page['k'], Room | null>> = {
+  home: null,
+  markets: null,
+  find: null,
+  coin: null,
+  told: null,
+  taken: null,
+  swap: null,
+  trade: null,
+  alert: null,
+  exit: null,
+  margin: null,
+  sure: null,
+  done: null,
+  lost: null,
+  sold: null,
+  account: 'account',
+  activity: 'activity',
+  next: 'activity',
+  trades: 'activity',
+  month: 'activity',
+  away: 'activity',
+  line: 'activity',
+  order: 'activity',
+  share: 'activity',
+  deal: 'deal',
+  money: 'money',
+  worth: 'money',
+  place: 'money',
+  move: 'money',
+  add: 'money',
+  people: 'money',
+  send: 'money',
+  shift: 'money',
+  suremoney: 'money',
+  suresell: 'money',
+};
+const PAGE_ROOMS: ReadonlyMap<string, Room | null> = new Map(Object.entries(PAGE_ROOM));
+
+/** The room of the house a page belongs to, and the part of it. The house may have that place in another product, or gate private rooms behind the door. */
+export function houseRoom(p: {
+  readonly k: string;
+  readonly from?: unknown;
+  readonly market?: unknown;
+  readonly id?: unknown;
+}): Visit | null {
+  const room = PAGE_ROOMS.get(p.k) ?? null;
+  if (!room || !isPrivateRoom(room)) return null;
   switch (p.k) {
-    case 'activity':
-      return { room: 'activity' };
-    case 'money':
-    case 'place':
-    case 'move':
-      return { room: 'money' };
     case 'add':
-      return { room: 'money', part: 'add' };
+      return { room, part: 'add' };
     case 'people':
     case 'send':
-      return { room: 'money', part: 'send' };
+      return { room, part: 'send' };
     case 'shift':
-      return { room: 'money', part: p.from === 'trading' ? 'withdraw' : 'add' };
+      return { room, part: p.from === 'trading' ? 'withdraw' : 'add' };
     case 'suremoney':
-      return { room: 'money', part: 'move' };
+    case 'suresell':
+      return { room, part: 'move' };
+    case 'deal':
+      return {
+        room,
+        ...(typeof p.market === 'string' ? { market: p.market } : {}),
+        ...(typeof p.id === 'string' ? { part: p.id } : {}),
+      };
     default:
-      return null;
+      return { room };
   }
 }
 
@@ -266,6 +318,14 @@ export const received = (plug: Plug): Need[] =>
 const NEVER: Known<never> = { is: 'loading' };
 /** First what became of an order: until somebody knows it, they may send it again. */
 export const needs = (plug: Plug, spoken?: string | null): Need[] => [...sent(plug), ...repairs(plug).filter((n) => n.id !== spoken)];
+/** The trade row already says when there is no stop. Keep the warning for a partial one even while its shortcut cannot be offered. */
+export function coinRisks(markets: readonly MarketId[], positions: readonly Position[] | null, risks: readonly Danger[]): Danger[] {
+  return risks.filter((d) => {
+    if (isLeft(d) || !d.market || !markets.includes(d.market) || d.draft) return false;
+    if (d.kind === 'no stop') return positions?.some((p) => p.market === d.market && isPart(p));
+    return !['stop fired', 'stop', 'one way', 'slip', 'away'].includes(d.kind);
+  });
+}
 /** The word on the button that covers the rest of a trade at the price where its stop stands. */
 const COVER = 'Cover it';
 /**
@@ -275,10 +335,7 @@ const COVER = 'Cover it';
 export function leadsTo(plug: Plug, market: MarketId, fix: Draft): { readonly page: Page; readonly covers: boolean } {
   if (fix.do !== 'protect' || fix.stop === 'keep' || fix.stop === 'none' || fix.stop === 'entry')
     return { page: { k: 'sure', draft: fix }, covers: false };
-  return coversRest(
-    known(plug.positions.read())?.find((x) => x.market === market),
-    fix,
-  )
+  return coversRest(currentPosition(plug.positions.read(), market), fix)
     ? { page: { k: 'sure', draft: fix }, covers: true }
     : { page: { k: 'exit', id: idOf(plug, market), market, what: 'stop', at: fix.stop }, covers: false };
 }

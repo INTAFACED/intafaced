@@ -3,7 +3,7 @@ const MAX_KEPT_PER_ACCOUNT = 32;
 
 interface AccountCache<T> {
   readonly named: Map<string, readonly T[]>;
-  all?: { readonly rows: readonly T[]; readonly sorted: boolean };
+  all?: { readonly rows: readonly T[]; readonly sorted: boolean; readonly at: (row: T) => Date };
   readonly slices: Map<number, readonly T[]>;
 }
 
@@ -63,6 +63,10 @@ export class KeptLists<T> {
     return cache;
   }
 
+  has(no: number): boolean {
+    return this.byAccount.has(no);
+  }
+
   list(no: number, name: string, make: () => readonly T[]): readonly T[] {
     return keepBounded(this.cacheOf(no).named, name, make);
   }
@@ -72,7 +76,7 @@ export class KeptLists<T> {
     const cache = this.cacheOf(no);
     if (!cache.all) {
       const rows = Object.freeze(all());
-      cache.all = { rows, sorted: isSorted(rows, at) };
+      cache.all = { rows, sorted: isSorted(rows, at), at };
     }
     const { rows, sorted } = cache.all;
     if (rows.length === 0) return rows;
@@ -91,7 +95,44 @@ export class KeptLists<T> {
     return keepBounded(cache.slices, filtered.length, () => filtered);
   }
 
+  /**
+   * Extends an already-cached list with newly committed rows when every row preserves its order. Uncached accounts stay uncached, and
+   * any out-of-order row drops the account's cache so the next read comes back fresh from the store.
+   */
+  append(no: number, added: readonly T[], ordered?: (prev: T, next: T) => boolean): void {
+    if (added.length === 0) return;
+    const cache = this.byAccount.get(no);
+    if (!cache) return;
+    if (!cache.all || !cache.all.sorted) {
+      this.forget(no);
+      return;
+    }
+    const { rows, at } = cache.all;
+    let prev = rows[rows.length - 1];
+    let prevMs = prev === undefined ? Number.NEGATIVE_INFINITY : at(prev).getTime();
+    if (Number.isNaN(prevMs)) {
+      this.forget(no);
+      return;
+    }
+    for (const next of added) {
+      const nextMs = at(next).getTime();
+      if (Number.isNaN(nextMs) || nextMs < prevMs || (prev !== undefined && ordered && !ordered(prev, next))) {
+        this.forget(no);
+        return;
+      }
+      prev = next;
+      prevMs = nextMs;
+    }
+    cache.all = { rows: Object.freeze([...rows, ...added]), sorted: true, at };
+    cache.slices.clear();
+    cache.named.clear();
+  }
+
   forget(no: number): void {
     this.byAccount.delete(no);
+  }
+
+  clear(): void {
+    this.byAccount.clear();
   }
 }

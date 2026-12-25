@@ -9,7 +9,7 @@ import { add, compare, dec, str, sub, ZERO, type Scaled } from './amounts';
 import { backed, behindAt, endAt, endNow, type End } from './end';
 import { positionIn, type Facts } from './facts';
 import { CHANGED, first, newDraft, no, same, type Planned, type Step } from './plan';
-import { blank, onlyCancels, tooLate, type Found, type Judged } from './rules';
+import { blank, onlyCancels, onlyCancelsWhy, tooLate, type Found, type Judged } from './rules';
 import { coinOf, shown, tradesCoins, type Refusal } from './words';
 
 type Margin = Extract<Draft, { do: 'margin' }>;
@@ -92,7 +92,7 @@ export function judgeMargin(draft: Margin, f: Facts): Judged<MarginOrder> {
   const amount = dec(draft.amount);
   const asks = amount !== null && amount > ZERO;
   const fits = asks && compare(amount, dec(most) ?? ZERO) <= 0;
-  if (onlyCancels(f)) stops('market', 'next.market_cancel_only', `${coin} only lets you cancel orders right now.`);
+  if (onlyCancels(f)) stops('market', ...onlyCancelsWhy(f, `${coin} only lets you cancel orders right now.`));
   if (!asks) stops('size', 'next.no_amount', adds ? 'How much do you want to add?' : 'How much do you want to take out?');
   else if (places(str(amount)) > MOST_PLACES)
     stops('size', 'next.margin_places', `${now.asset} has at most ${MOST_PLACES} digits after the point.`);

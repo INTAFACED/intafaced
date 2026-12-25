@@ -50,6 +50,8 @@ pub fn door_config(db: &TestDb, bus: Arc<MemoryBus>, approvals: Box<dyn Approval
         now_ms: system_ms,
         log: Logger::new("info", Box::new(std::io::sink())),
         reconcile_statement_timeout_ms: DEFAULT_STATEMENT_TIMEOUT_MS,
+        reconciliation_evaluation_settle_seconds:
+            svc_ledger::ops_reads::RECONCILIATION_EVALUATION_SETTLE_SECONDS,
         posting: super::idle_posting(),
         reconciliation_sources: Arc::new(svc_ledger::controls::sources::Unset),
     }

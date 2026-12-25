@@ -345,6 +345,11 @@ function Prove({
       {ask.sentTo ? <p className="y-say">We sent a code to {ask.sentTo}.</p> : null}
       {ask.setup ? <Setup of={ask.setup} phone={phone} /> : null}
       {ask.because && !wrong ? <Wrongly of={{ words: ask.because }} /> : null}
+      {ask.next && !wrong ? (
+        <p className="y-say" role="status">
+          {ask.next}
+        </p>
+      ) : null}
       {typed ? (
         how === 'authenticator' || fresh ? (
           <Digits label={fresh ? 'The 6 digits it shows now' : 'The 6 digits of your authenticator'} wrong={!!wrong} />

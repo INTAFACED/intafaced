@@ -2,6 +2,7 @@
 import { useRef, useState } from 'react';
 import { firstLoginError, loginFieldErrors, type LoginFieldErrors } from '@/lib/crm-login';
 import { submitProps } from '@/lib/crm-form-state';
+import { useHydrated } from '@/lib/hooks/use-outside';
 import { Callout } from './crm-callout';
 import { signInChallengeSchema } from '@intafaced/contracts/identity-signin-challenge';
 import { solveSignInChallenge } from '@/lib/signin-challenge-browser';
@@ -19,6 +20,7 @@ function encode(value: ArrayBuffer): string {
 }
 
 export function FounderLogin() {
+  const hydrated = useHydrated();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [totpCode, setTotpCode] = useState('');
@@ -53,7 +55,13 @@ export function FounderLogin() {
       noValidate
       onSubmit={async (event) => {
         event.preventDefault();
-        const problems = loginFieldErrors({ identifier, password, totpCode });
+        const input = {
+          identifier: fields.identifier.current?.value ?? identifier,
+          password: fields.password.current?.value ?? password,
+          totpCode: fields.totpCode.current?.value ?? totpCode,
+        };
+        setIdentifier(input.identifier);
+        const problems = loginFieldErrors(input);
         setFieldErrors(problems);
         const first = firstLoginError(problems);
         if (first) {
@@ -64,7 +72,6 @@ export function FounderLogin() {
         setBusy(true);
         setError('');
         try {
-          const input = { identifier, password, totpCode };
           try {
             await postSession('/api/session', input);
           } catch (first) {
@@ -82,6 +89,8 @@ export function FounderLogin() {
           }
           setError(failure instanceof Error ? failure.message : 'Sign-in failed.');
         } finally {
+          if (fields.password.current) fields.password.current.value = '';
+          if (fields.totpCode.current) fields.totpCode.current.value = '';
           setPassword('');
           setTotpCode('');
           setChallengeTries(null);
@@ -96,7 +105,7 @@ export function FounderLogin() {
             {...fieldProps('identifier')}
             autoComplete="username"
             required
-            value={identifier}
+            defaultValue={identifier}
             onChange={(event) => {
               setIdentifier(event.target.value);
               clearFieldError('identifier');
@@ -114,7 +123,6 @@ export function FounderLogin() {
             type="password"
             autoComplete="current-password"
             required
-            value={password}
             onChange={(event) => {
               setPassword(event.target.value);
               clearFieldError('password');
@@ -131,7 +139,6 @@ export function FounderLogin() {
             {...fieldProps('totpCode')}
             autoComplete="one-time-code"
             required
-            value={totpCode}
             onChange={(event) => {
               setTotpCode(event.target.value);
               clearFieldError('totpCode');
@@ -153,18 +160,22 @@ export function FounderLogin() {
           {error}
         </Callout>
       )}
-      <button type="submit" {...submitProps({ disabled: busy, changed: Boolean(identifier.trim() || password || totpCode.trim()) })}>
+      <button
+        type="submit"
+        {...submitProps({ disabled: !hydrated || busy, changed: Boolean(identifier.trim() || password || totpCode.trim()) })}
+      >
         {busy ? 'Signing in…' : 'Sign in'}
       </button>
       <button
         type="button"
-        disabled={busy || !identifier.trim()}
+        disabled={!hydrated || busy || !identifier.trim()}
         onClick={async () => {
+          const currentIdentifier = fields.identifier.current?.value ?? identifier;
           setBusy(true);
           setError('');
           try {
             if (!navigator.credentials) throw new Error('Passkeys are unavailable in this browser.');
-            const raw = (await postSession('/api/session/passkey', { action: 'options', identifier })) as {
+            const raw = (await postSession('/api/session/passkey', { action: 'options', identifier: currentIdentifier })) as {
               challenge: string;
               allowCredentials?: Array<{ id: string; type: 'public-key'; transports?: AuthenticatorTransport[] }>;
               rpId?: string;
@@ -183,7 +194,7 @@ export function FounderLogin() {
             const response = credential.response as AuthenticatorAssertionResponse;
             await postSession('/api/session/passkey', {
               action: 'authenticate',
-              identifier,
+              identifier: currentIdentifier,
               credential: {
                 id: credential.id,
                 rawId: encode(credential.rawId),

@@ -85,6 +85,7 @@ function world() {
     feeTerms: { known: true, value: { feeTimes: '1', rebateTimes: '1' } },
     initialMarginBps: null,
     maintenanceMarginBps: null,
+    feed: { known: true, value: { state: 'live', lastOracleUpdateAt: stamp() } },
   };
   const legsOf = (intent: Intent): [Intent, ...Intent[]] => (intent.kind === 'place_orders' ? intent.orders : [intent]);
   const apply = (key: string) => {
@@ -314,7 +315,7 @@ function world() {
     }),
   };
   const status = {
-    venue: { id: 'sim' },
+    venue: { id: 'sim', practice: false },
     chainId: 1,
     tradesSignedBy: 'owner_wallet',
     builder: { address: '0x00000000000000000000000000000000000000b9', feeBps: '1' },
@@ -398,7 +399,7 @@ function world() {
     const actions = createVenueActions(acting as never, memory);
     return { press: (draft: string) => actions.run(deskBuy(draft)) };
   };
-  return { state, held, market, venue, api, box, tab, device, desk };
+  return { state, status, held, market, venue, api, box, tab, device, desk };
 }
 let idOf: (key: string) => string;
 
@@ -558,6 +559,47 @@ describe('an answer that is missing', () => {
     stop();
   });
 
+  // Catches: `idempotency.in_progress` classified as `refused` and dropping the active hold, letting a duplicate order go out while the first request is still running.
+  it('keeps the market held when our service says the same action is already in progress', async () => {
+    const w = world();
+    const tab = w.tab();
+    w.state.holdsMarket = true;
+    w.state.settle = false;
+    w.venue.submit.mockResolvedValueOnce({
+      ok: false as const,
+      reason: 'refused' as const,
+      code: 'idempotency.in_progress',
+      message: 'already running',
+    });
+    const made = await reviewed(tab);
+    expect(await tab.send(made)).toMatchObject({ result: 'unanswered', words: expect.stringContaining('no answer yet') });
+    expect(tab.holds.read()).toMatchObject({ is: 'known', value: [{ market: 'ETH-PERP' }] });
+    expect(w.venue.release).not.toHaveBeenCalled();
+    expect(await tab.review(buy())).toMatchObject({ refused: 'next.held' });
+
+    const reloaded = w.tab();
+    const stop = startIn(reloaded);
+    expect(reloaded.holds.read()).toMatchObject({ is: 'known', value: [{ market: 'ETH-PERP' }] });
+    expect(await reloaded.review(buy())).toMatchObject({ refused: 'next.held' });
+    w.state.settle = true;
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(reloaded.holds.read()).toMatchObject({ value: [] });
+    stop();
+
+    w.state.settle = false;
+    w.venue.prepare.mockResolvedValueOnce({
+      ok: false as const,
+      reason: 'error' as const,
+      code: 'idempotency.in_progress',
+      message: 'already running',
+    });
+    const second = await reviewed(reloaded);
+    expect(await reloaded.send(second)).toMatchObject({ result: 'unanswered', words: expect.stringContaining('no answer yet') });
+    expect(reloaded.holds.read()).toMatchObject({ is: 'known', value: [{ market: 'ETH-PERP' }] });
+    expect(w.venue.release).not.toHaveBeenCalled();
+    expect(await reloaded.review(buy())).toMatchObject({ refused: 'next.held' });
+  });
+
   it('stays held while the exchange itself is silent, and ends only when its own deadline for the signature is over', async () => {
     const w = world();
     const tab = w.tab();
@@ -635,16 +677,18 @@ describe('one person on both fronts', () => {
 
   // Catches: the next order refused with what the person has read already, or a double one because nobody had read it.
   it.each([
-    ['at once', 0, false, 'next.arrived'],
-    ['once it stood on the screen', 3_000, false, undefined],
-    ['while nobody sees the page', 3_000, true, 'next.arrived'],
-  ])('takes the next one after it said what became of the last: %s', async (_, wait, hidden, refused) => {
+    ['at once', 0, false, 'next.arrived', 'told'],
+    ['once it stood on the screen', 3_000, false, undefined, 'told'],
+    ['while nobody sees the page', 3_000, true, 'next.arrived', 'told'],
+    // Catches: a filtered receipt silencing a repeat-order warning. Both feeds return identical answers.
+    ['while only a different receipt is on screen', 3_000, false, 'next.arrived', 'became'],
+  ])('takes the next one after it said what became of the last: %s', async (_, wait, hidden, refused, feed) => {
     const w = world();
     const tab = w.tab();
     vi.stubGlobal('document', { hidden });
     const stop = startIn(tab);
     let news = 0;
-    const leave = tab.told.watch(() => (news += 1));
+    const leave = (feed === 'became' ? tab.became : tab.told).watch(() => (news += 1));
     w.state.way = 'cut after';
     expect(await tab.send(await reviewed(tab, buy({ size: { in: 'base', amount: '0.2' } })))).toMatchObject({ result: 'unanswered' });
     w.state.way = 'open';
@@ -697,6 +741,21 @@ describe('what isn’t known', () => {
       before: { equity: null, free: null, marginUsed: null },
       after: { equity: null, free: null },
     });
+  });
+
+  // Catches: the summary still answers but leverage goes unread after review. A full outage stops before the plan is checked.
+  it('never opens on a margin it can no longer check', async () => {
+    const w = world();
+    const tab = w.tab();
+    const made = await reviewed(tab);
+    w.venue.leverage.mockResolvedValue({ ok: false, reason: 'error', message: 'No leverage.' });
+    expect(await tab.send(made)).toMatchObject({
+      result: 'refused',
+      code: 'next.account_unread',
+      words: expect.stringContaining('Nothing was sent.'),
+    });
+    expect(w.venue.prepare).not.toHaveBeenCalled();
+    expect(w.state.submits).toBe(0);
   });
 
   // Catches: a person who pressed Confirm, reads that the exchange can't be reached, and can't tell whether the order went out.
@@ -1053,6 +1112,68 @@ describe('the stop its owner asked for', () => {
     w.market.status = 'cancel_only';
     const close = { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' } as const;
     for (const draft of [buy(), close]) expect(await tab.review(draft)).toMatchObject({ refused: 'next.market_cancel_only' });
+  });
+
+  // Catches: "ETH takes no new orders right now" as a last word, while only the prices of the practice exchange were away for some seconds.
+  it('waits for fresh prices while the practice exchange hears none, and asks again by itself', async () => {
+    const w = world();
+    const tab = w.tab();
+    await tab.send(await reviewed(tab));
+    w.status.venue.practice = true;
+    w.market.feed.value.state = 'stale';
+    const close = { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' } as const;
+    for (const draft of [buy(), close])
+      expect(await tab.review(draft)).toEqual({ refused: 'next.prices_away', words: 'Waiting for fresh ETH prices.', again: true });
+    expect(w.state.submits).toBe(1);
+    w.market.feed.value.state = 'live';
+    expect(await tab.review(close)).toMatchObject({ draft: close });
+  });
+
+  // Catches: a final check using the last review's market together with this press's price and position.
+  it.each([
+    ['stale', 'live', null],
+    ['live', 'stale', 'next.prices_away'],
+    ['live', 'cancel_only', 'next.market_cancel_only'],
+    ['live', 'halted', 'next.market_halted'],
+  ] as const)('checks the market at confirmation, from %s to %s, before permissions arrive', async (before, now, code) => {
+    const w = world();
+    w.status.venue.practice = true;
+    // As on the wire, a change never rewrites the market the page read earlier.
+    w.venue.markets.mockImplementation(async () =>
+      ok({ venueId: 'sim', value: [structuredClone(w.market)], asOf: new Date().toISOString() }),
+    );
+    const tab = w.tab();
+    await tab.send(await reviewed(tab));
+    const close = { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' } as const;
+    const made = await reviewed(tab, close);
+    if (before === 'stale') {
+      w.market.feed.value.state = 'stale';
+      expect(await tab.review(close)).toMatchObject({ refused: 'next.prices_away' });
+    }
+    w.market.feed.value.state = now === 'stale' ? 'stale' : 'live';
+    w.market.status = now === 'halted' || now === 'cancel_only' ? now : 'open';
+    let release!: () => void;
+    const later = new Promise<void>((resolve) => (release = resolve));
+    w.venue.protectionAgent.mockImplementationOnce(async () => {
+      await later;
+      return ok({ approved: true });
+    });
+    const closes = () => w.venue.prepare.mock.calls.filter(([{ intent }]) => intent.kind === 'place_order' && intent.reduceOnly);
+    // Update the figures on the page too, while the review still stands.
+    await vi.advanceTimersByTimeAsync(10_000);
+    const sent = tab.send(made);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(closes()).toHaveLength(code ? 0 : 1);
+    expect(tab.seen(close.market)?.market).toMatchObject({
+      makerFeeBps: { known: true, value: '1.5' },
+      takerFeeBps: { known: true, value: '4.5' },
+    });
+    w.market.feed.value.state = 'live';
+    w.market.status = 'open';
+    release();
+    expect(await sent).toMatchObject(code ? { result: 'refused', code } : { result: 'accepted' });
+    expect(closes()).toHaveLength(code ? 0 : 1);
+    if (code) expect(w.state.submits).toBe(1);
   });
 
   it.each([

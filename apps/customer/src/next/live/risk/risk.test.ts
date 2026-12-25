@@ -214,6 +214,15 @@ describe('what can hurt', () => {
     ]);
     expect(shut[1]?.words).toBe('BTC takes no orders now: trading is paused. You can’t get out until it opens.');
   });
+
+  it('recomputes accurately when marks or stops change across ticks', () => {
+    const first = own([position({ markPrice: '100', liquidationPrice: { known: true, value: '91' } })]);
+    expect(said(first)[0]).toMatchObject({ kind: 'no stop', cost: '10' });
+    const withStop = { ...first, orders: [stop('95')] };
+    expect(said(withStop).map((x) => x.kind)).toEqual(['near liquidation', 'stop']);
+    const moved = own([position({ markPrice: '120', margin: '10', unrealisedPnl: '20', liquidationPrice: { known: true, value: '91' } })]);
+    expect(said(moved)[0]).toMatchObject({ kind: 'no stop', cost: '30' });
+  });
 });
 
 describe('with the trade that is being drafted', () => {

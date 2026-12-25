@@ -57,6 +57,7 @@ env:
   TURBO_TELEMETRY_DISABLED: 1
   JOURNEYS_TARGET: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && inputs.journeys || '' }}
   JOURNEY_GLOBAL_TIMEOUT_MS: 2400000
+  FIRST_JOURNEY: J-home-ia-11-compose.pw.mjs
 
 jobs:
   touch:
@@ -135,6 +136,7 @@ jobs:
     outputs:
       shards: ${{ steps.plan.outputs.shards }}
       matrix: ${{ steps.plan.outputs.matrix }}
+      early: ${{ steps.plan.outputs.early }}
       own: ${{ steps.plan.outputs.own }}
       count: ${{ steps.plan.outputs.count }}
     steps:
@@ -155,16 +157,40 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          mkdir -p "$RUNNER_TEMP/last"
+          mapfile -t ids < <(gh run list --repo "$GITHUB_REPOSITORY" --workflow real-app-journeys.yml --branch main --status completed --limit 30 --json databaseId,conclusion --jq '.[] | select(.conclusion != "cancelled") | .databaseId')
           got=0
-          while read -r id; do
-            gh run download "$id" --repo "$GITHUB_REPOSITORY" --name real-app-journeys --dir "$RUNNER_TEMP/last/$id" 2>/dev/null || continue
-            echo "timings from run $id"
-            got=$((got + 1))
-            [ "$got" -ge 3 ] && break
-          done < <(gh run list --repo "$GITHUB_REPOSITORY" --workflow real-app-journeys.yml --branch main --status completed --limit 30 --json databaseId,conclusion --jq '.[] | select(.conclusion != "cancelled") | .databaseId')
+          for ((i = 0; i < ${#ids[@]} && got < 3; i += need)); do
+            need=$((3 - got))
+            pids=()
+            for id in "${ids[@]:i:need}"; do
+              (gh run download "$id" --repo "$GITHUB_REPOSITORY" --name real-app-journeys --dir "$RUNNER_TEMP/last/$id" 2>/dev/null && echo "timings from run $id" || rm -rf "$RUNNER_TEMP/last/$id") &
+              pids+=($!)
+            done
+            for pid in "${pids[@]}"; do wait "$pid" || true; done
+            got=$(find "$RUNNER_TEMP/last" -maxdepth 2 -name report.json | wc -l | tr -d ' ')
+          done
+      # Only overlap setup when the same Rust binaries can also be restored by an early runner.
+      # A cold Rust build belongs on one machine (project-state decision PR #5649).
+      - name: The Rust builds' key
+        id: bins-key
+        run: &bins-key |
+          id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
+          { echo "release=stack-rust-release-$RUNNER_OS-$id"; echo "key=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
+          echo "console=real-app-journeys-console-$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+      - name: Can early runners use the exact Rust builds?
+        id: warm
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            crates/*/dist
+          key: ${{ steps.bins-key.outputs.key }}
+          lookup-only: true
       - name: Plan
         id: plan
         env:
+          WARM: ${{ steps.warm.outputs.cache-hit }}
           JOURNEYS_TARGET: ${{ needs.touch.outputs.target }}
         run: |
           reports=()
@@ -173,14 +199,28 @@ jobs:
           [ -n "$JOURNEYS_TARGET" ] && only=(--only "$JOURNEYS_TARGET")
           [ "$GITHUB_EVENT_NAME" = pull_request ] && only+=(--pull)
           shards=$(node tooling/scripts/journey-shards.mjs "${reports[@]}" "${only[@]}")
-          n=0 matrix=() own=()
+          n=0 matrix=() own=() early=()
           while IFS= read -r files; do
             n=$((n + 1))
-            if [ "$(bash tooling/ci/journey-shard.sh stack "$files")" = own ]; then own+=("$n"); else matrix+=("$n"); fi
+            stack=$(bash tooling/ci/journey-shard.sh stack "$files")
+            if [ -z "$JOURNEYS_TARGET" ] && [ "$n" = 1 ]; then
+              # A full run started this machine already. A different plan must never count its result.
+              if [ "$stack" != own ] || [ "$files" != "$FIRST_JOURNEY" ]; then
+                echo "::error::the first shard differs from the walk already started ($FIRST_JOURNEY)"
+                exit 1
+              fi
+            elif [ "$stack" = own ]; then
+              own+=("$n")
+            elif [[ "$WARM" = true ]]; then
+              early+=("$n")
+            else
+              matrix+=("$n")
+            fi
           done < <(jq -r '.[]' <<<"$shards")
           {
             echo "shards=$shards"
             echo "matrix=$(jq -nc '$ARGS.positional | map(tonumber)' --args "${matrix[@]}")"
+            echo "early=$(jq -nc '$ARGS.positional | map(tonumber)' --args "${early[@]}")"
             echo "own=$(jq -nc '$ARGS.positional | map(tonumber)' --args "${own[@]}")"
             echo "count=$n"
           } >> "$GITHUB_OUTPUT"
@@ -211,10 +251,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: The Rust builds' key
         id: bins-key
-        run: |
-          id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
-          { echo "release=stack-rust-release-$RUNNER_OS-$id"; echo "key=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
-          echo "console=real-app-journeys-console-$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+        run: *bins-key
       - id: bins
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -270,6 +307,25 @@ jobs:
           if-no-files-found: error
           compression-level: 1
 
+      # The short walk and the beta take these same pages. Built here while node_modules and dist/ are warm; a missing artifact stops the walks.
+      - name: Build the beta's pages
+        id: beta-fronts
+        if: github.event_name != 'pull_request'
+        continue-on-error: true
+        run: |
+          rm -rf apps/customer/dist apps/invitation/dist
+          node tooling/beta/beta-host.mjs fronts "$RUNNER_TEMP/beta"
+      - name: Upload the beta's pages
+        if: github.event_name != 'pull_request' && steps.beta-fronts.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: beta-fronts
+          path: ${{ runner.temp }}/beta/fronts
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 1
+
       # The console's build holds generated keys, so it never goes into the public artifact above.
       - name: Pack the founder console
         run: |
@@ -297,52 +353,12 @@ jobs:
             ${{ runner.temp }}/stack-state/cargo-target/release/.fingerprint
           key: ${{ steps.bins-key.outputs.release }}
 
-  # The short walk and the beta take these same pages. A missing artifact stops the walks.
-  fronts:
-    name: Build the beta's pages
-    needs: [build]
-    if: github.event_name != 'pull_request'
-    continue-on-error: true
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10 # healthy run: under 2 minutes
-    permissions:
-      contents: read
-      actions: read # to download the build job's build
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - name: Put pnpm next to node
-        run: ln -sf "$(command -v pnpm)" "$(dirname "$(command -v node)")/pnpm"
-      - name: Install
-        run: pnpm install --frozen-lockfile
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: real-app-journeys-build
-          path: ${{ runner.temp }}/stack-build
-      - name: Build them on the beta's settings
-        run: |
-          tar -xf "$RUNNER_TEMP/stack-build/outputs.tar"
-          node tooling/beta/beta-host.mjs fronts "$RUNNER_TEMP/beta"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: beta-fronts
-          path: ${{ runner.temp }}/beta/fronts
-          retention-days: 7
-          if-no-files-found: error
-          compression-level: 1
-
   # Sign in, buy and close on the new front: until the launch this is what the beta waits for
   # (tooling/beta/beta-host.mjs, project-state decision PR #5549). It runs on the very build the beta takes, before the beta
   # moves, and without a second try: a version whose walk failed once is left out.
   short:
     name: Short walk (${{ matrix.walk.on }})
-    needs: [build, fronts]
+    needs: [build]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15 # healthy run: under 2 minutes
@@ -353,7 +369,8 @@ jobs:
       fail-fast: false
       matrix:
         walk:
-          - { on: the new front, file: next-front-venue.pw.mjs }
+          - { on: sign-in and trading, file: next-front-venue.pw.mjs, select: --grep-invert }
+          - { on: lost reply and recovery, file: next-front-venue.pw.mjs, select: --grep }
     env: &short-env
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
@@ -401,8 +418,10 @@ jobs:
       - name: Sign in, buy, close
         env:
           JOURNEY_FILES: ${{ matrix.walk.file }}
-        # Without the three tests that neither buy nor close. A shard runs them too, so a new name there only costs time.
-        run: bash tooling/ci/journey-shard.sh journeys --grep-invert "an order that waits gets another price|an account that can.t be read|a browser whose sign-in is gone signs in again"
+          SELECT: ${{ matrix.walk.select }}
+        # Run the slow reload and second-tab case beside the rest, each on its own stack (project-state#5643).
+        # Both jobs use the same expression. An empty selection fails Playwright.
+        run: bash tooling/ci/journey-shard.sh journeys "$SELECT" 'a short survives a lost answer'
       # The alarm names the test that failed from it, as a shard names the same one (tooling/ci/main-trust.mjs).
       - name: Keep the report
         if: failure()
@@ -423,11 +442,11 @@ jobs:
           retention-days: 7
           compression-level: 1
 
-  # A focused branch run proves the short walk against the same artifact before a change to it reaches main.
+  # Full branch runs and the focused venue run exercise the short walk on the beta's pages (project-state decision PR #5649).
   try-short:
     name: Try short walk (${{ matrix.walk.on }})
-    needs: [build, fronts]
-    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && inputs.journeys == 'next-front-venue.pw.mjs'
+    needs: [build]
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && (inputs.journeys == '' || inputs.journeys == 'next-front-venue.pw.mjs')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions: *short-permissions
@@ -435,10 +454,20 @@ jobs:
     env: *short-env
     steps: *short-steps
 
+  # The beta requires this exact name. Even a partial list of jobs cannot show it green before both walks pass.
+  short-proof:
+    name: Short walk (the new front)
+    needs: [short, try-short]
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.try-short.result != 'skipped') }}
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - run: test "${{ github.ref == 'refs/heads/main' && needs.short.result || needs.try-short.result }}" = success
+
   journeys:
     name: Journeys (shard ${{ matrix.shard }} of ${{ needs.plan.outputs.count }})
     needs: [touch, plan, build]
-    permissions:
+    permissions: &journeys-access
       contents: read
       actions: read # to download the build job's build
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.matrix != '[]' }}
@@ -448,11 +477,12 @@ jobs:
       fail-fast: false
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    env:
+    env: &journeys-env
       JOURNEYS_TARGET: ${{ needs.touch.outputs.target }} # the manual run's input, or the pull request's journey files
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
-    steps:
+      LOCAL_STACK_FAST_RECON: '1'
+    steps: &journeys-steps
       - name: Screening placeholder is set
         run: |
           if [ -z "$INTAFACED_SANCTIONS_REGIONS" ] || [ -z "$INTAFACED_SANCTIONS_LIST_SOURCE" ]; then
@@ -486,20 +516,30 @@ jobs:
           stack=$(bash tooling/ci/journey-shard.sh stack "$files")
           admin=$(node tooling/scripts/journey-shards.mjs --admin "$files" || echo true)
           [ "$admin" = false ] || admin=true
-          echo "stack $stack, admin $admin"
-          if [[ " $files " == *" next-phone-"*"venue.pw.mjs "* ]]; then echo "phone=true" >> "$GITHUB_OUTPUT"; fi
-          { echo "stack=$stack"; echo "admin=$admin"; echo "console=real-app-journeys-console-$GITHUB_RUN_ID"; } >> "$GITHUB_OUTPUT"
+          chromium=false
+          phone=false
+          for f in $files; do
+            if [[ "$f" == next-phone-*venue.pw.mjs ]] && grep -Eq "^test\.use\(.*browserName:[[:space:]]*['\"]webkit['\"]" "apps/customer/tests/real-app/$f"; then
+              phone=true
+            else
+              chromium=true
+            fi
+          done
+          [ "$chromium" = true ] || [ "$phone" = true ] || chromium=true
+          echo "stack $stack, admin $admin, chromium $chromium, webkit $phone"
+          { echo "stack=$stack"; echo "admin=$admin"; echo "chromium=$chromium"; echo "phone=$phone"; echo "console=real-app-journeys-console-$GITHUB_RUN_ID"; } >> "$GITHUB_OUTPUT"
           echo "LOCAL_STACK_TEST_MARKETS=off" >> "$GITHUB_ENV"
 
       - name: Install the browser
         timeout-minutes: 15
         uses: ./.github/actions/browser
         with:
-          webkit: ${{ steps.shard.outputs.phone || 'false' }}
+          chromium: ${{ steps.shard.outputs.chromium }}
+          webkit: ${{ steps.shard.outputs.phone }}
 
       - name: Download the run's build
         id: build-download
-        if: needs.build.result == 'success'
+        if: github.job == 'early' || needs.build.result == 'success'
         continue-on-error: true
         timeout-minutes: 5
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -518,9 +558,22 @@ jobs:
           cp "$RUNNER_TEMP/stack-build/build-stamp.json" "$LOCAL_STACK_STATE/"
           rm -f "$RUNNER_TEMP/stack-build/outputs.tar"
 
+      # The early runner can finish setup before the shared build. Fall back to this checkout's build with the same Rust inputs.
+      - name: The Rust builds' key
+        if: github.job == 'early' && steps.build-take.outcome != 'success'
+        id: early-bins
+        run: *bins-key
+      - name: Restore the exact Rust binaries for a local build
+        if: steps.early-bins.outcome == 'success'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            crates/*/dist
+          key: ${{ steps.early-bins.outputs.key }}
+
       - name: Download the founder console's build
         id: console
-        if: steps.shard.outputs.admin != 'false' && steps.build-take.outcome == 'success' && needs.build.outputs.console == 'true'
+        if: steps.shard.outputs.admin != 'false' && steps.build-take.outcome == 'success' && (github.job == 'early' || needs.build.outputs.console == 'true')
         continue-on-error: true
         timeout-minutes: 5
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -561,7 +614,6 @@ jobs:
 
       - name: Journeys in the running app (this shard)
         env:
-          JOURNEY_RETRIES: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && '1' || '0' }}
           SHARDS: ${{ needs.plan.outputs.shards }}
           SHARD: ${{ matrix.shard }}
         run: |
@@ -608,6 +660,21 @@ jobs:
             done
           }
 
+  # Prepare every browser while the shared build runs when the exact Rust binaries are cached.
+  early:
+    name: Journeys (shard ${{ matrix.shard }} of ${{ needs.plan.outputs.count }})
+    needs: [touch, plan]
+    if: ${{ needs.plan.outputs.early != '[]' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions: *journeys-access
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.early) }}
+    env: *journeys-env
+    steps: *journeys-steps
+
   # A walk that brings up a stack of its own (`// Stack: own`) needs nothing of the build, so it does not wait for it.
   own:
     name: Journeys (shard ${{ matrix.shard }} of ${{ needs.plan.outputs.count }}, its own stack)
@@ -621,37 +688,91 @@ jobs:
       fail-fast: false
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.own) }}
-    env:
+    env: &own-env
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
-    steps:
+    steps: &own-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - name: Start building its images
+      - name: Start the Node image and key the Rust builds
+        id: images
         run: bash tooling/ci/journey-shard.sh images
+      # Manual branch runs measure the same build as main. Only pushes to main save layers (project-state decision PR #5649).
+      - name: Restore the exact Rust images
+        id: rust
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch')
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/compose-rust/images.tar
+            ${{ runner.temp }}/compose-rust/digest
+          key: ${{ steps.images.outputs.key }}
+      - name: Start building bank and ledger
+        env:
+          CACHE_HIT: ${{ steps.rust.outputs.cache-hit }}
+          SAVE_IMAGES: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.rust.outputs.cache-hit != 'true' }}
+        run: bash tooling/ci/journey-shard.sh rust-images
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
       - uses: ./.github/actions/journey-runner
+        with:
+          binaries: 'false'
       - name: Install
         run: pnpm install --frozen-lockfile
       - name: Install the browser
         timeout-minutes: 15
         uses: ./.github/actions/browser
+      # Docker builds from source. The Playwright process outside Docker imports only this run's compiled packages.
+      - name: Get the same run's build for the walk
+        id: packages
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: real-app-journeys-build
+          path: ${{ runner.temp }}/stack-build
+      - name: Check the contracts and their workspace dependencies
+        if: steps.packages.outcome == 'success'
+        id: imports
+        continue-on-error: true
+        run: |
+          stage="$RUNNER_TEMP/walk-imports"
+          mkdir -p "$stage"
+          pnpm --filter '@intafaced/contracts...' list --depth -1 --json | jq -er '.[] | .path' > "$stage/packages.list"
+          tar -xf "$RUNNER_TEMP/stack-build/outputs.tar" -C "$stage" --wildcards 'packages/*/dist/*'
+          while read -r dir; do
+            pkg=${dir#"$PWD"/}
+            test -s "$stage/$pkg/dist/index.js"
+            test ! -e "$dir/dist"
+            echo "Found $pkg"
+          done < "$stage/packages.list"
       - name: Build what the walks import
+        if: steps.imports.outcome != 'success'
         run: pnpm --filter '@intafaced/contracts...' build
+      - name: Use the compiled imports
+        if: steps.imports.outcome == 'success'
+        run: |
+          stage="$RUNNER_TEMP/walk-imports"
+          while read -r dir; do
+            mv "$stage/${dir#"$PWD"/}/dist" "$dir/dist"
+          done < "$stage/packages.list"
       - name: Journeys on their own stack (this shard)
         env:
-          JOURNEY_RETRIES: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && '1' || '0' }}
           LOCAL_STACK_TEST_MARKETS: 'off'
           SHARDS: ${{ needs.plan.outputs.shards }}
           SHARD: ${{ matrix.shard }}
         run: |
-          files=$(jq -r --argjson n "$SHARD" '.[$n - 1]' <<<"$SHARDS")
+          if [ "$GITHUB_JOB" = first ]; then
+            files=$FIRST_JOURNEY
+          else
+            files=$(jq -r --argjson n "$SHARD" '.[$n - 1]' <<<"$SHARDS")
+          fi
           bash tooling/ci/journey-shard.sh shard "$files"
       - name: Keep the shard's report
         if: always()
@@ -674,10 +795,38 @@ jobs:
       - name: How its images built
         if: failure()
         run: tail -n 60 "$RUNNER_TEMP"/image-*.log
+      - name: Pack the two cold Rust images
+        id: pack
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.rust.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: bash tooling/ci/journey-shard.sh save-images
+      - name: Save the Rust images
+        if: steps.pack.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/compose-rust/images.tar
+            ${{ runner.temp }}/compose-rust/digest
+          key: ${{ steps.images.outputs.key }}
+
+  # On full runs start Compose while the planner reads the previous runs (project-state#5649).
+  first:
+    name: Journeys (shard 1 of full run, its own stack)
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || inputs.journeys == ''))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        shard: [1]
+    env: *own-env
+    steps: *own-steps
 
   scoreboard:
     name: Real-app journeys
-    needs: [touch, plan, journeys, own]
+    needs: [touch, plan, build, journeys, early, own, first]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 100 # healthy run: a few minutes; the shard download may take up to 20 and the verdict wait up to 61 for a spent API budget to reset
@@ -742,13 +891,16 @@ jobs:
         env:
           # A kind of walk this run has none of is skipped, and that is no fault.
           SHARDS_RESULT: ${{ needs.plan.outputs.matrix == '[]' && 'success' || needs.journeys.result }}
+          EARLY_RESULT: ${{ needs.plan.outputs.early == '[]' && 'success' || needs.early.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          FIRST_RESULT: ${{ needs.touch.outputs.target != '' && 'success' || needs.first.result }}
           OWN_RESULT: ${{ needs.plan.outputs.own == '[]' && 'success' || needs.own.result }}
           SHARD_COUNT: ${{ needs.plan.outputs.count }}
           FOUND: ${{ steps.merge.outputs.found }}
         run: |
           red=0
-          if [ "$SHARDS_RESULT" != success ] || [ "$OWN_RESULT" != success ]; then
-            echo "::error::at least one journeys shard was red for a reason other than its journeys ($SHARDS_RESULT, $OWN_RESULT); see the shard jobs"
+          if [ "$FIRST_RESULT" != success ] || [ "$BUILD_RESULT" != success ] || [ "$SHARDS_RESULT" != success ] || [ "$EARLY_RESULT" != success ] || [ "$OWN_RESULT" != success ]; then
+            echo "::error::build or journey runner failure ($BUILD_RESULT, $SHARDS_RESULT, $EARLY_RESULT, $OWN_RESULT, $FIRST_RESULT); see the jobs"
             red=1
           fi
           found=${FOUND:-0} # empty when the merge could not read them
@@ -788,7 +940,7 @@ jobs:
 
   drop:
     name: Drop the founder console's build
-    needs: [build, journeys]
+    needs: [build, journeys, early]
     if: ${{ always() && needs.build.outputs.console == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5 # healthy run: seconds

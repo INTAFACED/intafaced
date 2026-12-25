@@ -1,28 +1,19 @@
 /** Which page stands in a column, and what it is called where you see your way. */
 import type { JSX } from 'react';
 import type { Plug } from '../../plug.ts';
-import { Alarm, Exit, Swap, Trade } from './act.tsx';
-import { Coin } from './coin.tsx';
-import { Home } from './home.tsx';
-import { Activity, AwayIs, Find, LineIs, Markets, Next, OrderIs, Told } from './lists.tsx';
-import { Add, Everything, MoveIs, NAME, People, PlaceIs, Send, Shift } from './money.tsx';
-import { Money, Month, Trades } from './mine.tsx';
-import { Sold, SureSell } from './sell.tsx';
-import { Done, Lost, Sure, SureMoney } from './sure.tsx';
+import { Activity, AwayIs, LineIs, Next, OrderIs, Told } from './lists.tsx';
+import { Everything, MoveIs, NAME, People, PlaceIs } from './money.tsx';
+import { Trades } from './mine.tsx';
+import { Sold } from './sell.tsx';
+import { Done, Lost } from './sure.tsx';
 import { baseOf, known, type Page } from './trail.ts';
 
 export function PageOf({ page: p }: { page: Page }): JSX.Element {
   switch (p.k) {
-    case 'home':
-      return <Home />;
     case 'worth':
       return <Everything />;
     case 'trades':
       return <Trades />;
-    case 'month':
-      return <Month />;
-    case 'money':
-      return <Money />;
     case 'place':
       return <PlaceIs where={p.where} />;
     case 'next':
@@ -31,55 +22,45 @@ export function PageOf({ page: p }: { page: Page }): JSX.Element {
       return <AwayIs />;
     case 'activity':
       return <Activity />;
-    case 'markets':
-      return <Markets {...(p.buy ? { buy: true } : {})} />;
-    case 'find':
-      return <Find />;
-    case 'coin':
-      return <Coin id={p.id} />;
     case 'order':
       return <OrderIs id={p.id} />;
     case 'move':
       return <MoveIs id={p.id} />;
     case 'line':
       return <LineIs id={p.id} />;
-    case 'swap':
-      return <Swap {...p} />;
-    case 'trade':
-      return <Trade {...p} />;
-    case 'exit':
-      return <Exit {...p} />;
-    case 'alert':
-      return <Alarm {...p} />;
     case 'told':
       return <Told {...p} />;
     case 'lost':
       return <Lost {...p} />;
-    // The Mac and the phone each draw these themselves.
+    case 'people':
+      return <People {...p} />;
+    case 'sold':
+      return <Sold {...p} />;
+    case 'done':
+      return <Done {...p} />;
+    // The Mac and the phone each draw these themselves, or never open them here.
+    case 'home':
+    case 'month':
+    case 'money':
+    case 'markets':
+    case 'find':
+    case 'coin':
+    case 'swap':
+    case 'trade':
+    case 'exit':
+    case 'alert':
     case 'deal':
     case 'margin':
     case 'account':
     case 'taken':
     case 'share':
-      return <></>;
     case 'add':
-      return <Add />;
-    case 'people':
-      return <People {...p} />;
     case 'send':
-      return <Send {...p} />;
     case 'shift':
-      return <Shift {...p} />;
     case 'sure':
-      return <Sure draft={p.draft} />;
     case 'suremoney':
-      return <SureMoney draft={p.draft} />;
     case 'suresell':
-      return <SureSell ask={p.ask} />;
-    case 'sold':
-      return <Sold {...p} />;
-    case 'done':
-      return <Done {...p} />;
+      return <></>;
   }
 }
 export function titleOf(plug: Plug, p: Page): string {

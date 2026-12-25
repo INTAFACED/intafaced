@@ -20,53 +20,6 @@ runs:
       run: |
         bash tooling/ci/test-env.sh >> "$GITHUB_ENV"
 
-    # The service database goes with the job, so it skips crash durability, as the Rust job's does: with it on, svc-pay's
-    # per-test TRUNCATE resets waited on a slow runner's disk past their 30 s hook budget (#10680).
-    - name: Test Postgres skips crash durability
-      shell: bash
-      run: bash tooling/ci/postgres-skip-durability.sh postgres://intafaced:intafaced@127.0.0.1:5432/intafaced
-
-    - name: Bootstrap service schemas and roles
-      shell: bash
-      run: |
-        PGPASSWORD=intafaced psql -h localhost -U intafaced -d intafaced \
-          -f tooling/infra/postgres-init/01-service-schemas.sql
-        # ops role used by some ledger/indexer suites for CREATE SCHEMA
-        PGPASSWORD=intafaced psql -h localhost -U intafaced -d intafaced -c \
-          "GRANT CREATE ON DATABASE intafaced TO intafaced_ops; ALTER ROLE intafaced_ops WITH CREATEDB;"
-
-    # Runs the SAME init script the local docker fleet runs, not a CI transcription of it. That script once shipped
-    # two silent bugs (an unquoted heredoc that expanded `DO $$` into the shell PID, and `CREATE ROLE IF NOT EXISTS`,
-    # which Postgres lacks); both left `intafaced_test` created but EMPTY of service schemas.
-    - name: Create and bootstrap the isolated test database
-      shell: bash
-      env:
-        POSTGRES_USER: intafaced
-        POSTGRES_DB: intafaced
-        PGPASSWORD: intafaced
-        PGHOST: localhost
-      run: bash tooling/infra/postgres-init/02-intafaced-test-db.sh
-
-    - name: Prove the test database is actually populated
-      shell: bash
-      env:
-        PGPASSWORD: intafaced
-      run: |
-        # "Created but empty" was the real failure mode, and it is indistinguishable from success unless
-        # something asserts on contents.
-        expected=14
-        count=$(psql -h localhost -U intafaced -d intafaced_test -tAc \
-          "SELECT count(*) FROM pg_namespace WHERE nspname IN ('identity','ledger','token','matching','trade','pay','p2p','blueprint','bank','agents','indexer','protocol','notify','support');")
-        echo "service schemas in intafaced_test: $count / $expected"
-        if [ "$count" -ne "$expected" ]; then
-          echo "::error::intafaced_test missing service schemas ($count/$expected) — 02-intafaced-test-db.sh did not do its job"
-          exit 1
-        fi
-
-    - name: Prove money-test DB URLs resolve (residual #9)
-      shell: bash
-      run: node tooling/ci/assert-test-db-env.mjs
-
     # NATS with JetStream ON. A `services:` container cannot take a command, so it would run with JetStream off,
     # while every service here publishes and consumes through JetStream. Mirrors `nats` in docker-compose.yml. The
     # binary comes from the pinned, cached release (.github/actions/nats-server), not a Docker Hub pull (#7239).
@@ -75,61 +28,106 @@ runs:
       with:
         path: ${{ runner.temp }}/nats-server
 
-    - name: Local NATS with JetStream (§10 event bus)
+    # Overlap Postgres bootstrap, NATS JetStream startup, and both throwaway Anvil chains (8545 + 8546) in parallel
+    # with 0.2 s readiness polling (same 30 s budget) instead of running their startup and 1 s poll loops serially.
+    - name: Bootstrap Postgres, NATS, and EVM dev chains in parallel
       shell: bash
+      env:
+        EVM_ENABLED: ${{ inputs.evm }}
       run: |
+        set -euo pipefail
+
+        # Start NATS detached so it stays alive after this step ends.
         mkdir -p "$RUNNER_TEMP/nats-js"
         nohup "$RUNNER_TEMP/nats-server" -p 4222 --jetstream --store_dir "$RUNNER_TEMP/nats-js" --http_port=8222 \
-          --name=intafaced-ci-nats > "$RUNNER_TEMP/nats.log" 2>&1 &
-        for _ in $(seq 1 30); do
-          if curl -sf http://127.0.0.1:8222/healthz >/dev/null; then
-            echo "nats answering on 4222, JetStream enabled"
-            exit 0
-          fi
-          sleep 1
-        done
-        echo "::error::NATS never answered — the JetStream bus suite cannot run"
-        cat "$RUNNER_TEMP/nats.log" || true
-        exit 1
+          --name=intafaced-ci-nats </dev/null > "$RUNNER_TEMP/nats.log" 2>&1 &
 
-    # A throwaway EVM for svc-protocol, started with `docker run` because service containers cannot take the
-    # command the foundry image needs. Dev only and ephemeral: the runner is destroyed with the job.
-    - name: Local EVM dev chain (§13 socket.evm-rpc)
-      if: inputs.evm == 'true'
-      shell: bash
-      run: |
-        docker run -d --name intafaced-ci-evm -p 8545:8545 ghcr.io/foundry-rs/foundry:v1.5.1 \
-          "anvil --host 0.0.0.0 --port 8545 --chain-id 31337 --accounts 10 --balance 10000 --block-base-fee-per-gas 0 --silent"
-        for _ in $(seq 1 30); do
-          if curl -sf -X POST -H 'content-type: application/json' \
-               --data '{"jsonrpc":"2.0","id":1,"method":"eth_chainId"}' \
-               http://127.0.0.1:8545 | grep -q 0x7a69; then
-            echo "dev chain answering on 8545"
-            exit 0
-          fi
-          sleep 1
-        done
-        echo "::error::the dev chain never answered — REQUIRE_EVM_CHAIN=1 will fail the protocol suite"
-        docker logs intafaced-ci-evm || true
-        exit 1
+        (
+          for _ in $(seq 1 150); do
+            if curl -sf http://127.0.0.1:8222/healthz >/dev/null; then
+              echo "nats answering on 4222, JetStream enabled"
+              exit 0
+            fi
+            sleep 0.2
+          done
+          echo "::error::NATS never answered — the JetStream bus suite cannot run"
+          cat "$RUNNER_TEMP/nats.log" || true
+          exit 1
+        ) &
+        nats_pid=$!
 
-    # A SECOND throwaway EVM for svc-indexer's reorg suite only. It really reorgs, and `evm_snapshot`/`evm_revert`
-    # rewind the whole node, so sharing 8545 would rewind svc-protocol's deployed factory under its live tests.
-    - name: Local EVM dev chain for the reorg suite
-      if: inputs.evm == 'true'
-      shell: bash
-      run: |
-        docker run -d --name intafaced-ci-evm-reorg -p 8546:8545 ghcr.io/foundry-rs/foundry:v1.5.1 \
-          "anvil --host 0.0.0.0 --port 8545 --chain-id 31337 --accounts 10 --balance 10000 --block-base-fee-per-gas 0 --silent"
-        for _ in $(seq 1 30); do
-          if curl -sf -X POST -H 'content-type: application/json' \
-               --data '{"jsonrpc":"2.0","id":1,"method":"eth_chainId"}' \
-               http://127.0.0.1:8546 | grep -q 0x7a69; then
-            echo "reorg chain answering on 8546"
-            exit 0
+        evm1_pid=''
+        evm2_pid=''
+        if [ "${EVM_ENABLED:-false}" = 'true' ]; then
+          # Throwaway EVM for svc-protocol (§13 socket.evm-rpc) and svc-indexer's adapter suite.
+          (
+            docker run -d --name intafaced-ci-evm -p 8545:8545 ghcr.io/foundry-rs/foundry:v1.5.1 \
+              "anvil --host 0.0.0.0 --port 8545 --chain-id 31337 --accounts 10 --balance 10000 --block-base-fee-per-gas 0 --silent" >/dev/null
+            for _ in $(seq 1 150); do
+              if curl -sf -X POST -H 'content-type: application/json' \
+                   --data '{"jsonrpc":"2.0","id":1,"method":"eth_chainId"}' \
+                   http://127.0.0.1:8545 | grep -q 0x7a69; then
+                echo "dev chain answering on 8545"
+                exit 0
+              fi
+              sleep 0.2
+            done
+            echo "::error::the dev chain never answered — REQUIRE_EVM_CHAIN=1 will fail the protocol suite"
+            docker logs intafaced-ci-evm || true
+            exit 1
+          ) &
+          evm1_pid=$!
+
+          # A SECOND throwaway EVM for svc-indexer's reorg suite only. It really reorgs, and `evm_snapshot`/`evm_revert`
+          # rewind the whole node, so sharing 8545 would rewind svc-protocol's deployed factory under its live tests.
+          (
+            docker run -d --name intafaced-ci-evm-reorg -p 8546:8545 ghcr.io/foundry-rs/foundry:v1.5.1 \
+              "anvil --host 0.0.0.0 --port 8545 --chain-id 31337 --accounts 10 --balance 10000 --block-base-fee-per-gas 0 --silent" >/dev/null
+            for _ in $(seq 1 150); do
+              if curl -sf -X POST -H 'content-type: application/json' \
+                   --data '{"jsonrpc":"2.0","id":1,"method":"eth_chainId"}' \
+                   http://127.0.0.1:8546 | grep -q 0x7a69; then
+                echo "reorg chain answering on 8546"
+                exit 0
+              fi
+              sleep 0.2
+            done
+            echo "::error::the reorg chain never answered — REQUIRE_EVM_CHAIN=1 will fail the indexer suite"
+            docker logs intafaced-ci-evm-reorg || true
+            exit 1
+          ) &
+          evm2_pid=$!
+        fi
+
+        # Bootstrap Postgres in parallel with NATS and Anvil:
+        # 1. Skip crash durability so per-test TRUNCATE resets stay fast (#10680).
+        # 2. Bootstrap service schemas/roles on `intafaced` and run the same init script as local docker for `intafaced_test`.
+        # 3. Prove `intafaced_test` is populated (14 schemas) and all 9 money-test DB URLs resolve (residual #9).
+        (
+          set -euo pipefail
+          bash tooling/ci/postgres-skip-durability.sh postgres://intafaced:intafaced@127.0.0.1:5432/intafaced
+          PGPASSWORD=intafaced psql -h localhost -U intafaced -d intafaced \
+            -f tooling/infra/postgres-init/01-service-schemas.sql
+          # ops role used by some ledger/indexer suites for CREATE SCHEMA
+          PGPASSWORD=intafaced psql -h localhost -U intafaced -d intafaced -c \
+            "GRANT CREATE ON DATABASE intafaced TO intafaced_ops; ALTER ROLE intafaced_ops WITH CREATEDB;"
+          POSTGRES_USER=intafaced POSTGRES_DB=intafaced PGPASSWORD=intafaced PGHOST=localhost \
+            bash tooling/infra/postgres-init/02-intafaced-test-db.sh
+          expected=14
+          count=$(PGPASSWORD=intafaced psql -h localhost -U intafaced -d intafaced_test -tAc \
+            "SELECT count(*) FROM pg_namespace WHERE nspname IN ('identity','ledger','token','matching','trade','pay','p2p','blueprint','bank','agents','indexer','protocol','notify','support');")
+          echo "service schemas in intafaced_test: $count / $expected"
+          if [ "$count" -ne "$expected" ]; then
+            echo "::error::intafaced_test missing service schemas ($count/$expected) — 02-intafaced-test-db.sh did not do its job"
+            exit 1
           fi
-          sleep 1
-        done
-        echo "::error::the reorg chain never answered — REQUIRE_EVM_CHAIN=1 will fail the indexer suite"
-        docker logs intafaced-ci-evm-reorg || true
-        exit 1
+          node tooling/ci/assert-test-db-env.mjs
+        ) &
+        pg_pid=$!
+
+        fail=0
+        wait "$pg_pid" || fail=1
+        wait "$nats_pid" || fail=1
+        if [ -n "$evm1_pid" ]; then wait "$evm1_pid" || fail=1; fi
+        if [ -n "$evm2_pid" ]; then wait "$evm2_pid" || fail=1; fi
+        exit "$fail"

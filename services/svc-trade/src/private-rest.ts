@@ -6,8 +6,7 @@ import { attachTogether } from './together.js';
 import { attachStatementRoutes, type StatementRestDeps } from './statements/statement-rest.js';
 import { attachAlgoRestRoutes } from './algo/algo-rest.js';
 import { checkAccess } from '@intafaced/config';
-import type { Context, EdgeRequest } from '@intafaced/contracts';
-import { createEdgeContext } from '@intafaced/contracts/edge';
+import type { Context } from '@intafaced/contracts';
 import { ZERO, add, div, formatAmount, mul, parseAmount, type AccountKind, type Amount, type Balance } from '@intafaced/ledger-client';
 import { UNAUTHENTICATED, badRequest, badSymbol, permissionDenied, toCcxtError, type CcxtErrorResponse } from './ccxt-errors.js';
 import { createOrderRequestSchema, type CreateOrderRequest, type MarketStateSnapshot } from '@intafaced/exchange-contract';
@@ -33,7 +32,7 @@ import {
 import { type StopTriggerStore } from './spot/stop-trigger-door.js';
 import { createBodyRefusal } from './create-body-refusal.js';
 import type { OrderHold } from './spot/order-holds.js';
-import type { EdgeTrust } from './edge-trust.js';
+import { createRequestEdgeContext, type EdgeTrust } from './edge-trust.js';
 import type { OrderLink } from './spot/order-links.js';
 import { privateRead, privateWith, privateWrite, publicRead } from './route-inventory.js';
 import { attachRecurringRestRoutes } from './recurring/recurring-rest.js';
@@ -627,14 +626,10 @@ function sendDomainError(reply: FastifyReply, err: unknown): FastifyReply | null
 }
 
 export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps): void {
-  const edgeContext = createEdgeContext({ secret: deps.edgeSecret, ...deps.edgeTrust, serviceName: deps.serviceName });
+  const edgeContext = createRequestEdgeContext({ secret: deps.edgeSecret, ...deps.edgeTrust, serviceName: deps.serviceName });
 
   function contextFrom(req: FastifyRequest): Context {
-    const edgeReq: EdgeRequest = {
-      headers: req.headers as Record<string, string | string[] | undefined>,
-      id: req.id,
-    };
-    return edgeContext(edgeReq);
+    return edgeContext(req);
   }
 
   function requirePrincipal(req: FastifyRequest, reply: FastifyReply): Principal | null {

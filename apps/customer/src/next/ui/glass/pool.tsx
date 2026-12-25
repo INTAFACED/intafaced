@@ -3,6 +3,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -12,8 +13,9 @@ import {
   type JSX,
   type ReactNode,
 } from 'react';
+import { onBlank } from '../../base/blank.ts';
 import { Ghost } from './ghost.ts';
-import { Liquid, type Pane as Drawn } from './liquid.ts';
+import { startLiquid, type Liquid, type Pane as Drawn } from './liquid.ts';
 import { look, useLook } from './tone.ts';
 
 interface Pool {
@@ -52,11 +54,14 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
     made = useRef<Liquid | null>(null),
     sizes = useRef<ResizeObserver | null>(null),
     until = useRef(0),
+    stirred = useRef(true),
     looks = useRef(new Map<HTMLElement, Look & { since: number }>()),
+    calmNow = useRef(calm),
     [bare, setBare] = useState(false);
   const pool = useMemo<Pool>(() => {
     const stir = (ms = 700): void => {
       until.current = Math.max(until.current, performance.now() + ms);
+      stirred.current = true;
       made.current?.wake();
     };
     return {
@@ -77,15 +82,9 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
       },
     };
   }, []);
-  useEffect(() => {
-    let l: Liquid;
-    try {
-      l = new Liquid(ink.current!);
-    } catch {
-      setBare(true);
-      return;
-    }
+  const flow = useEffectEvent((l: Liquid): (() => void) => {
     made.current = l;
+    l.calm = calmNow.current;
     stand(pool);
     l.tone(look.read());
     const seed = new URLSearchParams(location.search).get('t');
@@ -129,7 +128,9 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
     l.measure = () => {
       const now = performance.now(),
         moves = now < until.current;
-      if (!moves && now - last < 1000) return false;
+      // Match Liquid's ~30fps cadence while panes rise instead of running getBoundingClientRect/getComputedStyle at 60–120fps.
+      if (!stirred.current && now - last < (moves ? 33 : 1000)) return moves;
+      stirred.current = false;
       last = now;
       read();
       if (!moves || now - slow > 250) {
@@ -173,6 +174,29 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
       made.current = null;
       if (stands === pool) stand(null);
     };
+  });
+  useEffect(() => {
+    let end: (() => void) | null = null;
+    const gone = (): void => {
+        end?.();
+        end = null;
+      },
+      stop = startLiquid(ink.current!, {
+        begin: (l) => {
+          setBare(false);
+          end = flow(l);
+        },
+        // Until it is back the panes have a plain ground, as where no liquid can be drawn.
+        gone: () => {
+          gone();
+          setBare(true);
+        },
+        fail: () => setBare(true),
+      });
+    return () => {
+      stop();
+      gone();
+    };
   }, [pool]);
   useEffect(
     () =>
@@ -183,6 +207,7 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
     [pool],
   );
   useEffect(() => {
+    calmNow.current = calm;
     if (made.current) {
       made.current.calm = calm;
       made.current.touch();
@@ -246,15 +271,25 @@ export function useLens<E extends HTMLElement>(
     k = useLook().k,
     inside = usePool(),
     pool = over === undefined ? inside : over,
-    own = draws && !!pool?.liquid;
+    own = draws && !!pool?.liquid,
+    [turn, anew] = useState(0);
   return {
     ref,
-    filter: own ? <Ground pool={pool!} over={over !== undefined} edge={edge} bend={bend} /> : null,
+    filter: own ? <Ground key={turn} pool={pool!} over={over !== undefined} edge={edge} bend={bend} blank={() => anew(turn + 1)} /> : null,
     style: { borderRadius: corner * k, ...(own ? OWN : {}) },
   };
 }
-function Ground({ pool, over, edge, bend }: { pool: Pool; over: boolean; edge: number; bend: number }): JSX.Element {
-  const ink = useRef<HTMLCanvasElement>(null);
+interface GroundProps {
+  pool: Pool;
+  over: boolean;
+  edge: number;
+  bend: number;
+  /** Its picture is gone. */ blank(): void;
+}
+function Ground({ pool, over, edge, bend, blank }: GroundProps): JSX.Element {
+  const ink = useRef<HTMLCanvasElement>(null),
+    tell = useEffectEvent(blank);
+  useEffect(() => onBlank(ink.current!, () => tell()), []);
   useLayoutEffect(() => {
     const l = pool.liquid,
       sheet = ink.current!.parentElement!;
@@ -265,13 +300,20 @@ function Ground({ pool, over, edge, bend }: { pool: Pool; over: boolean; edge: n
     g.place();
     l.after.add(paint);
     l.touch();
-    // The letters take longer than the liquid, so they come a picture later, and once more when the page behind has settled.
+    // The letters take longer than the liquid: defer past the opening paint so ⌘K/Stage accepts the first keystroke without a DOM-walk stall.
+    let dead = false,
+      firstFrame = 0;
     const marks = (): void => {
+        if (dead) return;
         g.letters();
         l.touch();
       },
       // Under a sheet that was there before its room, that room still fills with what it reads.
-      timers = [0, 620, ...(over ? [1600, 3200, 6400] : [])].map((ms) => setTimeout(marks, ms));
+      timers = [620, ...(over ? [1600, 3200, 6400] : [])].map((ms) => setTimeout(marks, ms));
+    firstFrame = requestAnimationFrame(() => {
+      firstFrame = 0;
+      if (!dead) timers.push(setTimeout(marks, 32));
+    });
     let late: ReturnType<typeof setTimeout> | undefined;
     const o = new ResizeObserver(() => {
       const moved = g.place();
@@ -279,11 +321,13 @@ function Ground({ pool, over, edge, bend }: { pool: Pool; over: boolean; edge: n
       l.redraw();
       if (moved === 'full') {
         clearTimeout(late);
-        late = setTimeout(marks, 60);
+        late = setTimeout(marks, 160);
       }
     });
     o.observe(sheet);
     return () => {
+      dead = true;
+      cancelAnimationFrame(firstFrame);
       free();
       o.disconnect();
       l.after.delete(paint);

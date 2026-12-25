@@ -1,5 +1,6 @@
 /** What can be found, in which order, and what can be done with each. No state: the same text and the same account give the same rows. */
-import { coverAll } from '../cover.ts';
+import { waitingSize } from '../distance.ts';
+import { canOfferFix, coverAll, coversRest, currentPosition } from '../cover.ts';
 import { lastDid } from './did.ts';
 import type { Danger, Draft, Known, Live, Market, MarketId, Order, Plug, Position, Said, Time, Trade } from '../../plug.ts';
 import type { MoneyDraft } from '../../plug/money.ts';
@@ -16,9 +17,10 @@ import { ADDRESS, fill, plainly, soundsLikeATrade, usedIn, USING, wordProblem, b
 import { type Shelf, callsOf, label, shelf } from './markets.ts';
 import { BEGUN, EXACT, GAPPED, INSIDE, type Names, type Tier, WORDS, fits, namedOnce, plain, typedOf } from './match.ts';
 import { isPersonalWord, type Mine, type Word } from './mine.ts';
-import { numbersIn } from './numbers.ts';
+import { badNumberIn, numbersIn } from './numbers.ts';
 import { typedRow } from './typed.ts';
 import { amountOf, describe, meaning } from './words.ts';
+import { keys } from '../keys.ts';
 
 // ---------------------------------------------------------------- what the product gives
 
@@ -246,6 +248,7 @@ function positionRow(s: Seen, p: Position, by: Shelf['by']): Row {
 }
 function orderRow(s: Seen, o: Order, by: Shelf['by']): Row {
   const m = by.get(o.market) ?? null,
+    left = waitingSize(o),
     at = o.price ?? o.trigger;
   const what =
     o.role === 'stop' || (o.kind === 'stop' && o.role !== 'entry')
@@ -257,7 +260,7 @@ function orderRow(s: Seen, o: Order, by: Shelf['by']): Row {
     s,
     `order:${o.id}`,
     `${m ? label(m, by) : o.market} ${what} order`,
-    `${m ? bare(size(o.size, m.sizeStep)) : o.size}${at ? ` at ${m ? price(at, m.priceStep(at)) : at}` : ''}`,
+    `${m ? bare(size(left, m.sizeStep)) : left}${at ? ` at ${m ? price(at, m.priceStep(at)) : at}` : ''}`,
     { is: 'order', order: o, market: m },
     `order:${o.id}|${o.side}|${o.size}|${o.price}|${o.trigger}`,
   );
@@ -662,6 +665,10 @@ export function find(s: Seen, raw: string): readonly Group[] {
     ];
   const used = s.plug.copy && usedIn(text);
   if (s.plug.copy && used) return [{ title: 'Account', rows: [useRow(s, s.plug.copy, used)] }];
+  if (badNumberIn(s.host.owns ? text : numbersIn(text))) {
+    const why = 'Use a decimal number with at most 18 places after the point.';
+    return [{ title: 'Check', rows: [row(s, 'step:none', 'Check the number', '', { is: 'step' }, 'bad-number', why)] }];
+  }
   if (!q.all) return text.trim() ? [] : start(s, names);
   const typed = text.trim().toLowerCase();
   // A row is only made when it fits: hundreds of past trades are asked on every key.
@@ -804,8 +811,9 @@ export function find(s: Seen, raw: string): readonly Group[] {
       });
   }
   // A line that is no trade but names something else, "sign out" or "stop all agents", is that other thing.
+  // Never splice out a refused negated line in favor of a fuzzy-matched action.
   const risk = line?.off && /^(risks?|dangers?)$/.test(typed),
-    lost = risk || (line?.off && !(line!.thing as Line).word && !about && !/\d/.test(typed));
+    lost = !NEGATED.test(typed) && (risk || (line?.off && !(line!.thing as Line).word && !about && !/\d/.test(typed)));
   const other = (h: Hit): boolean =>
     (risk && h.part === 'now') ||
     ((h.part === 'do' || h.part === 'go') && !h.row.off && (h.tier === -1 || h.tier === -2 || (h.tier <= WORDS && typed.includes(' '))));
@@ -917,7 +925,7 @@ const ALSO: Readonly<Record<string, string>> = {
   copy: 'price',
   'cancel market': 'remove delete all orders',
   add: 'more double increase',
-  half: 'half off take profit reduce',
+  half: 'half off reduce',
   stop: 'stop loss sl protect change',
   target: 'take profit tp change',
   'drop stop': 'remove delete cancel no sl',
@@ -928,10 +936,11 @@ const ALSO: Readonly<Record<string, string>> = {
 };
 /** Where the reader of trades knows better what is still missing. */
 const TRADES = /:(long|short|half|part|close|flip|add)$/;
-/** What sells or buys, and the words that ask for it. "Take profit link" and "stop on half of link" don't, so nothing of the kind stands under them. */
+/** What sells or buys, and the words that ask for it. "Take profit link", "take profit off eth" and "stop on half of link" don't, so nothing of the kind stands under them. */
 const ENDS = new Set(['long', 'short', 'half', 'half entry', 'part', 'close', 'flip', 'add']),
   WAITS = /\b(?:stops?|stop ?loss|sl|protect|targets?|tp|take (?:\S+ )*profits?|alerts?|alarm)\b/,
-  NOW = /\b(?:close|exit|out|off|flip|reverse|reduce|trim|sell|buy|add)\b/;
+  NEGATED =
+    /^not\b|\b(?:don['’]?t|doesn['’]?t|didn['’]?t|do not|does not|did not|never|won['’]?t|wouldn['’]?t|shouldn['’]?t|can['’]?t|cannot|not to|no longer)\b/;
 const actRow = (s: Seen, from: Row, id: string, a: Act): Row => ({
   ...step(
     s,
@@ -960,6 +969,7 @@ const PAST = /^(my |past |closed |last )*(trades|history|past|journal)$/;
 const SMALL = new Set('to my the on of in for from a it at is and with please'.split(' '));
 /** "add btc to watchlist", "star eth", "isolated sol": anything in the menu of a market, said with its name. */
 function actRows(s: Seen, names: Shelf, typed: string): Row[] {
+  if (NEGATED.test(typed)) return [];
   const words = plain(typed).split(' ');
   if (words.length < 2 || words.length > 8 || /\d/.test(typed)) return [];
   let id: MarketId | null = null,
@@ -991,7 +1001,7 @@ function actRows(s: Seen, names: Shelf, typed: string): Row[] {
         seen ? 'Nothing to add.' : 'Nothing to take out.',
       ),
     ];
-  const waits = WAITS.test(typed) && !NOW.test(typed);
+  const waits = WAITS.test(typed);
   return menuOf(s, names, id)
     .filter(({ act }) => !(waits && ENDS.has(act.id)))
     .filter(
@@ -1117,7 +1127,9 @@ function start(s: Seen, names: Shelf): readonly Group[] {
       ...[
         [
           waits && !waits.length ? line(plug.waits!.look('if ', s.here)?.next[0], 'Waits until it happens') : null,
-          s.mine.kept.words.some((w) => 'line' in w) ? null : line(`long ${base} $500 stop 1% target 2%`, 'Your own word with ⌘S'),
+          s.mine.kept.words.some((w) => 'line' in w)
+            ? null
+            : line(`long ${base} $500 stop 1% target 2%`, `Your own word with ${keys('mod+S')}`),
         ].filter((r): r is Row => !!r),
       ]
         .filter((rows) => rows.length)
@@ -1336,7 +1348,8 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       if (host.visit) act('story', 'Everything that happened to it', room(s, 'deal', undefined, id));
       act('half', 'Close half', { to: 'review', draft: { do: 'close', market: id, share: '0.5', kind: 'market' } });
       const all = coverAll(p);
-      if (all) act('cover', 'Cover all of it at its stop', { to: 'review', draft: all });
+      if (all && coversRest(currentPosition(plug.positions.read(), id), all))
+        act('cover', 'Cover all of it at its stop', { to: 'review', draft: all });
       act(
         'stop',
         p.stop ? 'Move the stop…' : 'Set a stop…',
@@ -1411,7 +1424,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       act('copy', 'Copy the result', { to: 'copy', text: t.trade.result }, { key: 'mod+c' });
       break;
     case 'danger':
-      if (t.danger.fix) act('fix', 'Fix it', { to: 'review', draft: t.danger.fix });
+      if (t.danger.fix && canOfferFix(plug.positions.read(), t.danger.fix)) act('fix', 'Fix it', { to: 'review', draft: t.danger.fix });
       if (t.danger.market) act('open', `Open ${t.market?.base ?? t.danger.market}`, open(t.danger.market));
       break;
     case 'place':

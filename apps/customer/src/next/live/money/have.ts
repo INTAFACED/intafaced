@@ -24,6 +24,8 @@ export interface Kept {
 }
 export interface Trading {
   readonly coins: readonly Coin[];
+  /** Value only. These futures accounts can never supply dollars for a main account withdrawal. Null means the set is incomplete. */
+  readonly separate?: readonly Coin[] | null;
   /** What may leave today. Null: that couldn't be read. */
   readonly leaves: Dec | null;
   /** Of the dollars: those on the exchange's side for coins, where it keeps two sides apart. They buy coins, and leave only from the other side. */
@@ -63,12 +65,13 @@ export interface Between {
 }
 export interface Seen {
   readonly address: string;
-  readonly exchange: string;
+  /** Who keeps the trading account, by name. Null: the exchange hasn't said it yet. */
+  readonly exchange: string | null;
   readonly trading: Answer<Trading>;
   readonly wallet: readonly Network[];
   /** Null: there is no such account. */
   readonly spending: Answer<Spending> | null;
-  readonly between: Answer<readonly Between[]>;
+  readonly between: Answer<readonly Between[]> & { readonly flying?: readonly string[] };
   readonly price: (asset: string, where: Where) => Dec | null;
   readonly change: (asset: string, where: Where) => Dec | null;
   readonly name: (asset: string) => string | null;
@@ -81,6 +84,8 @@ export interface Have {
   readonly everything: Dec | null;
   readonly places: readonly Place[];
   readonly gaps: readonly Gap[];
+  /** The moves between two places that the new one doesn't show yet, by the id of each. */
+  readonly flying: readonly string[];
   readonly copied: boolean;
   /**
    * The places behind these gaps had answered and don't now. In the rows, and so in `everything`, stands what they said. The sum to show is the last
@@ -88,6 +93,19 @@ export interface Have {
    */
   readonly stands?: { readonly since: Time; readonly everything: Dec | null; readonly without: readonly string[] };
 }
+
+/**
+ * Trading has answered nobody since the page began, so its rows aren't in the list. The sum of everything is the last whole one then, and a list or
+ * a share that is drawn beside it has to be the last whole one too.
+ */
+export const lacksTrading = ({ gaps, stands }: Pick<Have, 'gaps' | 'stands'>): boolean =>
+  gaps.some((one) => one.id === 'trading') && !stands?.without.includes('trading');
+/**
+ * A place that counts couldn't be read, so `everything` is less than they have. The screen names the gap beside it. Kept for the next visit it would
+ * stand there without the gap, as all they have.
+ */
+export const lacksPlace = ({ gaps }: Pick<Have, 'gaps'>): boolean =>
+  gaps.some((one) => !one.aside && /^(trading|spending|between)$|^wallet-/.test(one.id));
 
 const positive = (value: Dec): boolean => (dec(value) ?? ZERO) !== ZERO;
 const least = (a: Scaled, b: Scaled): Scaled => (compare(a, b) < 0 ? a : b);
@@ -188,10 +206,18 @@ export function haveOf(seen: Seen, now: number): Have {
   const UNSAID = 'We couldn’t read what may leave';
 
   // ---- the trading account
+  // a stand-in would be another name a moment later, and who keeps somebody's money never changes
+  const keeper = seen.exchange ?? '';
+  let incomplete = false;
   if (has(seen.trading)) {
     const { value: own, at, late } = seen.trading;
-    const rows = lies('trading', own.coins);
-    const dollars = total(rows.filter((one) => seen.price(one.asset, 'trading') === '1'));
+    const separate = own.separate ?? [];
+    const rows = lies('trading', [...own.coins, ...separate]);
+    if (own.separate === null) gap('dex-equity', 'trading', 'Your separate futures balances couldn’t be valued');
+    incomplete = own.separate === null || separate.some((one) => seen.price(one.asset, 'trading') === null);
+    // Keep the original withdrawal cap even if another futures account owes more than this one holds.
+    const apart = sumOf(separate.filter((one) => seen.price(one.asset, 'trading') === '1').map((one) => dec(one.amount)!));
+    const dollars = sub(total(rows.filter((one) => seen.price(one.asset, 'trading') === '1')), apart);
     const coins = rows.filter((one) => seen.price(one.asset, 'trading') !== '1');
     const leaves = dec(own.leaves);
     const stuck: Stuck[] = [
@@ -203,6 +229,7 @@ export function haveOf(seen: Seen, now: number): Have {
         parts: coins.map(({ asset, value }) => ({ id: asset, words: asset, market: null, amount: str(value), free: null })),
       },
     ];
+    if (apart !== ZERO) stuck.push({ why: 'other', words: 'In separate futures accounts', amount: str(apart), until: null });
     const may = leaves === null ? ZERO : least(leaves, dollars);
     // dollars below zero are a debt: they count in the value, and nothing can leave
     let left = sub(dollars, may > ZERO ? may : ZERO);
@@ -231,10 +258,10 @@ export function haveOf(seen: Seen, now: number): Have {
     if (own.apart === null) gap('vaults', 'trading', 'Whether you have money in a vault couldn’t be read');
     for (const { asset, amount } of own.apart ?? [])
       gap(`vault-${asset}`, 'trading', `${amount} ${asset} in vaults at the exchange isn’t counted`, asset, amount);
-    place('trading', seen.exchange, seen.address, total(rows), stuck, late ? 'old' : 'known', at);
+    place('trading', keeper, seen.address, total(rows), stuck, incomplete ? 'unknown' : late ? 'old' : 'known', at);
   } else {
     if (seen.trading.missing === 'unread') gap('trading', 'trading', 'Your trading account couldn’t be read');
-    place('trading', seen.exchange, seen.address, ZERO, [], 'unknown', now);
+    place('trading', keeper, seen.address, ZERO, [], 'unknown', now);
   }
 
   // ---- the wallet, on every network it uses
@@ -299,7 +326,7 @@ export function haveOf(seen: Seen, now: number): Have {
       place('spending', own.label, null, value, [stuck], late ? 'old' : 'known', at);
     } else {
       if (seen.spending.missing === 'unread') gap('spending', 'spending', 'Spending couldn’t be read');
-      place('spending', 'Payment partner', null, ZERO, [], 'unknown', now);
+      place('spending', '', null, ZERO, [], 'unknown', now);
     }
   }
 
@@ -317,5 +344,5 @@ export function haveOf(seen: Seen, now: number): Have {
   const sum = sumOf(counted.flatMap((one) => dec(one.value) ?? []));
   // "$0.00" beside a place that nobody could read looks like money that is gone
   const nobody = from.every((one) => one.read === 'unknown') || (sum === ZERO && from.some((one) => one.read === 'unknown'));
-  return { holdings, places, gaps, copied, everything: nobody ? null : str(sum) };
+  return { holdings, places, gaps, flying: seen.between.flying ?? [], copied, everything: incomplete || nobody ? null : str(sum) };
 }

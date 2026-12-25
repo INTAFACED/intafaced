@@ -1,7 +1,7 @@
 /** What a position's whole trade has made or lost so far, and what it makes when it leaves at a price. */
-import { breakevenAt, fillChainFrom, netIfClosedAt } from '@intafaced/venue-contracts';
+import { breakevenAt, fillChainFrom, fundingMatchesTrade, netIfClosedAt } from '@intafaced/venue-contracts';
 import { priceStepOf, type VenueFill, type VenueFundingPayment, type VenuePosition, type VenueUp } from '../../../features/trade/plain';
-import { dollarFee } from '../trades-of';
+import { dollarFee, feeForNext } from '../trades-of';
 import { add, compare, dec, str, sub, ZERO } from './amounts';
 import type { Facts } from './facts';
 
@@ -75,27 +75,160 @@ function inOrder(held: Amount | null, moment: readonly (Deal | null)[]): Deal[] 
   return chains.length === 1 ? chains[0]! : null;
 }
 
-/**
- * Null: where this trade began, or a part of it, isn't in what was read. Then nobody knows what it cost, and no figure is said.
- * Only the exchange's own "held before this fill" proves a beginning, so older trades in the same market don't matter.
- */
-export function soFar(position: VenuePosition, fills: readonly VenueFill[], payments: readonly VenueFundingPayment[]): SoFar | null {
-  const moments = new Map<number, { deals: (Deal | null)[]; paid: Amount }>();
+const fillsBySymbolCache = new WeakMap<readonly VenueFill[], ReadonlyMap<string, readonly VenueFill[]>>();
+const EMPTY_FILLS: readonly VenueFill[] = [];
+function fillsForSymbol(fills: readonly VenueFill[], symbol: string): readonly VenueFill[] {
+  let by = fillsBySymbolCache.get(fills);
+  if (!by) {
+    const grouped = new Map<string, VenueFill[]>();
+    for (const one of fills) {
+      const list = grouped.get(one.symbol);
+      if (list) list.push(one);
+      else grouped.set(one.symbol, [one]);
+    }
+    by = grouped;
+    fillsBySymbolCache.set(fills, by);
+  }
+  return by.get(symbol) ?? EMPTY_FILLS;
+}
+
+const paymentsBySymbolCache = new WeakMap<readonly VenueFundingPayment[], ReadonlyMap<string, readonly VenueFundingPayment[]>>();
+const EMPTY_PAYMENTS: readonly VenueFundingPayment[] = [];
+function paymentsForSymbol(payments: readonly VenueFundingPayment[], symbol: string): readonly VenueFundingPayment[] {
+  let by = paymentsBySymbolCache.get(payments);
+  if (!by) {
+    const grouped = new Map<string, VenueFundingPayment[]>();
+    for (const one of payments) {
+      const list = grouped.get(one.symbol);
+      if (list) list.push(one);
+      else grouped.set(one.symbol, [one]);
+    }
+    by = grouped;
+    paymentsBySymbolCache.set(payments, by);
+  }
+  return by.get(symbol) ?? EMPTY_PAYMENTS;
+}
+
+interface WalkedSymbol {
+  readonly open: Readonly<Open> | null;
+  readonly held: Amount | null;
+}
+const walkedByInputs = new WeakMap<readonly VenueFill[], WeakMap<readonly VenueFundingPayment[], Map<string, WalkedSymbol>>>();
+
+function walkSymbol(symbol: string, fills: readonly VenueFill[], payments: readonly VenueFundingPayment[]): WalkedSymbol {
+  let byPayments = walkedByInputs.get(fills);
+  if (!byPayments) {
+    byPayments = new WeakMap();
+    walkedByInputs.set(fills, byPayments);
+  }
+  let bySymbol = byPayments.get(payments);
+  if (!bySymbol) {
+    bySymbol = new Map();
+    byPayments.set(payments, bySymbol);
+  }
+  const cached = bySymbol.get(symbol);
+  if (cached) return cached;
+
+  const fillMoments = new Map<number, (Deal | null)[]>();
+  for (const one of fillsForSymbol(fills, symbol)) {
+    const time = Date.parse(one.filledAt);
+    const list = fillMoments.get(time);
+    if (list) list.push(dealOf(one));
+    else fillMoments.set(time, [dealOf(one)]);
+  }
+  const hourlyPaid = new Map<number, Amount>();
+  const dailyRows: {
+    readonly periodAtMs: number;
+    readonly side: 'long' | 'short' | undefined;
+    readonly samples: number;
+    readonly paid: Amount;
+  }[] = [];
+  for (const one of paymentsForSymbol(payments, symbol)) {
+    const amount = dec(one.amount);
+    if (amount === null) {
+      const invalid: WalkedSymbol = { open: null, held: null };
+      bySymbol.set(symbol, invalid);
+      return invalid;
+    }
+    const time = Date.parse(one.periodAt);
+    if (one.samples !== undefined && one.samples > 1) {
+      dailyRows.push({ periodAtMs: time, side: one.side, samples: one.samples, paid: -amount });
+    } else {
+      hourlyPaid.set(time, (hourlyPaid.get(time) ?? ZERO) - amount);
+    }
+  }
+  // Pass 1 (fills only): find when the open trade began and the latest fill of any prior trade on this market.
+  let openedAt: number | null = null;
+  let heldCheck: Amount | null = null;
+  let lastPriorFillAt = Number.NEGATIVE_INFINITY;
+  for (const [time, deals] of [...fillMoments].sort(([a], [b]) => a - b)) {
+    let chain = inOrder(heldCheck, deals);
+    if (chain === null) {
+      openedAt = null;
+      lastPriorFillAt = time;
+      chain = inOrder(null, deals);
+      heldCheck = null;
+    }
+    for (const one of chain ?? []) {
+      const before = one.positionBefore;
+      const after = one.side === 'buy' ? add(before, one.amount) : sub(before, one.amount);
+      const fee = add(one.venueFee, one.builderFee);
+      heldCheck = after;
+      if (!dollarFee(one, fee)) {
+        openedAt = null;
+        lastPriorFillAt = time;
+        continue;
+      }
+      if (before === ZERO) {
+        if (after === ZERO) {
+          openedAt = null;
+          lastPriorFillAt = time;
+        } else {
+          openedAt = time;
+        }
+      } else if (after !== ZERO && before > ZERO !== after > ZERO) {
+        lastPriorFillAt = time;
+        openedAt = time;
+      } else if (after === ZERO) {
+        openedAt = null;
+        lastPriorFillAt = time;
+      } else if (openedAt !== null && bare(after) <= bare(before) && one.made === null) {
+        openedAt = null;
+        lastPriorFillAt = time;
+      } else if (openedAt === null) {
+        lastPriorFillAt = time;
+      }
+    }
+  }
+  if (openedAt === null || heldCheck === null || heldCheck === ZERO) {
+    const empty: WalkedSymbol = { open: null, held: heldCheck };
+    bySymbol.set(symbol, empty);
+    return empty;
+  }
+
+  // Pass 2: replay fills with hourly funding and strictly unambiguous daily-aggregated funding.
+  const moments = new Map<number, { deals: (Deal | null)[]; hourly: Amount; daily: Amount }>();
   const at = (time: number) => {
-    const known = moments.get(time) ?? { deals: [], paid: ZERO };
+    const known = moments.get(time) ?? { deals: [], hourly: ZERO, daily: ZERO };
     moments.set(time, known);
     return known;
   };
-  for (const one of fills) if (one.symbol === position.symbol) at(Date.parse(one.filledAt)).deals.push(dealOf(one));
-  for (const one of payments) {
-    if (one.symbol !== position.symbol) continue;
-    const amount = dec(one.amount);
-    if (amount === null) return null;
-    at(Date.parse(one.periodAt)).paid -= amount;
+  for (const [time, deals] of fillMoments) at(time).deals = deals;
+  for (const [time, paid] of hourlyPaid) at(time).hourly += paid;
+  const openWindow = { side: heldCheck > ZERO ? ('long' as const) : ('short' as const), openedAt, closedAt: Number.POSITIVE_INFINITY };
+  for (const row of dailyRows) {
+    if (lastPriorFillAt >= row.periodAtMs) continue;
+    if (!fundingMatchesTrade({ periodAtMs: row.periodAtMs, side: row.side, samples: row.samples }, openWindow, [])) continue;
+    at(Math.max(row.periodAtMs, openedAt)).daily += row.paid;
   }
   let open: Open | null = null;
   let held: Amount | null = null;
-  for (const [time, { deals, paid }] of [...moments].sort(([a], [b]) => a - b)) {
+  for (const [time, { deals, hourly, daily }] of [...moments].sort(([a], [b]) => a - b)) {
+    // The hourly payment belongs to the position held before a simultaneous fill, as in walked().
+    if (open) {
+      open.funding += hourly;
+      open.carried += hourly;
+    }
     if (deals.length > 0) {
       let chain = inOrder(held, deals);
       if (chain === null) {
@@ -115,7 +248,7 @@ export function soFar(position: VenuePosition, fills: readonly VenueFill[], paym
         }
         if (before === ZERO || (after !== ZERO && before > ZERO !== after > ZERO)) {
           // One fill can end a trade and begin the next: its fee is shared by size.
-          const share = up(fee * bare(after), one.amount);
+          const share = feeForNext(fee, bare(after), one.amount);
           open = { from: time, realised: ZERO, fees: share, funding: ZERO, carried: share, parted: false };
         } else if (after === ZERO) open = null;
         else if (open && bare(after) > bare(before)) {
@@ -133,11 +266,23 @@ export function soFar(position: VenuePosition, fills: readonly VenueFill[], paym
         }
       }
     }
+    // An opening day's aggregate is attached to its first fill, once the trade exists.
     if (open) {
-      open.funding += paid;
-      open.carried += paid;
+      open.funding += daily;
+      open.carried += daily;
     }
   }
+  const walked: WalkedSymbol = { open, held };
+  bySymbol.set(symbol, walked);
+  return walked;
+}
+
+/**
+ * Null: where this trade began, or a part of it, isn't in what was read. Then nobody knows what it cost, and no figure is said.
+ * Only the exchange's own "held before this fill" proves a beginning, so older trades in the same market don't matter.
+ */
+export function soFar(position: VenuePosition, fills: readonly VenueFill[], payments: readonly VenueFundingPayment[]): SoFar | null {
+  const { open, held } = walkSymbol(position.symbol, fills, payments);
   const size = dec(position.size);
   if (!open || size === null || held !== (position.side === 'long' ? size : -size)) return null;
   const { from, realised, fees, funding, carried, parted } = open;

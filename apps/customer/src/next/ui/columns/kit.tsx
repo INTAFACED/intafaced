@@ -2,13 +2,14 @@
 import { dateWords } from './locale.ts';
 import { createContext, memo, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { abs, cmp, isDec, round, sign, toPixel } from '../../base/dec.ts';
-import { farTold } from '../../base/distance.ts';
+import { farTold, waitingSize } from '../../base/distance.ts';
 import { dollars } from '../../base/dollars.ts';
 import * as f from '../../base/format.ts';
 import type { ProductProps } from '../../base/house.ts';
-import { heldIn, type Held } from '../../base/held.ts';
+import { coinsWithStops, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
 import { useLive, useNow, usePart } from '../../base/use-live.ts';
-import type { Dec, Live, Market, MarketId, Plug, Problem, Quote } from '../../plug.ts';
+import type { Order, Owned, Dec, Holding, Known, Live, Market, MarketId, Plug, Problem, Quote } from '../../plug.ts';
+import type { Gap } from '../../plug/money.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { State } from '../../base/command/index.ts';
 import { Coin } from '../app/coin.tsx';
@@ -16,6 +17,7 @@ import type { Times } from './times.tsx';
 import { plainly, useNumber } from './number.ts';
 import { known, type Need, type Page } from './trail.ts';
 import { useMeant } from './meant.ts';
+import { ENTER } from '../../base/keys.ts';
 
 /** Pages that do something. Walking over a line never opens one; going there puts the keys in its first field. */
 export const ACTS: ReadonlySet<string> = new Set([
@@ -72,10 +74,32 @@ export function useOpen(): (id: string, page: Page | null, walk?: boolean) => vo
 }
 const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 export const useKnown = <T,>(live: Live<T> | undefined): T | null => known(useLive<T>(live ?? NEVER));
+/** Only a fresh trading balance can say how much there is to sell. A wallet or an incoming transfer cannot fill that gap. */
+export function useSaleBalance(plug: Plug, asset: string | undefined): { amount: Dec | null; words: string } {
+  const holdings = useLive(plug.holdings),
+    source = plug.money?.gaps,
+    gaps = useLive<readonly Gap[]>(source ?? NEVER);
+  return saleBalance(holdings, source && gaps, asset);
+}
+export function saleBalance(
+  holdings: Known<readonly Holding[]>,
+  gaps: Known<readonly Gap[]> | undefined,
+  asset: string | undefined,
+): { amount: Dec | null; words: string } {
+  if (!asset || holdings.is === 'loading' || gaps?.is === 'loading') return { amount: null, words: 'Reading your balance' };
+  if (holdings.is === 'old' || gaps?.is === 'old') return { amount: null, words: 'Waiting for a fresh balance' };
+  if (holdings.is !== 'known' || (gaps && (gaps.is !== 'known' || gaps.value.some((g) => g.id === 'trading'))))
+    return { amount: null, words: 'Balance unavailable' };
+  const amount = holdings.value.find((h) => h.asset === asset && h.where === 'trading' && !h.aside && !h.onItsWay)?.amount ?? '0';
+  return { amount, words: `You have ${many(amount)} ${asset}` };
+}
 /** What stands in this market and a stop or a target can end: a trade, or a coin that is owned. */
 export function useHeld(market: MarketId): Held | null {
   const plug = usePlug();
-  return heldIn(market, { positions: useKnown(plug.positions), owned: useKnown(plug.owned) });
+  return heldIn(market, {
+    positions: positionsWithExits(useLive(plug.positions)),
+    owned: coinsWithStops(useLive<readonly Owned[]>(plug.owned ?? NEVER)),
+  });
 }
 /** For whatever says something of a longer time than a week. An account that is only watched has no more than that week. */
 export const everyTrade = (plug: Plug): Plug['trades'] => plug.money?.trades ?? plug.trades;
@@ -131,6 +155,8 @@ export function many(of: Dec, most = 6): string {
   const cut = round(a, Math.min(18, keep), 'floor').split('.');
   return `${cut[0]!.replace('-', '−').replace(/\B(?=(\d{3})+$)/g, ',')}${cut[1] ? `.${cut[1]}` : ''}`;
 }
+/** A waiting order on a chart, in a list or in the answer to a question. */
+export const waitingOrder = (o: Order): string => `${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(waitingSize(o))}`;
 /** "+0.05 ETH": what moved where that was a coin and no dollars. Null: the line is about dollars. */
 export const inCoin = ({ coin, asset }: { coin?: Dec | undefined; asset: string }): string | null =>
   coin ? `${coin.startsWith('-') ? '' : '+'}${many(coin, 5)} ${asset}` : null;
@@ -568,7 +594,7 @@ export function Go({
   press,
   off,
   kind = '',
-  hint = '↵',
+  hint = ENTER,
   step,
 }: {
   children: ReactNode;
@@ -581,15 +607,7 @@ export function Go({
   const go = useMeant(step?.words ?? '', !step && !!off, () => (step ? void step.start() : press()));
   return (
     <div className="gobox">
-      <button
-        type="button"
-        className={`go ${kind}`}
-        data-go=""
-        {...go}
-        onKeyDown={(e) => {
-          if (e.repeat && e.key === 'Enter') e.preventDefault();
-        }}
-      >
+      <button key={step?.words} type="button" className={`go ${kind}`} data-go="" {...go}>
         {step ? step.words : children}
         <kbd>{hint}</kbd>
       </button>
@@ -651,7 +669,6 @@ export function Rest({ least = 4, children }: { least?: number; children: (rows:
   }, []);
   return <div ref={ref}>{rows >= least ? children(rows) : null}</div>;
 }
-export const useOnce = <T,>(make: () => T): T => useState(make)[0];
 
 /**
  * The engine counts in USDC; a person reads dollars. "200 USDC" becomes "$200"; where the coin itself matters, it is named on its own line. "≈" is said as

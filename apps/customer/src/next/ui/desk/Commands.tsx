@@ -1,4 +1,3 @@
-import { useChange } from './change';
 import { dollars } from '../../base/dollars.ts';
 import { aheadAt, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -39,11 +38,11 @@ import { RowView } from './CommandRow';
 import { useDeskWords } from './boxes/words';
 import { WaitCard } from './waits';
 import mark from './mark.svg';
+import { cap } from '../../base/keys.ts';
 
 function PriceCard({ m, open }: { m: Market; open: () => void }) {
   const quote = useQuote(m.id),
     q = val(quote);
-  const change = useChange(m, q);
   const [range, set] = useState('1D');
   const [s] = useBars(m.id, ({ '1D': '1h', '1W': '4h', '1M': '1d', '1Y': '1w' } as Record<string, Step>)[range]!);
   const series = val(s)?.slice(-({ '1D': 25, '1W': 43, '1M': 31, '1Y': 53 } as Record<string, number>)[range]!);
@@ -62,7 +61,7 @@ function PriceCard({ m, open }: { m: Market; open: () => void }) {
             {price(q?.mark, m)} <State of={quote} />
           </strong>
           <span>
-            <span className={tone(change.value, 'percent')}>{pct(change.value)}</span> {change.stock ? change.label + ' NY' : 'past day'}
+            <span className={tone(q?.change24h, 'percent')}>{pct(q?.change24h)}</span> past day
           </span>
           <small>
             {m.kind === 'perp' ? 'Perpetual' : 'Spot'} · {m.quote}
@@ -100,11 +99,10 @@ export function useLook() {
   return { look, message, busy };
 }
 function Shortcut({ keys }: { keys: string }) {
-  const names: Record<string, string> = { mod: '⌘', alt: '⌥', shift: '⇧', enter: '↵' };
   return (
     <span className="hotkeys" aria-hidden>
       {keys.split('+').map((k) => (
-        <kbd key={k}>{names[k] ?? k.toUpperCase()}</kbd>
+        <kbd key={k}>{cap(k)}</kbd>
       ))}
     </span>
   );
@@ -151,7 +149,7 @@ function Effect({ draft }: { draft: Draft }) {
         </Pair>
       )}
       {stop.reach && (
-        <Pair name={STOP_SAYS.reach(price(stop.reach.price))}>
+        <Pair name={STOP_SAYS.reach(stop.reach, price(stop.reach.price))}>
           <span className={tone(stop.reach.makes)}>{makes(stop.reach.makes)}</span>
         </Pair>
       )}
