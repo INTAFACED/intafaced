@@ -13,7 +13,14 @@ async function desk() {
   let now = new Date('2026-12-25T00:00:00.000Z');
   const support = new SupportService(new MemorySupportStore());
   const ticketOf = async (userId: string) =>
-    (await support.createTicket({ userId, subject: 'TEST where is my withdrawal', body: 'TEST it is not here yet' })).id;
+    (
+      await support.createTicket({
+        userId,
+        category: 'deposit_withdraw',
+        subject: 'TEST where is my withdrawal',
+        body: 'TEST it is not here yet',
+      })
+    ).id;
   const asked: string[] = [];
   const venue = async ({ userId, withdrawalIds }: { userId: string; withdrawalIds: string[] }) =>
     withdrawalIds
