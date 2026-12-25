@@ -39,8 +39,6 @@ const WalletCard = lazy(() => import('./ui/wallet'));
 
 /** The sizes the owner picked: of the desk on his laptop and on his wide monitor, and of everything else. */
 const FIRST = { desk: { sharp: 0.76, plain: 0.84 }, home: { sharp: 1, plain: 1 } };
-/** How long the page that stands has the line and the processor for itself. */
-const NEXT_MS = 4_000;
 /** Nothing keeps two fingers from enlarging it. Every field is written in 16 pixels or more, so an iPhone doesn't enlarge the page by itself. */
 const PHONE_PAGE = 'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content';
 /** A phone stays one when it is turned on its side; a window that is drawn narrow becomes one. */
@@ -51,8 +49,6 @@ export function comeAlong(): void {
   const at = visitAt(location),
     is = productOf(at);
   void (at.room === 'door' ? behindDoor(is) : bring(is)).catch(() => undefined);
-  // A name and its coin's sign come together, also the first time. The desk shows none.
-  if (is !== 'desk') void import('./ui/app/coin').then((coin) => coin.askFirst()).catch(() => undefined);
 }
 
 /** On Home a digit belongs to the amount that is open, never to the size of the page. */
@@ -163,12 +159,6 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const ahead = useCallback((room: Visit['room']): void => {
     void bring(room === 'desk' ? 'desk' : 'home').catch(() => undefined);
   }, []);
-  // Once this page has had its start, the files of the other one come too: the first press on it then waits for nothing.
-  useEffect(() => {
-    if (now.is === 'phone') return;
-    const soon = setTimeout(() => ahead(now.is === 'desk' ? 'home' : 'desk'), NEXT_MS);
-    return () => clearTimeout(soon);
-  }, [now.is, ahead]);
   // The door comes first and never waits for the room behind it. That one comes as soon as its files are here, and gives way to the hand that types.
   const [roomsIn, draw] = useState(atDoor ? 0 : 1),
     product = now.is,
