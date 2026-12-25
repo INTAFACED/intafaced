@@ -92,7 +92,7 @@ function begin(at: Visit | undefined): { room: PhoneRoom; page: Page | null; fir
   return { room, page, first: room, have: 0 };
 }
 
-export default function Phone({ plug, at, leave, out, href, elsewhere, under = false }: ProductProps): JSX.Element {
+export default function Phone({ plug, at, leave, out, href, elsewhere, under = false, scope = 0 }: ProductProps): JSX.Element {
   const [begun] = useState(() => begin(at)),
     [stack, setStack] = useState<readonly Sheet[]>(() => (begun.page ? [{ id: ids++, page: begun.page, out: false } as Sheet] : [])),
     [room, walk] = useState<PhoneRoom>(begun.room),
@@ -353,14 +353,20 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
   };
 
   // Mount rooms on first visit and keep visited ones alive in hidden <Activity>, avoiding 3 unused rooms + coin icon storms on cold boot.
-  const [visited, setVisited] = useState<readonly PhoneRoom[]>(() => [room]);
+  // Drop hidden rooms synchronously on sign-out or account switch (`scope` bump).
+  const [visited, setVisited] = useState<{ scope: number; rooms: readonly PhoneRoom[] }>(() => ({ scope, rooms: [room] }));
+  const mounted = visited.scope === scope ? (visited.rooms.includes(room) ? visited.rooms : [...visited.rooms, room]) : [room];
   useEffect(() => {
-    setVisited((prev) => (prev.includes(room) ? prev : [...prev, room]));
-  }, [room]);
+    setVisited((prev) => {
+      if (prev.scope !== scope) return { scope, rooms: [room] };
+      return prev.rooms.includes(room) ? prev : { scope, rooms: [...prev.rooms, room] };
+    });
+  }, [scope, room]);
   // Once a non-Home room is already open (phone_later loaded), pre-mount sibling Money/Activity rooms inside hidden <Activity> (0 effects/subscriptions while hidden) so their first tap is instant.
   useEffect(() => {
     if (room === 'home' || under) return;
-    const rest = (['money', 'activity'] as const).filter((r) => !visited.includes(r));
+    const rooms = visited.scope === scope ? visited.rooms : [room];
+    const rest = (['money', 'activity'] as const).filter((r) => !rooms.includes(r));
     if (!rest.length) return;
     let dead = false;
     const t = setTimeout(() => {
@@ -369,8 +375,9 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
           if (dead) return;
           startTransition(() =>
             setVisited((prev) => {
-              const add = rest.filter((r) => !prev.includes(r));
-              return add.length ? [...prev, ...add] : prev;
+              if (prev.scope !== scope) return prev;
+              const add = rest.filter((r) => !prev.rooms.includes(r));
+              return add.length ? { scope, rooms: [...prev.rooms, ...add] } : prev;
             }),
           );
         },
@@ -381,8 +388,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
       dead = true;
       clearTimeout(t);
     };
-  }, [room, under, visited]);
-  const mounted = visited.includes(room) ? visited : [...visited, room];
+  }, [room, under, scope, visited]);
 
   const covered = live.length > 0 || under;
 

@@ -3,6 +3,7 @@ import { Fragment, useRef, useState, type JSX, type ReactNode } from 'react';
 import { STOP_SAYS, aheadAt, endsAt, exitsOf, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
 import { missingSays } from '../../base/aside.ts';
 import { cmp, neg } from '../../base/dec.ts';
+import { shownOpenSums } from '../../base/dollars.ts';
 import { Hold } from '../glass/hold.tsx';
 import type { Dec, Draft, Refused, Reviewed } from '../../plug.ts';
 import type { MoneyDraft, MoneyReviewed, SaleAsk, SaleReviewed } from '../../plug/money.ts';
@@ -98,6 +99,7 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
     );
   };
   const v = r?.preview,
+    sums = shownOpenSums(v),
     own = v ? marginRows(m, v) : null,
     tops = v ? topUpRows(draft, m, v) : null,
     stop = stopOf(v),
@@ -192,9 +194,9 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
               </div>
               {(
                 [
-                  ['Trading account', v.before.equity, v.after.equity],
-                  ['Free to use', v.before.free, v.after.free],
-                  ['Set aside', v.before.marginUsed, v.after.marginUsed],
+                  ['Trading account', v.before.equity, sums.equityAfter],
+                  ['Free to use', v.before.free, sums.freeAfter],
+                  ['Set aside', v.before.marginUsed, sums.marginUsedAfter],
                 ] as const
               ).map(([w, a1, z]) =>
                 // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.

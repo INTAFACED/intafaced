@@ -31,6 +31,7 @@ interface Common {
 }
 /** What was asked for. `size` null: all of it, whatever it is by then. `price` null: at the market. */
 export interface DealAsk {
+  remaining?: Dec;
   size: Dec | null;
   price: Dec | null;
   /** Only the exchange's list tells of it, and that doesn't say whether a stop or a target went with it: null is then not known, and not none. */

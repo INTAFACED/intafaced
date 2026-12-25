@@ -1294,6 +1294,11 @@
     color: var(--w4);
   }
 }
+.glass .impact-slot {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+}
 .glass .say-so {
   font-size: 12px;
   line-height: 18px;
@@ -1302,6 +1307,29 @@
   user-select: text;
   &.warn {
     color: var(--warn);
+  }
+  &.impact {
+    color: var(--w1);
+  }
+  &.impact.unknown {
+    color: var(--w3);
+  }
+  & .impact-mark {
+    color: var(--down);
+    font-weight: 560;
+  }
+  & .impact-cut {
+    display: inline;
+    margin-inline-start: 6px;
+    padding: 0;
+    color: var(--w1);
+    font-weight: 560;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: rgba(var(--t3), 0.6);
+  }
+  & .impact-cut:hover {
+    text-decoration-color: var(--w1);
   }
   &.leads {
     font-size: 15px;

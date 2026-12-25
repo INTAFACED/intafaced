@@ -50,6 +50,7 @@ test('J-derivatives-33 #4–6 a refusal leaves one trade open and a reviewed ret
   const writes = () => calls.of('submit').filter((c) => Boolean(c.body.signature));
   const press = (name) => page.getByRole('button', { name, exact: true });
   await press('Home').click();
+  await expect(page).toHaveURL(/\/home/, wait);
   await expectFront(page, 'next');
   const close = press('Close all');
   await expect(close).toBeEnabled(wait);

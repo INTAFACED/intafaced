@@ -43,12 +43,34 @@ const LOADS = {
 type Pages = { [K in NextPage]: Awaited<ReturnType<(typeof LOADS)[K]>>['default'] };
 /** Those whose files are here. They are drawn at once: `lazy` would show an empty page for a third of a second first, even with the files in hand. */
 const here: Partial<Pages> = {};
-const bring = <K extends NextPage>(is: K): Promise<void> =>
-  here[is]
-    ? Promise.resolve()
-    : LOADS[is]().then(({ default: page }) => {
-        here[is] = page as Pages[K];
-      });
+const loading: Partial<Record<NextPage, Promise<void>>> = {};
+const warmDeskFonts = (): Promise<void> => {
+  const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+  if (!fonts?.load) return Promise.resolve();
+  // Avoid blank-text first frame on Desk's font-display:block faces without ever stalling or rejecting navigation.
+  try {
+    const load = Promise.allSettled([
+      fonts.load('400 12px Inter'),
+      fonts.load('500 12px Inter'),
+      fonts.load('400 12px Geist'),
+      fonts.load('460 12px "Instrument Sans"'),
+    ]).then(() => undefined);
+    return Promise.race([load, new Promise<void>((r) => setTimeout(r, 120))]);
+  } catch {
+    return Promise.resolve();
+  }
+};
+const bring = <K extends NextPage>(is: K): Promise<void> => {
+  if (here[is]) return Promise.resolve();
+  return (loading[is] ??= LOADS[is]()
+    .then(async ({ default: page }) => {
+      if (is === 'desk') await warmDeskFonts();
+      here[is] = page as Pages[K];
+    })
+    .finally(() => {
+      delete loading[is];
+    }));
+};
 /** On a thin line the room's files, twenty times the door's, would hold up the field somebody wants to type in. So they come after them. */
 const behindDoor = (is: Product): Promise<void> => bring('door').then(() => bring(is));
 const WalletCard = lazy(() => import('./ui/wallet'));
@@ -143,14 +165,24 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     atDoor = now.at.room === 'door',
     doorIs = useRef(atDoor);
   doorIs.current = atDoor;
-  // Derive account scope synchronously during render so sign-out or account switches unmount kept Activity subtrees in the exact same commit (0 stale-DOM frames).
+  // Derive account boundaries synchronously during render:
+  // - `scope` increments on sign-out OR account switch to unmount hidden <Activity> products/rooms in the exact same commit (0 stale-DOM frames).
+  // - `person` increments only on an account switch so signing out does not unmount the visible AccountForm before it reloads to Home or displays a freeze confirmation.
   const userId = useSyncExternalStore(pageSession.subscribe, () => pageSession.getState().session?.userId ?? null);
-  const [account, setAccount] = useState<{ last: string | null; scope: number }>({ last: userId, scope: 0 });
-  let scope = account.scope;
+  const [account, setAccount] = useState<{ last: string | null; seen: string | null; scope: number; person: number }>({
+    last: userId,
+    seen: userId,
+    scope: 0,
+    person: 0,
+  });
+  let scope = account.scope,
+    person = account.person;
   if (userId !== account.last) {
-    const switched = account.last !== null || changedHands();
-    scope = switched ? account.scope + 1 : account.scope;
-    setAccount({ last: userId, scope });
+    const left = account.last !== null;
+    const changed = (userId !== null && account.seen !== null && userId !== account.seen) || changedHands();
+    scope = left || changed ? account.scope + 1 : account.scope;
+    person = changed ? account.person + 1 : account.person;
+    setAccount({ last: userId, seen: userId ?? account.seen, scope, person });
   }
   // Remember which desktop products have been visited under this account scope so Desk <-> Home flips stay warm in <Activity>.
   // Clear kept desktop flags while on phone so narrow <-> wide resize never mounts an unmounted desktop product in hidden mode.
@@ -247,9 +279,17 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     };
   }, [atDoor, plug]);
   const opening = useRef<ReturnType<typeof listenForSide> | null>(null);
-  useEffect(() => () => opening.current?.cancel(), []);
+  const nav = useRef(0);
+  useEffect(
+    () => () => {
+      nav.current += 1;
+      opening.current?.cancel();
+    },
+    [],
+  );
   const go = useCallback((at: Visit, step: () => void) => {
-    const is = productOf(at),
+    const turn = ++nav.current,
+      is = productOf(at),
       door = at.room === 'door',
       target = door ? 'door' : is;
     opening.current?.cancel();
@@ -275,10 +315,17 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     opening.current = entry;
     // The next product is there before the page changes, so nobody looks at an empty one.
     void bring(target).then(
-      () => run(entry),
+      () => {
+        if (nav.current !== turn) {
+          entry?.cancel();
+          return;
+        }
+        run(entry);
+      },
       // Its files are gone, as after a new version: the page starts again where they were going.
       (why: unknown) => {
         entry?.cancel();
+        if (nav.current !== turn) return;
         void stopped(why, step);
       },
     );
@@ -303,6 +350,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   );
   // The whole door is one step of the browser's back, whatever page of it stands: the room behind it counts on that one.
   const turn = useCallback((part?: DoorPart, going?: string) => {
+    nav.current += 1;
     history.replaceState(null, '', otherDoor(part, location, going));
     stand((was) => next(visitAt(location), was));
   }, []);
@@ -358,20 +406,21 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     <>
       <Suspense fallback={null}>
         {!stands ? null : now.is === 'phone' ? (
-          <Phone key={`${scope}:${now.n}`} {...house} at={now.room} href={hrefOf} elsewhere={closed} under={atDoor} />
+          <Phone key={`${person}:${now.n}`} {...house} scope={scope} at={now.room} href={hrefOf} elsewhere={closed} under={atDoor} />
         ) : (
           <>
             {keptNow.desk && Desk ? (
-              <Activity key={`desk:${scope}`} mode={now.is === 'desk' ? 'visible' : 'hidden'}>
+              <Activity key={`desk:${person}`} mode={now.is === 'desk' ? 'visible' : 'hidden'}>
                 <DeskEntry.Provider value={now.is === 'desk' ? (now.entry ?? null) : null}>
-                  <Desk {...house} version={1} bolder at={now.is === 'desk' ? now.at : lastDeskAt.current} here={moved} />
+                  <Desk {...house} scope={scope} version={1} bolder at={now.is === 'desk' ? now.at : lastDeskAt.current} here={moved} />
                 </DeskEntry.Provider>
               </Activity>
             ) : null}
             {keptNow.home && Home ? (
-              <Activity key={`home:${scope}`} mode={now.is === 'home' ? 'visible' : 'hidden'}>
+              <Activity key={`home:${person}`} mode={now.is === 'home' ? 'visible' : 'hidden'}>
                 <Home
                   {...house}
+                  scope={scope}
                   at={now.is === 'home' ? now.room : lastHomeRoom.current}
                   href={hrefOf}
                   elsewhere={closed}

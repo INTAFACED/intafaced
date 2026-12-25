@@ -245,7 +245,7 @@ export function Activity({ funding = false, orders = false }: { funding?: boolea
               <td>{r.side}</td>
               <td>{r.kind}</td>
               <td>{price(r.trigger ?? r.price)}</td>
-              <td data-own>{units(r.filled)}</td>
+              <td data-own>{typeof r.filled === 'string' ? units(r.filled) : 'Unknown'}</td>
               <td data-own>{units(r.size)}</td>
               <td title={words}>{ended}</td>
               <td>

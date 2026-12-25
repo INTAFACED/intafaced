@@ -4,6 +4,7 @@ import { useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
 import { ifClosed } from '../../base/at-price';
 import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
+import { waitingSize } from '../../base/distance.ts';
 import { RiskList } from './waits';
 import { takeWarmReview, type RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
@@ -43,7 +44,7 @@ import { toldOf, type Told } from './told';
 import { Field, Leverage } from './look';
 import { missingSays } from '../../base/aside';
 import { add, cmp, min, mul, round, sub, toPixel } from '../../base/dec';
-import { dollars, noLess } from '../../base/dollars';
+import { dollars, noLess, shownOpenSums } from '../../base/dollars';
 import { money } from '../../base/format';
 import { asMeant, stopPrice, valid } from './parts/plan';
 import { renew, soonEnough } from '../../base/use-hold.ts';
@@ -600,9 +601,9 @@ function Confirm({
         {v.before.free === null || v.after.free === null ? (
           <Pair name="Available">{v.before.free === null ? 'Unknown' : 'Known once done'}</Pair>
         ) : (
-          cmp(v.before.free, v.after.free) !== 0 && (
+          cmp(v.before.free, shownOpenSums(v).freeAfter ?? v.after.free) !== 0 && (
             <Pair name="Available">
-              {cash(v.before.free)} → <b>{cash(v.after.free)}</b>
+              {cash(v.before.free)} → <b>{cash(shownOpenSums(v).freeAfter ?? v.after.free)}</b>
             </Pair>
           )
         )}
@@ -816,7 +817,7 @@ function Receipt({
         !o.waitsFor &&
         o.role !== 'stop' &&
         o.role !== 'target' &&
-        cmp(o.filled, o.size) < 0,
+        cmp(waitingSize(o), '0') > 0,
     );
   /** What the close did. A position that isn't in the list, or still is, may have been read before it. */
   const became = filled ? becameOf(d, out, made.record, undefined) : null;

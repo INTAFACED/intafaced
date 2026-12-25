@@ -106,7 +106,11 @@ export function OrderRows({
       {r && r.fills.length > 1 && r.at - r.from >= 1000 ? (
         <One name={`In ${r.fills.length} parts`}>{`${timeWords(r.from)} to ${timeWords(r.at)}`}</One>
       ) : null}
-      {part && r?.state && r.state !== 'filled' ? (
+      {r?.remaining !== undefined ? (
+        <One name="Still open">
+          {quantity(r.remaining)} {b}
+        </One>
+      ) : part && r?.state && r.state !== 'filled' ? (
         <One name={`The other ${quantity(sub(all, size))} ${b}`}>{r.state === 'waits' ? 'still waits' : OVER[r.state]}</One>
       ) : null}
       {r?.why ? <One name="Why">{r.why}</One> : null}
@@ -187,7 +191,7 @@ export function GuardedNow({
       {fired ? (
         <>
           <One name={`${did[0]!.toUpperCase()}${did.slice(1)} so far`}>
-            {isZero(fired.done) ? `nothing yet, by ${from}` : `${size(fired.done)}, by ${from}`}
+            {fired.done === null ? 'Not known' : isZero(fired.done) ? `nothing yet, by ${from}` : `${size(fired.done)}, by ${from}`}
           </One>
           <One name={`Still ${goes}`}>
             <span className="warn">{size(fired.left)}, at whatever price it gets</span>
