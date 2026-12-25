@@ -99,32 +99,27 @@ export function passedWords(side: 'long' | 'short', entry: string, now: string):
 /** A moment as a service writes it down. Nobody reads "2026-12-25T00:00:00.000Z". */
 const WRITTEN = /\b\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)/g;
 /** Our own exchange signs its files with this name, so that whoever gets one can tell. In a sentence it is the exchange. */
-const INTAFACED_PRACTICE = /\bINTAFACED\s+practice\b/gi;
-const OF_PRACTICE_MONEY = /\bof\s+practice\s+money\b/gi;
-const PRACTICE_ACCOUNT = /\bpractice\s+account\b/gi;
-const PRACTICE_MONEY = /\bpractice\s+money\b/gi;
-const PRACTICE_VENUE = /\bpractice\s+(?:exchange|venue)\b/gi;
-const PRACTICE_NETWORK = /\bpractice\s+network\b/gi;
-const IN_PRACTICE_MODE = /\bin\s+practice\s+mode\b/gi;
-const PRACTICE_MODE = /\bpractice\s+mode\b/gi;
-const ITS_NAME = /\b(?:the\s+)?practice\b/gi;
+const PRACTICE_RULES: readonly (readonly [RegExp, string])[] = [
+  [/\bINTAFACED\s+practice\b/gi, 'INTAFACED'],
+  [/\bof\s+practice\s+money\b/gi, ''],
+  [/\bpractice\s+account\b/gi, 'trading account'],
+  [/\bpractice\s+money\b/gi, 'money'],
+  [/\bpractice\s+(?:exchange|venue)\b/gi, 'exchange'],
+  [/\bpractice\s+network\b/gi, 'network'],
+  [/\bin\s+practice\s+mode\b/gi, 'here'],
+  [/\bpractice\s+mode\b/gi, 'this account'],
+  [/\b(?:the\s+)?practice\b/gi, 'the exchange'],
+];
 /** Raw dotted service code (e.g. `trade.venue_down`) that has no human sentence yet. */
 const RAW_CODE = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/i;
 
 /** Scrubs raw ISO-8601 timestamps and practice-venue wording from service refusal text without breaking real words. */
 export function scrubWords(words: string): string {
-  return words
-    .trim()
-    .replace(WRITTEN, (at) => clock(at))
-    .replace(INTAFACED_PRACTICE, 'INTAFACED')
-    .replace(OF_PRACTICE_MONEY, '')
-    .replace(PRACTICE_ACCOUNT, 'trading account')
-    .replace(PRACTICE_MONEY, 'money')
-    .replace(PRACTICE_VENUE, 'exchange')
-    .replace(PRACTICE_NETWORK, 'network')
-    .replace(IN_PRACTICE_MODE, 'here')
-    .replace(PRACTICE_MODE, 'this account')
-    .replace(ITS_NAME, 'the exchange')
+  const cleaned = PRACTICE_RULES.reduce(
+    (text, [pattern, next]) => text.replace(pattern, next),
+    words.trim().replace(WRITTEN, (at) => clock(at)),
+  );
+  return cleaned
     .replace(/\s{2,}/g, ' ')
     .replace(/\s+([.,!?;:])/g, '$1')
     .trim();

@@ -28,6 +28,9 @@ it('calls our own exchange the exchange in what a service says', () => {
   expect(said('you have 500 USDC of practice money free')).toBe('You have 500 USDC free.');
   expect(said('only USDC leaves the practice account')).toBe('Only USDC leaves the trading account.');
   expect(said('not enough practice money')).toBe('Not enough money.');
+  expect(said('not available in practice mode')).toBe('Not available here.');
+  expect(said('practice mode is disabled on the practice network')).toBe('This account is disabled on the network.');
+  expect(said('the practice venue is restarting for INTAFACED practice')).toBe('The exchange is restarting for INTAFACED.');
   // Real words containing "practice" as a substring stay untouched.
   expect(said('best practices apply')).toBe('Best practices apply.');
   expect(said('malpractice check failed')).toBe('Malpractice check failed.');

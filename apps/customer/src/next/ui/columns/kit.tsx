@@ -19,7 +19,7 @@ import { useMeant } from './meant.ts';
 import { ENTER } from '../../base/keys.ts';
 
 /** Pages that do something. Walking over a line never opens one; going there puts the keys in its first field. */
-export const ACTS: ReadonlySet<string> = new Set([
+const ACTS: ReadonlySet<string> = new Set([
   'people',
   'swap',
   'trade',
@@ -715,7 +715,7 @@ const BIG = [
   'PUMP',
 ];
 /** A coin a person buys to own: crypto with a market of its own, never a dollar coin, nor one that only stands for another. */
-export const ownable = (a: Asset): boolean =>
+const ownable = (a: Asset): boolean =>
   a.group === 'crypto' &&
   !!a.own &&
   a.markets.length > 1 &&

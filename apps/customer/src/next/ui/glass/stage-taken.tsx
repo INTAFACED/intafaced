@@ -1,18 +1,16 @@
 /** A trade that came as a link, beside its chart: what it says, what the reader can lose, and the ordinary review. And their own trade as such a link. */
 import { useRef, useState, type JSX } from 'react';
 import { stopOf, targetOf } from '../../base/exits.ts';
-import { RISKS } from '../../base/risk.ts';
 import type { Dec, Draft, MarketId } from '../../plug.ts';
 import { makes } from '../columns/cents.ts';
 import { cash, day, many, pct, plain, priced, tone } from '../columns/kit.tsx';
-import { offOf, useGiven, useTaken } from '../columns/taken.ts';
+import { TAKEN_COPY, TAKEN_SHARES, offOf, takenEmpty, takenOwnLabel, useGiven, useTaken } from '../columns/taken.ts';
 import { Form, Head, useAsk } from './stage-forms.tsx';
 import { useShown, type Line } from './stage-lines.ts';
 import { useGo } from './stage-own.tsx';
 import { Big, Group, Picks, Press, Say, Small, Tell } from './stage-parts.tsx';
 import { Review } from './stage-sure.tsx';
 
-const SHARES = RISKS.map((x) => [pct(x, 1, false).replace('.0%', '%'), x] as const);
 const line = (id: string, price: Dec, word: string, kind: Line['kind'], drag?: (p: Dec) => void): Line => ({
   id,
   price,
@@ -53,7 +51,7 @@ export function TakenForm(): JSX.Element {
   if (!t || !a || !m)
     return (
       <Group name="A trade for you">
-        <Say>{x.why ?? (t && !a && !m ? 'Its market isn’t traded here.' : 'Reading it…')}</Say>
+        <Say>{takenEmpty(x)}</Say>
       </Group>
     );
   const { taking } = t,
@@ -96,7 +94,7 @@ export function TakenForm(): JSX.Element {
             go={review}
             under={<span>{v?.size ? `So your size is ${many(v.size)} ${a.symbol}, ${cash(v.value)}` : ' '}</span>}
           />
-          <Picks label="How much of what you trade with" of={SHARES} on={x.share ?? ''} set={x.pick} />
+          <Picks label="How much of what you trade with" of={TAKEN_SHARES} on={x.share ?? ''} set={x.pick} />
           {x.needs ? <Small label="Your stop" dollars value={x.stop} set={x.put} go={review} placeholder="or press on the chart" /> : null}
           <Tell name={stop.at ? `If the stop at ${priced(m, stop.at)} fires` : 'If the stop fires'}>
             {stop.makes ? <span className={tone(stop.makes)}>{makes(stop.makes)}</span> : '–'}
@@ -113,11 +111,11 @@ export function TakenForm(): JSX.Element {
         <>
           <Say warn>{taking.words}</Say>
           <Press press={() => go(x.own?.page ?? { k: 'coin', id: a.id })} step={x.step}>
-            {x.own ? (x.own.waits ? `Wait for ${priced(m, x.own.waits)}` : 'Plan your own') : `See ${a.name ?? a.symbol}`}
+            {takenOwnLabel(x.own, m, a)}
           </Press>
         </>
       )}
-      {t.onRecord ? null : <Say>Only these prices came with the link. It can’t say whose trade it is, or whether it is still open.</Say>}
+      {t.onRecord ? null : <Say>{TAKEN_COPY.linkOnly}</Say>}
     </Form>
   );
 }
@@ -153,10 +151,7 @@ export function ShareTrade({ market }: { market: MarketId }): JSX.Element {
       <Tell name="You got in at">{priced(m, p.entry)}</Tell>
       <Tell name="Stop">{g.stop ? priced(m, g.stop) : 'none'}</Tell>
       <Tell name="Target">{g.target ? priced(m, g.target) : 'none'}</Tell>
-      <Say>
-        Not how much, not what it made, and not who you are. Whoever opens it says what they can lose, and gets their own size and their own
-        review.
-      </Say>
+      <Say>{TAKEN_COPY.share}</Say>
       {g.note ? <Say warn>{g.note}</Say> : null}
       {g.why ? <Say warn>{g.why}</Say> : null}
       {url ? (

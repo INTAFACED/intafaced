@@ -1,11 +1,10 @@
 /** A trade that came as a link, on the phone: what it says, what the reader can lose, and the ordinary review. And their own trade as such a link. */
 import { useMemo, useState, type JSX } from 'react';
-import { RISKS } from '../../base/risk.ts';
 import { targetOf, stopOf } from '../../base/exits.ts';
 import type { MarketId } from '../../plug.ts';
 import type { Mark } from '../columns/chart.tsx';
 import { Face, cash, day, many, pct, plain, priced, tone } from '../columns/kit.tsx';
-import { offOf, useGiven, useTaken } from '../columns/taken.ts';
+import { TAKEN_COPY, TAKEN_SHARES, offOf, takenEmpty, takenOwnLabel, useGiven, useTaken } from '../columns/taken.ts';
 import { PhoneCandles } from './candles.tsx';
 import { makes } from './cents.ts';
 import { Finger } from './finger.tsx';
@@ -15,7 +14,6 @@ import { useOpens } from './opens.ts';
 import { tick } from './touch.ts';
 
 const GRIP = (): void => {};
-const SHARES = RISKS.map((x) => [pct(x, 1, false).replace('.0%', '%'), x] as const);
 const Plain = ({ name, words }: { name: string; words: string }): JSX.Element => (
   <div className="sh-body">
     <div className="c-head f-head">
@@ -44,8 +42,7 @@ export function TakenForm({ at }: { at: number }): JSX.Element {
     ],
     [t, stopAt, needs],
   );
-  if (!t || !a || !m)
-    return <Plain name="A trade for you" words={x.why ?? (t && !a && !m ? 'Its market isn’t traded here.' : 'Reading it…')} />;
+  if (!t || !a || !m) return <Plain name="A trade for you" words={takenEmpty(x)} />;
   const { taking } = t,
     off = (p: string): string => pct(offOf(p, t.entry), 1),
     coin = (): void => open({ k: 'coin', id: a.id }, at),
@@ -100,7 +97,7 @@ export function TakenForm({ at }: { at: number }): JSX.Element {
               set={x.type}
               share={x.share}
               pick={x.pick}
-              shares={SHARES}
+              shares={TAKEN_SHARES}
               means={x.risk ? cash(x.risk) : null}
             />
             {needs ? (
@@ -132,9 +129,7 @@ export function TakenForm({ at }: { at: number }): JSX.Element {
         ) : (
           <p className="f-say warn">{taking.words}</p>
         )}
-        {t.onRecord ? null : (
-          <p className="f-say old">Only these prices came with the link. It can’t say whose trade it is, or whether it is still open.</p>
-        )}
+        {t.onRecord ? null : <p className="f-say old">{TAKEN_COPY.linkOnly}</p>}
         <div className="sh-end" />
       </div>
       {taking.is === 'open' ? (
@@ -151,7 +146,7 @@ export function TakenForm({ at }: { at: number }): JSX.Element {
         </GoBar>
       ) : (
         <GoBar off={false} step={x.step} press={() => (x.own ? open(x.own.page, at) : coin())}>
-          {x.own ? (x.own.waits ? `Wait for ${priced(m, x.own.waits)}` : 'Plan your own') : `See ${a.name ?? a.symbol}`}
+          {takenOwnLabel(x.own, m, a)}
         </GoBar>
       )}
     </>
@@ -185,10 +180,7 @@ export function ShareTrade({ market }: { market: MarketId }): JSX.Element {
           <Fact name="Stop">{g.stop ? priced(m, g.stop) : <span className="old">none</span>}</Fact>
           <Fact name="Target">{g.target ? priced(m, g.target) : <span className="old">none</span>}</Fact>
         </div>
-        <p className="f-say">
-          Not how much, not what it made, and not who you are. Whoever opens it says what they can lose, and gets their own size and their
-          own review.
-        </p>
+        <p className="f-say">{TAKEN_COPY.share}</p>
         {g.note ? <p className="f-say warn">{g.note}</p> : null}
         {g.why ? <p className="f-say warn">{g.why}</p> : null}
         {way ? (

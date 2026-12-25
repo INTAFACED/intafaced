@@ -5,19 +5,19 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { cmp, div, round, sub, toStep } from '../../base/dec.ts';
-import { FIRST_LEVER, FIRST_RISK, riskOf } from '../../base/risk.ts';
+import { FIRST_LEVER, FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Live, Market, MarketId, Plug, Position, Preview } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { SharedTrade, TakeHow } from '../../plug/shared.ts';
 import { coverage } from '../desk/protection.ts';
-import { good, stepOf, useAsset, useKnown, useMarket, usePlug, useStep, type Step } from './kit.tsx';
+import { good, pct, priced, stepOf, useAsset, useKnown, useMarket, usePlug, useStep, type Step } from './kit.tsx';
 import { idOf, known, type Page } from './trail.ts';
 
 const NOBODY = { is: 'known', value: null, at: 0 } as const,
   NONE: Live<null> = { read: () => NOBODY, watch: () => () => {} };
 /** The link this page was opened with, until it is over. */
-export const useCame = (): string | null => known(useLive<string | null>(usePlug().shared?.came ?? NONE));
+const useCame = (): string | null => known(useLive<string | null>(usePlug().shared?.came ?? NONE));
 /** The market it is about, for whatever stands beside its page. */
 export function takenIn(plug: Plug): MarketId | null {
   const link = known(plug.shared?.came.read());
@@ -237,3 +237,13 @@ export function useGiven(market: MarketId): Given {
 }
 /** How far a price is from where they got in, to a tenth of a per cent: "−0.035". */
 export const offOf = (price: Dec, entry: Dec): Dec => round(sub(div(price, entry, 'half-up'), '1'), 3, 'half-up');
+export const TAKEN_SHARES = RISKS.map((x) => [pct(x, 1, false).replace('.0%', '%'), x] as const);
+export const TAKEN_COPY = {
+  linkOnly: 'Only these prices came with the link. It can’t say whose trade it is, or whether it is still open.',
+  share:
+    'Not how much, not what it made, and not who you are. Whoever opens it says what they can lose, and gets their own size and their own review.',
+} as const;
+export const takenEmpty = (x: Pick<Taken, 'why' | 't' | 'a' | 'm'>): string =>
+  x.why ?? (x.t && !x.a && !x.m ? 'Its market isn’t traded here.' : 'Reading it…');
+export const takenOwnLabel = (own: Taken['own'], m: Market, a: Asset): string =>
+  own ? (own.waits ? `Wait for ${priced(m, own.waits)}` : 'Plan your own') : `See ${a.name ?? a.symbol}`;
