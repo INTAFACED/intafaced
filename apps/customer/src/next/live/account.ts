@@ -334,7 +334,7 @@ export function positionOf(
   // by initial margin so rounding an entry after a partial fill cannot move the displayed return.
   const value = positionValue(one);
   const current = dec(value);
-  const entryValue = current === null ? ZERO : one.side === 'long' ? sub(current, profit) : add(current, profit);
+  const entryValue = current === null ? ZERO : times(size, entry);
   const roe = size > ZERO && mark > ZERO && entry > ZERO && entryValue > ZERO && lev > ZERO ? ratio(times(profit, lev), entryValue) : null;
   const share = roe === null ? null : str(roundScaled(roe, 10));
   const liquidation = one.liquidationPrice.known ? one.liquidationPrice.value : null;

@@ -310,7 +310,7 @@ export function walked(
           open.steps.push(step(sub(one.amount, over), size(before), adds, sub(fee, next)));
           if (adds && size(one.after) > open.peak) open.peak = size(one.after);
           open.closed = add(open.closed, realised ?? ZERO);
-          open.fees = add(open.fees, sub(fee, next));
+          open.fees = add(open.fees, feeForNext(fee, sub(one.amount, over), one.amount));
         } else if (!unknownOpen) {
           unknownOpen = { side: before > ZERO ? 'long' : 'short', from: lastFlatAt ?? Number.NEGATIVE_INFINITY };
         }
