@@ -3,23 +3,17 @@
  * today's pages. We never hold its key; the one time it is shown, it goes from its keeper to this page and nowhere else.
  */
 import type { ProtocolEmbeddedWalletStatus } from '@intafaced/contracts/protocol-embedded-wallet';
-import {
-  createEmbeddedWalletApi,
-  embeddedWalletClient,
-  walletMaker,
-  type ClientFailure,
-  type WalletMade,
-} from '../../../features/protocol/plain';
+import { createEmbeddedWalletApi, walletMaker, type ClientFailure, type WalletMade } from '../../../features/protocol/plain';
 import type { ApiClient } from '../../../shared/api';
 import type { Live } from '../../plug';
-import type { Answer as Said, Person, PersonOrder, Wallets } from '../../plug/person';
+import type { Answer as Said, PersonOrder } from '../../plug/person';
 import { walletNow } from '../services';
-import { map, type Answer, type Get, type Store } from '../store';
-import { isOurs, pick, picking, use, useOurs } from '../wallet';
+import type { Answer, Get, Store } from '../store';
+import { use, useOurs } from '../wallet';
+import { clientOf, NONE } from './wallet-list';
 import { done, mayHaveHappened, refused, secret, UNANSWERED } from './parts';
 
 export type MadeBefore = ProtocolEmbeddedWalletStatus;
-type Made = MadeBefore['wallet'];
 export interface WalletsDeps {
   readonly api: () => ApiClient;
   readonly said: Store<Answer<MadeBefore>>;
@@ -31,7 +25,6 @@ export interface WalletsDeps {
 
 /** So long the card waits for the exchange to know the new wallet. Later it is told at the first press that needs it. */
 const SETTLE_MS = 8_000;
-const NONE = 'No wallet can be made here right now.';
 const NOT_MADE: Readonly<Record<string, string>> = {
   'wallet.embedded_provider_unset': NONE,
   'wallet.embedded_provider_unwired': NONE,
@@ -63,12 +56,7 @@ const NO_BACKUP: Readonly<Record<ClientFailure, string>> = {
   in_doubt: 'Nothing changed.',
 };
 
-const opensWith = (provider: NonNullable<MadeBefore['provider']>): 'passkey' | 'sign-in' => (provider.noPasskey ? 'sign-in' : 'passkey');
-/** Who signs for it, or null when nothing here can. */
-const clientOf = ({ provider, wallet }: MadeBefore, own: NonNullable<Made>, api: () => ApiClient) =>
-  provider?.id === own.provider ? embeddedWalletClient(provider, wallet, createEmbeddedWalletApi(api()).read) : null;
-
-export function createWallets({ api, said, readAgain, settle, mine }: WalletsDeps): Pick<Person, 'wallets' | 'picking'> & {
+export function createWallets({ api, said, readAgain, settle }: WalletsDeps): {
   does(what: PersonOrder['do']): boolean;
   /** Null: this order isn't about a wallet. */
   order(order: PersonOrder): Promise<Said> | null;
@@ -77,42 +65,6 @@ export function createWallets({ api, said, readAgain, settle, mine }: WalletsDep
   const make = walletMaker();
   /** Two presses are one wallet, one key and one question. */
   let running: Promise<Said> | null = null;
-
-  const wallets = mine((get) =>
-    map(get(said), (it): Wallets => {
-      const { provider, wallet } = it;
-      const { wallets: found, status, connected, address } = get(walletNow);
-      const held = status === 'connected' ? connected?.provider : undefined;
-      const client = provider && embeddedWalletClient(provider);
-      return {
-        made: wallet && {
-          address: wallet.address,
-          keptBy: provider && !provider.test && provider.id === wallet.provider ? provider.displayName : null,
-          opens: provider ? opensWith(provider) : 'passkey',
-          // A passkey is what gives either out, so a wallet without one has neither to give.
-          backup:
-            provider && !provider.noPasskey && clientOf(it, wallet, api)
-              ? [
-                  ...(provider.capabilities.recovery ? (['second passkey'] as const) : []),
-                  ...(provider.capabilities.export ? (['key'] as const) : []),
-                ]
-              : [],
-          backedUp: it.backedUpAt ? Date.parse(it.backedUpAt) : null,
-          since: Date.parse(wallet.createdAt),
-        },
-        make: provider && client ? { opens: opensWith(provider) } : { no: NONE },
-        ...(it.second ? { second: true as const } : {}),
-        here: found.map((one) => ({
-          id: one.info.uuid,
-          name: one.info.name,
-          picture: isOurs(one) ? null : one.info.icon || null,
-          ours: isOurs(one),
-          used: one.provider === held,
-        })),
-        used: held ? address : null,
-      };
-    }),
-  );
 
   const notMade = (answer: Exclude<WalletMade, { status: 'made' }>): Said => {
     if (answer.status === 'no_passkey') return refused('no_passkey', NO_KEY[answer.failure]);
@@ -172,8 +124,6 @@ export function createWallets({ api, said, readAgain, settle, mine }: WalletsDep
       .catch(() => UNANSWERED)
       .finally(() => (running = null)));
   return {
-    wallets,
-    picking: { read: picking.read, watch: picking.watch, set: pick },
     does: (what) => DOES.has(what),
     order(order) {
       if (order.do === 'make a wallet') return alone(order.second ? makeSecond : makeOne);

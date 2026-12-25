@@ -37,7 +37,7 @@ import {
 import { callAs, type ApiClient, type ApiResult, type DeviceAuthorisation, type SecondStep } from '../../../shared/api';
 import type { Answer, Door, DoorOrder, Invite, Limit, Person, Proof } from '../../plug/person';
 import { cell } from '../cell';
-import { standing } from '../you/facts';
+import { standing } from '../you/standing';
 import { done, failed, mayHaveHappened, refused } from '../you/parts';
 import { createBackIn } from './back-in';
 import { countries, homeOf } from './countries';

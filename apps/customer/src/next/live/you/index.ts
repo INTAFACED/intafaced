@@ -1,19 +1,24 @@
-/** The person's own part of the contract: how safe their account is, who is signed in, what happened, and what they can change. */
+/** The account badge, inbox, wallet selection and settings are used on every opening. */
 import type { Known, Live } from '../../plug';
-import type { PersonHere } from '../../plug/person';
+import type { Answer as Said, PersonHere } from '../../plug/person';
 import type { ApiClient } from '../../../shared/api';
-import { all, derive, has, live, map, type Answer, type Get, type Store } from '../store';
-import { readClosing } from './closing';
-import { allowed, devices, endedAt, happened, hiddenMail, reach, security, standing } from './facts';
-import { createLetters } from './letters';
-import { createOrders } from './orders';
-import { createReads, type MakeOwn } from './reads';
+import { all, has, live, perKeyLately, type Answer, type Get, type Store } from '../store';
+import { pick, picking } from '../wallet';
+import type { createFull } from './full';
+import { createLetterList } from './letter-list';
+import { refused } from './parts';
+import type { MakeOwn } from './reads';
 import { createSettings } from './settings';
-import { tellingOf } from './telling';
-import { createTraders, type Trading } from './traders';
-import { createWallets, type MadeBefore } from './wallets';
+import { standing, standingReads } from './standing';
+import type { Trading } from './traders';
+import { walletList } from './wallet-list';
+import type { MadeBefore } from './wallets';
 
 export { createInbox } from './inbox';
+
+type Full = ReturnType<typeof createFull>;
+const LOADING = { is: 'loading' } as const;
+const UNAVAILABLE = { is: 'unknown', why: 'Your account couldn’t be loaded. Try again.' } as const;
 
 export function createPerson(deps: {
   api: () => ApiClient;
@@ -26,102 +31,106 @@ export function createPerson(deps: {
   settle(): Promise<void>;
   trading: Trading;
 }): PersonHere & Pick<Required<PersonHere>, 'letters'> {
-  const { api, userId, own, changed } = deps;
-  const reads = createReads(own, api, () => userId.read());
+  const { api, userId, own } = deps;
+  const status = standingReads(own, api);
+  const letters = createLetterList(deps);
   const mine = <T>(work: (get: Get) => Answer<T>): Live<T> => live<T>((get) => get(userId) ?? '', work);
-  const secure = (get: Get) =>
-    all(
-      [
-        get(reads.factors.now),
-        get(reads.methods.now),
-        get(reads.passkeys.now),
-        get(reads.totp.now),
-        get(reads.idle.now),
-        get(reads.trusted.now),
-        get(reads.reset.now),
-      ] as const,
-      (factors, methods, passkeys, totp, idle, trusted, reset) => ({ factors, methods, passkeys, totp, idle, trusted, reset }),
-    );
-  const facts = derive(secure);
   const open = mine((get) =>
-    all([get(reads.freeze.now), get(reads.broken.now)] as const, (freeze, broken) => {
-      const closing = get(reads.closing.now);
+    all([get(status.freeze.now), get(status.broken.now)] as const, (freeze, broken) => {
+      const closing = get(status.closing.now);
       return standing(freeze, broken, null, has(closing) ? closing.value : null);
     }),
   );
   const settings = createSettings();
-  const orders = createOrders({
-    api,
-    settings: settings.set,
-    userId: () => userId.read(),
-    reads,
-    changed,
-    standing() {
-      const now: Known<import('../../plug/person').Standing> = open.read();
-      return 'value' in now ? now.value : null;
-    },
-  });
-  const wallets = createWallets({ ...deps, mine });
-  const traders = createTraders({ trading: deps.trading, mine });
+
+  let full: Full | undefined;
+  let pending: Promise<Full | null> | undefined;
+  let state: Known<never> = LOADING;
+  const waiting = new Set<() => void>();
+  function loadFull(): Promise<Full | null> {
+    return (pending ??= import('./full')
+      .then(({ createFull }) => createFull(deps, { status, open, settings, letters }))
+      .then(
+        (account) => {
+          full = account;
+          for (const connect of waiting) connect();
+          waiting.clear();
+          return account;
+        },
+        () => {
+          pending = undefined;
+          state = UNAVAILABLE;
+          // Keep current subscriptions so a retry from any other read or action also restores them.
+          for (const connect of waiting) connect();
+          return null;
+        },
+      ));
+  }
+
+  function lazyLive<T>(get: (account: Full) => Live<T>): Live<T> {
+    return {
+      read: () => (full ? get(full).read() : state),
+      watch(change) {
+        if (full) return get(full).watch(change);
+        let off: (() => void) | undefined;
+        const connect = () => {
+          if (full) off = get(full).watch(change);
+          change();
+        };
+        waiting.add(connect);
+        void loadFull();
+        return () => {
+          waiting.delete(connect);
+          off?.();
+        };
+      },
+    };
+  }
+
+  async function act(run: (account: Full) => Promise<Said>): Promise<Said> {
+    const user = userId.read();
+    const account = full ?? (await loadFull());
+    if (!account) return refused('unread', UNAVAILABLE.why);
+    if (userId.read() !== user) return refused('changed', 'The account changed. Try again.');
+    return run(account);
+  }
+
   return {
-    me: mine((get) => {
-      const id = get(userId) ?? '',
-        mail = get(reads.methods.now);
-      return map(get(reads.handle.now), (it) => ({
-        id,
-        handle: it.handle,
-        handleChanges: it.changesLeft,
-        findable: it.discoverable,
-        name: null,
-        email:
-          has(mail) && mail.value.emailCode.address
-            ? { shown: hiddenMail(mail.value.emailCode.address), proved: mail.value.emailCode.proved }
-            : null,
-        phone: null,
-        invitedBy: null,
-        since: 0,
-      }));
-    }),
-    standing: open,
-    security: mine((get) => map(get(facts), security)),
-    reach: mine((get) => all([get(facts), get(reads.freeze.now)] as const, (f, { frozen }) => reach(f, frozen))),
-    devices: mine((get) => all([get(reads.sessions.now), get(reads.trusted.now)] as const, devices)),
-    happened: mine((get) => map(get(reads.log.now), happened)),
-    keys: mine((get) =>
-      map(get(reads.keys.now), ({ keys, cap }) => ({
-        list: keys.map((one) => ({
-          id: one.id,
-          name: one.name,
-          for: one.kind === 'agent' ? ('agent' as const) : ('program' as const),
-          starts: one.prefix,
-          allows: allowed(one.scopes),
-          addresses: one.ipAllowlist,
-          signs: one.requireSignature,
-          made: Date.parse(one.createdAt),
-          ends: one.expiresAt ? Date.parse(one.expiresAt) : null,
-          used: one.lastUsedAt ? Date.parse(one.lastUsedAt) : null,
-          over: endedAt(one, Date.now()),
-        })),
-        most: cap.limit,
-        permissions: [],
-      })),
-    ),
-    telling: mine((get) => map(get(reads.told.now), tellingOf)),
-    letters: createLetters({ api, userId, own }),
     settings: settings.now,
-    ...orders,
-    wallets: wallets.wallets,
-    picking: wallets.picking,
-    traders: traders.traders,
-    async closing() {
-      const now = reads.closing.now.read(),
-        said = await readClosing(api(), has(now) ? now.value : null);
-      orders.waits('waitDays' in said ? said.waitDays : null);
-      return said;
+    standing: open,
+    picking: { read: picking.read, watch: picking.watch, set: pick },
+    wallets: walletList({ ...deps, mine }),
+    me: lazyLive((p) => p.me),
+    security: lazyLive((p) => p.security),
+    reach: lazyLive((p) => p.reach),
+    devices: lazyLive((p) => p.devices),
+    happened: lazyLive((p) => p.happened),
+    keys: lazyLive((p) => p.keys),
+    telling: lazyLive((p) => p.telling),
+    traders: lazyLive((p) => p.traders),
+    letters: {
+      list: letters.list,
+      lines: perKeyLately((id) => lazyLive((p) => p.letters.lines(id))),
+      write: (about, words) => act((p) => p.letters.write(about, words)),
+      answer: (id, words) => act((p) => p.letters.answer(id, words)),
+      settle: (id) => act((p) => p.letters.settle(id)),
     },
-    before: (order) => traders.before(order) ?? orders.before(order),
-    can: (what) =>
-      orders.can(what) || (what === 'stop trading for me' && userId.read() !== null) || (wallets.does(what) && userId.read() !== null),
-    do: (order) => wallets.order(order) ?? traders.order(order) ?? orders.do(order),
+    async closing() {
+      const account = full ?? (await loadFull());
+      return account ? account.closing() : { no: UNAVAILABLE.why };
+    },
+    // Forms and the command box watch account reads. Until then, never approve a change without its review.
+    before: (order) =>
+      order.do === 'set'
+        ? { refused: null, takes: [] }
+        : (full?.before(order) ?? {
+            refused: state.is === 'unknown' ? state.why : 'Loading your account…',
+            takes: [],
+          }),
+    can: (what) => what === 'set' || (full?.can(what) ?? false),
+    do: async (order) => (order.do === 'set' ? settings.set(order.settings) : act((p) => p.do(order))),
+    prove: (ask, proof) => act((p) => p.prove(ask, proof)),
+    again: (ask) => act((p) => p.again(ask)),
+    over: (ask) => full?.over(ask),
   };
 }

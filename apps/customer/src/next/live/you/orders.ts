@@ -65,7 +65,7 @@ import { endedAt, hiddenMail, secondStep, type Facts } from './facts';
 import { addPasskey, alone, settle, startAuthenticator, type Approved, type OrProof } from './lock';
 import { approval, badCode, done, failed, mayHaveHappened, notYet, refused, secret, UNANSWERED, wordsOf } from './parts';
 import type { Reads } from './reads';
-import { tellAbout } from './telling';
+import { tellAbout } from './preferences';
 
 type Of<K extends PersonOrder['do']> = Extract<PersonOrder, { do: K }>;
 type Given = { with: Proof; code?: string; also?: string };

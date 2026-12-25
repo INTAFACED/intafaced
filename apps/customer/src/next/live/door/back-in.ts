@@ -10,7 +10,6 @@ import {
 } from '@intafaced/contracts/identity-auth-procedures';
 import { IDENTITY_ACCOUNT_APPEAL_SUBMIT_SIGNED_OUT } from '@intafaced/contracts/identity-account-appeal-procedures';
 import type { MfaResetView } from '@intafaced/contracts/identity';
-import { IDENTITY_MFA_RESET_CONFIRM, IDENTITY_MFA_RESET_START } from '@intafaced/contracts/identity-mfa-reset-procedures';
 import { IDENTITY_SUPPORT_RECOVERY_REDEEM } from '@intafaced/contracts/identity-support-recovery-procedures';
 import { SUPPORT_GUEST_CREATE } from '@intafaced/contracts/support-guest-create-procedures';
 import { validEmail } from '../../../features/public/plain';
@@ -31,6 +30,8 @@ export interface BackInDeps {
   signIn(name: string, password: string): Promise<Answer>;
 }
 
+const resetSteps = () => import('@intafaced/contracts/identity-mfa-reset-procedures').catch(() => null);
+const NOT_LOADED = refused('unread', 'The steps to get back in couldn’t be loaded. Try again.');
 const AGAIN_MS = 30_000;
 const NOT_AN_ADDRESS = refused('no_address', 'Type the whole e-mail address of your account.', { field: 'email' });
 const GONE = refused('nothing_waits', 'That step is over. Start again.');
@@ -120,7 +121,10 @@ export function createBackIn(deps: BackInDeps) {
     const mine = await proof(identifier, password);
     if (!here()) return GONE;
     if ('ok' in mine) return no(mine);
-    const [answer, how] = await Promise.all([deps.api().call(IDENTITY_MFA_RESET_START, { identifier, ...mine }), limits()]);
+    const steps = await resetSteps();
+    if (!here()) return GONE;
+    if (!steps) return NOT_LOADED;
+    const [answer, how] = await Promise.all([deps.api().call(steps.IDENTITY_MFA_RESET_START, { identifier, ...mine }), limits()]);
     if (!here()) return GONE;
     if (!answer.ok) return no(answer, 'password' in mine ? 'password' : undefined);
     return standsAt(answer.data, how?.secondStepWaitSeconds ?? null);
@@ -152,7 +156,10 @@ export function createBackIn(deps: BackInDeps) {
       code = typed.replace(/\s/g, '');
     if (!was) return GONE;
     if (!code) return refused('no_code', 'Type the 6 digits from the mail.', { field: 'code' });
-    const answer = await deps.api().call(IDENTITY_MFA_RESET_CONFIRM, { resetId: was.resetId, code });
+    const steps = await resetSteps();
+    if (!here() || was !== reset) return GONE;
+    if (!steps) return NOT_LOADED;
+    const answer = await deps.api().call(steps.IDENTITY_MFA_RESET_CONFIRM, { resetId: was.resetId, code });
     if (!here()) return GONE;
     return answer.ok ? standsAt(answer.data, null) : no(answer, 'code');
   }

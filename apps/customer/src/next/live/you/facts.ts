@@ -5,17 +5,14 @@
 import { byFamily, deviceName } from '../../../features/account/plain';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { IDENTITY_SECURITY_LOG } from '@intafaced/contracts/identity-security-log-procedures';
-import type { Device, Devices, Happened, Limit, Reach, Security, Standing, WayIn } from '../../plug/person';
+import type { Device, Devices, Happened, Reach, Security, WayIn } from '../../plug/person';
 import type { Answer } from '../store';
 import type { Reads } from './reads';
+import { time } from './standing';
 
 type Of<K extends keyof Reads> = Reads[K]['now'] extends { read(): Answer<infer V> } ? V : never;
 export type Facts = { [K in keyof Reads]: Of<K> };
 
-const time = (iso: string | null | undefined): number | null => {
-  const at = iso ? Date.parse(iso) : NaN;
-  return Number.isNaN(at) ? null : at;
-};
 const PHONE = /iPhone|iPad|Android/;
 /** "Chrome on a Mac". What a program calls itself is never shown as it is. */
 export function nameOf(agent: string | null | undefined): string {
@@ -177,60 +174,6 @@ export function devices(sessions: Facts['sessions'], trusted: Facts['trusted']):
       at: time(one.createdAt) ?? 0,
       until: time(one.expiresAt) ?? 0,
     })),
-  };
-}
-
-// ---------------------------------------------------------------- open, frozen, or broken into
-
-const WHY = {
-  compromise: 'You froze it because somebody may have got in.',
-  temporary: 'You froze it for a break.',
-  personal: 'You froze it.',
-} as const;
-const TODO = {
-  password: ['password', 'Take a new password'],
-  second_factor: ['second step', 'Add a passkey or an authenticator'],
-  devices: ['devices', 'Look over your devices'],
-  api_keys: ['keys', 'End the keys you don’t know'],
-  addresses: ['addresses', 'Look over your saved addresses'],
-} as const;
-/** `closing` null: that isn't known, and then the standing says so. */
-export function standing(
-  freeze: Facts['freeze'],
-  broken: Facts['broken'],
-  mayAsk: number | null,
-  closing: Facts['closing'] | null = null,
-): Standing {
-  const limits: Limit[] = [];
-  if (freeze.frozen)
-    limits.push({
-      kind: 'you froze it',
-      words: WHY[freeze.reason ?? 'personal'],
-      since: time(freeze.since),
-      stops: ['trade', 'withdraw', 'make a key', 'change sign-in', 'add an address'],
-      out: {
-        by: 'you',
-        words: 'You can open it again with your passkey or your authenticator.',
-        from: mayAsk,
-        order: { do: 'unfreeze' },
-      },
-    });
-  const one = broken.case,
-    on = closing?.closure?.status === 'requested' ? time(closing.closure.effectiveAt) : null;
-  return {
-    is: freeze.frozen ? 'frozen' : on === null ? 'open' : 'closing',
-    limits,
-    may: freeze.frozen ? ['sign in'] : ['sign in', 'trade', 'withdraw', 'close positions', 'change sign-in'],
-    appeal: null,
-    closing: closing === null ? undefined : on === null ? null : { on },
-    brokenInto: one
-      ? {
-          since: time(one.openedAt) ?? 0,
-          ended: { devices: one.sessionsEnded, keys: one.keysEnded },
-          todo: one.checklist.map(({ item, doneAt }) => ({ what: TODO[item][0], words: TODO[item][1], done: time(doneAt) })),
-          told: one.notes.map((note) => ({ at: time(note.createdAt) ?? 0, words: note.body })),
-        }
-      : null,
   };
 }
 

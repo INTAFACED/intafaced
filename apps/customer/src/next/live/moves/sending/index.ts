@@ -1,5 +1,4 @@
 /** Moving money between trading and the wallet, and to somebody, joined to today's services: the same doors, checks and signatures. */
-import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
 import { INDEXER_EXPLORER_ADDRESS_SUMMARY } from '@intafaced/contracts/indexer-procedures';
 import { has, type Answer, derive, live, perKey } from '../../store';
 import { compare, dec, sub, ZERO } from '../../../../data/decimal';
@@ -192,12 +191,20 @@ const othersGlance = derive((get) =>
   wallet(get).flatMap(({ coins }) => (has(coins) ? coins.value.filter((one) => !one.sure && isDollar(one.asset)) : [])),
 );
 
+async function verificationStatus() {
+  const { IDENTITY_KYC_STATUS } = await import('@intafaced/contracts/identity-kyc-procedures');
+  return IDENTITY_KYC_STATUS;
+}
+
 /** Our service sends money out of trading to somebody only for a person it has verified, and says so again when it is asked to. */
 const levelOf = perKey((user) =>
   read(
     `next-level:${user}`,
     async (signal) => {
-      const now = await api.read().call(IDENTITY_KYC_STATUS, { limit: 1 }, { signal });
+      const status = await verificationStatus().catch(() => null);
+      if (!status || userId.read() !== user)
+        return { ok: false, reason: 'unreachable', message: 'Verification status couldn’t be read.' } as const;
+      const now = await api.read().call(status, { limit: 1 }, { signal });
       return now.ok ? { ok: true as const, data: { value: now.data.tier !== 'none', asOf: new Date().toISOString() } } : now;
     },
     60_000,

@@ -41,6 +41,7 @@ vi.mock('../wallet', () => ({
   useOurs: async (second = false) => void (second ? (at.openedSecond += 1) : (at.opened += 1)),
 }));
 const { createWallets } = await import('./wallets');
+const { walletList } = await import('./wallet-list');
 
 const PROVIDER = { id: 'turnkey', displayName: 'TEST keeper', test: false, capabilities: { export: true, recovery: true } } as const;
 const WALLET = {
@@ -62,7 +63,7 @@ function open(said: Partial<ProtocolEmbeddedWalletStatus>) {
   const now: Answer<ProtocolEmbeddedWalletStatus> = { value, at: 1 };
   const store = { read: () => now, watch: () => () => undefined };
   let facts: Wallets | null = null;
-  const them = createWallets({
+  const deps: import('./wallets').WalletsDeps = {
     api: () => ({}) as never,
     said: store,
     readAgain: () => undefined,
@@ -74,8 +75,9 @@ function open(said: Partial<ProtocolEmbeddedWalletStatus>) {
       },
       watch: () => () => undefined,
     }),
-  });
-  const read = them.wallets.read();
+  };
+  const them = createWallets(deps);
+  const read = walletList(deps).read();
   if ('value' in read) facts = read.value;
   return { ...them, facts: facts! };
 }

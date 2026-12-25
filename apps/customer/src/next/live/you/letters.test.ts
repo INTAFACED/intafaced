@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import type { SupportComment, SupportTicket } from '@intafaced/contracts/support';
 import type { ApiClient, ApiResult } from '../../../shared/api';
-import { createLetters, letterOf, linesOf, titleOf } from './letters';
+import { letterOf, linesOf } from './letters';
+import { createLetters, titleOf } from './replies';
 
 const ME = '018f3b7a-0000-7000-8000-000000000001',
   ID = '1a2b3c4d-0000-4000-8000-000000000002',

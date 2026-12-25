@@ -1,7 +1,4 @@
 /** What our services know about the person themselves, each asked once and shared by every room that shows it. */
-import { IDENTITY_ACCOUNT_CLOSURE_STATUS } from '@intafaced/contracts/identity-account-closure-procedures';
-import { IDENTITY_ACCOUNT_COMPROMISED_MINE } from '@intafaced/contracts/identity-account-procedures';
-import { IDENTITY_AUTH_SELF_FREEZE_STATUS } from '@intafaced/contracts/identity-auth-procedures';
 import { IDENTITY_FACTOR_STATUS } from '@intafaced/contracts/identity-factor-status-procedures';
 import { IDENTITY_HANDLE_GET } from '@intafaced/contracts/identity-handle-procedures';
 import { IDENTITY_LIST_PASSKEYS } from '@intafaced/contracts/identity-list-passkeys-procedures';
@@ -17,7 +14,9 @@ import { NOTIFY_TELEGRAM_STATUS } from '@intafaced/contracts/notify-telegram-pro
 import { readDeveloperKeys } from '../../../features/account/developer-keys-api';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { all, derive, type Answer, type Store } from '../store';
-import { readNotifyChannels, type Told } from './telling';
+import { standingReads } from './standing';
+import { readNotifyChannels } from './telling';
+import type { Told } from './preferences';
 
 /** One read of the person's own: what it says now, and "look again". */
 export interface Own<T> {
@@ -31,7 +30,7 @@ const SLOW_MS = 60_000;
 const DEVICES = 100;
 const LOG = 40;
 
-export function createReads(own: MakeOwn, api: () => ApiClient, userId: () => string | null) {
+export function createReads(own: MakeOwn, api: () => ApiClient, userId: () => string | null, status = standingReads(own, api)) {
   const why = (what: string) => `${what} can’t be read right now.`;
   const channels = own('alert-ways', (signal) => readNotifyChannels(api(), signal), SLOW_MS, why('What we tell you'));
   const telegram = own('telegram', (signal) => api().call(NOTIFY_TELEGRAM_STATUS, undefined, { signal }), SLOW_MS, why('What we tell you'));
@@ -43,6 +42,7 @@ export function createReads(own: MakeOwn, api: () => ApiClient, userId: () => st
     },
   };
   return {
+    ...status,
     factors: own('factors', (signal) => api().call(IDENTITY_FACTOR_STATUS, undefined, { signal }), SLOW_MS, why('How you get in')),
     methods: own('methods', (signal) => api().call(IDENTITY_SIGNIN_METHODS, {}, { signal }), SLOW_MS, why('How you get in')),
     passkeys: own('passkeys', (signal) => api().call(IDENTITY_LIST_PASSKEYS, { limit: 200 }, { signal }), SLOW_MS, why('Your passkeys')),
@@ -62,20 +62,7 @@ export function createReads(own: MakeOwn, api: () => ApiClient, userId: () => st
       why('Who is signed in'),
     ),
     trusted: own('trusted', (signal) => api().call(IDENTITY_TRUSTED_DEVICES_LIST, undefined, { signal }), SOON_MS, why('Your devices')),
-    freeze: own(
-      'freeze',
-      (signal) => api().call(IDENTITY_AUTH_SELF_FREEZE_STATUS, undefined, { signal }),
-      SLOW_MS,
-      why('Whether it is frozen'),
-    ),
     wait: own('freeze-wait', (signal) => api().call(IDENTITY_SELF_FREEZE_MANAGE_WAIT, undefined, { signal }), SLOW_MS, why('The wait')),
-    broken: own('broken', (signal) => api().call(IDENTITY_ACCOUNT_COMPROMISED_MINE, undefined, { signal }), SLOW_MS, why('The list')),
-    closing: own(
-      'closing',
-      (signal) => api().call(IDENTITY_ACCOUNT_CLOSURE_STATUS, undefined, { signal }),
-      SLOW_MS,
-      why('Whether it closes'),
-    ),
     handle: own('handle', (signal) => api().call(IDENTITY_HANDLE_GET, undefined, { signal }), SLOW_MS, why('Your name')),
     told,
     keys: own('dev-keys', (signal) => readDeveloperKeys(api(), signal), SLOW_MS, why('Your keys')),
