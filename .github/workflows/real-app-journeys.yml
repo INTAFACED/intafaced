@@ -380,8 +380,8 @@ jobs:
       - name: Sign in, buy, close
         env:
           JOURNEY_FILES: ${{ matrix.walk.file }}
-        # Without the three tests that neither buy nor close. A shard runs them too, so a new name there only costs time.
-        run: bash tooling/ci/journey-shard.sh journeys --grep-invert "an order that waits gets another price|an account that can.t be read|a browser whose sign-in is gone signs in again"
+        # This file contains exactly the four short walks. The other three run in the regular shards.
+        run: bash tooling/ci/journey-shard.sh journeys
       # The alarm names the test that failed from it, as a shard names the same one (tooling/ci/main-trust.mjs).
       - name: Keep the report
         if: failure()
