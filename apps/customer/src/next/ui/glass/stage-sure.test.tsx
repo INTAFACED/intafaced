@@ -30,6 +30,7 @@ import type { Activity, Line, Money, Move } from '../../plug/money.ts';
 import { Story } from './activity-story.tsx';
 import { Brings, soon, type Soon } from '../columns/home.tsx';
 import { HouseIs, usePlug, type House } from '../columns/kit.tsx';
+import { isHeard } from '../columns/left.ts';
 import { received, type Page } from '../columns/trail.ts';
 import { useLines as phoneLines } from '../phone/home.tsx';
 import { useKept } from '../columns/kept.ts';
@@ -56,6 +57,16 @@ function cell<T>(value: T): Live<T> & { set(next: T): void } {
 }
 const SENT = 1_000;
 let told: ReturnType<typeof cell<readonly Told[]>>, holds: ReturnType<typeof cell<readonly Hold[]>>, root: Root, box: HTMLElement;
+// A subscription to the full list would count even an unrelated answer as seen after three seconds.
+const filtered = (): Partial<Plug> => ({
+  became: told,
+  told: {
+    read: told.read,
+    watch() {
+      throw new Error('A receipt would silence the next warning for every market.');
+    },
+  },
+});
 const show = (draft: Draft, out: Outcome, more?: Partial<Plug>): void =>
   draw(<Receipt draft={draft} out={out} words="TEST" since={SENT} />, more);
 const draw = (page: JSX.Element, more: Partial<Plug> = {}): void => {
@@ -101,7 +112,7 @@ test('a lost answer stands until the engine knows, and then its own sentence sta
 // Catches: "It didn’t happen" over an order that may have gone through, when Home's line about it is opened.
 test('the page behind that line on Home never says that an order without an answer failed', () => {
   holds.set([{ market: 'ETH-PERP', since: SENT } as Hold]);
-  draw(<LostIs market="ETH-PERP" since={SENT} words="Something sent in ETH has no answer yet." />);
+  draw(<LostIs market="ETH-PERP" since={SENT} words="Something sent in ETH has no answer yet." />, filtered());
   expect(box.textContent).toContain('No answer yetWe are finding outSomething sent in ETH has no answer yet.');
   expect(box.textContent).not.toContain('It didn’t happen');
   act(() => {
@@ -169,15 +180,27 @@ test.each([
   expect(box.textContent).not.toContain('rests there');
 });
 
+// Catches: a batch receipt acknowledging a different order. An isolated reply cannot expose this.
 test('several orders of one press: one without an answer is no tick, and says when it has one', () => {
   const part = (market: string, state: string) => ({ market, state, words: `Close ${market}` });
   show(
     { do: 'close all' } as Draft,
     { result: 'accepted', filled: '0', parts: [part('BTC-PERP', 'done'), part('ETH-PERP', 'unanswered')] } as never,
+    filtered(),
   );
   expect(box.textContent).toContain('Not every answer is here yet');
   expect(box.textContent).toContain('no answer yet');
-  act(() => told.set([{ market: 'ETH-PERP', at: SENT + 5, words: 'It arrived and is closed.', reached: true }]));
+  const other = { market: 'BTC-PERP', at: SENT + 3, words: 'A different order filled.', reached: true },
+    older = { market: 'ETH-PERP', at: SENT - 1, words: 'An earlier order filled.', reached: true };
+  act(() => told.set([other, older]));
+  expect(box.textContent).not.toContain(other.words);
+  expect(box.textContent).not.toContain(older.words);
+  expect(isHeard(other)).toBe(false);
+  expect(box.textContent).toContain('no answer yet');
+  const answer = { market: 'ETH-PERP', at: SENT + 5, words: 'It arrived and is closed.', reached: true };
+  act(() => told.set([answer, other, older]));
+  expect(isHeard(answer)).toBe(true);
+  expect(isHeard(other)).toBe(false);
   expect(box.textContent).toContain('Every answer is here now');
   expect(box.textContent).toContain('It arrived and is closed.');
   expect(box.textContent).not.toContain('no answer yet');
