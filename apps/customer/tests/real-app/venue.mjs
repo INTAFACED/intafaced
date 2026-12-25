@@ -54,7 +54,7 @@ export function venueForThisFile(test, value = 'on', { recording = null, trader 
     if (!on) return;
     on = false;
     try {
-      restartWithSetting('trade', SWITCH, 'off');
+      restartWithSetting('trade', SWITCH, null);
     } catch {
       /* the worker is exiting: a failed switch-off has no one left to report to */
     }
@@ -81,11 +81,12 @@ export function venueForThisFile(test, value = 'on', { recording = null, trader 
     const all = value === 'hl-recorded' ? (await venueOk(TEST_VENUE, '/replay/misses')).misses : [];
     const misses = all.filter((miss) => miss.otherAccount !== true);
     strictBack();
-    restartWithSetting('trade', SWITCH, 'off');
+    // Unset (`null`), not `'off'`: both leave the door off, and `'off'` records `offOverrides` so world-restore restarts again.
+    restartWithSetting('trade', SWITCH, null);
     on = false;
     process.off('exit', offOnExit);
     // A live file's recording is written here, once trade asks the venue nothing more: writing it holds up every answer, and the venue may run on after the last file.
-    if (readsItself) restartWithSetting('customer', SWITCH, 'off');
+    if (readsItself) restartWithSetting('customer', SWITCH, null);
     else if (value === 'hl-testnet') await venueOk(TEST_VENUE, '/recording/save', {});
     expect(misses, 'requests the Hyperliquid recording has no answer for').toEqual([]);
   });

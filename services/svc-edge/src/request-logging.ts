@@ -1,5 +1,7 @@
 import { LogController, type FastifyReply, type FastifyRequest } from 'fastify';
 
+export const DEFAULT_EDGE_REQUEST_LOGGING = false;
+
 const QUIET_PROBE_PATHS = new Set(['/health', '/ready', '/metrics']);
 
 export function isQuietProbePath(url: string): boolean {
@@ -11,9 +13,9 @@ export function isQuietProbePath(url: string): boolean {
 export class EdgeLogController extends LogController {
   readonly #quietAll: boolean;
 
-  constructor(options: { readonly requestLogging: boolean }) {
+  constructor(options: { readonly requestLogging?: boolean } = {}) {
     super({ disableRequestLogging: false });
-    this.#quietAll = !options.requestLogging;
+    this.#quietAll = !(options.requestLogging ?? DEFAULT_EDGE_REQUEST_LOGGING);
   }
 
   override incomingRequest(request: FastifyRequest, reply: FastifyReply): void {

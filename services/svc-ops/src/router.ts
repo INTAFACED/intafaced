@@ -1,9 +1,5 @@
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
-import type { HomeConfig, ValuationPrices } from '@intafaced/contracts';
-import { VALUATION_PRICES_UNSET } from '@intafaced/contracts/valuation-prices';
-import { createHomeConfigRouter, homeConfigFromEnv } from './home-config.js';
-import { createValuationPricesRouter } from './valuation-prices.js';
 import { publicProcedure, router, scopedProcedure } from '@intafaced/contracts/trpc';
 import {
   OPS_IDEMPOTENCY_CONFLICT,
@@ -17,7 +13,6 @@ import type { ReconciliationAlertStore } from './reconciliation-alerts/store.js'
 import type { OutreachCrm } from './outreach/crm.js';
 import type { FounderAuthority } from './outreach/authority.js';
 import { createOutreachRouter } from './outreach/router.js';
-import type { PublicSettingsBook } from './outreach/public-settings.js';
 import {
   archivePosture,
   assertIdempotencyKey,
@@ -32,8 +27,6 @@ import { createConsoleModeRouter } from './console-mode/router.js';
 import type { ConsoleModeStore } from './console-mode/store.js';
 import { LedgerReversalDesk } from './ledger-reversals/desk.js';
 import { createLedgerReversalsRouter } from './ledger-reversals/router.js';
-import { createComplianceRouter } from './compliance/router.js';
-import type { ComplianceStore } from './compliance/store.js';
 import { stampFingerprint, type RestoreStampStore } from './restore-store.js';
 import type { RestoreArchiveProbeResult } from './restore/archive-probe.js';
 import type { RestoreDesk } from './restore/desk.js';
@@ -77,11 +70,8 @@ export interface OperatorDeskConfig {
   readonly restoreStamps?: RestoreStampStore;
   readonly restoreReader?: WatermarkReader;
   readonly restoreDesk?: RestoreDesk;
-  readonly compliance?: ComplianceStore;
   readonly consoleMode?: ConsoleModeStore;
   readonly ledgerReversals?: LedgerReversalDesk;
-  readonly homeConfig?: HomeConfig;
-  readonly valuationPrices?: ValuationPrices;
 }
 
 const inlineSchema1 = z.object({ ok: z.literal(true), service: z.literal('svc-ops') });
@@ -106,10 +96,7 @@ const inlineSchema27 = z.object({
   operationId: z.string(),
 });
 
-export function createOpsRouter(
-  outreach?: { crm: OutreachCrm; authority: FounderAuthority; publicSettings?: PublicSettingsBook },
-  desks: OperatorDeskConfig = {},
-) {
+export function createOpsRouter(outreach?: { crm: OutreachCrm; authority: FounderAuthority }, desks: OperatorDeskConfig = {}) {
   const now = desks.now ?? (() => new Date().toISOString());
   const reconciliationAlertRoutes = createReconciliationAlertRoutes(desks.reconciliationAlerts, {
     ...(desks.reconciliationBus ? { bus: desks.reconciliationBus } : {}),
@@ -121,7 +108,7 @@ export function createOpsRouter(
     mapError(err);
   };
   return router({
-    ...(outreach ? { outreach: createOutreachRouter(outreach.crm, outreach.authority, outreach.publicSettings) } : {}),
+    ...(outreach ? { outreach: createOutreachRouter(outreach.crm, outreach.authority) } : {}),
     health: publicProcedure.output(inlineSchema1).query(() => ({ ok: true as const, service: 'svc-ops' as const })),
 
     restore: router({
@@ -260,12 +247,6 @@ export function createOpsRouter(
           }
         }),
     }),
-
-    home: createHomeConfigRouter(desks.homeConfig ?? homeConfigFromEnv({})),
-
-    valuation: createValuationPricesRouter(desks.valuationPrices ?? { published: false, code: VALUATION_PRICES_UNSET }),
-
-    compliance: createComplianceRouter(desks.compliance, now),
 
     consoleMode: createConsoleModeRouter(new ConsoleModeDesk({ store: desks.consoleMode, approvals: desks.approvals, now })),
 

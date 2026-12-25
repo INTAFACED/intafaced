@@ -6,8 +6,8 @@ import { devices, reach, security, standing, type Facts } from './facts';
 import { messageOf } from './inbox';
 import { createOrders } from './orders';
 import { safeOf } from '../../ui/you/words';
-import type { Reads } from './reads';
-import { tellingOf, type Told } from './telling';
+import { createReads, type Reads } from './reads';
+import { alertWaysOf, tellingOf, type Told } from './telling';
 
 type Some<T> = T extends readonly (infer U)[] ? readonly Some<U>[] : T extends object ? { [K in keyof T]?: Some<T[K]> } : T;
 /** As much of an answer as the code under test reads, and each field of it checked. */
@@ -533,5 +533,34 @@ describe('what reaches somebody', () => {
       { id: 'security', can: ['app'], on: ['app'], always: true },
       { id: 'orders', can: ['app'], on: ['app'], always: false },
     ]);
+  });
+
+  it('derives alert ways from the shared notify channels read without a second set of notify calls', () => {
+    const withPriceAlerts: Told = {
+      ...told,
+      rows: [
+        ...told.rows,
+        row('price_alerts', 'email', { enabled: true }),
+        row('price_alerts', 'push', { enabled: false }),
+      ] as Told['rows'],
+    };
+    expect(alertWaysOf(withPriceAlerts)).toEqual([
+      { channel: 'email', facts: told.channels.email.facts, wanted: true },
+      { channel: 'push', facts: told.channels.push.facts, wanted: false },
+      { channel: 'sms', facts: told.channels.sms.facts, wanted: false },
+    ]);
+    const names: string[] = [];
+    const fakeOwn = (name: string) => {
+      names.push(name);
+      return { now: { read: () => ({ missing: 'loading' as const }), watch: () => () => {} }, again: () => {} };
+    };
+    createReads(
+      fakeOwn as never,
+      () => partial<ApiClient>({}),
+      () => ME,
+    );
+    expect(names).toContain('alert-ways');
+    expect(names).toContain('telegram');
+    expect(names).not.toContain('told');
   });
 });

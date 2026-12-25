@@ -18,7 +18,6 @@
  *   node tooling/scripts/local-test-gates.mjs limits     publish the TEST price band and open-order cap (two-person approval)
  *   node tooling/scripts/local-test-gates.mjs charts     publish the TEST charts owner values (counts; data class two-person approval)
  *   node tooling/scripts/local-test-gates.mjs risk <SYMBOL> collar=0.1|unset throttle=20|unset   change one market's limits
- *   node tooling/scripts/local-test-gates.mjs p2p        register the TEST P2P payment method (two-person approval)
  *   node tooling/scripts/local-test-gates.mjs age <handle> <seconds>   move one TEST account's sign-up time back
  *   node tooling/scripts/local-test-gates.mjs status     read-only: what is open, who is verified
  *   node tooling/scripts/local-test-gates.mjs scoped-session --without <scope>   a founder console cookie whose scopes leave one out (JSON)
@@ -35,10 +34,7 @@
  *      adopts or lifts a freeze this tool did not set.
  *   7. the owner who lists the TEST perpetual and publishes the identity level for derivatives
  *      (every futures order refuses while none are published).
- *   8. the two operators who register what a P2P payment method needs in a market (svc-p2p ships its method registry
- *      empty and refuses every payment method, and so every P2P ad, while it is). It runs after 3, because svc-p2p
- *      refuses an operator who has no verified tier.
- *   9. time passing for one TEST journey account (`age`): its sign-up time, referral relationship, latest fee event and
+ *   8. time passing for one TEST journey account (`age`): its sign-up time, referral relationship, latest fee event and
  *      ended relationships move back, so a journey can show a window measured from sign-up closed (J-campaigns-05 #5, the referral attach
  *      window) or a relationship past the inactivity period (#7) without waiting for it.
  * Every record it writes is labelled "LOCAL TEST — not a real approval" and carries one of the markers
@@ -615,7 +611,6 @@ function saveOperators(ctx, ops) {
 }
 
 const STEP_MS = 30_000;
-export const EDGE_AUTHORITY_CACHE_MAX_MS = 1000;
 const stepNow = () => Math.floor(Date.now() / STEP_MS);
 const TOTP_SKEW_STEPS = 1;
 
@@ -1590,101 +1585,6 @@ export async function grantVipTrial(ctx, { applicationId, reason, sessions = nul
   );
 }
 
-/**
- * LOCAL TEST payment method for P2P: what a payer needs to send a TEST bank transfer in Germany. Not researched rail
- * requirements: svc-p2p ships its method registry empty, and an operator registers what a market really needs.
- */
-export const TEST_P2P_METHODS = [
-  {
-    methodId: 'test-bank-transfer',
-    country: 'DE',
-    label: 'TEST bank transfer',
-    fields: [
-      { key: 'account_holder', label: 'Account holder', required: true, minLength: 2, maxLength: 120, holderName: true },
-      {
-        key: 'iban',
-        label: 'IBAN',
-        required: true,
-        pattern: '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$',
-        sensitive: true,
-        help: 'Two capital letters, two digits, then 11 to 30 capital letters or digits, with no spaces',
-      },
-    ],
-    noteRules: { guidance: 'TEST: write only the order number in the payment note.', forbidden: ['USDT', 'crypto', 'P2P'] },
-  },
-  {
-    methodId: 'test-cash-in-person',
-    country: 'DE',
-    label: 'TEST cash in person',
-    fields: [{ key: 'meeting_area', label: 'Meeting area', required: true, minLength: 2, maxLength: 120 }],
-    cashRules: {
-      meetingGuidance: 'TEST: meet in a busy public place in daylight.',
-      proof: 'TEST: count the notes together before the seller releases.',
-      releaseWindowSeconds: 600,
-    },
-  },
-];
-
-const methodRules = (method, stored) => ({
-  ...(method.noteRules || stored?.noteRules ? { noteRules: method.noteRules ?? null } : {}),
-  ...(method.cashRules || stored?.cashRules ? { cashRules: method.cashRules ?? null } : {}),
-});
-const P2P_METHOD_REGISTER_ACTION = 'p2p.method_register';
-
-function p2pMethodRegisterHash(method, rules = {}) {
-  const payload = JSON.stringify({
-    actionType: P2P_METHOD_REGISTER_ACTION,
-    methodId: method.methodId,
-    country: method.country,
-    label: method.label,
-    fields: JSON.stringify(method.fields),
-    enabled: 'preserve-or-default',
-    ...Object.fromEntries(Object.entries(rules).map(([key, value]) => [key, JSON.stringify(value)])),
-  });
-  return `sha256:${crypto.createHash('sha256').update(payload).digest('hex')}`;
-}
-
-async function publishP2pMethods(ctx) {
-  const pair = await approverSessions(ctx);
-  const out = [];
-  for (const method of TEST_P2P_METHODS) {
-    const read = await ctx.edge.query(
-      'p2p',
-      'instruments.methods.list',
-      { country: method.country, methodId: method.methodId, limit: 1 },
-      pair.a.token,
-    );
-    const listed = data(read);
-    if (!Array.isArray(listed) && !read.text.includes('p2p.instrument_method_unknown'))
-      throw new Error(`p2p instruments.methods.list for ${method.methodId} refused (${read.status}): ${refusalText(read)}`);
-    const same = (row) =>
-      JSON.stringify(row.fields) === JSON.stringify(method.fields) &&
-      JSON.stringify(row.noteRules ?? null) === JSON.stringify(method.noteRules ?? null) &&
-      JSON.stringify(row.cashRules ?? null) === JSON.stringify(method.cashRules ?? null);
-    if (listed?.length > 0 && same(listed[0])) {
-      out.push({ methodId: method.methodId, country: method.country, changed: false });
-      continue;
-    }
-    const rules = methodRules(method, listed?.[0]);
-    const ids = await twoPerson(ctx, pair, {
-      actionType: P2P_METHOD_REGISTER_ACTION,
-      targetService: 'svc-p2p',
-      targetId: P2P_METHOD_REGISTER_ACTION,
-      expectedVersion: '1',
-      payloadHash: p2pMethodRegisterHash(method, rules),
-      policyVersion: MARKERS.policyVersion,
-    });
-    assertActiveLocalStack({ stateDir: ctx.paths.stateDir });
-    const body = { methodId: method.methodId, country: method.country, label: method.label, fields: method.fields, ...rules };
-    const res = await ctx.edge.mutate('p2p', 'instruments.methods.register', { ...body, ...ids }, await pair.a.complianceToken());
-    const row = data(res);
-    if (!row?.methodId) throw new Error(`p2p instruments.methods.register ${method.methodId} refused (${res.status}): ${refusalText(res)}`);
-    out.push({ methodId: method.methodId, country: method.country, changed: true, approvalId: ids.approvalId });
-    ctx.log(`p2p method ${method.methodId} ${method.country} registered (${MARKERS.label}); approval ${ids.approvalId}`);
-  }
-  return out;
-}
-
 const TEST_FUTURES_FIXTURE = 'services/svc-trade/fixtures/btc-usdt-swap.TEST.json';
 const ELIGIBILITY_RULES_ACTION = 'trade.derivatives_eligibility_rules_set';
 
@@ -2140,7 +2040,7 @@ async function scopedConsoleSession(ctx, without) {
 }
 
 function gatesUsage() {
-  return 'usage: local-test-gates.mjs apply | operators | lifecycle | terms | assets | withdraw-limit <tier> <assetId> unset|test | options | futures | limits | charts | risk <SYMBOL> k=v... | p2p | verify | kyc-reject <handle> <reasonCode> | posting-freeze on|off | age <handle> <seconds> | scoped-session --without <scope> | status';
+  return 'usage: local-test-gates.mjs apply | operators | lifecycle | terms | assets | withdraw-limit <tier> <assetId> unset|test | options | futures | limits | charts | risk <SYMBOL> k=v... | verify | kyc-reject <handle> <reasonCode> | posting-freeze on|off | age <handle> <seconds> | scoped-session --without <scope> | status';
 }
 
 async function main() {
@@ -2207,17 +2107,8 @@ async function main() {
       for (const a of v.approved) say(`  verify    ${a.handle} ${a.tier}: ${a.ok ? 'approved' : a.why}`);
       if (v.stillWithoutFull.length)
         say(`  still without a verified tier (they must submit the request themselves): ${v.stillWithoutFull.join(', ')}`);
-      if (profileOff('p2p')) say('  p2p       skipped: svc-p2p is off in this profile');
-      else {
-        await sleep(EDGE_AUTHORITY_CACHE_MAX_MS + 100);
-        for (const r of await publishP2pMethods(ctx))
-          say(`  p2p       ${r.methodId} ${r.country} ${r.changed ? 'registered' : 'already registered'}`);
-      }
       if (profileOff('pay')) say('  pay       skipped: svc-pay is off in this profile');
       else for (const r of await publishWithdrawalLimits(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);
-    } else if (cmd === 'p2p') {
-      for (const r of await publishP2pMethods(ctx))
-        say(`  p2p       ${r.methodId} ${r.country} ${r.changed ? 'registered' : 'already registered'}`);
     } else if (cmd === 'assets') {
       for (const r of await publishAssetRegistry(ctx)) say(`  asset     ${r.assetId.padEnd(10)} ${r.status} (revision ${r.revision})`);
     } else if (cmd === 'withdraw-limit') {

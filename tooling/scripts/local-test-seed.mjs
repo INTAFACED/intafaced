@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * LOCAL TEST CONTENT — labelled rows so P2P and Home show data.
+ * LOCAL TEST CONTENT — labelled rows so Home shows data.
  *
  *   LOCAL_TEST=1 node tooling/scripts/local-test-seed.mjs apply  [--state <dir>]
  *   LOCAL_TEST=1 node tooling/scripts/local-test-seed.mjs home   [--notice-minutes <n>] [--state <dir>]
@@ -28,7 +28,6 @@ import { execFileSync } from 'node:child_process';
 import { HOME_NOTICE_DAYS, applyHome, homeStatus } from './local-test-home.mjs';
 import { localStackState } from './local-test-state.mjs';
 import { GATE_URL, stackUrl } from './local-test-facts.mjs';
-import { profileOff } from './local-stack-profile.mjs';
 
 const SCRIPT = fileURLToPath(import.meta.url);
 const REPO = path.resolve(path.dirname(SCRIPT), '..', '..');
@@ -36,14 +35,6 @@ const REPO = path.resolve(path.dirname(SCRIPT), '..', '..');
 const MARKER_FILE = 'LOCAL-TEST-STACK.json';
 const MARKER_KIND = 'intafaced-local-test-stack';
 export const FUNDS_LABEL = 'LOCAL TEST FUNDS — not real money';
-export const P2P_METHOD_ID = 'local_test_bank';
-const P2P_COUNTRY = '*';
-const P2P_LABEL = 'TEST bank transfer (local test, not a real rail)';
-
-const TEST_P2P_FIELDS = [
-  { key: 'holder', label: 'TEST holder name' },
-  { key: 'reference', label: 'TEST reference' },
-];
 
 export class GuardError extends Error {
   constructor(message) {
@@ -58,10 +49,6 @@ function defaultStateDir(env = process.env) {
   } catch (err) {
     throw new GuardError(`refusing: ${err.message}`);
   }
-}
-
-function codeOf(err) {
-  return err && typeof err === 'object' && 'code' in err ? err.code : undefined;
 }
 
 const defaultIo = {
@@ -131,32 +118,19 @@ export function guardSeed(env, stateDir, io = defaultIo) {
   if (!io.existsSync(secretsPath)) throw new GuardError(`refusing: secrets ${secretsPath} not found.`);
   const secrets = readJson(io, secretsPath, 'secrets.json');
 
-  const p2pUrl = databaseUrl('svc_p2p', secrets, marker);
-  const parsed = new URL(p2pUrl);
+  const dbUrl = databaseUrl('svc_identity', secrets, marker);
+  const parsed = new URL(dbUrl);
   if (parsed.hostname !== '127.0.0.1' && parsed.hostname !== 'localhost') {
     throw new GuardError(`refusing: database host "${parsed.hostname}" is not loopback (127.0.0.1 or localhost)`);
   }
   if (parsed.port !== String(marker.ports.postgres)) {
     throw new GuardError(`refusing: database port ${parsed.port} is not the marker postgres port ${marker.ports.postgres}`);
   }
-  return { stateDir, marker, p2pUrl };
+  return { stateDir, marker, dbUrl };
 }
 
-async function applyP2p(deps) {
-  const schema = await deps.instruments.registerMethodSchema({
-    methodId: P2P_METHOD_ID,
-    country: P2P_COUNTRY,
-    label: P2P_LABEL,
-    fields: TEST_P2P_FIELDS.map((field) => ({ ...field })),
-    enabled: true,
-  });
-  return { methodId: schema.methodId ?? P2P_METHOD_ID, label: schema.label ?? P2P_LABEL };
-}
-
-export async function applyAll(deps, { p2pOff = profileOff('p2p') } = {}) {
-  const p2p = p2pOff ? null : await applyP2p(deps);
-  const lines = [p2p ? `p2p method: ${p2p.methodId}` : 'p2p method: not loaded: svc-p2p is off in this profile', FUNDS_LABEL];
-  return { p2p, lines };
+export async function applyAll() {
+  return { lines: ['local test content: nothing to apply (use `home` to seed Home)', FUNDS_LABEL] };
 }
 
 async function applyHomeContent(deps, { noticeMinutes } = {}) {
@@ -166,40 +140,16 @@ async function applyHomeContent(deps, { noticeMinutes } = {}) {
   return { lines: [...lines, FUNDS_LABEL] };
 }
 
-async function unseedAll(deps) {
-  let method = 'absent';
-  try {
-    const row = await deps.instruments.setMethodSchemaEnabled(P2P_METHOD_ID, P2P_COUNTRY, false, 'low_demand');
-    method = row?.enabled === false ? 'disabled' : 'updated';
-  } catch (err) {
-    if (codeOf(err) !== 'p2p.instrument_method_unknown') throw err;
-  }
-  return { method, lines: [`p2p method ${P2P_METHOD_ID}: ${method}`] };
+async function unseedAll() {
+  return { lines: ['local test content: nothing to unseed'] };
 }
 
 async function statusReport(deps, now = new Date()) {
   const asOf = now.toISOString();
-  const method = await deps.instruments.findMethod(P2P_METHOD_ID, P2P_COUNTRY);
   const wired = deps.home ? await deps.home() : null;
-  const lines = [method || wired ? 'LOCAL TEST content' : 'LOCAL TEST content — nothing seeded', `as of ${asOf}`, FUNDS_LABEL];
-  if (method) lines.push('method:', `  ${method.methodId}  ${method.enabled ? 'enabled' : 'disabled'}  ${method.label}`);
-  if (method || wired) lines.push(...(wired ? await homeStatus(wired) : ['home: no enrolled founder pair on this stack']));
+  const lines = [wired ? 'LOCAL TEST content' : 'LOCAL TEST content — nothing seeded', `as of ${asOf}`, FUNDS_LABEL];
+  if (wired) lines.push(...(await homeStatus(wired)));
   return lines;
-}
-
-async function importFromRepo(rel) {
-  return import(pathToFileURL(path.join(REPO, rel)).href);
-}
-
-function resolvePostgres(repo) {
-  const pkg = path.join(repo, 'services', 'svc-p2p', 'package.json');
-  try {
-    const loaded = createRequire(pkg)('postgres');
-    return loaded?.default ?? loaded;
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    throw new Error(`cannot load postgres from ${pkg}: ${message}`);
-  }
 }
 
 const HOME_WALLET_FILE = 'home-wallet.json';
@@ -345,42 +295,8 @@ function homeDeps(plan) {
 }
 
 async function openLocal(plan) {
-  const postgres = resolvePostgres(REPO);
-  let InstrumentService;
-  try {
-    InstrumentService = (await importFromRepo('services/svc-p2p/dist/instrument-service.js')).InstrumentService;
-  } catch (err) {
-    throw new Error(`packages are not built (${err.message}). Run: pnpm local:stack --rebuild`);
-  }
-  const p2pSql = postgres(plan.p2pUrl, {
-    max: 1,
-    ssl: false,
-    onnotice: () => undefined,
-    connection: { search_path: 'p2p,public', application_name: 'local-test-seed' },
-  });
-  const instruments = new InstrumentService(p2pSql);
-
   return {
     home: homeDeps(plan),
-    instruments: {
-      registerMethodSchema: (input) => instruments.registerMethodSchema(input),
-      setMethodSchemaEnabled: (methodId, country, enabled, reason) =>
-        instruments.setMethodSchemaEnabled(methodId, country, enabled, reason),
-      enabledMethodKeys: () => instruments.enabledMethodKeys(),
-      async findMethod(methodId, country) {
-        const rows = await p2pSql`
-          SELECT method_id, country, label, enabled
-            FROM p2p.payment_method_schemas
-           WHERE method_id = ${methodId} AND country = ${country}
-        `;
-        const row = rows[0];
-        if (!row) return null;
-        return { methodId: row.method_id, country: row.country, label: row.label, enabled: row.enabled };
-      },
-    },
-    async close() {
-      await p2pSql.end({ timeout: 5 });
-    },
   };
 }
 
@@ -420,7 +336,7 @@ export function parseArgs(argv) {
 async function dispatch(command, deps, hooks, options = {}) {
   const out = hooks.out ?? ((line) => process.stdout.write(`${line}\n`));
   if (command === 'apply') {
-    const report = await applyAll(deps);
+    const report = await applyAll();
     for (const line of report.lines) out(line);
     return 0;
   }
@@ -430,7 +346,7 @@ async function dispatch(command, deps, hooks, options = {}) {
     return 0;
   }
   if (command === 'unseed') {
-    const report = await unseedAll(deps);
+    const report = await unseedAll();
     for (const line of report.lines) out(line);
     return 0;
   }

@@ -136,7 +136,7 @@ const schema = baseEnvSchema
 
       WS_TICKER_POLL_MS: z.coerce.number().int().min(250).max(60_000).default(1_000),
 
-      WS_CANDLE_POLL_MS: z.coerce.number().int().min(250).max(60_000).default(2_000),
+      WS_CANDLE_POLL_MS: z.coerce.number().int().min(250).max(60_000).default(500),
 
       WS_GATEWAY_ENABLED: z
         .union([z.boolean(), z.string()])

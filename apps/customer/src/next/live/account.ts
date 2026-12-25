@@ -33,6 +33,7 @@ import { byOrder } from './orders/record';
 import { feeOfFill } from './rest/fees';
 import { answered, api, firstStep, listing, me, owner, read, signIn, userId, venue, venueStatus } from './services';
 import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get } from './store';
+import { dollarFee } from './trades-of';
 
 // ---------------------------------------------------------------- whose
 
@@ -127,9 +128,31 @@ export const placed = own(
   },
   SLOW_MS,
 );
-export const arrivals = own(
+/** A list the exchange doesn't keep is an empty one: nothing of that kind can have happened there. */
+export const orNone = async <T>(
+  asked: Promise<ApiResult<{ value: readonly T[]; asOf: string }>>,
+): Promise<ApiResult<{ value: T[]; asOf: string }>> => {
+  const now = await asked;
+  const none = !now.ok && /not_offered/.test(`${now.code ?? ''} ${now.message}`);
+  if (none) return { ok: true, data: { value: [], asOf: new Date().toISOString() } };
+  return now.ok ? { ok: true, data: { value: [...now.data.value], asOf: now.data.asOf } } : now;
+};
+
+export const arrivals = own<VenueArrival[]>(
   (one) => `next-arrivals:${one}`,
-  (from, one, signal) => from.arrivals(one, signal),
+  async (from, one, signal) => {
+    const now = await from.arrivals(one, signal);
+    if (now.ok || !/not_offered/.test(`${now.code ?? ''} ${now.message}`)) return now;
+    // an exchange without that list still says which deposits it credited
+    const landed = await orNone(createVenueAccountApi(api.read()).deposits(one, signal));
+    if (!landed.ok) return landed;
+    const value = landed.data.value.flatMap((d): VenueArrival[] =>
+      d.status === 'credited'
+        ? [{ arrivalId: `deposit:${d.txHash}`, kind: 'deposit', asset: d.asset, amount: d.amount, arrivedAt: d.seenAt }]
+        : [],
+    );
+    return { ok: true, data: { value, asOf: landed.data.asOf } };
+  },
   SLOW_MS,
 );
 /** What the venue takes for a withdrawal, for each of the two dollars an account can hold. */
@@ -142,12 +165,12 @@ export const terms = perKey((asset) =>
 );
 export const withdrawals = own(
   (one) => `next-withdrawals:${one}`,
-  (_from, one, signal) => createVenueAccountApi(api.read()).withdrawals(one, signal),
+  (_from, one, signal) => orNone(createVenueAccountApi(api.read()).withdrawals(one, signal)),
   SLOW_MS,
 );
 export const deposits = own(
   (one) => `next-deposits:${one}`,
-  (_from, one, signal) => createVenueAccountApi(api.read()).deposits(one, signal),
+  (_from, one, signal) => orNone(createVenueAccountApi(api.read()).deposits(one, signal)),
   SLOW_MS,
 );
 
@@ -382,6 +405,7 @@ export const positions: Live<readonly Position[]> = live(whose, (get) => {
 
 // ---------------------------------------------------------------- what it could lose
 
+/** Shared across risk (`risked`, `walk`) and coin buy/sell/stop previews (`moves/`). Stays at 2s because `standard` accounts carry live `spot`/`perps` balances here. */
 export const mode = own(
   (one) => `risk-mode:${one}`,
   (from, one, signal) => from.accountMode(one, signal),
@@ -503,6 +527,27 @@ export const fills: Live<readonly Fill[]> = live(whose, (get) =>
 const WITHDRAWAL = { pending: 'on its way', failed: 'failed' } as const;
 const dollarAsset = (asset: string): boolean => isDollar(coinName(asset.trim().toUpperCase()));
 
+export function tradeEventOf(parts: readonly [VenueFill, ...VenueFill[]]): Event {
+  const made = parts.map((one) => dec(one.realisedPnl));
+  const amount = made.every((one) => one !== null) ? sumOf(made) : null;
+  // The exchange's own figure leaves the fee out. A fee paid in another asset cannot be subtracted from dollars.
+  const costs = parts.map((one) => {
+    const fee = add(dec(one.venueFee) ?? ZERO, dec(one.builderFee) ?? ZERO);
+    return dollarFee(one, fee) ? fee : null;
+  });
+  const fees = costs.every((one) => one !== null) ? sumOf(costs) : null;
+  return {
+    id: parts[0].fillId,
+    at: Date.parse(parts.at(-1)!.filledAt),
+    what: 'trade',
+    words: `${parts[0].symbol} ${parts[0].side === 'buy' ? 'bought' : 'sold'}`,
+    market: parts[0].symbol,
+    amount: amount === null ? null : str(amount),
+    ...(amount !== null && fees !== null && parts[0].symbol.endsWith('-PERP') ? { effect: str(sub(amount, fees)) } : {}),
+    state: 'done',
+  };
+}
+
 /**
  * Deposits, withdrawals, trades and funding of the last seven days, newest first. Each says only what its own read says.
  * `Event.amount` is in quote currency (USD): non-dollar coin moves keep their exact quantity in `words` and emit `null` here.
@@ -541,22 +586,7 @@ export function eventsOf(
         state: WITHDRAWAL[one.status as keyof typeof WITHDRAWAL] ?? ('done' as const),
       };
     }),
-    ...byOrder(traded).map((parts) => {
-      const made = parts.map((one) => dec(one.realisedPnl));
-      const amount = made.some((one) => one === null) ? null : sumOf(made as Scaled[]);
-      // The exchange's own figure leaves the fee out. A coin's fee can be in the coin, and its worth is told by its price.
-      const fees = sumOf(parts.map((one) => add(dec(one.venueFee) ?? ZERO, dec(one.builderFee) ?? ZERO)));
-      return {
-        id: parts[0].fillId,
-        at: Date.parse(parts.at(-1)!.filledAt),
-        what: 'trade' as const,
-        words: `${parts[0].symbol} ${parts[0].side === 'buy' ? 'bought' : 'sold'}`,
-        market: parts[0].symbol,
-        amount: amount === null ? null : str(amount),
-        ...(amount !== null && parts[0].symbol.endsWith('-PERP') ? { effect: str(sub(amount, fees)) } : {}),
-        state: 'done' as const,
-      };
-    }),
+    ...byOrder(traded).map(tradeEventOf),
     ...paid.map((one) => ({
       id: one.paymentId,
       at: Date.parse(one.periodAt),

@@ -1,12 +1,15 @@
 import { createHash } from 'node:crypto';
+import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { API_CALL_ERROR_CODE, type ApiKeyCallRecordInput } from '@intafaced/contracts/api-keys';
 import { IDENTITY_DEVELOPER_KEYS_RECORD_CALL } from '@intafaced/contracts/identity-developer-keys-procedures';
 import { trpcRecordRequest } from '@intafaced/contracts/procedure-trpc';
 import { identityCallHeaders, type EdgeS2s } from './s2s.js';
 import { looksLikeApiKey } from './principal-exchange.js';
+import { normalizeIp } from './request-client-ip.js';
 
 const KEY_CALL_REPORT_TIMEOUT_MS = 1_000;
+export const MAX_IN_FLIGHT_KEY_CALL_REPORTS = 64;
 
 export function presentedKeyHash(authorization: string | string[] | undefined): string | null {
   const raw = Array.isArray(authorization) ? authorization[0] : authorization;
@@ -112,4 +115,70 @@ export async function reportKeyCall(options: {
   } catch {
     return false;
   }
+}
+
+export interface KeyCallLogOptions {
+  readonly identityUrl: string;
+  readonly identityOwnershipSecret: string | undefined;
+  readonly s2s?: EdgeS2s | undefined;
+  readonly maxInFlight?: number;
+  readonly reportCall?: typeof reportKeyCall;
+  readonly now?: () => Date;
+}
+
+export function registerKeyCallLog(app: FastifyInstance, options: KeyCallLogOptions): void {
+  const identityOwnershipSecret = options.identityOwnershipSecret;
+  if (!identityOwnershipSecret) return;
+  const maxInFlight = options.maxInFlight ?? MAX_IN_FLIGHT_KEY_CALL_REPORTS;
+  const sendReport = options.reportCall ?? reportKeyCall;
+  const now = options.now ?? (() => new Date());
+  const inFlight = new Set<Promise<void>>();
+
+  app.addHook('onSend', async (req, reply, payload) => {
+    const keyHash = presentedKeyHash(req.headers.authorization);
+    if (!keyHash) return payload;
+
+    const report = keyCallReport({
+      keyHash,
+      requestId: String(req.id),
+      method: req.method,
+      url: req.url,
+      status: reply.statusCode,
+      errorCode: replyErrorCode(reply.statusCode, payload),
+      clientIp: normalizeIp(req.ip),
+      at: now(),
+    });
+
+    if (inFlight.size >= maxInFlight) {
+      req.log.warn({ path: report.path, inFlight: inFlight.size, maxInFlight }, 'edge: key call report dropped');
+      return payload;
+    }
+
+    const log = req.log;
+    const track = (async () => {
+      try {
+        const recorded = await sendReport({
+          identityUrl: options.identityUrl,
+          identityOwnershipSecret,
+          s2s: options.s2s,
+          report,
+        });
+        if (!recorded) log.warn({ path: report.path }, 'edge: key call not recorded');
+      } catch {
+        log.warn({ path: report.path }, 'edge: key call not recorded');
+      }
+    })();
+    const done: Promise<void> = track.finally(() => {
+      inFlight.delete(done);
+    });
+    inFlight.add(done);
+
+    return payload;
+  });
+
+  app.addHook('onClose', async () => {
+    while (inFlight.size > 0) {
+      await Promise.allSettled(inFlight);
+    }
+  });
 }

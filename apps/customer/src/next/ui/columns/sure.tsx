@@ -1,7 +1,7 @@
 /** The review and the receipt. What stands here is fixed by the engine; one press sends it, once. */
 import { timeWords } from './locale.ts';
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
-import { aheadAt, endsAt, sinceAt, STOP_SAYS, stopOf, targetOf, wholeAhead } from '../../base/exits.ts';
+import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, stopOf, targetOf, wholeAhead } from '../../base/exits.ts';
 import { add, cmp, sub } from '../../base/dec.ts';
 import { useNow } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
@@ -240,7 +240,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
         sub={state === 'sent' ? 'Sent' : 'Look once, press once'}
       />
       <div className="body">
-        {no ? <Words warn>{no}</Words> : <p className="lead">{r ? plain(r.words) : waits}</p>}
+        {no ? <Words warn>{plain(no)}</Words> : <p className="lead">{r ? plain(r.words) : waits}</p>}
         {r?.changed?.map((x) => (
           <Words key={x} warn>
             {x}
@@ -249,7 +249,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
         {v?.removes?.length ? <Words warn>{`This takes your ${v.removes.join(' and your ')} away.`}</Words> : null}
         {v?.problems.map((p) => (
           <Words key={p.words} warn>
-            {p.words}
+            {plain(p.words)}
           </Words>
         ))}
         <Go press={go} off={!r || !awake || state !== 'read'} step={no ? step : undefined} kind={red ? 'red' : ''}>
@@ -301,7 +301,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
                   </Fact>
                 ) : null}
               </>
-            ) : v.exits && draft.do !== 'cancel' && m?.kind !== 'spot' ? (
+            ) : exitsOf(v) && draft.do !== 'cancel' && m?.kind !== 'spot' ? (
               <Fact name="Stop">
                 <span className="warn">none</span>
               </Fact>
@@ -740,7 +740,7 @@ export function SureMoney({ draft }: { draft: MoneyDraft }): JSX.Element {
         ))}
         {v?.problems.map((p) => (
           <Words key={p.words} warn>
-            {p.words}
+            {plain(p.words)}
           </Words>
         ))}
         {must.asks ? <Words>{`${must.asks.replace(/\.$/, '')}.`}</Words> : null}

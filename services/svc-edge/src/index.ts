@@ -32,11 +32,10 @@ import { agentHeldAction, holdAgentKeyAttempt } from './agent-key-hold.js';
 import { EXPLORER_LIVE_WRITE_REFUSED, explorerLiveWrite } from './explorer-guard.js';
 import { markProxied, registerReplyEnvelope, REQUEST_ID_HEADER, REQUEST_ID_OPTIONS } from './reply-envelope.js';
 import { exchangePrincipal } from './principal-exchange.js';
-import { keyCallReport, presentedKeyHash, replyErrorCode, reportKeyCall } from './key-call-log.js';
+import { registerKeyCallLog } from './key-call-log.js';
 import { registerAccountCallLog, rememberCaller } from './account-call-log.js';
 import { EdgeLogController } from './request-logging.js';
 import { registerResponseCompression } from './response-compression.js';
-import { normalizeIp } from './request-client-ip.js';
 import { upstreamBody } from './proxy-body.js';
 import { forwardUpstreamResponseHeaders, prepareUpstreamRequestHeaders, refuseCookieCsrf } from './refresh-cookie-proxy.js';
 import { statusBadgeHeaders } from './status-badge-proxy.js';
@@ -186,26 +185,10 @@ await app.register(async (api) => {
     done(null, body);
   });
 
-  api.addHook('onSend', async (req, reply, payload) => {
-    const keyHash = presentedKeyHash(req.headers.authorization);
-    if (!keyHash || !env.IDENTITY_OWNERSHIP_SECRET) return payload;
-    const recorded = await reportKeyCall({
-      identityUrl: env.IDENTITY_URL,
-      identityOwnershipSecret: env.IDENTITY_OWNERSHIP_SECRET,
-      s2s: edgeS2s,
-      report: keyCallReport({
-        keyHash,
-        requestId: String(req.id),
-        method: req.method,
-        url: req.url,
-        status: reply.statusCode,
-        errorCode: replyErrorCode(reply.statusCode, payload),
-        clientIp: normalizeIp(req.ip),
-        at: new Date(),
-      }),
-    });
-    if (!recorded) req.log.warn({ path: req.url.split('?')[0] }, 'edge: key call not recorded');
-    return payload;
+  registerKeyCallLog(api, {
+    identityUrl: env.IDENTITY_URL,
+    identityOwnershipSecret: env.IDENTITY_OWNERSHIP_SECRET,
+    s2s: edgeS2s,
   });
 
   registerAccountCallLog(api, { dedupeGetMs: env.EDGE_REQUEST_LOGGING ? 0 : 60_000 });

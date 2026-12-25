@@ -1492,7 +1492,8 @@ export class PracticeEngine {
   tick(): void {
     const now = this.clock().getTime();
     for (const m of this.traded.values())
-      if (!m.away && m.prices && now - m.prices.at.getTime() > PRICES_SILENT_MS) this.goAway(m, 'no new price for a minute');
+      if ((!m.away || m.fresh.prices) && m.prices && now - m.prices.at.getTime() > PRICES_SILENT_MS)
+        this.goAway(m, 'no new price for a minute');
     const hour = hourOf(now);
     const points = now - this.pointsAt >= POINT_EVERY_MS;
     if (points) this.pointsAt = now;

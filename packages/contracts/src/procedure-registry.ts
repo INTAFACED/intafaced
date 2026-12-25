@@ -137,11 +137,9 @@ import * as m_notify_reconciliation_alert_feed_procedures from './notify-reconci
 import * as m_notify_status_page_procedures from './notify-status-page-procedures.js';
 import * as m_notify_telegram_procedures from './notify-telegram-procedures.js';
 import * as m_ops_alerts_procedures from './ops-alerts-procedures.js';
-import * as m_ops_compliance_procedures from './ops-compliance-procedures.js';
 import * as m_ops_console_mode_procedures from './ops-console-mode-procedures.js';
 import * as m_ops_ledger_reversals_procedures from './ops-ledger-reversals-procedures.js';
 import * as m_ops_outreach_procedures from './ops-outreach-procedures.js';
-import * as m_ops_public_procedures from './ops-public-procedures.js';
 import * as m_ops_restore_procedures from './ops-restore-procedures.js';
 import * as m_p2p_disputes_procedures from './p2p-disputes-procedures.js';
 import * as m_p2p_ops_procedures from './p2p-ops-procedures.js';
@@ -1084,23 +1082,8 @@ const part_identity_webauthn_procedures: readonly ProcedureRecord[] = [
 ];
 
 const part_indexer_procedures: readonly ProcedureRecord[] = [
-  m_indexer_procedures.INDEXER_EXPLORER_BLOCKS_LIST,
-  m_indexer_procedures.INDEXER_EXPLORER_BLOCKS_GET,
-  m_indexer_procedures.INDEXER_EXPLORER_TXS_LIST,
   m_indexer_procedures.INDEXER_EXPLORER_ADDRESS_TXS,
   m_indexer_procedures.INDEXER_EXPLORER_ADDRESS_SUMMARY,
-  m_indexer_procedures.INDEXER_EXPLORER_ADDRESS_HOLDINGS,
-  m_indexer_procedures.INDEXER_EXPLORER_ADDRESS_INTERNAL,
-  m_indexer_procedures.INDEXER_EXPLORER_ADDRESS_BALANCE_AT,
-  m_indexer_procedures.INDEXER_EXPLORER_TOKENS_BY_SYMBOL,
-  m_indexer_procedures.INDEXER_EXPLORER_POOLS_LIST,
-  m_indexer_procedures.INDEXER_EXPLORER_POOLS_GET,
-  m_indexer_procedures.INDEXER_EXPLORER_POOLS_SWAPS,
-  m_indexer_procedures.INDEXER_EXPLORER_TX_GET,
-  m_indexer_procedures.INDEXER_EXPLORER_TX_NETWORKS,
-  m_indexer_procedures.INDEXER_STATUS,
-  m_indexer_procedures.INDEXER_BOOK,
-  m_indexer_procedures.INDEXER_POSITIONS,
 ];
 
 const part_notify_health_procedures: readonly ProcedureRecord[] = [m_notify_health_procedures.NOTIFY_HEALTH];
@@ -1214,16 +1197,6 @@ const part_ops_alerts_procedures: readonly ProcedureRecord[] = [
   m_ops_alerts_procedures.OPS_ALERTS_UNSNOOZE,
 ];
 
-const part_ops_compliance_procedures: readonly ProcedureRecord[] = [
-  m_ops_compliance_procedures.OPS_COMPLIANCE_INBOXES_SET_FAVOURITE,
-  m_ops_compliance_procedures.OPS_COMPLIANCE_INBOXES_DEFINE,
-  m_ops_compliance_procedures.OPS_COMPLIANCE_INBOXES_LIST,
-  m_ops_compliance_procedures.OPS_COMPLIANCE_CASES_LIST,
-  m_ops_compliance_procedures.OPS_COMPLIANCE_INBOXES_ACCESS,
-  m_ops_compliance_procedures.OPS_COMPLIANCE_CASES_GET_BY_ID,
-  m_ops_compliance_procedures.OPS_COMPLIANCE_CASES_NEXT,
-];
-
 const part_ops_console_mode_procedures: readonly ProcedureRecord[] = [
   m_ops_console_mode_procedures.OPS_CONSOLE_MODE_GET,
   m_ops_console_mode_procedures.OPS_CONSOLE_MODE_SET,
@@ -1238,8 +1211,6 @@ const part_ops_ledger_reversals_procedures: readonly ProcedureRecord[] = [
 const part_ops_outreach_procedures: readonly ProcedureRecord[] = [
   m_ops_outreach_procedures.OPS_OUTREACH_PRIVACY_RETENTION_STATUS,
   m_ops_outreach_procedures.OPS_OUTREACH_OWNERS,
-  m_ops_outreach_procedures.OPS_OUTREACH_UPSERT_CAMPAIGN,
-  m_ops_outreach_procedures.OPS_OUTREACH_UPSERT_SOURCE_MAPPING,
   m_ops_outreach_procedures.OPS_OUTREACH_PRIVACY_RETENTION_REVIEW_STATUS,
   m_ops_outreach_procedures.OPS_OUTREACH_PRIVACY_PREVIEW,
   m_ops_outreach_procedures.OPS_OUTREACH_PRIVACY_STATUS,
@@ -1247,13 +1218,6 @@ const part_ops_outreach_procedures: readonly ProcedureRecord[] = [
   m_ops_outreach_procedures.OPS_OUTREACH_PRIVACY_BEGIN,
   m_ops_outreach_procedures.OPS_OUTREACH_PRIVACY_ADVANCE,
   m_ops_outreach_procedures.OPS_OUTREACH_LIST_OPPORTUNITIES,
-  m_ops_outreach_procedures.OPS_OUTREACH_METRICS,
-];
-
-const part_ops_public_procedures: readonly ProcedureRecord[] = [
-  m_ops_public_procedures.OPS_HOME_CONFIG,
-  m_ops_public_procedures.OPS_VALUATION_PRICES,
-  m_ops_public_procedures.OPS_OUTREACH_PUBLIC_SETTINGS,
 ];
 
 const part_ops_restore_procedures: readonly ProcedureRecord[] = [
@@ -2055,11 +2019,9 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_notify_status_page_procedures,
   ...part_notify_telegram_procedures,
   ...part_ops_alerts_procedures,
-  ...part_ops_compliance_procedures,
   ...part_ops_console_mode_procedures,
   ...part_ops_ledger_reversals_procedures,
   ...part_ops_outreach_procedures,
-  ...part_ops_public_procedures,
   ...part_ops_restore_procedures,
   ...part_p2p_disputes_procedures,
   ...part_p2p_ops_procedures,

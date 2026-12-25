@@ -57,7 +57,14 @@ describe('shared venue reads', () => {
   it("an order or a cancel re-reads only the account's orders, positions, balances and fills; any other action also re-reads the rare read it changes", async () => {
     const s = setup(true);
     const rare = ['userFees', 'maxBuilderFee', 'extraAgents', 'activeAssetData'];
-    const often = ['frontendOpenOrders', 'clearinghouseState', 'spotClearinghouseState', 'userFillsByTime', 'historicalOrders'];
+    const often = [
+      'frontendOpenOrders',
+      'clearinghouseState',
+      'spotClearinghouseState',
+      'userFillsByTime',
+      'userTwapSliceFillsByTime',
+      'historicalOrders',
+    ];
     const history = ['portfolio', 'userFunding', 'userNonFundingLedgerUpdates'];
     const readAll = async () => {
       for (const type of [...rare, ...often, ...history]) await s.venue.read({ type, user: '0xa' });

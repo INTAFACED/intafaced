@@ -214,6 +214,19 @@ it('tells what came and left with its fee, and is whole only behind a kind it do
   ]);
 });
 
+// Catches: a paid request allowance, which the exchange's own profit already counts, cutting off every older move or being told as money that left.
+it('passes over a paid request allowance and keeps what is older, but still stops at a kind it does not know', async () => {
+  const { exchange, reader } = reading();
+  const move = (time: number, type: string) => ({ time, hash: `0x${String(time).padStart(64, '0')}`, delta: { type, usdc: '10.0' } });
+  const told = async (type: string) => {
+    exchange.answers['userNonFundingLedgerUpdates'] = [move(1_000, 'deposit'), move(2_000, type), move(3_000, 'deposit')];
+    const { fromMs, lines } = await reader.moves(ADDRESS, 500);
+    return { fromMs, at: lines.map(({ atMs }) => atMs) };
+  };
+  expect(await told('reserveRequestWeight')).toEqual({ fromMs: 500, at: [1_000, 3_000] });
+  expect(await told('somethingNew')).toEqual({ fromMs: 2_001, at: [3_000] });
+});
+
 // Catches: one balance that nobody knows refusing the whole account, with all its trades (a tester, 25 Dec 2026).
 it('reads everything else of an account that holds something without a number, and what a side of a prediction market is worth', async () => {
   const { exchange, reader } = reading({

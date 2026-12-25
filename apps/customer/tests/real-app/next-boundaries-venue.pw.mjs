@@ -71,7 +71,7 @@ test('J-wallet-24 #3 the last cent under the deposit minimum and the first over 
   await chainRpc('anvil_setBalance', [owner, '0x' + (10n ** 18n).toString(16)]);
   await open(true);
   await amount.fill(fromUnits(toUnits(minimum) - cent));
-  await expect(panel).toContainText('The least is ' + minimum + ' USDC. Less than that is never credited and doesn’t come back.', wait);
+  await expect(panel).toContainText('The least is $' + minimum + '. Less than that is never credited and doesn’t come back.', wait);
   await expect(review).toBeDisabled();
   await untouched();
   await amount.fill(minimum);
@@ -82,7 +82,7 @@ test('J-wallet-24 #3 the last cent under the deposit minimum and the first over 
   await open(false);
   await amount.fill(fromUnits(toUnits(withdrawable) + cent));
   const dollars = BigInt(withdrawable).toLocaleString('en-US');
-  await expect(panel).toContainText(dollars + ' USDC may leave trading now.', wait);
+  await expect(panel).toContainText('$' + dollars + ' may leave trading now.', wait);
   await expect(review).toBeDisabled();
   await untouched();
   await amount.fill(withdrawable);

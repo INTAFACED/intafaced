@@ -1,5 +1,6 @@
 import { Badge, KeyValue, PageSection } from '@/components/trade-ops/kit';
 import { requireFounderPage } from '@/lib/founder-page';
+import { requireModulePage } from '@/lib/module-page-guard';
 import { KillSwitchAudit } from '@/components/trade-ops/kill-switch-audit';
 import { KillSwitchExplainer } from '@/components/trade-ops/kill-switch-explainer';
 import { KillSwitchDesk } from '@/components/trade-ops/kill-switch-desk';
@@ -19,6 +20,7 @@ import { KillSwitchTabs, type KillSwitchTab } from '@/components/trade-ops/kill-
 export const dynamic = 'force-dynamic';
 
 export default async function KillSwitchPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  requireModulePage('tradeops');
   const { session, config } = await requireFounderPage();
   const asked = (await searchParams).tab;
   const tab: KillSwitchTab = asked === 'copy-bots' || asked === 'strategies' ? asked : 'trade';

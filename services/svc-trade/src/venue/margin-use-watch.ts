@@ -309,7 +309,8 @@ export class MarginUseWatch {
     summary: UserVenueAccountSummary | null;
   }): Promise<number> {
     const { venue, account, users, levels, summary } = input;
-    const use = summary === null ? '0' : marginUseOf(summary.usedMargin, summary.equity);
+    // When whole account equity is not known (e.g. portfolio margin), summary.equity is only the main perp slice.
+    const use = summary === null ? '0' : summary.whole?.known === false ? null : marginUseOf(summary.usedMargin, summary.equity);
     if (use === null) return 0;
     const marginUse = parseAmount(use);
     const at = this.deps.now();

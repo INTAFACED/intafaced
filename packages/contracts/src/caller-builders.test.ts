@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { SESSION_SCOPES, type Principal, type Scope } from '@intafaced/auth';
+import { mountRecord } from './procedure-mount.js';
+import { defineProcedure } from './procedure.js';
 import {
   anyScopeProcedure,
   operatorProcedure,
@@ -147,5 +150,78 @@ describe('a door that names its module, while the sanctions list is blank', () =
       expect(await refusalOf(() => doors[name]()), name).toBe('denied.screening_unconfigured');
     }
     expect(ran).not.toHaveBeenCalled();
+  });
+});
+
+describe('mountRecord public output memoization', () => {
+  // Catches: skipping output validation on private doors, caching non-frozen/invalid public outputs, or failing to strip extra keys from memoized frozen public snapshots; types and existing tests do not exercise frozen output memoization.
+  it('memoizes validated frozen snapshots only on public doors and always re-validates private, unfrozen, or invalid outputs', async () => {
+    let publicChecks = 0;
+    const publicOutput = z.object({ price: z.string() }).refine((v) => {
+      publicChecks += 1;
+      return /^\d+$/.test(v.price);
+    });
+    const publicRecord = defineProcedure({
+      name: 'test.public.snapshot',
+      service: 'svc-trade',
+      transport: 'trpc',
+      kind: 'query',
+      path: 'snapshot',
+      access: { caller: 'public' },
+      output: publicOutput,
+    });
+
+    let privateChecks = 0;
+    const privateOutput = z.object({ price: z.string() }).refine((v) => {
+      privateChecks += 1;
+      return /^\d+$/.test(v.price);
+    });
+    const privateRecord = defineProcedure({
+      name: 'test.private.snapshot',
+      service: 'svc-trade',
+      transport: 'trpc',
+      kind: 'query',
+      path: 'privateSnapshot',
+      access: { caller: 'scope', scope: 'trade:read' },
+      output: privateOutput,
+    });
+
+    const rawWithExtra = { price: '42', extra: 'strip-me' };
+    const frozenFirst: { readonly price: string } = Object.freeze(rawWithExtra);
+    const frozenSecond = Object.freeze({ price: '99' });
+    const frozenInvalid = Object.freeze({ price: 'bad' });
+    const unfrozen = { price: '100' };
+    let nextPublic: { readonly price: string } = frozenFirst;
+
+    const noRefusal = () => undefined;
+    const doors = router({
+      snapshot: mountRecord(publicRecord, () => nextPublic, noRefusal),
+      privateSnapshot: mountRecord(privateRecord, () => frozenFirst, noRefusal),
+    }).createCaller(ctx(principal()));
+
+    const first = await doors.snapshot();
+    const second = await doors.snapshot();
+    expect(first).toEqual({ price: '42' });
+    expect('extra' in first).toBe(false);
+    expect(second).toBe(first);
+    expect(publicChecks).toBe(1);
+
+    nextPublic = frozenSecond;
+    expect(await doors.snapshot()).toEqual({ price: '99' });
+    expect(publicChecks).toBe(2);
+
+    nextPublic = unfrozen;
+    expect(await doors.snapshot()).toEqual({ price: '100' });
+    expect(await doors.snapshot()).toEqual({ price: '100' });
+    expect(publicChecks).toBe(4);
+
+    nextPublic = frozenInvalid;
+    expect(await codeOf(() => doors.snapshot())).toBe('INTERNAL_SERVER_ERROR');
+    expect(await codeOf(() => doors.snapshot())).toBe('INTERNAL_SERVER_ERROR');
+    expect(publicChecks).toBe(6);
+
+    expect(await doors.privateSnapshot()).toEqual({ price: '42' });
+    expect(await doors.privateSnapshot()).toEqual({ price: '42' });
+    expect(privateChecks).toBe(2);
   });
 });

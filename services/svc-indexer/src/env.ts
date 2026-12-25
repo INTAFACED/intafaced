@@ -106,20 +106,11 @@ const schema = serviceEnvSchema.merge(edgeEnvSchema).merge(
 
     INDEXER_POLL_INTERVAL_MS: z.coerce.number().int().min(100).max(600_000).default(2_000),
 
-    /** D-explorer-01: owner-published explorer list window (1..200). Raw here on purpose: blank/unset does NOT refuse boot; `indexer.explorer.blocks.list` refuses `indexer.explorer_list_limit_unset` (same pattern as trpc-windows). */
+    /** D-explorer-01: owner-published explorer list window (1..200). Raw here on purpose: blank/unset does NOT refuse boot; `indexer.explorer.address.txs` refuses `indexer.explorer_list_limit_unset`. */
     INDEXER_EXPLORER_LIST_LIMIT: z.string().optional(),
-
-    /** D-explorer-02: seconds a mempool hash may stay unseen before it is dropped.
-     * NO DEFAULT indexer.tx_drop_window_unset */
-    INDEXER_TX_DROP_WINDOW_SECONDS: z.string().optional(),
-
-    INDEXER_SEARCH_NETWORKS: z.string().optional(),
 
     /** Networks whose node is asked for one wallet's transfers at a time, and for its own coin where `coin` names a node with old balances. Blank: none, and `address.txs` answers `asOfHeight: null` for them. A malformed value refuses to start. */
     INDEXER_WALLET_NETWORKS: z.string().optional(),
-
-    /** D-explorer-05: the pool factory whose pools the explorer lists (a 20-byte hex address). Any contract can emit a pool's events, so only this factory's PoolCreated logs make a pool. NO DEFAULT: blank or unset does not refuse boot; every pools read refuses indexer.pool_factory_unset. A malformed value refuses to start (`index.ts`). */
-    INDEXER_POOL_FACTORY_ADDRESS: z.string().optional(),
 
     INDEXER_BATCH_SIZE: z.preprocess(
       (value) => {

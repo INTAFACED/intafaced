@@ -444,7 +444,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
 
   watchBook(symbol: string, depth: number, listener: VenueBookListener): () => void {
     return this.watchEvents({ path: '/book-stream', query: { symbol, depth: String(depth) }, onRefusal: listener.onRefusal }, (data) =>
-      listener.onBook(decodeVenueWire<AsOf<VenueBook>>(JSON.parse(data))),
+      listener.onBook(readVenueAnswer<AsOf<VenueBook>>(data)),
     );
   }
 

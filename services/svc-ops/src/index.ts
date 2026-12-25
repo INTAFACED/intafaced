@@ -12,10 +12,8 @@ import { SqlConsoleModeStore } from './console-mode/store.js';
 import { LedgerReversalDesk } from './ledger-reversals/desk.js';
 import { createReversalLedger } from './ledger-reversals/ledger.js';
 import { SqlReversalStore } from './ledger-reversals/store.js';
-import { SqlPublicSettingsBook } from './outreach/public-settings.js';
 import { createOutreachNotificationClient } from './outreach/notification-client.js';
 import { OutreachNotificationWorker } from './outreach/notification-worker.js';
-import { createPgComplianceStore } from './compliance/store.js';
 import { createPgRestoreStore } from './restore-store.js';
 import { probeRestoreArchive } from './restore/archive-probe.js';
 import { createRestoreDesk } from './restore/desk.js';
@@ -31,8 +29,6 @@ import { env } from './env.js';
 import { createOpsRouter, type OpsRouter } from './router.js';
 import { createOpsApprovalClient } from './operator-desks.js';
 import { OpsError } from './codes.js';
-import { homeConfigFromEnv } from './home-config.js';
-import { valuationPricesFromEnv } from './valuation-prices.js';
 import { createEvaluationFeedClient } from './reconciliation-alerts/feed-client.js';
 import { ingestReconciliationEvaluations } from './reconciliation-alerts/ingest.js';
 import { ReconciliationAlertStore } from './reconciliation-alerts/store.js';
@@ -134,7 +130,6 @@ const watermarkReader = createWatermarkReader({
 const appRouter = createOpsRouter(
   {
     crm,
-    ...(crmSql ? { publicSettings: new SqlPublicSettingsBook(crmSql) } : {}),
     authority: founderAuthority,
   },
   {
@@ -154,14 +149,8 @@ const appRouter = createOpsRouter(
           now: () => new Date().toISOString(),
         })
       : undefined,
-    compliance: crmSql ? createPgComplianceStore(crmSql) : undefined,
     consoleMode: crmSql ? new SqlConsoleModeStore(crmSql) : undefined,
     ledgerReversals,
-    homeConfig: homeConfigFromEnv(env),
-    valuationPrices: valuationPricesFromEnv(env.OPS_VALUATION_TEST_PRICES, {
-      APP_ENV: process.env.APP_ENV,
-      NODE_ENV: process.env.NODE_ENV,
-    }),
     reconciliationAlerts: reconciliationAlerts ?? undefined,
     reconciliationBus: () => (reconciliationBus ? 'attached' : 'detached'),
     approvals: approvalConsumer,
