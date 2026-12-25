@@ -22,16 +22,14 @@
     font-size: 13px;
     color: var(--w1);
   }
-  --risk-row: 51px;
   & .risk-rows {
-    max-height: round(down, clamp(260px, 40vh, 680px), var(--risk-row));
+    max-height: clamp(260px, 40vh, 680px);
     scroll-snap-type: y proximity;
     overflow: auto;
     scrollbar-width: var(--bar-width, thin);
   }
   & .risk-row {
-    min-height: var(--risk-row);
-    scroll-snap-align: start;
+    scroll-snap-align: end;
     display: grid;
     grid-template-columns: minmax(0, 1fr) fit-content(44%);
     align-items: center;
@@ -65,7 +63,7 @@
   }
   & .risk-pick {
     width: 100%;
-    min-height: calc(var(--risk-row) - 1px);
+    min-height: 50px;
     display: grid;
     align-items: center;
     grid-template-columns: auto minmax(0, 1fr);
