@@ -7,12 +7,16 @@ import { StepUpCheckError } from '@intafaced/contracts/step-up-check';
 import type { StepUpCheck, StepUpCheckRequest } from '@intafaced/contracts';
 import { parseAmount, ZERO } from '@intafaced/ledger-client/money';
 import {
+  encodeVenueWire,
+  venueClientOrderId,
   VenueRefusalError,
   type PlaceUserOrderIntent,
   type PreparedVenueAction,
   type UserVenueOrder,
   type VenueIntent,
 } from '@intafaced/venue-contracts';
+import type { Sql } from 'postgres';
+import { partial } from '@intafaced/service-kit/testing';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import { CoolDownGuard } from './cool-down.js';
@@ -28,7 +32,7 @@ import type { TradeLimitRecord, TradeLimitStore } from './trade-limit-store.js';
 import { MemoryTradingRestrictionRead } from './trading-restriction.js';
 import { listedTestStore, type MemoryVenueListingStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
-import { InMemoryPreparedActionStore, type PreparedActionStore } from './prepared-action-store.js';
+import { InMemoryPreparedActionStore, SqlPreparedActionStore, type PreparedActionStore } from './prepared-action-store.js';
 import { SESSION_KEY_PREFIX, UserVenueDoor, type BuilderFeeValue, type UserVenueDoorDeps } from './user-venue-door.js';
 import { MemoryWalletConnectionGate } from './wallet-connection.testkit.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -641,9 +645,9 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
     ({ server, sim, url } = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532, deposit: ROUTE }));
   });
   afterAll(async () => closeServer(server));
-  const door = (opts: { store?: PreparedActionStore; now?: () => Date } = {}) =>
+  const door = (opts: { store?: PreparedActionStore; now?: () => Date; connect?: UserVenueDoorDeps['connect'] } = {}) =>
     new UserVenueDoor({
-      connect: () => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }),
+      connect: opts.connect ?? (() => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 })),
       appEnv: 'test',
       store: opts.store ?? new InMemoryPreparedActionStore(),
       stepUp: stepUp('approve').check,
@@ -882,5 +886,480 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
     expect(await d.signedWithdrawals(principal, account)).toEqual([]);
     expect(listSignedWithdrawals).toHaveBeenCalledWith(USER);
     expect(listByPrefix).not.toHaveBeenCalled();
+  });
+
+  it('SqlPreparedActionStore listSignedTriggerOrders and listSignedPlaceOrders strip only typedData in SQL while preserving signature and order fields', async () => {
+    const queries: string[] = [];
+    const at = new Date(TEST_NOW_MS);
+    const venueId = 'test-venue-sim';
+    const triggerKey = `protection:${owner}:stop_loss:slim-1`;
+    const triggerCloid = venueClientOrderId(venueId, triggerKey);
+    const triggerPrepared: PreparedVenueAction = {
+      venueId,
+      account: { venueId, owner, subAccount: null },
+      signer,
+      intent: {
+        kind: 'place_order',
+        symbol: 'BTC-PERP',
+        side: 'sell',
+        type: 'market',
+        amount: a('0.1'),
+        price: a('50000'),
+        timeInForce: 'IOC',
+        reduceOnly: true,
+        trigger: { price: a('55000'), source: 'mark', role: 'stop_loss' },
+        clientOrderKey: triggerKey,
+        builderFee: null,
+      },
+      nonce: '101',
+      venueClientOrderId: triggerCloid,
+      typedData: { domain: { chainId: 1 }, message: { huge: 'blob' } },
+      digest: '0x1111',
+      builderFee: null,
+      preparedAt: at,
+      expiresAtMs: TEST_NOW_MS + 60_000,
+      signedExpiryMs: TEST_NOW_MS + 30_000,
+    };
+    const placeOrdersPrepared: PreparedVenueAction = {
+      venueId,
+      account: { venueId, owner, subAccount: null },
+      signer,
+      intent: {
+        kind: 'place_orders',
+        actionKey: `order:${owner}:group:slim-1`,
+        orders: [
+          {
+            kind: 'place_order',
+            symbol: 'BTC-PERP',
+            side: 'buy',
+            type: 'limit',
+            amount: a('0.1'),
+            price: a('60000'),
+            timeInForce: 'GTC',
+            reduceOnly: false,
+            clientOrderKey: `order:${owner}:group:slim-1:entry`,
+            builderFee: null,
+          },
+          {
+            kind: 'place_order',
+            symbol: 'BTC-PERP',
+            side: 'sell',
+            type: 'market',
+            amount: a('0.1'),
+            price: a('50000'),
+            timeInForce: 'IOC',
+            reduceOnly: true,
+            trigger: { price: a('55000'), source: 'mark', role: 'stop_loss' },
+            clientOrderKey: `order:${owner}:group:slim-1:stop_loss`,
+            builderFee: null,
+          },
+        ],
+      },
+      nonce: '102',
+      venueClientOrderId: null,
+      typedData: { domain: { chainId: 1 }, message: { huge: 'group-blob' } },
+      digest: '0x2222',
+      builderFee: null,
+      preparedAt: at,
+      expiresAtMs: TEST_NOW_MS + 60_000,
+    };
+
+    const stripFromWire = (p: PreparedVenueAction) => {
+      const encoded = encodeVenueWire(p);
+      if (encoded !== null && typeof encoded === 'object' && !Array.isArray(encoded)) {
+        return Object.fromEntries(Object.entries(encoded).filter(([key]) => key !== 'typedData'));
+      }
+      return encoded;
+    };
+
+    const sig = { digest: '0x1111', signature: '0xsig', signedBy: owner };
+    const outcome = { definite: true, accepted: true, venueRef: 'v-1', order: null, asOf: at };
+    const fakeSql = Object.assign(async (strings: TemplateStringsArray) => {
+      const text = strings.join('?');
+      queries.push(text);
+      if (text.includes("kind = 'place_order'")) {
+        return [
+          {
+            user_id: USER,
+            business_key: triggerKey,
+            created_at: at,
+            prepared: stripFromWire(triggerPrepared),
+            signature: encodeVenueWire(sig),
+            last_outcome: encodeVenueWire(outcome),
+          },
+        ];
+      }
+      return [
+        {
+          user_id: USER,
+          business_key: `order:${owner}:group:slim-1`,
+          created_at: at,
+          prepared: stripFromWire(placeOrdersPrepared),
+          signature: encodeVenueWire({ ...sig, digest: '0x2222' }),
+          last_outcome: encodeVenueWire(outcome),
+        },
+      ];
+    }, partial<Sql>({}));
+
+    const sqlStore = new SqlPreparedActionStore(fakeSql);
+    const triggers = await sqlStore.listSignedTriggerOrders(USER, { venueId, owner }, 10);
+    const groups = await sqlStore.listSignedPlaceOrders(USER, { venueId, owner }, 10);
+
+    expect(queries).toHaveLength(2);
+    for (const q of queries) {
+      expect(q).toContain("prepared - 'typedData' AS prepared");
+      expect(q).toContain('signature');
+      expect(q).toContain('last_outcome');
+    }
+    expect(triggers).toHaveLength(1);
+    expect(triggers[0]?.prepared.typedData).toBeUndefined();
+    expect(triggers[0]?.signature).toEqual(sig);
+    expect(triggers[0]?.lastOutcome).toMatchObject({ definite: true, accepted: true, venueRef: 'v-1' });
+    expect(triggers[0]?.prepared).toMatchObject({
+      venueId,
+      account: { venueId, owner, subAccount: null },
+      signer,
+      nonce: '101',
+      venueClientOrderId: triggerCloid,
+      expiresAtMs: TEST_NOW_MS + 60_000,
+      signedExpiryMs: TEST_NOW_MS + 30_000,
+    });
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.prepared.typedData).toBeUndefined();
+    expect(groups[0]?.signature).toMatchObject({ signedBy: owner });
+    expect(groups[0]?.prepared.intent.kind).toBe('place_orders');
+  });
+
+  it('refreshes finishedOrders recency on get so active orders survive true LRU eviction ahead of colder entries', async () => {
+    const venueId = sim.venue.id;
+    const at = new Date(TEST_NOW_MS);
+    const byIdCalls = new Map<string, number>();
+    const rows = new Map<string, Awaited<ReturnType<PreparedActionStore['find']>>>();
+
+    const makeFinalOrder = (cloid: string, idx: number): UserVenueOrder => ({
+      venueOrderId: `v-lru-${idx}`,
+      venueClientOrderId: cloid,
+      symbol: 'BTC-USDC',
+      side: 'buy',
+      type: 'limit',
+      timeInForce: 'GTC',
+      price: a('40000'),
+      amount: a('0.01'),
+      filled: a('0.01'),
+      remaining: ZERO,
+      averagePrice: a('40000'),
+      locked: ZERO,
+      lockedAsset: 'USDC',
+      reduceOnly: false,
+      status: 'filled',
+      origin: 'user',
+      originRef: null,
+      label: null,
+    });
+
+    const store = partial<PreparedActionStore>({
+      find: async (userId, businessKey) => rows.get(`${userId}\u0000${businessKey}`) ?? null,
+      recordOutcome: async () => ({ outcome: { definite: false, reason: 'timeout' }, recorded: false, claimCleared: false }),
+    });
+
+    const d = door({
+      store,
+      connect: async () => {
+        const inner = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
+        return Object.assign(Object.create(inner), {
+          orderByClientId: async (_account: Parameters<typeof inner.orderByClientId>[0], cloid: string) => {
+            const id = cloid.toLowerCase();
+            byIdCalls.set(id, (byIdCalls.get(id) ?? 0) + 1);
+            return { venueId: inner.venue.id, value: makeFinalOrder(id, 0), asOf: at };
+          },
+        });
+      },
+    });
+
+    const seedSigned = (idx: number, withFinalOutcome: boolean) => {
+      const actionKey = `order:lru:${idx}`;
+      const cloid = `0x${idx.toString(16).padStart(32, '0')}`;
+      const prepared: PreparedVenueAction = {
+        venueId,
+        account: { venueId, owner, subAccount: null },
+        signer,
+        intent: {
+          kind: 'place_order',
+          symbol: 'BTC-USDC',
+          side: 'buy',
+          type: 'limit',
+          amount: a('0.01'),
+          price: a('40000'),
+          timeInForce: 'GTC',
+          reduceOnly: false,
+          clientOrderKey: actionKey,
+          builderFee: null,
+        },
+        nonce: String(idx + 1),
+        venueClientOrderId: cloid,
+        typedData: {},
+        digest: `0x${String(idx + 1).padStart(64, '0')}`,
+        builderFee: null,
+        preparedAt: at,
+      };
+      const ord = makeFinalOrder(cloid, idx);
+      rows.set(`${USER}\u0000${actionKey}`, {
+        userId: USER,
+        businessKey: actionKey,
+        createdAt: at,
+        prepared,
+        signature: { digest: prepared.digest, signature: '0xsig', signedBy: owner },
+        lastOutcome: withFinalOutcome ? { definite: true, accepted: true, venueRef: ord.venueOrderId, order: ord, asOf: at } : null,
+      });
+      return { actionKey, cloid };
+    };
+
+    const hot = seedSigned(0, false);
+    const cold = seedSigned(1, false);
+
+    // Cache hot then cold in finishedOrders (without recording final outcome in store so eviction forces a venue read).
+    await d.orderByKey(principal, hot.actionKey);
+    await d.orderByKey(principal, cold.actionKey);
+    expect(byIdCalls.get(hot.cloid)).toBe(1);
+    expect(byIdCalls.get(cold.cloid)).toBe(1);
+
+    // Touch hot again: hits finishedOrders (0 new venue calls) and refreshes hot ahead of cold.
+    await d.orderByKey(principal, hot.actionKey);
+    expect(byIdCalls.get(hot.cloid)).toBe(1);
+
+    // Insert 19,999 more final entries to reach capacity + 1 (20,001 total -> 1 evicted).
+    for (let i = 2; i <= 20_000; i += 1) {
+      const extra = seedSigned(i, true);
+      await d.orderByKey(principal, extra.actionKey);
+    }
+
+    byIdCalls.clear();
+    await d.orderByKey(principal, hot.actionKey);
+    await d.orderByKey(principal, cold.actionKey);
+
+    expect(byIdCalls.get(hot.cloid) ?? 0).toBe(0);
+    expect(byIdCalls.get(cold.cloid) ?? 0).toBe(1);
+  });
+
+  it('keeps 100 concurrent users warm in orderHistory (cap 256), sweeps >5s expired entries on insert, and evicts LRU above 256', async () => {
+    let nowMs = TEST_NOW_MS;
+    const store = new InMemoryPreparedActionStore();
+    const venueId = sim.venue.id;
+    let reads = 0;
+    const d = door({
+      store,
+      now: () => new Date(nowMs),
+      connect: async () => {
+        const inner = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
+        return Object.assign(Object.create(inner), {
+          orderHistory: async () => {
+            reads += 1;
+            return { venueId, value: [], asOf: new Date(nowMs) };
+          },
+        });
+      },
+    });
+    const account = { venueId, owner, subAccount: null };
+    const userAt = (i: number): Principal => ({
+      ...principal,
+      sub: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+      userId: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+    });
+    for (let i = 0; i < 100; i += 1) await d.orderHistory(userAt(i), account, { limit: '20' });
+    expect(reads).toBe(100);
+    for (let i = 0; i < 100; i += 1) await d.orderHistory(userAt(i), account, { limit: '20' });
+    expect(reads).toBe(100);
+
+    // Expire the first 100 entries and trigger sweep on insert of user 100.
+    nowMs += 5_000;
+    await d.orderHistory(userAt(100), account, { limit: '20' });
+    expect(reads).toBe(101);
+
+    // Fill 255 more fresh users (total 256: users 100..355), touch user 100 to refresh LRU, then add user 356 -> evicts user 101, keeps user 100.
+    for (let i = 101; i < 356; i += 1) await d.orderHistory(userAt(i), account, { limit: '20' });
+    expect(reads).toBe(356);
+    await d.orderHistory(userAt(100), account, { limit: '20' });
+    expect(reads).toBe(356);
+    await d.orderHistory(userAt(356), account, { limit: '20' });
+    expect(reads).toBe(357);
+
+    await d.orderHistory(userAt(100), account, { limit: '20' });
+    expect(reads).toBe(357);
+    await d.orderHistory(userAt(101), account, { limit: '20' });
+    expect(reads).toBe(358);
+  });
+
+  it('caches only positive orderLabels for warm 0-query openOrders/orderHistory polls, never caches misses, and isolates users/owners/subAccounts', async () => {
+    let nowMs = TEST_NOW_MS;
+    const store = new InMemoryPreparedActionStore();
+    const labelCalls: (readonly string[] | undefined)[] = [];
+    const origLabels = store.orderLabels.bind(store);
+    store.orderLabels = async (userId, acc, ids) => {
+      labelCalls.push(ids);
+      return origLabels(userId, acc, ids);
+    };
+    const venueId = sim.venue.id;
+    const at = new Date(TEST_NOW_MS);
+    const otherOwner = '0x00000000000000000000000000000000000000bb';
+    const subA = '0x00000000000000000000000000000000000000s1'.replace('s', 'a');
+    let resting: UserVenueOrder[] = [];
+
+    const makeOrder = (cloid: string, type: UserVenueOrder['type'] = 'limit'): UserVenueOrder => ({
+      venueOrderId: `v-${cloid.slice(2, 10)}`,
+      venueClientOrderId: cloid,
+      symbol: 'BTC-USDC',
+      side: 'buy',
+      type,
+      timeInForce: 'GTC',
+      price: a('40000'),
+      amount: a('0.01'),
+      filled: ZERO,
+      remaining: a('0.01'),
+      averagePrice: null,
+      locked: a('400'),
+      lockedAsset: 'USDC',
+      reduceOnly: false,
+      status: 'open',
+      origin: 'user',
+      originRef: null,
+      label: null,
+    });
+
+    const d = door({
+      store,
+      now: () => new Date(nowMs),
+      connect: async () => {
+        const inner = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
+        return Object.assign(Object.create(inner), {
+          openOrders: async () => ({ venueId, value: resting, asOf: new Date(nowMs) }),
+          orderHistory: async () => ({
+            venueId,
+            value: resting.map((o) => ({ placedAt: at, order: o })),
+            asOf: new Date(nowMs),
+          }),
+        });
+      },
+    });
+
+    const signOrder = async (opts: {
+      readonly userId: string;
+      readonly acctOwner: string;
+      readonly subAccount: string | null;
+      readonly businessKey?: string;
+      readonly keyName: string;
+      readonly label: string | null;
+      readonly type?: UserVenueOrder['type'];
+    }) => {
+      const cloid = venueClientOrderId(venueId, opts.keyName);
+      const bKey = opts.businessKey ?? opts.keyName;
+      const prepared: PreparedVenueAction = {
+        venueId,
+        account: { venueId, owner: opts.acctOwner, subAccount: opts.subAccount },
+        signer: { role: 'owner', address: opts.acctOwner },
+        intent: {
+          kind: 'place_order',
+          symbol: 'BTC-USDC',
+          side: 'buy',
+          type: opts.type ?? 'limit',
+          amount: a('0.01'),
+          price: a('40000'),
+          timeInForce: 'GTC',
+          reduceOnly: false,
+          ...(opts.label === null ? {} : { label: opts.label }),
+          clientOrderKey: opts.keyName,
+          builderFee: null,
+        },
+        nonce: String(Math.floor(Math.random() * 1_000_000)),
+        venueClientOrderId: cloid,
+        typedData: {},
+        digest: `0x${bKey.length.toString(16).padStart(64, 'a')}`,
+        builderFee: null,
+        preparedAt: at,
+      };
+      await store.insertOnce(opts.userId, bKey, prepared, at);
+      await store.signOnce(opts.userId, bKey, { digest: prepared.digest, signature: '0xsig', signedBy: opts.acctOwner }, at);
+      return cloid;
+    };
+
+    const mainAccount = { venueId, owner, subAccount: null };
+    const labelledId = await signOrder({ userId: USER, acctOwner: owner, subAccount: null, keyName: 'order:lbl:1', label: 'grid-7' });
+    const unlabelledId = await signOrder({
+      userId: USER,
+      acctOwner: owner,
+      subAccount: null,
+      keyName: 'order:lbl:2',
+      label: null,
+      type: 'market',
+    });
+    const lateKey = 'order:lbl:late';
+    const lateId = venueClientOrderId(venueId, lateKey);
+
+    resting = [makeOrder(labelledId), makeOrder(unlabelledId)];
+    const firstOpen = await d.openOrders(principal, mainAccount);
+    expect(firstOpen.value.map((o) => [o.venueClientOrderId, o.label, o.type])).toEqual([
+      [labelledId, 'grid-7', 'limit'],
+      [unlabelledId, null, 'market'],
+    ]);
+    expect(labelCalls).toHaveLength(1);
+
+    // Second warm poll: all positive ids cached -> 0 store.orderLabels calls!
+    const secondOpen = await d.openOrders(principal, mainAccount);
+    expect(secondOpen.value.map((o) => [o.venueClientOrderId, o.label, o.type])).toEqual([
+      [labelledId, 'grid-7', 'limit'],
+      [unlabelledId, null, 'market'],
+    ]);
+    expect(labelCalls).toHaveLength(1);
+
+    // Add an unsigned/unknown order: queries ONLY the uncached id, never caches the miss.
+    resting = [makeOrder(labelledId), makeOrder(unlabelledId), makeOrder(lateId)];
+    const missPoll1 = await d.openOrders(principal, mainAccount);
+    expect(missPoll1.value.find((o) => o.venueClientOrderId === lateId)?.label).toBeNull();
+    expect(labelCalls).toHaveLength(2);
+    expect(labelCalls[1]).toEqual([lateId.toLowerCase()]);
+
+    // Repeated poll still queries only the uncached miss.
+    await d.openOrders(principal, mainAccount);
+    expect(labelCalls).toHaveLength(3);
+    expect(labelCalls[2]).toEqual([lateId.toLowerCase()]);
+
+    // Once signed, the next poll picks up the new label and caches it positively.
+    await signOrder({ userId: USER, acctOwner: owner, subAccount: null, keyName: lateKey, label: 'late-7' });
+    const afterSign = await d.openOrders(principal, mainAccount);
+    expect(afterSign.value.find((o) => o.venueClientOrderId === lateId)?.label).toBe('late-7');
+    expect(labelCalls).toHaveLength(4);
+    await d.openOrders(principal, mainAccount);
+    expect(labelCalls).toHaveLength(4);
+
+    // orderHistory reuses positive labels even after 5s snapshot TTL expiry with 0 PG queries.
+    const hist1 = await d.orderHistory(principal, mainAccount, { limit: '20' });
+    expect(hist1.orders.find((r) => r.order.venueClientOrderId === labelledId)?.order.label).toBe('grid-7');
+    expect(labelCalls).toHaveLength(4);
+    nowMs += 5_000;
+    const hist2 = await d.orderHistory(principal, mainAccount, { limit: '20' });
+    expect(hist2.orders.find((r) => r.order.venueClientOrderId === lateId)?.order.label).toBe('late-7');
+    expect(labelCalls).toHaveLength(4);
+
+    // Strict isolation across userId, owner, and subAccount.
+    const stranger: Principal = {
+      ...principal,
+      sub: '99999999-9999-4999-8999-999999999991',
+      userId: '99999999-9999-4999-8999-999999999991',
+    };
+    const strangerOpen = await d.openOrders(stranger, mainAccount);
+    expect(strangerOpen.value.find((o) => o.venueClientOrderId === labelledId)?.label).toBeNull();
+
+    await signOrder({
+      userId: USER,
+      acctOwner: owner,
+      subAccount: subA,
+      businessKey: 'order:lbl:sub-1',
+      keyName: 'order:lbl:1',
+      label: 'sub-label',
+    });
+    const subOpen = await d.openOrders(principal, { venueId, owner, subAccount: subA });
+    expect(subOpen.value.find((o) => o.venueClientOrderId === labelledId)?.label).toBe('sub-label');
+
+    const otherOwnerOpen = await d.openOrders(principal, { venueId, owner: otherOwner, subAccount: null });
+    expect(otherOwnerOpen.value.find((o) => o.venueClientOrderId === labelledId)?.label).toBeNull();
   });
 });

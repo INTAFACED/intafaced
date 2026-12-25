@@ -338,6 +338,11 @@ function wire<T>(value: T): T {
   return decodeVenueWire<T>(JSON.parse(JSON.stringify(encodeVenueWire(value))));
 }
 
+function withoutTypedData(row: StoredVenueAction): StoredVenueAction {
+  const { typedData: _typedData, ...rest } = row.prepared;
+  return { ...row, prepared: { ...rest, typedData: undefined } };
+}
+
 export class InMemoryPreparedActionStore implements PreparedActionStore {
   private readonly rows = new Map<string, StoredVenueAction>();
   private readonly claims = new Map<string, number>();
@@ -562,7 +567,8 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
           b.createdAt.getTime() - a.createdAt.getTime() || (b.businessKey < a.businessKey ? -1 : b.businessKey > a.businessKey ? 1 : 0),
       )
       .slice(0, limit)
-      .reverse();
+      .reverse()
+      .map(withoutTypedData);
   }
 
   async listSignedPlaceOrders(userId: string, account: { venueId: string; owner: string }, limit: number) {
@@ -580,7 +586,8 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
           b.createdAt.getTime() - a.createdAt.getTime() || (b.businessKey < a.businessKey ? -1 : b.businessKey > a.businessKey ? 1 : 0),
       )
       .slice(0, limit)
-      .reverse();
+      .reverse()
+      .map(withoutTypedData);
   }
 
   async agentApprovals(userId: string, agentAddress: string) {
@@ -1058,7 +1065,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
 
   async listSignedTriggerOrders(userId: string, account: { venueId: string; owner: string }, limit: number) {
     const rows = await this.sql<Row[]>`
-      SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
+      SELECT user_id, business_key, created_at, prepared - 'typedData' AS prepared, signature, last_outcome FROM trade.user_venue_actions
       WHERE user_id = ${userId} AND kind = 'place_order' AND signature IS NOT NULL AND venue_id = ${account.venueId}
         AND prepared->'account'->>'owner' = ${account.owner}
         AND jsonb_typeof(prepared #> '{intent,trigger}') = 'object'
@@ -1069,7 +1076,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
 
   async listSignedPlaceOrders(userId: string, account: { venueId: string; owner: string }, limit: number) {
     const rows = await this.sql<Row[]>`
-      SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
+      SELECT user_id, business_key, created_at, prepared - 'typedData' AS prepared, signature, last_outcome FROM trade.user_venue_actions
       WHERE user_id = ${userId} AND kind = 'place_orders' AND signature IS NOT NULL AND venue_id = ${account.venueId}
         AND prepared->'account'->>'owner' = ${account.owner}
       ORDER BY created_at DESC, business_key DESC
@@ -1197,7 +1204,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
           )`;
     const rows = StoredRow.array().parse(
       await this.sql`
-      SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
+      SELECT user_id, business_key, created_at, prepared - 'typedData' AS prepared, signature, last_outcome FROM trade.user_venue_actions
       WHERE user_id = ${userId} AND venue_id = ${account.venueId} AND signature IS NOT NULL
         ${filter}
         AND lower(prepared->'account'->>'owner') = lower(${account.owner})
