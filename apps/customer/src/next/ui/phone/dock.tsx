@@ -478,6 +478,7 @@ export function Dock({
               aria-current={r === room ? 'page' : undefined}
               style={{ '--i': i } as CSSProperties}
               onPointerEnter={near ? () => near(r) : undefined}
+              onPointerDown={near ? () => near(r) : undefined}
               onFocus={near ? () => near(r) : undefined}
               onClick={() => {
                 if (r === room && box.current?.dataset['small'] !== undefined) wake();
