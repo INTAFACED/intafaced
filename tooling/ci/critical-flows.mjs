@@ -80,7 +80,7 @@ export const CRITICAL = [
     ],
   },
   {
-    // Every room of it can prepare or send an order, and none of the walks above opens it. What both fronts use is in their rows.
+    // Every room of it can prepare or send an order, and none of the walks above opens it. What it shares with them is in their rows.
     flow: 'the new front',
     paths: [app('next/'), app('app/(front|next-door)\\.ts$'), 'apps/customer/tests/real-app/next-front\\.mjs$'],
     journeys: [NEXT],

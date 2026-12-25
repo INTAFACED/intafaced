@@ -584,7 +584,7 @@ jobs:
             node tooling/ci/ci-affected.mjs --filters > "$RUNNER_TEMP/filters.txt"
             if [ "$CHAIN" = true ]; then echo 'protocol=true' >> "$GITHUB_OUTPUT"; fi
           elif [ "$SHARD" = next ]; then
-            # The new front's own tests, and the door today's app opens it through (ci-affected.mjs)
+            # The app's own tests, and the door it opens through (ci-affected.mjs)
             echo '@intafaced/customer' > "$RUNNER_TEMP/filters.txt"
             echo 'src/next/ src/app/next-door.test.ts' > "$RUNNER_TEMP/only.txt"
           else

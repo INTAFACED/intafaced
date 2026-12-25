@@ -24,7 +24,7 @@ function parseArgs(argv) {
     } else if (a.startsWith('--')) return { error: `unknown option ${a}` };
     else ids.push(a);
   }
-  if (!ids.length) return { error: 'name at least one journey: pnpm local:stack journey <J-id> [--only a,b] [--keep]' };
+  if (!ids.length) return { error: 'name at least one walk: pnpm local:stack journey <J-id | next-name> [--only a,b] [--keep]' };
   return { ids, only, keep };
 }
 
@@ -32,7 +32,7 @@ function journeyFiles(ids, dir = JOURNEY_DIR, exists = fs.existsSync) {
   const files = [];
   for (const id of ids) {
     const name = path.basename(id).replace(/(\.pw\.mjs)?$/, '.pw.mjs');
-    if (!/^J-[a-z0-9-]+\.pw\.mjs$/.test(name) || !exists(path.join(dir, name)))
+    if (!/^(?:J|next)-[a-z0-9-]+\.pw\.mjs$/.test(name) || !exists(path.join(dir, name)))
       return { error: `no journey file ${name} in apps/customer/tests/real-app` };
     files.push(name);
   }
@@ -335,6 +335,8 @@ function workTree(cwd = CHECKOUT, out = OUT) {
 const localStackStateFor = (slot) => localStackState(undefined, { ...process.env, LOCAL_STACK_SLOT: String(slot) });
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.stdout.write('local:stack journey: run it as `pnpm local:stack journey <J-id>`, a start of the stack like any other\n');
+  process.stdout.write(
+    'local:stack journey: run it as `pnpm local:stack journey <J-id | next-name>`, a start of the stack like any other\n',
+  );
   process.exit(2);
 }

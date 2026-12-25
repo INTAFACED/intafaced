@@ -1292,10 +1292,8 @@ function cmdCustomerDist(args) {
   if (envSet) say(`  Note: ${CUSTOMER_DIST_ENV} is set in your shell and wins over the saved folder.`);
 }
 
-const betaVoltBuild = () => process.env.INTAFACED_BETA_VOLT_ONLY === '1';
-
-function ownCustomerDistOk(stamp, { indexExists, betaVolt = betaVoltBuild() }) {
-  return indexExists && stamp.customerBuilt !== false && (stamp.customerBetaVolt === true) === betaVolt;
+function ownCustomerDistOk(stamp, { indexExists }) {
+  return indexExists && stamp.customerBuilt !== false;
 }
 
 function activeBackendPkgs() {
@@ -1654,15 +1652,7 @@ async function ensureBuilt(rebuild, { admin = true, parallelInvitation = false }
     frontTasks.push(
       (async () => {
         say('  build: customer app…');
-        await buildBeside(
-          'customer',
-          P.customerDist,
-          {
-            ...(betaVoltBuild() ? { INTAFACED_BETA_VOLT_ONLY: '1' } : {}),
-            ...(!pgDurable() ? { LOCAL_STACK_FAST_FRONT: '1' } : {}),
-          },
-          { packagesReady },
-        );
+        await buildBeside('customer', P.customerDist, pgDurable() ? {} : { LOCAL_STACK_FAST_FRONT: '1' }, { packagesReady });
       })(),
     );
   }
@@ -1691,7 +1681,6 @@ async function ensureBuilt(rebuild, { admin = true, parallelInvitation = false }
         customerEdits: override ? after.customerEdits : customerEdits,
         builtAt: new Date().toISOString(),
         customerBuilt: !override,
-        customerBetaVolt: override ? after.customerBetaVolt : betaVoltBuild(),
       },
       null,
       2,

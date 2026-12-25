@@ -382,7 +382,7 @@ jobs:
       - name: Serve the beta's Customer files on this TEST stack
         run: |
           dir="$RUNNER_TEMP/beta-fronts"
-          jq -e --arg sha "$GITHUB_SHA" '.head == $sha and .customerHead == $sha and .customerBetaVolt == true and .customerBuilt == true' "$dir/build-stamp.json"
+          jq -e --arg sha "$GITHUB_SHA" '.head == $sha and .customerHead == $sha and .customerBuilt == true' "$dir/build-stamp.json"
           test -s "$dir/customer/index.html"
           echo "LOCAL_STACK_CUSTOMER_DIST=$dir/customer" >> "$GITHUB_ENV"
       - name: Start the stack on the run's build (TEST funds only)

@@ -2,15 +2,11 @@
 /**
  * A link to try a change before it is merged. On the beta's box:
  *
- *   node tooling/beta/beta-try.mjs [<branch> | <absolute path of a worktree>] [--front next|everyone|today]     without one: the worktree you are in
+ *   node tooling/beta/beta-try.mjs [<branch> | <absolute path of a worktree>]     without one: the worktree you are in
  *
  * It takes a pushed branch of this repository, puts the version the beta runs under it, builds the screens on the beta's own
  * settings and prints one line with the link. beta-front.mjs shows that build to whoever opens the link and to nobody else. The
  * services stay the beta's own, so a change in one works only after the merge, and the line says so. The same branch keeps its link.
- *
- * A branch that changes the new screens (NEXT_SCREENS) opens them, for whoever has the link and nobody else (project-state decision
- * PR #5554). `--front` chooses by hand, for a change beside them that only one of the two fronts shows. `everyone` also shows the new screens before
- * somebody signs in, as the beta would with LOCAL_STACK_NEXT_FRONT=everyone; that setting itself stays as it is.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -29,7 +25,6 @@ const BUILD = path.join(TRIES, '.build');
 const NEXT = path.join(TRIES, '.next');
 const LOG = path.join(TRIES, 'last.log');
 const MOST = 8;
-const NEXT_SCREENS = 'apps/customer/src/next/';
 const BRANCH = 'refs/beta-try/branch';
 const MAIN = 'refs/beta-try/main';
 const ENV = { PATH: process.env.PATH, HOME: os.homedir(), LANG: 'en_US.UTF-8' };
@@ -51,7 +46,7 @@ const gitSays = (...args) => run('git', args, { ok: [0, 1] }).status === 0;
 /** Beside the desks testers use, and behind them: the same share of the box as the beta's own build. */
 function pnpm(...args) {
   const [cmd, all] = buildCommand('timeout', ['300', 'pnpm', ...args], { env: { ...process.env, LOCAL_STACK_BUILD_SCOPE: 'low' } });
-  return run(cmd, all, { env: { ...ENV, INTAFACED_BETA_VOLT_ONLY: '1' } });
+  return run(cmd, all, { env: ENV });
 }
 
 /** The branch a worktree is on, only when what lies there is what was pushed: a preview shows nothing that isn't on GitHub. */
@@ -94,7 +89,7 @@ function build(branch, beta) {
   pnpm('--filter', '@intafaced/customer', 'run', 'build', `--outDir=${path.join(NEXT, 'site')}`, '--emptyOutDir');
   if (!fs.readFileSync(path.join(NEXT, 'site', 'index.html'), 'utf8').includes('data-money-mode="test"'))
     throw new Error("error: its page doesn't say TEST money");
-  return { sha: git('rev-parse', BRANCH), notes, next: changed.split('\n').some((file) => file.startsWith(NEXT_SCREENS)) };
+  return { sha: git('rev-parse', BRANCH), notes };
 }
 
 const kept = () =>
@@ -104,7 +99,7 @@ const kept = () =>
     .map((d) => ({ name: d.name, ...readTry(LIVE, d.name) }))
     .sort((a, b) => String(b.at ?? '').localeCompare(String(a.at ?? '')));
 
-function publish(branch, sha, front) {
+function publish(branch, sha) {
   const slug =
     branch
       .toLowerCase()
@@ -114,7 +109,7 @@ function publish(branch, sha, front) {
       .replace(/-+$/, '') || 'try';
   // The end nobody can guess: the branch's name is public.
   const name = kept().find((t) => t.branch === branch)?.name ?? `${slug}-${randomBytes(4).toString('hex')}`;
-  fs.writeFileSync(path.join(NEXT, 'try.json'), `${JSON.stringify({ branch, sha, front, at: new Date().toISOString() })}\n`);
+  fs.writeFileSync(path.join(NEXT, 'try.json'), `${JSON.stringify({ branch, sha, at: new Date().toISOString() })}\n`);
   fs.rmSync(path.join(TRIES, '.old'), { recursive: true, force: true });
   if (fs.existsSync(path.join(TRIES, name))) fs.renameSync(path.join(TRIES, name), path.join(TRIES, '.old'));
   fs.renameSync(NEXT, path.join(TRIES, name));
@@ -125,19 +120,14 @@ function publish(branch, sha, front) {
 
 const { values: asked, positionals } = parseArgs({
   allowPositionals: true,
-  options: { front: { type: 'string' }, locked: { type: 'boolean' } },
+  options: { locked: { type: 'boolean' } },
 });
 const [arg = process.cwd()] = positionals;
-if (![undefined, 'next', 'everyone', 'today'].includes(asked.front)) throw new Error('--front next, --front everyone, or --front today');
 if (!asked.locked) {
   // One build at a time: a second one waits its turn, and the box keeps its breath.
   fs.mkdirSync(TRIES, { recursive: true, mode: 0o700 });
   process.exit(
-    spawnSync(
-      'flock',
-      ['-w', '900', path.join(TRIES, '.lock'), process.execPath, SELF, arg, '--locked', ...(asked.front ? ['--front', asked.front] : [])],
-      { stdio: 'inherit' },
-    ).status ?? 1,
+    spawnSync('flock', ['-w', '900', path.join(TRIES, '.lock'), process.execPath, SELF, arg, '--locked'], { stdio: 'inherit' }).status ?? 1,
   );
 }
 try {
@@ -145,14 +135,10 @@ try {
   fs.writeFileSync(LOG, '');
   const beta = JSON.parse(fs.readFileSync(path.join(LIVE, 'status.json'), 'utf8')).sha;
   const branch = path.isAbsolute(arg) ? pushedBranch(arg) : arg;
-  const { sha, notes, next } = build(branch, beta);
-  const front = asked.front ?? (next ? 'next' : undefined);
-  const name = publish(branch, sha, front);
+  const { sha, notes } = build(branch, beta);
+  const name = publish(branch, sha);
   const facts = [
     `${branch} at ${sha.slice(0, 9)}`,
-    ...(front
-      ? [{ next: 'opens the new screens', everyone: 'opens the new screens, also before signing in' }[front] ?? "opens today's screens"]
-      : []),
     `made in ${Math.round((Date.now() - began) / 1000)} s`,
     `gone in ${TRY_DAYS} days`,
     ...notes,

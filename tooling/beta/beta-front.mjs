@@ -71,8 +71,6 @@
  * (TRY_COOKIE) only opens the preview's files, and speaks for a browser that doesn't say where a page was opened from, as our testers' own.
  * Its files go out under the headers the beta gives its own, which keep the page from any real exchange, and what fails in it is never logged as
  * a fault of the beta.
- * A preview of the new screens opens them for whoever has its link and is signed in (project-state decision PR #5554): what the
- * server's answer to a sign-in says about the front is told here as the preview needs it. The list on the server stays as it is.
  *
  * The one click (project-state decision PR #5549, point 6): when the app asks `auth.outerLogin`, the front checks the
  * Access token's own signature, audience and end (outerLoginReader) and answers for the visitor with a ticket svc-identity
@@ -753,40 +751,12 @@ export function readTry(dir, name) {
   }
 }
 
-const showsNext = (front) => front === 'next' || front === 'everyone';
-
-/**
- * Runs before the page's first script. It keeps the preview's name in every address the app writes or opens, so a reload or a new tab stays in it.
- * Then the page's memory of which front to ask for (FRONT_MEMORY in apps/customer/src/app/front.ts), once in each tab: a visitor gets a no from the
- * server and signs in on today's screens, and a page that asked again each time would load for ever. `everyone` shows what the beta's own setting of
- * that name would: the new screens also before signing in.
- */
-const tryScript = ({ name, at, front }) =>
+/** Runs before the page's first script. It keeps the preview's name in every address the app writes or opens, so a reload or a new tab stays in it. */
+const tryScript = ({ name }) =>
   `(()=>{const named=(to)=>{try{const u=new URL(to,location.href);if(u.origin===location.origin&&!u.searchParams.has('try'))u.search+=(u.search?'&':'?')+'try=${name}';return u.href}catch{return to}};` +
   `for(const k of ['pushState','replaceState']){const was=history[k];history[k]=function(state,title,to){return was.call(this,state,title,named(to??location.href))}}` +
   `const open=window.open;window.open=function(to,...rest){return open.call(this,to?named(to):to,...rest)};` +
-  `history.replaceState(history.state,'')})();` +
-  (front
-    ? `try{var k='intafaced.try.v1',v=${JSON.stringify(`${name} ${at}`)};if(sessionStorage.getItem(k)!==v){sessionStorage.setItem(k,v);${showsNext(front) ? "localStorage.setItem('intafaced.front.v1','next')" : "localStorage.removeItem('intafaced.front.v1')"}}}catch(e){}`
-    : '');
-
-/** The server's answer to a sign-in, or about a visitor, with the front this preview shows. Every other answer passes as it came. */
-const VISITOR_FRONT_CALL = 'auth.visitorFront';
-function tellFront(text, front, call) {
-  try {
-    const body = JSON.parse(text);
-    const signedIn = [].concat(body).flatMap((one) => (typeof one?.result?.data?.accessToken === 'string' ? [one.result.data] : []));
-    for (const session of signedIn) {
-      if (showsNext(front)) session.front = 'next';
-      else delete session.front;
-    }
-    const visitors = front === 'everyone' && call === VISITOR_FRONT_CALL && body?.result?.data;
-    if (visitors) visitors.front = 'next';
-    return signedIn.length > 0 || visitors ? JSON.stringify(body) : text;
-  } catch {
-    return text;
-  }
-}
+  `history.replaceState(history.state,'')})();`;
 
 const nameIn = (address) => {
   try {
@@ -1171,8 +1141,7 @@ export function frontApp({
     const identityCall = who ? identityCallOf(req.url) : null;
     const failed = (status, code) => !tried && record({ msg: FRONT_EVENT.identity, viewer: who, call: identityCall, status, code });
     const headers = appRequestHeaders(req.headers, { peer: req.socket.remoteAddress });
-    const signIn = tried?.front && /^(?:auth|webauthn)\./.test(identityCallOf(req.url) ?? '');
-    if (page || signIn) delete headers['accept-encoding'];
+    if (page) delete headers['accept-encoding'];
     const forward = () => {
       const up = http.request({ host: '127.0.0.1', port: upstream, method: req.method, path: req.url, headers }, (ur) => {
         const out = responseHeaders(ur, LOOPBACK_ORIGINS, PUBLIC_ORIGIN, { secureCookies: req.headers.host === APP_PUBLIC_HOST });
@@ -1192,8 +1161,7 @@ export function frontApp({
             failed(ur.statusCode, size <= ADDRESS_CALL_MAX_BYTES ? errorCodeOf(Buffer.concat(seenBytes).toString('utf8')) : null),
           );
         }
-        const answer = signIn && ur.statusCode === 200 && !ur.headers['content-encoding'];
-        if (!html && !answer) {
+        if (!html) {
           res.writeHead(ur.statusCode ?? 502, out);
           return void ur.pipe(res);
         }
@@ -1201,11 +1169,6 @@ export function frontApp({
         ur.on('data', (c) => chunks.push(c));
         ur.on('error', () => res.destroy());
         ur.on('end', () => {
-          if (answer) {
-            const told = tellFront(Buffer.concat(chunks).toString('utf8'), tried.front, identityCallOf(req.url));
-            res.writeHead(200, { ...out, 'content-length': Buffer.byteLength(told) });
-            return res.end(told);
-          }
           // /walk-away reads the real exchange, so it stays the beta's own.
           const shown = tried && !pathname.startsWith('/walk-away') ? tryPage(tried) : null;
           const text = shown ?? Buffer.concat(chunks).toString('utf8');
