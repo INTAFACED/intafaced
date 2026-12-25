@@ -513,6 +513,41 @@ jobs:
         with:
           webkit: ${{ steps.shard.outputs.phone || 'false' }}
 
+      - name: Compare stripe contrast through the phone sheet
+        if: steps.shard.outputs.phone == 'true'
+        run: |
+          node --input-type=module <<'JS'
+          import { webkit, devices } from '@playwright/test';
+          import { readFileSync } from 'node:fs';
+          const css = readFileSync('apps/customer/src/next/ui/phone/phone.css', 'utf8');
+          const browser = await webkit.launch();
+          const page = await browser.newPage({...devices['iPhone 15'],viewport:{width:393,height:852}});
+          const off = '.ph .sh::before { backdrop-filter:none; -webkit-backdrop-filter:none; }';
+          const direct = '.ph .sh { backdrop-filter:blur(30px); -webkit-backdrop-filter:blur(30px); }';
+          for (const [name, extra] of Object.entries({
+            none:off,
+            original:'',
+            noIsolation:'.ph .sh { isolation:auto;will-change:auto; }',
+            direct:off+direct,
+            both:direct,
+            ordinary:off+'.ph .sh {filter:none;isolation:auto;will-change:auto;overflow:visible; transform:none!important; backdrop-filter:blur(30px);}',
+            stronger:off+direct+'.ph .sh::before{background:rgb(12 18 16 / .92)}',
+            solid:off+'.ph .sh::before{background:rgb(12 18 16)}'
+          })){
+            await page.setContent('<meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+' .ph{--k:1;--g1:10,16,14;--g2:12,18,16;--g0:0,0,0;} .ph .scene {background:repeating-linear-gradient(90deg,#fff 0 6px,#000 6px 12px);} .ph .sh{height:620px;z-index:23;transform:translate3d(0,0,0)} '+extra+'</style><div class="ph"><div class="scene"></div><div class="sh-veil on" style="z-index:22;opacity:1"></div><div class="sh on"><div class="sh-in"></div></div></div>');
+            const bytes=await page.screenshot({scale:'css'});
+            const res=await page.evaluate(async data=>{
+              const i=new Image();i.src='data:image/png;base64,'+data;await i.decode();
+              const canvas=document.createElement('canvas');canvas.width=i.width;canvas.height=i.height;
+              const c=canvas.getContext('2d');c.drawImage(i,0,0);
+              const row=c.getImageData(100,590,180,1).data.filter((v,k)=>k%4===0);
+              const el=document.querySelector('.sh');
+              return [getComputedStyle(el).backdropFilter,getComputedStyle(el,'::before').backdropFilter,Math.min(...row),Math.max(...row),Math.max(...row)-Math.min(...row)].join(' ');
+            },bytes.toString('base64'));
+            console.log('STRIPES',name,res);
+          }
+          await browser.close();
+          JS
       - name: Download the run's build
         id: build-download
         if: github.job == 'early' || needs.build.result == 'success'
