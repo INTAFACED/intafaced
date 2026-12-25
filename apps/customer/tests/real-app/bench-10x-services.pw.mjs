@@ -2190,4 +2190,71 @@ test('10x wins services benchmark — all three hot roads on big 90-day account 
   );
   expect(results.road3.burstWallClockMs.count).toBeGreaterThan(0);
   expect(results.backgroundLoad.total).toBeGreaterThan(0);
+
+  // Same-runner storage breakdown, after the three-road sampling window. New TEST data only.
+  const { AccountChange } = await import(pathToFileURL(path.join(ROOT, 'packages/venue-practice/dist/change.js')).href);
+  for (const size of [1800, 10000]) {
+    const file = testInfo.outputPath('practice-' + size + '.sqlite');
+    const store = new PracticeStore(file);
+    const start = Date.UTC(2026, 0, 1);
+    const fill = (i) => ({
+      fillId: 'test-fill-' + i,
+      venueClientOrderId: 'order-' + i,
+      symbol: 'BTC-PERP',
+      side: 'buy',
+      price: parseAmount('60000'),
+      amount: parseAmount('0.01'),
+      role: 'taker',
+      venueFee: parseAmount('0.21'),
+      builderFee: parseAmount('0.03'),
+      feeAsset: 'USDC',
+      realisedPnl: parseAmount('14.5'),
+      filledAt: new Date(start + i),
+      positionBefore: 0n,
+    });
+    let persisted;
+    let no;
+    try {
+      const seed = new AccountChange(store.open(primary.owner, new Date(start)), new Date(start + size));
+      for (let i = 0; i < size; i += 1) seed.fills.push(fill(i));
+      store.commit(seed.written(null));
+      let state = seed.state;
+      no = state.no;
+      expect(store.fills(no, 0).length).toBe(size);
+      const commit = [];
+      const read = [];
+      const total = [];
+      for (let i = size; i < size + 35; i += 1) {
+        const add = new AccountChange(state, new Date(start + i + 1));
+        add.fills.push(fill(i));
+        const written = add.written(null);
+        const t0 = performance.now();
+        store.commit(written);
+        const t1 = performance.now();
+        persisted = store.fills(no, 0);
+        const t2 = performance.now();
+        expect(persisted.length).toBe(i + 1);
+        expect(persisted.at(-1).fillId).toBe('test-fill-' + i);
+        state = add.state;
+        if (i >= size + 5) {
+          commit.push(t1 - t0);
+          read.push(t2 - t1);
+          total.push(t2 - t0);
+        }
+      }
+      console.log(
+        'FILL_TIMING',
+        JSON.stringify({ size, commit: summarizeSamples(commit), read: summarizeSamples(read), total: summarizeSamples(total) }),
+      );
+    } finally {
+      store.close();
+    }
+    const reopened = new PracticeStore(file);
+    try {
+      expect(reopened.fills(no, 0)).toEqual(persisted);
+      console.log('FILL_REOPEN_MATCH', size, persisted.length);
+    } finally {
+      reopened.close();
+    }
+  }
 });
