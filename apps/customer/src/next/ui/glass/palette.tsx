@@ -65,7 +65,7 @@ import { DraftSum, EndsFoot, Makes, MoneySum, Pair, WhatSum, whatIf } from './su
 import { turn } from './tuner-state.ts';
 import { useKept, useOnLayout } from '../columns/kept.ts';
 import './palette.css';
-import { ENTER, keys } from '../../base/keys.ts';
+import { composing, ENTER, keys } from '../../base/keys.ts';
 import { inCents } from '../../base/total.ts';
 
 export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account';
@@ -733,7 +733,7 @@ export function Palette({
   };
   const onPress = useEffectEvent((e: KeyboardEvent): void => {
     // The door lies over this page: what is typed there is no word for this line.
-    if (e.isComposing || field.current?.closest('[inert]')) return;
+    if (composing(e) || field.current?.closest('[inert]')) return;
     const el = document.activeElement,
       mine = el === field.current,
       inField = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;

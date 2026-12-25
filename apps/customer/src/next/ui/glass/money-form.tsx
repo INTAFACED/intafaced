@@ -43,7 +43,7 @@ import { Dot, Lens } from './parts.tsx';
 import { sign } from './signs.ts';
 import { entered, useGoing } from './stage-parts.tsx';
 import { useOn, useStill } from '../columns/kept.ts';
-import { useMeant } from '../columns/meant.ts';
+import { pressedEnter, useMeant } from '../columns/meant.ts';
 import { ENTER } from '../../base/keys.ts';
 
 export const NAME: Record<Where, string> = { trading: 'Trading', wallet: 'Your wallet', spending: 'Spending' };
@@ -609,7 +609,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
             onChange={(e) => type(e.target.value)}
             onBlur={take}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.repeat) take();
+              if (pressedEnter(e)) take();
             }}
           />
         </label>
@@ -924,9 +924,7 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
             spellCheck={false}
             onChange={(e) => must.type(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key !== 'Enter') return;
-              e.preventDefault();
-              if (!e.repeat && ready) box.current?.querySelector<HTMLElement>('button.hold')?.focus({ preventScroll: true });
+              if (pressedEnter(e) && ready) box.current?.querySelector<HTMLElement>('button.hold')?.focus({ preventScroll: true });
             }}
           />
         </label>
@@ -1058,7 +1056,7 @@ export function Waits({ m }: { m: Move }): JSX.Element {
               aria-label="The six digits from your authenticator"
               onChange={(e) => type(e.target.value.replace(/\D/g, '').slice(0, 6))}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.repeat) send();
+                if (pressedEnter(e)) send();
               }}
             />
           </label>
