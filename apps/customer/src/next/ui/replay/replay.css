@@ -90,14 +90,48 @@
   position: relative;
 }
 
-/* ---- Desktop Pick-a-Decision: Pure Summit Desk with ONE quiet line above ---- */
+/* Inline replay action buttons keep primary.css live glass material without veil.css width: 100% overflow */
+.glass .rp-race-ctrls .press,
+.glass .rp-done-actions .press,
+.glass .rp-state-actions .press,
+.glass .rp-picker-form .press,
+.glass .rp-picker-list .press,
+.glass .rp-modal .press {
+  width: auto;
+  min-width: 0;
+  --bh: 34px;
+  --bp: 15px;
+  --bf: 12.5px;
+}
+
+/* ---- Desktop Pick-a-Decision: Portaled outside .glass so Summit Desk keeps 100% native geometry ---- */
 .rp-desk-screen {
+  --g0: 6, 6, 7;
+  --g1: 18, 19, 20;
+  --g2: 24, 26, 28;
+  --t1: 243, 244, 244;
+  --t2: 220, 226, 225;
+  --t3: 174, 177, 180;
+  --w1: #f3f4f4;
+  --w2: #dce2e1;
+  --w3: #aeb1b4;
+  --hair: rgba(221, 236, 233, 0.09);
+  --up: #79f2bb;
+  --down: #f987a2;
+  --d: 249, 135, 162;
   position: fixed;
   inset: 0;
   z-index: 45;
   display: flex;
   flex-direction: column;
-  background: rgb(var(--g0));
+  background: #060607;
+  color: var(--w2);
+  font-family:
+    'Glass',
+    system-ui,
+    -apple-system,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
 .rp-desk-quiet {
@@ -108,14 +142,47 @@
   justify-content: space-between;
   gap: 12px;
   padding: 0 14px;
-  background: rgb(var(--g1));
-  border-bottom: 1px solid var(--hair);
+  background: #121314;
+  border-bottom: 1px solid rgba(221, 236, 233, 0.09);
   font-size: 12px;
+  color: var(--w2);
 }
 
 .rp-desk-quiet .back-to {
-  --bh: 24px;
-  --bp: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--w2);
+  font: 540 11.5px/16px inherit;
+  cursor: pointer;
+}
+
+.rp-desk-quiet .back-to:hover {
+  border-color: rgba(255, 255, 255, 0.32);
+  color: var(--w1);
+}
+
+.rp-desk-screen .dim {
+  color: var(--w3);
+}
+
+.rp-desk-screen .rp-modal .press {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--w1);
+  font: 550 12px/16px inherit;
+  cursor: pointer;
 }
 
 .rp-desk-err {
@@ -546,17 +613,32 @@
 }
 
 .rp-done-chart {
-  height: 256px;
+  height: 224px;
   margin-top: 4px;
 }
 
-@media (max-height: 800px) {
+@media (max-height: 820px) {
+  .rp-done-hero {
+    padding: 12px 18px 8px;
+    gap: 5px;
+  }
   .rp-done-chart {
-    height: 174px;
+    height: 142px;
   }
   .rp-done-sentence {
     font-size: 19px;
     line-height: 24px;
+  }
+  .rp-tbl-row {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  .rp-tbl-row.is-total {
+    padding-top: 7px;
+    padding-bottom: 7px;
+  }
+  .rp-sec-head {
+    height: 32px;
   }
 }
 
@@ -639,7 +721,7 @@
   flex-direction: column;
   margin-top: 4px;
   border-top: 1px solid var(--hair);
-  padding: 10px 18px 0;
+  padding: 8px 18px 6px;
 }
 
 .rp-actual-head {

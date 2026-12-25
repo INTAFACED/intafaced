@@ -3,6 +3,7 @@
  * and `ui/phone` on phone. Desk stays pure Desk with one quiet top line while picking a decision.
  */
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { ProductProps } from '../../base/house';
 import { still } from '../../base/known';
 import { useLive } from '../../base/use-live';
@@ -464,7 +465,7 @@ export function ReplayRoom({
   // DESKTOP PICK-A-DECISION: Real Summit Desk stays Desk, ONE quiet line above it
   // =========================================================================
   if (!phone && scenario && !result && replayPlug && !loading && !lookingUp) {
-    return (
+    const deskScreen = (
       <div className="rp-desk-screen">
         <header className="rp-desk-quiet">
           <div className="rp-quiet-left">
@@ -508,6 +509,7 @@ export function ReplayRoom({
         {disclosureModal}
       </div>
     );
+    return typeof document !== 'undefined' ? createPortal(deskScreen, document.body) : deskScreen;
   }
 
   // =========================================================================
