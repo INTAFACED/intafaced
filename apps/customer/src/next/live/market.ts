@@ -427,6 +427,16 @@ const drawn = (one: VenueCandle): Candle => ({
   v: chartValue(one.baseVolume),
 });
 
+/** A tick replaces one row. The previous last bar may carry a price overlay, so always redraw it from the venue. */
+function chartRows(rows: readonly VenueCandle[], previous: readonly VenueCandle[], shown: readonly Candle[]): Candle[] {
+  const bars = new Array<Candle>(rows.length);
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]!;
+    bars[i] = i < shown.length - 1 && row === previous[i] ? shown[i]! : drawn(row);
+  }
+  return bars;
+}
+
 /** Every read of candles comes back by itself after a few seconds. So while nobody answers, a chart says what is late and sends nobody to try again. */
 export const CANDLES_LATE = 'The candles are late. We keep asking.';
 function candlesIn(one: Reading<{ value: VenueCandle[] }>): Answer<VenueCandle[]> {
@@ -436,6 +446,7 @@ function candlesIn(one: Reading<{ value: VenueCandle[] }>): Answer<VenueCandle[]
 const candlesOf = perKey((key): Live<readonly Candle[]> & { older(): Promise<boolean> } => {
   const [symbol = '', step = ''] = key.split(' ');
   let before: readonly Candle[] = [];
+  let source: readonly VenueCandle[] = [];
   let shown: readonly Candle[] = [];
   let reading: Promise<boolean> | null = null;
   const listeners = new Set<() => void>();
@@ -452,13 +463,15 @@ const candlesOf = perKey((key): Live<readonly Candle[]> & { older(): Promise<boo
     (get) => {
       const answer = candlesIn(get(newest));
       if (!has(answer)) {
+        source = [];
         const kept = keptCandles(key);
         return kept ? { value: kept.rows, at: kept.at, late: true } : answer;
       }
       return map(answer, (rows) => {
         const front = SLOW_MS[step] ? get(near) : null;
         const price = front?.is === 'known' && front.value === symbol ? asKnown(get(quote(symbol))) : null;
-        const now = upToNow(rows.map(drawn), price && has(price) && !price.late ? (price.value.last ?? price.value.mark) : null);
+        const bars = chartRows(rows, source, shown);
+        const now = upToNow(bars, price && has(price) && !price.late ? (price.value.last ?? price.value.mark) : null);
         const first = now[0]?.t ?? Infinity;
         get(older);
         // older pages stay joined to the newest one while it moves on; after a longer sleep they no longer meet it
@@ -467,9 +480,10 @@ const candlesOf = perKey((key): Live<readonly Candle[]> & { older(): Promise<boo
           const between = shown.filter((one) => one.t > last && one.t < first);
           before = (shown[shown.length - 1]?.t ?? last) < first ? [] : [...before, ...between].filter((one) => one.t < first);
         }
+        source = rows;
         shown = now;
         keepCandles(key, answer.at, now);
-        return [...before, ...now];
+        return before.length ? [...before, ...now] : now;
       });
     },
   );
