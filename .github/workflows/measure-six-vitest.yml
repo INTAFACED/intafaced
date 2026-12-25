@@ -1,0 +1,102 @@
+name: Measure six Vitest packages with both worker settings
+on:
+  push:
+    branches: [measure/six-vitest-cpu-5643]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+      - name: Prepare dependencies once at the merge commit
+        run: |
+          git checkout -q --detach HEAD^
+          git rev-parse HEAD
+          pnpm install --ignore-scripts --frozen-lockfile
+          node_modules/.bin/turbo run build --concurrency=2 --output-logs=errors-only \
+            --filter='@intafaced/venue-hyperliquid^...' --filter='@intafaced/market-reader^...' \
+            --filter='@intafaced/address-reader^...' --filter='@intafaced/account-reader^...' \
+            --filter='@intafaced/contracts^...' --filter='@intafaced/exchange-contract^...'
+      - name: Compare CPU, memory and every test identity in both orders
+        env:
+          VITEST_MAX_WORKERS: 1
+        run: |
+          python3 -u - <<'PY'
+          import os,time,resource,subprocess,json
+          from pathlib import Path as P
+          from collections import defaultdict
+          out=P(os.environ['RUNNER_TEMP'])/'vitest-comparison'
+          out.mkdir()
+          stamp=lambda:round(time.time(),3)
+          def memory(pids):
+              # Walk ancestry, including compilers which change process group.
+              by_parent=defaultdict(list)
+              for f in P('/proc').glob('[0-9]*/stat'):
+                  try:
+                      cols=f.read_text().rsplit(')',1)[1].split()
+                      by_parent[int(cols[1])].append(int(f.parent.name))
+                  except (IndexError,OSError,ValueError):pass
+              seen = list(pids)
+              for pid in seen: seen.extend(by_parent[pid])
+              rss=pss=nc=0
+              for pid in seen:
+                  try:
+                      with open('/proc/%s/smaps_rollup'%pid) as fp:
+                          for l in fp:
+                              if l.startswith('Pss:'):pss+=int(l.split()[1])
+                              elif l.startswith('Rss:'):rss+=int(l.split()[1])
+                      nc+=1
+                  except (OSError,ValueError): pass
+              return rss,pss,nc
+
+          def run(stage,args,root):
+              print('START',case,mode,stage,stamp())
+              t=prev=time.monotonic()
+              previous=area=peak=0
+              a=resource.getrusage(resource.RUSAGE_CHILDREN)
+              log=out/(mode+stage+'.log')
+              with log.open('w') as fp:
+                  p=subprocess.Popen(args,cwd=root,stdout=fp,stderr=fp,env={**os.environ,'TURBO_CACHE_DIR':str(out/'turbo')})
+              while p.poll() is None:
+                  m=memory([p.pid])[1]/1024
+                  now=time.monotonic()
+                  peak=max(m,peak)
+                  area+=(m+previous)*(now-prev)/2
+                  prev=now
+                  previous=m
+                  time.sleep(.05)
+              b=resource.getrusage(resource.RUSAGE_CHILDREN)
+              print('RESULT',case,mode,stage,stamp(),round(b.ru_utime+b.ru_stime-a.ru_utime-a.ru_stime,2),round(time.monotonic()-t,2),round(peak),round(area),p.returncode)
+              if p.returncode:
+                  print('FAIL',case,stage,mode)
+                  raise RuntimeError(stage)
+          packages='venue-hyperliquid market-reader address-reader account-reader contracts exchange-contract'.split()
+          configs=[P('packages')/pkg/'vitest.config.ts' for pkg in packages]
+          assert sorted(map(str,configs))==sorted(subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD'],text=True).splitlines())
+          identities={}
+          for stage,modes,extra in [('normal',['before','after'],[]),('shuffled',['after','before'],['--sequence.shuffle','--sequence.seed=5643'])]:
+              for mode in modes:
+                  for config in configs:
+                      case=config.parent.name
+                      config.write_bytes(subprocess.check_output(['git','show',('HEAD^:' if mode=='before' else 'HEAD:')+str(config)]))
+                      report=out/(case+stage+mode+'.json')
+                      run(stage,['../../node_modules/.bin/vitest','run','--maxWorkers=1','--reporter=json','--outputFile='+str(report)]+extra,config.parent)
+                      data=json.loads(report.read_text())
+                      results=data['testResults']
+                      names=sorted((r['name'],t['fullName'],t['status']) for r in results for t in r['assertionResults'])
+                      assert data['success'] and all(t=='passed' for _,_,t in names) and len(names)==data['numTotalTests']>0
+                      assert identities.setdefault(case,names)==names
+                      print('PASS',case,mode,stage,len(results),len(names))
+          print('MATCH',sum(len(set(f for f,_,_ in v)) for v in identities.values()),sum(map(len,identities.values())))
+          PY
