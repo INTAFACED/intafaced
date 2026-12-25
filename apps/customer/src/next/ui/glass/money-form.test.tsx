@@ -63,9 +63,12 @@ test.each([
       money = partial<Money>({
         preview: () => preview,
         activity: () =>
-          Object.assign(live(partial<Activity>({ lines: [line], sums: partial<Activity['sums']>({ in: '0', out: '0', lines: 1 }) })), {
-            older: async () => false,
-          }),
+          Object.assign(
+            live(partial<Activity>({ lines: [line], sums: partial<Activity['sums']>({ in: '0', out: '0', fees: '0', lines: 1 }) })),
+            {
+              older: async () => false,
+            },
+          ),
         moves: live([move]),
         move: () => just,
         people: live([]),
@@ -128,7 +131,7 @@ test('only a wallet that was read and holds nothing begins with adding money, an
         statements: live([]),
         years: live([]),
         activity: () =>
-          Object.assign(live(partial<Activity>({ lines: [], sums: partial<Activity['sums']>({ in: '0', out: '0' }) })), {
+          Object.assign(live(partial<Activity>({ lines: [], sums: partial<Activity['sums']>({ in: '0', out: '0', fees: '0' }) })), {
             older: async () => false,
           }),
         places: live(places),

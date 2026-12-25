@@ -1,3 +1,4 @@
+@import './primary.css';
 @import '../press.css';
 /* A form longer than its window, as at 150 % on a laptop: the one thing to do waits at the foot, and what goes by under it is covered. */
 .glass :is(.s-page > .form > .press:not(.quiet), .m-form > .m-inside > .m-go) {
@@ -5,14 +6,6 @@
   bottom: 22px;
   z-index: 2;
   container: foot / scroll-state;
-  &::before {
-    content: '';
-    position: absolute;
-    inset: -1px;
-    z-index: -1;
-    border-radius: inherit;
-    pointer-events: none;
-  }
 }
 /* In a low window there is no room for a soft foot beside it. */
 @media (max-height: 660px) {
@@ -25,10 +18,8 @@
 }
 @container foot scroll-state(stuck: bottom) {
   .glass :is(.press, .m-go)::before {
-    box-shadow: 0 8px 6px 14px rgb(var(--g1));
-  }
-  .glass :is(.press, .m-go)[aria-disabled]::before {
-    border: 1px solid rgba(var(--t3), 0.12);
-    background: rgb(var(--g1));
+    --main-blur: blur(20px) saturate(0.35);
+    --under-foot: #0c0f10;
+    --foot-shadow: 0 8px 6px 14px rgb(var(--g1));
   }
 }

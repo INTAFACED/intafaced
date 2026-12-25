@@ -1,4 +1,5 @@
-import { coverAll } from '../../base/cover.ts';
+import { coverAll, coversRest, currentPosition } from '../../base/cover.ts';
+import { useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
 import { ifClosed } from '../../base/at-price';
 import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
@@ -24,7 +25,6 @@ import {
   time,
   tone,
   units,
-  useAccountScope,
   useFeed,
   useMarket,
   useNow,
@@ -1258,15 +1258,11 @@ export function Review({
   const [sealed, setSealed] = useState<Reviewed | Refused | null>(null),
     [busy, setBusy] = useState(false),
     [out, result] = useState<Outcome | null>(null);
-  // A late first read establishes the account. Only a different confirmed account retires an unsent review.
-  const account = useAccountScope(true, true),
-    [opened, remember] = useState(account),
-    changed = opened !== null && account !== null && opened !== account,
+  const changed = useReviewChanged(p, busy || !!out),
     dismiss = changed && !busy && !out;
   useEffect(() => {
-    if (opened === null && account !== null) remember(account);
     if (dismiss) close();
-  }, [account, opened, dismiss, close]);
+  }, [dismiss, close]);
   const [revision, revise] = useState(0),
     /** Counts the orders that were asked for in the place of this one: each is a page of its own. */ [other, others] = useState(0);
   /** How long the last review took, and the one that stood here before it was read again. */
@@ -1542,7 +1538,7 @@ function EditPosition({ r }: { r: Position }) {
     { review, popup } = useShell(),
     p = usePlug();
   const positions = useFeed(p.positions);
-  const current = positions.is === 'known' ? positions.value.find((x) => x.market === r.market) : null;
+  const current = currentPosition(positions, r.market);
   const changedPosition = !!current && (current.side !== r.side || current.openedAt !== r.openedAt || cmp(current.size, r.size) !== 0);
   const [lev, setLev] = useState(r.leverage),
     [mode, setMode] = useState(r.marginMode);
@@ -1591,7 +1587,7 @@ function EditPosition({ r }: { r: Position }) {
         </Pair>
       ))}
       {!active.full && !active.all && active.status !== 'After liquidation' && <span className="warn">{active.status}</span>}
-      {rest && (
+      {rest && coversRest(current, rest) && (
         <button className="minor" onClick={() => review(rest)}>
           Cover all of it
         </button>

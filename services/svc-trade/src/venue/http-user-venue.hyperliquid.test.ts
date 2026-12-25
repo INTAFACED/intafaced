@@ -1,4 +1,6 @@
 import type http from 'node:http';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatAmount } from '@intafaced/ledger-client/money';
 import { loadOrderRecording, RECORDED_ORDER_NOW_MS, replayRecording, startHyperliquidVenueServer } from '@intafaced/venue-hyperliquid';
@@ -281,6 +283,86 @@ describe('the long lists of accounts', () => {
     expect(formatAmount(p3.value[0]!.markPrice)).toBe('101000');
     expect(formatAmount(n3.value[0]!.bid!)).toBe('100990');
     expect(formatAmount(d3.value[0]!.openPrice!)).toBe('99500');
+  });
+});
+
+describe('what the reader keeps in memory', () => {
+  setFlagsFromString('--expose-gc');
+  const collect = runInNewContext('gc') as () => void;
+  const alive = async (kept: readonly WeakRef<object>[]) => {
+    await new Promise((resolve) => setImmediate(resolve));
+    collect();
+    return kept.filter((k) => k.deref() !== undefined).length;
+  };
+  /** Every answer is a list of `rows` markets nobody has read before, under a name of its own. */
+  const moving = async (rows: number) => {
+    let mark = 0;
+    return HttpUserVenue.connect({
+      baseUrl: 'http://test.invalid',
+      timeoutMs: 1_000,
+      fetch: async (url) => {
+        if (new URL(String(url)).pathname === '/venue')
+          return Response.json({ venue: { id: 'practice', displayName: 'TEST', proofLevel: 'simulator', practice: true }, chainId: 1 });
+        mark += 1;
+        const value = Array.from({ length: rows }, (_, i) => ({
+          symbol: `C${i}-PERP`,
+          markPrice: `${mark}.5`,
+          markRule: 'x'.repeat(1_000),
+        }));
+        const at = new Date(mark * 1_000).toISOString();
+        return Response.json({ venueId: 'practice', value, asOf: at, reportedAt: at }, { headers: { etag: `"v${mark}"` } });
+      },
+    });
+  };
+
+  // Catches: every version of a market list staying in memory while prices move, until the service has none left.
+  it('lets a market list go once prices have moved on', async () => {
+    const venue = await moving(2);
+    const seen: WeakRef<object>[] = [];
+    for (let i = 0; i < 40; i += 1) seen.push(new WeakRef((await venue.markets(null)).value));
+    expect(await alive(seen)).toBeLessThanOrEqual(5);
+    expect((await venue.markets(null)).value).toHaveLength(2);
+  });
+
+  // Catches: one long answer for each of many accounts staying in memory because only their number was limited.
+  it('keeps long answers up to a weight, whoever asked for them', async () => {
+    const venue = await moving(2_000);
+    const seen: WeakRef<object>[] = [];
+    for (let i = 0; i < 40; i += 1)
+      seen.push(new WeakRef((await venue.markets({ venueId: 'practice', owner: `0x${i}`, subAccount: null })).value));
+    const left = await alive(seen);
+    expect(left).toBeGreaterThan(5);
+    expect(left).toBeLessThanOrEqual(12);
+  });
+
+  // Catches: a full store that throws away what is still being asked for, and one that hands a person somebody else's answer afterwards.
+  it('throws the oldest away first, and nobody gets the list of another after that', async () => {
+    const asked: string[] = [];
+    const venue = await HttpUserVenue.connect({
+      baseUrl: 'http://test.invalid',
+      timeoutMs: 1_000,
+      fetch: async (url, init) => {
+        if (new URL(String(url)).pathname === '/venue')
+          return Response.json({ venue: { id: 'practice', displayName: 'TEST', proofLevel: 'simulator', practice: true }, chainId: 1 });
+        const { owner } = (JSON.parse(String(init?.body)) as { account: { owner: string } }).account;
+        const [etag, at] = [`"${owner}"`, new Date().toISOString()];
+        const again = new Headers(init?.headers).get('if-none-match');
+        asked.push(`${owner} ${again === null ? 'whole' : 'again'}`);
+        if (again === etag) return new Response(null, { status: 304, headers: { etag, 'x-venue-as-of': at, 'x-venue-reported-at': at } });
+        const value = Array.from({ length: 2_000 }, (_, i) => ({ symbol: `${owner}-${i}`, status: 'x'.repeat(1_000) }));
+        return Response.json({ venueId: 'practice', account: owner, value, asOf: at, reportedAt: at }, { headers: { etag } });
+      },
+    });
+    const history = async (owner: string) => (await venue.orderHistory({ venueId: 'practice', owner, subAccount: null })).value;
+    const open = await history('open');
+    for (let i = 0; i < 30; i += 1) {
+      expect(await history(`0x${i}`)).toHaveLength(2_000);
+      expect(await history('open')).toBe(open);
+    }
+    expect(asked.filter((a) => a === 'open whole')).toHaveLength(1);
+    for (const owner of ['0x0', '0x29', '0x1', 'open'])
+      expect(new Set((await history(owner)).map((row) => String(Reflect.get(row, 'symbol')).split('-')[0]))).toEqual(new Set([owner]));
+    expect(asked.slice(-4)).toEqual(['0x0 whole', '0x29 again', '0x1 whole', 'open again']);
   });
 });
 
