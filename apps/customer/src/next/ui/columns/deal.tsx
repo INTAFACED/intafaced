@@ -1,6 +1,6 @@
 /** What the pages of one trade read, on the Mac and on the phone alike. */
+import { coverOf } from '../../base/cover.ts';
 import { useContext, useEffect, useMemo } from 'react';
-import { cmp, mul, round, sub } from '../../base/dec.ts';
 import type { Dec, Live, Market, MarketId, Position } from '../../plug.ts';
 import type { Deal } from '../../plug/deal.ts';
 import { askedOf, at as priceAt, saidOf, standsOf, sumOf, type Said } from './deal-words.ts';
@@ -43,15 +43,8 @@ export function useDeal(market: MarketId, id: string | null): Told {
     })),
     sum = d ? sumOf(d, p?.profit ?? null) : [],
     a = d?.asked;
-  const covers = p?.stop?.covers,
-    bare =
-      !p || p.guardsRead === 'unknown' || (p.guardsRead === 'old' && !p.stop)
-        ? null
-        : !p.stop
-          ? p.size
-          : covers !== undefined && cmp(covers, '1') < 0
-            ? round(sub(p.size, mul(covers, p.size, 'half-up')), 8, 'half-up')
-            : null;
+  const cover = p ? coverOf(p) : null,
+    bare = !p || !cover ? null : cover.is === 'part' ? cover.bare : /late|none|fired/.test(cover.is) ? p.size : null;
   return {
     live,
     d,

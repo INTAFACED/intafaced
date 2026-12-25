@@ -1,6 +1,6 @@
 /** The words over a stop and a target, before the press and after it, and what Home says of an order whose page went away. */
 import { expect, it } from 'vitest';
-import type { Danger, Live, Plug } from '../../plug.ts';
+import type { Danger, Live, Plug, Position } from '../../plug.ts';
 import { costOf } from './kit.tsx';
 import { hear } from './left.ts';
 import { closesWhat, guarded } from './sure.tsx';
@@ -104,9 +104,17 @@ it('Home omits just the repair its main sentence already names', () => {
   });
   const plug = {
     markets: is([]),
+    positions: is([]),
     dangers: is([risk('SOL-PERP'), risk('BTC-PERP')]),
     holds: is([{ market: 'SOL-PERP', since: 1, words: 'No answer yet.' }]),
   } as Partial<Plug> as Plug;
   expect(needs(plug, 'need:no stop:SOL-PERP').map((item) => item.id)).toEqual(['need:held:SOL-PERP:1', 'need:no stop:BTC-PERP']);
   expect(needs(plug)).toHaveLength(3);
+  // Catches: a stop for a part whose repair opens an empty form, or proposes another price than the one it stands at.
+  const stop = { orderId: '1', trigger: '50', result: null, open: null, covers: '0.05', bare: '1.9' },
+    part = { market: 'BTC-PERP', side: 'long', size: '2', stop, guards: [], guardsRead: 'known' } as Partial<Position> as Position;
+  expect(needs({ ...plug, positions: is([part]) }).flatMap((x) => (x.market && /stop/.test(x.id) ? [[x.act, x.page.k]] : []))).toEqual([
+    ['Set a stop', 'exit'],
+    ['Cover it', 'sure'],
+  ]);
 });

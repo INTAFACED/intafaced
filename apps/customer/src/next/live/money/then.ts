@@ -1,13 +1,14 @@
 /** What everything was worth and what changed it, for the screens: `worth`, `change`, `changeUntil` and `changeSince`. */
 import type { Counted, MarketId, Change, Dec, Holding, Known, Live, Point, Range, Time } from '../../plug';
 import { add, dec, ratio, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
+import type { VenueAccountHistory } from '../../../features/trade/venue-api';
 import * as account from '../account';
 import { pastPrices, quotes } from '../market';
 import { everyDay, everySlice } from '../markets/pasts';
 import { lastVisit, type Seen } from '../markets/visit';
 import { answered, userId } from '../services';
 import { derive, has, kept, live, LOADING, perKey, perObject, type Answer, type Get } from '../store';
-import { between, type BetweenIn, type Open } from './between';
+import { between, stands, type BetweenIn, type Open, type Still } from './between';
 import { closeAt, latest, near, ofCandles, ofDays, ofLine, ofPast, type Closes } from './closes';
 import { have, holdings as own } from './index';
 import { listed, type Listed } from './lists';
@@ -20,6 +21,7 @@ import {
   HOLE,
   holed,
   isDollar,
+  listedSince,
   madeOf,
   pastOf,
   readable,
@@ -33,7 +35,7 @@ import {
   type WayKept,
 } from './past';
 import { spending, wallet } from './reads';
-import { settled, whichOne } from './settled';
+import { isHere, whichOne } from './settled';
 
 /** `recorded`: everything but Spending, whose past nobody keeps. For what has to be exact on paper. */
 export type Of = Counted | 'recorded';
@@ -49,6 +51,8 @@ const LONG: Record<Range, number> = {
   '1Y': 365 * 86_400_000,
   ALL: Infinity,
 };
+/** Where the sum of a range may begin: at the last moment that the exchange recorded before it. */
+export const beganBy = (range: Range): Time => Date.now() - LONG[range] - HOLE[range];
 const RECORDS = {
   '1D': ['day'],
   '1W': ['week', 'day'],
@@ -270,14 +274,39 @@ interface Ground {
   /** The records lie closer together than the moments that would be counted between them. */
   readonly dense: boolean;
   readonly trades: readonly Open[];
+  /** The prices of `trades` and the dollars of now were read at the same moment. */
+  readonly together: boolean;
+  /** What trading had made in all at the end of the record that `drift` counts from. */
+  readonly end: Scaled;
   readonly silent: boolean;
   /** What it counts: while a copy stands, everything is what lies in the trading account. */
   readonly of: Of;
   readonly in: Pick<PastIn, 'now' | 'has' | 'worth' | 'drift' | 'moved' | 'only' | 'notes'>;
 }
+/** Nearer together than this, a price moves by cents between two reads. */
+const AT_ONCE = 1_000;
+const pnlOf = ({ pnl }: VenueAccountHistory) => (pnl.known ? pnl.value : []);
+/** What was made between the end of one record and the end of `whole`, as the account's own worth tells it. */
+function aheadOf(one: VenueAccountHistory, whole: VenueAccountHistory, moved: readonly Moved[]): Scaled {
+  if (!one.accountValue.known || !whole.accountValue.known) return ZERO;
+  const [a, b] = [one.accountValue.value.at(-1), whole.accountValue.value.at(-1)];
+  const [was, is] = [dec(a?.value), dec(b?.value)];
+  if (!a || !b || was === null || is === null) return ZERO;
+  const since = listedSince(moved);
+  return sub(sub(is, was), sub(since(String(Date.parse(a.at))), since(String(Date.parse(b.at)))));
+}
+interface Records {
+  readonly whole: VenueAccountHistory;
+  readonly moved: readonly Moved[];
+  readonly one: boolean;
+}
 const ground = perKey((key) => {
   const [range, asked] = key.split(' ') as [Range, Of];
-  const recorded = kept(madeOf);
+  /** `one`: the account's own worth counts all its dollars. */
+  const recorded = kept(({ whole, moved, one, ...rest }: Records & { [of: number]: VenueAccountHistory }) => {
+    const all = Object.values<VenueAccountHistory>(rest).filter(({ pnl }) => pnl.known);
+    return madeOf(all.map(pnlOf), pnlOf(whole), (i) => (one ? aheadOf(all[i]!, whole, moved) : ZERO));
+  });
   const seenOnly = kept(readable);
   const dollarsOf = perObject((moved: readonly Moved[]) =>
     moved.map((one) => ({ ...one, legs: one.legs.filter((leg) => isDollar(leg.asset)) })),
@@ -335,13 +364,17 @@ const ground = perKey((key) => {
             const value = dec(one.value);
             return value === null ? [] : [{ where: one.where, asset: one.asset, amount: dec(one.amount) ?? ZERO, value }];
           });
-    const known = written.flatMap((one) => (has(one) && one.value.pnl.known ? [one.value.pnl.value] : []));
     const trades = held.value.map((one): Open => ({
       market: one.symbol,
       size: (one.side === 'short' ? -1n : 1n) * positive(dec(one.size) ?? ZERO),
       mark: dec(one.markPrice),
     }));
-    const records = recorded(known);
+    const records = recorded({
+      whole: all.value,
+      moved: there,
+      one: now.value.whole === undefined,
+      ...written.flatMap((one) => (has(one) ? [one.value] : [])),
+    });
     const inside = records.filter((one) => one.at > time - LONG[range]);
     const late = parts.some((one) => has(one) && one.late);
     return {
@@ -352,6 +385,8 @@ const ground = perKey((key) => {
         records,
         dense: inside.length > 1 && inside.every((one, i) => i === 0 || one.at - inside[i - 1]!.at <= 1.5 * STEPS[range][1]),
         trades,
+        together: held.value.length === 0 || Math.abs(now.at - held.at) <= AT_ONCE,
+        end: last,
         silent,
         of,
         in: {
@@ -381,7 +416,7 @@ const seenPrice = (visit: Visit, asset: string): Scaled | null =>
 /** Every moment of a range, for its line. The price of each coin all along it is a read of the exchange for each. */
 export const pastFor = perKey((key) => {
   const range = key.split(' ')[0] as Range;
-  const [way, steady]: [WayKept, ReturnType<typeof steadyPrice>] = [{}, steadyPrice()];
+  const [way, still, steady]: [WayKept, Still, ReturnType<typeof steadyPrice>] = [{}, { made: new Map() }, steadyPrice()];
   const priceThen = kept(
     ({ visit, price }: { visit: Visit; price: Price }): Price =>
       (asset, at) =>
@@ -390,7 +425,7 @@ export const pastFor = perKey((key) => {
   return live<Past>(whichOne, (get): Answer<Past> => {
     const on = get(ground(key));
     if (!has(on)) return on;
-    const { time, lists, records, dense, trades, of, in: all } = on.value;
+    const { time, lists, records, dense, trades, together, end, of, in: all } = on.value;
     const { drift, has: counts, moved } = all;
     const coins = new Set([...counts.map((one) => one.asset), ...assetsIn(moved)]);
     const price = pricesAt(
@@ -410,7 +445,10 @@ export const pastFor = perKey((key) => {
         made:
           drift === null
             ? records
-            : between({ now: time, made: records, drift, open: trades, moved: lists.moved, closes, every: STEPS[range][1], seen: visit }),
+            : stands(
+                between({ now: time, made: records, drift, open: trades, moved: lists.moved, closes, every: STEPS[range][1], seen: visit }),
+                { now: time, records, end, together, still, whose: whichOne(get) },
+              ),
         known: atExchange(of) ? [] : reaches(get, lists, time),
         price: priceThen({ visit, price }),
         paid,
@@ -508,7 +546,7 @@ const dayBegan = perKey((of) =>
 );
 const lastDay = perKey((of) =>
   derive((get): Answer<Change | null> => {
-    if (!get(settled)) return LOADING;
+    if (!isHere(get, beganBy('1D'))) return LOADING;
     const day = get(dayBegan(of));
     if (!has(day) || day.value === null) return day as Answer<null>;
     const { first, past } = day.value;
@@ -533,7 +571,8 @@ export const holdings: Live<readonly Holding[]> = live(account.whose, (get) => {
 });
 const changes = perKey((key) =>
   live<Change>(whichOne, (get): Answer<Change> => {
-    if (!get(settled)) return LOADING;
+    const range = key.split(' ')[0] as Range;
+    if (!isHere(get, beganBy(range))) return LOADING;
     if (key === '1D everything' || key === '1D place') {
       const day = get(lastDay(key.slice(3)));
       if (!has(day)) return day;
@@ -541,7 +580,6 @@ const changes = perKey((key) =>
     }
     const now = answer(get(pastFor(key)));
     if (!has(now)) return now;
-    const range = key.split(' ')[0] as Range;
     const why = unread(now.value, range);
     // prices that are still on their way aren't missing
     if (why !== null) return now.value.waiting ? LOADING : { missing: 'unread', why };
@@ -557,7 +595,8 @@ const feesUnpriced = perObject((moved: readonly Moved[]) =>
 /** `fees` of the change of everything, the same sum, without waiting for the price history of every coin that was ever held. */
 export const fees = perKey((range) =>
   live<Dec>(whichOne, (get): Answer<Dec> => {
-    if (!get(settled)) return LOADING;
+    // a fee needs no funding, so nothing older is waited for
+    if (!isHere(get, Date.now())) return LOADING;
     const on = get(ground(`${range} everything`));
     if (!has(on)) return on;
     const { time, lists, records, of, in: all } = on.value;
@@ -621,7 +660,7 @@ const nearestTo = (rows: readonly Moment[], at: Time): Moment | undefined =>
   rows.reduce<Moment | undefined>((a, b) => (a && Math.abs(b.t - at) > Math.abs(a.t - at) ? a : b), undefined);
 /** From the start of the range until the moment nearest to `until`. Null where nothing is known of that time. */
 export function changeUntil(range: Range, until: Time, of: Of = 'trading'): Change | null {
-  if (!settled.read()) return null;
+  if (!isHere((one) => one.read(), beganBy(range))) return null;
   const now = pastFor(`${range} ${of}`).read();
   if ((now.is !== 'known' && now.is !== 'old') || unread(now.value, range) !== null) return null;
   const rows = within(now.value, range);
@@ -635,8 +674,9 @@ export function changeUntil(range: Range, until: Time, of: Of = 'trading'): Chan
 export const changeSince = (from: Time): Live<Change> => sinces(String(from));
 const sinces = perKey((key) =>
   live<Change>(whichOne, (get): Answer<Change> => {
-    if (!get(settled)) return LOADING;
     const from = Number(key);
+    const range = (Object.keys(LONG) as Range[]).find((one) => Date.now() - from <= LONG[one])!;
+    if (!isHere(get, from - HOLE[range])) return LOADING;
     const short = get(ends('everything'));
     if (!has(short) && short.missing === 'loading') return short;
     if (has(short) && short.value) {
@@ -644,7 +684,6 @@ const sinces = perKey((key) =>
       if (near && Math.abs(near.t - from) <= LOOKED)
         return { ...short, value: changeOf(near, short.value.moments.at(-1)!, short.value.note) };
     }
-    const range = (Object.keys(LONG) as Range[]).find((one) => Date.now() - from <= LONG[one])!;
     const now = answer(get(pastFor(`${range} everything`)));
     if (!has(now)) return now;
     const near = nearestTo(now.value.moments, from);

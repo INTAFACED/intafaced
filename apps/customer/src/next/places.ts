@@ -1,6 +1,6 @@
 /** The address of every room, and the room of every address, also of those that only today's app had. */
 import { DESK_PATHS } from '../app/desk-paths';
-import { inNext, NEXT_COIN, NEXT_DEAL } from '../app/next-paths';
+import { NEXT_COIN, NEXT_DEAL } from '../app/next-paths';
 import type { Room, Visit } from './base/house';
 import type { LaterId } from './base/later';
 
@@ -77,6 +77,7 @@ function marketIn(raw: string | undefined): Visit {
  * here, and what isn't here yet says so. The first that fits counts.
  */
 const BEFORE: readonly (readonly [RegExp, Visit | ((rest: string | undefined) => Visit)])[] = [
+  [/^\/login\//, { room: 'door' }],
   [/^\/(?:index|app|more|portfolio|trade\/positions)$/, { room: 'home' }],
   [/^\/(?:trade\/spot|trade\/analytics|charts|exchange)\/([^/]+)$/, marketIn],
   [/^\/trade\/futures\/([^/]+)$/, marketIn],
@@ -213,9 +214,6 @@ const OPEN: ReadonlySet<Room> = new Set(['home', 'markets', 'coin']);
  * the door by its own address gets a room behind it that isn't empty without an account.
  */
 export function behind(back: string | null, stands: boolean): Visit {
-  const to = back !== null && drawnAt(back) ? visitAt(new URL(back, 'https://here.invalid')) : null;
+  const to = back !== null ? visitAt(new URL(back, 'https://here.invalid')) : null;
   return to && to.room !== 'desk' && (stands || OPEN.has(to.room)) ? to : { room: 'home' };
 }
-/** Whether the new front draws it. */
-export const drawnAt = (href: string): boolean => inNext(href.split(/[?#]/)[0]!);
-export const drawn = (to: Visit): boolean => drawnAt(hrefOf(to));

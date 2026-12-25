@@ -1,11 +1,11 @@
 /** How far back the big line goes: never further than there is something to see. On the desktop and on the phone. */
 import { useMemo } from 'react';
 import type { Point } from '../../plug.ts';
-import { useKnown, usePlug } from '../columns/kit.tsx';
+import { seenOf, useKnown, usePlug } from '../columns/kit.tsx';
 import { add } from '../../base/dec.ts';
-import { madeBy } from '../../base/made.ts';
+import { madeBy, madeUntil } from '../../base/made.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Counted, Dec } from '../../plug.ts';
+import type { Change, Counted, Dec, Live } from '../../plug.ts';
 import { forPeople } from '../columns/state.tsx';
 import { dayWord, rangeOf, spanOf, type Span } from '../sheet/moment.ts';
 
@@ -26,11 +26,12 @@ export function useSpans(all: readonly (readonly [Span, string])[]): readonly (r
 /** That a figure can't be known now, and why, where the reason is one for people. */
 export const notYet = (why: string, what = 'This'): string =>
   forPeople(why) ? `${what} isn’t known: ${why[0]!.toLowerCase()}${why.slice(1, -1)}` : `${what} can’t be read right now`;
-/** What a place, or everything, made in the last 24 hours, in cents. Null: not known, or nobody asks. */
-export function useMadeInADay(of: Counted | null): Dec | null {
+const NEVER: Live<Change> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
+/** What a place made in the last 24 hours, in cents, up to `sum`, which stands beside it. Null: not known up to there, or nobody asks. */
+export function useMadeInADay(of: Counted | null, sum: Dec | null | undefined): Dec | null {
   const plug = usePlug(),
-    c = useKnown(of ? plug.change('1D', of) : undefined);
-  return c ? madeBy(c) : null;
+    c = madeUntil(useLive(of ? plug.change('1D', of) : NEVER), sum);
+  return c && madeBy(c);
 }
 /** What the span on the line brought. "Today" is the calendar day, as in Activity, so the last 24 hours never carry that name. Money that was added or taken out is no gain and no loss, so it is never in it; the share counts it as money that was there. */
 const SAYS: Record<Span, string> = { day: 'in 24h', week: 'in a week', month: 'in a month', quarter: 'in 3 months', year: 'in a year' };
@@ -38,7 +39,8 @@ const SAYS: Record<Span, string> = { day: 'in 24h', week: 'in a week', month: 'i
 export function useGain(span: Span): { did: Dec | null; share: Dec | null; word: string; why: string | null } {
   const plug = usePlug(),
     k = useLive(plug.change(rangeOf(span), 'everything')),
-    c = 'value' in k ? k.value : null,
+    total = useKnown(seenOf(plug).account)?.everything,
+    c = madeUntil(k, total),
     points = useKnown(plug.worth(rangeOf(span), 'everything')),
     ms = spanOf(span).ms,
     young = span !== 'day' && fits(points, ms) < ms,

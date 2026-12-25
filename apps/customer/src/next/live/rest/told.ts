@@ -3,12 +3,15 @@
  * couldn't be read isn't told as "none": then nothing of theirs answers, and the general answer stands.
  */
 import { carried } from '../../base/carried';
+import { coverOf, openPart } from '../../base/cover';
 import { stillGoes } from '../../base/fired';
+import { madeBy } from '../../base/made';
 import { compare, dec, ratio, roundScaled, SCALE, str, sub, sumOf, times, toFixedString, ZERO } from '../../../data/decimal';
 import { nearestStep } from '../../../features/trade/screen/futures/ticket-size';
 import { chartValue } from '../../../shared/chart-value';
 import { dayDate, weekdayShort } from '../../../shared/time';
 import type {
+  Change,
   Account,
   Dec,
   Draft,
@@ -37,6 +40,8 @@ import { spanOf, type Span } from './when';
 export interface ToldReads {
   who: Live<Who>;
   account: Live<Account>;
+  /** What the last 24 hours brought in the trading account, as every room counts it. */
+  day: Live<Change>;
   positions: Live<readonly Position[]>;
   orders: Live<readonly Order[]>;
   past: Live<readonly Past[]>;
@@ -195,12 +200,10 @@ function liquidation(open: readonly Position[], topic: Topic | null): Told {
 /** It has no stop, and that was read. */
 export const isBare = (one: Position): boolean => !one.stop && !one.fired && one.guardsRead !== 'unknown' && one.guardsRead !== 'old';
 /** Its stop closes only a part of it, or nothing because the liquidation comes first. */
-export const isWeak = (one: Position): boolean => one.stop?.covers !== undefined;
+export const isWeak = (one: Position): boolean => /part|late/.test(coverOf(one).is);
 
 function stops(open: readonly Position[], topic: Topic | null): Told {
   const [bare, weak] = [open.filter(isBare), open.filter(isWeak)];
-  // rounded down: never said to cover more than it does
-  const covered = (covers: Dec) => `${toFixedString(roundScaled(times(scaled(covers), 100n * SCALE), 1, 'down'), 1)}%`;
   const fired = open.filter((one) => !one.stop && one.fired);
   const unsure = open.some((one) => !one.stop && !one.fired && !bare.includes(one));
   const lines = open.map((one): Line => {
@@ -212,10 +215,11 @@ function stops(open: readonly Position[], topic: Topic | null): Told {
         bad: true,
       };
     if (!one.stop) return { words, text: bare.includes(one) ? 'No stop' : 'Not known', bad: true };
-    const { covers, result, trigger } = one.stop;
+    const { result, trigger } = one.stop;
     const at = `${words}, stop at $${shown(trigger)}`;
-    if (covers !== undefined)
-      return { words: at, text: isAbove(covers) ? `Covers ${covered(covers)}` : 'Liquidation comes first', bad: true };
+    const cover = coverOf(one);
+    if (cover.is === 'part') return { words: at, text: `${openPart(cover, one.size, coinOf(one.market), shown)} has no stop`, bad: true };
+    if (cover.is === 'late') return { words: at, text: 'Liquidation comes first', bad: true };
     return { words: at, ...(result ? { amount: result } : { text: 'set' }) };
   });
   const names = (of: readonly Position[]) => of.map((one) => coinOf(one.market)).join(', ');
@@ -340,11 +344,11 @@ function closed(reads: ToldReads, span: Span, asked: string): Told | null {
 }
 
 function today(reads: ToldReads): Told | null {
-  const [now, open] = [valueOf(reads.account)?.today, valueOf(reads.positions)];
+  const [now, open] = [valueOf(reads.day), valueOf(reads.positions)];
   if (!now || !open) return null;
   const worst = [...open].sort((a, b) => compare(scaled(a.profit), scaled(b.profit))).slice(0, 4);
   const lines = worst.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, open`, amount: cent(one.profit) }));
-  return { title: `${was(now.change)} in 24 hours`, lines: laid(lines), go: DESK, topic: null, about: NOTHING };
+  return { title: `${was(madeBy(now))} in 24 hours`, lines: laid(lines), go: DESK, topic: null, about: NOTHING };
 }
 
 /** For somebody with nothing open: the same question, asked of a trade of 100 dollars at the price and the fees of now. Nothing is sent. */

@@ -3,6 +3,7 @@
  * stop covers now. The receipt, a line of what happened and the phone say exactly this; only `as`, how a line is drawn, differs.
  */
 import type { ComponentType, JSX, ReactNode } from 'react';
+import { bareOf } from '../../base/cover.ts';
 import { firedWay } from '../../base/fired.ts';
 import { cmp, isZero, mul, places, round, sub } from '../../base/dec.ts';
 import { money } from '../../base/format.ts';
@@ -151,7 +152,7 @@ export function GuardedNow({
       if (exit.covers !== undefined && cmp(exit.covers, '0') === 0) return <span className="warn">nothing, it closes by force first</span>;
       const at = `${several(what) ? 'first at' : 'at'} ${priced(m, exit.trigger)}`;
       if (exit.covers === undefined) return `all of it, ${at}`;
-      const much = `${many(round(mul(exit.covers, p.size, 'half-up'), 8, 'half-up'), 8)} of ${many(p.size, 8)} ${b}, ${at}`;
+      const much = `${many(sub(p.size, bareOf(exit, p.size)), 8)} of ${many(p.size, 8)} ${b}, ${at}`;
       return what === 'stop' ? <span className="warn">{much}</span> : much;
     };
   const { fired } = p,

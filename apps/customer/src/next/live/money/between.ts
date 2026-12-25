@@ -146,3 +146,40 @@ export function between({ now, made, drift, open, moved, closes, every, seen }: 
   }
   return kept.reverse();
 }
+
+/** What was worked out for the moments between the records, counted from the beginning of the longest one: the same for as long as the page is open. */
+export interface Still {
+  whose?: string;
+  readonly made: Map<Time, Scaled>;
+}
+export interface StandsIn {
+  readonly now: Time;
+  /** The moments that the exchange recorded itself. */
+  readonly records: readonly Made[];
+  /** What had been made at the end of the record that every `until` counts to. */
+  readonly end: Scaled;
+  /** The prices of the open trades and the dollars were read at the same moment. */
+  readonly together: boolean;
+  readonly still: Still;
+  /** Whose account it is: what was known of another one is gone. */
+  readonly whose: string;
+}
+/** A move can be listed some minutes after it happened. Older than this, a moment has everything that belongs to it. */
+const OVER = 3_600_000;
+/**
+ * A moment that is over stands still. It is worked out back from now, from the prices of the open trades and from the dollars, and those are two
+ * reads: a second apart they put a day of last month some dollars higher or lower. So the first answer from two reads of the same moment stays. It
+ * also stays while a trade of this minute isn't on the list yet: then nothing can be worked out, and the day has long been known.
+ */
+export function stands(found: readonly Made[], { now, records, end, together, still, whose }: StandsIn): readonly Made[] {
+  if (still.whose !== whose) {
+    still.made.clear();
+    still.whose = whose;
+  }
+  const own = new Set(records.map((one) => one.at));
+  const all = new Map(found.map((one) => [one.at, one.until]));
+  if (together)
+    for (const [at, until] of all) if (!own.has(at) && at < now - OVER && !still.made.has(at)) still.made.set(at, sub(end, until));
+  for (const [at, made] of still.made) if (!own.has(at)) all.set(at, sub(end, made));
+  return [...all].map(([at, until]) => ({ at, until })).sort((a, b) => a.at - b.at);
+}

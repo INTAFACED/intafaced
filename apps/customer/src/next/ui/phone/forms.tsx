@@ -3,12 +3,13 @@
  * what it can cost and bring right under it; and the button to the review always at the bottom, above the keyboard. Underneath they ask the
  * engine exactly what the desktop's forms ask, and nothing goes out without the review.
  */
+import { openPart } from '../../base/cover.ts';
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FocusEvent, type JSX, type ReactNode } from 'react';
 import { did } from '../../base/command/did.ts';
-import { add, cmp, div, isDec, min, mul, neg, places, round, toStep, isZero, toPixel } from '../../base/dec.ts';
+import { add, cmp, div, isDec, min, mul, neg, round, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS } from '../../base/exits.ts';
-import { AHEAD_SAYS, endAhead, endAt, endMakes } from '../../base/held.ts';
+import { AHEAD_SAYS, endAhead, endAt, endMakes, coverIn } from '../../base/held.ts';
 import { FIRST_LEVER, FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Live, Market, MarketId, Preview, Problem, Quote, Size } from '../../plug.ts';
@@ -45,7 +46,7 @@ import { topUpWords, useTopUpForm } from '../columns/top-up.ts';
 import { known } from '../columns/trail.ts';
 import { lies } from '../glass/sums.tsx';
 import { PhoneCandles } from './candles.tsx';
-import { costs, gets, makes } from './cents.ts';
+import { costs, exact, gets, makes } from './cents.ts';
 import { Finger } from './finger.tsx';
 import { useOpens, useTyping } from './opens.ts';
 import { placeOf } from './place.ts';
@@ -71,11 +72,6 @@ const worst = <P extends { weight: string; words: string }>(all: readonly P[] | 
 const good = (t: string): Dec | null => {
   const x = plainly(t.replace(/[$\s]/g, ''));
   return isDec(x) && cmp(x, '0') > 0 ? x : null;
-};
-/** Dollars to the last digit that was typed: "$0.125" never stands there as "$0.13". */
-export const exact = (x: Dec): string => {
-  const n = places(x);
-  return n > 2 && n <= 6 ? `$${x.replace(/^\d+/, (w) => w.replace(/\B(?=(\d{3})+$)/g, ','))}` : cash(x);
 };
 
 /**
@@ -1088,7 +1084,9 @@ export function ExitForm({
   const draft: Draft | null = price && p ? endAt(p, what, price) : null,
     v = draft ? plug.preview(draft) : null,
     trouble = worst(v?.problems);
-  const changed = !!price && (!now || cmp(price, now) !== 0),
+  const cover = p && stops ? coverIn(p) : null,
+    /** Where it stands for a part, the same price is news: this one is for all of it. */ part = cover?.is === 'part' ? cover : null,
+    changed = !!price && (!now || !!part || cmp(price, now) !== 0),
     ready = !!draft && changed && trouble?.weight !== 'stops',
     brings = p ? endMakes(p, what, v) : null,
     ahead = p ? endAhead(p, what, v) : null,
@@ -1196,6 +1194,11 @@ export function ExitForm({
           {p.coin && v?.arrives ? <Fact name="You get about, after fees">{cash(v.arrives.amount)}</Fact> : null}
           <Fact name="From the price of now">{far(price, mark)}</Fact>
           {now ? <Fact name={stops ? 'Your stop until now' : 'Your target until now'}>{priced(m, now)}</Fact> : null}
+          {part ? (
+            <Fact name="No stop until now" warn>
+              {openPart(part, p.size, a?.symbol ?? id, many)}
+            </Fact>
+          ) : null}
           {stops && !p.stop ? (
             p.read === 'known' ? (
               <Fact name="Without one" warn>

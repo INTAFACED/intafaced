@@ -1,8 +1,9 @@
 /** What stands beside the chart before anything is pressed: what you can do, what of it is yours, what waits, what it made you, and what is usual for it. */
+import { shareCovered } from '../../base/cover.ts';
 import { memo, useContext, useMemo, type JSX, type ReactNode } from 'react';
 import { add, cmp, mul, neg, toStep, toPixel } from '../../base/dec.ts';
 import { atExit } from '../../base/exits.ts';
-import { heldIn, type Held } from '../../base/held.ts';
+import { heldIn, type Held, coverIn } from '../../base/held.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Holding, MarketId } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -32,7 +33,7 @@ import {
 import { inWallet, sells } from '../columns/can.ts';
 import { isLeft, leave, mayLeave, useLeft } from '../columns/left.ts';
 import { topUpWords, useTopUp } from '../columns/top-up.ts';
-import { known, type Page } from '../columns/trail.ts';
+import { known, type Page, leadsTo } from '../columns/trail.ts';
 import { Track } from './parts.tsx';
 import { Group, Line, Say, Tell } from './stage-parts.tsx';
 import { Why } from '../columns/state.tsx';
@@ -122,7 +123,9 @@ function Risk({ a }: { a: Asset }): JSX.Element | null {
         d.market &&
         a.markets.includes(d.market) &&
         !d.draft &&
-        !['no stop', 'stop fired', 'stop', 'one way', 'slip', 'away'].includes(d.kind),
+        // that it has no stop says the trade itself, unless a stop stands there for a part of it
+        (!['no stop', 'stop fired', 'stop', 'one way', 'slip', 'away'].includes(d.kind) ||
+          (d.kind === 'no stop' && !!d.fix && leadsTo(plug, d.market, d.fix).covers)),
     );
   if (!all.length) return null;
   return (
@@ -135,22 +138,15 @@ function Risk({ a }: { a: Asset }): JSX.Element | null {
             <p>{plain(d.words)}</p>
             <nav>
               {f ? (
-                <button
-                  type="button"
-                  onClick={() =>
-                    go(
-                      f.do === 'protect' && f.stop !== 'keep' && f.stop !== 'none' && f.stop !== 'entry'
-                        ? { k: 'exit', id: a.id, market: d.market!, what: 'stop', at: f.stop }
-                        : { k: 'sure', draft: f },
-                    )
-                  }
-                >
+                <button type="button" onClick={() => go(leadsTo(plug, d.market!, f).page)}>
                   {f.do === 'close'
                     ? f.share === '0.5'
                       ? 'Close half of it'
                       : 'Make it smaller'
                     : f.do === 'protect'
-                      ? 'Set a better stop'
+                      ? leadsTo(plug, d.market!, f).covers
+                        ? 'Cover all of it'
+                        : 'Set a better stop'
                       : 'Repair it'}
                 </button>
               ) : null}
@@ -237,7 +233,9 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
     e = h[what],
     brings = atExit(e) ?? (h.coin ? (e?.open ?? null) : null),
     /** What a coin cost isn't always known. Then its price is the figure. */ bare = !!e && h.coin && brings === null,
-    none = !e && !(what === 'stop' && h.read === 'unknown');
+    none = !e && !(what === 'stop' && h.read === 'unknown'),
+    c = what === 'stop' ? coverIn(h) : null,
+    part = c?.is === 'part' ? shareCovered(c, h.size) : null;
   return (
     <button type="button" className={`t-end${none ? ' none' : ''}`} onClick={() => go({ k: 'exit', id: a.id, market: h.market, what })}>
       <span>
@@ -272,7 +270,7 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
         {e ? (
           <>
             <Off id={h.market} to={e.trigger} />
-            {h.coin && e.covers ? `, ${pct(e.covers, 0, false)} of it` : ''}
+            {part ? <b className="warn">, for {part} of it</b> : ''}
           </>
         ) : none ? (
           what === 'stop' ? (

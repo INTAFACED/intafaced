@@ -88,6 +88,49 @@ describe('hidden amounts', () => {
     ]);
   });
 
+  // Catches: "Short 2.65458 · 20×" in the desk's bar and "$••••.95" over a borrowed account. A screen writes such a line in several pieces, and no piece
+  // alone says that it is an amount.
+  it('reads a line as a person does, however many pieces it is written in', async () => {
+    const Line = ({ side, size, cents }: { side: string; size: string; cents: string }) => (
+      <>
+        <small>Position</small>
+        <span>
+          {side} {size} · {20}×
+        </span>
+        <strong>
+          {'$10,000'}
+          <i>.{cents}</i>
+        </strong>
+        <p>
+          The stop on <b>ANT</b> covers {'7.95'} of {size}. Only {'7.95'} of your {size} <b>ANT</b> short have a stop, at {'158.80'}.
+        </p>
+        <p>
+          <b>BTC</b> <span>{'49,205'}</span> <em>Buy</em>, {8} of {10} times, {3} of {4} trades
+        </p>
+        <p>
+          <span>{'$28.70'}</span>
+          <i>4.7%</i>
+          <b>{'$611'}</b>
+          <em>Buy at {'64.000'}</em>
+        </p>
+      </>
+    );
+    await show(<Line side="short" size="2.65458" cents="95" />);
+    await turn(true);
+    const covered =
+      'Positionshort •••• · 20×$••••The stop on ANT covers •••• of ••••. Only •••• of your •••• ANT short have a stop, at 158.80.BTC 49,205 Buy, 8 of 10 times, 3 of 4 trades$••••4.7%$••••Buy at 64.000';
+    const seen = () => box.textContent!.replaceAll('\u200b', '');
+    expect(seen()).toBe(covered);
+    // Only the size changes, or only the cents: the line around them still says what they are.
+    await show(<Line side="short" size="3.1" cents="96" />);
+    expect(seen()).toBe(covered);
+    await turn(false);
+    expect(box.textContent).toMatch(/^Positionshort 3\.1 · 20×\$10,000\.96The stop on ANT covers 7\.95 of 3\.1\. /);
+    expect(
+      ['SOL: 9 of 10 has no stop', 'Partial · 7.95 of 130.34', '24 of 90 days', '0 of 1 won', 'SOL: 10% at 64.000'].map(cover),
+    ).toEqual(['SOL: •••• of •••• has no stop', 'Partial · •••• of ••••', '24 of 90 days', '0 of 1 won', 'SOL: 10% at 64.000']);
+  });
+
   it('leaves prices, percentages, times and what the whole market trades', async () => {
     for (const line of [
       '48,415.5 now, +2.50% since 14:05 UTC, 40x, 3 trades',

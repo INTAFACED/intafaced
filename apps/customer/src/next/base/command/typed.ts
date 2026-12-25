@@ -7,6 +7,7 @@ import type { Dec, Known, Market, MarketId, Plug, Position, Quote } from '../../
 import type { MoneyDraft, Where } from '../../plug/money.ts';
 import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, sign, sub, toStep } from '../dec.ts';
 import { age, countdown, percent, price, size } from '../format.ts';
+import { madeBy } from '../made.ts';
 import { isOld } from '../old.ts';
 import { whileAway } from '../waits.ts';
 import { sendMoney } from './deeds.ts';
@@ -456,7 +457,10 @@ const MINE: readonly [RegExp, (p: Plug) => Dec | null | undefined, string, boole
   [/^(pnl|profit|open profit|open pnl|p&l)$/, (p) => val(p.account.read())?.openProfit, 'Open profit of all positions', true],
   [
     /^(today|pnl today|profit today|today pnl)$/,
-    (p) => val(p.account.read())?.today?.change,
+    (p) => {
+      const day = val(p.change('1D', 'place').read());
+      return day && madeBy(day);
+    },
     'The last 24 hours, without deposits and withdrawals',
     true,
   ],

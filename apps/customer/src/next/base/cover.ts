@@ -1,0 +1,55 @@
+/**
+ * How much of an open trade its stops really close, decided here for every screen. A stop for a part is told as a part, with what it leaves open: "has a
+ * stop" alone sounds like all of it, and somebody walks away from a trade of which most can go.
+ */
+import type { Dec, Draft, Exit, Position } from '../plug.ts';
+import { cmp, div, isDec, mul, round, sub } from './dec.ts';
+
+type Of = Pick<Position, 'size' | 'stop' | 'fired' | 'guardsRead' | 'guards'>;
+export type Cover =
+  /** `at`: the one the price meets first. */
+  | { readonly is: 'whole'; readonly at: Dec }
+  /** `one`: what covers it stands at one price, so the rest can be covered there too. */
+  | { readonly is: 'part'; readonly at: Dec; readonly covered: Dec; readonly bare: Dec; readonly one: boolean }
+  /** It stands, and the exchange closes the trade by force before it is reached. */
+  | { readonly is: 'late'; readonly at: Dec }
+  | { readonly is: 'fired' }
+  | { readonly is: 'none' }
+  /** Nobody may say that it has none. */
+  | { readonly is: 'unread' };
+
+/** What an exit leaves open of a trade: nothing, unless it closes only a part of it. */
+export const bareOf = ({ covers, bare }: Pick<Exit, 'covers' | 'bare'>, size: Dec): Dec =>
+  covers === undefined || cmp(covers, '1') >= 0 ? '0' : (bare ?? sub(size, round(mul(covers, size, 'half-up'), 8, 'half-up')));
+export function coverOf({ size, stop, fired, guardsRead, guards }: Of): Cover {
+  if (!stop) return fired ? { is: 'fired' } : guardsRead === 'known' ? { is: 'none' } : { is: 'unread' };
+  const { covers, trigger: at } = stop;
+  if (covers === undefined || cmp(covers, '1') >= 0) return { is: 'whole', at };
+  const bare = bareOf(stop, size);
+  if (cmp(bare, size) >= 0) return { is: 'late', at };
+  const armed = guards?.filter((g) => g.kind === 'stop' && g.state === 'armed') ?? [];
+  return { is: 'part', at, covered: sub(size, bare), bare, one: armed.every((g) => cmp(g.trigger, at) === 0) };
+}
+/** "122.39 of 130.34 ANT": what has no stop, out of all of it. `size` writes an amount the way the screen does. */
+export const openPart = ({ bare }: Extract<Cover, { is: 'part' }>, whole: Dec, coin: string, size: (x: Dec) => string): string =>
+  `${size(bare)} of ${size(whole)} ${coin}`;
+/** This repair is that press: the price stays, and the trade is covered to its end. */
+export function coversRest(p: (Of & Pick<Position, 'market'>) | undefined, fix: Draft): boolean {
+  const all = p && fix.do === 'protect' ? coverAll(p) : null;
+  return all?.do === 'protect' && fix.do === 'protect' && isDec(fix.stop) && isDec(all.stop) && cmp(all.stop, fix.stop) === 0;
+}
+/** Some of it can go although a stop stands there. */
+export const isPart = (p: Of): boolean => coverOf(p).is === 'part';
+/** "6%" of it has a stop. Rounded down, so it never says more than there is. */
+export function shareCovered({ covered }: Extract<Cover, { is: 'part' }>, size: Dec): string {
+  const [whole = '0'] = mul(div(covered, size, 'floor'), '100', 'floor').split('.');
+  return whole === '0' ? 'under 1%' : `${whole}%`;
+}
+/**
+ * What one press sends to cover all of it: the stop at the price where it stands already, for the whole trade. Null: there is no such price, because
+ * its stops stand at several, or come after the liquidation. Then somebody has to say where.
+ */
+export function coverAll(p: Of & Pick<Position, 'market'>): Draft | null {
+  const c = coverOf(p);
+  return c.is === 'part' && c.one ? { do: 'protect', market: p.market, stop: c.at, target: 'keep' } : null;
+}

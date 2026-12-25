@@ -2,9 +2,9 @@ import { useChange } from '../change';
 import { newYork, usListed } from '../sessions';
 import { EquityCurve } from './Equity';
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { Candle, Change, Live, Market, MarketId } from '../../../plug';
+import type { Candle, Market, MarketId } from '../../../plug';
 import { cmp, div, toPixel } from '../../../base/dec';
-import { madeBy } from '../../../base/made';
+import { madeBy, madeUntil } from '../../../base/made';
 import {
   Tick,
   base,
@@ -101,7 +101,6 @@ export function Strip({ m }: { m: Market }) {
     </section>
   );
 }
-const NOT_ASKED: Live<Change> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 export function Wallet() {
   const { popup } = useShell(),
     p = usePlug(),
@@ -113,8 +112,10 @@ export function Wallet() {
     coins = !!v && !!lies?.all && cmp(lies.all, v.equity) !== 0;
   const history = useFeed(useMemo(() => p.worth('1D', coins ? 'place' : 'trading'), [p, coins])),
     points = val(history),
-    day = val(useFeed(useMemo(() => (coins ? p.change('1D', 'place') : NOT_ASKED), [p, coins]))),
-    made = !lies?.all ? null : coins ? day && madeBy(day) : v?.today?.change;
+    // the one count of a day that every room shows
+    day = useFeed(useMemo(() => p.change('1D', 'place'), [p])),
+    until = lies?.all ? madeUntil(day, lies.all) : null,
+    made = until && madeBy(until);
   const visitor = val(useFeed(p.who))?.as === 'visitor',
     { look, message, busy } = useLook();
   const [address, type] = useState('');
@@ -137,7 +138,9 @@ export function Wallet() {
           {v && (
             <>
               <strong>{lies!.all === null ? '…' : <Cash of={lies!.all} />}</strong>
-              <small>{made === null || (coins && made === undefined) ? '…' : <b className={tone(made)}>{cash(made, true)}</b>} · 24h</small>
+              <small>
+                {made !== null ? <b className={tone(made)}>{cash(made, true)}</b> : day.is === 'unknown' ? <State of={day} /> : '…'} · 24h
+              </small>
               {visitor && p.look && p.mode !== 'watching' ? (
                 <form
                   className="watchAddress"

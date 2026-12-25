@@ -1,5 +1,6 @@
 /** Home can read one public snapshot before the copy is ready. Only the confirmed practice account can ever open a review. */
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode, type PointerEvent } from 'react';
+import { coverOf } from '../../base/cover.ts';
 import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
 import { coinIn } from '../sheet/rows.ts';
 import { guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
@@ -58,10 +59,11 @@ function useAccount(first: First, source: Plug) {
   const bare = trades
     .filter((p) => !p.stop && !p.fired && p.guardsRead !== 'unknown' && p.guardsRead !== 'old')
     .sort((a, b) => cmp(b.value, a.value));
+  const part = trades.filter((p) => coverOf(p).is === 'part').sort((a, b) => cmp(b.value, a.value))[0];
   const near = trades.filter((p) => p.room !== null && cmp(p.room, '0.10') <= 0).sort((a, b) => cmp(a.room!, b.room!))[0];
   // What the account says first, from the same sums as "read my trading". It stays about the trade it names.
   const told = useKnown(source.reading)?.first ?? null;
-  const lead = trades.find((p) => p.market === told?.market) ?? near ?? bare[0] ?? trades[0];
+  const lead = trades.find((p) => p.market === told?.market) ?? near ?? bare[0] ?? part ?? trades[0];
   // Keep the selected trade as a read becomes a copy, even when the exchange reorders the rows.
   const [asset, select] = useState(lead?.market);
   const focus = trades.find((p) => p.market === asset) ?? lead;
@@ -598,6 +600,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
   const exposed = focus && bare.includes(focus);
   const sign = distance > 0 || (!distance && focus?.side === 'short') ? 1 : -1;
   const urgent = focus && focus === near;
+  const cover = focus ? coverOf(focus) : null;
   const amount = answer?.change;
   const borrowed = state?.at === 'read' && !state.found.address;
   const gone = answer?.ends.filter((p) => p.ends === 'liquidation') ?? [];
@@ -636,14 +639,22 @@ export function Finding({ phone = false }: { phone?: boolean }) {
               says + ' '
             ) : focus ? (
               <>
-                {borrowed ? 'The' : 'Your'} {symbol} {focus.side}
-                {urgent
-                  ? ' is about ' + pct(focus.room, 1, false) + ' from liquidation. '
-                  : exposed
-                    ? ' has no stop. '
-                    : focus.stop
-                      ? ' has a stop at ' + priced(m, focus.stop.trigger) + '. '
-                      : ' is open. '}
+                {!urgent && cover?.is === 'part' ? (
+                  `Only ${many(cover.covered)} of ${borrowed ? 'the' : 'your'} ${many(focus.size)} ${symbol} ${focus.side} have a stop, at ${priced(m, cover.at)}. `
+                ) : (
+                  <>
+                    {borrowed ? 'The' : 'Your'} {symbol} {focus.side}
+                    {urgent
+                      ? ' is about ' + pct(focus.room, 1, false) + ' from liquidation. '
+                      : exposed
+                        ? ' has no stop. '
+                        : cover?.is === 'whole'
+                          ? ' has a stop at ' + priced(m, cover.at) + '. '
+                          : cover?.is === 'late'
+                            ? ' has a stop at ' + priced(m, cover.at) + ', after its liquidation. '
+                            : ' is open. '}
+                  </>
+                )}
               </>
             ) : null}
             {every ? 'If every price' : 'If it'} {sign === 1 ? 'rises' : 'falls'}{' '}

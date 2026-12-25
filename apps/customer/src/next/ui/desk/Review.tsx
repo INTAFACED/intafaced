@@ -1,3 +1,4 @@
+import { coverAll } from '../../base/cover.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
 import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
 import { RiskList } from './waits';
@@ -921,7 +922,7 @@ function ends(pos: Position, kind: 'stop' | 'target'): ReactNode {
   if (status === 'No ' + kind) return <span className={kind === 'stop' ? 'warn' : ''}>None</span>;
   if (full && trigger) return <span className="pos">{price(trigger)}, all of it</span>;
   if (all) return <span className="pos">{status}, all of it</span>;
-  const part = /^Partial · (.+)$/.exec(status)?.[1];
+  const part = /^Partial · (\S+)/.exec(status)?.[1];
   return <span className="warn">{part ? `${trigger ? price(trigger) + ', ' : ''}${units(part)} of ${units(pos.size)}` : status}</span>;
 }
 /** After a part of a trade was closed: what that part made, what is still open, and what each exit still ends of it. Nothing from before the order. */
@@ -1434,6 +1435,7 @@ function EditPosition({ r }: { r: Position }) {
   const [lev, setLev] = useState(r.leverage),
     [mode, setMode] = useState(r.marginMode);
   const active = coverage(r),
+    rest = coverAll(r),
     goal = coverage(r, 'target');
   const [stop, setStop] = useState(active.trigger ?? (active.status === 'No stop' && m ? stopPrice(m, r.mark, r.side) : '')),
     [target, setTarget] = useState(goal.trigger ?? '');
@@ -1477,6 +1479,11 @@ function EditPosition({ r }: { r: Position }) {
         </Pair>
       ))}
       {!active.full && !active.all && active.status !== 'After liquidation' && <span className="warn">{active.status}</span>}
+      {rest && (
+        <button className="minor" onClick={() => review(rest)}>
+          Cover all of it
+        </button>
+      )}
       {tooLate(current ?? r, stop) && (
         <p role="status" className="warn">
           Liquidation at {price((current ?? r).liquidation)} comes before this stop.

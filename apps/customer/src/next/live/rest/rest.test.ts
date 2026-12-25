@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Account, Event, Known, Live, Market, Order, Past, Plug, Position, Quote, Trade, Who } from '../../plug';
+import type { Account, Change, Event, Known, Live, Market, Order, Past, Plug, Position, Quote, Trade, Who } from '../../plug';
 import type { Move, Place } from '../../plug/money';
 import { cell, type Cell } from '../cell';
 import { movedOf, type Landing } from '../money/moved';
@@ -20,9 +20,8 @@ const partial = <T>(one: Partial<T>): T => one as T;
 function world() {
   const reads = {
     who: cell<Who>(known({ as: 'person', name: null, blocked: null })),
-    account: cell<Account>(
-      known(partial<Account>({ equity: '1000', withdrawable: '600.5', marginUsed: '399.5', today: { change: '-12.345', share: null } })),
-    ),
+    account: cell<Account>(known(partial<Account>({ equity: '1000', withdrawable: '600.5', marginUsed: '399.5' }))),
+    day: cell<Change>(known(partial<Change>({ trading: '-12', coins: '0', funding: '-0.3', fees: '-0.045' }))),
     positions: cell<readonly Position[]>(known([])),
     orders: cell<readonly Order[]>(known([])),
     past: cell<readonly Past[]>(known([])),
@@ -45,6 +44,7 @@ const long = (market: string, more: Partial<Position> = {}) =>
   partial<Position>({
     market,
     side: 'long',
+    size: '1',
     leverage: '5',
     profit: '-3',
     stop: null,
@@ -118,7 +118,7 @@ describe('questions about the own account', () => {
     expect(told('are my positions protected?')).toMatchObject({
       title: 'Not fully protected: BTC, ETH',
       lines: [
-        { words: 'BTC long, stop at $90', text: 'Covers 10.9%', bad: true },
+        { words: 'BTC long, stop at $90', text: '0.89001 of 1 BTC has no stop', bad: true },
         { text: 'Liquidation comes first', bad: true },
         { amount: '-5' },
       ],

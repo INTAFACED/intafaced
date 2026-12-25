@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { takeFromMail } from './live/door/from-mail';
 import { PLACES } from './base/house';
 import { laterOf } from './base/later';
-import { backFrom, behind, doorBefore, drawn, drawnAt, hrefOf, inviteIn, otherDoor, visitAt, whereIs } from './places';
+import { backFrom, behind, doorBefore, hrefOf, inviteIn, otherDoor, visitAt, whereIs } from './places';
 
 const origin = 'https://app.example';
 const back = (to: string) => backFrom({ origin, search: `?${new URLSearchParams({ redirect: to })}` });
@@ -113,7 +113,6 @@ describe('the addresses of the account', () => {
     for (const part of [undefined, 'security', 'compromised'] as const) {
       const to = { room: 'account' as const, ...(part ? { part } : {}) };
       expect(at(hrefOf(to))).toEqual(to);
-      expect(drawn(to)).toBe(true);
     }
   });
   // Catches: "Someone else got in?" on the sign-in page, or a mail's link to the security page, that ends at "Sign in first" with no way to do it.
@@ -132,12 +131,6 @@ describe('the addresses of the account', () => {
     );
     expect([visitAt(helped), backFrom(helped)]).toEqual([{ room: 'door' }, '/uc/safe/compromised']);
   });
-  // Catches: a link in a mail that opens a sentence instead of doing what it says.
-  it('leave to today’s app only what a mail’s link does there', () => {
-    for (const href of ['/support/guest/verify', '/status/unsubscribe']) expect(drawnAt(href)).toBe(false);
-    for (const href of ['/uc/sub-accounts#subaccount-list-heading', '/uc/safe/all', '/agents', '/status', '/no/such/page'])
-      expect(drawnAt(href)).toBe(true);
-  });
 });
 
 describe('the address of one trade', () => {
@@ -147,7 +140,6 @@ describe('the address of one trade', () => {
       { room: 'deal', market: 'xyz:GOLD-PERP' },
     ] as const) {
       const href = hrefOf(to);
-      expect(drawnAt(href)).toBe(true);
       expect(visitAt({ pathname: href, search: '' })).toEqual(to);
     }
     expect(visitAt({ pathname: '/deal/%E0%A4%A/x', search: '' })).toEqual({ room: 'home' });
@@ -168,6 +160,7 @@ describe('an address from before', () => {
     ['/money/balance/ETH', { room: 'coin', part: 'ETH' }],
     ['/trade/spot', { room: 'markets' }],
     ['/trade/positions', { room: 'home' }],
+    ['/login/returnUrl/x', { room: 'door' }],
     ['/trade/orders/0198-abc', { room: 'activity' }],
     ['/trade/journal', { room: 'activity' }],
     ['/money/pnl', { room: 'activity' }],

@@ -46,3 +46,25 @@ it('says frozen only when it is, and that nobody knows when no answer came', asy
   expect(link('/freeze/confirm').it!.dead).not.toBeNull();
   expect(link('/home').it).toBeNull();
 });
+
+// Catches: "Stop these updates" that stops nothing, a page that says so when nobody knows, and a letter that Support never gets because its link opens
+// a page that isn't there: for somebody who is locked out it is the last way in.
+it('does what the links of Support and of the status mails say', async () => {
+  const state = (now: string) => ({ ok: true, data: { state: now } });
+  for (const [href, answer, says] of [
+    ['/status/confirm?token=TEST-c', state('active'), { title: 'You get these emails now' }],
+    ['/status/unsubscribe?token=TEST-c', state('unsubscribed'), { title: 'These emails are stopped' }],
+    ['/status/manage?token=TEST-c', state('unsubscribed'), { title: 'These emails are stopped' }],
+    ['/status/unsubscribe?token=TEST-c', no('status.subscription_link_invalid'), { title: 'This link doesn’t work any more' }],
+    ['/status/unsubscribe?token=TEST-c', no('', 'uncertain'), { again: expect.stringContaining('may have happened') }],
+    ['/support/guest/verify#token=TEST-c', { ok: true, data: { access: 'id.key' } }, { opens: '/support/guest/request#access=id.key' }],
+    ['/support/guest/verify#token=TEST-c', no('support.guest_link_expired'), { next: { to: '/findPwd?at=locked-out' } }],
+  ] as const) {
+    const mail = link(href, answer);
+    expect(mail.leave.mock.calls).toEqual([[new URL(href, 'https://app.example').pathname]]);
+    expect(mail.call).not.toHaveBeenCalled();
+    expect(await mail.it!.press()).toMatchObject(says);
+    expect(mail.call).toHaveBeenCalledExactlyOnceWith(expect.anything(), { token: 'TEST-c' });
+  }
+  for (const href of ['/status/unsubscribe', '/support/guest/verify']) expect(link(href).it!.dead).not.toBeNull();
+});

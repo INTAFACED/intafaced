@@ -83,6 +83,17 @@ describe('what stands open', () => {
     expect(second?.words).toBe('Your BTC short has no stop. A 5% rise costs about $4,500.');
     expect(asked[0]).toBe('{"BTC-PERP":"47250"}');
   });
+  // Catches: "Your BTC short has a stop" over a trade of which almost everything has none (seen on the beta).
+  it('says of a stop for a part how much of the trade it covers, and leads to covering the rest', () => {
+    const stop = { orderId: '1', trigger: '52000', result: null, open: null, covers: '0.05', bare: '1.9' };
+    const [first] = foundOpen(open({ coins: [], whatIf: whatIf(), trades: [{ ...short, stop }] }));
+    expect([first?.id, first?.words]).toEqual(['part stop', 'Only 0.1 of your 2 BTC short have a stop, at 52,000.']);
+    expect(first?.opens).toEqual({ to: 'stop', market: 'BTC-PERP' });
+    expect(first?.figures[0]).toMatchObject({ name: 'Without a stop', amount: '85500' });
+    const { orderId, trigger, result, open: made } = stop;
+    const whole = foundOpen(open({ coins: [], whatIf: whatIf(), trades: [{ ...short, stop: { orderId, trigger, result, open: made } }] }));
+    expect(whole.some((one) => one.id === 'part stop')).toBe(false);
+  });
   // Catches: an account that opens with the $5 a tiny trade can cost, and is silent about the large one. A margin that is shared takes the others along.
   it('puts a trade that can cost only its own small margin after what the large ones can cost', () => {
     const large = { ...short, value: '90000' } as Position;
@@ -275,11 +286,15 @@ it('never says that nobody traded while the past of a copy is still coming, or n
   };
   const copied = (past: CopiedPast | null): CopyNow => partial<CopyNow>({ at: 'copied', made: partial<Copied>({ past }) });
   const past = (state: CopiedPast['state']) =>
-    beforeOf({ is: 'known', at: NOW, value: copied({ state, trades: 0, from: null, funding: null, left: 0, words: 'It gave none.' }) });
+    beforeOf({
+      is: 'known',
+      at: NOW,
+      value: copied({ state, trades: 0, from: null, funding: null, older: false, left: 0, words: 'It gave none.' }),
+    });
   expect(pastOf(nothing, past('coming')).state).toBe('reading');
   expect(pastOf(nothing, beforeOf({ is: 'loading' })).state).toBe('reading');
   const [here, days] = [
-    { state: 'here' as const, trades: 3, from: null, funding: null, left: 0, words: '' },
+    { state: 'here' as const, trades: 3, from: null, funding: null, older: false, left: 0, words: '' },
     [fill(on(22), '-1'), fill(on(23), '-1')],
   ];
   const listed = (rows: Row[]) => ({ at: NOW, value: { ...nothing.value, from: { rows } as never } });
@@ -328,7 +343,7 @@ it('counts only what was opened once the funding is known, and says from when th
       untold: [],
       rows,
       cut: false,
-      came: { state: 'here', trades: 30, from: null, funding: on(1), left: 0, words: '', ...came },
+      came: { state: 'here', trades: 30, from: null, funding: on(1), older: false, left: 0, words: '', ...came },
     });
   expect(of({})).toMatchObject({ start: null, left: false, untold: [] });
   const known = of({ funding: on(4, 0) });
@@ -355,7 +370,9 @@ it('counts only what was opened once the funding is known, and says from when th
   expect(foundLately((await workedOut(of({ left: 2 }), () => false))!.weeks, NOW)).toEqual([]);
 
   const none = await workedOut(of({ funding: NOW }), () => false);
-  expect(pastOf({ at: NOW, value: none! }, { state: 'here', trades: 30, from: null, funding: NOW, left: 0, words: '' })).toMatchObject({
+  expect(
+    pastOf({ at: NOW, value: none! }, { state: 'here', trades: 30, from: null, funding: NOW, older: false, left: 0, words: '' }),
+  ).toMatchObject({
     state: 'unread',
     words: 'What you paid in funding is known only since 24 Dec, so older trades can’t be counted.',
   });

@@ -1058,11 +1058,17 @@ body {
 /* what needs you */
 .ph .need {
   min-height: 48px;
+  padding-block: 7px;
   & .ln b {
     white-space: normal;
     text-wrap: balance;
     line-height: 16px;
     padding: 1px 0;
+  }
+  /* What a press allows is read whole before it is pressed. */
+  & .ln small {
+    white-space: normal;
+    text-wrap: pretty;
   }
   & em.press {
     flex: none;

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CopyNow } from '../../plug/copy';
 import { createCopy } from './index';
 import { worthOf } from './line';
-import { historyOf, type Reading, type View } from './words';
+import { ALL_HERE, historyOf, NONE_YET, type Reading, type View } from './words';
 
 /** Made up, like every account here. */
 const ME = `0x${'a1'.repeat(20)}`;
@@ -42,8 +42,8 @@ afterEach(() => vi.useRealTimers());
 /** `says`: what our service answers one after the other, the last one again and again. Null: the answer is lost. 'no': it isn't allowed. */
 function page(says: (View | null | 'no')[], address: string | null = ME) {
   const sent: { path: string; input: Record<string, unknown> }[] = [];
-  const changed = vi.fn();
-  const waits: boolean[] = [];
+  const [changed, grew] = [vi.fn(), vi.fn()];
+  const waits: number[] = [];
   const call = async ({ path }: { path: string }, input: Record<string, unknown>) => {
     sent.push({ path, input });
     const data = says.length > 1 ? says.shift() : says[0];
@@ -54,14 +54,15 @@ function page(says: (View | null | 'no')[], address: string | null = ME) {
     api: () => ({ call }) as never,
     owner: { read: () => ({ address, unknown: false }), watch: () => () => undefined },
     changed,
-    coming: (yes) => void (waits.at(-1) !== yes && waits.push(yes)),
+    coming: (from) => void (waits.at(-1) !== from && waits.push(from)),
+    grew,
   });
   const seen: CopyNow[] = [];
   part.now.watch(() => {
     const one = part.now.read();
     if ('value' in one) seen.push(one.value);
   });
-  return { part, sent, seen, changed, waits, at: () => seen.map(({ at }) => at) };
+  return { part, sent, seen, changed, grew, waits, at: () => seen.map(({ at }) => at) };
 }
 const pass = (ms = 3_000) => vi.advanceTimersByTimeAsync(ms);
 
@@ -214,7 +215,7 @@ it('while our service stays away it says that nobody knows, and the next press s
   const cleared = part.clear();
   await pass(60_000);
   expect(await cleared).toMatchObject({ at: 'copied', refused: expect.stringContaining('don’t know whether that worked') });
-  expect(waits.at(-1)).toBe(false);
+  expect(waits.at(-1)).toBe(ALL_HERE);
   const calls = sent.length;
   await pass(60_000);
   expect(sent).toHaveLength(calls);
@@ -247,7 +248,7 @@ it('a lost answer is looked up and never sent again, and it is never "empty"', a
 
 // Catches: Activity without somebody's old trades until they open the page again, or a page that asks for them for ever.
 it('the past comes behind the copy, and once it is there everything is read again', async () => {
-  const coming = { state: 'coming' as const, trades: 0, tradesFrom: null, fundingFrom: null, left: 0 };
+  const coming = { state: 'coming' as const, trades: 0, tradesFrom: null, fundingFrom: null, older: false, left: 0 };
   const here = { ...coming, state: 'here' as const, trades: 1612, tradesFrom: '2026-10-29T12:00:00.000Z', left: 3 };
   const made = (past: NonNullable<View['copy']>['past']): View => ({ ...none, reading: done, stands: '2', copy: { ...copy, past } });
   const { part, sent, seen, changed, waits } = page([
@@ -266,7 +267,31 @@ it('the past comes behind the copy, and once it is there everything is read agai
   expect(changed).toHaveBeenCalledTimes(2);
   expect(sent).toHaveLength(4);
   // meanwhile nobody can say what the last 24 hours brought
-  expect(waits).toEqual([false, true, false]);
+  expect(waits).toEqual([ALL_HERE, NONE_YET, ALL_HERE]);
+});
+
+// Catches: the first screen of a copy that waits for years of funding, or those years never read again (seen on the beta, 25 Dec 2026).
+it('the last days are there with the copy, and the oldest funding is read alone once it came', async () => {
+  const from = '2026-12-17T12:00:00.000Z';
+  const here = { state: 'here' as const, trades: 1612, tradesFrom: null, fundingFrom: from, older: true, left: 0 };
+  const made = (past: NonNullable<View['copy']>['past']): View => ({ ...none, reading: done, stands: '2', copy: { ...copy, past } });
+  const { part, sent, seen, changed, grew, waits } = page([
+    none,
+    made(here),
+    made({ ...here, fundingFrom: '2026-11-17T12:00:00.000Z' }),
+    made({ ...here, fundingFrom: '2026-10-17T12:00:00.000Z', older: false }),
+  ]);
+  await pass();
+  expect(await part.read({ address: THERE })).toMatchObject({
+    made: { past: { state: 'here', older: true, words: '1,612 past trades came along. Its older funding is still being read.' } },
+  });
+  expect(changed).toHaveBeenCalledTimes(1);
+  expect(waits).toEqual([ALL_HERE, Date.parse(from)]);
+  await pass(30_000);
+  expect(seen.at(-1)).toMatchObject({ made: { past: { older: false, words: '1,612 past trades came along.' } } });
+  expect(waits.at(-1)).toBe(ALL_HERE);
+  // nothing that stood there is thrown away for it, and once it is there nobody asks again
+  expect([changed.mock.calls.length, grew.mock.calls.length, sent.length]).toEqual([1, 1, 4]);
 });
 
 // Catches: an account that waits for a yes without its line, because the exchange gave it a few seconds after the rest and nobody asked again.
@@ -280,7 +305,7 @@ it('the line of an account that waits for a yes may come later, and a borrowed o
   const { part, sent, seen, changed } = page([none, asked({ history: null }), asked({ history: null }), asked({})]);
   await pass();
   void part.read({ address: THERE });
-  await pass(1_000);
+  await pass(250);
   expect(seen.at(-1)).toMatchObject({ at: 'read', found: { history: null }, asks: expect.any(String) });
   await pass(4_000);
   expect(seen.at(-1)).toMatchObject({ at: 'read', found: { history: { points: [{ v: 5000 }, { v: 7050 }] } }, asks: expect.any(String) });

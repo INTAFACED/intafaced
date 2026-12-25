@@ -17,7 +17,7 @@ import type { ApiResult } from '../../shared/api';
 import { chartValue } from '../../shared/chart-value';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import type { Book, Candle, Dec, Known, Level, Live, Market, MarketId, Print, Quote, Step, Time } from '../plug';
-import { answered, api, firstStep, listing, polled, read, venue } from './services';
+import { answered, api, firstStep, listing, polled, read, venue, type Reading } from './services';
 import { cell } from './cell';
 import { coinPrice, dayMove, dayRange, figuresAt, joined, queue, slippageBps } from './figures';
 import { everyHour } from './markets/pasts';
@@ -293,7 +293,9 @@ function candleRead(symbol: string, step: string) {
     `venue-candles:${symbol}:${step}`,
     (signal) => {
       const front = near.read();
-      return inTurn(() => venue.read().candles(symbol, step, CANDLES, signal), front.is === 'known' && front.value === symbol);
+      // a chart that somebody opened goes before the small lines of a list, also where it isn't the market in front
+      const first = slow === undefined || (front.is === 'known' && front.value === symbol);
+      return inTurn(() => venue.read().candles(symbol, step, CANDLES, signal), first);
     },
     slow ?? VENUE_POLL_MS,
     slow ? undefined : liveCandles(symbol, step, CANDLES),
@@ -343,6 +345,12 @@ const drawn = (one: VenueCandle): Candle => ({
   v: chartValue(one.baseVolume),
 });
 
+/** Every read of candles comes back by itself after a few seconds. So while nobody answers, a chart says what is late and sends nobody to try again. */
+export const CANDLES_LATE = 'The candles are late. We keep asking.';
+function candlesIn(one: Reading<{ value: VenueCandle[] }>): Answer<VenueCandle[]> {
+  const now = answered(one);
+  return !has(now) && now.missing === 'unread' && one.failure?.reason === 'unreachable' ? { ...now, why: CANDLES_LATE } : now;
+}
 const candlesOf = perKey((key): Live<readonly Candle[]> & { older(): Promise<boolean> } => {
   const [symbol = '', step = ''] = key.split(' ');
   let before: readonly Candle[] = [];
@@ -360,7 +368,7 @@ const candlesOf = perKey((key): Live<readonly Candle[]> & { older(): Promise<boo
   const both = live<readonly Candle[]>(
     () => '',
     (get) =>
-      map(answered(get(newest)), (rows) => {
+      map(candlesIn(get(newest)), (rows) => {
         const front = SLOW_MS[step] ? get(near) : null;
         const price = front?.is === 'known' && front.value === symbol ? asKnown(get(quote(symbol))) : null;
         const now = upToNow(rows.map(drawn), price && has(price) && !price.late ? (price.value.last ?? price.value.mark) : null);

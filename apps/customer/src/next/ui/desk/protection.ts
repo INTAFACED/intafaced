@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { add, cmp, sub, mul } from '../../base/dec.ts';
+import { bareOf } from '../../base/cover.ts';
+import { add, cmp, isZero, sub, mul } from '../../base/dec.ts';
 import type { Dec, Guard, Order, Position } from '../../plug';
 
 /** The exchange closes this position before its stop is reached: such a stop protects nothing. Unread or ruled out liquidation says nothing. */
@@ -12,6 +13,7 @@ export interface Cover {
   trigger?: Dec | undefined;
   all?: boolean;
 }
+const partOf = (p: Position, covered: Dec): string => `Partial · ${covered} of ${p.size}`;
 /** The existence of an exit instruction does not tell us whether it is working. */
 export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
   const exit = p[kind];
@@ -28,7 +30,7 @@ export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
   if (!orders && kind === 'stop' && exit && tooLate(p, exit.trigger))
     return { status: 'After liquidation', full: false, trigger: exit.trigger };
   if (!orders && exit?.covers != null && cmp(exit.covers, '1') < 0) {
-    return { status: 'Partial · ' + mul(exit.covers, p.size, 'floor'), full: false, trigger };
+    return { status: partOf(p, sub(p.size, bareOf(exit, p.size))), full: false, trigger };
   }
   if (trigger && kind === 'stop' && tooLate(p, trigger)) return { status: 'After liquidation', full: false, trigger };
   if (trigger) return { status: 'Active', full: true, trigger };
@@ -39,7 +41,7 @@ export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
     const covers = add(...working.map((g) => g.covers));
     if (working.length > 1 && cmp(covers, p.size) >= 0) return { status: several(p, kind) + ' ' + kind + 's', full: false, all: true };
     return {
-      status: 'Partial · ' + covers,
+      status: partOf(p, covers),
       full: false,
       trigger: working.every((g) => cmp(g.trigger, working[0]!.trigger) === 0) ? working[0]!.trigger : undefined,
     };
@@ -68,9 +70,9 @@ export const asRead = (p: Position, kind: Guard['kind'] = 'stop'): Cover =>
   p.guardsRead === 'unknown'
     ? coverage(p, kind)
     : {
-        full: !!p[kind]?.trigger,
+        full: !!p[kind] && isZero(bareOf(p[kind], p.size)),
         trigger: p[kind]?.trigger,
-        status: p[kind]?.trigger ? 'Active' : 'No ' + kind,
+        status: !p[kind] ? 'No ' + kind : isZero(bareOf(p[kind], p.size)) ? 'Active' : partOf(p, sub(p.size, bareOf(p[kind], p.size))),
       };
 export function urgency(p: Position) {
   // A stop lost on fill must stay directly under its recovery action.

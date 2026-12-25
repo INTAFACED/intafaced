@@ -10,15 +10,17 @@ positions, orders, coins and dollars at one moment. It can only read.
   holds one.
 - **The account itself costs none of the reads the prices live on.** The exchange's live connection hands it over whole in about half a
   second. Only the list of coins, what it traded and what it keeps elsewhere are asked for, through the line of `market-reader`, which
-  counts them and gives them a third at most.
+  counts them and gives them less than half.
 - **One moment, not a mixture.** Positions and dollars come in two messages, and one can be a price older than the other. The dollars would
   then be wrong by that much. So an account is read until two readings agree. One that trades all the time is `steady: false` after three
   seconds, and says so.
 - **Three ways to keep money.** By market list, all together, or with coins that stand behind a loan: `money` says which, because in the
   second the dollars already hold the open results.
-- **What was before is asked for last,** after everybody who waits for an account: the fills the exchange still tells of (at most 2,000), those
-  of orders it worked off in slices, which stand in a list of their own, the funding as far back as those (at most 6,000 lines), what came and left without a trade, and what the account was worth over time. A full
-  answer may lack older lines, so each says from when on nothing is missing.
+  -- **What was before says who waits for it.** Somebody who looks at the account (`person`) gets it with the account itself, and everything else
+  (`past`) comes after whoever waits. It is the fills the exchange still tells of (at most 2,000), those of orders it worked off in slices, which
+  stand in a list of their own, what came and left without a trade, and what the account was worth over time. A full answer may lack older
+  lines, so each says from when on nothing is missing. Funding is asked for one stretch of time after the other, because the exchange tells the
+  oldest of it first: a stretch is told whole or not at all.
 - **One thing that nobody here can own doesn't refuse the rest.** A side of a prediction market is held like a coin, has no number in the answer
   and comes with its price. A balance nobody can name has `token: null`, and the copy lists it as left out. What refuses the whole account is
   what would make every sum wrong: an amount, a way of keeping money or the money of a market list that can't be read.

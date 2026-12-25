@@ -65,6 +65,9 @@ type Against = { readonly coin: string; readonly side: Side; readonly way: 'fall
 const MOVES = { falls: 'fall', rises: 'rise' } as const;
 export const noStopWords = (one: Against, borrowed = false) =>
   `${borrowed ? 'The' : 'Your'} ${one.coin} ${one.side} has no stop.${one.cost === null ? '' : ` A 5% ${MOVES[one.way]} costs ${about(one.cost)}.`}`;
+/** "Only 7.95 of your 130.34 ANT short have a stop, at 158.80." The rest is said with it, because that is what can go. */
+export const partStopWords = (one: { coin: string; side: Side; covered: Dec; size: Dec; at: Dec }, borrowed = false) =>
+  `Only ${shown(one.covered)} of ${borrowed ? 'the' : 'your'} ${shown(one.size)} ${one.coin} ${one.side} have a stop, at ${shown(one.at)}.`;
 export const countHow = (one: { none: number; of: number }) =>
   one.none === one.of
     ? `None of your ${count(one.of)} open trades has a stop.`
@@ -276,6 +279,7 @@ export const HOW = {
 export const PRESS = {
   walk: 'Can I walk away?',
   stop: 'Set a stop',
+  cover: 'Cover all of it',
   price: 'Change the price',
   even: 'Show break-even',
   trade: 'Show trade',

@@ -9,13 +9,14 @@ import {
 } from '@intafaced/contracts/trade-account-copy-procedures';
 import { accountChanged, accountStanding, accountTurn, watchAccountTurns } from '../../../shared/account-stands';
 import type { ApiClient, ApiResult } from '../../../shared/api';
-import type { Known, Live } from '../../plug';
+import type { Known, Live, Time } from '../../plug';
 import type { Book, Copied, CopyNow, CopyPart, Found } from '../../plug/copy';
 import { cell } from '../cell';
 import type { Which } from '../money/copied';
 import type { Store } from '../store';
 import { readBook } from './read-book';
 import {
+  ALL_HERE,
   ASKS,
   bookOf,
   BY_KEY,
@@ -26,6 +27,7 @@ import {
   lineOf,
   NO_ANSWER,
   NO_WALLET,
+  NONE_YET,
   NOT_SENT,
   pastOf,
   REFUSED,
@@ -42,8 +44,10 @@ export interface CopyDeps {
   readonly owner: Store<{ readonly address: string | null; readonly unknown: boolean }>;
   /** Another account stands there now, or its past has come, so everything that was read before is over. */
   changed(): void;
-  /** What was traded before the copy is still being read, or it isn't. */
-  coming(yes: boolean): void;
+  /** Since then everything that happened is with our service. What was before is still being read. */
+  coming(from: Time): void;
+  /** The oldest of it came too, and nothing else changed. */
+  grew(): void;
 }
 
 /** The first who asks waits while they are picked. After that they stay for half an hour. */
@@ -51,11 +55,13 @@ const BOOKS_MS = 3_000;
 const BOOKS_LATER_MS = 60_000;
 /** While it is being read, and while the copy is made behind it. */
 const EVERY_MS = 300;
-/** The past comes some seconds behind the copy, or minutes when many people copy. Nobody waits for it. */
+/** The last days and the line from the first day come with the account, or some seconds later while many people copy. Somebody looks at them. */
+const SOON_ASKED = 40;
+/** The oldest comes behind it in a minute or two, and nobody waits for it. */
 const PAST_EVERY_MS = 2_000;
-const PAST_ASKED_MOST = 150;
-/** The line from the first day comes with the account, or some seconds later while the exchange lets us ask only so much. */
-const LINE_ASKED_MOST = 30;
+const PAST_ASKED = 150;
+const PAST_LATE_MS = 15_000;
+const LINE_ASKED_MOST = 60;
 /** One answer that got lost says nothing. So many in a row do. */
 const LOST_MOST = 5;
 /** So long a press goes on by itself while our service doesn't answer. Its door is closed for some seconds whenever a new version of it starts. */
@@ -108,6 +114,12 @@ const running = ({ reading, copy, refused }: View): boolean =>
     (reading.state === 'done' && refused === null && copy?.reading !== reading.id));
 
 const comes = (view: View | null): boolean => view?.copy?.past?.state === 'coming';
+const older = (view: View | null): boolean => view?.copy?.past?.older === true;
+function hereFrom(view: View | null): Time {
+  if (comes(view)) return NONE_YET;
+  const from = older(view) ? view?.copy?.past?.fundingFrom : null;
+  return from ? Date.parse(from) : ALL_HERE;
+}
 /** The account was read and its line isn't here yet. A borrowed one never has any: it would say whose it is. */
 const lacksLine = (view: View | null): boolean => {
   const found = view?.reading?.found ?? null;
@@ -149,7 +161,7 @@ function nowOf(view: View, pressed: Press | null): CopyNow {
 }
 
 /** `which`: the account our service last said stands there. It is asked for as long as somebody watches this or `now`. */
-export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart & { readonly which: Store<Known<Which>> } {
+export function createCopy({ api, owner, changed, coming, grew }: CopyDeps): CopyPart & { readonly which: Store<Known<Which>> } {
   const now = cell<CopyNow>();
   const which = cell<Which>();
   let whose: string | null = null;
@@ -176,7 +188,7 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
     which.set({ is: 'known', value: { account: next.stands, copy: next.copy !== null }, at: Date.now() });
     // the total of the one before doesn't stand until the exchange answers again
     if (whose !== null && before && before.stands !== next.stands) accountChanged(whose, next.stands);
-    if (waits) coming(true);
+    if (waits) coming(NONE_YET);
     const state = nowOf(next, pressed);
     // The public read expires independently of the copy. A later poll about the old fills can no longer
     // return the line. Keep it for this copy only, without putting the expired reading back into the API view.
@@ -196,19 +208,20 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
     // once its past is there, everything that shows it is read again
     if (before && (before.stands !== next.stands || (came && !waits))) changed();
     // only now: until everything was read again, what stands there is still without that past
-    if (!waits) coming(false);
+    if (!waits) coming(hereFrom(next));
+    if (before?.stands === next.stands && older(before) && !older(next)) grew();
   };
 
-  /** Asks for the past of a copy until it is there, and for the line of an account that waits for a yes. */
+  /** Asks for the past of a copy until all of it is there, and for the line of an account that waits for a yes. */
   async function awaitPast(mine: number, of: string): Promise<void> {
-    const waits = (asked: number) =>
-      (asked < PAST_ASKED_MOST && comes(view)) || (asked < LINE_ASKED_MOST && last.at === 'read' && lacksLine(view));
-    for (let asked = 0; waits(asked); asked++) {
-      await new Promise((go) => setTimeout(go, PAST_EVERY_MS));
+    const looked = (asked: number) => comes(view) || (asked < LINE_ASKED_MOST && last.at === 'read' && lacksLine(view));
+    for (let asked = 0; looked(asked) || older(view); asked++) {
+      const everyMs = asked < SOON_ASKED && looked(asked) ? EVERY_MS : asked < PAST_ASKED ? PAST_EVERY_MS : PAST_LATE_MS;
+      await new Promise((go) => setTimeout(go, everyMs));
       if (mine !== turn) return;
       const answer = await api().call(ACCOUNT_COPY_GET, { owner: of });
       if (mine !== turn) return;
-      const came = answer.ok && ((comes(view) && !comes(answer.data)) || (lacksLine(view) && !lacksLine(answer.data)));
+      const came = answer.ok && [comes, older, lacksLine].some((misses) => misses(view) && !misses(answer.data));
       if (came) show(answer.data);
     }
   }
@@ -223,7 +236,7 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
         show(answer.data);
         if (!running(answer.data)) return;
       } else if ((lost += 1) >= most) {
-        coming(false);
+        coming(ALL_HERE);
         if (pressed) notSent(NOT_SENT);
         else now.set({ is: 'unknown', why: NOT_SENT });
         if (!pressed || view?.stands !== accountStanding(of)) void later(mine, of);
@@ -306,7 +319,7 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
     void awaitPast(mine, of);
     if (heard) return last;
     const said = last;
-    coming(comes(view));
+    coming(hereFrom(view));
     // the exchange may have named another account while our service was silent
     look();
     return said;
@@ -322,7 +335,7 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
     const elsewhere = address === whose;
     if (elsewhere) {
       if (address === null || changes === changedAt) return;
-      if (pressing > 0) return coming(true);
+      if (pressing > 0) return coming(NONE_YET);
       changedAt = changes;
       if (view?.stands === accountStanding(address)) return;
     }
@@ -331,7 +344,7 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
     pressed = null;
     last = { at: 'none' };
     const mine = ++turn;
-    coming(elsewhere);
+    coming(elsewhere ? NONE_YET : ALL_HERE);
     now.set({ is: 'loading' } satisfies Known<CopyNow>);
     which.set({ is: 'loading' });
     if (address === null) return;

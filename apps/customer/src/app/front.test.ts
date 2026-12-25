@@ -47,7 +47,7 @@ it.each([
   ['one that comes back while somebody is busy', '/trade/futures', [ASKING, MISSED, 'press' as const, isIn('next')], false],
   ['a sign-in by hand, which leads on by itself', '/trade/futures', [ASKING, OUT, isIn('next')], false],
   ['a sign-in that is only renewed', '/home', [ASKING, isIn(), isIn('next')], false],
-  ['a page that only today’s app can carry out', '/support/guest/verify', [ASKING, isIn('next')], false],
+  ['a link from Support', '/support/guest/verify', [ASKING, isIn('next')], true],
   ['an address that only today’s app had', '/verification', [ASKING, isIn('next')], true],
   ['an account that is not on the list', '/home', [ASKING, isIn()], false],
 ])('%s', (_what, path, states, opens) => {

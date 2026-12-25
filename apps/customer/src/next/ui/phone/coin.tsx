@@ -1,4 +1,5 @@
 /** A coin, a share or a metal on the phone: its price, its chart with what is yours on it, your trade between its stop and its target, and what you can do under the thumb. */
+import { coverOf, shareCovered } from '../../base/cover.ts';
 import { cmp, neg, toPixel } from '../../base/dec.ts';
 import { useEffect, useMemo, useState, type JSX } from 'react';
 import { atExit } from '../../base/exits.ts';
@@ -12,7 +13,7 @@ import { Moves, Yours, useMarks } from '../columns/coin.tsx';
 import { Face, Moved, Price, Sign, cash, pct, plain, priced, tone, useAsset, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
 import { isLeft, leave, mayLeave, useLeft } from '../columns/left.ts';
 import { Why } from '../columns/state.tsx';
-import { known, type Page } from '../columns/trail.ts';
+import { known, type Page, leadsTo } from '../columns/trail.ts';
 import { Lens, Track } from '../glass/parts.tsx';
 import { PhoneCandles } from './candles.tsx';
 import { Finger } from './finger.tsx';
@@ -276,7 +277,13 @@ function Risk({ a, at }: { a: Asset; at: number }): JSX.Element | null {
   const plug = usePlug(),
     open = useOpens(),
     all = (useKnown(plug.dangers) ?? []).filter(
-      (d) => !isLeft(d) && d.market && a.markets.includes(d.market) && !d.draft && !ELSEWHERE.has(d.kind),
+      (d) =>
+        !isLeft(d) &&
+        d.market &&
+        a.markets.includes(d.market) &&
+        !d.draft &&
+        // that it has no stop says the trade itself, unless a stop stands there for a part of it
+        (!ELSEWHERE.has(d.kind) || (d.kind === 'no stop' && !!d.fix && leadsTo(plug, d.market, d.fix).covers)),
     );
   if (!all.length) return null;
   return (
@@ -288,23 +295,15 @@ function Risk({ a, at }: { a: Asset; at: number }): JSX.Element | null {
             <Sign of="warn" />
             <p>{plain(d.words)}</p>
             {f ? (
-              <button
-                type="button"
-                onClick={() =>
-                  open(
-                    f.do === 'protect' && f.stop !== 'keep' && f.stop !== 'none' && f.stop !== 'entry'
-                      ? { k: 'exit', id: a.id, market: d.market!, what: 'stop', at: f.stop }
-                      : { k: 'sure', draft: f },
-                    at,
-                  )
-                }
-              >
+              <button type="button" onClick={() => open(leadsTo(plug, d.market!, f).page, at)}>
                 {f.do === 'close'
                   ? f.share === '0.5'
                     ? 'Close half'
                     : 'Make it smaller'
                   : f.do === 'protect'
-                    ? 'Better stop'
+                    ? leadsTo(plug, d.market!, f).covers
+                      ? 'Cover it'
+                      : 'Better stop'
                     : 'Repair it'}
               </button>
             ) : null}
@@ -353,12 +352,15 @@ function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any): void
   const plug = usePlug(),
     p = (useKnown(plug.positions) ?? []).find((x) => x.market === market);
   if (!p) return null;
+  const c = coverOf(p),
+    part = c.is === 'part' ? shareCovered(c, p.size) : null;
   const end = (what: 'stop' | 'target', name: string, e: Exit | null): JSX.Element => (
     <button type="button" onClick={() => go({ k: 'exit', id: a.id, market, what })}>
       {e ? (
         <>
           {name} <b className={tone(atExit(e))}>{cash(atExit(e), true)}</b>
           {e.ahead ? ' from now' : ''}
+          {part && what === 'stop' ? <b className="warn">, for {part} of it</b> : null}
         </>
       ) : p.guardsRead === 'unknown' ? (
         `${name} not read`
