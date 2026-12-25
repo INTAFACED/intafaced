@@ -162,7 +162,9 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
   const step = useRef(4),
     stood = useRef<number | null>(null),
     k = usePart(seenOf(plug).account, (a) => {
-      const v = toPixel(totalOf(a) ?? '0');
+      const amount = totalOf(a);
+      if (amount === null) return null;
+      const v = toPixel(amount);
       return stood.current !== null && Math.abs(v - stood.current) < step.current ? stood.current : (stood.current = v);
     }),
     total = 'value' in k ? k.value : null;

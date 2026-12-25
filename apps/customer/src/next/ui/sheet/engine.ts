@@ -139,7 +139,7 @@ export class Engine {
       plug.orders,
       (plug.seen ?? plug).account,
       ...(plug.trades ? [plug.trades] : []),
-      ...(plug.money ? [plug.money.places, plug.money.moves] : []),
+      ...(plug.money ? [plug.money.places, plug.money.moves, plug.money.gaps] : []),
     ])
       this.offs.push(l.watch(later));
     this.offs.push(
