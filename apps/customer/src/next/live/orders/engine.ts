@@ -28,6 +28,7 @@ import {
   type VenueOrder,
   type VenueUp,
 } from '../../../features/trade/plain';
+import { PREPARE_UNREAD } from '../../../features/trade/venue/send-action';
 import { TRADE_LIMIT_GET } from '@intafaced/contracts/trade-limit-procedures';
 import { venueClientOrderId } from '@intafaced/venue-contracts';
 import { accountStanding, accountTurn as stands, clearsWithAccount, watchAccountTurns } from '../../../shared/account-stands';
@@ -179,6 +180,8 @@ interface Made {
   readonly stands: number;
   /** When our service judged it, by its own clock: the same order signed after that, on whatever device, isn't sent again. */
   readonly judgedAt: string | null;
+  /** When the figures it rests on were read. */
+  readonly readAt: number;
   /** What was written down last before something left this browser. Null while nothing has. */
   left: string | null;
 }
@@ -269,9 +272,25 @@ interface Note {
   readonly over: AbortSignal;
 }
 const STOPPED: Refusal = { refused: 'next.stopped', words: 'Stopped. Nothing was sent.' };
-const TOO_SLOW: Refusal = { refused: 'next.too_slow', words: 'The exchange is too slow right now. Nothing was sent.' };
-/** Held with less left than this, it was the review that ran out, and not the exchange that took long. */
-const NEAR_ITS_END_MS = 10_000;
+const TOO_SLOW: Refusal = { refused: 'next.too_slow', words: 'That took too long. Nothing was sent.' };
+/**
+ * How long a press may take before anything of it has left, counted from the press and never from its review: whoever pressed in time isn't told
+ * afterwards that the review was too old. The worst price that was read stays the limit all the while.
+ */
+const SEND_MS = 45_000;
+/** What a close can do without is waited for this long, and so is a figure that may be missing. On a slow day every question takes seconds. */
+const WAITS_MS = 2_500;
+/** What was read this long ago still says what a close is about, when the account answers late. */
+const RECENT_MS = 60_000;
+/** So long nobody is offered a second close beside one that has no answer: it is found out first. After that the way out is open again. */
+const CLOSE_HELD_MS = 30_000;
+/** Once the exchange has answered for what was asked, what is only tidied up or looked at after it is waited for this long before the person hears. */
+const TOLD_MS = 800;
+/** How long whatever comes next in a market waits for what is still tidied up there. */
+const TIDY_WAITS_MS = 15_000;
+/** Whatever comes first: the answer, or null once this time is over. The question goes on. */
+const within = <T>(job: Promise<T>, ms: number): Promise<T | null> =>
+  Promise.race([job, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
 const REVIEW_OLD: Refusal = { refused: 'next.review_old', words: 'This review is too old. Nothing was sent. Review it again.' };
 
 const frozen = <T>(value: T): T => {
@@ -445,7 +464,7 @@ export function createOrders(deps: OrdersDeps) {
    * `glance`: for a figure on a screen. A review and a send never share an answer; the markets of one press do. `again`: its time came and
    * nobody waits for it, so it goes out with the page's other reads.
    */
-  const read = async (market: string, glance: boolean | 'again' | Reads = false) => {
+  const read = async (market: string, glance: boolean | 'again' | Reads = false, hears?: (facts: Facts) => void) => {
     const up = status();
     const { owner } = acting();
     if (!owner || !up) return { ok: false as const, refusal: nobody()! };
@@ -462,10 +481,10 @@ export function createOrders(deps: OrdersDeps) {
     const early = (facts: Facts) => {
       const had = known.get(market);
       if (stands(owner) !== stood) return;
-      if (had?.owner !== owner) return show(facts);
-      if (speaks(began.get(market) ?? 0)) return;
       const { best, capBps, positions, orders, summary, leverage, saidAt, at } = facts;
-      show({ ...had, best, capBps, positions, orders, summary, leverage, saidAt, at });
+      const now = had?.owner === owner ? { ...had, best, capBps, positions, orders, summary, leverage, saidAt, at } : facts;
+      hears?.(now);
+      if (had?.owner !== owner || !speaks(began.get(market) ?? 0)) show(now);
     };
     underway.set(market, (underway.get(market) ?? 0) + 1);
     const answer = await readFacts(
@@ -710,6 +729,7 @@ export function createOrders(deps: OrdersDeps) {
     reads?: Reads,
   ): Promise<Ready | { readonly ok: false; readonly refusal: Refusal; readonly quote?: string }> {
     const no = (why: Refusal, facts?: Facts) => ({ ok: false as const, refusal: why, quote: facts?.market.quoteAsset });
+    if (draft.do !== 'close') await tidied(market);
     const { owner } = acting();
     const stood = owner ? stands(owner) : 0;
     const all = closesAll(draft);
@@ -717,8 +737,8 @@ export function createOrders(deps: OrdersDeps) {
     let turn = 0;
     try {
       const mine = book();
-      const held = all ? null : mine?.of(market);
-      if (held) return no(heldBack(held));
+      const held = mine?.of(market);
+      if (held && inTheWay(held, draft)) return no(heldBack(held));
       // It was lost, and it did arrive: said once before the same goes out again, here or by a screen that showed it.
       const unsaid = () => (all || does === 'other' ? null : mine?.unsaid('next', { market, does, review: '' }));
       let late = unsaid();
@@ -735,7 +755,9 @@ export function createOrders(deps: OrdersDeps) {
     if (!read.ok) return no(read.refusal);
     const { from } = read;
     // A close whose account can't be read doesn't wait for another read, and one of several markets doesn't either.
-    const summed = SUMMED.has(draft.do) && from === null && !reads ? await readSums(read.facts) : withSums(read.facts);
+    // Without them a figure is missing, never the order: they aren't waited for longer than that.
+    const summed =
+      (SUMMED.has(draft.do) && from === null && !reads ? await within(readSums(read.facts), WAITS_MS) : null) ?? withSums(read.facts);
     const facts = draft.do === 'margin' ? await readMargin(summed) : summed;
     // What it would leave free and set aside is said before a trade is opened, and never as a blank that the next moment fills.
     if (draft.do === 'open' && facts.moneyUnread) return no(MONEY_UNREAD, facts);
@@ -805,7 +827,12 @@ export function createOrders(deps: OrdersDeps) {
       }
     const full = await noRoom(plan, facts);
     if (full) return no(full, facts);
-    return { ok: true, made: { draft, plan, words: plan.words, turn, owner: owner!, stands: stood, judgedAt }, facts, from };
+    return {
+      ok: true,
+      made: { draft, plan, words: plan.words, turn, owner: owner!, stands: stood, judgedAt, readAt: facts.at },
+      facts,
+      from,
+    };
   }
 
   /** Every new order of a move, judged by our service and the exchange. One that they refuse, or that the exchange would
@@ -890,7 +917,8 @@ export function createOrders(deps: OrdersDeps) {
       draft,
       preview: structuredClone(wide ? preview : atMost(draft, preview)),
       words: said,
-      until: (from === null ? Math.min(...each.map((one) => one.facts.at)) : Date.now()) + REVIEW_MS,
+      // Counted from here, where it is shown, and not from when its reading began: a slow answer took that time from whoever reads it.
+      until: Date.now() + REVIEW_MS,
       ...(changed.length > 0 ? { changed } : {}),
     }) as Reviewed;
     made.set(reviewed, {
@@ -909,7 +937,7 @@ export function createOrders(deps: OrdersDeps) {
     const draft = frozen(structuredClone(asked));
     // On a new phone or browser nothing can be sent until its wallet allowed it once: said here with the step that gives it, and never only
     // after somebody pressed to send. A preview stays free of it, because the figures of a trade that is only tried out are right without it.
-    if (await tradingFirst?.()) return offeredWith(lacksFee?.() && surelyHasFee(draft) ? bothFirst(status()) : TRADING_FIRST);
+    if (await mayNotTrade(asked)) return offeredWith(lacksFee?.() && surelyHasFee(draft) ? bothFirst(status()) : TRADING_FIRST);
     if (isWide(draft)) return reviewWide(draft);
     let market = marketOf(draft);
     if (!market && draft.do === 'change order') {
@@ -925,6 +953,11 @@ export function createOrders(deps: OrdersDeps) {
     if (one.ok) return seal(draft, [one], { ...one.made.plan, wide: false });
     return offeredWith(one.refusal);
   }
+  /** A close doesn't wait for that answer: where nobody knows, sending finds out before anything is signed. */
+  const mayNotTrade = async ({ do: does }: Draft): Promise<boolean> => {
+    const asked = Promise.resolve(tradingFirst?.() ?? false);
+    return does === 'close' || does === 'close all' ? !!(await within(asked, WAITS_MS)) : asked;
+  };
   /** What stops it, with the step that gives what is missing. */
   function offeredWith(refusal: Refusal): Refused {
     const { allow, passes: _, ...why } = refusal;
@@ -939,16 +972,20 @@ export function createOrders(deps: OrdersDeps) {
     if (why) return offeredWith(why);
     const { owner } = acting();
     const reads = oneMoment(owner!);
-    const [positions, orders, markets] = await Promise.all([
-      reads.venue.positions(owner!),
-      reads.venue.openOrders(owner!),
-      reads.venue.markets(),
-    ]);
+    const asked = Promise.all([reads.venue.positions(owner!), reads.venue.openOrders(owner!), reads.venue.markets()]);
+    void asked.catch(() => {});
+    const last = whole?.();
+    const early = draft.do === 'close all' && last?.at != null && last.positions ? await within(asked, WAITS_MS) : await asked;
+    const [positions, orders, markets] = early ?? [];
     const now: Whole = {
-      // A close may rest on what was read last: a failed read never stops it.
-      positions: positions.ok ? positions.data.value : draft.do === 'close all' ? (newest()?.positions ?? null) : null,
-      orders: orders.ok ? orders.data.value : null,
-      listed: markets.ok ? markets.data.value.map((one) => one.symbol) : null,
+      // A close may rest on what was read last: a read that fails or comes late never stops it.
+      positions: positions?.ok
+        ? positions.data.value
+        : draft.do === 'close all'
+          ? ((positions ? null : last?.positions) ?? newest()?.positions ?? null)
+          : null,
+      orders: orders?.ok ? orders.data.value : orders ? null : (last?.orders ?? null),
+      listed: markets?.ok ? markets.data.value.map((one) => one.symbol) : markets ? null : (last?.listed ?? null),
     };
     const ones = onesOf(draft, now);
     if ('refused' in ones) return offeredWith(ones);
@@ -977,12 +1014,36 @@ export function createOrders(deps: OrdersDeps) {
     return 'refused' in said ? said : seal(draft, ready, { ...said, wide: true, turned });
   }
 
-  /** A close may rest on what was read last: it can only make a position smaller, so a failed read never stops it. */
+  /** A close waits for one that has no answer, for as long as that is about to be found out. Nothing else stands in the way of closing everything. */
+  const inTheWay = ({ does, since }: Held, draft: Draft): boolean =>
+    !closesAll(draft) || (does === 'close' && Date.now() - since < CLOSE_HELD_MS);
+
+  /**
+   * A close may rest on what was read last: it can only make a position smaller, so neither a read that fails nor one that comes late stops it. What
+   * this read already said of the price and the position goes before that: the rest of it, such as a permission, is never waited for.
+   */
   async function readFor(closes: boolean, market: string, reads?: Reads) {
-    const answer = await read(market, reads);
-    if (answer.ok) return { ok: true as const, facts: answer.facts, from: null };
+    const heard: { facts: Facts | null; first?: () => void } = { facts: null };
+    const first = new Promise<null>((resolve) => (heard.first = () => resolve(null)));
+    const asked = read(market, reads, (facts) => {
+      heard.facts = facts;
+      heard.first?.();
+    });
+    const rests = closes && !tradesCoins(market);
+    const now = (facts: Facts) => ({ ok: true as const, facts, from: null });
+    const then = (last: Facts) => ({ ok: true as const, facts: last, from: last.at });
+    if (rests) {
+      void asked.catch(() => {});
+      const early = await within(asked, WAITS_MS);
+      const last = lastOf(market);
+      if (!early && !heard.facts && last && Date.now() - last.at < RECENT_MS) return then(last);
+      if (!early) await Promise.race([asked, first]);
+      if (!early && heard.facts) return now(heard.facts);
+    }
+    const answer = await asked;
+    if (answer.ok) return now(answer.facts);
     const last = lastOf(market);
-    return closes && last && !isCoin(last) ? { ok: true as const, facts: last, from: last.at } : answer;
+    return rests && last ? then(last) : answer;
   }
 
   /** `first`: runs when nothing here stands in its way any more, before the last look at the account. What it refuses doesn't go out. */
@@ -1000,15 +1061,19 @@ export function createOrders(deps: OrdersDeps) {
     leaves?: Leaves,
     underway?: Underway,
   ): Promise<Outcome> {
+    // The one place that asks how old it is: at the press, and never while it is on its way.
+    if (Date.now() >= reviewed.until) return refused(REVIEW_OLD);
     const reads = wide ? oneMoment(each[0]!.owner) : undefined;
     const press = underway && onePress(underway);
     const answers = await Promise.all(
       each.map((mine) =>
         // Whoever pressed always gets an answer, also when something here breaks: nothing went out, or nobody knows yet.
-        inTime(reviewed, press, (way) => sendOnce(reviewed, mine, way, reads, first, leaves)).catch((): Outcome =>
-          mine.left === null
-            ? refused({ refused: 'next.failed', words: 'That went wrong before anything was sent.' })
-            : { result: 'unanswered', words: mine.left },
+        toldSoon((says) =>
+          inTime(press, (way) => sendOnce(mine, way, says, reads, first, leaves)).catch((): Outcome =>
+            mine.left === null
+              ? refused({ refused: 'next.failed', words: 'That went wrong before anything was sent.' })
+              : { result: 'unanswered', words: mine.left },
+          ),
         ),
       ),
     );
@@ -1018,15 +1083,19 @@ export function createOrders(deps: OrdersDeps) {
       return answer.result === 'accepted' && closedAll(plan, answer) ? [{ market: plan.market, orders: answer.orders }] : [];
     });
     // Without it a figure is missing, never the answer.
-    const results = closes.length > 0 ? await readResults(venue(), each[0]!.owner, closes).catch(() => null) : null;
+    const results =
+      closes.length > 0
+        ? await within(
+            readResults(venue(), each[0]!.owner, closes).catch(() => null),
+            WAITS_MS,
+          )
+        : null;
     return answered(
       each.map((one) => one.plan),
       answers,
       results,
     );
   }
-
-  const old = (reviewed: Reviewed) => (Date.now() >= reviewed.until ? REVIEW_OLD : null);
 
   /** Several markets are one press: once the first has left, none of the others can be stopped any more. */
   function onePress({ stop, left }: Underway): Underway {
@@ -1048,7 +1117,7 @@ export function createOrders(deps: OrdersDeps) {
    * Runs one send, whose reads can take as long as a slow exchange likes, and answers at once when it ends before anything left. What still
    * runs then finds the way shut in `leaves`, the one step in front of everything that goes out.
    */
-  async function inTime({ until }: Reviewed, underway: Underway | undefined, run: (way: Way) => Promise<Outcome>): Promise<Outcome> {
+  async function inTime(underway: Underway | undefined, run: (way: Way) => Promise<Outcome>): Promise<Outcome> {
     const over = new AbortController();
     let left = false;
     const end = (why: Refusal) => (left ? undefined : over.abort(why));
@@ -1060,8 +1129,7 @@ export function createOrders(deps: OrdersDeps) {
     };
     underway?.stop.addEventListener('abort', stopped);
     if (underway?.stop.aborted) stopped();
-    const has = until - Date.now();
-    const timer = setTimeout(() => end(has < NEAR_ITS_END_MS ? REVIEW_OLD : TOO_SLOW), has);
+    const timer = setTimeout(() => end(TOO_SLOW), SEND_MS);
     try {
       return await unlessOver(over.signal, () => run({ over: over.signal, leaves }));
     } finally {
@@ -1080,11 +1148,26 @@ export function createOrders(deps: OrdersDeps) {
   const accountTurn = <T>(mine: Made, run: () => Promise<T>): Promise<T> =>
     mine.plan.spends ? locks.request(`if.venue.account.${mine.owner.toLowerCase()}`, run) : run();
 
-  async function sendOnce(reviewed: Reviewed, mine: Made, way: Way, reads?: Reads, first?: First, leaves?: Leaves): Promise<Outcome> {
+  type Says = (now: Outcome) => void;
+  /** The first of the two: what is said while the rest still runs, or how it ended. */
+  const toldSoon = (run: (says: Says) => Promise<Outcome>): Promise<Outcome> =>
+    new Promise((resolve, reject) => void run(resolve).then(resolve, reject));
+
+  /** What still runs behind an order that was told already, by its market. */
+  const behind = new Map<string, Promise<void>>();
+  /** Whatever comes next there is judged on what that leaves, and isn't refused for it. */
+  const tidied = (market: string) => within(behind.get(market) ?? Promise.resolve(), TIDY_WAITS_MS);
+
+  async function sendOnce(mine: Made, way: Way, says: Says, reads?: Reads, first?: First, leaves?: Leaves): Promise<Outcome> {
     const { market } = mine.plan;
     const coin = coinOf(market);
-    const outdated = old(reviewed);
-    if (outdated) return refused(outdated);
+    if (!closesAll(mine.draft)) await tidied(market);
+    let ends = () => {};
+    const whole = new Promise<void>((resolve) => (ends = resolve));
+    const tells: Says = (now) => {
+      behind.set(market, whole);
+      says(now);
+    };
     // One market, one sender: across every tab of this browser and both fronts, from the last check until the answer. Orders
     // that use the same free money wait for each other, so that the second is judged on what the first left.
     return inMarket({ locks, owner: mine.owner, market, alone: true }, async (free): Promise<Outcome> => {
@@ -1097,13 +1180,16 @@ export function createOrders(deps: OrdersDeps) {
       // One that is over lets go of both turns at once, also while it waits for the second or for an answer.
       return unlessOver(way.over, () =>
         accountTurn(mine, () =>
-          unlessOver(way.over, () => sendInTurn(reviewed, mine, way, reads, first, leaves)).finally(() => plans.delete(mine.id)),
+          unlessOver(way.over, () => sendInTurn(mine, way, tells, reads, first, leaves)).finally(() => plans.delete(mine.id)),
         ),
       ).finally(() => checks?.drop(mine.id));
+    }).finally(() => {
+      if (behind.get(market) === whole) behind.delete(market);
+      ends();
     });
   }
 
-  async function sendInTurn(reviewed: Reviewed, mine: Made, way: Way, reads?: Reads, first?: First, leaves?: Leaves): Promise<Outcome> {
+  async function sendInTurn(mine: Made, way: Way, says: Says, reads?: Reads, first?: First, leaves?: Leaves): Promise<Outcome> {
     const { market } = mine.plan;
     const coin = coinOf(market);
     const holdsHere = holdBook(mine.owner, box);
@@ -1111,22 +1197,23 @@ export function createOrders(deps: OrdersDeps) {
       return refused({ refused: 'next.other_wallet', words: 'Another wallet is connected now. Nothing was sent. Review it again.' });
     if (stands(mine.owner) !== mine.stands) return refused({ ...ANOTHER_ACCOUNT, words: `${ANOTHER_ACCOUNT.words} Nothing was sent.` });
     try {
-      const held = closesAll(mine.draft) ? null : holdsHere.of(market);
-      if (held) return refused(heldBack(held));
+      const held = holdsHere.of(market);
+      if (held && inTheWay(held, mine.draft)) return refused(heldBack(held));
     } catch {
       return refused(UNREADABLE);
     }
-    if (holdsHere.turn(market) !== mine.turn)
-      return refused({
-        refused: 'next.turn_passed',
-        words: `Something else was sent in ${coin} after this review. Nothing was sent now. Review it again.`,
-      });
+    const passed: Refusal = {
+      refused: 'next.turn_passed',
+      words: `Something else was sent in ${coin} after this review. Nothing was sent now. Review it again.`,
+    };
+    if (holdsHere.turn(market) !== mine.turn) return refused(passed);
     const not = await first?.();
     if (not) return refused(not);
     const now = await readFor(mine.plan.closes, market, reads);
     if (!now.ok) return refused({ ...now.refusal, words: `${now.refusal.words} Nothing was sent.` });
     const seen = mine.draft.do === 'margin' ? await readMargin(now.facts) : now.facts;
-    const why = (now.from === null ? mine.plan.again(seen) : null) ?? old(reviewed) ?? (await noRoom(mine.plan, now.facts));
+    // What was read before its review says nothing new about it.
+    const why = (now.from === null || now.from > mine.readAt ? mine.plan.again(seen) : null) ?? (await noRoom(mine.plan, now.facts));
     if (why) return refused(why);
     if (mine.plan.priced) {
       // Ask about the same order. Keep the original review time for the duplicate check.
@@ -1141,12 +1228,12 @@ export function createOrders(deps: OrdersDeps) {
           refused: 'next.coin_terms_changed',
           words: `The terms changed. Nothing was sent. ${next.words} Review it again.`,
         });
-      const expired = old(reviewed);
-      if (expired) return refused(expired);
     }
     // Whoever comes next has this market's turn by now.
     if (way.over.aborted) return refused(way.over.reason as Refusal);
     try {
+      // Asked again in the step that counts it: closing everything doesn't wait for a turn, so two of them could have come this far together.
+      if (holdsHere.turn(market) !== mine.turn) return refused(passed);
       holdsHere.next(market);
     } catch {
       return refused(UNREADABLE);
@@ -1213,8 +1300,50 @@ export function createOrders(deps: OrdersDeps) {
       parts.push({ ...last, words: [sentence(last.words), words].join(' ') });
     };
     const placed = new Set<string>();
+    /** What was asked for has its answer, so it holds nothing any more, and the page reads what it did. The person hears it in a moment, whatever else runs. */
+    let saysIn: ReturnType<typeof setTimeout> | undefined;
+    /** How much had gone wrong when the person heard it. Null: they didn't yet. */
+    let early: number | null = null;
+    const endedAs = (did: Extract<Sent, { is: 'taken' }>, after: Awaited<ReturnType<typeof read>> | null): Outcome => {
+      const position = after?.ok ? positionIn(after.facts) : null;
+      // One order says what is left of the trade. Where a press was several, no one sum of what filled says it.
+      const [one, ...others] = steps.filter((step) => step.do === 'order');
+      const left =
+        after?.ok && one?.do === 'order' && one.intent.kind === 'place_order' && others.length === 0 && !one.moves && did.filled !== '0'
+          ? openAfter(positionIn(now.facts), { side: one.intent.side, filled: did.filled }, position)
+          : undefined;
+      // Its own stop says nothing about what was open before: while that can't be read, nobody says that all of it is covered.
+      const alone = mine.plan.preview.effect !== 'adds' && did.protected === true;
+      const isProtected = after?.ok ? position !== null && covered(position, after.facts.orders) : alone;
+      return {
+        result: 'accepted',
+        filled: did.filled,
+        price: did.price,
+        orders: did.ids,
+        protected: isProtected || (position === null && alone),
+        ...(left === undefined ? {} : { left }),
+        ...(parts.length > 1 || steps[0]?.moves ? { parts: [...parts] } : {}),
+      };
+    };
+    const answers = () => {
+      const did = main;
+      if (saysIn !== undefined || did === null) return;
+      try {
+        holdsHere.drop(mine.id);
+      } catch {
+        // It stays on the list, where it is asked about again: it can hold an order back, never send one twice.
+      }
+      tellHolds();
+      moved?.(market);
+      saysIn = setTimeout(() => {
+        early = failed().length;
+        says(endedAs(did, null));
+      }, TOLD_MS);
+    };
     for (const [i, step] of steps.entries()) {
       const { moves } = step;
+      // Nothing that was asked for is still to come: only what it leaves behind.
+      if (ordered && steps.slice(i).every((one) => one.do === 'sweep')) answers();
       if (step.do === 'keep' && (moves ? moves !== filled : !gone)) continue;
       if (moves && moves === over && step.do !== 'keep') continue;
       at = i;
@@ -1337,32 +1466,16 @@ export function createOrders(deps: OrdersDeps) {
     }
     if (mine.draft.do === 'margin') own.delete(olderKey(facts));
     // A press for several markets leaves nothing to look at: every close has looked itself, and the screen reads it all again.
+    if (!reads) answers();
     const after = reads ? null : await read(market);
-    const position = after?.ok ? positionIn(after.facts) : null;
-    // One order says what is left of the trade. Where a press was several, no one sum of what filled says it.
-    const [one, ...others] = steps.filter((step) => step.do === 'order');
-    const left =
-      after?.ok &&
-      now.ok &&
-      one?.do === 'order' &&
-      one.intent.kind === 'place_order' &&
-      others.length === 0 &&
-      !one.moves &&
-      main.filled !== '0'
-        ? openAfter(positionIn(now.facts), { side: one.intent.side, filled: main.filled }, position)
-        : undefined;
-    // Its own stop says nothing about what was open before: while that can't be read, nobody says that all of it is covered.
-    const alone = mine.plan.preview.effect !== 'adds' && main.protected === true;
-    const isProtected = after?.ok ? position !== null && covered(position, after.facts.orders) : alone;
-    return {
-      result: 'accepted',
-      filled: main.filled,
-      price: main.price,
-      orders: main.ids,
-      protected: isProtected || (position === null && alone),
-      ...(left === undefined ? {} : { left }),
-      ...(parts.length > 1 || steps[0]?.moves ? { parts } : {}),
-    };
+    clearTimeout(saysIn);
+    // The person was told already, and this went wrong behind it: it is said on its own.
+    const since = early === null ? [] : failed().slice(early);
+    if (since.length > 0) {
+      holdsHere.settle(hold, null, { reached: true, words: since.join(' ') });
+      tellHolds();
+    }
+    return endedAs(main, after);
   }
 
   /** What became of an order that was to move and is no longer open, from the exchange's own record. */
@@ -1599,14 +1712,22 @@ export function createOrders(deps: OrdersDeps) {
       key: withExits?.intent.actionKey ?? intent.clientOrderKey,
     });
     let signed = false;
-    const result = await actions.run(withExits?.intent ?? intent, {
-      ...(judgedAt ? { reviewedAt: judgedAt } : {}),
-      givenUp: note.over,
-      onSigned: () => {
-        signed = true;
-        note(proof());
-      },
-    });
+    const run = () =>
+      actions.run(withExits?.intent ?? intent, {
+        ...(judgedAt ? { reviewedAt: judgedAt } : {}),
+        givenUp: note.over,
+        onSigned: () => {
+          signed = true;
+          note(proof());
+        },
+      });
+    let result = await run();
+    // Making it ready had no answer, and nothing was signed. Whoever pressed isn't sent back for that: the same order is made ready once more, under
+    // the same key, for as long as the press lasts.
+    while (!signed && !note.over.aborted && result.kind === 'refused' && result.beforeWallet && result.code === PREPARE_UNREAD) {
+      await pause();
+      result = await run();
+    }
     const answer = withExits ? entryAnswer(result) : result;
     if (!signed && answer.kind === 'refused' && answer.code === 'idempotency.in_progress') note(proof());
     const entry = taken(answer);
