@@ -1084,6 +1084,19 @@
     text-overflow: ellipsis;
   }
 }
+/* Where the panel has room for one column only, a line that doesn't fit whole goes beside it, out of
+   sight, and is never cut in half. The heading leads to all of them. */
+@media (max-width: 1386px) {
+  .money .people .p-in {
+    display: flex;
+    flex-flow: column wrap;
+    align-content: flex-start;
+  }
+  .money .p-one {
+    width: 100%;
+    flex: none;
+  }
+}
 .money .m-dot {
   width: 28px;
   height: 28px;
