@@ -179,6 +179,9 @@ export function draftToDecision(
         targetPrice: draft.target === 'keep' || draft.target === 'none' ? null : draft.target,
       };
     case 'close':
+      if (draft.kind === 'limit' && (draft.stopTo !== undefined || draft.targetTo !== undefined)) {
+        return { error: 'Stop and target edits apply to market closes only in ten-minute replay. Use Edit exits separately.' };
+      }
       return {
         kind: 'close',
         symbol: draft.market,
@@ -525,6 +528,14 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
         problems.push({ field: 'market', words: `No open position in ${draft.market} at this minute.`, weight: 'stops' });
         return baseEmpty;
       }
+      if (draft.kind === 'limit' && (draft.stopTo !== undefined || draft.targetTo !== undefined)) {
+        problems.push({
+          field: 'price',
+          words: 'Stop and target edits apply to market closes only in ten-minute replay. Use Edit exits separately.',
+          weight: 'stops',
+        });
+        return baseEmpty;
+      }
       const px = draft.kind === 'limit' && draft.price ? draft.price : pos.side === 'long' ? m.bid : m.ask;
       const sz = cmp(draft.share, '1') >= 0 ? pos.size : max(m.lotSize, toStep(mul(pos.size, draft.share, 'floor'), m.lotSize, 'floor'));
       const val = mul(sz, px, 'half-up');
@@ -725,9 +736,18 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
         return baseEmpty;
       }
       const amt = draft.amount;
+      const keeps = div(mul(pos.size, pos.markPrice, 'ceil'), String(pos.leverage), 'ceil');
+      const removable = max('0', sub(pos.margin, keeps));
       if (cmp(amt, '0') <= 0) problems.push({ field: 'size', words: 'Amount must be above zero.', weight: 'stops' });
       if (draft.change === 'add' && cmp(amt, scenario.free) > 0) {
-        problems.push({ field: 'size', words: `Only $${scenario.free} is free to add at this minute.`, weight: 'stops' });
+        problems.push({ field: 'size', words: `Only ${usd(scenario.free)} is free to add at this minute.`, weight: 'stops' });
+      }
+      if (draft.change === 'remove' && cmp(amt, removable) > 0) {
+        problems.push({
+          field: 'size',
+          words: `At most ${usd(removable)} can be removed while keeping required margin at this minute.`,
+          weight: 'stops',
+        });
       }
       const newMargin = draft.change === 'add' ? add(pos.margin, amt) : max('0', sub(pos.margin, amt));
       const newFree = draft.change === 'add' ? max('0', sub(scenario.free, amt)) : add(scenario.free, amt);
@@ -737,8 +757,8 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
         value: amt,
         ownMargin: {
           asset: 'USDC',
-          most: draft.change === 'add' ? scenario.free : pos.margin,
-          keeps: div(mul(pos.size, pos.markPrice, 'ceil'), String(pos.leverage), 'ceil'),
+          most: draft.change === 'add' ? scenario.free : removable,
+          keeps,
           before: { margin: pos.margin, free: scenario.free },
           after: problems.length === 0 ? { margin: newMargin, free: newFree } : null,
         },

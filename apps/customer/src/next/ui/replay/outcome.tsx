@@ -315,11 +315,20 @@ export function OutcomeView({
         e.symbol === activeRaceSymbol && e.atMs <= step.atMs && (e.what === 'fill' || e.what === 'stop' || e.what === 'target') && e.price,
     );
     if (fill?.price) {
-      const verb = fill.what === 'stop' ? 'Stop filled' : fill.what === 'target' ? 'Target filled' : 'Closed';
+      let verb = 'Filled';
+      if (fill.what === 'stop') verb = 'Stop filled';
+      else if (fill.what === 'target') verb = 'Target filled';
+      else if (lastDecision?.kind === 'close_all' || (lastDecision?.kind === 'close' && lastDecision.symbol === activeRaceSymbol)) {
+        verb = 'Closed';
+      } else if (lastDecision?.kind === 'flip' && lastDecision.symbol === activeRaceSymbol) {
+        verb = 'Reversed';
+      } else if (lastDecision?.kind === 'open' && lastDecision.symbol === activeRaceSymbol) {
+        verb = !posForSymbol ? 'Opened' : posForSymbol.side === lastDecision.side ? 'Added' : 'Filled';
+      }
       return { price: fill.price, label: `${verb} ${px(fill.price)}` };
     }
     return null;
-  }, [result.changed, lastDecision, activeRaceSymbol, step.atMs]);
+  }, [result.changed, lastDecision, activeRaceSymbol, step.atMs, posForSymbol]);
 
   const miss = finished ? missedStop(result, lastDecision, scenario) : null;
   const topMarket = namedMarkets[0];
