@@ -29,4 +29,24 @@ describe('feed-link wake detection', () => {
       stop();
     }
   });
+
+  // Catches: hiding before readArrived() leaving seenAt = Infinity and missing 'woke' after sleep.
+  it('records hide time even before readArrived() so waking after sleep emits woke', () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-25T12:00:00.000Z') });
+    const events: LinkEvent[] = [];
+    const stop = watchLink((event) => events.push(event));
+    try {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+      readArrived();
+
+      vi.setSystemTime(Date.now() + 3_600_000);
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+      document.dispatchEvent(new Event('visibilitychange'));
+
+      expect(events).toEqual(['woke']);
+    } finally {
+      stop();
+    }
+  });
 });

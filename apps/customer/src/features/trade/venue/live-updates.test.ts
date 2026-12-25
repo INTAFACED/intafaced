@@ -185,9 +185,7 @@ describe('liveBook.seed', () => {
       at: t,
     });
     expect(seeded).toEqual({
-      venueId: '',
       asOf: '2026-12-25T10:00:00.000Z',
-      test: false,
       value: {
         symbol: 'BTC-PERP',
         bids: [
@@ -197,6 +195,8 @@ describe('liveBook.seed', () => {
         asks: [{ price: '60000.5', amount: '0.75' }],
       },
     });
+    expect(Object.hasOwn(seeded ?? {}, 'venueId')).toBe(false);
+    expect(Object.hasOwn(seeded ?? {}, 'test')).toBe(false);
     expect(live.seed?.({ ch: 'book', bids: [], asks: [], at: t })).toBeUndefined();
     expect(live.seed?.({ ch: 'trades', prints: [], at: t })).toBeUndefined();
   });
