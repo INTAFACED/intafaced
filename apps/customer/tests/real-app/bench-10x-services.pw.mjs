@@ -1715,6 +1715,8 @@ async function measureRoad2({ primary, bgLoad, wsUrl, allMarkets }) {
     });
 
     sentAt = performance.now();
+    const markedAt = Date.now(),
+      prior = tickLatencies.length;
     const moved = await timedFetch(`${TEST_VENUE}/test/set-mark`, {
       method: 'POST',
       body: { symbol: 'BTC-PERP', price: String(targetPx) },
@@ -1722,6 +1724,10 @@ async function measureRoad2({ primary, bgLoad, wsUrl, allMarkets }) {
     });
     expect(moved.ok, `set-mark ${targetPx}: ${moved.error}`).toBe(true);
     await Promise.race([allGot, pause(2_500)]);
+    console.log(
+      'FANOUT_PATH',
+      JSON.stringify({ markedAt, bid: wantBid, command: round2(moved.ms), ...summarizeSamples(tickLatencies.slice(prior)) }),
+    );
     unsub();
     // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- spacing between consecutive set-mark price ticks
     await pause(150);
@@ -2119,6 +2125,7 @@ test('10x wins services benchmark — all three hot roads on big 90-day account 
     await pause(500);
 
     // 5A. ROAD 1 — 25 orders on the BIG ACCOUNT through svc-edge (prepare -> EIP-712 session sign -> submit)
+    await connectWalletWithToken(primary.token, primary.privateKey);
     const r1Prep = [];
     const r1Sign = [];
     const r1Sub = [];
@@ -2176,8 +2183,10 @@ test('10x wins services benchmark — all three hot roads on big 90-day account 
     road2 = await measureRoad2({ primary, bgLoad, wsUrl, allMarkets });
 
     // 5C. ROAD 3 — 10 post-trade account refresh cycles on the BIG ACCOUNT under load
+    await connectWalletWithToken(primary.token, primary.privateKey);
     road3 = await measureRoad3({ primary, since7d, buyPrice, sellPrice });
     for (let i = 0; i < 24; i++) {
+      if (i % 8 === 0) await connectWalletWithToken(primary.token, primary.privateKey);
       const full = i % 4 === 1 || i % 4 === 2;
       const origins = i % 8 < 4 === (i % 2 === 0);
       const side = i % 2 === 0 ? 'buy' : 'sell';
@@ -2248,6 +2257,8 @@ test('10x wins services benchmark — all three hot roads on big 90-day account 
   );
   expect(results.road3.burstWallClockMs.count).toBeGreaterThan(0);
   expect(results.backgroundLoad.total).toBeGreaterThan(0);
+  expect(road1.ordersSucceeded).toBe(ROAD1_ORDERS);
+  expect(road3.orderErrors).toBe(0);
 
   // Additional browser phase on the same synthetic account. Keep it out of the API timing window.
   console.log('DESK_STAGE opening');
@@ -2330,7 +2341,7 @@ test('10x wins services benchmark — all three hot roads on big 90-day account 
       await page.waitForFunction(() => window.paintAt !== null, null, { timeout: 10000 });
       samples.push((await page.evaluate(() => window.paintAt)) - start);
       const matched = await page.evaluate(() => window.matchedAt);
-      console.log('PRICE_PATH', bookWireAt ? bookWireAt - start : null, matched ? matched - start : null, samples.at(-1));
+      console.log('PRICE_PATH', bookWireAt ? bookWireAt - start : null, matched ? matched - start : null, samples.at(-1), start, bid);
       await pause(150);
     }
     console.log('DESK_PRICES', JSON.stringify({ samples, ...summarizeSamples(samples) }));
@@ -2459,5 +2470,13 @@ test('10x wins services benchmark — all three hot roads on big 90-day account 
   } finally {
     const pressure = await crowd.stop();
     console.log('DESK_LOAD', pressure.total, pressure.failed);
+    const dir = path.join(stateDir, 'logs');
+    for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.log'))) {
+      const marks = fs.readFileSync(path.join(dir, file), 'utf8').matchAll(/BENCH_BOOK (venue|trade|ws) (\d+) (\d+)/g);
+      for (const [, step, time, raw] of marks) {
+        const price = step === 'ws' ? raw : fromUnits(BigInt(raw));
+        if (/^[56]\d{4}$/.test(price)) console.log('MARK_PATH', step, time, price);
+      }
+    }
   }
 });

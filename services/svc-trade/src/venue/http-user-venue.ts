@@ -587,9 +587,11 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
   }
 
   watchBook(symbol: string, depth: number, listener: VenueBookListener): () => void {
-    return this.watchEvents({ path: '/book-stream', query: { symbol, depth: String(depth) }, onRefusal: listener.onRefusal }, (data) =>
-      listener.onBook(readVenueAnswer<AsOf<VenueBook>>(data)),
-    );
+    return this.watchEvents({ path: '/book-stream', query: { symbol, depth: String(depth) }, onRefusal: listener.onRefusal }, (data) => {
+      const answer = readVenueAnswer<AsOf<VenueBook>>(data);
+      if (symbol === 'BTC-PERP') process.stderr.write('BENCH_BOOK trade ' + Date.now() + ' ' + String(answer.value.bids[0]?.price) + '\n');
+      listener.onBook(answer);
+    });
   }
 
   watchTrades(symbol: string, listener: VenueTradesListener): () => void {

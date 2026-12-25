@@ -148,6 +148,7 @@ export class VenueBookPush {
           }
           s.mode = 'push';
           s.last = snapshot;
+          if (marketId === 'BTC-PERP') process.stderr.write('BENCH_BOOK ws ' + Date.now() + ' ' + String(snapshot.bids[0]?.[0]) + '\n');
           this.#sink.book(snapshot);
         },
         heard,

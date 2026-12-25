@@ -337,6 +337,8 @@ export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): h
               const key = `book:${valueJson}`;
               if (key === last) return;
               last = key;
+              if (symbol === 'BTC-PERP')
+                process.stderr.write('BENCH_BOOK venue ' + Date.now() + ' ' + String(b.value.bids[0]?.price) + '\n');
               const body = Object.entries(wire)
                 .filter(([, inner]) => inner !== undefined)
                 .map(([field, inner]) =>
