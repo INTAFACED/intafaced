@@ -33,7 +33,8 @@ import { Called, nameAt, personAt } from '../columns/called.tsx';
 import { amountIs, useAsked, waitsFor } from '../columns/money-asked.ts';
 import { useMust } from '../columns/must.ts';
 import { useNumber } from '../columns/number.ts';
-import { useMove } from '../columns/state.tsx';
+import { Why, useMove } from '../columns/state.tsx';
+import { NO_WAY_IN } from '../columns/money.tsx';
 import { useReview } from '../columns/sure.tsx';
 import { dueWords, endWords, feeAhead, moveAmounts, outcomeOf, short, sumIn } from '../columns/outcome.ts';
 import { known, type Page } from '../columns/trail.ts';
@@ -753,6 +754,7 @@ function AddForm({ set }: { set: Set }): JSX.Element {
     [busy, work] = useState(false);
   return (
     <>
+      {ways.length ? null : <Why what="The ways to add money" of={[money.ways]} none={NO_WAY_IN} />}
       {ways.map((w) => (
         <div key={w.id} className="m-in">
           <h4>
