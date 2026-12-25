@@ -495,7 +495,10 @@ describe('startHistoryJobs scheduling and build triggers', () => {
     vi.useFakeTimers();
     try {
       vi.setSystemTime(new Date('2026-12-25T10:00:00.000Z'));
-      let releaseFirstBuild: (() => void) | null = null;
+      let releaseFirstBuild: () => void = () => undefined;
+      const firstBuildGate = new Promise<void>((resolve) => {
+        releaseFirstBuild = resolve;
+      });
       let firstCall = true;
       const h = createHarness({
         symbols: ['BTC-USDC'],
@@ -504,9 +507,7 @@ describe('startHistoryJobs scheduling and build triggers', () => {
         onDaysToBuild: async () => {
           if (firstCall) {
             firstCall = false;
-            await new Promise<void>((resolve) => {
-              releaseFirstBuild = resolve;
-            });
+            await firstBuildGate;
           }
         },
       });
@@ -522,7 +523,7 @@ describe('startHistoryJobs scheduling and build triggers', () => {
         expect(h.captureBookCalls).toHaveLength(1);
 
         // Unblock the in-flight boot build: it must NOT clear dirty because bookRev advanced.
-        releaseFirstBuild?.();
+        releaseFirstBuild();
         await vi.advanceTimersByTimeAsync(0);
         expect(h.built.filter((b) => b.kind === 'book_snapshots')).toHaveLength(0);
 
@@ -530,7 +531,7 @@ describe('startHistoryJobs scheduling and build triggers', () => {
         expect(h.daysToBuildCalls).toHaveLength(2);
         expect(h.built).toContainEqual({ symbol: 'BTC-USDC', kind: 'book_snapshots', day: '2026-12-25' });
       } finally {
-        releaseFirstBuild?.();
+        releaseFirstBuild();
         h.jobs.stop();
       }
     } finally {
