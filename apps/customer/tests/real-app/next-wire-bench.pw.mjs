@@ -310,11 +310,11 @@ async function seedActiveAccountOffline(owner, userId) {
     .poll(
       async () => {
         try {
-          const res = await fetch(`${UPSTREAM_ORIGIN}/api/v1/venue/tickers`, { signal: AbortSignal.timeout(5_000) });
+          const res = await fetch(`${UPSTREAM_ORIGIN}/api/v1/venue/markets`, { signal: AbortSignal.timeout(5_000) });
           if (res.status !== 200) return 0;
           const body = await res.json();
-          const rows = body?.value && typeof body.value === 'object' ? Object.values(body.value) : [];
-          return rows.filter((t) => Number.isFinite(Number.parseFloat(t?.last))).length;
+          const rows = Array.isArray(body?.value) ? body.value : [];
+          return rows.filter((m) => Number.isFinite(Number.parseFloat(m?.mark ?? m?.markPrice ?? m?.last))).length;
         } catch {
           return 0;
         }
