@@ -98,7 +98,7 @@ function positionsNow(s: Seen, m?: Market) {
   if (read.is === 'unknown') return { title: 'Your positions can’t be read right now' } as const;
   return { title: m ? `Checking what you have open in ${m.base}` : 'Checking what you have open' } as const;
 }
-function positionIn(s: Seen, m: Market) {
+function positionIn(s: Seen, m: Market): { p: Position; missing: null } | { p: null; missing: string } {
   const read = positionsNow(s, m);
   if (!read.positions) return { p: null, missing: read.title };
   const p = currentPosition(read.positions, m.id);
@@ -266,7 +266,8 @@ function funding(s: Seen, names: Shelf, t: string): Said | null {
 function whatIf(s: Seen, names: Shelf, t: string): Said | null {
   const a = /^(?:what\s+(?:happens\s+)?if|if|whatif)\s+(.+)$/i.exec(t);
   if (!a) return null;
-  const prices: Record<MarketId, Dec> = {},
+  const read = positionsNow(s),
+    prices: Record<MarketId, Dec> = {},
     said: string[] = [];
   let ms: Market[] = [],
     way = 1,
@@ -315,7 +316,6 @@ function whatIf(s: Seen, names: Shelf, t: string): Said | null {
       continue;
     }
     if (/^(everything|all|every)$/.test(raw)) {
-      const read = positionsNow(s);
       if (!read.positions) return { title: read.title, note: '' };
       const held = read.positions.value;
       if (!held.length) return { title: 'Nothing would change', note: 'You have no open position' };
@@ -328,14 +328,15 @@ function whatIf(s: Seen, names: Shelf, t: string): Said | null {
     ms = [m];
   }
   if (!sum) return null;
+  if (!read.positions) return { title: read.title, note: '' };
   return after(s, names, prices, said.join(', '));
 }
-function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: string): Said {
-  const now = val(s.plug.account.read()),
-    equity = accountAmount(now, 'equity'),
+function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: string, here?: Position): Said {
+  const now = s.plug.account.read(),
     of = Object.keys(prices);
-  if (!now) return { title: 'Your account can’t be read right now', note: words, of };
-  const w = s.plug.whatIf(prices),
+  if (now.is !== 'known') return { title: 'Your account can’t be read right now', note: words, of };
+  const equity = accountAmount(now.value, 'equity'),
+    w = s.plug.whatIf(prices),
     ends = w.positions.filter((p) => p.ends),
     // Another order fills on the way, so its stop or target closes only a part of it.
     parts = w.positions.flatMap((p) =>
@@ -351,12 +352,19 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
     ...parts.map(([p, what]) => `a part of ${names.by.get(p.market)?.base ?? p.market} ends at its ${what}`),
     ...(w.unsure ? ['a liquidation can’t be ruled out'] : []),
   ].join(', ');
+  const one = here && w.positions.find((x) => x.market === here.market);
+  const makes = one && atThat(one);
   return {
-    title: isZero(moved) ? 'Nothing would change' : usd(moved, true),
+    title:
+      here && makes
+        ? `${usd(noBetter(makes), true)} on your ${names.by.get(here.market)?.base ?? here.market} ${here.side}`
+        : isZero(moved)
+          ? 'Nothing would change'
+          : usd(moved, true),
     note: [words, balance && `account ${cash(balance.from)} → ${cash(balance.to)}`, how].filter(Boolean).join(' · '),
-    tone: tone(moved),
+    tone: tone(makes ?? moved),
     of,
-    ...(balance ? { copy: balance.to } : {}),
+    copy: makes ?? balance?.to,
   };
 }
 
@@ -382,16 +390,7 @@ function atPrice(s: Seen, names: Shelf, t: string): Said | null {
       copy: gap,
       more,
     };
-  const w = after(s, names, { [m.id]: to }, `${m.base} at ${at(m, to)}, ${share(gap)}`),
-    one = s.plug.whatIf({ [m.id]: to }).positions.find((x) => x.market === m.id),
-    makes = one && atThat(one);
-  return {
-    ...w,
-    title: makes ? `${usd(noBetter(makes), true)} on your ${m.base} ${here.side}` : w.title,
-    tone: makes ? tone(makes) : w.tone,
-    copy: makes ?? w.copy,
-    more,
-  };
+  return { ...after(s, names, { [m.id]: to }, `${m.base} at ${at(m, to)}, ${share(gap)}`, here), more };
 }
 
 function fact(s: Seen, names: Shelf, t: string): Said | null {
