@@ -26,6 +26,7 @@ export const BOX_WEIGHT_BUDGET: VenueWeightBudget = {
 
 export const BOX_HISTORY_KEEP_MS: Readonly<Record<string, number>> = {
   userFillsByTime: 45_000,
+  userTwapSliceFillsByTime: 45_000,
   userFunding: 45_000,
   userFees: 1_800_000,
   maxBuilderFee: 1_800_000,

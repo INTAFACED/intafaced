@@ -14,7 +14,7 @@ import { all, derive, has, live, LOADING, map, type Answer, type Get } from '../
 import { boughtOf, dayOf } from './coins';
 import { copyStands } from './copied';
 import { haveOf, type Coin, type Have, type Kept, type Seen, type Trading } from './have';
-import { landings, left, listed } from './lists';
+import { listed } from './lists';
 import { createOnce, type Lying, type Way } from './once';
 import { credits, depositRoute, intoSpending, spending, wallet } from './reads';
 import { createStands } from './stands';
@@ -98,7 +98,7 @@ const nameOf = <T extends { readonly txHash: string }>(rows: readonly T[], other
 /** What its list says is between two of the person's own places, or is there by now. */
 function between(get: Get): Answer<readonly Way[]> {
   const { address } = get(owner);
-  const [coming, sent] = [landings(get), get(its) ?? []];
+  const [coming, sent] = [account.deposits(get), get(its) ?? []];
   const waits = has(coming) && coming.value.some((one) => one.status === 'confirming');
   // only a deposit that is under way needs to know whose money it can be
   const route: Answer<{ credits?: 'sender' | 'account' } | null> = waits ? depositRoute(get) : { value: null, at: Date.now() };
@@ -106,7 +106,7 @@ function between(get: Get): Answer<readonly Way[]> {
   const bank = spending(get) !== null;
   const into = bank ? intoSpending(get) : none;
   const filling: ReturnType<typeof credits> = bank ? credits(get) : { value: [], at: none.at };
-  return all([coming, left(get), route, into, filling], (landing, going, by, till, filled): Way[] => {
+  return all([coming, account.withdrawals(get), route, into, filling], (landing, going, by, till, filled): Way[] => {
     const seen = (tx: string | undefined) => filled.find((one) => one.txHash.toLowerCase() === tx?.toLowerCase());
     /** Paid out to Spending a moment ago, and not on its list. */
     const unseen = (one: (typeof going)[number]) => !seen(one.txHash) && Date.now() - Date.parse(one.arrivedAt ?? one.askedAt) < UNSEEN_MS;
@@ -275,7 +275,7 @@ export const mayLeave: Live<Dec> = live(account.whose, (get) => {
 /** From outside and not here yet, or gone to somebody else and not there yet. What goes between the person's own places is in `everything`. */
 function movingNow(get: Get): Account['moving'] | null {
   const { address } = get(owner);
-  const [coming, going, route] = [landings(get), left(get), depositRoute(get)];
+  const [coming, going, route] = [account.deposits(get), account.withdrawals(get), depositRoute(get)];
   if (!has(coming) || !has(going) || !has(route)) return null;
   const into = spending(get) === null ? null : intoSpending(get);
   const till = into && has(into) ? (into.value?.address ?? null) : null;

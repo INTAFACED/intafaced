@@ -65,7 +65,7 @@ export function Pool({
       },
     };
   }, []);
-  useLayoutEffect(() => {
+  useEffect(() => {
     const view = box.current!,
       long = page.current!,
       seed = new URLSearchParams(location.search).get('t');
@@ -146,12 +146,10 @@ export function Pool({
       },
       down = (e: PointerEvent): void => {
         l?.press(...spot(e));
-        pool.stir(500);
       },
       move = (e: PointerEvent): void => l?.move(...spot(e)),
       up = (): void => {
         l?.lift();
-        pool.stir(500);
       };
     view.addEventListener('scroll', scroll, { passive: true });
     view.addEventListener('pointerdown', down, { passive: true });

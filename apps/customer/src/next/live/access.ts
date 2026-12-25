@@ -25,19 +25,24 @@ import {
   type Acting,
   type SessionSigning,
   type SignedOn,
+  type VenueStatus,
   type VenueUp,
 } from '../../features/trade/plain';
 import type { Refused } from '../plug';
 import { feeFirst, notSent, refusedAs } from './orders/words';
 import { cell } from './cell';
-import type { ApiClient } from '../../shared/api';
+import type { ApiClient, ApiResult } from '../../shared/api';
 import { inCompany, untilBeat } from '../../shared/together';
 import type { SignRequest, SignResult } from '../../features/protocol/plain';
+import type { Reading } from './services';
+import type { Store } from './store';
 
 export interface Person {
   userId(): string | null;
   api(): ApiClient;
   watch(onChange: () => void): () => void;
+  /** Shared `/venue/status` read when signed in, so access never opens a second poll beside `services.statusRead`. */
+  status?: () => Store<Reading<{ value: VenueStatus }>> | null;
 }
 export interface Wallet {
   address(): string | null;
@@ -277,6 +282,43 @@ export function createAccess(person: Person, wallet: Wallet) {
     });
   }
 
+  async function readStatus(signal?: AbortSignal): Promise<ApiResult<VenueStatus>> {
+    const shared = person.status?.() ?? null;
+    if (shared) {
+      const first = shared.read();
+      if (!first.failure && first.data && first.data.value.enabled && first.data.value.available) {
+        return { ok: true, data: first.data.value };
+      }
+      if (!first.data && !first.failure) {
+        return new Promise<ApiResult<VenueStatus>>((resolve) => {
+          let done = false;
+          const finish = (answer: ApiResult<VenueStatus>) => {
+            if (done) return;
+            done = true;
+            stop();
+            stopPerson();
+            signal?.removeEventListener('abort', onAbort);
+            resolve(answer);
+          };
+          const onAbort = () => finish({ ok: false, reason: 'aborted', message: 'Request cancelled.' });
+          const check = () => {
+            const seen = shared.read();
+            if (seen.data && !seen.failure) finish({ ok: true, data: seen.data.value });
+            else if (seen.failure) finish(seen.failure);
+          };
+          const stop = shared.watch(check);
+          const stopPerson = person.watch(() => {
+            if ((person.status?.() ?? null) !== shared) onAbort();
+          });
+          if (signal?.aborted) return onAbort();
+          signal?.addEventListener('abort', onAbort, { once: true });
+          check();
+        });
+      }
+    }
+    return venueApi(person.api()).status(signal);
+  }
+
   /** One look at a time; whoever asks meanwhile waits for that one. `signal`: its time came by itself (`inCompany`). */
   function look(signal?: AbortSignal): Promise<void> {
     return (running ??= read(signal).finally(() => {
@@ -285,7 +327,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     }));
   }
   async function read(signal?: AbortSignal): Promise<void> {
-    const answer = await venueApi(person.api()).status(signal);
+    const answer = await readStatus(signal);
     if (answer.ok && answer.data.enabled && answer.data.available) up.set({ is: 'known', value: answer.data, at: Date.now() });
     else if (!answer.ok && status()) {
       // one unanswered question takes nothing back: what was allowed stays allowed until the exchange says otherwise
@@ -479,16 +521,54 @@ export function createAccess(person: Person, wallet: Wallet) {
     mayTrade,
     start(): () => void {
       const stopAnswering = answerSessionKeyAsks();
-      let next: ReturnType<typeof setTimeout>;
-      const again = () => {
+      const page = typeof document === 'undefined' ? null : document;
+      const hidden = () => page?.visibilityState === 'hidden';
+      let next: ReturnType<typeof setTimeout> | undefined;
+      let stopStatus: (() => void) | null = null;
+      let watchedStatus: Store<Reading<{ value: VenueStatus }>> | null = null;
+      const syncStatus = () => {
+        const target = person.status?.() ?? null;
+        if (target === watchedStatus) return;
+        stopStatus?.();
+        watchedStatus = target;
+        stopStatus = target ? target.watch(() => void look()) : null;
+      };
+      const schedule = () => {
+        clearTimeout(next);
+        next = undefined;
+        if (hidden()) return;
         next = setTimeout(again, untilBeat(LOOK_MS));
+      };
+      const again = () => {
+        next = undefined;
+        if (hidden()) return;
+        schedule();
         void look(inCompany());
       };
-      next = setTimeout(again, untilBeat(LOOK_MS));
-      const stops = [person.watch(() => void look()), wallet.watch(() => void look())];
-      void look();
+      const onVisibility = () => {
+        if (hidden()) {
+          clearTimeout(next);
+          next = undefined;
+          return;
+        }
+        schedule();
+        void look();
+      };
+      page?.addEventListener('visibilitychange', onVisibility);
+      syncStatus();
+      schedule();
+      const stops = [
+        person.watch(() => {
+          syncStatus();
+          void look();
+        }),
+        wallet.watch(() => void look()),
+      ];
+      if (!hidden()) void look();
       return () => {
         clearTimeout(next);
+        page?.removeEventListener('visibilitychange', onVisibility);
+        stopStatus?.();
         stopAnswering();
         for (const stop of stops) stop();
       };

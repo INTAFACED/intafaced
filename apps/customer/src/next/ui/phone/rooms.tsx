@@ -1,6 +1,6 @@
 /** The other three rooms. Each begins with one figure that lies on the liquid, as Home does, and has quiet glass under it. */
 import { dateWords, numberWords } from '../columns/locale.ts';
-import { memo, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import { cmp, isZero, toPixel } from '../../base/dec.ts';
 import { closedParts, noneEnded } from '../../base/ended.ts';
 import { countedIn } from '../../base/total.ts';
@@ -83,6 +83,21 @@ const GROUPS: readonly (readonly [Market['group'] | 'all', string])[] = [
   ['commodity', 'Oil, gas'],
 ];
 
+function hasAnyQuote(q: Readonly<Record<string, unknown>> | null | undefined): boolean {
+  if (!q) return false;
+  for (const _ in q) return true;
+  return false;
+}
+
+/** Flips false -> true once when quotes first populate, without re-rendering on subsequent price ticks. */
+function useQuotesReady(): boolean {
+  const plug = usePlug();
+  return useSyncExternalStore(
+    (cb) => plug.quotes.watch(cb),
+    () => hasAnyQuote(known(plug.quotes.read())),
+  );
+}
+
 export function MarketsRoom(): JSX.Element {
   const plug = usePlug(),
     [back, reach] = useState<Back>('1D'),
@@ -90,12 +105,13 @@ export function MarketsRoom(): JSX.Element {
     why = useWhy('The market', read),
     gap = useGap(plug.daily?.assets, plug.daily?.board),
     moved = useKnown(read),
-    quotes = useKnown(plug.quotes),
     all = useKnown(plug.daily?.assets) ?? [],
-    board = useKnown(plug.daily?.board);
+    board = useKnown(plug.daily?.board),
+    quotesReady = useQuotesReady();
   // What went furthest today, up or down, among what is really traded.
-  const far = useKept([all, !!board, back, quotes ? Math.floor(Date.now() / 60_000) : 0], () =>
-    all
+  const far = useKept([all, !!board, quotesReady, back, board ? Math.floor(Date.now() / 60_000) : 0], () => {
+    const quotes = known(plug.quotes.read());
+    return all
       .flatMap((a) => {
         const f = board?.rows[a.id],
           c = back === '1D' ? quotes?.[a.main]?.change24h : f?.[OF[back]];
@@ -103,8 +119,8 @@ export function MarketsRoom(): JSX.Element {
       })
       .sort((x, y) => y[1] - x[1])
       .slice(0, 3)
-      .map(([id]) => id),
-  );
+      .map(([id]) => id);
+  });
   const real = useMemo(() => Object.values(board?.rows ?? {}).filter((f) => f.counts), [board]),
     went = useMemo(
       () =>
@@ -193,33 +209,31 @@ export function MarketsList({
     [group, show] = useState<Market['group'] | 'all'>('all'),
     all = useKnown(plug.daily?.assets) ?? [],
     board = useKnown(plug.daily?.board),
+    quotesReady = useQuotesReady(),
     paths = useKnown(plug.daily?.paths?.(back)),
-    list = useKnown(plug.watchlist) ?? [],
-    quotes = useKnown(plug.quotes);
-  const shown = useKept(
-    [all, sort, group, back, board ? Math.floor(Date.now() / 15_000) : 0, quotes ? Math.floor(Date.now() / 15_000) : 0, list, buy],
-    () => {
-      let x: readonly Asset[] = buy
-        ? biggest(all, (a) => toPixel(board?.rows[a.id]?.volume ?? '0'))
-        : all.filter((a) => group === 'all' || a.group === group);
-      if (sort === 'yours') x = list.flatMap((id) => all.find((a) => a.markets.includes(id)) ?? []);
-      // Up and Down follow the figure that stands in the line: the change of the price shown.
-      else if (sort === 'far')
-        x = x
-          .filter((a) => board?.rows[a.id]?.counts && Number(board.rows[a.id]!.times ?? 0) > 0)
-          .slice()
-          .sort((a, b) => Number(board!.rows[b.id]!.times) - Number(board!.rows[a.id]!.times));
-      else if (sort !== 'busy') {
-        const k = sort === 'up' ? -1 : 1,
-          ch = (a: Asset): number => Number((back === '1D' ? quotes?.[a.main]?.change24h : board?.rows[a.id]?.[OF[back]]) ?? NaN);
-        x = x
-          .filter((a) => Number.isFinite(ch(a)) && (sort === 'up' ? ch(a) > 0 : ch(a) < 0))
-          .slice()
-          .sort((a, b) => k * (ch(a) - ch(b)));
-      }
-      return x;
-    },
-  );
+    list = useKnown(plug.watchlist) ?? [];
+  const shown = useKept([all, sort, group, back, quotesReady, board ? Math.floor(Date.now() / 15_000) : 0, list, buy], () => {
+    const quotes = known(plug.quotes.read());
+    let x: readonly Asset[] = buy
+      ? biggest(all, (a) => toPixel(board?.rows[a.id]?.volume ?? '0'))
+      : all.filter((a) => group === 'all' || a.group === group);
+    if (sort === 'yours') x = list.flatMap((id) => all.find((a) => a.markets.includes(id)) ?? []);
+    // Up and Down follow the figure that stands in the line: the change of the price shown.
+    else if (sort === 'far')
+      x = x
+        .filter((a) => board?.rows[a.id]?.counts && Number(board.rows[a.id]!.times ?? 0) > 0)
+        .slice()
+        .sort((a, b) => Number(board!.rows[b.id]!.times) - Number(board!.rows[a.id]!.times));
+    else if (sort !== 'busy') {
+      const k = sort === 'up' ? -1 : 1,
+        ch = (a: Asset): number => Number((back === '1D' ? quotes?.[a.main]?.change24h : board?.rows[a.id]?.[OF[back]]) ?? NaN);
+      x = x
+        .filter((a) => Number.isFinite(ch(a)) && (sort === 'up' ? ch(a) > 0 : ch(a) < 0))
+        .slice()
+        .sort((a, b) => k * (ch(a) - ch(b)));
+    }
+    return x;
+  });
   // Every market can be reached: the list goes on as the thumb nears its end.
   const [n, longer] = useState(40),
     end = useRef<HTMLElement>(null);

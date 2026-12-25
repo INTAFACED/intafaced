@@ -34,10 +34,9 @@ add_header Permissions-Policy "camera=(self), microphone=(self), display-capture
 add_header Cross-Origin-Opener-Policy "same-origin" always;
 # Derived from the built app, not guessed:
 #  - script-src 'self': index.html has only a Vite module script; there is no
-#    inline script, eval or new Function. Vendored lightweight-charts
-#    loads as a same-origin file.
+#    inline script, eval or new Function.
 #  - style-src 'unsafe-inline': React style attributes and the <style> element
-#    lightweight-charts injects.
+#    of index.html.
 #  - img-src data: blob: : data:image/svg+xml identity cards, blob: shared-card
 #    images.
 #  - connect-src: /api and /ws are same-origin ('self'). The embedded

@@ -340,7 +340,9 @@ const Chips = ({ of, on, set }: { of: readonly (readonly [string, string])[]; on
     ))}
   </div>
 );
-const Trouble = ({ children }: { children: ReactNode }): JSX.Element => <p className="m-warn">{children}</p>;
+const Trouble = ({ children }: { children: ReactNode }): JSX.Element => (
+  <p className="m-warn">{typeof children === 'string' ? plain(children) : children}</p>
+);
 function Bright({
   off,
   press,

@@ -1,7 +1,7 @@
 /** What we said, what it was. The parts come from the plug and add up to the cent; what the plug doesn't know isn't said. */
 import type { SaidAndWas, Trade } from '../../../plug';
 import { add, abs, cmp, isZero, round, sub } from '../../../base/dec';
-import { cash, tone, useShell } from '../core';
+import { cash, makes, tone, useShell } from '../core';
 import { replay } from '../chart';
 import { Picture } from './Picture';
 
@@ -53,7 +53,7 @@ export function SaidWas({ trade: t }: { trade: Trade }) {
       <span>{ENDED[t.ended]}</span>
       {t.said && (
         <span>
-          Said <b>{cash(t.said.amount, true)}</b> at the stop
+          Said <b>{makes(t.said.amount)}</b> at the stop
         </span>
       )}
       <span>

@@ -77,7 +77,7 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
       },
     };
   }, []);
-  useLayoutEffect(() => {
+  useEffect(() => {
     let l: Liquid;
     try {
       l = new Liquid(ink.current!);
@@ -274,10 +274,13 @@ function Ground({ pool, over, edge, bend }: { pool: Pool; over: boolean; edge: n
       timers = [0, 620, ...(over ? [1600, 3200, 6400] : [])].map((ms) => setTimeout(marks, ms));
     let late: ReturnType<typeof setTimeout> | undefined;
     const o = new ResizeObserver(() => {
-      if (!g.place()) return;
+      const moved = g.place();
+      if (moved === 'none') return;
       l.redraw();
-      clearTimeout(late);
-      late = setTimeout(marks, 60);
+      if (moved === 'full') {
+        clearTimeout(late);
+        late = setTimeout(marks, 60);
+      }
     });
     o.observe(sheet);
     return () => {

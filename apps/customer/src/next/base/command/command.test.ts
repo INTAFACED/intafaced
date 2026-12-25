@@ -1,10 +1,14 @@
 /** What Enter opens is what was typed, never what the line before it meant. */
 import { afterEach, expect, it, vi } from 'vitest';
-import type { Account, Draft, Live, Market, Order, Plug, Position, Quote } from '../../plug.ts';
+import type { Account, Draft, Live, Market, MarketId, Order, Plug, Position, Quote, Size } from '../../plug.ts';
 import type { Copied, CopyNow, Found } from '../../plug/copy.ts';
 import type { Before, Security, Telling } from '../../plug/person.ts';
 import { Command } from './command.ts';
 import { did } from './did.ts';
+import { blanksOf, idea } from './lines.ts';
+import { Mine, shelfOf } from './mine.ts';
+import { askOwn } from './own.ts';
+import { amountOf, describe as describeDraft } from './words.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
 const ETH = partial<Market>({ id: 'ETH-PERP', base: 'ETH', quote: 'USDC', name: 'Ethereum', kind: 'perp', group: 'crypto', open: true });
@@ -470,4 +474,118 @@ it('offers no close and no order under words about a stop, a target or an alert'
   }
   box.type('close half eth');
   expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Close half');
+});
+
+// Catches: European decimal commas ("20,50", "0,5") stripped into 100x larger prices or rejected when pasting a trade idea or typing an amount;
+// strings pass types and existing tests only pass US comma thousands.
+it('reads decimal commas and US thousands the same way in pasted ideas and amounts', () => {
+  expect(idea('LONG $SOL entry: 20,50 SL 18,50 TP 25,00')).toEqual({
+    line: 'long sol at 20.50 stop 18.50 target 25.00',
+    left: [],
+  });
+  expect(idea('LONG $SOL entry: 0,5 SL 0,4 TP 1,200.50')).toEqual({
+    line: 'long sol at 0.5 stop 0.4 target 1200.50',
+    left: [],
+  });
+  expect(idea('LONG $BTC/USDT entry: 88,000 SL 86,500 TP1 92,000 TP2 95,000 (10x)')).toEqual({
+    line: 'long btc at 88000 stop 86500 target 92000',
+    left: ['only the first target is used', '10× leverage'],
+  });
+  // Catches: spaced target indices ("TP 1 - 85,000", "Target 1 85000", "TP 1) 85000") read as target $1,
+  // or a greedy index skipping the leading digit of "SL 86,500" into "6500".
+  for (const posted of [
+    'LONG $BTC entry: 80,000 SL 86,500 TP 1 - 85,000',
+    'LONG $BTC entry: 80,000 SL 86,500 Target 1 85000',
+    'LONG $BTC entry: 80,000 SL 86,500 TP 1) 85000',
+  ])
+    expect(idea(posted), posted).toEqual({ line: 'long btc at 80000 stop 86500 target 85000', left: [] });
+  expect([amountOf('20,50'), amountOf('0,5'), amountOf('1,200.50'), amountOf('0,125'), amountOf('1.234,56'), amountOf('1.2.3')]).toEqual([
+    '20.5',
+    '0.5',
+    '1200.5',
+    '0.125',
+    '1234.56',
+    null,
+  ]);
+});
+
+// Catches: a private key, 12-word recovery phrase or email persisted to localStorage through command last-action or shortcut storage;
+// `last` and `keep` accept plain strings, so types and the recent-search test miss both paths.
+it('keeps private keys, recovery phrases and emails out of last-action and shortcut storage', () => {
+  const key = `0x${'ab'.repeat(32)}`,
+    phrase = 'legal winner thank year wave sausage worth useful legal winner thank yellow',
+    email = 'person@example.com',
+    bag = new Map<string, string>();
+  const storage = partial<Storage>({
+    getItem: (k) => bag.get(k) ?? null,
+    setItem: (k, v) => void bag.set(k, v),
+  });
+  vi.stubGlobal('localStorage', storage);
+  bag.set(
+    'intafaced:command',
+    JSON.stringify({
+      uses: {},
+      words: [{ word: 'old', line: phrase, first: {} }],
+      recent: [],
+      last: { row: 'line', act: 'review', text: key },
+    }),
+  );
+  const mine = new Mine(shelfOf(plug), () => 1);
+  expect(mine.kept).toEqual({ uses: {}, words: [], recent: [] });
+
+  mine.last({ row: 'line', act: 'review', text: key });
+  mine.last({ row: 'line', act: 'review', text: phrase });
+  mine.last({ row: 'line', act: 'review', text: email });
+  expect(mine.keep({ word: 'k', line: key, first: {} })).toBe(false);
+  expect(mine.keep({ word: 's', line: phrase, first: {} })).toBe(false);
+  expect(mine.keep({ word: 'f', line: 'long {market} risk {amount}', first: { market: key } })).toBe(false);
+  expect(mine.keep({ word: 'r', row: 'place:help', title: phrase })).toBe(false);
+  expect(mine.kept.last).toBeUndefined();
+  expect(mine.kept.words).toEqual([]);
+
+  // Ordinary multi-word trade commands (6+ words of 3–8 letters) must persist in both `keep` and `last`,
+  // while `askOwn` refuses secrets instead of reporting "Saved".
+  const sixWordShortcut = blanksOf('short sol risk 100 limit 150 stop 160 target 130 isolated', (t) => t === 'sol');
+  expect(mine.keep({ word: 'scalp', ...sixWordShortcut })).toBe(true);
+  mine.last({ row: 'line', act: 'review', text: 'move all btc sell orders down 100' });
+  expect(mine.kept.last).toEqual({ row: 'line', act: 'review', text: 'move all btc sell orders down 100' });
+  expect(mine.kept.words).toEqual([{ word: 'scalp', ...sixWordShortcut }]);
+  const solPlug = { ...plug, markets: live([ETH, partial<Market>({ ...ETH, id: 'SOL-PERP', base: 'SOL', name: 'Solana' })]) };
+  expect(askOwn(solPlug, null, '').done({ word: 'secret', line: `long ${key}` })).toMatchObject({ field: 'line' });
+  expect(
+    askOwn(solPlug, null, '').done({ word: 'scalp', line: 'short sol risk 100 limit 150 stop 160 target 130 isolated' }),
+  ).toMatchObject({ to: 'stay', said: expect.stringMatching(/^Saved\./) });
+
+  // A rejected last action clears the previous one instead of leaving an older action behind for ⌘.
+  mine.last({ row: 'line', act: 'review', text: key });
+  expect(mine.kept.last).toBeUndefined();
+  expect(bag.get('intafaced:command')).not.toMatch(/ababab|winner|person@example\.com|move all btc/i);
+});
+
+// Catches: a max / free-margin sized order ({ in: 'free', amount: '1' }) described as "1 BTC" instead of max or a share of free margin;
+// a cascading ternary on `Size['in']` passes types when `'free'` falls into the `'base'` branch.
+it('describes every Size unit honestly, including free-margin orders', () => {
+  const btcPerp = partial<Market>({
+      ...ETH,
+      id: 'BTC-PERP',
+      base: 'BTC',
+      quote: 'USDC',
+      name: 'Bitcoin',
+      kind: 'perp',
+      priceStep: () => '1',
+    }),
+    btcSpot = partial<Market>({ ...btcPerp, id: 'BTC-USDC', kind: 'spot' }),
+    by = new Map<MarketId, Market>([
+      [btcPerp.id, btcPerp],
+      [btcSpot.id, btcSpot],
+    ]),
+    label = (m: Market) => m.base,
+    open = (market: MarketId, size: Size): string =>
+      describeDraft({ do: 'open', market, side: 'long', size, kind: 'market', stop: 'none', target: 'none' }, by, label).title;
+  expect(open('BTC-PERP', { in: 'free', amount: '1' })).toBe('Long BTC, max');
+  expect(open('BTC-PERP', { in: 'free', amount: '0.25' })).toBe('Long BTC, 25% of free margin');
+  expect(open('BTC-USDC', { in: 'free', amount: '0.5' })).toBe('Buy BTC, 50% of free USDC');
+  expect(open('BTC-PERP', { in: 'base', amount: '0.5' })).toBe('Long BTC, 0.5 BTC');
+  expect(open('BTC-PERP', { in: 'quote', amount: '500' })).toBe('Long BTC, 500 USDC');
+  expect(open('BTC-PERP', { in: 'risk', amount: '200' })).toBe('Long BTC, risk 200 USDC');
 });

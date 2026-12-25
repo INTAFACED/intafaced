@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { EVENT_CATALOG } from './catalog.js';
+import { createEnvelope, encodeEnvelope } from './envelope.js';
 import { JS_API_TIMEOUT_MS, TRANSIENT_JS_CODES, retryTransientJetStream, type JetStreamRetryOptions } from './jetstream-bus.js';
 
 const natsError = (code: string, message = code) => Object.assign(new Error(message), { name: 'NatsError', code });
@@ -114,5 +116,92 @@ describe('JetStreamEventBus setup — transient JetStream timeouts during boot a
     ).rejects.toMatchObject({ code: 'TIMEOUT' });
     expect(expiredCalls).toBe(6);
     expect(expiredClock.elapsed()).toBe(5_000);
+  });
+
+  it('silences bus.delivered on first attempt and logs it on redelivery', async () => {
+    const payload = {
+      marketId: 'btc-usdt',
+      makerOrderId: '11111111-1111-4111-8111-111111111111',
+      takerOrderId: '22222222-2222-4222-8222-222222222222',
+      price: '64000',
+      qty: '0.1',
+      sequence: 1,
+      ts: '2026-12-25T00:00:00.000Z',
+    };
+    const data = encodeEnvelope(
+      createEnvelope({
+        subject: EVENT_CATALOG.orderFilled.subject,
+        version: EVENT_CATALOG.orderFilled.version,
+        producer: 'svc-matching',
+        idempotencyKey: 'delivered-log-test',
+        payload,
+      }),
+    );
+    const firstMsg = { data, ack: vi.fn(), nak: vi.fn(), info: { redeliveryCount: 1 } };
+    const redeliveredMsg = { data, ack: vi.fn(), nak: vi.fn(), info: { redeliveryCount: 2 } };
+    const consumer = {
+      consume: vi.fn(async () =>
+        Object.assign(
+          (async function* () {
+            yield firstMsg;
+            yield redeliveredMsg;
+          })(),
+          { stop: vi.fn() },
+        ),
+      ),
+    };
+    const connection = {
+      jetstreamManager: vi.fn(async () => ({
+        consumers: { add: vi.fn(async (_stream: string, cfg: unknown) => ({ config: cfg })) },
+      })),
+      jetstream: vi.fn(() => ({ consumers: { get: vi.fn(async () => consumer) } })),
+      drain: vi.fn(async () => undefined),
+      close: vi.fn(async () => undefined),
+    };
+
+    const logged: string[] = [];
+    const logSpy = vi.spyOn(console, 'log').mockImplementation((first?: unknown) => {
+      logged.push(String(first));
+    });
+    vi.resetModules();
+    vi.doMock('nats', async () => ({ ...(await vi.importActual<typeof import('nats')>('nats')), connect: async () => connection }));
+
+    const { BUS_DELIVERED, JetStreamEventBus } = await import('./jetstream-bus.js');
+    const bus = await JetStreamEventBus.connect({
+      servers: 'nats://unused',
+      producer: 'svc-trade',
+      streamPrefix: 'LOCAL_TEST',
+      setupRetry: fakeClock(),
+    });
+    try {
+      const sub = await bus.subscribe('orderFilled', async () => undefined, { durable: 'trade-fills' });
+      await vi.waitFor(() => {
+        expect(firstMsg.ack).toHaveBeenCalledOnce();
+        expect(redeliveredMsg.ack).toHaveBeenCalledOnce();
+      });
+      await sub.unsubscribe();
+
+      const delivered = logged.flatMap((line) => {
+        try {
+          const parsed: unknown = JSON.parse(line);
+          if (typeof parsed === 'object' && parsed !== null && 'event' in parsed && parsed.event === BUS_DELIVERED) {
+            return [parsed];
+          }
+          return [];
+        } catch {
+          return [];
+        }
+      });
+      expect(delivered).toHaveLength(1);
+      expect(delivered[0]).toMatchObject({
+        event: BUS_DELIVERED,
+        subject: EVENT_CATALOG.orderFilled.subject,
+        durable: 'trade-fills',
+        attempt: 2,
+      });
+    } finally {
+      logSpy.mockRestore();
+      await bus.close();
+    }
   });
 });

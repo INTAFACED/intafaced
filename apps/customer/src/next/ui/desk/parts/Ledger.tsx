@@ -26,6 +26,7 @@ import {
   tone,
   Tool,
   units,
+  useAccountScope,
   useFeed,
   useMarket,
   useOnline,
@@ -247,9 +248,12 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
   const watching = p.mode === 'watching',
     online = useOnline(),
     quiet = useWaking();
-  const previous = useRef<typeof positions | undefined>(undefined);
-  if (positions.is === 'known' || positions.is === 'old') previous.current = positions;
-  const retained = previous.current;
+  const accountScope = useAccountScope();
+  const previous = useRef<{ plug: typeof p; scope: string; positions: typeof positions } | undefined>(undefined);
+  if (accountScope === null || previous.current?.plug !== p || previous.current.scope !== accountScope) previous.current = undefined;
+  if (accountScope !== null && (positions.is === 'known' || positions.is === 'old'))
+    previous.current = { plug: p, scope: accountScope, positions };
+  const retained = previous.current?.positions;
   const visible = val(positions)
     ? positions
     : retained && (retained.is === 'known' || retained.is === 'old')

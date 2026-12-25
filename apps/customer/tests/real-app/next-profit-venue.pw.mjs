@@ -1,5 +1,6 @@
 // World: book, restart
 import { test, expect } from './journey.mjs';
+import { workerApproverSessions } from './worker-approvers.mjs';
 import { nextVenue, wallet, START } from './next-venue.mjs';
 import { ledgerView, doorCalls } from './venue-door.mjs';
 import { testVenue, venueRecord } from './venue.mjs';
@@ -25,9 +26,7 @@ const mark = async (price) => {
   for (const path of ['/test/set-mark', '/test/ladder-mid']) expect((await testVenue(path, { symbol: market, price })).status).toBe(200);
 };
 async function reconciled(who, fills, ledger) {
-  const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-  const ctx = await gates.makeContext({ log: () => {} });
-  const sessions = await gates.approverSessions(ctx);
+  const { ctx, sessions } = await workerApproverSessions();
   const period = { from: new Date(Date.now() - 3_600_000).toISOString(), to: new Date(Date.now() + 600_000).toISOString() };
   const fees = fills.map((f) => [toUnits(f.builderFee)]);
   expect(fees.some(([amount]) => amount > 0n)).toBe(true);

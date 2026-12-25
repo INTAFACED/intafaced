@@ -1,5 +1,5 @@
-//! svc-bank: accounts and spaces over the ledger, with transfers, savings, cards, the add-money and send rails, the
-//! income sorter, round-ups and pay-yourself.
+//! svc-bank: accounts and spaces over the ledger, with transfers, savings, cards, the add-money and send rails,
+//! round-ups and pay-yourself.
 //!
 //! The door (`door`) holds every call and who may make it (held by `tests/guard_grid.rs`), its input check, the timed
 //! jobs' doors and the REST doors other services use. Past those checks a call is its slice's (`door::Slice`).
@@ -8,9 +8,7 @@
 //! position), `recovery` (the recovery jobs' lock and pass) and `timers` (what runs on a period); the binary
 //! (`main.rs`) puts them together.
 
-pub mod activity;
 pub mod automations;
-pub mod business;
 pub mod card_ops_desk;
 pub mod cards;
 pub mod db;

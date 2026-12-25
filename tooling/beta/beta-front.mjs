@@ -87,6 +87,10 @@ import { pipeline } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { brotliDecompressSync, createGzip, gunzipSync } from 'node:zlib';
 import { outerLoginKey } from '../scripts/short-way-in.mjs';
+import { REWIND_INGEST_PATH, REWIND_PROBE_PATH, REWIND_PROBE_SCRIPT, withRewindProbe } from './beta-rewind-probe.mjs';
+import { actorHash, classifyHttpPath } from './beta-rewind-scrub.mjs';
+import { isRewindAllowed, loadOrCreateSalt } from './beta-rewind-store.mjs';
+import { createRewindWorker } from './beta-rewind-worker.mjs';
 
 export const PUBLIC_ORIGIN = 'https://beta.intafaced.com';
 const MAIL_PUBLIC_HOST = 'beta-mail.intafaced.com';
@@ -350,6 +354,7 @@ export function appRequestHeaders(headers, { upgrade = false, peer = null, site 
     const lk = k.toLowerCase();
     if (!upgrade && HOP.has(lk)) continue;
     if (lk === 'cf-access-jwt-assertion') continue;
+    if (lk === 'x-beta-rid') continue;
     if (FORWARDING.has(lk)) continue;
     out[lk] = v;
   }
@@ -986,6 +991,42 @@ const refusalFrom = (invited) => (req) => {
   return null;
 };
 
+const REWIND_MAX_BODY_BYTES = 256 * 1024;
+const REWIND_RATE_PER_MINUTE = 120;
+const REWIND_SESSION_ID_RE = /^[0-9a-f]{16,32}$/;
+const REWIND_RID_RE = /^([0-9a-f]{16,32})\.(\d{1,7})$/;
+const REWIND_SESSION_OWNERS_MAX = 4096;
+const REWIND_RES_MAX_BYTES = 1024 * 1024;
+const REWIND_REQ_MAX_BYTES = 256 * 1024;
+const REWIND_PRUNE_MS = 30 * 60_000;
+
+function parseRewindViewers(raw) {
+  const items = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',') : [];
+  const out = new Set();
+  for (const item of items) {
+    const s = String(item ?? '').trim();
+    if (!s) continue;
+    const mapped = s.includes('@') ? viewerToken(s) : s.toLowerCase();
+    if (mapped) out.add(mapped);
+  }
+  return out.size > 0 ? out : null;
+}
+
+function textReader(file, cacheMs) {
+  let at = 0;
+  let last = null;
+  return () => {
+    if (Date.now() - at < cacheMs) return last;
+    at = Date.now();
+    try {
+      last = fs.readFileSync(file, 'utf8');
+    } catch {
+      last = null;
+    }
+    return last;
+  };
+}
+
 export function frontApp({
   upstream = APP.upstream,
   dir = LIVE_DIR,
@@ -1001,13 +1042,124 @@ export function frontApp({
   secretsFile = path.join(dir, 'state', 'secrets.json'),
   tunnelFile = path.join(os.homedir(), '.cloudflared', 'intafaced-beta.yml'),
   certs = fetchCerts,
+  rewindDir = path.join(dir, 'rewind'),
+  servedFile = path.join(dir, 'served.json'),
+  settingsFile = path.join(dir, 'stack-settings'),
+  rewindEnabled = undefined,
+  rewindWorker = undefined,
+  rewindViewers = undefined,
 } = {}) {
   refuseLiveFilesUnderTest({ statusFile, changedFile, invitedFile, eventsFile, answersFile, secretsFile });
+  if (rewindEnabled !== false && !rewindWorker) refuseLiveFilesUnderTest({ rewindDir });
   const status = statusReader(statusFile, cacheMs);
+  const served = statusReader(servedFile, cacheMs);
+  const settingsText = textReader(settingsFile, cacheMs);
   const changes = statusReader(changedFile, cacheMs);
   const invited = statusReader(invitedFile, cacheMs);
   const record = eventLogger(eventsFile);
   const beacons = new Map();
+  const rewindRate = new Map();
+  const sessionOwner = new Map();
+  let activeWorker = rewindWorker ?? null;
+  let ownedWorker = null;
+  let rewindSalt = null;
+  let pruneTimer = null;
+
+  const servedCommitOf = () => {
+    const commit = served()?.good ?? status()?.sha ?? null;
+    return typeof commit === 'string' && commit.trim() ? commit.trim() : null;
+  };
+
+  const settingsDisallowRewind = () => {
+    const text = settingsText();
+    if (!text) return false;
+    return (
+      /\bINTAFACED_MONEY_MODE=real\b/i.test(text) || /\bAPP_ENV=production\b/i.test(text) || /\bBETA_REWIND=(?:0|off|false)\b/i.test(text)
+    );
+  };
+
+  const rewindActiveFor = (who, { tried = false, tour = false, html } = {}) => {
+    if (rewindEnabled === false) return false;
+    if (process.env.BETA_REWIND === '0') return false;
+    if (!who || who === SERVICE_VIEWER) return false;
+    if (settingsDisallowRewind()) return false;
+    if (
+      !isRewindAllowed({
+        env: process.env,
+        disabled: false,
+        isTry: Boolean(tried),
+        isTour: Boolean(tour),
+        isServiceWalker: who === SERVICE_VIEWER,
+        hasViewer: Boolean(who),
+        ...(html !== undefined ? { html } : {}),
+      })
+    ) {
+      return false;
+    }
+    const allow = parseRewindViewers(rewindViewers !== undefined ? rewindViewers : process.env.BETA_REWIND_VIEWERS);
+    if (allow && !allow.has(who)) return false;
+    return true;
+  };
+
+  const bindSessionOwner = (sessionId, who) => {
+    const existing = sessionOwner.get(sessionId);
+    if (existing !== undefined) {
+      if (existing !== who) return false;
+      sessionOwner.delete(sessionId);
+      sessionOwner.set(sessionId, existing);
+      return true;
+    }
+    if (sessionOwner.size >= REWIND_SESSION_OWNERS_MAX) {
+      const oldest = sessionOwner.keys().next().value;
+      if (oldest !== undefined) sessionOwner.delete(oldest);
+    }
+    sessionOwner.set(sessionId, who);
+    return true;
+  };
+
+  const canaryContextFor = (headers, who) => {
+    const accessEmail = viewerEmailFromAccess(headers);
+    const testAddresses = [`${who}@${TEST_DOMAIN}`, `${who}.1@${TEST_DOMAIN}`];
+    return {
+      ...(accessEmail ? { viewerEmail: accessEmail, accessEmail } : {}),
+      viewerToken: who,
+      testAddresses,
+      testEmails: testAddresses,
+    };
+  };
+
+  const ensureRewindSalt = () => {
+    if (!rewindSalt) rewindSalt = loadOrCreateSalt(rewindDir);
+    return rewindSalt;
+  };
+
+  const ensureRewindWorker = () => {
+    if (activeWorker) return activeWorker;
+    ownedWorker = createRewindWorker({
+      dir: rewindDir,
+      onAlarm: (alarm) =>
+        record({
+          msg: 'front.rewind_alarm',
+          kind: alarm?.kind ?? 'alarm',
+          categories: Array.isArray(alarm?.categories) ? alarm.categories : [],
+        }),
+    });
+    activeWorker = ownedWorker;
+    pruneTimer = setInterval(() => {
+      try {
+        activeWorker?.prune();
+      } catch {}
+    }, REWIND_PRUNE_MS);
+    pruneTimer.unref();
+    return activeWorker;
+  };
+
+  const stopRewindTimers = () => {
+    if (pruneTimer) {
+      clearInterval(pruneTimer);
+      pruneTimer = null;
+    }
+  };
   const refusalOf = refusalFrom(invited);
   const secrets = statusReader(secretsFile, cacheMs);
   const accessApp = accessAppReader(tunnelFile);
@@ -1168,6 +1320,84 @@ export function frontApp({
       return send(res, 200, 'application/json; charset=utf-8', JSON.stringify({ hold: holdOf(status()), changed }));
     }
     if (pathname === WATCH_PATH) return send(res, 200, 'text/javascript; charset=utf-8', WATCH_SCRIPT);
+    if (pathname === REWIND_PROBE_PATH) {
+      req.resume();
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        return send(res, 405, 'text/plain; charset=utf-8', 'GET only', { allow: 'GET, HEAD' });
+      }
+      return send(res, 200, 'text/javascript; charset=utf-8', req.method === 'HEAD' ? '' : REWIND_PROBE_SCRIPT, {
+        'cache-control': 'public, max-age=31536000, immutable',
+        'content-length': String(Buffer.byteLength(REWIND_PROBE_SCRIPT)),
+      });
+    }
+    if (pathname === REWIND_INGEST_PATH || pathname.startsWith('/__beta/rewind')) {
+      if (req.method !== 'POST') {
+        req.resume();
+        return send(res, 405, 'text/plain; charset=utf-8', 'POST only', { allow: 'POST' });
+      }
+      if (pathname !== REWIND_INGEST_PATH) {
+        req.resume();
+        return refuse(res, 404, 'not found');
+      }
+      if (!who || who === SERVICE_VIEWER) {
+        req.resume();
+        return refuse(res, 403, 'no viewer');
+      }
+      if (tried || !rewindActiveFor(who, { tried, tour })) {
+        req.resume();
+        res.writeHead(204, { 'cache-control': 'no-store' });
+        return res.end();
+      }
+      const minute = Math.floor(Date.now() / 60_000);
+      if (rewindRate.size > REWIND_SESSION_OWNERS_MAX) {
+        for (const [k, v] of rewindRate) {
+          if (v.minute !== minute) rewindRate.delete(k);
+        }
+      }
+      const prev = rewindRate.get(who);
+      const count = prev?.minute === minute ? prev.count + 1 : 1;
+      rewindRate.set(who, { minute, count });
+      if (count > REWIND_RATE_PER_MINUTE) return void (req.resume(), refuse(res, 429, 'too many'));
+      const chunks = [];
+      let size = 0;
+      req.on('data', (c) => {
+        size += c.length;
+        if (size <= REWIND_MAX_BODY_BYTES) chunks.push(c);
+      });
+      return void req.on('end', () => {
+        if (size > REWIND_MAX_BODY_BYTES) return refuse(res, 413, 'request too large');
+        let body;
+        try {
+          body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        } catch {
+          return refuse(res, 400, 'invalid json');
+        }
+        if (!body || typeof body !== 'object' || Array.isArray(body)) return refuse(res, 400, 'invalid payload');
+        const sessionId = body.sessionId;
+        if (typeof sessionId !== 'string' || !REWIND_SESSION_ID_RE.test(sessionId)) return refuse(res, 400, 'invalid sessionId');
+        if (!bindSessionOwner(sessionId, who)) return refuse(res, 403, 'session owned by another viewer');
+        const events = Array.isArray(body.events) ? body.events : [];
+        const rawHeader = body.header && typeof body.header === 'object' && !Array.isArray(body.header) ? body.header : null;
+        const servedCommit = servedCommitOf();
+        const header = rawHeader ? { ...rawHeader, ...(servedCommit ? { servedCommit } : {}) } : null;
+        try {
+          const salt = ensureRewindSalt();
+          const actor = actorHash(salt, who);
+          if (actor) {
+            ensureRewindWorker().appendEvents({
+              sessionId,
+              actor,
+              header,
+              events,
+              ts: Date.now(),
+              canaryContext: canaryContextFor(req.headers, who),
+            });
+          }
+        } catch {}
+        res.writeHead(204, { 'cache-control': 'no-store' });
+        res.end();
+      });
+    }
     const door = await doorOpen(pauseFile, () => res.destroyed, heldMost(req.url));
     if (door === 'gone') return;
     if (door === 'late') {
@@ -1186,6 +1416,28 @@ export function frontApp({
     const viewer = calls.length > 0 ? who : null;
     const identityCall = who ? identityCallOf(req.url) : null;
     const failed = (status, code, call = identityCall) => !tried && record({ msg: FRONT_EVENT.identity, viewer: who, call, status, code });
+    let tap = null;
+    if (!tried && rewindActiveFor(who, { tried, tour })) {
+      const rawRid = Array.isArray(req.headers['x-beta-rid']) ? req.headers['x-beta-rid'][0] : req.headers['x-beta-rid'];
+      const match = typeof rawRid === 'string' ? REWIND_RID_RE.exec(rawRid.trim()) : null;
+      if (match) {
+        const sessionId = match[1];
+        const cls = classifyHttpPath(req.url);
+        if (cls.mode !== 'ignore' && cls.mode !== 'omit' && bindSessionOwner(sessionId, who)) {
+          tap = {
+            sessionId,
+            rid: rawRid.trim(),
+            cls,
+            method: req.method,
+            rawUrl: req.url,
+            reqChunks: null,
+            reqTooLarge: false,
+            reqContentEncoding: String(req.headers['content-encoding'] ?? ''),
+            canaryContext: canaryContextFor(req.headers, who),
+          };
+        }
+      }
+    }
     const headers = appRequestHeaders(req.headers, { peer: req.socket.remoteAddress });
     if (page) delete headers['accept-encoding'];
     const forward = () => {
@@ -1217,7 +1469,53 @@ export function frontApp({
         }
         if (!html) {
           res.writeHead(ur.statusCode ?? 502, out);
-          return void ur.pipe(res);
+          ur.pipe(res);
+          if (tap) {
+            const wantResBody = tap.cls.mode !== 'meta_only';
+            let resChunks = wantResBody ? [] : null;
+            let resSize = 0;
+            let resTooLarge = false;
+            if (wantResBody) {
+              ur.on('data', (chunk) => {
+                if (resTooLarge) return;
+                resSize += chunk.length;
+                if (resSize > REWIND_RES_MAX_BYTES) {
+                  resTooLarge = true;
+                  resChunks = null;
+                  return;
+                }
+                resChunks.push(chunk);
+              });
+            }
+            ur.on('end', () => {
+              try {
+                const salt = ensureRewindSalt();
+                const actor = actorHash(salt, who);
+                if (!actor) return;
+                const rawBodyBuffer = wantResBody && !resTooLarge && resChunks ? Buffer.concat(resChunks) : null;
+                const reqBodyBuffer =
+                  tap.cls.allowReqBody && tap.method === 'POST' && !tap.reqTooLarge && tap.reqChunks ? Buffer.concat(tap.reqChunks) : null;
+                ensureRewindWorker().storeHttpBody({
+                  sessionId: tap.sessionId,
+                  actor,
+                  rid: tap.rid,
+                  method: tap.method,
+                  rawUrl: tap.rawUrl,
+                  status: statusCode,
+                  ok: statusCode >= 200 && statusCode < 400,
+                  contentType: String(ur.headers['content-type'] ?? ''),
+                  contentEncoding: String(ur.headers['content-encoding'] ?? ''),
+                  rawBodyBuffer,
+                  reqBodyBuffer,
+                  reqContentEncoding: tap.reqContentEncoding,
+                  ts: Date.now(),
+                  servedCommit: servedCommitOf(),
+                  canaryContext: tap.canaryContext,
+                });
+              } catch {}
+            });
+          }
+          return;
         }
         const chunks = [];
         ur.on('data', (c) => chunks.push(c));
@@ -1226,7 +1524,11 @@ export function frontApp({
           // /walk-away reads the real exchange, so it stays the beta's own.
           const shown = tried && !pathname.startsWith('/walk-away') ? tryPage(tried) : null;
           const text = shown ?? Buffer.concat(chunks).toString('utf8');
-          const body = Buffer.from(withWatch(text, tour && Boolean(who)) ?? text, 'utf8');
+          const withProbe =
+            !tried && rewindActiveFor(who, { tried, tour, html: text }) && text.includes('data-money-mode="test"')
+              ? withRewindProbe(text, true)
+              : text;
+          const body = Buffer.from(withWatch(withProbe, tour && Boolean(who)) ?? withProbe, 'utf8');
           if (req.method !== 'HEAD') out['content-length'] = String(body.length);
           res.writeHead(200, out);
           res.end(req.method === 'HEAD' ? undefined : body);
@@ -1246,7 +1548,24 @@ export function frontApp({
       headers['content-length'] = String(body.length);
       return void forward().end(body);
     }
-    if (!viewer) return void req.pipe(forward());
+    if (!viewer) {
+      const up = forward();
+      if (tap && tap.cls.allowReqBody && tap.method === 'POST') {
+        tap.reqChunks = [];
+        let reqSize = 0;
+        req.on('data', (chunk) => {
+          if (tap.reqTooLarge) return;
+          reqSize += chunk.length;
+          if (reqSize > REWIND_REQ_MAX_BYTES) {
+            tap.reqTooLarge = true;
+            tap.reqChunks = null;
+            return;
+          }
+          tap.reqChunks.push(chunk);
+        });
+      }
+      return void req.pipe(up);
+    }
     const chunks = [];
     let size = 0;
     req.on('data', (c) => {
@@ -1286,6 +1605,18 @@ export function frontApp({
     });
     upSocket.on('error', () => socket.destroy());
     socket.on('close', () => upSocket.destroy());
+  });
+  server.closeRewind = async () => {
+    stopRewindTimers();
+    if (activeWorker?.close) await activeWorker.close();
+  };
+  server.flushRewind = async () => {
+    if (activeWorker?.flush) return activeWorker.flush();
+    return { ok: true };
+  };
+  server.on('close', () => {
+    stopRewindTimers();
+    if (ownedWorker?.close) void ownedWorker.close();
   });
   return server;
 }

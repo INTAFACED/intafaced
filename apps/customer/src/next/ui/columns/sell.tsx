@@ -1,6 +1,7 @@
 /** Selling a coin that lies in the wallet: how much, one look, one press, and what came of it. The dollars land in the wallet. */
 import { timeWords } from './locale.ts';
 import { useRef, useState, type JSX } from 'react';
+import { costs, gets } from './cents.ts';
 import { div, mul } from '../../base/dec.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
@@ -141,9 +142,9 @@ export function SellForm({
         {beside ? null : ask && s.gets ? (
           <>
             <Fact name="Worth now">{cash(s.value)}</Fact>
-            <Fact name="Fee">{cash(s.fee)}</Fact>
+            <Fact name="Fee">{costs(s.fee)}</Fact>
             <Fact name="You get about">
-              <b>{cash(s.gets)}</b>
+              <b>{gets(s.gets)}</b>
             </Fact>
           </>
         ) : null}
@@ -229,9 +230,9 @@ export function SureSell({ ask }: { ask: SaleAsk }): JSX.Element {
             </Fact>
             <Fact name="Price you get">{priced(m, s.price)}</Fact>
             <Fact name="Worth">{cash(s.value)}</Fact>
-            <Fact name="Fee">{cash(s.fee)}</Fact>
+            <Fact name="Fee">{costs(s.fee)}</Fact>
             <Fact name="You get">
-              <b>{cash(s.gets)}</b>
+              <b>{gets(s.gets)}</b>
             </Fact>
             <Fact name="Dollars in your wallet">
               {cash(s.dollars?.before)} → <b>{cash(s.dollars?.after)}</b>

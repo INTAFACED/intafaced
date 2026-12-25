@@ -85,7 +85,7 @@ export function promiseScope(path) {
   if (!path.startsWith(CUSTOMER)) return null;
   const rel = path.slice(CUSTOMER.length);
   if (OTHER_LANES.some((lane) => `/${rel}`.includes(lane))) return null;
-  if (/copy[^/\\]*\.tsx?$/iu.test(rel) || rel === 'data/refusals.ts' || rel === 'app/feature-registry.ts') return 'catalogue';
+  if (/copy[^/\\]*\.tsx?$/iu.test(rel) || rel === 'data/refusals.ts') return 'catalogue';
   return null;
 }
 

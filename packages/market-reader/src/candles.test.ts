@@ -106,3 +106,178 @@ it('says after a restart at once what it knew, until when, and asks for the rest
   await vi.advanceTimersByTimeAsync(5_000);
   await whole;
 });
+
+const HOUR_MS = 3_600_000;
+
+function instantSource(): CandleSource {
+  return {
+    ask: ({ interval, startMs, endMs }) => {
+      const step = interval === '1d' ? DAY_MS : HOUR_MS;
+      const first = Math.ceil(startMs / step) * step;
+      const rows: RealCandle[] = [];
+      for (let openMs = first; openMs <= endMs; openMs += step) rows.push(bar(openMs));
+      return { answer: Promise.resolve(rows), want() {} };
+    },
+    waitMs: () => 1_000,
+  };
+}
+
+// Catches: a failed candle-file save advancing savedMs early and leaving a permanent gap on disk, or a backfill rewriting
+// every existing bar instead of only the newly fetched older bars; types, lint and existing happy-path tests miss both.
+it('keeps unsaved progress after a failed save and writes only newly backfilled bars', async () => {
+  const calls: (readonly KeptChart[])[] = [];
+  const saved = new Map<string, KeptChart>();
+  let failNext = true;
+  const kept: KeptCandles = {
+    load: (coin) => [...saved.values()].filter((chart) => chart.coin === coin),
+    save: (charts) => {
+      if (failNext) {
+        failNext = false;
+        throw new Error('disk full');
+      }
+      calls.push(charts);
+      for (const chart of charts) {
+        const key = `${chart.coin} ${chart.interval}`;
+        const existing = saved.get(key)?.rows ?? [];
+        const merged = new Map([...existing, ...chart.rows].map((row) => [row.openMs, row]));
+        saved.set(key, {
+          ...chart,
+          rows: [...merged.values()].filter((row) => row.openMs >= chart.fromMs).sort((a, b) => a.openMs - b.openMs),
+        });
+      }
+    },
+  };
+  const candles = new Candles(instantSource(), Date.now, kept);
+  await expect(
+    candles.rows({ coin: 'BTC', interval: '1d', startMs: TODAY - 4 * DAY_MS, endMs: Date.now(), turn: 'later' }),
+  ).resolves.toHaveLength(5);
+
+  // First save fails: savedMs must not advance, so the next save retries and persists all five bars.
+  expect(() => candles.save()).toThrow('disk full');
+  expect(calls).toHaveLength(0);
+  expect(saved.size).toBe(0);
+
+  candles.save();
+  expect(calls).toHaveLength(1);
+  expect(calls[0]?.[0]?.rows).toHaveLength(5);
+  expect(saved.get('BTC 1d')?.rows).toHaveLength(5);
+
+  // Clean now: another save writes nothing.
+  candles.save();
+  expect(calls).toHaveLength(1);
+
+  // Paging back fetches five older bars; a failed save preserves dirtyOlderToMs and the retry writes only those five bars.
+  await expect(
+    candles.rows({ coin: 'BTC', interval: '1d', startMs: TODAY - 9 * DAY_MS, endMs: Date.now(), turn: 'later' }),
+  ).resolves.toHaveLength(10);
+  failNext = true;
+  expect(() => candles.save()).toThrow('disk full');
+  expect(calls).toHaveLength(1);
+
+  candles.save();
+  expect(calls).toHaveLength(2);
+  expect(calls[1]?.[0]?.fromMs).toBe(TODAY - 9 * DAY_MS);
+  expect(calls[1]?.[0]?.rows.map((row) => row.openMs)).toEqual([
+    TODAY - 9 * DAY_MS,
+    TODAY - 8 * DAY_MS,
+    TODAY - 7 * DAY_MS,
+    TODAY - 6 * DAY_MS,
+    TODAY - 5 * DAY_MS,
+  ]);
+  expect(saved.get('BTC 1d')?.rows).toHaveLength(10);
+
+  candles.save();
+  expect(calls).toHaveLength(2);
+});
+
+// Catches: flushing all dirty charts in one event-loop spike, starving or livelocking charts under periodic budgets, or
+// losing un-flushed dirty charts on shutdown; types, lint and existing single-chart tests miss all three.
+it('drains dirty charts in bounded periodic chunks and flushes the rest on close', async () => {
+  const batches: (readonly KeptChart[])[] = [];
+  const savedKeys = new Set<string>();
+  const kept: KeptCandles = {
+    load: () => [],
+    save: (charts) => {
+      batches.push(charts);
+      for (const chart of charts) savedKeys.add(`${chart.coin} ${chart.interval}`);
+    },
+  };
+  const candles = new Candles(instantSource(), Date.now, kept);
+  for (let i = 0; i < 30; i += 1) {
+    await candles.rows({ coin: `COIN${i}`, interval: '1d', startMs: TODAY - 9 * DAY_MS, endMs: Date.now(), turn: 'later' });
+  }
+
+  // First tick flushes one bounded chunk (12 charts); the next four 1s ticks stay quiet before the 5s cadence.
+  candles.tick([]);
+  expect(batches).toHaveLength(1);
+  expect(batches[0]).toHaveLength(12);
+  expect(savedKeys.size).toBe(12);
+
+  for (let s = 0; s < 4; s += 1) {
+    await vi.advanceTimersByTimeAsync(1_000);
+    candles.tick([]);
+  }
+  expect(batches).toHaveLength(1);
+
+  await vi.advanceTimersByTimeAsync(1_000);
+  candles.tick([]);
+  expect(batches).toHaveLength(2);
+  expect(batches[1]).toHaveLength(12);
+  expect(savedKeys.size).toBe(24);
+
+  await vi.advanceTimersByTimeAsync(5_000);
+  candles.tick([]);
+  expect(batches).toHaveLength(3);
+  expect(batches[2]).toHaveLength(6);
+  expect(savedKeys.size).toBe(30);
+
+  // All dirty charts are drained: the next periodic window writes nothing.
+  await vi.advanceTimersByTimeAsync(5_000);
+  candles.tick([]);
+  expect(batches).toHaveLength(3);
+
+  // Mid-drain shutdown via close() flushes every remaining dirty chart synchronously.
+  for (let i = 0; i < 25; i += 1) {
+    await candles.rows({ coin: `COIN${i}`, interval: '1h', startMs: TODAY - 9 * HOUR_MS, endMs: Date.now(), turn: 'later' });
+  }
+  await vi.advanceTimersByTimeAsync(5_000);
+  candles.tick([]);
+  expect(batches).toHaveLength(4);
+  expect(batches[3]).toHaveLength(12);
+  expect(savedKeys.size).toBe(42);
+
+  candles.close();
+  expect(batches).toHaveLength(5);
+  expect(batches[4]).toHaveLength(13);
+  expect(savedKeys.size).toBe(55);
+
+  // Bar budget splits large charts across ticks and still flushes a single >2,000-bar chart without livelocking.
+  const barBatches: (readonly KeptChart[])[] = [];
+  const barCandles = new Candles(instantSource(), Date.now, {
+    load: () => [],
+    save: (charts) => {
+      barBatches.push(charts);
+    },
+  });
+  const specs: readonly (readonly [string, number])[] = [
+    ['BIG0', 900],
+    ['BIG1', 900],
+    ['BIG2', 900],
+    ['HUGE', 2_500],
+  ];
+  for (const [coin, count] of specs) {
+    await barCandles.rows({ coin, interval: '1h', startMs: TODAY - (count - 1) * HOUR_MS, endMs: Date.now(), turn: 'later' });
+  }
+  barCandles.tick([]);
+  expect(barBatches[0]?.map((chart) => chart.coin)).toEqual(['BIG0', 'BIG1']);
+  await vi.advanceTimersByTimeAsync(5_000);
+  barCandles.tick([]);
+  expect(barBatches[1]?.map((chart) => chart.coin)).toEqual(['BIG2']);
+  await vi.advanceTimersByTimeAsync(5_000);
+  barCandles.tick([]);
+  expect(barBatches[2]?.map((chart) => chart.coin)).toEqual(['HUGE']);
+  expect(barBatches[2]?.[0]?.rows).toHaveLength(2_500);
+  await vi.advanceTimersByTimeAsync(5_000);
+  barCandles.tick([]);
+  expect(barBatches).toHaveLength(3);
+});

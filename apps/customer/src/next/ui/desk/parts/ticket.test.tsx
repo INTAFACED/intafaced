@@ -157,7 +157,8 @@ test('the ticket shows the size, value, fee and total of the order to the cent',
   const shown = document.querySelector('.estimate')!.textContent;
   expect(shown).toContain('4.97 X');
   expect(shown).toContain('$497.25');
-  expect(shown).toContain('$166.58 + $0.27');
+  // What something costs is rounded up, as in the review after it and on the Mac and the phone. The whole figure stands under it.
+  expect(shown).toContain('$166.58 + $0.28');
   expect(document.querySelector('.estimate data')!.getAttribute('value')).toBe('0.274853425');
   expect(shown).toContain('Est. round trip$1.43');
   expect(shown).toContain('Available after$833.15');

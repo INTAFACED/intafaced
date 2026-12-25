@@ -34,7 +34,7 @@ function depthRows(levels: readonly Level[]) {
   return levels.map((l) => ({ ...l, total: (sum = add(sum, l.size)) }));
 }
 type Depth = ReturnType<typeof depthRows>;
-function Ladder({ rows, max, ask = false, m }: { rows: Depth; max: number; ask?: boolean; m: Market }) {
+const Ladder = memo(function Ladder({ rows, max, ask = false, m }: { rows: Depth; max: number; ask?: boolean; m: Market }) {
   const { at } = useShell(),
     p = usePlug(),
     orders = useFeed(p.orders),
@@ -67,7 +67,7 @@ function Ladder({ rows, max, ask = false, m }: { rows: Depth; max: number; ask?:
       ))}
     </div>
   );
-}
+});
 function DepthCurve({ asks, bids, max }: { asks: Depth; bids: Depth; max: number }) {
   return (
     <svg className="depthcurve" viewBox="0 0 200 60" preserveAspectRatio="none" role="img" aria-label="Cumulative bids and asks">
@@ -143,12 +143,18 @@ export function Book({ m }: { m: Market }) {
   // can run right through the last twenty levels before the next full book.
   const tick = q ? m.priceStep(q.mark) : null;
   const [group, setGroup] = useState(''),
-    step = group || tick || undefined;
+    [marketId, setMarketId] = useState(m.id),
+    [frozen, freeze] = useState<ReturnType<typeof useFeed<import('../../../plug').Book>> | null>(null);
+  if (marketId !== m.id) {
+    setMarketId(m.id);
+    if (group !== '') setGroup('');
+    if (frozen !== null) freeze(null);
+  }
+  const step = group || tick || undefined;
   const book = useFeed(useMemo(() => p.book(m.id, step), [p, m.id, step]));
   const ref = useRef<HTMLDivElement>(null),
     { h } = useBox(ref);
   const study = usePricePoint();
-  const [frozen, freeze] = useState<typeof book | null>(null);
   const source = frozen ?? book,
     available = val(source);
   // Fit whole pairs around a stable midpoint. In a thin book the real tape gets the rest.
@@ -160,8 +166,8 @@ export function Book({ m }: { m: Market }) {
   const na = available?.asks.length ?? 0,
     nb = available?.bids.length ?? 0;
   const count = Math.min(rows, Math.max(na, nb));
-  const asks = depthRows(available?.asks.slice(0, count) ?? []),
-    bids = depthRows(available?.bids.slice(0, count) ?? []);
+  const asks = useMemo(() => depthRows(available?.asks.slice(0, count) ?? []), [available?.asks, count]),
+    bids = useMemo(() => depthRows(available?.bids.slice(0, count) ?? []), [available?.bids, count]);
   const a = toPixel(asks.at(-1)?.total ?? '0'),
     b = toPixel(bids.at(-1)?.total ?? '0'),
     max = Math.max(a, b),
@@ -399,7 +405,7 @@ export function BookBox({ m }: { m: Market }) {
   return (
     <section className="panel book">
       <Head name="Order book" />
-      <Book key={m.id} m={m} />
+      <Book m={m} />
     </section>
   );
 }
@@ -409,7 +415,7 @@ export function Flow({ m, wide }: { m: Market; wide: boolean }) {
     <>
       <section className="panel book">
         <div className="head">{wide ? <b>Order book</b> : <Tabs items={['Order book', 'Trades']} value={tab} onChange={setTab} />}</div>
-        {wide || tab === 'Order book' ? <Book key={m.id} m={m} /> : <Tape m={m} large={false} />}
+        {wide || tab === 'Order book' ? <Book m={m} /> : <Tape m={m} large={false} />}
       </section>
       {wide && <Trades m={m} />}
     </>

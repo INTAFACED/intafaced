@@ -3,7 +3,8 @@ import { flushSync } from 'react-dom';
 import type { Draft, Position, Reviewed } from '../../../plug';
 import { plainly } from '../../../base/command/numbers';
 import { add, cmp, div, isDec, mul, round, sub, toStep } from '../../../base/dec';
-import { base, cash, number, Pair, tone, units, useFeed, useNow, usePlug, val } from '../core';
+import { dollars } from '../../../base/dollars';
+import { base, costs, makes, number, Pair, tone, units, useFeed, useNow, usePlug, val } from '../core';
 import { Window } from '../look';
 import './keep.css';
 
@@ -274,22 +275,22 @@ function Batch({ changes, close, done }: { changes: Change[]; close: () => void;
               {units(r.size)} → <b>{units(left)}</b>
             </Pair>
             {answers ? (
-              <p>{answers[i]}</p>
+              <p>{dollars(answers[i]!)}</p>
             ) : (
               s && (
                 <>
                   <Pair name="Close · Est. fee">
-                    {units(s.preview.size)} · {cash(s.preview.fee)}
+                    {units(s.preview.size)} · {costs(s.preview.fee)}
                   </Pair>
                   {s.preview.earns && (
                     <Pair name="Result">
-                      <b className={tone(s.preview.earns.amount)}>{cash(s.preview.earns.amount, true)}</b>
+                      <b className={tone(s.preview.earns.amount)}>{makes(s.preview.earns.amount)}</b>
                     </Pair>
                   )}
                   {s.preview.worst && <Pair name="Worst price">{units(s.preview.worst)}</Pair>}
                   {[...(s.changed ?? []), ...s.preview.problems.map((x) => x.words)].map((x, i) => (
                     <p key={i} className="warn">
-                      {x}
+                      {dollars(x)}
                     </p>
                   ))}
                 </>

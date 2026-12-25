@@ -316,7 +316,7 @@ export async function openAlert(page, alertId) {
 export function createReconDesk(tag) {
   const pool = createFounderSessionPool({
     openPage: async (browser) => (await browser.newContext()).newPage(),
-    signIn: (page, key) => founderSignIn(page, key),
+    signIn: (page, key) => founderSignIn(page, key, { fresh: true }),
     readSession: readAdminSession,
   });
 

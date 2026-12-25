@@ -2,6 +2,7 @@ import { dec, ZERO } from '../../../data/decimal';
 import { didNothing, type Found, type Held, type Told, type VenueOrder } from '../../../features/trade/plain';
 import type { Draft, Hold } from '../../plug';
 import type { Step } from './plan';
+import { isVenueOrderWorking } from './order-status';
 import { clock, coinOf, shown, tradesCoins, type Refusal } from './words';
 
 /**
@@ -68,8 +69,8 @@ const BESIDE = /^(The .+?) was sent at .+? and has no answer yet: we are asking 
 /** Said while the new stop or target, or taking off the old one, has no answer. */
 export const BOTH_MAY_REST = 'Until then the old one may still rest beside the new one.';
 
-/** The exchange has a word of its own for one of which a part filled: the rest of it waits like any other. */
-export const stillWaits = ({ status }: Pick<VenueOrder, 'status'>): boolean => status === 'open' || status === 'partially_filled';
+/** The exchange has a word of its own for one that is pending or of which a part filled: the rest of it waits like any other. */
+export const stillWaits = ({ status }: Pick<VenueOrder, 'status'>): boolean => isVenueOrderWorking(status);
 /** How an order stands whose answer came late (`as-it-stands.ts`). */
 export type Stands =
   | { readonly is: 'as answered' | 'not known' }

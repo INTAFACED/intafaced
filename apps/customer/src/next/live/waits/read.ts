@@ -3,6 +3,7 @@
  * to do then by the reader of every other line, at the price it waits for. A line with "if" or "when" in it never means "now".
  */
 import { WAIT_FRAME_MS, WAIT_LONGEST_MS, type WaitFrame } from '@intafaced/contracts/alert-wait';
+import { plainly } from '../../base/command/numbers';
 import type { Draft, Market, MarketId, Preview, Said, Time } from '../../plug';
 import type { WaitAsk, WaitLook, When } from '../../plug/waits';
 import { called, names, say } from '../say/reader';
@@ -81,7 +82,8 @@ function lengthAt(rest: string): { step: WaitFrame | null; long: number; said: s
     step = MINUTES[k * (u === 'm' ? 1 : u === 'h' ? 60 : u === 'd' ? 1440 : 10_080)] ?? null;
   return { step, long: x[0].length, said: x[0] };
 }
-const PRICE = /^\$?(\d{1,3}(?:,\d{3})+(?!\d)(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)(k(?![a-z]))?\s?(%|percent\b)?(?![\w])/i;
+const PRICE =
+  /^\$?(0,\d+|[1-9]\d{0,2}(?:,\d{3})+(?!\d)(?:\.\d+)?|[1-9]\d{0,2}(?:\.\d{3})+,\d+(?!\d)|\d+,\d{1,2}(?!\d)|\d+(?:\.\d+)?|\.\d+)(k(?![a-z]))?\s?(%|percent\b)?(?![\w])/i;
 
 /** Reads a condition from its first word on, and stops where it is complete. */
 function condition(line: string, from: number, all: readonly Market[], pick: (ms: readonly Market[]) => Market): Read {
@@ -142,7 +144,7 @@ function condition(line: string, from: number, all: readonly Market[], pick: (ms
     if (length()) continue;
     const p = PRICE.exec(rest);
     if (p) {
-      r.price = parse(p[1]!.replace(/,/g, '').replace(/^\./, '0.')) * (p[2] ? 1000n : 1n);
+      r.price = parse(plainly(p[1]!)) * (p[2] ? 1000n : 1n);
       r.far = !!p[3];
       r.at = i;
       i += p[0].length;

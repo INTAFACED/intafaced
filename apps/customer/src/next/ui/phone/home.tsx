@@ -15,6 +15,7 @@ import { add, isZero, toPixel } from '../../base/dec.ts';
 import { countedIn } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
+import { still as stillLive } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Live, MarketId, Plug } from '../../plug.ts';
 import type { Back } from '../../plug/markets.ts';
@@ -249,7 +250,7 @@ export function Swipe({ acts, children }: { acts: readonly (readonly [string, An
   );
 }
 
-const NONE: Live<null> = { read: () => ({ is: 'unknown', why: '' }), watch: () => () => {} };
+const NONE: Live<null> = stillLive({ is: 'unknown', why: '' });
 /** Reads a live list, and draws again only when what stands on the page would read otherwise, not with every price. */
 const useSaid = <T,>(live: Live<T>, said: (v: T) => string): T | null => {
   usePart(live, said);

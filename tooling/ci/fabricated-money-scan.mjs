@@ -7,9 +7,7 @@ export const SURFACES = ['apps/customer/src', 'apps/invitation/src'];
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'static', '.git', 'vendor', 'vendored', '__tests__']);
 
-const METADATA_JSON = new Set(['apps/customer/src/app/beta-screens.json', 'apps/invitation/src/components/SOURCE-PROVENANCE.json']);
-
-export const DEDICATED_DEMO_SURFACES = new Set(['apps/customer/src/app/kit/VoltKit.tsx', 'apps/customer/src/app/kit/KitParts.tsx']);
+const METADATA_JSON = new Set(['apps/invitation/src/components/SOURCE-PROVENANCE.json']);
 
 /**
  * @type {Record<string, string[]>}
@@ -564,7 +562,7 @@ export function scanSource(source, relPath) {
         rule: 'production code imports a test fixture or mock',
         text: spec,
       });
-    } else if (!rel.startsWith('apps/customer/src/app/kit/') && /(?:^|\/)KitParts(?:\.[jt]sx?)?$/.test(spec)) {
+    } else if (/(?:^|\/)KitParts(?:\.[jt]sx?)?$/.test(spec)) {
       findings.push({
         file: rel,
         line: lineOf(clean, m.index),
@@ -572,18 +570,6 @@ export function scanSource(source, relPath) {
         text: spec,
       });
     }
-  }
-
-  if (DEDICATED_DEMO_SURFACES.has(rel)) {
-    if (!VISIBLE_DEMO_JSX_RE.test(clean)) {
-      findings.push({
-        file: rel,
-        line: 1,
-        rule: 'dedicated demo/kit surface is missing a visible TEST or DEMO label in JSX',
-        text: rel,
-      });
-    }
-    return findings;
   }
 
   const isJsx = rel.endsWith('.tsx') || rel.endsWith('.jsx');

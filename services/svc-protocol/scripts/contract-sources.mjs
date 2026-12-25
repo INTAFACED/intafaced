@@ -113,11 +113,6 @@ export const SUITES = [
     ],
   },
   {
-    name: 'merchant',
-    expect: 'compiles',
-    sources: ['merchant/MerchantAccept.sol', 'amm/IERC20Minimal.sol', 'test/MockERC20.sol'],
-  },
-  {
     name: 'router',
     expect: 'compiles',
     sources: ['router/SovereignRouter.sol', 'amm/IERC20Minimal.sol'],
@@ -128,28 +123,14 @@ export const SUITES = [
     sources: ['router/SovereignRouterV2.sol', 'permit/SovereignPermit.sol', 'amm/IERC20Minimal.sol'],
   },
   {
-    name: 'vaults',
+    name: 'trust',
     expect: 'compiles',
-    sources: [
-      'vaults/CrewVault.sol',
-      'vaults/LegacyVault.sol',
-      'vaults/TreasuryYieldVault.sol',
-      'trust/LaunchLpLock.sol',
-      'trust/LaunchVesting.sol',
-      'trust/DeployerReputation.sol',
-      'amm/IERC20Minimal.sol',
-      'test/MockERC20.sol',
-    ],
+    sources: ['trust/LaunchLpLock.sol', 'trust/LaunchVesting.sol', 'trust/DeployerReputation.sol', 'amm/IERC20Minimal.sol'],
   },
   {
     name: 'test-chain',
     expect: 'compiles',
     sources: ['test/TestToken.sol', 'test/TestPlainToken.sol', 'test/TestResetToken.sol', 'test/TestWrappedNative.sol'],
-  },
-  {
-    name: 'privacy',
-    expect: 'compiles',
-    sources: ['privacy/StealthAnnouncer.sol'],
   },
   {
     name: 'venue',
@@ -172,19 +153,9 @@ export const SUITES = [
     sources: ['launch/MemeLaunch.sol', 'trust/LaunchLpLock.sol', 'amm/IERC20Minimal.sol'],
   },
   {
-    name: 'attestations',
-    expect: 'compiles',
-    sources: ['attestations/RankAttestation.sol'],
-  },
-  {
     name: 'launchpad',
     expect: 'compiles',
     sources: ['launch/FairLaunch.sol', 'amm/IERC20Minimal.sol'],
-  },
-  {
-    name: 'recovery',
-    expect: 'compiles',
-    sources: ['recovery/UserElectedRecovery.sol', 'interfaces/IAccount.sol'],
   },
   {
     name: 'paymaster',
@@ -218,21 +189,6 @@ export const SUITES = [
      */
     settings: { evmVersion: 'cancun', viaIR: true },
     sources: ['pq/PqAccount.sol', 'pq/TestCoreWriter.sol', 'pq/slhdsa/SHA512.sol', 'pq/slhdsa/SLHDSA.sol'],
-  },
-  {
-    name: 'rwa',
-    expect: 'compiles',
-    sources: ['rwa/RwaRegistry.sol'],
-  },
-  {
-    name: 'card',
-    expect: 'compiles',
-    sources: ['card/CardPull.sol', 'interfaces/ICardPull.sol', 'amm/IERC20Minimal.sol'],
-  },
-  {
-    name: 'nft',
-    expect: 'compiles',
-    sources: ['nft/SovereignNft.sol', 'nft/RoyaltyMarket.sol', 'amm/IERC20Minimal.sol'],
   },
 ];
 

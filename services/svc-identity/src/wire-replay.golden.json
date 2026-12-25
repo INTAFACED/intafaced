@@ -957,11 +957,6 @@
       "type": "query"
     },
     {
-      "path": "membership.offer",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
       "path": "mfaReset.cancel",
       "type": "mutation",
       "caller": "scope"
@@ -980,51 +975,6 @@
       "path": "mfaReset.status",
       "type": "query",
       "caller": "scope"
-    },
-    {
-      "path": "oauth.apps.list",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "oauth.apps.queue",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "oauth.apps.register",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "oauth.apps.review",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "oauth.apps.rollSecret",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "oauth.authorize.decide",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "oauth.authorize.preview",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "oauth.lifetimes",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "oauth.token",
-      "type": "mutation",
-      "caller": "public"
     },
     {
       "path": "operationAdmission.decide",
@@ -1073,14 +1023,6 @@
       "type": "mutation"
     },
     {
-      "path": "qr.mine",
-      "type": "query"
-    },
-    {
-      "path": "qr.resolve",
-      "type": "query"
-    },
-    {
       "path": "rank.awardXp",
       "type": "mutation",
       "caller": "service"
@@ -1110,21 +1052,6 @@
     {
       "path": "receiveContacts.verify",
       "type": "mutation"
-    },
-    {
-      "path": "recipients.add",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "recipients.list",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "recipients.remove",
-      "type": "mutation",
-      "caller": "scope"
     },
     {
       "path": "recovery.keys.add",

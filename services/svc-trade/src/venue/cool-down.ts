@@ -172,25 +172,31 @@ export class VenueCoolDowns {
 export class CoolDownGuard {
   constructor(private readonly deps: { readonly store: CoolDownStore; readonly now: () => Date }) {}
 
+  read(key: CoolDownKey): Promise<CoolDownRecord | null> {
+    return this.deps.store.get(key);
+  }
+
   async admit({
     principal,
     venue,
     account,
     intent,
     kindOf,
+    prefetched,
   }: {
     readonly principal: Principal;
     readonly venue: UserVenue;
     readonly account: UserVenueAccount;
     readonly intent: VenueIntent;
     readonly kindOf: (symbol: string) => Promise<'spot' | 'perpetual'>;
+    readonly prefetched?: CoolDownRecord | null;
   }): Promise<readonly CoolDownWarning[]> {
     const orders = ordersOf(intent).filter((o) => !o.reduceOnly);
     let opens = false;
     for (const o of orders) if (o.side === 'buy' || (await kindOf(o.symbol)) !== 'spot') opens = true;
     if (!opens) return [];
     const key: CoolDownKey = { userId: principal.userId, venueId: venue.venue.id, owner: account.owner };
-    const rec = await this.deps.store.get(key);
+    const rec = prefetched !== undefined ? prefetched : await this.deps.store.get(key);
     const now = this.deps.now();
     const held = holdOf(rec, now);
     if (held)

@@ -135,23 +135,53 @@ async function main(argv = process.argv.slice(2)) {
   /** The changed tests, and the ones that import a changed file: those nearest to it first. */
   function testsFor() {
     const own = files.filter((f) => TEST.test(f));
-    const near = [];
-    for (const f of files) {
-      if (TEST.test(f) || !/\.[cm]?[jt]sx?$/.test(f)) continue;
-      const stem = basename(f).replace(/\.[cm]?[jt]sx?$/, '');
-      const where = packageOf(f) ?? 'tooling';
-      let found = [];
+    const sources = files.filter((f) => !TEST.test(f) && /\.[cm]?[jt]sx?$/.test(f));
+    const stemOf = (f) => basename(f).replace(/\.[cm]?[jt]sx?$/, '');
+    const scope = (f) => packageOf(f) ?? 'tooling';
+    const escapeStem = (stem) => stem.replace(/[.+$]/g, '\\$&');
+    const pattern = (name) => `(from|import|mock|importActual)[( ]*['"]([^'"]*/)?${name}(\\.[cm]?[jt]sx?)?['"]`;
+
+    // One working-tree scan per package. Only combine literal stems whose Git and JS regexes agree.
+    function batch(where, stems) {
+      if (stems.length < 2 || stems.length > 64 || !stems.every((s) => /^[\w.+$-]+$/.test(s))) return;
+      const combined = pattern(`(${stems.map(escapeStem).join('|')})`);
+      if (combined.length > 4096) return;
       try {
-        found = lines(
-          git([
-            'grep',
-            '-lE',
-            `(from|import|mock|importActual)[( ]*['"]([^'"]*/)?${stem.replace(/[.+$]/g, '\\$&')}(\\.[cm]?[jt]sx?)?['"]`,
-            '--',
-            where,
-          ]),
-        ).filter((t) => TEST.test(t));
-      } catch {} // none names it
+        const output = git(['grep', '-zE', '--no-color', '--no-line-number', '--no-column', combined, '--', where]);
+        if (output.length > 4 * 1024 * 1024 || output.includes('\ufffd')) return;
+        const hits = new Map(stems.map((s) => [s, new Set()]));
+        const matchers = stems.map((s) => [new RegExp(pattern(escapeStem(s))), hits.get(s)]);
+        for (const line of lines(output)) {
+          const [path, text, extra] = line.split('\0');
+          // Fall back if -l might quote the path, or Git printed a binary match or another unexpected record.
+          if (!/^[\w./ @+-]+$/.test(path) || text === undefined || extra !== undefined) return;
+          if (!TEST.test(path)) continue;
+          for (const [re, paths] of matchers) if (re.test(text)) paths.add(path);
+        }
+        return hits;
+      } catch (error) {
+        if (error.status === 1 && error.stdout === '') return new Map(); // grep found no matches
+      }
+    }
+
+    function single(where, stem) {
+      try {
+        return lines(git(['grep', '-lE', pattern(escapeStem(stem)), '--', where])).filter((t) => TEST.test(t));
+      } catch {
+        return [];
+      }
+    }
+
+    const byPackage = new Map();
+    for (const [where, group] of Map.groupBy(sources, scope)) {
+      const stems = [...new Set(group.map(stemOf))];
+      byPackage.set(where, batch(where, stems) ?? new Map(stems.map((s) => [s, single(where, s)])));
+    }
+
+    const near = [];
+    for (const f of sources) {
+      const stem = stemOf(f);
+      const found = [...(byPackage.get(scope(f)).get(stem) ?? [])];
       const shared = (t) => t.split('/').findIndex((part, i) => part !== f.split('/')[i]);
       near.push(
         ...found.sort((a, b) => Number(basename(b).startsWith(stem)) - Number(basename(a).startsWith(stem)) || shared(b) - shared(a)),

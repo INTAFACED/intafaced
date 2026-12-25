@@ -306,7 +306,7 @@ function mainVerdict({ report, journeys }) {
   return {
     red,
     lines: [
-      `### ${red ? 'This version broke something' : 'Every launch walk passed'}`,
+      `### ${red ? 'This version broke something' : process.env.JOURNEYS_TARGET ? 'The selected walks passed' : 'Every launch walk passed'}`,
       '',
       ...(report ? [] : ['This run kept no report.', '']),
       ...(unread

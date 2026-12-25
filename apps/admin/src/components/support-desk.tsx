@@ -5,7 +5,6 @@ import { useEventListener } from '@/lib/hooks/use-outside';
 import { useResource } from '@/lib/hooks/use-resource';
 import { Chip } from '@/components/chip';
 import { shortId } from '@/lib/desk/desk-model';
-import { orderIdsIn, venueOrderIdsIn } from '@/lib/trade-ops/order-read';
 import { fetchQueue, fetchTicket, fetchTicketExtras, postClaim, postClaimNext, type ClaimReply } from '@/lib/support/browser';
 import { claimGate, DESK_COMMENTS_READ, formatAge, queueMetrics, type ClaimGate } from '@/lib/support/model';
 import type { QueueRead, SupportQueueView, SupportTicketView, TicketDetail, TicketExtrasView } from '@/lib/support/types';
@@ -141,20 +140,6 @@ function TicketBody({ detail, ...p }: { detail: TicketDetail } & DeskViewProps) 
         <strong>What the customer wrote</strong>
         <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{t.body}</p>
       </div>
-      {orderIdsIn(t.subject, t.body).length + venueOrderIdsIn(t.subject, t.body).length > 0 ? (
-        <nav aria-label="Orders the customer named" className="dk-row">
-          {orderIdsIn(t.subject, t.body).map((orderId) => (
-            <a key={orderId} className="adm-btn" href={`/trade-ops/orders/${orderId}`}>
-              Open order {orderId}
-            </a>
-          ))}
-          {venueOrderIdsIn(t.subject, t.body).map((orderId) => (
-            <a key={orderId} className="adm-btn" href={`/trade-ops/orders/${orderId}?account=${encodeURIComponent(t.userId)}`}>
-              Open order {orderId}
-            </a>
-          ))}
-        </nav>
-      ) : null}
 
       <div className="dk-stack" data-testid="claim-box">
         {p.arming ? (

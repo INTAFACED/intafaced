@@ -349,6 +349,60 @@ async function cancelsOutcome(
   return { definite: true, accepted: true, venueRef: null, order: null, legs, asOf };
 }
 
+function fullFillFromReply(
+  intent: PlaceUserOrderIntent,
+  line: StatusLine,
+): { readonly venueOrderId: string; readonly traded: { readonly size: Amount; readonly price: Amount } } | null {
+  if (line.kind !== 'accepted' || line.placed !== 'filled') return null;
+  if (line.venueRef === null || line.venueRef === '') return null;
+  if (intent.trigger || intent.reduceOnly) return null;
+  const { traded } = line;
+  if (
+    !traded ||
+    traded.size !== intent.amount ||
+    compare(traded.size, ZERO) <= 0 ||
+    traded.price === null ||
+    compare(traded.price, ZERO) <= 0
+  ) {
+    return null;
+  }
+  return { venueOrderId: line.venueRef, traded: { size: traded.size, price: traded.price } };
+}
+
+function synthesizedFullFill({
+  intent,
+  cloid,
+  lockedAsset,
+  venueOrderId,
+  traded,
+}: {
+  readonly intent: PlaceUserOrderIntent;
+  readonly cloid: string;
+  readonly lockedAsset: string;
+  readonly venueOrderId: string;
+  readonly traded: { readonly size: Amount; readonly price: Amount };
+}): UserVenueOrder {
+  return {
+    venueOrderId,
+    venueClientOrderId: cloid.toLowerCase(),
+    symbol: intent.symbol,
+    side: intent.side,
+    type: intent.type,
+    timeInForce: intent.type === 'market' ? 'IOC' : intent.timeInForce,
+    price: intent.price,
+    amount: intent.amount,
+    filled: traded.size,
+    remaining: ZERO,
+    averagePrice: traded.price,
+    status: 'filled',
+    locked: ZERO,
+    lockedAsset,
+    reduceOnly: false,
+    origin: 'user',
+    originRef: null,
+  };
+}
+
 async function placedOrder({
   read,
   line,
@@ -1231,7 +1285,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         cloids,
         entryFirst: entryWithExitsOf(prepared.intent.orders) !== null,
         asOf,
-        placed: (cloid, line) => this.placed(prepared.account, cloid, line),
+        placed: (cloid, line) => this.placed(prepared.account, cloid, { line }),
       });
       return inTraderWords(answered, prepared.intent);
     }
@@ -1297,13 +1351,25 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         asOf,
       };
     }
-    const cloid = prepared.venueClientOrderId!;
-    const order = intent.kind === 'place_order' ? await this.placed(prepared.account, cloid, line) : null;
+    const cloid = prepared.venueClientOrderId;
+    const order = intent.kind === 'place_order' && cloid !== null ? await this.placed(prepared.account, cloid, { line, intent }) : null;
     return { definite: true, accepted: true, venueRef: line.venueRef, order, asOf };
   }
 
-  private placed(account: UserVenueAccount, cloid: string, line: StatusLine): Promise<UserVenueOrder | null> {
+  private async placed(
+    account: UserVenueAccount,
+    cloid: string,
+    of: { readonly line: StatusLine; readonly intent?: PlaceUserOrderIntent },
+  ): Promise<UserVenueOrder | null> {
+    const { line, intent } = of;
     if (line.kind === 'accepted' && line.traded && line.venueRef !== null) this.noteTraded(line.venueRef, line.traded);
+    if (intent !== undefined) {
+      const fast = fullFillFromReply(intent, line);
+      if (fast !== null) {
+        const m = await this.market(intent.symbol);
+        return synthesizedFullFill({ intent, cloid, lockedAsset: m.quote, ...fast });
+      }
+    }
     return placedOrder({
       read: async (fresh) => (await this.orderByClientId(account, cloid, { fresh })).value,
       line,

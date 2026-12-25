@@ -3,7 +3,6 @@ import { ChainUnavailableError, classifyChainError } from './availability.js';
 import type { ChainTx, ChainTxLog } from '../source.js';
 import { isTraceRefused, storableReason, TRACE_NOT_READ, traceReason } from './revert-reason.js';
 import { feePaid } from '../../explorer/fee-paid.js';
-import type { LiveTx } from '../../explorer/tx.js';
 
 function isNotFound(err: unknown): boolean {
   const name = err instanceof Error ? err.name : '';
@@ -132,33 +131,4 @@ export async function readBlockTransactions(
     });
   }
   return out;
-}
-
-export async function lookupExplorerTx(client: PublicClient, hash: string, rpcUrl: string): Promise<LiveTx | null> {
-  const id = hash.toLowerCase() as Hex;
-  let tx;
-  try {
-    tx = await client.getTransaction({ hash: id });
-  } catch (err) {
-    if (isNotFound(err)) return null;
-    throw classifyChainError(err, `lookupExplorerTx(${id})`, rpcUrl);
-  }
-  if (!tx) return null;
-  if (tx.blockHash === null || tx.blockNumber === null) {
-    return {
-      kind: 'pending',
-      from: tx.from.toLowerCase(),
-      to: address(tx.to),
-      valueWei: tx.value,
-      nonce: tx.nonce,
-      gasLimit: tx.gas,
-      gasPriceWei: tx.gasPrice ?? null,
-      input: tx.input,
-    };
-  }
-  const [mined] = await readBlockTransactions(client, [tx.hash.toLowerCase() as Hex], tx.blockHash.toLowerCase() as Hex, rpcUrl);
-  if (!mined) {
-    throw new ChainUnavailableError('indexer.malformed_block', `Node at ${rpcUrl} returned ${id} with no body.`);
-  }
-  return { kind: 'mined', tx: mined };
 }

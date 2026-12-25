@@ -30,7 +30,7 @@ Not started: DEX. A start with a new TEST chain empties the Indexer's rows first
 
 ## A fresh stack, or a cloud container (root)
 
-A wiped state folder trades only after these steps, in order (the journeys workflow runs the same); without the last, P2P has no payment method:
+A wiped state folder trades only after these steps, in order (the journeys workflow runs the same):
 
 ```sh
 pnpm local:stack

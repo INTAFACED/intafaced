@@ -6,7 +6,7 @@ coverage
 pnpm-lock.yaml
 drizzle
 
-# Third-party source we redistribute (apps/invitation/src/vendor, apps/customer/src/features/trade/vendor).
+# Third-party source we redistribute (apps/invitation/src/vendor).
 # Formatting it only turns CI red. Brand-scan skips vendor/ too; format must match.
 vendor/
 

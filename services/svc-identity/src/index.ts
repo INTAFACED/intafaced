@@ -85,24 +85,17 @@ import { parseDormancyDays } from './controls/account-archive.js';
 import { createOperatorOpsRouter } from './ops/ops-router.js';
 import { SocialSignin } from './social/social-signin.js';
 import { createPreferencesRouter } from './preferences/preferences-router.js';
-import { createMembershipRouter } from './membership/membership-router.js';
-import { OAuthService } from './oauth/oauth.js';
-import { createOAuthRouter } from './oauth/oauth-router.js';
 import { betaShortcuts, edgeTrustFromEnv, isExplicitDevOrTest } from '@intafaced/config';
 import { createIdentityRequestContext, configuredIdentityOperationOwners } from './controls/founder-context.js';
 import { AuthKeyRing, parseAuthKeys } from './auth/auth-key-ring.js';
 import { createAuthKeysRouter } from './auth-keys-router.js';
 import { OperationIdentityDecisions } from './controls/operation-identity-decisions.js';
 import { createOperationIdentityRouter } from './controls/operation-identity-router.js';
-import { SavedRecipientService } from './saved-recipients.js';
-import { createSavedRecipientsRouter } from './saved-recipients.router.js';
 import { ApiVersionDefaults, createApiVersionRouter } from './api-version-default.js';
 import { createDeveloperSupportRouter } from './ops/developer-support.js';
 import { createHandleRouter } from './profile/handle-router.js';
 import { createReceiveContactsRouter } from './account/receive-contacts-router.js';
 import { ReceiveContactService, receiveContactSettings } from './account/receive-contacts.js';
-import { createPayQrRouter } from './profile/pay-qr-router.js';
-import { PayQrService, payQrKeyFromEnv } from './profile/pay-qr.js';
 import { HandleSettingsService } from './profile/handle-settings.js';
 import { createOrgRouter } from './org-router.js';
 import { createPasskeyManageRouter } from './passkey-manage-router.js';
@@ -137,8 +130,6 @@ import { registerRecoveryClaimVerifyRoute } from './auth/recovery-claim-verify.j
 import { RecoveryKeys } from './auth/recovery-keys.js';
 import { createTrustedDevicesRouter } from './trusted-devices-router.js';
 import { createDeviceKeyRouter } from './device-key-router.js';
-import { createSocialFeedRouter } from './social-feed-router.js';
-import { SocialFeedService } from './social/social-feed.js';
 import { DeviceKeys } from './auth/device-keys.js';
 import { SecurityLock } from './auth/security-lock.js';
 import {
@@ -799,10 +790,6 @@ export const appRouter = mergeRouters(
       restoreDays: env.IDENTITY_DESK_LAYOUT_RESTORE_DAYS ?? null,
     },
   }),
-  createMembershipRouter(env.IDENTITY_MEMBERSHIP_TIERS),
-  createOAuthRouter(
-    new OAuthService(sql, { codeTtlSeconds: env.OAUTH_CODE_TTL_SECONDS, accessTokenTtlSeconds: env.OAUTH_ACCESS_TOKEN_TTL_SECONDS }),
-  ),
   createOperationIdentityRouter(new OperationIdentityDecisions(sql)),
   createAuthKeysRouter(authKeyRing, { isFounder: (userId) => founderControls.isLiveFounder(userId) }),
   createStaffRouter({
@@ -817,7 +804,6 @@ export const appRouter = mergeRouters(
       registerAccount: (input, claim) => auth.registerInvitedStaff(input, claim),
     }),
   }),
-  createSavedRecipientsRouter(new SavedRecipientService(sql)),
   createApiVersionRouter(new ApiVersionDefaults(sql)),
   createDeveloperSupportRouter(sql),
   createHandleRouter(new HandleSettingsService(sql, env.IDENTITY_HANDLE_CHANGE_MAX ?? null)),
@@ -834,7 +820,6 @@ export const appRouter = mergeRouters(
       log: { warn: (obj, msg) => app.log.warn(obj, msg) },
     }),
   ),
-  createPayQrRouter(new PayQrService(sql, payQrKeyFromEnv(env.IDENTITY_PAY_QR_KEY, process.env.APP_ENV))),
   createOrgRouter(sql),
   createTotpLifecycleRouter(
     new TotpLifecycle({ sql, key: parseTotpSecretKey(env.IDENTITY_TOTP_SECRET_KEY), pending: new SqlPendingTotpEnrolmentStore(sql) }),
@@ -864,7 +849,6 @@ export const appRouter = mergeRouters(
   createAppealsRouter(appeals, auth),
   createTrustedDevicesRouter(auth, securityStepUp),
   createDeviceKeyRouter(new DeviceKeys(sql, securityStepUp)),
-  createSocialFeedRouter(new SocialFeedService(sql)),
   createRecoveryKeysRouter(new RecoveryKeys(sql, securityStepUp, founderPair ?? [])),
   createDeathNoticesRouter(() => ({ sql, now: () => new Date() })),
   createActionApprovalRouter(actionApprovals, {
@@ -923,9 +907,12 @@ const recordIncomingRequest = infoLogsEnabled
     }
   : undefined;
 
+const readKycCapabilities = (userId: string) => auth.listKycCapabilities(userId, kycCapabilityReasons);
+
 const interceptHotDoors = createHotDoorsHttpInterceptor({
   sql,
   rank,
+  listKycCapabilities: readKycCapabilities,
   readCurrentAuthority: (input) => founderControls.readCurrentAuthority(input),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
@@ -1239,6 +1226,7 @@ registerTradingRestrictionRoute(app, {
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
   s2s: doorS2s,
   rank,
+  listKycCapabilities: readKycCapabilities,
 });
 
 app.get<{ Params: { userId: string } }>('/internal/self-freeze/:userId', async (req, reply) => {

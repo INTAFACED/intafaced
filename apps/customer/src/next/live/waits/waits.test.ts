@@ -263,6 +263,21 @@ describe('what the service is asked to keep', () => {
     expect(world().page().waits.look(line, 'BTC-PERP')).toMatchObject({ words, problem: null });
   });
 
+  // Catches: European decimal commas ("20,50", "0,5") misread or inflated 100x in waiting-order trigger prices, while keeping US thousands ("1,200.50");
+  // condition regex and comma stripping accept strings without type errors and existing cases only test dot decimals.
+  it.each([
+    ['if eth drops by 20,50, long eth $500 stop 2%', 'ETH falls to 1,449.5', '1449.5'],
+    ['if btc drops 0,5%, close half', 'BTC falls to 45,770', '45770'],
+    ['if eth falls to 1,200.50, long eth $500 stop 2%', 'ETH falls to 1,200.5', '1200.5'],
+    ['if eth falls to 1.234,50, long eth $500 stop 2%', 'ETH falls to 1,234.5', '1234.5'],
+  ])('reads decimal commas and US thousands in wait prices: %s', (line, words, price) => {
+    expect(world().page().waits.look(line, 'BTC-PERP')).toMatchObject({
+      words,
+      when: { price },
+      problem: null,
+    });
+  });
+
   it('asks when a number could be the price as well as the distance', () => {
     expect(world().page().waits.look('if btc drops 20000, close half', 'BTC-PERP')).toMatchObject({
       ask: null,

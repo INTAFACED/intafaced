@@ -12,7 +12,6 @@ import { RankService } from './rank/rank-service.js';
 import { createIdentityRouter } from './router.js';
 import { PgHandleLookupLimiter } from './handle-lookup.js';
 import { HandleSettingsService } from './profile/handle-settings.js';
-import { PayQrService } from './profile/pay-qr.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
@@ -79,30 +78,14 @@ if (!available) {
       expect(await api.users.resolveHandle({ handle: 'closed_pal' })).toEqual(unknown);
     });
   });
-  // Catches: money sent by a pay code or an old handle reaching somebody else, and a handle changed past the owner's cap or by a key; only a browser walk that no longer runs checked it.
-  describe('a handle and a pay code always lead to the same person (real Postgres)', () => {
+  // Catches: money sent by an old handle reaching somebody else, and a handle changed past the owner's cap or by a key; only a browser walk that no longer runs checked it.
+  describe('a handle always leads to the same person (real Postgres)', () => {
     const TEST_CAP = 2;
     const handles = new HandleSettingsService(db.sql, TEST_CAP);
-    const codes = new PayQrService(db.sql, 'a-pay-code-test-key-that-is-long-enough');
     async function person(handle: string) {
       const s = await auth.register({ handle, email: `${handle}@example.com`, password: 'correct horse battery staple', region: 'DE' });
       return { userId: s.userId, sessionId: s.sessionId, apiKey: false, subAccount: false };
     }
-
-    it('a pay code pays the account it was made for; a changed code and a code for an earlier handle are refused', async () => {
-      const [payee, payer] = [await person('Code_Payee'), await person('Code_Payer')];
-      const { payload } = await codes.mine(payee);
-      expect(await codes.resolve(payer, payload)).toEqual({ userId: payee.userId, handle: 'Code_Payee', self: false });
-
-      const [version, , tag, signature] = payload.split('.') as [string, string, string, string];
-      const forged = `${signature[0] === 'A' ? 'B' : 'A'}${signature.slice(1)}`;
-      for (const changed of [`${version}.${payer.userId}.${tag}.${signature}`, `${version}.${payee.userId}.${tag}.${forged}`])
-        await expect(codes.resolve(payer, changed)).rejects.toMatchObject({ code: 'identity.qr_invalid' });
-      await expect(new PayQrService(db.sql, null).resolve(payer, payload)).rejects.toMatchObject({ code: 'identity.qr_key_unset' });
-
-      await handles.change(payee, { handle: 'Code_Payee_2', fromHandle: 'Code_Payee' });
-      await expect(codes.resolve(payer, payload)).rejects.toMatchObject({ code: 'identity.qr_invalid' });
-    });
 
     it('a handle changes only by its rules and up to the cap, never by a key, and the old one never goes to somebody else', async () => {
       const [me, other] = [await person('First_Name'), await person('Somebody_Else')];

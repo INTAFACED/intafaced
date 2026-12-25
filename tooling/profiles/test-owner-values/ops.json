@@ -11,36 +11,6 @@
       "value": "http://archive.test.invalid/restore",
       "note": "TEST joint-restore archive URL. Nothing is behind it, so the probe finds no backup list and none is listed; it only lets restore steps run on the test stack."
     },
-    "OPS_HOME_WORK_LIST_CAP": {
-      "service": "ops",
-      "value": "5",
-      "note": "TEST cap on the items Home's Needs you list shows. Not an owner decision; it only lets J-home-ia-01 #4 run on the test stack."
-    },
-    "OPS_HOME_WORK_LIST_ORDER": {
-      "service": "ops",
-      "value": "verification,payout_waiting,margin_health,margin_use,loan_payment_due,card_frozen",
-      "note": "TEST order of work item kinds on Home. Not an owner decision."
-    },
-    "OPS_HOME_SEARCH_RESULT_CAP": {
-      "service": "ops",
-      "value": "5",
-      "note": "TEST number of help articles the header search lists. Not an owner decision; it only lets J-home-ia-02 #5 run on the test stack."
-    },
-    "OPS_HOME_NOTICE_STRIP_LIMIT": {
-      "service": "ops",
-      "value": "3",
-      "note": "TEST number of the latest announcements Home's strip shows. Not an owner decision."
-    },
-    "OPS_HOME_RECENT_ACTIVITY_LIMIT": {
-      "service": "ops",
-      "value": "3",
-      "note": "TEST number of the newest movements Home's Recent activity lists. Not an owner decision; it only lets J-home-ia-01 #5 run on the test stack, and `LOCAL_STACK_OPS_HOME_RECENT_ACTIVITY_LIMIT=off` leaves it blank for the list's \"not set\"."
-    },
-    "OPS_VALUATION_TEST_PRICES": {
-      "service": "ops",
-      "value": "USDC=1,USDT=1",
-      "note": "TEST prices in USD that Home and Assets value holdings with. Not an owner decision and not a market price: it only lets J-home-ia-01 #1 and #3 show a total on the test stack, read only while `LOCAL_STACK_VALUATION_PRICES=test`. BTC and the TEST chain's tokens have no price here, so the BTC unit and an unpriced asset can be seen."
-    },
     "OPS_RECON_ALERT_REPEAT_SECONDS": {
       "service": "ops",
       "value": "5",

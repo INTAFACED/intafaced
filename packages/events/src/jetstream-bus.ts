@@ -196,8 +196,18 @@ export const BUS_DELIVERED = 'bus.delivered';
 
 function announceDelivered(subject: string, durable: string, attempt: () => number): void {
   try {
+    const deliveryAttempt = attempt();
+    if (!(deliveryAttempt > 1)) return;
     console.log(
-      JSON.stringify({ level: 30, time: Date.now(), event: BUS_DELIVERED, subject, durable, attempt: attempt(), msg: 'bus delivered' }),
+      JSON.stringify({
+        level: 30,
+        time: Date.now(),
+        event: BUS_DELIVERED,
+        subject,
+        durable,
+        attempt: deliveryAttempt,
+        msg: 'bus delivered',
+      }),
     );
   } catch {}
 }

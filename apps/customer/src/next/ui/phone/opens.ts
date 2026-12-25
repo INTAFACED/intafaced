@@ -40,9 +40,9 @@ if (typeof window !== 'undefined') {
   const up = (): void => {
     down = Math.max(0, down - 1);
     if (!down)
-      setTimeout(() => {
+      requestAnimationFrame(() => {
         for (const f of waiting.splice(0)) f();
-      }, 80);
+      });
   };
   addEventListener('pointerup', up, true);
   addEventListener('pointercancel', up, true);

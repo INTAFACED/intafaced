@@ -1,3 +1,4 @@
+import { sameKnown } from '../base/known';
 import type { Known, Live } from '../plug';
 
 export interface Cell<T> extends Live<T> {
@@ -15,10 +16,9 @@ export function cell<T>(first: Known<T> = { is: 'loading' }): Cell<T> {
       return () => void watchers.delete(onChange);
     },
     set(next) {
-      const same = JSON.stringify({ ...now, at: 0 }) === JSON.stringify({ ...next, at: 0 });
-      if (same && now.is === next.is && now.is !== 'known') return;
-      now = same ? now : next;
-      if (!same) for (const tell of watchers) tell();
+      if (sameKnown(now, next)) return;
+      now = next;
+      for (const tell of watchers) tell();
     },
   };
 }

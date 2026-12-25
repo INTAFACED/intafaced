@@ -1,5 +1,5 @@
 import type { Draft, Order, Position } from '../../../plug';
-import { cash, tone, usePlug, useQuote, useShell } from '../core';
+import { makes, tone, usePlug, useQuote, useShell } from '../core';
 import { atPoint, endWords } from './point';
 
 export function PointActions({ row, price, waiting }: { row: Position; price: string; waiting: readonly Order[] }) {
@@ -11,7 +11,7 @@ export function PointActions({ row, price, waiting }: { row: Position; price: st
   const action = (text: string, draft: Draft, value: string) => (
     <button type="button" onClick={() => review(draft)}>
       {text}
-      <span className={tone(value)}>{cash(value, true)}</span>
+      <span className={tone(value)}>{makes(value)}</span>
     </button>
   );
   return (
@@ -20,7 +20,7 @@ export function PointActions({ row, price, waiting }: { row: Position; price: st
       {at.all && action(endWords(at), at.all.draft, at.all.makes)}
       {at.more && (
         <small className="warn">
-          Your waiting {row.side === 'long' ? 'buys' : 'sells'} add {cash(at.more, true)}
+          Your waiting {row.side === 'long' ? 'buys' : 'sells'} add {makes(at.more)}
         </small>
       )}
       {at.half && action('Take half', at.half.draft, at.half.makes)}

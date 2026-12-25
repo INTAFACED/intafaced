@@ -7,6 +7,7 @@ import { STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Plug, Preview } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
+import { costs, gets, makes } from '../columns/cents.ts';
 import { cash, many, marketsBy, plain, priced, tone, useMarket, usePlug } from '../columns/kit.tsx';
 import { arrives } from '../columns/sure.tsx';
 import { feeAhead } from '../columns/outcome.ts';
@@ -43,7 +44,7 @@ export const Pair = ({ name, children, t }: { name: string; children: ReactNode;
 );
 /** What a stop or a target makes. In the seconds before the exchange has said its fee, that is the move of the price alone, and it says so. */
 export const Makes = ({ of, bare }: { of: Dec | null; bare: Dec | null | undefined }): JSX.Element => (
-  <>{of === null && bare ? `${cash(bare, true)} before fees` : cash(of, true)}</>
+  <>{of === null && bare ? `${makes(bare)} before fees` : makes(of)}</>
 );
 /** The same as one row of figures, for the strip. */
 export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
@@ -77,7 +78,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
         ) : null}
         {v.earns ? (
           <Pair name="It brings" t={tone(v.earns.amount)}>
-            {cash(v.earns.amount, true)}
+            {makes(v.earns.amount)}
           </Pair>
         ) : null}
         {stop.at ? (
@@ -90,17 +91,17 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
         ) : null}
         {stop.near ? (
           <Pair name={STOP_SAYS.opened(priced(m, v.price))} t={tone(stop.near)}>
-            {cash(stop.near, true)}
+            {makes(stop.near)}
           </Pair>
         ) : null}
         {stop.reach ? (
           <Pair name={STOP_SAYS.reach(priced(m, stop.reach.price))} t={tone(stop.reach.makes)}>
-            {cash(stop.reach.makes, true)}
+            {makes(stop.reach.makes)}
           </Pair>
         ) : null}
         {stop.whole ? (
           <Pair name="Whole trade, stopped" t={tone(stop.whole)}>
-            {cash(stop.whole, true)}
+            {makes(stop.whole)}
           </Pair>
         ) : null}
         {target.at ? (
@@ -111,7 +112,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
             <Makes of={target.makes} bare={v.bare?.target} />
           </Pair>
         ) : null}
-        {v.fee ? <Pair name="Fee">{cash(v.fee)}</Pair> : null}
+        {v.fee ? <Pair name="Fee">{costs(v.fee)}</Pair> : null}
         {v.arrives ? <Pair name="You get">{arrives(v.arrives)}</Pair> : null}
       </dl>
     </>
@@ -137,16 +138,16 @@ export function MoneySum({ page }: { page: Extract<Page, { k: 'suremoney' | 'sur
     const x = plug.money?.sale?.look(page.ask);
     return x ? (
       <>
-        {x.problem ? <p className="a-words warn">{x.problem}</p> : null}
+        {x.problem ? <p className="a-words warn">{plain(x.problem)}</p> : null}
         <dl className="a-sum">
           <Pair name="You sell">
             {many(x.amount ?? '0', 5)} {x.asset}
           </Pair>
           <Pair name="Price now">{x.price ? numberWords(toPixel(x.price), { maximumSignificantDigits: 6 }) : '–'}</Pair>
           <Pair name="You get" t="up">
-            {cash(x.gets)}
+            {gets(x.gets)}
           </Pair>
-          <Pair name="Fee">{cash(x.fee)}</Pair>
+          <Pair name="Fee">{costs(x.fee)}</Pair>
           <Pair name="You keep">
             {many(x.left ?? '0', 5)} {x.asset}
           </Pair>
@@ -162,7 +163,7 @@ export function MoneySum({ page }: { page: Extract<Page, { k: 'suremoney' | 'sur
   if (!v) return null;
   return (
     <>
-      {trouble ? <p className="a-words warn">{trouble.words}</p> : null}
+      {trouble ? <p className="a-words warn">{plain(trouble.words)}</p> : null}
       <dl className="a-sum">
         <Pair name="Leaves">{sum(v.amount)}</Pair>
         <Pair name="Fee">{feeAhead(v)}</Pair>

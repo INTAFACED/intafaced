@@ -9,6 +9,7 @@ import { LEDGER, ROOT, recordSignIn } from './stack.mjs';
 import { enterFile } from './world-restore.mjs';
 import { beforeRequest, noteResponse, partnerFile } from './partner-start.mjs';
 import { fromTop, pageText, takePicture } from './step-picture.mjs';
+import { workerApproverSessions } from './worker-approvers.mjs';
 
 // Every journey imports `test` (and `expect`) from here, never from '@playwright/test' directly
 // (tooling/scripts/journey-freeze-guard.test.mjs fails a file that does). Everything else is Playwright's own.
@@ -132,7 +133,21 @@ export const chromium = new Proxy(playwrightChromium, {
   },
 });
 
-/** Closes the founders' console contexts a journey file kept, and forgets its approver sessions. */
+/** Renew a kept console session once fewer than 6 minutes remain before its 15-minute access token expires. */
+const CONSOLE_RENEW_BUFFER_MS = 6 * 60_000;
+
+async function readConsoleExpiry(context, base) {
+  try {
+    const res = await context.request.get(`${base}/api/session`, { maxRedirects: 0 });
+    if (!res.ok()) return NaN;
+    const session = await res.json();
+    return typeof session?.expiresAt === 'string' ? Date.parse(session.expiresAt) : NaN;
+  } catch {
+    return NaN;
+  }
+}
+
+/** Closes the founders' console contexts a journey file kept, and clears the file's ops handle (worker approvers stay cached). */
 async function closeFounders(kept) {
   const consoles = [...kept.consoles.values()];
   kept.consoles.clear();
@@ -184,25 +199,49 @@ const extended = base.extend({
       }
       return map.get(key);
     };
+    const openConsole = async (key) => {
+      const context = await kept.browser.newContext();
+      try {
+        const page = await context.newPage();
+        const { ADMIN, founderSignIn } = await import('./admin.mjs');
+        const founder = await founderSignIn(page, key, { fresh: true });
+        return { page, founder, expiresAtMs: await readConsoleExpiry(context, ADMIN) };
+      } catch (error) {
+        await context.close().catch(() => {});
+        throw error;
+      }
+    };
+    const renewConsole = async (entry, key) => {
+      if (entry.page.isClosed()) return openConsole(key);
+      try {
+        const { ADMIN, founderSignIn } = await import('./admin.mjs');
+        const founder = await founderSignIn(entry.page, key, { fresh: true });
+        return { page: entry.page, founder, expiresAtMs: await readConsoleExpiry(entry.page.context(), ADMIN) };
+      } catch (error) {
+        await entry.page
+          .context()
+          .close()
+          .catch(() => {});
+        throw error;
+      }
+    };
     await use({
-      console: (key = 'a') =>
-        once(kept.consoles, key, async () => {
-          const context = await kept.browser.newContext();
-          try {
-            const page = await context.newPage();
-            const { founderSignIn } = await import('./admin.mjs');
-            return { page, founder: await founderSignIn(page, key, { fresh: true }) };
-          } catch (error) {
-            await context.close().catch(() => {});
-            throw error;
+      console: async (key = 'a') => {
+        const held = once(kept.consoles, key, () => openConsole(key));
+        let entry = await held;
+        if (entry.page.isClosed() || !Number.isFinite(entry.expiresAtMs) || entry.expiresAtMs - Date.now() <= CONSOLE_RENEW_BUFFER_MS) {
+          if (kept.consoles.get(key) === held) {
+            const renewed = renewConsole(entry, key);
+            renewed.catch(() => {
+              if (kept.consoles.get(key) === renewed) kept.consoles.delete(key);
+            });
+            kept.consoles.set(key, renewed);
           }
-        }),
-      ops: () =>
-        once(kept.ops, 'pair', async () => {
-          const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-          const ctx = await gates.makeContext({ log: () => {}, shareSessions: true });
-          return { gates, ctx, sessions: await gates.approverSessions(ctx) };
-        }),
+          entry = await kept.consoles.get(key);
+        }
+        return { page: entry.page, founder: entry.founder };
+      },
+      ops: () => once(kept.ops, 'pair', () => workerApproverSessions()),
     });
   },
   // No journey file leaves the shared world changed for the file after it: its resting orders, algos and bots come down

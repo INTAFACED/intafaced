@@ -14,21 +14,15 @@ const SUB_PAGES: readonly { readonly href: string; readonly label: string; reado
   { href: '/tools/console-mode', label: 'Maintenance mode', keywords: ['read only', 'read-only', 'maintenance', 'console mode'] },
   { href: '/support/settings', label: 'Support: contact settings' },
   { href: '/support/articles', label: 'Support: write and review help articles' },
-  { href: '/compliance/cases', label: 'Compliance cases', keywords: ['aml', 'review', 'case'] },
   { href: '/more-ops/agents/alerts', label: 'Agent alerts', keywords: ['agents', 'alerts', 'refusal rate', 'baseline', 'policy'] },
   { href: '/trade-ops/markets', label: 'Trade: markets', keywords: ['symbol', 'listing'] },
-  { href: '/trade-ops/orders', label: 'Trade: orders', keywords: ['order'] },
-  { href: '/trade-ops/accounts', label: 'Trade: accounts', keywords: ['venue', 'margin', 'ratio', 'partner', 'spending'] },
-  { href: '/trade-ops/risk-limits', label: 'Trade: risk limits', keywords: ['caps', 'bands'] },
   {
     href: '/trade-ops/kill-switch',
     label: 'Trade: kill switch',
     keywords: ['halt', 'pause', 'bots', 'recurring buys', 'strategies', 'quant'],
   },
   { href: '/trade-ops/approvals', label: 'Trade: approvals' },
-  { href: '/trade-ops/audit', label: 'Trade: audit' },
   { href: '/identity-ops/keys', label: 'Identity: signing keys', keywords: ['rotate', 'jwt'] },
-  { href: '/identity-ops/oauth', label: 'Identity: OAuth apps' },
   { href: '/identity-ops/limits', label: 'Identity: API limits' },
 ];
 
@@ -87,7 +81,12 @@ export function paletteEntries(enabled: readonly ModuleId[] | null): PaletteEntr
     ...MODULE_ROUTES.map((r) => ({ href: r.href, label: r.label, keywords: [r.id] as readonly string[] })),
     ...SUB_PAGES.map((p) => ({ href: p.href, label: p.label, keywords: p.keywords ?? [] })),
   ]
-    .filter((p, i, list) => list.findIndex((q) => q.href === p.href) === i)
+    .reduce<{ href: string; label: string; keywords: readonly string[] }[]>((acc, p) => {
+      const existing = acc.find((q) => q.href === p.href);
+      if (existing) existing.keywords = [...new Set([...existing.keywords, ...p.keywords])];
+      else acc.push({ ...p });
+      return acc;
+    }, [])
     .filter((p) => allowed(p.href))
     .map((p) => {
       const module = moduleForPage(p.href)!;

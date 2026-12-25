@@ -322,7 +322,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
           <div className={`ph${asks ? ' asks' : ''}`} ref={box} inert={under}>
             <div className={`scene${live.length || under ? ' back' : ''}`} ref={scene} inert={live.length > 0}>
               <Pool held={live.length > 0} name={room} over={over}>
-                {[room, ...mounted.filter((r) => r !== room)].map((r) => (
+                {mounted.map((r) => (
                   <Activity key={r} mode={r === room ? 'visible' : 'hidden'}>
                     <Guard>
                       {r === 'home' ? (

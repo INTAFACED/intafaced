@@ -16,7 +16,7 @@ import {
 } from '../../../features/trade/plain';
 import type { ApiResult } from '../../../shared/api';
 import type { Dec, Draft, Outcome, Preview, Problem, Refused, Reviewed, Short, Underway } from '../../plug';
-import { refusedAs, shown, type Refusal } from '../orders/words';
+import { noAnswer, refusedAs, shown, type Refusal } from '../orders/words';
 import { downTo, getsCents, paysCents, refusal, upTo } from './coin-figures';
 
 type Protect = Extract<Draft, { do: 'protect' }>;
@@ -272,7 +272,7 @@ export function createCoinStops(deps: CoinStopsDeps) {
   /** Asked again until it is answered. Each of these questions means the same however often it arrives. */
   async function answered<T>(ask: () => Promise<ApiResult<T>>): Promise<ApiResult<T>> {
     let last = await ask();
-    for (let tries = 1; tries < TRIES && !last.ok && (last.reason === 'uncertain' || last.reason === 'unreachable'); tries += 1) {
+    for (let tries = 1; tries < TRIES && noAnswer(last); tries += 1) {
       await pause();
       last = await ask();
     }
