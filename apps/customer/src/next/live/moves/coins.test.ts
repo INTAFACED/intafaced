@@ -611,6 +611,7 @@ describe('what a person types', () => {
     const tab = w.tab();
     const review = await reviewed(tab, draft!);
     expect(review.preview.size).toBe('0.00015');
+    expect(review.preview.problems).toEqual(problems);
     expect(await tab.coins.send(review)).toMatchObject({ result: 'accepted' });
     expect(w.went).toEqual([expect.objectContaining({ size: '0.00015' })]);
     // What another order keeps is still there, so this is a part, and the exchange takes no small one.
@@ -618,6 +619,20 @@ describe('what a person types', () => {
     w.state.coin = dec('0.0001567')!;
     w.state.kept = dec('0.5')!;
     expect(swap(all).problems.map((one) => one.words)).toEqual([expect.stringMatching(small)]);
+  });
+
+  it('shows the exact unsellable remainder from the balance at review, only when a sale leaves less than one step', async () => {
+    const tab = w.tab();
+    const all = selling('1');
+    expect(tab.coins.preview(all).problems).toEqual([]);
+    w.state.coin = dec('0.500000000000000001')!;
+    const warning = { weight: 'warns', words: '0.000000000000000001 BTC stays: BTC goes in steps of 0.00001.' };
+    expect((await reviewed(tab, all)).preview).toMatchObject({ size: '0.5', problems: [warning] });
+    expect(tab.coins.preview(all).problems).toMatchObject([warning]);
+    expect((await reviewed(tab, selling('0.5'))).preview.problems).toEqual([]);
+    w.state.coin = dec('0.5')!;
+    expect((await reviewed(tab, all)).preview.problems).toEqual([]);
+    expect(w.went).toEqual([]);
   });
 
   it('leaves one that waits for a price of its own to the orders, and shows the size they will review', () => {
