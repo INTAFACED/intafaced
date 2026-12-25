@@ -29,6 +29,48 @@ function cell<T>(first: Known<T>): Live<T> & { set(next: Known<T>): void } {
 }
 const worth = (everything: string): Account => partial<Account>({ everything });
 
+it('the copied account still has its recorded peak on return after the public reading ends', () => {
+  const plug = partial<Plug>({
+    quotes: cell(known({})),
+    markets: cell(known([])),
+    who: cell({ is: 'loading' }),
+    positions: cell(known([])),
+    holdings: cell(known([])),
+    orders: cell(known([])),
+    account: cell(known(worth('5200'))),
+  });
+  const chart = {
+    words: 'Recorded balances',
+    points: [
+      { t: READ - HOUR, v: 7654 },
+      { t: READ, v: 5100 },
+    ],
+  };
+  const made = partial<Copied>({ address: null, at: READ, copied: READ, past: null, chart });
+  const first = partial<First>({
+    active: true,
+    copied: true,
+    waits: false,
+    now: { at: 'copied', made, found: null, asks: null, refused: null },
+  });
+  const box = document.createElement('div'),
+    root = createRoot(box);
+  for (const phone of [true, false]) {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <FirstHome first={first}>
+            <ReadLine phone={phone} />
+          </FirstHome>
+        </HouseIs.Provider>,
+      ),
+    );
+    expect(box.querySelector('.ft-past')?.textContent).toContain('7,654');
+    expect(box.textContent).not.toContain('No history yet');
+  }
+  act(() => root.unmount());
+});
+
 // Catches: the sum of the public read of two hours ago coming back over their own, as if it were of now, until every part was read again.
 it('stands on their own last figure, says from when it is, and never goes back to the public read', () => {
   const account = cell<Account>({ is: 'loading' }),

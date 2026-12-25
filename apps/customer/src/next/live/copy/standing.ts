@@ -10,7 +10,18 @@ export function standingOf(now: CopyNow): CopyNow | null {
   if (now.at !== 'copied') return null;
   return {
     at: 'copied',
-    made: { ...now.made, address: null, byKey: null, restless: null, others: [], elsewhere: null, left: [], leftInAll: 0, turned: [] },
+    made: {
+      ...now.made,
+      chart: null,
+      address: null,
+      byKey: null,
+      restless: null,
+      others: [],
+      elsewhere: null,
+      left: [],
+      leftInAll: 0,
+      turned: [],
+    },
     found: null,
     asks: null,
     refused: null,
