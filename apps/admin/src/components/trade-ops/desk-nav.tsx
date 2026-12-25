@@ -11,7 +11,7 @@ export function DeskNav() {
   return (
     <nav aria-label="Trade operator rooms" className="flex gap-1 overflow-x-auto border-b border-line px-(--if-gutter)">
       {DESK_ROOMS.map((room) => {
-        const active = room.href === '/trade-ops' ? pathname === '/trade-ops' : pathname.startsWith(room.href);
+        const active = pathname === room.href || pathname.startsWith(`${room.href}/`);
         return (
           <Link
             key={room.id}

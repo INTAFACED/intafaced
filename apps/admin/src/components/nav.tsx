@@ -3,13 +3,15 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-import { MODULE_ROUTES, navNeeded, type ModuleId } from '@/lib/modules';
+import { MODULE_ROUTES, moduleForPage, navNeeded, type ModuleId } from '@/lib/modules';
 
 export function Nav({ modules }: { modules?: readonly ModuleId[] }) {
   const pathname = usePathname();
   const ROUTES = modules ? MODULE_ROUTES.filter((route) => modules.includes(route.id)) : MODULE_ROUTES;
+  const isActive = (route: (typeof MODULE_ROUTES)[number]) =>
+    route.href === '/' ? pathname === '/' : pathname.startsWith(route.href) || moduleForPage(pathname) === route.id;
   const links = ROUTES.map((route) => {
-    const active = route.href === '/' ? pathname === '/' : pathname.startsWith(route.href);
+    const active = isActive(route);
     return (
       <Link key={route.href} href={route.href} aria-current={active ? 'page' : undefined}>
         {route.label}
@@ -17,7 +19,7 @@ export function Nav({ modules }: { modules?: readonly ModuleId[] }) {
     );
   });
   if (!navNeeded(ROUTES.length)) return null;
-  const current = ROUTES.find((route) => (route.href === '/' ? pathname === '/' : pathname.startsWith(route.href)))?.label ?? 'Console';
+  const current = ROUTES.find(isActive)?.label ?? 'Console';
   return (
     <>
       <nav className="adm-nav adm-nav--desktop" aria-label="Operator console">

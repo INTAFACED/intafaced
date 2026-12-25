@@ -5,7 +5,6 @@ export const MODULE_IDS = [
   'ledger',
   'tools',
   'support',
-  'notify',
   'bank-ops',
   'p2p-ops',
   'more-ops',
@@ -21,11 +20,10 @@ export const MODULE_ROUTES: readonly { readonly id: ModuleId; readonly href: str
   { id: 'ledger', href: '/ledger', label: 'Ledger ops' },
   { id: 'tools', href: '/tools', label: 'Operator tools' },
   { id: 'support', href: '/support', label: 'Support queue' },
-  { id: 'notify', href: '/notify', label: 'Notify health' },
   { id: 'bank-ops', href: '/bank-ops', label: 'Bank ops' },
   { id: 'p2p-ops', href: '/p2p-ops', label: 'P2P ops' },
   { id: 'more-ops', href: '/more-ops/agents', label: 'Agents' },
-  { id: 'tradeops', href: '/trade-ops', label: 'Trade desk' },
+  { id: 'tradeops', href: '/trade-ops/kill-switch', label: 'Trade desk' },
   { id: 'identity-ops', href: '/identity-ops', label: 'Identity' },
 ];
 
@@ -40,10 +38,6 @@ const API_PREFIXES: readonly (readonly [string, ModuleId])[] = [
   ['/api/restore', 'ledger'],
   ['/api/compliance', 'jurisdiction'],
   ['/api/support', 'support'],
-  ['/api/notify-health', 'notify'],
-  ['/api/notify-status', 'notify'],
-  ['/api/notify-incidents', 'notify'],
-  ['/api/notify-subscribers', 'notify'],
   ['/api/bank-ops', 'bank-ops'],
   ['/api/p2p-ops', 'p2p-ops'],
   ['/api/operator-tools', 'tools'],
@@ -119,6 +113,7 @@ export function moduleForPage(pathname: string): ModuleId | null {
   if (under(path, '/restore')) return 'ledger';
   if (under(path, '/changes')) return 'identity-ops';
   if (under(path, '/health')) return 'killswitches';
+  if (under(path, '/trade-ops')) return 'tradeops';
   for (const route of MODULE_ROUTES) {
     if (route.href !== '/' && under(path, route.href)) return route.id;
   }
