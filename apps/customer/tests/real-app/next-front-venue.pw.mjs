@@ -227,7 +227,6 @@ test('a new browser gets in, and a browser whose sign-in is gone signs in again'
   await page.goto('/');
   await expectFront(page, 'next');
   // An address of the app before this one says that its page isn't part of the app.
-  // oxlint-disable-next-line garden/no-deep-entry -- This checks the rejection of a retired address, which no room links to.
   await page.goto('/status');
   await expectFront(page, 'next');
   await expect(page.getByText('The page behind this link isn’t part of the app.')).toBeVisible({ timeout: 30_000 });
@@ -258,7 +257,6 @@ test('a new browser gets in, and a browser whose sign-in is gone signs in again'
   await expectFront(page, 'next');
   await signInThere(page, other);
   // A link from Support that is over says so, and leaves somebody who is signed in where they were.
-  // oxlint-disable-next-line garden/no-deep-entry -- This checks a broken link from an email, which has no in-app entry.
   await page.goto('/support/guest/verify');
   await expectFront(page, 'next');
   await expect(page.getByRole('heading', { name: 'This link doesn’t work any more' })).toBeVisible({ timeout: 30_000 });
