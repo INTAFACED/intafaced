@@ -14,6 +14,9 @@ import { Balance, Welcome } from '../first/welcome.tsx';
 import { numberWords } from '../columns/locale.ts';
 import { memo, useContext, useEffect, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { add, isZero, toPixel } from '../../base/dec.ts';
+import { isOpen, urgencyOf } from '../../base/one-line.ts';
+import type { Line as OneLine } from '../../plug/lines.ts';
+import { pageForLine, useHomeOneLine } from '../columns/one-line.ts';
 import { countedIn, inCents } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
@@ -333,6 +336,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     next = reading?.snapshot ? [] : soon(last ? asSeen(plug) : plug),
     stranger = useVisits(under),
     visits = stranger && !reading,
+    rawOneLine = useHomeOneLine(plug),
+    oneLine = visits || reading?.snapshot || first.previewing ? null : rawOneLine,
     /** Before the wallet is open nothing is lost: its one button stands above. */ shut = visits || !!who?.next?.wallet,
     noCoins = !shut && !holdings?.length && plug.holdings.read().is === 'unknown',
     noTrades = !shut && !last && plug.positions.read().is === 'unknown',
@@ -426,7 +431,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       ) : null}
       {!visits && !reading?.snapshot && !first.previewing ? (
         <>
-          {need.length || (!first.visible && calm) ? <Needs all={need} trades={trades.length > 0} /> : null}
+          {oneLine || need.length || (!first.visible && calm) ? <Needs all={need} trades={trades.length > 0} oneLine={oneLine} /> : null}
           <Received />
         </>
       ) : null}
@@ -596,12 +601,90 @@ function CalmLeaving(): JSX.Element {
     leaving = useKnown(plug.leaving);
   return <p className="words">{leaving?.words ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')}</p>;
 }
+function OneLinePhoneNeed({ line }: { line: OneLine }): JSX.Element {
+  const plug = usePlug();
+  const [confirmMost, setConfirmMost] = useState<Dec | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const page = pageForLine(plug, line);
+  const before = confirmMost && plug.rest?.before ? plug.rest.before({ do: 'rule', dayLoss: { most: confirmMost, hard: true } }) : null;
+
+  const onPress = (): void => {
+    if (!line.press || (isOpen(line.press) && line.press.open === 'dismiss')) {
+      plug.lines?.dismiss(line);
+      return;
+    }
+    if (isOpen(line.press) && line.press.open === 'day-limit' && line.press.most) {
+      setNote(null);
+      setConfirmMost(line.press.most);
+    }
+  };
+
+  const confirmLimit = async (): Promise<void> => {
+    if (!confirmMost || !plug.rest?.do || busy) return;
+    setBusy(true);
+    try {
+      const answer = await plug.rest.do({ do: 'rule', dayLoss: { most: confirmMost, hard: true } });
+      if (answer.result === 'done') {
+        setConfirmMost(null);
+        plug.lines?.dismiss(line);
+      } else {
+        setNote('words' in answer ? answer.words : 'Could not save the limit right now.');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Pane className="needs warm" needs label="Needs you">
+      <Title
+        more={
+          urgencyOf(line) !== 'forced' && line.press !== null && !confirmMost ? (
+            <button type="button" className="dim" onClick={() => plug.lines?.ignore(line)}>
+              Later
+            </button>
+          ) : null
+        }
+      >
+        Needs you
+      </Title>
+      {confirmMost ? (
+        <>
+          <p className="words">
+            {before?.refused ?? before?.takes.join(' ') ?? `Set a daily loss limit of $${confirmMost}. Closing always works.`}
+          </p>
+          {note ? <p className="words">{note}</p> : null}
+          {!before?.refused ? (
+            <Line
+              className="need"
+              press={() => void confirmLimit()}
+              face={<Sign of="between" />}
+              name={busy ? 'Saving limit…' : `Confirm $${confirmMost} daily limit`}
+              mid={<em className="press">Confirm</em>}
+            />
+          ) : null}
+          <Line className="need" press={() => setConfirmMost(null)} name="Cancel" />
+        </>
+      ) : (
+        <Line
+          className="need"
+          {...(page ? { to: page } : { press: onPress })}
+          face={line.market ? <Face of={baseOf(plug, line.market)} share={isShare(plug, line.market)} /> : <Sign of="between" />}
+          name={line.words}
+          mid={line.button ? <em className="press">{line.button}</em> : null}
+        />
+      )}
+    </Pane>
+  );
+}
 /** Amber glass: the only warm thing here. One press repairs each, and the first is the one bright press of the page. */
-function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.Element | null {
+function Needs({ all, trades, oneLine }: { all: readonly Need[]; trades: boolean; oneLine?: OneLine | null }): JSX.Element | null {
   const plug = usePlug(),
     todo = known(plug.daily?.todo.read())?.filter((t) => t.state === 'open') ?? [],
     who = useKnown(plug.who),
     why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers);
+  if (oneLine) return <OneLinePhoneNeed line={oneLine} />;
   if (all.length)
     return (
       <Pane className="needs warm" needs label="Needs you">

@@ -32,28 +32,18 @@ export {
   recordIgnore,
   urgencyOf,
 } from '../../base/one-line.ts';
-
-import type { Facts, Line, Moment, Silence, Speaker } from '../../plug/lines.ts';
-import { EMPTY_SILENCE, chooseLine } from '../../base/one-line.ts';
-
-/** Deterministic business key for a line id (never random). */
-export const lineId = (moment: Moment, key: string): string => `${moment}:${key}`;
-
-/**
- * Registered speakers for the live app. Populated as each moment merges (`leave`, `day`, `safe`, `cut`, `before`).
- * REPLAY and tests may pass any explicit `speakers` array directly to `pick`.
- */
-export const SPEAKERS: readonly Speaker[] = [];
-
-/**
- * Evaluate every speaker on `facts` and pick the single most urgent valid line, or `null` when calm.
- *
- * - Read-only watched public accounts (`facts.mode === 'watching'`) stay completely silent.
- * - Pure and deterministic: same `(facts, speakers, silence)` always returns the exact same `Line | null`.
- */
-export function pick(facts: Facts, speakers: readonly Speaker[] = SPEAKERS, silence: Silence = EMPTY_SILENCE): Line | null {
-  if (facts.mode === 'watching') return null;
-  const candidates: (Line | null)[] = [];
-  for (const speaker of speakers) candidates.push(speaker(facts));
-  return chooseLine(candidates, facts.now, silence);
-}
+export { day, suggestDayLimit } from './day.ts';
+export { leave } from './leave.ts';
+export { createLines, type KeptValue, type LinesDeps } from './live.ts';
+export { SPEAKERS, lineId, pick } from './speakers.ts';
+export {
+  EMPTY_NOTICE_MEMORY,
+  OFF_SCREEN_SERVER_GAPS,
+  deliverBrowserNotice,
+  noticesAllowed,
+  planUrgentNotice,
+  type NoticeEligibility,
+  type NoticeMemory,
+  type NoticePlan,
+  type UrgentNoticePayload,
+} from './urgent-notice.ts';

@@ -1,0 +1,178 @@
+import { describe, expect, it } from 'vitest';
+import type { Rules } from '../../plug/rest.ts';
+import type { Facts } from '../../plug/lines.ts';
+import { isValidLine } from '../../base/one-line.ts';
+import { day, suggestDayLimit } from './day.ts';
+
+const NOW = Date.UTC(2026, 11, 26, 14, 0, 0);
+const TOMORROW = Date.UTC(2026, 11, 27, 0, 0, 0);
+
+const makeRules = (over: Partial<Rules> = {}): Rules => ({
+  dayLoss: { now: null, coming: null },
+  pause: { now: null, coming: null },
+  count: { now: null, coming: null },
+  done: null,
+  today: { lost: '0', trades: null, until: TOMORROW },
+  met: null,
+  ...over,
+});
+
+const baseFacts = (over: Partial<Facts> = {}): Facts => ({
+  now: NOW,
+  mode: 'test',
+  account: {
+    is: 'known',
+    at: NOW,
+    value: { equity: '10000', free: '10000', withdrawable: '10000', marginUsed: '0', openProfit: '0' },
+  },
+  positions: { is: 'known', at: NOW, value: [] },
+  orders: { is: 'known', at: NOW, value: [] },
+  markets: { is: 'known', at: NOW, value: [] },
+  quotes: { is: 'known', at: NOW, value: {} },
+  dangers: { is: 'known', at: NOW, value: [] },
+  rules: { is: 'known', at: NOW, value: makeRules() },
+  ...over,
+});
+
+describe('day ("On a bad day")', () => {
+  it('stays completely silent for calm accounts, small noise, and watched accounts', () => {
+    expect(day(baseFacts())).toBeNull();
+    // Small loss ($15 on $10,000 = 0.15%) is normal noise, not a bad day.
+    expect(
+      day(baseFacts({ rules: { is: 'known', at: NOW, value: makeRules({ today: { lost: '15', trades: null, until: TOMORROW } }) } })),
+    ).toBeNull();
+    // Under active limit ($120 of $300) is silent.
+    expect(
+      day(
+        baseFacts({
+          rules: {
+            is: 'known',
+            at: NOW,
+            value: makeRules({
+              dayLoss: { now: { most: '300', hard: true }, coming: null },
+              today: { lost: '120', trades: null, until: TOMORROW },
+            }),
+          },
+        }),
+      ),
+    ).toBeNull();
+    // Watching mode is always silent.
+    expect(
+      day(
+        baseFacts({
+          mode: 'watching',
+          rules: {
+            is: 'known',
+            at: NOW,
+            value: makeRules({
+              dayLoss: { now: { most: '300', hard: true }, coming: null },
+              today: { lost: '300', trades: null, until: TOMORROW },
+              met: { rule: 'dayLoss', holds: true, words: 'Limit reached', until: TOMORROW },
+            }),
+          },
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it('says calmly when the person’s own daily loss limit is reached, with OK until tomorrow', () => {
+    const line = day(
+      baseFacts({
+        rules: {
+          is: 'known',
+          at: NOW,
+          value: makeRules({
+            dayLoss: { now: { most: '300', hard: true }, coming: null },
+            today: { lost: '300', trades: null, until: TOMORROW },
+            met: { rule: 'dayLoss', holds: true, words: 'You lost 300 USDC today.', until: TOMORROW },
+          }),
+        },
+      }),
+    );
+    expect(line).not.toBeNull();
+    expect(isValidLine(line!, NOW)).toBe(true);
+    expect(line!.id).toBe('day:reached:2026-12-26');
+    expect(line!.moment).toBe('day');
+    expect(line!.urgency).toBe('day-limit');
+    expect(line!.words).toBe('You’ve lost $300 today, your own limit. New trades open again tomorrow.');
+    expect(line!.button).toBe('OK');
+    expect(line!.press).toBeNull();
+    expect(line!.stake).toBe('300');
+    expect(line!.until).toBe(TOMORROW);
+  });
+
+  it('never blocks or speaks against a closing, protective, or cancelling draft', () => {
+    const reached = baseFacts({
+      rules: {
+        is: 'known',
+        at: NOW,
+        value: makeRules({
+          dayLoss: { now: { most: '300', hard: true }, coming: null },
+          today: { lost: '350', trades: null, until: TOMORROW },
+          met: { rule: 'dayLoss', holds: true, words: 'Limit reached', until: TOMORROW },
+        }),
+      },
+    });
+    expect(day({ ...reached, draft: { do: 'close', market: 'BTC-PERP', share: '0.5', kind: 'market' } })).toBeNull();
+    expect(day({ ...reached, draft: { do: 'close all' } })).toBeNull();
+    expect(day({ ...reached, draft: { do: 'protect', market: 'BTC-PERP', stop: '88000', target: 'keep' } })).toBeNull();
+    expect(day({ ...reached, draft: { do: 'cancel', orders: ['o1'] } })).toBeNull();
+    // Opening a new trade still shows the reached day limit.
+    expect(
+      day({
+        ...reached,
+        draft: {
+          do: 'open',
+          market: 'BTC-PERP',
+          side: 'long',
+          size: { in: 'quote', amount: '500' },
+          kind: 'market',
+          stop: 'none',
+          target: 'none',
+        },
+      })?.id,
+    ).toBe('day:reached:2026-12-26');
+  });
+
+  it('offers a sensible pre-filled daily limit once on a losing day, and stays quiet once offered', () => {
+    const losing = baseFacts({
+      safeMoney: '4000',
+      rules: { is: 'known', at: NOW, value: makeRules({ today: { lost: '250', trades: null, until: TOMORROW } }) },
+    });
+    const offer = day(losing);
+    expect(offer).not.toBeNull();
+    expect(isValidLine(offer!, NOW)).toBe(true);
+    expect(offer!.id).toBe('day:offer');
+    expect(offer!.button).toBe('Set $500 limit');
+    expect(offer!.press).toEqual({ open: 'day-limit', most: '500' });
+    expect(offer!.stake).toBe('250');
+
+    // Offered once only.
+    expect(day({ ...losing, dayLimitOffered: true })).toBeNull();
+
+    // Respects safe money cap when most of equity must stay safe.
+    expect(suggestDayLimit('10000', '9000')).toBe('250'); // 25% of $1,000 riskable = $250
+    expect(suggestDayLimit('10000', '0')).toBe('500'); // 5% of $10,000 = $500
+    expect(suggestDayLimit('100', '0')).toBe('5');
+  });
+
+  it('stays honest when today’s loss cannot be read under a hard daily limit', () => {
+    const unread = day(
+      baseFacts({
+        rules: {
+          is: 'known',
+          at: NOW,
+          value: makeRules({
+            dayLoss: { now: { most: '300', hard: true }, coming: null },
+            today: { lost: null, trades: null, until: TOMORROW },
+            met: { rule: 'dayLoss', holds: true, words: 'Today’s loss can’t be read.', until: TOMORROW },
+          }),
+        },
+      }),
+    );
+    expect(unread?.unread).toBe(true);
+    expect(unread?.words).toContain('can’t be read right now');
+    expect(unread?.words).toContain('Closing still works');
+    expect(isValidLine(unread!, NOW)).toBe(true);
+  });
+});

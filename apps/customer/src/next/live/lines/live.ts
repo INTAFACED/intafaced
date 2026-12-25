@@ -1,0 +1,240 @@
+/**
+ * Live wiring for `plug.lines`: reads the existing live feeds once, runs the registered speakers through `pick`,
+ * persists silence & one-time offer state per account, and dispatches background-tab urgent notices when permitted.
+ *
+ * Behind the off-by-default switch `one-line`: when off, subscribes to nothing and returns `still(null)`.
+ */
+import { EMPTY_SILENCE, isDraft, isMoneyMove, oneLineOn, recordDismiss, recordIgnore } from '../../base/one-line.ts';
+import { still } from '../../base/still.ts';
+import type {
+  Account,
+  Bill,
+  Change,
+  Danger,
+  Dec,
+  Draft,
+  Fill,
+  Hold,
+  Known,
+  Live,
+  Market,
+  MarketId,
+  Order,
+  Position,
+  Preview,
+  Quote,
+  Time,
+  Trade,
+} from '../../plug.ts';
+import type { Facts, Line, Lines, MoneyMove, Silence, Speaker } from '../../plug/lines.ts';
+import type { Way } from '../../plug/markets.ts';
+import type { Gap, Place } from '../../plug/money.ts';
+import type { Rules } from '../../plug/rest.ts';
+import type { Leaving, Walk } from '../../plug/waits.ts';
+import { derive, type Get } from '../store.ts';
+import { pick, SPEAKERS } from './speakers.ts';
+import {
+  deliverBrowserNotice,
+  EMPTY_NOTICE_MEMORY,
+  noticesAllowed,
+  planUrgentNotice,
+  type NoticeMemory,
+  type UrgentNoticePayload,
+} from './urgent-notice.ts';
+
+export interface KeptValue<T> extends Live<T> {
+  set(next: T): void;
+}
+
+export interface LinesDeps {
+  readonly mode: () => 'practice' | 'test' | 'watching';
+  readonly account: Live<Account>;
+  readonly positions: Live<readonly Position[]>;
+  readonly orders: Live<readonly Order[]>;
+  readonly markets: Live<readonly Market[]>;
+  readonly quotes: Live<Readonly<Record<MarketId, Quote>>>;
+  readonly dangers: Live<readonly Danger[]>;
+  readonly bills?: Live<readonly Bill[]>;
+  readonly holds?: Live<readonly Hold[]>;
+  readonly trades?: Live<readonly Trade[]>;
+  readonly fills?: Live<readonly Fill[]>;
+  readonly change1d?: Live<Change>;
+  readonly usualStop?: Live<Dec | null>;
+  readonly places?: Live<readonly Place[]>;
+  readonly gaps?: Live<readonly Gap[]>;
+  readonly rules?: Live<Rules>;
+  readonly leaving?: Live<Leaving>;
+  readonly walk?: Live<Walk>;
+  /** Persistent silence memory per account. */
+  readonly silence: KeptValue<Silence>;
+  /** Persistent flag recording whether "On a bad day" already offered a daily limit once. */
+  readonly dayOffered: KeptValue<boolean>;
+  /** Persistent deduplication memory for urgent off-screen notices. */
+  readonly noticed?: KeptValue<NoticeMemory>;
+  /** Out-of-app notice channels (`alerts.ways`) + browser Notification permission. */
+  readonly noticeWays?: Live<readonly Way[]>;
+  readonly permission?: () => 'unsupported' | 'default' | 'granted' | 'denied';
+  readonly isHidden?: () => boolean;
+  readonly deliver?: (notice: UrgentNoticePayload) => boolean;
+  readonly speakers?: readonly Speaker[];
+  readonly on?: boolean;
+  readonly now?: () => Time;
+}
+
+const OFF_LIVE: Live<Line | null> = still<Line | null>({ is: 'known', value: null, at: 0 });
+
+const readVal = <T>(k: Known<T> | undefined, fallback: T): T => (k && 'value' in k ? k.value : fallback);
+
+/** Structural equality for two winning `Line | null` values so React never re-renders on unchanged picks. */
+function sameLine(a: Line | null, b: Line | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.id === b.id &&
+    a.moment === b.moment &&
+    a.words === b.words &&
+    a.button === b.button &&
+    a.stake === b.stake &&
+    a.until === b.until &&
+    a.urgency === b.urgency &&
+    a.unread === b.unread &&
+    a.market === b.market &&
+    JSON.stringify(a.press) === JSON.stringify(b.press)
+  );
+}
+
+/**
+ * Create the live `Plug['lines']` service and its background urgent-notice watcher (`start`).
+ * When `on` is `false` (default for everybody), subscribes to nothing and stays completely silent.
+ */
+export function createLines(deps: LinesDeps): { readonly lines: Lines; readonly start: () => () => void } {
+  const on = deps.on ?? oneLineOn();
+  const speakers = deps.speakers ?? SPEAKERS;
+  const now = deps.now ?? Date.now;
+
+  if (!on) {
+    return {
+      lines: {
+        on: false,
+        now: OFF_LIVE,
+        withDraft: () => null,
+        ignore: () => {},
+        dismiss: () => {},
+      },
+      start: () => () => {},
+    };
+  }
+
+  function snapshot(get: Get, extra: Partial<Facts> = {}): Facts {
+    const dayLimitOffered = readVal(get(deps.dayOffered), false);
+    return {
+      now: now(),
+      mode: deps.mode(),
+      account: get(deps.account),
+      positions: get(deps.positions),
+      orders: get(deps.orders),
+      markets: get(deps.markets),
+      // Read quotes without subscribing to every 200-market tick; dangers & positions already update on risk changes.
+      quotes: deps.quotes.read(),
+      dangers: get(deps.dangers),
+      ...(deps.bills ? { bills: get(deps.bills) } : {}),
+      ...(deps.holds ? { holds: get(deps.holds) } : {}),
+      ...(deps.trades ? { trades: deps.trades.read() } : {}),
+      ...(deps.fills ? { fills: deps.fills.read() } : {}),
+      ...(deps.change1d ? { change1d: get(deps.change1d) } : {}),
+      ...(deps.usualStop ? { usualStop: get(deps.usualStop) } : {}),
+      ...(deps.places ? { places: deps.places.read() } : {}),
+      ...(deps.gaps ? { gaps: deps.gaps.read() } : {}),
+      ...(deps.rules ? { rules: get(deps.rules) } : {}),
+      ...(deps.leaving ? { leaving: get(deps.leaving) } : {}),
+      ...(deps.walk ? { walk: get(deps.walk) } : {}),
+      dayLimitOffered,
+      ...extra,
+    };
+  }
+
+  let lastKnown: Known<Line | null> = { is: 'known', value: null, at: 0 };
+  const liveNow: Live<Line | null> = derive((get) => {
+    const silence = readVal(get(deps.silence), EMPTY_SILENCE);
+    const facts = snapshot(get);
+    const next = pick(facts, speakers, silence);
+    if ('value' in lastKnown && sameLine(lastKnown.value, next)) return lastKnown;
+    lastKnown = { is: 'known', value: next, at: facts.now };
+    return lastKnown;
+  });
+
+  const peek: Get = (store) => store.read();
+
+  function withDraft(draft: Draft | MoneyMove | null, preview?: Preview | null): Line | null {
+    const silence = readVal(deps.silence.read(), EMPTY_SILENCE);
+    const facts = snapshot(peek, {
+      ...(draft && isDraft(draft) ? { draft } : {}),
+      ...(draft && isMoneyMove(draft) ? { moneyDraft: draft } : {}),
+      ...(preview !== undefined ? { preview } : {}),
+    });
+    return pick(facts, speakers, silence);
+  }
+
+  function ignore(line: Pick<Line, 'id' | 'moment' | 'until' | 'urgency'>): void {
+    const current = readVal(deps.silence.read(), EMPTY_SILENCE);
+    const next = recordIgnore(current, line);
+    if (next !== current) deps.silence.set(next);
+  }
+
+  function dismiss(line: Pick<Line, 'id' | 'moment' | 'until' | 'urgency'>): void {
+    const current = readVal(deps.silence.read(), EMPTY_SILENCE);
+    const next = recordDismiss(current, line, now());
+    if (next !== current) deps.silence.set(next);
+    if (line.id === 'day:offer') deps.dayOffered.set(true);
+  }
+
+  function start(): () => void {
+    const checkUrgent = (): void => {
+      const current = liveNow.read();
+      const line = 'value' in current ? current.value : null;
+      const ways = deps.noticeWays ? readVal(deps.noticeWays.read(), [] as readonly Way[]) : [];
+      const perm = deps.permission
+        ? deps.permission()
+        : typeof Notification === 'undefined'
+          ? 'unsupported'
+          : (Notification.permission as 'default' | 'granted' | 'denied');
+      const hidden = deps.isHidden ? deps.isHidden() : typeof document !== 'undefined' && document.visibilityState === 'hidden';
+      const memory = deps.noticed ? readVal(deps.noticed.read(), EMPTY_NOTICE_MEMORY) : EMPTY_NOTICE_MEMORY;
+      const plan = planUrgentNotice(line, memory, {
+        now: now(),
+        allowed: noticesAllowed(ways, perm),
+        hidden,
+      });
+      if (deps.noticed && plan.memory !== memory) deps.noticed.set(plan.memory);
+      if (plan.send) {
+        const deliver = deps.deliver ?? deliverBrowserNotice;
+        deliver(plan.notice);
+      }
+    };
+
+    const offLine = liveNow.watch(checkUrgent);
+    const offWays = deps.noticeWays?.watch(checkUrgent);
+    const onVisibility = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') checkUrgent();
+    };
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
+    checkUrgent();
+
+    return () => {
+      offLine();
+      offWays?.();
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }
+
+  return {
+    lines: {
+      on: true,
+      now: liveNow,
+      withDraft,
+      ignore,
+      dismiss,
+    },
+    start,
+  };
+}
