@@ -209,6 +209,28 @@ jobs:
         run: ln -sf "$(command -v pnpm)" "$(dirname "$(command -v node)")/pnpm"
       - name: Install
         run: pnpm install --frozen-lockfile
+      - name: Prove the verdict catches truncated history and mistaken first attempts
+        run: |
+          set -euo pipefail
+          node --test --test-reporter=spec tooling/ci/journey-verdict.test.mjs
+          for fault in truncate forget; do
+            dir="$RUNNER_TEMP/$fault"
+            mkdir -p "$dir"
+            git archive HEAD tooling | tar -xC "$dir"
+            ln -s "$PWD/node_modules" "$dir/node_modules"
+            file="$dir/tooling/ci/journey-verdict.mjs"
+            if [ "$fault" = truncate ]; then
+              sed -i 's/if (page \* 100 >= count) break;/break;/' "$file"
+            else
+              sed -i '/run.run_attempt === 1 &&/d' "$file"
+            fi
+            if node --test --test-reporter=spec --test-name-pattern="the verdict still sees" "$dir/tooling/ci/journey-verdict.test.mjs" > "$dir/log" 2>&1; then
+              echo "::error::missed $fault"; exit 1
+            fi
+            grep -F 'the verdict still sees a money failure' "$dir/log"
+            grep -E 'incomplete run history|AssertionError' "$dir/log"
+            echo "Caught $fault"
+          done
       - name: The Rust builds' key
         id: bins-key
         run: |
