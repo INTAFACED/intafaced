@@ -5,7 +5,7 @@ import { MarketReaderError } from '@intafaced/market-reader';
 import type { ReplayDecision } from '@intafaced/venue-contracts';
 import type { ListedCoin } from '../market.js';
 import { a, fillsOf, money, openOf, order, person, positionOf, send, world } from '../practice.testkit.js';
-import { buildScenarioFromAddress, worstWindow } from './from-address.js';
+import { buildScenarioFromAddress, rankPortfolioDrops, worstWindow } from './from-address.js';
 import type { PublicReads } from '../venue.js';
 import { buildPublicScenario, buildReceipt, describeDecision, runTwinFutures } from './run.js';
 import { BTC_ETH_COINS, buildRecordedScenarios } from './scenarios.js';
@@ -436,8 +436,10 @@ describe('ten-minute twin-future replay', () => {
       moves: vi.fn(async () => ({ fromMs: null, lines: [] })),
     };
 
-    // A busy reader retains its pending chart. Don't repeat all of the address reads.
-    const candles = vi.fn(async () => allBtc).mockRejectedValueOnce(new MarketReaderError('busy', 'chart is on its way'));
+    // A busy reader retains its pending chart, and targeted lookup requests only the ~90m around the drop (not 25 hours).
+    const candles = vi
+      .fn(async (_q: { readonly startMs: number; readonly endMs: number; readonly turn?: string }) => allBtc)
+      .mockRejectedValueOnce(new MarketReaderError('busy', 'chart is on its way'));
     const recent = await buildScenarioFromAddress({
       rawAddress: PUBLIC,
       shown: true,
@@ -450,7 +452,7 @@ describe('ten-minute twin-future replay', () => {
       },
       history: {
         candles,
-        candlesSoFar: async () => ({ rows: await candles(), wholeToMs: nowMs - 45_000 }),
+        candlesSoFar: async ({ startMs: s, endMs: e, turn }) => ({ rows: await candles({ startMs: s, endMs: e, turn }), wholeToMs: e - 45_000 }),
         wideBook: async () => {
           throw new Error('no book');
         },
@@ -458,9 +460,11 @@ describe('ten-minute twin-future replay', () => {
       },
     });
     expect(recent.ok).toBe(true);
-    if (recent.ok) expect(recent.scenario.gaps.join(' ')).toContain('complete minutes through 24 Dec 2026, 19:59 UTC');
+    if (recent.ok) expect(recent.scenario.gaps.join(' ')).toContain('complete minutes through 24 Dec 2026');
     expect(candles).toHaveBeenCalledTimes(2);
-    expect(candles).toHaveBeenCalledWith(expect.objectContaining({ startMs: nowMs - 25 * 3600000, endMs: nowMs - 1, turn: 'replay' }));
+    const firstAsk = candles.mock.calls[0]?.[0];
+    expect(firstAsk?.turn).toBe('replay');
+    expect((firstAsk?.endMs ?? 0) - (firstAsk?.startMs ?? 0)).toBeLessThanOrEqual(120 * 60_000);
     const w = world({ now: new Date(nowMs).toISOString(), addresses });
     w.opens.push(...allBtc);
     try {
@@ -551,6 +555,158 @@ describe('ten-minute twin-future replay', () => {
     } finally {
       w.close();
     }
+  });
+
+  // Catches: large accounts fetching 24h-80h of 1m candles across flat coins, or failing completely when an earlier larger drop has missing data.
+  it('finds the drop from portfolio first, skips flat coins, reports progress, and falls back honestly to the best certain window', async () => {
+    const startMs = Date.parse('2026-12-24T18:15:00.000Z');
+    const nowMs = Date.parse('2026-12-24T20:00:00.000Z');
+    const [selloff] = buildRecordedScenarios();
+    const leadBtc = selloff?.leadCandles.find((c) => c.symbol === 'BTC-PERP')?.candles ?? [];
+    const tenBtc = selloff?.revealedCandles.find((c) => c.symbol === 'BTC-PERP')?.candles ?? [];
+    const allBtc = [...leadBtc, ...tenBtc].map((c) => ({
+      openMs: c.openMs,
+      open: formatAmount(c.openPrice),
+      high: formatAmount(c.highPrice),
+      low: formatAmount(c.lowPrice),
+      close: formatAmount(c.closePrice),
+      volume: formatAmount(c.baseVolume),
+    }));
+
+    const earlierDropMs = Date.parse('2026-12-24T12:00:00.000Z');
+    const record: RealRecord = {
+      now: { worth: a('50000'), futures: a('-10000') },
+      points: [
+        { atMs: earlierDropMs - 60_000, worth: a('70000'), made: a('10000') },
+        { atMs: earlierDropMs + 15 * 60_000, worth: a('55000'), made: a('-5000') },
+        { atMs: startMs - 60_000, worth: a('55000'), made: a('-5000') },
+        { atMs: startMs + 15 * 60_000, worth: a('50000'), made: a('-10000') },
+      ],
+      futures: [
+        { atMs: earlierDropMs, made: a('10000') },
+        { atMs: earlierDropMs + 15 * 60_000, made: a('-5000') },
+        { atMs: startMs, made: a('-5000') },
+        { atMs: startMs + 15 * 60_000, made: a('-10000') },
+      ],
+    };
+
+    const drops = rankPortfolioDrops(record, nowMs - 48 * 3600_000, nowMs);
+    expect(drops.length).toBe(2);
+    expect(drops[0]!.estDrop).toBe(a('-15000'));
+    expect(drops[1]!.estDrop).toBe(a('-5000'));
+
+    // Earlier larger drop at 12:00 had an unlisted coin ("UNLISTED") so it cannot be priced completely;
+    // the second drop at 18:15 only had BTC open (plus 18 other coins traded earlier/later that were flat at 18:15).
+    const fills: RealFill[] = [
+      {
+        id: 'u1',
+        orderId: 'ou1',
+        coin: 'UNLISTED',
+        side: 'sell',
+        price: a('10'),
+        size: a('1000'),
+        before: a('1000'),
+        made: a('-15000'),
+        taker: true,
+        fee: a('1'),
+        feeCoin: 'USDC',
+        liquidates: false,
+        atMs: earlierDropMs + 5 * 60_000,
+      },
+      // 18 flat altcoins traded strictly AFTER 18:45 (zero exposure during 18:15-18:25)
+      ...Array.from({ length: 18 }, (_, i) => ({
+        id: `flat-${i}`,
+        orderId: `of-${i}`,
+        coin: `ALT${i}`,
+        side: 'buy' as const,
+        price: a('1'),
+        size: a('10'),
+        before: ZERO,
+        made: null,
+        taker: true,
+        fee: a('0.01'),
+        feeCoin: 'USDC',
+        liquidates: false,
+        atMs: nowMs - 10 * 60_000 + i,
+      })),
+      {
+        id: 'btc-open',
+        orderId: 'ob1',
+        coin: 'BTC',
+        side: 'buy',
+        price: a('49260'),
+        size: a('1.5'),
+        before: ZERO,
+        made: null,
+        taker: true,
+        fee: a('33.25'),
+        feeCoin: 'USDC',
+        liquidates: false,
+        atMs: startMs - 5 * 60_000,
+      },
+      {
+        id: 'btc-close',
+        orderId: 'ob2',
+        coin: 'BTC',
+        side: 'sell',
+        price: a('48720'),
+        size: a('1.5'),
+        before: a('1.5'),
+        made: a('-810'),
+        taker: true,
+        fee: a('32.88'),
+        feeCoin: 'USDC',
+        liquidates: true,
+        atMs: startMs + 8 * 60_000,
+      },
+    ];
+
+    const candleCoins: string[] = [];
+    const phases: string[] = [];
+    const res = await buildScenarioFromAddress({
+      rawAddress: PUBLIC,
+      shown: true,
+      id: 'fallback-certain',
+      nowMs,
+      listedCoins: BTC_ETH_COINS,
+      onProgress: (p) => phases.push(p),
+      reads: {
+        account: vi.fn(async () => {
+          throw new Error('positions() should be used instead of WebSocket account()');
+        }),
+        positions: vi.fn(async () => ({ atMs: nowMs, worth: a('50000'), positions: [] })),
+        fillsByTime: vi.fn(async (_addr, { fromMs }) => ({
+          fromMs,
+          lines: fills.filter((f) => f.atMs >= fromMs),
+          truncated: false,
+        })),
+        fills: vi.fn(async () => ({ fromMs: null, lines: fills })),
+        record: vi.fn(async () => record),
+        role: vi.fn(async () => ({ is: 'account' as const })),
+        volume: vi.fn(async () => new Map()),
+      },
+      history: {
+        candles: vi.fn(async (q) => {
+          candleCoins.push(q.coin);
+          return allBtc;
+        }),
+        candlesSoFar: vi.fn(async () => ({ rows: allBtc, wholeToMs: nowMs })),
+        wideBook: vi.fn(async () => {
+          throw new Error('unused');
+        }),
+        fundingHistory: vi.fn(async () => []),
+      },
+    });
+
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    // Only BTC candles were requested — none of the 18 flat altcoins or UNLISTED!
+    expect(candleCoins).toEqual(['BTC']);
+    expect(res.scenario.startMs).toBe(startMs);
+    // Discloses honestly why the larger 12:00 drop was skipped while serving the verified 18:15 window.
+    expect(res.scenario.gaps.join(' ')).toContain('UNLISTED');
+    expect(res.scenario.gaps.join(' ')).toContain('complete, verified prices and positions');
+    expect(phases.some((p) => /Checking 1-minute prices/.test(p))).toBe(true);
   });
 
   // Catches: synthetic replay book depth capping large low-price closes (e.g. 1.26M DOGE) and leaving positions open after close_all.

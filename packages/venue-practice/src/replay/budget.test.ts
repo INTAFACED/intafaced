@@ -239,7 +239,7 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
       const report = reader.line();
       expect(report.person.waitedMs).toBe(0);
       expect(report.first.waitedMs).toBe(0);
-      expect(report.replay.weight).toBeLessThanOrEqual(240);
+      expect(report.replay.weight).toBeLessThanOrEqual(360);
 
       // Cancel all 10 pending lookups cleanly.
       for (let i = 1; i <= 10; i += 1) manager.cancel(`visitor:${i}`);
@@ -369,5 +369,22 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
     while (gates.length > 0) gates.shift()?.resolve();
     expect((await e1Fresh).ok).toBe(true);
     expect(fillsCalls).toBe(callsBeforeCacheHit + 1);
+
+    // Non-blocking lookup() returns immediately with live progress, supports poll and cancel, and serves cache hits synchronously.
+    const cachedStart = manager.lookup('visitor:g', { kind: 'start', from: { address: addressOf(1) } });
+    expect(cachedStart?.state).toBe('done');
+    expect(cachedStart?.outcome?.ok).toBe(true);
+
+    const asyncStart = manager.lookup('visitor:h', { kind: 'start', from: { address: addressOf(9) } });
+    expect(asyncStart?.state).toBe('reading');
+    expect(asyncStart?.phase).toBeTruthy();
+    const polled = manager.lookup('visitor:h', { kind: 'poll' });
+    expect(polled?.id).toBe(asyncStart?.id);
+    expect(polled?.state).toBe('reading');
+    const cancelled = manager.lookup('visitor:h', { kind: 'cancel' });
+    expect(cancelled?.state).toBe('cancelled');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(manager.stats().running).toBe(0);
   });
 });

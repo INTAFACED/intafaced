@@ -1,11 +1,15 @@
 /**
  * Live tRPC client for isolated ten-minute twin-future replays.
  * Uses an unguessable browser-tab visitor UUID so address lookups stay strictly scoped to this caller
- * and never touch any signed-in account.
+ * and never touch any signed-in account. Public lookups run asynchronously (`replay.lookup` start/poll/cancel)
+ * so large accounts never hit a fixed 5-second HTTP cutoff and can show live progress words or cancel cleanly.
  */
-import { REPLAY_FROM_ADDRESS, REPLAY_RUN, REPLAY_SCENARIO, REPLAY_SCENARIOS } from '@intafaced/contracts/trade-replay-procedures';
+import { REPLAY_LOOKUP, REPLAY_RUN, REPLAY_SCENARIO, REPLAY_SCENARIOS } from '@intafaced/contracts/trade-replay-procedures';
 import type { ApiClient } from '../../shared/api';
 import type { ReplayDecision, ReplayPart } from '../plug/replay';
+
+const POLL_MS = 500;
+const MAX_POLL_ERRORS = 4;
 
 function errorWords(message: string | undefined): string {
   if (!message) return 'Could not reach the replay engine. Try again.';
@@ -17,6 +21,21 @@ function wireDecision(d: ReplayDecision) {
   if (d.kind === 'cancel')
     return { kind: 'cancel' as const, symbol: d.symbol, orderIds: d.orderIds === 'all' ? ('all' as const) : [...d.orderIds] };
   return d;
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 export function createReplay(api: () => ApiClient): ReplayPart {
@@ -40,12 +59,54 @@ export function createReplay(api: () => ApiClient): ReplayPart {
       if (!res.ok) return { ok: false, words: errorWords(res.message) };
       return { ok: true, value: res.data.scenario };
     },
-    async fromAddress(from) {
+    async fromAddress(from, opts) {
       if (!compatible) return updating;
-      const body = 'book' in from ? { visitor: visitorToken(), book: from.book } : { visitor: visitorToken(), address: from.address };
-      const res = await api().call(REPLAY_FROM_ADDRESS, body, { timeoutMs: 60_000 });
-      if (!res.ok) return { ok: false, words: errorWords(res.message) };
-      return { ok: true, value: res.data };
+      const signal = opts?.signal;
+      if (signal?.aborted) return { ok: false, words: 'Lookup was cancelled.' };
+      const token = visitorToken();
+      const cancelServer = () => {
+        void api()
+          .call(REPLAY_LOOKUP, { visitor: token, cancel: true })
+          .catch(() => {});
+      };
+      const startBody = 'book' in from ? { visitor: token, book: from.book } : { visitor: token, address: from.address };
+      const started = await api().call(REPLAY_LOOKUP, startBody);
+      if (signal?.aborted) {
+        cancelServer();
+        return { ok: false, words: 'Lookup was cancelled.' };
+      }
+      if (!started.ok) return { ok: false, words: errorWords(started.message) };
+      let current = started.data.lookup;
+      if (!current) return { ok: false, words: 'Could not start the lookup. Try again.' };
+      const jobId = current.id;
+      let pollErrors = 0;
+
+      while (current.state === 'waiting' || current.state === 'reading') {
+        if (current.phase) opts?.onProgress?.(current.phase);
+        await sleep(POLL_MS, signal);
+        if (signal?.aborted) {
+          cancelServer();
+          return { ok: false, words: 'Lookup was cancelled.' };
+        }
+        const polled = await api().call(REPLAY_LOOKUP, { visitor: token });
+        if (signal?.aborted) {
+          cancelServer();
+          return { ok: false, words: 'Lookup was cancelled.' };
+        }
+        if (!polled.ok) {
+          pollErrors += 1;
+          if (pollErrors >= MAX_POLL_ERRORS) return { ok: false, words: errorWords(polled.message) };
+          continue;
+        }
+        pollErrors = 0;
+        const next = polled.data.lookup;
+        if (!next || next.id !== jobId) return { ok: false, words: 'Lookup was cancelled.' };
+        current = next;
+      }
+
+      if (current.state === 'cancelled') return { ok: false, words: 'Lookup was cancelled.' };
+      if (current.outcome) return { ok: true, value: current.outcome };
+      return { ok: false, words: 'The lookup ended without a result. Try again.' };
     },
     async run({ scenarioId, decisionB, decisionA }) {
       if (!compatible) return updating;

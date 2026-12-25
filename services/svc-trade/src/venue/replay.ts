@@ -3,6 +3,7 @@ import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
 import {
   REPLAY_FROM_ADDRESS,
+  REPLAY_LOOKUP,
   REPLAY_RUN,
   REPLAY_SCENARIO,
   REPLAY_SCENARIOS,
@@ -17,6 +18,7 @@ import {
   type ReplayEvent,
   type ReplayFrame,
   type ReplayFutureOutcome,
+  type ReplayLookupState,
   type ReplayMarketCandles,
   type ReplayPosition,
   type ReplayRunResult,
@@ -209,6 +211,14 @@ const runResultOf = (r: ReplayRunResult) => ({
 const addressResultOf = (r: ReplayAddressResult) =>
   r.ok ? { ok: true as const, scenario: scenarioOf(r.scenario) } : { ok: false as const, failure: r.failure, words: r.words };
 
+const lookupOf = (l: ReplayLookupState) => ({
+  id: l.id,
+  state: l.state,
+  ahead: l.ahead,
+  phase: l.phase,
+  outcome: l.outcome ? addressResultOf(l.outcome) : null,
+});
+
 type WireDecision = z.infer<typeof replayDecisionSchema>;
 
 function parseDecision(raw: WireDecision | undefined): ReplayDecision {
@@ -309,6 +319,31 @@ export function replayRouter(door: ReplayDoor | null | undefined, lookers: Looke
         const from = 'book' in input ? { book: input.book } : { address: input.address };
         const res = (await venue.replayFromAddress?.(scopeOf(input.visitor), from)) ?? unavailable(venue);
         return addressResultOf(res.value);
+      },
+      guards,
+    ),
+    lookup: mountRecord(
+      REPLAY_LOOKUP,
+      async ({ input, ctx }) => {
+        const venue = await connected(door);
+        if (input.address !== undefined && input.book !== undefined) {
+          throw new ReplayError('pass either address or book, not both', 'trade.replay_request_invalid');
+        }
+        const scope = scopeOf(input.visitor);
+        if (input.cancel === true) {
+          const res = (await venue.replayLookup?.(scope, { kind: 'cancel' })) ?? unavailable(venue);
+          return { lookup: res.value ? lookupOf(res.value) : null };
+        }
+        if (input.address !== undefined || input.book !== undefined) {
+          if (!lookers.may(ctx.callerIp)) {
+            return { lookup: { id: '', state: 'failed' as const, ahead: 0, phase: '', outcome: TOO_OFTEN_REPLY } };
+          }
+          const from = input.book !== undefined ? { book: input.book } : { address: input.address ?? '' };
+          const res = (await venue.replayLookup?.(scope, { kind: 'start', from })) ?? unavailable(venue);
+          return { lookup: res.value ? lookupOf(res.value) : null };
+        }
+        const res = (await venue.replayLookup?.(scope, { kind: 'poll' })) ?? unavailable(venue);
+        return { lookup: res.value ? lookupOf(res.value) : null };
       },
       guards,
     ),

@@ -608,6 +608,7 @@ const NON_READ_VENUE_PATHS: ReadonlySet<string> = new Set([
   '/read-for-copy',
   '/visitor-reading',
   '/replay-from-address',
+  '/replay-lookup',
   '/replay-run',
 ]);
 

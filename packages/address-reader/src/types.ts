@@ -80,6 +80,12 @@ export interface RealLeverage {
   readonly isolated: boolean;
 }
 
+export interface RealPerpState {
+  readonly atMs: number;
+  readonly worth: Amount;
+  readonly positions: readonly RealPosition[];
+}
+
 export interface RealAccount {
   readonly money: RealMoney;
   readonly lists: readonly RealList[];

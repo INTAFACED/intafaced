@@ -23,6 +23,7 @@ function makeDoor(venue: PracticeVenue): ReplayDoor {
     replayScenarios: () => venue.replayScenarios(),
     replayScenario: (scope, id) => venue.replayScenario(scope, id),
     replayFromAddress: (scope, from) => venue.replayFromAddress(scope, from),
+    replayLookup: (scope, req) => venue.replayLookup(scope, req),
     replayRun: (scope, req) => venue.replayRun(scope, req),
   });
   return partial<ReplayDoor>({ venue: async () => connected });
@@ -117,6 +118,21 @@ describe('svc-trade replayRouter', () => {
       const blocked = await caller.fromAddress({ visitor: VISITOR_A, address: '0x2222222222222222222222222222222222222222' });
       expect(blocked.ok).toBe(false);
       if (!blocked.ok) expect(blocked.failure).toBe('too_often');
+
+      // Async replay.lookup respects the same per-network rate limit, polls cleanly, and refuses invalid address+book combos.
+      const rateLimitedLookup = await caller.lookup({
+        visitor: VISITOR_A,
+        address: '0x2222222222222222222222222222222222222222',
+      });
+      expect(rateLimitedLookup.lookup?.state).toBe('failed');
+      expect(rateLimitedLookup.lookup?.outcome?.ok).toBe(false);
+      if (rateLimitedLookup.lookup?.outcome && !rateLimitedLookup.lookup.outcome.ok) {
+        expect(rateLimitedLookup.lookup.outcome.failure).toBe('too_often');
+      }
+      expect((await caller.lookup({ visitor: VISITOR_B })).lookup).toBeNull();
+      await expect(
+        caller.lookup({ visitor: VISITOR_B, address: '0x2222222222222222222222222222222222222222', book: 'b1' }),
+      ).rejects.toMatchObject({ code: 'BAD_REQUEST' } satisfies Partial<TRPCError>);
 
       const offline = makeCaller(null);
       await expect(offline.scenarios({})).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' } satisfies Partial<TRPCError>);

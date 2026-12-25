@@ -78,6 +78,8 @@ export function ReplayRoom({
   const [lastDecision, setLastDecision] = useState<ReplayDecision>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [lookingUp, setLookingUp] = useState<boolean>(false);
+  const [lookupPhase, setLookupPhase] = useState<string>('');
+  const [showProgress, setShowProgress] = useState<boolean>(false);
   const [running, setRunning] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
   const [addrWarn, setAddrWarn] = useState<string>('');
@@ -88,6 +90,30 @@ export function ReplayRoom({
   const prevTargetKey = useRef<string>(targetKey);
   const requestGen = useRef(0);
   const sending = useRef(false);
+  const lookupAbortRef = useRef<AbortController | null>(null);
+
+  // Reveal detailed progress words and a cancel button once a public lookup runs past one second.
+  useEffect(() => {
+    if (!lookingUp) {
+      setShowProgress(false);
+      return;
+    }
+    const timer = setTimeout(() => setShowProgress(true), 1_000);
+    return () => clearTimeout(timer);
+  }, [lookingUp]);
+
+  const cancelLookup = useCallback(() => {
+    const active = lookupAbortRef.current;
+    lookupAbortRef.current = null;
+    active?.abort();
+    requestGen.current += 1;
+    selectedByVisitor.current = true;
+    setLookingUp(false);
+    setLoading(false);
+    setLookupPhase('');
+    setShowProgress(false);
+    setError('');
+  }, []);
 
   // Close "What is estimated" disclosure sheet on Escape
   useEffect(() => {
@@ -127,12 +153,15 @@ export function ReplayRoom({
 
   const loadFromAddress = useCallback(
     async (raw: string, isOwn = false) => {
-      if (!replay || lookingUp || sending.current) return;
+      if (!replay || sending.current) return;
       const trimmed = raw.trim();
       if (!ADDRESS_RE.test(trimmed)) {
         setAddrWarn('Use only a public 0x address (42 characters). Never paste a private key or recovery words.');
         return;
       }
+      lookupAbortRef.current?.abort();
+      const controller = new AbortController();
+      lookupAbortRef.current = controller;
       const gen = ++requestGen.current;
       setAddrWarn('');
       setError('');
@@ -141,10 +170,21 @@ export function ReplayRoom({
       setResult(null);
       setInfoOpen(false);
       setLoading(false);
+      setLookupPhase('');
       setLookingUp(true);
-      const res = await replay.fromAddress({ address: trimmed });
-      if (requestGen.current !== gen) return;
+      const res = await replay.fromAddress(
+        { address: trimmed },
+        {
+          signal: controller.signal,
+          onProgress: (phase) => {
+            if (requestGen.current === gen && !controller.signal.aborted) setLookupPhase(phase);
+          },
+        },
+      );
+      if (lookupAbortRef.current === controller) lookupAbortRef.current = null;
+      if (requestGen.current !== gen || controller.signal.aborted) return;
       setLookingUp(false);
+      setLookupPhase('');
       if (!res.ok) {
         setError(res.words);
         return;
@@ -161,7 +201,7 @@ export function ReplayRoom({
       setSelectedSymbol(res.value.scenario.primaryMarket);
       rememberReplay(trimmed, { startMs: res.value.scenario.startMs, endMs: res.value.scenario.endMs });
     },
-    [replay, lookingUp],
+    [replay],
   );
 
   // Never show a sample first when the person's own, read, or copied account exists.
@@ -214,11 +254,25 @@ export function ReplayRoom({
 
       const target = targetRef.current;
       if (target?.address) {
+        lookupAbortRef.current?.abort();
+        const controller = new AbortController();
+        lookupAbortRef.current = controller;
+        setLookupPhase('');
         setLookingUp(true);
-        const from = await replay.fromAddress({ address: target.address });
-        if (!alive || requestGen.current !== gen || selectedByVisitor.current) return;
+        const from = await replay.fromAddress(
+          { address: target.address },
+          {
+            signal: controller.signal,
+            onProgress: (phase) => {
+              if (alive && requestGen.current === gen && !controller.signal.aborted) setLookupPhase(phase);
+            },
+          },
+        );
+        if (lookupAbortRef.current === controller) lookupAbortRef.current = null;
+        if (!alive || requestGen.current !== gen || selectedByVisitor.current || controller.signal.aborted) return;
         loadedTargetKey.current = targetKey;
         setLookingUp(false);
+        setLookupPhase('');
         setLoading(false);
         if (!from.ok) {
           setError(from.words);
@@ -236,14 +290,28 @@ export function ReplayRoom({
 
       const currentBooks = booksRef.current;
       if (target?.kind === 'borrowed' && currentBooks.length > 0) {
+        lookupAbortRef.current?.abort();
+        const controller = new AbortController();
+        lookupAbortRef.current = controller;
+        setLookupPhase('');
         setLookingUp(true);
         let lastWords = 'This account does not have a complete ten-minute window to replay right now.';
         for (const book of currentBooks.slice(0, 3)) {
-          const from = await replay.fromAddress({ book: book.id });
-          if (!alive || requestGen.current !== gen || selectedByVisitor.current) return;
+          const from = await replay.fromAddress(
+            { book: book.id },
+            {
+              signal: controller.signal,
+              onProgress: (phase) => {
+                if (alive && requestGen.current === gen && !controller.signal.aborted) setLookupPhase(phase);
+              },
+            },
+          );
+          if (!alive || requestGen.current !== gen || selectedByVisitor.current || controller.signal.aborted) return;
           if (from.ok && from.value.ok) {
+            if (lookupAbortRef.current === controller) lookupAbortRef.current = null;
             loadedTargetKey.current = targetKey;
             setLookingUp(false);
+            setLookupPhase('');
             setLoading(false);
             setOwnAccount(false);
             setScenario(from.value.scenario);
@@ -253,8 +321,10 @@ export function ReplayRoom({
           if (!from.ok) lastWords = from.words;
           else if (!from.value.ok) lastWords = from.value.words;
         }
+        if (lookupAbortRef.current === controller) lookupAbortRef.current = null;
         loadedTargetKey.current = targetKey;
         setLookingUp(false);
+        setLookupPhase('');
         setLoading(false);
         setError(lastWords);
         return;
@@ -266,8 +336,11 @@ export function ReplayRoom({
     })();
     return () => {
       alive = false;
+      lookupAbortRef.current?.abort();
+      lookupAbortRef.current = null;
       requestGen.current += 1;
       setLookingUp(false);
+      setLookupPhase('');
       setLoading(false);
     };
   }, [replay, targetKey, hasBooks]);
@@ -531,7 +604,14 @@ export function ReplayRoom({
       {/* One quiet room line */}
       <div className={phone ? 'rp-ph-top' : 'rp-quiet-top'}>
         <div className="rp-quiet-left">
-          <button type="button" className="back-to" onClick={back}>
+          <button
+            type="button"
+            className="back-to"
+            onClick={() => {
+              lookupAbortRef.current?.abort();
+              back();
+            }}
+          >
             ← Home
           </button>
           {!phone && scenario ? (
@@ -554,7 +634,18 @@ export function ReplayRoom({
         <WrapPane className="rp-state-pane" r={wrapRadius}>
           <div className="rp-state-inner" role="status">
             <h2>{lookingUp ? 'Finding the costliest ten minutes…' : 'Opening replay…'}</h2>
-            <p className="dim">Checking positions, fills and one-minute prices across open markets.</p>
+            <p className="dim">
+              {lookingUp && showProgress && lookupPhase
+                ? lookupPhase
+                : 'Checking positions, fills and one-minute prices across open markets.'}
+            </p>
+            {lookingUp && showProgress ? (
+              <div className="rp-state-actions">
+                <button type="button" className="press quiet" onClick={cancelLookup}>
+                  Cancel
+                </button>
+              </div>
+            ) : null}
           </div>
         </WrapPane>
       ) : error && !scenario ? (

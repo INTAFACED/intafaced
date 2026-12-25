@@ -12,6 +12,7 @@ import type {
   RealMoney,
   RealMove,
   RealOrder,
+  RealPerpState,
   RealRecord,
   RealPosition,
   RealRole,
@@ -72,6 +73,17 @@ export interface Places {
 
 /** The exchange tells of every list it has, whether the account ever used it or not. */
 export const isUsed = ({ worth, positions }: Pick<RealList, 'worth' | 'positions'>): boolean => worth !== ZERO || positions.length > 0;
+
+export function stateOf(data: Json): RealPerpState {
+  const place = obj(data, 'the state of a list');
+  return {
+    atMs: int(place.time, 'the time of a list'),
+    worth: amountOf(obj(place.marginSummary, 'a margin summary').accountValue, 'the money of a list'),
+    positions: arr(place.assetPositions, 'open positions')
+      .map(positionOf)
+      .filter(({ size }) => size !== ZERO),
+  };
+}
 
 export function placesOf(data: Json): Places {
   let atMs = Number.MAX_SAFE_INTEGER;

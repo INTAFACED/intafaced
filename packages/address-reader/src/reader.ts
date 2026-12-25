@@ -34,6 +34,7 @@ import {
   type RealLines,
   type RealMoney,
   type RealMove,
+  type RealPerpState,
   type RealRecord,
   type RealRole,
   type RealSubAccount,
@@ -302,6 +303,37 @@ export class AddressReader {
       from = Math.max(from + 1, lines.at(-1)?.atMs ?? from);
     }
     return null;
+  }
+
+  /** Lightweight point-in-time snapshot of the account's main USDC perp positions over HTTP (weight 2). */
+  positions(address: string, turn: Turn = 'person', opts?: ReadOptions): Promise<RealPerpState> {
+    return this.parsed(this.ask({ of: 'state', address }, turn, opts), read.stateOf);
+  }
+
+  /**
+   * Fills inside `[fromMs, untilMs]` (both regular fills and TWAP slices). Hyperliquid caps each list at 2,000 rows oldest-first;
+   * `truncated` is true when either list hit the cap and newer fills up to `untilMs` may be missing.
+   */
+  async fillsByTime(
+    address: string,
+    { fromMs, untilMs }: { readonly fromMs: number; readonly untilMs?: number },
+    opts?: ReadOptions & { readonly turn?: Turn },
+  ): Promise<RealLines<RealFill> & { readonly truncated: boolean }> {
+    const turn = opts?.turn ?? 'past';
+    const told = await Promise.all(
+      (['fillsWindow', 'slicesWindow'] as const).map(async (of) => {
+        const lines = await this.parsed(
+          this.ask({ of, address, sinceMs: fromMs, ...(untilMs === undefined ? {} : { untilMs }) }, turn, opts),
+          (answer) => read.fillsOf(answer, address),
+        );
+        return { lines, truncated: lines.length >= LINES_MOST[of] };
+      }),
+    );
+    const truncated = told.some((list) => list.truncated);
+    const seen = new Map<string, RealFill>();
+    for (const list of told) for (const f of list.lines) seen.set(`${f.id}:${f.side}`, f);
+    const lines = [...seen.values()].sort((a, b) => a.atMs - b.atMs);
+    return { fromMs, lines, truncated };
   }
 
   /** What the exchange counts for the address in all, now and over time. */
