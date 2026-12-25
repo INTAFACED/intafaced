@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { still } from '../../base/known.ts';
-import type { Plug } from '../../plug.ts';
+import type { Plug, Quote } from '../../plug.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { PhoneCandles } from './candles.tsx';
 import { takes, type Seen } from './finger.tsx';
@@ -23,17 +23,17 @@ it('the touch area follows the price being set, including a price drawn at the c
     { get: (target, key) => Reflect.get(target, key) ?? (() => {}) },
   );
   const live = <T,>(value: T) => still({ is: 'known', value, at: 1 });
-  const plug = {
-    candles: () => live([{ t: 1, o: 99, h: 110, l: 90, c: 100, v: 1 }]),
-    quote: () => live({ mark: '100' }),
-  } as unknown as Plug;
+  const plug: Partial<Plug> = {
+    candles: () => ({ ...live([{ t: 1, o: 99, h: 110, l: 90, c: 100, v: 1 }]), older: async () => false }),
+    quote: () => live({ mark: '100' } as Quote),
+  };
   const stop = { kind: 'new', price: '25', word: 'Stop' } as const,
     limit = { kind: 'new', price: '95', word: 'Buy here' } as const;
   try {
     const draw = (first: boolean) => {
       act(() =>
         root.render(
-          <HouseIs.Provider value={{ plug } as House}>
+          <HouseIs.Provider value={{ plug: plug as Plug } as House}>
             <PhoneCandles market="ETH-PERP" m={null} span="1D" marks={first ? [stop, limit] : [limit, stop]} grip height={220} />
           </HouseIs.Provider>,
         ),
