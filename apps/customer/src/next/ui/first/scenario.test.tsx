@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it } from 'vitest';
 import { add, mul, sub } from '../../base/dec.ts';
-import type { Account, Dec, Holding, Live, Market, Plug, Position, Quote } from '../../plug.ts';
+import type { Account, Dec, Holding, Live, Market, Owned, Plug, Position, Quote } from '../../plug.ts';
 import type { Copied } from '../../plug/copy.ts';
 import type { Asset, MarketsPart } from '../../plug/markets.ts';
 import { cash, HouseIs, type House } from '../columns/kit.tsx';
@@ -11,7 +11,7 @@ import type { Times } from '../columns/times.tsx';
 import { askedMove } from '../glass/if-asked.ts';
 import { Line } from '../sheet/moment.ts';
 import { Finding, FirstHome, ReadLine } from './book.tsx';
-import { PriceTotal, useScenario, usePriceCommand } from './scenario.tsx';
+import { PriceTotal, Scenario, useScenario, usePriceCommand } from './scenario.tsx';
 import type { First } from './entry.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -146,26 +146,23 @@ const OWNED = [
   lies('BTC', '0.01', '500.005', '500'),
   lies('USDC', '1000', '1000', '1000', 'trading'),
 ];
+const LISTED = THINGS.map((a) =>
+  partial<Market>({
+    id: a.main,
+    base: a.symbol,
+    name: a.name,
+    quote: 'USDC',
+    kind: 'perp',
+    group: 'crypto',
+    open: true,
+    priceStep: () => '0.01',
+  }),
+);
 /** One long in ETH and one in SOL; 0.5 ETH, a little BTC and dollars are owned. Only what is named moves at the exchange. */
 const mixed = partial<Plug>({
   quotes: cell(known({})),
   quote: () => cell(known(partial<Quote>({ mark: '100' }))),
-  markets: cell(
-    known(
-      THINGS.map((a) =>
-        partial<Market>({
-          id: a.main,
-          base: a.symbol,
-          name: a.name,
-          quote: 'USDC',
-          kind: 'perp',
-          group: 'crypto',
-          open: true,
-          priceStep: () => '0.01',
-        }),
-      ),
-    ),
-  ),
+  markets: cell(known(LISTED)),
   who: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
   positions: cell(known(TRADES)),
   holdings: cell(known(OWNED)),
@@ -279,5 +276,52 @@ it('tells a copied account what the one price does to its trade, or to the coin 
   ask('what if bitcoin rises 10%');
   expect(box.textContent).toContain('If only BTC moves');
   expect(box.textContent).toContain('No open trade in BTC. What you own of it gains $50.00.');
+  act(() => root.unmount());
+});
+
+// Catches: a coin that lies in the wallet too being told as all sold, once the stop on the part in trading was reached.
+it('keeps what lies elsewhere when the stop sells the part in trading', () => {
+  const spot = partial<Market>({ id: 'ETH/USDC', base: 'ETH', name: 'Ethereum', quote: 'USDC', kind: 'spot', group: 'crypto', open: true }),
+    own = [
+      { ...lies('ETH', '1', '1000', '1000'), price: '1000' },
+      { ...lies('ETH', '2', '2000', '2000', 'trading'), price: '1000' },
+      lies('USDC', '500', '500', '500', 'trading'),
+    ],
+    plug: Plug = {
+      ...mixed,
+      markets: cell(known([...LISTED, spot])),
+      positions: cell(known([])),
+      holdings: cell(known(own)),
+      owned: cell(
+        known([
+          partial<Owned>({
+            market: 'ETH/USDC',
+            asset: 'ETH',
+            size: '2',
+            value: '2000',
+            guards: [{ price: '950', size: '2' }],
+            stopsRead: 'known',
+          }),
+        ]),
+      ),
+      account: cell(known(partial<Account>({ everything: '3500', openProfit: '0' }))),
+    };
+  let seen: ReturnType<typeof useScenario> = null;
+  function See() {
+    seen = useScenario();
+    return null;
+  }
+  const box = document.createElement('div'),
+    root = createRoot(box);
+  act(() =>
+    root.render(
+      <Scenario plug={plug} ask={askedMove(plug, 'what if eth falls 10%')} back={() => undefined}>
+        <See />
+      </Scenario>,
+    ),
+  );
+  const { coins, dollars, total } = seen!.result!;
+  // The wallet's one falls to 900. The two in trading were sold at 950.
+  expect([coins.get('ETH')!.amount, coins.get('ETH')!.value, dollars.get('trading'), total]).toEqual(['1', '900', '2400', '3300']);
   act(() => root.unmount());
 });

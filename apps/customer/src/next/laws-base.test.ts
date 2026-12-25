@@ -354,6 +354,11 @@ describe('base/command/typed and rows invariants (#17581, #18105, #18227, #18247
       '−160.01 USDC',
       'Everything −10% · trades 0.00, coins −160.01 · everything you have 11,600.10 → 11,440.09',
     ]);
+    // Named after everything, a coin goes its own way once: −20% of its $1,000.10, and −10% of the other $600.
+    expect(ask('what if everything falls 10% btc falls 20%', [pos])).toEqual([
+      '−10,260.02 USDC',
+      'Everything −10%, BTC −20% · trades −10,000.00, coins −260.02 · everything you have 11,600.10 → 1,340.08',
+    ]);
     const unread = ask('what if btc rises 5%', [pos], NOT_YET);
     expect(unread[0]).toBe('+2,500.00 USDC');
     expect(unread[1]).toContain('what you own can’t be read now, so it isn’t in this');

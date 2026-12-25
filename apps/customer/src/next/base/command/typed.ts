@@ -280,11 +280,13 @@ function whatIf(s: Seen, names: Shelf, t: string): Said | null {
     said: string[] = [],
     held = val(s.plug.positions.read()) ?? [],
     lying = ownedNow(s, names),
-    touched = new Set<Coin>(),
+    /** How far each coin goes, and the price that was named for it. Said twice, the last one counts, as for the trades. */ moves = new Map<
+      Coin,
+      { by: Dec; to: Dec | null }
+    >(),
     /** What was named. Undefined: everything. */ things = new Set<string | undefined>();
   let ms: Market[] = [],
     all = false,
-    coins: Dec = '0',
     way = 1,
     /** "Falls to 0": what follows is the price itself, however it got there. */ named = false,
     sum = 0;
@@ -332,13 +334,11 @@ function whatIf(s: Seen, names: Shelf, t: string): Said | null {
         const symbol = asset?.symbol ?? m.base,
           own = (lying ?? []).filter((c) => c.asset === symbol);
         things.add(symbol);
-        for (const c of own) touched.add(c);
-        coins = add(coins, ifMoved(s.plug.whatIf, [], own, by, [], rel ? null : v).coins);
+        for (const c of own) moves.set(c, { by, to: rel ? null : v });
       }
       if (all) {
         things.add(undefined);
-        for (const c of lying ?? []) touched.add(c);
-        coins = add(coins, ifMoved(s.plug.whatIf, [], lying ?? [], rel ? div(step, '100', 'half-up') : '-1').coins);
+        for (const c of lying ?? []) moves.set(c, { by: rel ? div(step, '100', 'half-up') : '-1', to: null });
       }
       said.push(
         `${all ? 'Everything' : ms[0]!.base} ${rel ? `${sign(step) < 0 ? '−' : '+'}${abs(step)}%` : `at ${all ? '0' : at(ms[0]!, v)}`}`,
@@ -366,7 +366,8 @@ function whatIf(s: Seen, names: Shelf, t: string): Said | null {
     all = false;
   }
   if (!sum) return null;
-  const bare = [...new Set([...touched].flatMap((c) => (c.value === null ? [c.asset] : [])))],
+  const coins = add('0', ...[...moves].map(([c, { by, to }]) => ifMoved(s.plug.whatIf, [], [c], by, [], to).coins)),
+    bare = [...new Set([...moves.keys()].flatMap((c) => (c.value === null ? [c.asset] : [])))],
     gaps = val(s.plug.money?.gaps.read()) ?? [],
     part = [...things].some((asset) => unreadOf(gaps, asset).length > 0);
   return after(s, names, prices, said.join(', '), {

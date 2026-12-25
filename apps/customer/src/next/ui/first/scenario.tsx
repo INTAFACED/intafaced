@@ -124,8 +124,9 @@ function forecast(plug: Plug, { move, only }: Ask) {
   if (only) {
     const held = n.coins.get(only.symbol)?.cents ?? '0';
     const [fill] = answer.own;
-    // What was sold on the way becomes dollars. When nothing is left of the coin, those are all of it.
-    const got = !fill ? '0' : isZero(fill.left) ? add(held, cents.coins) : shown(fill.cash);
+    // What was sold on the way becomes dollars. When nothing is left of the coin in any place, those are all of it.
+    const none = isZero(coins.get(only.symbol)?.amount ?? '0');
+    const got = !fill ? '0' : none ? add(held, cents.coins) : shown(fill.cash);
     for (const [asset, coin] of coins)
       Object.assign(
         coin,
