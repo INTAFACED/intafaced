@@ -598,19 +598,6 @@ clearsWithAccount((owner) => {
 });
 
 export function reloadAllVenueReads() {
-  const keys = ['next-past:','venue-candles:','best:','venue-book:','venue-tape:','next-wide-book:','next-passage:', 'venue-markets', 'next-fills-all:', 'next-funding-all:', 'perps-account-history:', 'next-devices:', 'next-',''];
-  const counts = keys.map(() => [0,0,0,0,0,0,0]);
-  for (const entry of entries.values()){
-    const row = counts[keys.findIndex(k => entry.key.startsWith(k))]!;
-    row[0]!++;
-    if (entry.live?.up) row[1]!++;
-    if (entry.inFlight) row[2]!++;
-    if (entry.snapshot.failure !== null) row[3]!++;
-    if (entry.goodAt !== null && entry.snapshot.data && fresh(entry)) row[4]!++;
-    if (entry.parked) row[5]!++;
-    if (entry.key.includes('LTC-')) row[6]!++;
-  }
-  console.log('RELOAD_GROUP '+JSON.stringify(counts));
   for (const entry of entries.values()) restart(entry);
 }
 
@@ -630,6 +617,20 @@ function currentOtherChart(entry: Entry, asset: string): boolean {
 
 export function reloadAfterOrder(market: string) {
   const asset = /^([A-Z0-9]+)-PERP$/.exec(market)?.[1];
+  const keys = ['next-past:','venue-candles:','best:','venue-book:','venue-tape:','next-wide-book:','next-passage:', 'venue-markets', 'next-fills-all:', 'next-funding-all:', 'perps-account-history:', 'next-devices:', 'next-',''];
+  const counts = keys.map(() => [0,0,0,0,0,0,0]);
+  for (const entry of entries.values()){
+    if (asset && currentOtherChart(entry, asset)) continue;
+    const row = counts[keys.findIndex(k => entry.key.startsWith(k))]!;
+    row[0]!++;
+    if (entry.live?.up) row[1]!++;
+    if (entry.inFlight) row[2]!++;
+    if (entry.snapshot.failure !== null) row[3]!++;
+    if (entry.goodAt !== null && entry.snapshot.data && fresh(entry)) row[4]!++;
+    if (entry.parked) row[5]!++;
+    if (entry.key.includes('LTC-')) row[6]!++;
+  }
+  console.log('RELOAD_GROUP '+JSON.stringify(counts));
   for (const entry of entries.values()) if (!asset || !currentOtherChart(entry, asset)) restart(entry);
 }
 
