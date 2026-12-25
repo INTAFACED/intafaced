@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEVICE_SESSION_KEY_PREFIX } from '../../../shared/device-session-key';
-import type { HeldKey, SessionView } from '../../protocol';
+import type { HeldKey, SessionView } from '../../protocol/plain';
 import type { OrderIntent, VenueIntent } from '../venue-api';
 import { SESSION_SIGNED_KINDS, chooseSigner, signedKindOf, startSession, type SessionStartDeps } from './session-signer';
 

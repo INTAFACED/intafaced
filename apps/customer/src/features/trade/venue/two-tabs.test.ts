@@ -1,15 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  answerSessionKeyAsks,
-  bindLiveKey,
-  freshKey,
-  heldKey,
-  keyFromOtherTab,
-  orderKey,
-  type HeldKey,
-  type KeyChannel,
-  type SessionView,
-} from '../../protocol';
+import { answerSessionKeyAsks, bindLiveKey, freshKey, heldKey, type HeldKey, type SessionView } from '../../protocol/plain';
+import type { KeyChannel } from '../../protocol/embedded-wallet/session-key-channel';
+import { keyFromOtherTab, orderKey } from '../../protocol/embedded-wallet/trading-session';
 import { forgetDeviceSessionKeys } from '../../../shared/device-session-key';
 import { startSession, type SessionStartDeps } from './session-signer';
 

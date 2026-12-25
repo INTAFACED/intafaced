@@ -14,7 +14,7 @@ import { clientRefusal } from '../embedded-wallet/use-embedded-wallet';
 import { embeddedWalletCopy } from '../embedded-wallet/embedded-wallet-copy';
 import { embeddedWalletClient } from '../embedded-wallet/provider-client';
 import { createTradingSessionApi } from '../embedded-wallet/trading-session';
-import { matchesOwnerActionTypedData } from '../embedded-wallet/TradingSession';
+import { matchesOwnerActionTypedData } from '../embedded-wallet/owner-action';
 import { canonicalAmount, outcomeUnknown, plainDecimal } from '../venue-wallet/venue-account-api';
 import { venueApi } from '../../trade';
 import { createPqMoneyApi } from './post-quantum-api';

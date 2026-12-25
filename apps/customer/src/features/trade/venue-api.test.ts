@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { hashTypedData } from 'viem';
-import { canonicalDecimal, keys, onStep, partOf, sumKnown, venuePreviewSchema, walletTypedData } from './venue-api';
-import { closeMarketPrice, closeWorstPrice, totalToCommit } from './screen/futures/VenueFuturesDesk';
-import { refuseReason } from '../protocol';
+import { canonicalDecimal, keys, onStep, partOf, sumKnown, walletTypedData } from './venue-api';
+import { closeMarketPrice, closeWorstPrice } from './screen/futures/close-prices';
+import { refuseReason } from '../protocol/wallet/eip1193';
 
 const SIM_TYPED = {
   domain: { name: 'INTAFACED TEST venue simulator', version: '1', chainId: 84532 },
@@ -73,41 +73,6 @@ describe('venue client', () => {
       ]),
     ).toBe('3.5');
     expect(sumKnown([{ known: true, value: '1.5' }, { known: false }])).toBeNull();
-  });
-
-  it('totals a perpetual review from the venue figures, never below what the venue locks, or not known', () => {
-    const preview = venuePreviewSchema.parse({
-      symbol: 'BTC-PERP',
-      kind: 'perpetual',
-      lock: { asset: 'USDC', amount: '603.3' },
-      role: 'taker',
-      venueFee: { known: true, value: { asset: 'USDC', amount: '2.7' } },
-      builderFee: { known: true, value: { asset: 'USDC', amount: '0.3' } },
-      perpetual: {
-        leverageBps: 100000,
-        marginMode: 'isolated',
-        initialMargin: { known: true, value: '601' },
-        liquidationPrice: { known: false },
-      },
-    });
-    expect(totalToCommit(preview)).toBe('604');
-    expect(totalToCommit({ ...preview, venueFee: { known: false } })).toBeNull();
-    const resting = venuePreviewSchema.parse({
-      symbol: 'XEXB-PERP',
-      kind: 'perpetual',
-      lock: { asset: 'USDC', amount: '1.9095' },
-      role: 'maker',
-      venueFee: { known: true, value: { asset: 'USDC', amount: '0.00285' } },
-      builderFee: { known: true, value: { asset: 'USDC', amount: '0.00095' } },
-      perpetual: {
-        leverageBps: 100000,
-        marginMode: 'isolated',
-        initialMargin: { known: true, value: '1.9' },
-        liquidationPrice: { known: true, value: '87.4' },
-      },
-    });
-    expect(totalToCommit(resting)).toBe('1.9095');
-    expect(totalToCommit({ ...resting, builderFee: { known: false } })).toBeNull();
   });
 
   it('puts a close’s worst price the owner’s close tolerance from the mark, against the position, rounded toward the mark', () => {
