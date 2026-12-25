@@ -3744,6 +3744,11 @@ body {
     background: linear-gradient(rgb(var(--g2)), rgb(var(--g1)) 40%);
   }
 }
+.ph:has(.page.bare) :is(.float, .sh)::before {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgb(var(--g2));
+}
 @media (prefers-reduced-transparency: reduce) {
   .ph .float::before,
   .ph .sh::before {
