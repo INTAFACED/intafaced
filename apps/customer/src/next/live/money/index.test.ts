@@ -749,6 +749,36 @@ describe('whose money it is', () => {
     const { change } = await import('./then');
     expect(change('1W', 'everything').read()).toMatchObject({ value: { from: '0', deposits, trading: '20.5' } });
   });
+  // Catches: "It began with $9,996.46" for some seconds after $5 was sent, where it was $10,001.54 (the beta, 25 Dec 2026): the wallet is read more
+  // often than the list of what moved in it.
+  it('says one and the same of the days before a payment while its list doesn’t have it yet', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const at = Date.now() - 3 * 86_400_000;
+    const base = { hash: '0x2', at, network: 'Base Sepolia', asset: 'USDC', with: '0xben', sure: true, failed: false, link: null };
+    const came = { ...base, id: 'x', amount: '500', way: 'in' };
+    const passage = (rows: unknown[]) => ok({ network: 'Base Sepolia', chainId: 84532, from: 0, coins: null, rows });
+    const lies = (amount: string) => ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount }], unread: [] });
+    w.answers.set('passage', passage([came]));
+    w.answers.set('wallet', lies('500'));
+    const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+    w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit }, at: 2 });
+    w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+    const [{ change }, { have }] = [await import('./then'), await import('./index')];
+    const reading = (start: string) => [...w.readings].find(([key]) => key.startsWith(start))![1];
+    const before = { value: { from: '0', deposits: '1500', withdrawals: '0', trading: '20.5' } };
+    expect(change('1W', 'everything').read()).toMatchObject(before);
+
+    reading('next-wallet:').set(lies('495'));
+    expect(have.read()).toMatchObject({ value: { everything: '1515.5' } });
+    expect(change('1W', 'everything').read()).toMatchObject(before);
+    reading('next-passage:').set(
+      passage([{ ...came }, { ...base, id: 'y', hash: '0x3', at: Date.now() - 60_000, amount: '5', way: 'out' }]),
+    );
+    expect(change('1W', 'everything').read()).toMatchObject({
+      value: { from: '0', to: '1515.5', deposits: '1500', withdrawals: '-5', trading: '20.5' },
+    });
+  });
   it('says that it doesn’t know what changed when a list is silent', async () => {
     account('0xann', 'ann', '1020.5');
     history('0xann');
