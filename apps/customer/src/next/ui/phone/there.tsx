@@ -8,7 +8,7 @@ import { abs, add, cmp, div, mul, sub, toStep } from '../../base/dec.ts';
 import { guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import { FIRST_LEVER, FIRST_RISK, riskOf } from '../../base/risk.ts';
 import { totalOf } from '../../base/total.ts';
-import { useLive } from '../../base/use-live.ts';
+import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Draft, Live, MarketId, Order, Owned, Position, Side } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import { cash, many, pct, plain, priced, tone, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
@@ -156,7 +156,8 @@ export function There({ a, market, spot }: Where & { spot: Spot }): JSX.Element 
   const plug = usePlug(),
     at = useSpot(spot),
     points = at !== null,
-    trades = useKnown(plug.positions);
+    quote = usePart(plug.quote(market ?? a.main), () => true),
+    trades = usePart(plug.positions, (rows) => rows.some((x) => x.market === market));
   // The market's rules are read while the page opens, and its book from the first touch on, so that a touch is answered at once. Looking ahead never acts.
   useEffect(() => {
     if (market)
@@ -175,7 +176,7 @@ export function There({ a, market, spot }: Where & { spot: Spot }): JSX.Element 
   if (at) return <Card a={a} market={market} at={at} shut={() => spot.set(null)} />;
   return (
     <p className="t-ask">
-      {market && trades && !trades.some((x) => x.market === market)
+      {market && quote.is === 'known' && trades.is === 'known' && !trades.value
         ? 'Touch the price where you’d be wrong. It sizes the trade.'
         : 'Touch a price to see what you’d have there.'}
     </p>

@@ -54,7 +54,7 @@ describe('a price that is touched on an open trade', () => {
     expect(atPoint(plug(makes, 'watching'), row(), '2900', '3000', [])).toBeNull();
     expect(atPoint(plug(makes), row(), '3000', '3000', [])).toBeNull();
   });
-  // Catches: a full stop that looks movable only because the chart adds a decimal zero, and a partial stop that cannot be extended at that price.
+  // Catches: a full stop that looks movable only because one price has an extra decimal zero, and a partial stop that cannot be extended at that price.
   it('treats equal prices alike and can still cover the rest of the trade', () => {
     const stopped = (covers: string) =>
       row({
