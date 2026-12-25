@@ -31,7 +31,7 @@ import {
 } from './kit.tsx';
 import { useLeftOpen } from './all-ends.tsx';
 import { dealAfter, trades } from './landed.ts';
-import { costs, gets, makes } from './cents.ts';
+import { costs, gets, makes, afterwards } from './cents.ts';
 import { Between, Moves, Others, Soonest, Stops } from './below.tsx';
 import { Prices } from './chart.tsx';
 import { MadeOf } from './home.tsx';
@@ -41,7 +41,7 @@ import { topUpDone, topUpRows, topUpTitle } from './top-up.ts';
 import { useMust } from './must.ts';
 import { baseOf, coinOf, known, needs, type Page } from './trail.ts';
 import { renew } from '../../base/use-hold.ts';
-import { askReview, useOn } from './kept.ts';
+import { askReview, useOn, useWaits } from './kept.ts';
 import { useHeard } from './left.ts';
 import { becameOf, becameWords, closed, countsWords, turnedWords, useMade, useTurned } from './made.ts';
 import { useStands } from './stands.ts';
@@ -69,12 +69,20 @@ export function useReview<D, R extends { until: number; id: string }>(
   draft: D,
   ask: (d: D) => Promise<R | Refused>,
   still: boolean,
-): { r: R | null; no: string | null; step: Step | undefined; awake: boolean; again(): void } {
+): {
+  r: R | null;
+  no: string | null;
+  /** What to say while there is no review and no refusal. */ waits: string;
+  step: Step | undefined;
+  awake: boolean;
+  again(): void;
+} {
   const [r, set] = useState<R | null>(null),
     [no, refuse] = useState<string | null>(null),
     /** What has to be allowed first, when the refusal itself names it. */ [step, first] = useState<Step>(),
     [awake, wake] = useState(false),
     [turn, next] = useState(0),
+    waits = useWaits(!r && !no),
     key = JSON.stringify(draft);
   useOn([key, turn, still], () => {
     if (still) return;
@@ -108,7 +116,7 @@ export function useReview<D, R extends { until: number; id: string }>(
       end();
     };
   }, [r]);
-  return { r, no, step: no ? step : undefined, awake, again: () => next((n) => n + 1) };
+  return { r, no, waits, step: no ? step : undefined, awake, again: () => next((n) => n + 1) };
 }
 /** What a press does to a stop and a target, on its button and on the receipt. One that is taken away is never "set", and never "stands". */
 export function guarded({ stop, target }: Extract<Draft, { do: 'protect' }>): { does: string; done: string } {
@@ -173,7 +181,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
     held = (useKnown(plug.positions) ?? []).find((x) => x.market === market)?.stop,
     m = useMarket(market),
     b = market ? baseOf(plug, market) : '',
-    { r, no, awake, step = first } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read');
+    { r, no, waits, awake, step = first } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read');
   // An order book that nobody watched has no price to promise.
   useEffect(() => {
     if (!market) return;
@@ -230,7 +238,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
         sub={state === 'sent' ? 'Sent' : 'Look once, press once'}
       />
       <div className="body">
-        {no ? <Words warn>{no}</Words> : <p className="lead">{r ? plain(r.words) : 'Reading the price and the rules…'}</p>}
+        {no ? <Words warn>{no}</Words> : <p className="lead">{r ? plain(r.words) : waits}</p>}
         {r?.changed?.map((x) => (
           <Words key={x} warn>
             {x}
@@ -395,7 +403,7 @@ function BeforeAfter({
             {say(a)}
           </span>
           <span className="n b" style={(said ? a === z : same(a, z)) ? { color: 'var(--dim)' } : { color: 'var(--fg)' }}>
-            {say(z)}
+            {said ? say(z) : afterwards(a, z)}
           </span>
         </div>
       ))}

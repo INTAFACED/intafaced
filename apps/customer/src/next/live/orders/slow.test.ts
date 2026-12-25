@@ -94,6 +94,34 @@ it.each(['positions', 'prepare'] as const)('ends by itself with its review when 
   expect(tab.holds.read()).toMatchObject({ value: [] });
 });
 
+// Catches: an order held in the last seconds of its review, and the exchange that answers as ever is called too slow.
+it('says that the review was too old when it was held near its end', async () => {
+  const { x, tab, quiet } = slow();
+  const made = await reviewed(tab, buy);
+  await vi.advanceTimersByTimeAsync(made.until - Date.now() - 3_000);
+  quiet.positions = true;
+  const one = pressed(tab, made);
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(one).toMatchObject({ answer: { result: 'refused', code: 'next.review_old' }, left: 0 });
+  expect(x.state.submits).toBe(0);
+});
+
+// Catches: "Hold to long BTC" beside two blanks, because one question of ten hung until its time was up.
+it('offers no trade beside what it would leave free, unread, and has it at the next try', async () => {
+  const { x } = slow();
+  let away = true;
+  const venue = new Proxy(x.asked.venue as Record<string, (...asked: unknown[]) => Promise<unknown>>, {
+    get: (from, name: string) =>
+      name === 'leverage' && away ? async () => ({ ok: false, reason: 'unreachable', message: 'TEST no answer' }) : from[name],
+  });
+  const tab = x.tab({ venue: () => venue } as never);
+  expect(await soon(tab.review(buy))).toMatchObject({ refused: 'next.account_unread', again: true });
+  away = false;
+  expect((await reviewed(tab, buy)).preview.after).toMatchObject({ free: expect.any(String), marginUsed: expect.any(String) });
+  // What only the person can change is no reason to ask again by itself.
+  expect(await soon(tab.review({ ...buy, size: { in: 'base', amount: '0' } } as Draft))).not.toHaveProperty('again');
+});
+
 it.each(['positions', 'prepare'] as const)('is stopped at once before it left, and the next one goes out once (%s)', async (step) => {
   const { x, tab, quiet, speaks } = slow();
   const made = await reviewed(tab, buy);

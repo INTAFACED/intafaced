@@ -1,1 +1,1 @@
-export { costs, exact, gets, makes } from '../columns/cents.ts';
+export { costs, exact, gets, makes, afterwards } from '../columns/cents.ts';
