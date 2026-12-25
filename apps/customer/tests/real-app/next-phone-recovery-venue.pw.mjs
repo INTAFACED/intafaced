@@ -21,6 +21,32 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   context,
 }) => {
   test.setTimeout(480_000);
+  page.on('console', (msg) => {
+    if (/^PAINT [0-9 ,.-]+$/.test(msg.text())) console.log(msg.text());
+  });
+  await page.addInitScript(() => {
+    let now = 0,
+      frames = 0,
+      max = 0,
+      total = 0,
+      moved = 0,
+      last = 0;
+    const tick = (t) => {
+      frames++;
+      if (last) max = Math.max(max, t - last);
+      last = t;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    setInterval(() => {
+      const here = Number(!!document.querySelector('.ph .page[data-stalled]'));
+      if (here !== now) moved++;
+      now = here;
+      total += frames;
+      console.log('PAINT ' + [Math.round(performance.now()), frames, Math.round(max), total, now, moved].join(','));
+      frames = max = 0;
+    }, 3000);
+  });
   page.setDefaultTimeout(30_000);
   const { privateKey, owner } = await wallet('BTC-PERP');
   const { chainId } = await venueInfo();
