@@ -451,6 +451,7 @@ function start(entry: Entry, firstInMs = 0) {
   const controller = new AbortController();
   entry.controller = controller;
   entry.pausedHidden = false;
+  let heldBefore = false;
   const loop = async () => {
     expireIfOld(entry);
     await read(entry, controller.signal);
@@ -467,8 +468,17 @@ function start(entry: Entry, firstInMs = 0) {
     // was still fetching. Let the missing markets rejoin the next group after the hold. Leave a
     // beat for rounding down, and space out retries even when the venue says just one second.
     const held = failure && entry.key.startsWith('next-past:') ? heldReadSeconds(failure) : null;
+    const stillWaiting = heldBefore && entry.goodAt === null;
+    heldBefore = held !== null;
     if (held !== null && held * 1_000 < waitMs) {
-      scheduleNext(entry, Math.max(12_000, held * 1_000 + VENUE_POLL_MS));
+      let retry = Math.max(12_000, held * 1_000 + VENUE_POLL_MS);
+      // Individual failures finish seconds apart. After a second hold with no answer yet,
+      // let the missing histories retry on the same twelve-second boundary.
+      if (stillWaiting) {
+        const now = performance.now();
+        retry = Math.ceil((now + retry - VENUE_POLL_MS) / 12_000) * 12_000 - now + VENUE_POLL_MS / 2;
+      }
+      scheduleNext(entry, retry);
       return;
     }
     scheduleNext(entry, isNotOffered(failure) ? Math.max(waitMs, NOT_OFFERED_RETRY_MS) : waitMs);
