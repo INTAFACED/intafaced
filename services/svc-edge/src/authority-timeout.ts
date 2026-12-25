@@ -1,4 +1,4 @@
-const READ_TOLERANT_MODULES: ReadonlySet<string> = new Set(['indexer', 'quant', 'support', 'tax', 'notify']);
+const READ_TOLERANT_MODULES: ReadonlySet<string> = new Set(['indexer', 'support', 'tax', 'notify']);
 
 export function authorityTimeoutFor(
   method: string,

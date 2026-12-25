@@ -144,7 +144,6 @@ const BASE_PORTS = {
   p2p: 14508,
   notify: 14510,
   support: 14512,
-  quant: 14515,
   tax: 14517,
   ops: 14519,
   protocol: 14520,

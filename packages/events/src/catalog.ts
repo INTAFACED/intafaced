@@ -1591,6 +1591,20 @@ export const WIRING_SOCKETS: readonly WiringSocket[] = [
     reason:
       "svc-p2p publishes it from its reminder outbox (P-trade-orders-15, J-p2p-02 #2), and the seller sees the reminder on the order itself. svc-notify turns it into the seller's inbox notice in its own PR, idempotent by tradeId and n; until then no inbox notice is promised.",
   },
+  {
+    event: 'quantOrderFilled',
+    missing: 'publisher',
+    class: 'A',
+    reason:
+      'svc-quant left the code under project-state decision PR #5314 / #5610 (tag before-purge-2026-12-25), so nothing publishes paper strategy fill alerts.',
+  },
+  {
+    event: 'quantOrderFilled',
+    missing: 'subscriber',
+    class: 'A',
+    reason:
+      'No service consumes quantOrderFilled after svc-quant was retired under project-state decision PR #5314 / #5610 (tag before-purge-2026-12-25).',
+  },
 ];
 
 export function wiringSocketReason(event: EventName, missing: 'publisher' | 'subscriber'): string | null {
