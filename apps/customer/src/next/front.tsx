@@ -143,14 +143,24 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     atDoor = now.at.room === 'door',
     doorIs = useRef(atDoor);
   doorIs.current = atDoor;
-  // Derive account scope synchronously during render so sign-out or account switches unmount kept Activity subtrees in the exact same commit (0 stale-DOM frames).
+  // Derive account boundaries synchronously during render:
+  // - `scope` increments on sign-out OR account switch to unmount hidden <Activity> products/rooms in the exact same commit (0 stale-DOM frames).
+  // - `person` increments only on an account switch so signing out does not unmount the visible AccountForm before it reloads to Home or displays a freeze confirmation.
   const userId = useSyncExternalStore(pageSession.subscribe, () => pageSession.getState().session?.userId ?? null);
-  const [account, setAccount] = useState<{ last: string | null; scope: number }>({ last: userId, scope: 0 });
-  let scope = account.scope;
+  const [account, setAccount] = useState<{ last: string | null; seen: string | null; scope: number; person: number }>({
+    last: userId,
+    seen: userId,
+    scope: 0,
+    person: 0,
+  });
+  let scope = account.scope,
+    person = account.person;
   if (userId !== account.last) {
-    const switched = account.last !== null || changedHands();
-    scope = switched ? account.scope + 1 : account.scope;
-    setAccount({ last: userId, scope });
+    const left = account.last !== null;
+    const changed = (userId !== null && account.seen !== null && userId !== account.seen) || changedHands();
+    scope = left || changed ? account.scope + 1 : account.scope;
+    person = changed ? account.person + 1 : account.person;
+    setAccount({ last: userId, seen: userId ?? account.seen, scope, person });
   }
   // Remember which desktop products have been visited under this account scope so Desk <-> Home flips stay warm in <Activity>.
   // Clear kept desktop flags while on phone so narrow <-> wide resize never mounts an unmounted desktop product in hidden mode.
@@ -358,20 +368,21 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     <>
       <Suspense fallback={null}>
         {!stands ? null : now.is === 'phone' ? (
-          <Phone key={`${scope}:${now.n}`} {...house} at={now.room} href={hrefOf} elsewhere={closed} under={atDoor} />
+          <Phone key={`${person}:${now.n}`} {...house} scope={scope} at={now.room} href={hrefOf} elsewhere={closed} under={atDoor} />
         ) : (
           <>
             {keptNow.desk && Desk ? (
-              <Activity key={`desk:${scope}`} mode={now.is === 'desk' ? 'visible' : 'hidden'}>
+              <Activity key={`desk:${person}`} mode={now.is === 'desk' ? 'visible' : 'hidden'}>
                 <DeskEntry.Provider value={now.is === 'desk' ? (now.entry ?? null) : null}>
-                  <Desk {...house} version={1} bolder at={now.is === 'desk' ? now.at : lastDeskAt.current} here={moved} />
+                  <Desk {...house} scope={scope} version={1} bolder at={now.is === 'desk' ? now.at : lastDeskAt.current} here={moved} />
                 </DeskEntry.Provider>
               </Activity>
             ) : null}
             {keptNow.home && Home ? (
-              <Activity key={`home:${scope}`} mode={now.is === 'home' ? 'visible' : 'hidden'}>
+              <Activity key={`home:${person}`} mode={now.is === 'home' ? 'visible' : 'hidden'}>
                 <Home
                   {...house}
+                  scope={scope}
                   at={now.is === 'home' ? now.room : lastHomeRoom.current}
                   href={hrefOf}
                   elsewhere={closed}

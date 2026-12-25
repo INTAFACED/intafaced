@@ -70,6 +70,8 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
   open.current = done ? null : ask;
   const value = (id: string): string => box.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${id}"]`)?.value ?? '';
   const heard = (a: Answer): void => {
+    // A completed sign-out always reloads to Home even if clearing the session already unmounted this form.
+    if (a.result === 'done' && leaves === 'home' && door) return openAgainAt(door);
     if (!on.current) {
       if (a.result === 'asks') p.over(a.ask);
       return;

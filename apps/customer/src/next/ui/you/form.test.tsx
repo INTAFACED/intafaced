@@ -146,3 +146,40 @@ it('starts again after the proof stood open for too long', async () => {
   await press('Confirm with my passkey');
   expect(said()).toContain('Your account stays open.');
 });
+
+// Catches: signing out clearing session and unmounting the form before p.do() resolves, skipping the reload to Home (#18759).
+it('still reloads Home after sign-out resolves even if the form unmounted mid-flight', async () => {
+  let finish!: (a: Answer) => void;
+  const person = partial<PersonHere>({
+    can: () => false,
+    before: () => ({ refused: null, takes: [] }),
+    do: () =>
+      new Promise<Answer>((resolve) => {
+        finish = resolve;
+      }),
+  });
+  const plug = partial<Plug>({ person, who: still({ is: 'known', value: { as: 'person', name: null, blocked: null }, at: 0 }) });
+  const previous = { state: history.state, url: location.href },
+    loaded = vi.fn(),
+    reload = vi.spyOn(location, 'reload').mockImplementation(() => loaded(location.pathname, history.state));
+  try {
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug, href: hrefOf })}>
+          <AccountForm act={{ do: 'sign out' }} back={vi.fn()} go={vi.fn()} />
+        </HouseIs.Provider>,
+      ),
+    );
+    const confirm = document.querySelector<HTMLButtonElement>('form button')!;
+    await act(async () => confirm.click());
+    await act(async () => root.render(null));
+    await act(async () => {
+      finish({ result: 'done', words: 'Signed out.' });
+      await Promise.resolve();
+    });
+    expect(loaded.mock.calls).toEqual([['/home', null]]);
+  } finally {
+    reload.mockRestore();
+    history.replaceState(previous.state, '', previous.url);
+  }
+});
