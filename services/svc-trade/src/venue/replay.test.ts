@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest';
+import { TRPCError } from '@intafaced/contracts/trpc';
+import type { Context } from '@intafaced/contracts/trpc';
+import { add, parseAmount, ZERO } from '@intafaced/ledger-client/money';
+import { partial } from '@intafaced/service-kit/testing';
+import { PracticeStore, PracticeVenue } from '@intafaced/venue-practice';
+import { Lookers } from './account-copy.js';
+import { replayRouter, type ReplayDoor } from './replay.js';
+
+const VISITOR_A = '11111111-1111-4111-8111-1111111111a1';
+const VISITOR_B = '22222222-2222-4222-8222-2222222222b2';
+
+function makeCaller(door: ReplayDoor | null, lookers = new Lookers(), callerIp = '203.0.113.10') {
+  const ctx: Context = partial<Context>({ principal: null, service: null, region: 'XX', requestId: 'r', callerIp });
+  return replayRouter(door, lookers).createCaller(ctx);
+}
+
+function makePracticeVenue(): { readonly venue: PracticeVenue; readonly close: () => void } {
+  const store = new PracticeStore(':memory:');
+  const venue = new PracticeVenue({
+    id: 'intafaced-practice',
+    displayName: 'Practice',
+    appEnv: 'test',
+    chainId: 421614,
+    deposit: null,
+    clock: () => new Date('2026-12-25T00:00:00.000Z'),
+    store,
+    markets: [],
+    history: {
+      candles: async () => [],
+      candlesSoFar: async ({ endMs }) => ({ rows: [], wholeToMs: endMs }),
+      fundingHistory: async () => [],
+    },
+    start: parseAmount('10000'),
+    addresses: null,
+  });
+  return { venue, close: () => store.close() };
+}
+
+describe('svc-trade replayRouter', () => {
+  // Catches: missing decimal string conversion or broken cent sum when crossing svc-trade's tRPC boundary.
+  it('lists scenarios, hides post-T0 candles before run, and reconciles receipts to the exact cent', async () => {
+    const { venue, close } = makePracticeVenue();
+    try {
+      const door = partial<ReplayDoor>({ venue: async () => partial(venue) });
+      const caller = makeCaller(door);
+
+      const listed = await caller.scenarios({});
+      expect(listed.scenarios.length).toBeGreaterThanOrEqual(2);
+      const first = listed.scenarios[0];
+      expect(first).toBeDefined();
+      if (!first) return;
+
+      const loaded = await caller.scenario({ visitor: VISITOR_A, scenarioId: first.id });
+      expect(loaded.scenario.id).toBe(first.id);
+      expect(loaded.scenario.leadCandles.length).toBeGreaterThan(0);
+      expect('revealedCandles' in loaded.scenario).toBe(false);
+
+      // Identical decisions always yield identical $0.00 receipts across tRPC
+      const same = await caller.run({ visitor: VISITOR_A, scenarioId: first.id, decisionB: null, decisionA: null });
+      expect(same.identical).toBe(true);
+      expect(same.difference).toBe('0');
+      expect(same.differenceCents).toBe('0');
+
+      // Setting a protective stop at 49,050 beats doing nothing and sums to the exact cent
+      const withStop = await caller.run({
+        visitor: VISITOR_A,
+        scenarioId: first.id,
+        decisionB: {
+          kind: 'protect',
+          symbol: 'BTC-PERP',
+          stopAction: 'set',
+          stopPrice: '49050',
+          targetAction: 'keep',
+          targetPrice: null,
+        },
+      });
+      expect(withStop.identical).toBe(false);
+      expect(parseAmount(withStop.difference) > ZERO).toBe(true);
+      const sumCents = withStop.receipt.reduce((s, line) => add(s, parseAmount(line.cents)), ZERO);
+      expect(sumCents).toBe(parseAmount(withStop.differenceCents));
+    } finally {
+      close();
+    }
+  });
+
+  // Catches: public network abuse bypassing rate limit, or unknown scenario returning 500 instead of NOT_FOUND.
+  it('rate-limits address lookups per network and refuses unknown scenarios or missing venues cleanly', async () => {
+    const { venue, close } = makePracticeVenue();
+    try {
+      const door = partial<ReplayDoor>({ venue: async () => partial(venue) });
+      const lookers = new Lookers(() => 1_700_000_000_000);
+      const caller = makeCaller(door, lookers, '198.51.100.7');
+
+      await expect(caller.scenario({ visitor: VISITOR_B, scenarioId: 'addr-does-not-exist' })).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      } satisfies Partial<TRPCError>);
+
+      // Exhaust the 10/min rate limit from one IP
+      for (let i = 0; i < 10; i += 1) {
+        const res = await caller.fromAddress({ visitor: VISITOR_A, address: 'not-valid' });
+        expect(res.ok).toBe(false);
+        if (!res.ok) expect(res.failure).toBe('no_answer');
+      }
+      const blocked = await caller.fromAddress({ visitor: VISITOR_A, address: '0x2222222222222222222222222222222222222222' });
+      expect(blocked.ok).toBe(false);
+      if (!blocked.ok) expect(blocked.failure).toBe('too_often');
+
+      const offline = makeCaller(null);
+      await expect(offline.scenarios({})).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' } satisfies Partial<TRPCError>);
+    } finally {
+      close();
+    }
+  });
+});
