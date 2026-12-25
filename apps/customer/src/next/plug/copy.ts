@@ -192,6 +192,8 @@ export interface CopyPart {
   view(plug: Plug, found: Found): Plug;
   /** While it is `loading` nobody knows yet, which is not "none". */
   readonly now: Live<CopyNow>;
+  /** The same for drawing only: until `now` has an answer, that a copy stood here at the last visit, without its address and without what came over. */
+  readonly seen?: Live<CopyNow>;
   /** Just the chart of this signed-in copy, even after the public read expires. Never used for a balance or an order. */
   readonly history?: Live<Found['history']>;
   /**

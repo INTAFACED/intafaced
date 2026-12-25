@@ -42,10 +42,21 @@ export function pricesSay(q: Known<unknown>, online: boolean, quiet: boolean, un
   return q.is === 'old' ? `Prices of ${clock(q.at)}` : 'Waiting for prices';
 }
 const ANY = (): boolean => true;
-/** What is open or waits was read a while ago, and may have changed since: nothing calls itself live over that. */
-export function useUnsure({ positions, orders }: Pick<Plug, 'positions' | 'orders'>): boolean {
-  const [open, waits] = [usePart(positions, ANY), usePart(orders, ANY)];
-  return open.is === 'old' || waits.is === 'old';
+/**
+ * What they have, what is open or what waits is of a while ago, or still being read: nothing calls itself live over that. Somebody who only looks
+ * around has none of it to wait for. A place that can't be read says so itself, and doesn't hold this up.
+ */
+export function useUnsure({
+  who,
+  account,
+  holdings,
+  positions,
+  orders,
+}: Pick<Plug, 'who' | 'account' | 'holdings' | 'positions' | 'orders'>): boolean {
+  const theirs = usePart(who, (w) => w.as === 'person' && !w.next?.wallet);
+  const [sum, own, open, waits] = [usePart(account, ANY), usePart(holdings, ANY), usePart(positions, ANY), usePart(orders, ANY)];
+  if (sum.is === 'old' || open.is === 'old' || waits.is === 'old') return true;
+  return 'value' in theirs && theirs.value && [sum, own, open, waits].some((one) => one.is === 'loading');
 }
 /** The one sentence for a foot or a head, and whether the prices move at this moment. `unsure`: the account beside them isn't of now. */
 export function usePrices(q: Known<unknown>, unsure = false): { say: string; live: boolean; quiet: boolean } {

@@ -19,6 +19,7 @@ import * as account from './account';
 import { standing, whatIf } from './act';
 import { createCopy } from './copy';
 import { copyHistory } from './copy/line';
+import { standingOf } from './copy/standing';
 import { forVisitors } from './copy/visitor';
 import { createDaily } from './daily';
 import { createDeal } from './deal';
@@ -434,7 +435,11 @@ const { remembered, start: remember } = createRemembered({
     return address === null ? null : get(account.standing(address));
   },
 });
-const copied = { ...withVisitors, history: copyHistory(ownCopy.now, remembered) };
+const copied = {
+  ...withVisitors,
+  history: copyHistory(ownCopy.now, remembered),
+  seen: remembered('copy', withVisitors.now, { keep: standingOf, stays: true }),
+};
 const seenAccount = remembered('account', money.drawnAccount, {
   stays: true,
   // trading answers first: until the other places did, the sum is still the last one that was whole

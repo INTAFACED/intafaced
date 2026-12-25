@@ -58,13 +58,18 @@ export function useFirst() {
   const saved = useMemo(() => plug.kept?.<boolean | number>('first-look-dismissed', false), [plug]);
   const dismissed = useKnown(saved);
   const copy = plug.copy;
-  const now = useKnown(copy?.now);
+  // A page that is opened again begins as the one they left: that a copy stands is known at once, and its newest answer comes after it.
+  const now = useKnown(copy?.seen ?? copy?.now);
+  const waits = useKnown(copy?.now) === null;
   const [page, set] = useState<'begin' | 'show' | 'edit' | 'no'>('begin');
   const asking = useWould((w) => w.key);
   /** Without an account they read one all the same. What they read comes along through the door, and stays until it is their own copy. */
   const visitor = who?.as === 'visitor',
     carried = now?.at === 'read' && !!now.visiting;
-  const available = plug.mode === 'practice' && !!copy && (visitor || carried || (who?.as === 'person' && !who.next?.wallet));
+  /** Only the practice exchange has copies, so one that stands says that this is it, before the exchange has said so itself. */
+  const stood = now?.at === 'copied';
+  const available =
+    (plug.mode === 'practice' || stood) && !!copy && (visitor || carried || (who ? who.as === 'person' && !who.next?.wallet : stood));
   const newAccount =
     account.is === 'known' &&
     account.value &&
@@ -151,6 +156,7 @@ export function useFirst() {
     active: !!active && !asking,
     copy,
     now,
+    /** What `now` says is from the last visit. */ waits,
     copied,
     ready,
     visitor,
