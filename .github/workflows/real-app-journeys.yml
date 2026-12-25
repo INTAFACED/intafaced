@@ -608,8 +608,25 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - name: Start building its images
+      - name: Start the Node image and key the Rust builds
+        id: images
         run: bash tooling/ci/journey-shard.sh images
+      # Manual branch runs measure the same build as main. Only pushes to main save layers (project-state decision PR #5649).
+      - name: Restore the exact Rust images
+        id: rust
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch')
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/compose-rust/images.tar
+            ${{ runner.temp }}/compose-rust/digest
+          key: ${{ steps.images.outputs.key }}
+      - name: Start building bank and ledger
+        env:
+          CACHE_HIT: ${{ steps.rust.outputs.cache-hit }}
+          SAVE_IMAGES: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.rust.outputs.cache-hit != 'true' }}
+        run: bash tooling/ci/journey-shard.sh rust-images
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -652,6 +669,20 @@ jobs:
       - name: How its images built
         if: failure()
         run: tail -n 60 "$RUNNER_TEMP"/image-*.log
+      - name: Pack the two cold Rust images
+        id: pack
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.rust.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: bash tooling/ci/journey-shard.sh save-images
+      - name: Save the Rust images
+        if: steps.pack.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/compose-rust/images.tar
+            ${{ runner.temp }}/compose-rust/digest
+          key: ${{ steps.images.outputs.key }}
 
   scoreboard:
     name: Real-app journeys

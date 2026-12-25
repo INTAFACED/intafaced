@@ -29,11 +29,11 @@ import {
 import { useGap, useWhy } from '../columns/state.tsx';
 import { baseOf, coinOf, known } from '../columns/trail.ts';
 import { Offers } from './home.tsx';
-import { Copy, Dot, NAME, SIGN, type Plan } from './money-form.tsx';
+import { Copy, NAME, SIGN, type Plan } from './money-form.tsx';
 import { short } from '../columns/outcome.ts';
 import type { End } from './money-lines.ts';
 import { Routes } from './money-routes.tsx';
-import { Title, Track } from './parts.tsx';
+import { Dot, Title, Track } from './parts.tsx';
 import { Pane } from './pool.tsx';
 import { useMadeInADay } from './reach.ts';
 import { Small } from './small.tsx';

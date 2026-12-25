@@ -234,7 +234,7 @@ export function createTopUps(deps: TopUpsDeps) {
     idTag: 'top-up',
     busyWords: () => 'Something else is being sent in this market right now. Nothing was sent from here.',
     unheard,
-    async sendOnce({ draft, owner, judged, leaves, answered, askUncertain }) {
+    async sendOnce({ draft, owner, judged, write, answered, askUncertain }) {
       const { market } = draft;
       const { terms, was, side } = judged;
       if (terms !== null) {
@@ -248,24 +248,29 @@ export function createTopUps(deps: TopUpsDeps) {
             refusal('next.changed', `${no?.words ?? 'This trade changed since you looked.'} Nothing was sent. Review it again.`),
           );
       }
-      leaves();
-      const ask = () => (terms === null ? calls().off(owner, market) : calls().set(owner, market, terms));
-      const { last, doubt } = await askUncertain(ask);
-      // A refusal of a later try proves nothing about the first one: what our service has written down decides.
-      const now = last.ok || !doubt ? last : await answered(() => calls().get(owner, market));
-      if (!now.ok) return doubt ? unheard(draft) : refused(refusedAs(now));
-      const set = topUpOf(now.data);
-      if (!sameTerms(set, terms))
-        return doubt
-          ? unheard(draft)
-          : refused(refusal('next.no_top_up', 'Our service kept something else than you asked for. Look at the margin of this trade.'));
-      if (terms !== null && !now.data.permission?.approved) {
-        // Nobody would add anything: then nothing may say that it does.
-        const gone = await answered(() => calls().off(owner, market));
-        const { words } = deps.allow();
-        return refused(refusal('next.not_allowed', `${words} ${gone.ok ? 'Nothing is switched on.' : 'Until then nothing is added.'}`));
-      }
-      return DONE;
+      return write(async () => {
+        const ask = () => (terms === null ? calls().off(owner, market) : calls().set(owner, market, terms));
+        const { last, doubt } = await askUncertain(ask);
+        // A refusal of a later try proves nothing about the first one: what our service has written down decides.
+        const now = last.ok || !doubt ? last : await answered(() => calls().get(owner, market));
+        if (!now.ok) return doubt ? unheard(draft) : refused(refusedAs(now));
+        const set = topUpOf(now.data);
+        if (!sameTerms(set, terms))
+          return doubt
+            ? unheard(draft)
+            : refused(refusal('next.no_top_up', 'Our service kept something else than you asked for. Look at the margin of this trade.'));
+        if (terms !== null && !now.data.permission?.approved) {
+          // Nobody would add anything: then nothing may say that it does.
+          const gone = await answered(() => calls().off(owner, market));
+          if (!gone.ok || gone.data.setting?.on)
+            return {
+              result: 'unanswered',
+              words: 'Automatic top-up may still be on. Nothing is added until you give permission. Check the margin of this trade.',
+            };
+          return refused(refusal('next.not_allowed', `${deps.allow().words} Nothing is switched on.`));
+        }
+        return DONE;
+      });
     },
   });
 }

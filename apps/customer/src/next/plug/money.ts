@@ -321,6 +321,11 @@ export interface Day {
   fees: Dec; // below zero is paid
   /** `closed` + `funding` + `fees`. */
   booked: Dec;
+  /**
+   * `booked` as it is written down, in whole cents, so that days add up to their week and to every longer time to the cent: what was booked since the
+   * beginning is rounded where a day ends, and not each day by itself.
+   */
+  cents: Dec;
   /** All that was booked from the first day of the list to the end of this one. */
   soFar: Dec;
   won: number;
@@ -394,10 +399,27 @@ export interface Sums {
 }
 export interface Activity {
   lines: readonly Line[]; // newest first
-  sums: Sums;
-  /** A source that couldn't be read, by name. The rest is still shown and still added up. */
+  /** Null while a list they are made of is missing: then nobody knows what the lines come to. */
+  sums: Sums | null;
+  /** What these lines will never tell, in words: a network nobody reads, a coin whose cost isn't known. */
   gaps: readonly string[];
+  /** What is still being asked for, by name. Every line here is right, and some may still come. Left out: nothing. */
+  coming?: readonly string[];
   more: boolean;
+}
+/** The whole page of what happened, from one reading, so that its days, weeks, trades and lines say the same. */
+export interface Drawn {
+  /** From the first on which anything was booked, or only the last weeks of them where it is remembered from the last visit. */
+  days: readonly Day[];
+  weeks: readonly Day[];
+  trades: readonly Trade[];
+  untold: readonly { market: MarketId; at: Time }[];
+  /** Why no day can be added up, in a sentence. Then there are none here. */
+  uncounted?: string;
+  /** The newest of them. */
+  lines: readonly Line[];
+  more: boolean;
+  gaps: readonly string[];
 }
 /**
  * One month on paper, in whole cents: `start` + `in` + `out` + `apart` + `trading` + `coins` + `funding` + `fees` + `corrected` = `end`. It begins at

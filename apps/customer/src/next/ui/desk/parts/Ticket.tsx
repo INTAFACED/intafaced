@@ -40,6 +40,9 @@ import { Field, Head, Leverage } from '../look';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { ENTER } from '../../../base/keys.ts';
 export { Field };
+/** The exchange fires a stop or a target of a perpetual by its mark price, not by the last trade. */
+const watches = ({ kind, quote }: Market): { unit: string; hint?: string } =>
+  kind === 'perp' ? { unit: 'mark', hint: 'Fires at the mark price, not at the last trade' } : { unit: quote };
 function PublicPosition({ m, t }: { m: Market; t: Plan }) {
   const p = usePlug(),
     positions = useFeed(p.positions),
@@ -157,6 +160,11 @@ function OrderTicket({ m }: { m: Market }) {
           ? (v?.ownIfTarget ?? null)
           : null
         : atTarget(v);
+  const exitLabel = (what: 'stop' | 'target') => {
+    const fromNow = !own && aheadAt(v, what) !== null;
+    const basis = fromNow ? ' from now' : !part && v?.effect === 'adds' ? ' from entry' : '';
+    return <span aria-label={`Estimated profit or loss${basis} if filled at the ${what}`}>{`At ${what}${basis}`}</span>;
+  };
   const smaller =
     t.draft?.do === 'open' &&
     t.draft.size.in === 'quote' &&
@@ -529,10 +537,10 @@ function OrderTicket({ m }: { m: Market }) {
         </div>
         {usual && <UsualLine of={usual} m={m} tab={fresh} take={takeUsual} />}
         {!selected && t.protect && (
-          <Field label="Stop price" step={step(t.stopValue)} value={t.stopValue} change={t.stopTo} unit={m.quote} />
+          <Field label="Stop price" step={step(t.stopValue)} value={t.stopValue} change={t.stopTo} {...watches(m)} />
         )}
         {!selected && t.targetEnabled && (
-          <Field label="Target price" step={step(t.targetValue)} value={t.targetValue} change={t.targetTo} unit={m.quote} />
+          <Field label="Target price" step={step(t.targetValue)} value={t.targetValue} change={t.targetTo} {...watches(m)} />
         )}
         {v?.value != null && (
           <div className="estimate sizing">
@@ -624,9 +632,7 @@ function OrderTicket({ m }: { m: Market }) {
                 <div className="resultScale">
                   {ifStop != null && (
                     <span>
-                      <span aria-label="Estimated profit or loss if filled at the stop">
-                        At stop{!own && aheadAt(v, 'stop') !== null ? ' from now' : ''}
-                      </span>
+                      {exitLabel('stop')}
                       <b className={tone(ifStop)}>{makes(ifStop)}</b>
                       {near && <small>{makes(near) + ' opened at ' + price(v?.price, m)}</small>}
                       {reach && <small>{STOP_SAYS.beside(reach, reach.makes && makes(reach.makes), price(reach.price, m))}</small>}
@@ -634,9 +640,7 @@ function OrderTicket({ m }: { m: Market }) {
                   )}
                   {ifTarget != null && (
                     <span>
-                      <span aria-label="Estimated profit or loss if filled at the target">
-                        At target{!own && aheadAt(v, 'target') !== null ? ' from now' : ''}
-                      </span>
+                      {exitLabel('target')}
                       <b className={tone(ifTarget)}>{makes(ifTarget)}</b>
                     </span>
                   )}

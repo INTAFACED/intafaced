@@ -315,7 +315,7 @@ export function createCoinStops(deps: CoinStopsDeps) {
       result: 'unanswered',
       words: `No answer yet about the stop on your ${coinOf(draft.market)}. Look at it before you set it again.`,
     }),
-    async sendOnce({ draft, owner, judged, leaves, answered, askUncertain }) {
+    async sendOnce({ draft, owner, judged, write, answered, askUncertain }) {
       const { market } = draft;
       const coin = coinOf(market);
       const read = await answered(() => venue().spotOrders(owner));
@@ -335,19 +335,20 @@ export function createCoinStops(deps: CoinStopsDeps) {
         );
       if (!sameStops(judged.seen, old))
         return refused(refusal('next.stop_changed', 'Your stops changed since this review. Nothing was sent. Review them again.'));
-      leaves();
-      /** Once an answer was lost, a refusal of the next try proves nothing about the first one: the service's list decides. */
-      const heard: HeardFn = async (ask, shows) => {
-        const { last, doubt } = await askUncertain(ask);
-        if (last.ok) return { row: last.data };
-        if (!doubt) return { no: last };
-        const now = await answered(() => venue().spotOrders(owner));
-        const row = now.ok ? shows(now.data.orders) : undefined;
-        return row ? { row } : 'nothing';
-      };
-      return judged.at === null
-        ? takeAway({ owner, old, coin, heard })
-        : set({ owner, market, coin, old, at: judged.at, size: judged.size, heard });
+      return write(async () => {
+        /** Once an answer was lost, a refusal of the next try proves nothing about the first one: the service's list decides. */
+        const heard: HeardFn = async (ask, shows) => {
+          const { last, doubt } = await askUncertain(ask);
+          if (last.ok) return { row: last.data };
+          if (!doubt) return { no: last };
+          const now = await answered(() => venue().spotOrders(owner));
+          const row = now.ok ? shows(now.data.orders) : undefined;
+          return row ? { row } : 'nothing';
+        };
+        return judged.at === null
+          ? takeAway({ owner, old, coin, heard })
+          : set({ owner, market, coin, old, at: judged.at, size: judged.size, heard });
+      });
     },
   });
 }

@@ -677,16 +677,18 @@ describe('one person on both fronts', () => {
 
   // Catches: the next order refused with what the person has read already, or a double one because nobody had read it.
   it.each([
-    ['at once', 0, false, 'next.arrived'],
-    ['once it stood on the screen', 3_000, false, undefined],
-    ['while nobody sees the page', 3_000, true, 'next.arrived'],
-  ])('takes the next one after it said what became of the last: %s', async (_, wait, hidden, refused) => {
+    ['at once', 0, false, 'next.arrived', 'told'],
+    ['once it stood on the screen', 3_000, false, undefined, 'told'],
+    ['while nobody sees the page', 3_000, true, 'next.arrived', 'told'],
+    // Catches: a filtered receipt silencing a repeat-order warning. Both feeds return identical answers.
+    ['while only a different receipt is on screen', 3_000, false, 'next.arrived', 'became'],
+  ])('takes the next one after it said what became of the last: %s', async (_, wait, hidden, refused, feed) => {
     const w = world();
     const tab = w.tab();
     vi.stubGlobal('document', { hidden });
     const stop = startIn(tab);
     let news = 0;
-    const leave = tab.told.watch(() => (news += 1));
+    const leave = (feed === 'became' ? tab.became : tab.told).watch(() => (news += 1));
     w.state.way = 'cut after';
     expect(await tab.send(await reviewed(tab, buy({ size: { in: 'base', amount: '0.2' } })))).toMatchObject({ result: 'unanswered' });
     w.state.way = 'open';
@@ -739,6 +741,21 @@ describe('what isn’t known', () => {
       before: { equity: null, free: null, marginUsed: null },
       after: { equity: null, free: null },
     });
+  });
+
+  // Catches: the summary still answers but leverage goes unread after review. A full outage stops before the plan is checked.
+  it('never opens on a margin it can no longer check', async () => {
+    const w = world();
+    const tab = w.tab();
+    const made = await reviewed(tab);
+    w.venue.leverage.mockResolvedValue({ ok: false, reason: 'error', message: 'No leverage.' });
+    expect(await tab.send(made)).toMatchObject({
+      result: 'refused',
+      code: 'next.account_unread',
+      words: expect.stringContaining('Nothing was sent.'),
+    });
+    expect(w.venue.prepare).not.toHaveBeenCalled();
+    expect(w.state.submits).toBe(0);
   });
 
   // Catches: a person who pressed Confirm, reads that the exchange can't be reached, and can't tell whether the order went out.

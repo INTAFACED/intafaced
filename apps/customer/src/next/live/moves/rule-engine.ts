@@ -7,7 +7,7 @@ import { compare, dec, ZERO } from '../../../data/decimal';
 import { inMarket, type Acting } from '../../../features/trade/plain';
 import type { ApiResult } from '../../../shared/api';
 import type { Draft, Outcome, Preview, Problem, Refused, Reviewed, Underway } from '../../plug';
-import { noAnswer, type Refusal } from '../orders/words';
+import { noAnswer, staleReview, type Refusal } from '../orders/words';
 import { refusal } from './coin-figures';
 
 const REVIEW_MS = 30_000;
@@ -66,7 +66,7 @@ export function createRuleEngine<
     readonly draft: D;
     readonly owner: string;
     readonly judged: J;
-    readonly leaves: () => void;
+    readonly write: (run: () => Promise<Outcome>) => Promise<Outcome>;
     readonly answered: AnsweredFn;
     readonly askUncertain: UncertainFn;
   }) => Promise<Outcome>;
@@ -132,18 +132,20 @@ export function createRuleEngine<
     if (!mine.sending) {
       const { draft } = mine;
       let left = false;
-      const leaves = () => {
+      const changed = () => staleReview(reviewed.until, mine.owner, acting().owner);
+      const write = async (run: () => Promise<Outcome>): Promise<Outcome> => {
+        const after = changed();
+        if (after) return refused(after);
         left = true;
         underway?.left();
+        return run();
       };
       const sendOnce = async (): Promise<Outcome> =>
         inMarket({ locks, owner: mine.owner, market: draft.market, alone: true }, async (free): Promise<Outcome> => {
           if (!free) return refused(refusal('next.busy', spec.busyWords(draft)));
-          if (Date.now() >= reviewed.until)
-            return refused(refusal('next.review_old', 'This review is too old. Nothing was sent. Review it again.'));
-          if (acting().owner?.toLowerCase() !== mine.owner.toLowerCase())
-            return refused(refusal('next.other_wallet', 'Another wallet is connected now. Nothing was sent. Review it again.'));
-          return spec.sendOnce({ draft, owner: mine.owner, judged: mine.judged, leaves, answered, askUncertain });
+          const before = changed();
+          if (before) return refused(before);
+          return spec.sendOnce({ draft, owner: mine.owner, judged: mine.judged, write, answered, askUncertain });
         });
       mine.sending = sendOnce()
         .catch((): Outcome => (left ? spec.unheard(draft) : refused(FAILED)))

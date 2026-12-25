@@ -142,13 +142,29 @@ export function testsFor(files, git) {
   const escapeStem = (stem) => stem.replace(/[.+$]/g, '\\$&');
   const pattern = (name) => `(from|import|mock|importActual)[( ]*['"]([^'"]*/)?${name}(\\.[cm]?[jt]sx?)?['"]`;
 
+  // A superset of TEST, including files directly in the package. Avoid scanning assets and production code.
+  const testPaths = (where) =>
+    process.env.GIT_LITERAL_PATHSPECS || !/^[\w./@-]+$/.test(where)
+      ? [where]
+      : [`:(glob)${where}/**/*.test.*`, `:(glob)${where}/**/*.spec.*`];
+
   // One working-tree scan per package. Only combine literal stems whose Git and JS regexes agree.
   function batch(where, stems) {
     if (stems.length < 2 || stems.length > 64 || !stems.every((s) => /^[\w.+$-]+$/.test(s))) return;
     const combined = pattern(`(${stems.map(escapeStem).join('|')})`);
     if (combined.length > 4096) return;
     try {
-      const output = git(['grep', '-zE', '--no-color', '--no-line-number', '--no-column', combined, '--', where]);
+      const output = git([
+        'grep',
+        '-zE',
+        '--threads=1',
+        '--no-color',
+        '--no-line-number',
+        '--no-column',
+        combined,
+        '--',
+        ...testPaths(where),
+      ]);
       if (output.length > 4 * 1024 * 1024 || output.includes('\ufffd')) return;
       const hits = new Map(stems.map((s) => [s, new Set()]));
       const matchers = stems.map((s) => [new RegExp(pattern(escapeStem(s))), hits.get(s)]);
@@ -167,7 +183,7 @@ export function testsFor(files, git) {
 
   function single(where, stem) {
     try {
-      return lines(git(['grep', '-lE', pattern(escapeStem(stem)), '--', where])).filter((t) => TEST.test(t));
+      return lines(git(['grep', '-lE', '--threads=1', pattern(escapeStem(stem)), '--', ...testPaths(where)])).filter((t) => TEST.test(t));
     } catch {
       return [];
     }

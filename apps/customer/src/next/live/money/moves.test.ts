@@ -160,6 +160,14 @@ describe('where money is that moves', () => {
     expect(line('0xmara', 'transfer_out')).toEqual({ amount: '-99', fee: '1', left: '-100' });
   });
 
+  // Catches: "You paid $146.00, Lena received $145.00" over a withdrawal of $145.00 with its $1.00 fee inside, of which $144.00 arrived.
+  it.each(['withdrawal', 'transfer_out'] as const)('counts the fee of a %s to somebody once', (kind) => {
+    for (const destination of ['0xmara', none.address]) {
+      const one: Departed = { departureId: 'x', kind, asset: 'USDC', amount: '144', accountFee: '1', destination, leftAt: iso(ago(5)) };
+      expect(first({ departed: [one] })).toMatchObject({ amount: '145', fee: '1', arrives: '144' });
+    }
+  });
+
   // Catches: a withdrawal told in Activity without the dollar the exchange took on top, beside a receipt that counts it.
   it('says in the list what its receipt says left', () => {
     const fee = { fee: { known: true, value: '1.05' }, networkFee: { known: true, value: '0.2' } } as const;

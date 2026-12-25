@@ -480,7 +480,7 @@ describe('another price or size for an order that waits', () => {
     await press(tab, open(BTC, 'long', '0.1', '47000'));
     const made = await reviewed(tab, { do: 'protect', market: BTC, stop: '49000', target: 'keep' });
     expect(made.words).toBe(
-      'Set the stop of your BTC long at 49,000, for all of it. After that the stops at 48,000 and 47,000 are cancelled.',
+      'Set the stop of your BTC long at a mark price of 49,000, for all of it. After that the stops at 48,000 and 47,000 are cancelled.',
     );
     expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', protected: true });
     expect(rests(x)).toEqual([['49000', '0.5']]);
@@ -576,6 +576,25 @@ describe('closing a part', () => {
     x.state.onTheWay = () => (x.state.slow = x.state.submits === 2 ? 2 : 0);
     expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', protected: true });
     expect(x.resting(BTC)).toMatchObject([{ remaining: '0.2', trigger: { price: '50001' } }]);
+  });
+
+  // Catches: cancelling a resting close after the wallet withdrew permission for its replacement.
+  it('keeps a reduce-only limit when the fee was revoked after reviewing its new price', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    await press(tab, open(BTC, 'long', '0.4', 'none'));
+    await press(tab, { do: 'close', market: BTC, share: '0.5', kind: 'limit', price: '53000' });
+    const orderId = x.resting(BTC)[0]!.venueClientOrderId!;
+    const made = await reviewed(tab, { do: 'change order', orderId, price: '54000' });
+    const sent = x.state.submits;
+    x.state.feeAgreed = '0';
+    expect(await running(tab.send(made))).toMatchObject({
+      result: 'refused',
+      code: 'next.fee_not_allowed',
+      words: expect.stringContaining('Nothing was sent.'),
+    });
+    expect(x.state.submits).toBe(sent);
+    expect(x.resting(BTC)).toMatchObject([{ venueClientOrderId: orderId, price: '53000', remaining: '0.2', reduceOnly: true }]);
   });
 
   it('takes half at a price: the order rests, only closes, and nothing else changes', async () => {

@@ -56,6 +56,53 @@ describe('what comes back by itself goes out together', () => {
     expect(asked.map((one) => one.split(' ').at(-1)).sort()).toEqual(['/api/notify/alerts', '/api/v1/venue/positions']);
   });
 
+  // A position read after an order must start again, even while the previous readers are still waiting.
+  it('shares one identical GET within a burst and keeps cancellation, the next read and another sign-in independent', async () => {
+    const schema = z.object({ size: z.string() });
+    const sent: string[] = [];
+    let token = 'TEST-A';
+    let finish!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    const api = createApiClient({
+      token: () => token,
+      fetch: async (url, init) => {
+        sent.push(`${new Headers(init?.headers).get('authorization')} ${String(url)}`);
+        if (sent.length === 1) return pending;
+        if (sent.length === 2) return json({ code: 'TEST.not_yours', message: 'No' }, 403);
+        return json({ size: '0.00000001' });
+      },
+    });
+    const read = (signal?: AbortSignal) => api.rest('/venue/positions', schema, signal ? { signal } : {});
+    const left = new AbortController();
+    const first = read(left.signal);
+    const second = read(new AbortController().signal);
+    const third = read(new AbortController().signal);
+    token = 'TEST-B';
+    const other = Promise.all([read(), read()]);
+    await vi.advanceTimersByTimeAsync(0);
+    left.abort();
+    expect(await first).toMatchObject({ ok: false, reason: 'aborted' });
+    expect(await other).toMatchObject([
+      { ok: false, reason: 'forbidden' },
+      { ok: false, reason: 'forbidden' },
+    ]);
+    token = 'TEST-A';
+    const after = read();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await after).toEqual({ ok: true, data: { size: '0.00000001' } });
+    finish(json({ size: '100000000000000000.12345678' }));
+    for (const result of await Promise.all([second, third])) {
+      expect(result).toEqual({ ok: true, data: { size: '100000000000000000.12345678' } });
+    }
+    expect(sent).toEqual([
+      'Bearer TEST-A /api/v1/venue/positions',
+      'Bearer TEST-B /api/v1/venue/positions',
+      'Bearer TEST-A /api/v1/venue/positions',
+    ]);
+  });
+
   // Catches: the reads of the person before, waiting for company, that leave with the next person's sign-in.
   it('two sign-ins never share a question', async () => {
     const { read, asked, as } = page();

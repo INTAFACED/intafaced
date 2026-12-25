@@ -2,6 +2,7 @@
  * The one line that runs through Home: to the left it goes back in time, to the right it moves every price. Its picture stands in Everything, and
  * the figures beside it follow. Each cell asks for its own figure, so that a moving line draws a few words again and never a page.
  */
+import { exactGain } from '../../base/made.ts';
 import { cmp, sub, toPixel, add } from '../../base/dec.ts';
 import { useContext, useLayoutEffect, useRef, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import type { Change, Holding, MarketId, Plug } from '../../plug.ts';
@@ -269,9 +270,10 @@ export class Times {
     const u = this.until(),
       c = known(this.plug.change(rangeOf(this.line.span), 'everything').read());
     if (!u || !c) return null;
-    const made = (x: Change): number => toPixel(add(x.trading, x.coins, x.funding, x.fees)),
-      put = (x: Change): number => Number(x.deposits) + Number(x.withdrawals);
-    return { made: made(c) - made(u), added: put(c) - put(u) };
+    return {
+      made: toPixel(sub(exactGain(c), exactGain(u))),
+      added: toPixel(sub(add(c.deposits, c.withdrawals), add(u.deposits, u.withdrawals))),
+    };
   }
   private once(key: string, make: () => number | null): number | null {
     const was = this.worth.get(key);

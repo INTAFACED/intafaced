@@ -14,21 +14,22 @@ interface Open {
  */
 const loss = (dangers: readonly Danger[] | null | undefined, market: MarketId): string | null => {
   const one = dangers?.find((x) => x.market === market && (x.kind === 'no stop' || x.kind === 'late stop') && x.cost !== null);
-  return one?.cost ? `about ${cash(one.cost)}${one.when ? ` ${one.when}` : ''}` : null;
+  // How far the price has to go for it is the whole condition: "at worst" beside it says nothing more.
+  return one?.cost ? `about ${cash(one.cost)}${one.when ? ` ${one.when.replace(/^at worst, /, '')}` : ''}` : null;
 };
 /** A coin somebody owns has nothing borrowed behind it: all of it can go. */
 export function withoutStop(dangers: readonly Danger[] | null | undefined, { market, value, coin }: Open): string {
   if (coin) return value ? `Without a stop you can lose all of it: ${cash(value)}.` : 'Without a stop you can lose all of it.';
   const lost = loss(dangers, market);
   return lost
-    ? `Without a stop you lose ${lost}.`
+    ? `Without a stop you can lose ${lost}.`
     : 'Without a stop only the exchange ends this trade, by force. What that can cost isn’t known right now.';
 }
 /** The same after the words "Without one". */
 export const withoutOne = (dangers: readonly Danger[] | null | undefined, { market, value, coin }: Open): string => {
   if (coin) return value ? `all of ${cash(value)} can go` : 'all of it can go';
   const lost = loss(dangers, market);
-  return lost ? `you lose ${lost}` : 'what it can cost isn’t known now';
+  return lost ? `you can lose ${lost}` : 'what it can cost isn’t known now';
 };
 
 /** The least a trade can bring: what stands behind it is all that can go. A cross trade has the whole account behind it. */

@@ -6,7 +6,7 @@ import { carried } from '../../base/carried.ts';
 import { coverAll, coverOf, openPart } from '../../base/cover.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import { dateWords } from '../columns/locale.ts';
-import { abs, add, cmp, div, isDec, mul, neg, round, sub, toPixel } from '../../base/dec.ts';
+import { abs, add, cmp, div, isDec, mul, neg, round, sub } from '../../base/dec.ts';
 import { countedIn } from '../../base/total.ts';
 import { forced, ifMoved } from '../../base/if-moved.ts';
 import { madeBy } from '../../base/made.ts';
@@ -22,7 +22,8 @@ import { hadWords } from '../columns/state.tsx';
 import { isLeft } from '../columns/left.ts';
 import { baseOf, known, leadsTo, needs, type Need, type Page } from '../columns/trail.ts';
 import { became, spanFrom, told as partsOf } from './since.ts';
-import { countedOf, ifAll, readNow } from '../sheet/rows.ts';
+import { splitCents } from '../first/parts.ts';
+import { countedOf, projectAll, readNow } from '../sheet/rows.ts';
 import { onTheWay, ownAt } from './sums.tsx';
 import { formsOf, namedIn, type Deed } from './stage-ask.ts';
 
@@ -672,7 +673,7 @@ function days(plug: Plug, t: string): Asked | null {
     const name =
       by === 'day' ? dayName(f.at) : by === 'week' ? `The week from ${day(f.at)}` : dateWords(f.at, { month: 'long', year: 'numeric' });
     return say(
-      `${name} was your ${bad ? 'worst' : 'best'} ${by}${s ? ` ${s.words}` : ''}, ${usd(f.booked)}`,
+      `${name} was your ${bad ? 'worst' : 'best'} ${by}${s ? ` ${s.words}` : ''}, ${usd(f.cents)}`,
       linesOf([f]),
       ACTIVITY,
       BOOKED,
@@ -688,7 +689,7 @@ function days(plug: Plug, t: string): Asked | null {
     return null;
   const of = all.filter((d) => d.at >= s.from && d.at < s.to);
   if (!of.length) return say(`Nothing was booked ${s.words}`, [], ACTIVITY, BOOKED);
-  const v = tot(of.map((d) => d.booked)),
+  const v = tot(of.map((d) => d.cents)),
     n = of.length;
   return {
     ...say(
@@ -701,7 +702,7 @@ function days(plug: Plug, t: string): Asked | null {
       ? {
           days: of.map((d) => ({
             words: n > 8 ? String(new Date(d.at).getDate()) : dateWords(d.at, { weekday: 'short' }),
-            amount: Number(d.booked) ? d.booked : null,
+            amount: Number(d.booked) ? d.cents : null,
           })),
         }
       : {}),
@@ -954,7 +955,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       : rest
         ? [`Cover all of ${baseOf(plug, rest.market)}`, { k: 'sure', draft: rest.draft! }]
         : ['What comes next', { k: 'next' }],
-    `Counted from the price of now${held.length && held.every((p) => atStops.has(p.market)) ? ', with the fee of leaving' : ''}. In a fast market a stop can fill a little worse.`,
+    `Estimated from now${held.length && held.every((p) => atStops.has(p.market)) ? ', including the exit fee' : ''}. In a fast market a stop can fill worse.`,
   );
 }
 /** How far each trade is from being closed by force. When it happens nobody knows. */
@@ -1154,24 +1155,25 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   const CANT = 'Try again in a moment. Nothing happens to your money by asking.';
   if (every) {
     const counted = countedOf(plug);
-    if (counted !== 'all')
+    const x = counted === 'all' ? projectAll(plug, readNow(plug), move) : null;
+    if (!x || x.trades === null || x.change === null)
       return say(
         counted === 'reading' ? 'Reading your account…' : 'What that does to your trades can’t be counted right now',
         [],
         ['Open everything', { k: 'worth' }],
         CANT,
       );
-    const x = ifAll(plug, readNow(plug), toPixel(move)),
+    const parts = splitCents(x.trades, x.coins),
       of = (e: string): string =>
         x.ends
           .filter((q) => q.ends === e)
           .map((q) => baseOf(plug, q.market))
           .join(', ');
     return say(
-      `If everything ${way}, you ${x.change < 0 ? 'lose' : 'make'} ${usd(Math.abs(x.change), false)}`,
+      `If everything ${way}, you ${cmp(parts.change, '0') < 0 ? 'lose' : 'make'} ${usd(abs(parts.change), false)}`,
       [
-        gain('Your coins', x.change - x.trades),
-        ...(known(plug.positions.read())?.length ? [gain('Your trades', x.trades)] : []),
+        gain('Your coins', parts.coins),
+        ...(known(plug.positions.read())?.length ? [gain('Your trades', parts.trades)] : []),
         ...(['stop', 'target'] as const).flatMap((e) =>
           of(e) || ownAt(x.own, e).length
             ? [says(e === 'stop' ? 'End at their stop' : 'Reach their target', [of(e), ...ownAt(x.own, e)].filter(Boolean).join(', '))]

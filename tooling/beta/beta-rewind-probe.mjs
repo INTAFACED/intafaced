@@ -47,6 +47,8 @@ export const REWIND_PROBE_SCRIPT = `(() => {
   const SENSITIVE_AUTOCOMPLETE_RE = /(?:password|one-time-code|email|cc-)/i;
   const SENSITIVE_NAME_RE = /(?:password|passwd|pwd|code|otp|pin|email|token|secret|mnemonic|seed|phrase|dob|birth|legal|phone|identifier)/i;
   const SAFE_NUMERIC_INPUT_RE = /^[0-9.,%+-]{0,24}$/;
+  const TRADE_FIELD_RE = /^(?:order[-_])?(?:size|price|quantity|amount|limit|stop|leverage|percent)$/i;
+  const STATIC_LABELS = new Set(['Buy', 'Sell', 'Close', 'Close position', 'Half', 'Confirm', 'Cancel', 'Back', 'Review']);
   const WS_IN_ALLOW = new Set([
     'market',
     'markets',
@@ -284,13 +286,21 @@ export const REWIND_PROBE_SCRIPT = `(() => {
     return Object.assign({}, init || {}, { headers });
   };
 
+  const failureName = (err) => {
+    try {
+      const name = err && err.name;
+      if (['AbortError', 'TimeoutError', 'NetworkError', 'TypeError', 'RangeError', 'SyntaxError'].includes(name)) return name;
+    } catch {}
+    return 'Error';
+  };
+
   const wrapResponse = (res, meta) => {
     if (!res || typeof res !== 'object') return res;
     let bodyDone = false;
-    const markBody = () => {
+    const markBody = (error) => {
       if (bodyDone || !active) return;
       bodyDone = true;
-      push({ kind: 'http.body', rid: meta.rid, status: meta.status, ok: meta.ok });
+      push({ kind: 'http.body', rid: meta.rid, status: meta.status, ok: !error && meta.ok, ...(error ? { error, errorMessage: '' } : {}) });
     };
     for (const method of ['text', 'json', 'arrayBuffer', 'blob']) {
       const orig = typeof res[method] === 'function' ? res[method] : null;
@@ -301,7 +311,7 @@ export const REWIND_PROBE_SCRIPT = `(() => {
           writable: true,
           value: function wrappedRead() {
             const p = orig.apply(this, arguments);
-            if (p && typeof p.then === 'function') p.then(markBody, () => {});
+            if (p && typeof p.then === 'function') p.then(() => markBody(), (err) => markBody(failureName(err)));
             return p;
           },
         });
@@ -369,18 +379,21 @@ export const REWIND_PROBE_SCRIPT = `(() => {
             const status = typeof res.status === 'number' ? res.status : 0;
             const ok = Boolean(res.ok);
             let contentType = '';
+            let headers;
             try {
               contentType = String(res.headers && res.headers.get ? res.headers.get('content-type') || '' : '')
                 .split(';')[0]
                 .trim()
                 .slice(0, 80);
+              const delay = res.headers.get('retry-after');
+              if (typeof delay === 'string' && /^[0-9]{1,5}$/.test(delay)) headers = { 'retry-after': delay };
             } catch {}
-            push({ kind: 'http.headers', rid, status, ok, contentType });
+            push({ kind: 'http.headers', rid, status, ok, contentType, headers });
             wrapResponse(res, { rid, status, ok });
           },
           (err) => {
             if (!active) return;
-            push({ kind: 'http.error', rid, error: String((err && err.name) || 'Error').slice(0, 80) });
+            push({ kind: 'http.error', rid, error: failureName(err) });
           },
         );
       }
@@ -572,27 +585,23 @@ export const REWIND_PROBE_SCRIPT = `(() => {
     const tag = typeof el.tagName === 'string' ? el.tagName.toLowerCase() : '';
     const out = {};
     if (tag) out.tag = tag;
+    if (sensitive) return out;
+    const safeId = (s) => typeof s === 'string' && /^[a-zA-Z][a-zA-Z0-9_-]{0,47}$/.test(s) && scrubInline(s) === s;
     const testId = attrOf(el, 'data-testid');
-    if (testId) out.testId = String(testId).slice(0, 64);
+    if (safeId(testId)) out.testId = testId;
     const role = attrOf(el, 'role');
-    if (role) out.role = String(role).slice(0, 32);
+    if (safeId(role)) out.role = role;
     const name = el.name || attrOf(el, 'name');
-    if (name) out.name = String(name).slice(0, 40);
+    if (TRADE_FIELD_RE.test(name)) out.name = name;
     const aria = attrOf(el, 'aria-label');
-    if (aria && !sensitive) {
-      const cleanAria = aria.includes('@') || aria.length > 40 ? scrubInline(aria, 40) : aria;
-      if (cleanAria) out.ariaLabel = cleanAria;
-    }
+    if (STATIC_LABELS.has(aria)) out.ariaLabel = aria;
     const cssPath = cssPathOf(el);
     if (cssPath) out.cssPath = cssPath;
 
     const btn = closestSafe(el, 'button, a, [role="button"], [role="tab"]');
-    if (btn && !sensitive && !isSensitiveElement(btn) && tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+    if (btn && !isSensitiveElement(btn) && tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
       const rawText = String(btn.textContent || '').replace(/\\s+/g, ' ').trim();
-      if (rawText && !rawText.includes('@') && !LONG_CODE_RE.test(rawText)) {
-        out.label = rawText.slice(0, 32);
-      }
-      LONG_CODE_RE.lastIndex = 0;
+      if (STATIC_LABELS.has(rawText)) out.label = rawText;
     }
     if (pt && typeof pt.clientX === 'number' && typeof pt.clientY === 'number') {
       out.x = Math.round(pt.clientX);
@@ -645,11 +654,30 @@ export const REWIND_PROBE_SCRIPT = `(() => {
           downMs: nowPerf(),
           x: typeof e.clientX === 'number' ? e.clientX : 0,
           y: typeof e.clientY === 'number' ? e.clientY : 0,
+          peakDx: 0,
+          peakDy: 0,
+          peakSquared: 0,
           target: describeTarget(e.target, e),
         });
       },
       passiveCapture,
     );
+
+    // A hold can leave the button and return before release. Keep just the farthest point.
+    const trackMove = (rec, dx, dy) => {
+      const squared = dx * dx + dy * dy;
+      if (squared > rec.peakSquared) {
+        rec.peakSquared = squared;
+        rec.peakDx = dx;
+        rec.peakDy = dy;
+        rec.peakAtMs = nowPerf();
+      }
+    };
+    window.addEventListener('pointermove', (e) => {
+      if (!active || !pointers.size) return;
+      const rec = pointers.get(e.pointerId);
+      if (rec) trackMove(rec, e.clientX - rec.x, e.clientY - rec.y);
+    }, passiveCapture);
 
     const endPointer = (e, cancelled) => {
       if (!active) return;
@@ -668,11 +696,16 @@ export const REWIND_PROBE_SCRIPT = `(() => {
       const durationMs = Math.max(0, upMs - rec.downMs);
       const dx = (typeof e.clientX === 'number' ? e.clientX : rec.x) - rec.x;
       const dy = (typeof e.clientY === 'number' ? e.clientY : rec.y) - rec.y;
-      const movedPx = Math.round(Math.hypot(dx, dy));
+      trackMove(rec, dx, dy);
+      const movedPx = Math.round(Math.sqrt(rec.peakSquared));
       if (!cancelled && durationMs < HOLD_THRESHOLD_MS) {
         push({ kind: 'ui.press', target, durationMs, movedPx });
       } else {
-        push({ kind: 'ui.hold', target, downMs: rec.downMs, upMs, durationMs, cancelled, movedPx });
+        push({
+          kind: 'ui.hold', target, downMs: rec.downMs, upMs, durationMs, cancelled, movedPx,
+          peakDx: rec.peakDx, peakDy: rec.peakDy, peakAtMs: Math.min(rec.peakAtMs ?? upMs, upMs),
+          endDx: dx, endDy: dy,
+        });
       }
       scheduleDelayedBelief();
     };
@@ -716,9 +749,12 @@ export const REWIND_PROBE_SCRIPT = `(() => {
       if (!active) return;
       const el = e.target;
       if (!el || typeof el !== 'object') return;
-      const val = typeof el.value === 'string' ? el.value : '';
       const target = describeTarget(el, null);
-      if (!isSensitiveElement(el) && SAFE_NUMERIC_INPUT_RE.test(val)) {
+      const decimal = attrOf(el, 'inputmode') === 'decimal';
+      const trade = decimal || TRADE_FIELD_RE.test(target.name) || TRADE_FIELD_RE.test(target.testId);
+      const val = typeof el.value === 'string' ? el.value : '';
+      if (trade && !isSensitiveElement(el) && SAFE_NUMERIC_INPUT_RE.test(val) && !/^[0-9]{6,8}$/.test(val)) {
+        if (decimal) target.inputMode = 'decimal';
         push({ kind: 'ui.input', target, allowlistedTradeField: true, value: val });
       } else {
         push({ kind: 'ui.input', target, redacted: true, length: val.length });
@@ -865,7 +901,7 @@ export const REWIND_PROBE_SCRIPT = `(() => {
       () => {
         if (!active) return;
         const hidden = Boolean(document.hidden);
-        push({ kind: 'ui.vis', hidden });
+        push({ kind: 'ui.visibility', state: hidden ? 'hidden' : 'visible' });
         if (hidden) flushBeacon();
       },
       { passive: true },

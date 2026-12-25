@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { bareOf } from '../../base/cover.ts';
 import { add, cmp, isZero, sub, mul } from '../../base/dec.ts';
-import type { Dec, Guard, Order, Position } from '../../plug';
+import type { Dec, Guard, Order, Position, Preview } from '../../plug';
 
 /** The exchange closes this position before its stop is reached: such a stop protects nothing. Unread or ruled out liquidation says nothing. */
 export const tooLate = (p: Position, stop: string | null | undefined) =>
@@ -107,6 +107,12 @@ export function lessAtStop(p: Position, next: string, result: string | null) {
   if (cmp(next, current.trigger) * (p.side === 'long' ? 1 : -1) >= 0) return null;
   const previous = p.stop.result;
   return { less: result != null && previous != null && cmp(previous, result) > 0 ? sub(previous, result) : null };
+}
+
+/** The same against the stop that was read together with the review, where the page's own look at it is of a moment ago. */
+export function lessThanStood({ side }: Position, stood: Preview['stood'], next: string, result: string | null) {
+  if (!stood || cmp(next, stood.stop) * (side === 'long' ? 1 : -1) >= 0) return null;
+  return { less: result != null && stood.makes != null && cmp(stood.makes, result) > 0 ? sub(stood.makes, result) : null };
 }
 
 /** A half that would round up to the whole position needs a separate press. Closing all of it takes its stop and target along: that is no surprise. */
