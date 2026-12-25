@@ -1406,7 +1406,7 @@
     height: 600px;
   }
   /* An address, and its last four typed again. */
-  &:has(.m-address) {
+  &:has(.m-form .m-address) {
     height: 740px;
   }
 }

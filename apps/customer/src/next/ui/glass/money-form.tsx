@@ -912,19 +912,6 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
           ) : null}
         </div>
       ) : null}
-      {r?.steps.length ? (
-        <>
-          <h4>What happens then</h4>
-          <ol className="m-steps">
-            {r.steps.map((x, i) => (
-              <li key={i}>
-                <i />
-                {plain(x)}
-              </li>
-            ))}
-          </ol>
-        </>
-      ) : null}
       {must.asks ? (
         <label className="m-line four">
           <span>{must.asks}</span>
@@ -951,6 +938,19 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
         </label>
       ))}
       {r && state === 'read' && must.missing ? <p className="m-note">{must.missing}</p> : null}
+      {r?.steps.length ? (
+        <>
+          <h4>What happens then</h4>
+          <ol className="m-steps">
+            {r.steps.map((x, i) => (
+              <li key={i}>
+                <i />
+                {plain(x)}
+              </li>
+            ))}
+          </ol>
+        </>
+      ) : null}
       {/* It stands there from the first picture on, and everything else comes in above it. */}
       <div className="r-foot">
         {step && !r && !look.retired ? (
