@@ -40,9 +40,11 @@ export function useVoice(opts: {
     return () => v.abort();
   }, []);
 
-  // Closing the command box must always turn off the microphone immediately.
+  // Closing the command box must always turn off the microphone immediately without cancelling the initial closed-state probe.
+  const wasOpen = useRef(opts.open);
   useEffect(() => {
-    if (!opts.open) voiceRef.current?.abort();
+    if (wasOpen.current && !opts.open) voiceRef.current?.abort();
+    wasOpen.current = opts.open;
   }, [opts.open]);
 
   const toggle = useCallback(() => {

@@ -468,7 +468,13 @@ const EARN =
   /\b(make|made|making|earn\w*|gain\w*|profits?|los[et]\w*|losing|pnl|p&l|up|down|doing|result|return|perform\w*|cost me|went|go|winn?\w*)\b/;
 /** "How much did I make on btc", "what did I lose on eth last week". */
 function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
-  if (!a || !/\b(i|my|me)\b/.test(t) || !EARN.test(t)) return null;
+  if (
+    !a ||
+    !/\b(i|my|me)\b/.test(t) ||
+    !EARN.test(t) ||
+    (!/^(?:how|what|why|did|have|am|was|where|when)\b/.test(t) && /\b(?:buy|sell|close|long|short)\b/.test(t))
+  )
+    return null;
   const no = noCoins(plug) ?? noTrades(plug);
   if (no) return no;
   const x = mineOf(plug, a),
@@ -1279,7 +1285,9 @@ const FALLS = '(?:falls?|fell|drops?|dropped|sinks?|crash(?:es|ed)?|goes down|go
 function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (
     !/\b(if|when|suppose|happens? (to|when))\b/.test(t) ||
-    /\b(tell|alert|notify|ring) me\b|^(if|when|once)\b.*\b(buy|sell|close|long|short)\b/.test(t)
+    /\b(tell|alert|notify|ring) me\b|^(if|when|once)\b.*\b(buy|sell|close|long|short)\b|^(?!what\b|how\b|if\b|when\b|suppose\b).*\b(buy|sell|close|long|short)\b.*\b(if|when)\b/.test(
+      t,
+    )
   )
     return null;
   const every = !a && /\b(everything|all|market|markets|crypto|prices?|coins?)\b/.test(t);
@@ -1528,7 +1536,14 @@ function whyOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   );
 }
 function versus(plug: Plug, t: string, all: readonly Asset[]): Asked | null {
-  if (all.length !== 2 || !/\b(vs|versus|or|and|against|compare\w*|than)\b/.test(t) || /\b(i|my)\b/.test(t)) return null;
+  if (
+    all.length !== 2 ||
+    !/\b(vs|versus|or|and|against|compare\w*|than)\b/.test(t) ||
+    /\b(i|my)\b/.test(t) ||
+    (!/^(?:which|what|who|how|compare|is|was|did|has)\b/.test(t) &&
+      /\b(?:buy|sell|close|long|short|stop|sl|target|tp|flip|cancel|reduce|trim)\b/.test(t))
+  )
+    return null;
   const [a, b] = all as [Asset, Asset],
     fa = rowOf(plug, a),
     fb = rowOf(plug, b),

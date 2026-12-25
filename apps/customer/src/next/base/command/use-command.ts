@@ -135,7 +135,15 @@ export function useCommand(plug: Plug, host: Host) {
         const el = e.target,
           field = el === input.current ? input.current : null;
         // The field may be a letter ahead of what was drawn. Enter belongs to the letters.
-        if (field && command.read().step === 'list' && !command.read().menu && !e.nativeEvent.isComposing) command.type(field.value);
+        // Only sync when the DOM value actually differs so unchanged spoken lines keep their competing alternatives.
+        if (
+          field &&
+          command.read().step === 'list' &&
+          !command.read().menu &&
+          !e.nativeEvent.isComposing &&
+          field.value !== command.read().text
+        )
+          command.type(field.value);
         // A marked text is copied as text.
         if (
           (e.metaKey || e.ctrlKey) &&
@@ -143,6 +151,17 @@ export function useCommand(plug: Plug, host: Host) {
           (String(getSelection() ?? '') || (el instanceof HTMLInputElement && el.selectionStart !== el.selectionEnd))
         )
           return;
+        // A focused button handles Enter and Space natively instead of running the highlighted list row.
+        if (el instanceof HTMLButtonElement && (e.key === 'Enter' || e.key === ' ')) {
+          e.stopPropagation();
+          return;
+        }
+        // Tab from a focused button wraps cleanly inside the dialog instead of triggering field completion.
+        if (!field && e.key === 'Tab' && panel.current) {
+          wrap(e, panel.current);
+          e.stopPropagation();
+          return;
+        }
         // A button that has the focus is pressed with the space bar.
         if (
           command.key(

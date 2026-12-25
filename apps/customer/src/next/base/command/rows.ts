@@ -703,8 +703,57 @@ export function find(s: Seen, raw: string): readonly Group[] {
       tier: -2,
       weight: 0,
     });
-  const typedNow = typedRow(s, names, expand(s, text)),
-    line = typedNow ? null : lineRow(s, text, names);
+  const alts = s.alternatives?.() ?? [];
+  const typedDirect = typedRow(s, names, expand(s, text));
+  const uniqueAlts = alts.length > 1 ? [...new Set([text.trim(), ...alts.map((a) => reads(s, a).trim())].filter(Boolean))] : [];
+  // Competing ASR transcripts for payments/transfers/alerts (e.g. "send 50 to Alex" vs "send 15 to Alex") must never silently pick the first reading.
+  let typedConflict: { row: Row; choices: readonly { line: string; note: string }[] } | null = null;
+  if (uniqueAlts.length > 1) {
+    const evaluated = uniqueAlts.map((alt) => {
+      const tRow = alt === text.trim() ? typedDirect : typedRow(s, names, expand(s, alt));
+      return { alt, tRow };
+    });
+    const anyTyped = evaluated.some((e) => e.tRow !== null);
+    if (anyTyped) {
+      const first = evaluated.find((e) => e.tRow !== null)!.tRow!;
+      const allAgree = evaluated.every((e) => e.tRow && !e.tRow.off && !first.off && e.tRow.means === first.means);
+      if (!allAgree) {
+        typedConflict = {
+          row: row(
+            s,
+            'spoken:conflict',
+            text.trim(),
+            '',
+            { is: 'step' },
+            `spoken:conflict|${uniqueAlts.join('|')}`,
+            'Which one did you mean?',
+          ),
+          choices: evaluated.map(({ alt, tRow }) => ({ line: alt, note: tRow && !tRow.off ? tRow.title : named(alt, names) })),
+        };
+      }
+    }
+  }
+  // If `typedRow` refused the sentence (e.g. conditional-rule parser misreading a spoken stop clause
+  // like "get me out if it drops three percent"), let `lineRow` (`plug.say`) try: when `plug.say`
+  // produces a valid trade draft or spoken disambiguation choices, prefer it over the failed rule.
+  const fallbackLine = !typedConflict && typedDirect?.off ? lineRow(s, text, names) : null;
+  const lineWins = Boolean(
+    fallbackLine &&
+    fallbackLine.thing.is === 'line' &&
+    ((!fallbackLine.off && fallbackLine.thing.said.draft) || (s.spoken?.() && fallbackLine.thing.said.next.length > 0)),
+  );
+  const typedNow = typedConflict || lineWins ? null : typedDirect,
+    line = typedConflict ? null : lineWins ? fallbackLine : typedNow ? null : lineRow(s, text, names);
+  if (typedConflict) {
+    hits.push({ part: 'line', row: typedConflict.row, tier: -2, weight: 0 });
+    for (const choice of typedConflict.choices)
+      hits.push({
+        part: 'more',
+        row: row(s, `more:${choice.line}`, choice.line, choice.note, { is: 'more', line: choice.line }),
+        tier: -2,
+        weight: 0,
+      });
+  }
   if (typedNow) hits.push({ part: 'answer', row: typedNow, tier: -2, weight: 0 });
   for (const next of typedNow?.next ?? [])
     if (next.trim().toLowerCase() !== typed)

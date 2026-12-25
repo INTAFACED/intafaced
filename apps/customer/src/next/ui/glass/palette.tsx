@@ -280,13 +280,15 @@ function found(
     q = text.trim().toLowerCase(),
     /** These words mean what was done last, and never a coin that sounds like them. */ last = /^(undo|again|repeat)$/.test(q);
   // A question gets its answer from his own account, before anything that only shares a word with it.
-  const clear = groups.some((g) => understood(g.rows)),
-    spokenLine = groups
-      .flatMap((g) => g.rows)
-      .some(
+  const allRows = groups.flatMap((g) => g.rows),
+    clear = groups.some((g) => understood(g.rows)),
+    tradeChoice = allRows.some((r) => (r.thing.is === 'line' && r.off && r.thing.said.next.length > 0) || r.id === 'spoken:conflict'),
+    spokenLine =
+      tradeChoice ||
+      allRows.some(
         (r) => r.thing.is === 'line' && r.off && (cmd.c.isSpoken() || (r.thing.said.parts.length === 0 && r.thing.said.next.length > 0)),
       ),
-    told = asked(plug, text, clear),
+    told = tradeChoice || (clear && cmd.c.isSpoken()) ? null : asked(plug, text, clear),
     forms = told || clear || spokenLine ? [] : formsOf(plug, text),
     opens = new Set(forms.map((f) => JSON.stringify(f.page))),
     /** What the line itself found wrong with a number that was said. */ why =
@@ -364,6 +366,7 @@ function found(
   for (const g of groups)
     for (const r of g.rows) {
       if (endsHere(r) || (last && !/^step:(undo|again|none)$/.test(r.id))) continue;
+      if (told && r.thing.is === 'line' && r.off && !r.thing.said.next.length) continue;
       if (forms.length && (r.off || r.thing.is === 'more' || g.title === 'Do' || /^(step|act|topic):/.test(r.id))) continue;
       const t = r.thing,
         base = { key: r.id, group: g.title, off: r.gone ? 'It isn’t there any more' : r.off, row: r };
@@ -586,7 +589,11 @@ export function Palette({
     voice.state.status === 'listening'
       ? `Listening on-device (${voice.state.lang === 'de-DE' ? 'DE' : 'EN'}) · nothing sends alone`
       : voice.state.notice;
-  const hintText = voiceHint ?? s.hint;
+  const hintText = s.hint ?? voiceHint;
+  const clearVoiceNotice = voice.clearNotice;
+  useEffect(() => {
+    if (s.refused) clearVoiceNotice();
+  }, [s.refused, clearVoiceNotice]);
   useFirstLine(plug, (text) => {
     if (!cmd.c.read().open) cmd.c.open();
     cmd.c.type(text);
@@ -681,6 +688,7 @@ export function Palette({
     go(p);
   };
   const take = (e: Entry | undefined): void => {
+    voice.abort();
     if (move !== null) {
       stays.current = home;
       shut();
@@ -737,6 +745,16 @@ export function Palette({
       if (e.key === '/') e.preventDefault();
       return;
     }
+    if (e.key === 'Escape' && cmd.c.read().open && !mine && line.current?.contains(el)) {
+      e.preventDefault();
+      e.stopPropagation();
+      voice.abort();
+      if (cmd.c.read().text) {
+        cmd.c.type('');
+        field.current?.focus();
+      } else shut();
+      return;
+    }
     if (!mine) return;
     const st = cmd.c.read();
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -746,16 +764,14 @@ export function Palette({
     } else if (e.key === 'Tab' && !e.shiftKey && document.querySelector('.palette .a-read button')) {
       // the sentences of an answer are pressed too, so Tab goes on to them
       return;
-    } else if (e.key === 'Tab' && !entries.length) {
-      // Nothing to choose from: Tab goes on to what stands there, and out of the line.
-      return;
-    } else if (e.key === 'Tab' && st.open) {
+    } else if (e.key === 'Tab' && st.open && st.ghost && !e.shiftKey) {
       e.preventDefault();
-      if (st.ghost && !e.shiftKey) cmd.c.take();
-      else choose((at + (e.shiftKey ? entries.length - 1 : 1)) % Math.max(1, entries.length));
+      voice.abort();
+      cmd.c.take();
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
+      voice.abort();
       if (st.text) cmd.c.type('');
       else shut();
     } else if (e.key === 'Enter') {
@@ -810,6 +826,10 @@ export function Palette({
                     if (cmd.c.read().text) cmd.c.type('');
                   }
                 }}
+                onPaste={() => {
+                  voice.abort();
+                  voice.clearNotice();
+                }}
                 onChange={(e) => {
                   voice.abort();
                   voice.clearNotice();
@@ -859,13 +879,7 @@ export function Palette({
               <button
                 type="button"
                 className={`voice-btn${voice.state.status === 'listening' ? ' listening' : ''}`}
-                aria-label={
-                  voice.state.status === 'listening'
-                    ? 'Stop listening'
-                    : voice.state.status === 'downloading'
-                      ? 'Cancel speech model download'
-                      : 'Speak a trade (on-device)'
-                }
+                aria-label="Speak a trade (on-device)"
                 aria-pressed={voice.state.status === 'listening'}
                 aria-busy={voice.state.status === 'downloading' || undefined}
                 title={voice.state.status === 'listening' ? 'Stop listening' : 'Speak a trade (on-device)'}
@@ -1006,11 +1020,9 @@ export function Palette({
                 </aside>
               </>
             )}
-            {hintText ? (
-              <p className="hint" role="status">
-                {hintText}
-              </p>
-            ) : null}
+            <p className="hint" role="status" aria-live="polite" hidden={!hintText}>
+              {hintText ?? ''}
+            </p>
           </div>
         ) : null}
       </div>

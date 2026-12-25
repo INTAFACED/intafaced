@@ -4,6 +4,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { Account, Live, Market, Plug, Position, Preview, Quote, Trade } from '../../plug.ts';
+import type { MoneyPreview, Place as MoneyPlace, Somebody } from '../../plug/money.ts';
 import { createSay } from '../../live/say/index.ts';
 import { Command } from './command.ts';
 import { soundsLikeATrade } from './lines.ts';
@@ -90,7 +91,7 @@ function makeFakeRecognition(opts: {
     continuous = false;
     interimResults = false;
     maxAlternatives = 1;
-    private _local: boolean | undefined = undefined;
+    private _local = false;
     phrases: unknown = undefined;
     onstart: (() => void) | null = null;
     onend: (() => void) | null = null;
@@ -107,7 +108,7 @@ function makeFakeRecognition(opts: {
       return this._local;
     }
     set processLocally(v: boolean | undefined) {
-      if (!opts.ignoreProcessLocally) this._local = v;
+      if (!opts.ignoreProcessLocally && typeof v === 'boolean') this._local = v;
     }
     start() {
       this.started += 1;
@@ -146,7 +147,43 @@ describe('LocalVoice (100% on-device)', () => {
     expect(cloudOnly.read().notice).toBe(UNAVAILABLE_NOTICE);
   });
 
-  it('aborts before start() if the browser ignores processLocally = true', async () => {
+  it('aborts before start() if the browser lacks processLocally or ignores processLocally = true', async () => {
+    // 1. Engine that exposes available() but has NO processLocally property at all (assigning would only create a JS expando).
+    const missingInstances: { started: number }[] = [];
+    class MissingLocalRec {
+      static available = async (): Promise<LocalAvailability> => 'available';
+      lang = '';
+      continuous = false;
+      interimResults = false;
+      maxAlternatives = 1;
+      onstart: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      onresult: ((e: SpeechResultEventLike) => void) | null = null;
+      onerror: ((e: { error: string }) => void) | null = null;
+      started = 0;
+      constructor() {
+        missingInstances.push(this);
+      }
+      start() {
+        this.started += 1;
+        this.onstart?.();
+      }
+      stop() {
+        this.onend?.();
+      }
+      abort() {}
+    }
+    const missing = new LocalVoice(
+      { onHear: () => undefined, onChange: () => undefined },
+      { env: { Recognition: MissingLocalRec as SpeechRecognitionCtor } },
+    );
+    expect(await missing.start(MARKETS)).toBe(false);
+    expect(missingInstances).toHaveLength(1);
+    expect(missingInstances[0]!.started).toBe(0);
+    expect(missing.read().status).toBe('unavailable');
+    expect(missing.read().notice).toBe(UNAVAILABLE_NOTICE);
+
+    // 2. Engine whose processLocally setter ignores `true`.
     const { Ctor, instances } = makeFakeRecognition({ avail: 'available', ignoreProcessLocally: true });
     const v = new LocalVoice({ onHear: () => undefined, onChange: () => undefined }, { env: { Recognition: Ctor } });
     expect(await v.start(MARKETS)).toBe(false);
@@ -154,6 +191,32 @@ describe('LocalVoice (100% on-device)', () => {
     expect(instances[0]!.started).toBe(0);
     expect(v.read().status).toBe('unavailable');
     expect(v.read().notice).toBe(UNAVAILABLE_NOTICE);
+  });
+
+  it('retries once without contextual phrases when the browser reports phrases-not-supported', async () => {
+    class FakePhrase {
+      phrase: string;
+      constructor(phrase: string) {
+        this.phrase = phrase;
+      }
+    }
+    const { Ctor, instances } = makeFakeRecognition({ avail: 'available' });
+    const v = new LocalVoice(
+      { onHear: () => undefined, onChange: () => undefined },
+      { lang: 'en-US', env: { Recognition: Ctor, Phrase: FakePhrase } },
+    );
+    expect(await v.start(MARKETS)).toBe(true);
+    expect(instances).toHaveLength(1);
+    expect(Array.isArray(instances[0]!.phrases)).toBe(true);
+
+    // Browser rejects contextual biasing -> retries automatically without phrases!
+    instances[0]!.onerror?.({ error: 'phrases-not-supported' });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(instances).toHaveLength(2);
+    expect(instances[1]!.phrases).toBeUndefined();
+    expect(instances[1]!.processLocally).toBe(true);
+    expect(v.read().status).toBe('listening');
   });
 
   it('pins processLocally = true, maxAlternatives = 3, contextual biasing, and emits N-best transcripts', async () => {
@@ -337,11 +400,12 @@ describe('⌘K spoken-trade wiring', () => {
     }),
   ];
 
-  function makeBox(empty = false) {
+  function makeBox(empty = false, opts: { now?: () => number; marketsLive?: Live<readonly Market[]>; money?: Plug['money'] } = {}) {
+    const marketsFeed = opts.marketsLive ?? live(MARKETS);
     const posLive = live(empty ? [] : positions);
     const tradesLive = live(trades);
     const say = createSay({
-      markets: live(MARKETS),
+      markets: marketsFeed,
       quotes: live(quotes),
       account: live({ equity: '29212.63', free: '22051.96' }),
       positions: posLive,
@@ -355,7 +419,7 @@ describe('⌘K spoken-trade wiring', () => {
     const review = vi.fn();
     const plug = partial<Plug>({
       mode: 'test',
-      markets: live(MARKETS),
+      markets: marketsFeed,
       positions: posLive,
       holdings: live([]),
       orders: live([]),
@@ -368,18 +432,22 @@ describe('⌘K spoken-trade wiring', () => {
       quote: (id) => live(partial<Quote>(quotes[id] ?? { mark: '1' })),
       book: () => live({ bids: [], asks: [] }),
       preview: () => partial<Preview>({ price: '45048', problems: [] }),
+      ...(opts.money ? { money: opts.money } : {}),
       say,
     });
-    const box = new Command(plug, { here: () => 'BTC-PERP', open: () => undefined, review });
+    const box = new Command(plug, { here: () => 'BTC-PERP', open: () => undefined, review }, opts.now ? { now: opts.now } : {});
     box.open();
     return { box, review };
   }
 
-  it('recognizes rambling, German, portfolio, and history trade utterances in soundsLikeATrade', () => {
+  it('recognizes rambling, German, portfolio, history, and decimal-leading trade utterances without breaking repeat last', () => {
     expect(soundsLikeATrade('Uh, buy me like five hundred bucks of bitcoin stop three percent')).toBe(true);
     expect(soundsLikeATrade('leave ethereum alone and close the rest')).toBe(true);
     expect(soundsLikeATrade('same as yesterday but smaller')).toBe(true);
+    expect(soundsLikeATrade('repeat my last trade')).toBe(true);
     expect(soundsLikeATrade('geh mal long Bitcoin für 500 Dollar mit 3% Stopp')).toBe(true);
+    expect(soundsLikeATrade('0.01 btc reduce')).toBe(true);
+    expect(soundsLikeATrade('repeat last')).toBe(false);
     expect(soundsLikeATrade('watchlist')).toBe(false);
     expect(soundsLikeATrade('settings')).toBe(false);
   });
@@ -441,5 +509,129 @@ describe('⌘K spoken-trade wiring', () => {
       stop: '43698',
       target: 'none',
     });
+
+    // Spoken trade with "if it drops three percent" must NOT be hijacked by the conditional-rule parser ("Waits for the market").
+    emptyBox.say('Uh, long like five hundred bucks of bitcoin and, no wait, make it ethereum, and get me out if it drops three percent');
+    const selfCorrected = emptyBox.read().rows.find((r) => r.id === 'line');
+    expect(selfCorrected?.off).toBeNull();
+    expect(selfCorrected?.thing.is === 'line' && selfCorrected.thing.said.draft).toEqual({
+      do: 'open',
+      market: 'ETH-PERP',
+      side: 'long',
+      size: { in: 'quote', amount: '500' },
+      kind: 'market',
+      stop: '1426',
+      target: 'none',
+    });
+  });
+
+  it('blocks Enter right after a voice update (UNSEEN guard), refuses close/reopen leakage, and clears spoken state on back()', () => {
+    let clock = 10_000;
+    const { box, review } = makeBox(true, { now: () => clock });
+    // 1. Late voice update changing $50 -> $500 must be guarded by UNSEEN (600 ms) so Enter never opens the wrong Review.
+    box.say('long btc 50 stop 3%');
+    clock += 1000;
+    box.say('long btc 500 stop 3%');
+    const updated = box.read().rows.find((r) => r.id === 'line');
+    box.run(updated);
+    expect(review).not.toHaveBeenCalled();
+    expect(box.read().hint).toMatch(/just changed/i);
+
+    clock += 700;
+    box.run(box.read().rows.find((r) => r.id === 'line'));
+    expect(review).toHaveBeenCalledTimes(1);
+
+    // 2. Unresolved competing alternatives must NEVER survive close() + open() as a ready $50 trade.
+    box.open();
+    box.say('long btc fifty bucks stop 3%', ['long btc fifty bucks stop 3%', 'long btc fifteen bucks stop 3%']);
+    expect(box.read().rows.find((r) => r.id === 'line')?.off).toMatch(/\$50 or \$15/i);
+    box.close();
+    clock += 1000;
+    box.open();
+    expect(box.read().text).toBe('');
+
+    // 3. back() clears alternatives & spoken state cleanly.
+    box.say('long btc fifty bucks stop 3%', ['long btc fifty bucks stop 3%', 'long btc fifteen bucks stop 3%']);
+    box.back();
+    expect(box.read().text).toBe('');
+    expect(box.isSpoken()).toBe(false);
+  });
+
+  it('refuses competing ASR alternatives on payment commands ("send 50 to Alex" vs "send 15 to Alex")', () => {
+    const people = live<readonly Somebody[]>([
+      partial<Somebody>({ id: 'p1', name: 'Alex', address: '0x1111111111111111111111111111111111111111', times: 2 }),
+    ]);
+    const money = partial<NonNullable<Plug['money']>>({
+      people,
+      places: live<readonly MoneyPlace[]>([partial<MoneyPlace>({ where: 'trading', value: '5000' })]),
+      moves: live([]),
+      gaps: live([]),
+      mayLeave: live('5000'),
+      ways: live([]),
+      statements: live([]),
+      preview: () => partial<MoneyPreview>({ problems: [], fee: '0', arrives: '50' }),
+    });
+    const { box, review } = makeBox(true, { money });
+    box.say('send 50 to Alex', ['send 50 to Alex', 'send 15 to Alex']);
+    const conflict = box.read().rows.find((r) => r.id === 'spoken:conflict');
+    expect(conflict?.off).toMatch(/which one/i);
+    const choices = box.read().rows.filter((r) => r.thing.is === 'more');
+    expect(choices.map((c) => c.title)).toEqual(['send 50 to Alex', 'send 15 to Alex']);
+    expect(review).not.toHaveBeenCalled();
+
+    // Selecting the second choice resolves cleanly to "send 15 to Alex".
+    box.run(choices[1]);
+    expect(box.read().text).toBe('send 15 to Alex');
+    expect(box.read().rows.some((r) => r.id === 'spoken:conflict')).toBe(false);
+  });
+
+  it('adds disambiguation choices on refresh() when markets finish loading after say()', () => {
+    let curMarkets: readonly Market[] = [];
+    const listeners = new Set<() => void>();
+    const marketsLive: Live<readonly Market[]> = {
+      read: () => ({ is: 'known', value: curMarkets, at: 0 }),
+      watch: (fn) => {
+        listeners.add(fn);
+        return () => void listeners.delete(fn);
+      },
+    };
+    const { box } = makeBox(true, { marketsLive });
+    box.say('long btc fifty bucks stop 3%', ['long btc fifty bucks stop 3%', 'long btc fifteen bucks stop 3%']);
+    expect(box.read().rows.filter((r) => r.thing.is === 'more')).toHaveLength(0);
+
+    curMarkets = MARKETS;
+    for (const fn of listeners) fn();
+    expect(box.read().rows.find((r) => r.id === 'line')?.off).toMatch(/\$50 or \$15/i);
+    expect(box.read().rows.filter((r) => r.thing.is === 'more')).toHaveLength(2);
+  });
+
+  it('yields Tab on Desk when nothing is takeable so keyboard users can reach the mic button', () => {
+    const { box } = makeBox(true);
+    expect(
+      box.key({
+        key: 'Tab',
+        code: 'Tab',
+        metaKey: false,
+        ctrlKey: false,
+        altKey: false,
+        shiftKey: false,
+        repeat: false,
+        isComposing: false,
+        keyCode: 9,
+      }),
+    ).toBe(false);
+    expect(
+      box.key({
+        key: 'Tab',
+        code: 'Tab',
+        metaKey: false,
+        ctrlKey: false,
+        altKey: false,
+        shiftKey: true,
+        repeat: false,
+        isComposing: false,
+        keyCode: 9,
+      }),
+    ).toBe(false);
   });
 });

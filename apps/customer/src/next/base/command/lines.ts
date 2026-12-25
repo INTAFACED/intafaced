@@ -10,7 +10,7 @@ export const DOING = new Set(
   ),
 );
 const SPOKEN_TRADE_CUE =
-  /\b(?:same\s+(?:trade\s+|thing\s+)?as\s+yesterday|yesterday(?:'?s)?\s+\S*\s*(?:trade|long|short)|repeat\s+(?:my\s+|the\s+)?(?:last|yesterday)|run\s+(?:it\s+|yesterday\S*\s+)?back|wie\s+gestern|gestern\s+nochmal|trades?\s+von\s+gestern|flatten|halve|liquidate|unwind|kauf\w*|verkauf\w*|schließ\w*|schliess\w*|stornier\w*|glattstell\w*|hebel|risikier\w*|dreh\w*)\b/i;
+  /\b(?:same\s+(?:trade\s+|thing\s+)?as\s+yesterday|yesterday(?:'?s)?\s+\S*\s*(?:trade|long|short)|repeat\s+(?:(?:my|the)\s+)?(?:last\s+(?:trade|long|short|position|order)|yesterday(?:'?s)?(?:\s+\S+)?\s*(?:trade|long|short|position)?)|run\s+(?:it\s+|yesterday\S*\s+)?back|wie\s+gestern|gestern\s+nochmal|trades?\s+von\s+gestern|flatten|halve|liquidate|unwind|kauf\w*|verkauf\w*|schließ\w*|schliess\w*|stornier\w*|glattstell\w*|hebel|risikier\w*|dreh\w*)\b/i;
 const SPOKEN_PORTFOLIO_CUE =
   /\b(?:leave|keep|spare|lass\w*|red|green|losers?|winners?|underwater|biggest|smallest|worst|best|verlierer\w*|gewinner\w*)\b.*\b(?:close|exit|flatten|cut|sell|halve|dump|kill|out|schließ\w*|schliess\w*|verkauf\w*|zu|dicht)\b/i;
 const SPOKEN_VERB_ANYWHERE = new Set(
@@ -19,7 +19,8 @@ const SPOKEN_VERB_ANYWHERE = new Set(
 export const soundsLikeATrade = (text: string): boolean => {
   const w = text
     .toLowerCase()
-    .split(/[\s,;.!?]+/)
+    .split(/[\s,;!?]+/)
+    .map((t) => t.replace(/^\.+|\.+$/g, ''))
     .filter(Boolean);
   // "Add 20 margin to sol", "increase sol margin by 20": the word may stand anywhere, and an amount belongs to it.
   if (/\d/.test(text) && w.includes('margin')) return true;

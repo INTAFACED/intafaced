@@ -82,8 +82,7 @@ export interface VoiceEnv {
   readonly Phrase?: SpeechPhraseCtor | null;
 }
 
-export const UNAVAILABLE_NOTICE =
-  'On-device voice needs Chrome, Brave, Edge (139+) or Firefox (160+). Use your keyboard’s dictation key here instead.';
+export const UNAVAILABLE_NOTICE = 'On-device voice isn’t available in this browser. Use keyboard dictation or type here.';
 
 const CORE_TERMS: Readonly<Record<VoiceLang, readonly string[]>> = {
   'en-US': [
@@ -257,6 +256,7 @@ export class LocalVoice {
   private state: VoiceState;
   private rec: SpeechRecognitionInstance | null = null;
   private gen = 0;
+  private phrasesUnsupported = false;
 
   constructor(cb: VoiceCallbacks, opts: { lang?: VoiceLang; env?: VoiceEnv } = {}) {
     this.cb = cb;
@@ -373,7 +373,13 @@ export class LocalVoice {
       return false;
     }
 
-    // IRON PRIVACY INVARIANT: hard-pin on-device recognition and verify the property took effect before starting.
+    // IRON PRIVACY INVARIANT: verify the recognizer actually exposes boolean `processLocally`
+    // BEFORE assigning (so creating an ordinary JS expando property on an engine lacking it
+    // can never fool this check), then hard-pin it to `true` and verify it took effect.
+    if (!('processLocally' in rec) || typeof rec.processLocally !== 'boolean') {
+      this.set({ status: 'unavailable', notice: UNAVAILABLE_NOTICE });
+      return false;
+    }
     rec.processLocally = true;
     if (rec.processLocally !== true) {
       this.set({ status: 'unavailable', notice: UNAVAILABLE_NOTICE });
@@ -385,7 +391,7 @@ export class LocalVoice {
     rec.interimResults = true;
     rec.maxAlternatives = 3;
 
-    if (this.env.Phrase) {
+    if (this.env.Phrase && !this.phrasesUnsupported) {
       try {
         const PhraseCtor = this.env.Phrase;
         const specs = buildVoicePhrases(markets, this.state.lang);
@@ -407,6 +413,12 @@ export class LocalVoice {
     rec.onerror = (e) => {
       if (token !== this.gen) return;
       this.rec = null;
+      if (e.error === 'phrases-not-supported' && !this.phrasesUnsupported) {
+        this.phrasesUnsupported = true;
+        this.set({ status: 'ready', notice: null });
+        void this.start(markets);
+        return;
+      }
       const notice = errorNotice(e.error);
       this.set({ status: 'ready', notice });
     };
