@@ -1,5 +1,6 @@
 // World: book, restart
 import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -2099,6 +2100,34 @@ test('10x wins services benchmark — all three hot roads on big 90-day account 
 
   // 3. Seed Postgres trade.user_venue_actions (600 place_order + 300 place_orders + 20 withdraw on primary + load accounts)
   const pgSummary = seedTradePostgres({ pgActions, stateDir });
+  const tradeRoot = path.join(ROOT, 'services/svc-trade');
+  const { SqlPreparedActionStore } = await import(pathToFileURL(path.join(tradeRoot, 'dist/venue/prepared-action-store.js')).href);
+  const db = createRequire(path.join(tradeRoot, 'package.json'))('postgres')({
+    host: '127.0.0.1',
+    port: STACK_PORTS.postgres,
+    username: 'svc_trade',
+    password: JSON.parse(fs.readFileSync(path.join(stateDir, 'secrets.json'), 'utf8')).pgService,
+    database: DB_NAME,
+    max: 1,
+  });
+  try {
+    const store = new SqlPreparedActionStore(db);
+    const target = { owner: primary.owner, subAccount: null, venueId };
+    const missing = Array.from({ length: 4 }, (_, i) => venueClientOrderId(venueId, 'outside:' + i));
+    const hit = pgActions.find((a) => a.isPrimary && a.kind === 'place_order').prepared.venueClientOrderId;
+    for (const ids of [missing, [hit, ...missing]]) {
+      const times = [];
+      for (let j = 0; j <= 20; j++) {
+        const t = performance.now();
+        const { types } = await store.orderLabels(primary.userId, target, ids);
+        if (j) times.push(performance.now() - t);
+        expect(types.size).toBe(ids.length - 4);
+      }
+      console.log('LABEL_PATH', ids.length, JSON.stringify(summarizeSamples(times)));
+    }
+  } finally {
+    await db.end();
+  }
 
   // Read live BTC-PERP best prices so Road 1 & Road 3 IOC limit orders cross cleanly
   const bestRes = await timedFetch(`${EDGE}/api/v1/venue/best-prices?symbol=BTC-PERP`, { token: primary.token, timeoutMs: 15_000 });
@@ -2456,9 +2485,11 @@ test('10x wins services benchmark — all three hot roads on big 90-day account 
               ms(e.responseStart),
               ms(e.responseEnd),
               e.decodedBodySize,
+              ms(e.requestStart),
             ];
           });
         return {
+          press: window.confirmedAt,
           dom: window.positionSeen ? window.positionSeen - window.confirmedAt : null,
           screen: window.positionAt - window.confirmedAt,
           reqs,

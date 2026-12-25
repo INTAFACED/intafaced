@@ -1,4 +1,5 @@
 import type { Sql, TransactionSql } from 'postgres';
+import { spans } from '../bench-parts.js';
 import { z } from 'zod';
 import { guardSchema, type Guard } from '@intafaced/contracts/actions/guard';
 import { claimRow } from '@intafaced/db';
@@ -1187,6 +1188,8 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     }
     const ids = venueClientOrderIds === undefined ? null : [...new Set(venueClientOrderIds.map((id) => id.toLowerCase()))];
     const StoredRow = inlineSchema2;
+    const trace = spans.getStore(),
+      started = Date.now();
     const filter =
       ids === null
         ? this.sql`AND kind IN ('place_order', 'place_orders', 'replace_order')`
@@ -1210,7 +1213,10 @@ export class SqlPreparedActionStore implements PreparedActionStore {
         AND lower(prepared->'account'->>'owner') = lower(${account.owner})
       ORDER BY created_at, business_key`,
     );
-    return notesFromRows(rows.map(fromRow), account, ids === null ? null : new Set(ids));
+    const got = Date.now();
+    const notes = notesFromRows(rows.map(fromRow), account, ids === null ? null : new Set(ids));
+    trace?.venue.push(['labels', started - trace.start, ids?.length ?? 0, got - started, 0, Date.now() - got, 200, rows.length]);
+    return notes;
   }
 
   async unsettledAgentCapActions(userId: string, account: { venueId: string; owner: string; subAccount: string | null }) {
