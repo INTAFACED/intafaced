@@ -319,6 +319,15 @@ export interface Talk {
   /** It was solved and may be rated once. */
   rate: 'open' | 'done' | null;
 }
+/** One fee, whatever it was paid for. */
+export interface Paid {
+  at: Time;
+  /** `trading`: futures and coins. `withdrawals`: taking money out of trading or Spending. `the network`: what a transaction of the wallet cost. */
+  for: 'trading' | 'withdrawals' | 'the network';
+  /** In dollars, below zero where it was given back. Null: nobody knows, and `why` says it. */
+  fee: Dec | null;
+  why: string | null;
+}
 /** A question answered from what is true about this account now. */
 export interface Told {
   /** The answer in one line: "$7,353.97 can't leave yet". */
@@ -432,6 +441,10 @@ export interface Rest extends Story {
   find(words: string): readonly Topic[];
   /** The same words, answered from this person's own account. Null: nothing of theirs answers it, so `find` does. */
   told(words: string): Told | null;
+  /** Every fee of the days that `told` reaches back to, as Activity counts it. It is only read while somebody watches it: a screen that asks `told` what was paid does. */
+  paid: Live<readonly Paid[]>;
+  /** Why `told` adds nothing up for a time whose fees were read: what one of them came to in dollars isn't known. Null: that isn't the reason. */
+  uncounted(words: string): string | null;
   /** What this person would probably ask now, from what is true about them, the most pressing first. */
   asks: Live<readonly string[]>;
 

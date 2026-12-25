@@ -8,7 +8,7 @@
  *  3. A trade never goes further than the one review. Only ⌘↵ or the button confirms it, once, after it has stood there for a moment.
  *  4. The market in front of the person is read once, when the box opens.
  */
-import type { Draft, MarketId, Outcome, Plug, Refused, Reviewed, Time } from '../../plug.ts';
+import type { Draft, Live, MarketId, Outcome, Plug, Refused, Reviewed, Time } from '../../plug.ts';
 import { ADDRESS, idea } from './lines.ts';
 import { Mine, type Shelf, shelfOf } from './mine.ts';
 import { did, forgetDid, lastDid, undoOf } from './did.ts';
@@ -162,6 +162,9 @@ export class Command {
   /** The markets the figures in the list follow, and how to stop. */
   private follows = '';
   private unfollow: (() => void)[] = [];
+  /** The same for what an answer is read from, such as the fees of a week: nobody fetches those unless they are watched. */
+  private reads: Live<unknown> | undefined;
+  private unread: (() => void) | undefined;
   private warm: { id: MarketId; off: (() => void)[] } | null = null;
   private asked = 0;
   readonly mine: Mine;
@@ -247,6 +250,8 @@ export class Command {
     if (!this.s.open) return;
     for (const f of [...this.off.splice(0), ...this.unfollow.splice(0)]) f();
     this.follows = '';
+    this.unread?.();
+    this.unread = this.reads = undefined;
     // The review that comes next still needs it.
     const warm = this.warm;
     if (warm)
@@ -342,6 +347,12 @@ export class Command {
   }
   /** Figures that follow a price are kept fresh in their own row. Nothing else moves. */
   private follow(rows: readonly Row[]): void {
+    const from = rows.find((r) => r.from)?.from;
+    if (from !== this.reads) {
+      this.unread?.();
+      this.reads = from;
+      this.unread = from?.watch(() => this.refresh());
+    }
     const ids = [...new Set(rows.flatMap((r) => r.of ?? []))],
       key = ids.join();
     if (key === this.follows) return;
