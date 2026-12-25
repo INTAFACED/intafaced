@@ -3,6 +3,7 @@ import {
   VenueRefusalError,
   decodeVenueWire,
   encodeVenueWire,
+  lastingWire,
   readFillPages,
   readVenueAnswer,
   userVenueReads,
@@ -211,6 +212,52 @@ const SINGLEFLIGHT_READS: ReadonlySet<string> = new Set([
 const ACCOUNT_MUTATING_PATHS: ReadonlySet<string> = new Set(['/copy-account', '/undo-copy', '/forget-copied', '/read-for-copy']);
 
 const MAX_ACCOUNT_EPOCHS = 16_384;
+const MAX_ETAG_READS = 2_048;
+const ETAG_ANSWER_KEYS: ReadonlySet<string> = new Set(['venueId', 'account', 'value', 'asOf', 'reportedAt']);
+
+interface CachedEtagRead {
+  readonly etag: string;
+  readonly accountKey: string | null;
+  readonly venueId: string | undefined;
+  readonly account: string | undefined;
+  readonly value: object;
+}
+
+function etagEntryOf(etag: string, accountKey: string | null, decoded: unknown): CachedEtagRead | null {
+  if (decoded === null || typeof decoded !== 'object' || Array.isArray(decoded) || !('value' in decoded)) return null;
+  for (const [key, inner] of Object.entries(decoded)) {
+    if (inner === undefined) continue;
+    if (!ETAG_ANSWER_KEYS.has(key)) return null;
+  }
+  const value: unknown = Reflect.get(decoded, 'value');
+  const asOf: unknown = Reflect.get(decoded, 'asOf');
+  const venueId: unknown = Reflect.get(decoded, 'venueId');
+  const account: unknown = Reflect.get(decoded, 'account');
+  if (value === null || typeof value !== 'object') return null;
+  if (!(asOf instanceof Date) || Number.isNaN(asOf.getTime())) return null;
+  if (venueId !== undefined && typeof venueId !== 'string') return null;
+  if (account !== undefined && typeof account !== 'string') return null;
+  lastingWire(value);
+  return { etag, accountKey, venueId, account, value };
+}
+
+function parse304Times(
+  headers: Headers,
+):
+  | { readonly ok: true; readonly asOf: Date; readonly reportedAt: Date | null | undefined }
+  | { readonly ok: false; readonly detail: string } {
+  const rawAsOf = headers.get('x-venue-as-of');
+  if (!rawAsOf) return { ok: false, detail: 'HTTP 304 missing x-venue-as-of' };
+  const asOf = new Date(rawAsOf);
+  if (Number.isNaN(asOf.getTime())) return { ok: false, detail: 'HTTP 304 invalid x-venue-as-of' };
+  const rawReportedAt = headers.get('x-venue-reported-at');
+  if (rawReportedAt === null) return { ok: true, asOf, reportedAt: undefined };
+  if (rawReportedAt === 'null') return { ok: true, asOf, reportedAt: null };
+  if (rawReportedAt === '') return { ok: false, detail: 'HTTP 304 invalid x-venue-reported-at' };
+  const reportedAt = new Date(rawReportedAt);
+  if (Number.isNaN(reportedAt.getTime())) return { ok: false, detail: 'HTTP 304 invalid x-venue-reported-at' };
+  return { ok: true, asOf, reportedAt };
+}
 
 function accountKeyOf(account: unknown): string | null {
   if (typeof account !== 'object' || account === null) return null;
@@ -239,6 +286,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
   /** The long lists read out last, by their own text up to the end of the list. They are asked for all the time, so the very same list is not read out twice. */
   private readonly longLists = new Map<string, object>();
   private longListsSize = 0;
+  private readonly etagReads = new Map<string, CachedEtagRead>();
   private readonly inFlightReads = new Map<string, Promise<unknown>>();
   private readonly inFlightFills = new Map<string, Promise<UserVenueFillsPage>>();
   private mutationSeq = 0;
@@ -305,33 +353,68 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     readonly path: string;
     readonly bodyJson: string;
     readonly lane: RequestLane | null;
+    readonly accountKey?: string | null;
     readonly timeoutMs?: number | undefined;
   }): Promise<{ ok: true; value: T } | { ok: false; failure: Failure }> {
-    const { path, bodyJson, lane, timeoutMs = this.opts.timeoutMs } = req;
+    const { path, bodyJson, lane, accountKey = null, timeoutMs = this.opts.timeoutMs } = req;
     const f = this.opts.fetch ?? fetch;
+    const etagKey = SINGLEFLIGHT_READS.has(path) ? `${path}\u0000${bodyJson}` : null;
+    const startEpoch = accountKey === null ? 0 : (this.accountEpochs.get(accountKey) ?? 0);
+    const cached = etagKey === null ? undefined : this.etagReads.get(etagKey);
     let res: Response;
     try {
       res = await f(new URL(path, this.opts.baseUrl), {
         method: 'POST',
-        headers: { 'content-type': 'application/json', ...(lane === null ? {} : { [VENUE_LANE_HEADER]: lane }) },
+        headers: {
+          'content-type': 'application/json',
+          ...(lane === null ? {} : { [VENUE_LANE_HEADER]: lane }),
+          ...(cached ? { 'if-none-match': cached.etag } : {}),
+        },
         body: bodyJson,
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (err) {
       return { ok: false, failure: classifyFetchFailure(err) };
     }
-    let text: string;
-    let parsed: unknown;
-    try {
-      text = await res.text();
-      const again = res.ok ? this.sameList(path, text) : null;
-      if (again) return { ok: true, value: again as T };
-      parsed = JSON.parse(text);
-    } catch (err) {
-      if (err instanceof SyntaxError) return { ok: false, failure: { kind: 'error_after_send', detail: 'the answer is not JSON' } };
-      const failure = classifyFetchFailure(err);
-      return { ok: false, failure: failure.kind === 'not_sent' ? { kind: 'connection_lost', detail: failure.detail } : failure };
+    let reused: object | null = null;
+    if (res.status === 304) {
+      if (res.body) await res.body.cancel().catch(() => {});
+      if (!cached) return { ok: false, failure: { kind: 'error_after_send', detail: 'HTTP 304 without a cached ETag' } };
+      const responseEtag = res.headers.get('etag');
+      if (responseEtag !== null && responseEtag !== cached.etag)
+        return { ok: false, failure: { kind: 'error_after_send', detail: 'HTTP 304 ETag mismatch' } };
+      const times = parse304Times(res.headers);
+      if (!times.ok) return { ok: false, failure: { kind: 'error_after_send', detail: times.detail } };
+      if (etagKey !== null && this.etagReads.get(etagKey) === cached) {
+        this.etagReads.delete(etagKey);
+        this.etagReads.set(etagKey, cached);
+      }
+      reused = {
+        ...(cached.venueId !== undefined ? { venueId: cached.venueId } : {}),
+        ...(cached.account !== undefined ? { account: cached.account } : {}),
+        value: cached.value,
+        asOf: times.asOf,
+        ...(times.reportedAt !== undefined ? { reportedAt: times.reportedAt } : {}),
+      };
     }
+    let text = '';
+    let parsed: unknown;
+    if (reused === null) {
+      try {
+        text = await res.text();
+        reused = res.ok ? this.sameList(path, text) : null;
+        if (reused !== null) {
+          if (etagKey !== null) this.keepEtagRead({ key: etagKey, accountKey, startEpoch, etag: res.headers.get('etag'), decoded: reused });
+        } else {
+          parsed = JSON.parse(text);
+        }
+      } catch (err) {
+        if (err instanceof SyntaxError) return { ok: false, failure: { kind: 'error_after_send', detail: 'the answer is not JSON' } };
+        const failure = classifyFetchFailure(err);
+        return { ok: false, failure: failure.kind === 'not_sent' ? { kind: 'connection_lost', detail: failure.detail } : failure };
+      }
+    }
+    if (reused !== null) return { ok: true, value: reused as T };
     if (res.status === 422) {
       const refusal = (parsed as { refusal?: VenueRefusal }).refusal;
       if (refusal && typeof refusal.code === 'string')
@@ -341,12 +424,39 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     try {
       const value = readVenueAnswer<T>(text, parsed);
       this.keepList(path, text, value);
+      if (etagKey !== null) this.keepEtagRead({ key: etagKey, accountKey, startEpoch, etag: res.headers.get('etag'), decoded: value });
       return { ok: true, value };
     } catch (err) {
       return {
         ok: false,
         failure: { kind: 'error_after_send', detail: `the answer did not parse: ${err instanceof Error ? err.message : String(err)}` },
       };
+    }
+  }
+
+  private keepEtagRead(next: {
+    readonly key: string;
+    readonly accountKey: string | null;
+    readonly startEpoch: number;
+    readonly etag: string | null;
+    readonly decoded: unknown;
+  }): void {
+    const { key, accountKey, startEpoch, etag, decoded } = next;
+    if (accountKey !== null && (this.accountEpochs.get(accountKey) ?? 0) !== startEpoch) return;
+    if (!etag) {
+      this.etagReads.delete(key);
+      return;
+    }
+    const entry = etagEntryOf(etag, accountKey, decoded);
+    if (!entry) {
+      this.etagReads.delete(key);
+      return;
+    }
+    this.etagReads.delete(key);
+    this.etagReads.set(key, entry);
+    if (this.etagReads.size > MAX_ETAG_READS) {
+      const oldest = this.etagReads.keys().next().value;
+      if (oldest !== undefined) this.etagReads.delete(oldest);
     }
   }
 
@@ -390,6 +500,9 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     for (const key of this.inFlightFills.keys()) {
       if (key.startsWith(prefix)) this.inFlightFills.delete(key);
     }
+    for (const [key, entry] of this.etagReads) {
+      if (entry.accountKey === accountKey) this.etagReads.delete(key);
+    }
   }
 
   private singleflightKey(req: {
@@ -414,12 +527,17 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     return promise;
   }
 
-  private async sendRead<T>(path: string, bodyJson: string, lane: RequestLane | null): Promise<T> {
-    this.opts.onRead?.(path);
-    const answer = await this.post<T>({ path, bodyJson, lane });
+  private async sendRead<T>(req: {
+    readonly path: string;
+    readonly bodyJson: string;
+    readonly lane: RequestLane | null;
+    readonly accountKey?: string | null;
+  }): Promise<T> {
+    this.opts.onRead?.(req.path);
+    const answer = await this.post<T>(req);
     if (!answer.ok) {
       const refused = this.down(`${this.venue.displayName} ${NO_READ[answer.failure.kind]}`);
-      refused.cause = new Error(`${path}: ${answer.failure.detail}`);
+      refused.cause = new Error(`${req.path}: ${answer.failure.detail}`);
       throw refused;
     }
     return answer.value;
@@ -431,11 +549,11 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     const accountKey = bodyAccountKey(body);
     if (ACCOUNT_MUTATING_PATHS.has(path)) {
       this.bumpAccountEpoch(accountKey);
-      return this.sendRead<unknown>(path, bodyJson, lane).finally(() => this.bumpAccountEpoch(accountKey));
+      return this.sendRead<unknown>({ path, bodyJson, lane, accountKey }).finally(() => this.bumpAccountEpoch(accountKey));
     }
-    if (!SINGLEFLIGHT_READS.has(path)) return this.sendRead<unknown>(path, bodyJson, lane);
+    if (!SINGLEFLIGHT_READS.has(path)) return this.sendRead<unknown>({ path, bodyJson, lane, accountKey });
     const key = this.singleflightKey({ accountKey, lane, path, bodyJson });
-    return this.singleflight(this.inFlightReads, key, () => this.sendRead<unknown>(path, bodyJson, lane));
+    return this.singleflight(this.inFlightReads, key, () => this.sendRead<unknown>({ path, bodyJson, lane, accountKey }));
   }
 
   private readFillsPage(body: { account: UserVenueAccount; since: Date; past: boolean }): Promise<UserVenueFillsPage> {
@@ -443,7 +561,9 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     const bodyJson = JSON.stringify(encodeVenueWire(body));
     const accountKey = accountKeyOf(body.account);
     const key = this.singleflightKey({ accountKey, lane, path: '/fills', bodyJson });
-    return this.singleflight(this.inFlightFills, key, () => this.sendRead<UserVenueFillsPage>('/fills', bodyJson, lane));
+    return this.singleflight(this.inFlightFills, key, () =>
+      this.sendRead<UserVenueFillsPage>({ path: '/fills', bodyJson, lane, accountKey }),
+    );
   }
 
   watchBook(symbol: string, depth: number, listener: VenueBookListener): () => void {
