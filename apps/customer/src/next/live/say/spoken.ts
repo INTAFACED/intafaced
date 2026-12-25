@@ -572,6 +572,87 @@ const PROTECTED_DANGER_WORDS = new Set([
   'verdoppel',
   'verdoppeln',
   'dreifach',
+  // Reduce / increase / unsupported action verbs (NEVER drop in prose so "decrease/lighten/unload/lower my btc long by $500" cannot become an open!)
+  'decrease',
+  'decreasing',
+  'decreased',
+  'lighten',
+  'lightening',
+  'unload',
+  'unloading',
+  'offload',
+  'offloading',
+  'lower',
+  'lowering',
+  'shrink',
+  'shrinking',
+  'shed',
+  'shedding',
+  'peel',
+  'peeling',
+  'pare',
+  'paring',
+  'derisk',
+  'de-risk',
+  'slash',
+  'slashing',
+  'shave',
+  'shaving',
+  'deduct',
+  'subtract',
+  'increase',
+  'increasing',
+  'boost',
+  'boosting',
+  'expand',
+  'expanding',
+  'accumulate',
+  'accumulating',
+  'pyramid',
+  'pyramiding',
+  'hedge',
+  'hedging',
+  'borrow',
+  'borrowing',
+  'repay',
+  'repaying',
+  'stake',
+  'staking',
+  'unstake',
+  'unstaking',
+  'bridge',
+  'bridging',
+  'transfer',
+  'transferring',
+  'deposit',
+  'depositing',
+  'claim',
+  'claiming',
+  'mint',
+  'minting',
+  'burn',
+  'burning',
+  'lend',
+  'lending',
+  'verringern',
+  'verringere',
+  'reduzieren',
+  'reduziere',
+  'reduzier',
+  'abbauen',
+  'senken',
+  'senke',
+  'verkleinern',
+  'verkleinere',
+  'abstoßen',
+  'abstossen',
+  'erhöhen',
+  'erhoehen',
+  'erhöhe',
+  'erhoehe',
+  'aufstocken',
+  'vergrößern',
+  'vergroessern',
 ]);
 
 /** Common function words / articles / pronouns / prepositions that can legitimately stand between a verb and an asset (NOT unknown coin names!). */
@@ -2715,6 +2796,11 @@ function compileCanonical(
       !SAFE_MARKET_ADJACENT.has(low) &&
       !SAFE_MARKET_ADJACENT.has(noApos) &&
       !SAFE_MARKET_ADJACENT.has(folded);
+    // NEVER drop an unknown action verb sitting before a possessive position ("decrease/taper/lighten/unload/lower my btc long by $500")!
+    const isPossessivePosActionSlot =
+      !out.some((x) => /^(?:long|short|buy|sell|close|exit|flip|reverse|cancel|stop|target|limit|margin|leverage)$/i.test(x)) &&
+      /^(?:my|the|this|that|mein\w*|den|die|das|\$?\d)/.test(nextRawLow) &&
+      /\b(?:my|the|mein\w*|den|die)\s+(?:[a-z0-9:-]+\s+){1,2}(?:long|short|position|positionen)\b/i.test(s);
 
     if (
       isAfterExcept ||
@@ -2724,7 +2810,8 @@ function compileCanonical(
       isAllCapsTicker ||
       isTickerShape ||
       isUnresolvedAssetSlot ||
-      isMarketAdjacent
+      isMarketAdjacent ||
+      isPossessivePosActionSlot
     ) {
       out.push(raw);
       continue;

@@ -15,7 +15,7 @@ const DAY_MS = 86_400_000;
 /** ASCII-fold German umlauts & ß for reliable `\b` regex word boundaries. */
 const foldDe = (s: string): string => s.toLowerCase().replace(/ß/g, 'ss').replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue');
 
-function stopResult(field: 'market' | 'size' | 'stop' | 'account', words: string, next: readonly string[] = []): Said {
+function stopResult(field: 'market' | 'size' | 'stop' | 'price' | 'account', words: string, next: readonly string[] = []): Said {
   return { draft: null, parts: [], problems: [{ field, words, weight: 'stops' }], next };
 }
 
@@ -424,9 +424,22 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
     );
   const isBiggest = !isWorst && !isBest && /\b(?:biggest|largest|groesste\w*)\b/.test(low);
   const isSmallest = /\b(?:smallest|kleinste\w*)\b/.test(low);
-  const isLongs = /\b(?:longs|long\s+positions?|long\s+positionen|long-positionen|saemtlichen\s+long|every\s+long|each\s+long)\b/.test(low);
+  const isLongs =
+    /\b(?:longs|long\s+positions?|long\s+positionen|long-positionen|saemtlichen\s+long|every\s+long|each\s+long)\b/.test(low) ||
+    /\b(?:biggest|largest|smallest|worst|best|losing|winning|red|green|underwater|profitable|negative|positive|groesste\w*|kleinste\w*|schlechteste\w*|beste\w*|rote\w*|gruene\w*)\s+long\b/.test(
+      low,
+    ) ||
+    /\blong\s+(?:in\s+(?:the\s+)?(?:red|green|profit|a\s+loss)|that(?:'?s|\s+is)\s+(?:red|green|losing|winning|underwater)|im\s+(?:minus|plus|verlust|gewinn))\b/.test(
+      low,
+    );
   const isShorts =
-    /\b(?:shorts|short\s+positions?|short\s+positionen|short-positionen|saemtlichen\s+short|every\s+short|each\s+short)\b/.test(low);
+    /\b(?:shorts|short\s+positions?|short\s+positionen|short-positionen|saemtlichen\s+short|every\s+short|each\s+short)\b/.test(low) ||
+    /\b(?:biggest|largest|smallest|worst|best|losing|winning|red|green|underwater|profitable|negative|positive|groesste\w*|kleinste\w*|schlechteste\w*|beste\w*|rote\w*|gruene\w*)\s+short\b/.test(
+      low,
+    ) ||
+    /\bshort\s+(?:in\s+(?:the\s+)?(?:red|green|profit|a\s+loss)|that(?:'?s|\s+is)\s+(?:red|green|losing|winning|underwater)|im\s+(?:minus|plus|verlust|gewinn))\b/.test(
+      low,
+    );
   const isWholeBook =
     /\b(?:whole\s+(?:perp\s+)?book|entire\s+(?:perp\s+)?book|all\s+(?:of\s+)?(?:my\s+|the\s+)?(?:other\s+)?(?:perp\s+)?positions?|every\s+(?:open\s+)?(?:perp\s+)?position|alle\s+(?:meine\s+)?positionen|saemtlichen\s+(?:long|short)\s+positionen)\b/.test(
       low,

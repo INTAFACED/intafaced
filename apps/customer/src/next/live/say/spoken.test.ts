@@ -558,11 +558,23 @@ describe('spoken trades', () => {
         'close 25% of my losers at 55',
         'same as yesterday but half at 56',
         'same as yesterday double size 100',
+        'decrease my btc long by 500 dollars',
+        'lighten my btc long by 500 dollars',
+        'unload 500 dollars of my btc long',
+        'lower my btc long by 500 dollars',
+        'taper my btc long by 500 dollars',
+        'increase my btc long by 500 dollars',
       ]) {
         const r = run(line);
         expect(r.draft, `must refuse "${line}"`).toBeNull();
         expect(r.problems.length, `must explain refusal for "${line}"`).toBeGreaterThan(0);
       }
+
+      // Singular side qualifiers ("biggest short", "smallest short", "losing short", "worst long") MUST filter by side!
+      expect(run('close my biggest short').draft).toEqual<Draft>({ do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' });
+      expect(run('close my smallest short').draft).toEqual<Draft>({ do: 'close', market: 'HYPE-PERP', share: '1', kind: 'market' });
+      expect(run('close my losing short').draft).toEqual<Draft>({ do: 'close', market: 'HYPE-PERP', share: '1', kind: 'market' });
+      expect(run('close my worst long').draft).toEqual<Draft>({ do: 'close', market: 'SOL-PERP', share: '1', kind: 'market' });
 
       // "the whole lot" means all, NEVER silently rewriting a close into selling spot coins!
       const wholeLotPerp = run('close my bitcoin, the whole lot');
