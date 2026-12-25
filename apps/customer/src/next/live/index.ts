@@ -532,6 +532,7 @@ const plug: Plug = {
   dangers: withFailed(risk.dangers, owned),
   dangersWith: risk.dangersWith,
   leaving: risk.leaving,
+  walkAway: risk.walkAway,
   shared,
   holds: orders.holds,
   told: orders.told,

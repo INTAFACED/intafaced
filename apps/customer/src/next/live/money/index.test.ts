@@ -475,6 +475,21 @@ describe('whose money it is', () => {
     expect(change('1W', 'everything').read().is).toBe('loading');
     expect(changeUntil('1W', Date.now(), 'everything')).toBeNull();
   });
+  // Catches: Home waiting on a month of detail just to place the first deposit, before anyone asks for a chart.
+  it('dates the first move from the full record alone and still reads the finer record for a three-month chart', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const { began, worth } = await import('./then');
+    const stop = began.watch(() => undefined);
+    const first = began.read();
+    stop();
+    if (first.is !== 'known' || first.value === null) throw new Error('missing first deposit');
+    expect(Math.round((Date.now() - first.value) / 86_400_000)).toBe(5);
+    const ranges = () => [...w.readings.keys()].filter((key) => key.startsWith('perps-account-history:'));
+    expect(ranges()).toEqual(['perps-account-history:0xann:all']);
+    worth('3M', 'everything').read();
+    expect(ranges()).toContain('perps-account-history:0xann:month');
+  });
   // Catches: "since you began" over a line that only starts where the exchange's record does, long after their first deposit.
   it.each([
     ['nothing was there before it', [5, 6], false],

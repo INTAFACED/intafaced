@@ -1122,6 +1122,8 @@ export interface Plug {
   waits?: import('./plug/waits.ts').Waits;
   /** What stands at the exchange when the last page closes, and what doesn't. */
   leaving?: Live<import('./plug/waits.ts').Leaving>;
+  /** The same summary plus the 24-hour check. Only watch while answering "Can I walk away?". */
+  walkAway?: Live<import('./plug/waits.ts').Leaving>;
   /** A trade that somebody shared, and a link to one of the own ones: `plug/shared.ts`. */
   shared?: import('./plug/shared.ts').Shared;
 }

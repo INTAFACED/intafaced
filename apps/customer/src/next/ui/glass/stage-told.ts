@@ -762,16 +762,16 @@ function funding(plug: Plug, t: string): Asked | null {
   );
 }
 /** "Can I walk away?": the same answer as on the desk, with the one page that helps most. */
+export const asksToWalk = (t: string): boolean =>
+  /\b(can|could|may|should|safe|ok|okay)\b/i.test(t) &&
+  /\b(walk away|(leave|let) (it|them|this|that|everything|my \w+)\b.*\b(alone|open|be|run)|go to (sleep|bed)|log off|close (my|the) (laptop|computer|page|tab|app|browser))\b/i.test(
+    t,
+  );
 function walkAway(plug: Plug, t: string): Asked | null {
-  if (
-    !/\b(can|could|may|should|safe|ok|okay)\b/.test(t) ||
-    !/\b(walk away|(leave|let) (it|them|this|that|everything|my \w+)\b.*\b(alone|open|be|run)|go to (sleep|bed)|log off|close (my|the) (laptop|computer|page|tab|app|browser))\b/.test(
-      t,
-    )
-  )
-    return null;
-  const no = notRead('trades', plug.leaving),
-    l = known(plug.leaving?.read()),
+  if (!asksToWalk(t)) return null;
+  const source = plug.walkAway ?? plug.leaving,
+    no = notRead('trades', source),
+    l = known(source?.read()),
     first = needs(plug)[0],
     next: readonly [string, Page] = first ? [first.act, first.page] : ['What comes next', { k: 'next' }];
   if (!l) return no;

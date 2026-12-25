@@ -451,7 +451,7 @@ function Received(): JSX.Element | null {
     </Pane>
   ) : null;
 }
-/** Only subscribe to `plug.leaving` (which reads held books, agents and sub-accounts) when the calm card actually needs its sentence. */
+/** Only subscribe to the summary when the calm card actually needs its sentence. */
 function CalmLeaving({ why }: { why: string | null }): JSX.Element {
   const plug = usePlug(),
     leaving = useKnown(why ? undefined : plug.leaving);

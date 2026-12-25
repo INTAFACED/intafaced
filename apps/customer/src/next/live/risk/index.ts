@@ -6,15 +6,36 @@ import { account, leaveBps, positions, readFills, risked, whose } from '../accou
 import type { HurtAccount } from '../../../features/trade/risk/hurt';
 import type { After } from '../act';
 import { markets, quote } from '../market';
-import { has, lingering, live, map, type Get } from '../store';
+import { cell } from '../cell';
+import { derive, has, live, map, type Get } from '../store';
 import { dangersAfter, dangersOf, leavingOf, type Around } from './dangers';
 import { mostOf } from './most';
 import { atPrice, supposed } from './suppose';
-import { reading as readingOf } from './own';
-import { walkOf } from './walk';
 
-/** Longer than the way from one room to the next takes, also on a slow machine. */
-const ON_THE_WAY_MS = 20_000;
+/** The last listener can leave before the download finishes. Never start reading an account for a closed question. */
+function walkCheck(): Live<typeof import('./walk-away').check> {
+  const loaded = cell<typeof import('./walk-away').check>();
+  return {
+    read: loaded.read,
+    watch(tell) {
+      const off = loaded.watch(tell);
+      let open = true;
+      void import('./walk-away').then(
+        ({ check }) => {
+          if (open) loaded.set({ is: 'known', value: check, at: Date.now() });
+        },
+        () => {
+          if (open) loaded.set({ is: 'unknown', why: 'The walk-away check could not load. Try again.' });
+        },
+      );
+      return () => {
+        open = false;
+        off();
+        loaded.set({ is: 'loading' });
+      };
+    },
+  };
+}
 const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
 
 export interface RiskDeps {
@@ -53,16 +74,19 @@ export function createRisk({ holds, preview, setting }: RiskDeps) {
   };
   const reading: Get = (one) => one.read();
   const dangers: Live<readonly Danger[]> = live(whose, (get) => map(get(risked), (own) => dangersOf(around(get, own))));
-  const leaving: Live<Leaving> = lingering(
-    live(whose, (get) =>
-      map(get(risked), (account) => {
-        const about = around(get, account);
-        const own = readingOf(get, about);
-        return { ...leavingOf(about), ...(own ? { walk: walkOf(own) } : {}) };
-      }),
-    ),
-    ON_THE_WAY_MS,
-  );
+  // Home needs only what stays at the exchange.
+  const leaving: Live<Leaving> = live(whose, (get) => map(get(risked), (own) => leavingOf(around(get, own))));
+  const checker = walkCheck();
+  const walkAway: Live<Leaving> = derive((get) => {
+    const check = get(checker);
+    if (check.is === 'unknown') return check;
+    const summary = get(leaving);
+    if (check.is !== 'known' || summary.is !== 'known') return summary;
+    const own = get(risked);
+    if (!has(own)) return summary;
+    const walk = check.value(get, around(get, own.value));
+    return walk ? { ...summary, value: { ...summary.value, walk } } : summary;
+  });
   /** The account once this trade is through. Null: it isn't one, or what it does isn't all known. */
   const after = (draft: Draft | null | undefined): After | null => {
     const own = risked.read();
@@ -74,6 +98,7 @@ export function createRisk({ holds, preview, setting }: RiskDeps) {
   return {
     dangers,
     leaving,
+    walkAway,
     after,
     /**
      * A stop that may only fill past the price where the exchange closes the trade by force never fills there. What goes then is all that stands behind the
