@@ -12,7 +12,7 @@ import { venueRecord } from './venue.mjs';
 import { expectFront, openWallet, walletPress } from './next-front.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
 
-const run = nextVenue('transfers');
+const run = nextVenue('transfers', { secondUser: true });
 const wait = { timeout: 30_000 };
 
 // Catches crediting a deposit twice on reload or taking the network fee from the wrong end of a withdrawal.
