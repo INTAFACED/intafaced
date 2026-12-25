@@ -215,6 +215,26 @@ describe('the stop on the exchange is the truth', () => {
     expect(x.state.submits).toBe(before);
   });
 
+  // Catches: sending on a stop that fired (#18247, #18617). The fill above changes the position too, but a trigger alone need not.
+  it('requires another review when the stop fired and the exchange has yet to fill any of it', async () => {
+    const x = exchange();
+    const tab = await holding(x);
+    const made = await reviewed(tab, adds('as meant'));
+    expect(made.preview.stops).toEqual({ covers: '0.6', of: '0.6' });
+
+    const stop = x.resting(BTC)[0]!;
+    x.orders.set(stop.venueClientOrderId!, {
+      ...stop,
+      trigger: { ...stop.trigger!, state: 'triggered', triggeredAt: new Date().toISOString() },
+    });
+    const before = x.state.submits;
+    expect(await sent(tab, made)).toMatchObject({ result: 'refused', code: 'next.account_changed' });
+    expect([x.state.submits, x.held(BTC)]).toEqual([before, '0.4']);
+    const fresh = await reviewed(tab, adds('as meant'));
+    expect(fresh.preview.stops).toEqual({ covers: '0', of: '0.6' });
+    expect(fresh.preview.cover).toBeUndefined();
+  });
+
   it('says that it is not protected when the old stop went while the order was on its way', async () => {
     const x = exchange();
     const tab = await holding(x);
