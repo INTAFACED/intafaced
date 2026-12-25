@@ -379,6 +379,8 @@ export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any
     <button type="button" onClick={() => go({ k: 'exit', id: a.id, market, what })}>
       {what === 'stop' && c.is === 'late' ? (
         <b className="warn">Stop after liquidation</b>
+      ) : what === 'stop' && c.is === 'fired' ? (
+        <b className="warn">Stop fired</b>
       ) : p.guardsRead !== 'known' ? (
         p.guardsRead === 'old' && e ? (
           `${name} ${priced(m, e.trigger)}, not checked`
@@ -396,8 +398,6 @@ export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any
           {e.ahead && !several(p, what) ? ' from now' : ''}
           {part && what === 'stop' ? <b className="warn">, for {part} of it</b> : null}
         </>
-      ) : what === 'stop' && c.is === 'fired' ? (
-        <b className="warn">Stop fired</b>
       ) : (
         `Set a ${what}`
       )}

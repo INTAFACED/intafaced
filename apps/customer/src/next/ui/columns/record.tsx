@@ -157,7 +157,7 @@ export function GuardedNow({
       const much = `${many(sub(p.size, bareOf(exit, p.size)), 8)} of ${many(p.size, 8)} ${b}, ${at}`;
       return what === 'stop' ? <span className="warn">{much}</span> : much;
     };
-  const fired = p.guardsRead === 'known' ? p.fired : null,
+  const fired = p.fired,
     [did, goes] = firedWay(p.side),
     from = fired?.trigger ? `the stop at ${priced(m, fired.trigger)}` : 'its stops',
     size = (x: Dec): string => `${many(x, 8)} ${b}`;

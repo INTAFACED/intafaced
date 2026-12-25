@@ -238,7 +238,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
                 ? priced(m, stop.trigger)
                 : p.guardsRead === 'old' && p.stop
                   ? priced(m, p.stop.trigger)
-                  : p.guardsRead === 'known' && p.fired
+                  : p.fired
                     ? stillGoes({ side: p.side, fired: p.fired }, a.symbol, (x) => many(x, 8))
                     : ''
             }
@@ -258,7 +258,15 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
             to={{ k: 'exit', id: a.id, market: p.market, what: 'target' }}
             name={p.target ? (p.target.ahead ? 'Target, from now' : 'Target') : p.guardsRead === 'known' ? 'No target' : 'Target not read'}
             a={p.target ? priced(m, p.target.trigger) : ''}
-            b={p.target ? <span className={tone(atExit(p.target))}>{makes(atExit(p.target))}</span> : unread ? '' : 'Set one'}
+            b={
+              p.target ? (
+                <span className={tone(atExit(p.target))}>{makes(atExit(p.target))}</span>
+              ) : p.guardsRead === 'known' ? (
+                'Set one'
+              ) : (
+                ''
+              )
+            }
             c={p.target ? <Away id={p.market} to={p.target.trigger} /> : ''}
           />
           {p.liquidation ? (

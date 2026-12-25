@@ -68,7 +68,7 @@ export const coverIn = ({ read, guards, ...h }: Held): Cover => coverOf({ ...h, 
 /** A previous stop can still be drawn at its old price, but only a fresh read says what protects the position now. */
 export function currentStop(p: Position | Held): Cover {
   const read = 'read' in p ? p.read : p.guardsRead;
-  if (read !== 'known') return { is: 'unread' };
+  if (p.stop && read !== 'known') return { is: 'unread' };
   return 'read' in p ? coverIn(p) : coverOf(p);
 }
 /** What setting this end sends. The target of a coin is a sale at that price: the one that waits already, or a new one of all of it. */
