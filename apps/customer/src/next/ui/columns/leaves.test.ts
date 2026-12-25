@@ -15,12 +15,6 @@ test('promises only what was just read: an old figure has its time, and what nob
   expect(leavesOf(place({ read: 'old', at }), [silent]).label).toMatch(/^Could leave (at|on) /);
   expect(leavesOf(place({ read: 'old', at }), [{ ...silent, id: 'wallet-Base', where: 'wallet' }]).amount).toBe('11106.03');
   expect(leavesOf(place({ read: 'unknown', mayLeave: '0' }), [silent])).toMatchObject({ amount: null, now: false });
-  const check = {
-    why: 'check',
-    words: 'We couldn’t read what may leave',
-    amount: '50',
-    parts: null,
-    free: null,
-  } as unknown as Place['stuck'][number];
+  const check: Place['stuck'][number] = { why: 'check', words: 'We couldn’t read what may leave', amount: '50', until: null };
   expect(leavesOf(place({ mayLeave: '0', stuck: [check] }), [])).toMatchObject({ amount: null, now: false });
 });

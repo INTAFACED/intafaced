@@ -476,13 +476,13 @@ function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: strin
 }
 function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; lit: string; pour: Pour }): JSX.Element {
   const plug = usePlug(),
-    full = (useKnown(plug.money?.ways) ?? []).some((w) => w.from === 'wallet' && w.to === 'spending' && Number(w.most) > 0),
+    ways = useKnown(plug.money?.ways),
+    gaps = useKnown(plug.money?.gaps) ?? [],
+    full = (ways ?? []).some((w) => w.from === 'wallet' && w.to === 'spending' && Number(w.most) > 0),
     moves = placesOf(plug).includes('spending'),
     may = useLeaves(p),
     /** Only once the partner said that nothing leads out of it: while it is silent, nobody knows. */ stays =
-      !moves &&
-      useKnown(plug.money?.ways) !== null &&
-      !(useKnown(plug.money?.gaps) ?? []).some((g) => g.where === 'spending' && g.amount === null);
+      !moves && ways !== null && !gaps.some((g) => g.where === 'spending' && g.amount === null);
   return (
     <Vessel
       where="spending"
