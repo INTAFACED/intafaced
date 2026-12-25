@@ -1,0 +1,165 @@
+name: Compare ten fresh checkouts with and without build reuse
+on:
+  push:
+    branches: [measure/ten-fresh-5643]
+permissions:
+  contents: read
+jobs:
+  compare:
+    name: Build ${{ matrix.case_id }}
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        include:
+          - case_id: 1
+            revision: 99b50ca5638e9ba79e97d6088637886e323b2770
+            test: next/base/command/buy.test.ts
+          - case_id: 2
+            revision: c64653631acd83500223fbb07c6800c2bb8a5355
+            test: next/live/moves/listed.test.ts
+          - case_id: 3
+            revision: 2d4e77b6a5798755c20d299edd221d24d9cbe9e0
+            test: next/live/orders/cover.test.ts
+          - case_id: 4
+            revision: c64653631acd83500223fbb07c6800c2bb8a5355
+            test: next/live/reading/reading.test.ts
+          - case_id: 5
+            revision: 289a724b06a97f9143a14398c94bbcbcaf87be9b
+            test: next/live/markets/markets.test.ts
+          - case_id: 6
+            revision: a38f96052d9c6609817483366459c78789306257
+            test: next/live/money/moves.test.ts
+          - case_id: 7
+            revision: 68c6df1a7674a33ceebb0728058ca0a98e86ef10
+            test: shared/together.test.ts
+          - case_id: 8
+            revision: c64653631acd83500223fbb07c6800c2bb8a5355
+            test: next/ui/desk/late.test.tsx
+          - case_id: 9
+            revision: c63e8d769267a303d3dc4abd0c157af6806f4797
+            test: next/ui/desk/parts/history.test.tsx
+          - case_id: 10
+            revision: 2d4e77b6a5798755c20d299edd221d24d9cbe9e0
+            test: next/base/command/rows.test.ts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+      REV: ${{ matrix.revision }}
+      CASE_ID: ${{ matrix.case_id }}
+      TEST_FILE: ${{ matrix.test }}
+      START_UTC: 1798198193
+      PNPM_MAX_WORKERS: 2
+      GOMAXPROCS: 2
+      RAYON_NUM_THREADS: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.revision }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Compare independent builds and named tests
+        run: |
+          python3 -u - <<'PY'
+          import json, os, time, pathlib, subprocess, resource, hashlib, shutil
+          from collections import defaultdict
+          P=pathlib.Path
+          out=P(os.environ['RUNNER_TEMP'])/'compare'
+          out.mkdir()
+          base=P.cwd()
+          case=os.environ['CASE_ID']
+          test='src/'+os.environ['TEST_FILE']
+          folder='apps/customer'
+          name='@intafaced/'+folder.split('/')[-1]
+          stamp=lambda: round(time.time(),3)
+          def git(*args):
+              return subprocess.check_output(['git',*args],text=True).strip()
+          assert git('rev-parse','HEAD')==os.environ['REV']
+          assert (base/folder/test).is_file()
+          print('FIXTURES',case,git('rev-parse','HEAD'),name,test,stamp())
+          def memory(pids):
+              # Walk ancestry, including compilers which change process group.
+              by_parent=defaultdict(list)
+              for f in P('/proc').glob('[0-9]*/stat'):
+                  try:
+                      cols=f.read_text().rsplit(')',1)[1].split()
+                      by_parent[int(cols[1])].append(int(f.parent.name))
+                  except (IndexError,OSError,ValueError):pass
+              seen = list(pids)
+              for pid in seen: seen.extend(by_parent[pid])
+              rss=pss=nc=0
+              for pid in seen:
+                  try:
+                      with open('/proc/%s/smaps_rollup'%pid) as fp:
+                          for l in fp:
+                              if l.startswith('Pss:'):pss+=int(l.split()[1])
+                              elif l.startswith('Rss:'):rss+=int(l.split()[1])
+                      nc+=1
+                  except (OSError,ValueError): pass
+              return rss,pss,nc
+
+          def run(stage,args,root):
+              print('START',case,mode,stage,stamp())
+              t=prev=time.monotonic()
+              previous=area=peak=0
+              a=resource.getrusage(resource.RUSAGE_CHILDREN)
+              log=out/(mode+stage+'.log')
+              with log.open('w') as fp:
+                  p=subprocess.Popen(args,cwd=root,stdout=fp,stderr=fp,env={**os.environ,'TURBO_CACHE_DIR':str(out/'turbo')})
+              while p.poll() is None:
+                  m=memory([p.pid])[1]/1024
+                  now=time.monotonic()
+                  peak=max(m,peak)
+                  area+=(m+previous)*(now-prev)/2
+                  prev=now
+                  previous=m
+                  time.sleep(.12)
+              b=resource.getrusage(resource.RUSAGE_CHILDREN)
+              print('RESULT',case,mode,stage,stamp(),round(b.ru_utime+b.ru_stime-a.ru_utime-a.ru_stime,2),round(time.monotonic()-t,2),round(peak),round(area),p.returncode)
+              if p.returncode:
+                  print('FAIL',stage,log.read_text()[-1200:])
+                  raise RuntimeError(stage)
+
+          def outputs(root):
+              files={str(f.relative_to(root)):hashlib.sha256(f.read_bytes()).hexdigest() for f in (root/folder/'dist').rglob('*') if f.is_file()}
+              assert files
+              return files
+
+          args=['install','--frozen-lockfile','--ignore-scripts','--prefer-offline','--child-concurrency=2','--network-concurrency=4']
+          # Prefill pnpm's content store once. The two measured trees start empty.
+          subprocess.run(['pnpm',*args,'--reporter=silent'],check=True)
+          assert git('status','--porcelain')==''
+          reference=None
+          previous=None
+          for mode in ('cold','reuse'):
+              root=out/mode
+              run('checkout',['git','worktree','add','--detach','-q',str(root),'HEAD'],base)
+              run('install',['pnpm',*args,'--reporter=silent'],root)
+              assert git('rev-parse','HEAD')==os.environ['REV']
+              if mode=='cold':
+                  print('READY',case,stamp())
+                  delay=float(os.environ['START_UTC'])-time.time()
+                  if 0<delay<175:time.sleep(delay)
+              run('build',[str(root/'node_modules/.bin/turbo'),'run','build','--concurrency=2','--filter='+name],root)
+              summary=[s.strip() for s in (out/(mode+'build.log')).read_text().splitlines() if 'cached,' in s]
+              print('CACHE',case,mode,summary[-1:] or '-')
+              built=outputs(root)
+              print('BUILT',case,mode,len(built),sum((root/k).stat().st_size for k in built))
+              report=out/(mode+'.json')
+              run('test',[str(root/'node_modules/.bin/vitest'),'run',test,'--reporter=json','--outputFile='+str(report)],root/folder)
+              result=json.loads(report.read_text())
+              rows=sorted((str(P(f['name']).relative_to(root/folder)),r['fullName'],r['status']) for f in result['testResults'] for r in f['assertionResults'])
+              assert result['success'] and rows and all(f==test and s=='passed' for f,_,s in rows)
+              print('PASSED',case,mode,test,len(rows))
+              if reference is None: reference=rows; previous=built
+              else:
+                  assert reference==rows
+                  diff=[k for k in set(built)|set(previous) if built.get(k)!=previous.get(k)]
+                  if diff:print('DIFFERENT',len(diff),sorted(diff)[:6])
+                  assert not diff
+                  print('ALL_MATCH',case,len(built),len(rows))
+          PY
