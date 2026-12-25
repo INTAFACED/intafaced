@@ -263,7 +263,7 @@ const useSaid = <T,>(live: Live<T>, said: (v: T) => string): T | null => {
 };
 /** What the page draws again for: another line, never another price. */
 export const useLines = (plug: Plug): void => {
-  usePart(plug.orders, (o) => o.map((x) => x.id + x.filled + x.price + x.trigger).join());
+  usePart(plug.orders, (o) => o.map((x) => [x.id, x.size, x.filled, x.price, x.trigger].join('|')).join());
   usePart(plug.positions, (p) => p.map((x) => x.market + x.size + (x.stop?.trigger ?? '') + (x.target?.trigger ?? '')).join());
   usePart(plug.dangers, (d) => d.map((x) => x.kind + x.market + (x.fix ? 1 : 0)).join());
   usePart(plug.holds, (x) => x.map((one) => one.market + one.since).join());
