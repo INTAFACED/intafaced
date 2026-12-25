@@ -18,6 +18,7 @@ import {
 } from '@intafaced/venue-contracts';
 import { venueStatusSchema } from '@intafaced/contracts/trade-venue-door';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
+import { PracticeStore, PracticeVenue, type ListedCoin } from '@intafaced/venue-practice';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import { InMemoryEntryExitStore } from './entry-exit-store.js';
 import { VenueEntryExits } from './entry-exits.js';
@@ -29,7 +30,7 @@ import { InMemoryEngineProtectionStore } from './protection-store.js';
 import { VenueProtections } from './protections.js';
 import { InMemoryServerAgentKeyStore, ServerAgentKeys } from './server-agent-keys.js';
 import { UserVenueDoor, type UserVenueDoorDeps } from './user-venue-door.js';
-import { listedTestStore } from './venue-listing-store.js';
+import { listedTestStore, MemoryVenueListingStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-22T00:00:00.000Z');
@@ -884,5 +885,472 @@ describe('an entry that waits for its price: a breakout or a touch the venue hol
       t.protections.move(t.person, { owner: t.owner, symbol: ETH, venueClientOrderId: id, triggerPrice: '2890', signer: t.bySession }),
     ).rejects.toMatchObject({ code: 'trade.trigger_not_resting' });
     expect((await t.wallets({ ...cancel, clientOrderKey: entryKey }, `cancel:${entryKey}`)).outcome).toMatchObject({ accepted: true });
+  });
+});
+
+describe('entry-exits takeBackParts against the real practice exchange (project-state#5683)', { timeout: 60_000 }, () => {
+  const ETH_COINS: readonly ListedCoin[] = [
+    { coin: 'ETH', dex: null, szDecimals: 4, maxLeverage: 20, onlyIsolated: false, marginTiers: [{ from: '0', maxLeverage: 20 }] },
+  ];
+
+  // Catches: takeBackParts ignoring a definite cancel_order refusal and marking the row 'set',
+  // abandoning a live partial stop beside the full native attached stop on the exchange.
+  it('keeps waiting and retries cancelling a partial stop when the first cancel is refused, leaving only the native stop on the practice exchange', async () => {
+    let clockMs = TEST_NOW_MS;
+    const practiceStore = new PracticeStore(':memory:');
+    const practice = new PracticeVenue({
+      id: 'practice',
+      displayName: 'Practice',
+      appEnv: 'test',
+      chainId: 421_614,
+      deposit: null,
+      clock: () => new Date(clockMs),
+      store: practiceStore,
+      markets: ETH_COINS,
+      start: a('100000'),
+      addresses: null,
+      history: {
+        candles: async () => [],
+        candlesSoFar: async ({ endMs }) => ({ rows: [], wholeToMs: endMs }),
+        fundingHistory: async () => [],
+        wideBook: async ({ coin }) => ({ coin, timeMs: clockMs, bids: [], asks: [] }),
+      },
+    });
+    const setMarket = (bid: string, ask: string, mark: string, askSize = '500') => {
+      practice.onBook({
+        coin: 'ETH',
+        timeMs: clockMs,
+        bids: [{ px: bid, sz: '500' }],
+        asks: [{ px: ask, sz: askSize }],
+      });
+      practice.onPrices({
+        coin: 'ETH',
+        mark,
+        oracle: mark,
+        dayOpen: mark,
+        funding: null,
+        openInterest: null,
+        dayBaseVolume: null,
+        dayVolume: null,
+      });
+    };
+    setMarket('2999', '3000', '3000', '500');
+
+    let cancelCalls = 0;
+    const wrappedVenue = new Proxy(practice, {
+      get(target, prop, receiver) {
+        if (prop === 'submit') {
+          return async (prepared: PreparedVenueAction, sig: VenueSignature) => {
+            if (prepared.intent.kind === 'cancel_order') {
+              cancelCalls += 1;
+              if (cancelCalls === 1) {
+                return {
+                  definite: true as const,
+                  accepted: false as const,
+                  refusal: { venueId: 'practice', code: 'venue_rejected' as const, detail: 'TEST: transient cancel refusal' },
+                  asOf: new Date(clockMs),
+                };
+              }
+              if (cancelCalls === 2) {
+                return { definite: false as const, reason: 'connection_lost' as const };
+              }
+            }
+            return target.submit(prepared, sig);
+          };
+        }
+        const value = Reflect.get(target, prop, receiver) as unknown;
+        return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+
+    const user = '11111111-1111-4111-8111-999999990001';
+    const person = {
+      sub: user,
+      userId: user,
+      sid: '33333333-3333-4333-8333-999999990001',
+      scopes: ['trade:read', 'trade:write'],
+      tier: 'basic',
+      mfa: false,
+      expiresAt: new Date(TEST_NOW_MS + 90 * 24 * 3_600_000),
+    } as Principal;
+    const wallet = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet takeback practice')));
+    const owner = wallet.address.toLowerCase();
+    const acct: UserVenueAccount = { venueId: 'practice', owner, subAccount: null };
+    const signOwner = async (prepared: PreparedVenueAction) => {
+      const t = prepared.typedData as TestVenueTypedData;
+      const signature = await wallet.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
+      return { digest: prepared.digest, signature, signedBy: owner };
+    };
+
+    const listings = new MemoryVenueListingStore();
+    await listings.appendListing({
+      venueId: 'practice',
+      symbol: ETH,
+      version: 1,
+      change: 'listing',
+      opensAt: new Date('2026-01-01T00:00:00.000Z'),
+      delistsAt: null,
+      routing: 'show',
+      approvalId: `test-stack-listing:practice:${ETH}`,
+      proposerId: 'TEST fixture',
+      approverId: 'TEST fixture approval',
+      executorId: 'TEST fixture',
+      reason: 'TEST fixture listing',
+      recordedAt: new Date('2026-01-01T00:00:00.000Z'),
+    });
+    const store = new InMemoryPreparedActionStore();
+    const now = () => new Date(clockMs);
+    const door = new UserVenueDoor({
+      connect: async () => wrappedVenue,
+      appEnv: 'test',
+      store,
+      stepUp: { check: async () => ({ ok: true }) } as never,
+      builder: { address: BUILDER, feeBps: a('1') },
+      listings: new StoreVenueRoutingGate(listings),
+      slippageCapBps: 500,
+      closeSlippageBps: CLOSE_BPS,
+      ordersPageMax: 100,
+      now,
+    });
+    const keySeed = 'intafaced unit TEST takeback practice seed';
+    const keys = new InMemoryServerAgentKeyStore();
+    const exitStore = new InMemoryEntryExitStore();
+    const exits = new VenueEntryExits({
+      door,
+      store: exitStore,
+      keys: new ServerAgentKeys({ store: keys, keySeed, now }),
+      notices: { failed: async () => undefined },
+      closeSlippageBps: CLOSE_BPS,
+      liveTier: async () => 'basic',
+      freeze: new MemoryFreezeRead(),
+      now,
+    });
+    const protections = new VenueProtections({
+      door,
+      store: new InMemoryEngineProtectionStore(),
+      entryExits: exits,
+      keys,
+      keySeed,
+      closeSlippageBps: CLOSE_BPS,
+      liveTier: async () => 'basic',
+      freeze: new MemoryFreezeRead(),
+      now,
+    });
+
+    try {
+      // Approve builder fee and protections engine agent.
+      const feePrep = await door.prepare(person, {
+        owner,
+        signer: { role: 'owner', address: owner },
+        intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
+        actionKey: `builder-fee:${owner}:takeback`,
+      });
+      expect((await door.submit(person, feePrep.actionKey, await signOwner(feePrep.prepared))).outcome).toMatchObject({ accepted: true });
+      const agentPrep = await protections.prepareAgent(person, owner);
+      expect((await door.submit(person, agentPrep.actionKey, await signOwner(agentPrep.prepared))).outcome).toMatchObject({
+        accepted: true,
+      });
+
+      // Place a 1 ETH limit buy entry at 3000 with an attached stop-loss at 2850, while only 0.5 ETH is on the ask book so it partially fills 0.5!
+      setMarket('2999', '3000', '3000', '0.5');
+      const baseKey = `order:${owner}:${ETH}:takeback`;
+      const bundle: PlaceUserOrdersIntent = {
+        kind: 'place_orders',
+        actionKey: baseKey,
+        orders: [
+          {
+            kind: 'place_order',
+            symbol: ETH,
+            side: 'buy',
+            type: 'limit',
+            timeInForce: 'GTC',
+            amount: a('1'),
+            price: a('3000'),
+            reduceOnly: false,
+            clientOrderKey: `${baseKey}:entry`,
+            builderFee: null,
+          },
+          {
+            kind: 'place_order',
+            symbol: ETH,
+            side: 'sell',
+            type: 'market',
+            timeInForce: 'IOC',
+            amount: a('1'),
+            price: stopWorstPrice('sell', { from: a('2850'), tick: a('0.01'), closeSlippageBps: CLOSE_BPS }),
+            reduceOnly: true,
+            trigger: { price: a('2850'), source: 'mark', role: 'stop_loss' },
+            parentClientOrderKey: `${baseKey}:entry`,
+            clientOrderKey: `${baseKey}:stop_loss`,
+            builderFee: null,
+          },
+        ],
+      };
+      const cover = protections.coverParts(person, 'DE');
+      const prep = await door.prepare(person, { owner, signer: { role: 'owner', address: owner }, intent: bundle });
+      const ans = await door.submit(person, prep.actionKey, await signOwner(prep.prepared), { beforeFirstSend: cover.save });
+      await cover.settle(ans);
+      expect(ans.outcome).toMatchObject({ accepted: true });
+
+      // Tick 1: entry is partially filled (0.5 ETH) -> engine places a 0.5 ETH partial stop on PracticeVenue.
+      clockMs += 60_000;
+      await exits.tick();
+      const stopsAfterPartial = (await practice.openOrders(acct)).value.filter((o) => o.trigger?.role === 'stop_loss');
+      expect(stopsAfterPartial).toHaveLength(2); // native waiting stop (for full 1 ETH) + partial stop (for 0.5 ETH)
+
+      // Remaining 0.5 ETH fills via trade at 2999 -> entry is now 'filled' and native stop activates.
+      clockMs += 1_000;
+      practice.onTrades('ETH', [{ id: 'tr-fill-rest', px: '2999', sz: '1', takerSide: 'sell', timeMs: clockMs }]);
+      expect((await practice.orderByClientId(acct, venueClientOrderId('practice', `${baseKey}:entry`))).value?.status).toBe('filled');
+
+      // Tick 2: takeBackParts tries to cancel the 0.5 ETH partial stop -> cancel #1 is REFUSED!
+      // Row MUST remain 'waiting' (NOT marked 'set' while 2 stops still rest on PracticeVenue!).
+      clockMs += 60_000;
+      await exits.tick();
+      expect(await exitStore.waiting()).toHaveLength(1);
+      expect((await practice.openOrders(acct)).value.filter((o) => o.trigger?.role === 'stop_loss')).toHaveLength(2);
+      expect(cancelCalls).toBe(1);
+
+      // Tick 2b (5s later, inside 15s refusal backoff): stays waiting and does NOT spam a new cancel attempt.
+      clockMs += 5_000;
+      await exits.tick();
+      expect(cancelCalls).toBe(1);
+      expect(await exitStore.waiting()).toHaveLength(1);
+
+      // Tick 3 (past 15s backoff): retries cancel under :retry:2 -> reply lost! Row still 'waiting', partial stop still resting.
+      clockMs += 60_000;
+      await exits.tick();
+      expect(cancelCalls).toBe(2);
+      expect(await exitStore.waiting()).toHaveLength(1);
+
+      // Tick 4: reuses :retry:2 (no :retry:3), cancels the partial stop cleanly, and marks row 'set' with ONLY 1 stop resting!
+      clockMs += 60_000;
+      await exits.tick();
+      expect(await exitStore.waiting()).toHaveLength(0);
+      const finalStops = (await practice.openOrders(acct)).value.filter((o) => o.trigger?.role === 'stop_loss');
+      expect(finalStops).toHaveLength(1);
+      expect(finalStops[0]!.venueClientOrderId).toBe(venueClientOrderId('practice', `${baseKey}:stop_loss`));
+      const cancelRows = (await store.listByPrefix(user, 'cancel:')).map((r) => r.businessKey).sort();
+      expect(cancelRows).toHaveLength(2);
+      expect(cancelRows[1]).toBe(`${cancelRows[0]}:retry:2`);
+    } finally {
+      practiceStore.close();
+    }
+  });
+
+  // Catches: a lost cancel refusal whose nonce was already spent returning already_submitted forever on resend,
+  // leaving the partial stop stuck resting indefinitely.
+  it('rotates to a new cancel key when an unanswered cancel comes back as already_submitted while the partial stop still rests', async () => {
+    let clockMs = TEST_NOW_MS;
+    const practiceStore = new PracticeStore(':memory:');
+    const practice = new PracticeVenue({
+      id: 'practice',
+      displayName: 'Practice',
+      appEnv: 'test',
+      chainId: 421_614,
+      deposit: null,
+      clock: () => new Date(clockMs),
+      store: practiceStore,
+      markets: ETH_COINS,
+      start: a('100000'),
+      addresses: null,
+      history: {
+        candles: async () => [],
+        candlesSoFar: async ({ endMs }) => ({ rows: [], wholeToMs: endMs }),
+        fundingHistory: async () => [],
+        wideBook: async ({ coin }) => ({ coin, timeMs: clockMs, bids: [], asks: [] }),
+      },
+    });
+    const setMarket = (bid: string, ask: string, mark: string, askSize = '500') => {
+      practice.onBook({ coin: 'ETH', timeMs: clockMs, bids: [{ px: bid, sz: '500' }], asks: [{ px: ask, sz: askSize }] });
+      practice.onPrices({
+        coin: 'ETH',
+        mark,
+        oracle: mark,
+        dayOpen: mark,
+        funding: null,
+        openInterest: null,
+        dayBaseVolume: null,
+        dayVolume: null,
+      });
+    };
+    setMarket('2999', '3000', '3000', '0.5');
+
+    // First cancel's refusal was lost (nonce spent on venue -> resend gets already_submitted!).
+    let spentNonce: string | null = null;
+    const wrappedVenue = new Proxy(practice, {
+      get(target, prop, receiver) {
+        if (prop === 'submit') {
+          return async (prepared: PreparedVenueAction, sig: VenueSignature) => {
+            if (prepared.intent.kind === 'cancel_order') {
+              if (spentNonce === null) {
+                spentNonce = prepared.nonce;
+                return { definite: false as const, reason: 'connection_lost' as const };
+              }
+              if (prepared.nonce === spentNonce) {
+                return { definite: false as const, reason: 'already_submitted' as const };
+              }
+            }
+            return target.submit(prepared, sig);
+          };
+        }
+        const value = Reflect.get(target, prop, receiver) as unknown;
+        return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+
+    const user = '11111111-1111-4111-8111-999999990002';
+    const person = {
+      sub: user,
+      userId: user,
+      sid: '33333333-3333-4333-8333-999999990002',
+      scopes: ['trade:read', 'trade:write'],
+      tier: 'basic',
+      mfa: false,
+      expiresAt: new Date(TEST_NOW_MS + 90 * 24 * 3_600_000),
+    } as Principal;
+    const wallet = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet takeback spent')));
+    const owner = wallet.address.toLowerCase();
+    const acct: UserVenueAccount = { venueId: 'practice', owner, subAccount: null };
+    const signOwner = async (prepared: PreparedVenueAction) => {
+      const t = prepared.typedData as TestVenueTypedData;
+      const signature = await wallet.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
+      return { digest: prepared.digest, signature, signedBy: owner };
+    };
+    const listings = new MemoryVenueListingStore();
+    await listings.appendListing({
+      venueId: 'practice',
+      symbol: ETH,
+      version: 1,
+      change: 'listing',
+      opensAt: new Date('2026-01-01T00:00:00.000Z'),
+      delistsAt: null,
+      routing: 'show',
+      approvalId: `test-stack-listing:practice:${ETH}`,
+      proposerId: 'TEST fixture',
+      approverId: 'TEST fixture approval',
+      executorId: 'TEST fixture',
+      reason: 'TEST fixture listing',
+      recordedAt: new Date('2026-01-01T00:00:00.000Z'),
+    });
+    const store = new InMemoryPreparedActionStore();
+    const now = () => new Date(clockMs);
+    const door = new UserVenueDoor({
+      connect: async () => wrappedVenue,
+      appEnv: 'test',
+      store,
+      stepUp: { check: async () => ({ ok: true }) } as never,
+      builder: { address: BUILDER, feeBps: a('1') },
+      listings: new StoreVenueRoutingGate(listings),
+      slippageCapBps: 500,
+      closeSlippageBps: CLOSE_BPS,
+      ordersPageMax: 100,
+      now,
+    });
+    const keySeed = 'intafaced unit TEST takeback spent seed';
+    const keys = new InMemoryServerAgentKeyStore();
+    const exitStore = new InMemoryEntryExitStore();
+    const exits = new VenueEntryExits({
+      door,
+      store: exitStore,
+      keys: new ServerAgentKeys({ store: keys, keySeed, now }),
+      notices: { failed: async () => undefined },
+      closeSlippageBps: CLOSE_BPS,
+      liveTier: async () => 'basic',
+      freeze: new MemoryFreezeRead(),
+      now,
+    });
+    const protections = new VenueProtections({
+      door,
+      store: new InMemoryEngineProtectionStore(),
+      entryExits: exits,
+      keys,
+      keySeed,
+      closeSlippageBps: CLOSE_BPS,
+      liveTier: async () => 'basic',
+      freeze: new MemoryFreezeRead(),
+      now,
+    });
+
+    try {
+      const feePrep = await door.prepare(person, {
+        owner,
+        signer: { role: 'owner', address: owner },
+        intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
+        actionKey: `builder-fee:${owner}:takeback-spent`,
+      });
+      expect((await door.submit(person, feePrep.actionKey, await signOwner(feePrep.prepared))).outcome).toMatchObject({ accepted: true });
+      const agentPrep = await protections.prepareAgent(person, owner);
+      expect((await door.submit(person, agentPrep.actionKey, await signOwner(agentPrep.prepared))).outcome).toMatchObject({
+        accepted: true,
+      });
+
+      const baseKey = `order:${owner}:${ETH}:takeback-spent`;
+      const bundle: PlaceUserOrdersIntent = {
+        kind: 'place_orders',
+        actionKey: baseKey,
+        orders: [
+          {
+            kind: 'place_order',
+            symbol: ETH,
+            side: 'buy',
+            type: 'limit',
+            timeInForce: 'GTC',
+            amount: a('1'),
+            price: a('3000'),
+            reduceOnly: false,
+            clientOrderKey: `${baseKey}:entry`,
+            builderFee: null,
+          },
+          {
+            kind: 'place_order',
+            symbol: ETH,
+            side: 'sell',
+            type: 'market',
+            timeInForce: 'IOC',
+            amount: a('1'),
+            price: stopWorstPrice('sell', { from: a('2850'), tick: a('0.01'), closeSlippageBps: CLOSE_BPS }),
+            reduceOnly: true,
+            trigger: { price: a('2850'), source: 'mark', role: 'stop_loss' },
+            parentClientOrderKey: `${baseKey}:entry`,
+            clientOrderKey: `${baseKey}:stop_loss`,
+            builderFee: null,
+          },
+        ],
+      };
+      const cover = protections.coverParts(person, 'DE');
+      const prep = await door.prepare(person, { owner, signer: { role: 'owner', address: owner }, intent: bundle });
+      const ans = await door.submit(person, prep.actionKey, await signOwner(prep.prepared), { beforeFirstSend: cover.save });
+      await cover.settle(ans);
+
+      // Tick 1: places 0.5 partial stop.
+      clockMs += 60_000;
+      await exits.tick();
+      expect((await practice.openOrders(acct)).value.filter((o) => o.trigger?.role === 'stop_loss')).toHaveLength(2);
+
+      // Fill remainder.
+      clockMs += 1_000;
+      practice.onTrades('ETH', [{ id: 'tr-fill-spent', px: '2999', sz: '1', takerSide: 'sell', timeMs: clockMs }]);
+
+      // Tick 2: cancel #1 gets lost refusal (connection_lost).
+      clockMs += 60_000;
+      await exits.tick();
+      expect(await exitStore.waiting()).toHaveLength(1);
+
+      // Tick 3: resending cancel #1 gets already_submitted (nonce spent on venue!).
+      clockMs += 60_000;
+      await exits.tick();
+      expect(await exitStore.waiting()).toHaveLength(1);
+
+      // Tick 4: rotates to :retry:2 with a fresh nonce and cancels the partial stop cleanly!
+      clockMs += 60_000;
+      await exits.tick();
+      expect(await exitStore.waiting()).toHaveLength(0);
+      const finalStops = (await practice.openOrders(acct)).value.filter((o) => o.trigger?.role === 'stop_loss');
+      expect(finalStops).toHaveLength(1);
+      expect(finalStops[0]!.venueClientOrderId).toBe(venueClientOrderId('practice', `${baseKey}:stop_loss`));
+    } finally {
+      practiceStore.close();
+    }
   });
 });
