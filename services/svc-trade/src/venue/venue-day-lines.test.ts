@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { DAY_LINE_STEP_MS, decodeCompactDayLine } from '@intafaced/contracts/trade-day-lines-procedures';
+import { decodeCompactMarketDays } from '@intafaced/contracts/trade-market-days-procedures';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { partial } from '@intafaced/service-kit/testing';
 import { VenueDayLines, type DayLineStore } from './venue-day-lines.js';
@@ -227,5 +229,53 @@ describe('the last three months of every market', () => {
     expect(expiredHourly.lines).toEqual({});
     expect(expiredDays.markets['BTC-PERP']?.weekAgo).toBeNull();
     expect(await lines.answer('30m')).toBe(half3);
+  });
+
+  // Catches: compact cache cross-serving legacy callers, stale `asOf` breaking the client's 2h hourly cutoff, or compact replies diverging from legacy.
+  it('caches compact 30m and marketDays separately from legacy while stamping fresh asOf on every compact dayLines reply', async () => {
+    const market = exchange(Date.parse('2026-12-01T00:00:00Z'), [Date.parse('2026-12-20T00:00:00Z')]);
+    const lines = new VenueDayLines({ door: market.door, store: memory(), now: () => new Date(market.now), paceMs: 12_000 });
+    await ticks(lines, 2);
+
+    const legacy30m = await lines.answer('30m');
+    expect(legacy30m.compact).toBeUndefined();
+    expect(legacy30m.asOf).toBeUndefined();
+
+    const compact30m1 = await lines.answer('30m', { compact: true });
+    expect(compact30m1.kept).toBe(true);
+    expect(compact30m1.asOf).toBe(new Date(market.now).toISOString());
+    expect(compact30m1.lines).toEqual({});
+    expect(Object.isFrozen(compact30m1.compact)).toBe(true);
+    expect(decodeCompactDayLine(compact30m1.compact!['BTC-PERP']!, DAY_LINE_STEP_MS['30m'])).toEqual(legacy30m.lines['BTC-PERP']);
+
+    // Clock advance reuses the frozen compact payload but stamps a fresh asOf so the client's 2h hourly cutoff stays accurate.
+    market.now += 90_000;
+    const compact30m2 = await lines.answer('30m', { compact: true });
+    expect(compact30m2.compact).toBe(compact30m1.compact);
+    expect(compact30m2.lines).toBe(compact30m1.lines);
+    expect(compact30m2.asOf).toBe(new Date(market.now).toISOString());
+    expect(compact30m2.asOf).not.toBe(compact30m1.asOf);
+    // Legacy cache stays untouched and never cross-serves compact.
+    expect(await lines.answer('30m')).toBe(legacy30m);
+
+    // 1h has no compact path: asking with compact still serves legacy 1h lines cleanly.
+    const legacy1h = await lines.answer('1h');
+    expect(await lines.answer('1h', { compact: true })).toBe(legacy1h);
+
+    const legacyDays = await lines.days();
+    expect(legacyDays.compact).toBeUndefined();
+    const compactDays1 = await lines.days({ compact: true });
+    const compactDays2 = await lines.days({ compact: true });
+    expect(compactDays2).toBe(compactDays1);
+    expect(Object.isFrozen(compactDays1)).toBe(true);
+    expect(Object.isFrozen(compactDays1.compact)).toBe(true);
+    expect(compactDays1.markets).toEqual({});
+    expect(decodeCompactMarketDays(compactDays1.compact!['BTC-PERP']!)).toEqual(legacyDays.markets['BTC-PERP']);
+
+    // Past the 2h weekAgo expiry, compact days invalidates and nulls weekAgo just like legacy days.
+    market.now += 2 * HOUR + 1;
+    const expiredCompactDays = await lines.days({ compact: true });
+    expect(expiredCompactDays).not.toBe(compactDays1);
+    expect(expiredCompactDays.compact?.['BTC-PERP']?.weekAgo).toBeNull();
   });
 });
