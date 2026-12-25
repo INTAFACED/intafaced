@@ -17,7 +17,7 @@
   },
   "scripts": {
     "build": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json",
-    "typecheck": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json --noEmit && node ../../tooling/ci/test-typecheck.mjs",
+    "typecheck": "node ../../tooling/scripts/tsc.mjs -p tsconfig.test.json --noEmit",
     "test": "vitest run --passWithNoTests",
     "test:watch": "vitest",
     "slice:new": "node bin/slice-new.mjs",
