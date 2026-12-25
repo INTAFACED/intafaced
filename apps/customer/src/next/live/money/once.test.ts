@@ -158,6 +158,8 @@ describe('money on its way is counted once', () => {
     const lies: Lying[] = [{ id: 'trading', where: 'trading', coins: [{ asset: 'USDC', amount: '9900' }] }];
     const once = createOnce();
     expect(once('ann', lies, { value: [out], at: 1 })).toMatchObject({ value: [{ id: '1', amount: '99' }] });
-    expect(once('ben', lies, { value: [{ ...out, there: true }], at: 1 })).toMatchObject({ value: [] });
+    // what had arrived before is there, however often its list says it again
+    for (let i = 0; i < 2; i += 1)
+      expect(once('ben', lies, { value: [{ ...out, there: true }], at: 1 })).toMatchObject({ value: [], flying: [] });
   });
 });

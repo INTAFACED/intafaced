@@ -103,6 +103,8 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
   let lay = new Map<string, Map<string, Scaled>>();
   let steps: Step[] = [];
   let known: Map<string, Known> | null = null;
+  /** What had arrived before anybody looked: it lies in its place. */
+  let settled = new Set<string>();
 
   function look(places: readonly Lying[], now: number): void {
     for (const { id, where, coins, unread = [] } of places) {
@@ -137,7 +139,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
 
   return (whose, places, ways) => {
     const now = Date.now();
-    if (person !== whose) [person, lay, steps, known] = [whose, new Map(), [], null];
+    if (person !== whose) [person, lay, steps, known, settled] = [whose, new Map(), [], null, new Set()];
     look(places, now);
     if (!has(ways)) return ways;
     const opened = known === null;
@@ -145,8 +147,8 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
     known = new Map();
     for (const way of ways.value) {
       const had = before.get(way.id);
-      // what had arrived before anybody looked lies in its place
-      if (!had && way.there && opened) continue;
+      if (!had && way.there && opened) settled.add(way.id);
+      if (settled.has(way.id)) continue;
       const one = had ?? {
         way,
         first: now,
