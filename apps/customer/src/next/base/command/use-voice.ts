@@ -11,7 +11,7 @@ export interface VoiceHook {
   readonly setLang: (lang: VoiceLang) => void;
   readonly abort: () => void;
   readonly clearNotice: () => void;
-  /** True when the browser exposes true on-device speech recognition (`ready`, `downloadable`, `confirm-download`, `downloading`, `listening`). */
+  /** True when the browser exposes the on-device speech interface and hasn't been ruled unavailable. */
   readonly supported: boolean;
   /** True when both EN and DE packs are available/downloadable on this browser. */
   readonly multiLang: boolean;
@@ -36,15 +36,15 @@ export function useVoice(opts: {
     return v.read();
   });
 
-  // Probe on-device availability once on mount and abort cleanly on unmount.
+  // Never call SpeechRecognition.available() on mount: Chromium builds without a speech service
+  // can crash the renderer on that call. Availability is checked only on the first mic press.
   useEffect(() => {
     const v = voiceRef.current;
     if (!v) return;
-    void v.probe();
     return () => v.abort();
   }, []);
 
-  // Closing the command box must always turn off the microphone immediately without cancelling the initial closed-state probe.
+  // Closing the command box must always turn off the microphone immediately.
   const wasOpen = useRef(opts.open);
   useEffect(() => {
     if (wasOpen.current && !opts.open) voiceRef.current?.abort();
@@ -57,7 +57,7 @@ export function useVoice(opts: {
     const st = v.read().status;
     if (st === 'listening') v.stop();
     else if (st === 'confirm-download') v.dismissDownload();
-    else if (st === 'downloading') v.abort();
+    else if (st === 'downloading' || st === 'checking') v.abort();
     else void v.start(marketsRef.current);
   }, []);
 
@@ -89,7 +89,7 @@ export function useVoice(opts: {
     setLang,
     abort,
     clearNotice,
-    supported: state.status !== 'unavailable' && state.status !== 'checking',
+    supported: state.status !== 'unavailable',
     multiLang: state.langs.length > 1,
   };
 }

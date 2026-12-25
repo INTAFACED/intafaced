@@ -10,6 +10,7 @@ import { Command } from './command.ts';
 import { soundsLikeATrade } from './lines.ts';
 import {
   LocalVoice,
+  PROBE_CRASH_KEY,
   UNAVAILABLE_NOTICE,
   buildVoicePhrases,
   extractTranscripts,
@@ -18,6 +19,7 @@ import {
   type SpeechRecognitionInstance,
   type SpeechResultEventLike,
   type VoiceState,
+  type VoiceStorageLike,
 } from './voice.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
@@ -341,17 +343,66 @@ describe('LocalVoice (100% on-device)', () => {
     expect(instances[1]!.lang).toBe('de-DE');
   });
 
-  it('aborts cleanly if closed while an async availability check is in flight', async () => {
-    let resolveAvail!: (v: LocalAvailability) => void;
+  it('aborts cleanly if closed while an async availability check is in flight, even with crash-sentinel storage active', async () => {
+    const data = new Map<string, string>();
+    const storage: VoiceStorageLike = {
+      getItem: (k) => data.get(k) ?? null,
+      setItem: (k, v) => void data.set(k, v),
+      removeItem: (k) => void data.delete(k),
+    };
+    const resolvers: ((v: LocalAvailability) => void)[] = [];
     const { Ctor, instances } = makeFakeRecognition({
-      avail: () => new Promise<LocalAvailability>((r) => void (resolveAvail = r)),
+      avail: () => new Promise<LocalAvailability>((r) => void resolvers.push(r)),
     });
-    const v = new LocalVoice({ onHear: () => undefined, onChange: () => undefined }, { env: { Recognition: Ctor } });
+    const v = new LocalVoice({ onHear: () => undefined, onChange: () => undefined }, { env: { Recognition: Ctor, storage } });
+    expect(v.read().status).toBe('idle');
     const pending = v.start(MARKETS);
+    expect(v.read().status).toBe('checking');
+    expect(data.get(PROBE_CRASH_KEY)).toBe('1');
+
+    // A sibling LocalVoice constructed while a probe is legitimately in flight must not mistake it for a prior crash.
+    const sibling = new LocalVoice({ onHear: () => undefined, onChange: () => undefined }, { env: { Recognition: Ctor, storage } });
+    expect(sibling.read().status).toBe('idle');
+
+    // Aborting mid-probe must return to `idle` (never `unavailable`), and settling clears the sentinel cleanly.
     v.abort();
-    resolveAvail('available');
+    expect(v.read().status).toBe('idle');
+    for (const r of resolvers) r('available');
     expect(await pending).toBe(false);
     expect(instances).toHaveLength(0);
+    expect(data.has(PROBE_CRASH_KEY)).toBe(false);
+  });
+
+  it('tracks a probe crash sentinel while available() is in flight and stays unavailable if an earlier probe crashed the tab', async () => {
+    const data = new Map<string, string>();
+    const storage: VoiceStorageLike = {
+      getItem: (k) => data.get(k) ?? null,
+      setItem: (k, v) => void data.set(k, v),
+      removeItem: (k) => void data.delete(k),
+    };
+    const resolvers: ((v: LocalAvailability) => void)[] = [];
+    const availSpy = vi.fn(() => new Promise<LocalAvailability>((r) => void resolvers.push(r)));
+    const { Ctor } = makeFakeRecognition({ avail: availSpy });
+
+    // Constructing LocalVoice never calls available() or writes storage.
+    const v = new LocalVoice({ onHear: () => undefined, onChange: () => undefined }, { env: { Recognition: Ctor, storage } });
+    expect(availSpy).not.toHaveBeenCalled();
+    expect(data.has(PROBE_CRASH_KEY)).toBe(false);
+
+    // While available() is in flight, the crash sentinel is present in session storage; settling clears it.
+    const p = v.probe();
+    expect(data.get(PROBE_CRASH_KEY)).toBe('1');
+    for (const r of resolvers) r('available');
+    expect(await p).toBe('ready');
+    expect(data.has(PROBE_CRASH_KEY)).toBe(false);
+
+    // If a prior tab crashed mid-probe (sentinel left behind on reload), LocalVoice refuses to call available() again.
+    data.set(PROBE_CRASH_KEY, '1');
+    availSpy.mockClear();
+    const afterCrash = new LocalVoice({ onHear: () => undefined, onChange: () => undefined }, { env: { Recognition: Ctor, storage } });
+    expect(afterCrash.read().status).toBe('unavailable');
+    expect(await afterCrash.start(MARKETS)).toBe(false);
+    expect(availSpy).not.toHaveBeenCalled();
   });
 
   it('extracts multi-segment full-utterance N-best alternatives without duplicates', () => {
