@@ -37,7 +37,7 @@ import { movesOf, peopleOf } from './moves';
 import { call, names } from './named';
 import { within, type Past } from './past';
 import { depositRoute, intoSpending, spending, wallet } from './reads';
-import { isHere, settled } from './settled';
+import { isHere, settled, whichOne } from './settled';
 import { answer, beganBy, holdsOn, paidAt, pastFor } from './then';
 import { waysOf } from './ways';
 
@@ -221,16 +221,23 @@ const daysFor = perKey((key) => {
   });
 });
 
-/** A correction that is gone again a moment later was a list that came late, so a new one waits this long. */
-const STANDS_MS = 60_000;
-/** `whose`: whose it is, and after which month. */
-let correction: { readonly whose: string; readonly told: Dec; readonly other: Dec; readonly since: Time } | null = null;
-function correctionStands(whose: string, now: Dec): boolean {
-  const last = correction?.whose === whose ? correction : null;
-  if (!last || last.told === now) correction = { whose, told: now, other: now, since: 0 };
-  else if (last.other !== now) correction = { ...last, other: now, since: Date.now() };
-  else if (Date.now() - last.since >= STANDS_MS) correction = { ...last, told: now };
-  return correction!.told === now;
+/** A correction that is gone again a moment later was a list that came late. So a new one waits this long, and until then what was told last stays. */
+const STANDS_MS = 20_000;
+interface Standing {
+  /** Whose it is, and after which month. */
+  readonly whose: string;
+  readonly corrected: Dec;
+  readonly value: readonly Statement[];
+  readonly other: Dec;
+  readonly since: Time;
+}
+let standing: Standing | null = null;
+function standingNow(whose: string, corrected: Dec, value: readonly Statement[]): readonly Statement[] {
+  const last = standing?.whose === whose ? standing : null;
+  const since = last?.other === corrected ? last.since : Date.now();
+  const waits = last && corrected !== '0' && corrected !== last.corrected && Date.now() - since < STANDS_MS;
+  standing = waits ? { ...last, other: corrected, since } : { whose, corrected, value, other: corrected, since };
+  return standing.value;
 }
 const UNREAD: KeptMonths = { opening: null, months: [] };
 const COUNTED_ANEW = 'The months that are kept for you can’t be read right now, so these figures were counted anew.';
@@ -246,9 +253,10 @@ const statements = part((get): Answer<readonly Statement[]> => {
       ? past
       : { value: keptAlone(own.months, past.why).statements, at: Date.now() };
   const { statements: told, next, corrected } = monthsNow({ past: past.value, months: own?.months ?? null });
-  if (!correctionStands(`${own?.whose ?? ''} ${own?.months?.months.at(-1)?.id ?? ''}`, corrected)) return LOADING;
+  const value = standingNow(`${whichOne(get)} ${own?.months?.months.at(-1)?.id ?? ''}`, corrected, told);
+  if (value !== told) return { ...past, value, late: true };
   if (own?.months && next && !past.late && !past.value.partial) keep(own.whose, next);
-  return { ...past, value: told };
+  return { ...past, value };
 });
 const yearsKept = kept(({ rows, trades, today }: Pick<Told, 'rows' | 'trades'> & { today: Time }) => yearsOf(rows, trades, today));
 const years = part((get): Answer<readonly Year[]> => {

@@ -793,6 +793,18 @@ describe('whose money it is', () => {
         ['2026-12', '1051.5', '66.5', '1118'],
         ['2026-11', '1000', '51.5', '1051.5'],
       ]);
+      // Catches: the room empty for a minute, or a correction shown that is gone again a moment later, because one list came before another.
+      const list = w.readings.get('next-arrivals:0xann')!;
+      const corrects = () => {
+        const now = statements.read();
+        return 'value' in now ? [now.is, now.value.map((one) => one.corrected), now.value[1]!.end] : now;
+      };
+      list.set(ok([came, { ...came, arrivalId: '1:0x2', amount: '0.5', arrivedAt: '2026-11-20T00:00:00.000Z' }]));
+      expect([looks(1), corrects()]).toEqual([expect.any(Array), ['old', [undefined, undefined], '1051.5']]);
+      list.set(ok([came]));
+      expect([looks(1), corrects()]).toEqual([expect.any(Array), ['known', [undefined, undefined], '1051.5']]);
+      list.set(ok([came, { ...came, arrivalId: '1:0x2', amount: '0.5', arrivedAt: '2026-11-20T00:00:00.000Z' }]));
+      expect([looks(1), looks(21), corrects()]).toEqual([expect.any(Array), expect.any(Array), ['known', ['0.5', undefined], '1051.5']]);
       w.readings.get('next-months:ann v:0xann:')!.set(no);
       const now = statements.read();
       expect('value' in now && now.value[1]!.note).toContain('can’t be read right now');
