@@ -43,7 +43,7 @@ function reasons(p: Position, dangers: readonly Danger[]) {
     if (d.kind === 'weekend' || d.kind === 'closed market') parts.push('May jump at open');
     if (d.kind === 'funding') parts.push('High funding');
     if (d.kind === 'crash') parts.push('Sharp move');
-    if (d.kind === 'stop') parts.push('Large loss at stop');
+    if (d.kind === 'stop' && d.fix) parts.push('Large loss at stop');
     if (d.kind === 'near liquidation' && p.room === null) parts.push('Near liquidation');
   }
   return [...new Set(parts)].join(' · ');
