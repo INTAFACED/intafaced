@@ -1,5 +1,5 @@
 /** The one line that runs through the sheet. Left of now it is a time, right of now a move of every price. The whole page reads it. */
-export type Moment = { is: 'now' } | { is: 'then'; t: number } | { is: 'if'; move: number };
+export type Moment = { is: 'now' } | { is: 'then'; t: number } | { is: 'if'; move: number; typed?: true };
 export type Span = 'day' | 'week' | 'month' | 'quarter' | 'year';
 const HOUR = 3_600_000,
   DAY = 24 * HOUR;
@@ -59,7 +59,7 @@ export class Line {
       held === this.held &&
       (was.is === 'now' ||
         (was.is === 'then' && moment.is === 'then' && was.t === moment.t) ||
-        (was.is === 'if' && moment.is === 'if' && was.move === moment.move))
+        (was.is === 'if' && moment.is === 'if' && was.move === moment.move && was.typed === moment.typed))
     )
       return;
     this.moment = moment;

@@ -154,6 +154,7 @@ const REMOVAL_FLOOR_SHARE = parseAmount('0.1');
 const LEDGER_UPDATES_SURELY_WHOLE = 500;
 const LISTED_WITHDRAWALS_KEPT = 10_000;
 const LONG_LEDGERS_KEPT = 50;
+const ORDER_HISTORIES_KEPT = 50;
 
 interface ListedWithdrawal {
   readonly type: 'send' | 'withdraw';
@@ -236,7 +237,7 @@ export function marginAccountOf(m: HlMarket): UserVenueMarket['marginAccount'] {
 }
 
 function venueLiquidationPx(px: Json | undefined): LiquidationPrice {
-  if (typeof px === 'string') return { known: true, value: parseAmount(px) };
+  if (typeof px === 'string') return { known: true, value: amt(px, 'liquidationPx') };
   return px === null ? { known: false, none: true } : { known: false };
 }
 
@@ -271,8 +272,18 @@ interface MadeList {
   readonly untilMs: number;
 }
 
+interface MadeOrderHistory {
+  readonly list: readonly UserVenueOrderRecord[];
+  readonly text: string;
+  readonly index: MarketIndex | null;
+  readonly closedSizesVersion: number;
+  readonly leverages: readonly (readonly [string, number | null])[];
+}
+
 export abstract class HyperliquidReads extends HyperliquidCore {
   private madeList: MadeList | null = null;
+  private readonly madeHistories = new Map<string, MadeOrderHistory>();
+  private closedSizesVersion = 0;
   /** Withdrawals the venue has listed, by account and signed nonce. */
   private readonly listedWithdrawals = new Map<string, ListedWithdrawal>();
   private readonly longLedgers = new Map<string, LongLedger>();
@@ -961,11 +972,18 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   async accountSummary(account: UserVenueAccount): Promise<AsOf<UserVenueAccountSummary>> {
-    const p = obj(await this.info({ type: 'clearinghouseState', user: this.user(account) }), 'clearinghouseState');
+    const user = this.user(account);
+    const [rawState, { mode, spot }] = await Promise.all([
+      this.info({ type: 'clearinghouseState', user }),
+      this.reportedMode(account).then(async (reported) => ({
+        mode: reported,
+        spot: reported === 'unified' ? obj(await this.info({ type: 'spotClearinghouseState', user }), 'spotClearinghouseState') : null,
+      })),
+    ]);
+    const p = obj(rawState, 'clearinghouseState');
     const summary = obj(p.marginSummary, 'marginSummary');
     const maintenance = amt(p.crossMaintenanceMarginUsed, 'crossMaintenanceMarginUsed');
-    const mode = await this.reportedMode(account);
-    const one = mode === 'unified' ? await this.oneBalance(account) : null;
+    const one = spot ? oneBalanceOf(spot) : null;
     const equity = one ? one.total : amt(summary.accountValue, 'accountValue');
     return this.asOf(
       {
@@ -976,7 +994,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         usedMargin: amt(summary.totalMarginUsed, 'totalMarginUsed'),
         maintenanceMargin: maintenance,
         marginRatio: compare(equity, ZERO) > 0 ? { known: true, value: div(maintenance, equity, 'ceil') } : { known: false },
-        crossAvailable: await this.crossAvailable(account, p),
+        crossAvailable: this.crossAvailableOf(p, mode, spot),
         ...(mode === 'standard' ? {} : { whole: one ? { known: true, value: one.total } : { known: false } }),
       },
       typeof p.time === 'number' ? p.time : undefined,
@@ -991,22 +1009,34 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    */
   private async oneBalance(account: UserVenueAccount): Promise<OneBalance> {
     const spot = obj(await this.info({ type: 'spotClearinghouseState', user: this.user(account) }), 'spotClearinghouseState');
-    const held = arr(spot.balances, 'spot balances').map((row) => obj(row, 'spot balance'));
-    const usdc = held.find((row) => row.coin === PERP_QUOTE);
-    if (!usdc) return { total: ZERO, leaves: ZERO };
-    const total = amt(usdc.total, 'spot total');
-    return { total, leaves: max(sub(total, amt(usdc.hold, 'spot hold')), ZERO) };
+    return oneBalanceOf(spot);
   }
 
   protected async crossAvailable(account: UserVenueAccount, state: { [key: string]: Json }): Promise<MaybeKnown<Amount>> {
     try {
       const mode = await this.reportedMode(account);
+      const spot =
+        mode === 'unified'
+          ? obj(await this.info({ type: 'spotClearinghouseState', user: this.user(account) }), 'spotClearinghouseState')
+          : null;
+      return this.crossAvailableOf(state, mode, spot);
+    } catch (error) {
+      this.warn(`venue account: cross margin left not known: ${messageOf(error)}`);
+    }
+    return { known: false };
+  }
+
+  private crossAvailableOf(
+    state: { [key: string]: Json },
+    mode: VenueAccountMode | null,
+    spot: { [key: string]: Json } | null,
+  ): MaybeKnown<Amount> {
+    try {
       if (mode === 'standard' && state.crossMarginSummary !== undefined) {
         const value = amt(obj(state.crossMarginSummary, 'crossMarginSummary').accountValue, 'cross accountValue');
         return { known: true, value: sub(value, amt(state.crossMaintenanceMarginUsed, 'crossMaintenanceMarginUsed')) };
       }
-      if (mode === 'unified') {
-        const spot = obj(await this.info({ type: 'spotClearinghouseState', user: this.user(account) }), 'spotClearinghouseState');
+      if (mode === 'unified' && spot !== null) {
         const rows = Array.isArray(spot.tokenToAvailableAfterMaintenance) ? spot.tokenToAvailableAfterMaintenance : [];
         const usdc = rows.find((row) => Array.isArray(row) && row[0] === 0);
         if (Array.isArray(usdc)) return { known: true, value: amt(usdc[1], 'USDC available after maintenance') };
@@ -1122,8 +1152,18 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   protected noteTraded(venueOrderId: string, traded: Traded, left: Amount = ZERO): void {
-    if (this.closedSizes.size >= CLOSED_SIZES_KEPT) this.closedSizes.clear();
-    this.closedSizes.set(`${venueOrderId}:${left}`, traded);
+    const key = `${venueOrderId}:${left}`;
+    if (!this.closedSizes.has(key) && this.closedSizes.size >= CLOSED_SIZES_KEPT) {
+      let drop = CLOSED_SIZES_EVICT;
+      for (const oldest of this.closedSizes.keys()) {
+        this.closedSizes.delete(oldest);
+        drop -= 1;
+        if (drop <= 0) break;
+      }
+    }
+    this.closedSizes.delete(key);
+    this.closedSizes.set(key, traded);
+    this.closedSizesVersion += 1;
   }
 
   /**
@@ -1206,29 +1246,73 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    * part-filled state comes from its sizes; the time placed is the order's own `timestamp`. Newest placed first.
    */
   async orderHistory(account: UserVenueAccount, opts: { readonly fresh?: boolean } = {}): Promise<AsOf<readonly UserVenueOrderRecord[]>> {
-    const raw = arr(
-      await this.info({ type: 'historicalOrders', user: this.user(account) }, { fresh: opts.fresh === true }),
-      'historical orders',
-    );
+    const user = this.user(account);
+    const text = await this.infoText({ type: 'historicalOrders', user }, { fresh: opts.fresh === true });
     const lev = this.leverageLookup(account);
-    const entryOf = entriesOfSignedExits(raw);
-    const read: (SizedAsSent & { readonly placedAtMs: number })[] = [];
-    for (const wrapped of latestEntryPerOrder(raw)) {
-      const order = obj(wrapped.order, 'historical order.order');
-      const venueStatus = str(wrapped.status, 'historical order status');
-      const status = endOf(venueStatus, order);
-      const one = withCancelReason(await this.toOrder(account, order, status === 'open' ? null : status, lev, venueStatus), venueStatus);
-      const entry = entryOf.get(String(order.oid));
-      read.push({
-        order: entry === undefined ? one : { ...one, parentClientOrderId: entry },
-        placedAtMs: int(order.timestamp, 'order timestamp'),
-        ...endedAt(wrapped),
-      });
+    const made = opts.fresh === true ? undefined : this.madeHistories.get(user);
+    if (
+      made &&
+      made.text === text &&
+      made.closedSizesVersion === this.closedSizesVersion &&
+      (made.index === null || (await this.loadMarkets()) === made.index) &&
+      (made.leverages.length === 0 ||
+        (await Promise.all(made.leverages.map(async ([coin, before]) => (await lev(coin)) === before))).every((same) => same))
+    ) {
+      return this.asOf(made.list);
     }
+    const raw = arr(parseJson(text), 'historical orders');
+    const entryOf = entriesOfSignedExits(raw);
+    const levCoins = new Set<string>();
+    const trackLev = (coin: string) => {
+      levCoins.add(coin);
+      return lev(coin);
+    };
+    const read = await Promise.all(
+      latestEntryPerOrder(raw).map(async (wrapped): Promise<SizedAsSent & { readonly placedAtMs: number }> => {
+        const order = obj(wrapped.order, 'historical order.order');
+        const venueStatus = str(wrapped.status, 'historical order status');
+        const status = endOf(venueStatus, order);
+        const one = withCancelReason(
+          await this.toOrder(account, order, status === 'open' ? null : status, trackLev, venueStatus),
+          venueStatus,
+        );
+        const entry = entryOf.get(String(order.oid));
+        return {
+          order: entry === undefined ? one : { ...one, parentClientOrderId: entry },
+          placedAtMs: int(order.timestamp, 'order timestamp'),
+          ...endedAt(wrapped),
+        };
+      }),
+    );
     const orders = await this.sized(account, read);
-    const list = orders.map((order, i): UserVenueOrderRecord => ({ order, placedAt: new Date(read[i]?.placedAtMs ?? 0) }));
-    list.sort((a, b) => b.placedAt.getTime() - a.placedAt.getTime());
+    const list = Object.freeze(
+      orders
+        .map((order, i): UserVenueOrderRecord => ({ order, placedAt: new Date(read[i]?.placedAtMs ?? 0) }))
+        .sort((a, b) => b.placedAt.getTime() - a.placedAt.getTime()),
+    );
+    const since = this.clock().getTime() - CLOSED_SIZES_SINCE_MS;
+    const unresolved = read.some(
+      ({ order, placedAtMs }) =>
+        order.reduceOnly &&
+        order.filled !== ZERO &&
+        placedAtMs >= since &&
+        !this.closedSizes.has(`${order.venueOrderId}:${sub(order.amount, order.filled)}`),
+    );
+    if (!unresolved) {
+      const leverages = await Promise.all(
+        [...levCoins].map(async (coin): Promise<readonly [string, number | null]> => [coin, await lev(coin)]),
+      );
+      const index = read.length === 0 ? null : await this.loadMarkets();
+      this.keepOrderHistory(user, { list, text, index, closedSizesVersion: this.closedSizesVersion, leverages });
+    }
     return this.asOf(list);
+  }
+
+  private keepOrderHistory(user: string, read: MadeOrderHistory): void {
+    this.madeHistories.delete(user);
+    const [oldest] = this.madeHistories.keys();
+    if (oldest !== undefined && this.madeHistories.size >= ORDER_HISTORIES_KEPT) this.madeHistories.delete(oldest);
+    this.madeHistories.set(user, read);
   }
 
   /**
@@ -1334,13 +1418,13 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       const totalFee = amt(f.fee, 'fill fee');
       const builderFee = f.builderFee !== undefined ? amt(f.builderFee, 'fill builderFee') : ZERO;
       const dir = typeof f.dir === 'string' ? f.dir : '';
-      const perp = m?.kind === 'perpetual';
+      const perp = m !== undefined ? m.kind === 'perpetual' : isUnlistedPerpFill(coin, dir);
       list.push({
         fillId,
         tid: String(int(f.tid, 'tid')),
         venueClientOrderId: typeof f.cloid === 'string' ? f.cloid.toLowerCase() : null,
         ...(typeof f.oid === 'number' ? { venueOrderId: String(f.oid) } : {}),
-        symbol: m?.symbol ?? coin,
+        symbol: m?.symbol ?? (perp ? `${coin}-PERP` : coin),
         side: f.side === 'B' ? 'buy' : 'sell',
         price: amt(f.px, 'fill px'),
         amount: amt(f.sz, 'fill sz'),
@@ -1425,7 +1509,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
             : 'short';
       list.push({
         liquidationId,
-        symbol: m?.symbol ?? coin,
+        symbol: perpSymbolOf(m, coin),
         side,
         state: 'done',
         parts: sorted.map((f) => ({
@@ -1479,7 +1563,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       const szi = amt(delta.szi, 'funding szi');
       list.push({
         paymentId,
-        symbol: m?.symbol ?? coin,
+        symbol: perpSymbolOf(m, coin),
         side: compare(szi, ZERO) < 0 ? 'short' : 'long',
         size: abs(szi),
         markPrice: null,
@@ -2281,6 +2365,7 @@ function bookDigest(bids: readonly HlBookLevel[], asks: readonly HlBookLevel[]):
 /** Older orders that only closed keep the size they were sent with: reading every trade of a busy account back would spend the venue's limit of requests. */
 const CLOSED_SIZES_SINCE_MS = 30 * 24 * HOUR_MS;
 const CLOSED_SIZES_KEPT = 20_000;
+const CLOSED_SIZES_EVICT = 4_000;
 
 /** An order as the venue lists it, with when it was placed and, once it has ended, when that was. */
 interface SizedAsSent {
@@ -2321,6 +2406,27 @@ function withTraded(order: UserVenueOrder, { size, price }: Traded): UserVenueOr
 
 function fillIdOf(f: { readonly [key: string]: Json }): string {
   return `${int(f.time, 'fill time')}:${str(f.coin, 'fill coin')}:${int(f.tid, 'tid')}`;
+}
+
+/**
+ * External: on Hyperliquid, spot pair coins start with `@` or contain `/` (`@107`, `PURR/USDC`), prediction markets start with `#`
+ * or `+` (`#14881`), and spot fills carry `dir` `'Buy'`, `'Sell'`, or `'Spot Dust Conversion'`. Perpetual coins (main DEX like
+ * `BTC`, or HIP-3 like `xyz:TSLA`) carry none of those markers and use position directions (`'Open Long'`, `'Close Long'`,
+ * `'Long > Short'`, `'Liquidated ...'`, `'Auto-Deleveraging'`, `'Settlement'`).
+ */
+const NON_PERP_COIN = /^[@#+]|\//;
+const SPOT_FILL_DIRS: ReadonlySet<string> = new Set(['Buy', 'Sell', 'Spot Dust Conversion']);
+
+function isPerpCoin(coin: string): boolean {
+  return coin !== '' && !NON_PERP_COIN.test(coin);
+}
+
+function isUnlistedPerpFill(coin: string, dir: string): boolean {
+  return isPerpCoin(coin) && dir !== '' && !SPOT_FILL_DIRS.has(dir);
+}
+
+function perpSymbolOf(m: HlMarket | undefined, coin: string): string {
+  return m?.symbol ?? (isPerpCoin(coin) ? `${coin}-PERP` : coin);
 }
 
 /** The other side of somebody's liquidation carries the same mark, with the name of who was liquidated. */
@@ -2532,6 +2638,14 @@ const TRANSFER_MARGIN_DIVISOR = parseAmount('10');
 interface OneBalance {
   readonly total: Amount;
   readonly leaves: Amount;
+}
+
+function oneBalanceOf(spot: { [key: string]: Json }): OneBalance {
+  const held = arr(spot.balances, 'spot balances').map((row) => obj(row, 'spot balance'));
+  const usdc = held.find((row) => row.coin === PERP_QUOTE);
+  if (!usdc) return { total: ZERO, leaves: ZERO };
+  const total = amt(usdc.total, 'spot total');
+  return { total, leaves: max(sub(total, amt(usdc.hold, 'spot hold')), ZERO) };
 }
 
 /**

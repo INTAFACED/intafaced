@@ -1,4 +1,5 @@
 import { dec, roundScaled, str, times } from '../../../data/decimal';
+import { refusalCopy } from '../../../data/refusals';
 import type { VenueEndReason } from '@intafaced/venue-contracts';
 import type { ActionResult, VenueUp } from '../../../features/trade/plain';
 import { wentNowhere, type ApiResult } from '../../../shared/api';
@@ -18,9 +19,13 @@ export interface Refusal {
 /** What the rules say of a figure they couldn't get. A market that the exchange doesn't list isn't one of them. */
 const UNREAD = /(?:_unread|(?<!market)_unknown|\.exchange_away|\.venue_down|\.no_reference_price|\.fee_unpublished)$/;
 export const passes = ({ refused, passes: said, allow }: Refusal): boolean => !allow && (said === true || UNREAD.test(refused));
+/** A read got no answer at all, or the door's own while a new version starts (never `uncertain`, which belongs to writes). */
+export const readNoAnswer = (answer: ApiResult<unknown>): boolean => !answer.ok && (wentNowhere(answer) || answer.reason === 'unreachable');
+/** No answer at all, or the door's own while a new version starts: the call never reached a service or got no reply. */
+export const noAnswer = (answer: ApiResult<unknown>): boolean => readNoAnswer(answer) || (!answer.ok && answer.reason === 'uncertain');
 /** No answer at all, one that nobody could read, or the door's own while a new version starts: the question went nowhere. */
 export const unheard = (answer: Extract<ApiResult<unknown>, { ok: false }>): Pick<Refusal, 'passes'> =>
-  wentNowhere(answer) || ['unreachable', 'invalid_response', 'uncertain'].includes(answer.reason) ? { passes: true } : {};
+  noAnswer(answer) || answer.reason === 'invalid_response' ? { passes: true } : {};
 
 /** An exact number as a person reads it: every digit it has, with thousands apart. */
 export function shown(value: string): string {
@@ -92,15 +97,44 @@ export function passedWords(side: 'long' | 'short', entry: string, now: string):
 }
 
 /** A moment as a service writes it down. Nobody reads "2026-12-25T00:00:00.000Z". */
-const WRITTEN = /\b\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?Z/g;
+const WRITTEN = /\b\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)/g;
 /** Our own exchange signs its files with this name, so that whoever gets one can tell. In a sentence it is the exchange. */
-const ITS_NAME = /\bPractice\b/g;
-export const said = (words: string): string => {
-  const text = words
+const INTAFACED_PRACTICE = /\bINTAFACED\s+practice\b/gi;
+const OF_PRACTICE_MONEY = /\bof\s+practice\s+money\b/gi;
+const PRACTICE_ACCOUNT = /\bpractice\s+account\b/gi;
+const PRACTICE_MONEY = /\bpractice\s+money\b/gi;
+const PRACTICE_VENUE = /\bpractice\s+(?:exchange|venue)\b/gi;
+const PRACTICE_NETWORK = /\bpractice\s+network\b/gi;
+const IN_PRACTICE_MODE = /\bin\s+practice\s+mode\b/gi;
+const PRACTICE_MODE = /\bpractice\s+mode\b/gi;
+const ITS_NAME = /\b(?:the\s+)?practice\b/gi;
+/** Raw dotted service code (e.g. `trade.venue_down`) that has no human sentence yet. */
+const RAW_CODE = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/i;
+
+/** Scrubs raw ISO-8601 timestamps and practice-venue wording from service refusal text without breaking real words. */
+export function scrubWords(words: string): string {
+  return words
     .trim()
     .replace(WRITTEN, (at) => clock(at))
-    .replace(ITS_NAME, 'the exchange');
-  if (!text) return 'Nothing was sent.';
+    .replace(INTAFACED_PRACTICE, 'INTAFACED')
+    .replace(OF_PRACTICE_MONEY, '')
+    .replace(PRACTICE_ACCOUNT, 'trading account')
+    .replace(PRACTICE_MONEY, 'money')
+    .replace(PRACTICE_VENUE, 'exchange')
+    .replace(PRACTICE_NETWORK, 'network')
+    .replace(IN_PRACTICE_MODE, 'here')
+    .replace(PRACTICE_MODE, 'this account')
+    .replace(ITS_NAME, 'the exchange')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+([.,!?;:])/g, '$1')
+    .trim();
+}
+
+export const said = (words: string, fallback = 'Nothing was sent.'): string => {
+  const trimmed = words.trim();
+  if (trimmed && RAW_CODE.test(trimmed)) return refusalCopy(trimmed).body;
+  const text = scrubWords(words);
+  if (!text) return fallback;
   const first = text[0]!.toUpperCase() + text.slice(1);
   return /[.!?]$/.test(first) ? first : `${first}.`;
 };

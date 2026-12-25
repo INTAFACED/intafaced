@@ -19,7 +19,7 @@ import { coinsOnRecord } from './next-coins.mjs';
 const namedAccount = (page, handle) => page.getByRole('button').filter({ has: page.getByText(handle, { exact: true }) });
 const phone = devices['iPhone 15'];
 test.use({ ...phone, viewport: { width: 393, height: 852 }, browserName: 'webkit', channel: '', launchOptions: {} });
-const run = nextVenue('phone');
+const run = nextVenue('phone', { secondUser: true });
 // Catches: the phone authorising the wrong side, losing protection or charging again on a hold. The desk never opens the phone sheets.
 test('on the phone a short keeps its stop and target until closed and the three totals agree', async ({ page }) => {
   test.setTimeout(300_000);

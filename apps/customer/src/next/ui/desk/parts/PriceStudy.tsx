@@ -4,7 +4,7 @@ import { ifClosed } from '../../../base/at-price';
 import { abs, cmp, div, sub } from '../../../base/dec';
 import { boxOf, roomOf } from '../../../base/size';
 import { useBars } from '../chart';
-import { cash, Pair, pct, price, State, tone, useFeed, usePlug, val } from '../core';
+import { cash, makes, Pair, pct, price, State, tone, useFeed, usePlug, val } from '../core';
 
 /** Compare the proposed stop distance to moves from the open of completed
  * daily candles. No intraday extrapolation and no money inferred from a bar. */
@@ -102,7 +102,7 @@ export function PriceStudy({ point, m }: { point: Point; m: Market }) {
       {result.unsure && <p className="warn">A liquidation can’t be ruled out</p>}
       {r && (
         <Pair name="Estimated P&L">
-          <span className={tone(ifClosed(r))}>{cash(ifClosed(r), true)}</span>
+          <span className={tone(ifClosed(r))}>{makes(ifClosed(r))}</span>
         </Pair>
       )}
       <Pair name="Equity">{cash(result.equity)}</Pair>

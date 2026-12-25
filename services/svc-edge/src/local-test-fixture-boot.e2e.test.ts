@@ -58,21 +58,38 @@ async function boot(extra: Record<string, string | undefined>): Promise<Outcome>
   child.stdout?.on('data', (d: Buffer) => (output += d.toString()));
   child.stderr?.on('data', (d: Buffer) => (output += d.toString()));
 
-  const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
+  let errored = false;
+  const closed = new Promise<void>((resolve) => {
+    child.once('close', () => resolve());
+    child.once('error', () => {
+      errored = true;
+      resolve();
+    });
+  });
+  const alive = () => !errored && child.exitCode === null && child.signalCode === null;
   const deadline = Date.now() + 60_000;
   let listened = false;
-  while (Date.now() < deadline && child.exitCode === null) {
+  while (Date.now() < deadline && alive()) {
     try {
-      const res = await fetch(`http://127.0.0.1:${port}/health`);
+      const res = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(2_000) });
       if (res.ok) {
         listened = true;
         break;
       }
     } catch {}
+    if (!alive()) break;
     await new Promise((r) => setTimeout(r, 200));
   }
-  if (child.exitCode === null) child.kill();
-  await exited;
+  let forceKill: ReturnType<typeof setTimeout> | undefined;
+  if (alive()) {
+    child.kill('SIGTERM');
+    forceKill = setTimeout(() => {
+      if (alive()) child.kill('SIGKILL');
+    }, 5_000);
+    forceKill.unref();
+  }
+  await closed;
+  if (forceKill !== undefined) clearTimeout(forceKill);
   return { listened, exitCode: child.exitCode, output };
 }
 
@@ -105,7 +122,9 @@ describe('svc-edge boot refuses local-test stand-ins outside explicit dev/test',
         EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: undefined,
       });
       expect(out.listened).toBe(false);
+      expect(out.exitCode).not.toBe(0);
       expect(out.output).toContain(EDGE_PRINCIPAL_REFUSE_CODE);
     },
+    90_000,
   );
 });

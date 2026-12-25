@@ -4,6 +4,7 @@
  * engine exactly what the desktop's forms ask, and nothing goes out without the review.
  */
 import { openPart } from '../../base/cover.ts';
+import { isWithout, stillGoes } from '../../base/fired.ts';
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FocusEvent, type JSX, type ReactNode } from 'react';
 import { did } from '../../base/command/did.ts';
 import { atItsEnd } from '../../base/at-price.ts';
@@ -1215,7 +1216,11 @@ export function ExitForm({
             </Fact>
           ) : null}
           {stops && !p.stop ? (
-            p.read === 'known' ? (
+            p.fired ? (
+              <Fact name="Stop fired" warn>
+                {stillGoes({ side: p.side, fired: p.fired }, a?.symbol ?? id, (x) => many(x, 8))}
+              </Fact>
+            ) : isWithout({ stop: p.stop, fired: p.fired, guardsRead: p.read }) ? (
               <Fact name="Without one" warn>
                 {withoutOne(dangers, { market, value: p.value, coin: p.coin })}
               </Fact>

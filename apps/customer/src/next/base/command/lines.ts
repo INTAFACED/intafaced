@@ -1,6 +1,7 @@
 /** Trades in words: a person's own word with its blanks, and an idea pasted out of a chat. Text in, text out; the plug reads the result. */
 import type { Word } from './mine.ts';
 import { plain } from './match.ts';
+import { plainly as plainNumber } from './numbers.ts';
 
 /** Words that start or shape a trade. A line without one of them is a search. */
 export const DOING = new Set(
@@ -151,19 +152,18 @@ export function idea(raw: string): { line: string; left: readonly string[] } | n
     .trim();
   if (t.length > 1200) return null;
   const side = /\b(long|buy|short|sell)\b/i.exec(t)?.[1]?.toLowerCase();
-  const n = String.raw`\$?(\d[\d,]*(?:\.\d+)?k?)`;
+  const n = String.raw`\$?((?:\d(?:[\d.,]*\d)?|[.,]\d+)k?)`;
+  const idx = String.raw`(?:[1-9](?=\s|[:@-])|\s+[1-9](?=(?:\s*[:@-]\s*|\s+)(?:(?:zone|price|loss|profit|at|is)\s*(?:[:@-]\s*)?)?\$?(?:\d|[.,]\d)))?`;
   const one = (words: string): { v: string; range: boolean; more: boolean } | null => {
     const all = [
       ...t.matchAll(
         new RegExp(
-          String.raw`\b(?:${words})\s*\d?\s*(?:zone|price|loss|profit|at|is)?\s*[:@-]?\s*${n}(?!\s?%)(?:\s*(?:-|to|/)\s*${n})?`,
+          String.raw`\b(?:${words})${idx}\s*(?:zone|price|loss|profit|at|is)?\s*[:@-]?\s*${n}(?!\d|[.,]\d|\s?%)(?:\s*(?:-|to|/)\s*${n})?`,
           'gi',
         ),
       ),
     ];
-    return all[0]
-      ? { v: all[0][1]!.replace(/,/g, ''), range: all[0][2] !== undefined, more: all.length > 1 || all[0][2] !== undefined }
-      : null;
+    return all[0] ? { v: plainNumber(all[0][1]!), range: all[0][2] !== undefined, more: all.length > 1 || all[0][2] !== undefined } : null;
   };
   const stop = one('stop|sl|stoploss|invalidation'),
     target = one('target|targets|tp|take profit|takeprofit'),

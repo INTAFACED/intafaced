@@ -7,7 +7,6 @@ import { parseInviteExpiry, parseInviteHashes } from './auth/founder-enrolment.j
 import { parseRefreshRecoverySeconds } from './auth/refresh-cookie.js';
 import { parseRegistrationAllowlist } from './registration-allowlist.js';
 import { parseDisplayCurrencyList } from './preferences/account-display.js';
-import { parseMembershipTiers } from './membership/membership-offer.js';
 import { parseSelfFreezeLiftWait } from './auth/self-freeze-lift.js';
 import { parseAppealWindowDays } from './account/appeals.js';
 import { parseSecurityLockUnlockWait } from './auth/security-lock.js';
@@ -252,8 +251,6 @@ const schema = serviceEnvSchema
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.coerce.number().int().min(1).max(3650).optional()),
-      /** Signing key for pay QR codes and payment links (PP-send-request-11), at least 32 characters. Blank / unset → not set up: issuing and resolving a code both refuse `identity.qr_key_unset`. A `local-test:` key is the local stack's TEST key and is refused at boot unless APP_ENV is exactly dev or test (profile/pay-qr.ts). */
-      IDENTITY_PAY_QR_KEY: z.string().optional().default(''),
       /** Owner-published lifetime cap on handle changes per account (PP-send-request-03). Blank / unset → unpublished; every handle change refuses (`identity.handle_change_cap_unset`). Never invent a default: the stack sets a labelled TEST value only. */
       IDENTITY_HANDLE_CHANGE_MAX: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
@@ -276,18 +273,6 @@ const schema = serviceEnvSchema
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.coerce.number().int().min(1).max(10).optional()),
-      /** Owner-published lifetime of an OAuth authorisation code, in seconds. Blank / unset → unpublished; an authorise decision and a code exchange refuse (`oauth.lifetime_unset`). Never git-default. */
-      OAUTH_CODE_TTL_SECONDS: z.preprocess((v) => {
-        if (v === undefined || v === null) return undefined;
-        if (typeof v === 'string' && v.trim() === '') return undefined;
-        return v;
-      }, z.coerce.number().int().min(1).max(86_400).optional()),
-      /** Owner-published lifetime of an OAuth access token, in seconds. Blank / unset → unpublished; no token is issued (`oauth.lifetime_unset`). Never git-default. */
-      OAUTH_ACCESS_TOKEN_TTL_SECONDS: z.preprocess((v) => {
-        if (v === undefined || v === null) return undefined;
-        if (typeof v === 'string' && v.trim() === '') return undefined;
-        return v;
-      }, z.coerce.number().int().min(1).max(31_536_000).optional()),
       /** Owner-published lifetime for an action-bound approval, in seconds.
        * NO DEFAULT action_approval.ttl_unset */
       IDENTITY_ACTION_APPROVAL_TTL_SECONDS: z.preprocess((v) => {
@@ -311,17 +296,6 @@ const schema = serviceEnvSchema
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.coerce.number().int().min(1).max(3600).optional()),
-      IDENTITY_MEMBERSHIP_TIERS: z
-        .string()
-        .optional()
-        .transform((v, ctx) => {
-          try {
-            return parseMembershipTiers(v);
-          } catch (error) {
-            ctx.addIssue({ code: z.ZodIssueCode.custom, message: (error as Error).message });
-            return z.NEVER;
-          }
-        }),
       /** W-security-accounts-03. Owner-set wait, in seconds, from a self-freeze to when the owner may lift it.
        * NO DEFAULT identity.self_freeze_lift_wait_unset */
       IDENTITY_SELF_FREEZE_LIFT_WAIT_SECONDS: z

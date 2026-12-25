@@ -19,8 +19,6 @@ const VISIBLE_TEST_RE =
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.turbo', 'coverage', '__fixtures__', '__gallery__', 'harness', 'mock']);
 
-const SKIP_FILES = new Set(['apps/customer/src/app/feature-registry.ts', 'apps/customer/src/app/rooms/money.ts']);
-
 const NON_PRODUCTION_FILE_RE =
   /(?:\.(?:test|spec|pw|test-util|testkit|fixtures)\.[cm]?[jt]sx?$|\.d\.ts$|(?:^|\/)(?:fixtures|contract-cases)\.[cm]?[jt]sx?$|(?:^|\/)kit\/)/;
 
@@ -52,7 +50,7 @@ function collectFiles(root) {
         if (!/\.(?:ts|tsx)$/.test(entry.name)) continue;
         const full = join(dir, entry.name);
         const rel = toPosix(relative(root, full));
-        if (SKIP_FILES.has(rel) || NON_PRODUCTION_FILE_RE.test(rel)) continue;
+        if (NON_PRODUCTION_FILE_RE.test(rel)) continue;
         files.push({ full, rel });
       }
     };

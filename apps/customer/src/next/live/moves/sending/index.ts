@@ -26,7 +26,7 @@ import { listed } from '../../money/lists';
 import { names } from '../../money/named';
 import { peopleOf } from '../../money/moves';
 import { isDollar } from '../../money/past';
-import { askTill, depositRoute, spending, till, wallet } from '../../money/reads';
+import { askTill, depositRoute, spending, till, wallet, walletReads, type WalletChainState } from '../../money/reads';
 import { refusedAs, type Refusal } from '../../orders/words';
 import { answered, api, owner, read, userId, venueStatus, walletNow } from '../../services';
 import type { Entry } from './book';
@@ -38,15 +38,6 @@ import { rowOf, type Row } from './rows';
 import { createSending, gone, networkOf, outFacts, type Passed, type Why } from './send';
 import { keeperOf, type InFacts, type OutFacts, type TillFacts } from './ways';
 
-const TERMS_MS = 60_000;
-/** The same read, under the same name, as the one the account's own figures use. */
-const terms = perKey((asset) =>
-  account.own(
-    (one) => `next-withdrawal-terms:${one}:${asset}`,
-    (_from, one, signal) => createVenueAccountApi(api.read()).withdrawalTerms(one, asset, signal),
-    TERMS_MS,
-  ),
-);
 const READING: Why = { why: 'Still being read. One moment.' };
 const why = (one: Answer<unknown>): Why => ('why' in one ? { why: one.why } : READING);
 const hides = (chainId: number): boolean => walletHides(walletNow.read().connected?.info.rdns, chainId);
@@ -56,7 +47,7 @@ const outNow = derive((get): OutFacts | Why => {
   const [now, rows, { up }] = [account.summary(get), get(its), get(venueStatus)];
   if (!has(now)) return why(now);
   if (rows === null) return UNKEPT;
-  const [cost, list] = [terms(now.value.asset)(get), account.withdrawals(get)];
+  const [cost, list] = [account.terms(now.value.asset)(get), account.withdrawals(get)];
   if (!has(cost)) return why(cost);
   if (!has(list)) return why(list);
   get(walletNow);
@@ -130,7 +121,7 @@ const tillGlance = derive((get): TillFacts | Why => {
 
 type Token = Omit<Purse, 'has'>;
 /** The coins that are known by their contract: each network's own, what the exchange takes in, and what it pays out. */
-function tokensOf({ up }: { up: VenueUp | null }): Token[] {
+function tokensOf({ up }: { up: Pick<VenueUp, 'chainId' | 'deposit' | 'withdrawalNetworks'> | null }): Token[] {
   const route = up?.deposit ?? null;
   const dollar = route ? depositCoin(route) : 'USDC';
   return [...new Set([up?.chainId ?? APP_CHAIN_ID, APP_CHAIN_ID])].flatMap((chainId): Token[] => {
@@ -168,22 +159,33 @@ async function pursesNow(address: string): Promise<readonly Purse[] | Refusal> {
   );
   return rows.flat();
 }
-const pursesOf = perKey((address) =>
-  read(
-    `next-purses:${address}`,
-    async () => {
-      const now = await pursesNow(address);
-      return { ok: true as const, data: { value: 'refused' in now ? [] : now, asOf: new Date().toISOString() } };
-    },
-    15_000,
-  ),
-);
+/**
+ * Projects shared `next-wallet:...` reads into sending purses. A stale (`late`) or partially retained (`kept`) wallet read
+ * returns `has: null` (unknown) so old balances are never treated as spendable.
+ */
+export function pursesFromReads(
+  up: Pick<VenueUp, 'chainId' | 'deposit' | 'withdrawalNetworks'> | null,
+  chains: readonly WalletChainState[],
+): readonly Purse[] {
+  const byChain = new Map(chains.map((one) => [one.chainId, one.state]));
+  return tokensOf({ up }).map((one): Purse => {
+    const chain = byChain.get(one.chainId);
+    if (!chain || !has(chain) || chain.late || chain.value.kept) return { ...one, has: null };
+    const match = chain.value.rows.find((row) => (row.token?.toLowerCase() ?? null) === (one.token?.toLowerCase() ?? null));
+    if (match) return { ...one, has: dec(match.amount) };
+    if (chain.value.unread.includes(one.coin)) return { ...one, has: null };
+    return { ...one, has: ZERO };
+  });
+}
+
+/** Reuses `money/reads.ts`'s shared `next-wallet:...` RPC reads instead of running a duplicate `next-purses` poll. */
 const pursesGlance = derive((get): readonly Purse[] | Why => {
   const { address } = get(owner);
   if (address === null) return { why: 'Open your wallet first: it signs.' };
-  get(walletNow);
-  const now = answered(get(pursesOf(address)));
-  return has(now) ? now.value : why(now);
+  if (get(userId) === null) return { why: 'Sign in first.' };
+  const read = walletReads(get);
+  if (read === null || read.chains.some((one) => !has(one.state) && one.state.missing === 'loading')) return READING;
+  return pursesFromReads(read.up, read.chains);
 });
 
 const othersGlance = derive((get) =>

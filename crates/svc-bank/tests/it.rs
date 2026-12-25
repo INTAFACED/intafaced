@@ -2,24 +2,12 @@
 //! module here, so a test build links one binary, not one per file (intafaced#9589). Written by
 //! `node tooling/scripts/rust-test-roots.mjs`; do not edit by hand. One file's tests: `--test it -- <file>::`.
 
-#[path = "activity_feed_db.rs"]
-mod activity_feed_db;
-#[path = "activity_portfolio_db.rs"]
-mod activity_portfolio_db;
-#[path = "activity_work_items_db.rs"]
-mod activity_work_items_db;
 #[path = "automations_auto_invest_db.rs"]
 mod automations_auto_invest_db;
 #[path = "automations_own_moves_db.rs"]
 mod automations_own_moves_db;
 #[path = "automations_pay_yourself_db.rs"]
 mod automations_pay_yourself_db;
-#[path = "automations_sorter_db.rs"]
-mod automations_sorter_db;
-#[path = "business_guards_db.rs"]
-mod business_guards_db;
-#[path = "business_team_membership_db.rs"]
-mod business_team_membership_db;
 #[path = "card_moves_db.rs"]
 mod card_moves_db;
 #[path = "card_ops_desk_programme_db.rs"]
@@ -60,8 +48,6 @@ mod partner_db;
 mod partner_probe;
 #[path = "partner_public_stack.rs"]
 mod partner_public_stack;
-#[path = "pay_withdrawal_addresses_keys.rs"]
-mod pay_withdrawal_addresses_keys;
 #[path = "ramps_book_db.rs"]
 mod ramps_book_db;
 #[path = "ramps_offramp_db.rs"]
@@ -84,7 +70,6 @@ mod transfers_step_up_db;
 mod transfers_terms_db;
 
 // The helpers the files share: `use crate::<helper>;`, never a `mod` of their own.
-mod business_kit;
 mod card_ops_desk_kit;
 mod card_ops_kit;
 mod support;

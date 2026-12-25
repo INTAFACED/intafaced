@@ -698,6 +698,18 @@ describe('is right, and has to stay right', () => {
     stop: '44100.5',
     target: '47000.5',
   });
+  // Catches: two comma-separated prices without a space ("46000,47000") joined into one decimal ("46000.47"),
+  // while keeping EU decimal commas and thousands ("$20,50", "44.100,50", "47,000.50") parsed cleanly.
+  refuses('long btc risk 200 stop 44100 targets 46000,47000', /which target/i, [{ target: '46000' }, { target: '47000' }]);
+  reads('long btc $20,50 stop 44.100,50 target 47,000.50', {
+    do: 'open',
+    market: 'BTC-PERP',
+    side: 'long',
+    size: { in: 'quote', amount: '20.5' },
+    kind: 'market',
+    stop: '44100.5',
+    target: '47000.5',
+  });
   reads('long btc 0,1 stop 44100', {
     do: 'open',
     market: 'BTC-PERP',

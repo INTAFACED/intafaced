@@ -28,7 +28,6 @@ const SUB_PAGES: readonly { readonly href: string; readonly label: string; reado
   { href: '/trade-ops/approvals', label: 'Trade: approvals' },
   { href: '/trade-ops/audit', label: 'Trade: audit' },
   { href: '/identity-ops/keys', label: 'Identity: signing keys', keywords: ['rotate', 'jwt'] },
-  { href: '/identity-ops/oauth', label: 'Identity: OAuth apps' },
   { href: '/identity-ops/limits', label: 'Identity: API limits' },
 ];
 

@@ -22,7 +22,6 @@ import { createProtocolRouter } from './router.js';
 import { representationFromSetting } from './representation/representation.js';
 import { PostgresRepresentationStore } from './representation/representation.pg.js';
 import { walletSessionFromSetting } from './address-book/session.js';
-import { PostgresAddressBookStore } from './address-book/book.pg.js';
 import { checkVenueWalletLive, venueConnectionTtlFromSetting, walletSanctionsFromSetting } from './venue-wallet/connection.js';
 import { createProtocolHotDoorsHttpInterceptor } from './venue-wallet/hot-doors-http.js';
 import { PostgresVenueConnectionStore } from './venue-wallet/connection.pg.js';
@@ -53,9 +52,6 @@ const db = createDb({ url: env.DATABASE_URL, schema: 'protocol', max: env.DATABA
 for (const tableName of [
   'smart_accounts',
   'signing_representations',
-  'wallet_contacts',
-  'wallet_groups',
-  'wallet_group_members',
   'venue_wallet_connections',
   'venue_wallet_nonces',
   'embedded_wallets',
@@ -180,12 +176,6 @@ export const appRouter = createProtocolRouter({
   representation: {
     store: new PostgresRepresentationStore(db.sql),
     setting: () => representationSetting,
-  },
-  addressBook: {
-    store: new PostgresAddressBookStore(db.sql),
-    session: () => walletSessionSetting,
-    maxContacts: () => env.PROTOCOL_ADDRESS_BOOK_MAX_CONTACTS,
-    maxGroups: () => env.PROTOCOL_WALLET_GROUPS_MAX,
   },
   venueWallet: venueWalletDeps,
   embeddedWallet: {

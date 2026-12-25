@@ -318,7 +318,7 @@ export class Liquid {
     this.canvas.style.height = `${high}px`;
     this.canvas.style.transform = `translate3d(0,${top}px,0)`;
     this.fresh = false;
-    this.draw();
+    this.touch();
   }
 
   private frame = (now: number): void => {

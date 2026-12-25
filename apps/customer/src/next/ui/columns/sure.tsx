@@ -240,7 +240,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
         sub={state === 'sent' ? 'Sent' : 'Look once, press once'}
       />
       <div className="body">
-        {no ? <Words warn>{no}</Words> : <p className="lead">{r ? plain(r.words) : waits}</p>}
+        {no ? <Words warn>{plain(no)}</Words> : <p className="lead">{r ? plain(r.words) : waits}</p>}
         {r?.changed?.map((x) => (
           <Words key={x} warn>
             {x}
@@ -249,7 +249,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
         {v?.removes?.length ? <Words warn>{`This takes your ${v.removes.join(' and your ')} away.`}</Words> : null}
         {v?.problems.map((p) => (
           <Words key={p.words} warn>
-            {p.words}
+            {plain(p.words)}
           </Words>
         ))}
         <Go press={go} off={!r || !awake || state !== 'read'} step={no ? step : undefined} kind={red ? 'red' : ''}>
@@ -740,7 +740,7 @@ export function SureMoney({ draft }: { draft: MoneyDraft }): JSX.Element {
         ))}
         {v?.problems.map((p) => (
           <Words key={p.words} warn>
-            {p.words}
+            {plain(p.words)}
           </Words>
         ))}
         {must.asks ? <Words>{`${must.asks.replace(/\.$/, '')}.`}</Words> : null}

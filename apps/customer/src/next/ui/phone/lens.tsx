@@ -182,9 +182,16 @@ export function Lens({ edge = 13, sheet = false }: { edge?: number; sheet?: bool
       r = 0,
       low = 0,
       fresh = true,
+      styleDirty = true,
       looked = 0,
       last = 0,
       rest = 0;
+    const readRadius = (): void => {
+      styleDirty = false;
+      const s = getComputedStyle(box);
+      r = parseFloat(s.borderTopLeftRadius) || 0;
+      low = parseFloat(s.borderBottomLeftRadius) ? 0 : LOW;
+    };
     const draw = (now: number): void => {
       raf = 0;
       const gap = now - last;
@@ -194,9 +201,7 @@ export function Lens({ edge = 13, sheet = false }: { edge?: number; sheet?: bool
         fresh = false;
         looked = now;
         b = box.getBoundingClientRect();
-        const s = getComputedStyle(box);
-        r = parseFloat(s.borderTopLeftRadius) || 0;
-        low = parseFloat(s.borderBottomLeftRadius) ? 0 : LOW;
+        if (styleDirty) readRadius();
       }
       // Where a device can't keep up, the light in the glass skips pictures before the page does. The last one is always drawn.
       if (!sheet && gap > 40 && gap < 400 && rest < 2) {
@@ -223,6 +228,10 @@ export function Lens({ edge = 13, sheet = false }: { edge?: number; sheet?: bool
         fresh = true;
         next();
       },
+      resized = (): void => {
+        styleDirty = true;
+        moved();
+      },
       move = (ms: number): void => {
         until = Math.max(until, performance.now() + ms);
         moved();
@@ -238,10 +247,10 @@ export function Lens({ edge = 13, sheet = false }: { edge?: number; sheet?: bool
         until = 0;
         move(800);
       };
-    const o = new ResizeObserver(moved);
+    const o = new ResizeObserver(resized);
     o.observe(box);
     shown.heard.add(next);
-    addEventListener('resize', moved);
+    addEventListener('resize', resized);
     for (const k of ['transitionrun', 'transitionend', 'transitioncancel'] as const) box.addEventListener(k, runs);
     box.addEventListener('touchstart', touch, { passive: true });
     box.addEventListener('touchend', lift);
@@ -251,7 +260,7 @@ export function Lens({ edge = 13, sheet = false }: { edge?: number; sheet?: bool
       cancelAnimationFrame(raf);
       o.disconnect();
       shown.heard.delete(next);
-      removeEventListener('resize', moved);
+      removeEventListener('resize', resized);
       for (const k of ['transitionrun', 'transitionend', 'transitioncancel'] as const) box.removeEventListener(k, runs);
       box.removeEventListener('touchstart', touch);
       box.removeEventListener('touchend', lift);

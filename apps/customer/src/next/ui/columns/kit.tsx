@@ -3,6 +3,7 @@ import { dateWords } from './locale.ts';
 import { createContext, memo, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { abs, cmp, isDec, round, sign, toPixel } from '../../base/dec.ts';
 import { farTold } from '../../base/distance.ts';
+import { dollars } from '../../base/dollars.ts';
 import * as f from '../../base/format.ts';
 import type { ProductProps } from '../../base/house.ts';
 import { heldIn, type Held } from '../../base/held.ts';
@@ -12,7 +13,7 @@ import type { Asset } from '../../plug/markets.ts';
 import type { State } from '../../base/command/index.ts';
 import { Coin } from '../app/coin.tsx';
 import type { Times } from './times.tsx';
-import { useNumber } from './number.ts';
+import { plainly, useNumber } from './number.ts';
 import { known, type Need, type Page } from './trail.ts';
 import { useMeant } from './meant.ts';
 
@@ -600,7 +601,7 @@ export const good = (t: string): Dec | null => (isDec(t) && cmp(t.trim(), '0') >
 export function typedNumber(t: string): Dec | null | undefined {
   const all = t.trim(),
     x = all.replace(/^\$\s*/, '');
-  return !all ? undefined : good(/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(x) ? x.replace(/,/g, '') : x);
+  return !all ? undefined : good(plainly(x));
 }
 /** "0.01 btc" and "$500" say themselves what they count: `in` is null when only a number was typed. An amount in anything else can't be read here, so it isn't one. */
 export function amountSaid(t: string, symbol: string | undefined): { n: Dec | null; in: 'dollars' | 'coins' | null } {
@@ -657,10 +658,7 @@ export const useOnce = <T,>(make: () => T): T => useState(make)[0];
  * a word, and no line ends between a minus and its figure.
  */
 export const plain = (w: string): string =>
-  w
-    .replace(/^(?:\w+:)?(\w+)-(?:PERP|USDC) /, '$1 ')
-    .replace(/(\d[\d,]*(?:\.\d+)?)\s*USDC\b/g, '$$$1')
-    .replace(/\$[\d,]+\.\d(?!\d)/g, (x) => `${x}0`)
+  dollars(w.replace(/^(?:\w+:)?(\w+)-(?:PERP|USDC) /, '$1 '))
     .replace(/≈ ?(?=[−$\d])/g, 'about ')
     .replace(/−(?=[$\d])/g, '−\u2060')
     .replace(/, Reduce only\b/, '. It can only make your trade smaller');

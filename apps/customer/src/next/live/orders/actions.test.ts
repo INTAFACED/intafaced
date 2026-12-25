@@ -718,7 +718,7 @@ describe('a second review of the same draft', () => {
     // 49,999 with 44,999 as the worst: half of that room is used up below 47,499
     ['a worse price', (x) => x.priceTo(BTC, '47499'), 'The price went from 49,999 to 47,498.'],
     // 0.2 at 49,999, at 5.5 and then at 10 in 10,000
-    ['the fee', (x) => void (x.state.taker = '9'), 'The fee went from 5.49 to 9.99 USDC.'],
+    ['the fee', (x) => void (x.state.taker = '9'), 'The fee went from 5.50 to 10.00 USDC.'],
   ])('says once what is different: %s', async (_, happens, said) => {
     const { x, tab } = await long();
     await reviewed(tab, half);

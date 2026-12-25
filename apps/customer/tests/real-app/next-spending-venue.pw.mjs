@@ -85,7 +85,7 @@ test('J-derivatives-25 #3 a cent over Spending cannot reach either the wallet or
   for (const to of ['Your wallet', 'Trading']) {
     await select('To', to);
     await amount.fill(fromUnits(free + toUnits('0.01')));
-    await expect(panel).toContainText('431.27 USDC may leave Spending now.', wait);
+    await expect(panel).toContainText('$431.27 may leave Spending now.', wait);
     await expect(review).toBeDisabled();
     await unchanged();
     await amount.fill(fromUnits(free));
@@ -99,7 +99,7 @@ test('J-derivatives-25 #3 a cent over Spending cannot reach either the wallet or
   expect(trading).toBeGreaterThan(free);
   expect(trading % toUnits('0.01')).toBe(0n);
   await amount.fill(fromUnits(trading + toUnits('0.01')));
-  await expect(panel).toContainText(fromUnits(trading) + ' USDC may leave trading now.', wait);
+  await expect(panel).toContainText('$' + fromUnits(trading).replace(/\.\d$/, '$&0') + ' may leave trading now.', wait);
   await expect(review).toBeDisabled();
   await unchanged();
   await amount.fill(fromUnits(trading));

@@ -1,4 +1,5 @@
 import { idea, useExample, useFirstLine } from '../first/entry.ts';
+import { question, usePriceCommand } from '../first/scenario.tsx';
 /**
  * The one line. It lies at the top of every room: type a coin, a person or what should happen. Under it stands what it found, and beside
  * that what the chosen one is or would do, before anything is pressed. Enter goes there; whatever moves money goes to its review first.
@@ -12,6 +13,7 @@ import { STOP_SAYS, aheadAt, stopOf, targetOf } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
+import { costs, makes } from '../columns/cents.ts';
 import {
   costOf,
   Face,
@@ -605,7 +607,19 @@ function found(
 /** What stays free between the card and the picture that answers, and how narrow the card may get before it lies over it after all. */
 const GAP = 14,
   LEAST = 290;
-export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd: ReturnType<typeof useCommand> }): JSX.Element {
+export function Palette({
+  plug,
+  go,
+  cmd,
+  home,
+  reviewing,
+}: {
+  plug: Plug;
+  go(p: Page): void;
+  cmd: ReturnType<typeof useCommand>;
+  home: boolean;
+  reviewing: boolean;
+}): JSX.Element {
   const field = useRef<HTMLInputElement>(null),
     s = useSyncExternalStore(cmd.c.watch, cmd.c.read, cmd.c.read),
     lens = useLens<HTMLDivElement>(12, 24, 56),
@@ -669,15 +683,7 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
     others = answer ? entries.filter((e, i) => i !== at && e.row?.thing.is === 'line' && !e.off).slice(0, 3) : [],
     move = answer ? whatIf(s.text) : null,
     lists = s.open && !answer && entries.length > 0;
-  useEffect(() => {
-    if (move === null) return;
-    times?.line.put({ is: 'if', move }, true);
-    return () => {
-      if (!stays.current) times?.line.now();
-      stays.current = false;
-    };
-  }, [move, times]);
-  const stays = useRef(false);
+  const stays = usePriceCommand(times?.line, move, home, () => shut());
   // On Home the answer to "what if everything falls 10%" stands in the picture itself, so the card ends where that side of it begins. Counted from
   // the middle of the line, which stays where it is while the line grows.
   const line = useRef<HTMLDivElement>(null),
@@ -707,7 +713,7 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
       return;
     }
     if (move !== null && answer) {
-      stays.current = true;
+      stays.current = home;
       shut();
       return;
     }
@@ -852,21 +858,17 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
                 <div className="a-top">
                   {move === null ? on!.face : <Sign of="line" />}
                   <h4 aria-live="polite">
-                    {move === null
-                      ? on!.title
-                      : `If everything ${move < 0 ? 'falls' : 'rises'} ${Math.abs(move * 100)
-                          .toFixed(1)
-                          .replace('.0', '')}%`}
+                    {move === null ? on!.title : reviewing ? 'Finish the review first' : home ? 'Price scenario' : question(move)}
                   </h4>
                   {move === null ? <small>{on!.note}</small> : null}
                   {on!.verb === null ? null : (
                     <button type="button" className="main-do" onPointerDown={(e) => e.preventDefault()} onClick={() => take(on)}>
-                      {move !== null ? 'Keep it so' : (on!.verb ?? 'Review')}
+                      {move !== null ? (home ? 'Keep it so' : 'Close') : (on!.verb ?? 'Review')}
                       <kbd>↵</kbd>
                     </button>
                   )}
                 </div>
-                <GoIs.Provider value={to}>{on!.sum}</GoIs.Provider>
+                {move !== null && (reviewing || home) ? null : <GoIs.Provider value={to}>{on!.sum}</GoIs.Provider>}
                 <div className="a-more">
                   <span>
                     {on!.foot !== undefined
@@ -1096,7 +1098,7 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
         {market ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
         <h4>{title}</h4>
       </header>
-      {trouble ? <p className="warn">{trouble.words}</p> : null}
+      {trouble ? <p className="warn">{plain(trouble.words)}</p> : null}
       <dl className="rows">
         {v.size ? (
           <Pair name="Size">
@@ -1107,7 +1109,7 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
         {v.price ? <Pair name="Price now">{priced(m, v.price)}</Pair> : null}
         {v.earns ? (
           <Pair name="It brings" t={tone(v.earns.amount)}>
-            {cash(v.earns.amount, true)}
+            {makes(v.earns.amount)}
           </Pair>
         ) : null}
         {stop.at ? (
@@ -1120,17 +1122,17 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
         ) : null}
         {stop.near ? (
           <Pair name={STOP_SAYS.opened(priced(m, v.price))} t={tone(stop.near)}>
-            {cash(stop.near, true)}
+            {makes(stop.near)}
           </Pair>
         ) : null}
         {stop.reach ? (
           <Pair name={STOP_SAYS.reach(priced(m, stop.reach.price))} t={tone(stop.reach.makes)}>
-            {cash(stop.reach.makes, true)}
+            {makes(stop.reach.makes)}
           </Pair>
         ) : null}
         {stop.whole ? (
           <Pair name="The whole trade at its stops" t={tone(stop.whole)}>
-            {cash(stop.whole, true)}
+            {makes(stop.whole)}
           </Pair>
         ) : null}
         {target.at ? (
@@ -1141,7 +1143,7 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
             <Makes of={target.makes} bare={v.bare?.target} />
           </Pair>
         ) : null}
-        {v.fee ? <Pair name="Fee">{cash(v.fee)}</Pair> : null}
+        {v.fee ? <Pair name="Fee">{costs(v.fee)}</Pair> : null}
       </dl>
       <p className="quiet">Nothing is sent yet. You see the review first.</p>
     </div>

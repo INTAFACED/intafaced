@@ -1,4 +1,5 @@
 /** One coin, share or metal: where its price stands between your own things, what of it is yours, and everything you can do with it. */
+import { makes } from './cents.ts';
 import { coverOf, isPart, shareCovered } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { add, cmp, neg } from '../../base/dec.ts';
@@ -250,7 +251,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           {coin
             ? (['stop', 'target'] as const).map((what) => {
                 const e = coin[what],
-                  makes = atExit(e) ?? e?.open ?? null,
+                  brings = atExit(e) ?? e?.open ?? null,
                   word = what === 'stop' ? 'Stop' : 'Target';
                 return (
                   <Row
@@ -260,7 +261,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
                     warn={what === 'stop' && !e}
                     name={e ? word : what === 'stop' && coin.stopsRead === 'unknown' ? 'Stop not read' : `No ${what}`}
                     a={e ? priced(coinIs, e.trigger) : ''}
-                    b={e ? <span className={tone(makes)}>{makes ? cash(makes, true) : ''}</span> : 'Set one'}
+                    b={e ? <span className={tone(brings)}>{brings ? makes(brings) : ''}</span> : 'Set one'}
                     c={e ? <Away id={coin.market} to={e.trigger} /> : ''}
                   />
                 );
@@ -323,7 +324,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
             to={{ k: 'exit', id: a.id, market: p.market, what: 'target' }}
             name={p.target ? (p.target.ahead ? 'Target, from now' : 'Target') : p.guardsRead === 'known' ? 'No target' : 'Target not read'}
             a={p.target ? priced(m, p.target.trigger) : ''}
-            b={p.target ? <span className={tone(atExit(p.target))}>{cash(atExit(p.target), true)}</span> : 'Set one'}
+            b={p.target ? <span className={tone(atExit(p.target))}>{makes(atExit(p.target))}</span> : 'Set one'}
             c={p.target ? <Away id={p.market} to={p.target.trigger} /> : ''}
           />
           {p.liquidation ? (
@@ -331,7 +332,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               name={end && !end.first && cmp(p.taken ?? '0', '0') !== 0 ? 'Liquidation, in all' : 'Liquidation'}
               market={p.market}
               at={p.liquidation}
-              b={end?.first ? <>after its stop</> : <span className={tone(end?.makes)}>{cash(end?.makes, true)}</span>}
+              b={end?.first ? <>after its stop</> : <span className={tone(end?.makes)}>{makes(end?.makes)}</span>}
             />
           ) : (
             <Fact name="Liquidation">{p.noLiquidation ? 'No price reaches it' : 'Not known'}</Fact>

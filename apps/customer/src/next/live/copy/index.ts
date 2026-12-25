@@ -13,6 +13,7 @@ import type { Known, Live, Time } from '../../plug';
 import type { Book, Copied, CopyNow, CopyPart, Found } from '../../plug/copy';
 import { cell } from '../cell';
 import type { Which } from '../money/copied';
+import { noAnswer } from '../orders/words';
 import type { Store } from '../store';
 import { readBook } from './read-book';
 import {
@@ -131,8 +132,7 @@ type Press = 'read' | 'copy' | 'clear' | 'forget';
 
 /** Nobody knows whether it arrived, or it never reached our service. A refusal is an answer. */
 const lost = (answer: ApiResult<View>): boolean =>
-  !answer.ok &&
-  (answer.reason === 'unreachable' || answer.reason === 'uncertain' || (answer.reason === 'error' && (answer.status ?? 0) >= 500));
+  noAnswer(answer) || (!answer.ok && answer.reason === 'error' && (answer.status ?? 0) >= 500);
 
 function madeOf({ reading, copy, chart }: View): Copied | null {
   if (!copy) return null;

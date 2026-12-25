@@ -34,16 +34,6 @@ export const IDENTITY_WORK_ITEMS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-export const BANK_WORK_ITEMS = defineProcedure({
-  ...base,
-  name: 'bank.workItems.list',
-  service: 'svc-bank',
-  module: 'bank',
-  access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  accept: accept('bank'),
-  samples: [{ verdict: 'accept' }],
-});
-
 export const PAY_WORK_ITEMS = defineProcedure({
   ...base,
   name: 'pay.workItems.list',
@@ -67,7 +57,6 @@ export const TRADE_WORK_ITEMS = defineProcedure({
 
 export const WORK_ITEMS_RECORDS = {
   identity: IDENTITY_WORK_ITEMS,
-  bank: BANK_WORK_ITEMS,
   pay: PAY_WORK_ITEMS,
   trade: TRADE_WORK_ITEMS,
-} as const satisfies Record<WorkItemSource, unknown>;
+} as const satisfies Record<Exclude<WorkItemSource, 'bank'>, unknown>;

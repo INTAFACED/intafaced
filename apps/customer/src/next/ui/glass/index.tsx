@@ -176,7 +176,13 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
               <span className="brand">
                 <Mark />
               </span>
-              <Palette plug={plug} cmd={cmd} go={(p) => open('home', 0, '', p)} />
+              <Palette
+                plug={plug}
+                cmd={cmd}
+                go={(p) => open('home', 0, '', p)}
+                home={room === 'home' && !under && !trail.length && !asks}
+                reviewing={trail.some((p) => p.k === 'sure' || p.k === 'suresell' || p.k === 'suremoney')}
+              />
               <Who plug={plug} leave={leave} out={out} account={plug.person ? () => visit('account') : null} />
             </header>
             <Pane as="nav" className="rail" r={12} edge={16} label="Rooms">

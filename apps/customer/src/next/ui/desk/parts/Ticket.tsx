@@ -12,10 +12,12 @@ import { DepthCost } from './DepthCost';
 import { useRef, useEffect, useEffectEvent, useState } from 'react';
 import type { Market } from '../../../plug';
 import { cmp, div, mul, round, toPixel } from '../../../base/dec';
+import { dollars, noLess } from '../../../base/dollars';
 import {
   called,
   Cash,
   cash,
+  makes,
   Icon,
   Pair,
   price,
@@ -549,13 +551,13 @@ function OrderTicket({ m }: { m: Market }) {
             </Pair>
             {byRisk && v.ownIfStop != null && (
               <Pair name="Added risk · after fees">
-                <span className={tone(v.ownIfStop)}>{cash(v.ownIfStop, true)}</span>
+                <span className={tone(v.ownIfStop)}>{makes(v.ownIfStop)}</span>
               </Pair>
             )}
             {v.fee != null ? (
               <Pair name={v.margin != null ? 'Margin + fee' : 'Est. fee'}>
                 {v.margin != null && cash(v.margin) + ' + '}
-                <Cash of={v.fee} />
+                <Cash of={v.fee} says={noLess(v.fee)} />
               </Pair>
             ) : (
               v.margin != null && <Pair name="Margin">{cash(v.margin)}</Pair>
@@ -623,9 +625,9 @@ function OrderTicket({ m }: { m: Market }) {
                       <span aria-label="Estimated profit or loss if filled at the stop">
                         At stop{!own && aheadAt(v, 'stop') !== null ? ' from now' : ''}
                       </span>
-                      <b className={tone(ifStop)}>{cash(ifStop, true)}</b>
-                      {near && <small>{cash(near, true) + ' opened at ' + price(v?.price, m)}</small>}
-                      {reach && <small>{cash(reach.makes, true) + ' if it only fills at ' + price(reach.price, m)}</small>}
+                      <b className={tone(ifStop)}>{makes(ifStop)}</b>
+                      {near && <small>{makes(near) + ' opened at ' + price(v?.price, m)}</small>}
+                      {reach && <small>{makes(reach.makes) + ' if it only fills at ' + price(reach.price, m)}</small>}
                     </span>
                   )}
                   {ifTarget != null && (
@@ -633,7 +635,7 @@ function OrderTicket({ m }: { m: Market }) {
                       <span aria-label="Estimated profit or loss if filled at the target">
                         At target{!own && aheadAt(v, 'target') !== null ? ' from now' : ''}
                       </span>
-                      <b className={tone(ifTarget)}>{cash(ifTarget, true)}</b>
+                      <b className={tone(ifTarget)}>{makes(ifTarget)}</b>
                     </span>
                   )}
                 </div>
@@ -658,8 +660,8 @@ function OrderTicket({ m }: { m: Market }) {
           <small role="status" className={!t.next && (t.issue || t.warning) ? 'warn' : ''}>
             {t.sizeText === '' && t.issue === 'Enter a size above zero'
               ? ''
-              : (t.issue ??
-                t.warning ??
+              : ((t.issue && dollars(t.issue)) ??
+                (t.warning && dollars(t.warning)) ??
                 (t.protect && !selected ? (
                   t.when != null || t.kind === 'limit' ? (
                     'Stop waits for a fill'

@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { build, defineConfig, loadEnv, minifySync, type Plugin, type PluginOption } from 'vite';
 import { appChunks, pageBoot } from './src/app/boot';
 import { testBanner } from './deployment/test-banner.mjs';
-import { TEST_BUDGET, workerPool } from '../../tooling/vitest/budget.mjs';
 import { copyLanguages } from './scripts/copy-languages.mjs';
 import { copyCoins } from '../../packages/ui/vite-coins.mjs';
 import { stripContracts } from './scripts/strip-contracts.mjs';
@@ -158,9 +157,6 @@ export function walkAwayPage(env: Record<string, string | undefined>): Plugin {
   );
 }
 
-const SETTLE_IMPORTS = fileURLToPath(new URL('./scripts/settle-imports-setup.mjs', import.meta.url));
-const NO_OUTSIDE_SOCKETS = fileURLToPath(new URL('./scripts/no-outside-sockets-setup.mjs', import.meta.url));
-
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), ['VITE_', 'INTAFACED_']), ...process.env };
   assertLocalTestBuildAllowed(mode, env);
@@ -200,11 +196,6 @@ export default defineConfig(({ mode }) => {
           },
         },
       },
-    },
-    test: {
-      ...TEST_BUDGET,
-      setupFiles: [SETTLE_IMPORTS, NO_OUTSIDE_SOCKETS],
-      pool: workerPool(),
     },
   };
 });

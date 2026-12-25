@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { FUNDS_LABEL, GuardError, P2P_METHOD_ID, applyAll, guardSeed, main } from './local-test-seed.mjs';
+import { FUNDS_LABEL, GuardError, applyAll, guardSeed, main } from './local-test-seed.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '..', '..');
@@ -117,48 +117,6 @@ async function refused(dir, env) {
   return { thrown, errors };
 }
 
-function instrumentService() {
-  const rows = new Map();
-  const keyOf = (methodId, country) => `${methodId}\0${country}`;
-  return {
-    rows,
-    async registerMethodSchema(input) {
-      const key = keyOf(input.methodId, input.country);
-      const row = {
-        methodId: input.methodId,
-        country: input.country,
-        label: input.label,
-        fields: input.fields,
-        enabled: input.enabled ?? true,
-      };
-      rows.set(key, row);
-      return { ...row };
-    },
-    async setMethodSchemaEnabled(methodId, country, enabled, reason) {
-      if (!enabled && !reason) {
-        const err = new Error('Retiring a payment method needs a reason');
-        err.code = 'p2p.delist_reason_required';
-        throw err;
-      }
-      const row = rows.get(keyOf(methodId, country));
-      if (!row) {
-        const err = new Error(`No schema for "${methodId}" in ${country}`);
-        err.code = 'p2p.instrument_method_unknown';
-        throw err;
-      }
-      row.enabled = enabled;
-      return { ...row };
-    },
-    async enabledMethodKeys() {
-      return new Set([...rows.values()].filter((row) => row.enabled).map((row) => row.methodId));
-    },
-    async findMethod(methodId, country) {
-      const row = rows.get(keyOf(methodId, country));
-      return row ? { ...row } : null;
-    },
-  };
-}
-
 test('guard: LOCAL_TEST missing refuses, writes nothing, opens nothing', async () => {
   const dir = tmp();
   try {
@@ -267,12 +225,12 @@ test('guard: a production DATABASE_URL in the environment is ignored', () => {
     assert.equal(io.writes, 0);
     assert.equal(io.connects, 0);
     assert.deepEqual(listing(dir), before);
-    assert.equal(plan.p2pUrl.includes('prod.example.com'), false);
-    assert.equal(plan.p2pUrl.includes('DATABASE_URL'), false);
-    const parsed = new URL(plan.p2pUrl);
+    assert.equal(plan.dbUrl.includes('prod.example.com'), false);
+    assert.equal(plan.dbUrl.includes('DATABASE_URL'), false);
+    const parsed = new URL(plan.dbUrl);
     assert.equal(parsed.hostname, '127.0.0.1');
     assert.equal(parsed.port, '15460');
-    assert.equal(parsed.username, 'svc_p2p');
+    assert.equal(parsed.username, 'svc_identity');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -287,11 +245,11 @@ test('guard: a fixture marker on loopback passes, including localhost', () => {
     const plan = guardSeed({ LOCAL_TEST: '1' }, dir, io);
     assert.equal(io.writes, 0);
     assert.equal(io.connects, 0);
-    assert.equal(new URL(plan.p2pUrl).hostname, '127.0.0.1');
+    assert.equal(new URL(plan.dbUrl).hostname, '127.0.0.1');
     writeState(other, marker({ database: { host: 'localhost', port: 15460, name: 'intafaced_local_test' } }));
     const local = guardSeed({ LOCAL_TEST: '1', APP_ENV: 'dev', NODE_ENV: 'development' }, other, spyIo());
-    assert.equal(new URL(local.p2pUrl).hostname, 'localhost');
-    assert.equal(new URL(guardSeed({ LOCAL_TEST: '1', APP_ENV: 'test' }, dir, spyIo()).p2pUrl).hostname, '127.0.0.1');
+    assert.equal(new URL(local.dbUrl).hostname, 'localhost');
+    assert.equal(new URL(guardSeed({ LOCAL_TEST: '1', APP_ENV: 'test' }, dir, spyIo()).dbUrl).hostname, '127.0.0.1');
   } finally {
     rmSync(dir, { recursive: true, force: true });
     rmSync(other, { recursive: true, force: true });
@@ -299,7 +257,7 @@ test('guard: a fixture marker on loopback passes, including localhost', () => {
 });
 
 test('the seed does not touch service trees', () => {
-  const needles = ['local-test-seed', 'local_test_bank'];
+  const needles = ['local-test-seed'];
   const skip = new Set(['node_modules', 'dist', '.git', 'coverage', '.turbo', 'vendor']);
   const notShipped = (name) => /\.(test|spec|pw)\.[cm]?[jt]sx?$/.test(name) || name.endsWith('.md');
   const hits = [];
@@ -326,22 +284,23 @@ test('the seed does not touch service trees', () => {
   assert.deepEqual(hits, []);
 });
 
-test('apply loads the TEST P2P method and nothing in our ledger; status reads it back; unseed switches it off', async () => {
+test('apply and unseed post nothing in our ledger; status reports when nothing is seeded', async () => {
   const dir = tmp();
   try {
     writeState(dir, marker());
-    const deps = { instruments: instrumentService() };
+    const deps = {};
     const run = async (command) => {
       const out = [];
       const code = await main([command, '--state', dir], { LOCAL_TEST: '1' }, { deps, out: (line) => out.push(line), log: () => {} });
       assert.equal(code, 0);
       return out;
     };
-    assert.equal((await run('status'))[0], 'LOCAL TEST content — nothing seeded');
-    assert.deepEqual(await run('apply'), [`p2p method: ${P2P_METHOD_ID}`, FUNDS_LABEL]);
-    assert.ok((await run('status')).some((line) => line.startsWith(`  ${P2P_METHOD_ID}  enabled  `)));
-    assert.deepEqual(await run('unseed'), [`p2p method ${P2P_METHOD_ID}: disabled`]);
-    assert.match((await applyAll(deps, { p2pOff: true })).lines[0], /svc-p2p is off in this profile/);
+    const initialStatus = await run('status');
+    assert.equal(initialStatus[0], 'LOCAL TEST content — nothing seeded');
+    assert.equal(initialStatus[2], FUNDS_LABEL);
+    assert.deepEqual(await run('apply'), ['local test content: nothing to apply (use `home` to seed Home)', FUNDS_LABEL]);
+    assert.deepEqual(await run('unseed'), ['local test content: nothing to unseed']);
+    assert.deepEqual((await applyAll()).lines, ['local test content: nothing to apply (use `home` to seed Home)', FUNDS_LABEL]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

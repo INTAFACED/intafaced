@@ -2,18 +2,38 @@ import { founderMutationHeaders } from '@/lib/founder-browser';
 import { publishApprovalOf, type IncidentDeskReply, type IncidentDeskView } from './incidents-model';
 import { isRecord } from '@intafaced/contracts/guards';
 
+function isPart(raw: unknown): boolean {
+  if (!isRecord(raw)) return false;
+  if (raw.kind === 'failed') {
+    return (
+      typeof raw.message === 'string' &&
+      (raw.code === null || typeof raw.code === 'string') &&
+      typeof raw.notBuilt === 'boolean' &&
+      typeof raw.forbidden === 'boolean'
+    );
+  }
+  return raw.kind === 'ok' && 'data' in raw;
+}
+
+function isIncidentDeskView(raw: unknown): raw is IncidentDeskView {
+  return (
+    isRecord(raw) &&
+    typeof raw.asOf === 'string' &&
+    typeof raw.me === 'string' &&
+    isPart(raw.notices) &&
+    isPart(raw.postmortems) &&
+    isPart(raw.templates) &&
+    isPart(raw.components) &&
+    isPart(raw.approvals)
+  );
+}
+
 export async function fetchIncidentDesk(): Promise<IncidentDeskView | null> {
   try {
     const res = await fetch('/api/notify-incidents', { cache: 'no-store', credentials: 'same-origin' });
     if (!res.ok) return null;
     const body: unknown = await res.json();
-    return isRecord(body) &&
-      typeof body.asOf === 'string' &&
-      isRecord(body.notices) &&
-      isRecord(body.postmortems) &&
-      isRecord(body.approvals)
-      ? (body as unknown as IncidentDeskView)
-      : null;
+    return isIncidentDeskView(body) ? body : null;
   } catch {
     return null;
   }
@@ -31,7 +51,7 @@ const unknown = (body: string): IncidentDeskReply => ({
 export const postIncidentChange = (body: Record<string, unknown>) => postNotifyChange('/api/notify-incidents', body);
 
 export async function postNotifyChange(
-  path: '/api/notify-incidents' | '/api/notify-maintenance' | '/api/notify-notices' | '/api/notify-changelog',
+  path: '/api/notify-incidents' | '/api/notify-maintenance' | '/api/notify-notices',
   body: Record<string, unknown>,
 ): Promise<IncidentDeskReply> {
   let headers: Record<string, string>;

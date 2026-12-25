@@ -26,6 +26,7 @@ export const DEVICE_KEY = LOCAL_TEST_DEVICE_KEY;
  * so the next sign-in is not a new device. A journey that means a new device clears the cookies itself (J-identity-02 #5).
  */
 const DEVICE_COOKIES = localTestDeviceState().cookies;
+const DEVICE_COOKIE = `${DEVICE_COOKIES[0].name}=${DEVICE_KEY}`;
 export async function signOutBrowser(context) {
   await context.clearCookies();
   await context.addCookies(DEVICE_COOKIES);
@@ -326,10 +327,12 @@ async function withSettings(settings, fn) {
  * health (local-test-stack.mjs `waitHealthy`); it runs awaited, so this worker's event loop sees Edge close an idle
  * kept-alive socket while it runs, and then every closed socket is dropped (`dropClosedSockets`). A blocking `tool(…)`
  * restart froze the worker past Edge's 72 s keep-alive, and the next call through Edge failed with "other side closed"
- * (#7449, #8395). `settings` are `LOCAL_STACK_*` values for this call only (`undefined` or `null` unsets one).
+ * (#7449, #8395). `service` may be one service name or an array of names restarted together in one stack call.
+ * `settings` are `LOCAL_STACK_*` values for this call only (`undefined` or `null` unsets one).
  */
 export async function restartService(service, settings = {}) {
-  await withSettings(settings, () => toolAwaited('local-test-stack.mjs', 'restart', service));
+  const services = Array.isArray(service) ? service : [service];
+  await withSettings(settings, () => toolAwaited('local-test-stack.mjs', 'restart', ...services));
   await dropClosedSockets();
 }
 
@@ -442,6 +445,53 @@ export async function signUpInBrowser(
     () => page.goto(landing),
   );
   return trading;
+}
+
+/** One identity call straight to Edge with the TEST browser's origin and device cookie, without opening a browser page. */
+async function identityApiCall(procedure, input) {
+  const send = () =>
+    fetch(`${EDGE}/api/identity/trpc/${procedure}`, {
+      method: 'POST',
+      headers: { origin: ORIGIN, 'content-type': 'application/json', cookie: DEVICE_COOKIE },
+      body: JSON.stringify(input),
+    }).then(async (res) => ({ ...(await json(res)), retryAfter: res.headers.get('retry-after') }));
+  const { status, body } = await untilEdgeAnswers(
+    () =>
+      send().catch((error) => {
+        if (error?.cause?.code !== 'UND_ERR_SOCKET') throw error;
+        return send();
+      }),
+    { wait: pause },
+  );
+  if (status !== 200) throw new Error(`${procedure} refused: ${status} ${JSON.stringify(body).slice(0, 300)}`);
+  return body.result.data;
+}
+
+/**
+ * A new TEST person's account, made through Edge's own three sign-up calls without opening a browser page: the code to the
+ * address, the code back, then the details with the TEST browser's device cookie so a browser context using that device key
+ * signs in without a new-device prompt. Returns `{ userId, trading }`.
+ */
+export async function signUpInApi(who, { country = 'DE', dateOfBirth = '1990-05-01', accountType = 'individual' } = {}) {
+  actedAs(who);
+  const seen = mailedCodes(who.email).length;
+  const { flowId } = await identityApiCall('auth.loginCodeRequest', { identifier: who.email });
+  const opened = await identityApiCall('auth.loginWithCode', { flowId, code: await nextMailedCode(who.email, seen) });
+  if (opened.next !== 'about_you') throw new Error(`${who.email} already has an account`);
+  const { userId, trading } = await identityApiCall('auth.signUpFinish', {
+    flowId: opened.flowId,
+    ticket: opened.ticket,
+    email: who.email,
+    legalName: 'TEST Person',
+    handle: who.handle,
+    password: who.password,
+    country,
+    usPerson: false,
+    dateOfBirth,
+    accountType,
+  });
+  if (typeof userId !== 'string' || !userId) throw new Error(`auth.signUpFinish returned no userId for ${who.email}`);
+  return { userId, trading };
 }
 
 /** Waits `ms` on the real clock: the stack's own pace, which no event or door reports. */

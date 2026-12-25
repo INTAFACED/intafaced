@@ -30,13 +30,27 @@ describe('a wallet that is read more often than the list of what moved in it', (
     expect(behind('ann', lies('123'), came)).toBe(false);
     expect(behind('ann', lies('123', '0.00094'), came)).toBe(false);
   });
-  it('believes a list that is the first to tell, and the wallet that comes after it', () => {
+  // Catches: "It began with $9,998.62" for four seconds after $1 was sent, where it was $9,997.53 (the beta, 25 Dec 2026).
+  it('waits for the wallet where the list is the first to tell', () => {
     const behind = createBehind(dec('1')!);
     behind('ann', lies('123'), came);
     const sent = [...came, of('USDC', '-5')];
-    expect(behind('ann', lies('123'), sent)).toBe(false);
+    expect(behind('ann', lies('123'), sent)).toBe(true);
     later(8);
     expect(behind('ann', lies('118'), sent)).toBe(false);
+    // the list was read longer ago than the wallet, and tells of less for once
+    expect(behind('ann', lies('118'), came)).toBe(true);
+    expect(behind('ann', lies('118'), sent)).toBe(false);
+  });
+  it('believes after a minute what a list only now tells of the past', () => {
+    const behind = createBehind(dec('1')!);
+    behind('ann', lies('123'), came);
+    const older = [...came, of('USDC', '40')];
+    expect(behind('ann', lies('123'), older)).toBe(true);
+    later(61);
+    expect(behind('ann', lies('123'), older)).toBe(false);
+    later(1);
+    expect(behind('ann', lies('123'), older)).toBe(false);
   });
   it('waits a minute at most, and for nobody else', () => {
     const behind = createBehind(dec('1')!);

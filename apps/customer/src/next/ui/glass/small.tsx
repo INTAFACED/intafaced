@@ -59,9 +59,10 @@ let size: ResizeObserver | null = null,
   sight: IntersectionObserver | null = null;
 function watch(el: HTMLCanvasElement): void {
   if (!size) {
-    // A size that is new is drawn in the same frame, so nothing stands there empty first.
+    // Batch layout reads before scheduling canvas resizes/draws via the 1.1 ms rAF budget (avoids N forced reflows on Markets mount).
     size = new ResizeObserver((l) => {
       const high = innerHeight;
+      const ready: Chart[] = [];
       for (const e of l) {
         const c = by.get(e.target);
         if (!c) continue;
@@ -72,8 +73,9 @@ function watch(el: HTMLCanvasElement): void {
         c.w = e.contentRect.width;
         c.near = r.bottom > -AHEAD && r.top < high + AHEAD;
         c.drawn = '';
-        c.draw();
+        if (c.near) ready.push(c);
       }
+      for (const c of ready) book(c);
     });
     sight = new IntersectionObserver(
       (l) => {

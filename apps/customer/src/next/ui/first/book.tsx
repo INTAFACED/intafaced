@@ -1,5 +1,5 @@
 /** Home can read one public snapshot before the copy is ready. Only the confirmed practice account can ever open a review. */
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode, type PointerEvent } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode, type PointerEvent } from 'react';
 import { against, byLoss, DEFAULT_MOVE } from '../../base/trade-risk.ts';
 import { coverOf } from '../../base/cover.ts';
 import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
@@ -18,6 +18,7 @@ import { Stop } from './risk.tsx';
 import { formsOf } from '../glass/stage-ask.ts';
 import { Percent } from './percent.tsx';
 import { showLine, type First } from './entry.ts';
+import { Scenario, question, useQuestion } from './scenario.tsx';
 
 const ANY = () => true;
 /** So long the figure of a read stands without its time beside it. */
@@ -38,8 +39,11 @@ export function FirstHome({ first, children, onChoose }: { first: First; childre
   }, [live, stamp, plug]);
   const found = state?.at === 'read' || (state?.at === 'copied' && !live) ? state.found : null;
   const read = useMemo(() => (found ? first.copy?.view(plug, found) : null), [plug, found, first.copy]);
+  const line = useContext(HouseIs).times?.line;
+  const move = useQuestion(line);
+  const source = first.active ? (read ?? (live ? plug : null)) : plug;
+  if (move !== null && line && source) return <Scenario plug={source} move={move} back={() => line.now()} />;
   if (!first.active) return children;
-  const source = read ?? (live ? plug : null);
   if (!source)
     return (
       <div className="ft-first">
@@ -76,6 +80,7 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
   // Carry the question through sign-in, but show today's balance and trades until they move the price here.
   const stage = first.visitor ? 'visitor' : made && !snapshot ? made.copied : 'read';
   const [scenario, preview] = useState<{ stage: typeof stage; value: number } | null>(null);
+  useLayoutEffect(() => () => preview(null), []);
   const move = scenario?.stage === stage ? scenario.value : null;
   const change = (value: number | null) => preview(value === null ? null : { stage, value });
   const [all, together] = useState(false);
@@ -599,11 +604,7 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
                 {every ? 'Move ' + symbol + ' only' : 'Move all prices'}
               </button>
             ) : null}
-            {project ? (
-              <b>
-                {every ? 'Every price' : symbol} {mark(move ?? 0)}
-              </b>
-            ) : null}
+            {project ? <b>{every ? question((move ?? 0) / 100) : symbol + ' ' + mark(move ?? 0)}</b> : null}
           </div>
         )}
       </header>

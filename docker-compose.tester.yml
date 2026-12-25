@@ -8,13 +8,21 @@
 # LOCAL TEST only. A deployment never names this file, so nothing here reaches staging or production. Every value comes
 # from compose-env (LOCAL_STACK_STATE, the state folder the tester profile shares with the host, the host user that
 # owns it, and the stack id it wrote into the folder's compose marker), never a default: a missing one refuses by name.
+# Tester-profile healthcheck pace (project-state#5649): probe every 1s (including during start_period via
+# start_interval) with retries scaled 5x so every service keeps its exact base healthcheck timeout budget.
+x-tester-healthcheck-app: &tester-healthcheck-app
+  interval: 1s
+  start_interval: 1s
+  retries: 150
+
 services:
   # svc-identity reads the rest of what its `pnpm local:stack` service runs with (its email-confirm limits, for one)
   # from an env file compose-env writes into the state folder (tester-identity.env, mode 600): LOCAL TEST settings no
   # compose block lists. Compose's own `environment` wins over it.
   # Postgres starts with this stack's id as a server setting: the ownership proof the LOCAL TEST tools check against the
   # compose marker (local-test-state.mjs assertComposeOwnership). The other flags are docker-compose.yml's, repeated
-  # because an overlay replaces the whole command.
+  # because an overlay replaces the whole command, plus the disposable LOCAL TEST durability flags from
+  # local-test-db-state.mjs (tester profile only, never deployed).
   postgres:
     command:
       - postgres
@@ -25,7 +33,21 @@ services:
       - -c
       - shared_preload_libraries=pg_stat_statements
       - -c
+      - fsync=off
+      - -c
+      - synchronous_commit=off
+      - -c
+      - full_page_writes=off
+      - -c
       - intafaced.tester_stack_id=${LOCAL_TESTER_STACK_ID:?run local-test-compose-env.mjs}
+    healthcheck:
+      interval: 1s
+      retries: 100
+
+  nats:
+    healthcheck:
+      interval: 1s
+      retries: 100
 
   # The seed shares the host's network and reaches each service the LOCAL TEST tools call on its own loopback port, as
   # the compose marker lists them; never on another address.
@@ -39,13 +61,16 @@ services:
       EDGE_KILL_STATE_PATH: ${LOCAL_STACK_STATE:?LOCAL_STACK_STATE names the tester state folder}/edge-kill-state.json
     volumes:
       - ${LOCAL_STACK_STATE:?LOCAL_STACK_STATE names the tester state folder}:${LOCAL_STACK_STATE:?LOCAL_STACK_STATE names the tester state folder}
+    healthcheck: *tester-healthcheck-app
 
   svc-ledger:
     ports: ['127.0.0.1:4001:4001']
+    healthcheck: *tester-healthcheck-app
   svc-trade:
     ports: ['127.0.0.1:4004:4004']
     environment:
       IDENTITY_ADMISSION_SECRET: ${IDENTITY_TRADE_ADMISSION_SECRET:?run local-test-compose-env.mjs}
+    healthcheck: *tester-healthcheck-app
   svc-pay:
     environment:
       IDENTITY_ADMISSION_SECRET: ${IDENTITY_PAY_ADMISSION_SECRET:?run local-test-compose-env.mjs}
@@ -58,6 +83,7 @@ services:
     environment:
       IDENTITY_URL: http://svc-identity:4002
       INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:?run local-test-compose-env.mjs}
+    healthcheck: *tester-healthcheck-app
 
   # Identity mails each sign-in code and confirm link to the LOCAL TEST outbox in the state folder (the transport
   # compose-env copies from the stack, `local-outbox`), where the founder seed reads the confirm links, as
@@ -86,6 +112,7 @@ services:
       IDENTITY_LOCAL_MAIL_OUTBOX: ${LOCAL_STACK_STATE:?LOCAL_STACK_STATE names the tester state folder}/email-outbox.log
     volumes:
       - ${LOCAL_STACK_STATE:?LOCAL_STACK_STATE names the tester state folder}:${LOCAL_STACK_STATE:?LOCAL_STACK_STATE names the tester state folder}
+    healthcheck: *tester-healthcheck-app
 
   # The seed writes the founder vault and the TEST wallet into the state folder, so it runs as the folder's owner too.
   seed:
@@ -131,6 +158,7 @@ services:
       # Optional only so compose-env can read this file before it writes the env file; the tester's up has it.
       - path: '${LOCAL_STACK_STATE:?LOCAL_STACK_STATE names the tester state folder}/tester-bank.env'
         required: false
+    healthcheck: *tester-healthcheck-app
 
   # The TEST chain (anvil, chain id 84532, behind its gate) and the TEST venue, as `pnpm local:stack` runs them
   # (local-tester-adapters.mjs), on slot 3's loopback ports. Tester profile only; TEST tokens and funds only.
@@ -158,9 +186,10 @@ services:
       - ${LOCAL_STACK_STATE:?LOCAL_STACK_STATE names the tester state folder}:${LOCAL_STACK_STATE:?LOCAL_STACK_STATE names the tester state folder}
     healthcheck:
       test: ['CMD', 'node', 'tooling/scripts/local-tester-adapters.mjs', 'chain-health']
-      interval: 5s
+      interval: 1s
+      start_interval: 1s
       timeout: 5s
-      retries: 60
+      retries: 300
       start_period: 20s
 
   test-venue:
@@ -188,7 +217,8 @@ services:
           '-e',
           "fetch('http://127.0.0.1:17560/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
         ]
-      interval: 5s
+      interval: 1s
+      start_interval: 1s
       timeout: 5s
-      retries: 30
+      retries: 150
       start_period: 10s

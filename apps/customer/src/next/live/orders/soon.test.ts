@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { ApiResult } from '../../../shared/api';
+import { NOT_SENT, type ApiResult } from '../../../shared/api';
 import { soon } from './soon';
 
 beforeEach(() => void vi.useFakeTimers());
@@ -52,4 +52,14 @@ it('asks once more when nothing answered, and never after a refusal', async () =
   const quick = service([100, { ok: true, data: 'first' }]);
   expect(await heard(quick, 20_000)).toEqual({ ok: true, data: 'first' });
   expect(quick).toHaveBeenCalledTimes(1);
+});
+
+// Catches: edge rollout `NOT_SENT` reads not retried, or write-shaped `uncertain` results triggering an unexpected retry wait.
+it('retries edge not-sent reads and settles uncertain results immediately', async () => {
+  const notSent = { ok: false, reason: 'error', code: NOT_SENT, message: 'TEST not sent' } as const;
+  expect(await heard(service([100, notSent], [100, { ok: true, data: 'second' }]), 700)).toEqual({ ok: true, data: 'second' });
+  const uncertain = { ok: false, reason: 'uncertain', message: 'TEST cut' } as const;
+  const cut = service([100, uncertain]);
+  expect(await heard(cut, 200)).toEqual(uncertain);
+  expect(cut).toHaveBeenCalledTimes(1);
 });
