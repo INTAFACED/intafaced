@@ -479,8 +479,32 @@ const MINE: readonly [RegExp, (p: Plug) => Known<Dec | null> | undefined, string
     'What may leave now',
   ],
   [/^(fees|fees today|fees paid)$/, (p) => figure(p.money?.results('1D').read(), (r) => r.fees), 'Fees in the last 24 hours', true],
-  [/^(fees this month|fees month)$/, (p) => figure(p.money?.results('1M').read(), (r) => r.fees), 'Fees in the last 30 days', true],
+  // "last week" is left out: the calendar week before this one is another sum than the last 7 days
+  [
+    /^(fees (paid )?((this |past )?week|7d|last 7 days)|weekly fees)$/,
+    (p) => figure(p.money?.results('1W').read(), (r) => r.fees),
+    'Fees in the last 7 days',
+    true,
+  ],
+  [
+    /^(fees (paid )?((this |past )?month|30d|last 30 days)|monthly fees)$/,
+    (p) => figure(p.money?.results('1M').read(), (r) => r.fees),
+    'Fees in the last 30 days',
+    true,
+  ],
   [/^(funding paid|funding today)$/, (p) => figure(p.money?.results('1D').read(), (r) => r.funding), 'Funding in the last 24 hours', true],
+  [
+    /^(funding (paid )?((this |past )?week|7d|last 7 days)|weekly funding)$/,
+    (p) => figure(p.money?.results('1W').read(), (r) => r.funding),
+    'Funding in the last 7 days',
+    true,
+  ],
+  [
+    /^(funding (paid )?((this |past )?month|30d|last 30 days)|monthly funding)$/,
+    (p) => figure(p.money?.results('1M').read(), (r) => r.funding),
+    'Funding in the last 30 days',
+    true,
+  ],
 ];
 function mine(s: Seen, t: string): Said | null {
   const hit = MINE.find(([re]) => re.test(t));
@@ -554,17 +578,21 @@ export function reckon(t: string): Dec | null {
 }
 
 export function answer(s: Seen, names: Shelf, text: string): Row | null {
-  const t = text
-    .trim()
-    .toLowerCase()
-    .replace(/\?+$/, '')
+  const asked = text
+      .trim()
+      .toLowerCase()
+      .replace(/\s*\?+$/, ''),
+    // What was paid is only ever answered from what was booked: "what did i pay in funding on eth" must not get the rate of now.
+    paid = /^(?:what|how much) did i pay(?: in)?\s+((?:fees|funding)\b.*)$/.exec(asked)?.[1];
+  const t = (paid ?? asked)
     .replace(/^(?:what(?:’|')?s|what is|how much is|how far is|show(?: me)?)\s+(?:the |my )?/, '')
     .replace(/^my\s+/, '')
     .trim();
   if (t.length < 2) return null;
   const n = reckon(t);
-  const a: Said | null =
-    n !== null
+  const a: Said | null = paid
+    ? mine(s, t)
+    : n !== null
       ? { title: cash(n, false, 8), note: text.trim(), copy: n }
       : (mine(s, t) ??
         whatIf(s, names, t) ??

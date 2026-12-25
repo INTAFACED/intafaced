@@ -2,6 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Account, Draft, Live, Market, MarketId, Order, Plug, Position, Quote, Size } from '../../plug.ts';
 import type { Copied, CopyNow, Found } from '../../plug/copy.ts';
+import type { Money, Results } from '../../plug/money.ts';
 import type { Before, Security, Telling } from '../../plug/person.ts';
 import { Command } from './command.ts';
 import { did } from './did.ts';
@@ -593,4 +594,78 @@ it('describes every Size unit honestly, including free-margin orders', () => {
   expect(close(btcSpot.id, '0.5')).toBe('Sell half of your BTC');
   expect(close(btcSpot.id, '1')).toBe('Sell all of your BTC');
   expect(close(btcPerp.id, '0.5')).toBe('Close half of BTC');
+});
+
+// Catches: a week answered with the sum of a day or a month, fees told as funding, and a sum that isn't known yet shown as zero;
+// every one of them is a well-formed amount, so types let it through.
+it('answers what fees and funding cost this week and this month, and never a zero nobody knows', () => {
+  const sums = {
+      '1D': { fees: '-1.11', funding: '-2.22' },
+      '1W': { fees: '-1234.56', funding: '78.9' },
+      '1M': { fees: '-4321.09', funding: '-65.43' },
+    } as Record<string, Partial<Results>>,
+    boxOf = (results: (range: string) => Live<Results>): Command => {
+      const box = new Command(
+        { ...plug, money: partial<Money>({ results, moves: live([]), mayLeave: live('0'), ways: live([]), statements: live([]) }) },
+        { here: () => 'ETH-PERP', open: () => undefined },
+      );
+      box.open();
+      return box;
+    },
+    said = (box: Command, text: string) => {
+      box.type(text);
+      const row = box.read().rows.find((r) => r.id === 'answer');
+      return row && [row.title, row.note, row.acts?.find((a) => a.id === 'copy')?.do];
+    },
+    known = boxOf((range) => live(partial<Results>(sums[range]!))),
+    copy = (text: string) => ({ to: 'copy', text });
+
+  for (const text of [
+    'what did I pay in fees this week?',
+    'how much did I pay in fees this week',
+    'what did I pay fees this week ?',
+    'fees this week',
+    'fees week',
+    'fees 7d',
+    'weekly fees',
+    'fees paid this week',
+    'fees last 7 days',
+    'fees past week',
+  ])
+    expect(said(known, text), text).toEqual(['−1,234.56 USDC', 'Fees in the last 7 days', copy('-1234.56')]);
+  for (const text of ['what did I pay in fees this month?', 'fees this month', 'fees month', 'fees 30d', 'fees paid this month'])
+    expect(said(known, text), text).toEqual(['−4,321.09 USDC', 'Fees in the last 30 days', copy('-4321.09')]);
+  for (const text of [
+    'what did I pay in funding this week',
+    'funding this week',
+    'funding week',
+    'funding 7d',
+    'weekly funding',
+    'funding paid this week',
+    'funding last 7 days',
+    'funding past week',
+  ])
+    expect(said(known, text), text).toEqual(['+78.90 USDC', 'Funding in the last 7 days', copy('78.9')]);
+  for (const text of [
+    'how much did I pay in funding this month?',
+    'funding this month',
+    'funding month',
+    'funding 30d',
+    'funding paid this month',
+  ])
+    expect(said(known, text), text).toEqual(['−65.43 USDC', 'Funding in the last 30 days', copy('-65.43')]);
+  expect(said(known, 'what did I pay in fees today?')).toEqual(['−1.11 USDC', 'Fees in the last 24 hours', copy('-1.11')]);
+  // the rate of now is no answer to what was paid, and the week before this one is another sum
+  for (const text of ['what did I pay in funding on eth', 'fees last week']) expect(said(known, text), text).toBeUndefined();
+
+  const loading = boxOf(() => ({ read: () => ({ is: 'loading' }), watch: () => () => undefined })),
+    unknown = boxOf(() => ({ read: () => ({ is: 'unknown', why: 'no answer' }), watch: () => () => undefined }));
+  for (const [text, note] of [
+    ['what did I pay in fees this week?', 'Fees in the last 7 days'],
+    ['funding this week', 'Funding in the last 7 days'],
+    ['funding this month', 'Funding in the last 30 days'],
+  ] as const) {
+    expect(said(loading, text), text).toEqual(['Loading', note, undefined]);
+    expect(said(unknown, text), text).toEqual(['Not known right now', note, undefined]);
+  }
 });
