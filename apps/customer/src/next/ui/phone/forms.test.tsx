@@ -2,11 +2,12 @@
 import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
-import type { Live, Plug } from '../../plug.ts';
+import type { Account, Live, Plug } from '../../plug.ts';
 import type { MoneyPreview, Way } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { SEEN } from '../columns/meant.ts';
-import { Amount, End, GoBar, SendForm } from './forms.tsx';
+import { Opens } from './opens.ts';
+import { Amount, End, GoBar, SendForm, ShiftForm } from './forms.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -192,6 +193,69 @@ test('the phone send form says each warning once', () => {
     const text = box.textContent ?? '';
     expect(text.split(undo).length - 1).toBe(1);
     expect(text.split(network).length - 1).toBe(1);
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+  }
+});
+
+// Catches: a transfer's From or To label put on a separate line from its choices (#17641).
+// The two rows must also keep their sides and the amount in agreement when the source changes.
+test('the phone reviews the selected route with an amount from that source only', () => {
+  const partial = <T,>(some: Partial<T>): T => some as T;
+  const live = <T,>(value: T): Live<T> => {
+    const now = { is: 'known', value, at: 1 } as const;
+    return { read: () => now, watch: () => () => undefined };
+  };
+  const ways = [
+    partial<Way>({ from: 'trading', to: 'wallet', most: '42.01' }),
+    partial<Way>({ from: 'wallet', to: 'trading', most: '110.05' }),
+    partial<Way>({ from: 'wallet', to: 'spending', most: '110.05' }),
+  ];
+  const preview = vi.fn(() => partial<MoneyPreview>({ problems: [], fee: null, way: null }));
+  const plug = partial<Plug>({
+    money: partial<NonNullable<Plug['money']>>({ ways: live(ways), preview }),
+    account: live(partial<Account>({})),
+    markets: live([]),
+    holdings: live([]),
+  });
+  const box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box),
+    open = vi.fn();
+  const button = (where: Element, label: string) => [...where.querySelectorAll('button')].find((b) => b.textContent === label)!;
+  const press = (where: Element, label: string) => act(() => button(where, label).click());
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <Opens.Provider value={open}>
+            <ShiftForm from="trading" to="wallet" at={2} />
+          </Opens.Provider>
+        </HouseIs.Provider>,
+      ),
+    );
+    const group = (name: string) => box.querySelector<HTMLElement>('[role="group"][aria-label="' + name + '"]')!;
+    const from = group('From'),
+      to = group('To');
+    for (const row of [from, to]) {
+      expect(row.querySelector(':scope > span')?.textContent).toBe(row.getAttribute('aria-label'));
+      // phone.css makes these other, stacked pairs display as blocks even inside a flex row.
+      expect(row.matches('.two:not(.fct, .y-row)')).toBe(false);
+    }
+    press(box, '50%');
+    expect(preview).toHaveBeenLastCalledWith({ do: 'move', asset: 'USDC', from: 'trading', to: 'wallet', amount: '21' });
+    press(from, 'Wallet');
+    expect(button(from, 'Wallet').getAttribute('aria-pressed')).toBe('true');
+    expect(button(to, 'Trading').getAttribute('aria-pressed')).toBe('true');
+    press(box, 'Review');
+    expect(open).not.toHaveBeenCalled();
+    press(to, 'Spending');
+    press(box, '50%');
+    press(box, 'Review');
+    expect(open).toHaveBeenCalledExactlyOnceWith(
+      { k: 'suremoney', draft: { do: 'move', asset: 'USDC', from: 'wallet', to: 'spending', amount: '55.02' } },
+      2,
+    );
   } finally {
     act(() => root.unmount());
     box.remove();

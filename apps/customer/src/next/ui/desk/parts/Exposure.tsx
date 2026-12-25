@@ -29,7 +29,7 @@ export function Exposure({ draft: d, preview: v, id, busy }: { draft: Draft | nu
             !o.waitsFor &&
             o.role !== 'stop' &&
             o.role !== 'target' &&
-            cmp(o.size, o.filled) > 0,
+            cmp(waitingSize(o), '0') > 0,
         )
       : [];
   const amount = add(...pending.map(waitingSize));

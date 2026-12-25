@@ -630,7 +630,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     return answer.value;
   }
 
-  private read(path: string, body: unknown): Promise<unknown> {
+  private read(path: string, body: Record<string, unknown>): Promise<unknown> {
     const lane = requestLane();
     const bodyJson = JSON.stringify(encodeVenueWire(body));
     const accountKey = bodyAccountKey(body);
@@ -638,7 +638,10 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
       this.bumpAccountEpoch(accountKey);
       return this.sendRead<unknown>({ path, bodyJson, lane, accountKey }).finally(() => this.bumpAccountEpoch(accountKey));
     }
-    if (!SINGLEFLIGHT_READS.has(path)) return this.sendRead<unknown>({ path, bodyJson, lane, accountKey });
+    // A confirmation needs a reading started after this request, even if another confirmation is in flight.
+    const options = body.options;
+    const fresh = typeof options === 'object' && options !== null && 'fresh' in options && options.fresh === true;
+    if (fresh || !SINGLEFLIGHT_READS.has(path)) return this.sendRead<unknown>({ path, bodyJson, lane, accountKey });
     const key = this.singleflightKey({ accountKey, lane, path, bodyJson });
     return this.singleflight(this.inFlightReads, key, () => this.sendRead<unknown>({ path, bodyJson, lane, accountKey }));
   }

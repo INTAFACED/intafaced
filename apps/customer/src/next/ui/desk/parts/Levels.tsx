@@ -1,3 +1,4 @@
+import { waitingSize } from '../../../base/distance.ts';
 import { useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import type { Dec, Market, Order, Position } from '../../../plug';
 import { ifClosed } from '../../../base/at-price';
@@ -25,7 +26,7 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
     () => (allOrders ?? []).filter((o) => o.market === m.id && o.kind === 'limit' && !o.waitsFor),
     [allOrders, m.id],
   );
-  const marketOrdersKey = marketOrders.map((o) => `${o.id}:${o.side}:${o.price}:${o.size}:${o.filled}`).join('|');
+  const marketOrdersKey = marketOrders.map((o) => `${o.id}:${o.side}:${o.price}:${o.size}:${waitingSize(o)}`).join('|');
   const draftKey =
     t.draft?.do === 'open'
       ? `${JSON.stringify(t.draft)}|${t.kind}|${t.ref ?? ''}|${t.preview?.price ?? ''}|${t.preview?.size ?? ''}|${t.preview?.effect ?? ''}|${t.preview?.ifStop ?? ''}|${t.preview?.ifTarget ?? ''}|${t.preview?.problems.some((x) => x.weight === 'stops') ? 1 : 0}`

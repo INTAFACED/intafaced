@@ -1,7 +1,6 @@
 import { useFrame } from '../parts';
-import { useEffect, useId, useRef, type MouseEvent, type ReactNode, type HTMLAttributes } from 'react';
-import { boxOf, roomOf } from '../../../base/size';
-export { ink, studyInk } from './ink';
+import { useEffect, useRef, type MouseEvent, type ReactNode, type HTMLAttributes } from 'react';
+import { boxOf } from '../../../base/size';
 
 export function Pair({ name, children }: { name: ReactNode; children: ReactNode }) {
   return (
@@ -262,8 +261,6 @@ export function Head({ name, children, ...rest }: HTMLAttributes<HTMLDivElement>
     </div>
   );
 }
-export const Row = Pair;
-export const Key = ({ children }: { children: ReactNode }) => <kbd>{children}</kbd>;
 export function Switch({ label, on, change }: { label: string; on: boolean; change: (on: boolean) => void }) {
   return (
     <label className="spread">
@@ -277,61 +274,5 @@ export function Drawer({ title, close, typed, children }: { title: string; close
     <Window title={title} close={close} kind="drawer" typed={typed}>
       {children}
     </Window>
-  );
-}
-export function Tooltip({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <span className="tip">
-      {children}
-      <span role="tooltip">{label}</span>
-    </span>
-  );
-}
-/** A native popover stays above clipped and detached panels, dismisses on Escape and returns focus. */
-export function Popover({ label, children }: { label: string; children: ReactNode }) {
-  const id = useId(),
-    panel = useRef<HTMLDivElement>(null);
-  return (
-    <>
-      <button
-        type="button"
-        popoverTarget={id}
-        onClick={(e) => {
-          const r = boxOf(e.currentTarget),
-            el = panel.current!,
-            room = roomOf(el.ownerDocument.defaultView!);
-          el.style.left = Math.max(4, Math.min(r.x, room.w - 232)) + 'px';
-          el.style.top = r.bottom + 4 + 'px';
-          if (room.h - r.bottom < 260) {
-            el.style.top = 'auto';
-            el.style.bottom = room.h - r.top + 4 + 'px';
-          } else el.style.bottom = 'auto';
-        }}
-      >
-        {label}
-        <Icon name="down" size={12} />
-      </button>
-      <div className="floating" popover="auto" ref={panel} id={id}>
-        {children}
-      </div>
-    </>
-  );
-}
-export function Menu({ label, items }: { label: string; items: readonly { name: string; choose(): void }[] }) {
-  return (
-    <Popover label={label}>
-      {items.map((item) => (
-        <button
-          type="button"
-          key={item.name}
-          onClick={(e) => {
-            e.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover();
-            item.choose();
-          }}
-        >
-          {item.name}
-        </button>
-      ))}
-    </Popover>
   );
 }
