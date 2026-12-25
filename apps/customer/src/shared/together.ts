@@ -37,10 +37,16 @@ export function readParsedBody(response: Response): { readonly ok: true; readonl
 /** This signal's next reads come back by themselves, so they may wait this long for others to go with. */
 export const mayWait = (signal: AbortSignal, ms = COMPANY_MS): void => void patience.set(signal, ms);
 /** A signal of that kind for reads that nobody ends early. */
-export function inCompany(): AbortSignal {
+export function inCompany(ms = COMPANY_MS): AbortSignal {
   const { signal } = new AbortController();
-  mayWait(signal);
+  mayWait(signal, ms);
   return signal;
+}
+
+/** A shared read can join the initiating poll's batch, but none of its readers can cancel the others. */
+export function sharedPollSignal(initiator?: AbortSignal): AbortSignal | undefined {
+  const wait = initiator && patience.get(initiator);
+  return wait === undefined ? undefined : inCompany(wait);
 }
 
 /** How long until the last beat before `waitMs` from now, so that whatever comes back every two seconds comes back together. */
