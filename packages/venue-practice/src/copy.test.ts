@@ -668,6 +668,39 @@ describe('a visitor sees an account and gets none', () => {
     expect(await asked(w)).toBeNull();
   });
 
+  it('a borrowed reading shows only times and worth from the record, to visitors and to people who sign in', async () => {
+    const positions = [
+      long('BTC', '0.1', { from: '96000', now: '100000' }),
+      long('HYPE', '-20', { from: '61', now: '60' }),
+      long('xyz:TSLA', '4', { from: '390', now: '400' }),
+    ];
+    const points = [1, 2].map((day) => ({ atMs: Date.UTC(2026, 11, day), worth: a(day === 1 ? '8000' : '9300'), made: a('300') }));
+    const w = start({
+      ...reads(there({ dollars: '9000', open: positions })),
+      traders: async () => [PUBLIC],
+      record: async () => ({ now: { worth: a('24000'), futures: a('2500') }, points, futures: points }),
+    });
+    await vi.waitFor(async () => expect((await w.venue.borrowedBooks()).value).toHaveLength(1));
+    const [one] = (await w.venue.borrowedBooks()).value;
+    const from = { book: one!.id };
+    await w.venue.visitorReading(ME, from);
+    await vi.waitFor(async () => expect((await asked(w))?.found?.history).toHaveLength(2));
+    const who = person('borrows');
+    await w.venue.readForCopy(who.account, from);
+    await vi.waitFor(async () => expect((await view(w, who)).copy).not.toBeNull());
+    const now = await view(w, who);
+    const visitor = await asked(w);
+    for (const reading of [visitor, now.reading]) {
+      expect(reading).toMatchObject({ byKey: false, others: [], found: { address: null, elsewhere: null } });
+      expect(reading?.found?.history).toEqual(points.map(({ atMs, worth }) => ({ at: new Date(atMs), worth })));
+    }
+    expect(now.copy).toMatchObject({ address: null, elsewhere: null, past: null });
+    expect(now.copy).not.toHaveProperty('history');
+    const told = JSON.stringify(encodeVenueWire([one, visitor, now]));
+    expect(told).not.toContain(PUBLIC.slice(2));
+    expect(told).not.toContain(OTHER.slice(2));
+  });
+
   it('they stand behind everybody who has an account here, two at once, and a crowd of them is told to wait', async () => {
     const from = reads(book);
     const w = start(from);

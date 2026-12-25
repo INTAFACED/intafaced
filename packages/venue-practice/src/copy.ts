@@ -226,11 +226,12 @@ export const keptOf = (
 });
 
 type Beside = Pick<CopySource, 'record' | 'shown'>;
-/** What the exchange tells beside the account itself. Of a borrowed book it would say whose it is. */
+/** Only the public balance line, with none of the account's activity. */
+export const historyOf = (record: NonNullable<Beside['record']>) => record.points.map(({ atMs, worth }) => ({ at: new Date(atMs), worth }));
+
+/** What can accompany a pasted address into its copy. */
 export const besideOf = ({ record, shown }: Beside, there: Amount): Pick<AccountFound, 'elsewhere' | 'history'> =>
-  record && shown
-    ? { elsewhere: besides(record.now.worth, there), history: record.points.map(({ atMs, worth }) => ({ at: new Date(atMs), worth })) }
-    : { elsewhere: null, history: null };
+  record && shown ? { elsewhere: besides(record.now.worth, there), history: historyOf(record) } : { elsewhere: null, history: null };
 
 /** The exchange counts its total at another second, so a difference that a price can make is none. */
 function besides(total: Amount, there: Amount): Amount {
