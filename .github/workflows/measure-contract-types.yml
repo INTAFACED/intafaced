@@ -1,0 +1,44 @@
+name: Measure contract type imports
+on:
+  push:
+    branches: [measure/contracts-imports-5643]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: node_modules/.bin/turbo run build --filter=@intafaced/service-kit... --filter=@intafaced/ledger-client...
+      - name: Compare identical projects and emitted JavaScript
+        shell: bash
+        run: |
+          set -euo pipefail
+          before=$(git rev-parse HEAD~2)
+          after=$(git rev-parse HEAD~1)
+          echo "BASE $before HEAD $after"
+          for variant in before after after before before after; do
+            git restore --source="${!variant}" -- packages/service-kit/src/test-age-door.ts packages/ledger-client/src/gate/door-callers.ts
+            for p in service-kit ledger-client; do
+              root="packages/$p"
+              /usr/bin/time -f "COST $variant $p tsc %U %S %M" node node_modules/typescript/lib/tsc.js -p "$root/tsconfig.json" --listFiles > "$RUNNER_TEMP/tsc" || { head -40 "$RUNNER_TEMP/tsc"; exit 1; }
+              echo "COUNT $variant $p $(grep -c '/packages/contracts/dist/.*\.d\.ts$' "$RUNNER_TEMP/tsc")"
+              find "$root/dist" -name '*.js' -print0 | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/$variant-$p"
+              /usr/bin/time -f "COST $variant $p tsrs %U %S %M" node node_modules/tsrs/bin/tsrs -p "$root/tsconfig.test.json" --singleThreaded --noEmit --declaration false --declarationMap false
+            done
+          done
+          for p in service-kit ledger-client; do
+            cmp "$RUNNER_TEMP/before-$p" "$RUNNER_TEMP/after-$p"
+            echo "IDENTICAL $p $(wc -l < "$RUNNER_TEMP/after-$p")"
+          done
