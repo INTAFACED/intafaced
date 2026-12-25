@@ -16,6 +16,7 @@ import type {
   Market,
   OrderRecord,
   Outcome,
+  Owned,
   Plug,
   Position,
   Preview,
@@ -618,13 +619,67 @@ test('a price move waits for a coin price and its displayed parts add up as pric
 
 // Catches: Home's "Comes next" kept the loss from an earlier price beside the words "from now".
 test('what comes next is counted again with every price', () => {
-  const sol = (ahead: string): Position => partial<Position>({ market: 'SOL-PERP', stop: partial<Exit>({ trigger: '52', ahead }) as Exit });
+  const sol = (ahead: string): Position =>
+    partial<Position>({ market: 'SOL-PERP', guardsRead: 'known', stop: partial<Exit>({ trigger: '52', ahead }) as Exit });
   const positions = cell<readonly Position[]>([sol('-1109.95')]);
   const x = partial<Soon>({ id: 'stop:SOL-PERP', page: { k: 'exit', id: 'SOL', market: 'SOL-PERP', what: 'stop' }, brings: '-1109.95' });
   draw(<Brings x={x} />, { positions });
   expect(box.textContent).toBe('−$1,109.95');
   act(() => positions.set([sol('-1114.32')]));
   expect(box.textContent).toBe('−$1,114.32');
+});
+
+// Catches: a cached amount under a current trigger, or a partial stop valued as a full sale.
+test('only a fresh exit prices the sale, while a remembered trigger keeps its row', () => {
+  const old = <T,>(value: T): Live<T> => ({ ...cell(value), read: () => ({ is: 'old', value, at: 0 }) });
+  const position = partial<Position>({ market: 'SOL-PERP', guardsRead: 'known', stop: partial<Exit>({ trigger: '52', ahead: '-12' }) });
+  const holding = partial<Owned>({
+    market: 'BTC-USDC',
+    asset: 'BTC',
+    size: '1',
+    value: '100',
+    cost: '90',
+    stopsRead: 'known',
+    stop: partial<Exit>({ trigger: '80', result: '-11' }),
+  });
+  const risks = cell([partial<Danger>({ market: position.market, kind: 'stop', cost: '14' })]);
+  const plug = partial<Plug>({
+    positions: cell([position]),
+    owned: cell([holding]),
+    markets: cell([]),
+    quotes: cell({}),
+    orders: cell([]),
+    dangers: risks,
+  });
+  const rows = soon(plug);
+  expect(rows.map((x) => x.brings)).toEqual(['-14', '-21']);
+  const both = (
+    <>
+      <Brings x={rows[0]!} />
+      <Brings x={rows[1]!} />
+    </>
+  );
+  draw(both, plug);
+  expect(box.textContent).toBe('−$14.00−$21.00');
+  act(() => risks.set([partial<Danger>({ market: position.market, kind: 'no stop', title: 'The stop may not fill' })]));
+  expect(box.textContent).toBe('−$21.00');
+  act(() => risks.set([]));
+  expect(box.textContent).toBe('−$12.00−$21.00');
+  const stale = { ...plug, positions: old([position]), owned: old([holding]) };
+  expect(soon(stale).map((x) => [x.at, x.brings])).toEqual([
+    ['52', null],
+    ['80', null],
+  ]);
+  const part = { ...position, size: '1', stop: { ...position.stop!, covers: '0.4' } };
+  const first = soon({ ...plug, positions: cell([part]) })[0]!;
+  expect(first.name).toContain('40%');
+  expect(first.brings).toBeNull();
+  draw(both, { ...plug, positions: cell([part]) });
+  expect(box.textContent).toBe('−$21.00');
+  draw(both, stale);
+  expect(box.textContent).toBe('');
+  draw(both, plug);
+  expect(box.textContent).toBe('−$12.00−$21.00');
 });
 
 // Catches: "counted from where you got in" under "from now about −$284.57": the sentence was chosen once, before the fee was read.
