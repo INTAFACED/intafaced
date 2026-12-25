@@ -77,6 +77,7 @@ import {
   EXCHANGE_AWAY,
   feeFirst,
   MOVE_UNFINISHED,
+  STOPPED,
   TRADING_FIRST,
   clock,
   coinOf,
@@ -272,7 +273,6 @@ interface Note {
   (proof: Proof, asked?: Asked): void;
   readonly over: AbortSignal;
 }
-const STOPPED: Refusal = { refused: 'next.stopped', words: 'Stopped. Nothing was sent.' };
 const TOO_SLOW: Refusal = { refused: 'next.too_slow', words: 'That took too long. Nothing was sent.' };
 /**
  * How long a press may take before anything of it has left, counted from the press and never from its review: whoever pressed in time isn't told
@@ -487,8 +487,28 @@ export function createOrders(deps: OrdersDeps) {
     const early = (facts: Facts) => {
       const had = known.get(market);
       if (stands(owner) !== stood) return;
-      const { best, capBps, positions, orders, summary, leverage, saidAt, at } = facts;
-      const now = had?.owner === owner ? { ...had, best, capBps, positions, orders, summary, leverage, saidAt, at } : facts;
+      const { status, best, capBps, positions, orders, summary, leverage, saidAt, at } = facts;
+      // The market can stop or recover between review and send. Only the account's own rates still await a reply.
+      const now =
+        had?.owner === owner
+          ? {
+              ...had,
+              status,
+              market: {
+                ...facts.market,
+                makerFeeBps: facts.market.makerFeeBps.known ? facts.market.makerFeeBps : had.market.makerFeeBps,
+                takerFeeBps: facts.market.takerFeeBps.known ? facts.market.takerFeeBps : had.market.takerFeeBps,
+              },
+              best,
+              capBps,
+              positions,
+              orders,
+              summary,
+              leverage,
+              saidAt,
+              at,
+            }
+          : facts;
       // A close uses this read’s fee answer, never the approval cached beside yesterday’s position.
       hears?.({ ...now, feeAllowed: facts.feeAllowed });
       if (had?.owner !== owner || !speaks(began.get(market) ?? 0)) show(now);

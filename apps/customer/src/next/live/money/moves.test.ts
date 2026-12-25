@@ -41,6 +41,13 @@ describe('where money is that moves', () => {
     ]);
   });
 
+  it('is on its way as long as the place it went to doesn’t show it, whatever its list says', () => {
+    const [done] = movesOf(moved, NOW).filter((one) => one.kind === 'withdraw');
+    const told = (id: string) => movesOf(moved, NOW, [id]).find((one) => one.id === done!.id);
+    expect(told(done!.id.split(':').at(-1)!.toLowerCase())).toMatchObject({ state: 'moving', endedAt: null, now: { where: 'on its way' } });
+    expect(told('another')).toEqual(done);
+  });
+
   // Catches: a fee that was paid in another coin told as no fee at all.
   it('names a fee in another coin beside the amount, and never as none', () => {
     const departed: Departed[] = [

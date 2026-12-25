@@ -332,7 +332,8 @@ jobs:
       fail-fast: false
       matrix:
         walk:
-          - { on: the new front, file: next-front-venue.pw.mjs }
+          - { on: sign-in and trading, file: next-front-venue.pw.mjs, select: --grep-invert }
+          - { on: lost reply and recovery, file: next-front-venue.pw.mjs, select: --grep }
     env: &short-env
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
@@ -380,8 +381,10 @@ jobs:
       - name: Sign in, buy, close
         env:
           JOURNEY_FILES: ${{ matrix.walk.file }}
-        # This file contains exactly the four short walks. The other three run in the regular shards.
-        run: bash tooling/ci/journey-shard.sh journeys
+          SELECT: ${{ matrix.walk.select }}
+        # Run the slow reload and second-tab case beside the rest, each on its own stack (project-state#5643).
+        # Both jobs use the same expression. An empty selection fails Playwright.
+        run: bash tooling/ci/journey-shard.sh journeys "$SELECT" 'a short survives a lost answer'
       # The alarm names the test that failed from it, as a shard names the same one (tooling/ci/main-trust.mjs).
       - name: Keep the report
         if: failure()
@@ -413,6 +416,16 @@ jobs:
     strategy: *short-strategy
     env: *short-env
     steps: *short-steps
+
+  # The beta requires this exact name. Even a partial list of jobs cannot show it green before both walks pass.
+  short-proof:
+    name: Short walk (the new front)
+    needs: [short, try-short]
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.try-short.result != 'skipped') }}
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - run: test "${{ github.ref == 'refs/heads/main' && needs.short.result || needs.try-short.result }}" = success
 
   journeys:
     name: Journeys (shard ${{ matrix.shard }} of ${{ needs.plan.outputs.count }})

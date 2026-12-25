@@ -29,6 +29,21 @@ it('waits for a slow answer after a refusal, so that the review comes back', asy
   asked[1]!({ id: 'review' });
   await vi.advanceTimersByTimeAsync(0);
   expect(shown).toBe('review');
+
+  // A changed draft cancels the old read. Neither its late approval nor a late refusal may replace or retry the new one.
+  for (let i = 0; i < 3; i++) {
+    ask();
+    await vi.advanceTimersByTimeAsync(100);
+  }
+  asked[4]!({ id: 'new size' });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(shown).toBe('new size');
+  asked[2]!({ id: 'old size' });
+  asked[3]!({ refused: 'next.no_price', words: 'No price' });
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(shown).toBe('new size');
+  expect(asked).toHaveLength(5);
+  stop();
 });
 
 // Catches: whoever agreed to what was missing waits up to four seconds more in front of the same refusal, or is asked again while the wallet still waits.

@@ -1176,6 +1176,10 @@
     line-height: 16px;
     color: var(--w3);
   }
+  & small b {
+    font-weight: inherit;
+    white-space: nowrap;
+  }
 }
 .glass .f-if {
   border-radius: var(--r);

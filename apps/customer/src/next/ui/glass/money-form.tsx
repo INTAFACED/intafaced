@@ -30,6 +30,7 @@ import {
   type Step,
 } from '../columns/kit.tsx';
 import { Called, nameAt, personAt } from '../columns/called.tsx';
+import { amountIs, useAsked, waitsFor } from '../columns/money-asked.ts';
 import { useMust } from '../columns/must.ts';
 import { useNumber } from '../columns/number.ts';
 import { useMove } from '../columns/state.tsx';
@@ -829,8 +830,11 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
     [bad, fail] = useState<string | null>(null),
     once = useRef(false);
   useGoing(state === 'sending');
-  const { r, old, no, awake } = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read', 0),
+  const look = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read', 0),
+    { r, no, awake } = look,
+    { waits, retry } = waitsFor(look),
     v = r?.preview,
+    asks = useAsked(money, draft, r),
     must = useMust(draft, r),
     asked = !!must.asks,
     ready = awake && must.all;
@@ -881,8 +885,13 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
             : `Move to ${AT[draft.to]}`}
       </h3>
       {/* It stands here until the exchange took it, so it is the amount that its card and its receipt go on with. */}
-      <strong className="m-sum">{typed(v ? carried(v) : no && draft.amount !== 'all' ? draft.amount : null)}</strong>
-      {no || bad ? <Trouble>{bad ?? no}</Trouble> : <p className="m-lead">{r && !old ? plain(r.words) : 'Reading the rules…'}</p>}
+      <strong className="m-sum">{amountIs(carried(asks), typed, 'All of it')}</strong>
+      {no || bad ? <Trouble>{bad ?? no}</Trouble> : <p className="m-lead">{waits ?? plain(r!.words)}</p>}
+      {retry && !bad ? (
+        <button type="button" className="press m-again" onClick={() => void retry.start()}>
+          {retry.words}
+        </button>
+      ) : null}
       {r?.changed?.map((x) => (
         <Trouble key={x}>{x}</Trouble>
       ))}
@@ -948,8 +957,8 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
             : state === 'sent'
               ? 'Sent'
               : draft.do === 'send'
-                ? `Hold to send ${typed(v?.amount)}`
-                : `Hold to ${isOut(draft) ? 'withdraw' : 'move'} ${typed(v?.amount)}`}
+                ? `Hold to send ${amountIs(asks.amount, typed)}`
+                : `Hold to ${isOut(draft) ? 'withdraw' : 'move'} ${amountIs(asks.amount, typed)}`}
         </Hold>
       )}
       {r && state === 'read' && must.missing ? <p className="m-note">{must.missing}</p> : null}

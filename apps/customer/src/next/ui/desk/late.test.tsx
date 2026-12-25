@@ -139,6 +139,20 @@ const said = () => document.querySelector('dialog')?.textContent ?? '';
 const go = () => document.querySelector<HTMLButtonElement>('dialog button.primary')!;
 const press = () => act(async () => go().click());
 
+// Catches: a confirmation that says all markets for one, or just "edit exits" when it will remove protection.
+test.each([
+  ['Confirm cancel BTC orders', { do: 'cancel', orders: 'all', market: 'BTC-PERP' }],
+  ['Confirm cancel all orders', { do: 'cancel', orders: 'all' }],
+  ['Remove BTC stop', { do: 'protect', market: 'BTC-PERP', stop: 'none', target: 'keep' }],
+  ['Remove BTC target, set stop', { do: 'protect', market: 'BTC-PERP', stop: '49000', target: 'none' }],
+  ['Set BTC stop to entry', { do: 'protect', market: 'BTC-PERP', stop: 'entry', target: 'keep' }],
+] as const)('the last press names its scope: %s', async (label, draft) => {
+  await show(draft);
+  await pass(1_000);
+  expect(go().textContent).toContain(label);
+  expect(sent).toEqual([]);
+});
+
 // Catches: "Valid for 9s", then "This review is too old", then the whole way again, while the price falls (seen on the beta on 25 Dec 2026).
 test.each([
   ['Close', 300, close],

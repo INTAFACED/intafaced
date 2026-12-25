@@ -310,6 +310,39 @@ describe('base/command/typed and rows invariants (#17581, #18105, #18227, #18247
     const row = answer(s, shelf([BTC_PERP]), 'if everything falls 10%');
     expect(row).not.toBeNull();
     expect(row!.note).toContain('a part of BTC ends at its stop');
+    // Catches: a known change losing its explanation or exposing a placeholder when only the starting equity was unread.
+    const partialAccount = seenFor([BTC_PERP], {
+      positions: [pos],
+      quotes: { 'BTC-PERP': partial<Quote>({ mark: '50000' }) },
+      account: partial<Account>({ equity: '0', unread: ['equity'] }),
+      whatIf: () => ({ ...whatIfResult, change: '-1200' }),
+    });
+    const change = answer(partialAccount, shelf([BTC_PERP]), 'if everything falls 10%');
+    expect(change?.title).toBe(row?.title);
+    expect(change?.note).toContain('a part of BTC ends at its stop');
+    expect(change?.note).not.toContain('account');
+    expect(change?.acts?.some((act) => act.id === 'copy')).toBe(false);
+  });
+
+  // Catches: a known account's placeholder shown or copied as a real balance, or silently substituted for an unread total across places.
+  it('answers only from the requested account amount and its own read', () => {
+    const names = shelf([BTC_PERP]);
+    const s = seenFor([BTC_PERP], { account: partial<Account>({ equity: '100', withdrawable: '0', unread: ['equity', 'withdrawable'] }) });
+    for (const key of ['equity', 'withdrawable']) {
+      const row = answer(s, names, key);
+      expect(row?.title).toBe('Not known right now');
+      expect(row?.acts?.some((act) => act.id === 'copy')).toBe(false);
+    }
+    const known = seenFor([BTC_PERP], { account: partial<Account>({ withdrawable: '50' }) });
+    const mayLeave = (source: Live<string>) =>
+      answer(
+        { ...known, plug: { ...known.plug, money: partial<NonNullable<Plug['money']>>({ mayLeave: source }) } },
+        names,
+        'withdrawable',
+      );
+    expect(mayLeave(NOT_YET)?.title).toBe('Loading');
+    expect(mayLeave(still({ is: 'unknown', why: 'No answer' }))?.title).toBe('Not known right now');
+    expect(mayLeave(fixed('0'))?.acts?.find((act) => act.id === 'copy')?.do).toEqual({ to: 'copy', text: '0' });
   });
 
   // Catches: distance-to-liquidation claiming "can't be liquidated" when liquidation is merely unread, or distance-to-stop claiming "No stop" when guardsRead is 'old'/'unknown' (#18227, #18247).

@@ -356,6 +356,35 @@ test('HTTP endpoint classification is allowlist-first and scrubs /api/v1/togethe
   assertZeroLeaks(text, { viewerEmail: s.realEmail, viewerToken: s.viewerSlug });
 });
 
+// Catches: a free-form validator or clock value being retained in a cached reply.
+test('cached answers keep only session-local validator equality and valid freshness stamps', () => {
+  const s = buildPlantedSecrets();
+  const salt = randomBytes(32);
+  const etag = 'W/"' + randomBytes(8).toString('hex') + '"';
+  const asOf = '2026-12-25T07:08:09.012Z';
+  const url = '/api/v1/together?ask=/api/v1/venue/positions&ask=/api/identity/trpc/auth.login&ask=/api/v1/venue/tickers';
+  const project = (sessionId) =>
+    scrubTogetherResponse(
+      url,
+      {
+        answers: [
+          { status: 304, etag, asOf, reportedAt: s.realEmail, body: { value: s.userPwd } },
+          { status: 304, etag, asOf },
+          { status: 304, etag: s.jwt, asOf: s.userPwd },
+        ],
+      },
+      { salt, sessionId },
+    ).answers;
+  const first = project('first');
+  const alias = first[0].etag;
+  assert.match(alias, /^W\/"[0-9a-f]{16}"$/);
+  assert.notEqual(alias, etag);
+  assert.equal(project('first')[0].etag, alias);
+  assert.notEqual(project('second')[0].etag, alias);
+  assert.deepEqual(first, [{ status: 304, etag: alias, asOf }, { status: 304, omitted: true, reason: 'not_allowlisted' }, { status: 304 }]);
+  assertZeroLeaks(JSON.stringify(first), { viewerEmail: s.realEmail });
+});
+
 // Catches: deep scrubber missing secret key patterns, URL params, storage allowlist, input masking, or corrupting safe market symbols/error codes (project-state#5648).
 test('deep scrubber, URL scrubber, storage allowlist, and input masking strip all planted secrets while preserving safe trading values', () => {
   const s = buildPlantedSecrets();
@@ -988,6 +1017,33 @@ test('worker combines checked events with existing gzip members and closes acros
   assert.equal(summary.endMs, ts + 1001);
   pruneExpired(dir, { now: ts + 1000 + RETENTION_MS });
   assert.equal(store.loadSessionTape(sessionId).events.length, 2);
+});
+
+// Catches: batched quote replies losing their exact amounts, bypassing scrubbing,
+// or allocating an extra file per tick even when prices differ by a single digit.
+test('short checked replies round trip beside large shared bodies', (t) => {
+  const dir = makeTempDir(t);
+  const store = new RewindStore({ dir, batchWrites: true });
+  const actor = actorHash(store.getSalt(), 'fixture');
+  const sessionId = 'sess_quotes';
+  const ts = Date.UTC(2026, 11, 25, 11);
+  const base = { sessionId, actor, ts, rawUrl: '/api/v1/venue/tickers', status: 200 };
+  const secret = randomBytes(12).toString('hex');
+  const body = (rid, bid) => store.storeHttpBody({ ...base, rid, rawBodyBuffer: Buffer.from(JSON.stringify({ bid, password: secret })) });
+  body('first', '100.000000001');
+  body('last', '100.000000002');
+  const many = Array.from({ length: 900 }, () => '22.123');
+  body('large', many);
+  body('repeat', many);
+  store.flushPending();
+  const tape = store.loadSessionTape(sessionId);
+  assert.equal(tape.blobsCount, 1);
+  assert.equal(tape.httpByRid.first.body.bid, '100.000000001');
+  assert.equal(tape.httpByRid.last.body.bid, '100.000000002');
+  assert.deepEqual(tape.httpByRid.large.body.bid, many);
+  assert.equal(tape.httpByRid.large.bodyRef, tape.httpByRid.repeat.bodyRef);
+  assert.equal(JSON.stringify(tape).includes(secret), false);
+  assert.equal(tape.httpByRid.last.body.password, REDACTED);
 });
 
 // Catches: delayed writes re-creating a purged recording or writing anything after a leak alarm (project-state#5648).

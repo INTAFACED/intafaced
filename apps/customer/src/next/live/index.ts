@@ -44,6 +44,7 @@ import { createOrders } from './orders/engine';
 import { bothFirst, coinOf, feeShare } from './orders/words';
 import { createRest } from './rest';
 import { startCandlesKept } from './candles-kept';
+import { startListsKept } from './lists-kept';
 import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
@@ -472,6 +473,7 @@ const seenAccount = remembered('account', money.drawnAccount, {
 const seen: Plug['seen'] = {
   account: seenAccount,
   holdings: remembered('holdings', then.holdings, { stays: true }),
+  positions: remembered('positions', account.positions, { stays: true }),
   activity: remembered('activity', drawn, { stays: true, keep: lastWeeksOf }),
 };
 const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything')));
@@ -620,6 +622,7 @@ export function openPlug(): { plug: Plug; door: AtDoor; stop(): void } {
   const stops = [
     remember(),
     startCandlesKept(),
+    startListsKept(),
     startWallet(),
     access.start(),
     orders.start(),

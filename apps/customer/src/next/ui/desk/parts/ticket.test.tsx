@@ -2,13 +2,12 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Account, Draft, Known, Live, Market, Plug, Position, Preview, Quote } from '../../../plug';
+import type { Account, Draft, Known, Live, Market, Order, Plug, Position, Preview, Quote, Who } from '../../../plug';
 import { Engine, Shell } from '../core';
 import { TicketLink } from '../Link';
 import { Ticket } from './Ticket';
 
 // What stands beside the order: none of it is a figure of the order.
-vi.mock('./Exposure', () => ({ Exposure: () => null }));
 vi.mock('./Levels', () => ({ AtLevels: () => null, Profile: () => null }));
 vi.mock('./DepthCost', () => ({ DepthCost: () => null }));
 vi.mock('./PriceStudy', () => ({ StopHistory: () => null }));
@@ -69,15 +68,15 @@ beforeEach(() => {
 });
 afterEach(() => act(async () => root.unmount()));
 
-async function showTicket(positions: Position[] = []) {
+async function showTicket(positions: Position[] = [], orders: Order[] = [], next?: Who['next']) {
   const plug = partial<Plug>({
     mode: 'test',
-    who: live({ as: 'person', name: 'TEST', blocked: null }),
+    who: live({ as: 'person', name: 'TEST', blocked: next ? 'Permission needed' : null, ...(next ? { next } : {}) }),
     markets: live([market]),
     quote: () => quotes,
     account: live(account),
     positions: live(positions),
-    orders: live([]),
+    orders: live(orders),
     fills: live([]),
     holds: live([]),
     preview: (draft: Draft) => {
@@ -110,6 +109,42 @@ const typeIntoFocus = (value: string) =>
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
+
+// Catches: showing resting orders on focus pushes Allow trading away between pointer down and click. A bare click skips focus.
+test('a first press on Allow trading stays put and reveals the waiting size without reviewing an order', async () => {
+  const start = vi.fn(async () => {});
+  await showTicket(
+    [],
+    [
+      {
+        id: 'one',
+        market: market.id,
+        side: 'buy',
+        kind: 'limit',
+        size: '3',
+        filled: '1',
+        price: '90',
+        trigger: null,
+        closesOnly: false,
+        at: 1,
+      },
+    ],
+    { words: 'Allow trading', start },
+  );
+  const button = document.querySelector<HTMLButtonElement>('.orderAction .cta')!;
+  expect(button.textContent).toBe('Allow trading');
+  await act(async () => {
+    button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    // happy-dom treats .focus() as keyboard focus (:focus-visible). Send the pointer focus event separately.
+    button.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+  });
+  expect(document.querySelector('.exposure')).toBeNull();
+  expect(start).not.toHaveBeenCalled();
+  await act(async () => button.click());
+  expect(start).toHaveBeenCalledTimes(1);
+  expect(review).not.toHaveBeenCalled();
+  expect(document.querySelector('.exposure')?.textContent).toContain('2 X already waiting');
+});
 
 // Catches: a unit change taking the next price keystrokes back into Size (#17985). Both fields accept decimal text.
 test('switching size units leaves the next edit in Limit price, even before the next frame', async () => {

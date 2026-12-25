@@ -132,7 +132,7 @@ export function createRuleEngine<
     if (!mine.sending) {
       const { draft } = mine;
       let left = false;
-      const changed = () => staleReview(reviewed.until, mine.owner, acting().owner);
+      const changed = () => staleReview(reviewed.until, mine.owner, acting().owner, underway?.stop);
       const write = async (run: () => Promise<Outcome>): Promise<Outcome> => {
         const after = changed();
         if (after) return refused(after);
@@ -145,7 +145,10 @@ export function createRuleEngine<
           if (!free) return refused(refusal('next.busy', spec.busyWords(draft)));
           const before = changed();
           if (before) return refused(before);
-          return spec.sendOnce({ draft, owner: mine.owner, judged: mine.judged, write, answered, askUncertain });
+          const result = await spec.sendOnce({ draft, owner: mine.owner, judged: mine.judged, write, answered, askUncertain });
+          // Escape also wins when the final read itself reported a changed order.
+          const stale = !left && changed();
+          return stale ? refused(stale) : result;
         });
       mine.sending = sendOnce()
         .catch((): Outcome => (left ? spec.unheard(draft) : refused(FAILED)))

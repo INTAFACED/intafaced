@@ -7,7 +7,7 @@ import { coverAll, coverOf, openPart } from '../../base/cover.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import { dateWords } from '../columns/locale.ts';
 import { abs, add, cmp, div, isDec, mul, neg, round, sub } from '../../base/dec.ts';
-import { countedIn } from '../../base/total.ts';
+import { accountAmount, countedIn } from '../../base/total.ts';
 import { forced, ifMoved } from '../../base/if-moved.ts';
 import { madeBy } from '../../base/made.ts';
 import { isOld } from '../../base/old.ts';
@@ -19,6 +19,7 @@ import type { Asked } from './asked.tsx';
 import { booked, sumDigits } from '../columns/cents.ts';
 import { cash, costOf, day, everyTrade, long, many, marketsBy, pct, plain, priced, seenOf, when } from '../columns/kit.tsx';
 import { hadWords } from '../columns/state.tsx';
+import { leavesOf } from '../columns/leaves.ts';
 import { isLeft } from '../columns/left.ts';
 import { baseOf, known, leadsTo, needs, type Need, type Page } from '../columns/trail.ts';
 import { became, spanFrom, told as partsOf } from './since.ts';
@@ -360,7 +361,13 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (/\bhow much\b.*\b(spend|use|trade with|buy with|invest)\b/.test(t) && !/\bdid\b/.test(t))
     return say(
       `You can use ${usd(account.free, false)} in trading`,
-      places.map((p) => says(`${p.name}, can leave now`, p.read === 'unknown' ? NOT_READ : usd(p.mayLeave, false))),
+      places.map((p) => {
+        const may = leavesOf(p, known(plug.money?.gaps.read()) ?? []);
+        return says(
+          `${p.name}, ${may.label[0]!.toLowerCase()}${may.label.slice(1)}`,
+          may.amount === null ? NOT_READ : usd(may.amount, false),
+        );
+      }),
       ['Buy a coin', { k: 'markets', buy: true }],
     );
   const cashOnly = /\b(cash|dollars?|usdc?)\b/.test(t);
@@ -387,13 +394,16 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   }
   const drawn = seenOf(plug).account.read(),
     day = known(plug.change('1D', 'place').read()),
-    last = drawn.is === 'old' ? drawn.value.everything : undefined;
+    last = drawn.is === 'old' ? drawn.value.everything : undefined,
+    equity = accountAmount(account, 'equity');
   return say(
     account.everything
       ? `You have ${usd(account.everything, false)}`
       : drawn.is === 'old' && last
         ? `${hadWords(drawn.at)}: ${usd(last, false)}`
-        : `You have ${usd(account.equity, false)} in trading. The rest isn’t known now`,
+        : equity === null
+          ? 'What lies in trading isn’t known now'
+          : `You have ${usd(equity, false)} in trading. The rest isn’t known now`,
     [
       ...places.map((p) => says(`${p.name}${p.aside ? NOT_COUNTED : ''}`, p.read === 'unknown' ? NOT_READ : usd(p.value, false))),
       ...(day ? [gain('Your trading account, in 24 hours', madeBy(day))] : []),
@@ -574,7 +584,7 @@ function lists(plug: Plug, t: string): Asked | null {
   if (/\bleverage\b/.test(t) && !/\b(change|set|can|max\w*|most)\b/.test(t)) {
     const no = noTrades(plug) ?? (open.length ? null : notSure('trades', plug.positions));
     if (no) return no;
-    const held = known(plug.account.read())?.equity ?? null,
+    const held = accountAmount(known(plug.account.read()), 'equity'),
       v = tot(open.map((p) => p.value));
     return say(
       open.length

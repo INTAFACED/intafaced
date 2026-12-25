@@ -172,12 +172,22 @@ export function moveOf(one: Moved, now: Time): Move {
   };
 }
 
+/**
+ * Whether the picture of their places still counts this move as on its way (`flying`): its list can say that it is there some seconds before the
+ * wallet shows it. A move is named "withdrawal:7", "deposit:0x12ab" or "421614:0x12ab/1", and stands there by the number or the transaction in it.
+ */
+export const isFlying = (id: string, flying: readonly string[]): boolean =>
+  flying.length > 0 &&
+  id
+    .toLowerCase()
+    .split(/[:/]/)
+    .some((part) => flying.includes(part));
 const isMoney = (one: Moved) => one.kind === 'in' || one.kind === 'out' || one.kind === 'own';
 /** Open ones first, then the newest. */
-export const movesOf = (moved: readonly Moved[], now: Time): Move[] =>
+export const movesOf = (moved: readonly Moved[], now: Time, flying: readonly string[] = []): Move[] =>
   moved
     .filter(isMoney)
-    .map((one) => moveOf(one, now))
+    .map((one) => moveOf(one.state === 'done' && isFlying(one.id, flying) ? { ...one, state: 'on its way' } : one, now))
     .sort((a, b) => Number(a.endedAt !== null) - Number(b.endedAt !== null) || b.startedAt - a.startedAt);
 
 /** Everybody money was sent to, the last one first, and then those who only have a name so far. */

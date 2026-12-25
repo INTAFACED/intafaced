@@ -36,6 +36,7 @@ import {
   useKnown,
   useMarket,
   usePlug,
+  useSaleBalance,
   when,
 } from '../columns/kit.tsx';
 import { costs, gets, makes } from '../columns/cents.ts';
@@ -574,7 +575,7 @@ function Exchange({
     a = useAsset(id),
     m = useMarket(a?.own),
     account = useKnown(plug.account),
-    here = (useKnown(plug.holdings) ?? []).find((h) => h.asset === a?.symbol && h.where === 'trading')?.amount ?? '0',
+    { amount: here, words: balance } = useSaleBalance(plug, a?.symbol),
     all = useMarks(a),
     quote = known(useLive(a?.own ? plug.quote(a.own) : NO_QUOTE));
   useLive(a?.own ? plug.book(a.own) : NO_BOOK);
@@ -672,7 +673,7 @@ function Exchange({
                 ' '
               )}
             </span>
-            <span>{buys ? `You can use ${cash(buysWith(account))}` : `You have ${many(here)} ${a?.symbol ?? ''}`}</span>
+            <span>{buys ? `You can use ${cash(buysWith(account))}` : balance}</span>
           </>
         }
       />
@@ -708,7 +709,7 @@ function Exchange({
               ['Half', '0.5'],
               ['All of it', '1'],
             ] as const
-          ).map(([w, k]) => [w, mul(here, k, 'floor')])}
+          ).map(([w, k]) => [w, here === null ? '' : mul(here, k, 'floor')])}
           set={(x) => {
             count(true);
             set(x);
@@ -1005,8 +1006,13 @@ function One({
         set={set}
       />
       <div className="f-if">
-        <span>{ahead ? aheadSays(brings) : stops ? `If it fires, ${it} makes` : `If it gets there, ${it} makes`}</span>
-        <strong className={tone(brings)}>{brings ? makes(brings) : '–'}</strong>
+        {/* One that can't be set makes nothing: why stands right below. */}
+        {brings || trouble?.weight !== 'stops' ? (
+          <>
+            <span>{ahead ? aheadSays(brings) : stops ? `If it fires, ${it} makes` : `If it gets there, ${it} makes`}</span>
+            <strong className={tone(brings)}>{brings ? makes(brings) : '–'}</strong>
+          </>
+        ) : null}
         {past ? (
           <small>
             {STOP_SAYS.since}, {priced(m, p.entry)}: {makes(past)}.

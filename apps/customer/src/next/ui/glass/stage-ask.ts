@@ -8,7 +8,8 @@ import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/ma
 import { badNumberIn, numbersIn, priceWord } from '../../base/command/numbers.ts';
 import { marketsOf } from '../../base/command/rows.ts';
 import { amountOf, describe } from '../../base/command/words.ts';
-import { heldIn, type Held } from '../../base/held.ts';
+import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
+import { several, shareCovered } from '../../base/cover.ts';
 import { isOld } from '../../base/old.ts';
 import type { Dec, Market, Plug, Position } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -376,11 +377,27 @@ function numberIn(said: string, a: Asset | null): { n: RegExpExecArray | null; s
     coins: !!n && !n[1] && !!n[4] && callsIt(a, n[4]),
   };
 }
+function standing(p: Held, what: 'stop' | 'target'): string {
+  const c = what === 'stop' ? currentStop(p) : null;
+  if (c?.is === 'fired') return 'Its stop fired and is still filling.';
+  const last = p[what];
+  if (p.read !== 'known')
+    return p.read === 'old' && last
+      ? `Its ${what} can’t be read right now. Last at ${exactWords(last.trigger)}.`
+      : `Its ${what} can’t be read right now, so it may have one.`;
+  if (c?.is === 'late') return 'It closes by force before its stop.';
+  const exit = p[what];
+  if (!exit) return what === 'stop' ? 'It has none: all of it can go.' : 'It has none yet.';
+  const part = c?.is === 'part' ? ` for ${shareCovered(c, p.size)} of it` : '';
+  return several(p, what)
+    ? `Several prices${part}, first at ${exactWords(exit.trigger)}.`
+    : `It stands at ${exactWords(exit.trigger)}${part}.`;
+}
 /** `lost`: what was asked for by a name nobody here has. */
 function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null, lost: string): readonly Opens[] {
   const bad = /\b(worst|losing|losers?|red)\b/.test(rest),
     fine = /\b(best|winning|winners?|green)\b/.test(rest),
-    positions = [...(known(plug.positions.read()) ?? [])]
+    positions = [...(positionsWithExits(plug.positions.read()) ?? [])]
       .filter((p) => (bad ? Number(p.profit) < 0 : fine ? Number(p.profit) > 0 : true))
       .sort((x, y) =>
         bad ? Number(x.profit) - Number(y.profit) : fine ? Number(y.profit) - Number(x.profit) : Number(y.value) - Number(x.value),
@@ -736,32 +753,26 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
     case 'stop':
     case 'target': {
       const set = (p: Held, x: Asset): Opens => {
-        const now = p[deed],
+        const now = p.read === 'known' ? p[deed] : null,
           // For a part, on the wrong side of the price, or with a word nobody knows. That only the price is missing is what the form asks itself.
           no = a ? plug.say(t, null).problems.find((x) => x.weight === 'stops' && !x.reading && x.field !== 'market')?.words : undefined,
           why = no && !/^Enter a (?:stop|target) price/.test(no) ? no : null;
         return of(
           deed,
           x,
-          `${now ? 'Move' : 'Set'} the ${deed} of ${p.coin ? `the ${x.symbol} you own` : baseOf(plug, p.market)}`,
+          `${p.read !== 'known' ? 'Check' : now ? 'Move' : 'Set'} the ${deed} of ${p.coin ? `the ${x.symbol} you own` : baseOf(plug, p.market)}`,
           why
             ? why
             : aim.part && a
               ? `It covers all of your ${p.coin ? x.symbol : `${baseOf(plug, p.market)} ${p.side}`}, not a part of it.`
-              : now
-                ? `It stands at ${exactWords(now.trigger)}.`
-                : p.read !== 'known'
-                  ? `Its ${deed} can’t be read right now, so it may have one.`
-                  : deed === 'stop'
-                    ? 'It has none: all of it can go.'
-                    : 'It has none yet.',
+              : standing(p, deed),
           { k: 'exit', id: x.id, market: p.market, what: deed, ...(aim.at && a ? { at: aim.at } : {}) },
           'Say where',
         );
       };
       const all = [
         ...positions.flatMap((p) => heldIn(p.market, { positions: [p], owned: null }) ?? []),
-        ...(known(plug.owned?.read()) ?? []).flatMap((o) => heldIn(o.market, { positions: null, owned: [o] }) ?? []),
+        ...(coinsWithStops(plug.owned?.read()) ?? []).flatMap((o) => heldIn(o.market, { positions: null, owned: [o] }) ?? []),
       ].flatMap((h) => {
         const x = a ?? thing(idOf(plug, h.market));
         return x?.markets.includes(h.market) ? [set(h, x)] : [];
