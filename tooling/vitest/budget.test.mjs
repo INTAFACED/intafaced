@@ -5,7 +5,8 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TEST_BUDGET, nodeStorageOff, workerPool, workspaceExternalDeps } from './budget.mjs';
+import { TEST_BUDGET, nodeStorageOff, workerExecArgv, workerPool, workspaceExternalDeps } from './budget.mjs';
+import { localWorkerHeap, localWorkers } from '../scripts/local-jobs.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const AREAS = ['apps', 'packages', 'services', 'tooling'];
@@ -121,6 +122,23 @@ test('a config that prefers threads runs processes when the workers take node fl
   assert.equal(workerPool({ execArgv: [] }), 'threads');
   assert.equal(workerPool({ execArgv: ['--max-old-space-size=1024'] }), 'forks');
   assert.equal(workerPool({ execArgv: ['--no-experimental-webstorage'] }), 'forks');
+  assert.deepEqual(workerExecArgv('22.24.0', { INTAFACED_LOCAL_JOBS: '2' }), []);
+  assert.deepEqual(workerExecArgv('24.11.0', { INTAFACED_LOCAL_JOBS: '2' }), []);
+  assert.equal(workerPool({ execArgv: workerExecArgv('22.24.0', { INTAFACED_LOCAL_JOBS: '2' }) }), 'threads');
+  assert.equal(workerPool({ execArgv: workerExecArgv('24.11.0', { INTAFACED_LOCAL_JOBS: '2' }) }), 'threads');
+  assert.deepEqual(workerExecArgv('25.0.0', {}), ['--no-experimental-webstorage']);
+  assert.deepEqual(workerExecArgv('25.0.0', { INTAFACED_LOCAL_JOBS: '2' }), ['--no-experimental-webstorage', '--max-old-space-size=1024']);
+  assert.deepEqual(workerExecArgv('25.0.0', { INTAFACED_LOCAL_JOBS: '2', NODE_OPTIONS: '--max-old-space-size=1024' }), [
+    '--no-experimental-webstorage',
+  ]);
+  assert.equal(workerPool({ execArgv: workerExecArgv('25.0.0', { INTAFACED_LOCAL_JOBS: '2' }) }), 'forks');
+  assert.deepEqual(localWorkerHeap({}), []);
+  assert.deepEqual(localWorkerHeap({ INTAFACED_LOCAL_JOBS: '2' }), ['--max-old-space-size=1024']);
+  assert.deepEqual(localWorkerHeap({ INTAFACED_LOCAL_JOBS: '2', NODE_OPTIONS: '--max-old-space-size=1024' }), []);
+  assert.deepEqual(localWorkers({}), {});
+  assert.deepEqual(localWorkers({ INTAFACED_LOCAL_JOBS: '2' }), { maxWorkers: 1 });
+  assert.deepEqual(localWorkers({ INTAFACED_LOCAL_JOBS: '2', VITEST_MAX_WORKERS: '2' }), { maxWorkers: 2 });
+  assert.deepEqual(localWorkers({ INTAFACED_LOCAL_JOBS: '2', CI: 'true' }), { maxWorkers: 2 });
   const { Worker } = await import('node:worker_threads');
   assert.throws(() => new Worker('0', { eval: true, execArgv: ['--max-old-space-size=1024'] }), { code: 'ERR_WORKER_INVALID_EXEC_ARGV' });
 });

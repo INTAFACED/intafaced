@@ -9,4 +9,5 @@ export declare const TEST_BUDGET: Readonly<{
   server: { deps: { external: RegExp[] } };
 }>;
 export declare function nodeStorageOff(version?: string): { execArgv?: string[] };
+export declare function workerExecArgv(version?: string, env?: Record<string, string | undefined>): string[];
 export declare function workerPool(budget?: { execArgv?: readonly string[] }): 'forks' | 'threads';
