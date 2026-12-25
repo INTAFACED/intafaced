@@ -127,7 +127,7 @@ COPY . .
 # Package builds call tooling/scripts/tsc.mjs, which runs tsc only when CI is set (tsrs otherwise): the image is
 # built by the same compiler that judged it in CI.
 ENV CI=true
-RUN pnpm exec turbo run build --filter='!mobile' --filter='!@intafaced/customer' --filter='!@intafaced/invitation'
+RUN NODE_COMPILE_CACHE=/tmp/build-compile-cache pnpm exec turbo run build --concurrency=4 --env-mode=strict --filter='!mobile' --filter='!@intafaced/customer' --filter='!@intafaced/invitation'
 
 # ── runtime ─────────────────────────────────────────────────────────────────
 # Deliberately keeps devDependencies. `tsx` is a devDependency and every
