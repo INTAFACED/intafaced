@@ -9,6 +9,8 @@ import type { Activity, Gap, Line, Money, MoneyDraft, MoneyPreview, MoneyReviewe
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { MoveIs } from '../columns/money.tsx';
 import { MoveCard, Review, part, planOf, sliderAmount, type Till } from './money-form.tsx';
+import { Opens } from '../phone/opens.ts';
+import { PhoneSureMoney } from '../phone/sure.tsx';
 import { sign } from './signs.ts';
 import { Lately, Months } from './money-lately.tsx';
 import { MoneyRoom } from './money.tsx';
@@ -190,7 +192,7 @@ test('only a wallet that was read and holds nothing begins with adding money, an
 // Catches: a form that says only that the wallet is empty, while the money lies in trading (seen on the Mac, 25 Dec 2026); a move that brings
 // the fee too little; one that is offered again while the first is on its way; and one into a wallet that can't pay the network, where it
 // would lie and go nowhere.
-test('a send from an empty wallet offers the move that is missing, and only where it is all that is missing', () => {
+test('a send from an empty wallet offers the move that is missing, and only where it is all that is missing', async () => {
   const to = '0x52908400098527886E0F7030069857D2E4169EE7',
     empty = 'Your wallet holds no USDC that can be sent.',
     box = document.createElement('div'),
@@ -209,10 +211,7 @@ test('a send from an empty wallet offers the move that is missing, and only wher
     steps: [],
     needs: null,
   });
-  const show = (
-    amount: string,
-    { dry = null, coming = false, lies = null }: { dry?: string | null; coming?: boolean; lies?: string | null },
-  ) => {
+  const plugOf = ({ dry = null, coming = false, lies = null }: { dry?: string | null; coming?: boolean; lies?: string | null }): Plug => {
     const way = partial<Way>({ asset: 'USDC', network: 'Test', off: null, needs: [], dangers: [], feeWords: 'TEST', takes: 10 }),
       out: Way = { ...way, id: 'out', from: 'trading', to: 'wallet', most: '100', fee: '1', dry },
       pays: Way = { ...way, id: 'pays', from: 'wallet', to: 'somebody', most: lies, fee: '0' },
@@ -225,19 +224,22 @@ test('a send from an empty wallet offers the move that is missing, and only wher
         moves: live(coming ? [partial<Move>({ ...onWay, endedAt: null, asset: 'USDC', to: { where: 'wallet' } })] : []),
         preview: (d) =>
           d.do === 'send' ? stop(empty) : cmp(d.amount, '100') > 0 ? stop('Less may leave.') : partial<MoneyPreview>({ problems: [] }),
-      }),
-      plug = partial<Plug>({
-        money,
-        who: live(partial<Who>({ as: 'person' })),
-        markets: live([]),
-        holdings: live([]),
-        account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
-      }),
-      root = createRoot(box);
+        review: async () => ({ refused: 'TEST', words: empty }),
+      });
+    return partial<Plug>({
+      money,
+      who: live(partial<Who>({ as: 'person' })),
+      markets: live([]),
+      holdings: live([]),
+      account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
+    });
+  };
+  const show = (amount: string, how: Parameters<typeof plugOf>[0]) => {
+    const root = createRoot(box);
     opened.mockClear();
     act(() =>
       root.render(
-        <HouseIs.Provider value={partial<House>({ plug, open: opened })}>
+        <HouseIs.Provider value={partial<House>({ plug: plugOf(how), open: opened })}>
           <MoneyIn trail={[{ k: 'send', to, name: null, amount }]} />
         </HouseIs.Provider>,
       ),
@@ -245,6 +247,29 @@ test('a send from an empty wallet offers the move that is missing, and only wher
     const go = box.querySelector<HTMLButtonElement>('.m-go')!,
       said = { typed: box.querySelector<HTMLInputElement>('.m-amount input')?.value, words: box.textContent, go: go.textContent };
     act(() => go.click());
+    act(() => root.unmount());
+    return said;
+  };
+  /** The same on the phone, where the sentence leads straight to the review. */
+  const phone = async (amount: string, how: Parameters<typeof plugOf>[0]) => {
+    const root = createRoot(box);
+    opened.mockClear();
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug: plugOf(how) })}>
+          <Opens.Provider value={opened}>
+            <PhoneSureMoney draft={{ do: 'send', asset: 'USDC', amount, from: 'wallet', to }} at={3} />
+          </Opens.Provider>
+        </HouseIs.Provider>,
+      ),
+    );
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(box.querySelector('.lead')?.textContent).toBe(empty);
+    });
+    const offer = box.querySelector<HTMLButtonElement>('.s-again'),
+      said = { words: box.textContent, go: offer?.textContent };
+    act(() => offer?.click());
     act(() => root.unmount());
     return said;
   };
@@ -256,6 +281,9 @@ test('a send from an empty wallet offers the move that is missing, and only wher
   expect(whole.words).toContain(empty);
   expect(whole.go).toContain('Move $6.00 from trading first');
   expect(opened).toHaveBeenLastCalledWith('stage', 0, 'first', page('6'), undefined);
+
+  expect((await phone('5', {})).go).toBe('Move $6.00 from trading first');
+  expect(opened).toHaveBeenLastCalledWith(page('6'), 3);
 
   // only what is missing, to the last digit
   expect(show('5.005', { lies: '2' }).go).toContain('Move $4.005 from trading first');
@@ -270,6 +298,9 @@ test('a send from an empty wallet offers the move that is missing, and only wher
     expect(held.words).toContain(words);
     expect(held.go).toContain('Review');
     expect(opened).not.toHaveBeenCalled();
+    const there = await phone(amount, how);
+    expect(there.words).toContain(words);
+    expect(there.go).toBeUndefined();
   }
 });
 
