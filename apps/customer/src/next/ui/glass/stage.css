@@ -1177,6 +1177,31 @@
     color: var(--w3);
   }
 }
+/* A low window, such as a laptop's at 150 %: the amount, the stop and the button stand together without scrolling. */
+@media (max-height: 660px) {
+  .glass .s-page > .form {
+    gap: 8px;
+  }
+  .glass .s-page > .form > .big {
+    padding-block: 7px;
+    & .big-under {
+      position: absolute;
+      top: 7px;
+      right: 14px;
+    }
+  }
+  .glass .s-page > .form > .ends {
+    & .end {
+      padding-block: 7px;
+    }
+    & strong {
+      line-height: 22px;
+    }
+    & .picks {
+      margin-top: 4px;
+    }
+  }
+}
 .glass .f-if {
   border-radius: var(--r);
   background: rgba(var(--t3), 0.04);
