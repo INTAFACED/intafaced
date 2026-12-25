@@ -416,6 +416,27 @@ const togetherRoutes = new Set(
   facts.pastPrices facts.marketDays facts.dayLines venueOrderLabels.list venueOwnActions.list venueReview.positions`.split(/\s+/),
 );
 
+// Count identical rows on successive full reads. Keep values in this test only.
+const previousRows = new Map();
+function measureOverlap(key, route, answer) {
+  if (answer?.status !== 200 || !['fills','candles','markets','account-history'].includes(route)) return;
+  const rows = answer.body?.value;
+  if (!Array.isArray(rows) || rows.length < 25) return;
+  const now = rows.map(row=>JSON.stringify(row));
+  const last = previousRows.get(key);
+  previousRows.set(key,now);
+  const bytes = line => Buffer.byteLength(line);
+  const total = values => values.reduce((n,s)=>n+bytes(s),0);
+  let prefix=0, suffix=0, common=0;
+  if (last) {
+    while (prefix<last.length && prefix<now.length && last[prefix]===now[prefix]) prefix++;
+    while (suffix<last.length && suffix<now.length && last.at(-1-suffix)===now.at(-1-suffix)) suffix++;
+    const seen = new Set(last);
+    common = total(now.filter(s=>seen.has(s)));
+  }
+  console.log('ROW_COUNTS '+JSON.stringify([route,last?.length??0,now.length,prefix,suffix,total(now),common]));
+}
+
 // Logical sizes of the uncompressed JSON, separate from the socket counters. A 304 has a piece but no body.
 function countTogether(stats, rawUrl, encoding, chunks) {
   try {
@@ -427,6 +448,7 @@ function countTogether(stats, rawUrl, encoding, chunks) {
     for (const [i, answer] of answers.entries()) {
       const path = asks[i].split('?')[0].replace(/^\/api\/(?:v1\/venue|trade\/trpc)\//, '');
       const route = togetherRoutes.has(path) ? path : 'other';
+      measureOverlap(asks[i],route,answer);
       const row = stats.routes.get(route) ?? { count: 0, notModified: 0, bodyBytes: 0, pieceBytes: 0, missing: 0 };
       row.count += 1;
       if (answer === null) row.missing += 1;
