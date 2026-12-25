@@ -44,6 +44,7 @@ import {
   getsCents,
   paysCents,
   refusal,
+  unsoldStep,
   wordsOf,
   type Around,
   type CoinDraft,
@@ -301,14 +302,13 @@ export function createCoins(deps: CoinsDeps) {
     return why.length > 0 ? { ...now, problems: [...now.problems, ...why], draft: null } : now;
   }
 
-  const asPreview = (f: Figures, have: Have | null, problems: readonly Problem[] = []): Preview => {
+  const asPreview = (f: Figures, have: Have, pair: ConvertPair, problems: readonly Problem[] = []): Preview => {
     const now = standing();
-    const [before, moves] = [have?.dollars ?? null, f.side === 'buy' ? -f.gives : f.gets];
-    const after = before === null ? null : add(before, moves);
-    const left = have === null ? null : f.side === 'buy' ? add(have.coin, f.gets) : sub(have.coin, f.size);
+    const before = have.dollars;
+    const after = add(before, f.side === 'buy' ? -f.gives : f.gets);
     return {
-      problems,
-      ...(have === null ? {} : { effect: f.side === 'buy' ? (have.coin > ZERO ? 'adds' : 'opens') : left! > ZERO ? 'shrinks' : 'closes' }),
+      problems: f.side === 'sell' ? [...problems, ...unsoldStep(have.coin, f.size, pair.base, pair.lotSize)] : problems,
+      effect: f.side === 'buy' ? (have.coin > ZERO ? 'adds' : 'opens') : have.coin > f.size ? 'shrinks' : 'closes',
       size: str(f.size),
       value: str(f.gross),
       margin: null,
@@ -320,8 +320,8 @@ export function createCoins(deps: CoinsDeps) {
       liquidation: { before: null, after: null },
       ifStop: null,
       ifTarget: null,
-      before: { ...now, free: before === null ? null : str(before) },
-      after: { equity: null, free: after === null ? null : str(after > ZERO ? after : ZERO), marginUsed: now.marginUsed },
+      before: { ...now, free: str(before) },
+      after: { equity: null, free: str(after > ZERO ? after : ZERO), marginUsed: now.marginUsed },
     };
   };
   const stopped = (words: string, field: Problem['field'] = 'market'): Preview => ({
@@ -355,7 +355,7 @@ export function createCoins(deps: CoinsDeps) {
     if (isRefusal(sized)) return stopped(sized.words, 'size');
     const now = estimate(side, sized.size, around);
     const why = [...heldNow(pair.symbol), ...allowed(side)];
-    return now ? asPreview(now, have, why) : stopped('What it costs isn’t known right now.', 'price');
+    return now ? asPreview(now, have, pair, why) : stopped('What it costs isn’t known right now.', 'price');
   }
 
   // ---------------------------------------------------------------- the review
@@ -522,7 +522,7 @@ export function createCoins(deps: CoinsDeps) {
     const reviewed = frozen({
       id: `${pair.symbol}-${quote.quoteId}`,
       draft,
-      preview: structuredClone(asPreview(figures, have)),
+      preview: structuredClone(asPreview(figures, have, pair)),
       words,
       until,
       ...(differs.length > 0 ? { changed: differs } : {}),
