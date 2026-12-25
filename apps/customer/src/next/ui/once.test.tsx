@@ -28,9 +28,13 @@ let reviews = 0;
 let cut: (() => void)[] = [];
 /** Every reading is a new review with a name of its own, as the engine makes them: only the page can know that it stands for the same press. */
 const review = async (more: object) =>
-  (away === 'by turns' ? ++asks % 2 === 1 : away) ? NO_ANSWER : { id: `r${++reviews}`, until: Date.now() + 30_000, words: 'TEST', ...more };
+  away === 'silent'
+    ? (++asks, new Promise<never>(() => undefined))
+    : (away === 'by turns' ? ++asks % 2 === 1 : away && ++asks)
+      ? NO_ANSWER
+      : { id: `r${++reviews}`, until: Date.now() + 30_000, words: 'TEST', ...more };
 /** The service doesn't answer: nobody said no, and nothing could be read. */
-let away: boolean | 'by turns' = false,
+let away: boolean | 'by turns' | 'silent' = false,
   asks = 0;
 const NO_ANSWER = {
   refused: 'next.unreachable',
@@ -77,6 +81,7 @@ const plug = partial<Plug>({
     people: live([]),
     places: live([]),
     gaps: live([]),
+    preview: () => ({ ...sums, problems: [], takes: 10, from: null, to: null, risk: null }) as never,
     review: async (draft) =>
       review({ draft, steps: [], must: [], preview: { ...sums, problems: [], takes: 10, from: null, to: null, risk: null } }) as never,
     send,
@@ -321,6 +326,44 @@ test.each<[string, JSX.Element]>([
     expect(box.textContent).toContain('TEST');
     expect(box.textContent).not.toMatch(/sent yet|set yet|Reading the|longer than usual|Look once, then hold/);
   }
+  expect(sent).toHaveLength(1);
+});
+
+// Catches: "Reading the rules…" and "Hold to move –" without an amount for as long as the exchange was silent, and nothing to press (the beta, 25 Dec 2026).
+test.each<[string, JSX.Element]>([
+  ['the Mac', inHouse(<MacMoney draft={move} />)],
+  ['the phone', inHouse(<PhoneSureMoney draft={move} at={0} />)],
+])('money on %s: the amount stands there from the first moment, and one press asks again', async (_, page) => {
+  const again = () => [...box.querySelectorAll('button')].filter((b) => /try again/i.test(b.textContent!));
+  away = 'silent';
+  await act(async () => root.render(page));
+  await pass(200);
+  expect(button()!.textContent).toContain('Hold to withdraw $25.00');
+  expect(box.textContent).not.toContain('–');
+  expect(again()).toHaveLength(0);
+  await pass(4_000);
+  expect(box.textContent).toContain('This takes longer than usual. Nothing is sent yet.');
+  expect(again()).toHaveLength(1);
+  // this time it is said that nothing could be read
+  away = true;
+  let before = asks;
+  await act(async () => again()[0]!.click());
+  await pass(300);
+  expect(asks).toBeGreaterThan(before);
+  expect(box.textContent).toContain('could not be reached');
+  expect(button()!.textContent).toContain('$25.00');
+  expect(again()).toHaveLength(1);
+  await hold();
+  expect(sent).toHaveLength(0);
+  away = false;
+  before = reviews;
+  await act(async () => again()[0]!.click());
+  await pass(300);
+  expect(reviews).toBe(before + 1);
+  expect(box.textContent).toContain('TEST');
+  expect(again()).toHaveLength(0);
+  await pass(400);
+  await hold();
   expect(sent).toHaveLength(1);
 });
 

@@ -606,6 +606,32 @@ describe('one confirmation puts money in once', () => {
   });
 });
 
+// Catches: "Switch it to Base Sepolia" to a wallet that was on Base Sepolia and only didn't answer (the beta, 25 Dec 2026).
+it('asks to switch the network only of a wallet that is on another one, and offers what couldn’t be read again', async () => {
+  const w = world({ wallet: '80' });
+  w.state.away = 'silent';
+  const silent = await w.tab().review(into());
+  expect(silent).toMatchObject({ refused: 'next.unread', again: true });
+  expect(JSON.stringify(silent)).not.toMatch(/switch/i);
+  w.state.away = 'switched';
+  const other = await w.tab().review(into());
+  expect(other).not.toHaveProperty('again');
+  expect(JSON.stringify(other)).toMatch(/switch/i);
+});
+
+it('tells a withdrawal as arrived only once the wallet shows it', async () => {
+  const w = world();
+  const tab = w.tab();
+  const made = await tab.review(out('100'));
+  if ('refused' in made) throw new Error(made.words);
+  await tab.send(made);
+  const entry = { ...w.kept()[0]!, endedAt: Date.now() };
+  const told = (flying: boolean) => rowOf(entry, { flying }, Date.now()).move;
+  expect(told(true)).toMatchObject({ state: 'moving', endedAt: null, late: false, now: { where: 'on its way' } });
+  expect(told(true).steps.at(-1)).toMatchObject({ words: expect.stringContaining('It arrives'), state: 'now' });
+  expect(told(false)).toMatchObject({ state: 'arrived', now: { where: 'wallet' } });
+});
+
 describe('what can’t go this way says so in one sentence', () => {
   it.each([
     [{ do: 'send', asset: 'USDC', amount: '5', from: 'spending', to: FRIEND }, 'Money in Spending can’t be sent to somebody from here.'],

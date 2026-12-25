@@ -9,6 +9,7 @@ import { usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Plug } from '../../plug.ts';
 import type { Place, StuckPart, Way as Road, Where } from '../../plug/money.ts';
 import { SPENDING_STAYS, placesOf } from '../columns/can.ts';
+import { NOT_SAID, useLeaves } from '../columns/leaves.ts';
 import {
   Face,
   Sign,
@@ -303,6 +304,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
   const plug = usePlug(),
     open = useOpen(),
     today = useMadeInADay('place', p?.value),
+    may = useLeaves(p),
     coins = useLying(plug, 'trading').filter((x) => x.asset !== 'USDC'),
     lies = p?.stuck.find((s) => s.why === 'coins'),
     held = (p?.stuck ?? []).filter((s) => s.why !== 'coins' && Math.abs(toPixel(s.amount)) >= CENT),
@@ -318,19 +320,20 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
       lit={lit}
       more={
         <>
-          {p ? `Kept by ${p.keptBy}` : null}
+          {p?.keptBy ? `Kept by ${p.keptBy}` : null}
           {p && today && Number(today) ? (
             <>
-              , <i className={tone(today)}>{cash(today, true)}</i> in 24h
+              {p.keptBy ? ', ' : null}
+              <i className={tone(today)}>{cash(today, true)}</i> in 24h
             </>
           ) : null}
         </>
       }
       aside={
-        p && p.read !== 'unknown' && p.stuck.length ? (
+        may && p?.read !== 'unknown' && p?.stuck.length ? (
           <button type="button" className="v-may" onClick={() => open('', { k: 'shift', from: 'trading', to: 'wallet' })}>
-            <small>Can leave now</small>
-            <b>{cash(p.mayLeave)}</b>
+            <small>{may.label}</small>
+            <b>{may.amount === null ? NOT_SAID : cash(may.amount)}</b>
           </button>
         ) : null
       }
@@ -473,20 +476,25 @@ function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: strin
 }
 function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; lit: string; pour: Pour }): JSX.Element {
   const plug = usePlug(),
-    full = (useKnown(plug.money?.ways) ?? []).some((w) => w.from === 'wallet' && w.to === 'spending' && Number(w.most) > 0),
-    moves = placesOf(plug).includes('spending');
+    ways = useKnown(plug.money?.ways),
+    gaps = useKnown(plug.money?.gaps) ?? [],
+    full = (ways ?? []).some((w) => w.from === 'wallet' && w.to === 'spending' && Number(w.most) > 0),
+    moves = placesOf(plug).includes('spending'),
+    may = useLeaves(p),
+    /** Only once the partner said that nothing leads out of it: while it is silent, nobody knows. */ stays =
+      !moves && ways !== null && !gaps.some((g) => g.where === 'spending' && g.amount === null);
   return (
     <Vessel
       where="spending"
       p={p}
       plan={plan}
       lit={lit}
-      more={moves ? 'Money you pay with' : <span title={SPENDING_STAYS}>Can’t be moved from here</span>}
+      more={stays ? <span title={SPENDING_STAYS}>Can’t be moved from here</span> : 'Money you pay with'}
       aside={
-        moves && p && p.stuck.length ? (
+        moves && may && p?.stuck.length ? (
           <span className="v-may">
-            <small>Can leave now</small>
-            <b>{cash(p.mayLeave)}</b>
+            <small>{may.label}</small>
+            <b>{may.amount === null ? NOT_SAID : cash(may.amount)}</b>
           </span>
         ) : null
       }

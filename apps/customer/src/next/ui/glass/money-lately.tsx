@@ -64,6 +64,9 @@ export function Lately(): JSX.Element {
     all = a?.lines ?? [],
     cols = Math.min(w > 1500 ? 3 : w > 660 ? 2 : 1, Math.max(1, Math.ceil(all.length / fit))),
     // the newest, and one line for what came before them: the sums above are of all of it
+    /** With a list missing, no line proves nothing: money may have moved that nobody could read. */ silent = a?.gaps?.some((x) =>
+      x.includes('couldn’t be read'),
+    ),
     ever = a?.sums?.lines ?? all.length,
     lines = all.slice(0, ever > cols * fit ? cols * fit - 1 : cols * fit),
     before = ever - lines.length,
@@ -111,7 +114,11 @@ export function Lately(): JSX.Element {
           <Why
             what="What moved"
             of={[plug.money?.activity({ what: 'money' })]}
-            none="No money has moved yet. What comes in, goes out or changes place stands here."
+            none={
+              silent
+                ? 'What moved can’t be read right now.'
+                : 'No money has moved yet. What comes in, goes out or changes place stands here.'
+            }
           />
         )}
       </div>

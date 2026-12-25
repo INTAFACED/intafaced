@@ -53,13 +53,15 @@ export function createStands(): (whose: string, now: Answer<Seen>) => Answer<Hav
   return (whose, now) => {
     if (last?.whose !== whose) last = null;
     if (!has(now)) return now;
-    const seen = last ? filled(now.value, last.seen) : now.value;
+    // who keeps the money is known once it was said, also while the exchange is silent
+    const said = now.value.exchange === null && last ? { ...now.value, exchange: last.seen.exchange } : now.value;
+    const seen = last ? filled(said, last.seen) : said;
     const have = haveOf(seen, now.at);
     const { between } = now.value;
     const lately = last && last.way !== null && Date.now() - last.way < STANDS_MS ? last.way : null;
     const way = !has(between) ? lately : between.value.length > 0 ? between.at : null;
     // a copy is whole as soon as trading answers, whatever is silent beside it
-    const all = now.value.copied ? has(now.value.trading) : seen === now.value && (has(between) || way === null);
+    const all = now.value.copied ? has(now.value.trading) : seen === said && (has(between) || way === null);
     if (!last || all) {
       last = { whose, seen, whole: { everything: have.everything, at: now.at }, way };
       return { ...now, value: have };

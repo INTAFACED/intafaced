@@ -19,6 +19,7 @@ import type { Asked } from './asked.tsx';
 import { booked, sumDigits } from '../columns/cents.ts';
 import { cash, costOf, day, everyTrade, long, many, marketsBy, pct, plain, priced, seenOf, when } from '../columns/kit.tsx';
 import { hadWords } from '../columns/state.tsx';
+import { leavesOf } from '../columns/leaves.ts';
 import { isLeft } from '../columns/left.ts';
 import { baseOf, known, leadsTo, needs, type Need, type Page } from '../columns/trail.ts';
 import { became, spanFrom, told as partsOf } from './since.ts';
@@ -360,7 +361,13 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (/\bhow much\b.*\b(spend|use|trade with|buy with|invest)\b/.test(t) && !/\bdid\b/.test(t))
     return say(
       `You can use ${usd(account.free, false)} in trading`,
-      places.map((p) => says(`${p.name}, can leave now`, p.read === 'unknown' ? NOT_READ : usd(p.mayLeave, false))),
+      places.map((p) => {
+        const may = leavesOf(p, known(plug.money?.gaps.read()) ?? []);
+        return says(
+          `${p.name}, ${may.label[0]!.toLowerCase()}${may.label.slice(1)}`,
+          may.amount === null ? NOT_READ : usd(may.amount, false),
+        );
+      }),
       ['Buy a coin', { k: 'markets', buy: true }],
     );
   const cashOnly = /\b(cash|dollars?|usdc?)\b/.test(t);

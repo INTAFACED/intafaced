@@ -195,11 +195,18 @@ function between(get: Get): Answer<readonly Way[]> {
 function lyingNow(get: Get, networks: Seen['wallet'], bank: Seen['spending']): Lying[] {
   const [cash, now] = [account.balances(get), account.summary(get)];
   const known = (coins: Answer<readonly Coin[]>) => (has(coins) && !coins.late ? coins.value.filter((one) => one.sure) : null);
+  const atOf = (one: Answer<unknown>) => (has(one) ? one.at : undefined);
   const rows = has(cash) && !cash.late ? cash.value.map(({ asset, total }) => ({ asset: coinName(asset), amount: total })) : null;
   return [
-    { id: 'trading', where: 'trading', coins: rows, worth: has(now) && !now.late ? account.worthNow(now.value) : null },
-    ...networks.map(({ chainId, coins, unread }): Lying => ({ id: `wallet-${chainId}`, where: 'wallet', coins: known(coins), unread })),
-    ...(bank ? [{ id: 'spending', where: 'spending' as const, coins: known(map(bank, (one) => one.coins)) }] : []),
+    { id: 'trading', where: 'trading', coins: rows, at: atOf(cash), worth: has(now) && !now.late ? account.worthNow(now.value) : null },
+    ...networks.map(({ chainId, coins, unread }): Lying => ({
+      id: `wallet-${chainId}`,
+      where: 'wallet',
+      coins: known(coins),
+      unread,
+      at: atOf(coins),
+    })),
+    ...(bank ? [{ id: 'spending', where: 'spending' as const, coins: known(map(bank, (one) => one.coins)), at: atOf(bank) }] : []),
   ];
 }
 
@@ -240,7 +247,7 @@ function seenOf(get: Get, coins: Seen['wallet'], bank: Seen['spending'], moving:
   return {
     value: {
       address,
-      exchange: keeperOf(get(venueStatus).up) ?? 'The exchange',
+      exchange: keeperOf(get(venueStatus).up) ?? null,
       trading: own,
       wallet: coins,
       // a bank that names no address for this person pays nothing out for them either
@@ -272,6 +279,8 @@ export const holdings: Live<readonly Holding[]> = live(account.whose, (get) => {
 });
 export const places: Live<readonly Place[]> = part((now) => now.places);
 export const gaps: Live<readonly Gap[]> = part((now) => now.gaps);
+/** The moves that the picture above still counts as on their way, by the number or the transaction of each: none of them is told as arrived. */
+export const flying: Live<Have['flying']> = part((now) => now.flying);
 
 const UNSAID = 'What may leave can’t be read right now.';
 /** All that may leave now. Where one place didn't say, nobody knows the sum. */
@@ -284,7 +293,9 @@ export const mayLeave: Live<Dec> = live(account.whose, (get) => {
   // A separate account with no price makes trading's total unknown, but the main account still says what may leave.
   if (sum === ZERO && now.value.places.some((one) => one.where !== 'trading' && one.read === 'unknown'))
     return { missing: 'unread', why: UNSAID };
-  return { ...now, value: str(sum) };
+  // what a place said before it fell silent is no promise for now: the sum is of that time
+  const { stands } = now.value;
+  return { ...now, value: str(sum), ...(stands && stands.without.length > 0 ? { at: stands.since, late: true } : {}) };
 });
 
 /** From outside and not here yet, or gone to somebody else and not there yet. What goes between the person's own places is in `everything`. */

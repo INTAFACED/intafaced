@@ -344,7 +344,7 @@ export class Engine {
           EMPTY,
           EMPTY,
           EMPTY,
-          m.is === 'now' ? [dollars(Math.min(value, Number(p.mayLeave)))] : EMPTY,
+          m.is === 'now' && !p.stuck.some((s) => s.why === 'check') ? [dollars(Math.min(value, Number(p.mayLeave)))] : EMPTY,
         ],
         note: EMPTY,
       };

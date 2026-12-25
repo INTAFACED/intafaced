@@ -1595,6 +1595,13 @@
   color: var(--warn);
   text-wrap: pretty;
 }
+.money .m-again {
+  align-self: flex-start;
+  margin-top: 10px;
+  --bh: 28px;
+  --bp: 12px;
+  --bf: 12px;
+}
 .money .m-note {
   margin-top: 8px;
   font-size: 11.5px;

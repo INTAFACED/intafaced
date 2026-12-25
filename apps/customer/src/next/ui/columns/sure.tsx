@@ -39,7 +39,7 @@ import { marginDone, marginRows } from './margin.ts';
 import { topUpDone, topUpRows, topUpTitle } from './top-up.ts';
 import { baseOf, coinOf, needs, type Page } from './trail.ts';
 import { renew, soonEnough } from '../../base/use-hold.ts';
-import { askReview, useOn, useWaits } from './kept.ts';
+import { askReview, useOn, useSlow, waitsWords } from './kept.ts';
 import { useHeard } from './left.ts';
 import { becameOf, becameWords, closed, countsWords, turnedWords, useMade, useTurned } from './made.ts';
 import { useStands } from './stands.ts';
@@ -79,6 +79,7 @@ export function useReview<D, R extends { until: number; id: string }>(
   /** Its time is over: the figures are of a moment ago, and it can't be sent. */ old: boolean;
   no: string | null;
   /** What to say while there is no review that counts, and no refusal. */ waits: string;
+  /** The answer takes longer than usual: then a person can ask anew. */ slow: boolean;
   step: Step | undefined;
   awake: boolean;
   again(): void;
@@ -99,7 +100,8 @@ export function useReview<D, R extends { until: number; id: string }>(
     old = past && !still,
     good = !!r && !old,
     said = away && good ? null : no,
-    waits = useWaits(!good && !said, none);
+    slow = useSlow(!good && !said, turn),
+    waits = waitsWords(slow, none);
   useOn([key, turn, still], () => {
     if (still) {
       spent.current = r?.id ?? null;
@@ -151,7 +153,7 @@ export function useReview<D, R extends { until: number; id: string }>(
       end();
     };
   }, [r, asleepMs]);
-  return { r, old, no: said, waits, step: said ? step : undefined, awake: awake && good, again: () => next((n) => n + 1) };
+  return { r, old, no: said, waits, slow, step: said ? step : undefined, awake: awake && good, again: () => next((n) => n + 1) };
 }
 /** What a review of a stop or a target has to say first: nothing stands at the exchange yet. Null: it takes one away, or is about something else. */
 export const notYet = (d: Draft): string | null => {
