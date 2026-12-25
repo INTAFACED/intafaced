@@ -28,7 +28,7 @@ const ROAD2_COLD_MARKETS = 15;
 const ROAD2_TICK_MOVES = 10;
 const ROAD2_CADENCE_WINDOW_MS = 5_000;
 const ROAD2_HTTP_ITERS = 20;
-const ROAD3_CYCLES = 10;
+const ROAD3_CYCLES = 34;
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -1859,6 +1859,7 @@ async function measureRoad3({ primary, since7d, buyPrice, sellPrice }) {
   let cyclesSucceeded = 0;
   const dataProof = {};
 
+  let lastCount = 0;
   for (let c = 0; c < ROAD3_CYCLES; c += 1) {
     // The walk uses a 60-second TEST connection. Authenticate before a block, never retry an order.
     if (c % 4 === 0) await connectWalletWithToken(primary.token, primary.privateKey);
@@ -1876,14 +1877,36 @@ async function measureRoad3({ primary, since7d, buyPrice, sellPrice }) {
     else orderErrors += 1;
 
     // Immediately fire all 12 post-trade account reads in parallel
+    const reuse = c % 4 === 0 || c % 4 === 3;
     const burstStart = performance.now();
     const replies = await Promise.all(
       endpointDefs.map(async ([name, rel]) => {
-        const res = await timedFetch(`${EDGE}${rel}`, { token: primary.token, timeoutMs: 30_000 });
+        const go = name === 'fillsAll' && !reuse ? rel.replace('1970-01-01', '1970-01-02') : rel;
+        const res = await timedFetch(`${EDGE}${go}`, { token: primary.token, timeoutMs: 30_000 });
         return { name, res };
       }),
     );
     const burstElapsed = performance.now() - burstStart;
+    const h = replies.find((r) => r.name === 'fillsAll').res;
+    expect(h.ok).toBe(true);
+    const rows = h.body.value;
+    expect(rows.length).toBeGreaterThan(10300);
+    if (c) expect(rows.length).toBe(lastCount + 1);
+    lastCount = rows.length;
+    expect(new Set(rows.map((x) => x.fillId)).size).toBe(rows.length);
+    expect(rows.at(-1).amount).toBe('0.001');
+    expect(rows.at(-1).side).toBe(side);
+    console.log(
+      'PAIR_PATH',
+      JSON.stringify({
+        c,
+        reuse,
+        full: round2(h.ms),
+        burst: round2(burstElapsed),
+        positions: round2(replies.find((r) => r.name === 'positions').res.ms),
+        count: lastCount,
+      }),
+    );
     const protections = replies.find(({ name }) => name === 'protections').res;
     const finalByKey = new Map(protections.body.protections.map((p) => [p.id, p.status]));
     const expected = [];

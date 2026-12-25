@@ -413,11 +413,13 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     }
     let text = '';
     let parsed: unknown;
+    // Synthetic paired walk only. Both since dates precede every seeded fill by more than 50 years.
+    const measureReuse = !bodyJson.includes('"since":"1970-01-02T00:00:00.000Z"');
     if (reused === null) {
       try {
         text = await res.text();
         reused = res.ok ? this.sameList(path, text) : null;
-        if (res.ok && !reused && path === '/fills' && this.venue.practice && text.length >= LONG_LIST)
+        if (measureReuse && res.ok && !reused && path === '/fills' && this.venue.practice && text.length >= LONG_LIST)
           reused = this.appendedFills(bodyJson, text);
         if (reused !== null) {
           if (etagKey !== null) this.keepEtagRead({ key: etagKey, accountKey, startEpoch, etag: res.headers.get('etag'), decoded: reused });
@@ -440,7 +442,9 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     try {
       const value = readVenueAnswer<T>(text, parsed);
       const fills =
-        path === '/fills' && this.venue.practice && text.length >= LONG_LIST && plainFillList(text, parsed) ? bodyJson : undefined;
+        measureReuse && path === '/fills' && this.venue.practice && text.length >= LONG_LIST && plainFillList(text, parsed)
+          ? bodyJson
+          : undefined;
       this.keepList(path, text, value, fills);
       if (etagKey !== null) this.keepEtagRead({ key: etagKey, accountKey, startEpoch, etag: res.headers.get('etag'), decoded: value });
       return { ok: true, value };
