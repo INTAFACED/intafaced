@@ -91,9 +91,18 @@ export function useMarks(a: Asset | null): readonly Mark[] {
   const owned = coinsWithStops(plug.owned?.read()),
     orders = known(plug.orders.read()),
     positions = positionsWithExits(plug.positions.read()),
+    here = (market: string) => a?.markets.includes(market),
+    waiting = (orders ?? [])
+      .filter((o) => here(o.market))
+      .map((o) => [o.id, o.price, o.side, o.role, o.size, o.filled].join('|'))
+      .join(),
+    watching = (alerts?.list ?? [])
+      .filter((x) => here(x.market))
+      .map((x) => [x.id, x.price, x.state, x.on].join('|'))
+      .join(),
     held = (positions ?? []).map(marks).join(),
     coins = (owned ?? []).map(coinMark).join();
-  return useKept([orders, held, coins, a, alerts], () => {
+  return useKept([waiting, held, coins, a?.id, a?.symbol, a?.markets.join(), watching], () => {
     if (!a) return [];
     const p = positions?.find((x) => a.markets.includes(x.market)),
       out: Mark[] = [];
