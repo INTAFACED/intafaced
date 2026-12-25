@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** One review is sent once, on every page that sends: pressed twice, while the answer takes its time, and after the answer was lost. TEST figures. */
+import { mustOf } from '../live/moves/sending/person.ts';
 import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -507,6 +508,56 @@ test.each(PAGES)('%s: a coin purchase rounds the fee up and shows only the balan
   expect(box.textContent).toContain('$0.33');
   expect(box.textContent).toContain('Free to use');
   expect(box.textContent).not.toMatch(/Trading account|All of it/);
+});
+
+// Catches: confirming a new recipient twice, or no explanation of what still needs confirming (#18114).
+const firstSend: MoneyDraft = { do: 'send', from: 'wallet', to: 'TEST-1234', amount: '25', asset: 'USDC' };
+test.each<[string, JSX.Element]>([
+  ['the Mac', <MacMoney draft={firstSend} />],
+  ['the phone', <PhoneSureMoney draft={firstSend} at={0} />],
+])('money on %s: a first send asks once for the address and again only for a changed warning', async (_, page) => {
+  let contract: boolean | null = null;
+  const submit = vi.fn<Money['send']>((r) => send(r)),
+    money: Money = {
+      ...plug.money!,
+      review: async (draft) => {
+        const must = mustOf({ address: draft.to, coin: draft.asset, network: 'Arbitrum', contract, known: { whole: true, to: [] } });
+        return review({ draft, must, steps: [], preview: plug.money!.preview(draft) }) as never;
+      },
+      send: submit,
+    };
+  await act(async () => root.render(inHouse(page, { ...plug, money })));
+  await pass(200);
+  expect(box.textContent).toContain('You never sent to this address before.');
+  expect(box.textContent).toContain('It waits for the last four characters.');
+  expect(box.querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
+  await hold();
+  expect(submit).not.toHaveBeenCalled();
+
+  const four = box.querySelector<HTMLInputElement>('input[maxlength="4"]')!,
+    warning = () => box.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(four, '1234');
+    four.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(box.textContent).toContain('It waits for the tick above.');
+  expect(box.textContent).toContain('We couldn’t check whether this address is a contract.');
+  act(() => warning().click());
+  expect(button()!.hasAttribute('aria-disabled')).toBe(false);
+
+  // The recipient stays the same. The renewed review has a different warning with the same id.
+  contract = true;
+  await act(async () => vi.advanceTimersByTimeAsync(25_000));
+  await pass(200);
+  expect(box.textContent).toContain('This address is a contract.');
+  expect(warning().checked).toBe(false);
+  expect(box.textContent).toContain('It waits for the tick above.');
+  await hold();
+  expect(submit).not.toHaveBeenCalled();
+  act(() => warning().click());
+  await hold();
+  expect(submit).toHaveBeenCalledTimes(1);
+  expect(submit).toHaveBeenCalledWith(expect.objectContaining({ id: 'r2', draft: firstSend }), { lastFour: '1234', accept: ['contract'] });
 });
 
 // Catches: a review that turned from ready into "The service could not be reached" and back while nobody touched it (the beta, 25 Dec 2026).
