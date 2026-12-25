@@ -353,7 +353,11 @@ function findUnknownPostGroupTail(clause: string): string | null {
   const groupRe = new RegExp(`\\b${GROUP_NOUN_PAT}\\b\\s+([^,.!?;]+)`, 'g');
   let m: RegExpExecArray | null;
   while ((m = groupRe.exec(scan)) !== null) tails.push(m[1]!);
-  // Also inspect appositive ", only ..." / ", ... only" clauses after a group noun ("close all my positions, stocks only")
+  // Also inspect post-comma relative clauses ("alle Positionen, die Aktien sind", "all positions, which are stocks")
+  // and appositive ", only ..." / ", ... only" clauses ("close all my positions, stocks only").
+  const relAfterCommaRe =
+    /,\s*(?:die|welche[rs]?|deren|that(?:'?s|\s+(?:is|are|have|has|had|were|was))?|which(?:\s+(?:is|are|have|has|were|was))?|where|whose|who)\s+([^,.!?;]+)/g;
+  while ((m = relAfterCommaRe.exec(scan)) !== null) tails.push(m[1]!);
   const appositiveRe = /,\s*(?:(?:only|just)\s+[^,.!?;]+|[^,.!?;]+\s+only)\b/g;
   while ((m = appositiveRe.exec(scan)) !== null) tails.push(m[0]!.replace(/^,\s*/, ''));
 
