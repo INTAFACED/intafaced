@@ -2,11 +2,14 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import { still } from '../../base/known.ts';
+import { NOT_YET, still } from '../../base/known.ts';
 import type { Market, Plug, Position, Quote, WhatIf } from '../../plug.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
+import type { Times } from '../columns/times.tsx';
+import { Line } from '../sheet/moment.ts';
 import { Stop } from '../first/risk.tsx';
 import { Finger, type Seen } from './finger.tsx';
+import { Scrub } from './scrub.tsx';
 import { SheetIs } from './sheet.tsx';
 
 vi.mock('./add.tsx', () => ({ AddMoney: () => null }));
@@ -14,11 +17,13 @@ vi.mock('./lens.tsx', () => ({ Lens: () => null }));
 
 const fingerOn =
   (el: Element) =>
-  (type: string, clientY: number, timeStamp = performance.now(), clientX = 100) => {
+  (type: string, clientY: number, timeStamp = performance.now(), clientX = 100, otherX?: number) => {
     const point = { clientX, clientY },
+      touches = type === 'touchend' ? [] : [point],
       event = new Event(type, { bubbles: true, cancelable: true });
+    if (otherX !== undefined) touches.push({ clientX: otherX, clientY });
     Object.defineProperties(event, {
-      touches: { value: type === 'touchend' ? [] : [point] },
+      touches: { value: touches },
       changedTouches: { value: [point] },
       timeStamp: { value: timeStamp },
     });
@@ -27,6 +32,46 @@ const fingerOn =
     });
     return event.defaultPrevented;
   };
+
+// Catches: the timeline takes a pinch away from the browser and leaves a queued drag behind (#17849).
+it('lets the page zoom until both fingers lift, then takes the next one-finger drag', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+  const rootBox = document.createElement('div'),
+    root = createRoot(rootBox),
+    put = vi.fn(),
+    partial = <T,>(fields: Partial<T>) => fields as T,
+    times = partial<Times>({ line: new Line(), put }),
+    plug = partial<Plug>({ account: NOT_YET, holdings: NOT_YET, positions: NOT_YET, worth: () => NOT_YET, change: () => NOT_YET });
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug, times })}>
+          <Scrub />
+        </HouseIs.Provider>,
+      ),
+    );
+    const touch = fingerOn(rootBox.querySelector('[role="slider"]')!);
+    touch('touchstart', 100, 0, 100);
+    expect(touch('touchmove', 100, 5, 130)).toBe(true);
+    touch('touchstart', 100, 8, 130, 210);
+    expect(touch('touchmove', 100, 10, 110, 230)).toBe(false);
+    touch('touchend', 100, 14, 230, 110);
+    expect(touch('touchmove', 100, 18, 150)).toBe(false);
+    touch('touchend', 100, 20, 150);
+    vi.advanceTimersByTime(32);
+    expect(put).not.toHaveBeenCalled();
+
+    touch('touchstart', 100, 70, 100);
+    expect(touch('touchmove', 100, 80, 150)).toBe(true);
+    vi.advanceTimersByTime(32);
+    expect(put).toHaveBeenCalledOnce();
+  } finally {
+    act(() => root.unmount());
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
 
 // Catches: closing a phone sheet changes the market filter underneath it (#18390).
 it('absorbs a tap on the leaving panel but lets a drag catch it', () => {
