@@ -154,10 +154,13 @@ export class Liquid {
   flying = false;
   readonly fixed: boolean;
   private readonly soft: boolean;
+  private lateFrames = 0;
+  private active = false;
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   constructor(
     readonly canvas: HTMLCanvasElement,
     seed: number | null,
+    private readonly onStall: () => void,
   ) {
     this.fixed = seed !== null;
     if (seed !== null) this.t = seed;
@@ -169,7 +172,9 @@ export class Liquid {
     this.build();
     canvas.addEventListener('webglcontextlost', this.lose);
     canvas.addEventListener('webglcontextrestored', this.back);
-    document.addEventListener('visibilitychange', this.wake);
+    document.addEventListener('visibilitychange', this.visibility);
+    document.addEventListener('pointerdown', this.interact, true);
+    document.addEventListener('keydown', this.interact, true);
     this.go();
   }
   close(): void {
@@ -177,7 +182,9 @@ export class Liquid {
     this.raf = -1;
     this.canvas.removeEventListener('webglcontextlost', this.lose);
     this.canvas.removeEventListener('webglcontextrestored', this.back);
-    document.removeEventListener('visibilitychange', this.wake);
+    document.removeEventListener('visibilitychange', this.visibility);
+    document.removeEventListener('pointerdown', this.interact, true);
+    document.removeEventListener('keydown', this.interact, true);
     this.gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
   // A phone takes the graphics away from a page that was put aside for long. It says so, and gives them back.
@@ -253,9 +260,23 @@ export class Liquid {
   }
 
   // ---- what wakes it
+  // Loading and waking a tab can both take seconds. Only measure a visible page someone is using.
+  private interact = (): void => {
+    if (this.active || document.hidden || document.readyState !== 'complete') return;
+    this.active = true;
+    this.last = performance.now();
+  };
+  private visibility = (): void => {
+    this.active = false;
+    this.lateFrames = 0;
+    this.wake();
+  };
   private go(): void {
     if (!this.raf && !document.hidden) {
-      if (performance.now() - this.last > 80) this.last = performance.now();
+      if (performance.now() - this.last > 80) {
+        this.last = performance.now();
+        this.lateFrames = 0;
+      }
       this.raf = requestAnimationFrame(this.frame);
     }
   }
@@ -325,7 +346,11 @@ export class Liquid {
     if (this.raf === -1) return;
     this.raf = 0;
     if (document.hidden) return;
-    const dt = Math.min(80, now - this.last);
+    // go() resets the clock after an idle spell. Count only consecutive late frames during motion.
+    const gap = now - this.last;
+    this.lateFrames = this.active && gap > 200 ? this.lateFrames + 1 : 0;
+    if (this.lateFrames === 3) return this.onStall();
+    const dt = Math.min(80, gap);
     this.last = now;
     const moving = this.measure(),
       f = this.finger,

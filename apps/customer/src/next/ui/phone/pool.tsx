@@ -43,7 +43,7 @@ export function Pool({
     looks = useRef(new Map<HTMLElement, Look & { since: number }>()),
     sizes = useRef<ResizeObserver | null>(null),
     hear = useRef(over),
-    [bare, setBare] = useState(false);
+    [bare, setBare] = useState<'unavailable' | 'stalled' | null>(null);
   hear.current = over;
   const pool = useMemo<Pool>(() => {
     const stir = (ms = 700): void => {
@@ -72,9 +72,9 @@ export function Pool({
     let l: Liquid | null = null,
       still = 0;
     try {
-      l = new Liquid(ink.current!, seed ? Number(seed) : null);
+      if (!bare) l = new Liquid(ink.current!, seed ? Number(seed) : null, () => setBare('stalled'));
     } catch {
-      setBare(true);
+      setBare('unavailable');
     }
     made.current = shown.liquid = l;
     l?.tone(look.read());
@@ -168,7 +168,7 @@ export function Pool({
       l?.close();
       made.current = shown.liquid = null;
     };
-  }, [pool]);
+  }, [pool, bare]);
   useEffect(
     () =>
       look.watch(() => {
@@ -198,7 +198,7 @@ export function Pool({
   return (
     <PoolIs.Provider value={pool}>
       <div className="room" ref={box} data-room={name}>
-        <div className={`page${bare ? ' bare' : ''}`} ref={page}>
+        <div className={`page${bare ? ' bare' : ''}`} ref={page} data-stalled={bare === 'stalled' || undefined}>
           <canvas ref={ink} className="pool" aria-hidden />
           {children}
         </div>
