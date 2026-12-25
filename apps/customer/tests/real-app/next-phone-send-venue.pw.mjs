@@ -13,6 +13,77 @@ const run = nextVenue('phone-send');
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 
 // Catches a reviewed recipient or a fractional dollar changing between the address check and the signed transfer.
+test('probe: phone door under LP_NUM_THREADS=1', async ({ browser }, testInfo) => {
+  test.setTimeout(180_000);
+  const rows = [];
+  for (let i = 0; i < 8; i++) {
+    const ctx = await browser.newContext({ ...devices['iPhone 15'], viewport: { width: 393, height: 852 } });
+    const p = await ctx.newPage();
+    await p.addInitScript(() => {
+      window.__rafGaps = [];
+      let prev = 0;
+      const step = (now) => {
+        if (prev) window.__rafGaps.push(Math.round(now - prev));
+        prev = now;
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+    const t0 = Date.now();
+    await p.goto('/login?redirect=%2Fverification');
+    const gotoMs = Date.now() - t0;
+    const t1 = Date.now();
+    let clickMs = -1;
+    let err = null;
+    try {
+      await p.getByRole('button', { name: 'Password', exact: true }).click({ timeout: 30_000 });
+      clickMs = Date.now() - t1;
+    } catch (e) {
+      err = String(e.message ?? e)
+        .split('\n')
+        .slice(0, 6)
+        .join(' | ');
+    }
+    const diag = await p
+      .evaluate(() => ({
+        rafCount: window.__rafGaps?.length ?? 0,
+        maxGap: Math.max(0, ...(window.__rafGaps ?? [0])),
+        topGaps: (window.__rafGaps ?? [])
+          .slice()
+          .sort((a, b) => b - a)
+          .slice(0, 6),
+        stalled: !!document.querySelector('.page[data-stalled]'),
+        lostUnder: !!document.querySelector('.ph .sh.under'),
+        lostCount: document.querySelectorAll('.ph .sh').length,
+        sceneInert: !!document.querySelector('.ph .scene[inert]'),
+        ovBackdrop: (() => {
+          const el = document.querySelector('.ov-low');
+          return el ? getComputedStyle(el, '::before').backdropFilter : 'none';
+        })(),
+      }))
+      .catch((e) => ({ evalErr: String(e) }));
+    rows.push({ i, gotoMs, clickMs, err, diag });
+    if (i === 0) {
+      // Wait for Phone + Nothing is here to mount behind Sign in, then capture visual proof.
+      await p.goto('/login?redirect=%2Fverification');
+      await p.waitForSelector('.ph .sh', { timeout: 15_000 }).catch(() => {});
+      await p.waitForTimeout(800);
+      const vPath = testInfo.outputPath('door-verification.png');
+      await p.screenshot({ path: vPath, animations: 'disabled' });
+      await testInfo.attach('door-verification', { path: vPath, contentType: 'image/png' });
+      await p.goto('/login');
+      await p.waitForSelector('.ph .scene', { timeout: 15_000 }).catch(() => {});
+      await p.waitForTimeout(800);
+      const hPath = testInfo.outputPath('door-home.png');
+      await p.screenshot({ path: hPath, animations: 'disabled' });
+      await testInfo.attach('door-home', { path: hPath, contentType: 'image/png' });
+    }
+    await ctx.close();
+  }
+  console.log('DOOR_PROBE_JSON=' + JSON.stringify(rows));
+  expect(rows.filter((r) => r.err)).toEqual([]);
+});
+
 test('on the phone send dollars to the checked address once and reconcile both wallets on the chain', async ({ page }) => {
   test.setTimeout(180_000);
   page.setDefaultTimeout(30_000);
