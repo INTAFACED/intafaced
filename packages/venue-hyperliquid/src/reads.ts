@@ -2689,6 +2689,23 @@ function oneBalanceOf(spot: { [key: string]: Json }): OneBalance {
 }
 
 /**
+ * External: the venue takes that larger one for each cross position apart and adds them up, so one position's high margin never
+ * covers another's tenth. A position with margin of its own keeps back exactly that margin and isn't counted.
+ */
+function keptBackPerPosition(state: { [key: string]: Json }): Amount {
+  if (!Array.isArray(state.assetPositions)) return ZERO;
+  let kept = ZERO;
+  for (const ap of state.assetPositions) {
+    const p = obj(obj(ap, 'assetPosition').position, 'position');
+    if (amt(p.szi, 'szi') === ZERO) continue;
+    if (p.leverage !== undefined && obj(p.leverage, 'position leverage').type === 'isolated') continue;
+    const tenth = div(abs(amt(p.positionValue, 'positionValue')), TRANSFER_MARGIN_DIVISOR, 'floor');
+    kept = add(kept, max(amt(p.marginUsed, 'marginUsed'), tenth));
+  }
+  return kept;
+}
+
+/**
  * What the next order may use: `withdrawable` and the part of that tenth above the margin in use, which the venue keeps back
  * from a withdrawal only. Margin that resting orders hold stays out, and it is never above the account's value less its margin in use.
  * With one balance the state's own value is only the part its positions use, so it bounds nothing: the balance does.
@@ -2698,7 +2715,8 @@ function freeToTrade(state: { [key: string]: Json }, one: OneBalance | null): Am
   const cross = state.crossMarginSummary === undefined ? null : obj(state.crossMarginSummary, 'crossMarginSummary');
   if (cross?.totalMarginUsed === undefined || cross.totalNtlPos === undefined) return withdrawable;
   const used = amt(cross.totalMarginUsed, 'cross totalMarginUsed');
-  const keptBack = max(used, div(amt(cross.totalNtlPos, 'cross totalNtlPos'), TRANSFER_MARGIN_DIVISOR, 'floor'));
+  const globalKept = max(used, div(amt(cross.totalNtlPos, 'cross totalNtlPos'), TRANSFER_MARGIN_DIVISOR, 'floor'));
+  const keptBack = max(globalKept, keptBackPerPosition(state));
   const value = one ? one.total : amt(cross.accountValue, 'cross accountValue');
   return max(min(add(withdrawable, sub(keptBack, used)), sub(value, used)), withdrawable);
 }
