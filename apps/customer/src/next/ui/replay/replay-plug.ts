@@ -15,7 +15,6 @@ import type {
   Fill,
   Holding,
   Known,
-  Level,
   Live,
   Market,
   MarketId,
@@ -125,22 +124,16 @@ function toChartCandles(raw: readonly ReplayCandle[], startMs: number, step: Ste
   return out;
 }
 
-function syntheticLevels(m: ReplayMarketInfo): Book {
-  const bids: Level[] = [];
-  const asks: Level[] = [];
-  const step = cmp(m.tickSize, '0') > 0 ? m.tickSize : '0.1';
-  const baseQty = div('50000', cmp(m.markPrice, '0') > 0 ? m.markPrice : '1', 'half-up');
-  const lot = cmp(m.lotSize, '0') > 0 ? m.lotSize : '0.001';
-  const qty = max(lot, toStep(baseQty, lot, 'floor'));
-  for (let i = 0; i < 12; i += 1) {
-    const offset = mul(step, String(i), 'floor');
-    const bidPx = sub(m.bid, offset);
-    const askPx = add(m.ask, offset);
-    if (cmp(bidPx, '0') > 0) bids.push({ price: bidPx, size: qty });
-    asks.push({ price: askPx, size: qty });
-  }
-  return { bids, asks };
-}
+const BOOK_UNKNOWN: Known<Book> = {
+  is: 'unknown',
+  why: 'Historical order book depth is not published for this minute.',
+};
+const PRINTS_UNKNOWN: Known<readonly Print[]> = {
+  is: 'unknown',
+  why: 'Tick-by-tick historical trades are not published for this minute.',
+};
+const unknownBook: Live<Book> = { read: () => BOOK_UNKNOWN, watch: () => () => undefined };
+const unknownPrints: Live<readonly Print[]> = { read: () => PRINTS_UNKNOWN, watch: () => () => undefined };
 
 function exitResult(pos: ReplayPosition, trigger: Dec, feeBps: Dec): Exit {
   const raw =
@@ -281,21 +274,16 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
 
   const quotesRecord: Record<MarketId, Quote> = {};
   const quoteLives = new Map<MarketId, Live<Quote>>();
-  const bookLives = new Map<MarketId, Live<Book>>();
-  const printLives = new Map<MarketId, Live<readonly Print[]>>();
   const candleCache = new Map<string, Live<readonly Candle[]> & { older(): Promise<boolean> }>();
 
   for (const m of scenario.markets) {
-    const lead = leadByMarket.get(m.symbol) ?? [];
-    const firstOpen = lead[0]?.openPrice ?? m.markPrice;
-    const change = cmp(firstOpen, '0') > 0 ? div(sub(m.markPrice, firstOpen), firstOpen, 'half-up') : null;
     const q: Quote = {
       mark: m.markPrice,
       last: m.markPrice,
       index: m.markPrice,
       bid: m.bid,
       ask: m.ask,
-      change24h: change,
+      change24h: null,
       high24h: null,
       low24h: null,
       volume24h: null,
@@ -304,8 +292,6 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
     };
     quotesRecord[m.symbol] = q;
     quoteLives.set(m.symbol, fresh(q));
-    bookLives.set(m.symbol, fresh(syntheticLevels(m)));
-    printLives.set(m.symbol, still([], at));
   }
 
   const orders: readonly Order[] = scenario.orders.map((o) => ({
@@ -734,21 +720,71 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
   }
 
   function whatIf(prices: Readonly<Record<MarketId, Dec>>): WhatIf {
-    let delta = '0';
+    let equityDelta = '0';
+    let freeDelta = '0';
+    let openProfit = '0';
+    let anyLiquidated = false;
+
     const posOut = scenario.positions.map((pos) => {
       const px = prices[pos.symbol] ?? pos.markPrice;
-      const pnlAt =
+      const liq = pos.liquidationPrice;
+      const hitLiq = liq !== null && (pos.side === 'long' ? cmp(px, liq) <= 0 : cmp(px, liq) >= 0);
+      const rawPnlAt =
         pos.side === 'long' ? mul(pos.size, sub(px, pos.entryPrice), 'half-up') : mul(pos.size, sub(pos.entryPrice, px), 'half-up');
-      delta = add(delta, sub(pnlAt, pos.unrealisedPnl));
-      return { market: pos.symbol, profit: pnlAt, ends: null, price: px };
+
+      if (hitLiq) {
+        anyLiquidated = true;
+        const capLoss = pos.marginMode === 'isolated' ? sub('0', pos.margin) : rawPnlAt;
+        const effectivePnl = pos.marginMode === 'isolated' && cmp(rawPnlAt, capLoss) < 0 ? capLoss : rawPnlAt;
+        const posDelta = sub(effectivePnl, pos.unrealisedPnl);
+        equityDelta = add(equityDelta, posDelta);
+        if (pos.marginMode === 'cross') freeDelta = add(freeDelta, posDelta);
+        return { market: pos.symbol, profit: effectivePnl, ends: 'liquidation' as const, price: liq };
+      }
+
+      const posDelta = sub(rawPnlAt, pos.unrealisedPnl);
+      equityDelta = add(equityDelta, posDelta);
+      if (pos.marginMode === 'cross') freeDelta = add(freeDelta, posDelta);
+      openProfit = add(openProfit, rawPnlAt);
+      return { market: pos.symbol, profit: rawPnlAt, ends: null, price: px };
     });
+
+    const nextEquity = max('0', add(scenario.startEquity, equityDelta));
+    const nextFree = max('0', add(scenario.free, freeDelta));
     return {
-      equity: add(scenario.startEquity, delta),
-      change: delta,
-      openProfit: add(scenario.openProfit, delta),
-      free: add(scenario.free, delta),
+      equity: nextEquity,
+      change: sub(nextEquity, scenario.startEquity),
+      ...(anyLiquidated ? { unsure: true } : {}),
+      openProfit,
+      free: nextFree,
       positions: posOut,
     };
+  }
+
+  const keptStores = new Map<string, Live<unknown> & { set(next: unknown): void }>();
+  function kept<T>(name: string, first: T): Live<T> & { set(next: T): void } {
+    const existing = keptStores.get(name);
+    if (existing) return existing as Live<T> & { set(next: T): void };
+    let initial = first;
+    // Open ten-minute replay charts on 1-minute candles instead of the desk's 1-hour default.
+    if (name.startsWith('desk:chart:') && typeof first === 'object' && first !== null && 'step' in first) {
+      initial = { ...(first as Record<string, unknown>), step: '1m' } as T;
+    }
+    let snap: Known<T> = { is: 'known', value: initial, at };
+    const listeners = new Set<() => void>();
+    const store: Live<T> & { set(next: T): void } = {
+      read: () => snap,
+      watch: (cb) => {
+        listeners.add(cb);
+        return () => listeners.delete(cb);
+      },
+      set: (next) => {
+        snap = { is: 'known', value: next, at: Date.now() };
+        for (const cb of listeners) cb();
+      },
+    };
+    keptStores.set(name, store as Live<unknown> & { set(next: unknown): void });
+    return store;
   }
 
   const fallbackQuote = fresh<Quote>(
@@ -766,8 +802,6 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
       funding: null,
     },
   );
-  const fallbackBook = fresh<Book>({ bids: [], asks: [] });
-  const emptyPrints = still<readonly Print[]>([], at);
   const emptyWorth = still<readonly []>([], at);
   const emptyChange = still(
     {
@@ -791,11 +825,11 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
     quote(market: MarketId) {
       return quoteLives.get(market) ?? fallbackQuote;
     },
-    book(market: MarketId) {
-      return bookLives.get(market) ?? fallbackBook;
+    book() {
+      return unknownBook;
     },
-    prints(market: MarketId) {
-      return printLives.get(market) ?? emptyPrints;
+    prints() {
+      return unknownPrints;
     },
     candles(market: MarketId, step: Step) {
       const key = `${market}:${step}`;
@@ -817,6 +851,7 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
     dangers: still(dangers, at),
     holds: still([], at),
     watchlist,
+    kept,
     preview,
     whatIf,
     say: () => ({ draft: null, parts: [], problems: [], next: [] }),

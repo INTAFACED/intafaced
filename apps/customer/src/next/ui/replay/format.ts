@@ -35,7 +35,8 @@ export function signedUsd(value: Dec): string {
 export function px(value: Dec, tick?: Dec): string {
   const tickDec = tick ? (tick.split('.')[1]?.replace(/0+$/, '').length ?? 0) : null;
   const mag = Math.abs(toPixel(value));
-  const decimals = tickDec !== null ? Math.min(tickDec, mag >= 1000 ? 1 : mag >= 10 ? 2 : 4) : mag >= 1000 ? 1 : mag >= 10 ? 2 : 4;
+  const fallback = mag >= 1000 ? 1 : mag >= 10 ? 2 : mag >= 1 ? 4 : 6;
+  const decimals = tickDec !== null ? Math.min(tickDec, fallback) : fallback;
   return `$${fixedDec(value, decimals)}`;
 }
 

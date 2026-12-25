@@ -784,12 +784,25 @@
   border: 1px solid var(--rp-line);
   border-radius: 5px;
 }
+.rp-actual-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.rp-actual-head h3 {
+  margin: 0;
+}
 .rp-actual-box h3,
 .rp-gaps-box h3 {
   margin: 0 0 8px;
   font-size: 12.5px;
   font-weight: 600;
   color: var(--rp-fg);
+}
+.rp-actual-head h3 {
+  margin-bottom: 0;
 }
 .rp-gaps-box ul {
   margin: 0;
@@ -976,8 +989,18 @@
   font-size: 16px;
   padding: 8px 10px;
 }
+.rp-brief-phone {
+  background: var(--rp-panel);
+  border: 1px solid var(--rp-line);
+  border-radius: 6px;
+  padding: 10px 12px;
+}
+.rp-gaps-card {
+  border: 1px solid var(--rp-line);
+  border-radius: 6px;
+}
 .rp-phone .rp-brief {
-  padding: 8px 10px;
+  padding: 10px 12px;
 }
 .rp-phone .rp-main-scroll {
   padding: 10px 10px 44px;

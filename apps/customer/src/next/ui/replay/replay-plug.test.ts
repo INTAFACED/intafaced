@@ -126,10 +126,32 @@ describe('createReplayPlug', () => {
       expect(live.read()).toBe(live.read());
     }
 
-    // Quotes carry fresh wall-clock read time so Desk Review never marks historical scenarios stale
+    // Quotes carry fresh wall-clock read time so Desk Review never marks historical scenarios stale, and change24h stays honestly null
     const q = plug.quote('BTC-PERP').read();
     expect(q.is).toBe('known');
-    if (q.is === 'known') expect(Date.now() - q.at).toBeLessThan(5_000);
+    if (q.is === 'known') {
+      expect(Date.now() - q.at).toBeLessThan(5_000);
+      expect(q.value.change24h).toBeNull();
+    }
+
+    // Historical order book depth & tick prints are never invented
+    expect(plug.book('BTC-PERP').read().is).toBe('unknown');
+    expect(plug.prints('BTC-PERP').read().is).toBe('unknown');
+
+    // Charts default to 1-minute candles via isolated kept() storage
+    const chartChoice = plug.kept?.('desk:chart:main', { step: '1h', style: 'candles' })?.read();
+    expect(chartChoice?.is).toBe('known');
+    if (chartChoice?.is === 'known') expect(chartChoice.value.step).toBe('1m');
+
+    // whatIf caps isolated loss at margin, flags liquidation, and never deducts isolated losses from free cash
+    const liqCase = plug.whatIf({ 'BTC-PERP': '48500' });
+    expect(liqCase.positions[0]?.ends).toBe('liquidation');
+    expect(liqCase.unsure).toBe(true);
+    expect(liqCase.free).toBe('1800');
+    expect(Number(liqCase.equity)).toBeGreaterThanOrEqual(0);
+    const extremeCase = plug.whatIf({ 'BTC-PERP': '10000' });
+    expect(extremeCase.free).toBe('1800');
+    expect(extremeCase.equity).toBe('1800');
 
     // Max size leaves room for fees and is never refused for its size
     const maxPreview = plug.preview({

@@ -60,10 +60,18 @@ export function T0CandleChart({
   const entryNum = position ? toPixel(position.entryPrice) : null;
   const liqNum = position?.liquidationPrice ? toPixel(position.liquidationPrice) : null;
 
-  const vals: number[] = [markNum];
-  if (entryNum !== null) vals.push(entryNum);
-  if (liqNum !== null) vals.push(liqNum);
-  for (const b of bars) vals.push(toPixel(b.highPrice), toPixel(b.lowPrice));
+  const candleVals: number[] = [markNum];
+  for (const b of bars) candleVals.push(toPixel(b.highPrice), toPixel(b.lowPrice));
+  const cLo = Math.min(...candleVals);
+  const cHi = Math.max(...candleVals);
+  const nearSpan = Math.max((cHi - cLo) * 2.5, Math.abs(markNum) * 0.03);
+  const near = (v: number) => v >= cLo - nearSpan && v <= cHi + nearSpan;
+
+  const vals: number[] = [...candleVals];
+  const entryInScale = entryNum !== null && near(entryNum);
+  const liqInScale = liqNum !== null && near(liqNum);
+  if (entryInScale && entryNum !== null) vals.push(entryNum);
+  if (liqInScale && liqNum !== null) vals.push(liqNum);
 
   const { lo, hi } = niceRange(Math.min(...vals), Math.max(...vals), 0.1);
   const yOf = (v: number) => padT + ((hi - v) / (hi - lo)) * plotH;
@@ -76,7 +84,10 @@ export function T0CandleChart({
     <div className="rp-chart-box">
       <div className="rp-chart-head">
         <span>{coinOf(symbol)} · 1m lead-in</span>
-        <span className="rp-dim">Ends at {utcClock(startMs)} UTC</span>
+        <span className="rp-dim">
+          {liqNum !== null && !liqInScale ? <span className="risk">Liq {px(position?.liquidationPrice ?? '0')} · </span> : null}
+          Ends at {utcClock(startMs)} UTC
+        </span>
       </div>
       <svg viewBox={`0 0 ${w} ${h}`} className="rp-svg" role="img" aria-label={`${coinOf(symbol)} price chart before start`}>
         <defs>
@@ -125,7 +136,7 @@ export function T0CandleChart({
         })}
 
         {/* Entry line */}
-        {position && entryNum !== null ? (
+        {position && entryInScale && entryNum !== null ? (
           <g>
             <line x1={padL} y1={yOf(entryNum)} x2={hiddenX} y2={yOf(entryNum)} stroke={ACCENT} strokeWidth="1" strokeDasharray="3 2" />
             <text x={padL + 3} y={Math.max(padT + 9, yOf(entryNum) - 3)} fill={ACCENT} fontSize="8.5">
@@ -135,7 +146,7 @@ export function T0CandleChart({
         ) : null}
 
         {/* Liquidation line */}
-        {liqNum !== null ? (
+        {liqInScale && liqNum !== null ? (
           <g>
             <line x1={padL} y1={yOf(liqNum)} x2={padL + plotW} y2={yOf(liqNum)} stroke={RISK} strokeWidth="1" strokeDasharray="4 2" />
             <text x={padL + 3} y={Math.min(padT + plotH - 3, yOf(liqNum) - 3)} fill={RISK} fontSize="8.5" fontWeight="600">
@@ -244,13 +255,25 @@ export function LiveTapeChart({
     }
   }
 
-  // Scale Y-axis strictly from lead + candles revealed so far + T0 levels so future bars are never spoiled!
-  const allVals: number[] = [];
-  for (const b of lead) allVals.push(toPixel(b.highPrice), toPixel(b.lowPrice));
-  for (const b of visibleTen) allVals.push(b.h, b.l);
-  if (entryPrice) allVals.push(toPixel(entryPrice));
-  if (liquidationPrice) allVals.push(toPixel(liquidationPrice));
-  if (allVals.length === 0) allVals.push(0, 1);
+  // Scale Y-axis strictly from lead + candles revealed so far, and only include Entry/Liq when close to candle range (never squash candles flat!).
+  const candleVals: number[] = [];
+  for (const b of lead) candleVals.push(toPixel(b.highPrice), toPixel(b.lowPrice));
+  for (const b of visibleTen) candleVals.push(b.h, b.l);
+  if (candleVals.length === 0) candleVals.push(currentPrice || 1);
+  const cLo = Math.min(...candleVals);
+  const cHi = Math.max(...candleVals);
+  const refMag = Math.max(Math.abs(currentPrice), Math.abs(cHi), 1);
+  const nearSpan = Math.max((cHi - cLo) * 2.5, refMag * 0.03);
+  const near = (v: number) => v >= cLo - nearSpan && v <= cHi + nearSpan;
+
+  const entryNum = entryPrice ? toPixel(entryPrice) : null;
+  const liqNum = liquidationPrice ? toPixel(liquidationPrice) : null;
+  const entryInScale = entryNum !== null && near(entryNum);
+  const liqInScale = liqNum !== null && near(liqNum);
+
+  const allVals: number[] = [...candleVals];
+  if (entryInScale && entryNum !== null) allVals.push(entryNum);
+  if (liqInScale && liqNum !== null) allVals.push(liqNum);
   const { lo, hi } = niceRange(Math.min(...allVals), Math.max(...allVals), 0.12);
   const yOf = (v: number) => padT + ((hi - v) / (hi - lo)) * plotH;
   const xOfMs = (ms: number) => {
@@ -260,7 +283,8 @@ export function LiveTapeChart({
 
   const ticks = [hi, hi - (hi - lo) / 3, hi - ((hi - lo) * 2) / 3, lo];
 
-  const pinEvents = [
+  // Merge identical A+B events at the same timestamp/price and stagger nearby labels so text never overlaps!
+  const rawPins = [
     ...baselineEvents
       .filter((e) => e.symbol === symbol && e.atMs <= currentMs && e.price !== null)
       .map((e) => ({ ...e, track: 'A' as const })),
@@ -268,6 +292,39 @@ export function LiveTapeChart({
       .filter((e) => e.symbol === symbol && e.atMs <= currentMs && e.price !== null)
       .map((e) => ({ ...e, track: 'B' as const })),
   ];
+  const mergedPins: {
+    readonly atMs: number;
+    readonly price: string;
+    readonly what: ReplayEvent['what'];
+    readonly tracks: Set<'A' | 'B'>;
+  }[] = [];
+  for (const p of rawPins) {
+    if (p.price === null) continue;
+    const hit = mergedPins.find((m) => m.what === p.what && Math.abs(m.atMs - p.atMs) <= 25_000 && m.tracks.has(p.track) === false);
+    if (hit) {
+      hit.tracks.add(p.track);
+    } else {
+      const sameTrack = mergedPins.find((m) => m.what === p.what && m.tracks.has(p.track) && Math.abs(m.atMs - p.atMs) <= 25_000);
+      if (!sameTrack) mergedPins.push({ atMs: p.atMs, price: p.price, what: p.what, tracks: new Set([p.track]) });
+    }
+  }
+  const placedPins = mergedPins.map((p, idx) => {
+    const ex = xOfMs(p.atMs);
+    const ey = yOf(toPixel(p.price));
+    const who = p.tracks.has('A') && p.tracks.has('B') ? 'A+B' : p.tracks.has('B') ? 'B' : 'A';
+    const isLiq = p.what === 'liquidation';
+    const fill = isLiq ? RISK : p.tracks.has('B') ? UP : MUTED;
+    const tag = isLiq ? `${who} LIQ` : p.what === 'stop' ? `${who} STOP` : p.what === 'target' ? `${who} TP` : who;
+    // Offset vertically if an earlier pin is horizontally close
+    let stack = 0;
+    for (let j = 0; j < idx; j += 1) {
+      const prev = mergedPins[j];
+      if (prev && Math.abs(xOfMs(prev.atMs) - ex) < 36) stack += 1;
+    }
+    const labelY = Math.max(padT + 10, ey - 9 - stack * 11);
+    const anchor: 'start' | 'middle' | 'end' = ex > padL + plotW - 28 ? 'end' : ex < t0X + 20 ? 'start' : 'middle';
+    return { ex, ey, fill, tag, labelY, anchor };
+  });
   const seenActual = actualEvents.filter((e) => e.symbol === symbol && e.atMs <= currentMs && e.price !== null);
 
   return (
@@ -275,8 +332,9 @@ export function LiveTapeChart({
       <div className="rp-chart-head">
         <span>
           <strong>{coinOf(symbol)}</strong> · Same real market tape
+          {liquidationPrice && !liqInScale ? <span className="risk"> · Liq {px(liquidationPrice)}</span> : null}
         </span>
-        <span className="rp-mono rp-fg">{fixedDec(currentPrice.toFixed(4), currentPrice >= 1000 ? 1 : 2)}</span>
+        <span className="rp-mono rp-fg">{fixedDec(currentPrice.toFixed(4), currentPrice >= 1000 ? 1 : currentPrice >= 1 ? 2 : 5)}</span>
       </div>
       <svg viewBox={`0 0 ${w} ${h}`} className="rp-svg" role="img" aria-label={`${coinOf(symbol)} synchronized ten-minute market tape`}>
         {ticks.map((t, i) => {
@@ -313,32 +371,32 @@ export function LiveTapeChart({
           );
         })}
 
-        {/* Entry and liquidation reference lines */}
-        {entryPrice ? (
+        {/* Entry and liquidation reference lines (only when within candle scale) */}
+        {entryInScale && entryNum !== null ? (
           <line
             x1={t0X}
-            y1={yOf(toPixel(entryPrice))}
+            y1={yOf(entryNum)}
             x2={padL + plotW}
-            y2={yOf(toPixel(entryPrice))}
+            y2={yOf(entryNum)}
             stroke={ACCENT}
             strokeWidth="1"
             strokeDasharray="3 3"
             opacity="0.6"
           />
         ) : null}
-        {liquidationPrice ? (
+        {liqInScale && liqNum !== null && liquidationPrice ? (
           <g>
             <line
               x1={t0X}
-              y1={yOf(toPixel(liquidationPrice))}
+              y1={yOf(liqNum)}
               x2={padL + plotW}
-              y2={yOf(toPixel(liquidationPrice))}
+              y2={yOf(liqNum)}
               stroke={RISK}
               strokeWidth="1"
               strokeDasharray="4 2"
               opacity="0.7"
             />
-            <text x={padL + plotW - 4} y={yOf(toPixel(liquidationPrice)) - 4} textAnchor="end" fill={RISK} fontSize="9">
+            <text x={t0X + 4} y={Math.max(padT + 10, yOf(liqNum) - 4)} textAnchor="start" fill={RISK} fontSize="9">
               Liq {px(liquidationPrice)}
             </text>
           </g>
@@ -372,22 +430,15 @@ export function LiveTapeChart({
           );
         })}
 
-        {/* Simulated event pins (A = baseline liq, B = stop/target/fill) */}
-        {pinEvents.map((e, i) => {
-          const ex = xOfMs(e.atMs);
-          const ey = yOf(toPixel(e.price ?? '0'));
-          const isLiq = e.what === 'liquidation';
-          const fill = isLiq ? RISK : e.track === 'B' ? UP : MUTED;
-          const tag = isLiq ? `${e.track} LIQ` : e.what === 'stop' ? `${e.track} STOP` : e.what === 'target' ? `${e.track} TP` : e.track;
-          return (
-            <g key={`ev-${i}`}>
-              <circle cx={ex} cy={ey} r="4.2" fill={fill} stroke="#0c0d0e" strokeWidth="1.4" />
-              <text x={ex} y={ey - 8} textAnchor="middle" fill={fill} fontSize="8.5" fontWeight="700">
-                {tag}
-              </text>
-            </g>
-          );
-        })}
+        {/* Simulated event pins (A = baseline liq, B = stop/target/fill) — merged and staggered so labels never collide */}
+        {placedPins.map((p, i) => (
+          <g key={`ev-${i}`}>
+            <circle cx={p.ex} cy={p.ey} r="4.2" fill={p.fill} stroke="#0c0d0e" strokeWidth="1.4" />
+            <text x={p.ex} y={p.labelY} textAnchor={p.anchor} fill={p.fill} fontSize="8.5" fontWeight="700">
+              {p.tag}
+            </text>
+          </g>
+        ))}
 
         {/* Time labels */}
         <text x={t0X} y={h - 6} fill={AXIS} fontSize="9.5">

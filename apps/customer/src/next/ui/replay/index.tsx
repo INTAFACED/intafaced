@@ -379,9 +379,9 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
             onProveIdentical={() => void runDecision(lastDecision, lastDecision)}
           />
         </main>
-      ) : scenario ? (
+      ) : scenario && !small && replayPlug ? (
         <>
-          {/* T0 Briefing Strip — ending is hidden */}
+          {/* Compact T0 Briefing Strip above real Summit Desk on Mac — ending is hidden */}
           <div className="rp-brief">
             <div className="rp-brief-main">
               <span className="rp-hidden-badge">Next 10 minutes hidden</span>
@@ -390,7 +390,7 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
             </div>
 
             <div className="rp-brief-stats">
-              {scenario.positions.map((p) => (
+              {scenario.positions.slice(0, 2).map((p) => (
                 <span key={p.symbol} className="rp-pos-chip">
                   <b className={p.side === 'long' ? 'up' : 'down'}>
                     {p.side.toUpperCase()} {p.size} {coinOf(p.symbol)}
@@ -403,6 +403,9 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
                   {p.liquidationPrice ? <span className="risk">Liq {px(p.liquidationPrice)}</span> : null}
                 </span>
               ))}
+              {scenario.positions.length > 2 ? (
+                <span className="rp-pos-chip rp-dim">+{scenario.positions.length - 2} more in Positions below</span>
+              ) : null}
               <span className="rp-eq-chip">
                 Equity <b>{usd(scenario.startEquity)}</b> · Free <b>{usd(scenario.free)}</b>
               </span>
@@ -410,9 +413,8 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
 
             <div className="rp-brief-actions">
               <span className="rp-hint">
-                {small
-                  ? 'Change one decision below, then run both futures in 10s.'
-                  : 'Change one decision on the desk below (set a stop, close, add margin, or trade) — confirm in Review to run both futures in 10s.'}
+                Change one decision on the desk below (set a stop, close, add margin, or trade) — confirm in Review to run both futures in
+                10s.
               </span>
               <div className="rp-brief-btns">
                 {scenario.gaps.length > 0 ? (
@@ -443,93 +445,132 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
             </div>
           ) : null}
 
-          {/* Stage 1 Surface: Real Summit Desk on Mac, Native Chart + One-Decision Ticket on Phone */}
-          {!small && replayPlug ? (
-            <div className="rp-desk-host" aria-label="Real Summit Desk at T0">
-              <Suspense fallback={<div className="rp-empty">Opening the desk…</div>}>
-                <Desktop
-                  key={scenario.id}
-                  plug={replayPlug}
-                  version={1}
-                  bolder={false}
-                  at={deskAt}
-                  here={handleDeskHere}
-                  leave={handleDeskLeave}
-                />
-              </Suspense>
-            </div>
-          ) : (
-            <main className="rp-main-scroll rp-phone-t0">
-              {scenario.markets.length > 1 ? (
-                <div className="rp-mkt-tabs">
-                  {scenario.markets.map((m) => (
-                    <button
-                      key={m.symbol}
-                      type="button"
-                      className={`rp-mkt-pill ${selectedSymbol === m.symbol ? 'on' : ''}`}
-                      onClick={() => setSelectedSymbol(m.symbol)}
-                    >
-                      {m.coin}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-
-              {activeMarket ? (
-                <T0CandleChart
-                  symbol={activeMarket.symbol}
-                  leadCandles={activeLead}
-                  position={activePosition}
-                  markPrice={activeMarket.markPrice}
-                  startMs={scenario.startMs}
-                />
-              ) : null}
-
-              {/* Open positions at T0 */}
-              <div className="rp-phone-positions">
-                {scenario.positions.map((p) => (
-                  <div key={p.symbol} className="rp-phone-pos">
-                    <div className="rp-phone-pos-top">
-                      <strong className={p.side === 'long' ? 'up' : 'down'}>
-                        {p.side.toUpperCase()} {p.size} {coinOf(p.symbol)}
-                      </strong>
-                      <span className="rp-dim">
-                        {p.leverage}× {p.marginMode} · {utcClock(scenario.startMs)} UTC
-                      </span>
-                    </div>
-                    <div className="rp-phone-pos-grid">
-                      <div>
-                        <span>Entry</span>
-                        <b>{px(p.entryPrice)}</b>
-                      </div>
-                      <div>
-                        <span>Mark</span>
-                        <b>{px(p.markPrice)}</b>
-                      </div>
-                      <div>
-                        <span>Liq</span>
-                        <b className="risk">{p.liquidationPrice ? px(p.liquidationPrice) : 'None'}</b>
-                      </div>
-                      <div>
-                        <span>Open P&L</span>
-                        <b className={deltaTone(p.unrealisedPnl)}>{signedUsd(p.unrealisedPnl)}</b>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <MobileTicket
-                key={`${scenario.id}:${selectedSymbol}`}
-                scenario={scenario}
-                selectedSymbol={selectedSymbol}
-                running={running}
-                onSelectSymbol={setSelectedSymbol}
-                onRun={(d) => void runDecision(d, null)}
+          <div className="rp-desk-host" aria-label="Real Summit Desk at T0">
+            <Suspense fallback={<div className="rp-empty">Opening the desk…</div>}>
+              <Desktop
+                key={scenario.id}
+                plug={replayPlug}
+                version={1}
+                bolder={false}
+                at={deskAt}
+                here={handleDeskHere}
+                leave={handleDeskLeave}
               />
-            </main>
-          )}
+            </Suspense>
+          </div>
         </>
+      ) : scenario ? (
+        <main className="rp-main-scroll rp-phone-t0">
+          {/* Phone T0 Briefing scrolls naturally with the chart and ticket so nothing ever traps the viewport */}
+          <div className="rp-brief rp-brief-phone">
+            <div className="rp-brief-main">
+              <span className="rp-hidden-badge">Next 10 minutes hidden</span>
+              <strong className="rp-brief-title">{scenario.title}</strong>
+            </div>
+            <div className="rp-brief-stats">
+              <span className="rp-dim">{scenario.subtitle}</span>
+              <span className="rp-eq-chip">
+                Equity <b>{usd(scenario.startEquity)}</b> · Free <b>{usd(scenario.free)}</b>
+              </span>
+            </div>
+            <div className="rp-brief-actions">
+              <div className="rp-brief-btns">
+                {scenario.gaps.length > 0 ? (
+                  <button type="button" className="rp-link" onClick={() => setGapsOpen((v) => !v)}>
+                    {gapsOpen ? 'Hide data notes' : `What public data can’t show (${scenario.gaps.length})`}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="rp-btn rp-btn-quiet"
+                  disabled={running}
+                  onClick={() => void runDecision(null, null)}
+                  title="Prove two identical decisions end in identical receipts"
+                >
+                  {running ? 'Running…' : 'Prove identical'}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {gapsOpen && scenario.gaps.length > 0 ? (
+            <div className="rp-gaps-inline rp-gaps-card" role="note">
+              <ul>
+                {scenario.gaps.map((g, i) => (
+                  <li key={i}>{g}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {scenario.markets.length > 1 ? (
+            <div className="rp-mkt-tabs">
+              {scenario.markets.map((m) => (
+                <button
+                  key={m.symbol}
+                  type="button"
+                  className={`rp-mkt-pill ${selectedSymbol === m.symbol ? 'on' : ''}`}
+                  onClick={() => setSelectedSymbol(m.symbol)}
+                >
+                  {m.coin}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          {activeMarket ? (
+            <T0CandleChart
+              symbol={activeMarket.symbol}
+              leadCandles={activeLead}
+              position={activePosition}
+              markPrice={activeMarket.markPrice}
+              startMs={scenario.startMs}
+            />
+          ) : null}
+
+          {/* Selected position (or all open positions if >1) at T0 */}
+          <div className="rp-phone-positions">
+            {(activePosition ? [activePosition] : scenario.positions.slice(0, 2)).map((p) => (
+              <div key={p.symbol} className="rp-phone-pos">
+                <div className="rp-phone-pos-top">
+                  <strong className={p.side === 'long' ? 'up' : 'down'}>
+                    {p.side.toUpperCase()} {p.size} {coinOf(p.symbol)}
+                  </strong>
+                  <span className="rp-dim">
+                    {p.leverage}× {p.marginMode} · {utcClock(scenario.startMs)} UTC
+                  </span>
+                </div>
+                <div className="rp-phone-pos-grid">
+                  <div>
+                    <span>Entry</span>
+                    <b>{px(p.entryPrice)}</b>
+                  </div>
+                  <div>
+                    <span>Mark</span>
+                    <b>{px(p.markPrice)}</b>
+                  </div>
+                  <div>
+                    <span>Liq</span>
+                    <b className="risk">{p.liquidationPrice ? px(p.liquidationPrice) : 'None'}</b>
+                  </div>
+                  <div>
+                    <span>Open P&L</span>
+                    <b className={deltaTone(p.unrealisedPnl)}>{signedUsd(p.unrealisedPnl)}</b>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <MobileTicket
+            key={`${scenario.id}:${selectedSymbol}`}
+            scenario={scenario}
+            selectedSymbol={selectedSymbol}
+            running={running}
+            onSelectSymbol={setSelectedSymbol}
+            onRun={(d) => void runDecision(d, null)}
+          />
+        </main>
       ) : null}
     </div>
   );

@@ -4,11 +4,79 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { add, cmp, round, sub, toPixel } from '../../base/dec';
-import type { ReplayDecision, ReplayFutureOutcome, ReplayRunResult, ReplayScenarioPublic } from '../../plug/replay';
+import type { ReplayDecision, ReplayEvent, ReplayFutureOutcome, ReplayRunResult, ReplayScenarioPublic } from '../../plug/replay';
 import { DualEquityChart, LiveTapeChart } from './charts';
-import { coinOf, deltaTone, signedUsd, usd, utcClock } from './format';
+import { coinOf, deltaTone, px, signedUsd, usd, utcClock } from './format';
 
 const DURATION_MS = 10_000;
+
+interface GroupedActual {
+  readonly atMs: number;
+  readonly what: ReplayEvent['what'];
+  readonly words: string;
+  readonly realisedPnl: string | null;
+}
+
+/** Merges same-second partial fills on the same symbol/side/price so whale tapes stay readable. */
+function groupActualFills(events: readonly ReplayEvent[]): readonly GroupedActual[] {
+  const out: {
+    atMs: number;
+    sec: number;
+    symbol: string;
+    what: ReplayEvent['what'];
+    side: 'buy' | 'sell' | null;
+    price: string | null;
+    size: string | null;
+    pnl: string | null;
+    count: number;
+    words: string;
+  }[] = [];
+
+  for (const e of events) {
+    const sec = Math.floor(e.atMs / 1000);
+    const prev = out.at(-1);
+    if (
+      prev &&
+      prev.sec === sec &&
+      prev.symbol === e.symbol &&
+      prev.what === e.what &&
+      prev.side === e.side &&
+      prev.price === e.price &&
+      prev.size !== null &&
+      e.size !== null
+    ) {
+      prev.size = add(prev.size, e.size);
+      prev.pnl = prev.pnl !== null && e.realisedPnl !== null ? add(prev.pnl, e.realisedPnl) : (prev.pnl ?? e.realisedPnl);
+      prev.count += 1;
+    } else {
+      out.push({
+        atMs: e.atMs,
+        sec,
+        symbol: e.symbol,
+        what: e.what,
+        side: e.side,
+        price: e.price,
+        size: e.size,
+        pnl: e.realisedPnl,
+        count: 1,
+        words: e.words,
+      });
+    }
+  }
+
+  return out.map((g) => {
+    if (g.count <= 1 || g.size === null || g.price === null) {
+      return { atMs: g.atMs, what: g.what, words: g.words, realisedPnl: g.pnl };
+    }
+    const action = g.side === 'buy' ? 'Bought' : g.side === 'sell' ? 'Sold' : 'Filled';
+    return {
+      atMs: g.atMs,
+      what: g.what,
+      words: `${action} ${g.size} ${coinOf(g.symbol)} at ${px(g.price)} (${g.count} fills)`,
+      realisedPnl: g.pnl,
+    };
+  });
+}
 
 function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
@@ -124,6 +192,7 @@ export function OutcomeView({
   const [elapsedMs, setElapsedMs] = useState<number>(() => (prefersReducedMotion() ? DURATION_MS : 0));
   const [playing, setPlaying] = useState<boolean>(() => !prefersReducedMotion());
   const [chartSymbol, setChartSymbol] = useState<string>(scenario.primaryMarket);
+  const [showAllActual, setShowAllActual] = useState<boolean>(false);
   const [replayNonce, setReplayNonce] = useState(0);
   const rafRef = useRef<number | null>(null);
   const startWallRef = useRef<number>(0);
@@ -136,7 +205,10 @@ export function OutcomeView({
     setElapsedMs(instant ? DURATION_MS : 0);
     setPlaying(!instant);
     setChartSymbol(scenario.primaryMarket);
+    setShowAllActual(false);
   }, [result, scenario.primaryMarket]);
+
+  const groupedActual = useMemo(() => groupActualFills(result.actualEvents), [result.actualEvents]);
 
   useEffect(() => {
     if (!playing) return;
@@ -417,12 +489,19 @@ export function OutcomeView({
             </table>
           </div>
 
-          {/* Real trader's actual fills on Hyperliquid during these 10 minutes */}
-          {result.actualEvents.length > 0 ? (
+          {/* Real trader's actual fills on Hyperliquid during these 10 minutes (grouped & capped for readability) */}
+          {groupedActual.length > 0 ? (
             <div className="rp-actual-box">
-              <h3>What actually happened on Hyperliquid during these 10 minutes</h3>
+              <div className="rp-actual-head">
+                <h3>What actually happened on Hyperliquid during these 10 minutes</h3>
+                {groupedActual.length > 6 ? (
+                  <button type="button" className="rp-link" onClick={() => setShowAllActual((v) => !v)}>
+                    {showAllActual ? 'Show fewer' : `Show all ${groupedActual.length} events`}
+                  </button>
+                ) : null}
+              </div>
               <ul className="rp-event-list">
-                {result.actualEvents.map((e, i) => (
+                {(showAllActual ? groupedActual : groupedActual.slice(0, 6)).map((e, i) => (
                   <li key={`real-${i}`} className={`rp-ev rp-ev-${e.what}`}>
                     <span className="rp-ev-t">{utcClock(e.atMs, true)}</span>
                     <span className="rp-ev-w">{e.words}</span>
