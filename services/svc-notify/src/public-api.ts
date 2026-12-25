@@ -5,6 +5,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LIMIT = /^[1-9][0-9]{0,14}$/;
 
 export type PublicReadApiDeps = {
+  readonly health: () => object;
+  readonly ready: () => object;
   readonly notices: Pick<NoticeBoard, 'noticesPage' | 'notice'> | null;
 };
 
@@ -20,6 +22,9 @@ function noticeFailure(reply: FastifyReply, err: unknown) {
 }
 
 export function registerPublicReadApi(app: FastifyInstance, deps: PublicReadApiDeps): void {
+  app.get('/health', async () => ({ ok: true, ...deps.health() }));
+  app.get('/ready', async () => ({ ready: true, ...deps.ready() }));
+
   app.get<{ Querystring: Record<string, unknown> }>('/v1/notices', async (request, reply) => {
     const { kind, limit, after } = request.query;
     if (typeof limit !== 'string' || !LIMIT.test(limit)) return refuse(reply, 400, 'notify.notices_limit_invalid');
