@@ -1684,7 +1684,7 @@ export function createOrders(deps: OrdersDeps) {
   async function endOf({ id, filled }: Moving, owner: string): Promise<Refusal> {
     const back = await venue().orderByClientId(owner, id);
     const order = back.ok ? back.data.value : null;
-    const more = (dec(order?.filled) ?? ZERO) > (dec(filled) ?? ZERO);
+    const more = typeof filled === 'string' && !order?.fillUnverified && (dec(order?.filled) ?? ZERO) > (dec(filled) ?? ZERO);
     const working = order !== null && isVenueOrderWorking(order.status);
     return refusal(
       'next.no_such_order',
@@ -1864,8 +1864,15 @@ export function createOrders(deps: OrdersDeps) {
         const back = await venue().orderByClientId(owner, replaces.id);
         const order = back.ok ? back.data.value : null;
         if (!order) continue;
-        const more = sub(dec(order.filled) ?? ZERO, dec(replaces.filled) ?? ZERO);
-        if (more > ZERO) return refusal('next.filled_meanwhile', `${shown(str(more))} ${coin} of the old order filled before it was gone.`);
+        if (typeof replaces.filled === 'string') {
+          if (order.fillUnverified) continue;
+          const more = sub(dec(order.filled) ?? ZERO, dec(replaces.filled) ?? ZERO);
+          if (more > ZERO)
+            return refusal('next.filled_meanwhile', `${shown(str(more))} ${coin} of the old order filled before it was gone.`);
+        } else {
+          // A cancelled order has zero open now. Its amount less the reported reduction preserves what was left at cancellation.
+          if (sub(dec(order.amount)!, dec(order.filled)!) !== dec(replaces.filled.remaining)) continue;
+        }
         if (isVenueOrderFinal(order.status) && order.status !== 'filled') return null;
       }
       return refusal('next.old_order_unsure', "We can't see yet that the old order is gone, and two could trade twice.");
@@ -1988,6 +1995,10 @@ export function createOrders(deps: OrdersDeps) {
     if (not) return not;
     const answer = withExits ? entryAnswer(result) : result;
     if (!signed && answer.kind === 'refused' && answer.code === 'idempotency.in_progress') note(proof(), legs);
+    if (answer.kind === 'outcome' && answer.outcome.accepted && answer.outcome.order?.fillUnverified) {
+      if (!signed) note(proof(), legs);
+      return { is: 'unanswered' };
+    }
     const entry = taken(answer);
     if (entry.is === 'refused' && intent.timeInForce === 'ALO' && WOULD_TRADE.test(entry.refusal.words))
       return turnedDown(
