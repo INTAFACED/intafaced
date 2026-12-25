@@ -4,7 +4,7 @@
  */
 import { leads } from '../columns/can.ts';
 import { useContext, useMemo, useSyncExternalStore, type CSSProperties, type JSX } from 'react';
-import { toPixel } from '../../base/dec.ts';
+import { add, div, isZero, toPixel } from '../../base/dec.ts';
 import { useBeside } from '../columns/beside.tsx';
 import type { Dec } from '../../plug.ts';
 import type { Place, Where } from '../../plug/money.ts';
@@ -266,7 +266,8 @@ function Total(): JSX.Element {
     /** The total is a copied account's alone, so what can leave is no part of it. */ beside = useBeside(plug),
     slices = useSlices(),
     counted = slices.filter((x) => !x.aside),
-    sum = counted.reduce((n, x) => n + toPixel(x.amount), 0) || 1,
+    total = counted.reduce<Dec>((n, x) => add(n, x.amount), '0'),
+    sum = toPixel(total) || 1,
     [whole, cents] = (a?.everything ? cash(a.everything) : gap).split('.');
   return (
     <Pane className="m-total" edge={20} label="All your money">
@@ -310,7 +311,8 @@ function Total(): JSX.Element {
                 </span>
                 <b>{cash(x.amount)}</b>
                 <small>
-                  {x.aside ? 'not counted' : pct(String(toPixel(x.amount) / sum), 1, false)}, <em className="whole">{SAYS[x.is]}</em>
+                  {x.aside ? 'not counted' : pct(isZero(total) ? '0' : div(x.amount, total, 'half-up'), 1, false)},{' '}
+                  <em className="whole">{SAYS[x.is]}</em>
                   <em className="brief">{x.is === 'free' ? 'can go' : SAYS[x.is]}</em>
                 </small>
               </button>
