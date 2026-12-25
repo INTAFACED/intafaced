@@ -1,9 +1,3 @@
-import {
-  VenueRoutingReportError,
-  routingReportWire,
-  type VenueRoutingReport,
-  type VenueRoutingReportWire,
-} from '../venue/routing-report.js';
 import { FeedHealthDesk } from './feed-health.js';
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
@@ -59,7 +53,6 @@ import { BuilderFeeVersionError, assertWithinVenueCaps, parseBuilderFees, sameBu
 import { VenueRefusalError, type UserVenueMarket } from '@intafaced/venue-contracts';
 import { VipReviewAdmin } from './vip-review.js';
 import { CustomerOrdersAdmin } from './customer-orders.js';
-import { FeesConvertDesk } from './fees-convert-desk.js';
 
 export interface TradeOpsDeps {
   readonly sql: Sql;
@@ -72,7 +65,6 @@ export interface TradeOpsDeps {
     readonly notices?: VenueDelistingNotices;
   };
   readonly venueMarkets?: () => Promise<VenueMarketsRead | null>;
-  readonly venueRouting?: ((from: Date, to: Date) => Promise<VenueRoutingReport>) | null;
   readonly venueOrders?: { readonly venue: (() => Promise<UserVenue>) | null; readonly store: PreparedActionStore };
   readonly chartFeed?: ChartFeedOwnerValues;
   readonly now?: () => Date;
@@ -114,12 +106,10 @@ export class TradeOpsAdmin {
   readonly venueMarkets: VenueMarketsAdmin | null;
   readonly vipApplications: VipReviewAdmin;
   readonly customerOrders: CustomerOrdersAdmin;
-  readonly feesConvert: FeesConvertDesk;
   readonly feedHealth: FeedHealthDesk;
 
   constructor(private readonly deps: TradeOpsDeps) {
     this.feedHealth = new FeedHealthDesk({ sql: deps.sql, now: () => nowOf(deps) });
-    this.feesConvert = new FeesConvertDesk({ sql: deps.sql });
     this.customerOrders = new CustomerOrdersAdmin({ sql: deps.sql, now: () => nowOf(deps) });
     this.vipApplications = new VipReviewAdmin({
       sql: deps.sql,
@@ -304,17 +294,6 @@ export class TradeOpsAdmin {
   async feeScheduleGet(principal: Principal): Promise<{ version: string; history: FeeScheduleVersionRow[] }> {
     requireOperator(principal);
     return { version: await latestFeeScheduleVersion(this.deps.sql), history: await feeScheduleHistory(this.deps.sql) };
-  }
-
-  async venueRoutingReport(principal: Principal, input: { from: string; to: string }): Promise<VenueRoutingReportWire> {
-    requireOperator(principal);
-    if (!this.deps.venueRouting) throw new TradeOpsError('trade.user_venue_off', 'the user-venue door is off on this deployment');
-    try {
-      return routingReportWire(await this.deps.venueRouting(new Date(input.from), new Date(input.to)));
-    } catch (err) {
-      if (err instanceof VenueRoutingReportError) throw new TradeOpsError(err.code, err.message);
-      throw err;
-    }
   }
 
   private async venueMarketsNow(): Promise<VenueMarketsRead | null> {

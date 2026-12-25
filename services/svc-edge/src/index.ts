@@ -38,7 +38,6 @@ import { EdgeLogController } from './request-logging.js';
 import { registerResponseCompression } from './response-compression.js';
 import { upstreamBody } from './proxy-body.js';
 import { forwardUpstreamResponseHeaders, prepareUpstreamRequestHeaders, refuseCookieCsrf } from './refresh-cookie-proxy.js';
-import { historyDownloadHeaders, isBinaryHistoryReply } from './history-download-proxy.js';
 import { idempotencyHeaders } from './idempotency-headers.js';
 import { advisoriesFor, advisoryReplyHeaders, negotiateApiVersion, versionReplyHeaders } from './api-version.js';
 import { readyUpstreamHonesty } from './ready-honesty.js';
@@ -390,11 +389,9 @@ await app.register(async (api) => {
           return reply.code(502).send({ error: userCopy('edge.upstream_unavailable'), code: 'edge.upstream_unavailable' });
         }
 
-        const binaryHistory = isBinaryHistoryReply(url.pathname, response.headers.get('content-type'));
-        const payload = binaryHistory || response.status < 400 ? Buffer.from(await response.arrayBuffer()) : await response.text();
+        const payload = response.status < 400 ? Buffer.from(await response.arrayBuffer()) : await response.text();
         const forwarded: Record<string, string | string[]> = {
           ...forwardUpstreamResponseHeaders(url.pathname, response.headers),
-          ...historyDownloadHeaders(url.pathname, response.headers),
           ...idempotencyHeaders(url.pathname, response.headers),
         };
         if (Buffer.isBuffer(payload) && forwarded['content-type'] === 'application/json') {

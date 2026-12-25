@@ -1,9 +1,0 @@
-{
-  "inputs": {},
-  "bodies": ["{\"code\":\"trade.developer_regional_rule_unset\",\"message\":\"The regional host rule is not published yet.\"}"],
-  "answers": {
-    "GET /developer-portal/regional-rule": {
-      "503 0": "absent anon | absent no-scope | absent trader | absent all | absent all-US | absent svc-trade | absent svc-ops | absent svc-identity | absent svc-campaigns | absent svc-bank | absent svc-token | absent svc-support | absent svc-market | absent svc-agents | absent svc-tax"
-    }
-  }
-}

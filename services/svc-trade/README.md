@@ -2,6 +2,8 @@
 
 The door to a person's own venue account, market data, bots and our builder fee; no order book, no matching, no balances.
 
+The retired statement and dataset exports, developer portal, headlines, venue comparisons, reports, sell quotes, ADL acknowledgements and separate review API are preserved at `before-purge-2026-12-25` (project-state decision PR #5314). Order review, venue submission and ordinary history reads remain available.
+
 ## Where an order goes
 
 Every customer order goes through the user-venue door (below) to the person's own account on an outside venue, with no hold in our ledger. We run no order book of our own (project-state decision PR #5488), so the staff's reconcile sweep and trade bust left with it (project-state decision PR #5507). The doors that only it could serve refuse with a typed error (`src/own-book-doors.ts`, and `POST /api/v1/orders` answers `trade.spot_disabled` for every market but a paper option); the tables and rows it wrote stay and are still read.
