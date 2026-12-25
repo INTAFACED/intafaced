@@ -83,7 +83,7 @@ test('J-ops-console-02 #5 the documents list shows each document with its status
     expect(typeAt, `a Type column among ${headers.join(', ')}`).toBeGreaterThanOrEqual(0);
     expect(statusAt, `a Status column among ${headers.join(', ')}`).toBeGreaterThanOrEqual(0);
     const cell = (row, at) => rows.nth(row).locator(':scope > td').nth(at);
-    await expect(cell(0, typeAt)).toHaveText('application/pdf');
+    await expect(cell(0, typeAt)).toHaveText('application/planted-fault-proof');
     await expect(cell(0, statusAt)).toHaveText('Not attached to a verification');
     await expect(cell(1, typeAt)).toHaveText('image/png');
     await expect(cell(1, statusAt)).toHaveText('pending');
