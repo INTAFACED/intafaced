@@ -4032,8 +4032,13 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     });
   }
 
-  private cancelOne(state: AccountState, target: { readonly symbol: string; readonly cloid: string }, lagCancel = false): VenueLegOutcome {
+  private cancelOne(
+    state: AccountState,
+    target: { readonly symbol: string; readonly cloid: string },
+    opts: { readonly lagCancel?: boolean; readonly mustBeLive?: boolean } = {},
+  ): VenueLegOutcome {
     const { symbol, cloid } = target;
+    const { lagCancel = false, mustBeLive = false } = opts;
     const now = this.clock();
     const found = state.orders.get(cloid) ?? [...state.orders.values()].find((o) => o.order.venueOrderId === cloid);
     if (!found || found.order.symbol !== symbol)
@@ -4044,7 +4049,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         asOf: now,
       };
     if (!isLive(found)) {
-      if (found.order.status === 'canceled')
+      if (found.order.status === 'canceled' && !mustBeLive)
         return { definite: true, accepted: true, venueRef: found.order.venueOrderId, order: found.order, asOf: now };
       return {
         definite: true,
@@ -4062,7 +4067,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     const state = this.account(prepared.account);
     const now = this.clock();
     const newId = venueClientOrderId(this.venue.id, intent.order.clientOrderKey);
-    const placed = state.orders.get(newId);
+    const placed = this.sameId(state, newId);
     const original = state.orders.get(intent.venueClientOrderId);
     if (placed && original) {
       const leg: VenueLegOutcome = { definite: true, accepted: true, venueRef: placed.order.venueOrderId, order: placed.order, asOf: now };
@@ -4077,7 +4082,11 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     }
     const refusal = this.refusalAtSubmit(prepared);
     if (refusal) return refusal;
-    const cancel = this.cancelOne(state, { symbol: intent.symbol, cloid: intent.venueClientOrderId });
+    const cancel = this.cancelOne(
+      state,
+      { symbol: intent.symbol, cloid: intent.venueClientOrderId },
+      { mustBeLive: !this.switches.mergesSameId },
+    );
     if (!cancel.accepted) return cancel;
     const leg = this.apply({ ...prepared, intent: intent.order, venueClientOrderId: newId });
     this.runTriggers();
@@ -4103,7 +4112,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     const refusal = this.refusalAtSubmit(prepared);
     if (refusal) return refusal;
     const state = this.account(prepared.account);
-    const legs = intent.orders.map((o) => this.cancelOne(state, { symbol: o.symbol, cloid: o.venueClientOrderId }, lagCancel));
+    const legs = intent.orders.map((o) => this.cancelOne(state, { symbol: o.symbol, cloid: o.venueClientOrderId }, { lagCancel }));
     return { definite: true, accepted: true, venueRef: null, order: null, legs, asOf: this.clock() };
   }
 
