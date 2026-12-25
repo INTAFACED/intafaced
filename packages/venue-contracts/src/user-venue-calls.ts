@@ -34,7 +34,7 @@ export const USER_VENUE_READS = {
   balanceGlance: { path: '/balance-glance', args: ['account'] },
   openOrders: { path: '/open-orders', args: ['account'] },
   orderByClientId: { path: '/order-by-client-id', args: ['account', 'venueClientOrderId'] },
-  orderHistory: { path: '/order-history', args: ['account'] },
+  orderHistory: { path: '/order-history', args: ['account', 'opts'] },
   fills: { path: '/fills', args: ['account', 'since', 'past'] },
   positions: { path: '/positions', args: ['account'] },
   withdrawal: { path: '/withdrawal', args: ['account', 'nonce'] },

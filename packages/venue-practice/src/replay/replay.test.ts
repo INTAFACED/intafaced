@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { add, formatAmount, mul, sub, ZERO } from '@intafaced/ledger-client/money';
 import type { RealAccount, RealFill, RealRecord } from '@intafaced/address-reader';
+import { MarketReaderError } from '@intafaced/market-reader';
 import type { ReplayDecision } from '@intafaced/venue-contracts';
 import type { ListedCoin } from '../market.js';
 import { a, fillsOf, money, openOf, order, person, positionOf, send, world } from '../practice.testkit.js';
+import { buildScenarioFromAddress, worstWindow } from './from-address.js';
 import type { PublicReads } from '../venue.js';
-import { buildPublicScenario, describeDecision, runTwinFutures } from './run.js';
+import { buildPublicScenario, buildReceipt, describeDecision, runTwinFutures } from './run.js';
 import { BTC_ETH_COINS, buildRecordedScenarios } from './scenarios.js';
 import { buildStepsFromCandles, roundToCent, TEN_MINUTES_MS, type ReplayScenarioInternal } from './types.js';
 
@@ -14,6 +16,96 @@ const SCOPE_B = 'owner:0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 const PUBLIC = '0x1234567890abcdef1234567890abcdef12345678';
 
 describe('ten-minute twin-future replay', () => {
+  // Catches: a valid headline masking a one-cent error in a row or a displayed column.
+  it('subtracts the displayed cells and discloses the remainder in each column', () => {
+    const side = (price: string, fee: string) => {
+      const change = add(a(price), a(fee));
+      return {
+        label: 'Rounding example',
+        refused: null,
+        endPositions: [],
+        events: [],
+        frames: [],
+        startEquity: a('10814965.60'),
+        endEquity: add(a('10814965.60'), change),
+        change,
+        breakdown: { pricePnl: a(price), feesTotal: a(fee), fundingTotal: ZERO, liquidationPnl: ZERO },
+      };
+    };
+    const result = buildReceipt(side('-3292.794', '0'), side('-28.4951', '-4049.3951'));
+    expect(result.receipt.map((r) => [r.key, formatAmount(r.cents)])).toEqual([
+      ['price', '3264.29'],
+      ['fees', '-4049.4'],
+      ['rounding', '0.01'],
+    ]);
+    expect(result.differenceCents).toBe(a('-785.10'));
+    const same = side('-28.4951', '-4049.3951');
+    expect(buildReceipt(same, same).receipt.map((r) => r.key)).toEqual(['price', 'fees', 'rounding']);
+    expect(buildReceipt(same, { ...same, label: 'Different decision, same balance' }).identical).toBe(false);
+  });
+
+  // Catches: filling a synthetic market or accepting a trigger at a price the venue would reject.
+  it('uses a valid BTC spread and refuses to silently change reviewed stop prices', async () => {
+    const scenario = buildRecordedScenarios()[0]!;
+    const market = buildPublicScenario(scenario).markets.find((m) => m.coin === 'BTC');
+    expect(market?.ask).toBe(a('49200'));
+    const run = await runTwinFutures(scenario, {
+      kind: 'protect',
+      symbol: 'BTC-PERP',
+      stopAction: 'set',
+      stopPrice: a('49004.6'),
+      targetAction: 'keep',
+      targetPrice: null,
+    });
+    expect(run.changed.refused).toMatch(/valid price/);
+    expect(run.changed.events.some((e) => e.what === 'stop')).toBe(false);
+    const closed = await runTwinFutures(scenario, { kind: 'close_all' });
+    const detail = closed.receipt.find((l) => l.key === 'liquidation')?.detail;
+    for (const leg of closed.baseline.events.filter((e) => e.what === 'liquidation')) expect(detail).toContain(leg.words);
+  });
+
+  // Catches the recorded case where filling a stop at the low turned a gain into a loss.
+  it('matches a stop on the way to a candle extreme but never interpolates across a gap', async () => {
+    const starter = buildRecordedScenarios()[0]!;
+    const decision: ReplayDecision = {
+      kind: 'protect',
+      symbol: 'BTC-PERP',
+      stopAction: 'set',
+      stopPrice: a('49050'),
+      targetAction: 'keep',
+      targetPrice: null,
+    };
+    for (const gap of [false, true]) {
+      const candles = Array.from({ length: 10 }, (_, i) => ({
+        openMs: starter.startMs + i * 60000,
+        openPrice: a(i === 0 ? '49199' : '49002'),
+        highPrice: a(i === 0 ? '49210' : '49010'),
+        lowPrice: a(i === 0 && gap ? '49190' : '48900'),
+        closePrice: a(i === 0 && gap ? '49199' : '49002'),
+        baseVolume: a('10'),
+      }));
+      const coins = [BTC_ETH_COINS[0]!];
+      const tenMinCandles = [{ symbol: 'BTC-PERP', candles }];
+      const scenario = {
+        ...starter,
+        listedCoins: coins,
+        revealedCandles: tenMinCandles,
+        steps: buildStepsFromCandles({ ...starter, coins, tenMinCandles }),
+      };
+      const run = await runTwinFutures(scenario, decision);
+      const stops = run.changed.events.filter((e) => e.what === 'stop');
+      expect(stops).toHaveLength(1);
+      expect(stops[0]?.price).toBe(a(gap ? '49002' : '49050'));
+      expect(stops[0]?.words).toContain(gap ? 'cost $120.00' : '$0.00 gap');
+      expect(run.priceByMarket?.[0]).toEqual({
+        symbol: 'BTC-PERP',
+        pricePnlA: run.baseline.breakdown.pricePnl,
+        pricePnlB: run.changed.breakdown.pricePnl,
+      });
+      expect(run.changed.frames.map((f) => f.atMs)).toEqual(run.baseline.frames.map((f) => f.atMs));
+    }
+  });
+
   // Catches: non-determinism (clock, random epoch, shared mutable state) causing identical decisions to diverge.
   it('always produces identical receipts when two decisions are identical', async () => {
     const [selloff, squeeze] = buildRecordedScenarios();
@@ -129,6 +221,9 @@ describe('ten-minute twin-future replay', () => {
     }
     expect('revealedCandles' in pub).toBe(false);
     expect('steps' in pub).toBe(false);
+    for (const scenario of [selloff, squeeze]) {
+      expect([scenario.id, scenario.title, scenario.subtitle].join(' ')).not.toMatch(/selloff|squeeze|liquidat/i);
+    }
 
     // On BTC selloff: doing nothing liquidates; setting a stop at 49,050 avoids liquidation and saves real money.
     const withStop = await runTwinFutures(
@@ -217,6 +312,53 @@ describe('ten-minute twin-future replay', () => {
     expect(res.receipt.reduce((s, l) => add(s, l.cents), ZERO)).toBe(res.differenceCents);
   });
 
+  // Catches: ranking booked losses incurred before the window, omitting earlier fills,
+  // selecting a flat opening, losing a fifth position, or carrying a stale price across a missing minute.
+  it('compares complete portfolios and includes every in-window fill and fee', () => {
+    const bars = new Map(
+      Array.from({ length: 10 }, (_, i) => {
+        const openMs = i * 60000;
+        return [
+          openMs,
+          { openMs, openPrice: a('100'), highPrice: a('101'), lowPrice: a('96'), closePrice: a('97'), baseVolume: a('1') },
+        ] as const;
+      }),
+    );
+    const fill: RealFill = {
+      id: 'f1',
+      orderId: 'o',
+      coin: 'BTC',
+      side: 'sell',
+      size: a('1'),
+      before: a('2'),
+      made: a('-200'),
+      taker: true,
+      fee: a('0.2'),
+      feeCoin: 'USDC',
+      liquidates: false,
+      atMs: 1,
+      price: a('101'),
+    };
+    const spec = BTC_ETH_COINS[0]!;
+    const btc = { spec, bars, fills: [fill, { ...fill, id: 'f2', before: a('1'), price: a('99'), atMs: 2 }], current: ZERO };
+    const others = ['ETH', 'SOL', 'XRP', 'DOGE'].map((coin) => ({ spec: { ...spec, coin }, bars, fills: [], current: a('1') }));
+    const { best, compared } = worstWindow([btc, ...others], 0, TEN_MINUTES_MS);
+    expect(compared).toBe(1);
+    expect(best?.held).toHaveLength(5);
+    expect(best?.loss).toBe(a('-12.4'));
+    expect(worstWindow([{ ...btc, fills: [{ ...fill, before: ZERO }] }], 0, TEN_MINUTES_MS).best).toBeNull();
+    bars.delete(300000);
+    expect(worstWindow([btc, ...others], 0, TEN_MINUTES_MS).best).toBeNull();
+    const sparse = buildStepsFromCandles({
+      coins: BTC_ETH_COINS,
+      tenMinCandles: [{ symbol: 'BTC-PERP', candles: [...bars.values()] }],
+      startMs: 0,
+      endMs: TEN_MINUTES_MS,
+    });
+    expect(sparse[0]?.quotes.map((q) => q.coin)).toEqual(['BTC']);
+    expect(sparse.find((s) => s.atMs === 300000)?.quotes).toEqual([]);
+  });
+
   // Catches: public address replay leaking another caller's scenario, leaking borrowed addresses, or inventing missing history.
   it('replays a public Hyperliquid address’s most expensive ten minutes with caller scope isolation and honest gaps', async () => {
     const startMs = Date.parse('2026-12-24T18:15:00.000Z');
@@ -294,6 +436,31 @@ describe('ten-minute twin-future replay', () => {
       moves: vi.fn(async () => ({ fromMs: null, lines: [] })),
     };
 
+    // A busy reader retains its pending chart. Don't repeat all of the address reads.
+    const candles = vi.fn(async () => allBtc).mockRejectedValueOnce(new MarketReaderError('busy', 'chart is on its way'));
+    const recent = await buildScenarioFromAddress({
+      rawAddress: PUBLIC,
+      shown: true,
+      id: 'busy-chart',
+      nowMs,
+      listedCoins: BTC_ETH_COINS,
+      reads: {
+        ...addresses,
+        record: async () => ({ ...record, points: [{ atMs: nowMs - 72 * 3600000, worth: a('4900'), made: ZERO }, ...record.points] }),
+      },
+      history: {
+        candles,
+        candlesSoFar: async () => ({ rows: await candles(), wholeToMs: nowMs - 45_000 }),
+        wideBook: async () => {
+          throw new Error('no book');
+        },
+        fundingHistory: async () => [],
+      },
+    });
+    expect(recent.ok).toBe(true);
+    if (recent.ok) expect(recent.scenario.gaps.join(' ')).toContain('complete minutes through 24 Dec 2026, 19:59 UTC');
+    expect(candles).toHaveBeenCalledTimes(2);
+    expect(candles).toHaveBeenCalledWith(expect.objectContaining({ startMs: nowMs - 25 * 3600000, endMs: nowMs - 1, turn: 'person' }));
     const w = world({ now: new Date(nowMs).toISOString(), addresses });
     w.opens.push(...allBtc);
     try {
@@ -309,6 +476,60 @@ describe('ten-minute twin-future replay', () => {
       expect(loaded.scenario.address).toBe(PUBLIC);
       expect(loaded.scenario.primaryMarket).toBe('BTC-PERP');
       expect(loaded.scenario.positions[0]?.size).toBe(a('1.5'));
+      expect(loaded.scenario.startEquity).toBe(a('5000'));
+      expect(loaded.scenario.gaps.join(' ')).not.toContain('largest ten-minute drop');
+      // Recover an old entry from a reduction, never from the opening mark. Ignore future equity.
+      const clipped = world({
+        now: new Date(nowMs).toISOString(),
+        addresses: {
+          ...addresses,
+          fills: async () => ({ fromMs: startMs, lines: [fills[1]!] }),
+          record: async () => ({ ...record, points: [...record.points, { atMs: startMs + 100, worth: a('12345'), made: ZERO }] }),
+        },
+      });
+      try {
+        clipped.opens.push(...allBtc);
+        const old = (await clipped.venue.replayFromAddress(SCOPE_A, { address: PUBLIC })).value;
+        expect(old.ok).toBe(true);
+        if (old.ok) {
+          expect(old.scenario.positions[0]?.entryPrice).toBe(a('49260'));
+          expect(old.scenario.positions[0]?.unrealisedPnl).toBe(a('-91.5'));
+          expect(old.scenario.startEquity).toBe(a('5000'));
+        }
+      } finally {
+        clipped.close();
+      }
+
+      // A clipped short added 0.5 at $49,200 before its first reduction. Its
+      // $47,310 blended entry implies a $46,680 opening basis on 1.5 BTC.
+      const short = world({
+        now: new Date(nowMs).toISOString(),
+        addresses: {
+          ...addresses,
+          fills: async () => ({
+            fromMs: startMs,
+            lines: [
+              { ...fills[0]!, side: 'sell', before: a('-1.5'), size: a('0.5'), price: a('49200'), atMs: startMs + 100 },
+              { ...fills[1]!, side: 'buy', before: a('-2'), size: a('2'), price: a('49220'), made: a('-3820'), atMs: startMs + 200 },
+            ],
+          }),
+        },
+      });
+      try {
+        short.opens.push(...allBtc);
+        const historical = (await short.venue.replayFromAddress(SCOPE_A, { address: PUBLIC })).value;
+        expect(historical.ok).toBe(true);
+        if (historical.ok) {
+          const position = historical.scenario.positions[0];
+          expect(position?.side).toBe('short');
+          expect(position?.entryPrice).toBe(a('46680'));
+          expect(position?.unrealisedPnl).toBe(a('-3778.5'));
+          expect(historical.scenario.gaps.join(' ')).toContain('estimated from reported profit');
+        }
+      } finally {
+        short.close();
+      }
+
       expect(loaded.scenario.gaps.some((g) => /order book/i.test(g))).toBe(true);
       expect(loaded.scenario.gaps.some((g) => /unfilled stops/i.test(g))).toBe(true);
 

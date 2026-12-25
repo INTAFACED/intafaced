@@ -32,6 +32,7 @@ import {
   Cash,
   clock,
   DeskEvents,
+  DeskEntrance,
   Engine,
   Icon,
   inTrading,
@@ -776,7 +777,7 @@ export default function Desktop({ plug, version, ...rest }: ProductProps & { ver
   }, [version]);
   return (
     <Engine.Provider value={plug}>
-      {plug.looking ? <AccountScope source={plug.looking} {...rest} /> : <WorkspaceApp {...rest} />}
+      <DeskEntrance>{plug.looking ? <AccountScope source={plug.looking} {...rest} /> : <WorkspaceApp {...rest} />}</DeskEntrance>
     </Engine.Provider>
   );
 }
