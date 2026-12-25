@@ -1011,7 +1011,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       return this.rehearse(state, (tx) => {
         // A person sees the preview first and approves the fee after it.
         if (intent.builderFee) tx.state.builderApprovals.set(intent.builderFee.builder.toLowerCase(), intent.builderFee.feeBps);
-        return this.placeOrder(tx, intent, 'tell').short;
+        return this.placeOrderDirect(tx, intent, 'tell').short;
       });
     } catch (error) {
       if (error instanceof VenueRefusalError) return error.refusal;
@@ -1210,7 +1210,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const digest = digestOf(typedData);
     if (digest.toLowerCase() !== prepared.digest.toLowerCase())
       this.refuse('signature_mismatch', 'what was signed is not what was prepared');
-    if ((await signerOf(typedData, signature.signature)) !== prepared.signer.address.toLowerCase())
+    if ((await signerOf(digest, signature.signature)) !== prepared.signer.address.toLowerCase())
       this.refuse('signature_mismatch', 'the signature was not made by the wallet or the session it names');
     // From here to the end nothing waits: two copies of one signed action can never both be applied.
     const { no } = this.of(prepared.account);
@@ -1227,7 +1227,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return this.change(no, (tx) => {
       let outcome: VenueSubmitOutcome;
       try {
-        outcome = tx.attempt(() => {
+        outcome = tx.attemptFromStart(() => {
           this.checkSigner(tx.state, prepared);
           return this.act(tx, prepared.intent, prepared.nonce);
         });
@@ -1264,14 +1264,14 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const seen = (order: UserVenueOrder): UserVenueOrder => this.shown(order, this.holdsIn(tx.state));
     switch (intent.kind) {
       case 'place_order':
-        return this.accepted(seen(this.placeOrder(tx, intent).order));
+        return this.accepted(seen(this.placeOrderDirect(tx, intent).order));
       case 'place_orders': {
         // Each part is answered for itself. An entry that is refused leaves its stop and target nothing to belong to: the whole is refused.
         const group = entryWithExitsOf(intent.orders);
-        const entry = group ? [this.accepted(this.placeOrder(tx, group.entry).order)] : [];
+        const entry = group ? [this.accepted(this.placeOrderDirect(tx, group.entry).order)] : [];
         return this.accepted(null, [
           ...entry,
-          ...(group?.exits ?? intent.orders).map((o) => this.leg(tx, () => this.placeOrder(tx, o).order)),
+          ...(group?.exits ?? intent.orders).map((o) => this.leg(tx, () => this.placeOrderDirect(tx, o).order)),
         ]);
       }
       case 'cancel_order':
@@ -1285,7 +1285,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         const old = this.resting(tx, intent.symbol, intent.venueClientOrderId.toLowerCase());
         if (old.order.trigger) this.refuse('not_offered', triggerChangeRule(old.order.trigger.role));
         this.cancel(tx, old, null);
-        const placed = seen(this.placeOrder(tx, intent.order).order);
+        const placed = seen(this.placeOrderDirect(tx, intent.order).order);
         return this.accepted(placed, [this.accepted(old.order), this.accepted(placed)]);
       }
       case 'move_trigger':
