@@ -2,8 +2,7 @@
 import { useMemo } from 'react';
 import type { Point } from '../../plug.ts';
 import { seenOf, useKnown, usePlug } from '../columns/kit.tsx';
-import { add } from '../../base/dec.ts';
-import { madeBy, madeUntil, shareOf } from '../../base/made.ts';
+import { exactGain, madeBy, madeUntil, shareOf } from '../../base/made.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Change, Counted, Dec, Live } from '../../plug.ts';
 import { forPeople } from '../columns/state.tsx';
@@ -45,9 +44,8 @@ export function useGain(span: Span): { did: Dec | null; share: Dec | null; word:
     ms = spanOf(span).ms,
     young = span !== 'day' && fits(points, ms) < ms,
     first = points?.find((p) => p.v > 0);
-  const did = c ? add(c.trading, c.coins, c.funding, c.fees) : null;
   return {
-    did,
+    did: c && exactGain(c),
     share: c ? shareOf(c) : null,
     // what they had before a gap isn't known, so that isn't their beginning
     word: !young ? SAYS[span] : first?.gap ? `since ${dayWord(first.t)}` : 'since you began',
