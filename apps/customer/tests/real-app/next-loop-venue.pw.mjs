@@ -85,7 +85,7 @@ test('J-derivatives-25 #2 one reviewed move from Spending through the wallet to 
   await expect(panel).toContainText('It arrives in trading');
   const fact = (name) => panel.getByText(name, { exact: true }).locator('..');
   await expect(fact('Arrives')).toContainText('$600.00');
-  await expect(fact('Costs')).toContainText('Nothing');
+  await expect(fact('Fee')).toContainText('The network’s own');
   expect(await partnerBookMoves(user)).toEqual(moves);
   expect(walletInPage.sends.length).toBe(0);
   for (const box of await panel.getByRole('checkbox').all()) await box.check();

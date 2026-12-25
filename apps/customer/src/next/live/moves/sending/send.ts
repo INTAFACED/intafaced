@@ -10,7 +10,7 @@ import { coinName } from '@intafaced/contracts/coin-name';
 import type { VenueDeposit, VenueListedWithdrawal } from '@intafaced/contracts/protocol-venue-account';
 import { VENUE_ACTION_SETTLE } from '@intafaced/contracts/trade-venue-action-procedures';
 import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
-import { add, compare, dec, str, sub, sumOf, ZERO, type Scaled } from '../../../../data/decimal';
+import { add, compare, dec, str, sub, sumOf, times, ZERO, type Scaled } from '../../../../data/decimal';
 import type { confirmWithStepUp } from '../../../../features/account/plain';
 import { defaultWay, withdrawWays, WAY_CHANGED } from '../../../../features/money/move/move-flow';
 import {
@@ -157,6 +157,8 @@ export interface SendingDeps {
     readonly others: () => readonly { readonly asset: string; readonly amount: Dec }[];
     readonly verified: () => boolean | null;
     readonly places: () => readonly Place[] | null;
+    /** What a coin is worth now. Null: nobody says. */
+    readonly price: (coin: string) => Dec | null;
   };
   /** Something of ours may have changed the account: what is on the screen is read again. */
   readonly moved: () => void;
@@ -679,7 +681,7 @@ export function createSending(deps: SendingDeps) {
         ? `Move ${many(view.amount!, facts.coin)} from trading to Spending. ${many(view.arrives!, facts.coin)} can be spent${about(view.takes)}.`
         : to === null
           ? `Take ${many(view.amount!, facts.coin)} out of trading. ${many(view.arrives!, facts.coin)} arrives in your wallet${on}${about(view.takes)}.`
-          : `Send ${many(view.amount!, facts.coin)} from trading to ${to}. ${many(view.arrives!, facts.coin)} arrives there${on}${about(view.takes)}. You can’t undo it.`,
+          : `Send ${many(view.amount!, facts.coin)} from trading to ${to}. ${many(view.arrives!, facts.coin)} arrives there${on}${about(view.takes)}.`,
       steps: [
         'You confirm that it’s you, if you’re asked to',
         beside > ZERO
@@ -720,7 +722,7 @@ export function createSending(deps: SendingDeps) {
     if (heldBy(rows, entry)) return HELD;
     const list = seen.ok ? seen.data.value.map((one) => ({ at: Date.parse(one.seenAt), amount: one.amount })) : [];
     return {
-      shown: view,
+      shown: withGas(view, facts.gas.coin, fee.amount),
       entry,
       words: `Move ${many(view.amount!, coin)} from your wallet to trading. It’s there${about(view.takes) || ' once the exchange has seen it'}.`,
       steps: [
@@ -731,6 +733,11 @@ export function createSending(deps: SendingDeps) {
       twin: twinOf(entry, rows, list),
     };
   }
+  /** What the network takes, beside the figures of the way. */
+  const withGas = (view: MoneyPreview, asset: string, amount: Dec): MoneyPreview => {
+    const price = dec(glance.price(asset));
+    return { ...view, gas: { asset, amount, worth: price === null ? null : str(times(dec(amount) ?? ZERO, price)) } };
+  };
   /** What the network may take of its own coin is kept back twice over: it gets dearer between reading and sending, and some take more than they estimate. */
   const keptBack = (fee: Dec): Scaled => dec(roughUp(2n * (dec(fee) ?? ZERO)))!;
   async function reviewTo(draft: ToSomebody, owner: string, rows: readonly Entry[], to: string): Promise<Looked | Refusal> {
@@ -767,13 +774,13 @@ export function createSending(deps: SendingDeps) {
     };
     if (heldBy(rows, entry)) return HELD;
     return {
-      shown: view,
+      shown: withGas(view, facts.gas.coin, fee.amount),
       entry,
       must: [...must, ...(terms ? [{ must: 'accept' as const, id: 'terms', words: terms.text }] : [])],
       terms,
-      words: `Send ${many(view.arrives!, coin)} from your wallet to ${to} on ${network}. You can’t undo it.`,
+      words: `Send ${many(view.arrives!, coin)} from your wallet to ${to} on ${network}.`,
       steps: [
-        ...(terms ? ['Your wallet signs that you agree to the text above. That moves nothing'] : []),
+        ...(terms ? ['Your wallet signs the sentence you agree to. That moves nothing'] : []),
         `Your wallet signs and sends it on ${network}. The network takes about ${roughly(fee.amount)} ${facts.gas.coin} for that`,
         `It arrives at ${short(to)} as soon as the network confirms it`,
       ],
@@ -816,13 +823,13 @@ export function createSending(deps: SendingDeps) {
     };
     if (heldBy(rows, entry)) return HELD;
     return {
-      shown: view,
+      shown: withGas(view, facts.gas.coin, fee.amount),
       entry,
       must: terms ? [{ must: 'accept', id: 'terms', words: terms.text }] : [],
       terms,
       words: `Move ${many(view.amount!, till.coin)} from your wallet to Spending. It can be spent${about(view.takes) || ' once the network has confirmed it'}.`,
       steps: [
-        ...(terms ? ['Your wallet signs that you agree to the text above. That moves nothing'] : []),
+        ...(terms ? ['Your wallet signs the sentence you agree to. That moves nothing'] : []),
         `Your wallet signs and sends it on ${network}. The network takes about ${roughly(fee.amount)} ${facts.gas.coin} for that`,
         'The network confirms it',
         'It arrives in Spending',

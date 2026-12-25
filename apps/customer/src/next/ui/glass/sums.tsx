@@ -1,13 +1,14 @@
 /** What a sentence would do, in a few figures: the strip on the Mac and the panel on the phone say the same. */
 import { numberWords } from '../columns/locale.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
-import { add, neg, sub, isZero, toPixel } from '../../base/dec.ts';
+import { add, neg, sub, toPixel } from '../../base/dec.ts';
 import { STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Plug, Preview } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
 import { cash, many, marketsBy, plain, priced, tone, useMarket, usePlug } from '../columns/kit.tsx';
 import { arrives } from '../columns/sure.tsx';
+import { feeAhead } from '../columns/outcome.ts';
 import { baseOf, known, type Page } from '../columns/trail.ts';
 import { forced } from '../../base/if-moved.ts';
 import { dollars } from '../sheet/figures.ts';
@@ -163,7 +164,7 @@ export function MoneySum({ page }: { page: Extract<Page, { k: 'suremoney' | 'sur
       {trouble ? <p className="a-words warn">{trouble.words}</p> : null}
       <dl className="a-sum">
         <Pair name="Leaves">{sum(v.amount)}</Pair>
-        <Pair name="Costs">{!v.fee ? 'Not known' : !isZero(v.fee) ? sum(v.fee) : 'Nothing'}</Pair>
+        <Pair name="Fee">{feeAhead(v)}</Pair>
         <Pair name="Arrives" t="up">
           {sum(v.arrives)}
         </Pair>

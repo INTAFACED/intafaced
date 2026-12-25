@@ -2,7 +2,7 @@
 import { timeWords } from './locale.ts';
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { aheadAt, endsAt, sinceAt, STOP_SAYS, stopOf, targetOf, wholeAhead } from '../../base/exits.ts';
-import { add, cmp, sub, isZero } from '../../base/dec.ts';
+import { add, cmp, sub } from '../../base/dec.ts';
 import { useNow } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
 import type { MoneyDraft, MoneyPreview, MoneyReviewed, Where } from '../../plug/money.ts';
@@ -33,7 +33,7 @@ import { useLeftOpen } from './all-ends.tsx';
 import { dealAfter, trades } from './landed.ts';
 import { costs, gets, makes, afterwards } from './cents.ts';
 import { isOut } from './can.ts';
-import { sumIn } from './outcome.ts';
+import { feeAhead, sumIn } from './outcome.ts';
 import { Between, Moves, Others, Soonest, Stops } from './below.tsx';
 import { Prices } from './chart.tsx';
 import { MadeOf } from './home.tsx';
@@ -784,7 +784,7 @@ export function SureMoney({ draft }: { draft: MoneyDraft }): JSX.Element {
           <>
             <Part name="What it does" />
             <Fact name="Leaves">{sum(v.amount)}</Fact>
-            <Fact name="Fee">{!v.fee ? 'Not known' : !isZero(v.fee) ? sum(v.fee) : 'None'}</Fact>
+            <Fact name="Fee">{feeAhead(v)}</Fact>
             <Fact name="Arrives">
               <b>{sum(v.arrives)}</b>
             </Fact>

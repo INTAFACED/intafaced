@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
 import { carried } from '../../base/carried.ts';
-import type { Move } from '../../plug/money.ts';
+import type { Move, Way } from '../../plug/money.ts';
 import { listed } from './cents.ts';
-import { dueWords, feeOf, hasLeft, outcomeOf, sumIn } from './outcome.ts';
+import { dueWords, feeAhead, feeOf, hasLeft, outcomeOf, sumIn } from './outcome.ts';
 
 const MARA = { where: 'somebody', address: '0x1234567890abcdef1234567890abcdef12345678', name: 'Mara' } as const;
 const move = (x: Partial<Move> = {}): Move => ({
@@ -144,4 +144,33 @@ test('dollars stand to the last digit that moved, and never more of a coin than 
     '836.96565 BTC',
     '0.000000019 BTC',
   ]);
+});
+
+// Catches: "Fee: None" for a payment that costs its wallet nine cents on the network.
+test.each([
+  ['out of the wallet, reviewed', 'wallet', 'USDC', '0', { asset: 'ETH', amount: '0.0000519', worth: '0.0812' }, 'About $0.09'],
+  ['for next to nothing', 'wallet', 'USDC', '0', { asset: 'ETH', amount: '0.000001', worth: '0.0016' }, 'Less than $0.01'],
+  ['without a price', 'wallet', 'USDC', '0', { asset: 'ETH', amount: '0.0000519', worth: null }, 'About 0.0000519 ETH'],
+  [
+    'into Spending, which takes a dollar',
+    'wallet',
+    'USDC',
+    '1',
+    { asset: 'ETH', amount: '0.0000519', worth: '0.0812' },
+    '$1.00 and about $0.09',
+  ],
+  ['before the review', 'wallet', 'USDC', '0', undefined, 'The network’s own'],
+  [
+    'the network’s own coin, kept back twice over',
+    'wallet',
+    'ETH',
+    '0.0002',
+    { asset: 'ETH', amount: '0.0001', worth: '0.2' },
+    '0.0002 ETH at most',
+  ],
+  ['out of trading', 'trading', 'USDC', '1', undefined, '$1.00'],
+  ['out of Spending', 'spending', 'USDC', '0', undefined, 'None'],
+] as const)('the fee ahead says all that it costs: %s', (_what, from, asset, fee, gas, says) => {
+  const way = { from, asset, legs: 1 } as Way;
+  expect(feeAhead({ fee, way, ...(gas ? { gas } : {}) })).toBe(says);
 });

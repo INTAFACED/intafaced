@@ -9,7 +9,7 @@ import type { Move, Somebody, Way as Road } from '../../plug/money.ts';
 import { cash, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
 import { carried } from '../../base/carried.ts';
 import type { Page } from '../columns/trail.ts';
-import { sumIn } from '../columns/outcome.ts';
+import { paysNetwork, sumIn } from '../columns/outcome.ts';
 import { secs, type Plan } from './money-form.tsx';
 import { along, arrow, lay, marks, type End, type Lines, type Slot, type Track } from './money-lines.ts';
 import { useKept, useOnLayout } from '../columns/kept.ts';
@@ -28,7 +28,9 @@ const pageOf = (from: End, to: End): Page =>
 /** Money that arrived stays at its end for a moment, so that nobody has to wonder where it went. */
 const STAYS = 4000;
 
-const costs = (w: Road): string => (w.fee === null ? 'cost ?' : !isZero(w.fee) ? cash(w.fee) : 'free');
+/** Beside a time there is room for a sum and no more: then only the whole sentence names the network. */
+const costs = (w: Road): string =>
+  w.fee === null ? 'cost ?' : !isZero(w.fee) ? cash(w.fee) : !paysNetwork(w) ? 'free' : w.takes ? '' : 'network fee';
 /** A way that is shut for another reason than an empty place. An empty place is only quieter: its figures still count. */
 const shut = (w: Road): boolean => !!w.off && Number(w.most ?? 0) > 0;
 function sentence(w: Road): [string, string] {
@@ -46,7 +48,7 @@ function sentence(w: Road): [string, string] {
     what,
     w.fee === null
       ? `has no known cost yet${takes ? ` and takes ${takes}` : ''}`
-      : `${!isZero(w.fee) ? `costs ${cash(w.fee)}` : 'is free'}${takes ? ` and takes ${takes}` : ''}`,
+      : `${!isZero(w.fee) ? `costs ${cash(w.fee)}` : paysNetwork(w) ? 'costs only the network’s own fee' : 'is free'}${takes ? ` and takes ${takes}` : ''}`,
   ];
 }
 /** Large sums leave their empty cents away, so that they always fit beside their line. */
