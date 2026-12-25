@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import type { Payload } from '@intafaced/events';
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
 import {
@@ -23,6 +24,7 @@ import {
   type UserVenueAccount,
   type UserVenueAccountCopy,
 } from '@intafaced/venue-contracts';
+import { accountTag } from './fill-notices.js';
 import { UserVenueDoorError, type ConnectedUserVenue, type UserVenueDoor } from './user-venue-door.js';
 import { venueChecks } from './venue-trade-clear.js';
 
@@ -135,41 +137,97 @@ const booksAt = async (door: AccountCopyDoor | null | undefined) => {
   return booksOf((await venue.borrowedBooks?.()) ?? unavailable(venue));
 };
 
+export type CopyClosed = Payload<'venueCopyClosed'>;
+
+/**
+ * Says once that a copy is gone, whichever way it went: taken back, replaced by another, or changed on another device. It goes by what stands there at
+ * every look. What it saw is kept here only: after a restart the copy is looked up before a press takes it away.
+ */
+class CopiesSeen {
+  private readonly copies = new Map<string, { readonly stands: string; readonly copiedAt: Date }>();
+
+  constructor(private readonly left: ((copy: CopyClosed) => Promise<void>) | null) {}
+
+  has(account: UserVenueAccount): boolean {
+    return this.left === null || this.copies.has(accountTag(account));
+  }
+
+  async saw(userId: string, account: UserVenueAccount, { stands, copy }: UserVenueAccountCopy): Promise<void> {
+    if (!this.left) return;
+    const tag = accountTag(account);
+    const was = this.copies.get(tag);
+    if (was && was.stands !== stands) {
+      try {
+        await this.left({
+          copyKey: `venue-copy:${tag}:${was.stands}`,
+          userId,
+          venueId: account.venueId,
+          owner: account.owner.toLowerCase(),
+          subAccount: account.subAccount,
+          copiedAt: was.copiedAt.toISOString(),
+          leftAt: new Date().toISOString(),
+        });
+      } catch (err) {
+        // The account did change, so the person's press worked. The next look says it again.
+        process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.venue_copy.closed_unsent', message: String(err) })}\n`);
+        return;
+      }
+    }
+    if (copy) this.copies.set(tag, { stands, copiedAt: copy.copiedAt });
+    else this.copies.delete(tag);
+  }
+}
+
 /**
  * A public account of the real exchange as play money. The practice exchange does all of it and keeps the address: this service only hands
  * the wish on and never writes the address down. Whose account it is, the guard on every `owner` has already asked.
  */
-export function accountCopyRouter(door: AccountCopyDoor | null | undefined) {
+export function accountCopyRouter(door: AccountCopyDoor | null | undefined, left: ((copy: CopyClosed) => Promise<void>) | null = null) {
   const guards = { refusalOf, checks: venueChecks };
+  const seen = new CopiesSeen(left);
   type Ask = (venue: ConnectedUserVenue, account: UserVenueAccount) => Promise<AsOf<UserVenueAccountCopy>> | undefined;
-  const told = async (owner: string, ask: Ask) => {
+  const told = async ({ userId, owner }: { userId: string; owner: string }, ask: Ask, mayLeave = false) => {
     const venue = await connected(door);
-    return viewOf((await ask(venue, await (door ?? unavailable(venue)).account(owner))) ?? unavailable(venue));
+    const account = await (door ?? unavailable(venue)).account(owner);
+    if (mayLeave && !seen.has(account)) {
+      const before = await venue.accountCopy?.(account);
+      if (before) await seen.saw(userId, account, before.value);
+    }
+    const now = (await ask(venue, account)) ?? unavailable(venue);
+    await seen.saw(userId, account, now.value);
+    return viewOf(now);
   };
   return router({
-    get: mountRecord(ACCOUNT_COPY_GET, ({ input }) => told(input.owner, (venue, account) => venue.accountCopy?.(account)), guards),
+    get: mountRecord(
+      ACCOUNT_COPY_GET,
+      ({ input, ctx }) => told({ userId: ctx.principal.userId, owner: input.owner }, (venue, account) => venue.accountCopy?.(account)),
+      guards,
+    ),
     books: mountRecord(ACCOUNT_COPY_BOOKS, () => booksAt(door), guards),
     read: mountRecord(
       ACCOUNT_COPY_READ,
-      ({ input }) =>
-        told(input.owner, (venue, account) =>
+      ({ input, ctx }) =>
+        told({ userId: ctx.principal.userId, owner: input.owner }, (venue, account) =>
           venue.readForCopy?.(account, 'book' in input ? { book: input.book } : { address: input.address }),
         ),
       guards,
     ),
     take: mountRecord(
       ACCOUNT_COPY_TAKE,
-      ({ input: { owner, reading, over } }) => told(owner, (venue, account) => venue.copyAccount?.(account, { reading, over })),
+      ({ input: { owner, reading, over }, ctx }) =>
+        told({ userId: ctx.principal.userId, owner }, (venue, account) => venue.copyAccount?.(account, { reading, over }), true),
       guards,
     ),
     clear: mountRecord(
       ACCOUNT_COPY_CLEAR,
-      ({ input: { owner, stands, evenTraded } }) => told(owner, (venue, account) => venue.undoCopy?.(account, { stands, evenTraded })),
+      ({ input: { owner, stands, evenTraded }, ctx }) =>
+        told({ userId: ctx.principal.userId, owner }, (venue, account) => venue.undoCopy?.(account, { stands, evenTraded }), true),
       guards,
     ),
     forget: mountRecord(
       ACCOUNT_COPY_FORGET,
-      ({ input: { owner, stands } }) => told(owner, (venue, account) => venue.forgetCopied?.(account, { stands })),
+      ({ input: { owner, stands }, ctx }) =>
+        told({ userId: ctx.principal.userId, owner }, (venue, account) => venue.forgetCopied?.(account, { stands })),
       guards,
     ),
   });

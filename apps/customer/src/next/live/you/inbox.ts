@@ -2,8 +2,8 @@
  * What happened while the person was away: our notices, newest first. The service writes one for every order that filled, every deposit and every
  * change to the account, whether or not a page was open. The first page is read again and again; older ones are fetched when they are asked for.
  */
-import { compare, dec, str, sub } from '../../../data/decimal';
-import { fmtAmount, fmtPrice } from '../../../data/format';
+import { compare, dec, fractionDigits, minOf, ratio, roundScaled, str, sub, sumOf, times } from '../../../data/decimal';
+import { fmtAmount, fmtPrice, fmtUsd } from '../../../data/format';
 import {
   listNotifications,
   markAllRead,
@@ -50,33 +50,130 @@ function weight({ kind, severity }: Notification): Message['weight'] {
 /** The service's advice names pages of today's front. Here it names what stands beside the notice. */
 const advice = (words: string): string =>
   words.replace(/If (?:this|that|it) was not you, .*$/s, 'If that wasn’t you, press “Somebody got in”.');
-/** One fill in our own words, from its own figures. Null: it doesn't carry them, and then the service's words stand. */
-function fill({ params }: Notification): Pick<Message, 'title' | 'words' | 'closes'> | null {
+/** What we say in our own words. */
+type Own = Pick<Message, 'title' | 'words' | 'closes' | 'fills'>;
+type Part = NonNullable<Message['fills']>[number] & { result: string | null; fee: string | null };
+/** Every fill of the order. Null: one of them can't be read, and a sum without it would be wrong. */
+function partsOf(told: unknown): readonly [Part, ...Part[]] | null {
+  if (!Array.isArray(told)) return null;
+  const parts = told.flatMap((one: unknown): Part[] => {
+    if (typeof one !== 'object' || one === null) return [];
+    const { id, at, qty, price, result, fee, stillOpen } = one as Record<string, unknown>,
+      [size, paid] = [figure(qty), figure(price)];
+    if (typeof id !== 'string' || typeof at !== 'number' || !size || !paid) return [];
+    return [{ id, at, size, price: paid, left: figure(stillOpen), result: figure(result), fee: figure(fee) }];
+  });
+  const [first, ...more] = parts;
+  return first && parts.length === told.length ? [first, ...more] : null;
+}
+const sumUp = (all: readonly (string | null)[]): string => str(sumOf(all.map((one) => dec(one) ?? 0n)));
+interface Whole {
+  qty: string;
+  price: string;
+  result: string | null;
+  fee: string | null;
+  open: string | null;
+}
+/** The whole order out of its fills. What closed something counts for the result, and what it left is the least that was left after any of them. */
+function wholeOf(parts: readonly [Part, ...Part[]]): Whole {
+  const closing = parts.filter(({ result, fee }) => result && fee),
+    qty = sumUp(parts.map(({ size }) => size)),
+    worth = sumOf(parts.map(({ size, price }) => times(dec(size)!, dec(price)!))),
+    even = parts.every(({ price }) => compare(dec(price)!, dec(parts[0].price)!) === 0),
+    // One place finer than the prices it is made of.
+    fine = 1 + Math.max(...parts.map(({ price }) => fractionDigits(price) ?? 0));
+  return {
+    qty,
+    price: even ? parts[0].price : str(roundScaled(ratio(worth, dec(qty)!) ?? 0n, fine)),
+    result: closing.length ? sumUp(closing.map(({ result }) => result)) : null,
+    fee: closing.length ? sumUp(closing.map(({ fee }) => fee)) : null,
+    // One that went on and opened the other side left nothing of the kind.
+    open: parts.every(({ left }) => left) ? str(minOf(parts.map(({ left }) => dec(left)!))!) : null,
+  };
+}
+/**
+ * One order in our own words, from its own figures: once, however many fills it took. Whatever it says of the trade is what was so then, because it is
+ * read days later too. Null: it doesn't carry its figures, and then the service's words stand.
+ */
+function fill({ params }: Notification): Own | null {
   const market = text(params.symbol) ?? text(params.marketId),
-    qty = figure(params.qty),
-    price = figure(params.price);
+    parts = partsOf(params.fills);
+  const { qty, price, result, fee, open } = parts
+      ? wholeOf(parts)
+      : {
+          qty: figure(params.qty),
+          price: figure(params.price),
+          result: figure(params.result),
+          fee: figure(params.fee),
+          open: figure(params.stillOpen),
+        },
+    asset = text(params.asset);
   if (!market || !qty || !price) return null;
   const exit = EXIT[text(params.exit) as keyof typeof EXIT],
-    [result, fee, open, asset] = [figure(params.result), figure(params.fee), figure(params.stillOpen), text(params.asset)],
     sold = params.side === 'sell',
     what = `${sold ? 'Sold' : 'Bought'} ${fmtAmount(qty)} ${coin(market)}`,
-    at = `at ${fmtPrice(price, null)}`;
+    average = parts?.some((one) => one.price !== parts[0].price) ? ' on average' : '',
+    at = `at ${fmtPrice(price, null)}${average}`;
+  const fills = parts
+    ? { fills: parts.map(({ id, at: when, size, price: paid, left }) => ({ id, at: when, size, price: paid, left })) }
+    : {};
   const title = exit ? `${coin(market)}: ${HIT[exit].toLowerCase()}` : what,
     said = exit ? `${what} ${at}.` : `Your order filled ${at}.`;
-  if (!result || !fee || !open || !asset) return { title, words: said };
+  if (!result || !fee || !asset) return { title, words: said, ...fills };
   // What the price alone made would read as the result, so the fee goes off first. In another coin it can't, and then it stands beside it.
   const net = asset === 'USDC' ? str(sub(dec(result)!, dec(fee)!)) : null,
     made = net ?? result,
     plus = compare(dec(made)!, 0n) > 0 ? '+' : '',
-    left = compare(dec(open)!, 0n) === 0 ? 'The trade is closed.' : `${fmtAmount(open)} is still open.`;
+    sum = `${plus}${fmtAmount(made)}${net ? ' USDC after its fees' : `, before its fees of ${fmtAmount(fee)} ${asset}`}`;
+  if (!open) return { title, words: `${said} What it closed made ${sum}.`, ...fills };
+  const left = compare(dec(open)!, 0n) === 0 ? 'That closed the trade.' : `After it, ${fmtAmount(open)} ${coin(market)} was still open.`;
   return {
     title,
-    words: `${said} This fill alone made ${plus}${fmtAmount(made)}${net ? ' USDC after its fee' : `, before its fee of ${fmtAmount(fee)} ${asset}`}. ${left}`,
+    ...fills,
+    words: `${said} This alone made ${sum}. ${left}`,
     ...(net ? { closes: { side: sold ? ('sell' as const) : ('buy' as const), size: qty, net, open, said } } : {}),
   };
 }
+/** A warning in the words of when it was given: what it warned of may be over by the time somebody reads it. Null: the service's words stand. */
+function warning({ kind, params }: Notification): Own | null {
+  const of = (name: string): string | null => figure(params[name]),
+    dollars = (one: string): string =>
+      text(params.asset)?.startsWith('USDC') === false ? `${fmtAmount(one)} ${text(params.asset)}` : fmtUsd(one);
+  if (kind === 'trade.margin_use') {
+    const [use, used, value] = [of('use'), of('used'), of('value')];
+    if (!use || !used || !value) return null;
+    return {
+      title: `Margin use reached ${fmtAmount(use)}%`,
+      words: `Your trades held ${dollars(used)} of the ${dollars(value)} you had for trading then. The closer that comes to 100%, the nearer the exchange is to closing them. More money there or a smaller trade brings it down.`,
+    };
+  }
+  const market = text(params.symbol),
+    name = market && coin(market);
+  if (!name) return null;
+  if (kind === 'trade.exit_failed.stop_loss' || kind === 'trade.exit_failed.take_profit') {
+    const [price, amount, exit] = [of('price'), of('amount'), kind.endsWith('stop_loss') ? 'stop' : 'target'];
+    if (!price || !amount) return null;
+    return {
+      title: `${name}: your ${exit} didn’t work`,
+      words: `Your ${exit} at ${fmtPrice(price, null)} didn’t go through, and ${fmtAmount(amount)} ${name} was left without it. The page of ${name} says what protects it now.`,
+    };
+  }
+  const [level, reached, asked] = [of('level'), of('ratio'), of('asked')];
+  if (!level || !reached || !asked) return null;
+  if (kind === 'trade.risk.margin_call')
+    return {
+      title: `${name}: more margin was needed`,
+      words: `Its margin ratio reached ${fmtAmount(reached)}%, past your mark of ${fmtAmount(level)}%. ${dollars(asked)} more would have brought it back to that.`,
+    };
+  if (kind === 'trade.risk.liquidation')
+    return {
+      title: `${name} came close to being closed`,
+      words: `Its margin ratio reached ${fmtAmount(reached)}%, and at ${fmtAmount(level)}% the exchange closes a trade. ${dollars(asked)} more would have brought it back to that.`,
+    };
+  return null;
+}
 export function messageOf(one: Notification): Message {
-  const own = one.kind === 'trade.fill' ? fill(one) : null,
+  const own = one.kind === 'trade.fill' ? fill(one) : warning(one),
     market = text(one.params.symbol) ?? text(one.params.marketId);
   return {
     id: one.id,
@@ -85,6 +182,7 @@ export function messageOf(one: Notification): Message {
     title: own?.title ?? cap(bare(one.title)),
     words: own?.words ?? advice(cap(one.body.trim())),
     ...(own?.closes ? { closes: own.closes } : {}),
+    ...(own?.fills ? { fills: own.fills } : {}),
     market,
     weight: weight(one),
     read: one.readAt !== null,
@@ -127,7 +225,14 @@ export const arrivalsOf =
     return now.watch(look);
   };
 
-export function createInbox(deps: { api: () => ApiClient; userId: Store<string | null>; own: MakeOwn }): MarketsPart['inbox'] {
+/** Until our notice service has heard that another account stands. */
+const HEARD_MS = 1_000;
+/** `anew`: another account stands there. What was told of a copy leaves the list with it, so the list is read again and the older pages are let go. */
+export function createInbox(deps: {
+  api: () => ApiClient;
+  userId: Store<string | null>;
+  own: MakeOwn;
+}): MarketsPart['inbox'] & { anew(): void } {
   const { api, userId } = deps;
   const first = deps.own<First>('inbox', (signal) => readFirst(api(), signal), EVERY_MS, 'What happened can’t be read right now.');
   /** What was fetched beyond the first page, and what was read here before the service has said so. Both belong to one person. */
@@ -169,6 +274,11 @@ export function createInbox(deps: { api: () => ApiClient; userId: Store<string |
 
   return {
     ...now,
+    anew() {
+      put({ items: [], cursor: undefined });
+      first.again();
+      setTimeout(() => first.again(), HEARD_MS);
+    },
     async mark(which) {
       const before = extra(),
         shown = now.read();

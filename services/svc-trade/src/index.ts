@@ -757,6 +757,9 @@ export const appRouter = createTradeRouter(
         now: () => new Date(),
       })
     : null,
+  async (copy) => {
+    await bus.publish('venueCopyClosed', copy, { idempotencyKey: `${copy.copyKey}:${copy.userId}` });
+  },
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({

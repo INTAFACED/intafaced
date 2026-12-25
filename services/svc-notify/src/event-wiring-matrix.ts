@@ -198,7 +198,13 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     event: 'venueOrderFilled',
     durable: 'notify-venue-order-filled',
     subject: 'intafaced.trade.venue_order.filled',
-    effect: 'One inbox row for the person per fill of their own order on their venue account, spot or perpetual, once per fill key',
+    effect: 'One inbox row for the person per order that filled on their venue account, spot or perpetual, with all its fills so far',
+  },
+  {
+    event: 'venueCopyClosed',
+    durable: 'notify-venue-copy-closed',
+    subject: 'intafaced.trade.venue_copy.closed',
+    effect: 'Takes what was told of the copy of a public account out of the inbox of the person who left it',
   },
   {
     event: 'walletArrivalConfirmed',

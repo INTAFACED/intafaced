@@ -5,8 +5,8 @@
 import { memo, useContext, useEffect, useRef, useState, type JSX, type RefObject } from 'react';
 import { usePart } from '../../base/use-live.ts';
 import type { Message } from '../../plug/markets.ts';
-import type { Plug } from '../../plug.ts';
-import { Face, HouseIs, day, hour, useKnown, usePlug } from '../columns/kit.tsx';
+import type { Plug, Position } from '../../plug.ts';
+import { Face, HouseIs, day, hour, many, useKnown, usePlug } from '../columns/kit.tsx';
 import { noticeWords } from '../columns/made.ts';
 import { Why } from '../columns/state.tsx';
 import { baseOf, coinOf, known, type Page } from '../columns/trail.ts';
@@ -111,7 +111,9 @@ export function News({ most, open }: { most?: number; open(page: Page): void }):
       .join(' '),
   );
   // Read only where a close stands here: what its whole trade made is in the exchange's record of the order.
-  const records = useKnown(list.some((m) => m.closes) ? plug.records : undefined);
+  const closes = list.some((m) => m.closes),
+    records = useKnown(closes ? plug.records : undefined),
+    positions = useKnown(closes ? plug.positions : undefined);
   if (!inbox || !box) return <Why what="What happened" of={[inbox]} />;
   const readAll = (): void => {
     void inbox.mark('all').then((a) => {
@@ -121,6 +123,13 @@ export function News({ most, open }: { most?: number; open(page: Page): void }):
     });
   };
   let last = '';
+  // What is open now is said once, by the newest notice of that market.
+  const said = new Set<string>(),
+    standsNow = (m: Message): Position | null => {
+      if (m.about !== 'order' || !m.market || said.has(m.market)) return null;
+      said.add(m.market);
+      return positions?.find((p) => p.market === m.market) ?? null;
+    };
   return (
     <div className="y-news" ref={page}>
       {whole ? <Lens<Kind> label="What to show" of={KINDS} on={kind} set={pick} /> : null}
@@ -144,7 +153,7 @@ export function News({ most, open }: { most?: number; open(page: Page): void }):
               ) : null}
               <One
                 m={m}
-                words={noticeWords(m, records)}
+                words={noticeWords(m, records, standsNow(m))}
                 fresh={fresh.current.has(m.id)}
                 page={pageOf(plug, m)}
                 base={m.market ? baseOf(plug, m.market) : null}
@@ -212,14 +221,47 @@ const One = memo(function One({
       <time dateTime={new Date(m.at).toISOString()}>{hour(m.at)}</time>
     </>
   );
-  return page ? (
-    <button type="button" className="y-one" onClick={() => open(page)}>
-      {inside}
-    </button>
-  ) : (
-    <div className="y-one">{inside}</div>
+  return (
+    <>
+      {page ? (
+        <button type="button" className="y-one" onClick={() => open(page)}>
+          {inside}
+        </button>
+      ) : (
+        <div className="y-one">{inside}</div>
+      )}
+      {m.fills && m.fills.length > 1 ? <Fills of={m.fills} coin={base} /> : null}
+    </>
   );
 });
+/** How one order filled, behind a press: each fill, and what was left of the trade after it. */
+function Fills({ of, coin }: { of: NonNullable<Message['fills']>; coin: string | null }): JSX.Element {
+  const [on, set] = useState(false),
+    unit = coin ? ` ${coin}` : '';
+  return (
+    <div className="y-fills">
+      <button type="button" aria-expanded={on} onClick={() => set(!on)}>
+        {on ? 'Hide the' : 'Show the'} {of.length} fills
+      </button>
+      {on ? (
+        <ol>
+          {of.map((f) => (
+            <li key={f.id}>
+              <time dateTime={new Date(f.at).toISOString()}>{new Date(f.at).toTimeString().slice(0, 8)}</time>
+              <span>
+                {many(f.size, 8)}
+                {unit} at {many(f.price, 10)}
+              </span>
+              {f.left === null ? null : (
+                <small>{/[1-9]/.test(f.left) ? `${many(f.left, 8)}${unit} left after this fill` : 'Nothing left after this fill'}</small>
+              )}
+            </li>
+          ))}
+        </ol>
+      ) : null}
+    </div>
+  );
+}
 
 /** The quiet sign at the name, in every room: something is new. Urgent is said by its shape and its words too. */
 export function NewMark(): JSX.Element | null {

@@ -1,4 +1,4 @@
-import type { Payload } from '@intafaced/events';
+import { VENUE_ORDER_FILLS_MOST, type Payload } from '@intafaced/events';
 import { abs, add, compare, div, formatAmount, isNegative, isZero, max, mul, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   isTestVenue,
@@ -13,9 +13,15 @@ import { isRateLimitError } from './venue-capabilities.js';
 
 export type VenueFillNotice = Omit<Payload<'venueOrderFilled'>, 'userId'>;
 type Exit = NonNullable<VenueFillNotice['exit']>;
-type Fired = { readonly key: string; readonly exit: Exit };
+type Fired = { readonly key: string; readonly exit: Exit; readonly order: string | null };
 type Fills = [UserVenueFill, ...UserVenueFill[]];
-type Group = { readonly exit: Exit | null; readonly market: UserVenueMarket['kind']; readonly fills: Fills };
+type Group = {
+  readonly exit: Exit | null;
+  readonly market: UserVenueMarket['kind'];
+  /** The order they are all of. Null: the venue doesn't name it. */
+  readonly order: string | null;
+  readonly fills: Fills;
+};
 
 const SAME_MOMENT_MS = 5_000;
 const ORDER_LISTED_WITHIN_MS = 60_000;
@@ -65,7 +71,7 @@ async function ordersBehind(
 function firedBy(orders: readonly UserVenueOrderRecord[], fill: UserVenueFill): Fired | null {
   for (const [at, record] of orders.entries()) {
     const exit = exitOf(record);
-    if (exit && madeBy(record, fill)) return { key: String(at), exit };
+    if (exit && madeBy(record, fill)) return { key: String(at), exit, order: record.order.venueOrderId };
   }
   return null;
 }
@@ -89,6 +95,27 @@ function outcomeOf(fills: Fills): Pick<VenueFillNotice, 'result' | 'fee' | 'asse
   };
 }
 
+/** All fills of one order can have the same time. Then the position before each says which came first, and only without it their ids. */
+function asTheyWent(a: UserVenueFill, b: UserVenueFill): number {
+  const within = a.symbol.localeCompare(b.symbol) || a.side.localeCompare(b.side);
+  const grew = compare(a.positionBefore ?? ZERO, b.positionBefore ?? ZERO) * (a.side === 'buy' ? 1 : -1);
+  return a.filledAt.getTime() - b.filledAt.getTime() || within || grew || a.fillId.localeCompare(b.fillId, 'en', { numeric: true });
+}
+
+/** Each fill by itself, for whoever wants to see how the order went. */
+const partOf = (fill: UserVenueFill, market: Group['market']): NonNullable<VenueFillNotice['fills']>[number] => {
+  const { result, fee, stillOpen } = market === 'perpetual' ? outcomeOf([fill]) : {};
+  return {
+    fillId: fill.fillId,
+    filledAt: fill.filledAt.toISOString(),
+    price: formatAmount(fill.price),
+    amount: formatAmount(fill.amount),
+    ...(result === undefined ? {} : { result }),
+    ...(fee === undefined ? {} : { fee }),
+    ...(stillOpen === undefined ? {} : { stillOpen }),
+  };
+};
+
 function averagePrice(fills: Fills): Amount {
   const [first] = fills;
   if (fills.every((fill) => compare(fill.price, first.price) === 0)) return first.price;
@@ -108,9 +135,7 @@ export async function fillNotices(input: {
 }): Promise<VenueFillNotice[] | 'not_listed_yet'> {
   const { venue, account, seen, now } = input;
   const kinds = new Map(input.markets.map((m) => [m.symbol, m.kind]));
-  const fresh = input.fills
-    .filter((f) => !seen.has(`fill:${f.fillId}`) && kinds.has(f.symbol))
-    .sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime() || a.fillId.localeCompare(b.fillId));
+  const fresh = input.fills.filter((f) => !seen.has(`fill:${f.fillId}`) && kinds.has(f.symbol)).sort(asTheyWent);
   const closing = fresh.filter((f) => kinds.get(f.symbol) === 'perpetual' && reduces(f));
   const orders = await ordersBehind(closing, { venue, account, now });
   if (orders === 'not_listed_yet') return orders;
@@ -119,16 +144,25 @@ export async function fillNotices(input: {
     const market = kinds.get(fill.symbol);
     if (market === undefined) continue;
     const fired = reduces(fill) ? firedBy(orders, fill) : null;
-    const key = fired ? `fired:${fired.key}` : `fill:${fill.fillId}`;
-    const group = groups.get(key);
-    if (group) group.fills.push(fill);
-    else groups.set(key, { exit: fired?.exit ?? null, market, fills: [fill] });
+    const order = fill.venueOrderId ?? fill.venueClientOrderId ?? fired?.order ?? null;
+    const whose = order !== null ? `order:${order}` : fired ? `fired:${fired.key}` : `fill:${fill.fillId}`;
+    const before = groups.get(whose);
+    if (before && before.fills.length < VENUE_ORDER_FILLS_MOST) {
+      before.fills.push(fill);
+      continue;
+    }
+    // A full message stays as it is, and the order goes on in the next one.
+    if (before) groups.set(`${whose}:${before.fills[0].fillId}`, before);
+    groups.delete(whose);
+    groups.set(whose, { exit: fired?.exit ?? null, market, order, fills: [fill] });
   }
-  return [...groups.values()].map(({ exit, market, fills }) => {
+  return [...groups.values()].map(({ exit, market, order, fills }) => {
     const [first] = fills;
     const last = fills.at(-1) ?? first;
     return {
-      fillKey: `venue-fill:${accountTag(account)}:${first.fillId}`,
+      // The first and the last: after a stop the same order may be read again with more fills, and those are told too.
+      fillKey: `venue-fill:${accountTag(account)}:${first.fillId}${fills.length > 1 ? `~${last.fillId}` : ''}`,
+      ...(order === null ? {} : { orderKey: `venue-order:${accountTag(account)}:${order}`, fills: fills.map((f) => partOf(f, market)) }),
       venueId: account.venueId,
       owner: account.owner.toLowerCase(),
       subAccount: account.subAccount,

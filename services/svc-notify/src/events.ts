@@ -21,6 +21,7 @@ import {
   venueRiskAlerted,
   venueMarginUseWarned,
   venueOrderFilled,
+  venueCopyClosed,
   walletArrivalConfirmed,
   venueProfitLockReady,
   venueExitFailed,
@@ -809,7 +810,7 @@ export async function subscribeNotificationEvents(
 
   pendingAttachments.push(
     attach(bus, 'venueOrderFilled', venueOrderFilled.subject, 'notify-venue-order-filled', async (payload) => {
-      const { exit, result, fee, asset, stillOpen } = payload;
+      const { exit, result, fee, asset, stillOpen, orderKey, fills } = payload;
       const what = exit ? (`venue_exit.${exit.as}` as const) : 'venue_fill';
       const outcome =
         result !== undefined && fee !== undefined && asset !== undefined && stillOpen !== undefined
@@ -831,6 +832,18 @@ export async function subscribeNotificationEvents(
             ...(exit ? { exit: exit.as } : {}),
             ...(exit?.trigger ? { trigger: exit.trigger } : {}),
             ...outcome,
+            ...(orderKey && fills
+              ? {
+                  order: orderKey,
+                  ...(asset ? { asset } : {}),
+                  fills: fills.map(({ fillId, filledAt, amount, ...one }) => ({
+                    id: fillId,
+                    at: Date.parse(filledAt),
+                    qty: amount,
+                    ...one,
+                  })),
+                }
+              : {}),
           },
           href: payload.market === 'perpetual' ? '/trade/positions' : '/wallet/venue',
           severity: 'info',
@@ -838,6 +851,24 @@ export async function subscribeNotificationEvents(
           sourceIdempotencyKey: payload.fillKey,
         }),
       );
+    }),
+  );
+
+  pendingAttachments.push(
+    attach(bus, 'venueCopyClosed', venueCopyClosed.subject, 'notify-venue-copy-closed', async (payload) => {
+      await notify.hideGone({
+        userId: payload.userId,
+        owner: payload.owner,
+        since: new Date(payload.copiedAt),
+        sourceSubjects: [
+          venueOrderFilled,
+          venueMarginUseWarned,
+          venueRiskAlerted,
+          venueExitFailed,
+          venueProfitLockReady,
+          venueBalanceChanged,
+        ].map((event) => event.subject),
+      });
     }),
   );
 
