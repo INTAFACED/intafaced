@@ -1,6 +1,7 @@
 /** What a position's whole trade has made or lost so far, and what it makes when it leaves at a price. */
 import { breakevenAt, fillChainFrom, netIfClosedAt } from '@intafaced/venue-contracts';
 import { priceStepOf, type VenueFill, type VenueFundingPayment, type VenuePosition, type VenueUp } from '../../../features/trade/plain';
+import { dollarFee } from '../trades-of';
 import { add, compare, dec, str, sub, ZERO } from './amounts';
 import type { Facts } from './facts';
 
@@ -29,6 +30,7 @@ interface Deal {
   readonly amount: Amount;
   readonly venueFee: Amount;
   readonly builderFee: Amount;
+  readonly pricedFee: boolean;
   readonly filledAt: Date;
   readonly positionBefore: Amount;
   readonly made: Amount | null;
@@ -49,7 +51,16 @@ export const up = (value: Amount, by: Amount): Amount => (value > ZERO ? (value 
 function dealOf(one: VenueFill): Deal | null {
   const [amount, venueFee, builderFee, positionBefore] = [one.amount, one.venueFee, one.builderFee, one.positionBefore].map(dec);
   if (amount == null || venueFee == null || builderFee == null || positionBefore == null) return null;
-  return { side: one.side, amount, venueFee, builderFee, filledAt: new Date(one.filledAt), positionBefore, made: dec(one.realisedPnl) };
+  return {
+    side: one.side,
+    amount,
+    venueFee,
+    builderFee,
+    pricedFee: dollarFee(one, add(venueFee, builderFee)),
+    filledAt: new Date(one.filledAt),
+    positionBefore,
+    made: dec(one.realisedPnl),
+  };
 }
 
 /** The fills of one moment in the order the exchange took them, which what was held before each of them proves. */
@@ -99,10 +110,14 @@ export function soFar(position: VenuePosition, fills: readonly VenueFill[], paym
         const fee = add(one.venueFee, one.builderFee);
         held = after;
         if (before === ZERO || (after !== ZERO && before > ZERO !== after > ZERO)) {
+          if (!one.pricedFee) {
+            open = null;
+            continue;
+          }
           // One fill can end a trade and begin the next: its fee is shared by size.
           const share = up(fee * bare(after), one.amount);
           open = { from: time, realised: ZERO, fees: share, funding: ZERO, carried: share, parted: false };
-        } else if (after === ZERO) open = null;
+        } else if (after === ZERO || !one.pricedFee) open = null;
         else if (open && bare(after) > bare(before)) {
           open.fees += fee;
           open.carried += fee;

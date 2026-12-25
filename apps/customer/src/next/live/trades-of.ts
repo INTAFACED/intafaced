@@ -1,14 +1,20 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { fillChainFrom } from '@intafaced/venue-contracts';
 import { add, compare, dec, ratio, str, sub, times, ZERO, type Scaled } from '../../data/decimal';
 import type { VenueFill, VenueFundingPayment } from '../../features/trade/venue-api';
 import type { Trade } from '../plug';
+import { isDollar } from './money/past';
 
 const size = (value: Scaled) => (value < ZERO ? -value : value);
 
 // One fill can end a trade and begin the next. Round the new share towards zero and leave the remainder with the close.
 export const feeForNext = (fee: Scaled, over: Scaled, amount: Scaled): Scaled => (over > ZERO ? (fee * over) / amount : ZERO);
 
-/** A trade that ended and that `tradesOf` can't tell, because a part of it isn't in the fills we read. A sum over that time leaves it out. */
+/** Whether a fill's fee can be counted in dollars. Absent `feeAsset` in test stubs counts as dollars; an explicit non-dollar asset with a non-zero fee does not. */
+export const dollarFee = (fill: Pick<VenueFill, 'feeAsset'>, fee: Scaled): boolean =>
+  fee === ZERO || fill.feeAsset === undefined || isDollar(coinName(fill.feeAsset.trim().toUpperCase()));
+
+/** A trade that ended and that `tradesOf` can't tell, because a part of it isn't in the fills we read or paid a fee not in dollars. A sum over that time leaves it out. */
 export interface Untold {
   market: string;
   at: number;
@@ -58,6 +64,7 @@ interface Deal {
 interface Open {
   readonly side: 'long' | 'short';
   readonly steps: Step[];
+  peak: Scaled;
   closed: Scaled;
   fees: Scaled;
 }
@@ -153,7 +160,7 @@ function endedOf(market: string, open: Open, last: VenueFill, fundingIn: (from: 
       id: `${market}:${first.fill.fillId}`,
       market,
       side: open.side,
-      size: str(part.amount),
+      size: str(open.peak),
       entry: str(part.price),
       exit: str(whole.price),
       openedAt: first.at,
@@ -209,6 +216,7 @@ export function walked(
         const before = one.positionBefore;
         const over = ends(one) ? size(one.after) : ZERO;
         const fee = add(one.venueFee, one.builderFee);
+        const priced = dollarFee(one.fill, fee);
         const next = feeForNext(fee, over, one.amount);
         const realised = dec(one.fill.realisedPnl);
         const step = (amount: Scaled, was: Scaled, adds: boolean, cost: Scaled): Step => ({
@@ -224,16 +232,20 @@ export function walked(
         const begin = (amount: Scaled, fees: Scaled): Open => ({
           side: one.after > ZERO ? 'long' : 'short',
           steps: [step(amount, ZERO, true, fees)],
+          peak: amount,
           closed: realised ?? ZERO,
           fees,
         });
         held = one.after;
         if (before === ZERO) {
-          open = one.after === ZERO ? null : begin(one.amount, fee);
+          open = one.after === ZERO || !priced ? null : begin(one.amount, fee);
           continue;
         }
+        if (!priced) open = null;
         if (open) {
-          open.steps.push(step(sub(one.amount, over), size(before), size(one.after) > size(before) && over === ZERO, sub(fee, next)));
+          const adds = size(one.after) > size(before) && over === ZERO;
+          open.steps.push(step(sub(one.amount, over), size(before), adds, sub(fee, next)));
+          if (adds && size(one.after) > open.peak) open.peak = size(one.after);
           open.closed = add(open.closed, realised ?? ZERO);
           open.fees = add(open.fees, sub(fee, next));
         }
@@ -241,7 +253,7 @@ export function walked(
         const now = open && endedOf(market, open, one.fill, fundingIn);
         if (now) ended.push(now);
         else missed(at);
-        open = over > ZERO ? { ...begin(over, next), closed: ZERO } : null;
+        open = over > ZERO && priced ? { ...begin(over, next), closed: ZERO } : null;
       }
     }
     if (open) {

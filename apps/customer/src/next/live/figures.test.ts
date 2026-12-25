@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { add, dec, str } from '../../data/decimal';
 import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
 import { hurtFixture, stopOrder, waitingOrder } from '../../features/trade/risk/__fixtures__/hurt-fixture';
+import { tradeEventOf } from './account';
 import { whatIf } from './act';
 import { coinPrice, dayMove, exitTold, slippageBps, standsAt } from './figures';
 import type { SoFar } from './orders/so-far';
 import { cents } from './orders/words';
-import { tradesOf } from './trades-of';
+import { tradesOf, untoldOf } from './trades-of';
 
 describe('what a size costs in the book', () => {
   const book = {
@@ -198,6 +199,105 @@ describe('what a finished trade earned', () => {
       ['long', '1', '2.2'],
     ]);
     expect(tradesOf([fills[0], fill('12:30', 'sell', '2', '10'), fill('12:40', 'sell', '1', '10')] as never, [])).toEqual([]);
+  });
+  // Catches: Trade.size summing every add instead of reporting the largest open size held during the trade.
+  it('sets size to the peak open position rather than cumulative adds', () => {
+    const step = (at: string, side: 'buy' | 'sell', amount: string, price: string, positionBefore: string, realisedPnl: string) => ({
+      ...fill(at, side, positionBefore, realisedPnl),
+      amount,
+      price,
+    });
+    // Long: buy 2 @ 100, sell 1 @ 110, buy 1 @ 103, sell 2 @ 116 -> peak is 2 (not 3), entry avg 101, exit avg 114.
+    const [long] = tradesOf(
+      [
+        step('10:00', 'buy', '2', '100', '0', '0'),
+        step('10:10', 'sell', '1', '110', '2', '10'),
+        step('10:20', 'buy', '1', '103', '1', '0'),
+        step('10:30', 'sell', '2', '116', '2', '30'),
+      ] as never,
+      [],
+    );
+    expect(long).toMatchObject({ side: 'long', size: '2', entry: '101', exit: '114' });
+    // Scales past initial size after a partial close: buy 1, sell 0.5, buy 2 (peak 2.5), sell 2.5.
+    const [grown] = tradesOf(
+      [
+        step('11:00', 'buy', '1', '100', '0', '0'),
+        step('11:10', 'sell', '0.5', '110', '1', '5'),
+        step('11:20', 'buy', '2', '100', '0.5', '0'),
+        step('11:30', 'sell', '2.5', '110', '2.5', '25'),
+      ] as never,
+      [],
+    );
+    expect(grown?.size).toBe('2.5');
+    // Short: sell 2, buy 1, sell 1, buy 2 -> peak is 2 (not 3).
+    const [short] = tradesOf(
+      [
+        step('12:00', 'sell', '2', '100', '0', '0'),
+        step('12:10', 'buy', '1', '90', '-2', '10'),
+        step('12:20', 'sell', '1', '97', '-1', '0'),
+        step('12:30', 'buy', '2', '84', '-2', '30'),
+      ] as never,
+      [],
+    );
+    expect(short).toMatchObject({ side: 'short', size: '2', entry: '99', exit: '86' });
+  });
+  // Catches: non-dollar fees (such as HYPE) subtracted directly from USDC trade results instead of marking the trade untold.
+  it('treats a trade with a non-zero non-dollar fee as untold, while keeping dollar-denominated and zero fees', () => {
+    const closeAt = Date.parse('2026-12-22T12:30:00.000Z');
+    const hypeOpen = [
+      { ...fill('10:30', 'buy', '0', '0'), venueFee: '0.5', builderFee: '0', feeAsset: 'HYPE' },
+      { ...fill('12:30', 'sell', '1', '10'), feeAsset: 'USDC' },
+    ];
+    expect(tradesOf(hypeOpen as never, [])).toEqual([]);
+    expect(untoldOf(hypeOpen as never)).toEqual([{ market: 'BTC-PERP', at: closeAt }]);
+
+    const hypeCloseRebate = [
+      { ...fill('10:30', 'buy', '0', '0'), feeAsset: 'USDC' },
+      { ...fill('12:30', 'sell', '1', '10'), venueFee: '-0.2', builderFee: '0', feeAsset: 'HYPE' },
+    ];
+    expect(tradesOf(hypeCloseRebate as never, [])).toEqual([]);
+    expect(untoldOf(hypeCloseRebate as never)).toEqual([{ market: 'BTC-PERP', at: closeAt }]);
+
+    // A flip carrying a HYPE fee taints both the closing trade and the newly opened trade.
+    const hypeFlip = [
+      { ...fill('10:30', 'buy', '0', '0'), feeAsset: 'USDC' },
+      { ...fill('11:00', 'sell', '1', '10'), amount: '3', venueFee: '0.5', builderFee: '0', feeAsset: 'HYPE' },
+      { ...fill('12:30', 'buy', '-2', '4'), amount: '2', feeAsset: 'USDC' },
+    ];
+    expect(tradesOf(hypeFlip as never, [])).toEqual([]);
+    expect(untoldOf(hypeFlip as never)).toEqual([
+      { market: 'BTC-PERP', at: Date.parse('2026-12-22T11:00:00.000Z') },
+      { market: 'BTC-PERP', at: closeAt },
+    ]);
+
+    // USDC-PERP normalizes to USDC; a zero fee in HYPE adds $0 and still tells the trade.
+    const allowed = [
+      { ...fill('10:30', 'buy', '0', '0'), venueFee: '0.5', builderFee: '0.1', feeAsset: 'USDC-PERP' },
+      { ...fill('12:30', 'sell', '1', '10'), venueFee: '0', builderFee: '0', feeAsset: 'HYPE' },
+    ];
+    expect(tradesOf(allowed as never, []).map((one) => one.result)).toEqual(['9.4']);
+    expect(untoldOf(allowed as never)).toEqual([]);
+  });
+  // Catches: perp trade events subtracting a non-dollar fee (such as HYPE) directly from USDC realised PnL into event.effect.
+  it('omits event.effect on perp orders with a non-zero non-dollar fee', () => {
+    const hype = tradeEventOf([{ ...fill('12:30', 'sell', '1', '10'), venueFee: '0.5', builderFee: '0', feeAsset: 'HYPE' }] as never);
+    expect(hype.amount).toBe('10');
+    expect(hype).not.toHaveProperty('effect');
+
+    const mixed = tradeEventOf([
+      { ...fill('12:30', 'sell', '2', '5'), venueFee: '0.1', builderFee: '0', feeAsset: 'USDC' },
+      { ...fill('12:31', 'sell', '1', '5'), venueFee: '0.2', builderFee: '0', feeAsset: 'HYPE' },
+    ] as never);
+    expect(mixed.amount).toBe('10');
+    expect(mixed).not.toHaveProperty('effect');
+
+    const usdcPerp = tradeEventOf([
+      { ...fill('12:30', 'sell', '1', '10'), venueFee: '0.5', builderFee: '0.1', feeAsset: 'USDC-PERP' },
+    ] as never);
+    expect(usdcPerp.effect).toBe('9.4');
+
+    const zeroHype = tradeEventOf([{ ...fill('12:30', 'sell', '1', '10'), venueFee: '0', builderFee: '0', feeAsset: 'HYPE' }] as never);
+    expect(zeroHype.effect).toBe('10');
   });
   it('keeps the minus of a loss under one dollar', () => {
     expect([cents('-0.5'), cents('-0.001'), cents('0.009'), cents('-1234.561')]).toEqual(['-0.50', '-0.01', '0.00', '-1,234.57']);
