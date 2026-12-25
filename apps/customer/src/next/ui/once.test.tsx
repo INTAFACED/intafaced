@@ -600,11 +600,22 @@ test.each(['[data-main]', '.f-when input'])('Enter in %s reviews only after comp
       field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...options }));
     });
   await enter({ isComposing: true });
+  await enter({ isComposing: false, keyCode: 229 });
   await enter({ repeat: true });
   await pass(200);
   expect(checked).toEqual([]);
   await enter({});
   await pass(200);
   expect(checked).toEqual([{ do: 'close', market: 'ETH-PERP', kind: 'limit', price: '55', share: '0.5' }]);
+  const back = (init: KeyboardEventInit) =>
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, ...init })));
+  const form = () => field.closest<HTMLElement>('.form')!;
+  expect(form().hidden).toBe(true);
+  for (const init of [{ isComposing: true }, { keyCode: 229 }, { repeat: true }]) {
+    back(init);
+    expect(form().hidden).toBe(true);
+  }
+  back({});
+  expect(form().hidden).toBe(false);
   expect(sent).toEqual([]);
 });

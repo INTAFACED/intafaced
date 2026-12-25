@@ -9,10 +9,11 @@ import {
   type MouseEvent,
   type RefCallback,
 } from 'react';
+import { composing } from '../../base/keys.ts';
 
 /** Composing a character owns Enter. A held key is still the first press. */
 export function pressedEnter(e: KeyboardEvent): boolean {
-  if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.defaultPrevented) return false;
+  if (e.key !== 'Enter' || composing(e.nativeEvent) || e.defaultPrevented) return false;
   e.preventDefault();
   return !e.repeat;
 }

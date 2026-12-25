@@ -33,3 +33,6 @@ export function keyboard(apple: boolean) {
   };
 }
 export const { keys, ENTER, cap, MOD_WORDS, saved, listed } = keyboard(isApple());
+
+/** Some keyboards finish the composition before delivering the key that chose the character. */
+export const composing = (e: KeyboardEvent): boolean => e.isComposing || e.keyCode === 229;
