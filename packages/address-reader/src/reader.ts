@@ -170,7 +170,7 @@ export class AddressReader {
       try {
         await (signal ? allowance.room(weight, turn, signal) : allowance.room(weight, turn));
       } catch (error) {
-        if (signal?.aborted || (error instanceof Error && 'code' in error && (error as { code?: unknown }).code === 'aborted')) {
+        if (signal?.aborted || (error instanceof Error && Reflect.get(error, 'code') === 'aborted')) {
           throw new AddressReaderError('aborted', `${question.of} was cancelled`);
         }
         throw error;
