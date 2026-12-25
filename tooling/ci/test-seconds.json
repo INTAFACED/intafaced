@@ -4,7 +4,6 @@
     "@intafaced/account-reader": 1,
     "@intafaced/address-reader": 1,
     "@intafaced/admin": 10,
-    "@intafaced/assistant-mcp": 1,
     "@intafaced/auth": 1,
     "@intafaced/config": 1,
     "@intafaced/contracts": 6,
