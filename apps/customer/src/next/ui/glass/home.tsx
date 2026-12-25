@@ -410,7 +410,7 @@ function Share({ id, now }: { id: string; now: number }): JSX.Element {
   const at = useAt((t) => {
     const v = t.of(id),
       m = t.made();
-    return v === null ? '–' : `${((v / m.sum) * 100).toFixed(1)}%`;
+    return !m || v === null ? '–' : `${((v / m.sum) * 100).toFixed(1)}%`;
   });
   return <>{at ?? `${now.toFixed(1)}%`}</>;
 }

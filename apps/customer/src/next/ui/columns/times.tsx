@@ -5,7 +5,7 @@
 import { exactGain } from '../../base/made.ts';
 import { cmp, sub, toPixel, add, div, mul, isZero } from '../../base/dec.ts';
 import { useContext, useLayoutEffect, useRef, useSyncExternalStore, type JSX, type ReactNode } from 'react';
-import type { Change, Holding, MarketId, Plug } from '../../plug.ts';
+import type { Change, Dec, Holding, MarketId, Plug } from '../../plug.ts';
 import { Engine, type HeadParts, type Shape } from '../sheet/engine.ts';
 import { dollars, pct, tone as toneOf } from '../sheet/figures.ts';
 import { Line, momentAt, moveWord, placeOf, rangeOf, spanOf, stamp, type Moment } from '../sheet/moment.ts';
@@ -53,6 +53,10 @@ export function coinsThere(
 }
 const total = (all: readonly { value: number | null }[]): number | null =>
   all.reduce<number | null>((n, x) => (n === null || x.value === null ? null : n + x.value), 0);
+
+/** A chart sample already has pixel precision. Scale it before dividing so a small place cannot round out of a large balance. */
+export const sampleShare = (sample: number, piece: Dec, whole: Dec): number | null =>
+  isZero(whole) ? (sample === 0 ? 0 : null) : (sample * toPixel(piece)) / toPixel(whole);
 
 export class Times {
   readonly line = new Line();
@@ -361,9 +365,9 @@ export class Times {
         const own = this.engine.now.coins.get(h.asset),
           v = this.coin(h.asset);
         if (v === null || own?.value == null || h.value === null) return null;
-        if (isZero(own.value)) {
-          if (v !== 0) return null;
-        } else sum += v * toPixel(div(h.value, own.value, 'half-up'));
+        const part = sampleShare(v, h.value, own.value);
+        if (part === null) return null;
+        sum += part;
       }
       return sum;
     });
@@ -383,13 +387,14 @@ export class Times {
       : this.coin(asset);
   }
   /** What everything is made of, at this moment: the sum and the largest. */
-  made(): { sum: number; most: number } {
+  made(): { sum: number; most: number } | null {
     let sum = 0,
       most = 0;
     // A buy that waits may bring a coin that isn't held yet.
     const bought = this.at.is === 'if' ? (this.ahead?.own ?? []).map((x) => x.asset) : [];
     for (const s of new Set(['USDC', ...this.engine.now.coins.keys(), ...bought])) {
-      const v = this.of(s) ?? 0;
+      const v = this.of(s);
+      if (v === null) return null;
       sum += v;
       most = Math.max(most, v);
     }
