@@ -255,7 +255,11 @@ describe('what was earned', () => {
     // the exchange has booked nothing of one that it never answered, and one that failed cost nothing
     const lost = sent({ status: 'pending', unanswered: true, ...unknown });
     expect([lost[0]!.effect, uncounted(lost)]).toEqual([null, null]);
-    expect(sent({ status: 'failed', ...unknown })).toMatchObject([{ fee: '0', effect: '0' }]);
+    // Catches: "USDC withdrawn −$20.00" about money that never left.
+    const stayed = sent({ status: 'failed', ...unknown });
+    expect(stayed).toMatchObject([
+      { fee: '0', effect: '0', amount: null, words: expect.stringMatching(/^[\d.]+ USDC didn’t leave trading$/) },
+    ]);
     expect(sent({ status: 'done' })).toMatchObject([{ fee: '1' }]);
     expect(uncounted(sent({ status: 'done' }))).toBeNull();
   });

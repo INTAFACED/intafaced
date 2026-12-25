@@ -177,6 +177,7 @@ export function pageAt(at: Visit | undefined): Page | null {
   const later = at?.room === 'home' ? laterOf(at.part) : null;
   if (later) return laterPage(later);
   if (at?.room === 'account') return { k: 'account', ...(at.part && ACTS[at.part] ? { act: ACTS[at.part]! } : {}) };
+  if (at?.room === 'help') return { k: 'account', act: ACTS['support']! };
   if (at?.room === 'coin' && at.part) return { k: 'coin', id: at.part };
   if (at?.room === 'deal' && at.market) return { k: 'deal', market: at.market, id: at.part ?? null };
   if (at?.room !== 'money') return null;

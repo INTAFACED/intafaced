@@ -138,7 +138,7 @@ export function Dock({
         if (v.room === 'deal') to(pageAt(v) ?? { k: 'activity' });
         else if (v.market) to(coinOf(plug, v.market));
         else if (looking && v.room !== 'money' && v.room !== 'activity' && v.room !== 'markets') return;
-        else if (v.room === 'account') to(pageAt(v) ?? { k: 'account' });
+        else if (v.room === 'account' || v.room === 'help') to(pageAt(v) ?? { k: 'account' });
         else if (v.room === 'money') to({ k: 'worth' });
         else if (v.room === 'activity' || v.room === 'markets') to({ k: v.room });
         else if (v.room === 'desk')

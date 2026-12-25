@@ -417,8 +417,19 @@ export function movedOf(all: Lists): Moved[] {
       what: own ? 'transfer' : 'withdrawal',
       state,
       // named after where it went, as every other move between the person's own places is
-      words: `${one.asset} ${own && state === 'done' ? `moved to ${place}` : 'withdrawn'}`,
-      more: own ? (state === 'done' ? 'From trading' : `From trading to ${place}`) : one.to ? `To ${short(one.to)}` : null,
+      words:
+        state === 'failed'
+          ? `${str(one.gross)} ${one.asset} didn’t leave trading`
+          : `${one.asset} ${own && state === 'done' ? `moved to ${place}` : 'withdrawn'}`,
+      more: own
+        ? state === 'done'
+          ? 'From trading'
+          : state === 'failed'
+            ? `To ${place}`
+            : `From trading to ${place}`
+        : one.to
+          ? `To ${short(one.to)}`
+          : null,
       asset: one.asset,
       amount: str(own ? lands : -one.cost),
       where: 'trading',
@@ -517,7 +528,9 @@ export function movedOf(all: Lists): Moved[] {
         to,
         what: swap || door ? 'transfer' : one.way === 'in' ? 'deposit' : 'withdrawal',
         state: one.failed ? 'failed' : flies ? 'on its way' : 'done',
-        words: `${asset} ${flies ? 'on its way' : door ? 'moved to Spending' : swap ? (one.way === 'in' ? 'got' : 'given') : one.way === 'in' ? 'received' : 'sent'}`,
+        words: one.failed
+          ? `${one.amount} ${asset} didn’t leave your wallet`
+          : `${asset} ${flies ? 'on its way' : door ? 'moved to Spending' : swap ? (one.way === 'in' ? 'got' : 'given') : one.way === 'in' ? 'received' : 'sent'}`,
         more: !one.sure
           ? 'It has no price, so it isn’t in your total'
           : swap

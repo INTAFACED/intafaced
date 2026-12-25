@@ -1,0 +1,78 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createOnce, type Lying, type Way } from './once';
+
+afterEach(() => void vi.useRealTimers());
+
+/** What the exchange and the network really say, second by second, of 100 dollars between trading (10,000) and the wallet (0). */
+interface Truth {
+  readonly trading: (t: number) => number;
+  readonly wallet: (t: number) => number;
+  readonly list: (t: number) => Way['there'] | 'flies' | null;
+}
+const at = (t: number, ...of: [number, number][]) => of.filter(([from]) => t >= from).at(-1)![1];
+const OUT: Truth = {
+  trading: (t) => at(t, [-99, 10_000], [0, 9_900]),
+  wallet: (t) => at(t, [-99, 0], [10, 99]),
+  // the exchange looks at the network, and says so a little later
+  list: (t) => (t < 0 ? null : t < 12 ? 'flies' : true),
+};
+const BACK: Truth = {
+  trading: (t) => at(t, [-99, 10_000], [0, 9_900], [12, 10_000]),
+  wallet: () => 0,
+  list: (t) => (t >= 0 && t < 12 ? 'flies' : null),
+};
+const IN: Truth = {
+  trading: (t) => at(t, [-99, 9_900], [8, 10_000]),
+  wallet: (t) => at(t, [-99, 100], [0, 0]),
+  list: (t) => (t < 1 ? null : t < 8 ? 'flies' : true),
+};
+
+/** The page reads each of them in its own time. Every sum it shows, with the second. */
+function shown({ trading, wallet, list }: Truth, way: Omit<Way, 'there'>, phase: { trading: number; wallet: number; list: number }) {
+  const once = createOnce();
+  const read = <T>(of: (t: number) => T, every: number, from: number, t: number): T => of(from + Math.floor((t - from) / every) * every);
+  const sums: { t: number; sum: number }[] = [];
+  for (let t = -20; t <= 45; t += 0.5) {
+    vi.setSystemTime(1_800_000_000_000 + t * 1000);
+    // after a move signed here everything is read again at once
+    const now = <T>(of: (t: number) => T, every: number, from: number): T =>
+      t >= 1 && from + Math.floor((t - from) / every) * every < 1 ? of(1) : read(of, every, from, t);
+    const [inTrading, inWallet] = [now(trading, 2, phase.trading), now(wallet, 10, phase.wallet)];
+    const said = now(list, 15, phase.list);
+    const lies = (id: 'trading' | 'wallet', n: number): Lying => ({ id, where: id, coins: [{ asset: 'USDC', amount: String(n) }] });
+    const ways = said === null ? [] : [{ ...way, ...(said === true ? { there: true as const } : {}) }];
+    const between = once('ann', [lies('trading', inTrading), lies('wallet', inWallet)], { value: ways, at: Date.now() });
+    const flies = 'value' in between ? between.value.reduce((sum, one) => sum + Number(one.amount), 0) : 0;
+    sums.push({ t, sum: inTrading + inWallet + flies });
+  }
+  return sums;
+}
+
+describe('money on its way is counted once', () => {
+  const out: Omit<Way, 'there'> = { id: '1', from: 'trading', to: 'wallet', asset: 'USDC', amount: '99', takes: '100' };
+  const into: Omit<Way, 'there'> = { id: '2', from: 'wallet', to: 'trading', asset: 'USDC', amount: '100', takes: '100' };
+
+  // Catches: $9,996.59 shown as $10,095.59 while $99 lay in the wallet and its list still said that it is on its way.
+  it.each([
+    ['one that arrives', OUT, out, 9_999],
+    ['one that comes back', BACK, out, 10_000],
+    ['one into trading', IN, into, 10_000],
+  ] as const)('%s, however the reads fall', (_, truth, way, end) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    for (let trading = -20; trading > -22; trading -= 0.5)
+      for (let wallet = -20; wallet > -30; wallet--)
+        for (let list = -20; list > -35; list--) {
+          const sums = shown(truth, way, { trading, wallet, list });
+          const phase = JSON.stringify({ trading, wallet, list });
+          expect(Math.max(...sums.map((one) => one.sum)), phase).toBeLessThanOrEqual(10_000);
+          expect(sums.at(-1)!.sum, phase).toBe(end);
+        }
+  });
+
+  it('counts what was on its way before the page was opened, and forgets it with the person', () => {
+    const lies: Lying[] = [{ id: 'trading', where: 'trading', coins: [{ asset: 'USDC', amount: '9900' }] }];
+    const once = createOnce();
+    expect(once('ann', lies, { value: [out], at: 1 })).toMatchObject({ value: [{ id: '1', amount: '99' }] });
+    expect(once('ben', lies, { value: [{ ...out, there: true }], at: 1 })).toMatchObject({ value: [] });
+  });
+});
