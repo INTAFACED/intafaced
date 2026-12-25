@@ -1,0 +1,424 @@
+{
+  "version": 1,
+  "strangerId": 31,
+  "slug": "fresh-signup-german",
+  "wave": 3,
+  "difficulty": "adversarial",
+  "buildSha": "0251f2305019d1bb64e53b7204cf4d1dfcac0a5e",
+  "entryMode": "signup",
+  "profile": {
+    "name": "win-1080p-125-de",
+    "width": 1536,
+    "height": 730,
+    "deviceScaleFactor": 1.25,
+    "locale": "de-DE",
+    "keyboard": "de-DE"
+  },
+  "goal": "Sign in, open a small Bitcoin long trade with a stop-loss, close the trade completely, and withdraw $12 to your wallet.",
+  "steps": [
+    {
+      "step": 1,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Sign in",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1484,
+        "y": 32
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 2,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Create an account",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 897,
+        "y": 412
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 3,
+      "stage": "signIn",
+      "action": "type_credential",
+      "which": "email",
+      "intoText": "Email",
+      "clear": false,
+      "screenChanged": false,
+      "alertsAfter": []
+    },
+    {
+      "step": 4,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Send me a code",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 768,
+        "y": 314
+      },
+      "screenChanged": false,
+      "alertsAfter": []
+    },
+    {
+      "step": 5,
+      "stage": "signIn",
+      "action": "type_credential",
+      "which": "mail_code",
+      "intoText": null,
+      "clear": false,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 6,
+      "stage": "signIn",
+      "action": "type_credential",
+      "which": "full_name",
+      "intoText": "Full name, as on your papers",
+      "clear": false,
+      "screenChanged": false,
+      "alertsAfter": []
+    },
+    {
+      "step": 7,
+      "stage": "signIn",
+      "action": "type_credential",
+      "which": "dob",
+      "intoText": "Born: day month year",
+      "clear": false,
+      "screenChanged": false,
+      "alertsAfter": []
+    },
+    {
+      "step": 8,
+      "stage": "signIn",
+      "action": "select_text",
+      "label": "Nationality",
+      "option": "Germany",
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 9,
+      "stage": "signIn",
+      "action": "select_text",
+      "label": "Country you live in",
+      "option": "Germany",
+      "screenChanged": false,
+      "alertsAfter": []
+    },
+    {
+      "step": 10,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "No",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 864,
+        "y": 424
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 11,
+      "stage": "signIn",
+      "action": "type_credential",
+      "which": "password",
+      "intoText": "Choose a password",
+      "clear": false,
+      "screenChanged": false,
+      "alertsAfter": []
+    },
+    {
+      "step": 12,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Open my account",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 768,
+        "y": 546
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 13,
+      "stage": "signIn",
+      "action": "wait",
+      "seconds": 3,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 14,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "BTC",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 889,
+        "y": 99
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 15,
+      "stage": "signIn",
+      "action": "click_xy",
+      "x": 405,
+      "y": 453,
+      "doubleClick": false,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 16,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Bitcoin",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 655,
+        "y": 676
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 17,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Long",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1215,
+        "y": 103
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 18,
+      "stage": "signIn",
+      "action": "type",
+      "intoText": "Worth",
+      "clear": true,
+      "text": "18,00",
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 19,
+      "stage": "signIn",
+      "action": "press",
+      "keyName": "Enter",
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 20,
+      "stage": "signIn",
+      "action": "press",
+      "keyName": "Enter",
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 21,
+      "stage": "signIn",
+      "action": "wait",
+      "seconds": 3,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 22,
+      "stage": "signIn",
+      "action": "hold_text",
+      "text": "Hold to long BTC",
+      "durationMs": 1600,
+      "fallbackXY": {
+        "x": 1252,
+        "y": 473
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 23,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Look at Bitcoin",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1252,
+        "y": 486
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 24,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Close",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1426,
+        "y": 100
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 25,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Long 5×, $17",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 347,
+        "y": 441
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 26,
+      "stage": "signIn",
+      "action": "click_xy",
+      "x": 1344,
+      "y": 175,
+      "doubleClick": false,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 27,
+      "stage": "signIn",
+      "action": "hold_text",
+      "text": "Hold to close BTC",
+      "durationMs": 1600,
+      "fallbackXY": {
+        "x": 1252,
+        "y": 311
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 28,
+      "stage": "signIn",
+      "action": "press",
+      "keyName": "Escape",
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 29,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Money",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1252,
+        "y": 444
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 30,
+      "stage": "signIn",
+      "action": "click_xy",
+      "x": 1427,
+      "y": 100,
+      "doubleClick": false,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 31,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Withdraw",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 686,
+        "y": 95
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 32,
+      "stage": "signIn",
+      "action": "type",
+      "intoText": "Amount",
+      "clear": true,
+      "text": "12,00",
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 33,
+      "stage": "signIn",
+      "action": "press",
+      "keyName": "Enter",
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 34,
+      "stage": "signIn",
+      "action": "hold_text",
+      "text": "Hold to withdraw $12.00",
+      "durationMs": 1600,
+      "fallbackXY": {
+        "x": 768,
+        "y": 477
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 35,
+      "stage": "signIn",
+      "action": "wait",
+      "seconds": 10,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 36,
+      "stage": "signIn",
+      "action": "press",
+      "keyName": "Escape",
+      "screenChanged": true,
+      "alertsAfter": []
+    }
+  ],
+  "recordedAt": "2026-12-25T14:52:59.997Z"
+}
