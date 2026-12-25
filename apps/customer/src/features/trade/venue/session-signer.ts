@@ -57,25 +57,6 @@ export function signerOfSignature(owner: string, signedBy: string): DeskSigner {
   return by === owner.toLowerCase() ? { role: 'owner', address: by } : { role: 'agent', address: by };
 }
 
-export type SessionLine =
-  | { readonly line: 'live'; readonly offer: 'end'; readonly validUntil: string | null }
-  | {
-      readonly line: 'none' | 'unsigned' | 'pending' | 'expired' | 'ended' | 'replaced' | 'refused' | 'elsewhere';
-      readonly offer: 'start';
-    };
-
-export function sessionLine(current: SessionView | null, held: HeldKey | null): SessionLine {
-  const use = keyFor(current, held);
-  if (current && use === 'use') return { line: 'live', offer: 'end', validUntil: current.validUntil };
-  if (!current) return { line: 'none', offer: 'start' };
-  if (current.state === 'awaiting_signature') return { line: 'unsigned', offer: 'start' };
-  if (use === 'pending' || current.state === 'approving') return { line: 'pending', offer: 'start' };
-  if (current.state === 'live') return { line: 'elsewhere', offer: 'start' };
-  if (current.state === 'expired' || current.state === 'ended' || current.state === 'replaced' || current.state === 'refused')
-    return { line: current.state, offer: 'start' };
-  return { line: 'none', offer: 'start' };
-}
-
 export type SessionStartResult =
   | { readonly kind: 'joined' }
   | { readonly kind: 'sent'; readonly answer: 'accepted' | 'refused' | 'unknown'; readonly detail: string | null }

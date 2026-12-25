@@ -11,13 +11,11 @@ import {
   type VenueDepositRoute,
   type VenueListedWithdrawal,
   type VenuePrepared,
-  type VenueStatus,
 } from '@intafaced/contracts/protocol-venue-account';
 import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
 import type { ApiClient, ApiResult, RefusalReason } from '../../../shared/api';
 import { accountHeard, ofStandingAccount } from '../../../shared/account-stands';
 import { notePractice } from '../../../shared/practice';
-import type { Resource } from '../../../shared/resource';
 
 export * from '@intafaced/contracts/protocol-venue-account';
 
@@ -143,7 +141,6 @@ export function createVenueAccountApi(api: ApiClient) {
     },
   };
 }
-export type VenueAccountApi = ReturnType<typeof createVenueAccountApi>;
 
 /** The fast way out the person confirmed, with the fees the review showed. The server refuses it once it is closed or costs more. */
 export interface WithdrawalRoute {
@@ -194,12 +191,6 @@ export function toTokenUnits(amount: string, decimals: number): bigint | null {
   return units > 0n ? units : null;
 }
 
-// External: Hyperliquid lists a withdrawal only once its bridge has paid, four to five minutes after the wallet signed; a read costs 20 of the 1,200 request weight an IP may spend a minute.
-export const WITHDRAWAL_FOLLOW_MS = 600_000;
-export const WITHDRAWAL_FOLLOW_EVERY_MS = 5_000;
-// External: a fast withdrawal is there within seconds, and its arrival is read from the network it goes to, which costs none of that weight.
-export const FAST_WITHDRAWAL_FOLLOW_EVERY_MS = 2_000;
-
 export function venueWithdrawalKey(owner: string, askedAt: number): string {
   return `venue-withdraw:${owner.toLowerCase()}:${askedAt}`;
 }
@@ -222,13 +213,4 @@ export function withdrawalAfter(
     return step.at === 'prepare' ? 'retry' : 'follow-then-retry';
   }
   return step.definite && !step.accepted ? 'new' : 'follow';
-}
-
-export async function doorAtPress(
-  resource: Resource<VenueStatus>,
-  read: () => Promise<ApiResult<VenueStatus>>,
-): Promise<VenueStatus | null> {
-  if (resource.status === 'ready') return resource.data;
-  const now = await read();
-  return now.ok ? now.data : null;
 }

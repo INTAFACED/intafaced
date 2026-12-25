@@ -75,12 +75,6 @@ export function shareOfSize(size: string, largest: string | null): string | null
   return formatAmount((hundredths * ONE) / 100n);
 }
 
-export function toCents(value: string): string {
-  const units = parseAmount(value);
-  const cent = ONE / 100n;
-  return units < cent ? value : formatAmount(((units + cent / 2n) / cent) * cent);
-}
-
 export function nearestStep(value: string, step: string, how: 'down' | 'near'): string {
   const units = parseAmount(value.trim());
   const size = parseAmount(step.trim());

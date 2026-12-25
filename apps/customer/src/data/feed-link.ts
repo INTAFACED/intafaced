@@ -1,5 +1,3 @@
-import { useSyncExternalStore } from 'react';
-
 export type LinkEvent = 'woke' | 'offline' | 'online' | 'answered';
 
 const TICK_MS = 2_500;
@@ -62,19 +60,4 @@ export function answeredAgain(): void {
   if (Math.abs(now - answeredAt) < ANSWERED_AGAIN_MS) return;
   answeredAt = now;
   tell('answered');
-}
-
-const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
-
-function onNetwork(changed: () => void): () => void {
-  window.addEventListener('offline', changed);
-  window.addEventListener('online', changed);
-  return () => {
-    window.removeEventListener('offline', changed);
-    window.removeEventListener('online', changed);
-  };
-}
-
-export function useOffline(): boolean {
-  return useSyncExternalStore(onNetwork, isOffline, () => false);
 }

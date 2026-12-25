@@ -1,40 +1,18 @@
-import { z } from 'zod';
-import {
-  credentialBytes,
-  credentialIdSchema as credentialId,
-  credentialReference,
-  passkeySchema as passkey,
-} from '@intafaced/contracts/identity-account-room';
+import { credentialBytes, credentialIdSchema as credentialId, credentialReference } from '@intafaced/contracts/identity-account-room';
 import type { ApiResult } from '../../shared/api';
 import type { SecurityJournal, SecurityKind } from './security-journal';
 
 export { credentialBytes, credentialId, credentialReference };
 export {
   finishSecurity,
-  finishSignOut,
   prepareSecurity,
   readSecurity,
   saveSecurity,
-  securityKey,
   securitySessionLock,
-  type SecurityJournal,
   type SecurityKind,
   type SecurityRecord,
 } from './security-journal';
-export type Passkey = z.infer<typeof passkey>;
-export function passkeysIn(limit: number) {
-  return z
-    .array(passkey)
-    .max(limit)
-    .refine(
-      (rows) =>
-        new Set(rows.map((row) => row.credentialId)).size === rows.length &&
-        rows.every((row, i) => i === 0 || Date.parse(rows[i - 1]!.createdAt) >= Date.parse(row.createdAt)),
-    );
-}
-export function stepUpKind(kind: SecurityKind | undefined): 'options' | 'remove' | 'setup' | null {
-  return kind === 'options' || kind === 'register' ? 'options' : kind === 'remove' || kind === 'setup' ? kind : null;
-}
+
 const factorGateRefusals: Readonly<Record<string, number>> = {
   'auth.mfa_required': 403,
   'identity.delegated_refused': 403,

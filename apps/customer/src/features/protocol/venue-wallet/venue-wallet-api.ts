@@ -18,7 +18,6 @@ export type VenueMadeWallet = ProtocolVenueWalletMade;
 export type VenueWalletStatus = { connections: VenueConnection[]; made: VenueMadeWallet | null };
 
 const keepSessionFor = PROTOCOL_VENUE_WALLET_REFUSALS;
-const SHARED_STATUS_TTL_MS = 15_000;
 
 interface SharedVenueStatusEntry {
   inFlight: Promise<ApiResult<VenueWalletStatus>> | null;
@@ -28,41 +27,8 @@ interface SharedVenueStatusEntry {
 
 const sharedVenueStatuses = new WeakMap<Pick<ApiClient, 'call'>, SharedVenueStatusEntry>();
 
-function awaitWithSignal<T>(flight: Promise<ApiResult<T>>, signal?: AbortSignal): Promise<ApiResult<T>> {
-  if (!signal) return flight;
-  if (signal.aborted) return Promise.resolve({ ok: false, reason: 'aborted', message: 'Request cancelled.' });
-  return new Promise((resolve) => {
-    const onAbort = () => resolve({ ok: false, reason: 'aborted', message: 'Request cancelled.' });
-    signal.addEventListener('abort', onAbort, { once: true });
-    void flight.then((result) => {
-      signal.removeEventListener('abort', onAbort);
-      if (!signal.aborted) resolve(result);
-    });
-  });
-}
-
 export function forgetVenueWalletStatus(api: Pick<ApiClient, 'call'>): void {
   sharedVenueStatuses.delete(api);
-}
-
-export function readSharedVenueWalletStatus(api: Pick<ApiClient, 'call'>, signal?: AbortSignal): Promise<ApiResult<VenueWalletStatus>> {
-  const entry = sharedVenueStatuses.get(api);
-  if (entry?.status && Date.now() - entry.at < SHARED_STATUS_TTL_MS) {
-    return Promise.resolve({ ok: true, data: entry.status });
-  }
-  if (entry?.inFlight) return awaitWithSignal(entry.inFlight, signal);
-  const next: SharedVenueStatusEntry = entry ?? { inFlight: null, status: null, at: 0 };
-  const flight = api.call(PROTOCOL_VENUE_WALLET_STATUS, undefined, { keepSessionFor }).then((result) => {
-    if (next.inFlight === flight) next.inFlight = null;
-    if (result.ok && sharedVenueStatuses.get(api) === next) {
-      next.status = result.data;
-      next.at = Date.now();
-    }
-    return result;
-  });
-  next.inFlight = flight;
-  sharedVenueStatuses.set(api, next);
-  return awaitWithSignal(flight, signal);
 }
 
 export function createVenueWalletApi(api: ApiClient) {

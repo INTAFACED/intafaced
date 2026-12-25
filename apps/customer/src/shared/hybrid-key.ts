@@ -73,24 +73,3 @@ export async function signHybrid(
       : ml_dsa65.sign(text, ml_dsa65.keygen(signer.mldsa.seed).secretKey);
   return { alg: signer.alg, mldsa: toBase64url(mldsa), p256: toBase64url(p256) };
 }
-
-export async function signerFromParts(
-  parts: { seed: Uint8Array; d: string; x: string; y: string },
-  subtle: SubtleCrypto = globalThis.crypto.subtle,
-): Promise<{ publicKey: HybridPublicKey; signer: HybridSigner }> {
-  const p256 = await subtle.importKey(
-    'jwk',
-    { kty: 'EC', crv: 'P-256', x: parts.x, y: parts.y, d: parts.d },
-    { name: 'ECDSA', namedCurve: 'P-256' },
-    false,
-    ['sign'],
-  );
-  return {
-    publicKey: {
-      alg: HYBRID_ALG,
-      mldsa: toBase64url(ml_dsa65.keygen(parts.seed).publicKey),
-      p256: { kty: 'EC', crv: 'P-256', x: parts.x, y: parts.y },
-    },
-    signer: { alg: HYBRID_ALG, p256, mldsa: { kind: 'seed', seed: parts.seed } },
-  };
-}
