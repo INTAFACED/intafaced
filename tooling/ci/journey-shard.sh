@@ -98,6 +98,19 @@ case "${1:-}" in
   # that opens a page leaves one as it ends, passed or failed (the config's `screenshot: 'on'`, project-state d88).
   journeys)
     shift
+    # Measurement only, on a disposable GitHub-hosted runner.
+    if [[ "$GITHUB_ACTIONS" == true && "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/zero-flakes/slow-visible-layers ]]; then
+      sudo -n tc qdisc add dev lo root handle 1: prio bands 3 priomap 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+      sudo -n tc qdisc add dev lo parent 1:3 handle 30: netem delay 40ms
+      for port in 3210 3100 3220 3260 8090; do
+        for direction in src_port dst_port; do
+          sudo -n tc filter add dev lo protocol ip parent 1: prio 1 flower ip_proto tcp "$direction" "$port" classid 1:3
+        done
+      done
+      sudo -n tc qdisc show dev lo
+      echo "Restrict Playwright and its browsers to two of $(nproc) CPUs"
+      taskset -pc 0,1 $$
+    fi
     exec node_modules/.bin/playwright test --config apps/customer/tests/real-app/real-app.playwright.config.mjs --trace off "$@"
     ;;
 
