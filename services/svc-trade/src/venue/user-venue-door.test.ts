@@ -1051,7 +1051,12 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
     const rows = Array.from({ length: 40 }, (_, i) => {
       const actionKey = `order:${owner}:bracket:${i}`;
       const entry = partial<PlaceUserOrderIntent>({ kind: 'place_order', symbol: 'BTC-PERP', clientOrderKey: actionKey + ':entry' });
-      const exit = { ...entry, clientOrderKey: actionKey + ':stop_loss', parentClientOrderKey: entry.clientOrderKey };
+      const exit = {
+        ...entry,
+        clientOrderKey: actionKey + ':stop_loss',
+        parentClientOrderKey: entry.clientOrderKey,
+        trigger: { price: a('55000'), source: 'mark', role: 'stop_loss' } as const,
+      };
       for (const leg of [entry, exit]) {
         const id = venueClientOrderId(venueId, leg.clientOrderKey);
         final.set(
@@ -1072,6 +1077,14 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
     const singles = vi.fn(async (_account: typeof account, id: string) => snapshot(final.get(id) ?? null));
     const history = vi.fn(async () => {
       const records = [...final.values()].map((order) => ({ placedAt: asOf, order }));
+      // The stop moved after signing. The venue now reports the updated trigger.
+      records[73] = {
+        placedAt: asOf,
+        order: {
+          ...records[73]!.order,
+          trigger: { price: a('57000'), source: 'mark', role: 'stop_loss', state: 'waiting', triggeredAt: null, failure: null },
+        },
+      };
       // The last exit is missing, the preceding exit is ambiguous, and one hasn't finished in history.
       records.pop();
       records.push(records[77]!);
@@ -1091,6 +1104,7 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
     const list = () => d.venueProtectionOrders(principal, account);
     const first = await list();
     expect(first.map((v) => v.order?.status)).toEqual(Array(40).fill('canceled'));
+    expect(first[36]?.order?.trigger?.price).toEqual(a('57000'));
     expect(history).toHaveBeenCalledTimes(1);
     expect(singles.mock.calls.length).toBeLessThan(40);
     for (const index of [75, 77, 79]) expect(singles).toHaveBeenCalledWith(account, ids[index]);

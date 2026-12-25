@@ -4455,13 +4455,14 @@ export class UserVenueDoor {
     const venue = await this.venue();
     if (!venue.venue.practice || !venue.orderHistory || !open.generation) return null;
     const history = await venue.orderHistory(open.account, { fresh: true }).catch(() => null);
-    if (!history?.account || history.venueId !== open.account.venueId || history.asOf < open.asOf) return null;
+    if (!history?.account || history.venueId !== open.account.venueId) return null;
     if (history.account !== open.generation)
       throw new VenueRefusalError({
         venueId: open.account.venueId,
         code: 'venue_down',
         detail: 'the account changed while reading its exits',
       });
+    if (history.asOf < open.asOf) return null;
     const byId = new Map<string, UserVenueOrder | null>();
     for (const { order } of history.value) {
       const id = order.venueClientOrderId?.toLowerCase();
@@ -4482,6 +4483,7 @@ export class UserVenueDoor {
       if (missing.size < GROUP_HISTORY_THRESHOLD) return null;
       return (history ??= this.practiceFinals(open));
     };
+    const readsForAccount = { snapshot: open, lookup };
     const perGroup = await mapBounded(groups, VENUE_ORDER_READ_CONCURRENCY, async ({ row, group }): Promise<VenueOrderByKey[]> => {
       const p = row.prepared;
       const acceptedLegs = row.lastOutcome?.definite && row.lastOutcome.accepted ? row.lastOutcome.legs : undefined;
@@ -4489,7 +4491,7 @@ export class UserVenueDoor {
       const entryFinal =
         entryLeg?.definite === true && entryLeg.accepted && entryLeg.order !== null && VENUE_ORDER_FINAL[entryLeg.order.status];
       if (!entryFinal) {
-        const entry = await this.orderOnVenue(p, group.entry, open, lookup);
+        const entry = await this.orderOnVenue(p, group.entry, readsForAccount);
         if (!entry?.value || !VENUE_ORDER_FINAL[entry.value.status]) return [];
       }
       const reads = await Promise.all(
@@ -4497,7 +4499,7 @@ export class UserVenueDoor {
           const { clientOrderKey } = exit;
           const exitLeg = acceptedLegs?.[index + 1];
           if (exitLeg?.definite && !exitLeg.accepted) return null;
-          const read = await this.orderOnVenue(p, exit, open, lookup);
+          const read = await this.orderOnVenue(p, exit, readsForAccount);
           if (!read?.value) return null;
           return {
             actionKey: clientOrderKey,
@@ -4546,8 +4548,13 @@ export class UserVenueDoor {
   private async orderOnVenue(
     p: PreparedVenueAction,
     { clientOrderKey, symbol }: PlaceUserOrderIntent,
-    snapshot: OpenOrdersSnapshot | null,
-    lookup: (id: string) => ReturnType<UserVenueDoor['practiceFinals']> | null,
+    {
+      snapshot,
+      lookup,
+    }: {
+      snapshot: OpenOrdersSnapshot | null;
+      lookup: (id: string) => ReturnType<UserVenueDoor['practiceFinals']> | null;
+    },
   ): Promise<{ readonly value: UserVenueOrder | null; readonly asOf: Date } | null> {
     const cloid = venueClientOrderId(p.venueId, clientOrderKey).toLowerCase();
     const open = snapshot && sameVenueAccount(p.account, snapshot.account) ? snapshot : null;
