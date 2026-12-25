@@ -348,6 +348,16 @@ it('a late line joins a pending read, including a borrowed one, and requests sto
   expect(other.sent).toHaveLength(3);
 });
 
+it('a return to a borrowed copy gets its chart even when the reading has expired', async () => {
+  const returned = page([{ ...none, copy: { ...copy, address: null }, chart: line }]);
+  await pass();
+  expect(returned.seen.at(-1)).toMatchObject({
+    at: 'copied',
+    made: { chart: { points: [{ v: 5000 }, { v: 7050 }] } },
+    found: null,
+  });
+});
+
 it('the public line may follow an automatically copied book and never survives forgetting it', async () => {
   const book = (history: typeof line | null): View => ({
     ...none,
