@@ -343,20 +343,34 @@ describe('LocalVoice (100% on-device)', () => {
     expect(instances[1]!.lang).toBe('de-DE');
   });
 
-  it('aborts cleanly if closed while an async availability check is in flight', async () => {
+  it('aborts cleanly if closed while an async availability check is in flight, even with crash-sentinel storage active', async () => {
+    const data = new Map<string, string>();
+    const storage: VoiceStorageLike = {
+      getItem: (k) => data.get(k) ?? null,
+      setItem: (k, v) => void data.set(k, v),
+      removeItem: (k) => void data.delete(k),
+    };
     const resolvers: ((v: LocalAvailability) => void)[] = [];
     const { Ctor, instances } = makeFakeRecognition({
       avail: () => new Promise<LocalAvailability>((r) => void resolvers.push(r)),
     });
-    const v = new LocalVoice({ onHear: () => undefined, onChange: () => undefined }, { env: { Recognition: Ctor } });
+    const v = new LocalVoice({ onHear: () => undefined, onChange: () => undefined }, { env: { Recognition: Ctor, storage } });
     expect(v.read().status).toBe('idle');
     const pending = v.start(MARKETS);
     expect(v.read().status).toBe('checking');
+    expect(data.get(PROBE_CRASH_KEY)).toBe('1');
+
+    // A sibling LocalVoice constructed while a probe is legitimately in flight must not mistake it for a prior crash.
+    const sibling = new LocalVoice({ onHear: () => undefined, onChange: () => undefined }, { env: { Recognition: Ctor, storage } });
+    expect(sibling.read().status).toBe('idle');
+
+    // Aborting mid-probe must return to `idle` (never `unavailable`), and settling clears the sentinel cleanly.
     v.abort();
     expect(v.read().status).toBe('idle');
     for (const r of resolvers) r('available');
     expect(await pending).toBe(false);
     expect(instances).toHaveLength(0);
+    expect(data.has(PROBE_CRASH_KEY)).toBe(false);
   });
 
   it('tracks a probe crash sentinel while available() is in flight and stays unavailable if an earlier probe crashed the tab', async () => {

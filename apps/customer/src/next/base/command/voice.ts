@@ -108,6 +108,25 @@ export interface VoiceEnv {
 
 export const PROBE_CRASH_KEY = 'intafaced.voice.probe_crashed';
 
+const inFlightByStorage = new WeakMap<VoiceStorageLike, number>();
+const detachPageHideByStorage = new WeakMap<VoiceStorageLike, () => void>();
+
+function readCrashSentinel(store: VoiceStorageLike): boolean {
+  try {
+    return store.getItem(PROBE_CRASH_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function clearCrashSentinel(store: VoiceStorageLike): void {
+  try {
+    store.removeItem(PROBE_CRASH_KEY);
+  } catch {
+    // Ignore storage errors (private browsing or restricted storage).
+  }
+}
+
 export const UNAVAILABLE_NOTICE = 'On-device voice isn’t available in this browser. Use keyboard dictation or type here.';
 
 const CORE_TERMS: Readonly<Record<VoiceLang, readonly string[]>> = {
@@ -266,14 +285,15 @@ export class LocalVoice {
   private rec: SpeechRecognitionInstance | null = null;
   private gen = 0;
   private probed = false;
-  private inFlightProbes = 0;
-  private detachPageHide: (() => void) | null = null;
+  private readonly crashedBeforeLoad: boolean;
   private phrasesUnsupported = false;
   private readyLangs = new Set<VoiceLang>();
 
   constructor(cb: VoiceCallbacks, opts: { lang?: VoiceLang; env?: VoiceEnv } = {}) {
     this.cb = cb;
     this.env = opts.env ?? browserVoiceEnv();
+    const store = this.env.storage ?? null;
+    this.crashedBeforeLoad = store !== null && (inFlightByStorage.get(store) ?? 0) === 0 && readCrashSentinel(store);
     this.state = {
       status: this.hasLocalApi() ? 'idle' : 'unavailable',
       lang: opts.lang ?? defaultVoiceLang(),
@@ -283,50 +303,38 @@ export class LocalVoice {
     };
   }
 
-  private probePreviouslyCrashed(): boolean {
-    const store = this.env.storage;
-    if (!store) return false;
-    try {
-      return store.getItem(PROBE_CRASH_KEY) === '1';
-    } catch {
-      return false;
-    }
-  }
-
-  private clearCrashSentinel(): void {
-    const store = this.env.storage;
-    if (!store) return;
-    try {
-      store.removeItem(PROBE_CRASH_KEY);
-    } catch {
-      // Ignore storage errors (private browsing or restricted storage).
-    }
-  }
-
   private async callAvailable(Ctor: SpeechRecognitionCtor, lang: VoiceLang): Promise<LocalAvailability> {
     if (typeof Ctor.available !== 'function') return 'unavailable';
-    const store = this.env.storage;
-    if (this.inFlightProbes === 0 && store) {
-      try {
-        store.setItem(PROBE_CRASH_KEY, '1');
-      } catch {
-        // Ignore storage errors.
+    const store = this.env.storage ?? null;
+    if (store) {
+      const prev = inFlightByStorage.get(store) ?? 0;
+      if (prev === 0) {
+        try {
+          store.setItem(PROBE_CRASH_KEY, '1');
+        } catch {
+          // Ignore storage errors.
+        }
+        if (typeof globalThis.addEventListener === 'function') {
+          const onPageHide = (): void => clearCrashSentinel(store);
+          globalThis.addEventListener('pagehide', onPageHide, { once: true });
+          detachPageHideByStorage.set(store, () => globalThis.removeEventListener('pagehide', onPageHide));
+        }
       }
-      if (typeof globalThis.addEventListener === 'function') {
-        const onPageHide = (): void => this.clearCrashSentinel();
-        globalThis.addEventListener('pagehide', onPageHide, { once: true });
-        this.detachPageHide = () => globalThis.removeEventListener('pagehide', onPageHide);
-      }
+      inFlightByStorage.set(store, prev + 1);
     }
-    this.inFlightProbes += 1;
     try {
       return await Ctor.available({ langs: [lang], processLocally: true });
     } finally {
-      this.inFlightProbes = Math.max(0, this.inFlightProbes - 1);
-      if (this.inFlightProbes === 0) {
-        this.detachPageHide?.();
-        this.detachPageHide = null;
-        this.clearCrashSentinel();
+      if (store) {
+        const next = Math.max(0, (inFlightByStorage.get(store) ?? 1) - 1);
+        if (next === 0) {
+          inFlightByStorage.delete(store);
+          detachPageHideByStorage.get(store)?.();
+          detachPageHideByStorage.delete(store);
+          clearCrashSentinel(store);
+        } else {
+          inFlightByStorage.set(store, next);
+        }
       }
     }
   }
@@ -348,7 +356,7 @@ export class LocalVoice {
   }
 
   private hasLocalApi(): boolean {
-    if (this.probePreviouslyCrashed()) return false;
+    if (this.crashedBeforeLoad) return false;
     const Ctor = this.env.Recognition;
     if (!Ctor || typeof Ctor.available !== 'function') return false;
     // Real Web Speech on-device engines define `processLocally` on the recognizer prototype.

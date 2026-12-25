@@ -74,7 +74,9 @@ afterEach(async () => {
   sessionStorage.clear();
 });
 
-const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+async function flush(): Promise<void> {
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+}
 
 describe('Voice & Command React wiring', () => {
   it('keeps competing "$50 or $15?" alternatives on Enter/Shift and lets a focused mic button handle Enter natively', async () => {
