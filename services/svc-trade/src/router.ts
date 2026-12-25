@@ -343,8 +343,16 @@ export function createTradeRouter(
         ({ input }) => asFactsTrpc(() => (facts?.optionsVolume ?? unsetOptionsVolume).dayVolume(input.asset)),
         tradeRefusal,
       ),
-      dayLines: mountRecord(TRADE_DAY_LINES, ({ input }) => (facts?.dayLines ?? NO_DAY_LINES).answer(input?.every), tradeRefusal),
-      marketDays: mountRecord(TRADE_MARKET_DAYS, () => (facts?.dayLines ?? NO_DAY_LINES).days(), tradeRefusal),
+      dayLines: mountRecord(
+        TRADE_DAY_LINES,
+        ({ input }) => (facts?.dayLines ?? NO_DAY_LINES).answer(input?.every, input?.compact ? { compact: true } : undefined),
+        tradeRefusal,
+      ),
+      marketDays: mountRecord(
+        TRADE_MARKET_DAYS,
+        ({ input }) => (facts?.dayLines ?? NO_DAY_LINES).days(input?.compact ? { compact: true } : undefined),
+        tradeRefusal,
+      ),
       pastPrices: pastPricesProcedure(venues),
     }),
 

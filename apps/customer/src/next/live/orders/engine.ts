@@ -1850,25 +1850,46 @@ export function createOrders(deps: OrdersDeps) {
 
   /** Keeps asking about whatever has no answer, and keeps the figures of the markets somebody is looking at fresh. */
   function start(): () => void {
+    const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
     let asking = false;
-    const again = setInterval(() => {
-      if (asking) return;
+    const pollUnsent = () => {
+      if (asking || hidden()) return;
       asking = true;
       // What can't be read is shown as that, and asked again.
       void Promise.all([tellUnsent(), askAll()])
         .catch(tellHolds)
         .finally(() => (asking = false));
-    }, ASK_AGAIN_MS);
-    let look: ReturnType<typeof setTimeout>;
+    };
+    const again = setInterval(pollUnsent, ASK_AGAIN_MS);
+    let look: ReturnType<typeof setTimeout> | undefined;
+    const scheduleLook = () => {
+      clearTimeout(look);
+      look = hidden() ? undefined : setTimeout(lookAround, untilBeat(LOOK_MS));
+    };
     const lookAround = () => {
-      look = setTimeout(lookAround, untilBeat(LOOK_MS));
+      if (hidden()) {
+        look = undefined;
+        return;
+      }
+      scheduleLook();
       // the one in front of the person every time, two others of a list in their turn
       const seen = [...looked].filter(([, at]) => Date.now() - at < LOOKED_AT_MS).map(([market]) => market);
       const front = seen.includes(fronts) ? fronts : seen[0];
       const rest = seen.filter((one) => one !== front).sort((a, b) => (known.get(a)?.at ?? 0) - (known.get(b)?.at ?? 0));
       for (const market of [...(front ? [front] : []), ...rest.slice(0, 2)]) void read(market, 'again');
     };
-    look = setTimeout(lookAround, untilBeat(LOOK_MS));
+    const onVis = () => {
+      if (hidden()) {
+        clearTimeout(look);
+        look = undefined;
+        return;
+      }
+      pollUnsent();
+      lookAround();
+    };
+    const doc = typeof document !== 'undefined' && typeof document.addEventListener === 'function' ? document : null;
+    doc?.addEventListener('visibilitychange', onVis);
+    scheduleLook();
     const other = (event: StorageEvent) => (book()?.keeps(event.key) ? tellHolds() : undefined);
     window.addEventListener('storage', other);
     // What can't be read now is looked at again in a moment.
@@ -1888,6 +1909,7 @@ export function createOrders(deps: OrdersDeps) {
       for (const stop of stops) stop?.();
       clearInterval(again);
       clearTimeout(look);
+      doc?.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('storage', other);
     };
   }

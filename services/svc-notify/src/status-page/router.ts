@@ -1,34 +1,18 @@
-import type { StatusPage } from '@intafaced/contracts';
-import { statusPageSchema, statusBadgeInputSchema, statusBadgeSchema, STATUS_UPTIME_DAYS_MAX } from '@intafaced/contracts/status-page';
-import { router, publicProcedure, TRPCError } from '@intafaced/contracts/trpc';
+import { router, TRPCError } from '@intafaced/contracts/trpc';
 import type { NoticeBoard } from '../notices/board.js';
 import { StatusPageError, type StatusPageBook } from './book.js';
-import { statusBadge } from './badge.js';
-import { buildStatusPage, uptimeStart } from './page.js';
 import type { StatusSubscriptions } from './subscriptions.js';
-import { TemplateError, type IncidentTemplate, type IncidentTemplates } from './templates.js';
 import { statusSubscriptionsRouter } from './subscriptions-router.js';
 import { MaintenanceError, type MaintenanceLifecycle, type MaintenanceWindow } from '../notices/maintenance.js';
 import { toOperatorNotice } from '../notices/board.js';
-import { PostmortemError, type Postmortem, type Postmortems } from './postmortems.js';
 import {
-  postmortemOutput,
   definitionOutput,
   maintenanceWindowOutput,
-  NOTIFY_STATUS_PAGE_POSTMORTEMS_FOR_INCIDENTS,
-  NOTIFY_STATUS_PAGE_TEMPLATES_LIST,
   NOTIFY_STATUS_PAGE_DEFINITION,
-  NOTIFY_STATUS_PAGE_POSTMORTEMS_PROPOSAL,
-  NOTIFY_STATUS_PAGE_POSTMORTEMS_WRITE,
-  NOTIFY_STATUS_PAGE_POSTMORTEMS_PUBLISH,
-  NOTIFY_STATUS_PAGE_TEMPLATES_DEFINE,
-  NOTIFY_STATUS_PAGE_TEMPLATES_RETIRE,
   NOTIFY_STATUS_PAGE_MAINTENANCE_WINDOWS,
   NOTIFY_STATUS_PAGE_MAINTENANCE_MOVE,
-  NOTIFY_STATUS_PAGE_READ,
   NOTIFY_STATUS_PAGE_RECORD,
   NOTIFY_STATUS_PAGE_CONFIGURE,
-  NOTIFY_STATUS_PAGE_POSTMORTEMS_PUBLISHED,
 } from '@intafaced/contracts/notify-status-page-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { notifyRefusal } from '../record-refusal.js';
@@ -37,8 +21,6 @@ export type StatusPageDeps = {
   book: StatusPageBook;
   notices: NoticeBoard | null;
   subscriptions?: StatusSubscriptions;
-  templates?: IncidentTemplates;
-  postmortems?: Postmortems;
   maintenance?: MaintenanceLifecycle;
   publicOrigin?: string | null;
   now?: () => Date;
@@ -57,38 +39,10 @@ const maintenanceWire = (w: MaintenanceWindow) =>
     })),
   });
 
-const postmortemWire = (p: Postmortem) => postmortemOutput.parse(p);
-
-function requirePostmortems(postmortems: Postmortems | undefined): Postmortems {
-  if (!postmortems) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'notify.status_page_unavailable' });
-  return postmortems;
-}
-
 const originOrNull = (origin: string | null | undefined): string | null => {
   const trimmed = origin?.trim().replace(/\/+$/, '') ?? '';
   return trimmed === '' ? null : trimmed;
 };
-
-const templateWire = (t: IncidentTemplate) => ({ ...t, components: [...t.components] });
-
-function requireTemplates(templates: IncidentTemplates | undefined): IncidentTemplates {
-  if (!templates) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'notify.status_page_unavailable' });
-  return templates;
-}
-
-export async function readStatusPage({ book, notices }: StatusPageDeps, at: Date): Promise<StatusPage> {
-  const definition = await book.definition();
-  const days = definition.uptimeDays ?? STATUS_UPTIME_DAYS_MAX;
-  const ids = definition.components.map((c) => c.id);
-  const [latest, window, feed] = await Promise.all([
-    book.latest(),
-    definition.uptimeDays === null ? Promise.resolve([]) : book.daily(uptimeStart(at, days)),
-    notices
-      ? notices.statusFeedFor(ids, { days: Math.min(days, STATUS_UPTIME_DAYS_MAX) }, at)
-      : Promise.resolve({ incidents: [], maintenance: [] }),
-  ]);
-  return statusPageSchema.parse(buildStatusPage({ definition, latest, window, feed, at }));
-}
 
 export function statusPageRouter(deps?: StatusPageDeps) {
   const now = () => deps?.now?.() ?? new Date();
@@ -97,12 +51,6 @@ export function statusPageRouter(deps?: StatusPageDeps) {
     try {
       return await run(deps);
     } catch (err) {
-      if (err instanceof TemplateError)
-        throw new TRPCError({
-          code: err.code === 'status.template_not_found' ? 'NOT_FOUND' : 'PRECONDITION_FAILED',
-          message: err.code,
-          cause: err,
-        });
       if (err instanceof MaintenanceError) {
         const code =
           err.code === 'status.maintenance_unknown'
@@ -110,17 +58,6 @@ export function statusPageRouter(deps?: StatusPageDeps) {
             : err.code === 'status.maintenance_reason_unset'
               ? 'BAD_REQUEST'
               : 'CONFLICT';
-        throw new TRPCError({ code, message: err.code, cause: err });
-      }
-      if (err instanceof PostmortemError) {
-        const code =
-          err.code === 'status.postmortem_not_found' || err.code === 'status.postmortem_incident_unknown'
-            ? 'NOT_FOUND'
-            : err.code === 'status.postmortem_version_stale'
-              ? 'CONFLICT'
-              : err.code === 'status.postmortem_invalid'
-                ? 'BAD_REQUEST'
-                : 'PRECONDITION_FAILED';
         throw new TRPCError({ code, message: err.code, cause: err });
       }
       if (err instanceof StatusPageError) {
@@ -133,19 +70,6 @@ export function statusPageRouter(deps?: StatusPageDeps) {
   }
   return router({
     subscriptions: statusSubscriptionsRouter(deps?.subscriptions, deps?.notices),
-
-    read: mountRecord(NOTIFY_STATUS_PAGE_READ, () => call((deps) => readStatusPage(deps, now())), notifyRefusal),
-
-    badge: publicProcedure
-      .input(statusBadgeInputSchema)
-      .output(statusBadgeSchema)
-      .query(({ input }) =>
-        call(async (deps) => {
-          const badge = statusBadge(await readStatusPage(deps, now()), input.componentId);
-          if (!badge) throw new TRPCError({ code: 'NOT_FOUND', message: 'status.component_unknown' });
-          return badge;
-        }),
-      ),
 
     definition: mountRecord(
       NOTIFY_STATUS_PAGE_DEFINITION,
@@ -167,68 +91,6 @@ export function statusPageRouter(deps?: StatusPageDeps) {
         ),
       notifyRefusal,
     ),
-
-    templates: router({
-      list: mountRecord(
-        NOTIFY_STATUS_PAGE_TEMPLATES_LIST,
-        () => call(async ({ templates }) => (await requireTemplates(templates).list()).map(templateWire)),
-        notifyRefusal,
-      ),
-      define: mountRecord(
-        NOTIFY_STATUS_PAGE_TEMPLATES_DEFINE,
-        ({ ctx, input }) =>
-          call(async ({ templates }) => templateWire(await requireTemplates(templates).define(ctx.principal.userId, input))),
-        notifyRefusal,
-      ),
-      retire: mountRecord(
-        NOTIFY_STATUS_PAGE_TEMPLATES_RETIRE,
-        ({ ctx, input }) =>
-          call(async ({ templates }) => {
-            await requireTemplates(templates).retire(ctx.principal.userId, input.id);
-            return { id: input.id, retired: true as const };
-          }),
-        notifyRefusal,
-      ),
-    }),
-
-    postmortems: router({
-      published: mountRecord(
-        NOTIFY_STATUS_PAGE_POSTMORTEMS_PUBLISHED,
-        ({ input }) =>
-          call(async ({ postmortems }) =>
-            (await requirePostmortems(postmortems).published(input?.limit ?? 50)).map((p) => ({
-              incidentId: p.incidentId,
-              body: p.body,
-              version: p.version,
-              publishedAt: p.publishedAt!,
-            })),
-          ),
-        notifyRefusal,
-      ),
-      forIncidents: mountRecord(
-        NOTIFY_STATUS_PAGE_POSTMORTEMS_FOR_INCIDENTS,
-        ({ input }) =>
-          call(async ({ postmortems }) => (await requirePostmortems(postmortems).forIncidents(input.incidentIds)).map(postmortemWire)),
-        notifyRefusal,
-      ),
-      write: mountRecord(
-        NOTIFY_STATUS_PAGE_POSTMORTEMS_WRITE,
-        ({ ctx, input }) =>
-          call(async ({ postmortems }) => postmortemWire(await requirePostmortems(postmortems).write(ctx.principal.userId, input))),
-        notifyRefusal,
-      ),
-      proposal: mountRecord(
-        NOTIFY_STATUS_PAGE_POSTMORTEMS_PROPOSAL,
-        ({ input }) => call(async ({ postmortems }) => requirePostmortems(postmortems).proposal(input.incidentId)),
-        notifyRefusal,
-      ),
-      publish: mountRecord(
-        NOTIFY_STATUS_PAGE_POSTMORTEMS_PUBLISH,
-        ({ ctx, input }) =>
-          call(async ({ postmortems }) => postmortemWire(await requirePostmortems(postmortems).publish(ctx.principal.userId, input))),
-        notifyRefusal,
-      ),
-    }),
 
     maintenance: router({
       windows: mountRecord(

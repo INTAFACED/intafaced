@@ -6,7 +6,7 @@ import {
   type TrpcTransport,
 } from '@intafaced/contracts/procedure';
 import { rememberStepUpBegin, signStepUpComplete } from './step-up-device';
-import { gatherer } from './together';
+import { gatherer, readParsedBody } from './together';
 import { trpcBatcher } from './trpc-batch';
 import {
   deviceAuthorisationSchema,
@@ -188,7 +188,8 @@ export function createApiClient(
         }));
       let body: unknown;
       try {
-        body = JSON.parse(await response.text());
+        const parsed = readParsedBody(response);
+        body = parsed.ok ? parsed.body : JSON.parse(await response.text());
       } catch (error) {
         if (!response.ok) {
           const reason: RefusalReason =

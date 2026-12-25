@@ -180,7 +180,6 @@ services:
       SVC_SUPPORT_DB_PASSWORD: ${SVC_SUPPORT_DB_PASSWORD:-}
       SVC_OPS_DB_PASSWORD: ${SVC_OPS_DB_PASSWORD:-}
       SVC_QUANT_DB_PASSWORD: ${SVC_QUANT_DB_PASSWORD:-}
-      SVC_CAMPAIGNS_DB_PASSWORD: ${SVC_CAMPAIGNS_DB_PASSWORD:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -345,7 +344,6 @@ services:
       TAX_URL: http://svc-tax:4020
       QUANT_URL: http://svc-quant:4021
       OPS_URL: http://svc-ops:4022
-      CAMPAIGNS_URL: http://svc-campaigns:4024
     ports: ['127.0.0.1:4000:4000']
     # The kill-switch state file (EDGE_KILL_STATE_PATH, relative to /app) outlives a recreated container, so an
     # incident halt is not lost on a redeploy. A new volume holds no file: the edge halts every module until an operator
@@ -498,7 +496,6 @@ services:
       PROTOCOL_URL: http://svc-protocol:4012
       AGENTS_URL: http://svc-agents:4008
       BANK_URL: http://svc-bank:4009
-      CAMPAIGNS_URL: http://svc-campaigns:4024
       NOTIFY_URL: http://svc-notify:4015
       QUANT_URL: http://svc-quant:4021
       # Access-token lifetime / iss / aud (authEnvSchema defaults 900 /
@@ -1215,28 +1212,6 @@ services:
         condition: service_completed_successfully
       svc-ledger:
         condition: service_healthy
-
-  # Campaigns, their tasks, vouchers and rewards. Holds no balance.
-  svc-campaigns:
-    <<: *app
-    container_name: intafaced-svc-campaigns
-    command: ['node', 'services/svc-campaigns/dist/index.js']
-    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-campaigns.env', required: false }]
-    environment:
-      <<: [*service-env, *edge-verify, *internal-secret]
-      SERVICE_NAME: svc-campaigns
-      HTTP_PORT: '4024'
-      IDENTITY_URL: http://svc-identity:4002
-      LEDGER_URL: http://svc-ledger:4001
-      PROTOCOL_URL: http://svc-protocol:4012
-      TRADE_URL: http://svc-trade:4004
-      # Role svc_campaigns and schema campaigns come from postgres-init; migrate-all applies the drizzle files.
-      # Blank DATABASE_POOL_MAX (x-service-env) refuses boot. Never invent a pool size.
-      DATABASE_URL: postgres://svc_campaigns:${SVC_CAMPAIGNS_DB_PASSWORD:-svc_campaigns}@postgres:5432/intafaced
-    expose: ['4024']
-    healthcheck: *healthcheck
-    depends_on:
-      <<: *needs-schema
 
   # Strategy sandbox (§29). Paper book, no ledger. Port 4021: 4020 held for tax.
   svc-quant:

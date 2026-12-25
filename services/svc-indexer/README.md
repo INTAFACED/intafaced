@@ -7,8 +7,8 @@ Non-custodial and read-only: it holds no key, posts no ledger transaction and or
 ## API
 
 - Every data procedure is permissionless; `src/index.ts` refuses to start otherwise.
-- `GET /ready` returns 503 when the book cannot be trusted as live (deep-reorg halt, serving-refuse `lastError`, down database); compose probes `/health`, which does not make `/ready` optional. `book`, `positions` and explorer reads refuse `SERVICE_UNAVAILABLE` on a halt, a serving-refuse `lastError` or a null chain source (not on a down database), while `status` and `/health` keep answering.
-- `behindBy` is `null` when tip or cursor is unknown, never zero. `book` lags the head by `finalityDepth`.
+- Live tRPC doors are `explorer.address.summary` and `explorer.address.txs`, alongside HTTP `GET /health` and `GET /ready`. Retired explorer and projection read doors (`explorer.blocks.*`, `explorer.txs.list`, `explorer.address.{holdings,internal,balanceAt}`, `explorer.tokens.bySymbol`, `explorer.pools.*`, `explorer.tx.{get,networks}`, `status`, `book`, `positions`) left the code and wait in git at the tag `before-purge-2026-12-25` (project-state decision PR #5314).
+- `GET /ready` returns 503 when the projection cannot be trusted as live (deep-reorg halt, serving-refuse `lastError`, down database); compose probes `/health`, which does not make `/ready` optional. Explorer reads refuse `SERVICE_UNAVAILABLE` on a halt, a serving-refuse `lastError` or a null chain source (not on a down database), while `/health` keeps answering.
 - Money is a decimal string on the wire and a scaled bigint in memory; never a `number`.
 
 ## Events

@@ -22,7 +22,7 @@ export interface Facts {
   market: string;
   side: 'long' | 'short';
   won: boolean;
-  /** Of what the trade was worth at its entry, fees and funding included. */
+  /** Result including fees and funding, divided by the total value of all entries. */
   percent: string;
   /** The result against what its last stop said it could cost. Null: it had none, or that stop had already taken the risk away. */
   r: string | null;
@@ -65,7 +65,7 @@ const share = (x: number): Dec => (Number.isFinite(x) ? x : 0).toFixed(6);
 const dollars = (a: Dec): string => money(a, { plus: true }).replace(/^([−+]?)/, '$1$$');
 
 export function facts(t: Trade, market: CardMarket, candles: readonly Candle[], step: Step, withDollars = false): Facts {
-  const worth = mul(t.entry, abs(t.size), 'half-up'),
+  const worth = mul(t.entry, abs(t.traded ?? t.size), 'half-up'),
     of = (a: Dec): Dec => (isZero(worth) ? '0' : div(a, worth, 'half-up'));
   const up = t.side === 'long' ? 1 : -1,
     entry = +t.entry,

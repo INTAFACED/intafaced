@@ -163,10 +163,17 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
 });
 
 export const best = perKey((symbol) =>
-  read(`best:${symbol}`, (signal) => venue.read().bestPrices(symbol, signal), VENUE_POLL_MS, liveBest(symbol)),
+  read(`best:${symbol}`, (signal) => venue.read().bestPrices(symbol, signal), VENUE_POLL_MS, liveBest(symbol), undefined, true),
 );
 const tape = perKey((symbol) =>
-  read(`venue-tape:${symbol}`, (signal) => venue.read().trades(symbol, TAPE_ROWS, signal), VENUE_POLL_MS, liveTape(symbol, TAPE_ROWS)),
+  read(
+    `venue-tape:${symbol}`,
+    (signal) => venue.read().trades(symbol, TAPE_ROWS, signal),
+    VENUE_POLL_MS,
+    liveTape(symbol, TAPE_ROWS),
+    undefined,
+    true,
+  ),
 );
 
 const QUARTER_MS = 15 * 60_000;
@@ -220,7 +227,14 @@ export const quote = perKey((market): Live<Quote> =>
 // ---------------------------------------------------------------- the book, the prints and the candles
 
 const wholeBook = perKey((symbol) =>
-  read(`venue-book:${symbol}`, (signal) => venue.read().book(symbol, BOOK_DEPTH, signal), VENUE_POLL_MS, liveBook(symbol, BOOK_DEPTH)),
+  read(
+    `venue-book:${symbol}`,
+    (signal) => venue.read().book(symbol, BOOK_DEPTH, signal),
+    VENUE_POLL_MS,
+    liveBook(symbol, BOOK_DEPTH),
+    undefined,
+    true,
+  ),
 );
 const plain = (rows: readonly { price: string; amount: string }[]): Level[] => rows.map((one) => ({ price: one.price, size: one.amount }));
 /** The whole book of a market that somebody has on the screen, for what a size would cost. Asking reads nothing. */
@@ -233,7 +247,7 @@ const WIDE_MS = 5_000;
 const wideBook = perKey((key) => {
   const [symbol = '', figures = ''] = key.split(' ');
   const load = (signal: AbortSignal) => api.read().rest('/venue/book', venueBookReadSchema, { query: { symbol, figures }, signal });
-  return read(`next-wide-book:${key}`, load, WIDE_MS, undefined, 60_000);
+  return read(`next-wide-book:${key}`, load, WIDE_MS, undefined, 60_000, true);
 });
 const bookOf = perKey((key): Live<Book> => {
   const [market = '', group = ''] = key.split(' ');
@@ -301,6 +315,7 @@ function candleRead(symbol: string, step: string) {
     slow ?? VENUE_POLL_MS,
     slow ? undefined : liveCandles(symbol, step, CANDLES),
     slow ? 6_000 : undefined,
+    true,
   );
 }
 /** External: Hyperliquid weighs a read of these at 26, and our service answers it from then on for everybody without asking again. */

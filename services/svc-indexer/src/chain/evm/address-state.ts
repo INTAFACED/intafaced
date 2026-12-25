@@ -1,10 +1,5 @@
 import type { Hex, PublicClient } from 'viem';
 import { ChainUnavailableError, classifyChainError } from './availability.js';
-import { isCallFailedInEvm, TOKEN_CALL_GAS } from './token-meta.js';
-
-const BALANCE_OF = '0x70a08231';
-
-const BALANCE_READ_CONCURRENCY = 8;
 
 const STATE_UNAVAILABLE = 'indexer.state_unavailable';
 
@@ -65,46 +60,4 @@ export async function readAccount(
     if (err instanceof ChainUnavailableError) throw err;
     throw failure(err, `account(${address})`, height, rpcUrl);
   }
-}
-
-export async function readBalance(client: PublicClient, address: string, height: number, rpcUrl: string): Promise<bigint> {
-  try {
-    return quantity(
-      await client.request({ method: 'eth_getBalance', params: [address as Hex, tag(height)] }),
-      `getBalance(${address})`,
-      rpcUrl,
-    );
-  } catch (err) {
-    if (err instanceof ChainUnavailableError) throw err;
-    throw failure(err, `balance(${address})`, height, rpcUrl);
-  }
-}
-
-export async function readTokenBalances(
-  client: PublicClient,
-  tokens: readonly string[],
-  address: string,
-  height: number,
-  rpcUrl: string,
-): Promise<Array<bigint | null>> {
-  const data = `${BALANCE_OF}${address.slice(2).toLowerCase().padStart(64, '0')}` as Hex;
-  const out: Array<bigint | null> = new Array(tokens.length);
-  let next = 0;
-  const worker = async () => {
-    for (let i = next++; i < tokens.length; i = next++) {
-      const token = tokens[i] as string;
-      try {
-        const answer = await client.request({
-          method: 'eth_call',
-          params: [{ to: token as Hex, data, gas: `0x${TOKEN_CALL_GAS.toString(16)}` as Hex }, tag(height)],
-        });
-        out[i] = typeof answer === 'string' && /^0x[0-9a-fA-F]{64}$/.test(answer) ? BigInt(answer) : null;
-      } catch (err) {
-        if (isCallFailedInEvm(err)) out[i] = null;
-        else throw failure(err, `balanceOf(${token})`, height, rpcUrl);
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(BALANCE_READ_CONCURRENCY, tokens.length) }, worker));
-  return out;
 }

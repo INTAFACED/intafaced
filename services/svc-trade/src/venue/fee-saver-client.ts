@@ -1,47 +1,12 @@
-import { feeSaverAnswerSchema, type FeeSaverAnswer } from '@intafaced/contracts/campaigns-catalogue';
-import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
-import { unwrapTrpcData } from '@intafaced/contracts/action-approval-client';
-import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
-
-export type FeeSaverCoupon = NonNullable<FeeSaverAnswer['coupon']>;
+export interface FeeSaverCoupon {
+  readonly voucherId: string;
+  readonly code: string;
+  readonly discountBps: number;
+  readonly sequence: number | null;
+}
 
 export interface FeeSaverSource {
   ask(userId: string, orderKey: string, mode: 'quote' | 'take' | 'read'): Promise<FeeSaverCoupon | null | undefined>;
-}
-
-const FEE_SAVER_PATH = '/trpc/service.feeSaver';
-const FETCH_MS = 3_000;
-
-export function createFeeSaverClient(
-  baseUrl: string,
-  internalSecret: string,
-  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
-  fetchFn: typeof globalThis.fetch = globalThis.fetch,
-): FeeSaverSource {
-  const target = `${baseUrl.replace(/\/+$/, '')}${FEE_SAVER_PATH}`;
-  const sign = serviceCallSigner({ service: 'svc-trade', audience: 'svc-campaigns', legacySecret: internalSecret, s2s });
-  return {
-    async ask(userId, orderKey, mode) {
-      const raw = JSON.stringify({ accountId: userId, orderKey, mode });
-      try {
-        const response = await fetchFn(target, {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            ...sign(raw, { method: 'POST', url: new URL(target), contentType: 'application/json' }),
-          },
-          body: raw,
-          redirect: 'error',
-          signal: AbortSignal.timeout(FETCH_MS),
-        });
-        if (!response.ok) return undefined;
-        const parsed = feeSaverAnswerSchema.safeParse(unwrapTrpcData(await response.json()));
-        return parsed.success ? parsed.data.coupon : undefined;
-      } catch {
-        return undefined;
-      }
-    },
-  };
 }
 
 export class FixedFeeSaver implements FeeSaverSource {

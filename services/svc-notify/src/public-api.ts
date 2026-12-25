@@ -1,5 +1,4 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import type { StatusPage } from '@intafaced/contracts/status-page';
 import { NOTICES_LIST_LIMIT_MAX, NoticeError, type NoticeBoard } from './notices/board.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -7,7 +6,6 @@ const LIMIT = /^[1-9][0-9]{0,14}$/;
 
 export type PublicReadApiDeps = {
   readonly notices: Pick<NoticeBoard, 'noticesPage' | 'notice'> | null;
-  readonly statusPage: () => Promise<StatusPage>;
 };
 
 function refuse(reply: FastifyReply, status: number, code: string) {
@@ -48,14 +46,6 @@ export function registerPublicReadApi(app: FastifyInstance, deps: PublicReadApiD
       return await deps.notices.notice(request.params.id.toLowerCase());
     } catch (err) {
       return noticeFailure(reply, err);
-    }
-  });
-
-  app.get('/v1/status', async (_request, reply) => {
-    try {
-      return await deps.statusPage();
-    } catch {
-      return refuse(reply, 503, 'notify.status_page_unavailable');
     }
   });
 }

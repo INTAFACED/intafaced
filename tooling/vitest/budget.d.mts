@@ -2,6 +2,7 @@ export declare function workspaceExternalDeps(cwd?: string): { server: { deps: {
 export declare const TEST_BUDGET: Readonly<{
   testTimeout: number;
   hookTimeout: number;
+  pool: 'forks' | 'threads';
   maxWorkers?: number;
   execArgv?: string[];
   reporters?: string[];

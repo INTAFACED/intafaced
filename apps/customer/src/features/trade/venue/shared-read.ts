@@ -52,6 +52,8 @@ type Entry = {
   pausedHidden: boolean;
   reconcileSoon: boolean;
   startedFromKept: boolean;
+  inFlight: boolean;
+  startedAt: number;
   again: () => void;
 };
 type Failure = SharedRead<unknown>['failure'];
@@ -67,6 +69,8 @@ const RECONCILE_POLL_MS = 150;
 const MAX_RECONCILE_POLLS = 4;
 const KEPT_MOST = 40;
 const AHEAD_AT_ONCE = 4;
+/** Two wake triggers (visibilitychange + feed-link woke + online) inside this window share one in-flight refresh instead of aborting each other. */
+const WAKE_COALESCE_MS = 250;
 export { READ_STALE };
 
 const entries = new Map<string, Entry>();
@@ -362,6 +366,8 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
       pausedHidden: false,
       reconcileSoon: false,
       startedFromKept: false,
+      inFlight: false,
+      startedAt: 0,
       again: () => undefined,
     };
     const kept = subscriber.current.keepsLastAnswer ? lastAnswerOf(key) : null;
@@ -389,7 +395,10 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
     own.listeners.delete(listener);
     if (own.subscribers.size > 0) return;
     const newest = newestOf(own);
-    if (subscriber.current.keepsLastAnswer && newest !== null && own.goodAt !== null) keepLastAnswer(key, newest, own.goodAt);
+    if (subscriber.current.keepsLastAnswer) {
+      if (newest !== null && own.goodAt !== null && own.snapshot.failure === null) keepLastAnswer(key, newest, own.goodAt);
+      else lastAnswers.delete(key);
+    }
     stop(own);
     clearTimeout(own.expiry);
     clearTimeout(own.doubts);
@@ -486,6 +495,7 @@ function park(entry: Entry, live: NonNullable<Entry['live']>, firstMs = QUIET_LI
 function stop(entry: Entry) {
   entry.parked = false;
   entry.pausedHidden = false;
+  entry.inFlight = false;
   entry.controller?.abort();
   entry.controller = null;
   clearTimeout(entry.timer);
@@ -583,6 +593,8 @@ async function read(entry: Entry, signal: AbortSignal) {
   for (const subscriber of entry.subscribers) newest = subscriber;
   if (!newest) return;
   if (entry.live && entry.goodAt !== null) entry.live.sinceRead = null;
+  entry.inFlight = true;
+  entry.startedAt = Date.now();
   try {
     const result = await (takeAhead(entry.key, signal) ?? newest.current.load(signal));
     if (signal.aborted) return;
@@ -609,6 +621,8 @@ async function read(entry: Entry, signal: AbortSignal) {
     } else publish(entry, fresh(entry) ? newestOf(entry) : null, result);
   } catch {
     return;
+  } finally {
+    if (entry.controller?.signal === signal) entry.inFlight = false;
   }
 }
 
@@ -674,6 +688,9 @@ function doubt(entry: Entry) {
   publish(entry, newestOf(entry), entry.snapshot.failure);
 }
 
+const justStarted = (entry: Entry, now: number): boolean =>
+  entry.inFlight && now >= entry.startedAt && now - entry.startedAt < WAKE_COALESCE_MS;
+
 /** The page is seen again, or its line is back: nobody knows what happened to the account meanwhile, so all of it is asked for at once. */
 function lookAgain() {
   const now = Date.now();
@@ -682,7 +699,7 @@ function lookAgain() {
   const all = [...entries.values()].filter(({ key }) => isAccountKey(key));
   for (const entry of all) {
     doubt(entry);
-    restart(entry);
+    if (!justStarted(entry, now)) restart(entry);
   }
   for (const hear of Array.from(lookers)) hear();
 }
@@ -745,6 +762,7 @@ function resumeHidden() {
   for (const entry of entries.values()) {
     if (!entry.pausedHidden || entry.controller === null) continue;
     entry.pausedHidden = false;
+    if (justStarted(entry, now)) continue;
     if (entry.parked && entry.live) {
       const quietFor = now - entry.live.heardAt;
       if (quietFor >= QUIET_LIVE_MS) restart(entry);
@@ -761,10 +779,12 @@ function resumeHidden() {
 }
 
 function catchUp() {
+  const now = Date.now();
   for (const entry of entries.values()) {
     const { failure } = entry.snapshot;
     if (failure === null && (entry.goodAt === null || fresh(entry))) continue;
     expireIfOld(entry);
+    if (justStarted(entry, now)) continue;
     restart(entry);
   }
 }

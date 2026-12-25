@@ -64,10 +64,11 @@ export function read<T>(
   everyMs: number,
   live?: LiveRead<T>,
   retryMs?: number,
+  keepsLastAnswer = false,
 ): Store<Reading<T>> {
   const kept = readings.get(key);
   if (kept) return kept as Store<Reading<T>>;
-  const one = venueRead(key, load, everyMs, live, retryMs);
+  const one = venueRead(key, load, everyMs, live, retryMs, keepsLastAnswer);
   let made: Reading<T> = { data: null, failure: null, at: 0 };
   let of: string | null = null;
   const readingNow = (): Reading<T> => {
@@ -143,7 +144,23 @@ export function polled<T>(make: (env: DataEnv) => Source<T>, why: string): Store
   };
   const snapshot: Store<Loadable<T>> = {
     read: () => own().getSnapshot(),
-    watch: (onChange) => own().subscribe(onChange),
+    watch(onChange) {
+      let current = own();
+      let stopSource = current.subscribe(onChange);
+      const stopApi = api.watch(() => {
+        const next = own();
+        if (next !== current) {
+          current = next;
+          stopSource();
+          stopSource = next.subscribe(onChange);
+          onChange();
+        }
+      });
+      return () => {
+        stopApi();
+        stopSource();
+      };
+    },
   };
   return derive((get) => {
     const one = get(snapshot);

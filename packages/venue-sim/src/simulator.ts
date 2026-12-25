@@ -388,7 +388,6 @@ const TEST_VENUE_BUILDER_REQUIRED_MODE: VenueAccountMode = 'standard';
 
 export interface SimOptions {
   readonly id?: string;
-  readonly claimIdPrefix?: string;
   readonly feeSchedule?: VenueFeeTiers;
   readonly displayName?: string;
   readonly clock: () => Date;
@@ -435,7 +434,6 @@ interface AccountState {
   readonly retiredAgents: Set<string>;
   readonly marketMargins: Map<string, { free: Amount; locked: Amount }>;
   readonly stakes: Map<string, Amount>;
-  readonly stakeRefs: Set<string>;
   readonly deficits: Map<string, Amount>;
   readonly settlements: UserVenueSettlement[];
   scheduled: { cancelsAt: Date | null; lastFired: { firedAt: Date; canceled: number } | null };
@@ -454,7 +452,6 @@ interface AccountState {
     pending: { amount: Amount; requestedAt: Date; arrivesAt: Date; nonce: string }[];
     readonly arrived: { amount: Amount; requestedAt: Date; arrivedAt: Date; nonce: string }[];
     readonly rewards: { validator: string; amount: Amount; rewardedAt: Date }[];
-    readonly rewardRefs: Set<string>;
   };
   readonly liquidations: {
     liquidationId: string;
@@ -640,8 +637,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private fillCounter = 0;
   private readonly builderEarned = new Map<string, Map<string, Amount>>();
   private readonly builderClaimRecord = new Map<string, UserVenueBuilderClaim[]>();
-  private builderClaimCounter = 0;
-  private readonly claimIdPrefix: string;
   private venueOrderCounter = 0;
   private readonly marketState = new Map<
     string,
@@ -667,7 +662,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private adl: UserVenueAdlRules | null = TEST_ADL_RULES;
   private readonly alerts: VenueLiquidationAlert[] = [];
   private liquidationCounter = 0;
-  private adlCounter = 0;
   private readonly fundingState = new Map<string, { published: boolean; nextAt: number | null; settled: VenueFundingRow[] }>();
   private fundingCounter = 0;
   private readonly priceSamples = new Map<string, { mark: VenuePriceSample[]; index: VenuePriceSample[] }>();
@@ -686,7 +680,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   constructor(options: SimOptions) {
     this.notOffered = options.realVenue ?? null;
     this.realVenue = this.notOffered !== null;
-    this.claimIdPrefix = options.claimIdPrefix ?? 'sim-builder-claim';
     const id = options.id ?? 'test-venue-sim';
     this.venue = {
       id,
@@ -805,70 +798,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     if (status === 'trading' && event && event.reopenedAt === null) this.marketEvents.set(symbol, { ...event, reopenedAt: this.clock() });
   }
 
-  settleMarket(symbol: string, kind: UserVenueMarketEvent['kind'], ratio?: Amount): UserVenueMarketEvent {
-    const market = this.market(symbol);
-    if (market.kind !== 'perpetual') refuse(this.venue.id, 'not_offered', `${symbol} is cash spot: there is no position to settle`);
-    const mark = this.marks.get(symbol);
-    if (mark === undefined) throw new Error(`TEST simulator: ${symbol} has no mark to settle at`);
-    if (kind === 'split' && (ratio === undefined || compare(ratio, ZERO) <= 0))
-      refuse(this.venue.id, 'venue_rejected', 'a split needs a ratio above zero');
-    const at = this.clock();
-    const cancelled = new Map<AccountState, (string | null)[]>();
-    for (const order of [...this.bookOf(symbol), ...(this.triggers.get(symbol) ?? [])]) {
-      this.release(order, 'canceled');
-      cancelled.set(order.account, [...(cancelled.get(order.account) ?? []), order.order.venueClientOrderId]);
-    }
-    for (const state of this.accounts.values()) {
-      const p = state.positions.get(symbol);
-      const held = p && p.size !== ZERO ? p : null;
-      const lost = cancelled.get(state) ?? [];
-      if (!held && lost.length === 0) continue;
-      let realisedPnl = ZERO;
-      if (held) {
-        realisedPnl = max(this.pnl(held, mark, held.size), sub(ZERO, held.margin));
-        const balance = this.lockBalance(
-          state,
-          market.marginAccount?.name ?? null,
-          market.marginAccount?.collateralAsset ?? market.quoteAsset,
-        );
-        balance.locked = sub(balance.locked, held.margin);
-        balance.free = add(balance.free, add(held.margin, realisedPnl));
-      }
-      state.settlements.push({
-        symbol,
-        kind,
-        side: held ? held.side : null,
-        size: held ? held.size : ZERO,
-        price: mark,
-        realisedPnl,
-        cancelledOrders: lost,
-        settledAt: at,
-      });
-      if (held) {
-        held.size = ZERO;
-        held.margin = ZERO;
-      }
-    }
-    const event: UserVenueMarketEvent = {
-      kind,
-      eventAt: at,
-      settlementPrice: mark,
-      reopenedAt: null,
-      splitRatio: kind === 'split' ? formatAmount(ratio!) : null,
-    };
-    if (kind === 'deployer_halt') {
-      this.marketState.get(symbol)!.status = 'halted';
-      this.marketEvents.set(symbol, event);
-    } else {
-      const split = div(mark, ratio!, 'floor');
-      this.marks.set(symbol, split - (split % market.tickSize));
-      this.samplePrices(symbol);
-      this.marketState.get(symbol)!.status = 'trading';
-      this.marketEvents.set(symbol, { ...event, reopenedAt: this.clock() });
-    }
-    return this.marketEvents.get(symbol)!;
-  }
-
   setMarketFees(symbol: string, fees: { makerFeeBps: MaybeKnown<Amount>; takerFeeBps: MaybeKnown<Amount> }): void {
     const market = this.market(symbol);
     this.marketFeesOverridden.add(symbol);
@@ -912,22 +841,9 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     this.marketsBySymbol.set(symbol, { ...market, triggerSources: [...new Set(sources)] });
   }
 
-  setAttachedExits(symbol: string, on: boolean): void {
-    this.market(symbol);
-    if (on) this.linksNoExits.delete(symbol);
-    else this.linksNoExits.add(symbol);
-  }
   private readonly linksNoExits = new Set<string>();
   private linksExits(symbol: string): boolean {
     return !takesExitsWithEntry(this.venue) && !this.linksNoExits.has(symbol);
-  }
-
-  setMarketMaxLeverage(symbol: string, maxLeverageBps: number): void {
-    const market = this.market(symbol);
-    if (market.kind !== 'perpetual') refuse(this.venue.id, 'not_offered', `${symbol} is cash spot: no leverage`);
-    if (!Number.isInteger(maxLeverageBps) || maxLeverageBps < 10_000 || maxLeverageBps % 10_000 !== 0)
-      refuse(this.venue.id, 'venue_rejected', `a leverage cap is a whole number of times, 1x or more (got ${maxLeverageBps} bps)`);
-    this.marketsBySymbol.set(symbol, { ...market, maxLeverageBps });
   }
 
   setOpenInterestCap(symbol: string, cap: Amount | null): void {
@@ -954,25 +870,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     if (limits.minOrderNotional !== undefined) state.minOrderNotional = limits.minOrderNotional;
     if (limits.priceBandBps !== undefined) state.priceBandBps = limits.priceBandBps;
     if (limits.maxOpenOrders !== undefined) state.maxOpenOrders = limits.maxOpenOrders;
-  }
-
-  setDynamicPriceBand(symbol: string, band: { widthBps: Amount; reason: string } | null): void {
-    this.market(symbol);
-    if (band !== null && compare(band.widthBps, ZERO) <= 0)
-      refuse(this.venue.id, 'venue_rejected', 'dynamic price band width must be positive');
-    const state = this.marketState.get(symbol);
-    if (state) state.dynamicBand = band;
-  }
-
-  testAllFills(since: Date): AsOf<readonly { owner: string; subAccount: string | null; fill: UserVenueFill }[]> {
-    const out: { owner: string; subAccount: string | null; fill: UserVenueFill }[] = [];
-    for (const a of this.accounts.values()) {
-      const sub = a.key.slice(a.key.indexOf('/') + 1);
-      for (const fill of a.fills)
-        if (fill.filledAt.getTime() >= since.getTime()) out.push({ owner: a.owner, subAccount: sub === '' ? null : sub, fill });
-    }
-    out.sort((x, y) => x.fill.filledAt.getTime() - y.fill.filledAt.getTime());
-    return this.asOf(out);
   }
 
   credit(account: UserVenueAccount, { asset, amount, ref }: Parameters<ChainAccounts['credit']>[1]): boolean {
@@ -1090,18 +987,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     return this.asOf([...this.account(account).ownMoves]);
   }
 
-  bookDeficit(
-    account: UserVenueAccount,
-    { asset, amount, lossRef }: { readonly asset: string; readonly amount: Amount; readonly lossRef: string },
-  ): boolean {
-    if (compare(amount, ZERO) <= 0) refuse(this.venue.id, 'venue_rejected', 'a deficit must be positive');
-    const state = this.account(account);
-    if (state.deposits.has(`deficit:${lossRef}`)) return false;
-    state.deposits.add(`deficit:${lossRef}`);
-    state.deficits.set(asset, add(state.deficits.get(asset) ?? ZERO, amount));
-    return true;
-  }
-
   async arrivals(account: UserVenueAccount): Promise<AsOf<readonly UserVenueArrival[]>> {
     this.up();
     if (this.switches.arrivalsNotOffered) {
@@ -1157,29 +1042,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     if (compare(price, ZERO) <= 0) refuse(this.venue.id, 'venue_rejected', 'an index price must be above zero');
     this.indexes.set(symbol, price);
     this.samplePrices(symbol);
-  }
-
-  /** External: Hyperliquid publishes `prevDayPx` on its perpetuals and spot markets. */
-  setDayOpen(symbol: string, price: Amount | null): void {
-    this.market(symbol);
-    if (price === null) {
-      this.dayOpens.delete(symbol);
-      return;
-    }
-    if (compare(price, ZERO) <= 0) refuse(this.venue.id, 'venue_rejected', 'a price 24 hours ago must be above zero');
-    this.dayOpens.set(symbol, price);
-  }
-
-  setIndexPublished(symbol: string, published: boolean): void {
-    const market = this.market(symbol);
-    if (market.kind !== 'perpetual') refuse(this.venue.id, 'not_offered', `${symbol} is cash spot: it has no index`);
-    if (published) this.indexUnpublished.delete(symbol);
-    else this.indexUnpublished.add(symbol);
-    this.samplePrices(symbol);
-  }
-
-  setFundingPublished(symbol: string, published: boolean): void {
-    this.fundingStateOf(this.settlingMarket(symbol)).published = published;
   }
 
   settleFunding(symbol: string, opts: { readonly endsNow?: boolean } = {}): { periodAt: Date; rate: Amount | null; payments: number } {
@@ -1255,26 +1117,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       return this.asOf({ known: false, reason: `${this.venue.displayName} publishes no index for ${symbol}` });
     const samples = this.priceSamples.get(symbol)?.[kind] ?? [];
     return this.asOf({ known: true, value: samples.filter((x) => x.sampledAt.getTime() >= since.getTime()) });
-  }
-
-  loseAnswersOn(account: UserVenueAccount, count: number): void {
-    if (!Number.isSafeInteger(count) || count < 0) throw new Error('count must be a whole number, zero or more');
-    this.lostAnswers.set(accountKey(account), count);
-  }
-
-  expireAgent(account: UserVenueAccount, agentAddress: string): boolean {
-    const state = this.account(account);
-    const agent = state.agents.get(agentAddress.toLowerCase());
-    if (!agent) return false;
-    state.agents.set(agent.address, { ...agent, validUntil: this.clock() });
-    return true;
-  }
-
-  setFeed(symbol: string, state: 'live' | 'stale'): void {
-    const market = this.market(symbol);
-    if (!market.oracle) refuse(this.venue.id, 'not_offered', `${symbol} is not priced by an oracle on ${this.venue.displayName}`);
-    if (state === 'live') this.staleSince.delete(symbol);
-    else if (!this.staleSince.has(symbol)) this.staleSince.set(symbol, this.clock());
   }
 
   setSession(symbol: string, state: 'open' | 'off_hours' | 'closed'): void {
@@ -2435,21 +2277,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     return delegated === ZERO && unstaking === ZERO ? { inOrders, margin, staked } : { inOrders, margin, staked, delegated, unstaking };
   }
 
-  testStake(account: UserVenueAccount, asset: string, amount: Amount, stakeRef: string): boolean {
-    this.up();
-    const state = this.account(account);
-    if (state.stakeRefs.has(stakeRef)) return false;
-    const balance = state.balances.get(asset);
-    if (compare(amount, ZERO) <= 0) throw new VenueWireError('stake amount must be above zero');
-    if (!balance || compare(balance.free, amount) < 0)
-      throw new VenueWireError(`stake of ${formatAmount(amount)} ${asset} is more than free`);
-    balance.free = sub(balance.free, amount);
-    balance.locked = add(balance.locked, amount);
-    state.stakes.set(asset, add(state.stakes.get(asset) ?? ZERO, amount));
-    state.stakeRefs.add(stakeRef);
-    return true;
-  }
-
   async openOrders(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrder[]>> {
     this.up();
     const state = this.account(account);
@@ -2506,20 +2333,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     return !from || at.getTime() >= from.getTime();
   }
 
-  keepHistoryFrom(
-    symbol: string,
-    from: { readonly fills?: Date | null; readonly candles?: Date | null },
-  ): { symbol: string; fillsFrom: Date | null; candlesFrom: Date | null } {
-    this.market(symbol);
-    const was = this.historyFrom.get(symbol) ?? { fills: null, candles: null };
-    const now = {
-      fills: from.fills === undefined ? was.fills : from.fills,
-      candles: from.candles === undefined ? was.candles : from.candles,
-    };
-    this.historyFrom.set(symbol, now);
-    return { symbol, fillsFrom: now.fills, candlesFrom: now.candles };
-  }
-
   async positions(account: UserVenueAccount): Promise<AsOf<readonly UserVenuePosition[]>> {
     this.up();
     const state = this.account(account);
@@ -2546,12 +2359,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   }
 
   private readonly assetRoutes = new Map<string, { readonly network: string; readonly how: string }>();
-
-  setAssetRoute(asset: string, route: { readonly network: string; readonly how: string } | null): void {
-    if (!/^[A-Z0-9]{2,16}$/.test(asset)) refuse(this.venue.id, 'not_offered', `${asset} is not an asset name`);
-    if (route === null) this.assetRoutes.delete(asset);
-    else this.assetRoutes.set(asset, route);
-  }
 
   async depositRoutes(): Promise<AsOf<readonly UserVenueAssetRoute[]>> {
     this.up();
@@ -2649,18 +2456,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     this.feeSchedule = schedule;
   }
 
-  /** External: Hyperliquid updates fee tiers once a day. */
-  updateFeeTier(owner: string): { index: number; volume: Amount; updatedAt: Date } {
-    const state = this.account({ venueId: this.venue.id, owner, subAccount: null });
-    const since = this.clock().getTime() - this.feeSchedule.volumeDays * 86_400_000;
-    let volume = ZERO;
-    for (const f of state.fills) if (f.filledAt.getTime() >= since) volume = add(volume, mul(f.price, f.amount, QUOTE_ROUND));
-    let index = 0;
-    for (const [i, t] of (this.feeSchedule.tiers ?? []).entries()) if (compare(volume, t.fromVolume) >= 0) index = i;
-    state.feeTier = { index, volume, updatedAt: this.clock() };
-    return state.feeTier;
-  }
-
   private ratesOf(state: AccountState | null, market: SimMarketConfig): VenueFeeRates {
     const rates = this.tierRatesOf(state, market);
     const discount = state ? this.stakingTierOf(state).discountBps : 0;
@@ -2731,34 +2526,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         ? { known: false }
         : { known: true, value: TEST_VENUE_BUILDER_REQUIRED_MODE },
     });
-  }
-
-  claimBuilderFees(builder: string): readonly UserVenueBuilderClaim[] {
-    this.up();
-    const b = builder.toLowerCase();
-    if (!/^0x[0-9a-f]{40}$/.test(b)) refuse(this.venue.id, 'venue_rejected', 'builder must be a 0x address');
-    const made: UserVenueBuilderClaim[] = [];
-    const record = this.builderClaimRecord.get(b) ?? [];
-    for (const [asset, earned] of [...(this.builderEarned.get(b) ?? new Map<string, Amount>()).entries()].sort(([x], [y]) =>
-      x.localeCompare(y),
-    )) {
-      const unclaimed = sub(earned, this.builderClaimed(b, asset));
-      if (compare(unclaimed, ZERO) <= 0) continue;
-      this.builderClaimCounter += 1;
-      const claim = {
-        claimId: `${this.claimIdPrefix}-${this.builderClaimCounter}`,
-        builder: b,
-        asset,
-        amount: unclaimed,
-        claimedAt: this.clock(),
-      };
-      const balance = this.balance(this.account({ venueId: this.venue.id, owner: b, subAccount: null }), asset);
-      balance.free = add(balance.free, unclaimed);
-      record.push(claim);
-      made.push(claim);
-    }
-    this.builderClaimRecord.set(b, record);
-    return made;
   }
 
   private builderClaimed(builder: string, asset: string): Amount {
@@ -2940,15 +2707,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     };
   }
 
-  testVaultLockUpPassed(account: UserVenueAccount, vault: string): Date {
-    const state = this.account(account);
-    const v = this.vaultOf(vault);
-    const held = state.vaults.get(v.address);
-    if (!held) throw new VenueWireError(`TEST: the account holds nothing in ${v.name}`);
-    held.lockUpEndsAt = new Date(this.clock().getTime() - 1);
-    return held.lockUpEndsAt;
-  }
-
   private validatorOf(address: string): (typeof TEST_STAKING.validators)[number] {
     const v = TEST_STAKING.validators.find((x) => x.address === String(address).toLowerCase());
     if (!v) refuse(this.venue.id, 'venue_rejected', `${String(address)} is not a validator ${this.venue.displayName} lists`);
@@ -3041,60 +2799,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       arrived: [...s.arrived].reverse(),
       rewards: { total: rewards, recent: [...s.rewards].reverse() },
     });
-  }
-
-  testStakingPublished(set: { rewardRate?: boolean; tiers?: boolean }): void {
-    if (set.rewardRate !== undefined) this.stakingTest.rewardRateUnpublished = !set.rewardRate;
-    if (set.tiers !== undefined) this.stakingTest.tiersUnpublished = !set.tiers;
-  }
-
-  testStaking(
-    account: UserVenueAccount,
-    set: {
-      passLockUp?: string;
-      passQueue?: boolean;
-      reward?: { validator: string; amount: Amount; rewardRef: string };
-      fillPending?: Amount;
-    },
-  ): void {
-    const state = this.account(account);
-    const s = state.staking;
-    const now = this.clock();
-    if (set.passLockUp !== undefined) {
-      const v = this.validatorOf(set.passLockUp);
-      const held = s.delegations.get(v.address);
-      if (!held) throw new VenueWireError(`TEST: nothing is delegated to ${v.name}`);
-      held.lockUpEndsAt = new Date(now.getTime() - 1);
-    }
-    if (set.passQueue) {
-      for (const p of s.pending) p.arrivesAt = new Date(Math.min(p.arrivesAt.getTime(), now.getTime() - 1));
-      this.settleUnstaking(state);
-    }
-    if (set.reward && !s.rewardRefs.has(set.reward.rewardRef)) {
-      const v = this.validatorOf(set.reward.validator);
-      const held = s.delegations.get(v.address);
-      if (!held) throw new VenueWireError(`TEST: nothing is delegated to ${v.name}`);
-      if (compare(set.reward.amount, ZERO) <= 0) throw new VenueWireError('TEST: a reward must be above zero');
-      held.amount = add(held.amount, set.reward.amount);
-      const balance = this.balance(state, TEST_STAKING.asset);
-      balance.locked = add(balance.locked, set.reward.amount);
-      s.rewards.push({ validator: v.address, amount: set.reward.amount, rewardedAt: now });
-      s.rewardRefs.add(set.reward.rewardRef);
-    }
-    if (set.fillPending !== undefined) {
-      const each = set.fillPending;
-      if (compare(each, ZERO) <= 0) throw new VenueWireError('TEST: a queued withdrawal must be above zero');
-      while (s.pending.length < TEST_STAKING.maxPendingWithdrawals) {
-        if (compare(s.staked, each) < 0) throw new VenueWireError('TEST: the staking balance does not cover the queued withdrawals');
-        s.staked = sub(s.staked, each);
-        s.pending.push({
-          amount: each,
-          requestedAt: now,
-          arrivesAt: new Date(now.getTime() + TEST_STAKING.unstakingQueueSeconds * 1000),
-          nonce: `test-pending-${s.pending.length + 1}-${now.getTime()}`,
-        });
-      }
-    }
   }
 
   async accountSummary(account: UserVenueAccount): Promise<AsOf<UserVenueAccountSummary>> {
@@ -3350,49 +3054,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         .slice(-n)
         .reverse(),
     );
-  }
-
-  setInsuranceFundPublished(published: boolean): void {
-    this.insurance.published = published;
-  }
-
-  setAdlRules(rules: UserVenueAdlRules | null): void {
-    if (rules && (rules.version.trim() === '' || rules.text.trim() === ''))
-      refuse(this.venue.id, 'venue_rejected', 'auto-deleveraging rules need a version and their words');
-    this.adl = rules;
-  }
-
-  deleverage(account: UserVenueAccount, symbol: string, price: Amount): UserVenueDeleverage {
-    const market = this.market(symbol);
-    this.liquidationRules(symbol);
-    if (compare(price, ZERO) <= 0) refuse(this.venue.id, 'venue_rejected', 'a deleveraging price must be above zero');
-    const state = this.account(account);
-    const p = state.positions.get(symbol);
-    if (!p || p.size === ZERO) refuse(this.venue.id, 'venue_rejected', `no open position on ${symbol} to deleverage`);
-    this.cancelAllOn(state, symbol);
-    const usdc = this.lockBalance(state, market.marginAccount?.name ?? null, market.marginAccount?.collateralAsset ?? market.quoteAsset);
-    const size = p.size;
-    const realisedPnl = max(this.pnl(p, price, size), sub(ZERO, p.margin));
-    usdc.locked = sub(usdc.locked, p.margin);
-    usdc.free = add(usdc.free, add(p.margin, realisedPnl));
-    p.margin = ZERO;
-    p.size = ZERO;
-    const at = this.clock();
-    const record: UserVenueDeleverage = {
-      adlId: `adl-${++this.adlCounter}`,
-      symbol,
-      side: p.side,
-      size,
-      price,
-      realisedPnl,
-      notice:
-        `TEST notice: auto-deleveraging closed your ${p.side} of ${formatAmount(size)} ${symbol} at ${formatAmount(price)}, ` +
-        'the bankruptcy price of a liquidated position the insurance fund did not cover. No fee was charged.',
-      deleveragedAt: at,
-    };
-    state.deleverages.push(record);
-    this.alert({ kind: 'deleverage', symbol, side: p.side, size, price, alertedAt: at });
-    return record;
   }
 
   async agents(account: UserVenueAccount): Promise<AsOf<readonly UserVenueAgent[]>> {
@@ -3701,7 +3362,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         retiredAgents: new Set(),
         marketMargins: new Map(),
         stakes: new Map(),
-        stakeRefs: new Set(),
         deficits: new Map(),
         settlements: [],
         scheduled: { cancelsAt: null, lastFired: null },
@@ -3714,7 +3374,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         hedged: new Set(),
         vaults: new Map(),
         vaultTransfers: [],
-        staking: { staked: ZERO, delegations: new Map(), pending: [], arrived: [], rewards: [], rewardRefs: new Set() },
+        staking: { staked: ZERO, delegations: new Map(), pending: [], arrived: [], rewards: [] },
         liquidations: [],
         deleverages: [],
         fundingPayments: [],
