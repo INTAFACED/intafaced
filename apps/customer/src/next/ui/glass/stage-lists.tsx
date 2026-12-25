@@ -307,7 +307,13 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
               <b className={tone(today)}>{cash(today, true)}</b> in 24h,{' '}
             </>
           ) : null}
-          <b>{cash(p.mayLeave).replace(/\.\d+$/, '')}</b> can leave now
+          {p.read === 'unknown' ? (
+            'It is still yours'
+          ) : (
+            <>
+              <b>{cash(p.mayLeave).replace(/\.\d+$/, '')}</b> can leave now
+            </>
+          )}
         </span>
       </div>
       {trades ? <Past points={points} range={range} of={plug.worth(range, 'place')} /> : null}
@@ -345,7 +351,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
             />
           );
         })}
-        {mine.length ? null : <Say>Nothing lies here yet.</Say>}
+        {mine.length ? null : <Say>{p.read === 'unknown' ? 'What lies here can’t be read right now.' : 'Nothing lies here yet.'}</Say>}
       </Group>
       {p.address ? (
         <Group name="Its address" more={<Copy text={p.address} />}>

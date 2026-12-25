@@ -1,4 +1,5 @@
 /** What a sentence would do, in a few figures: the strip on the Mac and the panel on the phone say the same. */
+import { isUnread } from '../columns/can.ts';
 import { numberWords } from '../columns/locale.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
 import { add, neg, sub, toPixel } from '../../base/dec.ts';
@@ -28,7 +29,7 @@ const AT: Record<Where, string> = { wallet: 'in your wallet', trading: 'in tradi
 /** What lies in one place before and after: only the thing that moves, so that nobody reads the coins beside it as dollars. */
 export function lies(plug: Plug, asset: string, where: Where, by: Dec): { name: string; before: Dec; after: Dec } | null {
   const all = (known(plug.holdings.read()) ?? []).filter((h) => h.asset === asset && h.where === where && !h.onItsWay);
-  if (!all.length && by.startsWith('-')) return null;
+  if (!all.length && (by.startsWith('-') || isUnread(plug, where, asset))) return null;
   const before = all.reduce<Dec>((n, h) => add(n, h.amount), '0'),
     after = by.startsWith('-') ? sub(before, neg(by)) : add(before, by);
   return { name: `${asset === 'USDC' ? 'Dollars' : asset} ${AT[where]}`, before, after: after.startsWith('-') ? '0' : after };

@@ -61,7 +61,7 @@ export interface Place {
   value: Dec;
   mayLeave: Dec;
   stuck: readonly Stuck[];
-  /** `unknown`: it couldn't be read. Its figures are then the last ones known, or zero with a line in `gaps`: never show them alone. */
+  /** `unknown`: it couldn't be read, or what could be holds nothing. Its figures are then zero with a line in `gaps`: never show them alone. */
   read: 'known' | 'old' | 'unknown';
   at: Time;
   /** Beside a copied account, and so not in `account.everything` (`Holding.aside`). */
@@ -74,6 +74,8 @@ export interface Gap {
   /** "Your wallet on Base couldn't be read", "200 TESTUSD has no price". */
   words: string;
   asset: string | null;
+  /** More than two coins that couldn't be read, by name. */
+  coins?: readonly string[];
   amount: Dec | null;
   since: Time;
   /** It lies beside a copied account, so the total is whole without it. */

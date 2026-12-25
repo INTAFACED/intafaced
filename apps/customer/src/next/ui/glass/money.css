@@ -2128,6 +2128,15 @@
     flex: 1;
   }
 }
+/* Not even one line of people has room. Its frame stays, because a road ends there. */
+@media (max-height: 750px) {
+  .money .people .p-in {
+    padding-block: 0;
+  }
+  .money .people .p-one {
+    display: none;
+  }
+}
 /* One line of people, whole, and not a second one cut in half. The heading leads to all of them. */
 @media (max-height: 840px) {
   .money .p-one:nth-child(n + 2):not(:last-child) {
