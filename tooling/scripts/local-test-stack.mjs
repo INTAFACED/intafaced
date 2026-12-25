@@ -98,6 +98,7 @@ import {
 import { agentStart, memoryShort, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
 import { buildCommand } from './build-scope.mjs';
 import { buildMarks, partsToSwitch, schemasBehind, sqlFiles, switchParts } from './stack-switch.mjs';
+import { packScripts } from './static-encoding.mjs';
 import { serveRailStatements } from './local-test-rail-statements.mjs';
 import { recordOwnReport } from './local-test-own-reports.mjs';
 import {
@@ -1459,6 +1460,10 @@ async function buildBeside(app, dist, env = {}, { packagesReady = false } = {}) 
     );
   } else {
     runPnpm(['--filter', `@intafaced/${app}`, 'run', 'build', `--outDir=${next}`, '--emptyOutDir'], `build-${app}`, env);
+  }
+  if (app === 'customer' && pgDurable() && process.env.GITHUB_ACTIONS === 'true') {
+    const packed = await packScripts(path.join(next, 'assets')).catch(() => 0);
+    say(`  build: ${packed} customer scripts compressed for the beta`);
   }
   swapBuild(next, dist);
 }
