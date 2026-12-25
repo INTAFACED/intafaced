@@ -40,7 +40,7 @@ import {
 } from './kit.tsx';
 import { ToReview } from './act.tsx';
 import { Soonest } from './below.tsx';
-import { Made, SinceMoved, SoonRow, swapOf, swapped, useSoon, waitingFor } from './home.tsx';
+import { Made, SinceMoved, SoonRow, swapOf, swapped, byTime, useSoon, waitingFor } from './home.tsx';
 import { baseOf, coinOf, known } from './trail.ts';
 import { brought, onlyPaid } from './trade-line.ts';
 import { useRecord, useRecordOf, type Made as OrderMade } from './made.ts';
@@ -264,8 +264,8 @@ export function LineIs({ id }: { id: string }): JSX.Element {
 export function Next(): JSX.Element {
   const plug = usePlug();
   const all = useSoon(),
-    timed = all.filter((x) => x.until),
-    near = all.filter((x) => !x.until),
+    timed = all.filter(byTime),
+    near = all.filter((x) => !byTime(x)),
     leaving = useKnown(plug.leaving),
     funded = [...(known(plug.positions.read()) ?? [])]
       .filter((p) => p.carry)

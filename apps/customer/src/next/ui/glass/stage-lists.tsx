@@ -9,7 +9,7 @@ import type { Where } from '../../plug/money.ts';
 import { buysWith } from '../columns/can.ts';
 import { NOT_SAID, useLeaves } from '../columns/leaves.ts';
 import { booked, listed } from '../columns/cents.ts';
-import { Brings, Made, sharesOf, swapOf, useSoon, waitingFor, type Soon } from '../columns/home.tsx';
+import { Brings, Made, sharesOf, swapOf, byTime, useSoon, waitingFor, type Soon } from '../columns/home.tsx';
 import {
   Away,
   Face,
@@ -400,8 +400,8 @@ export function NextIs(): JSX.Element {
   const plug = usePlug(),
     all = useSoon(),
     leaving = useKnown(plug.leaving),
-    timed = all.filter((x) => x.until),
-    near = all.filter((x) => !x.until),
+    timed = all.filter(byTime),
+    near = all.filter((x) => !byTime(x)),
     funded = [...(known(plug.positions.read()) ?? [])]
       .filter((p) => p.carry)
       .sort((a, b) => Math.abs(Number(b.carry!.day)) - Math.abs(Number(a.carry!.day)));

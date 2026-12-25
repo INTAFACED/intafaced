@@ -1,6 +1,9 @@
 /** Shared helpers for what comes next, what everything is made of, and what happened. */
 import { coverOf, shareCovered } from '../../base/cover.ts';
-import type { Move } from '../../plug/money.ts';
+import { stillGoes } from '../../base/fired.ts';
+import { alertStateLabel } from '../../base/alerts.ts';
+import type { Alerts } from '../../plug/markets.ts';
+import type { Gap, Move } from '../../plug/money.ts';
 import { listed } from './cents.ts';
 import { numberWords } from './locale.ts';
 import { memo, type JSX } from 'react';
@@ -59,9 +62,12 @@ const coinAhead = (x: Owned): Dec | null =>
 /** Extra sources of a waiting line, also when it appears without an order or position changing. */
 function useOtherLines(plug: Plug): void {
   usePart(plug.money?.moves ?? (NONE as never), moveLines);
-  useLive<unknown>(plug.daily?.alerts ?? NONE);
+  usePart(plug.daily?.alerts ?? (NONE as never), (alerts: Alerts) =>
+    JSON.stringify(alerts.list.map((a) => [a.id, a.market, a.state, a.price, !!a.on, a.why])),
+  );
+  usePart(plug.money?.gaps ?? (NONE as never), (all: readonly Gap[]) => all.some((g) => g.id === 'trading' && !g.aside));
   usePart(plug.owned ?? (NONE as never), (coins: readonly Owned[]) =>
-    JSON.stringify(coins.map((x) => [x.market, x.asset, x.stopsRead, x.stop?.trigger])),
+    JSON.stringify(coins.map((x) => [x.market, x.asset, x.stopsRead, x.stop?.trigger, x.stop?.covers, x.failed?.stop])),
   );
 }
 /** Home draws individual prices separately. Only redraw its list when a row changes. */
@@ -69,7 +75,20 @@ export function useSoonLines(plug: Plug): void {
   useOtherLines(plug);
   usePart(plug.orders, (all) => JSON.stringify(all.map((o) => [o.id, o.market, o.side, o.role, o.size, o.filled, o.price, o.trigger])));
   usePart(plug.positions, (all) =>
-    JSON.stringify(all.map((p) => [p.market, p.size, p.guardsRead, p.stop?.trigger, p.target?.trigger, p.carry?.next])),
+    JSON.stringify(
+      all.map((p) => [
+        p.market,
+        p.size,
+        p.guardsRead,
+        p.stop?.trigger,
+        p.stop?.covers,
+        p.stop?.bare,
+        p.target?.trigger,
+        p.carry?.next,
+        p.fired?.left,
+        p.side,
+      ]),
+    ),
   );
 }
 /** Full lists also follow the distance to each order and the funding amounts. */
@@ -87,16 +106,28 @@ export function waitingFor(plug: Plug, timed = false) {
   if (plug.owned) of.push(plug.owned);
   if (plug.daily?.alerts) of.push(plug.daily.alerts);
   if (timed && plug.money?.moves) of.push(plug.money.moves);
-  const unread =
-    known(plug.positions.read())?.some((p) => p.guardsRead !== 'known') || known(plug.owned?.read())?.some((c) => c.stopsRead !== 'known');
-  const none = unread
-    ? 'Some stops and targets aren’t known right now.'
-    : timed
-      ? 'Nothing waits for a time or a price.'
-      : 'No stop, target, order or alert waits for a price.';
+  if (plug.owned && plug.money?.gaps) of.push(plug.money.gaps);
+  const positions = known(plug.positions.read()),
+    fired = positions?.find((p) => p.fired),
+    blind = known(plug.daily?.alerts.read())?.list.find((a) => !a.on && a.state === 'blind'),
+    unread =
+      (plug.owned && known(plug.money?.gaps?.read())?.some((g) => !g.aside && g.id === 'trading')) ||
+      positions?.some((p) => p.guardsRead !== 'known') ||
+      known(plug.owned?.read())?.some((c) => c.stopsRead !== 'known');
+  const none = fired?.fired
+    ? stillGoes({ side: fired.side, fired: fired.fired }, baseOf(plug, fired.market), many)
+    : blind
+      ? `${baseOf(plug, blind.market)} alert, ${alertStateLabel(blind)}`
+      : unread
+        ? 'Some stops and targets aren’t known right now.'
+        : timed
+          ? 'Nothing waits for a time or a price.'
+          : 'No stop, target, order or alert waits for a price.';
   return { what: 'What waits', of, none };
 }
 
+/** A transfer with no arrival time still waits for an arrival, never a price. */
+export const byTime = (x: Soon): boolean => x.page.k === 'move' || x.id === 'funding';
 /** Everything that will happen without anybody touching it: first what has a time, then the prices, the nearest first. */
 export function soon(plug: Plug): Soon[] {
   const out: Soon[] = [],

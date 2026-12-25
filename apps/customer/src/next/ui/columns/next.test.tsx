@@ -5,13 +5,14 @@ import { createRoot } from 'react-dom/client';
 import { expect, test } from 'vitest';
 import { cell } from '../../live/cell.ts';
 import type { Account, Known, Order, Owned, Plug, Position } from '../../plug.ts';
+import type { Gap, Money } from '../../plug/money.ts';
 import type { Alert, Alerts, Asset, MarketsPart } from '../../plug/markets.ts';
 import { asked, useAskedTime } from '../glass/asked.tsx';
 import { useLines as glassLines } from '../glass/home.tsx';
 import { useLines as phoneLines } from '../phone/home.tsx';
 import { NextIs } from '../glass/stage-lists.tsx';
 import { Soonest } from './below.tsx';
-import { soon } from './home.tsx';
+import { byTime, soon } from './home.tsx';
 import { useKept } from './kept.ts';
 import { HouseIs, type House } from './kit.tsx';
 import { Next } from './lists.tsx';
@@ -30,6 +31,7 @@ test.each([
   const orders = cell<readonly Order[]>(),
     positions = cell<readonly Position[]>(known([])),
     owned = cell<readonly Owned[]>(),
+    gaps = cell<readonly Gap[]>(known([])),
     alerts = cell<Alerts>(),
     none = cell(known([])),
     daily = partial<MarketsPart>({
@@ -43,6 +45,7 @@ test.each([
       positions,
       owned,
       daily,
+      money: partial<Money>({ gaps, moves: none, people: none, places: none }),
       account: cell<Account>(),
       who: cell(known({ as: 'person' as const, name: null, blocked: null })),
       quotes: cell(known({})),
@@ -103,6 +106,18 @@ test.each([
     expect(empty()).toBe(false);
     act(() => owned.set(known([])));
     expect(empty()).toBe(true);
+    act(() => gaps.set(known([partial<Gap>({ id: 'trading', where: 'trading' })])));
+    expect(empty()).toBe(false);
+    act(() => gaps.set(known([])));
+    expect(empty()).toBe(true);
+    act(() =>
+      positions.set(
+        known([
+          partial<Position>({ market: 'ETH-PERP', side: 'long', guardsRead: 'known', fired: { trigger: '3220', done: '1', left: '2' } }),
+        ]),
+      ),
+    );
+    expect(box.querySelector('article')?.textContent).toContain('2 ETH still being sold');
     act(() => positions.set(known([partial<Position>({ market: 'ETH-PERP', guardsRead: 'old' })])));
     expect(empty()).toBe(false);
     act(() => positions.set(known([])));
@@ -127,10 +142,18 @@ test.each([
     act(() => alerts.set(known(partial<Alerts>({ list: [alert] }))));
     for (const el of box.querySelectorAll('article,aside,section')) expect(el.textContent).toContain('ETH');
     expect(answer()).toContain('ETH');
+    act(() => alerts.set(known(partial<Alerts>({ list: [{ ...alert, state: 'blind', why: 'No price feed' }] }))));
+    expect(box.querySelector('article')?.textContent).toContain('No price feed');
+    expect(answer()).toContain('can’t watch');
     // Some engines do not support coin stops or alerts at all.
     render(partial<Plug>({ orders, positions, markets: plug.markets, quotes: plug.quotes }));
     expect(empty()).toBe(true);
   } finally {
     act(() => root.unmount());
   }
+});
+
+// Catches: a transfer without a time landing in orders that wait for a price.
+test('a late transfer still waits on delivery', () => {
+  expect(byTime({ page: { k: 'move', id: 'late' }, late: true } as Parameters<typeof byTime>[0])).toBe(true);
 });
