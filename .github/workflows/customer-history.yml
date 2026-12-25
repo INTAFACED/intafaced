@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 554ce07009df4545885a3b706441403ca56b1c3f
+          ref: 5237d9a0a60364e2a810ba598adcd16516e5ff89
           fetch-depth: 2000
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
@@ -323,7 +323,7 @@ jobs:
             jobs=[exe.submit(timed,fn,arg) for fn,arg in [(test,paths),(types,files),(lint,files)]]
             return [j.result() for j in jobs]
           def listed(flags):
-           return {str(Path(t).relative_to(work)) for t in git('diff','--name-only','--diff-filter='+flags,'6131a53466dcaedb3c8eb3fa87bff09ee18127f5',base,'--',root).decode().splitlines() if re.search(r'\.(?:test|spec)\.[cm]?[jt]sx?$',t) and Path(t).is_file()}
+           return {str(Path(t).relative_to(work)) for t in git('diff','--name-only','--diff-filter='+flags,'554ce07009df4545885a3b706441403ca56b1c3f',base,'--',root).decode().splitlines() if re.search(r'\.(?:test|spec)\.[cm]?[jt]sx?$',t) and Path(t).is_file()}
           added=listed('A')
           updated=listed('CMR')-added
           assert len(added)>0
