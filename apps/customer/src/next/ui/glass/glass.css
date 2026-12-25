@@ -878,8 +878,8 @@ body {
     max-height: calc(5 * var(--need-height));
     margin-bottom: 9px;
     padding-bottom: 0;
-    scrollbar-width: thin;
-    scrollbar-color: var(--w4) transparent;
+    scrollbar-width: var(--bar-width, thin);
+    scrollbar-color: var(--bar-color, var(--w4) transparent);
     scroll-snap-type: y proximity;
     mask: none;
   }

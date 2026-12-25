@@ -60,8 +60,8 @@ body {
   & *::after {
     box-sizing: border-box;
     min-width: 0;
-    scrollbar-width: thin;
-    scrollbar-color: var(--control) transparent;
+    scrollbar-width: var(--bar-width, thin);
+    scrollbar-color: var(--bar-color, var(--control) transparent);
   }
   & :is(h1, h2, h3, p, ul, li, button, input, section, nav) {
     margin: 0;
