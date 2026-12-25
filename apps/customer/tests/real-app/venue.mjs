@@ -691,7 +691,11 @@ export async function signPrepared(key, prepared) {
 }
 
 /** One action the person's own wallet signs, through our door: prepared, signed, sent, and accepted by the venue. */
-export async function walletDoorAct(session, key, { subAccount = null, intent, actionKey = null, removesStop = false }) {
+export async function walletDoorAct(
+  session,
+  key,
+  { subAccount = null, intent, actionKey = null, removesStop = false, stepUpApprovalId = null },
+) {
   const owner = key.address.toLowerCase();
   const prepared = doorOk(
     await session.post('/api/v1/venue/prepare', {
@@ -701,13 +705,14 @@ export async function walletDoorAct(session, key, { subAccount = null, intent, a
       intent,
       actionKey,
       removesStop,
+      ...(stepUpApprovalId ? { stepUpApprovalId } : {}),
     }),
   );
   const sent = doorOk(
     await session.post('/api/v1/venue/submit', { actionKey: prepared.actionKey, signature: await signPrepared(key, prepared.prepared) }),
   );
   expect(sent.outcome, JSON.stringify(sent.outcome).slice(0, 300)).toMatchObject({ definite: true, accepted: true });
-  return sent;
+  return { ...sent, nonce: prepared.prepared.nonce };
 }
 
 /** Keys sorted, no spaces: the canonical form svc-trade hashes (services/svc-trade/src/admin/common.ts payloadHash). */
