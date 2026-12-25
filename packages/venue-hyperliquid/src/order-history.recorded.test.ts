@@ -261,6 +261,7 @@ it('an order that only closes says what it traded, not what it was sent for', as
   const sizes = { amount: parseAmount('0.01'), filled: parseAmount('0.01'), remaining: 0n, averagePrice: parseAmount('1583') };
   expect(await stopNow(), 'its trade is not listed yet, so it stays as the exchange lists it').toMatchObject({
     filled: parseAmount('0.02'),
+    fillUnverified: true,
     averagePrice: null,
   });
   listed = trades;
