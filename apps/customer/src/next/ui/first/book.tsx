@@ -7,24 +7,34 @@ import { coinIn } from '../sheet/rows.ts';
 import { guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import type { Plug } from '../../plug.ts';
 import { Past } from './history.tsx';
-import { Face, HouseIs, cash, hour, many, pct, priced, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
+import { Face, HouseIs, cash, hour, many, pct, priced, seenOf, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
 import { baseOf, coinOf, idOf, known } from '../columns/trail.ts';
+import { hadWords, useHad, useWhy } from '../columns/state.tsx';
+import { useNow, usePart } from '../../base/use-live.ts';
+import { isOwn } from './own.ts';
 import { Opens } from '../phone/opens.ts';
 import { Stop } from './risk.tsx';
 import { formsOf } from '../glass/stage-ask.ts';
 import { Percent } from './percent.tsx';
 import { showLine, type First } from './entry.ts';
 
+const ANY = () => true;
+/** So long the figure of a read stands without its time beside it. */
+const AGO_MS = 60_000;
+/** The copy whose own figures were on the page. A late refresh, or a walk to another room and back, must never take us back to the public snapshot. */
+const confirmed = new WeakMap<Plug, number>();
+
 export function FirstHome({ first, children, onChoose }: { first: First; children: ReactNode; onChoose?: (() => void) | undefined }) {
   const plug = usePlug();
   const state = first.now;
-  // Once all four reads belong to the copy, a late refresh must never take us back to the public snapshot.
   const stamp = state?.at === 'copied' ? state.made.copied : null;
-  const [shown, remember] = useState<typeof stamp>(null);
+  const account = usePart(seenOf(plug).account, ANY),
+    trades = usePart(plug.positions, ANY);
+  const own = first.copied || (stamp !== null && isOwn(stamp, performance.timeOrigin, account, trades));
+  const live = own || (stamp !== null && confirmed.get(plug) === stamp);
   useEffect(() => {
-    if (first.copied || stamp === null) remember(stamp);
-  }, [first.copied, stamp]);
-  const live = first.copied || (stamp !== null && shown === stamp);
+    if (live && stamp !== null) confirmed.set(plug, stamp);
+  }, [live, stamp, plug]);
   const found = state?.at === 'read' || (state?.at === 'copied' && !live) ? state.found : null;
   const read = useMemo(() => (found ? first.copy?.view(plug, found) : null), [plug, found, first.copy]);
   if (!first.active) return children;
@@ -49,8 +59,8 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
   const original = usePlug(),
     snapshot = original !== source;
   const positions = useKnown(source.positions),
-    holdings = useKnown(source.holdings),
-    account = useKnown(source.account);
+    holdings = useKnown(seenOf(source).holdings),
+    account = useKnown(seenOf(source).account);
   useKnown(source.daily?.assets);
   const orders = useKnown(source.orders);
   const owned = useKnown(source.owned);
@@ -90,7 +100,7 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
     !coins.some((h) => h.value === null) &&
     source.positions.read().is === 'known' &&
     source.holdings.read().is === 'known' &&
-    source.account.read().is === 'known' &&
+    seenOf(source).account.read().is === 'known' &&
     source.orders.read().is === 'known';
   const market = focus?.market;
   useEffect(() => {
@@ -259,9 +269,15 @@ export function Source({ phone = false }: { phone?: boolean }) {
     <div className="ft-first ft-source">
       <div className="ft-row">
         <span>
-          {label}
-          {time ? ' · ' + hour(time) : ''}
-          {snapshot ? (read?.asks || read?.visiting ? ' · Read only' : '') : ' · Your copy'}
+          {first.waits ? (
+            'Your copy'
+          ) : (
+            <>
+              {label}
+              {time ? ' · ' + hour(time) : ''}
+              {snapshot ? (read?.asks || read?.visiting ? ' · Read only' : '') : ' · Your copy'}
+            </>
+          )}
         </span>
         <div className="ft-row ft-modes">
           {!snapshot && focus ? (
@@ -418,6 +434,13 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
   const { symbol, every, together, account, change, move, project, answer, calc, empty, focus, state, info, made, original, snapshot } =
     useReading()!;
   const borrowed = !info?.address && !made?.past;
+  // A figure of earlier says from when it is, and that the newest is on its way.
+  const had = useHad(),
+    why = useWhy('Your account', original.account, original.holdings),
+    tick = useNow(15_000);
+  const read_ = snapshot && info && tick - info.at > AGO_MS ? info.at : null;
+  const before = read_ === null ? (snapshot ? null : had) : hadWords(read_, borrowed ? 'What the account had' : undefined);
+  const updates = state?.at === 'copied' ? (snapshot ? 'Reading your account…' : why) : null;
   // Signing in starts a separate read. The visitor may already have a line while that read has only positions.
   const found = state?.at === 'read' || state?.at === 'copied' ? state.found : null;
   const [previous, keep] = useState(found);
@@ -461,7 +484,13 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
       <Source phone={phone} />
       <header className="hero-head">
         <div className="hero-sum">
-          <h2>{borrowed ? (project ? 'Projected account value' : 'Account value') : project ? 'You would have' : 'Everything you have'}</h2>
+          <h2>
+            {project
+              ? borrowed
+                ? 'Projected account value'
+                : 'You would have'
+              : (before ?? (borrowed ? 'Account value' : 'Everything you have'))}
+          </h2>
           <strong>
             {whole}
             {cents ? <i>.{cents}</i> : null}
@@ -471,9 +500,9 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
               <>
                 <span className={tone(answer?.change)}>{cash(answer?.change, true)}</span> · now {cash(total)}
               </>
-            ) : empty ? (
-              'No open trades or coins'
-            ) : null}
+            ) : (
+              (updates ?? (empty ? 'No open trades or coins' : null))
+            )}
           </p>
         </div>
         {empty ? null : (

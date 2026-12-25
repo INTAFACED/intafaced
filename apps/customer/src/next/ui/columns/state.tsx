@@ -103,8 +103,8 @@ export function useHad(): string | null {
   if (now.is !== 'old' || (out === null && Date.now() - now.at < VISIT_MS)) return null;
   return hadWords(now.at);
 }
-export const hadWords = (at: number): string =>
-  `What you had ${new Date(at).toDateString() === new Date().toDateString() ? `at ${hour(at)}` : `on ${day(at)}`}`;
+export const hadWords = (at: number, what = 'What you had'): string =>
+  `${what} ${new Date(at).toDateString() === new Date().toDateString() ? `at ${hour(at)}` : `on ${day(at)}`}`;
 /** The total's name while a part of it couldn't be read. */
 export const SOME = 'What could be read';
 const UNREAD = ' couldn’t be read';
