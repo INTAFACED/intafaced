@@ -1,0 +1,775 @@
+/**
+ * Builds a completely isolated Plug from a ReplayScenarioPublic so our real Summit Desk runs at T0
+ * with strictly pre-T0 candles (ending hidden) and intercepts the confirmed decision without ever
+ * touching the user's real Plug or real account.
+ */
+import { abs, add, cmp, div, isZero, max, mul, sub, toPixel, toStep } from '../../base/dec';
+import type {
+  Account,
+  Book,
+  Candle,
+  Danger,
+  Dec,
+  Draft,
+  Exit,
+  Fill,
+  Holding,
+  Known,
+  Level,
+  Live,
+  Market,
+  MarketId,
+  Order,
+  Outcome,
+  Plug,
+  Position,
+  Preview,
+  Print,
+  Problem,
+  Quote,
+  Refused,
+  Reviewed,
+  Short,
+  Step,
+  WhatIf,
+  Who,
+} from '../../plug';
+import type { ReplayCandle, ReplayDecision, ReplayMarketInfo, ReplayPosition, ReplayScenarioPublic } from '../../plug/replay';
+
+const COIN_NAMES: Readonly<Record<string, string>> = {
+  BTC: 'Bitcoin',
+  ETH: 'Ethereum',
+  SOL: 'Solana',
+  HYPE: 'Hyperliquid',
+  ARB: 'Arbitrum',
+  SUI: 'Sui',
+  DOGE: 'Dogecoin',
+  XRP: 'XRP',
+  AVAX: 'Avalanche',
+  LINK: 'Chainlink',
+};
+
+const STEP_MS: Readonly<Record<Step, number>> = {
+  '1m': 60_000,
+  '5m': 300_000,
+  '15m': 900_000,
+  '1h': 3_600_000,
+  '4h': 14_400_000,
+  '1d': 86_400_000,
+  '1w': 604_800_000,
+};
+
+function still<T>(value: T, at: number): Live<T> {
+  const known: Known<T> = { is: 'known', value, at };
+  return { read: () => known, watch: () => () => undefined };
+}
+
+function toChartCandles(raw: readonly ReplayCandle[], startMs: number, step: Step): readonly Candle[] {
+  const pre = raw.filter((c) => c.openMs < startMs).sort((a, b) => a.openMs - b.openMs);
+  const bucketMs = STEP_MS[step];
+  if (step === '1m') {
+    return pre.map((c) => ({
+      t: c.openMs,
+      o: toPixel(c.openPrice),
+      h: toPixel(c.highPrice),
+      l: toPixel(c.lowPrice),
+      c: toPixel(c.closePrice),
+      v: toPixel(c.baseVolume),
+    }));
+  }
+  const out: Candle[] = [];
+  for (const bar of pre) {
+    const bucket = Math.floor(bar.openMs / bucketMs) * bucketMs;
+    const o = toPixel(bar.openPrice);
+    const h = toPixel(bar.highPrice);
+    const l = toPixel(bar.lowPrice);
+    const c = toPixel(bar.closePrice);
+    const v = toPixel(bar.baseVolume);
+    const prev = out.at(-1);
+    if (prev && prev.t === bucket) {
+      prev.h = Math.max(prev.h, h);
+      prev.l = Math.min(prev.l, l);
+      prev.c = c;
+      prev.v += v;
+    } else {
+      out.push({ t: bucket, o, h, l, c, v });
+    }
+  }
+  return out;
+}
+
+function syntheticLevels(m: ReplayMarketInfo): Book {
+  const bids: Level[] = [];
+  const asks: Level[] = [];
+  const step = cmp(m.tickSize, '0') > 0 ? m.tickSize : '0.1';
+  const baseQty = div('50000', cmp(m.markPrice, '0') > 0 ? m.markPrice : '1', 'half-up');
+  const lot = cmp(m.lotSize, '0') > 0 ? m.lotSize : '0.001';
+  const qty = max(lot, toStep(baseQty, lot, 'floor'));
+  for (let i = 0; i < 12; i += 1) {
+    const offset = mul(step, String(i), 'floor');
+    const bidPx = sub(m.bid, offset);
+    const askPx = add(m.ask, offset);
+    if (cmp(bidPx, '0') > 0) bids.push({ price: bidPx, size: qty });
+    asks.push({ price: askPx, size: qty });
+  }
+  return { bids, asks };
+}
+
+function exitResult(pos: ReplayPosition, trigger: Dec, feeBps: Dec): Exit {
+  const raw =
+    pos.side === 'long' ? mul(pos.size, sub(trigger, pos.entryPrice), 'half-up') : mul(pos.size, sub(pos.entryPrice, trigger), 'half-up');
+  const fee = mul(mul(pos.size, trigger, 'ceil'), div(feeBps, '10000', 'half-up'), 'ceil');
+  const net = sub(raw, fee);
+  const aheadRaw =
+    pos.side === 'long' ? mul(pos.size, sub(trigger, pos.markPrice), 'half-up') : mul(pos.size, sub(pos.markPrice, trigger), 'half-up');
+  return {
+    orderId: `exit-${pos.symbol}-${trigger}`,
+    trigger,
+    result: net,
+    open: net,
+    ahead: sub(aheadRaw, fee),
+  };
+}
+
+/** Converts a real Desk Draft (and its resolved Preview) into an exact ReplayDecision. */
+export function draftToDecision(
+  draft: Draft,
+  preview: Preview,
+  scenario: ReplayScenarioPublic,
+): ReplayDecision | { readonly error: string } {
+  switch (draft.do) {
+    case 'protect':
+      return {
+        kind: 'protect',
+        symbol: draft.market,
+        stopAction: draft.stop === 'keep' ? 'keep' : draft.stop === 'none' ? 'none' : draft.stop === 'entry' ? 'entry' : 'set',
+        stopPrice: draft.stop === 'keep' || draft.stop === 'none' || draft.stop === 'entry' ? null : draft.stop,
+        targetAction: draft.target === 'keep' ? 'keep' : draft.target === 'none' ? 'none' : 'set',
+        targetPrice: draft.target === 'keep' || draft.target === 'none' ? null : draft.target,
+      };
+    case 'close':
+      return {
+        kind: 'close',
+        symbol: draft.market,
+        share: draft.share,
+        orderType: draft.kind,
+        price: draft.kind === 'limit' ? (draft.price ?? null) : null,
+        ...(draft.stopTo !== undefined
+          ? {
+              stopAction: draft.stopTo === 'entry' ? 'entry' : 'set',
+              stopPrice: draft.stopTo === 'entry' ? null : draft.stopTo,
+            }
+          : {}),
+        ...(draft.targetTo !== undefined ? { targetAction: 'set', targetPrice: draft.targetTo } : {}),
+      };
+    case 'open': {
+      const size = preview.size;
+      if (!size || cmp(size, '0') <= 0) return { error: 'Enter a size above zero.' };
+      const lev = draft.leverage ? Math.round(Number(draft.leverage)) : null;
+      return {
+        kind: 'open',
+        symbol: draft.market,
+        side: draft.side,
+        size,
+        orderType: draft.kind,
+        price: draft.kind === 'limit' ? (draft.price ?? null) : null,
+        leverage: lev && Number.isFinite(lev) ? lev : null,
+        stopPrice: draft.stop === 'none' ? null : draft.stop,
+        targetPrice: draft.target === 'none' ? null : draft.target,
+        reduceOnly: !!draft.closesOnly,
+      };
+    }
+    case 'flip':
+      return { kind: 'flip', symbol: draft.market };
+    case 'close all':
+      return { kind: 'close_all' };
+    case 'leverage': {
+      const lev = Math.round(Number(draft.leverage));
+      if (!Number.isFinite(lev) || lev < 1) return { error: 'Leverage must be at least 1x.' };
+      return { kind: 'leverage', symbol: draft.market, leverage: lev, marginMode: draft.marginMode };
+    }
+    case 'margin':
+      return {
+        kind: 'margin',
+        symbol: draft.market,
+        direction: draft.change === 'add' ? 'add' : 'remove',
+        amount: draft.amount,
+      };
+    case 'cancel':
+      return {
+        kind: 'cancel',
+        orderIds: draft.orders === 'all' ? 'all' : [...draft.orders],
+        symbol: draft.market ?? null,
+      };
+    case 'withdraw':
+      return { error: 'Withdrawals are not part of a ten-minute trade replay.' };
+    case 'top up':
+      return { error: 'Automatic top-up is not part of a single ten-minute replay decision. Use Add margin directly.' };
+    case 'change order':
+    case 'move orders': {
+      const hasOrders = scenario.orders.length > 0;
+      return {
+        error: hasOrders
+          ? 'Cancel and replace an order, or adjust stops and positions directly in this replay.'
+          : 'There are no open resting orders to move at the starting minute.',
+      };
+    }
+  }
+}
+
+export interface ReplayPlugOptions {
+  readonly scenario: ReplayScenarioPublic;
+  readonly onDecision: (decision: ReplayDecision) => Promise<void> | void;
+}
+
+/**
+ * Creates a self-contained Plug locked to `scenario` at T0.
+ * Never reads or writes to any real account; confirming any Review runs `onDecision`.
+ */
+export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): Plug {
+  const at = scenario.startMs;
+  const marketById = new Map<MarketId, ReplayMarketInfo>(scenario.markets.map((m) => [m.symbol, m]));
+  const posByMarket = new Map<MarketId, ReplayPosition>(scenario.positions.map((p) => [p.symbol, p]));
+  const leadByMarket = new Map<MarketId, readonly ReplayCandle[]>(scenario.leadCandles.map((s) => [s.symbol, s.candles]));
+
+  const markets: readonly Market[] = scenario.markets.map((m) => ({
+    id: m.symbol,
+    base: m.coin,
+    quote: 'USDC',
+    name: COIN_NAMES[m.coin] ?? m.coin,
+    kind: 'perp',
+    group: 'crypto',
+    open: true,
+    closed: null,
+    maxLeverage: m.maxLeverage,
+    sizeStep: m.lotSize,
+    priceStep: () => m.tickSize,
+    minValue: '10',
+    ...(m.onlyIsolated ? { isolatedOnly: true } : {}),
+  }));
+
+  const quotesRecord: Record<MarketId, Quote> = {};
+  const quoteLives = new Map<MarketId, Live<Quote>>();
+  const bookLives = new Map<MarketId, Live<Book>>();
+  const printLives = new Map<MarketId, Live<readonly Print[]>>();
+  const candleCache = new Map<string, Live<readonly Candle[]> & { older(): Promise<boolean> }>();
+
+  for (const m of scenario.markets) {
+    const lead = leadByMarket.get(m.symbol) ?? [];
+    const firstOpen = lead[0]?.openPrice ?? m.markPrice;
+    const change = cmp(firstOpen, '0') > 0 ? div(sub(m.markPrice, firstOpen), firstOpen, 'half-up') : null;
+    const q: Quote = {
+      mark: m.markPrice,
+      last: m.markPrice,
+      index: m.markPrice,
+      bid: m.bid,
+      ask: m.ask,
+      change24h: change,
+      high24h: null,
+      low24h: null,
+      volume24h: null,
+      openInterest: null,
+      funding: null,
+    };
+    quotesRecord[m.symbol] = q;
+    quoteLives.set(m.symbol, still(q, at));
+    bookLives.set(m.symbol, still(syntheticLevels(m), at));
+    printLives.set(m.symbol, still([], at));
+  }
+
+  const orders: readonly Order[] = scenario.orders.map((o) => ({
+    id: o.id,
+    market: o.symbol,
+    side: o.side,
+    kind: o.kind,
+    size: o.size,
+    filled: '0',
+    price: o.kind === 'limit' ? o.price : null,
+    trigger: o.triggerPrice,
+    closesOnly: o.reduceOnly,
+    at: scenario.startMs,
+  }));
+
+  const positions: readonly Position[] = scenario.positions.map((p) => {
+    const value = mul(p.size, p.markPrice, 'half-up');
+    const room =
+      p.liquidationPrice && cmp(p.markPrice, '0') > 0 ? div(abs(sub(p.markPrice, p.liquidationPrice)), p.markPrice, 'half-up') : null;
+    const stopOrd = scenario.orders.find((o) => o.symbol === p.symbol && o.kind === 'stop' && o.triggerPrice);
+    const targetOrd = scenario.orders.find((o) => o.symbol === p.symbol && o.kind === 'target' && o.triggerPrice);
+    return {
+      market: p.symbol,
+      side: p.side,
+      size: p.size,
+      entry: p.entryPrice,
+      mark: p.markPrice,
+      value,
+      profit: p.unrealisedPnl,
+      margin: p.margin,
+      leverage: String(p.leverage),
+      marginMode: p.marginMode,
+      liquidation: p.liquidationPrice,
+      share: cmp(p.margin, '0') > 0 ? div(p.unrealisedPnl, p.margin, 'half-up') : null,
+      room,
+      stop: stopOrd?.triggerPrice ? { ...exitResult(p, stopOrd.triggerPrice, scenario.takerFeeBps), orderId: stopOrd.id } : null,
+      target: targetOrd?.triggerPrice ? { ...exitResult(p, targetOrd.triggerPrice, scenario.takerFeeBps), orderId: targetOrd.id } : null,
+      guardsRead: 'known',
+      paid: null,
+      openedAt: null,
+    };
+  });
+
+  const account: Account = {
+    equity: scenario.startEquity,
+    free: scenario.free,
+    withdrawable: '0',
+    marginUsed: scenario.marginUsed,
+    openProfit: scenario.openProfit,
+    unread: ['withdrawable'],
+    inTrading: scenario.startEquity,
+  };
+
+  const holdings: readonly Holding[] = [
+    {
+      asset: 'USDC',
+      amount: scenario.startEquity,
+      price: '1',
+      value: scenario.startEquity,
+      name: 'Dollars',
+      where: 'trading',
+      change24h: null,
+    },
+  ];
+
+  const dangers: readonly Danger[] = positions
+    .filter((p) => !p.stop)
+    .map((p) => ({
+      kind: 'no stop' as const,
+      market: p.market,
+      title: `${p.market.replace(/-PERP$/, '')} has no stop`,
+      words: `${p.market.replace(/-PERP$/, '')} has no stop at this minute.`,
+      cost: null,
+      fix: null,
+    }));
+
+  const who: Who = { as: 'person', name: null, blocked: null };
+  const beforeShort: Short = { equity: scenario.startEquity, free: scenario.free, marginUsed: scenario.marginUsed };
+
+  let watchlistValue: readonly MarketId[] = scenario.markets.map((m) => m.symbol);
+  const watchListeners = new Set<() => void>();
+  const watchlist: Live<readonly MarketId[]> & { set(next: readonly MarketId[]): void } = {
+    read: () => ({ is: 'known', value: watchlistValue, at }),
+    watch: (cb) => {
+      watchListeners.add(cb);
+      return () => watchListeners.delete(cb);
+    },
+    set(next) {
+      watchlistValue = [...next];
+      for (const cb of watchListeners) cb();
+    },
+  };
+
+  function resolveSize(draft: Extract<Draft, { do: 'open' }>, m: ReplayMarketInfo, refPrice: Dec, lev: Dec): Dec | null {
+    const lot = cmp(m.lotSize, '0') > 0 ? m.lotSize : '0.001';
+    if (draft.size.in === 'base') return toStep(draft.size.amount, lot, 'floor');
+    if (draft.size.in === 'quote') return cmp(refPrice, '0') > 0 ? toStep(div(draft.size.amount, refPrice, 'floor'), lot, 'floor') : null;
+    if (draft.size.in === 'free') {
+      const budget = mul(scenario.free, draft.size.amount, 'floor');
+      const notional = mul(budget, lev, 'floor');
+      return cmp(refPrice, '0') > 0 ? toStep(div(notional, refPrice, 'floor'), lot, 'floor') : null;
+    }
+    if (draft.size.in === 'risk') {
+      if (draft.stop === 'none') return null;
+      const dist = abs(sub(refPrice, draft.stop));
+      if (isZero(dist)) return null;
+      return toStep(div(draft.size.amount, dist, 'floor'), lot, 'floor');
+    }
+    return null;
+  }
+
+  function preview(draft: Draft): Preview {
+    const problems: Problem[] = [];
+    const baseEmpty: Preview = {
+      problems,
+      size: null,
+      value: null,
+      margin: null,
+      price: null,
+      slippage: '0',
+      worst: null,
+      fee: null,
+      liquidation: { before: null, after: null },
+      ifStop: null,
+      ifTarget: null,
+      before: beforeShort,
+      after: beforeShort,
+    };
+
+    if (draft.do === 'withdraw' || draft.do === 'top up' || draft.do === 'change order' || draft.do === 'move orders') {
+      const msg = draftToDecision(draft, baseEmpty, scenario);
+      problems.push({ field: 'account', words: msg && 'error' in msg ? msg.error : 'Not supported in replay.', weight: 'stops' });
+      return baseEmpty;
+    }
+
+    if (draft.do === 'protect') {
+      const pos = posByMarket.get(draft.market);
+      const m = marketById.get(draft.market);
+      if (!pos || !m) {
+        problems.push({ field: 'market', words: `No open position in ${draft.market} at this minute.`, weight: 'stops' });
+        return baseEmpty;
+      }
+      const stopPx = draft.stop === 'entry' ? pos.entryPrice : draft.stop === 'keep' || draft.stop === 'none' ? null : draft.stop;
+      const targetPx = draft.target === 'keep' || draft.target === 'none' ? null : draft.target;
+      if (stopPx !== null) {
+        const wrongSide = pos.side === 'long' ? cmp(stopPx, m.markPrice) >= 0 : cmp(stopPx, m.markPrice) <= 0;
+        if (wrongSide) {
+          problems.push({
+            field: 'stop',
+            words:
+              pos.side === 'long' ? `Stop must sit below ${m.markPrice} for a long.` : `Stop must sit above ${m.markPrice} for a short.`,
+            weight: 'stops',
+          });
+        }
+      }
+      if (targetPx !== null) {
+        const wrongSide = pos.side === 'long' ? cmp(targetPx, m.markPrice) <= 0 : cmp(targetPx, m.markPrice) >= 0;
+        if (wrongSide) {
+          problems.push({
+            field: 'target',
+            words:
+              pos.side === 'long'
+                ? `Target must sit above ${m.markPrice} for a long.`
+                : `Target must sit below ${m.markPrice} for a short.`,
+            weight: 'stops',
+          });
+        }
+      }
+      const stopInfo = stopPx ? exitResult(pos, stopPx, scenario.takerFeeBps) : null;
+      const targetInfo = targetPx ? exitResult(pos, targetPx, scenario.takerFeeBps) : null;
+      return {
+        ...baseEmpty,
+        price: m.markPrice,
+        size: pos.size,
+        value: mul(pos.size, m.markPrice, 'half-up'),
+        fee: '0',
+        liquidation: { before: pos.liquidationPrice, after: pos.liquidationPrice },
+        ifStop: stopInfo?.result ?? null,
+        ifTarget: targetInfo?.result ?? null,
+        aheadIfStop: stopInfo?.ahead ?? null,
+        aheadIfTarget: targetInfo?.ahead ?? null,
+        exits: { stop: stopPx, target: targetPx },
+      };
+    }
+
+    if (draft.do === 'close') {
+      const pos = posByMarket.get(draft.market);
+      const m = marketById.get(draft.market);
+      if (!pos || !m) {
+        problems.push({ field: 'market', words: `No open position in ${draft.market} at this minute.`, weight: 'stops' });
+        return baseEmpty;
+      }
+      const px = draft.kind === 'limit' && draft.price ? draft.price : pos.side === 'long' ? m.bid : m.ask;
+      const sz = cmp(draft.share, '1') >= 0 ? pos.size : max(m.lotSize, toStep(mul(pos.size, draft.share, 'floor'), m.lotSize, 'floor'));
+      const val = mul(sz, px, 'half-up');
+      const bps = draft.kind === 'limit' ? scenario.makerFeeBps : scenario.takerFeeBps;
+      const fee = mul(val, div(bps, '10000', 'half-up'), 'ceil');
+      const rawPnl = pos.side === 'long' ? mul(sz, sub(px, pos.entryPrice), 'half-up') : mul(sz, sub(pos.entryPrice, px), 'half-up');
+      const net = sub(rawPnl, fee);
+      return {
+        ...baseEmpty,
+        effect: cmp(draft.share, '1') >= 0 ? 'closes' : 'shrinks',
+        size: sz,
+        value: val,
+        price: px,
+        fee,
+        earns: { amount: net, whole: cmp(draft.share, '1') >= 0 },
+        liquidation: { before: pos.liquidationPrice, after: cmp(draft.share, '1') >= 0 ? null : pos.liquidationPrice },
+      };
+    }
+
+    if (draft.do === 'close all') {
+      const closes = scenario.positions.map((pos) => {
+        const m = marketById.get(pos.symbol);
+        const px = m ? (pos.side === 'long' ? m.bid : m.ask) : pos.markPrice;
+        const val = mul(pos.size, px, 'half-up');
+        const fee = mul(val, div(scenario.takerFeeBps, '10000', 'half-up'), 'ceil');
+        const rawPnl =
+          pos.side === 'long' ? mul(pos.size, sub(px, pos.entryPrice), 'half-up') : mul(pos.size, sub(pos.entryPrice, px), 'half-up');
+        return { market: pos.symbol, size: pos.size, brings: sub(rawPnl, fee) };
+      });
+      if (closes.length === 0) problems.push({ field: 'account', words: 'There are no open positions at this minute.', weight: 'stops' });
+      const totalFee = scenario.positions.reduce(
+        (acc, pos) => add(acc, mul(mul(pos.size, pos.markPrice, 'half-up'), div(scenario.takerFeeBps, '10000', 'half-up'), 'ceil')),
+        '0',
+      );
+      return { ...baseEmpty, effect: 'closes', fee: totalFee, closes };
+    }
+
+    if (draft.do === 'flip') {
+      const pos = posByMarket.get(draft.market);
+      const m = marketById.get(draft.market);
+      if (!pos || !m) {
+        problems.push({ field: 'market', words: `No open position in ${draft.market} at this minute.`, weight: 'stops' });
+        return baseEmpty;
+      }
+      const px = pos.side === 'long' ? m.bid : m.ask;
+      const sz = mul(pos.size, '2', 'floor');
+      const val = mul(sz, px, 'half-up');
+      const fee = mul(val, div(scenario.takerFeeBps, '10000', 'half-up'), 'ceil');
+      return {
+        ...baseEmpty,
+        effect: 'turns',
+        size: sz,
+        value: val,
+        price: px,
+        fee,
+        liquidation: { before: pos.liquidationPrice, after: null },
+      };
+    }
+
+    if (draft.do === 'open') {
+      const m = marketById.get(draft.market);
+      if (!m) {
+        problems.push({ field: 'market', words: `${draft.market} is not part of this ten-minute replay.`, weight: 'stops' });
+        return baseEmpty;
+      }
+      const pos = posByMarket.get(draft.market);
+      const lev = draft.leverage ?? (pos ? String(pos.leverage) : String(Math.min(10, m.maxLeverage)));
+      const px = draft.kind === 'limit' && draft.price ? draft.price : draft.side === 'long' ? m.ask : m.bid;
+      const size = resolveSize(draft, m, px, lev);
+      if (!size || cmp(size, '0') <= 0) {
+        problems.push({ field: 'size', words: 'Enter a size above zero.', weight: 'stops' });
+        return baseEmpty;
+      }
+      const value = mul(size, px, 'half-up');
+      if (cmp(value, '10') < 0 && !draft.closesOnly) {
+        problems.push({ field: 'size', words: 'Minimum order value is $10.', weight: 'stops' });
+      }
+      const margin = div(value, lev, 'ceil');
+      const bps = draft.kind === 'limit' ? scenario.makerFeeBps : scenario.takerFeeBps;
+      const fee = mul(value, div(bps, '10000', 'half-up'), 'ceil');
+      if (!draft.closesOnly && cmp(add(margin, fee), scenario.free) > 0) {
+        problems.push({
+          field: 'size',
+          words: `Needs $${add(margin, fee)} free margin; $${scenario.free} is free at this minute.`,
+          weight: 'stops',
+          fits: mul(scenario.free, lev, 'floor'),
+        });
+      }
+      const ifStop =
+        draft.stop !== 'none'
+          ? sub(
+              draft.side === 'long' ? mul(size, sub(draft.stop, px), 'half-up') : mul(size, sub(px, draft.stop), 'half-up'),
+              mul(fee, '2', 'ceil'),
+            )
+          : null;
+      const ifTarget =
+        draft.target !== 'none'
+          ? sub(
+              draft.side === 'long' ? mul(size, sub(draft.target, px), 'half-up') : mul(size, sub(px, draft.target), 'half-up'),
+              mul(fee, '2', 'ceil'),
+            )
+          : null;
+      return {
+        ...baseEmpty,
+        effect: pos ? (pos.side === draft.side ? 'adds' : 'shrinks') : 'opens',
+        size,
+        value,
+        margin,
+        price: px,
+        worst: px,
+        fee,
+        ifStop,
+        ifTarget,
+        after: { equity: scenario.startEquity, free: max('0', sub(scenario.free, margin)), marginUsed: add(scenario.marginUsed, margin) },
+      };
+    }
+
+    if (draft.do === 'leverage') {
+      const m = marketById.get(draft.market);
+      const lev = Number(draft.leverage);
+      if (!m) {
+        problems.push({ field: 'market', words: `${draft.market} is not part of this ten-minute replay.`, weight: 'stops' });
+      } else if (!Number.isFinite(lev) || lev < 1 || lev > m.maxLeverage) {
+        problems.push({ field: 'leverage', words: `Leverage must be between 1x and ${m.maxLeverage}x.`, weight: 'stops' });
+      }
+      const pos = posByMarket.get(draft.market);
+      if (pos && pos.marginMode !== draft.marginMode) {
+        problems.push({ field: 'leverage', words: 'Cross and isolated margin can only be switched while flat.', weight: 'stops' });
+      }
+      return baseEmpty;
+    }
+
+    if (draft.do === 'margin') {
+      const pos = posByMarket.get(draft.market);
+      if (!pos || pos.marginMode !== 'isolated') {
+        problems.push({ field: 'market', words: 'Only an isolated position can change its own margin.', weight: 'stops' });
+        return baseEmpty;
+      }
+      const amt = draft.amount;
+      if (cmp(amt, '0') <= 0) problems.push({ field: 'size', words: 'Amount must be above zero.', weight: 'stops' });
+      if (draft.change === 'add' && cmp(amt, scenario.free) > 0) {
+        problems.push({ field: 'size', words: `Only $${scenario.free} is free to add at this minute.`, weight: 'stops' });
+      }
+      const newMargin = draft.change === 'add' ? add(pos.margin, amt) : max('0', sub(pos.margin, amt));
+      const newFree = draft.change === 'add' ? max('0', sub(scenario.free, amt)) : add(scenario.free, amt);
+      return {
+        ...baseEmpty,
+        size: amt,
+        value: amt,
+        ownMargin: {
+          asset: 'USDC',
+          most: draft.change === 'add' ? scenario.free : pos.margin,
+          keeps: div(mul(pos.size, pos.markPrice, 'ceil'), String(pos.leverage), 'ceil'),
+          before: { margin: pos.margin, free: scenario.free },
+          after: problems.length === 0 ? { margin: newMargin, free: newFree } : null,
+        },
+        after: { equity: scenario.startEquity, free: newFree, marginUsed: scenario.marginUsed },
+      };
+    }
+
+    if (draft.do === 'cancel') {
+      if (scenario.orders.length === 0)
+        problems.push({ field: 'market', words: 'There are no resting orders to cancel.', weight: 'stops' });
+      return baseEmpty;
+    }
+
+    return baseEmpty;
+  }
+
+  let reviewSeq = 0;
+  const sealedDecisions = new WeakMap<Reviewed, ReplayDecision>();
+
+  function summaryFor(draft: Draft, p: Preview): string {
+    if (draft.do === 'protect') return `Update ${draft.market.replace(/-PERP$/, '')} protection and run both 10-minute futures.`;
+    if (draft.do === 'close')
+      return `Close ${cmp(draft.share, '1') >= 0 ? 'all' : `${mul(draft.share, '100', 'half-up')}%`} of ${draft.market.replace(/-PERP$/, '')} and run both 10-minute futures.`;
+    if (draft.do === 'close all') return 'Close all positions and run both 10-minute futures.';
+    if (draft.do === 'flip') return `Reverse ${draft.market.replace(/-PERP$/, '')} and run both 10-minute futures.`;
+    if (draft.do === 'open')
+      return `${draft.side === 'long' ? 'Buy' : 'Sell'} ${p.size ?? ''} ${draft.market.replace(/-PERP$/, '')} and run both 10-minute futures.`;
+    if (draft.do === 'margin')
+      return `${draft.change === 'add' ? 'Add' : 'Remove'} $${draft.amount} margin on ${draft.market.replace(/-PERP$/, '')} and run both futures.`;
+    if (draft.do === 'leverage')
+      return `Set ${draft.market.replace(/-PERP$/, '')} to ${draft.leverage}x ${draft.marginMode} and run both futures.`;
+    return 'Run both 10-minute futures with this decision.';
+  }
+
+  function whatIf(prices: Readonly<Record<MarketId, Dec>>): WhatIf {
+    let delta = '0';
+    const posOut = scenario.positions.map((pos) => {
+      const px = prices[pos.symbol] ?? pos.markPrice;
+      const pnlAt =
+        pos.side === 'long' ? mul(pos.size, sub(px, pos.entryPrice), 'half-up') : mul(pos.size, sub(pos.entryPrice, px), 'half-up');
+      delta = add(delta, sub(pnlAt, pos.unrealisedPnl));
+      return { market: pos.symbol, profit: pnlAt, ends: null, price: px };
+    });
+    return {
+      equity: add(scenario.startEquity, delta),
+      change: delta,
+      openProfit: add(scenario.openProfit, delta),
+      free: add(scenario.free, delta),
+      positions: posOut,
+    };
+  }
+
+  return {
+    mode: 'practice',
+    who: still(who, at),
+    markets: still(markets, at),
+    quotes: still(quotesRecord, at),
+    quote(market: MarketId) {
+      return (
+        quoteLives.get(market) ??
+        still(
+          quotesRecord[scenario.primaryMarket] ?? {
+            mark: '0',
+            last: null,
+            index: null,
+            bid: null,
+            ask: null,
+            change24h: null,
+            high24h: null,
+            low24h: null,
+            volume24h: null,
+            openInterest: null,
+            funding: null,
+          },
+          at,
+        )
+      );
+    },
+    book(market: MarketId) {
+      return bookLives.get(market) ?? still({ bids: [], asks: [] }, at);
+    },
+    prints(market: MarketId) {
+      return printLives.get(market) ?? still([], at);
+    },
+    candles(market: MarketId, step: Step) {
+      const key = `${market}:${step}`;
+      const cached = candleCache.get(key);
+      if (cached) return cached;
+      const rows = toChartCandles(leadByMarket.get(market) ?? [], scenario.startMs, step);
+      const live = { ...still(rows, at), older: async () => false };
+      candleCache.set(key, live);
+      return live;
+    },
+    account: still(account, at),
+    worth: () => still([], at),
+    change: () =>
+      still(
+        {
+          from: scenario.startEquity,
+          to: scenario.startEquity,
+          deposits: '0',
+          withdrawals: '0',
+          trading: '0',
+          coins: '0',
+          funding: '0',
+          fees: '0',
+        },
+        at,
+      ),
+    holdings: still(holdings, at),
+    positions: still(positions, at),
+    orders: still(orders, at),
+    fills: still<readonly Fill[]>([], at),
+    events: still([], at),
+    dangers: still(dangers, at),
+    holds: still([], at),
+    watchlist,
+    preview,
+    whatIf,
+    say: () => ({ draft: null, parts: [], problems: [], next: [] }),
+    async review(draft: Draft): Promise<Reviewed | Refused> {
+      const p = preview(draft);
+      const blocking = p.problems.find((each) => each.weight === 'stops');
+      if (blocking) return { refused: 'replay.invalid', words: blocking.words };
+      const decision = draftToDecision(draft, p, scenario);
+      if (decision && 'error' in decision) return { refused: 'replay.unsupported', words: decision.error };
+      const rev = {
+        id: `replay-rev-${++reviewSeq}`,
+        draft,
+        preview: p,
+        words: summaryFor(draft, p),
+        until: Date.now() + 120_000,
+      } as Reviewed;
+      sealedDecisions.set(rev, decision);
+      return rev;
+    },
+    async send(reviewed: Reviewed, underway): Promise<Outcome> {
+      const decision = sealedDecisions.get(reviewed);
+      if (decision === undefined) {
+        return { result: 'refused', code: 'replay.unsealed', words: 'Review this decision again before running.' };
+      }
+      underway?.left();
+      await onDecision(decision);
+      return {
+        result: 'accepted',
+        filled: reviewed.preview.size ?? '0',
+        price: reviewed.preview.price,
+        orders: [reviewed.id],
+        protected: true,
+      };
+    },
+  };
+}

@@ -1,0 +1,127 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { ReplayDecision, ReplayScenarioPublic } from '../../plug/replay';
+import { createReplayPlug } from './replay-plug';
+
+const START_MS = Date.parse('2026-12-24T18:15:00.000Z');
+
+const SAMPLE: ReplayScenarioPublic = {
+  id: 'btc-selloff-dec24',
+  title: 'BTC long · 10-minute selloff',
+  subtitle: '24 Dec 2026, 18:15 UTC',
+  source: 'recorded',
+  address: null,
+  startMs: START_MS,
+  endMs: START_MS + 600_000,
+  primaryMarket: 'BTC-PERP',
+  markets: [
+    {
+      symbol: 'BTC-PERP',
+      coin: 'BTC',
+      szDecimals: 5,
+      maxLeverage: 40,
+      onlyIsolated: false,
+      tickSize: '0.1',
+      lotSize: '0.00001',
+      markPrice: '49199',
+      bid: '49199',
+      ask: '49199.1',
+    },
+  ],
+  leadCandles: [
+    {
+      symbol: 'BTC-PERP',
+      candles: [
+        {
+          openMs: START_MS - 120_000,
+          openPrice: '49250',
+          highPrice: '49260',
+          lowPrice: '49200',
+          closePrice: '49210',
+          baseVolume: '12',
+        },
+        {
+          openMs: START_MS - 60_000,
+          openPrice: '49210',
+          highPrice: '49220',
+          lowPrice: '49190',
+          closePrice: '49199',
+          baseVolume: '15',
+        },
+        // Even if a future candle were accidentally present, the plug filters strictly < startMs.
+        {
+          openMs: START_MS,
+          openPrice: '49199',
+          highPrice: '49200',
+          lowPrice: '48700',
+          closePrice: '48711',
+          baseVolume: '90',
+        },
+      ],
+    },
+  ],
+  startEquity: '4297.5',
+  startCash: '1800',
+  free: '1800',
+  marginUsed: '2950',
+  openProfit: '-452.5',
+  makerFeeBps: '1.5',
+  takerFeeBps: '4.5',
+  positions: [
+    {
+      symbol: 'BTC-PERP',
+      side: 'long',
+      size: '2.5',
+      entryPrice: '49380',
+      markPrice: '49199',
+      margin: '2950',
+      leverage: 40,
+      marginMode: 'isolated',
+      unrealisedPnl: '-452.5',
+      liquidationPrice: '48808.2',
+    },
+  ],
+  orders: [],
+  gaps: [],
+};
+
+describe('createReplayPlug', () => {
+  // Catches: future candles leaking onto the desk chart before the user runs, or send failing to isolate decisions.
+  it('hides candles at or after startMs and intercepts confirmed desk decisions cleanly', async () => {
+    const received: ReplayDecision[] = [];
+    const onDecision = vi.fn(async (d: ReplayDecision) => {
+      received.push(d);
+    });
+    const plug = createReplayPlug({ scenario: SAMPLE, onDecision });
+
+    const oneMin = plug.candles('BTC-PERP', '1m').read();
+    expect(oneMin.is).toBe('known');
+    if (oneMin.is === 'known') {
+      expect(oneMin.value.length).toBe(2);
+      for (const bar of oneMin.value) expect(bar.t).toBeLessThan(START_MS);
+    }
+
+    // Stop on the wrong side of mark is rejected at review
+    const bad = await plug.review({ do: 'protect', market: 'BTC-PERP', stop: '49500', target: 'keep' });
+    expect('refused' in bad).toBe(true);
+
+    // Valid stop passes review and calls onDecision on send
+    const good = await plug.review({ do: 'protect', market: 'BTC-PERP', stop: '49050', target: 'keep' });
+    expect('refused' in good).toBe(false);
+    if ('refused' in good) return;
+    const outcome = await plug.send(good);
+    expect(outcome.result).toBe('accepted');
+    expect(onDecision).toHaveBeenCalledTimes(1);
+    expect(received[0]).toEqual({
+      kind: 'protect',
+      symbol: 'BTC-PERP',
+      stopAction: 'set',
+      stopPrice: '49050',
+      targetAction: 'keep',
+      targetPrice: null,
+    });
+
+    // Withdraw is refused cleanly
+    const wd = await plug.review({ do: 'withdraw', asset: 'USDC', amount: '100', to: '0x1111111111111111111111111111111111111111' });
+    expect('refused' in wd).toBe(true);
+  });
+});
