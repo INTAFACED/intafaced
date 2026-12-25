@@ -5,6 +5,8 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { keepFilled, keptWhole } from './active-account-kept.mjs';
 import { viewerToken } from './beta-front.mjs';
+import { actorHash } from './beta-rewind-scrub.mjs';
+import { deleteActorTapes, loadOrCreateSalt } from './beta-rewind-store.mjs';
 import { giftReports, liveDeps, readTestnet, testnetAddress, testnetCandidates, testnetStep } from './beta-testnet.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -149,9 +151,31 @@ export function revokePlan({ users, token, email = null }) {
   return users.filter((u) => invitedOwner(u.email, one) === token).map((u) => u.id);
 }
 
+export function purgeRevokedRewindTapes(rewindDir, token) {
+  if (!rewindDir || !TOKEN_RE.test(String(token ?? ''))) {
+    return { deletedSessions: 0, deletedBlobs: 0, deletedHours: 0, skipped: true };
+  }
+  const saltPath = path.join(rewindDir, 'salt');
+  if (!fs.existsSync(rewindDir) || !fs.existsSync(saltPath)) {
+    return { deletedSessions: 0, deletedBlobs: 0, deletedHours: 0, skipped: true };
+  }
+  const salt = loadOrCreateSalt(rewindDir);
+  const actor = actorHash(salt, token);
+  if (!actor) return { deletedSessions: 0, deletedBlobs: 0, deletedHours: 0, skipped: true };
+  return { ...deleteActorTapes(rewindDir, actor), skipped: false };
+}
+
 async function revoke({ root, checkout, token }) {
   const files = invitedPaths(root);
   if (!revokeInvited(files.invited, token)) throw new Error(`${token} is not a tester's token`);
+  try {
+    const purged = purgeRevokedRewindTapes(path.join(root, 'rewind'), token);
+    if (!purged.skipped && purged.deletedSessions > 0) {
+      console.log(`revoke: purged ${purged.deletedSessions} rewind session(s) and ${purged.deletedBlobs} blob(s) for ${token}`);
+    }
+  } catch (err) {
+    console.log(`revoke: rewind purge failed: ${err.message}`);
+  }
   console.log(`revoked ${token}: off the invite list; the front and the mailbox refuse them, no pass approves or funds them`);
   const gates = await import(pathToFileURL(path.join(checkout, 'tooling', 'scripts', 'local-test-gates.mjs')).href);
   const secrets = readJson(gates.gatePaths().secrets, null);

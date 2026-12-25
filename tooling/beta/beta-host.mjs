@@ -14,6 +14,7 @@ import { liveDeps } from './beta-testnet.mjs';
 import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
 import { downIssuePath, downPass } from './beta-down.mjs';
 import { ghDeps } from './beta-reports.mjs';
+import { RETENTION_MS, pruneExpired } from './beta-rewind-store.mjs';
 import { isMainRun } from '../ci/journey-verdict.mjs';
 import { building } from '../ci/phase.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
@@ -1148,7 +1149,14 @@ export async function round(paths = betaPaths(), io = {}) {
       status = { state: 'up', sha: prev.sha, updatedAt: prev.updatedAt, mainAt, upSince: prev.upSince, check: prev.check };
       why = `${why}; ${prev.sha.slice(0, 9)} still serves (${ended.reason})`;
     }
-    if (status.state === 'up') good = status.sha;
+    if (status.state === 'up') {
+      good = status.sha;
+      try {
+        archiveServedBuild(paths, status.sha, { now: now() });
+      } catch (err) {
+        log(paths, `rewind archive: ${err.message}`);
+      }
+    }
     record();
     const wanted = readJson(paths.wanted, null)?.sha;
     if (wanted && good && git(paths.checkout, 'merge-base', '--is-ancestor', wanted, good).status === 0) fs.rmSync(paths.wanted);
@@ -1741,6 +1749,19 @@ async function serve(paths) {
       log(paths, `assets: ${err.message}`);
     }
     try {
+      const rewindDir = path.join(paths.root, 'rewind');
+      if (fs.existsSync(rewindDir)) {
+        const { prunedBuilds, prunedRewind } = archiveServedBuild(paths, null);
+        const h = prunedRewind?.deletedHours.length ?? 0;
+        const a = prunedRewind?.deletedArtifacts.length ?? 0;
+        const t = prunedRewind?.deletedTests.length ?? 0;
+        if (h + a + t + prunedBuilds.length > 0)
+          log(paths, `rewind: pruned ${h} hour(s), ${prunedBuilds.length} build(s), ${a} artifact(s), ${t} test(s)`);
+      }
+    } catch (err) {
+      log(paths, `rewind prune: ${err.message}`);
+    }
+    try {
       syncPriority(paths);
     } catch (err) {
       log(paths, `priority: ${err.message}`);
@@ -1805,6 +1826,116 @@ WantedBy=default.target
 }
 
 const FRONT_SERVICE = 'intafaced-beta-front.service';
+export const FRONT_FILES = Object.freeze([
+  'beta-front.mjs',
+  'beta-rewind-probe.mjs',
+  'beta-rewind-scrub.mjs',
+  'beta-rewind-store.mjs',
+  'beta-rewind-worker.mjs',
+]);
+
+export function frontFingerprint(checkout) {
+  const betaDir = path.join(checkout, 'tooling', 'beta');
+  if (!fs.existsSync(path.join(betaDir, 'beta-front.mjs'))) return null;
+  const hash = crypto.createHash('sha256');
+  for (const name of [...FRONT_FILES].sort()) {
+    let bytes;
+    try {
+      bytes = fs.readFileSync(path.join(betaDir, name));
+    } catch {
+      continue;
+    }
+    hash.update(name).update('\0').update(bytes).update('\0');
+  }
+  return hash.digest('hex');
+}
+
+function copyTreeHardlinkOrCopy(srcDir, dstDir) {
+  fs.mkdirSync(dstDir, { recursive: true, mode: 0o700 });
+  for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+    const src = path.join(srcDir, entry.name);
+    const dst = path.join(dstDir, entry.name);
+    if (entry.isDirectory()) {
+      copyTreeHardlinkOrCopy(src, dst);
+    } else if (entry.isFile()) {
+      try {
+        fs.linkSync(src, dst);
+      } catch {
+        fs.copyFileSync(src, dst);
+      }
+    }
+  }
+}
+
+/**
+ * Archives the served `apps/customer/dist` build under `<root>/rewind/builds/<sha>` for offline replay
+ * and prunes build archives & rewind tapes older than 7 days (`RETENTION_MS`).
+ */
+export function archiveServedBuild(paths, sha, { now = Date.now(), retentionMs = RETENTION_MS } = {}) {
+  const cleanSha = typeof sha === 'string' && /^[0-9a-f]{7,40}$/i.test(sha.trim()) ? sha.trim() : null;
+  const srcDist = path.join(paths.checkout, 'apps', 'customer', 'dist');
+  const rewindDir = path.join(paths.root, 'rewind');
+  const buildsDir = path.join(rewindDir, 'builds');
+  let archived = false;
+  let dir = null;
+
+  if (cleanSha && fs.existsSync(srcDist)) {
+    fs.mkdirSync(rewindDir, { recursive: true, mode: 0o700 });
+    fs.mkdirSync(buildsDir, { recursive: true, mode: 0o700 });
+    const targetDir = path.join(buildsDir, cleanSha);
+    const metaPath = path.join(targetDir, 'meta.json');
+    const meta = JSON.stringify({ sha: cleanSha, archivedAt: new Date(now).toISOString() }, null, 2) + '\n';
+    if (fs.existsSync(targetDir)) {
+      fs.writeFileSync(metaPath, meta, { mode: 0o600 });
+      try {
+        const at = new Date(now);
+        fs.utimesSync(targetDir, at, at);
+      } catch {}
+    } else {
+      const staging = path.join(buildsDir, `.${cleanSha}.${process.pid}.${Date.now()}.tmp`);
+      fs.rmSync(staging, { recursive: true, force: true });
+      try {
+        copyTreeHardlinkOrCopy(srcDist, staging);
+        fs.writeFileSync(path.join(staging, 'meta.json'), meta, { mode: 0o600 });
+        fs.chmodSync(staging, 0o700);
+        fs.renameSync(staging, targetDir);
+      } catch (err) {
+        fs.rmSync(staging, { recursive: true, force: true });
+        throw err;
+      }
+    }
+    archived = true;
+    dir = targetDir;
+  }
+
+  const prunedBuilds = [];
+  if (fs.existsSync(buildsDir)) {
+    for (const entry of fs.readdirSync(buildsDir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+      if (cleanSha && entry.name === cleanSha) continue;
+      const full = path.join(buildsDir, entry.name);
+      let ts = NaN;
+      try {
+        const meta = JSON.parse(fs.readFileSync(path.join(full, 'meta.json'), 'utf8'));
+        ts = Date.parse(meta?.archivedAt ?? '');
+      } catch {}
+      if (!Number.isFinite(ts)) {
+        try {
+          ts = fs.statSync(full).mtimeMs;
+        } catch {
+          continue;
+        }
+      }
+      if (ts + retentionMs <= now) {
+        fs.rmSync(full, { recursive: true, force: true });
+        prunedBuilds.push(entry.name);
+      }
+    }
+  }
+
+  const prunedRewind = fs.existsSync(rewindDir) ? pruneExpired(rewindDir, { now, retentionMs }) : null;
+  return { archived, dir, prunedBuilds, prunedRewind };
+}
 
 function frontUnitText(paths) {
   return `[Unit]
@@ -1835,7 +1966,7 @@ export function syncFront(paths, systemctl = (...args) => spawnSync('systemctl',
     unitOnDisk = fs.readFileSync(paths.frontUnit, 'utf8');
   } catch {}
   const unitWanted = frontUnitText(paths);
-  const hash = fileHash(path.join(paths.checkout, 'tooling', 'beta', 'beta-front.mjs'));
+  const hash = frontFingerprint(paths.checkout);
   const action = frontAction({ unitOnDisk, unitWanted, startedOn: readJson(paths.front, {})?.sha256 ?? null, fileHash: hash });
   if (action === 'none' || action === 'keep') return action;
   if (action === 'install') {
