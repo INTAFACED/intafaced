@@ -1096,7 +1096,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     if (!v?.side || more || !exits || !['long', 'short'].includes(v.t.low) || !before || isName(after)) return null;
     if (!isName(before) && !WHOSE.includes(before.low)) return null;
     if (riskSaid || has.risk.length || has.lev.length) return null;
-    if (has.size.length > 0 && !STOP.includes(first.low) && !first.means?.startsWith('target')) return null;
+    if ((has.size.length > 0 || has.entry.length > 0) && !STOP.includes(first.low) && !first.means?.startsWith('target')) return null;
     const mine = found.some((f) => f.ms.some((m) => posOf(s, m.id)?.dir === (v.side === 'long' ? 1 : -1)));
     return mine || STOP.includes(first.low) || first.means?.startsWith('target') ? v.side : null;
   })();

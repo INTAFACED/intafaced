@@ -246,11 +246,18 @@ describe('spoken trades', () => {
         'Would shorting a thousand dollars of US oil here with a stop at eighty six put me over my risk budget?',
         'yeah buy like eight hundred bucks of link, stop two percent... actually you know what, nah, forget the whole thing, scrap that',
         'Buy five hundred bucks of spot bitcoin with five x leverage and a three percent stop.',
+        'long sol 500 dollars stop 20 below',
+        'long sol 500 dollars, get me out if it drops 20',
+        'long sol 500 dollars, get me out 20 down',
       ]) {
         const r = run(line, { profile: 'empty' });
         expect(r.draft, line).toBeNull();
         expect(r.problems.length, line).toBeGreaterThan(0);
       }
+      // Limit order with side after coin while already holding that side must ask for size (not reject limit price as a protect line!)
+      const limitWhileHeld = run('btc long at 44000 stop 43000', { profile: 'full' });
+      expect(limitWhileHeld.draft).toBeNull();
+      expect(limitWhileHeld.problems.map((p) => p.words).join(' ')).toMatch(/how much/i);
       // Negated portfolio closes, unrecognized group filters, trailing qualifiers, and negated/vague history repeats (tested against 'full' profile!)
       for (const line of [
         "I don't want to close my losers",

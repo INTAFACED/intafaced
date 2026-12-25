@@ -1628,23 +1628,24 @@ function rewriteNaturalClauses(
   s = s
     .replace(/\bstop-loss\b/gi, 'stop')
     .replace(/\btake-profit\b/gi, 'target')
+    // Require `%` on relative-move exit clauses ("drops 3%", NOT bare dollar offset "drops 20" which must NEVER become an absolute stop at $20!)
     .replace(
-      /\b(?:and\s+)?(?:just\s+)?(?:get|pull|take|bail)\s*(?:me\s+)?(?:out\s+)?(?:if\s+(?:it|we)\s+|when\s+(?:it|we)\s+)?(drops?|falls?|dumps?|dips?|loses?|lose|goes?\s+down|goes?\s+up|rises?|pumps?|rips?|spikes?|rallies|tanks?|crashes?|sells?\s+off|reverses?|moves?)\s*(?:(?:by|uh+|um+|like)\s+)*(\$?\d+(?:\.\d+)?%?)(\s+against(?:\s+me)?)?/gi,
+      /\b(?:and\s+)?(?:just\s+)?(?:get|pull|take|bail)\s*(?:me\s+)?(?:out\s+)?(?:if\s+(?:it|we)\s+|when\s+(?:it|we)\s+)?(drops?|falls?|dumps?|dips?|loses?|lose|goes?\s+down|goes?\s+up|rises?|pumps?|rips?|spikes?|rallies|tanks?|crashes?|sells?\s+off|reverses?|moves?)\s*(?:(?:by|uh+|um+|like)\s+)*(\d+(?:\.\d+)?%)(\s+against(?:\s+me)?)?/gi,
       (all, move: string, val: string, against?: string) => {
         const k = exitKindForMove(move, Boolean(against));
         return k ? `${k} ${val}` : all;
       },
     )
     .replace(
-      /\b(?:and\s+)?(?:just\s+)?(?:cut|close)\s+it\s+(?:if\s+(?:it|we)\s+(drops?|falls?|dumps?|dips?|loses?|lose|goes?\s+down|goes?\s+up|rises?|pumps?)\s*(?:by\s+)?|at\s+)(\$?\d+(?:\.\d+)?%?)/gi,
-      (all, move: string | undefined, val: string) => {
-        if (!move) return `stop ${val}`;
-        const k = exitKindForMove(move, false);
-        return k ? `${k} ${val}` : all;
+      /\b(?:and\s+)?(?:just\s+)?(?:cut|close)\s+it\s+(?:if\s+(?:it|we)\s+(drops?|falls?|dumps?|dips?|loses?|lose|goes?\s+down|goes?\s+up|rises?|pumps?)\s*(?:by\s+)?(\d+(?:\.\d+)?%)|at\s+(\$?\d+(?:\.\d+)?)(?!\s*(?:%|below|under|above|over|down|up|away)))/gi,
+      (all, move: string | undefined, pctVal: string | undefined, absVal: string | undefined) => {
+        if (absVal) return `stop ${absVal}`;
+        const k = move ? exitKindForMove(move, false) : null;
+        return k && pctVal ? `${k} ${pctVal}` : all;
       },
     )
     .replace(
-      /\bif\s+(?:it|we)\s+(drops?|falls?|dumps?|dips?|loses?|lose|goes?\s+down|goes?\s+up|rises?|pumps?)\s*(?:by\s+)?(\$?\d+(?:\.\d+)?%?)\s*,?\s*(?:just\s+)?(?:get\s+(?:me\s+)?out|pull\s+(?:me\s+)?out|bail|cut\s+it|close\s+it|i\s+want\s+out)/gi,
+      /\bif\s+(?:it|we)\s+(drops?|falls?|dumps?|dips?|loses?|lose|goes?\s+down|goes?\s+up|rises?|pumps?)\s*(?:by\s+)?(\d+(?:\.\d+)?%)\s*,?\s*(?:just\s+)?(?:get\s+(?:me\s+)?out|pull\s+(?:me\s+)?out|bail|cut\s+it|close\s+it|i\s+want\s+out)/gi,
       (all, move: string, val: string) => {
         const k = exitKindForMove(move, false);
         return k ? `${k} ${val}` : all;
@@ -1653,8 +1654,8 @@ function rewriteNaturalClauses(
     // "85.42 is where I'm wrong so put the stop there" / "7400 is my stop" / "132.45 on the stop" / "I'm out at 5.30"
     .replace(/\b(\$?\d+(?:\.\d+)?%?)\s+is\s+(?:my\s+stop|where\s+i'?m\s+wrong(?:\s+so\s+put\s+the\s+stop\s+there)?)\b/gi, 'stop $1')
     .replace(/\b(\$?\d+(?:\.\d+)?%?)\s+on\s+the\s+(?:stop|sl)\b/gi, 'stop $1')
-    .replace(/\bi(?:'?m|\s+am)\s+out\s+at\s+(\$?\d+(?:\.\d+)?%?)\b/gi, 'stop $1')
-    .replace(/\b(?:get|pull)\s+(?:me\s+)?out\s+(?:at\s+)?(\$?\d+(?:\.\d+)?%?)(?:\s+(?:down|up|below|above|under|over))?\b/gi, 'stop $1')
+    .replace(/\bi(?:'?m|\s+am)\s+out\s+at\s+(\$?\d+(?:\.\d+)?%?)(?!\s*(?:below|under|above|over|down|up|away))\b/gi, 'stop $1')
+    .replace(/\b(?:get|pull)\s+(?:me\s+)?out\s+at\s+(\$?\d+(?:\.\d+)?)(?!\s*(?:%|below|under|above|over|down|up|away))\b/gi, 'stop $1')
     // German exit conditionals: side-aware ("wenn's 5% fällt bin ich raus" on long -> stop 5%, on short -> target 5%)
     .replace(
       /\b(?:und\s+)?wenn(?:'?s|\s+es|\s+s)?\s+(?:um\s+)?(\d+(?:\.\d+)?%)\s+(fällt|faellt|dropped|droppt|steigt|sinkt|runtergeht|hochgeht)\s*,?\s*(?:bin\s+ich\s+raus|geh\s+ich\s+raus|will\s+ich\s+raus|raus)/gi,
@@ -1710,8 +1711,13 @@ function rewriteNaturalClauses(
       /\b(?:stopp?|sl)\s+(?:auf|bei|to|at)\s+(?:einstand|einstieg|break\s*-?\s*even|be)(?:\s*,?\s*(?:break\s*-?\s*even|be|entry))?\b/gi,
       'stop entry',
     )
+    // Only strip trailing direction words ("below", "above", "down", "away") after a PERCENTAGE stop ("stop 3% below"), NEVER after a plain/dollar number ("stop 20 below" = dollar offset!)
     .replace(
-      /\b(?:stopp?|sl)\s+(?:goes?\s+(?:at|to)\s+|at\s+|to\s+|bei\s+|auf\s+|is\s+)?(?:uh\s+|um\s+)?(\$?\d+(?:\.\d+)?(?:%|\b))(?:\s+(?:under|below|above|over|down|up|away|drunter|drüber|drueber|darunter|darüber)(?:\s+(?:entry|from\s+the\s+ask|from\s+the\s+bid|the\s+ask|the\s+bid))?\b)?/gi,
+      /\b(?:stopp?|sl)\s+(?:goes?\s+(?:at|to)\s+|at\s+|to\s+|bei\s+|auf\s+|is\s+)?(?:uh\s+|um\s+)?(\d+(?:\.\d+)?%)(?:\s+(?:under|below|above|over|down|up|away|drunter|drüber|drueber|darunter|darüber)(?:\s+(?:entry|from\s+the\s+ask|from\s+the\s+bid|the\s+ask|the\s+bid))?\b)?/gi,
+      'stop $1',
+    )
+    .replace(
+      /\b(?:stopp?|sl)\s+(?:goes?\s+(?:at|to)\s+|at\s+|to\s+|bei\s+|auf\s+|is\s+)?(?:uh\s+|um\s+)?(\$?\d+(?:\.\d+)?)\b(?!\s*(?:%|under|below|above|over|down|up|away|drunter|drüber|drueber|darunter|darüber)\b)/gi,
       'stop $1',
     )
     .replace(/(?<![\d.$])\b(\d+(?:\.\d+)?%)\s+(?:(?:protective|hard|downside|upside)\s+)?(?:stop(?:\s*loss)?|stopp|sl)\b/gi, 'stop $1')
@@ -2119,7 +2125,17 @@ function scanSafetyVetoes(postCorrectionText: string, rawBeforeRewrite: string, 
     };
   }
 
-  // 6. Vague price words (when used for stop or entry price!)
+  // 6. Vague price words & dollar-distance stop offsets ("stop 20 below", "get me out 20 down" — NEVER turn a distance offset into an absolute stop price!)
+  if (
+    /\b(?:stopp?|sl|get\s+(?:me\s+)?out|pull\s+(?:me\s+)?out)\s+(?:(?:at|by)\s+)?\$?\d+(?:\.\d+)?(?!\s*%)\s+(?:below|under|above|over|down|up|away|drunter|drüber|drueber|darunter|darüber)\b/i.test(
+      low,
+    ) ||
+    /\b(?:get|pull|take|bail)\s*(?:me\s+)?(?:out\s+)?(?:if\s+(?:it|we)\s+|when\s+(?:it|we)\s+)?(?:drops?|falls?|dumps?|dips?|loses?|lose|goes?\s+down|goes?\s+up|rises?|pumps?)\s*(?:by\s+)?\$?\d+(?:\.\d+)?(?!\s*%)\b/i.test(
+      low,
+    )
+  ) {
+    return { kind: 'veto', field: 'stop', words: 'Say an exact stop price or percentage, not a dollar distance.', next: [] };
+  }
   if (
     /\b(?:on\s+a\s+dip|on\s+the\s+dip|on\s+a\s+pullback|on\s+a\s+retest|on\s+a\s+breakout|near\s+support|at\s+resistance|cheaper|better\s+price|etwas\s+tiefer|günstiger|guenstiger)\b/i.test(
       low,
