@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { NOT_YET } from '../../../base/known';
 import type { Account, Draft, Known, Live, Market, Order, Plug, Position, Preview, Quote, Who } from '../../../plug';
 import { SEEN } from '../../columns/meant';
-import { Engine, Shell } from '../core';
+import { type DeskEventState, Engine, Shell } from '../core';
 import { TicketLink } from '../Link';
 import { Ticket } from './Ticket';
 import { ticket as LinkedTicket } from './Views';
@@ -108,18 +108,21 @@ async function showTicket(positions: Position[] = [], orders: Order[] = [], next
     },
   });
   const quotes = live(quote);
-  const shell = { market: 'X-PERP', limit: null, accepted: null, instruction: null, review, popup: () => {} } as never;
-  await act(async () =>
-    root.render(
-      <Engine.Provider value={plug}>
-        <Shell.Provider value={shell}>
-          <TicketLink>
-            <Ticket m={market} />
-          </TicketLink>
-        </Shell.Provider>
-      </Engine.Provider>,
-    ),
-  );
+  const shell = { market: 'X-PERP', limit: null, accepted: null, instruction: null, review, popup: () => {} };
+  const render = (events: Partial<DeskEventState> = {}) =>
+    act(async () =>
+      root.render(
+        <Engine.Provider value={plug}>
+          <Shell.Provider value={{ ...shell, ...events } as never}>
+            <TicketLink>
+              <Ticket m={market} />
+            </TicketLink>
+          </Shell.Provider>
+        </Engine.Provider>,
+      ),
+    );
+  await render();
+  return render;
 }
 
 const box = () => document.querySelector<HTMLInputElement>('[data-label="Size"] input,[data-label="Risk $"] input')!;
@@ -242,6 +245,22 @@ test('the desk needs a new press for each permission that replaces Review', asyn
   } finally {
     vi.useRealTimers();
   }
+});
+
+// Catches: typing 30 triggers the 30% shortcut when Size is selected but the button still has focus (#5686).
+test.each([
+  ['a book price', { limit: { market: market.id, price: '99.95' } }],
+  ['Focus size', { instruction: { market: market.id, action: 'Focus size' } }],
+] as const)('%s moves focus to Size and selects its whole value', async (_, events) => {
+  const render = await showTicket();
+  const button = document.body.appendChild(document.createElement('button'));
+  button.focus();
+  expect(document.activeElement).toBe(button);
+  await render(events);
+  const size = box();
+  expect(document.activeElement).toBe(size);
+  expect(size.value).not.toBe('');
+  expect([size.selectionStart, size.selectionEnd]).toEqual([0, size.value.length]);
 });
 
 // Catches: a unit change taking the next price keystrokes back into Size (#17985). Both fields accept decimal text.

@@ -5,10 +5,13 @@
 import type { JSX } from 'react';
 import type { Row } from '../../base/command/index.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
-import { useLive } from '../../base/use-live.ts';
+import { useLive, usePart } from '../../base/use-live.ts';
 import type { Change, Dec, Known, Live, MarketId, Plug } from '../../plug.ts';
+import type { Gap } from '../../plug/money.ts';
 import type { Told } from '../../plug/rest.ts';
 import { inCents } from '../../base/total.ts';
+import { unreadHere } from '../columns/can.ts';
+import { SOME } from '../columns/state.tsx';
 import { Moved, Price, cash, many, pct, plain, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { known, type Page } from '../columns/trail.ts';
 import { gets } from '../columns/cents.ts';
@@ -118,12 +121,15 @@ export function useAskedTime(plug: Plug, text: string): object {
     holdings = useLive<unknown>(risk ? plug.holdings : NEVER),
     risks = useLive<unknown>(risk ? (plug.dangers ?? NEVER) : NEVER),
     gaps = useLive<unknown>(risk ? (plug.money?.gaps ?? NEVER) : NEVER),
-    markets = useLive<unknown>(risk ? plug.markets : NEVER);
+    markets = useLive<unknown>(risk ? plug.markets : NEVER),
+    /** What somebody has is told with the places that weren't read, so the answer changes as soon as one of them answers or falls silent. */ mine =
+      /\b(i|my|mine)\b/i.test(t),
+    unread = usePart<readonly Gap[], string>(mine ? (plug.money?.gaps ?? NEVER) : NEVER, (all) => all.map((g) => g.id).join());
   // What was paid is told from these two, and nothing here reads them otherwise: "fees this week" would wait for good.
   const pays = !!plug.rest && (paidAsk(t) !== null || (/\b(fees?|funding)\b/i.test(t) && /\b(i|my|we|our)\b/i.test(t))),
     fills = useLive<unknown>(pays ? plug.fills : NEVER),
     events = useLive<unknown>(pays ? plug.events : NEVER);
-  return useKept([time, trade, stops, holdings, risks, gaps, markets, fills, events], () => (risk || pays ? {} : time));
+  return useKept([time, trade, stops, holdings, risks, gaps, markets, unread, fills, events], () => (risk || mine || pays ? {} : time));
 }
 /** "Fees this week", without a word of asking: the account's own answer, or why there is none now. */
 function shortly(plug: Plug, t: string): Asked | null {
@@ -227,6 +233,7 @@ function whichMoved(plug: Plug, t: string): Asked | null {
     all = known(plug.daily?.assets?.read()) ?? [];
   if (!rows) return null;
   const mine = /\b(mine|own|my)\b/i.test(t) ? new Set((known(plug.holdings.read()) ?? []).map((h) => h.asset)) : null,
+    /** With a place unread, one of theirs that did more could lie there. */ part = !!mine && unreadHere(plug).length > 0,
     span = /\bmonth\b/i.test(t) ? 'month' : /\bweek\b/i.test(t) ? 'week' : 'day',
     only = /\b(coins?|crypto\w*|tokens?)\b/i.test(t)
       ? 'crypto'
@@ -263,8 +270,8 @@ function whichMoved(plug: Plug, t: string): Asked | null {
   return {
     ...NOTHING,
     title: none
-      ? `Nothing ${mine ? 'of yours ' : ''}${way < 0 ? 'fell' : 'rose'} ${when}`
-      : `${name(first.a)} ${way < 0 ? 'fell' : way ? 'rose' : 'moved'} most ${when}${mine ? ', of what you own' : ''}`,
+      ? `Nothing ${part ? 'that could be read ' : mine ? 'of yours ' : ''}${way < 0 ? 'fell' : 'rose'} ${when}`
+      : `${name(first.a)} ${way < 0 ? 'fell' : way ? 'rose' : 'moved'} most ${when}${part ? ', of what could be read' : mine ? ', of what you own' : ''}`,
     go: null,
     page: [`Open ${name(first.a)}`, { k: 'coin', id: first.a.id }],
     common: !mine,
@@ -350,12 +357,14 @@ const inkOf = (l: Told['lines'][number] & { good?: boolean }): string =>
           : '';
 /** How much of it they own, wherever it lies. */
 function Yours({ of }: { of: string }): JSX.Element | null {
-  const all = (useKnown(usePlug().holdings) ?? []).filter((h) => h.asset === of && cmp(h.amount, '0') > 0);
+  const plug = usePlug(),
+    all = (useKnown(plug.holdings) ?? []).filter((h) => h.asset === of && cmp(h.amount, '0') > 0);
+  useLive<unknown>(plug.money?.gaps ?? NEVER);
   if (!all.length) return null;
   return (
     <p>
       <span>
-        You own{' '}
+        {unreadHere(plug, of).length ? `${SOME}:` : 'You own'}{' '}
         {many(
           all.reduce((n, h) => add(n, h.amount), '0'),
           5,
