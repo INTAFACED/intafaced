@@ -30,6 +30,7 @@ export interface Part {
   } | null;
   /** Its place in the order, 0 first. */ turn: number;
   /** How far it stands from the button, 0 to 1. */ far: number;
+  /** Radial distance from the main chart's center outward, 0 to 1 (0 for the main chart itself). */ fromChart: number;
   /** The one chart that is clearly larger than all others: it takes a little longer. */ main: boolean;
 }
 export interface Place {
@@ -110,6 +111,7 @@ export function measure(doc: Document | null | undefined, z: number, dpr: number
       candles: swept ? candlesOf(panel, k, x) : null,
       turn: TURNS[kind] ?? 4,
       far: Math.hypot(Math.max(0, x - door.x), Math.max(0, door.y - low)) / away,
+      fromChart: 0,
       main: false,
     };
     parts.push(one);
@@ -125,6 +127,14 @@ export function measure(doc: Document | null | undefined, z: number, dpr: number
     p.turn = 1.6 + (i * 2.4) / Math.max(3, others.length);
   });
   if (first) first.main = others.every((p) => size(p) * 1.5 < size(first));
+  // Distance outward from the main chart's center so first-visit hairlines radiate from the chart across the desk once.
+  const cx = first ? first.x + first.w / 2 : W * 0.35,
+    cy = first ? first.y + first.h / 2 : H * 0.35,
+    dists = parts.map((p) => (p === first ? 0 : Math.hypot(p.x + p.w / 2 - cx, p.y + p.h / 2 - cy))),
+    maxDist = Math.max(1, ...dists);
+  parts.forEach((p, i) => {
+    p.fromChart = p === first ? 0 : dists[i]! / maxDist;
+  });
   return { w: W, h: H, k: dpr, door, parts };
 }
 /** Where a chart has drawn its candles: it says so on its canvas (ui/desk/chart/stage.ts). */
@@ -239,32 +249,42 @@ function edge(c: Pen, s: Stage): void {
 
 // ---------------------------------------------------------------- in, back, and while it waits
 
-/** When its edges set out: near the button first. */
-const sets = (b: Part): number => b.far * 28;
-/** How far a chart's hairline scan is at this millisecond. */
-const begins = (b: Part): number => 12 + b.turn * 10,
-  swept = (b: Part, ms: number): number => both(part(ms, begins(b), begins(b) + (b.main ? 120 : 95)));
-/** Hairlines trace every box over the already-live desk without covering or blocking it. */
-export const LOADS: Take = {
-  ms: 180,
+/** First visit of a session: hairlines radiate outward from the main chart once over the living desk (~760 ms), with zero dim over numbers. */
+export const LOADS_FIRST: Take = {
+  ms: 760,
   front: 0,
   paint(c, ms, s) {
     c.clearRect(0, 0, s.w, s.h);
     if (ms >= this.ms) return;
+    const alpha = 0.58 * (1 - part(ms, 520, this.ms));
     for (const b of s.parts) {
-      if (!b.bare) {
-        const flash = 0.045 * (1 - part(ms, sets(b), sets(b) + 75));
-        if (flash > 0.002) {
-          c.fillStyle = ink(flash);
-          c.beginPath();
-          c.roundRect(b.x, b.y, b.w, b.h, b.round);
-          c.fill();
-        }
+      const start = b.main ? 0 : 95 + b.fromChart * 265;
+      if (b.swept) {
+        const q = both(part(ms, b.main ? 25 : start + 25, b.main ? 470 : start + 265));
+        sweepLive(c, s, b, q);
       }
-      if (b.swept) sweepLive(c, s, b, swept(b, ms));
-      trace(c, s, b, out(part(ms, sets(b), sets(b) + 80)), 0.52 * (1 - part(ms, 100, this.ms)));
+      trace(c, s, b, out(part(ms, start, start + 250)), alpha);
     }
-    leaves(c, s, 0.75 * (1 - part(ms, 10, 70)));
+    leaves(c, s, 0.55 * (1 - part(ms, 0, 110)));
+  },
+  shows() {
+    return true;
+  },
+};
+/** Repeated visits: quick ~85 ms hairline radiating from the main chart over the already-live desk, zero dim and zero block. */
+export const LOADS: Take = {
+  ms: 85,
+  front: 0,
+  paint(c, ms, s) {
+    c.clearRect(0, 0, s.w, s.h);
+    if (ms >= this.ms) return;
+    const alpha = 0.5 * (1 - part(ms, 45, this.ms));
+    for (const b of s.parts) {
+      const start = b.main ? 0 : b.fromChart * 18;
+      if (b.swept) sweepLive(c, s, b, both(part(ms, start, start + (b.main ? 72 : 60))));
+      trace(c, s, b, out(part(ms, start, start + 52)), alpha);
+    }
+    leaves(c, s, 0.55 * (1 - part(ms, 0, 45)));
   },
   shows() {
     return true;
@@ -272,7 +292,7 @@ export const LOADS: Take = {
 };
 /** The way back: Home appears at once under a brief, calm veil that lets presses pass straight through. */
 export const BACK: Take = {
-  ms: 90,
+  ms: 85,
   front: 0,
   paint(c, ms, s) {
     c.clearRect(0, 0, s.w, s.h);
@@ -282,11 +302,10 @@ export const BACK: Take = {
     return true;
   },
 };
-/** Nothing stands there to trace yet: Home stays in sight, darker, and one short light goes round the button until the desk is there. */
+/** Nothing stands there to trace yet: never black out the screen — keep only a calm light moving round the Door edge. */
 const DIM = 0.62;
 export function waiting(c: Pen, ms: number, s: Stage): void {
   c.clearRect(0, 0, s.w, s.h);
-  cover(c, s, DIM * out(part(ms, -14, 160)));
   const all = 2 * (s.door.w + s.door.h) - 8 * s.k * (8 - 2 * Math.PI);
   leaves(c, s, 0.3);
   edge(c, s);

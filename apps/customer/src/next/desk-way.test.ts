@@ -118,65 +118,54 @@ describe('openWay (instant Desk entry)', () => {
     }
   });
 
-  it('blocks blind clicks while opaque and reveals the desk instead of clicking unseen controls', () => {
+  it('lets clicks pass straight through once the desk stands and keeps pointerEvents auto while waiting', () => {
     const way = openWay();
-    let clickedUnderneath = false;
     try {
       way.go('in', () => {
-        const desk = mountFakeDesk();
-        desk.addEventListener('pointerdown', () => {
-          clickedUnderneath = true;
-        });
+        // Desk boxes not mounted yet -> waiting state must block blind clicks without blacking out the screen.
       });
       const over = document.body.querySelector<HTMLDivElement>('div:has(> canvas)')!;
       expect(over.style.pointerEvents).toBe('auto');
 
-      const ev = new PointerEvent('pointerdown', { clientX: 100, clientY: 500, bubbles: true, cancelable: true });
-      over.dispatchEvent(ev);
-      expect(ev.defaultPrevented).toBe(true);
-      expect(clickedUnderneath).toBe(false);
-      expect(over.hidden).toBe(true);
+      mountFakeDesk();
+      now += 16;
+      frames.shift()!(now);
+      // Once the desk visibly stands under the non-blocking hairline, clicks hit what is seen there.
+      expect(over.style.pointerEvents).toBe('none');
     } finally {
       way.close();
     }
   });
 
-  it('still runs multiple reveal frames over at least 140ms even after a slow 300ms mount', () => {
+  it('gives first visit its full outward welcoming moment (~760ms) and repeat visits a crisp ~85ms hairline', () => {
     const way = openWay();
     try {
-      way.go('in', () => {
-        now += 300;
-        mountFakeDesk();
-      });
-      const over = document.body.querySelector<HTMLDivElement>('div:has(> canvas)')!;
-      let painted = 0;
-      while (!over.hidden && frames.length > 0 && painted < 30) {
-        now += 16;
-        const cb = frames.shift()!;
-        cb(now);
-        painted += 1;
-      }
-      expect(over.hidden).toBe(true);
-      expect(painted).toBeGreaterThanOrEqual(7);
-    } finally {
-      way.close();
-    }
-  });
-
-  it('lets clicks pass through once the pointer rests over a revealed region', () => {
-    const way = openWay();
-    try {
+      // First visit
       way.go('in', () => {
         mountFakeDesk();
       });
       const over = document.body.querySelector<HTMLDivElement>('div:has(> canvas)')!;
-      // Advance ~130ms so the ticket panel (turn 2, begins at 52ms) is revealed.
-      for (let i = 0; i < 8 && frames.length > 0; i++) {
+      let firstFrames = 0;
+      while (!over.hidden && frames.length > 0 && firstFrames < 80) {
         now += 16;
         frames.shift()!(now);
+        firstFrames += 1;
       }
-      window.dispatchEvent(new PointerEvent('pointermove', { clientX: 700, clientY: 10 }));
-      expect(over.style.pointerEvents).toBe('none');
+      expect(over.hidden).toBe(true);
+      expect(firstFrames).toBeGreaterThanOrEqual(35);
+
+      // Repeat visit
+      frames.length = 0;
+      way.go('in', () => {});
+      let repeatFrames = 0;
+      while (!over.hidden && frames.length > 0 && repeatFrames < 30) {
+        now += 16;
+        frames.shift()!(now);
+        repeatFrames += 1;
+      }
+      expect(over.hidden).toBe(true);
+      expect(repeatFrames).toBeGreaterThanOrEqual(4);
+      expect(repeatFrames).toBeLessThanOrEqual(8);
     } finally {
       way.close();
     }

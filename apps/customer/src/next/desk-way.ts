@@ -2,12 +2,11 @@
  * The way from Home into the desk and back, tied to this page. What it draws is in `enter/load.ts`; here is only when the two change places and
  * where the desk stands. The app draws one of them at a time, so the desk is built under the closed canvas, and then loads where it stands.
  */
-import { BACK, LOADS, measure, waiting, type Place, type Stage, type Take } from './enter/load';
+import { BACK, LOADS, LOADS_FIRST, measure, waiting, type Place, type Stage, type Take } from './enter/load';
 
-/** How much of its time the way in takes when it isn't the first of the visit, and how long it may take on a machine that is busy, in ms. */
-const AGAIN = 0.67,
-  MOST = { first: 180, again: 120, back: 90 },
-  /** Non-blocking hairline trace lasts at least this long once the desk stands. */ LEAST = 100;
+/** First visit keeps its full outward welcoming hairline (~760 ms); repeated visits and Home return stay crisp at ~85 ms. */
+const MOST = { first: 840, again: 90, back: 85 },
+  LEAST = { first: 600, again: 70, back: 70 };
 /** The canvas never stays closed longer than this for a desk that has nothing to draw: then it opens on what the desk says. */
 const PATIENCE = 600;
 
@@ -25,6 +24,7 @@ interface Run {
   pace: number;
   /** When all of it is over, counted from the press: a desk that takes a while to stand doesn't start the time again. */
   until: number;
+  least: number;
   last: number;
   /** Since when it waits for the desk to stand. */
   waits: number;
@@ -72,12 +72,7 @@ export function openWay(): Way {
   };
   const paint = (one: Run, now: number): void => {
     if (!one.waits) return one.take.paint(pen!, one.at, one.stage);
-    // Home is gone already, so the one light round the button goes on black.
     waiting(pen!, now - one.waits, one.stage);
-    pen!.globalCompositeOperation = 'destination-over';
-    pen!.fillStyle = 'rgb(5,6,6)';
-    pen!.fillRect(0, 0, canvas.width, canvas.height);
-    pen!.globalCompositeOperation = 'source-over';
   };
   const syncPointer = (one: Run): void => {
     // Only let clicks pass through where the desk is already visible; never allow blind clicks on hidden controls.
@@ -92,7 +87,7 @@ export function openWay(): Way {
         const { x, y, w, h } = one.stage.door,
           k = one.stage.k;
         const stage = measure(document, 1, k, canvas.width, canvas.height, { x: x / k, y: y / k, w: w / k, h: h / k });
-        if (stage) Object.assign(one, { stage, waits: 0, until: Math.max(one.until, now + LEAST) });
+        if (stage) Object.assign(one, { stage, waits: 0, until: Math.max(one.until, now + one.least) });
         else if (late) return end();
       }
     } else {
@@ -105,7 +100,7 @@ export function openWay(): Way {
         paint(one, now);
         change();
         fit();
-        if (one.take === LOADS) one.waits = performance.now();
+        if (one.take === LOADS || one.take === LOADS_FIRST) one.waits = performance.now();
       }
       if (one.at >= one.take.ms) return end();
     }
@@ -144,17 +139,19 @@ export function openWay(): Way {
       fit();
       const now = performance.now(),
         first = to === 'in' && !been,
-        may = to === 'out' ? MOST.back : first ? MOST.first : MOST.again;
+        may = to === 'out' ? MOST.back : first ? MOST.first : MOST.again,
+        least = to === 'out' ? LEAST.back : first ? LEAST.first : LEAST.again;
       been ||= to === 'in';
-      const take = to === 'in' ? LOADS : BACK;
+      const take = to === 'in' ? (first ? LOADS_FIRST : LOADS) : BACK;
       const atDoor = door();
       run = {
         take,
         stage: bare(atDoor),
         change,
         at: 8,
-        pace: to === 'out' || first ? 1 : 1 / AGAIN,
+        pace: 1,
         until: now + may,
+        least,
         last: now,
         waits: 0,
       };
@@ -168,7 +165,7 @@ export function openWay(): Way {
       paintedAt = performance.now();
       run.last = paintedAt;
       if (to === 'in') {
-        run.until = Math.max(run.until, paintedAt + LEAST);
+        run.until = Math.max(run.until, paintedAt + least);
         const k = devicePixelRatio;
         const stage = stands() ? measure(document, 1, k, canvas.width, canvas.height, atDoor) : null;
         if (stage) run.stage = stage;

@@ -43,12 +43,25 @@ const LOADS = {
 type Pages = { [K in NextPage]: Awaited<ReturnType<(typeof LOADS)[K]>>['default'] };
 /** Those whose files are here. They are drawn at once: `lazy` would show an empty page for a third of a second first, even with the files in hand. */
 const here: Partial<Pages> = {};
-const bring = <K extends NextPage>(is: K): Promise<void> =>
-  here[is]
-    ? Promise.resolve()
-    : LOADS[is]().then(({ default: page }) => {
-        here[is] = page as Pages[K];
-      });
+const loading: Partial<Record<NextPage, Promise<void>>> = {};
+const warmDeskFonts = (): Promise<void> => {
+  const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+  if (!fonts?.load) return Promise.resolve();
+  // Avoid FOIT (blank-text first frame) on Desk's font-display:block faces without ever stalling on slow lines.
+  const load = Promise.allSettled([fonts.load('400 12px Geist'), fonts.load('460 12px "Instrument Sans"')]).then(() => undefined);
+  return Promise.race([load, new Promise<void>((r) => setTimeout(r, 80))]);
+};
+const bring = <K extends NextPage>(is: K): Promise<void> => {
+  if (here[is]) return Promise.resolve();
+  return (loading[is] ??= LOADS[is]()
+    .then(async ({ default: page }) => {
+      if (is === 'desk') await warmDeskFonts();
+      here[is] = page as Pages[K];
+    })
+    .finally(() => {
+      delete loading[is];
+    }));
+};
 /** On a thin line the room's files, twenty times the door's, would hold up the field somebody wants to type in. So they come after them. */
 const behindDoor = (is: Product): Promise<void> => bring('door').then(() => bring(is));
 const WalletCard = lazy(() => import('./ui/wallet'));
