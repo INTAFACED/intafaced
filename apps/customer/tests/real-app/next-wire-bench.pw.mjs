@@ -500,7 +500,6 @@ async function startWireProxy() {
   };
 
   const server = http.createServer((req, res) => {
-    const proxyOrigin = `http://127.0.0.1:${server.address().port}`;
     const reqHeaderBytes = headerWireBytes(`${req.method} ${req.url} HTTP/${req.httpVersion}`, req.rawHeaders);
     let reqBodyBytes = 0;
     const reqHeaders = {};
@@ -509,13 +508,9 @@ async function startWireProxy() {
       const v = req.rawHeaders[i + 1];
       const lk = k.toLowerCase();
       if (lk === 'connection' || lk === 'keep-alive' || lk === 'transfer-encoding') continue;
-      let val = v;
-      if (lk === 'host') val = UPSTREAM_HOST;
-      else if (lk === 'origin' && v === proxyOrigin) val = UPSTREAM_ORIGIN;
-      else if (lk === 'referer' && v.startsWith(proxyOrigin)) val = UPSTREAM_ORIGIN + v.slice(proxyOrigin.length);
-      if (reqHeaders[k] === undefined) reqHeaders[k] = val;
-      else if (Array.isArray(reqHeaders[k])) reqHeaders[k].push(val);
-      else reqHeaders[k] = [reqHeaders[k], val];
+      if (reqHeaders[k] === undefined) reqHeaders[k] = v;
+      else if (Array.isArray(reqHeaders[k])) reqHeaders[k].push(v);
+      else reqHeaders[k] = [reqHeaders[k], v];
     }
 
     const up = http.request(
@@ -531,10 +526,9 @@ async function startWireProxy() {
           const lk = k.toLowerCase();
           if (lk === 'transfer-encoding' || lk === 'connection' || lk === 'keep-alive') continue;
           if (lk === 'content-encoding') encoding = v;
-          const val = lk === 'location' && v.startsWith(UPSTREAM_ORIGIN) ? proxyOrigin + v.slice(UPSTREAM_ORIGIN.length) : v;
-          if (resHeaders[k] === undefined) resHeaders[k] = val;
-          else if (Array.isArray(resHeaders[k])) resHeaders[k].push(val);
-          else resHeaders[k] = [resHeaders[k], val];
+          if (resHeaders[k] === undefined) resHeaders[k] = v;
+          else if (Array.isArray(resHeaders[k])) resHeaders[k].push(v);
+          else resHeaders[k] = [resHeaders[k], v];
         }
         let resBodyBytes = 0;
         let recorded = false;
@@ -588,17 +582,12 @@ async function startWireProxy() {
   });
 
   server.on('upgrade', (req, clientSocket, head) => {
-    const proxyOrigin = `http://127.0.0.1:${server.address().port}`;
     const upSocket = net.connect({ host: '127.0.0.1', port: CUSTOMER_PORT });
     const lines = [`${req.method} ${req.url} HTTP/${req.httpVersion}`];
     for (let i = 0; i < req.rawHeaders.length; i += 2) {
       const k = req.rawHeaders[i];
       const v = req.rawHeaders[i + 1];
-      const lk = k.toLowerCase();
-      let val = v;
-      if (lk === 'host') val = UPSTREAM_HOST;
-      else if (lk === 'origin' && v === proxyOrigin) val = UPSTREAM_ORIGIN;
-      lines.push(`${k}: ${val}`);
+      lines.push(`${k}: ${v}`);
     }
     const upgradeReq = Buffer.from(`${lines.join('\r\n')}\r\n\r\n`);
 
@@ -673,11 +662,8 @@ async function startWireProxy() {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
   });
-  const port = server.address().port;
-  const url = `http://127.0.0.1:${port}`;
-
   return {
-    url,
+    host: `127.0.0.1:${server.address().port}`,
     reset() {
       phase = freshPhase();
     },
@@ -755,9 +741,9 @@ async function freshAuthCookies(browser, listed) {
   }
 }
 
-async function prepareBenchContext(browser, { proxyUrl, viewport, authCookies, privateKey, chainId, phone = false }) {
+async function prepareBenchContext(browser, { viewport, authCookies, privateKey, chainId, phone = false }) {
   const ctx = await browser.newContext({
-    baseURL: proxyUrl,
+    baseURL: UPSTREAM_ORIGIN,
     viewport,
     storageState: localTestDeviceState(),
     ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 3 } : {}),
@@ -765,6 +751,23 @@ async function prepareBenchContext(browser, { proxyUrl, viewport, authCookies, p
   await ctx.addCookies(authCookies);
   const page = await ctx.newPage();
   page.setDefaultTimeout(30_000);
+  // Keep one line per failure, without error messages, request bodies, query strings or wallet data.
+  const reported = new Set();
+  const report = (failure) => {
+    if (reported.has(failure) || reported.size >= 10) return;
+    reported.add(failure);
+    console.warn(`[wire-bench] ${phone ? 'Phone' : 'Mac'} ${failure}`);
+  };
+  page.on('pageerror', (error) => {
+    const where = error.stack?.match(/:(\d+:\d+)\)?$/m)?.[1];
+    report(`pageerror ${error.name} at ${where ?? 'unknown location'}`);
+  });
+  page.on('response', (response) => {
+    if (response.request().method() !== 'POST' || response.ok()) return;
+    const { pathname } = new URL(response.url());
+    const route = /^\/api\/(?:v1\/venue\/(?:session\/start|prepare|submit)|protocol\/trpc\/venueWallet\.(?:challenge|open))$/;
+    report(`POST ${route.test(pathname) ? pathname : 'other'} returned ${response.status()}`);
+  });
   const wallet = await installTestWallet(page, { privateKey, chainId });
   // Pre-authorise the TEST wallet in Node and remember its rdns in sessionStorage before any proxy traffic,
   // so Cold Open loads with a 100% empty HTTP cache while auto-connecting the user's wallet just like a real returning session.
@@ -851,7 +854,6 @@ async function switchDeskMarket(page, market) {
 /** Wall-clock dwell window required by the real-time wire benchmark (post-open settle, room dwell, 10-min sessions). */
 async function dwell(ms) {
   if (ms <= 0) return;
-  // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- real-time wire benchmark measures wall-clock traffic over fixed windows
   await pause(ms);
 }
 
@@ -924,6 +926,20 @@ let proxy = null;
 
 test.describe.configure({ mode: 'default' });
 
+// The wallet challenge includes location.origin in its body. Route the socket through the counter
+// while keeping the real Customer origin, including for WebSockets and each fresh device sign-in.
+test.use({
+  launchOptions: async ({ launchOptions }, use) => {
+    proxy = await startWireProxy();
+    try {
+      await use({ ...launchOptions, args: [...(launchOptions.args ?? []), `--host-resolver-rules=MAP ${UPSTREAM_HOST} ${proxy.host}`] });
+    } finally {
+      await proxy.close();
+      proxy = null;
+    }
+  },
+});
+
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(420_000);
   await buildAndServeMinifiedCustomer();
@@ -952,23 +968,20 @@ test.beforeAll(async ({ browser }) => {
     await signIn(linkPage, listed, '/verification');
     await linkPage.goto('/trade/futures');
     await expectFront(linkPage, 'next');
-    await expect(linkPage.locator('.orderAction button[data-fresh]')).toHaveCount(0, { timeout: 10_000 }).catch(() => {});
+    await expect(linkPage.locator('.orderAction button[data-fresh]'))
+      .toHaveCount(0, { timeout: 10_000 })
+      .catch(() => {});
     await dwell(600);
     await readyToTrade(linkPage);
   } finally {
     await linkCtx.close();
   }
 
-  proxy = await startWireProxy();
   benchState = { listed, userId, owner, privateKey: SEED_WALLET_KEY, chainId: venue.chainId };
 });
 
 test.afterAll(async () => {
   test.setTimeout(240_000);
-  if (proxy) {
-    await proxy.close().catch(() => {});
-    proxy = null;
-  }
   fs.rmSync(path.join(STATE, 'customer-dist.json'), { force: true });
   await restartService('trade', { LOCAL_STACK_USER_VENUE: 'off' }).catch(() => {});
   await restartService('customer').catch(() => {});
@@ -988,7 +1001,6 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
   // ══════════════════════════════════════════════════════════════════════════
   const macAuthCookies = await freshAuthCookies(browser, listed);
   const mac = await prepareBenchContext(browser, {
-    proxyUrl: proxy.url,
     viewport: { width: 1440, height: 900 },
     authCookies: macAuthCookies,
     privateKey,
@@ -1003,6 +1015,7 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
     const macColdEquity = await waitMacHomeLive(macPage);
     await dwell(5_000);
     scoreboard.mac_cold_open_home = proxy.snapshot('mac_cold_open_home', { equityShown: macColdEquity });
+    expect(scoreboard.mac_cold_open_home.httpRequests.static, 'Cold open passed through the wire counter').toBeGreaterThan(0);
 
     // 2. Mac Warm Reload Home (cache warm -> reload -> live + 3s)
     proxy.reset();
@@ -1063,9 +1076,12 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
     await macPage.getByRole('button', { name: 'Open the desk', exact: true }).click({ timeout: 20_000 });
     await waitDeskLive(macPage);
     await switchDeskMarket(macPage, 'BTC-PERP');
-    // Wait past useMeant() data-fresh cooldown (~450ms) so readyToTrade clicks are not silently ignored.
-    await expect(macPage.locator('.orderAction button[data-fresh]')).toHaveCount(0, { timeout: 10_000 });
-    await dwell(600);
+    // First focus reveals the pending BTC order above the button. Otherwise it moves between
+    // pointer-down and pointer-up on "Allow trading", so the ticket never receives the click.
+    const ticket = macPage.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
+    await ticket.locator('[data-label="Size"] input').focus();
+    await expect(ticket.locator('.exposure')).toContainText('BTC already waiting');
+    await expect(ticket.locator('.orderAction button.cta')).toBeEnabled();
     await readyToTrade(macPage);
     await expect
       .poll(
@@ -1265,7 +1281,6 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
   // ══════════════════════════════════════════════════════════════════════════
   const phoneAuthCookies = await freshAuthCookies(browser, listed);
   const phone = await prepareBenchContext(browser, {
-    proxyUrl: proxy.url,
     viewport: { width: 393, height: 852 },
     authCookies: phoneAuthCookies,
     privateKey,
@@ -1281,6 +1296,7 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
     const phoneColdEquity = await waitPhoneHomeLive(phonePage);
     await dwell(5_000);
     scoreboard.phone_cold_open_home = proxy.snapshot('phone_cold_open_home', { equityShown: phoneColdEquity });
+    expect(scoreboard.phone_cold_open_home.httpRequests.static, 'Cold open passed through the wire counter').toBeGreaterThan(0);
 
     // 6. Phone Warm Reload Home (393x852, warm cache -> reload -> live + 3s)
     proxy.reset();
@@ -1466,6 +1482,7 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
       equitySamples: phoneLog.equitySamples,
     });
 
+    expect(phoneLog.tradesExecuted, 'Phone 10-min session executed real trades').toBeGreaterThanOrEqual(1);
     expect(phoneFinalFresh, 'Phone Home remained live with exact equity at 600s').toBe(true);
     expect(phoneLog.liveChecks, 'Phone session recorded live equity checks').toBeGreaterThanOrEqual(2);
   } finally {
