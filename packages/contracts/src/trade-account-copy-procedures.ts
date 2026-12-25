@@ -107,6 +107,8 @@ const accountReadingSchema = z.object({
 });
 
 export const accountCopyViewSchema = z.object({
+  /** Chart of the active borrowed copy. No source address, trades or account identifiers. */
+  chart: accountFoundSchema.shape.history.unwrap().optional(),
   /** The last address the person asked for. It is remembered for a quarter of an hour. */
   reading: accountReadingSchema.nullable(),
   /** The play-money account that stands here now. */

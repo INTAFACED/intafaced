@@ -5,6 +5,7 @@ import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { add, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   COPIED,
+  type AccountWorthThen,
   type UserVenueArrival,
   type UserVenueDeposit,
   type UserVenueFill,
@@ -50,6 +51,7 @@ CREATE TABLE IF NOT EXISTS actions (account INTEGER NOT NULL, nonce TEXT NOT NUL
 CREATE INDEX IF NOT EXISTS actions_at ON actions (at);
 CREATE TABLE IF NOT EXISTS points (account INTEGER NOT NULL, at INTEGER NOT NULL, value TEXT NOT NULL, pnl TEXT NOT NULL, PRIMARY KEY (account, at)) STRICT;
 CREATE TABLE IF NOT EXISTS copies (account INTEGER PRIMARY KEY, before INTEGER NOT NULL, body TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS copy_charts (account INTEGER PRIMARY KEY, points TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS pasts (account INTEGER PRIMARY KEY, body TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS past_fills (account INTEGER NOT NULL, seq INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, seq)) STRICT;
 CREATE TABLE IF NOT EXISTS past_fundings (account INTEGER NOT NULL, seq INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, seq)) STRICT;
@@ -319,6 +321,16 @@ export class PracticeStore {
     return r ? { before: whole(r, 'before'), body: thaw<T>(text(r, 'body')) } : null;
   }
 
+  /** Separate from account history: these public points never affect balances, returns or fills. */
+  keepChart(no: number, points: readonly AccountWorthThen[]): void {
+    this.run('INSERT OR IGNORE INTO copy_charts (account, points) VALUES (?, ?)', no, freeze(points));
+  }
+
+  copyChart(no: number): readonly AccountWorthThen[] | undefined {
+    const row = this.row('SELECT points FROM copy_charts WHERE account = ?', no);
+    return row && thaw<readonly AccountWorthThen[]>(text(row, 'points'));
+  }
+
   /**
    * Whose accounts these are copies of is written down nowhere any more: neither here nor in a copy that comes back without this one. Every copy
    * stays, and so does the money that came and went before it. The number of such a move and the address at its other end would lead back to the
@@ -339,6 +351,7 @@ export class PracticeStore {
   }
 
   private nameless(no: number): void {
+    this.run('DELETE FROM copy_charts WHERE account = ?', no);
     const copy = this.copyOf<object>(no);
     if (copy) this.run('UPDATE copies SET body = ? WHERE account = ?', freeze({ ...copy.body, address: null, futures: null }), no);
   }
@@ -348,7 +361,7 @@ export class PracticeStore {
     const gone = `WITH RECURSIVE kept (no) AS (
         SELECT no FROM accounts WHERE owner NOT LIKE ? UNION SELECT before FROM copies JOIN kept ON account = kept.no
       ) SELECT account FROM copies WHERE account NOT IN (SELECT no FROM kept)
-        AND (body NOT LIKE '%"address":null%' OR account IN (SELECT account FROM pasts))`;
+        AND (body NOT LIKE '%"address":null%' OR account IN (SELECT account FROM pasts) OR account IN (SELECT account FROM copy_charts))`;
     for (const r of this.rows(gone, `%${SET_ASIDE}%`)) {
       const no = whole(r, 'account');
       this.nameless(no);

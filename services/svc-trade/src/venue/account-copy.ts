@@ -72,9 +72,11 @@ const sourceOf = ({ address, at, steady, there, here, elsewhere, left, leftInAll
   turned: turned.map((t) => ({ ...t, amount: formatAmount(t.amount), dollars: formatAmount(t.dollars) })),
 });
 
+const chartOf = (points: NonNullable<AccountFound['history']>) =>
+  points.map(({ at, worth }) => ({ at: at.toISOString(), worth: formatAmount(worth) }));
 const foundOf = (found: AccountFound) => ({
   ...sourceOf(found),
-  history: found.history?.map(({ at, worth }) => ({ at: at.toISOString(), worth: formatAmount(worth) })) ?? null,
+  history: found.history && chartOf(found.history),
   dollars: formatAmount(found.dollars),
   positions: found.positions.map(({ size, entry, margin, value, result, liquidation, ...p }) => ({
     ...p,
@@ -111,6 +113,7 @@ function viewOf({ value }: AsOf<UserVenueAccountCopy>): z.input<typeof accountCo
     traded,
     refused,
     reading: reading && readingOf(reading),
+    ...(copy?.address === null && value.chart ? { chart: chartOf(value.chart) } : {}),
     copy: copy && {
       ...sourceOf(copy),
       reading: copy.reading,
