@@ -451,6 +451,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     if (running) return running;
     const kept = signatures.get(key) ?? opts.signature;
     if (!kept) return run(intent, opts);
+    signatures.set(key, kept);
     const job = (async (): Promise<ActionResult> => {
       const leave = await memory.before({ intent, key, venueId: opts.venueId });
       if (!isLeave(leave)) return leave;
@@ -460,10 +461,13 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
       const prepared = await whenConnected({ connect: now.connect, owner }, () =>
         now.venue.prepare({ owner, signer, intent, actionKey: opts.actionKey, ...(opts.venueId ? { venueId: opts.venueId } : {}) }),
       );
-      if ('kind' in prepared) return { kind: 'unknown', clientOrderId: null, nonce: null };
+      if ('kind' in prepared) return noted(key, lost.get(key) ?? { kind: 'unknown', clientOrderId: null, nonce: null });
       if (!prepared.ok) {
         if ((unanswered(prepared) || wentNowhere(prepared)) && !refusedBeforeSend.has(key))
-          return lost.get(key) ?? { kind: 'unknown', clientOrderId: null, nonce: null, ...(isCancel(intent) ? { cancel: true } : {}) };
+          return noted(
+            key,
+            lost.get(key) ?? { kind: 'unknown', clientOrderId: null, nonce: null, ...(isCancel(intent) ? { cancel: true } : {}) },
+          );
         return notPrepared(now, key, prepared);
       }
       const neverLeft = refusedBeforeSend.has(key);
@@ -489,7 +493,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     const again = kept?.digest === p.digest ? kept : undefined;
     if (answer.signed && !again) {
       const last = answer.lastOutcome;
-      if (!last?.definite) return { kind: 'unknown', clientOrderId: p.venueClientOrderId, nonce: p.nonce };
+      if (!last?.definite) return noted(actionKey, { kind: 'unknown', clientOrderId: p.venueClientOrderId, nonce: p.nonce });
       memory.answered(actionKey);
       const reusedResult: ActionResult = {
         kind: 'outcome',
@@ -499,7 +503,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
         nonce: p.nonce,
       };
       reconcileAcceptedCancel({ owner: now.owner, intent, prepared: p, result: reusedResult });
-      return reusedResult;
+      return noted(actionKey, reusedResult);
     }
     const leave = await memory.before({ intent, key: actionKey });
     if (!isLeave(leave)) return leave;
@@ -509,7 +513,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     if ('kind' in signature) return signature;
     known.set(actionKey, signature);
     onSigned?.();
-    return sendSigned(now, leave, actionKey, p, signature, { around });
+    return noted(actionKey, await sendSigned(now, leave, actionKey, p, signature, { around }));
   };
 
   return { run, resend, keptSignature: (key) => signatures.get(key), sendPrepared };
