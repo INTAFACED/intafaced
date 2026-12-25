@@ -216,16 +216,19 @@ export function Activity({ funding = false, orders = false }: { funding?: boolea
           source={p.events}
           empty="No activity"
           cols={['Activity', 'Amount', 'Status', 'Time']}
-          row={(e) => (
-            <tr key={e.id}>
-              <td>{e.words}</td>
-              <td className={tone(e.amount)}>{e.amount === null ? cash(null) : listed(e.what, e.amount, true)}</td>
-              <td>{e.state}</td>
-              <td>
-                {day(e.at)} · {clock(e.at)}
-              </td>
-            </tr>
-          )}
+          row={(e) => {
+            const shown = e.effect ?? e.amount;
+            return (
+              <tr key={e.id}>
+                <td>{e.words}</td>
+                <td className={tone(shown)}>{shown === null ? cash(null) : listed(e.what, shown, true)}</td>
+                <td>{e.state}</td>
+                <td>
+                  {day(e.at)} · {clock(e.at)}
+                </td>
+              </tr>
+            );
+          }}
         />
       ) : (
         <Table
