@@ -1,0 +1,113 @@
+name: Check customer changes
+on:
+  push:
+    branches: ['never-again/check-*']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: intafaced
+          POSTGRES_PASSWORD: intafaced
+          POSTGRES_DB: intafaced_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced"
+          --health-interval 1s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://intafaced:intafaced@localhost:5432/intafaced_test
+      REQUIRE_POSTGRES: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Check the exact parent without the runner file
+        run: |
+          git switch --detach HEAD^
+          git rev-parse HEAD
+          git config user.name ci
+          git config user.email ci@invalid
+          pnpm install --frozen-lockfile
+          git diff --no-renames --numstat HEAD^ HEAD -- apps/customer/src/next/ | awk '{g="other"; if($3 ~ /\.tsx?$/) g="source"; if($3 ~ /\.(test|spec)\.tsx?$/) g="tests"; if($3 ~ /\.css$/) g="css"; sums[g]+=$1-$2; total+=$1-$2} END {for(g in sums) print "HELD-CHANGES",g,sums[g]; print "HELD-CHANGES total",total}'
+          pnpm check
+          git diff --exit-code
+      - name: Count text and attribute net changes to merged PRs
+        shell: python
+        run: |
+          from collections import Counter
+          import subprocess as sp, io, tarfile, re
+          path='apps/customer/src/next/'
+          base='68e881379d9e4aa384bdcae667d469e223287ea1'
+          def git(*args): return sp.check_output(['git',*args])
+          head=git('rev-parse','HEAD^').decode().strip()
+          def group(name):
+              if name.endswith(('.ts','.tsx')):
+                  if '.test.' in name or '.spec.' in name: return 'tests'
+                  if '/testing/' in name: return 'testing'
+                  return 'typeScript'
+              if name.endswith('.css'): return 'css'
+              return 'other'
+          def count(sha):
+              lines=Counter()
+              files=Counter()
+              with tarfile.open(fileobj=io.BytesIO(git('archive',sha,path))) as tree:
+                  for f in tree:
+                      if not f.isfile(): continue
+                      data=tree.extractfile(f).read()
+                      if b'\x00' in data: continue
+                      category = group(f.name)
+                      files[category]+=1
+                      lines[category]+=data.count(b'\n')
+              print('SIZE',sha,dict(lines),sum(lines.values()),dict(files))
+              return lines
+          before=count(base)
+          after=count(head)
+          queue=count('HEAD')
+          shas=git('log','--first-parent','--format=%H','--grep=project-state#5644','--grep=(#18534)',base+'..'+head,'--',path).decode().splitlines()
+          net=Counter()
+          touched=set()
+          # Attribute a mixed change to the primary reason for that repair. Exclude cleanup and test-only work.
+          fixes = {
+              'figure': [18223,18253,18358,18445,18450,18472,18500,18518,18522,18540,18552,18555,18576,18581,18608,18641],
+              'state': [18227,18238,18312,18371,18451,18479,18559,18574,18575,18583,18593,18601,18634,18675],
+              'fresh': [18247,18255,18316,18454,18480,18503,18505,18534,18595,18599,18600,18617,18628,18637,18643],
+              'intent': [18340,18360,18453,18456,18465,18510,18616,18632],
+              'interaction': [18397,18590,18598],
+          }
+          categories = {i:k for k,v in fixes.items() for i in v}
+          sites = {k:set() for k in fixes}
+          originals = set(git('ls-tree','-r','--name-only',base,'--',path).decode().splitlines())
+          for sha in shas:
+              name=git('show','-s','--format=%s',sha).decode().strip()
+              pr=int(re.search(r'\(#(\d+)\)$',name)[1])
+              family=categories.get(pr,'other')
+              one=Counter()
+              for line in git('diff','--no-renames','--numstat',sha+'^',sha,'--',path).decode().splitlines():
+                  a,b,n=line.split('\t')
+                  if a=='-': continue
+                  one[group(n)]+=int(a)-int(b)
+                  touched.add(n)
+                  if family!='other' and group(n)=='typeScript' and n in originals and int(a)>0:
+                      sites[family].add(n)
+              print('PR-CHANGE',pr,family,sha[:10],dict(one),sum(one.values()))
+              net.update(one)
+          print('REPAIRED-MODULES', {k:len(v) for k,v in sites.items()},len(set.union(*sites.values())))
+          print('PR-TOTAL', len(shas), len(touched),dict(net),sum(net.values()))
+          before.update(net)
+          print('ATTRIBUTED',dict(before),sum(before.values()))
+      - name: Focused customer tests
+        working-directory: apps/customer
+        run: node_modules/.bin/vitest run src/next/ui/phone/sheet.test.tsx src/next/ui/once.test.tsx src/next/ui/phone/rooms.test.tsx src/next/ui/market-navigation.test.tsx src/next/ui/glass/one-move.test.tsx src/next/ui/glass/another-account.test.tsx src/next/ui/glass/activity-list.test.tsx src/next/ui/you/form.test.tsx src/next/live/money/index.test.ts src/next/live/moves/listed.test.ts src/next/ui/columns/meant.test.tsx src/next/ui/desk/parts/ticket.test.tsx src/next/ui/desk/late.test.tsx src/next/live/orders/actions.test.ts src/next/ui/glass/stage-told.test.ts src/next/wall.test.ts src/next/laws-base.test.ts src/next/laws-live.test.ts src/next/ui/phone/there.test.tsx src/next/ui/desk/chart/point.test.ts src/next/base/cover.test.ts src/next/live/reading/reading.test.ts src/next/base/command/rows.test.ts src/next/ui/columns/sure.test.ts src/next/ui/desk/parts/last-visit.test.tsx src/next/ui/phone/coin.test.tsx src/next/ui/phone/forms.test.tsx src/next/live/orders/orders.test.ts src/next/live/markets/markets.test.ts src/next/ui/glass/money-form.test.tsx src/next/live/orders/cover.test.ts src/next/live/orders/move-orders.test.ts src/next/live/orders/coin.test.ts src/next/ui/glass/stage-sure.test.tsx src/next/ui/glass/since.test.tsx src/next/base/if-moved.test.ts src/next/live/copy/copy.test.ts src/next/ui/glass/hold.test.tsx src/next/base/keys.test.ts src/next/ui/phone/browser.test.tsx src/next/ui/desk/window.test.tsx src/features/trade/venue/wallet-reads.test.ts src/next/live/orders/facts.test.ts src/next/live/orders/late.test.ts src/next/live/orders/allow.test.ts src/next/ui/phone/candles.test.tsx src/next/ui/phone/finger.test.ts src/next/ui/columns/kept.test.ts src/next/ui/desk/hold.test.tsx src/next/ui/phone/lift.test.ts src/next/live/moves/top-ups.test.ts src/next/live/moves/coin-stops.test.ts src/next/live/figures.test.ts src/next/live/orders/record.test.ts src/next/ui/sheet/engine.test.ts src/next/live/position-share.test.ts src/next/base/command/command.test.ts src/next/base/command/buy.test.ts src/next/live/say/lines.test.ts src/next/live/orders/aside.test.ts src/next/live/orders/slow.test.ts src/next/live/orders/keep.test.ts src/next/live/copy/visitor.test.ts src/next/live/money/past.test.ts src/next/live/money/index.test.ts src/next/ui/seen.test.ts
