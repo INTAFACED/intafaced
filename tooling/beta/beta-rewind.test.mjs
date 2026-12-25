@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createECDH, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
@@ -1110,4 +1111,174 @@ test('captures before/fault/end PNGs + zero-leak verdict/timeline well under 60s
   assert.equal(listExit, 0);
 
   await assert.rejects(() => runWhatIf({ tape, whatIf: { kind: 'hold' } }), /venue-practice|no recorded prices/i);
+});
+
+// Catches: the CLI fallback missing a browser fault solely because the probe embeds the name in the message.
+test('probe error and rejection signatures match the driver, preserving the fault class and source', async () => {
+  const engine = await loadFlightEngine({ preferFallback: true });
+  const recorded = sessionRecordToFlightTape({
+    events: [
+      { kind: 'fault', source: 'error', message: 'Uncaught TypeError: stale  price' },
+      { kind: 'fault', source: 'rejection', message: 'Error: stale bid' },
+    ],
+  });
+  const error = { kind: 'fault', seq: 1, faultKind: 'error', name: 'TypeError', message: 'stale price' };
+  const rejection = { kind: 'fault', seq: 2, faultKind: 'rejection', name: 'Error', message: 'stale bid' };
+  const matches = (replayed) => engine.computeVerdict({ recorded, replayed, elapsedMs: 1 }).reproduced;
+  assert.equal(matches([error, rejection]), true);
+  assert.equal(matches([{ ...error, name: 'RangeError' }, rejection]), false);
+  assert.equal(matches([error, { ...rejection, faultKind: 'error' }]), false);
+});
+
+// Catches: joined server bytes resolving before a browser rejection, or a failed read rejecting fetch itself.
+test('retry delay arrives with headers, a socket price arrives next and only then do reads reject', async () => {
+  const distDir = writeDistApp(`<!doctype html><html data-money-mode="test"><script>
+    const log = [];
+    let equity = null;
+    const ws = new WebSocket('/ws');
+    ws.onmessage = event => {
+      equity = JSON.parse(event.data).equity;
+      log.push([performance.now(), 'price']);
+    };
+    for (const path of ['status', 'markets', 'positions']) {
+      fetch('/api/v1/venue/' + path).then(async response => {
+        log.push([performance.now(), response.status, response.headers.get('retry-after'), response.headers.get('x-extra')]);
+        try { await response.json(); log.push('unexpected success'); }
+        catch (e) { log.push([performance.now(), e.name, e.message, e instanceof DOMException, e instanceof TypeError]); }
+      }, e => log.push([performance.now(), 'fetch', e.name]));
+    }
+    globalThis[Symbol.for('intafaced.beta.rewind.belief')](() => ({
+      route: '/desk', product: 'desk', mode: JSON.stringify(log), signedIn: true, account: { equity, cash: null, free: null },
+    }));
+  </script></html>`);
+  const equity = '9007199254740993.000001';
+  const log = [
+    [10, 429, '7', null],
+    [12, 200, null, null],
+    [15, 'price'],
+    [20, 'AbortError', '', true, false],
+    [25, 'TypeError', '', false, true],
+    [30, 'fetch', 'AbortError'],
+  ];
+  const snapshot = {
+    route: '/desk',
+    product: 'desk',
+    mode: JSON.stringify(log),
+    signedIn: true,
+    account: { equity, cash: null, free: null },
+  };
+  const server = (rid) => ({ type: 'http_body', tMs: 5, rid, status: 200, body: { ignored: true } });
+  const tape = {
+    events: [
+      { kind: 'http.start', tMs: 1, rid: 'one', path: '/api/v1/venue/status' },
+      { kind: 'http.start', tMs: 2, rid: 'two', path: '/api/v1/venue/markets' },
+      { kind: 'http.start', tMs: 3, rid: 'three', path: '/api/v1/venue/positions' },
+      { kind: 'ws.open', tMs: 4, connId: 'ws-1', path: '/ws' },
+      server('one'),
+      server('three'),
+      { kind: 'http.headers', tMs: 10, rid: 'one', status: 429, headers: { 'retry-after': '7', 'x-extra': 'ignored' } },
+      { kind: 'http.headers', tMs: 12, rid: 'two', status: 200, headers: { 'retry-after': 'invalid' } },
+      { kind: 'ws.in', tMs: 15, connId: 'ws-1', frame: { type: 'update', equity } },
+      { kind: 'http.body', tMs: 20, rid: 'one', error: 'AbortError', errorMessage: '', body: { ignored: true } },
+      { kind: 'http.body', tMs: 25, rid: 'two', error: { name: 'TypeError', message: '' } },
+      { kind: 'http.error', tMs: 30, rid: 'three', error: 'AbortError' },
+      { kind: 'belief', tMs: 35, snapshot },
+    ],
+    httpByRid: { one: server('one'), two: server('two'), three: server('three') },
+  };
+  const result = await replayTape({ tape, distDir, browser: sharedBrowser });
+  assert.deepEqual(result.divergences, []);
+  assert.deepEqual(JSON.parse(result.finalBelief.mode), log);
+  assert.equal(result.finalBelief.account.equity, equity);
+  assert.equal(result.verdict.reproduced, true);
+  const engine = await loadFlightEngine({ preferFallback: true });
+  const changed = { ...result.beliefs[0], account: { ...snapshot.account, equity: '9007199254740993.000002' } };
+  assert.equal(engine.compareBeliefs([result.tape.events.at(-1)], [changed])[0].field, 'account.equity');
+});
+
+// Catches: a projected partial notification failure going to the other caller if their requests swap order.
+test('the customer notification batcher receives the projected per-procedure result and error', async () => {
+  const js = (file) => stripTypeScriptTypes(fs.readFileSync(new URL(file, import.meta.url), 'utf8'));
+  const distDir = writeDistApp(
+    `<!doctype html><html data-money-mode="test">
+    <script type="importmap">{"imports":{"@intafaced/contracts/guards":"/guards.js"}}</script>
+    <script type="module">
+      import { trpcBatcher } from '/batch.js';
+      const send = trpcBatcher((url, _, signal) => fetch(url, { signal }));
+      const ask = proc => send('/api/notify/trpc/' + proc, undefined, 'include', new AbortController().signal);
+      let mode = 'pending';
+      globalThis[Symbol.for('intafaced.beta.rewind.belief')](() => ({ mode }));
+      Promise.all([ask('inbox.unreadCount'), ask('alerts.list')]).then(async ([unread, alerts]) => {
+        mode = JSON.stringify([unread.status, (await unread.json()).result.data.count, alerts.status, (await alerts.json()).error.data.code]);
+      });
+    </script></html>`,
+    { 'batch.js': js('../../apps/customer/src/shared/trpc-batch.ts'), 'guards.js': js('../../packages/contracts/src/guards.ts') },
+  );
+  const tape = {
+    events: [
+      { kind: 'http.start', rid: 'batch', tMs: 1, path: '/api/notify/trpc/alerts.list,inbox.unreadCount' },
+      { kind: 'http.headers', rid: 'batch', tMs: 2, status: 207 },
+      { kind: 'http.body', rid: 'batch', tMs: 3, status: 207 },
+    ],
+    httpByRid: {
+      batch: { status: 207, body: [{ error: { data: { code: 'FORBIDDEN', httpStatus: 403 } } }, { result: { data: { count: 3 } } }] },
+    },
+  };
+  const result = await replayTape({ tape, distDir, browser: sharedBrowser });
+  assert.deepEqual(result.divergences, []);
+  assert.deepEqual(result.faults, []);
+  assert.deepEqual(JSON.parse(result.finalBelief.mode), [200, 3, 403, 'FORBIDDEN']);
+});
+
+// Catches: advancing to release before the pointer leaves, or dispatching a price change before the press that preceded it.
+test('a hold moves out before the timer fires, receives a price and returns to its recorded release point', async () => {
+  const distDir = writeDistApp(`<!doctype html><html data-money-mode="test">
+    <button style="position:absolute;left:200px;top:100px;width:100px;height:60px" data-testid="hold">Hold</button>
+    <script>
+      const events = [];
+      const button = document.querySelector('button');
+      let timer;
+      button.onpointerdown = e => {
+        button.setPointerCapture(e.pointerId);
+        events.push(['down', e.clientX, e.clientY, e.timeStamp]);
+        timer = setTimeout(() => events.push('completed'), 650);
+      };
+      button.onpointermove = e => {
+        if (!e.buttons) return;
+        events.push(['move', e.clientX, e.clientY, e.timeStamp]);
+        if (e.clientX < 186) clearTimeout(timer);
+      };
+      button.onpointerup = e => events.push(['up', e.clientX, e.clientY, e.timeStamp]);
+      new WebSocket('/ws').onmessage = e => events.push(['price', JSON.parse(e.data).mark, performance.now()]);
+      globalThis[Symbol.for('intafaced.beta.rewind.belief')](() => ({ mode: JSON.stringify(events) }));
+    </script></html>`);
+  const tape = {
+    events: [
+      { kind: 'ws.open', seq: 1, tMs: 5, connId: 'w', path: '/ws' },
+      { kind: 'ws.in', seq: 2, tMs: 350, connId: 'w', data: { mark: '34.500' } },
+      {
+        kind: 'ui.hold',
+        seq: 3,
+        tMs: 800,
+        target: { testId: 'hold', x: 210, y: 115 },
+        downMs: 100,
+        upMs: 800,
+        peakDx: -40,
+        peakDy: 25,
+        peakAtMs: 200,
+        endDx: 0,
+        endDy: 0,
+        cancelled: false,
+      },
+    ],
+  };
+  const result = await replayTape({ tape, distDir, browser: sharedBrowser });
+  assert.deepEqual(result.divergences, []);
+  assert.deepEqual(JSON.parse(result.finalBelief.mode), [
+    ['down', 210, 115, 100],
+    ['move', 170, 140, 200],
+    ['price', '34.500', 350],
+    ['move', 210, 115, 800],
+    ['up', 210, 115, 800],
+  ]);
 });
