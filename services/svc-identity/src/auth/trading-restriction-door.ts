@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { z } from 'zod';
 import type { Sql } from 'postgres';
+import type { KycCapabilitiesOutput } from '@intafaced/contracts/identity-kyc-capabilities';
 import { IDENTITY_TRADING_RESTRICTION } from '@intafaced/contracts/identity-trading-restriction-procedures';
 import type { ServiceBodyBindMode } from '@intafaced/contracts';
 import { serviceOfRequest, type IdentityS2s } from '../s2s-door.js';
@@ -15,9 +16,18 @@ export interface RankDiscountLookup {
   feeDiscountBpsForXp(xp: string | bigint | null | undefined): number;
 }
 
-export async function readTradingRestriction(sql: Sql, userId: string, rank?: RankDiscountLookup): Promise<TradingRestriction | null> {
-  if (!UUID_RE.test(userId)) return null;
-  const id = userId.toLowerCase();
+export type KycCapabilitiesReader = (userId: string) => Promise<KycCapabilitiesOutput>;
+
+export interface TradingRestrictionReadOptions {
+  readonly rank?: RankDiscountLookup | undefined;
+  readonly listKycCapabilities?: KycCapabilitiesReader | undefined;
+}
+
+function isAccountNotFound(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && 'code' in err && err.code === 'auth.not_found';
+}
+
+async function readTradingRestrictionBase(sql: Sql, id: string, rank?: RankDiscountLookup): Promise<TradingRestriction | null> {
   if (rank) {
     const rows = await sql<
       Array<{ id: string; restricted: boolean; self_frozen: boolean; email_verified_at: Date | null; rank_xp: string | null }>
@@ -58,6 +68,36 @@ export async function readTradingRestriction(sql: Sql, userId: string, rank?: Ra
   };
 }
 
+async function readKycCapabilitiesIfWired(
+  listKycCapabilities: KycCapabilitiesReader | undefined,
+  id: string,
+): Promise<KycCapabilitiesOutput | null | undefined> {
+  if (!listKycCapabilities) return undefined;
+  try {
+    return await listKycCapabilities(id);
+  } catch (err) {
+    if (isAccountNotFound(err)) return null;
+    throw err;
+  }
+}
+
+export async function readTradingRestriction(
+  sql: Sql,
+  userId: string,
+  options?: TradingRestrictionReadOptions,
+): Promise<TradingRestriction | null> {
+  if (!UUID_RE.test(userId)) return null;
+  const id = userId.toLowerCase();
+  const [state, caps] = await Promise.all([
+    readTradingRestrictionBase(sql, id, options?.rank),
+    readKycCapabilitiesIfWired(options?.listKycCapabilities, id),
+  ]);
+  if (!state || caps === null) return null;
+  if (caps === undefined) return state;
+  const tradeCrypto = caps.capabilities.find((entry) => entry.capability === 'trade_crypto')?.state;
+  return tradeCrypto === undefined ? state : { ...state, tradeCrypto };
+}
+
 export function registerTradingRestrictionRoute(
   app: FastifyInstance,
   deps: {
@@ -66,6 +106,7 @@ export function registerTradingRestrictionRoute(
     readonly bodyBind: ServiceBodyBindMode | undefined;
     readonly s2s?: IdentityS2s;
     readonly rank?: RankDiscountLookup;
+    readonly listKycCapabilities?: KycCapabilitiesReader;
   },
 ): void {
   const callers: readonly string[] = IDENTITY_TRADING_RESTRICTION.access.callers;
@@ -76,7 +117,10 @@ export function registerTradingRestrictionRoute(
       return reply.code(403).send({ error: 'the trading restriction is read by svc-trade only', code: 'identity.forbidden' });
     let state: TradingRestriction | null;
     try {
-      state = await readTradingRestriction(deps.sql, req.params.userId, deps.rank);
+      state = await readTradingRestriction(deps.sql, req.params.userId, {
+        rank: deps.rank,
+        listKycCapabilities: deps.listKycCapabilities,
+      });
     } catch {
       return reply.code(503).send({ error: 'trading restriction unavailable', code: 'identity.trading_restriction_unavailable' });
     }

@@ -1,3 +1,4 @@
+import http from 'node:http';
 import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { createDb } from '@intafaced/db/drizzle';
@@ -22,7 +23,8 @@ import { representationFromSetting } from './representation/representation.js';
 import { PostgresRepresentationStore } from './representation/representation.pg.js';
 import { walletSessionFromSetting } from './address-book/session.js';
 import { PostgresAddressBookStore } from './address-book/book.pg.js';
-import { venueConnectionTtlFromSetting, walletSanctionsFromSetting } from './venue-wallet/connection.js';
+import { checkVenueWalletLive, venueConnectionTtlFromSetting, walletSanctionsFromSetting } from './venue-wallet/connection.js';
+import { createProtocolHotDoorsHttpInterceptor } from './venue-wallet/hot-doors-http.js';
 import { PostgresVenueConnectionStore } from './venue-wallet/connection.pg.js';
 import { embeddedWalletFromSetting, noPasskeyProvider } from './embedded-wallet/provider.js';
 import { gasSponsorFromSetting } from './embedded-wallet/gas-sponsor.js';
@@ -143,6 +145,16 @@ const testGifts = new PostgresTestGiftStore(db.sql);
 const networksRegistryPath = networksRegistryPathFromSetting(env.PROTOCOL_TEST_NETWORKS_REGISTRY, process.env.APP_ENV);
 const loadNetworks = () => loadNetworkRegistry(networksRegistryPath);
 
+const venueConnectionStore = new PostgresVenueConnectionStore(db.sql);
+const embeddedWalletStore = new PostgresEmbeddedWalletStore(db.sql);
+const venueWalletDeps = {
+  chainId: () => env.PROTOCOL_VENUE_CHAIN_ID ?? env.PROTOCOL_CHAIN_ID,
+  store: venueConnectionStore,
+  session: () => walletSessionSetting,
+  ttlSeconds: () => venueConnectionTtl,
+  sanctions: () => walletSanctions,
+};
+
 export const appRouter = createProtocolRouter({
   chain,
   relay,
@@ -175,15 +187,9 @@ export const appRouter = createProtocolRouter({
     maxContacts: () => env.PROTOCOL_ADDRESS_BOOK_MAX_CONTACTS,
     maxGroups: () => env.PROTOCOL_WALLET_GROUPS_MAX,
   },
-  venueWallet: {
-    chainId: () => env.PROTOCOL_VENUE_CHAIN_ID ?? env.PROTOCOL_CHAIN_ID,
-    store: new PostgresVenueConnectionStore(db.sql),
-    session: () => walletSessionSetting,
-    ttlSeconds: () => venueConnectionTtl,
-    sanctions: () => walletSanctions,
-  },
+  venueWallet: venueWalletDeps,
   embeddedWallet: {
-    store: new PostgresEmbeddedWalletStore(db.sql),
+    store: embeddedWalletStore,
     setting: () => embeddedWalletSetting,
     ...(shortcuts.testWalletWithoutPasskey ? { noPasskey: noPasskeyProvider(env.PROTOCOL_EMBEDDED_WALLET_TEST_URL) } : {}),
     gasSponsor,
@@ -205,7 +211,22 @@ const edgeContext = createEdgeContext({
   serviceName: env.SERVICE_NAME,
 });
 
-const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 });
+const doorS2s = s2s.serviceVerifier && s2s.s2sMode ? { verifier: s2s.serviceVerifier, mode: s2s.s2sMode } : undefined;
+const interceptHotDoors = createProtocolHotDoorsHttpInterceptor({
+  checkVenueWallet: (input) => checkVenueWalletLive({ ...venueWalletDeps, embedded: embeddedWalletStore }, input),
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+});
+
+const app = Fastify({
+  logger: { level: env.LOG_LEVEL },
+  maxParamLength: 5_000,
+  serverFactory: (handler) =>
+    http.createServer((req, res) => {
+      if (interceptHotDoors(req, res)) return;
+      handler(req, res);
+    }),
+});
 
 const observer = new ChainObserver({
   chain,
@@ -250,7 +271,7 @@ if (sovereignty.code !== 'allowed.permissionless') {
 registerTestGiftDoor(app, {
   open: isExplicitDevOrTest(process.env.APP_ENV) || isBetaPostureEnv(process.env),
   secret: env.INTERNAL_SERVICE_SECRET,
-  ...(s2s.serviceVerifier && s2s.s2sMode ? { s2s: { verifier: s2s.serviceVerifier, mode: s2s.s2sMode } } : {}),
+  ...(doorS2s ? { s2s: doorS2s } : {}),
   store: testGifts,
 });
 
