@@ -629,7 +629,7 @@ it('accounts for every trade and person when an answer has room for six rows', (
       partial<Position>({ market: `TEST${i}-PERP`, value: '10.99', profit: '0', side: 'long', leverage: String(i + 1) }),
     ),
     people = positions.map(({ market }) => ({ id: market, opens: null, name: market, address: market, times: 1, lastSent: null })),
-    plug = { ...plugWith('1', {}), positions: live(positions), money: partial<Money>({ people: live(people) }) };
+    plug = { ...plugWith('1', {}), positions: live(positions), money: partial<Money>({ people: live(people), places: live([]) }) };
   const lines = asked(plug, 'my leverage', false)?.lines;
   expect(lines).toHaveLength(6);
   expect(lines?.[0]).toMatchObject({ words: expect.stringContaining('$10.99'), text: '7×' });
