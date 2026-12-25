@@ -804,8 +804,9 @@ export function find(s: Seen, raw: string): readonly Group[] {
       });
   }
   // A line that is no trade but names something else, "sign out" or "stop all agents", is that other thing.
+  // Never splice out a refused negated line in favor of a fuzzy-matched action.
   const risk = line?.off && /^(risks?|dangers?)$/.test(typed),
-    lost = risk || (line?.off && !(line!.thing as Line).word && !about && !/\d/.test(typed));
+    lost = !NEGATED.test(typed) && (risk || (line?.off && !(line!.thing as Line).word && !about && !/\d/.test(typed)));
   const other = (h: Hit): boolean =>
     (risk && h.part === 'now') ||
     ((h.part === 'do' || h.part === 'go') && !h.row.off && (h.tier === -1 || h.tier === -2 || (h.tier <= WORDS && typed.includes(' '))));
@@ -917,7 +918,7 @@ const ALSO: Readonly<Record<string, string>> = {
   copy: 'price',
   'cancel market': 'remove delete all orders',
   add: 'more double increase',
-  half: 'half off take profit reduce',
+  half: 'half off reduce',
   stop: 'stop loss sl protect change',
   target: 'take profit tp change',
   'drop stop': 'remove delete cancel no sl',
@@ -928,10 +929,11 @@ const ALSO: Readonly<Record<string, string>> = {
 };
 /** Where the reader of trades knows better what is still missing. */
 const TRADES = /:(long|short|half|part|close|flip|add)$/;
-/** What sells or buys, and the words that ask for it. "Take profit link" and "stop on half of link" don't, so nothing of the kind stands under them. */
+/** What sells or buys, and the words that ask for it. "Take profit link", "take profit off eth" and "stop on half of link" don't, so nothing of the kind stands under them. */
 const ENDS = new Set(['long', 'short', 'half', 'half entry', 'part', 'close', 'flip', 'add']),
   WAITS = /\b(?:stops?|stop ?loss|sl|protect|targets?|tp|take (?:\S+ )*profits?|alerts?|alarm)\b/,
-  NOW = /\b(?:close|exit|out|off|flip|reverse|reduce|trim|sell|buy|add)\b/;
+  NEGATED =
+    /^not\b|\b(?:don['’]?t|doesn['’]?t|didn['’]?t|do not|does not|did not|never|won['’]?t|wouldn['’]?t|shouldn['’]?t|can['’]?t|cannot|not to|no longer)\b/;
 const actRow = (s: Seen, from: Row, id: string, a: Act): Row => ({
   ...step(
     s,
@@ -960,6 +962,7 @@ const PAST = /^(my |past |closed |last )*(trades|history|past|journal)$/;
 const SMALL = new Set('to my the on of in for from a it at is and with please'.split(' '));
 /** "add btc to watchlist", "star eth", "isolated sol": anything in the menu of a market, said with its name. */
 function actRows(s: Seen, names: Shelf, typed: string): Row[] {
+  if (NEGATED.test(typed)) return [];
   const words = plain(typed).split(' ');
   if (words.length < 2 || words.length > 8 || /\d/.test(typed)) return [];
   let id: MarketId | null = null,
@@ -991,7 +994,7 @@ function actRows(s: Seen, names: Shelf, typed: string): Row[] {
         seen ? 'Nothing to add.' : 'Nothing to take out.',
       ),
     ];
-  const waits = WAITS.test(typed) && !NOW.test(typed);
+  const waits = WAITS.test(typed);
   return menuOf(s, names, id)
     .filter(({ act }) => !(waits && ENDS.has(act.id)))
     .filter(
