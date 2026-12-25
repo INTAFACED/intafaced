@@ -6,7 +6,6 @@ export { antiPhishingStepUp } from './anti-phishing';
 export { stepUpBeginInput } from './authenticator-api';
 export { closeStepUp } from './close-account';
 export { byFamily, countryName, deviceName } from './devices-api';
-export { createDeveloperKey, presetScopes, rotateDeveloperKey, type Factor } from './developer-keys-api';
 export { cleanName, renameStepUp } from './passkey-names';
 export { unlockStepUp } from './security-lock';
 export { confirmWithStepUp, type StepUpBegin } from './security-step-up';
