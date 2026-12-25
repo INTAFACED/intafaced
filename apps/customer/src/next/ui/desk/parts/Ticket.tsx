@@ -9,7 +9,7 @@ import { useLink } from '../Link';
 import { Exposure } from './Exposure';
 import { AtLevels, Profile } from './Levels';
 import { DepthCost } from './DepthCost';
-import { useRef, useEffect, useEffectEvent, useState } from 'react';
+import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState } from 'react';
 import type { Market } from '../../../plug';
 import { cmp, div, mul, round, toPixel } from '../../../base/dec';
 import { waitingSize } from '../../../base/distance';
@@ -314,8 +314,8 @@ function OrderTicket({ m }: { m: Market }) {
       t.kindTo(action.endsWith('limit') ? 'limit' : 'market');
     }
   });
-  // An instruction is carried out once, on the ticket as it stands then.
-  useEffect(() => carryOut(), [instruction, m.id]);
+  // An instruction is carried out once, on the ticket as it stands then, synchronously before paint so buffered keys land on Frame 1.
+  useLayoutEffect(() => carryOut(), [instruction, m.id]);
   const booked = useRef<typeof limit>(null);
   useEffect(() => {
     if (limit && limit !== booked.current && limit.market === m.id && t.kind === 'limit' && t.ref === limit.price) {
