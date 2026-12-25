@@ -38,6 +38,7 @@ test network, so the app and `svc-trade` work with it as with any outside exchan
     a copy that can't come back any more keeps neither the address nor what happened there (project-state decision PR #5606).
   - **Borrowed books** (`src/books.ts`) are for whoever has no address: two or three real ones, picked among those who trade at that moment.
     Whose they are is told to nobody and kept nowhere, and none belongs to somebody who trades here or whose address was pasted here.
+    The reading can show the public balance over time. Only the time and worth of each point go with it. The line is never saved with the copy.
 - **It is no order book.** A person meets only the real book and the real trades, which `@intafaced/market-reader` reads.
   They never meet another person, and nothing they do shows in the prices anybody sees.
 - **Money adds up.** An account is a chain of entries in one SQLite file. A change is worked out on a copy, written whole, and

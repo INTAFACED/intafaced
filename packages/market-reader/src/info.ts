@@ -9,7 +9,7 @@ import { MarketReaderError, type ReadTurn } from './types.js';
  * minute finds room for their first page and a whole account.
  */
 const MOST_WEIGHT: Readonly<Record<ReadTurn, number>> = { first: 1_000, person: 900, past: 600, later: 400 };
-/** While people open charts, what nobody waits for leaves them this much more. */
+/** While people open charts or copy an account, what nobody waits for leaves them this much more. */
 const LATER_BESIDE_PEOPLE = 300;
 const PEOPLE_LEFT_MS = 120_000;
 /** Above this, charts go out one by one, so that whoever comes late in a busy minute still gets the next one. */
@@ -101,6 +101,7 @@ export class InfoLine {
       if (this.closed) break;
     }
     this.beside.spend(weight);
+    if (turn === 'person') this.personMs = this.clock();
     await this.queue({ request: null, weight, askedMs }, turn === 'person' ? 'first' : turn).answer;
   }
 

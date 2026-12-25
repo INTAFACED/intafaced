@@ -437,9 +437,12 @@ export function resultsOf(
   };
 }
 
-/** From the first year in which anything was booked: a trade, a funding, or a withdrawal that cost something. */
+/** When anything was booked: a trade, a funding, or a withdrawal that cost something. */
+export const bookedOf = (rows: readonly Row[]): Time[] =>
+  rows.filter((one) => one.group !== 'money' || one.cost !== ZERO).map((one) => one.at);
+/** From the first year in which anything was booked. */
 export function yearsOf(rows: readonly Row[], trades: readonly Trade[], now: Time): Year[] {
-  const booked = rows.filter((one) => one.group !== 'money' || one.cost !== ZERO).map((one) => one.at);
+  const booked = bookedOf(rows);
   if (booked.length === 0) return [];
   const out: Year[] = [];
   for (let year = new Date(booked.reduce((a, b) => Math.min(a, b))).getFullYear(); year <= new Date(now).getFullYear(); year++) {

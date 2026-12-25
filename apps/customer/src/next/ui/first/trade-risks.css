@@ -92,13 +92,13 @@
   & .risk-move {
     margin-left: 4px;
   }
-  & small {
+  & .risk-pick small {
     display: block;
     font-size: 11.5px;
     line-height: 15px;
     margin-top: 2px;
   }
-  & b {
+  & :is(.risk-value, .risk-lead, .risk-condition) b {
     font-size: 13px;
     font-weight: 560;
     text-align: right;
@@ -117,10 +117,45 @@
 .glass .home .aside:has(.trade-risks) > :is(.coming, .movers) {
   min-height: 135px;
 }
-.ph .home .trade-risks {
-  --inset: 14px;
-  & .risk-rows {
-    max-height: none;
+.ph .home .trades .trade-risks {
+  --inset: 16px;
+  & .risk-head {
+    padding-block: 0 7px;
+  }
+  & .risk-position {
+    border-top: var(--hl) solid var(--hair);
+  }
+  & .risk-position:has(.ft-chosen) {
+    background: rgba(255, 255, 255, 0.045);
+    box-shadow: inset 2px 0 var(--w2);
+  }
+  & .risk-position .trade.ft-chosen {
+    background: none;
+    box-shadow: none;
+  }
+  & .risk-under {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: -3px var(--inset) 5px calc(var(--inset) + 37px);
+    font-size: 11.5px;
+    line-height: 15px;
+    color: var(--w2);
+  }
+  & .risk-condition {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-width: 0;
+    flex: 1;
+    text-align: start;
+    gap: 7px;
+    min-height: 21px;
+    overflow-wrap: anywhere;
+  }
+  & .risk-condition b {
+    font-size: 12px;
+    font-weight: 520;
   }
   & .risk-repair {
     height: 29px;
@@ -132,13 +167,65 @@
     position: absolute;
     inset: -8px -5px;
   }
-  & .risk-pick {
-    min-height: 56px;
-    font-size: 13px;
+  & .risk-note {
+    padding-bottom: 5px;
+    font-size: 11.5px;
   }
-  & small,
-  .risk-note {
-    font-size: 12px;
+}
+
+/* On the wide read the market list can occupy the entire space below the risk card. */
+.glass .home.vast[data-short-aside] {
+  grid-template-areas: 'hero hero hero aside' 'mid coins movers movers';
+  grid-template-rows: auto minmax(0, 1fr);
+  & > .aside {
+    max-height: max(320px, 55vh);
+  }
+  & > .hero {
+    min-height: 300px;
+  }
+}
+
+:is(.glass, .ph) .ft-read .ft-exposure {
+  flex: 1.65;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--w2);
+  & > div:not(.ft-caption) {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    align-items: center;
+    overflow-wrap: anywhere;
+    column-gap: 5px;
+    border-bottom: var(--hl) solid var(--hair);
+  }
+  & > div > :last-child {
+    text-align: end;
+  }
+  & > div > b:last-child {
+    grid-column: 2 / -1;
+  }
+  & b {
+    font-weight: 550;
+    color: var(--w1);
+  }
+}
+.ph .home.ft-reading .ft-read .ft-plot:has(.ft-exposure) {
+  height: auto;
+  min-height: 119px;
+  & .ft-exposure {
+    flex: 1.24;
+    font-size: 11px;
+  }
+  & .ft-exposure > div:not(.ft-caption) {
+    grid-template-columns: 1fr auto;
+    padding-block: 4px;
+  }
+  & .ft-exposure > div > span:last-child {
+    grid-column: 1 / -1;
   }
 }
 :is(.glass, .ph) .risk p > span {

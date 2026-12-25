@@ -92,6 +92,21 @@ it('what every account needs is asked at once, however much is still asked about
   line.close();
 });
 
+// Catches: the second account of a minute waiting for its last day because our own charts filled what the first one had left (the beta, 25 Dec 2026).
+it('while accounts are copied, what nobody waits for holds back, so the next one finds room', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  const [ahead, second] = [vi.fn(), vi.fn()];
+  void line.room(20, 'person');
+  await vi.advanceTimersByTimeAsync(100);
+  for (let i = 0; i < 100; i += 1) void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'later').answer.then(ahead, () => undefined);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(ahead).toHaveBeenCalledTimes(14);
+  for (let i = 0; i < 27; i += 1) void line.room(20, 'person').then(second);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(second).toHaveBeenCalledTimes(27);
+  line.close();
+});
+
 // Catches: a reading that waited fifteen seconds in our own line, and nothing that says so but "the exchange didn't answer".
 it('says what each turn asked in the last minute, and how long somebody waited in it', async () => {
   const line = new InfoLine(fetchImpl, Date.now);

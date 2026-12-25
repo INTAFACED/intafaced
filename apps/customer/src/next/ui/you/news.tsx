@@ -206,7 +206,7 @@ const One = memo(function One({
   const inside = (
     <>
       <span className="y-face">
-        {base ? <Face of={base} /> : <Mark of={OF[m.about]} />}
+        {base ? <Face of={base} /> : <Mark of={m.about === 'order' && m.weight !== 'calm' ? 'alarm' : OF[m.about]} />}
         <i
           className={`y-dot${fresh ? ' on' : ''}${m.weight === 'urgent' ? ' urgent' : ''}`}
           role={fresh ? 'img' : undefined}
