@@ -53,6 +53,10 @@
     max-height: 172px;
     animation-delay: 0.12s;
   }
+  /* it stands where the names of the rows would */
+  & .y-acting .y-say {
+    padding: 8px 10px;
+  }
   & .y-log,
   & .y-acting {
     flex: 1 1 0;
