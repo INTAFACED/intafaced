@@ -29,7 +29,7 @@ import * as money from './money';
 import { asksWhich } from './money/copied';
 import { lastWeeksOf } from './money/drawn';
 import { drawn, moneyWith } from './money/rooms';
-import { lacksTrading } from './money/have';
+import { lacksPlace, lacksTrading } from './money/have';
 import { everyFundingKey } from './money/lists';
 import { pastComes, standsAnew } from './money/settled';
 import * as then from './money/then';
@@ -267,6 +267,7 @@ const typed: SayDeps = {
   positions: account.positions,
   orders: account.orders,
   holdings: money.holdings,
+  gaps: money.gaps,
   watchlist,
   setting: (id) => orders.leverage(id),
   lastRisk: () => {
@@ -462,6 +463,11 @@ const copied = {
   history: copyHistory(ownCopy.now, remembered),
   seen: remembered('copy', withVisitors.now, { keep: standingOf, stays: true }),
 };
+/** What is told of everything they have is kept only with every place in it: the next visit draws it before it knows any gap. */
+function whole<T>(now: T): T | null {
+  const all = money.have.read();
+  return 'value' in all && lacksPlace(all.value) ? null : now;
+}
 const seenAccount = remembered('account', money.drawnAccount, {
   stays: true,
   // trading answers first: until the other places did, the sum is still the last one that was whole
@@ -469,7 +475,7 @@ const seenAccount = remembered('account', money.drawnAccount, {
     now.everything === undefined && last.everything !== undefined && get(money.have).is === 'loading'
       ? { ...now, everything: last.everything }
       : null,
-  keep: (now) => (now.everything === undefined ? null : now),
+  keep: (now) => (now.everything === undefined ? null : whole(now)),
 });
 const withoutTrading = (get: Get): boolean => {
   const all = get(money.have);
@@ -480,14 +486,14 @@ const seen: Plug['seen'] = {
   holdings: remembered('holdings', then.holdings, {
     stays: true,
     fill: (get, _, last) => (withoutTrading(get) ? last : null),
-    keep: (now) => (withoutTrading((one) => one.read()) ? null : now),
+    keep: whole,
   }),
   positions: remembered('positions', account.positions, { stays: true }),
   orders: remembered('orders', account.orders, { stays: true }),
-  day: remembered('day', then.change('1D', 'everything'), { stays: true }),
+  day: remembered('day', then.change('1D', 'everything'), { stays: true, keep: whole }),
   activity: remembered('activity', drawn, { stays: true, keep: lastWeeksOf }),
 };
-const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything')));
+const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything'), { keep: whole }));
 
 /** The exchange says it of itself. Somebody without an account may only read its public list, which says it too. */
 const practice = (): boolean => access.status()?.venue.practice ?? market.prices.read() === 'real';

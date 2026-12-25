@@ -87,6 +87,22 @@ const PAD = 12,
 const LANDS = 950;
 const wordWidth = new Map<string, number>();
 const val = <T>(k: { is: string; value?: T }): T | undefined => (k.is === 'known' || k.is === 'old' ? k.value : undefined);
+/** Index immutable fills arrays once by market so mounting 3–4 charts never scans 10,000 fills per chart. */
+const fillsIndex = new WeakMap<readonly Fill[], Map<MarketId, Fill[]>>();
+function fillsForMarket(all: readonly Fill[] | undefined, market: MarketId): readonly Fill[] {
+  if (!all || all.length === 0) return [];
+  let byMarket = fillsIndex.get(all);
+  if (!byMarket) {
+    byMarket = new Map();
+    for (const f of all) {
+      const list = byMarket.get(f.market);
+      if (list) list.push(f);
+      else byMarket.set(f.market, [f]);
+    }
+    fillsIndex.set(all, byMarket);
+  }
+  return byMarket.get(market) ?? [];
+}
 const feedState = (is: Feed['state'], at: Time, why: string): Known<null> =>
   is === 'known' || is === 'old' ? { is, value: null, at } : is === 'unknown' ? { is, why } : { is: 'loading' };
 interface Shown extends Mark {
@@ -128,9 +144,11 @@ export class Stage implements Drawn {
   private readonly market: Market;
   private readonly ears: Ears;
   private setup: Setup;
-  private feed: Feed;
+  private feed!: Feed;
   private others = new Map<MarketId, Feed>();
   private readonly ends: (() => void)[] = [];
+  private attached = false;
+  private fontsDirty = false;
 
   private w = 0;
   private h = 0;
@@ -215,6 +233,25 @@ export class Stage implements Drawn {
     this.market = market;
     this.setup = setup;
     this.ears = ears;
+    this.attach();
+    void document.fonts?.ready.then(() => {
+      if (!this.attached) {
+        this.fontsDirty = true;
+        return;
+      }
+      wordWidth.clear();
+      this.gutterKey = '';
+      this.needMeasure = true;
+      this.redraw();
+    });
+  }
+  private attach(): void {
+    if (this.attached) return;
+    this.attached = true;
+    const { host, sheets, plug, market, setup, ears } = this;
+    // A fresh Feed starts its `whole` counter at 0/1; reset `seen` and `worked` so resumed side charts never keep pre-pause candles.
+    this.seen = -1;
+    this.worked.clear();
     this.feed = new Feed(plug, market.id, setup.iv, (whole) => this.fed(whole));
     this.takeFeed();
     this.compare();
@@ -250,10 +287,18 @@ export class Stage implements Drawn {
     follow(plug.fills, () => {
       const feed = plug.fills.read(),
         was = this.known;
-      this.fills = (val(feed) ?? []).filter((f) => f.market === market.id);
+      this.fills = fillsForMarket(val(feed), market.id);
       if (feed.is === 'known') {
-        this.known = new Set(this.fills.map((f) => f.id));
-        const news = was && this.fills.find((f) => !was.has(f.id) && Date.now() - f.at < 5_000);
+        const recent = Date.now() - 60_000;
+        const nextKnown = new Set<string>();
+        let news: Fill | undefined;
+        for (const f of this.fills) {
+          if (f.at >= recent) {
+            nextKnown.add(f.id);
+            if (!news && was && !was.has(f.id) && Date.now() - f.at < 5_000) news = f;
+          }
+        }
+        this.known = nextKnown;
         if (news && !ears.still && !document.hidden)
           this.landed = { at: performance.now(), price: toPixel(news.price), up: news.side === 'buy' };
       }
@@ -303,23 +348,61 @@ export class Stage implements Drawn {
           this.redraw();
         }),
       );
-    void document.fonts?.ready.then(() => {
-      wordWidth.clear();
-      this.gutterKey = '';
-      this.needMeasure = true;
-      this.redraw();
-    });
     wake(this, this.win);
   }
-  end(): void {
+  /** Detaches all feeds, listeners, observers and RAF while hidden in `<Activity>`, preserving pan/zoom and canvases. */
+  pause(): void {
+    if (!this.attached) return;
+    this.attached = false;
     rest(this);
     this.feed.end();
     for (const f of this.others.values()) f.end();
+    this.others.clear();
     this.wallsEnd?.();
+    this.wallsEnd = null;
+    this.wallsOf = '';
     window.clearTimeout(this.restLate);
+    this.restLate = 0;
     window.clearTimeout(this.askedLate);
+    this.askedLate = 0;
+    if (this.asked) {
+      this.asked = null;
+      this.manual = null;
+    }
+    window.clearTimeout(this.workLate);
+    this.workLate = 0;
+    window.clearTimeout(this.ticking);
+    this.ticking = 0;
+    window.clearTimeout(this.later);
+    this.later = 0;
+    this.pointer = null;
+    this.hover = null;
+    this.hold = null;
+    this.drag = null;
+    this.touches.clear();
+    this.making = null;
+    this.pencil = null;
+    this.calm = false;
+    this.throwing = 0;
+    this.card.set(null);
     for (const f of this.ends) f();
+    this.ends.length = 0;
     if (shared.read()?.from === this) shared.set(null);
+  }
+  /** Re-attaches feeds, listeners and RAF when revealed from `<Activity>`. */
+  resume(): void {
+    if (this.attached) return;
+    if (this.fontsDirty) {
+      this.fontsDirty = false;
+      wordWidth.clear();
+      this.gutterKey = '';
+    }
+    this.needMeasure = true;
+    this.attach();
+    this.redraw();
+  }
+  end(): void {
+    this.pause();
   }
 
   // ---------------------------------------------------------------- what changes from outside
@@ -327,6 +410,24 @@ export class Stage implements Drawn {
   change(next: Setup): void {
     const was = this.setup;
     this.setup = next;
+    this.seen = -1;
+    this.worked.clear();
+    if (!this.attached) {
+      if (next.iv !== was.iv) {
+        this.manual = null;
+        this.range = null;
+        this.bar = this.barTo = FIRST;
+        this.anchor = null;
+        this.follow = true;
+        this.lengthBefore = 0;
+        this.firstBefore = 0;
+      }
+      if (next.scale !== was.scale) {
+        this.manual = null;
+        this.range = null;
+      }
+      return;
+    }
     if (next.iv !== was.iv) {
       this.feed.end();
       const middle = this.follow ? null : this.timeOf(this.X / 2);
@@ -345,8 +446,6 @@ export class Stage implements Drawn {
       this.manual = null;
       this.range = null;
     }
-    this.seen = -1;
-    this.worked.clear();
     this.redraw();
   }
   draw(next: readonly Drawing[]): void {
@@ -401,13 +500,15 @@ export class Stage implements Drawn {
     if (!sameKnown(feedState(was.is, was.at, was.why), feedState(f.state, at, f.why))) this.state.set({ is: f.state, at, why: f.why });
     const first = list[0]?.t ?? 0;
     // Older candles came in on the left: what is on the screen stays where it is.
-    if (this.lengthBefore && first < this.firstBefore) {
+    if (list.length && this.lengthBefore && first < this.firstBefore) {
       const by = placeOf(list, this.firstBefore, f.iv);
       this.right += by;
       if (this.anchor) this.anchor.place += by;
     }
-    this.lengthBefore = list.length;
-    this.firstBefore = first;
+    if (list.length) {
+      this.lengthBefore = list.length;
+      this.firstBefore = first;
+    }
     if (this.setup.studies.length && !this.workLate)
       this.workLate = window.setTimeout(() => {
         this.workLate = 0;
@@ -473,11 +574,11 @@ export class Stage implements Drawn {
   }
   private redraw(): void {
     this.back = this.live = this.over = true;
-    wake(this, this.win);
+    if (this.attached) wake(this, this.win);
   }
   private lay(sheet: 'back' | 'live' | 'over'): void {
     this[sheet] = true;
-    wake(this, this.win);
+    if (this.attached) wake(this, this.win);
   }
 
   // ---------------------------------------------------------------- where things stand
@@ -577,13 +678,15 @@ export class Stage implements Drawn {
     this.last = now;
     const dpr = sharpOf(this.host.ownerDocument.defaultView ?? window);
     if (this.needMeasure || dpr !== this.dpr) {
-      this.needMeasure = false;
-      this.measure();
+      // Measured until its box stands: a glide ends without a word from the ResizeObserver.
+      const glides = !!this.host.closest('.box')?.getAnimations?.().length;
+      this.needMeasure = glides;
+      this.measure(glides);
     } else {
       this.updateGutter();
     }
-    if (!this.w || !this.h) return false;
-    let more = false;
+    let more = this.needMeasure;
+    if (!this.w || !this.h) return more;
     if (this.throwing) {
       this.right -= (this.throwing * passed) / this.bar;
       this.throwing *= Math.exp(-passed / 260);
@@ -612,8 +715,8 @@ export class Stage implements Drawn {
       }
     }
     const list = this.feed.list;
-    if (list.length && this.seen !== this.feed.whole) {
-      this.shown = this.setup.style === 'heikin' ? heikin(list) : list;
+    if (this.seen !== this.feed.whole) {
+      this.shown = list.length ? (this.setup.style === 'heikin' ? heikin(list) : list) : [];
       this.seen = this.feed.whole;
       this.back = true;
     }
@@ -697,17 +800,18 @@ export class Stage implements Drawn {
       this.w >= 560 ? Math.max(131, Math.min(172, this.w * 0.2), figures + 78) : this.w >= 300 ? figures + 66 : figures + 26,
     );
   }
-  private measure(): void {
+  /** `glides`: its box is on the way to its place (`glide`), and the browser shows it moved and stretched. Only its own pixels say its size. */
+  private measure(glides: boolean): void {
     const w = this.host.clientWidth,
       h = this.host.clientHeight,
       d = sharpOf(this.host.ownerDocument.defaultView ?? window);
     // Every pixel of the sheet is one of the screen: the sheet is a whole number of them and lies on them, whatever size the page has.
     const box = boxOf(this.host),
-      wide = Math.round(box.width * d),
-      tall = Math.round(box.height * d);
+      wide = Math.round((glides ? w : box.width) * d),
+      tall = Math.round((glides ? h : box.height) * d);
     const dx = Math.round(box.left * d) / d - box.left,
       dy = Math.round(box.top * d) / d - box.top;
-    if (Math.abs(dx - this.dx) > 0.01 || Math.abs(dy - this.dy) > 0.01) {
+    if (!glides && (Math.abs(dx - this.dx) > 0.01 || Math.abs(dy - this.dy) > 0.01)) {
       this.dx = dx;
       this.dy = dy;
       for (const s of this.sheets) s.style.translate = `${dx}px ${dy}px`;

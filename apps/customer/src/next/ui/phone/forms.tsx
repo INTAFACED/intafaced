@@ -1819,7 +1819,7 @@ function MoneyFacts({
   );
 }
 /** Between his own places: a withdrawal is trading to wallet, money from the wallet is wallet to trading. */
-export function ShiftForm({ from: a, to: z, at }: { from: Where; to: Where; at: number }): JSX.Element {
+export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; to: Where; amount?: string; at: number }): JSX.Element {
   const plug = usePlug(),
     step = useStep('wallet'),
     money = plug.money!,
@@ -1828,7 +1828,7 @@ export function ShiftForm({ from: a, to: z, at }: { from: Where; to: Where; at: 
     [[from, to], put] = useState<readonly [Where, Where]>([a, z]),
     ends = placesOf(plug),
     way = ways.find((w) => w.from === from && w.to === to),
-    [text, set] = useState(''),
+    [text, set] = useState(said ?? ''),
     [share, pick] = useState<string | null>(null);
   useLive(plug.account);
   const n = good(text),
