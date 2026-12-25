@@ -1,6 +1,12 @@
 import { expect, it } from 'vitest';
 import type { ReplayFutureOutcome, ReplayRunResult } from '../../plug/replay';
-import { receiptView } from './receipt';
+import { displayedChange, fillTotals, marketRows, receiptView } from './receipt';
+
+// A one-cent chart mismatch and a one-cent public rebate mismatch both appeared on the recorded walkthrough.
+it('subtracts the same displayed balances on the chart and labels the cent left by a rebate', () => {
+  expect(displayedChange('41542.5154', '41575.693')).toBe('-33.17');
+  expect(fillTotals('-565.386', '-1.874')).toEqual({ gross: '-565.39', paid: '-1.87', net: '-563.51', adjustment: '0.01' });
+});
 
 // Catches: the badge passing a wrong row or column just because the net difference matches.
 it('requires all displayed operands and both ending balances to reconcile', () => {
@@ -36,6 +42,20 @@ it('requires all displayed operands and both ending balances to reconcile', () =
     receipt: [line('price', '3264.29', '3264.2989'), line('fees', '-4049.40', '-4049.3951'), line('rounding', '0.01', '0')],
   };
   const receipt = receiptView(result);
+  const portfolio = {
+    ...result,
+    priceByMarket: [
+      { symbol: 'small', a: '0.004', b: '0' },
+      { symbol: 'large', a: '-3292.798', b: '-28.4951' },
+    ],
+  };
+  expect(receiptView(portfolio).verified).toBe(true);
+  expect(marketRows(portfolio)?.map((r) => [r.symbol, r.diff])).toEqual([
+    ['large', '3264.3'],
+    ['small', '0'],
+    ['', '-0.01'],
+  ]);
+  expect(receiptView({ ...portfolio, priceByMarket: portfolio.priceByMarket.slice(1) }).verified).toBe(false);
   expect(receipt.verified).toBe(true);
   expect(receipt.rows.map((r) => [r.a, r.b])).toEqual([
     ['-3292.79', '-28.5'],

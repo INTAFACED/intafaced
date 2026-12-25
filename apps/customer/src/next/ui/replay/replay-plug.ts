@@ -1013,7 +1013,12 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
         id: `replay-rev-${++reviewSeq}`,
         draft,
         preview: p,
-        words: summaryFor(draft, p) + ' Simulated fills assume unlimited depth at the bid or ask. Actual slippage is unknown.',
+        words:
+          summaryFor(draft, p) +
+          (decision && (decision.kind === 'protect' || decision.kind === 'open') && decision.stopPrice
+            ? ' Stops fill at the trigger within a modeled minute or at the opening quote after a gap.'
+            : '') +
+          ' Simulated fills assume unlimited depth at the bid or ask. Actual slippage is unknown.',
         until: Date.now() + 120_000,
       } as Reviewed;
       sealedDecisions.set(rev, decision);

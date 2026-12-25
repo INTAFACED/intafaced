@@ -196,6 +196,8 @@ export interface ReplayRunResult {
   readonly difference: Dec;
   readonly differenceCents: Dec;
   readonly receipt: readonly ReplayReceiptLine[];
+  readonly priceByMarket?: readonly { readonly symbol: string; readonly a: Dec; readonly b: Dec }[];
+  readonly traderChangeBeforeFunding?: Dec;
   readonly identical: boolean;
   readonly actualEvents: readonly ReplayEvent[];
   readonly gaps: readonly string[];
