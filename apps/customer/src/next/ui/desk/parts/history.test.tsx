@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test } from 'vitest';
-import type { Event, Fill, Known, Live, Plug } from '../../../plug';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { Event, Fill, Known, Live, Plug, Range } from '../../../plug';
+import type { Money, Results } from '../../../plug/money';
 import { Engine, Shell } from '../core';
-import { Activity } from './History';
+import { Head } from '../look';
+import { Activity, FeesSummary, FundingSummary } from './History';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -127,4 +129,235 @@ test('Desk Activity shows net effect when present and falls back to amount other
     ['BTC-PERP bought', '−$0.01', 'neg'],
     ['BTC-PERP bought', '−$0.0045', ''],
   ]);
+});
+
+const feedOf = <T,>(state: Known<T>): Live<T> => ({ read: () => state, watch: () => () => {} });
+const resultsOf = (over: Partial<Results>): Results =>
+  partial<Results>({
+    since: 0,
+    total: '0',
+    closed: '0',
+    openNow: '0',
+    openBefore: '0',
+    coins: '0',
+    funding: '0',
+    fees: '0',
+    rows: [],
+    won: 0,
+    lost: 0,
+    left: [],
+    ...over,
+  });
+
+function moneyPlug(byRange: Partial<Record<Range, Known<Results>>>, mode: Plug['mode'] = 'test'): Plug {
+  const byLive: Partial<Record<Range, Live<Results>>> = {
+    '1W': feedOf(byRange['1W'] ?? { is: 'unknown', why: '' }),
+    '1M': feedOf(byRange['1M'] ?? { is: 'unknown', why: '' }),
+  };
+  return partial<Plug>({
+    mode,
+    money: partial<Money>({
+      results: (range: Range) => byLive[range] ?? feedOf({ is: 'unknown', why: '' }),
+    }),
+  });
+}
+
+// Catches: History tab-header 7d/30d fees reversing sign, rounding sub-cent fees to $0.00, or failing on rebates/zero.
+test('FeesSummary renders known 7d and 30d fees in the History header, preserving sub-cent and rebate values', async () => {
+  const cases: { week: string; month: string; expected: string }[] = [
+    { week: '-1.24', month: '-5.4', expected: 'Fees 7d $1.24 · 30d $5.40' },
+    { week: '-0.0025', month: '-1234.56', expected: 'Fees 7d $0.0025 · 30d $1,234.56' },
+    { week: '0.45', month: '0', expected: 'Fees 7d −$0.45 · 30d $0.00' },
+  ];
+
+  for (const { week, month, expected } of cases) {
+    const plug = moneyPlug({
+      '1W': { is: 'known', value: resultsOf({ fees: week }), at: 1_000 },
+      '1M': { is: 'known', value: resultsOf({ fees: month }), at: 1_000 },
+    });
+    await act(async () =>
+      root.render(
+        <Engine.Provider value={plug}>
+          <Head name="History">
+            <i className="grow" />
+            <FeesSummary />
+          </Head>
+        </Engine.Provider>,
+      ),
+    );
+    const summary = document.querySelector<HTMLElement>('.head > small.muted');
+    expect(summary?.textContent).toBe(expected);
+    expect(summary?.getAttribute('title')).toBeNull();
+  }
+});
+
+// Catches: Funding tab-header 7d/30d totals dropping signs, mis-signing zero, or hiding sub-cent funding as $0.00.
+test('FundingSummary renders known signed 7d and 30d funding in the Funding header', async () => {
+  const cases: { week: string; month: string; expected: string }[] = [
+    { week: '-0.42', month: '1.15', expected: 'Funding 7d −$0.42 · 30d +$1.15' },
+    { week: '0', month: '-0.0025', expected: 'Funding 7d $0.00 · 30d −$0.0025' },
+    { week: '0.0025', month: '0', expected: 'Funding 7d +$0.0025 · 30d $0.00' },
+  ];
+
+  for (const { week, month, expected } of cases) {
+    const plug = moneyPlug({
+      '1W': { is: 'known', value: resultsOf({ funding: week }), at: 1_000 },
+      '1M': { is: 'known', value: resultsOf({ funding: month }), at: 1_000 },
+    });
+    await act(async () =>
+      root.render(
+        <Engine.Provider value={plug}>
+          <Head name="Funding">
+            <i className="grow" />
+            <FundingSummary />
+          </Head>
+        </Engine.Provider>,
+      ),
+    );
+    const summary = document.querySelector<HTMLElement>('.head > small.muted');
+    expect(summary?.textContent).toBe(expected);
+    expect(summary?.getAttribute('title')).toBeNull();
+  }
+});
+
+// Catches: Unknown results, missing plug.money, or null figures rendering as $0.00 instead of Unknown.
+test('FeesSummary and FundingSummary render Unknown (never $0.00) when results are unknown, missing, or null', async () => {
+  const why = 'Your trades at the exchange couldn’t be read.';
+  const unknownPlug = moneyPlug({
+    '1W': { is: 'unknown', why },
+    '1M': { is: 'unknown', why },
+  });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={unknownPlug}>
+        <Head name="History">
+          <i className="grow" />
+          <FeesSummary />
+        </Head>
+        <Head name="Funding">
+          <i className="grow" />
+          <FundingSummary />
+        </Head>
+      </Engine.Provider>,
+    ),
+  );
+  const unknownSummaries = [...document.querySelectorAll<HTMLElement>('.head > small.muted')];
+  expect(unknownSummaries.map((el) => el.textContent)).toEqual(['Fees 7d Unknown · 30d Unknown', 'Funding 7d Unknown · 30d Unknown']);
+  expect(unknownSummaries.map((el) => el.getAttribute('title'))).toEqual([why, why]);
+
+  const noMoneyPlug = partial<Plug>({ mode: 'test' });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={noMoneyPlug}>
+        <Head name="History">
+          <i className="grow" />
+          <FeesSummary />
+        </Head>
+        <Head name="Funding">
+          <i className="grow" />
+          <FundingSummary />
+        </Head>
+      </Engine.Provider>,
+    ),
+  );
+  const missingSummaries = [...document.querySelectorAll<HTMLElement>('.head > small.muted')];
+  expect(missingSummaries.map((el) => el.textContent)).toEqual(['Fees 7d Unknown · 30d Unknown', 'Funding 7d Unknown · 30d Unknown']);
+
+  const nullValuePlug = moneyPlug({
+    '1W': { is: 'known', value: partial<Results>({ fees: null as never, funding: undefined as never }), at: 1_000 },
+    '1M': { is: 'known', value: partial<Results>({ fees: undefined as never, funding: null as never }), at: 1_000 },
+  });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={nullValuePlug}>
+        <Head name="History">
+          <i className="grow" />
+          <FeesSummary />
+        </Head>
+        <Head name="Funding">
+          <i className="grow" />
+          <FundingSummary />
+        </Head>
+      </Engine.Provider>,
+    ),
+  );
+  expect([...document.querySelectorAll<HTMLElement>('.head > small.muted')].map((el) => el.textContent)).toEqual([
+    'Fees 7d Unknown · 30d Unknown',
+    'Funding 7d Unknown · 30d Unknown',
+  ]);
+});
+
+// Catches: Loading results rendering as $0.00 instead of an ellipsis, and stale reads hiding their staleness.
+test('FeesSummary and FundingSummary render ellipsis while loading and mark stale reads honestly', async () => {
+  const loadingPlug = moneyPlug({
+    '1W': { is: 'loading' },
+    '1M': { is: 'loading' },
+  });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={loadingPlug}>
+        <Head name="History">
+          <i className="grow" />
+          <FeesSummary />
+        </Head>
+        <Head name="Funding">
+          <i className="grow" />
+          <FundingSummary />
+        </Head>
+      </Engine.Provider>,
+    ),
+  );
+  expect([...document.querySelectorAll<HTMLElement>('.head > small.muted')].map((el) => el.textContent)).toEqual([
+    'Fees 7d … · 30d …',
+    'Funding 7d … · 30d …',
+  ]);
+
+  const oldPlug = moneyPlug({
+    '1W': { is: 'old', value: resultsOf({ fees: '-2.5', funding: '-0.12' }), at: 1_000 },
+    '1M': { is: 'known', value: resultsOf({ fees: '-8.0', funding: '0.75' }), at: 2_000 },
+  });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={oldPlug}>
+        <Head name="History">
+          <i className="grow" />
+          <FeesSummary />
+        </Head>
+        <Head name="Funding">
+          <i className="grow" />
+          <FundingSummary />
+        </Head>
+      </Engine.Provider>,
+    ),
+  );
+  const oldSummaries = [...document.querySelectorAll<HTMLElement>('.head > small.muted')];
+  expect(oldSummaries.map((el) => el.textContent)).toEqual(['Fees 7d $2.50 · 30d $8.00', 'Funding 7d −$0.12 · 30d +$0.75']);
+  expect(oldSummaries.map((el) => el.getAttribute('title'))).toEqual(['Last read', 'Last read']);
+});
+
+// Catches: Watching mode leaking private money totals or querying private money.results.
+test('FeesSummary and FundingSummary omit private totals in watching mode', async () => {
+  const resultsSpy = vi.fn(() => feedOf({ is: 'known', value: resultsOf({ fees: '-1.00', funding: '1.00' }), at: 1_000 }));
+  const watchingPlug = partial<Plug>({
+    mode: 'watching',
+    money: partial<Money>({ results: resultsSpy }),
+  });
+
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={watchingPlug}>
+        <Head name="History">
+          <i className="grow" />
+          <FeesSummary />
+        </Head>
+        <Head name="Funding">
+          <i className="grow" />
+          <FundingSummary />
+        </Head>
+      </Engine.Provider>,
+    ),
+  );
+
+  expect(document.querySelectorAll('.head > small.muted')).toHaveLength(0);
+  expect(resultsSpy).not.toHaveBeenCalled();
 });
