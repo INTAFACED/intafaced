@@ -2085,6 +2085,48 @@ test('10x wins services benchmark — all three hot roads on big 90-day account 
   });
 
   // Restart trade (which starts test-venue on the seeded SQLite) and ws (so svc-ws lists all practice-test markets)
+  const { answerUserVenue, userVenueAnswerJson } = await import(
+    pathToFileURL(path.join(ROOT, 'packages/venue-hyperliquid/dist/http-server.js')).href
+  );
+  const { encodeVenueWire } = await import(pathToFileURL(path.join(ROOT, 'packages/venue-contracts/dist/index.js')).href);
+  const check = new PracticeStore(sqliteFile);
+  try {
+    const { no } = check.load().find((s) => s.owner.toLowerCase() === primary.owner.toLowerCase());
+    const rows = [...check.pastFills(no, 0), ...check.fills(no, 0)];
+    expect(rows.length).toBe(10300);
+    expect(rows.every(Object.isFrozen)).toBe(true);
+    const previous = [],
+      current = [];
+    for (let j = 0; j <= 20; j++) {
+      const value = Object.freeze(rows.slice(0, rows.length - 20 + j));
+      const response = { venueId, account: String(no), value, asOf: new Date(), reportedAt: null };
+      const venue = { fills: async () => response };
+      const before = () =>
+        userVenueAnswerJson(Object.fromEntries(Object.entries(response).map(([k, v]) => [k, Object.freeze(encodeVenueWire(v))])));
+      const after = async () => {
+        const [status, wire] = await answerUserVenue(venue, {}, { method: 'POST', path: '/fills', rawBody: '{}' });
+        expect(status).toBe(200);
+        return userVenueAnswerJson(wire);
+      };
+      const measure = async (fn, samples) => {
+        const t = performance.now();
+        const json = await fn();
+        if (j) samples.push(performance.now() - t);
+        return json;
+      };
+      const [a, b] =
+        j % 2
+          ? [await measure(before, previous), await measure(after, current)]
+          : [await measure(after, current), await measure(before, previous)];
+      expect(a === b).toBe(true);
+    }
+    console.log(
+      'FILL_ENCODE',
+      JSON.stringify({ rows: rows.length, identical: 21, before: summarizeSamples(previous), after: summarizeSamples(current) }),
+    );
+  } finally {
+    check.close();
+  }
   await restartService('trade', { LOCAL_STACK_USER_VENUE: 'practice-test' });
   await restartService('ws');
 
