@@ -21,6 +21,98 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   context,
 }) => {
   test.setTimeout(480_000);
+  // Disposable measurement. Emit only elapsed milliseconds and counts.
+  page.on('console', (m) => {
+    if (/^(COVER|TAPPED) [0-9,]+$/.test(m.text())) console.log(m.text());
+  });
+  await page.addInitScript(() => {
+    let gl = 0,
+      lens = 0,
+      chart = 0,
+      writes = 0,
+      lower = 0,
+      down = 0,
+      click = 0,
+      previous;
+    const here = () => Math.round(performance.now());
+    const see = (api, k) => {
+      if (!api) return;
+      const original = api.prototype[k];
+      api.prototype[k] = function (...args) {
+        const c = this.canvas;
+        if (c?.closest?.('.scene[inert],.sh.under')) {
+          if (c.classList.contains('pool')) gl++;
+          else if (c.classList.contains('lensed')) lens++;
+          else chart++;
+        }
+        return original.apply(this, args);
+      };
+    };
+    see(window.WebGL2RenderingContext, 'drawArrays');
+    see(window.WebGLRenderingContext, 'drawArrays');
+    see(window.CanvasRenderingContext2D, 'drawImage');
+    see(window.CanvasRenderingContext2D, 'clearRect');
+    const panel = () => [...document.querySelectorAll('.sh:not(.under)')].at(-1);
+    addEventListener(
+      'pointerdown',
+      (e) => {
+        const go = e.target.closest('button');
+        if (go?.textContent.trim() !== 'Review') return;
+        down = here();
+        previous = panel();
+        click = 0;
+      },
+      true,
+    );
+    addEventListener(
+      'click',
+      () => {
+        if (down) click = here();
+      },
+      true,
+    );
+    new MutationObserver((entries) => {
+      for (const e of entries) {
+        const b = e.target.parentElement;
+        if (b?.closest('.scene[inert]')) writes++;
+        if (b?.closest('.sh.under')) lower++;
+      }
+      if (down && click && panel() && panel() !== previous) {
+        const start = down,
+          pressed = click,
+          rendered = here();
+        down = 0;
+        requestAnimationFrame(() => {
+          const frame = here();
+          requestAnimationFrame(() =>
+            console.log(
+              'TAPPED ' +
+                [pressed - start, rendered - start, frame - start, here() - start, Number(!!document.querySelector('[data-stalled]'))].join(
+                  ',',
+                ),
+            ),
+          );
+        });
+      }
+    }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+    setInterval(() => {
+      if (panel())
+        console.log(
+          'COVER ' +
+            [
+              here(),
+              document.querySelectorAll('.sh.under').length,
+              gl,
+              lens,
+              chart,
+              writes,
+              lower,
+              Number(!!document.querySelector('[data-stalled]')),
+            ].join(','),
+        );
+      gl = lens = chart = writes = lower = 0;
+    }, 2000);
+  });
   page.setDefaultTimeout(30_000);
   const { privateKey, owner } = await wallet('BTC-PERP');
   const { chainId } = await venueInfo();
