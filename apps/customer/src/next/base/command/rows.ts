@@ -634,9 +634,9 @@ const USE = 'step:use ';
 function useRow(s: Seen, copy: NonNullable<Plug['copy']>, address: string): Row {
   if (val(s.plug.who.read())?.as === 'visitor')
     return step(s, `use ${address}`, 'See it on Home as yours', 'you need no account for it', readFor(copy, address, room(s, 'home')));
-  const { asks, go } = lineOf(copy, val(copy.now.read()), address, s.host.owns);
+  const { asks, go, means } = lineOf(copy, val(copy.now.read()), address, s.host.owns);
   return asks
-    ? { ...step(s, `use ${address}`, 'Copy it in place of your account', asks, go), means: asks }
+    ? { ...step(s, `use ${address}`, 'Copy it in place of your account', asks, go), means }
     : step(s, `use ${address}`, 'Copy its trades into your account', KEEPS, go);
 }
 export function find(s: Seen, raw: string): readonly Group[] {
