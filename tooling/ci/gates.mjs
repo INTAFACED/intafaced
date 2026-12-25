@@ -156,8 +156,8 @@ export const GATES = [
     script: 'tooling/ci/no-visible-test-ui.mjs',
     doctrine: 'zero visible "TEST" anywhere in customer UI (project-state decision PR #4930, project-state decision PR #4936)',
     why:
-      'refuses customer-visible "TEST" text, tags, badges, pills, banners, prefixes and copy across apps/customer/src and ' +
-      'packages/ui/src/app/components/{shell,sheet}.tsx while preserving hidden data-money-mode="test", VITE_MONEY, ' +
+      'refuses customer-visible "TEST" text, tags, badges, pills, banners, prefixes and copy across apps/customer/src ' +
+      'while preserving hidden data-money-mode="test", VITE_MONEY, ' +
       'isTestBuild(), and all backend/env real-money isolation checks. Refuses an empty tree.',
   },
 ];

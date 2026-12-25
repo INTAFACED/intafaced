@@ -1,6 +1,6 @@
 import { parseSync } from 'vite';
 
-const CONTRACT_DIST = /\/packages\/(?:contracts|exchange-contract)\/dist\/(?!openapi-from-zod\.js$|procedure-registry\.js$).+\.js$/;
+const CONTRACT_DIST = /\/packages\/contracts\/dist\/(?!openapi-from-zod\.js$|procedure-registry\.js$).+\.js$/;
 const PROCEDURE_RUNTIME = /\/packages\/contracts\/dist\/procedure\.js$/;
 const PROCEDURE_STRICT_SCHEMA = /\/packages\/contracts\/dist\/procedure-strict-schema\.js$/;
 const SERVER_ONLY_PROCEDURE_EXPORTS = new Set(['procedureJsonSchema', 'procedureSchemaFiles']);

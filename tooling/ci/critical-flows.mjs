@@ -24,7 +24,6 @@ export const CRITICAL = [
       app('app/(way-in|SignInPanel|SessionNotice)'),
       service('svc-identity', 'affiliates|agents|membership|ops|orgs|preferences|profile|rank|waitlist'),
       app('shared/(device-(session|signing)-key|passkey|step-up)'),
-      'packages/ui/src/lit/components/auth-parts',
       'services/svc-edge/src/',
       'packages/auth/src/',
       contracts(

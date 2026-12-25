@@ -39,10 +39,10 @@ test('workspace-graph matches turbo --dry-run=json 1:1 on test tasks and custome
   }
 });
 
-// Catches: coarse package-level cross-reads dragging all 5 svc-trade shards or unrelated ui dependents on customer UI edits, or missing svc-trade when apps/customer/Dockerfile changes, or losing manual test-read-edges.json entries like packages/i18n.
+// Catches: coarse package-level cross-reads dragging all 5 svc-trade shards or unrelated packages on customer UI edits, or missing svc-trade when apps/customer/Dockerfile changes, or losing manual test-read-edges.json entries like packages/i18n.
 test('file-exact cross-package reads skip svc-trade on customer UI edits, include it on Dockerfile, and keep manual edges', () => {
   const uiEdit = affectedPackagesForTask(['apps/customer/src/app/shell.css'], { root: ROOT, ws, task: 'test', crossReads });
-  assert.deepEqual(uiEdit.packages, ['@intafaced/customer', '@intafaced/ui'], 'customer CSS edit runs only customer + ui token tests');
+  assert.deepEqual(uiEdit.packages, ['@intafaced/customer'], 'customer CSS edit runs only the customer tests');
   assert.equal(uiEdit.exactReaderFiles.includes('services/svc-trade/src/venue/pq-tls.test.ts'), false);
 
   const dockerEdit = affectedPackagesForTask(['apps/customer/Dockerfile'], { root: ROOT, ws, task: 'test', crossReads });

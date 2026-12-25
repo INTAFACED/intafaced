@@ -6,14 +6,6 @@ const RUNTIME_TS = /\.(?:ts|tsx)$/;
 const STATIC_ASSET = /\.(?:json|css|sql)$/;
 const EXCLUDED_FILE = /(?:\.test\.tsx?|\.testkit\.ts|\.test-util\.m?ts)$/;
 const EXCLUDED_DIR = new Set(['__gallery__', '__tests__', 'dist', 'node_modules']);
-const UI_EXCLUDED = new Set([
-  'tokens/generate.ts',
-  'theme/generate.ts',
-  'lit/generate.ts',
-  'lit/format.ts',
-  'app/generate.ts',
-  'app/format.ts',
-]);
 
 const esbuildCache = new Map();
 
@@ -54,7 +46,6 @@ export function listWorkspacePackageDirs(repo) {
 
 function isExcluded(relDir, relFromSrc) {
   if (EXCLUDED_FILE.test(relFromSrc)) return true;
-  if (relDir === 'packages/ui' && UI_EXCLUDED.has(relFromSrc)) return true;
   return false;
 }
 

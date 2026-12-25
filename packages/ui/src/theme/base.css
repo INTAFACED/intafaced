@@ -7,9 +7,8 @@
 
 @layer base {
   /*
-   * Mini preflight for the kit. The app imports Tailwind WITHOUT preflight (legacy
-   * screens would break), so native buttons and inputs would keep their browser
-   * chrome. This resets them for anything inside .if-app AND for any kit component,
+   * Mini preflight for the kit. The founder console imports Tailwind WITHOUT preflight,
+   * so native buttons and inputs would keep their browser chrome. This resets them for anything inside .if-app AND for any kit component,
    * including portalled popups, which carry a data-slot attribute and live outside .if-app.
    */
   :where(.if-app, .if-app *, [data-slot], [data-slot] *),

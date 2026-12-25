@@ -212,14 +212,14 @@ test("until the launch a change in the app's own folder alone waits for its own 
 test('reachesLook: a change a Customer room or the kit draws (#9325)', () => {
   assert(reachesLook(['apps/customer/src/features/pay/screen/index.tsx']), 'a Customer room');
   assert(reachesLook(['apps/customer/src/features/session/session.testkit.tsx']), 'testkits re-exported by src stay in scope');
-  assert(reachesLook(['packages/ui/src/lit/tokens.ts']), 'the kit');
+  assert(reachesLook(['packages/ui/src/components/button.tsx']), 'the kit');
   assert(!reachesLook(['apps/customer/README.md']), 'a doc draws nothing');
   assert(!reachesLook(['apps/customer/src/data/poll.test.ts']), 'a Customer vitest unit test draws nothing');
   assert(!reachesLook(['apps/customer/src/features/home/screen/PayYourself.render.test.tsx']), 'a render test draws nothing');
   assert(!reachesLook(['apps/customer/tests/real-app/J-cex-spot-01.pw.mjs']), 'a Playwright journey test draws nothing');
   assert(!reachesLook(['apps/customer/vitest.config.ts']), 'a Vitest config draws nothing');
   assert(!reachesLook(['apps/customer/look-baselines/home.png']), 'a saved baseline image draws nothing');
-  assert(!reachesLook(['packages/ui/src/lit/lit.test.ts']), 'a UI unit test draws nothing');
+  assert(!reachesLook(['packages/ui/src/components/input.test.tsx']), 'a UI unit test draws nothing');
   assert(!reachesLook(['services/svc-pay/src/x.ts', 'apps/admin/src/a.tsx']), 'a service or the console is not a Customer room');
 });
 
@@ -315,7 +315,7 @@ test('tested packages: what turbo says a filter tests', () => {
         'apps/customer/tests/real-app/J-cex-spot-01.pw.mjs',
         'apps/customer/vitest.config.ts',
         'apps/customer/look-baselines/home.png',
-        'packages/ui/src/lit/lit.test.ts',
+        'packages/ui/src/components/input.test.tsx',
         'apps/customer/src/features/session/session.testkit.tsx',
         'apps/customer/src/features/home/screen/Home.tsx',
       ]),

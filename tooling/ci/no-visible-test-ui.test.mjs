@@ -43,7 +43,7 @@ test('fails when customer UI re-introduces visible TEST text, badges or copy (pr
   assert.equal(copy.length, 2);
 
   const shellBar = scanSource(
-    'packages/ui/src/app/components/shell.tsx',
+    'apps/customer/src/next/base/shell.tsx',
     'export function TestBar() { return <div><b>TEST network</b></div>; }\n',
   );
   assert.equal(shellBar.length, 1);

@@ -158,8 +158,6 @@ export function walkAwayPage(env: Record<string, string | undefined>): Plugin {
   );
 }
 
-const EXCHANGE_CONTRACT = /\/packages\/exchange-contract\/dist\/.+\.js$/;
-
 const SETTLE_IMPORTS = fileURLToPath(new URL('./scripts/settle-imports-setup.mjs', import.meta.url));
 const NO_OUTSIDE_SOCKETS = fileURLToPath(new URL('./scripts/no-outside-sockets-setup.mjs', import.meta.url));
 
@@ -196,9 +194,6 @@ export default defineConfig(({ mode }) => {
       assetsInlineLimit,
       rolldownOptions: {
         input: 'index.html',
-        treeshake: {
-          moduleSideEffects: [{ test: EXCHANGE_CONTRACT, sideEffects: false }],
-        },
         output: {
           codeSplitting: {
             groups: appChunks(),

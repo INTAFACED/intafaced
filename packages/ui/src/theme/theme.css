@@ -18,10 +18,10 @@
   --drop-shadow-*: initial;
   --ease-*: initial;
 
-  /* Tailwind's spacing step is 0.25rem; the legacy root font-size is 14px, so pin it to px. Every
+  /* Tailwind's spacing step is 0.25rem; the console's root font-size is 14px, so pin it to px. Every
      p-*, gap-*, size-*, h-* and w-* utility is then a true 4 px multiple (critic H2). */
   --spacing: 4px;
-  /* rem containers would shrink with the legacy 14 px root too. */
+  /* rem containers would shrink with the 14 px root too. */
   --container-sm: 384px;
   --container-md: 448px;
 
