@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { nextVenue } from './next-venue.mjs';
-import { testDeposit } from './venue.mjs';
+import { testDeposit, testVenue } from './venue.mjs';
 import { signedOnVenue, venueNow } from './venue-door.mjs';
 import { openToTrade, expectFront, fillTicket } from './next-front.mjs';
 
@@ -87,37 +87,39 @@ test('speed benchmark: Mac & Phone, cold, warm, desk, review, switch, cmd+k, 1h 
     await signedOnVenue(venue, key, { kind: 'update_leverage', symbol, leverageBps: 50_000, marginMode: 'isolated' });
   }
   // Open positions + resting limit orders + a few fills to simulate an active account
-  for (let i = 0; i < 4; i++) {
+  for (const symbol of ['BTC-PERP', 'ETH-PERP']) {
+    const book = (await testVenue('/book', { symbol, depth: 5 })).body.value;
+    const ask = book?.asks?.[0]?.price ?? (symbol === 'BTC-PERP' ? '100000' : '10000');
+    const bid = book?.bids?.[0]?.price ?? (symbol === 'BTC-PERP' ? '10000' : '500');
+    const crossPrice = String(Math.ceil(Number(ask) * 1.05));
+    const restPrice = String(Math.max(1, Math.floor(Number(bid) * 0.5)));
+    for (let i = 0; i < 2; i++) {
+      await signedOnVenue(venue, key, {
+        kind: 'place_order',
+        symbol,
+        side: 'buy',
+        type: 'limit',
+        price: crossPrice,
+        amount: symbol === 'BTC-PERP' ? '0.02' : '0.2',
+        timeInForce: 'IOC',
+        reduceOnly: false,
+        clientOrderKey: `seed-open-${symbol}-${i}`,
+        builderFee: null,
+      });
+    }
     await signedOnVenue(venue, key, {
       kind: 'place_order',
-      symbol: i % 2 === 0 ? 'BTC-PERP' : 'ETH-PERP',
+      symbol,
       side: 'buy',
-      type: 'market',
-      amount: i % 2 === 0 ? '0.02' : '0.2',
+      type: 'limit',
+      price: restPrice,
+      amount: symbol === 'BTC-PERP' ? '0.05' : '0.5',
+      timeInForce: 'GTC',
       reduceOnly: false,
-      clientOrderId: `seed-open-${i}`,
+      clientOrderKey: `seed-limit-${symbol}`,
+      builderFee: null,
     });
   }
-  await signedOnVenue(venue, key, {
-    kind: 'place_order',
-    symbol: 'BTC-PERP',
-    side: 'buy',
-    type: 'limit',
-    price: '10000',
-    amount: '0.05',
-    reduceOnly: false,
-    clientOrderId: 'seed-limit-btc',
-  });
-  await signedOnVenue(venue, key, {
-    kind: 'place_order',
-    symbol: 'ETH-PERP',
-    side: 'buy',
-    type: 'limit',
-    price: '500',
-    amount: '0.5',
-    reduceOnly: false,
-    clientOrderId: 'seed-limit-eth',
-  });
 
   await page.setViewportSize({ width: 1710, height: 980 });
   await openToTrade(page, run.read().listed, privateKey);
@@ -141,7 +143,9 @@ test('speed benchmark: Mac & Phone, cold, warm, desk, review, switch, cmd+k, 1h 
       const g = document.querySelector('.glass');
       if (!g) return false;
       const txt = g.innerText;
-      return /\$[\d,]+\.\d{2}/.test(txt) && !/Checking your account|Loading…/.test(txt) && document.querySelectorAll('.glass .tile').length > 0;
+      return (
+        /\$[\d,]+\.\d{2}/.test(txt) && !/Checking your account|Loading…/.test(txt) && document.querySelectorAll('.glass .tile').length > 0
+      );
     },
     null,
     { timeout: 25_000 },
@@ -160,7 +164,9 @@ test('speed benchmark: Mac & Phone, cold, warm, desk, review, switch, cmd+k, 1h 
       const g = document.querySelector('.glass');
       if (!g) return false;
       const txt = g.innerText;
-      return /\$[\d,]+\.\d{2}/.test(txt) && !/Checking your account|Loading…/.test(txt) && document.querySelectorAll('.glass .tile').length > 0;
+      return (
+        /\$[\d,]+\.\d{2}/.test(txt) && !/Checking your account|Loading…/.test(txt) && document.querySelectorAll('.glass .tile').length > 0
+      );
     },
     null,
     { timeout: 25_000 },
@@ -177,11 +183,9 @@ test('speed benchmark: Mac & Phone, cold, warm, desk, review, switch, cmd+k, 1h 
   await page.keyboard.press('s');
   await page.waitForSelector('.summit', { timeout: 20_000 });
   const deskMountMs = performance.now() - t0;
-  await page.waitForFunction(
-    () => [...document.querySelectorAll('body > div')].every((d) => d.style.zIndex !== '100' || d.hidden),
-    null,
-    { timeout: 20_000 },
-  );
+  await page.waitForFunction(() => [...document.querySelectorAll('body > div')].every((d) => d.style.zIndex !== '100' || d.hidden), null, {
+    timeout: 20_000,
+  });
   const deskOverlayGoneMs = performance.now() - t0;
   await page.waitForFunction(
     () => {
@@ -252,11 +256,7 @@ test('speed benchmark: Mac & Phone, cold, warm, desk, review, switch, cmd+k, 1h 
   await submitBtn.click();
   await page.waitForSelector('dialog[open]', { timeout: 15_000 });
   const revDialogMs = performance.now() - t0;
-  await page.waitForFunction(
-    () => !!document.querySelector('dialog[open] button.primary:not([disabled])'),
-    null,
-    { timeout: 15_000 },
-  );
+  await page.waitForFunction(() => !!document.querySelector('dialog[open] button.primary:not([disabled])'), null, { timeout: 15_000 });
   const revConfirmMs = performance.now() - t0;
   record('Mac Desk Review (open trade -> Confirm enabled)', revConfirmMs, { dialogMs: Math.round(revDialogMs), ...stop() });
   await page.keyboard.press('Escape');
@@ -292,7 +292,13 @@ test('speed benchmark: Mac & Phone, cold, warm, desk, review, switch, cmd+k, 1h 
   const cmdOpenMs = performance.now() - t0;
   const t1 = performance.now();
   await page.keyboard.type('buy 100 btc');
-  await page.waitForFunction(() => /BTC/i.test(document.querySelector('dialog[open]')?.innerText || '') && /100/.test(document.querySelector('dialog[open]')?.innerText || ''), null, { timeout: 10_000 });
+  await page.waitForFunction(
+    () =>
+      /BTC/i.test(document.querySelector('dialog[open]')?.innerText || '') &&
+      /100/.test(document.querySelector('dialog[open]')?.innerText || ''),
+    null,
+    { timeout: 10_000 },
+  );
   record('Mac Cmd+K (open + type trade)', cmdOpenMs + (performance.now() - t1), { openMs: Math.round(cmdOpenMs) });
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
@@ -374,5 +380,8 @@ test('speed benchmark: Mac & Phone, cold, warm, desk, review, switch, cmd+k, 1h 
   }
 
   console.log('\n=== SPEED BENCHMARK SUMMARY ===');
-  for (const r of results) console.log(`${r.name.padEnd(46)} ${String(r.ms).padStart(6)} ms  reqs=${r.total ?? '-'} api=${r.api ?? '-'} raw=${r.rawKB ?? '-'}KB wire=${r.wireKB ?? '-'}KB 401=${r.st401 ?? 0} abort=${r.aborted ?? 0}`);
+  for (const r of results)
+    console.log(
+      `${r.name.padEnd(46)} ${String(r.ms).padStart(6)} ms  reqs=${r.total ?? '-'} api=${r.api ?? '-'} raw=${r.rawKB ?? '-'}KB wire=${r.wireKB ?? '-'}KB 401=${r.st401 ?? 0} abort=${r.aborted ?? 0}`,
+    );
 });
