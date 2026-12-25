@@ -354,6 +354,27 @@ export function wrapped(g: CanvasRenderingContext2D, text: string, most: number)
   }
   return out;
 }
+/**
+ * The line in pieces that are each a gain or a loss from end to end, cut where it crosses zero: a gain is green and a loss red on every side of now. A
+ * short gains when prices fall. `up` is null where nothing changes.
+ */
+export function gainsIn(list: readonly Bend[]): readonly { up: boolean | null; part: readonly Bend[] }[] {
+  const out: { up: boolean | null; part: Bend[] }[] = [];
+  const add = (up: boolean | null, a: Bend, b: Bend): void => {
+    const last = out.at(-1);
+    if (last && last.up === up) last.part.push(b);
+    else out.push({ up, part: [a, b] });
+  };
+  for (let i = 1; i < list.length; i++) {
+    const [a, b] = [list[i - 1]!, list[i]!];
+    if (a.change * b.change < 0) {
+      const zero = { move: a.move + ((b.move - a.move) * a.change) / (a.change - b.change), change: 0 };
+      add(a.change > 0, a, zero);
+      add(b.change > 0, zero, b);
+    } else add(a.change || b.change ? (a.change || b.change) > 0 : null, a, b);
+  }
+  return out;
+}
 export function drawRight(p: Pen, r: Right, s: Scale): void {
   const { g, h, hair, snap } = p,
     { x0, x1 } = r,
@@ -423,19 +444,19 @@ export function drawRight(p: Pen, r: Right, s: Scale): void {
     g.stroke();
     g.restore();
   }
-  for (const up of [false, true]) {
-    const part = bent.filter((q) => (up ? q.move >= 0 : q.move <= 0)),
-      col = up ? UP : DOWN;
-    if (part.length < 2) continue;
-    const f = g.createLinearGradient(0, up ? TOP : bottom, 0, mid);
-    f.addColorStop(0, `${col}${up ? '30' : '18'}`);
-    f.addColorStop(1, `${col}00`);
-    run(part);
-    g.lineTo(X(part.at(-1)!.move), mid);
-    g.lineTo(X(part[0]!.move), mid);
-    g.closePath();
-    g.fillStyle = f;
-    g.fill();
+  for (const { up, part } of gainsIn(bent)) {
+    const col = up === null ? tint('t2', 0.55) : up ? UP : DOWN;
+    if (up !== null) {
+      const f = g.createLinearGradient(0, up ? TOP : bottom, 0, mid);
+      f.addColorStop(0, `${col}${up ? '30' : '18'}`);
+      f.addColorStop(1, `${col}00`);
+      run(part);
+      g.lineTo(X(part.at(-1)!.move), mid);
+      g.lineTo(X(part[0]!.move), mid);
+      g.closePath();
+      g.fillStyle = f;
+      g.fill();
+    }
     run(part);
     g.strokeStyle = col;
     g.lineWidth = 1.25;

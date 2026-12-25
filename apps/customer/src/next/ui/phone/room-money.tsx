@@ -6,7 +6,7 @@ import { usePart } from '../../base/use-live.ts';
 import type { Move, Where } from '../../plug/money.ts';
 import { sharesOf } from '../columns/home.tsx';
 import { Sign, cash, useKnown, usePlug, when } from '../columns/kit.tsx';
-import { NOT_SAID, leavesOf, useAllLeaves } from '../columns/leaves.ts';
+import { NOT_SAID, usePlaces, leavesOf, useAllLeaves } from '../columns/leaves.ts';
 import { Unread, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf } from '../columns/outcome.ts';
 import { known } from '../columns/trail.ts';
@@ -23,22 +23,6 @@ const WHERE: Record<Where, readonly [string, string]> = {
   spending: ['Spending', 'card'],
 };
 const USABLE: Record<Where, string> = { wallet: 'in wallet', trading: 'in trading', spending: 'to spend' };
-/** Whole percents that add up to a hundred: what rounding leaves over goes to those that lost most by it. */
-function hundred(all: readonly number[]): readonly number[] {
-  const sum = all.reduce((a, b) => a + b, 0);
-  if (!(sum > 0)) return all.map(() => 0);
-  const raw = all.map((v) => (v / sum) * 100),
-    out = raw.map(Math.floor),
-    left = 100 - out.reduce((a, b) => a + b, 0);
-  raw
-    .map((v, i) => [v - out[i]!, i] as const)
-    .sort((a, b) => b[0] - a[0])
-    .slice(0, left)
-    .forEach(([, i]) => {
-      out[i]!++;
-    });
-  return out;
-}
 const FaceOf = ({ m }: { m: Move }): JSX.Element => (
   <Sign of={m.kind === 'send' ? 'person' : m.kind === 'deposit' || m.kind === 'receive' ? 'in' : 'between'} />
 );
@@ -65,8 +49,7 @@ export function MoneyRoom(): JSX.Element {
     const shareKey = sum > 0 ? [...by.entries()].map(([a, v]) => `${a}:${Math.round((v / sum) * 1000)}`).join() : '';
     return `${shareKey}|${blankSet.size}`;
   });
-  const places = useKnown(plug.money?.places) ?? [],
-    gaps = useKnown(plug.money?.gaps) ?? [],
+  const { places, gaps, byPlace } = usePlaces(),
     people = useKnown(plug.money?.people) ?? [],
     moves = useKnown(plug.money?.moves) ?? [],
     parts = sharesOf(plug),
@@ -75,11 +58,8 @@ export function MoneyRoom(): JSX.Element {
     others = parts.slice(first.length);
   // What stands still until they do something is never told as if it were already travelling.
   const waits = moves.filter((m) => m.needs && !m.endedAt),
-    going = moves.filter((m) => !m.needs && !m.endedAt),
-    done = moves.filter((m) => m.endedAt).slice(0, 6),
-    counted = places.filter((p) => !p.aside),
-    held = counted.reduce((n, p) => n + Number(p.value), 0) || 1,
-    whole100 = hundred(counted.map((p) => Number(p.value)));
+    going = moves.filter((m) => !m.needs && !m.endedAt && !m.unread),
+    done = moves.filter((m) => m.endedAt).slice(0, 6);
   // The same sum as on the Mac and in the search line, and under it the places it lies in.
   const left = useAllLeaves(),
     says = places.map((p) => ({ where: p.where, amount: leavesOf(p, gaps).amount })),
@@ -178,11 +158,13 @@ export function MoneyRoom(): JSX.Element {
             sub={p.where === 'wallet' ? 'Only you' : p.keptBy}
             mid={
               <span className="fill">
-                <i style={{ width: !p.aside && Number(p.value) > 0 ? `${Math.max(1.5, (Number(p.value) / held) * 100)}%` : 0 }} />
+                <i
+                  style={{ width: !p.aside && byPlace.has(p.where) && cmp(p.value, '0') > 0 ? `max(1.5%, ${byPlace.get(p.where)})` : 0 }}
+                />
               </span>
             }
             b={p.read === 'unknown' ? 'Not read' : cash(p.value)}
-            d={p.read === 'unknown' ? '' : <span className="dim">{p.aside ? 'not counted' : `${whole100[counted.indexOf(p)]}%`}</span>}
+            d={p.read === 'unknown' ? '' : <span className="dim">{p.aside ? 'not counted' : (byPlace.get(p.where) ?? '–')}</span>}
           />
         ))}
         {silent.length > 1 ? (

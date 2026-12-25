@@ -287,6 +287,8 @@ const RECENT_MS = 60_000;
 const CLOSE_HELD_MS = 30_000;
 /** Once the account shows that everything is closed, what is only tidied up after it is waited for this long before the person hears. */
 const TOLD_MS = 800;
+/** Everything the page reads anew lets the one look go first that the receipt waits for, for this long. */
+const LOOK_FIRST_MS = 1_000;
 /** How long whatever comes next in a market waits for what is still tidied up there. */
 const TIDY_WAITS_MS = 15_000;
 /** Whatever comes first: the answer, or null once this time is over. The question goes on. */
@@ -1345,6 +1347,8 @@ export function createOrders(deps: OrdersDeps) {
     };
     /** A part of this one filled while it was on its way out, so that part has no stop or target of its own any more. */
     let filled: Moving | null = null;
+    /** Something still rested behind a close, so the page has more to read than what the close did. */
+    let cancelled = false;
     const adds = (words: string) => {
       const last = parts.pop()!;
       parts.push({ ...last, words: [sentence(last.words), words].join(' ') });
@@ -1378,9 +1382,11 @@ export function createOrders(deps: OrdersDeps) {
      * The whole trade is closed, and the account shows it: that is what was asked for. It holds nothing any more, the page reads what it did, and the person
      * hears it in a moment, whatever is still tidied up behind it.
      */
+    let emptied: Facts | null = null;
     const flat = (facts: Facts) => {
       const did = main;
       if (saysIn !== undefined || did === null || !ordered) return;
+      emptied = facts;
       try {
         holdsHere.drop(mine.id);
       } catch {
@@ -1433,6 +1439,7 @@ export function createOrders(deps: OrdersDeps) {
           ? { is: 'unanswered' }
           : { is: 'refused', refusal: { refused: 'next.failed', words: 'That went wrong before anything was sent.' } },
       );
+      if (step.do === 'sweep' && !(sent.is === 'taken' && sent.parts?.length === 0)) cancelled = true;
       if (sent.is === 'unanswered') {
         // What was still to come never goes out by itself, so the person hears what isn't there.
         const left = [...(sent.beside ? [sent.beside] : []), ...leftUndone(steps, i)].filter((one) => !hold.words.includes(one));
@@ -1505,21 +1512,29 @@ export function createOrders(deps: OrdersDeps) {
       // It stays on the list, where it is asked about again: it can hold an order back, never send one twice.
     }
     tellHolds();
-    moved?.(market);
+    // What was asked for is the order. If that one was refused, what went before it is told, and never called an accepted order.
+    const failedAll = main === null || (!!stopped && !ordered && steps.some((step) => step.do === 'order'));
+    // A press for several markets leaves nothing to look at: every close has looked itself, and the screen reads it all again. So did one that saw
+    // that nothing is open any more, and then the page has begun to read as well.
+    const looks = failedAll || reads || emptied ? null : look(market);
+    if (looks)
+      await within(
+        looks.catch(() => null),
+        LOOK_FIRST_MS,
+      );
+    if (!emptied || cancelled) moved?.(market);
     if (main === null && parts.length > 0 && steps[0]?.moves)
       return refused({ refused: stopped!.refused, words: ['No order moved.', ...failed()].join(' ') });
     if (main === null) {
       const none = stopped ?? { refused: 'next.failed', words: 'Nothing was sent.' };
       return refused({ ...none, words: [none.words, ...kept].join(' ') });
     }
-    // What was asked for is the order. If that one was refused, what went before it is told, and never called an accepted order.
-    if (stopped && !ordered && steps.some((step) => step.do === 'order')) {
+    if (stopped && failedAll) {
       const { refused: code, words } = stopped;
       return refused({ refused: code, words: [words, ...before(went()), ...failed().filter((one) => one !== words)].join(' ') });
     }
     if (mine.draft.do === 'margin') own.delete(olderKey(facts));
-    // A press for several markets leaves nothing to look at: every close has looked itself, and the screen reads it all again.
-    const after = reads ? null : await look(market);
+    const after = emptied ? { ok: true as const, facts: emptied } : await looks;
     clearTimeout(saysIn);
     // The person was told already, and this went wrong behind it: it is said on its own.
     const since = early === null ? [] : failed().slice(early);

@@ -31,6 +31,7 @@ import {
   useKnown,
   useMarket,
   usePlug,
+  waitingOrder,
   when,
 } from '../columns/kit.tsx';
 import { sentTo } from '../columns/called.tsx';
@@ -61,6 +62,7 @@ import { turn } from './tuner-state.ts';
 import { useKept, useOnLayout } from '../columns/kept.ts';
 import './palette.css';
 import { ENTER, keys } from '../../base/keys.ts';
+import { inCents } from '../../base/total.ts';
 
 export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account';
 interface Props {
@@ -499,10 +501,7 @@ function found(
         out.push({
           ...base,
           face: <Face of={m.base} share={m.group === 'stock'} />,
-          title:
-            o.role === 'stop' || o.role === 'target'
-              ? `${m.base} ${o.role}`
-              : `${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size, 4)} ${m.base}`,
+          title: o.role === 'stop' || o.role === 'target' ? `${m.base} ${o.role}` : `${waitingOrder(o)} ${m.base}`,
           note: at ? `at ${priced(m, at)}` : '',
           page: cmd.lead(r),
           look: <CoinLook id={id} />,
@@ -733,6 +732,8 @@ export function Palette({
       inField = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
+      // Held a little long it is still one press.
+      if (e.repeat) return;
       if (mine && cmd.c.read().open) shut();
       else {
         field.current?.focus();
@@ -1074,7 +1075,7 @@ function CoinLook({
               4,
             )}`}
           >
-            {has.every((h) => h.value) ? cash(has.reduce<Dec>((n, h) => add(n, h.value!), '0')) : 'Not known'}
+            {has.every((h) => h.value) ? cash(has.reduce<Dec>((n, h) => add(n, inCents(h)!), '0')) : 'Not known'}
           </Pair>
         </dl>
       ) : null}

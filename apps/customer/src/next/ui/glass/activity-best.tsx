@@ -2,13 +2,11 @@
 import { useMemo, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import type { Dec, Plug, Trade } from '../../plug.ts';
 import { largestFirst } from '../../base/all-of-it.ts';
-import { NOT_YET } from '../../base/known.ts';
-import { useLive } from '../../base/use-live.ts';
-import { add, isZero } from '../../base/dec.ts';
+import { add, isZero, sign } from '../../base/dec.ts';
 import { closedParts, noneEnded } from '../../base/ended.ts';
 import type { Day } from '../../plug/money.ts';
-import { madeIn, partsIn } from '../columns/cents.ts';
-import { Face, Sign, cash, day, everyTrade, tone, usePlug, useSize } from '../columns/kit.tsx';
+import { madeIn, partsIn, withRest } from '../columns/cents.ts';
+import { Face, Sign, cash, day, everyTrade, tone, useKnown, usePlug, useSize } from '../columns/kit.tsx';
 import { Why, useGap } from '../columns/state.tsx';
 import { baseOf } from '../columns/trail.ts';
 import { Few, said } from './activity-days.tsx';
@@ -205,12 +203,14 @@ function Outcomes({ of, day: on, none }: { of: readonly Trade[]; day: number | n
   );
 }
 export function Lead({
+  history = 'checking',
   read,
   days,
   trades,
   name,
   left,
 }: {
+  history?: 'checking' | 'some' | 'none';
   /** The days are here. */ read: boolean;
   days: readonly Day[];
   trades: ReadonlyMap<string, readonly Trade[]>;
@@ -221,13 +221,11 @@ export function Lead({
     gap = useGap(plug.seen?.activity),
     sums = useMemo(() => (read ? madeIn(days) : null), [read, days]),
     [closed, funding, fees] = sums ? partsIn(sums) : [gap, gap, gap],
-    won = days.reduce((n, d) => n + d.won, 0),
-    lost = days.reduce((n, d) => n + d.lost, 0),
     busy = days.filter((d) => Number(d.booked)).length,
     ended = useMemo(() => [...trades.values()].flat(), [trades]),
-    // what is remembered holds only the last weeks, so it can't say that there never was one
-    drawn = useLive(plug.seen?.activity ?? NOT_YET),
-    never = drawn.is === 'known' && !drawn.value.trades.length,
+    won = ended.filter((t) => sign(t.result) > 0).length,
+    // figures of the last visit say so once, by the time in the headline's name, and not each by itself
+    label = left.length ? ' counted' : '',
     parts = !!sums && closedParts(sums),
     [whole, cents] = (sums ? cash(sums.made, true) : gap).split('.');
   const fact = (n: string, v: ReactNode, more?: ReactNode): JSX.Element => (
@@ -252,22 +250,26 @@ export function Lead({
         <Outcomes
           of={ended}
           day={days.length === 1 ? days[0]!.at : null}
-          none={`${noneEnded({ parts, untold: !!left.length, when: never ? 'yet' : 'in these weeks' })}.`}
+          none={
+            history === 'checking' && !left.length
+              ? 'Checking your trades…'
+              : `${noneEnded({ parts, untold: !!left.length, when: history === 'none' ? 'yet' : 'in these weeks' })}.`
+          }
         />
       )}
       <div className="a-facts">
         {fact(
-          sums && !isZero(sums.sold) ? 'Closed and sold' : parts && !won && !lost && !left.length ? 'Parts closed' : 'Trades closed',
+          sums && !isZero(sums.sold) ? 'Closed and sold' : parts && !ended.length && !left.length ? 'Parts closed' : 'Trades closed',
           <span className={tone(sums?.closed)}>{closed}</span>,
         )}
         {fact('Funding', <span className={tone(sums?.funding)}>{funding}</span>)}
         {fact('Fees', <span className={tone(sums?.fees)}>{fees}</span>)}
         {fact(
           'Won',
-          won + lost ? `${won} of ${won + lost}` : '–',
-          won + lost ? (
+          ended.length ? `${won} of ${ended.length}${label}` : '–',
+          ended.length && !label ? (
             <i className="a-split">
-              <i style={{ width: `${(won / (won + lost)) * 100}%` }} />
+              <i style={{ width: `${(won / ended.length) * 100}%` }} />
             </i>
           ) : undefined,
         )}
@@ -342,6 +344,13 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
     // the list goes on below the edge: what cost most stands as high as what brought most
     return largestFirst(all, (g) => g.sum);
   }, [trades, days, by, plug]);
+  // what is still open and some fees belong to no line, and the headline counts them. Coins that were sold have a line only by coin
+  const { lines, rest } = useMemo(() => {
+    const sums = groups.map((g) => g.sum),
+      exact = days.reduce<Dec>((n, d) => add(n, d.booked), '0');
+    return days.length ? withRest(sums, madeIn(days).made, exact) : { lines: sums, rest: null };
+  }, [groups, days]);
+  const sales = by !== 'coin' && days.some((d) => d.markets?.some((x) => x.sold));
   const vs = groups.map((g) => Number(g.sum)),
     lo = Math.min(0, ...vs),
     hi = Math.max(0, ...vs),
@@ -383,7 +392,7 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
         />
       </header>
       <div className="list" onPointerLeave={back}>
-        {groups.map((g) => {
+        {groups.map((g, i) => {
           const v = Number(g.sum),
             won = g.all.filter((t) => Number(t.result) > 0).length;
           return (
@@ -418,24 +427,38 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
                   </>
                 ) : null}
               </span>
-              <span className={`n fig ${tone(g.sum)}`}>{cash(g.sum, true)}</span>
+              <span className={`n fig ${tone(lines[i])}`}>{cash(lines[i]!, true)}</span>
             </button>
           );
         })}
+        {groups.length && rest !== null ? (
+          <div className="item a-src">
+            <Sign of="line" />
+            <span className="name" style={{ flex: 1 }}>
+              {sales ? 'The rest: coins, open trades, fees' : 'The rest: open trades, fees'}
+            </span>
+            <span className={`n fig ${tone(rest)}`}>{cash(rest, true)}</span>
+          </div>
+        ) : null}
         {left.length ? (
           <p className="words">
             {`Without ${left.length > 1 ? `${left.length} trades of ` : ''}${coinsOf(plug, left)}: the exchange no longer lists all of ${left.length > 1 ? 'them' : 'it'}.`}
           </p>
         ) : groups.length ? null : (
-          <Why what="Your trades" of={[plug.seen?.activity ?? everyTrade(plug)]} none="No trade ended in these weeks." />
+          <None is="No trade ended in these weeks." />
         )}
       </div>
     </Pane>
   );
 }
-export function Extremes({ trades, left }: { trades: readonly Trade[]; left: LeftOut }): JSX.Element {
+/** What nothing here means, once the trades were read. Why they weren't read, the calendar and the list say. */
+function None({ is }: { is: string }): JSX.Element | null {
   const plug = usePlug(),
-    [box, { h }] = useSize<HTMLDivElement>(),
+    of = plug.seen?.activity ?? everyTrade(plug);
+  return useKnown<unknown>(of) ? <Why what="Your trades" of={[of]} none={is} /> : null;
+}
+export function Extremes({ trades, left }: { trades: readonly Trade[]; left: LeftOut }): JSX.Element {
+  const [box, { h }] = useSize<HTMLDivElement>(),
     n = Math.max(1, Math.floor(h / 30)),
     all = useMemo(() => [...trades].sort((a, b) => Number(b.result) - Number(a.result)), [trades]),
     won = all.filter((t) => Number(t.result) > 0).slice(0, n),
@@ -454,7 +477,7 @@ export function Extremes({ trades, left }: { trades: readonly Trade[]; left: Lef
           {won.map((t) => (
             <One key={t.id} t={t} top={top} />
           ))}
-          {won.length ? null : <Why what="Your trades" of={[plug.seen?.activity ?? everyTrade(plug)]} none="None yet." />}
+          {won.length ? null : <None is="None yet." />}
         </div>
       </Pane>
       <Pane className="a-worst" label="The worst trades">
@@ -463,7 +486,7 @@ export function Extremes({ trades, left }: { trades: readonly Trade[]; left: Lef
           {lost.map((t) => (
             <One key={t.id} t={t} top={top} />
           ))}
-          {lost.length ? null : <Why what="Your trades" of={[plug.seen?.activity ?? everyTrade(plug)]} none="None yet." />}
+          {lost.length ? null : <None is="None yet." />}
         </div>
       </Pane>
     </>

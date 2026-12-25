@@ -4,6 +4,7 @@
  * what may be done next comes from the plug's door.
  */
 import { useEffect, useState, type JSX } from 'react';
+import { isApple } from '../../base/keys';
 import { useLive } from '../../base/use-live.ts';
 import type { Door, Person } from '../../plug/person.ts';
 import { Sign } from '../columns/kit.tsx';
@@ -74,6 +75,15 @@ export default function DoorSheet({
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
   }, [shut]);
+  // The search waits behind the sheet. Without this, Chrome on Windows takes Ctrl K itself and puts the cursor in its address line.
+  useEffect(() => {
+    if (isApple()) return;
+    const key = (e: KeyboardEvent): void => {
+      if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') e.preventDefault();
+    };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  }, []);
   const [comes] = useState(!alone);
   return (
     <div className={`glass over dr${alone ? ' alone' : ''}${comes ? ' comes' : ''}`}>

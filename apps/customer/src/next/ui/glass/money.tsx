@@ -8,6 +8,7 @@ import { add, div, isZero, toPixel } from '../../base/dec.ts';
 import { useBeside } from '../columns/beside.tsx';
 import type { Dec } from '../../plug.ts';
 import type { Place, Where } from '../../plug/money.ts';
+import { inCents } from '../../base/total.ts';
 import { Guard } from '../columns/guard.tsx';
 import { leavesOf, useAllLeaves } from '../columns/leaves.ts';
 import { Unread, useGap, useHad, useUnread, useWhy } from '../columns/state.tsx';
@@ -248,7 +249,7 @@ function useSlices(): readonly Slice[] {
       all.push({
         id: `way-${h.where}-${h.asset}-${i}`,
         name: 'On its way',
-        amount: h.value!,
+        amount: inCents(h)!,
         is: 'way',
         ...(h.aside ? { aside: h.aside } : {}),
         words: `On its way to ${NAME[h.where].toLowerCase()}`,

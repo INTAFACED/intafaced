@@ -704,7 +704,10 @@ const lastDay = perKey((of) =>
     return { ...day, value: changeOf(first, past.moments.at(-1)!, past.note) };
   }),
 );
-/** The coins, each with what it did in the last 24 hours by the same count as the sum of that day, so that the two never say two things. */
+/**
+ * The coins, each with what it did in the last 24 hours by the same count as the sum of that day, so that the two never say two things. Of one that was
+ * sold in part the sum also counts the sale, and the coins that are left say only what they did.
+ */
 export const holdings: Live<readonly Holding[]> = live(account.whose, (get) => {
   const [rows, day] = [answer(get(own)), get(lastDay('everything'))];
   if (!has(rows)) return rows;
@@ -717,7 +720,9 @@ export const holdings: Live<readonly Holding[]> = live(account.whose, (get) => {
   // of a coin that is partly on its way the count is of both parts together
   return {
     ...rows,
-    value: rows.value.map((one) => (count.get(at(one)) === 1 && made.has(at(one)) ? { ...one, day: made.get(at(one))! } : one)),
+    value: rows.value.map((one) =>
+      !one.sold && count.get(at(one)) === 1 && made.has(at(one)) ? { ...one, day: made.get(at(one))! } : one,
+    ),
   };
 });
 const changes = perKey((key) =>

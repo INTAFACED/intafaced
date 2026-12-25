@@ -1,7 +1,7 @@
 /** What stands on the sheet: one line for each thing, and what each of them says at any moment. It reads the plug and draws nothing. */
 import { add, toPixel } from '../../base/dec.ts';
 import { guarding, ifMoved, resting, withWaits, type Coin, type CoinThere } from '../../base/if-moved.ts';
-import { countedIn, totalOf } from '../../base/total.ts';
+import { countedIn, inCents, totalOf } from '../../base/total.ts';
 import type { Place } from '../../plug/money.ts';
 import type { Dec, Holding, Market, MarketId, Order, Plug, Position, Quote, WhatIf } from '../../plug.ts';
 import { held } from './figures.ts';
@@ -12,6 +12,8 @@ export interface Row {
 }
 
 export interface Own extends Pick<Holding, 'asset' | 'name' | 'amount' | 'value'> {
+  /** What it is worth as it is written (`inCents`). */
+  cents: Dec | null;
   day: Dec | null;
   bought: Holding['bought'] | undefined;
 }
@@ -27,6 +29,7 @@ function ownOf(all: readonly Holding[]): Map<string, Own> {
       name: o?.name ?? h.name,
       amount: o ? add(o.amount, h.amount) : h.amount,
       value: o ? sumKnown(o.value, h.value) : h.value,
+      cents: o ? sumKnown(o.cents, inCents(h)) : inCents(h),
       day: o ? sumKnown(o.day, h.day) : (h.day ?? null),
       bought: o ? undefined : h.bought,
     });
@@ -64,6 +67,7 @@ function inPlaces(holdings: readonly Holding[]): ReadonlyMap<string, Holding> {
             ...(was.onItsWay ? h : was),
             amount: add(was.amount, h.amount),
             value: sumKnown(was.value, h.value),
+            cents: sumKnown(inCents(was), inCents(h)) ?? undefined,
           }
         : h,
     );

@@ -1,15 +1,34 @@
 /** Shared helpers for what comes next, what everything is made of, and what happened. */
 import { coverOf, shareCovered } from '../../base/cover.ts';
-import type { Move } from '../../plug/money.ts';
+import { stillGoes } from '../../base/fired.ts';
+import { alertStateLabel } from '../../base/alerts.ts';
+import type { Alerts } from '../../plug/markets.ts';
+import type { Gap, Move } from '../../plug/money.ts';
 import { listed } from './cents.ts';
 import { numberWords } from './locale.ts';
 import { memo, type JSX } from 'react';
-import { add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
-import { countedIn } from '../../base/total.ts';
+import { add, mul, sub, toPixel } from '../../base/dec.ts';
+import { countedIn, inCents } from '../../base/total.ts';
 import { still } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
-import type { Dec, Live, MarketId, Order, Owned, Plug, Position } from '../../plug.ts';
-import { Away, Face, Left, Part, Price, Row, Sign, Since as Since0, cash, many, marketsBy, seenOf, tone, usePlug } from './kit.tsx';
+import type { Dec, Live, MarketId, Owned, Plug, Position } from '../../plug.ts';
+import {
+  Away,
+  Face,
+  Left,
+  Part,
+  Price,
+  Row,
+  Sign,
+  Since as Since0,
+  cash,
+  many,
+  marketsBy,
+  seenOf,
+  tone,
+  usePlug,
+  waitingOrder,
+} from './kit.tsx';
 import { Word, useAt } from './times.tsx';
 import { baseOf, coinOf, idOf, known, type Page } from './trail.ts';
 
@@ -50,12 +69,83 @@ export interface Soon {
 
 /** An arrival can become known or late without the transfer changing state. */
 export const moveLines = (moves: readonly Move[]): string =>
-  JSON.stringify(moves.map((m) => [m.id, m.state, m.needs, m.arrives, m.late, m.expected]));
+  JSON.stringify(moves.map((m) => [m.id, m.state, m.needs, m.arrives, m.late, m.expected, m.unread]));
 const carried = (all: readonly Position[]): Dec | null =>
   all.reduce<Dec | null>((n, p) => (p.carry ? add(n ?? '0', p.carry.amount) : n), null);
 /** What selling at the stop of a coin makes against its cost, without what it has made until now. */
 const coinAhead = (x: Owned): Dec | null =>
   x.stop?.result && x.value && x.cost ? sub(x.stop.result, sub(x.value, mul(x.cost, x.size, 'half-up'))) : null;
+/** Extra sources of a waiting line, also when it appears without an order or position changing. */
+function useOtherLines(plug: Plug): void {
+  usePart(plug.money?.moves ?? (NONE as never), moveLines);
+  usePart(plug.daily?.alerts ?? (NONE as never), (alerts: Alerts) =>
+    JSON.stringify(alerts.list.map((a) => [a.id, a.market, a.state, a.price, !!a.on, a.why])),
+  );
+  usePart(plug.money?.gaps ?? (NONE as never), (all: readonly Gap[]) => all.some((g) => g.id === 'trading' && !g.aside));
+  usePart(plug.owned ?? (NONE as never), (coins: readonly Owned[]) =>
+    JSON.stringify(coins.map((x) => [x.market, x.asset, x.stopsRead, x.stop?.trigger, x.stop?.covers, x.failed?.stop])),
+  );
+}
+/** Home draws individual prices separately. Only redraw its list when a row changes. */
+export function useSoonLines(plug: Plug): void {
+  useOtherLines(plug);
+  usePart(plug.orders, (all) => JSON.stringify(all.map((o) => [o.id, o.market, o.side, o.role, o.size, o.filled, o.price, o.trigger])));
+  usePart(plug.positions, (all) =>
+    JSON.stringify(
+      all.map((p) => [
+        p.market,
+        p.size,
+        p.guardsRead,
+        p.stop?.trigger,
+        p.stop?.covers,
+        p.stop?.bare,
+        p.target?.trigger,
+        p.carry?.next,
+        p.fired?.left,
+        p.side,
+      ]),
+    ),
+  );
+}
+/** Full lists also follow the distance to each order and the funding amounts. */
+export function useSoon(): Soon[] {
+  const plug = usePlug();
+  useLive(plug.orders);
+  useLive(plug.positions);
+  useLive(plug.quotes);
+  useOtherLines(plug);
+  return soon(plug);
+}
+/** Every source that can put a row here must have answered before the list can say none. */
+export function waitingFor(plug: Plug, timed = false) {
+  const of: Live<unknown>[] = [plug.positions, plug.orders];
+  if (plug.owned) of.push(plug.owned);
+  if (plug.daily?.alerts) of.push(plug.daily.alerts);
+  if (timed && plug.money?.moves) of.push(plug.money.moves);
+  if (plug.owned && plug.money?.gaps) of.push(plug.money.gaps);
+  const positions = known(plug.positions.read()),
+    fired = positions?.find((p) => p.fired),
+    blind = known(plug.daily?.alerts.read())?.list.find((a) => !a.on && a.state === 'blind'),
+    unread =
+      (plug.owned && known(plug.money?.gaps?.read())?.some((g) => !g.aside && g.id === 'trading')) ||
+      positions?.some((p) => p.guardsRead !== 'known') ||
+      known(plug.owned?.read())?.some((c) => c.stopsRead !== 'known');
+  const none = fired?.fired
+    ? stillGoes({ side: fired.side, fired: fired.fired }, baseOf(plug, fired.market), many)
+    : blind
+      ? `${baseOf(plug, blind.market)} alert, ${alertStateLabel(blind)}`
+      : unread
+        ? 'Some stops and targets aren’t known right now.'
+        : timed
+          ? known(plug.money?.moves.read())?.some((m) => m.unread)
+            ? 'Reading what waits…'
+            : 'Nothing waits for a time or a price.'
+          : 'No stop, target, order or alert waits for a price.';
+  return { what: 'What waits', of, none };
+}
+
+/** A transfer with no arrival time still waits for an arrival, never a price. */
+export const byTime = (x: Soon): boolean => x.page.k === 'move' || x.id === 'funding';
 /** Everything that will happen without anybody touching it: first what has a time, then the prices, the nearest first. */
 export function soon(plug: Plug): Soon[] {
   const out: Soon[] = [],
@@ -66,7 +156,7 @@ export function soon(plug: Plug): Soon[] {
   const face = (m: MarketId): JSX.Element => <Face of={baseOf(plug, m)} share={by.get(m)?.group === 'stock'} />;
   for (const m of known(plug.money?.moves.read()) ?? [])
     // Only an amount coming to this account belongs here. Money and Activity still show the transfer in full.
-    if (m.state === 'moving' && m.to.where !== 'somebody' && m.to.where !== 'outside' && m.arrives !== null)
+    if (m.state === 'moving' && !m.unread && m.to.where !== 'somebody' && m.to.where !== 'outside' && m.arrives !== null)
       out.push({
         id: `move:${m.id}`,
         near: -2e12 + (m.expected ?? 0) / 1e3,
@@ -134,7 +224,7 @@ export function soon(plug: Plug): Soon[] {
           near: far(o.market, at),
           market: o.market,
           face: face(o.market),
-          name: `${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(left(o))} ${baseOf(plug, o.market)}`,
+          name: `${waitingOrder(o)} ${baseOf(plug, o.market)}`,
           page: { k: 'order', id: o.id },
           at,
           brings: null,
@@ -154,7 +244,6 @@ export function soon(plug: Plug): Soon[] {
       });
   return out.sort((a, b) => a.near - b.near);
 }
-const left = (o: Order): Dec => (cmp(o.filled, '0') > 0 ? add(o.size, `-${o.filled}`) : o.size);
 /** What it brings from now, so with every price: the lists around it draw again only for another line. */
 export function Brings({ x, className = '' }: { x: Soon; className?: string }): JSX.Element {
   const plug = usePlug(),
@@ -191,13 +280,21 @@ const Money = ({ market, at }: { market: MarketId; at: Dec }): JSX.Element => {
 const NONE: Live<null> = still({ is: 'unknown', why: '' });
 
 /** For drawing only: what everything is made of, the largest first. */
-export function sharesOf(plug: Plug): { id: string; v: number; name: string }[] {
-  const by = new Map<string, { id: string; v: number; name: string }>();
+export function sharesOf(plug: Plug): { id: string; v: number; name: string; /** As it is written. */ cents: Dec }[] {
+  const by = new Map<string, { id: string; v: number; name: string; cents: Dec }>();
   for (const h of countedIn(known(seenOf(plug).holdings.read()) ?? []))
     if (h.value) {
       const x = by.get(h.asset);
-      if (x) x.v += Number(h.value);
-      else by.set(h.asset, { id: h.asset, v: Number(h.value), name: h.asset === 'USDC' ? 'Dollars' : (h.name ?? h.asset) });
+      if (x) {
+        x.v += Number(h.value);
+        x.cents = add(x.cents, inCents(h)!);
+      } else
+        by.set(h.asset, {
+          id: h.asset,
+          v: Number(h.value),
+          name: h.asset === 'USDC' ? 'Dollars' : (h.name ?? h.asset),
+          cents: inCents(h)!,
+        });
     }
   return [...by.values()].filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
 }

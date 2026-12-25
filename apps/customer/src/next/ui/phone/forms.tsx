@@ -57,6 +57,7 @@ import { placeOf } from './place.ts';
 import { tick } from './touch.ts';
 import { useOften } from './often.ts';
 import type { Page } from '../columns/trail.ts';
+import { Fresh } from '../columns/fresh.tsx';
 import { useKept } from '../columns/kept.ts';
 import { withoutOne } from '../columns/no-stop.ts';
 import { useMeant } from '../columns/meant.ts';
@@ -832,7 +833,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           )
         }
       >
-        Review
+        <Fresh market={market}>Review</Fresh>
       </GoBar>
     </>
   );
@@ -954,7 +955,7 @@ export function SwapForm({
           trouble?.weight === 'stops' ? plain(trouble.words) : s?.gets ? <>{`You get ${limit ? '' : 'about '}${sum(s.gets)}`}</> : null
         }
       >
-        Review
+        <Fresh market={a?.own}>Review</Fresh>
       </GoBar>
     </>
   );
@@ -1057,7 +1058,7 @@ function WalletSale({ id, at, pick }: { id: string; at: number; pick: ReactNode 
         }
         answer={s?.problem ? plain(s.problem) : s?.gets ? <>You get about {gets(s.gets)}</> : null}
       >
-        Review
+        <Fresh market={a?.main}>Review</Fresh>
       </GoBar>
     </>
   );
@@ -1246,7 +1247,7 @@ export function ExitForm({
           ) : null
         }
       >
-        {action}
+        <Fresh market={market}>{action}</Fresh>
       </GoBar>
     </>
   );
