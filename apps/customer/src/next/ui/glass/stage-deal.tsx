@@ -3,6 +3,7 @@ import { coverAll } from '../../base/cover.ts';
 import { useContext, type JSX } from 'react';
 import { timeWords } from '../columns/locale.ts';
 import { neg } from '../../base/dec.ts';
+import { isWithout } from '../../base/fired.ts';
 import { booked } from '../columns/cents.ts';
 import { cash, day, Face, HouseIs, long, many, Sign, tone, type Col } from '../columns/kit.tsx';
 import { signed, standsOf, useDeal, type Told } from '../columns/deal.tsx';
@@ -101,8 +102,9 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
     all = p ? coverAll(p) : null,
     name = coin.k === 'coin' ? coin.id : b;
   if (!d) return <Why what="This trade" of={[t.live]} />;
-  const act = (w: string, press: () => void): JSX.Element => (
-    <button key={w} type="button" onClick={press}>
+  /** `leads`: the one thing to do about this trade, bright only when it is certain that it lacks something. */
+  const act = (w: string, press: () => void, leads = false): JSX.Element => (
+    <button key={w} type="button" className={leads ? 'bright' : undefined} onClick={press}>
       {w}
     </button>
   );
@@ -112,8 +114,8 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
         <nav className="s-do" aria-label="What you can do">
           {act('Close half', () => go({ k: 'sure', draft: { do: 'close', market, share: '0.5', kind: 'market' } }))}
           {act('Close', () => go({ k: 'sure', draft: { do: 'close', market, share: '1', kind: 'market' } }))}
-          {all ? act('Cover all of it', () => go({ k: 'sure', draft: all })) : null}
-          {act(p.stop ? 'Move stop' : 'Set stop', () => go({ k: 'exit', id: name, market, what: 'stop' }))}
+          {all ? act('Cover all of it', () => go({ k: 'sure', draft: all }), true) : null}
+          {act(p.stop ? 'Move stop' : 'Set stop', () => go({ k: 'exit', id: name, market, what: 'stop' }), isWithout(p))}
           {act('Target', () => go({ k: 'exit', id: name, market, what: 'target' }))}
         </nav>
       ) : null}
