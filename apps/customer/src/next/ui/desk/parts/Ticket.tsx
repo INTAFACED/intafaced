@@ -203,13 +203,14 @@ function WatchTicket({ m }: { m: Market }) {
   const t = usePlan(m);
   return <PublicPosition m={m} t={{ ...t, draft: null }} />;
 }
-function focusSize() {
-  const input = document.querySelector<HTMLInputElement>('.ticket [data-label="Size"] input,.ticket [data-label="Risk $"] input');
+function focusSize(form: HTMLFormElement | null) {
+  const input = form?.querySelector<HTMLInputElement>('[data-label="Size"] input, [data-label="Risk $"] input');
   if (!input) return;
   input.focus();
   input.select();
 }
 function OrderTicket({ m }: { m: Market }) {
+  const form = useRef<HTMLFormElement>(null);
   const t = usePlan(m),
     { preview: v, quote: q, side, pos, selected } = t;
   const link = useLink();
@@ -405,7 +406,7 @@ function OrderTicket({ m }: { m: Market }) {
       return;
     }
     if (action.startsWith('Size ')) t.setPct(div(action.slice(5, -1), '100', 'half-up'));
-    else if (action === 'Focus size') focusSize();
+    else if (action === 'Focus size') focusSize(form.current);
     else {
       if (t.selected) t.sizeTo(null);
       t.reduceTo(false);
@@ -417,11 +418,11 @@ function OrderTicket({ m }: { m: Market }) {
   // An instruction is carried out once, on the ticket as it stands then, synchronously before paint so buffered keys land on Frame 1.
   useLayoutEffect(() => carryOut(), [instruction, m.id]);
   const booked = useRef<typeof limit>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (limit && limit !== booked.current && limit.market === m.id && t.kind === 'limit' && t.ref === limit.price) {
-      // The price stands; what is missing is how much. Enter reviews.
+      // Each click, even at the same price, sends the next digit to Size before it can be a percentage shortcut.
       booked.current = limit;
-      focusSize();
+      focusSize(form.current);
     }
   }, [limit, m.id, t]);
   // It stands where the review stands otherwise: a press meant for the review never starts it (#17797).
@@ -434,6 +435,7 @@ function OrderTicket({ m }: { m: Market }) {
         {m.kind === 'perp' ? <Margin m={m} t={t} /> : <small>Spot</small>}
       </Head>
       <form
+        ref={form}
         onFocus={(e) => {
           // Pointer focus comes before click. Inserting Exposure here moves the action out from under the press.
           if (!e.target.matches('.orderAction .cta') || e.target.matches(':focus-visible')) edit(true);
