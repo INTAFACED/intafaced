@@ -31,20 +31,20 @@ function shareWord(share: Amount): string {
   return `${num((share * 100n) / ONE, 2)}% `;
 }
 
-/** Extract an explicit close share from a portfolio-close utterance. Returns null when full close (100%), or 'vague' when vague/unrecognized fraction. */
+/** Extract an explicit close share from a portfolio-close utterance. Returns null when full close (100%), or 'vague' when vague/unrecognized fraction or unconsumed number. */
 function extractShare(low: string): Amount | 'vague' | null {
-  // Strip unrelated commentary percentages BEFORE scanning close share ("phone's on 2%", "down 4% today", "dropped 5%")
+  // Strip unrelated commentary percentages and digit-containing tickers BEFORE scanning close share ("phone's on 2%", "down 4% today", "sp500", "kr200")
   const cleaned = low
     .replace(/\b(?:my\s+|the\s+)?(?:phone|battery|laptop|akku)(?:'?s|\s+is)?\s+(?:at|on)\s+(?:like\s+|about\s+)?\d+(?:\.\d+)?%/g, ' ')
     .replace(
       /\b(?:down|up|dropped|fell|rose|pumped|dumped|rallied|crashed|moved|off\s+the\s+highs?|from\s+the\s+highs?)\s+(?:by\s+|like\s+|about\s+)?\d+(?:\.\d+)?%/g,
       ' ',
-    );
+    )
+    .replace(/\b(?:sp500|kr200)\b/g, ' ');
 
-  if (/\bhalve\b/.test(cleaned)) return ONE / 2n;
   if (
     /\b(?:some|a bit|little bit|most|part of|partially|etwas|bisschen|grossteil|meiste|teil)\b/.test(cleaned) &&
-    !/\d+(?:\.\d+)?%|\b(?:half|quarter|third|haelfte|halb|viertel|drittel|making\s+(?:me\s+)?the\s+most|bleeding\s+(?:me\s+)?the\s+most|losing\s+(?:me\s+)?the\s+most|hurting\s+(?:me\s+)?(?:the\s+)?most)\b/.test(
+    !/\d+(?:\.\d+)?%|\b(?:half|halve|quarter|third|haelfte|halb|viertel|drittel|making\s+(?:me\s+)?the\s+most|bleeding\s+(?:me\s+)?the\s+most|losing\s+(?:me\s+)?the\s+most|hurting\s+(?:me\s+)?(?:the\s+)?most)\b/.test(
       cleaned,
     )
   ) {
@@ -52,10 +52,14 @@ function extractShare(low: string): Amount | 'vague' | null {
   }
   if (
     /\b(?:trim|reduce|shave|lighten|scale out|teilweise)\b/.test(cleaned) &&
-    !/\d+(?:\.\d+)?%|\b(?:half|quarter|third|haelfte|halb|viertel|drittel|all|everything|komplett|ganz)\b/.test(cleaned)
+    !/\d+(?:\.\d+)?%|\b(?:half|halve|quarter|third|haelfte|halb|viertel|drittel|all|everything|komplett|ganz)\b/.test(cleaned)
   ) {
     return 'vague';
   }
+
+  let share: Amount | null = null;
+  let remainder = cleaned;
+
   // A close-share percentage must be syntactically tied to closing (e.g. "close 25% of", "take 40% off", "cut by 30%", "25% of my losers")!
   const tiedPct =
     /(?:close|exit|flatten|cut|chop|sell|dump|liquidate|unwind|kill|cover|bank|shave|trim|reduce|pare\s+back|take|lock\s+in|nimm|schliess\w*|verkauf\w*|glattstell\w*|stell\w*|by|um)\s+(?:off\s+|out\s+)?(\d+(?:\.\d+)?)\s*%/.exec(
@@ -68,20 +72,25 @@ function extractShare(low: string): Amount | 'vague' | null {
     if (v < 100n * ONE && /\b(?:all\s+the\s+way\s+out|completely\s+out|komplett\s+zu|ganz\s+zu)\b/.test(cleaned)) {
       return 'vague';
     }
-    return v / 100n;
+    share = v / 100n;
+    remainder = cleaned.slice(0, tiedPct.index) + ' ' + cleaned.slice(tiedPct.index + tiedPct[0].length);
+  } else if (/\b(?:halve|half|in half|haelfte|die haelfte|halb)\b/.test(cleaned)) {
+    share = ONE / 2n;
+  } else if (/\b(?:a quarter|quarter|ein viertel|viertel)\b/.test(cleaned)) {
+    share = ONE / 4n;
+  } else if (/\b(?:a third|third|ein drittel|drittel)\b/.test(cleaned)) {
+    share = ONE / 3n;
   }
-  if (/\b(?:half|in half|haelfte|die haelfte|halb)\b/.test(cleaned)) return ONE / 2n;
-  if (/\b(?:a quarter|quarter|ein viertel|viertel)\b/.test(cleaned)) return ONE / 4n;
-  if (/\b(?:a third|third|ein drittel|drittel)\b/.test(cleaned)) return ONE / 3n;
-  // DEFENSE IN DEPTH: if any unrecognized numeric amount, untied %, or fraction word remains, NEVER silently default to 100% close!
+
+  // IRON SAFETY INVARIANT: unconditionally refuse when ANY unconsumed number (e.g. "at 60", "at 46000", second %) or fraction word remains!
   if (
     /\b(?:fifth|fifths|sixth|sixths|seventh|sevenths|eighth|eighths|ninth|tenth|fuenftel|sechstel|siebtel|achtel|zehntel)\b|\d/.test(
-      cleaned,
+      remainder,
     )
   ) {
     return 'vague';
   }
-  return null;
+  return share;
 }
 
 const CLOSE_VERB =
@@ -851,18 +860,27 @@ export function resolveHistoryTrade(
     const p = parse(pctSize[1]!);
     if (p <= ZERO) return stopResult('size', 'Enter a size above zero.');
     scale = p / 100n;
-  } else if (!baseSizeMatch && !dollarSizeMatch) {
-    // DEFENSE IN DEPTH: never silently default a history repeat to 100% size if an unconsumed size-scaling number/fraction remains!
-    const stripped = sizeScan
-      .replace(/\d+(?:\.\d+)?%\s*(?:stopp?|sl)\b/g, ' ')
-      .replace(/\b\d+(?:\.\d+)?r\s*(?:target|tp|take\s+profit)?/g, ' ')
-      .replace(/\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d+(?:st|nd|rd|th)?\b/g, ' ');
-    if (/\d|\b(?:fifth|sixth|seventh|eighth|ninth|tenth|fuenftel|achtel|zehntel)\b/.test(stripped)) {
-      return stopResult('size', 'How big should the repeated trade be?', [
-        formatPastChoice(prev, ONE / 2n, look),
-        formatPastChoice(prev, ONE, look),
-      ]);
+  }
+
+  // IRON SAFETY INVARIANT: unconditionally check for ANY unconsumed number/price/fraction left over
+  // (e.g. "same as yesterday but half at 56", "same as yesterday double size 100") even when a scale word or size override matched!
+  let leftover = sizeScan
+    .replace(/\d+(?:\.\d+)?%\s*(?:stopp?|sl)\b/g, ' ')
+    .replace(/\b(?:stopp?|sl)\b[^%]{0,30}?\d+(?:\.\d+)?\s*%/g, ' ')
+    .replace(/\b\d+(?:\.\d+)?r\s*(?:target|tp|take\s+profit)?/g, ' ')
+    .replace(/\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d+(?:st|nd|rd|th)?\b/g, ' ')
+    .replace(/\b(?:sp500|kr200)\b/g, ' ');
+  if (pctSize) leftover = leftover.replace(pctSize[0], ' ');
+  if (baseSizeMatch) leftover = leftover.replace(baseSizeMatch[0], ' ');
+  if (dollarSizeMatch) leftover = leftover.replace(dollarSizeMatch[0], ' ');
+  if (/\d|\b(?:fifth|sixth|seventh|eighth|ninth|tenth|fuenftel|achtel|zehntel)\b/.test(leftover)) {
+    if (/\b(?:at|@|bei)\s*\$?\d/.test(leftover)) {
+      return stopResult('price', 'Do you want a limit price or a market order?');
     }
+    return stopResult('size', 'How big should the repeated trade be?', [
+      formatPastChoice(prev, ONE / 2n, look),
+      formatPastChoice(prev, ONE, look),
+    ]);
   }
 
   let stopClause = '';

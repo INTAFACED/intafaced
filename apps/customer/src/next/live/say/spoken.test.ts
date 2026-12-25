@@ -553,6 +553,11 @@ describe('spoken trades', () => {
         'close my btc long and double it',
         'buy 500 dollars of bitcoin priced at 44000',
         'buy 500 dollars of bitcoin trading at 44000',
+        "close half of everything that's red at 60",
+        'close half my biggest position at 46000',
+        'close 25% of my losers at 55',
+        'same as yesterday but half at 56',
+        'same as yesterday double size 100',
       ]) {
         const r = run(line);
         expect(r.draft, `must refuse "${line}"`).toBeNull();
