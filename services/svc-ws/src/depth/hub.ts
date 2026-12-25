@@ -58,6 +58,7 @@ export interface DepthHubOptions {
   readonly marketsRefreshMs: number;
   readonly registry?: MarketRegistry;
   readonly maxPendingDeltas?: number;
+  readonly coalesceMs?: number;
   readonly clock?: () => number;
   readonly onWatched?: (markets: readonly string[]) => void;
 }
@@ -93,6 +94,11 @@ function bookHasRestingDepth(book: DepthBook): boolean {
   return book.bids.size > 0 || book.asks.size > 0;
 }
 
+interface CoalesceWindow {
+  readonly timer: ReturnType<typeof setTimeout>;
+  pending: DepthBook | null;
+}
+
 const NO_LOG: HubLogger = { info: () => undefined, warn: () => undefined };
 
 export class DepthHub {
@@ -108,6 +114,7 @@ export class DepthHub {
   readonly #watchedListeners = new Set<(markets: readonly string[]) => void>();
   #watched = '';
   readonly #books = new Map<string, DepthBook>();
+  readonly #coalesce = new Map<string, CoalesceWindow>();
   readonly #recent = new Map<string, DepthDelta[]>();
   #resumes = 0;
   readonly #seeding = new Map<string, Promise<void>>();
@@ -127,7 +134,7 @@ export class DepthHub {
     this.#onWatched = onWatched;
     this.#source = source;
     this.#registry = registry ?? source;
-    this.#options = { maxPendingDeltas: 512, clock: Date.now, ...rest };
+    this.#options = { maxPendingDeltas: 512, coalesceMs: 0, clock: Date.now, ...rest };
     this.#log = log;
   }
 
@@ -372,7 +379,7 @@ export class DepthHub {
         const limit = this.#options.depthLimit;
         if (!isPublishedDepthLimit(limit)) return;
         const snapshot = await this.#source.snapshot(marketId, limit);
-        const existing = this.#books.get(marketId);
+        const existing = this.#coalesce.get(marketId)?.pending ?? this.#books.get(marketId);
         if (existing !== undefined && existing.sequence > snapshot.sequence) {
           this.#log.warn(
             { marketId, seedSequence: snapshot.sequence, bookSequence: existing.sequence },
@@ -397,8 +404,46 @@ export class DepthHub {
     return run;
   }
 
+  #clearCoalesce(marketId: string): void {
+    const window = this.#coalesce.get(marketId);
+    if (!window) return;
+    clearTimeout(window.timer);
+    this.#coalesce.delete(marketId);
+  }
+
+  #armCoalesce(marketId: string): void {
+    const ms = this.#options.coalesceMs;
+    if (!Number.isFinite(ms) || ms <= 0 || !this.#hasLiveSubscriber(marketId)) return;
+    this.#clearCoalesce(marketId);
+    const timer = setTimeout(() => this.#flushCoalesce(marketId), ms);
+    timer.unref?.();
+    this.#coalesce.set(marketId, { timer, pending: null });
+  }
+
+  #flushCoalesce(marketId: string): void {
+    const window = this.#coalesce.get(marketId);
+    if (!window) return;
+    this.#coalesce.delete(marketId);
+    const next = window.pending;
+    if (!next || !this.#hasLiveSubscriber(marketId) || this.isEngineUnavailable(marketId)) return;
+    const emitted = this.#books.get(marketId);
+    if (!emitted) {
+      if (bookHasRestingDepth(next)) {
+        this.#books.set(marketId, next);
+        this.#fanOut(next, null);
+      }
+      return;
+    }
+    if (next.sequence <= emitted.sequence) return;
+    const delta = diffDepth(emitted, next);
+    this.#books.set(marketId, next);
+    this.#fanOut(next, delta);
+    this.#armCoalesce(marketId);
+  }
+
   #forgetIdleBook(marketId: string): void {
     if (this.#hasLiveSubscriber(marketId)) return;
+    this.#clearCoalesce(marketId);
     this.#books.delete(marketId);
     this.#recent.delete(marketId);
   }
@@ -411,43 +456,62 @@ export class DepthHub {
   ingest(snapshot: DepthSnapshot): DepthDelta | null {
     this.#unavailable.delete(snapshot.marketId);
     if (!this.#hasLiveSubscriber(snapshot.marketId)) return null;
-    const previous = this.#books.get(snapshot.marketId);
+    const emitted = this.#books.get(snapshot.marketId);
+    const window = this.#coalesce.get(snapshot.marketId);
+    const latest = window?.pending ?? emitted;
     const next = bookFromSnapshot(snapshot);
     if (bookIsCrossed(next)) {
       this.#log.warn({ marketId: snapshot.marketId, sequence: snapshot.sequence }, 'ws: crossed book withheld — not offered as live');
       return null;
     }
-    if (!previous && !bookHasRestingDepth(next)) {
+    if (!emitted && !bookHasRestingDepth(next)) {
       return null;
     }
-    this.#books.set(snapshot.marketId, next);
 
-    if (!previous) {
+    if (!emitted) {
+      this.#clearCoalesce(snapshot.marketId);
+      this.#books.set(snapshot.marketId, next);
       this.#fanOut(next, null);
       return null;
     }
 
-    if (next.sequence < previous.sequence) {
-      this.#log.warn({ marketId: snapshot.marketId, was: previous.sequence, now: next.sequence }, 'ws: upstream sequence went backwards');
+    const compareBase = latest ?? emitted;
+    if (next.sequence < compareBase.sequence) {
+      this.#log.warn(
+        { marketId: snapshot.marketId, was: compareBase.sequence, now: next.sequence },
+        'ws: upstream sequence went backwards',
+      );
+      this.#clearCoalesce(snapshot.marketId);
+      this.#books.set(snapshot.marketId, next);
       this.#fanOut(next, null, true);
       return null;
     }
 
-    if (next.sequence === previous.sequence) {
-      if (!sidesEqual(previous.bids, next.bids) || !sidesEqual(previous.asks, next.asks)) {
+    if (next.sequence === compareBase.sequence) {
+      if (!sidesEqual(compareBase.bids, next.bids) || !sidesEqual(compareBase.asks, next.asks)) {
         this.#log.warn(
           { marketId: snapshot.marketId, sequence: next.sequence },
           'ws: same-sequence level change — forcing snapshot repair',
         );
+        this.#clearCoalesce(snapshot.marketId);
+        this.#books.set(snapshot.marketId, next);
         this.#fanOut(next, null, true);
-      } else {
-        this.#fanOut(next, null);
+      } else if (!window?.pending) {
+        this.#fanOut(emitted, null);
       }
       return null;
     }
 
-    const delta = diffDepth(previous, next);
+    const coalesceMs = this.#options.coalesceMs;
+    if (Number.isFinite(coalesceMs) && coalesceMs > 0 && window) {
+      window.pending = next;
+      return null;
+    }
+
+    const delta = diffDepth(emitted, next);
+    this.#books.set(snapshot.marketId, next);
     this.#fanOut(next, delta);
+    this.#armCoalesce(snapshot.marketId);
     return delta;
   }
 
@@ -586,6 +650,8 @@ export class DepthHub {
 
   closeAll(code: number, reason: string): void {
     for (const sub of [...this.#subscriptions]) this.#evict(sub, code, reason);
+    for (const window of this.#coalesce.values()) clearTimeout(window.timer);
+    this.#coalesce.clear();
     this.#books.clear();
   }
 
@@ -641,6 +707,7 @@ export class DepthHub {
   }
 
   markEngineUnavailable(marketId: string): void {
+    this.#clearCoalesce(marketId);
     const first = !this.#unavailable.has(marketId);
     this.#unavailable.add(marketId);
     if (!first) return;

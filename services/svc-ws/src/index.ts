@@ -104,6 +104,7 @@ const hub = new DepthHub(
     maxConnections: env.WS_MAX_CONNECTIONS,
     muxMaxConnections: env.WS_MUX_MAX_SEATS,
     marketsRefreshMs: env.WS_MARKETS_REFRESH_MS,
+    coalesceMs: env.WS_DEPTH_COALESCE_MS,
     registry,
   },
   app.log,

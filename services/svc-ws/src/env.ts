@@ -26,6 +26,8 @@ const schema = baseEnvSchema
 
       WS_POLL_INTERVAL_MS: z.coerce.number().int().min(50).max(60_000).default(250),
 
+      WS_DEPTH_COALESCE_MS: z.coerce.number().int().min(0).max(5_000).default(100),
+
       /** Owner-published page for `GET /api/v1/markets?limit=` on svc-trade.
        * NO DEFAULT ws.markets_list_limit_unset */
       WS_MARKETS_LIST_LIMIT: z.preprocess(
