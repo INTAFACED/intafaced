@@ -6,7 +6,7 @@ import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore,
 import { isWithout } from '../../base/fired.ts';
 import { ifClosed } from '../../base/at-price.ts';
 import { add, sign, toPixel } from '../../base/dec.ts';
-import { shareOf } from '../../base/made.ts';
+import { exactGain, shareOf } from '../../base/made.ts';
 import { usePart } from '../../base/use-live.ts';
 import { totalOf } from '../../base/total.ts';
 import type { Dec, Event, Plug, Point } from '../../plug.ts';
@@ -431,7 +431,7 @@ function Told({
       if (at.is === 'then') {
         const u = t.until(),
           whole = t.whole(),
-          made = u ? add(u.trading, u.coins, u.funding, u.fees) : null,
+          made = u && exactGain(u),
           share = u ? shareOf(u) : null;
         if (!u || made === null)
           return [
