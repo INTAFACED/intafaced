@@ -1,4 +1,5 @@
 import { abs, add, compare, div, formatAmount, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { MarketReaderError } from '@intafaced/market-reader';
 import { AddressReader, AddressReaderError, type RealAccount, type RealFill, type RealRecord } from '@intafaced/address-reader';
 import type { ReplayAddressFailure, ReplayCandle, ReplayEvent, ReplayMarketCandles } from '@intafaced/venue-contracts';
 import type { RealHistory } from '../engine.js';
@@ -277,64 +278,72 @@ export async function buildScenarioFromAddress(args: {
   const from = Math.ceil(Math.max(reachStartMs, fillsResult.fromMs ?? 0, earliest) / MINUTE_MS) * MINUTE_MS;
   if (from + TEN_MINUTES_MS > maxEndMs)
     return unavailable('No complete ten minutes with a prior public equity snapshot. Historical equity is unknown.');
-  const coins = new Set(currentPositions.keys());
-  for (const f of fills) if (f.atMs >= from && listedSet.has(f.coin)) coins.add(f.coin);
-  const unsupported = [...coins].filter((c) => !listedSet.has(c));
-  if (unsupported.length) return unavailable(`The replay cannot price ${unsupported.join(', ')}. The portfolio would be incomplete.`);
-  if (coins.size > MAX_MARKETS)
-    return unavailable(
-      `This history spans ${coins.size} markets. The replay supports up to ${MAX_MARKETS} together. No positions were dropped.`,
-    );
-  const tapes: Tape[] = [];
-  const names = [...coins].sort();
-  for (let i = 0; i < names.length; i += 3) {
-    const batch = await Promise.allSettled(
-      names.slice(i, i + 3).map(async (coin) => {
-        const spec = listedByCoin.get(coin);
-        if (!spec) throw new Error('Unlisted replay market');
-        const bars = new Map<number, ReplayCandle>();
-        const rows = await history.candles({
-          coin,
-          interval: '1m',
-          startMs: from - LEAD_MINUTES * MINUTE_MS,
-          endMs: maxEndMs - 1,
-          turn: 'person',
-        });
-        for (const b of rows) {
-          const candle = {
-            openMs: b.openMs,
-            openPrice: parseAmount(b.open),
-            highPrice: parseAmount(b.high),
-            lowPrice: parseAmount(b.low),
-            closePrice: parseAmount(b.close),
-            baseVolume: parseAmount(b.volume),
-          };
-          if (
-            candle.lowPrice > ZERO &&
-            candle.lowPrice <= min(candle.openPrice, candle.closePrice) &&
-            candle.highPrice >= max(candle.openPrice, candle.closePrice)
-          )
-            bars.set(b.openMs, candle);
-        }
-        return {
-          spec,
-          bars,
-          fills: fills.filter((f) => f.coin === coin),
-          current: currentPositions.get(coin)?.size ?? ZERO,
-        };
-      }),
-    );
-    for (const item of batch) {
-      if (item.status === 'rejected')
-        return { ok: false, failure: 'no_answer', words: 'One or more markets did not return prices. Try again in a moment.' };
-      tapes.push(item.value);
-    }
-  }
+  // Fetch a day first. Only reach back through older trades if the day has no eligible loss.
   let since = Math.max(from, dayStartMs);
-  let selection = worstWindow(tapes, since, maxEndMs);
-  if (!selection.best && from < since) {
+  let selection: ReturnType<typeof worstWindow>;
+  for (;;) {
+    const coins = new Set(currentPositions.keys());
+    for (const f of fills) if (f.atMs >= since && listedSet.has(f.coin)) coins.add(f.coin);
+    const unsupported = [...coins].filter((c) => !listedSet.has(c));
+    if (unsupported.length) return unavailable(`The replay cannot price ${unsupported.join(', ')}. The portfolio would be incomplete.`);
+    if (coins.size > MAX_MARKETS)
+      return unavailable(
+        `This history spans ${coins.size} markets. The replay supports up to ${MAX_MARKETS} together. No positions were dropped.`,
+      );
+    const tapes: Tape[] = [];
+    const names = [...coins].sort();
+    for (let i = 0; i < names.length; i += 3) {
+      const batch = await Promise.allSettled(
+        names.slice(i, i + 3).map(async (coin) => {
+          const spec = listedByCoin.get(coin);
+          if (!spec) throw new Error('Unlisted replay market');
+          const bars = new Map<number, ReplayCandle>();
+          const want = {
+            coin,
+            interval: '1m',
+            startMs: since - LEAD_MINUTES * MINUTE_MS,
+            endMs: maxEndMs - 1,
+            turn: 'person',
+          } as const;
+          // The reader keeps an in-flight chart alive beyond its four-second wait.
+          // Join it once more without restarting the whole portfolio or changing priority.
+          const rows = await history.candles(want).catch((err: unknown) => {
+            if (err instanceof MarketReaderError && err.code === 'busy') return history.candles(want);
+            throw err;
+          });
+          for (const b of rows) {
+            const candle = {
+              openMs: b.openMs,
+              openPrice: parseAmount(b.open),
+              highPrice: parseAmount(b.high),
+              lowPrice: parseAmount(b.low),
+              closePrice: parseAmount(b.close),
+              baseVolume: parseAmount(b.volume),
+            };
+            if (
+              candle.lowPrice > ZERO &&
+              candle.lowPrice <= min(candle.openPrice, candle.closePrice) &&
+              candle.highPrice >= max(candle.openPrice, candle.closePrice)
+            )
+              bars.set(b.openMs, candle);
+          }
+          return {
+            spec,
+            bars,
+            fills: fills.filter((f) => f.coin === coin),
+            current: currentPositions.get(coin)?.size ?? ZERO,
+          };
+        }),
+      );
+      for (const item of batch) {
+        if (item.status === 'rejected')
+          return { ok: false, failure: 'no_answer', words: 'One or more markets did not return prices. Try again in a moment.' };
+        tapes.push(item.value);
+      }
+    }
+    selection = worstWindow(tapes, since, maxEndMs);
+    if (selection.best || since === from) break;
     since = from;
-    selection = worstWindow(tapes, from, maxEndMs);
   }
   if (!selection.best) {
     const old = fills.some(
