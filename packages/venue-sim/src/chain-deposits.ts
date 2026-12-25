@@ -1,7 +1,9 @@
 import {
   createPublicClient,
+  createTestClient,
   createWalletClient,
   encodeFunctionData,
+  getAddress,
   http,
   parseAbiItem,
   toHex,
@@ -240,6 +242,9 @@ export interface ChainDepositsOptions {
   readonly log?: (line: Record<string, unknown>) => void;
 }
 
+/** 0.001 of the network's coin: enough for several transfers. */
+const FEE_COINS = 10n ** 15n;
+
 export async function startChainDeposits(opts: ChainDepositsOptions): Promise<() => void> {
   const host = new URL(opts.rpcUrl).hostname;
   if (!['127.0.0.1', 'localhost', '[::1]', '::1'].includes(host)) {
@@ -278,6 +283,10 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
       return logs.filter((l) => l.args.value === units && !l.removed && l.transactionHash).map((l) => l.transactionHash as string);
     },
     async send(to, units) {
+      // Nobody outside can send coins to a TEST chain, so dollars paid out here would be stuck in a wallet that has none for the network's fee.
+      const address = getAddress(to);
+      if (opts.makesDollars && (await client.getBalance({ address })) < FEE_COINS / 2n)
+        await createTestClient({ mode: 'anvil', transport }).setBalance({ address, value: FEE_COINS });
       return wallet.sendTransaction({
         chain: null,
         to: token,
