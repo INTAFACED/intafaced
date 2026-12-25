@@ -106,7 +106,6 @@
 }
 @keyframes drop {
   from {
-    opacity: 0;
     transform: scale(0.97, 0.93) translateY(-10px);
   }
 }
@@ -457,7 +456,7 @@
 }
 .glass .home .item.would {
   background: rgba(var(--t2), 0.13);
-  animation: fade 0.26s;
+  animation: here 0.26s;
   & small i {
     font-style: normal;
     color: var(--w4);
@@ -518,7 +517,7 @@
     flex: 1;
     min-height: 0;
     overflow: hidden;
-    animation: fade 0.22s;
+    animation: here 0.22s;
   }
   & header {
     display: flex;

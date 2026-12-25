@@ -704,6 +704,32 @@ try {
 }
 
 {
+  // Catches: a service that died stayed away until the next whole round, up to half an hour (the beta, 25 December 2026).
+  const { cmdRevive } = await import('./local-test-stack.mjs');
+  const said = [];
+  const io = (runs) => ({
+    take: async () => {},
+    refuse: async () => {},
+    procs: () => runs,
+    alive: (rec) => rec === 'runs',
+    defs: () => [{ name: 'trade' }, { name: 'ledger', rust: true }, { name: 'notify' }],
+    service: async (def) => said.push(`service ${def.name}`),
+    venue: async (name) => said.push(`exchange ${name}`),
+    customer: async () => said.push('app'),
+    hosted: (name) => name === 'notify',
+    refused: (why, code) => said.push(`${code}: ${why}`),
+  });
+  await cmdRevive(['trade', 'ledger', 'test-venue', 'customer'], io({ trade: 'died', ledger: 'runs' }));
+  assert.deepEqual(
+    said.splice(0),
+    ['service trade', 'exchange test-venue', 'app'],
+    'each that ended starts alone; one that runs is left alone',
+  );
+  await cmdRevive(['trade', 'notify'], io({}));
+  assert.deepEqual(said.splice(0), ["2: notify: can't be started alone; run a whole start"], 'and nothing is started by halves');
+}
+
+{
   const { mergeV8NodeOptions, standaloneNodeEnv } = await import('./local-test-stack.mjs');
   assert.equal(mergeV8NodeOptions('', { maxSemiSpaceMb: 2, maxOldSpaceMb: 384 }), '--max-semi-space-size=2 --max-old-space-size=384');
   assert.equal(
@@ -721,19 +747,19 @@ try {
   const node = '/usr/bin/node';
   assert.equal(
     standaloneNodeEnv('trade', [node, 'dist/index.js'], {}, node).NODE_OPTIONS,
-    '--max-semi-space-size=2 --max-old-space-size=384',
+    '--max-semi-space-size=2 --max-old-space-size=1536',
   );
   assert.equal(
     standaloneNodeEnv('test-venue', [node, 'local-test-stack.mjs', '__serve-test-venue'], {}, node).NODE_OPTIONS,
-    '--max-semi-space-size=2 --max-old-space-size=384',
+    '--max-semi-space-size=2 --max-old-space-size=1536',
   );
   assert.equal(
     standaloneNodeEnv('edge', [node, 'dist/index.js'], {}, node).NODE_OPTIONS,
-    '--max-semi-space-size=2 --max-old-space-size=256',
+    '--max-semi-space-size=2 --max-old-space-size=768',
   );
   assert.equal(
     standaloneNodeEnv('trade-2', [node, 'dist/index.js'], {}, node).NODE_OPTIONS,
-    '--max-semi-space-size=2 --max-old-space-size=384',
+    '--max-semi-space-size=2 --max-old-space-size=1536',
   );
   assert.equal(
     standaloneNodeEnv('trade', [node, 'dist/index.js'], { NODE_OPTIONS: '--max-old-space-size=512' }, node).NODE_OPTIONS,

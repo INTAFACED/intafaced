@@ -40,7 +40,7 @@ import {
   usePlug,
   when,
 } from './kit.tsx';
-import { dueWords, feeOf, hasLeft, outcomeOf, sumIn } from './outcome.ts';
+import { dueWords, moveAmounts, outcomeOf } from './outcome.ts';
 import { baseOf, coinOf } from './trail.ts';
 import { sign } from '../glass/signs.ts';
 
@@ -350,8 +350,8 @@ function NothingToSend(): JSX.Element {
     <Why what="What you can send" of={[money?.ways, money?.gaps]} none="There is nothing in your wallet to send yet." />
   );
 }
-export function People({ asset }: { asset?: string }): JSX.Element {
-  const what = asset ? { asset } : {};
+export function People({ asset, amount }: { asset?: string; amount?: string }): JSX.Element {
+  const what = { ...(asset ? { asset } : {}), ...(amount ? { amount } : {}) };
   const plug = usePlug(),
     open = useOpen(),
     people = useKnown(plug.money?.people) ?? [],
@@ -439,8 +439,7 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
       if (typeof x === 'object' && 'code' in x) void sign(money, m.id);
     }
   };
-  const sum = (x: Dec | null): string => (x === null ? 'Not known' : sumIn(m.asset, x)),
-    need = m.endedAt ? null : m.needs,
+  const need = m.endedAt ? null : m.needs,
     o = outcomeOf(m);
   return (
     <>
@@ -517,13 +516,11 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
           />
         ))}
         <Part name="The sum" />
-        {m.from.where === 'outside' ? null : (
-          <>
-            <Fact name={hasLeft(m) ? 'Left' : 'Leaves'}>{sum(m.amount)}</Fact>
-            <Fact name="Fee">{feeOf(m)}</Fact>
-          </>
-        )}
-        <Fact name={m.state === 'arrived' ? 'Arrived' : 'Arrives'}>{sum(m.arrives)}</Fact>
+        {moveAmounts(m).map(([name, value]) => (
+          <Fact key={name} name={name}>
+            {value ?? 'Not known'}
+          </Fact>
+        ))}
         {m.canStop && !m.endedAt ? (
           <Row id="stop" press={() => void reply('stop')} face={<Sign of="shut" />} name="Call it back" more="nothing has left yet" />
         ) : null}

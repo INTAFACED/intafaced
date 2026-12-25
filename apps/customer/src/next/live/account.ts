@@ -542,6 +542,9 @@ const dollarAsset = (asset: string): boolean => isDollar(coinName(asset.trim().t
 export function tradeEventOf(parts: readonly [VenueFill, ...VenueFill[]]): Event {
   const made = parts.map((one) => dec(one.realisedPnl));
   const amount = made.every((one) => one !== null) ? sumOf(made) : null;
+  // The exchange names no result for a part that only opens: its fee is all it did to the money. One that can't be read stays unknown.
+  const did = parts.map((one, i) => (one.realisedPnl === null ? ZERO : made[i]!));
+  const result = did.every((one) => one !== null) ? sumOf(did) : null;
   // The exchange's own figure leaves the fee out. A fee paid in another asset cannot be subtracted from dollars.
   const costs = parts.map((one) => {
     const fee = add(dec(one.venueFee) ?? ZERO, dec(one.builderFee) ?? ZERO);
@@ -555,7 +558,7 @@ export function tradeEventOf(parts: readonly [VenueFill, ...VenueFill[]]): Event
     words: `${parts[0].symbol} ${parts[0].side === 'buy' ? 'bought' : 'sold'}`,
     market: parts[0].symbol,
     amount: amount === null ? null : str(amount),
-    ...(amount !== null && fees !== null && parts[0].symbol.endsWith('-PERP') ? { effect: str(sub(amount, fees)) } : {}),
+    ...(result !== null && fees !== null && parts[0].symbol.endsWith('-PERP') ? { effect: str(sub(result, fees)) } : {}),
     state: 'done',
   };
 }

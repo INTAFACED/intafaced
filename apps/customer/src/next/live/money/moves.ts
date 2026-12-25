@@ -79,7 +79,8 @@ export function moveOf(one: Moved, now: Time): Move {
   const flying = one.state === 'on its way';
   const asking = left?.unanswered === true && flying;
   const due = time(landing?.arrivesAt);
-  const late = flying && isLate(due, usual, one.at, now);
+  const over = flying && isLate(due, usual, one.at, now);
+  const [late, unread] = [over && !one.unread, over && one.unread === true];
   const lost = landing?.status === 'not_credited';
   const state: Move['state'] = lost
     ? 'not credited'
@@ -93,7 +94,9 @@ export function moveOf(one: Moved, now: Time): Move {
   const start = 'where' in from && from.where !== 'outside' && from.where !== 'somebody' ? from.where : null;
   const there = to.where === 'somebody' ? 'somebody' : to.where === 'outside' ? 'outside' : to.where;
   const them = to.where === 'somebody' ? to.name : null;
-  const name = them ?? (to.where === 'somebody' || to.where === 'outside' ? 'its address' : PLACE[to.where]);
+  const name =
+    them ??
+    (to.where === 'somebody' || to.where === 'outside' ? 'its address' : one.elsewhere ? 'the account you had then' : PLACE[to.where]);
 
   const steps: MoveStep[] = [];
   if (start === null) steps.push(step('Seen on the network', one.at));
@@ -123,7 +126,9 @@ export function moveOf(one: Moved, now: Time): Move {
       words:
         there === 'somebody' || there === 'outside'
           ? `It arrived at ${them === null ? 'the address you sent it to' : `${them}’s address`}.`
-          : HOLDS[there],
+          : one.elsewhere
+            ? 'It arrived in the account you had then.'
+            : HOLDS[there],
     },
     moving:
       spending && spending.status !== 'sent'
@@ -162,11 +167,13 @@ export function moveOf(one: Moved, now: Time): Move {
     endedAt: state === 'moving' || state === 'asking' ? null : (time(left?.arrivedAt) ?? one.at),
     state,
     late,
+    ...(unread ? { unread } : {}),
+    ...(one.elsewhere ? { elsewhere: true as const } : {}),
     now: all[state],
     steps,
-    expected: !flying ? null : (due ?? (usual === null ? null : one.at + usual * 1000)),
+    expected: !flying || unread ? null : (due ?? (usual === null ? null : one.at + usual * 1000)),
     needs: null,
-    problem: lost ? one.more : one.state === 'failed' ? 'It didn’t go through, and nothing was taken.' : null,
+    problem: lost ? one.more : one.state === 'failed' ? 'It didn’t go through.' : null,
     canStop: false,
     proof: one.proof ?? null,
   };

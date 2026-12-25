@@ -16,7 +16,7 @@ import { Coin } from '../app/coin.tsx';
 import type { Times } from './times.tsx';
 import { plainly, useNumber } from './number.ts';
 import { known, type Need, type Page } from './trail.ts';
-import { useMeant } from './meant.ts';
+import { pressedEnter, useMeant } from './meant.ts';
 import { ENTER } from '../../base/keys.ts';
 
 /** Pages that do something. Walking over a line never opens one; going there puts the keys in its first field. */
@@ -527,10 +527,7 @@ export function Field({
         onChange={(e) => (wide ? set(e.target.value) : n.onChange(e))}
         onBlur={n.left}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && go) {
-            e.preventDefault();
-            if (!e.repeat) go();
-          }
+          if (go && pressedEnter(e)) go();
         }}
       />
       {onUnit ? (
@@ -607,15 +604,7 @@ export function Go({
   const go = useMeant(step?.words ?? '', !step && !!off, () => (step ? void step.start() : press()));
   return (
     <div className="gobox">
-      <button
-        type="button"
-        className={`go ${kind}`}
-        data-go=""
-        {...go}
-        onKeyDown={(e) => {
-          if (e.repeat && e.key === 'Enter') e.preventDefault();
-        }}
-      >
+      <button key={step?.words} type="button" className={`go ${kind}`} data-go="" {...go}>
         {step ? step.words : children}
         <kbd>{hint}</kbd>
       </button>

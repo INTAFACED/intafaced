@@ -268,6 +268,13 @@ export async function ordersShown(page) {
 }
 
 const field = (place, name) => place.locator(`.field[data-label="${name}"] input`);
+/** Chooses what the size of an order is counted in: `quote`, `base`, `percent` (of what is free) or `risk`. */
+export async function sizeIn(order, unit) {
+  const now = order.getByRole('combobox', { name: 'Size in', exact: true });
+  await now.click();
+  await order.getByRole('listbox', { name: 'Size in', exact: true }).locator(`[role=option][data-unit="${unit}"]`).click();
+  await expect(now).toHaveAttribute('aria-expanded', 'false');
+}
 /** Fills the ticket for a trade of so many coins, with its stop. Nothing is reviewed yet. */
 export async function fillTicket(page, { market, side, size, price = null, stop, target }) {
   await atTheDesk(page);
@@ -283,7 +290,7 @@ export async function fillTicket(page, { market, side, size, price = null, stop,
   const order = page.getByRole('form', { name: `Order for ${market}`, exact: true });
   await order.getByRole('button', { name: side === 'long' ? 'Buy / Long' : 'Sell / Short', exact: true }).click({ timeout: 30_000 });
   await order.getByRole('button', { name: price === null ? 'market' : 'limit', exact: true }).click();
-  await order.getByRole('combobox', { name: 'Size in' }).selectOption('base');
+  await sizeIn(order, 'base');
   await field(order, 'Size').fill(size);
   if (price !== null) await field(order, 'Limit price').fill(price);
   await field(order, 'Stop price').fill(stop);
@@ -291,6 +298,22 @@ export async function fillTicket(page, { market, side, size, price = null, stop,
     await order.getByRole('button', { name: '+ Target', exact: true }).click();
     await order.getByRole('textbox', { name: 'Target price', exact: true }).fill(target);
   }
+}
+const marginFace = (page) => page.getByRole('button', { name: 'Margin mode and leverage', exact: true });
+/** The panel under "Cross · 1×" in the head of the ticket, where the margin and the leverage of the next order are chosen. */
+export async function marginPanel(page) {
+  await marginFace(page).click({ timeout: 30_000 });
+  const panel = page.getByRole('dialog', { name: 'Margin mode and leverage', exact: true });
+  await expect(panel).toBeVisible();
+  return panel;
+}
+/** Sets the leverage of the next order while nothing is open. Enter closes the panel. */
+export async function ticketLeverage(page, leverage) {
+  const panel = await marginPanel(page);
+  await panel.getByRole('textbox', { name: 'Leverage', exact: true }).fill(String(leverage));
+  await page.keyboard.press('Enter');
+  await expect(panel).toBeHidden();
+  await expect(marginFace(page)).toHaveText(new RegExp(`(· |Leverage )${leverage}×$`));
 }
 /** The fee the ticket says this trade costs, or null while it doesn't say. */
 export const feeShown = (page) => amountIn(fact(ticket(page), /fee/i).locator('data'));

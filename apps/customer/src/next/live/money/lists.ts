@@ -8,10 +8,11 @@ import type { Time } from '../../plug';
 import * as account from '../account';
 import { answered, api, owner, read, userId, venueSays } from '../services';
 import { all, derive, has, kept, LOADING, perKey, type Answer, type Get, type Store } from '../store';
+import { paidElsewhere } from './copied';
 import { movedOf, namedIn, type Apart, type Cost, type Departed, type Moved, type Passed } from './moved';
 import { names } from './named';
 import type { Names } from './names';
-import { credits, intoSpending, mine, spending, takenName } from './reads';
+import { credits, depositRoute, intoSpending, mine, spending, takenName } from './reads';
 
 const BEGINNING = new Date(0).toISOString();
 /** Years of trades are many pages, so the whole list is read again seldom. The last week of it comes in by a read of its own. */
@@ -251,7 +252,10 @@ export const tradingReads = (get: Get): readonly Answer<unknown>[] =>
 export type Recall = <T>(one: Answer<T>, words: string) => Answer<T>;
 const asIs: Recall = (one) => one;
 
-function listing(get: Get, recall: Recall): Answer<Listed> {
+/** How far the wallet's list may be behind the time it gives. */
+const BEHIND_MS = 15_000;
+/** `drawn`: for the eye only. No money is counted from it, so it may know a little earlier where a deposit came from. */
+function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
   const { address } = get(owner);
   const whole = allFills(get);
   if (address === null) return has(whole) ? LOADING : whole;
@@ -279,7 +283,8 @@ function listing(get: Get, recall: Recall): Answer<Listed> {
   const went = take(account.withdrawals(get), 'trading', `Your withdrawals ${trading}`);
   const sent = take(departed(get), 'trading', `What you sent ${trading}`);
   const beside = take(apart(get), 'trading', `What you moved to and from sub-accounts and vaults ${trading}`);
-  const passed = passages(get).flatMap(
+  const wallets = passages(get);
+  const passed = wallets.flatMap(
     ({ name, chainId, now }) => take(now, 'wallet', `What moved in your wallet on ${name} couldn’t be read`, { chainId }) ?? [],
   );
   const bank = spending(get) !== null;
@@ -289,9 +294,15 @@ function listing(get: Get, recall: Recall): Answer<Listed> {
   const own = !bank ? NONE : take(ownMoves(get), 'spending', 'What moved between Spending and your wallet couldn’t be read');
   if (waits) return LOADING;
   const says = get(venueSays);
+  const elsewhere = paidElsewhere(get);
   const [week, weekPaid] = [account.readFills(get), account.funding(get)];
   const traded = newestFills({ all: fills ?? NONE, fresh: has(week) ? week.value : NONE });
   const funding = newestFunding({ all: paid ?? NONE, fresh: has(weekPaid) ? weekPaid.value : NONE });
+  const home = has(says) ? wallets.find((one) => one.chainId === says.value?.chainId)?.now : undefined;
+  const walletTo = drawn && home && has(home) && !home.late && home.value.from !== null ? home.at - BEHIND_MS : null;
+  // asked for only when it matters: with another time the whole list would be made again
+  const route = walletTo !== null && came?.some((one) => Date.parse(one.arrivedAt) > walletTo) ? depositRoute(get) : LOADING;
+  const newer = has(route) && route.value !== null && route.value.credits !== 'account';
   const moved = everyMove({
     address: address.toLowerCase(),
     fills: traded,
@@ -307,6 +318,9 @@ function listing(get: Get, recall: Recall): Answer<Listed> {
     door: has(says) ? (says.value?.deposit?.address ?? null) : null,
     till: into?.address ?? null,
     credits: filled && has(filled) ? filled.value : NONE,
+    ...(elsewhere ? { elsewhere } : {}),
+    ...(came && coming && elsewhere ? {} : { unread: true as const }),
+    ...(newer && walletTo !== null ? { walletTo } : {}),
   });
   return {
     value: { moved: named({ moved, called: names(get) }), fills: traded, funding, passages: passed, gaps },
@@ -318,4 +332,4 @@ function listing(get: Get, recall: Recall): Answer<Listed> {
 /** Everything that happened, from every list that answers. While one is still being read, the whole is. */
 export const listed: Store<Answer<Listed>> = derive((get) => listing(get, asIs));
 /** The same with what `recall` still knows of a list: only for what is drawn. Money is never counted from it. */
-export const listedWith = (recall: (get: Get) => Recall): Store<Answer<Listed>> => derive((get) => listing(get, recall(get)));
+export const listedWith = (recall: (get: Get) => Recall): Store<Answer<Listed>> => derive((get) => listing(get, recall(get), true));

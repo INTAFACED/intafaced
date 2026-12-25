@@ -59,18 +59,29 @@ interface Syntax {
 const isType = (one: Syntax) => one.importKind === 'type' || one.exportKind === 'type';
 
 /** Everything a file loads when it runs, now or later: imports, re-exports, `import()` and globs. Pass `includeTypes` to include type-only edges. */
-function importsOf(file: string, includeTypes = false): { found: Import[]; globs: Import[] } {
+function importsOf(file: string, includeTypes = false): Imports {
+  if (file.startsWith(join(SRC, 'next') + sep)) {
+    const saved = productionScan().imports.get(file);
+    if (saved) return includeTypes ? saved.all : saved.runtime;
+  }
+  // The import graph can reach files outside the production scan. Follow them too.
   const code = readFileSync(file, 'utf8');
   const { program, errors } = parseSync(file, code);
   if (errors.length > 0) throw new Error(`${file}: ${errors[0]!.message}`);
+  return readImports(code, (visit) => walkAst(program, visit), includeTypes);
+}
+
+interface Imports {
+  found: Import[];
+  globs: Import[];
+}
+
+function readImports(code: string, walk: ParsedFile['walk'], includeTypes: boolean): Imports {
   const found: Import[] = [];
   const globs: Import[] = [];
   const lineAt = (at: number) => code.slice(0, at).split('\n').length;
   const add = (from: string, at: number) => found.push({ from, line: lineAt(at) });
-  const visit = (node: unknown): void => {
-    if (Array.isArray(node)) return node.forEach(visit);
-    if (typeof node !== 'object' || node === null) return;
-    const one = node as Syntax;
+  walk((one) => {
     if (/^(Import|ExportNamed|ExportAll)Declaration$/.test(one.type ?? '') && one.source) {
       const names = one.specifiers ?? [];
       if (includeTypes || (!isType(one) && !(names.length > 0 && names.every(isType)))) add(String(one.source.value), one.start ?? 0);
@@ -84,9 +95,7 @@ function importsOf(file: string, includeTypes = false): { found: Import[]; globs
       for (const each of pattern?.type === 'ArrayExpression' ? (pattern.elements ?? []) : [pattern])
         globs.push({ from: typeof each?.value === 'string' ? each.value : '(a pattern built from values)', line: lineAt(one.start ?? 0) });
     }
-    Object.values(one).forEach(visit);
-  };
-  visit(program);
+  });
   return { found, globs };
 }
 
@@ -231,18 +240,22 @@ interface ParsedFile {
 
 type Rule = (file: ParsedFile, found: string[]) => void;
 const rules: Rule[] = [];
-let production: Map<Rule, string[]> | undefined;
+let production: ReturnType<typeof scan> | undefined;
+function productionScan() {
+  return (production ??= scan(SRC, rules));
+}
 
-/** Register at module load. Only completed findings survive the scan, never the production trees or planted roots. */
+/** Register at module load. Only completed findings and import lists survive the scan, never the production trees or planted roots. */
 function wall(rule: Rule) {
   rules.push(rule);
   return (src: string): string[] => {
-    const findings = src === SRC ? (production ??= scan(src, rules)) : scan(src, [rule]);
+    const { findings } = src === SRC ? productionScan() : scan(src, [rule]);
     return findings.get(rule)!.sort();
   };
 }
 
-function scan(src: string, checks: Rule[]): Map<Rule, string[]> {
+function scan(src: string, checks: Rule[]) {
+  const imports = new Map<string, { runtime: Imports; all: Imports }>();
   const findings = new Map<Rule, string[]>(checks.map((check) => [check, []]));
   const next = join(src, 'next') + sep;
   for (const one of (readdirSync(next, { recursive: true }) as string[]).sort()) {
@@ -259,9 +272,13 @@ function scan(src: string, checks: Rule[]): Map<Rule, string[]> {
       lineAt: (at: number) => code.slice(0, at).split('\n').length,
       walk: fileWalk(program),
     };
+    if (src === SRC) {
+      // Old-package checks follow runtime edges. Layer checks also follow type-only imports.
+      imports.set(file, { runtime: readImports(code, parsed.walk, false), all: readImports(code, parsed.walk, true) });
+    }
     for (const [check, found] of findings) check(parsed, found);
   }
-  return findings;
+  return { findings, imports };
 }
 
 /** Record preorder once per file. Each synchronous visitor sees the same parent stack as walkAst. */
@@ -578,8 +595,9 @@ const floatMoneyMath = wall(({ rel, walk, lineAt }, found) => {
 const feeAsCash = wall(({ rel, walk, lineAt }, found) => {
   if (!rel.startsWith('ui/')) return;
   walk((one) => {
-    if (one.type === 'CallExpression' && identName(one.callee) === 'cash' && memberProp(one.arguments?.[0])?.prop === 'fee')
-      found.push(`${rel}:${lineAt(one.start ?? 0)}`);
+    if (one.type !== 'CallExpression' || memberProp(one.arguments?.[0])?.prop !== 'fee') return;
+    const name = identName(one.callee);
+    if (name === 'cash' || name === 'usd') found.push(`${rel}:${lineAt(one.start ?? 0)}`);
   });
 });
 
@@ -849,8 +867,11 @@ describe('the law enforcement fortress AST walls (project-state#5644)', () => {
   // Catches: a 0.001 fee printed as $0.00 on the route or receipt, or a coin fee labelled in dollars.
   it('keeps raw fees out of the ordinary cash formatter', () => {
     expect(feeAsCash(SRC)).toEqual([]);
-    const fault = plant({ 'ui/phone/route.tsx': 'const fee = (way: Way) => cash(way.fee);' });
-    expect(feeAsCash(fault)).toEqual(['ui/phone/route.tsx:1']);
+    const fault = plant({
+      'ui/phone/route.tsx': 'const fee = (way: Way) => cash(way.fee);',
+      'ui/glass/answer.ts': 'const cost = (way: Way) => usd(way.fee, false);',
+    });
+    expect(feeAsCash(fault)).toEqual(['ui/glass/answer.ts:1', 'ui/phone/route.tsx:1']);
   });
 
   // Catches: TRUTH WINS PR #4 Desk Activity tab displaying gross pre-fee `e.amount` instead of net `e.effect ?? e.amount` (#18264).

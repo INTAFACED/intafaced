@@ -113,6 +113,23 @@ test('sliding off cancels the close, but a different finger leaving does not', a
   expect(go).toHaveBeenCalledTimes(1);
 });
 
+// Catches: a phone that is locked under the thumb, or a page that is put away, and the full button sends by itself without a hand on it.
+test.each(['visibilitychange', 'pagehide'])('a page that nobody sees any more ends the hold: %s', async (type) => {
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+  await hand('pointerdown');
+  await pass(300);
+  act(() => void (type === 'pagehide' ? window : document).dispatchEvent(new Event(type)));
+  await pass(5_000);
+  expect(go).not.toHaveBeenCalled();
+  hidden.mockRestore();
+  // Coming back is no letting go.
+  await hand('pointerdown');
+  await pass(300);
+  act(() => void document.dispatchEvent(new Event('visibilitychange')));
+  await pass(500);
+  expect(go).toHaveBeenCalledTimes(1);
+});
+
 // Catches: holding Enter rearming a sent order, or sending after leaving the page. Pointer timing tests never deliver a repeated key.
 test('Enter needs one continuous hold in this window, and auto-repeat cannot send it twice', async () => {
   const enter = (repeat = false) =>
@@ -142,4 +159,19 @@ test('Enter needs one continuous hold in this window, and auto-repeat cannot sen
   await pass(900);
   expect(go).toHaveBeenCalledTimes(1);
   expect(replace).toHaveBeenCalledTimes(1);
+});
+
+test.each(['Enter', ' '])('holding %s to choose a character does not confirm a trade', async (key) => {
+  const press = (isComposing: boolean) =>
+    act(() => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, isComposing });
+      Object.defineProperty(event, 'timeStamp', { value: performance.now() });
+      document.querySelector('button')!.dispatchEvent(event);
+    });
+  press(true);
+  await pass(1000);
+  expect(go).not.toHaveBeenCalled();
+  press(false);
+  await pass(1000);
+  expect(go).toHaveBeenCalledOnce();
 });

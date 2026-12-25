@@ -5,6 +5,7 @@
 import { add, round, sub, toPixel } from '../../base/dec.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { exactGain } from '../../base/made.ts';
+import { countedIn } from '../../base/total.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Change, CoinChange, Dec, Live, Plug, Range } from '../../plug.ts';
 import { hour, useKnown, usePlug } from '../columns/kit.tsx';
@@ -57,7 +58,7 @@ export const became = (plug: Plug, span: Range, from: number | null): Became | n
 /** `day`: it is of the last 24 hours. */
 function becameOf(plug: Plug, all: Change | null | undefined, holdings: Plug['holdings'], day: boolean): Became | null {
   if (!all) return null;
-  const own = (known(holdings.read()) ?? []).filter((h) => h.asset !== 'USDC' && Number(h.value)),
+  const own = countedIn(known(holdings.read()) ?? []).filter((h) => h.asset !== 'USDC' && Number(h.value)),
     names = new Map((known(plug.daily?.assets?.read()) ?? []).flatMap((a) => (a.name ? [[a.symbol, a.name] as const] : [])));
   for (const h of own) if (h.name) names.set(h.asset, h.name);
   // the line of the day counts what a sale made as well, and beside the coins that are left it says so

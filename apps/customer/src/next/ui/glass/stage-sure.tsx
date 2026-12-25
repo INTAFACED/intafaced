@@ -10,7 +10,7 @@ import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { costs, exact, gets, makes, afterwards } from '../columns/cents.ts';
 import { becameOf, becameWords, closed, turnedWords, useMade, useTurned, worthOf, type Made } from '../columns/made.ts';
 import { useStands } from '../columns/stands.ts';
-import { GuardedNow, OrderRows, figureOf, idleTitle, underOf } from '../columns/record.tsx';
+import { GuardSoon, GuardedNow, OrderRows, figureOf, idleTitle, stopSent, underOf } from '../columns/record.tsx';
 import { useLeftOpen } from '../columns/all-ends.tsx';
 import { useMarks } from '../columns/coin.tsx';
 import { marginDone, marginRows } from '../columns/margin.ts';
@@ -58,6 +58,8 @@ const TITLE = (d: Draft, b: string, spot: boolean, name: (market: MarketId) => s
   switch (d.do) {
     case 'open':
       return `${spot ? (d.side === 'long' ? 'Buy' : 'Sell') : d.side === 'long' ? 'Long' : 'Short'} ${b}`;
+    case 'ladder':
+      return `${d.side === 'long' ? 'Long' : 'Short'} ${b} with ${d.count} orders`;
     case 'close':
       return spot
         ? `Sell ${d.share === '1' ? 'all' : d.share === '0.5' ? 'half' : 'part'} of your ${b}`
@@ -209,12 +211,18 @@ export function Ends({
     </div>
   );
 }
-const Change = ({ back }: { back?: (() => void) | undefined }): JSX.Element | null =>
-  back ? (
-    <button type="button" className="r-back" onClick={back}>
-      Change it
-    </button>
-  ) : null;
+/** What is held, always at the foot of its panel: it stands there from the first picture on, and the words and figures come in above it. */
+const Foot = ({ back, went, children }: { back?: (() => void) | undefined; went: boolean; children: ReactNode }): JSX.Element => (
+  <div className="r-foot">
+    {children}
+    {back ? (
+      // Its room stays when it goes, or the plate above it would drop under the hand that still holds it.
+      <button type="button" className="r-back" style={went ? { visibility: 'hidden' } : undefined} onClick={back}>
+        Change it
+      </button>
+    ) : null}
+  </div>
+);
 
 /** A sentence leads straight here, without a form that would draw it: then the review lays its stop and target over the chart itself. */
 function Laid({ draft, v, id, market }: { draft: Draft; v: Preview; id: string; market: string }): null {
@@ -280,7 +288,8 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
       no,
       waits,
       awake,
-      step = first,
+      retired,
+      step = retired ? undefined : first,
     } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read', 0, notYet(draft) ?? undefined);
   if (state === 'read') had.current = !!market && !!known(plug.positions.read())?.some((p) => p.market === market);
   const guards = m?.kind === 'spot' && draft.do === 'protect';
@@ -350,7 +359,7 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
     ) : null;
   const coin = market ? coinOf(plug, market) : null;
   return (
-    <div className="form review" key="review">
+    <div className={`form review${draft.do === 'cancel' ? ' brief' : ''}`} key="review">
       {!back && v && coin?.k === 'coin' ? <Laid draft={draft} v={v} id={coin.id} market={market!} /> : null}
       <Lead
         face={b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
@@ -376,16 +385,6 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
           sets={draft.do === 'protect' ? draft : undefined}
         />
       ) : null}
-      {no && step ? (
-        <Press press={() => {}} step={step}>
-          {null}
-        </Press>
-      ) : (
-        <Hold off={!r || !awake || state !== 'read'} red={red} go={go}>
-          {state === 'read' ? `Hold to ${low(title)}` : GOING[state]}
-        </Hold>
-      )}
-      <Change back={state === 'read' ? back : undefined} />
       {v ? (
         <div className="tells">
           {v.size && sized ? (
@@ -456,6 +455,17 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
           )}
         </div>
       ) : null}
+      <Foot back={back} went={state !== 'read'}>
+        {no && step ? (
+          <Press autoFocus press={() => {}} step={step}>
+            {null}
+          </Press>
+        ) : (
+          <Hold off={!r || !awake || state !== 'read'} red={red} go={go}>
+            {state === 'read' ? `Hold to ${low(title)}` : GOING[state]}
+          </Hold>
+        )}
+      </Foot>
     </div>
   );
 }
@@ -524,10 +534,6 @@ export function ReviewSale({ ask, back }: { ask: SaleAsk; back?: () => void }): 
         words={r && !old ? plain(r.words) : 'Reading the price…'}
         changed={r?.changed}
       />
-      <Hold off={!r || !awake || state !== 'read'} go={go}>
-        {state === 'sending' ? 'Selling…' : state === 'sent' ? 'Sold' : `Hold to sell ${s?.amount ? many(s.amount, 8) : ''} ${ask.asset}`}
-      </Hold>
-      <Change back={state === 'read' ? back : undefined} />
       {s?.amount ? (
         <div className="tells">
           <Tell name="Leaves your wallet">
@@ -550,6 +556,11 @@ export function ReviewSale({ ask, back }: { ask: SaleAsk; back?: () => void }): 
           <Say>If the price falls by more than 0.5% before you hold, nothing is sold.</Say>
         </div>
       ) : null}
+      <Foot back={back} went={state !== 'read'}>
+        <Hold off={!r || !awake || state !== 'read'} go={go}>
+          {state === 'sending' ? 'Selling…' : state === 'sent' ? 'Sold' : `Hold to sell ${s?.amount ? many(s.amount, 8) : ''} ${ask.asset}`}
+        </Hold>
+      </Foot>
     </div>
   );
 }
@@ -792,7 +803,13 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
             priced(m, set.trigger)
           ) : null
         }
-        foot={p && trade && !now.reads && became !== 'closed' && (filled || !buys) ? <GuardedNow market={p.market} as={Tell} /> : null}
+        foot={
+          p && trade && !now.reads && became !== 'closed' && (filled || !buys) ? (
+            <GuardedNow market={p.market} as={Tell} />
+          ) : trade && filled && became === 'open' && stopSent(draft) ? (
+            <GuardSoon as={Tell} />
+          ) : null
+        }
       >
         {/* What the engine said at the press is only true as long as the order still waits, and what has happened since goes before it. */}
         <div role="status">
