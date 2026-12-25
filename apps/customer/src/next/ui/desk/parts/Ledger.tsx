@@ -3,8 +3,8 @@ import { cmp } from '../../../base/dec';
 import { useStopKeys, useStopMove } from './StopKeys';
 import { RowExit } from './RowExit';
 import { watchRows } from './steady';
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import type { Position, Order } from '../../../plug';
+import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { Account, Live, Position, Order } from '../../../plug';
 import { KeepContext, SizeCell, useKeep } from './Keep';
 import { SavedHours } from './Snapshot';
 import { FirstSteps } from '../FirstTrade';
@@ -35,7 +35,7 @@ import {
   useWaking,
   val,
 } from '../core';
-function PositionRow({
+const PositionRow = memo(function PositionRow({
   row: r,
   old,
   stopKeys,
@@ -183,8 +183,8 @@ function PositionRow({
       )}
     </>
   );
-}
-function OrderRow({ row: r, selected, toggle }: { row: Order; selected?: boolean; toggle: () => void }) {
+});
+const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Order; selected?: boolean; toggle: (id: string) => void }) {
   const { market, go, popup, review } = useShell(),
     m = useMarket(r.market),
     watching = usePlug().mode === 'watching';
@@ -198,7 +198,7 @@ function OrderRow({ row: r, selected, toggle }: { row: Order; selected?: boolean
             type="checkbox"
             aria-label={'Select ' + r.kind + ' ' + base(r.market) + ' ' + (r.trigger ?? r.price)}
             checked={selected}
-            onChange={toggle}
+            onChange={() => toggle(r.id)}
           />
         )}
         <button onClick={() => go('desk', r.market)}>
@@ -233,22 +233,29 @@ function OrderRow({ row: r, selected, toggle }: { row: Order; selected?: boolean
       </td>
     </tr>
   );
-}
+});
+const NO_POSITIONS: Live<readonly Position[]> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
+const NO_ACCOUNT: Live<Account> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 /** Positions or open orders. Which of them share a place is up to the boxes around them. */
 export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
   const p = usePlug(),
+    isPositions = type === 'Positions',
     { review, market, popup } = useShell(),
-    positions = useFeed(p.positions),
+    positions = useFeed(isPositions ? p.positions : NO_POSITIONS),
     orders = useFeed(p.orders),
     waits = useWaits();
   const [picks, pick] = useState<string[] | null>(null);
-  const keep = useKeep(type === 'Positions');
+  const toggleOrder = useCallback(
+    (id: string) => pick((current) => (current?.includes(id) ? current.filter((x) => x !== id) : [...(current ?? []), id])),
+    [],
+  );
+  const keep = useKeep(isPositions);
   const [rows, extend] = useState(32);
   const [held, freeze] = useState<string[] | null>(null);
   const watching = p.mode === 'watching',
     online = useOnline(),
     quiet = useWaking();
-  const accountScope = useAccountScope();
+  const accountScope = useAccountScope(isPositions);
   const previous = useRef<{ plug: typeof p; scope: string; positions: typeof positions } | undefined>(undefined);
   if (accountScope === null || previous.current?.plug !== p || previous.current.scope !== accountScope) previous.current = undefined;
   if (accountScope !== null && (positions.is === 'known' || positions.is === 'old'))
@@ -260,33 +267,39 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
       ? { ...retained, is: 'old' as const }
       : positions;
   const { move } = useStopMove(),
-    order = type === 'Positions' ? (move?.order ?? held) : held;
-  const ps = val(visible)
-      ?.slice()
-      .sort((a, b) =>
-        order
-          ? (order.includes(a.market) ? order.indexOf(a.market) : Infinity) -
-            (order.includes(b.market) ? order.indexOf(b.market) : Infinity)
-          : urgency(a) - urgency(b),
-      ),
-    os = val(orders);
-  const stopKeys = useStopKeys(type === 'Positions' ? ps : undefined, online && visible.is === 'known');
+    order = isPositions ? (move?.order ?? held) : held;
+  const visibleList = val(visible);
+  const ps = useMemo(() => {
+    if (!visibleList) return undefined;
+    if (!order) return visibleList.slice().sort((a, b) => urgency(a) - urgency(b));
+    const rank = new Map<string, number>();
+    order.forEach((id, i) => rank.set(id, i));
+    return visibleList.slice().sort((a, b) => (rank.get(a.market) ?? Infinity) - (rank.get(b.market) ?? Infinity));
+  }, [visibleList, order]);
+  const os = val(orders);
+  const comingMarkets = useMemo(() => {
+    if (!isPositions || !os?.length) return null;
+    const set = new Set<string>();
+    for (const o of os) if (onItsWay([o], o.market)) set.add(o.market);
+    return set;
+  }, [isPositions, os]);
+  const stopKeys = useStopKeys(isPositions ? ps : undefined, online && visible.is === 'known');
   const missing = ps?.find((r) => urgency(r) === -1)?.market;
   const scroll = useRef<HTMLDivElement>(null),
     panel = useRef<HTMLElement>(null);
-  useEffect(() => (type === 'Positions' && panel.current ? watchRows(panel.current) : undefined), [type]);
+  useEffect(() => (isPositions && panel.current ? watchRows(panel.current) : undefined), [isPositions]);
   // A stop that is being moved must not scroll the table under the hand.
   const toTop = useEffectEvent(() => {
-    if (type !== 'Positions' || move) return;
+    if (!isPositions || move) return;
     if (missing) freeze(null);
     // Also once it stands again: the row goes back to its place, and the
     // browser would follow it and leave the first one out of sight.
     scroll.current?.scrollTo(0, 0);
   });
-  useLayoutEffect(() => toTop(), [type, missing]);
+  useLayoutEffect(() => toTop(), [isPositions, missing]);
   const choice = picks?.filter((id) => os?.some((o) => o.id === id));
   const marketOrders = os?.some((o) => o.market === market && !o.closesOnly && !o.waitsFor);
-  const account = useFeed(p.account),
+  const account = useFeed(isPositions ? p.account : NO_ACCOUNT),
     pnl = val(account)?.openProfit;
   const remainder =
     type === 'Positions' &&
@@ -424,7 +437,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                         <PositionRow
                           stopKeys={stopKeys}
                           key={r.market}
-                          coming={onItsWay(os, r.market)}
+                          coming={comingMarkets?.has(r.market) ?? false}
                           row={visible.is === 'known' || quiet ? r : aged(r)}
                           old={visible.is === 'old' && !quiet}
                         />
@@ -453,14 +466,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                         <WaitRow key={w.id} wait={w} />
                       ))}
                       {os.slice(0, rows).map((r) => (
-                        <OrderRow
-                          key={r.id}
-                          row={r}
-                          selected={choice?.includes(r.id)}
-                          toggle={() =>
-                            pick((current) => (current?.includes(r.id) ? current.filter((x) => x !== r.id) : [...(current ?? []), r.id]))
-                          }
-                        />
+                        <OrderRow key={r.id} row={r} selected={choice?.includes(r.id)} toggle={toggleOrder} />
                       ))}
                     </tbody>
                   </table>

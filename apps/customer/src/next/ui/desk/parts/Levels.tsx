@@ -1,5 +1,5 @@
-import { useId, useState, type CSSProperties, type PointerEvent } from 'react';
-import type { Dec, Market } from '../../../plug';
+import { useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import type { Dec, Market, Position } from '../../../plug';
 import { ifClosed } from '../../../base/at-price';
 import { cmp, isDec, toPixel } from '../../../base/dec';
 import { makes, Pair, price, tone, useFeed, usePlug, useShell, val } from '../core';
@@ -20,58 +20,84 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
     pos = t.pos;
   const [expanded, expand] = useState(false),
     readOnly = t.p.mode === 'watching';
-  const rows: { key: string; name: string; value: Dec; profit?: Dec | null; result?: string; scenario?: boolean }[] = [];
-  const seenKeys = new Map<string, number>();
-  function point(name: string, value?: Dec | null, profit?: Dec | null, scenario = false) {
-    if (!value || rows.some((r) => cmp(r.value, value) === 0)) return;
-    const result = pos && profit === undefined ? atPrice(t, m.id, value) : null;
-    const n = seenKeys.get(name) ?? 0;
-    seenKeys.set(name, n + 1);
-    rows.push({
-      key: n ? `${name}#${n}` : name,
-      name,
-      value,
-      profit: profit ?? result?.profit,
-      result: result?.ends ?? undefined,
-      scenario,
-    });
-  }
-  if (pos) {
-    const stop = coverage(pos),
-      target = coverage(pos, 'target');
-    if (target.full) point('Target', target.trigger);
-    if (stop.full) point('Stop', stop.trigger);
-    point('Entry', pos.entry);
-    point('Break-even', pos.breakEven);
-    point('24h high', t.quote?.high24h);
-    point('24h low', t.quote?.low24h);
-    point('Liquidation', pos.liquidation);
-  } else if (t.draft?.do === 'open') {
-    if (t.draft.stop !== 'none') point('Stop', t.draft.stop, t.preview?.ifStop);
-    if (t.draft.target !== 'none') point('Target', t.draft.target, t.preview?.ifTarget);
-  }
-  if (t.kind === 'limit' && t.draft) point('Limit', t.ref);
-  point('Mark', t.quote?.mark);
-  for (const o of val(orders) ?? [])
-    if (o.market === m.id && o.kind === 'limit' && !o.waitsFor) point(o.side === 'buy' ? 'Buy limit' : 'Sell limit', o.price);
-  if (!pos) {
-    point('Last', t.quote?.last);
-    point('Index', t.quote?.index);
-    point('24h high', t.quote?.high24h);
-    point('Ask', t.quote?.ask);
-    point('Bid', t.quote?.bid);
-    point('24h low', t.quote?.low24h);
-    const mark = t.quote?.mark;
-    if (mark && t.draft?.do === 'open' && t.preview?.price) {
-      // These are alternative exit prices, not a prediction beyond the chosen stop.
-      for (const factor of ['1.05', '1.025', '1.01', '0.99', '0.975', '0.95']) {
-        const value = shifted(m, mark, factor);
-        if (rows.some((r) => cmp(r.value, value) === 0)) continue;
-        if (past(t, value, t.draft.stop) || past(t, value, t.draft.target)) continue;
-        const profit = returnsAt(m, t, value)[1];
-        if (profit != null) point((+factor > 1 ? '+' : '−') + Math.abs(Math.round((+factor - 1) * 1000) / 10) + '%', value, profit, true);
+  const marketOrders = useMemo(
+    () => (val(orders) ?? []).filter((o) => o.market === m.id && o.kind === 'limit' && !o.waitsFor),
+    [orders, m.id],
+  );
+  const marketOrdersKey = marketOrders.map((o) => `${o.side}:${o.price}`).join('|');
+  const draftKey =
+    t.draft?.do === 'open'
+      ? `${t.draft.side}|${t.kind}|${t.ref ?? ''}|${t.draft.stop}|${t.draft.target}|${t.preview?.price ?? ''}|${t.preview?.size ?? ''}|${t.preview?.effect ?? ''}|${t.preview?.ifStop ?? ''}|${t.preview?.ifTarget ?? ''}|${t.preview?.problems.some((x) => x.weight === 'stops') ? 1 : 0}`
+      : `${t.kind}|${t.ref ?? ''}`;
+  const quoteKey = `${t.quote?.mark ?? ''}|${t.quote?.last ?? ''}|${t.quote?.index ?? ''}|${t.quote?.high24h ?? ''}|${t.quote?.low24h ?? ''}|${t.quote?.ask ?? ''}|${t.quote?.bid ?? ''}`;
+  const rowsKey = `${marketOrdersKey}#${draftKey}#${quoteKey}`;
+  type LevelRow = { key: string; name: string; value: Dec; profit?: Dec | null; result?: string; scenario?: boolean };
+  const rowsCache = useRef<{ key: string; m: Market; pos: Position | undefined; p: Plan['p']; rows: LevelRow[] } | null>(null);
+  let rows: LevelRow[];
+  if (
+    rowsCache.current &&
+    rowsCache.current.key === rowsKey &&
+    rowsCache.current.m === m &&
+    rowsCache.current.pos === pos &&
+    rowsCache.current.p === t.p
+  ) {
+    rows = rowsCache.current.rows;
+  } else {
+    const out: LevelRow[] = [];
+    const seenKeys = new Map<string, number>();
+    function point(name: string, value?: Dec | null, profit?: Dec | null, scenario = false) {
+      if (!value || out.some((r) => cmp(r.value, value) === 0)) return;
+      const result = pos && profit === undefined ? atPrice(t, m.id, value) : null;
+      const n = seenKeys.get(name) ?? 0;
+      seenKeys.set(name, n + 1);
+      out.push({
+        key: n ? `${name}#${n}` : name,
+        name,
+        value,
+        profit: profit ?? result?.profit,
+        result: result?.ends ?? undefined,
+        scenario,
+      });
+    }
+    if (pos) {
+      const stop = coverage(pos),
+        target = coverage(pos, 'target');
+      if (target.full) point('Target', target.trigger);
+      if (stop.full) point('Stop', stop.trigger);
+      point('Entry', pos.entry);
+      point('Break-even', pos.breakEven);
+      point('24h high', t.quote?.high24h);
+      point('24h low', t.quote?.low24h);
+      point('Liquidation', pos.liquidation);
+    } else if (t.draft?.do === 'open') {
+      if (t.draft.stop !== 'none') point('Stop', t.draft.stop, t.preview?.ifStop);
+      if (t.draft.target !== 'none') point('Target', t.draft.target, t.preview?.ifTarget);
+    }
+    if (t.kind === 'limit' && t.draft) point('Limit', t.ref);
+    point('Mark', t.quote?.mark);
+    for (const o of marketOrders) point(o.side === 'buy' ? 'Buy limit' : 'Sell limit', o.price);
+    if (!pos) {
+      point('Last', t.quote?.last);
+      point('Index', t.quote?.index);
+      point('24h high', t.quote?.high24h);
+      point('Ask', t.quote?.ask);
+      point('Bid', t.quote?.bid);
+      point('24h low', t.quote?.low24h);
+      const mark = t.quote?.mark;
+      if (mark && t.draft?.do === 'open' && t.preview?.price) {
+        // These are alternative exit prices, not a prediction beyond the chosen stop.
+        for (const factor of ['1.05', '1.025', '1.01', '0.99', '0.975', '0.95']) {
+          const value = shifted(m, mark, factor);
+          if (out.some((r) => cmp(r.value, value) === 0)) continue;
+          if (past(t, value, t.draft.stop) || past(t, value, t.draft.target)) continue;
+          const profit = returnsAt(m, t, value)[1];
+          if (profit != null) point((+factor > 1 ? '+' : '−') + Math.abs(Math.round((+factor - 1) * 1000) / 10) + '%', value, profit, true);
+        }
       }
     }
+    out.sort((a, b) => cmp(b.value, a.value));
+    rows = out;
+    rowsCache.current = { key: rowsKey, m, pos, p: t.p, rows };
   }
   // Compact tickets keep as many useful rows as they can show in full.
   const first = rows.filter((r) => r.profit != null);
@@ -101,30 +127,28 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
           {pos ? (+(pos.taken ?? 0) ? 'Whole trade, closed there' : 'If closed there') : readOnly ? 'Market' : 'Try exit · net'}
         </small>
       </Pair>
-      {rows
-        .sort((a, b) => cmp(b.value, a.value))
-        .map((r) => (
-          <button
-            type="button"
-            key={r.key}
-            data-price={r.value}
-            data-rank={first.indexOf(r) + 1}
-            title={
-              r.name === 'Break-even'
-                ? 'Open profit here covers fees, funding and prior fills'
-                : r.result
-                  ? 'Estimated result at ' + r.result
-                  : undefined
-            }
-            className={r.scenario ? 'rangeCase' : ''}
-            disabled={readOnly}
-            onClick={() => at(r.value, m.id)}
-          >
-            <span>{r.name === 'Break-even' ? 'Costs covered' : r.name}</span>
-            <span>{price(r.value, m)}</span>
-            <span className={tone(r.profit)}>{r.profit != null ? makes(r.profit) : pos ? 'Unknown' : ''}</span>
-          </button>
-        ))}
+      {rows.map((r) => (
+        <button
+          type="button"
+          key={r.key}
+          data-price={r.value}
+          data-rank={first.indexOf(r) + 1}
+          title={
+            r.name === 'Break-even'
+              ? 'Open profit here covers fees, funding and prior fills'
+              : r.result
+                ? 'Estimated result at ' + r.result
+                : undefined
+          }
+          className={r.scenario ? 'rangeCase' : ''}
+          disabled={readOnly}
+          onClick={() => at(r.value, m.id)}
+        >
+          <span>{r.name === 'Break-even' ? 'Costs covered' : r.name}</span>
+          <span>{price(r.value, m)}</span>
+          <span className={tone(r.profit)}>{r.profit != null ? makes(r.profit) : pos ? 'Unknown' : ''}</span>
+        </button>
+      ))}
       {pos ? (
         <small>Includes exits along the way</small>
       ) : rows.some((r) => r.scenario) ? (
@@ -171,38 +195,72 @@ export function Profile({ m, t }: { m: Market; t: Plan }) {
     select(Math.round(((e.clientX - rect.left) * 100) / rect.width) - 50);
   };
   const mark = t.quote?.mark;
-  if (!mark || m.kind === 'spot') return null;
-  const low = shifted(m, mark, '0.95'),
-    high = shifted(m, mark, '1.05');
-  if (cmp(low, high) >= 0) return null;
-  const left = returnsAt(m, t, low),
-    right = returnsAt(m, t, high);
-  const draft = left[1] != null && right[1] != null,
-    current = left[0] != null && right[0] != null;
-  if (!draft && !current) return null;
-  const range = Math.max(0.001, ...[...left, ...right].map((x) => Math.abs(+(x ?? '0'))));
-  const y = (x: Dec | null | undefined) => 50 - (+(x ?? '0') * 44) / range;
-  const index = draft ? 1 : 0;
-  const x = (value: Dec) => ((toPixel(value) - toPixel(low)) * 260) / (toPixel(high) - toPixel(low));
-  const checkpoints =
-    t.pos && current
-      ? [coverage(t.pos).trigger, coverage(t.pos, 'target').trigger, t.pos.liquidation]
-          .filter((v): v is Dec => !!v && cmp(v, low) > 0 && cmp(v, high) < 0)
-          .sort(cmp)
-          .flatMap((value) => {
-            const result = atPrice(t, m.id, value);
-            return result?.ends ? ['L' + x(value) + ' ' + y(result.profit)] : [];
-          })
-      : [];
-  const existing = 'M0 ' + y(left[0]) + checkpoints.join('') + 'L260 ' + y(right[0]);
-  const own =
-    draft && t.draft?.do === 'open'
-      ? [t.draft.stop, t.draft.target]
-          .filter((v): v is Dec => !!v && isDec(v) && cmp(v, low) > 0 && cmp(v, high) < 0)
-          .sort(cmp)
-          .map((v) => 'L' + x(v) + ' ' + y(returnsAt(m, t, v)[1]))
-      : [];
-  const line = draft ? 'M0 ' + y(left[1]) + own.join('') + 'L260 ' + y(right[1]) : existing;
+  const draftKey =
+    t.draft?.do === 'open'
+      ? `${t.draft.side}|${t.draft.stop}|${t.draft.target}|${t.preview?.price ?? ''}|${t.preview?.size ?? ''}|${t.preview?.effect ?? ''}|${t.preview?.ifStop ?? ''}|${t.preview?.ifTarget ?? ''}|${t.preview?.problems.some((x) => x.weight === 'stops') ? 1 : 0}`
+      : '';
+  type CurveData = {
+    left: ReturnType<typeof returnsAt>;
+    right: ReturnType<typeof returnsAt>;
+    draft: boolean;
+    current: boolean;
+    existing: string;
+    line: string;
+    x: (value: Dec) => number;
+    y: (val: Dec | null | undefined) => number;
+    index: 0 | 1;
+  } | null;
+  const curveCache = useRef<{ key: string; m: Market; pos: Position | undefined; p: Plan['p']; curve: CurveData } | null>(null);
+  const curveKey = `${mark ?? ''}#${draftKey}`;
+  // Recompute the ±5% curve only when mark/position/draft change — scrubbing `step` only evaluates the cursor point.
+  let curve: CurveData;
+  if (
+    curveCache.current &&
+    curveCache.current.key === curveKey &&
+    curveCache.current.m === m &&
+    curveCache.current.pos === t.pos &&
+    curveCache.current.p === t.p
+  ) {
+    curve = curveCache.current.curve;
+  } else {
+    curve = (() => {
+      if (!mark || m.kind === 'spot') return null;
+      const low = shifted(m, mark, '0.95'),
+        high = shifted(m, mark, '1.05');
+      if (cmp(low, high) >= 0) return null;
+      const left = returnsAt(m, t, low),
+        right = returnsAt(m, t, high);
+      const draft = left[1] != null && right[1] != null,
+        current = left[0] != null && right[0] != null;
+      if (!draft && !current) return null;
+      const range = Math.max(0.001, ...[...left, ...right].map((x) => Math.abs(+(x ?? '0'))));
+      const y = (v: Dec | null | undefined) => 50 - (+(v ?? '0') * 44) / range;
+      const x = (value: Dec) => ((toPixel(value) - toPixel(low)) * 260) / (toPixel(high) - toPixel(low));
+      const checkpoints =
+        t.pos && current
+          ? [coverage(t.pos).trigger, coverage(t.pos, 'target').trigger, t.pos.liquidation]
+              .filter((v): v is Dec => !!v && cmp(v, low) > 0 && cmp(v, high) < 0)
+              .sort(cmp)
+              .flatMap((value) => {
+                const result = atPrice(t, m.id, value);
+                return result?.ends ? ['L' + x(value) + ' ' + y(result.profit)] : [];
+              })
+          : [];
+      const existing = 'M0 ' + y(left[0]) + checkpoints.join('') + 'L260 ' + y(right[0]);
+      const own =
+        draft && t.draft?.do === 'open'
+          ? [t.draft.stop, t.draft.target]
+              .filter((v): v is Dec => !!v && isDec(v) && cmp(v, low) > 0 && cmp(v, high) < 0)
+              .sort(cmp)
+              .map((v) => 'L' + x(v) + ' ' + y(returnsAt(m, t, v)[1]))
+          : [];
+      const line = draft ? 'M0 ' + y(left[1]) + own.join('') + 'L260 ' + y(right[1]) : existing;
+      return { left, right, draft, current, existing, line, x, y, index: (draft ? 1 : 0) as 0 | 1 };
+    })();
+    curveCache.current = { key: curveKey, m, pos: t.pos, p: t.p, curve };
+  }
+  if (!mark || !curve) return null;
+  const { left, right, draft, current, existing, line, x, y, index } = curve;
   const level = shifted(m, mark, ((1000 + step) / 1000).toFixed(3));
   const chosen = step === -50 ? left : step === 50 ? right : returnsAt(m, t, level);
   const location = Math.max(3, Math.min(257, x(level)));
