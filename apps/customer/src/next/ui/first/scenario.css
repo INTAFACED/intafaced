@@ -1,148 +1,102 @@
-/* The account question covers the whole page, including the wide screen's trade column. */
-.glass:has(.price-question, .ft-scale b, .line[data-is='if']) :is(.who > span:first-child, .door-say),
-.ph:has(.price-question, .ft-scale b, .scrub[data-is='if']) :is(.pin, .feed) {
-  display: none;
+/* Keep the original panes and the chart's exact drawing area while prices move. */
+.glass:has(.home[data-projecting], .ft-scale b, .line[data-is="if"]) :is(.who > span:first-child, .door-say),
+.ph:has(.home[data-projecting], .ft-scale b, .scrub[data-is="if"]) :is(.pin, .feed) {
+  display:none;
 }
-.glass main.price-question {
-  right: 14px;
-  overflow: auto;
-  max-width: 1040px;
-  margin-inline: auto;
+.price-notice {
+  display:flex;
+  align-items:center;
+  gap:16px;
+  line-height:15px;
+  font-size:12px;
+  color:var(--w1);
+  font-weight:550;
 }
-.glass:has(.found.answer) main.price-question {
-  top: 176px;
+.price-notice button {
+  position:relative;
+  color:var(--w2);
+  font-weight:500;
+  text-decoration:underline;
+  text-decoration-color:var(--w4);
+  text-underline-offset:3px;
+  cursor:pointer;
 }
-.ph .price-question {
-  padding-bottom: calc(var(--foot) + 140px);
-  font-size: 12px;
+.price-notice button::after {
+  content:'';
+  position:absolute;
+  inset:-10px -6px;
 }
-.price-question {
-  color: var(--w2);
-  overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
+.glass .palette .price-keep{
+  color:var(--w1);
+  padding:4px 9px;
+  font-size:12px;
+  border:1px solid var(--w4);
+  border-radius:3px;
 }
-.price-question > header {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 8px 0;
-  background: rgb(var(--g1));
+.glass .price-notice button:hover,.glass .palette .price-keep:hover {
+  color:var(--w1);
+  border-color:var(--w1);
 }
-.price-question h2 {
-  font-size: 15px;
-  color: var(--w1);
-  font-weight: 560;
-  margin: 0;
+.ph .home[data-projecting] .top{
+  position:sticky;
+  top:0;
+  z-index:6;
+  background:rgb(var(--g1));
 }
-.price-question > header button {
-  flex: none;
-  background: rgba(var(--t3), 0.1);
-  color: var(--w1);
-  border-radius: 10px;
-  padding: 10px 14px;
-  min-height: 42px;
-  box-shadow: var(--rim);
-  cursor: pointer;
+.ph .top .price-notice{
+  width:100%;
+  justify-content:space-between;
+  gap:6px;
+  font-size:13px;
+  line-height:18px;
 }
-.price-question > header button:hover {
-  background: rgba(var(--t3), 0.18);
+.ph .total .price-total h2 {
+  color:var(--w3);
+  font-size:12px;
+  line-height:18px;
+  font-weight:540;
+  padding-inline:20px;
 }
-.price-question .price-summary,
-.price-question table {
-  background: rgba(var(--g3), 0.65);
-  border: 1px solid var(--hair);
-  border-radius: 14px;
-  box-shadow: var(--rim);
+.ph .home[data-projecting] .price-total .t-more {
+  display:flex;
+  gap:0 10px;
+  font-size:11.5px;
+  white-space:normal;
+  flex-wrap:wrap;
+  overflow:visible;
+  height:auto;
+  line-height:17px;
 }
-.price-question .price-summary {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  align-items: center;
-  padding: 18px;
-  gap: 14px;
+.ph .home[data-projecting] .price-total .t-more > span {
+  white-space:nowrap;
+  margin:0;
 }
-.price-summary > div {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
+.price-total p b {font-weight:540}
+.ph .price-each {color:var(--w2);font-weight:520}
+.home[data-projecting] :is(.line[data-is],.scrub,.ft-forecast .ft-bend) {
+  pointer-events:none;
 }
-.price-summary strong {
-  font-size: 32px;
-  line-height: 1.16;
-  letter-spacing: -0.04em;
-  font-weight: 530;
-  color: var(--w1);
+.home[data-projecting] :is(.vial,.tube,.have canvas){opacity:.28}
+/* Keep context and geometry without offering live prices, actions or time-specific news. */
+.home[data-projecting] :is(.watch,.tiles,.movers,.offer,.while,.coming,.needs:not(.trade-risks),.presses,.beside,.first,.unread-list),
+.glass:has(.home[data-projecting]) .stage.dock {
+  opacity:.34;
+  filter:blur(3px);
+  pointer-events:none;
+  interactivity:inert;
 }
-.price-summary > div + div {
-  grid-template-columns: 1fr auto;
-  align-items: baseline;
+.home[data-projecting] .trade-risks :is(.risk-condition,.risk-pick),
+.home[data-projecting] .trades .trade,
+.home[data-projecting] .coins .have{
+  pointer-events:none;
+  cursor:default;
 }
-.price-summary b {
-  text-align: right;
-  font-size: 15px;
-  font-weight: 560;
-}
-.price-question table {
-  width: 100%;
-  border-spacing: 0;
-  table-layout: fixed;
-  text-align: right;
-}
-.price-question caption {
-  color: var(--w1);
-  font-size: 14px;
-  font-weight: 550;
-  text-align: left;
-  padding: 22px 4px 9px;
-}
-.price-question :is(th, td) {
-  text-align: right;
-  padding: 9px 16px;
-  font-weight: 510;
-  border-bottom: 1px solid var(--hair);
-}
-.price-question tbody tr:last-child > * {
-  border-bottom: none;
-}
-.price-question tr > :first-child {
-  text-align: left;
-  color: var(--w1);
-}
-.price-question :is(thead th, small) {
-  color: var(--w3);
-  font-size: 11px;
-  font-weight: 470;
-}
-.price-question th small {
-  margin-left: 8px;
-}
-@media (max-width: 680px) {
-  .price-question .price-summary {
-    grid-template-columns: 1fr;
-    padding: 14px;
+@media(prefers-reduced-motion:no-preference){
+  .home[data-projecting] .track.moved :is(.run,.bead),.home[data-projecting] .ft-forecast .ft-bend i{
+    transition:left .45s var(--ease),width .45s var(--ease);
   }
-  .price-summary > div + div {
-    padding-top: 10px;
-    border-top: 1px solid var(--hair);
-  }
-  .price-summary b {
-    font-size: 13px;
-  }
-  .price-question :is(th, td) {
-    padding: 9px 5px;
-  }
-  .price-question tr > :first-child {
-    padding-left: 10px;
-  }
-  .price-question tr > :last-child {
-    padding-right: 10px;
-  }
-  .price-question th small {
-    display: block;
-    margin-left: 0;
+  .home[data-projecting] .ft-forecast .ft-bend b {transition:top .45s var(--ease)}
+  .home[data-projecting] :is(.s-dot,.s-rule,.line-dot,.line-rule) {
+    transition:transform .45s var(--ease);
   }
 }

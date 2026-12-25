@@ -6,6 +6,7 @@ import { At } from '../columns/times.tsx';
 import { cash, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { baseOf } from '../columns/trail.ts';
 import { useOnLayout } from '../columns/kept.ts';
+import { useScenario } from '../first/scenario.tsx';
 import { useReading } from '../first/book.tsx';
 
 /** So much of a row may be hidden and it still stands there. */
@@ -27,6 +28,7 @@ export function outOf(
 export function Below({ rows }: { rows: readonly MarketId[] }): JSX.Element {
   const plug = usePlug(),
     reading = useReading(),
+    scenario = useScenario(),
     self = useRef<HTMLDivElement>(null),
     [out, set] = useState(''),
     all = useKnown(plug.positions);
@@ -70,7 +72,7 @@ export function Below({ rows }: { rows: readonly MarketId[] }): JSX.Element {
             {hidden.length} more {where}
           </b>
           <span>{hidden.map((p) => baseOf(plug, p.market)).join(', ')}</span>
-          {reading?.project ? null : (
+          {reading?.project || scenario ? null : (
             <At of={() => ['']}>
               <em className={tone(made)}>{cash(made, true)}</em>
             </At>

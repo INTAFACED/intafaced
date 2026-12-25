@@ -24,6 +24,7 @@ import { fits, useGain, useSpans } from './reach.ts';
 import { tint, useLook } from './tone.ts';
 import { useWould } from './would.ts';
 import { useKept, useOn, useOnLayout } from '../columns/kept.ts';
+import { useScenario, PriceTotal } from '../first/scenario.tsx';
 import { useOutside } from '../columns/outside.ts';
 
 export const SPANS: readonly (readonly [Span, string])[] = [
@@ -37,14 +38,15 @@ export const SPANS: readonly (readonly [Span, string])[] = [
 const END = 60;
 
 export function Hero({ children }: { children?: React.ReactNode }): JSX.Element {
+  const s = useScenario();
   const times = useContext(HouseIs).times!,
     span = useSyncExternalStore(times.line.watch, () => times.line.span),
     spans = useSpans(SPANS);
   return (
     <>
       <header className="hero-head">
-        <Total span={span} />
-        {children}
+        {s ? <PriceTotal /> : <Total span={span} />}
+        {s ? null : children}
         {/* It keeps the room of all five, so that what stands beside it never moves under a finger when the past is read. */}
         <div className="reach-room">
           <Lens of={spans} on={span} set={(s) => times.line.reach(s)} label="How far back" />
@@ -138,6 +140,7 @@ function Gain({ span }: { span: Span }): JSX.Element {
 const words = (all: readonly string[]): string => (all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : (all[0] ?? ''));
 
 function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
+  const scenario = useScenario();
   const plug = usePlug(),
     [box, { w, h }] = useSize<HTMLDivElement>(),
     ink = useRef<HTMLCanvasElement>(null),
@@ -316,7 +319,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
       : m.is === 'then' && stand
         ? s.y(Number(stand))
         : m.is === 'if'
-          ? s.yr((times.ahead?.change ?? 0) + leans(m.move))
+          ? s.yr(scenario ? toPixel(scenario.result?.answer.change ?? '0') : (times.ahead?.change ?? 0) + leans(m.move))
           : total === null
             ? 0
             : s.y(total),
@@ -340,7 +343,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
       ref={box}
       data-is={m.is}
       data-row="line"
-      tabIndex={0}
+      tabIndex={scenario ? -1 : 0}
       role="slider"
       aria-label="The time, or a move of every price"
       aria-valuetext={times.word() || 'Now'}
@@ -384,7 +387,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
           </span>
           <i className={`line-rule${hot || m.is !== 'now' ? ' on' : ''}`} style={{ transform: `translateX(${x}px)`, height: bottom }} />
           <i className="line-dot" style={{ transform: `translate(${x}px,${dotY}px)` }} />
-          {m.is === 'now' ? null : (
+          {m.is === 'now' || scenario ? null : (
             <Told
               span={span}
               since={past[0]?.t ?? 0}

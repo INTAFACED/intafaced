@@ -572,8 +572,19 @@ export class PracticeStore {
     let fillSeq = whole(this.row('SELECT COALESCE(MAX(seq), 0) AS seq FROM fills WHERE account = ?', no), 'seq');
     for (const f of change.fills)
       this.run('INSERT INTO fills (account, seq, at, body) VALUES (?, ?, ?, ?)', no, ++fillSeq, f.filledAt.getTime(), freeze(f));
-    for (const f of change.fundings)
+    for (const f of change.fundings) {
       this.run('INSERT INTO fundings (account, ref, at, body) VALUES (?, ?, ?, ?)', no, f.paymentId, f.periodAt.getTime(), freeze(f));
+      // it is of that hour, and was paid a little later: what was kept in between didn't have it yet
+      for (const r of this.rows(
+        'SELECT at, value, pnl FROM points WHERE account = ? AND at >= ? AND at < ?',
+        no,
+        f.periodAt.getTime(),
+        at,
+      )) {
+        const p = pointOf(r);
+        this.point(no, p.at.getTime(), { value: add(p.value, f.amount), pnl: add(p.pnl, f.amount) });
+      }
+    }
     for (const l of change.liquidations)
       this.run(
         'INSERT INTO liquidations (account, id, at, body) VALUES (?, ?, ?, ?) ON CONFLICT (account, id) DO UPDATE SET body = excluded.body',
@@ -748,6 +759,11 @@ export class PracticeStore {
 
   point(no: number, at: number, p: { readonly value: Amount; readonly pnl: Amount }): void {
     this.run('INSERT OR REPLACE INTO points (account, at, value, pnl) VALUES (?, ?, ?, ?)', no, at, p.value.toString(), p.pnl.toString());
+  }
+
+  /** The same moment of many accounts, all of them or none. */
+  pointsAt(at: number, all: ReadonlyMap<number, { readonly value: Amount; readonly pnl: Amount }>): void {
+    if (all.size > 0) this.atomic(() => all.forEach((p, no) => this.point(no, at, p)));
   }
 
   builderEarned(builder: string): Amount {

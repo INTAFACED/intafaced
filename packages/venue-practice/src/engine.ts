@@ -26,6 +26,7 @@ import {
   isForCoin,
   isWaiting,
   madeOf,
+  midnightOf,
   newAccount,
   riskOf,
   settingOf,
@@ -229,6 +230,8 @@ export class PracticeEngine {
   private settling: Promise<void> | null = null;
   private fundingAskedAt = 0;
   private pointsAt = 0;
+  /** The midnight (UTC) with which this day began. */
+  private day: number;
   protected readonly store: PracticeStore;
   protected readonly clock: () => Date;
 
@@ -236,6 +239,7 @@ export class PracticeEngine {
     this.store = options.store;
     this.clock = options.clock;
     this.startedAt = this.clock().getTime();
+    this.day = midnightOf(this.startedAt);
     this.noStart = new Set((options.noStart ?? []).map((a) => a.toLowerCase()));
     this.list(options.markets);
     for (const state of this.store.load()) this.keep(state);
@@ -346,6 +350,7 @@ export class PracticeEngine {
 
   /** The only way an account changes: worked out on a copy, written whole, and only then true. */
   protected change<T>(no: number, work: (tx: AccountChange) => T): T {
+    this.turnDay();
     const tx = new AccountChange(this.loaded(no), this.clock());
     this.countFunding(tx);
     const out = work(tx);
@@ -458,6 +463,7 @@ export class PracticeEngine {
   onPrices(p: RealPrices): void {
     const m = this.traded.get(symbolOf(p.coin));
     if (!m) return;
+    this.turnDay();
     const at = this.clock();
     m.prices = {
       mark: parseAmount(p.mark),
@@ -1491,6 +1497,7 @@ export class PracticeEngine {
   /** Once a second: what happens by time and not by a price. */
   tick(): void {
     const now = this.clock().getTime();
+    this.turnDay();
     for (const m of this.traded.values())
       if ((!m.away || m.fresh.prices) && m.prices && now - m.prices.at.getTime() > PRICES_SILENT_MS)
         this.goAway(m, 'no new price for a minute');
@@ -1514,10 +1521,36 @@ export class PracticeEngine {
     }
   }
 
-  private keepPoint(no: number): void {
+  private worthNow(no: number): { readonly value: Amount; readonly pnl: Amount } | null {
     const s = this.accounts.get(no);
     const now = s ? riskOf(s, this.markOf, this.marketOf) : null;
-    if (s && now) this.store.point(no, this.clock().getTime(), { value: now.equity, pnl: madeOf(s, now.equity) });
+    return s && now ? { value: now.equity, pnl: madeOf(s, now.equity) } : null;
+  }
+
+  private keepPoint(no: number): void {
+    const now = this.worthNow(no);
+    if (now) this.store.point(no, this.clock().getTime(), now);
+  }
+
+  /**
+   * What each account was worth at midnight (UTC) itself, by the last prices of the day that ends. Asked before anything of the new day counts: a
+   * month begins there, and nobody can work it out later for somebody with open trades. A midnight at which nothing ran has no such point.
+   */
+  private turnDay(): void {
+    const day = midnightOf(this.clock().getTime());
+    if (day <= this.day) return;
+    this.day = day;
+    const month = new Date(day).getUTCDate() === 1;
+    const kept = new Map<number, { readonly value: Amount; readonly pnl: Amount }>();
+    try {
+      for (const s of this.accounts.values()) {
+        const then = month || s.positions.size > 0 ? this.worthNow(s.no) : null;
+        if (then) kept.set(s.no, then);
+      }
+      this.store.pointsAt(day, kept);
+    } catch (error) {
+      this.warn(`midnight was not kept: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   private fireScheduledCancel(tx: AccountChange): void {

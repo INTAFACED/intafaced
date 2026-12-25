@@ -1119,3 +1119,15 @@
     font-size: 10px;
   }
 }
+
+/* A short account has room for every row, plus the wallet note below them.
+ * Give the list its content height before sharing the rest with the market. */
+.glass .home.ft-reading .own .coins.few .list {
+  flex: 0 0 auto;
+}
+.glass .home.ft-reading .own .coins.few .have {
+  flex-basis:37px;
+}
+@media (min-height:1300px){
+  .glass .home.ft-reading .own .coins.few .have{ flex-basis:46px; }
+}

@@ -129,8 +129,11 @@ export async function readSoFar(
   position: VenuePosition,
 ): Promise<SoFar | null> {
   for (const back of BACK_MS) {
-    const since = new Date(Date.now() - back).toISOString();
-    const [fills, payments] = await Promise.all([venue.fills(owner, since), venue.fundingPayments(owner, since)]);
+    const sinceMs = Date.now() - back;
+    const since = new Date(sinceMs).toISOString();
+    // Round funding reads down to 00:00 UTC so older daily-aggregated opening-day rows are fetched.
+    const fundingSince = new Date(Math.floor(sinceMs / DAY_MS) * DAY_MS).toISOString();
+    const [fills, payments] = await Promise.all([venue.fills(owner, since), venue.fundingPayments(owner, fundingSince)]);
     if (!fills.ok || !payments.ok) return null;
     const found = soFar(position, fills.data.value, payments.data.value);
     if (found) return found;
@@ -151,8 +154,10 @@ export async function readResults(
   const results = new Map<string, string>();
   let back = 0;
   for (let look = 0; look < LOOKS; look += 1) {
-    const since = new Date(Date.now() - BACK_MS[back]!).toISOString();
-    const [fills, payments] = await Promise.all([venue.fills(owner, since), venue.fundingPayments(owner, since)]);
+    const sinceMs = Date.now() - BACK_MS[back]!;
+    const since = new Date(sinceMs).toISOString();
+    const fundingSince = new Date(Math.floor(sinceMs / DAY_MS) * DAY_MS).toISOString();
+    const [fills, payments] = await Promise.all([venue.fills(owner, since), venue.fundingPayments(owner, fundingSince)]);
     let older = false;
     if (fills.ok && payments.ok) {
       const trades = tradesOf(fills.data.value, payments.data.value);

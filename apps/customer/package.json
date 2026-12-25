@@ -23,6 +23,7 @@
     "@intafaced/ui": "workspace:*",
     "@intafaced/venue-contracts": "workspace:*",
     "@intafaced/venue-hyperliquid": "workspace:*",
+    "@noble/hashes": "2.5.1",
     "@noble/post-quantum": "0.8.0",
     "jsqr": "1.4.0",
     "react": "^19.3.1",

@@ -1,7 +1,7 @@
 /** The lists behind a person's money, each from the service that keeps it: the exchange, the networks their wallet uses, and Spending. */
 import { BANK_OWN_MOVES_LIST } from '@intafaced/contracts/bank-own-moves-procedures';
 import type { ExplorerAddressTxsPage } from '@intafaced/contracts/indexer-procedures';
-import { formatUnits } from 'viem';
+import { exactUnits } from '../../../features/protocol/wallet/transfer';
 import { APP_CHAIN_ID, createExplorerApi, nativeCurrency, networkLabel } from '../../../features/protocol/plain';
 import type { VenueFill, VenueFundingPayment } from '../../../features/trade/venue-api';
 import type { Time } from '../../plug';
@@ -61,10 +61,7 @@ const PAGES = 10;
 type Row = ExplorerAddressTxsPage['rows'][number];
 
 const low = (value: string | null | undefined) => (value ?? '').toLowerCase();
-const unitsOf = (amount: string, decimals: number) =>
-  formatUnits(BigInt(amount), decimals)
-    .replace(/(\.\d*?)0+$/, '$1')
-    .replace(/\.$/, '');
+const unitsOf = (amount: string, decimals: number) => exactUnits(BigInt(amount), decimals);
 /** What it cost the wallet. Nothing where somebody else sent it, or where the list doesn't know. */
 export const costOf = (row: Row, network: string, native: { symbol: string; decimals: number } | null): Cost[] =>
   !native || !row.fee || row.fee === '0'

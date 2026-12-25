@@ -1643,6 +1643,9 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       const coin = str(delta.coin, 'funding coin');
       const m = await this.marketOfCoin(coin);
       const szi = amt(delta.szi, 'funding szi');
+      // External: Hyperliquid aggregates funding older than ~11-12 days into one 00:00 UTC row with `delta.nSamples` (`1..24`).
+      const samples =
+        typeof delta.nSamples === 'number' && Number.isInteger(delta.nSamples) && delta.nSamples > 1 ? delta.nSamples : undefined;
       list.push({
         paymentId,
         symbol: perpSymbolOf(m, coin),
@@ -1653,6 +1656,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         amount: amt(delta.usdc, 'funding usdc'),
         asset: PERP_COLLATERAL_ASSET,
         periodAt: new Date(time),
+        ...(samples === undefined ? {} : { samples }),
       });
     }
     list.sort((x, y) => x.periodAt.getTime() - y.periodAt.getTime() || (x.symbol < y.symbol ? -1 : x.symbol > y.symbol ? 1 : 0));

@@ -2793,6 +2793,23 @@ export class UserVenueDoor {
     }
   }
 
+  private assertTradeCryptoAdmits(state: IdentityOrderGates['tradeCrypto']): void {
+    if (state === 'inactive') {
+      throw new UserVenueDoorError(
+        'trading is switched off on your account, so no new order is placed; your funds stay in your own wallet and venue account',
+        'trade.capability_inactive',
+        403,
+      );
+    }
+    if (state !== 'active') {
+      throw new UserVenueDoorError(
+        'trading is not active on your account yet, so no new order is placed; nothing was signed or sent',
+        'trade.capability_required',
+        403,
+      );
+    }
+  }
+
   private async assertIdentityAdmits(userId: string, intent: VenueIntent): Promise<IdentityOrderGates | null> {
     const read = this.deps.tradingRestriction;
     const kycGates = this.deps.kycGates;
@@ -2800,30 +2817,18 @@ export class UserVenueDoor {
     const isAgentGrant = intent.kind === 'approve_agent';
     if (!isOrder && !isAgentGrant) return null;
     if (!read && (!isOrder || !kycGates)) return null;
-    const [gates, caps] = await Promise.all([
-      read
-        ? read.read(userId).catch((err: unknown) => {
-            if (!(err instanceof TradingRestrictionUnavailable)) throw err;
-            throw new UserVenueDoorError(
-              isAgentGrant
-                ? 'your account freeze status could not be read just now, so no agent permission is given; nothing was signed or sent'
-                : 'your account restriction could not be read just now, so no new order is placed; nothing was signed or sent',
-              'trade.account_restriction_unavailable',
-              503,
-            );
-          })
-        : Promise.resolve(null),
-      isOrder && kycGates
-        ? kycGates.read(userId).catch((err: unknown) => {
-            if (!(err instanceof KycGatesUnavailable)) throw err;
-            throw new UserVenueDoorError(
-              'your trading capability could not be checked just now, so no new order is placed; nothing was signed or sent',
-              'trade.kyc_gates_unavailable',
-              503,
-            );
-          })
-        : Promise.resolve(null),
-    ]);
+    const gates = read
+      ? await read.read(userId).catch((err: unknown) => {
+          if (!(err instanceof TradingRestrictionUnavailable)) throw err;
+          throw new UserVenueDoorError(
+            isAgentGrant
+              ? 'your account freeze status could not be read just now, so no agent permission is given; nothing was signed or sent'
+              : 'your account restriction could not be read just now, so no new order is placed; nothing was signed or sent',
+            'trade.account_restriction_unavailable',
+            503,
+          );
+        })
+      : null;
     if (gates) {
       if (isOrder && gates.restricted) {
         throw new UserVenueDoorError(
@@ -2849,21 +2854,20 @@ export class UserVenueDoor {
         );
       }
     }
-    if (isOrder && caps) {
-      const tradeCap = caps.capabilities.find((c) => c.capability === 'trade_crypto');
-      if (tradeCap?.state === 'inactive') {
-        throw new UserVenueDoorError(
-          'trading is switched off on your account, so no new order is placed; your funds stay in your own wallet and venue account',
-          'trade.capability_inactive',
-          403,
-        );
-      }
-      if (tradeCap?.state !== 'active') {
-        throw new UserVenueDoorError(
-          'trading is not active on your account yet, so no new order is placed; nothing was signed or sent',
-          'trade.capability_required',
-          403,
-        );
+    if (isOrder) {
+      if (gates?.tradeCrypto !== undefined) {
+        this.assertTradeCryptoAdmits(gates.tradeCrypto);
+      } else if (kycGates) {
+        const caps = await kycGates.read(userId).catch((err: unknown) => {
+          if (!(err instanceof KycGatesUnavailable)) throw err;
+          throw new UserVenueDoorError(
+            'your trading capability could not be checked just now, so no new order is placed; nothing was signed or sent',
+            'trade.kyc_gates_unavailable',
+            503,
+          );
+        });
+        const tradeCap = caps.capabilities.find((c) => c.capability === 'trade_crypto');
+        this.assertTradeCryptoAdmits(tradeCap?.state);
       }
     }
     return gates;

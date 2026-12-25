@@ -239,7 +239,7 @@ export function Dock({
     if (!el || was < 8) return;
     el.scrollTo({ top: 0, behavior: 'smooth' });
     return () => {
-      if (!el.querySelector('.price-question')) el.scrollTo({ top: was, behavior: 'smooth' });
+      if (!el.querySelector('.home[data-projecting]')) el.scrollTo({ top: was, behavior: 'smooth' });
     };
   }, [answers, room]);
   const leave = (): void => {

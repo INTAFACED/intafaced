@@ -563,3 +563,186 @@ describe('trade journal: the "keeping my rules" line (J-portfolio-19)', () => {
     });
   });
 });
+
+// Catches: daily-aggregated Hyperliquid funding (stamped at 00:00 UTC with samples >= 2) dropped on opening day or misattributed on mixed same-day trades.
+describe('trade journal: daily-aggregated funding attribution', () => {
+  const owner = '0x1111111111111111111111111111111111111111';
+  const venueId = 'hl-test';
+  const account = { venueId, owner, subAccount: null };
+  const utc = (iso: string) => new Date(iso);
+  const dailyPay = (symbol: string, side: 'long' | 'short', amount: string, dayIso: string, samples?: number): UserVenueFundingPayment => ({
+    ...payment(symbol, side, amount, utc(dayIso)),
+    ...(samples === undefined ? {} : { samples }),
+  });
+  const runJournal = async (opts: {
+    fills: UserVenueFill[];
+    funding: UserVenueFundingPayment[];
+    positions?: UserVenuePosition[];
+    since: string;
+    now: string;
+  }) => {
+    const asOf = utc(opts.now);
+    const fundingRead: { since: Date | null } = { since: null };
+    const v = partial<JournalVenue>({
+      venue: partial<UserVenueDescriptor>({ id: venueId, displayName: 'TEST venue', proofLevel: 'simulator' }),
+      markets: async () => ({ venueId, asOf, value: [partial<UserVenueMarket>({ symbol: 'BTC-PERP', kind: 'perpetual' })] }),
+      fills: async () => ({ venueId, asOf, value: opts.fills }),
+      positions: async () => ({ venueId, asOf, value: opts.positions ?? [] }),
+      orderHistory: async () => ({ venueId, asOf, value: [] }),
+      fundingPayments: async (_a, since) => {
+        fundingRead.since = since;
+        return { venueId, asOf, value: opts.funding.filter((p) => p.periodAt.getTime() >= since.getTime()) };
+      },
+      candles: async () => ({ venueId, asOf, value: [] }),
+    });
+    const journal = tradeJournalSchema.parse(
+      await readTradeJournal(
+        {
+          venue: async () => v,
+          account: async () => account,
+          ownWallets: async () => [account],
+          store: new InMemoryTradeJournalStore(),
+          now: () => asOf,
+        },
+        { owner, since: opts.since, limit: 50 },
+        'user-1',
+      ),
+    );
+    return { journal, fundingSinceSeen: fundingRead.since };
+  };
+
+  it('attributes unambiguous opening-day (16:29 UTC, samples: 7), middle-day (24), and closing-day (16:10 UTC, samples: 17) daily rows', async () => {
+    const fills = [
+      fill({ fillId: 'd1', symbol: 'BTC-PERP', side: 'buy', price: a('100'), amount: a('1'), filledAt: utc('2026-11-10T16:29:00.000Z') }),
+      fill({
+        fillId: 'd2',
+        symbol: 'BTC-PERP',
+        side: 'sell',
+        price: a('120'),
+        amount: a('1'),
+        realisedPnl: a('20'),
+        filledAt: utc('2026-11-12T16:10:00.000Z'),
+      }),
+    ];
+    const funding = [
+      dailyPay('BTC-PERP', 'long', '-1.4', '2026-11-10T00:00:00.000Z', 7),
+      dailyPay('BTC-PERP', 'long', '-4.8', '2026-11-11T00:00:00.000Z', 24),
+      dailyPay('BTC-PERP', 'long', '-3.4', '2026-11-12T00:00:00.000Z', 17),
+    ];
+    const { journal, fundingSinceSeen } = await runJournal({
+      fills,
+      funding,
+      since: '2026-11-10T16:00:00.000Z',
+      now: '2026-11-25T10:00:00.000Z',
+    });
+    expect(fundingSinceSeen?.toISOString()).toBe('2026-11-10T00:00:00.000Z');
+    expect(journal.trades).toHaveLength(1);
+    expect(journal.trades[0]).toMatchObject({ funding: '-9.6', fundingPayments: 3, netPnl: '10.4' });
+  });
+
+  it('does not misattribute a same-day daily row shared by two trades, or a mixed closing-day row with a later open trade', async () => {
+    // Two trades on the SAME UTC day (same market/side, combined samples: 20 = 10 + 10)
+    const twoSameDay = [
+      fill({
+        fillId: 't1-open',
+        symbol: 'BTC-PERP',
+        side: 'buy',
+        price: a('100'),
+        amount: a('1'),
+        filledAt: utc('2026-11-10T00:30:00.000Z'),
+      }),
+      fill({
+        fillId: 't1-close',
+        symbol: 'BTC-PERP',
+        side: 'sell',
+        price: a('105'),
+        amount: a('1'),
+        realisedPnl: a('5'),
+        filledAt: utc('2026-11-10T10:30:00.000Z'),
+      }),
+      fill({
+        fillId: 't2-open',
+        symbol: 'BTC-PERP',
+        side: 'buy',
+        price: a('105'),
+        amount: a('1'),
+        filledAt: utc('2026-11-10T12:30:00.000Z'),
+      }),
+      fill({
+        fillId: 't2-close',
+        symbol: 'BTC-PERP',
+        side: 'sell',
+        price: a('110'),
+        amount: a('1'),
+        realisedPnl: a('5'),
+        filledAt: utc('2026-11-10T22:30:00.000Z'),
+      }),
+    ];
+    const sameDay = await runJournal({
+      fills: twoSameDay,
+      funding: [dailyPay('BTC-PERP', 'long', '-4', '2026-11-10T00:00:00.000Z', 20)],
+      since: '2026-11-10T00:00:00.000Z',
+      now: '2026-11-25T10:00:00.000Z',
+    });
+    expect(sameDay.journal.trades.map((t) => [t.tradeId, t.funding, t.fundingPayments])).toEqual([
+      ['t2-open', '0', 0],
+      ['t1-open', '0', 0],
+    ]);
+
+    // Closing day (Day 2, closed 16:10 UTC = 17 marks) mixed with a second STILL-OPEN trade at 17:30 UTC (6 marks, total 23)
+    const mixedClose = await runJournal({
+      fills: [
+        fill({ fillId: 'm1', symbol: 'BTC-PERP', side: 'buy', price: a('100'), amount: a('1'), filledAt: utc('2026-11-10T16:29:00.000Z') }),
+        fill({
+          fillId: 'm2',
+          symbol: 'BTC-PERP',
+          side: 'sell',
+          price: a('110'),
+          amount: a('1'),
+          realisedPnl: a('10'),
+          filledAt: utc('2026-11-11T16:10:00.000Z'),
+        }),
+        fill({ fillId: 'm3', symbol: 'BTC-PERP', side: 'buy', price: a('111'), amount: a('1'), filledAt: utc('2026-11-11T17:30:00.000Z') }),
+      ],
+      positions: [partial<UserVenuePosition>({ symbol: 'BTC-PERP', side: 'long', size: a('1') })],
+      funding: [
+        dailyPay('BTC-PERP', 'long', '-1.4', '2026-11-10T00:00:00.000Z', 7),
+        dailyPay('BTC-PERP', 'long', '-4.6', '2026-11-11T00:00:00.000Z', 23),
+      ],
+      since: '2026-11-10T00:00:00.000Z',
+      now: '2026-11-25T10:00:00.000Z',
+    });
+    // Day 1 (-1.4) attributed; Day 2 mixed row (-4.6) NOT misattributed!
+    expect(mixedClose.journal.trades).toHaveLength(1);
+    expect(mixedClose.journal.trades[0]).toMatchObject({ funding: '-1.4', fundingPayments: 1, netPnl: '8.6' });
+  });
+
+  it('keeps hourly rows (no samples or samples: 1) on the exact existing periodAt > openedAt && periodAt <= closedAt rule', async () => {
+    const fills = [
+      fill({ fillId: 'h1', symbol: 'BTC-PERP', side: 'buy', price: a('100'), amount: a('1'), filledAt: utc('2026-11-10T16:29:00.000Z') }),
+      fill({
+        fillId: 'h2',
+        symbol: 'BTC-PERP',
+        side: 'sell',
+        price: a('110'),
+        amount: a('1'),
+        realisedPnl: a('10'),
+        filledAt: utc('2026-11-10T19:10:00.000Z'),
+      }),
+    ];
+    const funding = [
+      dailyPay('BTC-PERP', 'long', '-9', '2026-11-10T00:00:00.000Z'),
+      dailyPay('BTC-PERP', 'long', '-8', '2026-11-10T00:00:00.000Z', 1),
+      dailyPay('BTC-PERP', 'long', '-0.5', '2026-11-10T17:00:00.000Z'),
+      dailyPay('BTC-PERP', 'long', '-0.3', '2026-11-10T18:00:00.000Z', 1),
+      dailyPay('BTC-PERP', 'long', '-7', '2026-11-10T20:00:00.000Z'),
+    ];
+    const { journal } = await runJournal({
+      fills,
+      funding,
+      since: '2026-11-10T00:00:00.000Z',
+      now: '2026-11-25T10:00:00.000Z',
+    });
+    expect(journal.trades[0]).toMatchObject({ funding: '-0.8', fundingPayments: 2, netPnl: '9.2' });
+  });
+});
