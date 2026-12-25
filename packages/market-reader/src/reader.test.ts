@@ -270,7 +270,7 @@ it('an open chart is read once, and one read puts every timeframe right after a 
   expect(asked).toEqual(['1m']);
 });
 
-// Catches: fastAssetCtxs inventing an oracle price before assetCtxs arrives, dropping live list prices when a packed frame is unreadable, or failing to move mark prices between 20s assetCtxs ticks (project-state#5640); types and schemas do not exercise delta merging or raw-DEFLATE fallback.
+// Catches: fastAssetCtxs inventing an oracle price before assetCtxs arrives, dropping live list prices when a packed frame is unreadable, or failing to move mark prices between 20s assetCtxs ticks; types and schemas do not exercise delta merging or raw-DEFLATE fallback.
 it('fastAssetCtxs updates mark prices between assetCtxs ticks without inventing oracle prices, and falls back on bad frames', async () => {
   const { last, heard, warned } = await following(['BTC', 'ETH']);
   const pack = (payload: unknown) => deflateRawSync(JSON.stringify(payload)).toString('base64');

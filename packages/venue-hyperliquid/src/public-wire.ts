@@ -22,5 +22,6 @@ export const fastAssetCtxsMessage = (data: Json): { [key: string]: Json } => {
   const text = inflateRawSync(Buffer.from(str(data, 'fastAssetCtxs'), 'base64'), {
     maxOutputLength: LONGEST_FAST_CTXS,
   }).toString('utf8');
-  return obj(JSON.parse(text) as Json, 'fastAssetCtxs');
+  const parsed: Json = JSON.parse(text);
+  return obj(parsed, 'fastAssetCtxs');
 };

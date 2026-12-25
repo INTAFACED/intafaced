@@ -85,7 +85,7 @@ describe('svc-ws idle pollers', () => {
     }
   });
 
-  // Catches: cold-market book WS waiting 0-250ms for the poll interval before opening the venue book stream, or an unlisted market id reaching VenueBookPush (project-state#5640); types and existing idle-timer tests miss both.
+  // Catches: cold-market book WS waiting 0-250ms for the poll interval before opening the venue book stream, or an unlisted market id reaching VenueBookPush; types and existing idle-timer tests miss both.
   it('DepthPoller pushes watched markets to VenueBookPush immediately on attach and never forwards unlisted markets', async () => {
     vi.useFakeTimers();
     try {
