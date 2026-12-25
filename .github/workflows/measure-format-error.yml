@@ -1,0 +1,56 @@
+name: Verify formatting rejects broken syntax after a warm pass
+on:
+  push:
+    branches: [measure/format-error-5643]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+      - name: Plant a syntax error with and without the warm write cache
+        shell: bash
+        run: |
+          git checkout --detach HEAD^
+          git rev-parse HEAD
+          pnpm install --frozen-lockfile --ignore-scripts
+          python3 - <<'PY'
+          from pathlib import Path
+          from subprocess import run
+          write = Path('node_modules/.cache/prettier-write')
+          commit = Path('node_modules/.cache/prettier-commit')
+          p = Path('format-proof.ts')
+          for cached in [False, True]:
+              flags = ['--cache','--cache-location='+str(write)] if cached else []
+              cmd = ['node_modules/.bin/prettier','--write',*flags,'--log-level','warn',str(p)]
+              p.write_text("const a = 'x';\n")
+              run(cmd, check=True)
+              if cached: assert write.stat().st_size > 0
+              p.write_text("const a = ;\n")
+              r = run(cmd,capture_output=True,text=True)
+              print('MALFORMED',cached,'exit',r.returncode,r.stderr[:150])
+              assert r.returncode==2 and "SyntaxError" in r.stderr
+              assert p.read_text()=="const a = ;\n"
+              p.write_text('const b=  12;\n')
+              run(cmd,check=True)
+              assert p.read_text()=='const b = 12;\n'
+              print('CORRECTED',cached)
+          assert not commit.exists()
+          p.write_text('const b=  12;\n')
+          r=run(['node_modules/.bin/prettier','--check','--cache','--cache-location',str(commit),str(p)])
+          assert r.returncode==1
+          print('INDEPENDENT_CHECK rejected unformatted content')
+          p.unlink()
+          PY
+          git diff --exit-code
