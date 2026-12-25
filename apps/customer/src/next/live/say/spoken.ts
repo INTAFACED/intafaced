@@ -8,6 +8,7 @@
  * is dropped — so unseen human rambling generalizes without a brittle dictionary whitelist.
  */
 import type { Market } from '../../plug';
+import { laterIn } from '../../base/command/lines';
 import { compileSpokenNumbers } from './numbers-spoken';
 
 export interface DictationFix {
@@ -183,13 +184,14 @@ const PROTECTED_DANGER_WORDS = new Set([
   'minus',
   'negative',
   'negativ',
-  // Vague quantities / placeholders
+  // Vague quantities / placeholders / proportions / fraction denominators / time units
   'few',
   'couple',
   'several',
   'bunch',
   'chunk',
   'piece',
+  'pieces',
   'handful',
   'dozen',
   'usual',
@@ -198,6 +200,100 @@ const PROTECTED_DANGER_WORDS = new Set([
   'marginally',
   'partially',
   'partly',
+  'partial',
+  'part',
+  'parts',
+  'portion',
+  'portions',
+  'majority',
+  'minority',
+  'bulk',
+  'fraction',
+  'fractions',
+  'slice',
+  'slices',
+  'share',
+  'shares',
+  'percentage',
+  'small',
+  'tiny',
+  'little',
+  'big',
+  'large',
+  'huge',
+  'halfway',
+  'remainder',
+  'bit',
+  'bits',
+  'halves',
+  'thirds',
+  'fourth',
+  'fourths',
+  'fifth',
+  'fifths',
+  'sixth',
+  'sixths',
+  'seventh',
+  'sevenths',
+  'eighth',
+  'eighths',
+  'ninth',
+  'ninths',
+  'tenth',
+  'tenths',
+  'eleventh',
+  'elevenths',
+  'twelfth',
+  'twelfths',
+  'drittel',
+  'viertel',
+  'fünftel',
+  'fuenftel',
+  'sechstel',
+  'siebtel',
+  'achtel',
+  'neuntel',
+  'zehntel',
+  'teil',
+  'teile',
+  'anteil',
+  'mehrheit',
+  'bruchteil',
+  'klein',
+  'kleinen',
+  'großen',
+  'grossen',
+  'meisten',
+  'second',
+  'seconds',
+  'secs',
+  'minute',
+  'minutes',
+  'min',
+  'mins',
+  'hour',
+  'hours',
+  'hr',
+  'hrs',
+  'day',
+  'days',
+  'week',
+  'weeks',
+  'month',
+  'months',
+  'sekunde',
+  'sekunden',
+  'minuten',
+  'stunde',
+  'stunden',
+  'tag',
+  'tage',
+  'tagen',
+  'woche',
+  'wochen',
+  'monat',
+  'monate',
+  'monaten',
   'etwa',
   'rund',
   'knapp',
@@ -787,6 +883,7 @@ function stripSafeIdiomsAndPreamble(text: string, marketNames: ReadonlySet<strin
       ' ',
     )
     .replace(/\b(?:and\s+)?it\s+(?:just\s+)?sits?\s+there\s+being\s+(?:red|green)\b/gi, ' ')
+    .replace(/\bkeep\s+(?:staring|watching|looking|waiting|checking|going|getting|doing|mixing)\b/gi, ' ')
     .replace(/\b(?:got\s+cold|rang|called|checked|tried)\s+(?:twice|once)\b/gi, ' ')
     .replace(/\b(?:i'?ve\s+)?got\s+(?:about\s+|like\s+)?\d+\s+(?:seconds?|secs?|minutes?|mins?)\b/gi, ' ')
     .replace(/\bslept\s+\d+\s+hours?\b/gi, ' ')
@@ -1878,6 +1975,11 @@ function scanSafetyVetoes(postCorrectionText: string, rawBeforeRewrite: string, 
     };
   }
   if (
+    laterIn(postCorrectionText).length > 0 ||
+    laterIn(rawBeforeRewrite).length > 0 ||
+    /\b(?:in|über|ueber|für|fuer|alle|jeden?)\s+(?:\d+(?:\.\d+)?\s*)?(?:sekunden?|minuten?|stunden?|tagen?|wochen?|monaten?)\b/i.test(
+      rawBeforeRewrite,
+    ) ||
     /\b(?:tomorrow|tonight|next\s+week|next\s+month|morgen|übermorgen|heute\s+abend|später|spaeter|twap|vwap|dca|every\s+(?:day|week|hour|month)|jeden\s+tag|jede\s+woche|daily|weekly|monthly|trailing|trail|oco|scale\s+in|ladder|grid|iceberg)\b/i.test(
       low,
     )
@@ -1886,6 +1988,20 @@ function scanSafetyVetoes(postCorrectionText: string, rawBeforeRewrite: string, 
       kind: 'veto',
       field: 'account',
       words: 'Orders here go in at once. Scheduled, recurring, or trailing orders can’t be prepared here.',
+      next: [],
+    };
+  }
+
+  // 5b. Uncompiled spoken fractions ("two thirds", "two sevenths", "three fifths") — NEVER drop the denominator and turn "2 sevenths" into "2 BTC"!
+  if (
+    /\b\d+(?:\.\d+)?\s+(?:thirds?|fourths?|fifths?|sixths?|sevenths?|eighths?|ninths?|tenths?|elevenths?|twelfths?|drittel|fünftel|fuenftel|sechstel|siebtel|achtel|neuntel|zehntel)\b/i.test(
+      rawBeforeRewrite,
+    )
+  ) {
+    return {
+      kind: 'veto',
+      field: 'size',
+      words: 'Say an exact percentage or coin amount (for example “50%” or “25%”).',
       next: [],
     };
   }
@@ -1916,7 +2032,7 @@ function scanSafetyVetoes(postCorrectionText: string, rawBeforeRewrite: string, 
     return { kind: 'veto', field: 'size', words: 'Say an exact amount — nothing is guessed.', next: [] };
   }
   const vagueMatch =
-    /\b(some|a\s+bit|little\s+bit|most(?:\s+of)?|smaller|bigger|larger|etwas|ein\s+bisschen|bisschen|kleiner|größer|groesser|großteil|meiste)\b/i.exec(
+    /\b(some|a\s+bit|little\s+bit|most(?:\s+of)?|part(?:\s+of)?|portion(?:\s+of)?|majority(?:\s+of)?|minority(?:\s+of)?|bulk(?:\s+of)?|fraction(?:\s+of)?|slice(?:\s+of)?|small\s+(?:part|bit|portion|piece|chunk|slice|amount)|tiny\s+(?:part|bit|portion|piece|amount)|smaller|bigger|larger|etwas|ein\s+bisschen|bisschen|kleiner|größer|groesser|großteil|meiste|teil(?:\s+von)?|anteil|mehrheit|bruchteil)\b/i.exec(
       low,
     );
   const isHistoryRelSize =
@@ -2087,16 +2203,19 @@ function compileCanonical(
       continue;
     }
 
-    // 7. ALWAYS PROTECT unknown tokens that look like tickers, pairs, single letters, or sit in an ASSET SLOT!
+    // 7. ALWAYS PROTECT unknown tokens that look like tickers, pairs, single letters, sit in an ASSET SLOT,
+    //    OR immediately follow a bare unitless number (unknown units, fraction denominators, currencies, time units like "2 sevenths", "2 hours", "5 lots")!
     const prevOut = out.at(-1)?.toLowerCase() ?? '';
+    const prevRaw = rawTokens[i - 1] ?? '';
     const isAfterExcept = prevOut === 'except' || (out.includes('except') && !hasResolvedMarketOrAll);
+    const isAfterBareNumber = /^\d+(?:\.\d+)?$/.test(prevRaw);
     const isSingleLetter = low.length === 1;
     const isAllCapsTicker =
       !wholeUpper && /^[A-Z]{2,6}$/.test(raw) && !/^(?:US|UK|EU|OK|TV|AI|PC|PM|AM|HR|PNL|USD|USDC|USDT|SL|TP|BE|RR)$/.test(raw);
     const isTickerShape = /[:/]/.test(raw) || /-(?:perp|usdc|usdt)$/i.test(raw);
     const isUnresolvedAssetSlot = !hasResolvedMarketOrAll && /^(?:long|short|buy|sell|close|flip|reverse|cancel|add)$/.test(prevOut);
 
-    if (isAfterExcept || isSingleLetter || isAllCapsTicker || isTickerShape || isUnresolvedAssetSlot) {
+    if (isAfterExcept || isAfterBareNumber || isSingleLetter || isAllCapsTicker || isTickerShape || isUnresolvedAssetSlot) {
       out.push(raw);
       continue;
     }

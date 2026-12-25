@@ -236,6 +236,12 @@ describe('spoken trades', () => {
         'long nvidia 500 bucks stop 3%',
         'short oil 500 bucks stop 3%',
         'same as yesterday but half, no wait, smaller than that, you pick',
+        'close part of my btc',
+        'close a portion of my btc',
+        'close the majority of my btc',
+        'close two thirds of my sol',
+        'close two sevenths of my btc',
+        'close my sol in two hours',
       ]) {
         const r = run(line, { profile: 'empty' });
         expect(r.draft, line).toBeNull();
