@@ -14,6 +14,8 @@ export interface Leg {
   readonly where: Where;
   readonly asset: string;
   readonly amount: Scaled;
+  /** The network took it for the transaction, from the wallet that sent it. It is a cost, and never a part of what was moved. */
+  readonly gas?: true;
 }
 export interface Moved {
   /** The same id as in `plug.events`. */
@@ -21,9 +23,10 @@ export interface Moved {
   readonly at: Time;
   /**
    * `own`: between the person's own places. `apart`: to or from a sub-account or a vault, which is theirs and counted in no total.
-   * `perp`: a futures trade or funding, whose result the exchange counts itself.
+   * `perp`: a futures trade or funding, whose result the exchange counts itself. `gas`: a transaction of the wallet that moved nothing listed here,
+   * such as one that failed, and still cost something.
    */
-  readonly kind: 'in' | 'out' | 'own' | 'apart' | 'swap' | 'spot' | 'perp' | 'funding';
+  readonly kind: 'in' | 'out' | 'own' | 'apart' | 'swap' | 'spot' | 'perp' | 'funding' | 'gas';
   readonly what: Event['what'];
   readonly state: Event['state'];
   readonly words: string;
@@ -127,6 +130,15 @@ export interface Passed {
   readonly failed: boolean;
   readonly link: string | null;
 }
+/** What a transaction that the wallet sent cost it on the network, all of it, in the network's own coin. */
+export interface Cost {
+  readonly hash: string;
+  readonly at: Time;
+  readonly network: string;
+  readonly asset: string;
+  readonly amount: Dec;
+  readonly failed: boolean;
+}
 /** Out of Spending into the wallet, as the bank wrote it down. `in`: it was to go on from there to trading, as a deposit of its own. */
 export interface Own {
   readonly id: string;
@@ -150,6 +162,7 @@ export interface Lists {
   readonly departed: readonly Departed[];
   readonly apart: readonly Apart[];
   readonly passed: readonly Passed[];
+  readonly costs?: readonly Cost[];
   readonly own: readonly Own[];
   /** Where a deposit into trading is sent, and where a payment into Spending is. */
   readonly door: string | null;
@@ -554,6 +567,39 @@ export function movedOf(all: Lists): Moved[] {
         ...proof(one),
       });
     }
+  }
+  // ---- what the network took. It belongs to what the transaction moved, once, however many lines that is
+  const sent = new Map<string, number[]>();
+  if (all.costs?.length)
+    out.forEach(({ on, fee, proof: its }, i) => {
+      if (on !== undefined && fee === null && its) sent.set(its.value, [...(sent.get(its.value) ?? []), i]);
+    });
+  for (const one of all.costs ?? []) {
+    const fee: Leg = { where: 'wallet', asset: one.asset, amount: of(one.amount), gas: true };
+    const took = { ...fee, amount: -fee.amount };
+    const lines = sent.get(one.hash) ?? [];
+    const i = lines.find((k) => out[k]!.legs.some((leg) => leg.where === 'wallet' && leg.amount < ZERO)) ?? lines[0];
+    if (i !== undefined) {
+      out[i] = { ...out[i]!, legs: [...out[i]!.legs, took], fee };
+      continue;
+    }
+    out.push({
+      ...plain,
+      id: `fee:${one.hash}`,
+      at: one.at,
+      kind: 'gas',
+      what: 'fee',
+      state: 'done',
+      words: 'Network fee',
+      more: one.failed ? 'For a transaction that didn’t go through' : 'For a transaction of your wallet',
+      asset: one.asset,
+      amount: str(took.amount),
+      where: 'wallet',
+      legs: [took],
+      fee,
+      on: one.network,
+      proof: { words: `On ${one.network}`, value: one.hash, link: null },
+    });
   }
   return out.sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1));
 }

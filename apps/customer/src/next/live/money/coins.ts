@@ -28,9 +28,11 @@ interface Step {
 function readSteps(moved: readonly Moved[]): Map<string, Step[]> {
   const all = new Map<string, Step[]>();
   for (const move of moved) {
-    for (const key of new Set(move.legs.map(keyOf))) {
-      const own = move.legs.find((leg) => keyOf(leg) === key)!;
-      const here = move.legs.filter((leg) => leg.where === own.where);
+    // what the network took is a cost of the move, counted with the fees. The coin it was paid in did nothing
+    const legs = move.legs.filter((leg) => !leg.gas);
+    for (const key of new Set(legs.map(keyOf))) {
+      const own = legs.find((leg) => keyOf(leg) === key)!;
+      const here = legs.filter((leg) => leg.where === own.where);
       const many = here.reduce((sum, leg) => (leg.asset === own.asset ? add(sum, leg.amount) : sum), ZERO);
       if (many === ZERO) continue;
       const dollars = here.reduce((sum, leg) => (isDollar(leg.asset) ? add(sum, leg.amount) : sum), ZERO);

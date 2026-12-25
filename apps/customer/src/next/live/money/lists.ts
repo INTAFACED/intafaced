@@ -9,7 +9,7 @@ import type { Time } from '../../plug';
 import * as account from '../account';
 import { answered, api, owner, read, userId, venueSays } from '../services';
 import { all, derive, has, kept, LOADING, perKey, type Answer, type Get, type Store } from '../store';
-import { movedOf, namedIn, type Apart, type Arrived, type Departed, type Moved, type Passed } from './moved';
+import { movedOf, namedIn, type Apart, type Arrived, type Cost, type Departed, type Moved, type Passed } from './moved';
 import { names } from './named';
 import type { Names } from './names';
 import { credits, intoSpending, mine, spending, takenName } from './reads';
@@ -91,11 +91,31 @@ export interface Passage {
   /** The coins that are looked for there. Null: all of them. */
   readonly coins: readonly string[] | null;
   readonly rows: readonly Passed[];
+  /** What each transaction of the wallet's own cost, as far as the network's list says it. */
+  readonly costs: readonly Cost[];
 }
 const PAGES = 10;
 type Row = ExplorerAddressTxsPage['rows'][number];
 
 const low = (value: string | null | undefined) => (value ?? '').toLowerCase();
+const unitsOf = (amount: string, decimals: number) =>
+  formatUnits(BigInt(amount), decimals)
+    .replace(/(\.\d*?)0+$/, '$1')
+    .replace(/\.$/, '');
+/** What it cost the wallet. Nothing where somebody else sent it, or where the list doesn't know. */
+export const costOf = (row: Row, network: string, native: { symbol: string; decimals: number } | null): Cost[] =>
+  !native || !row.fee || row.fee === '0'
+    ? []
+    : [
+        {
+          hash: low(row.hash),
+          at: row.timestamp * 1000,
+          network,
+          asset: native.symbol,
+          amount: unitsOf(row.fee, native.decimals),
+          failed: row.status !== 'success',
+        },
+      ];
 /** One transaction as the coins it moved. `sure`: the contracts whose name is proven, under the exchange's name for them. */
 export function passedOf(
   row: Row,
@@ -105,10 +125,6 @@ export function passedOf(
 ): Passed[] {
   const base = { hash: low(row.hash), at: row.timestamp * 1000, network, failed: row.status !== 'success', link: null };
   const known = (token: string) => sure.has.has(low(token));
-  const units = (amount: string, decimals: number) =>
-    formatUnits(BigInt(amount), decimals)
-      .replace(/(\.\d*?)0+$/, '$1')
-      .replace(/\.$/, '');
   return [
     ...row.transfers.flatMap((one, k): Passed[] =>
       one.direction === 'self' || one.token.decimals === null
@@ -120,7 +136,7 @@ export function passedOf(
               asset: known(one.token.address)
                 ? sure.name
                 : (one.token.symbol ?? `${one.token.address.slice(0, 6)}…${one.token.address.slice(-4)}`),
-              amount: units(one.amount, one.token.decimals),
+              amount: unitsOf(one.amount, one.token.decimals),
               way: one.direction,
               with: low(one.direction === 'in' ? one.from : one.to),
               sure: known(one.token.address),
@@ -135,7 +151,7 @@ export function passedOf(
               ...base,
               id: `wallet:${base.hash}:native:${k}`,
               asset: native.symbol,
-              amount: units(one.amount, native.decimals),
+              amount: unitsOf(one.amount, native.decimals),
               way: one.direction,
               with: low(one.direction === 'in' ? one.from : one.to),
               sure: true,
@@ -175,6 +191,7 @@ const passageOn = perKey((key) => {
             from: last === null || last.asOfHeight === null ? null : reach,
             coins: last?.coverage?.tokens ?? null,
             rows: rows.flatMap((row) => passedOf(row, name, coin, sure)),
+            costs: rows.flatMap((row) => costOf(row, name, coin)),
           },
           asOf: last?.asOf ?? new Date().toISOString(),
         },
@@ -257,6 +274,7 @@ const newest = <T>(id: (one: T) => string) =>
 const newestFills = newest<VenueFill>((one) => one.fillId);
 const newestFunding = newest<VenueFundingPayment>((one) => one.paymentId);
 const inWallet = kept((all: readonly (readonly Passed[])[]) => all.flat());
+const paidThere = kept((all: readonly (readonly Cost[])[]) => all.flat());
 const everyMove = kept(movedOf);
 const named = kept(({ moved, called }: { moved: readonly Moved[]; called: Names }) => namedIn(moved, called));
 
@@ -310,6 +328,7 @@ export const listed: Store<Answer<Listed>> = derive((get) => {
     departed: sent ?? NONE,
     apart: beside ?? NONE,
     passed: inWallet(passed.map((one) => one.rows)),
+    costs: paidThere(passed.map((one) => one.costs)),
     own: own ?? NONE,
     door: has(says) ? (says.value?.deposit?.address ?? null) : null,
     till: into?.address ?? null,

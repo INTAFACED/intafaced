@@ -15,7 +15,7 @@ import {
   yearsOf,
   type Row,
 } from './activity';
-import { ago, DAY, fill, hash, month, moved, none, NOW, passed, past, price, soldOut } from './month.testkit';
+import { ago, cost, DAY, fill, hash, month, moved, none, NOW, passed, past, price, soldOut } from './month.testkit';
 import { movedOf, namedIn, type Left } from './moved';
 import { changeOf } from './past';
 
@@ -126,6 +126,19 @@ describe('the list of what happened', () => {
       ['USDC moved to your wallet', 'From trading', '-1', '1'],
       ['USDC moved to trading', 'From your wallet', '0', '0'],
     ]);
+  });
+
+  // Catches: a month whose fees say more than its lines do, and a line about a fee that opens a move that isn't there.
+  it('counts what the network took with the line it belongs to, or on one of its own', () => {
+    const costs = [cost(hash('d'), '0.0001', 2), cost(hash('9'), '0.0002', 1)];
+    const [before, now] = [ask({}), ask({}, rowsOf(movedOf({ ...month, costs }), price, [trade]))];
+    expect(now.lines.slice(0, 2).map((one) => [one.words, one.what, one.effect, one.fee, one.move])).toEqual([
+      ['Network fee', 'fee', '-0.6601', '0.6601', undefined],
+      ['USDC sent', 'withdrawal', '-30.33005', '0.33005', `wallet:${hash('d')}:USDC`],
+    ]);
+    expect([before.sums.fees, now.sums.fees]).toEqual(['-2.04', '-3.03015']);
+    expect([now.sums.in, now.sums.out]).toEqual([before.sums.in, before.sums.out]);
+    expect(now.sums.net).toBe(sum(now.lines.map((one) => one.effect!)));
   });
 
   it('finds what somebody types: a coin, an amount, a day, and all of them together', () => {

@@ -24,7 +24,7 @@ const totals = (rows: readonly { readonly asset: string; readonly amount: Scaled
 
 /**
  * Remembers for one person at a time, and only while the page is open. `lies`: what lies in the wallet, or is on its way into it. `listed`: every
- * amount that a list says went into it or out of it. `little`: what the network's own fee takes at most, in dollars, which no list tells.
+ * amount that a list says went into it or out of it. `little`: what the network's own fee takes at most, in dollars, which not every list tells.
  */
 export function createBehind(little: Scaled): (whose: string, lies: readonly Coin[], listed: readonly Omit<Coin, 'each'>[]) => boolean {
   let person: string | null = null;
