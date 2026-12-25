@@ -1,8 +1,6 @@
 import { TRADE_COIN_FACTS } from '@intafaced/contracts/trade-coin-facts-procedures';
-import { TRADE_HEADLINES } from '@intafaced/contracts/trade-headlines-procedures';
 import { TRADE_DAY_LINES } from '@intafaced/contracts/trade-day-lines-procedures';
 import { TRADE_MARKET_DAYS } from '@intafaced/contracts/trade-market-days-procedures';
-import { unsetHeadlines, type HeadlinesReader } from './market-facts/headlines.js';
 import { unsetCoinFacts, type CoinFactsReader } from './market-facts/coin-facts.js';
 import { asFactsTrpc } from './market-facts/outside-json.js';
 import type { RecurringBuys } from './recurring/recurring-buys.js';
@@ -46,7 +44,6 @@ import type { StrategyHaltDesk } from './quant/live-run/halts.js';
 import type { AgentDesk } from './venue/agent-desk.js';
 import { z } from 'zod';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
-import { venueReviewRouter, type VenueDoors } from './venue/venue-review-router.js';
 import { pastPricesProcedure, type PastPriceDoors } from './venue/past-prices.js';
 import { ownBookDoors } from './own-book-doors.js';
 import { tradeRefusal } from './record-refusal.js';
@@ -202,7 +199,6 @@ function toTrpcError(err: unknown): TRPCError {
 
 export interface DeskFacts {
   readonly coins: CoinFactsReader;
-  readonly headlines: HeadlinesReader;
   readonly dayLines: DayLinesReader;
 }
 
@@ -236,7 +232,7 @@ export function createTradeRouter(
   tradeLimits?: VenueTradeLimits | null,
   ownAgents?: OwnAgentsDoor | null,
   venueConverts?: VenueConverts | null,
-  venues?: (VenueDoors & ActionDoors & PastPriceDoors) | null,
+  venues?: (ActionDoors & PastPriceDoors) | null,
   sharedTrades?: SharedTrades | null,
   copyClosed?: ((copy: CopyClosed) => Promise<void>) | null,
   keptMonths?: KeptMonthsStore | null,
@@ -302,7 +298,6 @@ export function createTradeRouter(
     venueOrderLabels: venueOrderLabelsRouter(venueDoor),
     venueOwnActions: venueOwnActionsRouter(venueDoor),
     venueConvert: venueConvertRouter(venueDoor, venueConverts),
-    venueReview: venueReviewRouter(venues),
     venueAction: venueActionRouter(venues),
     entryExits: entryExitsRouter(entryExits),
     sharedTrades: sharedTradesRouter(sharedTrades),
@@ -320,11 +315,6 @@ export function createTradeRouter(
       coin: mountRecord(
         TRADE_COIN_FACTS,
         ({ input }) => asFactsTrpc(() => (facts?.coins ?? unsetCoinFacts).coin(input.asset)),
-        tradeRefusal,
-      ),
-      headlines: mountRecord(
-        TRADE_HEADLINES,
-        ({ input }) => asFactsTrpc(() => (facts?.headlines ?? unsetHeadlines).headlines(input)),
         tradeRefusal,
       ),
       dayLines: mountRecord(

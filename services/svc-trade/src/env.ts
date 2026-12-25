@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { edgeEnvSchema, internalServiceEnvSchema, loadEnv, s2sEnvSchema, serviceEnvSchema } from '@intafaced/config';
 import { parseOwnerIntegerEnv } from './owner-int-env.js';
 import { COIN_FACTS_SOURCES } from './market-facts/coin-facts.js';
-import { HEADLINES_SOURCES } from './market-facts/headlines.js';
 
 const schema = serviceEnvSchema
   .merge(edgeEnvSchema)
@@ -152,8 +151,6 @@ const schema = serviceEnvSchema
       /** Where the desk's asset panel reads a coin's market cap, supply and description (`facts.coin`, market-facts/coin-facts.ts). Blank refuses every read by name (`trade.coin_facts_source_unset`); `coingecko` reads CoinGecko's public API, which takes no key and no sign-up. */
       TRADE_COIN_FACTS_SOURCE: z.enum(COIN_FACTS_SOURCES).default(''),
 
-      /** Where the desk's asset panel reads its Recent headlines (`facts.headlines`, market-facts/headlines.ts). Blank refuses every read by name (`trade.headlines_source_unset`); `rss` reads two news sites' public RSS feeds, which take no key and no sign-up. */
-      TRADE_HEADLINES_SOURCE: z.enum(HEADLINES_SOURCES).default(''),
 
       /** Quant live-deploy eligibility pin (R-quant / PX-S15).
        * NO DEFAULT */
@@ -162,37 +159,12 @@ const schema = serviceEnvSchema
       /** Fee tier snapshot check interval in ms (fee-tier-jobs.ts). NO DEFAULT: blank → the job is not scheduled, no snapshot runs and every tier stays where the last one left it. The snapshot time itself is the owner's, in the fee schedule's `tierProgram`. */
       TRADE_FEE_TIER_JOBS_INTERVAL_MS: z.string().default('').transform(parseOwnerIntegerEnv),
 
-      /** Owner value (RC-cex-spot-05; J-cex-spot-15 #10): how often book snapshots are captured for downloadable historical datasets, in ms. NO DEFAULT: blank refuses `trade.history_book_interval_unset` and builds no book snapshot dataset. */
-      TRADE_HISTORY_BOOK_INTERVAL_MS: z.string().default('').transform(parseOwnerIntegerEnv),
-
-      TRADE_HISTORY_JOBS_INTERVAL_MS: z.string().default('').transform(parseOwnerIntegerEnv),
-
       /** The key VIP application proof files are encrypted with (spot/vip-applications.ts): 32 bytes as base64 or 64 hex characters. NO DEFAULT: blank or malformed → every application refuses `vip.proof_key_unset`; no key is improvised. */
       TRADE_VIP_PROOF_KEY: z.string().default(''),
 
       /** Spot maker/taker fee/rebate schedule (PTX-M21). JSON or empty.
        * NO DEFAULT */
       TRADE_FEE_SCHEDULE: z.string().default(''),
-
-      /** The API hosts the developer portal publishes (developer-portal-rest.ts). JSON or empty, for example {"rest":{"production":"api.example.test","sandbox":"…"},"fix":{"production":"fix.example.test:9878"}}.
-       * NO DEFAULT trade.developer_hosts_unset */
-      TRADE_DEVELOPER_HOSTS: z.string().default(''),
-
-      /** The stream endpoint hosts the WebSocket developer page publishes (developer-portal-rest.ts, J-developer-09 #1):
-       * NO DEFAULT trade.developer_stream_hosts_unset */
-      TRADE_DEVELOPER_STREAM_HOSTS: z.string().default(''),
-
-      /** The market data terms per product the developer portal publishes (developer-portal-rest.ts). JSON or empty:
-       * NO DEFAULT trade.developer_data_terms_unset */
-      TRADE_DEVELOPER_DATA_TERMS: z.string().default(''),
-
-      /** The rule for the regional hosts the developer portal states under its base-address table (developer-portal-rest.ts):
-       * NO DEFAULT trade.developer_regional_rule_unset */
-      TRADE_DEVELOPER_REGIONAL_RULE: z.string().default(''),
-
-      /** The bot policy the developer portal publishes (developer-portal-rest.ts; J-cex-spot-15 #3): plain text, what automated trading through the API the platform permits and on what terms.
-       * NO DEFAULT trade.developer_bot_policy_unset */
-      TRADE_DEVELOPER_BOT_POLICY: z.string().default(''),
     }),
   );
 

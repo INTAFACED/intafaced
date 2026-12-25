@@ -13,14 +13,6 @@ function testValue(name) {
   return entry.value;
 }
 
-function developerHosts() {
-  const hosts = JSON.parse(testValue('TRADE_DEVELOPER_HOSTS'));
-  if (process.env.LOCAL_STACK_TRADE_DEVELOPER_HOSTS === 'regional') {
-    for (const protocol of Object.keys(hosts)) hosts[protocol].regional = `regional.${hosts[protocol].production}`;
-  }
-  return JSON.stringify(hosts);
-}
-
 export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
   name: 'trade',
   env: () => ({
@@ -29,7 +21,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
     DATABASE_URL: dbUrl('svc_trade', secrets),
     LEDGER_URL: urlOf('ledger'),
     TRADE_COIN_FACTS_SOURCE: liveOutsideSource('coingecko'),
-    TRADE_HEADLINES_SOURCE: liveOutsideSource('rss'),
     IDENTITY_URL: urlOf('identity'),
     ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey' ||
     ['hl-testnet', 'practice'].includes(userVenueKind(process.env.LOCAL_STACK_USER_VENUE))
@@ -67,12 +58,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
     // snapshot only when the schedule in force has a tier programme with a snapshot time (spot/fee-tier-jobs.ts), so
     // with the boot schedule below it does nothing; J-cex-spot-10 #5-#6 publishes a TEST programme. Blank is off.
     TRADE_FEE_TIER_JOBS_INTERVAL_MS: '5000',
-    // LOCAL TEST, not an owner decision (RC-cex-spot-05; J-cex-spot-15 #10): book snapshot capture interval and
-    // historical dataset materializer tick. `LOCAL_STACK_TRADE_HISTORY_BOOK_INTERVAL=off` leaves the owner book
-    // interval blank so book datasets refuse `trade.history_book_interval_unset`.
-    TRADE_HISTORY_BOOK_INTERVAL_MS:
-      process.env.LOCAL_STACK_TRADE_HISTORY_BOOK_INTERVAL === 'off' ? '' : testValue('TRADE_HISTORY_BOOK_INTERVAL_MS'),
-    TRADE_HISTORY_JOBS_INTERVAL_MS: '2000',
     TRADE_VIP_PROOF_KEY: secrets.tradeVipProofKey,
     TRADE_AGENT_KEY_SEED: secrets.tradeAgentKeySeed,
     // LOCAL TEST, not an owner decision (option B, 2026-10-13). Fee schedule reference: OKX's public
@@ -111,26 +96,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
     // (packages/config jurisdiction.ts testBusinessBlocksFromEnv), and edge.mjs then stamps every request from AA, so the
     // venue door's region gate blocks this account, named on the gated list (J-derivatives-01 #2), as bank.mjs does.
     ...(process.env.LOCAL_STACK_TEST_REGION_SERVED === 'off' ? { INTAFACED_TEST_BUSINESS_BLOCKS: 'TEST:AA' } : {}),
-    // LOCAL TEST ONLY, not an owner decision: the developer portal's hosts, regional host rule and data terms
-    // (J-developer-01 #2, #3, #6). `LOCAL_STACK_TRADE_DEVELOPER_HOSTS=off`, `LOCAL_STACK_TRADE_DEVELOPER_REGIONAL_RULE=off`
-    // or `LOCAL_STACK_TRADE_DEVELOPER_DATA_TERMS=off` on a start or restart leaves that setting blank, so its refusal can be
-    // seen too; `LOCAL_STACK_TRADE_DEVELOPER_HOSTS=regional` adds TEST regional hosts (developerHosts).
-    // The same switch blanks the stream endpoint hosts (J-developer-09 #1), so the WebSocket page reads "host not set" too.
-    ...(process.env.LOCAL_STACK_TRADE_DEVELOPER_HOSTS === 'off'
-      ? {}
-      : { TRADE_DEVELOPER_HOSTS: developerHosts(), TRADE_DEVELOPER_STREAM_HOSTS: testValue('TRADE_DEVELOPER_STREAM_HOSTS') }),
-    ...(process.env.LOCAL_STACK_TRADE_DEVELOPER_REGIONAL_RULE === 'off'
-      ? {}
-      : { TRADE_DEVELOPER_REGIONAL_RULE: testValue('TRADE_DEVELOPER_REGIONAL_RULE') }),
-    ...(process.env.LOCAL_STACK_TRADE_DEVELOPER_DATA_TERMS === 'off'
-      ? {}
-      : { TRADE_DEVELOPER_DATA_TERMS: testValue('TRADE_DEVELOPER_DATA_TERMS') }),
-    // LOCAL TEST ONLY: no bot policy is published by default (the owner has published none). A start or restart with
-    // `LOCAL_STACK_TRADE_DEVELOPER_BOT_POLICY=on` publishes the profile's TEST policy, so J-cex-spot-15 #3 sees the page
-    // once a policy is published too.
-    ...(process.env.LOCAL_STACK_TRADE_DEVELOPER_BOT_POLICY === 'on'
-      ? { TRADE_DEVELOPER_BOT_POLICY: testValue('TRADE_DEVELOPER_BOT_POLICY') }
-      : {}),
     ...(userVenueSwitchOn(process.env.LOCAL_STACK_USER_VENUE)
       ? {
           TRADE_USER_VENUE_URL: urlOf('test-venue'),
@@ -192,8 +157,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
                 TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS: '60000',
                 TRADE_BUILDER_MODE_CHECK_INTERVAL_MS: '60000',
                 TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS: '60000',
-                TRADE_HISTORY_JOBS_INTERVAL_MS: '60000',
-                ...(process.env.LOCAL_STACK_TRADE_HISTORY_BOOK_INTERVAL === 'off' ? {} : { TRADE_HISTORY_BOOK_INTERVAL_MS: '60000' }),
               }
             : {}),
         }

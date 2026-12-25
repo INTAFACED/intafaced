@@ -116,17 +116,15 @@ describe('an account belongs to the person whose wallet it is', () => {
     expect((await get('nobody', balances(kit.owner))).status).toBe(401);
   });
 
-  it('so do a preview, a key, a cancel and a statement', async () => {
+  it('so do a preview, a key and a cancel', async () => {
     const owner = kit.owner;
     const signer = { role: 'owner', address: owner };
     for (const [path, body] of [
       ['preview', { owner, intent: { kind: 'place_order' } }],
-      ['route-preview', { owner, intent: { kind: 'place_order' } }],
       ['prepare', { owner, signer, intent: CANCEL }],
       ['prepare', { owner, signer, intent: { kind: 'revoke_agent', agentAddress: B_WALLET } }],
       ['session/start', { owner, agentAddress: B_WALLET }],
       ['session/end', { owner }],
-      ['statements', { owner }],
     ] as const)
       expect({ path, ...(await post('B', `/api/v1/venue/${path}`, body)) }).toMatchObject({ path, status: 412, code: NONE });
   });

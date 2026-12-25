@@ -44,7 +44,6 @@ describe('the venue door', () => {
     const [owner, symbol, ask] = ['0x1111111111111111111111111111111111111111', 'BTC-PERP', {} as never];
     const checks = [
       door.preview(owner, ask),
-      door.routePreview(owner, ask),
       door.breakeven({ owner, symbol, clientOrderId: 'b' }),
       door.moveTrigger({ owner, symbol, venueClientOrderId: '0x01', triggerPrice: '1' }),
     ];

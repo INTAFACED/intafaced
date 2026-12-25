@@ -56,31 +56,6 @@
       "value": "{\"USDC\":\"100\"}",
       "note": "TEST cap on what one recurring buy may invest in all once topped up: 100 USDC, so J-copy-bots-otc-19 #6 sees a top-up from 30 to 50 pass and one to 101 refused (trade.recurring_topup_cap)."
     },
-    "TRADE_DEVELOPER_HOSTS": {
-      "service": "trade",
-      "value": "{\"rest\":{\"production\":\"api.local-test.test\",\"sandbox\":\"api.sandbox.local-test.test\"},\"websocket\":{\"production\":\"ws.local-test.test\",\"sandbox\":\"ws.sandbox.local-test.test\"},\"fix\":{\"production\":\"fix.local-test.test:9878\",\"sandbox\":\"fix.sandbox.local-test.test:9878\"}}",
-      "note": "LOCAL TEST ONLY, not an owner decision: production and sandbox hosts under the reserved .test domain; regional is left out so its rows read host not set (J-developer-01 #2, #3)."
-    },
-    "TRADE_DEVELOPER_STREAM_HOSTS": {
-      "service": "trade",
-      "value": "{\"public\":{\"primary\":\"stream.local-test.test\",\"failover\":\"stream-failover.local-test.test\"},\"private\":{\"primary\":\"private-stream.local-test.test\",\"failover\":\"private-stream-failover.local-test.test\"},\"business\":{\"primary\":\"business-stream.local-test.test\",\"failover\":\"business-stream-failover.local-test.test\"}}",
-      "note": "LOCAL TEST ONLY, not an owner decision: a primary and a failover host for the public, private and business stream endpoints, under the reserved .test domain (J-developer-09 #1)."
-    },
-    "TRADE_DEVELOPER_REGIONAL_RULE": {
-      "service": "trade",
-      "value": "TEST: a regional host serves only accounts registered in its region; every other account uses the production host.",
-      "note": "LOCAL TEST ONLY, not an owner decision: the regional host rule the base-address page states (J-developer-01 #2)."
-    },
-    "TRADE_DEVELOPER_DATA_TERMS": {
-      "service": "trade",
-      "value": "{\"ticker\":{\"entitlement\":\"TEST: any visitor, no account\",\"redistribution\":\"TEST: allowed with attribution\",\"retention\":\"TEST: no limit\",\"privacy\":\"TEST: no personal data\",\"commercial\":\"TEST: free\"},\"depth_l1\":{\"entitlement\":\"TEST: any visitor, no account\",\"redistribution\":\"TEST: allowed with attribution\",\"retention\":\"TEST: no limit\",\"privacy\":\"TEST: no personal data\",\"commercial\":\"TEST: free\"},\"depth_l2\":{\"entitlement\":\"TEST: signed-in account\",\"redistribution\":\"TEST: not allowed\",\"retention\":\"TEST: 24 hours\",\"privacy\":\"TEST: no personal data\",\"commercial\":\"TEST: free\"},\"candles\":{\"entitlement\":\"TEST: any visitor, no account\",\"redistribution\":\"TEST: allowed with attribution\",\"retention\":\"TEST: no limit\",\"privacy\":\"TEST: no personal data\",\"commercial\":\"TEST: free\"},\"trades\":{\"entitlement\":\"TEST: signed-in account\",\"redistribution\":\"TEST: not allowed\",\"retention\":\"TEST: 30 days\",\"privacy\":\"TEST: no personal data\",\"commercial\":\"TEST: free\"}}",
-      "note": "LOCAL TEST ONLY, not an owner decision: data terms for five products; index is left out so its row reads not set (J-developer-01 #6)."
-    },
-    "TRADE_DEVELOPER_BOT_POLICY": {
-      "service": "trade",
-      "value": "TEST bot policy, not an owner decision: a bot trades only through an API key with the Trade permission and the agent permission its owner's wallet signed, within the published rate limits.",
-      "note": "LOCAL TEST ONLY, not an owner decision: a published bot policy, set only on a start or restart with LOCAL_STACK_TRADE_DEVELOPER_BOT_POLICY=on, so J-cex-spot-15 #3 sees the page before and after a policy is published. Blank by default."
-    },
     "TRADE_USER_VENUE_BUILDER_ADDRESS": {
       "service": "trade",
       "value": "0x116d8f7751e72306d499dd61ae826e46a726c632",
@@ -175,11 +150,6 @@
       "service": "trade",
       "value": "30000",
       "note": "How long a venue Convert price may be accepted before a fresh one must be (J-cex-spot-11 #4); the venue holds no price. As long as a review lasts in the app: at 15 seconds a person who read it first was refused."
-    },
-    "TRADE_HISTORY_BOOK_INTERVAL_MS": {
-      "service": "trade",
-      "value": "5000",
-      "note": "LOCAL TEST ONLY, not an owner decision: captures order book snapshots every 5 seconds for downloadable historical book datasets (RC-cex-spot-05; J-cex-spot-15 #10). Blank refuses trade.history_book_interval_unset and makes no book dataset."
     }
   }
 }

@@ -50,7 +50,6 @@ import { ActionGuards } from './action-guard.js';
 import { SqlPositionOpenings } from './position-openings.js';
 import { parseVenueEligibilityLevel } from './venue-eligibility.js';
 import { signerRecoveryThreads } from './signer-recovery.js';
-import { SqlVenueSellQuoteStore, VenueSellQuotes } from './venue-sell-quotes.js';
 import { SqlConvertQuoteStore, VenueConverts } from './venue-convert.js';
 import { readVenueLeft } from '../closure/venue-left.js';
 import { NO_DAY_LINES, parseDayLinesPace, SqlDayLineStore, VenueDayLines, type DayLinesReader } from './venue-day-lines.js';
@@ -216,9 +215,6 @@ export function wireUserVenue(deps: {
     secret: env.INTERNAL_SERVICE_SECRET,
     s2s: doorS2s,
   });
-  const venueSellQuotes = userVenue
-    ? new VenueSellQuotes({ door: userVenue, store: new SqlVenueSellQuoteStore(sql), now: () => new Date() })
-    : null;
   const venueConverts = userVenueRouter
     ? new VenueConverts({
         store: new SqlConvertQuoteStore(sql),
@@ -303,7 +299,6 @@ export function wireUserVenue(deps: {
     userVenueStore,
     venueListings,
     venueDelistingNotices,
-    venueSellQuotes,
     venueConverts,
     dailyLossStore,
     coolDownStore,
