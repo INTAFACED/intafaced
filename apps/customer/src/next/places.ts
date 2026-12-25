@@ -155,12 +155,34 @@ export function hrefOf(to: Visit): string {
     return `${to.part === 'new' ? NEW : PATHS.door}?${new URLSearchParams({ redirect: to.part === 'account' ? PATHS.account : PATHS.home }).toString()}`;
   return PARTS[`${to.room}/${to.part ?? ''}`] ?? PATHS[to.room];
 }
+/** Auth policy for every room in the house. Exhaustive over `Room` so adding a room without classifying it fails compilation. */
+export const ROOM_AUTH: Readonly<Record<Room, 'public' | 'private'>> = {
+  desk: 'public',
+  home: 'public',
+  markets: 'public',
+  coin: 'public',
+  money: 'private',
+  activity: 'private',
+  results: 'private',
+  journal: 'private',
+  alerts: 'private',
+  agents: 'public',
+  developers: 'private',
+  account: 'private',
+  help: 'private',
+  door: 'public',
+  deal: 'private',
+};
+const DRAWN: ReadonlySet<Room> = new Set<Room>(['desk', 'home', 'markets', 'coin', 'money', 'activity', 'account', 'door', 'deal']);
+/** Where a room really is: one that nothing here draws opens what its address opens. */
+export const whereIs = (to: Visit): Visit => (DRAWN.has(to.room) ? to : visitAt(new URL(hrefOf(to), 'https://here.invalid')));
+/** Whether a room holds only the signed-in person's own data. */
+export const isPrivateRoom = (room: Room): boolean => ROOM_AUTH[room] === 'private';
 /** The door, with the way back to where somebody is now. `new`: where an account is made. */
 export const signInAt = ({ pathname, search, hash }: Pick<Location, 'pathname' | 'search' | 'hash'>, part?: string): string =>
   `${part === 'new' ? NEW : PATHS.door}?${new URLSearchParams({ redirect: pathname + search + hash }).toString()}`;
-const OWN: ReadonlySet<Room> = new Set(['account', 'money', 'activity']);
-/** Rooms that hold only what is somebody's own: whoever isn't signed in would stand in empty ones. */
-export const isOwn = (to: Visit): boolean => OWN.has(to.room);
+/** Rooms that hold only what is somebody's own: whoever isn't signed in would stand in empty ones. Resolves aliases first so they obey their canonical room's gate. */
+export const isOwn = (to: Visit): boolean => isPrivateRoom(to.room) || isPrivateRoom(whereIs(to).room);
 /** The door in the place of this address, or null when it opens for anybody. */
 export const doorBefore = (at: Pick<Location, 'pathname' | 'search' | 'hash'>, signedIn: boolean): string | null =>
   !signedIn && isOwn(visitAt(at)) ? signInAt(at) : null;
@@ -195,16 +217,11 @@ export function backFrom({ search, origin }: Pick<Location, 'search' | 'origin'>
     return null;
   }
 }
-const DRAWN: ReadonlySet<Room> = new Set<Room>(['desk', 'home', 'markets', 'coin', 'money', 'activity', 'account', 'door', 'deal']);
-/** Where a room really is: one that nothing here draws opens what its address opens. */
-export const whereIs = (to: Visit): Visit => (DRAWN.has(to.room) ? to : visitAt(new URL(hrefOf(to), 'https://here.invalid')));
-/** Rooms that hold something for somebody nobody knows yet. */
-const OPEN: ReadonlySet<Room> = new Set(['home', 'markets', 'coin']);
 /**
  * The room behind the door, for somebody on their way to `back`. Where they press "Sign in" in a room, that room `stands`, and stays. Whoever comes to
  * the door by its own address gets a room behind it that isn't empty without an account.
  */
 export function behind(back: string | null, stands: boolean): Visit {
   const to = back !== null ? visitAt(new URL(back, 'https://here.invalid')) : null;
-  return to && to.room !== 'desk' && (stands || OPEN.has(to.room)) ? to : { room: 'home' };
+  return to && to.room !== 'desk' && (stands || (to.room !== 'door' && !isPrivateRoom(to.room))) ? to : { room: 'home' };
 }
