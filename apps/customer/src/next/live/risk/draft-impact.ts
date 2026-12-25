@@ -4173,7 +4173,7 @@ function findSmallestCut(
   const isSafeSteps = (steps: bigint): boolean => {
     if (steps <= 0n) return true;
     const res = evaluateAtSize(prep, scenPrep, draftMarket, draft, steps * lot, true, probeCache);
-    if (res.hasUnknown || res.status === 'unknown') {
+    if (res.status === 'unknown') {
       sawUnknown = true;
       if (!unknownWhy) unknownWhy = res.unknownReasons[0];
       return false;
@@ -4272,7 +4272,7 @@ function findSmallestCut(
       };
     }
     const nextAbove = evaluateAtSize(prep, scenPrep, draftMarket, draft, (bestSafe + 1n) * lot, true, probeCache);
-    if (nextAbove.hasUnknown || nextAbove.status === 'unknown') {
+    if (nextAbove.status === 'unknown') {
       return {
         is: 'unknown',
         maxSafeSize: null,
