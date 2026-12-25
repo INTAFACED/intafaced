@@ -1,11 +1,9 @@
-import { DROP_COPY_STREAM_PATH } from './drop-copy/gateway.js';
-import { DROP_COPY_CHANNEL } from './drop-copy/hub.js';
 import { MUX_IDLE_UNSET } from './mux/idle.js';
 import { FUTURES_MARK_PREFIX, MUX_CHANNELS } from './mux/protocol.js';
 import { PRIVATE_CHANNELS, PRIVATE_STREAM_PATH } from './private/gateway.js';
 import { STREAM_CHANNELS, STREAM_PATH } from './ws/gateway.js';
 
-export type StreamDoor = 'market' | 'mux' | 'private' | 'drop-copy';
+export type StreamDoor = 'market' | 'mux' | 'private';
 
 export type StreamProduct = 'spot' | 'derivatives' | 'accounts';
 
@@ -22,7 +20,6 @@ export const STREAM_PRODUCTS: Readonly<Record<string, StreamProduct>> = {
   'private fills': 'spot',
   'private positions': 'derivatives',
   'private balances': 'accounts',
-  'drop-copy drop_copy': 'accounts',
 };
 
 export interface StreamEntry {
@@ -59,7 +56,6 @@ export function streamInventory(options: { readonly muxMounted: boolean }): read
       access: 'private' as const,
       mounted: true,
     })),
-    { door: 'drop-copy', path: DROP_COPY_STREAM_PATH, channel: DROP_COPY_CHANNEL, access: 'private', mounted: true },
   ];
   return entries.map(({ door, path, channel, ...rest }) => {
     const product = STREAM_PRODUCTS[`${door} ${channel}`];

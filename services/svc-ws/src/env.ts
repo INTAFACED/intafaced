@@ -48,7 +48,7 @@ const schema = baseEnvSchema
         z.union([z.undefined(), z.coerce.number().int().min(1)]),
       ),
 
-      /** Owner-published max open sockets **per hub** on this replica (depth, trade tape, private, and drop-copy each get their own ceiling of this size — not a process-wide sum). Blank / unset is unpublished — attach refuses `ws.max_connections_unset`. A git default of 5000 looks published. Never invent a ceiling. Owner may set 5000 explicitly. */
+      /** Owner-published max open sockets **per hub** on this replica (depth, trade tape, and private each get their own ceiling of this size — not a process-wide sum). Blank / unset is unpublished — attach refuses `ws.max_connections_unset`. A git default of 5000 looks published. Never invent a ceiling. Owner may set 5000 explicitly. */
       WS_MAX_CONNECTIONS: z.preprocess(
         (v) => (v === undefined || (typeof v === 'string' && v.trim() === '') ? undefined : v),
         z.union([z.undefined(), z.coerce.number().int().min(1)]),
@@ -85,7 +85,7 @@ const schema = baseEnvSchema
           message: 'WS_TRUST_PROXY takes exact IP addresses only, comma-separated',
         }),
 
-      /** Owner-published private / drop-copy max open sockets per authenticated user on this replica. Stops one principal from filling `WS_MAX_CONNECTIONS`. Blank / unset is unpublished — attach refuses `ws.private_max_connections_per_user_unset`. A git default of 16 looks published. Never invent a ceiling. Owner may set 16 explicitly. */
+      /** Owner-published private max open sockets per authenticated user on this replica. Stops one principal from filling `WS_MAX_CONNECTIONS`. Blank / unset is unpublished — attach refuses `ws.private_max_connections_per_user_unset`. A git default of 16 looks published. Never invent a ceiling. Owner may set 16 explicitly. */
       WS_PRIVATE_MAX_CONNECTIONS_PER_USER: z.preprocess(
         (v) => (v === undefined || (typeof v === 'string' && v.trim() === '') ? undefined : v),
         z.union([z.undefined(), z.coerce.number().int().min(1)]),
@@ -106,13 +106,6 @@ const schema = baseEnvSchema
       JWT_ISSUER: z.string().default('intafaced'),
       JWT_AUDIENCE: z.string().default('intafaced.api'),
       WS_PRIVATE_ORDERS_DURABLE: z.string().min(1).max(128).default('ws-private-orders'),
-      WS_DROP_COPY_DURABLE: z.string().min(1).max(128).default('ws-drop-copy-fills'),
-      /** Owner-published drop-copy session replay length, per watched user.
-       * NO DEFAULT ws.drop_copy_recent_limit_unset */
-      WS_DROP_COPY_RECENT_LIMIT: z.preprocess(
-        (v) => (v === undefined || (typeof v === 'string' && v.trim() === '') ? undefined : v),
-        z.union([z.undefined(), z.coerce.number().int().min(0).max(1_000)]),
-      ),
 
       /** MULTIPLEXED DOOR (`GET /stream` with no `market`) — see `mux/protocol.ts`.
        * NO DEFAULT ws.close.mux_max_subscriptions_unset */
