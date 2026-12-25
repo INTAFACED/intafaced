@@ -229,6 +229,10 @@ export const Picks = ({
         type="button"
         aria-disabled={!v || undefined}
         aria-pressed={!!v && (v === on || (!!near && Math.abs(Number(v) / Number(on) - 1) < 0.004))}
+        onMouseDown={(e) => {
+          // Leave Enter with the field. Tab still puts it on the choice itself.
+          if (e.button === 0) e.preventDefault();
+        }}
         onClick={() => {
           if (v) set(v);
         }}

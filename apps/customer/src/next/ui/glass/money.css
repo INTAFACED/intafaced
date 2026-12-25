@@ -245,8 +245,11 @@
   }
   & .have .name {
     flex: 1 1 0;
+    min-width: min(108px, 27%);
   }
   & .have .way {
+    flex-shrink: 1;
+    min-width: 0;
     width: 104px;
     height: 20px;
   }
@@ -2215,9 +2218,15 @@
     height: 32px;
     padding-top: 0;
   }
-  /* Whole or not at all: what comes after the last line begins below the edge. */
+  /* Five lines and the file button fit together at 641px. */
+  .money .months .mo-in {
+    padding-bottom: 4px;
+  }
+  .money .months .mo-line {
+    line-height: 15px;
+  }
   .money .months .mo-foot {
-    margin-top: 10px;
+    padding-top: 2px;
   }
 }
 /* Not even two lines have room under the picture. What moved has its own page, Activity. */

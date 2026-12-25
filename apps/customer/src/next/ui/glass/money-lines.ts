@@ -157,18 +157,16 @@ export function lay(flow: HTMLElement): Lines | null {
   drop('wallet', 'somebody', W.b, P.t);
   drop('spending', 'somebody', S.t, P.b);
   {
-    // Trading sends to somebody across the gap too. The two lanes down to spending cross it, so its words stand beside them.
+    // When coins sit below Trading, leave Trading at its own edge and turn down the gap.
     const y = sy(Math.min((P.t + P.b) / 2, P.t + 58)),
-      s = { ...lanes, y };
-    put(
-      'trading',
-      'somebody',
-      [
-        [tl, y],
-        [sx(P.l), y],
-      ],
-      { ...base, over: s, under: s, says: says(first) },
-    );
+      bend = y > T.b - ROUND,
+      start = bend ? sy(Math.min(T.b - 10, y - 2 * ROUND)) : y,
+      lane = sx(T.r + LANE),
+      s = bend ? { x: lane + 6, w: wl - lane - 7, y } : { ...lanes, y },
+      way: Pt[] = [[tl, start]];
+    if (bend) way.push([lane, start], [lane, y]);
+    way.push([sx(P.l), y]);
+    put('trading', 'somebody', way, { ...base, over: s, under: s, says: says(first) });
   }
   // Beside the column, down to spending: the inner lane goes there, the outer one comes back, and trading has its two lines below them.
   const a = sx(W.l - LANE),

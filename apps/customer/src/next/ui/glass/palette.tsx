@@ -626,7 +626,7 @@ export function Palette({
     [own, pick] = useState<{ text: string; i: number } | null>(null),
     blank = !s.text.trim(),
     times = useContext(HouseIs).times;
-  const suggestion = useExample(plug);
+  const { suggestion, placeholder } = useExample(plug);
   useFirstLine(plug, (text) => {
     if (!cmd.c.read().open) cmd.c.open();
     cmd.c.type(text);
@@ -816,7 +816,8 @@ export function Palette({
               <input
                 ref={field}
                 value={s.text}
-                placeholder={`Search, or say it: “${suggestion}”`}
+                data-open=""
+                placeholder={placeholder}
                 aria-label="Search or say what to do"
                 role="combobox"
                 aria-autocomplete="list"
