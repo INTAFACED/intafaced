@@ -825,7 +825,8 @@ async function prepareBenchContext(browser, { viewport, authCookies, privateKey,
   page.on('response', (response) => {
     if (response.request().method() !== 'POST' || response.ok()) return;
     const { pathname } = new URL(response.url());
-    const route = /^\/api\/(?:v1\/venue\/(?:session\/start|prepare|submit)|protocol\/trpc\/venueWallet\.(?:challenge|open))$/;
+    const route =
+      /^\/api\/(?:v1\/venue\/(?:session\/start|protection-agent\/prepare|prepare|submit)|protocol\/trpc\/venueWallet\.(?:challenge|open))$/;
     report(`POST ${route.test(pathname) ? pathname : 'other'} returned ${response.status()}`);
   });
   const wallet = await installTestWallet(page, { privateKey, chainId });
@@ -1036,7 +1037,8 @@ async function selectPhoneCoin(page, symbol) {
   }
   await row.tap({ timeout: 20_000 });
   const sheet = page.locator('.sh.on[data-page="coin"]:not(.under)');
-  await expect(sheet.locator('.c-name small')).toHaveText(new RegExp(`^${symbol},`), { timeout: 20_000 });
+  // The old sheet says "BTC, coin". The new one names the price contract, "BTC perpetual".
+  await expect(sheet.locator('.c-name small')).toHaveText(new RegExp(`^${symbol}(?:, coin| perpetual)(?:\\s|$)`), { timeout: 20_000 });
   await expect(sheet.locator('.c-now')).toBeVisible({ timeout: 20_000 });
   return sheet;
 }
@@ -1132,6 +1134,9 @@ test.beforeAll(async ({ browser }) => {
 
   // One-time setup: link the seeded wallet to the signed-up user account and grant trading/fee permissions
   // on UPSTREAM_ORIGIN so our clean Cold Open contexts behave like a real returning active trader.
+  // Use the same TEST proof lifetime as next-hl.mjs. The default 60s expires before minute 3,
+  // so protection-agent/prepare refuses the stop permission before the wallet can sign it.
+  await restartService('protocol', { LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS: '3600' });
   const linkCtx = await browser.newContext({ baseURL: UPSTREAM_ORIGIN, storageState: localTestDeviceState() });
   try {
     const linkPage = await linkCtx.newPage();
@@ -1156,6 +1161,7 @@ test.afterAll(async () => {
   test.setTimeout(240_000);
   fs.rmSync(path.join(STATE, 'customer-dist.json'), { force: true });
   await restartService('trade', { LOCAL_STACK_USER_VENUE: 'off' }).catch(() => {});
+  await restartService('protocol');
   await restartService('customer').catch(() => {});
   fs.rmSync(MIN_DIST, { recursive: true, force: true });
 });
