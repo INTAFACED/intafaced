@@ -11,6 +11,7 @@ const run = nextVenue('sell-all');
 const wait = { timeout: 30_000 };
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 async function ready(page, done) {
+  console.log('LOOK', new Date().toISOString(), 'ready begins');
   const review = page.getByRole('button', { name: /^Review\b/, disabled: false });
   for (let i = 0; i <= ASKS.length; i++) {
     let found;
@@ -30,6 +31,7 @@ async function ready(page, done) {
         return false;
       }, wait)
       .toBe(true);
+    console.log('LOOK', new Date().toISOString(), 'found', found?.name ?? 'Review');
     if (!found) {
       await review.focus();
       return page.keyboard.press('Enter');
@@ -55,6 +57,21 @@ test('J-cex-spot-05 #8 a first purchase from Markets and one sale of all the spe
   const { chainId } = await venueInfo();
   await installTestWallet(page, { chainId, privateKey });
   await signIn(page, who, '/verification');
+  page.on('console', (m) => m.text().startsWith('LOOK') && console.log(m.text()));
+  page.on('request', (r) => r.method() !== 'GET' && console.log('LOOK', new Date().toISOString(), r.method(), new URL(r.url()).pathname));
+  await page.addInitScript(() => {
+    let last = '';
+    const look = () => {
+      const now = [...document.querySelectorAll('button.press, button.hold')]
+        .map((b) => `${b.innerText.replace(/\s+/g, ' ')}${b.ariaDisabled === 'true' ? ' OFF' : ''}`)
+        .join(' ; ');
+      const says = document.querySelector('.press')?.previousElementSibling?.textContent ?? '';
+      const all = `${now} | ${says.slice(0, 120)}`;
+      if (all !== last) console.log('LOOK', new Date().toISOString(), (last = all));
+      requestAnimationFrame(look);
+    };
+    look();
+  });
   await page.goto('/trade');
   await expectFront(page, 'next');
   const read = async (path, extra) => (await venueRecord(owner, path, extra)).value;
