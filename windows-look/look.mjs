@@ -6,7 +6,7 @@ const [dist, file, out, only = ''] = process.argv.slice(2), PORT = 8123, AT = `h
 mkdirSync(out, { recursive: true });
 const app = await open(dist, file, PORT);
 // What Chrome leaves a page in a full window: the taskbar, the tabs and the address line are gone.
-const SCREENS = { '100': [1920, 953, 1], '125': [1536, 730, 1.25], '150': [1280, 593, 1.5], small: [1366, 641, 1] };
+const SCREENS = { '100': [1920, 953, 1, 1080], '125': [1536, 730, 1.25, 864], '150': [1280, 593, 1.5, 720], small: [1366, 641, 1, 768] };
 const browser = await chromium.launch({ channel: process.env.CHANNEL ?? 'chrome', headless: process.env.HEADED !== '1', ignoreDefaultArgs: ['--hide-scrollbars'] });
 const said = { chrome: browser.version(), rooms: {} };
 const faults = () => {
@@ -55,8 +55,8 @@ for (const [name, from] of all) {
   const room = app.rooms[from];
   if (only_.length && !only_.includes(name)) continue;
   const mine = (said.rooms[name] = {});
-  for (const [size, [width, height, deviceScaleFactor]] of Object.entries(SCREENS)) {
-    const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor, locale: 'en-US' });
+  for (const [size, [width, height, deviceScaleFactor, high]] of Object.entries(SCREENS)) {
+    const ctx = await browser.newContext({ viewport: { width, height }, screen: { width, height: high }, deviceScaleFactor, locale: 'en-US' });
     const page = await ctx.newPage(), errors = []; page.on('pageerror', (e) => errors.push(String(e).slice(0, 160)));
     try {
       app.use(from);
