@@ -123,17 +123,22 @@ const TYPES = [
 
 function door(status: unknown, told: Promise<void> = Promise.resolve()) {
   const asked: string[] = [];
+  const settings: (string | null)[] = [];
   const api = createApiClient({
     fetch: async (input) => {
       const path = new URL(String(input), 'http://app.test').pathname.replace(/^\/api\/v1/, '');
       if (path === '/venue/status') return told.then(() => Response.json(status));
       if (path === '/venue/submit') return Response.json({});
       asked.push(path);
+      if (path === '/venue/leverage') {
+        settings.push(new URL(String(input), 'http://app.test').searchParams.get('fresh'));
+        return Response.json({ venueId: 'hyperliquid-testnet', value: null, asOf: new Date(0).toISOString() });
+      }
       if (path === '/api/trade/trpc/venueOrderLabels.list') return Response.json({ result: { data: { labels: LABELS, types: TYPES } } });
       return Response.json({ venueId: 'hyperliquid-testnet', value: [], asOf: new Date(0).toISOString() });
     },
   });
-  return { api, asked };
+  return { api, asked, settings };
 }
 
 function testNetwork(answers = VENUE) {
@@ -166,6 +171,17 @@ describe("the desk's own-wallet reads", () => {
       expect(plain.asked).toEqual(['/venue/balances', '/venue/fills']);
     }
     expect(sent).toEqual([]);
+  });
+
+  // Catches: a confirmation losing its request for a new reading on a venue read through the service.
+  it('asks the service for a fresh setting only at confirmation', async () => {
+    const { api, settings } = door(STATUS);
+    const venue = venueApi(api);
+    for (const fresh of [false, true, false]) {
+      const answer = await venue.leverage(OWNER, 'BTC-PERP', undefined, undefined, fresh);
+      expect(answer.ok).toBe(true);
+    }
+    expect(settings).toEqual([null, '1', null]);
   });
 
   // Catches: an order relying on a setting another device changed while the review was open.
