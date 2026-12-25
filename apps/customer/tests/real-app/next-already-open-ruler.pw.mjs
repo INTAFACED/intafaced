@@ -1608,7 +1608,7 @@ async function runSingleArm(browser, { arm, expectedArm, stateDir, distDir, prim
     });
     const holdHandler = async (route) => {
       await holdGate;
-      await route.continue();
+      await route.continue().catch(() => {});
     };
     await sp.route('**/api/v1/**', holdHandler);
     try {
@@ -1635,7 +1635,7 @@ async function runSingleArm(browser, { arm, expectedArm, stateDir, distDir, prim
       if (/\bLive prices\b/i.test(staleFoot)) res.honestyLosses += 1;
     } finally {
       releaseHold();
-      await sp.unroute('**/api/v1/**', holdHandler);
+      await sp.unrouteAll({ behavior: 'ignoreErrors' });
     }
   } finally {
     await sleepCtx.context.close();
