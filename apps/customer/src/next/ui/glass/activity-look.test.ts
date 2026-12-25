@@ -51,7 +51,7 @@ it('knows from the trades how far back it goes, before the days are read', () =>
 
 // Catches: "≈−$42,692" under "Still open", broken over two lines and into the amount beside it (seen on the beta).
 it('says an amount as exactly as its room allows, and never wider', () => {
-  expect([12, 9, 8, 7].map((letters) => inRoom('-42691.55', letters))).toEqual(['−$42,691.55', '≈−$42,692', '≈−$42.7k', '≈−$42.7k']);
+  expect([12, 9, 8, 7].map((letters) => inRoom('-42691.55', letters))).toEqual(['−$42,691.55', '≈−$42,692', '≈−$42.7k', '≈−$43k']);
   expect(['318175.13', '2753.4', '-887.6', '5'].map((of) => inRoom(of, 7))).toEqual(['≈+$318k', '≈+$2.8k', '≈−$888', '+$5.00']);
 });
 

@@ -141,7 +141,8 @@ export function inRoom(of: Dec, letters: number): string {
     whole = nearly(of);
   if (full.length <= letters) return full;
   if (whole.length <= letters || cmp(abs(of), '1000') < 0 || whole.endsWith('k')) return whole;
-  return `≈${cash(round(mul(of, '0.001', 'half-up'), 1, 'half-up'), true, 1)}k`;
+  const [tenth, none] = [1, 0].map((places) => `≈${cash(round(mul(of, '0.001', 'half-up'), places, 'half-up'), true, places)}k`);
+  return tenth!.length <= letters ? tenth! : none!;
 }
 /** To the cent as long as that has room, and always for whoever comes to it. */
 const Amount = ({ of }: { of: Dec }): JSX.Element => <Fits of={cash(of, true)} short={nearly(of)} />;

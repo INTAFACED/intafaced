@@ -15,6 +15,7 @@ import {
   activityFile,
   activityOf,
   begins,
+  bookedOf,
   coinsSold,
   daysOf,
   NOT_REAL,
@@ -184,8 +185,8 @@ const daysFor = perKey((key) => {
     if (now.value.unbooked !== null) return { missing: 'unread', why: `${now.value.unbooked}.` };
     const time = Date.now();
     // what was booked stands in the lists also when nobody knows what everything was worth then, or only from later on: the days hold all of it, and add
-    // up to the sum over them
-    const first = Math.max(Math.min(time, ...now.value.rows.map((one) => one.at)) - 1, time - LONG[range] * 86_400_000);
+    // up to the sum over them. A deposit alone begins no calendar.
+    const first = Math.max(Math.min(time, ...bookedOf(now.value.rows)) - 1, time - LONG[range] * 86_400_000);
     // the first day is a whole one, like all the others: it says so, and every list of days then has the same sum for it
     const since = begins(has(past) ? Math.min(first, within(past.value, range)[0]!.t) : first, by);
     const why = uncounted(now.value.rows.filter((one) => one.at >= since));

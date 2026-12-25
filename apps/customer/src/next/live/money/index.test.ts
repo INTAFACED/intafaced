@@ -803,12 +803,21 @@ describe('whose money it is', () => {
       periodAt: new Date(Date.now() - days * 86_400_000).toISOString(),
     });
     w.answers.set('next-funding-all:0xann', ok([paid(1, '-3.25'), paid(12, '-2.5')]));
+    const came = {
+      arrivalId: '1:0x1',
+      kind: 'deposit',
+      asset: 'USDC',
+      amount: '1000',
+      arrivedAt: new Date(Date.now() - 40 * 86_400_000).toISOString(),
+    };
+    w.answers.set('next-arrived:0xann', ok([came]));
     const { moneyWith } = await import('./rooms');
     const money = moneyWith(),
       [days, weeks, all] = [money.days!('ALL').read(), money.days!('ALL', 'week').read(), money.activity({}).read()];
     if (!('value' in days) || !('value' in weeks) || !('value' in all)) throw new Error('nothing is known');
     expect(all.value.sums.earned).toBe('-5.75');
     expect([days.value.at(-1)!.soFar, weeks.value.at(-1)!.soFar]).toEqual(['-5.75', '-5.75']);
+    // and it begins there: the deposit of 40 days ago booked nothing, and would stand over weeks of empty days
     expect(days.value[0]).toMatchObject({ booked: '-2.5' });
     // a range that begins after it still begins there
     const week = money.days!('1W').read();
