@@ -6,7 +6,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { abs, add, cmp, round, sub } from '../../base/dec';
 import type { ReplayDecision, ReplayEvent, ReplayFutureOutcome, ReplayRunResult, ReplayScenarioPublic } from '../../plug/replay';
 import { DualEquityChart, LiveTapeChart } from './charts';
-import { coinOf, deltaTone, px, signedUsd, usd, utcClock } from './format';
+import { coinOf, deltaTone, px, quantity, signedUsd, usd, utcClock } from './format';
 
 import { displayedChange, receiptView } from './receipt';
 
@@ -67,14 +67,14 @@ function groupActualFills(events: readonly ReplayEvent[]): readonly GroupedActua
   }
 
   return out.map((g) => {
-    if (g.count <= 1 || g.size === null || g.price === null) {
+    if ((g.what !== 'fill' && g.what !== 'liquidation') || g.size === null || g.price === null) {
       return { atMs: g.atMs, what: g.what, words: g.words, realisedPnl: g.pnl };
     }
-    const action = g.side === 'buy' ? 'Bought' : g.side === 'sell' ? 'Sold' : 'Filled';
+    const action = g.what === 'liquidation' ? 'Liquidated' : g.side === 'buy' ? 'Bought' : g.side === 'sell' ? 'Sold' : 'Filled';
     return {
       atMs: g.atMs,
       what: g.what,
-      words: `${action} ${g.size} ${coinOf(g.symbol)} at ${px(g.price)} (${g.count} fills)`,
+      words: `${action} ${quantity(g.size)} ${coinOf(g.symbol)} at ${px(g.price)}${g.count > 1 ? ` (${g.count} fills)` : ''}`,
       realisedPnl: g.pnl,
     };
   });
@@ -133,7 +133,7 @@ function FutureCard({
 
       {outcome.refused ? (
         <div className="rp-refused-note" role="status">
-          Exchange refused at T0: {outcome.refused}
+          The simulation declined this decision at the start. {outcome.refused}
         </div>
       ) : null}
 
@@ -519,7 +519,8 @@ export function OutcomeView({
                 <div>
                   <h3>What actually happened on Hyperliquid during these 10 minutes</h3>
                   <p className="rp-actual-sub rp-dim">
-                    Realized P&amp;L is from Hyperliquid public fills (vs the trader’s original entry, not T0).
+                    Realized P&amp;L on public fills is measured from the trader’s original entry. The receipt measures changes from the
+                    start of these ten minutes.
                   </p>
                 </div>
                 {groupedActual.length > 6 ? (
@@ -543,7 +544,7 @@ export function OutcomeView({
           {/* Honest gaps */}
           {result.gaps.length > 0 ? (
             <div className="rp-gaps-box">
-              <h3>What this replay can’t know</h3>
+              <h3>{scenario.source === 'recorded' ? 'What this replay can’t know' : 'How we picked these minutes and what’s estimated'}</h3>
               <ul>
                 {result.gaps.map((g, i) => (
                   <li key={i}>{g}</li>

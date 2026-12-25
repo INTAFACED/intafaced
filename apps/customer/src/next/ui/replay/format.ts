@@ -31,6 +31,8 @@ export function signedUsd(value: Dec): string {
   return c > 0 ? `+$${mag}` : `−$${mag}`;
 }
 
+export const quantity = (value: Dec) => fixedDec(value, places(value));
+
 /** Formats a market price respecting its tick precision cleanly. */
 export function px(value: Dec, tick?: Dec): string {
   const decimals = Math.max(places(value), tick ? places(tick) : 0);

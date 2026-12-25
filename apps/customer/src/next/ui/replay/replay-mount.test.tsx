@@ -3,15 +3,16 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import type { ReplayScenarioPublic } from '../../plug/replay';
+import type { ReplayDecision, ReplayScenarioPublic } from '../../plug/replay';
 import Desktop from '../desk';
+import { MobileTicket } from './mobile-ticket';
 import { createReplayPlug } from './replay-plug';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const SCENARIO: ReplayScenarioPublic = {
-  id: 'btc-selloff-dec24',
-  title: 'BTC long · 10-minute selloff',
+  id: 'btc-dec24-1815',
+  title: '2.5 BTC long · 40× isolated',
   subtitle: '24 Dec 2026, 18:15 UTC',
   source: 'recorded',
   address: null,
@@ -28,8 +29,8 @@ const SCENARIO: ReplayScenarioPublic = {
       tickSize: '0.1',
       lotSize: '0.001',
       markPrice: '49199',
-      bid: '49198.5',
-      ask: '49199.5',
+      bid: '49199',
+      ask: '49200',
     },
   ],
   leadCandles: [
@@ -80,6 +81,28 @@ beforeEach(() => {
 });
 
 afterEach(() => act(async () => root.unmount()));
+
+// Catches: a fractional BTC stop shown in review, then silently rounded by the engine.
+test('the phone accepts the same venue-valid BTC stop in the input, review and replay', async () => {
+  const sent: ReplayDecision[] = [];
+  await act(async () => {
+    root.render(<MobileTicket scenario={SCENARIO} selectedSymbol="BTC-PERP" running={false} onRun={(d) => sent.push(d)} />);
+  });
+  const input = document.querySelector<HTMLInputElement>('input[placeholder="Stop price"]');
+  expect(input?.value).toBe('49005');
+  const click = async (label: string) => {
+    const button = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes(label));
+    if (!button) throw new Error(`Missing ${label}`);
+    await act(async () => button.click());
+  };
+  await click('Review decision');
+  expect(document.querySelector('.rp-m-rev-title')?.textContent).toBe('Set BTC stop at $49,005');
+  expect(sent).toHaveLength(0);
+  await click('Run both futures');
+  expect(sent).toEqual([
+    { kind: 'protect', symbol: 'BTC-PERP', stopAction: 'set', stopPrice: '49005', targetAction: 'keep', targetPrice: null },
+  ]);
+});
 
 test('Desktop renders cleanly on createReplayPlug without infinite re-renders', async () => {
   const plug = createReplayPlug({

@@ -1050,3 +1050,14 @@
 .rp-phone .rp-m-review {
   scroll-margin-block: 12px;
 }
+.rp-phone .rp-ev {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.rp-phone .rp-ev-w {
+  flex-basis: 55%;
+}
+.rp-phone .rp-ev-p {
+  margin-inline-start: auto;
+  max-width: 100%;
+}

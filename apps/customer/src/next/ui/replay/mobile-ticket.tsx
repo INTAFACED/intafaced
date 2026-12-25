@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { add, cmp, div, isDec, mul, toStep } from '../../base/dec';
 import type { ReplayDecision, ReplayScenarioPublic } from '../../plug/replay';
-import { coinOf, px, usd } from './format';
+import { coinOf, px, quantity, usd } from './format';
 
 import { liquidationFirst, replayStep, suggestedStop } from './prices';
 
@@ -66,13 +66,21 @@ export function MobileTicket({
         setError('Enter an order value of at least $10.');
         return;
       }
-      const lot = cmp(market.lotSize, '0') > 0 ? market.lotSize : '0.001';
-      const sz = cmp(market.markPrice, '0') > 0 ? toStep(div(cleaned, market.markPrice, 'floor'), lot, 'floor') : '0';
+      const quote = openSide === 'long' ? market.ask : market.bid;
+      if (cmp(quote, '0') <= 0 || cmp(market.lotSize, '0') <= 0) {
+        setError('The quote or order size step is unavailable.');
+        return;
+      }
+      const sz = toStep(div(cleaned, quote, 'floor'), market.lotSize, 'floor');
       if (cmp(sz, '0') <= 0) {
         setError('Size is smaller than this market’s step.');
         return;
       }
-      const notional = mul(sz, market.markPrice, 'ceil');
+      const notional = mul(sz, quote, 'ceil');
+      if (cmp(notional, '10') < 0) {
+        setError('Increase the amount so the order is worth $10 after rounding to the size step.');
+        return;
+      }
       const fee = div(mul(notional, scenario.takerFeeBps, 'ceil'), '10000', 'ceil');
       const needed = add(div(notional, String(lev), 'ceil'), fee);
       if (cmp(needed, scenario.free) > 0) {
@@ -92,8 +100,8 @@ export function MobileTicket({
           targetPrice: null,
           reduceOnly: false,
         },
-        summary: `${openSide === 'long' ? 'Long' : 'Short'} ${sz} ${coin} at market`,
-        detail: `Opens a ${usd(mul(sz, market.markPrice, 'half-up'))} ${coin} position at T0 (${px(market.markPrice, market.tickSize)}) while Future A does nothing.`,
+        summary: `${openSide === 'long' ? 'Long' : 'Short'} ${quantity(sz)} ${coin} at market`,
+        detail: `Opens a ${usd(notional)} ${coin} position at the simulated ${openSide === 'long' ? 'ask' : 'bid'} of ${px(quote, market.tickSize)} while Future A holds.`,
       });
     };
     return (
@@ -201,17 +209,22 @@ export function MobileTicket({
           targetPrice: null,
         },
         summary: `Set ${coin} stop at ${px(accepted, step)}`,
-        detail: `Protects ${pos.size} ${coin} ${pos.side} while Future A keeps no change. Both run through the exact same 10 minutes in 10 seconds.`,
+        detail: `Protects the ${quantity(pos.size)} ${coin} ${pos.side} while Future A holds. Both run through the same 10 minutes in 10 seconds.`,
       });
       return;
     }
 
     if (tab === 'close') {
       const pctLabel = closeShare === '1' ? 'all' : 'half';
+      const size = closeShare === '1' ? pos.size : toStep(mul(pos.size, '0.5', 'floor'), market.lotSize, 'floor');
+      if (cmp(size, '0') <= 0) {
+        setError('Half is smaller than one order step. Choose Close all.');
+        return;
+      }
       setReviewing({
         decision: { kind: 'close', symbol: pos.symbol, share: closeShare, orderType: 'market', price: null },
         summary: `Close ${pctLabel} of ${coin} at market`,
-        detail: `Exits ${closeShare === '1' ? pos.size : toStep(mul(pos.size, '0.5', 'floor'), market.lotSize, 'floor')} ${coin} at the simulated ${pos.side === 'long' ? 'bid' : 'ask'} of ${px(pos.side === 'long' ? market.bid : market.ask, market.tickSize)} while Future A holds.`,
+        detail: `Exits ${quantity(size)} ${coin} at the simulated ${pos.side === 'long' ? 'bid' : 'ask'} of ${px(pos.side === 'long' ? market.bid : market.ask, market.tickSize)} while Future A holds.`,
       });
       return;
     }
@@ -233,7 +246,7 @@ export function MobileTicket({
       setReviewing({
         decision: { kind: 'margin', symbol: pos.symbol, direction: 'add', amount: cleaned },
         summary: `Add ${usd(cleaned)} margin to ${coin}`,
-        detail: `Lowers your liquidation risk using free cash (${usd(scenario.free)} available) while keeping your full ${pos.size} ${coin} position open.`,
+        detail: `Adds cash from the ${usd(scenario.free)} available and keeps the full ${quantity(pos.size)} ${coin} position open.`,
       });
       return;
     }
@@ -241,7 +254,7 @@ export function MobileTicket({
     setReviewing({
       decision: { kind: 'flip', symbol: pos.symbol },
       summary: `Reverse ${coin} to ${pos.side === 'long' ? 'short' : 'long'}`,
-      detail: `Closes ${pos.size} ${coin} ${pos.side} and opens ${pos.size} ${coin} ${pos.side === 'long' ? 'short' : 'long'} at T0.`,
+      detail: `Closes ${quantity(pos.size)} ${coin} ${pos.side} and opens the same size ${pos.side === 'long' ? 'short' : 'long'} at ${px(pos.side === 'long' ? market.bid : market.ask, market.tickSize)}.`,
     });
   }
 
@@ -347,8 +360,8 @@ export function MobileTicket({
 
           {tab === 'flip' ? (
             <p className="rp-m-note">
-              Close {pos.size} {coin} {pos.side} and reverse to {pos.size} {coin} {pos.side === 'long' ? 'short' : 'long'} at{' '}
-              {px(market.markPrice, market.tickSize)}.
+              Close {quantity(pos.size)} {coin} {pos.side} and reverse to the same size {pos.side === 'long' ? 'short' : 'long'} at{' '}
+              {px(pos.side === 'long' ? market.bid : market.ask, market.tickSize)}.
             </p>
           ) : null}
 

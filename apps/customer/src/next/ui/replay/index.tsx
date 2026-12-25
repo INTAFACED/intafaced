@@ -13,7 +13,7 @@ import type { Live } from '../../plug';
 import type { Book as BorrowedBook, CopyNow } from '../../plug/copy';
 import type { ReplayDecision, ReplayRunResult, ReplayScenarioPublic, ReplayScenarioSummary } from '../../plug/replay';
 import { T0CandleChart } from './charts';
-import { coinOf, deltaTone, px, signedUsd, usd, utcClock } from './format';
+import { coinOf, deltaTone, px, quantity, signedUsd, usd, utcClock } from './format';
 import { MobileTicket } from './mobile-ticket';
 import { OutcomeView } from './outcome';
 import { createReplayPlug } from './replay-plug';
@@ -66,10 +66,13 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
   const [gapsOpen, setGapsOpen] = useState<boolean>(false);
   const [bookCursor, setBookCursor] = useState<number>(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const selectedByVisitor = useRef(false);
+  const sending = useRef(false);
 
   const loadScenario = useCallback(
     async (scenarioId: string) => {
-      if (!replay) return;
+      if (!replay || sending.current || lookingUp) return;
+      selectedByVisitor.current = true;
       setLoading(true);
       setError('');
       setResult(null);
@@ -83,7 +86,7 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
       setScenario(res.value);
       setSelectedSymbol(res.value.primaryMarket);
     },
-    [replay],
+    [replay, lookingUp],
   );
 
   // Initial load: fetch starter scenarios and open the first one immediately (or auto-load a copied address when opened from Home's copied book).
@@ -107,19 +110,22 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
       const list = await replay.scenarios();
       if (!alive) return;
       if (list.ok) setSummaries(list.value);
+      if (selectedByVisitor.current) return;
 
       const initialCopied = copiedAddressRef.current;
       if (autoCopied && initialCopied) {
         setLookingUp(true);
         const from = await replay.fromAddress({ address: initialCopied });
-        if (!alive) return;
+        if (!alive || selectedByVisitor.current) return;
         setLookingUp(false);
-        if (from.ok && from.value.ok) {
-          setLoading(false);
+        setLoading(false);
+        if (!from.ok) setError(from.words);
+        else if (!from.value.ok) setError(from.value.words);
+        else {
           setScenario(from.value.scenario);
           setSelectedSymbol(from.value.scenario.primaryMarket);
-          return;
         }
+        return;
       }
 
       if (!list.ok) {
@@ -134,7 +140,7 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
         return;
       }
       const loaded = await replay.scenario(first.id);
-      if (!alive) return;
+      if (!alive || selectedByVisitor.current) return;
       setLoading(false);
       if (!loaded.ok) {
         setError(loaded.words);
@@ -151,25 +157,37 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
   const runDecision = useCallback(
     async (decisionB: ReplayDecision, decisionA: ReplayDecision = null) => {
       if (!replay || !scenario) return { ok: false as const, words: 'No replay scenario is loaded.' };
-      if (running) return { ok: false as const, words: 'A replay run is already in progress.' };
+      if (loading || lookingUp) return { ok: false as const, words: 'Wait for the new replay to load.' };
+      if (sending.current) return { ok: false as const, words: 'A replay run is already in progress.' };
+      sending.current = true;
       setRunning(true);
       setError('');
-      const res = await replay.run({ scenarioId: scenario.id, decisionB, decisionA });
-      setRunning(false);
+      const res = await replay
+        .run({ scenarioId: scenario.id, decisionB, decisionA })
+        .catch(() => ({ ok: false as const, words: 'The replay did not finish. Try again.' }))
+        .finally(() => {
+          sending.current = false;
+          setRunning(false);
+        });
       if (!res.ok) {
         setError(res.words);
         return { ok: false as const, words: res.words };
+      }
+      if (res.value.scenarioId !== scenario.id) {
+        const words = 'This receipt belongs to a different replay. Load the trader again.';
+        setError(words);
+        return { ok: false as const, words };
       }
       setLastDecision(decisionB);
       setResult(res.value);
       return { ok: true as const };
     },
-    [replay, scenario, running],
+    [replay, scenario, loading, lookingUp],
   );
 
   const loadFromAddress = useCallback(
     async (raw: string) => {
-      if (!replay || lookingUp) return;
+      if (!replay || lookingUp || sending.current) return;
       const trimmed = raw.trim();
       if (!ADDRESS_RE.test(trimmed)) {
         setAddrWarn('Use only a public 0x address (42 characters). Never paste a private key or recovery words.');
@@ -177,6 +195,8 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
       }
       setAddrWarn('');
       setError('');
+      selectedByVisitor.current = true;
+      setLoading(false);
       setLookingUp(true);
       const res = await replay.fromAddress({ address: trimmed });
       setLookingUp(false);
@@ -197,7 +217,9 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
   );
 
   const loadActiveTrader = useCallback(async () => {
-    if (!replay || lookingUp || books.length === 0) return;
+    if (!replay || lookingUp || sending.current || books.length === 0) return;
+    selectedByVisitor.current = true;
+    setLoading(false);
     setAddrWarn('');
     setError('');
     setLookingUp(true);
@@ -365,9 +387,9 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
       ) : null}
 
       {/* Main body */}
-      {loading && !scenario ? (
+      {lookingUp || loading ? (
         <div className="rp-empty" role="status">
-          Loading real recorded market minutes…
+          {lookingUp ? 'Comparing complete ten-minute windows across the trader’s positions…' : 'Loading recorded market minutes…'}
         </div>
       ) : scenario && result ? (
         <main className="rp-main-scroll">
@@ -401,14 +423,14 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
                 .map((p) => (
                   <span key={p.symbol} className="rp-pos-chip">
                     <b className={p.side === 'long' ? 'up' : 'down'}>
-                      {p.side.toUpperCase()} {p.size} {coinOf(p.symbol)}
+                      {p.side.toUpperCase()} {quantity(p.size)} {coinOf(p.symbol)}
                     </b>
                     <span>
                       {p.leverage}× {p.marginMode}
                     </span>
                     <span>Entry {px(p.entryPrice)}</span>
                     <span>Mark {px(p.markPrice)}</span>
-                    {p.liquidationPrice ? <span className="risk">Liq {px(p.liquidationPrice)}</span> : null}
+                    <span className="risk">Est. liq {p.liquidationPrice ? px(p.liquidationPrice) : 'unknown'}</span>
                   </span>
                 ))}
               {scenario.positions.length > 2 ? (
@@ -544,7 +566,7 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
               <div key={p.symbol} className="rp-phone-pos">
                 <div className="rp-phone-pos-top">
                   <strong className={p.side === 'long' ? 'up' : 'down'}>
-                    {p.side.toUpperCase()} {p.size} {coinOf(p.symbol)}
+                    {p.side.toUpperCase()} {quantity(p.size)} {coinOf(p.symbol)}
                   </strong>
                   <span className="rp-dim">
                     {p.leverage}× {p.marginMode} · {utcClock(scenario.startMs)} UTC
@@ -560,8 +582,8 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
                     <b>{px(p.markPrice)}</b>
                   </div>
                   <div>
-                    <span>Liq</span>
-                    <b className="risk">{p.liquidationPrice ? px(p.liquidationPrice) : 'None'}</b>
+                    <span>Est. liq</span>
+                    <b className="risk">{p.liquidationPrice ? px(p.liquidationPrice) : 'Unknown'}</b>
                   </div>
                   <div>
                     <span>Open P&L</span>
