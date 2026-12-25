@@ -409,14 +409,15 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       ['Open Money', { k: 'money' }],
     );
   }
-  const no = notSure('balances', plug.account);
-  if (no) return no;
   const drawn = seenOf(plug).account.read(),
     day = known(plug.change('1D', 'place').read()),
     last = drawn.is === 'old' ? drawn.value.everything : undefined,
-    equity = accountAmount(account, 'equity');
+    equity = accountAmount(account, 'equity'),
+    // the last total stands with its time, and never as what there is now
+    no = last ? null : notSure('balances', plug.account);
+  if (no) return no;
   return say(
-    account.everything
+    account.everything && !isOld(plug.account)
       ? `You have ${usd(account.everything, false)}`
       : drawn.is === 'old' && last
         ? `${hadWords(drawn.at)}: ${usd(last, false)}`
