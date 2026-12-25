@@ -18,6 +18,8 @@ export interface PastIn {
   readonly now: Time;
   /** Everything that counts now: coins with a price, by the place they lie in. `value`: what it is worth. Without it nobody hears what each coin did. */
   readonly has: readonly (Leg & { readonly value?: Scaled })[];
+  /** Coins that lie here now without a price, so they are neither in `has` nor in `worth`. */
+  readonly unpriced?: readonly Pick<Leg, 'where' | 'asset'>[];
   /** What everything is worth now. */
   readonly worth: Scaled;
   readonly made: readonly Made[];
@@ -81,6 +83,8 @@ export interface Past {
   readonly older?: boolean;
   /** Something couldn't be read just now and is left out, so that another look can find more. */
   readonly partial?: true;
+  /** It stopped at a coin that has no price now, and goes further back once that is read. */
+  readonly unpriced?: true;
   /** What a coin cost at a moment, as it was counted here, and which coins there are. */
   readonly costs?: { readonly coins: readonly string[]; readonly price: PastIn['price'] };
 }
@@ -227,8 +231,9 @@ interface Way {
   /** One for each moment, the newest first, as far as everything is known. */
   readonly steps: readonly Step[];
   readonly stopped: string | null;
+  readonly unpriced?: true;
 }
-interface WayIn extends Pick<PastIn, 'moved' | 'known' | 'price' | 'only'> {
+interface WayIn extends Pick<PastIn, 'moved' | 'known' | 'price' | 'only' | 'unpriced'> {
   /** The moments, the newest first. */
   readonly times: readonly Time[];
   /** What lies there now but the dollars. */
@@ -249,7 +254,7 @@ const eachOf = (moves: ReadonlyMap<string, Omit<Coin, 'worth'>> | null, worths: 
 };
 
 /** From now back through every move. */
-function wayBack({ moved, known, price, only, times: moments, coins, told, paid }: WayIn): Way {
+function wayBack({ moved, known, price, only, times: moments, coins, told, paid, unpriced = [] }: WayIn): Way {
   const amounts = new Map<string, Map<Leg['where'], Scaled>>();
   let dollars: Scaled = ZERO;
   const put = ({ asset, where, amount }: Leg, way: 1n | -1n) => {
@@ -261,6 +266,7 @@ function wayBack({ moved, known, price, only, times: moments, coins, told, paid 
     amounts.set(asset, places.set(where, (places.get(where) ?? ZERO) + way * amount));
   };
   for (const one of coins) put(one, 1n);
+  const blind = new Set(unpriced.map(nameOf));
 
   /** Since then, coin by coin. Null: from here back nobody can tell it for each. */
   let moves: Map<string, Omit<Coin, 'worth'>> | null = told ? new Map() : null;
@@ -306,6 +312,9 @@ function wayBack({ moved, known, price, only, times: moments, coins, told, paid 
     let rest = dollars;
     const worths: (Leg & { value: Scaled })[] = [];
     for (const [asset, places] of amounts) {
+      // Some of what came in since then lies here without a price: whoever takes it for nothing tells its whole worth as a loss.
+      if (blind.size > 0 && [...places].some(([where, amount]) => amount < ZERO && blind.has(nameOf({ where, asset }))))
+        return { steps, stopped: `The price of ${asset} isn’t known right now.`, unpriced: true };
       const lay = [...places].map(([where, amount]) => ({ where, asset, amount, value: worthAt({ asset, amount }, at, price) }));
       if (lay.some((one) => one.value === null)) return { steps, stopped: `What ${asset} was worth before then isn’t known.` };
       const value = sumOf(lay.map((one) => one.value!));
@@ -332,6 +341,7 @@ const isSame = (a: WayIn, b: WayIn): boolean =>
   alike(a.times, b.times, Object.is) &&
   alike(a.coins, b.coins, (x, y) => x.where === y.where && x.asset === y.asset && x.amount === y.amount) &&
   alike(a.known, b.known, (x, y) => x.from === y.from && x.words === y.words) &&
+  alike(a.unpriced, b.unpriced, (x, y) => x.where === y.where && x.asset === y.asset) &&
   alike(a.only, b.only, Object.is);
 /** The last way back, for whoever asks for the same past again at every new price: only the dollars of now and what trading made are counted anew. */
 export interface WayKept {
@@ -345,10 +355,11 @@ export function pastOf(all: PastIn, kept: WayKept = {}): Past | { readonly why: 
   const made = recordedOf(all).reverse();
   const coins = all.has.filter((one) => !isDollar(one.asset));
   const told = all.has.every((one) => one.value !== undefined);
-  const { moved, known, price, only, paid = price } = all;
-  const from: WayIn = { moved, known, price, paid, told, coins, times: made.map((one) => one.at), ...(only ? { only } : {}) };
+  const { moved, known, price, only, unpriced, paid = price } = all;
+  const times = made.map((one) => one.at);
+  const from: WayIn = { moved, known, price, paid, told, coins, times, ...(only ? { only } : {}), ...(unpriced ? { unpriced } : {}) };
   if (!kept.last || !isSame(kept.last.from, from)) kept.last = { from, is: wayBack(from) };
-  const { steps, stopped } = kept.last.is;
+  const { steps, stopped, unpriced: blind } = kept.last.is;
   if (steps.length === 0 && stopped !== null) return { why: stopped };
 
   const dollars = sumOf(all.has.filter((one) => isDollar(one.asset)).map((one) => one.amount));
@@ -365,7 +376,8 @@ export function pastOf(all: PastIn, kept: WayKept = {}): Past | { readonly why: 
     };
   });
   const now: Moment = { ...NOTHING, t: all.now, worth: all.worth, ...eachOf(told ? new Map() : null, coins) };
-  return { moments: [...moments.reverse(), now], note: all.notes?.length ? all.notes.join(' ') : null, stopped };
+  const note = all.notes?.length ? all.notes.join(' ') : null;
+  return { moments: [...moments.reverse(), now], note, stopped, ...(blind ? { unpriced: blind } : {}) };
 }
 
 /** The moments that the exchange recorded. It ends its record with this very moment, which `now` already is. */

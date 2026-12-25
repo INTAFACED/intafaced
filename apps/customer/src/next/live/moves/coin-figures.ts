@@ -9,6 +9,7 @@ import type { ConvertPair, ConvertQuote } from '../../../features/trade/venue-co
 import type { VenueApi, VenueFeeRates, VenueMarket } from '../../../features/trade/plain';
 import type { Draft } from '../../plug';
 import { taken, type Depth } from '../orders/cost';
+import type { Found } from '../orders/rules';
 import { shown, type Refusal } from '../orders/words';
 
 export type CoinSide = 'buy' | 'sell';
@@ -65,6 +66,20 @@ export function sidesOf(
  */
 export const sellsAll = ({ coin, kept = ZERO }: Pick<Have, 'coin' | 'kept'>, size: Scaled, lot: string): boolean =>
   size > ZERO && size >= downTo(add(coin, kept), lot);
+
+/** Only the free balance can be sold. A whole step left over is a choice, not a rounding remainder. */
+export function unsoldStep(free: Scaled, size: Scaled, base: string, lot: string): Found[] {
+  const left = sub(free, size);
+  if (size <= ZERO || left <= ZERO || left >= (dec(lot) ?? ZERO)) return [];
+  return [
+    {
+      field: 'size',
+      code: 'next.dust_stays',
+      words: `${shown(str(left))} ${base} stays: ${base} goes in steps of ${shown(lot)}.`,
+      weight: 'warns',
+    },
+  ];
+}
 
 /** Said where a purchase needs dollars that lie on the other side. Null when both sides together wouldn't pay for it either. */
 export function apartWords({ dollars, aside }: Have, needs: Scaled, quote: string): string | null {

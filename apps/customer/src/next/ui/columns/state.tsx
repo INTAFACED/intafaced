@@ -1,11 +1,12 @@
 /** Why a piece of a page is empty, in words. Only what was read and holds nothing may say "nothing", and reading never goes on for ever without a word. */
 import { useEffect, useState, useSyncExternalStore, type JSX } from 'react';
 import { add } from '../../base/dec.ts';
-import { still } from '../../base/known.ts';
+import { NOT_YET, still } from '../../base/known.ts';
 import { usePart, whileSeen } from '../../base/use-live.ts';
 import type { Dec, Live } from '../../plug.ts';
 import type { CopyNow } from '../../plug/copy.ts';
-import type { Move } from '../../plug/money.ts';
+import type { Gap, Move } from '../../plug/money.ts';
+import { unreadHere } from './can.ts';
 import { listed } from './cents.ts';
 import { day, hour, seenOf, tone, useKnown, usePlug } from './kit.tsx';
 import { countedOf, type Counted } from '../sheet/rows.ts';
@@ -28,7 +29,7 @@ function stateOf(of: readonly Source[]): string {
 /** The reason, or null once all of it was read. `what` begins the sentence: "Your account". */
 export const useWhy = (what: string, ...of: readonly Source[]): string | null => useWhyOr(null, what, of);
 /** The same, for whoever has nothing to show: `none` is said only of what was read just now, since something may have come since the last reading. */
-function useWhyOr(none: string | null, what: string, of: readonly Source[], long = 'It takes longer than usual.'): string | null {
+function useWhyOr(none: string | null, what: string, of: readonly Source[], long?: string): string | null {
   const watch = useKept(of, () => (f: () => void) => {
     const off = of.map((l) => l && whileSeen(l.watch)(f));
     return () => off.forEach((x) => x?.());
@@ -45,13 +46,39 @@ function useWhyOr(none: string | null, what: string, of: readonly Source[], long
   if (!is) return none;
   if (is === 'old') return none && `Checking ${small}…`;
   if (is === 'not here') return `${what} can’t be shown here.`;
-  if (is === 'reading') return `Reading ${small}…${late ? ` ${long}` : ''}`;
+  if (is === 'reading') return late ? (long ? `Reading ${small}… ${long}` : `Still reading ${small}…`) : `Reading ${small}…`;
   return is.slice(3) || `${what} can’t be read right now.`;
 }
 /** The reason as a line of words. `none` is what it says when everything was read and there is nothing, and `long` why the reading takes long, where that is known. */
-export function Why({ what, of, none, long }: { what: string; of: readonly Source[]; none?: string; long?: string }): JSX.Element | null {
+export function Why({
+  what,
+  of,
+  none,
+  long,
+  className = 'words',
+}: {
+  what: string;
+  of: readonly Source[];
+  none?: string;
+  long?: string;
+  className?: string;
+}): JSX.Element | null {
   const w = useWhyOr(none ?? null, what, of, long);
-  return w ? <p className="words">{w}</p> : null;
+  return w ? <p className={className}>{w}</p> : null;
+}
+/** What stands where no move is listed. That none happened is only said once every list was read: `coming` names the ones that weren't. */
+export function useNoMoves(none = 'No money has moved yet.'): string | null {
+  const of = usePlug().money?.activity({ what: 'money' }),
+    coming = useKnown(of)?.coming ?? [];
+  return useWhyOr(
+    coming.some((x) => x.includes('couldn’t be read'))
+      ? 'What moved can’t be read right now.'
+      : coming.length
+        ? 'Still reading what moved…'
+        : none,
+    'What moved',
+    [of],
+  );
 }
 /**
  * One move under whichever name a line, a notice or a review has for it: what left from here is written down under another name than the one the
@@ -101,7 +128,7 @@ export function useCounted(): Counted {
 /** What stands where a figure isn't there: dots while it is being read, and a dash once it is clear that nobody can say it now. */
 export function useGap(...of: readonly Source[]): '…' | '–' {
   const why = useWhy('It', ...of);
-  return why === null || why.startsWith('Reading') ? '…' : '–';
+  return why === null || /^(Still r|R)eading /.test(why) ? '…' : '–';
 }
 
 /**
@@ -151,13 +178,25 @@ export function Unread({ all }: { all: readonly { id: string; words: string }[] 
     </span>
   );
 }
+/** Where more of this coin could lie and nobody could look, in a sentence. Null: every such place was read, so what is listed is all, and nothing is none. */
+export function useCoinUnread(asset: string | undefined): string | null {
+  const plug = usePlug();
+  usePart<readonly Gap[], string>(plug.money?.gaps ?? NOT_YET, (all) => all.map((g) => g.id).join());
+  const out = asset === undefined ? [] : unreadHere(plug, asset);
+  return out.length ? leftOut(out) : null;
+}
+/** The same where nothing of it is listed. */
+export const notKnownOf = (unread: string): string => `How much you have of it isn’t known now. ${unread}`;
 /** What the total leaves out because nobody could read it, or null when all of it is in there. */
 export function useLeftOut(): string | null {
   const out = useUnread();
-  if (!out.length) return null;
+  return out.length ? leftOut(out) : null;
+}
+/** The same of the pieces that somebody names, for a sentence that is written without a screen. */
+export function leftOut(out: readonly { words: string }[]): string {
   // one sentence: "Your wallet on Base, USDC on Arbitrum and what is on its way between your places couldn’t be read."
   const all = out.map((g, i) => {
-    const what = g.words.replace(UNREAD, '');
+    const what = g.words.replace(/ couldn’t be (read|valued)$/, '');
     return i ? what.replace(/^(Your|What)\b/, (w) => w.toLowerCase()) : what;
   });
   return `${all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]}${UNREAD}.`;

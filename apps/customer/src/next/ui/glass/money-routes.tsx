@@ -3,10 +3,10 @@
  * becomes light from where to where and says itself in one sentence; a press sets the form to it. Money that is on its way stands on its route where
  * it really is. Nothing here moves by itself, and no clock runs unless money does.
  */
-import { isZero } from '../../base/dec.ts';
+import { cmp, isZero } from '../../base/dec.ts';
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type JSX } from 'react';
 import type { Move, Somebody, Way as Road } from '../../plug/money.ts';
-import { cash, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
+import { useKnown, useOpen, usePlug } from '../columns/kit.tsx';
 import { carried } from '../../base/carried.ts';
 import type { Page } from '../columns/trail.ts';
 import { paysNetwork, sumIn } from '../columns/outcome.ts';
@@ -30,9 +30,9 @@ const STAYS = 4000;
 
 /** Beside a time there is room for a sum and no more: then only the whole sentence names the network. */
 const costs = (w: Road): string =>
-  w.fee === null ? 'cost ?' : !isZero(w.fee) ? cash(w.fee) : !paysNetwork(w) ? 'free' : w.takes ? '' : 'network fee';
+  w.fee === null ? 'cost ?' : !isZero(w.fee) ? sumIn(w.asset, w.fee) : !paysNetwork(w) ? 'free' : w.takes ? '' : 'network fee';
 /** A way that is shut for another reason than an empty place. An empty place is only quieter: its figures still count. */
-const shut = (w: Road): boolean => !!w.off && Number(w.most ?? 0) > 0;
+const shut = (w: Road): boolean => !!w.off && w.most !== null && cmp(w.most, '0') > 0;
 function sentence(w: Road): [string, string] {
   if (w.off) return ['', w.off.words];
   const what =
@@ -48,7 +48,7 @@ function sentence(w: Road): [string, string] {
     what,
     w.fee === null
       ? `has no known cost yet${takes ? ` and takes ${takes}` : ''}`
-      : `${!isZero(w.fee) ? `costs ${cash(w.fee)}` : paysNetwork(w) ? 'costs only the network’s own fee' : 'is free'}${takes ? ` and takes ${takes}` : ''}`,
+      : `${!isZero(w.fee) ? `costs ${sumIn(w.asset, w.fee)}` : paysNetwork(w) ? 'costs only the network’s own fee' : 'is free'}${takes ? ` and takes ${takes}` : ''}`,
   ];
 }
 /** Large sums leave their empty cents away, so that they always fit beside their line. */
@@ -128,7 +128,8 @@ function useMoves(): { all: readonly Move[]; gone: Move | null; done(): void } {
     [gone, go] = useState<Move | null>(null),
     [, again] = useState(0);
   useEffect(() => {
-    if (!moves) return;
+    // One that landed long ago is told as open until its list is read: from there on it is watched, or it would land again at every visit.
+    if (!moves || moves.some((m) => m.unread)) return;
     const was = seen.current;
     seen.current = new Map(moves.map((m) => [m.id, m.state]));
     if (!was) return;
@@ -143,7 +144,11 @@ function useMoves(): { all: readonly Move[]; gone: Move | null; done(): void } {
       again((n) => n + 1);
     }, STAYS);
   }, [moves]);
-  return { all: (moves ?? []).filter((m) => !m.endedAt || landed.current.has(m.id)), gone, done: useCallback(() => go(null), []) };
+  return {
+    all: (moves ?? []).filter((m) => (!m.endedAt && !m.unread) || landed.current.has(m.id)),
+    gone,
+    done: useCallback(() => go(null), []),
+  };
 }
 
 interface Props {

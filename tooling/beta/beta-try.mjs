@@ -379,7 +379,12 @@ function build(branch, beta, slotInfo, runner) {
   if (rebuildDeps) {
     fs.rmSync(stampFile, { force: true });
     // Restore unchanged workspace packages from the shared TURBO_CACHE_DIR instead of rebuilding every dependency (project-state#5643).
-    pnpm('exec', 'turbo', 'run', 'build', '--concurrency=2', '--filter=@intafaced/customer^...');
+    runScoped(path.join(slotInfo.build, 'node_modules', '.bin', 'turbo'), [
+      'run',
+      'build',
+      '--concurrency=2',
+      '--filter=@intafaced/customer^...',
+    ]);
     fs.mkdirSync(path.dirname(stampFile), { recursive: true });
     fs.writeFileSync(stampFile, `${packagesStamp}\n`);
   }

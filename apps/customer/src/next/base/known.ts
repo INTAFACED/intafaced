@@ -1,4 +1,4 @@
-import type { Known, Live } from '../plug.ts';
+import type { Known, Live, Plug, Told } from '../plug.ts';
 
 const noop = (): void => {};
 const unwatch = (): (() => void) => noop;
@@ -8,6 +8,9 @@ const unwatch = (): (() => void) => noop;
  * a fresh object at every read would send React's `useSyncExternalStore` into an infinite loop.
  */
 export const still = <T>(snapshot: Known<T>): Live<T> => ({ read: () => snapshot, watch: unwatch });
+
+/** A filtered view cannot acknowledge the whole list. On the live engine only watching `became` leaves unseen orders protected. */
+export const filteredAnswers = (plug: Plug): Live<readonly Told[]> | undefined => plug.became ?? plug.told;
 
 /** Not there yet. */
 export const NOT_YET: Live<never> = still<never>({ is: 'loading' });

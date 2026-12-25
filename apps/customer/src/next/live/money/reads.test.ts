@@ -42,6 +42,11 @@ it('doesn’t make up a coin that was never read, nor choose between two of one 
   expect(withLast(seen({ ETH: '1' }, ['USDC']), seen({ ETH: '1' }, ['USDC']), TOKENS).unread).toEqual(['USDC']);
   const twice = withLast(seen({}, ['USDC']), seen({ USDC: '50' }), [...TOKENS, { symbol: 'USDC' }]);
   expect(twice).toMatchObject({ rows: [], unread: ['USDC'] });
+  // Catches: $9 in the wallet gone from the total for as long as the network was slow, because the exchange pays out one USDC and takes in another
+  const known = { ...seen({ ETH: '1' }, ['USDC']), missed: ['0xusdc'] };
+  const other = withLast(known, seen({ USDC: '50' }), [...TOKENS, { symbol: 'USDC' }]);
+  expect(amounts(other)).toEqual({ ETH: '1', USDC: '50' });
+  expect(other).toMatchObject({ unread: [], missed: [], kept: true });
 });
 
 // Catches: exactly $1,000 of Spending gone from "Everything you have" while the partner started again, and back a minute later.

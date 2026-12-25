@@ -1111,6 +1111,18 @@ export class VenueProtections implements AgentUse {
     const market = known ?? (await venue.markets(null)).value.find((m) => m.symbol === row.symbol);
     const intent = last.stored.prepared.intent;
     const worst = intent.kind === 'place_order' ? intent.price : null;
+    if (worst !== null && (!market || !market.mark.known)) {
+      const now = this.deps.now();
+      const account: UserVenueAccount = { venueId: row.venueId, owner: row.owner, subAccount: null };
+      const held = await heldPositions(venue, account, row.createdAt);
+      if (positionEnded(row, held)) {
+        await this.deps.store.note(row.id, null, now);
+        await this.deps.store.move(row.id, 'firing', 'cancelled', now, { cancelReason: 'position_closed' });
+        return;
+      }
+      await this.deps.store.note(row.id, `our engine could not read a mark price for ${row.symbol}; it tries again on every pass`, now);
+      return;
+    }
     const ranPast =
       worst !== null &&
       market?.mark.known === true &&
@@ -1125,17 +1137,24 @@ export class VenueProtections implements AgentUse {
     const account: UserVenueAccount = { venueId: row.venueId, owner: row.owner, subAccount: null };
     const venue = await this.deps.door.venue();
     const market = known ?? (await venue.markets(null)).value.find((m) => m.symbol === row.symbol);
-    const position = (await venue.positions(account)).value.find((p) => p.symbol === row.symbol && p.size !== ZERO);
-    if (!market || !market.mark.known || !position || (position.side === 'long') !== (row.side === 'sell')) {
+    const held = await heldPositions(venue, account, row.createdAt);
+    if (positionEnded(row, held)) {
+      await this.deps.store.note(row.id, null, now);
       await this.deps.store.move(row.id, 'firing', 'cancelled', now, { cancelReason: 'position_closed' });
       return;
     }
+    if (!market || !market.mark.known) {
+      await this.deps.store.note(row.id, `our engine could not read a mark price for ${row.symbol}; it tries again on every pass`, now);
+      return;
+    }
+    const signedSize = held.signed.get(row.symbol) ?? ZERO;
+    const positionSize = signedSize < ZERO ? -signedSize : signedSize;
     const intent: PlaceUserOrderIntent = {
       kind: 'place_order',
       symbol: row.symbol,
       side: row.side,
       type: 'market',
-      amount: min(row.quantity, position.size),
+      amount: min(row.quantity, positionSize),
       price: this.worstPrice(row.side, market.mark.value, market.tickSize),
       timeInForce: 'IOC',
       reduceOnly: true,

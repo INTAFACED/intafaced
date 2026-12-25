@@ -48,6 +48,36 @@ describe('the recorded TEST order (hl-recorded)', () => {
 });
 
 describe('the venue protocol over HTTP (answerUserVenue)', () => {
+  // Catches: a previous amount or a different account's fill sent after a trade, and a new row disappearing behind an old list.
+  it('carries unchanged frozen fills across new lists and writes exactly the fresh amounts and times', async () => {
+    const base = recorded();
+    const at = new Date(RECORDED_ORDER_NOW_MS);
+    const first = Object.freeze({ fillId: '1', amount: parseAmount('0.000000000000000001'), filledAt: at });
+    const mutable = { fillId: '2', amount: parseAmount('0.05'), filledAt: at };
+    const added = Object.freeze({ ...first, fillId: '3', filledAt: new Date(at.getTime() + 1) });
+    let rows = Object.freeze([first, mutable]);
+    let account = '1';
+    const fills = async () => ({ venueId: base.venue.id, account, value: rows, asOf: at, reportedAt: null });
+    const venue = Object.assign(base, { fills });
+    const read = async () => {
+      const [status, answer] = await post(venue, '/fills', { account: RECORDED_ORDER_ACCOUNT, since: new Date(0) });
+      expect(status).toBe(200);
+      expect(userVenueAnswerJson(answer)).toBe(JSON.stringify(encodeVenueWire(await fills())));
+      return (answer as { value: readonly unknown[] }).value;
+    };
+    const before = await read();
+    mutable.amount = parseAmount('1.5');
+    rows = Object.freeze([first, mutable, added]);
+    const after = await read();
+    expect(after[0]).toBe(before[0]);
+    expect(after[1]).not.toBe(before[1]);
+    expect(before).toHaveLength(2);
+    expect(after).toHaveLength(3);
+    expect(await read()).toBe(after);
+    account = '2';
+    rows = Object.freeze([Object.freeze({ ...first, amount: parseAmount('7') })]);
+    expect((await read())[0]).not.toBe(before[0]);
+  });
   it("the scheduled-cancel read takes svc-trade's record of the signed ones over the wire, its times as times (#13209)", async () => {
     const at = new Date(RECORDED_ORDER_NOW_MS + 60_000);
     const signed = { unanswered: false, accepted: [{ preparedAt: new Date(RECORDED_ORDER_NOW_MS), cancelsAt: at }] };

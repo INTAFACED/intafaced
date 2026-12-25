@@ -21,7 +21,7 @@ import { copyHistory } from './copy/line';
 import { standingOf } from './copy/standing';
 import { forVisitors } from './copy/visitor';
 import { createDaily } from './daily';
-import { createDeal } from './deal';
+import { lazyDeals } from './deal/lazy';
 import { accountScope, keeper } from './kept';
 import { createLists, readLists } from './lists';
 import * as market from './market';
@@ -29,6 +29,7 @@ import * as money from './money';
 import { asksWhich } from './money/copied';
 import { lastWeeksOf } from './money/drawn';
 import { drawn, moneyWith } from './money/rooms';
+import { lacksPlace, lacksTrading } from './money/have';
 import { everyFundingKey } from './money/lists';
 import { pastComes, standsAnew } from './money/settled';
 import * as then from './money/then';
@@ -43,8 +44,8 @@ import { withMoves } from './moves/listed';
 import { createOrders } from './orders/engine';
 import { bothFirst, coinOf, feeShare } from './orders/words';
 import { createRest } from './rest';
-import { createReading } from './reading';
 import { startCandlesKept } from './candles-kept';
+import { startListsKept } from './lists-kept';
 import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
@@ -52,7 +53,7 @@ import { createRisk } from './risk';
 import { createSay, seenNow, type SayDeps } from './say';
 import { api, firstStep, madeWallet, owner, read, statusRead, userId, venue, venueStatus, walletNow, type Reading } from './services';
 import { createShared } from './shared';
-import { derive, has, LOADING, map, perKey, type Answer } from './store';
+import { derive, has, lazyLive, LOADING, map, perKey, type Answer, type Get } from './store';
 import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
@@ -266,6 +267,7 @@ const typed: SayDeps = {
   positions: account.positions,
   orders: account.orders,
   holdings: money.holdings,
+  gaps: money.gaps,
   watchlist,
   setting: (id) => orders.leverage(id),
   lastRisk: () => {
@@ -461,6 +463,11 @@ const copied = {
   history: copyHistory(ownCopy.now, remembered),
   seen: remembered('copy', withVisitors.now, { keep: standingOf, stays: true }),
 };
+/** What is told of everything they have is kept only with every place in it: the next visit draws it before it knows any gap. */
+function whole<T>(now: T): T | null {
+  const all = money.have.read();
+  return 'value' in all && lacksPlace(all.value) ? null : now;
+}
 const seenAccount = remembered('account', money.drawnAccount, {
   stays: true,
   // trading answers first: until the other places did, the sum is still the last one that was whole
@@ -468,14 +475,25 @@ const seenAccount = remembered('account', money.drawnAccount, {
     now.everything === undefined && last.everything !== undefined && get(money.have).is === 'loading'
       ? { ...now, everything: last.everything }
       : null,
-  keep: (now) => (now.everything === undefined ? null : now),
+  keep: (now) => (now.everything === undefined ? null : whole(now)),
 });
+const withoutTrading = (get: Get): boolean => {
+  const all = get(money.have);
+  return 'value' in all && lacksTrading(all.value);
+};
 const seen: Plug['seen'] = {
   account: seenAccount,
-  holdings: remembered('holdings', then.holdings, { stays: true }),
+  holdings: remembered('holdings', then.holdings, {
+    stays: true,
+    fill: (get, _, last) => (withoutTrading(get) ? last : null),
+    keep: whole,
+  }),
+  positions: remembered('positions', account.positions, { stays: true }),
+  orders: remembered('orders', account.orders, { stays: true }),
+  day: remembered('day', then.change('1D', 'everything'), { stays: true, keep: whole }),
   activity: remembered('activity', drawn, { stays: true, keep: lastWeeksOf }),
 };
-const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything')));
+const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything'), { keep: whole }));
 
 /** The exchange says it of itself. Somebody without an account may only read its public list, which says it too. */
 const practice = (): boolean => access.status()?.venue.practice ?? market.prices.read() === 'real';
@@ -532,7 +550,7 @@ const plug: Plug = {
   fills: account.fills,
   trades,
   records,
-  deal: createDeal(orders),
+  deal: lazyDeals(() => import('./deal').then(({ createDeal }) => createDeal(orders))),
   past: account.past,
   events: account.events,
   dangers: withFailed(risk.dangers, owned),
@@ -545,6 +563,7 @@ const plug: Plug = {
   became: orders.became,
   watchlist,
   kept,
+  previewChanges: orders.looks,
   preview(draft) {
     if (topUps.isMine(draft)) return topUps.preview(draft);
     if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
@@ -556,7 +575,9 @@ const plug: Plug = {
   lasts: lasting.lasts,
   warmLasts: lasting.shown,
   usualStop,
-  reading: createReading(() => (access.status()?.venue.practice ? ownCopy.now : undefined)),
+  reading: lazyLive(() =>
+    import('./reading').then(({ createReading }) => createReading(() => (access.status()?.venue.practice ? ownCopy.now : undefined))),
+  ),
   whatIf: (prices, draft) => whatIf(prices, risk.after(draft)),
   say(text, here, how) {
     const said = saying(text, here, how);
@@ -619,6 +640,7 @@ export function openPlug(): { plug: Plug; door: AtDoor; stop(): void } {
   const stops = [
     remember(),
     startCandlesKept(),
+    startListsKept(),
     startWallet(),
     access.start(),
     orders.start(),

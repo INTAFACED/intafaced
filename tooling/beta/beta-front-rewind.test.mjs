@@ -11,8 +11,8 @@ import { OWN_CODE_PATH, appRequestHeaders, frontApp, viewerToken } from './beta-
 import { archiveServedBuild, betaPaths, frontFingerprint, serveMailbox, syncFront } from './beta-host.mjs';
 import { purgeRevokedRewindTapes } from './beta-invited.mjs';
 import { REWIND_INGEST_PATH, REWIND_PROBE_HASH, REWIND_PROBE_PATH, REWIND_PROBE_SCRIPT, withRewindProbe } from './beta-rewind-probe.mjs';
-import { REDACTED, actorHash, scrubEvent } from './beta-rewind-scrub.mjs';
-import { LIVE_REWIND_DIR, RETENTION_MS, RewindStore, rewindOptedIn } from './beta-rewind-store.mjs';
+import { REDACTED, actorHash, scrubEvent, scrubHttpExchange } from './beta-rewind-scrub.mjs';
+import { LIVE_REWIND_DIR, RETENTION_MS, RewindStore, hourKeyOf, rewindOptedIn } from './beta-rewind-store.mjs';
 
 const PUBLIC_WALLET_ADDR = '0x71C7656EC7ab88b098defB751B7401B5f6d8976F';
 const TEST_HTML =
@@ -362,6 +362,11 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
     return res;
   };
 
+  const privateDetail = randomBytes(12).toString('hex');
+  const timeout = Object.assign(new Error(privateDetail), { name: 'TimeoutError' });
+  const rejectedRead = Promise.reject(timeout);
+  rejectedRead.catch(() => {});
+
   const sandbox = {
     console,
     URL,
@@ -443,6 +448,13 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
         return Promise.resolve({ ok: true, status: 204 });
       }
       origFetchCalls.push({ input, init });
+      if (input.endsWith('/slow')) {
+        const response = fakeResponse({});
+        response.headers.set('retry-after', '30');
+        response.headers.set('x-private', privateDetail);
+        response.text = () => rejectedRead;
+        return Promise.resolve(response);
+      }
       return Promise.resolve(fakeResponse({ positions: [] }));
     },
     WebSocket: FakeWebSocket,
@@ -479,6 +491,12 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   assert.equal(origFetchCalls[1].init, undefined);
   assert.equal(origFetchCalls[2].init, undefined);
 
+  const slow = await sandbox.fetch('/api/v1/slow');
+  const slowRid = origFetchCalls[3].init.headers.get('x-beta-rid');
+  const read = slow.text();
+  assert.equal(read, rejectedRead);
+  await assert.rejects(read, (err) => err === timeout);
+
   // Wrapped WebSocket records allowlisted ws.in/ws.out and strips auth tokens.
   const ws = new sandbox.WebSocket('wss://beta.intafaced.com/ws?token=secret_query');
   wsInstance.emit('open', {});
@@ -501,6 +519,15 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   perfNow += 320;
   for (const fn of winListeners.pointerup) fn({ pointerId: 2, clientX: 14, clientY: 23, target: btn });
 
+  const down = perfNow;
+  for (const fn of winListeners.pointerdown) fn({ pointerId: 3, clientX: 10, clientY: 20, target: btn });
+  perfNow += 100;
+  for (const fn of winListeners.pointermove) fn({ pointerId: 3, clientX: 65, clientY: 20 });
+  perfNow += 50;
+  for (const fn of winListeners.pointermove) fn({ pointerId: 3, clientX: 10, clientY: 20 });
+  perfNow += 580;
+  for (const fn of winListeners.pointerup) fn({ pointerId: 3, clientX: 10, clientY: 20, target: btn });
+
   // Input redaction on password vs numeric trade size.
   const pwdInput = {
     tagName: 'INPUT',
@@ -520,7 +547,17 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   };
   for (const fn of winListeners.input) fn({ target: pwdInput });
   for (const fn of winListeners.input) fn({ target: sizeInput });
+  const planted = String(100_000 + (randomBytes(3).readUIntBE(0, 3) % 900_000));
+  const unlabeled = { ...sizeInput, name: '', value: '1234', getAttribute: () => null };
+  const decimal = { ...unlabeled, value: '0.012', getAttribute: (a) => (a === 'inputmode' ? 'decimal' : null) };
+  for (const fn of winListeners.input) {
+    fn({ target: unlabeled });
+    fn({ target: { ...sizeInput, value: planted } });
+    fn({ target: decimal });
+    fn({ target: { ...pwdInput, name: privateDetail, getAttribute: () => privateDetail } });
+  }
   for (const fn of winListeners.keydown) fn({ key: 'a', target: pwdInput });
+  for (const fn of docListeners.visibilitychange) fn();
 
   // Belief sampling: emits once on initial sample, zero on unchanged repeat, emits again when changed.
   const beliefInterval = intervals.find((x) => x.ms === 2000);
@@ -530,14 +567,27 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   beliefInterval.fn();
 
   // Trigger fetch flush and assert recorded events.
-  const flushInterval = intervals.find((x) => x.ms === 1000);
+  sandbox.innerWidth = 960;
+  const flushInterval = intervals.find((x) => x.ms === 2500);
   flushInterval.fn();
   assert.equal(flushes.length, 1);
   const evs = flushes[0].events;
   assert.ok(flushes[0].header?.route === '/trade');
+  assert.equal(flushes[0].header.viewport.width, 1440, 'the first upload keeps the initial screen size');
   assert.ok(evs.some((e) => e.kind === 'http.start' && e.rid === sentRid && e.query.symbol === 'BTC-PERP' && !('token' in e.query)));
   assert.ok(evs.some((e) => e.kind === 'http.headers' && e.rid === sentRid && e.status === 200));
   assert.ok(evs.some((e) => e.kind === 'http.body' && e.rid === sentRid));
+  const retry = evs.find((e) => e.kind === 'http.headers' && e.rid === slowRid);
+  assert.deepEqual(retry.headers, { 'retry-after': '30' });
+  assert.equal(JSON.stringify(flushes).includes(privateDetail), false);
+  const rejected = evs.filter((e) => e.kind === 'http.body' && e.rid === slowRid);
+  assert.equal(rejected.length, 1);
+  assert.equal(rejected[0].error, 'TimeoutError');
+  assert.equal(rejected[0].ok, false);
+  assert.equal(rejected[0].errorMessage, '');
+  const unsafeHeaders = { ...retry, headers: { 'retry-after': '123456', 'x-private': privateDetail } };
+  assert.equal(scrubEvent(unsafeHeaders).headers, undefined);
+  assert.deepEqual(scrubEvent(retry).headers, retry.headers);
   assert.ok(evs.some((e) => e.kind === 'ws.open' && e.path === '/ws'));
   const wsOut = evs.filter((e) => e.kind === 'ws.out');
   assert.equal(wsOut.length, 1);
@@ -547,14 +597,35 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   assert.equal(wsIn[0].frame.email, undefined);
   assert.ok(evs.some((e) => e.kind === 'ui.press' && e.durationMs === 50 && e.target.label === 'Close position'));
   assert.ok(evs.some((e) => e.kind === 'ui.hold' && e.durationMs === 320 && e.cancelled === false));
+  const drag = evs.find((e) => e.kind === 'ui.hold' && e.durationMs === 730);
+  assert.deepEqual([drag.peakDx, drag.peakDy, drag.peakAtMs, drag.endDx, drag.endDy, drag.movedPx], [55, 0, down + 100, 0, 0, 55]);
   const inputs = evs.filter((e) => e.kind === 'ui.input');
   assert.equal(inputs[0].redacted, true);
   assert.equal(inputs[0].length, 'SensitiveValue123'.length);
   assert.equal('value' in inputs[0], false);
   assert.equal(inputs[1].value, '0.25');
   assert.equal(inputs[1].allowlistedTradeField, true);
+  assert.equal(inputs[2].redacted, true);
+  assert.equal(inputs[3].redacted, true);
+  assert.equal(scrubEvent(inputs[4]).value, '0.012');
+  assert.deepEqual(inputs[5].target, { tag: 'input' });
+  assert.ok(inputs.every((input) => input.value !== planted));
+  assert.equal(scrubEvent({ ...inputs[1], value: planted }).value, undefined);
+  assert.equal(scrubEvent({ ...inputs[1], value: privateDetail }).value, undefined);
+  assert.equal(scrubEvent({ ...inputs[1], target: {} }).value, undefined);
+  assert.ok(evs.some((e) => e.kind === 'ui.visibility' && e.state === 'visible'));
   assert.ok(evs.some((e) => e.kind === 'ui.key' && e.key === '[REDACTED]' && e.redacted === true));
   assert.equal(evs.filter((e) => e.kind === 'belief').length, 2, 'idle repeat emits zero duplicate belief events');
+
+  // Exceeding 128 buffered events schedules an immediate async flush (0ms timeout) without blocking the event handler.
+  const timeoutsBeforeBurst = timeouts.length;
+  for (let i = 0; i < 130; i += 1) {
+    sandbox.history.pushState({}, '', `/trade/burst-${i}`);
+  }
+  const immediateFlushTimeout = timeouts.slice(timeoutsBeforeBurst).find((x) => x.ms === 0);
+  assert.ok(immediateFlushTimeout, 'exceeding 128 events schedules immediate flush');
+  immediateFlushTimeout.fn();
+  assert.equal(flushes.length, 2, 'scheduled immediate flush posts buffered burst');
 
   // Beacon cap <= 58 KB drops oldest events so the tail always fits.
   for (let i = 0; i < 400; i += 1) {
@@ -578,7 +649,7 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
       },
     },
     addEventListener: () => {},
-    setInterval: (fn, ms) => (ms === 1000 ? (noMarkerBox._flush = fn) : null),
+    setInterval: (fn, ms) => (ms === 2500 ? (noMarkerBox._flush = fn) : null),
     fetch: (input, init) => {
       if (input === REWIND_INGEST_PATH) noMarkerFlushes.push(init.body);
       return Promise.resolve({ ok: true, status: 204 });
@@ -590,6 +661,27 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   dclCb();
   noMarkerBox._flush?.();
   assert.equal(noMarkerFlushes.length, 0, 'missing test marker stops recording and never flushes');
+});
+
+// Catches: losing a partial notification outage or copying the alert details while recording it.
+test('only notification batch status and counts survive, including the partial failure of one read', () => {
+  const detail = randomBytes(16).toString('hex');
+  const resBody = [
+    { result: { data: { items: [{ id: detail }, { title: detail }], recipient: detail } } },
+    { error: { message: detail, data: { httpStatus: 503, path: detail } } },
+  ];
+  const projected = [{ result: { data: { items: [{}, {}] } } }, { error: { data: { httpStatus: 503 } } }];
+  for (const names of ['alerts.list,inbox.unreadCount', 'notify.alerts,notify.unreadCount']) {
+    const path = '/api/notify/trpc/' + names;
+    const rawUrl = path + '?batch=1&input=' + detail;
+    const exchange = scrubHttpExchange({ method: 'GET', rawUrl, resBody });
+    assert.deepEqual(exchange.resBody, projected);
+    assert.equal(JSON.stringify(exchange).includes(detail), false);
+    assert.equal(scrubHttpExchange({ method: 'GET', rawUrl: path, resBody }).mode, 'meta_only');
+    assert.equal(scrubHttpExchange({ method: 'GET', rawUrl, resBody: [resBody[0]] }).resBody, null);
+  }
+  const unknown = '/api/notify/trpc/notify.alerts,notify.unknown?batch=1';
+  assert.equal(scrubHttpExchange({ method: 'GET', rawUrl: unknown, resBody }).mode, 'meta_only');
 });
 
 // Catches: x-beta-rid leaking to upstream, cross-viewer rid/session spoofing poisoning another viewer's tape, or any planted secret surviving end-to-end Brotli/gzip HTTP tap + event ingest (project-state#5648).
@@ -996,6 +1088,34 @@ test('syncFront fingerprint tracks rewind sibling files and archiveServedBuild a
   const meta = JSON.parse(fs.readFileSync(path.join(buildsDir, curSha, 'meta.json'), 'utf8'));
   assert.equal(meta.sha, curSha);
   assert.equal(meta.archivedAt, new Date(now).toISOString());
+});
+
+// Catches: a fast browser clock extending retention after recording stops (project-state#5648).
+test('an idle beta expires old recordings by receipt time without archiving another build', (t) => {
+  const paths = betaPaths(makeTempDir(t));
+  const dir = path.join(paths.root, 'rewind');
+  const dist = path.join(paths.checkout, 'apps', 'customer', 'dist');
+  fs.mkdirSync(dist, { recursive: true });
+  fs.writeFileSync(path.join(dist, 'index.html'), TEST_HTML);
+  const now = Date.UTC(2026, 11, 25, 9);
+  const expired = now - RETENTION_MS - 3_600_000;
+  const fresh = now - RETENTION_MS + 3_600_000;
+  const store = new RewindStore({ dir });
+  for (const ts of [expired, fresh]) {
+    const result = store.appendEvents({
+      actor: 'a_0000000000000001',
+      sessionId: 'idle_fixture',
+      ts,
+      events: [{ kind: 'ui.press', ts: now + 60_000 }],
+    });
+    assert.equal(result.hourKey, hourKeyOf(ts));
+  }
+  const result = archiveServedBuild(paths, null, { now });
+  assert.equal(result.archived, false);
+  assert.equal(fs.existsSync(path.join(dir, 'builds')), false);
+  assert.deepEqual(result.prunedRewind.deletedHours, [hourKeyOf(expired)]);
+  assert.equal(fs.existsSync(path.join(dir, hourKeyOf(expired))), false);
+  assert.equal(fs.existsSync(path.join(dir, hourKeyOf(fresh))), true);
 });
 
 // Catches: revoking a viewer failing to delete their rewind tapes, deleting another viewer's tapes, or creating rewind/ when rewind was never used (project-state#5648).

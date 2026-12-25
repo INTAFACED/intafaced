@@ -854,7 +854,6 @@
 }
 @keyframes unfold {
   from {
-    opacity: 0;
     translate: 0 -6px;
   }
 }

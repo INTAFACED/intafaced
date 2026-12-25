@@ -1,6 +1,7 @@
 /** The picture of one trade: the prices from a little before it until a little after, every order that filled in it where it filled, and its stop and its target for as long as they stood. */
 import { memo, useCallback, useEffect, useMemo, useRef, type JSX } from 'react';
 import { toPixel } from '../../base/dec.ts';
+import { onBlank } from '../../base/blank.ts';
 import type { Candle, Dec, Market, Step } from '../../plug.ts';
 import type { Deal } from '../../plug/deal.ts';
 import { hearCandles, steps, words } from '../columns/chart.tsx';
@@ -311,7 +312,9 @@ export const DealChart = memo(function DealChart({
       });
     o.observe(el);
     void document.fonts?.load('500 11px Glass').then(again);
+    const end = onBlank(el, again);
     return () => {
+      end();
       o.disconnect();
       cancelAnimationFrame(frame.current);
       frame.current = 0;

@@ -11,6 +11,7 @@ import type { Candle, MarketId, Plug, Position, Side } from '../../plug.ts';
 import { useLive } from '../../base/use-live.ts';
 import { Face, cash, many, pct, priced, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
 import { costs, makes } from '../columns/cents.ts';
+import { useLong } from '../columns/fresh.tsx';
 import { idOf } from '../columns/trail.ts';
 import { reached } from '../desk/chart/noise.ts';
 import { amount, showLine, riskDollars } from './entry.ts';
@@ -126,7 +127,7 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
     account = useLive(plug.account);
   const day = useKnown(useMemo(() => plug.candles(market, '1d'), [market, plug])),
     hour = useKnown(useMemo(() => plug.candles(market, '1h'), [market, plug]));
-  const start = account.is === 'known' ? riskDollars(account.value.everything) : null;
+  const start = 'value' in account ? riskDollars(account.value.everything) : null;
   const [own, set] = useState<string | null>(null),
     risk = own ?? start ?? '';
   const good = amount(risk);
@@ -238,7 +239,9 @@ export function Stop({ source, trade, phone, updating }: { source: Plug; trade: 
       ? Number(round(div(mul(abs(sub(exact, mark)), '100', 'half-up'), mark, 'half-up'), 1, 'half-up'))
       : distance;
   const valid = stop && cmp(stop, '0') > 0 && (down ? cmp(stop, mark) < 0 : cmp(stop, mark) > 0);
-  const scenario = valid && !updating ? source.whatIf({ [trade.market]: stop }) : null;
+  // While the newest prices are away it stands on the last ones, and only the way on to the form waits.
+  const late = useLong(updating);
+  const scenario = valid ? source.whatIf({ [trade.market]: stop }) : null;
   const result = scenario?.positions.find((p) => p.market === trade.market);
   const before =
     result?.ends === 'liquidation' ||
@@ -300,15 +303,13 @@ export function Stop({ source, trade, phone, updating }: { source: Plug; trade: 
         />
       </div>
       <div role="status">
-        {updating ? (
-          <small>Waiting for current prices…</small>
-        ) : before ? (
+        {before ? (
           <p>Liquidation could come before this stop.</p>
         ) : result ? (
           <>
             {scenario?.change !== undefined ? (
               <div className="ft-row">
-                <span>From now · before fees</span>
+                <span>{updating ? 'From the last price · before fees' : 'From now · before fees'}</span>
                 <b className={tone(scenario.change)}>{makes(scenario.change)}</b>
               </div>
             ) : null}
@@ -321,17 +322,17 @@ export function Stop({ source, trade, phone, updating }: { source: Plug; trade: 
           <small>Waiting for a valid stop price.</small>
         )}
       </div>
-      {!updating && source === plug ? (
+      {source === plug ? (
         <button
           type="button"
           className="press"
-          disabled={!result || !!before || !valid}
+          disabled={updating || !result || !!before || !valid}
           onClick={() => {
             if (stop && result && !before)
               open('', { k: 'exit', market: trade.market, id: idOf(plug, trade.market), what: 'stop', at: stop });
           }}
         >
-          Open stop form
+          {late ? 'Needs a fresh price' : 'Open stop form'}
         </button>
       ) : (
         <small>Only a look. No order is placed.</small>

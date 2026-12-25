@@ -5,6 +5,7 @@
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { isWithout } from '../../base/fired.ts';
 import { ifClosed } from '../../base/at-price.ts';
+import { useBlank } from '../../base/blank.ts';
 import { add, sign, toPixel } from '../../base/dec.ts';
 import { exactGain, shareOf } from '../../base/made.ts';
 import { usePart } from '../../base/use-live.ts';
@@ -16,7 +17,7 @@ import { useAt, useHead, type Times } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
 import { dollars } from '../sheet/figures.ts';
 import { REACH, rangeOf, spanOf, stamp, dayWord, timeWord, type Moment, type Span } from '../sheet/moment.ts';
-import { ifAll, readNow } from '../sheet/rows.ts';
+import { ifAll, readNow, uncountedWords } from '../sheet/rows.ts';
 import { FOOT, GAP, TOP, drawLeft, drawRight, even, gutOf, pen, scaleOf, wrapped, type Bend, type Mark, type Scale } from './hero-ink.ts';
 import { useLean } from './lean.ts';
 import { Lens } from './parts.tsx';
@@ -162,7 +163,9 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
   const step = useRef(4),
     stood = useRef<number | null>(null),
     k = usePart(seenOf(plug).account, (a) => {
-      const v = toPixel(totalOf(a) ?? '0');
+      const amount = totalOf(a);
+      if (amount === null) return null;
+      const v = toPixel(amount);
       return stood.current !== null && Math.abs(v - stood.current) < step.current ? stood.current : (stood.current = v);
     }),
     total = 'value' in k ? k.value : null;
@@ -275,7 +278,8 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     fresh.current = true;
     if (span === 'week' && first.t > Date.now() - 1.6 * 86_400_000) times.line.reach('day');
   });
-  useOnLayout([w, h, total, past, plug, devicePixelRatio, inked, right, counted, turn, l, marks, gut, note], () => {
+  const blank = useBlank(ink);
+  useOnLayout([w, h, total, past, plug, devicePixelRatio, inked, right, counted, turn, l, marks, gut, note, blank], () => {
     const cv = ink.current;
     if (!cv || !w || h < 60 || total === null) return;
     const k = devicePixelRatio || 1,
@@ -303,11 +307,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
       g.font = '500 11px Glass, sans-serif';
       g.textAlign = 'left';
       g.fillStyle = tint('t3', 0.58);
-      wrapped(
-        g,
-        counted === 'reading' ? 'Reading your trades…' : 'Your trades can’t be read right now, so this isn’t known.',
-        x1 - x0,
-      ).forEach((line, i) => g.fillText(line, x0, s.mid - 12 + i * 15));
+      wrapped(g, uncountedWords(plug), x1 - x0).forEach((line, i) => g.fillText(line, x0, s.mid - 12 + i * 15));
     }
     shape.current++;
   });

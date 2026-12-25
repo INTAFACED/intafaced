@@ -134,6 +134,18 @@ interface BigProps {
     { of: readonly (readonly [string, string])[]; on: string; set(v: string): void } | undefined;
   under?: ReactNode;
 }
+/**
+ * Enter in a field presses the form's own button, because that button carries the sign for Enter. It does what the button says then, "Allow trading"
+ * too, and waits as long as the button does until new words were seen (`useMeant`).
+ */
+export function entered(e: React.KeyboardEvent<HTMLInputElement>, go: () => void): void {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  if (e.repeat) return;
+  const button = e.currentTarget.closest('.form, .m-form')?.querySelector<HTMLButtonElement>('button.press:not(.quiet), button.m-go');
+  if (button) button.click();
+  else go();
+}
 /** The one thing that is typed. Every key is answered under it at once. */
 export function Big({ label, value, set, go, wrong, dollars, unit, said, units, under }: BigProps): JSX.Element {
   const typed = useTyped(value, set, said);
@@ -154,12 +166,7 @@ export function Big({ label, value, set, go, wrong, dollars, unit, said, units, 
             spellCheck={false}
             placeholder="0"
             aria-invalid={wrong}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                if (!e.repeat) go();
-              }
-            }}
+            onKeyDown={(e) => entered(e, go)}
           />
           {unit ? <em>{unit}</em> : null}
         </span>
@@ -198,12 +205,7 @@ export const Small = ({
         autoComplete="off"
         spellCheck={false}
         placeholder={placeholder}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            if (!e.repeat) go();
-          }
-        }}
+        onKeyDown={(e) => entered(e, go)}
       />
     </label>
   );
@@ -229,6 +231,16 @@ export const Picks = ({
         type="button"
         aria-disabled={!v || undefined}
         aria-pressed={!!v && (v === on || (!!near && Math.abs(Number(v) / Number(on) - 1) < 0.004))}
+        onMouseDown={(e) => {
+          // Leave Enter with the field. Tab still puts it on the choice itself.
+          if (e.button !== 0) return;
+          const form = e.currentTarget.closest('.form');
+          const field = form?.querySelector<HTMLInputElement>('input:focus') ?? form?.querySelector<HTMLInputElement>('input[data-main]');
+          if (field) {
+            e.preventDefault();
+            field.focus({ preventScroll: true });
+          }
+        }}
         onClick={() => {
           if (v) set(v);
         }}
@@ -241,6 +253,7 @@ export const Picks = ({
 export function Press({
   children,
   press,
+  autoFocus,
   off,
   quiet,
   hint = ENTER,
@@ -248,21 +261,15 @@ export function Press({
 }: {
   children: ReactNode;
   press(): void;
+  /** It takes the place of the hold: the keyboard comes to it, and it waits until its words were seen. */ autoFocus?: boolean;
   off?: boolean;
   quiet?: boolean;
   hint?: string;
   step?: Step | undefined;
 }): JSX.Element {
-  const go = useMeant(step?.words ?? '', !step && !!off, () => (step ? void step.start() : press()));
+  const go = useMeant(step?.words ?? '', !step && !!off, () => (step ? void step.start() : press()), autoFocus);
   return (
-    <button
-      type="button"
-      className={`press${quiet ? ' quiet' : ''}`}
-      {...go}
-      onKeyDown={(e) => {
-        if (e.repeat && e.key === 'Enter') e.preventDefault();
-      }}
-    >
+    <button key={step?.words} type="button" autoFocus={autoFocus} className={`press${quiet ? ' quiet' : ''}`} {...go}>
       {step ? step.words : children}
       {quiet ? null : <kbd>{hint}</kbd>}
     </button>

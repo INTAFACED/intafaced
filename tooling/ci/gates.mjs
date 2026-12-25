@@ -126,8 +126,7 @@ export const GATES = [
     why:
       'the mutation proof for secret-scan, and it belongs beside it rather than in a doc nobody re-runs. ' +
       'A scanner that passes is indistinguishable from a scanner that is switched off — `process.exit(0)` on line 1 ' +
-      'prints the same green tick. This is what tells the two apart: 13 planted credentials must be caught and ' +
-      '15 credential-shaped-but-correct fixtures must NOT fire.',
+      'prints the same green tick. The scanner must flag every scored planted credential and accept every clean fixture.',
   },
   {
     id: 'money-property-mutation',
@@ -137,9 +136,9 @@ export const GATES = [
       'the mutation proof for the money property suite, by the same argument as secret-scan-mutation one layer ' +
       'down. Property tests are unusually good at looking rigorous while asserting little: `floor <= half-up <= ceil` ' +
       'reads like a claim about rounding and is satisfied by an implementation that ignores its rounding argument. ' +
-      'Measured, not assumed — the first version of money.property.test.ts caught 3 of these 6 mutants, and a ' +
+      'The first version of money.property.test.ts caught 3 of the original 6 mutants. A ' +
       'mulBps that ignores the caller, a parseAmount that truncates over-precision, and a proRata that pays the ' +
-      'SMALLEST remainders all survived eighteen green properties. 6 planted defects, all must die.',
+      'SMALLEST remainders all survived eighteen green properties. Every planted defect must fail a property.',
   },
   {
     id: 'lint-ratchet',

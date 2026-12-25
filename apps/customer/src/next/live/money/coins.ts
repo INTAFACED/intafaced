@@ -67,22 +67,32 @@ function everyStep(moved: readonly Moved[]): ReadonlyMap<string, readonly Step[]
 }
 const stepsOf = (one: Of, moved: readonly Moved[]): readonly Step[] => everyStep(moved).get(keyOf(one)) ?? [];
 
-/** What it made in 24 hours, with what was paid and got for it since. Null: some of it came or went another way, or a price is missing. */
+/** Some of it was sold in the last 24 hours. */
+export const soldInADay = (one: Of, moved: readonly Moved[], now: Time): boolean =>
+  !isDollar(one.asset) && stepsOf(one, moved).some((step) => step.at > now - DAY && step.traded && step.many < ZERO);
+/**
+ * What the coins that are there made in 24 hours, and those that were bought since then from what was paid for them. A coin that was sold meanwhile took its
+ * share of that along: what the sale made isn't in here, or a few cents that are left of it would seem to have done it. Null: some of it came or
+ * went another way, or a price is missing.
+ */
 export function dayOf(one: Of, moved: readonly Moved[], now: Time): string | null {
   if (one.onItsWay) return null;
   if (isDollar(one.asset)) return '0';
   const [value, price, change, amount] = [dec(one.value), dec(one.price), dec(one.change24h), dec(one.amount)];
   if (value === null || price === null || amount === null) return null;
-  let [held, paid] = [amount, ZERO];
-  for (const step of stepsOf(one, moved)) {
-    if (step.at <= now - DAY) continue;
-    if (step.paid === null) return null;
-    held = sub(held, step.many);
-    paid = add(paid, step.paid);
-  }
-  if (held === ZERO) return str(sub(value, paid));
+  const steps = stepsOf(one, moved).filter((step) => step.at > now - DAY);
+  let held = steps.reduce<Scaled>((sum, step) => sub(sum, step.many), amount);
   const was = change === null || change <= -ONE ? null : ratio(price, add(ONE, change));
-  return was === null ? null : str(sub(sub(value, times(held, was)), paid));
+  if (held !== ZERO && was === null) return null;
+  let cost: Scaled = was === null ? ZERO : times(held, was);
+  for (const { many, paid } of steps) {
+    if (paid === null) return null;
+    const left = add(held, many);
+    // multiplied first and divided once, or every sale would shave a digit off it
+    cost = many > ZERO ? add(cost, paid) : left <= ROUNDED || held <= ZERO ? ZERO : (cost * left) / held;
+    held = left;
+  }
+  return str(sub(value, cost));
 }
 
 interface Lot {

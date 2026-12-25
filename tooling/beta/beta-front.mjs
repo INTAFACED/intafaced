@@ -1396,6 +1396,7 @@ export function frontApp({
           const actor = actorHash(salt, who);
           if (actor) {
             ensureRewindWorker().appendEvents({
+              approxBytes: size,
               sessionId,
               actor,
               header,
