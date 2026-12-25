@@ -3,7 +3,7 @@
  * lines that aren't an order: "alert btc 90000", "move 100 to trading", "convert 50 usdc to hype".
  * An answer never invents: no price, no position or no figure is said in words.
  */
-import type { Dec, Known, Market, MarketId, Plug, Position, Quote } from '../../plug.ts';
+import type { Dec, Known, Live, Market, MarketId, Plug, Position, Quote } from '../../plug.ts';
 import type { MoneyDraft, Where } from '../../plug/money.ts';
 import { atThat, ifClosed } from '../at-price.ts';
 import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, sign, sub, toStep } from '../dec.ts';
@@ -30,6 +30,7 @@ interface Said {
   note: string;
   tone?: Tone;
   of?: readonly MarketId[];
+  from?: Live<unknown>;
   copy?: string;
   more?: readonly Act[];
 }
@@ -456,7 +457,13 @@ function fact(s: Seen, names: Shelf, t: string): Said | null {
 function figure<T>(source: Known<T> | undefined, get: (value: T) => Dec | null | undefined): Known<Dec | null> | undefined {
   return source && 'value' in source ? { ...source, value: get(source.value) ?? null } : source;
 }
-const MINE: readonly [RegExp, (p: Plug) => Known<Dec | null> | undefined, string, boolean?][] = [
+type Figure = Known<Dec | null> & { from?: Live<unknown> };
+/** The same from a time that is read only while somebody watches it. The account itself is always watched while the box is open. */
+function over<T>(source: Live<T> | undefined, get: (value: T) => Dec | null | undefined): Figure | undefined {
+  const now = figure(source?.read(), get);
+  return now && { ...now, from: source };
+}
+const MINE: readonly [RegExp, (p: Plug) => Figure | undefined, string, boolean?][] = [
   [/^(free|available|buying power)$/, (p) => figure(p.account.read(), (a) => a.free), 'What a new trade may use'],
   [/^(equity|futures account)$/, (p) => figure(p.account.read(), (a) => accountAmount(a, 'equity')), 'Your trading account'],
   [
@@ -469,7 +476,7 @@ const MINE: readonly [RegExp, (p: Plug) => Known<Dec | null> | undefined, string
   [/^(pnl|profit|open profit|open pnl|p&l)$/, (p) => figure(p.account.read(), (a) => a.openProfit), 'Open profit of all positions', true],
   [
     /^(today|pnl today|profit today|today pnl)$/,
-    (p) => figure(p.change('1D', 'place').read(), madeBy),
+    (p) => over(p.change('1D', 'place'), madeBy),
     'The last 24 hours, without deposits and withdrawals',
     true,
   ],
@@ -478,30 +485,30 @@ const MINE: readonly [RegExp, (p: Plug) => Known<Dec | null> | undefined, string
     (p) => (p.money ? p.money.mayLeave.read() : figure(p.account.read(), (a) => accountAmount(a, 'withdrawable'))),
     'What may leave now',
   ],
-  [/^(fees|fees today|fees paid)$/, (p) => figure(p.money?.results('1D').read(), (r) => r.fees), 'Fees in the last 24 hours', true],
+  [/^(fees|fees today|fees paid)$/, (p) => over(p.money?.results('1D'), (r) => r.fees), 'Fees in the last 24 hours', true],
   // "last week" is left out: the calendar week before this one is another sum than the last 7 days
   [
     /^(fees (paid )?((this |past )?week|7d|last 7 days)|weekly fees)$/,
-    (p) => figure(p.money?.results('1W').read(), (r) => r.fees),
+    (p) => over(p.money?.results('1W'), (r) => r.fees),
     'Fees in the last 7 days',
     true,
   ],
   [
     /^(fees (paid )?((this |past )?month|30d|last 30 days)|monthly fees)$/,
-    (p) => figure(p.money?.results('1M').read(), (r) => r.fees),
+    (p) => over(p.money?.results('1M'), (r) => r.fees),
     'Fees in the last 30 days',
     true,
   ],
-  [/^(funding paid|funding today)$/, (p) => figure(p.money?.results('1D').read(), (r) => r.funding), 'Funding in the last 24 hours', true],
+  [/^(funding paid|funding today)$/, (p) => over(p.money?.results('1D'), (r) => r.funding), 'Funding in the last 24 hours', true],
   [
     /^(funding (paid )?((this |past )?week|7d|last 7 days)|weekly funding)$/,
-    (p) => figure(p.money?.results('1W').read(), (r) => r.funding),
+    (p) => over(p.money?.results('1W'), (r) => r.funding),
     'Funding in the last 7 days',
     true,
   ],
   [
     /^(funding (paid )?((this |past )?month|30d|last 30 days)|monthly funding)$/,
-    (p) => figure(p.money?.results('1M').read(), (r) => r.funding),
+    (p) => over(p.money?.results('1M'), (r) => r.funding),
     'Funding in the last 30 days',
     true,
   ],
@@ -512,11 +519,12 @@ function mine(s: Seen, t: string): Said | null {
   const k = hit[1](s.plug),
     v = val(k);
   return v === null || v === undefined
-    ? { title: k?.is === 'loading' ? 'Loading' : 'Not known right now', note: hit[2] }
+    ? { title: k?.is === 'loading' ? 'Loading' : 'Not known right now', note: hit[2], from: k?.from }
     : {
         title: usd(v, hit[3]),
         note: hit[2] + (k?.is === 'old' ? ` · ${age(k.at, s.now())} old` : ''),
         tone: hit[3] ? tone(v) : undefined,
+        from: k?.from,
         copy: v,
       };
 }
@@ -618,6 +626,7 @@ export function answer(s: Seen, names: Shelf, text: string): Row | null {
     typed: true,
     tone: a.tone,
     of: a.of,
+    from: a.from,
     acts,
   };
 }

@@ -1,6 +1,6 @@
 /** What Enter opens is what was typed, never what the line before it meant. */
 import { afterEach, expect, it, vi } from 'vitest';
-import type { Account, Draft, Live, Market, MarketId, Order, Plug, Position, Quote, Size } from '../../plug.ts';
+import type { Account, Draft, Known, Live, Market, MarketId, Order, Plug, Position, Quote, Size } from '../../plug.ts';
 import type { Copied, CopyNow, Found } from '../../plug/copy.ts';
 import type { Money, Results } from '../../plug/money.ts';
 import type { Before, Security, Telling } from '../../plug/person.ts';
@@ -668,4 +668,68 @@ it('answers what fees and funding cost this week and this month, and never a zer
     expect(said(loading, text), text).toEqual(['Loading', note, undefined]);
     expect(said(unknown, text), text).toEqual(['Not known right now', note, undefined]);
   }
+});
+
+// Catches: "fees this week" saying "Loading" for as long as it stands there, because the week is only fetched while somebody watches it and the box
+// only looked (#18697); each part is right by itself, and a figure that is there from the start never shows it.
+it('watches the week an answer is read from while it stands there, and says it when it comes', () => {
+  const now: Record<string, Known<Results>> = {},
+    watchers: Record<string, Set<() => void>> = { '1D': new Set(), '1W': new Set(), '1M': new Set() },
+    lives = Object.fromEntries(
+      Object.entries(watchers).map(([range, all]): [string, Live<Results>] => [
+        range,
+        {
+          read: () => now[range] ?? { is: 'loading' },
+          watch: (tell) => {
+            all.add(tell);
+            return () => void all.delete(tell);
+          },
+        },
+      ]),
+    ),
+    come = (range: string, sums: Partial<Results>): void => {
+      now[range] = { is: 'known', value: partial<Results>(sums), at: 0 };
+      for (const tell of watchers[range]!) tell();
+    },
+    watched = () => Object.keys(watchers).filter((range) => watchers[range]!.size > 0),
+    box = new Command(
+      {
+        ...plug,
+        money: partial<Money>({
+          results: (range) => lives[range]!,
+          moves: live([]),
+          mayLeave: live('0'),
+          ways: live([]),
+          statements: live([]),
+        }),
+      },
+      { here: () => 'ETH-PERP', open: () => undefined },
+    ),
+    said = () => {
+      const row = box.read().rows.find((r) => r.id === 'answer');
+      return row && [row.title, row.acts?.find((a) => a.id === 'copy')?.do];
+    };
+  box.open();
+  expect(watched()).toEqual([]);
+  box.type('what did I pay in fees this week?');
+  expect([said(), watched()]).toEqual([['Loading', undefined], ['1W']]);
+  come('1W', { fees: '-4.25', funding: '1.5' });
+  expect(said()).toEqual(['−4.25 USDC', { to: 'copy', text: '-4.25' }]);
+  come('1W', { fees: '-5', funding: '1.5' });
+  expect([said(), watchers['1W']!.size]).toEqual([['−5.00 USDC', { to: 'copy', text: '-5' }], 1]);
+
+  // another line and a closed box let go of it: a read nobody looks at would go on for as long as the page is open
+  box.type('funding this month');
+  expect([said(), watched()]).toEqual([['Loading', undefined], ['1M']]);
+  box.type('eth');
+  expect(watched()).toEqual([]);
+  box.type('fees this week');
+  expect(watched()).toEqual(['1W']);
+  box.close();
+  expect(watched()).toEqual([]);
+  // the same line again in a box that opens again
+  box.open();
+  box.type('');
+  box.type('fees this week');
+  expect(watched()).toEqual(['1W']);
 });
