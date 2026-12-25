@@ -3242,7 +3242,8 @@ export class UserVenueDoor {
         builderFeeBps: preview.value.builderFeeBps ?? ZERO,
         highestPrice: highestPrice(order, price.best),
       });
-      const before = now.held[0] ?? null;
+      const held = now.held[0];
+      const before = held ? { side: held.side, size: held.size } : null;
       return {
         order,
         guard: guardOf({ account: positions.account, target: asked.target, version: now.version, order, maxFee, at }),
