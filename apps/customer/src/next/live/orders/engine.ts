@@ -1817,6 +1817,10 @@ export function createOrders(deps: OrdersDeps) {
     }
     const answer = withExits ? entryAnswer(result) : result;
     if (!signed && answer.kind === 'refused' && answer.code === 'idempotency.in_progress') note(proof());
+    if (answer.kind === 'outcome' && answer.outcome.accepted && answer.outcome.order?.fillUnverified) {
+      if (!signed) note(proof());
+      return { is: 'unanswered' };
+    }
     const entry = taken(answer);
     if (entry.is === 'refused' && intent.timeInForce === 'ALO' && WOULD_TRADE.test(entry.refusal.words))
       return turnedDown(

@@ -462,7 +462,7 @@ export const leaveBps = (get: Get, market: string): Scaled | null => {
   return rules && up ? wayOutBps({ market: rules, status: up }) : null;
 };
 
-function orderOf(one: VenueOrder, at: number): Order {
+export function orderOf(one: VenueOrder, at: number): Order {
   const market = one.type === 'market';
   const role = one.trigger && one.trigger.role in KINDS ? KINDS[one.trigger.role as keyof typeof KINDS] : null;
   return {
