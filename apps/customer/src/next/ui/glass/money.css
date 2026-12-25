@@ -2141,8 +2141,18 @@
     flex: 1;
   }
 }
-/* Not even one line of people has room. Its frame stays, because a road ends there. */
+/* Not even one line of people has room. Its frame stays whole, because a road ends there. */
 @media (max-height: 750px) {
+  .money .people {
+    flex: none;
+  }
+  .money .vessel.wallet {
+    min-height: 108px;
+  }
+  /* The note under a month keeps its second line. */
+  .money .mo-line :is(.name, .n) {
+    line-height: 16px;
+  }
   .money .people .p-in {
     padding-block: 0;
   }
