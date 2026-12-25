@@ -2,7 +2,7 @@
 import { dateWords } from '../columns/locale.ts';
 import { memo, useMemo, useState, type ComponentProps, type CSSProperties, type JSX } from 'react';
 import { cutTo, largestFirst } from '../../base/all-of-it.ts';
-import { mul, round } from '../../base/dec.ts';
+import { abs, cmp, mul, round } from '../../base/dec.ts';
 import type { Dec, Trade } from '../../plug.ts';
 import type { Day } from '../../plug/money.ts';
 import { Face, cash, tone, useKnown, useOpen, usePlug, useSize } from '../columns/kit.tsx';
@@ -134,6 +134,14 @@ export function nearly(of: Dec): string {
   // six digits and more are read in thousands: beside "Today" there is no room for all of them
   if (whole!.replace(/\D/g, '').length > 5) return `≈${cash(round(mul(of, '0.001', 'half-up'), 0, 'half-up'), true).split('.')[0]}k`;
   return cash(of, true) === `${whole}.${cents}` ? whole! : `≈${whole}`;
+}
+/** An amount in a room of so many letters: to the cent, else in whole dollars, else in thousands. It never breaks or runs into the next one. */
+export function inRoom(of: Dec, letters: number): string {
+  const full = cash(of, true),
+    whole = nearly(of);
+  if (full.length <= letters) return full;
+  if (whole.length <= letters || cmp(abs(of), '1000') < 0 || whole.endsWith('k')) return whole;
+  return `≈${cash(round(mul(of, '0.001', 'half-up'), 1, 'half-up'), true, 1)}k`;
 }
 /** To the cent as long as that has room, and always for whoever comes to it. */
 const Amount = ({ of }: { of: Dec }): JSX.Element => <Fits of={cash(of, true)} short={nearly(of)} />;
@@ -337,8 +345,7 @@ export function Few({ of, k, w }: { of: readonly Brought[]; k: number; /** The r
     <>
       {of.map((p) => {
         const v = Number(p.made),
-          s = block(v, k),
-          full = cash(p.made, true);
+          s = block(v, k);
         return (
           <button key={p.key} type="button" title={p.says} aria-label={p.says} onClick={p.press}>
             <i className={v >= 0 ? 'up' : 'down'}>
@@ -346,7 +353,7 @@ export function Few({ of, k, w }: { of: readonly Brought[]; k: number; /** The r
             </i>
             <span>
               {p.market === null ? null : <Face of={baseOf(plug, p.market)} share={p.market.includes(':')} />}
-              <small className={tone(p.made)}>{w > 24 + full.length * 6 ? full : nearly(p.made)}</small>
+              <small className={tone(p.made)}>{inRoom(p.made, (w - 24) / 6)}</small>
             </span>
           </button>
         );
