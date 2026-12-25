@@ -21,6 +21,7 @@ import { answered, api, firstStep, listing, polled, read, venue, type Reading } 
 import { cell } from './cell';
 import { coinPrice, dayMove, dayRange, figuresAt, joined, queue, slippageBps } from './figures';
 import { everyHour } from './markets/pasts';
+import { noAnswer } from './orders/words';
 import { derive, has, live, map, perKey, toldOnce, type Answer, type Get } from './store';
 import { together } from './together';
 
@@ -349,7 +350,7 @@ const drawn = (one: VenueCandle): Candle => ({
 export const CANDLES_LATE = 'The candles are late. We keep asking.';
 function candlesIn(one: Reading<{ value: VenueCandle[] }>): Answer<VenueCandle[]> {
   const now = answered(one);
-  return !has(now) && now.missing === 'unread' && one.failure?.reason === 'unreachable' ? { ...now, why: CANDLES_LATE } : now;
+  return !has(now) && now.missing === 'unread' && one.failure !== null && noAnswer(one.failure) ? { ...now, why: CANDLES_LATE } : now;
 }
 const candlesOf = perKey((key): Live<readonly Candle[]> & { older(): Promise<boolean> } => {
   const [symbol = '', step = ''] = key.split(' ');

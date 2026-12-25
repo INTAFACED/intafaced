@@ -78,7 +78,8 @@ export function waysOf(all: WaysIn): Way[] {
     });
   }
   // an exchange that gives each person an address of their own can be paid from anywhere
-  if (door?.credits === 'account')
+  if (door?.credits === 'account') {
+    const network = nameOf(door.chainId, door.network ?? null);
     out.push({
       id: 'in-trading',
       from: 'outside',
@@ -93,9 +94,10 @@ export function waysOf(all: WaysIn): Way[] {
       legs: 1,
       off: null,
       address: door.address,
-      ...(door.network ? { network: door.network } : {}),
-      dangers: [...dangersOf(door), ...notReal(nameOf(door.chainId, door.network ?? null))],
+      ...(network ? { network } : {}),
+      dangers: [...dangersOf(door), ...notReal(network)],
     });
+  }
 
   // ---- out of the wallet, network by network
   for (const net of networks) {
