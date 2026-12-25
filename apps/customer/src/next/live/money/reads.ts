@@ -20,6 +20,7 @@ import {
   type VenueDepositRoute,
 } from '../../../features/protocol/plain';
 import type { ApiClient, ApiResult } from '../../../shared/api';
+import { ANY_COINS } from '../../base/total';
 import type { Coin, Network, Spending } from './have';
 import { answered, api, madeWallet, owner, read, userId, venueSays, walletNow } from '../services';
 import { has, LOADING, perKey, type Answer, type Get } from '../store';
@@ -216,7 +217,7 @@ export function wallet(get: Get): Network[] {
     });
     if (!has(state) || sure === null) return none(state as Network['coins']);
     const coins = state.value.rows.map(({ symbol, token, amount }): Coin => ({ asset: symbol, amount, sure: sure(token) }));
-    const unlisted = listed !== null && !has(listed) ? ['Some coins'] : [];
+    const unlisted = listed !== null && !has(listed) ? [ANY_COINS] : [];
     const late = state.late || state.value.kept === true;
     return {
       ...none({ value: coins, at: state.value.keptAt ?? state.at, ...(late ? { late } : {}) }),
