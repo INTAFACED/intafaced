@@ -595,8 +595,9 @@ const floatMoneyMath = wall(({ rel, walk, lineAt }, found) => {
 const feeAsCash = wall(({ rel, walk, lineAt }, found) => {
   if (!rel.startsWith('ui/')) return;
   walk((one) => {
-    if (one.type === 'CallExpression' && identName(one.callee) === 'cash' && memberProp(one.arguments?.[0])?.prop === 'fee')
-      found.push(`${rel}:${lineAt(one.start ?? 0)}`);
+    if (one.type !== 'CallExpression' || memberProp(one.arguments?.[0])?.prop !== 'fee') return;
+    const name = identName(one.callee);
+    if (name === 'cash' || name === 'usd') found.push(`${rel}:${lineAt(one.start ?? 0)}`);
   });
 });
 
@@ -866,8 +867,11 @@ describe('the law enforcement fortress AST walls (project-state#5644)', () => {
   // Catches: a 0.001 fee printed as $0.00 on the route or receipt, or a coin fee labelled in dollars.
   it('keeps raw fees out of the ordinary cash formatter', () => {
     expect(feeAsCash(SRC)).toEqual([]);
-    const fault = plant({ 'ui/phone/route.tsx': 'const fee = (way: Way) => cash(way.fee);' });
-    expect(feeAsCash(fault)).toEqual(['ui/phone/route.tsx:1']);
+    const fault = plant({
+      'ui/phone/route.tsx': 'const fee = (way: Way) => cash(way.fee);',
+      'ui/glass/answer.ts': 'const cost = (way: Way) => usd(way.fee, false);',
+    });
+    expect(feeAsCash(fault)).toEqual(['ui/glass/answer.ts:1', 'ui/phone/route.tsx:1']);
   });
 
   // Catches: TRUTH WINS PR #4 Desk Activity tab displaying gross pre-fee `e.amount` instead of net `e.effect ?? e.amount` (#18264).

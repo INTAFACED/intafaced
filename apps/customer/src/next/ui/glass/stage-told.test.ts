@@ -25,6 +25,7 @@ import { Moves } from '../columns/coin.tsx';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { countedOf } from '../sheet/rows.ts';
 import { asked } from './asked.tsx';
+import type { Way } from '../../plug/money.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T,
   live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
@@ -82,6 +83,26 @@ it('says that a figure is missing instead of counting it as nothing', () => {
   const missing = live(partial<Account>({ equity: '100', unread: ['equity'] }));
   expect(title({ ...dark, account: missing }, 'how much money do i have')).toBe('What lies in trading isn’t known now');
 });
+// Catches: a withdrawal that costs a fraction of a cent or another coin called $0.00 by the command answer.
+it('prices withdrawals in the asset charged and keeps an unread quote distinct from free', () => {
+  const payment = (asset: string, fee: string | null, old = false) => {
+    const rows = [partial<Way>({ from: 'trading', to: 'wallet', asset, fee })];
+    const one = plugWith('1', {});
+    const p = {
+      ...one,
+      daily: { ...one.daily!, swap: () => partial<ReturnType<MarketsPart['swap']>>({ fee: '0.001' }) },
+      preview: () => partial<ReturnType<Plug['preview']>>({ fee: '0.001' }),
+      money: partial<Money>({ ways: old ? staleRows(rows) : live(rows) }),
+    };
+    return asked(p, 'what are the fees', false)?.lines.find((x) => x.words === 'Withdrawing to your wallet')?.text;
+  };
+  expect(payment('USDC', '0.001')).toBe('$0.001');
+  expect(payment('ETH', '0.00005183')).toBe('0.00005183 ETH');
+  expect(payment('USDC', '0')).toBe('$0.00');
+  expect(payment('USDC', null)).toBe('Not known');
+  expect(payment('USDC', '5', true)).toBeUndefined();
+});
+
 // Catches: three equal coins all claiming 33.3%, or a remembered balance offered for trading today.
 it('answers with the same last tenth as Home and never offers a remembered balance', () => {
   const one = plugWith('1', {});
