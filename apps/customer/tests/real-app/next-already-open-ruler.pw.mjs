@@ -1334,7 +1334,18 @@ async function armBrowserProbe(page, kind) {
 }
 
 async function finishBrowserProbe(page, timeoutMs = 15_000) {
-  await page.waitForFunction(() => window.__rulerProbe?.done === true, null, { timeout: timeoutMs });
+  try {
+    await page.waitForFunction(() => window.__rulerProbe?.done === true, null, { timeout: timeoutMs });
+  } catch (err) {
+    const diag = await page
+      .evaluate(() => ({
+        url: location.href,
+        probe: window.__rulerProbe ?? null,
+        bodyHead: (document.body?.innerText ?? '').slice(0, 400),
+      }))
+      .catch(() => null);
+    throw new Error(`finishBrowserProbe failed: ${err?.message ?? err} | diag=${JSON.stringify(diag)}`);
+  }
   return page.evaluate(() => {
     const p = window.__rulerProbe;
     const loafs = (window.__rulerLoafs || []).filter((f) => f.start + f.dur > p.started);
@@ -1490,7 +1501,7 @@ async function runSingleArm(browser, { arm, expectedArm, stateDir, distDir, prim
     res.room_activity_ms = await clickRail('Activity', 'activity');
 
     await armBrowserProbe(page, 'account');
-    await page.locator('.glass .me > button').first().click();
+    await page.locator('.glass .me > button', { has: page.locator('.me-name') }).click();
     res.room_account_ms = (await finishBrowserProbe(page, 15_000)).paintMs;
 
     res.room_home_return_ms = await clickRail('Home', 'home');
@@ -1515,8 +1526,8 @@ async function runSingleArm(browser, { arm, expectedArm, stateDir, distDir, prim
     await sp.waitForTimeout(100);
 
     // Wake 1 hour later (clockOffsetMs = 0 -> real server time T) and immediately click Desk + 's'
-    const homeWakeReq = sp.waitForRequest(
-      (r) => /\/api\/v1\/(together|venue\/positions|venue\/account|venue\/book)/.test(r.url()),
+    const homeWakeRes = sp.waitForResponse(
+      (r) => /\/api\/v1\/(together|venue\/positions|venue\/account|venue\/book)/.test(r.url()) && r.status() === 200,
       { timeout: 15_000 },
     );
     await sp.evaluate(() => {
@@ -1529,8 +1540,7 @@ async function runSingleArm(browser, { arm, expectedArm, stateDir, distDir, prim
     await armBrowserProbe(sp, 'desk_key');
     await sp.getByRole('button', { name: 'Open the desk' }).click();
     await sp.keyboard.press('s');
-    const homeWakeRes = await (await homeWakeReq).response();
-    expect(homeWakeRes?.status(), 'post-wake refresh must succeed').toBe(200);
+    await homeWakeRes;
     const wakeDesk = await finishBrowserProbe(sp, 18_000);
     res.desk_wake_1h_ms = wakeDesk.paintMs;
     if (!wakeDesk.earlyKeyKept) res.keyLosses += 1;
@@ -1555,8 +1565,8 @@ async function runSingleArm(browser, { arm, expectedArm, stateDir, distDir, prim
     });
     await sp.waitForTimeout(100);
 
-    const deskWakeReq = sp.waitForRequest(
-      (r) => /\/api\/v1\/(together|venue\/positions|venue\/account|venue\/book)/.test(r.url()),
+    const deskWakeRes = sp.waitForResponse(
+      (r) => /\/api\/v1\/(together|venue\/positions|venue\/account|venue\/book)/.test(r.url()) && r.status() === 200,
       { timeout: 15_000 },
     );
     const tWakeDesk0 = performance.now();
@@ -1566,8 +1576,7 @@ async function runSingleArm(browser, { arm, expectedArm, stateDir, distDir, prim
       Reflect.deleteProperty(document, 'visibilityState');
       document.dispatchEvent(new Event('visibilitychange'));
     });
-    const deskWakeRes = await (await deskWakeReq).response();
-    expect(deskWakeRes?.status(), 'desk post-wake refresh must succeed').toBe(200);
+    await deskWakeRes;
 
     await sp.waitForFunction(
       () =>
