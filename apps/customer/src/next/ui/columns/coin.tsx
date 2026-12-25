@@ -1,31 +1,27 @@
-/** One coin, share or metal: where its price stands between your own things, what of it is yours, and everything you can do with it. */
+/** One coin, share or metal: where its price stands between your own things, what of it is yours, and how it moves. */
 import { makes } from './cents.ts';
 import { coverOf, isPart, shareCovered } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { add, cmp, neg } from '../../base/dec.ts';
 import { dearestFirst } from '../../base/distance.ts';
-import { memo, useContext, type JSX } from 'react';
+import { type JSX } from 'react';
 import { atLiquidation } from '../../base/at-price.ts';
 import { atExit } from '../../base/exits.ts';
 import { short } from '../../base/format.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
-import type { Dec, Draft, Live, MarketId, Owned, Position } from '../../plug.ts';
+import type { Dec, Live, MarketId, Owned, Position } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
-import { inWallet, sendable } from './can.ts';
-import { Prices, useSpan, type Mark, type Span } from './chart.tsx';
+import type { Mark } from './chart.tsx';
 import {
   Away,
   Fact,
   Face,
-  Head,
-  HouseIs,
   Left,
   Moved,
   Part,
   Price,
   Row,
   Sign,
-  Tabs,
   Words,
   cash,
   day,
@@ -34,7 +30,6 @@ import {
   pct,
   priced,
   tone,
-  useAsset,
   useCol,
   useKnown,
   useMarket,
@@ -42,7 +37,7 @@ import {
   when,
   rough,
 } from './kit.tsx';
-import { known, type Page } from './trail.ts';
+import { known } from './trail.ts';
 import { useKept } from './kept.ts';
 import { Why } from './state.tsx';
 
@@ -52,14 +47,6 @@ const SPANS = [
   ['1M', 'Month'],
   ['1Y', 'Year'],
 ] as const;
-const GROUP: Record<Asset['group'], string> = {
-  crypto: 'Coin',
-  stock: 'Share',
-  index: 'Index',
-  metal: 'Metal',
-  commodity: 'Raw material',
-  currency: 'Currency',
-};
 export const spans = SPANS;
 /** Everything of yours that has a price, for the chart. */
 const NONE: Live<readonly Owned[]> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
@@ -103,99 +90,6 @@ export function useMarks(a: Asset | null): readonly Mark[] {
     return out;
   });
 }
-/** How many lines a chart gets: about a third of a page, and on a tall screen all that the lines below don't need. */
-export const tallOf = (rows: number, span: 1 | 2): number =>
-  span === 2 ? Math.min(32, Math.max(10, Math.floor(rows * 0.32), rows - 38)) : Math.min(18, Math.max(8, Math.floor(rows * 0.25)));
-export function Coin({ id }: { id: string }): JSX.Element {
-  const a = useAsset(id),
-    col = useCol(),
-    m = useMarket(a?.main),
-    marks = useMarks(a),
-    [span, set] = useSpan('1W');
-  const plug = usePlug(),
-    some =
-      !!known(usePart(plug.holdings, (h) => h.some((x) => x.asset === a?.symbol))) ||
-      !!known(usePart(plug.positions, (p) => p.some((x) => !!a?.markets.includes(x.market))));
-  if (!a)
-    return (
-      <>
-        <Head name={id} />
-        <div className="empty">Reading…</div>
-      </>
-    );
-  // Who has nothing of it gets a larger chart and what they can do, not an empty half.
-  const tall = some || col.span === 1 ? tallOf(col.rows, col.span) : Math.min(38, Math.max(10, col.rows - 24));
-  const top = (
-    <>
-      <Tabs<Span> of={SPANS} on={span} set={set}>
-        <Range a={a} />
-      </Tabs>
-      <Prices market={a.main} m={m} span={span} marks={marks} height={tall * 25} />
-    </>
-  );
-  const yours = <Yours a={a} rows={col.rows - tall - 1} />,
-    does = <Does a={a} />,
-    moves = <Moves a={a} full={!some} />;
-  return (
-    <>
-      <Head
-        face={<Face of={a.symbol} share={a.group === 'stock'} />}
-        name={a.name ?? a.symbol}
-        sub={`${a.symbol} · ${GROUP[a.group]}`}
-        figure={
-          <span data-open>
-            {m?.quote === 'USDC' ? '$' : ''}
-            <Price live id={a.main} />
-          </span>
-        }
-        more={
-          <>
-            <Moved live id={a.main} /> in 24h{a.own && a.own !== a.main ? ', price to trade it' : ''}
-          </>
-        }
-      />
-      {col.span === 2 ? (
-        <>
-          {top}
-          {some ? (
-            <div className="two">
-              <div>{yours}</div>
-              <div>
-                {does}
-                {moves}
-              </div>
-            </div>
-          ) : (
-            <div className="two">
-              <div>
-                {does}
-                {yours}
-                <About a={a} />
-              </div>
-              <div>
-                <Moves a={a} full bare />
-              </div>
-            </div>
-          )}
-        </>
-      ) : (
-        <div className="body">
-          {top}
-          {yours}
-          {does}
-          {moves}
-        </div>
-      )}
-    </>
-  );
-}
-const Range = memo(function Range({ a }: { a: Asset }): JSX.Element {
-  const q = usePlug().quote(a.main),
-    lo = known(usePart(q, (x) => x.low24h)),
-    hi = known(usePart(q, (x) => x.high24h)),
-    m = useMarket(a.main);
-  return <>{lo && hi ? `${priced(m, lo)} to ${priced(m, hi)} in 24h` : ''}</>;
-});
 export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
   const plug = usePlug(),
     // Somebody nobody knows yet has nothing here, and no line is needed to say so.
@@ -471,71 +365,6 @@ const Line = ({ name, market, at, b }: { name: string; market: MarketId; at: Dec
   );
 };
 
-/** Every line stands for something you can do. Walking over it shows beside it what it would do, before anything is pressed. */
-function Does({ a }: { a: Asset }): JSX.Element {
-  const plug = usePlug(),
-    h = useContext(HouseIs),
-    p = known(
-      usePart(plug.positions, (all) => {
-        const x = all.find((y) => a.markets.includes(y.market));
-        return x ? `${x.market}|${x.side}` : null;
-      }),
-    ),
-    here = known(usePart(plug.holdings, (all) => all.some((x) => x.asset === a.symbol && x.where === 'trading'))),
-    wallet = known(usePart(plug.holdings, (all) => all.some((x) => x.asset === a.symbol && x.where === 'wallet')));
-  const market = p?.split('|')[0],
-    side = p?.split('|')[1],
-    future = market ?? a.future,
-    act = (id: string, face: string, name: string, page: Page, more = ''): JSX.Element => (
-      <Row id={`do:${id}`} to={page} face={<Sign of={face} />} name={name} more={more} />
-    );
-  const sure = (draft: Draft): Page => ({ k: 'sure', draft }),
-    can = (here && !!a.own) || (wallet && !!plug.money?.sale);
-  useKnown(plug.money?.ways);
-  return (
-    <>
-      <Part name="Do" />
-      {a.own ? (
-        <Row
-          id="do:buy"
-          to={{ k: 'swap', id: a.id, way: 'buy' }}
-          face={<Sign of="in" />}
-          name={`${here || wallet ? 'Buy more' : 'Buy'} ${a.symbol}`}
-          more={a.own !== a.main ? 'to own it, at' : 'to own it'}
-          b={
-            a.own !== a.main ? (
-              <>
-                $<Price id={a.own} />
-              </>
-            ) : (
-              ''
-            )
-          }
-        />
-      ) : null}
-      {can ? act('sell', 'out', `Sell ${a.symbol}`, { k: 'swap', id: a.id, way: 'sell' }, 'for dollars') : null}
-      {wallet && !can ? <Words>{inWallet(a.symbol)}</Words> : null}
-      {wallet && sendable(plug).includes(a.symbol)
-        ? act('send', 'person', `Send ${a.symbol}`, { k: 'people', asset: a.symbol }, 'to somebody')
-        : null}
-      {market ? (
-        <>
-          {act('half', 'line', 'Close half', sure({ do: 'close', market, share: '0.5', kind: 'market' }), `of the ${side}`)}
-          {act('close', 'shut', 'Close all of it', sure({ do: 'close', market, share: '1', kind: 'market' }))}
-          {act('flip', 'between', `Turn it ${side === 'long' ? 'short' : 'long'}`, sure({ do: 'flip', market }))}
-        </>
-      ) : null}
-      {future ? (
-        <>
-          {act('long', 'chart', 'Long', { k: 'trade', id: a.id, market: future, side: 'long' }, 'earns when it rises')}
-          {act('short', 'chart', 'Short', { k: 'trade', id: a.id, market: future, side: 'short' }, 'earns when it falls')}
-        </>
-      ) : null}
-      {act('alert', 'bell', 'Tell me at a price', { k: 'alert', id: a.id, market: a.main })}
-      <Row id="do:desk" press={() => h.desk(future ?? a.main)} face={<Sign of="chart" />} name="Open on the desk" />
-    </>
-  );
-}
 const About = ({ a }: { a: Asset }): JSX.Element | null =>
   a.about ? (
     <>
