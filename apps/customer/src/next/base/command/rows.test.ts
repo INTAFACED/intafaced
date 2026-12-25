@@ -59,7 +59,14 @@ it('offers to cover the rest only at a confirmed price and leaves Close availabl
       ...live([p]),
       read: () => ({ is, value: [{ ...p, stop: { ...p.stop, trigger } }], at: 0 }),
     };
-    const options = actsOf(partial<Seen>({ plug: basePlug({ positions }), host: { here: () => ETH.id, open: () => undefined } }), row);
+    const options = actsOf(
+      partial<Seen>({
+        plug: basePlug({ positions }),
+        mine: partial<Seen['mine']>({ points: () => 0 }),
+        host: { here: () => ETH.id, open: () => undefined },
+      }),
+      row,
+    );
     expect(options.some((a) => a.id === 'close' && !a.off)).toBe(true);
     return options.some((a) => a.id === 'cover');
   };

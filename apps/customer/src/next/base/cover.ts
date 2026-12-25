@@ -39,7 +39,7 @@ export function coverOf({ size, stop, fired, guardsRead, guards }: Of): Cover {
 export const openPart = ({ bare }: Extract<Cover, { is: 'part' }>, whole: Dec, coin: string, size: (x: Dec) => string): string =>
   `${size(bare)} of ${size(whole)} ${coin}`;
 /** An action at an existing stop needs the latest position, even while an older row is still on screen. */
-export function currentPosition(positions: Known<readonly Position[]>, market: Position['market']): Position | undefined {
+export function currentPosition(positions: Known<readonly Position[]>, market: Position['market'] | null): Position | undefined {
   return positions.is === 'known' ? positions.value.find((p) => p.market === market) : undefined;
 }
 /** This repair is that press: the price stays, and the trade is covered to its end. */
