@@ -183,6 +183,14 @@ it('tells what arrived for a coin, with its fee paid', () => {
   ]);
 });
 
+// Catches: fees paid in two coins added up and named by the first; both are plain amounts, so nothing else sees it.
+it('adds up no fees that were paid in two coins', () => {
+  const part = (n: number, feeAsset: string) =>
+    fill('0xtwo', n, 13, { symbol: 'XRP-USDC', side: 'buy', price: '0.8', amount: '10', venueFee: '0.004', builderFee: '0', feeAsset });
+  expect(recordsOf([part(1, 'XRP'), part(2, 'XRP')], [], () => null)).toMatchObject([{ fee: { amount: '0.008', asset: 'XRP' } }]);
+  expect(recordsOf([part(1, 'XRP'), part(2, 'USDC')], [], () => null)).toEqual([]);
+});
+
 // Catches: an order that rests with a part of it filled and reads as done, and one that was turned down and is nowhere to be found.
 it('says what was asked for, how much of it filled, and what became of the rest', () => {
   const order = (id: string, one: Partial<Order>): Order => ({

@@ -53,6 +53,8 @@ function recordOf(parts: readonly VenueFill[], id: string, wholeOf: WholeOf, res
   const feeOf = (one: VenueFill) => add(dec(one.venueFee) ?? ZERO, dec(one.builderFee) ?? ZERO);
   const fee = sumOf(parts.map(feeOf));
   const feeIn = coinName(first.feeAsset);
+  // Fees in two coins have no sum.
+  if (parts.some((one) => coinName(one.feeAsset) !== feeIn)) return null;
   const same = {
     id,
     market,
