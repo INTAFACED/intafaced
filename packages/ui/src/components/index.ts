@@ -4,17 +4,6 @@ export { Tabs, TabsList, TabsTab, TabsPanel, TabsTrigger, TabsContent, type Tabs
 export { SegmentedControl, type SegmentedControlProps, type SegmentedItem } from './segmented.js';
 export { PortalContainer, usePortalContainer } from './portal-container.js';
 export {
-  Dialog,
-  DialogTrigger,
-  DialogClose,
-  DialogContent,
-  DialogOverlay,
-  DialogHeader,
-  DialogFooter,
-  DialogTitle,
-  DialogDescription,
-} from './dialog.js';
-export {
   AlertDialog,
   AlertDialogTrigger,
   AlertDialogClose,
@@ -26,7 +15,6 @@ export {
 } from './alert-dialog.js';
 export { Select, SelectGroup, SelectValue, SelectTrigger, SelectContent, SelectLabel, SelectItem, SelectSeparator } from './select.js';
 export { Checkbox } from './checkbox.js';
-export { Switch } from './switch.js';
 export { Skeleton, type SkeletonProps } from './skeleton.js';
 export {
   Money,
@@ -43,8 +31,6 @@ export {
   type PctProps,
   type ChangeTextProps,
 } from './numbers.js';
-export { Text, type TextProps } from './text.js';
-export { StatusTag, type StatusKind, type StatusTagProps } from './status-tag.js';
 export { StateBlock, type StateBlockProps, type StateAction } from './state-block.js';
 export {
   parseTyped,
@@ -56,7 +42,6 @@ export {
   isPositiveAmount,
   type DecimalSeparator,
 } from './amount-input-logic.js';
-
 export { type Density } from './density.js';
 export { Table, type TableProps, type TableColumn, type TableLabels } from './table.js';
 export { sortRows, nextSort, compareDecimal, type SortState, type SortDirection, type SortType } from './table-logic.js';
@@ -81,7 +66,4 @@ export {
   type HeldStateInput,
   type TotalFreshness,
 } from './freshness.js';
-export { HeldMark, type HeldMarkProps } from './held-mark.js';
 export { useFreshnessClock, type UseFreshnessClockOptions } from './use-freshness-clock.js';
-
-export { DataTable } from './data-table.js';

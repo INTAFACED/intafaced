@@ -1,9 +1,4 @@
-/**
- * INTAFACED customer-app design tokens (UI-SPEC section 2).
- * GENERATED from src/tokens/ by src/tokens/generate.ts.
- * Do not edit by hand: theme/tokens.test.ts fails if the two drift.
- * Values are measured from okx.com (MEASURED-TOKENS.md) unless tokens.ts says otherwise.
- */
+/** The tokens behind the kit's parts, as theme.css names them for Tailwind. Only the founder console loads them. */
 
 :root {
   --if-bg: #050708;

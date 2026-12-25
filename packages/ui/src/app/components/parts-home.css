@@ -1,2 +1,0 @@
-@import '../desktop/parts-home.css' (width >= 1024px);
-@import '../phone/parts-home.css' (width < 1024px);

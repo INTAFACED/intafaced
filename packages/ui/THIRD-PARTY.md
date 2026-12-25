@@ -1,6 +1,6 @@
 # Third-party visual assets in `@intafaced/ui`
 
-Every static asset served from `/coins/` (`packages/ui/assets/coins/`) is listed in `src/components/coins/manifest.json` with its source path and licence. No unlicensed repository (`nvstly/icons`, `davidepalazzo/ticker-logos`) is vendored, no third-party CDN is hot-linked at runtime, and zero `<text>` monogram SVGs are permitted.
+Every static asset served from `/coins/` (`packages/ui/assets/coins/`) is listed in `assets/coins/manifest.json` with its source path and licence. No unlicensed repository (`nvstly/icons`, `davidepalazzo/ticker-logos`) is vendored, no third-party CDN is hot-linked at runtime, and zero `<text>` monogram SVGs are permitted.
 
 | Source                                                                                                                                                                                                       | Licence            | Count | Used for                                                                     |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ | ----: | ---------------------------------------------------------------------------- |
@@ -18,5 +18,3 @@ Every static asset served from `/coins/` (`packages/ui/assets/coins/`) is listed
 These licences cover the drawing of a mark. The names and logos stay trademarks of their owners, and the app shows each one only beside the market it names. `Broadcom` and `MiniMax` come from other libraries because Simple Icons lists them under the companies' own terms. Amazon has no logo here: Simple Icons withdrew it for want of permission.
 
 A file must belong to the project the venue lists, not only share its ticker: check the project's name and contract address in the source. `project-published` is no licence. It means the file comes from the project's own brand kit or site, and the manifest names the address, the day it was fetched and the token's contract. Use it only when no licensed drawing exists, and never when the project's terms forbid naming its market with its mark.
-
-A market without a logo shows the lettered disc (`data-fallback="lettered"`); `venue-markets.json` lists which.

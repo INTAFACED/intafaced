@@ -1,7 +1,4 @@
-/**
- * INTAFACED design tokens as CSS custom properties.
- * Generated from src/tokens.ts — tokens.test.ts fails if the two drift.
- */
+/** The founder console's design tokens. */
 
 :root {
   --if-base: #000000;
