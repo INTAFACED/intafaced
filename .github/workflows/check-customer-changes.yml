@@ -1,0 +1,49 @@
+name: Check customer changes
+on:
+  push:
+    branches: ['never-again/check-*']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: intafaced
+          POSTGRES_PASSWORD: intafaced
+          POSTGRES_DB: intafaced_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced"
+          --health-interval 1s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://intafaced:intafaced@localhost:5432/intafaced_test
+      REQUIRE_POSTGRES: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Check the exact parent without the runner file
+        run: |
+          git switch --detach HEAD^
+          git rev-parse HEAD
+          git config user.name ci
+          git config user.email ci@invalid
+          pnpm install --frozen-lockfile
+          pnpm check
+          git diff --exit-code
+      - name: Focused customer tests
+        working-directory: apps/customer
+        run: node_modules/.bin/vitest run src/next/ui/phone/sheet.test.tsx src/next/ui/once.test.tsx src/next/ui/phone/rooms.test.tsx src/next/ui/market-navigation.test.tsx src/next/ui/glass/one-move.test.tsx src/next/ui/glass/another-account.test.tsx src/next/ui/glass/activity-list.test.tsx src/next/ui/you/form.test.tsx src/next/live/money/index.test.ts src/next/live/moves/listed.test.ts src/next/ui/columns/meant.test.tsx src/next/ui/desk/parts/ticket.test.tsx src/next/ui/desk/late.test.tsx src/next/live/orders/actions.test.ts src/next/ui/glass/stage-told.test.ts src/next/wall.test.ts src/next/laws-base.test.ts src/next/laws-live.test.ts src/next/ui/phone/there.test.tsx src/next/ui/desk/chart/point.test.ts src/next/base/cover.test.ts src/next/live/reading/reading.test.ts src/next/base/command/rows.test.ts src/next/ui/columns/sure.test.ts src/next/ui/desk/parts/last-visit.test.tsx src/next/ui/phone/coin.test.tsx src/next/ui/phone/forms.test.tsx src/next/live/orders/orders.test.ts src/next/live/markets/markets.test.ts src/next/ui/glass/money-form.test.tsx src/next/live/orders/cover.test.ts src/next/live/orders/move-orders.test.ts src/next/live/orders/coin.test.ts src/next/ui/glass/stage-sure.test.tsx src/next/ui/glass/since.test.tsx src/next/base/if-moved.test.ts src/next/live/copy/copy.test.ts src/next/ui/glass/hold.test.tsx src/next/base/keys.test.ts src/next/ui/phone/browser.test.tsx src/next/ui/desk/window.test.tsx src/features/trade/venue/wallet-reads.test.ts src/next/live/orders/facts.test.ts src/next/live/orders/late.test.ts src/next/live/orders/allow.test.ts src/next/ui/phone/candles.test.tsx src/next/ui/phone/finger.test.ts src/next/ui/columns/kept.test.ts src/next/ui/desk/hold.test.tsx src/next/ui/phone/lift.test.ts src/next/live/moves/top-ups.test.ts src/next/live/moves/coin-stops.test.ts src/next/live/figures.test.ts src/next/live/orders/record.test.ts src/next/ui/sheet/engine.test.ts src/next/live/position-share.test.ts src/next/base/command/command.test.ts src/next/base/command/buy.test.ts src/next/live/say/lines.test.ts src/next/live/orders/aside.test.ts src/next/live/orders/slow.test.ts src/next/live/orders/keep.test.ts src/next/live/copy/visitor.test.ts src/next/live/money/past.test.ts src/next/ui/seen.test.ts src/next/live/account.test.ts src/next/ui/desk/protection.test.ts src/next/ui/columns/next.test.tsx src/next/ui/glass/stop-state.test.tsx src/next/live/orders/as-it-stands.test.ts src/next/base/distance.test.ts src/next/live/deal/tell.test.ts src/next/live/deal/index.test.ts src/features/trade/venue-api.test.ts src/features/trade/venue/venue-actions-not-sent.test.ts src/next/live/moves/sending/sending.test.ts src/next/live/money/have.test.ts
