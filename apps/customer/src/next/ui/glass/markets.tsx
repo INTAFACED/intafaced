@@ -1,6 +1,18 @@
 /** Markets: what is moving, and is it unusual? One picture answers that, the list under it holds every figure, and the one you picked stands beside them. */
 import { toPixel } from '../../base/dec.ts';
-import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
+import {
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type JSX,
+  type ReactNode,
+} from 'react';
 import { usePart } from '../../base/use-live.ts';
 import type { Market } from '../../plug.ts';
 import type { Asset, Figures, PathPoint, Paths } from '../../plug/markets.ts';
@@ -163,6 +175,61 @@ export function MarketsRoom({ trail, back, shut }: RoomProps): JSX.Element {
   );
 }
 
+interface HoverBus {
+  get(): string | null;
+  set(id: string | null): void;
+  watch(fn: () => void): () => void;
+}
+function makeHoverBus(): HoverBus {
+  let current: string | null = null;
+  const subs = new Set<() => void>();
+  return {
+    get: () => current,
+    set(id) {
+      if (id === current) return;
+      current = id;
+      for (const fn of subs) fn();
+    },
+    watch(fn) {
+      subs.add(fn);
+      return () => void subs.delete(fn);
+    },
+  };
+}
+function HoveredField({
+  bus,
+  dots,
+  on,
+  pick,
+  paths,
+}: {
+  bus: HoverBus;
+  dots: readonly Dot[];
+  on: string | null;
+  pick(id: string): void;
+  paths: Paths | null;
+}): JSX.Element {
+  const over = useSyncExternalStore(bus.watch, bus.get);
+  return <Field dots={dots} on={on} over={over} hover={bus.set} pick={pick} paths={paths} />;
+}
+
+function HoveredBeside({
+  bus,
+  of,
+  paths,
+  on,
+  pick,
+}: {
+  bus: HoverBus;
+  of: readonly Asset[];
+  paths: Paths;
+  on: string | null;
+  pick(id: string): void;
+}): JSX.Element {
+  const over = useSyncExternalStore(bus.watch, bus.get);
+  return <Beside of={of} paths={paths} on={on} over={over} hover={bus.set} pick={pick} />;
+}
+
 /** The order is made again every 15 seconds at most, so that no line jumps away under the hand. */
 function Overview({ on, pick, walk }: { on: string | null; pick(id: string): void; walk: boolean }): JSX.Element {
   const plug = usePlug(),
@@ -175,7 +242,7 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
   const why = useWhy('The market', plug.daily?.assets, plug.daily?.board),
     [group, show] = useState<Group>('all'),
     [sort, by] = useState<{ k: Key; up: boolean }>({ k: 'volume', up: false }),
-    [over, hover] = useState<string | null>(null);
+    [hoverBus] = useState(makeHoverBus);
   const has = usePart(plug.holdings, (h) => h.map((x) => x.asset).join()),
     open = usePart(plug.positions, (p) => p.map((x) => x.market).join()),
     own = `${known(has) ?? ''}|${known(open) ?? ''}`;
@@ -331,7 +398,7 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
             <p>{whole ? 'traded in 24 hours' : ''}</p>
           </div>
         </header>
-        <Field dots={dots} on={on} over={over} hover={hover} pick={pick} paths={paths} />
+        <HoveredField bus={hoverBus} dots={dots} on={on} pick={pick} paths={paths} />
       </Pane>
       <Pane className="every" label="Every market">
         <header className="e-head">
@@ -355,8 +422,7 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
           board={board?.rows ?? null}
           paths={paths}
           on={on}
-          over={over}
-          hover={hover}
+          hoverBus={hoverBus}
           pick={pick}
           star={star}
           mine={mine}
@@ -380,8 +446,7 @@ function List({
   board,
   paths,
   on,
-  over,
-  hover,
+  hoverBus,
   pick,
   star,
   mine,
@@ -393,8 +458,7 @@ function List({
   board: Readonly<Record<string, Figures>> | null;
   paths: Paths | null;
   on: string | null;
-  over: string | null;
-  hover(id: string | null): void;
+  hoverBus: HoverBus;
   pick(id: string): void;
   star(a: Asset, yes: boolean): void;
   mine: ReadonlySet<string>;
@@ -404,10 +468,28 @@ function List({
     [box, { w, h }] = useSize<HTMLDivElement>(),
     cols = useMemo(() => fits(w), [w]),
     body = useRef<HTMLDivElement>(null),
+    [topRow, setTopRow] = useState(0),
     quotes = known(plug.quotes.read());
+  const followOffset = lines.follow.length * ROW + (lines.follow.length && lines.rest.length ? 11 : 0);
+  const viewH = Math.max(300, h - HEADS);
+  const overscan = 10;
+  const visibleRows = Math.ceil(viewH / ROW);
+  const restStart = Math.max(0, Math.floor(Math.max(0, topRow * ROW - followOffset) / ROW) - overscan);
+  const restEnd = Math.min(lines.rest.length, restStart + visibleRows + overscan * 2);
   useEffect(() => {
-    body.current?.querySelector('.m-row.on')?.scrollIntoView({ block: 'nearest' });
-  }, [on]);
+    const el = body.current;
+    if (!el || !on) return;
+    const found = el.querySelector('.m-row.on');
+    if (found) {
+      found.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    const idx = lines.rest.findIndex((a) => a.id === on);
+    if (idx < 0) return;
+    const rowTop = followOffset + idx * ROW;
+    if (rowTop < el.scrollTop) el.scrollTop = rowTop;
+    else if (rowTop + ROW > el.scrollTop + el.clientHeight) el.scrollTop = Math.max(0, rowTop + ROW - el.clientHeight);
+  }, [on, lines.rest, followOffset]);
   const few = useMemo(() => [...lines.follow, ...lines.rest], [lines]),
     /** What a short list leaves free. */
     room = h - HEADS - few.length * ROW - (lines.follow.length && lines.rest.length ? 11 : 0) - 12,
@@ -421,10 +503,9 @@ function List({
       mark={quotes?.[a.main]?.mark ?? null}
       cols={cols}
       on={a.id === on}
-      over={a.id === over}
+      hoverBus={hoverBus}
       follows={follows}
       mine={mine.has(a.id)}
-      hover={hover}
       pick={pick}
       star={star}
     />
@@ -466,14 +547,26 @@ function List({
           ),
         )}
       </div>
-      <div className="m-body" ref={body} role="listbox" aria-label="Markets" onPointerLeave={() => hover(null)}>
+      <div
+        className="m-body"
+        ref={body}
+        role="listbox"
+        aria-label="Markets"
+        onPointerLeave={() => hoverBus.set(null)}
+        onScroll={(e) => {
+          const next = Math.floor(e.currentTarget.scrollTop / ROW);
+          if (next !== topRow) setTopRow(next);
+        }}
+      >
         {lines.follow.map((a) => row(a, true))}
         {lines.follow.length && lines.rest.length ? <hr /> : null}
-        {lines.rest.map((a) => row(a, false))}
+        {restStart > 0 ? <div style={{ height: restStart * ROW }} aria-hidden /> : null}
+        {lines.rest.slice(restStart, restEnd).map((a) => row(a, false))}
+        {restEnd < lines.rest.length ? <div style={{ height: (lines.rest.length - restEnd) * ROW }} aria-hidden /> : null}
         {empty ? <p className="words">Nothing here yet. Press the star beside a market to follow it.</p> : null}
         {lines.follow.length || lines.rest.length ? null : <Why what="The markets" of={[plug.daily?.assets]} />}
       </div>
-      {beside ? <Beside of={few} paths={beside} on={on} over={over} hover={hover} pick={pick} /> : null}
+      {beside ? <HoveredBeside bus={hoverBus} of={few} paths={beside} on={on} pick={pick} /> : null}
     </div>
   );
 }
@@ -485,15 +578,15 @@ interface RowProps {
   mark: string | null;
   cols: readonly Column[];
   on: boolean;
-  over: boolean;
+  hoverBus: HoverBus;
   follows: boolean;
   mine: boolean;
-  hover(id: string | null): void;
   pick(id: string): void;
   star(a: Asset, yes: boolean): void;
 }
-const Row = memo(function Row({ a, f, path, mark, cols, on, over, follows, mine, hover, pick, star }: RowProps): JSX.Element {
+const Row = memo(function Row({ a, f, path, mark, cols, on, hoverBus, follows, mine, pick, star }: RowProps): JSX.Element {
   const m = useMarket(a.main);
+  const over = useSyncExternalStore(hoverBus.watch, () => hoverBus.get() === a.id);
   const cell = (k: Key): ReactNode => {
     switch (k) {
       case 'line':
@@ -561,7 +654,7 @@ const Row = memo(function Row({ a, f, path, mark, cols, on, over, follows, mine,
       role="option"
       aria-selected={on}
       onClick={() => pick(a.id)}
-      onPointerEnter={() => hover(a.id)}
+      onPointerEnter={() => hoverBus.set(a.id)}
     >
       <button
         type="button"

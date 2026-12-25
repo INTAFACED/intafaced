@@ -217,7 +217,7 @@ function Confirm({
   useEffect(() => {
     if (awake && document.activeElement === said.current) go.current?.focus({ preventScroll: true });
   }, [awake]);
-  const now = useNow(250),
+  const now = useNow(1000),
     remaining = Math.max(0, Math.ceil((sealed.until - now) / 1000));
   const { draft: d, preview: v } = sealed,
     p = usePlug(),
