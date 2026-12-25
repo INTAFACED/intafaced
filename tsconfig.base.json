@@ -26,9 +26,7 @@
     "skipLibCheck": true,
     "types": ["node"],
 
-    "verbatimModuleSyntax": true,
-
-    "checkers": 1
+    "verbatimModuleSyntax": true
   },
   "exclude": ["node_modules", "dist", ".turbo"]
 }

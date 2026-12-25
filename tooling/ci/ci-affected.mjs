@@ -276,11 +276,12 @@ export function baseRef(env = process.env) {
   return env.GITHUB_BASE_REF ? `origin/${env.GITHUB_BASE_REF}` : 'origin/main';
 }
 
-export function bareShards(matrix, list = getShardList()) {
+export function bareShards(matrix, list = getShardList(), tested = null) {
   return matrix.filter((id) => {
     if (id === NEXT_SHARD) return true;
     const m = /^(\d+)\/(\d+)$/.exec(id);
-    return m !== null && Number(m[2]) === list.length && !needsServices(list[Number(m[1]) - 1]);
+    if (m === null) return Array.isArray(tested) && tested.length > 0 && !needsServices({ names: tested });
+    return Number(m[2]) === list.length && !needsServices(list[Number(m[1]) - 1]);
   });
 }
 
@@ -320,7 +321,7 @@ function githubOutput(flags, tested = [], nextOnly = false) {
   else if (tested.length) console.log(`tested packages (${tested.length}): ${tested.join(' ')}`);
   const matrix = nextOnly ? [NEXT_SHARD] : shardMatrix(flags, tested);
   const shards = `shards=${JSON.stringify(matrix)}`;
-  const bare = `bare=${JSON.stringify(bareShards(matrix))}`;
+  const bare = `bare=${JSON.stringify(bareShards(matrix, undefined, tested))}`;
   const evm = `evm=${JSON.stringify(evmShards(matrix, undefined, tested))}`;
   if (dest) writeFileSync(dest, `${shards}\n${bare}\n${evm}\n`, { flag: 'a' });
   console.log(shards);

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { compilerArgsOf, threadsOf } from './tsc.mjs';
+import { compilerArgsOf, planOf, shouldEnsureBuilt, threadsOf } from './tsc.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const TSRS = join(REPO, 'node_modules', 'tsrs', 'bin', 'tsrs');
@@ -18,8 +18,13 @@ test('a type error fails the check every time, in the file that has it and in th
   write('tsconfig.json', JSON.stringify({ compilerOptions: { strict: true, module: 'nodenext' }, include: ['src'] }));
   write('src/a.ts', 'export const a: number = 1;\n');
   write('src/b.ts', "import { a } from './a.js';\nexport const b: number = a + 1;\n");
+  const localEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'CI'));
   const check = () =>
-    spawnSync(process.execPath, [fileURLToPath(new URL('./tsc.mjs', import.meta.url)), '--noEmit'], { cwd: pkg, encoding: 'utf8' });
+    spawnSync(process.execPath, [fileURLToPath(new URL('./tsc.mjs', import.meta.url)), '--noEmit'], {
+      cwd: pkg,
+      env: localEnv,
+      encoding: 'utf8',
+    });
   assert.equal(check().status, 0);
   write('src/a.ts', "export const a: string = 'one';\n");
   for (const round of [1, 2]) {
@@ -68,4 +73,44 @@ test('off CI the wrapper succeeds with tsrs and --singleThreaded in both --noEmi
   const emit = spawnSync(process.execPath, [script, '-p', 'tsconfig.json'], { cwd: pkg, env: localEnv, encoding: 'utf8' });
   assert.equal(emit.status, 0, `${emit.stdout}${emit.stderr}`);
   assert.equal(existsSync(join(pkg, 'dist', 'a.js')), true);
+});
+
+test('on CI planOf skips incremental buildinfo and shouldEnsureBuilt skips under TURBO_HASH; tsconfig.base.json leaves checkers uncapped', (t) => {
+  const pkg = mkdtempSync(join(tmpdir(), 'tsc-ci-fast-'));
+  t.after(() => rmSync(pkg, { recursive: true, force: true }));
+  mkdirSync(join(pkg, 'src'));
+  writeFileSync(join(pkg, 'tsconfig.json'), JSON.stringify({ compilerOptions: { strict: true, module: 'nodenext' }, include: ['src'] }));
+  writeFileSync(join(pkg, 'src', 'a.ts'), 'export const a: number = 1;\n');
+
+  const ciPlan = planOf(['--noEmit'], pkg, 'tsc', { CI: 'true' });
+  assert.deepEqual(ciPlan.args, ['--noEmit']);
+  assert.equal(ciPlan.buildInfo, undefined);
+  assert.equal(ciPlan.project, join(pkg, 'tsconfig.json'));
+
+  const localPlan = planOf(['--noEmit'], pkg, 'tsc', {});
+  assert.ok(localPlan.args.includes('--incremental'));
+  assert.ok(localPlan.buildInfo?.endsWith('tsconfig.tsbuildinfo'));
+
+  assert.equal(shouldEnsureBuilt({}), true);
+  assert.equal(shouldEnsureBuilt({ CI: 'true' }), true);
+  assert.equal(shouldEnsureBuilt({ CI: 'true', TURBO_HASH: 'abc123' }), false);
+  assert.equal(shouldEnsureBuilt({ TURBO_HASH: 'abc123' }), false);
+
+  const baseTsconfig = JSON.parse(readFileSync(join(REPO, 'tsconfig.base.json'), 'utf8'));
+  assert.equal(
+    baseTsconfig.compilerOptions.checkers,
+    undefined,
+    'tsconfig.base.json must not hardcode checkers: 1 (off-CI single-threading is enforced via --singleThreaded in tsc.mjs)',
+  );
+
+  const script = fileURLToPath(new URL('./tsc.mjs', import.meta.url));
+  const ciEnv = { ...process.env, CI: 'true', TURBO_HASH: 'test-hash', GOMAXPROCS: '1' };
+  const ok = spawnSync(process.execPath, [script, '--noEmit'], { cwd: pkg, env: ciEnv, encoding: 'utf8' });
+  assert.equal(ok.status, 0, `${ok.stdout}${ok.stderr}`);
+  assert.equal(existsSync(join(pkg, 'node_modules', '.cache', 'tsc')), false, 'CI --noEmit must not write .tsbuildinfo or lockfiles');
+
+  writeFileSync(join(pkg, 'src', 'a.ts'), "export const a: number = 'bad';\n");
+  const bad = spawnSync(process.execPath, [script, '--noEmit'], { cwd: pkg, env: ciEnv, encoding: 'utf8' });
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.stdout + bad.stderr, /error TS2322/);
 });

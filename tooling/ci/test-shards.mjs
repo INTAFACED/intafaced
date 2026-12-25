@@ -17,7 +17,35 @@ export const PIECE_SECONDS = 70;
 
 export const WHOLE_SHARD_SECONDS = 70;
 
-export const NO_SERVICES = new Set(['@intafaced/customer', '@intafaced/admin']);
+export const NO_SERVICES = new Set([
+  '@intafaced/account-reader',
+  '@intafaced/address-reader',
+  '@intafaced/admin',
+  '@intafaced/auth',
+  '@intafaced/config',
+  '@intafaced/contracts',
+  '@intafaced/customer',
+  '@intafaced/exchange-contract',
+  '@intafaced/greeks-adapter',
+  '@intafaced/i18n',
+  '@intafaced/invitation',
+  '@intafaced/ledger-client',
+  '@intafaced/market-data',
+  '@intafaced/market-reader',
+  '@intafaced/money-math',
+  '@intafaced/quant-honesty',
+  '@intafaced/safe-regex',
+  '@intafaced/service-kit',
+  '@intafaced/svc-edge',
+  '@intafaced/svc-ws',
+  '@intafaced/telemetry',
+  '@intafaced/ui',
+  '@intafaced/venue-contracts',
+  '@intafaced/venue-hyperliquid',
+  '@intafaced/venue-practice',
+  '@intafaced/venue-sim',
+  'mobile',
+]);
 
 export function splitOf(seconds, limit = PIECE_SECONDS) {
   const out = {};
@@ -81,28 +109,82 @@ export function plan(packages, count) {
   return shards;
 }
 
-export function shardList(packages, count, split = SPLIT) {
+function packServiceGroup(packages, count, evm = EVM_PACKAGES, limit = WHOLE_SHARD_SECONDS) {
+  if (count <= 1 || packages.length === 0) return plan(packages, count);
+  const evmPkgs = packages.filter((p) => evm.has(p.name));
+  const otherPkgs = packages.filter((p) => !evm.has(p.name));
+  const evmWeight = evmPkgs.reduce((t, p) => t + p.weight, 0);
+  if (evmPkgs.length <= 1 || evmWeight > limit || otherPkgs.length + 1 < count) return plan(packages, count);
+  const evmNames = evmPkgs.map((p) => p.name).sort();
+  const units = [
+    ...otherPkgs.map((p) => ({ name: p.name, weight: p.weight, names: [p.name] })),
+    { name: evmNames[0], weight: evmWeight, names: evmNames },
+  ];
+  const shards = Array.from({ length: count }, () => ({ weight: 0, names: [] }));
+  const order = units.sort((a, b) => b.weight - a.weight || a.name.localeCompare(b.name));
+  for (const u of order) {
+    const lightest = shards.reduce((best, s) => (s.weight < best.weight ? s : best), shards[0]);
+    lightest.weight += u.weight;
+    lightest.names.push(...u.names);
+  }
+  for (const s of shards) s.names.sort();
+  return shards;
+}
+
+function minShardsFor(pkgs, limit, packer = plan) {
+  if (!pkgs.length) return 0;
+  let n = Math.max(1, Math.ceil(pkgs.reduce((t, p) => t + p.weight, 0) / limit));
+  while (n < pkgs.length && Math.max(...packer(pkgs, n).map((s) => s.weight)) > limit) n += 1;
+  return n;
+}
+
+function allocateWholeShards(barePkgs, svcPkgs, whole, { evm = EVM_PACKAGES, limit = WHOLE_SHARD_SECONDS } = {}) {
+  const svcPack = (pkgs, n) => packServiceGroup(pkgs, n, evm, limit);
+  if (whole === 1) return plan([...barePkgs, ...svcPkgs], 1);
+  const totalPkgs = barePkgs.length + svcPkgs.length;
+  const lo = whole <= totalPkgs ? Math.max(1, whole - svcPkgs.length) : Math.min(barePkgs.length, whole - 1);
+  const hi = Math.min(barePkgs.length, whole - 1);
+  let best = null;
+  for (let bareCount = lo; bareCount <= hi; bareCount += 1) {
+    const svcCount = whole - bareCount;
+    const bareShards = plan(barePkgs, bareCount);
+    const svcShards = svcPack(svcPkgs, svcCount);
+    const peak = Math.max(...bareShards.map((s) => s.weight), ...svcShards.map((s) => s.weight));
+    if (!best || peak < best.peak) best = { peak, shards: [...bareShards, ...svcShards] };
+  }
+  return best.shards;
+}
+
+export function shardList(packages, count, split = SPLIT, { free = NO_SERVICES, evm = EVM_PACKAGES, limit = WHOLE_SHARD_SECONDS } = {}) {
   const pieces = packages
     .filter((p) => split[p.name])
     .sort((a, b) => a.name.localeCompare(b.name))
     .flatMap((p) => Array.from({ length: split[p.name] }, (_, i) => ({ weight: 0, names: [p.name], piece: `${i + 1}/${split[p.name]}` })));
   const whole = count - pieces.length;
   if (whole < 1) throw new Error(`${count} shards leave none for the packages outside SPLIT (${pieces.length} pieces)`);
-  const packed = plan(
-    packages.filter((p) => !split[p.name]),
-    whole,
+  const wholePkgs = packages.filter((p) => !split[p.name]);
+  const barePkgs = wholePkgs.filter((p) => free.has(p.name));
+  const svcPkgs = wholePkgs.filter((p) => !free.has(p.name));
+  const packed = (
+    !barePkgs.length
+      ? packServiceGroup(svcPkgs, whole, evm, limit)
+      : !svcPkgs.length
+        ? plan(barePkgs, whole)
+        : allocateWholeShards(barePkgs, svcPkgs, whole, { evm, limit })
   ).map((s) => ({ ...s, piece: null }));
   return [...packed, ...pieces];
 }
 
-export function shardCount(packages, split = SPLIT, limit = WHOLE_SHARD_SECONDS) {
+export function shardCount(packages, split = SPLIT, limit = WHOLE_SHARD_SECONDS, { free = NO_SERVICES, evm = EVM_PACKAGES } = {}) {
   const pieces = Object.entries(split)
     .filter(([name]) => packages.some((p) => p.name === name))
     .reduce((n, [, m]) => n + m, 0);
   const whole = packages.filter((p) => !split[p.name]);
-  let n = Math.max(1, Math.ceil(whole.reduce((t, p) => t + p.weight, 0) / limit));
-  while (n < whole.length && Math.max(...plan(whole, n).map((s) => s.weight)) > limit) n += 1;
-  return pieces + n;
+  const barePkgs = whole.filter((p) => free.has(p.name));
+  const svcPkgs = whole.filter((p) => !free.has(p.name));
+  const svcPack = (pkgs, n) => packServiceGroup(pkgs, n, evm, limit);
+  const wholeCount = !barePkgs.length && !svcPkgs.length ? 1 : minShardsFor(barePkgs, limit, plan) + minShardsFor(svcPkgs, limit, svcPack);
+  return pieces + wholeCount;
 }
 
 export function coverage(list, packages) {
