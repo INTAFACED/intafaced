@@ -210,9 +210,40 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     if (what === 'stop') {
       const sheet = page.getByRole('dialog').filter({ has: page.getByRole('textbox', { name: /^Sell if the mark price falls to/ }) });
       await expect(button(sheet, 'Review')).toBeEnabled();
-      const mode = await page.locator('.ph .page').evaluate((el) => (el.dataset.stalled ? 'solid' : 'glass'));
-      console.log('STOP picture', mode);
-      await page.screenshot({ path: '/tmp/intafaced-real-app/results/stop-' + mode + '.png', scale: 'css' });
+      const filters = [
+        ['as-is', ''],
+        ['none', '.ph .sh::before{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}'],
+        [
+          'direct',
+          '.ph .sh::before{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}.ph .sh{backdrop-filter:blur(30px) saturate(.85) brightness(.92);-webkit-backdrop-filter:blur(30px) saturate(.85) brightness(.92)}',
+        ],
+        ['no-isolation', '.ph .sh{isolation:auto;will-change:auto}'],
+        [
+          'strong',
+          '.ph .sh::before{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:linear-gradient(rgba(var(--g2),.87),rgba(var(--g1),.94) 40%)}.ph .sh{backdrop-filter:blur(30px) saturate(.85) brightness(.92);-webkit-backdrop-filter:blur(30px) saturate(.85) brightness(.92)}',
+        ],
+      ];
+      for (const [label, css] of filters) {
+        const style = await page.addStyleTag({ content: css });
+        console.log(
+          'BLUR',
+          label,
+          await sheet.evaluate((el) => {
+            const pane = getComputedStyle(el);
+            const glass = getComputedStyle(el, '::before');
+            return [
+              CSS.supports('backdrop-filter', 'blur(1px)'),
+              pane.backdropFilter,
+              glass.backdropFilter,
+              glass.backgroundImage,
+              pane.isolation,
+              pane.transform,
+            ].join(' ');
+          }),
+        );
+        await page.screenshot({ path: '/tmp/intafaced-real-app/results/blur-' + label + '.png', scale: 'css' });
+        await style.evaluate((el) => el.remove());
+      }
     }
     await review(
       page
