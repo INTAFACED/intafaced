@@ -119,6 +119,8 @@ it.each(PAGES)('%s: an amount of the sentence stands in the rows to the same cen
   for (const size of ['0.017', '0.123', '0.4', '0.007']) {
     await holds(await reviewed(exchange().tab(), open(size)));
     await holds(await reviewed(exchange().tab(), open(size, { side: 'short', stop: '50719', target: '48611' })));
+    // Catches: a limit order whose review names its stop in the sentence alone, on the Mac and on the phone.
+    await holds(await reviewed(exchange().tab(), open(size, { kind: 'limit', price: '49831' })));
   }
   const x = exchange(),
     tab = x.tab();

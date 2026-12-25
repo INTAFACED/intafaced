@@ -27,6 +27,10 @@ export function wholeAhead(v: Preview | null | undefined, held: Exit | null | un
   return then != null && was != null && held?.ahead !== undefined ? sub(then, sub(was, held.ahead)) : null;
 }
 
+/** The stop and the target a review speaks of: what stands once it is through, or what an order brings that still waits for its price. Null: neither. */
+export const exitsOf = (v: Preview | null | undefined): { stop: Dec | null; target: Dec | null } | null =>
+  v?.exits ?? (v?.effect === 'opens' ? v.ownAt : null) ?? null;
+
 /**
  * What an order loses at its stop. One that adds to a trade speaks for itself first, because "risk $50" is about what is new: what the whole trade
  * makes at its stops is `whole`, and stands beside it under its own name.
@@ -45,7 +49,7 @@ export function stopOf(v: Preview | null | undefined): {
     makes = own ?? atStop(v),
     at = (v?.effect === 'opens' || own !== null) && makes !== null ? (v?.filled?.ifStop ?? null) : null;
   return {
-    at: (own === null ? v?.exits?.stop : v?.ownAt?.stop) ?? null,
+    at: (own === null ? exitsOf(v)?.stop : v?.ownAt?.stop) ?? null,
     makes,
     near: at !== null && round(makes!, 2, 'half-up') !== round(at, 2, 'half-up') ? at : null,
     reach: v?.stopReach ?? null,
@@ -60,7 +64,7 @@ export function targetOf(v: Preview | null | undefined): { at: Dec | null; makes
   const adds = v?.effect === 'adds',
     own = adds ? (v.ownIfTarget ?? null) : null,
     makes = own ?? atTarget(v),
-    at = (own !== null || (adds && makes === null) ? v?.ownAt?.target : v?.exits?.target) ?? null;
+    at = (own !== null || (adds && makes === null) ? v?.ownAt?.target : exitsOf(v)?.target) ?? null;
   return { at, makes, held: at === null && !!v?.exits?.target };
 }
 
