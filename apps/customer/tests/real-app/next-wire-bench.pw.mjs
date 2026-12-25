@@ -1018,7 +1018,8 @@ async function closePhoneSheets(page) {
 async function tapPhoneRoom(page, name) {
   await closePhoneSheets(page);
   const nav = page.getByRole('navigation', { name: 'Rooms' });
-  const room = button(nav, name);
+  // NewDot precedes the Home label while away. It disappears as soon as Home becomes current.
+  const room = button(nav, name === 'Home' ? /^(?:[1-9]\d* new(?:, one can’t wait)?\s*)?Home$/ : name);
   await room.tap({ timeout: 15_000 });
   await expect(room).toHaveAttribute('aria-current', 'page', { timeout: 15_000 });
 }
