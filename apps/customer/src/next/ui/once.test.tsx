@@ -13,7 +13,9 @@ import { Review as DeskReview } from './desk/Review.tsx';
 import { Sure } from './columns/sure.tsx';
 import { still } from '../base/known.ts';
 import { useTaken } from './columns/taken.ts';
+import { createSay } from '../live/say/index.ts';
 import { Review as MacMoney } from './glass/money-form.tsx';
+import { formsOf } from './glass/stage-ask.ts';
 import { Review as MacOrder, ReviewSale as MacSale } from './glass/stage-sure.tsx';
 import { PhoneSure, PhoneSureMoney, PhoneSureSell } from './phone/sure.tsx';
 import { TradeForm as MacTrade } from './glass/stage-forms.tsx';
@@ -201,6 +203,110 @@ const hold = async () => {
     await hand(on, 'pointerup');
   } else await act(async () => (on.click(), on.click()));
 };
+
+// The sentence can open the right form but lose its terms on the way to review (#17504), especially when the coin is listed first (#17530).
+test.each([
+  { line: 'long sol $1500 3x at 55', side: 'long', amount: '1500', leverage: '3', price: '55' },
+  { line: 'short sol $600 2x at 70', side: 'short', amount: '600', leverage: '2', price: '70' },
+  { line: 'long sol at 55', side: 'long', amount: null, leverage: '5', price: '55' },
+])('the Mac reviews “$line” and sends only the revision', async ({ line, side, amount, leverage, price }) => {
+  const market = 'SOL-PERP',
+    spot = 'SOL-USDC',
+    common = {
+      base: 'SOL',
+      quote: 'USDC',
+      name: 'Solana',
+      open: true,
+      closed: null,
+      sizeStep: '0.01',
+      priceStep: () => '0.001',
+      minValue: '10',
+    },
+    markets = live<readonly Market[]>([
+      { ...common, group: 'crypto', kind: 'spot', id: spot, maxLeverage: null },
+      { ...common, group: 'crypto', kind: 'perp', id: market, maxLeverage: 20 },
+    ]),
+    sol = partial<Asset>({
+      id: 'SOL',
+      symbol: 'SOL',
+      name: 'Solana',
+      group: 'crypto',
+      main: spot,
+      own: spot,
+      future: market,
+      markets: [spot, market],
+    }),
+    asset = live(sol),
+    account = live({ ...free, openProfit: '0', withdrawable: '1000' }),
+    q = partial<Quote>({ mark: '60', bid: '60', ask: '60' }),
+    quote = live(q),
+    quotes = live({ [market]: q, [spot]: q }),
+    preview = {
+      ...order,
+      effect: 'opens' as const,
+      price,
+      worst: null,
+      value: null,
+      margin: null,
+      slippage: null,
+      ifStop: null,
+      ifTarget: null,
+    },
+    checked: Draft[] = [],
+    confirmed: Draft[] = [];
+  const source: Plug = {
+    ...plug,
+    markets,
+    account,
+    quotes,
+    quote: () => quote,
+    money: { ...plug.money!, ways: live([]) },
+    daily: partial<NonNullable<Plug['daily']>>({ assets: live([sol]), asset: () => asset }),
+    say: createSay({
+      ...plug,
+      markets,
+      account,
+      quotes,
+      watchlist: live([]),
+      setting: () => ({ leverageBps: 50_000, marginMode: 'cross' }),
+      lastRisk: () => null,
+    }),
+    preview: () => preview,
+    review: async (draft) => {
+      checked.push(draft);
+      return review({ draft, preview }) as never;
+    },
+    send: (r) => {
+      confirmed.push(r.draft);
+      return send(r);
+    },
+  };
+  const page = formsOf(source, line)[0]?.page;
+  if (page?.k !== 'trade') throw new Error(`No trade form for ${line}`);
+  await act(async () => root.render(inHouse(<MacTrade {...page} />, source)));
+  const click = (label: string) =>
+    act(async () => [...box.querySelectorAll('button')].find((b) => b.textContent!.startsWith(label))!.click());
+  if (!amount) {
+    await click('Type how much');
+    expect(checked).toEqual([]);
+    await click('$100');
+  }
+  const terms = { do: 'open', market, side, leverage, kind: 'limit', price };
+  await click('Review');
+  await pass(200);
+  expect(checked).toMatchObject([{ ...terms, size: { in: 'quote', amount: amount ?? '100' } }]);
+  await click('Change it');
+  expect(box.querySelector('button.hold')).toBeNull();
+  await click('$500');
+  await click('Review');
+  await pass(200);
+  expect(checked).toHaveLength(2);
+  expect(button()!.textContent).toContain(`Hold to ${side} SOL`);
+  expect(checked[1]).toMatchObject({ ...terms, size: { in: 'quote', amount: '500' } });
+  expect(confirmed).toEqual([]);
+  await hold();
+  expect(confirmed).toEqual([checked[1]]);
+});
 
 // A reduction must reach review as a close. The order engine refuses an opposite open, even with closesOnly.
 function trading(held: 'short' | 'long', price = '', tiny = false) {
