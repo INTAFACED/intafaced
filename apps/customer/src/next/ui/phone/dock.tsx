@@ -105,8 +105,6 @@ export function Dock({
         ['trading', 'Trading account', 'margin free', { k: 'place', where: 'trading' }],
         ['wallet', 'Your wallet', 'coins', { k: 'place', where: 'wallet' }],
         ['buy', 'Buy a coin', 'purchase', { k: 'markets', buy: true }],
-        // The desk needs a big screen. Who looks for it here wants to trade, and that is on the page of a coin.
-        ['desk', 'Trade on the phone', 'desk terminal', coinOf(plug, hereRef.current ?? 'BTC-PERP')],
         [
           'account',
           'Your account',
@@ -115,6 +113,14 @@ export function Dock({
         ],
       ] as [string, string, string, Page][]
     ).map(([id, title, also, page]) => ({ id, title, also, kind: 'room' as const, go: () => to(page) }));
+    // Trade on a coin's page here. The market that was open on first load may already have closed.
+    places.push({
+      id: 'desk',
+      title: 'Trade on the phone',
+      also: 'desk terminal',
+      kind: 'room',
+      go: () => to(coinOf(plug, hereRef.current ?? 'BTC-PERP')),
+    });
     places.push({
       id: 'colours',
       title: 'Colours',
@@ -437,9 +443,11 @@ export function Dock({
               aria-controls={lists ? LIST : undefined}
               aria-activedescendant={lists && !one && on ? `${LIST}-${rows.indexOf(on)}` : undefined}
               onKeyDown={(e) => {
+                // The keyboard uses arrows and Enter to choose characters while composing.
+                if (e.nativeEvent.isComposing) return;
                 if (e.key === 'Enter') {
                   e.preventDefault();
-                  take(on);
+                  if (!e.repeat) take(on);
                 } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && lists && !one && on) {
                   e.preventDefault();
                   // The list grows upwards from the field: the best line stands lowest, the next one above it.
