@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react';
+
 export interface SocketLike {
   onopen: ((event: unknown) => void) | null;
   onmessage: ((event: { data: unknown }) => void) | null;
@@ -30,6 +32,23 @@ export interface LiveSocketHandlers {
   message: (data: unknown) => void;
   error: () => void;
   reconnecting: () => void;
+}
+
+export function useLiveSocket(
+  url: string | null,
+  restart: unknown,
+  handlers: LiveSocketHandlers,
+  retryMs: number,
+  openSocket: OpenSocket = openWebSocket,
+): void {
+  const latest = useRef(handlers);
+  latest.current = handlers;
+  const opener = useRef(openSocket);
+  opener.current = openSocket;
+  useEffect(() => {
+    if (url === null) return;
+    return openLiveStream(url, latest.current, retryMs, (to) => opener.current(to));
+  }, [url, restart, retryMs]);
 }
 
 export function openLiveStream(
@@ -75,4 +94,15 @@ export function openLiveStream(
     socket?.close();
     clearTimeout(retry);
   };
+}
+
+export function useRestartingClock(clock: { start: () => void; tick: () => void }, ms: number, restart: number): void {
+  const latest = useRef(clock);
+  latest.current = clock;
+  useEffect(() => {
+    const started = latest.current;
+    started.start();
+    const timer = setInterval(() => started.tick(), ms);
+    return () => clearInterval(timer);
+  }, [ms, restart]);
 }

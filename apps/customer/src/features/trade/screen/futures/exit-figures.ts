@@ -82,6 +82,16 @@ export function closableSize(order: Pick<VenueOrder, 'remaining'> | null, positi
   return str(rests < whole ? rests : whole);
 }
 
+export function rAt(net: string | null, riskNet: string | null): string | null {
+  const n = dec(net);
+  const r = dec(riskNet);
+  if (n === null || r === null || r >= ZERO) return null;
+  const hundredths = (n * 100n) / -r;
+  const sign = hundredths < 0n ? '-' : '';
+  const abs = hundredths < 0n ? -hundredths : hundredths;
+  return `${sign}${abs / 100n}.${String(abs % 100n).padStart(2, '0')}`;
+}
+
 export const guardsNow = (order: Pick<VenueOrder, 'trigger' | 'waitsForEntry'>): boolean =>
   order.trigger?.state === 'waiting' && order.waitsForEntry !== true;
 
@@ -139,6 +149,59 @@ export function exitOf(
   role: 'stop_loss' | 'take_profit',
 ): VenueOrder | null {
   return restingExits(position, orders, role).find((o) => !!o.venueClientOrderId) ?? null;
+}
+
+// Every price a stop rests at on this position, each price once. The stop a line moves is exitOf's; the risk R
+// counts from is a question about all of them, so the order rows arrive in never answers it.
+export function stopPricesOf(position: Pick<VenuePosition, 'symbol' | 'side'>, orders: readonly VenueOrder[]): string[] {
+  const prices: string[] = [];
+  for (const o of restingExits(position, orders, 'stop_loss')) {
+    const price = o.trigger?.price;
+    if (price && dec(price) !== null && !prices.some((p) => samePrice(p, price))) prices.push(price);
+  }
+  return prices;
+}
+
+// v1 had no trade in its key, and v2 could take its stop from whichever of two stops came first, so neither is read.
+const OPENING_STOPS = 'intafaced.desk.opening-stops.v3';
+const RETIRED = ['intafaced.desk.opening-stops.v1', 'intafaced.desk.opening-stops.v2'];
+// stop null: the trade's first read showed stops at more than one price, so its opening risk is not known.
+type Kept = { readonly trade: string; readonly stop: string | null };
+
+type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+function readAll(store: Store | null): Record<string, Kept> {
+  try {
+    const raw = store?.getItem(OPENING_STOPS);
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, Kept>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function openingStop(
+  owner: string,
+  position: VenuePosition,
+  trade: string | null,
+  restingStops: readonly string[],
+  store: Store | null,
+): string | null {
+  if (trade === null) return null;
+  const all = readAll(store);
+  const key = JSON.stringify([owner.toLowerCase(), position.symbol]);
+  const tradeKey = JSON.stringify([position.side, position.entryPrice, position.size, trade]);
+  const kept = all[key];
+  if (kept?.trade === tradeKey) {
+    if (kept.stop === null) return null;
+    if (typeof kept.stop === 'string' && dec(kept.stop) !== null) return kept.stop;
+  }
+  if (restingStops.length === 0) return null;
+  const stop = restingStops.length === 1 ? restingStops[0]! : null;
+  try {
+    store?.setItem(OPENING_STOPS, JSON.stringify({ ...all, [key]: { trade: tradeKey, stop } }));
+    for (const retired of RETIRED) store?.removeItem(retired);
+  } catch {}
+  return stop;
 }
 
 export const samePrice = (a: string | null | undefined, b: string | null | undefined) => {

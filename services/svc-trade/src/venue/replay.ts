@@ -1,0 +1,323 @@
+import type { z } from 'zod';
+import { router, TRPCError } from '@intafaced/contracts/trpc';
+import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
+import {
+  REPLAY_FROM_ADDRESS,
+  REPLAY_RUN,
+  REPLAY_SCENARIO,
+  REPLAY_SCENARIOS,
+  type replayDecisionSchema,
+} from '@intafaced/contracts/trade-replay-procedures';
+import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
+import {
+  VenueRefusalError,
+  type ReplayAddressResult,
+  type ReplayCandle,
+  type ReplayDecision,
+  type ReplayEvent,
+  type ReplayFrame,
+  type ReplayFutureOutcome,
+  type ReplayMarketCandles,
+  type ReplayPosition,
+  type ReplayRunResult,
+  type ReplayScenarioPublic,
+  type ReplayScenarioSummary,
+} from '@intafaced/venue-contracts';
+import { Lookers } from './account-copy.js';
+import { UserVenueDoorError, type ConnectedUserVenue, type UserVenueDoor } from './user-venue-door.js';
+
+export type ReplayDoor = Pick<UserVenueDoor, 'venue'>;
+
+type ReplayErrorCode = 'trade.replay_unavailable' | 'trade.replay_request_invalid' | 'trade.replay_not_found';
+
+class ReplayError extends Error {
+  constructor(
+    message: string,
+    readonly code: ReplayErrorCode,
+  ) {
+    super(message);
+    this.name = 'ReplayError';
+  }
+}
+
+const refusalOf: RefusalOf = (err) => {
+  const e =
+    err instanceof ReplayError
+      ? err
+      : err instanceof VenueRefusalError
+        ? new ReplayError(err.refusal.detail, 'trade.replay_unavailable')
+        : err instanceof UserVenueDoorError && err.status < 500
+          ? new ReplayError(err.message, 'trade.replay_request_invalid')
+          : undefined;
+  if (!e) return undefined;
+  const code =
+    e.code === 'trade.replay_unavailable' ? 'SERVICE_UNAVAILABLE' : e.code === 'trade.replay_not_found' ? 'NOT_FOUND' : 'BAD_REQUEST';
+  return { code: e.code, error: new TRPCError({ code, message: e.message, cause: e }) };
+};
+
+const some = (amount: Amount | null): string | null => (amount === null ? null : formatAmount(amount));
+const parseMaybe = (raw: string | null | undefined): Amount | null => (raw === null || raw === undefined ? null : parseAmount(raw));
+
+const candleOf = (c: ReplayCandle) => ({
+  openMs: c.openMs,
+  openPrice: formatAmount(c.openPrice),
+  highPrice: formatAmount(c.highPrice),
+  lowPrice: formatAmount(c.lowPrice),
+  closePrice: formatAmount(c.closePrice),
+  baseVolume: formatAmount(c.baseVolume),
+});
+
+const seriesOf = (s: ReplayMarketCandles) => ({ symbol: s.symbol, candles: s.candles.map(candleOf) });
+
+const positionOf = (p: ReplayPosition) => ({
+  symbol: p.symbol,
+  side: p.side,
+  size: formatAmount(p.size),
+  entryPrice: formatAmount(p.entryPrice),
+  markPrice: formatAmount(p.markPrice),
+  margin: formatAmount(p.margin),
+  leverage: p.leverage,
+  marginMode: p.marginMode,
+  unrealisedPnl: formatAmount(p.unrealisedPnl),
+  liquidationPrice: some(p.liquidationPrice),
+});
+
+const eventOf = (e: ReplayEvent) => ({
+  atMs: e.atMs,
+  symbol: e.symbol,
+  what: e.what,
+  side: e.side,
+  size: some(e.size),
+  price: some(e.price),
+  fee: some(e.fee),
+  realisedPnl: some(e.realisedPnl),
+  words: e.words,
+});
+
+const frameOf = (f: ReplayFrame) => ({
+  atMs: f.atMs,
+  equity: formatAmount(f.equity),
+  openProfit: formatAmount(f.openProfit),
+  cash: formatAmount(f.cash),
+  positions: f.positions.map(positionOf),
+  events: f.events.map(eventOf),
+});
+
+const summaryOf = (s: ReplayScenarioSummary) => ({
+  id: s.id,
+  title: s.title,
+  subtitle: s.subtitle,
+  source: s.source,
+  startMs: s.startMs,
+  endMs: s.endMs,
+  markets: [...s.markets],
+  startEquity: formatAmount(s.startEquity),
+});
+
+const scenarioOf = (s: ReplayScenarioPublic) => ({
+  id: s.id,
+  title: s.title,
+  subtitle: s.subtitle,
+  source: s.source,
+  address: s.address,
+  startMs: s.startMs,
+  endMs: s.endMs,
+  primaryMarket: s.primaryMarket,
+  markets: s.markets.map((m) => ({
+    symbol: m.symbol,
+    coin: m.coin,
+    szDecimals: m.szDecimals,
+    maxLeverage: m.maxLeverage,
+    onlyIsolated: m.onlyIsolated,
+    tickSize: formatAmount(m.tickSize),
+    lotSize: formatAmount(m.lotSize),
+    markPrice: formatAmount(m.markPrice),
+    bid: formatAmount(m.bid),
+    ask: formatAmount(m.ask),
+  })),
+  leadCandles: s.leadCandles.map(seriesOf),
+  startEquity: formatAmount(s.startEquity),
+  startCash: formatAmount(s.startCash),
+  free: formatAmount(s.free),
+  marginUsed: formatAmount(s.marginUsed),
+  openProfit: formatAmount(s.openProfit),
+  makerFeeBps: formatAmount(s.makerFeeBps),
+  takerFeeBps: formatAmount(s.takerFeeBps),
+  positions: s.positions.map(positionOf),
+  orders: s.orders.map((o) => ({
+    id: o.id,
+    symbol: o.symbol,
+    side: o.side,
+    kind: o.kind,
+    price: formatAmount(o.price),
+    triggerPrice: some(o.triggerPrice),
+    size: formatAmount(o.size),
+    reduceOnly: o.reduceOnly,
+  })),
+  gaps: [...s.gaps],
+});
+
+const outcomeOf = (o: ReplayFutureOutcome) => ({
+  label: o.label,
+  refused: o.refused,
+  startEquity: formatAmount(o.startEquity),
+  endEquity: formatAmount(o.endEquity),
+  change: formatAmount(o.change),
+  breakdown: {
+    pricePnl: formatAmount(o.breakdown.pricePnl),
+    liquidationPnl: formatAmount(o.breakdown.liquidationPnl),
+    feesTotal: formatAmount(o.breakdown.feesTotal),
+    fundingTotal: formatAmount(o.breakdown.fundingTotal),
+  },
+  endPositions: o.endPositions.map(positionOf),
+  events: o.events.map(eventOf),
+  frames: o.frames.map(frameOf),
+});
+
+const runResultOf = (r: ReplayRunResult) => ({
+  scenarioId: r.scenarioId,
+  startMs: r.startMs,
+  endMs: r.endMs,
+  startEquity: formatAmount(r.startEquity),
+  revealedCandles: r.revealedCandles.map(seriesOf),
+  stepMarks: r.stepMarks.map((s) => ({
+    atMs: s.atMs,
+    marks: s.marks.map((m) => ({ symbol: m.symbol, markPrice: formatAmount(m.markPrice) })),
+  })),
+  baseline: outcomeOf(r.baseline),
+  changed: outcomeOf(r.changed),
+  difference: formatAmount(r.difference),
+  differenceCents: formatAmount(r.differenceCents),
+  receipt: r.receipt.map((l) => ({
+    key: l.key,
+    label: l.label,
+    detail: l.detail,
+    amount: formatAmount(l.amount),
+    cents: formatAmount(l.cents),
+  })),
+  identical: r.identical,
+  actualEvents: r.actualEvents.map(eventOf),
+  gaps: [...r.gaps],
+});
+
+const addressResultOf = (r: ReplayAddressResult) =>
+  r.ok ? { ok: true as const, scenario: scenarioOf(r.scenario) } : { ok: false as const, failure: r.failure, words: r.words };
+
+type WireDecision = z.infer<typeof replayDecisionSchema>;
+
+function parseDecision(raw: WireDecision | undefined): ReplayDecision {
+  if (!raw) return null;
+  switch (raw.kind) {
+    case 'protect':
+      return {
+        kind: 'protect',
+        symbol: raw.symbol,
+        stopAction: raw.stopAction,
+        stopPrice: parseMaybe(raw.stopPrice),
+        targetAction: raw.targetAction,
+        targetPrice: parseMaybe(raw.targetPrice),
+      };
+    case 'close':
+      return {
+        kind: 'close',
+        symbol: raw.symbol,
+        share: parseAmount(raw.share),
+        orderType: raw.orderType,
+        price: parseMaybe(raw.price),
+        ...(raw.stopAction !== undefined ? { stopAction: raw.stopAction } : {}),
+        ...(raw.stopPrice !== undefined ? { stopPrice: parseMaybe(raw.stopPrice) } : {}),
+        ...(raw.targetAction !== undefined ? { targetAction: raw.targetAction } : {}),
+        ...(raw.targetPrice !== undefined ? { targetPrice: parseMaybe(raw.targetPrice) } : {}),
+      };
+    case 'open':
+      return {
+        kind: 'open',
+        symbol: raw.symbol,
+        side: raw.side,
+        size: parseAmount(raw.size),
+        orderType: raw.orderType,
+        price: parseMaybe(raw.price),
+        leverage: raw.leverage,
+        stopPrice: parseMaybe(raw.stopPrice),
+        targetPrice: parseMaybe(raw.targetPrice),
+        reduceOnly: raw.reduceOnly,
+      };
+    case 'flip':
+      return { kind: 'flip', symbol: raw.symbol };
+    case 'close_all':
+      return { kind: 'close_all' };
+    case 'leverage':
+      return { kind: 'leverage', symbol: raw.symbol, leverage: raw.leverage, marginMode: raw.marginMode };
+    case 'margin':
+      return { kind: 'margin', symbol: raw.symbol, direction: raw.direction, amount: parseAmount(raw.amount) };
+    case 'cancel':
+      return { kind: 'cancel', orderIds: raw.orderIds, symbol: raw.symbol };
+  }
+}
+
+const unavailable = (venue: ConnectedUserVenue | null): never => {
+  const message = venue ? `${venue.venue.displayName} does not offer ten-minute replay` : 'no exchange is connected';
+  throw new ReplayError(message, 'trade.replay_unavailable');
+};
+
+const connected = async (door: ReplayDoor | null | undefined): Promise<ConnectedUserVenue> => (door ?? unavailable(null)).venue();
+const scopeOf = (visitor: string): string => `visitor:${visitor}`;
+
+const TOO_OFTEN_REPLY = {
+  ok: false as const,
+  failure: 'too_often' as const,
+  words: 'Too many lookups from this network. Wait a minute and try again.',
+};
+
+/**
+ * Isolated ten-minute twin-future replay over the practice exchange's in-memory engine.
+ * Every scenario derived from a pasted public address is scoped strictly to the caller's unguessable visitor token and never logged or written to disk.
+ */
+export function replayRouter(door: ReplayDoor | null | undefined, lookers: Lookers = new Lookers()) {
+  const guards = { refusalOf };
+  return router({
+    scenarios: mountRecord(
+      REPLAY_SCENARIOS,
+      async () => {
+        const venue = await connected(door);
+        const list = (await venue.replayScenarios?.()) ?? unavailable(venue);
+        return { scenarios: list.value.map(summaryOf) };
+      },
+      guards,
+    ),
+    scenario: mountRecord(
+      REPLAY_SCENARIO,
+      async ({ input }) => {
+        const venue = await connected(door);
+        const found = (await venue.replayScenario?.(scopeOf(input.visitor), input.scenarioId)) ?? unavailable(venue);
+        if (!found.value) throw new ReplayError('that ten-minute replay is no longer available', 'trade.replay_not_found');
+        return { scenario: scenarioOf(found.value) };
+      },
+      guards,
+    ),
+    fromAddress: mountRecord(
+      REPLAY_FROM_ADDRESS,
+      async ({ input, ctx }) => {
+        const venue = await connected(door);
+        if (!lookers.may(ctx.callerIp)) return TOO_OFTEN_REPLY;
+        const from = 'book' in input ? { book: input.book } : { address: input.address };
+        const res = (await venue.replayFromAddress?.(scopeOf(input.visitor), from)) ?? unavailable(venue);
+        return addressResultOf(res.value);
+      },
+      guards,
+    ),
+    run: mountRecord(
+      REPLAY_RUN,
+      async ({ input }) => {
+        const venue = await connected(door);
+        const decisionB = parseDecision(input.decisionB);
+        const decisionA = parseDecision(input.decisionA);
+        const res =
+          (await venue.replayRun?.(scopeOf(input.visitor), { scenarioId: input.scenarioId, decisionB, decisionA })) ?? unavailable(venue);
+        if (!res.value) throw new ReplayError('that ten-minute replay is no longer available', 'trade.replay_not_found');
+        return runResultOf(res.value);
+      },
+      guards,
+    ),
+  });
+}

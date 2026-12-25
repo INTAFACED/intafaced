@@ -1,9 +1,13 @@
 import { ADDRESS, firstAddress, parseChainId, toHexChainId, type Eip1193Provider } from '../../../shared/eip1193';
 import { isHashed, signsExactly, type HashedAction } from './hashed-action';
 
-export { ADDRESS, type Eip1193Provider };
+export { ADDRESS, firstAddress, parseChainId, toHexChainId, type Eip1193Provider };
+export { type DiscoveredWallet, type WalletInfo } from '../../../shared/eip1193';
 
 export const APP_CHAIN_ID = 84532;
+export function shortAddress(address: string): string {
+  return `${address.slice(0, 6)}…${address.slice(-4)}`;
+}
 
 export type ChainGuard = { ok: true } | { ok: false; code: 'chain_mismatch'; configured: number; observed: number | null };
 export function chainGuard(observed: number | null, configured: number = APP_CHAIN_ID): ChainGuard {
@@ -136,6 +140,58 @@ function utf8Hex(text: string): string {
   return `0x${Array.from(new TextEncoder().encode(text), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
 }
 
+export interface SheetFact {
+  label:
+    | 'contract'
+    | 'spender'
+    | 'amount'
+    | 'expiry'
+    | 'action'
+    | 'recipient'
+    | 'value'
+    | 'message'
+    | 'calldata'
+    | 'domain'
+    | 'token'
+    | 'maxFee'
+    | 'priorityFee'
+    | 'nonce'
+    | 'gasLimit'
+    | 'arrivesOn'
+    | 'opensSubAccount'
+    | 'intoSubAccount'
+    | 'outOfSubAccount';
+  value: string;
+  own?: boolean;
+}
+const SPENDER_KEYS = ['spender', 'operator', 'delegate'];
+const AMOUNT_KEYS = ['value', 'amount', 'amountIn', 'amountOut', 'inputAmount'];
+const EXPIRY_KEYS = ['expiry', 'deadline', 'expiration', 'validBefore', 'sigDeadline'];
+const TOKEN_KEYS = ['token', 'tokenIn', 'tokenOut'];
+const DESTINATION_KEYS = ['destination', 'recipient', 'to', 'destinationRecipient'];
+const FAST_WITHDRAWAL = 'HyperliquidTransaction:SendToEvmWithData';
+// External: Hyperliquid's withdraw3 and usdSend move USDC; their signed data names no token because the action itself fixes it. Its fast withdrawal names it without an address.
+const USDC_ACTIONS = new Set(['HyperliquidTransaction:Withdraw', 'HyperliquidTransaction:UsdSend', FAST_WITHDRAWAL]);
+// External: Circle's numbers for the networks a fast withdrawal goes to (developers.circle.com/cctp/concepts/supported-chains-and-domains).
+const CIRCLE_NETWORKS: Readonly<Record<string, string>> = { 0: 'Ethereum', 3: 'Arbitrum', 6: 'Base' };
+// External: ERC-20 transfer(address,uint256).
+const ERC20_TRANSFER = /^0xa9059cbb0{24}([0-9a-fA-F]{40})([0-9a-fA-F]{64})$/;
+
+function sameAddress(a: string, b: string | undefined): boolean {
+  return b !== undefined && ADDRESS.test(a) && a.toLowerCase() === b.toLowerCase();
+}
+
+function etherText(wei: bigint): string {
+  const whole = wei / 10n ** 18n;
+  const fraction = (wei % 10n ** 18n).toString().padStart(18, '0').replace(/0+$/, '');
+  return `${whole}${fraction ? `.${fraction}` : ''} ETH`;
+}
+
+function typedUnit(typedData: TypedDataDocument, leaves: Leaf[]): string | undefined {
+  const token = leaves.find((leaf) => TOKEN_KEYS.includes(leaf.name))?.value.match(/^([^:\s]+):0x[0-9a-fA-F]+$/)?.[1];
+  return token ?? (USDC_ACTIONS.has(typedData.primaryType) ? 'USDC' : undefined);
+}
+
 type Leaf = { name: string; value: string };
 
 function walkTyped(typedData: TypedDataDocument): { leaves: Leaf[]; undeclared: string[] } {
@@ -204,6 +260,78 @@ export async function hashedMismatch(request: SignRequest): Promise<string | nul
   return exact ? null : 'The signature is not for the action shown.';
 }
 
+export function describeRequest(request: SignRequest, account?: string): SheetFact[] {
+  if (request.kind === 'message') return [{ label: 'message', value: request.message }];
+  if (request.kind === 'transaction') {
+    const transfer = request.data?.match(ERC20_TRANSFER);
+    const destination = transfer ? `0x${transfer[1]}` : request.to;
+    return [
+      { label: 'recipient', value: destination, ...(sameAddress(destination, account) ? { own: true } : {}) },
+      ...(transfer
+        ? [
+            { label: 'token' as const, value: request.to },
+            { label: 'amount' as const, value: `${BigInt(`0x${transfer[2]}`).toString()} base units` },
+          ]
+        : []),
+      { label: 'value', value: request.value === undefined ? '0 ETH' : etherText(BigInt(request.value)) },
+      { label: 'calldata', value: request.data && request.data !== '0x' ? request.data : 'none' },
+      ...(request.maxFeePerGas !== undefined && request.maxPriorityFeePerGas !== undefined
+        ? [
+            { label: 'maxFee' as const, value: `${BigInt(request.maxFeePerGas).toString()} wei` },
+            { label: 'priorityFee' as const, value: `${BigInt(request.maxPriorityFeePerGas).toString()} wei` },
+          ]
+        : []),
+      ...(request.nonce !== undefined ? [{ label: 'nonce' as const, value: BigInt(request.nonce).toString() }] : []),
+      ...(request.gas !== undefined ? [{ label: 'gasLimit' as const, value: BigInt(request.gas).toString() }] : []),
+    ];
+  }
+  const { domain, primaryType } = request.typedData;
+  const hashed = hashedActionOf(request);
+  if (hashed)
+    return [
+      ...(hashed.kind === 'open_sub_account'
+        ? [{ label: 'opensSubAccount' as const, value: hashed.name }]
+        : [
+            { label: 'amount' as const, value: `${hashed.usdc} USDC` },
+            { label: hashed.direction === 'in' ? ('intoSubAccount' as const) : ('outOfSubAccount' as const), value: hashed.subAccount },
+          ]),
+      { label: 'domain', value: JSON.stringify(domain) },
+    ];
+  const facts: SheetFact[] = [{ label: 'action', value: primaryType }];
+  facts.push({ label: 'domain', value: JSON.stringify(domain) });
+  const { leaves } = walkTyped(request.typedData);
+  if (domain.verifyingContract) facts.push({ label: 'contract', value: domain.verifyingContract });
+  // External: An EIP-2612 permit is signed in the token's own domain, so its verifying contract is also the token being allowed.
+  if (domain.verifyingContract && primaryType === 'Permit' && !leaves.some((leaf) => TOKEN_KEYS.includes(leaf.name)))
+    facts.push({ label: 'token', value: domain.verifyingContract });
+  const unit = typedUnit(request.typedData, leaves);
+  const labelOf = (name: string): SheetFact['label'] | undefined =>
+    DESTINATION_KEYS.includes(name)
+      ? 'recipient'
+      : TOKEN_KEYS.includes(name)
+        ? 'token'
+        : SPENDER_KEYS.includes(name)
+          ? 'spender'
+          : AMOUNT_KEYS.includes(name)
+            ? 'amount'
+            : EXPIRY_KEYS.includes(name)
+              ? 'expiry'
+              : undefined;
+  for (const leaf of leaves) {
+    const label = labelOf(leaf.name);
+    if (label === 'recipient') facts.push({ label, value: leaf.value, ...(sameAddress(leaf.value, account) ? { own: true } : {}) });
+    else if (label === 'amount' && unit) facts.push({ label, value: `${leaf.value} ${unit}` });
+    else if (label) facts.push({ label, value: leaf.value });
+  }
+  if (primaryType === FAST_WITHDRAWAL) {
+    const to = leaves.find((leaf) => leaf.name === 'destinationChainId')?.value ?? '';
+    const network = CIRCLE_NETWORKS[to];
+    const sandbox = leaves.some((leaf) => leaf.name === 'hyperliquidChain' && leaf.value === 'Testnet');
+    facts.push({ label: 'arrivesOn', value: network ? `${network}${sandbox ? ' Sepolia' : ''}` : `Circle domain ${to}` });
+  }
+  return facts;
+}
+
 function transactionParams(request: Extract<SignRequest, { kind: 'transaction' }>, account: string, chainId: number) {
   return {
     from: account,
@@ -217,4 +345,10 @@ function transactionParams(request: Extract<SignRequest, { kind: 'transaction' }
     ...(request.nonce !== undefined ? { nonce: request.nonce } : {}),
     ...(request.gas !== undefined ? { gas: request.gas } : {}),
   };
+}
+
+export function payloadText(request: SignRequest, account: string, chainId: number): string {
+  if (request.kind === 'typedData') return JSON.stringify(request.typedData, null, 2);
+  if (request.kind === 'message') return request.message;
+  return JSON.stringify(transactionParams(request, account, chainId), null, 2);
 }

@@ -36,7 +36,6 @@
     "@intafaced/svc-ws": 5,
     "@intafaced/telemetry": 1,
     "@intafaced/ui": 4,
-    "@intafaced/venue-adapter": 2,
     "@intafaced/venue-contracts": 0,
     "@intafaced/venue-hyperliquid": 3,
     "@intafaced/venue-practice": 1,

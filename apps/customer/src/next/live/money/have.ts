@@ -125,11 +125,18 @@ export function haveOf(seen: Seen, now: number): Have {
   /** Beside a copy lies all that isn't in it yet, also what is on its way there. */
   const aside = (where: Where | null, onItsWay = false): { aside?: true } =>
     copied && (where !== 'trading' || onItsWay) ? { aside: true } : {};
-  const gap = (id: string, where: Where | null, words: string, asset: string | null = null, amount: Dec | null = null) =>
+  const gap = (
+    id: string,
+    where: Where | null,
+    words: string,
+    asset: string | null = null,
+    amount: Dec | null = null,
+    coins?: readonly string[],
+  ) =>
     // two networks without a name are one sentence
     void (
       gaps.some((one) => one.where === where && one.words === words) ||
-      gaps.push({ id, where, words, asset, amount, since: now, ...aside(where) })
+      gaps.push({ id, where, words, asset, amount, since: now, ...(coins ? { coins } : {}), ...aside(where) })
     );
 
   const worth = (where: Where, { asset, amount, sure }: Coin): { price: Dec | null; value: Scaled | null } => {
@@ -235,7 +242,8 @@ export function haveOf(seen: Seen, now: number): Have {
   for (const one of seen.wallet) {
     const [on, there] = one.play ? ['', 'in your wallet'] : [` on ${one.name}`, `on ${one.name}`];
     if (!has(one.coins)) gap(`wallet-${one.name}`, 'wallet', `Your wallet${on} couldn’t be read`);
-    if (one.unread.length > 2) gap(`wallet-${one.name}-coins`, 'wallet', `${one.unread.length} coins ${there} couldn’t be read`);
+    if (one.unread.length > 2)
+      gap(`wallet-${one.name}-coins`, 'wallet', `${one.unread.length} coins ${there} couldn’t be read`, null, null, one.unread);
     else for (const coin of one.unread) gap(`wallet-${one.name}-${coin}`, 'wallet', `${coin} ${there} couldn’t be read`, coin);
   }
   const lying = read.flatMap((one) => (has(one.coins) ? one.coins.value : []));
@@ -264,13 +272,15 @@ export function haveOf(seen: Seen, now: number): Have {
   });
   const stays = sumOf(dry.map((one) => dec(one.amount) ?? ZERO));
   const ages = read.flatMap((one) => (has(one.coins) ? [one.coins.at] : []));
+  // a network that answers for itself and not for a coin on it says nothing about that coin: what was read is then no empty wallet
+  const silent = seen.wallet.some((one) => !has(one.coins) || one.unread.length > 0);
   place(
     'wallet',
     'Only you',
     seen.address,
     inWallet,
     [{ why: 'other', words: 'Waiting for the network’s fee', amount: str(stays), until: null, parts: dry }],
-    read.length === 0 ? 'unknown' : read.some((one) => has(one.coins) && one.coins.late) ? 'old' : 'known',
+    read.length === 0 || (silent && inWallet === ZERO) ? 'unknown' : read.some((one) => has(one.coins) && one.coins.late) ? 'old' : 'known',
     ages.length > 0 ? Math.min(...ages) : now,
   );
 

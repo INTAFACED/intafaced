@@ -59,10 +59,11 @@ export function moveOf(one: Moved, now: Time): Move {
     : ZERO;
   // what hasn't left Spending yet has cost nothing so far, but will
   const waits = spending !== null && one.legs.length === 0;
-  const kept = waits ? dec(spending.partnerFee) : one.fee && one.fee.asset === one.asset ? one.fee.amount : ZERO;
+  const comesOff = one.fee && one.fee.asset === one.asset && !one.fee.gas;
+  const kept = waits ? dec(spending.partnerFee) : comesOff ? one.fee.amount : ZERO;
   const inside = left ? taken : (kept ?? ZERO);
-  // paid in another coin, it can't stand in `fee`, and it is never told as none
-  const beside = !left && one.fee && one.fee.asset !== one.asset && one.fee.amount !== ZERO ? one.fee : null;
+  // paid in another coin or to the network, it can't stand in `fee`, and it is never told as none
+  const beside = !left && one.fee && !comesOff && one.fee.amount !== ZERO ? one.fee : null;
   const unsaid = one.unsaid !== undefined || kept === null || (left !== null && !left.networkFee.known);
   // what a list tells of a move between two places is what arrived, and of one to somebody else what left
   const told = size(dec(one.amount) ?? ZERO);
@@ -177,7 +178,7 @@ export const movesOf = (moved: readonly Moved[], now: Time): Move[] =>
 export function peopleOf(moved: readonly Moved[], names: Names = NOBODY): Somebody[] {
   const by = new Map<string, Somebody>();
   for (const one of moved) {
-    if (one.kind !== 'out' || one.state !== 'done' || one.other === null || one.legs.length === 0) continue;
+    if (one.kind !== 'out' || one.state !== 'done' || one.other === null || one.legs.every((leg) => leg.gas)) continue;
     const was = by.get(one.other);
     by.set(one.other, {
       id: one.other,

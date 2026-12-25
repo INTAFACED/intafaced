@@ -19,11 +19,21 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
     pos = t.pos;
   const [expanded, expand] = useState(false),
     readOnly = t.p.mode === 'watching';
-  const rows: { name: string; value: Dec; profit?: Dec | null; result?: string; scenario?: boolean }[] = [];
-  function point(name: string, value?: Dec | null, profit?: Dec | null) {
+  const rows: { key: string; name: string; value: Dec; profit?: Dec | null; result?: string; scenario?: boolean }[] = [];
+  const seenKeys = new Map<string, number>();
+  function point(name: string, value?: Dec | null, profit?: Dec | null, scenario = false) {
     if (!value || rows.some((r) => cmp(r.value, value) === 0)) return;
     const result = pos && profit === undefined ? atPrice(t, m.id, value) : null;
-    rows.push({ name, value, profit: profit ?? result?.profit, result: result?.ends ?? undefined });
+    const n = seenKeys.get(name) ?? 0;
+    seenKeys.set(name, n + 1);
+    rows.push({
+      key: n ? `${name}#${n}` : name,
+      name,
+      value,
+      profit: profit ?? result?.profit,
+      result: result?.ends ?? undefined,
+      scenario,
+    });
   }
   if (pos) {
     const stop = coverage(pos),
@@ -58,13 +68,7 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
         if (rows.some((r) => cmp(r.value, value) === 0)) continue;
         if (past(t, value, t.draft.stop) || past(t, value, t.draft.target)) continue;
         const profit = returnsAt(m, t, value)[1];
-        if (profit != null)
-          rows.push({
-            name: (+factor > 1 ? '+' : '−') + Math.abs(Math.round((+factor - 1) * 1000) / 10) + '%',
-            value,
-            profit,
-            scenario: true,
-          });
+        if (profit != null) point((+factor > 1 ? '+' : '−') + Math.abs(Math.round((+factor - 1) * 1000) / 10) + '%', value, profit, true);
       }
     }
   }
@@ -101,7 +105,7 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
         .map((r) => (
           <button
             type="button"
-            key={r.name + r.value}
+            key={r.key}
             data-price={r.value}
             data-rank={first.indexOf(r) + 1}
             title={

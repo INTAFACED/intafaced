@@ -39,6 +39,13 @@ function short(where: Where, asset: string, most: Scaled, least: Scaled | null):
   return least !== null && most < least ? `It takes at least ${str(least)} ${asset}, and ${place[where]} has less.` : null;
 }
 
+/** Why nobody knows what of this coin lies on a network. Null: it was read. */
+const unsaid = ({ coins, unread }: Network, asset: string): string | null =>
+  !has(coins)
+    ? 'Your wallet can’t be read right now.'
+    : unread.includes(asset)
+      ? `The ${asset} in your wallet can’t be read right now.`
+      : null;
 /** A wallet with nothing in it stays so until something comes in. */
 const empty = (most: Scaled, why: Way['off']): Way['off'] => (why && most <= ZERO ? { ...why, closed: true } : why);
 
@@ -92,29 +99,30 @@ export function waysOf(all: WaysIn): Way[] {
 
   // ---- out of the wallet, network by network
   for (const net of networks) {
-    if (!has(net.coins)) continue;
-    const coins = net.coins.value.filter((one) => one.sure && of(one.amount) > ZERO);
+    if (!has(net.coins) && net.coins.missing === 'loading') continue;
+    const coins = has(net.coins) ? net.coins.value.filter((one) => one.sure && of(one.amount) > ZERO) : [];
     const gas = net.gas;
     const dry =
-      gas !== null && !net.unread.includes(gas) && !coins.some((one) => one.asset === gas)
+      has(net.coins) && gas !== null && !net.unread.includes(gas) && !coins.some((one) => one.asset === gas)
         ? `You need ${gas} on ${net.name} for the network’s fee.`
         : null;
     const feeWords = gas === null ? 'The network takes a fee' : `The network’s fee is paid in ${gas}`;
     if (door && door.chainId === net.chainId && door.credits !== 'account') {
       const most = sumOf(coins.filter((one) => one.asset === coin).map((one) => of(one.amount)));
+      const why = most > ZERO ? null : unsaid(net, coin);
       out.push({
         id: `wallet-trading-${coin}`,
         from: 'wallet',
         to: 'trading',
         asset: coin,
-        most: str(most),
+        most: why === null ? str(most) : null,
         least: door.minimum ?? null,
         fee: '0',
         feeWords,
         takes: door.arrivalSeconds ?? null,
         needs: ['signature'],
         legs: 1,
-        off: empty(most, off(short('wallet', coin, most, dec(door.minimum)) ?? dry)),
+        off: why === null ? empty(most, off(short('wallet', coin, most, dec(door.minimum)) ?? dry)) : off(why),
         network: net.name,
         dangers: dangersOf(door),
       });
@@ -122,19 +130,20 @@ export function waysOf(all: WaysIn): Way[] {
     if (all.spending && all.into?.chainId === net.chainId) {
       const { asset, fee, takes } = all.into;
       const most = sumOf(coins.filter((one) => one.asset === asset).map((one) => of(one.amount)));
+      const why = most > ZERO ? null : unsaid(net, asset);
       out.push({
         id: `wallet-spending-${asset}`,
         from: 'wallet',
         to: 'spending',
         asset,
-        most: str(most),
+        most: why === null ? str(most) : null,
         least: null,
         fee,
         feeWords,
         takes,
         needs: ['signature'],
         legs: 1,
-        off: off(short('wallet', asset, most, null) ?? dry ?? (fee === null ? UNSAID_FEE : null)),
+        off: off(why ?? short('wallet', asset, most, null) ?? dry ?? (fee === null ? UNSAID_FEE : null)),
         network: net.name,
         dangers: [],
       });

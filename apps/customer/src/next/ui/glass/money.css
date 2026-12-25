@@ -1084,6 +1084,19 @@
     text-overflow: ellipsis;
   }
 }
+/* Where the panel has room for one column only, a line that doesn't fit whole goes beside it, out of
+   sight, and is never cut in half. The heading leads to all of them. */
+@media (max-width: 1386px) {
+  .money .people .p-in {
+    display: flex;
+    flex-flow: column wrap;
+    align-content: flex-start;
+  }
+  .money .p-one {
+    width: 100%;
+    flex: none;
+  }
+}
 .money .m-dot {
   width: 28px;
   height: 28px;
@@ -2114,10 +2127,6 @@
   .money .people .title {
     height: 32px;
   }
-  /* two lines of people, and the way to all of them */
-  .money .p-one:nth-child(n + 4):not(:last-child) {
-    display: none;
-  }
   .money .p-one {
     height: 36px;
   }
@@ -2126,6 +2135,34 @@
   }
   .money .hand:has(.m-waits) .m-hand {
     flex: 1;
+  }
+}
+/* Two lines of people, and the way to all of them. */
+@media (max-height: 940px) {
+  .money .p-one:nth-child(n + 4):not(:last-child) {
+    display: none;
+  }
+}
+/* Not even one line of people has room. Its frame stays whole, because a road ends there. */
+@media (max-height: 750px) {
+  .money .people {
+    flex: none;
+  }
+  .money .f-right :is(.outside, .wallet) {
+    margin-bottom: 22px;
+  }
+  .money .vessel.wallet {
+    min-height: 96px;
+  }
+  /* The note under a month keeps its second line. */
+  .money .mo-line :is(.name, .n) {
+    line-height: 16px;
+  }
+  .money .people .p-in {
+    padding-block: 0;
+  }
+  .money .people .p-one {
+    display: none;
   }
 }
 /* One line of people, whole, and not a second one cut in half. The heading leads to all of them. */

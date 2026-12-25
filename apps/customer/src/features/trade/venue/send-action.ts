@@ -1,6 +1,13 @@
 import { venueClientOrderId } from '@intafaced/venue-contracts';
 import { wentNowhere, type ApiResult } from '../../../shared/api';
-import { signWithSessionKey, type SignRequest, type SignResult, type WalletConnected } from '../../protocol/plain';
+import {
+  matchesOwnerActionTypedData,
+  signWithSessionKey,
+  type ExpectedOwnerAction,
+  type SignRequest,
+  type SignResult,
+  type WalletConnected,
+} from '../../protocol/plain';
 import {
   keys,
   preparedStep,
@@ -15,7 +22,16 @@ import { freeAgain, holdMarket, type HeldMarket } from './give-back';
 import { isLeave, type LeaveToSend, type SendMemory } from './send-memory';
 import { orderSettled } from './account-moves';
 import { reconcileCanceledOrders } from './shared-read';
-import { chooseSigner, signedKindOf, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
+import {
+  chooseSigner,
+  NOT_WHAT_WAS_ASKED,
+  signedKindOf,
+  signerOfSignature,
+  whenConnected,
+  type DeskSigner,
+  type SessionSigning,
+  type SignedOn,
+} from './session-signer';
 import { isExit, type Proof, type SentOrder } from './unanswered';
 
 export type ActionResult =
@@ -142,6 +158,8 @@ export interface Acting {
   readonly venue: Pick<VenueApi, 'prepare' | 'submit' | 'release'>;
   readonly sign: (request: SignRequest) => Promise<SignResult>;
   readonly connect: (address: string) => Promise<WalletConnected>;
+  /** Absent while nobody knows the exchange yet: then nothing is approved. */
+  readonly on?: SignedOn;
   /** Read again while an action runs: the key may be replaced or dropped in between. */
   readonly session: () => SessionSigning | null;
   readonly say: (words: ActionWords) => string;
@@ -149,7 +167,13 @@ export interface Acting {
   readonly refusal?: (intent: VenueIntent) => ActionResult | null;
 }
 export type ActionWords =
-  'Connect declined' | 'Signer not on venue network' | 'Session needed' | 'Session key gone' | 'Approve our fee' | 'Prepare unread';
+  | 'Connect declined'
+  | 'Signer not on venue network'
+  | 'Session needed'
+  | 'Session key gone'
+  | 'Approve our fee'
+  | 'Prepare unread'
+  | 'Not what was asked';
 
 type ResendOptions = { actionKey?: string; venueId?: string; signature?: KeptSignature; around?: AroundSend | undefined };
 export interface VenueActions {
@@ -162,11 +186,19 @@ export interface VenueActions {
 export interface SendPreparedOptions {
   /** The order it is. Null says that it is none: a stop, a moved stop, a cancel. */
   readonly intent: SentOrder | null;
+  /** What the wallet is asked for, where the page knows it: anything else is never signed. */
+  readonly expects?: ExpectedOwnerAction;
   readonly onSigned?: () => void;
   readonly signatures?: Map<string, KeptSignature>;
   readonly around?: AroundSend | undefined;
 }
 type PreparedElsewhere = Pick<PreparedAnswer, 'actionKey' | 'prepared'> & Partial<Pick<PreparedAnswer, 'signed' | 'lastOutcome'>>;
+
+/** An approval that says itself what it allows. */
+const approvalOf = (intent: VenueIntent | SentOrder | null): ExpectedOwnerAction | undefined =>
+  intent?.kind === 'approve_builder_fee' && 'builder' in intent
+    ? { kind: intent.kind, builder: intent.builder, maxFeeBps: intent.maxFeeBps }
+    : undefined;
 
 /**
  * What the exchange shows an order under. Of several sent as one, that is the first one that isn't an exit. A cancel names the order it
@@ -228,6 +260,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     { action: { intent } }: LeaveToSend,
     p: PreparedAnswer['prepared'],
     signer: DeskSigner,
+    expects: ExpectedOwnerAction | undefined = approvalOf(intent),
   ): Promise<KeptSignature | ActionResult> => {
     const { say } = now;
     if (signer.role === 'agent') {
@@ -236,6 +269,8 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
         return { kind: 'refused', code: SESSION_KEY_GONE, message: say('Session key gone'), beforeWallet: true };
       return signWithSessionKey(live, p);
     }
+    if (expects && !(now.on && matchesOwnerActionTypedData(p.typedData, expects, { owner: now.owner ?? '', ...now.on })))
+      return { kind: 'refused', code: NOT_WHAT_WAS_ASKED, message: say('Not what was asked'), beforeWallet: true };
     const signed = await now.sign({
       kind: 'typedData',
       typedData: walletTypedData(p.typedData),
@@ -432,7 +467,10 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     return noted(key, lost.get(key) ?? { kind: 'unknown', clientOrderId, nonce, ...(isCancel(intent) ? { cancel: true } : {}) });
   };
 
-  const sendPrepared: VenueActions['sendPrepared'] = async (answer, { intent, onSigned, signatures: known = signatures, around }) => {
+  const sendPrepared: VenueActions['sendPrepared'] = async (
+    answer,
+    { intent, expects, onSigned, signatures: known = signatures, around },
+  ) => {
     const now = acting();
     const { actionKey, prepared: p } = answer;
     const kept = known.get(actionKey);
@@ -455,7 +493,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     if (!isLeave(leave)) return leave;
     if (!again && p.signer.role === 'owner' && (!now.owner || now.stranger))
       return { kind: 'wallet_failed', message: now.say('Signer not on venue network') };
-    const signature = again ?? (await signatureFor(now, leave, p, p.signer));
+    const signature = again ?? (await signatureFor(now, leave, p, p.signer, expects));
     if ('kind' in signature) return signature;
     known.set(actionKey, signature);
     onSigned?.();

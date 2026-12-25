@@ -116,3 +116,21 @@ export function exitResultAt(price: string, basis: ExitBasis): ExitResult | null
     movePercent,
   };
 }
+
+export function exitShownIn(unit: ExitUnit, kind: ExitKind, entry: ExitEntry, basis: ExitBasis): string {
+  if (entry.unit === unit || entry.text.trim() === '') return entry.text;
+  const resolved = exitPriceOf(kind, entry, basis);
+  if (!resolved.ok) return '';
+  if (unit === 'price') return resolved.price;
+  const result = exitResultAt(resolved.price, basis);
+  const signed = result && amountOrNull(unit === 'percent' ? result.movePercent : result.money);
+  if (signed === null) return '';
+  const typedAs = kind === 'take_profit' ? signed : -signed;
+  const cent = ONE / 100n;
+  return typedAs > 0n ? formatAmount((typedAs / cent) * cent) : '';
+}
+
+export function percentOfMargin(money: string | null, margin: string | null): string | null {
+  const put = positive(margin);
+  return put === null || money === null ? null : formatAmount(downDiv(parseAmount(money) * HUNDRED, put));
+}

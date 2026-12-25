@@ -50,3 +50,10 @@ export function centsUp(value: string): string {
   const cent = 10n ** 16n;
   return formatAmount(((units + cent - 1n) / cent) * cent);
 }
+
+/** Towards less, also below zero: a gain is never said higher than it is, nor a loss smaller. */
+export function centsDown(value: string): string {
+  const units = parseAmount(value);
+  const cent = 10n ** 16n;
+  return formatAmount(((units < 0n ? units - cent + 1n : units) / cent) * cent);
+}

@@ -20,7 +20,7 @@ export function symbolsOf(list: WatchlistValue): string[] {
   return list.sections.flatMap((section) => section.symbols);
 }
 
-export function hasSymbol(list: WatchlistValue, symbol: string): boolean {
+function hasSymbol(list: WatchlistValue, symbol: string): boolean {
   return symbolsOf(list).includes(symbol);
 }
 

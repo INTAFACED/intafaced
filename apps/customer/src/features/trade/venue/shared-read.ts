@@ -289,6 +289,8 @@ export function setLiveMarketForTests(next: LiveMarket): LiveMarket {
   return was;
 }
 
+export const watchLive: LiveMarket['watch'] = (channel, watcher) => market.watch(channel, watcher);
+
 export type VenueReadOverride = (load: Load<unknown>, key: string) => SharedRead<unknown>;
 export const VenueReadContext = createContext<VenueReadOverride | null>(null);
 
@@ -308,6 +310,10 @@ export function readFreshAnswer<T>(key: string, maxAgeMs: number): T | null {
   }
   return null;
 }
+
+/** Gives every read inside only what is already known: nothing is asked for and no stream is opened. */
+export const ONLY_WHAT_IS_KNOWN: VenueReadOverride = (_load, key) =>
+  entries.get(key)?.snapshot ?? lastAnswerOf(key)?.snapshot ?? NOTHING_YET;
 
 export function useVenueRead<T>(
   load: Load<T>,
@@ -821,8 +827,25 @@ function stampWith(entry: Entry, stamp: string | null) {
 
 const stampOf = (data: unknown) => (plain(data) && typeof data.asOf === 'string' ? data.asOf : null);
 
+export function freshAsOfNow(answer: { asOf: string }): string {
+  const entry = answers.get(answer);
+  return entry?.snapshot.data === answer ? (entry.asOf ?? answer.asOf) : answer.asOf;
+}
+
+export function answerIsYoungerThan(answer: { asOf: string } | null | undefined, ms: number): boolean {
+  if (!answer) return false;
+  const entry = answers.get(answer);
+  const now = Date.now();
+  if (entry?.snapshot.data !== answer) return now - Date.parse(answer.asOf) < ms;
+  return now - Date.parse(entry.asOf ?? answer.asOf) < ms && now - entry.asOfSeenAt < ms;
+}
+
 export function useFreshAsOf(answer: { asOf: string } | null | undefined): string | null {
   return useClock(answer, (iso) => iso);
+}
+
+export function useFreshStep(answer: { asOf: string } | null | undefined, stepMs: number): number | null {
+  return useClock(answer, (iso) => Math.floor(Date.parse(iso) / stepMs) * stepMs);
 }
 
 function useClock<V>(answer: { asOf: string } | null | undefined, pick: (iso: string) => V): V | null {

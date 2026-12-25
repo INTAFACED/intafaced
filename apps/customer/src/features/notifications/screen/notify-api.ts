@@ -2,7 +2,6 @@ import {
   NOTIFY_CHANNELS,
   NOTIFY_MARK_ALL_READ,
   NOTIFY_MARK_READ,
-  NOTIFY_REMOVE_TARGET,
   NOTIFY_TARGETS,
   NOTIFY_UNREAD_COUNT,
 } from '@intafaced/contracts/notify-procedures';
@@ -73,14 +72,12 @@ export function markAllRead(api: ApiClient): Promise<ApiResult<{ marked: number 
   return api.call(NOTIFY_MARK_ALL_READ, undefined);
 }
 
-export type OutOfAppChannel = ProcedureInput<typeof NOTIFY_REMOVE_TARGET>['channel'];
-
+export type OutOfAppChannel = ProcedureInput<typeof NOTIFY_SET_MUTE>['channel'];
 export type MutePref = ProcedureOutput<typeof NOTIFY_MUTE_PREFS>[number];
 export type TargetRow = ProcedureOutput<typeof NOTIFY_TARGETS>[number];
 
 export const channelStatus = (api: ApiClient, signal?: AbortSignal) => api.call(NOTIFY_CHANNELS, undefined, { signal });
 export const mutePrefs = (api: ApiClient, signal?: AbortSignal) => api.call(NOTIFY_MUTE_PREFS, undefined, { signal });
-
 export const targets = (api: ApiClient, signal?: AbortSignal) => api.call(NOTIFY_TARGETS, undefined, { signal });
 export function setMute(api: ApiClient, channel: OutOfAppChannel, muted: boolean): Promise<ApiResult<MutePref[]>> {
   return api.call(
@@ -307,7 +304,7 @@ export function setPriceAlertActive(
 }
 
 /** Its detail is the order whose review just opened, or that somebody just answered, if that is what changed. */
-export const WAITS_CHANGED = 'intafaced:waits-changed';
+const WAITS_CHANGED = 'intafaced:waits-changed';
 const announced = <T>(result: ApiResult<T>, answered: string | null = null): ApiResult<T> => {
   if (result.ok) window.dispatchEvent(new CustomEvent(WAITS_CHANGED, { detail: answered }));
   return result;

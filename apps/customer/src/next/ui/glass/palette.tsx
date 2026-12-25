@@ -4,7 +4,7 @@ import { idea, useExample, useFirstLine } from '../first/entry.ts';
  * that what the chosen one is or would do, before anything is pressed. Enter goes there; whatever moves money goes to its review first.
  */
 import { add } from '../../base/dec.ts';
-import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
+import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import { UNSEEN } from '../../base/command/command.ts';
 import { Command, type Place, type Row as Found } from '../../base/command/index.ts';
 import { laterOf, laterPlaces } from '../../base/later.ts';
@@ -719,72 +719,73 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
       if (!cmd.c.read().text) shut();
     }
   };
-  useEffect(() => {
-    const press = (e: KeyboardEvent): void => {
-      // The door lies over this page: what is typed there is no word for this line.
-      if (e.isComposing || field.current?.closest('[inert]')) return;
-      const el = document.activeElement,
-        mine = el === field.current,
-        inField = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        if (mine && cmd.c.read().open) shut();
-        else {
-          field.current?.focus();
-          field.current?.select();
-        }
-        return;
-      }
-      if (mine && (e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!e.repeat && on?.more[0] && !on.off && steady(on)) to(on.more[0][1]);
-        return;
-      }
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      // A letter goes to the line, a digit to the amount that is open.
-      if (!inField && /^[\d.]$/.test(e.key)) {
-        [...document.querySelectorAll<HTMLElement>('.glass [data-main]')]
-          .reverse()
-          .find((f) => f.offsetParent && !f.closest('[hidden],[inert]'))
-          ?.focus({ preventScroll: true });
-        return;
-      }
-      if (!mine && !inField && e.key.length === 1 && /[a-z/$]/i.test(e.key)) {
+  const onPress = useEffectEvent((e: KeyboardEvent): void => {
+    // The door lies over this page: what is typed there is no word for this line.
+    if (e.isComposing || field.current?.closest('[inert]')) return;
+    const el = document.activeElement,
+      mine = el === field.current,
+      inField = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (mine && cmd.c.read().open) shut();
+      else {
         field.current?.focus();
-        if (e.key === '/') e.preventDefault();
-        return;
+        field.current?.select();
       }
-      if (!mine) return;
-      const st = cmd.c.read();
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        e.stopPropagation();
-        choose(Math.max(0, Math.min(entries.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))));
-      } else if (e.key === 'Tab' && !e.shiftKey && document.querySelector('.palette .a-read button')) {
-        // the sentences of an answer are pressed too, so Tab goes on to them
-        return;
-      } else if (e.key === 'Tab' && !entries.length) {
-        // Nothing to choose from: Tab goes on to what stands there, and out of the line.
-        return;
-      } else if (e.key === 'Tab' && st.open) {
-        e.preventDefault();
-        if (st.ghost && !e.shiftKey) cmd.c.take();
-        else choose((at + (e.shiftKey ? entries.length - 1 : 1)) % Math.max(1, entries.length));
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        if (st.text) cmd.c.type('');
-        else shut();
-      } else if (e.key === 'Enter') {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!e.repeat) take(on);
-      }
-    };
+      return;
+    }
+    if (mine && (e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat && on?.more[0] && !on.off && steady(on)) to(on.more[0][1]);
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    // A letter goes to the line, a digit to the amount that is open.
+    if (!inField && /^[\d.]$/.test(e.key)) {
+      [...document.querySelectorAll<HTMLElement>('.glass [data-main]')]
+        .reverse()
+        .find((f) => f.offsetParent && !f.closest('[hidden],[inert]'))
+        ?.focus({ preventScroll: true });
+      return;
+    }
+    if (!mine && !inField && e.key.length === 1 && /[a-z/$]/i.test(e.key)) {
+      field.current?.focus();
+      if (e.key === '/') e.preventDefault();
+      return;
+    }
+    if (!mine) return;
+    const st = cmd.c.read();
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      e.stopPropagation();
+      choose(Math.max(0, Math.min(entries.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))));
+    } else if (e.key === 'Tab' && !e.shiftKey && document.querySelector('.palette .a-read button')) {
+      // the sentences of an answer are pressed too, so Tab goes on to them
+      return;
+    } else if (e.key === 'Tab' && !entries.length) {
+      // Nothing to choose from: Tab goes on to what stands there, and out of the line.
+      return;
+    } else if (e.key === 'Tab' && st.open) {
+      e.preventDefault();
+      if (st.ghost && !e.shiftKey) cmd.c.take();
+      else choose((at + (e.shiftKey ? entries.length - 1 : 1)) % Math.max(1, entries.length));
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (st.text) cmd.c.type('');
+      else shut();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) take(on);
+    }
+  });
+  useEffect(() => {
+    const press = (e: KeyboardEvent): void => onPress(e);
     addEventListener('keydown', press, true);
     return () => removeEventListener('keydown', press, true);
-  });
+  }, []);
   useEffect(() => {
     list.current?.querySelector('[data-on]')?.scrollIntoView({ block: 'nearest' });
     if (at === 0) list.current?.scrollTo(0, 0);

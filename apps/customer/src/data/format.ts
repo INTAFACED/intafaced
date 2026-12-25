@@ -1,6 +1,6 @@
-import { displayLocale, formatMoney, formatNumber } from '@intafaced/i18n';
+import { displayLocale, formatMoney, formatNumber, formatPercent } from '@intafaced/i18n';
 import { SCALE } from '@intafaced/money-math';
-import { dec, fractionDigits, roundScaled, toFixedString, type Scaled } from './decimal';
+import { dec, decOrNull, fractionDigits, ratio, roundScaled, toFixedString, type Scaled } from './decimal';
 import type { Decimal } from './types';
 
 export const UNKNOWN = '—';
@@ -102,3 +102,35 @@ export function fmtAmount(value: Maybe, options: AmountOptions = {}): string {
   const sign = negative && rounded !== 0n ? MINUS : '';
   return `${sign}${formatNumber(toFixedString(rounded, maximum), locale, { minFractionDigits: minimum, maxFractionDigits: maximum })}`;
 }
+
+export interface PctOptions extends LocaleOption {
+  places?: number;
+  signed?: boolean;
+}
+
+export function fmtPct(ratio: Maybe, options: PctOptions = {}): string {
+  const parsed = dec(ratio);
+  if (parsed === null) return UNKNOWN;
+  const locale = options.locale ?? displayLocale();
+  const places = options.places ?? 2;
+  const { negative, abs } = split(parsed);
+  const rounded = roundScaled(abs, places + 2);
+  const body = formatPercent(toFixedString(rounded, places + 2), locale, { minFractionDigits: places, maxFractionDigits: places });
+  const sign = rounded === 0n ? '' : negative ? MINUS : (options.signed ?? true) ? PLUS : '';
+  return `${sign}${body}`;
+}
+
+export function fmtPctPoints(percent: Maybe, options: PctOptions = {}): string {
+  const parsed = dec(percent);
+  if (parsed === null) return UNKNOWN;
+  const asRatio = decOrNull(ratio(parsed, 100n * SCALE));
+  return fmtPct(asRatio, options);
+}
+
+export function direction(value: Maybe): 'up' | 'down' | 'flat' | null {
+  const parsed = dec(value);
+  if (parsed === null) return null;
+  return parsed > 0n ? 'up' : parsed < 0n ? 'down' : 'flat';
+}
+
+export const DIRECTION_GLYPH = { up: '▲', down: '▼', flat: '' } as const;

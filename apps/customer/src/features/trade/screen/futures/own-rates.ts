@@ -2,6 +2,10 @@ import { formatAmount, parseAmount } from '../../../../shared/money';
 import { marketFeeRate } from '@intafaced/venue-contracts';
 import type { VenueFeeRates, VenueMarket } from '../../venue-api';
 
+export interface FeeWait {
+  readonly detail: string | null;
+}
+
 type Rate = VenueFeeRates['makerFeeBps'];
 
 function chargedOn(market: VenueMarket, own: Rate): Rate {

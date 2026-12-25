@@ -409,3 +409,7 @@ export function refusalCopy(code: string, context: RefusalContext = {}): Refusal
   if (kind === 'unknown' && context.helpHref) return { ...withReference, action: { label: 'Contact support', href: context.helpHref } };
   return withReference;
 }
+
+export function refusalSupportCode(code: string): string {
+  return code.trim().slice(0, 80);
+}

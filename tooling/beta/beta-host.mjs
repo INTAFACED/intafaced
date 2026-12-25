@@ -514,7 +514,7 @@ ${body}
 </tbody></table></body></html>`;
 }
 
-export function serveMailbox(paths, port = MAILBOX_PORT, { walletProvider = BETA_WALLET_PROVIDER } = {}) {
+export function serveMailbox(paths, port = MAILBOX_PORT, { walletProvider = BETA_WALLET_PROVIDER, onViewer = null } = {}) {
   const closed = invitesRefused(walletProvider);
   const server = http.createServer((req, res) => {
     const viewer = req.headers['x-beta-viewer'];
@@ -541,8 +541,10 @@ export function serveMailbox(paths, port = MAILBOX_PORT, { walletProvider = BETA
       text = fs.readFileSync(path.join(paths.state, 'email-outbox.log'), 'utf8');
     } catch {}
     const own = ownEmailOf(req.headers[OWN_EMAIL_HEADER], viewer);
-    if (viewer !== undefined && recordInvited(paths.invited, String(viewer), new Date(), own))
-      log(paths, `mailbox: a new invited viewer, ${viewer}`);
+    if (viewer !== undefined) {
+      if (recordInvited(paths.invited, String(viewer), new Date(), own)) log(paths, `mailbox: a new invited viewer, ${viewer}`);
+      onViewer?.();
+    }
     const url = new URL(req.url ?? '/', 'http://mailbox.invalid');
     if (url.pathname === '/code') {
       const purposes = (url.searchParams.get('purpose') ?? '').split(',');
@@ -690,7 +692,7 @@ export async function passedAll(sha, runs, { jobsOf = async () => null, early = 
   return { ok: true, why: `${short} passed ${early ? 'its fast checks and the short walk' : 'everything'}` };
 }
 
-const ASKED_AT_ONCE = 8;
+export const ASKED_AT_ONCE = 2;
 /**
  * Never looks past the version served, so a re-run of its checks can't take the beta back to an older one. `fits`: whether the
  * beta may take a version now (`mayTake`); the newest that has to wait is in `waits`.
@@ -977,6 +979,59 @@ function buildFronts(into) {
   fs.copyFileSync(path.join(paths.state, 'build-stamp.json'), path.join(out, 'build-stamp.json'));
 }
 
+const DEPS_GROUPS = ['apps', 'services', 'packages', 'tooling'];
+
+/** Content hash of the lockfile, workspace manifest, patches and workspace package.json files; null when no lockfile exists. */
+export function depsHash(checkout) {
+  const lock = path.join(checkout, 'pnpm-lock.yaml');
+  if (!fs.existsSync(lock)) return null;
+  const files = ['pnpm-lock.yaml', 'package.json', 'pnpm-workspace.yaml', '.npmrc'];
+  const patchesDir = path.join(checkout, 'patches');
+  if (fs.existsSync(patchesDir)) {
+    for (const entry of fs.readdirSync(patchesDir, { withFileTypes: true })) {
+      if (entry.isFile()) files.push(path.join('patches', entry.name));
+    }
+  }
+  for (const group of DEPS_GROUPS) {
+    const dir = path.join(checkout, group);
+    if (!fs.existsSync(dir)) continue;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const pkg = path.join(group, entry.name, 'package.json');
+      if (fs.existsSync(path.join(checkout, pkg))) files.push(pkg);
+    }
+  }
+  const hash = crypto.createHash('sha256');
+  for (const rel of files.sort()) {
+    const full = path.join(checkout, rel);
+    if (!fs.existsSync(full)) continue;
+    hash.update(rel).update('\0').update(fs.readFileSync(full)).update('\0');
+  }
+  return hash.digest('hex');
+}
+
+/** Runs `pnpm install --frozen-lockfile` only when the dependency inputs changed or `node_modules` is missing. */
+export async function installDeps(paths, env, runWith = run) {
+  const stampFile = path.join(paths.state, 'deps-stamp.sha256');
+  const modulesFile = path.join(paths.checkout, 'node_modules', '.modules.yaml');
+  const want = depsHash(paths.checkout);
+  if (want && fs.existsSync(modulesFile)) {
+    try {
+      if (fs.readFileSync(stampFile, 'utf8').trim() === want) {
+        log(paths, 'install: dependencies unchanged, skipping pnpm install');
+        return 0;
+      }
+    } catch {}
+  }
+  fs.rmSync(stampFile, { force: true });
+  const code = await runWith(paths, 'pnpm', ['install', '--frozen-lockfile'], { cwd: paths.checkout, env });
+  if (code === 0 && want && fs.existsSync(modulesFile)) {
+    fs.mkdirSync(paths.state, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(stampFile, `${want}\n`, { mode: 0o600 });
+  }
+  return code;
+}
+
 const roundIo = {
   git,
   run,
@@ -1182,8 +1237,7 @@ export async function round(paths = betaPaths(), io = {}) {
     if (move) {
       const co = git(paths.checkout, 'checkout', '--quiet', '--detach', sha);
       if (co.status !== 0) return { state: 'down', reason: `checkout of ${sha} failed: ${co.stderr.trim()}`, ...base };
-      if ((await run(paths, 'pnpm', ['install', '--frozen-lockfile'], { cwd: paths.checkout, env })) !== 0)
-        return { state: 'down', reason: 'pnpm install failed (round.log)', ...base };
+      if ((await installDeps(paths, env, run)) !== 0) return { state: 'down', reason: 'pnpm install failed (round.log)', ...base };
     }
     const [backend, fronts] = await Promise.all([takeBuild(paths, sha), takeFronts(paths, sha)]);
     const buildEnv = {
@@ -1191,17 +1245,24 @@ export async function round(paths = betaPaths(), io = {}) {
       ...(backend ? { LOCAL_STACK_BACKEND_PREBUILT: '1' } : {}),
       ...(fronts ? { LOCAL_STACK_FRONTS_PREBUILT: fronts } : {}),
     };
+    let doorShut = false;
+    let builtBeside = false;
+    let switchCheck = null;
     if (serving()) {
       // Exit 2: a version from before `--beside` refuses to build next to a running stack, so it builds in its launch.
       const built = await run(paths, 'node', [stackCli, 'build', '--beside'], { cwd: paths.checkout, env: buildEnv });
       if (built !== 0 && built !== 2) return { state: 'down', reason: `the build exited ${built} (round.log)`, ...base };
+      builtBeside = built === 0;
       front(paths);
+      fs.rmSync(paths.pause, { force: true });
       // Any other answer than 0 (a version from before `switch` has none): the launch below stops and starts, with the beta closed.
       if ((await run(paths, 'node', [stackCli, 'switch', '--pause', paths.pause], { cwd: paths.checkout, env: buildEnv })) === 0) {
         switched = true;
         // The switch writes that file when it shuts the door, and leaves it alone when nothing restarts.
-        if (fs.existsSync(paths.pause)) restartedAt = new Date(now()).toISOString();
+        doorShut = fs.existsSync(paths.pause);
+        if (doorShut) restartedAt = new Date(now()).toISOString();
         const { ok, lines } = await checkWith(paths.state, BETA_LINK);
+        switchCheck = { ok, lines };
         if (!ok) {
           for (const l of lines) log(paths, `check: ${l}`);
           updating(moving, sha, sha, 'going-live');
@@ -1217,24 +1278,33 @@ export async function round(paths = betaPaths(), io = {}) {
     }
     await settle();
     if (!switched && !warm) restartedAt = new Date(now()).toISOString();
-    const reaped = reapAnvil(paths);
-    if (reaped?.line) log(paths, reaped.line);
-    const launch = () => run(paths, 'node', [stackCli, 'start', 'verify', 'launch'], { cwd: paths.checkout, env: buildEnv });
-    let launched = await launch();
-    if (launched !== 0) {
-      // Seven launches failed in the week to 23 December, each on a slow answer or a port let go late, never on the version.
-      log(paths, `launch: exited ${launched}; it is tried once more in a minute, before the beta closes or goes back`);
-      await sleep(DOWN_RETRY_MS);
-      launched = await launch();
+    let check;
+    if (switched && !doorShut && builtBeside && !whole && switchCheck?.ok) {
+      // Nothing restarted and settings/chain are unchanged: skip the ~30s `verify launch` re-probe of the untouched stack.
+      log(paths, 'launch: switch restarted nothing, skipping verify launch');
+      check = switchCheck;
+      for (const l of check.lines) log(paths, `check: ${l}`);
+      fs.writeFileSync(paths.settings, `${startsOn}\n`);
+    } else {
+      const reaped = reapAnvil(paths);
+      if (reaped?.line) log(paths, reaped.line);
+      const launch = () => run(paths, 'node', [stackCli, 'start', 'verify', 'launch'], { cwd: paths.checkout, env: buildEnv });
+      let launched = await launch();
+      if (launched !== 0) {
+        // Seven launches failed in the week to 23 December, each on a slow answer or a port let go late, never on the version.
+        log(paths, `launch: exited ${launched}; it is tried once more in a minute, before the beta closes or goes back`);
+        await sleep(DOWN_RETRY_MS);
+        launched = await launch();
+      }
+      if (launched === 0) fs.writeFileSync(paths.settings, `${startsOn}\n`);
+      check = await checkWith(paths.state, BETA_LINK);
+      for (const l of check.lines) log(paths, `check: ${l}`);
+      if (!check.ok) {
+        await stopStack(paths, run, reapAnvil);
+        return { state: 'refused', reason: 'the TEST funds check failed, so the stack was stopped', check: check.lines, ...base };
+      }
+      if (launched !== 0) return { state: 'down', reason: `verify launch exited ${launched} (round.log)`, check: check.lines, ...base };
     }
-    if (launched === 0) fs.writeFileSync(paths.settings, `${startsOn}\n`);
-    const check = await checkWith(paths.state, BETA_LINK);
-    for (const l of check.lines) log(paths, `check: ${l}`);
-    if (!check.ok) {
-      await stopStack(paths, run, reapAnvil);
-      return { state: 'refused', reason: 'the TEST funds check failed, so the stack was stopped', check: check.lines, ...base };
-    }
-    if (launched !== 0) return { state: 'down', reason: `verify launch exited ${launched} (round.log)`, check: check.lines, ...base };
     let ready = await readiedWith(BETA_LINK);
     // A stack that answers without prices ends up with a notice either way. While the venue is out, waiting only held up the
     // version after this one (24 December: 5 minutes in every update).
@@ -1244,11 +1314,12 @@ export async function round(paths = betaPaths(), io = {}) {
       ready = await readiedWith(BETA_LINK);
     }
     log(paths, `readied: ${ready.ok ? 'ok' : 'not yet'}: ${ready.why}`);
+    const keptUp = (warm || (switched && !doorShut)) && prev.upSince;
     if (!ready.ok && ready.answered)
       return {
         state: 'up',
         ...base,
-        upSince: warm && prev.upSince ? prev.upSince : new Date(now()).toISOString(),
+        upSince: keptUp ? prev.upSince : new Date(now()).toISOString(),
         notice: `the venue's prices are missing (${ready.why}); the desk shows its own notice and everything else serves`,
         check: check.lines,
       };
@@ -1259,7 +1330,7 @@ export async function round(paths = betaPaths(), io = {}) {
         check: check.lines,
         ...base,
       };
-    return { state: 'up', ...base, upSince: warm && prev.upSince ? prev.upSince : new Date(now()).toISOString(), check: check.lines };
+    return { state: 'up', ...base, upSince: keptUp ? prev.upSince : new Date(now()).toISOString(), check: check.lines };
   };
 
   if (chain.fresh) log(paths, 'anvil: new or changed, so the stack is stopped and started whole on its TEST chain');
@@ -1283,7 +1354,7 @@ export async function round(paths = betaPaths(), io = {}) {
       return end({ state: 'up', sha: target, updatedAt: prev.updatedAt, mainAt, upSince: prev.upSince, check: prev.check });
     }
     const updatedAt = new Date(now()).toISOString();
-    if ((await run(paths, 'pnpm', ['install', '--frozen-lockfile'], { cwd: paths.checkout, env })) !== 0) {
+    if ((await installDeps(paths, env, run)) !== 0) {
       const failed = { state: 'down', reason: 'pnpm install failed (round.log)', sha: target, updatedAt, mainAt };
       return end(await goBack(failed, updatedAt));
     }
@@ -1360,7 +1431,84 @@ export function rotateLogs(dir, { maxBytes = LOG_ROTATE_BYTES } = {}) {
   return rotated;
 }
 
-const INVITED_EVERY_MS = 15_000;
+export const STALE_ASSET_MAX_AGE_MS = 60 * 60_000;
+const ASSET_REF_RE = /[A-Za-z0-9._-]+\.(?:js|mjs|css|woff2?|ttf|otf|svg|png|jpe?g|webp|gif|ico|wasm|json|map)/g;
+
+/**
+ * Prunes unreferenced hashed files from `<distDir>/assets` older than `maxAgeMs` relative to the current build's
+ * timestamp. Files reachable from the build's HTML/manifests (transitively through JS/CSS) and files written within
+ * `maxAgeMs` of the current build are kept so open browser tabs never 404 mid-reload.
+ */
+export function pruneStaleAssets(distDir, { maxAgeMs = STALE_ASSET_MAX_AGE_MS } = {}) {
+  const assetsDir = path.join(distDir, 'assets');
+  const indexFile = path.join(distDir, 'index.html');
+  if (!fs.existsSync(assetsDir) || !fs.existsSync(indexFile)) return { removed: 0, kept: 0, freedBytes: 0 };
+  let names;
+  try {
+    names = fs.readdirSync(assetsDir);
+  } catch {
+    return { removed: 0, kept: 0, freedBytes: 0 };
+  }
+  if (names.length === 0) return { removed: 0, kept: 0, freedBytes: 0 };
+  const known = new Set(names);
+  const referenced = new Set();
+  const queue = [];
+  const scanText = (text) => {
+    for (const m of text.matchAll(ASSET_REF_RE)) {
+      const name = m[0];
+      if (known.has(name) && !referenced.has(name)) {
+        referenced.add(name);
+        if (/\.(?:js|mjs|css)$/.test(name)) queue.push(name);
+      }
+    }
+  };
+  for (const entry of fs.readdirSync(distDir, { withFileTypes: true })) {
+    if (!entry.isFile() || !/\.(?:html|js|mjs|json|webmanifest)$/.test(entry.name)) continue;
+    try {
+      scanText(fs.readFileSync(path.join(distDir, entry.name), 'utf8'));
+    } catch {}
+  }
+  while (queue.length > 0) {
+    const file = queue.pop();
+    try {
+      scanText(fs.readFileSync(path.join(assetsDir, file), 'utf8'));
+    } catch {}
+  }
+  let anchorMs = fs.statSync(indexFile).mtimeMs;
+  const entries = [];
+  for (const name of names) {
+    const full = path.join(assetsDir, name);
+    let st;
+    try {
+      st = fs.statSync(full);
+    } catch {
+      continue;
+    }
+    if (!st.isFile()) continue;
+    if (st.mtimeMs > anchorMs) anchorMs = st.mtimeMs;
+    entries.push({ name, full, mtimeMs: st.mtimeMs, size: st.size });
+  }
+  let removed = 0;
+  let kept = 0;
+  let freedBytes = 0;
+  for (const entry of entries) {
+    if (referenced.has(entry.name) || anchorMs - entry.mtimeMs <= maxAgeMs) {
+      kept += 1;
+      continue;
+    }
+    try {
+      fs.rmSync(entry.full, { force: true });
+      removed += 1;
+      freedBytes += entry.size;
+    } catch {
+      kept += 1;
+    }
+  }
+  return { removed, kept, freedBytes };
+}
+
+export const INVITED_EVERY_MS = 90_000;
+const INVITED_WAKE_MS = 15_000;
 
 export const invitedPassDue = ({ state, invited, running }) => state === 'up' && invited > 0 && !running;
 
@@ -1374,9 +1522,10 @@ function reportsLoop(paths, { script = path.join(paths.checkout, 'tooling', 'bet
   return passLoop(paths, { script, args: ['pass', '--root', paths.root], every: REPORTS_EVERY_MS });
 }
 
-function passLoop(paths, { script, args, every }) {
+function passLoop(paths, { script, args, every, wakeDelay = INVITED_WAKE_MS }) {
   let running = false;
   let nextAt = 0;
+  let wakeTimer = null;
   const tick = () => {
     if (Date.now() < nextAt) return;
     if (!invitedPassDue({ state: readJson(paths.status, {})?.state, invited: readInvited(paths.invited).size, running })) return;
@@ -1397,7 +1546,21 @@ function passLoop(paths, { script, args, every }) {
     child.on('error', () => end(127));
   };
   const timer = setInterval(tick, every);
-  return () => clearInterval(timer);
+  const wake = () => {
+    if (wakeTimer) return;
+    wakeTimer = setTimeout(() => {
+      wakeTimer = null;
+      tick();
+    }, wakeDelay);
+  };
+  const stop = () => {
+    clearInterval(timer);
+    if (wakeTimer) {
+      clearTimeout(wakeTimer);
+      wakeTimer = null;
+    }
+  };
+  return { stop, wake };
 }
 
 export const DOWN_RETRY_MS = 60_000;
@@ -1439,7 +1602,8 @@ async function backupIfDue(paths, now = Date.now()) {
   if (code !== 0) log(paths, `backup: exited ${code}; see the line above and backup.json`);
 }
 
-const ASK_POLL_MS = 15_000;
+export const ASK_POLL_MS = 15_000;
+export const PROVEN_POLL_MS = 90_000;
 
 function ghConditional(p, tag) {
   return new Promise((resolve) => {
@@ -1498,14 +1662,27 @@ export function provenLook(ask = ghConditional, at = () => ({ served: null, fits
 
 const askWaiting = (paths) => fs.existsSync(paths.moveNow) || fs.existsSync(paths.backTo);
 
-async function waitForRound(
+export async function waitForRound(
   paths,
-  { ms, finished = async () => false, clock = Date.now, sleep = (t) => new Promise((r) => setTimeout(r, t)) },
+  {
+    ms,
+    finished = async () => false,
+    clock = Date.now,
+    sleep = (t) => new Promise((r) => setTimeout(r, t)),
+    pollMs = ASK_POLL_MS,
+    provenEveryMs = PROVEN_POLL_MS,
+  },
 ) {
   const until = clock() + ms;
+  let nextProven = clock() + provenEveryMs;
   while (clock() < until && !askWaiting(paths)) {
-    if (await finished()) return;
-    await sleep(ASK_POLL_MS);
+    if (clock() >= nextProven) {
+      if (await finished()) return;
+      nextProven = clock() + provenEveryMs;
+    }
+    const left = until - clock();
+    if (left <= 0) return;
+    await sleep(Math.min(pollMs, left));
   }
 }
 
@@ -1513,8 +1690,8 @@ async function serve(paths) {
   const everyMin = Number(process.env.BETA_EVERY_MIN ?? 30);
   if (!Number.isFinite(everyMin) || everyMin < 5 || everyMin > 55) throw new Error('BETA_EVERY_MIN must be 5 to 55');
   const mine = selfHash();
-  serveMailbox(paths);
-  invitedLoop(paths);
+  const invited = invitedLoop(paths);
+  serveMailbox(paths, MAILBOX_PORT, { onViewer: invited.wake });
   reportsLoop(paths);
   downLoop(paths);
   // A version that has to wait doesn't wake the beta: the round after the services' rest takes it, or a newer one.
@@ -1529,6 +1706,7 @@ async function serve(paths) {
     } catch (err) {
       finishRound(paths, { state: 'down', reason: `round threw: ${err.message}` });
     }
+    invited.wake();
     try {
       for (const line of refusedPass({ status: readJson(paths.status, {}), file: refusedIssuePath(paths.root), deps: ghDeps() }))
         log(paths, line);
@@ -1549,6 +1727,18 @@ async function serve(paths) {
       for (const name of rotateLogs(path.join(paths.state, 'logs'))) log(paths, `logs: ${name} rotated to ${name}.1`);
     } catch (err) {
       log(paths, `logs: ${err.message}`);
+    }
+    try {
+      for (const app of ['customer', 'invitation']) {
+        const { removed, kept, freedBytes } = pruneStaleAssets(path.join(paths.checkout, 'apps', app, 'dist'));
+        if (removed > 0)
+          log(
+            paths,
+            `assets: pruned ${removed} stale file(s) from apps/${app}/dist/assets (${(freedBytes / 1_048_576).toFixed(1)} MB freed, ${kept} kept)`,
+          );
+      }
+    } catch (err) {
+      log(paths, `assets: ${err.message}`);
     }
     try {
       syncPriority(paths);

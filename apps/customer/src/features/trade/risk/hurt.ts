@@ -585,3 +585,10 @@ export function stopToOffer(position: VenuePosition): string | null {
   const by = away === null ? USUAL_STOP : smaller(USUAL_STOP, away / 2n);
   return str(add(mark, times(mark, position.side === 'long' ? -by : by)));
 }
+
+/** What one percent against a position costs. */
+export function percentCosts(position: VenuePosition): string | null {
+  const size = dec(position.size);
+  const mark = dec(position.markPrice);
+  return size === null || mark === null ? null : str(times(times(size, mark), PERCENT));
+}

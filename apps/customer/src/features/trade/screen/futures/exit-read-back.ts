@@ -1,6 +1,8 @@
 import type { ApiResult } from '../../../../shared/api';
 import type { VenueOrder } from '../../venue-api';
 
+export type ExitReadBack = 'set' | 'gone' | 'none' | 'unread';
+
 const READS = 5;
 const READ_GAP_MS = 1_500;
 const DEAD: ReadonlySet<string> = new Set(['canceled', 'rejected', 'expired']);
@@ -17,4 +19,10 @@ export async function readOrderBack(read: () => Promise<ApiResult<{ value: Venue
     seen = back?.ok ? 'none' : 'unread';
   }
   return seen;
+}
+
+export async function readExitBack(read: () => Promise<ApiResult<{ value: VenueOrder | null }>>): Promise<ExitReadBack> {
+  const back = await readOrderBack(read);
+  if (typeof back === 'string') return back;
+  return exitStands(back) ? 'set' : 'gone';
 }

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 const PG_THROWAWAY_FLAGS = '-c fsync=off -c synchronous_commit=off -c full_page_writes=off';
@@ -6,14 +7,27 @@ const PG_THROWAWAY_FLAGS = '-c fsync=off -c synchronous_commit=off -c full_page_
 const PG_EPHEMERAL_TUNING =
   '-c shared_buffers=8MB -c max_connections=40 -c max_locks_per_transaction=512 -c work_mem=1MB -c maintenance_work_mem=8MB -c wal_buffers=512kB -c max_worker_processes=2 -c max_parallel_workers=0 -c max_logical_replication_workers=0 -c jit=off -c autovacuum=off';
 
-const PG_DURABLE_TUNING =
-  '-c shared_buffers=32MB -c max_connections=60 -c max_locks_per_transaction=512 -c work_mem=4MB -c maintenance_work_mem=16MB -c wal_buffers=2MB -c max_worker_processes=3 -c max_parallel_workers=0 -c max_logical_replication_workers=0 -c autovacuum_max_workers=1';
+const PG_DURABLE_MIN_RAM_BYTES = 4 * 1024 * 1024 * 1024;
+const PG_MEM_SIZE_RE = /^[1-9]\d{0,3}(?:kB|MB)$/;
+const PG_DURABLE_TAIL =
+  '-c max_connections=60 -c max_locks_per_transaction=512 -c maintenance_work_mem=16MB -c wal_buffers=2MB -c max_worker_processes=3 -c max_parallel_workers=0 -c max_logical_replication_workers=0 -c autovacuum_max_workers=1';
+
+function pgMemSetting(raw, fallback) {
+  const value = typeof raw === 'string' ? raw.trim() : '';
+  return PG_MEM_SIZE_RE.test(value) ? value : fallback;
+}
 
 export const pgDurable = (env = process.env) => env.LOCAL_STACK_PG_DURABLE === '1';
 
 export const pgServerFlags = (env = process.env) => (pgDurable(env) ? '' : PG_THROWAWAY_FLAGS);
 
-export const pgTuningFlags = (env = process.env) => (pgDurable(env) ? PG_DURABLE_TUNING : PG_EPHEMERAL_TUNING);
+export const pgTuningFlags = (env = process.env, { totalMemBytes = os.totalmem() } = {}) => {
+  if (!pgDurable(env)) return PG_EPHEMERAL_TUNING;
+  const roomy = Number.isFinite(totalMemBytes) && totalMemBytes >= PG_DURABLE_MIN_RAM_BYTES;
+  const sharedBuffers = pgMemSetting(env.LOCAL_STACK_PG_SHARED_BUFFERS, roomy ? '128MB' : '32MB');
+  const workMem = pgMemSetting(env.LOCAL_STACK_PG_WORK_MEM, roomy ? '8MB' : '4MB');
+  return `-c shared_buffers=${sharedBuffers} -c work_mem=${workMem} ${PG_DURABLE_TAIL}`;
+};
 
 const ACCOUNT_FILES = [
   {

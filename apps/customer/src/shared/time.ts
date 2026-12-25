@@ -1,10 +1,11 @@
-import { dateTimeFormatter, displayLocale } from '@intafaced/i18n/display';
+import { dateTimeFormatter, displayLocale, relativeTimeFormatter } from '@intafaced/i18n/display';
 
 const NO_TIME = '—';
 
 export type Zone = 'UTC' | 'UTC+8' | 'device';
 export type When = string | number | Date;
 
+const DAY_MS = 86_400_000;
 const CALENDAR_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const CALENDAR_MONTH = /^\d{4}-\d{2}$/;
 
@@ -51,11 +52,29 @@ function partsOf(ms: number, timeZone: string | undefined): Parts {
 
 const zoneOf = (at: When, zone: Zone) => (calendarOnly(at) ? 'UTC' : zoneName(zone));
 const suffix = (zone: Zone) => (zone === 'device' ? '' : ` ${zone}`);
+const capital = (text: string) => text.charAt(0).toLocaleUpperCase(displayLocale()) + text.slice(1);
+const relativeDay = (days: number) => capital(relativeTimeFormatter({ numeric: 'auto' }, displayLocale()).format(days, 'day'));
+const dayKey = (ms: number, zone: Zone) => {
+  const p = partsOf(ms, zoneName(zone));
+  return `${p.year}|${p.month}|${p.day}`;
+};
 
 function dateText(ms: number, timeZone: string | undefined, now: number): string {
   const p = partsOf(ms, timeZone);
   const sameYear = partsOf(now, timeZone).year === p.year;
   return sameYear ? `${p.day} ${p.month}` : `${p.day} ${p.month} ${p.year}`;
+}
+
+export function stamp(at: When, zone: Zone = shown, now: number = Date.now(), seconds = false): string {
+  const ms = instant(at);
+  if (Number.isNaN(ms)) return NO_TIME;
+  if (calendarOnly(at)) return dayDate(at, zone, now);
+  const p = partsOf(ms, zoneName(zone));
+  const clock = `${p.hour}:${p.minute}${seconds ? `:${p.second}` : ''}`;
+  const day = dayKey(ms, zone);
+  const date =
+    day === dayKey(now, zone) ? relativeDay(0) : day === dayKey(now - DAY_MS, zone) ? relativeDay(-1) : dateText(ms, zoneName(zone), now);
+  return `${date}, ${clock}${suffix(zone)}`;
 }
 
 export function clockTime(at: When, zone: Zone = shown, options: { seconds?: boolean; bare?: boolean } = {}): string {
@@ -74,12 +93,26 @@ export function dayDate(at: When, zone: Zone = shown, now: number = Date.now(), 
   return `${p.day} ${p.month} ${p.year}`;
 }
 
+export function rowTime(at: When, zone: Zone = shown, now: number = Date.now()): string {
+  if (Number.isNaN(instant(at))) return NO_TIME;
+  return dayIn(at, zone) === dayIn(now, zone)
+    ? clockTime(at, zone, { seconds: true })
+    : `${dayDate(at, zone, now)}, ${clockTime(at, zone)}`;
+}
+
 export function dayHeading(at: When, zone: Zone = shown, now: number = Date.now()): string {
   const ms = instant(at);
   if (Number.isNaN(ms)) return NO_TIME;
   const timeZone = zoneOf(at, zone);
   const p = partsOf(ms, timeZone);
   return partsOf(now, timeZone).year === p.year ? `${p.day} ${p.monthLong}` : `${p.day} ${p.monthLong} ${p.year}`;
+}
+
+export function monthHeading(at: When, zone: Zone = shown): string {
+  const ms = instant(at);
+  if (Number.isNaN(ms)) return NO_TIME;
+  const p = partsOf(ms, zoneOf(at, zone));
+  return `${p.monthLong} ${p.year}`;
 }
 
 export function monthShort(at: When, zone: Zone = shown): string {
@@ -127,6 +160,13 @@ export function utcDay(at: When): string {
   return Number.isNaN(ms) ? '' : new Date(ms).toISOString().slice(0, 10);
 }
 
+export function utcMonth(at: When): string {
+  const ms = instant(at);
+  return Number.isNaN(ms) ? '' : new Date(ms).toISOString().slice(0, 7);
+}
+
+export const isCalendarDay = (value: string): boolean => CALENDAR_DAY.test(value) && utcDay(value) === value;
+
 export const deviceTimeZone = (): string => dateTimeFormatter().resolvedOptions().timeZone;
 
 export function validTimeZone(name: string): string | null {
@@ -165,3 +205,15 @@ export function wallClock(
     second: out.second ?? 0,
   };
 }
+
+const INDONESIA: Readonly<Record<string, string>> = { 'GMT+7': 'WIB', 'GMT+8': 'WITA', 'GMT+9': 'WIT' };
+
+export function zoneLabel(zone: Zone, at: number = Date.now()): string {
+  if (zone !== 'device') return zone;
+  const formatter = dateTimeFormatter({ timeZoneName: 'short' }, 'en-GB');
+  const name = formatter.formatToParts(at).find((part) => part.type === 'timeZoneName')?.value ?? 'UTC';
+  const place = formatter.resolvedOptions().timeZone;
+  return /^Asia\/(Jakarta|Pontianak|Makassar|Jayapura)$/.test(place) ? (INDONESIA[name] ?? name) : name;
+}
+
+export const stampLanguage = (): string => dateTimeFormatter({}, displayLocale()).resolvedOptions().locale;

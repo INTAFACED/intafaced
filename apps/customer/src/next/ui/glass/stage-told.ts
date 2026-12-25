@@ -299,6 +299,7 @@ const linesOf = (of: Booked): Line[] => {
 const unpriced = (of: readonly string[]): Line[] => (of.length ? [says('Not counted, no price now', [...new Set(of)].join(', '))] : []);
 /** Their own money beside a copied account. */
 const NOT_COUNTED = ', not counted';
+const NOT_READ = 'not read';
 const WHERE = { wallet: 'In your wallet', trading: 'In trading', spending: 'To spend' } as const;
 /** "How much btc do I have", "my sol", "how much money do I have". */
 function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
@@ -340,7 +341,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       all = here.filter((h) => Number(h.value)).sort((x, y) => Number(y.value) - Number(x.value)),
       dark = here.filter((h) => h.value === null).map((h) => h.asset);
     return say(
-      `${place.name}: ${usd(place.value, false)}`,
+      `${place.name}: ${place.read === 'unknown' ? NOT_READ : usd(place.value, false)}`,
       [
         ...all.slice(0, 5).map((h) => says(h.asset === 'USDC' ? 'Dollars' : (h.name ?? h.asset), usd(h.value!, false))),
         ...(all.length > 5 ? [says(`${all.length - 5} more`, usd(sum(all.slice(5).map((h) => h.value)), false))] : []),
@@ -352,7 +353,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (/\bhow much\b.*\b(spend|use|trade with|buy with|invest)\b/.test(t) && !/\bdid\b/.test(t))
     return say(
       `You can use ${usd(account.free, false)} in trading`,
-      places.map((p) => says(`${p.name}, can leave now`, usd(p.mayLeave, false))),
+      places.map((p) => says(`${p.name}, can leave now`, p.read === 'unknown' ? NOT_READ : usd(p.mayLeave, false))),
       ['Buy a coin', { k: 'markets', buy: true }],
     );
   const cashOnly = /\b(cash|dollars?|usdc?)\b/.test(t);
@@ -387,7 +388,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         ? `${hadWords(drawn.at)}: ${usd(last, false)}`
         : `You have ${usd(account.equity, false)} in trading. The rest isn’t known now`,
     [
-      ...places.map((p) => says(`${p.name}${p.aside ? NOT_COUNTED : ''}`, usd(p.value, false))),
+      ...places.map((p) => says(`${p.name}${p.aside ? NOT_COUNTED : ''}`, p.read === 'unknown' ? NOT_READ : usd(p.value, false))),
       ...(day ? [gain('Your trading account, in 24 hours', madeBy(day))] : []),
     ],
     ['Open everything', { k: 'worth' }],

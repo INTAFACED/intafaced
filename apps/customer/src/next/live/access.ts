@@ -7,9 +7,11 @@ import {
   heldKey,
   joinLiveSession,
   keyFor,
+  type ExpectedOwnerAction,
   type HeldKey,
   type SessionView,
 } from '../../features/protocol/plain';
+import { SESSION_KEY_NAME } from '@intafaced/contracts/trade-venue-door';
 import { compare, dec, ZERO } from '../../data/decimal';
 import {
   createVenueActions,
@@ -17,10 +19,12 @@ import {
   preparedAnswerSchema,
   keys,
   noOrders,
+  NOT_WHAT_WAS_ASKED,
   startSession,
   venueApi,
   type Acting,
   type SessionSigning,
+  type SignedOn,
   type VenueUp,
 } from '../../features/trade/plain';
 import type { Refused } from '../plug';
@@ -89,6 +93,7 @@ const SAY: Readonly<Record<Parameters<Acting['say']>[0], string>> = {
   'Session needed': 'Allow trading in this tab first. Nothing was sent.',
   'Session key gone': 'Trading is no longer allowed in this tab. Allow it again. Nothing was sent.',
   'Approve our fee': 'Agree to the INTAFACED fee',
+  'Not what was asked': 'Your wallet was asked for something else than this. Nothing was signed or sent.',
   'Prepare unread': 'Our own service gave no answer that could be read, so this press sent nothing. Try again in a moment.',
 };
 /** What the page says before it is asked, and what it is told when it asks. */
@@ -103,6 +108,7 @@ const usesOf = (one: { activeUses?: number; otherUses?: number; waitingExits?: n
   one.activeUses === undefined || one.otherUses === undefined || one.waitingExits === undefined
     ? null
     : one.activeUses + one.otherUses + one.waitingExits;
+const signedOn = ({ venue, test }: VenueUp): SignedOn => ({ venueId: venue.id, test });
 const LOOK_MS = 4_000;
 const ALLOWED_MS = 60_000;
 const ALL = ['trading', 'fee', 'stops'] as const;
@@ -117,6 +123,10 @@ export function createAccess(person: Person, wallet: Wallet) {
   const status = (): VenueUp | null => {
     const known = up.read();
     return known.is === 'known' || known.is === 'old' ? known.value : null;
+  };
+  const onNow = (): Pick<Acting, 'on'> => {
+    const on = status();
+    return on ? { on: signedOn(on) } : {};
   };
   const owner = () => (person.userId() ? wallet.address() : null);
   const chain = () => status()?.chainId ?? 0;
@@ -136,6 +146,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     venue: venueApi(person.api()),
     sign: (request) => wallet.sign(request, chain()),
     connect,
+    ...onNow(),
     session,
     say: (words) => SAY[words],
   });
@@ -373,6 +384,7 @@ export function createAccess(person: Person, wallet: Wallet) {
           connect,
           userId,
           owner: mine,
+          on: signedOn(on),
           current,
           held,
           hold: (key) => void (held = key),
@@ -380,6 +392,7 @@ export function createAccess(person: Person, wallet: Wallet) {
         });
         if (result.kind === 'joined' || (result.kind === 'sent' && result.answer !== 'refused')) return ended(null);
         if (result.kind === 'rejected') return { refused: 'next.wallet_rejected', words: 'You turned it down in your wallet.' };
+        if ('code' in result && result.code === NOT_WHAT_WAS_ASKED) return { refused: result.code, words: SAY['Not what was asked'] };
         const detail = 'message' in result ? result.message : (result.detail ?? '');
         return { refused: ('code' in result ? result.code : null) ?? 'next.not_allowed', words: detail || 'The exchange did not take it.' };
       }
@@ -420,7 +433,12 @@ export function createAccess(person: Person, wallet: Wallet) {
         const step = preparedAnswerSchema.safeParse(asked.data);
         if (!step.success)
           return { refused: 'next.unread', words: 'Our service’s answer couldn’t be read, so nothing changed. Try again.' };
-        return notSent(await actions.sendPrepared(step.data, { intent: null }));
+        // Of another device's key the page knows no address, so only this tab's own can be held against it.
+        const expects: ExpectedOwnerAction | undefined =
+          session === undefined && current
+            ? { kind: 'revoke_agent', agentAddress: current.agentAddress, agentName: current.agentName ?? SESSION_KEY_NAME }
+            : undefined;
+        return notSent(await actions.sendPrepared(step.data, { intent: null, ...(expects ? { expects } : {}) }));
       }
       // Asked now, and not taken from what the page has: an exit may have been added since.
       const is = await venue.protectionAgent(mine);

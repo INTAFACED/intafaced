@@ -3,6 +3,7 @@ import {
   joinLiveSession,
   keepKey,
   keyFor,
+  matchesOwnerActionTypedData,
   unheldKey,
   type HeldKey,
   type SessionView,
@@ -56,6 +57,25 @@ export function signerOfSignature(owner: string, signedBy: string): DeskSigner {
   return by === owner.toLowerCase() ? { role: 'owner', address: by } : { role: 'agent', address: by };
 }
 
+export type SessionLine =
+  | { readonly line: 'live'; readonly offer: 'end'; readonly validUntil: string | null }
+  | {
+      readonly line: 'none' | 'unsigned' | 'pending' | 'expired' | 'ended' | 'replaced' | 'refused' | 'elsewhere';
+      readonly offer: 'start';
+    };
+
+export function sessionLine(current: SessionView | null, held: HeldKey | null): SessionLine {
+  const use = keyFor(current, held);
+  if (current && use === 'use') return { line: 'live', offer: 'end', validUntil: current.validUntil };
+  if (!current) return { line: 'none', offer: 'start' };
+  if (current.state === 'awaiting_signature') return { line: 'unsigned', offer: 'start' };
+  if (use === 'pending' || current.state === 'approving') return { line: 'pending', offer: 'start' };
+  if (current.state === 'live') return { line: 'elsewhere', offer: 'start' };
+  if (current.state === 'expired' || current.state === 'ended' || current.state === 'replaced' || current.state === 'refused')
+    return { line: current.state, offer: 'start' };
+  return { line: 'none', offer: 'start' };
+}
+
 export type SessionStartResult =
   | { readonly kind: 'joined' }
   | { readonly kind: 'sent'; readonly answer: 'accepted' | 'refused' | 'unknown'; readonly detail: string | null }
@@ -65,6 +85,13 @@ export type SessionStartResult =
   | { readonly kind: 'wallet_failed'; readonly message: string };
 
 type Store = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+/** The exchange a signature is for. A page never signs for another one, nor for real money where it plays. */
+export interface SignedOn {
+  readonly venueId: string;
+  readonly test: boolean;
+}
+export const NOT_WHAT_WAS_ASKED = 'next.not_what_was_asked';
 
 export interface SessionStartDeps {
   readonly sessions: Pick<TradingSessionApi, 'start'>;
@@ -76,6 +103,7 @@ export interface SessionStartDeps {
   readonly connect: (owner: string) => Promise<WalletConnected>;
   readonly userId: string;
   readonly owner: string;
+  readonly on: SignedOn;
   readonly current: SessionView | null;
   readonly held: HeldKey | null;
   readonly hold: (key: HeldKey | null) => void;
@@ -132,6 +160,9 @@ async function approveKey(d: SessionStartDeps, address: string): Promise<Session
   if (answer.signed && answer.lastOutcome?.definite) return sentOf(answer.lastOutcome);
   let signature = { digest: p.digest, signature: '0x', signedBy: d.owner.toLowerCase() };
   if (!answer.signed) {
+    // The wallet would let whatever stands in here trade: only this very key, on this exchange, is signed for.
+    if (!matchesOwnerActionTypedData(p.typedData, { kind: 'approve_agent', agentAddress: address }, { owner: d.owner, ...d.on }))
+      return { kind: 'refused', code: NOT_WHAT_WAS_ASKED, message: '' };
     const signed = await d.sign(walletTypedData(p.typedData));
     if (signed.status === 'rejected') return { kind: 'rejected' };
     if (signed.status !== 'signed') return { kind: 'wallet_failed', message: signed.status === 'failed' ? signed.message : '' };

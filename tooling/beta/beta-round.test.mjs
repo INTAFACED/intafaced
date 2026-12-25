@@ -1331,3 +1331,34 @@ test('#12445: after a host kill leaves a beta TEST chain container on the slot p
     docker.cleanup();
   }
 });
+
+test('a no-op switch skips redundant verify launch and unchanged deps skip pnpm install, while real restarts still verify', async () => {
+  const paths = home();
+  fs.writeFileSync(
+    paths.status,
+    JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z', upSince: '2026-11-23T04:00:00Z' }),
+  );
+  fs.writeFileSync(path.join(paths.checkout, 'pnpm-lock.yaml'), 'lockfileVersion: 9.0\n');
+  fs.writeFileSync(path.join(paths.checkout, 'package.json'), '{"name":"root"}\n');
+  fs.mkdirSync(path.join(paths.checkout, 'node_modules'), { recursive: true });
+  fs.writeFileSync(path.join(paths.checkout, 'node_modules', '.modules.yaml'), 'hoistPattern: []\n');
+  fs.writeFileSync(path.join(paths.state, 'deps-stamp.sha256'), `${host.depsHash(paths.checkout)}\n`);
+
+  const noop = fakes(paths, { doorShuts: false });
+  const end = await round(paths, noop.io);
+  assert.deepEqual([end.state, end.sha, end.upSince], ['up', NEW, '2026-11-23T04:00:00Z']);
+  assert.deepEqual(
+    steps(noop.seen),
+    ['checkout', 'build', 'switch', 'check', 'readied'],
+    'skips both unchanged pnpm install and redundant verify launch',
+  );
+  assert.match(fs.readFileSync(paths.log, 'utf8'), /skipping verify launch/);
+
+  const changedSettings = home();
+  fs.writeFileSync(changedSettings.settings, 'LOCAL_STACK_USER_VENUE=practice\n');
+  fs.writeFileSync(changedSettings.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  const full = fakes(changedSettings, { doorShuts: false });
+  const restarted = await round(changedSettings, full.io);
+  assert.equal(restarted.state, 'up');
+  assert.ok(steps(full.seen).includes('stop') && steps(full.seen).includes('launch'), 'changed settings still stop and verify launch');
+});

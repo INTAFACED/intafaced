@@ -86,7 +86,7 @@ function history(owner: string) {
     w.answers.set(`next-${list}:${owner}`, ok([]));
   const came = { arrivalId: '1:0x1', kind: 'deposit', asset: 'USDC', amount: '1000', arrivedAt: ago(5) };
   w.answers.set(`next-arrived:${owner}`, ok([came]));
-  const passage = { network: 'Test', chainId: 1, from: 0, coins: null, rows: [] };
+  const passage = { network: 'Test', chainId: 1, from: 0, coins: null, rows: [], costs: [] };
   w.answers.set('passage', ok(passage));
 }
 
@@ -155,6 +155,44 @@ describe('whose money it is', () => {
       ['USDC', true],
       ['USDC', false],
     ]);
+  });
+
+  // Catches: a fee nobody could read, or one that somebody else paid, told as a cost of theirs, and one rounded on its way here.
+  it('takes over what a transaction cost to the last digit, and only where the list says it', async () => {
+    const { costOf } = await import('./lists');
+    const of = (fee: string | undefined, status = 'success') =>
+      costOf({ hash: '0xAB', timestamp: 2, status, transfers: [], native: [], ...(fee ? { fee } : {}) } as never, 'Test', {
+        symbol: 'ETH',
+        decimals: 18,
+      });
+    expect(of('51830000000123')).toEqual([
+      { hash: '0xab', at: 2000, network: 'Test', asset: 'ETH', amount: '0.000051830000000123', failed: false },
+    ]);
+    expect(of('1', 'failed')).toMatchObject([{ amount: '0.000000000000000001', failed: true }]);
+    expect([of('0'), of(undefined)]).toEqual([[], []]);
+  });
+
+  // Catches: "$0.00" beside a purchase that cost two cents: its fee of 0.00028 SOL read as dollars (seen on the beta, 25 Dec 2026).
+  it('says in dollars what a fill cost, also where the exchange took it in the coin', async () => {
+    account('0xann', 'ann', '1000');
+    const at = new Date(Date.now() - 60_000).toISOString();
+    const one = { side: 'buy', price: '61.308', amount: '0.4', role: 'taker', builderFee: '0', realisedPnl: null, filledAt: at };
+    w.answers.set(
+      'f:0xann:origins',
+      ok([
+        { ...one, fillId: 'coin', symbol: 'SOL-USDC', venueFee: '0.00028', feeAsset: 'SOL' },
+        { ...one, fillId: 'futures', symbol: 'SOL-PERP', venueFee: '0.011', builderFee: '0.002', feeAsset: 'USDC' },
+        { ...one, fillId: 'other', symbol: 'SOL-USDC', venueFee: '0.1', feeAsset: 'AAA' },
+      ]),
+    );
+    const { fills } = await import('../account');
+    expect(fills.read()).toMatchObject({
+      value: [
+        { id: 'coin', fee: '0.01716624' },
+        { id: 'futures', fee: '0.013' },
+        { id: 'other', fee: null },
+      ],
+    });
   });
 
   // Catches: $298,739 on Home for $313,002, as long as the page was open: the network answered before the exchange did, so the dollars in the wallet
@@ -741,7 +779,7 @@ describe('whose money it is', () => {
     const at = Date.now() - 3 * 86_400_000;
     const row = { id: 'x', hash: '0x2', at, network: 'Base Sepolia', asset: 'USDC', amount: '500', way: 'in', with: '0xben', sure: true };
     const rows = [{ ...row, failed: false, link: null }];
-    w.answers.set('passage', ok({ network: 'Base Sepolia', chainId: 84532, from: 0, coins: null, rows }));
+    w.answers.set('passage', ok({ network: 'Base Sepolia', chainId: 84532, from: 0, coins: null, rows, costs: [] }));
     w.answers.set('wallet', coins);
     const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
     w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit }, at: 2 });
@@ -757,7 +795,7 @@ describe('whose money it is', () => {
     const at = Date.now() - 3 * 86_400_000;
     const base = { hash: '0x2', at, network: 'Base Sepolia', asset: 'USDC', with: '0xben', sure: true, failed: false, link: null };
     const came = { ...base, id: 'x', amount: '500', way: 'in' };
-    const passage = (rows: unknown[]) => ok({ network: 'Base Sepolia', chainId: 84532, from: 0, coins: null, rows });
+    const passage = (rows: unknown[]) => ok({ network: 'Base Sepolia', chainId: 84532, from: 0, coins: null, rows, costs: [] });
     const lies = (amount: string) => ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount }], unread: [] });
     w.answers.set('passage', passage([came]));
     w.answers.set('wallet', lies('500'));
@@ -967,7 +1005,7 @@ describe('whose money it is', () => {
       { ...row, id: 'went', at: Date.parse(ago(1)), amount: '9', way: 'out', with: '0xdoor' },
       { ...row, id: 'came', hash: '0xcd', at: Date.parse(ago(3)), amount: '500', way: 'in', with: '0xben' },
     ];
-    w.answers.set('passage', ok({ network: 'Base Sepolia', chainId: 84532, from: 0, coins: null, rows }));
+    w.answers.set('passage', ok({ network: 'Base Sepolia', chainId: 84532, from: 0, coins: null, rows, costs: [] }));
     w.answers.set('wallet', ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount: '491' }], unread: [] }));
     const waits = { status: 'confirming', txHash: '0xab', depositRef: 'd', asset: 'USDC', amount: '9', seenAt: ago(1) };
     for (const list of ['landings', 'deposits']) w.answers.set(`next-${list}:${owner}`, ok([waits]));

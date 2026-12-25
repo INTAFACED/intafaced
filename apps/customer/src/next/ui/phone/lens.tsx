@@ -34,10 +34,7 @@ class Bench {
   private flow!: WebGLProgram;
   private lens!: WebGLProgram;
   private at!: Record<string, WebGLUniformLocation | null>[];
-  private tex!: WebGLTexture;
-  private into!: WebGLFramebuffer;
-  private w = 0;
-  private h = 0;
+  private slots = new Map<string, { tex: WebGLTexture; into: WebGLFramebuffer }>();
   lost = false;
   constructor(readonly canvas = document.createElement('canvas')) {
     const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'low-power' });
@@ -50,7 +47,7 @@ class Bench {
     });
     canvas.addEventListener('webglcontextrestored', () => {
       this.lost = false;
-      this.w = 0;
+      this.slots.clear();
       this.build();
       shown.tell();
     });
@@ -85,8 +82,6 @@ class Bench {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    this.tex = gl.createTexture();
-    this.into = gl.createFramebuffer();
   }
   /** Draws the glass of one box into its own canvas. `x`, `y`: where the box lies on the page. `low`: how far it goes on below what is seen, for a sheet that stands on the edge of the screen. */
   draw(to: HTMLCanvasElement, x: number, y: number, w: number, h: number, r: number, edge: number, low: number): void {
@@ -101,12 +96,26 @@ class Bench {
       canvas.height = Math.max(canvas.height, H);
     }
     const tw = Math.max(8, Math.round(w * SEES)),
-      th = Math.max(8, Math.round(high * SEES));
+      th = Math.max(8, Math.round(high * SEES)),
+      key = `${tw}x${th}`;
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.tex);
-    if (tw !== this.w || th !== this.h) {
-      this.w = tw;
-      this.h = th;
+    let slot = this.slots.get(key);
+    if (slot) {
+      // refresh LRU order
+      this.slots.delete(key);
+      this.slots.set(key, slot);
+      gl.bindTexture(gl.TEXTURE_2D, slot.tex);
+    } else {
+      if (this.slots.size >= 4) {
+        const oldest = this.slots.keys().next().value!;
+        const drop = this.slots.get(oldest)!;
+        this.slots.delete(oldest);
+        gl.deleteFramebuffer(drop.into);
+        gl.deleteTexture(drop.tex);
+      }
+      const tex = gl.createTexture(),
+        into = gl.createFramebuffer();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, tw, th, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       for (const [k, v] of [
         [gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR],
@@ -115,11 +124,13 @@ class Bench {
         [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
       ] as const)
         gl.texParameteri(gl.TEXTURE_2D, k, v);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.into);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.tex, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, into);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      slot = { tex, into };
+      this.slots.set(key, slot);
     }
     gl.disable(gl.BLEND);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.into);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, slot.into);
     gl.viewport(0, 0, tw, th);
     gl.useProgram(this.flow);
     gl.uniform4f(at[0]!['part']!, x, y, w, high);

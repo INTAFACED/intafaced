@@ -62,12 +62,31 @@ test('a vault not yet enrolled (no ids) or missing is left alone', () => {
   assert.deepEqual(lostAccountFiles(dir, new Set()), []);
 });
 
-test('pgTuningFlags sizes shared_buffers and workers while keeping beta durable', () => {
+test('pgTuningFlags sizes shared_buffers and work_mem for durable beta with safe fallbacks while keeping ephemeral stacks lean', () => {
   assert.equal(pgServerFlags({ LOCAL_STACK_PG_DURABLE: '1' }), '');
-  assert.match(pgTuningFlags({ LOCAL_STACK_PG_DURABLE: '1' }), /shared_buffers=32MB/);
-  assert.doesNotMatch(pgTuningFlags({ LOCAL_STACK_PG_DURABLE: '1' }), /fsync=off/);
+  const durable = pgTuningFlags({ LOCAL_STACK_PG_DURABLE: '1' }, { totalMemBytes: 16 * 1024 ** 3 });
+  assert.match(durable, /shared_buffers=128MB/);
+  assert.match(durable, /work_mem=8MB/);
+  assert.doesNotMatch(durable, /fsync=off/);
+  const lowRam = pgTuningFlags({ LOCAL_STACK_PG_DURABLE: '1' }, { totalMemBytes: 2 * 1024 ** 3 });
+  assert.match(lowRam, /shared_buffers=32MB/);
+  assert.match(lowRam, /work_mem=4MB/);
+  const overridden = pgTuningFlags(
+    { LOCAL_STACK_PG_DURABLE: '1', LOCAL_STACK_PG_SHARED_BUFFERS: '256MB', LOCAL_STACK_PG_WORK_MEM: '16MB' },
+    { totalMemBytes: 2 * 1024 ** 3 },
+  );
+  assert.match(overridden, /shared_buffers=256MB/);
+  assert.match(overridden, /work_mem=16MB/);
+  const invalidOverride = pgTuningFlags(
+    { LOCAL_STACK_PG_DURABLE: '1', LOCAL_STACK_PG_SHARED_BUFFERS: '128MB -c fsync=off', LOCAL_STACK_PG_WORK_MEM: 'bad' },
+    { totalMemBytes: 16 * 1024 ** 3 },
+  );
+  assert.match(invalidOverride, /shared_buffers=128MB/);
+  assert.match(invalidOverride, /work_mem=8MB/);
+  assert.doesNotMatch(invalidOverride, /fsync=off/);
   assert.match(pgServerFlags({}), /fsync=off/);
   assert.match(pgTuningFlags({}), /shared_buffers=8MB/);
+  assert.match(pgTuningFlags({}), /work_mem=1MB/);
   assert.match(pgTuningFlags({}), /max_connections=40/);
 });
 

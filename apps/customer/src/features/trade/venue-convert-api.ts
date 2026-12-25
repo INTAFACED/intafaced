@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import {
   venueConvertAcceptSchema,
+  venueConversionSchema,
   venueConvertHistorySchema,
   venueConvertPairsSchema,
   venueConvertQuoteSchema,
@@ -14,6 +15,8 @@ import type { DeskSigner } from './venue/session-signer';
 export type ConvertPairs = z.infer<typeof venueConvertPairsSchema>;
 export type ConvertPair = ConvertPairs['pairs'][number];
 export type ConvertQuote = z.infer<typeof venueConvertQuoteSchema>;
+export type Conversion = z.infer<typeof venueConversionSchema>;
+export type CashOffer = ConvertPairs['cash'][number];
 
 export function venueConvertApi(api: ApiClient) {
   const post = <T>(path: string, schema: z.ZodType<T>, body: unknown) =>

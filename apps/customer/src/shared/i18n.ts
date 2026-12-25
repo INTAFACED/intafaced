@@ -35,9 +35,6 @@ type LanguageFile = Record<string, Partial<Record<string, CopyMessage>>>;
 const registered = new Map<string, Registered>();
 const late = new Map<string, Late>();
 const copies = new Map<string, Map<UiLocale, unknown>>();
-const listeners = new Set<() => void>();
-let revision = 0;
-let renderingLanguages: Set<UiLocale> | undefined;
 type LanguageLoad = () => Promise<{ default: LanguageFile }>;
 type Shelf = { load: LanguageLoad; language: UiLocale; arrival?: Promise<void>; here: boolean };
 const shelves = new Map<string, Shelf>();
@@ -71,8 +68,6 @@ export function defineCopy<const T extends Record<string, CopyMessage>>(
   const kept = new Map<UiLocale, LocaleCopy<T>>();
   copies.set(namespace, kept);
   if (comesLater) late.set(namespace, comesLater);
-  revision++;
-  for (const changed of listeners) changed();
   const expand = (values: Partial<Record<string, CopyMessage>>) => {
     const entries: Array<[string, CopyMessage]> = [];
     for (const [key, value] of Object.entries(values))
@@ -94,7 +89,6 @@ export function defineCopy<const T extends Record<string, CopyMessage>>(
     });
     const translate = translator.t as unknown as (key: string, params?: Record<string, ParamValue>) => string;
     function t<K extends keyof T & string>(key: K, ...args: Args<T[K]>): string {
-      renderingLanguages?.add(languageFor(key));
       return translate(namespace + '.' + key, args[0]);
     }
     function languageFor(key: keyof T & string): UiLocale {
@@ -178,8 +172,7 @@ function fetchShelf(shelf: Shelf): Promise<void> {
     .finally(() => {
       shelf.here = true;
       waiting.set(shelf.language, (waiting.get(shelf.language) ?? 1) - 1);
-      revision++;
-      for (const changed of [...listeners, ...languageListeners]) changed();
+      for (const changed of languageListeners) changed();
     });
   return shelf.arrival;
 }
@@ -198,7 +191,7 @@ function copyLanguageHere(locale: UiLocale): boolean {
   return !waiting.get(locale);
 }
 
-export function loadCopyLanguage(locale: UiLocale): Promise<void> {
+function loadCopyLanguage(locale: UiLocale): Promise<void> {
   const waits: Promise<void>[] = [];
   if (copyLanguageHere(locale)) return Promise.resolve();
   for (const shelf of shelves.values()) if (shelf.language === locale && !shelf.here) waits.push(fetchShelf(shelf));

@@ -1,7 +1,7 @@
-import type { VenueDepositRoute } from '../venue-wallet/venue-account-api';
-import { toTokenUnits } from '../venue-wallet/venue-account-api';
+import type { VenueAssetRoute, VenueDepositRoute } from '../venue-wallet/venue-account-api';
+import { depositCoin, toTokenUnits } from '../venue-wallet/venue-account-api';
 import { exactUnits, nativeCurrency, transferCalldata } from '../wallet/transfer';
-
+import type { ReadReceipt } from '../wallet/receipt';
 import type { ChainReadMethod, WalletTransaction } from './provider-client';
 
 export type ChainRead = (method: Exclude<ChainReadMethod, 'eth_getTransactionReceipt'>, params: unknown[]) => Promise<unknown>;
@@ -56,6 +56,10 @@ function depositCall(route: VenueDepositRoute, owner: string, units: bigint) {
 
 type FeeRead = (method: 'eth_estimateGas' | 'eth_gasPrice', params: unknown[]) => Promise<unknown>;
 
+export async function estimateNetworkFee(read: FeeRead, route: VenueDepositRoute, owner: string, units: bigint): Promise<Read> {
+  return estimateCallFee(read, route.chainId, depositCall(route, owner, units));
+}
+
 export async function estimateCallFee(
   read: FeeRead,
   chainId: number,
@@ -106,4 +110,39 @@ export function depositTransaction(route: VenueDepositRoute, owner: string, unit
 export async function readNonce(read: ChainRead, owner: string): Promise<number | null> {
   const n = word(await read('eth_getTransactionCount', [owner, 'pending']).catch(() => null));
   return n === null || n > BigInt(Number.MAX_SAFE_INTEGER) ? null : Number(n);
+}
+
+export async function paidNetworkFee(
+  readReceipt: ReadReceipt,
+  hash: string,
+  chainId: number,
+): Promise<{ status: 'mined' | 'reverted'; fee: Read } | null> {
+  const receipt = await readReceipt(hash).catch(() => null);
+  if (!receipt) return null;
+  const fee = receipt.fee === null ? ({ known: false } as const) : known(receipt.fee, gasToken(chainId).decimals);
+  return { status: receipt.status === 'success' ? 'mined' : 'reverted', fee };
+}
+
+export type AssetWay = { kind: 'bridge' } | { kind: 'other_route'; network: string; how: string | null } | { kind: 'not_offered' };
+
+/** The bridge takes a coin (USDC); `route.asset` is the venue's name for the balance it credits (USDC-PERP). */
+const byBridge = (asset: string, route: VenueDepositRoute) => asset === depositCoin(route) || asset === route.asset;
+
+/** The assets a person can deposit: the coin the bridge takes, then the others the venue publishes another route for. */
+export function depositable(route: VenueDepositRoute, routes: readonly VenueAssetRoute[]): { asset: string; by: string | null }[] {
+  const others = routes.flatMap((r) => (r.network && !byBridge(r.asset, route) ? [{ asset: r.asset, by: r.network }] : []));
+  return [{ asset: depositCoin(route), by: null }, ...others];
+}
+
+/** The venue's own spelling of an asset name a person typed, or what they typed when the venue lists no such asset. */
+export function namedAsset(typed: string, route: VenueDepositRoute, routes: readonly VenueAssetRoute[]): string {
+  const names = [depositCoin(route), route.asset, ...routes.map((r) => r.asset)];
+  return names.find((n) => n === typed) ?? names.find((n) => n.toLowerCase() === typed.toLowerCase()) ?? typed;
+}
+
+export function assetWay(asset: string, route: VenueDepositRoute, routes: readonly VenueAssetRoute[]): AssetWay {
+  if (byBridge(asset, route)) return { kind: 'bridge' };
+  const published = routes.find((r) => r.asset === asset);
+  if (published?.network) return { kind: 'other_route', network: published.network, how: published.how };
+  return { kind: 'not_offered' };
 }

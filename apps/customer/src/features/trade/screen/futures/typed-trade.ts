@@ -34,6 +34,12 @@ export interface TradeFacts {
   } | null;
 }
 
+/** `even`: the price where a stop gives back what the trade cost. Null: its fees can't be told, and only the exchange's review can say. */
+export interface EntryStopFacts {
+  readonly market: VenueMarket;
+  readonly even: string | null;
+}
+
 export type TypedAmount = { readonly in: 'coins' | 'dollars'; readonly amount: string };
 export interface TypedTrade {
   readonly side: Side;
@@ -125,6 +131,14 @@ export function nearestStop(
 export function fillEstimate(side: Side, price: string | null, book: Quotes | null): string | null {
   if (price === null) return null;
   return side === 'buy' ? valuedAt('buy', price, book?.ask ?? null) : sizingPrice('market', 'sell', price, book?.bid ?? null);
+}
+
+/** The price that lies this far on the losing side of an entry, on the market's step. Null: there is no such price. */
+export function stopAway(side: Side, entry: string, distance: string, market: Pick<VenueMarket, 'tickSize' | 'priceSignificantFigures'>) {
+  const [from, by] = [above(entry), above(distance)];
+  if (from === null || by === null) return null;
+  const at = side === 'buy' ? sub(from, by) : add(from, by);
+  return at <= 0n ? null : nearestStep(str(at), priceStepOf(market, str(at)), 'near');
 }
 
 const total = (...bps: (string | null)[]): string | null => {

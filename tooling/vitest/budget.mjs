@@ -40,7 +40,13 @@ function testResults(env = process.env) {
   return { reporters: ['default', ...(env.GITHUB_ACTIONS === 'true' ? ['github-actions'] : []), RESULTS_REPORTER] };
 }
 
-const EXEC_ARGV = [...(nodeStorageOff().execArgv ?? []), ...localWorkerHeap()];
+/** External: Node worker threads inherit NODE_OPTIONS heap limits without execArgv, so only add --max-old-space-size when forks are already required (Node 25+). */
+export function workerExecArgv(version = process.versions.node, env = process.env) {
+  const storage = nodeStorageOff(version).execArgv ?? [];
+  return storage.length ? [...storage, ...localWorkerHeap(env)] : [];
+}
+
+const EXEC_ARGV = workerExecArgv();
 
 export const TEST_BUDGET = Object.freeze({
   testTimeout: 30_000,

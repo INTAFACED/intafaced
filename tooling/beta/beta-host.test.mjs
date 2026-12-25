@@ -18,12 +18,20 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {
+  ASK_POLL_MS,
+  ASKED_AT_ONCE,
   BETA_LINK,
   BETA_OWN_HOSTS,
   BETA_PAID_SIGNATURES_PER_MONTH,
   BETA_WALLET_PROVIDER,
+  INVITED_EVERY_MS,
+  PROVEN_POLL_MS,
+  STALE_ASSET_MAX_AGE_MS,
+  depsHash,
+  installDeps,
   invitesRefused,
   ownerWalkEmail,
+  pruneStaleAssets,
   stackSettings,
   serveMailbox,
   statusLine,
@@ -42,7 +50,9 @@ import {
   rotateLogs,
   selfRestart,
   stackEnv,
+  waitForRound,
 } from './beta-host.mjs';
+import { installIfChanged } from './beta-try.mjs';
 
 import { pgDurable, pgServerFlags } from '../scripts/local-test-db-state.mjs';
 import { publicCopy, stackPublicOrigin } from '../scripts/public-words.mjs';
@@ -590,17 +600,23 @@ test("the stack's logs are cut before they fill the disk, and the last copy is k
 test("the beta's balance watch stays inside the test network's 1200 weight a minute for its one address", () => {
   const prev = process.env.LOCAL_STACK_USER_VENUE;
   try {
-    process.env.LOCAL_STACK_USER_VENUE = stackEnv(betaPaths('/home/x'), {}).LOCAL_STACK_USER_VENUE;
-    const env = tradeService({
-      c: () => ({}),
-      secrets: {},
-      dbUrl: () => 'postgres://127.0.0.1/db',
-      urlOf: (n) => `http://127.0.0.1/${n}`,
-      PORTS: { trade: 1 },
-      P: { data: '/tmp/beta-data', root: '/tmp/beta', state: '/tmp/beta-state' },
-      TEST_FUTURES_LADDER_POLICY: '',
-    }).env();
-    assert.deepEqual([env.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE], ['15000', '8']);
+    for (const venue of [stackEnv(betaPaths('/home/x'), {}).LOCAL_STACK_USER_VENUE, 'practice']) {
+      process.env.LOCAL_STACK_USER_VENUE = venue;
+      const env = tradeService({
+        c: () => ({}),
+        secrets: {},
+        dbUrl: () => 'postgres://127.0.0.1/db',
+        urlOf: (n) => `http://127.0.0.1/${n}`,
+        PORTS: { trade: 1 },
+        P: { data: '/tmp/beta-data', root: '/tmp/beta', state: '/tmp/beta-state' },
+        TEST_FUTURES_LADDER_POLICY: '',
+      }).env();
+      assert.deepEqual(
+        [env.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE],
+        ['15000', '8'],
+        venue,
+      );
+    }
   } finally {
     if (prev === undefined) delete process.env.LOCAL_STACK_USER_VENUE;
     else process.env.LOCAL_STACK_USER_VENUE = prev;
@@ -714,4 +730,168 @@ test('a backup that was never made is a warning in the limits (#11063)', async (
   const limits = await recordLimits(paths, { spotFree: async () => '68', seatLimit: '', walletProvider: 'test', paidCeiling: null });
   assert.equal(limits.find((l) => l.name === 'backup')?.state, 'warn');
   assert.match(fs.readFileSync(paths.log, 'utf8'), /limit: warn.*backup: none yet/);
+});
+
+test('installDeps and beta-try installIfChanged skip pnpm install when lockfile and workspace manifests are unchanged', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-deps-stamp-'));
+  try {
+    const paths = betaPaths(home);
+    fs.mkdirSync(path.join(paths.checkout, 'packages', 'ui'), { recursive: true });
+    fs.mkdirSync(paths.state, { recursive: true });
+    assert.equal(depsHash(paths.checkout), null, 'missing lockfile never produces a stamp');
+
+    const lockFile = path.join(paths.checkout, 'pnpm-lock.yaml');
+    const rootPkg = path.join(paths.checkout, 'package.json');
+    const wsYaml = path.join(paths.checkout, 'pnpm-workspace.yaml');
+    const uiPkg = path.join(paths.checkout, 'packages', 'ui', 'package.json');
+    const modulesFile = path.join(paths.checkout, 'node_modules', '.modules.yaml');
+    fs.writeFileSync(lockFile, 'lockfileVersion: 9.0\n');
+    fs.writeFileSync(rootPkg, '{"name":"root"}\n');
+    fs.writeFileSync(wsYaml, "packages:\n  - 'packages/*'\n");
+    fs.writeFileSync(uiPkg, '{"name":"@intafaced/ui"}\n');
+
+    let runs = 0;
+    let exitCode = 0;
+    const fakeRun = async () => {
+      runs += 1;
+      if (exitCode === 0) {
+        fs.mkdirSync(path.dirname(modulesFile), { recursive: true });
+        fs.writeFileSync(modulesFile, 'hoistPattern: []\n');
+      }
+      return exitCode;
+    };
+
+    assert.equal(await installDeps(paths, {}, fakeRun), 0);
+    assert.equal(runs, 1, 'initial install runs and stamps');
+    assert.equal(await installDeps(paths, {}, fakeRun), 0);
+    assert.equal(runs, 1, 'unchanged inputs skip pnpm install');
+
+    fs.writeFileSync(uiPkg, '{"name":"@intafaced/ui","dependencies":{"a":"1"}}\n');
+    assert.equal(await installDeps(paths, {}, fakeRun), 0);
+    assert.equal(runs, 2, 'workspace package.json edit triggers pnpm install');
+
+    fs.rmSync(modulesFile);
+    assert.equal(await installDeps(paths, {}, fakeRun), 0);
+    assert.equal(runs, 3, 'missing node_modules/.modules.yaml triggers pnpm install');
+
+    fs.writeFileSync(lockFile, 'lockfileVersion: 9.0\n# broken\n');
+    exitCode = 1;
+    assert.equal(await installDeps(paths, {}, fakeRun), 1);
+    assert.equal(runs, 4);
+    assert.equal(fs.existsSync(path.join(paths.state, 'deps-stamp.sha256')), false, 'failed install clears the stamp');
+
+    fs.writeFileSync(lockFile, 'lockfileVersion: 9.0\n');
+    exitCode = 0;
+    assert.equal(await installDeps(paths, {}, fakeRun), 0);
+    assert.equal(runs, 5, 'reverted lockfile still re-installs after a failed run');
+
+    const tryDir = path.join(home, 'try-build');
+    fs.mkdirSync(path.join(tryDir, 'packages', 'ui'), { recursive: true });
+    fs.writeFileSync(path.join(tryDir, 'pnpm-lock.yaml'), 'lockfileVersion: 9.0\n');
+    fs.writeFileSync(path.join(tryDir, 'package.json'), '{"name":"root"}\n');
+    fs.writeFileSync(path.join(tryDir, 'packages', 'ui', 'package.json'), '{"name":"@intafaced/ui"}\n');
+    let tryRuns = 0;
+    const runTryInstall = () => {
+      tryRuns += 1;
+      fs.mkdirSync(path.join(tryDir, 'node_modules'), { recursive: true });
+      fs.writeFileSync(path.join(tryDir, 'node_modules', '.modules.yaml'), 'hoistPattern: []\n');
+    };
+    assert.equal(installIfChanged(tryDir, { runInstall: runTryInstall }), true);
+    assert.equal(installIfChanged(tryDir, { runInstall: runTryInstall }), false, 'beta-try skips unchanged install');
+    assert.equal(tryRuns, 1);
+    fs.writeFileSync(path.join(tryDir, 'pnpm-lock.yaml'), 'lockfileVersion: 9.0\n# updated\n');
+    assert.equal(installIfChanged(tryDir, { runInstall: runTryInstall }), true, 'beta-try re-installs on lockfile change');
+    assert.equal(tryRuns, 2);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('pruneStaleAssets keeps current referenced files and recent open-tab assets while removing older stale files', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-assets-prune-'));
+  try {
+    const assets = path.join(dir, 'assets');
+    fs.mkdirSync(assets, { recursive: true });
+    const now = Date.parse('2026-12-25T12:00:00Z');
+    const put = (rel, body, ageMs = 0) => {
+      const full = path.join(dir, rel);
+      fs.writeFileSync(full, body);
+      const t = new Date(now - ageMs);
+      fs.utimesSync(full, t, t);
+    };
+    put('index.html', '<script type="module" src="/assets/entry-NEW.js"></script><link rel="stylesheet" href="/assets/app-NEW.css">');
+    put('assets/entry-NEW.js', 'import "./chunk-NEW.js";');
+    put('assets/chunk-NEW.js', 'export const font = "/assets/font-OLD.woff2";');
+    put('assets/app-NEW.css', 'body{color:#fff}');
+    put('assets/font-OLD.woff2', 'font-bytes', 48 * 3600_000);
+    put('assets/unhashed.txt', 'license', 0);
+    put('assets/recent-OLD.js', 'still-open-tab', 30 * 60_000);
+    put('assets/stale-1.js', 'old-bundle-1', 2 * 3600_000);
+    put('assets/stale-2.css', 'old-style-2', 5 * 3600_000);
+
+    const res = pruneStaleAssets(dir, { maxAgeMs: STALE_ASSET_MAX_AGE_MS });
+    assert.equal(res.removed, 2);
+    assert.equal(res.kept, 6);
+    assert.equal(res.freedBytes, Buffer.byteLength('old-bundle-1') + Buffer.byteLength('old-style-2'));
+    assert.equal(fs.existsSync(path.join(assets, 'stale-1.js')), false);
+    assert.equal(fs.existsSync(path.join(assets, 'stale-2.css')), false);
+    for (const keep of ['entry-NEW.js', 'chunk-NEW.js', 'app-NEW.css', 'font-OLD.woff2', 'unhashed.txt', 'recent-OLD.js'])
+      assert.equal(fs.existsSync(path.join(assets, keep)), true, `${keep} stays`);
+
+    // Even when a live beta sits idle for days without a deploy, pruning relative to build mtime never deletes live files.
+    const days = 5 * 24 * 3600_000;
+    const oldTime = new Date(now - days);
+    fs.utimesSync(path.join(dir, 'index.html'), oldTime, oldTime);
+    for (const name of fs.readdirSync(assets)) fs.utimesSync(path.join(assets, name), oldTime, oldTime);
+    const idle = pruneStaleAssets(dir, { maxAgeMs: STALE_ASSET_MAX_AGE_MS });
+    assert.equal(idle.removed, 0);
+    assert.equal(idle.kept, 6);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('polling intervals and concurrency stay throttled while move/back asks still wake within ASK_POLL_MS', async () => {
+  assert.equal(ASKED_AT_ONCE, 2);
+  assert.equal(INVITED_EVERY_MS, 90_000);
+  assert.equal(ASK_POLL_MS, 15_000);
+  assert.equal(PROVEN_POLL_MS, 90_000);
+
+  const paths = betaPaths(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-wait-')));
+  try {
+    fs.mkdirSync(paths.root, { recursive: true });
+    let now = 0;
+    const checkedAt = [];
+    await waitForRound(paths, {
+      ms: 4 * 60_000,
+      clock: () => now,
+      sleep: async (t) => {
+        now += t;
+      },
+      finished: async () => {
+        checkedAt.push(now);
+        return false;
+      },
+    });
+    assert.deepEqual(checkedAt, [90_000, 180_000], 'checks GitHub once per PROVEN_POLL_MS, skipping an immediate duplicate poll at t=0');
+
+    now = 0;
+    let polls = 0;
+    await waitForRound(paths, {
+      ms: 3 * 60_000,
+      clock: () => now,
+      sleep: async (t) => {
+        now += t;
+        if (now === ASK_POLL_MS) fs.writeFileSync(paths.moveNow, 'now\n');
+      },
+      finished: async () => {
+        polls += 1;
+        return false;
+      },
+    });
+    assert.equal(now, ASK_POLL_MS, 'move/back still wakes within 15s');
+    assert.equal(polls, 0, 'waking for move/back spawns zero extra GitHub polls');
+  } finally {
+    fs.rmSync(paths.root, { recursive: true, force: true });
+  }
 });

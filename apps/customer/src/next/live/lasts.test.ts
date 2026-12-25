@@ -178,21 +178,32 @@ describe('how long the account would have lasted, for the new front', () => {
     expect(one.reads.mock.calls.map(([market]) => market)).toEqual(['AAA-PERP']);
   });
 
-  // Catches: a review that opens before the count is there and never says it, or one that waits for a count that doesn't come.
-  it('has its answer when the review opens, holds a review up for a third of a second at most, and never a refusal', async () => {
+  // Catches: a draft previewed without cover missing the cache when Review adds cover: 'as meant', or a reduce-only close running a replay.
+  it('reuses the cached count across cover: "as meant" when effective order matches, and skips closesOnly', async () => {
     const one = engine();
+    await one.after(open());
+    expect(one.lasts(open({ cover: 'as meant' }))).toEqual(expect.objectContaining({ of: 400 }));
+    expect(await one.after(open({ closesOnly: true }))).toBeNull();
+    expect(counted.asks).toHaveLength(2);
+  });
+
+  // Catches: a review that stalls waiting for an optional historical replay, or loses a count that finished while typing or during review.
+  it('never delays a review once it answers, while surfacing counts that finished ahead or in parallel', async () => {
+    const one = engine();
+    // Already warmed while typing: available at 0 ms when review resolves.
+    one.soon(open());
+    await vi.advanceTimersByTimeAsync(400);
     const opened = vi.fn();
     void one.beside(open(), Promise.resolve({ id: 'r' })).then((answer) => opened(answer, one.lasts(open())));
     await vi.advanceTimersByTimeAsync(0);
     expect(opened).toHaveBeenCalledWith({ id: 'r' }, expect.objectContaining({ of: 400 }));
 
+    // Still running when review finishes: resolves immediately without a 300 ms stall.
     counted.hold = new Promise(() => {});
-    const late = vi.fn();
-    void one.beside(open({ stop: '95' }), Promise.resolve({ id: 's' })).then(late);
-    await vi.advanceTimersByTimeAsync(299);
-    expect(late).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(late).toHaveBeenCalledWith({ id: 's' });
+    const fast = vi.fn();
+    void one.beside(open({ stop: '95' }), Promise.resolve({ id: 's' })).then(fast);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fast).toHaveBeenCalledWith({ id: 's' });
 
     const no = vi.fn();
     void one.beside(open({ stop: '96' }), Promise.resolve({ refused: 'x', words: 'No.' })).then(no);

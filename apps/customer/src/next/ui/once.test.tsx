@@ -63,6 +63,7 @@ const plug = partial<Plug>({
     moves: live([]),
     people: live([]),
     places: live([]),
+    gaps: live([]),
     review: async (draft) =>
       review({ draft, steps: [], must: [], preview: { ...sums, problems: [], takes: 10, from: null, to: null, risk: null } }) as never,
     send,

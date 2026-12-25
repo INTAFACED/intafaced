@@ -5,7 +5,7 @@ import { setDisplayLocale } from '@intafaced/i18n/display';
 import { canonicalUiLocale } from './locale';
 import { setShownZone, validTimeZone } from './time';
 
-export const ALERT_SOUND_NAMES = ['chime', 'bell', 'rise', 'low', 'off'] as const;
+const ALERT_SOUND_NAMES = ['chime', 'bell', 'rise', 'low', 'off'] as const;
 
 const fields = z.object({
   theme: z.enum(['dark', 'light', 'system']).default('dark'),
@@ -67,11 +67,6 @@ try {
 setDisplayLocale(snapshot.language);
 setShownZone(snapshot.timeZone);
 const listeners = new Set<() => void>();
-let editSeq = 0;
-const edited = new Map<keyof Preferences, number>();
-
-let preferenceObservation = 0;
-
 function notifyChanges() {
   for (const notify of [...listeners]) notify();
 }
@@ -88,7 +83,6 @@ if (typeof window !== 'undefined') {
     } catch {
       return;
     }
-    preferenceObservation++;
     if (JSON.stringify(next) === JSON.stringify(snapshot)) {
       notifyChanges();
       return;
@@ -99,43 +93,9 @@ if (typeof window !== 'undefined') {
     notifyChanges();
   });
 }
-const PREFERENCE_FIELDS: readonly (keyof Preferences)[] = [
-  'theme',
-  'language',
-  'hideBalances',
-  'accessibleColours',
-  'soundLoading',
-  'soundTrading',
-  'alertSound',
-  'deskKeys',
-  'displayCurrency',
-  'phoneChart',
-  'upColor',
-  'timeZone',
-  'timeZoneChosen',
-  'dailyStart',
-  'dailyZone',
-  'showOrders',
-  'showFills',
-  'confirmSend',
-  'confirmCancel',
-  'resetSizeOnSubmit',
-  'quickSizes',
-  'favoritesView',
-  'activeProfile',
-];
 export type PreferencePersistence = 'device' | 'visit';
-export function savePreferences(patch: Partial<Preferences>, options?: { remote?: boolean }): PreferencePersistence {
-  const before = snapshot;
+export function savePreferences(patch: Partial<Preferences>, _options?: { remote?: boolean }): PreferencePersistence {
   snapshot = schema.parse({ ...snapshot, ...patch, ...(patch.timeZone !== undefined ? { timeZoneChosen: true } : {}) });
-  if (!options?.remote) {
-    for (const field of PREFERENCE_FIELDS) {
-      if (patch[field] !== undefined && snapshot[field] !== before[field]) {
-        editSeq += 1;
-        edited.set(field, editSeq);
-      }
-    }
-  }
   setDisplayLocale(snapshot.language);
   setShownZone(snapshot.timeZone);
   let persistence: PreferencePersistence = 'visit';

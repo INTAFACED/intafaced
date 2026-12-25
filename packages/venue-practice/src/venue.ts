@@ -28,6 +28,12 @@ import {
   type MaybeKnown,
   type PlaceUserOrderIntent,
   type PreparedVenueAction,
+  type ReplayAddressResult,
+  type ReplayFrom,
+  type ReplayRunRequest,
+  type ReplayRunResult,
+  type ReplayScenarioPublic,
+  type ReplayScenarioSummary,
   type UserVenue,
   type UserVenueAccount,
   type UserVenueAccountCopy,
@@ -142,6 +148,7 @@ import {
 } from './engine.js';
 import { feeOn, PRACTICE_FEE_SCHEDULE, tierAt, volumeOf } from './fees.js';
 import { BPS_PER_X, PRICE_SIGNIFICANT_FIGURES } from './market.js';
+import { ReplayManager } from './replay/manager.js';
 import { arrivesOf, payIn, settle, takeOut, WITHDRAWAL_ARRIVAL_SECONDS, WITHDRAWAL_FEE, withdrawalProblem } from './moves.js';
 import { digestOf, practiceTypedData, signerOf } from './signing.js';
 
@@ -245,6 +252,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   private readonly copies: AccountCopies | null;
   private readonly books: BorrowedBooks | null;
   private readonly pasts: AccountPasts | null;
+  private readonly replays: ReplayManager;
   private forgottenAt = 0;
 
   constructor(options: PracticeVenueOptions) {
@@ -329,6 +337,16 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           warn: (message) => options.warn?.(message),
         })
       : null;
+    this.replays = new ReplayManager({
+      now: () => this.clock().getTime(),
+      listedCoins: () => {
+        const stored = this.store.listing();
+        return stored.length > 0 ? stored : this.options.markets;
+      },
+      reads: options.addresses ?? null,
+      history: this.options.history,
+      bookOf: (id) => books?.addressOf(id) ?? null,
+    });
   }
 
   override tick(): void {
@@ -1675,6 +1693,24 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async forgetCopied(account: UserVenueAccount, forget: AccountCopyForget): Promise<AsOf<UserVenueAccountCopy>> {
     return this.asOf(this.copying().forget(this.of(account).owner, forget));
+  }
+
+  // Isolated ten-minute twin-future replay
+
+  async replayScenarios(): Promise<AsOf<readonly ReplayScenarioSummary[]>> {
+    return this.asOf(this.replays.list());
+  }
+
+  async replayScenario(scope: string, scenarioId: string): Promise<AsOf<ReplayScenarioPublic | null>> {
+    return this.asOf(this.replays.get(scope, scenarioId));
+  }
+
+  async replayFromAddress(scope: string, from: ReplayFrom): Promise<AsOf<ReplayAddressResult>> {
+    return this.asOf(await this.replays.fromAddress(scope, from));
+  }
+
+  async replayRun(scope: string, request: ReplayRunRequest): Promise<AsOf<ReplayRunResult | null>> {
+    return this.asOf(await this.replays.run(scope, request));
   }
 
   // What practice money never does

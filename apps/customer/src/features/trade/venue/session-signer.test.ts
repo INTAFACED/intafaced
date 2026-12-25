@@ -2,7 +2,15 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEVICE_SESSION_KEY_PREFIX } from '../../../shared/device-session-key';
 import type { HeldKey, SessionView } from '../../protocol/plain';
 import type { OrderIntent, VenueIntent } from '../venue-api';
-import { SESSION_SIGNED_KINDS, chooseSigner, signedKindOf, startSession, type SessionStartDeps } from './session-signer';
+import { approveAgent } from './approvals.testkit';
+import {
+  NOT_WHAT_WAS_ASKED,
+  SESSION_SIGNED_KINDS,
+  chooseSigner,
+  signedKindOf,
+  startSession,
+  type SessionStartDeps,
+} from './session-signer';
 
 // External: The beta's "place an order" step on a venue whose orders the owner's wallet cannot sign (Hyperliquid's L1 actions name
 // chain 1337): who signs each desk action, what the desk says about the session, and every branch of starting one.
@@ -150,7 +158,7 @@ function memoryStorage() {
   };
 }
 
-const prepared = (over: { signed?: boolean; lastOutcome?: unknown } = {}) => ({
+const prepared = (over: { signed?: boolean; lastOutcome?: unknown; typedData?: unknown } = {}) => ({
   actionKey: 'session-key:u:v:fam.1',
   sessionId: 'fam.1',
   prepared: {
@@ -158,12 +166,7 @@ const prepared = (over: { signed?: boolean; lastOutcome?: unknown } = {}) => ({
     signer: { role: 'owner', address: OWNER },
     nonce: '1',
     venueClientOrderId: null,
-    typedData: {
-      domain: { name: 'HyperliquidSignTransaction', version: '1', chainId: 421614, verifyingContract: `0x${'0'.repeat(40)}` },
-      types: { 'HyperliquidTransaction:ApproveAgent': [{ name: 'agentAddress', type: 'address' }] },
-      primaryType: 'HyperliquidTransaction:ApproveAgent',
-      message: { agentAddress: AGENT },
-    },
+    typedData: over.typedData ?? approveAgent(AGENT),
     digest: `0x${'cd'.repeat(32)}`,
   },
   reused: false,
@@ -174,12 +177,18 @@ const accepted = { definite: true, accepted: true, venueRef: null, order: null, 
 
 function deps(over: Partial<SessionStartDeps> = {}) {
   const d = {
-    sessions: { start: vi.fn<SessionStartDeps['sessions']['start']>(async () => ({ ok: true, data: prepared() })) },
+    sessions: {
+      start: vi.fn<SessionStartDeps['sessions']['start']>(async (_owner, agent) => ({
+        ok: true,
+        data: prepared({ typedData: approveAgent(agent) }),
+      })),
+    },
     submit: vi.fn<SessionStartDeps['submit']>(async () => ({ ok: true, data: { actionKey: 'k', outcome: accepted, readBack: null } })),
     sign: vi.fn<SessionStartDeps['sign']>(async () => ({ status: 'signed', signature: '0xsig' })),
     connect: vi.fn<SessionStartDeps['connect']>(async () => ({ ok: true })),
     userId: 'user-1',
     owner: OWNER,
+    on: { venueId: 'hyperliquid-testnet', test: true },
     current: null as SessionView | null,
     held: null as HeldKey | null,
     hold: vi.fn<SessionStartDeps['hold']>(),
@@ -242,6 +251,22 @@ describe('starting a trading session', () => {
     const next = d.hold.mock.calls[0]![0]!;
     expect(next.address).not.toBe(AGENT);
     expect(d.sessions.start).toHaveBeenCalledWith(OWNER, next.address);
+  });
+
+  // Catches: a wallet that lets somebody else's key trade, or signs for real money, because our service's answer was signed as it came.
+  it.each([
+    ['another key', () => approveAgent(OWNER)],
+    ['the real-money network', (agent: string) => approveAgent(agent, { hyperliquidChain: 'Mainnet' })],
+    ['a permission under another name', (agent: string) => approveAgent(agent, { agentName: 'someone-else' })],
+    ['something that is no such permission', () => ({ domain: {}, types: {}, primaryType: 'Withdraw', message: {} })],
+  ])('signs and sends nothing when it is asked for %s', async (_, typedData) => {
+    const start = vi.fn<SessionStartDeps['sessions']['start']>(async (_owner, agent) => ({
+      ok: true,
+      data: prepared({ typedData: typedData(agent) }),
+    }));
+    const d = deps({ sessions: { start } });
+    expect(await startSession(d)).toMatchObject({ kind: 'refused', code: NOT_WHAT_WAS_ASKED });
+    expect([d.sign.mock.calls.length, d.submit.mock.calls.length]).toEqual([0, 0]);
   });
 
   it('a signed approval with a definite answer stands: nothing is signed or sent again', async () => {

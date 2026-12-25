@@ -96,6 +96,7 @@ describe('two tabs of one tester share the one session key', () => {
       connect: vi.fn<SessionStartDeps['connect']>(),
       userId: 'user-1',
       owner: OWNER,
+      on: { venueId: 'hyperliquid-testnet', test: true },
       current: { ...liveView(keyA.address), actionKey: SESSION },
       held: null as HeldKey | null,
       hold: vi.fn<SessionStartDeps['hold']>(),

@@ -1,8 +1,41 @@
 import { formatAmount, parseAmount } from '../../../../shared/money';
-import type { VenueMarket, VenuePriceBand } from '../../venue-api';
+import type { VenueCollateral, VenueMarket, VenuePosition, VenuePriceBand } from '../../venue-api';
 import { deskName } from '../../venue/desk-name';
 
 const ONE = parseAmount('1');
+
+export function percentOf(rate: string): string {
+  return formatAmount(parseAmount(rate) * 100n);
+}
+
+export function bpsToPercent(bps: string): string {
+  return formatAmount(parseAmount(bps) / 100n);
+}
+
+export function buyingPower(
+  taken: readonly VenueCollateral[],
+  freeOf: (asset: string) => string,
+): { known: true; value: string } | { known: false; asset: string } {
+  let total = 0n;
+  for (const c of taken) {
+    const free = parseAmount(freeOf(c.asset));
+    if (free === 0n) continue;
+    if (!c.haircut.known) return { known: false, asset: c.asset };
+    total += (free * (ONE - parseAmount(c.haircut.value))) / ONE;
+  }
+  return { known: true, value: formatAmount(total) };
+}
+
+export function roomLeft(market: VenueMarket): string | null {
+  const oi = market.openInterest?.known ? market.openInterest.value : null;
+  if (!oi || oi.capSize === null) return null;
+  const room = parseAmount(oi.capSize) - parseAmount(oi.size);
+  return formatAmount(room > 0n ? room : 0n);
+}
+
+export function marginAssetChoices(market: Pick<VenueMarket, 'quoteAsset' | 'marginBalance'>, held: readonly string[] | null): string[] {
+  return [...new Set([market.quoteAsset, ...(held ?? []).filter((asset) => asset !== market.marginBalance)])];
+}
 
 export function takenAssets(market: VenueMarket): string[] | null {
   return market.collateral?.known ? market.collateral.value.map((c) => c.asset) : null;
@@ -74,4 +107,59 @@ export function planSplitOrders(
     parts.push(formatAmount(partLots * lot));
   }
   return { splitable: true, parts, capLabel };
+}
+
+export interface ProjectedVenueTier {
+  current: number | null;
+  projected: number;
+  maxLeverageBps: number;
+  maintenanceRate: string;
+  confirmRequired: boolean;
+}
+
+export function projectedVenueTier(
+  market: Pick<VenueMarket, 'symbol' | 'marginTiers'>,
+  positions: readonly VenuePosition[] | null,
+  side: 'buy' | 'sell',
+  addSize: string,
+  price: string,
+  reduceOnly: boolean,
+): ProjectedVenueTier | 'unread' | null {
+  const tiers = market.marginTiers?.known ? market.marginTiers.value : null;
+  if (!tiers || tiers.length === 0) return null;
+  if (positions === null) return tiers.length > 1 && !reduceOnly ? 'unread' : null;
+  const tierIndex = (notional: bigint): number => {
+    let idx = 0;
+    for (let i = 0; i < tiers.length; i += 1) {
+      if (notional >= parseAmount(tiers[i]!.fromNotional)) idx = i;
+    }
+    return idx + 1;
+  };
+  const orderSide = side === 'buy' ? 'long' : 'short';
+  const held = positions.find((p) => p.symbol === market.symbol && parseAmount(p.size) > 0n);
+  const same = held && held.side === orderSide ? held : null;
+  const current = same ? tierIndex((parseAmount(same.size) * parseAmount(same.entryPrice) + ONE - 1n) / ONE) : null;
+  const add = parseAmount(addSize);
+  const against = held && !same ? parseAmount(held.size) : 0n;
+  const opens = same ? parseAmount(same.size) + add : add > against ? add - against : 0n;
+  if (reduceOnly || opens === 0n) {
+    const t = tiers[(current ?? 1) - 1]!;
+    return {
+      current,
+      projected: current ?? 1,
+      maxLeverageBps: t.maxLeverageBps,
+      maintenanceRate: t.maintenanceRate,
+      confirmRequired: false,
+    };
+  }
+  const notional = (opens * parseAmount(price) + ONE - 1n) / ONE;
+  const projected = tierIndex(notional);
+  const t = tiers[projected - 1]!;
+  return {
+    current,
+    projected,
+    maxLeverageBps: t.maxLeverageBps,
+    maintenanceRate: t.maintenanceRate,
+    confirmRequired: projected > (current ?? 1),
+  };
 }

@@ -68,7 +68,15 @@ export function finishSecurity(original: SecurityRecord): boolean {
     current.records.filter((row) => row.requestId !== original.requestId),
   );
 }
-
+export function finishSignOut(original: SecurityRecord): boolean {
+  const current = readSecurity(original.owner);
+  const found = current.records.find((row) => row.requestId === original.requestId);
+  if (current.failed || original.kind !== 'logout' || !found || !sameRecord(found, original)) return false;
+  return writeRecords(
+    original.owner,
+    current.records.filter((row) => row.kind !== 'logout'),
+  );
+}
 export function prepareSecurity(original: SecurityRecord): boolean {
   const current = readSecurity(original.owner);
   const found = current.records.find((row) => row.requestId === original.requestId);

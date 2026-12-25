@@ -1,15 +1,20 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { createApiClient, type ApiClient } from '../../shared/api';
+import { approveAgent, approveFee, endAgent } from '../../features/trade/venue/approvals.testkit';
 import { createAccess } from './access';
 
 const OWNER = '0x00000000000000000000000000000000000000aa';
+const BUILDER = '0x00000000000000000000000000000000000000bb';
+const OTHER = '0x00000000000000000000000000000000000000cc';
 
 /** An exchange that answers everything at once, except what the test holds back: whether this tab may trade. */
 function stand(
   stops: Record<string, unknown> | Promise<never> = {},
   elsewhere: readonly unknown[] = [],
   kept: { mode: string } = { mode: 'standard' },
+  /** With a fee to agree to. What stands in it is what our service gives the wallet to sign instead of what was asked for. */
+  wrong?: { start?: unknown; end?: unknown; fee?: unknown },
 ) {
   const asked: string[] = [];
   const ended: unknown[] = [];
@@ -19,7 +24,15 @@ function stand(
   const said = (path: string, body: unknown): unknown => {
     asked.push(path);
     if (path === '/venue/status')
-      return { enabled: true, available: true, chainId: 1, tradesSignedBy: 'session_key', venue: { id: 'TEST' }, builder: null };
+      return {
+        enabled: true,
+        available: true,
+        chainId: 1,
+        tradesSignedBy: 'session_key',
+        venue: { id: 'TEST' },
+        test: true,
+        builder: wrong ? { address: BUILDER, feeBps: '0.5' } : null,
+      };
     if (path === '/venue/session')
       return new Promise((go) => {
         const answer = (allowed: boolean) => {
@@ -33,17 +46,17 @@ function stand(
         JSON.stringify(body)
           .match(/0x[0-9a-f]{40}/gi)
           ?.find((one) => one !== OWNER) ?? '';
-      const typedData = { domain: {}, types: {}, primaryType: 'Agent', message: {} };
+      const typedData = wrong?.start ?? approveAgent(agent);
       const signer = { role: 'owner', address: OWNER };
       const prepared = { venueId: 'TEST', signer, nonce: '1', venueClientOrderId: null, typedData, digest: `0x${'1'.repeat(64)}` };
       return { actionKey: 'k1', reused: false, signed: false, lastOutcome: null, sessionId: 's1', prepared };
     }
     if (path === '/venue/account-mode') return { value: { mode: kept.mode }, asOf: '' };
     if (path === '/venue/prepare') {
-      const { intent } = body as { intent: { kind: string; mode: string; changeKey: string } };
+      const { intent, actionKey } = body as { intent: { kind: string; mode: string; changeKey: string }; actionKey?: string };
       changes.push(intent);
       return {
-        actionKey: intent.changeKey,
+        actionKey: intent.changeKey ?? actionKey,
         reused: false,
         signed: false,
         lastOutcome: null,
@@ -52,7 +65,11 @@ function stand(
           signer: { role: 'owner', address: OWNER },
           nonce: '2',
           venueClientOrderId: null,
-          typedData: { domain: {}, types: {}, primaryType: 'UserSetAbstraction', message: {} },
+          typedData:
+            intent.kind === 'approve_builder_fee'
+              ? (wrong?.fee ?? approveFee(BUILDER, '0.005%'))
+              : { domain: {}, types: {}, primaryType: 'UserSetAbstraction', message: {} },
+          digest: `0x${'2'.repeat(64)}`,
         },
       };
     }
@@ -62,7 +79,11 @@ function stand(
     }
     if (path === '/venue/session/end') {
       ended.push(body);
-      return null;
+      if (!wrong) return null;
+      const signer = { role: 'owner', address: OWNER };
+      const typedData = wrong.end ?? endAgent();
+      const prepared = { venueId: 'TEST', signer, nonce: '3', venueClientOrderId: null, typedData, digest: `0x${'3'.repeat(64)}` };
+      return { actionKey: 'end', reused: false, signed: false, lastOutcome: null, prepared };
     }
     return stops instanceof Promise ? stops : { approved: true, ...stops };
   };
@@ -125,6 +146,47 @@ describe('a permission that was just given', () => {
     expect(missing()).toEqual([]);
     await Promise.all([access.look(), answerNext(3, false)]);
     expect(missing()).toEqual(['trading']);
+  });
+});
+
+// Catches: a wallet that signs whatever our service hands it, so that a wrong answer lets somebody else trade or takes a higher fee.
+describe('what the wallet is asked to allow', () => {
+  const open = async (wrong: Parameters<typeof stand>[3], allowed: boolean) => {
+    const one = stand({}, [], undefined, wrong);
+    const look = one.access.look();
+    await vi.waitFor(() => expect(one.waiting).toHaveLength(1));
+    one.waiting[0]!.answer(allowed);
+    await look;
+    one.asked.length = 0;
+    return one;
+  };
+  const nothingSent = ({ sign, asked }: ReturnType<typeof stand>) => {
+    expect(sign).not.toHaveBeenCalled();
+    expect(asked.filter((path) => path.includes('submit'))).toEqual([]);
+  };
+
+  it.each([
+    ['trading, for another key', { start: approveAgent(OTHER) }, 'trading'],
+    ['our fee, for somebody else', { fee: approveFee(OTHER, '0.005%') }, 'fee'],
+    ['our fee, higher than it says', { fee: approveFee(BUILDER, '0.05%') }, 'fee'],
+  ] as const)('is never signed when it is something else: %s', async (_, wrong, what) => {
+    const one = await open(wrong, false);
+    expect(await one.access.allow(what)).toMatchObject({ refused: 'next.not_what_was_asked' });
+    nothingSent(one);
+  });
+
+  it('is never signed when taking trading back would allow another key', async () => {
+    const one = await open({ end: approveAgent(OTHER) }, true);
+    expect(await one.access.end('trading')).toMatchObject({ refused: 'next.not_what_was_asked' });
+    nothingSent(one);
+  });
+
+  it('is signed when it is what was asked for: our fee, and taking trading back', async () => {
+    const { access, sign } = await open({}, true);
+    void access.allow('fee');
+    await vi.waitFor(() => expect(sign).toHaveBeenCalledTimes(1));
+    void access.end('trading');
+    await vi.waitFor(() => expect(sign).toHaveBeenCalledTimes(2));
   });
 });
 

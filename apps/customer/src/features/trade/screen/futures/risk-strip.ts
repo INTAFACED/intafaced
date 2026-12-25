@@ -1,7 +1,7 @@
 import { div, mul } from '@intafaced/money-math';
-import { add, compare, dec, SCALE, str, sub, ZERO, type Scaled } from '../../../../data/decimal';
+import { add, compare, dec, SCALE, str, sub, times, ZERO, type Scaled } from '../../../../data/decimal';
 import type { VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
-import { guardsNow, stopWorth, type StopWorth } from './exit-figures';
+import { closableSize, guardsNow, stopWorth, type StopWorth } from './exit-figures';
 
 /** What a typed risk comes to in money, or why it has no amount. */
 export type Risked =
@@ -46,6 +46,12 @@ function closes(order: VenueOrder, p: VenuePosition): boolean {
 
 const isStop = (o: VenueOrder) => /stop/.test(o.trigger?.role ?? o.type);
 const isTarget = (o: VenueOrder) => /take_profit|target/.test(o.trigger?.role ?? o.type);
+
+function resultAt(p: VenuePosition, price: Scaled): Scaled {
+  const move = sub(price, num(p.entryPrice));
+  const made = times(move, num(p.size));
+  return p.side === 'long' ? made : -made;
+}
 
 export interface Slice {
   readonly size: string;
@@ -267,6 +273,45 @@ export function sizeFromRisk(input: {
       minLoss: str(mul(minSize, perUnit, 'ceil')),
     };
   return { ok: true, size: str(size), lossAtStop: str(mul(size, perUnit, 'ceil')) };
+}
+
+export interface PositionLine {
+  readonly kind: 'entry' | 'stop' | 'target' | 'liquidation';
+  readonly price: string;
+  readonly result: string | null;
+  readonly order?: VenueOrder;
+}
+
+export function positionLines(position: VenuePosition | undefined, orders: readonly VenueOrder[]): PositionLine[] {
+  if (!position) return [];
+  const lines: PositionLine[] = [{ kind: 'entry', price: position.entryPrice, result: position.unrealisedPnl }];
+  const mine = orders.filter((o) => closes(o, position));
+  const stopOrder = mine.find(isStop);
+  const targetOrder = mine.find(isTarget);
+  const stop = stopOrder?.trigger;
+  const target = targetOrder?.trigger;
+  const closing = (o: VenueOrder, price: string) => {
+    const size = closableSize(o, position);
+    return size === null ? null : str(resultAt({ ...position, size }, num(price)));
+  };
+  if (stop) lines.push({ kind: 'stop', price: stop.price, result: closing(stopOrder!, stop.price), order: stopOrder });
+  if (target) lines.push({ kind: 'target', price: target.price, result: closing(targetOrder!, target.price), order: targetOrder });
+  if (position.liquidationPrice.known) lines.push({ kind: 'liquidation', price: position.liquidationPrice.value, result: null });
+  return lines;
+}
+
+export interface RestingLine {
+  readonly price: string;
+  readonly side: 'buy' | 'sell';
+  readonly size: string;
+}
+
+const RESTING = new Set(['open', 'partially_filled']);
+
+export function restingLines(symbol: string, orders: readonly VenueOrder[]): RestingLine[] {
+  return orders
+    .filter((o) => o.symbol === symbol && !o.trigger && RESTING.has(o.status) && num(o.remaining) > 0n)
+    .map((o) => ({ price: o.price, side: o.side, size: o.remaining }));
 }
 
 export function lossInCents(lossAtStop: string, risk: string): string {

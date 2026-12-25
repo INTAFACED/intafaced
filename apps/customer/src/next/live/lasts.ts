@@ -27,11 +27,6 @@ const AGAIN_MS = 60_000;
 const FAILED_MS = 10_000;
 /** After this the prices are others, and an old answer is no answer. */
 const OLD_MS = 180_000;
-/**
- * A review is asked once for this line, so it opens this much later at most while the count is under way. The count begins while the order is typed, so
- * it is nearly always there; terms that everybody waits for never stand still for a line that is only nice to have.
- */
-const HELD_MS = 300;
 
 /** The exchange writes an exit on a whole position with size 0. */
 function sized({ positions, openOrders, ...rest }: Counted): Counted {
@@ -56,8 +51,9 @@ export function createLasts({ venue, account, preview, setting, front }: LastsDe
   let going: { readonly key: string; readonly stop: AbortController; readonly done: Promise<void> } | null = null;
   let settling: { readonly key: string; readonly timer: ReturnType<typeof setTimeout> } | null = null;
 
-  const opens = (draft: Draft): draft is Extract<Draft, { do: 'open' | 'flip' }> => draft.do === 'open' || draft.do === 'flip';
-  const keyOf = (draft: Draft, now: Counted) => `${accountKey(now.owner, now)}${JSON.stringify(draft)}`;
+  const opens = (draft: Draft): draft is Extract<Draft, { do: 'open' | 'flip' }> =>
+    (draft.do === 'open' && !draft.closesOnly) || draft.do === 'flip';
+  const keyOf = (order: OrderAsked, now: Counted) => `${accountKey(now.owner, now)}|${JSON.stringify(order)}`;
   /** Null: it isn't an order that can go, or its size isn't known. */
   function askedBy(draft: Draft, now: Counted): OrderAsked | null {
     if (!opens(draft)) return null;
@@ -87,11 +83,11 @@ export function createLasts({ venue, account, preview, setting, front }: LastsDe
     const read = account();
     if (!read || !opens(draft)) return nothing;
     const now = sized(read);
-    const key = keyOf(draft, now);
-    if (going?.key === key) return going.done;
-    if (kept?.key === key && kept.lasts && Date.now() - kept.at < AGAIN_MS) return nothing;
     const order = askedBy(draft, now);
     if (!order) return nothing;
+    const key = keyOf(order, now);
+    if (going?.key === key) return going.done;
+    if (kept?.key === key && kept.lasts && Date.now() - kept.at < AGAIN_MS) return nothing;
     going?.stop.abort();
     const stop = new AbortController();
     const answer = inTime(stop.signal, (signal) => readLasts(venue(), now.owner, now, now.crossAvailable, order, signal));
@@ -124,7 +120,10 @@ export function createLasts({ venue, account, preview, setting, front }: LastsDe
     const read = account();
     if (!read || !opens(draft)) return;
     readAhead(read, draft.market);
-    const key = keyOf(draft, sized(read));
+    const now = sized(read);
+    const order = askedBy(draft, now);
+    if (!order) return;
+    const key = keyOf(order, now);
     const wait = kept?.key === key && Date.now() - kept.at < (kept.lasts ? AGAIN_MS : FAILED_MS);
     if (wait || going?.key === key || settling?.key === key) return;
     if (settling) clearTimeout(settling.timer);
@@ -145,21 +144,18 @@ export function createLasts({ venue, account, preview, setting, front }: LastsDe
     shown(draft: Draft): void {
       if ('market' in draft && draft.market === front()) soon(draft);
     },
-    /** A review with the count beside it. The count never decides whether a review opens, and holds it up for a moment at most. */
+    /** A review with the count started beside it. The count never decides whether a review opens and never delays it once ready. */
     async beside<T extends object>(draft: Draft, review: Promise<T>): Promise<T> {
-      const counted = count(draft).catch(() => undefined);
-      const answer = await review;
-      if ('refused' in answer) return answer;
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      await Promise.race([counted, new Promise((go) => (timer = setTimeout(go, HELD_MS)))]);
-      clearTimeout(timer);
-      return answer;
+      void count(draft).catch(() => undefined);
+      return review;
     },
     /** What is there already. */
     lasts(draft: Draft): Lasts | null {
       const read = account();
-      const mine = read && opens(draft) && kept?.key === keyOf(draft, sized(read)) && Date.now() - kept.at < OLD_MS;
-      return mine ? kept!.lasts : null;
+      if (!read || !opens(draft) || !kept || Date.now() - kept.at >= OLD_MS) return null;
+      const now = sized(read);
+      const order = askedBy(draft, now);
+      return order && kept.key === keyOf(order, now) ? kept.lasts : null;
     },
   };
 }

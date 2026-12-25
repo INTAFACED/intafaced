@@ -308,6 +308,13 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     return low ? (box.current?.querySelector<HTMLElement>(`.sh[data-id="${low.id}"]`) ?? null) : scene.current;
   };
 
+  // Mount rooms on first visit and keep visited ones alive in hidden <Activity>, avoiding 3 unused rooms + coin icon storms on cold boot.
+  const [visited, setVisited] = useState<readonly Room[]>(() => [room]);
+  useEffect(() => {
+    setVisited((prev) => (prev.includes(room) ? prev : [...prev, room]));
+  }, [room]);
+  const mounted = visited.includes(room) ? visited : [...visited, room];
+
   return (
     <HouseIs.Provider value={house}>
       <Opens.Provider value={open}>
@@ -315,7 +322,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
           <div className={`ph${asks ? ' asks' : ''}`} ref={box} inert={under}>
             <div className={`scene${live.length || under ? ' back' : ''}`} ref={scene} inert={live.length > 0}>
               <Pool held={live.length > 0} name={room} over={over}>
-                {[room, ...ALL.filter((r) => r !== room)].map((r) => (
+                {[room, ...mounted.filter((r) => r !== room)].map((r) => (
                   <Activity key={r} mode={r === room ? 'visible' : 'hidden'}>
                     <Guard>
                       {r === 'home' ? (
@@ -367,7 +374,6 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     </HouseIs.Provider>
   );
 }
-const ALL: readonly Room[] = ['home', 'markets', 'money', 'activity'];
 /** Back to the first line: a long way is mostly jumped over, so that it never takes longer than a short one. */
 const toTop = (): void => {
   const el = document.querySelector('.ph .room');

@@ -224,13 +224,16 @@ export const holdings: Live<readonly Holding[]> = live(account.whose, (get) => {
 export const places: Live<readonly Place[]> = part((now) => now.places);
 export const gaps: Live<readonly Gap[]> = part((now) => now.gaps);
 
+const UNSAID = 'What may leave can’t be read right now.';
 /** All that may leave now. Where one place didn't say, nobody knows the sum. */
 export const mayLeave: Live<Dec> = live(account.whose, (get) => {
   const now = asAnswer(get(have));
   if (!has(now)) return now;
   const unsaid = now.value.gaps.some((one) => one.id.startsWith('leaves-') || one.id === 'trading' || one.id === 'spending');
-  if (unsaid) return { missing: 'unread', why: 'What may leave can’t be read right now.' };
-  return { ...now, value: str(sumOf(now.value.places.map((one) => dec(one.mayLeave) ?? ZERO))) };
+  if (unsaid) return { missing: 'unread', why: UNSAID };
+  const sum = sumOf(now.value.places.map((one) => dec(one.mayLeave) ?? ZERO));
+  if (sum === ZERO && now.value.places.some((one) => one.read === 'unknown')) return { missing: 'unread', why: UNSAID };
+  return { ...now, value: str(sum) };
 });
 
 /** From outside and not here yet, or gone to somebody else and not there yet. What goes between the person's own places is in `everything`. */
