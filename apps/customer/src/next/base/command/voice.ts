@@ -12,7 +12,15 @@ import type { Market } from '../../plug.ts';
 
 export type VoiceLang = 'en-US' | 'de-DE';
 
-export type VoiceStatus = 'checking' | 'ready' | 'downloadable' | 'confirm-download' | 'downloading' | 'listening' | 'unavailable';
+export type VoiceStatus =
+  | 'idle'
+  | 'checking'
+  | 'ready'
+  | 'downloadable'
+  | 'confirm-download'
+  | 'downloading'
+  | 'listening'
+  | 'unavailable';
 
 export interface VoiceDownloadPrompt {
   readonly text: string;
@@ -86,10 +94,19 @@ export interface SpeechPhraseCtor {
   new (phrase: string, boost?: number): unknown;
 }
 
+export interface VoiceStorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
 export interface VoiceEnv {
   readonly Recognition?: SpeechRecognitionCtor | null;
   readonly Phrase?: SpeechPhraseCtor | null;
+  readonly storage?: VoiceStorageLike | null;
 }
+
+export const PROBE_CRASH_KEY = 'intafaced.voice.probe_crashed';
 
 export const UNAVAILABLE_NOTICE = 'On-device voice isn’t available in this browser. Use keyboard dictation or type here.';
 
@@ -121,12 +138,21 @@ function readGlobalCtor<T>(name: string): T | null {
   return typeof v === 'function' ? (v as T) : null;
 }
 
+function readSessionStorage(): VoiceStorageLike | null {
+  try {
+    return typeof sessionStorage !== 'undefined' ? sessionStorage : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Resolve Web Speech API constructors from the current window/global environment. */
 export function browserVoiceEnv(): VoiceEnv {
   return {
     Recognition:
       readGlobalCtor<SpeechRecognitionCtor>('SpeechRecognition') ?? readGlobalCtor<SpeechRecognitionCtor>('webkitSpeechRecognition'),
     Phrase: readGlobalCtor<SpeechPhraseCtor>('SpeechRecognitionPhrase'),
+    storage: readSessionStorage(),
   };
 }
 
@@ -239,6 +265,9 @@ export class LocalVoice {
   private state: VoiceState;
   private rec: SpeechRecognitionInstance | null = null;
   private gen = 0;
+  private probed = false;
+  private inFlightProbes = 0;
+  private detachPageHide: (() => void) | null = null;
   private phrasesUnsupported = false;
   private readyLangs = new Set<VoiceLang>();
 
@@ -246,12 +275,60 @@ export class LocalVoice {
     this.cb = cb;
     this.env = opts.env ?? browserVoiceEnv();
     this.state = {
-      status: this.hasLocalApi() ? 'checking' : 'unavailable',
+      status: this.hasLocalApi() ? 'idle' : 'unavailable',
       lang: opts.lang ?? defaultVoiceLang(),
       langs: [],
       notice: null,
       downloadPrompt: null,
     };
+  }
+
+  private probePreviouslyCrashed(): boolean {
+    const store = this.env.storage;
+    if (!store) return false;
+    try {
+      return store.getItem(PROBE_CRASH_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  private clearCrashSentinel(): void {
+    const store = this.env.storage;
+    if (!store) return;
+    try {
+      store.removeItem(PROBE_CRASH_KEY);
+    } catch {
+      // Ignore storage errors (private browsing or restricted storage).
+    }
+  }
+
+  private async callAvailable(Ctor: SpeechRecognitionCtor, lang: VoiceLang): Promise<LocalAvailability> {
+    if (typeof Ctor.available !== 'function') return 'unavailable';
+    const store = this.env.storage;
+    if (this.inFlightProbes === 0 && store) {
+      try {
+        store.setItem(PROBE_CRASH_KEY, '1');
+      } catch {
+        // Ignore storage errors.
+      }
+      if (typeof globalThis.addEventListener === 'function') {
+        const onPageHide = (): void => this.clearCrashSentinel();
+        globalThis.addEventListener('pagehide', onPageHide, { once: true });
+        this.detachPageHide = () => globalThis.removeEventListener('pagehide', onPageHide);
+      }
+    }
+    this.inFlightProbes += 1;
+    try {
+      return await Ctor.available({ langs: [lang], processLocally: true });
+    } finally {
+      this.inFlightProbes = Math.max(0, this.inFlightProbes - 1);
+      if (this.inFlightProbes === 0) {
+        this.detachPageHide?.();
+        this.detachPageHide = null;
+        this.clearCrashSentinel();
+      }
+    }
   }
 
   private promptText(lang: VoiceLang): string {
@@ -271,6 +348,7 @@ export class LocalVoice {
   }
 
   private hasLocalApi(): boolean {
+    if (this.probePreviouslyCrashed()) return false;
     const Ctor = this.env.Recognition;
     if (!Ctor || typeof Ctor.available !== 'function') return false;
     // Real Web Speech on-device engines define `processLocally` on the recognizer prototype.
@@ -281,10 +359,14 @@ export class LocalVoice {
 
   /** Probe on-device model availability for EN and DE independently. Never contacts a speech server. */
   async probe(): Promise<VoiceStatus> {
-    const token = ++this.gen;
+    return this.probeWithToken(++this.gen);
+  }
+
+  private async probeWithToken(token: number): Promise<VoiceStatus> {
     const Ctor = this.env.Recognition;
     if (!this.hasLocalApi() || !Ctor || typeof Ctor.available !== 'function') {
-      this.set({ status: 'unavailable', langs: [] });
+      this.probed = true;
+      this.set({ status: 'unavailable', langs: [], downloadPrompt: null });
       return 'unavailable';
     }
     const statusOf = (avail: LocalAvailability): VoiceStatus =>
@@ -297,7 +379,7 @@ export class LocalVoice {
             : 'unavailable';
     const checkOne = async (lang: VoiceLang): Promise<VoiceStatus> => {
       try {
-        return statusOf(await Ctor.available!({ langs: [lang], processLocally: true }));
+        return statusOf(await this.callAvailable(Ctor, lang));
       } catch {
         return 'unavailable';
       }
@@ -305,6 +387,7 @@ export class LocalVoice {
     const all: readonly VoiceLang[] = ['en-US', 'de-DE'];
     const results = await Promise.all(all.map(async (l) => [l, await checkOne(l)] as const));
     if (token !== this.gen) return this.state.status;
+    this.probed = true;
     const byLang = new Map<VoiceLang, VoiceStatus>(results);
     for (const l of all) {
       if (byLang.get(l) === 'ready') this.readyLangs.add(l);
@@ -334,6 +417,10 @@ export class LocalVoice {
     this.abort();
     if (!this.hasLocalApi()) {
       this.set({ lang, notice: null, downloadPrompt: null, status: 'unavailable' });
+      return;
+    }
+    if (!this.probed) {
+      this.set({ lang, notice: null, downloadPrompt: null });
       return;
     }
     this.set({ lang, notice: null, downloadPrompt: null, status: 'checking' });
@@ -385,7 +472,7 @@ export class LocalVoice {
         });
         return false;
       }
-      const avail = await Ctor.available({ langs: [lang], processLocally: true });
+      const avail = await this.callAvailable(Ctor, lang);
       if (token !== this.gen) return false;
       if (avail !== 'available') {
         this.set({
@@ -421,13 +508,26 @@ export class LocalVoice {
     }
 
     let avail: LocalAvailability;
-    try {
-      avail = await Ctor.available({ langs: [this.state.lang], processLocally: true });
-    } catch {
-      if (token === this.gen) this.set({ status: 'unavailable', notice: UNAVAILABLE_NOTICE, downloadPrompt: null });
-      return false;
+    if (!this.probed) {
+      this.set({ status: 'checking', notice: null, downloadPrompt: null });
+      const st = await this.probeWithToken(token);
+      if (token !== this.gen) return false;
+      if (st === 'ready') avail = 'available';
+      else if (st === 'downloadable') avail = 'downloadable';
+      else if (st === 'downloading') avail = 'downloading';
+      else {
+        this.set({ status: 'unavailable', langs: [], notice: UNAVAILABLE_NOTICE, downloadPrompt: null });
+        return false;
+      }
+    } else {
+      try {
+        avail = await this.callAvailable(Ctor, this.state.lang);
+      } catch {
+        if (token === this.gen) this.set({ status: 'unavailable', notice: UNAVAILABLE_NOTICE, downloadPrompt: null });
+        return false;
+      }
+      if (token !== this.gen) return false;
     }
-    if (token !== this.gen) return false;
 
     if (avail === 'downloadable') {
       if (typeof Ctor.install !== 'function') {
@@ -555,8 +655,19 @@ export class LocalVoice {
         // Ignore already-stopped recognizer errors.
       }
     }
-    if (this.state.status === 'listening' || this.state.status === 'downloading' || this.state.status === 'confirm-download') {
-      const nextStatus: VoiceStatus = this.readyLangs.has(this.state.lang) ? 'ready' : this.hasLocalApi() ? 'downloadable' : 'unavailable';
+    if (
+      this.state.status === 'listening' ||
+      this.state.status === 'downloading' ||
+      this.state.status === 'confirm-download' ||
+      this.state.status === 'checking'
+    ) {
+      const nextStatus: VoiceStatus = !this.hasLocalApi()
+        ? 'unavailable'
+        : !this.probed
+          ? 'idle'
+          : this.readyLangs.has(this.state.lang)
+            ? 'ready'
+            : 'downloadable';
       this.set({ status: nextStatus, downloadPrompt: null });
     }
   }

@@ -3,7 +3,8 @@
  * React-level regression tests for on-device voice + command box interaction:
  * - Desk keydown (`Enter` / `Shift` / `ArrowDown`) never drops competing ASR alternatives ("$50 or $15?").
  * - Enter/Space on a focused button inside the command dialog activates the button instead of opening Review.
- * - `useVoice` completes its initial availability probe while closed (`open: false`), and aborts on close (`true -> false`).
+ * - `useVoice` NEVER calls `SpeechRecognition.available()`, `install()`, or `new SpeechRecognition()` on load/open/close;
+ *   it asks the browser only on the first explicit microphone press, and aborts cleanly on close (`true -> false`).
  * - Glass `asked()` never hijacks spoken trade sentences containing "if it drops 3%".
  */
 import { act, type JSX } from 'react';
@@ -15,7 +16,7 @@ import { createSay } from '../../live/say/index.ts';
 import { asked } from '../../ui/glass/asked.tsx';
 import { useCommand } from './use-command.ts';
 import { useVoice, type VoiceHook } from './use-voice.ts';
-import type { LocalAvailability } from './voice.ts';
+import { UNAVAILABLE_NOTICE, type LocalAvailability } from './voice.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -70,7 +71,10 @@ afterEach(async () => {
   await act(async () => root.unmount());
   hostEl.remove();
   Reflect.deleteProperty(globalThis, 'SpeechRecognition');
+  sessionStorage.clear();
 });
+
+const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
 describe('Voice & Command React wiring', () => {
   it('keeps competing "$50 or $15?" alternatives on Enter/Shift and lets a focused mic button handle Enter natively', async () => {
@@ -151,10 +155,13 @@ describe('Voice & Command React wiring', () => {
     expect(review).not.toHaveBeenCalled();
   });
 
-  it('completes the initial availability probe while closed and aborts recognition when closing (true -> false)', async () => {
+  it('never calls SpeechRecognition.available(), install(), or constructor on load/open/close — only on first mic press', async () => {
     const instances: { aborted: number; started: number }[] = [];
+    const availableSpy = vi.fn(async (): Promise<LocalAvailability> => 'available');
+    const installSpy = vi.fn(async (): Promise<boolean> => true);
     class FakeSpeechRecognition {
-      static available = async (): Promise<LocalAvailability> => 'available';
+      static available = availableSpy;
+      static install = installSpy;
       lang = 'en-US';
       continuous = false;
       interimResults = true;
@@ -194,27 +201,80 @@ describe('Voice & Command React wiring', () => {
       return <span data-status={hook.state.status} />;
     }
 
-    // Mounting closed (like Glass Home) must still complete the initial availability probe so EN/DE appears immediately.
+    // Mounting closed (like Glass Home), opening ⌘K, and closing it again must NEVER ask the browser about speech.
     await act(async () => root.render(<Probe open={false} />));
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await act(flush);
+    expect(availableSpy).not.toHaveBeenCalled();
+    expect(installSpy).not.toHaveBeenCalled();
+    expect(instances).toHaveLength(0);
     expect(hook.supported).toBe(true);
-    expect(hook.state.status).toBe('ready');
+    expect(hook.multiLang).toBe(false);
+    expect(hook.state.status).toBe('idle');
 
-    // Opening, starting capture, then closing must immediately abort the recognizer.
+    await act(async () => root.render(<Probe open={true} />));
+    await act(flush);
+    expect(availableSpy).not.toHaveBeenCalled();
+    expect(installSpy).not.toHaveBeenCalled();
+    expect(instances).toHaveLength(0);
+
+    await act(async () => root.render(<Probe open={false} />));
+    await act(flush);
+    expect(availableSpy).not.toHaveBeenCalled();
+
+    // Only the first explicit press of the microphone asks the browser and starts local capture.
     await act(async () => root.render(<Probe open={true} />));
     await act(async () => {
       hook.toggle();
-      await Promise.resolve();
+      await flush();
     });
+    expect(availableSpy).toHaveBeenCalled();
     expect(hook.state.status).toBe('listening');
+    expect(hook.multiLang).toBe(true);
     expect(instances).toHaveLength(1);
     expect(instances[0]!.started).toBe(1);
 
+    // Closing must immediately abort the recognizer.
     await act(async () => root.render(<Probe open={false} />));
     expect(instances[0]!.aborted).toBe(1);
     expect(hook.state.status).toBe('ready');
+  });
+
+  it('hides the mic and shows a plain notice on first press when the browser answers unavailable, without asking on load', async () => {
+    const availableSpy = vi.fn(async (): Promise<LocalAvailability> => 'unavailable');
+    class UnavailableSpeechRecognition {
+      static available = availableSpy;
+      private _local = false;
+      get processLocally(): boolean {
+        return this._local;
+      }
+      set processLocally(v: boolean) {
+        this._local = v;
+      }
+      start() {}
+      stop() {}
+      abort() {}
+    }
+    Reflect.set(globalThis, 'SpeechRecognition', UnavailableSpeechRecognition);
+
+    let hook!: VoiceHook;
+    function Probe(): JSX.Element {
+      hook = useVoice({ open: false, markets: MARKETS, onHear: () => undefined });
+      return <span data-status={hook.state.status} />;
+    }
+
+    await act(async () => root.render(<Probe />));
+    await act(flush);
+    expect(availableSpy).not.toHaveBeenCalled();
+    expect(hook.supported).toBe(true);
+
+    await act(async () => {
+      hook.toggle();
+      await flush();
+    });
+    expect(availableSpy).toHaveBeenCalled();
+    expect(hook.supported).toBe(false);
+    expect(hook.state.status).toBe('unavailable');
+    expect(hook.state.notice).toBe(UNAVAILABLE_NOTICE);
   });
 
   it('does not let Glass asked() hijack a spoken trade with an "if it drops 3%" stop clause or two coins', () => {
@@ -273,8 +333,9 @@ describe('Voice & Command React wiring', () => {
     let installed = false;
     let failFirst = true;
     const installCalls: unknown[] = [];
+    const availableSpy = vi.fn(async (): Promise<LocalAvailability> => (installed ? 'available' : 'downloadable'));
     class FakeDownloadRec {
-      static available = async (): Promise<LocalAvailability> => (installed ? 'available' : 'downloadable');
+      static available = availableSpy;
       static install = async (opts: unknown): Promise<boolean> => {
         installCalls.push(opts);
         if (failFirst) {
@@ -333,17 +394,17 @@ describe('Voice & Command React wiring', () => {
     }
 
     await act(async () => root.render(<DownloadHarness />));
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await act(flush);
+    expect(availableSpy).not.toHaveBeenCalled();
     expect(hook.supported).toBe(true);
-    expect(hook.state.status).toBe('downloadable');
+    expect(hook.state.status).toBe('idle');
 
-    // First click asks — zero bytes downloaded yet.
+    // First click probes and asks — zero bytes downloaded yet.
     await act(async () => {
       hostEl.querySelector<HTMLButtonElement>('.mic')!.click();
-      await Promise.resolve();
+      await flush();
     });
+    expect(availableSpy).toHaveBeenCalled();
     expect(installCalls).toHaveLength(0);
     expect(hostEl.querySelector('.ask')?.textContent).toContain('about 230 MB');
     expect(hostEl.querySelector('.go')?.textContent).toBe('Download');
@@ -352,8 +413,7 @@ describe('Voice & Command React wiring', () => {
     // First download fails -> shows "Try again" and can retry cleanly.
     await act(async () => {
       hostEl.querySelector<HTMLButtonElement>('.go')!.click();
-      await Promise.resolve();
-      await Promise.resolve();
+      await flush();
     });
     expect(installCalls).toHaveLength(1);
     expect(hostEl.querySelector('.go')?.textContent).toBe('Try again');
@@ -361,9 +421,7 @@ describe('Voice & Command React wiring', () => {
     // Second attempt succeeds -> listening.
     await act(async () => {
       hostEl.querySelector<HTMLButtonElement>('.go')!.click();
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
+      await flush();
     });
     expect(installCalls).toHaveLength(2);
     expect(hook.state.status).toBe('listening');
