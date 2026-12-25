@@ -56,6 +56,8 @@ export interface Ask {
   readonly also?: 'authenticator' | 'recovery code';
   /** Why it is asked once more: the code after it didn't fit, and that used the first proof up; or the new password wasn't good enough. Say it with the ask. */
   readonly because?: string;
+  /** The first proof was right and another is still missing. Say it with the ask: without a word, the same empty field looks like a code that failed. */
+  readonly next?: string;
   /** Practice only: what to type here. The live engine never fills it. */
   readonly tip?: string;
 }
@@ -210,7 +212,10 @@ export interface Wallets {
     /** What opens it, also on a device that never had it. */ opens: 'passkey' | 'sign-in';
     /** A second way back to it that can be had now. */ backup: readonly ('key' | 'second passkey')[];
     backedUp: Time | null;
+    /** When it was made. */ since: Time;
   } | null;
+  /** Theirs opens only with its passkey, and one that opens with their sign-in can be made beside it. */
+  second?: true;
   /** What will open one that is made now; `no`: why none can be. */
   make: { opens: 'passkey' | 'sign-in' } | { no: string };
   /** What this browser can sign with. `ours`: the one we made; no other wallet can call itself that. */
@@ -433,7 +438,8 @@ export interface Settings {
 
 export type PersonOrder =
   // the first minutes
-  | { do: 'make a wallet' }
+  /** `second`: beside the one they have, which stays as it is. Only while `wallets` offers it. */
+  | { do: 'make a wallet'; second?: true }
   /** From now on they trade from this one of `wallets.here`. It asks for a yes in that wallet; without one, the wallet before it stays. */
   | { do: 'connect a wallet'; id: string }
   /** `key` comes back once, as a `Secret`. */

@@ -1,12 +1,11 @@
 /** The lists: what happened, what comes next, and one order. */
-import { isZero, toPixel } from '../../base/dec.ts';
+import { Rest } from './rest.tsx';
+import { isZero, mul, toStep } from '../../base/dec.ts';
 import { Why, Did } from './state.tsx';
 import { useState, type JSX } from 'react';
-import { isOld } from '../../base/old.ts';
-import { useLive } from '../../base/use-live.ts';
 import type { Draft } from '../../plug.ts';
 import type { ActivityAsk } from '../../plug/money.ts';
-import { booked } from './cents.ts';
+import { booked, listed } from './cents.ts';
 import {
   Away as Far,
   Chips,
@@ -41,7 +40,7 @@ import {
 } from './kit.tsx';
 import { ToReview } from './act.tsx';
 import { Soonest } from './below.tsx';
-import { Made, SinceMoved, SoonRow, soon, swapOf, swapped } from './home.tsx';
+import { Made, SinceMoved, SoonRow, swapOf, swapped, byTime, useSoon, waitingFor } from './home.tsx';
 import { baseOf, coinOf, known } from './trail.ts';
 import { brought, onlyPaid } from './trade-line.ts';
 import { useRecord, useRecordOf, type Made as OrderMade } from './made.ts';
@@ -69,7 +68,8 @@ export function Activity(): JSX.Element {
   const plug = usePlug(),
     col = useCol(),
     [what, set] = useState<NonNullable<ActivityAsk['what']>>('all'),
-    a = useKnown(plug.money?.activity({ what })),
+    live = plug.money?.activity({ what }),
+    a = useKnown(live),
     shown = (a?.lines ?? []).slice(0, Math.max(40, col.rows + 4));
   let last = '';
   return (
@@ -78,8 +78,8 @@ export function Activity(): JSX.Element {
         face={<Sign of="clock" />}
         name="Activity"
         sub={a ? 'What happened, newest first' : 'Reading…'}
-        figure={a ? <span className={tone(a.sums.earned)}>{cash(a.sums.earned, true)}</span> : ''}
-        more="made by trading"
+        figure={a?.sums ? <span className={tone(a.sums.earned)}>{cash(a.sums.earned, true)}</span> : ''}
+        more={a?.sums ? 'made by trading' : ''}
       />
       <Tabs<NonNullable<ActivityAsk['what']>>
         of={[
@@ -113,12 +113,8 @@ export function Activity(): JSX.Element {
           );
         })}
         {a && !a.lines.length ? <p className="empty">Nothing has happened yet. What you do shows up here.</p> : null}
-        {a?.gaps.map((g) => (
-          <Words key={g} warn>
-            {g}
-          </Words>
-        ))}
       </div>
+      {live ? <Rest of={live} /> : null}
     </>
   );
 }
@@ -179,7 +175,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
             // what came of it: the coin, or the dollars. What went stands under it.
             <>{swap.bought ? swap.coin : cash(swap.usd)}</>
           ) : brought(x) ? (
-            <span className={tone(brought(x))}>{cash(brought(x), true)}</span>
+            <span className={tone(brought(x))}>{listed(x.what, brought(x)!, true)}</span>
           ) : (
             ''
           )
@@ -215,7 +211,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
               <>
                 {paid ? null : (
                   <Fact name={swap && !swap.bought ? 'Made by its price, after this fee' : 'Changed what you have by'}>
-                    <Did of={l.effect} />
+                    <Did of={l.effect} what={l.what} />
                   </Fact>
                 )}
                 {l.fee !== null && isZero(l.fee) ? null : (
@@ -267,13 +263,9 @@ export function LineIs({ id }: { id: string }): JSX.Element {
 
 export function Next(): JSX.Element {
   const plug = usePlug();
-  useLive(plug.orders);
-  useLive(plug.positions);
-  useLive(plug.quotes);
-  useKnown(plug.daily?.alerts);
-  const all = soon(plug),
-    timed = all.filter((x) => x.until),
-    near = all.filter((x) => !x.until),
+  const all = useSoon(),
+    timed = all.filter(byTime),
+    near = all.filter((x) => !byTime(x)),
     leaving = useKnown(plug.leaving),
     funded = [...(known(plug.positions.read()) ?? [])]
       .filter((p) => p.carry)
@@ -315,11 +307,7 @@ export function Next(): JSX.Element {
             ))}
           </>
         ) : (
-          <p className="empty">
-            {isOld(plug.positions) || isOld(plug.orders)
-              ? 'Your trades and orders are being checked.'
-              : 'No stop, target, order or alert waits for a price.'}
-          </p>
+          <Why {...waitingFor(plug)} className="empty" />
         )}
       </div>
     </>
@@ -409,8 +397,7 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
     changed = !!price && price !== at,
     draft: Draft = { do: 'change order', orderId: o.id, ...(price ? { price } : {}) },
     mark = known(plug.quote(o.market).read())?.mark,
-    by = (x: number): string =>
-      mark && m ? String(Number((toPixel(mark) * (1 + x)).toFixed(m.priceStep(mark).split('.')[1]?.length ?? 0))) : '',
+    by = (x: number): string => (mark && m ? toStep(mul(mark, String(1 + x), 'half-up'), m.priceStep(mark), 'half-up') : ''),
     go = (): void => {
       if (changed) open('go', { k: 'sure', draft }, true);
     };

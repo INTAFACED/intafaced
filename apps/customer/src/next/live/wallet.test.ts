@@ -4,14 +4,18 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const at = vi.hoisted(() => ({
   user: 'TEST-user' as string | null,
   /** What our service said about the wallet it made; null: nothing yet. */
-  said: null as { wallet: object | null; provider: object | null } | null,
+  said: null as { wallet: object | null; provider: object | null; first?: object; second?: 'offered' } | null,
   wallets: [] as { info: object; provider: object }[],
   opens: true,
   held: null as { provider: object } | null,
   problem: null as string | null,
   /** The wallets that say no when they are asked. */
   no: new Set<object>(),
+  /** The wallets that were given a way to ask what lies on the chain. */
+  asks: new Set<object>(),
   choice: null as string | null,
+  passkeyHere: false,
+  address: null as string | null,
   connect: vi.fn(async (wallet: { provider: object }) => {
     const no = at.no.has(wallet);
     Object.assign(at, { held: no ? null : wallet, problem: no ? 'connectRejected' : null });
@@ -22,6 +26,8 @@ const wallet = (name: string, rdns: string, lets: boolean) => ({
   provider: { TEST: name, request: async () => (lets ? ['0x1111111111111111111111111111111111111111'] : []) },
 });
 const OURS = wallet('INTAFACED wallet', 'com.intafaced.wallet', true);
+/** The one they had before, which opens only with its passkey. */
+const FIRST = wallet('INTAFACED wallet with a passkey', 'com.intafaced.wallet.first', false);
 const METAMASK = wallet('MetaMask', 'io.metamask', false);
 const RABBY = wallet('Rabby', 'io.rabby', true);
 const store = (read: () => unknown) => ({ read, watch: () => () => undefined });
@@ -35,25 +41,49 @@ vi.mock('./services', () => ({
     connected: at.held,
     problem: at.problem,
     wallets: at.wallets,
-    address: null,
+    address: at.held && at.address,
   })),
   choice: { ...store(() => at.choice), set: (next: string | null) => void (at.choice = next) },
+  passkeyHere: { is: () => at.passkeyHere, set: () => void (at.passkeyHere = true) },
   signIn: store(() => ({ session: at.user && { userId: at.user }, restoring: false, restoreFailed: false })),
-  wallet: { connect: at.connect, start: () => undefined, stop: () => undefined, startAfresh: () => undefined },
+  wallet: {
+    connect: at.connect,
+    start: () => undefined,
+    stop: () => undefined,
+    startAfresh: () => void Object.assign(at, { held: null, wallets: [] }),
+    switchNetwork: async () => undefined,
+  },
 }));
 vi.mock('../../features/protocol/embedded-wallet/embedded-provider', () => ({
   EMBEDDED_WALLET_RDNS: 'com.intafaced.wallet',
-  announce: () => {
-    if (!at.wallets.includes(OURS)) at.wallets = [...at.wallets, OURS];
+  FIRST_WALLET_RDNS: 'com.intafaced.wallet.first',
+  announce: (_target: unknown, one: typeof OURS) => {
+    if (!at.wallets.includes(one)) at.wallets = [...at.wallets, one];
   },
 }));
-vi.mock('../../features/protocol/embedded-wallet/announced-wallet', () => ({ announcedWallet: () => (at.opens ? OURS : null) }));
+vi.mock('../../features/protocol/embedded-wallet/announced-wallet', () => ({
+  announcedWallet: (_provider: object, _wallet: object, _name: string, _client: unknown, rdns?: string, read?: unknown) => {
+    if (read) at.asks.add(rdns ? FIRST : OURS);
+    return rdns ? FIRST : at.opens ? OURS : null;
+  },
+}));
 
 beforeEach(() => {
   vi.resetModules();
   at.connect.mockClear();
   at.no.clear();
-  Object.assign(at, { user: 'TEST-user', said: null, wallets: [METAMASK], opens: true, held: null, problem: null, choice: null });
+  at.asks.clear();
+  Object.assign(at, {
+    user: 'TEST-user',
+    said: null,
+    wallets: [METAMASK],
+    opens: true,
+    held: null,
+    problem: null,
+    choice: null,
+    passkeyHere: false,
+    address: null,
+  });
 });
 const HAS_OURS = { wallet: {}, provider: {} };
 const HAS_NONE = { wallet: null, provider: null };
@@ -141,4 +171,56 @@ it('keeps the wallet before it when the other one says no', async () => {
   expect(await use(METAMASK as never)).toBe('declined');
   expect(at.held).toBe(OURS);
   expect(at.choice).toBeNull();
+});
+
+// Catches: a second wallet that takes the first one's place in the list, or a page that goes on trading from the one nobody can open here.
+it('opens the second wallet at once, and keeps the first one in the list', async () => {
+  Object.assign(at, { said: { ...HAS_OURS, first: HAS_OURS }, held: FIRST, wallets: [FIRST] });
+  const { isOurs, use, useOurs } = await import('./wallet');
+  await useOurs(true);
+  expect(at.held).toBe(OURS);
+  expect(at.wallets).toEqual(expect.arrayContaining([OURS, FIRST]));
+  expect([isOurs(OURS as never), isOurs(FIRST as never)]).toEqual([true, false]);
+  // without it Home says "Your wallet couldn't be read" to somebody who comes back with the first one
+  expect([...at.asks]).toEqual(expect.arrayContaining([OURS, FIRST]));
+  // they go back to the first by their own choice, and this device remembers it
+  expect(await use(FIRST as never)).toBe('used');
+  expect(at.choice).toBe('com.intafaced.wallet.first');
+});
+
+// Catches: "You turned it down in your wallet" as the last word to somebody whose passkey is on another device.
+it.each([
+  ['a second one is offered', 'offered' as const, true],
+  ['none is', undefined, false],
+])('opens the card after a passkey that didn’t open it, when %s', async (_what, second, opened) => {
+  Object.assign(at, {
+    said: { ...HAS_OURS, ...(second && { second }) },
+    address: '0x1111111111111111111111111111111111111111',
+    passkeyHere: true,
+  });
+  const { connect, sign } = await import('./wallet');
+  await connect();
+  OURS.provider.request = async () => {
+    throw Object.assign(new Error('TEST'), { code: 4001 });
+  };
+  expect(await sign({ kind: 'message', message: 'TEST' }, 1)).toMatchObject({ status: 'rejected' });
+  expect(await isPicking()).toMatchObject({ value: opened });
+});
+
+// Catches: a window of the browser about a passkey this device never had, before anybody says that there is a way without it.
+it('shows the card before it asks for a passkey that never opened here, and asks once they say it is here', async () => {
+  Object.assign(at, { said: { ...HAS_OURS, second: 'offered' }, address: '0x1111111111111111111111111111111111111111' });
+  const { connect, pick, sign, use } = await import('./wallet');
+  await connect();
+  const asked = vi.fn(async () => {
+    throw Object.assign(new Error('TEST'), { code: 4001 });
+  });
+  OURS.provider.request = asked;
+  expect(await sign({ kind: 'message', message: 'TEST' }, 1)).toMatchObject({ status: 'failed', reason: 'not_connected' });
+  expect(asked).not.toHaveBeenCalled();
+  expect(await isPicking()).toMatchObject({ value: true });
+  pick(false);
+  await use(OURS as never);
+  expect(await sign({ kind: 'message', message: 'TEST' }, 1)).toMatchObject({ status: 'rejected' });
+  expect(asked).toHaveBeenCalled();
 });

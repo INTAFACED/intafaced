@@ -1087,6 +1087,20 @@ body {
   text-wrap: pretty;
   white-space: normal;
 }
+/* the places that nobody could read, each on a line of its own */
+.ph .words .unread {
+  & button {
+    font: inherit;
+    color: inherit;
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+  }
+  & .unread-list {
+    display: grid;
+    gap: 4px;
+    margin-top: 8px;
+  }
+}
 .ph .words.warn {
   color: var(--warn);
 }
@@ -2687,6 +2701,37 @@ body {
     font-weight: 600;
   }
 }
+/* A sheet that is still on its way, or didn't come. It stands where the sheet will, and the way out is there at once. */
+.ph .later p[role='status'] {
+  animation: later 0.3s 0.5s backwards;
+}
+.ph .later-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgba(var(--g0), 0.46);
+  animation: later 0.2s;
+}
+.ph .later.over {
+  position: absolute;
+  z-index: 21;
+  left: 6px;
+  right: 6px;
+  bottom: max(6px, calc(var(--bottom) - 8px));
+  border-radius: calc(11px * var(--k));
+  background: rgba(var(--g2), 0.96);
+  outline: 0;
+  animation: later 0.2s 0.2s backwards;
+  /* The box comes late enough already: its words come with it. */
+  & p[role='status'] {
+    animation: none;
+  }
+}
+@keyframes later {
+  from {
+    opacity: 0;
+  }
+}
 .ph .pick {
   padding-bottom: 4px;
   & .filter {
@@ -3379,10 +3424,11 @@ body {
     height: 1px;
     background: var(--hair);
   }
-  /* with large letters, or on a narrow phone, a name takes a second line: it is never cut */
+  /* with large letters, or on a narrow phone, a name takes a second line: it is never cut, nor broken inside a word */
   & > span {
     flex: 1;
-    min-width: 0;
+    min-width: min-content;
+    overflow-wrap: break-word;
     padding: 6px 0;
     line-height: 16px;
     white-space: normal;
@@ -3400,6 +3446,12 @@ body {
   &.warn > span,
   &.warn > b {
     color: var(--warn);
+  }
+  /* this one is a sentence, and takes a second line before it leaves its name no room */
+  &.warn > b {
+    min-width: 0;
+    white-space: normal;
+    text-wrap: balance;
   }
   &.head {
     min-height: 36px;
@@ -3579,6 +3631,14 @@ body {
   & .s-must .f-amount input {
     font-size: 20px;
     letter-spacing: 0.2em;
+  }
+  /* As high as a thumb needs, over the button that is off until there is an answer. */
+  & .s-again {
+    display: flex;
+    margin: 0 auto 10px;
+    --bh: 44px;
+    --bp: 22px;
+    --bf: 14px;
   }
   /* a review longer than the screen goes away under it: no figure is ever read through the button */
   & .s-waits {

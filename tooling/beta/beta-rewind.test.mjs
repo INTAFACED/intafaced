@@ -2,13 +2,16 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createECDH, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
 import { emitRegressionTest } from './beta-rewind-emit-test.mjs';
 import { loadFlightEngine, readTapeFile, sessionRecordToFlightTape } from './beta-rewind-flight.mjs';
+import { REWIND_INGEST_PATH, REWIND_PROBE_PATH, REWIND_PROBE_SCRIPT, withRewindProbe } from './beta-rewind-probe.mjs';
 import { actorHash, assertZeroLeaks, syntheticUserId } from './beta-rewind-scrub.mjs';
 import { RewindStore } from './beta-rewind-store.mjs';
+import { createRewindWorker } from './beta-rewind-worker.mjs';
 import {
   generateThrowawayWallet,
   keccak256,
@@ -17,6 +20,7 @@ import {
   parseCliArgs,
   parseRelativeTime,
   replayTape,
+  resolveReplay,
   resolveSession,
   runCompare,
   runWhatIf,
@@ -706,22 +710,31 @@ test('strict offline isolation blocks external HTTP and WebSocket requests clean
       }));
     }
 
+    // Chromium rejects fetch on its own clock. Let the replay barrier wait for
+    // both callbacks before sampling the page, even on a busy runner (#18411).
+    function signalIfReady() {
+      if (status.fetchBlocked && status.wsBlocked) void fetch('/api/v1/venue/status');
+    }
     fetch('https://example.invalid/exfil').catch(() => {
       status.fetchBlocked = true;
+      signalIfReady();
     });
 
     const ws = new WebSocket('wss://example.invalid/exfil');
     ws.onerror = () => {
       status.wsBlocked = true;
+      signalIfReady();
     };
   </script>
 </body>
 </html>`);
 
   const tape = makeBaseTape([
+    { kind: 'http.start', seq: 1, tMs: 1, rid: 'ready', method: 'GET', path: '/api/v1/venue/status' },
+    { kind: 'http.body', seq: 2, tMs: 2, rid: 'ready', status: 200, ok: true, body: {} },
     {
       kind: 'belief',
-      seq: 1,
+      seq: 3,
       tMs: 100,
       route: '/',
       product: 'home',
@@ -748,6 +761,8 @@ test('strict offline isolation blocks external HTTP and WebSocket requests clean
   const parsed = JSON.parse(res.finalBelief.mode);
   assert.equal(parsed.fetchBlocked, true, 'external fetch must be blocked');
   assert.equal(parsed.wsBlocked, true, 'external WebSocket must be blocked');
+  assert.deepEqual(res.divergences, [], 'both callbacks must run before the replay barrier expires');
+  assert.equal(res.verdict.reproduced, true, res.verdict.summary);
   assert.ok(
     res.blockedExternalRequests.some((r) => r.url.includes('https://example.invalid/exfil')),
     'Playwright offline barrier must log blocked external HTTP request',
@@ -799,6 +814,48 @@ test('repaired code skipping old request finishes promptly with honest divergenc
     res.divergences.some((d) => d.kind === 'barrier_timeout' && d.expectedUrl === '/api/v1/venue/legacy-buggy'),
     'must report barrier_timeout honestly',
   );
+});
+
+// Catches: a time-only report picking the owner's longer tab, shifting by the
+// first upload delay, or showing a later interaction after the reported fault.
+test('time-only replay ends at the reported moment and ignores a later tab and a late release', () => {
+  const rewindDir = makeTempDir('rewind-moment-');
+  const store = new RewindStore({ dir: rewindDir });
+  const t0 = 1_760_000_000_000;
+  const env = { BETA_OWNER_EMAIL: 'owner@example.invalid' };
+  const event = (kind, tMs, extra = {}) => ({ kind, tMs, ts: t0 + tMs, ...extra });
+  const header = { servedCommit: 'deadbeef', route: '/desk' };
+  store.appendEvents({
+    sessionId: 'long_tab',
+    actor: actorHash(store.getSalt(), env.BETA_OWNER_EMAIL),
+    header,
+    ts: t0 + 15_000,
+    events: [event('ui.press', 100), event('fault', 10_000)],
+  });
+  store.appendEvents({
+    sessionId: 'short_tab',
+    actor: actorHash(store.getSalt(), 'tester'),
+    header,
+    ts: t0 + 4_500,
+    events: [
+      event('ui.press', 900),
+      event('fault', 2_000, { message: 'render failed' }),
+      event('ui.hold', 2_200, { downMs: 1_500, upMs: 2_200 }),
+      event('ui.nav', 3_000, { route: '/' }),
+    ],
+  });
+  const opts = { rewindDir, env, at: '10m', nowMs: t0 + 602_000 };
+  const { tape } = resolveReplay(opts);
+  assert.equal(tape.sessionId, 'short_tab');
+  assert.equal(tape.startedAtMs, t0);
+  assert.deepEqual(
+    tape.events.map((e) => e.kind),
+    ['ui.press', 'fault'],
+  );
+  const at = new Date(t0 + 2_000).toISOString();
+  assert.deepEqual(resolveReplay({ ...opts, sessionId: tape.sessionId, at }).tape, tape);
+  assert.throws(() => resolveReplay({ ...opts, nowMs: t0 + 900_000 }), /no recording/);
+  assert.throws(() => resolveReplay({ ...opts, nowMs: t0 }), /no recording/);
 });
 
 // ============================================================================
@@ -979,6 +1036,18 @@ test('emitRegressionTest produces zero-leak private test that FAILS on buggy bui
   assert.equal(cmp.today.faults.length, 0);
   assert.equal(cmp.fixed, true);
 
+  const missingButton = writeDistApp('<!doctype html><html data-money-mode="test"><body></body></html>');
+  const incomplete = await runCompare({
+    tape,
+    recordedDistDir: buggyDist,
+    todayDistDir: missingButton,
+    browser: sharedBrowser,
+    captureScreenshots: false,
+  });
+  assert.equal(incomplete.today.divergences[0].kind, 'ui_target_missing');
+  assert.equal(incomplete.fixed, false);
+  assert.match(incomplete.summary, /incomplete/i);
+
   // 1) Default private output under <rewindDir>/tests/ (mode 0o600)
   const tempRewindDir = makeTempDir('rewind-private-');
   const privEmit = emitRegressionTest({
@@ -1037,6 +1106,47 @@ test('emitRegressionTest produces zero-leak private test that FAILS on buggy bui
     timeout: 90_000,
   });
   assert.match(passOut, /pass 2/i, `emitted regression test must pass both subtests on repaired build:\n${passOut}`);
+});
+
+// Catches: a second swap in the generated test undoing the race that triggered the fault.
+test('a repair test runs the changed order exactly once and rejects a missing press', async () => {
+  const dir = makeTempDir('rewind-swap-test-');
+  const cli = path.join(import.meta.dirname, 'beta-rewind.mjs');
+  const tape = makeBaseTape([
+    { kind: 'ui.press', seq: 1, tMs: 20, target: { testId: 'quote' } },
+    { kind: 'ui.press', seq: 2, tMs: 40, target: { testId: 'review' } },
+    { kind: 'fault', seq: 3, tMs: 50, faultKind: 'error', name: 'Error', message: 'Missing quote' },
+  ]);
+  const file = path.join(dir, 'fixture.json');
+  const emitted = path.join(dir, 'order.test.mjs');
+  const build = path.join(dir, 'builds', tape.servedCommit);
+  const today = path.join(dir, 'apps', 'customer', 'dist');
+  const buttons = `<!doctype html><html data-money-mode="test"><body>
+    <button data-testid="quote">Quote</button><button data-testid="review">Review</button>`;
+  fs.mkdirSync(today, { recursive: true });
+  fs.writeFileSync(path.join(today, 'index.html'), buttons);
+  fs.writeFileSync(file, JSON.stringify(tape));
+  const input = ['--tape', file, '--dir', dir];
+  await assert.rejects(rewindMain([...input, '--compare'], { repoRoot: dir }), /without the archived/);
+  fs.mkdirSync(build, { recursive: true });
+  fs.writeFileSync(
+    path.join(build, 'index.html'),
+    buttons +
+      `<script>
+    let ready = false;
+    document.querySelector('[data-testid=quote]').onclick = () => { ready = true; };
+    document.querySelector('[data-testid=review]').onclick = () => { if (!ready) throw new Error('Missing quote'); };
+  </script>`,
+  );
+  const env = { ...process.env, REWIND_TARGET_DIST: today, REWIND_RECORDED_DIST: build };
+  delete env.NODE_TEST_CONTEXT;
+  const opts = { env, timeout: 60_000, encoding: 'utf8', stdio: 'pipe' };
+  const report = JSON.parse(execFileSync(process.execPath, [cli, ...input, '--swap', '1,2', '--emit-test', emitted, '--json'], opts));
+  assert.equal(report.verdict.reproduced, true);
+  const run = () => execFileSync(process.execPath, ['--test', emitted], opts);
+  assert.match(run(), /pass 2/i);
+  fs.writeFileSync(path.join(today, 'index.html'), '<html data-money-mode="test"><body></body></html>');
+  assert.throws(run, (error) => error.status === 1 && /incomplete target replay/.test(error.stdout));
 });
 
 // ============================================================================
@@ -1110,4 +1220,295 @@ test('captures before/fault/end PNGs + zero-leak verdict/timeline well under 60s
   assert.equal(listExit, 0);
 
   await assert.rejects(() => runWhatIf({ tape, whatIf: { kind: 'hold' } }), /venue-practice|no recorded prices/i);
+});
+
+// Catches: the CLI fallback missing a browser fault solely because the probe embeds the name in the message.
+test('probe error and rejection signatures match the driver, preserving the fault class and source', async () => {
+  const engine = await loadFlightEngine({ preferFallback: true });
+  const recorded = sessionRecordToFlightTape({
+    events: [
+      { kind: 'fault', source: 'error', message: 'Uncaught TypeError: stale  price' },
+      { kind: 'fault', source: 'rejection', message: 'Error: stale bid' },
+    ],
+  });
+  const error = { kind: 'fault', seq: 1, faultKind: 'error', name: 'TypeError', message: 'stale price' };
+  const rejection = { kind: 'fault', seq: 2, faultKind: 'rejection', name: 'Error', message: 'stale bid' };
+  const matches = (replayed) => engine.computeVerdict({ recorded, replayed, elapsedMs: 1 }).reproduced;
+  assert.equal(matches([error, rejection]), true);
+  assert.equal(matches([{ ...error, name: 'RangeError' }, rejection]), false);
+  assert.equal(matches([error, { ...rejection, faultKind: 'error' }]), false);
+});
+
+// Catches: joined server bytes resolving before a browser rejection, or a failed read rejecting fetch itself.
+test('retry delay arrives with headers, a socket price arrives next and only then do reads reject', async () => {
+  const distDir = writeDistApp(`<!doctype html><html data-money-mode="test"><script>
+    const log = [];
+    let equity = null;
+    const ws = new WebSocket('/ws');
+    ws.onmessage = event => {
+      equity = JSON.parse(event.data).equity;
+      log.push([performance.now(), 'price']);
+    };
+    for (const path of ['status', 'markets', 'positions']) {
+      fetch('/api/v1/venue/' + path).then(async response => {
+        log.push([performance.now(), response.status, response.headers.get('retry-after'), response.headers.get('x-extra')]);
+        try { await response.json(); log.push('unexpected success'); }
+        catch (e) { log.push([performance.now(), e.name, e.message, e instanceof DOMException, e instanceof TypeError]); }
+      }, e => log.push([performance.now(), 'fetch', e.name]));
+    }
+    globalThis[Symbol.for('intafaced.beta.rewind.belief')](() => ({
+      route: '/desk', product: 'desk', mode: JSON.stringify(log), signedIn: true, account: { equity, cash: null, free: null },
+    }));
+  </script></html>`);
+  const equity = '9007199254740993.000001';
+  const log = [
+    [10, 429, '7', null],
+    [12, 200, null, null],
+    [15, 'price'],
+    [20, 'AbortError', '', true, false],
+    [25, 'TypeError', '', false, true],
+    [30, 'fetch', 'AbortError'],
+  ];
+  const snapshot = {
+    route: '/desk',
+    product: 'desk',
+    mode: JSON.stringify(log),
+    signedIn: true,
+    account: { equity, cash: null, free: null },
+  };
+  const server = (rid) => ({ type: 'http_body', tMs: 5, rid, status: 200, body: { ignored: true } });
+  const tape = {
+    events: [
+      { kind: 'http.start', tMs: 1, rid: 'one', path: '/api/v1/venue/status' },
+      { kind: 'http.start', tMs: 2, rid: 'two', path: '/api/v1/venue/markets' },
+      { kind: 'http.start', tMs: 3, rid: 'three', path: '/api/v1/venue/positions' },
+      { kind: 'ws.open', tMs: 4, connId: 'ws-1', path: '/ws' },
+      server('one'),
+      server('three'),
+      { kind: 'http.headers', tMs: 10, rid: 'one', status: 429, headers: { 'retry-after': '7', 'x-extra': 'ignored' } },
+      { kind: 'http.headers', tMs: 12, rid: 'two', status: 200, headers: { 'retry-after': 'invalid' } },
+      { kind: 'ws.in', tMs: 15, connId: 'ws-1', frame: { type: 'update', equity } },
+      { kind: 'http.body', tMs: 20, rid: 'one', error: 'AbortError', errorMessage: '', body: { ignored: true } },
+      { kind: 'http.body', tMs: 25, rid: 'two', error: { name: 'TypeError', message: '' } },
+      { kind: 'http.error', tMs: 30, rid: 'three', error: 'AbortError' },
+      { kind: 'belief', tMs: 35, snapshot },
+    ],
+    httpByRid: { one: server('one'), two: server('two'), three: server('three') },
+  };
+  const result = await replayTape({ tape, distDir, browser: sharedBrowser });
+  assert.deepEqual(result.divergences, []);
+  assert.deepEqual(JSON.parse(result.finalBelief.mode), log);
+  assert.equal(result.finalBelief.account.equity, equity);
+  assert.equal(result.verdict.reproduced, true);
+  const engine = await loadFlightEngine({ preferFallback: true });
+  const changed = { ...result.beliefs[0], account: { ...snapshot.account, equity: '9007199254740993.000002' } };
+  assert.equal(engine.compareBeliefs([result.tape.events.at(-1)], [changed])[0].field, 'account.equity');
+});
+
+// Catches: losing a 304 validator and forcing the customer to fetch a new price instead of refreshing its clock.
+test('the customer batch reader reuses the exact price with the new time on a cached answer', async () => {
+  const js = (file) => stripTypeScriptTypes(fs.readFileSync(new URL(file, import.meta.url), 'utf8'));
+  const distDir = writeDistApp(
+    `<!doctype html><html data-money-mode="test">
+    <script type="importmap">{"imports":{"@intafaced/contracts/guards":"/guards.js"}}</script>
+    <script type="module">
+      import { gatherer } from '/together.js';
+      const send = gatherer(url => fetch(url));
+      const read = () => Promise.all(['tickers', 'positions'].map(part => send('/api/v1/venue/' + part, 'fixture')));
+      let mode = 'pending';
+      globalThis[Symbol.for('intafaced.beta.rewind.belief')](() => ({ mode }));
+      read().then(read).then(async ([price, positions]) => {
+        mode = JSON.stringify([await price.json(), await positions.json()]);
+      });
+    </script></html>`,
+    { 'together.js': js('../../apps/customer/src/shared/together.ts'), 'guards.js': js('../../packages/contracts/src/guards.ts') },
+  );
+  const store = new RewindStore({ dir: makeTempDir('rewind-cached-') });
+  const sessionId = 'sess_cached';
+  const actor = actorHash(store.getSalt(), 'fixture');
+  const price = '42.0000000000000001';
+  const asOf = '2026-12-25T07:08:09.012Z';
+  const reportedAt = '2026-12-25T07:08:10.123Z';
+  const etag = 'W/"' + randomBytes(8).toString('hex') + '"';
+  const rawUrl = '/api/v1/together?ask=/api/v1/venue/tickers&ask=/api/v1/venue/positions';
+  const events = [];
+  for (const [i, answer] of [
+    { status: 200, etag, body: { price, asOf: '2026-12-25T07:07:00Z', reportedAt: '2026-12-25T07:07:01Z' } },
+    { status: 304, etag, asOf, reportedAt },
+  ].entries()) {
+    const rid = 'read-' + i;
+    const rawBodyBuffer = Buffer.from(JSON.stringify({ answers: [answer, { status: 200, body: { positions: [] } }] }));
+    const url = i ? rawUrl + '&inm=0:' + etag.replaceAll('"', '%22') : rawUrl.replaceAll('ask=/api/', 'ask=%2Fapi%2F');
+    assert.ok(store.storeHttpBody({ actor, sessionId, rid, rawUrl: url, status: 200, rawBodyBuffer }).stored);
+    events.push(
+      { kind: 'http.start', rid, tMs: i * 10 + 1, path: '/api/v1/together' },
+      { kind: 'http.headers', rid, tMs: i * 10 + 2, status: 200 },
+      { kind: 'http.body', rid, tMs: i * 10 + 3, status: 200 },
+    );
+  }
+  const { httpByRid } = store.loadSessionTape(sessionId);
+  assert.ok(!JSON.stringify(httpByRid).includes(etag.slice(3, -1)));
+  const result = await replayTape({ tape: { events, httpByRid }, distDir, browser: sharedBrowser });
+  assert.deepEqual(result.divergences, []);
+  assert.deepEqual(result.faults, []);
+  assert.deepEqual(JSON.parse(result.finalBelief.mode), [{ price, asOf, reportedAt }, { positions: [] }]);
+});
+
+// Catches: a projected partial notification failure going to the other caller if their requests swap order.
+test('the customer notification batcher receives the projected per-procedure result and error', async () => {
+  const js = (file) => stripTypeScriptTypes(fs.readFileSync(new URL(file, import.meta.url), 'utf8'));
+  const distDir = writeDistApp(
+    `<!doctype html><html data-money-mode="test">
+    <script type="importmap">{"imports":{"@intafaced/contracts/guards":"/guards.js"}}</script>
+    <script type="module">
+      import { trpcBatcher } from '/batch.js';
+      const send = trpcBatcher((url, _, signal) => fetch(url, { signal }));
+      const ask = proc => send('/api/notify/trpc/' + proc, undefined, 'include', new AbortController().signal);
+      let mode = 'pending';
+      globalThis[Symbol.for('intafaced.beta.rewind.belief')](() => ({ mode }));
+      Promise.all([ask('inbox.unreadCount'), ask('alerts.list')]).then(async ([unread, alerts]) => {
+        mode = JSON.stringify([unread.status, (await unread.json()).result.data.count, alerts.status, (await alerts.json()).error.data.code]);
+      });
+    </script></html>`,
+    { 'batch.js': js('../../apps/customer/src/shared/trpc-batch.ts'), 'guards.js': js('../../packages/contracts/src/guards.ts') },
+  );
+  const tape = {
+    events: [
+      { kind: 'http.start', rid: 'batch', tMs: 1, path: '/api/notify/trpc/alerts.list,inbox.unreadCount' },
+      { kind: 'http.headers', rid: 'batch', tMs: 2, status: 207 },
+      { kind: 'http.body', rid: 'batch', tMs: 3, status: 207 },
+    ],
+    httpByRid: {
+      batch: { status: 207, body: [{ error: { data: { code: 'FORBIDDEN', httpStatus: 403 } } }, { result: { data: { count: 3 } } }] },
+    },
+  };
+  const result = await replayTape({ tape, distDir, browser: sharedBrowser });
+  assert.deepEqual(result.divergences, []);
+  assert.deepEqual(result.faults, []);
+  assert.deepEqual(JSON.parse(result.finalBelief.mode), [200, 3, 403, 'FORBIDDEN']);
+});
+
+// Catches: advancing to release before the pointer leaves, or dispatching a price change before the press that preceded it.
+test('a hold moves out before the timer fires, receives a price and returns to its recorded release point', async () => {
+  const distDir = writeDistApp(`<!doctype html><html data-money-mode="test">
+    <button style="position:absolute;left:200px;top:100px;width:100px;height:60px" data-testid="hold">Hold</button>
+    <script>
+      const events = [];
+      const button = document.querySelector('button');
+      let timer;
+      button.onpointerdown = e => {
+        button.setPointerCapture(e.pointerId);
+        events.push(['down', e.clientX, e.clientY, e.timeStamp]);
+        timer = setTimeout(() => events.push('completed'), 650);
+      };
+      button.onpointermove = e => {
+        if (!e.buttons) return;
+        events.push(['move', e.clientX, e.clientY, e.timeStamp]);
+        if (e.clientX < 186) clearTimeout(timer);
+      };
+      button.onpointerup = e => events.push(['up', e.clientX, e.clientY, e.timeStamp]);
+      new WebSocket('/ws').onmessage = e => events.push(['price', JSON.parse(e.data).mark, performance.now()]);
+      globalThis[Symbol.for('intafaced.beta.rewind.belief')](() => ({ mode: JSON.stringify(events) }));
+    </script></html>`);
+  const tape = {
+    events: [
+      { kind: 'ws.open', seq: 1, tMs: 5, connId: 'w', path: '/ws' },
+      { kind: 'ws.in', seq: 2, tMs: 350, connId: 'w', data: { mark: '34.500' } },
+      {
+        kind: 'ui.hold',
+        seq: 3,
+        tMs: 800,
+        target: { testId: 'hold', x: 210, y: 115 },
+        downMs: 100,
+        upMs: 800,
+        peakDx: -40,
+        peakDy: 25,
+        peakAtMs: 200,
+        endDx: 0,
+        endDy: 0,
+        cancelled: false,
+      },
+    ],
+  };
+  const result = await replayTape({ tape, distDir, browser: sharedBrowser });
+  assert.deepEqual(result.divergences, []);
+  assert.deepEqual(JSON.parse(result.finalBelief.mode), [
+    ['down', 210, 115, 100],
+    ['move', 170, 140, 200],
+    ['price', '34.500', 350],
+    ['move', 210, 115, 800],
+    ['up', 210, 115, 800],
+  ]);
+});
+
+// Catches: a working replay of hand-written events hiding a broken browser-to-CLI handoff.
+test('a browser press and a price fault are found from the time alone in a cold offline CLI', async (t) => {
+  const dir = makeTempDir('rewind-moment-cli-');
+  const commit = 'abcd1234';
+  const build = path.join(dir, 'builds', commit);
+  fs.mkdirSync(build, { recursive: true });
+  const html = `<!doctype html><html data-money-mode="test"><head></head><body>
+    <button disabled data-testid="review">Review</button><output></output>
+    <script>
+      const button = document.querySelector('button');
+      const output = document.querySelector('output');
+      fetch('/api/v1/venue/tickers').then(r => r.json()).then(({ bid }) => {
+        output.textContent = bid;
+        button.disabled = false;
+      });
+      button.onclick = () => { throw new Error('stale quote ' + output.textContent); };
+    </script></body></html>`;
+  fs.writeFileSync(path.join(build, 'index.html'), html);
+  const worker = createRewindWorker({ dir });
+  const page = await sharedBrowser.newPage();
+  t.after(async () => {
+    await page.close();
+    await worker.close();
+  });
+  const actor = actorHash(new RewindStore({ dir }).getSalt(), 'synthetic');
+  const arrival = Promise.withResolvers();
+  const bid = '42.0001';
+  await page.route('**/*', async (route) => {
+    const req = route.request();
+    const rawUrl = new URL(req.url()).pathname;
+    if (rawUrl === '/desk') return route.fulfill({ contentType: 'text/html', body: withRewindProbe(html, true) });
+    if (rawUrl === REWIND_PROBE_PATH) return route.fulfill({ contentType: 'text/javascript', body: REWIND_PROBE_SCRIPT });
+    if (rawUrl === '/api/v1/venue/tickers') {
+      const rid = req.headers()['x-beta-rid'];
+      const body = JSON.stringify({ bid });
+      worker.storeHttpBody({ actor, sessionId: rid.split('.')[0], rid, rawUrl, status: 200, rawBodyBuffer: Buffer.from(body) });
+      return route.fulfill({ contentType: 'application/json', body });
+    }
+    if (rawUrl === REWIND_INGEST_PATH) {
+      const { header, events, sessionId } = req.postDataJSON();
+      worker.appendEvents({ actor, sessionId, events, header: header && { ...header, servedCommit: commit } });
+      if (events.some((ev) => ev.kind === 'fault')) arrival.resolve();
+      return route.fulfill({ status: 204 });
+    }
+    return route.abort();
+  });
+  await page.goto('http://127.0.0.1/desk');
+  const seen = page.waitForEvent('pageerror');
+  await page.getByTestId('review').click();
+  const fault = await seen;
+  assert.equal(fault.message, 'stale quote ' + bid);
+  const at = await page.evaluate(() => new Date().toISOString());
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  const timeout = setTimeout(() => arrival.reject(new Error('missing browser fault upload')), 8000);
+  try {
+    await arrival.promise;
+  } finally {
+    clearTimeout(timeout);
+  }
+  assert.ok((await worker.flush()).ok);
+  const cli = path.join(import.meta.dirname, 'beta-rewind.mjs');
+  const report = JSON.parse(
+    execFileSync(process.execPath, [cli, '--dir', dir, '--at', at, '--json'], { encoding: 'utf8', timeout: 60_000 }),
+  );
+  assert.equal(report.servedCommit, commit);
+  assert.equal(report.distDir, build);
+  assert.equal(report.verdict.reproduced, true);
+  assert.ok(report.faults.some((f) => f.message.includes(fault.message)));
+  assert.deepEqual(report.divergences, []);
+  assert.ok(fs.existsSync(report.screenshots.fault));
 });

@@ -227,6 +227,8 @@ function utf8Of(hex: string): string {
 }
 
 export const EMBEDDED_WALLET_RDNS = 'com.intafaced.wallet';
+/** The one a person had before they asked for a second. In the list it is one wallet among others, so a choice of it is kept like any other. */
+export const FIRST_WALLET_RDNS = 'com.intafaced.wallet.first';
 export const EMBEDDED_WALLET_ICON =
   'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"%3E%3Crect width="32" height="32" rx="8"/%3E%3C/svg%3E';
 

@@ -48,7 +48,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build what the script imports
-        run: pnpm exec turbo run build --filter=@intafaced/venue-hyperliquid^...
+        run: node_modules/.bin/turbo run build --filter=@intafaced/venue-hyperliquid^...
 
       # Inputs reach the script only as environment values, never inside the shell line.
       - name: Send

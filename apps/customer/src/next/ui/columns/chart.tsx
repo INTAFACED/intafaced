@@ -29,9 +29,10 @@ const next = (): void => {
     queue.shift()!();
   }
 };
-export function hearCandles(plug: Plug, market: MarketId, step: Step, tell: (list: readonly Candle[]) => void): () => void {
+export function hearCandles(plug: Plug, market: MarketId, step: Step, tell: (list: readonly Candle[]) => void, delayMs = 0): () => void {
   const feed = plug.candles(market, step);
   let off: (() => void) | null = null,
+    last: readonly Candle[] | null = null,
     open = true,
     held = false,
     late = 0;
@@ -45,7 +46,10 @@ export function hearCandles(plug: Plug, market: MarketId, step: Step, tell: (lis
   };
   const look = (): void => {
     const k = feed.read();
-    if ('value' in k && k.value.length) tell(k.value);
+    if ('value' in k && k.value.length && k.value !== last) {
+      last = k.value;
+      tell(k.value);
+    }
     if (k.is === 'known' || k.is === 'unknown') free();
   };
   look();
@@ -60,10 +64,12 @@ export function hearCandles(plug: Plug, market: MarketId, step: Step, tell: (lis
     off = feed.watch(look);
     look();
   };
-  const wait = window.setTimeout(() => {
+  const enqueue = (): void => {
     queue.push(ask);
     next();
-  }, 140);
+  };
+  const wait = delayMs > 0 ? window.setTimeout(enqueue, delayMs) : 0;
+  if (delayMs <= 0) enqueue();
   return () => {
     open = false;
     clearTimeout(wait);

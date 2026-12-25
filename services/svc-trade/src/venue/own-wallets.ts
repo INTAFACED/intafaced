@@ -30,20 +30,35 @@ export class OwnWallets {
   private readonly found = new Map<string, number>();
   /** A page that opens reads some twenty things of one account at once: while one of them asks whose it is, the others wait for that answer. */
   private readonly asking = new Map<string, Promise<void>>();
+  /** `UserVenueDescriptor.publicAccounts` is static per connected venue; cache once resolved, never caching transient errors. */
+  private readonly doorPublic = new WeakMap<OwnWalletsDeps['doors'][number], boolean>();
+  private allPublicResolved: boolean | null = null;
 
   constructor(private readonly deps: OwnWalletsDeps) {}
 
   /** One venue that doesn't say so is enough to ask: a request may name one venue and be answered by another. */
   private async allPublic(): Promise<boolean> {
+    if (this.allPublicResolved !== null) return this.allPublicResolved;
     for (const door of this.deps.doors) {
-      const venue = await door.venue().catch(() => null);
-      if (venue?.venue.publicAccounts !== true) return false;
+      let isPublic = this.doorPublic.get(door);
+      if (isPublic === undefined) {
+        const venue = await door.venue().catch(() => null);
+        if (venue === null) return false;
+        isPublic = venue.venue.publicAccounts === true;
+        this.doorPublic.set(door, isPublic);
+      }
+      if (!isPublic) {
+        this.allPublicResolved = false;
+        return false;
+      }
     }
+    this.allPublicResolved = true;
     return true;
   }
 
   async assertOwn(userId: string, owner: string): Promise<void> {
-    if (await this.allPublic()) return;
+    if (this.allPublicResolved === true) return;
+    if (this.allPublicResolved === null && (await this.allPublic())) return;
     const { connection, appEnv } = this.deps;
     if (!connection) {
       if (isExplicitDevOrTest(appEnv)) return;
@@ -106,13 +121,16 @@ const parsed = (text: string): unknown => {
 /** Every wallet these parts of a request name as an `owner`, at any depth. A tRPC input arrives as JSON inside a string. */
 export function walletsNamed(...parts: readonly unknown[]): readonly string[] {
   const wallets = new Set<string>();
-  const open = parts.map((value) => ({ value, owner: false }));
+  const open: { value: unknown; owner: boolean }[] = [];
+  for (const value of parts) if (value !== undefined && value !== null) open.push({ value, owner: false });
   for (let next = open.pop(); next; next = open.pop()) {
     const { value, owner } = next;
     if (typeof value === 'string') {
       const word = value.trim();
-      if (owner && ADDRESS_RE.test(word.toLowerCase())) wallets.add(word.toLowerCase());
-      else if (word.startsWith('{') || word.startsWith('[')) open.push({ value: parsed(word), owner });
+      if (owner && word.length === 42) {
+        const lowered = word.toLowerCase();
+        if (ADDRESS_RE.test(lowered)) wallets.add(lowered);
+      } else if (word.startsWith('{') || word.startsWith('[')) open.push({ value: parsed(word), owner });
     } else if (Array.isArray(value)) for (const one of value) open.push({ value: one, owner });
     else if (typeof value === 'object' && value !== null)
       for (const [name, one] of Object.entries(value)) open.push({ value: one, owner: owner || name === 'owner' });
@@ -120,11 +138,38 @@ export function walletsNamed(...parts: readonly unknown[]): readonly string[] {
   return [...wallets];
 }
 
-/** A REST route reads Fastify's query, a tRPC call the address itself: this looks at both. */
-const queriesOf = (req: FastifyRequest): readonly unknown[] => [
-  req.query,
-  ...[...new URL(req.url, 'http://svc-trade').searchParams].map(([name, value]) => ({ [name]: value })),
-];
+const CONTROL_CHAR_RE = /[\t\r\n]/;
+
+function hasAnyOwnKey(obj: object): boolean {
+  for (const key in obj) if (Object.hasOwn(obj, key)) return true;
+  return false;
+}
+
+/** A REST route reads Fastify's query, a tRPC call the address itself: this looks at both, skipping redundant URL parsing when safe. */
+const queriesOf = (req: FastifyRequest): readonly unknown[] => {
+  const queryObj: object | null = typeof req.query === 'object' && req.query !== null ? req.query : null;
+  const qIndex = req.url.indexOf('?');
+  if (qIndex === -1) return queryObj !== null ? [queryObj] : [];
+  const rawQuery = req.url.slice(qIndex + 1);
+  if (rawQuery.length === 0) return queryObj !== null ? [queryObj] : [];
+  if (
+    queryObj !== null &&
+    rawQuery.length <= 2048 &&
+    !rawQuery.includes('%') &&
+    !rawQuery.includes('#') &&
+    !CONTROL_CHAR_RE.test(rawQuery) &&
+    hasAnyOwnKey(queryObj)
+  ) {
+    return [queryObj];
+  }
+  const out: unknown[] = queryObj !== null ? [queryObj] : [];
+  for (const [name, value] of new URL(req.url, 'http://svc-trade').searchParams) {
+    const existing = queryObj !== null ? Object.getOwnPropertyDescriptor(queryObj, name) : undefined;
+    if (existing !== undefined && existing.value === value) continue;
+    out.push({ [name]: value });
+  }
+  return out;
+};
 
 const NOT_CONNECTED = ['trade.wallet_connection_none', 'trade.wallet_sanctioned', 'trade.wallet_sanctions_unset'];
 

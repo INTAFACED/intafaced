@@ -1,10 +1,11 @@
 /** The words over a stop and a target, before the press and after it, and what Home says of an order whose page went away. */
 import { expect, it } from 'vitest';
-import type { Danger, Live, Plug, Position } from '../../plug.ts';
+import { onLine } from '../../base/exits.ts';
+import type { Danger, Draft, Live, Plug, Position } from '../../plug.ts';
 import { costOf, typedNumber } from './kit.tsx';
 import { hear } from './left.ts';
-import { closesWhat, guarded } from './sure.tsx';
-import { needs, received, pressOf } from './trail.ts';
+import { closesWhat, guarded, notYet } from './sure.tsx';
+import { coinRisks, leadsTo, needs, received, pressOf } from './trail.ts';
 
 // Catches: "Hold to set the target" and "Your target stands" for a target that was taken away.
 it('never says of a stop or a target that was taken away that it stands', () => {
@@ -117,6 +118,15 @@ it('Home omits just the repair its main sentence already names', () => {
     ['Set a stop', 'exit'],
     ['Cover it', 'sure'],
   ]);
+  // A remembered row still has an amount and a price, but cannot certify today's stop.
+  const old: Live<readonly Position[]> = { ...is([part]), read: () => ({ is: 'old', value: [part], at: 0 }) };
+  expect(needs({ ...plug, positions: old }).find((x) => x.market === 'BTC-PERP')?.page.k).toBe('exit');
+  const warning = risk(part.market);
+  for (const guardsRead of ['known', 'unknown', 'old'] as const) {
+    const positions = [{ ...part, guardsRead }];
+    expect(coinRisks([part.market], positions, [warning])).toEqual([warning]);
+    expect(leadsTo({ ...plug, positions: is(positions) }, part.market, warning.fix!).covers).toBe(guardsRead === 'known');
+  }
   // Catches: "Cover it" on Home that only opens the coin, where the same button waits for a second press (seen on the beta).
   const ready = { id: 'x', market: 'BTC-PERP', words: '', cost: null, page: { k: 'sure', draft: risk('BTC-PERP').fix! } } as const;
   expect([pressOf(plug, { ...ready, act: 'Cover it' }).k, pressOf(plug, { ...ready, act: 'Look at it' }).k]).toEqual(['sure', 'coin']);
@@ -133,4 +143,15 @@ it('accepts decimal commas and US thousands in typed form numbers', () => {
     typedNumber('1.2.3'),
     typedNumber(''),
   ]).toEqual(['20.50', '0.5', '1200.50', '1234.56', null, undefined]);
+});
+
+// Catches: a red line called "Stop" beside a target that works, on a trade that has no stop at the exchange yet (the beta, 25 Dec 2026).
+it('names a stop that isn’t at the exchange yet, and one that stands by its name alone', () => {
+  expect(onLine('stop', { moves: false }, '−$709.95', true)).toBe('Stop, not set yet: −$709.95 from now');
+  expect(onLine('stop', { moves: true }, null, false)).toBe('New stop, not set yet');
+  expect(onLine('target', null, '+$1,984.01', true)).toBe('Target +$1,984.01 from now');
+  const protect = (stop: string, target: string): Draft => ({ do: 'protect', market: 'BTC-PERP', stop, target });
+  expect(notYet(protect('50661', 'keep'))).toBe('This stop isn’t set yet.');
+  expect(notYet(protect('50661', '47550'))).toBe('This stop and target aren’t set yet.');
+  expect(notYet(protect('none', 'keep'))).toBeNull();
 });

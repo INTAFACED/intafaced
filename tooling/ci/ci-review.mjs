@@ -5,7 +5,7 @@
 //   ci-review.mjs verdict <dir>   prints it; a FAIL fails the step
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { githubFetch, githubToken } from './github-fetch.mjs';
@@ -340,8 +340,35 @@ export function keysOf(env) {
   ];
 }
 
-export async function ask({ prompt, tier, keys, env = process.env, exec = run, log = console.log }) {
-  const plain = Object.fromEntries(Object.entries(env).filter(([k]) => !/TOKEN|API_KEY|SECRET/.test(k)));
+const plainEnv = (env) => Object.fromEntries(Object.entries(env).filter(([k]) => !/TOKEN|API_KEY|SECRET/.test(k)));
+
+const installing = new Map();
+// Installs the pinned Claude Code CLI into $RUNNER_TEMP/reviewer only when an OAuth key is actually reached (after
+// passedBefore and any ANTHROPIC_API_KEY_* calls). Deduplicated across concurrent diff parts.
+export function installReviewer(env = process.env, { root = ROOT, spawnImpl = spawn } = {}) {
+  const dir = join(env.RUNNER_TEMP, 'reviewer');
+  const bin = join(dir, 'node_modules/.bin/claude');
+  // Check in-flight install BEFORE existsSync(bin) so a concurrent caller never observes a half-installed binary mid-npm-ci.
+  if (installing.has(dir)) return installing.get(dir);
+  if (existsSync(bin)) return Promise.resolve(bin);
+  const job = new Promise((resolve, reject) => {
+    mkdirSync(dir, { recursive: true });
+    for (const f of ['package.json', 'package-lock.json']) copyFileSync(join(root, '.github/workflows/ci-review', f), join(dir, f));
+    const child = spawnImpl('npm', ['ci', '--prefix', dir, '--no-audit', '--no-fund'], {
+      env: plainEnv(env),
+      stdio: ['ignore', 'inherit', 'inherit'],
+    });
+    child.on('error', reject);
+    child.on('close', (code) => (code === 0 ? resolve(bin) : reject(new Error(`npm ci for the pinned reviewer exited ${code}`))));
+  }).finally(() => {
+    installing.delete(dir);
+  });
+  installing.set(dir, job);
+  return job;
+}
+
+export async function ask({ prompt, tier, keys, env = process.env, exec = run, ensureCli, log = console.log }) {
+  const plain = plainEnv(env);
   const shared = [
     '--model',
     tier.model,
@@ -379,12 +406,13 @@ export async function ask({ prompt, tier, keys, env = process.env, exec = run, l
     '{"mcpServers":{}}',
     '--no-session-persistence',
   ];
+  const cliBin = ensureCli ?? (exec === run ? installReviewer : (e) => join(e.RUNNER_TEMP, 'reviewer/node_modules/.bin/claude'));
   let last = { error: 'no key is set', spent: true };
   for (const key of keys) {
     const credit = key.as === 'ANTHROPIC_API_KEY';
     const [command, args] = credit
       ? [process.execPath, [`${ROOT}.github/workflows/ci-review/api-review.mjs`, ...shared, ASK]]
-      : [join(env.RUNNER_TEMP, 'reviewer/node_modules/.bin/claude'), [...claude, ...shared, ASK]];
+      : [await cliBin(plain), [...claude, ...shared, ASK]];
     const got = await exec(command, args, { input: prompt, env: { ...plain, [key.as]: env[key.name] }, minutes: credit ? 10 : 25 });
     keepUsage(got.out, env);
     last = answerOf(got.out, got.code);
@@ -418,15 +446,44 @@ async function passedBefore(repo, name) {
   return null;
 }
 
+// Reads the diff against the merge-base of HEAD (main) and `head`. On a shallow checkout (`fetch-depth: 1`), asks GitHub's
+// compare endpoint for the merge-base SHA so git only fetches the 1-2 commits needed instead of the full history, and falls
+// back to unshallowing + local `git merge-base` if the compare endpoint or shallow fetch cannot answer.
+export async function diffOf({ repo, head, git, fetch = githubFetch, token = githubToken() }) {
+  const mainHead = git(['rev-parse', 'HEAD']).trim();
+  let base = null;
+  try {
+    const res = await fetch(`/repos/${repo}/compare/${mainHead}...${head}?per_page=1`, {
+      headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), accept: 'application/vnd.github+json' },
+    });
+    const cmp = res.ok ? await res.json() : null;
+    if (SHA40.test(cmp?.merge_base_commit?.sha)) base = cmp.merge_base_commit.sha;
+  } catch {
+    // fall through to local git merge-base
+  }
+  if (base) {
+    try {
+      const want = [...new Set([base, head])].filter((sha) => sha !== mainHead);
+      if (want.length) git(['fetch', '--quiet', '--no-tags', '--depth=1', 'origin', ...want]);
+    } catch {
+      base = null;
+    }
+  }
+  if (!base) {
+    if (git(['rev-parse', '--is-shallow-repository']).trim() === 'true') git(['fetch', '--quiet', '--no-tags', '--unshallow', 'origin']);
+    git(['fetch', '--quiet', '--no-tags', 'origin', head]);
+    base = git(['merge-base', 'HEAD', head]).trim();
+  }
+  return git(['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--full-index', base, head]);
+}
+
 async function review(dir) {
   const { GITHUB_REPOSITORY: repo, GITHUB_OUTPUT, GITHUB_EVENT_PATH } = process.env;
   const pull = JSON.parse(readFileSync(GITHUB_EVENT_PATH, 'utf8')).pull_request;
   const head = pull.head.sha;
   if (!SHA40.test(head) || pull.head.repo?.full_name !== repo) throw new Error('not a pull request of this repository');
   const git = (args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 512 << 20 });
-  git(['fetch', '--quiet', '--no-tags', 'origin', head]);
-  const base = git(['merge-base', 'HEAD', head]).trim();
-  const diff = git(['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--full-index', base, head]);
+  const [diff, entries] = await Promise.all([diffOf({ repo, head, git }), standingDecisions()]);
   if (!diff.trim()) throw new Error('the diff is empty: there is nothing to review');
   const decide = (verdict, note) => {
     mkdirSync(dir, { recursive: true });
@@ -435,13 +492,17 @@ async function review(dir) {
   };
 
   const read = (name) => readFileSync(new URL(`./ci-review/${name}`, import.meta.url), 'utf8');
-  const standing = relevantDecisions(diff, await standingDecisions());
+  const standing = relevantDecisions(diff, entries);
   const brief = read(briefFor()).replace('<!-- RELEVANT_OWNER_DECISIONS -->', () => standing.join('\n'));
   const name = passName(pull.number, brief, diff);
   const before = await passedBefore(repo, name).catch((e) => void console.log(`no earlier PASS is known: ${e.message}`));
   if (before) return decide({ verdict: 'PASS', findings: [`note: this same diff already passed (${before})`], cleared: [] }, 'carried');
 
-  const folded = showBinaries(sectionsOf(diff).map(foldSection), blobsOf()).join('');
+  const rawSections = sectionsOf(diff);
+  const foldedSections = rawSections.map(foldSection);
+  const folded = (
+    foldedSections.some((s) => /^Binary files .+ differ$/m.test(s)) ? showBinaries(foldedSections, blobsOf()) : foldedSections
+  ).join('');
   const parts = splitDiff(folded);
   if (parts.length > MAX_PARTS)
     return decide(

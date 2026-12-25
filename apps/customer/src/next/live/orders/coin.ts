@@ -21,10 +21,10 @@ import {
 } from '../../../features/trade/plain';
 import type { VenuePreview } from '../../../features/trade/venue-api';
 import type { Draft, Preview, Problem } from '../../plug';
-import { apartWords, downTo, getsCents, paysCents, sellsAll } from '../moves/coin-figures';
+import { apartWords, downTo, getsCents, paysCents, sellsAll, unsoldStep } from '../moves/coin-figures';
 import type { Facts } from './facts';
 import { CHANGED, first, newDraft, unchanged, type Plan, type Planned } from './plan';
-import { blank, CLOSED, onlyCancels, OWN_RULE, PASSED, type Found, type Judged } from './rules';
+import { blank, CLOSED, onlyCancels, onlyCancelsWhy, OWN_RULE, PASSED, type Found, type Judged } from './rules';
 import { coinOf, feeFirst, passedWords, shown, type Refusal } from './words';
 
 export type CoinDraft = Extract<Draft, { do: 'open' | 'close' }>;
@@ -188,7 +188,7 @@ export function judgeCoin(draft: CoinDraft, f: Facts): Judged<CoinOrder> {
   // What is owned can still be sold where nothing new may be bought.
   if (closed && (side === 'buy' || (closed !== 'close_only' && closed !== 'delisted_here')))
     stops('market', `next.market_${closed}`, `${coin} ${CLOSED[closed]}.`);
-  else if (onlyCancels(f)) stops('market', 'next.market_cancel_only', `${coin} takes no new orders right now.`);
+  else if (onlyCancels(f)) stops('market', ...onlyCancelsWhy(f, `${coin} takes no new orders right now.`));
   if (side === 'buy') {
     if (f.ownRule)
       problems.push({
@@ -252,13 +252,7 @@ export function judgeCoin(draft: CoinDraft, f: Facts): Judged<CoinOrder> {
   if (coins && side === 'sell' && many > coins.coin)
     stops('size', 'next.not_enough', `You have ${shown(str(coins.coin))} ${coin} free to sell.`);
   const whole = side === 'sell' && coins !== undefined && coins !== null && sub(coins.coin, many) < (dec(market.lotSize) ?? ZERO);
-  if (coins && draft.do === 'close' && dec(draft.share) === ONE && many < coins.coin)
-    problems.push({
-      field: 'size',
-      code: 'next.dust_stays',
-      words: `${shown(str(sub(coins.coin, many)))} ${coin} stays: ${coin} goes in steps of ${shown(market.lotSize)}.`,
-      weight: 'warns',
-    });
+  if (coins && side === 'sell') problems.push(...unsoldStep(coins.coin, many, coin, market.lotSize));
 
   /** What it trades at if all of it went now, or once its price is there. */
   const fills = rests ? at : dec((side === 'buy' ? best?.ask : best?.bid) ?? price)!;
