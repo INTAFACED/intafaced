@@ -10,7 +10,7 @@ export const JOURNEY_DIR = 'apps/customer/tests/real-app';
 export const JOURNEY_FILE = /\.pw\.mjs$/;
 const GLOB_CHARS = /[*?[\]{}()!+@\s\\]/;
 // How long the walks of one machine may take. A longer file runs alone.
-export const SHARD_MINUTES = 4.5;
+export const SHARD_MINUTES = 2;
 const PR_TARGET_MINUTES = 3;
 export const MAX_SHARDS = 90;
 const STEP = /^\s*test\(/gm;
