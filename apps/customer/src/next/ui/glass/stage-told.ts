@@ -1240,7 +1240,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       says('Its price would stand', p),
       ...(x.own ? [gain(`Your ${many(x.amount, 5)} ${a!.symbol}${ownEnds}`, own)] : []),
       ...buys.map((o) => gain(`If your buy of ${many(o.size, 5)} ${a!.symbol} at ${said(o)} fills`, o.makes ?? '0')),
-      ...(x.own && move < 0 && owned?.stopsRead === 'unknown'
+      ...(x.own && cmp(move, '0') < 0 && owned?.stopsRead === 'unknown'
         ? [says('The stop of your coins', 'can’t be read, so it isn’t counted')]
         : []),
       ...(x.ps.length === 1 ? [gain(`Your ${x.ps[0]!.side} ${x.ps[0]!.leverage}×${end(x.ps[0]!.market)}`, trade)] : []),
