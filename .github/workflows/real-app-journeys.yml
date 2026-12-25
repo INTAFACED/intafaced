@@ -721,6 +721,8 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - uses: ./.github/actions/journey-runner
+        with:
+          binaries: 'false'
       - name: Install
         run: pnpm install --frozen-lockfile
       - name: Install the browser
