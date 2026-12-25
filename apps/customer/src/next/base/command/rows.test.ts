@@ -1,6 +1,6 @@
 /** Command rows, negation safety, and throw resilience in Command.list() / refresh() / tick() / repeat(). */
 import { afterEach, expect, it, vi } from 'vitest';
-import type { Account, Danger, Draft, Exit, Live, Market, Plug, Position, Quote, Reviewed, Said } from '../../plug.ts';
+import type { Account, Danger, Draft, Exit, Live, Market, Order, Plug, Position, Quote, Reviewed, Said } from '../../plug.ts';
 import { actsOf, type Seen, type Row } from './rows.ts';
 import { Command, UNSEEN } from './command.ts';
 
@@ -404,4 +404,48 @@ it('resets step to list when typing out of an ask sheet without clobbering an in
   sendingBox.close();
   sendingBox.open();
   expect(sendingBox.read()).toMatchObject({ open: true, step: 'review', review: { state: 'sending' } });
+});
+
+// Catches: a change to just the size also undoing a new price while the form was open.
+it('checks the same order at submit and distinguishes a lost read from a closed order', () => {
+  const order: Order = {
+    id: 'o',
+    market: ETH.id,
+    kind: 'limit',
+    side: 'buy',
+    size: '2',
+    filled: '0',
+    price: '1400',
+    trigger: null,
+    closesOnly: false,
+    at: 0,
+  };
+  let read: ReturnType<Plug['orders']['read']> = live([order]).read();
+  const plug = basePlug({ orders: { ...live([]), read: () => read } });
+  const seen = partial<Seen>({
+    plug,
+    mine: partial<Seen['mine']>({ points: () => 0 }),
+    host: { here: () => ETH.id, open: () => undefined },
+  });
+  const row = partial<Row>({ thing: { is: 'order', order, market: ETH } });
+  const edit = actsOf(seen, row).find((a) => a.id === 'change')?.do;
+  if (edit?.to !== 'ask') throw new Error('No change form');
+  const submit = () => edit.ask.done({ price: '1400', size: '3' });
+  for (const state of [
+    { is: 'old', at: 0, value: [order] },
+    { is: 'old', at: 0, value: [] },
+    { is: 'loading' },
+    { is: 'unknown', why: 'offline' },
+  ] as const) {
+    read = state;
+    expect(submit(), state.is).toMatchObject({ field: 'price', words: expect.stringMatching(/checked|read/) });
+  }
+  read = live([]).read();
+  expect(submit()).toMatchObject({ field: 'price', words: expect.stringContaining('isn’t open') });
+  for (const next of [{ price: '1450' }, { size: '1' }, { target: '1550' }, { market: 'BTC-PERP' }]) {
+    read = live([{ ...order, ...next }]).read();
+    expect(submit(), JSON.stringify(next)).toMatchObject({ field: 'price', words: expect.stringContaining('changed') });
+  }
+  read = live([{ ...order, price: '1400.00', size: '2.0', filled: '1' }]).read();
+  expect(submit()).toEqual({ to: 'review', draft: { do: 'change order', orderId: 'o', size: '3' } });
 });

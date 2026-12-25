@@ -1,3 +1,4 @@
+import { orderEditProblem } from '../../base/order-edit.ts';
 import { coverAll, coversRest, currentPosition } from '../../base/cover.ts';
 import { useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
@@ -1855,14 +1856,22 @@ function EditPosition({ r }: { r: Position }) {
   );
 }
 function EditOrder({ r }: { r: Order }) {
-  const { review } = useShell(),
+  const { review, tell } = useShell(),
+    orders = usePlug().orders,
     m = useMarket(r.market);
   const [value, edit] = useState(r.trigger ?? r.price ?? ''),
     [size, set] = useState(r.size);
   function change() {
+    const problem = orderEditProblem(orders.read(), r);
+    if (problem) return tell(problem);
     if (r.role !== 'entry' && (r.kind === 'stop' || r.kind === 'target'))
       review({ do: 'protect', market: r.market, stop: 'keep', target: 'keep', [r.kind]: value });
-    else review({ do: 'change order', orderId: r.id, price: value, size });
+    else {
+      const newPrice = cmp(value, r.trigger ?? r.price ?? '0') !== 0,
+        newSize = cmp(size, r.size) !== 0;
+      if (!newPrice && !newSize) return tell('Nothing changed yet.');
+      review({ do: 'change order', orderId: r.id, ...(newPrice ? { price: value } : {}), ...(newSize ? { size } : {}) });
+    }
   }
   return (
     <Card typed title={'Change ' + base(r.market) + ' ' + r.kind}>

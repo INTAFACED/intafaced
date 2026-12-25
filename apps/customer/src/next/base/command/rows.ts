@@ -1,4 +1,5 @@
 /** What can be found, in which order, and what can be done with each. No state: the same text and the same account give the same rows. */
+import { orderEditProblem } from '../order-edit.ts';
 import { waitingSize } from '../distance.ts';
 import { canOfferFix, coverAll, coversRest, currentPosition } from '../cover.ts';
 import { lastDid } from './did.ts';
@@ -8,7 +9,6 @@ import type { PersonOrder } from '../../plug/person.ts';
 import type { SaleAsk } from './sale.ts';
 import type { WaitLook } from '../../plug/waits.ts';
 import type { Visit } from '../house.ts';
-import { isOld } from '../old.ts';
 import { abs, cmp, div, mul, plain as short, round, sub } from '../dec.ts';
 import { KEEPS, lineOf, readFor } from './copied.ts';
 import { deeds, room, topics } from './deeds.ts';
@@ -455,18 +455,14 @@ function askOrder(s: Seen, o: Order, m: Market | null): Ask {
       { id: 'size', label: 'Size', first: o.size },
     ],
     done: (v) => {
-      const now = list(s.plug.orders).find((x) => x.id === o.id);
-      if (!now)
-        return {
-          field: 'price',
-          words: isOld(s.plug.orders) ? 'Your orders are being checked. Try again in a moment.' : 'This order isn’t open any more.',
-        };
+      const problem = orderEditProblem(s.plug.orders.read(), o);
+      if (problem) return { field: 'price', words: problem };
       const p = amountOf(v['price'] ?? ''),
         z = amountOf(v['size'] ?? '');
       if (!p) return { field: 'price', words: 'That isn’t a price.' };
       if (!z) return { field: 'size', words: 'That isn’t a size.' };
-      const newPrice = cmp(p, now.price ?? now.trigger ?? '0') !== 0,
-        newSize = cmp(z, now.size) !== 0;
+      const newPrice = cmp(p, o.price ?? o.trigger ?? '0') !== 0,
+        newSize = cmp(z, o.size) !== 0;
       if (!newPrice && !newSize) return { field: 'price', words: 'Nothing changed yet.' };
       return {
         to: 'review',
