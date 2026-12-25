@@ -710,6 +710,14 @@ describe('what isn’t known', () => {
   });
 
   // The mark changes a cross trade's required margin while a person reads. A different position or an isolated transfer needs a new review.
+  // Catches: "ETH isolated" that says "still being read" for good, because nobody asked for a market that no page looks at.
+  it('reads how a market stands when somebody only names it', async () => {
+    const tab = world().tab();
+    expect(tab.seen('ETH-PERP')).toBeNull();
+    expect(tab.leverage('ETH-PERP')).toBeNull();
+    await vi.waitFor(() => expect(tab.leverage('ETH-PERP')).toMatchObject({ leverageBps: 50_000, marginMode: 'cross' }));
+  });
+
   it('keeps a cross leverage review through ticks between reads and again before signing', async () => {
     const w = world();
     w.state.position = { side: 'long', size: '1' };

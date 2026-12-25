@@ -3,7 +3,7 @@
  * the picture at once. Money that waits for the person stands above the form and is answered there.
  */
 import { leads } from '../columns/can.ts';
-import { useContext, useMemo, useRef, useSyncExternalStore, type CSSProperties, type JSX } from 'react';
+import { useContext, useMemo, useSyncExternalStore, type CSSProperties, type JSX } from 'react';
 import { toPixel } from '../../base/dec.ts';
 import { useBeside } from '../columns/beside.tsx';
 import type { Dec } from '../../plug.ts';
@@ -13,13 +13,12 @@ import { useGap, useHad, useWhy } from '../columns/state.tsx';
 import { ColIs, HouseIs, Sign, cash, pct, seenOf, useKnown, useOpen, usePlug, type Col, type House } from '../columns/kit.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
 import { keyOf, type Page } from '../columns/trail.ts';
-import { Form, MoveCard, NAME, Review, Waits, draftOf, planOf, useTill } from './money-form.tsx';
+import { Form, MoveCard, NAME, Review, Waits, draftOf, isEmpty, planOf, useTill } from './money-form.tsx';
 import { Costs, Lately, Months, Years } from './money-lately.tsx';
 import { CENT, Picture } from './money-picture.tsx';
 import { Pane } from './pool.tsx';
 import { Stage, type RoomProps } from './stage.tsx';
 import { useWould } from './would.ts';
-import { useOn } from '../columns/kept.ts';
 import './money.css';
 
 /** What opens beside the picture. Anything else (a coin, a trade) rises over the room as it does at Home. */
@@ -56,7 +55,7 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
     last = trail.at(-1),
     over = !!last && !BESIDE.has(last.k),
     side = over ? undefined : last,
-    [t, set] = useTill(side);
+    [t, set] = useTill(side, isEmpty(useKnown(plug.money?.places), useKnown(plug.money?.gaps)));
   useKnown(plug.money?.ways);
   useKnown(plug.holdings);
   // From a page beside the picture the next one opens after it; whatever rises over the room starts anew.
@@ -71,20 +70,12 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
     waits = (useKnown(plug.money?.moves) ?? [])
       .filter((m) => m.needs && !m.endedAt)
       .sort((a, b) => Number(side?.k === 'move' && side.id === b.id) - Number(side?.k === 'move' && side.id === a.id));
-  // Somebody whose wallet is empty can't move anything out of it, so the form begins with bringing money in.
   const wide = useMedia(WIDE),
     vast = useMedia(VAST),
     /** Three months side by side fill the widest screen. With fewer, the years stand beside them. */
     months = useKnown(plug.money?.statements)?.length ?? 0,
     /** Nothing of theirs has moved yet. */
-    quiet = useKnown(plug.money?.activity({ what: 'money' }))?.lines.length === 0,
-    places = useKnown(plug.money?.places),
-    begun = useRef(false);
-  useOn([places], () => {
-    if (begun.current || !places) return;
-    begun.current = true;
-    if (!side && Number(places.find((p) => p.where === 'wallet')?.value ?? 0) === 0) set({ mode: 'add', from: 'trading', to: 'wallet' });
-  });
+    quiet = useKnown(plug.money?.activity({ what: 'money' }))?.lines.length === 0;
   const form = !side || FILLS.has(side.k),
     away = !!house.elsewhere?.({ room: 'money', part: 'move' }),
     pour = (from: Where, to: Where, text: string): void => {

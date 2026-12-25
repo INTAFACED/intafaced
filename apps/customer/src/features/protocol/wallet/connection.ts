@@ -27,6 +27,7 @@ export function createWalletConnection(
   let discovered = !discovery;
   let restoreStarted = false;
   let turn = 0;
+  let closed = 0;
   let notComingBack = false;
   let running: (() => void) | null = null;
   let unwatch: (() => void) | null = null;
@@ -78,6 +79,7 @@ export function createWalletConnection(
 
   function disconnect() {
     turn += 1;
+    closed += 1;
     remember(store, null);
     set({ status: 'disconnected', ...NOTHING_HELD });
     stopWaiting();
@@ -154,6 +156,12 @@ export function createWalletConnection(
     }
   }
 
+  function stop() {
+    running?.();
+    running = null;
+    watchProvider();
+  }
+
   return {
     getState: () => state,
     subscribe(listener: () => void) {
@@ -166,23 +174,31 @@ export function createWalletConnection(
       return () => void overtaken.delete(listener);
     },
     start,
-    stop() {
-      running?.();
-      running = null;
-      watchProvider();
+    stop,
+    /** Somebody else may sit here next: no wallet of this person stays, connected or in the list, and the browser is asked again for its own. */
+    startAfresh() {
+      const on = running !== null;
+      stop();
+      disconnect();
+      set({ wallets: [] });
+      if (on) start();
     },
     async connect(wallet: DiscoveredWallet) {
       turn += 1;
+      const at = closed;
       notComingBack = false;
       restoreStarted = true;
       set({ problem: null, status: 'connecting' });
       try {
         const accounts = await wallet.provider.request({ method: 'eth_requestAccounts' });
         const chain = await wallet.provider.request({ method: 'eth_chainId' });
+        // Closed while this one was still answering: a yes that comes now is no longer meant for whoever sits here.
+        if (closed !== at) return;
         adopt(wallet, accounts, chain);
         if (firstAddress(accounts)) remember(store, wallet.info.rdns);
         else set({ problem: 'connectNoAccount' });
       } catch (error) {
+        if (closed !== at) return;
         const rejected = typeof error === 'object' && error !== null && (error as { code?: number }).code === 4001;
         set({ status: 'disconnected', problem: rejected ? 'connectRejected' : 'connectFailed' });
       }

@@ -1044,7 +1044,7 @@ test("#14902: a viewer's own Access email signs up with its code filled for them
     );
     assert.equal(spoofed.status, 404, "the mailbox never answers an email that is not the viewer's own");
 
-    const page = (typedAddress) => {
+    const page = (typedAddress, { nextDoor = false } = {}) => {
       const listeners = {};
       const intervals = [];
       class Input {
@@ -1057,6 +1057,7 @@ test("#14902: a viewer's own Access email signs up with its code filled for them
             requestSubmit() {
               this.sent += 1;
             },
+            querySelector: (sel) => (nextDoor && sel === 'b' ? { textContent: typedAddress } : null),
           };
         }
         get value() {
@@ -1072,11 +1073,11 @@ test("#14902: a viewer's own Access email signs up with its code filled for them
           return true;
         }
       }
-      const field = new Input('code');
+      const field = new Input(nextDoor ? '' : 'code');
       const asked = [];
       const store = new Map();
       const world = {
-        document: { querySelectorAll: (sel) => (sel.includes('name="code"') ? [field] : []) },
+        document: { querySelectorAll: (sel) => (sel.includes(nextDoor ? 'autocomplete="one-time-code"' : 'name="code"') ? [field] : []) },
         addEventListener: (type, fn) => (listeners[type] ??= []).push(fn),
         sessionStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) },
         setInterval: (fn) => intervals.push(fn),
@@ -1092,7 +1093,7 @@ test("#14902: a viewer's own Access email signs up with its code filled for them
         },
       };
       vm.runInNewContext(WATCH_SCRIPT, world);
-      for (const fn of listeners.input ?? []) fn({ target: { name: 'identifier', value: typedAddress } });
+      if (!nextDoor) for (const fn of listeners.input ?? []) fn({ target: { name: 'identifier', value: typedAddress } });
       return {
         field,
         tick: async () => {
@@ -1113,6 +1114,13 @@ test("#14902: a viewer's own Access email signs up with its code filled for them
     await other.tick();
     assert.equal(other.field.value, '', 'any other address gets nothing filled');
     assert.equal(other.field.form.sent, 0);
+    // Catches: "We sent 6 digits to …" at the new front's door and an empty field, on a beta that sends no real mail.
+    const next = page('alice@gmail.com', { nextDoor: true });
+    await next.tick();
+    assert.deepEqual([next.field.value, next.field.form.sent], ['123456', 0], 'her code is filled, and the field sends itself');
+    const nextOther = page('alice@work.example', { nextDoor: true });
+    await nextOther.tick();
+    assert.equal(nextOther.field.value, '', 'and nothing for any other address');
 
     const tokens = readInvited(paths.invited);
     assert.ok(tokens.has(alice));

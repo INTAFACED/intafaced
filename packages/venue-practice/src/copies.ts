@@ -1,5 +1,5 @@
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { AddressReader, AddressReaderError, type RealAccount } from '@intafaced/address-reader';
+import { AddressReader, AddressReaderError, type RealAccount, type RealRecord } from '@intafaced/address-reader';
 import type {
   AccountCopyForget,
   AccountCopyFrom,
@@ -37,6 +37,8 @@ export interface CopiesDeps {
   readonly take: (standing: Standing, source: CopySource, reading: string) => void;
   readonly undo: (no: number, before: number) => void;
   readonly forget: (no: number) => void;
+  /** Reads what happened there before, for the copy that may follow. It ends when that is there, or didn't come. */
+  readonly past: (no: number, source: CopySource, record: Promise<RealRecord>) => Promise<void>;
   /** The address behind a borrowed book, or null when it is gone. */
   readonly bookOf: (id: string) => string | null;
   readonly warn: (message: string) => void;
@@ -52,7 +54,7 @@ const LINE_MOST = 200;
 /** What was read is shown and may be copied for this long. Prices go on without it, so an older one would not be what they see. */
 const KEPT_MS = 15 * 60_000;
 const KEPT_MOST = 1_000;
-/** The fee tier and what is elsewhere come after the reading. Nobody waits longer for them than this. */
+/** The fee tier, what is elsewhere and what happened before come after the reading. Nobody waits longer for them than this. */
 const BESIDES_MS = 2_000;
 /** A reading that takes longer has failed, so that it holds up nobody who waits behind it. */
 const LOOK_MS = 15_000;
@@ -311,10 +313,12 @@ export class AccountCopies {
         await within(BESIDES_MS, settled(this.reads.record(address, 'past').then((record) => later({ record }))), () => undefined);
       return;
     }
+    const record = this.reads.record(address);
     const asked = Promise.allSettled([
       this.reads.volume(address).then((volume) => later({ volume })),
-      this.reads.record(address).then((record) => later({ record })),
+      record.then((record) => later({ record })),
       this.reads.others(address).then((others) => (job.others = others)),
+      this.deps.past(this.deps.standing(job.owner).no, job.source, record),
     ]);
     await within(BESIDES_MS, asked, () => undefined);
   }

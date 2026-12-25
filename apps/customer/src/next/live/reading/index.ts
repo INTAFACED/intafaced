@@ -282,10 +282,10 @@ const later = kept(({ made, day: _day }: { made: Made; day: string }) => {
   const trades = ended.map((one) => one.trade);
   return { last: lastTrade(trades, untold, Date.now()), weeks: foundLately(made.weeks, Date.now()) };
 });
-/** How far the past was read. What was traded before a copy comes some seconds behind it, so until then the account isn't "without a trade". */
+/** How far the past was read. What was traded before a copy may come behind it, so until then the account isn't "without a trade". */
 export function pastOf(now: Answer<Made>, before: Before): Reading['past'] {
   const none = { fills: 0, trades: 0, since: null };
-  if (before === 'loading' || before?.state === 'coming') return { state: 'reading', ...none, words: '' };
+  if (before === 'loading' || before?.state === 'coming' || before?.older) return { state: 'reading', ...none, words: '' };
   if (!has(now)) return now.missing === 'loading' ? { state: 'reading', ...none, words: '' } : { state: 'unread', ...none, words: now.why };
   const { rows } = now.value.from;
   const { length: trades } = now.value.weeks.facts;

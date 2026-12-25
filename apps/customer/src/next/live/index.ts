@@ -28,6 +28,7 @@ import * as market from './market';
 import * as money from './money';
 import { asksWhich } from './money/copied';
 import { moneyWith } from './money/rooms';
+import { everyFundingKey } from './money/lists';
 import { pastComes, standsAnew } from './money/settled';
 import * as then from './money/then';
 import { createLasts, type Counted } from './lasts';
@@ -256,7 +257,7 @@ const typed: SayDeps = {
   orders: account.orders,
   holdings: money.holdings,
   watchlist,
-  setting: (id) => orders.seen(id)?.leverage ?? null,
+  setting: (id) => orders.leverage(id),
   lastRisk: () => {
     const now = lastRisk.read();
     return 'value' in now ? now.value : null;
@@ -393,6 +394,10 @@ const { which, ...ownCopy } = createCopy({
     orders.lookAgain();
   },
   coming: pastComes,
+  grew() {
+    const { address } = owner.read();
+    if (address) reloadVenueReads(everyFundingKey(address));
+  },
 });
 asksWhich(which);
 const withVisitors = forVisitors({

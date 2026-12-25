@@ -1866,6 +1866,8 @@ export function createOrders(deps: OrdersDeps) {
   return {
     /** What was last read about a market, for a page that has no reads of its own. */
     seen: (market: string): Facts | null => known.get(market) ?? null,
+    /** How the next trade in a market would stand. Asking reads it: "ETH isolated" names one that no page may have looked at. */
+    leverage: (market: string): Facts['leverage'] | null => glanceAt(market)?.leverage ?? null,
     /** The market in front of the person: its figures are the freshest. */
     front: (market: string) => void (fronts = market),
     preview,
