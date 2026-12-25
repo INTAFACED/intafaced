@@ -91,6 +91,7 @@ export class Store {
     topOf: () => readonly MarketId[],
     from?: { desks: Desks; on: string },
     initialOn?: string,
+    initialArea?: { w: number; h: number },
   ) {
     this.kinds = kinds;
     this.kept = kept;
@@ -106,7 +107,7 @@ export class Store {
     this.mine = raw;
     this.now = this.see({
       desks,
-      area: { w: 1432, h: 838 },
+      area: initialArea && initialArea.w > 0 && initialArea.h > 0 ? initialArea : { w: 1432, h: 838 },
       full: null,
       away: {},
       turned: null,

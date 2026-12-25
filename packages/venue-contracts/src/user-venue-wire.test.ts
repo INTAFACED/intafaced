@@ -240,6 +240,8 @@ describe('user-venue wire', () => {
       difference: n('341.87'),
       differenceCents: n('341.87'),
       receipt: [{ key: 'price', label: 'Price & exit', detail: 'Stop exited early', amount: n('341.87'), cents: n('341.87') }],
+      priceByMarket: [{ symbol: 'BTC-PERP', pricePnlA: n('-649.8'), pricePnlB: n('-268.2') }],
+      traderChangeBeforeFunding: n('-712.45'),
       identical: false,
       actualEvents: [],
       gaps: scenario.gaps,
