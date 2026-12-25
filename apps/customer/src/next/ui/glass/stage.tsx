@@ -94,11 +94,13 @@ function useCoin(trail: readonly Page[], always: boolean): string | null {
 
 /** The pages where something is held. */
 const HELD: ReadonlySet<string> = new Set(['sure', 'suresell', 'suremoney']);
+/** A panel that opens with a review comes without its rise: what is held stands where it stays. */
+const useStill = (trail: readonly Page[]): string => useState(() => (HELD.has(trail.at(-1)!.k) ? ' still' : ''))[0];
 export function Stage(p: Props): JSX.Element {
   const plug = usePlug(),
     lens = useLens<HTMLDivElement>(12, 26, 60),
     last = p.trail.at(-1)!,
-    [still] = useState(() => HELD.has(last.k)),
+    still = useStill(p.trail),
     id = useCoin(p.trail, false);
   useOn([], () => {
     if (!lens.ref.current?.contains(document.activeElement)) lens.ref.current?.focus({ preventScroll: true });
@@ -107,7 +109,7 @@ export function Stage(p: Props): JSX.Element {
     <>
       <div className="veil" onClick={p.shut} />
       <div
-        className={`stage sheet${id ? ' two' : ''}${still ? ' still' : ''}`}
+        className={`stage sheet${id ? ' two' : ''}${still}`}
         ref={lens.ref}
         style={lens.style}
         role="dialog"
@@ -125,9 +127,10 @@ export function Stage(p: Props): JSX.Element {
 }
 /** The same, beside Home. Before anything is picked it shows what holds most of the person's money. */
 export function Dock(p: Props): JSX.Element {
-  const id = useCoin(p.trail, true);
+  const id = useCoin(p.trail, true),
+    still = useStill(p.trail);
   return (
-    <Pane className={`stage dock${id ? ' two' : ''}`} edge={20}>
+    <Pane className={`stage dock${id ? ' two' : ''}${still}`} edge={20}>
       <Inside {...p} id={id} />
     </Pane>
   );
