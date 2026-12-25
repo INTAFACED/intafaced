@@ -5,6 +5,7 @@ import { idea, useExample, useFirstLine } from '../first/entry.ts';
  * what the words mean, and the page behind it shows what they would do before anything is sent.
  */
 import { isZero } from '../../base/dec.ts';
+import { question, usePriceCommand } from '../first/scenario.tsx';
 import {
   useContext,
   useEffect,
@@ -50,6 +51,7 @@ export function Dock({
   plug,
   open,
   under,
+  covered,
   here,
   room,
   visit,
@@ -58,6 +60,7 @@ export function Dock({
   plug: Plug;
   open: Open;
   /** A sheet lies over it. */ under: boolean;
+  covered: boolean;
   here: MarketId | null;
   room: Room;
   visit(r: Room): void;
@@ -225,15 +228,8 @@ export function Dock({
       ? (formsOf(plug, typed.text).find((f) => f.deed === 'margin' || fills(f.page)) ?? null)
       : null,
   );
-  const stays = useRef(false);
-  useEffect(() => {
-    if (move === null) return;
-    times.line.put({ is: 'if', move }, true);
-    return () => {
-      if (!stays.current) times.line.now();
-      stays.current = false;
-    };
-  }, [move, times]);
+  const home = room === 'home' && !under && !covered;
+  const stays = usePriceCommand(times.line, move, home, () => leave());
   // Home shows the answer in its total and its line, so it comes back to them, and goes back to where it was.
   const answers = !!page || move !== null;
   useEffect(() => {
@@ -243,7 +239,7 @@ export function Dock({
     if (!el || was < 8) return;
     el.scrollTo({ top: 0, behavior: 'smooth' });
     return () => {
-      if (!stays.current) el.scrollTo({ top: was, behavior: 'smooth' });
+      if (!el.querySelector('.price-question')) el.scrollTo({ top: was, behavior: 'smooth' });
     };
   }, [answers, room]);
   const leave = (): void => {
@@ -261,7 +257,7 @@ export function Dock({
       return;
     }
     if (move !== null && r === on) {
-      stays.current = true;
+      stays.current = home;
       leave();
       return;
     }
@@ -338,14 +334,12 @@ export function Dock({
                 </Answer>
               ) : move !== null ? (
                 <Answer
-                  title={`If everything ${move < 0 ? 'falls' : 'rises'} ${Math.abs(move * 100)
-                    .toFixed(1)
-                    .replace('.0', '')}%`}
-                  go="Keep it so"
+                  title={home ? 'Price scenario' : question(move)}
+                  go={home ? 'Keep it so' : 'Close'}
                   press={() => take(on)}
                   foot="Nothing happens to your money. This is only a look."
                 >
-                  <WhatSum move={move} />
+                  {home || under || covered ? null : <WhatSum move={move} />}
                 </Answer>
               ) : page && on ? (
                 <Answer
