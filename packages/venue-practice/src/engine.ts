@@ -1463,7 +1463,9 @@ export class PracticeEngine {
         const p = s.positions.get(symbol);
         const alone = p !== undefined && settingOf(s, this.market(symbol)).mode === 'isolated';
         const due = toMoney(-mul(mul(owed.size, price), rate));
-        const has = alone ? p.margin : s.positions.size === 0 ? s.cash : null;
+        // Cap isolated funding at current isolated equity (`margin + unrealised`) so negative posted margin with open profit still pays.
+        const mark = this.markOf(symbol) ?? price;
+        const has = alone ? toMoney(atLeastZero(add(p.margin, sub(mul(p.size, mark), p.cost)))) : s.positions.size === 0 ? s.cash : null;
         const amount = has === null ? due : max(due, -atLeastZero(has));
         const ref = `funding:${symbol}:${owed.hour}`;
         tx.book('funding', ref, amount);

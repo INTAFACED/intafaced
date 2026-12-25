@@ -429,4 +429,62 @@ describe('ten-minute twin-future replay', () => {
     expect(closed.receipt.reduce((s, l) => add(s, l.cents), ZERO)).toBe(closed.differenceCents);
     expect(closed.differenceCents).toBe(sub(roundToCent(closed.changed.endEquity), roundToCent(closed.baseline.endEquity)));
   });
+
+  // Catches: negative `removable` blocking profit removal in replay and negative `marginUsed` on isolated positions with withdrawn profit.
+  it('allows removing margin from a profitable negative-margin isolated position in replay', async () => {
+    const startMs = Date.parse('2026-12-22T10:00:00Z');
+    const candles = Array.from({ length: 10 }, (_, i) => ({
+      openMs: startMs + i * 60_000,
+      openPrice: a('20000'),
+      highPrice: a('20000'),
+      lowPrice: a('20000'),
+      closePrice: a('20000'),
+      baseVolume: a('10'),
+    }));
+    const steps = buildStepsFromCandles({
+      coins: BTC_ETH_COINS,
+      tenMinCandles: [{ symbol: 'BTC-PERP', candles }],
+      startMs,
+      endMs: startMs + TEN_MINUTES_MS,
+    });
+    const scenario: ReplayScenarioInternal = {
+      id: 'test-negative-isolated-margin',
+      source: 'recorded',
+      address: null,
+      title: 'Negative isolated margin',
+      subtitle: 'Profit withdrawn while open',
+      startMs,
+      endMs: startMs + TEN_MINUTES_MS,
+      primaryMarket: 'BTC-PERP',
+      listedCoins: BTC_ETH_COINS,
+      leadCandles: [],
+      revealedCandles: [{ symbol: 'BTC-PERP', candles }],
+      fundingRates: [],
+      initialCash: a('1000'),
+      initialPositions: [
+        {
+          symbol: 'BTC-PERP',
+          size: a('1'),
+          cost: a('10000'),
+          margin: a('-300'),
+          leverage: 10,
+          marginMode: 'isolated',
+        },
+      ],
+      initialOrders: [],
+      volume14d: ZERO,
+      steps,
+      actualEvents: [],
+      gaps: [],
+    };
+    // Isolated equity = -300 + (20000 - 10000) = 9700; minimumMargin = 2000; removable = 7700.
+    expect(buildPublicScenario(scenario).marginUsed).toBe(ZERO);
+    const result = await runTwinFutures(scenario, { kind: 'margin', symbol: 'BTC-PERP', direction: 'remove', amount: a('500') }, null);
+    expect(result.changed.refused).toBeNull();
+    expect(result.changed.events.some((e) => e.what === 'decision')).toBe(true);
+    expect(result.changed.events.some((e) => e.what === 'refused')).toBe(false);
+    expect(result.changed.frames.at(-1)?.cash).toBe(a('1500'));
+    expect(result.changed.frames.at(-1)?.positions[0]?.margin).toBe(a('-800'));
+    expect(result.changed.endEquity).toBe(result.baseline.endEquity);
+  });
 });

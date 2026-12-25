@@ -235,7 +235,7 @@ class ReplayEngine extends PracticeEngine {
     const r = this.risk(s);
     const positions = r.positions.map((p) => mapPosition(p, this.marketOf(p.symbol).tick)).sort((a, b) => a.symbol.localeCompare(b.symbol));
     const openProfit = r.positions.reduce((sum, p) => add(sum, p.unrealised), ZERO);
-    const isolatedMargin = r.positions.reduce((sum, p) => (p.mode === 'isolated' ? add(sum, p.position.margin) : sum), ZERO);
+    const isolatedMargin = r.positions.reduce((sum, p) => (p.mode === 'isolated' ? add(sum, atLeastZero(p.position.margin)) : sum), ZERO);
     const marginUsed = add(add(r.crossInitial, isolatedMargin), r.held);
     const orders = [...s.orders.values()].sort((a, b) => a.seq - b.seq).map(mapOrder);
     return {
@@ -565,7 +565,7 @@ class ReplayEngine extends PracticeEngine {
       if (compare(amount, free) > 0) this.refuse('insufficient_balance', `only ${formatAmount(free)} ${ASSET} is free to add to margin`);
     } else {
       const minimumMargin = max(pr.initial, mul(abs(pr.value), REMOVAL_FLOOR, 'ceil'));
-      const removable = toMoney(min(pr.position.margin, atLeastZero(sub(add(pr.position.margin, pr.unrealised), minimumMargin))));
+      const removable = toMoney(atLeastZero(sub(add(pr.position.margin, pr.unrealised), minimumMargin)));
       if (compare(amount, removable) > 0)
         this.refuse('insufficient_balance', `at most ${formatAmount(removable)} ${ASSET} can be removed from margin`);
     }

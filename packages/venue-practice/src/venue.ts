@@ -1440,7 +1440,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const lockedBy = { inOrders: ordered, margin: sub(locked, ordered), staked: ZERO };
     const positions = (now?.positions ?? [])
       .map((p) => this.viewOf(p))
-      .map(({ symbol, side, margin }) => ({ symbol, side, margin }))
+      .map(({ symbol, side, margin }) => ({ symbol, side, margin: atLeastZero(margin) }))
       .sort((a, b) => a.symbol.localeCompare(b.symbol));
     const marginFor = positions.length > 0 && locked > ZERO ? { amount: lockedBy.margin, positions } : undefined;
     const coins = [...s.coins]
@@ -1464,7 +1464,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       free,
       // the fee comes out of what arrives
       ...(this.paysOn ? { withdrawable: toMoney(atLeastZero(r.leaves)) } : {}),
-      usedMargin: isolated.reduce((sum, p) => add(sum, p.position.margin), r.crossInitial),
+      usedMargin: isolated.reduce((sum, p) => add(sum, atLeastZero(p.position.margin)), r.crossInitial),
       maintenanceMargin: maintenance,
       marginRatio: compare(r.equity, ZERO) > 0 ? { known: true, value: div(maintenance, r.equity, 'ceil') } : { known: false },
       crossAvailable: { known: true, value: sub(r.crossValue, r.crossMaintenance) },
@@ -1628,7 +1628,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       size: abs(p.position.size),
       margin,
       minimumMargin,
-      removable: toMoney(min(margin, atLeastZero(sub(add(margin, p.unrealised), minimumMargin)))),
+      removable: toMoney(atLeastZero(sub(add(margin, p.unrealised), minimumMargin))),
       free: atLeastZero(r.free),
       asset: ASSET,
       liquidationPrice: p.liquidation,
