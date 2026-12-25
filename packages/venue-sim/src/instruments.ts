@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import { pathToFileURL } from 'node:url';
 import type { TestInstrument } from './instruments/shared.js';
 
 export type { TestInstrument } from './instruments/shared.js';
@@ -28,7 +27,7 @@ export async function loadTestInstruments(dir: URL = new URL('./instruments/', i
   for (const name of names) {
     const symbol = INSTRUMENT_FILE.exec(name)?.[2];
     if (symbol === undefined) continue;
-    const mod: unknown = await import(pathToFileURL(new URL(name, dir).pathname).href);
+    const mod: unknown = await import(new URL(name, dir).href);
     const instrument = defaultOf(mod);
     if (!instrument || instrument.market.symbol !== symbol)
       throw new Error(`TEST instrument file ${name} must default-export the market ${symbol}, got ${instrument?.market.symbol}`);
