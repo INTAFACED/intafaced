@@ -1,4 +1,7 @@
+import { mkdtempSync, rmSync } from 'node:fs';
 import http from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -7,6 +10,7 @@ import { parseAmount as a } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
   venueClientOrderId,
+  withdrawalAssetOf,
   type PlaceUserOrderIntent,
   type PreparedVenueAction,
   type ReplaceUserOrderIntent,
@@ -14,9 +18,10 @@ import {
   type VenueIntent,
   type VenueSignature,
 } from '@intafaced/venue-contracts';
+import { PracticeStore, PracticeVenue, type ListedCoin } from '@intafaced/venue-practice';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { HttpUserVenue } from './http-user-venue.js';
-import { listedTestStore } from './venue-listing-store.js';
+import { listedTestStore, MemoryVenueListingStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
@@ -398,4 +403,540 @@ describe('UserVenueDoor.settleUnanswered: what became of an action whose answer 
       expect(await door.settleUnanswered(principal, prepared.actionKey)).toEqual({ state: 'lapsed', detail: null });
     });
   });
+
+  // Catches: settleUnanswered returning lapsed for a landed amend_order or withdraw whose submit reply was lost.
+  it('never lapses a landed amend_order or withdraw past expiry and lapses ones that never reached the venue (project-state#5683)', async () => {
+    venue.sim.declareAmendsInPlace(true);
+    try {
+      let dropReply = false;
+      const { door, store } = bench({ dropSubmitReply: () => dropReply });
+      const orig = limitBuy('amend-lost-orig', '2500');
+      const origPrep = await door.prepare(principal, { owner, signer, intent: orig });
+      expect((await door.submit(principal, origPrep.actionKey, await sign(origPrep.prepared))).outcome).toMatchObject({ accepted: true });
+      const origCloid = venueClientOrderId(venue.sim.venue.id, orig.clientOrderKey);
+
+      const amendPrep = await door.prepare(principal, {
+        owner,
+        signer,
+        intent: { kind: 'amend_order', symbol: 'ETH-PERP', venueClientOrderId: origCloid, amount: a('0.05'), price: a('2500') },
+        actionKey: `amend:${owner}:lost-ack`,
+      });
+      dropReply = true;
+      expect((await door.submit(principal, amendPrep.actionKey, await sign(amendPrep.prepared))).outcome).toEqual({
+        definite: false,
+        reason: 'timeout',
+      });
+      dropReply = false;
+
+      clock.now = amendPrep.prepared.expiresAtMs! + 24 * 60 * 60_000;
+      expect(await door.settleUnanswered(principal, amendPrep.actionKey)).toEqual({ state: 'accepted', detail: null });
+
+      // Never-landed amend_order still lapses after deadline (and the landed amend's market hold is now freed).
+      const neverPrep = await door.prepare(principal, {
+        owner,
+        signer,
+        intent: { kind: 'amend_order', symbol: 'ETH-PERP', venueClientOrderId: origCloid, amount: a('0.02'), price: a('2500') },
+        actionKey: `amend:${owner}:never-sent-wire`,
+      });
+      await store.signOnce(USER, neverPrep.actionKey, await sign(neverPrep.prepared), new Date(clock.now));
+      expect(await door.settleUnanswered(principal, neverPrep.actionKey)).toEqual({ state: 'waiting', detail: null });
+      clock.now = neverPrep.prepared.expiresAtMs! + 24 * 60 * 60_000;
+      expect(await door.settleUnanswered(principal, neverPrep.actionKey)).toEqual({ state: 'lapsed', detail: null });
+
+      // Landed withdraw with lost reply settles as accepted (never lapsed); never-landed withdraw lapses past deadline.
+      const wdPrep = await door.prepare(principal, {
+        owner,
+        signer,
+        intent: {
+          kind: 'withdraw',
+          asset: withdrawalAssetOf(venue.sim.venue, 'USDC'),
+          amount: a('100'),
+          destination: owner,
+          withdrawalKey: `wd:${owner}:lost-ack`,
+        },
+      });
+      dropReply = true;
+      expect((await door.submit(principal, wdPrep.actionKey, await sign(wdPrep.prepared))).outcome).toEqual({
+        definite: false,
+        reason: 'timeout',
+      });
+      dropReply = false;
+      clock.now = wdPrep.prepared.expiresAtMs! + 24 * 60 * 60_000;
+      expect(await door.settleUnanswered(principal, wdPrep.actionKey)).toEqual({ state: 'accepted', detail: null });
+
+      const neverWd = await door.prepare(principal, {
+        owner,
+        signer,
+        intent: {
+          kind: 'withdraw',
+          asset: withdrawalAssetOf(venue.sim.venue, 'USDC'),
+          amount: a('50'),
+          destination: owner,
+          withdrawalKey: `wd:${owner}:never-wire`,
+        },
+      });
+      await store.signOnce(USER, neverWd.actionKey, await sign(neverWd.prepared), new Date(clock.now));
+      clock.now = neverWd.prepared.expiresAtMs! + 24 * 60 * 60_000;
+      expect(await door.settleUnanswered(principal, neverWd.actionKey)).toEqual({ state: 'lapsed', detail: null });
+    } finally {
+      venue.sim.declareAmendsInPlace(false);
+    }
+  });
 });
+
+describe(
+  'settleUnanswered for non-place_order actions against the real practice exchange (project-state#5683)',
+  { timeout: 60_000 },
+  () => {
+    const ETH_COINS: readonly ListedCoin[] = [
+      { coin: 'ETH', dex: null, szDecimals: 4, maxLeverage: 20, onlyIsolated: false, marginTiers: [{ from: '0', maxLeverage: 20 }] },
+    ];
+
+    async function setupPractice(opts: { readonly marginChangeMode?: 'hide' | 'not_offered' } = {}) {
+      let clockMs = NOW_MS;
+      const dir = mkdtempSync(join(tmpdir(), 'door-settle-practice-'));
+      const dbPath = join(dir, 'practice.sqlite');
+      const practiceStore = new PracticeStore(dbPath);
+      const practice = new PracticeVenue({
+        id: 'practice',
+        displayName: 'Practice',
+        appEnv: 'test',
+        chainId: 421_614,
+        deposit: null,
+        clock: () => new Date(clockMs),
+        store: practiceStore,
+        markets: ETH_COINS,
+        start: a('100000'),
+        addresses: null,
+        history: {
+          candles: async () => [],
+          candlesSoFar: async ({ endMs }) => ({ rows: [], wholeToMs: endMs }),
+          fundingHistory: async () => [],
+          wideBook: async ({ coin }) => ({ coin, timeMs: clockMs, bids: [], asks: [] }),
+        },
+      });
+      const setMarket = (bid: string, ask: string, mark: string) => {
+        practice.onBook({ coin: 'ETH', timeMs: clockMs, bids: [{ px: bid, sz: '500' }], asks: [{ px: ask, sz: '500' }] });
+        practice.onPrices({
+          coin: 'ETH',
+          mark,
+          oracle: mark,
+          dayOpen: mark,
+          funding: null,
+          openInterest: null,
+          dayBaseVolume: null,
+          dayVolume: null,
+        });
+      };
+      setMarket('2999', '3000', '3000');
+
+      let dropSubmitReply = false;
+      let generationOverride: string | null = null;
+      let orderReads = 0;
+      const wrapped = new Proxy({} as PracticeVenue, {
+        get(_unused, prop, receiver) {
+          if (prop === 'marginChange' && opts.marginChangeMode === 'hide') return undefined;
+          if (prop === 'marginChange' && opts.marginChangeMode === 'not_offered') {
+            return async () => {
+              throw new VenueRefusalError({ venueId: 'practice', code: 'not_offered', detail: 'marginChange is not offered here' });
+            };
+          }
+          if (prop === 'openOrders' && generationOverride !== null) {
+            return async (...args: Parameters<PracticeVenue['openOrders']>) => {
+              const res = await practice.openOrders(...args);
+              return { ...res, account: generationOverride! };
+            };
+          }
+          if (prop === 'orderByClientId') {
+            return async (...args: Parameters<PracticeVenue['orderByClientId']>) => {
+              orderReads += 1;
+              const res = await practice.orderByClientId(...args);
+              return generationOverride !== null ? { ...res, account: generationOverride } : res;
+            };
+          }
+          if (prop === 'submit') {
+            return async (prepared: PreparedVenueAction, signature: VenueSignature) => {
+              const answer = await practice.submit(prepared, signature);
+              return dropSubmitReply ? ({ definite: false, reason: 'connection_lost' } as const) : answer;
+            };
+          }
+          const value = Reflect.get(practice, prop, receiver) as unknown;
+          return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(practice) : value;
+        },
+      });
+
+      const listings = new MemoryVenueListingStore();
+      await listings.appendListing({
+        venueId: 'practice',
+        symbol: 'ETH-PERP',
+        version: 1,
+        change: 'listing',
+        opensAt: new Date('2026-01-01T00:00:00.000Z'),
+        delistsAt: null,
+        routing: 'show',
+        approvalId: 'test-stack-listing:practice:ETH-PERP',
+        proposerId: 'TEST fixture',
+        approverId: 'TEST fixture approval',
+        executorId: 'TEST fixture',
+        reason: 'TEST fixture listing',
+        recordedAt: new Date('2026-01-01T00:00:00.000Z'),
+      });
+      const store = new InMemoryPreparedActionStore();
+      const door = new UserVenueDoor({
+        connect: async () => wrapped,
+        appEnv: 'test',
+        store,
+        stepUp: { require: async () => ({ stepUpEventId: 'unused', consumedAt: null, replayed: false }) },
+        builder: BUILDER,
+        now: () => new Date(clockMs),
+        listings: new StoreVenueRoutingGate(listings),
+        slippageCapBps: 500,
+        closeSlippageBps: 1000,
+        ordersPageMax: 100,
+      });
+      const signPractice = async (prepared: PreparedVenueAction) => {
+        const t = prepared.typedData as TestVenueTypedData;
+        const signature = await key.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
+        return { digest: prepared.digest, signature, signedBy: owner };
+      };
+      const sendOk = async (intent: VenueIntent, actionKey?: string) => {
+        const prep = await door.prepare(principal, { owner, signer, intent, ...(actionKey ? { actionKey } : {}) });
+        const res = await door.submit(principal, prep.actionKey, await signPractice(prep.prepared));
+        expect(res.outcome).toMatchObject({ definite: true, accepted: true });
+        return prep;
+      };
+
+      await sendOk({ kind: 'approve_builder_fee', builder: BUILDER.address, maxFeeBps: BUILDER.feeBps }, `builder:${owner}:p-settle`);
+      await sendOk({ kind: 'update_leverage', symbol: 'ETH-PERP', leverageBps: 50_000, marginMode: 'isolated' }, `lev:${owner}:p-settle`);
+
+      return {
+        practice,
+        store,
+        door,
+        setMarket,
+        signPractice,
+        sendOk,
+        setDrop: (v: boolean) => {
+          dropSubmitReply = v;
+        },
+        setGeneration: (g: string | null) => {
+          generationOverride = g;
+        },
+        get orderReads() {
+          return orderReads;
+        },
+        advance: (ms: number) => {
+          clockMs += ms;
+          setMarket('2999', '3000', '3000');
+        },
+        close() {
+          practiceStore.close();
+          rmSync(dir, { recursive: true, force: true });
+        },
+      };
+    }
+
+    // Catches: settleUnanswered returning lapsed after expiry for a landed update_isolated_margin whose ack was lost,
+    // inviting a duplicate margin top-up.
+    it('settles a landed update_isolated_margin as accepted (never lapsed) and stays waiting when venue lacks marginChange', async () => {
+      const env = await setupPractice();
+      try {
+        await env.sendOk({
+          kind: 'place_order',
+          symbol: 'ETH-PERP',
+          side: 'buy',
+          type: 'market',
+          amount: a('1'),
+          price: a('3100'),
+          timeInForce: 'IOC',
+          reduceOnly: false,
+          clientOrderKey: `order:${owner}:iso-open`,
+          builderFee: null,
+        });
+
+        const marginPrep = await env.door.prepare(principal, {
+          owner,
+          signer,
+          intent: {
+            kind: 'update_isolated_margin',
+            symbol: 'ETH-PERP',
+            direction: 'add',
+            amount: a('500'),
+            changeKey: `margin:${owner}:1`,
+          },
+        });
+        env.setDrop(true);
+        expect((await env.door.submit(principal, marginPrep.actionKey, await env.signPractice(marginPrep.prepared))).outcome).toEqual({
+          definite: false,
+          reason: 'connection_lost',
+        });
+        env.setDrop(false);
+
+        // Past expiry: margin add landed on PracticeVenue, so settleUnanswered MUST report accepted (never lapsed).
+        env.advance(4 * 24 * 60 * 60_000);
+        expect(await env.door.settleUnanswered(principal, marginPrep.actionKey)).toEqual({ state: 'accepted', detail: null });
+
+        // Never-landed margin add lapses once past deadline.
+        const neverPrep = await env.door.prepare(principal, {
+          owner,
+          signer,
+          intent: {
+            kind: 'update_isolated_margin',
+            symbol: 'ETH-PERP',
+            direction: 'add',
+            amount: a('250'),
+            changeKey: `margin:${owner}:2`,
+          },
+        });
+        await env.store.signOnce(USER, neverPrep.actionKey, await env.signPractice(neverPrep.prepared), new Date(NOW_MS));
+        env.advance(4 * 24 * 60 * 60_000);
+        expect(await env.door.settleUnanswered(principal, neverPrep.actionKey)).toEqual({ state: 'lapsed', detail: null });
+      } finally {
+        env.close();
+      }
+
+      // On a venue without marginChange (either omitted in-process or throwing not_offered over HTTP like Hyperliquid),
+      // settleUnanswered waits before deadline and lapses once over without throwing or deadlocking the market forever.
+      for (const marginChangeMode of ['hide', 'not_offered'] as const) {
+        const noRead = await setupPractice({ marginChangeMode });
+        try {
+          await noRead.sendOk({
+            kind: 'place_order',
+            symbol: 'ETH-PERP',
+            side: 'buy',
+            type: 'market',
+            amount: a('1'),
+            price: a('3100'),
+            timeInForce: 'IOC',
+            reduceOnly: false,
+            clientOrderKey: `order:${owner}:iso-open-${marginChangeMode}`,
+            builderFee: null,
+          });
+          const prep = await noRead.door.prepare(principal, {
+            owner,
+            signer,
+            intent: {
+              kind: 'update_isolated_margin',
+              symbol: 'ETH-PERP',
+              direction: 'add',
+              amount: a('500'),
+              changeKey: `margin:${owner}:${marginChangeMode}`,
+            },
+          });
+          noRead.setDrop(true);
+          await noRead.door.submit(principal, prep.actionKey, await noRead.signPractice(prep.prepared));
+          noRead.setDrop(false);
+          expect(await noRead.door.settleUnanswered(principal, prep.actionKey)).toEqual({ state: 'waiting', detail: null });
+          noRead.advance(4 * 24 * 60 * 60_000);
+          expect(await noRead.door.settleUnanswered(principal, prep.actionKey)).toEqual({ state: 'lapsed', detail: null });
+        } finally {
+          noRead.close();
+        }
+      }
+    });
+
+    // Catches: settleUnanswered returning lapsed for landed cancel_order, cancel_orders, and move_trigger after signedExpiry passes.
+    it('settles landed cancel_order, cancel_orders, and move_trigger as accepted past expiry, while never-landed ones lapse', async () => {
+      const env = await setupPractice();
+      try {
+        // 1) cancel_order landed with lost reply
+        const limit1 = `order:${owner}:c1`;
+        await env.sendOk({
+          kind: 'place_order',
+          symbol: 'ETH-PERP',
+          side: 'buy',
+          type: 'limit',
+          amount: a('0.1'),
+          price: a('2500'),
+          timeInForce: 'GTC',
+          reduceOnly: false,
+          clientOrderKey: limit1,
+          builderFee: null,
+        });
+        const cancel1 = await env.door.prepare(principal, {
+          owner,
+          signer,
+          intent: { kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: limit1 },
+          actionKey: `cancel:${limit1}`,
+        });
+        env.setDrop(true);
+        await env.door.submit(principal, cancel1.actionKey, await env.signPractice(cancel1.prepared));
+        env.setDrop(false);
+        env.advance(10 * 60_000);
+        expect(await env.door.settleUnanswered(principal, cancel1.actionKey)).toEqual({ state: 'accepted', detail: null });
+
+        // 2) cancel_orders landed with lost reply
+        const limit2 = `order:${owner}:c2`;
+        await env.sendOk({
+          kind: 'place_order',
+          symbol: 'ETH-PERP',
+          side: 'buy',
+          type: 'limit',
+          amount: a('0.1'),
+          price: a('2500'),
+          timeInForce: 'GTC',
+          reduceOnly: false,
+          clientOrderKey: limit2,
+          builderFee: null,
+        });
+        const cloid2 = venueClientOrderId('practice', limit2);
+        const cancelBatch = await env.door.prepare(principal, {
+          owner,
+          signer,
+          intent: { kind: 'cancel_orders', orders: [{ symbol: 'ETH-PERP', venueClientOrderId: cloid2 }] },
+          actionKey: `cancel-batch:${owner}:c2`,
+        });
+        env.setDrop(true);
+        await env.door.submit(principal, cancelBatch.actionKey, await env.signPractice(cancelBatch.prepared));
+        env.setDrop(false);
+        env.advance(10 * 60_000);
+        expect(await env.door.settleUnanswered(principal, cancelBatch.actionKey)).toEqual({ state: 'accepted', detail: null });
+
+        // 3) move_trigger landed with lost reply
+        await env.sendOk({
+          kind: 'place_order',
+          symbol: 'ETH-PERP',
+          side: 'buy',
+          type: 'market',
+          amount: a('1'),
+          price: a('3100'),
+          timeInForce: 'IOC',
+          reduceOnly: false,
+          clientOrderKey: `order:${owner}:open-for-trig`,
+          builderFee: null,
+        });
+        const stopKey = `order:${owner}:stop-for-move`;
+        await env.sendOk({
+          kind: 'place_order',
+          symbol: 'ETH-PERP',
+          side: 'sell',
+          type: 'market',
+          amount: a('1'),
+          price: a('2500'),
+          timeInForce: 'IOC',
+          reduceOnly: true,
+          clientOrderKey: stopKey,
+          trigger: { price: a('2800'), source: 'mark', role: 'stop_loss' },
+          builderFee: null,
+        });
+        const stopCloid = venueClientOrderId('practice', stopKey);
+        const movePrep = await env.door.prepare(principal, {
+          owner,
+          signer,
+          intent: { kind: 'move_trigger', symbol: 'ETH-PERP', venueClientOrderId: stopCloid, triggerPrice: a('2850'), price: a('2550') },
+          actionKey: `trigger-move:${owner}:lost`,
+        });
+        env.setDrop(true);
+        await env.door.submit(principal, movePrep.actionKey, await env.signPractice(movePrep.prepared));
+        env.setDrop(false);
+        env.advance(10 * 60_000);
+        expect(await env.door.settleUnanswered(principal, movePrep.actionKey)).toEqual({ state: 'accepted', detail: null });
+
+        // Control: never-landed move_trigger lapses after deadline.
+        const neverMove = await env.door.prepare(principal, {
+          owner,
+          signer,
+          intent: { kind: 'move_trigger', symbol: 'ETH-PERP', venueClientOrderId: stopCloid, triggerPrice: a('2860'), price: a('2560') },
+          actionKey: `trigger-move:${owner}:never`,
+        });
+        await env.store.signOnce(USER, neverMove.actionKey, await env.signPractice(neverMove.prepared), new Date(NOW_MS));
+        env.advance(10 * 60_000);
+        expect(await env.door.settleUnanswered(principal, neverMove.actionKey)).toEqual({ state: 'lapsed', detail: null });
+
+        // Control: never-landed move_trigger whose stop already fired at its old price lapses past deadline (never deadlocks market).
+        const firedMove = await env.door.prepare(principal, {
+          owner,
+          signer,
+          intent: { kind: 'move_trigger', symbol: 'ETH-PERP', venueClientOrderId: stopCloid, triggerPrice: a('2870'), price: a('2570') },
+          actionKey: `trigger-move:${owner}:fired-old`,
+        });
+        await env.store.signOnce(USER, firedMove.actionKey, await env.signPractice(firedMove.prepared), new Date(NOW_MS));
+        // Push mark below 2850 so the stop triggers and fires at its old 2850 trigger price.
+        env.setMarket('2800', '2801', '2800');
+        env.advance(10 * 60_000);
+        expect(await env.door.settleUnanswered(principal, firedMove.actionKey)).toEqual({ state: 'lapsed', detail: null });
+
+        // Control: partial cancel_orders batch where leg A is canceled but leg B still rests must NEVER report accepted,
+        // and lapses past deadline so leg B can be canceled without deadlocking the market.
+        const batchA = `order:${owner}:batch-a`;
+        const batchB = `order:${owner}:batch-b`;
+        for (const k of [batchA, batchB]) {
+          await env.sendOk({
+            kind: 'place_order',
+            symbol: 'ETH-PERP',
+            side: 'buy',
+            type: 'limit',
+            amount: a('0.1'),
+            price: a('2400'),
+            timeInForce: 'GTC',
+            reduceOnly: false,
+            clientOrderKey: k,
+            builderFee: null,
+          });
+        }
+        const partialBatch = await env.door.prepare(principal, {
+          owner,
+          signer,
+          intent: {
+            kind: 'cancel_orders',
+            orders: [
+              { symbol: 'ETH-PERP', venueClientOrderId: venueClientOrderId('practice', batchA) },
+              { symbol: 'ETH-PERP', venueClientOrderId: venueClientOrderId('practice', batchB) },
+            ],
+          },
+          actionKey: `cancel-batch:${owner}:partial`,
+        });
+        await env.store.signOnce(USER, partialBatch.actionKey, await env.signPractice(partialBatch.prepared), new Date(NOW_MS));
+        // Leg A is canceled separately while leg B stays resting.
+        await env.sendOk({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: batchA }, `cancel:${batchA}`);
+        expect(await env.door.settleUnanswered(principal, partialBatch.actionKey)).toEqual({ state: 'waiting', detail: null });
+        env.advance(10 * 60_000);
+        expect(await env.door.settleUnanswered(principal, partialBatch.actionKey)).toEqual({ state: 'lapsed', detail: null });
+      } finally {
+        env.close();
+      }
+    });
+
+    // Catches: orderState caching a practice final order under a generation-less key and serving it after the account generation changes.
+    it('isolates finishedOrders cache entries by account generation in orderState', async () => {
+      const env = await setupPractice();
+      try {
+        env.setGeneration('gen-1');
+        const key1 = `order:${owner}:gen-cache`;
+        // Submit a resting limit order so row.lastOutcome stores non-final status 'open', then cancel it so venue holds 'canceled'.
+        await env.sendOk({
+          kind: 'place_order',
+          symbol: 'ETH-PERP',
+          side: 'buy',
+          type: 'limit',
+          amount: a('0.1'),
+          price: a('2400'),
+          timeInForce: 'GTC',
+          reduceOnly: false,
+          clientOrderKey: key1,
+          builderFee: null,
+        });
+        await env.sendOk({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: key1 }, `cancel:${key1}`);
+
+        // First orders() read discovers final status 'canceled' via orderByClientId and caches it under generation 'gen-1'.
+        const readsBeforeFirst = env.orderReads;
+        const page1 = await env.door.orders(principal, owner, undefined, '20');
+        expect(page1.orders.find((i) => i.actionKey === key1)).toMatchObject({ state: 'accepted', order: { status: 'canceled' } });
+        expect(env.orderReads).toBeGreaterThan(readsBeforeFirst);
+
+        // Second read on the SAME generation hits finishedOrders without an extra orderByClientId call.
+        const readsBeforeSame = env.orderReads;
+        await env.door.orders(principal, owner, undefined, '20');
+        expect(env.orderReads).toBe(readsBeforeSame);
+
+        // Switching generation (as practice copy/undo does) must miss the gen-1 cache entry and re-read from the venue.
+        env.setGeneration('gen-2');
+        const readsBeforeSwitch = env.orderReads;
+        await env.door.orders(principal, owner, undefined, '20');
+        expect(env.orderReads).toBeGreaterThan(readsBeforeSwitch);
+      } finally {
+        env.close();
+      }
+    });
+  },
+);
