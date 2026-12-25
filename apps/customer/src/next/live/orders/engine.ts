@@ -24,6 +24,7 @@ import {
   type HoldBook,
   type Proof,
   type Told,
+  type VenueAccountSummary,
   type VenueApi,
   type VenueOrder,
   type VenueUp,
@@ -126,7 +127,7 @@ const LEG_SETTLES_MS = 60_000;
 const HEARD_MS = 3_000;
 
 /** `at`: when the exchange said it, by its own clock. Null: it may have changed since, and it is being asked for again. */
-export type Standing = Whole & { readonly at?: number | null };
+export type Standing = Whole & { readonly at?: number | null; readonly summary?: VenueAccountSummary | null };
 
 export interface OrdersDeps {
   /** Asked for each time: a renewed sign-in has a client of its own. */
@@ -706,8 +707,10 @@ export function createOrders(deps: OrdersDeps) {
       if (market || draft.do !== 'change order' || !now?.orders) return unread();
       return now.at === null ? doubted(unread(), null) : stopped(unread(), refusal('next.no_such_order', 'That order is no longer open.'));
     }
-    if (!ABOUT_OPEN.has(draft.do)) return previewOf(draft, market, last);
-    const { facts, sure } = openNow(market, last);
+    const sameSummary = whole?.()?.summary ?? null;
+    const synced = sameSummary ? { ...last, summary: sameSummary } : last;
+    if (!ABOUT_OPEN.has(draft.do)) return previewOf(draft, market, synced);
+    const { facts, sure } = openNow(market, synced);
     if (!sure) return doubted(previewOf(draft, market, facts), market);
     doubts.delete(market);
     return previewOf(draft, market, facts);

@@ -871,6 +871,8 @@ export interface DraftImpact {
   readonly unknownReasons: readonly string[];
   readonly withdrawableBefore: Dec | null;
   readonly withdrawableAfter: Dec | null;
+  /** Fresh cash outside trading (wallet / spending par dollars) that may also pay bills. */
+  readonly outsideCash?: Dec | null;
   readonly tradesInDanger: readonly {
     readonly market: MarketId;
     readonly side: Side;
@@ -885,6 +887,10 @@ export interface DraftImpact {
     readonly name: string;
     readonly amount: Dec;
     readonly dueDays: number;
+    /** Cumulative bills due up to and including this one. */
+    readonly cumulativeNeeded?: Dec;
+    /** Cash that may be used for this bill on its due day (after funding and outside cash). */
+    readonly availableAfter?: Dec | null;
     readonly shortfallBefore: Dec | null;
     readonly shortfallAfter: Dec | null;
     readonly beforeLiquidation: boolean;

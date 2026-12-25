@@ -1035,7 +1035,35 @@
     display: block;
     min-height: 23px;
     line-height: 16px;
-    padding-bottom: 5px;
+    padding-block-end: 5px;
+    text-align: start;
+    text-wrap: pretty;
+    &.draftImpact {
+      color: var(--fg);
+    }
+    &.draftImpact.unknown {
+      color: var(--dim);
+    }
+    & .impactMark {
+      color: var(--down);
+      font-weight: 560;
+    }
+    & .impactCut {
+      display: inline;
+      margin-inline-start: 4px;
+      padding: 0;
+      color: var(--fg);
+      font-weight: 560;
+      letter-spacing: 0;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      text-decoration-color: color-mix(in srgb, var(--fg) 58%, transparent);
+    }
+    & .impactCut:hover:enabled {
+      background: none;
+      color: var(--fg);
+      text-decoration-color: var(--fg);
+    }
   }
   & .cta {
     height: 32px;

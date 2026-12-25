@@ -1,4 +1,7 @@
 import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf } from '../../../base/exits.ts';
+import { impactLine } from '../../../base/draft-impact-words.ts';
+import { cover, veil } from '../../../base/veil.ts';
+import { still } from '../../../base/still.ts';
 import { inAndOut } from './cost';
 import { AccountGlance } from './Glance';
 import { Snapshot } from './Snapshot';
@@ -9,11 +12,11 @@ import { useLink } from '../Link';
 import { Exposure } from './Exposure';
 import { AtLevels, Profile } from './Levels';
 import { DepthCost } from './DepthCost';
-import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState, type ReactNode } from 'react';
-import type { Market } from '../../../plug';
+import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import type { Bill, Live, Market } from '../../../plug';
 import { cmp, div, mul, round, toPixel } from '../../../base/dec';
 import { waitingSize } from '../../../base/distance';
-import { dollars, noLess } from '../../../base/dollars';
+import { dollars, shownOpenSums } from '../../../base/dollars';
 import {
   called,
   Cash,
@@ -45,6 +48,9 @@ import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { ENTER } from '../../../base/keys.ts';
 export { Field };
 /** The exchange fires a stop or a target of a perpetual by its mark price, not by the last trade. */
+const NO_BILLS: Live<readonly Bill[]> = still<readonly Bill[]>({ is: 'known', value: [], at: 0 });
+const NO_PLACES: Live<readonly unknown[]> = still<readonly unknown[]>({ is: 'known', value: [], at: 0 });
+const STILL_ZERO: Live<number> = still<number>({ is: 'known', value: 0, at: 0 });
 const watches = ({ kind, quote }: Market): { unit: string; hint?: string } =>
   kind === 'perp' ? { unit: 'mark', hint: 'Fires at the mark price, not at the last trade' } : { unit: quote };
 function PublicPosition({ m, t }: { m: Market; t: Plan }) {
@@ -331,7 +337,34 @@ function OrderTicket({ m }: { m: Market }) {
     });
   // Without a stop their own usual one is offered, where there is none on the position either: that one goes along in the review.
   const { accepted, limit, instruction } = useDeskEvents(),
-    waiting = useFeed(t.p.orders);
+    waiting = useFeed(t.p.orders),
+    allPositions = useFeed(t.p.positions),
+    allBills = useFeed(t.p.bills ?? NO_BILLS),
+    hasBills = val(allBills)?.some((b) => !b.locked) ?? false,
+    impactContext = (val(allPositions)?.some((p) => p.market !== m.id) ?? false) || hasBills;
+  useFeed(!selected && impactContext && t.p.previewChanges ? t.p.previewChanges : STILL_ZERO);
+  useFeed(hasBills && t.p.money?.places ? t.p.money.places : NO_PLACES);
+  useFeed(hasBills && t.p.money?.gaps ? t.p.money.gaps : NO_PLACES);
+  const hidden = useSyncExternalStore(veil.watch, veil.on);
+  const sums = shownOpenSums(v);
+  const sizingPx =
+    t.draft?.do === 'open' && t.draft.kind === 'limit'
+      ? t.draft.price
+      : side === 'long'
+        ? (v?.worst ?? v?.price ?? q?.mark ?? null)
+        : (v?.price ?? q?.mark ?? null);
+  const impactNotice =
+    !selected && !t.issue && !t.next
+      ? impactLine(v?.impact, {
+          base: m.base,
+          price: sizingPx,
+          sizeStep: m.sizeStep,
+          hasContext: impactContext,
+          sized: Boolean(t.draft?.do === 'open' && v?.size),
+          availableAfter: sums.freeAfter,
+          exactAfterFree: v?.after?.free ?? null,
+        })
+      : null;
   const none =
       !selected &&
       !t.protect &&
@@ -706,12 +739,12 @@ function OrderTicket({ m }: { m: Market }) {
               </Pair>
             )}
             {v.fee != null ? (
-              <Pair name={v.margin != null ? 'Margin + fee' : 'Est. fee'}>
-                {v.margin != null && cash(v.margin) + ' + '}
-                <Cash of={v.fee} says={noLess(v.fee)} />
+              <Pair name={sums.margin != null ? (sums.feeOnFill ? 'Margin · fee on fill' : 'Margin + fee') : 'Est. fee'}>
+                {sums.margin != null && cash(sums.margin) + (sums.feeOnFill ? ' · ' : ' + ')}
+                <Cash of={v.fee} says={sums.fee!} />
               </Pair>
             ) : (
-              v.margin != null && <Pair name="Margin">{cash(v.margin)}</Pair>
+              sums.margin != null && <Pair name="Margin">{cash(sums.margin)}</Pair>
             )}
             {cost != null && (
               <Pair
@@ -737,12 +770,13 @@ function OrderTicket({ m }: { m: Market }) {
             )}
             {v.worst && <Pair name="Worst price">{price(v.worst, m)}</Pair>}
             <div className="power">
-              <Pair name={<b>Available after</b>}>{cash(v.after.free)}</Pair>
-              {v.after.free !== null && v.before.equity !== null && (
+              <Pair name={<b>Available after</b>}>{cash(sums.freeAfter)}</Pair>
+              {sums.freeAfter !== null && v.before.equity !== null && (
                 <div className="railBar" role="img" aria-label={'Available now ' + cash(v.before.free)}>
                   <i
                     style={{
-                      width: Math.max(0, Math.min(100, (toPixel(v.after.free) / Math.max(0.00001, toPixel(v.before.equity))) * 100)) + '%',
+                      width:
+                        Math.max(0, Math.min(100, (toPixel(sums.freeAfter) / Math.max(0.00001, toPixel(v.before.equity))) * 100)) + '%',
                     }}
                   />
                 </div>
@@ -754,7 +788,7 @@ function OrderTicket({ m }: { m: Market }) {
                     ? 'Liq. ' + price(v.liquidation.after, m)
                     : v.noLiquidationAfter
                       ? 'No liq. at this size'
-                      : 'Equity ' + cash(v.after.equity)}
+                      : 'Equity ' + cash(sums.equityAfter)}
                 </small>
               </div>
             </div>
@@ -820,24 +854,65 @@ function OrderTicket({ m }: { m: Market }) {
         )}
         <Exposure id={m.id} draft={editing || limit || instruction ? t.draft : null} preview={v} />
         <div className="orderAction">
-          <small role="status" className={!t.next && (t.issue || t.warning) ? 'warn' : ''}>
-            {t.sizeText === '' && t.issue === 'Enter a size above zero'
-              ? ''
-              : ((t.issue && dollars(t.issue)) ??
-                (t.warning && dollars(t.warning)) ??
-                (t.protect && !selected ? (
-                  t.when != null || t.kind === 'limit' ? (
-                    'Stop waits for a fill'
-                  ) : v?.price && valid(t.stopValue) ? (
-                    <StopHistory m={m} side={side} anchor={v.price} stop={t.stopValue} />
+          <small
+            role="status"
+            className={
+              !t.next && (t.issue || t.warning)
+                ? 'warn'
+                : !t.next && !t.issue && !t.warning && impactNotice
+                  ? impactNotice.warn
+                    ? 'draftImpact'
+                    : 'draftImpact unknown'
+                  : ''
+            }
+          >
+            {t.sizeText === '' && t.issue === 'Enter a size above zero' ? (
+              ''
+            ) : (t.issue && dollars(t.issue)) ? (
+              dollars(t.issue)
+            ) : (t.warning && dollars(t.warning)) ? (
+              dollars(t.warning)
+            ) : !t.next && impactNotice ? (
+              <>
+                {impactNotice.parts.map((part, idx) => {
+                  const text = hidden ? cover(part.text) : part.text;
+                  return part.red ? (
+                    <span key={idx} className="impactMark">
+                      {text}
+                    </span>
                   ) : (
-                    'With a stop'
-                  )
-                ) : !selected && m.kind === 'perp' ? (
-                  'No stop'
-                ) : (
-                  ''
-                )))}
+                    text
+                  );
+                })}
+                {impactNotice.cutLabel && impactNotice.safeBase && (
+                  <>
+                    {' '}
+                    <button
+                      type="button"
+                      className="impactCut"
+                      onClick={() => {
+                        t.unitTo('base');
+                        t.sizeTo(impactNotice.safeBase!);
+                      }}
+                    >
+                      {hidden ? cover(impactNotice.cutLabel) : impactNotice.cutLabel}
+                    </button>
+                  </>
+                )}
+              </>
+            ) : t.protect && !selected ? (
+              t.when != null || t.kind === 'limit' ? (
+                'Stop waits for a fill'
+              ) : v?.price && valid(t.stopValue) ? (
+                <StopHistory m={m} side={side} anchor={v.price} stop={t.stopValue} />
+              ) : (
+                'With a stop'
+              )
+            ) : !selected && m.kind === 'perp' ? (
+              'No stop'
+            ) : (
+              ''
+            )}
             {t.fits && (
               <button
                 type="button"

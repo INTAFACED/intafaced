@@ -447,11 +447,12 @@ export const risked = derive((get): Answer<HurtAccount> => {
   }));
 });
 const everywhere = derive((get): Standing | null => {
-  const [open, waits] = [heldPositions(get), openOrders(get)];
+  const [open, waits, sum] = [heldPositions(get), openOrders(get), summary(get)];
   const [held, rests] = [orNull(open), orNull(waits)];
   const at = has(open) && has(waits) && !open.late && !waits.late ? Math.min(open.at, waits.at) : null;
   const listed = orNull(get(ownListing))?.map((one) => one.symbol) ?? null;
-  return held || rests ? { positions: held, orders: rests, listed, at } : null;
+  const nowSummary = orNull(sum);
+  return held || rests ? { positions: held, orders: rests, listed, at, summary: nowSummary } : null;
 });
 /** What is open and what rests in every market, for a press that is about all of them. */
 export const whole = (): Standing | null => everywhere.read();

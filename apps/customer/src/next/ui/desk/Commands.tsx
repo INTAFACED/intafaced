@@ -1,4 +1,4 @@
-import { dollars } from '../../base/dollars.ts';
+import { dollars, shownOpenSums } from '../../base/dollars.ts';
 import { aheadAt, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
 import { useLayoutEffect, useMemo, useState } from 'react';
 import type { Market, Step, Draft } from '../../plug';
@@ -136,7 +136,7 @@ function Effect({ draft }: { draft: Draft }) {
         </Pair>
       )}
       {v.fee != null && <Pair name="Fee">{costs(v.fee)}</Pair>}
-      <Pair name="Available after">{cash(v.after.free)}</Pair>
+      <Pair name="Available after">{cash(shownOpenSums(v).freeAfter)}</Pair>
       {problem && <span className="warn">{dollars(problem.words)}</span>}
     </div>
   );

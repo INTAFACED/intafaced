@@ -1891,6 +1891,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  gap: 11px;
 }
 .money .costs {
   flex: 0 1 auto;
@@ -2302,5 +2303,132 @@
   }
   & .face:last-child {
     color: var(--w3);
+  }
+}
+/* Upcoming bills kept free while trading (45-day Due Line). */
+.money .m-bills {
+  flex: none;
+  & .mb-add {
+    padding: 3px 8px;
+    border-radius: calc(5px * var(--k));
+    font-size: 13px;
+    font-weight: 560;
+    color: var(--w2);
+    transition:
+      background 0.16s,
+      color 0.16s;
+  }
+  & .mb-add:hover {
+    background: var(--wash);
+    color: var(--w1);
+  }
+  & .mb-body {
+    padding: 0 18px 14px;
+  }
+  & .mb-empty {
+    font-size: 11.5px;
+    line-height: 16px;
+    color: var(--w3);
+    text-wrap: pretty;
+  }
+  & .mb-form {
+    display: grid;
+    gap: 8px;
+  }
+  & .mb-pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 96px;
+    gap: 8px;
+  }
+  & .mb-field {
+    display: grid;
+    gap: 3px;
+    & span {
+      font-size: 11px;
+      color: var(--w3);
+    }
+    & input {
+      width: 100%;
+      height: 30px;
+      padding-inline: 8px;
+      border-radius: calc(5px * var(--k));
+      background: var(--fill);
+      border: 1px solid var(--hair);
+      color: var(--w1);
+      font-size: 12.5px;
+    }
+  }
+  & .mb-err {
+    font-size: 11.5px;
+    color: var(--down);
+  }
+  & .mb-save {
+    height: 30px;
+    border-radius: calc(5px * var(--k));
+    background: var(--wash);
+    border: 1px solid var(--hair);
+    color: var(--w1);
+    font-size: 12px;
+    font-weight: 560;
+  }
+  & .mb-save:hover {
+    background: var(--fill);
+  }
+  & .mb-list {
+    display: grid;
+    gap: 4px;
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    max-height: 220px;
+    overflow-y: auto;
+  }
+  & .mb-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 30px;
+    padding: 3px 6px;
+    margin-inline: -6px;
+    border-radius: calc(5px * var(--k));
+    font-size: 12px;
+  }
+  & .mb-name {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    & b {
+      font-weight: 540;
+      color: var(--w1);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    & small {
+      flex: none;
+      font-size: 11px;
+      color: var(--w3);
+    }
+  }
+  & .mb-amt {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+    color: var(--w1);
+    font-weight: 540;
+  }
+  & .mb-del {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border-radius: calc(4px * var(--k));
+    color: var(--w3);
+    font-size: 14px;
+    line-height: 1;
+  }
+  & .mb-del:hover {
+    background: var(--wash);
+    color: var(--w1);
   }
 }
