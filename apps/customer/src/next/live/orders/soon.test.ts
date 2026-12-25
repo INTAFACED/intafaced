@@ -6,19 +6,26 @@ beforeEach(() => void vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 const none = { ok: false, reason: 'unreachable', message: 'TEST no answer' } as const;
-/** Answers each question with the next of these, after so many ms. */
+/** Answers each question with the next of these, after so many ms on the clock of the test. */
 function service(...says: [number, ApiResult<string>][]) {
-  const asked = vi.fn(() => {
-    const [ms, answer] = says[Math.min(asked.mock.calls.length, says.length) - 1]!;
-    // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the clock is a fake one: this is how long the service takes
-    return new Promise<ApiResult<string>>((yes) => setTimeout(() => yes(answer), ms));
+  return vi.fn(async () => {
+    const [ms, answer] = says.length > 1 ? says.shift()! : says[0]!;
+    return new Promise<ApiResult<string>>((yes) => void answers.push({ at: Date.now() + ms, says: () => yes(answer) }));
   });
-  return asked;
+}
+let answers: { at: number; says: () => void }[] = [];
+async function passes(ms: number) {
+  for (const end = Date.now() + ms; Date.now() < end;) {
+    await vi.advanceTimersByTimeAsync(50);
+    for (const one of answers.filter(({ at }) => at <= Date.now())) one.says();
+    answers = answers.filter(({ at }) => at > Date.now());
+  }
+  await vi.advanceTimersByTimeAsync(0);
 }
 async function heard(ask: () => Promise<ApiResult<string>>, afterMs: number) {
   let said: unknown = 'nothing yet';
   void soon(ask).then((answer) => (said = answer));
-  await vi.advanceTimersByTimeAsync(afterMs);
+  await passes(afterMs);
   return said;
 }
 
@@ -26,7 +33,7 @@ async function heard(ask: () => Promise<ApiResult<string>>, afterMs: number) {
 it('asks a second time beside a question that hangs, and takes the answer that comes first', async () => {
   const ask = service([15_000, none], [200, { ok: true, data: 'second' }]);
   expect(await heard(ask, 2_800)).toEqual({ ok: true, data: 'second' });
-  await vi.advanceTimersByTimeAsync(20_000);
+  await passes(20_000);
   expect(ask).toHaveBeenCalledTimes(2);
 });
 it('waits for the first one too, and asks no third time', async () => {
