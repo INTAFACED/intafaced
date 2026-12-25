@@ -2216,6 +2216,7 @@ test('10x wins services benchmark — all three hot roads on big 90-day account 
 
   // Additional browser phase on the same synthetic account. Keep it out of the API timing window.
   console.log('DESK_STAGE opening');
+  page.setDefaultTimeout(20000);
   await page.setViewportSize({ width: 1710, height: 980 });
   await openToTrade(page, primary.who, primary.privateKey);
   await windowsAway(page);
@@ -2269,9 +2270,17 @@ test('10x wins services benchmark — all three hot roads on big 90-day account 
         )
         .toBe(true);
       console.log('DESK_STAGE ticket', i);
+      // An earlier buy can leave the existing stop covering only part of this position.
+      // In that case the desk asks us to choose Stop before it shows the price field.
+      const ticket = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
+      const protect = ticket.getByRole('checkbox', { name: 'Stop', exact: true });
+      const covered = await protect.isChecked();
+      console.log('DESK_STAGE initial stop checkbox', covered);
+      if (!covered) await protect.check();
       const size = '0.01';
       const expected = fromUnits(toUnits(current.size) + toUnits(size));
       await fillTicket(page, { market: 'BTC-PERP', side: 'long', size, stop: String(58000 - i * 100) });
+      console.log('DESK_STAGE review', i);
       const action = theTrade(page);
       const reviewed = await review(action);
       expect(reviewed.sends, reviewed.words).toBe(true);
