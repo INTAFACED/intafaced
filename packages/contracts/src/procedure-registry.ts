@@ -1082,23 +1082,8 @@ const part_identity_webauthn_procedures: readonly ProcedureRecord[] = [
 ];
 
 const part_indexer_procedures: readonly ProcedureRecord[] = [
-  m_indexer_procedures.INDEXER_EXPLORER_BLOCKS_LIST,
-  m_indexer_procedures.INDEXER_EXPLORER_BLOCKS_GET,
-  m_indexer_procedures.INDEXER_EXPLORER_TXS_LIST,
   m_indexer_procedures.INDEXER_EXPLORER_ADDRESS_TXS,
   m_indexer_procedures.INDEXER_EXPLORER_ADDRESS_SUMMARY,
-  m_indexer_procedures.INDEXER_EXPLORER_ADDRESS_HOLDINGS,
-  m_indexer_procedures.INDEXER_EXPLORER_ADDRESS_INTERNAL,
-  m_indexer_procedures.INDEXER_EXPLORER_ADDRESS_BALANCE_AT,
-  m_indexer_procedures.INDEXER_EXPLORER_TOKENS_BY_SYMBOL,
-  m_indexer_procedures.INDEXER_EXPLORER_POOLS_LIST,
-  m_indexer_procedures.INDEXER_EXPLORER_POOLS_GET,
-  m_indexer_procedures.INDEXER_EXPLORER_POOLS_SWAPS,
-  m_indexer_procedures.INDEXER_EXPLORER_TX_GET,
-  m_indexer_procedures.INDEXER_EXPLORER_TX_NETWORKS,
-  m_indexer_procedures.INDEXER_STATUS,
-  m_indexer_procedures.INDEXER_BOOK,
-  m_indexer_procedures.INDEXER_POSITIONS,
 ];
 
 const part_notify_health_procedures: readonly ProcedureRecord[] = [m_notify_health_procedures.NOTIFY_HEALTH];

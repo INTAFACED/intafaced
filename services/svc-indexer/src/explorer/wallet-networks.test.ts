@@ -152,11 +152,9 @@ async function open() {
     store,
     indexer,
     chainId: FOLLOWED,
-    finalityDepth: 1,
-    ingestEnabled: () => true,
     chainSource: 'null',
-    explorer: { listLimit: { ok: true, limit: 2 }, blocks: unused, atHeight: unused, block: async () => null },
-    address: { txs: unused, traced: async () => true, tokensBySymbol: unused },
+    explorer: { listLimit: { ok: true, limit: 2 } },
+    address: { txs: unused, traced: async () => true },
     walletNetworks: [new WalletNetworkReader(network, () => clock.now)],
   });
   const caller = router.createCaller(

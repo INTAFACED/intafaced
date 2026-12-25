@@ -82,11 +82,7 @@ export interface ProjectionStore {
 
   book(market: string, depth: number, atHeight?: number): Promise<BookView>;
 
-  bookFinalized(market: string, depth: number, finalityDepth: number): Promise<BookView>;
   recentFills(market: string, limit: number): Promise<readonly FillRecord[]>;
   fillsForAccount(account: string, limit: number): Promise<readonly FillRecord[]>;
   position(market: string, account: string): Promise<PositionRecord | null>;
-  positionsOf(account: string, limit: number): Promise<readonly PositionRecord[]>;
-
-  markets(limit: number): Promise<readonly string[]>;
 }
