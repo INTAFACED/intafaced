@@ -5,7 +5,7 @@
 import { everyAlertWay } from '../../features/notifications/screen/alert-ways';
 import { listAlerts, listAlertTriggers, readAlertQuota, type AlertList } from '../../features/notifications/screen/notify-api';
 import { browserHost, readPermission } from '../../features/notifications/screen/push-device';
-import { arrive, pageSession } from '../../features/session/page-session';
+import { pageSession } from '../../features/session/page-session';
 import { onLookAgain, reloadVenueReads, speaksForNow } from '../../features/trade/venue/shared-read';
 import { reloadAllVenueReads } from '../../features/trade/venue/venue-reads';
 import { venueApi } from '../../features/trade/venue-api';
@@ -433,8 +433,7 @@ const seenAccount = remembered('account', money.drawnAccount, {
     now.everything === undefined && last.everything !== undefined && get(money.have).is === 'loading'
       ? { ...now, everything: last.everything }
       : null,
-  // what it did "today" is only true today
-  keep: (now) => (now.everything === undefined ? null : { ...now, today: null }),
+  keep: (now) => (now.everything === undefined ? null : now),
 });
 const seen: Plug['seen'] = { account: seenAccount, holdings: remembered('holdings', then.holdings, { stays: true }) };
 const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything')));
@@ -555,7 +554,7 @@ const door = createDoor({
   api: () => api.read(),
   signedIn: () => userId.read() !== null,
   watch: userId.watch,
-  arrive,
+  arrive: pageSession.commit,
   look: () => pageSession.retryRestore(),
   wallet: () => ownWallet(api.read(), () => reloadVenueReads(`next-made-wallet:${userId.read()}`)),
   fromMail: () => takeFromMail(location, (to) => history.replaceState(history.state, '', to)),

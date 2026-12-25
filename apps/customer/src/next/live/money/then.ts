@@ -1,13 +1,14 @@
 /** What everything was worth and what changed it, for the screens: `worth`, `change`, `changeUntil` and `changeSince`. */
 import type { Counted, MarketId, Change, Dec, Holding, Known, Live, Point, Range, Time } from '../../plug';
 import { add, dec, ratio, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
+import type { VenueAccountHistory } from '../../../features/trade/venue-api';
 import * as account from '../account';
 import { pastPrices, quotes } from '../market';
 import { everyDay, everySlice } from '../markets/pasts';
 import { lastVisit, type Seen } from '../markets/visit';
 import { answered, userId } from '../services';
 import { derive, has, kept, live, LOADING, perKey, perObject, type Answer, type Get } from '../store';
-import { between, type BetweenIn, type Open } from './between';
+import { between, stands, type BetweenIn, type Open, type Still } from './between';
 import { closeAt, latest, near, ofCandles, ofDays, ofLine, ofPast, type Closes } from './closes';
 import { have, holdings as own } from './index';
 import { listed, type Listed } from './lists';
@@ -20,6 +21,7 @@ import {
   HOLE,
   holed,
   isDollar,
+  listedSince,
   madeOf,
   pastOf,
   readable,
@@ -270,14 +272,39 @@ interface Ground {
   /** The records lie closer together than the moments that would be counted between them. */
   readonly dense: boolean;
   readonly trades: readonly Open[];
+  /** The prices of `trades` and the dollars of now were read at the same moment. */
+  readonly together: boolean;
+  /** What trading had made in all at the end of the record that `drift` counts from. */
+  readonly end: Scaled;
   readonly silent: boolean;
   /** What it counts: while a copy stands, everything is what lies in the trading account. */
   readonly of: Of;
   readonly in: Pick<PastIn, 'now' | 'has' | 'worth' | 'drift' | 'moved' | 'only' | 'notes'>;
 }
+/** Nearer together than this, a price moves by cents between two reads. */
+const AT_ONCE = 1_000;
+const pnlOf = ({ pnl }: VenueAccountHistory) => (pnl.known ? pnl.value : []);
+/** What was made between the end of one record and the end of `whole`, as the account's own worth tells it. */
+function aheadOf(one: VenueAccountHistory, whole: VenueAccountHistory, moved: readonly Moved[]): Scaled {
+  if (!one.accountValue.known || !whole.accountValue.known) return ZERO;
+  const [a, b] = [one.accountValue.value.at(-1), whole.accountValue.value.at(-1)];
+  const [was, is] = [dec(a?.value), dec(b?.value)];
+  if (!a || !b || was === null || is === null) return ZERO;
+  const since = listedSince(moved);
+  return sub(sub(is, was), sub(since(String(Date.parse(a.at))), since(String(Date.parse(b.at)))));
+}
+interface Records {
+  readonly whole: VenueAccountHistory;
+  readonly moved: readonly Moved[];
+  readonly one: boolean;
+}
 const ground = perKey((key) => {
   const [range, asked] = key.split(' ') as [Range, Of];
-  const recorded = kept(madeOf);
+  /** `one`: the account's own worth counts all its dollars. */
+  const recorded = kept(({ whole, moved, one, ...rest }: Records & { [of: number]: VenueAccountHistory }) => {
+    const all = Object.values<VenueAccountHistory>(rest).filter(({ pnl }) => pnl.known);
+    return madeOf(all.map(pnlOf), pnlOf(whole), (i) => (one ? aheadOf(all[i]!, whole, moved) : ZERO));
+  });
   const seenOnly = kept(readable);
   const dollarsOf = perObject((moved: readonly Moved[]) =>
     moved.map((one) => ({ ...one, legs: one.legs.filter((leg) => isDollar(leg.asset)) })),
@@ -335,13 +362,17 @@ const ground = perKey((key) => {
             const value = dec(one.value);
             return value === null ? [] : [{ where: one.where, asset: one.asset, amount: dec(one.amount) ?? ZERO, value }];
           });
-    const known = written.flatMap((one) => (has(one) && one.value.pnl.known ? [one.value.pnl.value] : []));
     const trades = held.value.map((one): Open => ({
       market: one.symbol,
       size: (one.side === 'short' ? -1n : 1n) * positive(dec(one.size) ?? ZERO),
       mark: dec(one.markPrice),
     }));
-    const records = recorded(known);
+    const records = recorded({
+      whole: all.value,
+      moved: there,
+      one: now.value.whole === undefined,
+      ...written.flatMap((one) => (has(one) ? [one.value] : [])),
+    });
     const inside = records.filter((one) => one.at > time - LONG[range]);
     const late = parts.some((one) => has(one) && one.late);
     return {
@@ -352,6 +383,8 @@ const ground = perKey((key) => {
         records,
         dense: inside.length > 1 && inside.every((one, i) => i === 0 || one.at - inside[i - 1]!.at <= 1.5 * STEPS[range][1]),
         trades,
+        together: held.value.length === 0 || Math.abs(now.at - held.at) <= AT_ONCE,
+        end: last,
         silent,
         of,
         in: {
@@ -381,7 +414,7 @@ const seenPrice = (visit: Visit, asset: string): Scaled | null =>
 /** Every moment of a range, for its line. The price of each coin all along it is a read of the exchange for each. */
 export const pastFor = perKey((key) => {
   const range = key.split(' ')[0] as Range;
-  const [way, steady]: [WayKept, ReturnType<typeof steadyPrice>] = [{}, steadyPrice()];
+  const [way, still, steady]: [WayKept, Still, ReturnType<typeof steadyPrice>] = [{}, { made: new Map() }, steadyPrice()];
   const priceThen = kept(
     ({ visit, price }: { visit: Visit; price: Price }): Price =>
       (asset, at) =>
@@ -390,7 +423,7 @@ export const pastFor = perKey((key) => {
   return live<Past>(whichOne, (get): Answer<Past> => {
     const on = get(ground(key));
     if (!has(on)) return on;
-    const { time, lists, records, dense, trades, of, in: all } = on.value;
+    const { time, lists, records, dense, trades, together, end, of, in: all } = on.value;
     const { drift, has: counts, moved } = all;
     const coins = new Set([...counts.map((one) => one.asset), ...assetsIn(moved)]);
     const price = pricesAt(
@@ -410,7 +443,10 @@ export const pastFor = perKey((key) => {
         made:
           drift === null
             ? records
-            : between({ now: time, made: records, drift, open: trades, moved: lists.moved, closes, every: STEPS[range][1], seen: visit }),
+            : stands(
+                between({ now: time, made: records, drift, open: trades, moved: lists.moved, closes, every: STEPS[range][1], seen: visit }),
+                { now: time, records, end, together, still, whose: whichOne(get) },
+              ),
         known: atExchange(of) ? [] : reaches(get, lists, time),
         price: priceThen({ visit, price }),
         paid,

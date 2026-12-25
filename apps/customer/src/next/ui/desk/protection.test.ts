@@ -31,6 +31,16 @@ it('an exit nobody has read is unknown, also once the position itself is old', (
   expect([asRead(read).status, coverage(read).status]).toEqual(['No stop', 'Check exits']);
 });
 
+// Catches: "Active" over a stop that closes 6% of the trade, and a part told without what it is a part of.
+it('a stop for a part is told as a part, also from an old answer', () => {
+  const part = was({
+    size: '130.34',
+    stop: { orderId: '1', trigger: '158.8', result: null, open: null, covers: '0.06', bare: '122.39' },
+    guardsRead: 'known',
+  });
+  for (const said of [coverage(part), asRead(aged(part))]) expect(said).toMatchObject({ status: 'Partial · 7.95 of 130.34', full: false });
+});
+
 describe('holding Close or Half', () => {
   it('sends the close that the row said', () => {
     expect(sameReduction(review('1'), was(), was(), '1')).toBe(true);

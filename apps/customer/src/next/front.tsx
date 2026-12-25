@@ -7,14 +7,14 @@ import { lazy, startTransition, Suspense, useCallback, useEffect, useMemo, useRe
 import { flushSync } from 'react-dom';
 import { NARROW, type NextPage } from '../app/next-paths';
 import { stopped } from '../app/stopped';
-import { pageSession, signOut } from '../features/session/page-session';
+import { changedHands, pageSession, signOut } from '../features/session/page-session';
 import type { Visit } from './base/house';
 import { holdViewport } from './base/larger-text';
 import { openAgainAt } from './base/open-again';
 import { openSize } from './base/size';
 import { useLive, usePart } from './base/use-live';
 import { openWay, type Way } from './desk-way';
-import { backFrom, behind, doorBefore, drawn, drawnAt, hrefOf, inviteIn, isOwn, otherDoor, signInAt, visitAt, whereIs } from './places';
+import { backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, otherDoor, signInAt, visitAt, whereIs } from './places';
 import type { Live, Plug } from './plug';
 import type { AtDoor, DoorPart, In } from './ui/door';
 
@@ -64,11 +64,6 @@ function setUp(is: Product): void {
     size = is === 'desk' ? 'desk' : 'home';
   document.documentElement.toggleAttribute('data-phone', phone);
   standing = { is, end: phone ? holdViewport(PHONE_PAGE) : openSize(size, FIRST[size], is === 'home' ? typing : undefined) };
-}
-export function takeDown(): void {
-  standing?.end();
-  standing = null;
-  document.documentElement.removeAttribute('data-phone');
 }
 
 // ---------------------------------------------------------------- the page
@@ -123,10 +118,10 @@ function Picking({ plug }: { plug: Plug }) {
     </Suspense>
   ) : null;
 }
-/** The door hears it and takes this front away, unless a visitor may see it too. Then it stays, but not in a room that holds only what is somebody's own. */
+/** Nobody stays in a room that holds only what is somebody's own. */
 const leaveAccount = (): void =>
   void signOut().then(() => {
-    if (standing && isOwn(visitAt(location))) openAgainAt(hrefOf({ room: 'home' }));
+    if (isOwn(visitAt(location))) openAgainAt(hrefOf({ room: 'home' }));
   });
 const NOTHING_READ: NonNullable<Plug['copy']>['now'] = {
   read: () => ({ is: 'known', value: { at: 'none' }, at: 0 }),
@@ -222,14 +217,12 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   }, []);
   /** Nobody is in, and the room holds only what is somebody's own. Who has one step left, such as opening their wallet, takes that one instead. */
   const closed = useCallback(
-      (to: Visit): boolean => {
-        const who = plug.who.read();
-        return isOwn(to) && 'value' in who && who.value.as === 'visitor' && !who.value.next;
-      },
-      [plug],
-    ),
-    /** Whether the place isn't theirs to walk to by themselves: nothing here draws it yet, or the door stands before it. */
-    elsewhere = useCallback((to: Visit): boolean => !drawn(to) || closed(to), [closed]);
+    (to: Visit): boolean => {
+      const who = plug.who.read();
+      return isOwn(to) && 'value' in who && who.value.as === 'visitor' && !who.value.next;
+    },
+    [plug],
+  );
   const leave = useCallback(
     (to: Visit) => {
       // It leads back to where they are now.
@@ -258,7 +251,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     ({ back }: In) => {
       const to = back ?? hrefOf({ room: 'home' }),
         at = visitAt(new URL(to, location.origin));
-      if (!drawnAt(to)) return location.replace(to);
+      // Somebody else was in here before: nothing of theirs may stand on a page that is this person's.
+      if (changedHands()) return location.replace(to);
       go(at, () => history.replaceState(null, '', to));
     },
     [go],
@@ -298,9 +292,9 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
         {!stands ? null : now.is === 'desk' ? (
           <Desk {...house} version={1} bolder at={now.at} here={moved} />
         ) : now.is === 'phone' ? (
-          <Phone key={now.n} {...house} at={now.room} href={hrefOf} elsewhere={elsewhere} under={atDoor} />
+          <Phone key={now.n} {...house} at={now.room} href={hrefOf} elsewhere={closed} under={atDoor} />
         ) : (
-          <Home key={now.n} {...house} at={now.room} href={hrefOf} elsewhere={elsewhere} ahead={ahead} under={atDoor} />
+          <Home key={now.n} {...house} at={now.room} href={hrefOf} elsewhere={closed} ahead={ahead} under={atDoor} />
         )}
         {atDoor ? null : <Picking plug={plug} />}
       </Suspense>

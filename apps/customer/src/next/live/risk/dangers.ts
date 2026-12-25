@@ -98,6 +98,15 @@ export function shield({ account, equity }: Pick<Around, 'account' | 'equity'>, 
   return wrong ? null : { do: 'protect', market: one.symbol, stop: at, target: 'keep' };
 }
 
+/** What makes a trade safe: the stop it has already, for all of it, where that covers a part and stands at one price. Otherwise a new one is offered. */
+function mend(around: Pick<Around, 'account' | 'equity' | 'fills'>, one: VenuePosition): Draft | null {
+  const { kind, not, price } = coverOf(one, around.account, around.fills);
+  const stops = exitsOf(one, around.account).filter(({ by }) => by === 'stop');
+  return kind === 'part' && not === null && price !== null && stops.every((x) => compare(dec(x.price) ?? ZERO, dec(price) ?? ZERO) === 0)
+    ? { do: 'protect', market: one.symbol, stop: price, target: 'keep' }
+    : shield(around, one);
+}
+
 /**
  * What the way from the price now to each of its stops that counts does, the nearest first, its way out paid. Null: that fee isn't known, or the
  * stops don't close all of it.
@@ -170,7 +179,7 @@ function ranked(around: Around): Ranked[] {
     const value = worth(one);
     const far = dec(liquidationDistance(one));
     const cover = coverOf(one, account, around.fills);
-    const fix = ready(market) ? shield(around, one) : null;
+    const fix = ready(market) ? mend(around, one) : null;
     const near = far !== null && far < TENTH;
     const size = dec(one.size) ?? ZERO;
     const covered = dec(cover.covers) ?? ZERO;
@@ -394,7 +403,10 @@ export function leavingOf(around: Pick<Around, 'account' | 'equity' | 'fills' | 
     none.length > 0
       ? `${none.length > 2 ? `${none.length} positions` : joined(none.map(({ one }) => coinOf(one.symbol)))} ${none.length === 1 ? 'has' : 'have'} no stop you can count on.`
       : '',
-    ...part.map(({ one }) => `The stop on ${coinOf(one.symbol)} covers only a part of it.`),
+    ...part.map(
+      ({ one, cover }) =>
+        `The stop on ${coinOf(one.symbol)} covers only ${num(dec(cover.covers) ?? ZERO)} of ${num(dec(one.size) ?? ZERO)}.`,
+    ),
   ];
   // what is being sold already needs no stop from anybody
   const first = open.find((one) => !one.fired)?.one;
@@ -404,6 +416,6 @@ export function leavingOf(around: Pick<Around, 'account' | 'equity' | 'fills' | 
     // Our service watches the orders that wait and asks by message: none of them needs a page.
     ends: 0,
     bare: open.map(({ one }) => one.symbol),
-    fix: first && around.closed(first.symbol) === null && !around.silent(first.symbol) ? shield(around, first) : null,
+    fix: first && around.closed(first.symbol) === null && !around.silent(first.symbol) ? mend(around, first) : null,
   };
 }

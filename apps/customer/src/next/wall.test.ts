@@ -107,7 +107,7 @@ function oldBehind(src: string): string[] {
 
 /**
  * Every way from the rest of the app into `src/next/`: imports, re-exports, `import()`, globs and `@import` in a sheet.
- * Only the door may lead there, and only to the file that opens the new front: it asks the server first.
+ * Only the door may lead there, and only to the file that opens the app: it asks who this is first.
  */
 function newBehind(src: string): string[] {
   const next = join(src, 'next') + sep;
@@ -196,7 +196,7 @@ describe('the clean ground', () => {
   // account would see figures nobody owes.
   // Catches: a screen everybody opens taking a part or a sheet from the unfinished front, so that people who aren't let in
   // see or fetch it. The page still builds and every type is right.
-  it('is reached from the rest of the app only through the door that asks the server', () => {
+  it('is reached from the rest of the app only through the door', () => {
     expect(newBehind(SRC)).toEqual([]);
   });
 });

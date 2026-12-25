@@ -3,7 +3,7 @@ import type { PublicOrder } from '@intafaced/account-reader';
 import type { Answer, Doubt, Reason } from './answer';
 import type { Calls, Late } from './judge';
 import type { Repair, Row } from './rows';
-import { ONE, mul, parse, shortName, type Amount, type MarketId } from './sums';
+import { ONE, mul, shortName, type Amount, type MarketId, min, sum } from './sums';
 import { money, names, num, pct, some } from './words';
 
 export const WORDS = {
@@ -19,13 +19,12 @@ export const WORDS = {
   market: 'A stop sells at the market, at most 10% past its price. When a price leaps further than that at once, it may not fill.',
   works: { todo: 'Stop it, or wait until it is done.' },
 };
-const ALMOST = parse('0.995');
 
 function whatIsWrong(r: Row): string {
   const name = shortName(r.open.market);
   switch (r.what) {
     case 'small stop':
-      return `The ${name} ${r.outs.length === 1 ? 'stop covers' : 'stops cover'} ${r.share > ALMOST ? 'almost all' : pct(r.share, 0)} of the position.`;
+      return `The ${name} ${r.outs.length === 1 ? 'stop covers' : 'stops cover'} only ${num(min(r.open.size, sum(r.outs.map(({ size }) => size))))} of ${num(r.open.size)}.`;
     case 'late stop':
       return r.upTo === null
         ? `The ${name} stop comes too late. The exchange closes you first.`

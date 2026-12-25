@@ -8,6 +8,9 @@ import { done } from './parts';
 /** The settings this front really follows. The others come when something here does what they say. */
 type Mine = Pick<Settings, 'hideAmounts'>;
 
+/** These screens are written in English alone. Whoever picked another language in the app before would read one half in it and the other half not. */
+if (currentPreferences().language !== 'en') savePreferences({ language: 'en' });
+
 export function createSettings(): { now: Live<Mine>; set(change: Partial<Settings>): Answer } {
   const kept = (): Mine => ({ hideAmounts: currentPreferences().hideBalances }),
     now = cell<Mine>({ is: 'known', value: kept(), at: Date.now() }),

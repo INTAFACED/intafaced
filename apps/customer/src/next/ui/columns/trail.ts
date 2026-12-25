@@ -3,6 +3,7 @@
  * are. Every page may have a line that is chosen already (`first`), so a trail goes on by itself to the right with what matters most.
  */
 import { carried } from '../../base/carried.ts';
+import { coversRest } from '../../base/cover.ts';
 import { plain as bare } from '../../base/dec.ts';
 import { isHeard, isLeft } from './left.ts';
 import { dateWords, timeWords } from './locale.ts';
@@ -264,6 +265,20 @@ export const received = (plug: Plug): Need[] =>
 const NEVER: Known<never> = { is: 'loading' };
 /** First what became of an order: until somebody knows it, they may send it again. */
 export const needs = (plug: Plug, spoken?: string | null): Need[] => [...sent(plug), ...repairs(plug).filter((n) => n.id !== spoken)];
+/**
+ * Where a repair leads, and the word on its button. A new stop is looked at in its form first. Where one covers a part already, the same price for all of
+ * the trade is one press away from its review.
+ */
+export function leadsTo(plug: Plug, market: MarketId, fix: Draft): { readonly page: Page; readonly covers: boolean } {
+  if (fix.do !== 'protect' || fix.stop === 'keep' || fix.stop === 'none' || fix.stop === 'entry')
+    return { page: { k: 'sure', draft: fix }, covers: false };
+  return coversRest(
+    known(plug.positions.read())?.find((x) => x.market === market),
+    fix,
+  )
+    ? { page: { k: 'sure', draft: fix }, covers: true }
+    : { page: { k: 'exit', id: idOf(plug, market), market, what: 'stop', at: fix.stop }, covers: false };
+}
 /** What can be done about the trades and the money themselves. */
 export function repairs(plug: Plug): Need[] {
   const out: Need[] = [];
@@ -276,11 +291,7 @@ export function repairs(plug: Plug): Need[] {
     }
     if (!d.fix || !d.market || isLeft(d)) continue;
     const b = baseOf(plug, d.market),
-      fix = d.fix;
-    const page: Page =
-      fix.do === 'protect' && fix.stop !== 'keep' && fix.stop !== 'none' && fix.stop !== 'entry'
-        ? { k: 'exit', id: idOf(plug, d.market), market: d.market, what: 'stop', at: fix.stop }
-        : { k: 'sure', draft: fix };
+      { page, covers } = leadsTo(plug, d.market, d.fix);
     const words =
       d.kind === 'weekend'
         ? `${b} may jump ${d.until ? `on ${dateWords(d.until, { weekday: 'long' })}` : 'when its market opens'}`
@@ -291,7 +302,7 @@ export function repairs(plug: Plug): Need[] {
       words,
       cost: d.cost,
       ...(d.cost && d.when ? { when: d.when } : {}),
-      act: page.k === 'exit' ? 'Set a stop' : 'Look at it',
+      act: covers ? 'Cover it' : page.k === 'exit' ? 'Set a stop' : 'Look at it',
       page,
     });
   }
@@ -315,7 +326,8 @@ export function repairs(plug: Plug): Need[] {
       };
     });
   // A trade without a stop can cost the most. Then comes money that stands still, then the rest.
-  return [...out.filter((n) => n.page.k === 'exit'), ...money, ...out.filter((n) => n.page.k !== 'exit')];
+  const open = (n: Need): boolean => n.page.k === 'exit' || n.act === 'Cover it';
+  return [...out.filter(open), ...money, ...out.filter((n) => !open(n))];
 }
 /** The coin that holds most of the person's money. Without one: what trades most. */
 export function largest(plug: Plug): string {

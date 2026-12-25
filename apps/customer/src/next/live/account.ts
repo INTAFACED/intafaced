@@ -7,7 +7,6 @@ import type { HurtAccount } from '../../features/trade/risk/hurt';
 import { cutRange, READ_OF } from '../../features/trade/screen/perps/account-ranges';
 import { askable, venueFigures } from '../../features/home/screen/pay-yourself';
 import type {
-  VenueAccountHistory,
   VenueAccountSummary,
   VenueApi,
   VenueFill,
@@ -209,20 +208,9 @@ export function withdrawable(get: Get, now: VenueAccountSummary): string | null 
   return askable(venueFigures(rows.value, now.asset), cost.value.fee.value);
 }
 
-/** What the last 24 hours made. The line of the day begins where the account stood then, also when that is less than a day ago. */
-function lastDay({ pnl, accountValue }: VenueAccountHistory): Account['today'] {
-  if (!pnl.known) return null;
-  const [first, last] = [dec(pnl.value[0]?.value), dec(pnl.value.at(-1)?.value)];
-  if (first === null || last === null) return null;
-  const change = sub(last, first);
-  const began = accountValue.known ? dec(accountValue.value[0]?.value) : null;
-  return { change: str(change), share: began === null || began <= ZERO ? null : decOrNull(ratio(change, began)) };
-}
-
 /** The trading account, as the venue counts it. Open profit is the sum of the positions' own figures. */
 export const account: Live<Account> = live(whose, (get) =>
   all([summary(get), heldPositions(get)], (now, positions) => {
-    const day = historyOf(get, 'day');
     const [leaves, worth] = [withdrawable(get, now), worthNow(now)];
     const unread = [...(worth === null ? (['equity'] as const) : []), ...(leaves === null ? (['withdrawable'] as const) : [])];
     return {
@@ -231,7 +219,6 @@ export const account: Live<Account> = live(whose, (get) =>
       withdrawable: leaves ?? '0',
       marginUsed: now.usedMargin,
       openProfit: str(sumOf(positions.map((one) => dec(one.unrealisedPnl) ?? ZERO))),
-      today: has(day) ? lastDay(day.value) : null,
       ...(unread.length > 0 ? { unread } : {}),
     };
   }),

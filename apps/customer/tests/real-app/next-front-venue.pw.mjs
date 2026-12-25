@@ -193,67 +193,48 @@ async function open(page, owner, { market, size, stop }) {
   await stands(owner, { positions: [`long ${size} ${market}`], stops: [`stop_loss ${stop}`], orders: [] }, 'the trade and its stop');
 }
 
-// Catches: somebody who isn't on the server's list getting the new front, a listed person who can't get in, and a sign-out there
-// that leaves them signed in. The unit tests of the door never load the built page, whose files both fronts share.
-test('only an account on the server’s list gets the new front, stays signed in there, and signs out for good', async ({ page }) => {
+// Catches: a person who can't get in, a browser that still remembers the app before this one and gets anything else, and a sign-out that leaves
+// somebody signed in. The unit tests of the door never load the built page.
+test('whoever signs in gets the app, stays signed in there, and signs out for good', async ({ page }) => {
   test.setTimeout(150_000);
   const { listed, other } = run.read();
   const signedIn = async () => (await page.context().cookies()).some((cookie) => cookie.name === 'ifc_rt');
 
-  await signIn(page, other, '/verification');
-  await page.reload();
-  await expectFront(page, 'today');
-  // Whoever sets the browser's own memory by hand is asked about at the server, and that says no. Not before this page knows who
-  // is signed in: it writes the server's answer down then, over what is set here.
-  await expect(page.getByRole('button', { name: 'Account menu', exact: true })).toBeVisible({ timeout: 30_000 });
-  await page.evaluate(() => localStorage.setItem('intafaced.front.v1', 'next'));
-  await page.reload();
-  await expect
-    .poll(() => page.evaluate(() => localStorage.getItem('intafaced.front.v1')).catch(() => 'next'), { timeout: 30_000 })
-    .toBeNull();
-  await expectFront(page, 'today');
-
-  // The first person is still signed in here: who signs in over them goes on to the next page too, and gets their own front (#17293).
-  await signIn(page, listed, '/verification');
-  await page.goto('/home');
+  await signIn(page, other, '/home');
   await expectFront(page, 'next');
-  await expectSignedIn(page, listed);
+  await expectSignedIn(page, other);
+  // What a browser kept from the app before this one decides nothing.
+  await page.evaluate(() => {
+    localStorage.removeItem('intafaced.front.v1');
+    sessionStorage.setItem('intafaced.front.could-not-open', String(Date.now()));
+  });
   await page.reload();
   await expectFront(page, 'next');
-  await expectSignedIn(page, listed);
+  await expectSignedIn(page, other);
   expect(await signedIn()).toBe(true);
 
-  // A browser that holds the sign-in and was never told which front this is opens it at its first page, without a second load by hand.
-  await page.evaluate(() => localStorage.removeItem('intafaced.front.v1'));
-  await page.goto('/home');
-  await expectFront(page, 'next');
-  await expectSignedIn(page, listed);
-
-  // Whoever had the new front here keeps it after signing out: the door they know is the one they come back to.
   await signOutThere(page);
   await expectFront(page, 'next');
   await expect.poll(signedIn, { timeout: 30_000, message: 'the sign-in is gone from this browser' }).toBe(false);
   await page.reload();
   await expectFront(page, 'next');
-  // Somebody else who signs in there gets the front the server gives them.
+  // Somebody else who signs in there gets their own page, and nothing of the person before them.
   await page.goto('/login?redirect=/home');
-  await signInThere(page, other);
-  await expectFront(page, 'today');
+  await signInThere(page, listed);
+  await expectFront(page, 'next');
+  await expectSignedIn(page, listed);
 });
 
-// Catches: a browser that was never here getting today's screens or today's sign-in page; and one that used the new front and lost its
-// sign-in finding no way back in: the desk drawn at the sign-in page too, or a button that leads nowhere (#17252). The unit tests of
-// the door press nothing and draw no page.
-test('with the new front open to everybody, a new browser gets in, and a browser whose sign-in is gone signs in again', async ({
-  page,
-}) => {
+// Catches: a browser that was never here and finds no way in; and one that lost its sign-in finding no way back in: the desk drawn at the
+// sign-in page too, or a button that leads nowhere (#17252). The unit tests of the door press nothing and draw no page.
+test('a new browser gets in, and a browser whose sign-in is gone signs in again', async ({ page }) => {
   test.setTimeout(180_000);
   const { listed, other } = run.read();
   restartWithSetting('identity', FRONT, 'everyone');
   try {
     await page.goto('/');
     await expectFront(page, 'next');
-    // An address that only today's app had opens the new front too, which says that it isn't there yet.
+    // An address of the app before this one says that its page isn't there yet.
     await page.goto('/help');
     await expectFront(page, 'next');
     await expect(page.getByText('Help has no page in this app yet.')).toBeVisible({ timeout: 30_000 });
@@ -263,7 +244,7 @@ test('with the new front open to everybody, a new browser gets in, and a browser
     await expectFront(page, 'next');
     await expectSignedIn(page, other);
 
-    // The cookies go and the browser's memory of the new front stays.
+    // The cookies go, as when a sign-in has run out.
     await signOutBrowser(page.context());
     await page.goto('/trade/futures?symbol=ETH-PERP');
     await expectFront(page, 'next');
@@ -279,12 +260,10 @@ test('with the new front open to everybody, a new browser gets in, and a browser
     await page.goto('/login?redirect=/verification');
     await expectFront(page, 'next');
     await signInThere(page, other);
-    // A link from Support opens its page, and takes the new front from nobody: not from somebody either who goes on before the server
-    // has said who they are. It never says so there (#17275).
-    const onTheLink = () => new URL(page.url()).pathname === '/support/guest/verify';
-    await page.route('**/api/identity/trpc/auth.refresh*', (route) => (onTheLink() ? undefined : route.continue()));
+    // A link from Support that is over says so, and leaves somebody who is signed in where they were.
     await page.goto('/support/guest/verify');
-    await expectFront(page, 'today');
+    await expectFront(page, 'next');
+    await expect(page.getByRole('heading', { name: 'This link doesn’t work any more' })).toBeVisible({ timeout: 30_000 });
     await page.goto('/home');
     await expectFront(page, 'next');
     await expectSignedIn(page, other);

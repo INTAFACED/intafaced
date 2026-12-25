@@ -11,6 +11,7 @@ import type { Dec, Plug } from '../../plug.ts';
 import type { Money, Move, MoneyDraft, MoneyPreview, MoneyReviewed, Where, Way } from '../../plug/money.ts';
 import { Between } from '../columns/below.tsx';
 import { PASTE, looksUpNames, placesOf, staysHome, waysOf } from '../columns/can.ts';
+import { exact } from '../columns/cents.ts';
 import {
   Face,
   Sign,
@@ -33,7 +34,7 @@ import { Called, nameAt, personAt } from '../columns/called.tsx';
 import { useMust } from '../columns/must.ts';
 import { useNumber } from '../columns/number.ts';
 import { useReview } from '../columns/sure.tsx';
-import { dueWords, endWords, feeOf, hasLeft, outcomeOf, short } from '../columns/outcome.ts';
+import { dueWords, endWords, feeOf, hasLeft, outcomeOf, short, sumIn } from '../columns/outcome.ts';
 import { known, type Page } from '../columns/trail.ts';
 import { Hold } from './hold.tsx';
 import { Lens } from './parts.tsx';
@@ -487,7 +488,7 @@ function Costs({ way, v }: { way: Way | undefined; v: MoneyPreview | null }): JS
       </Fact>
       {v?.arrives ? (
         <Fact name="Arrives">
-          <strong>{sumOf(way.asset, v.arrives)}</strong>
+          <strong>{usd(way.asset) ? exact(v.arrives) : sumOf(way.asset, v.arrives)}</strong>
         </Fact>
       ) : null}
       <Fact name="Takes about">
@@ -793,7 +794,8 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
     m = useMarket(v?.risk?.market),
     ask = useRef<HTMLInputElement>(null),
     box = useRef<HTMLDivElement>(null),
-    sum = (x: Dec | null | undefined): string => sumOf(draft.asset, x);
+    sum = (x: Dec | null | undefined): string => sumOf(draft.asset, x),
+    typed = (x: Dec | null | undefined): string => (usd(draft.asset) && x && draft.amount !== 'all' ? exact(x) : sum(x));
   const go = (): void => {
     if (!r || !ready || once.current || state !== 'read') return;
     once.current = true;
@@ -811,8 +813,8 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
         did(plug, {
           words:
             draft.do === 'send'
-              ? `Send ${sum(v?.amount)} to ${who?.name ?? short(draft.to)}`
-              : `${draft.to === 'wallet' && draft.from === 'trading' ? 'Withdraw' : 'Move'} ${sum(v?.amount)}`,
+              ? `Send ${typed(v?.amount)} to ${who?.name ?? short(draft.to)}`
+              : `${draft.to === 'wallet' && draft.from === 'trading' ? 'Withdraw' : 'Move'} ${typed(v?.amount)}`,
           ...backOf(money, o.move, draft),
         });
         void sign(money, o.move).finally(() => open('done', { k: 'move', id: o.move }, true));
@@ -836,7 +838,7 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
             : `Move to ${AT[draft.to]}`}
       </h3>
       {/* It stands here until the exchange took it, so it is the amount that its card and its receipt go on with. */}
-      <strong className="m-sum">{sum(v ? carried(v) : no && draft.amount !== 'all' ? draft.amount : null)}</strong>
+      <strong className="m-sum">{typed(v ? carried(v) : no && draft.amount !== 'all' ? draft.amount : null)}</strong>
       {no || bad ? <Trouble>{bad ?? no}</Trouble> : <p className="m-lead">{r ? plain(r.words) : 'Reading the rules…'}</p>}
       {r?.changed?.map((x) => (
         <Trouble key={x}>{x}</Trouble>
@@ -847,10 +849,10 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
       {draft.do === 'send' ? <p className="m-address">{draft.to}</p> : null}
       {v ? (
         <div className="m-facts">
-          <Fact name="Leaves">{sum(v.amount)}</Fact>
+          <Fact name="Leaves">{typed(v.amount)}</Fact>
           <Fact name="Costs">{!v.fee ? 'Not known' : !isZero(v.fee) ? sum(v.fee) : 'Nothing'}</Fact>
           <Fact name="Arrives">
-            <strong>{sum(v.arrives)}</strong>
+            <strong>{typed(v.arrives)}</strong>
           </Fact>
           {v.takes ? <Fact name="Takes about">{v.takes < 90 ? `${v.takes} seconds` : `${Math.round(v.takes / 60)} minutes`}</Fact> : null}
           {draft.do === 'send' && v.way?.network ? <Fact name="It goes as">{`${v.way.asset} on ${v.way.network}`}</Fact> : null}
@@ -903,8 +905,8 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
             : state === 'sent'
               ? 'Sent'
               : draft.do === 'send'
-                ? `Hold to send ${sum(v?.amount)}`
-                : `Hold to move ${sum(v?.amount)}`}
+                ? `Hold to send ${typed(v?.amount)}`
+                : `Hold to move ${typed(v?.amount)}`}
         </Hold>
       )}
       {r?.steps.length ? (
@@ -1067,12 +1069,12 @@ export function MoveCard({ id }: { id: string }): JSX.Element {
         <Fact name="To">{cap(endWords(m.to))}</Fact>
         {m.from.where === 'outside' ? null : (
           <>
-            <Fact name={hasLeft(m) ? 'Left' : 'Leaves'}>{sumOf(m.asset, m.amount)}</Fact>
+            <Fact name={hasLeft(m) ? 'Left' : 'Leaves'}>{sumIn(m.asset, m.amount)}</Fact>
             <Fact name="Fee">{feeOf(m)}</Fact>
           </>
         )}
         <Fact name={m.state === 'arrived' ? 'Arrived' : 'Arrives'}>
-          <strong>{sumOf(m.asset, m.arrives)}</strong>
+          <strong>{m.arrives === null ? '–' : sumIn(m.asset, m.arrives)}</strong>
         </Fact>
         <Fact name="Began">{`${day(m.startedAt)}, ${hour(m.startedAt)}`}</Fact>
       </div>

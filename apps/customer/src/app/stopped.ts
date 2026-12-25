@@ -1,5 +1,3 @@
-import { couldNotOpen, rememberNext } from './front';
-
 const OPENED_AGAIN = 'intafaced.front.opened-again';
 const ONCE_IN_MS = 60_000;
 
@@ -40,9 +38,9 @@ function button(words: string, press: () => void, quiet = false): HTMLButtonElem
 }
 
 /**
- * A file of the new front didn't come, as after a new version while the page stood open, or a whole screen of it broke. It starts again by itself
- * once. When that doesn't help it says so, and the person decides; the earlier version opens only when they ask for it. This is drawn without React and
- * without a sheet, because those may be what is missing. `step` leads to where they were going, and what stands there now stays until then.
+ * A file of the app didn't come, as after a new version while the page stood open, or a whole screen of it broke. It starts again by itself
+ * once. When that doesn't help it says so, and the person decides. This is drawn without React and without a sheet, because those may be what is
+ * missing. `step` leads to where they were going, and what stands there now stays until then.
  */
 export async function stopped(why: unknown, step?: () => void): Promise<void> {
   reportError(why);
@@ -86,21 +84,7 @@ export async function stopped(why: unknown, step?: () => void): Promise<void> {
   const again = button('Try again', open);
   presses.append(again);
   if (step) presses.append(button('Stay here', () => page.remove(), true));
-  else {
-    if (!/^\/(home\/?)?$/.test(location.pathname)) presses.append(button('Go to Home', () => location.assign('/home'), true));
-    presses.append(
-      button(
-        'Use the earlier version',
-        () => {
-          // for this one time: the next page asks for the new one again
-          rememberNext(false);
-          couldNotOpen();
-          location.reload();
-        },
-        true,
-      ),
-    );
-  }
+  else if (!/^\/(home\/?)?$/.test(location.pathname)) presses.append(button('Go to Home', () => location.assign('/home'), true));
   says.append(title, words);
   page.append(says, presses);
   document.body.append(page);
