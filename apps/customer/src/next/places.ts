@@ -19,6 +19,7 @@ const PATHS: Readonly<Record<Exclude<Room, 'coin' | 'deal'>, string>> = {
   account: '/uc/account',
   help: '/help',
   door: '/login',
+  replay: '/replay',
 };
 /** The door for somebody who has no account yet. The two short ones stand in invitations that were sent out. */
 const NEW = '/register';
@@ -122,6 +123,7 @@ export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'searc
   if (path === PARTS['money/move']) return { room: 'money', part: ASKED[new URLSearchParams(search).get('do') ?? ''] ?? 'move' };
   if (path === PATHS.activity) return { room: 'activity' };
   if (path === PATHS.account) return { room: 'account' };
+  if (path === PATHS.replay) return { room: 'replay' };
   if (path === PARTS['account/security']) {
     const at = new URLSearchParams(search).get('at');
     return { room: 'account', part: at === 'compromised' || at === 'codes' ? at : 'security' };
@@ -195,11 +197,22 @@ export function backFrom({ search, origin }: Pick<Location, 'search' | 'origin'>
     return null;
   }
 }
-const DRAWN: ReadonlySet<Room> = new Set<Room>(['desk', 'home', 'markets', 'coin', 'money', 'activity', 'account', 'door', 'deal']);
+const DRAWN: ReadonlySet<Room> = new Set<Room>([
+  'desk',
+  'home',
+  'markets',
+  'coin',
+  'money',
+  'activity',
+  'account',
+  'door',
+  'deal',
+  'replay',
+]);
 /** Where a room really is: one that nothing here draws opens what its address opens. */
 export const whereIs = (to: Visit): Visit => (DRAWN.has(to.room) ? to : visitAt(new URL(hrefOf(to), 'https://here.invalid')));
 /** Rooms that hold something for somebody nobody knows yet. */
-const OPEN: ReadonlySet<Room> = new Set(['home', 'markets', 'coin']);
+const OPEN: ReadonlySet<Room> = new Set(['home', 'markets', 'coin', 'replay']);
 /**
  * The room behind the door, for somebody on their way to `back`. Where they press "Sign in" in a room, that room `stands`, and stays. Whoever comes to
  * the door by its own address gets a room behind it that isn't empty without an account.
