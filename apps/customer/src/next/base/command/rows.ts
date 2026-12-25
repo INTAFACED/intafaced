@@ -1,4 +1,6 @@
 /** What can be found, in which order, and what can be done with each. No state: the same text and the same account give the same rows. */
+import { accountQuestion, questionsOn } from './account-question.ts';
+import { soundsLikeQuestion } from './question-words.ts';
 import { orderEditProblem } from '../order-edit.ts';
 import { waitingSize } from '../distance.ts';
 import { canOfferFix, coverAll, coversRest, currentPosition } from '../cover.ts';
@@ -483,6 +485,8 @@ function askOrder(s: Seen, o: Order, m: Market | null): Ask {
 // ---------------------------------------------------------------- a trade in one line
 
 function lineRow(s: Seen, text: string, names: Shelf): Row | null {
+  // A question beyond the vocabulary can still be an old price lookup, but never a trade.
+  if (questionsOn(s.plug) && soundsLikeQuestion(text)) return null;
   const [first = '', ...more] = text.trim().split(/\s+/),
     own = s.mine.word(first);
   let line = text,
@@ -693,6 +697,8 @@ export function find(s: Seen, raw: string): readonly Group[] {
     names = marketsOf(s.plug),
     q = typedOf(text),
     hits: Hit[] = [];
+  const question = accountQuestion(s, names, raw);
+  if (question) return [{ title: 'Answer', rows: [question] }];
   if (ADDRESS.test(text.trim()))
     return [
       {
@@ -1336,6 +1342,7 @@ export function byId(s: Seen, names: Shelf, id: string): Row | null {
 /** The same row as it is now, for a text that didn't change. Null: it is gone. */
 export function again(s: Seen, r: Row, raw: string): Row | null {
   const text = reads(s, raw);
+  if (r.id === 'question') return accountQuestion(s, marketsOf(s.plug), raw);
   if (r.id === 'line') {
     const now = lineRow(s, text, marketsOf(s.plug)),
       less = now ? null : shorter(text);

@@ -266,3 +266,38 @@ test.each(['Home', 'desk', 'phone'])('on the %s no sum is told while one fee isn
     expect(says(), text).not.toMatch(/\$\d/);
   }
 });
+
+// Catches: one search keeping yesterday’s amount after a refresh, or another showing the older fallback total alongside it.
+test.each(['Home', 'desk', 'phone'])('on %s a spoken-style fee question has one current answer or no amount', (screen) => {
+  const line = cell<import('../plug/lines.ts').Line | null>(known(null));
+  const activity = cell<import('../plug/money.ts').Activity>();
+  plug.lines = partial<NonNullable<Plug['lines']>>({ on: true, now: line });
+  plug.money!.activity = () => ({ ...activity, older: async () => false });
+  const type = on(screen);
+  act(arrives);
+  type('Um, what did fees cost me yesterday?');
+  expect(says()).not.toMatch(/\$[0-9]/);
+  const value = { sums: partial<import('../plug/money.ts').Sums>({ fees: '-4.25' }), gaps: [], lines: [], more: false };
+  act(() => activity.set(known(value)));
+  expect(says().match(/\$[0-9.]+/g)).toEqual(['$4.25']);
+  act(() => activity.set({ is: 'old', value, at: 1 }));
+  expect(says()).not.toMatch(/\$[0-9]/);
+  act(() =>
+    line.set(
+      known<import('../plug/lines.ts').Line>({
+        id: 'leave:eth',
+        moment: 'leave',
+        words: 'ETH has no stop.',
+        market: 'ETH-PERP',
+        button: 'Add a stop',
+        press: { open: 'stop', market: 'ETH-PERP' },
+        stake: '1',
+        until: null,
+      }),
+    ),
+  );
+  type('Am I safe?');
+  expect(says()).toContain('ETH has no stop');
+  type('Bin ich sicher?');
+  expect(says()).not.toMatch(/\$[0-9]|^Ja/);
+});

@@ -1,4 +1,6 @@
 /** What the search says where no row fits the words: a question about the person's own account gets its answer, everything else "No matches". */
+import { questionsOn } from '../../base/command/account-question.ts';
+import { soundsLikeQuestion } from '../../base/command/question-words.ts';
 import type { Live, Plug } from '../../plug';
 import type { Told } from '../../plug/rest';
 import { dollars } from '../../base/dollars.ts';
@@ -55,7 +57,9 @@ export function Answer({ text, clear }: { text: string; clear: () => void }) {
     );
   return (
     <div className="pending">
-      <button onClick={clear}>No matches · Clear search</button>
+      <button onClick={clear}>
+        {questionsOn(p) && soundsLikeQuestion(asked) ? 'I don’t understand that question' : 'No matches'} · Clear search
+      </button>
     </div>
   );
 }

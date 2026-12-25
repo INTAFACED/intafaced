@@ -1,0 +1,286 @@
+/** Standalone account answers. No command, browser, account cache or clock lives here. */
+import type { Answer } from '../../night/answer.ts';
+import type { Danger, Dec, MarketId, Order, Position } from '../../plug.ts';
+import type { Move, Sums } from '../../plug/money.ts';
+import type { Line } from '../../plug/lines.ts';
+import type { Walk } from '../../plug/waits.ts';
+import type { Question } from './question-words.ts';
+import { coverOf } from '../cover.ts';
+import { abs, cmp, isDec, mul, plain, sign } from '../dec.ts';
+
+export { questionOf, type Question, type Intent } from './question-words.ts';
+
+export interface QuestionFacts {
+  now: number;
+  /** The app supplies its winning sentence and the walk verdict. Public readers can supply the night's judge directly. */
+  line?: Pick<Line, 'words' | 'market' | 'button' | 'unread' | 'until' | 'moment'> | null;
+  walk?: Walk | null;
+  night?: Answer | null;
+  dangers?: readonly Danger[] | null;
+  positions?: readonly Position[] | null;
+  orders?: readonly Order[] | null;
+  moves?: readonly Move[] | null;
+  equity?: Dec | null;
+  withdrawable?: Dec | null;
+  /** Activity for the requested period, only when every source answered. Negative means paid. */
+  sums?: Pick<Sums, 'fees' | 'funding' | 'earned' | 'blind'> | null;
+  /** Coverage is decided by Money. The amount in trading cannot certify a bill. */
+  cover?: { short: Dec; through: string | null } | null;
+}
+
+export interface Reply {
+  is: 'yes' | 'no' | 'cant tell' | 'answer';
+  words: string;
+  why: string;
+  todo: string | null;
+  market: MarketId | null;
+}
+const reply = (words: string, is: Reply['is'] = 'answer', why = '', todo: string | null = null, market: MarketId | null = null): Reply => ({
+  is,
+  words,
+  why,
+  todo,
+  market,
+});
+const coin = (id: string) => id.replace(/-PERP$/, '');
+const amount = (x: Dec, de: boolean) => (de ? `${plain(x).replace('.', ',')} USD` : `${sign(x) < 0 ? '−' : ''}$${abs(x)}`);
+const valid = (x: Dec | null | undefined): x is Dec => x != null && isDec(x);
+const first = (text: string) => text.split(/[.!?](?:\s|$)/)[0]!.trim();
+
+function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Reply {
+  const no = direct ? (de ? 'Nein' : 'No') : de ? 'Handlungsbedarf' : 'Needs attention';
+  const { line, walk, night } = f;
+  if (line && line.moment !== 'win') {
+    if (line.until !== null && line.until <= f.now) return unknown;
+    const uncertain = line.unread || line.moment === 'start';
+    const reason = first(line.words);
+    if (de && line.market && /has no stop/i.test(reason))
+      return reply(
+        uncertain ? unknown.words : no,
+        uncertain ? 'cant tell' : 'no',
+        coin(line.market) + ' hat keinen Stopp',
+        'Stopp prüfen',
+        line.market,
+      );
+    return reply(uncertain ? unknown.words : no, uncertain ? 'cant tell' : 'no', reason, line.button, line.market ?? null);
+  }
+  // Silence (including dismissal) is never evidence of safety.
+  if (walk?.is === 'not yet') {
+    const fix = walk.fix;
+    const market = fix && 'market' in fix ? (fix.market ?? null) : null;
+    const action =
+      fix?.do === 'protect'
+        ? de
+          ? 'Stopp prüfen'
+          : 'Check the stop'
+        : fix?.do === 'cancel'
+          ? de
+            ? 'Aufträge prüfen'
+            : 'Check pending orders'
+          : de
+            ? 'Positionen prüfen'
+            : 'Check open trades';
+    return reply(no, 'no', first(walk.line), action, market);
+  }
+  if (night?.is === 'not yet' && night.why[0]) {
+    const why = night.why[0];
+    return reply(no, 'no', first(why.words), why.todo, why.market);
+  }
+  const urgent = f.dangers?.find((d) => ['near liquidation', 'no stop', 'late stop', 'stop fired'].includes(d.kind));
+  if (urgent) {
+    const reason = de && urgent.market && urgent.kind === 'no stop' ? coin(urgent.market) + ' hat keinen Stopp' : first(urgent.words);
+    return reply(no, 'no', reason, de ? 'Position prüfen' : 'Check this trade', urgent.market);
+  }
+  if (walk?.is === 'cant tell' || night?.doubts.length)
+    return reply(unknown.words, 'cant tell', first(walk?.line ?? night?.doubts[0]?.words ?? ''));
+  if (walk?.is === 'go' || night?.is === 'go' || night?.is === 'empty') {
+    const empty = night?.is === 'empty' || (f.positions?.length === 0 && f.orders?.length === 0);
+    return reply(
+      direct ? (de ? 'Ja' : 'Yes') : de ? 'Prüfung bestanden' : 'Check passed',
+      'yes',
+      empty
+        ? de
+          ? 'keine offenen Trades oder Aufträge'
+          : 'no open trades or orders'
+        : de
+          ? 'der Check auf Zwangsschließungen ist bestanden, Verluste sind trotzdem möglich'
+          : 'the forced-close check passed, though losses are still possible',
+    );
+  }
+  return unknown;
+}
+
+const periods = {
+  today: ['today', 'heute'],
+  yesterday: ['yesterday', 'gestern'],
+  week: ['over the last seven calendar days', 'in den letzten sieben Kalendertagen'],
+  'this week': ['this week', 'diese Woche'],
+  'last week': ['last week', 'letzte Woche'],
+};
+export function answerQuestion(q: Question, f: QuestionFacts): Reply {
+  const { de, intent } = q;
+  const say = (en: string, german: string) => (de ? german : en);
+  const unknown = reply(
+    say('I can’t tell from the current account data', 'Das kann ich mit den aktuellen Kontodaten nicht sagen'),
+    'cant tell',
+  );
+  const none = reply(say('You have no open trades', 'Du hast keine offenen Trades'));
+  const ps = f.positions;
+  switch (intent) {
+    case 'unknown':
+      return q.currency
+        ? reply(say('I can only read these amounts in dollars', 'Diese Beträge kann ich nur in US-Dollar anzeigen'), 'cant tell')
+        : reply(say('I don’t understand that question', 'Diese Frage verstehe ich nicht'), 'cant tell');
+    case 'safety':
+    case 'sleep':
+      return safety(q, f, unknown);
+    case 'trouble': {
+      if (!ps) return unknown;
+      if (!ps.length) return none;
+      const a = safety(q, f, unknown);
+      if (a.market && a.is === 'no' && ps.some((p) => p.market === a.market)) return { ...a, is: 'answer', words: a.why, why: '' };
+      if (!f.dangers || (a.is === 'cant tell' && !f.dangers.length)) return unknown;
+      const d = f.dangers.find((d) => d.market && ps.some((p) => p.market === d.market));
+      return d
+        ? reply(first(d.words), 'answer', '', null, d.market)
+        : reply(say('No single open trade has a warning right now', 'Für keinen einzelnen Trade liegt gerade eine Warnung vor'));
+    }
+    case 'stops': {
+      if (!ps) return unknown;
+      if (!ps.length) return none;
+      const missing = ps.find((p) => p.guardsRead === 'known' && coverOf(p).is !== 'whole');
+      if (!missing)
+        return ps.every((p) => p.guardsRead === 'known')
+          ? reply(say('Every open trade has a stop for the full size', 'Jeder offene Trade hat einen Stopp für die ganze Position'), 'yes')
+          : unknown;
+      const name = coin(missing.market);
+      const fired = coverOf(missing).is === 'fired';
+      return reply(
+        fired
+          ? say(`The stop on ${name} fired but the trade is still open`, `Der Stopp für ${name} wurde ausgelöst, der Trade ist noch offen`)
+          : say(`${name} lacks a stop covering the full trade`, `Bei ${name} fehlt ein Stopp für die ganze Position`),
+        'no',
+        '',
+        null,
+        missing.market,
+      );
+    }
+    case 'liquidation': {
+      if (!ps) return unknown;
+      if (!ps.length) return none;
+      let closest: Position | undefined;
+      for (const p of ps) {
+        if (p.unread?.includes('liquidation')) return unknown;
+        if (p.noLiquidation) continue;
+        if (!valid(p.room) || !valid(p.liquidation)) return unknown;
+        if (!closest || cmp(p.room, closest.room!) < 0) closest = p;
+      }
+      if (!closest)
+        return reply(
+          say(
+            'No open trade has a forced-close price at its current size',
+            'Bei der aktuellen Größe hat kein Trade einen Zwangsschließungskurs',
+          ),
+        );
+      const name = coin(closest.market),
+        price = amount(closest.liquidation!, de),
+        distance = mul(closest.room!, '100', 'half-up').replace('.', de ? ',' : '.');
+      return reply(
+        say(
+          `${name} is closest to a forced close at ${price}, ${distance}% away`,
+          `${name} ist der Zwangsschließung bei ${price} am nächsten, mit ${distance} % Abstand`,
+        ),
+        'answer',
+        '',
+        null,
+        closest.market,
+      );
+    }
+    case 'orders': {
+      if (!f.orders) return unknown;
+      const n = f.orders.filter((o) => o.role !== 'stop' && o.role !== 'target' && (!q.limits || o.kind === 'limit')).length;
+      const kind = q.limits ? say('limit orders', 'Limitaufträge') : say('orders', 'Aufträge');
+      return reply(say(`You have ${n} open ${kind} excluding stops and targets`, `Du hast ${n} offene ${kind} ohne Stopps und Kursziele`));
+    }
+    case 'transfers': {
+      if (!f.moves) return unknown;
+      const moves = f.moves.filter((m) => !q.move || q.move === m.kind);
+      const active = moves.filter((m) => m.endedAt === null);
+      if (active.some((m) => m.unread)) return unknown;
+      if (active.length) return reply(say(`${active.length} transfers are unfinished`, `${active.length} Überweisungen sind noch offen`));
+      const last = moves.reduce<Move | undefined>(
+        (latest, next) => (!latest || next.startedAt > latest.startedAt ? next : latest),
+        undefined,
+      );
+      if (!last) return reply(say('No matching transfers are listed', 'Es sind keine passenden Überweisungen verzeichnet'));
+      if (last.unread || last.elsewhere) return unknown;
+      return last.state === 'arrived'
+        ? reply(say('The last matching transfer arrived', 'Die letzte passende Überweisung ist angekommen'))
+        : reply(say('The last matching transfer didn’t arrive', 'Die letzte passende Überweisung kam nicht an'));
+    }
+    case 'balance':
+    case 'withdrawable': {
+      const value = intent === 'balance' ? f.equity : f.withdrawable;
+      if (!valid(value)) return unknown;
+      const v = amount(value, de);
+      return reply(
+        intent === 'balance'
+          ? say(`Your trading account is worth ${v}`, `Dein Handelskonto ist ${v} wert`)
+          : say(`You can withdraw ${v} now`, `Du kannst jetzt ${v} abheben`),
+      );
+    }
+    case 'fees':
+    case 'funding':
+    case 'result': {
+      const value = intent === 'result' ? f.sums?.earned : f.sums?.[intent];
+      if (!valid(value) || (intent === 'result' && f.sums?.blind?.length)) return unknown;
+      const v = amount(value, de),
+        when = periods[q.when][de ? 1 : 0];
+      if (intent === 'result')
+        return reply(say(`Your booked result after costs ${when} was ${v}`, `Dein gebuchtes Ergebnis nach Kosten betrug ${when} ${v}`));
+      const what = intent === 'fees' ? say('fees', 'Gebühren') : say('holding payments', 'Haltekosten');
+      const paid = sign(value) <= 0;
+      return reply(
+        say(
+          `You ${paid ? 'paid' : 'received'} ${amount(abs(value), de)} in net ${what} ${when}`,
+          `Du hast ${when} netto ${amount(abs(value), de)} an ${what} ${paid ? 'gezahlt' : 'erhalten'}`,
+        ),
+      );
+    }
+    case 'runway':
+    case 'bills': {
+      const c = f.cover;
+      if (!c || !valid(c.short))
+        return reply(
+          say(
+            'I need your bills and the money set aside outside trading to check that',
+            'Dafür brauche ich deine Rechnungen und dein Geld außerhalb des Handels',
+          ),
+          'cant tell',
+        );
+      if (sign(c.short) > 0)
+        return reply(
+          say(
+            `You’re ${amount(c.short, de)} short for the bills you entered`,
+            `Für deine eingetragenen Rechnungen fehlen ${amount(c.short, de)}`,
+          ),
+          'no',
+        );
+      const date = c.through;
+      if (!date) return unknown;
+      return reply(
+        say(
+          `Money outside trading covers the bills you entered through ${date}`,
+          `Dein Geld außerhalb des Handels deckt die eingetragenen Rechnungen bis ${date}`,
+        ),
+        'yes',
+      );
+    }
+  }
+}
+
+export function sentence(r: Reply): string {
+  const why = r.why ? ` — ${r.why}` : '';
+  const todo = r.todo ? ` — ${first(r.todo)}` : '';
+  return `${r.words}${why}${todo}.`;
+}

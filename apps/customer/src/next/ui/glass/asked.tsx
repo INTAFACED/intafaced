@@ -2,6 +2,8 @@
  * A question typed into the one line, answered from the person's own account: "why am i down", "what did i pay in fees this month", "how far to
  * liquidation". The engine answers with figures that stand on other screens too; here they are drawn, one under the other, and never guessed.
  */
+import { questionsOn } from '../../base/command/account-question.ts';
+import { soundsLikeQuestion } from '../../base/command/question-words.ts';
 import type { JSX } from 'react';
 import type { Row } from '../../base/command/index.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
@@ -281,7 +283,8 @@ function whichMoved(plug: Plug, t: string): Asked | null {
 }
 /** "Use my trades" brings an account here, and asks nothing about the trades that are open. */
 const BRINGS = /^(?:use|copy|import|bring)\b.*\b(?:trades?|positions?|account|0x[0-9a-f]*)\b/i;
-export function asked(plug: Plug, text: string, known_: boolean): Asked | null {
+export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Asked | null {
+  if (row?.id === 'question') return { ...NOTHING, title: row.title, lines: [], go: null, foot: '' };
   const t = text.trim();
   // With a trade open the big line and its card answer that one. Who only owns coins is answered here.
   if ((whatIf(t) !== null && known(plug.positions.read())?.length) || (plug.copy && BRINGS.test(t))) return null;
@@ -298,6 +301,8 @@ export function asked(plug: Plug, text: string, known_: boolean): Asked | null {
       ? toldOf(plug, `how is ${namedIn(plug, t)[0]!.symbol} doing`)
       : null);
   if (is) return is;
+  if (!known_ && questionsOn(plug) && soundsLikeQuestion(t) && !ASKS.test(t) && !formsOf(plug, t).length)
+    return { ...NOTHING, title: 'I don’t understand that question', lines: [], go: null, foot: '' };
   if (does || known_ || t.length < 6 || !ASKS.test(t) || formsOf(plug, t).length) return null;
   // The engine answers from this person's account. Asked about everybody, or about one coin its answer doesn't name, it would answer another question.
   const own = /\b(i|my|me|mine|we|our)\b/i.test(t) || /\b(stops?|liquidat\w*|deposits?|withdraw\w*|transfer\w*|orders?|keys?)\b/i.test(t),

@@ -1,0 +1,171 @@
+/** Adapt a live account to the same read-only questions a standalone client can ask. */
+import type { Dec, Live, Plug } from '../../plug.ts';
+import type { ActivityAsk } from '../../plug/money.ts';
+import { dayDate, shownZone } from '../shared.ts';
+import { oneLineOn } from '../one-line.ts';
+import { cmp, isDec, max, sub } from '../dec.ts';
+import { accountAmount } from '../total.ts';
+import type { Shelf } from './markets.ts';
+import { plain } from './match.ts';
+import { answer } from './typed.ts';
+import { answerQuestion, questionOf, sentence, type Question, type QuestionFacts } from './questions.ts';
+import { soundsLikeQuestion } from './question-words.ts';
+import type { Row, Seen } from './rows.ts';
+
+const current = <T>(source?: Live<T>): T | null => {
+  const read = source?.read();
+  return read?.is === 'known' ? read.value : null;
+};
+export function questionsOn(p: Plug): boolean {
+  try {
+    return p.lines?.on ?? oneLineOn();
+  } catch {
+    return false;
+  }
+}
+
+export function suggestionFor(p: Plug): string | null {
+  if (!questionsOn(p)) return null;
+  const who = current(p.who);
+  if (who?.as !== 'person' || who.next?.wallet || p.mode === 'watching') return null;
+  if (current(p.dangers)?.some((d) => d.market)) return 'Which trade needs attention?';
+  if (current(p.positions)?.length) return 'Can I sleep?';
+  if (current(p.bills)?.length) return 'Are my bills covered?';
+  if (current(p.orders)?.length) return 'How many orders are waiting?';
+  return 'Am I safe?';
+}
+
+function span(q: Question, now: number): ActivityAsk {
+  const d = new Date(now);
+  const day = (offset: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + offset).getTime();
+  const monday = -((d.getDay() + 6) % 7);
+  switch (q.when) {
+    case 'yesterday':
+      return { from: day(-1), to: day(0) };
+    case 'today':
+      return { from: day(0), to: day(1) };
+    case 'week':
+      return { from: day(-6), to: day(1) };
+    case 'this week':
+      return { from: day(monday), to: day(1) };
+    case 'last week':
+      return { from: day(monday - 7), to: day(monday) };
+  }
+}
+
+// Some tickers are also ordinary words in account questions.
+const ordinaryWords = new Set(
+  'i a in on it my am me all the us is up go now will one to so at an for do was ist bin wie mir die der und mit im ich wo aus auf von no or and if this can you open money safe long short trade risk sleep time day fee gas last today free only move own just live first near are keep not off out down red yes cash cost did what how when where why which could would that get make has been got paid say any more than bank fees order orders bed away still big worth week well with'.split(
+    ' ',
+  ),
+);
+
+/** A named coin must never receive a figure for the whole account. */
+function scoped(names: Shelf, text: string): boolean {
+  return plain(text)
+    .split(' ')
+    .some((w) => w.length >= 2 && !ordinaryWords.has(w) && (names.calls.has(w) || names.said.has(w)));
+}
+
+// The optional Money feed owns both exact figures. A higher personal savings goal is not an unpaid bill.
+type WithSavings = Plug & { safeMoney?: { status: Live<{ outsideSafe: Dec | null; billsTotal: Dec | null }> } };
+function billCover(p: WithSavings, now: number): QuestionFacts['cover'] {
+  const saved = current(p.safeMoney?.status),
+    bills = current(p.bills);
+  if (
+    !bills ||
+    !saved?.billsTotal ||
+    !saved.outsideSafe ||
+    !isDec(saved.billsTotal) ||
+    !isDec(saved.outsideSafe) ||
+    cmp(saved.billsTotal, '0') <= 0
+  )
+    return null;
+  const day = 86_400_000;
+  const due = bills.filter((b) => !b.locked).map((b) => b.dueAt ?? now + b.dueDays * day);
+  if (!due.length || due.some((at) => !Number.isFinite(at) || at > now + 45 * day)) return null;
+  const last = Math.max(...due);
+  return {
+    short: max('0', sub(saved.billsTotal, saved.outsideSafe)),
+    through: last < now ? null : dayDate(last, shownZone(), now, { year: true }),
+  };
+}
+
+function read(s: Seen, q: Question): Row {
+  const p: WithSavings = s.plug,
+    now = s.now();
+  const who = current(p.who);
+  const facts: QuestionFacts = { now };
+  let from: Live<unknown> | undefined;
+  const privateRead = who?.as === 'person' && !who.next?.wallet && p.mode !== 'watching';
+  if (privateRead) {
+    const a = current(p.account);
+    facts.positions = current(p.positions);
+    facts.orders = current(p.orders);
+    facts.dangers = current(p.dangers);
+    facts.equity = a?.inTrading === undefined ? accountAmount(a, 'equity') : a.inTrading;
+    facts.withdrawable = p.money ? current(p.money.mayLeave) : accountAmount(a, 'withdrawable');
+    if (q.intent === 'bills' || q.intent === 'runway') {
+      from = p.safeMoney?.status;
+      facts.cover = billCover(p, now);
+    }
+    if (q.intent === 'transfers') facts.moves = current(p.money?.moves);
+    if (q.intent === 'safety' || q.intent === 'sleep' || q.intent === 'trouble') {
+      const walk = p.walkAway ?? p.leaving;
+      from = walk;
+      const shared = p.lines?.now.read();
+      facts.line = shared?.is === 'known' ? shared.value : null;
+      if (a && facts.positions && facts.orders && facts.dangers && (!shared || shared.is === 'known')) facts.walk = current(walk)?.walk;
+    }
+    if (q.intent === 'fees' || q.intent === 'funding' || q.intent === 'result') {
+      const activity = p.money?.activity?.(span(q, now));
+      from = activity;
+      const value = current(activity);
+      if (value && !value.gaps.length && !value.coming?.length) facts.sums = value.sums;
+    }
+  }
+  const title =
+    who?.as === 'visitor' && q.intent !== 'unknown'
+      ? q.de
+        ? 'Melde dich an, um dein Konto zu prüfen.'
+        : 'Sign in to check your account.'
+      : sentence(answerQuestion(q, facts));
+  return { id: 'question', title, note: '', means: `question|${q.intent}`, word: null, thing: { is: 'step' }, off: null, acts: [], from };
+}
+
+/** A question among competing transcripts also vetoes a trade, even when the primary transcript sounds imperative. */
+export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null {
+  if (!questionsOn(s.plug) || !text.trim()) return null;
+  const primary = questionOf(text);
+  const unknown: Question = { intent: 'unknown', de: primary?.de ?? false, when: 'week' };
+  if (s.spoken?.()) {
+    for (const alt of s.alternatives?.() ?? []) {
+      if (alt === text) continue;
+      const other = questionOf(alt);
+      if (!primary && (other || soundsLikeQuestion(alt))) return read(s, unknown);
+      if (
+        primary &&
+        other &&
+        (other.intent !== primary.intent || other.when !== primary.when || other.move !== primary.move || other.limits !== primary.limits)
+      )
+        return read(s, unknown);
+    }
+  }
+  if (primary?.intent === 'unknown') return read(s, primary);
+  if (primary && !scoped(names, text)) {
+    // Keep exact legacy reads (for example “what is my balance?” includes the wallet).
+    if (['balance', 'result', 'fees', 'funding', 'withdrawable', 'liquidation'].includes(primary.intent) && answer(s, names, text))
+      return null;
+    return read(s, primary);
+  }
+  if (
+    soundsLikeQuestion(text) &&
+    /\b(buy|sell|long|short|close|reduce|flip|flatten|halve|reverse|dump|swap|convert|pay|exit|bid|move|withdraw|transfer|send|cancel|set|add|kauf\w*|verkauf\w*|schlie\w*|sende\w*|stornier\w*)\b/i.test(
+      text,
+    ) &&
+    !/^what if\b/i.test(text) &&
+    !answer(s, names, text)
+  )
+    return read(s, unknown);
+  return null;
+}

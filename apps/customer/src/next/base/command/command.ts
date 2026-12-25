@@ -8,6 +8,7 @@
  *  3. A trade never goes further than the one review. Only ⌘↵ or the button confirms it, once, after it has stood there for a moment.
  *  4. The market in front of the person is read once, when the box opens.
  */
+import { questionsOn } from './account-question.ts';
 import type { Draft, Live, MarketId, Outcome, Plug, Refused, Reviewed, Time } from '../../plug.ts';
 import { ADDRESS, idea } from './lines.ts';
 import { Mine, type Shelf, shelfOf } from './mine.ts';
@@ -303,6 +304,7 @@ export class Command {
       ...(r?.rules ? [r.rules] : []),
       ...(m ? [m.moves] : []),
       ...(m?.mayLeave ? [m.mayLeave] : []),
+      ...(questionsOn(plug) ? [...(plug.lines ? [plug.lines.now] : []), ...(plug.bills ? [plug.bills] : [])] : []),
       plug.account,
       ...(plug.waits ? [plug.waits] : []),
       ...(plug.copy ? [plug.copy.now] : []),

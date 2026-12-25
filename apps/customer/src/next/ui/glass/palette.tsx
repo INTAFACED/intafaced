@@ -295,7 +295,7 @@ function found(
       allRows.some(
         (r) => r.thing.is === 'line' && r.off && (cmd.c.isSpoken() || (r.thing.said.parts.length === 0 && r.thing.said.next.length > 0)),
       ),
-    told = tradeChoice || (clear && cmd.c.isSpoken()) ? null : asked(plug, text, clear),
+    told = tradeChoice || (clear && cmd.c.isSpoken()) ? null : asked(plug, text, clear, allRows[0]),
     forms = told || clear || spokenLine ? [] : formsOf(plug, text),
     opens = new Set(forms.map((f) => JSON.stringify(f.page))),
     /** What the line itself found wrong with a number that was said. */ why =
@@ -324,6 +324,7 @@ function found(
       sum: <ToldSum x={told} />,
       more: [],
     });
+  if (allRows[0]?.id === 'question') return out;
   // Somebody he knows by that name stands before a company that only sounds like it.
   if (q.length > 1 && !last)
     for (const p of (known(plug.money?.people.read()) ?? []).filter((x) => x.name?.toLowerCase().startsWith(q)).slice(0, 4))
@@ -622,7 +623,8 @@ export function Palette({
     cmd.c.type(text);
     field.current?.focus();
   });
-  const time = useAskedTime(plug, s.open ? s.text : '');
+  const query = s.open && s.rows[0]?.id !== 'question' ? s.text : '';
+  const time = useAskedTime(plug, query);
   const entries = useKept([s.open, blank, blank ? 0 : s.groups, plug, cmd, time], () =>
     !s.open ? [] : blank ? starts(plug) : found(plug, cmd, s.groups, s.text),
   );
@@ -675,7 +677,7 @@ export function Palette({
     }
   };
   // A sentence that was understood needs no list: the panel becomes one strip, and the room under it shows what the sentence would do.
-  const asks = useAskedMove(times?.line.shows ?? plug, s.open ? s.text : ''),
+  const asks = useAskedMove(times?.line.shows ?? plug, query),
     // What one price does is shown on Home itself, however it was said. Away from Home it stays in words, in the card.
     shows = home && !!asks?.only,
     answer = s.open && !blank && (shows || (!!on?.sum && !on.off)),
@@ -953,7 +955,7 @@ export function Palette({
             {lens.filter}
             {answer ? (
               <>
-                <div className="a-top">
+                <div className="a-top" data-question={s.rows[0]?.id === 'question' || undefined}>
                   {move === null ? on!.face : <Sign of="line" />}
                   <h4 aria-live="polite">
                     {move === null ? on!.title : reviewing ? 'Finish the review first' : home ? 'Price scenario' : question(move)}
