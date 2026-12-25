@@ -11,6 +11,8 @@ const LONGEST_LIVE_MS = 7 * DAY_MS;
 /** The trade service waits five seconds for an answer. A read goes on after that, so whoever asks again gets it. */
 const PERSON_WAITS_MS = 4_000;
 const MONEY_WAITS_MS = 15_000;
+/** Replay lookups run on their own low-priority budget and cancel cooperatively via signal instead of cutting off at four seconds. */
+const REPLAY_WAITS_MS = 30_000;
 /** Without live trades a chart is read again this often. */
 const UNHEARD_FRESH_MS = 15_000;
 const FAILED_MS = 2_000;
@@ -97,6 +99,8 @@ interface Job {
   readonly done: Promise<void>;
   /** One more asks for it: it moves to the front. */
   want(turn: ReadTurn): void;
+  /** Cooperative waiter tracking so aborting every replay waiter cancels an un-upgraded replay-only read cleanly. */
+  attach(turn: ReadTurn, signal?: AbortSignal): () => void;
 }
 
 export interface CandleWindow {
@@ -105,7 +109,7 @@ export interface CandleWindow {
   readonly startMs: number;
   readonly endMs: number;
 }
-export type CandleAsk = CandleWindow & { readonly turn: ReadTurn };
+export type CandleAsk = CandleWindow & { readonly turn: ReadTurn; readonly signal?: AbortSignal };
 export interface CandlesSoFar {
   /** Oldest first. */
   readonly rows: readonly RealCandle[];
@@ -113,7 +117,7 @@ export interface CandlesSoFar {
 }
 
 export interface CandleSource {
-  ask(want: CandleWindow, turn: ReadTurn): { readonly answer: Promise<RealCandle[]>; want(turn: ReadTurn): void };
+  ask(want: CandleWindow, turn: ReadTurn, signal?: AbortSignal): { readonly answer: Promise<RealCandle[]>; want(turn: ReadTurn): void };
   waitMs(): number;
 }
 interface Taken {
@@ -127,6 +131,7 @@ const dayOf = (timeMs: number): number => Math.floor(timeMs / DAY_MS) * DAY_MS;
 const minuteOf = (timeMs: number): number => Math.floor(timeMs / MINUTE_MS) * MINUTE_MS;
 const before = (rows: readonly RealCandle[], openMs: number): RealCandle[] => rows.filter((row) => row.openMs < openMs);
 const isBusy = (error: unknown): boolean => error instanceof MarketReaderError && error.code === 'busy';
+const isAborted = (error: unknown): boolean => error instanceof MarketReaderError && error.code === 'aborted';
 const openOf = (chart: Chart) => openOfBars(chart.barMs, chart.rows[0]?.openMs);
 const saveRank = (chart: Chart): number => (chart.dirtyOlderToMs > Number.NEGATIVE_INFINITY ? Number.NEGATIVE_INFINITY : chart.savedMs);
 const compareSaveRank = (a: MarketChart, b: MarketChart): number => {
@@ -154,7 +159,8 @@ export class Candles {
 
   /** Oldest first. */
   rows(ask: CandleAsk): Promise<readonly RealCandle[]> {
-    return this.until(ask, this.clock() + (ask.turn === 'first' ? MONEY_WAITS_MS : PERSON_WAITS_MS));
+    const budgetMs = ask.turn === 'first' ? MONEY_WAITS_MS : ask.turn === 'replay' ? REPLAY_WAITS_MS : PERSON_WAITS_MS;
+    return this.until(ask, this.clock() + budgetMs);
   }
 
   /**
@@ -162,15 +168,23 @@ export class Candles {
    * With nothing held it waits.
    */
   async soFar(ask: CandleAsk, patienceMs = 0): Promise<CandlesSoFar> {
+    if (ask.signal?.aborted) throw new MarketReaderError('aborted', 'the read was cancelled');
     const market = this.market(ask.coin);
     const { chart, job, endMs } = this.heldFor(market, ask);
     if (!chart) return { rows: await this.rows(ask), wholeToMs: endMs };
     if (job !== null && patienceMs > 0) {
       job.want(ask.turn);
-      await this.within(job.done, patienceMs).catch(() => {});
+      const detach = job.attach(ask.turn, ask.signal);
+      try {
+        await this.within(job.done, patienceMs, ask.signal).catch((err: unknown) => {
+          if (isAborted(err)) throw err;
+        });
+      } finally {
+        detach();
+      }
       return this.soFar(ask);
     }
-    if (ask.turn !== 'later') chart.usedMs = this.clock();
+    if (ask.turn !== 'later' && ask.turn !== 'replay') chart.usedMs = this.clock();
     const rows = chart.rows.filter((row) => row.openMs >= ask.startMs && row.openMs <= endMs);
     if (job === null) return { rows, wholeToMs: endMs };
     job.want(ask.turn);
@@ -386,16 +400,22 @@ export class Candles {
     const market = this.market(ask.coin);
     const { startMs } = ask;
     for (;;) {
+      if (ask.signal?.aborted) throw new MarketReaderError('aborted', 'the read was cancelled');
       const now = this.clock();
       const endMs = Math.min(ask.endMs, now);
       if (endMs < startMs) return [];
       const chart = this.chart(market, ask.interval);
-      if (chart && ask.turn !== 'later') chart.usedMs = now;
+      if (chart && ask.turn !== 'later' && ask.turn !== 'replay') chart.usedMs = now;
       if (chart && startMs < chart.fromMs) chart.pagedMs = now;
       const job = this.missing(market, chart, { ...ask, endMs });
       if (job === null) return (chart?.rows ?? []).filter((row) => row.openMs >= startMs && row.openMs <= endMs);
       job.want(ask.turn);
-      await this.within(job.done, giveUpMs - now);
+      const detach = job.attach(ask.turn, ask.signal);
+      try {
+        await this.within(job.done, giveUpMs - now, ask.signal);
+      } finally {
+        detach();
+      }
     }
   }
 
@@ -493,22 +513,28 @@ export class Candles {
     if (failed && this.clock() - failed.atMs < FAILED_MS) {
       const done = Promise.reject(failed.error);
       done.catch(() => {});
-      return { done, want() {} };
+      return { done, want() {}, attach: () => () => {} };
     }
     let turn: ReadTurn = 'later';
     let asked: ReturnType<CandleSource['ask']> | null = null;
+    const controller = new AbortController();
+    let pinnedByLive = false;
+    let replayWaiters = 0;
     const read: Read = (want) => {
-      asked = this.source.ask(want, turn);
+      asked = this.source.ask(want, turn, pinnedByLive ? undefined : controller.signal);
       return asked.answer;
     };
     const work = async () => {
       try {
         // Whoever asks says first whose turn it is.
         await Promise.resolve();
+        if (!pinnedByLive && turn === 'replay' && replayWaiters === 0) {
+          throw new MarketReaderError('aborted', 'the read was cancelled');
+        }
         await run(read);
         this.failed.delete(key);
       } catch (error) {
-        if (!isBusy(error)) this.failed.set(key, { atMs: this.clock(), error });
+        if (!isBusy(error) && !isAborted(error)) this.failed.set(key, { atMs: this.clock(), error });
         throw error;
       } finally {
         this.jobs.delete(key);
@@ -517,25 +543,53 @@ export class Candles {
     const done = work();
     done.catch(() => {});
     const want = (again: ReadTurn) => {
+      if (again !== 'replay') pinnedByLive = true;
       if (asked) asked.want(again);
       else turn = again;
     };
-    const job = { done, want };
+    const attach = (waiterTurn: ReadTurn, signal?: AbortSignal): (() => void) => {
+      if (waiterTurn !== 'replay') {
+        pinnedByLive = true;
+        return () => {};
+      }
+      replayWaiters += 1;
+      let left = false;
+      const leave = () => {
+        if (left) return;
+        left = true;
+        signal?.removeEventListener('abort', leave);
+        replayWaiters = Math.max(0, replayWaiters - 1);
+        if (!pinnedByLive && replayWaiters === 0) controller.abort();
+      };
+      if (signal?.aborted) leave();
+      else signal?.addEventListener('abort', leave, { once: true });
+      return leave;
+    };
+    const job = { done, want, attach };
     this.jobs.set(key, job);
     return job;
   }
 
-  private async within(done: Promise<void>, ms: number): Promise<void> {
-    if (ms === Number.POSITIVE_INFINITY) return done;
+  private async within(done: Promise<void>, ms: number, signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) throw new MarketReaderError('aborted', 'the read was cancelled');
+    if (ms === Number.POSITIVE_INFINITY && !signal) return done;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let onAbort: (() => void) | undefined;
     const late = new Promise<never>((_, refuse) => {
-      const busy = () => refuse(new MarketReaderError('busy', 'this chart is on its way', this.source.waitMs()));
-      timer = setTimeout(busy, Math.max(0, ms));
+      if (ms !== Number.POSITIVE_INFINITY) {
+        const busy = () => refuse(new MarketReaderError('busy', 'this chart is on its way', this.source.waitMs()));
+        timer = setTimeout(busy, Math.max(0, ms));
+      }
+      if (signal) {
+        onAbort = () => refuse(new MarketReaderError('aborted', 'the read was cancelled'));
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
     });
     try {
       await Promise.race([done, late]);
     } finally {
-      clearTimeout(timer);
+      if (timer !== undefined) clearTimeout(timer);
+      if (signal && onAbort) signal.removeEventListener('abort', onAbort);
     }
   }
 

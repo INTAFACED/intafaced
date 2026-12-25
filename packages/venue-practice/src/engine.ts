@@ -91,6 +91,7 @@ interface CandleWant {
   readonly startMs: number;
   readonly endMs: number;
   readonly turn?: ReadTurn;
+  readonly signal?: AbortSignal;
 }
 interface RealBar {
   readonly openMs: number;
@@ -115,6 +116,7 @@ export interface RealHistory {
     readonly startMs: number;
     readonly endMs?: number;
     readonly turn?: ReadTurn;
+    readonly signal?: AbortSignal;
   }): Promise<readonly { readonly timeMs: number; readonly rate: string; readonly premium: string | null }[]>;
 }
 

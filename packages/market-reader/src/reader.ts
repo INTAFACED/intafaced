@@ -207,8 +207,8 @@ export class MarketReader {
     this.sends = new MinuteBudget(this.clock);
     this.charts = new Candles(
       {
-        ask: ({ coin, interval, startMs, endMs }, turn) => {
-          const { answer, want } = this.info.ask({ type: 'candleSnapshot', coin, interval, startMs, endMs }, turn);
+        ask: ({ coin, interval, startMs, endMs }, turn, signal) => {
+          const { answer, want } = this.info.ask({ type: 'candleSnapshot', coin, interval, startMs, endMs }, turn, signal);
           return { answer: answer.then((rows) => this.rowsOf('candles', rows, candleOf)), want };
         },
         waitMs: () => this.info.waitMs(),
@@ -264,7 +264,7 @@ export class MarketReader {
   }
 
   /** Oldest first. Everybody who opens the same chart shares it, and closed bars are read only once. */
-  async candles(q: CandleWindow & { readonly turn?: ReadTurn }): Promise<readonly RealCandle[]> {
+  async candles(q: CandleWindow & { readonly turn?: ReadTurn; readonly signal?: AbortSignal }): Promise<readonly RealCandle[]> {
     return this.charts.rows(this.askOf(q));
   }
 
@@ -272,16 +272,16 @@ export class MarketReader {
   async candlesSoFar({
     patienceMs = 0,
     ...q
-  }: CandleWindow & { readonly turn?: ReadTurn; readonly patienceMs?: number }): Promise<CandlesSoFar> {
+  }: CandleWindow & { readonly turn?: ReadTurn; readonly patienceMs?: number; readonly signal?: AbortSignal }): Promise<CandlesSoFar> {
     return this.charts.soFar(this.askOf(q), patienceMs);
   }
 
-  private askOf({ interval, startMs, endMs, turn = 'person', ...q }: CandleWindow & { readonly turn?: ReadTurn }): CandleAsk {
+  private askOf({ interval, startMs, endMs, turn = 'person', signal, ...q }: CandleWindow & { readonly turn?: ReadTurn; readonly signal?: AbortSignal }): CandleAsk {
     this.mustBeOpen();
     const coin = coinOf(q.coin);
     intervalMsOf(interval);
     checkWindow(startMs, endMs);
-    return { coin, interval, startMs, endMs, turn };
+    return { coin, interval, startMs, endMs, turn, ...(signal ? { signal } : {}) };
   }
 
   /** The book joined in wide steps. No order here is ever filled from it: `onBook` has the one that counts. */
@@ -312,10 +312,11 @@ export class MarketReader {
     readonly startMs: number;
     readonly endMs?: number;
     readonly turn?: ReadTurn;
+    readonly signal?: AbortSignal;
   }): Promise<readonly RealFunding[]> {
     this.mustBeOpen();
     const coin = coinOf(q.coin);
-    const { startMs, turn = 'person' } = q;
+    const { startMs, turn = 'person', signal } = q;
     const endMs = q.endMs ?? this.clock();
     checkWindow(startMs, endMs);
     return this.fundingRows.rows({
@@ -328,7 +329,8 @@ export class MarketReader {
         const rows: RealFunding[] = [];
         let next = fromMs;
         for (let page = 0; page < MOST_FUNDING_PAGES && next <= toMs; page += 1) {
-          const answer = await this.info.ask({ type: 'fundingHistory', coin, startMs: next, endMs: toMs }, turn).answer;
+          if (signal?.aborted) throw new MarketReaderError('aborted', 'the read was cancelled');
+          const answer = await this.info.ask({ type: 'fundingHistory', coin, startMs: next, endMs: toMs }, turn, signal).answer;
           const more = this.rowsOf('funding rates', answer, fundingOf);
           rows.push(...more);
           const last = more.at(-1);
@@ -358,8 +360,8 @@ export class MarketReader {
   }
 
   /** The reader of public accounts asks at the same internet address, so what it asks waits in this line and is counted here. */
-  room(weight: number, turn: ReadTurn): Promise<void> {
-    return this.info.room(weight, turn);
+  room(weight: number, turn: ReadTurn, signal?: AbortSignal): Promise<void> {
+    return this.info.room(weight, turn, signal);
   }
 
   held(ms: number): void {

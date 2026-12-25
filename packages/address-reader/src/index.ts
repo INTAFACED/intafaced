@@ -3,6 +3,7 @@ export { AddressReaderError } from './types.js';
 export type {
   AddressReaderErrorCode,
   Allowance,
+  ReadOptions,
   RealAccount,
   RealCoin,
   RealCoins,

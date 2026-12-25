@@ -460,7 +460,7 @@ describe('ten-minute twin-future replay', () => {
     expect(recent.ok).toBe(true);
     if (recent.ok) expect(recent.scenario.gaps.join(' ')).toContain('complete minutes through 24 Dec 2026, 19:59 UTC');
     expect(candles).toHaveBeenCalledTimes(2);
-    expect(candles).toHaveBeenCalledWith(expect.objectContaining({ startMs: nowMs - 25 * 3600000, endMs: nowMs - 1, turn: 'person' }));
+    expect(candles).toHaveBeenCalledWith(expect.objectContaining({ startMs: nowMs - 25 * 3600000, endMs: nowMs - 1, turn: 'replay' }));
     const w = world({ now: new Date(nowMs).toISOString(), addresses });
     w.opens.push(...allBtc);
     try {

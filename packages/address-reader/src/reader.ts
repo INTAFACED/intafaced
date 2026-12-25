@@ -25,6 +25,7 @@ import {
 import {
   AddressReaderError,
   type Allowance,
+  type ReadOptions,
   type RealAccount,
   type RealCoins,
   type RealFill,
@@ -53,6 +54,8 @@ const AGREE_MS = 3_000;
 const PRICES_KEPT_MS = 60_000;
 const LISTS_KEPT_MS = 3_600_000;
 const HELD_MS = 10_000;
+/** Replay lookups run on their own low-priority queue and cancel cooperatively rather than cutting off at 5s. */
+const REPLAY_ANSWER_MS = 15_000;
 /** Markets with an order and no position, whose leverage is asked for. Beyond them an order opens with the exchange's own first one. */
 const LEVERAGES = 50;
 const PARTS = ['about', 'places', 'coins', 'orders', 'sliced'] as const;
@@ -157,17 +160,33 @@ export class AddressReader {
     this.line.close();
   }
 
-  private async ask(question: Question, turn: Turn = 'person'): Promise<Json> {
+  private async ask(question: Question, turn: Turn = 'person', opts?: ReadOptions): Promise<Json> {
     const { allowance } = this.options;
+    const signal = opts?.signal;
+    const timeoutMs = opts?.timeoutMs ?? (turn === 'replay' ? REPLAY_ANSWER_MS : undefined);
+    const askOpts = signal || timeoutMs !== undefined ? { ...(signal ? { signal } : {}), ...(timeoutMs !== undefined ? { timeoutMs } : {}) } : undefined;
+    const takeRoom = async (weight: number) => {
+      if (signal?.aborted) throw new AddressReaderError('aborted', `${question.of} was cancelled`);
+      try {
+        await (signal ? allowance.room(weight, turn, signal) : allowance.room(weight, turn));
+      } catch (error) {
+        if (signal?.aborted || (error instanceof Error && 'code' in error && (error as { code?: unknown }).code === 'aborted')) {
+          throw new AddressReaderError('aborted', `${question.of} was cancelled`);
+        }
+        throw error;
+      }
+      if (signal?.aborted) throw new AddressReaderError('aborted', `${question.of} was cancelled`);
+    };
     for (let tries = 0; ; tries++) {
-      await allowance.room(weightOf(question), turn);
-      const { status, answer } = await ask(this.fetchImpl, question).catch((error: unknown) => {
+      await takeRoom(weightOf(question));
+      const { status, answer } = await ask(this.fetchImpl, question, askOpts).catch((error: unknown) => {
         if (error instanceof AddressReaderError) throw error;
+        if (signal?.aborted) throw new AddressReaderError('aborted', `${question.of} was cancelled`);
         throw new AddressReaderError('down', `${question.of} got no answer: ${messageOf(error)}`);
       });
       if (answer !== undefined) {
         const more = Array.isArray(answer) && Object.hasOwn(LINES_MOST, question.of) ? Math.ceil(answer.length / LINES_FOR_ONE) : 0;
-        if (more) await allowance.room(more, turn);
+        if (more && !signal?.aborted) await takeRoom(more);
         return answer;
       }
       if (status === 429) allowance.held(HELD_MS);
@@ -198,8 +217,8 @@ export class AddressReader {
     return this.parsed(this.keep('coins', PRICES_KEPT_MS), read.coinPricesOf);
   }
 
-  role(address: string): Promise<RealRole> {
-    return this.parsed(this.ask({ of: 'role', address }), read.roleOf);
+  role(address: string, turn: Turn = 'person', opts?: ReadOptions): Promise<RealRole> {
+    return this.parsed(this.ask({ of: 'role', address }, turn, opts), read.roleOf);
   }
 
   /** Who trades one of these markets in the next seconds, each once, whoever trades least first: a machine trades all the time. */
@@ -226,18 +245,18 @@ export class AddressReader {
   }
 
   /** What the account traded on each of the last days, for the fee it pays. */
-  volume(address: string): Promise<ReadonlyMap<string, Amount>> {
-    return this.parsed(this.ask({ of: 'volume', address }), read.volumeOf);
+  volume(address: string, turn: Turn = 'person', opts?: ReadOptions): Promise<ReadonlyMap<string, Amount>> {
+    return this.parsed(this.ask({ of: 'volume', address }, turn, opts), read.volumeOf);
   }
 
   /**
    * The fills the exchange still tells of. An order that is worked off in slices is told in a list of its own, and the past begins where both lists
    * tell everything.
    */
-  async fills(address: string, turn: Turn = 'past'): Promise<RealLines<RealFill>> {
+  async fills(address: string, turn: Turn = 'past', opts?: ReadOptions): Promise<RealLines<RealFill>> {
     const told = await Promise.all(
       (['fills', 'slices'] as const).map(async (of) => {
-        const lines = await this.parsed(this.ask({ of, address }, turn), (answer) => read.fillsOf(answer, address));
+        const lines = await this.parsed(this.ask({ of, address }, turn, opts), (answer) => read.fillsOf(answer, address));
         // A full answer ends somewhere among the fills of its first moment.
         return { lines, fromMs: lines.length < LINES_MOST[of] ? 0 : (lines[0]?.atMs ?? 0) + 1 };
       }),
@@ -286,15 +305,31 @@ export class AddressReader {
   }
 
   /** What the exchange counts for the address in all, now and over time. */
-  record(address: string, turn: Turn = 'person'): Promise<RealRecord> {
-    return this.parsed(this.ask({ of: 'total', address }, turn), read.recordOf);
+  record(address: string, turn: Turn = 'person', opts?: ReadOptions): Promise<RealRecord> {
+    return this.parsed(this.ask({ of: 'total', address }, turn, opts), read.recordOf);
   }
 
   /** The whole account at one moment: read until two readings agree. Two people who ask for the same one get the same reading. */
-  account(address: string): Promise<RealAccount> {
+  account(address: string, opts?: { readonly signal?: AbortSignal }): Promise<RealAccount> {
+    if (opts?.signal?.aborted) return Promise.reject(new AddressReaderError('aborted', 'account read was cancelled'));
     const running = this.reading.get(address) ?? this.read(address).finally(() => this.reading.delete(address));
     this.reading.set(address, running);
-    return running;
+    const signal = opts?.signal;
+    if (!signal) return running;
+    return new Promise<RealAccount>((resolve, reject) => {
+      const onAbort = () => reject(new AddressReaderError('aborted', 'account read was cancelled'));
+      signal.addEventListener('abort', onAbort, { once: true });
+      running.then(
+        (value) => {
+          signal.removeEventListener('abort', onAbort);
+          resolve(value);
+        },
+        (err: unknown) => {
+          signal.removeEventListener('abort', onAbort);
+          reject(err);
+        },
+      );
+    });
   }
 
   private async read(address: string): Promise<RealAccount> {

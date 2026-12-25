@@ -153,13 +153,17 @@ export type AddressFetch = (
 export async function ask(
   fetchImpl: AddressFetch,
   question: Question,
+  opts?: { readonly timeoutMs?: number; readonly signal?: AbortSignal },
 ): Promise<{ readonly status: number; readonly answer: Json | undefined }> {
+  if (opts?.signal?.aborted) throw new AddressReaderError('aborted', `${question.of} was cancelled`);
+  const timeout = AbortSignal.timeout(opts?.timeoutMs ?? ANSWER_MS);
+  const signal = opts?.signal ? AbortSignal.any([timeout, opts.signal]) : timeout;
   const res = await fetchImpl(INFO_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: questionBody(question),
     redirect: 'error',
-    signal: AbortSignal.timeout(ANSWER_MS),
+    signal,
   });
   const text = await res.text();
   return { status: res.status, answer: res.ok ? JSON.parse(text) : undefined };
