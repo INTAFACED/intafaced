@@ -12,7 +12,7 @@ import { archiveServedBuild, betaPaths, frontFingerprint, serveMailbox, syncFron
 import { purgeRevokedRewindTapes } from './beta-invited.mjs';
 import { REWIND_INGEST_PATH, REWIND_PROBE_HASH, REWIND_PROBE_PATH, REWIND_PROBE_SCRIPT, withRewindProbe } from './beta-rewind-probe.mjs';
 import { REDACTED, actorHash, scrubEvent } from './beta-rewind-scrub.mjs';
-import { LIVE_REWIND_DIR, RETENTION_MS, RewindStore } from './beta-rewind-store.mjs';
+import { LIVE_REWIND_DIR, RETENTION_MS, RewindStore, rewindOptedIn } from './beta-rewind-store.mjs';
 
 const PUBLIC_WALLET_ADDR = '0x71C7656EC7ab88b098defB751B7401B5f6d8976F';
 const TEST_HTML =
@@ -116,6 +116,43 @@ function collectAllDiskText(dir) {
   return chunks;
 }
 
+// Catches: unconfigured beta collecting a page, a stale tab's beacon, or a tagged API response.
+test('recording and build archiving need an explicit beta test opt-in', async (t) => {
+  const enabled = { APP_ENV: 'beta', INTAFACED_MONEY_MODE: 'test', BETA_REWIND: '1' };
+  assert.equal(rewindOptedIn(enabled), true);
+  for (const key of Object.keys(enabled)) assert.equal(rewindOptedIn({ ...enabled, [key]: undefined }), false);
+  assert.equal(rewindOptedIn({ ...enabled, APP_ENV: 'production' }), false);
+  assert.equal(rewindOptedIn({ ...enabled, INTAFACED_MONEY_MODE: 'real' }), false);
+  assert.equal(rewindOptedIn({ ...enabled, BETA_REWIND: '0' }), false);
+
+  const dir = makeTempDir(t);
+  const upstream = http.createServer((req, res) => {
+    const api = req.url.startsWith('/api/');
+    res.writeHead(200, { 'content-type': api ? 'application/json' : 'text/html' });
+    res.end(api ? '{}' : TEST_HTML);
+  });
+  const front = frontApp({ upstream: await listen(upstream), dir });
+  const port = await listen(front);
+  t.after(async () => {
+    await front.closeRewind();
+    front.close();
+    upstream.close();
+  });
+  const headers = accessHeaders('alice@example.org');
+  const page = await request(port, '/trade', { headers: { ...headers, accept: 'text/html' } });
+  assert.equal(page.status, 200);
+  assert.ok(page.text.includes('/assets/boot-abc123.js'));
+  assert.equal(page.text.includes(REWIND_PROBE_PATH), false);
+  assert.equal((await request(port, REWIND_PROBE_PATH, { headers })).status, 404);
+  const sessionId = randomBytes(12).toString('hex');
+  const body = { sessionId, events: [{ kind: 'ui.press', t: 1, seq: 1 }] };
+  assert.equal((await request(port, REWIND_INGEST_PATH, { method: 'POST', headers, body })).status, 204);
+  const api = await request(port, '/api/v1/venue/positions', { headers: { ...headers, 'x-beta-rid': sessionId + '.1' } });
+  assert.equal(api.status, 200);
+  await front.flushRewind();
+  assert.equal(fs.existsSync(path.join(dir, 'rewind')), false);
+});
+
 // Catches: non-POST methods on /__beta/rewind falling through to the app or exposing a read/delete door, or immutable caching breaking on the probe script (project-state#5648).
 test('rewind ingest rejects non-POST with 405 and probe script serves immutable write-only JS', async (t) => {
   const dir = makeTempDir(t);
@@ -125,7 +162,7 @@ test('rewind ingest rejects non-POST with 405 and probe script serves immutable 
     res.writeHead(200, { 'content-type': 'text/plain' });
     res.end('upstream');
   });
-  const front = frontApp({ upstream: await listen(upstream), dir, statusFile: '/nonexistent/status.json' });
+  const front = frontApp({ upstream: await listen(upstream), dir, rewindEnabled: true, statusFile: '/nonexistent/status.json' });
   const port = await listen(front);
   t.after(async () => {
     await front.closeRewind();
@@ -200,7 +237,7 @@ test('probe tag is injected immediately after <head> ONLY for eligible test-mode
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(htmlToServe);
   });
-  const front = frontApp({ upstream: await listen(upstream), dir, statusFile: '/nonexistent/status.json' });
+  const front = frontApp({ upstream: await listen(upstream), dir, rewindEnabled: true, statusFile: '/nonexistent/status.json' });
   const port = await listen(front);
   t.after(async () => {
     await front.closeRewind();
@@ -648,6 +685,7 @@ test('end-to-end proxy tap scrubs Brotli/gzip responses, strips x-beta-rid, bloc
   const front = frontApp({
     upstream: await listen(upstream),
     mailUpstream: mailPort,
+    rewindEnabled: true,
     dir,
     rewindDir,
     statusFile: '/nonexistent/status.json',

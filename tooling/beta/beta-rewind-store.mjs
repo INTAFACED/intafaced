@@ -38,6 +38,11 @@ export function refuseLiveFilesUnderTest(dir) {
   }
 }
 
+// The front and the build archiver both need an explicit opt-in on a test stack.
+export function rewindOptedIn(env = process.env) {
+  return env.BETA_REWIND === '1' && env.INTAFACED_MONEY_MODE === 'test' && env.APP_ENV === 'beta';
+}
+
 /**
  * Fail-closed play-money / beta recording gate.
  */
