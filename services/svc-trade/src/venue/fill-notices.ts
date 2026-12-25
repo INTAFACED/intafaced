@@ -1,4 +1,4 @@
-import { VENUE_ORDER_FILLS_MOST, type Payload } from '@intafaced/events';
+import type { Payload } from '@intafaced/events';
 import { abs, add, compare, div, formatAmount, isNegative, isZero, max, mul, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   isTestVenue,
@@ -25,6 +25,8 @@ type Group = {
 
 const SAME_MOMENT_MS = 5_000;
 const ORDER_LISTED_WITHIN_MS = 60_000;
+/** The message takes no more (`venueOrderFilled`). An order with more fills comes in several. */
+const FILLS_IN_ONE = 100;
 
 export const accountTag = (a: UserVenueAccount) => `${a.venueId}:${a.owner.toLowerCase()}:${a.subAccount ?? '-'}`;
 
@@ -147,7 +149,7 @@ export async function fillNotices(input: {
     const order = fill.venueOrderId ?? fill.venueClientOrderId ?? fired?.order ?? null;
     const whose = order !== null ? `order:${order}` : fired ? `fired:${fired.key}` : `fill:${fill.fillId}`;
     const before = groups.get(whose);
-    if (before && before.fills.length < VENUE_ORDER_FILLS_MOST) {
+    if (before && before.fills.length < FILLS_IN_ONE) {
       before.fills.push(fill);
       continue;
     }

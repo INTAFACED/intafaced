@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { partial } from '@intafaced/service-kit/testing';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
+import { venueOrderFilled } from '@intafaced/events';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
@@ -323,6 +324,18 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
         ['f-10', 'f-2'],
         ['f-10', 'f-2', 'f-4'],
       ]);
+    });
+
+    // Catches: an order in more fills than one message takes, which the bus refuses whole, so that nobody hears of it.
+    it('tells an order of very many fills in several messages under one key', async () => {
+      const many = Array.from({ length: 101 }, (_, i) =>
+        part({ fillId: `m-${i}`, amount: a('0.00001'), positionBefore: a('0.003') - a('0.00001') * BigInt(i) }),
+      );
+      const listed = partial<UserVenueOrderRecord['order']>({ venueClientOrderId: '0xaa', symbol: 'BTC-PERP', side: 'sell' });
+      const { notices } = await told(many, async () => asOf([partial<UserVenueOrderRecord>({ placedAt: new Date(NOW), order: listed })]));
+      expect(notices.map((n) => n.fills?.length)).toEqual([100, 1]);
+      expect(new Set(notices.map((n) => n.orderKey)).size).toBe(1);
+      for (const notice of notices) expect(venueOrderFilled.schema.safeParse({ ...notice, userId: USER }).success).toBe(true);
     });
 
     // Catches: a fill lost, or a reason made up, when the venue does not give its orders; and one told without its reason when asking again in a moment would give it.

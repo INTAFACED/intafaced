@@ -923,9 +923,6 @@ export const venueMarginUseWarned = defineEvent(
   'One crossing of an owner margin-use level on a linked venue account, on by default. svc-trade publishes before it records the crossing, republishing until it is recorded; consumers dedupe on (alertKey), so the person gets one warning per crossing.',
 );
 
-/** So many fills go into one message. An order with more comes in several, under the same orderKey. */
-export const VENUE_ORDER_FILLS_MOST = 100;
-
 export const venueOrderFilled = defineEvent(
   'trade',
   'venue_order',
@@ -963,7 +960,7 @@ export const venueOrderFilled = defineEvent(
         }),
       )
       .min(1)
-      .max(VENUE_ORDER_FILLS_MOST)
+      .max(100)
       .optional(),
   }),
   "The new fills of one order of a person on their venue account, spot or perpetual, as far as one reading found them. svc-trade's balance watch publishes the fills it has not seen before it records them, republishing until recorded; consumers dedupe on (fillKey). An order that fills over several readings comes several times: orderKey is the same each time, and a fill can come twice after a stop, so whoever adds up an order goes by the fillId of its fills. An order the venue doesn't name comes fill by fill, without orderKey. result, fee and stillOpen come with what made a perpetual position smaller, as the venue states them; one it did not state is left out.",
