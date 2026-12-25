@@ -38,6 +38,7 @@ import { useLines as macLines } from './home.tsx';
 import { EndsFoot } from './sums.tsx';
 import { LostIs, Receipt } from './stage-sure.tsx';
 import { ENTER } from '../../base/keys.ts';
+import { still } from '../../base/known.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -776,18 +777,24 @@ test('Activity counts all 101 funding payments while the full trade is being rea
   const page = read(true),
     all = read(false);
   const candles = Object.assign(cell([]), { older: async () => false });
-  const pending: Live<Deal> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
-  const showPayments = (partialPage: boolean) =>
+  const showPayments = (partialPage: boolean, live: Live<Deal> = still({ is: 'loading' })) =>
     draw(<Story of={[paid[0]!]} trade={trade} />, {
       trades: cell([trade]),
       candles: () => candles,
-      deal: () => pending,
+      deal: () => live,
       money: partial<Money>({ activity: (ask) => (partialPage || ask?.what === 'funding' ? page : all) }),
     });
   showPayments(false);
   expect(box.querySelector('.s-steps .s-fact')?.textContent).toContain('Funding101 times−$1.01');
   showPayments(true);
   expect(box.querySelector('.s-steps .s-fact')?.textContent).toBe('Fundingnot known');
+
+  // Catches: missing buy and sell lines going unexplained beside a seemingly complete total when the detail file didn't load.
+  const why = 'This didn’t load. Reload the page to try again.';
+  showPayments(false, still({ is: 'unknown', why }));
+  expect(box.querySelector('.s-steps .words')?.textContent).toBe(why);
+  expect(box.querySelector('.s-steps .s-fact')?.textContent).toContain('Funding101 times−$1.01');
+  expect(box.querySelector('.s-steps .sum')?.textContent).toContain('The whole trade−$1.01');
 });
 
 // Catches: two market prices averaged, then rounded back to a market step that changes what the receipt adds up to.
