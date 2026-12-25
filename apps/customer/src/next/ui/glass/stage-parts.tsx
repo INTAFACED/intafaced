@@ -134,6 +134,18 @@ interface BigProps {
     { of: readonly (readonly [string, string])[]; on: string; set(v: string): void } | undefined;
   under?: ReactNode;
 }
+/**
+ * Enter in a field presses the form's own button, because that button carries the sign for Enter. It does what the button says then, "Allow trading"
+ * too, and waits as long as the button does until new words were seen (`useMeant`).
+ */
+export function entered(e: React.KeyboardEvent<HTMLInputElement>, go: () => void): void {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  if (e.repeat) return;
+  const button = e.currentTarget.closest('.form, .m-form')?.querySelector<HTMLButtonElement>('button.press:not(.quiet), button.m-go');
+  if (button) button.click();
+  else go();
+}
 /** The one thing that is typed. Every key is answered under it at once. */
 export function Big({ label, value, set, go, wrong, dollars, unit, said, units, under }: BigProps): JSX.Element {
   const typed = useTyped(value, set, said);
@@ -154,12 +166,7 @@ export function Big({ label, value, set, go, wrong, dollars, unit, said, units, 
             spellCheck={false}
             placeholder="0"
             aria-invalid={wrong}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                if (!e.repeat) go();
-              }
-            }}
+            onKeyDown={(e) => entered(e, go)}
           />
           {unit ? <em>{unit}</em> : null}
         </span>
@@ -198,12 +205,7 @@ export const Small = ({
         autoComplete="off"
         spellCheck={false}
         placeholder={placeholder}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            if (!e.repeat) go();
-          }
-        }}
+        onKeyDown={(e) => entered(e, go)}
       />
     </label>
   );
