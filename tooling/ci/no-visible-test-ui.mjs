@@ -34,7 +34,7 @@ const EXTRA_UI_FILES = [
 ];
 
 /** The word the venue's own wallet signature must hold: compared with the bytes to sign, never drawn. */
-const NOT_DRAWN = new Map([['apps/customer/src/features/protocol/embedded-wallet/TradingSession.tsx', new Set(['Testnet'])]]);
+const NOT_DRAWN = new Map([['apps/customer/src/features/protocol/embedded-wallet/owner-action.ts', new Set(['Testnet'])]]);
 
 const TRANSLATION_CALLEES = new Set(['t', 'a', 'c', 'venueWords', 'copyWords']);
 

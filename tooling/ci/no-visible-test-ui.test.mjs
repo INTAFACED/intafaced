@@ -63,7 +63,7 @@ test('flags every way to say "test network", and lets a signature word that is n
   ])
     assert.equal(said(text).length, 1, text);
   for (const text of ['Arbitrum Sepolia', 'Try it in the sandbox first', 'the latest networks']) assert.deepEqual(said(text), [], text);
-  const wire = 'apps/customer/src/features/protocol/embedded-wallet/TradingSession.tsx';
+  const wire = 'apps/customer/src/features/protocol/embedded-wallet/owner-action.ts';
   assert.deepEqual(said('Testnet', wire), []);
   assert.equal(said('Testnet only.', wire).length, 1);
 });
