@@ -88,12 +88,14 @@ export async function openReview(sheet, review, asked, browserWallet) {
     await allow(sheet, review, asked, browserWallet);
     const open = await pages.count(),
       before = browserWallet?.requests.length;
+    const t0 = Date.now();
     try {
       await review.tap({ timeout: 5000 });
     } catch (e) {
       if (i === 5 || /performing tap action/.test(e.message)) throw e;
       continue;
     }
+    const tapMs = Date.now() - t0;
     let came = null;
     const next = async () => {
       if ((await pages.count()) > open) return 'the review';
@@ -107,7 +109,24 @@ export async function openReview(sheet, review, asked, browserWallet) {
       })
       .not.toBeNull();
     expect(browserWallet?.requests.length, 'A press on "Review" asks the wallet for nothing').toBe(before);
-    if (came === 'the review') return;
+    if (came === 'the review') {
+      const openMs = Date.now() - t0;
+      const meta = await review.page().evaluate(
+        () =>
+          new Promise((resolve) => {
+            const a = performance.now();
+            requestAnimationFrame(() =>
+              resolve({
+                nextFrameMs: Math.round(performance.now() - a),
+                stalled: !!document.querySelector('.page[data-stalled]'),
+                sheetTitle: document.querySelector('.ph .sh:last-of-type')?.getAttribute('aria-label') ?? '',
+              }),
+            );
+          }),
+      );
+      console.log('REVIEW_TAP_JSON=' + JSON.stringify({ tapMs, openMs, ...meta }));
+      return;
+    }
     if (i === 5) throw new Error(`"Review" never opened; the last prompt in its place was "${came}"`);
   }
 }
