@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { buildFilters, classify, readEdges } from '../ci/ci-affected.mjs';
 import { RUN_CONTEXT, runFiles, shardFiles, testFiles } from './tooling-tests.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -63,19 +62,6 @@ test("end to end: no test file sees the run's branch or event, so a beta/ pull r
     rmSync(dir, { recursive: true, force: true });
   }
 });
-
-const localImports = (file, seen = new Set()) => {
-  if (seen.has(file)) return seen;
-  seen.add(file);
-  for (const [, spec] of readFileSync(join(ROOT, file), 'utf8').matchAll(/(?:from|import\()\s*'(\.{1,2}\/[^']+\.m?js)'/g))
-    localImports(
-      relative(ROOT, join(ROOT, dirname(file), spec))
-        .split('\\')
-        .join('/'),
-      seen,
-    );
-  return seen;
-};
 
 test('every test file is in exactly one of the parts a run is split into', () => {
   const all = testFiles();
