@@ -409,8 +409,6 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       ['Open Money', { k: 'money' }],
     );
   }
-  const no = notSure('balances', plug.account);
-  if (no) return no;
   const drawn = seenOf(plug).account.read(),
     day = known(plug.change('1D', 'place').read()),
     last = drawn.is === 'old' ? drawn.value.everything : undefined,
