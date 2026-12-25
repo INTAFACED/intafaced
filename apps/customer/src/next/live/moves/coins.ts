@@ -33,6 +33,7 @@ import type { Swap, SwapAsk } from '../../plug/markets';
 import type { Allow, Offered } from '../access';
 import { PRICE_LIVES_MS } from '../orders/facts';
 import { arrived, heldBack } from '../orders/holds';
+import { isVenueOrderWorking } from '../orders/order-status';
 import { nearStep } from '../orders/so-far';
 import { ANOTHER_ACCOUNT, bothFirst, clock, feeFirst, notSent, refusedAs, shown, type Refusal } from '../orders/words';
 import { PAUSED, sizeOf, swapOf, waitingFor, wayOf, type AskFacts, type Sized } from './coin-ask';
@@ -711,7 +712,7 @@ export function createCoins(deps: CoinsDeps) {
     for (let look = 0; look < TRIES; look += 1) {
       if (look > 0) await pause();
       const back = await venue().orderByClientId(owner, id);
-      if (back.ok && back.data.value && back.data.value.status !== 'open') return back.data.value;
+      if (back.ok && back.data.value && !isVenueOrderWorking(back.data.value.status)) return back.data.value;
     }
     return null;
   }

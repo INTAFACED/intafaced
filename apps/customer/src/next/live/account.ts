@@ -26,6 +26,7 @@ import type { Account, Event, Fill, Guard, Live, Order, Past, Point, Position, R
 import { exitTold, type Trade } from './figures';
 import { HOLE, holed, isDollar } from './money/past';
 import { firedOf } from './orders/guards';
+import { isVenueOrderStatus, type VenueOrderStatus } from './orders/order-status';
 import { evenAt, soFar, wayOutBps, type SoFar } from './orders/so-far';
 import type { Standing } from './orders/engine';
 import { byOrder } from './orders/record';
@@ -458,12 +459,20 @@ export const orders: Live<readonly Order[]> = live(whose, (get) => {
   );
 });
 
-const ENDED = { filled: 'filled', canceled: 'cancelled', rejected: 'refused', expired: 'expired' } as const;
+const ENDED: Readonly<Record<VenueOrderStatus, Past['ended'] | null>> = {
+  pending: null,
+  open: null,
+  partially_filled: null,
+  filled: 'filled',
+  canceled: 'cancelled',
+  rejected: 'refused',
+  expired: 'expired',
+};
 /** The last hundred orders that are over. The venue says when each was placed and not when it ended: `at` is the former. */
 export const past: Live<readonly Past[]> = live(whose, (get) =>
   map(placed(get), (rows) =>
     rows.flatMap(({ order, placedAt }): Past[] => {
-      const ended = ENDED[order.status as keyof typeof ENDED];
+      const ended = isVenueOrderStatus(order.status) ? ENDED[order.status] : null;
       const at = Date.parse(placedAt);
       return ended ? [{ order: orderOf(order, at), ended, words: order.cancelReason ?? '', at }] : [];
     }),
