@@ -17,7 +17,7 @@ import type { Dec, Live, Plug, Trade } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Asked } from './asked.tsx';
 import { booked, sumDigits } from '../columns/cents.ts';
-import { cash, costOf, day, everyTrade, long, many, marketsBy, pct, plain, priced, seenOf, when } from '../columns/kit.tsx';
+import { cash, costOf, day, everyTrade, long, many, marketsBy, pct, plain, priced, seenOf, waitingOrder, when } from '../columns/kit.tsx';
 import { hadWords } from '../columns/state.tsx';
 import { leavesOf } from '../columns/leaves.ts';
 import { isLeft } from '../columns/left.ts';
@@ -628,21 +628,15 @@ function lists(plug: Plug, t: string): Asked | null {
     );
   }
   if (/\borders?\b/.test(t) && !/\b(refus\w*|fail\w*|reject\w*|cancel\w*|why|not)\b/.test(t)) {
-    const no = notRead('orders', plug.orders);
+    const no = notRead('orders', plug.orders) ?? notSure('orders', plug.orders);
     if (no) return no;
-    const all = (known(plug.orders.read()) ?? []).filter((o) => o.role !== 'stop' && o.role !== 'target'),
-      unsure = all.length ? null : notSure('orders', plug.orders);
-    if (unsure) return unsure;
+    const all = (known(plug.orders.read()) ?? []).filter((o) => o.role !== 'stop' && o.role !== 'target');
     return say(
       all.length ? `${some(all.length, 'order')} ${all.length === 1 ? 'waits' : 'wait'} for a price` : 'No order waits',
       upTo(
         MOST,
         all,
-        (o) =>
-          says(
-            `${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size, 4)} ${b(o.market)}`,
-            `at ${priced(marketsBy(plug).get(o.market) ?? null, o.price ?? o.trigger)}`,
-          ),
+        (o) => says(`${waitingOrder(o)} ${b(o.market)}`, `at ${priced(marketsBy(plug).get(o.market) ?? null, o.price ?? o.trigger)}`),
         (more) => says(`${more} orders`, ''),
       ),
       ['What comes next', { k: 'next' }],

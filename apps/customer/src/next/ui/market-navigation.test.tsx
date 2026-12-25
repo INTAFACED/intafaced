@@ -4,8 +4,10 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cell } from '../live/cell.ts';
-import type { Account, Known, Market, Plug, Quote } from '../plug.ts';
+import type { Account, Known, Market, Order, Plug, Quote } from '../plug.ts';
 import type { Asset } from '../plug/markets.ts';
+import { useMarks } from './columns/coin.tsx';
+import { soon } from './columns/home.tsx';
 import { HouseIs, type House } from './columns/kit.tsx';
 import { useMeant } from './desk/asked.ts';
 import { Engine } from './desk/core.tsx';
@@ -27,6 +29,7 @@ const market = (base: string, kind: Market['kind'] = 'perp') =>
     group: 'crypto',
     quote: 'USDC',
     priceStep: () => '1',
+    sizeStep: '0.00001',
   });
 const btc = market('BTC'),
   spot = market('BTC', 'spot'),
@@ -78,8 +81,9 @@ test('the desk opens a plain symbol before quotes, but waits for names before de
   expect(box.textContent).toBe('BTC-PERP false');
 });
 
-function search(desktop = false) {
+function search(desktop = false, chart = false) {
   const empty = cell(known([])),
+    orders = cell<readonly Order[]>(known([])),
     open = vi.fn(),
     plug = partial<Plug>({
       mode: 'test',
@@ -88,7 +92,7 @@ function search(desktop = false) {
       holdings: empty,
       holds: empty,
       dangers: empty,
-      orders: empty,
+      orders,
       watchlist: { ...cell(known([btc.id, spot.id])), set: () => {} },
       who: cell(known({ as: 'person' as const, name: null, blocked: null })),
       quotes: cell(known({})),
@@ -97,6 +101,11 @@ function search(desktop = false) {
       account: cell<Account>(),
       say: () => ({ draft: null, parts: [], problems: [], next: [] }),
     });
+  const asset = partial<Asset>({ id: btc.base, markets: [btc.id] });
+  function Chart() {
+    const marks = useMarks(asset);
+    return <output>{marks.map((m) => m.word).join()}</output>;
+  }
   function Desktop() {
     const cmd = useCommand({ plug, go: open, room: () => {}, here: () => null });
     return <Palette plug={plug} go={open} cmd={cmd} home reviewing={false} />;
@@ -104,6 +113,7 @@ function search(desktop = false) {
   act(() =>
     root.render(
       <HouseIs.Provider value={partial<House>({ plug, times: partial<NonNullable<House['times']>>({}) })}>
+        {chart ? <Chart /> : null}
         {desktop ? (
           <Desktop />
         ) : (
@@ -124,7 +134,7 @@ function search(desktop = false) {
         field.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...options }));
       });
   if (!desktop) type('bt');
-  return { field, open, type, key };
+  return { field, open, type, key, orders, plug };
 }
 
 // Catches: reversed arrows (#17738), or Enter landing on a hidden second BTC (#18098). Only the phone folds spot and futures into one choice.
@@ -198,4 +208,33 @@ test('Escape clears then dismisses search, and a held key cannot open Send', () 
   key('Enter');
   expect(open).toHaveBeenCalledOnce();
   expect(open.mock.calls[0]![0]).toEqual({ k: 'people' });
+});
+
+// Catches: an answer and a chart still offering the original order while Home shows only the unfilled part.
+// The id and price stay fixed. Only the filled quantity changes under an open question.
+test.each([false, true])('a partial fill immediately changes what is waiting on the chart and in search (desktop %s)', (desktop) => {
+  const { type, orders, plug } = search(desktop, true),
+    pending = partial<Order>({ id: 'one', market: btc.id, kind: 'limit', price: '50000', side: 'buy', size: '3', trigger: null }),
+    fill = (filled: string) => act(() => orders.set(known([{ ...pending, filled }]))),
+    check = (left: string) => {
+      expect(box.querySelector('output')?.textContent).toBe(`Buy ${left}`);
+      const words = `Buy ${left} BTC`;
+      expect(soon(plug)[0]?.name).toBe(words);
+      expect(box.querySelector('.a-told')?.textContent).toContain(words);
+    };
+  fill('0');
+  type('what are my open orders?');
+  check('3');
+  fill('0.87655');
+  check('2.12345');
+  fill('2.5');
+  check('0.5');
+  const resized = { ...pending, filled: '2.5', size: '2.7' };
+  act(() => orders.set(known([resized])));
+  check('0.2');
+  act(() => orders.set({ is: 'old', value: [resized], at: 0 }));
+  expect(box.textContent).toContain('being checked');
+  act(() => orders.set(known([])));
+  expect(box.querySelector('output')?.textContent).toBe('');
+  expect(box.textContent).toContain('No order waits');
 });

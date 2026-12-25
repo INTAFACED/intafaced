@@ -35,6 +35,7 @@ import {
   useKnown,
   useMarket,
   usePlug,
+  waitingOrder,
   when,
   rough,
 } from './kit.tsx';
@@ -90,13 +91,18 @@ export function useMarks(a: Asset | null): readonly Mark[] {
   const owned = coinsWithStops(plug.owned?.read()),
     orders = known(plug.orders.read()),
     positions = positionsWithExits(plug.positions.read()),
-    key =
-      (orders ?? []).map((o) => o.id + o.price).join() +
-      (positions ?? []).map(marks).join() +
-      (owned ?? []).map(coinMark).join() +
-      a?.id +
-      (alerts?.list.length ?? 0);
-  return useKept([key], () => {
+    here = (market: string) => a?.markets.includes(market),
+    waiting = (orders ?? [])
+      .filter((o) => here(o.market))
+      .map((o) => [o.id, o.price, o.side, o.role, o.size, o.filled].join('|'))
+      .join(),
+    watching = (alerts?.list ?? [])
+      .filter((x) => here(x.market))
+      .map((x) => [x.id, x.price, x.state, x.on].join('|'))
+      .join(),
+    held = (positions ?? []).map(marks).join(),
+    coins = (owned ?? []).map(coinMark).join();
+  return useKept([waiting, held, coins, a?.id, a?.symbol, a?.markets.join(), watching], () => {
     if (!a) return [];
     const p = positions?.find((x) => a.markets.includes(x.market)),
       out: Mark[] = [];
@@ -111,7 +117,7 @@ export function useMarks(a: Asset | null): readonly Mark[] {
       out.push({ price: coin.stop.trigger, word: coinStop(coin) + (p ? `, ${a.symbol} you own` : ''), kind: 'stop', of: coin.market });
     for (const o of orders ?? [])
       if (a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target' && o.price)
-        out.push({ price: o.price, word: `${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size, 4)}`, kind: o.side });
+        out.push({ price: o.price, word: waitingOrder(o), kind: o.side });
     for (const x of alerts?.list ?? [])
       if (a.markets.includes(x.market) && x.state === 'watching' && !x.on) out.push({ price: x.price, word: 'Alert', kind: 'alert' });
     return out;

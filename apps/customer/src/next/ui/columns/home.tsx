@@ -4,12 +4,28 @@ import type { Move } from '../../plug/money.ts';
 import { listed } from './cents.ts';
 import { numberWords } from './locale.ts';
 import { memo, type JSX } from 'react';
-import { add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
+import { add, mul, sub, toPixel } from '../../base/dec.ts';
 import { countedIn } from '../../base/total.ts';
 import { still } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
-import type { Dec, Live, MarketId, Order, Owned, Plug, Position } from '../../plug.ts';
-import { Away, Face, Left, Part, Price, Row, Sign, Since as Since0, cash, many, marketsBy, seenOf, tone, usePlug } from './kit.tsx';
+import type { Dec, Live, MarketId, Owned, Plug, Position } from '../../plug.ts';
+import {
+  Away,
+  Face,
+  Left,
+  Part,
+  Price,
+  Row,
+  Sign,
+  Since as Since0,
+  cash,
+  many,
+  marketsBy,
+  seenOf,
+  tone,
+  usePlug,
+  waitingOrder,
+} from './kit.tsx';
 import { Word, useAt } from './times.tsx';
 import { baseOf, coinOf, idOf, known, type Page } from './trail.ts';
 
@@ -134,7 +150,7 @@ export function soon(plug: Plug): Soon[] {
           near: far(o.market, at),
           market: o.market,
           face: face(o.market),
-          name: `${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(left(o))} ${baseOf(plug, o.market)}`,
+          name: `${waitingOrder(o)} ${baseOf(plug, o.market)}`,
           page: { k: 'order', id: o.id },
           at,
           brings: null,
@@ -154,7 +170,6 @@ export function soon(plug: Plug): Soon[] {
       });
   return out.sort((a, b) => a.near - b.near);
 }
-const left = (o: Order): Dec => (cmp(o.filled, '0') > 0 ? add(o.size, `-${o.filled}`) : o.size);
 /** What it brings from now, so with every price: the lists around it draw again only for another line. */
 export function Brings({ x, className = '' }: { x: Soon; className?: string }): JSX.Element {
   const plug = usePlug(),
