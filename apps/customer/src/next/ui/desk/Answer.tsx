@@ -1,11 +1,13 @@
 /** What the search says where no row fits the words: a question about the person's own account gets its answer, everything else "No matches". */
-import type { Plug } from '../../plug';
+import type { Live, Plug } from '../../plug';
 import type { Told } from '../../plug/rest';
 import { dollars } from '../../base/dollars.ts';
-import { paidThen } from '../../base/paid-then.ts';
+import { notPaid, paidThen } from '../../base/paid-then.ts';
 import { namedIn } from '../glass/stage-ask.ts';
 import { cash, Pair, tone, useFeed, usePlug, val } from './core';
 
+const LOADING = { is: 'loading' } as const;
+const NEVER: Live<never> = { read: () => LOADING, watch: () => () => undefined };
 /** Asked about everybody, the account would answer another question. */
 const OWN = /\b(i|my|me|mine|we|our)\b/i;
 const COSTS = /\b(fees?|funding)\b/i;
@@ -22,11 +24,11 @@ function answerOf(p: Plug, text: string): Told | null {
 
 export function Answer({ text, clear }: { text: string; clear: () => void }) {
   const p = usePlug(),
-    asked = text.trim(),
-    // what was paid is read from these, and only while somebody watches them
-    fills = useFeed(p.fills),
-    events = useFeed(p.events),
-    short = paidThen(p, asked),
+    asked = text.trim();
+  // what was paid is read from these, and only while somebody watches them
+  useFeed<unknown>(p.rest?.paid ?? NEVER);
+  useFeed(p.events);
+  const short = paidThen(p, asked),
     told = short ? short.told : answerOf(p, asked);
   if (told)
     return (
@@ -40,20 +42,20 @@ export function Answer({ text, clear }: { text: string; clear: () => void }) {
         <small>From your own account, as it is now.</small>
       </div>
     );
-  if (short && !short.told)
+  const costs = val(p.who.read())?.as === 'person' && COSTS.test(asked) && OWN.test(asked) && !namedIn(p, asked).length,
+    none = short && !short.told ? short : costs ? notPaid(p, asked) : null;
+  if (none)
     return (
       <div className="inkAnswer" role="status">
-        <b>{short.title}</b>
-        {short.words.map((words) => (
+        <b>{none.title}</b>
+        {none.words.map((words) => (
           <small key={words}>{words}</small>
         ))}
       </div>
     );
-  const reading =
-    !!p.rest &&
-    val(p.who.read())?.as === 'person' &&
-    COSTS.test(asked) &&
-    OWN.test(asked) &&
-    (fills.is === 'loading' || events.is === 'loading');
-  return <div className="pending">{reading ? 'Reading your account…' : <button onClick={clear}>No matches · Clear search</button>}</div>;
+  return (
+    <div className="pending">
+      <button onClick={clear}>No matches · Clear search</button>
+    </div>
+  );
 }

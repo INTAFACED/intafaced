@@ -5,9 +5,14 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cell, type Cell } from '../live/cell.ts';
 import { answersFrom } from '../live/rest/index.ts';
-import type { Paid } from '../live/rest/fees.ts';
+import { dec } from '../../data/decimal.ts';
+import { resultsBaseOf, rowsOf } from '../live/money/activity.ts';
+import { cost, fill, hash, none as nothing, passed } from '../live/money/month.testkit.ts';
+import { movedOf } from '../live/money/moved.ts';
+import type { Paid } from '../plug/rest.ts';
+import { feesIn } from '../live/rest/fees.ts';
 import type { ToldReads } from '../live/rest/told.ts';
-import type { Account, Change, Event, Fill, Known, Market, Plug, Preview, Quote, Who } from '../plug.ts';
+import type { Account, Change, Event, Known, Market, Plug, Preview, Quote, Who } from '../plug.ts';
 import type { Asset, MarketsPart } from '../plug/markets.ts';
 import type { Money, Results } from '../plug/money.ts';
 import { HouseIs, type House } from './columns/kit.tsx';
@@ -40,29 +45,27 @@ const bitcoin = partial<Asset>({
   own: null,
 });
 
-let paid: Cell<readonly Paid[]>, fills: Cell<readonly Fill[]>, events: Cell<readonly Event[]>, plug: Plug;
+let paid: Cell<readonly Paid[]>, events: Cell<readonly Event[]>, plug: Plug;
 let box: HTMLDivElement, root: Root;
 /** The exchange answers: 7.25 of fees and 1.50 of funding since Monday, and more of both the Thursday before. */
 const arrives = (): void => {
   const funding = (at: number, amount: string) => partial<Event>({ what: 'funding', at, amount });
   paid.set(
     known([
-      { at: monday, fee: '7.25' },
-      { at: thursday, fee: '100' },
+      { at: monday, for: 'trading', fee: '7.25', why: null },
+      { at: thursday, for: 'trading', fee: '100', why: null },
     ]),
   );
   events.set(known([funding(monday, '-1.5'), funding(thursday, '-20')]));
-  fills.set(known([]));
 };
 beforeEach(() => {
-  [paid, fills, events] = [cell<readonly Paid[]>(), cell<readonly Fill[]>(), cell<readonly Event[]>()];
+  [paid, events] = [cell<readonly Paid[]>(), cell<readonly Event[]>()];
   const none = cell(known([])),
     who = cell<Who>(known({ as: 'person', name: null, blocked: null }));
   plug = partial<Plug>({
     mode: 'test',
     who,
     rest: answersFrom(partial<ToldReads>({ who, positions: none, paid, events, reach: NOW - 7 * DAY, now: () => NOW })),
-    fills,
     events,
     markets: cell(
       known([partial<Market>({ id: 'ETH-PERP', base: 'ETH', quote: 'USDC', name: 'Ethereum', kind: 'perp', group: 'crypto', open: true })]),
@@ -189,4 +192,76 @@ test.each(['Home', 'desk', 'phone'])('on the %s the last 7 and 30 days stay with
   type('what did I pay in fees in the last 7 days?');
   expect(says()).toContain('−$107.25 in fees in the last 7 days');
   expect(says()).not.toContain('Fees in the last 7 days');
+});
+
+/** Since Monday: a futures trade, a coin whose fee is taken in it, 50 moved into trading with a fee of the network, and a withdrawal. */
+function week(ethereum: string | null) {
+  const at = (hours: number) => ({ at: monday + hours * 3_600_000 }),
+    filled = (hours: number) => ({ builderFee: '0', filledAt: new Date(at(hours).at).toISOString() }),
+    asked = new Date(at(5).at).toISOString();
+  const moved = movedOf({
+    ...nothing,
+    fills: [
+      { ...fill('BTC-PERP', 'sell', '0.01', '92000', 1, '0.31', '0.104'), ...filled(1) },
+      { ...fill('ETH-USDC', 'buy', '0.01', '3000', 2, null, '0.00002'), ...filled(2), feeAsset: 'ETH' },
+    ],
+    passed: [passed('out', 'USDC', '50', 0, hash('b'), { with: '0xdoor', ...at(3) })],
+    costs: [cost(hash('b'), '0.000028', 0, at(3))],
+    arrivals: [
+      { arrivalId: `1:${hash('b')}`, kind: 'deposit', asset: 'USDC', amount: '50', arrivedAt: new Date(at(3.1).at).toISOString() },
+    ],
+    left: [
+      {
+        nonce: '7',
+        asset: 'USDC',
+        amount: '100',
+        destination: '0xsomebody',
+        status: 'done',
+        fee: { known: false },
+        networkFee: { known: true, value: '3.004' },
+        askedAt: asked,
+      },
+    ],
+  });
+  return rowsOf(moved, () => dec(ethereum));
+}
+
+// Catches: "−$0.16 in fees this week" in the search over $3.24 on the desk and in Activity, because withdrawals and the network weren't counted; and
+// lines that come to a cent more or less than the sum above them.
+test.each(['Home', 'desk', 'phone'])('on the %s the search counts every fee, the same sum as the last 7 days of the desk', (screen) => {
+  const rows = week('3000'),
+    { fees } = resultsBaseOf(NOW - 7 * DAY, rows, []);
+  expect(fees).toBe('-3.252');
+  plug.fees = () => cell(known(fees));
+  const type = on(screen);
+  act(() => {
+    paid.set(known(feesIn({ rows, since: NOW - 7 * DAY })));
+    events.set(known([]));
+  });
+  for (const text of ['fees this week', 'what did I pay in fees this week?', 'what did I pay in fees?']) {
+    type(text);
+    expect(says(), text).toMatch(/−\$3\.25 in fees (this week|in the last 7 days)/);
+    // 0.16 + 3.00 + 0.08 are a cent less than the sum, and the largest has it
+    expect(says(), text).toMatch(/Trading−\$0\.16Withdrawals−\$3\.01Network−\$0\.08Funding/);
+  }
+  type('funding this week');
+  expect(says()).toMatch(/\$0\.00 in funding this week/);
+  expect(says()).toMatch(/Withdrawals−\$3\.01/);
+  type('fees 7d');
+  expect(says()).toMatch(/−\$?3\.25/);
+});
+
+// Catches: a sum without the fee that nobody can put in dollars, told as all of them.
+test.each(['Home', 'desk', 'phone'])('on the %s no sum is told while one fee isn’t known in dollars', (screen) => {
+  const type = on(screen);
+  act(() => {
+    paid.set(known(feesIn({ rows: week(null), since: NOW - 7 * DAY })));
+    events.set(known([]));
+  });
+  for (const text of ['fees this week', 'what did I pay in fees this week?', 'what did I pay in fees?', 'my funding this week']) {
+    type(text);
+    expect(says(), text).toContain('What you paid can’t be read right now');
+    expect(says(), text).toMatch(/What ETH was worth on .+ isn’t known/);
+    expect(says(), text).not.toMatch(/\$\d/);
+  }
 });

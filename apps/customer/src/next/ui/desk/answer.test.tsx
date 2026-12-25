@@ -3,9 +3,9 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Account, Event, Fill, Known, Live, Market, Plug, Quote, Who } from '../../plug';
+import type { Account, Event, Known, Live, Market, Plug, Quote, Who } from '../../plug';
 import type { Asset, MarketsPart } from '../../plug/markets';
-import type { Rest, Told } from '../../plug/rest';
+import type { Paid, Rest, Told } from '../../plug/rest';
 import { Commands, useDeskReader } from './Commands';
 import { Engine, Shell } from './core';
 
@@ -34,10 +34,10 @@ const asset = partial<Asset>({
   markets: ['ETH-PERP'],
   own: null,
 });
-let fills: Known<readonly Fill[]>;
+let paid: Known<readonly Paid[]>;
 const watching = new Set<() => void>();
 const told = vi.fn((words: string): Told | null =>
-  fills.is === 'known' && /pay in (fees|funding)/.test(words)
+  paid.is === 'known' && /pay in (fees|funding)/.test(words)
     ? {
         title: '−$7.25 in fees this week',
         lines: [
@@ -53,8 +53,13 @@ const told = vi.fn((words: string): Told | null =>
 const plug = partial<Plug>({
   mode: 'test',
   who: live(partial<Who>({ as: 'person', name: null, blocked: null })),
-  rest: partial<Rest>({ told, find: () => [], asks: live([]) }),
-  fills: { read: () => fills, watch: (tell) => (watching.add(tell), () => watching.delete(tell)) },
+  rest: partial<Rest>({
+    told,
+    paid: { read: () => paid, watch: (tell) => (watching.add(tell), () => watching.delete(tell)) },
+    uncounted: () => null,
+    find: () => [],
+    asks: live([]),
+  }),
   events: live<readonly Event[]>([]),
   markets: live([eth]),
   positions: live([]),
@@ -97,7 +102,7 @@ beforeEach(() => {
   vi.stubGlobal('reportError', (e: unknown) => {
     throw e;
   });
-  fills = { is: 'known', value: [], at: 0 };
+  paid = { is: 'known', value: [], at: 0 };
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
 });
@@ -119,11 +124,11 @@ test('a question about the own account is answered where no row fits it', async 
 
 // Catches: "No matches" for as long as the search stands open, because what was paid is only read while somebody watches it.
 test('the answer comes by itself when the account has been read', async () => {
-  fills = { is: 'loading' };
+  paid = { is: 'loading' };
   await type('what did I pay in fees this week?');
   expect(says()).toBe('Reading your account…');
   await act(async () => {
-    fills = { is: 'known', value: [], at: 0 };
+    paid = { is: 'known', value: [], at: 0 };
     for (const tell of watching) tell();
   });
   expect(says()).toContain('−$7.25 in fees this week');

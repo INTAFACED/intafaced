@@ -28,9 +28,9 @@ it('gives a question about the last days one answer, the same as the findings, a
         positions: cell(known([])),
         paid: cell(
           known([
-            { at: monday, fee: '7.25' },
-            { at: thursday, fee: '100' },
-            { at: before, fee: '9' },
+            { at: monday, for: 'trading', fee: '7.25', why: null },
+            { at: thursday, for: 'trading', fee: '100', why: null },
+            { at: before, for: 'trading', fee: '9', why: null },
           ]),
         ),
         events: cell(known([paid(monday, '-1.5'), paid(thursday, '-20'), paid(before, '-3')])),
