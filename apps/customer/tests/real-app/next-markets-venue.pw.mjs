@@ -98,6 +98,13 @@ async function historyRows(page, who, base, fills, ledger) {
   await expect.poll(async () => toUnits(await cells.nth(2).innerText()), wait).toBe(volume);
   await expect(cells.nth(6)).toHaveText(cash(pnl, true), wait);
   await expect(cells.nth(8)).toHaveText('by hand', wait);
+  const time = cells.nth(9);
+  const heading = page.locator('.historyTable th').filter({ hasText: /^Time$/ });
+  await expect(time).toContainText(/\d\d:\d\d/);
+  await time.evaluate((el) => el.scrollIntoView({ inline: 'end', block: 'nearest' }));
+  await expect(time).toBeInViewport({ ratio: 0.99 });
+  await expect(heading).toBeInViewport({ ratio: 0.99 });
+  console.log('WIRE_FIGURES full timestamp and heading visible after scrolling', base);
   const { ctx, sessions } = await workerApproverSessions();
   const period = { from: new Date(Date.now() - 3_600_000).toISOString(), to: new Date(Date.now() + 600_000).toISOString() };
   const fees = fills.map((f) => [toUnits(f.builderFee)]);

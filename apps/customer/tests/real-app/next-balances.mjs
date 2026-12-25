@@ -1,4 +1,4 @@
-import { expect } from './journey.mjs';
+import { expect, test } from './journey.mjs';
 import { toUnits } from './stack.mjs';
 import { venueRecord } from './venue.mjs';
 import { expectFront } from './next-front.mjs';
@@ -65,6 +65,7 @@ export async function afterClosing(page, owner, deposit, phone = false) {
     }
   }
 
+  await page.screenshot({ path: test.info().outputPath('activity-after-closing.png'), animations: 'disabled' });
   await visit('/home');
   const total = heading(/^(Everything you have|What could be read|In your trading account)$/);
   await expect(total).toBeVisible({ timeout: 30_000 });
@@ -77,4 +78,37 @@ export async function afterClosing(page, owner, deposit, phone = false) {
       : total.locator('..').locator('strong'),
     dollars(equity),
   );
+  if (phone) {
+    const daily = region('Since you left');
+    const result = dollars(net, true);
+    await expect(daily).toContainText(result);
+    await expect(daily.getByRole('button', { name: /^BTC sold/ })).toHaveCount(2);
+    await expect(daily).toHaveCSS('opacity', '1');
+    const readings = await page.evaluate(async (amount) => {
+      const start = performance.now();
+      let samples = 0,
+        missing = 0,
+        faded = 0,
+        longestGap = 0,
+        last = start;
+      do {
+        await new Promise((next) => requestAnimationFrame(next));
+        const now = performance.now();
+        longestGap = Math.max(longestGap, now - last);
+        last = now;
+        const pane = document.querySelector('.ph .home .pane.while');
+        if (
+          !pane?.textContent.includes(amount) ||
+          Array.from(pane.querySelectorAll('button')).filter((b) => b.textContent.includes('BTC sold')).length !== 2
+        )
+          missing++;
+        if (!pane || getComputedStyle(pane).opacity !== '1' || !pane.getClientRects().length) faded++;
+        samples++;
+      } while (performance.now() < start + 6500);
+      return { samples, missing, faded, longestGap };
+    }, result);
+    console.log('WIRE_FIGURES', JSON.stringify(readings));
+    expect(readings.missing).toBe(0);
+    expect(readings.faded).toBe(0);
+  }
 }
