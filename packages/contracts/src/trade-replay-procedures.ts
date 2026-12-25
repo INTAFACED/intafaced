@@ -229,6 +229,8 @@ export const replayRunResultSchema = z.object({
   difference: amount,
   differenceCents: amount,
   receipt: z.array(replayReceiptLineSchema),
+  priceByMarket: z.array(z.object({ symbol: z.string(), pricePnlA: amount, pricePnlB: amount })).optional(),
+  traderChangeBeforeFunding: amount.optional(),
   identical: z.boolean(),
   actualEvents: z.array(replayEventSchema),
   gaps: z.array(z.string()),
