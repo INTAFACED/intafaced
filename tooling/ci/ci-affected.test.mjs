@@ -47,6 +47,8 @@ test('classify: each path lands in full, affected or neither', () => {
     { files: ['tooling/ci/gates.mjs'], expected: none },
     { files: ['tooling/infra/postgres-init/01-service-schemas.sql'], expected: { full: true, affected: false } },
     { files: ['tooling/ci/test-shards.mjs'], expected: { full: true, affected: false } },
+    { files: ['tooling/ci/test-typecheck.mjs'], expected: { full: true, affected: false } },
+    { files: ['tooling/scripts/tsc.mjs'], expected: { full: true, affected: false } },
     { files: ['tooling/vitest/budget.mjs'], expected: { full: true, affected: false } },
     { files: ['.github/workflows/ci.yml'], expected: { full: true, affected: false } },
     { files: ['pnpm-lock.yaml'], expected: { full: true, affected: false } },
@@ -71,6 +73,11 @@ test('classify: each path lands in full, affected or neither', () => {
     const { full, affected } = classify(c.files, { readers: {} });
     const got = { full, affected };
     assert(same(got, c.expected), `classify(${JSON.stringify(c.files)}) => ${JSON.stringify(got)} expected ${JSON.stringify(c.expected)}`);
+  }
+  const { globalDependencies = [] } = JSON.parse(readFileSync(join(ROOT_FOR_TEST, 'turbo.json'), 'utf8'));
+  for (const dep of globalDependencies) {
+    const { full, affected } = classify([dep], { readers: {} });
+    assert(full === true && affected === false, `turbo globalDependency ${dep} must trigger a full sharded run`);
   }
   const forced = classify(['services/svc-protocol/x.ts'], { forceFull: true });
   assert(forced.full === true && forced.affected === false, 'forceFull must short-circuit to full');
