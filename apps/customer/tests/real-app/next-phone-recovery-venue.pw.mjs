@@ -3,7 +3,7 @@ import { test, expect, devices } from './journey.mjs';
 import { signIn } from './desk.mjs';
 import { toUnits, fromUnits } from './stack.mjs';
 import { installTestWallet } from './test-wallet.mjs';
-import { venueInfo, venueRecord } from './venue.mjs';
+import { venueInfo, venueRecord, testVenue } from './venue.mjs';
 import { expectFront, openWallet } from './next-front.mjs';
 import { button, coin, allow, openReview } from './next-phone.mjs';
 import { nextVenue, wallet, START } from './next-venue.mjs';
@@ -23,7 +23,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   test.setTimeout(480_000);
   // Disposable measurement. Emit only elapsed milliseconds and counts.
   page.on('console', (m) => {
-    if (/^(COVER|TAPPED) [0-9,]+$/.test(m.text())) console.log(m.text());
+    if (/^(COVER|TAPPED|SETTLED|AFTER|MARK) [0-9,]+$/.test(m.text())) console.log(m.text());
   });
   await page.addInitScript(() => {
     let gl = 0,
@@ -35,6 +35,13 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
       click = 0,
       previous;
     const here = () => Math.round(performance.now());
+    const label = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (word, ...rest) {
+      if (this.canvas.closest('.coinpage') && String(word).replace(/\D/g, '').startsWith('60123')) {
+        window.newMark = true;
+      }
+      return label.call(this, word, ...rest);
+    };
     const see = (api, k) => {
       if (!api) return;
       const original = api.prototype[k];
@@ -43,7 +50,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
         if (c?.closest?.('.scene[inert],.sh.under')) {
           if (c.classList.contains('pool')) gl++;
           else if (c.classList.contains('lensed')) lens++;
-          else chart++;
+          else if (c.classList.contains('candles') || !c.classList.contains('small')) chart++;
         }
         return original.apply(this, args);
       };
@@ -53,10 +60,17 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     see(window.CanvasRenderingContext2D, 'drawImage');
     see(window.CanvasRenderingContext2D, 'clearRect');
     const panel = () => [...document.querySelectorAll('.sh:not(.under)')].at(-1);
+    let result,
+      settled = 0;
     addEventListener(
       'pointerdown',
       (e) => {
         const go = e.target.closest('button');
+        if (settled && result === panel() && here() - settled < 4000) {
+          const at = here(),
+            from = at - settled;
+          requestAnimationFrame(() => console.log('AFTER ' + [from, here() - at].join(',')));
+        }
         if (go?.textContent.trim() !== 'Review') return;
         down = here();
         previous = panel();
@@ -72,6 +86,20 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
       true,
     );
     new MutationObserver((entries) => {
+      if (result && !settled && result.hasAttribute('data-still')) {
+        settled = here();
+        const since = settled;
+        let last = since,
+          max = 0;
+        const track = () => {
+          const at = here();
+          max = Math.max(max, at - last);
+          last = at;
+          if (at - since < 2000) requestAnimationFrame(track);
+          else console.log('SETTLED ' + [max, Number(!!document.querySelector('[data-stalled]'))].join(','));
+        };
+        requestAnimationFrame(track);
+      }
       for (const e of entries) {
         const b = e.target.parentElement;
         if (b?.closest('.scene[inert]')) writes++;
@@ -82,6 +110,8 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
           pressed = click,
           rendered = here();
         down = 0;
+        result = panel();
+        settled = 0;
         requestAnimationFrame(() => {
           const frame = here();
           requestAnimationFrame(() =>
@@ -350,6 +380,29 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   await closeSheets();
   await market(page);
   await show(page, '58000', null, size / 2n);
+  const old = (await record('/positions'))[0].markPrice;
+  const change = async (price) => expect((await testVenue('/test/set-mark', { symbol: 'BTC-PERP', price })).status).toBe(200);
+  await button(bitcoin(page), 'Move stop').tap();
+  const current = page.getByRole('dialog').filter({ has: page.getByRole('textbox', { name: /^Sell if the mark price falls to/ }) });
+  await expect(current).toBeVisible(wait);
+  await change('60123');
+  await expect.poll(async () => toUnits((await record('/positions'))[0].markPrice), wait).toBe(toUnits('60123'));
+  await expect
+    .poll(
+      () =>
+        page
+          .locator('.coinpage .c-now')
+          .first()
+          .evaluate((e) => e.textContent.replace(/\D/g, '').includes('60123')),
+      wait,
+    )
+    .toBe(true);
+  expect(await page.evaluate(() => !!window.newMark)).toBe(false);
+  await button(current, 'Close this page').tap(wait);
+  await expect(current).toHaveCount(0, wait);
+  await expect.poll(() => page.evaluate(() => !!window.newMark), wait).toBe(true);
+  console.log('MARK 1');
+  await change(old);
   await closeSheets();
   await remove('stop');
   await state(size / 2n, null, null);
