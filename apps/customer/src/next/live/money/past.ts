@@ -18,6 +18,8 @@ export interface PastIn {
   readonly now: Time;
   /** Everything that counts now: coins with a price, by the place they lie in. `value`: what it is worth. Without it nobody hears what each coin did. */
   readonly has: readonly (Leg & { readonly value?: Scaled })[];
+  /** Coins that lie here now without a price, so they are neither in `has` nor in `worth`. */
+  readonly unpriced?: readonly Pick<Leg, 'where' | 'asset'>[];
   /** What everything is worth now. */
   readonly worth: Scaled;
   readonly made: readonly Made[];
@@ -33,6 +35,8 @@ export interface PastIn {
   /** Only the places named here. The whole of `has` and `worth` lies in them. */
   readonly only?: readonly Leg['where'][];
   readonly notes?: readonly string[];
+  /** What trading had made at the end of the record that every `made` counts to. With it each moment says what had been made until then. */
+  readonly end?: Scaled;
 }
 export interface Parts {
   readonly deposits: Scaled;
@@ -64,6 +68,8 @@ export interface Moment extends Parts {
   readonly worth: Scaled;
   /** Each coin for itself. Together they come to `coins` of a change. Left out: a move since then can't be put to one coin. */
   readonly each?: Readonly<Record<string, Coin>>;
+  /** What trading had made until then, on the exchange's own scale. Only where `end` was said. */
+  readonly made?: Scaled;
 }
 export interface Past {
   /** Oldest first. The last one is now. */
@@ -75,6 +81,12 @@ export interface Past {
   readonly waiting?: boolean;
   /** Something of theirs moved long before the first moment, so what they had before it isn't known. */
   readonly older?: boolean;
+  /** Something couldn't be read just now and is left out, so that another look can find more. */
+  readonly partial?: true;
+  /** It stopped at a coin that has no price now, and goes further back once that is read. */
+  readonly unpriced?: true;
+  /** What a coin cost at a moment, as it was counted here, and which coins there are. */
+  readonly costs?: { readonly coins: readonly string[]; readonly price: PastIn['price'] };
 }
 const SMALL = dec('1')!;
 export const NOTHING: Parts = { deposits: ZERO, withdrawals: ZERO, apart: ZERO, trading: ZERO, funding: ZERO, fees: ZERO };
@@ -219,8 +231,9 @@ interface Way {
   /** One for each moment, the newest first, as far as everything is known. */
   readonly steps: readonly Step[];
   readonly stopped: string | null;
+  readonly unpriced?: true;
 }
-interface WayIn extends Pick<PastIn, 'moved' | 'known' | 'price' | 'only'> {
+interface WayIn extends Pick<PastIn, 'moved' | 'known' | 'price' | 'only' | 'unpriced'> {
   /** The moments, the newest first. */
   readonly times: readonly Time[];
   /** What lies there now but the dollars. */
@@ -241,7 +254,7 @@ const eachOf = (moves: ReadonlyMap<string, Omit<Coin, 'worth'>> | null, worths: 
 };
 
 /** From now back through every move. */
-function wayBack({ moved, known, price, only, times: moments, coins, told, paid }: WayIn): Way {
+function wayBack({ moved, known, price, only, times: moments, coins, told, paid, unpriced = [] }: WayIn): Way {
   const amounts = new Map<string, Map<Leg['where'], Scaled>>();
   let dollars: Scaled = ZERO;
   const put = ({ asset, where, amount }: Leg, way: 1n | -1n) => {
@@ -253,6 +266,7 @@ function wayBack({ moved, known, price, only, times: moments, coins, told, paid 
     amounts.set(asset, places.set(where, (places.get(where) ?? ZERO) + way * amount));
   };
   for (const one of coins) put(one, 1n);
+  const blind = new Set(unpriced.map(nameOf));
 
   /** Since then, coin by coin. Null: from here back nobody can tell it for each. */
   let moves: Map<string, Omit<Coin, 'worth'>> | null = told ? new Map() : null;
@@ -298,6 +312,9 @@ function wayBack({ moved, known, price, only, times: moments, coins, told, paid 
     let rest = dollars;
     const worths: (Leg & { value: Scaled })[] = [];
     for (const [asset, places] of amounts) {
+      // Some of what came in since then lies here without a price: whoever takes it for nothing tells its whole worth as a loss.
+      if (blind.size > 0 && [...places].some(([where, amount]) => amount < ZERO && blind.has(nameOf({ where, asset }))))
+        return { steps, stopped: `The price of ${asset} isn’t known right now.`, unpriced: true };
       const lay = [...places].map(([where, amount]) => ({ where, asset, amount, value: worthAt({ asset, amount }, at, price) }));
       if (lay.some((one) => one.value === null)) return { steps, stopped: `What ${asset} was worth before then isn’t known.` };
       const value = sumOf(lay.map((one) => one.value!));
@@ -324,6 +341,7 @@ const isSame = (a: WayIn, b: WayIn): boolean =>
   alike(a.times, b.times, Object.is) &&
   alike(a.coins, b.coins, (x, y) => x.where === y.where && x.asset === y.asset && x.amount === y.amount) &&
   alike(a.known, b.known, (x, y) => x.from === y.from && x.words === y.words) &&
+  alike(a.unpriced, b.unpriced, (x, y) => x.where === y.where && x.asset === y.asset) &&
   alike(a.only, b.only, Object.is);
 /** The last way back, for whoever asks for the same past again at every new price: only the dollars of now and what trading made are counted anew. */
 export interface WayKept {
@@ -333,24 +351,33 @@ export interface WayKept {
 /** The first moments have to be ones the exchange recorded: only there is it known what the open trades had made. */
 export function pastOf(all: PastIn, kept: WayKept = {}): Past | { readonly why: string } {
   if (all.drift === null) return { why: 'The exchange’s list of moves doesn’t explain your balance, so what changed it isn’t known.' };
-  const { drift } = all;
+  const { drift, end } = all;
   const made = recordedOf(all).reverse();
   const coins = all.has.filter((one) => !isDollar(one.asset));
   const told = all.has.every((one) => one.value !== undefined);
-  const { moved, known, price, only, paid = price } = all;
-  const from: WayIn = { moved, known, price, paid, told, coins, times: made.map((one) => one.at), ...(only ? { only } : {}) };
+  const { moved, known, price, only, unpriced, paid = price } = all;
+  const times = made.map((one) => one.at);
+  const from: WayIn = { moved, known, price, paid, told, coins, times, ...(only ? { only } : {}), ...(unpriced ? { unpriced } : {}) };
   if (!kept.last || !isSame(kept.last.from, from)) kept.last = { from, is: wayBack(from) };
-  const { steps, stopped } = kept.last.is;
+  const { steps, stopped, unpriced: blind } = kept.last.is;
   if (steps.length === 0 && stopped !== null) return { why: stopped };
 
   const dollars = sumOf(all.has.filter((one) => isDollar(one.asset)).map((one) => one.amount));
   const moments = steps.map(({ rest, since, futures, each }, i): Moment => {
     const { at, until } = made[i]!;
     const result = add(until, drift);
-    return { ...since, trading: add(sub(result, since.funding), futures), t: at, worth: add(sub(rest, result), dollars), ...each };
+    return {
+      ...since,
+      trading: add(sub(result, since.funding), futures),
+      t: at,
+      worth: add(sub(rest, result), dollars),
+      ...each,
+      ...(end === undefined ? {} : { made: sub(end, until) }),
+    };
   });
   const now: Moment = { ...NOTHING, t: all.now, worth: all.worth, ...eachOf(told ? new Map() : null, coins) };
-  return { moments: [...moments.reverse(), now], note: all.notes?.length ? all.notes.join(' ') : null, stopped };
+  const note = all.notes?.length ? all.notes.join(' ') : null;
+  return { moments: [...moments.reverse(), now], note, stopped, ...(blind ? { unpriced: blind } : {}) };
 }
 
 /** The moments that the exchange recorded. It ends its record with this very moment, which `now` already is. */
@@ -421,7 +448,7 @@ const CENT = dec('0.01')!;
 /** To the cent below, also under zero. */
 const downToCent = (value: Scaled): Scaled => value - (((value % CENT) + CENT) % CENT);
 /** The one way a sum is written with two digits here: half a cent goes up, away from nothing. */
-const inCents = (value: Scaled): Scaled => roundScaled(value, 2);
+export const inCents = (value: Scaled): Scaled => roundScaled(value, 2);
 /**
  * What each coin did between two moments, the fees of its own trades inside, in whole cents: with the rest in cents they come to the sum in cents.
  * Each stays within a cent of what it is: those that lie nearest to the next cent go up. One that is sold out made what Activity and the search say it

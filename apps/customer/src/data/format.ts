@@ -1,4 +1,4 @@
-import { displayLocale, formatMoney, formatNumber } from '@intafaced/i18n';
+import { displayLocale, intlTagFor, numberFormatter } from '@intafaced/i18n/display';
 import { SCALE } from '@intafaced/money-math';
 import { dec, fractionDigits, roundScaled, toFixedString, type Scaled } from './decimal';
 import type { Decimal } from './types';
@@ -17,6 +17,29 @@ function split(value: Scaled): { negative: boolean; abs: Scaled } {
   return value < 0n ? { negative: true, abs: -value } : { negative: false, abs: value };
 }
 
+// The caller already rounded the magnitude with bigint. Let Intl place the USD sign,
+// groups and decimal separator, then fill the fraction with the exact local digits.
+function magnitude(value: string, locale: string, minimum: number, usd = false): string {
+  const [whole = '0', fraction = ''] = value.split('.');
+  const digits = fraction.replace(/0+$/, '').padEnd(minimum, '0');
+  const tag = intlTagFor(locale);
+  const format = numberFormatter(
+    {
+      ...(usd ? { style: 'currency', currency: 'USD' } : {}),
+      useGrouping: 'auto',
+      minimumFractionDigits: digits.length,
+      maximumFractionDigits: digits.length,
+    },
+    tag,
+  );
+  if (!digits) return format.format(BigInt(whole));
+  const local = numberFormatter({ useGrouping: false, minimumIntegerDigits: digits.length }, tag).format(BigInt(digits));
+  return format
+    .formatToParts(BigInt(whole))
+    .map((part) => (part.type === 'fraction' ? local : part.value))
+    .join('');
+}
+
 function compactText(abs: Scaled, locale: string): string {
   let unit = 1;
   let tenths = 0n;
@@ -25,7 +48,7 @@ function compactText(abs: Scaled, locale: string): string {
     tenths = (abs * 10n + divisor / 2n) / divisor;
     if (tenths < 10000n || unit === COMPACT_UNITS.length - 1) break;
   }
-  const short = formatNumber(`${tenths / 10n}.${tenths % 10n}`, locale, { minFractionDigits: 1, maxFractionDigits: 1 });
+  const short = magnitude(`${tenths / 10n}.${tenths % 10n}`, locale, 1);
   return `${short}${COMPACT_UNITS[unit]}`;
 }
 
@@ -48,20 +71,17 @@ export function fmtUsd(value: Maybe, options: UsdOptions = {}): string {
 
   if (options.compact && abs >= 1000n * SCALE) return `${signPrefix(negative, plus, false)}$${compactText(abs, locale)}`;
 
-  if (abs === 0n) return formatMoney('0', 'USD', locale, { minFractionDigits: 2, maxFractionDigits: 2 });
+  if (abs === 0n) return magnitude('0', locale, 2, true);
 
   if (abs < SCALE) {
     const rounded = roundScaled(abs, USD_SMALL_PLACES);
     if (rounded === 0n) return `${signPrefix(negative, plus, false)}<$0.0001`;
-    const text = formatMoney(toFixedString(rounded, USD_SMALL_PLACES), 'USD', locale, {
-      minFractionDigits: 2,
-      maxFractionDigits: USD_SMALL_PLACES,
-    });
+    const text = magnitude(toFixedString(rounded, USD_SMALL_PLACES), locale, 2, true);
     return `${signPrefix(negative, plus, false)}${text}`;
   }
 
   const rounded = roundScaled(abs, 2);
-  return `${signPrefix(negative, plus, rounded === 0n)}${formatMoney(toFixedString(rounded, 2), 'USD', locale, { minFractionDigits: 2, maxFractionDigits: 2 })}`;
+  return `${signPrefix(negative, plus, rounded === 0n)}${magnitude(toFixedString(rounded, 2), locale, 2, true)}`;
 }
 
 export function fmtPrice(value: Maybe, tickSize: Maybe, options: LocaleOption = {}): string {
@@ -72,9 +92,8 @@ export function fmtPrice(value: Maybe, tickSize: Maybe, options: LocaleOption = 
   const places = fractionDigits(tickSize) ?? Math.min(8, fractionDigits(value) ?? 2);
   const rounded = roundScaled(abs, places);
   const sign = negative ? MINUS : '';
-  if (rounded === 0n && abs !== 0n)
-    return `${sign}${formatNumber(toFixedString(abs, 18).replace(/0+$/, ''), locale, { maxFractionDigits: 18 })}`;
-  return `${sign}${formatNumber(toFixedString(rounded, places), locale, { minFractionDigits: places, maxFractionDigits: places })}`;
+  if (rounded === 0n && abs !== 0n) return `${sign}${magnitude(toFixedString(abs, 18), locale, 0)}`;
+  return `${sign}${magnitude(toFixedString(rounded, places), locale, places)}`;
 }
 
 export interface AmountOptions extends LocaleOption {
@@ -100,5 +119,5 @@ export function fmtAmount(value: Maybe, options: AmountOptions = {}): string {
     maximum = 18;
   }
   const sign = negative && rounded !== 0n ? MINUS : '';
-  return `${sign}${formatNumber(toFixedString(rounded, maximum), locale, { minFractionDigits: minimum, maxFractionDigits: maximum })}`;
+  return `${sign}${magnitude(toFixedString(rounded, maximum), locale, minimum)}`;
 }

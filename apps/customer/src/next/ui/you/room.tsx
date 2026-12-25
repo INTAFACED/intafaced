@@ -28,6 +28,8 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
     { outside, left } = useOutside(),
     last = trail.at(-1),
     act = last?.k === 'account' ? last.act : undefined,
+    security = useKnown(act?.do === 'remove way in' ? person?.security : undefined),
+    title = act ? titleOfAct(act, security) : 'What happened',
     go = (to: Act): void => house.open('home', 0, '', { k: 'account', act: to });
   return (
     <>
@@ -88,14 +90,14 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
         )}
         {/* What a change ended with stays, also when it signed this device out: that is where they read it. */}
         {outside && !(act && left) ? null : (
-          <Pane className="y-hand" edge={20} label={act ? titleOfAct(act) : 'What happened'}>
+          <Pane className="y-hand" edge={20} label={title}>
             {act ? (
               <div className="y-act" key={JSON.stringify(act)}>
                 <button type="button" className="y-back" onClick={shut}>
                   <Mark of="go" />
                   What happened
                 </button>
-                <h2>{titleOfAct(act)}</h2>
+                <h2>{title}</h2>
                 <Guard>
                   {act.do === 'way' ? (
                     <Way id={act.id ?? ''} go={go} back={shut} />

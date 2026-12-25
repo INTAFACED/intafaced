@@ -10,7 +10,7 @@ import { add, compare, dec, str, sub, ZERO, type Scaled } from '../../../data/de
 import { canonical, inMarket, type Acting } from '../../../features/trade/plain';
 import type { ApiResult } from '../../../shared/api';
 import type { Dec, Draft, Outcome, Preview, Problem, Refused, Reviewed, Short, TopUp, Underway } from '../../plug';
-import { cents, noAnswer, refusedAs, shown, type Refusal } from '../orders/words';
+import { cents, noAnswer, refusedAs, shown, staleReview, type Refusal } from '../orders/words';
 import { downTo, refusal, upTo } from './coin-figures';
 
 type Asked = Extract<Draft, { do: 'top up' }>;
@@ -279,7 +279,7 @@ export function createTopUps(deps: TopUpsDeps) {
         left = true;
         underway?.left();
       };
-      mine.sending = sendOnce(reviewed, mine, leaves)
+      mine.sending = sendOnce(reviewed, mine, leaves, underway?.stop)
         .catch((): Outcome => (left ? unheard(reviewed) : refused(refusal('next.failed', 'That went wrong before anything was sent.'))))
         .finally(() => moved?.());
     }
@@ -295,18 +295,23 @@ export function createTopUps(deps: TopUpsDeps) {
   });
   const DONE: Outcome = { result: 'accepted', filled: '0', price: null, orders: [], protected: false };
 
-  async function sendOnce(reviewed: Reviewed, { owner, judged, was, side }: Made, leaves: () => void): Promise<Outcome> {
+  async function sendOnce(
+    reviewed: Reviewed,
+    { owner, judged, was, side }: Made,
+    leaves: () => void,
+    stop?: AbortSignal,
+  ): Promise<Outcome> {
     const market = marketOf(reviewed);
     const { terms } = judged;
     return inMarket({ locks, owner, market, alone: true }, async (free): Promise<Outcome> => {
       if (!free) return refused(refusal('next.busy', 'Something else is being sent in this market right now. Nothing was sent from here.'));
-      if (Date.now() >= reviewed.until)
-        return refused(refusal('next.review_old', 'This review is too old. Nothing was sent. Review it again.'));
-      if (acting().owner?.toLowerCase() !== owner.toLowerCase())
-        return refused(refusal('next.other_wallet', 'Another wallet is connected now. Nothing was sent. Review it again.'));
+      const before = staleReview(reviewed.until, owner, acting().owner, stop);
+      if (before) return refused(before);
       if (terms !== null) {
         // Another trade in this market is not the one that was looked at.
         const now = await deps.fresh(owner, market);
+        const after = staleReview(reviewed.until, owner, acting().owner, stop);
+        if (after) return refused(after);
         if (isRefusal(now)) return refused(now);
         const no =
           now.side !== side ? null : judge({ do: 'top up', market, set: terms }, now).problems.find((one) => one.weight === 'stops');
@@ -334,8 +339,12 @@ export function createTopUps(deps: TopUpsDeps) {
       if (terms !== null && !now.data.permission?.approved) {
         // Nobody would add anything: then nothing may say that it does.
         const gone = await answered(() => calls().off(owner, market));
-        const { words } = deps.allow();
-        return refused(refusal('next.not_allowed', `${words} ${gone.ok ? 'Nothing is switched on.' : 'Until then nothing is added.'}`));
+        if (!gone.ok || gone.data.setting?.on)
+          return {
+            result: 'unanswered',
+            words: 'Automatic top-up may still be on. Nothing is added until you give permission. Check the margin of this trade.',
+          };
+        return refused(refusal('next.not_allowed', `${deps.allow().words} Nothing is switched on.`));
       }
       return DONE;
     });

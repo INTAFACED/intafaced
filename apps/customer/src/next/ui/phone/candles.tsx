@@ -2,6 +2,7 @@
 import { dateWords } from '../columns/locale.ts';
 import { memo, useCallback, useEffect, useRef, type JSX } from 'react';
 import { fromPixel, toPixel } from '../../base/dec.ts';
+import { onBlank } from '../../base/blank.ts';
 import { highestFirst, namesOf } from '../../base/distance.ts';
 import type { Candle, Dec, Market, MarketId } from '../../plug.ts';
 import { WAY, hearCandles, steps, together, words, type Mark, type Span } from '../columns/chart.tsx';
@@ -368,7 +369,9 @@ export const PhoneCandles = memo(function PhoneCandles({
       });
     o.observe(el);
     void document.fonts?.load('500 11px Glass').then(again);
+    const end = onBlank(el, again);
     return () => {
+      end();
       o.disconnect();
       cancelAnimationFrame(frame.current);
       frame.current = 0;

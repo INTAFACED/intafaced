@@ -37,36 +37,49 @@ export function openLiveStream(
   handlers: LiveSocketHandlers,
   retryMs: number,
   openSocket: OpenSocket = openWebSocket,
+  firstRetry?: () => number,
 ): () => void {
   const started = handlers;
   let socket: SocketLike | null = null,
     closed = false,
     retry: ReturnType<typeof setTimeout> | undefined,
+    quick = true,
     connections = 0;
+  const schedule = () => {
+    const delay = quick && firstRetry ? firstRetry() : retryMs;
+    quick = false;
+    retry = setTimeout(connect, delay);
+  };
   const connect = () => {
     if (closed || !started.admit()) return;
     try {
       socket = openSocket(url);
     } catch {
-      retry = setTimeout(connect, retryMs);
+      schedule();
       return;
     }
     const mine = socket;
+    let openedAt: number | undefined;
+    const current = () => !closed && socket === mine && started.admit();
     socket.onopen = () => {
-      if (!started.admit()) return;
+      if (!current()) return;
+      openedAt = Date.now();
       started.open(connections++, (data) => mine.send(data));
     };
     socket.onmessage = (event) => {
-      if (closed || !started.admit()) return;
+      if (!current()) return;
       started.message(event.data);
     };
     socket.onerror = () => {
-      if (started.admit()) started.error();
+      if (current()) started.error();
     };
     socket.onclose = () => {
-      if (closed || !started.admit()) return;
+      if (!current()) return;
+      socket = null;
+      // A greeting followed by an immediate close must not start a tight retry loop.
+      if (openedAt !== undefined && Date.now() - openedAt >= retryMs) quick = true;
       started.reconnecting();
-      retry = setTimeout(connect, retryMs);
+      if (!closed) schedule();
     };
   };
   connect();

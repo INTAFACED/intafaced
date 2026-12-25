@@ -1,8 +1,10 @@
 import type http from 'node:http';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatAmount } from '@intafaced/ledger-client/money';
 import { loadOrderRecording, RECORDED_ORDER_NOW_MS, replayRecording, startHyperliquidVenueServer } from '@intafaced/venue-hyperliquid';
-import { encodeVenueWire, venueWireText } from '@intafaced/venue-contracts';
+import { encodeVenueWire, isLastingWire, venueWireText } from '@intafaced/venue-contracts';
 import { HttpUserVenue } from './http-user-venue.js';
 import { inOrderLane, inWatchLane } from './venue-lane.js';
 
@@ -47,6 +49,58 @@ describe('the Hyperliquid test network behind the HTTP venue protocol (hl-record
     expect(before).toMatch(/^[1-8]/);
     expect(await btcMark()).toBe(before?.replace(/^\d/, '9'));
   });
+
+  // Catches: HttpUserVenue failing to negotiate ETag / 304 end-to-end with the Hyperliquid server or losing lastingWire reuse.
+  it('negotiates If-None-Match / 304 Not Modified end-to-end over HTTP and preserves the exact lastingWire reference', async () => {
+    const replay = replayRecording(loadOrderRecording());
+    let now = RECORDED_ORDER_NOW_MS;
+    let moved = false;
+    const started = await startHyperliquidVenueServer({
+      host: '127.0.0.1',
+      port: 0,
+      appEnv: 'test',
+      clock: () => new Date(now),
+      fetch: async (url, init) => {
+        const answer = await replay(url, init);
+        if (!moved || !init.body.includes('"metaAndAssetCtxs"')) return answer;
+        const text = (await answer.text()).replace(/"markPx":"\d/g, '"markPx":"9');
+        return { ...answer, text: async () => text };
+      },
+    });
+    server = started.server;
+
+    const observed: Array<{ path: string; ifNoneMatch: string | null; status: number }> = [];
+    const spyingFetch: typeof fetch = async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      const headers = new Headers(init?.headers);
+      const res = await globalThis.fetch(input, init);
+      if (path === '/markets') observed.push({ path, ifNoneMatch: headers.get('if-none-match'), status: res.status });
+      return res;
+    };
+    const venue = await HttpUserVenue.connect({ baseUrl: started.url, timeoutMs: 5_000, fetch: spyingFetch });
+
+    const first = await venue.markets(null);
+    now += 2_000;
+    const second = await venue.markets(null);
+    expect(second.value).toBe(first.value);
+    expect(isLastingWire(second.value)).toBe(true);
+    expect(second.asOf).toEqual(new Date(now));
+    expect(second.reportedAt).toBeNull();
+    expect(venueWireText(second)).toBe(JSON.stringify(encodeVenueWire(second)));
+
+    moved = true;
+    now += 2_000;
+    const third = await venue.markets(null);
+    expect(third.value).not.toBe(first.value);
+    expect(third.asOf).toEqual(new Date(now));
+
+    expect(observed).toHaveLength(3);
+    expect(observed[0]).toMatchObject({ path: '/markets', ifNoneMatch: null, status: 200 });
+    expect(observed[1]!.ifNoneMatch).toMatch(/^"v\d+"$/);
+    expect(observed[1]!.status).toBe(304);
+    expect(observed[2]!.ifNoneMatch).toBe(observed[1]!.ifNoneMatch);
+    expect(observed[2]!.status).toBe(200);
+  });
 });
 
 describe('the long lists of accounts', () => {
@@ -83,6 +137,96 @@ describe('the long lists of accounts', () => {
     expect(again.value.slice(6, 8).map((f) => f.realisedPnl && formatAmount(f.realisedPnl))).toEqual(['4.9', '5']);
     expect(again.asOf).toEqual(new Date(3_000));
     expect(venueWireText(theirs)).toBe(JSON.stringify(encodeVenueWire(theirs)));
+  });
+
+  const practiceFills = async (body: () => string) => {
+    const venue = await HttpUserVenue.connect({
+      baseUrl: 'http://test.invalid',
+      timeoutMs: 1_000,
+      fetch: async (url) =>
+        new URL(String(url)).pathname === '/venue'
+          ? Response.json({
+              venue: { id: 'practice', displayName: 'TEST', proofLevel: 'simulator', practice: true },
+              chainId: 1,
+              deposit: null,
+            })
+          : new Response(body()),
+    });
+    return (past = true, since = 0) => venue.fills({ venueId: 'practice', owner: '0x01', subAccount: null }, new Date(since), past);
+  };
+
+  // Catches: an old amount or time carried into a changed account, or a trade counted twice when a page repeats a fill.
+  it('keeps the unchanged part of a practice history across trades, including settled results, while reading the new times', async () => {
+    const rows = fillsOf('mine');
+    const next = { ...rows[0]!, fillId: 'tail],"asOf":"', amount: '0.000000000000000001', filledAt: new Date(600_000).toISOString() };
+    const body = { venueId: 'practice', account: '1', value: rows, asOf: new Date(1_000), reportedAt: new Date(500) };
+    const read = await practiceFills(() => JSON.stringify(body));
+    const before = await read();
+    rows.push(next, next);
+    body.asOf = new Date(2_000);
+    body.reportedAt = new Date(1_500);
+    const after = await read();
+    expect(after.value[0]).toBe(before.value[0]);
+    expect(after.value[7]?.realisedPnl).toBe(before.value[7]?.settledPnl);
+    expect(after).toMatchObject({ account: '1', asOf: body.asOf, reportedAt: body.reportedAt });
+    expect(after.value).toHaveLength(601);
+    expect(after.value.at(-1)?.amount).toBe(1n);
+    expect((await read()).value).toBe(after.value);
+    rows.push({ ...next, fillId: 'next' });
+    expect((await read()).value.at(-2)).toBe(after.value.at(-1));
+    rows[0] = { ...rows[0]!, amount: '9' };
+    rows.push({ ...next, fillId: 'later' });
+    const changed = await read();
+    expect(formatAmount(changed.value[0]!.amount)).toBe('9');
+    expect(formatAmount(before.value[0]!.amount)).toBe('0.1');
+    body.account = '2';
+    rows.push({ ...next, fillId: 'replaced' });
+    const replaced = await read();
+    expect(replaced.account).toBe('2');
+    expect(replaced.value[0]).not.toBe(changed.value[0]);
+    rows.push({ ...next, fillId: 'past' });
+    expect((await read(false)).value[0]).not.toBe(replaced.value[0]);
+    rows.splice(0, 20);
+    expect((await read(true, 20_000)).value[0]?.fillId).toBe('mine-20');
+  });
+
+  // Catches: invalid appended amounts slipping past the wire reader, or metadata being mistaken for more fills.
+  it('checks appended amounts and falls back to the full reader if the new text changes the envelope', async () => {
+    const rows = fillsOf('mine');
+    const body = { venueId: 'practice', account: '1', value: rows, asOf: new Date(1_000), reportedAt: null };
+    let text = JSON.stringify(body);
+    const read = await practiceFills(() => text);
+    const before = await read();
+    const prefix = text.slice(0, text.lastIndexOf('],"asOf":'));
+    const times = text.slice(prefix.length);
+    const added = { ...rows[0]!, fillId: 'new' };
+    text = prefix + ',' + JSON.stringify({ ...added, amount: 2 }) + times;
+    await expect(read()).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
+    text = prefix + ',' + times;
+    await expect(read()).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
+    text = prefix + ',' + JSON.stringify(added) + '],"account":"2","value":[' + JSON.stringify(added) + times;
+    const replacement = await read();
+    expect(replacement.account).toBe('2');
+    expect(replacement.value.map((x) => x.fillId)).toEqual(['new']);
+    expect(before.value).toHaveLength(600);
+  });
+
+  // Catches: an appended page silently ending history, or its boundary fill counted a second time.
+  it('still asks for the following page when a longer practice reply says there is more', async () => {
+    const rows = fillsOf('mine');
+    const body = { venueId: 'practice', account: '1', value: rows, asOf: new Date(), reportedAt: null };
+    const next = { ...rows[0]!, fillId: 'new', filledAt: new Date(600_000).toISOString() };
+    const pages = [
+      JSON.stringify(body),
+      JSON.stringify({ ...body, value: [...rows, next], more: true }),
+      JSON.stringify({ ...body, value: [next, { ...next, fillId: 'last' }] }),
+    ];
+    const read = await practiceFills(() => pages.shift()!);
+    expect((await read()).value).toHaveLength(600);
+    const fills = (await read()).value;
+    expect(fills).toHaveLength(602);
+    expect(fills.at(-1)?.fillId).toBe('last');
+    expect(pages).toHaveLength(0);
   });
 
   // Catches: small market-wide lists skipping sameList() because of LONG_LIST, forcing JSON.parse + decodeVenueWire on every read, or keeping stale prices after a change.
@@ -139,6 +283,86 @@ describe('the long lists of accounts', () => {
     expect(formatAmount(p3.value[0]!.markPrice)).toBe('101000');
     expect(formatAmount(n3.value[0]!.bid!)).toBe('100990');
     expect(formatAmount(d3.value[0]!.openPrice!)).toBe('99500');
+  });
+});
+
+describe('what the reader keeps in memory', () => {
+  setFlagsFromString('--expose-gc');
+  const collect = runInNewContext('gc') as () => void;
+  const alive = async (kept: readonly WeakRef<object>[]) => {
+    await new Promise((resolve) => setImmediate(resolve));
+    collect();
+    return kept.filter((k) => k.deref() !== undefined).length;
+  };
+  /** Every answer is a list of `rows` markets nobody has read before, under a name of its own. */
+  const moving = async (rows: number) => {
+    let mark = 0;
+    return HttpUserVenue.connect({
+      baseUrl: 'http://test.invalid',
+      timeoutMs: 1_000,
+      fetch: async (url) => {
+        if (new URL(String(url)).pathname === '/venue')
+          return Response.json({ venue: { id: 'practice', displayName: 'TEST', proofLevel: 'simulator', practice: true }, chainId: 1 });
+        mark += 1;
+        const value = Array.from({ length: rows }, (_, i) => ({
+          symbol: `C${i}-PERP`,
+          markPrice: `${mark}.5`,
+          markRule: 'x'.repeat(1_000),
+        }));
+        const at = new Date(mark * 1_000).toISOString();
+        return Response.json({ venueId: 'practice', value, asOf: at, reportedAt: at }, { headers: { etag: `"v${mark}"` } });
+      },
+    });
+  };
+
+  // Catches: every version of a market list staying in memory while prices move, until the service has none left.
+  it('lets a market list go once prices have moved on', async () => {
+    const venue = await moving(2);
+    const seen: WeakRef<object>[] = [];
+    for (let i = 0; i < 40; i += 1) seen.push(new WeakRef((await venue.markets(null)).value));
+    expect(await alive(seen)).toBeLessThanOrEqual(5);
+    expect((await venue.markets(null)).value).toHaveLength(2);
+  });
+
+  // Catches: one long answer for each of many accounts staying in memory because only their number was limited.
+  it('keeps long answers up to a weight, whoever asked for them', async () => {
+    const venue = await moving(2_000);
+    const seen: WeakRef<object>[] = [];
+    for (let i = 0; i < 40; i += 1)
+      seen.push(new WeakRef((await venue.markets({ venueId: 'practice', owner: `0x${i}`, subAccount: null })).value));
+    const left = await alive(seen);
+    expect(left).toBeGreaterThan(5);
+    expect(left).toBeLessThanOrEqual(12);
+  });
+
+  // Catches: a full store that throws away what is still being asked for, and one that hands a person somebody else's answer afterwards.
+  it('throws the oldest away first, and nobody gets the list of another after that', async () => {
+    const asked: string[] = [];
+    const venue = await HttpUserVenue.connect({
+      baseUrl: 'http://test.invalid',
+      timeoutMs: 1_000,
+      fetch: async (url, init) => {
+        if (new URL(String(url)).pathname === '/venue')
+          return Response.json({ venue: { id: 'practice', displayName: 'TEST', proofLevel: 'simulator', practice: true }, chainId: 1 });
+        const { owner } = (JSON.parse(String(init?.body)) as { account: { owner: string } }).account;
+        const [etag, at] = [`"${owner}"`, new Date().toISOString()];
+        const again = new Headers(init?.headers).get('if-none-match');
+        asked.push(`${owner} ${again === null ? 'whole' : 'again'}`);
+        if (again === etag) return new Response(null, { status: 304, headers: { etag, 'x-venue-as-of': at, 'x-venue-reported-at': at } });
+        const value = Array.from({ length: 2_000 }, (_, i) => ({ symbol: `${owner}-${i}`, status: 'x'.repeat(1_000) }));
+        return Response.json({ venueId: 'practice', account: owner, value, asOf: at, reportedAt: at }, { headers: { etag } });
+      },
+    });
+    const history = async (owner: string) => (await venue.orderHistory({ venueId: 'practice', owner, subAccount: null })).value;
+    const open = await history('open');
+    for (let i = 0; i < 30; i += 1) {
+      expect(await history(`0x${i}`)).toHaveLength(2_000);
+      expect(await history('open')).toBe(open);
+    }
+    expect(asked.filter((a) => a === 'open whole')).toHaveLength(1);
+    for (const owner of ['0x0', '0x29', '0x1', 'open'])
+      expect(new Set((await history(owner)).map((row) => String(Reflect.get(row, 'symbol')).split('-')[0]))).toEqual(new Set([owner]));
+    expect(asked.slice(-4)).toEqual(['0x0 whole', '0x29 again', '0x1 whole', 'open again']);
   });
 });
 
@@ -472,5 +696,149 @@ describe('concurrent read singleflight', () => {
     expect(rPostW1.asOf).toEqual(new Date(t2));
     expect(rPostW2).toBe(rPostW1);
     expect(rOtherO2).toBe(rOtherO1);
+  });
+});
+
+describe('HTTP ETag 304 reuse and per-account invalidation', () => {
+  const venueInfo = { venue: { id: 'practice', displayName: 'TEST', proofLevel: 'simulator' }, chainId: 1, deposit: null };
+  const acct = (owner: string, subAccount: string | null = null) => ({ venueId: 'practice', owner, subAccount });
+
+  // Catches: two accounts sharing cached ETags, submit()/account mutations failing to evict cached ETags,
+  // reportedAt null vs Date vs undefined being confused on 304, or /prepare and /submit ever sending If-None-Match.
+  it('reconstructs exact AsOf on 304, isolates accounts and sub-accounts, evicts on submit/mutation, and rejects malformed 304', async () => {
+    const requests: Array<{ path: string; body: string; ifNoneMatch: string | null }> = [];
+    const t0 = '2026-12-24T10:00:00.000Z';
+    const t1 = '2026-12-24T10:00:01.000Z';
+    const t2 = '2026-12-24T10:00:02.000Z';
+    const t3 = '2026-12-24T10:00:03.000Z';
+    let next304ReportedAt: 'date' | 'null' | 'omit' | 'invalid-asof' | 'mismatch-etag' = 'date';
+
+    const fetchImpl = vi.fn(async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const path = new URL(String(url)).pathname;
+      if (path === '/venue') return Response.json(venueInfo);
+      const body = String(init?.body ?? '');
+      const ifNoneMatch = new Headers(init?.headers).get('if-none-match');
+      requests.push({ path, body, ifNoneMatch });
+
+      if (path === '/balances') {
+        const { account } = JSON.parse(body) as { account: { owner: string; subAccount: string | null } };
+        const key = `${account.owner}:${account.subAccount ?? ''}`;
+        const etag = `"v-${key}"`;
+        if (ifNoneMatch === etag) {
+          if (next304ReportedAt === 'invalid-asof') {
+            return new Response(null, { status: 304, headers: { etag, 'x-venue-as-of': 'not-a-date' } });
+          }
+          if (next304ReportedAt === 'mismatch-etag') {
+            return new Response(null, { status: 304, headers: { etag: '"v-wrong"', 'x-venue-as-of': t2 } });
+          }
+          const headers: Record<string, string> = { etag, 'x-venue-as-of': t1 };
+          if (next304ReportedAt === 'date') headers['x-venue-reported-at'] = t0;
+          else if (next304ReportedAt === 'null') headers['x-venue-reported-at'] = 'null';
+          return new Response(null, { status: 304, headers });
+        }
+        const free = account.owner === '0x01' ? (account.subAccount ? '50' : '100') : '250';
+        return new Response(
+          JSON.stringify({
+            venueId: 'practice',
+            account: key,
+            value: [{ asset: 'USDC', free, locked: '0', total: free }],
+            asOf: t0,
+            reportedAt: t0,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json', etag } },
+        );
+      }
+
+      if (path === '/prepare') {
+        return Response.json({
+          venueId: 'practice',
+          account: acct('0x01'),
+          signer: { role: 'owner', address: '0x01' },
+          intent: { kind: 'cancel_order', symbol: 'BTC-PERP', clientOrderKey: 'k1' },
+          nonce: '1',
+          venueClientOrderId: null,
+          typedData: { domain: {}, types: {}, primaryType: 'T', message: {} },
+          digest: `0x${'1'.repeat(64)}`,
+          builderFee: null,
+          preparedAt: t2,
+        });
+      }
+      if (path === '/submit') {
+        return Response.json({ definite: true, accepted: true, venueRef: '1', order: null, asOf: t2 });
+      }
+      if (path === '/undo-copy') {
+        return Response.json({ venueId: 'practice', value: { stands: null }, asOf: t3, reportedAt: t3 });
+      }
+      return new Response('not found', { status: 404 });
+    });
+
+    const venue = await HttpUserVenue.connect({ baseUrl: 'http://test.invalid', timeoutMs: 2_000, fetch: fetchImpl });
+
+    // Strict per-account and per-subAccount ETag isolation.
+    const a1 = await venue.balances(acct('0x01'));
+    const a1Sub = await venue.balances(acct('0x01', '0xsub'));
+    const a2 = await venue.balances(acct('0x02'));
+    expect(requests.slice(0, 3).map((r) => r.ifNoneMatch)).toEqual([null, null, null]);
+    expect(a1.value.map((b) => formatAmount(b.free))).toEqual(['100']);
+    expect(a1Sub.value.map((b) => formatAmount(b.free))).toEqual(['50']);
+    expect(a2.value.map((b) => formatAmount(b.free))).toEqual(['250']);
+
+    // 304 with Date, null, and omitted reportedAt preserves exact object reference and exact reportedAt semantics.
+    next304ReportedAt = 'date';
+    const a1Date = await venue.balances(acct('0x01'));
+    expect(a1Date.value).toBe(a1.value);
+    expect(a1Date.venueId).toBe('practice');
+    expect(a1Date.account).toBe('0x01:');
+    expect(a1Date.asOf).toEqual(new Date(t1));
+    expect(a1Date.reportedAt).toEqual(new Date(t0));
+    expect(isLastingWire(a1Date.value)).toBe(true);
+    expect(venueWireText(a1Date)).toBe(JSON.stringify(encodeVenueWire(a1Date)));
+
+    next304ReportedAt = 'null';
+    const a1Null = await venue.balances(acct('0x01'));
+    expect(a1Null.value).toBe(a1.value);
+    expect(a1Null.reportedAt).toBeNull();
+
+    next304ReportedAt = 'omit';
+    const a1Omit = await venue.balances(acct('0x01'));
+    expect(a1Omit.value).toBe(a1.value);
+    expect('reportedAt' in a1Omit).toBe(false);
+
+    // Malformed 304 (invalid x-venue-as-of or mismatched ETag) surfaces as a clean venue_down refusal.
+    next304ReportedAt = 'invalid-asof';
+    await expect(venue.balances(acct('0x01'))).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
+    next304ReportedAt = 'mismatch-etag';
+    await expect(venue.balances(acct('0x01'))).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
+    next304ReportedAt = 'date';
+
+    // /prepare and /submit never send If-None-Match; submit() evicts 0x01's cached ETags while keeping 0x02's intact.
+    const prepared = await venue.prepare(
+      acct('0x01'),
+      { role: 'owner', address: '0x01' },
+      { kind: 'cancel_order', symbol: 'BTC-PERP', clientOrderKey: 'k1' },
+    );
+    expect(requests.at(-1)).toMatchObject({ path: '/prepare', ifNoneMatch: null });
+
+    await venue.submit(prepared, { signedBy: '0x01', digest: prepared.digest, signature: '0xabcd' });
+    expect(requests.at(-1)).toMatchObject({ path: '/submit', ifNoneMatch: null });
+
+    // After submit() for 0x01: 0x01 and 0x01/sub send NO If-None-Match, while 0x02 STILL sends its cached ETag.
+    await venue.balances(acct('0x01'));
+    expect(requests.at(-1)?.ifNoneMatch).toBeNull();
+    await venue.balances(acct('0x01', '0xsub'));
+    expect(requests.at(-1)?.ifNoneMatch).toBeNull();
+    const a2Again = await venue.balances(acct('0x02'));
+    expect(requests.at(-1)?.ifNoneMatch).toBe('"v-0x02:"');
+    expect(a2Again.value).toBe(a2.value);
+
+    // Account-mutating reads (e.g. /undo-copy) also clear cached ETags for that account only.
+    await venue.balances(acct('0x01'));
+    expect(requests.at(-1)?.ifNoneMatch).toBe('"v-0x01:"');
+    await venue.undoCopy(acct('0x01'), { stands: 'copy-1', evenTraded: false });
+    expect(requests.at(-1)).toMatchObject({ path: '/undo-copy', ifNoneMatch: null });
+    await venue.balances(acct('0x01'));
+    expect(requests.at(-1)?.ifNoneMatch).toBeNull();
+    await venue.balances(acct('0x02'));
+    expect(requests.at(-1)?.ifNoneMatch).toBe('"v-0x02:"');
   });
 });

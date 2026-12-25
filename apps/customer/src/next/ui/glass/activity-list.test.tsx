@@ -3,6 +3,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test } from 'vitest';
+import { still } from '../../base/known.ts';
 import type { Known, Live, Plug } from '../../plug.ts';
 import type { Activity, Line, Money } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
@@ -52,7 +53,10 @@ function reading(lines: readonly Line[], known = true) {
 const lamp: Lamp = { read: () => null, watch: () => () => {}, light: () => {} };
 let root: Root, box: HTMLElement;
 const choose = (kind: Kind, of: Record<string, ReturnType<typeof reading>>): Promise<void> => {
-  const plug = (plugs[0] ??= partial<Plug>({ money: partial<Money>({ activity: (ask) => of[ask?.what ?? 'all']!.live }) }));
+  const plug = (plugs[0] ??= partial<Plug>({
+    markets: still({ is: 'known', value: [], at: 0 }),
+    money: partial<Money>({ activity: (ask) => of[ask?.what ?? 'all']!.live }),
+  }));
   return act(async () =>
     root.render(
       <HouseIs.Provider value={partial<House>({ plug })}>
@@ -88,4 +92,40 @@ test('another filter reads on too, also when its first lines come late', async (
   await act(async () => funding.tell());
   expect(lines()).toBe(350);
   expect(box.textContent).not.toContain('Earlier');
+});
+
+// Catches: eight sources that didn't answer, each a line of its own above the list, which pushed it away under the hand (a walk on the beta, 25 Dec 2026).
+test('what is still being read is one line under the list, and nothing stands above the first line', async () => {
+  const eight = Array.from({ length: 8 }, (_, i) => `TEST list ${i} couldn’t be read`),
+    now: Known<Activity> = { is: 'known', at: 0, value: { lines: paid(1), sums: null, gaps: [], coming: eight, more: false } },
+    live = { read: () => now, watch: () => () => {}, older: () => Promise.resolve(false) };
+  await choose('funding', { funding: { live, tell: () => {} } });
+  expect(box.querySelector('.a-lines')!.firstElementChild!.querySelectorAll('[data-line]')).toHaveLength(1);
+  expect(box.querySelector('.a-lines')!.textContent).not.toContain('TEST list');
+  const rest = box.querySelector('.rest')!;
+  expect(rest.textContent).toBe('Still reading 8 more lists.');
+  act(() => rest.querySelector('button')!.click());
+  for (const one of eight) expect(rest.textContent).toContain(one);
+});
+
+// Catches: Activity cut a fill to four digits on futures and five on coins (#17772). Neither path uses the detail view's formatter.
+test('a late fill keeps its full six significant digits in each kind of market', async () => {
+  const fill = (market: string, size: string) =>
+    partial<Line>({
+      id: market,
+      what: 'trade',
+      market,
+      words: `${market} sold`,
+      more: `${size} at 60`,
+      at: HOUR,
+      amount: '2',
+      effect: '1.99',
+      fee: '0.01',
+    });
+  const trades = reading([fill('SOL-PERP', '121.457'), fill('SOL-USDC', '432.195')], false);
+  await choose('trades', { trades });
+  expect(lines()).toBe(0);
+  await act(async () => trades.tell());
+  const rows = Array.from(box.querySelectorAll('[data-line]'), (row) => row.textContent);
+  expect(rows).toEqual([expect.stringContaining('121.457'), expect.stringContaining('432.195')]);
 });

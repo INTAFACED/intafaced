@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
-import { bareOf } from '../../base/cover.ts';
+export { aged } from '../../base/held.ts';
+import { bareOf, several } from '../../base/cover.ts';
 import { add, cmp, isZero, sub, mul } from '../../base/dec.ts';
-import type { Dec, Guard, Order, Position } from '../../plug';
+import type { Dec, Guard, Order, Position, Preview } from '../../plug';
 
 /** The exchange closes this position before its stop is reached: such a stop protects nothing. Unread or ruled out liquidation says nothing. */
 export const tooLate = (p: Position, stop: string | null | undefined) =>
@@ -24,8 +25,7 @@ export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
   // order that takes the old stop along leaves two at that price.
   const whole = active?.find((g) => cmp(add(...active.filter((x) => cmp(x.trigger, g.trigger) === 0).map((x) => x.covers)), p.size) >= 0);
   const trigger = orders ? whole?.trigger : exit?.trigger;
-  if (p.guardsRead === 'unknown' || p.guardsRead === 'old')
-    return { status: p.guardsRead === 'old' ? 'Check exits' : 'Unknown', full: false };
+  if (p.guardsRead !== 'known') return { status: p.guardsRead === 'old' ? 'Check exits' : 'Unknown', full: false };
   if (orders?.some((g) => g.state === 'lost')) return { status: 'Lost ' + kind, full: false };
   if (!orders && kind === 'stop' && exit && tooLate(p, exit.trigger))
     return { status: 'After liquidation', full: false, trigger: exit.trigger };
@@ -51,28 +51,27 @@ export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
   return { status: kind === 'stop' && p.fired ? 'Stop fired' : 'No ' + kind, full: false };
 }
 const resting = (p: Position, kind: Guard['kind'] = 'stop') => p.guards?.filter((g) => g.kind === kind && g.state === 'armed') ?? [];
-/** Exits stand at several prices on this position, each for its own part. */
-export const several = (p: Position | null | undefined, kind: Guard['kind'] = 'stop') => {
-  const at = p ? resting(p, kind).map((g) => g.trigger) : [],
-    prices = at.filter((x, i) => !at.slice(0, i).some((y) => cmp(x, y) === 0)).length;
-  return prices > 1 ? prices : 0;
-};
+export { several };
 /** Where a moved stop starts: at the one there is, or at the one the price meets first. Wherever it goes, it stands for the whole position
  * then, and takes the place of every other. Null: none stands, or nobody can say so. */
 export function movable(p: Position): string | null {
-  if (p.guardsRead === 'unknown' || p.guardsRead === 'old' || p.guards?.some((g) => g.kind === 'stop' && g.state === 'lost')) return null;
+  if (p.guardsRead !== 'known' || p.guards?.some((g) => g.kind === 'stop' && g.state === 'lost')) return null;
   return coverage(p).trigger ?? (resting(p).length ? (p.stop?.trigger ?? null) : null);
 }
-/** A position nothing new came for. Exits that were never read stay unread: an old answer about them doesn't exist. */
-export const aged = (p: Position): Position => (p.guardsRead === 'unknown' ? p : { ...p, guardsRead: 'old' });
 /** Nothing new from the exchange: the exit as it was last read. The age beside it says that nobody could check it since. */
 export const asRead = (p: Position, kind: Guard['kind'] = 'stop'): Cover =>
-  p.guardsRead === 'unknown'
+  p.guardsRead !== 'old'
     ? coverage(p, kind)
     : {
         full: !!p[kind] && isZero(bareOf(p[kind], p.size)),
         trigger: p[kind]?.trigger,
-        status: !p[kind] ? 'No ' + kind : isZero(bareOf(p[kind], p.size)) ? 'Active' : partOf(p, sub(p.size, bareOf(p[kind], p.size))),
+        status: !p[kind]
+          ? kind === 'stop' && p.fired
+            ? 'Stop fired'
+            : 'No ' + kind
+          : isZero(bareOf(p[kind], p.size))
+            ? 'Active'
+            : partOf(p, sub(p.size, bareOf(p[kind], p.size))),
       };
 export function urgency(p: Position) {
   // A stop lost on fill must stay directly under its recovery action.
@@ -107,6 +106,12 @@ export function lessAtStop(p: Position, next: string, result: string | null) {
   if (cmp(next, current.trigger) * (p.side === 'long' ? 1 : -1) >= 0) return null;
   const previous = p.stop.result;
   return { less: result != null && previous != null && cmp(previous, result) > 0 ? sub(previous, result) : null };
+}
+
+/** The same against the stop that was read together with the review, where the page's own look at it is of a moment ago. */
+export function lessThanStood({ side }: Position, stood: Preview['stood'], next: string, result: string | null) {
+  if (!stood || cmp(next, stood.stop) * (side === 'long' ? 1 : -1) >= 0) return null;
+  return { less: result != null && stood.makes != null && cmp(stood.makes, result) > 0 ? sub(stood.makes, result) : null };
 }
 
 /** A half that would round up to the whole position needs a separate press. Closing all of it takes its stop and target along: that is no surprise. */

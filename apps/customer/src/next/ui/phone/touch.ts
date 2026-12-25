@@ -26,10 +26,6 @@ export function pressed(): From | null {
     name = el?.querySelector<HTMLElement>('.ln b,.t-top b,.fn b,.name') ?? null;
   return el && face && name && face.querySelector('.coin') ? { el, face, name } : null;
 }
-/** A press that was meant for something else than what lay over it. */
-export const meant = (el: HTMLElement): void => {
-  last = el;
-};
 /** Lights what is pressed inside `root`. */
 export function light(root: HTMLElement): () => void {
   let on: HTMLElement | null = null,

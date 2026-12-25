@@ -1,4 +1,5 @@
 import {
+  encodeVenueWire,
   isLastingWire,
   lastingWire,
   orderOriginOf,
@@ -18,6 +19,18 @@ interface Told {
 }
 /** What was told of lists that can't change any more. Every open page asks for the same ones. */
 const told = new WeakMap<readonly UserVenueFill[], Told>();
+
+// A new fill usually leaves the old rows intact. Its order can still enter or leave the
+// history, so check the newly resolved origin even when the fill itself is unchanged.
+const written = new WeakMap<UserVenueFill, { origin: FillOfOrder['origin']; text: string }>();
+
+function rowText(fill: UserVenueFill, row: FillOfOrder): string {
+  const prior = written.get(fill);
+  if (prior && prior.origin === row.origin) return prior.text;
+  const text = JSON.stringify(encodeVenueWire(row));
+  written.set(fill, { origin: row.origin, text });
+  return text;
+}
 
 /**
  * The fills, each with what its order was: placed by the person, their stop or target, or the venue itself. A venue lists only
@@ -39,11 +52,13 @@ export async function withOrigins(
   const origins = new Map(
     orders.value.flatMap(({ order }) => (order.venueClientOrderId ? [[order.venueClientOrderId, order] as const] : [])),
   );
+  const rows: string[] | null = isLastingWire(fills.value) && isLastingWire(orders.value) ? [] : null;
   const value = fills.value.map((fill) => {
-    if (fill.origin) return fill;
-    const order = fill.venueClientOrderId === null ? undefined : origins.get(fill.venueClientOrderId);
-    return order ? { ...fill, origin: orderOriginOf(order) } : fill;
+    const order = fill.origin || fill.venueClientOrderId === null ? undefined : origins.get(fill.venueClientOrderId);
+    const row = order ? { ...fill, origin: orderOriginOf(order) } : fill;
+    rows?.push(rowText(fill, row));
+    return row;
   });
-  if (isLastingWire(fills.value) && isLastingWire(orders.value)) told.set(fills.value, { orders: orders.value, fills: lastingWire(value) });
+  if (rows) told.set(fills.value, { orders: orders.value, fills: lastingWire(value, `[${rows.join(',')}]`) });
   return { ...fills, value };
 }

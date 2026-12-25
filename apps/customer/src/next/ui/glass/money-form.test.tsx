@@ -15,7 +15,7 @@ import { MoneyRoom } from './money.tsx';
 import type { RoomProps } from './stage.tsx';
 
 // The picture is drawn on a canvas, and nothing here is about it.
-vi.mock('./money-picture.tsx', () => ({ CENT: 0.01, Picture: () => null }));
+vi.mock('./money-picture.tsx', () => ({ CENT: 0.01, Picture: ({ children }: { children?: unknown }) => children }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T,
@@ -49,6 +49,7 @@ test.each([
         steps: [],
         needs: null,
       }),
+      just = live(move),
       line = partial<Line>({
         id: 'l',
         what: 'transfer',
@@ -62,10 +63,14 @@ test.each([
       money = partial<Money>({
         preview: () => preview,
         activity: () =>
-          Object.assign(live(partial<Activity>({ lines: [line], sums: partial<Activity['sums']>({ in: '0', out: '0', lines: 1 }) })), {
-            older: async () => false,
-          }),
+          Object.assign(
+            live(partial<Activity>({ lines: [line], sums: partial<Activity['sums']>({ in: '0', out: '0', fees: '0', lines: 1 }) })),
+            {
+              older: async () => false,
+            },
+          ),
         moves: live([move]),
+        move: () => just,
         people: live([]),
         gaps: live([]),
         review: async () => partial<MoneyReviewed>({ id: 'm', until: Date.now() + 60_000, preview, words: 'TEST', steps: [], must: [] }),
@@ -99,7 +104,9 @@ test.each([
   },
 );
 
-const wallet = (read: Place['read'], value = '0'): readonly Place[] => [partial<Place>({ where: 'wallet', read, value })],
+const wallet = (read: Place['read'], value = '0'): readonly Place[] => [
+    partial<Place>({ where: 'wallet', read, value, mayLeave: value, stuck: [], at: 0 }),
+  ],
   unread: readonly Gap[] = [
     partial<Gap>({
       id: 'wallet-Base',
@@ -124,7 +131,7 @@ test('only a wallet that was read and holds nothing begins with adding money, an
         statements: live([]),
         years: live([]),
         activity: () =>
-          Object.assign(live(partial<Activity>({ lines: [], sums: partial<Activity['sums']>({ in: '0', out: '0' }) })), {
+          Object.assign(live(partial<Activity>({ lines: [], sums: partial<Activity['sums']>({ in: '0', out: '0', fees: '0' }) })), {
             older: async () => false,
           }),
         places: live(places),
@@ -166,6 +173,15 @@ test('only a wallet that was read and holds nothing begins with adding money, an
 
   anew();
   expect(show(wallet('known', '12'))).toBe('Move');
+  const share = (): string | null | undefined => box.querySelector('.m-keys small')?.textContent;
+  expect(share()).toContain('100.0%, can leave');
+  const over = (): string | null | undefined => box.querySelector('.m-all h2')?.textContent;
+  expect(over()).toBe('All your money');
+  // Catches: "100.0%, can leave" beside the wallet while another place can't be read (seen on the Mac, 25 Dec 2026)
+  show(wallet('known', '12'), unread);
+  expect(box.querySelector('.m-keys b')?.textContent).toBe('$12.00');
+  expect(share()).not.toContain('%');
+  expect(over()).toBe('What could be read');
   expect(show(wallet('known'))).toBe('Move');
   act(() => root.unmount());
 });
@@ -175,9 +191,11 @@ test('the file of a month has a row of its own under the figures', () => {
   const month = partial<Statement>({
       id: '2026-12',
       name: 'December 2026',
+      from: Date.UTC(2026, 11, 1),
       running: true,
       start: '100',
-      end: '95',
+      end: '95.17',
+      corrected: '0.17',
       in: '0',
       out: '0',
       trading: '-5',
@@ -196,7 +214,10 @@ test('the file of a month has a row of its own under the figures', () => {
       </HouseIs.Provider>,
     ),
   );
-  expect(box.querySelectorAll('.mo-line')).toHaveLength(8);
+  expect(box.querySelectorAll('.mo-line')).toHaveLength(9);
+  // Catches: a month that doesn't say when it begins, and a correction that is counted and not told.
+  expect(box.querySelector('.mo-line')?.textContent).toBe('It began with1 Dec, 00:00 UTC$100.00');
+  expect([...box.querySelectorAll('.mo-line')].map((one) => one.textContent)).toContain('Correction+$0.17');
   expect(box.querySelector('.mo-line button')).toBeNull();
   expect(box.querySelector('.mo-foot button')?.textContent).toBe('Save it as a file');
   act(() => root.unmount());

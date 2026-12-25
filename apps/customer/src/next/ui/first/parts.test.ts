@@ -1,6 +1,15 @@
 import { expect, it } from 'vitest';
 import { add, round, sub, abs, cmp } from '../../base/dec.ts';
-import { splitCents } from './parts.ts';
+import { centsOf, splitCents } from './parts.ts';
+
+it('keeps all four projected coin values and the two dollar rows equal to their combined value', () => {
+  const rows = ['91.356', '10.738', '10.547', '0.719', '9320.1', '1.01'];
+  expect(add(...rows.map((v) => round(v, 2, 'half-up')))).toBe('9434.48');
+  const shown = centsOf(rows);
+  expect(add(...shown)).toBe('9434.47');
+  expect(add(...shown)).toBe(round(add(...rows), 2, 'half-up'));
+  expect(shown.slice(-2)).toEqual(['9320.1', '1.01']);
+});
 
 it('allocates the rounded account change to the two visible parts, including the two reported losses', () => {
   for (const [trades, coins, change] of [
