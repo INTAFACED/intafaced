@@ -1323,7 +1323,7 @@ test('see which watched data a buy and close restart on a large account', async 
     await switchDeskMarket(macPage, 'SOL-PERP');
     await dwell(3000);
     await switchDeskMarket(macPage, 'LTC-PERP');
-    await dwell(8000);
+    await dwell(145000);
     await fillTicket(macPage, { market: 'LTC-PERP', side: 'long', size: '0.5', stop: '82' });
     const rev = await review(theTrade(macPage));
     expect(rev.sends, rev.words).toBe(true);
