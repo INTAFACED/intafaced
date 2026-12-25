@@ -1,4 +1,5 @@
 /** The pages without a coin: everything he has, one place, what comes next, one line of what happened, what was said, and the coins to buy. Each in one narrow column, with one figure or one word that leads. */
+import { placeShares } from '../../base/total.ts';
 import { madeBy, madeUntil } from '../../base/made.ts';
 import { isZero, toPixel } from '../../base/dec.ts';
 import { useId, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
@@ -193,7 +194,7 @@ export function Everything(): JSX.Element {
   useLook();
   const parts = sharesOf(plug),
     sum = parts.reduce((n, x) => n + x.v, 0) || 1,
-    whole = places.reduce((n, p) => (p.aside ? n : n + Number(p.value)), 0) || 1,
+    byPlace = placeShares(places),
     why = !c
       ? []
       : (
@@ -237,7 +238,7 @@ export function Everything(): JSX.Element {
             name={NAME[p.where]}
             more={p.where === 'wallet' ? 'only you hold it' : p.keptBy}
             a={p.read === 'unknown' ? 'Not read' : cash(p.value)}
-            b={p.read === 'unknown' ? '–' : p.aside ? 'not counted' : pct(String(Number(p.value) / whole), 0, false)}
+            b={p.read === 'unknown' ? '–' : p.aside ? 'not counted' : (byPlace.get(p.where) ?? '–')}
           />
         ))}
         {gaps.map((g) => (
