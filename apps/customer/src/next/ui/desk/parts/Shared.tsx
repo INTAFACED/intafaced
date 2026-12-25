@@ -295,7 +295,10 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
                     'Reading their trade again…'
                   ) : (
                     <>
-                      Review · {side} {m.base} <kbd>{ENTER}</kbd>
+                      <span>
+                        Review · <span className="direction">{side}</span> {m.base}
+                      </span>{' '}
+                      <kbd>{ENTER}</kbd>
                     </>
                   )}
                 </button>
@@ -482,8 +485,11 @@ function Take({ t, m }: { t: NonNullable<ReturnType<typeof unpack>>; m: Market }
         ) : null}
         <div className="orderAction">
           <button type="submit" className={'cta ' + side} disabled={blocked}>
-            Review · {v?.effect === 'adds' ? 'add to ' : ''}
-            {side} {m.base} <kbd>{ENTER}</kbd>
+            <span>
+              Review · {v?.effect === 'adds' ? 'add to ' : ''}
+              <span className="direction">{side}</span> {m.base}
+            </span>{' '}
+            <kbd>{ENTER}</kbd>
           </button>
         </div>
       </form>
