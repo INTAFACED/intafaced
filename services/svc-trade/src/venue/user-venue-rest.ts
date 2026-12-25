@@ -37,6 +37,7 @@ import { takesBack } from './wallet-connection.js';
 import { watchPublicMarks } from './public-marks.js';
 import { presentConversion, presentConvertQuote, presentPairs, type ConvertSigner, type VenueConverts } from './venue-convert.js';
 import type {
+  AsOf,
   UserVenue,
   UserVenueAccount,
   UserVenueWithdrawal,
@@ -262,6 +263,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
   const publicBookStreamCap = new PublicBookStreamCap();
   const publicTradesStreamCap = new PublicBookStreamCap('trades', PUBLIC_TRADES_STREAM_LIMIT_CODE);
   const publicMarksStreamCap = new PublicBookStreamCap('marks', PUBLIC_MARKS_STREAM_LIMIT_CODE);
+  const doneWithdrawals = createDoneWithdrawalsCache();
   async function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope): Promise<Principal | null> {
     const principal = deps.requirePrincipal(req, reply);
     if (!principal) return null;
@@ -670,12 +672,15 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       const interval = req.query.interval ?? '';
       if (!Object.hasOwn(VENUE_CANDLE_INTERVALS, interval))
         throw new VenueWireError(`interval is one of ${Object.keys(VENUE_CANDLE_INTERVALS).join(', ')}`);
+      const [since, openBefore] = [timeIn(req.query.since, 'since'), timeIn(req.query.before, 'before')];
       return d.marketCandles({
         symbol: symbolOf(req.query.symbol),
         interval: interval as VenueCandleInterval,
         limit: whole(req.query.limit, 'limit', UserVenueDoor.CHART_CANDLE_DEPTH, 240),
-        since: timeIn(req.query.since, 'since'),
-        openBefore: timeIn(req.query.before, 'before'),
+        since,
+        openBefore,
+        // An open chart asks again by itself: while its newest minutes can't be read it keeps the ones that are held, and says until when.
+        soFar: !since && !openBefore,
       });
     });
   });
@@ -725,7 +730,8 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue publishes no deposit list' });
       return venue.deposits(a);
     },
-    '/api/v1/venue/withdrawals': async (d, _q, { account: a, principal }) => signedWithdrawalsAsVenueReports(d, principal, a),
+    '/api/v1/venue/withdrawals': async (d, _q, { account, principal }) =>
+      signedWithdrawalsAsVenueReports(d, { principal, account }, doneWithdrawals),
     '/api/v1/venue/arrivals': async (d, _q, { account: a }) => {
       const venue = await d.venue();
       if (!venue.arrivals)
@@ -1336,11 +1342,70 @@ async function wayOf(
   return { arrivesOn: { chainId, network, token, tokenDecimals }, arrivalSeconds };
 }
 
-async function signedWithdrawalsAsVenueReports(d: UserVenueDoor, principal: Principal, account: UserVenueAccount) {
+const DONE_WITHDRAWALS_CACHE_MAX = 5_000;
+
+interface DoneWithdrawalsCache {
+  get(key: string): AsOf<UserVenueWithdrawal> | undefined;
+  set(key: string, read: AsOf<UserVenueWithdrawal>): void;
+  delete(key: string): void;
+}
+
+function createDoneWithdrawalsCache(): DoneWithdrawalsCache {
+  const entries = new Map<string, AsOf<UserVenueWithdrawal>>();
+  return {
+    get(key) {
+      const hit = entries.get(key);
+      if (!hit) return undefined;
+      entries.delete(key);
+      entries.set(key, hit);
+      return hit;
+    },
+    set(key, read) {
+      entries.delete(key);
+      entries.set(key, read);
+      if (entries.size > DONE_WITHDRAWALS_CACHE_MAX) {
+        const oldest = entries.keys().next().value;
+        if (oldest !== undefined) entries.delete(oldest);
+      }
+    },
+    delete(key) {
+      entries.delete(key);
+    },
+  };
+}
+
+function doneWithdrawalKey(account: UserVenueAccount, askedAt: Date, nonce: string): string {
+  return `${account.venueId}\u0000${account.owner.toLowerCase()}\u0000${(account.subAccount ?? '').toLowerCase()}\u0000${askedAt.getTime()}\u0000${nonce}`;
+}
+
+async function signedWithdrawalsAsVenueReports(
+  d: UserVenueDoor,
+  { principal, account }: { readonly principal: Principal; readonly account: UserVenueAccount },
+  doneWithdrawals: DoneWithdrawalsCache,
+) {
   const venue = await d.venue();
   const signed = await d.signedWithdrawals(principal, account);
-  const reads = await Promise.all(signed.map(async (w) => ({ ...w, read: await venue.withdrawal(account, w.nonce) })));
-  const [about, ...others] = new Set(reads.map(({ read }) => read.account));
+  const readOne = async (w: (typeof signed)[number], allowCache: boolean) => {
+    const key = doneWithdrawalKey(account, w.askedAt, w.nonce);
+    if (allowCache) {
+      const cached = doneWithdrawals.get(key);
+      if (cached) return { ...w, read: cached, fromCache: true };
+    }
+    const read = await venue.withdrawal(account, w.nonce);
+    if (read.account === undefined && read.value?.status === 'done') {
+      doneWithdrawals.set(key, { ...read, value: read.value });
+    }
+    return { ...w, read, fromCache: false };
+  };
+  let reads = await Promise.all(signed.map((w) => readOne(w, true)));
+  let [about, ...others] = new Set(reads.map(({ read }) => read.account));
+  if (others.length > 0 && reads.some((r) => r.fromCache)) {
+    for (const r of reads) {
+      if (r.fromCache) doneWithdrawals.delete(doneWithdrawalKey(account, r.askedAt, r.nonce));
+    }
+    reads = await Promise.all(signed.map((w) => readOne(w, false)));
+    [about, ...others] = new Set(reads.map(({ read }) => read.account));
+  }
   if (others.length > 0)
     throw new VenueRefusalError({
       venueId: venue.venue.id,

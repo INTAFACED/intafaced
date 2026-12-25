@@ -10,6 +10,7 @@ import {
   type ClientFailure,
   type WalletMade,
 } from '../../../features/protocol/plain';
+import { FIRST_WALLET_RDNS } from '../../../features/protocol/embedded-wallet/embedded-provider';
 import type { ApiClient } from '../../../shared/api';
 import type { Live } from '../../plug';
 import type { Answer as Said, Person, PersonOrder, Wallets } from '../../plug/person';
@@ -24,9 +25,13 @@ export interface WalletsDeps {
   readonly api: () => ApiClient;
   readonly said: Store<Answer<MadeBefore>>;
   readAgain(): void;
+  /** Connects the wallet that opens with their sign-in, as at the door. */
+  settle(): Promise<void>;
   mine<T>(work: (get: Get) => Answer<T>): Live<T>;
 }
 
+/** So long the card waits for the exchange to know the new wallet. Later it is told at the first press that needs it. */
+const SETTLE_MS = 8_000;
 const NONE = 'No wallet can be made here right now.';
 const NOT_MADE: Readonly<Record<string, string>> = {
   'wallet.embedded_provider_unset': NONE,
@@ -64,7 +69,7 @@ const opensWith = (provider: NonNullable<MadeBefore['provider']>): 'passkey' | '
 const clientOf = ({ provider, wallet }: MadeBefore, own: NonNullable<Made>, api: () => ApiClient) =>
   provider?.id === own.provider ? embeddedWalletClient(provider, wallet, createEmbeddedWalletApi(api()).read) : null;
 
-export function createWallets({ api, said, readAgain, mine }: WalletsDeps): Pick<Person, 'wallets' | 'picking'> & {
+export function createWallets({ api, said, readAgain, settle, mine }: WalletsDeps): Pick<Person, 'wallets' | 'picking'> & {
   does(what: PersonOrder['do']): boolean;
   /** Null: this order isn't about a wallet. */
   order(order: PersonOrder): Promise<Said> | null;
@@ -94,12 +99,15 @@ export function createWallets({ api, said, readAgain, mine }: WalletsDeps): Pick
                 ]
               : [],
           backedUp: it.backedUpAt ? Date.parse(it.backedUpAt) : null,
+          since: Date.parse(wallet.createdAt),
         },
         make: provider && client ? { opens: opensWith(provider) } : { no: NONE },
+        ...(it.second ? { second: true as const } : {}),
         here: found.map((one) => ({
           id: one.info.uuid,
           name: one.info.name,
-          picture: isOurs(one) ? null : one.info.icon || null,
+          // Neither of the two we made has a picture of its own: what they announce is an empty black square.
+          picture: isOurs(one) || one.info.rdns === FIRST_WALLET_RDNS ? null : one.info.icon || null,
           ours: isOurs(one),
           used: one.provider === held,
         })),
@@ -120,6 +128,14 @@ export function createWallets({ api, said, readAgain, mine }: WalletsDeps): Pick
     readAgain();
     await useOurs();
     return done(answer.before ? 'You had one already. It is open.' : 'Your wallet is ready.');
+  }
+  async function makeSecond(): Promise<Said> {
+    const answer = await createEmbeddedWalletApi(api()).createSecond();
+    if (!answer.ok) return notMade({ status: 'refused', failure: answer, provider: null });
+    readAgain();
+    await Promise.race([settle(), new Promise((go) => setTimeout(go, SETTLE_MS))]);
+    await useOurs(true);
+    return done('Your new wallet is open, and you trade from it now.');
   }
   async function connect(id: string): Promise<Said> {
     const one = walletNow.read().wallets.find(({ info }) => info.uuid === id);
@@ -162,7 +178,7 @@ export function createWallets({ api, said, readAgain, mine }: WalletsDeps): Pick
     picking: { read: picking.read, watch: picking.watch, set: pick },
     does: (what) => DOES.has(what),
     order(order) {
-      if (order.do === 'make a wallet') return alone(makeOne);
+      if (order.do === 'make a wallet') return alone(order.second ? makeSecond : makeOne);
       if (order.do === 'back up the wallet') return alone(() => backUp(order.with));
       // Whoever changes their mind while one wallet still asks may press the next.
       return order.do === 'connect a wallet' ? connect(order.id).catch(() => UNANSWERED) : null;

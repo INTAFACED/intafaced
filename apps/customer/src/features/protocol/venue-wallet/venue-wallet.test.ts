@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { createApiClient } from '../../../shared/api';
+import { mayWait } from '../../../shared/together';
 import {
   canonicalAmount,
+  createVenueAccountApi,
+  forgetSharedWithdrawals,
   outcomeUnknown,
   plainDecimal,
   scaledDecimal,
@@ -13,6 +17,56 @@ import {
 } from './venue-account-api';
 
 describe('the venue account (J-wallet-09 #3, #5)', () => {
+  // Leaving one screen must not cancel the other screen's shared history or leave a pending withdrawal out.
+  it('keeps a shared withdrawal poll with deposits even if its first reader leaves', async () => {
+    vi.useFakeTimers();
+    try {
+      const requests: string[][] = [];
+      const asOf = '2026-01-01T00:00:00.000Z';
+      const row = {
+        askedAt: asOf,
+        nonce: '1',
+        asset: 'USDC',
+        amount: '25.000001',
+        destination: null,
+        status: 'pending',
+        fee: { known: false },
+        networkFee: { known: false },
+      };
+      const body = (path: string) => ({ venueId: 'test', asOf, value: path.includes('/withdrawals') ? [row] : [] });
+      const api = createApiClient({
+        token: () => 'TEST',
+        fetch: async (url) => {
+          const parts = new URL(String(url), 'https://example.test').searchParams.getAll('ask');
+          requests.push(parts.length ? parts : [String(url)]);
+          return Response.json(parts.length ? { answers: parts.map((path) => ({ status: 200, body: body(path) })) } : body(String(url)));
+        },
+      });
+      const venue = createVenueAccountApi(api);
+      const first = new AbortController();
+      mayWait(first.signal);
+      const leaving = venue.withdrawals('owner', first.signal);
+      const staying = venue.withdrawals('owner');
+      const other = new AbortController();
+      mayWait(other.signal);
+      const deposits = venue.deposits('owner', other.signal);
+      first.abort();
+      await vi.advanceTimersByTimeAsync(30);
+      expect(await leaving).toMatchObject({ ok: false, reason: 'aborted' });
+      expect(await staying).toEqual({ ok: true, data: body('/withdrawals') });
+      expect(await deposits).toEqual({ ok: true, data: body('/deposits') });
+      expect(requests).toEqual([['/api/v1/venue/withdrawals?owner=owner', '/api/v1/venue/deposits?owner=owner']]);
+
+      forgetSharedWithdrawals(api);
+      const pressed = venue.withdrawals('owner', new AbortController().signal);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(requests[1]).toEqual(['/api/v1/venue/withdrawals?owner=owner']);
+      expect(await pressed).toEqual({ ok: true, data: body('/withdrawals') });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps a withdrawal's key until the venue answers definitely, so a retry is never a second withdrawal", () => {
     expect(withdrawalAfter({ at: 'prepare', failed: 'unreachable' })).toBe('retry');
     expect(withdrawalAfter({ at: 'prepare', failed: 'uncertain' })).toBe('retry');

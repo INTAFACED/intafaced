@@ -25,7 +25,7 @@
   & .risk-rows {
     max-height: clamp(260px, 40vh, 680px);
     overflow: auto;
-    scrollbar-width: thin;
+    scrollbar-width: var(--bar-width, thin);
   }
   & .risk-row {
     display: grid;
@@ -112,7 +112,7 @@
 }
 .glass .home .aside:has(.trade-risks) {
   overflow: auto;
-  scrollbar-width: thin;
+  scrollbar-width: var(--bar-width, thin);
 }
 .glass .home .aside:has(.trade-risks) > :is(.coming, .movers) {
   min-height: 135px;

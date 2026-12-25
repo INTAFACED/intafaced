@@ -873,6 +873,8 @@ export const venueMarketStateSchema = z.object({
   assetClass: z.enum(['crypto', 'equity']).nullable().optional(),
   feeTerms: feeTermsSchema.optional(),
   upcomingMaintenance: venueUpcomingMaintenanceSchema.optional(),
+  /** Its live prices are away: when the last one came. It takes only cancels until the next one, and isn't closed. */
+  pricesOf: isoTime.optional(),
   maxLeverage: decimalSchema.nullable().optional(),
   funding1h: signedDecimalSchema.nullable().optional(),
   openInterest: decimalSchema.nullable().optional(),

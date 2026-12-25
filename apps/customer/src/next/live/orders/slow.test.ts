@@ -28,7 +28,13 @@ const half: Draft = { do: 'close', market: BTC, share: '0.5', kind: 'market' };
 function slow() {
   const x = exchange();
   /** True: always. A market: only about that one. */
-  const quiet: Record<'positions' | 'prepare' | 'submit', boolean | string> = { positions: false, prepare: false, submit: false };
+  const quiet: Record<'positions' | 'prepare' | 'submit' | 'builderFeeApproval' | 'protectionAgent', boolean | string> = {
+    positions: false,
+    prepare: false,
+    submit: false,
+    builderFeeApproval: false,
+    protectionAgent: false,
+  };
   let speak: (() => void)[] = [];
   const venue = new Proxy(x.asked.venue as Record<string, (...asked: unknown[]) => Promise<unknown>>, {
     get: (from, name: string) =>
@@ -54,7 +60,7 @@ function slow() {
     tab,
     quiet,
     async speaks() {
-      Object.assign(quiet, { positions: false, prepare: false, submit: false });
+      Object.assign(quiet, { positions: false, prepare: false, submit: false, builderFeeApproval: false, protectionAgent: false });
       for (const go of speak) go();
       speak = [];
       await vi.advanceTimersByTimeAsync(5_000);
@@ -78,12 +84,14 @@ function pressed(tab: Orders, made: Reviewed) {
   return one;
 }
 
-it.each(['positions', 'prepare'] as const)('ends by itself with its review when the exchange says nothing (%s)', async (step) => {
+// Its time counts from the press. It once counted from when its review was read, so a press near the end of that had no time at all.
+it.each(['positions', 'prepare'] as const)('ends by itself when the exchange says nothing for long (%s)', async (step) => {
   const { x, tab, quiet, speaks } = slow();
   const made = await reviewed(tab, buy);
+  await vi.advanceTimersByTimeAsync(made.until - Date.now() - 1);
   quiet[step] = true;
   const one = pressed(tab, made);
-  await vi.advanceTimersByTimeAsync(made.until - Date.now() - 1);
+  await vi.advanceTimersByTimeAsync(44_999);
   expect(one.answer).toBeNull();
   await vi.advanceTimersByTimeAsync(1);
   expect(one).toMatchObject({ answer: { result: 'refused', code: 'next.too_slow' }, left: 0 });
@@ -94,16 +102,36 @@ it.each(['positions', 'prepare'] as const)('ends by itself with its review when 
   expect(tab.holds.read()).toMatchObject({ value: [] });
 });
 
-// Catches: an order held in the last seconds of its review, and the exchange that answers as ever is called too slow.
-it('says that the review was too old when it was held near its end', async () => {
-  const { x, tab, quiet } = slow();
+// Catches: an order held in the last seconds of its review, which came back as too old though its page had called it good.
+it('goes out when it was held near the end of its review, and not when that was over', async () => {
+  const { x, tab, quiet, speaks } = slow();
   const made = await reviewed(tab, buy);
+  const later = await reviewed(tab, buy);
   await vi.advanceTimersByTimeAsync(made.until - Date.now() - 3_000);
   quiet.positions = true;
   const one = pressed(tab, made);
-  await vi.advanceTimersByTimeAsync(3_000);
-  expect(one).toMatchObject({ answer: { result: 'refused', code: 'next.review_old' }, left: 0 });
-  expect(x.state.submits).toBe(0);
+  await vi.advanceTimersByTimeAsync(12_000);
+  expect(one).toMatchObject({ answer: null, left: 0 });
+  await speaks();
+  expect(one).toMatchObject({ answer: { result: 'accepted', filled: '0.4' }, left: 1 });
+  expect(await tab.send(later)).toMatchObject({ code: 'next.review_old' });
+  expect(x.state.submits).toBe(1);
+});
+
+// Catches: a quick refusal hidden by a slow, unrelated read. A close can still leave when it is the fee answer itself that is missing.
+it.each(['protectionAgent', 'builderFeeApproval'] as const)('uses the fee answer that is already in when %s hangs', async (waits) => {
+  const { x, tab, quiet, speaks } = slow();
+  await soon(tab.send(await reviewed(tab, buy)));
+  const made = await reviewed(tab, half);
+  const sent = x.state.submits;
+  quiet[waits] = true;
+  x.state.feeAgreed = '0';
+  const one = pressed(tab, made);
+  await vi.advanceTimersByTimeAsync(1_000);
+  const known = waits === 'protectionAgent';
+  expect(one.answer).toMatchObject(known ? { result: 'refused', code: 'next.fee_not_allowed' } : { result: 'accepted' });
+  await speaks();
+  expect(x.state.submits).toBe(sent + (known ? 0 : 1));
 });
 
 // Catches: "Hold to long BTC" beside two blanks, because one question of ten hung until its time was up.
@@ -228,7 +256,7 @@ it('is told as not sent when its page goes away before it left, and only then', 
   };
   const none = { is: 'known', value: [] };
   const made = await reviewed(tab, half);
-  quiet.positions = true;
+  quiet.prepare = true;
   const checked = pressed(tab, made);
   await vi.advanceTimersByTimeAsync(1_000);
   // Another tab, while the first one still checks it.

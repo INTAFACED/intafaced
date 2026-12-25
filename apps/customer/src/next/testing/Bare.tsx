@@ -601,7 +601,7 @@ function Table<T>(props: { of: Live<readonly T[]>; name: string; heads: string[]
 /** What could cost the most, worst first, each with the same one review behind its button, and what stays when the page closes. */
 function Dangers({ plug }: { plug: Plug }) {
   const dangers = useLive(plug.dangers);
-  const leaving = useLive(plug.leaving ?? NOTHING);
+  const leaving = useLive(plug.walkAway ?? plug.leaving ?? NOTHING);
   return (
     <section aria-label="What can hurt me">
       <h2>What can hurt me?</h2>
@@ -643,7 +643,7 @@ function Dangers({ plug }: { plug: Plug }) {
 }
 
 const exitWords = (one: Position, exit: Exit | null) =>
-  one.guardsRead === 'unknown' ? 'not known' : exit ? `${exit.trigger} (${orUnknown(exit.result)})` : 'none';
+  one.guardsRead === 'unknown' || one.guardsRead === 'old' ? 'not known' : exit ? `${exit.trigger} (${orUnknown(exit.result)})` : 'none';
 
 function Positions({ plug }: { plug: Plug }) {
   return (
@@ -906,16 +906,16 @@ function MoneyRooms({ money }: { money: Money }) {
       <section aria-label="Activity">
         <h2>Activity</h2>
         <Shown of={all} name="Activity">
-          {({ lines, sums, gaps }) => (
+          {({ lines, sums, gaps, coming = [] }) => (
             <>
               <p>
                 {(['in', 'out', 'closed', 'funding', 'fees', 'net'] as const).map((part) => (
                   <span key={part}>
-                    {part} <b data-bare={`sum-${part}`}>{sums[part]}</b>{' '}
+                    {part} <b data-bare={`sum-${part}`}>{orUnknown(sums?.[part] ?? null)}</b>{' '}
                   </span>
                 ))}
               </p>
-              {gaps.map((gap) => (
+              {[...coming, ...gaps].map((gap) => (
                 <p key={gap}>{gap}.</p>
               ))}
               <ul>

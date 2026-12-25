@@ -663,19 +663,45 @@ test('until the launch a version is ready once its short walks and fast checks p
 // Catches: a renamed job, after which the beta would wait for a name that never comes, and a short walk that can't end red.
 test('the jobs the beta waits for exist, and the short walk runs on main on the build the beta takes', () => {
   const read = (file) => parse(fs.readFileSync(new URL(`../../.github/workflows/${file}`, import.meta.url), 'utf8')).jobs;
-  const { short, journeys } = read('real-app-journeys.yml');
+  const { build, fronts, short, 'try-short': tryShort, 'short-proof': proof, journeys } = read('real-app-journeys.yml');
   const walks = short.strategy.matrix.walk.map(({ on }) => short.name.replace('${{ matrix.walk.on }}', on));
-  assert.ok(walks.includes(host.SHORT_WALK));
+  // Only the job downstream of both runners may report the name the beta requires.
+  assert.equal(proof.name, host.SHORT_WALK);
+  assert.ok(!walks.includes(host.SHORT_WALK));
+  assert.deepEqual(proof.needs, ['short', 'try-short']);
+  assert.ok([proof, ...proof.steps].every((s) => s['continue-on-error'] === undefined));
+  assert.match(
+    proof.steps[0].run,
+    /github\.ref == 'refs\/heads\/main' && needs\.short\.result \|\| needs\.try-short\.result .* = success$/,
+  );
   assert.ok(
     walks.every((name) => name.startsWith('Short walk (')),
     'one with another name would hold nothing back',
   );
   for (const { file } of short.strategy.matrix.walk)
     assert.ok(fs.existsSync(new URL(`../../apps/customer/tests/real-app/${file}`, import.meta.url)), file);
+  // Catches: two green runners both testing the same half of the money journey.
+  assert.deepEqual(short.strategy.matrix.walk.map(({ file, select }) => [file, select]).sort(), [
+    ['next-front-venue.pw.mjs', '--grep'],
+    ['next-front-venue.pw.mjs', '--grep-invert'],
+  ]);
+  const step = short.steps.find((s) => s.env?.JOURNEY_FILES);
+  assert.equal(step.env.SELECT, '${{ matrix.walk.select }}');
+  assert.match(step.run, /journey-shard\.sh journeys "\$SELECT" /);
   assert.equal(short.if, "github.ref == 'refs/heads/main'");
   assert.ok([short, ...short.steps].every((s) => s['continue-on-error'] === undefined));
   const takes = (job) => job.steps.find((s) => s.uses?.startsWith('actions/download-artifact@')).with.name;
   assert.equal(takes(short), takes(journeys));
+  // Beta pages are built and uploaded directly inside `build`, with no separate serial `fronts` job blocking `short`.
+  assert.equal(fronts, undefined, 'beta-fronts should be built inline in build, not in a separate serial fronts job');
+  assert.deepEqual([short.needs].flat(), ['build']);
+  assert.deepEqual([tryShort.needs].flat(), ['build']);
+  assert.ok(
+    build.steps.some((s) => s.uses?.startsWith('actions/upload-artifact@') && s.with?.name === 'beta-fronts'),
+    'build uploads the beta-fronts artifact',
+  );
+  const pack = build.steps.find((s) => s.name === 'Pack the build');
+  assert.match(String(pack?.run), /previewModeSigningKey\|"encryptionKey"/, 'public build artifact key scan stays intact');
   const ci = Object.values(read('ci.yml'));
   const named = (name) => ci.find((job) => job.name === name);
   assert.ok(named(host.CI_FIRST) && named(host.CI_BUILD));
@@ -695,9 +721,16 @@ test('the journeys run ends red when a machine sent no report or was red', () =>
   assert.doesNotMatch(step, /continue-on-error/);
   assert.match(step, /FOUND: \$\{\{ steps\.merge\.outputs\.found \}\}/, 'it counts what the merge read');
   const script = step.split('run: |\n')[1];
-  const ends = (reports, shards, { last = null, own = 'success' } = {}) => {
+  const ends = (reports, shards, { last = null, own = 'success', early = 'success', build = 'success', first = 'success' } = {}) => {
     const temp = removedAtExit(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-shards-')));
-    const said = { SHARDS_RESULT: shards, OWN_RESULT: own, SHARD_COUNT: '3' };
+    const said = {
+      SHARDS_RESULT: shards,
+      OWN_RESULT: own,
+      EARLY_RESULT: early,
+      BUILD_RESULT: build,
+      FIRST_RESULT: first,
+      SHARD_COUNT: '3',
+    };
     const env = { ...process.env, ...said, RUNNER_TEMP: temp, GITHUB_OUTPUT: path.join(temp, 'output') };
     for (let i = 1; i <= reports; i++) {
       const at = path.join(temp, 'shards', `real-app-journeys-shard-${i}`);
@@ -717,6 +750,12 @@ test('the journeys run ends red when a machine sent no report or was red', () =>
   assert.equal(ends(3, 'success', { last: '{"suites":[' }), 1, 'one machine sent half a report');
   assert.equal(ends(3, 'failure'), 1, 'one machine was red');
   assert.equal(ends(3, 'success', { own: 'failure' }), 1, 'the machine with a stack of its own was red');
+  for (const first of ['failure', 'cancelled', 'skipped', ''])
+    assert.equal(ends(3, 'success', { first }), 1, `the first machine sent a report but its result was "${first}"`);
+  assert.equal(ends(3, 'success', { early: 'failure' }), 1, 'the early phone machine was red');
+  assert.equal(ends(3, 'success', { build: 'failure' }), 1, 'the shared build failed even though all machines sent reports');
+  assert.equal(ends(3, 'success', { early: '' }), 1, 'the early result is missing');
+  assert.equal(ends(3, 'success', { build: '' }), 1, 'the build result is missing');
 });
 
 // Catches: a re-run of the served version's checks taking the beta back to an older version.

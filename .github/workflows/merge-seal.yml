@@ -31,6 +31,26 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          # Every file merge-seal.mjs, seal-repair.mjs, workflow-writes.mjs, model-check.mjs, test-shards.mjs and
+          # outsideReaders() read from disk (verified by merge-seal.test.mjs).
+          sparse-checkout: |
+            /tooling/
+            /.github/workflows/
+            /docs/roadmap/journeys.json
+            /services/*/model/
+            /crates/*/model/
+            /crates/*/Cargo.toml
+            /apps/*/package.json
+            /services/*/package.json
+            /packages/*/package.json
+            /apps/**/*.test.*
+            /apps/**/*.spec.*
+            /services/**/*.test.*
+            /services/**/*.spec.*
+            /packages/**/*.test.*
+            /packages/**/*.spec.*
       - name: Mint the seal App's token
         id: app-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -41,6 +61,7 @@ jobs:
           repositories: ${{ github.event.repository.name }}
           permission-checks: write
       - name: Judge the commit and write the seal
+        id: judge
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
@@ -51,7 +72,7 @@ jobs:
         run: node tooling/ci/merge-seal.mjs
       # A fault in the seal itself would hold its own repair for ever.
       - name: A change to the seal alone, with CI green and the review's PASS
-        if: ${{ !cancelled() && steps.app-token.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.app-token.outcome == 'success' && steps.judge.outputs.state != 'pass' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APP_TOKEN: ${{ steps.app-token.outputs.token }}

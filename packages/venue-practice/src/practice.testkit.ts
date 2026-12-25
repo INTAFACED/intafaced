@@ -67,7 +67,7 @@ export interface World {
   /** Whether this address stands anywhere in the file. */
   knows(address: string): boolean;
   /** The whole file as a backup takes it, while the venue goes on. */
-  copy(): string;
+  copy(): Promise<string>;
   /** One level each side, `gap` apart, unless whole sides are given. */
   book(coin: string, at: { readonly bid: string; readonly ask: string; readonly size?: string }): void;
   prices(coin: string, mark: string, oracle?: string): void;
@@ -152,8 +152,8 @@ export function world(
       store = new PracticeStore(path);
       w.venue = open();
     },
-    copy() {
-      store.copyTo(`${path}.copy`);
+    async copy() {
+      await store.copyTo(`${path}.copy`);
       return `${path}.copy`;
     },
     book(coin, { bid, ask, size = '100' }) {

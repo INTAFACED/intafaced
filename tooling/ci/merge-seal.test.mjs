@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { SHARD_COUNT } from './ci-affected.mjs';
 import {
@@ -7,6 +9,7 @@ import {
   editedEntries,
   judgeCi,
   judgeJourneys,
+  judgePull,
   judgeReview,
   judgeStaleMain,
   mainReference,
@@ -15,8 +18,10 @@ import {
   redsOnMain,
   steplessReds,
 } from './merge-seal.mjs';
+import { findModels, trackedFiles } from './model-check.mjs';
 import { readReport } from './journey-verdict.mjs';
 import { repairs } from './seal-repair.mjs';
+import { building } from './phase.mjs';
 
 const done = { id: 1, status: 'completed' };
 const job = (name, conclusion = 'success', id = 1) => ({ id, name, conclusion });
@@ -311,4 +316,150 @@ test('a repair of the seal passes alone, on green CI, a PASS and a running facto
   assert.equal(await ask({ factory: 'pause\n' }), false);
   assert.equal(await ask({ files: ['.github/workflows/merge-seal.yml'] }), true);
   assert.equal(await ask({ files: ['.github/workflows/merge-seal.yml'], writes: true }), false);
+});
+
+// Catches: judgePull serializing files/CI/review fetches, dropping errors from pre-started promises, or calling git/trees in building phase.
+test('judgePull starts files, CI, and review fetches concurrently and fails closed when a pre-started fetch rejects', async () => {
+  const started = [];
+  let releaseFiles;
+  const filesReady = new Promise((r) => (releaseFiles = r));
+  const reviewJob = { name: 'CI review', status: 'completed', steps: [{ name: 'Verdict', conclusion: 'success' }] };
+  const treesCalled = [];
+  const io = {
+    files: async () => {
+      started.push('files');
+      await filesReady;
+      return ['docs/a.md'];
+    },
+    runs: async (workflow) => {
+      started.push(`runs:${workflow}`);
+      if (workflow === 'ci.yml') return [{ id: 10, status: 'completed' }];
+      if (workflow === 'ci-review.yml') return [{ id: 20, run_attempt: 2 }];
+      return [];
+    },
+    jobs: async (run, attempt) => {
+      started.push(`jobs:${run.id}:${attempt ?? 0}`);
+      return run.id === 10 ? BASE : [reviewJob];
+    },
+    get: async (path) => {
+      treesCalled.push(path);
+      return { truncated: false, tree: [] };
+    },
+    compare: async () => ({ ahead_by: 0, files: [] }),
+  };
+
+  // Start judgePull and verify ci.yml & ci-review.yml runs begin before io.files resolves.
+  const verdictP = judgePull({
+    repo: 'o/r',
+    pull: { number: 1, head: { sha: 'a'.repeat(40) } },
+    io,
+    token: 't',
+    switchCheck: async () => null,
+  });
+  await new Promise((r) => setImmediate(r));
+  assert.ok(started.includes('files'));
+  assert.ok(started.includes('runs:ci.yml'), 'CI runs fetch starts before files resolves');
+  assert.ok(started.includes('runs:ci-review.yml'), 'CI review runs fetch starts before files resolves');
+  releaseFiles();
+  const verdict = await verdictP;
+  assert.equal(verdict.state, 'pass');
+  assert.deepEqual(
+    verdict.parts.map((p) => p.state),
+    ['pass', 'pass', 'pass', 'pass', 'pass', 'pass'],
+  );
+  if (building) assert.deepEqual(treesCalled, [], 'building phase skips git/trees API call for journeys');
+
+  // Pre-started CI or review fetch rejection fails closed without an unhandled rejection.
+  const failingIo = {
+    ...io,
+    files: async () => ['docs/a.md'],
+    runs: async (workflow) => {
+      if (workflow === 'ci.yml') throw new Error('HTTP 502');
+      return [{ id: 20, run_attempt: 1 }];
+    },
+  };
+  const failed = await judgePull({
+    repo: 'o/r',
+    pull: { number: 1, head: { sha: 'a'.repeat(40) } },
+    io: failingIo,
+    token: 't',
+    switchCheck: async () => null,
+  });
+  assert.equal(failed.state, 'fail');
+  assert.equal(failed.parts[0].state, 'fail');
+  assert.match(failed.parts[0].why, /HTTP 502/);
+
+  // Concurrent review-attempt job fetches are capped (<= 4 in flight) to avoid GitHub secondary rate limits.
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const seenAttempts = [];
+  const burstIo = {
+    ...io,
+    files: async () => ['docs/a.md'],
+    runs: async (workflow) => {
+      if (workflow === 'ci.yml') return [{ id: 10, status: 'completed' }];
+      if (workflow === 'ci-review.yml') return [{ id: 20, run_attempt: 7 }];
+      return [];
+    },
+    jobs: async (run, attempt) => {
+      if (run.id === 10) return BASE;
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((r) => setImmediate(r));
+      seenAttempts.push(attempt);
+      inFlight -= 1;
+      return [reviewJob];
+    },
+  };
+  const burst = await judgePull({
+    repo: 'o/r',
+    pull: { number: 1, head: { sha: 'a'.repeat(40) } },
+    io: burstIo,
+    token: 't',
+    switchCheck: async () => null,
+  });
+  assert.equal(burst.state, 'pass');
+  assert.equal(seenAttempts.length, 7);
+  assert.ok(maxInFlight <= 4, `expected <= 4 concurrent attempt fetches, got ${maxInFlight}`);
+});
+
+// Catches: merge-seal.yml sparse-checkout omitting a file that merge-seal.mjs, model-check.mjs, test-shards.mjs, workflow-writes.mjs or outsideReaders() read from disk.
+test('merge-seal.yml sparse-checkout covers every file the seal reads from disk', () => {
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  const yml = readFileSync(new URL('../../.github/workflows/merge-seal.yml', import.meta.url), 'utf8');
+  const block = /sparse-checkout:\s*\|\n((?: {12}.+\n)+)/.exec(yml)?.[1];
+  assert.ok(block, 'merge-seal.yml defines a sparse-checkout list');
+  const patterns = block
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith('#'));
+  const toRe = (pat) => {
+    const dir = pat.endsWith('/');
+    const body = (pat.startsWith('/') ? pat.slice(1) : pat).replace(/\/$/, '');
+    const re = body
+      .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+      .replace(/\*\*\//g, '\0')
+      .replace(/\*/g, '[^/]*')
+      .replace(/\0/g, '(?:.*/)?');
+    return new RegExp(`^${re}${dir ? '/.*' : '$'}`);
+  };
+  const matchers = patterns.map(toRe);
+  const covered = (path) => matchers.some((re) => re.test(path));
+
+  const files = trackedFiles(root);
+  const { models } = findModels(root, files);
+  const required = [
+    'tooling/ci/merge-seal.mjs',
+    'tooling/ci/test-seconds.json',
+    'tooling/ci/test-read-edges.json',
+    'docs/roadmap/journeys.json',
+    '.github/workflows/merge-seal/package.json',
+    '.github/workflows/merge-seal/package-lock.json',
+    ...files.filter((f) => /^crates\/[^/]+\/Cargo\.toml$/.test(f)),
+    ...files.filter((f) => /^(?:apps|services|packages)\/[^/]+\/package\.json$/.test(f)),
+    ...files.filter((f) => /^(?:apps|services|packages)\/.*\.(?:test|spec)\.[cm]?[jt]sx?$/.test(f)),
+    ...models.flatMap((m) => files.filter((f) => f.startsWith(`${m.dir}/`) && f.endsWith('COVERS.md'))),
+  ];
+  const missing = required.filter((f) => !covered(f));
+  assert.deepEqual(missing, [], `merge-seal.yml sparse-checkout leaves out: ${missing.slice(0, 5).join(', ')}`);
 });

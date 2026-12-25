@@ -402,6 +402,16 @@ const largerAfter: Kind = (past) => {
 };
 /** The day of the rule: from 00:00 UTC. */
 const ruleDay = (at: Time) => Math.floor(at / DAY);
+function byDay<K>(facts: readonly Fact[], dayOf: (one: Fact) => K): Map<K, Fact[]> {
+  const days = new Map<K, Fact[]>();
+  for (const one of facts) {
+    const day = dayOf(one);
+    const list = days.get(day);
+    if (list) list.push(one);
+    else days.set(day, [one]);
+  }
+  return days;
+}
 /** 1, 2 or 5 and noughts: a limit as somebody would set it, never above the amount. */
 function round(amount: Scaled): Scaled {
   let unit = SCALE;
@@ -409,8 +419,7 @@ function round(amount: Scaled): Scaled {
   return amount >= unit * 5n ? unit * 5n : amount >= unit * 2n ? unit * 2n : unit;
 }
 const badDay: Kind = (past) => {
-  const days = new Map<number, Fact[]>();
-  for (const one of past.facts) days.set(ruleDay(one.to), [...(days.get(ruleDay(one.to)) ?? []), one]);
+  const days = byDay(past.facts, (one) => ruleDay(one.to));
   const down = [...days.values()]
     .map(resultOf)
     .filter((sum) => sum < ZERO)
@@ -418,6 +427,8 @@ const badDay: Kind = (past) => {
     .sort((a, b) => (a < b ? -1 : 1));
   if (down.length < 8) return null;
   const limit = round(down[Math.floor(down.length / 2)]!);
+  // A trade opened after the loss can close on another day. Keep close order within each opening day.
+  const opened = byDay(past.facts, (one) => ruleDay(one.from));
   const [group, on]: [Fact[], Set<number>] = [[], new Set()];
   for (const [day, facts] of days) {
     let [sum, since] = [ZERO, Infinity];
@@ -428,8 +439,8 @@ const badDay: Kind = (past) => {
         break;
       }
     }
-    for (const one of past.facts)
-      if (one.from >= since && ruleDay(one.from) === day) {
+    for (const one of opened.get(day) ?? [])
+      if (one.from >= since) {
         group.push(one);
         on.add(day);
       }
@@ -461,11 +472,7 @@ const badDay: Kind = (past) => {
   });
 };
 const busy: Kind = (past) => {
-  const days = new Map<string, Fact[]>();
-  for (const one of past.facts) {
-    const key = new Date(one.from).toDateString();
-    days.set(key, [...(days.get(key) ?? []), one]);
-  }
+  const days = byDay(past.facts, (one) => new Date(one.from).toDateString());
   const counts = [...days.values()].map((of) => of.length).sort((a, b) => a - b);
   const more = counts[Math.floor(counts.length * 0.75)] ?? 0;
   const [full, calm] = [[...days.values()].filter((of) => of.length > more), [...days.values()].filter((of) => of.length <= more)];

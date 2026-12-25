@@ -14,12 +14,12 @@ import { liveDeps } from './beta-testnet.mjs';
 import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
 import { downIssuePath, downPass } from './beta-down.mjs';
 import { ghDeps } from './beta-reports.mjs';
-import { RETENTION_MS, pruneExpired } from './beta-rewind-store.mjs';
+import { RETENTION_MS, pruneExpired, rewindOptedIn } from './beta-rewind-store.mjs';
 import { isMainRun } from '../ci/journey-verdict.mjs';
 import { building } from '../ci/phase.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 import { HL_TESTNET_BALANCE_NODE, HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
-import { processRecordMatches, readProcessIdentity } from '../scripts/local-test-state.mjs';
+import { processRecordMatches, readKernelStart, readProcessIdentity } from '../scripts/local-test-state.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
@@ -445,6 +445,53 @@ export function viewerRows(rows, token) {
   });
 }
 
+// Notify writes JSON separately from identity mail. Only the generated actions belong here,
+// never a notice's body, an arbitrary destination, or anything the sign-in code reader can see.
+function letterLinks({ purpose, text }) {
+  if (purpose === 'guest-verify') {
+    const address = text.split('\n').find((line) => line.includes('/support/guest/verify#token='));
+    if (!address) return [];
+    const link = new URL(address);
+    if (
+      link.username ||
+      link.password ||
+      ![PUBLIC_ORIGIN, new URL(BETA_LINK).origin, new URL(BETA_LINK.replace('localhost', '127.0.0.1')).origin].includes(link.origin)
+    )
+      return [];
+    if (link.pathname !== '/support/guest/verify' || link.search || !/^#token=[\w-]{16,64}\.[\w-]{32,128}$/.test(link.hash)) return [];
+    return [['Confirm Support request', link.pathname + link.hash]];
+  }
+  if (purpose !== 'status') return [];
+  const footer =
+    /\nChoose what you get: (\/status\/manage\?token=[\w.-]+)\nStop these updates: (\/status\/unsubscribe\?token=[\w.-]+)$/.exec(text);
+  if (footer)
+    return [
+      ['Manage status updates', footer[1]],
+      ['Stop status updates', footer[2]],
+    ];
+  const confirm =
+    /^Open this link to start getting status updates: (\/status\/confirm\?token=[\w.-]+)\nNothing is sent to you until you do\./.exec(text);
+  return confirm ? [['Confirm status updates', confirm[1]]] : [];
+}
+
+function statusMailboxRows(text, viewer, now = Date.now()) {
+  const rows = [];
+  for (const line of text.split('\n')) {
+    if (!line.startsWith('LOCAL-TEST ')) continue;
+    try {
+      const mail = JSON.parse(line.slice('LOCAL-TEST '.length));
+      if (typeof mail?.to !== 'string' || !/^[^@\s]+@local-test\.invalid$/i.test(mail.to) || typeof mail.text !== 'string') continue;
+      const at = typeof mail.at === 'string' ? Date.parse(mail.at) : NaN;
+      if (!Number.isFinite(at) || at > now || now - at > 86400_000) continue;
+      const links = letterLinks(mail);
+      if (links.length) rows.push({ email: mail.to, at: mail.at, links });
+    } catch {
+      // A partial line or a malformed link must not hide the rest of the mailbox.
+    }
+  }
+  return (viewer === undefined ? rows : viewerRows(rows, viewer)).reverse().slice(0, 60);
+}
+
 const TOUR_CODE_PURPOSES = Object.freeze(['signup-code', 'login-code', 'new-device-code']);
 
 function tourCode(text, viewer, purposes, now = Date.now()) {
@@ -486,7 +533,13 @@ function signUpLead(viewer, link) {
 <script>document.getElementById('copy-address').onclick=function(){navigator.clipboard.writeText(${JSON.stringify(address)}).then(()=>{this.textContent='Copied'})}</script>`;
 }
 
-export function mailboxPage(rows, { link = BETA_LINK, status = null, viewer = null } = {}) {
+export function mailboxPage(rows, { link = BETA_LINK, status = null, viewer = null, letters = [] } = {}) {
+  const actions = letters
+    .map(({ email, at, links }) => {
+      const buttons = links.map(([name, path]) => `<a href="${esc(new URL(path, link))}">${esc(name)}</a>`).join('<br>');
+      return `<tr><td>${buttons}</td><td>${esc(email)}</td><td>${esc(at)}</td></tr>`;
+    })
+    .join('');
   const body = rows.length
     ? rows
         .map(
@@ -494,7 +547,9 @@ export function mailboxPage(rows, { link = BETA_LINK, status = null, viewer = nu
             `<tr><td>${esc(r.purpose)}</td><td>${esc(r.email)}</td><td class="code">${r.code ? esc(r.code) : r.link ? `<a href="${esc(new URL(r.link.replace(/^\//, ''), link))}">open the link</a>` : ''}</td><td>${esc(r.expires)}</td></tr>`,
         )
         .join('\n')
-    : '<tr><td colspan="4">No mail yet. Sign up in the app, then reload this page.</td></tr>';
+    : letters.length
+      ? ''
+      : '<tr><td colspan="4">No mail yet. Sign up in the app, then reload this page.</td></tr>';
   const state = status
     ? `<p>Beta: ${esc(status.state)}${status.sha ? ` on main ${esc(status.sha.slice(0, 9))}` : ''}${status.mainAt && status.sha && status.mainAt !== status.sha ? ` (main is at ${esc(status.mainAt.slice(0, 9))}${status.why ? '' : '; the beta moves to it in its next round'})` : ''}${status.why ? `: ${esc(status.why)}` : ''}${status.reason ? `: ${esc(status.reason)}` : ''}</p>`
     : '';
@@ -507,9 +562,8 @@ td,th{border-bottom:1px solid #333;padding:.4rem;text-align:start;word-break:bre
 ${viewer ? signUpLead(viewer, link) : ''}<h1>Codes and links the beta app sent</h1>${state}
 ${viewer ? `<p>You see only mail to TEST addresses that start with <b>${esc(viewer)}</b>: that one, or it, a dot and anything, at local-test.invalid. Mail to any other address, your own email included, never arrives here.</p>` : ''}
 <p><a href="${esc(link)}">Open the beta app</a>. This page reloads every 10 seconds.</p>
-<table><thead><tr><th>What</th><th>To</th><th>Code</th><th>Expires</th></tr></thead><tbody>
-${body}
-</tbody></table></body></html>`;
+${actions ? `<table><thead><tr><th>Support and status</th><th>To</th><th>Sent</th></tr></thead><tbody>${actions}</tbody></table>` : ''}
+${body ? `<table><thead><tr><th>What</th><th>To</th><th>Code</th><th>Expires</th></tr></thead><tbody>${body}</tbody></table>` : ''}</body></html>`;
 }
 
 export function serveMailbox(paths, port = MAILBOX_PORT, { walletProvider = BETA_WALLET_PROVIDER, onViewer = null } = {}) {
@@ -560,9 +614,14 @@ export function serveMailbox(paths, port = MAILBOX_PORT, { walletProvider = BETA
       });
       return void res.end(body);
     }
+    let letters = [];
+    try {
+      letters = statusMailboxRows(fs.readFileSync(path.join(paths.state, 'status-mail-outbox.log'), 'utf8'), viewer);
+    } catch {}
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY' });
     res.end(
       mailboxPage(mailboxRows(text, { viewer: viewer === undefined ? undefined : String(viewer) }), {
+        letters,
         status: readJson(paths.status),
         viewer: viewer ?? null,
       }),
@@ -1196,7 +1255,7 @@ export async function round(paths = betaPaths(), io = {}) {
     if (status.state === 'up') {
       good = status.sha;
       try {
-        archiveServedBuild(paths, status.sha, { now: now() });
+        if (rewindOptedIn()) archiveServedBuild(paths, status.sha, { now: now() });
       } catch (err) {
         log(paths, `rewind archive: ${err.message}`);
       }
@@ -1725,10 +1784,136 @@ export function provenLook(ask = ghConditional, at = () => ({ served: null, fits
 
 const askWaiting = (paths) => fs.existsSync(paths.moveNow) || fs.existsSync(paths.backTo);
 
+/** A service that died is noticed within this time, not at the next round: at 18:19 on 25 December nobody could trade for 2 minutes 40. */
+export const DIED_POLL_MS = 2_000;
+
+const stillRuns = (rec) => {
+  const now = readKernelStart(rec.pid);
+  return now !== null && (typeof rec.kernelStart !== 'string' || now === rec.kernelStart);
+};
+
+/**
+ * The processes of the stack that ran at an earlier look and are gone, each told once. `seen` is what the looks remember: a name and its
+ * pid. The records also name processes of versions long gone, so only one that was seen running counts.
+ */
+export function goneProcesses(records, seen, runs = stillRuns) {
+  const gone = [];
+  for (const [name, rec] of Object.entries(records ?? {})) {
+    if (!Number.isInteger(rec?.pid)) continue;
+    if (runs(rec)) seen.set(name, rec.pid);
+    else if (seen.delete(name)) gone.push(name);
+  }
+  return gone;
+}
+
+/** Why a process ended, by what its log says since byte `from`: only Node's own sentence, never a line of the service. */
+export function lastWords(file, from = 0, read = fs.readFileSync) {
+  try {
+    const all = Buffer.from(read(file));
+    // A log that was put away and begun again is shorter than it was.
+    const since = all.subarray(from <= all.length ? from : 0).subarray(-65_536);
+    return /FATAL ERROR: [^\n]{0,160}/.exec(since.toString('utf8'))?.[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const sizeOf = (file) => fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0;
+
+/**
+ * Looks for processes that ended by themselves and starts them again, each alone. True: that wasn't enough, and a whole round has to do it.
+ * `forget`: what ended just now was stopped on purpose, and stays stopped.
+ */
+export function bringBack(
+  paths,
+  {
+    records = () => readJson(path.join(paths.state, 'run', 'processes.json'), {}),
+    runs = stillRuns,
+    revive = (names) =>
+      run(paths, 'node', [path.join(paths.checkout, 'tooling', 'scripts', 'local-test-stack.mjs'), 'revive', ...names], {
+        cwd: paths.checkout,
+        env: stackEnv(paths, process.env, fs.existsSync(paths.anvil), BETA_PAID_SIGNATURES_PER_MONTH),
+      }),
+    clock = Date.now,
+  } = {},
+) {
+  const seen = new Map();
+  // Its log also holds how earlier ones of its name ended, so each is read from where it stood when this one was first seen.
+  const logs = new Map();
+  const logOf = (name) => path.join(paths.state, 'logs', `${name}.log`);
+  const goneNow = (now) => {
+    const gone = goneProcesses(now, seen, runs);
+    for (const [name, pid] of seen) if (logs.get(name)?.pid !== pid) logs.set(name, { pid, from: sizeOf(logOf(name)) });
+    return gone;
+  };
+  const look = async () => {
+    const now = records();
+    const gone = goneNow(now);
+    if (gone.length === 0) return false;
+    const began = clock();
+    log(paths, `died: ${gone.map((name) => [name, lastWords(logOf(name), logs.get(name)?.from)].filter(Boolean).join(', ')).join('; ')}`);
+    // Units of one host share its process: they end together and start together, with a round.
+    const alone = gone.every((name) => !now[name].hosted);
+    if (alone && (await revive(gone)) === 0) {
+      log(paths, `died: ${gone.join(', ')} answers again after ${((clock() - began) / 1000).toFixed(1)} s`);
+      return goneNow(records()).length > 0;
+    }
+    log(paths, 'died: a whole round starts what is missing');
+    return true;
+  };
+  return { look, forget: () => seen.clear() };
+}
+
+/** What a round does to the services itself. */
+const STARTS_OR_STOPS = new Set(['start', 'switch', 'stop']);
+
+/**
+ * The watch goes on while a round installs, builds and waits for prices: a service that died then kept a round waiting for it for up to
+ * READY_WAIT_MS. It keeps its hands off while the round itself starts or stops services: `run` is the round's `run`, and tells it.
+ */
+export function watchBeside(paths, { back = bringBack(paths), runWith = run } = {}) {
+  let touching = 0;
+  let looking = null;
+  let whole = false;
+  return {
+    look: async () => {
+      if (touching > 0 || looking) return;
+      looking = back
+        .look()
+        .then((more) => {
+          whole ||= more;
+        })
+        .catch((err) => log(paths, `died: ${err.message}`))
+        .finally(() => {
+          looking = null;
+        });
+      await looking;
+    },
+    run: async (p, cmd, args, opts) => {
+      if (!STARTS_OR_STOPS.has(args[1])) return runWith(p, cmd, args, opts);
+      touching += 1;
+      try {
+        await looking;
+        return await runWith(p, cmd, args, opts);
+      } finally {
+        if (args[1] === 'stop') back.forget();
+        touching -= 1;
+      }
+    },
+    /** Whether something is missing that only a whole round starts. Asked once, told once. */
+    wantsRound: () => {
+      const wants = whole;
+      whole = false;
+      return wants;
+    },
+  };
+}
+
 export async function waitForRound(
   paths,
   {
     ms,
+    died = null,
     finished = async () => false,
     clock = Date.now,
     sleep = (t) => new Promise((r) => setTimeout(r, t)),
@@ -1739,13 +1924,14 @@ export async function waitForRound(
   const until = clock() + ms;
   let nextProven = clock() + provenEveryMs;
   while (clock() < until && !askWaiting(paths)) {
+    if (died?.()) return;
     if (clock() >= nextProven) {
       if (await finished()) return;
       nextProven = clock() + provenEveryMs;
     }
     const left = until - clock();
     if (left <= 0) return;
-    await sleep(Math.min(pollMs, left));
+    await sleep(Math.min(died ? DIED_POLL_MS : pollMs, left));
   }
 }
 
@@ -1764,10 +1950,13 @@ async function serve(paths) {
   });
   // Nor does any version while the beta is held.
   const finished = async () => !readHold(paths) && proven.finished();
+  // A held beta too: it keeps its version, and its services.
+  const watch = watchBeside(paths);
+  setInterval(watch.look, DIED_POLL_MS);
   for (;;) {
     proven.begin();
     try {
-      await round(paths);
+      await round(paths, { run: watch.run });
     } catch (err) {
       finishRound(paths, { state: 'down', reason: `round threw: ${err.message}` });
     }
@@ -1833,6 +2022,7 @@ async function serve(paths) {
     await waitForRound(paths, {
       ms: nextRoundIn(readJson(paths.status, null), everyMin),
       finished,
+      died: watch.wantsRound,
     });
   }
 }

@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { carried } from '../../base/carried.ts';
 import { did, type Did } from '../../base/command/did.ts';
-import { add, sub, toStep, isZero } from '../../base/dec.ts';
+import { add, cmp, div, isDec, isZero, min, mul, plain as plainDec, sub, toPixel, toStep } from '../../base/dec.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Plug } from '../../plug.ts';
 import type { Gap, Money, Move, MoneyDraft, MoneyPreview, MoneyReviewed, Place, Where, Way } from '../../plug/money.ts';
@@ -30,15 +30,17 @@ import {
   type Step,
 } from '../columns/kit.tsx';
 import { Called, nameAt, personAt } from '../columns/called.tsx';
+import { amountIs, useAsked, waitsFor } from '../columns/money-asked.ts';
 import { useMust } from '../columns/must.ts';
 import { useNumber } from '../columns/number.ts';
+import { useMove } from '../columns/state.tsx';
 import { useReview } from '../columns/sure.tsx';
-import { dueWords, endWords, feeAhead, feeOf, hasLeft, outcomeOf, short, sumIn } from '../columns/outcome.ts';
+import { dueWords, endWords, feeAhead, moveAmounts, outcomeOf, short, sumIn } from '../columns/outcome.ts';
 import { known, type Page } from '../columns/trail.ts';
 import { Hold } from './hold.tsx';
-import { Lens } from './parts.tsx';
+import { Dot, Lens } from './parts.tsx';
 import { sign } from './signs.ts';
-import { useGoing } from './stage-parts.tsx';
+import { entered, useGoing } from './stage-parts.tsx';
 import { useOn, useStill } from '../columns/kept.ts';
 import { useMeant } from '../columns/meant.ts';
 import { ENTER } from '../../base/keys.ts';
@@ -119,7 +121,7 @@ export function draftOf(plug: Plug, t: Till): MoneyDraft | null {
 }
 const payers = (plug: Plug, asset: string): Where[] =>
   waysOf(plug)
-    .filter((w) => w.to === 'somebody' && w.asset === asset && Number(w.most) > 0)
+    .filter((w) => w.to === 'somebody' && w.asset === asset && !!w.most && isDec(w.most) && cmp(w.most, '0') > 0)
     .map((w) => w.from as Where)
     .sort((a) => (a === 'wallet' ? -1 : 1));
 const payFrom = (plug: Plug, t: Till): Where => {
@@ -211,6 +213,35 @@ function Lands({
   );
 }
 
+/** Power-of-10 slider increment (~60–600 steps across `most`), computed in exact Dec without float logs. */
+const sliderStep = (most: Dec, money: boolean): Dec => {
+  const floorExp = money ? -2 : -18;
+  const sixth = div(most, '60', 'floor');
+  let exp = floorExp;
+  if (!isZero(sixth)) {
+    const [whole = '0', frac = ''] = sixth.split('.');
+    if (whole !== '0') exp = whole.length - 1;
+    else {
+      const first = frac.search(/[1-9]/);
+      if (first >= 0) exp = -(first + 1);
+    }
+  }
+  exp = Math.max(floorExp, exp);
+  return exp >= 0 ? `1${'0'.repeat(exp)}` : `0.${'0'.repeat(-exp - 1)}1`;
+};
+/** Exact amount for a slider share in [0, 1]: snaps down to a clean power-of-10 step and never overshoots `most` or drifts in float. */
+export function sliderAmount(most: Dec | null | undefined, share: number | Dec, money: boolean): string {
+  if (!most || !isDec(most) || cmp(most, '0') <= 0) return '';
+  const k: Dec | null =
+    typeof share === 'string' ? (isDec(share) ? share : null) : Number.isFinite(share) ? Math.max(0, Math.min(1, share)).toFixed(6) : null;
+  if (k === null || cmp(k, '0.004') <= 0) return '';
+  const cap = money ? cents(most) : plainDec(most);
+  if (cmp(cap, '0') <= 0) return '';
+  if (cmp(k, '0.995') >= 0) return cap;
+  const out = min(toStep(mul(most, k, 'floor'), sliderStep(most, money), 'floor'), cap);
+  return cmp(out, '0') > 0 ? out : '';
+}
+
 /** How much, typed or poured: the tube under the figure is everything that may leave. */
 function Amount({
   text,
@@ -230,22 +261,15 @@ function Amount({
   onUnit?: (() => void) | undefined;
 }): JSX.Element {
   const typed = useNumber(text, set, { group: true }),
-    n = Number(text) || 0,
-    all = Number(most ?? 0),
-    at = all ? Math.max(0, Math.min(1, n / all)) : 0,
+    current = good(text),
+    ratio: Dec = current && most && isDec(most) && cmp(most, '0') > 0 ? min(div(current, most, 'half-up'), '1') : '0',
+    at = toPixel(ratio),
     bar = useRef<HTMLDivElement>(null),
     drag = useRef(false),
     money = usd(asset);
-  const nice = (k: number): string => {
-    if (k >= 0.995) return money ? cents(most) : (most ?? '');
-    if (k <= 0.004 || !(all > 0)) return '';
-    const v = k * all,
-      step = 10 ** Math.floor(Math.log10(all / 60));
-    return String(Number((Math.floor(v / step) * step).toPrecision(8)));
-  };
   const put = (x: number): void => {
     const b = bar.current!.getBoundingClientRect();
-    set(nice((x - b.x) / b.width));
+    if (b.width > 0) set(sliderAmount(most, (x - b.x) / b.width, money));
   };
   return (
     <div className={`m-amount${wrong ? ' wrong' : ''}`}>
@@ -265,12 +289,7 @@ function Amount({
             onFocus={(e) => e.target.select()}
             onChange={typed.onChange}
             onBlur={typed.left}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                if (!e.repeat) go();
-              }
-            }}
+            onKeyDown={(e) => entered(e, go)}
           />
           {money ? null : <em>{asset}</em>}
         </div>
@@ -304,10 +323,10 @@ function Amount({
           drag.current = false;
         }}
         onKeyDown={(e) => {
-          const s = e.key === 'ArrowRight' ? 0.02 : e.key === 'ArrowLeft' ? -0.02 : 0;
+          const s = e.key === 'ArrowRight' ? '0.02' : e.key === 'ArrowLeft' ? '-0.02' : null;
           if (s) {
             e.preventDefault();
-            set(nice(at + s));
+            set(sliderAmount(most, add(ratio, s), money));
           }
         }}
       >
@@ -357,14 +376,7 @@ function Bright({
 }): JSX.Element {
   const go = useMeant(step?.words ?? '', !step && !!off, () => (step ? void step.start() : press()));
   return (
-    <button
-      type="button"
-      className="m-go"
-      {...go}
-      onKeyDown={(e) => {
-        if (e.repeat && e.key === 'Enter') e.preventDefault();
-      }}
-    >
+    <button key={step?.words} type="button" className="m-go" {...go}>
       {step ? step.words : children}
       <kbd>{ENTER}</kbd>
     </button>
@@ -528,7 +540,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
     step = useStep('wallet'),
     money = plug.money!,
     people = useKnown(money.people) ?? [],
-    ways = waysOf(plug).filter((w) => w.to === 'somebody' && Number(w.most) > 0),
+    ways = waysOf(plug).filter((w) => w.to === 'somebody' && !!w.most && isDec(w.most) && cmp(w.most, '0') > 0),
     coins = [...new Set(ways.map((w) => w.asset))],
     from = payFrom(plug, t),
     froms = payers(plug, t.asset),
@@ -661,9 +673,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
           placeholder="Dinner on Friday"
           autoComplete="off"
           onChange={(e) => set({ note: e.target.value })}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.repeat) go(d, ok);
-          }}
+          onKeyDown={(e) => entered(e, () => go(d, ok))}
         />
       </label>
       {bad ? <Trouble>{bad.words}</Trouble> : null}
@@ -686,11 +696,14 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
       <Bright off={!ok} press={() => go(d, ok)} step={step}>
         {!t.who ? 'Choose who gets it' : d ? 'Review' : 'Type how much'}
       </Bright>
-      {way?.dangers.map((x) => (
-        <p key={x} className="m-note">
-          {x}
-        </p>
-      ))}
+      {/* each danger comes as a warning too, and the first of them stands above */}
+      {way?.dangers
+        .filter((x) => x !== bad?.words)
+        .map((x) => (
+          <p key={x} className="m-note">
+            {x}
+          </p>
+        ))}
       {t.who ? (
         <div className="columns m-past">
           <Between to={t.who.address} name={nameAt(people, t.who.address, t.who.name)} />
@@ -699,13 +712,9 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
     </>
   );
 }
-const part = (most: Dec | null | undefined, by: number): Dec => {
-  const n = Number(most ?? 0) / by;
-  return n ? String(Number(n.toPrecision(6))) : '0';
-};
-export const Dot = ({ name }: { name: string }): JSX.Element => (
-  <i className="m-dot">{name.startsWith('0x') ? <Sign of="person" /> : name.slice(0, 1).toUpperCase()}</i>
-);
+/** Exact fraction of an available balance (Quarter, Half), floored so it never overshoots or turns into scientific notation. */
+export const part = (most: Dec | null | undefined, by: number): Dec =>
+  most && isDec(most) && cmp(most, '0') > 0 && Number.isInteger(by) && by > 0 ? div(most, String(by), 'floor') : '0';
 export function Copy({ text, words = 'Copy' }: { text: string; words?: string }): JSX.Element {
   const [said, tell] = useState('');
   useEffect(() => {
@@ -810,8 +819,11 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
     [bad, fail] = useState<string | null>(null),
     once = useRef(false);
   useGoing(state === 'sending');
-  const { r, no, awake } = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read'),
+  const look = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read', 0),
+    { r, no, awake } = look,
+    { waits, retry } = waitsFor(look),
     v = r?.preview,
+    asks = useAsked(money, draft, r),
     must = useMust(draft, r),
     asked = !!must.asks,
     ready = awake && must.all;
@@ -862,8 +874,13 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
             : `Move to ${AT[draft.to]}`}
       </h3>
       {/* It stands here until the exchange took it, so it is the amount that its card and its receipt go on with. */}
-      <strong className="m-sum">{typed(v ? carried(v) : no && draft.amount !== 'all' ? draft.amount : null)}</strong>
-      {no || bad ? <Trouble>{bad ?? no}</Trouble> : <p className="m-lead">{r ? plain(r.words) : 'Reading the rules…'}</p>}
+      <strong className="m-sum">{amountIs(carried(asks), typed, 'All of it')}</strong>
+      {no || bad ? <Trouble>{bad ?? no}</Trouble> : <p className="m-lead">{waits ?? plain(r!.words)}</p>}
+      {retry && !bad ? (
+        <button type="button" className="press m-again" onClick={() => void retry.start()}>
+          {retry.words}
+        </button>
+      ) : null}
       {r?.changed?.map((x) => (
         <Trouble key={x}>{x}</Trouble>
       ))}
@@ -918,7 +935,7 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
           <span>{x.words}</span>
         </label>
       ))}
-      {step && !r ? (
+      {step && !r && !look.retired ? (
         <Bright press={() => {}} step={step}>
           {null}
         </Bright>
@@ -929,8 +946,8 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
             : state === 'sent'
               ? 'Sent'
               : draft.do === 'send'
-                ? `Hold to send ${typed(v?.amount)}`
-                : `Hold to ${isOut(draft) ? 'withdraw' : 'move'} ${typed(v?.amount)}`}
+                ? `Hold to send ${amountIs(asks.amount, typed)}`
+                : `Hold to ${isOut(draft) ? 'withdraw' : 'move'} ${amountIs(asks.amount, typed)}`}
         </Hold>
       )}
       {r && state === 'read' && must.missing ? <p className="m-note">{must.missing}</p> : null}
@@ -1070,14 +1087,13 @@ export function Waits({ m }: { m: Move }): JSX.Element {
 }
 /** One move, from its first second to its last. */
 export function MoveCard({ id }: { id: string }): JSX.Element {
-  const plug = usePlug(),
-    m = (useKnown(plug.money?.moves) ?? []).find((x) => x.id === id),
-    { bad, reply } = useReply(id);
+  const { move: m, why } = useMove(id),
+    { bad, reply } = useReply(m?.id ?? id);
   if (!m)
     return (
       <div className="m-form">
         <h3>This move</h3>
-        <p className="m-lead">Reading…</p>
+        <p className="m-lead">{why}</p>
       </div>
     );
   const o = outcomeOf(m);
@@ -1092,15 +1108,11 @@ export function MoveCard({ id }: { id: string }): JSX.Element {
       <div className="m-facts">
         <Fact name="From">{cap(endWords(m.from))}</Fact>
         <Fact name="To">{cap(endWords(m.to))}</Fact>
-        {m.from.where === 'outside' ? null : (
-          <>
-            <Fact name={hasLeft(m) ? 'Left' : 'Leaves'}>{sumIn(m.asset, m.amount)}</Fact>
-            <Fact name="Fee">{feeOf(m)}</Fact>
-          </>
-        )}
-        <Fact name={m.state === 'arrived' ? 'Arrived' : 'Arrives'}>
-          <strong>{m.arrives === null ? '–' : sumIn(m.asset, m.arrives)}</strong>
-        </Fact>
+        {moveAmounts(m).map(([name, value, arrival]) => (
+          <Fact key={name} name={name}>
+            {arrival ? <strong>{value ?? '–'}</strong> : value}
+          </Fact>
+        ))}
         <Fact name="Began">{`${day(m.startedAt)}, ${hour(m.startedAt)}`}</Fact>
       </div>
       <h4>Step by step</h4>

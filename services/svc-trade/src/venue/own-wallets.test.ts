@@ -3,8 +3,10 @@ import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { Principal } from '@intafaced/auth';
+import { EDGE_PRINCIPAL_HEADER, EDGE_SIGNATURE_HEADER, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import { tradingSessionStatusSchema } from '@intafaced/contracts/protocol-trading-session';
 import { publicProcedure, router } from '@intafaced/contracts/trpc';
+import { createRequestEdgeContext } from '../edge-trust.js';
 import { installOwnWalletGuard, OwnWallets, walletsNamed } from './own-wallets.js';
 import { TestVenueDoor } from './test-venue-door.testkit.js';
 import { attachUserVenueRoutes } from './user-venue-rest.js';
@@ -232,4 +234,85 @@ it('finds a wallet at any depth, and only where it is named as the owner', () =>
   const deep = JSON.stringify({ 0: { json: { plan: [{ owner: kit.owner }] } } });
   expect(walletsNamed({ input: deep })).toEqual([kit.owner]);
   expect(walletsNamed({ destination: kit.owner, owner: 'me' }, null, 'plain text')).toEqual([]);
+});
+
+it('caches door.venue().publicAccounts once resolved and retries after a transient door failure', async () => {
+  let calls = 0;
+  const privateWallets = new OwnWallets({
+    doors: [
+      {
+        venue: async () => {
+          calls += 1;
+          return { venue: { id: 'hl' } };
+        },
+      },
+    ],
+    signed: kit.store,
+    connection: connections,
+    appEnv: 'prod',
+    now: () => new Date(kit.clock),
+  });
+  for (let i = 0; i < 5; i++) await privateWallets.assertOwn(people.A!.userId, kit.owner);
+  expect(calls).toBe(1);
+
+  let flakyCalls = 0;
+  const flakyPublic = new OwnWallets({
+    doors: [
+      {
+        venue: async () => {
+          flakyCalls += 1;
+          if (flakyCalls === 1) throw new Error('venue booting');
+          return { venue: { id: 'pub', publicAccounts: true } };
+        },
+      },
+    ],
+    signed: kit.store,
+    connection: undefined,
+    appEnv: 'prod',
+    now: () => new Date(kit.clock),
+  });
+  await expect(flakyPublic.assertOwn(people.B!.userId, kit.owner)).rejects.toMatchObject({ code: 'trade.wallet_connection_unavailable' });
+  await flakyPublic.assertOwn(people.B!.userId, kit.owner);
+  await flakyPublic.assertOwn(people.B!.userId, kit.owner);
+  expect(flakyCalls).toBe(2);
+});
+
+it('still catches percent-encoded tRPC inputs with invalid UTF-8 sequences when skipping redundant URL parsing', async () => {
+  const encodedInvalidUtf8 = `/trpc/read?input=%7B%22owner%22%3A%22${kit.owner}%22%2C%22note%22%3A%22%FF%22%7D`;
+  expect(await get('B', encodedInvalidUtf8)).toMatchObject({ status: 412, code: NONE });
+  expect((await get('A', encodedInvalidUtf8)).body).toContain(`shown ${kit.owner}`);
+});
+
+it('createRequestEdgeContext memoizes per FastifyRequest across callers without weakening validation', async () => {
+  const SECRET = 'request-edge-cache-test-secret-0123456789';
+  const OTHER = 'other-request-edge-secret-0123456789abcd';
+  const guard1 = createRequestEdgeContext({ secret: SECRET, serviceName: 'svc-trade' });
+  const guard2 = createRequestEdgeContext({ secret: SECRET, serviceName: 'svc-trade' });
+  const guardOther = createRequestEdgeContext({ secret: OTHER, serviceName: 'svc-trade' });
+
+  const raw = encodePrincipal({ ...people.A!, expiresAt: new Date(Date.now() + 60_000) });
+  const sig = signPrincipalHeader(raw, SECRET, 'DE');
+  const req = {
+    id: 'req-memo-1',
+    headers: {
+      [EDGE_PRINCIPAL_HEADER]: raw,
+      [EDGE_SIGNATURE_HEADER]: sig,
+      'x-intafaced-region': 'DE',
+    },
+  } as never;
+
+  const first = guard1(req);
+  const second = guard2(req);
+  expect(first).toBe(second);
+  expect(first.principal?.userId).toBe(people.A!.userId);
+  expect(first.region).toBe('DE');
+
+  // Different trust config must NOT reuse the cached context.
+  expect(guardOther(req).principal).toBeNull();
+  // Re-calling guard1 still verifies cleanly and does not return the refused result for the valid trust config.
+  expect(guard1(req).principal?.userId).toBe(people.A!.userId);
+
+  // Tampered header on the same request object must invalidate the memoized entry.
+  (req as { headers: Record<string, string> }).headers['x-intafaced-region'] = 'US';
+  expect(guard2(req).principal).toBeNull();
 });

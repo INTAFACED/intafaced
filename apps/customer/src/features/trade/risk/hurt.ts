@@ -1,7 +1,7 @@
 import { liquidationPriceOf, maintenanceMarginOf, type DeductedMarginTier } from '@intafaced/venue-contracts';
 import { SCALE, ZERO, add, dec, ratio, str, sub, times, type Scaled } from '../../../data/decimal';
 import type { ProtectionView, VenueAccountMode, VenueFill, VenueMarket, VenueOrder, VenuePosition } from '../venue-api';
-import { restingExits, samePrice, stopWorth, type StopWorth } from '../screen/futures/exit-figures';
+import { guardsNow, samePrice, stopWorth, type StopWorth } from '../screen/futures/exit-figures';
 import { liquidationDistance } from '../screen/futures/position-urgency';
 import { lostStop } from '../screen/futures/lost-stop';
 
@@ -33,8 +33,34 @@ const smaller = (a: Scaled, b: Scaled): Scaled => (a < b ? a : b);
 /** Listed by somebody other than the exchange. The exchange names nobody for a market of its own. */
 const byOperator = ({ listedBy }: HurtMarket): boolean => listedBy.known && listedBy.value.kind === 'hip3';
 
-const marketOf = ({ markets }: Pick<HurtAccount, 'markets'>, symbol: string): HurtMarket | null =>
-  markets?.find((one) => one.symbol === symbol) ?? null;
+const EMPTY_MARKETS: ReadonlyMap<string, HurtMarket> = new Map();
+const marketsBySymbolCache = new WeakMap<readonly HurtMarket[], ReadonlyMap<string, HurtMarket>>();
+function marketMapOf(markets: HurtAccount['markets']): ReadonlyMap<string, HurtMarket> {
+  if (!markets) return EMPTY_MARKETS;
+  let by = marketsBySymbolCache.get(markets);
+  if (!by) {
+    const map = new Map<string, HurtMarket>();
+    for (const one of markets) if (!map.has(one.symbol)) map.set(one.symbol, one);
+    by = map;
+    marketsBySymbolCache.set(markets, by);
+  }
+  return by;
+}
+
+export const marketOf = ({ markets }: Pick<HurtAccount, 'markets'>, symbol: string): HurtMarket | null =>
+  marketMapOf(markets).get(symbol) ?? null;
+
+const positionsBySymbolCache = new WeakMap<readonly VenuePosition[], ReadonlyMap<string, VenuePosition>>();
+function positionBySymbol(positions: readonly VenuePosition[], symbol: string): VenuePosition | undefined {
+  let by = positionsBySymbolCache.get(positions);
+  if (!by) {
+    const map = new Map<string, VenuePosition>();
+    for (const one of positions) if (!map.has(one.symbol)) map.set(one.symbol, one);
+    by = map;
+    positionsBySymbolCache.set(positions, by);
+  }
+  return by.get(symbol);
+}
 
 export const isLive = (order: VenueOrder): boolean =>
   (order.status === 'open' || order.status === 'partially_filled') && order.waitsForEntry !== true;
@@ -145,32 +171,100 @@ function spareOf(members: readonly Member[], said: Scaled | null): Scaled | null
   return spare !== null && members.every((member) => agrees(member, spare)) ? spare : null;
 }
 
-export function poolsOf(account: HurtAccount): Pool[] {
+interface PoolMeta {
+  readonly pool: Pool;
+  readonly memberKeeps: readonly Scaled[];
+  readonly totalKeeps: Scaled;
+  readonly alreadyOut: boolean;
+}
+
+interface PoolsIndex {
+  readonly markets: HurtAccount['markets'];
+  readonly mode: HurtAccount['mode'];
+  readonly crossAvailable: HurtAccount['crossAvailable'];
+  readonly pools: readonly Pool[];
+  readonly metas: readonly PoolMeta[];
+  readonly byPosition: ReadonlyMap<VenuePosition, PoolMeta>;
+  readonly bySymbol: ReadonlyMap<string, readonly PoolMeta[]>;
+  readonly alreadyOut: readonly PoolMeta[];
+}
+
+const poolsCache = new WeakMap<readonly VenuePosition[], PoolsIndex>();
+
+function poolsIndexOf(account: HurtAccount): PoolsIndex {
+  const cached = poolsCache.get(account.positions);
+  if (cached && cached.markets === account.markets && cached.mode === account.mode && cached.crossAvailable === account.crossAvailable)
+    return cached;
   const byKey = new Map<string, Member[]>();
+  const shared: Member[] = [];
   for (const position of account.positions) {
     const market = marketOf(account, position.symbol);
     const member = memberOf(position, market);
     if (!member) continue;
     const key = poolOf(position, market, account.mode);
-    byKey.set(key, [...(byKey.get(key) ?? []), member]);
+    let list = byKey.get(key);
+    if (!list) byKey.set(key, (list = []));
+    list.push(member);
+    if (!key.startsWith('own:')) shared.push(member);
   }
-  const shared = [...byKey].flatMap(([key, members]) => (key.startsWith('own:') ? [] : members));
   const known = poolsKnown(account, shared, account.markets);
-  return [...byKey].map(([key, members]): Pool => {
+  const pools: Pool[] = [];
+  const metas: PoolMeta[] = [];
+  const byPosition = new Map<VenuePosition, PoolMeta>();
+  const bySymbol = new Map<string, PoolMeta[]>();
+  const alreadyOut: PoolMeta[] = [];
+  for (const [key, members] of byKey) {
     const only = members[0]!;
+    const memberKeeps = members.map((member) => keeps(member, member.value));
+    const totalKeeps = memberKeeps.reduce((sum, one) => add(sum, one), ZERO);
+    let pool: Pool;
+    let outNow: boolean;
     if (key.startsWith('own:')) {
       const posted = dec(only.position.margin);
       const result = dec(only.position.unrealisedPnl);
-      return { key, shared: false, members, equity: posted === null || result === null ? null : add(posted, result) };
+      const equity = posted === null || result === null ? null : add(posted, result);
+      pool = { key, shared: false, members, equity };
+      if (members.length === 1) {
+        const own = ownLiquidation(only, equity);
+        outNow = own !== null && own !== ZERO && isPast(only, own);
+      } else outNow = equity !== null && equity <= totalKeeps;
+    } else {
+      const spare = known ? spareOf(members, key === MAIN ? dec(account.crossAvailable) : null) : null;
+      const equity = spare === null ? null : add(spare, totalKeeps);
+      pool = { key, shared: true, members, equity };
+      if (members.length === 1) {
+        const own = ownLiquidation(only, equity);
+        outNow = own !== null && own !== ZERO && isPast(only, own);
+      } else outNow = spare !== null && spare <= ZERO;
     }
-    const spare = known ? spareOf(members, key === MAIN ? dec(account.crossAvailable) : null) : null;
-    return {
-      key,
-      shared: true,
-      members,
-      equity: spare === null ? null : members.reduce((sum, member) => add(sum, keeps(member, member.value)), spare),
-    };
-  });
+    const meta: PoolMeta = { pool, memberKeeps, totalKeeps, alreadyOut: outNow };
+    pools.push(pool);
+    metas.push(meta);
+    if (outNow) alreadyOut.push(meta);
+    for (const member of members) {
+      byPosition.set(member.position, meta);
+      const sym = member.position.symbol;
+      let list = bySymbol.get(sym);
+      if (!list) bySymbol.set(sym, (list = []));
+      if (list[list.length - 1] !== meta) list.push(meta);
+    }
+  }
+  const index: PoolsIndex = {
+    markets: account.markets,
+    mode: account.mode,
+    crossAvailable: account.crossAvailable,
+    pools,
+    metas,
+    byPosition,
+    bySymbol,
+    alreadyOut,
+  };
+  poolsCache.set(account.positions, index);
+  return index;
+}
+
+export function poolsOf(account: HurtAccount): Pool[] {
+  return [...poolsIndexOf(account).pools];
 }
 
 /** An isolated position's own liquidation price: what the exchange says, else its margin worked out. ZERO when it has none. */
@@ -197,12 +291,12 @@ export interface FirstOut {
 /** Which position the exchange liquidates first when each price moves alone, by the exchange's own liquidation prices. */
 export function firstOut(account: HurtAccount): { first: FirstOut | null; unknown: readonly VenuePosition[] } {
   let first: (FirstOut & { by: Scaled }) | null = null;
-  const pools = poolsOf(account);
+  const { byPosition } = poolsIndexOf(account);
   for (const position of account.positions) {
     const away = liquidationDistance(position);
     const by = dec(away);
     if (!position.liquidationPrice.known || away === null || by === null || (first && by >= first.by)) continue;
-    const pool = pools.find((one) => one.members.some((member) => member.position === position));
+    const pool = byPosition.get(position)?.pool;
     first = {
       position,
       at: position.liquidationPrice.value,
@@ -223,29 +317,107 @@ export interface Exit {
   readonly worth: StopWorth;
 }
 
-export function exitsOf(position: VenuePosition, { orders, protections }: Pick<HurtAccount, 'orders' | 'protections'>): Exit[] {
+interface IndexedOrders {
+  readonly stops: VenueOrder[];
+  readonly targets: VenueOrder[];
+}
+const restingOrdersCache = new WeakMap<readonly VenueOrder[], ReadonlyMap<string, IndexedOrders>>();
+function restingOrdersFor(orders: readonly VenueOrder[], symbol: string, side: 'buy' | 'sell'): IndexedOrders | undefined {
+  let by = restingOrdersCache.get(orders);
+  if (!by) {
+    const map = new Map<string, IndexedOrders>();
+    for (const o of orders) {
+      if (!o.reduceOnly || !guardsNow(o)) continue;
+      const role = o.trigger?.role;
+      if (role !== 'stop_loss' && role !== 'take_profit') continue;
+      const key = `${o.symbol}\0${o.side}`;
+      let bucket = map.get(key);
+      if (!bucket) map.set(key, (bucket = { stops: [], targets: [] }));
+      if (role === 'stop_loss') bucket.stops.push(o);
+      else bucket.targets.push(o);
+    }
+    by = map;
+    restingOrdersCache.set(orders, by);
+  }
+  return by.get(`${symbol}\0${side}`);
+}
+
+const followedProtectionsCache = new WeakMap<readonly ProtectionView[], ReadonlyMap<string, readonly ProtectionView[]>>();
+const EMPTY_FOLLOWED: readonly ProtectionView[] = [];
+function followedProtectionsFor(protections: readonly ProtectionView[], symbol: string, side: 'buy' | 'sell'): readonly ProtectionView[] {
+  let by = followedProtectionsCache.get(protections);
+  if (!by) {
+    const map = new Map<string, ProtectionView[]>();
+    for (const one of protections) {
+      if (one.restsOn !== 'engine' || one.status !== 'armed') continue;
+      if ((one.currentTrigger ?? one.triggerPrice) === null) continue;
+      const key = `${one.symbol}\0${one.side}`;
+      const list = map.get(key);
+      if (list) list.push(one);
+      else map.set(key, [one]);
+    }
+    by = map;
+    followedProtectionsCache.set(protections, by);
+  }
+  return by.get(`${symbol}\0${side}`) ?? EMPTY_FOLLOWED;
+}
+
+interface CachedExits {
+  readonly orders: HurtAccount['orders'];
+  readonly protections: HurtAccount['protections'];
+  readonly exits: readonly Exit[];
+}
+const exitsByPositionCache = new WeakMap<VenuePosition, CachedExits>();
+const EMPTY_EXITS: readonly Exit[] = [];
+
+function cachedExitsOf(position: VenuePosition, { orders, protections }: Pick<HurtAccount, 'orders' | 'protections'>): readonly Exit[] {
+  if (!orders?.length && !protections?.length) return EMPTY_EXITS;
+  const cached = exitsByPositionCache.get(position);
+  if (cached && cached.orders === orders && cached.protections === protections) return cached.exits;
   const closing = position.side === 'long' ? 'sell' : 'buy';
   // The exchange writes a stop on the whole position, whatever its size becomes, with size 0.
   const sizeOf = (size: string) => ((dec(size) ?? ZERO) > ZERO ? size : position.size);
-  const resting = (['stop_loss', 'take_profit'] as const).flatMap((role) =>
-    restingExits(position, orders ?? [], role).map((order): Exit => ({
-      price: order.trigger!.price,
-      size: sizeOf(order.remaining),
-      by: role === 'stop_loss' ? 'stop' : 'target',
-      worth: stopWorth(position, order),
-    })),
-  );
-  const followed = (protections ?? []).flatMap((one): Exit[] => {
-    const price = one.currentTrigger ?? one.triggerPrice;
-    const mine = one.symbol === position.symbol && one.side === closing && one.restsOn === 'engine' && one.status === 'armed';
-    return mine && price !== null
-      ? [{ price, size: sizeOf(one.quantity), by: one.role === 'stop_loss' ? 'stop' : 'target', worth: 'server' }]
-      : [];
-  });
-  return [
-    ...resting,
-    ...followed.filter((one) => !resting.some((other) => samePrice(other.price, one.price) && samePrice(other.size, one.size))),
-  ];
+  const bucket = orders?.length ? restingOrdersFor(orders, position.symbol, closing) : undefined;
+  const resting: Exit[] = [];
+  if (bucket) {
+    for (const order of bucket.stops) {
+      resting.push({
+        price: order.trigger!.price,
+        size: sizeOf(order.remaining),
+        by: 'stop',
+        worth: stopWorth(position, order),
+      });
+    }
+    for (const order of bucket.targets) {
+      resting.push({
+        price: order.trigger!.price,
+        size: sizeOf(order.remaining),
+        by: 'target',
+        worth: stopWorth(position, order),
+      });
+    }
+  }
+  const followed = protections?.length
+    ? followedProtectionsFor(protections, position.symbol, closing).map((one): Exit => ({
+        price: (one.currentTrigger ?? one.triggerPrice)!,
+        size: sizeOf(one.quantity),
+        by: one.role === 'stop_loss' ? 'stop' : 'target',
+        worth: 'server',
+      }))
+    : [];
+  const exits =
+    followed.length === 0
+      ? resting
+      : [
+          ...resting,
+          ...followed.filter((one) => !resting.some((other) => samePrice(other.price, one.price) && samePrice(other.size, one.size))),
+        ];
+  exitsByPositionCache.set(position, { orders, protections, exits });
+  return exits;
+}
+
+export function exitsOf(position: VenuePosition, account: Pick<HurtAccount, 'orders' | 'protections'>): Exit[] {
+  return [...cachedExitsOf(position, account)];
 }
 
 export interface Cover {
@@ -264,7 +436,7 @@ export function coverOf(
   fills: readonly VenueFill[] | null = null,
 ): Cover {
   const far = (exit: Exit) => abs(sub(dec(exit.price) ?? ZERO, dec(position.markPrice) ?? ZERO));
-  const stops = exitsOf(position, account)
+  const stops = cachedExitsOf(position, account)
     .filter((exit) => exit.by === 'stop')
     .sort((a, b) => (far(a) < far(b) ? -1 : far(a) > far(b) ? 1 : 0));
   const counted = stops.filter((exit) => exit.worth === 'counts');
@@ -297,7 +469,7 @@ const PERP = '-PERP';
 /** Whether an order that waits would open a position or make one bigger, once it fills. */
 export function adds(order: VenueOrder, positions: readonly VenuePosition[]): boolean {
   if (!isLive(order) || order.reduceOnly || !order.symbol.endsWith(PERP)) return false;
-  const held = positions.find((one) => one.symbol === order.symbol);
+  const held = positionBySymbol(positions, order.symbol);
   if (!held || (held.side === 'long') === (order.side === 'buy')) return true;
   return (dec(order.remaining) ?? ZERO) > (dec(held.size) ?? ZERO);
 }
@@ -378,21 +550,35 @@ function liquidationOf({ shared, equity }: Pool, legs: readonly Leg[], leg: Leg)
   return liquidationWith(rest, spare);
 }
 
-function runPool(pool: Pool, account: HurtAccount, move: Move) {
-  const legs = pool.members.map((member): Leg => ({ member, by: move(member.position.symbol) ?? ZERO, left: member.size, result: ZERO }));
+function runPool(meta: PoolMeta, account: HurtAccount, move: Move, useStops = true, full = true) {
+  const { pool, memberKeeps, totalKeeps } = meta;
+  const legs: Leg[] = [];
+  const moving: { readonly leg: Leg; readonly baseKeep: Scaled }[] = [];
+  for (let i = 0; i < pool.members.length; i += 1) {
+    const member = pool.members[i]!;
+    const by = move(member.position.symbol) ?? ZERO;
+    const leg: Leg = { member, by, left: member.size, result: ZERO };
+    legs.push(leg);
+    if (by !== ZERO) moving.push({ leg, baseKeep: memberKeeps[i]! });
+  }
   const closes: Closing[] = [];
-  const met = legs.flatMap((leg) =>
-    exitsOf(leg.member.position, account).flatMap((exit) => {
-      const price = dec(exit.price);
-      const size = dec(exit.size);
-      const way = price === null ? null : metAt(leg, price);
-      return price === null || size === null || way === null ? [] : [{ leg, exit, price, size, way }];
-    }),
-  );
+  const met: { readonly leg: Leg; readonly exit: Exit; readonly price: Scaled; readonly size: Scaled; readonly way: Scaled }[] = [];
+  if (useStops && moving.length > 0) {
+    for (const { leg } of moving) {
+      for (const exit of cachedExitsOf(leg.member.position, account)) {
+        const price = dec(exit.price);
+        const size = dec(exit.size);
+        const way = price === null ? null : metAt(leg, price);
+        if (price !== null && size !== null && way !== null) met.push({ leg, exit, price, size, way });
+      }
+    }
+  }
   const mayMiss = ({ by, worth }: Exit) => by === 'stop' && (worth === 'limit' || worth === 'server');
   const stops = met.filter(({ exit }) => !mayMiss(exit)).sort((a, b) => (a.way < b.way ? -1 : a.way > b.way ? 1 : 0));
   // One position alone goes by the price the exchange gives for it. Several that share a margin go together, by what is left of it.
   const alone = legs.length === 1 ? legs[0]! : null;
+  let staticKeeps = totalKeeps;
+  for (const { baseKeep } of moving) staticKeeps = sub(staticKeeps, baseKeep);
   /** Of a position alone: where what is left of it is liquidated, and whether that was ever not known on the way. */
   let own: Scaled | null = null;
   let unread = false;
@@ -404,8 +590,13 @@ function runPool(pool: Pool, account: HurtAccount, move: Move) {
       return ownWay !== null && ownWay <= way;
     }
     if (pool.equity === null) return false;
-    const worth = legs.reduce((sum, leg) => add(sum, add(leg.result, openResult(leg, way))), pool.equity);
-    return worth <= legs.reduce((sum, leg) => add(sum, keeps(leg.member, times(leg.left, priceAt(leg, way)))), ZERO);
+    let worth = pool.equity;
+    let needed = staticKeeps;
+    for (const { leg } of moving) {
+      worth = add(worth, add(leg.result, openResult(leg, way)));
+      needed = add(needed, keeps(leg.member, times(leg.left, priceAt(leg, way))));
+    }
+    return worth <= needed;
   };
   const standing = () => legs.some((leg) => leg.left !== ZERO);
   let out = false;
@@ -419,10 +610,10 @@ function runPool(pool: Pool, account: HurtAccount, move: Move) {
     const signed = leg.left > ZERO ? part : -part;
     leg.result = add(leg.result, times(signed, sub(price, leg.member.mark)));
     leg.left = sub(leg.left, signed);
-    closes.push({ position: leg.member.position, by: exit.by, at: exit.price, whole: leg.left === ZERO });
+    if (full) closes.push({ position: leg.member.position, by: exit.by, at: exit.price, whole: leg.left === ZERO });
   }
   if (!out && standing()) out = outBy(SCALE);
-  if (out)
+  if (full && out)
     for (const leg of legs)
       if (leg.left !== ZERO)
         closes.push({
@@ -431,18 +622,24 @@ function runPool(pool: Pool, account: HurtAccount, move: Move) {
           at: alone && own !== null ? str(own) : null,
           whole: leg.left === leg.member.size,
         });
-  const each = legs.map((leg) => ({
-    position: leg.member.position,
-    change: !out ? add(leg.result, openResult(leg, SCALE)) : alone ? add(leg.result, lostWith(pool, leg)) : null,
-  }));
-  const change = out && !alone ? -pool.equity! : each.reduce((sum, one) => add(sum, one.change ?? ZERO), ZERO);
+  const each = full
+    ? legs.map((leg) => ({
+        position: leg.member.position,
+        change: !out ? add(leg.result, openResult(leg, SCALE)) : alone ? add(leg.result, lostWith(pool, leg)) : null,
+      }))
+    : [];
+  let change: Scaled;
+  if (out && !alone) change = -pool.equity!;
+  else if (full) change = each.reduce((sum, one) => add(sum, one.change ?? ZERO), ZERO);
+  else if (out && alone) change = add(alone.result, lostWith(pool, alone));
+  else change = moving.reduce((sum, { leg }) => add(sum, add(leg.result, openResult(leg, SCALE))), ZERO);
   const blind = alone ? unread || (out && pool.equity === null) : pool.equity === null;
   return {
     change,
     each,
     closes,
     unknown: blind && change < ZERO ? pool.members.map((one) => one.position) : [],
-    passed: [...new Set(met.filter(({ exit }) => mayMiss(exit)).map(({ leg }) => leg.member.position))],
+    passed: full ? [...new Set(met.filter(({ exit }) => mayMiss(exit)).map(({ leg }) => leg.member.position))] : [],
   };
 }
 
@@ -459,12 +656,13 @@ function lostWith({ shared, equity }: Pool, leg: Leg): Scaled {
  */
 export function liquidationAfterStops(account: HurtAccount, position: VenuePosition): { readonly at: string | null } | null {
   const isIt = ({ position: one }: Member) => one.symbol === position.symbol && one.side === position.side;
-  const pool = poolsOf(account).find(({ members }) => members.some(isIt));
+  const index = poolsIndexOf(account);
+  const pool = index.byPosition.get(position)?.pool ?? index.pools.find(({ members }) => members.some(isIt));
   if (!pool) return null;
   const legs = pool.members.map((member): Leg => ({ member, by: ZERO, left: member.size, result: ZERO }));
   const leg = legs.find(({ member }) => isIt(member))!;
   const { mark, size: held } = leg.member;
-  const stops = exitsOf(position, account)
+  const stops = cachedExitsOf(position, account)
     .flatMap(({ by, worth, ...exit }) => {
       const [price, size] = [dec(exit.price), dec(exit.size)];
       return by === 'stop' && worth !== 'limit' && worth !== 'server' && price !== null && size !== null ? [{ price, size }] : [];
@@ -485,20 +683,65 @@ export function liquidationAfterStops(account: HurtAccount, position: VenuePosit
 }
 
 function reachedBy(account: HurtAccount, move: Move): VenueOrder[] {
-  return (account.orders ?? []).filter((order) => {
+  const orders = account.orders;
+  if (!orders || orders.length === 0) return [];
+  return orders.filter((order) => {
     const by = move(order.symbol);
-    const held = account.positions.find((one) => one.symbol === order.symbol);
+    if (!by || !adds(order, account.positions)) return false;
+    const held = positionBySymbol(account.positions, order.symbol);
     const market = marketOf(account, order.symbol);
     const mark = dec(held?.markPrice ?? (market?.mark.known ? market.mark.value : null));
     const price = dec(order.trigger?.price ?? order.price);
-    if (!adds(order, account.positions) || !by || mark === null || price === null) return false;
+    if (mark === null || price === null) return false;
     const end = add(mark, times(mark, by));
     return by < ZERO ? price <= mark && price >= end : price >= mark && price <= end;
   });
 }
 
+/**
+ * What moving a single symbol by `share` costs the account (before fees), evaluating only affected pools
+ * (plus any pool already past liquidation, matching `moveBy`).
+ */
+export function moveOnly(
+  account: HurtAccount,
+  symbol: string,
+  share: Scaled,
+  stops = true,
+): { readonly change: Scaled; readonly unknown: readonly VenuePosition[] } {
+  const index = poolsIndexOf(account);
+  const affected = share === ZERO ? [] : (index.bySymbol.get(symbol) ?? []);
+  const move: Move = (s) => (s === symbol ? share : null);
+  let change = ZERO;
+  let unknown: VenuePosition[] | null = null;
+  const evalPool = (meta: PoolMeta) => {
+    const ran = runPool(meta, account, move, stops, false);
+    change = add(change, ran.change);
+    if (ran.unknown.length > 0) {
+      unknown ??= [];
+      unknown.push(...ran.unknown);
+    }
+  };
+  for (const meta of affected) evalPool(meta);
+  for (const meta of index.alreadyOut) {
+    if (!affected.includes(meta)) evalPool(meta);
+  }
+  return { change, unknown: unknown ?? [] };
+}
+
 export function moveBy(account: HurtAccount, move: Move): MoveResult {
-  const ran = poolsOf(account).map((pool) => runPool(pool, account, move));
+  const index = poolsIndexOf(account);
+  const ran = index.metas.map((meta) => {
+    if (!meta.alreadyOut && meta.pool.members.every((member) => (move(member.position.symbol) ?? ZERO) === ZERO)) {
+      return {
+        change: ZERO,
+        each: meta.pool.members.map((member) => ({ position: member.position, change: ZERO as Scaled | null })),
+        closes: [] as Closing[],
+        unknown: [] as VenuePosition[],
+        passed: [] as VenuePosition[],
+      };
+    }
+    return runPool(meta, account, move);
+  });
   return {
     change: str(ran.reduce((sum, one) => add(sum, one.change), ZERO)),
     each: ran.flatMap((one) => one.each.map(({ position, change }) => ({ position, change: change === null ? null : str(change) }))),

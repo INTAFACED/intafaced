@@ -33,21 +33,32 @@ const PASS_THROUGH = new Set([
   '--generateTrace',
 ]);
 
-function planOf(argv, cwd, checker = 'tsc') {
-  if (argv.some((a) => PASS_THROUGH.has(a.split('=')[0]))) return { args: argv };
-  if (argv.some((a) => !a.startsWith('-') && /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(a))) return { args: argv };
-  if (!argv.includes('--noEmit')) return checker === 'tsrs' ? { args: argv, checker } : { args: argv };
+function projectOf(argv, cwd) {
   const at = argv.findIndex((a) => a === '-p' || a === '--project');
   let project = at >= 0 ? argv[at + 1] : 'tsconfig.json';
-  if (project === undefined) return { args: argv };
+  if (project === undefined) return null;
   project = isAbsolute(project) ? project : resolve(cwd, project);
   if (existsSync(project) && statSync(project).isDirectory()) project = join(project, 'tsconfig.json');
-  if (!existsSync(project)) return { args: argv };
+  return existsSync(project) ? project : null;
+}
+
+export function planOf(argv, cwd, checker = 'tsc', env = process.env) {
+  if (argv.some((a) => PASS_THROUGH.has(a.split('=')[0]))) return { args: argv };
+  if (argv.some((a) => !a.startsWith('-') && /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(a))) return { args: argv };
+  const project = projectOf(argv, cwd);
+  if (!argv.includes('--noEmit')) {
+    return { args: argv, ...(project ? { project } : {}), ...(checker === 'tsrs' ? { checker } : {}), emit: true };
+  }
+  if (!project) return { args: argv };
+  // CI runners are ephemeral and Turbo caches task results, not .tsbuildinfo: skip incremental hashing, lockfiles, and git seed lookups.
+  if (env.CI) return { args: argv, project, checker };
   const name = `${basename(project, extname(project))}${checker === 'tsrs' ? '.tsrs' : ''}.tsbuildinfo`;
   const buildInfo = join(dirname(project), 'node_modules', '.cache', 'tsc', name);
   const own = checker === 'tsrs' ? ['--declaration', 'false', '--declarationMap', 'false'] : [];
   return { args: [...argv, ...own, '--incremental', '--tsBuildInfoFile', buildInfo], project, buildInfo, checker };
 }
+
+export const shouldEnsureBuilt = (env = process.env) => !env.TURBO_HASH;
 
 const git = (cwd, ...a) => {
   const r = spawnSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
@@ -169,9 +180,10 @@ export const compilerArgsOf = (args, { checker = 'tsc', env = process.env } = {}
   ...threadsOf(args, env),
 ];
 
-function tsc(args, cwd, { capture = false, checker = 'tsc' } = {}) {
-  const child = spawn(process.execPath, compilerArgsOf(args, { checker }), {
+function tsc(args, cwd, { capture = false, checker = 'tsc', env = process.env } = {}) {
+  const child = spawn(process.execPath, compilerArgsOf(args, { checker, env }), {
     cwd,
+    env,
     stdio: capture ? ['inherit', 'pipe', 'pipe'] : 'inherit',
   });
   const out = [];
@@ -191,23 +203,29 @@ function tsc(args, cwd, { capture = false, checker = 'tsc' } = {}) {
 
 const errorsOf = (text) => text.split('\n').filter((l) => /\berror TS\d+:/.test(l));
 
-async function build(args, cwd) {
-  const first = await tsc(args, cwd, { capture: true, checker: 'tsrs' });
+async function build(args, cwd, { env = process.env } = {}) {
+  const first = await tsc(args, cwd, { capture: true, checker: 'tsrs', env });
   const errors = errorsOf(`${first.out}${first.err}`);
   if (first.code !== 0 && errors.length > 0 && errors.every((l) => /\berror TS2883:/.test(l))) {
     console.error(`tsc: tsrs refused ${errors.length} declaration(s) tsc 7.0 emits (TS2883); building with tsc`);
-    return tsc(args, cwd);
+    return tsc(args, cwd, { env });
   }
   process.stdout.write(first.out);
   process.stderr.write(first.err);
   return first.code;
 }
 
-export async function run(argv, { cwd = process.cwd() } = {}) {
-  const plan = planOf(argv, cwd, checkerOf());
-  if (!plan.buildInfo && plan.checker !== 'tsrs') return tsc(plan.args, cwd);
-  if (!plan.buildInfo) return build(plan.args, cwd);
-  await ensureBuilt(dirname(plan.project));
+export async function run(argv, { cwd = process.cwd(), env = process.env, ensure = ensureBuilt } = {}) {
+  const plan = planOf(argv, cwd, checkerOf(env), env);
+  if (!plan.buildInfo && plan.checker !== 'tsrs') {
+    if (plan.project && shouldEnsureBuilt(env)) await ensure(dirname(plan.project), plan.emit ? ['build'] : undefined);
+    return tsc(plan.args, cwd, { env });
+  }
+  if (!plan.buildInfo) {
+    if (shouldEnsureBuilt(env)) await ensure(plan.project ? dirname(plan.project) : cwd, ['build']);
+    return build(plan.args, cwd, { env });
+  }
+  if (shouldEnsureBuilt(env)) await ensure(dirname(plan.project));
   const args = process.stdout.isTTY && !argv.some((a) => a.startsWith('--pretty')) ? [...plan.args, '--pretty'] : plan.args;
   const release = await lock(plan.buildInfo, plan.project);
   const seed = seedOf(plan.project, plan.checker);
@@ -218,12 +236,12 @@ export async function run(argv, { cwd = process.cwd() } = {}) {
     }
     const before = existsSync(plan.buildInfo) ? readJson(plan.buildInfo) : null;
     if (before?.semanticDiagnosticsPerFile?.some(Array.isArray)) forgetAnswers(plan.buildInfo, before);
-    let result = await tsc(args, cwd, { capture: true, checker: plan.checker });
+    let result = await tsc(args, cwd, { capture: true, checker: plan.checker, env });
     const after = before && readJson(plan.buildInfo);
     if (after && skippedDependents(before, after)) {
       console.error('typecheck: a file that declares globals changed, which TypeScript 7.0 does not follow; checking every file again');
       forgetAnswers(plan.buildInfo, after, { every: true });
-      result = await tsc(args, cwd, { capture: true, checker: plan.checker });
+      result = await tsc(args, cwd, { capture: true, checker: plan.checker, env });
     }
     process.stdout.write(result.out);
     process.stderr.write(result.err);

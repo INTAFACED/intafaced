@@ -134,4 +134,49 @@ describe('TradeHub fan-out', () => {
     expect(sink.closed?.reason).not.toContain(leaked);
     expect(hub.connections).toBe(0);
   });
+
+  // Catches: market-indexed trade fan-out leaking frames across markets, skipping siblings when a sink unsubscribes mid-tick, or serving stale cached recent frames; types and lint cannot verify runtime Set iteration or ring cache eviction.
+  it('routes prints only to matching market subscribers, handles unsubscribe during delivery, and updates cached recent frames', async () => {
+    const btcA = new FakeSink();
+    const btcB = new FakeSink();
+    const btcC = new FakeSink();
+    const eth = new FakeSink();
+
+    let detachA: (() => void) | null = null;
+    let detachB: (() => void) | null = null;
+    const origSendA = btcA.send.bind(btcA);
+    btcA.send = (frame: string) => {
+      origSendA(frame);
+      if (btcA.frames.length === 1) {
+        detachA?.();
+        detachB?.();
+      }
+    };
+
+    detachA = hub.attach(MARKET, btcA);
+    detachB = hub.attach(MARKET, btcB);
+    hub.attach(MARKET, btcC);
+    hub.attach(OTHER, eth);
+    await settle();
+
+    hub.ingest(fill(1, MARKET, '101', '2'));
+    expect(btcA.frames).toHaveLength(1);
+    expect(btcB.frames).toHaveLength(0);
+    expect(btcC.frames).toHaveLength(1);
+    expect(eth.frames).toHaveLength(0);
+
+    // Fill beyond recentLimit=5 so cached recent frames rotate out seq 1.
+    for (let seq = 2; seq <= 7; seq += 1) {
+      hub.ingest(fill(seq, MARKET, String(100 + seq), '1'));
+    }
+    const lateA = new FakeSink();
+    const lateB = new FakeSink();
+    hub.attach(MARKET, lateA);
+    hub.attach(MARKET, lateB);
+    await settle();
+
+    expect(lateA.prints().map((p) => p.sequence)).toEqual([3, 4, 5, 6, 7]);
+    expect(lateB.frames).toEqual(lateA.frames);
+    expect(eth.frames).toHaveLength(0);
+  });
 });

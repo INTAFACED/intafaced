@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boughtOf, dayOf } from './coins';
+import { boughtOf, dayOf, soldInADay } from './coins';
 import { ago, hash, moved, none, NOW, passed } from './month.testkit';
 import { movedOf } from './moved';
 
@@ -26,6 +26,20 @@ describe('what a coin did', () => {
     expect(Number(dayOf(eth, moved, NOW))).toBeCloseTo(30.0045, 3);
     expect(dayOf(eth, after(fill('buy', '0.1', '3200', 0.5, 'USDC', '0.5')), NOW)).toBe('9.55');
     expect(dayOf({ ...eth, asset: 'USDC' }, moved, NOW)).toBe('0');
+  });
+
+  // Catches: "You own $0.48, +$0.08 +19.99 % since you bought" over "bought at 49,189, +$0.01": the eight cents were made by what had been sold.
+  it('tells of a coin that was sold in part only what the coins that are left did', () => {
+    const left = { ...eth, amount: '0.0001', value: '0.33005' };
+    const today = after(fill('buy', '0.1', '3200', 0.5), fill('sell', '0.0999', '3250', 0.4));
+    expect([dayOf(left, today, NOW), boughtOf(left, today)?.gain]).toEqual(['0.01005', '0.01005']);
+    // of one that was there before, by its price of a day ago: 3300.5 is 10 % above 3000.4545…
+    const older = after(fill('buy', '0.1', '2000', 9), fill('sell', '0.0999', '3250', 0.4));
+    expect(Number(dayOf(left, older, NOW))).toBeCloseTo(0.0300045, 7);
+    // sold out in between: what came before has nothing to do with these
+    const again = after(fill('buy', '1', '2000', 9), fill('sell', '1', '2100', 0.6), fill('buy', '0.1', '3200', 0.5));
+    expect(dayOf(eth, again, NOW)).toBe('10.05');
+    expect([soldInADay(left, today, NOW), soldInADay(left, older, NOW), soldInADay(eth, moved, NOW)]).toEqual([true, true, false]);
   });
 
   // Catches: a coin that somebody sent in today shown as a gain of its whole worth.

@@ -3,8 +3,9 @@ import { useTicketOptions } from './Preferences';
 import { coverage } from '../protection';
 import { useRef, useEffect, useEffectEvent, useState } from 'react';
 import type { Dec, Draft, Market, Plug, Side, Size } from '../../../plug';
+import { NOT_YET } from '../../../base/known';
 import { cmp, div, isDec, min, max, mul, round, toStep } from '../../../base/dec';
-import { useFeed, useOnline, usePlug, usePosition, useQuote, useShell, val } from '../core';
+import { useDeskEvents, useFeed, useOnline, usePlug, usePosition, useQuote, useShell, val } from '../core';
 
 /** Every order that opens asks about the part it adds to a trade that has a stop: that part gets it too, unless somebody says no. */
 export const asMeant = (d: Draft): Draft => (d.do === 'open' && !d.closesOnly && !d.cover ? { ...d, cover: 'as meant' } : d);
@@ -31,13 +32,25 @@ interface Ways {
   time: boolean;
   when: boolean;
 }
+const cachedWays = new WeakMap<Plug, Map<string, Ways>>();
+function readWays(p: Plug, id: string): Ways | null {
+  return cachedWays.get(p)?.get(id) ?? null;
+}
+function saveWays(p: Plug, w: Ways): void {
+  let byMarket = cachedWays.get(p);
+  if (!byMarket) {
+    byMarket = new Map();
+    cachedWays.set(p, byMarket);
+  }
+  byMarket.set(w.market, w);
+}
 /**
  * The engine itself is asked, with the smallest order that passes: what it turns down only with that way in it isn't on offer here, and
  * what it learns later is there by itself. Null: not known yet, and then nothing is offered.
  */
 function useWays(p: Plug, m: Market, mark: Dec | undefined, ready: boolean): Ways | null {
-  const [ways, know] = useState<Ways | null>(null),
-    known = ways?.market === m.id ? ways : null;
+  const [ways, know] = useState<Ways | null>(() => readWays(p, m.id)),
+    known = ways?.market === m.id ? ways : readWays(p, m.id);
   useEffect(() => {
     if (known || !ready || !mark || !valid(mark)) return;
     const at = shifted(m, mark, '1.01'),
@@ -50,20 +63,19 @@ function useWays(p: Plug, m: Market, mark: Dec | undefined, ready: boolean): Way
         target: 'none',
       } as const;
     const order = { ...small, kind: 'limit', price: at } as const;
-    const no = (d: Draft) =>
-      p
-        .preview(d)
-        .problems.filter((x) => x.weight === 'stops')
-        .map((x) => x.words);
-    if (!p.preview(order).size) return;
-    const plain = no(order),
-      takes = (d: Draft) => no(d).every((words) => plain.includes(words));
-    know({
+    const base = p.preview(order);
+    if (!base.size) return;
+    const stops = (res: ReturnType<Plug['preview']>) => res.problems.filter((x) => x.weight === 'stops').map((x) => x.words);
+    const plain = stops(base),
+      takes = (d: Draft) => stops(p.preview(d)).every((words) => plain.includes(words));
+    const found: Ways = {
       market: m.id,
       once: takes({ ...order, lasts: 'now or never' }),
       time: takes({ ...order, lasts: { until: Date.now() + 86400000 } }),
       when: takes({ ...small, kind: 'market', when: at }),
-    });
+    };
+    saveWays(p, found);
+    know(found);
   }, [known, ready, mark, m, p]);
   return known;
 }
@@ -72,6 +84,7 @@ export function usePlan(m: Market) {
   const p = usePlug(),
     online = useOnline(),
     shell = useShell(),
+    events = useDeskEvents(),
     q = useQuote(m.id),
     account = useFeed(p.account),
     who = useFeed(p.who),
@@ -96,16 +109,16 @@ export function usePlan(m: Market) {
   const [protected0, protectTo] = useState<boolean | null>(null),
     [reduce, reduceTo] = useState(false);
   const takeOver = useEffectEvent(() => {
-    if (shell.limit?.market === m.id) {
+    if (events.limit?.market === m.id) {
       kindTo('limit');
-      limitTo(shell.limit.price);
-      if (shell.limit.side) sideChange(shell.limit.side);
+      limitTo(events.limit.price);
+      if (events.limit.side) sideChange(events.limit.side);
       waitFor(null);
       lastsFor('rests');
     }
   });
   // A price that was pressed is taken over once.
-  useEffect(() => takeOver(), [shell.limit, m.id]);
+  useEffect(() => takeOver(), [events.limit, m.id]);
   const mark = quote?.mark;
   const ways = useWays(p, m, mark, q.is === 'known' && account.is === 'known');
   const sizeText = size ?? (a && unit === 'quote' ? suggested(a.free, m) : '');
@@ -209,9 +222,9 @@ export function usePlan(m: Market) {
       sizeTo('');
     }
   }, [reduce, pos]);
-  const processed = useRef(shell.accepted);
+  const processed = useRef(events.accepted);
   useEffect(() => {
-    const d = shell.accepted;
+    const d = events.accepted;
     if (d && d !== processed.current && (d.do === 'open' || d.do === 'close') && d.market === m.id) {
       sizeTo('');
       limitTo(null);
@@ -228,7 +241,7 @@ export function usePlan(m: Market) {
       protectTo(null);
       processed.current = d;
     }
-  }, [shell.accepted, m.id, m.kind, options.kind]);
+  }, [events.accepted, m.id, m.kind, options.kind]);
   const timed = kind === 'limit' && !selected && when == null && lasts === 'time';
   function stepProblem(label: string, v: string | undefined | null) {
     if (!v || !valid(v)) return null;
@@ -307,6 +320,8 @@ export function usePlan(m: Market) {
     issue = blocked ?? invalid ?? wrong?.words,
     fits = blocked || invalid ? undefined : wrong?.fits;
   const warning = preview?.problems.find((i) => i.weight === 'warns')?.words;
+  // The last permission can arrive between two prices. While the preview stops the ticket, recheck it on that answer too.
+  useFeed(wrong && !blocked ? (p.previewChanges ?? NOT_YET) : NOT_YET);
   return {
     p,
     options,
