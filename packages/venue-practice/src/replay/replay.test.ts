@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { add, formatAmount, mul, sub, ZERO } from '@intafaced/ledger-client/money';
 import type { RealAccount, RealFill, RealRecord } from '@intafaced/address-reader';
+import { MarketReaderError } from '@intafaced/market-reader';
 import type { ReplayDecision } from '@intafaced/venue-contracts';
 import type { ListedCoin } from '../market.js';
 import { a, fillsOf, money, openOf, order, person, positionOf, send, world } from '../practice.testkit.js';
-import { worstWindow } from './from-address.js';
+import { buildScenarioFromAddress, worstWindow } from './from-address.js';
 import type { PublicReads } from '../venue.js';
 import { buildPublicScenario, buildReceipt, describeDecision, runTwinFutures } from './run.js';
 import { BTC_ETH_COINS, buildRecordedScenarios } from './scenarios.js';
@@ -431,6 +432,32 @@ describe('ten-minute twin-future replay', () => {
       moves: vi.fn(async () => ({ fromMs: null, lines: [] })),
     };
 
+    // A busy reader retains its pending chart. Don't repeat all of the address reads.
+    const candles = vi.fn(async () => allBtc).mockRejectedValueOnce(new MarketReaderError('busy', 'chart is on its way'));
+    const recent = await buildScenarioFromAddress({
+      rawAddress: PUBLIC,
+      shown: true,
+      id: 'busy-chart',
+      nowMs,
+      listedCoins: BTC_ETH_COINS,
+      reads: {
+        ...addresses,
+        record: async () => ({ ...record, points: [{ atMs: nowMs - 72 * 3600000, worth: a('4900'), made: ZERO }, ...record.points] }),
+      },
+      history: {
+        candles,
+        candlesSoFar: async () => {
+          throw new Error('no partial chart');
+        },
+        wideBook: async () => {
+          throw new Error('no book');
+        },
+        fundingHistory: async () => [],
+      },
+    });
+    expect(recent.ok).toBe(true);
+    expect(candles).toHaveBeenCalledTimes(2);
+    expect(candles).toHaveBeenCalledWith(expect.objectContaining({ startMs: nowMs - 25 * 3600000, endMs: nowMs - 1, turn: 'person' }));
     const w = world({ now: new Date(nowMs).toISOString(), addresses });
     w.opens.push(...allBtc);
     try {
