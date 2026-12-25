@@ -1307,7 +1307,7 @@ export function Review({
   }
   useEffect(() => {
     // A room that comes back runs this again. What went out isn't asked about twice: its receipt stands as it was.
-    if (lock.current) return;
+    if (dismiss || lock.current) return;
     let alive = true;
     const from = Date.now();
     was.current = null;
@@ -1324,10 +1324,10 @@ export function Review({
     return () => {
       alive = false;
     };
-  }, [draft, p, revision]);
+  }, [draft, p, revision, dismiss]);
   // Before its time is over it is read again in its place: the figures change, the page and its button stay. Where that has no answer it is asked once
   // more, and only somebody who says no takes the review away.
-  const stands = sealed && !('refused' in sealed) && !busy && !out && !turning ? sealed : null;
+  const stands = sealed && !('refused' in sealed) && !busy && !out && !turning && !dismiss ? sealed : null;
   useEffect(() => {
     if (!stands) return;
     let on = true,
@@ -1354,10 +1354,10 @@ export function Review({
   }, [stands, p]);
   // Something couldn't be read and nobody said no, or a close has no answer yet: it is asked again by itself, and what it said stays until then.
   useEffect(() => {
-    if (!sealed || !('refused' in sealed) || !(sealed.again || sealed.refused === 'next.held')) return;
+    if (dismiss || !sealed || !('refused' in sealed) || !(sealed.again || sealed.refused === 'next.held')) return;
     const t = setTimeout(() => revise((i) => i + 1), SOON);
     return () => clearTimeout(t);
-  }, [sealed]);
+  }, [sealed, dismiss]);
   const keep = useStored<Kept | null>('receipt', null)[1];
   // Only a new answer is kept, with the review it answers.
   const file = useEffectEvent(() => {
