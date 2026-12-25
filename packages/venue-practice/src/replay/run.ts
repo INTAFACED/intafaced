@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { abs, add, compare, div, formatAmount, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
@@ -26,6 +27,7 @@ import {
   protectivePrice,
   roundToCent,
   snapVenuePrice,
+  syntheticBookAt,
   type ReplayFundingRate,
   type ReplayScenarioInternal,
   type ReplayStep,
@@ -150,6 +152,32 @@ class ReplayEngine extends PracticeEngine {
         dayBaseVolume: null,
         dayVolume: null,
       });
+    }
+  }
+
+  /** Between the open, extremes and close we assume continuous movement. Match a
+   * resting stop at the first touch, before consuming the rest of the move.
+   * At an opening gap only the new book exists. Captured quotes stay discrete. */
+  matchStops(no: number, before: ReplayStep, next: ReplayStep): void {
+    if (!next.withinCandle) return;
+    const hits = [];
+    for (const placed of this.loaded(no).orders.values()) {
+      const { symbol, trigger, side } = placed.order;
+      if (trigger?.role !== 'stop_loss' || trigger.state !== 'waiting' || placed.parent?.live === true) continue;
+      const start = before.quotes.find((q) => q.symbol === symbol);
+      const end = next.quotes.find((q) => q.symbol === symbol);
+      if (!start || !end || crossesTrigger(side, trigger, start.mark) || !crossesTrigger(side, trigger, end.mark)) continue;
+      const tick = this.marketOf(symbol).tick;
+      const book = syntheticBookAt(trigger.price, tick);
+      // A buy touches the offer on the way up. A sell touches the bid on the way down.
+      const bid = side === 'buy' ? snapVenuePrice(sub(trigger.price, tick), tick) : book.bid;
+      const ask = side === 'buy' ? trigger.price : book.ask;
+      if (bid >= ask) continue;
+      const fraction = div(abs(sub(trigger.price, start.mark)), abs(sub(end.mark, start.mark)), 'floor');
+      hits.push({ fraction, quote: { ...end, mark: trigger.price, oracle: trigger.price, bid, ask } });
+    }
+    for (const hit of hits.sort((a, b) => compare(a.fraction, b.fraction))) {
+      this.feedStep({ atMs: next.atMs, quotes: [hit.quote] });
     }
   }
 
@@ -278,6 +306,15 @@ class ReplayEngine extends PracticeEngine {
     if (decision === null) return { label: 'Do nothing', refused: null };
     const label = describeDecision(decision);
     try {
+      // A reviewed price is binding. Never run a different stop or limit in its place.
+      if (decision.kind === 'protect' || decision.kind === 'open' || decision.kind === 'close') {
+        const market = this.market(decision.symbol);
+        const prices = [decision.stopPrice, decision.targetPrice, 'price' in decision ? decision.price : null];
+        for (const price of prices) {
+          if (price != null && price !== snapVenuePrice(price, market.tick))
+            this.refuse('venue_rejected', 'Review a valid price for this market before running.');
+        }
+      }
       this.change(no, (tx) => {
         switch (decision.kind) {
           case 'protect':
@@ -680,7 +717,11 @@ export function buildPublicScenario(scenario: ReplayScenarioInternal): ReplaySce
 }
 
 /** Runs ONE isolated future from T0 through all scenario steps in a brand-new :memory: PracticeStore. */
-async function runSingleFuture(scenario: ReplayScenarioInternal, decision: ReplayDecision): Promise<ReplayFutureOutcome> {
+async function runSingleFuture(
+  scenario: ReplayScenarioInternal,
+  decision: ReplayDecision,
+  byMarket: Map<string, Amount>,
+): Promise<ReplayFutureOutcome> {
   const firstStep = scenario.steps[0];
   if (!firstStep) throw new Error(`replay scenario ${scenario.id} has no market steps`);
   const store = new PracticeStore(':memory:');
@@ -722,6 +763,16 @@ async function runSingleFuture(scenario: ReplayScenarioInternal, decision: Repla
               : f.side === 'buy'
                 ? 'Bought'
                 : 'Sold';
+        let words = `${action} ${fmtPx(f.amount)} ${coin} at $${fmtPx(f.price)}`;
+        if (what === 'stop' && orig?.trigger != null) {
+          const move = f.side === 'sell' ? sub(f.price, orig.trigger) : sub(orig.trigger, f.price);
+          const effect = mul(move, f.amount);
+          words += `. Trigger $${fmtPx(orig.trigger)}. `;
+          words +=
+            move === ZERO
+              ? 'Filled at trigger ($0.00 gap).'
+              : `The next quote was $${fmtPx(abs(move))} per ${coin} away. Gap ${effect < ZERO ? 'cost' : 'saved'} $${fmtShort(abs(effect))} before fees.`;
+        }
         stepEvents.push({
           atMs: f.filledAt.getTime(),
           symbol: f.symbol,
@@ -731,7 +782,7 @@ async function runSingleFuture(scenario: ReplayScenarioInternal, decision: Repla
           price: f.price,
           fee: f.venueFee,
           realisedPnl: f.settledPnl ?? f.realisedPnl,
-          words: `${action} ${formatAmount(f.amount)} ${coin} at $${fmtPx(f.price)}`,
+          words,
         });
       }
       seenFills = fills.length;
@@ -797,8 +848,11 @@ async function runSingleFuture(scenario: ReplayScenarioInternal, decision: Repla
     });
 
     // Step through remaining market tape [step 1 .. N-1]
+    let previous = firstStep;
     for (const step of scenario.steps.slice(1)) {
+      engine.matchStops(no, previous, step);
       engine.feedStep(step);
+      previous = step;
       engine.tick();
       if (engine.needsFundingSettlement(no)) await engine.settleFunding();
       const events = collectNewEvents(step.atMs);
@@ -825,6 +879,9 @@ async function runSingleFuture(scenario: ReplayScenarioInternal, decision: Repla
       }
     }
 
+    const priceMove = (symbol: string, delta: Amount) => byMarket.set(symbol, add(byMarket.get(symbol) ?? ZERO, delta));
+    for (const p of startSnap.positions) priceMove(p.symbol, -p.unrealisedPnl);
+    for (const p of endSnap.positions) priceMove(p.symbol, p.unrealisedPnl);
     let nonLiqRealised = ZERO;
     let liqRealised = ZERO;
     let preT0ClosedByLiq = ZERO;
@@ -835,7 +892,10 @@ async function runSingleFuture(scenario: ReplayScenarioInternal, decision: Repla
       feesTotal = sub(feesTotal, totalFee);
       const isLiq = liqPartIds.has(f.fillId);
       if (isLiq) liqRealised = add(liqRealised, settled);
-      else nonLiqRealised = add(nonLiqRealised, settled);
+      else {
+        nonLiqRealised = add(nonLiqRealised, settled);
+        priceMove(f.symbol, settled);
+      }
 
       const init = initialBySymbol.get(f.symbol);
       const reducesInit =
@@ -854,7 +914,10 @@ async function runSingleFuture(scenario: ReplayScenarioInternal, decision: Repla
           init.remainingSize = sub(init.remainingSize, closedQty);
           init.remainingUnrealised = sub(init.remainingUnrealised, preT0Part);
         }
-        if (isLiq) preT0ClosedByLiq = add(preT0ClosedByLiq, preT0Part);
+        if (isLiq) {
+          preT0ClosedByLiq = add(preT0ClosedByLiq, preT0Part);
+          priceMove(f.symbol, preT0Part);
+        }
       }
     }
     const fundingTotal = allFundings.reduce((sum, fn) => add(sum, fn.amount), ZERO);
@@ -864,6 +927,7 @@ async function runSingleFuture(scenario: ReplayScenarioInternal, decision: Repla
     const forfeitAndCovered = sub(bookedDelta, accountedBooked);
 
     const pricePnl = add(add(nonLiqRealised, sub(endSnap.openProfit, startSnap.openProfit)), preT0ClosedByLiq);
+    if ([...byMarket.values()].reduce(add, ZERO) !== pricePnl) throw new Error('Replay market contributions do not match the price change');
     const liquidationPnl = add(sub(liqRealised, preT0ClosedByLiq), forfeitAndCovered);
     const change = sub(endSnap.equity, startSnap.equity);
 
@@ -889,25 +953,24 @@ async function runSingleFuture(scenario: ReplayScenarioInternal, decision: Repla
   }
 }
 
-function priceDetail(baseline: ReplayFutureOutcome, changed: ReplayFutureOutcome): string {
-  const cStop = changed.events.find((e) => e.what === 'stop');
-  if (cStop && cStop.price !== null) return `Your stop filled at $${fmtPx(cStop.price)} instead of riding the rest of the move`;
-  const cTarget = changed.events.find((e) => e.what === 'target');
-  if (cTarget && cTarget.price !== null) return `Your target filled at $${fmtPx(cTarget.price)}`;
-  const cFill = changed.events.find((e) => e.what === 'fill');
-  if (cFill) return `${cFill.words} changed your exposure for the remaining minutes`;
-  if (baseline.events.some((e) => e.what === 'liquidation') && !changed.events.some((e) => e.what === 'liquidation'))
-    return 'Holding the surviving position through the rest of the window';
-  return 'Price movement across the ten-minute window';
+function legs(a: ReplayFutureOutcome, b: ReplayFutureOutcome, liquidation: boolean): string {
+  return [a, b]
+    .flatMap((outcome, i) =>
+      outcome.events
+        .filter((e) => (liquidation ? e.what === 'liquidation' : e.what === 'fill' || e.what === 'stop' || e.what === 'target'))
+        .map((e) => `${i === 0 ? 'A' : 'B'} · ${e.words}`),
+    )
+    .join(' · ');
 }
 
-function liquidationDetail(baseline: ReplayFutureOutcome, changed: ReplayFutureOutcome): string {
-  const bLiq = baseline.events.find((e) => e.what === 'liquidation');
-  const cLiq = changed.events.find((e) => e.what === 'liquidation');
-  if (bLiq && !cLiq) return `Avoided forced liquidation (${bLiq.words})`;
-  if (!bLiq && cLiq) return `Your decision led to forced liquidation (${cLiq.words})`;
-  if (bLiq && cLiq) return 'Difference between forced liquidations in the two versions';
-  return 'Liquidation impact';
+function contributions(a: Map<string, Amount>, b: Map<string, Amount>): string {
+  return [...new Set([...a.keys(), ...b.keys()])]
+    .sort()
+    .map((symbol) => {
+      const move = sub(b.get(symbol) ?? ZERO, a.get(symbol) ?? ZERO);
+      return `${symbol.replace(/-PERP$/, '')} ${move < ZERO ? '−' : move > ZERO ? '+' : ''}$${withCommas(formatAmount(abs(move)))}`;
+    })
+    .join(' · ');
 }
 
 /**
@@ -917,6 +980,7 @@ function liquidationDetail(baseline: ReplayFutureOutcome, changed: ReplayFutureO
 export function buildReceipt(
   baseline: ReplayFutureOutcome,
   changed: ReplayFutureOutcome,
+  byMarket = '',
 ): {
   readonly difference: Amount;
   readonly differenceCents: Amount;
@@ -926,60 +990,52 @@ export function buildReceipt(
   const difference = sub(changed.endEquity, baseline.endEquity);
   const differenceCents = sub(roundToCent(changed.endEquity), roundToCent(baseline.endEquity));
 
-  const priceDelta = sub(changed.breakdown.pricePnl, baseline.breakdown.pricePnl);
-  const liqDelta = sub(changed.breakdown.liquidationPnl, baseline.breakdown.liquidationPnl);
-  const feesDelta = sub(changed.breakdown.feesTotal, baseline.breakdown.feesTotal);
-  const fundingDelta = sub(changed.breakdown.fundingTotal, baseline.breakdown.fundingTotal);
-
   const lines: ReplayReceiptLine[] = [];
-  if (priceDelta !== ZERO || (liqDelta === ZERO && feesDelta === ZERO && fundingDelta === ZERO)) {
-    lines.push({
-      key: 'price',
-      label: 'Price & exit',
-      detail: priceDelta === ZERO ? 'Identical exposure through the same prices' : priceDetail(baseline, changed),
-      amount: priceDelta,
-      cents: roundToCent(priceDelta),
-    });
+  let sumA = ZERO;
+  let sumB = ZERO;
+  function line({ key, label, detail }: Pick<ReplayReceiptLine, 'key' | 'label' | 'detail'>, a: Amount, b: Amount) {
+    const centsA = roundToCent(a);
+    const centsB = roundToCent(b);
+    sumA = add(sumA, centsA);
+    sumB = add(sumB, centsB);
+    lines.push({ key, label, detail, amount: sub(b, a), cents: sub(centsB, centsA) });
   }
-  if (liqDelta !== ZERO || baseline.breakdown.liquidationPnl !== ZERO || changed.breakdown.liquidationPnl !== ZERO) {
-    lines.push({
-      key: 'liquidation',
-      label: 'Liquidation',
-      detail: liquidationDetail(baseline, changed),
-      amount: liqDelta,
-      cents: roundToCent(liqDelta),
-    });
+  const a = baseline.breakdown;
+  const b = changed.breakdown;
+  if (a.pricePnl !== ZERO || b.pricePnl !== ZERO || (a.liquidationPnl === ZERO && b.liquidationPnl === ZERO)) {
+    line(
+      {
+        key: 'price',
+        label: 'Price & exit',
+        detail: [byMarket, legs(baseline, changed, false)].filter(Boolean).join(' · ') || 'Change since the opening mark',
+      },
+      a.pricePnl,
+      b.pricePnl,
+    );
   }
-  if (feesDelta !== ZERO || baseline.breakdown.feesTotal !== ZERO || changed.breakdown.feesTotal !== ZERO) {
-    lines.push({
-      key: 'fees',
-      label: 'Trading fees',
-      detail: `Do nothing $${fmtShort(abs(baseline.breakdown.feesTotal))} vs yours $${fmtShort(abs(changed.breakdown.feesTotal))}`,
-      amount: feesDelta,
-      cents: roundToCent(feesDelta),
-    });
+  if (a.liquidationPnl !== ZERO || b.liquidationPnl !== ZERO || legs(baseline, changed, true)) {
+    line(
+      { key: 'liquidation', label: 'Liquidation', detail: legs(baseline, changed, true) || 'Forced close since the opening mark' },
+      a.liquidationPnl,
+      b.liquidationPnl,
+    );
   }
-  if (fundingDelta !== ZERO || baseline.breakdown.fundingTotal !== ZERO || changed.breakdown.fundingTotal !== ZERO) {
-    lines.push({
-      key: 'funding',
-      label: 'Funding',
-      detail: 'Hourly funding payment difference',
-      amount: fundingDelta,
-      cents: roundToCent(fundingDelta),
-    });
-  }
+  if (a.feesTotal !== ZERO || b.feesTotal !== ZERO)
+    line({ key: 'fees', label: 'Trading fees', detail: 'Fees on simulated fills' }, a.feesTotal, b.feesTotal);
+  if (a.fundingTotal !== ZERO || b.fundingTotal !== ZERO)
+    line({ key: 'funding', label: 'Funding', detail: 'Hourly payments on positions still open' }, a.fundingTotal, b.fundingTotal);
 
-  // Exact cent reconciliation: if individual half-up cent lines differ from (cent(B) - cent(A)) by 1c due to sub-cent fractions,
-  // disclose it honestly as a dedicated sub-cent rounding row so displayed lines always add up to the exact cent without altering any real figure.
-  const sumCents = lines.reduce((sum, l) => add(sum, l.cents), ZERO);
-  const roundingCents = sub(differenceCents, sumCents);
-  if (roundingCents !== ZERO) {
+  // Subtract the same rounded cells a person sees. Each column starts and ends at displayed equity.
+  const displayedChange = (o: ReplayFutureOutcome) => sub(roundToCent(o.endEquity), roundToCent(o.startEquity));
+  const remainderA = sub(displayedChange(baseline), sumA);
+  const remainderB = sub(displayedChange(changed), sumB);
+  if (remainderA !== ZERO || remainderB !== ZERO) {
     lines.push({
       key: 'rounding',
-      label: 'Sub-cent rounding',
-      detail: 'Half-cent fractions rounded to display cents',
+      label: 'Rounding',
+      detail: 'Each balance and component is rounded separately to cents.',
       amount: ZERO,
-      cents: roundingCents,
+      cents: sub(remainderB, remainderA),
     });
   }
 
@@ -992,14 +1048,9 @@ export function buildReceipt(
     throw new Error(`receipt cent sum ${formatAmount(finalCentSum)} !== differenceCents ${formatAmount(differenceCents)}`);
   }
 
-  const identical =
-    difference === ZERO &&
-    priceDelta === ZERO &&
-    liqDelta === ZERO &&
-    feesDelta === ZERO &&
-    fundingDelta === ZERO &&
-    baseline.events.length === changed.events.length &&
-    baseline.refused === changed.refused;
+  // Two unfilled orders can have the same profit and event count. Only report
+  // identity when the decisions, fills, positions and equity path all match.
+  const identical = isDeepStrictEqual(baseline, changed);
 
   return { difference, differenceCents, receipt: lines, identical };
 }
@@ -1013,9 +1064,11 @@ export async function runTwinFutures(
   decisionB: ReplayDecision,
   decisionA: ReplayDecision = null,
 ): Promise<ReplayRunResult> {
-  const baseline = await runSingleFuture(scenario, decisionA);
-  const changed = await runSingleFuture(scenario, decisionB);
-  const { difference, differenceCents, receipt, identical } = buildReceipt(baseline, changed);
+  const a = new Map<string, Amount>();
+  const b = new Map<string, Amount>();
+  const baseline = await runSingleFuture(scenario, decisionA, a);
+  const changed = await runSingleFuture(scenario, decisionB, b);
+  const { difference, differenceCents, receipt, identical } = buildReceipt(baseline, changed, contributions(a, b));
   const stepMarks: ReplayStepMarks[] = scenario.steps.map((s) => ({
     atMs: s.atMs,
     marks: s.quotes.map((q) => ({ symbol: q.symbol, markPrice: q.mark })),
@@ -1032,8 +1085,14 @@ export async function runTwinFutures(
     difference,
     differenceCents,
     receipt,
-    identical,
+    priceByMarket: [...new Set([...a.keys(), ...b.keys()])].map((symbol) => ({
+      symbol,
+      pricePnlA: a.get(symbol) ?? ZERO,
+      pricePnlB: b.get(symbol) ?? ZERO,
+    })),
+    ...(scenario.traderChangeBeforeFunding === undefined ? {} : { traderChangeBeforeFunding: scenario.traderChangeBeforeFunding }),
+    identical: identical && isDeepStrictEqual(decisionA, decisionB),
     actualEvents: scenario.actualEvents,
-    gaps: scenario.gaps,
+    gaps: scenario.selectionNote ? [scenario.selectionNote, ...scenario.gaps] : scenario.gaps,
   };
 }

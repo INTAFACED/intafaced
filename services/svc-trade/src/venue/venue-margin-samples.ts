@@ -103,37 +103,44 @@ export class VenueMarginSamples implements MarginSampleStore {
     }
     this.lastWritten.delete(key);
 
-    let ok = false;
+    let confirmedLatest = false;
     try {
       const sql = this.sql;
-      await sql`
+      // A successful statement can also be a timestamp conflict or a historical backfill.
+      // Only skip the next read if this value matches the latest row or became the latest.
+      const confirmed = await sql`
         WITH latest AS (
-          SELECT asset, equity, maintenance_margin, margin_ratio, cross_state
+          SELECT as_of, asset, equity, maintenance_margin, margin_ratio, cross_state
             FROM trade.venue_margin_samples
            WHERE venue_id = ${account.venueId} AND owner = ${owner} AND sub_account = ${sub}
            ORDER BY as_of DESC LIMIT 1
+        ), unchanged AS (
+          SELECT 1 FROM latest
+           WHERE asset = ${s.asset} AND equity = ${equity}::numeric
+             AND maintenance_margin = ${maintenance}::numeric
+             AND margin_ratio IS NOT DISTINCT FROM ${ratio}::numeric
+             AND cross_state IS NOT DISTINCT FROM ${s.crossState}
+        ), inserted AS (
+          INSERT INTO trade.venue_margin_samples
+            (venue_id, owner, sub_account, as_of, asset, equity, maintenance_margin, margin_ratio, cross_state)
+          SELECT ${account.venueId}, ${owner}, ${sub}, ${s.asOf}, ${s.asset}, ${equity}, ${maintenance},
+                 ${ratio}, ${s.crossState}
+           WHERE NOT EXISTS (SELECT 1 FROM unchanged)
+          ON CONFLICT DO NOTHING
+          RETURNING as_of
         )
-        INSERT INTO trade.venue_margin_samples
-          (venue_id, owner, sub_account, as_of, asset, equity, maintenance_margin, margin_ratio, cross_state)
-        SELECT ${account.venueId}, ${owner}, ${sub}, ${s.asOf}, ${s.asset}, ${equity}, ${maintenance},
-               ${ratio}, ${s.crossState}
-         WHERE NOT EXISTS (
-           SELECT 1 FROM latest
-            WHERE latest.asset = ${s.asset} AND latest.equity = ${equity}::numeric
-              AND latest.maintenance_margin = ${maintenance}::numeric
-              AND latest.margin_ratio IS NOT DISTINCT FROM ${ratio}::numeric
-              AND latest.cross_state IS NOT DISTINCT FROM ${s.crossState}
-         )
-        ON CONFLICT DO NOTHING
+        SELECT 1 AS confirmed FROM unchanged
+        UNION ALL
+        SELECT 1 FROM inserted WHERE NOT EXISTS (SELECT 1 FROM latest WHERE latest.as_of >= inserted.as_of)
       `;
-      ok = true;
+      confirmedLatest = confirmed.length === 1;
     } finally {
       const cur = this.inFlight.get(key);
       if (cur) {
         cur.count -= 1;
         if (cur.count === 0) {
           this.inFlight.delete(key);
-          if (ok && cur.latestSeq === seq && !cur.overlapped) {
+          if (confirmedLatest && cur.latestSeq === seq && !cur.overlapped) {
             this.remember(key, fingerprint);
           } else {
             this.lastWritten.delete(key);

@@ -24,10 +24,12 @@
   }
   & .risk-rows {
     max-height: clamp(260px, 40vh, 680px);
+    scroll-snap-type: y proximity;
     overflow: auto;
     scrollbar-width: var(--bar-width, thin);
   }
   & .risk-row {
+    scroll-snap-align: end;
     display: grid;
     grid-template-columns: minmax(0, 1fr) fit-content(44%);
     align-items: center;

@@ -3,6 +3,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { isDec, neg } from '../../base/dec.ts';
+import { haveOf, type Seen } from '../../live/money/have.ts';
+import { createSay } from '../../live/say/index.ts';
 import { month, none as emptyLists, NOW, passed, hash } from '../../live/money/month.testkit.ts';
 import { movedOf, type Left } from '../../live/money/moved.ts';
 import { movesOf, peopleOf } from '../../live/money/moves.ts';
@@ -26,8 +28,10 @@ import type {
 } from '../../plug.ts';
 import { Moves } from '../columns/coin.tsx';
 import { HouseIs, type House } from '../columns/kit.tsx';
-import { countedOf } from '../sheet/rows.ts';
+import { ANY_COINS } from '../../base/total.ts';
+import { countedOf, uncountedWords } from '../sheet/rows.ts';
 import { asked } from './asked.tsx';
+import { formsOf } from './stage-ask.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T,
   live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
@@ -137,6 +141,111 @@ it('answers with the same last tenth as Home and never offers a remembered balan
   expect(title({ ...plug, account: staleRows(account) }, 'how much money do i have')).toMatch(/^What you had (at|on) .+: \$3\.00$/);
   expect(title(plug, 'how much money do i have')).toBe('You have $3.00');
   expect(title(plug, 'how much money do i have in my wallet')).toContain('can’t be read');
+});
+
+// Catches: "You own no Bitcoin. From your own account, as it is now." to somebody with 0.049 BTC in trading, and the wallet's 0.00091 ETH told as all of theirs,
+// while the trading account couldn't be read. The list of coins is there all the same, only without that place, so its type says nothing.
+describe('a place that couldn’t be read', () => {
+  const coin = (asset: string, amount: string) => ({ asset, amount, sure: true }),
+    unread = { missing: 'unread', why: 'offline' } as const,
+    network = (name: string, coins: Seen['wallet'][number]['coins']) => ({ chainId: 1, name, coins, unread: [], gas: null }),
+    trading = (...coins: ReturnType<typeof coin>[]): Seen['trading'] => ({
+      value: { coins, leaves: '0', stays: false, apart: [], positions: [], orders: [] },
+      at: 0,
+    }),
+    wallet = [network('Arbitrum', { value: [coin('ETH', '0.00091'), coin('USDC', '3')], at: 0 })],
+    eth = partial<Asset>({ ...asset, id: 'ETH', symbol: 'ETH', name: 'Ethereum', main: 'ETH-PERP', markets: ['ETH-PERP'] }),
+    plug = (more: Partial<Seen>): Plug => {
+      const have = haveOf(
+          {
+            address: '0x1',
+            exchange: 'The exchange',
+            trading: trading(coin('BTC', '0.049'), coin('ETH', '0.928'), coin('USDC', '40')),
+            wallet,
+            spending: null,
+            between: { value: [], at: 0 },
+            price: (x) => ({ BTC: '50000', ETH: '2000', USDC: '1' })[x] ?? null,
+            change: () => null,
+            name: () => null,
+            ...more,
+          },
+          0,
+        ),
+        one = plugWith('1', {});
+      return {
+        ...one,
+        account: live(partial<Account>({ equity: '100', free: '100', ...(have.everything ? { everything: have.everything } : {}) })),
+        holdings: live(have.holdings),
+        daily: partial<MarketsPart>({
+          find: (w: string) =>
+            [asset, eth]
+              .filter((x) => [x.symbol, x.name].some((n) => n?.toLowerCase() === w.toLowerCase()))
+              .map((x) => partial<Found>({ asset: x })),
+          asset: (id) => live(/ETH/.test(id) ? eth : asset),
+          assets: live([asset, eth]),
+        }),
+        markets: live([BTC, { ...BTC, id: 'ETH-PERP', base: 'ETH', name: 'Ethereum' }]),
+        money: partial<Money>({ people: live([]), places: live(have.places), gaps: live(have.gaps), ways: live([]), days: () => live([]) }),
+      };
+    },
+    blind = plug({ trading: unread });
+
+  it.each([
+    ['how much bitcoin do I have', 'How much Bitcoin you own isn’t known now', 'You own 0.049 BTC, worth $2,450.00'],
+    ['how much ethereum do I have', 'What could be read: 0.00091 ETH, worth $1.82', 'You own 0.92891 ETH, worth $1,857.82'],
+    ['how much cash do i have', 'What could be read: $3.00 in dollars', 'You have $43.00 in dollars'],
+    ['how much money do i have', 'What could be read: $4.82', 'You have $4,350.82'],
+    ['when did i buy btc', 'How much Bitcoin you own isn’t known now', 'When your BTC was bought isn’t known here'],
+    [
+      'how much did i make on btc',
+      'No BTC trade of yours is booked. How much of it you own isn’t known now',
+      'You own 0.049 BTC, and no trade of it is booked',
+    ],
+    ['what if eth drops 20%', 'What that does to your ETH can’t be counted right now', 'If Ethereum falls 20%, you lose $371.56'],
+    ['what if btc drops 20%', 'What that does to your BTC can’t be counted right now', 'If Bitcoin falls 20%, you lose $490.00'],
+  ])('%s', (question, partly, whole) => {
+    expect(title(blind, question)).toBe(partly);
+    expect(asked(blind, question, false)?.foot).toMatch(/^Your trading account couldn’t be read\. /);
+    expect(title(plug({}), question)).toBe(whole);
+    expect(asked(plug({}), question, false)?.foot ?? '').not.toContain('couldn’t be read');
+  });
+  it('says so of a silent network of the wallet too, and only of what could lie there', () => {
+    const half = plug({ wallet: [...wallet, network('Base', unread)] });
+    expect(title(half, 'how much btc do i have')).toBe('What could be read: 0.049 BTC, worth $2,450.00');
+    expect(title(half, 'how much money do i have in my wallet')).toBe('Your wallet, what could be read: $4.82');
+    expect(title(half, 'what if btc drops 20%')).toBe('If Bitcoin falls 20%, you lose $490.00 on what could be read');
+    expect(title(half, 'what if everything drops 10%')).toMatch(/ on what could be read$/);
+    const one = plug({ wallet: [{ ...wallet[0]!, unread: ['ETH'] }] });
+    expect(title(one, 'how much btc do i have')).toBe('You own 0.049 BTC, worth $2,450.00');
+    expect(title(one, 'how much eth do i have')).toMatch(/^What could be read: /);
+    // the list of its coins didn't come: any coin could lie there
+    expect(title(plug({ trading: trading(), wallet: [{ ...wallet[0]!, unread: [ANY_COINS] }] }), 'how much btc do i have')).toBe(
+      'How much Bitcoin you own isn’t known now',
+    );
+  });
+  it('says so where something is sold or ends by itself', () => {
+    const forms = (p: Plug, line: string) => formsOf(p, line).map((x) => x.title);
+    expect(forms(blind, 'sell btc')).toEqual(['How much Bitcoin you have isn’t known now']);
+    expect(forms(blind, 'sell eth')).toEqual(['How much Ethereum you have isn’t known now']);
+    expect(forms(blind, 'stop btc 40000')).toEqual(['How much Bitcoin you have isn’t known now']);
+    expect(forms(plug({ trading: trading() }), 'sell btc')).toEqual(['You have no Bitcoin to sell']);
+    const spot = { ...BTC, id: 'BTC-USDC', kind: 'spot' as const, sizeStep: '0.001', minValue: '10' },
+      line = ({ holdings, money, positions, account }: Plug) =>
+        createSay({
+          holdings,
+          positions,
+          account,
+          gaps: money!.gaps,
+          markets: live([spot]),
+          quotes: live({ 'BTC-USDC': { mark: '50000', bid: '49999', ask: '50001' } }),
+          orders: live([]),
+          watchlist: live([]),
+          setting: () => null,
+          lastRisk: () => null,
+        })('close btc', null).problems.map((x) => x.words);
+    expect(line(blind)).toEqual(['How much BTC you have in trading can’t be read right now. Try again in a moment.']);
+    expect(line(plug({ trading: trading() }))).toEqual(['You have no BTC here.']);
+  });
 });
 
 it('tells the same figures when they are known', () => {
@@ -563,6 +672,11 @@ it('counts a move of everything only once the account, the trades and the coins 
   expect(withGaps(live([]))).toBe('all');
   const gap = { id: 'trading', where: 'trading', words: 'Your trading account couldn’t be read' };
   expect(countedOf({ ...all, money: partial<NonNullable<Plug['money']>>({ gaps: live([gap as never]) }) })).toBe('unread');
+  // Catches: "Your trades can't be read right now" beside those trades, when only the newest prices were missing (25 Dec 2026).
+  const old = { ...live([]), read: () => ({ is: 'old' as const, value: [], at: 0 }) };
+  expect(uncountedWords({ ...all, positions: old })).toContain('Waiting for the newest figures');
+  expect(uncountedWords({ ...all, positions: none('unknown') })).toContain('can’t be read right now');
+  expect(uncountedWords({ ...all, positions: none('loading') })).toContain('Reading your trades');
 });
 
 // Catches: a coin with a stop or a waiting sale told as falling or rising past it, a waiting buy told as "nothing changes for you", and "falls to 0" told

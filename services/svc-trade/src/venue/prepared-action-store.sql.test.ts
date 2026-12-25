@@ -819,6 +819,39 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     expect(await store.claimSend(u, key, { at: later(34_001), until: later(64_001) })).toBe(false);
     await store.releaseSend(u, key, c3);
     expect(await store.claimSend(u, key, { at: later(34_002), until: later(64_002) })).toBe(true);
+
+    // 5. A stale send-claim owner cannot record a definite refusal or delete market claims once superseded.
+    const key2 = `order:${u}:sql:stale-refusal`;
+    const mClaim2: MarketClaim = {
+      userId: u,
+      businessKey: key2,
+      holds: [{ market: `test-venue-sim|${OWNER}||STALE-REF`, slot: 'any', alone: true }],
+    };
+    await store.insertOnce(u, key2, prepared('1301', '60000'), t0);
+    await store.signOnce(u, key2, { digest: '0xdigest1301', signature: '0xsig', signedBy: OWNER }, t0, mClaim2);
+    expect(await store.claimSend(u, key2, { at: t0, until: c1 })).toBe(true);
+    expect(await store.claimSend(u, key2, { at: later(31_000), until: c3 })).toBe(true);
+    expect(await store.recordOutcome(u, key2, refused, later(32_000), c1)).toMatchObject({
+      outcome: { definite: false, reason: 'already_submitted' },
+      recorded: false,
+      claimCleared: false,
+    });
+    expect((await store.find(u, key2))?.lastOutcome).toBeNull();
+    expect(await store.marketHolders([mClaim2.holds[0]!.market])).toHaveLength(1);
+
+    // 6. signOnce refuses to sign or claim markets for an action that already has a definite refusal (e.g. withdrawn).
+    const key3 = `order:${u}:sql:withdrawn-before-sign`;
+    const mClaim3: MarketClaim = {
+      userId: u,
+      businessKey: key3,
+      holds: [{ market: `test-venue-sim|${OWNER}||WITHDRAWN-SIGN`, slot: 'any', alone: true }],
+    };
+    await store.insertOnce(u, key3, prepared('1302', '60000'), t0);
+    await store.recordOutcome(u, key3, refused, later(1_000));
+    const afterSign = await store.signOnce(u, key3, { digest: '0xdigest1302', signature: '0xsig', signedBy: OWNER }, later(2_000), mClaim3);
+    expect(afterSign.signature).toBeNull();
+    expect(afterSign.lastOutcome).toMatchObject({ definite: true, accepted: false });
+    expect(await store.marketHolders([mClaim3.holds[0]!.market])).toHaveLength(0);
   });
 
   it('listByPrefix preserves guard so reviewedOrderKey can reuse retry rows without re-reading them', async () => {

@@ -290,6 +290,8 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
   ): Promise<ActionResult> => {
     const sent = await whenConnected({ connect, owner: owner ?? '' }, () => venue.submit(key, signature));
     if ('kind' in sent) {
+      const before = lost.get(key);
+      if (before) return before;
       refusedBeforeSend.add(key);
       return { kind: 'wallet_failed', message: sent.detail ?? say('Connect declined') };
     }
@@ -298,8 +300,21 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
         refusedBeforeSend.delete(key);
         return { kind: 'unknown', clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce, ...(cancel ? { cancel } : {}) };
       }
+      if (wentNowhere(sent)) {
+        const before = lost.get(key);
+        if (before) {
+          refusedBeforeSend.delete(key);
+          return {
+            kind: 'unknown',
+            clientOrderId: before.clientOrderId ?? prepared.venueClientOrderId,
+            nonce: before.nonce ?? prepared.nonce,
+            ...(cancel ? { cancel } : {}),
+          };
+        }
+        refusedBeforeSend.add(key);
+        return { kind: 'refused', code: PREPARE_UNREAD, message: sent.message, beforeWallet: false };
+      }
       refusedBeforeSend.add(key);
-      if (wentNowhere(sent)) return { kind: 'refused', code: PREPARE_UNREAD, message: sent.message, beforeWallet: false };
       return { kind: 'refused', code: sent.code, message: sent.message, beforeWallet: false };
     }
     refusedBeforeSend.delete(key);
@@ -322,7 +337,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     const { intent } = leave.action;
     const send = async (): Promise<ActionResult> => {
       if (!leaves()) return { kind: 'rejected' };
-      const result = await submitSigned(now, actionKey, prepared, signature, isCancel(intent));
+      const result = noted(actionKey, await submitSigned(now, actionKey, prepared, signature, isCancel(intent)));
       reconcileAcceptedCancel({ owner: now.owner, intent, prepared, result });
       return result;
     };
