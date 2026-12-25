@@ -1,7 +1,8 @@
 /** Everything of mine that stands at a price: what it is called, how sure it is, and what dragging it would ask for. */
 import type { Alert } from '../../../plug/markets.ts';
 import type { Wait, WaitLook } from '../../../plug/waits.ts';
-import { add, cmp, div, sub } from '../../../base/dec.ts';
+import { add, cmp, div } from '../../../base/dec.ts';
+import { waitingSize } from '../../../base/distance.ts';
 import type { Dec, Draft, Order, Position } from '../../../plug.ts';
 import type { Held } from '../parts.ts';
 
@@ -106,7 +107,7 @@ export function marksOf(m: Mine): Mark[] {
     const value = o.kind === 'limit' ? o.price : (o.trigger ?? o.price);
     if (!value) continue;
     const waits = o.trigger !== null && o.kind !== 'limit';
-    const left = sub(o.size, o.filled);
+    const left = waitingSize(o);
     out.push({
       key: o.id,
       id: o.id,

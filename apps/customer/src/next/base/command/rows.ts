@@ -1,4 +1,5 @@
 /** What can be found, in which order, and what can be done with each. No state: the same text and the same account give the same rows. */
+import { waitingSize } from '../distance.ts';
 import { coverAll } from '../cover.ts';
 import { lastDid } from './did.ts';
 import type { Danger, Draft, Known, Live, Market, MarketId, Order, Plug, Position, Said, Time, Trade } from '../../plug.ts';
@@ -247,6 +248,7 @@ function positionRow(s: Seen, p: Position, by: Shelf['by']): Row {
 }
 function orderRow(s: Seen, o: Order, by: Shelf['by']): Row {
   const m = by.get(o.market) ?? null,
+    left = waitingSize(o),
     at = o.price ?? o.trigger;
   const what =
     o.role === 'stop' || (o.kind === 'stop' && o.role !== 'entry')
@@ -258,7 +260,7 @@ function orderRow(s: Seen, o: Order, by: Shelf['by']): Row {
     s,
     `order:${o.id}`,
     `${m ? label(m, by) : o.market} ${what} order`,
-    `${m ? bare(size(o.size, m.sizeStep)) : o.size}${at ? ` at ${m ? price(at, m.priceStep(at)) : at}` : ''}`,
+    `${m ? bare(size(left, m.sizeStep)) : left}${at ? ` at ${m ? price(at, m.priceStep(at)) : at}` : ''}`,
     { is: 'order', order: o, market: m },
     `order:${o.id}|${o.side}|${o.size}|${o.price}|${o.trigger}`,
   );
