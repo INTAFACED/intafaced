@@ -1,7 +1,8 @@
 // Workspace packages are used from `dist`, which a fresh checkout doesn't have. Tests and typechecks call this first: it builds what the package needs and is missing.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { localJobs } from './local-jobs.mjs';
@@ -117,6 +118,46 @@ async function locked(work, lockPath = LOCK) {
   }
 }
 
+// A second checkout can restore the first one's outputs, but only after Turbo has
+// finished writing them. Taking a turn is optional. Running Turbo in each checkout isn't.
+export async function withBuildCache(repo, targets, env, build, waitMs = 15_000) {
+  const cache = env.TURBO_CACHE_DIR;
+  if (env.CI || env.TURBO_HASH || !cache || !isAbsolute(cache)) return build();
+  const head = spawnSync('git', ['rev-parse', '--verify', 'HEAD:packages'], { cwd: repo, encoding: 'utf8' });
+  if (head.status !== 0) return build();
+  const key = createHash('sha256')
+    .update(JSON.stringify([head.stdout, ...[...targets].sort()]))
+    .digest('hex');
+  const turn = join(cache, `.intafaced-build-${key}`);
+  const until = performance.now() + waitMs;
+  let held = false;
+  try {
+    mkdirSync(cache, { recursive: true });
+    do {
+      try {
+        mkdirSync(turn);
+        held = true;
+        break;
+      } catch (e) {
+        if (e.code !== 'EEXIST' || performance.now() >= until) break;
+        // Recover from an interrupted build. Only an empty directory can be removed.
+        const lock = statSync(turn, { throwIfNoEntry: false });
+        if (lock && Date.now() - lock.mtimeMs > 120_000) rmdirSync(turn);
+        else await sleep(100);
+      }
+    } while (performance.now() < until);
+  } catch {} // A read-only cache or a race cannot prevent a build.
+  try {
+    return await build();
+  } finally {
+    if (held) {
+      try {
+        rmdirSync(turn);
+      } catch {}
+    }
+  }
+}
+
 export async function ensureBuilt(dir, tasksFor = ['test', 'typecheck'], { env = process.env, repo = REPO } = {}) {
   if (env[ENSURE_BUILT_DONE_ENV] === '1') return;
   // An image holds only a part of the repository, without turbo.json, and builds it in its own order.
@@ -129,12 +170,15 @@ export async function ensureBuilt(dir, tasksFor = ['test', 'typecheck'], { env =
     console.error(`building ${missing.length} workspace package(s) this checkout doesn't have yet`);
     const turbo = join(repo, 'node_modules', '.bin', 'turbo');
     const local = localTurboOptions({ cwd: repo, env });
-    const { status, stdout, stderr } = spawnSync(
-      turbo,
-      ['run', 'build', '--output-logs=errors-only', ...local.args, ...missing.map((name) => `--filter=${name}`)],
-      { cwd: repo, encoding: 'utf8', env: { ...env, ...local.env } },
-    );
-    if (status !== 0) throw new Error(`the build of ${missing.join(', ')} failed\n${stdout}\n${stderr}`);
+    const buildEnv = { ...env, ...local.env };
+    return withBuildCache(repo, missing, buildEnv, () => {
+      const { status, stdout, stderr } = spawnSync(
+        turbo,
+        ['run', 'build', '--output-logs=errors-only', ...local.args, ...missing.map((name) => `--filter=${name}`)],
+        { cwd: repo, encoding: 'utf8', env: buildEnv },
+      );
+      if (status !== 0) throw new Error(`the build of ${missing.join(', ')} failed\n${stdout}\n${stderr}`);
+    });
   }, lockPath);
 }
 
