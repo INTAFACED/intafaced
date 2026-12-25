@@ -55,8 +55,8 @@ type Choice = Repairs & { onLead?: ((market: string) => void) | undefined };
 export function TradeRisks({ onLead, repairs }: Choice) {
   const r = useReading();
   if (!r) return <LiveRisks repairs={repairs} onLead={onLead} />;
-  return r.ready ? (
-    <Comparison repairs={repairs} rows={r.ranked} percent={r.percent} chosen={r.focus?.market} select={r.choose} />
+  return r.ranked.length ? (
+    <Comparison updating={!r.ready} repairs={repairs} rows={r.ranked} percent={r.percent} chosen={r.focus?.market} select={r.choose} />
   ) : (
     <p className="words">Reading trades…</p>
   );
@@ -69,7 +69,7 @@ function LiveRisks({ onLead, repairs }: Choice) {
     positions = useKnown(plug.positions),
     orders = useKnown(plug.orders),
     account = useKnown(plug.account);
-  const rows = useMemo(() => (orders && account ? byLoss(plug.whatIf, positions ?? []) : []), [plug, positions, orders, account]);
+  const rows = useMemo(() => byLoss(orders && account ? plug.whatIf : null, positions ?? []), [plug, positions, orders, account]);
   const [pinned, pin] = useState<string>();
   const lead = rows.find((x) => x.trade.market === pinned) ?? rows[0];
   const market = lead?.trade.market;
@@ -136,7 +136,7 @@ function Comparison({
       <div className="risk-rows">
         {rows.map(({ trade: p, change, liquidated }) => {
           const symbol = baseOf(plug, p.market);
-          const repair = updating ? null : repairs.get(p.market);
+          const repair = repairs.get(p.market);
           return (
             <div key={p.market} className="risk-row">
               <button

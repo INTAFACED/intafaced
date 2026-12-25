@@ -70,7 +70,7 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
   const [all, together] = useState(false);
   const percent = Math.abs(move || DEFAULT_MOVE);
   const ranked = useMemo(
-    () => (orders && account ? byLoss(source.whatIf, positions ?? [], percent) : []),
+    () => byLoss(orders && account ? source.whatIf : null, positions ?? [], percent),
     [source, positions, orders, account, percent],
   );
   // Pin the trade once the account is readable. A tick may update its loss, never

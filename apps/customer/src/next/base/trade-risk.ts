@@ -9,7 +9,7 @@ export const against = (p: Pick<Position, 'side'>, percent: number) => (p.side =
  * any other trades liquidated with this one and orders filled along the way.
  * Compare changes from now, before fees, never today's P&L or a hypothetical gap. */
 export function byLoss<T extends Pick<Position, 'market' | 'mark' | 'side' | 'guardsRead'>>(
-  whatIf: Plug['whatIf'],
+  whatIf: Plug['whatIf'] | null,
   trades: readonly T[],
   percent = DEFAULT_MOVE,
 ) {
@@ -17,13 +17,13 @@ export function byLoss<T extends Pick<Position, 'market' | 'mark' | 'side' | 'gu
   return trades
     .map((trade) => {
       const { market, side, guardsRead } = trade;
-      const result = ifMoved(whatIf, [trade], [], side === 'long' ? neg(move) : move);
-      const change: Dec | null = result.ends.some((p) => p.market === market) ? result.trades : null;
+      const result = whatIf && ifMoved(whatIf, [trade], [], side === 'long' ? neg(move) : move);
+      const change: Dec | null = result?.ends.some((p) => p.market === market) ? result.trades : null;
       return {
         trade,
         change,
-        unsure: result.unsure || guardsRead === 'unknown' || guardsRead === 'old',
-        liquidated: result.ends.filter((p) => p.ends === 'liquidation').map((p) => p.market),
+        unsure: !result || result.unsure || guardsRead === 'unknown' || guardsRead === 'old',
+        liquidated: (result?.ends ?? []).filter((p) => p.ends === 'liquidation').map((p) => p.market),
       };
     })
     .sort((a, b) => {

@@ -15,7 +15,7 @@ export function halfOf(plug: Plug, market: string, symbol: string) {
 
 /** Reasons for the same reduction belong together. Only the position's own
  * close control opens that review. Unrelated repairs keep their own action. */
-export function groupReasons(all: readonly Danger[]) {
+export function groupReasons(all: readonly Danger[], primary: string | undefined) {
   const groups = new Map<string, Danger[]>();
   for (const d of all) {
     const f = d.fix;
@@ -24,5 +24,5 @@ export function groupReasons(all: readonly Danger[]) {
     if (group) group.push(d);
     else groups.set(key, [d]);
   }
-  return [...groups].map(([key, reasons]) => ({ key, reasons, fix: key.startsWith('half:') ? null : reasons[0]!.fix }));
+  return [...groups].map(([key, reasons]) => ({ key, reasons, fix: key === 'half:' + primary ? null : reasons[0]!.fix }));
 }

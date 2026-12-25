@@ -182,7 +182,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
             ) : null}
           </span>
         </div>
-        <Risk a={a} at={at} />
+        <Risk a={a} at={at} primary={market} />
         <div className="c-chart">
           <Picture a={a} market={future} span={span} spot={spot} />
         </div>
@@ -241,7 +241,14 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
             at={at}
             spot={spot}
             or={acts.map(([w, page, k]) => (
-              <button key={w} type="button" className={k ?? ''} onClick={() => go(page)}>
+              <button
+                key={w}
+                type="button"
+                aria-label={w}
+                aria-description={k === 'half-size' && half ? half.amount : undefined}
+                className={k ?? ''}
+                onClick={() => go(page)}
+              >
                 {w}
                 {k === 'half-size' && half ? <small>{half.amount}</small> : null}
               </button>
@@ -277,7 +284,7 @@ function Picture({ a, market, span, spot }: { a: Asset; market: string | null; s
 }
 /** What may go wrong with his trade here, in words, and the one press that makes it smaller. Nothing is sent before its review. */
 const ELSEWHERE = new Set(['no stop', 'stop fired', 'stop', 'one way', 'slip', 'away']);
-function Risk({ a, at }: { a: Asset; at: number }): JSX.Element | null {
+function Risk({ a, at, primary }: { a: Asset; at: number; primary: string | undefined }): JSX.Element | null {
   useLeft();
   const plug = usePlug(),
     open = useOpens(),
@@ -293,8 +300,9 @@ function Risk({ a, at }: { a: Asset; at: number }): JSX.Element | null {
   if (!all.length) return null;
   return (
     <>
-      {groupReasons(all).map(({ key, reasons, fix: f }) => {
+      {groupReasons(all, primary).map(({ key, reasons, fix: f }) => {
         const d = reasons[0]!;
+        const other = f?.do === 'close' && f.share === '0.5' ? halfOf(plug, f.market, a.symbol) : null;
         const dismiss = reasons.filter(mayLeave);
         return (
           <div key={key} className="risk">
@@ -307,7 +315,9 @@ function Risk({ a, at }: { a: Asset; at: number }): JSX.Element | null {
             {f ? (
               <button type="button" onClick={() => open(leadsTo(plug, d.market!, f).page, at)}>
                 {f.do === 'close'
-                  ? 'Make it smaller'
+                  ? other
+                    ? 'Close ' + other.amount
+                    : 'Make it smaller'
                   : f.do === 'protect'
                     ? leadsTo(plug, d.market!, f).covers
                       ? 'Cover it'

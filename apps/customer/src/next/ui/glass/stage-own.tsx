@@ -86,7 +86,7 @@ export function Own({ id }: { id: string }): JSX.Element | null {
         </button>
       </nav>
       <div className="own">
-        <Risk a={a} />
+        <Risk a={a} primary={p?.market} />
         {!mine.length && !p && !stranger ? (
           <Why
             what="What you have of it"
@@ -114,7 +114,7 @@ export function Own({ id }: { id: string }): JSX.Element | null {
 }
 
 /** What may go wrong with a trade of his here, in words, and the one press that makes it smaller. Nothing is sent before its review. */
-function Risk({ a }: { a: Asset }): JSX.Element | null {
+function Risk({ a, primary }: { a: Asset; primary: string | undefined }): JSX.Element | null {
   useLeft();
   const plug = usePlug(),
     go = useGo(),
@@ -131,8 +131,9 @@ function Risk({ a }: { a: Asset }): JSX.Element | null {
   if (!all.length) return null;
   return (
     <>
-      {groupReasons(all).map(({ key, reasons, fix: f }) => {
+      {groupReasons(all, primary).map(({ key, reasons, fix: f }) => {
         const d = reasons[0]!;
+        const other = f?.do === 'close' && f.share === '0.5' ? halfOf(plug, f.market, a.symbol) : null;
         const dismiss = reasons.filter(mayLeave);
         return (
           <div key={key} className="risk">
@@ -146,7 +147,9 @@ function Risk({ a }: { a: Asset }): JSX.Element | null {
               {f ? (
                 <button type="button" onClick={() => go(leadsTo(plug, d.market!, f).page)}>
                   {f.do === 'close'
-                    ? 'Make it smaller'
+                    ? other
+                      ? 'Close ' + other.amount
+                      : 'Make it smaller'
                     : f.do === 'protect'
                       ? leadsTo(plug, d.market!, f).covers
                         ? 'Cover all of it'
@@ -336,7 +339,13 @@ export function TradeCard({
         {quiet ? null : (
           <nav>
             {half ? (
-              <button type="button" className="half-size" onClick={() => go({ k: 'sure', draft: half.draft })}>
+              <button
+                type="button"
+                className="half-size"
+                aria-label="Close half"
+                aria-description={half.amount}
+                onClick={() => go({ k: 'sure', draft: half.draft })}
+              >
                 Close half <small>{half.amount}</small>
               </button>
             ) : null}
