@@ -224,6 +224,9 @@ describe('must not act on a misreading', () => {
   reads('trim btc 25%', { do: 'close', market: 'BTC-PERP', share: '0.25', kind: 'market' });
   // A side in a close names what is held. The other side is never closed for it, and two things in one line stay refused.
   reads('close btc long', { do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' });
+  reads('close my long btc', { do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' });
+  reads('close long btc', { do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' });
+  reads('close the short eth', { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' });
   reads('close half eth short', { do: 'close', market: 'ETH-PERP', share: '0.5', kind: 'market' });
   refuses('close btc short', /no BTC short.*is a long/);
   refuses('close half eth long', /no ETH long.*is a short/);

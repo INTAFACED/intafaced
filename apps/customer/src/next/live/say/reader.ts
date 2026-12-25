@@ -1186,7 +1186,8 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
   const off = tk.some((t) => t.low === 'off' && t.means === ''),
     closes = selling || (joined.length === 0 && (off || !exits));
   if (closes && has.share.length) joined.splice(0, 1, 'close');
-  // "close btc long" names what is held; it opens nothing. Also allow "close half of my avax long and move the stop to breakeven" when the side label precedes `,`/`and`!
+  // "close btc long", "close my long btc", "close long btc", "close the short eth" name what is held; they open nothing.
+  // Also allow "close half of my avax long and move the stop to breakeven" when the side label precedes `,`/`and`!
   const holding =
     joined.length === 2 &&
     joined.includes('close') &&
@@ -1197,7 +1198,16 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
       .filter((v) => v.v === 'open')
       .every((v) => {
         const prev = tk[tk.indexOf(v.t) - 1];
-        return prev && (isName(prev) || ALL.includes(prev.low)) && !/[,;&]|\b(and|then)\b/i.test(line.slice(0, v.t.at));
+        return (
+          prev &&
+          (isName(prev) ||
+            ALL.includes(prev.low) ||
+            CLOSE.includes(prev.low) ||
+            WHOSE.includes(prev.low) ||
+            prev.low in PARTS ||
+            prev.unit === '%') &&
+          !/[,;&]|\b(and|then)\b/i.test(line.slice(0, v.t.at))
+        );
       })
       ? sides[0]!
       : null;
