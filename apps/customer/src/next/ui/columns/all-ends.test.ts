@@ -117,4 +117,14 @@ it('offers again only what surely stayed open', () => {
     only: ['ETH'],
     share: '0.5',
   });
+  // Unanswered partial close-all with no later non-reach proof must not re-offer the same share (would over-close if the first half filled).
+  const lostPartial: Outcome = { result: 'unanswered', words: 'The answer never arrived.' };
+  expect(leftOpen({ do: 'close all', only: ['BTC', 'ETH'], share: '0.5' }, lostPartial, open, [], false)).toBeNull();
+  expect(
+    leftOpen({ do: 'close all', only: ['BTC', 'ETH'], share: '0.5' }, lostPartial, open, [{ market: 'ETH', reached: false }], false),
+  ).toEqual({
+    do: 'close all',
+    only: ['ETH'],
+    share: '0.5',
+  });
 });

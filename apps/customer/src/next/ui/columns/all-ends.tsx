@@ -84,8 +84,11 @@ export function leftOpen(
       if (parts.some((x) => x.market === id && x.state === 'done')) return false;
       // A partial close that already filled some of its size cannot safely reapply the original share without over-closing.
       if (partial && parts.some((x) => x.market === id && x.filled !== undefined)) return false;
-      const later = told.filter((x) => x.market === id);
-      return later.length ? later.every((x) => !x.reached) : parts.filter((x) => x.market === id).every((x) => x.state === 'refused');
+      const later = told.filter((x) => x.market === id),
+        legParts = parts.filter((x) => x.market === id);
+      if (later.length) return later.every((x) => !x.reached);
+      if (partial) return legParts.length > 0 && legParts.every((x) => x.state === 'refused');
+      return legParts.every((x) => x.state === 'refused');
     },
     only = open
       .map((p) => p.market)
