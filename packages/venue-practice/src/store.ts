@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { mkdirSync, renameSync, rmSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { dirname } from 'node:path';
@@ -148,6 +149,20 @@ interface AccountSeqs {
   readonly coin?: number;
   readonly fill?: number;
 }
+interface WrittenChange {
+  readonly snapshot: AccountSnapshot;
+  readonly seqs: AccountSeqs;
+  readonly fills: readonly string[];
+  readonly fundings: readonly string[];
+}
+const NO_BODIES: readonly string[] = [];
+const fillInOrder = (prev: UserVenueFill, next: UserVenueFill): boolean => prev.filledAt.getTime() <= next.filledAt.getTime();
+const fundingInOrder = (prev: UserVenueFundingPayment, next: UserVenueFundingPayment): boolean => {
+  const prevAt = prev.periodAt.getTime();
+  const nextAt = next.periodAt.getTime();
+  if (prevAt !== nextAt) return prevAt < nextAt;
+  return Buffer.compare(Buffer.from(prev.paymentId, 'utf8'), Buffer.from(next.paymentId, 'utf8')) < 0;
+};
 export interface PointRow {
   readonly no: number;
   readonly at: number;
@@ -257,7 +272,7 @@ export class PracticeStore {
       own.push({ coin: text(r, 'coin'), amount: BigInt(text(r, 'amount')) });
       coins.set(account, own);
     }
-    return this.rows('SELECT no, version, state FROM accounts WHERE owner NOT LIKE ? ORDER BY no', `%${SET_ASIDE}%`).map((r) => {
+    const loaded = this.rows('SELECT no, version, state FROM accounts WHERE owner NOT LIKE ? ORDER BY no', `%${SET_ASIDE}%`).map((r) => {
       const no = whole(r, 'no');
       const state: AccountState = { ...stateOf(text(r, 'state')), orders: new Map() };
       for (const o of orders.get(no) ?? []) state.orders.set(orderKey(o), o);
@@ -271,6 +286,8 @@ export class PracticeStore {
       this.seqs.delete(no);
       return state;
     });
+    this.clearLists();
+    return loaded;
   }
 
   nextNo(): number {
@@ -282,6 +299,7 @@ export class PracticeStore {
     this.versions.set(state.no, 0);
     this.snapshots.set(state.no, { booked: ZERO, coins: new Map() });
     this.seqs.set(state.no, { entry: 0, coin: 0, fill: 0 });
+    this.forgetLists(state.no);
     return state;
   }
 
@@ -317,6 +335,7 @@ export class PracticeStore {
     this.snapshots.set(state.no, committed.snapshot);
     this.seqs.set(state.no, committed.seqs);
     this.forgetLists(no);
+    this.forgetLists(state.no);
   }
 
   /** The account from before a copy stands there again. */
@@ -527,6 +546,18 @@ export class PracticeStore {
     for (const lists of [this.fillLists, this.fundingLists, this.liquidationLists, this.orderLists]) lists.forget(no);
   }
 
+  private clearLists(): void {
+    for (const lists of [
+      this.fillLists,
+      this.fundingLists,
+      this.pastFillLists,
+      this.pastFundingLists,
+      this.liquidationLists,
+      this.orderLists,
+    ])
+      lists.clear();
+  }
+
   private snapshotFromDb(no: number): AccountSnapshot {
     const before = stateOf(text(this.row('SELECT state FROM accounts WHERE no = ?', no), 'state'));
     return { booked: before.booked, coins: coinSums([], before.coins) };
@@ -536,25 +567,38 @@ export class PracticeStore {
     const { no } = change.state;
     const version = this.versions.get(no);
     if (version === undefined) throw new Error(`practice account ${no} was never opened`);
-    let committed: { readonly snapshot: AccountSnapshot; readonly seqs: AccountSeqs };
+    let committed: WrittenChange;
     try {
       committed = this.atomic(() => this.write(change, version));
     } catch (error) {
       this.seqs.delete(no);
       this.snapshots.delete(no);
+      this.forgetLists(no);
       throw error;
     }
     this.versions.set(no, version + 1);
     this.snapshots.set(no, committed.snapshot);
     this.seqs.set(no, committed.seqs);
-    if (change.fills.length > 0) this.fillLists.forget(no);
-    if (change.fundings.length > 0) this.fundingLists.forget(no);
+    if (committed.fills.length > 0 && this.fillLists.has(no)) {
+      this.fillLists.append(
+        no,
+        committed.fills.map((body) => thaw<UserVenueFill>(body)),
+        fillInOrder,
+      );
+    }
+    if (committed.fundings.length > 0 && this.fundingLists.has(no)) {
+      this.fundingLists.append(
+        no,
+        committed.fundings.map((body) => thaw<UserVenueFundingPayment>(body)),
+        fundingInOrder,
+      );
+    }
     if (change.liquidations.length > 0) this.liquidationLists.forget(no);
     if (change.orders.length > 0) this.orderLists.forget(no);
   }
 
   /** Inside one transaction, or not at all. */
-  private write(change: Change, version: number): { readonly snapshot: AccountSnapshot; readonly seqs: AccountSeqs } {
+  private write(change: Change, version: number): WrittenChange {
     const { state } = change;
     const { no } = state;
     const at = change.at.getTime();
@@ -618,22 +662,33 @@ export class PracticeStore {
         freeze(o),
       );
     let fillSeq = keptSeqs?.fill;
+    let fillBodies: string[] | undefined;
     if (change.fills.length > 0) {
       fillSeq ??= whole(this.row('SELECT COALESCE(MAX(seq), 0) AS seq FROM fills WHERE account = ?', no), 'seq');
-      for (const f of change.fills)
-        this.run('INSERT INTO fills (account, seq, at, body) VALUES (?, ?, ?, ?)', no, ++fillSeq, f.filledAt.getTime(), freeze(f));
+      fillBodies = [];
+      for (const f of change.fills) {
+        const body = freeze(f);
+        this.run('INSERT INTO fills (account, seq, at, body) VALUES (?, ?, ?, ?)', no, ++fillSeq, f.filledAt.getTime(), body);
+        fillBodies.push(body);
+      }
     }
-    for (const f of change.fundings) {
-      this.run('INSERT INTO fundings (account, ref, at, body) VALUES (?, ?, ?, ?)', no, f.paymentId, f.periodAt.getTime(), freeze(f));
-      // it is of that hour, and was paid a little later: what was kept in between didn't have it yet
-      for (const r of this.rows(
-        'SELECT at, value, pnl FROM points WHERE account = ? AND at >= ? AND at < ?',
-        no,
-        f.periodAt.getTime(),
-        at,
-      )) {
-        const p = pointOf(r);
-        this.point(no, p.at.getTime(), { value: add(p.value, f.amount), pnl: add(p.pnl, f.amount) });
+    let fundingBodies: string[] | undefined;
+    if (change.fundings.length > 0) {
+      fundingBodies = [];
+      for (const f of change.fundings) {
+        const body = freeze(f);
+        this.run('INSERT INTO fundings (account, ref, at, body) VALUES (?, ?, ?, ?)', no, f.paymentId, f.periodAt.getTime(), body);
+        fundingBodies.push(body);
+        // it is of that hour, and was paid a little later: what was kept in between didn't have it yet
+        for (const r of this.rows(
+          'SELECT at, value, pnl FROM points WHERE account = ? AND at >= ? AND at < ?',
+          no,
+          f.periodAt.getTime(),
+          at,
+        )) {
+          const p = pointOf(r);
+          this.point(no, p.at.getTime(), { value: add(p.value, f.amount), pnl: add(p.pnl, f.amount) });
+        }
       }
     }
     for (const l of change.liquidations)
@@ -671,6 +726,8 @@ export class PracticeStore {
         ...(coinSeq === undefined ? {} : { coin: coinSeq }),
         ...(fillSeq === undefined ? {} : { fill: fillSeq }),
       },
+      fills: fillBodies ?? NO_BODIES,
+      fundings: fundingBodies ?? NO_BODIES,
     };
   }
 

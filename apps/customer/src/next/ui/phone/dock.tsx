@@ -30,13 +30,13 @@ import { GoIs } from '../glass/read-told.tsx';
 import { formsOf } from '../glass/stage-ask.ts';
 import { Track } from '../glass/parts.tsx';
 import { DraftSum, MoneySum, WhatSum, whatIf } from '../glass/sums.tsx';
-import { turn } from '../glass/tuner.tsx';
+import { turn } from '../glass/tuner-state.ts';
 import { useWould } from '../glass/would.ts';
 import { PRESSES } from './home.tsx';
 import { Lens } from './lens.tsx';
 import { fills, useKeyboard, type Open } from './opens.ts';
 import { useKept } from '../columns/kept.ts';
-import { NewDot } from '../you/news.tsx';
+import { NewDot } from '../you/new-mark.tsx';
 
 const LIST = 'found-lines';
 export type Room = 'home' | 'markets' | 'money' | 'activity';
@@ -55,6 +55,7 @@ export function Dock({
   here,
   room,
   visit,
+  near,
   box,
 }: {
   plug: Plug;
@@ -64,6 +65,7 @@ export function Dock({
   here: MarketId | null;
   room: Room;
   visit(r: Room): void;
+  near?(r: Room): void;
   box: RefObject<HTMLDivElement | null>;
 }): JSX.Element {
   const field = useRef<HTMLInputElement>(null),
@@ -471,6 +473,8 @@ export function Dock({
               type="button"
               aria-current={r === room ? 'page' : undefined}
               style={{ '--i': i } as CSSProperties}
+              onPointerEnter={near ? () => near(r) : undefined}
+              onFocus={near ? () => near(r) : undefined}
               onClick={() => {
                 if (r === room && box.current?.dataset['small'] !== undefined) wake();
                 else {

@@ -76,6 +76,8 @@ it('offers again only what surely stayed open', () => {
   // The answer came: it never got there, or it did.
   expect(leftOpen(but, out, open, [{ market: 'SOL', reached: false }], false)).toEqual({ do: 'close all', only: ['ETH', 'SOL'] });
   expect(leftOpen(but, out, open, [{ market: 'SOL', reached: true }], false)).toEqual({ do: 'close all', only: ['ETH'] });
+  // A later refusal in the same market cannot reopen a part that was done.
+  expect(leftOpen(but, out, open, [{ market: 'BTC', reached: false }], true)).toEqual({ do: 'close all', only: ['ETH'] });
   // Not one answer: nothing until all of them are here.
   const lost: Outcome = { result: 'unanswered', words: '' };
   expect(leftOpen(all, lost, open, [], true)).toBeNull();

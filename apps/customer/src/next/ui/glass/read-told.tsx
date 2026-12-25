@@ -8,6 +8,7 @@ import type { Dec, Plug, Trade } from '../../plug.ts';
 import type { Figure, Finding } from '../../plug/reading.ts';
 import { cash, day, everyTrade, long, many, pct, priced, tone, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
 import { baseOf, coinOf, idOf, known, type Page } from '../columns/trail.ts';
+import { useWhy } from '../columns/state.tsx';
 import { coverAll } from '../../base/cover.ts';
 
 const SAYS =
@@ -112,6 +113,7 @@ const keyOf = (one: Finding): string => `${one.id} ${one.market ?? ''}`;
 export function ReadSum(): JSX.Element {
   const plug = usePlug(),
     r = useKnown(plug.reading),
+    why = useWhy('Your trades', plug.reading),
     trades = useKnown(everyTrade(plug)),
     [on, turn] = useState<string | null>(null),
     [whole, all] = useState(false),
@@ -150,11 +152,13 @@ export function ReadSum(): JSX.Element {
         </button>
       ) : null}
       <small>
-        {!r || r.past.state === 'reading'
-          ? 'Reading your trades…'
-          : r.past.state === 'read'
-            ? `From ${r.past.words}, fees and funding inside.${r.best.length ? '' : ' Nothing in them stands out clearly enough to say.'}`
-            : r.past.words}
+        {!r
+          ? why
+          : r.past.state === 'reading'
+            ? 'Reading your trades…'
+            : r.past.state === 'read'
+              ? `From ${r.past.words}, fees and funding inside.${r.best.length ? '' : ' Nothing in them stands out clearly enough to say.'}`
+              : r.past.words}
       </small>
     </div>
   );

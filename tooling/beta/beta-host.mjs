@@ -14,7 +14,7 @@ import { liveDeps } from './beta-testnet.mjs';
 import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
 import { downIssuePath, downPass } from './beta-down.mjs';
 import { ghDeps } from './beta-reports.mjs';
-import { RETENTION_MS, pruneExpired } from './beta-rewind-store.mjs';
+import { RETENTION_MS, pruneExpired, rewindOptedIn } from './beta-rewind-store.mjs';
 import { isMainRun } from '../ci/journey-verdict.mjs';
 import { building } from '../ci/phase.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
@@ -1200,7 +1200,7 @@ export async function round(paths = betaPaths(), io = {}) {
     if (status.state === 'up') {
       good = status.sha;
       try {
-        archiveServedBuild(paths, status.sha, { now: now() });
+        if (rewindOptedIn()) archiveServedBuild(paths, status.sha, { now: now() });
       } catch (err) {
         log(paths, `rewind archive: ${err.message}`);
       }

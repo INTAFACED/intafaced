@@ -47,7 +47,7 @@ export function useWaits(waits: boolean, none = NOT_SENT): string {
     const t = setTimeout(() => set(true), SLOW_MS);
     return () => clearTimeout(t);
   }, [waits]);
-  return slow ? `The exchange takes longer than usual. ${none}` : 'Reading the price and the rules…';
+  return slow ? `This takes longer than usual. ${none}` : 'Reading the price and the rules…';
 }
 /** The refusal of something that couldn't be read. It is asked again by itself, so nobody is told to do that. */
 export const triesAgain = (no: string, none = NOT_SENT): string =>

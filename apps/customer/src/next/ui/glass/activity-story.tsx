@@ -6,7 +6,7 @@ import type { Candle, Dec, Market, MarketId, Position, Side, Step, Trade } from 
 import type { Line } from '../../plug/money.ts';
 import { booked, listed } from '../columns/cents.ts';
 import { paidOn } from '../columns/happened.ts';
-import { Did, summed, useMove } from '../columns/state.tsx';
+import { Did, summed, useMove, Why } from '../columns/state.tsx';
 import {
   Face,
   Sign,
@@ -197,7 +197,8 @@ function Steps({
   /** It goes on: the last figure is one more part of it, not the sum. */ open?: boolean;
 }): JSX.Element {
   const plug = usePlug(),
-    deal = useKnown(plug.deal?.(market, id ?? null)),
+    live = plug.deal?.(market, id ?? null),
+    deal = useKnown(live),
     own = deal?.is === (open ? 'open' : 'closed') ? deal : null,
     // The all-activity read carries the funding between orders. A funding-only page ends after 100 payments.
     activity = useKnown(plug.money?.activity({ what: 'all', market, from, to: to + 1 })),
@@ -255,6 +256,7 @@ function Steps({
     before = shown.filter((l) => !l.end);
   return (
     <div className="s-steps">
+      {live && !deal ? <Why what="The orders" of={[live]} /> : null}
       {before.slice(0, between.length ? 3 : undefined).map(line)}
       {between.length ? (
         <Fact

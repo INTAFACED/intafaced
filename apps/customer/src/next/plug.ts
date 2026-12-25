@@ -732,6 +732,11 @@ export interface Preview {
    * `ifTarget` are what the whole trade makes there, fees included. A limit order changes nothing here until it fills. */
   exits?: { stop: Dec | null; target: Dec | null } | null;
   /**
+   * Only where a stop is changed: the one that stands until then for the whole position, read together with this, and what the whole trade makes there.
+   * Null: there is no stop. Absent: there are several, or one for a part, and no one price says where it stood.
+   */
+  stood?: { stop: Dec; makes: Dec | null } | null;
+  /**
    * Only when it adds to a position: how much of it the stops close once this order is in, `covers` out of `of`, in the coin. Less than `of`:
    * the rest has no stop. An order without a stop of its own then says so in `problems` too, and `ifStop` is what those `covers` make at
    * their stops, their share of the fees so far included. With a stop of its own `ifStop` is null then, and `ownIfStop` speaks for it.

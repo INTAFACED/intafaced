@@ -3,6 +3,7 @@
  * behind it and the answer to "why am I down today" all ask here, so they never say two things.
  */
 import { add, round, sub, toPixel } from '../../base/dec.ts';
+import { exactGain } from '../../base/made.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Change, CoinChange, Dec, Live, Plug, Range } from '../../plug.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
@@ -50,7 +51,7 @@ export function became(plug: Plug, span: Range, from: number | null): Became | n
   const own = (known(plug.holdings.read()) ?? []).filter((h) => h.asset !== 'USDC' && Number(h.value)),
     names = new Map((known(plug.daily?.assets?.read()) ?? []).flatMap((a) => (a.name ? [[a.symbol, a.name] as const] : [])));
   for (const h of own) if (h.name) names.set(h.asset, h.name);
-  const exact = sum([all.trading, all.coins, all.funding, all.fees]),
+  const exact = exactGain(all),
     made = cents(exact),
     by = new Map<string, CoinChange[]>();
   for (const x of all.by ?? []) if (!zero(x.made) || own.some((h) => h.asset === x.asset)) by.set(x.asset, [...(by.get(x.asset) ?? []), x]);

@@ -611,10 +611,10 @@ jobs:
       - name: Start the Node image and key the Rust builds
         id: images
         run: bash tooling/ci/journey-shard.sh images
-      # Only main's own pushes exchange layers (project-state decision PR #5649).
+      # Manual branch runs measure the same build as main. Only pushes to main save layers (project-state decision PR #5649).
       - name: Restore the exact Rust images
         id: rust
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch')
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

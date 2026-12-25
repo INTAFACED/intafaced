@@ -6,7 +6,8 @@ import { usePart, whileSeen } from '../../base/use-live.ts';
 import type { Dec, Live } from '../../plug.ts';
 import type { CopyNow } from '../../plug/copy.ts';
 import type { Move } from '../../plug/money.ts';
-import { cash, day, hour, seenOf, tone, useKnown, usePlug } from './kit.tsx';
+import { listed } from './cents.ts';
+import { day, hour, seenOf, tone, useKnown, usePlug } from './kit.tsx';
 import { countedOf, type Counted } from '../sheet/rows.ts';
 import { useKept } from './kept.ts';
 import { known } from './trail.ts';
@@ -85,9 +86,9 @@ export function summed(of: readonly { effect: Dec | null }[]): Dec | null {
   }
   return n;
 }
-/** What a line did to everything somebody has, or that nobody knows it. */
-export const Did = ({ of }: { of: Dec | null }): JSX.Element =>
-  of === null ? <span className="dim">not known</span> : <span className={tone(of)}>{cash(of, true)}</span>;
+/** What a line did to everything somebody has, or that nobody knows it. `what`: money that moved stands to its last digit, as in the list. */
+export const Did = ({ of, what = 'trade' }: { of: Dec | null; what?: string }): JSX.Element =>
+  of === null ? <span className="dim">not known</span> : <span className={tone(of)}>{listed(what, of, true)}</span>;
 /** `countedOf`, for a page that says what a move of every price would make. */
 export function useCounted(): Counted {
   const plug = usePlug(),
