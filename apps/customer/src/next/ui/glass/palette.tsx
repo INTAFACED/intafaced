@@ -733,6 +733,8 @@ export function Palette({
       inField = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
+      // Held a little long it is still one press.
+      if (e.repeat) return;
       if (mine && cmd.c.read().open) shut();
       else {
         field.current?.focus();
