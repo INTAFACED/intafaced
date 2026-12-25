@@ -1,48 +1,15 @@
-import { IDENTITY_AUTH_VISITOR_FRONT } from '@intafaced/contracts/identity-auth-procedures';
-import { mayOpenNext, pageSession, signedOut } from '../features/session/page-session';
-import { RETRYABLE_4XX } from '../features/session/session-restore';
-import { createApiClient } from '../shared/api';
-import { couldNotOpen, FOR_EVERYBODY, hadNext, loadPage, rememberNext } from './front';
+import { changedHands, pageSession } from '../features/session/page-session';
+import { pageAt } from './next-paths';
 import { stopped } from './stopped';
 
-async function toTheOldFront(): Promise<void> {
-  // `signOut` tells the page before it has its own promise: one turn later it has
-  await Promise.resolve();
-  await signedOut();
-  // Signed out before anybody said what a visitor gets: that is no no, and the page asks again from its start.
-  if (unsaid()) return location.reload();
-  rememberNext(false);
-  // Where the new front is for everybody the page asks again by itself: after a no it has to rest, or it would load for ever.
-  if (document.documentElement.hasAttribute(FOR_EVERYBODY)) couldNotOpen();
-  // Somebody who signed in at this door is in already: the old front's sign-in page would ask them again.
-  if (pageSession.getState().session) {
-    const on = (await import('../next/boot')).pastTheDoor(location);
-    if (on) return loadPage(on, true);
-  }
-  location.reload();
-}
-
-/** What our server says about somebody who isn't signed in and never had the new front here. Asked once a page; null until it has answered. */
-let visitorsMay: boolean | null = null;
-async function askForVisitors(): Promise<void> {
-  const answer = await createApiClient().call(IDENTITY_AUTH_VISITOR_FRONT, undefined);
-  if (answer.ok) visitorsMay = answer.data.front === 'next';
-  else if (answer.reason !== 'unreachable' && answer.reason !== 'uncertain' && !RETRYABLE_4XX.has(answer.status)) visitorsMay = false;
-}
-function may(): boolean {
-  return pageSession.getState().session === null ? visitorsMay === true || hadNext() : mayOpenNext();
-}
-
+// One app, for everybody and at every address: nothing here asks or remembers which.
 const ASK_AGAIN_MS = 2_000;
-/** Nobody has answered yet: neither who this is, nor what somebody without a sign-in may see. */
+/** Nobody has answered yet who this is. That says nothing about the person: the server takes a new version, or a phone has no line. */
 function unsaid(): boolean {
   const { session, restoreFailed } = pageSession.getState();
-  return session === null && (restoreFailed || (visitorsMay === null && !hadNext()));
+  return session === null && restoreFailed;
 }
-/**
- * No answer says nothing about the person: the beta is taking a new version, or a phone has no line. The old front would show them
- * its sign-in page though they are signed in, so the page says that it waits, and asks until somebody answers.
- */
+/** The page says that it waits, and asks until somebody answers. Without that, somebody who is signed in would stand at the door. */
 async function untilSaid(standBy: (askNow: () => void) => () => void): Promise<void> {
   let askNow: () => void = () => undefined;
   const answered = standBy(() => askNow());
@@ -54,42 +21,28 @@ async function untilSaid(standBy: (askNow: () => void) => () => void): Promise<v
         go();
       };
     });
-    if (pageSession.getState().restoreFailed) await pageSession.retryRestore();
-    const { session, restoreFailed } = pageSession.getState();
-    if (session === null && !restoreFailed) await askForVisitors();
+    await pageSession.retryRestore();
   }
   answered();
 }
 
 /**
- * Asks the server whether this account, or somebody without one, gets the new front, and opens it only after a yes. For somebody without one a yes
- * that this browser heard before is enough. This runs only in a browser that had that yes, or where the new front is for everybody, so the files are fetched while the server is asked. After a no, or
- * when the server takes the account off its list, the page starts again with the old one.
+ * Asks who this is and opens the app for them, or for a visitor. The files come while the server is still asked. A file that doesn't come is told by
+ * `stopped`, which loads the page again once and never in a circle.
  */
-export async function askForNext(): Promise<void> {
+export async function openTheApp(): Promise<void> {
   const files = import('../next/boot');
   // The page that this address opens comes with them. A failed fetch is told below, where it is waited for.
   files.then((next) => next.comeAlong()).catch(() => undefined);
-  await pageSession.start();
-  const asked = askForVisitors();
-  let stop: () => void = () => undefined;
   try {
-    const { session, restoreFailed } = pageSession.getState();
-    if (session === null && !restoreFailed && !hadNext()) await asked;
+    await pageSession.start();
     if (unsaid()) await untilSaid((await files).standBy);
-    if (!may()) return await toTheOldFront();
-    let close: () => void = () => undefined;
-    stop = pageSession.subscribe(() => {
-      if (may()) return;
-      stop();
-      close();
-      void toTheOldFront();
+    (await files).open();
+    // Somebody else's sign-in, found here without a step of theirs: nothing that was read for the one before them may stay. At the door they lead themselves on.
+    pageSession.subscribe(() => {
+      if (changedHands() && pageAt(location.pathname) !== 'door') location.reload();
     });
-    const next = await files;
-    if (may()) close = next.open();
   } catch (error) {
-    stop();
-    // That is no no: it starts again, or says that it stopped.
     await stopped(error);
   }
 }

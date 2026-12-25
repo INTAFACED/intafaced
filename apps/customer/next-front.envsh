@@ -1,9 +1,0 @@
-# Sourced by the nginx image entrypoint, installed by the Dockerfile as /docker-entrypoint.d/17-customer-next-front.envsh.
-#
-# While the new front is for everybody, the page itself says so: a browser that was never here has no other way to know that it
-# should ask (FOR_EVERYBODY in src/app/front.ts). svc-identity reads the same setting, IDENTITY_NEXT_FRONT_EVERYONE, and answers.
-customer_page="${CUSTOMER_PAGE:-/usr/share/nginx/html/index.html}"
-sed -i 's/<html data-front-for-everybody /<html /' "$customer_page"
-if [ "${IDENTITY_NEXT_FRONT_EVERYONE:-}" = yes ]; then sed -i 's/<html /<html data-front-for-everybody /' "$customer_page"; fi
-rm -f "$customer_page.gz"
-unset customer_page

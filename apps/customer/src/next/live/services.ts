@@ -18,7 +18,7 @@ import { derive, has, LOADING, perKey, type Answer, type Get, type Store } from 
 
 // ---------------------------------------------------------------- who
 
-/** The one sign-in of this browser: the same cookie, the same tabs and the same rules as the old front. */
+/** The one sign-in of this browser. */
 const session = pageSession;
 export const signIn: Store<ReturnType<typeof session.getState>> = { read: session.getState, watch: session.subscribe };
 export const userId = derive((get) => get(signIn).session?.userId ?? null);
@@ -56,8 +56,7 @@ function tellLater(tell: () => void) {
 }
 
 /**
- * One read of our services, repeated for as long as somebody watches it. The old front's desk uses the same reads under
- * the same keys, so both fronts ask the same question in the same way.
+ * One read of our services, repeated for as long as somebody watches it. Whoever watches the same key shares it.
  */
 export function read<T>(
   key: string,
@@ -134,7 +133,7 @@ export function answered<T>(one: Reading<{ value: T }>, why = 'It could not be r
   return one.failure && heldReadSeconds(one.failure) === null ? { missing: 'unread', why: readWords(one.failure, why) } : LOADING;
 }
 
-/** One of the app's shared sources (`data/poll.ts`), which Home and Markets read in the old front. */
+/** One of the app's shared sources (`data/poll.ts`). */
 export function polled<T>(make: (env: DataEnv) => Source<T>, why: string): Store<Answer<T>> {
   let made: { api: ApiClient; source: Source<T> } | null = null;
   const own = () => {
@@ -228,7 +227,7 @@ export const me = derive((get) => {
 
 // ---------------------------------------------------------------- the wallet
 
-/** The wallet this tab signs with: the same connection, remembered in the same place, as in the old front. */
+/** The wallet this tab signs with: the same connection, remembered in the same place, as always. */
 export const wallet = createWalletConnection(browserStore());
 export const walletNow: Store<ReturnType<typeof wallet.getState>> = { read: wallet.getState, watch: wallet.subscribe };
 
