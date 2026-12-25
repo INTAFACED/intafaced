@@ -1087,8 +1087,8 @@ export async function runTwinFutures(
     receipt,
     priceByMarket: [...new Set([...a.keys(), ...b.keys()])].map((symbol) => ({
       symbol,
-      a: a.get(symbol) ?? ZERO,
-      b: b.get(symbol) ?? ZERO,
+      pricePnlA: a.get(symbol) ?? ZERO,
+      pricePnlB: b.get(symbol) ?? ZERO,
     })),
     ...(scenario.traderChangeBeforeFunding === undefined ? {} : { traderChangeBeforeFunding: scenario.traderChangeBeforeFunding }),
     identical: identical && isDeepStrictEqual(decisionA, decisionB),

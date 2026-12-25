@@ -188,7 +188,11 @@ const runResultOf = (r: ReplayRunResult) => ({
   changed: outcomeOf(r.changed),
   difference: formatAmount(r.difference),
   differenceCents: formatAmount(r.differenceCents),
-  priceByMarket: r.priceByMarket?.map(({ symbol, a, b }) => ({ symbol, a: formatAmount(a), b: formatAmount(b) })),
+  priceByMarket: r.priceByMarket?.map(({ symbol, pricePnlA, pricePnlB }) => ({
+    symbol,
+    pricePnlA: formatAmount(pricePnlA),
+    pricePnlB: formatAmount(pricePnlB),
+  })),
   ...(r.traderChangeBeforeFunding === undefined ? {} : { traderChangeBeforeFunding: formatAmount(r.traderChangeBeforeFunding) }),
   receipt: r.receipt.map((l) => ({
     key: l.key,

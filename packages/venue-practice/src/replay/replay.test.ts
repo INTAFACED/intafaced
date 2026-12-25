@@ -97,7 +97,11 @@ describe('ten-minute twin-future replay', () => {
       expect(stops).toHaveLength(1);
       expect(stops[0]?.price).toBe(a(gap ? '49002' : '49050'));
       expect(stops[0]?.words).toContain(gap ? 'cost $120.00' : '$0.00 gap');
-      expect(run.priceByMarket?.[0]).toEqual({ symbol: 'BTC-PERP', a: run.baseline.breakdown.pricePnl, b: run.changed.breakdown.pricePnl });
+      expect(run.priceByMarket?.[0]).toEqual({
+        symbol: 'BTC-PERP',
+        pricePnlA: run.baseline.breakdown.pricePnl,
+        pricePnlB: run.changed.breakdown.pricePnl,
+      });
       expect(run.changed.frames.map((f) => f.atMs)).toEqual(run.baseline.frames.map((f) => f.atMs));
     }
   });
