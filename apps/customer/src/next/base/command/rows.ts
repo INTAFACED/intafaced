@@ -8,7 +8,6 @@ import type { PersonOrder } from '../../plug/person.ts';
 import type { SaleAsk } from './sale.ts';
 import type { WaitLook } from '../../plug/waits.ts';
 import type { Visit } from '../house.ts';
-import { isOld } from '../old.ts';
 import { abs, cmp, div, mul, plain as short, round, sub } from '../dec.ts';
 import { KEEPS, lineOf, readFor } from './copied.ts';
 import { deeds, room, topics } from './deeds.ts';
@@ -444,6 +443,17 @@ function askAlias(s: Seen, r: Row): Ask {
     },
   };
 }
+/** An order can keep its id when changed. An untouched field must not undo that change. */
+function sameOrder(a: Order, b: Order): boolean {
+  return (
+    (['market', 'side', 'kind', 'closesOnly', 'role', 'waitsFor'] as const).every((k) => a[k] === b[k]) &&
+    (['size', 'filled', 'price', 'trigger', 'stop', 'target'] as const).every((k) => {
+      const x = a[k],
+        y = b[k];
+      return x == null || y == null ? x == null && y == null : cmp(x, y) === 0;
+    })
+  );
+}
 function askOrder(s: Seen, o: Order, m: Market | null): Ask {
   const priceKey = o.price ?? o.trigger ?? '';
   return {
@@ -453,12 +463,15 @@ function askOrder(s: Seen, o: Order, m: Market | null): Ask {
       { id: 'size', label: 'Size', first: o.size },
     ],
     done: (v) => {
-      const now = list(s.plug.orders).find((x) => x.id === o.id);
-      if (!now)
+      const orders = s.plug.orders.read();
+      if (orders.is !== 'known')
         return {
           field: 'price',
-          words: isOld(s.plug.orders) ? 'Your orders are being checked. Try again in a moment.' : 'This order isn’t open any more.',
+          words: orders.is === 'unknown' ? 'Your orders can’t be read right now.' : 'Your orders are being checked. Try again in a moment.',
         };
+      const now = orders.value.find((x) => x.id === o.id);
+      if (!now) return { field: 'price', words: 'This order isn’t open any more.' };
+      if (!sameOrder(o, now)) return { field: 'price', words: 'This order changed. Open it again to see what changed.' };
       const p = amountOf(v['price'] ?? ''),
         z = amountOf(v['size'] ?? '');
       if (!p) return { field: 'price', words: 'That isn’t a price.' };
