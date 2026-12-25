@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { compilerArgsOf, planOf, shouldEnsureBuilt, threadsOf } from './tsc.mjs';
+import { compilerArgsOf, planOf, run, shouldEnsureBuilt, threadsOf } from './tsc.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const TSRS = join(REPO, 'node_modules', 'tsrs', 'bin', 'tsrs');
@@ -75,7 +75,7 @@ test('off CI the wrapper succeeds with tsrs and --singleThreaded in both --noEmi
   assert.equal(existsSync(join(pkg, 'dist', 'a.js')), true);
 });
 
-test('on CI planOf skips incremental buildinfo and shouldEnsureBuilt skips under TURBO_HASH; tsconfig.base.json leaves checkers uncapped', (t) => {
+test('on CI planOf skips incremental buildinfo and shouldEnsureBuilt skips under TURBO_HASH; tsconfig.base.json keeps checkers: 1 OOM guard', (t) => {
   const pkg = mkdtempSync(join(tmpdir(), 'tsc-ci-fast-'));
   t.after(() => rmSync(pkg, { recursive: true, force: true }));
   mkdirSync(join(pkg, 'src'));
@@ -99,8 +99,8 @@ test('on CI planOf skips incremental buildinfo and shouldEnsureBuilt skips under
   const baseTsconfig = JSON.parse(readFileSync(join(REPO, 'tsconfig.base.json'), 'utf8'));
   assert.equal(
     baseTsconfig.compilerOptions.checkers,
-    undefined,
-    'tsconfig.base.json must not hardcode checkers: 1 (off-CI single-threading is enforced via --singleThreaded in tsc.mjs)',
+    1,
+    'tsconfig.base.json must keep checkers: 1 (#9366 OOM guard for bare tsc calls that bypass tsc.mjs)',
   );
 
   const script = fileURLToPath(new URL('./tsc.mjs', import.meta.url));
@@ -113,4 +113,40 @@ test('on CI planOf skips incremental buildinfo and shouldEnsureBuilt skips under
   const bad = spawnSync(process.execPath, [script, '--noEmit'], { cwd: pkg, env: ciEnv, encoding: 'utf8' });
   assert.notEqual(bad.status, 0);
   assert.match(bad.stdout + bad.stderr, /error TS2322/);
+});
+
+test('standalone emit builds call ensureBuilt outside Turbo and skip it under TURBO_HASH', async (t) => {
+  const pkg = mkdtempSync(join(tmpdir(), 'tsc-emit-ensure-'));
+  t.after(() => rmSync(pkg, { recursive: true, force: true }));
+  mkdirSync(join(pkg, 'src'));
+  writeFileSync(
+    join(pkg, 'tsconfig.json'),
+    JSON.stringify({ compilerOptions: { strict: true, module: 'nodenext', rootDir: 'src', outDir: 'dist' }, include: ['src'] }),
+  );
+  writeFileSync(join(pkg, 'src', 'a.ts'), 'export const a: number = 1;\n');
+
+  const localEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'CI' && k !== 'TURBO_HASH'));
+  const ciStandaloneEnv = { ...localEnv, CI: 'true' };
+  const localTurboEnv = { ...localEnv, TURBO_HASH: 'turbo-local' };
+  const ciTurboEnv = { ...localEnv, CI: 'true', TURBO_HASH: 'turbo-ci' };
+
+  const calls = [];
+  const ensure = async (dir, tasksFor) => {
+    calls.push({ dir, tasksFor });
+  };
+
+  assert.equal(await run(['-p', 'tsconfig.json'], { cwd: pkg, env: localEnv, ensure }), 0);
+  assert.deepEqual(calls, [{ dir: pkg, tasksFor: ['build'] }], 'local standalone emit build calls ensureBuilt with build tasks');
+
+  calls.length = 0;
+  assert.equal(await run(['-p', 'tsconfig.json'], { cwd: pkg, env: ciStandaloneEnv, ensure }), 0);
+  assert.deepEqual(calls, [{ dir: pkg, tasksFor: ['build'] }], 'CI standalone emit build outside Turbo calls ensureBuilt with build tasks');
+
+  calls.length = 0;
+  assert.equal(await run(['-p', 'tsconfig.json'], { cwd: pkg, env: localTurboEnv, ensure }), 0);
+  assert.deepEqual(calls, [], 'local emit build under TURBO_HASH skips ensureBuilt');
+
+  calls.length = 0;
+  assert.equal(await run(['-p', 'tsconfig.json'], { cwd: pkg, env: ciTurboEnv, ensure }), 0);
+  assert.deepEqual(calls, [], 'CI emit build under TURBO_HASH skips ensureBuilt');
 });

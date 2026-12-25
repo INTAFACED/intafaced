@@ -110,6 +110,18 @@
       "rule": "R-reader",
       "file": "tooling/ci/boundary-scan.test.mjs",
       "reason": "the planted faults of the rule itself"
+    },
+    {
+      "rule": "R-reader",
+      "file": "tooling/ci/test-shards.mjs",
+      "detail": "loads account-reader",
+      "reason": "CI test shard scheduling metadata (NO_SERVICES package name string only; never imports or loads @intafaced/account-reader)"
+    },
+    {
+      "rule": "R-reader",
+      "file": "tooling/ci/test-shards.mjs",
+      "detail": "loads address-reader",
+      "reason": "CI test shard scheduling metadata (NO_SERVICES package name string only; never imports or loads @intafaced/address-reader)"
     }
   ]
 }

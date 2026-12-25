@@ -33,16 +33,23 @@ const PASS_THROUGH = new Set([
   '--generateTrace',
 ]);
 
+function projectOf(argv, cwd) {
+  const at = argv.findIndex((a) => a === '-p' || a === '--project');
+  let project = at >= 0 ? argv[at + 1] : 'tsconfig.json';
+  if (project === undefined) return null;
+  project = isAbsolute(project) ? project : resolve(cwd, project);
+  if (existsSync(project) && statSync(project).isDirectory()) project = join(project, 'tsconfig.json');
+  return existsSync(project) ? project : null;
+}
+
 export function planOf(argv, cwd, checker = 'tsc', env = process.env) {
   if (argv.some((a) => PASS_THROUGH.has(a.split('=')[0]))) return { args: argv };
   if (argv.some((a) => !a.startsWith('-') && /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(a))) return { args: argv };
-  if (!argv.includes('--noEmit')) return checker === 'tsrs' ? { args: argv, checker } : { args: argv };
-  const at = argv.findIndex((a) => a === '-p' || a === '--project');
-  let project = at >= 0 ? argv[at + 1] : 'tsconfig.json';
-  if (project === undefined) return { args: argv };
-  project = isAbsolute(project) ? project : resolve(cwd, project);
-  if (existsSync(project) && statSync(project).isDirectory()) project = join(project, 'tsconfig.json');
-  if (!existsSync(project)) return { args: argv };
+  const project = projectOf(argv, cwd);
+  if (!argv.includes('--noEmit')) {
+    return { args: argv, ...(project ? { project } : {}), ...(checker === 'tsrs' ? { checker } : {}), emit: true };
+  }
+  if (!project) return { args: argv };
   // CI runners are ephemeral and Turbo caches task results, not .tsbuildinfo: skip incremental hashing, lockfiles, and git seed lookups.
   if (env.CI) return { args: argv, project, checker };
   const name = `${basename(project, extname(project))}${checker === 'tsrs' ? '.tsrs' : ''}.tsbuildinfo`;
@@ -208,14 +215,17 @@ async function build(args, cwd, { env = process.env } = {}) {
   return first.code;
 }
 
-export async function run(argv, { cwd = process.cwd(), env = process.env } = {}) {
+export async function run(argv, { cwd = process.cwd(), env = process.env, ensure = ensureBuilt } = {}) {
   const plan = planOf(argv, cwd, checkerOf(env), env);
   if (!plan.buildInfo && plan.checker !== 'tsrs') {
-    if (plan.project && shouldEnsureBuilt(env)) await ensureBuilt(dirname(plan.project));
+    if (plan.project && shouldEnsureBuilt(env)) await ensure(dirname(plan.project), plan.emit ? ['build'] : undefined);
     return tsc(plan.args, cwd, { env });
   }
-  if (!plan.buildInfo) return build(plan.args, cwd, { env });
-  if (shouldEnsureBuilt(env)) await ensureBuilt(dirname(plan.project));
+  if (!plan.buildInfo) {
+    if (shouldEnsureBuilt(env)) await ensure(plan.project ? dirname(plan.project) : cwd, ['build']);
+    return build(plan.args, cwd, { env });
+  }
+  if (shouldEnsureBuilt(env)) await ensure(dirname(plan.project));
   const args = process.stdout.isTTY && !argv.some((a) => a.startsWith('--pretty')) ? [...plan.args, '--pretty'] : plan.args;
   const release = await lock(plan.buildInfo, plan.project);
   const seed = seedOf(plan.project, plan.checker);
