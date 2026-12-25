@@ -333,6 +333,18 @@ describe('what was earned', () => {
     for (let k = 1; k < papers.length; k++) expect(papers[k]!.end).toBe(papers[k - 1]!.start);
     // while nothing is known but this moment, nobody can say with what the month began
     expect(statementsOf({ moments: moments.slice(-1), note: null, stopped: null })).toEqual([]);
+    // Catches: "November" over the figures of 28 October to 30 November.
+    const [last, day] = [moments.at(-1)!, 86_400_000];
+    const told = (...at: number[]) =>
+      statementsOf({ moments: [...at.map((t) => ({ ...moments[0]!, t })), last], note: 'So.', stopped: null }).map((one) => one.note);
+    expect(told(Date.UTC(2026, 10, 1) - day / 2, Date.UTC(2026, 11, 1))).toEqual(['So.', 'So.']);
+    expect(told(Date.UTC(2026, 9, 28), Date.UTC(2026, 11, 1))[1]).toBe(
+      'From 28 October to 1 December: the exchange recorded nothing nearer to the first of the month. So.',
+    );
+    expect(told(Date.UTC(2026, 10, 12), Date.UTC(2026, 10, 25))).toEqual([
+      expect.stringMatching(/^From 25 November to \d+ December: /),
+      expect.stringMatching(/^From 12 November to 25 November: /),
+    ]);
     const [year] = yearsOf(rows, [trade], NOW);
     expect(year).toMatchObject({ id: '2026', closed: '20', funding: '-0.37', fees: '-2.04', booked: '17.59', won: 1, lost: 0 });
   });
