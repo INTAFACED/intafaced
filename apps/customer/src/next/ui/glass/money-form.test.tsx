@@ -49,6 +49,7 @@ test.each([
         steps: [],
         needs: null,
       }),
+      just = live(move),
       line = partial<Line>({
         id: 'l',
         what: 'transfer',
@@ -66,6 +67,7 @@ test.each([
             older: async () => false,
           }),
         moves: live([move]),
+        move: () => just,
         people: live([]),
         gaps: live([]),
         review: async () => partial<MoneyReviewed>({ id: 'm', until: Date.now() + 60_000, preview, words: 'TEST', steps: [], must: [] }),
