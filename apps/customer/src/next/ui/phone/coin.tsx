@@ -118,7 +118,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         [
           stop ? 'Move stop' : 'Set stop',
           { k: 'exit', id: a.id, market, what: 'stop' },
-          /* bright only when it is certain that there is none */ stop || guards === 'unknown' || guards === 'fired' ? '' : 'main',
+          /* bright only when it is certain that there is none */ stop || guards !== 'known' ? '' : 'main',
         ],
         // how much is said already: straight to the review, as from a row on Home and from what is typed
         ...(half ? [['Close half', sure(half.draft), 'half-size'] as [string, Page, string]] : []),
@@ -132,7 +132,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
           [
             `${held ? 'Move' : 'Set'} ${market ? `stop of your ${a.symbol}` : 'stop'}`,
             { k: 'exit', id: a.id, market: owned, what: 'stop' },
-            held || read === 'unknown' || market ? '' : 'main',
+            held || read !== 'known' || market ? '' : 'main',
           ],
           [market ? `Target of your ${a.symbol}` : 'Target', { k: 'exit', id: a.id, market: owned, what: 'target' }],
         ]
@@ -374,7 +374,7 @@ function Between({ id }: { id: string }): JSX.Element {
   );
   return <i className="day">{at === null ? null : <b style={{ left: `${at}%` }} />}</i>;
 }
-function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any): void }): JSX.Element | null {
+export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any): void }): JSX.Element | null {
   const plug = usePlug(),
     p = (useKnown(plug.positions) ?? []).find((x) => x.market === market);
   if (!p) return null;
@@ -388,10 +388,10 @@ function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any): void
           {e.ahead ? ' from now' : ''}
           {part && what === 'stop' ? <b className="warn">, for {part} of it</b> : null}
         </>
-      ) : p.guardsRead === 'unknown' ? (
-        `${name} not read`
       ) : what === 'stop' && p.fired ? (
         <b className="warn">Stop fired</b>
+      ) : p.guardsRead !== 'known' ? (
+        `${name} not read`
       ) : (
         `Set a ${what}`
       )}
@@ -399,7 +399,7 @@ function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any): void
     </button>
   );
   return (
-    <div className={p.guardsRead === 'unknown' ? 'own-trade unread' : 'own-trade'}>
+    <div className={p.guardsRead !== 'known' ? 'own-trade unread' : 'own-trade'}>
       <div>
         <b>
           <span className={p.side}>{p.side === 'long' ? 'Long' : 'Short'}</span> {p.leverage}× {placeOf(plug, a, market)}
