@@ -64,7 +64,7 @@ export function Lately(): JSX.Element {
     all = a?.lines ?? [],
     cols = Math.min(w > 1500 ? 3 : w > 660 ? 2 : 1, Math.max(1, Math.ceil(all.length / fit))),
     // the newest, and one line for what came before them: the sums above are of all of it
-    /** With a list missing, no line proves nothing: money may have moved that nobody could read. */ silent = a?.gaps.some((x) =>
+    /** With a list missing, no line proves nothing: money may have moved that nobody could read. */ silent = a?.gaps?.some((x) =>
       x.includes('couldn’t be read'),
     ),
     ever = a?.sums?.lines ?? all.length,
