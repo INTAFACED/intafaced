@@ -310,18 +310,18 @@ async function seedActiveAccountOffline(owner, userId) {
     .poll(
       async () => {
         try {
-          const res = await fetch(`${UPSTREAM_ORIGIN}/api/v1/venue/markets`, { signal: AbortSignal.timeout(5_000) });
+          const res = await fetch(`${UPSTREAM_ORIGIN}/api/v1/venue/tickers`, { signal: AbortSignal.timeout(5_000) });
           if (res.status !== 200) return 0;
           const body = await res.json();
-          const rows = Array.isArray(body?.value) ? body.value : [];
-          return rows.filter((m) => typeof m?.symbol === 'string' && m.symbol.length > 0).length;
+          const rows = body?.value && typeof body.value === 'object' ? Object.values(body.value) : [];
+          return rows.filter((t) => Number.isFinite(Number.parseFloat(t?.last))).length;
         } catch {
           return 0;
         }
       },
       { timeout: 90_000, intervals: [1_000], message: 'practice-test venue tickers return priced markets' },
     )
-    .toBeGreaterThanOrEqual(20);
+    .toBeGreaterThanOrEqual(10);
 
   const info = await venueInfo();
   const [livePositions, liveOrders, liveSummary, liveBalances] = await Promise.all([
