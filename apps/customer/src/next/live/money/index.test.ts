@@ -18,6 +18,7 @@ const w = vi.hoisted(() => {
   return {
     store,
     answers,
+    api: store<unknown>({}),
     readings: new Map<string, ReturnType<typeof store<unknown>>>(),
     userId: store<string | null>('ann'),
     listing: store<unknown>(null),
@@ -32,11 +33,12 @@ const w = vi.hoisted(() => {
 vi.mock('../services', () => {
   const nothing = { data: null, failure: null, at: 0 };
   const read = (key: string) => {
-    if (!w.readings.has(key)) w.readings.set(key, w.store(w.answers.get(/^next-(passage|wallet):/.exec(key)?.[1] ?? key) ?? nothing));
+    if (!w.readings.has(key))
+      w.readings.set(key, w.store(w.answers.get(/^next-(passage|wallet|months):/.exec(key)?.[1] ?? key) ?? nothing));
     return w.readings.get(key);
   };
   return {
-    api: w.store({}),
+    api: w.api,
     userId: w.userId,
     owner: w.owner,
     signIn: w.store({ session: null, restoring: false, restoreFailed: false }),
@@ -93,6 +95,7 @@ function history(owner: string) {
 beforeEach(() => {
   vi.resetModules();
   w.answers.clear();
+  w.answers.set('months', ok({ opening: null, months: [] }));
   w.readings.clear();
   w.tickers = {};
   w.userId.set('ann');
@@ -732,6 +735,67 @@ describe('whose money it is', () => {
       // half a minute later, each read at another moment and the trade elsewhere again
       read(['12-24T12:00', '131'], ['12-24T11:59', '96'], '104', 1_500);
       expect(seen()).toEqual([began, ['1090', '14']]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  // Catches: a month that is over told with other cents to the next device or in March, one that is kept after a single look or while a place is silent,
+  // and a list that can't be read passed off as the figures that were kept.
+  it('keeps a month that is over once it was told the same way twice, and then tells what is kept', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T12:00:00Z') });
+    try {
+      const known = (...of: [string, string][]) => ({
+        known: true,
+        value: of.map(([day, value]) => ({ at: `2026-${day}:00.000Z`, value })),
+      });
+      account('0xann', 'ann', '1118.004');
+      history('0xann');
+      const record = ok({
+        pnl: known(['11-14T00:00', '0'], ['12-01T00:00', '52.006'], ['12-24T12:00', '118.004']),
+        accountValue: known(['11-14T00:00', '1000'], ['12-24T12:00', '1118.004']),
+      });
+      for (const range of ['day', 'week', 'month', 'all']) w.answers.set(`perps-account-history:0xann:${range}`, record);
+      const came = { arrivalId: '1:0x1', kind: 'deposit', asset: 'USDC', amount: '1000', arrivedAt: '2026-11-13T00:00:00.000Z' };
+      w.answers.set('next-arrivals:0xann', ok([came]));
+      w.answers.set('wallet', ok({ rows: [], unread: [] }));
+      w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+      const asked: { opening: unknown; months: { id: string; start: string; end: string; made: string }[] }[] = [];
+      w.api.set({ call: (_record: unknown, input: (typeof asked)[number]) => Promise.resolve({ ok: true, data: asked.push(input) }) });
+      const { moneyWith } = await import('./rooms');
+      const { statements } = moneyWith();
+      const seen = () => {
+        const now = statements.read();
+        return 'value' in now ? now.value.map((one) => [one.id, one.start, one.trading, one.end]) : now;
+      };
+      const looks = (seconds: number) => {
+        vi.setSystemTime(Date.now() + seconds * 1_000);
+        // a new answer of the exchange, which says the same
+        w.readings.get('perps-account-summary:0xann')?.set({ ...(w.answers.get('perps-account-summary:0xann') as object) });
+        return seen();
+      };
+      const told = [
+        ['2026-12', '1052.01', '65.99', '1118'],
+        ['2026-11', '1000', '52.01', '1052.01'],
+      ];
+      expect([looks(0), looks(19), asked]).toEqual([told, told, []]);
+      expect(looks(2)).toEqual(told);
+      expect(asked).toMatchObject([
+        {
+          opening: { at: '2026-11-14T00:00:00.000Z', value: '1000' },
+          months: [{ id: '2026-11', start: '1000', end: '1052.01', made: '52.006' }],
+        },
+      ]);
+      // what another device told first stands, also where it is another figure, and the month that runs begins with it
+      const [first] = asked;
+      const kept = { ...first!.months[0]!, trading: '51.5', end: '1051.5', made: '51.5' };
+      w.readings.get('next-months:ann v:0xann:')!.set(ok({ opening: first!.opening, months: [kept] }));
+      expect(looks(5)).toEqual([
+        ['2026-12', '1051.5', '66.5', '1118'],
+        ['2026-11', '1000', '51.5', '1051.5'],
+      ]);
+      w.readings.get('next-months:ann v:0xann:')!.set(no);
+      const now = statements.read();
+      expect('value' in now && now.value[1]!.note).toContain('can’t be read right now');
     } finally {
       vi.useRealTimers();
     }

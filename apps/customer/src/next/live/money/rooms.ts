@@ -1,9 +1,10 @@
 /** `plug.money`: everything the money rooms read. What sends money is built apart and handed in, so that nothing here can move any. */
 import { coinName } from '@intafaced/contracts/coin-name';
+import type { KeptMonths } from '@intafaced/contracts/trade-kept-months-procedures';
 import { dec, str, times, ZERO } from '../../../data/decimal';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import type { Dec, Live, Range, Refused, Time, Trade } from '../../plug';
-import type { Activity, ActivityAsk, Fees, Money, MoneyPreview, Move, Rate, Somebody, Way, Year } from '../../plug/money';
+import type { Activity, ActivityAsk, Fees, Money, MoneyPreview, Move, Rate, Somebody, Statement, Way, Year } from '../../plug/money';
 import { dayDate } from '../../../shared/time';
 import * as account from '../account';
 import { soonOf } from '../moves/sending/pace';
@@ -22,7 +23,6 @@ import {
   resultsOf,
   rowsOf,
   statementFile,
-  statementsOf,
   uncounted,
   yearFile,
   yearsOf,
@@ -31,9 +31,11 @@ import {
 import { copyStands } from './copied';
 import { gaps, mayLeave, places } from './index';
 import { listed, type Listed } from './lists';
+import { keep, keptMonths } from './months-kept';
+import { keptAlone, monthsOf } from './months';
 import { movesOf, peopleOf } from './moves';
 import { call, names } from './named';
-import { within } from './past';
+import { within, type Past } from './past';
 import { depositRoute, intoSpending, spending, wallet } from './reads';
 import { isHere, settled } from './settled';
 import { answer, beganBy, holdsOn, paidAt, pastFor } from './then';
@@ -219,11 +221,34 @@ const daysFor = perKey((key) => {
   });
 });
 
-/** What a month began with is one figure for good. So nothing is said while the past, or a price of it, is still being read: then it would begin with now. */
-const statementsKept = kept(({ past }: { past: Parameters<typeof statementsOf>[0] }) => statementsOf(past));
-const statements = part((get) => {
-  const past = answer(get(pastFor('ALL recorded')));
-  return !get(settled) || (has(past) && past.value.waiting) ? LOADING : map(past, (value) => statementsKept({ past: value }));
+/** A correction that is gone again a moment later was a list that came late, so a new one waits this long. */
+const STANDS_MS = 60_000;
+/** `whose`: whose it is, and after which month. */
+let correction: { readonly whose: string; readonly told: Dec; readonly other: Dec; readonly since: Time } | null = null;
+function correctionStands(whose: string, now: Dec): boolean {
+  const last = correction?.whose === whose ? correction : null;
+  if (!last || last.told === now) correction = { whose, told: now, other: now, since: 0 };
+  else if (last.other !== now) correction = { ...last, other: now, since: Date.now() };
+  else if (Date.now() - last.since >= STANDS_MS) correction = { ...last, told: now };
+  return correction!.told === now;
+}
+const UNREAD: KeptMonths = { opening: null, months: [] };
+const COUNTED_ANEW = 'The months that are kept for you can’t be read right now, so these figures were counted anew.';
+const monthsNow = kept(({ past, months }: { past: Past; months: KeptMonths | null }) =>
+  months ? monthsOf(past, months) : monthsOf({ ...past, note: past.note === null ? COUNTED_ANEW : `${COUNTED_ANEW} ${past.note}` }, UNREAD),
+);
+const statements = part((get): Answer<readonly Statement[]> => {
+  const [past, own] = [answer(get(pastFor('ALL recorded'))), get(keptMonths)];
+  // Nothing is said while the past, or a price of it, is still being read: a month would begin with now.
+  if (!get(settled) || own === 'loading' || (has(past) && past.value.waiting)) return LOADING;
+  if (!has(past))
+    return past.missing === 'loading' || !own?.months?.months.length
+      ? past
+      : { value: keptAlone(own.months, past.why).statements, at: Date.now() };
+  const { statements: told, next, corrected } = monthsNow({ past: past.value, months: own?.months ?? null });
+  if (!correctionStands(`${own?.whose ?? ''} ${own?.months?.months.at(-1)?.id ?? ''}`, corrected)) return LOADING;
+  if (own?.months && next && !past.late && !past.value.partial) keep(own.whose, next);
+  return { ...past, value: told };
 });
 const yearsKept = kept(({ rows, trades, today }: Pick<Told, 'rows' | 'trades'> & { today: Time }) => yearsOf(rows, trades, today));
 const years = part((get): Answer<readonly Year[]> => {

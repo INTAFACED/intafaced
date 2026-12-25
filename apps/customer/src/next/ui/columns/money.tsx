@@ -1,4 +1,5 @@
 /** Money: everything together, one place, people, and where a move is on its way. */
+import { everywhere } from './locale.ts';
 import { useContext, useState, useSyncExternalStore, type JSX } from 'react';
 import type { Change, Dec, Range } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
@@ -152,7 +153,7 @@ export function Everything(): JSX.Element {
     <>
       <Part name="Month by month" b="at the end" />
       {papers.slice(0, 8).map((s) => (
-        <Fact key={s.id} name={s.name} b={cash(s.end)} />
+        <Fact key={s.id} name={s.name} b={cash(s.end)} title={s.running ? undefined : everywhere(s.to)} />
       ))}
     </>
   ) : null;

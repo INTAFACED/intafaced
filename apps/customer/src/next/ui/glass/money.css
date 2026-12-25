@@ -1819,6 +1819,12 @@
     & .name {
       color: var(--w1);
     }
+    & > i {
+      display: flex;
+      align-items: center;
+      font-size: 11px;
+      color: var(--w3);
+    }
     & .n {
       color: var(--w1);
       font-weight: 570;
