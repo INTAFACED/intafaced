@@ -221,7 +221,7 @@ describe('the stop on the exchange is the truth', () => {
     const tab = await holding(x);
     const stop = x.resting(BTC)[0]!;
     const draft = async (): Promise<Draft> => {
-      if (way === 'protect') return { do: 'protect', market: BTC, stop: '49000' };
+      if (way === 'protect') return { do: 'protect', market: BTC, stop: '49000', target: 'keep' };
       if (way === 'add') return adds('as meant');
       await press(tab, adds('no', { kind: 'limit', price: '49500' }));
       return { do: 'change order', orderId: x.resting(BTC).find((o) => !o.trigger)!.venueClientOrderId!, price: '49400' };
