@@ -39,16 +39,32 @@ async function letters(page) {
 /** How evenly pictures come for two seconds, and how much of the time the page is busy. */
 const smooth = (page) => page.evaluate(async () => { const at = []; let long = 0; const o = new PerformanceObserver((l) => l.getEntries().forEach((e) => (long += e.duration))); try { o.observe({ type: 'longtask' }); } catch {} await new Promise((ok) => { const go = (t) => { at.push(t); at.at(-1) - at[0] > 2000 ? ok() : requestAnimationFrame(go); }; requestAnimationFrame(go); }); o.disconnect(); const d = at.slice(1).map((t, i) => t - at[i]).sort((a, b) => a - b); return { frames: d.length, median: Math.round(d[d.length >> 1]), worst: Math.round(d.at(-1)), longtasks: Math.round(long) }; });
 const only_ = only.split(',').filter(Boolean);
-for (const [name, room] of Object.entries(app.rooms)) {
+// What somebody does in a room, for the windows and menus that open there.
+const ACTS = {
+  'desk+keys': (p) => p.keyboard.press('?'),
+  'desk+search': async (p) => { await p.keyboard.press('Control+k'); await p.waitForTimeout(500); await p.keyboard.type('long btc $500'); },
+  'desk+desks': (p) => p.locator('[data-desks]').first().click(),
+  'desk+add': (p) => p.locator('[data-add]').first().click(),
+  'desk+box': (p) => p.keyboard.press('Alt+m'),
+  'desk+settings': (p) => p.keyboard.press(','),
+  'desk+markets': (p) => p.locator('footer button', { hasText: 'Markets' }).first().click(),
+  'home+search': async (p) => { await p.keyboard.press('Control+k'); await p.waitForTimeout(500); await p.keyboard.type('btc'); },
+};
+const all = [...Object.keys(app.rooms), ...Object.keys(ACTS)].map((name) => [name, name.split('+')[0]]);
+for (const [name, from] of all) {
+  const room = app.rooms[from];
   if (only_.length && !only_.includes(name)) continue;
   const mine = (said.rooms[name] = {});
   for (const [size, [width, height, deviceScaleFactor]] of Object.entries(SCREENS)) {
     const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor, locale: 'en-US' });
     const page = await ctx.newPage(), errors = []; page.on('pageerror', (e) => errors.push(String(e).slice(0, 160)));
     try {
-      app.use(name); await page.clock.install({ time: room.at });
+      app.use(from);
+      // Only the date is the recording's; timers and pictures run as they do for anybody.
+      await page.addInitScript((off) => { const Real = Date, now = () => Real.now() + off; globalThis.Date = new Proxy(Real, { construct: (T, a, N) => Reflect.construct(T, a.length ? a : [now()], N === globalThis.Date ? T : N), apply: () => new Real(now()).toString(), get: (T, k) => (k === 'now' ? now : Reflect.get(T, k)) }); }, room.at - Date.now());
       await page.addInitScript((keep) => { for (const [k, v] of Object.entries(keep)) try { localStorage.setItem(k, v); } catch {} }, room.keep ?? {});
       await page.goto(AT + room.url, { timeout: 30000 }); await page.waitForTimeout(4500);
+      if (ACTS[name]) { await ACTS[name](page); await page.waitForTimeout(1200); }
       await page.screenshot({ path: `${out}/${size}-${name}.png`, timeout: 20000 });
       const it = (mine[size] = { faults: await page.evaluate(faults), errors });
       if (size === '100') { it.fonts = await letters(page).catch((e) => String(e).slice(0, 100)); it.smooth = await smooth(page); it.gpu = await page.evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'); const x = g?.getExtension('WEBGL_debug_renderer_info'); return x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : 'none'; }); it.missed = app.missed(); }
