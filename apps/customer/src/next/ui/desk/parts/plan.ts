@@ -2,7 +2,7 @@ import { readSize } from '../look/number';
 import { useTicketOptions } from './Preferences';
 import { useMargins } from '../margins';
 import { coverage } from '../protection';
-import { useRef, useEffect, useEffectEvent, useState } from 'react';
+import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState } from 'react';
 import type { Dec, Draft, Market, Plug, Quote, Side, Size } from '../../../plug';
 import { NOT_YET } from '../../../base/known';
 import { cmp, div, isDec, min, max, mul, round, toStep } from '../../../base/dec';
@@ -163,8 +163,8 @@ export function usePlan(m: Market) {
       lastsFor('rests');
     }
   });
-  // A price that was pressed is taken over once.
-  useEffect(() => takeOver(), [events.limit, m.id]);
+  // Apply the price before paint so the ticket can focus Size before the next digit.
+  useLayoutEffect(() => takeOver(), [events.limit, m.id]);
   // Reset any in-progress ticket draft when leaving the desk (including into hidden <Activity>) so returning starts fresh.
   const resetDraft = useEffectEvent(() => {
     sideTo(pos?.side ?? 'long');
@@ -239,7 +239,8 @@ export function usePlan(m: Market) {
   // A stop that comes after the liquidation is none to follow: the ticket starts with one that works.
   const theirStop = pos?.side === side ? coverage(pos) : null;
   // Where the stop there is for a part, a new part gets one only from somebody who says so: here, or in the review, which offers it.
-  const protect = protected0 ?? (m.kind === 'perp' && !theirStop?.status.startsWith('Partial'));
+  const protect =
+    protected0 ?? (m.kind === 'perp' && !theirStop?.status.startsWith('Partial') && (p.replayAt === undefined || !pos || !!theirStop?.all));
   const oldStop = theirStop?.status === 'After liquidation' ? null : (theirStop?.trigger ?? (theirStop?.all ? pos?.stop?.trigger : null));
   const stopValue =
     stop ??

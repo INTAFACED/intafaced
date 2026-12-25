@@ -1,5 +1,15 @@
 /** Home can read one public snapshot before the copy is ready. Only the confirmed practice account can ever open a review. */
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode, type PointerEvent } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type PointerEvent,
+} from 'react';
 import { against, byLoss, DEFAULT_MOVE, joining } from '../../base/trade-risk.ts';
 import { coverOf } from '../../base/cover.ts';
 import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
@@ -19,6 +29,8 @@ import { formsOf } from '../glass/stage-ask.ts';
 import { Percent } from './percent.tsx';
 import { showLine, type First } from './entry.ts';
 import { asOf, Scenario, PriceTotal, question, useQuestion, useScenario, exitWord } from './scenario.tsx';
+import { signedUsd, utcDateTime } from '../replay/format.ts';
+import { recentReplay, watchRecentReplay } from '../replay/recent.ts';
 
 const ANY = () => true;
 /** So long the figure of a read stands without its time beside it. */
@@ -887,9 +899,30 @@ export function Finding({ phone = false }: { phone?: boolean }) {
         </>
       )}
       {!snapshot && focus ? <Follow phone={phone} /> : null}
+      {!empty && there ? <CostliestTenMinutes /> : null}
       <Acceptance />
       <Holds name={phone ? 'warning-phone' : 'warning'} waits={!there && !empty} />
     </div>
+  );
+}
+
+/** Under a read or copied account whose trades are already known: enter Both futures for that exact account. */
+function CostliestTenMinutes() {
+  const { info, borrowed } = useReading()!;
+  const house = useContext(HouseIs);
+  const seen = useSyncExternalStore(watchRecentReplay, () => recentReplay(info?.address));
+  if (!house?.plug.replay || !house.leave) return null;
+  const label = borrowed ? 'Costliest ten minutes' : 'Your costliest ten minutes';
+  const meta = seen
+    ? `${utcDateTime(seen.startMs)}${seen.traderChangeBeforeFunding !== undefined ? ` · ${signedUsd(seen.traderChangeBeforeFunding)}` : ''}`
+    : 'Live them twice';
+  return (
+    <button type="button" className="ft-query" onClick={() => house.leave?.({ room: 'replay' })}>
+      <span>
+        {label} · {meta}
+      </span>
+      <b>↗</b>
+    </button>
   );
 }
 

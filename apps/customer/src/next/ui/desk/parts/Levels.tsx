@@ -2,7 +2,7 @@ import { useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent
 import type { Dec, Market, Order, Position } from '../../../plug';
 import { ifClosed } from '../../../base/at-price';
 import { cmp, isDec, toPixel } from '../../../base/dec';
-import { makes, Pair, price, tone, useFeed, usePlug, useShell, val } from '../core';
+import { cash, makes, Pair, price, tone, useFeed, usePlug, useShell, val } from '../core';
 import { PriceStudy, usePricePoint } from './PriceStudy';
 import { coverage } from '../protection';
 import { shifted, type Plan } from './plan';
@@ -159,7 +159,9 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
         >
           <span>{r.name === 'Break-even' ? 'Costs covered' : r.name}</span>
           <span>{price(r.value, m)}</span>
-          <span className={tone(r.profit)}>{r.profit != null ? makes(r.profit) : pos ? 'Unknown' : ''}</span>
+          <span className={tone(r.profit)}>
+            {r.profit != null ? (t.p.replayAt !== undefined ? cash(r.profit, true) : makes(r.profit)) : pos ? 'Unknown' : ''}
+          </span>
         </button>
       ))}
       {pos ? (

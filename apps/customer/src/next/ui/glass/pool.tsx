@@ -90,8 +90,11 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
     const seed = new URLSearchParams(location.search).get('t');
     if (seed) l.seed = Number(seed);
     const read = (): void => {
-      const at = ink.current!.getBoundingClientRect(),
-        z = at.width ? ink.current!.clientWidth / at.width : 1,
+      // A queued frame can run after navigation detaches the canvas, before effect cleanup.
+      const canvas = ink.current;
+      if (!canvas) return;
+      const at = canvas.getBoundingClientRect(),
+        z = at.width ? canvas.clientWidth / at.width : 1,
         now = performance.now();
       // How far a pane has come up is asked only while it comes up: that question costs more than where it stands.
       for (const [el, { since, ...k }] of looks.current) {

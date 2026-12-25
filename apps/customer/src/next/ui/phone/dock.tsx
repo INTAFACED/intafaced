@@ -110,8 +110,11 @@ export function Dock({
         else if (v.room === 'activity' || v.room === 'markets') to({ k: v.room });
         else if (v.room === 'desk')
           to({ k: 'told', words: 'The desk needs a big screen. Here you trade from each coin’s own page.', good: false });
-        else if (v.room === 'door') house.current.leave?.(v);
-        else if (v.room === 'home') {
+        else if (v.room === 'door' || v.room === 'replay') {
+          field.current?.blur();
+          clear();
+          house.current.leave?.(v);
+        } else if (v.room === 'home') {
           field.current?.blur();
           clear();
           walk.current('home');

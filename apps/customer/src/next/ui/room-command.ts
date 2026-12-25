@@ -56,6 +56,13 @@ export function createRoomCommand({
       go: () => to(coinOf(plug, here() ?? 'BTC-PERP')),
     });
   places.push({
+    id: 'replay',
+    title: 'Your costliest ten minutes',
+    also: 'both futures replay ten minutes live twice hyperliquid worst decision',
+    kind: 'room',
+    go: () => visit({ room: 'replay' }, to, looking),
+  });
+  places.push({
     id: 'colours',
     title: 'Colours',
     also: 'colors tones themes look dark light corners',

@@ -69,7 +69,7 @@ import './palette.css';
 import { composing, ENTER, keys } from '../../base/keys.ts';
 import { inCents } from '../../base/total.ts';
 
-export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account';
+export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account' | 'replay';
 interface Props {
   plug: Plug;
   go(p: Page): void;
@@ -91,7 +91,7 @@ export function useCommand({ plug, go, room, here }: Props) {
           if (v.room === 'deal') to(pageAt(v) ?? { k: 'activity' });
           else if (v.market) to(coinOf(plug, v.market));
           else if (looking) return;
-          else if (v.room === 'desk') now.current.room('desk');
+          else if (v.room === 'desk' || v.room === 'replay') now.current.room(v.room);
           else if (v.room === 'money' || v.room === 'activity' || v.room === 'markets' || v.room === 'home') now.current.room(v.room);
           else if (v.room === 'account' || v.room === 'help') to(pageAt(v) ?? { k: 'account' });
           else if (v.room === 'door') now.current.room('door');

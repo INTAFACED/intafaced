@@ -80,6 +80,7 @@ import { dollars } from '../../base/dollars';
 import type { ProductProps, Room } from '../../base/house';
 import { chosenName } from '../../base/named';
 import { pageSize, sharpOf } from '../../base/size';
+import { clockTime, dayDate } from '../../base/shared';
 import { usePrices, useUnsure } from '../../base/prices';
 import { HandsContext, type Hands } from './parts';
 import { cap, keys } from '../../base/keys';
@@ -378,8 +379,10 @@ function Footer() {
     <footer ref={foot} className={'foot ' + (told.live ? '' : told.quiet ? 'waking' : 'old')}>
       <span role="status">
         <i className="dot" />
-        <span className="sayAll">{told.say}</span>
-        <span className="sayShort">{online ? 'Reconnecting…' : 'Offline'}</span>
+        <span className="sayAll">
+          {p.replayAt === undefined ? told.say : `Replay · ${dayDate(p.replayAt, 'UTC')}, ${clockTime(p.replayAt, 'UTC')}`}
+        </span>
+        <span className="sayShort">{p.replayAt !== undefined ? 'Replay' : online ? 'Reconnecting…' : 'Offline'}</span>
       </span>
       {p.mode === 'watching' && <span>View only</span>}
       <LeftToday />

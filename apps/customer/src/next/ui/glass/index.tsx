@@ -34,6 +34,13 @@ const MarketsRoom = later<RoomProps>(() => import('./markets.tsx').then((m) => m
 const MoneyRoom = later<RoomProps>(() => import('./money.tsx').then((m) => m.MoneyRoom));
 const ActivityRoom = later<RoomProps>(() => import('./activity.tsx').then((m) => m.ActivityRoom));
 const AccountRoom = later<RoomProps>(() => import('../you/room.tsx').then((m) => m.AccountRoom));
+const ReplayRoom = later<{
+  plug: Plug;
+  back: () => void;
+  phone: boolean;
+  leave?: ProductProps['leave'];
+  onDeskOpen?: (open: boolean) => void;
+}>(() => import('../replay/index.tsx').then((m) => m.ReplayRoom));
 const Stage = later<RoomProps>(
   () => import('./stage.tsx').then((m) => m.Stage),
   (p) => p.shut,
@@ -42,7 +49,7 @@ const Tuner = later<{ shut(): void }>(
   () => import('./tuner.tsx').then((m) => m.Tuner),
   (p) => p.shut,
 );
-const LATER = { markets: MarketsRoom, money: MoneyRoom, activity: ActivityRoom, account: AccountRoom };
+const LATER = { markets: MarketsRoom, money: MoneyRoom, activity: ActivityRoom, account: AccountRoom, replay: ReplayRoom };
 const QUIET_WAY: RoomProps = { trail: [], back: () => {}, shut: () => {} };
 /** What opens the sheet: a press on Home, and one in what the line at the top found. */
 const OPENS = '.glass main button:not([type=submit]), .glass .found button';
@@ -64,13 +71,13 @@ const FORMS = new Set([
   'people',
   'move',
 ]);
-const ICON: Record<Exclude<Room, 'account'>, string> = {
+const ICON: Record<Exclude<Room, 'account' | 'replay'>, string> = {
   home: 'M3 8.200 9 3l6 5.200V15H3zM7.200 15v-4h3.600v4',
   markets: 'M3 13l3.600-4.500 3 2.500L15 4M11.200 4H15v3.800',
   money: 'M3 5.500h12v8.500H3zM3 5.500 12 3v2.500M11.800 9.800h.2',
   activity: 'M2.500 9.500h3L7.500 4l3 10 2-4.500h3',
 };
-const NAMES: readonly (readonly [Exclude<Room, 'account'>, string])[] = [
+const NAMES: readonly (readonly [Exclude<Room, 'account' | 'replay'>, string])[] = [
   ['home', 'Home'],
   ['markets', 'Markets'],
   ['money', 'Money'],
@@ -172,7 +179,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
       plug,
       open,
       times,
-      ...(leave ? { leave } : {}),
+      leave: (to) => (to.room === 'replay' ? visit('replay') : leave?.(to)),
       ...(elsewhere ? { elsewhere } : {}),
       ...(href ? { href } : {}),
       desk: (market) => leave?.({ room: 'desk', ...(market ? { market } : {}) }),
@@ -192,8 +199,10 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
   useIntent(Stage, OPENS);
   // The strip of colours lies over everything, so Escape takes it away first.
   const [tuner, tune] = useTuner();
-  useStageKeys(!under && (tuner || trail.length > 0), () => (tuner ? tune(false) : set((t) => t.slice(0, -1))));
-  useStageKeys(!under && !tuner && !trail.length, () => times.line.now());
+  const [replayDeskOpen, setReplayDeskOpen] = useState(false);
+  const covered = !!under || (room === 'replay' && replayDeskOpen);
+  useStageKeys(!covered && (tuner || trail.length > 0), () => (tuner ? tune(false) : set((t) => t.slice(0, -1))));
+  useStageKeys(!covered && !tuner && !trail.length, () => times.line.now());
   const some = known(usePart(seenOf(plug).holdings, () => sharesOf(plug).length > 2)) === true;
   const [wide, stretch] = useState(innerWidth >= 2600);
   useEffect(() => {
@@ -207,8 +216,8 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
       <WouldIs.Provider value={would}>
         <Pool calm={some ? 0 : 0.8}>
           <div
-            className={`glass${under ? ' staged' : room !== 'home' ? '' : wide ? ' wide' : trail.length ? ' staged' : ''}${asks ? ' asks' : ''}`}
-            inert={under}
+            className={`glass${covered ? ' staged' : room === 'home' ? (wide ? ' wide' : trail.length ? ' staged' : '') : room === 'replay' && trail.length ? ' staged' : ''}${asks ? ' asks' : ''}`}
+            inert={covered}
           >
             <header className="bar">
               <span className="brand">
@@ -218,7 +227,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
                 plug={plug}
                 cmd={cmd}
                 go={(p) => open('home', 0, '', p)}
-                home={room === 'home' && !under && !trail.length && !asks}
+                home={room === 'home' && !covered && !trail.length && !asks}
                 reviewing={trail.some((p) => p.k === 'sure' || p.k === 'suresell' || p.k === 'suremoney')}
               />
               <Who
@@ -233,7 +242,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
               <Lens<Room>
                 tall
                 label="Rooms"
-                on={room}
+                on={room === 'replay' ? 'home' : room}
                 set={visit}
                 near={nearRoom}
                 of={NAMES.map(
@@ -265,6 +274,31 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
                       <MoneyRoom {...props} />
                     ) : r === 'account' ? (
                       <AccountRoom {...props} />
+                    ) : r === 'replay' ? (
+                      shown ? (
+                        <main>
+                          <ReplayRoom
+                            plug={plug}
+                            back={() => visit('home')}
+                            phone={false}
+                            onDeskOpen={setReplayDeskOpen}
+                            leave={(to) => {
+                              if (
+                                to.room === 'home' ||
+                                to.room === 'markets' ||
+                                to.room === 'money' ||
+                                to.room === 'activity' ||
+                                to.room === 'account' ||
+                                to.room === 'replay'
+                              ) {
+                                visit(to.room);
+                                return;
+                              }
+                              leave?.(to);
+                            }}
+                          />
+                        </main>
+                      ) : null
                     ) : (
                       <ActivityRoom {...props} />
                     )}
@@ -272,7 +306,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
                 </Activity>
               );
             })}
-            {room === 'home' && !wide && trail.length ? <Stage {...way} /> : null}
+            {((room === 'home' && !wide) || room === 'replay') && trail.length ? <Stage {...way} /> : null}
             {tuner ? <Tuner shut={() => tune(false)} /> : null}
           </div>
         </Pool>
