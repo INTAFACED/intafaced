@@ -11,9 +11,14 @@ export function useChange(m?: Market, q?: Quote) {
   const p = usePlug(),
     id = m?.group === 'stock' && usListed.has(m.base) ? m.id : undefined;
   const hours = useFeed(useMemo(() => (id ? p.candles(id, '1h') : none), [id, p]));
-  if (!id) return { value: q?.change24h, label: '24h', stock: false };
+  if (!id) return { value: q?.change24h, label: '24h', stock: false, reading: false };
   const { close, label } = newYork();
   const last = close && val(hours)?.find((b) => b.t === close - 3600000)?.c;
   const ref = last && last > 0 ? last.toFixed(12) : null;
-  return { value: q && ref && Number(ref) > 0 ? div(sub(q.mark, ref), ref, 'half-up') : null, label, stock: true };
+  return {
+    value: q && ref && Number(ref) > 0 ? div(sub(q.mark, ref), ref, 'half-up') : null,
+    label,
+    stock: true,
+    reading: hours.is === 'loading',
+  };
 }

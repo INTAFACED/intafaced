@@ -305,7 +305,7 @@ const WatchRow = memo(function WatchRow({
       {q ? (
         <>
           <span>{price(q.mark, m)}</span>
-          <span className={s.is === 'old' ? 'past' : tone(change.value, 'percent')}>{pct(change.value)}</span>
+          <span className={s.is === 'old' ? 'past' : tone(change.value, 'percent')}>{change.reading ? '…' : pct(change.value)}</span>
         </>
       ) : (
         <State of={s} />
