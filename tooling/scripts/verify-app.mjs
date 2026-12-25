@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CHECKOUT, slotClaims, slotPorts } from './local-test-facts.mjs';
 import { JOURNEY_DIR, onlyReady, readyStack, realIo, refusal } from './journey-local.mjs';
+import { stepsOf } from '../ci/journey-verdict.mjs';
 import { WORLD, declaredWorld, stackFresh } from '../../apps/customer/tests/real-app/world-line.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -140,13 +141,14 @@ function journeyIndex(files, read) {
       others: 0,
     };
     for (const t of titles) {
-      const m = STEP_TITLE.exec(t.title);
-      if (!m) continue;
-      const e = entry(m[1]);
-      if (!e.files.has(file)) e.files.set(file, { ...facts });
-      const n = Number(m[2]);
-      if (!e.steps.has(n)) e.steps.set(n, []);
-      e.steps.get(n).push({ file, line: t.line, title: t.title, words: m[3].trim() });
+      const words = STEP_TITLE.exec(t.title)?.[3].trim() ?? '';
+      for (const step of stepsOf(t.title)) {
+        const [id, n] = step.split('#');
+        const e = entry(id);
+        if (!e.files.has(file)) e.files.set(file, { ...facts });
+        if (!e.steps.has(Number(n))) e.steps.set(Number(n), []);
+        e.steps.get(Number(n)).push({ file, line: t.line, title: t.title, words });
+      }
     }
     for (const [, e] of index)
       for (const [f, info] of e.files) if (f === file) info.others = titles.filter((t) => !STEP_TITLE.test(t.title)).length;
@@ -185,59 +187,6 @@ function actorsUsed(plain) {
   ].filter(Boolean);
 }
 
-function roomRows(src) {
-  const rows = [];
-  for (const m of src.matchAll(/\{\s*path:\s*'([^']+)'([^{}]*)\}/g)) {
-    const screen = /\bscreen:\s*'([^']+)'/.exec(m[2])?.[1] ?? null;
-    const alias = /\balias:\s*'([^']+)'/.exec(m[2])?.[1] ?? null;
-    rows.push({ path: m[1], screen, alias });
-  }
-  return rows;
-}
-
-function roomFor(rooms, testPath) {
-  const segs = testPath.split(/[?#]/)[0].replace(/\/$/, '').split('/');
-  const fits = (pattern) => {
-    const want = pattern.replace(/\/$/, '').split('/');
-    if (!want.at(-1)?.endsWith('*') && want.length !== segs.length) return false;
-    return want.every((w, i) => w === '*' || (w.startsWith(':') ? Boolean(segs[i]) : w === segs[i] || segs[i] === '…'));
-  };
-  const exact = segs.join('/') || '/';
-  let room = rooms.find((r) => r.path === exact) ?? rooms.find((r) => fits(r.path));
-  for (let hops = 0; room?.alias && hops < 3; hops++) room = rooms.find((r) => r.path === room.alias.split('?')[0]);
-  return room ?? null;
-}
-
-function importClosure(entry, read) {
-  const seen = new Set();
-  const todo = [entry];
-  while (todo.length) {
-    const file = todo.shift();
-    if (seen.has(file)) continue;
-    const src = read(file);
-    if (src === null) continue;
-    seen.add(file);
-    for (const m of src.matchAll(/^\s*(?:import|export)\b[^;]*?\bfrom\s*'(\.[^']+)'/gm)) {
-      const base = path.resolve(path.dirname(file), m[1]);
-      const hit = [base, `${base}.tsx`, `${base}.ts`, path.join(base, 'index.tsx'), path.join(base, 'index.ts')].find(
-        (f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && read(f) !== null,
-      );
-      if (hit) todo.push(hit);
-    }
-  }
-  return [...seen];
-}
-
-function boundKeys(src) {
-  const out = [];
-  const lines = src.split('\n');
-  lines.forEach((l, i) => {
-    for (const m of l.matchAll(/\b(?:event|e|ev|evt)\.key\s*===?\s*(['"])((?:\\.|(?!\1).)+)\1/g))
-      out.push({ key: m[2] === ' ' ? 'Space' : m[2], line: i + 1 });
-  });
-  return out;
-}
-
 function standIns(doc) {
   const at = doc.indexOf('## Every Customer door is reachable');
   if (at < 0) return [];
@@ -255,21 +204,6 @@ const waits = (step) => (step.waits ? ` (waits: ${step.waits})` : '');
 
 const relJourney = (file) => `apps/customer/tests/real-app/${file}`;
 
-function keyList(keys) {
-  const by = new Map();
-  for (const k of keys) by.set(k.key, [...(by.get(k.key) ?? []), `\`${k.at}\``]);
-  return [...by].map(([key, at]) => `${key} (${at.join(', ')})`).join(', ');
-}
-
-function roomKeys(app, p) {
-  const room = roomFor(app.rooms, p);
-  if (!room) return 'No room row in `apps/customer/src/app/rooms/` names it by a fixed path (a computed row), so its keys were not read.';
-  if (!room.screen)
-    return `Its room (\`${room.path}\`) has no screen under \`apps/customer/src/features/<id>/screen/\` or \`apps/customer/src/screens/\`, so its keys are not mapped.`;
-  const keys = app.screenKeys(room.screen);
-  return keys.length ? `Keys its screen binds: ${keyList(keys)}.` : 'Its screen binds no key by name.';
-}
-
 function stepNeeds(j, tests, found) {
   const needs = new Set();
   for (const t of tests) {
@@ -280,7 +214,7 @@ function stepNeeds(j, tests, found) {
   return needs.size ? ` It needs ${[...needs].join(', ')}.` : '';
 }
 
-function featureMarkdown(j, found, app = null) {
+function featureMarkdown(j, found, doors = []) {
   const files = found ? [...found.files.keys()] : [];
   const infos = found ? [...found.files.values()] : [];
   const out = [];
@@ -313,10 +247,8 @@ function featureMarkdown(j, found, app = null) {
   );
   out.push('', '## How to get to it (user POV)', '');
   const paths = [...new Set(infos.flatMap((i) => i.paths))];
-  if (paths.length)
-    for (const p of paths) out.push(`- Open \`${p}\` in the app (the journey's tests open it).${app ? ` ${roomKeys(app, p)}` : ''}`);
+  if (paths.length) for (const p of paths) out.push(`- Open \`${p}\` in the app (the journey's tests open it).`);
   else out.push('- The tests open no page by a fixed path: read the step tests for how a person gets there.');
-  if (app?.shellKeys.length) out.push(`- On every page with the app's top bar: ${keyList(app.shellKeys)}.`);
   out.push('', '## Driving it with verify', '', 'Preconditions:', '');
   out.push(`- \`${RUN} doctor\` ends \`worth driving\`.`);
   for (const [f, i] of found?.files ?? [])
@@ -358,7 +290,7 @@ function featureMarkdown(j, found, app = null) {
   const waiting = j.steps.filter((st) => st.waits).map((st) => `#${st.n}${waits(st)}`);
   if (waiting.length)
     gotchas.push(`Waiting on someone outside: ${waiting.join('; ')}. Such a step may fail until then; never weaken it to pass.`);
-  for (const d of app?.doors ?? [])
+  for (const d of doors)
     if (paths.some((p) => d.names.includes(p.split('/')[1]?.toLowerCase())))
       gotchas.push(
         `TEST stand-in: on this stack the ${d.door} door's outside part (${d.notConnected}) is not connected, so a step meets the stand-in or a refusal by name, never the real provider (docs/LOCAL-TEST-STACK.md, "Every Customer door is reachable").`,
@@ -637,7 +569,7 @@ const git = (...args) => spawnSync('git', args, { cwd: CHECKOUT, encoding: 'utf8
 function journeyFilesOnDisk() {
   return fs
     .readdirSync(JOURNEY_DIR)
-    .filter((f) => /^J-[A-Za-z0-9._-]+\.pw\.mjs$/.test(f))
+    .filter((f) => /^(?:J|next)-[A-Za-z0-9._-]+\.pw\.mjs$/.test(f))
     .sort();
 }
 
@@ -1039,48 +971,11 @@ async function stop(io) {
   return r.code === 0 && !left.length ? 0 : 1;
 }
 
-const CUSTOMER_SRC = path.join(CHECKOUT, 'apps', 'customer', 'src');
-
-const screenIndex = (src, id) => {
-  const moved = path.join(src, 'features', id, 'screen', 'index.tsx');
-  return fs.existsSync(moved) ? moved : path.join(src, 'screens', id, 'index.tsx');
-};
-
-function appFacts(src = CUSTOMER_SRC, doc = path.join(CHECKOUT, 'docs', 'LOCAL-TEST-STACK.md')) {
-  const cache = new Map();
-  const read = (f) => {
-    if (!cache.has(f)) cache.set(f, fs.existsSync(f) && fs.statSync(f).isFile() ? fs.readFileSync(f, 'utf8') : null);
-    return cache.get(f);
-  };
-  const keysFrom = (entry) =>
-    importClosure(entry, read).flatMap((f) => boundKeys(read(f)).map((k) => ({ key: k.key, at: `${path.relative(src, f)}:${k.line}` })));
-  const roomsDir = path.join(src, 'app', 'rooms');
-  const rooms = fs
-    .readdirSync(roomsDir)
-    .filter((f) => /^[a-z]+\.ts$/.test(f) && f !== 'room.ts')
-    .flatMap((f) => roomRows(read(path.join(roomsDir, f))));
-  const shellKeys = keysFrom(path.join(src, 'app', 'Shell.tsx'));
-  const shellAt = new Set(shellKeys.map((k) => k.at));
-  const screens = new Map();
-  return {
-    rooms,
-    shellKeys,
-    screenKeys: (id) => {
-      if (!screens.has(id))
-        screens.set(
-          id,
-          keysFrom(screenIndex(src, id)).filter((k) => !shellAt.has(k.at)),
-        );
-      return screens.get(id);
-    },
-    doors: fs.existsSync(doc) ? standIns(fs.readFileSync(doc, 'utf8')) : [],
-  };
-}
-
 function map(opts, io) {
   const journeys = JSON.parse(fs.readFileSync(JOURNEYS_JSON, 'utf8'));
   const index = loadIndex();
-  const app = appFacts();
+  const doc = path.join(CHECKOUT, 'docs', 'LOCAL-TEST-STACK.md');
+  const doors = fs.existsSync(doc) ? standIns(fs.readFileSync(doc, 'utf8')) : [];
   const unknown = opts.ids.filter((id) => !journeys.some((j) => j.id === id));
   if (unknown.length) {
     io.say(`${PREFIX} map: not in docs/roadmap/journeys.json: ${unknown.join(', ')}`);
@@ -1088,7 +983,7 @@ function map(opts, io) {
   }
   fs.mkdirSync(FEATURES_DIR, { recursive: true });
   for (const f of fs.readdirSync(FEATURES_DIR)) if (f.endsWith('.md')) fs.rmSync(path.join(FEATURES_DIR, f));
-  for (const j of journeys) fs.writeFileSync(path.join(FEATURES_DIR, `${j.id}.md`), featureMarkdown(j, index.get(j.id), app));
+  for (const j of journeys) fs.writeFileSync(path.join(FEATURES_DIR, `${j.id}.md`), featureMarkdown(j, index.get(j.id), doors));
   fs.writeFileSync(path.join(FEATURES_DIR, 'index.md'), indexMarkdown(journeys, index));
   const rel = path.relative(CHECKOUT, FEATURES_DIR);
   io.say(`${PREFIX} map: ${journeys.length} feature files and index.md written in ${rel}`);
