@@ -672,7 +672,7 @@ function days(plug: Plug, t: string): Asked | null {
     const name =
       by === 'day' ? dayName(f.at) : by === 'week' ? `The week from ${day(f.at)}` : dateWords(f.at, { month: 'long', year: 'numeric' });
     return say(
-      `${name} was your ${bad ? 'worst' : 'best'} ${by}${s ? ` ${s.words}` : ''}, ${usd(f.booked)}`,
+      `${name} was your ${bad ? 'worst' : 'best'} ${by}${s ? ` ${s.words}` : ''}, ${usd(f.cents)}`,
       linesOf([f]),
       ACTIVITY,
       BOOKED,
@@ -688,7 +688,7 @@ function days(plug: Plug, t: string): Asked | null {
     return null;
   const of = all.filter((d) => d.at >= s.from && d.at < s.to);
   if (!of.length) return say(`Nothing was booked ${s.words}`, [], ACTIVITY, BOOKED);
-  const v = tot(of.map((d) => d.booked)),
+  const v = tot(of.map((d) => d.cents)),
     n = of.length;
   return {
     ...say(
@@ -701,7 +701,7 @@ function days(plug: Plug, t: string): Asked | null {
       ? {
           days: of.map((d) => ({
             words: n > 8 ? String(new Date(d.at).getDate()) : dateWords(d.at, { weekday: 'short' }),
-            amount: Number(d.booked) ? d.booked : null,
+            amount: Number(d.booked) ? d.cents : null,
           })),
         }
       : {}),
@@ -954,7 +954,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       : rest
         ? [`Cover all of ${baseOf(plug, rest.market)}`, { k: 'sure', draft: rest.draft! }]
         : ['What comes next', { k: 'next' }],
-    `Counted from the price of now${held.length && held.every((p) => atStops.has(p.market)) ? ', with the fee of leaving' : ''}. In a fast market a stop can fill a little worse.`,
+    `Estimated from now${held.length && held.every((p) => atStops.has(p.market)) ? ', including the exit fee' : ''}. In a fast market a stop can fill worse.`,
   );
 }
 /** How far each trade is from being closed by force. When it happens nobody knows. */

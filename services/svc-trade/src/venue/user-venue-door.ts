@@ -1144,11 +1144,17 @@ async function assertSignatureRecovers(
 }
 
 const FINISHED_ORDERS_KEPT = 20_000;
+const ORDER_LABELS_CACHE_MAX = 20_000;
 const SESSION_SIGN_INS_CACHE_MAX = 10_000;
 const ORDER_HISTORY_PAGE_CACHE_MS = 5_000;
-const ORDER_HISTORY_CACHE_MAX = 64;
+const ORDER_HISTORY_CACHE_MAX = 256;
 const PROTECTION_ORDERS_LIMIT = 500;
 const VENUE_ORDER_READ_CONCURRENCY = 8;
+
+interface CachedOrderLabel {
+  readonly label: string | null;
+  readonly type: VenueOrderType | null;
+}
 
 interface PrefetchedRiskRecords {
   readonly dailyLoss?: DailyLossRecord | null;
@@ -1203,6 +1209,7 @@ export class UserVenueDoor {
   private orderHistoryEpoch = 0;
 
   private readonly finishedOrders = new Map<string, { readonly value: UserVenueOrder; readonly asOf: Date }>();
+  private readonly orderLabelCache = new Map<string, CachedOrderLabel>();
   private readonly sessionSignIns = new Map<string, ReadonlySet<string>>();
   private readonly orderHistoryPages = new Map<string, OrderHistoryCacheEntry>();
 
@@ -1213,11 +1220,17 @@ export class UserVenueDoor {
     if (this.sessionSignIns.size > SESSION_SIGN_INS_CACHE_MAX && oldest !== undefined) this.sessionSignIns.delete(oldest);
   }
 
-  private keepOrderHistory(key: string, entry: OrderHistoryCacheEntry): void {
+  private keepOrderHistory(key: string, entry: OrderHistoryCacheEntry, nowMs: number): void {
+    for (const [k, existing] of this.orderHistoryPages) {
+      if (nowMs - existing.at >= ORDER_HISTORY_PAGE_CACHE_MS) this.orderHistoryPages.delete(k);
+    }
     this.orderHistoryPages.delete(key);
     this.orderHistoryPages.set(key, entry);
-    const oldest = this.orderHistoryPages.keys().next().value;
-    if (this.orderHistoryPages.size > ORDER_HISTORY_CACHE_MAX && oldest !== undefined) this.orderHistoryPages.delete(oldest);
+    while (this.orderHistoryPages.size > ORDER_HISTORY_CACHE_MAX) {
+      const oldest = this.orderHistoryPages.keys().next().value;
+      if (oldest === undefined) break;
+      this.orderHistoryPages.delete(oldest);
+    }
   }
 
   private forgetOrderHistory(userId: string, account: UserVenueAccount): void {
@@ -1225,11 +1238,70 @@ export class UserVenueDoor {
     this.orderHistoryPages.delete(`${userId}:${account.venueId}:${account.owner.toLowerCase()}:${account.subAccount ?? ''}`);
   }
 
+  private getFinished(key: string): { readonly value: UserVenueOrder; readonly asOf: Date } | undefined {
+    const answer = this.finishedOrders.get(key);
+    if (!answer) return undefined;
+    this.finishedOrders.delete(key);
+    this.finishedOrders.set(key, answer);
+    return answer;
+  }
+
   private keepFinished(key: string, answer: { readonly value: UserVenueOrder; readonly asOf: Date }): void {
     this.finishedOrders.delete(key);
     this.finishedOrders.set(key, answer);
     const oldest = this.finishedOrders.keys().next().value;
     if (this.finishedOrders.size > FINISHED_ORDERS_KEPT && oldest !== undefined) this.finishedOrders.delete(oldest);
+  }
+
+  private orderLabelCacheKey(userId: string, account: UserVenueAccount, cloid: string): string {
+    return `${userId}\u0000${account.venueId}\u0000${account.owner.toLowerCase()}\u0000${(account.subAccount ?? '').toLowerCase()}\u0000${cloid.toLowerCase()}`;
+  }
+
+  private getCachedOrderLabel(key: string): CachedOrderLabel | undefined {
+    const cached = this.orderLabelCache.get(key);
+    if (!cached) return undefined;
+    this.orderLabelCache.delete(key);
+    this.orderLabelCache.set(key, cached);
+    return cached;
+  }
+
+  private keepOrderLabel(key: string, entry: CachedOrderLabel): void {
+    this.orderLabelCache.delete(key);
+    this.orderLabelCache.set(key, entry);
+    if (this.orderLabelCache.size > ORDER_LABELS_CACHE_MAX) {
+      const oldest = this.orderLabelCache.keys().next().value;
+      if (oldest !== undefined) this.orderLabelCache.delete(oldest);
+    }
+  }
+
+  private async readOrderLabels(userId: string, account: UserVenueAccount, ids: readonly string[]): Promise<OwnOrderNotes> {
+    const labels = new Map<string, string>();
+    const types = new Map<string, VenueOrderType>();
+    const missing: string[] = [];
+    const seen = new Set<string>();
+    for (const rawId of ids) {
+      const id = rawId.toLowerCase();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const cached = this.getCachedOrderLabel(this.orderLabelCacheKey(userId, account, id));
+      if (cached) {
+        if (cached.label !== null) labels.set(id, cached.label);
+        if (cached.type !== null) types.set(id, cached.type);
+      } else {
+        missing.push(id);
+      }
+    }
+    if (missing.length === 0) return { labels, types };
+    const fetched = await this.deps.store.orderLabels(userId, account, missing);
+    for (const id of missing) {
+      const label = fetched.labels.get(id) ?? null;
+      const type = fetched.types.get(id) ?? null;
+      if (label === null && type === null) continue;
+      this.keepOrderLabel(this.orderLabelCacheKey(userId, account, id), { label, type });
+      if (label !== null) labels.set(id, label);
+      if (type !== null) types.set(id, type);
+    }
+    return { labels, types };
   }
 
   constructor(private readonly deps: UserVenueDoorDeps) {}
@@ -1779,6 +1851,7 @@ export class UserVenueDoor {
           assetClass: m.assetClass ?? null,
           ...(m.feeTerms ? { feeTerms: m.feeTerms } : {}),
           ...(m.upcomingMaintenance ? { upcomingMaintenance: m.upcomingMaintenance } : {}),
+          ...(m.feed.known && m.feed.value.state === 'stale' ? { pricesOf: m.feed.value.lastOracleUpdateAt } : {}),
           ...(m.kind === 'perpetual' ? perpFactsOf(m) : {}),
         })),
         test,
@@ -3828,13 +3901,14 @@ export class UserVenueDoor {
     return { state: (await find())?.signature ? 'sent' : 'free' };
   }
 
-  /** Whether the venue shows one of the orders sent as one action. Null: it can't be asked now. */
+  /** Whether the venue shows an order placed by this action (a batch or a replacement). Null: it can't be asked now. */
   private async anyLegStands({ intent, venueId, account }: PreparedVenueAction): Promise<boolean | null> {
-    if (intent.kind !== 'place_orders') return false;
+    const orders = intent.kind === 'replace_order' ? [intent.order] : intent.kind === 'place_orders' ? claimedOrders(intent) : [];
+    if (orders.length === 0) return false;
     try {
       const venue = await this.venue();
-      for (const { clientOrderKey, trigger } of intent.orders)
-        if (!trigger && (await venue.orderByClientId(account, venueClientOrderId(venueId, clientOrderKey))).value) return true;
+      for (const { clientOrderKey } of orders)
+        if ((await venue.orderByClientId(account, venueClientOrderId(venueId, clientOrderKey))).value !== null) return true;
       return false;
     } catch (err) {
       if (err instanceof VenueRefusalError && err.refusal.code === 'venue_down') return null;
@@ -4067,7 +4141,16 @@ export class UserVenueDoor {
       }
     }
     const group = row.signature && p.intent.kind === 'place_orders' ? entryWithExitsOf(p.intent.orders) : null;
-    const landed = group ? await this.entryAndExitsOnVenue(row, group) : null;
+    const landed =
+      row.signature && p.intent.kind === 'replace_order'
+        ? await this.replacementOnVenue(p.venueId, p.account, p.intent)
+        : group
+          ? await this.entryAndExitsOnVenue(row, group)
+          : null;
+    if (landed === 'venue_down') {
+      const outcome: VenueSubmitOutcome = row.lastOutcome ?? { definite: false, reason: 'connection_lost' };
+      return { actionKey: key, outcome, readBack: readBackOf(outcome) };
+    }
     if (landed === 'exits_settling') {
       const outcome: VenueSubmitOutcome = row.lastOutcome ?? { definite: false, reason: 'already_submitted' };
       return { actionKey: key, outcome, readBack: readBackOf(outcome) };
@@ -4110,6 +4193,33 @@ export class UserVenueDoor {
     const recorded = await this.deps.store.recordOutcome(principal.userId, key, answered, this.deps.now(), claim.until);
     if (recorded.claimCleared === true) claim.cleared = true;
     return { actionKey: key, outcome: recorded.outcome, readBack: readBackOf(recorded.outcome) };
+  }
+
+  private async replacementOnVenue(
+    venueId: string,
+    account: UserVenueAccount,
+    intent: ReplaceUserOrderIntent,
+  ): Promise<VenueSubmitOutcome | 'venue_down' | null> {
+    let read: AsOf<UserVenueOrder | null>;
+    try {
+      const venue = await this.venue();
+      read = await venue.orderByClientId(account, venueClientOrderId(venueId, intent.order.clientOrderKey));
+    } catch (err) {
+      if (err instanceof VenueRefusalError && err.refusal.code === 'venue_down') return 'venue_down';
+      throw err;
+    }
+    if (read.value === null) return null;
+    const order = read.value;
+    const venueRef = order.venueOrderId;
+    const leg = { definite: true, accepted: true, venueRef, order, asOf: read.asOf } as const;
+    return {
+      definite: true,
+      accepted: true,
+      venueRef,
+      order,
+      legs: [{ definite: true, accepted: true, venueRef: null, order: null, asOf: read.asOf }, leg],
+      asOf: read.asOf,
+    };
   }
 
   private async entryAndExitsOnVenue(
@@ -4286,7 +4396,7 @@ export class UserVenueDoor {
     if (!row.signature || !p.venueClientOrderId) return false;
     if (recorded?.definite && !recorded.accepted) return false;
     if (recorded?.definite && recorded.accepted && recorded.order !== null && VENUE_ORDER_FINAL[recorded.order.status]) return false;
-    return !this.finishedOrders.has(this.finishedKey(p.account, p.venueClientOrderId));
+    return this.getFinished(this.finishedKey(p.account, p.venueClientOrderId)) === undefined;
   }
 
   private async openOrdersByClientId(account: UserVenueAccount): Promise<OpenOrdersSnapshot | null> {
@@ -4323,13 +4433,16 @@ export class UserVenueDoor {
     const entryLeg = acceptedLegs?.[0];
     const entryFinal =
       entryLeg?.definite === true && entryLeg.accepted && entryLeg.order !== null && VENUE_ORDER_FINAL[entryLeg.order.status];
-    if (!entryFinal && !this.finishedOrders.has(this.finishedKey(p.account, venueClientOrderId(p.venueId, group.entry.clientOrderKey)))) {
+    if (
+      !entryFinal &&
+      this.getFinished(this.finishedKey(p.account, venueClientOrderId(p.venueId, group.entry.clientOrderKey))) === undefined
+    ) {
       return true;
     }
     return group.exits.some(({ clientOrderKey }, index) => {
       const exitLeg = acceptedLegs?.[index + 1];
       if (exitLeg?.definite && !exitLeg.accepted) return false;
-      return !this.finishedOrders.has(this.finishedKey(p.account, venueClientOrderId(p.venueId, clientOrderKey)));
+      return this.getFinished(this.finishedKey(p.account, venueClientOrderId(p.venueId, clientOrderKey))) === undefined;
     });
   }
 
@@ -4404,7 +4517,7 @@ export class UserVenueDoor {
   ): Promise<{ readonly value: UserVenueOrder | null; readonly asOf: Date } | null> {
     const cloid = venueClientOrderId(p.venueId, clientOrderKey).toLowerCase();
     const doneKey = this.finishedKey(p.account, cloid);
-    const done = this.finishedOrders.get(doneKey);
+    const done = this.getFinished(doneKey);
     if (done) return done;
     const resting = open && sameVenueAccount(p.account, open.account) ? open.byId.get(cloid) : undefined;
     if (open && resting) {
@@ -4431,7 +4544,7 @@ export class UserVenueDoor {
     if (read.value.length === 0) return read;
     const ids = read.value.flatMap((o) => (o.venueClientOrderId ? [o.venueClientOrderId] : []));
     if (ids.length === 0) return read;
-    const labels = await this.deps.store.orderLabels(principal.userId, account, ids);
+    const labels = await this.readOrderLabels(principal.userId, account, ids);
     return { ...read, value: read.value.map((o) => this.enrichOrder(o, labels)) };
   }
 
@@ -4464,7 +4577,7 @@ export class UserVenueDoor {
     const venue = await this.venue();
     const [read, labels] = await Promise.all([
       venue.orderByClientId(account, cloid),
-      this.deps.store.orderLabels(principal.userId, account, [cloid]),
+      this.readOrderLabels(principal.userId, account, [cloid]),
     ]);
     return { ...read, value: read.value ? this.enrichOrder(read.value, labels) : null };
   }
@@ -4483,7 +4596,7 @@ export class UserVenueDoor {
       missing.push(id);
     }
     if (missing.length === 0) return;
-    const notes = await this.deps.store.orderLabels(userId, account, missing);
+    const notes = await this.readOrderLabels(userId, account, missing);
     for (const id of missing) entry.lookedUp.add(id);
     for (const [id, label] of notes.labels) entry.labels.set(id, label);
     for (const [id, type] of notes.types) entry.types.set(id, type);
@@ -4510,12 +4623,15 @@ export class UserVenueDoor {
       const cached = this.orderHistoryPages.get(cacheKey);
       let entry: OrderHistoryCacheEntry;
       if (cached && nowMs - cached.at < ORDER_HISTORY_PAGE_CACHE_MS) {
+        this.orderHistoryPages.delete(cacheKey);
+        this.orderHistoryPages.set(cacheKey, cached);
         entry = cached;
       } else {
+        if (cached) this.orderHistoryPages.delete(cacheKey);
         const epoch = this.orderHistoryEpoch;
         const read = await venue.orderHistory(account);
         entry = { at: nowMs, read, lookedUp: new Set(), labels: new Map(), types: new Map() };
-        if (this.orderHistoryEpoch === epoch) this.keepOrderHistory(cacheKey, entry);
+        if (this.orderHistoryEpoch === epoch) this.keepOrderHistory(cacheKey, entry, this.deps.now().getTime());
       }
       if (query.label === null) {
         const page = historyPage(entry.read, query, venue.venue.displayName);
@@ -4551,7 +4667,7 @@ export class UserVenueDoor {
     const rawOrder = placed?.order ?? (await venue.orderByClientId(account, cloid)).value;
     if (!rawOrder) throw new UserVenueDoorError('no such order on this account', 'trade.venue_order_not_found', 404);
     const [labels, rows, sent] = await Promise.all([
-      this.deps.store.orderLabels(principal.userId, account, [cloid]),
+      this.readOrderLabels(principal.userId, account, [cloid]),
       this.deps.store.listByPrefix(principal.userId, AMEND_KEY_PREFIX),
       this.deps.store.sentBuilderFeeOrders(account.venueId, account, [cloid]),
     ]);
@@ -4607,7 +4723,7 @@ export class UserVenueDoor {
         : { ...base, state: 'unknown', reason: 'not_on_venue_yet', order: null, asOf: null };
     }
     const doneKey = this.finishedKey(p.account, p.venueClientOrderId);
-    const done = this.finishedOrders.get(doneKey);
+    const done = this.getFinished(doneKey);
     if (done) return { ...base, state: 'accepted', order: done.value, asOf: done.asOf };
     const recordedFinal = accepted?.order && VENUE_ORDER_FINAL[accepted.order.status] ? accepted : null;
     if (recordedFinal?.order) {

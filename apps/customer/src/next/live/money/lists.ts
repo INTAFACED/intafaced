@@ -228,30 +228,42 @@ export interface Listed {
   }[];
 }
 const NONE: readonly never[] = [];
+/** Two ask: with only what answers now, and with what was said before (`listedWith`). Most of the time it is the same, and is made once. */
+const SIDES = 2;
 /** The whole list, with what the read of its last week says of the same rows. */
 const newest = <T>(id: (one: T) => string) =>
-  kept(({ all, fresh }: { all: readonly T[]; fresh: readonly T[] }) => [
-    ...new Map([...all, ...fresh].map((one) => [id(one), one])).values(),
-  ]);
+  kept(
+    ({ all, fresh }: { all: readonly T[]; fresh: readonly T[] }) => [...new Map([...all, ...fresh].map((one) => [id(one), one])).values()],
+    SIDES,
+  );
 const newestFills = newest<VenueFill>((one) => one.fillId);
 const newestFunding = newest<VenueFundingPayment>((one) => one.paymentId);
-const inWallet = kept((all: readonly (readonly Passed[])[]) => all.flat());
-const paidThere = kept((all: readonly (readonly Cost[])[]) => all.flat());
-const everyMove = kept(movedOf);
-const named = kept(({ moved, called }: { moved: readonly Moved[]; called: Names }) => namedIn(moved, called));
+const inWallet = kept((all: readonly (readonly Passed[])[]) => all.flat(), SIDES);
+const paidThere = kept((all: readonly (readonly Cost[])[]) => all.flat(), SIDES);
+const everyMove = kept(movedOf, SIDES);
+const named = kept(({ moved, called }: { moved: readonly Moved[]; called: Names }) => namedIn(moved, called), SIDES);
 
 /** The exchange's own lists, each as it was read last. */
 export const tradingReads = (get: Get): readonly Answer<unknown>[] =>
   [allFills, allFunding, account.arrivals, departed, apart].map((one) => one(get));
 
-/** Everything that happened, from every list that answers. While one is still being read, the whole is. */
-export const listed: Store<Answer<Listed>> = derive((get) => {
+/** May give a list that doesn't answer what it said before. `words`: the name of the list. */
+export type Recall = <T>(one: Answer<T>, words: string) => Answer<T>;
+const asIs: Recall = (one) => one;
+
+function listing(get: Get, recall: Recall): Answer<Listed> {
   const { address } = get(owner);
   const whole = allFills(get);
   if (address === null) return has(whole) ? LOADING : whole;
   const gaps: Listed['gaps'][number][] = [];
   let [waits, at, late] = [false, Infinity, false];
-  const take = <T>(one: Answer<T>, of: Listed['gaps'][number]['of'], words: string, more?: { came?: true; chainId?: number }): T | null => {
+  const take = <T>(
+    read: Answer<T>,
+    of: Listed['gaps'][number]['of'],
+    words: string,
+    more?: { came?: true; chainId?: number },
+  ): T | null => {
+    const one = recall(read, words);
     if (has(one)) {
       [at, late] = [Math.min(at, one.at), late || one.late === true];
       return one.value;
@@ -301,4 +313,9 @@ export const listed: Store<Answer<Listed>> = derive((get) => {
     at: Number.isFinite(at) ? at : Date.now(),
     ...(late ? { late } : {}),
   };
-});
+}
+
+/** Everything that happened, from every list that answers. While one is still being read, the whole is. */
+export const listed: Store<Answer<Listed>> = derive((get) => listing(get, asIs));
+/** The same with what `recall` still knows of a list: only for what is drawn. Money is never counted from it. */
+export const listedWith = (recall: (get: Get) => Recall): Store<Answer<Listed>> => derive((get) => listing(get, recall(get)));

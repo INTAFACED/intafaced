@@ -5,11 +5,12 @@ import { cmp, isZero, toPixel } from '../../base/dec.ts';
 import { closedParts, noneEnded } from '../../base/ended.ts';
 import { countedIn } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
-import { usePart } from '../../base/use-live.ts';
+import { NOT_YET } from '../../base/known.ts';
+import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Market, Trade } from '../../plug.ts';
 import type { Asset, Back, Board, Figures, PathPoint } from '../../plug/markets.ts';
-import type { ActivityAsk, Line as Told, Move, Where } from '../../plug/money.ts';
-import { booked } from '../columns/cents.ts';
+import type { Activity, ActivityAsk, Line as Told, Move, Where } from '../../plug/money.ts';
+import { booked, madeIn } from '../columns/cents.ts';
 import { paidOn, rowsOf } from '../columns/happened.ts';
 import { Made, sharesOf, swapped } from '../columns/home.tsx';
 import {
@@ -20,7 +21,6 @@ import {
   biggest,
   cash,
   day,
-  everyTrade,
   hour,
   inCoin,
   many,
@@ -31,6 +31,7 @@ import {
   usePlug,
   when,
 } from '../columns/kit.tsx';
+import { Rest, sinceWhen } from '../columns/rest.tsx';
 import { Did, Why, summed, useGap, useWhy } from '../columns/state.tsx';
 import { lastOf, madeBy, onlyFee, partOf } from '../columns/trade-line.ts';
 import { dueWords, outcomeOf } from '../columns/outcome.ts';
@@ -673,15 +674,23 @@ const dayName = (t: number): string => {
       : dateWords(d, { weekday: 'long', day: 'numeric', month: 'long' });
 };
 export function ActivityRoom(): JSX.Element {
-  const gap = useGap(usePlug().trades);
   const plug = usePlug(),
+    gap = useGap(plug.seen?.activity),
     [what, set] = useState<NonNullable<ActivityAsk['what']>>('all'),
     [many, more] = useState(40),
     live = plug.money?.activity({ what }),
-    a = useKnown(live),
-    days = useKnown(plug.money?.days?.('1M', 'day')),
-    trades = useKnown(everyTrade(plug)),
-    untold = useKnown(plug.money?.untold),
+    now = useKnown(live),
+    // One reading for the figure, its days and the first lines, the last whole one until the newest is there.
+    drawn = useLive(plug.seen?.activity ?? NOT_YET),
+    until = sinceWhen(drawn),
+    kept = 'value' in drawn ? drawn.value : null,
+    { trades, untold } = kept ?? { trades: null, untold: null },
+    a = useMemo<Activity | null>(() => now ?? (kept && what === 'all' ? { ...kept, sums: null } : null), [now, kept, what]),
+    /** Thirty days and the one that runs. */
+    days = useMemo(() => {
+      const first = new Date(Date.now() - 30 * 86_400_000).setHours(0, 0, 0, 0);
+      return kept && !kept.uncounted ? kept.days.filter((d) => d.at >= first) : null;
+    }, [kept]),
     [on, pick] = useState<number | null>(null);
   const byId = useMemo(() => new Map((trades ?? []).map((t) => [t.id, t])), [trades]),
     last = useMemo(() => lastOf(a?.lines ?? [], byId), [a, byId]);
@@ -694,21 +703,17 @@ export function ActivityRoom(): JSX.Element {
     by.at(-1)!.rows.push(r);
   }
   const own = what === 'all' || what === 'trades',
-    oldest = by.at(-1)?.rows[0]!.at,
-    /** The whole past takes longer to read, so it is asked for only when a day stands here that the month doesn't reach. */
-    beyond = own && !!days && oldest !== undefined && oldest < (days[0]?.at ?? Infinity),
-    ever = useKnown(beyond ? plug.money?.days?.('ALL') : undefined),
     /** What each day came to, as the engine says it: its lines leave out what a transfer cost, and those of trades the funding too. */
-    made = useMemo(() => new Map([...(ever ?? []), ...(days ?? [])].map((d) => [new Date(d.at).toDateString(), d.booked])), [ever, days]);
+    made = useMemo(() => new Map((kept?.days ?? []).map((d) => [new Date(d.at).toDateString(), d.cents])), [kept]);
   // A hundred payments of funding may be one line: it reads on until there are as many lines as were asked for.
   useOn([a, many], () => {
     if (a?.more && rows.length < many) void live?.older();
   });
-  const all = days?.at(-1)?.soFar ?? null,
+  const all = useMemo(() => (days ? madeIn(days).made : null), [days]),
     one = on === null ? null : (days?.[on] ?? null),
     won = one ? one.won : (days?.reduce((n, d) => n + d.won, 0) ?? 0),
     lost = one ? one.lost : (days?.reduce((n, d) => n + d.lost, 0) ?? 0),
-    figure = one ? one.booked : all,
+    figure = one ? one.cents : all,
     seen = one ? [one] : (days ?? []),
     from = seen[0]?.at ?? Infinity,
     /** What stands in the place of "0 won, 0 lost". */
@@ -727,7 +732,7 @@ export function ActivityRoom(): JSX.Element {
           one
             ? dayName(one.at)
             : days?.length
-              ? `Made by your trades since ${dateWords(days[0]!.at, { day: 'numeric', month: 'long' })}`
+              ? `Made by your trades since ${dateWords(days[0]!.at, { day: 'numeric', month: 'long' })}${until ? `, until ${until}` : ''}`
               : 'Made by your trades'
         }
         figure={figure === null ? gap : <span className={tone(figure)}>{cash(figure, true)}</span>}
@@ -809,11 +814,7 @@ export function ActivityRoom(): JSX.Element {
           <p className="words">What you do shows up here.</p>
         </Pane>
       ) : null}
-      {a?.gaps.map((g) => (
-        <p key={g} className="words warn">
-          {g}
-        </p>
-      ))}
+      {live ? <Rest of={live} {...(what === 'all' ? { seen: drawn } : {})} /> : null}
       <div className="home-end" />
     </div>
   );
@@ -883,7 +884,7 @@ function Bars({
   on,
   pick,
 }: {
-  days: readonly { at: number; booked: Dec }[];
+  days: readonly { at: number; booked: Dec; cents: Dec }[];
   on: number | null;
   pick(i: number | null): void;
 }): JSX.Element {
@@ -939,7 +940,7 @@ function Bars({
                   className={c as string}
                   style={{ left: `clamp(30px,${((Number(i) + 0.5) / days.length) * 100}%,100% - 30px)` }}
                 >
-                  {cash(days[Number(i)]!.booked, true)}
+                  {cash(days[Number(i)]!.cents, true)}
                 </small>
               ),
             )

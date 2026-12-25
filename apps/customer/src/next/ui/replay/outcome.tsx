@@ -8,7 +8,17 @@ import type { ReplayDecision, ReplayEvent, ReplayFutureOutcome, ReplayRunResult,
 import { DualEquityChart, LiveTapeChart } from './charts';
 import { coinOf, deltaTone, px, quantity, signedUsd, usd, utcClock } from './format';
 
-import { displayedChange, receiptView } from './receipt';
+import { displayedChange, fillTotals, marketRows, receiptView } from './receipt';
+
+function fillsFor(result: ReplayRunResult, symbol: string) {
+  return [result.baseline, result.changed]
+    .flatMap((o, i) =>
+      o.events
+        .filter((e) => e.symbol === symbol && (e.what === 'stop' || e.what === 'fill' || e.what === 'target'))
+        .map((e) => `${i === 0 ? 'A' : 'B'} · ${e.words}`),
+    )
+    .join(' · ');
+}
 
 const DURATION_MS = 10_000;
 
@@ -215,7 +225,7 @@ export function OutcomeView({
     // A public opening fill realizes nothing. A reduction includes its profit since entry.
     const gross = result.actualEvents.reduce((sum, e) => (e.realisedPnl === null ? sum : add(sum, e.realisedPnl)), '0');
     const fees = result.actualEvents.reduce((sum, e) => add(sum, e.fee ?? '0'), '0');
-    return { gross, fees, net: sub(gross, fees) };
+    return fillTotals(gross, fees);
   }, [result.actualEvents]);
 
   useEffect(() => {
@@ -264,6 +274,15 @@ export function OutcomeView({
   const posForSymbol = useMemo(() => scenario.positions.find((p) => p.symbol === chartSymbol) ?? null, [scenario.positions, chartSymbol]);
 
   const { rows, totalA, totalB, difference, verified } = useMemo(() => receiptView(result), [result]);
+  const markets = useMemo(() => marketRows(result), [result]);
+  const top = markets?.[0];
+  const fillText = top ? fillsFor(result, top.symbol) : '';
+  const priceDetail =
+    top && markets && markets.length > 1
+      ? cmp(top.diff, '0') === 0
+        ? 'Same price effect across the markets. See each position below.'
+        : `${coinOf(top.symbol)} contributed the most (${signedUsd(top.diff)}). ${fillText} See each market below.`
+      : fillText;
   const miss = finished ? missedStop(result, lastDecision, scenario) : null;
 
   const handleRestart = () => {
@@ -442,10 +461,19 @@ export function OutcomeView({
           </div>
 
           {miss ? <p role="status">{miss}</p> : null}
-          <p className="rp-dim">
-            Simulated fills assume unlimited depth at the displayed bid or ask. Actual slippage is unknown. All changes below start at the
-            opening mark.
-          </p>
+          {result.traderChangeBeforeFunding != null && (
+            <div className="rp-trader-change">
+              <strong>Trader’s estimated change {signedUsd(result.traderChangeBeforeFunding)}</strong> · Worst eligible ten minutes,
+              including public trades and fees before funding.
+              <div className="rp-dim">A holds the opening positions. B makes your decision. Neither repeats the trader’s later orders.</div>
+            </div>
+          )}
+          <div className="rp-dim">
+            Changes start at the opening mark. We assume unlimited depth at the simulated bid or ask. Actual slippage is unknown.
+            {lastDecision && (lastDecision.kind === 'protect' || lastDecision.kind === 'open') && lastDecision.stopPrice
+              ? ' Stops fill at the trigger within a modeled minute or at the opening quote after a gap.'
+              : ''}
+          </div>
           {/* Summary four-column strip */}
           <div className="rp-summary-strip">
             <div>
@@ -466,7 +494,13 @@ export function OutcomeView({
               <span className="rp-k">Net difference (B − A)</span>
               <strong className={deltaTone(difference)}>{signedUsd(difference)}</strong>
               <small className="rp-dim">
-                {verified ? (result.identical ? 'Identical receipts' : 'After fees and funding') : 'Unverified'}
+                {verified
+                  ? result.identical
+                    ? 'Identical receipts'
+                    : rows.some((r) => r.key === 'funding')
+                      ? 'After fees and funding'
+                      : 'Net change'
+                  : 'Unverified'}
               </small>
             </div>
           </div>
@@ -485,19 +519,20 @@ export function OutcomeView({
               </thead>
               <tbody>
                 {rows.map((line) => {
+                  const detail = line.key === 'price' && priceDetail ? priceDetail : line.detail;
                   return (
                     <Fragment key={line.key}>
                       <tr>
                         <td className="rp-td-src">
                           <div>{line.label}</div>
                         </td>
-                        <td className="rp-td-detail rp-col-wide">{line.detail}</td>
+                        <td className="rp-td-detail rp-col-wide">{detail}</td>
                         <td className="num rp-dim">{line.a !== null ? signedUsd(line.a) : '—'}</td>
                         <td className="num rp-dim">{line.b !== null ? signedUsd(line.b) : '—'}</td>
                         <td className={`num rp-td-diff ${deltaTone(line.cents)}`}>{signedUsd(line.cents)}</td>
                       </tr>
                       <tr className="rp-td-sub">
-                        <td colSpan={4}>{line.detail}</td>
+                        <td colSpan={4}>{detail}</td>
                       </tr>
                     </Fragment>
                   );
@@ -519,6 +554,27 @@ export function OutcomeView({
             </table>
           </div>
 
+          {markets && markets.length > 1 && rows.some((r) => r.key === 'price') && (
+            <section className="rp-markets">
+              <h3>Price &amp; exit by market</h3>
+              <div className="rp-market-row rp-k">
+                <span>Market</span>
+                <span>A</span>
+                <span>B</span>
+                <span>B − A</span>
+              </div>
+              {markets.map((m) => (
+                <div key={m.symbol} className="rp-market-row">
+                  <strong>{m.symbol ? coinOf(m.symbol) : 'Rounding'}</strong>
+                  <span>{signedUsd(m.a)}</span>
+                  <span>{signedUsd(m.b)}</span>
+                  <strong className={deltaTone(m.diff)}>{signedUsd(m.diff)}</strong>
+                  {m.symbol && <small>{fillsFor(result, m.symbol)}</small>}
+                </div>
+              ))}
+            </section>
+          )}
+
           {/* Real trader's actual fills on Hyperliquid during these 10 minutes (grouped & capped for readability) */}
           {groupedActual.length > 0 ? (
             <div className="rp-actual-box">
@@ -527,8 +583,10 @@ export function OutcomeView({
                   <h3>What actually happened on Hyperliquid during these 10 minutes</h3>
                   {publicFills && (
                     <p className="rp-actual-sub">
-                      Realized {signedUsd(publicFills.gross)} · Fees {usd(publicFills.fees)} · After fees {signedUsd(publicFills.net)}{' '}
-                      before funding
+                      Realized {signedUsd(publicFills.gross)} · {cmp(publicFills.paid, '0') < 0 ? 'Rebate' : 'Fees'}{' '}
+                      {signedUsd(sub('0', publicFills.paid))}
+                      {cmp(publicFills.adjustment, '0') !== 0 && <> · Rounding {signedUsd(publicFills.adjustment)}</>} · After fees{' '}
+                      {signedUsd(publicFills.net)} before funding
                     </p>
                   )}
                   <p className="rp-actual-sub rp-dim">

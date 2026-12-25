@@ -12,18 +12,18 @@ const pick = (files, over = {}) => pickWalks({ files, here, every: false, early:
 const journeys = (files, over) => [...journeysRun(pick(files, over))].sort();
 const every = [...new Set(CRITICAL.flatMap((flow) => flow.journeys))].sort();
 
+const next = ['next-front-return-venue.pw.mjs', 'next-front-venue.pw.mjs'];
 const orders = [
   'next-exits-venue.pw.mjs',
   'next-flat-venue.pw.mjs',
-  'next-front-venue.pw.mjs',
+  ...next,
   'next-loss-venue.pw.mjs',
   'next-rest-venue.pw.mjs',
   'next-spot-venue.pw.mjs',
   'next-waiting-venue.pw.mjs',
 ];
 const ownWallet = ['next-boundaries-venue.pw.mjs', 'next-pending-venue.pw.mjs', 'next-transfers-venue.pw.mjs'];
-const signIn = ['next-codes.pw.mjs', 'next-door.pw.mjs', 'next-front-venue.pw.mjs', 'next-key.pw.mjs', 'next-locks.pw.mjs'];
-const next = 'next-front-venue.pw.mjs';
+const signIn = ['next-codes.pw.mjs', 'next-door.pw.mjs', ...next, 'next-key.pw.mjs', 'next-locks.pw.mjs'];
 
 // Catches: a change to money, sign-in or trading code merging without the walks that prove those work, and one to the new front
 // alone waiting for walks that never open it.
@@ -36,15 +36,17 @@ test('a change waits for the walks of the critical flows it touches', () => {
     ['services/svc-trade/src/spot/place.ts', ...orders],
     ['services/svc-trade/src/a-new-room/door.ts', ...orders],
     ['apps/customer/src/features/session/page-session.ts', ...signIn],
-    ['apps/customer/src/next/live/orders/engine.ts', next],
-    ['apps/customer/src/next/boot.tsx', next],
-    ['apps/customer/src/next/ui/desk/Review.tsx', next],
-    ['apps/customer/src/next/a-new-room.ts', next],
-    ['apps/customer/src/app/next-door.ts', next],
-    ['apps/customer/tests/real-app/next-front.mjs', next],
+    ['apps/customer/src/next/live/orders/engine.ts', ...next],
+    ['apps/customer/src/next/boot.tsx', ...next],
+    ['apps/customer/src/next/ui/desk/Review.tsx', ...next],
+    ['apps/customer/src/next/a-new-room.ts', ...next],
+    ['apps/customer/src/app/next-door.ts', ...next],
+    ['apps/customer/tests/real-app/next-front.mjs', ...next],
+    ['apps/customer/tests/real-app/next-front-checks.mjs', ...next],
+    ...next.map((file) => [JOURNEY_DIR + file, ...next]),
     ['apps/customer/src/next/ui/desk/desk.css'],
-    ['apps/customer/tests/real-app/desk.mjs', next],
-    ['tooling/scripts/local-stack-services/ledger.mjs', next],
+    ['apps/customer/tests/real-app/desk.mjs', ...next],
+    ['tooling/scripts/local-stack-services/ledger.mjs', ...next],
     ['docs/a.md'],
     ['services/svc-trade/src/spot/place.test.ts'],
     ['apps/customer/src/features/charts/ChartPanel.tsx'],

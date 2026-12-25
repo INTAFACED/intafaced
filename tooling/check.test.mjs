@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -420,10 +420,11 @@ test('executeTypecheck runs direct commands with short-circuit on failure and fa
 });
 
 test('testsFor batches multiple stems per package into one git grep and falls back for single or unsafe stems', () => {
+  const paths = (pkg) => [`:(glob)packages/${pkg}/**/*.test.*`, `:(glob)packages/${pkg}/**/*.spec.*`];
   const calls = [];
   const git = (args) => {
     calls.push(args);
-    if (args[1] === '-zE' && args.at(-1) === 'packages/demo') {
+    if (args[1] === '-zE' && args.at(-1) === paths('demo')[1]) {
       return [
         "packages/demo/src/alpha.test.ts\0import { a } from './alpha';",
         "packages/demo/src/sub/use.test.ts\0import { a } from '../alpha';",
@@ -431,7 +432,7 @@ test('testsFor batches multiple stems per package into one git grep and falls ba
         "packages/demo/src/not-a-test.ts\0import { a } from './alpha';",
       ].join('\n');
     }
-    if (args[1] === '-lE' && args.at(-1) === 'packages/other') {
+    if (args[1] === '-lE' && args.at(-1) === paths('other')[1]) {
       return 'packages/other/src/solo.test.ts\n';
     }
     throw Object.assign(new Error('no matches'), { status: 1, stdout: '' });
@@ -443,9 +444,10 @@ test('testsFor batches multiple stems per package into one git grep and falls ba
   );
   assert.equal(calls.length, 2, 'expected 1 batched grep for packages/demo + 1 single grep for packages/other');
   assert.equal(calls[0][1], '-zE');
-  assert.equal(calls[0].at(-1), 'packages/demo');
+  assert.deepEqual(calls[0].slice(calls[0].indexOf('--') + 1), paths('demo'));
   assert.equal(calls[1][1], '-lE');
-  assert.equal(calls[1].at(-1), 'packages/other');
+  assert.deepEqual(calls[1].slice(calls[1].indexOf('--') + 1), paths('other'));
+  assert.ok(calls.every((args) => args.includes('--threads=1')));
   assert.deepEqual(result, {
     chosen: [
       'packages/demo/src/changed.test.ts',
@@ -466,4 +468,23 @@ test('testsFor batches multiple stems per package into one git grep and falls ba
   assert.equal(fallbackCalls.length, 2);
   assert.ok(fallbackCalls.every((c) => c[1] === '-lE'));
   assert.deepEqual(fallback.chosen, ['packages/demo/src/alpha.test.ts']);
+});
+
+test('testsFor finds root and nested imports with real Git in both search modes', () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'check-imports-'));
+  const git = (args) => execFileSync('git', args, { cwd, encoding: 'utf8' });
+  try {
+    git(['init', '-q']);
+    mkdirSync(join(cwd, 'packages/demo/src/deep'), { recursive: true });
+    const tests = ['packages/demo/amount.test.mts', 'packages/demo/src/deep/receipt.spec.tsx'];
+    for (const path of [...tests, 'packages/demo/src/index.ts', 'packages/demo/src/help.test.md'])
+      writeFileSync(join(cwd, path), "import { amount } from './amount.js';\n");
+    git(['add', 'packages']);
+    const source = 'packages/demo/amount.ts';
+    for (const changed of [[source], [source, 'packages/demo/receipt.ts']]) {
+      assert.deepEqual(testsFor(changed, git), { chosen: tests, left: 0 });
+    }
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });

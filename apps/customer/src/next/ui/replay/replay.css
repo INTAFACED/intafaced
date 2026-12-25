@@ -360,6 +360,22 @@
   flex: 1;
 }
 
+.rp-desk-host .summit .confirmFoot {
+  flex-wrap: wrap;
+}
+.rp-desk-host .summit .levels button[data-price] {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 7px;
+  white-space: normal;
+  height: auto;
+  min-height: var(--row);
+}
+.rp-desk-host .summit .confirmFoot .primary {
+  flex: 1 1 auto;
+  white-space: normal;
+  height: auto;
+}
+
 .rp-empty {
   flex: 1;
   display: flex;
@@ -777,6 +793,57 @@
   font-size: 15px;
   font-weight: 700;
 }
+.rp-markets h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+.rp-market-row {
+  display: grid;
+  grid-template-columns: minmax(70px, 1fr) 1.2fr 1.2fr 1.2fr 2fr;
+  gap: 5px 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--rp-line);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.rp-market-row > :first-child,
+.rp-market-row small {
+  text-align: left;
+}
+.rp-market-row small {
+  color: var(--rp-soft);
+  font-size: 12px;
+}
+.rp-market-row small:empty {
+  display: none;
+}
+.rp-trader-change {
+  line-height: 1.55;
+}
+@media (max-width: 780px) {
+  .rp-market-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rp-market-row.rp-k {
+    display: none;
+  }
+  .rp-market-row > :nth-child(4) {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .rp-market-row > :nth-child(2) {
+    text-align: left;
+  }
+  .rp-market-row > :nth-child(2)::before {
+    content: 'A  ';
+  }
+  .rp-market-row > :nth-child(3)::before {
+    content: 'B  ';
+  }
+  .rp-market-row small {
+    grid-column: 1 / -1;
+  }
+}
 
 .rp-actual-box,
 .rp-gaps-box {
@@ -1052,6 +1119,9 @@
   grid-template-columns: repeat(2, minmax(max-content, 1fr));
   gap: 4px 12px;
 }
+.rp-phone .rp-table .rp-td-sub {
+  grid-template-columns: minmax(0, 1fr);
+}
 .rp-phone .rp-table tr:not(.rp-td-sub) {
   border-top: 1px solid var(--rp-line);
   padding-block: 10px 4px;
@@ -1063,6 +1133,8 @@
 }
 .rp-phone .rp-td-sub td {
   grid-column: 1 / -1;
+  display: block;
+  min-width: 0;
   white-space: normal;
   overflow-wrap: anywhere;
   padding-block: 0 10px;

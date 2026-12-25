@@ -44,11 +44,11 @@ export type SecondStep = z.infer<typeof secondStepSchema>;
 export type P2pLimit = z.infer<typeof p2pLimitSchema>;
 export type RequestOptions = {
   signal?: AbortSignal;
-  /** Allow a slower public history lookup to finish without changing other requests. */
-  timeoutMs?: number;
   bearer?: string;
   keepSessionFor?: readonly string[];
   keepalive?: boolean;
+  /** How long this one is waited for, in ms. Without it, as long as every other. */
+  timeoutMs?: number;
 };
 export type RestOptions = RequestOptions & {
   method?: 'GET' | 'POST' | 'DELETE' | 'PUT' | 'PATCH';

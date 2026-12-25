@@ -1,10 +1,17 @@
 // @vitest-environment happy-dom
 /** A wallet on a network that answers for some coins and not for others. */
+import { asAssetId } from '@intafaced/contracts/asset-id';
 import type { BankSpace } from '@intafaced/contracts/bank-spaces-list';
 import { afterEach, expect, it, vi } from 'vitest';
-import { partnerMemory, withLast } from './reads';
+import { createApiClient } from '../../../shared/api';
+import { api, userId } from '../services';
+import { derive } from '../store';
+import { partnerMemory, spending, withLast } from './reads';
 
-afterEach(() => void vi.useRealTimers());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
 
 type Seen = Parameters<typeof withLast>[0];
 const TOKENS = [{ symbol: 'ETH' }, { symbol: 'USDC' }];
@@ -65,4 +72,97 @@ it('never takes an account that held money a moment ago for none, and believes o
   expect([says(page, space('5')), says(page)]).toEqual([true, false]);
   vi.advanceTimersByTime(11 * 60_000);
   expect(says(page)).toBe(true);
+});
+
+// Catches: opening another room or leaving Spending on screen asking for the same forbidden accounts every ten seconds.
+it('remembers only a 403 for a minute, scoped to the user and session', async () => {
+  vi.useFakeTimers();
+  let answer = () => Response.json({ message: 'No access' }, { status: 403 });
+  const call = vi.fn(async () => answer());
+  const session = vi.spyOn(api, 'read').mockReturnValue(createApiClient({ fetch: call }));
+  const user = vi.spyOn(userId, 'read').mockReturnValue('ann');
+  const view = derive(spending);
+  const pass = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
+  let stop = view.watch(() => undefined);
+  try {
+    await pass(20_000);
+    expect(view.read()).toMatchObject({ missing: 'unread', why: 'No access' });
+    stop();
+    stop = view.watch(() => undefined);
+    await pass(39_999);
+    expect(call).toHaveBeenCalledTimes(1);
+    await pass(1);
+    expect(call).toHaveBeenCalledTimes(2);
+    await pass(539_999);
+    expect(call).toHaveBeenCalledTimes(10);
+
+    stop();
+    user.mockReturnValue('ben');
+    stop = view.watch(() => undefined);
+    await pass();
+    expect(call).toHaveBeenCalledTimes(11);
+
+    session.mockReturnValue(createApiClient({ fetch: call }));
+    answer = () => Response.json({ code: 'tier.insufficient' }, { status: 403 });
+    await pass(12_000);
+    expect(call).toHaveBeenCalledTimes(12);
+    expect(view.read()).toBeNull();
+
+    answer = () => Response.json({ message: 'Offline' }, { status: 503 });
+    await pass(60_000);
+    expect(call).toHaveBeenCalledTimes(13);
+    answer = () => Response.json({ result: { data: [] } });
+    await pass(22_000);
+    expect(call).toHaveBeenCalledTimes(15);
+  } finally {
+    stop();
+  }
+});
+
+// Catches: Spending staying hidden after verification finishes without a new sign-in.
+it('shows Spending at sixty seconds when verification succeeds on the same client', async () => {
+  vi.useFakeTimers();
+  const asOf = new Date().toISOString();
+  const space: BankSpace = {
+    id: 'primary',
+    assetId: asAssetId('USDC'),
+    kind: 'primary',
+    name: 'Spending',
+    balance: '12',
+    goalTarget: null,
+    lockedUntil: null,
+    unlocksAt: null,
+    unlockRequestedAt: null,
+    billsPot: null,
+    ledgerAccount: null,
+    heldAt: {
+      label: 'TEST partner',
+      asOf,
+      figure: { state: 'known', source: 'partner', amount: '12', asOf, staleAfterMs: 120_000, reason: null },
+    },
+  };
+  let verified = false;
+  const spaces = vi.fn(async () =>
+    verified ? Response.json({ result: { data: [space] } }) : Response.json({ code: 'tier.insufficient' }, { status: 403 }),
+  );
+  const client = createApiClient({
+    fetch: async (url) => (String(url).includes('spaces.list') ? spaces() : Response.json({ result: { data: { held: false } } })),
+  });
+  vi.spyOn(api, 'read').mockReturnValue(client);
+  vi.spyOn(userId, 'read').mockReturnValue('pending');
+  const view = derive(spending);
+  const stop = view.watch(() => undefined);
+  try {
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(view.read()).toBeNull();
+    verified = true;
+    await vi.advanceTimersByTimeAsync(58_999);
+    expect(spaces).toHaveBeenCalledTimes(1);
+    expect(view.read()).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(spaces).toHaveBeenCalledTimes(2);
+    expect(view.read()).toMatchObject({ value: { coins: [{ asset: 'USDC', amount: '12' }] } });
+  } finally {
+    stop();
+  }
 });

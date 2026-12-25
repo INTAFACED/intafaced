@@ -12,7 +12,7 @@ import type { CopyPart } from './plug/copy.ts';
 import type { ReplayPart } from './plug/replay.ts';
 import type { Deal } from './plug/deal.ts';
 import type { MarketsPart } from './plug/markets.ts';
-import type { Money, Sums, Where } from './plug/money.ts';
+import type { Drawn, Money, Sums, Where } from './plug/money.ts';
 import type { PersonHere } from './plug/person.ts';
 import type { Reading } from './plug/reading.ts';
 import type { Rest, Story } from './plug/rest.ts';
@@ -733,6 +733,11 @@ export interface Preview {
    * `ifTarget` are what the whole trade makes there, fees included. A limit order changes nothing here until it fills. */
   exits?: { stop: Dec | null; target: Dec | null } | null;
   /**
+   * Only where a stop is changed: the one that stands until then for the whole position, read together with this, and what the whole trade makes there.
+   * Null: there is no stop. Absent: there are several, or one for a part, and no one price says where it stood.
+   */
+  stood?: { stop: Dec; makes: Dec | null } | null;
+  /**
    * Only when it adds to a position: how much of it the stops close once this order is in, `covers` out of `of`, in the coin. Less than `of`:
    * the rest has no stop. An order without a stop of its own then says so in `problems` too, and `ifStop` is what those `covers` make at
    * their stops, their share of the fees so far included. With a stop of its own `ifStop` is null then, and `ownIfStop` speaks for it.
@@ -1009,7 +1014,12 @@ export interface Plug {
    * Only for drawing. What an order, a close or a payment holds is always worked out from `account` and `holdings`, which also say why
    * something can't be read.
    */
-  seen?: { readonly account: Live<Account>; readonly holdings: Live<readonly Holding[]> };
+  seen?: {
+    readonly account: Live<Account>;
+    readonly holdings: Live<readonly Holding[]>;
+    /** All that Activity shows, from one reading. As `old` it is the last one that was whole: nothing in it is ever added up while a list is missing. */
+    readonly activity?: Live<Drawn>;
+  };
   positions: Live<readonly Position[]>;
   orders: Live<readonly Order[]>;
   fills: Live<readonly Fill[]>;

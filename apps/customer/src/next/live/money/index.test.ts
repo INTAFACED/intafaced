@@ -1070,7 +1070,7 @@ describe('whose money it is', () => {
     const money = moneyWith(),
       [days, weeks, all] = [money.days!('ALL').read(), money.days!('ALL', 'week').read(), money.activity({}).read()];
     if (!('value' in days) || !('value' in weeks) || !('value' in all)) throw new Error('nothing is known');
-    expect(all.value.sums.earned).toBe('-5.75');
+    expect(all.value.sums?.earned).toBe('-5.75');
     expect([days.value.at(-1)!.soFar, weeks.value.at(-1)!.soFar]).toEqual(['-5.75', '-5.75']);
     // and it begins there: the deposit of 40 days ago booked nothing, and would stand over weeks of empty days
     expect(days.value[0]).toMatchObject({ booked: '-2.5' });
@@ -1180,9 +1180,61 @@ describe('whose money it is', () => {
     const { moneyWith } = await import('./rooms');
     const money = moneyWith();
     const why = 'Your trades at the exchange couldn’t be read';
-    expect(money.activity().read()).toMatchObject({ is: 'known', value: { lines: [{ amount: '1000' }], gaps: [why] } });
+    expect(money.activity().read()).toMatchObject({
+      is: 'known',
+      value: { lines: [{ amount: '1000' }], sums: null, coming: [why], gaps: [] },
+    });
     for (const one of [money.days!('1M'), money.years!, money.results('1M'), money.statements])
       expect(one.read()).toEqual({ is: 'unknown', why: `${why}.` });
+  });
+  // Catches: eight lists silent at once, and the headline of the week went from $1,207.25 to $1,210.25, the fees of those that were left, over days
+  // that came to $1,207.26 (a walk on the beta, 25 Dec 2026).
+  it('keeps the last whole sum when a list goes silent that had answered, and adds nothing up while one has never answered', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const paid = (days: number, amount: string) => ({
+      paymentId: `paid-${days}`,
+      symbol: 'ETH-PERP',
+      side: 'long',
+      size: '1',
+      markPrice: null,
+      rate: '0.0001',
+      amount,
+      asset: 'USDC',
+      periodAt: new Date(Date.now() - days * 86_400_000).toISOString(),
+    });
+    // a third of a cent in each: every day by itself comes to a cent more or less than their sum
+    w.answers.set('next-funding-all:0xann', ok([paid(1, '-3.333'), paid(2, '-3.333'), paid(3, '-3.333'), paid(12, '-2.0051')]));
+    const { drawn, moneyWith } = await import('./rooms');
+    const money = moneyWith(),
+      all = money.activity({}),
+      stop = [drawn.watch(() => undefined), all.watch(() => undefined)];
+    const sum = (of: readonly string[]) => of.reduce((n, one) => n + Math.round(Number(one) * 100), 0) / 100;
+    const says = () => {
+      const [page, list] = [drawn.read(), all.read()];
+      if (!('value' in page) || !('value' in list)) throw new Error('nothing is known');
+      return {
+        days: sum(page.value.days.map((one) => one.cents)),
+        weeks: sum(page.value.weeks.map((one) => one.cents)),
+        sum: list.value.sums?.earned,
+        coming: list.value.coming,
+      };
+    };
+    const whole = { days: -12, weeks: -12, sum: '-12.0041', coming: undefined };
+    expect(says()).toEqual(whole);
+    for (const list of ['next-funding-all:0xann', 'next-fills-all:0xann', 'next-departures:0xann']) w.readings.get(list)!.set(no);
+    expect(says()).toEqual(whole);
+    expect(drawn.read().is).toBe('old');
+
+    // somebody else, whose funding has never answered: nothing of the one before, and no sum of what is left
+    account('0xben', 'ben', '5');
+    history('0xben');
+    w.answers.set('next-funding-all:0xben', no);
+    w.userId.set('ben');
+    w.owner.set({ address: '0xben', unknown: false });
+    expect(all.read()).toMatchObject({ value: { sums: null, coming: ['Your funding at the exchange couldn’t be read'] } });
+    expect(drawn.read()).toMatchObject({ is: 'unknown' });
+    for (const end of stop) end();
   });
   // What left their wallet and hasn't come in, and what somebody sent there while the exchange knew nothing of it.
   const beside = (owner: string) => {
