@@ -244,8 +244,9 @@ describe('LocalVoice (100% on-device)', () => {
     expect(rec.continuous).toBe(false);
     expect(rec.maxAlternatives).toBe(3);
     expect(phrasesMade.some((p) => p.phrase === 'Bitcoin')).toBe(true);
-    // Ordinary words like ME are excluded from biasing
-    expect(phrasesMade.some((p) => p.phrase === 'ME')).toBe(false);
+    // Keep boosts gentle (<= 1.5) and omit short tickers so SODA doesn't hallucinate coins over speech.
+    expect(phrasesMade.every((p) => (p.boost ?? 0) <= 1.5)).toBe(true);
+    expect(phrasesMade.some((p) => p.phrase === 'BTC' || p.phrase === 'ME')).toBe(false);
 
     rec.onresult?.({
       results: {

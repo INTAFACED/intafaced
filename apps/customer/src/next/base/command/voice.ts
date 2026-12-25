@@ -87,35 +87,11 @@ export interface VoiceEnv {
 export const UNAVAILABLE_NOTICE = 'On-device voice isn’t available in this browser. Use keyboard dictation or type here.';
 
 const CORE_TERMS: Readonly<Record<VoiceLang, readonly string[]>> = {
-  'en-US': [
-    'stop',
-    'target',
-    'limit',
-    'market',
-    'breakeven',
-    'isolated',
-    'cross',
-    'leverage',
-    'margin',
-    'risk',
-    'percent',
-    'losers',
-    'winners',
-    'flatten',
-    'cancel',
-    'flip',
-    'yesterday',
-    'half',
-    'quarter',
-  ],
+  'en-US': ['breakeven', 'leverage', 'isolated', 'percent', 'losers', 'winners', 'flatten', 'yesterday', 'quarter'],
   'de-DE': [
-    'Stopp',
-    'Target',
-    'Limit',
     'Einstand',
     'isoliert',
     'Hebel',
-    'Margin',
     'Risiko',
     'Prozent',
     'Verlierer',
@@ -124,8 +100,6 @@ const CORE_TERMS: Readonly<Record<VoiceLang, readonly string[]>> = {
     'glattstellen',
     'stornieren',
     'gestern',
-    'Hälfte',
-    'Viertel',
   ],
 };
 
@@ -165,14 +139,14 @@ export function buildVoicePhrases(markets: readonly Market[], lang: VoiceLang): 
     out.push({ phrase, boost });
   };
 
-  // Prioritize common perp markets first so SODA's phrase budget focuses on traded tickers/names.
+  // Use gentle boosts (1.5) ONLY on multi-syllable market names — NEVER short 2-4 letter tickers or high boosts (>= 5),
+  // which cause Chrome's on-device SODA decoder to hallucinate coins over ordinary speech.
   for (const m of markets) {
-    if (out.length >= 28) break;
+    if (out.length >= 20) break;
     if (!m.open) continue;
-    if (m.base.length >= 2 && m.base.length <= 8 && !/^(?:ME|NOT|MOVE|S)$/i.test(m.base)) add(m.base, 5);
-    if (m.name && m.name !== m.base && m.name.length <= 20) add(m.name, 5);
+    if (m.name && m.name !== m.base && m.name.length >= 4 && m.name.length <= 20) add(m.name, 1.5);
   }
-  for (const term of CORE_TERMS[lang]) add(term, 3);
+  for (const term of CORE_TERMS[lang]) add(term, 1);
   return out;
 }
 

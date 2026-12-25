@@ -1448,7 +1448,7 @@ function resolveSelfCorrections(
 
   // 3. Targeted mid-sentence slot repairs (up to 6 sequential corrections)
   const MARKER =
-    /(?:,\s*|\.\s+|\s+)(?:and\s*,?\s*)?(?:(?:uh+|um+|hmm+|oh|ah)\s*,?\s*)*(?:no\s+wait|no\s*,?\s*(?:hang\s+on|hold\s+on)|no\s+no|no\s+wrong\s+row|wait\s+no(?:\s+thats?\s+dumb)?|wait\s+actually|no\s+actually|nah\s+you\s+know\s+what|give\s+it\s+room|no\s+sorry|no\s+scratch\s+that|actually\s+scratch\s+that|sorry\s*,?\s*(?:i\s+meant|make\s+it|make\s+that)?|i\s+meant|i\s+mean|actually\s+no|actually\s+leave\s+the\s+stop\s+off(?:\s+altogether)?|scratch\s+that\s+(?:stop\s+price|stop|target|sl|tp|price|size)|whoa\s+decimal\s+place|hang\s+on(?=\s*,?\s*(?:make|set|change|move|put|i\s+mean|i\s+meant|that'?s?\s+a\s+bit\s+rich))|wait\s+too\s+spicy|ah\s+hell\s+just|correction|korrektur|nein\s+warte|nee\s+warte|nee\s+sorry|ach\s+nee|ich\s+meine|ich\s+meinte|nein\s+doch|oder\s+nee|stattdessen|actually|wait|make\s+it|make\s+that|make\s+the\s+(?:order|stop|target|size|sl|tp)|mach\s+daraus|lieber)\b[,;:\s-]*|,\s*(?:(?:uh+|um+|hmm+|oh)\s+)?no\b[,;:\s-]+|\s+no\s+(?=(?:make|set|change|move|put)\s+(?:the\s+|my\s+)?(?:stop|sl|target|tp|limit|size|order)\b)/i;
+    /(?:,\s*|\.\s+|\s+)(?:and\s*,?\s*)?(?:(?:uh+|um+|hmm+|oh|ah)\s*,?\s*)*(?:no\s+wait|no\s*,?\s*(?:hang\s+on|hold\s+on)|no\s+no|no\s+wrong\s+row|wait\s+no(?:\s+thats?\s+dumb)?|wait\s+actually|no\s+actually|nah\s+you\s+know\s+what|give\s+it\s+room|no\s+sorry|no\s+scratch\s+that|actually\s+scratch\s+that|sorry\s*,?\s*(?:i\s+meant|make\s+it|make\s+that)?|i\s+meant|i\s+mean|actually\s+no|actually\s+leave\s+the\s+stop\s+off(?:\s+altogether)?|scratch\s+that\s+(?:stop\s+price|stop|target|sl|tp|price|size)|whoa\s+decimal\s+place|hang\s+on(?=\s*,?\s*(?:make|set|change|move|put|i\s+mean|i\s+meant|that'?s?\s+a\s+bit\s+rich))|wait\s+too\s+spicy|ah\s+hell\s+just|correction|korrektur|nein\s+warte|nee\s+warte|nein\s+mach(?!\s+(?:doch\s+)?(?:nicht|nichts|kein))|nee\s+mach(?!\s+(?:doch\s+)?(?:nicht|nichts|kein))|nee\s+sorry|ach\s+nee|ich\s+meine|ich\s+meinte|nein\s+doch|oder\s+nee|stattdessen|actually|wait|make\s+it|make\s+that|make\s+the\s+(?:order|stop|target|size|sl|tp)|mach\s+daraus|lieber)\b[,;:\s-]*|,\s*(?:(?:uh+|um+|hmm+|oh)\s+)?no\b[,;:\s-]+|\s+no\s+(?=(?:make|set|change|move|put)\s+(?:the\s+|my\s+)?(?:stop|sl|target|tp|limit|size|order)\b)/i;
 
   for (let step = 0; step < 6; step++) {
     const m = MARKER.exec(s);
@@ -1530,7 +1530,7 @@ function resolveSelfCorrections(
 
     // Extract replacement span cleanly: NEVER split before the replacement payload itself has appeared!
     const splitRe =
-      /(?:,\s*(?:and\s+)?|\.\s+|\s+and\s+|\s+with\s+(?:a\s+)?|(?<=\S)\s+)(?=(?:get\s+(?:me\s+)?out|pull\s+(?:me\s+)?out|bail\s+(?:me\s+)?out|cut\s+it|(?:put|set|move|place|change|make)\s+(?:my\s+|the\s+|a\s+)?(?:stop|sl|target|tp|limit|order|size)|stop\b|sl\b|target\b|tp\b|take\s+profit|limit\b|at\s+\d|no\s+stop|ohne\s+stop|\d+(?:\.\d+)?\s*(?:%|percent|prozent)\s+stop|on\s+a\s+|keep\s+my\s+tp|same\s+(?:size|everything|stop|\$?\d+)|(?:actually\s+)?bump\s+(?:that|it|the\s+size)|go\s+(?:long|short)|make\s+(?:it|that)\s+\$\d|yeah\s+just\s+at\s+market))|,\s*(?=\$\d|\d+x\b)/gi;
+      /(?:,\s*(?:and\s+)?|\.\s+|\s+and\s+|\s+with\s+(?:a\s+)?|\s+mit\s+(?:einem\s+|einer\s+)?|(?<=\S)\s+)(?=(?:get\s+(?:me\s+)?out|pull\s+(?:me\s+)?out|bail\s+(?:me\s+)?out|cut\s+it|(?:put|set|move|place|change|make)\s+(?:my\s+|the\s+|a\s+)?(?:stopp?|sl|target|tp|limit|order|size)|stopp?\b|sl\b|target\b|tp\b|take\s+profit|limit\b|at\s+\d|no\s+stop|ohne\s+stopp?|\d+(?:\.\d+)?\s*(?:%|percent|prozent)\s+stopp?|on\s+a\s+|keep\s+my\s+tp|same\s+(?:size|everything|stop|\$?\d+)|(?:actually\s+)?bump\s+(?:that|it|the\s+size)|go\s+(?:long|short)|make\s+(?:it|that)\s+\$\d|yeah\s+just\s+at\s+market))|,\s*(?=\$\d|\d+x\b)/gi;
     let splitIdx = -1;
     const FRAMING_ONLY =
       /^(?:make|set|change|put|move|keep|leave|give|bump|raise|lower|cut|drop|the|a|an|my|your|to|at|for|with|and|of|on|in|into|no|not|just|only|i|meant|mean|limit|stop|stopp|target|sl|tp|take|profit|price|order|size|that|it|actually|scratch|back|down|up|over|here|\s)+$/i;
@@ -1811,10 +1811,16 @@ function rewriteNaturalClauses(
   let wantsSpot = false;
   let wantsPerp = false;
 
-  // Dictation homophone: leading "by <amount/coin>" -> "buy ..."
+  // Dictation homophones from on-device speech recognition:
+  // 1. Leading (optionally after spoken fillers) "by <amount/coin>" -> "buy ..." (never mid-sentence "trim by 25%")
   s = s.replace(
-    /^\s*by\s+(?=(?:\$?\d|half|a\s+|an\s+|btc|eth|sol|link|avax|hype|sui|xrp|doge|ada|aave|near|uni|dot|pepe|bitcoin|ethereum|solana))/i,
-    'buy ',
+    /^((?:(?:uh+|um+|oh|ah|yeah|so|okay|ok|hey|well|please)[,\s]+)*)by\s+(?=(?:\$?\d|half|a\s+|an\s+|spot\b|btc|eth|sol|link|avax|hype|sui|xrp|doge|ada|aave|near|uni|dot|pepe|bitcoin|ethereum|solana))/i,
+    '$1buy ',
+  );
+  // 2. "stopped <price/pct/entry>" -> "stop ..." (never past-tense "got stopped at 43000" / "was stopped out")
+  s = s.replace(
+    /(?<!\b(?:got|get|getting|been|was|were|already|just)\s)\bstopped\s+(?=\$?\d+(?:[.,]\d+)?%?|entry\b|breakeven\b|break\s+even\b)/gi,
+    'stop ',
   );
 
   // Detect explicit spot / perp indicators before stripping words
@@ -2960,8 +2966,9 @@ function compileCanonical(
       if (low === 'close' && out.some((x) => x.toLowerCase() === 'close')) continue;
       if (
         low === 'all' &&
-        out.some((x) => x.toLowerCase() === 'close') &&
-        !rawTokens.some((x) => /^(?:except|but|longs|shorts|orders?)$/i.test(x))
+        (out.some((x) => x.toLowerCase() === 'close') || out.some((x) => x.toLowerCase() === 'cancel')) &&
+        !rawTokens.some((x) => /^(?:except|but|longs|shorts|buy|sell)$/i.test(x)) &&
+        !(out.some((x) => x.toLowerCase() === 'close') && rawTokens.some((x) => /^orders?$/i.test(x)))
       ) {
         const singleNamedBases = new Set(
           rawTokens
