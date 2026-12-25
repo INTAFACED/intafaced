@@ -1,3 +1,4 @@
+import { isRecord } from '@intafaced/contracts/guards';
 import { createContext, useCallback, useContext, useMemo, useRef, useSyncExternalStore } from 'react';
 import { isVerifyFirst, type ApiResult } from '../../../shared/api';
 import { answeredAgain, watchLink } from '../../../data/feed-link';
@@ -611,6 +612,25 @@ export function reloadAllVenueReads() {
   }
   console.log('RELOAD_GROUP '+JSON.stringify(counts));
   for (const entry of entries.values()) restart(entry);
+}
+
+/** An order cannot change another market's public chart. Leave its timer or live feed running only while it has a current answer. */
+function currentOtherChart(entry: Entry, asset: string): boolean {
+  const other =
+    /^next-past:([A-Z0-9]+)-(?:PERP|USDC) \d+[mhdw]$/.exec(entry.key)?.[1] ??
+    /^venue-candles:([A-Z0-9]+)-(?:PERP|USDC):\d+[mhdw]$/.exec(entry.key)?.[1];
+  if (!other || other === asset) return false;
+  if (entry.inFlight || entry.startedFromKept || entry.lastReadFailedAt !== null || entry.snapshot.failure || !fresh(entry)) return false;
+  const data = entry.snapshot.data;
+  const value = isRecord(data) ? data.value : null;
+  if (!(Array.isArray(value) ? value.length : isRecord(value) && typeof value.close === 'string' && value.close.length)) return false;
+  if (entry.live) return entry.parked && entry.live.up && Date.now() >= entry.live.heardAt && standsFor(entry.live, entry) > 0;
+  return entry.timer !== undefined && nextRefreshAt(entry, every(entry)) > Date.now();
+}
+
+export function reloadAfterOrder(market: string) {
+  const asset = /^([A-Z0-9]+)-PERP$/.exec(market)?.[1];
+  for (const entry of entries.values()) if (!asset || !currentOtherChart(entry, asset)) restart(entry);
 }
 
 /** All that was read about this account, and nothing beside it: what every market looks like, or how somebody signs in, is the same for another one. */
