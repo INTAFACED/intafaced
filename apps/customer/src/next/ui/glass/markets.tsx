@@ -389,7 +389,11 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
                 (why ??
                 (counted.length
                   ? `${counted.length} of ${many} can be compared with a usual day so far.`
-                  : 'No day here can be compared with a usual one yet.'))
+                  : board?.without === 'reading'
+                    ? 'Reading what a usual day is…'
+                    : board?.without === 'unread'
+                      ? 'What a usual day is can’t be read right now.'
+                      : 'No day here can be compared with a usual one yet.'))
               )}
             </p>
           </div>

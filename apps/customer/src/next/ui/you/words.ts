@@ -199,7 +199,7 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
       });
     case 'remove way in':
       return one(
-        `Take away ${way ? (way.kind === 'authenticator' ? 'your authenticator' : way.words) : 'it'}`,
+        way ? `Take away ${way.kind === 'authenticator' ? 'your authenticator' : way.words}` : 'Remove a sign-in method',
         'Hold to take it away',
         () => ({ do: 'remove way in', id }),
         {
@@ -317,7 +317,7 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
   }
 }
 /** The words over a page beside the room, and on the way back to it. */
-export function titleOfAct(act: Act | undefined): string {
+export function titleOfAct(act: Act | undefined, security: Security | null): string {
   if (!act) return 'Your account';
   if (act.do === 'news') return 'What happened';
   if (act.do === 'way') return 'How you get in';
@@ -325,5 +325,5 @@ export function titleOfAct(act: Act | undefined): string {
   if (act.do === 'telling') return 'What we tell you';
   if (act.do === 'letters') return 'Write to us';
   if (act.do === 'letter') return 'Your letter';
-  return deedOf(act, null, null, null)?.title ?? 'Your account';
+  return deedOf(act, security, null, null)?.title ?? 'Your account';
 }

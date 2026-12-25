@@ -1,8 +1,10 @@
 /** The review and the receipt. What stands here is fixed by the engine; one press sends it, once. */
+import { useReviewChanged } from '../account-scope.ts';
 import { timeWords } from './locale.ts';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, stopOf, targetOf, wholeAhead } from '../../base/exits.ts';
 import { missingSays } from '../../base/aside.ts';
+import { filteredAnswers } from '../../base/known.ts';
 import { add, cmp, sub } from '../../base/dec.ts';
 import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
 import type { MoneyDraft, MoneyPreview, Where } from '../../plug/money.ts';
@@ -37,12 +39,12 @@ import { MadeOf } from './home.tsx';
 import { marginDone, marginRows } from './margin.ts';
 import { topUpDone, topUpRows, topUpTitle } from './top-up.ts';
 import { baseOf, coinOf, needs, type Page } from './trail.ts';
-import { renew } from '../../base/use-hold.ts';
-import { askReview, useOn, useWaits } from './kept.ts';
+import { renew, soonEnough } from '../../base/use-hold.ts';
+import { askReview, useOn, useSlow, waitsWords } from './kept.ts';
 import { useHeard } from './left.ts';
 import { becameOf, becameWords, closed, countsWords, turnedWords, useMade, useTurned } from './made.ts';
 import { useStands } from './stands.ts';
-import { GuardedNow, OrderRows, figureOf, idleTitle } from './record.tsx';
+import { GuardSoon, GuardedNow, OrderRows, figureOf, idleTitle, stopSent } from './record.tsx';
 
 /** An order against a trade he has already, up to its size, only makes that one smaller, and says so. Read once, so the words don't turn when it has gone through. */
 export function useCuts(draft: Draft, v: Preview | undefined): string | null {
@@ -78,10 +80,13 @@ export function useReview<D, R extends { until: number; id: string }>(
   /** Its time is over: the figures are of a moment ago, and it can't be sent. */ old: boolean;
   no: string | null;
   /** What to say while there is no review that counts, and no refusal. */ waits: string;
+  /** The answer takes longer than usual: then a person can ask anew. */ slow: boolean;
+  retired: boolean;
   step: Step | undefined;
   awake: boolean;
   again(): void;
 } {
+  const retired = useReviewChanged(usePlug(), still) && !still;
   const [kept, keep] = useState<{ key: string; is: R } | null>(null),
     [no, refuse] = useState<string | null>(null),
     [away, lose] = useState(false),
@@ -91,21 +96,25 @@ export function useReview<D, R extends { until: number; id: string }>(
     needsWake = useRef(false),
     [turn, next] = useState(0),
     /** The review that was on its way already. */ spent = useRef<string | null>(null),
+    /** How long the last answer took, in ms. */ took = useRef(0),
     key = JSON.stringify(draft),
-    r = kept?.key === key ? kept.is : null,
+    r = !retired && kept?.key === key ? kept.is : null,
     // Once it is on its way its time doesn't matter any more: a sentence that nothing is sent would be wrong then.
     old = past && !still,
     good = !!r && !old,
-    said = away && good ? null : no,
-    waits = useWaits(!good && !said, none);
-  useOn([key, turn, still], () => {
+    said = retired ? 'The account changed. Open a new review.' : away && good ? null : no,
+    slow = useSlow(!good && !said, turn),
+    waits = waitsWords(slow, none);
+  useOn([key, turn, still, retired], () => {
+    if (retired) return;
     if (still) {
       spent.current = r?.id ?? null;
       return;
     }
     if (r && spent.current === r.id) over(true);
+    const from = Date.now();
     return askReview(
-      () => ask(draft),
+      () => ask(draft).finally(() => (took.current = Date.now() - from)),
       0,
       {
         got(x) {
@@ -141,14 +150,24 @@ export function useReview<D, R extends { until: number; id: string }>(
     const t = asleepMs > 0 || needsWake.current ? setTimeout(() => wake(true), Math.max(0, asleepMs)) : undefined,
       gone = setTimeout(() => over(true), Math.max(0, r.until - Date.now())),
       // never under a hand that is already holding: that hold would end and send nothing
-      end = renew(r.until, () => next((n) => n + 1));
+      end = renew(r.until, () => next((n) => n + 1), undefined, soonEnough(took.current));
     return () => {
       clearTimeout(t);
       clearTimeout(gone);
       end();
     };
   }, [r, asleepMs]);
-  return { r, old, no: said, waits, step: said ? step : undefined, awake: awake && good, again: () => next((n) => n + 1) };
+  return {
+    r,
+    old,
+    retired,
+    no: said,
+    waits,
+    slow,
+    step: said && !retired ? step : undefined,
+    awake: awake && good,
+    again: () => next((n) => n + 1),
+  };
 }
 /** What a review of a stop or a target has to say first: nothing stands at the exchange yet. Null: it takes one away, or is about something else. */
 export const notYet = (d: Draft): string | null => {
@@ -225,7 +244,8 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
       no,
       waits,
       awake,
-      step = first,
+      retired,
+      step = retired ? undefined : first,
     } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read', undefined, none ?? undefined);
   // An order book that nobody watched has no price to promise.
   useEffect(() => {
@@ -435,7 +455,7 @@ function BeforeAfter({
 }
 
 /**
- * A lost answer. The engine asks until it knows, and this page says it as soon as it does: watching it here also counts as having heard it.
+ * A lost answer. Only the answers shown here are marked read on Home. The engine keeps its warning before a repeat order.
  * What came back may be about a step before the order, or about one market of several, so only the engine's own sentence says what happened:
  * the heading says whether an answer is there, and never that something went through.
  * `only`: the page of one answer that is there already, which came at `since`. Others in that market are not its business, and what comes in
@@ -448,7 +468,7 @@ export function useLost(
 ): { all: boolean; told: readonly Told[]; name: string; sub: string } {
   const plug = usePlug(),
     holds = useKnown(plug.holds),
-    told = (useKnown(only ? plug.became : plug.told) ?? []).filter(
+    told = (useKnown(only ? plug.became : filteredAnswers(plug)) ?? []).filter(
       (x) => (only ? x.at === since : x.at >= since) && (!market || x.market === market),
     ),
     waits = only ? false : !holds || holds.some((x) => (market ? x.market === market : x.since >= since)),
@@ -470,7 +490,9 @@ export function useParts(draft: Draft, out: Outcome, since: number | undefined) 
     open = useKnown(plug.positions),
     parts = (out.result === 'accepted' && out.parts) || [],
     lost = parts.filter((x) => x.state === 'unanswered'),
-    told = (useKnown(lost.length ? plug.told : undefined) ?? []).filter((x) => x.at >= (since ?? Infinity)),
+    told = (useKnown(lost.length ? filteredAnswers(plug) : undefined) ?? []).filter(
+      (x) => x.at >= (since ?? Infinity) && lost.some((part) => part.market === x.market),
+    ),
     waits = lost.filter((x) => !told.some((y) => y.market === x.market)),
     clear = parts.every((x) => x.state === 'done'),
     // A market that its review left out is in no part, only in the words of the press. So "every" is said of the trades that are open, not of the parts.
@@ -675,7 +697,11 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
             </Fact>
           ),
         )}
-        {p && trade && !now.reads && became !== 'closed' && (filled || !buys) ? <GuardedNow market={p.market} as={Fact} /> : null}
+        {p && trade && !now.reads && became !== 'closed' && (filled || !buys) ? (
+          <GuardedNow market={p.market} as={Fact} />
+        ) : trade && filled && became === 'open' && stopSent(draft) ? (
+          <GuardSoon as={Fact} />
+        ) : null}
         <CloseRest rest={rest} />
         <Others but={draft.do === 'protect' ? market : null} />
         <Part name="From here" />
@@ -686,7 +712,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
           : null}
         {next('next', 'clock', 'What comes next', { k: 'next' })}
         {!need && now.stands && (market ? clear : every) ? <Words>Nothing else needs you. You can leave it alone.</Words> : null}
-        <Soonest most={rows - 14} />
+        <Soonest most={rows - 14} ended={became === 'closed' ? market : null} />
       </div>
     </>
   );

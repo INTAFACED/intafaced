@@ -41,7 +41,18 @@ export interface WalletRow {
 }
 
 export type WalletRead =
-  { ok: true; chainId: number; address: string; block: string; asOf: string; rows: WalletRow[]; unread: string[] } | { ok: false };
+  | {
+      ok: true;
+      chainId: number;
+      address: string;
+      block: string;
+      asOf: string;
+      rows: WalletRow[];
+      unread: string[];
+      /** The address of each coin in `unread`, in the same order: two coins can go by one name. */
+      missed?: (string | null)[];
+    }
+  | { ok: false };
 
 /** External: `balanceOf(owner)` calldata: the ERC-20 selector, then the address left-padded to one word. */
 function balanceOfData(owner: string): string {
@@ -70,10 +81,13 @@ export async function readWallet(read: NodeRead, chainId: number, address: strin
   );
   const rows: WalletRow[] = [];
   const unread: string[] = [];
+  const missed: (string | null)[] = [];
   tokens.forEach((token, i) => {
     const units = answers[i];
-    if (units === null || units === undefined) unread.push(token.symbol);
-    else if (units > 0n) rows.push({ symbol: token.symbol, token: token.address, amount: exactUnits(units.toString(), token.decimals) });
+    if (units === null || units === undefined) {
+      unread.push(token.symbol);
+      missed.push(token.address);
+    } else if (units > 0n) rows.push({ symbol: token.symbol, token: token.address, amount: exactUnits(units.toString(), token.decimals) });
   });
-  return { ok: true, chainId, address, block: number.toString(), asOf: new Date(Number(time) * 1000).toISOString(), rows, unread };
+  return { ok: true, chainId, address, block: number.toString(), asOf: new Date(Number(time) * 1000).toISOString(), rows, unread, missed };
 }

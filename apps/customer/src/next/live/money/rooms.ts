@@ -30,12 +30,12 @@ import {
   type Row,
 } from './activity';
 import { copyStands } from './copied';
-import { gaps, mayLeave, places } from './index';
+import { flying, gaps, mayLeave, places } from './index';
 import { listed, type Listed } from './lists';
 import { keep, keptMonths } from './months-kept';
 import { recalled } from './recalled';
 import { keptAlone, monthsOf } from './months';
-import { movesOf, peopleOf } from './moves';
+import { isFlying, movesOf, peopleOf } from './moves';
 import { call, names } from './named';
 import { within, type Past } from './past';
 import { depositRoute, intoSpending, spending, wallet } from './reads';
@@ -81,6 +81,16 @@ const counted = kept(({ fills, funding }: Pick<Listed, 'fills' | 'funding'>) => 
   const { ended, untold } = walked(fills, funding);
   return { ended, trades: ended.map((one) => one.trade), untold };
 });
+/** What their picture of now still counts as on its way. */
+const flies = (get: Get): readonly string[] => {
+  const now = get(flying);
+  return 'value' in now ? now.value : [];
+};
+/** Their lines say so too, for the few seconds until the wallet shows it. Without one of them the same list goes on. */
+const inFlight = (rows: readonly Row[], ids: readonly string[]): readonly Row[] =>
+  rows.some((one) => one.state === 'done' && isFlying(one.id, ids))
+    ? rows.map((one) => (one.state === 'done' && isFlying(one.id, ids) ? { ...one, state: 'on its way' as const } : one))
+    : rows;
 const OLDER = 'What older trades paid in funding is still being read';
 type Lined = Pick<Listed, 'moved' | 'fills'> & { price: Parameters<typeof rowsOf>[1]; trades: readonly Trade[]; copied: boolean };
 const lined = kept(({ moved, price, trades, fills, copied }: Lined) => {
@@ -102,7 +112,7 @@ const told = derive((get): Answer<Told> => {
   return {
     ...lists,
     value: {
-      rows: lined({ moved, price, trades, fills, copied: copied.value }),
+      rows: inFlight(lined({ moved, price, trades, fills, copied: copied.value }), flies(get)),
       trades,
       ended,
       untold,
@@ -320,7 +330,7 @@ const years = part((get): Answer<readonly Year[]> => {
 
 // ---------------------------------------------------------------- moving
 
-const moves = part((get): Answer<readonly Move[]> => map(get(listed), ({ moved }) => movesOf(moved, Date.now())));
+const moves = part((get): Answer<readonly Move[]> => map(get(listed), ({ moved }) => movesOf(moved, Date.now(), flies(get))));
 const moveOn = perKey((id): Live<Move | null> =>
   part((get) => map(answer(get(moves)), (rows) => rows.find((one) => one.id === id) ?? null)),
 );

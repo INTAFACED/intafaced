@@ -22,11 +22,16 @@ afterEach(() => void vi.useRealTimers());
 // Catches a ticket polling each figure separately, or a press waiting for the 30 ms polling window.
 it('polls together and splits a press into figures and review checks without advancing timers', async () => {
   const batches: string[][] = [];
+  const loss: unknown[] = [];
   const api = createApiClient({
     token: () => 'token',
     fetch: async (input) => {
       const url = new URL(String(input), 'https://here.test');
-      const asks = url.searchParams.getAll('ask').map((part) => new URL(part, url).pathname);
+      const asks = url.searchParams.getAll('ask').map((part) => {
+        const request = new URL(part, url);
+        if (request.pathname.endsWith('/dailyLoss.get')) loss.push(JSON.parse(request.searchParams.get('input') ?? 'null'));
+        return request.pathname;
+      });
       batches.push(asks.length ? asks : [url.pathname]);
       const answers = asks.map((path) =>
         path === '/api/v1/venue/status' ? { status: 200, body: status } : { status: 503, body: { code: 'x', message: 'away' } },
@@ -54,6 +59,9 @@ it('polls together and splits a press into figures and review checks without adv
   expect(await asked()).toEqual([review, [...market, '/api/v1/venue/status'], account]);
   expect(await asked()).toEqual([review, [...market, ...account]]);
   expect(await asked(inCompany())).toEqual([[...review, ...market, ...account]]);
+  // A ticket must not request an entire day of trades on every poll when there is no loss limit.
+  expect(loss).toHaveLength(3);
+  for (const input of loss) expect(input).toEqual({ owner: OWNER, terms: true });
 });
 
 // Catches a price or an account figure waiting for the permission or the daily loss in the same response.

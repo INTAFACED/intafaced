@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Draft, Outcome, Reviewed } from '../../plug';
 import type { VenueApi, VenuePosition } from '../../../features/trade/venue-api';
-import { accountHeard } from '../../../shared/account-stands';
+import { accountChanged, accountHeard } from '../../../shared/account-stands';
 import type { Orders } from './engine';
 import { exchange, OWNER, type Exchange, type Fault } from './exchange.testkit';
 import { openAfter } from './facts';
@@ -578,6 +578,25 @@ describe('closing a part', () => {
     expect(x.resting(BTC)).toMatchObject([{ remaining: '0.2', trigger: { price: '50001' } }]);
   });
 
+  // Catches: cancelling a resting close after the wallet withdrew permission for its replacement.
+  it('keeps a reduce-only limit when the fee was revoked after reviewing its new price', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    await press(tab, open(BTC, 'long', '0.4', 'none'));
+    await press(tab, { do: 'close', market: BTC, share: '0.5', kind: 'limit', price: '53000' });
+    const orderId = x.resting(BTC)[0]!.venueClientOrderId!;
+    const made = await reviewed(tab, { do: 'change order', orderId, price: '54000' });
+    const sent = x.state.submits;
+    x.state.feeAgreed = '0';
+    expect(await running(tab.send(made))).toMatchObject({
+      result: 'refused',
+      code: 'next.fee_not_allowed',
+      words: expect.stringContaining('Nothing was sent.'),
+    });
+    expect(x.state.submits).toBe(sent);
+    expect(x.resting(BTC)).toMatchObject([{ venueClientOrderId: orderId, price: '53000', remaining: '0.2', reduceOnly: true }]);
+  });
+
   it('takes half at a price: the order rests, only closes, and nothing else changes', async () => {
     const x = exchange();
     const tab = x.tab();
@@ -679,6 +698,20 @@ describe('a second review of the same draft', () => {
     return { x, tab };
   };
   const news = async (tab: Orders, draft: Draft) => (await reviewed(tab, draft)).changed;
+
+  it('compares the same close only within the current account behind the wallet', async () => {
+    accountHeard(OWNER, { venueId: 'sim', account: '1', asOf: new Date().toISOString() });
+    const { x, tab } = await long();
+    const reduce = () => x.place({ symbol: BTC, side: 'sell', amount: '0.1', price: '49000', reduceOnly: true });
+    await reviewed(tab, half);
+    accountChanged(OWNER, '2');
+    reduce();
+    expect(await news(tab, half)).toBeUndefined();
+    reduce();
+    expect(await news(tab, half)).toEqual(['Your BTC position went from long 0.3 to long 0.2.']);
+    accountChanged(OWNER, '1');
+    expect(await news(tab, half)).toBeUndefined();
+  });
 
   // Catches: a hold on Half or Close that never sends, because a tick or what the last hold itself did counts as a change.
   it('is no news after a tick, nor after what was sent from here', async () => {

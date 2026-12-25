@@ -3,15 +3,22 @@
 import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Draft, Live, Plug } from '../plug.ts';
+import type { Draft, Live, Market, Plug, Position, Quote, Who } from '../plug.ts';
+import type { Asset } from '../plug/markets.ts';
 import type { Money, MoneyDraft, SaleAsk } from '../plug/money.ts';
+import type { SharedTrade } from '../plug/shared.ts';
 import { HouseIs, type House } from './columns/kit.tsx';
 import { Engine, Shell } from './desk/core.tsx';
 import { Review as DeskReview } from './desk/Review.tsx';
 import { Sure } from './columns/sure.tsx';
+import { still } from '../base/known.ts';
+import { useTaken } from './columns/taken.ts';
 import { Review as MacMoney } from './glass/money-form.tsx';
 import { Review as MacOrder, ReviewSale as MacSale } from './glass/stage-sure.tsx';
 import { PhoneSure, PhoneSureMoney, PhoneSureSell } from './phone/sure.tsx';
+import { TradeForm as MacTrade } from './glass/stage-forms.tsx';
+import { TradeForm as PhoneTrade } from './phone/forms.tsx';
+import { Opens } from './phone/opens.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T,
@@ -25,9 +32,13 @@ let reviews = 0;
 let cut: (() => void)[] = [];
 /** Every reading is a new review with a name of its own, as the engine makes them: only the page can know that it stands for the same press. */
 const review = async (more: object) =>
-  (away === 'by turns' ? ++asks % 2 === 1 : away) ? NO_ANSWER : { id: `r${++reviews}`, until: Date.now() + 30_000, words: 'TEST', ...more };
+  away === 'silent'
+    ? (++asks, new Promise<never>(() => undefined))
+    : (away === 'by turns' ? ++asks % 2 === 1 : away && ++asks)
+      ? NO_ANSWER
+      : { id: `r${++reviews}`, until: Date.now() + 30_000, words: 'TEST', ...more };
 /** The service doesn't answer: nobody said no, and nothing could be read. */
-let away: boolean | 'by turns' = false,
+let away: boolean | 'by turns' | 'silent' = false,
   asks = 0;
 const NO_ANSWER = {
   refused: 'next.unreachable',
@@ -74,6 +85,7 @@ const plug = partial<Plug>({
     people: live([]),
     places: live([]),
     gaps: live([]),
+    preview: () => ({ ...sums, problems: [], takes: 10, from: null, to: null, risk: null }) as never,
     review: async (draft) =>
       review({ draft, steps: [], must: [], preview: { ...sums, problems: [], takes: 10, from: null, to: null, risk: null } }) as never,
     send,
@@ -134,7 +146,9 @@ async function press(): Promise<void> {
     await hand(hold, 'pointerup');
   } else if (confirm) await act(async () => (confirm.click(), confirm.click()));
 }
-const inHouse = (page: JSX.Element) => <HouseIs.Provider value={partial<House>({ plug, open: () => undefined })}>{page}</HouseIs.Provider>;
+const inHouse = (page: JSX.Element, source = plug) => (
+  <HouseIs.Provider value={partial<House>({ plug: source, open: () => undefined })}>{page}</HouseIs.Provider>
+);
 
 // Catches: a second order, withdrawal or sale out of one review, because the page read a new one under the first press or offered the button
 // again when no answer came. The engine knows a review by its name, so a second one is a second order to it: only the page can hold it back.
@@ -171,10 +185,10 @@ test.each<[string, JSX.Element]>([
 });
 
 const stop: Draft = { do: 'protect', market: 'ETH-PERP', stop: '2900', target: 'keep' };
-const PAGES: readonly [string, (draft: Draft) => JSX.Element][] = [
-  ['the Mac', (draft) => inHouse(<MacOrder draft={draft} />)],
-  ['beside another page', (draft) => inHouse(<Sure draft={draft} />)],
-  ['the phone', (draft) => inHouse(<PhoneSure draft={draft} at={0} />)],
+const PAGES: readonly [string, (draft: Draft, source?: Plug) => JSX.Element][] = [
+  ['the Mac', (draft, source) => inHouse(<MacOrder draft={draft} />, source)],
+  ['beside another page', (draft, source) => inHouse(<Sure draft={draft} />, source)],
+  ['the phone', (draft, source) => inHouse(<PhoneSure draft={draft} at={0} />, source)],
 ];
 /** The button that sends it, whatever it says now. */
 const button = () => box.querySelector<HTMLButtonElement>('button.hold, button.go');
@@ -187,6 +201,207 @@ const hold = async () => {
     await hand(on, 'pointerup');
   } else await act(async () => (on.click(), on.click()));
 };
+
+// A reduction must reach review as a close. The order engine refuses an opposite open, even with closesOnly.
+function trading(held: 'short' | 'long', price = '', tiny = false) {
+  const market = 'ETH-PERP',
+    position = partial<Position>({
+      market,
+      side: held,
+      size: tiny ? '0.01' : '2',
+      entry: '59',
+      mark: tiny ? '60000' : '60',
+      value: tiny ? '600' : '120',
+      leverage: '5',
+      guardsRead: 'known',
+      guards: [],
+      stop: null,
+      target: null,
+    }),
+    quote = live(partial<Quote>({ mark: '60', bid: '60', ask: '60' })),
+    checked: Draft[] = [],
+    source: Plug = {
+      ...plug,
+      markets: live([
+        partial<Market>({
+          id: market,
+          base: 'ETH',
+          quote: 'USDC',
+          kind: 'perp',
+          priceStep: () => '0.01',
+          sizeStep: tiny ? '0.00001' : '0.01',
+          maxLeverage: 10,
+        }),
+      ]),
+      positions: live([position]),
+      candles: () => ({ ...live([]), older: async () => false }),
+      account: live({ ...free, openProfit: '0', withdrawable: '1000' }),
+      quote: () => quote,
+      preview: () => ({ ...order, value: '59.95', price: price || '60' }) as never,
+      review: async (draft) => {
+        checked.push(draft);
+        return review({ draft, preview: order }) as never;
+      },
+    };
+
+  const page = { k: 'trade', id: 'ETH', market, side: held === 'long' ? 'short' : 'long', ...(price ? { at: price } : {}) } as const;
+  const click = (label: string) =>
+    act(async () => [...box.querySelectorAll('button')].find((b) => b.textContent!.startsWith(label))!.click());
+  const show = (phone: boolean, amount: string, extra: Partial<Plug> = {}, risk?: string) =>
+    act(async () =>
+      root.render(
+        inHouse(
+          phone ? (
+            <Opens.Provider
+              value={(p) => {
+                if (p?.k === 'sure') checked.push(p.draft);
+              }}
+            >
+              <PhoneTrade at={0} page={{ ...page, amount, ...(risk ? { risk } : {}) }} />
+            </Opens.Provider>
+          ) : (
+            <MacTrade {...page} amount={amount} />
+          ),
+          { ...source, ...extra },
+        ),
+      ),
+    );
+  return { click, show, checked, position, market };
+}
+
+for (const phone of [false, true]) {
+  const where = phone ? 'phone' : 'Mac';
+  test.each([
+    ['short', 'Half', '', '', '0.5'],
+    ['long', 'Quarter', '', '70.01', '0.25'],
+    ['short', '', '55', '55', '0.5'],
+    ['long', '', '126', '70', '0.9'],
+    ['short', '', '120', '', '1'],
+    ['short', '', '599.99999999999999', '', '0.999'],
+  ] as const)(`${where} reduces a %s by %s%s at %s`, async (held, choice, amount, price, share) => {
+    const { click, show, checked, market } = trading(held, price, share === '0.999');
+    await show(phone, amount);
+    if (choice) {
+      await click(choice);
+      if (!phone) expect(box.querySelector<HTMLInputElement>('[data-main]')!.value).toBe('59.95');
+    }
+    await click('Review');
+    await pass(200);
+    expect(checked).toEqual([{ do: 'close', market, share, ...(price ? { kind: 'limit', price } : { kind: 'market' }) }]);
+    expect(sent).toEqual([]);
+  });
+  test(`${where} keeps a close on an older read and never converts a picked share into a new trade`, async () => {
+    const { show, click, position, checked } = trading('long');
+    await show(phone, '');
+    await click('Half');
+    const was = { is: 'old', value: [position], at: 100000 } as const;
+    await show(phone, '', { positions: { read: () => was, watch: () => () => {} } });
+    expect(box.textContent).toContain('you had a long');
+    expect([...box.querySelectorAll('button')].find((b) => b.textContent === 'Half')!.getAttribute('aria-pressed')).toBe('true');
+    await show(phone, '', { positions: live([]) });
+    expect(box.querySelector<HTMLInputElement>('input')!.value).toBe('');
+    if (phone) await click('Review');
+    else expect(box.textContent).toContain('Type how much');
+    expect(checked).toEqual([]);
+  });
+  test(`${where} cannot offer a flip above the whole trade`, async () => {
+    const { show, click, checked } = trading('short', '55');
+    await show(phone, '110.01');
+    expect(box.textContent).toContain('close your short first');
+    await click('Review');
+    expect(checked).toEqual([]);
+  });
+  test(`${where} can still open the wallet before any trade is read`, async () => {
+    const { show, click, checked } = trading('long');
+    const start = vi.fn(async () => {});
+    const next = { words: 'Open your wallet', start };
+    const waiting = { is: 'unknown', why: 'Connect a wallet to see it.' } as const;
+    await show(phone, '100', {
+      positions: { read: () => waiting, watch: () => () => {} },
+      preview: () => ({ ...order, problems: [{ weight: 'stops', field: 'account', words: 'Open it first', next }] }) as never,
+    });
+    await click(next.words);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(checked).toEqual([]);
+  });
+}
+test('a loss on the phone is not a request to close that many dollars', async () => {
+  const { show, click, checked } = trading('short');
+  await show(true, '', {}, '60');
+  await click('Review');
+  expect(checked).toEqual([]);
+});
+
+// Catches: the next permission on the account offered as the way to fix an order below the minimum.
+test.each(PAGES)('%s: only the refusal that needs permission offers it', async (_, page) => {
+  const next = { words: 'Allow stops', start: async () => undefined };
+  const source: Plug = {
+    ...plug,
+    who: live<Who>({ as: 'person', name: null, blocked: null, next }),
+    review: async (d) =>
+      d.do === 'protect'
+        ? { refused: 'next.stops', words: 'Allow it first.', next }
+        : { refused: 'next.small', words: 'Worth less than 10 USDC.' },
+  };
+  await act(async () => root.render(page(close, source)));
+  await pass(700);
+  expect(box.textContent).toContain('Worth less than $10');
+  expect(box.textContent).not.toContain(next.words);
+  await act(async () => root.render(page(stop, source)));
+  await pass(700);
+  expect(box.textContent).toContain(next.words);
+  expect(sent).toEqual([]);
+});
+
+test('an expired shared trade can be planned at its entry before trading is allowed', async () => {
+  function Plan() {
+    const { own, step } = useTaken();
+    return <span>{step?.words ?? own?.waits}</span>;
+  }
+  const market = 'ETH-PERP',
+    next = { words: 'Allow trading', start: async () => undefined },
+    trade = live(partial<SharedTrade>({ market, side: 'long', entry: '2900', closedAt: null, taking: { is: 'no', words: 'Too late.' } })),
+    quote = live(partial<Quote>({ mark: '3000' })),
+    asset = live(partial<Asset>({ id: 'ETH' }));
+  const source: Plug = {
+    ...plug,
+    who: live<Who>({ as: 'person', name: null, blocked: null, next }),
+    markets: live([partial<Market>({ id: market, base: 'ETH', kind: 'perp', priceStep: () => '1' })]),
+    quote: () => quote,
+    daily: partial<NonNullable<Plug['daily']>>({ asset: () => asset }),
+    shared: partial<NonNullable<Plug['shared']>>({ came: live('TEST'), trade: () => trade }),
+  };
+  await act(async () => root.render(inHouse(<Plan />, source)));
+  expect(box.textContent).toBe('2900');
+  const who = live<Who>({ as: 'person', name: null, blocked: null, next: { ...next, wallet: true, words: 'Open wallet' } });
+  await act(async () => root.render(inHouse(<Plan />, { ...source, who })));
+  expect(box.textContent).toBe('Open wallet');
+  expect(reviews).toBe(0);
+});
+
+test.each(PAGES)('%s: a coin purchase rounds the fee up and shows only the balances it can work out', async (_, page) => {
+  const market = 'ETH-USDC',
+    buy: Draft = { do: 'open', market, side: 'long', size: { in: 'base', amount: '0.5' }, kind: 'market', stop: 'none', target: 'none' },
+    preview = {
+      ...order,
+      effect: 'opens',
+      price: '200',
+      worst: '201',
+      value: '100',
+      fee: '0.321',
+      after: { ...free, equity: null, free: '899.679' },
+    };
+  const source: Plug = {
+    ...plug,
+    markets: live([partial<Market>({ id: market, base: 'ETH', quote: 'USDC', kind: 'spot', priceStep: () => '0.01' })]),
+    review: async (draft) => review({ draft, preview }) as never,
+  };
+  await act(async () => root.render(page(buy, source)));
+  await pass(700);
+  expect(box.textContent).toContain('$0.33');
+  expect(box.textContent).toContain('Free to use');
+  expect(box.textContent).not.toMatch(/Trading account|All of it/);
+});
 
 // Catches: a review that turned from ready into "The service could not be reached" and back while nobody touched it (the beta, 25 Dec 2026).
 test.each(PAGES)('%s: a service that comes and goes changes nothing while the review is still good', async (_, page) => {
@@ -243,8 +458,46 @@ test.each<[string, JSX.Element]>([
   for (let i = 0; i < 80; i += 1) {
     await pass(500);
     expect(box.textContent).toContain('TEST');
-    expect(box.textContent).not.toMatch(/sent yet|set yet|Reading the|longer than usual/);
+    expect(box.textContent).not.toMatch(/sent yet|set yet|Reading the|longer than usual|Look once, then hold/);
   }
+  expect(sent).toHaveLength(1);
+});
+
+// Catches: "Reading the rules…" and "Hold to move –" without an amount for as long as the exchange was silent, and nothing to press (the beta, 25 Dec 2026).
+test.each<[string, JSX.Element]>([
+  ['the Mac', inHouse(<MacMoney draft={move} />)],
+  ['the phone', inHouse(<PhoneSureMoney draft={move} at={0} />)],
+])('money on %s: the amount stands there from the first moment, and one press asks again', async (_, page) => {
+  const again = () => [...box.querySelectorAll('button')].filter((b) => /try again/i.test(b.textContent!));
+  away = 'silent';
+  await act(async () => root.render(page));
+  await pass(200);
+  expect(button()!.textContent).toContain('Hold to withdraw $25.00');
+  expect(box.textContent).not.toContain('–');
+  expect(again()).toHaveLength(0);
+  await pass(4_000);
+  expect(box.textContent).toContain('This takes longer than usual. Nothing is sent yet.');
+  expect(again()).toHaveLength(1);
+  // this time it is said that nothing could be read
+  away = true;
+  let before = asks;
+  await act(async () => again()[0]!.click());
+  await pass(300);
+  expect(asks).toBeGreaterThan(before);
+  expect(box.textContent).toContain('could not be reached');
+  expect(button()!.textContent).toContain('$25.00');
+  expect(again()).toHaveLength(1);
+  await hold();
+  expect(sent).toHaveLength(0);
+  away = false;
+  before = reviews;
+  await act(async () => again()[0]!.click());
+  await pass(300);
+  expect(reviews).toBe(before + 1);
+  expect(box.textContent).toContain('TEST');
+  expect(again()).toHaveLength(0);
+  await pass(400);
+  await hold();
   expect(sent).toHaveLength(1);
 });
 
@@ -268,4 +521,71 @@ test('a real no takes the review away at once, also while its time isn’t over'
   expect(box.textContent).toContain('This market is closed.');
   await hold();
   expect(sent).toHaveLength(0);
+});
+
+// Catches: a review automatically renewing on a different copy while the page and the signed-in wallet stayed the same.
+const screens: readonly [string, JSX.Element][] = [
+  ['Mac order', <MacOrder draft={close} />],
+  ['phone order', <PhoneSure draft={close} at={0} />],
+  ['order beside another page', <Sure draft={close} />],
+  ['Mac transfer', <MacMoney draft={move} />],
+  ['phone transfer', <PhoneSureMoney draft={move} at={0} />],
+  ['Mac sale', <MacSale ask={ask} />],
+  ['phone sale', <PhoneSureSell ask={ask} at={0} />],
+];
+test.each(screens)('%s keeps a late read but never renews an unsent review for another account', async (_, page) => {
+  const draw = async (now: Live<unknown>) => {
+    const copy = partial<NonNullable<Plug['copy']>>({ now: now as never });
+    await act(async () => root.render(inHouse(page, { ...plug, copy })));
+    await pass(700);
+  };
+  const one = live({ at: 'copied', made: { copied: 1, address: 'TEST' } });
+  await draw(still({ is: 'loading' }));
+  await draw(one);
+  await draw(still({ is: 'unknown', why: 'Offline' }));
+  await draw(live({ at: 'copied', made: { copied: 1, address: null } }));
+  await draw(one);
+  expect(reviews).toBe(1);
+  expect(box.textContent).not.toContain('account changed');
+  await draw(live({ at: 'copied', made: { copied: 2, address: 'TEST' } }));
+  await pass(35_000);
+  await hold();
+  expect(reviews).toBe(1);
+  expect(sent).toEqual([]);
+  expect(box.textContent).toContain('account changed');
+  await draw(one);
+  await hold();
+  expect(sent).toEqual([]);
+});
+
+// Catches: an unconfirmed copy hiding a confirmed wallet switch at renewal.
+test.each(PAGES)('%s stops renewing after a wallet switch even while the copy is unavailable', async (_, page) => {
+  const draw = async (used: string) => {
+    const copy = partial<NonNullable<Plug['copy']>>({ now: still({ is: 'loading' }) });
+    const person = partial<NonNullable<Plug['person']>>({ wallets: live({ used }) as never });
+    await act(async () => root.render(page(close, { ...plug, copy, person })));
+    await pass(700);
+  };
+  await draw('TEST A');
+  await draw('test a');
+  expect(box.textContent).not.toContain('account changed');
+  await draw('TEST B');
+  expect(box.textContent).toContain('account changed');
+  await hold();
+  expect(sent).toEqual([]);
+});
+
+// Catches: the exchange's first answer, which says that this is play money and that a copy can stand here, taken for another account.
+test.each(screens)('%s stays while the exchange only now says what it is', async (_, page) => {
+  const draw = async (some: Partial<Plug>) => {
+    await act(async () => root.render(inHouse(page, { ...plug, ...some })));
+    await pass(700);
+  };
+  const copy = (now: Live<unknown>) => partial<NonNullable<Plug['copy']>>({ now: now as never });
+  await draw({ mode: 'test' });
+  await draw({ mode: 'practice', copy: copy(still({ is: 'loading' })) });
+  await draw({ mode: 'practice', copy: copy(live({ at: 'copied', made: { copied: 1, address: 'TEST' } })) });
+  expect(box.textContent).not.toContain('account changed');
+  await draw({ mode: 'practice', copy: copy(live({ at: 'none' })) });
+  expect(box.textContent).toContain('account changed');
 });

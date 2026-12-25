@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type JSX } from 'react';
 import type { ProductProps } from '../../base/house.ts';
 import { chosenName } from '../../base/named.ts';
 import { Eye } from '../you/eye.tsx';
-import { NewMark } from '../you/news.tsx';
+import { NewMark } from '../you/new-mark.tsx';
 import '../you/you.css';
 import './me.css';
 
@@ -16,12 +16,14 @@ export function Me({
   leave,
   out,
   account,
+  near,
 }: {
   name: string | null;
   known: boolean;
   leave: ProductProps['leave'];
   out: ProductProps['out'];
   /** Opens the account in this product, where it can be read. */ account?: (() => void) | null;
+  /** Prefetch hook when hovered or focused. */ near?: () => void;
 }): JSX.Element | null {
   const [on, set] = useState(false),
     box = useRef<HTMLDivElement>(null);
@@ -50,7 +52,7 @@ export function Me({
     return (
       <div className="me">
         <Eye />
-        <button type="button" onClick={account}>
+        <button type="button" onClick={account} onPointerEnter={near} onFocus={near}>
           <span className="me-name">{called}</span>
           <NewMark />
         </button>

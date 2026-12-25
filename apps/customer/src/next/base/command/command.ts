@@ -280,6 +280,8 @@ export class Command {
       ...(r?.agents ? [r.agents] : []),
       ...(r?.rules ? [r.rules] : []),
       ...(m ? [m.moves] : []),
+      ...(m?.mayLeave ? [m.mayLeave] : []),
+      plug.account,
       ...(plug.waits ? [plug.waits] : []),
       ...(plug.copy ? [plug.copy.now] : []),
       plug.markets,
@@ -440,7 +442,15 @@ export class Command {
         this.changed.set(was.id, now);
         return { ...was, gone: true };
       }
-      if (r.means === was.means && r.title === was.title && r.note === was.note && r.off === was.off && r.word === was.word && !was.gone)
+      if (
+        r.means === was.means &&
+        sameCopy(r, was) &&
+        r.title === was.title &&
+        r.note === was.note &&
+        r.off === was.off &&
+        r.word === was.word &&
+        !was.gone
+      )
         return freshen(was, r);
       same = false;
       if (r.means !== was.means || was.gone) this.changed.set(was.id, now);
@@ -953,6 +963,15 @@ export class Command {
     this.put({ select: this.s.select + 1 });
     return true;
   }
+}
+
+// Two different amounts can round to the same displayed cents.
+function sameCopy(a: Row, b: Row): boolean {
+  if (a.id !== 'answer') return true;
+  const copy = (r: Row) => r.acts?.find((x) => x.do.to === 'copy')?.do;
+  const x = copy(a),
+    y = copy(b);
+  return (x?.to === 'copy' ? x.text : undefined) === (y?.to === 'copy' ? y.text : undefined);
 }
 
 /** The same row with the figures of now in it, for those who read them from `thing`. Nothing a person reads as text changed. */

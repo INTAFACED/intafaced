@@ -1216,6 +1216,15 @@ function fromNow(position: Pick<VenuePosition, 'side' | 'size' | 'entryPrice' | 
   return str(sub(makes, times(position.side === 'long' ? sub(here, entry) : sub(entry, here), dec(position.size)!)));
 }
 
+/** The stop that is there before it is changed. Where there are several, or one for a part, no one price says it. */
+function stoodAt(position: VenuePosition, f: Facts, whole: (makes: Scaled | null) => string | null): Pick<Preview, 'stood'> {
+  const { parts, bare } = standing(position, f.orders, 'stop_loss');
+  if (exitsOn(position, f.orders, 'stop_loss').length === 0) return { stood: null };
+  const [one] = parts;
+  if (!one || bare > ZERO || parts.some(({ at }) => dec(at) !== dec(one.at))) return {};
+  return { stood: { stop: one.at, makes: whole(guardedAt(position, f, 'stop_loss')) } };
+}
+
 export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
   const { market } = f;
   const coin = coinOf(market.symbol);
@@ -1281,6 +1290,7 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
       size: position.size,
       value: valueOf(position.size, mark),
       exits: { stop: stop.at, target: target.at },
+      ...stoodAt(position, f, whole),
       ifStop: whole(stop.makes),
       ifTarget: whole(target.makes),
       aheadIfStop: ahead(stop.makes),
