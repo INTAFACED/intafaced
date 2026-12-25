@@ -6,10 +6,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { lintSide, oxlintThreadArgs, wholeTree } from './lint-ratchet.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(ROOT, 'tooling', 'ci', 'lint-ratchet.mjs');
@@ -55,11 +56,11 @@ function repo(starts, config = CONFIG, onMain = {}) {
   git('update-ref', 'refs/remotes/origin/main', 'HEAD');
   git('checkout', '-q', '-b', 'pr');
   return {
-    pr(files) {
+    pr(files, env = ENV) {
       write(files);
       git('add', '-A');
       git('commit', '-q', '--no-verify', '-m', 'pr');
-      const run = spawnSync(process.execPath, [SCRIPT], { cwd: dir, env: ENV, encoding: 'utf8' });
+      const run = spawnSync(process.execPath, [SCRIPT], { cwd: dir, env, encoding: 'utf8' });
       return { code: run.status, out: `${run.stdout}${run.stderr}` };
     },
     dir,
@@ -200,6 +201,96 @@ test('a new suppression of a garden rule, or a bare disable, in a test file fail
       'apps/customer/src/features/pay/inner.test.tsx': `// ${OFF}-next-line no-debugger -- stops here on purpose\ndebugger;\n`,
     });
     assert.equal(other.code, 0, other.out);
+  } finally {
+    r.done();
+  }
+});
+
+test('oxlintThreadArgs bounds oxlint threads off CI and keeps CI unbounded', () => {
+  assert.deepEqual(oxlintThreadArgs({ CI: 'true' }), []);
+  assert.deepEqual(oxlintThreadArgs({ CI: '1', INTAFACED_LOCAL_JOBS: '2', OXLINT_THREADS: '4' }), []);
+  assert.deepEqual(oxlintThreadArgs({}), ['--threads=2']);
+  assert.deepEqual(oxlintThreadArgs({ OXLINT_THREADS: '', INTAFACED_LOCAL_JOBS: '' }), ['--threads=2']);
+  assert.deepEqual(oxlintThreadArgs({ INTAFACED_LOCAL_JOBS: '2' }), ['--threads=1']);
+  assert.deepEqual(oxlintThreadArgs({ INTAFACED_LOCAL_JOBS: '1' }), ['--threads=1']);
+  assert.deepEqual(oxlintThreadArgs({ OXLINT_THREADS: '4' }), ['--threads=4']);
+  assert.deepEqual(oxlintThreadArgs({ OXLINT_THREADS: '3', INTAFACED_LOCAL_JOBS: '2' }), ['--threads=3']);
+  assert.throws(() => oxlintThreadArgs({ OXLINT_THREADS: '0' }), /OXLINT_THREADS must be a whole number/);
+  assert.throws(() => oxlintThreadArgs({ OXLINT_THREADS: 'abc' }), /OXLINT_THREADS must be a whole number/);
+  assert.throws(() => oxlintThreadArgs({ INTAFACED_LOCAL_JOBS: '0' }), /INTAFACED_LOCAL_JOBS must be a whole number/);
+});
+
+test('lintSide and wholeTree forward bounded --threads off CI and omit it on CI', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'lint-ratchet-threads-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const logFile = join(root, 'argv.json');
+  const script = join(root, 'fake-oxlint.mjs');
+  writeFileSync(
+    script,
+    `#!${process.execPath}\nimport { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(logFile)}, JSON.stringify(process.argv.slice(2)));\nprocess.stdout.write(JSON.stringify({ diagnostics: [] }));\n`,
+  );
+  chmodSync(script, 0o755);
+  const bin =
+    process.platform === 'win32'
+      ? (() => {
+          const cmd = join(root, 'fake-oxlint.cmd');
+          writeFileSync(cmd, `@"${process.execPath}" "${script}" %*\r\n`);
+          return cmd;
+        })()
+      : script;
+
+  const saved = { CI: process.env.CI, INTAFACED_LOCAL_JOBS: process.env.INTAFACED_LOCAL_JOBS, OXLINT_THREADS: process.env.OXLINT_THREADS };
+  const setEnv = (next) => {
+    for (const k of ['CI', 'INTAFACED_LOCAL_JOBS', 'OXLINT_THREADS']) {
+      if (next[k] === undefined) delete process.env[k];
+      else process.env[k] = next[k];
+    }
+  };
+  const readArgs = () => JSON.parse(readFileSync(logFile, 'utf8'));
+
+  try {
+    for (const [env, expected] of [
+      [{}, '--threads=2'],
+      [{ INTAFACED_LOCAL_JOBS: '2' }, '--threads=1'],
+      [{ OXLINT_THREADS: '3', INTAFACED_LOCAL_JOBS: '2' }, '--threads=3'],
+      [{ CI: 'true', INTAFACED_LOCAL_JOBS: '2' }, null],
+    ]) {
+      setEnv(env);
+      lintSide({ 'src/a.ts': 'export const a = 1;\n' }, { rules: {} }, join(root, 'side'), bin);
+      const sideArgs = readArgs();
+      if (expected) assert.equal(sideArgs.includes(expected), true, `lintSide args: ${sideArgs.join(' ')}`);
+      else
+        assert.equal(
+          sideArgs.some((a) => a.startsWith('--threads')),
+          false,
+          `lintSide args on CI: ${sideArgs.join(' ')}`,
+        );
+
+      wholeTree(bin, [], root);
+      const treeArgs = readArgs();
+      if (expected) assert.equal(treeArgs.includes(expected), true, `wholeTree args: ${treeArgs.join(' ')}`);
+      else
+        assert.equal(
+          treeArgs.some((a) => a.startsWith('--threads')),
+          false,
+          `wholeTree args on CI: ${treeArgs.join(' ')}`,
+        );
+    }
+  } finally {
+    setEnv(saved);
+  }
+});
+
+test('real oxlint runs cleanly off CI with bounded --threads (default and INTAFACED_LOCAL_JOBS)', skip, () => {
+  const localEnv = Object.fromEntries(
+    Object.entries(ENV).filter(([k]) => k !== 'CI' && k !== 'INTAFACED_LOCAL_JOBS' && k !== 'OXLINT_THREADS'),
+  );
+  const r = repo(ENFORCING);
+  try {
+    const unboundedLocal = r.pr({ 'src/clean.ts': 'export const ok = 1;\n' }, localEnv);
+    assert.equal(unboundedLocal.code, 0, unboundedLocal.out);
+    const sharedBox = r.pr({ 'src/clean2.ts': 'export const ok = 2;\n' }, { ...localEnv, INTAFACED_LOCAL_JOBS: '2' });
+    assert.equal(sharedBox.code, 0, sharedBox.out);
   } finally {
     r.done();
   }

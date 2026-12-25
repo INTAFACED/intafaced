@@ -98,6 +98,27 @@ function rulesFrom(ref, dir) {
   return { config, starts: starts ? JSON.parse(starts) : {} };
 }
 
+const POSITIVE_INT = /^[1-9]\d*$/u;
+
+export function oxlintThreadArgs(env = process.env) {
+  if (env.CI) return [];
+  const explicit = env.OXLINT_THREADS?.trim();
+  if (explicit) {
+    if (!POSITIVE_INT.test(explicit))
+      throw new Error(`OXLINT_THREADS must be a whole number of at least 1, or unset; it is ${JSON.stringify(env.OXLINT_THREADS)}`);
+    return [`--threads=${explicit}`];
+  }
+  const local = env.INTAFACED_LOCAL_JOBS?.trim();
+  if (local) {
+    if (!POSITIVE_INT.test(local))
+      throw new Error(
+        `INTAFACED_LOCAL_JOBS must be a whole number of at least 1, or unset; it is ${JSON.stringify(env.INTAFACED_LOCAL_JOBS)}`,
+      );
+    return ['--threads=1'];
+  }
+  return ['--threads=2'];
+}
+
 export function lintSide(files, config, dir, oxlint, found = {}) {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
@@ -110,7 +131,7 @@ export function lintSide(files, config, dir, oxlint, found = {}) {
   }
   const counts = {};
   if (!paths.length) return counts;
-  const run = spawnSync(oxlint, ['-c', CONFIG, '--format', 'json', '--report-unused-disable-directives', ...paths], {
+  const run = spawnSync(oxlint, ['-c', CONFIG, '--format', 'json', '--report-unused-disable-directives', ...oxlintThreadArgs(), ...paths], {
     cwd: dir,
     encoding: 'utf8',
     maxBuffer: 256 * 1024 * 1024,
@@ -157,7 +178,7 @@ export function newRules(mainConfig, headConfig) {
 }
 
 export function wholeTree(oxlint, rules, cwd = ROOT) {
-  const run = spawnSync(oxlint, ['-c', CONFIG, '--format', 'json'], {
+  const run = spawnSync(oxlint, ['-c', CONFIG, '--format', 'json', ...oxlintThreadArgs()], {
     cwd,
     encoding: 'utf8',
     maxBuffer: 512 * 1024 * 1024,
