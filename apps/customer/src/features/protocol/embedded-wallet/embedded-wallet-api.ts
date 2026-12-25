@@ -104,6 +104,13 @@ export function createEmbeddedWalletApi(api: Pick<ApiClient, 'call'>) {
       forgetEmbeddedWalletStatus(api);
       return result;
     },
+    /** One that opens with their sign-in, beside the wallet they have. Asked twice, it is the same one. */
+    createSecond: async () => {
+      forgetEmbeddedWalletStatus(api);
+      const result = await api.call(PROTOCOL_EMBEDDED_WALLET_CREATE, { second: true }, { keepSessionFor });
+      forgetEmbeddedWalletStatus(api);
+      return result;
+    },
     backedUp: async () => {
       forgetEmbeddedWalletStatus(api);
       const result = await api.call(PROTOCOL_EMBEDDED_WALLET_BACKED_UP, undefined, { keepSessionFor });
