@@ -51,84 +51,19 @@ async function verifyPending() {
 }
 
 /**
- * How long Review and Submit may wait for their button; each answers in well under a second. A tab made with
- * `browser.newContext()` has no action timeout and is not in the test's failure pictures, so an unbounded press whose
- * button never comes waits out the whole test and keeps nothing. Bounded, the press fails while the tab is open, and the
- * failure names what the page showed.
+ * The person holds the level (Full unless named). The app has no page to ask for one yet (next/places.ts), so it is asked of identity's
+ * own door, and the stack's two TEST operators approve it there. The cookies are cleared after, so the next sign-in carries the new tier.
  */
-const PRESS_MS = 60_000;
-
-/** What the verification page showed when a press did not land, read from the page: never fails, never asserts. */
-async function verificationShown(page) {
-  try {
-    const shown = await page.evaluate(() => {
-      const form = document.querySelector('form:has([name="kyc-country"])');
-      const review = [...(form?.querySelectorAll('button[type=submit]') ?? [])][0];
-      const texts = (selector) => [...document.querySelectorAll(selector)].map((el) => el.textContent?.trim().slice(0, 160));
-      return {
-        path: location.pathname + location.search,
-        form: form ? 'shown' : 'absent',
-        level: form?.querySelector('select')?.value ?? null,
-        country: form?.querySelector('[name="kyc-country"]')?.value ?? null,
-        countryValid: form?.querySelector('[name="kyc-country"]')?.checkValidity() ?? null,
-        reviewDisabled: review ? review.disabled : null,
-        dialogs: texts('[role=dialog], [role=alertdialog], dialog[open]'),
-        alerts: texts('[role=alert], .lt-refusal'),
-        signInPrompt: document.body.innerText.includes('Sign in to continue'),
-        attempts: document.querySelector('[data-testid="verification__attempts"]')?.getAttribute('data-state') ?? null,
-      };
-    });
-    return `verification page: ${JSON.stringify(shown)}`;
-  } catch (err) {
-    return `verification page unread: ${String(err?.message ?? err).split('\n')[0]}`;
-  }
-}
-
-/**
- * The account holds an approved Basic level. Verification offers a person cleared for trading (every sign-up) Full and
- * up, so Basic is asked of identity's own door, and the stack's two TEST operators approve it.
- */
-async function verifyBasic(who) {
+export async function verify(page, who, level = 'Full') {
+  const tier = level.toLowerCase();
   const client = await api(who);
-  const asked = await client.post('/api/identity/trpc/kyc.submit', { tier: 'basic', jurisdiction: 'DE' });
+  const asked = await client.post('/api/identity/trpc/kyc.submit', { tier, jurisdiction: 'DE' });
   expect(asked.status, JSON.stringify(asked.body).slice(0, 300)).toBe(200);
   const { refused } = await verifyPending();
   const { body } = await client.get(`/api/identity/trpc/kyc.status?input=${encodeURIComponent(JSON.stringify({ limit: 10 }))}`);
   const held = body.result.data;
-  expect(held.tier, JSON.stringify(refused)).toBe('basic');
+  expect(held.tier, JSON.stringify(refused)).toBe(tier);
   expect(held.records.find((r) => r.id === asked.body.result.data.id)?.status, JSON.stringify(refused)).toBe('approved');
-}
-
-/** The signed-in person asks for a verification level (Full unless named); the stack's two TEST operators approve it
- * through identity's own door. The cookies are cleared after, so the next sign-in carries the new tier. */
-export async function verify(page, who, level = 'Full') {
-  if (level === 'Basic') {
-    await verifyBasic(who);
-    await signOutBrowser(page.context());
-    return;
-  }
-  await page.goto('/verification');
-  try {
-    // The request form is one tap away, in the level's own rung. Once the tap was taken and no form stood there, in the seconds in which a
-    // new account's level for trading is approved and the page reads itself again (#17990).
-    const unlock = page
-      .locator(`[data-testid="verification__rung"][data-level="${level.toLowerCase()}"]`)
-      .getByRole('button', { name: 'Verify to unlock', exact: true });
-    const asked = page.getByLabel('Level to request');
-    await expect(async () => {
-      if (!(await asked.isVisible())) await unlock.click({ timeout: 10_000 });
-      await asked.selectOption({ label: level }, { timeout: 5_000 });
-    }, 'the request form opens and stays').toPass({ timeout: PRESS_MS });
-    await page.getByLabel('Country code').fill('DE');
-    await page.getByRole('button', { name: 'Review request' }).click({ timeout: PRESS_MS });
-    await page.getByRole('button', { name: 'Submit this request' }).click({ timeout: PRESS_MS });
-    await expect(page.getByText('Your reviewed request')).toBeVisible();
-  } catch (err) {
-    err.message += `\n${await verificationShown(page)}`;
-    throw err;
-  }
-  const { accounts, refused } = await verifyPending();
-  expect(accounts.find((a) => a.handle === who.handle)?.tiers, JSON.stringify(refused)).toContain(level.toLowerCase());
   await signOutBrowser(page.context());
 }
 
