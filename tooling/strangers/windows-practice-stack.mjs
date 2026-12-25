@@ -163,8 +163,8 @@ async function waitHttp(url, label, timeoutMs = 60_000, logFile = null) {
 }
 
 function runSyncOrThrow(cmd, args, opts = {}) {
-  const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...opts });
-  if (r.status !== 0) {
+  const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 120_000, ...opts });
+  if (r.error || r.status !== 0) {
     throw new Error(`${cmd} ${args.join(' ')} exited ${r.status}:\n${(r.stderr || r.stdout || String(r.error ?? '')).slice(-2000)}`);
   }
   return r.stdout ?? '';
@@ -198,7 +198,16 @@ function startPostgres(pgBin, stateDir, secrets) {
     );
   }
 
-  runSyncOrThrow(pgCtl, ['-D', pgData, '-l', pgLog, '-w', '-t', '45', 'start']);
+  // On Windows, pg_ctl start spawns postgres.exe which inherits piped stdout/stderr handles
+  // and blocks spawnSync forever unless stdio is 'ignore'. Logs already go to `-l pgLog`.
+  const ctlStart = spawnSync(pgCtl, ['-D', pgData, '-l', pgLog, '-w', '-t', '45', 'start'], {
+    stdio: 'ignore',
+    timeout: 60_000,
+  });
+  if (ctlStart.error || ctlStart.status !== 0) {
+    const tail = fs.existsSync(pgLog) ? fs.readFileSync(pgLog, 'utf8').slice(-2000) : '';
+    throw new Error(`pg_ctl start failed (status=${ctlStart.status}, err=${ctlStart.error?.message ?? 'none'}):\n${tail}`);
+  }
   const pgEnv = { ...process.env, PGPASSWORD: secrets.pgAdmin };
   const sqlBoot = `
 DO $$ BEGIN
@@ -400,11 +409,12 @@ async function main() {
   const cleanup = () => {
     for (const c of children) {
       try {
-        c.kill();
+        if (IS_WIN && c.pid) spawnSync('taskkill', ['/pid', String(c.pid), '/T', '/F'], { stdio: 'ignore', timeout: 5000 });
+        else c.kill();
       } catch {}
     }
     if (pg) {
-      spawnSync(pg.pgCtl, ['-D', pg.pgData, '-m', 'fast', 'stop'], { stdio: 'ignore' });
+      spawnSync(pg.pgCtl, ['-D', pg.pgData, '-m', 'fast', 'stop'], { stdio: 'ignore', timeout: 15_000 });
     }
   };
   process.on('SIGINT', () => {
