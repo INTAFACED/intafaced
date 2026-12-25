@@ -628,6 +628,11 @@ function WorkspaceApp({
   useEffect(() => {
     function keys(e: KeyboardEvent) {
       if (e.defaultPrevented || e.isComposing || (e.repeat && !['ArrowUp', 'ArrowDown'].includes(e.key))) return;
+      if (e.key === 'Escape' && modal && document.querySelector('.summit .later.over')) {
+        e.preventDefault();
+        show(null);
+        return;
+      }
       if (
         e.key === '?' &&
         !e.metaKey &&
