@@ -1220,24 +1220,17 @@ function Checking({ hold }: { hold?: RowHold | undefined }) {
     </div>
   );
 }
-interface ReviewProps {
+export function Review({
+  draft,
+  close,
+  accepted,
+  hold,
+}: {
   hold?: RowHold;
   draft: Draft;
   close: () => void;
   accepted: (draft: Draft) => void;
-}
-/** Renew the price while the dialog is open, never the account that will give the order. */
-export function Review(props: ReviewProps) {
-  const account = useAccountScope(),
-    [opened] = useState(account),
-    changed = account !== opened;
-  const { close } = props;
-  useEffect(() => {
-    if (changed) close();
-  }, [changed, close]);
-  return changed ? null : <AccountReview {...props} />;
-}
-function AccountReview({ draft, close, accepted, hold }: ReviewProps) {
+}) {
   const [options] = useTicketOptions();
   const p = usePlug(),
     { tell } = useShell(),
@@ -1249,6 +1242,15 @@ function AccountReview({ draft, close, accepted, hold }: ReviewProps) {
   const [sealed, setSealed] = useState<Reviewed | Refused | null>(null),
     [busy, setBusy] = useState(false),
     [out, result] = useState<Outcome | null>(null);
+  // A late first read establishes the account. Only a different confirmed account retires an unsent review.
+  const account = useAccountScope(true, true),
+    [opened, remember] = useState(account),
+    changed = opened !== null && account !== null && opened !== account,
+    dismiss = changed && !busy && !out;
+  useEffect(() => {
+    if (opened === null && account !== null) remember(account);
+    if (dismiss) close();
+  }, [account, opened, dismiss, close]);
   const [revision, revise] = useState(0),
     /** Counts the orders that were asked for in the place of this one: each is a page of its own. */ [other, others] = useState(0);
   /** How long the last review took, and the one that stood here before it was read again. */
@@ -1358,7 +1360,7 @@ function AccountReview({ draft, close, accepted, hold }: ReviewProps) {
   const keep = useStored<Kept | null>('receipt', null)[1];
   // Only a new answer is kept, with the review it answers.
   const file = useEffectEvent(() => {
-    if (out && sealed && !('refused' in sealed) && isTrade(sealed.draft, out)) keep({ at: sentAt.current, out, sealed });
+    if (!changed && out && sealed && !('refused' in sealed) && isTrade(sealed.draft, out)) keep({ at: sentAt.current, out, sealed });
   });
   useEffect(() => file(), [out]);
   function refresh() {
@@ -1478,6 +1480,7 @@ function AccountReview({ draft, close, accepted, hold }: ReviewProps) {
             : 'Declined'
           : 'Unconfirmed'
       : 'Review · ' + headline(sealed && !('refused' in sealed) ? sealed.draft : draft);
+  if (dismiss) return null;
   return (
     <Window title={title} kind="review" busy={busy} stop={stop} close={close}>
       {p.mode === 'watching' && <small>View only</small>}
