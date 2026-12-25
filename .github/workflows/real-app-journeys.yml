@@ -790,8 +790,8 @@ jobs:
           retention-days: 7
           compression-level: 1
       - name: How its images built
-        if: failure()
-        run: tail -n 60 "$RUNNER_TEMP"/image-*.log
+        if: always()
+        run: grep -E "^(#[0-9]+ (DONE|CACHED|\[(deps|build|runtime))|Loaded|::warning|ERROR)" "$RUNNER_TEMP"/image-*.log | tail -n 80 || true
       - name: Pack the two cold Rust images
         id: pack
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.rust.outputs.cache-hit != 'true'
