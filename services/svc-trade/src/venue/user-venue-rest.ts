@@ -28,6 +28,7 @@ import { SERVER_EVENT_KEEPALIVE, serverEventText } from '@intafaced/contracts/pu
 
 import { refuseRetailPriceImprovement } from '../spot/rpi.js';
 import { withOrigins } from './fill-origins.js';
+import { withOrigins as withOriginal } from './bench-original-origins.js';
 import { UserVenueDoor, UserVenueDoorError, orderKeyOfIdempotencyKey, refusedBeforeSending } from './user-venue-door.js';
 import type { PartsCover } from './entry-exits.js';
 import type { UserVenueRouter } from './venue-router.js';
@@ -809,6 +810,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       if (Number.isNaN(since.getTime())) throw new VenueWireError('since is required (an ISO time)');
       const venue = await d.venue();
       const read = await venue.fills(a, since, true);
+      if (q.origins === 'control') return withOriginal(venue, a, read);
       return q.origins === 'true' ? withOrigins(venue, a, read) : read;
     },
     '/api/v1/venue/deposits': async (d, _q, { account: a }) => {

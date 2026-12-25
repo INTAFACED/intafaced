@@ -275,6 +275,18 @@ function bodyAccountKey(body: unknown): string | null {
 /** What follows a list: when it was read. Every answer carries its own time, also while nothing in the list has moved. */
 const LIST_END = '],"asOf":';
 const READ_AT = /^,"asOf":"[^"\\]*","reportedAt":(?:null|"[^"\\]*")\}$/;
+const FILL_LIST = /^\{"venueId":"[^"\\]+","account":"[^"\\]+","value":\[\{/;
+
+/** Start only from a plain practice answer with one value array and no extra or repeated envelope keys. */
+function plainFillList(text: string, parsed: unknown): boolean {
+  return (
+    FILL_LIST.test(text) &&
+    typeof parsed === 'object' &&
+    parsed !== null &&
+    Object.keys(parsed).join() === 'venueId,account,value,asOf,reportedAt' &&
+    JSON.stringify(parsed) === text
+  );
+}
 
 /** Where the list ends and only its times follow, or 0 for an answer laid out another way. */
 function endOfList(text: string): number {
@@ -285,6 +297,8 @@ function endOfList(text: string): number {
 export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watchBook' | 'watchTrades' | 'watchMarks'> {
   /** The long lists read out last, by their own text up to the end of the list. They are asked for all the time, so the very same list is not read out twice. */
   private readonly longLists = new Map<string, object>();
+  /** Only lists still in longLists, each with the exact request that read it. */
+  private readonly fillRequests = new Map<string, string>();
   private longListsSize = 0;
   private readonly etagReads = new Map<string, CachedEtagRead>();
   private readonly inFlightReads = new Map<string, Promise<unknown>>();
@@ -403,6 +417,8 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
       try {
         text = await res.text();
         reused = res.ok ? this.sameList(path, text) : null;
+        if (res.ok && !reused && path === '/fills' && this.venue.practice && text.length >= LONG_LIST)
+          reused = this.appendedFills(bodyJson, text);
         if (reused !== null) {
           if (etagKey !== null) this.keepEtagRead({ key: etagKey, accountKey, startEpoch, etag: res.headers.get('etag'), decoded: reused });
         } else {
@@ -423,7 +439,9 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     if (!res.ok) return { ok: false, failure: { kind: 'error_after_send', detail: `HTTP ${res.status}` } };
     try {
       const value = readVenueAnswer<T>(text, parsed);
-      this.keepList(path, text, value);
+      const fills =
+        path === '/fills' && this.venue.practice && text.length >= LONG_LIST && plainFillList(text, parsed) ? bodyJson : undefined;
+      this.keepList(path, text, value, fills);
       if (etagKey !== null) this.keepEtagRead({ key: etagKey, accountKey, startEpoch, etag: res.headers.get('etag'), decoded: value });
       return { ok: true, value };
     } catch (err) {
@@ -471,15 +489,45 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     return { ...read, ...decodeVenueWire<object>(JSON.parse(`{${text.slice(end + 1)}`)) };
   }
 
-  private keepList(path: string, text: string, read: unknown): void {
+  /** Practice normally adds a few rows after a trade. Reuse only an exact match through the last old row, including
+   * the account generation. Parse the addition as a standalone array so it cannot close the list and add envelope fields. */
+  private appendedFills(request: string, text: string): object | null {
+    const end = endOfList(text);
+    if (!end) return null;
+    for (const [list, key] of this.fillRequests) {
+      const n = list.length - 1;
+      if (key !== request || n >= end || text[n] !== ',' || text.slice(0, n) !== list.slice(0, n)) continue;
+      const before = this.longLists.get(list);
+      if (!before || !('value' in before) || !Array.isArray(before.value)) continue;
+      try {
+        const added: unknown = JSON.parse(`[${text.slice(n + 1, end)}`);
+        if (!Array.isArray(added) || !added.length) return null;
+        const tail = decodeVenueWire<{ value: unknown[] }>({ value: added });
+        const times = decodeVenueWire<object>(JSON.parse(`{${text.slice(end + 1)}`));
+        const value = lastingWire([...before.value, ...tail.value], text.slice(list.indexOf(',"value":') + ',"value":'.length, end));
+        const read = { ...before, value, ...times };
+        this.fillRequests.delete(list);
+        this.keepList('/fills', text, read, request);
+        return read;
+      } catch {
+        // Let the ordinary reader report any malformed JSON, amounts or times.
+        return null;
+      }
+    }
+    return null;
+  }
+
+  private keepList(path: string, text: string, read: unknown, fillRequest?: string): void {
     const end = endOfLongList(path, text);
     if (end === 0 || typeof read !== 'object' || read === null) return;
     const list = text.slice(0, end);
     if (!this.longLists.has(list)) this.longListsSize += end;
     this.longLists.set(list, read);
+    if (fillRequest !== undefined) this.fillRequests.set(list, fillRequest);
     for (const oldest of this.longLists.keys()) {
       if (this.longListsSize <= LONG_LISTS_KEPT) break;
       this.longLists.delete(oldest);
+      this.fillRequests.delete(oldest);
       this.longListsSize -= oldest.length;
     }
   }
