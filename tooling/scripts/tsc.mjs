@@ -164,8 +164,13 @@ export const threadsOf = (args, env = process.env) =>
     ? args
     : [...args, '--singleThreaded'];
 
+export const compilerArgsOf = (args, { checker = 'tsc', env = process.env } = {}) => [
+  checker === 'tsrs' ? TSRS : TSC,
+  ...threadsOf(args, env),
+];
+
 function tsc(args, cwd, { capture = false, checker = 'tsc' } = {}) {
-  const child = spawn(process.execPath, checker === 'tsrs' ? [TSRS, ...args] : [TSC, ...threadsOf(args)], {
+  const child = spawn(process.execPath, compilerArgsOf(args, { checker }), {
     cwd,
     stdio: capture ? ['inherit', 'pipe', 'pipe'] : 'inherit',
   });
