@@ -11,10 +11,6 @@ const g = (module: string, cite: string): RecipeGrant => ({ module, cite });
 
 // A service with an empty row posts nothing. It stays named, so the recorded cases show every refusal.
 export const LEDGER_POST_ALLOWLIST = {
-  'svc-agents': {
-    chargeEarn: g('agents', 'crates/svc-agents/src/metering/meter.rs'),
-    chargeCollect: g('agents', 'crates/svc-agents/src/metering/meter.rs'),
-  },
   'svc-bank': {},
   'svc-identity': {},
   'svc-ops': {},

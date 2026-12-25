@@ -1,5 +1,3 @@
-import type { Density } from './density.js';
-
 export type SortDirection = 'asc' | 'desc';
 export interface SortState {
   columnId: string;
@@ -7,9 +5,6 @@ export interface SortState {
 }
 
 export type SortType = 'text' | 'decimal';
-
-export const ROW_PX: Record<Density, number> = { dense: 32, comfortable: 40 };
-export const HEAD_PX: Record<Density, number> = { dense: 28, comfortable: 30 };
 
 interface ParsedDecimal {
   negative: boolean;
@@ -74,7 +69,20 @@ function warnUnparseable<Row>(rows: readonly Row[], read: (row: Row) => string |
 }
 
 export function sortRows<Row>(rows: readonly Row[], columns: readonly SortableColumn<Row>[], sort: SortState | null): Row[] {
-  return sortRowsBy(rows, columns, sort ? [sort] : []);
+  const column = sort ? columns.find((c) => c.id === sort.columnId) : undefined;
+  const read = column?.sortValue ?? column?.value;
+  if (!sort || !column || !read) return [...rows];
+  const type = column.sortType ?? 'text';
+  if (type === 'decimal') warnUnparseable(rows, read, column.id);
+  const sign = sort.direction === 'asc' ? 1 : -1;
+  return rows
+    .map((row, index) => ({ row, index, value: read(row) }))
+    .sort((x, y) => {
+      const { order, missing } = compareValues(x.value, y.value, type);
+      if (order !== 0) return missing ? order : order * sign;
+      return x.index - y.index;
+    })
+    .map((entry) => entry.row);
 }
 
 export function nextSort(current: SortState | null, columnId: string, type: SortType = 'text'): SortState {
@@ -84,191 +92,14 @@ export function nextSort(current: SortState | null, columnId: string, type: Sort
   return { columnId, direction: type === 'decimal' ? 'desc' : 'asc' };
 }
 
-export function sortRowsBy<Row>(rows: readonly Row[], columns: readonly SortableColumn<Row>[], sorts: readonly SortState[]): Row[] {
-  const keys = sorts.flatMap((s) => {
-    const column = columns.find((c) => c.id === s.columnId);
-    const read = column?.sortValue ?? column?.value;
-    return column && read ? [{ id: column.id, read, type: column.sortType ?? 'text', sign: s.direction === 'asc' ? 1 : -1 }] : [];
-  });
-  if (keys.length === 0) return [...rows];
-  for (const k of keys) if (k.type === 'decimal') warnUnparseable(rows, k.read, k.id);
-  return rows
-    .map((row, index) => ({ row, index, values: keys.map((k) => k.read(row)) }))
-    .sort((x, y) => {
-      for (const [i, key] of keys.entries()) {
-        const { order, missing } = compareValues(x.values[i] ?? null, y.values[i] ?? null, key.type);
-        if (order !== 0) return missing ? order : order * key.sign;
-      }
-      return x.index - y.index;
-    })
-    .map((entry) => entry.row);
-}
-
-const MAX_SORT_KEYS = 3;
-
-export interface SortPress {
-  columnId: string;
-  type?: SortType | undefined;
-  add?: boolean;
-}
-
-export function pressSort(current: readonly SortState[], press: SortPress): SortState[] {
-  const { columnId, type = 'text', add = false } = press;
-  const natural: SortDirection = type === 'decimal' ? 'desc' : 'asc';
-  const other: SortDirection = natural === 'asc' ? 'desc' : 'asc';
-  const was = current.find((s) => s.columnId === columnId);
-  const next: SortState | null = !was
-    ? { columnId, direction: natural }
-    : was.direction === natural
-      ? { columnId, direction: other }
-      : null;
-  if (!add) {
-    if (current[0]?.columnId !== columnId) return [{ columnId, direction: natural }];
-    return next ? [next] : [];
-  }
-  if (!next) return current.filter((s) => s.columnId !== columnId);
-  return was ? current.map((s) => (s.columnId === columnId ? next : s)) : [...current, next].slice(0, MAX_SORT_KEYS);
-}
-
-export function encodeSort(sort: SortState): string {
-  return sort.direction === 'desc' ? `-${sort.columnId}` : sort.columnId;
-}
-
-export function decodeSort(text: string): SortState | null {
-  const columnId = text.startsWith('-') ? text.slice(1) : text;
-  return columnId === '' ? null : { columnId, direction: text.startsWith('-') ? 'desc' : 'asc' };
-}
-
-export type ColumnFilter = { has: string } | { min?: string; max?: string } | { in: readonly string[] };
-
-export interface TableView {
-  order?: readonly string[];
-  hide?: readonly string[];
-  w?: Readonly<Record<string, number>>;
-  sort?: readonly string[];
-  filter?: Readonly<Record<string, ColumnFilter>>;
-}
-
-export function sortsOf(view: TableView, fallback: readonly SortState[] = []): SortState[] {
-  if (!view.sort) return [...fallback];
-  return view.sort.flatMap((s) => {
-    const sort = decodeSort(s);
-    return sort ? [sort] : [];
-  });
-}
-
-export function arrangeColumns<C extends { key: string; fixed?: 'start' | 'end' }>(
-  columns: readonly C[],
-  order: readonly string[] = [],
-  hidden: readonly string[] = [],
-): C[] {
-  const free = columns.filter((c) => !c.fixed);
-  const rank = new Map(order.map((key, i) => [key, i]));
-  const placed = free.filter((c) => rank.has(c.key)).sort((a, b) => (rank.get(a.key) ?? 0) - (rank.get(b.key) ?? 0));
-  free.forEach((c, i) => {
-    if (rank.has(c.key)) return;
-    const before = free
-      .slice(0, i)
-      .reverse()
-      .find((p) => placed.includes(p));
-    placed.splice(before ? placed.indexOf(before) + 1 : 0, 0, c);
-  });
-  return [
-    ...columns.filter((c) => c.fixed === 'start'),
-    ...placed.filter((c) => !hidden.includes(c.key)),
-    ...columns.filter((c) => c.fixed === 'end'),
-  ];
-}
-
-export function moveColumn(freeKeys: readonly string[], key: string, by: -1 | 1): string[] {
-  const keys = [...freeKeys];
-  const at = keys.indexOf(key);
-  const to = at + by;
-  const other = keys[to];
-  if (at < 0 || other === undefined) return keys;
-  keys[at] = other;
-  keys[to] = key;
-  return keys;
-}
-
-export function placeColumn(
-  freeKeys: readonly string[],
-  { key, target, after }: { key: string; target: string; after: boolean },
-): string[] {
-  const keys = [...freeKeys];
-  if (key === target || !keys.includes(key) || !keys.includes(target)) return keys;
-  const rest = keys.filter((k) => k !== key);
-  rest.splice(rest.indexOf(target) + (after ? 1 : 0), 0, key);
-  return rest;
-}
-
-export function filterAsks(filter: ColumnFilter): boolean {
-  if ('has' in filter) return filter.has.trim() !== '';
-  if ('in' in filter) return filter.in.length > 0;
-  return boundOf(filter.min) !== null || boundOf(filter.max) !== null;
-}
-
-const boundOf = (text: string | undefined): string | null => (text !== undefined && parseDecimal(text) ? text.trim() : null);
-
-export function filterRows<Row>(
-  rows: readonly Row[],
-  columns: readonly SortableColumn<Row>[],
-  filters: Readonly<Record<string, ColumnFilter>>,
-): Row[] {
-  const tests = Object.entries(filters).flatMap(([id, filter]): ((row: Row) => boolean)[] => {
-    const column = columns.find((c) => c.id === id);
-    const read = column?.sortValue ?? column?.value;
-    if (!read || !filterAsks(filter)) return [];
-    if ('has' in filter) {
-      const needle = filter.has.trim().toLocaleLowerCase();
-      return [(row) => (read(row) ?? '').toLocaleLowerCase().includes(needle)];
-    }
-    if ('in' in filter) {
-      const among = new Set(filter.in);
-      return [(row) => among.has(read(row) ?? '')];
-    }
-    const min = boundOf(filter.min);
-    const max = boundOf(filter.max);
-    return [
-      (row) => {
-        const v = read(row)?.trim() ?? null;
-        if (v === null || parseDecimal(v) === null) return false;
-        return (min === null || compareDecimal(v, min) >= 0) && (max === null || compareDecimal(v, max) <= 0);
-      },
-    ];
-  });
-  return tests.length === 0 ? [...rows] : rows.filter((row) => tests.every((t) => t(row)));
-}
-
 export function ariaSortOf(sort: SortState | null, columnId: string): 'ascending' | 'descending' | 'none' {
   if (!sort || sort.columnId !== columnId) return 'none';
   return sort.direction === 'asc' ? 'ascending' : 'descending';
 }
 
-export function toggleSelection(selected: ReadonlySet<string>, id: string, mode: 'single' | 'multiple'): Set<string> {
-  if (mode === 'single') return selected.has(id) && selected.size === 1 ? new Set() : new Set([id]);
-  const next = new Set(selected);
-  if (next.has(id)) next.delete(id);
-  else next.add(id);
-  return next;
-}
+const PAGE_STEP = 10;
 
-export function allSelectedState(selected: ReadonlySet<string>, ids: readonly string[]): 'all' | 'some' | 'none' {
-  if (ids.length === 0) return 'none';
-  let count = 0;
-  for (const id of ids) if (selected.has(id)) count += 1;
-  return count === 0 ? 'none' : count === ids.length ? 'all' : 'some';
-}
-
-export function toggleAll(selected: ReadonlySet<string>, ids: readonly string[]): Set<string> {
-  return allSelectedState(selected, ids) === 'all'
-    ? new Set([...selected].filter((id) => !ids.includes(id)))
-    : new Set([...selected, ...ids]);
-}
-
-export const PAGE_STEP = 10;
-
-export function rowKeyAction(key: string, index: number, count: number): number | 'activate' | 'toggle' | null {
+export function rowKeyAction(key: string, index: number, count: number): number | 'activate' | 'stay' | null {
   if (count <= 0) return null;
   const clamp = (n: number) => Math.min(count - 1, Math.max(0, n));
   switch (key) {
@@ -286,8 +117,9 @@ export function rowKeyAction(key: string, index: number, count: number): number 
       return count - 1;
     case 'Enter':
       return 'activate';
+    // Taken, so that Space doesn't scroll the list away from the row in focus.
     case ' ':
-      return 'toggle';
+      return 'stay';
     default:
       return null;
   }

@@ -205,8 +205,10 @@ async function toSomebody(page, owner) {
   await send.click();
   const to = page.getByRole('textbox', { name: 'To', exact: true });
   await to.fill(friend);
-  await to.press('Enter');
-  await page.getByRole('textbox', { name: /^Amount/ }).fill(WITHDRAWN);
+  await expect(to).toBeHidden();
+  const amount = page.getByRole('textbox', { name: /^Amount/ });
+  await expect(amount).toBeFocused();
+  await amount.fill(WITHDRAWN);
   // A wallet that holds dollars pays first, and earlier days left some in this one. It is read a moment after trading.
   const fromTrading = page.getByRole('button', { name: 'Trading', exact: true });
   const asksFrom =

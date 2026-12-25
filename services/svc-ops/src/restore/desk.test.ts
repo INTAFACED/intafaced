@@ -10,7 +10,7 @@ import type { WatermarkReader, WatermarkReadResult } from './watermark-reader.js
 const CUT_OFF = '2026-10-20T12:00:00.000Z';
 const REQUESTER = 'founder-a';
 const APPROVER = 'founder-b';
-const POSITIONS: Record<RestoreService, string> = { ledger: '10', identity: '7', bank: '3', pay: '99' };
+const POSITIONS: Record<RestoreService, string> = { ledger: '10', identity: '7', bank: '3' };
 const HALTED: PlatformHaltReader = { read: async () => ({ halted: true }) };
 
 function reads(over: Partial<Record<RestoreService, string | null>> = {}): WatermarkReader {
@@ -32,7 +32,7 @@ function reads(over: Partial<Record<RestoreService, string | null>> = {}): Water
   };
 }
 
-async function stamped(services: RestoreService[] = ['ledger', 'identity', 'bank', 'pay']) {
+async function stamped(services: RestoreService[] = ['ledger', 'identity', 'bank']) {
   const stamps = createMemoryRestoreStore();
   for (const service of services) {
     await stamps.append(`stamp-${service}`, `fp-${service}`, {
@@ -113,7 +113,7 @@ const step = (d: Awaited<ReturnType<typeof desk>>['desk'], s: 'restore_clean' | 
 describe('restore desk', () => {
   it('refuses validate when identity keeps its count but its integrity moved since the stamp (#7044)', async () => {
     const stamps = createMemoryRestoreStore();
-    for (const service of ['ledger', 'identity', 'bank', 'pay'] as const) {
+    for (const service of ['ledger', 'identity', 'bank'] as const) {
       await stamps.append(`stamp-${service}`, `fp-${service}`, {
         service,
         kind: 'joint',

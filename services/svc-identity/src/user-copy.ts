@@ -52,8 +52,6 @@ const LOCAL_COPY: Readonly<Record<string, string>> = {
   'auth.step_up_expired': 'That confirmation expired. Confirm again.',
   'identity.contact_code_invalid': 'That code is not valid. Request a new one.',
   'identity.email_invalid': 'Enter a valid email address.',
-  'identity.phone_invalid': 'Enter a phone number in international format, starting with +.',
-  'identity.phone_missing': 'There is no phone number on this account.',
   'identity.passkey_limit': 'This account has reached the number of passkeys it can hold. Remove one to add another.',
   'identity.passkey_label_invalid': 'Use 1 to 64 characters for a passkey name, with no control characters.',
   'identity.passkey_purposes_invalid': 'Choose signing in, moving money out or security changes, or none for every action.',

@@ -43,6 +43,8 @@ export interface Moved {
   readonly fee: Leg | null;
   /** What it cost isn't told. `never answered`: nobody knows either whether it left, and the exchange books nothing until it did. */
   readonly unsaid?: 'cost' | 'never answered';
+  /** A coin bought or sold: what arrived for it, a fee in the same asset paid. Left out: the exchange's row can't be read whole. */
+  readonly arrives?: { readonly asset: string; readonly amount: Scaled };
   /** What a coin was traded for, in dollars: its worth at that moment, better than any candle knows it. */
   readonly each?: { readonly asset: string; readonly price: Scaled };
   /** What closing made before fees, and the funding. In dollars. */
@@ -59,6 +61,10 @@ export interface Moved {
   /** The row of the service that knows how far it is. */
   readonly row?: { readonly left: Left } | { readonly landing: Landing } | { readonly spending: Own };
   readonly proof?: NonNullable<Move['proof']>;
+  /** It arrived in trading while another account of theirs stood there, so nothing of it is in the one that stands there now. */
+  readonly elsewhere?: true;
+  /** No list has it yet, and not every list that could is read. Nobody can say that it is still on its way. */
+  readonly unread?: true;
 }
 
 type Known = { known: true; value: string } | { known: false };
@@ -174,6 +180,10 @@ export interface Lists {
   readonly walletTo?: Time;
   /** What Spending has seen come in since it last started. */
   readonly credits?: readonly { readonly txHash: string; readonly status: 'pending' | 'available' }[];
+  /** The transactions that paid into trading while another account of theirs stood there. No list above has them. */
+  readonly elsewhere?: ReadonlySet<string>;
+  /** Not everything is read that would say whether a payment into trading arrived. */
+  readonly unread?: true;
 }
 
 const of = (value: string | null | undefined): Scaled => dec(value) ?? ZERO;
@@ -212,6 +222,9 @@ const tradeOf = perObject((one: VenueFill): Moved => {
   const [base = one.symbol, quote = 'USDC'] = one.symbol.split('-');
   const [got, gave] = one.side === 'buy' ? [size, -times(size, price)] : [-size, times(size, price)];
   const held = one.positionBefore === undefined ? null : dec(one.positionBefore);
+  const [came, into] = one.side === 'buy' ? [got, coinName(base)] : [gave, coinName(quote)];
+  // A fee in another asset leaves what arrived as it is. An unread figure is no zero here: it would tell more than arrived.
+  const whole = ![one.amount, one.price, one.venueFee, one.builderFee].some((part) => dec(part) === null);
   return {
     id: one.fillId,
     at: Date.parse(one.filledAt),
@@ -232,6 +245,7 @@ const tradeOf = perObject((one: VenueFill): Moved => {
           ...(fee ? [{ ...fee, amount: -fee.amount }] : []),
         ),
     fee,
+    ...(!perp && whole ? { arrives: { asset: into, amount: fee?.asset === into ? sub(came, cost) : came } } : {}),
     ...(!perp && isDollar(coinName(quote)) && price > ZERO ? { each: { asset: coinName(base), price } } : {}),
     // what a coin made by its price is told by the coins, not a second time by the trade
     closed: perp ? of(one.realisedPnl) : ZERO,
@@ -590,7 +604,8 @@ export function movedOf(all: Lists): Moved[] {
       const to: Where | null = leads(all.door) ? 'trading' : leads(all.till) && one.sure ? 'spending' : null;
       const door = to !== null;
       const place = to === 'trading' ? 'trading' : 'Spending';
-      const flies = to === 'trading' ? !credited.has(low(one.hash)) : door && waiting.has(one.hash);
+      const elsewhere = to === 'trading' && all.elsewhere?.has(low(one.hash)) === true;
+      const flies = to === 'trading' ? !elsewhere && !credited.has(low(one.hash)) : door && waiting.has(one.hash);
       out.push({
         ...plain,
         id: one.id,
@@ -609,7 +624,9 @@ export function movedOf(all: Lists): Moved[] {
             : door
               ? flies
                 ? `To ${place}`
-                : 'From your wallet'
+                : elsewhere
+                  ? 'To the account you had then'
+                  : 'From your wallet'
               : `${one.way === 'in' ? 'From' : 'To'} ${short(one.with)}`,
         asset,
         // a move between one's own places takes nothing away, so it has no minus
@@ -620,7 +637,12 @@ export function movedOf(all: Lists): Moved[] {
         legs:
           one.failed || !one.sure
             ? []
-            : legs({ where: 'wallet', asset: one.asset, amount }, ...(to ? [{ where: to, asset: one.asset, amount: -amount }] : [])),
+            : legs(
+                { where: 'wallet', asset: one.asset, amount },
+                ...(to && !elsewhere ? [{ where: to, asset: one.asset, amount: -amount }] : []),
+              ),
+        ...(elsewhere ? { elsewhere } : {}),
+        ...(flies && to === 'trading' && all.unread ? { unread: true as const } : {}),
         ...net(one),
         ...proof(one),
       });

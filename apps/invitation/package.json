@@ -8,7 +8,7 @@
     "build": "node ../../tooling/scripts/tsc.mjs --noEmit && vite build",
     "typecheck": "node ../../tooling/scripts/tsc.mjs --noEmit",
     "preview": "vite preview --host 127.0.0.1 --port 3201",
-    "test": "node src/vendored/assets/js/outreach-draft-storage.golden.js && node src/vendored/assets/js/outreach-intake.golden.js && node src/vendored/assets/js/outreach-review.golden.js"
+    "test": "node --test src/vendored/assets/js/outreach-privacy.test.js"
   },
   "dependencies": {
     "@base-ui/react": "1.10.0",
@@ -16,6 +16,7 @@
     "@radix-ui/react-slot": "1.5.4",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
+    "metal-fx": "2.0.11",
     "motion": "14.14.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",

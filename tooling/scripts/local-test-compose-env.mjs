@@ -15,11 +15,6 @@ const testerUser = (uid = process.getuid?.(), gid = process.getgid?.()) => {
   return { LOCAL_TESTER_UID: String(uid), LOCAL_TESTER_GID: String(gid) };
 };
 
-export const PARSE_ONLY = {
-  LITELLM_MASTER_KEY: 'placeholder-not-a-key-tester-profile',
-  LITELLM_CONFIG_PATH: '/dev/null',
-};
-
 export function blankableVariable(raw) {
   const m = /^\$\{([A-Z][A-Z0-9_]*)(?:(:?\?)[^}]*|:?-)?\}$/.exec(String(raw ?? ''));
   return m ? m[1] : null;
@@ -62,17 +57,14 @@ export function markedVariables(composeText, example) {
     }
     for (const r of text.matchAll(/\$\{([A-Z][A-Z0-9_]*)/g)) elsewhere.add(r[1]);
   }
-  for (const variable of [...whole.keys()])
-    if (set.has(variable) || elsewhere.has(variable) || variable in PARSE_ONLY) whole.delete(variable);
+  for (const variable of whole.keys()) if (set.has(variable) || elsewhere.has(variable)) whole.delete(variable);
   return whole;
 }
 
 export const marker = (variable) => `__compose_env_${variable}__`;
 
 export function markerEnvFile(marked) {
-  return Object.entries({ ...Object.fromEntries([...marked.keys()].map((v) => [v, marker(v)])), ...PARSE_ONLY })
-    .map(([k, v]) => `${k}=${v}\n`)
-    .join('');
+  return [...marked.keys()].map((key) => `${key}=${marker(key)}\n`).join('');
 }
 
 export function unmark(services, marked) {
@@ -110,7 +102,7 @@ export function composeEnvValues({ services, stackEnvs, example, started = null 
     const stack = runs ? stackEnvs[name.replace(/^svc-/, '')] : undefined;
     for (const [key, raw] of Object.entries(svc.environment ?? {})) {
       const variable = blankableVariable(raw);
-      if (!variable || set.has(variable) || variable in PARSE_ONLY) continue;
+      if (!variable || set.has(variable)) continue;
       const value = stack?.[key];
       if (value === undefined || value === '' || hostOnly(value)) {
         if (/:?\?/.test(String(raw))) unfilled.add(variable);
@@ -125,7 +117,7 @@ export function composeEnvValues({ services, stackEnvs, example, started = null 
     }
   }
   for (const variable of Object.keys(values)) unfilled.delete(variable);
-  return { values: { ...values, ...PARSE_ONLY }, conflicts, unfilled: [...unfilled].sort() };
+  return { values, conflicts, unfilled: [...unfilled].sort() };
 }
 
 export function envFileValue(value) {

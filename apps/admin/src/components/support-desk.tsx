@@ -1,116 +1,107 @@
 'use client';
 
-import { useCallback, useRef, useState, type ReactNode } from 'react';
+import Link from 'next/link';
+import { useCallback, useRef, useState, type FormEvent } from 'react';
+import { formatAsOf, formatWhen } from '@/lib/as-of';
+import { shortId } from '@/lib/desk/desk-model';
 import { useEventListener } from '@/lib/hooks/use-outside';
 import { useResource } from '@/lib/hooks/use-resource';
-import { Chip } from '@/components/chip';
-import { shortId } from '@/lib/desk/desk-model';
-import { fetchQueue, fetchTicket, fetchTicketExtras, postClaim, postClaimNext, type ClaimReply } from '@/lib/support/browser';
-import { claimGate, DESK_COMMENTS_READ, formatAge, queueMetrics, type ClaimGate } from '@/lib/support/model';
-import type { QueueRead, SupportQueueView, SupportTicketView, TicketDetail, TicketExtrasView } from '@/lib/support/types';
-import { Failed } from './support-action-parts';
-import { SupportBulkBar } from './support-bulk-bar';
-import { TicketActions } from './support-ticket-actions';
-import { CustomerCard } from './support-customer-card';
-import { AccountFreeze } from './support-account-freeze';
-import { TicketOwner } from './support-ticket-owner';
-import { RatingsSummary } from './support-ratings-summary';
-import { TicketExtras } from './support-ticket-extras';
-import { TicketFiles } from './support-ticket-files';
-import { TicketLifecycle } from './support-ticket-lifecycle';
-import { TicketRouting } from './support-ticket-routing';
-import { TicketMerge } from './support-ticket-merge';
-import { TicketVerification } from './support-verification-gate';
-import { TicketProperties } from './support-ticket-properties';
-import { QueueFilters } from './support-queue-filters';
-import { EMPTY_QUERY } from '@/lib/support/queue-query';
-import { historyRows, type HistoryRow } from '@/lib/support/history';
+import type { Part } from '@/lib/part';
+import { fetchQueue, fetchTicket, postSupportAction, type ActionReply } from '@/lib/support/browser';
+import { NOTE_MAX, REPLY_MAX, allowedNextStatuses, formatAge } from '@/lib/support/model';
+import { SUPPORT_OPS_FORBIDDEN } from '@/lib/support/refusal';
+import type { SupportQueueView, SupportTicketView, TicketDetail, TicketStatus } from '@/lib/support/types';
 import './desk.css';
-import { formatAsOf, formatWhen } from '@/lib/as-of';
 
-function QueueMetricsView({ read }: { read: QueueRead }) {
-  const m = queueMetrics(read);
+function Failed({ name, part }: { name: string; part: Extract<Part<unknown>, { kind: 'failed' }> }) {
   return (
-    <div className="dk-stack" data-testid="queue-metrics">
-      <div className="dk-row">
-        <Chip tone="info">{m.shown} shown</Chip>
-        {Object.entries(m.byStatus).map(([k, v]) => (
-          <Chip key={k} tone={k === 'open' ? 'warn' : 'neutral'}>
-            {v} {k}
-          </Chip>
-        ))}
-        <span className="dk-muted">Oldest: {m.oldestAgeMs === null ? 'none' : formatAge(m.oldestAgeMs)}</span>
-      </div>
-      <div className="dk-row">
-        {Object.entries(m.byCategory).map(([k, v]) => (
-          <span key={k} className="dk-muted">
-            {k}: {v}
-          </span>
-        ))}
-      </div>
-      <p className="dk-muted">
-        {m.pageFull
-          ? `This is the first ${read.limit} tickets the queue returned, and the page is full: there may be more. These are not totals.`
-          : `The queue returned ${m.shown} ticket${m.shown === 1 ? '' : 's'} and nothing more. The score only orders the list; it is not a response-time promise.`}
-      </p>
+    <div className="adm-callout" data-tone={part.forbidden ? 'warn' : 'danger'} role="status" data-testid="support-failed">
+      <strong>{name} unavailable</strong>
+      <p>{part.message}</p>
+      {part.code && <p className="dk-muted">Code: {part.code}</p>}
     </div>
   );
 }
 
-export interface DeskViewProps {
-  readonly queue: SupportQueueView | null;
-  readonly ticket: SupportTicketView | null;
-  readonly ticketId: string | null;
-  readonly userId: string;
-  readonly loadingQueue: boolean;
-  readonly loadingTicket: boolean;
-  readonly arming: boolean;
-  readonly busy: boolean;
-  readonly reply: ClaimReply | null;
-  readonly extras: TicketExtrasView | null;
-  readonly loadingExtras: boolean;
-  readonly onActionDone: () => void;
-  readonly children?: ReactNode;
-  readonly filters?: ReactNode;
-  readonly onRefresh: () => void;
-  readonly onOpen: (id: string) => void;
-  readonly onClose: () => void;
-  readonly onArm: (v: boolean) => void;
-  readonly onClaim: () => void;
-  readonly onClaimNext: () => void;
-  readonly claimingNext: boolean;
-  readonly nextReply: ClaimReply | null;
-  readonly bulk?: {
-    readonly selected: ReadonlySet<string>;
-    readonly onToggle: (id: string) => void;
-    readonly onToggleAll: (ids: readonly string[], on: boolean) => void;
-    readonly bar: ReactNode;
-  };
-}
-
-function TicketPanel(p: DeskViewProps) {
-  if (!p.ticketId) return null;
-  const view = p.ticket;
-  return (
-    <section className="dk-stack" aria-label="Ticket" data-testid="ticket-detail">
-      <div className="dk-row">
-        <h3>Ticket {shortId(p.ticketId)}</h3>
-        <button type="button" className="adm-btn" onClick={p.onClose}>
-          Back to the queue
-        </button>
-        <span className="dk-asof">{view ? `As of ${formatAsOf(view.asOf)}` : 'Reading…'}</span>
+function Outcome({ reply, testId }: { reply: ActionReply | null; testId: string }) {
+  if (!reply) return null;
+  if (reply.ok) {
+    return (
+      <div className="adm-callout" role="status" data-tone="ok" data-testid={testId}>
+        <strong>Done</strong>
+        <p>{reply.summary}</p>
       </div>
-      {p.loadingTicket && !view && <p className="dk-muted">Reading the ticket…</p>}
-      {view && view.detail.kind === 'failed' && <Failed name="Ticket" part={view.detail} />}
-      {view && view.detail.kind === 'ok' && <TicketBody detail={view.detail.data} {...p} />}
-    </section>
+    );
+  }
+  const r = reply.refusal;
+  return (
+    <div
+      className="adm-callout"
+      role="alert"
+      data-testid={testId}
+      data-code={r.code ?? undefined}
+      data-tone={r.title === SUPPORT_OPS_FORBIDDEN || r.changed === 'unknown' ? 'warn' : 'danger'}
+    >
+      <strong>{r.title}</strong>
+      <p>{r.body}</p>
+      <p>{r.next}</p>
+    </div>
   );
 }
 
-function TicketBody({ detail, ...p }: { detail: TicketDetail } & DeskViewProps) {
+function TicketThread({ detail, onDone }: { detail: TicketDetail; onDone: () => void }) {
   const t = detail.ticket;
-  const gate: ClaimGate = claimGate(t, p.userId, p.busy);
-  const mine = t.assigneeId !== null && t.assigneeId.toLowerCase() === p.userId.toLowerCase();
+  const nextStatuses = allowedNextStatuses(t.status);
+  const [replyBody, setReplyBody] = useState('');
+  const [statusNext, setStatusNext] = useState<string>(nextStatuses[0] ?? '');
+  const [statusNote, setStatusNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [replyOutcome, setReplyOutcome] = useState<ActionReply | null>(null);
+  const [statusOutcome, setStatusOutcome] = useState<ActionReply | null>(null);
+  const effectiveStatus = (nextStatuses.includes(statusNext as TicketStatus) ? statusNext : (nextStatuses[0] ?? '')) as TicketStatus | '';
+  const commentCount = detail.comments.kind === 'ok' ? detail.comments.data.length : 0;
+
+  async function sendReply(event: FormEvent) {
+    event.preventDefault();
+    if (busy || t.status === 'closed' || replyBody.trim() === '') return;
+    setBusy(true);
+    setReplyOutcome(null);
+    try {
+      const res = await postSupportAction({ action: 'reply', ticketId: t.id, body: replyBody.trim(), commentCount });
+      setReplyOutcome(res);
+      if (res.ok) {
+        setReplyBody('');
+        onDone();
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendStatus(event: FormEvent) {
+    event.preventDefault();
+    if (busy || !effectiveStatus) return;
+    if (effectiveStatus === 'on_hold' && statusNote.trim() === '') return;
+    setBusy(true);
+    setStatusOutcome(null);
+    try {
+      const note = statusNote.trim();
+      const res = await postSupportAction({
+        action: 'status',
+        ticketId: t.id,
+        status: effectiveStatus,
+        ...(note ? { note } : {}),
+      });
+      setStatusOutcome(res);
+      if (res.ok) {
+        setStatusNote('');
+        onDone();
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <>
       <dl className="dk-kv">
@@ -120,17 +111,10 @@ function TicketBody({ detail, ...p }: { detail: TicketDetail } & DeskViewProps) 
         <dd>{t.category}</dd>
         <dt>Status</dt>
         <dd>{t.status}</dd>
-        <dt>Customer account id</dt>
+        <dt>Customer account</dt>
         <dd>
-          <span className="dk-packet" title={t.userId}>
-            {shortId(t.userId)}
-          </span>{' '}
-          <span className="dk-muted" data-testid="customer-no-handle">
-            No handle: svc-identity has no operator read that names an account from its id (back-end need 47).
-          </span>
+          <Link href={`/accounts/${encodeURIComponent(t.userId)}`}>{shortId(t.userId)}</Link>
         </dd>
-        <dt>Owner</dt>
-        <dd>{t.assigneeId === null ? 'Nobody yet' : mine ? 'You' : shortId(t.assigneeId)}</dd>
         <dt>Opened</dt>
         <dd>{formatWhen(t.createdAt)}</dd>
         <dt>Last updated</dt>
@@ -140,60 +124,6 @@ function TicketBody({ detail, ...p }: { detail: TicketDetail } & DeskViewProps) 
         <strong>What the customer wrote</strong>
         <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{t.body}</p>
       </div>
-
-      <div className="dk-stack" data-testid="claim-box">
-        {p.arming ? (
-          <div className="adm-callout" data-tone="warn">
-            <strong>Claim this ticket?</strong>
-            <p>It becomes yours until you unclaim it or a lead gives it to someone else.</p>
-            <div className="dk-row">
-              <button type="button" className="adm-btn" data-tone="primary" onClick={p.onClaim} disabled={!gate.ok}>
-                {p.busy ? 'Claiming…' : 'Yes, claim it'}
-              </button>
-              <button type="button" className="adm-btn" onClick={() => p.onArm(false)} disabled={p.busy}>
-                Cancel
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="dk-row">
-            <button type="button" className="adm-btn" data-tone="primary" disabled={!gate.ok} onClick={() => p.onArm(true)}>
-              Claim this ticket
-            </button>
-            {!gate.ok && <span className="dk-why">{gate.why}</span>}
-          </div>
-        )}
-        {p.reply && (
-          <div
-            className="adm-callout"
-            role={p.reply.ok ? 'status' : 'alert'}
-            data-testid="claim-reply"
-            data-code={p.reply.ok ? undefined : (p.reply.refusal.code ?? undefined)}
-            data-tone={p.reply.ok ? 'ok' : p.reply.refusal.changed === 'unknown' ? 'warn' : 'danger'}
-          >
-            {p.reply.ok ? (
-              <>
-                <strong>
-                  {p.reply.assigneeId !== null && p.reply.assigneeId.toLowerCase() === p.userId.toLowerCase()
-                    ? 'Claimed. svc-support says the ticket is now owned by you'
-                    : `svc-support says the ticket is now owned by ${p.reply.assigneeId ? shortId(p.reply.assigneeId) : 'nobody'}`}
-                </strong>
-                <p>The ticket above was read again.</p>
-              </>
-            ) : (
-              <>
-                <strong>{p.reply.refusal.title}</strong>
-                <p>{p.reply.refusal.body}</p>
-                <p>{p.reply.refusal.next}</p>
-              </>
-            )}
-          </div>
-        )}
-      </div>
-
-      <TicketOwner key={`owner:${t.id}`} ticket={t} events={detail.events} userId={p.userId} onDone={p.onActionDone} />
-      <CustomerCard key={`customer:${t.id}`} ticketId={t.id} />
-      <AccountFreeze key={`freeze:${t.id}`} ticket={t} onDone={p.onActionDone} />
 
       <h4>Conversation</h4>
       {detail.comments.kind === 'failed' ? (
@@ -208,197 +138,85 @@ function TicketBody({ detail, ...p }: { detail: TicketDetail } & DeskViewProps) 
                 {c.visibility === 'internal' ? 'Internal note' : c.authorRole === 'operator' ? 'Staff' : 'Customer'} ·{' '}
                 {formatWhen(c.createdAt)}
               </strong>
-              {c.visibility === 'internal' && (
-                <span className="adm-chip" data-tone="warn">
-                  Staff only · the customer does not see this
-                </span>
-              )}
               <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{c.body}</p>
             </li>
           ))}
         </ol>
       )}
 
-      <h4>What happened to this ticket</h4>
-      {detail.events.kind === 'failed' && <Failed name="History" part={detail.events} />}
-      {detail.propertyChanges.kind === 'failed' && <Failed name="Priority, type and label changes" part={detail.propertyChanges} />}
-      <TicketHistory
-        rows={historyRows(
-          detail.events.kind === 'ok' ? detail.events.data : [],
-          detail.propertyChanges.kind === 'ok' ? detail.propertyChanges.data : [],
-        )}
-        anyFailed={detail.events.kind === 'failed' || detail.propertyChanges.kind === 'failed'}
-      />
-
-      <TicketExtras extras={p.extras} loading={p.loadingExtras} />
-      <TicketFiles key={`files:${t.id}`} ticketId={t.id} />
-      <TicketLifecycle key={`lifecycle:${t.id}`} ticket={t} />
-      <TicketRouting key={`routing:${t.id}`} ticket={t} onDone={p.onActionDone} />
-      <TicketVerification key={`verification:${t.id}`} ticket={t} />
-      <TicketProperties key={`properties:${t.id}`} ticket={t} onDone={p.onActionDone} />
-      <TicketMerge key={`merge:${t.id}`} ticket={t} onDone={p.onActionDone} />
-      <TicketActions
-        key={`actions:${t.id}`}
-        ticket={t}
-        events={detail.events}
-        userId={p.userId}
-        notesRead={detail.comments.kind === 'ok' ? detail.comments.data.filter((c) => c.visibility === 'internal').length : null}
-        notesCapped={detail.comments.kind === 'ok' && detail.comments.data.length >= DESK_COMMENTS_READ}
-        onDone={p.onActionDone}
-      />
-    </>
-  );
-}
-
-function TicketHistory({ rows, anyFailed }: { rows: readonly HistoryRow[]; anyFailed: boolean }) {
-  if (rows.length === 0) return anyFailed ? null : <p className="dk-muted">No events recorded.</p>;
-  return (
-    <div className="dk-table-wrap" role="region" aria-label="Ticket history" tabIndex={0}>
-      <table className="adm-table">
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>When</th>
-            <th>What</th>
-            <th>By</th>
-            <th>Note</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.key}>
-              <td>{r.sequence ?? '—'}</td>
-              <td>{formatWhen(r.at)}</td>
-              <td>{r.what}</td>
-              <td>
-                {r.actorRole} {shortId(r.actorId)}
-              </td>
-              <td>{r.note ?? '—'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-export function SupportDeskView(p: DeskViewProps) {
-  const q = p.queue;
-  const showsDue = q?.queue.kind === 'ok' && q.queue.data.entries.some((e) => e.responseDue !== null);
-  return (
-    <div className="dk" data-testid="support-desk">
-      <div className="adm-pagehead">
-        <div>
-          <h1>Support queue</h1>
-          <p>Open and waiting tickets, highest score first. Open one to read it, claim it, reply, change its status or escalate it.</p>
+      <form className="dk-stack" onSubmit={(e) => void sendReply(e)} data-testid="support-reply-form">
+        <h4>Reply to the customer</h4>
+        <div className="adm-field">
+          <label htmlFor="sd-reply">Message</label>
+          <textarea
+            id="sd-reply"
+            className="adm-textarea"
+            rows={4}
+            maxLength={REPLY_MAX}
+            value={replyBody}
+            disabled={busy || t.status === 'closed'}
+            onChange={(e) => setReplyBody(e.target.value)}
+          />
         </div>
-      </div>
-      <div className="dk-row">
-        <button type="button" className="adm-btn" onClick={p.onRefresh} disabled={p.loadingQueue}>
-          {p.loadingQueue ? 'Reading…' : 'Refresh'}
-        </button>
-        <button type="button" className="adm-btn" data-tone="primary" onClick={p.onClaimNext} disabled={p.claimingNext}>
-          {p.claimingNext ? 'Claiming…' : 'Claim the next request'}
-        </button>
-        <span className="dk-asof">{q ? `As of ${formatAsOf(q.asOf)} (when this console read svc-support)` : 'No read yet'}</span>
-      </div>
-      {p.nextReply && !p.nextReply.ok && (
-        <div
-          className="adm-callout"
-          role="alert"
-          data-testid="claim-next-reply"
-          data-code={p.nextReply.refusal.code ?? undefined}
-          data-tone={p.nextReply.refusal.changed === 'unknown' ? 'warn' : 'danger'}
-        >
-          <strong>{p.nextReply.refusal.title}</strong>
-          <p>{p.nextReply.refusal.body}</p>
-          <p>{p.nextReply.refusal.next}</p>
+        <div className="dk-row">
+          <button type="submit" className="adm-btn" data-tone="primary" disabled={busy || t.status === 'closed' || replyBody.trim() === ''}>
+            {busy ? 'Sending…' : 'Send reply'}
+          </button>
+          {t.status === 'closed' && <span className="dk-why">This ticket is closed and takes no more replies.</span>}
         </div>
-      )}
-      {q && p.filters}
-      {!q && <p className="dk-why">svc-support could not be read. Nothing is shown rather than a guess.</p>}
-      {q && q.queue.kind === 'failed' && <Failed name="Support queue" part={q.queue} />}
-      {q && q.queue.kind === 'ok' && (
-        <>
-          <QueueMetricsView read={q.queue.data} />
-          {q.queue.data.entries.length === 0 ? (
-            <p className="dk-muted" data-testid="queue-empty">
-              svc-support says the queue is empty: no open or waiting tickets.
-            </p>
-          ) : (
-            <div className="dk-table-wrap" role="region" aria-label="Support queue" tabIndex={0}>
-              <table className="adm-table">
-                <thead>
-                  <tr>
-                    {p.bulk && (
-                      <th>
-                        <input
-                          type="checkbox"
-                          aria-label="Tick every request shown"
-                          checked={q.queue.data.entries.every((e) => p.bulk!.selected.has(e.ticketId))}
-                          onChange={(e) =>
-                            p.bulk!.onToggleAll(q.queue.kind === 'ok' ? q.queue.data.entries.map((x) => x.ticketId) : [], e.target.checked)
-                          }
-                        />
-                      </th>
-                    )}
-                    <th>Subject</th>
-                    <th>Category</th>
-                    <th>Status</th>
-                    <th>Score</th>
-                    {showsDue && <th>Due</th>}
-                    <th>Waiting</th>
-                    <th>Open</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {q.queue.data.entries.map((e) => (
-                    <tr key={e.ticketId} data-selected={p.ticketId === e.ticketId}>
-                      {p.bulk && (
-                        <td>
-                          <input
-                            type="checkbox"
-                            aria-label={`Tick ${e.subject}`}
-                            checked={p.bulk.selected.has(e.ticketId)}
-                            onChange={() => p.bulk!.onToggle(e.ticketId)}
-                          />
-                        </td>
-                      )}
-                      <td>{e.subject}</td>
-                      <td>{e.category}</td>
-                      <td>{e.status}</td>
-                      <td>{e.score}</td>
-                      {showsDue && (
-                        <td data-testid="queue-due">
-                          {e.responseDue
-                            ? `${formatWhen(e.responseDue.dueAt)} (first reply within ${e.responseDue.targetMinutes} min)`
-                            : 'No target'}
-                        </td>
-                      )}
-                      <td>{formatAge(e.ageMs)}</td>
-                      <td>
-                        <button
-                          type="button"
-                          className="adm-btn"
-                          aria-pressed={p.ticketId === e.ticketId}
-                          onClick={() => p.onOpen(e.ticketId)}
-                        >
-                          Open
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+        <Outcome reply={replyOutcome} testId="support-reply-outcome" />
+      </form>
+
+      <form className="dk-stack" onSubmit={(e) => void sendStatus(e)} data-testid="support-status-form">
+        <h4>Set status</h4>
+        {nextStatuses.length === 0 ? (
+          <p className="dk-muted">This ticket is {t.status} and cannot change status.</p>
+        ) : (
+          <>
+            <div className="dk-row">
+              <label htmlFor="sd-status">New status</label>
+              <select
+                id="sd-status"
+                className="adm-input"
+                value={effectiveStatus}
+                disabled={busy}
+                onChange={(e) => setStatusNext(e.target.value)}
+              >
+                {nextStatuses.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
             </div>
-          )}
-        </>
-      )}
-      {p.bulk && q && q.queue.kind === 'ok' && q.queue.data.entries.length > 0 && p.bulk.bar}
-      <RatingsSummary />
-      <TicketPanel {...p} />
-      {p.children}
-    </div>
+            <div className="adm-field">
+              <label htmlFor="sd-status-note">
+                {effectiveStatus === 'on_hold' ? 'Reason for hold (required; shown to customer)' : 'Note (optional)'}
+              </label>
+              <input
+                id="sd-status-note"
+                className="adm-input"
+                maxLength={NOTE_MAX}
+                value={statusNote}
+                disabled={busy}
+                onChange={(e) => setStatusNote(e.target.value)}
+              />
+            </div>
+            <div className="dk-row">
+              <button
+                type="submit"
+                className="adm-btn"
+                data-tone="primary"
+                disabled={busy || !effectiveStatus || (effectiveStatus === 'on_hold' && statusNote.trim() === '')}
+              >
+                {busy ? 'Saving…' : 'Save status'}
+              </button>
+            </div>
+          </>
+        )}
+        <Outcome reply={statusOutcome} testId="support-status-outcome" />
+      </form>
+    </>
   );
 }
 
@@ -409,51 +227,27 @@ function addressTicketId(pathname: string): string | null {
 
 function deskAddress(ticketId: string | null): string {
   const base = window.location.pathname.replace(/\/support(\/[^/]*)?$/, '/support');
-  return `${base}${ticketId ? `/${ticketId}` : ''}${window.location.search}`;
+  return `${base}${ticketId ? `/${ticketId}` : ''}`;
 }
 
-export function SupportDesk({
-  initial,
-  userId,
-  openTicketId,
-  children,
-}: {
-  initial: SupportQueueView | null;
-  userId: string;
-  openTicketId?: string;
-  children?: ReactNode;
-}) {
+export function SupportDesk({ initial, openTicketId }: { initial: SupportQueueView | null; openTicketId?: string }) {
   const [queue, setQueue] = useState<SupportQueueView | null>(initial);
   const [ticket, setTicket] = useState<SupportTicketView | null>(null);
   const [ticketId, setTicketId] = useState<string | null>(null);
   const [loadingQueue, setLoadingQueue] = useState(false);
   const [loadingTicket, setLoadingTicket] = useState(false);
-  const [extras, setExtras] = useState<TicketExtrasView | null>(null);
-  const [loadingExtras, setLoadingExtras] = useState(false);
-  const [arming, setArming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [reply, setReply] = useState<ClaimReply | null>(null);
-  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
-  const [claimingNext, setClaimingNext] = useState(false);
-  const [nextReply, setNextReply] = useState<ClaimReply | null>(null);
-  const lock = useRef(false);
   const queueSeq = useRef(0);
   const ticketSeq = useRef(0);
-  const extrasSeq = useRef(0);
 
   const reloadQueue = useCallback(async () => {
     const mine = ++queueSeq.current;
     setLoadingQueue(true);
-    const next = await fetchQueue(initial?.query ?? EMPTY_QUERY);
+    const next = await fetchQueue();
     if (mine === queueSeq.current) {
       setQueue(next);
       setLoadingQueue(false);
-      if (next && next.queue.kind === 'ok') {
-        const here = new Set(next.queue.data.entries.map((e) => e.ticketId));
-        setTicked((t) => new Set([...t].filter((id) => here.has(id))));
-      }
     }
-  }, [initial?.query]);
+  }, []);
 
   const loadOne = useCallback(async (id: string) => {
     const mine = ++ticketSeq.current;
@@ -465,37 +259,19 @@ export function SupportDesk({
     }
   }, []);
 
-  const loadExtras = useCallback(async (id: string) => {
-    const mine = ++extrasSeq.current;
-    setLoadingExtras(true);
-    const next = await fetchTicketExtras(id);
-    if (mine === extrasSeq.current) {
-      setExtras(next);
-      setLoadingExtras(false);
-    }
-  }, []);
-
   const open = useCallback(
     (id: string) => {
       setTicketId(id);
       setTicket(null);
-      setExtras(null);
-      setReply(null);
-      setArming(false);
       void loadOne(id);
-      void loadExtras(id);
     },
-    [loadOne, loadExtras],
+    [loadOne],
   );
 
   const close = useCallback(() => {
     ticketSeq.current += 1;
-    extrasSeq.current += 1;
     setTicketId(null);
     setTicket(null);
-    setExtras(null);
-    setReply(null);
-    setArming(false);
   }, []);
 
   useResource(
@@ -511,85 +287,97 @@ export function SupportDesk({
     else close();
   });
 
-  async function claimNext() {
-    if (lock.current) return;
-    lock.current = true;
-    setClaimingNext(true);
-    setNextReply(null);
-    try {
-      const result = await postClaimNext();
-      setNextReply(result);
-      if (result.ok) {
-        window.history.pushState(null, '', deskAddress(result.ticketId));
-        open(result.ticketId);
-      }
-      await reloadQueue();
-    } finally {
-      lock.current = false;
-      setClaimingNext(false);
-    }
-  }
-
-  async function claim() {
-    if (lock.current || !ticketId) return;
-    lock.current = true;
-    setBusy(true);
-    setReply(null);
-    try {
-      const result = await postClaim(ticketId);
-      setReply(result);
-      setArming(false);
-      await Promise.all([loadOne(ticketId), reloadQueue()]);
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
-  }
-
   return (
-    <SupportDeskView
-      queue={queue}
-      ticket={ticket}
-      ticketId={ticketId}
-      userId={userId}
-      loadingQueue={loadingQueue}
-      loadingTicket={loadingTicket}
-      arming={arming}
-      busy={busy}
-      reply={reply}
-      onRefresh={() => void reloadQueue()}
-      onOpen={(id) => {
-        window.history.pushState(null, '', deskAddress(id));
-        open(id);
-      }}
-      onClose={() => {
-        window.history.pushState(null, '', deskAddress(null));
-        close();
-      }}
-      onArm={setArming}
-      onClaim={() => void claim()}
-      onClaimNext={() => void claimNext()}
-      claimingNext={claimingNext}
-      nextReply={nextReply}
-      bulk={{
-        selected: ticked,
-        onToggle: (id) =>
-          setTicked((t) => {
-            const next = new Set(t);
-            if (!next.delete(id)) next.add(id);
-            return next;
-          }),
-        onToggleAll: (ids, on) => setTicked(on ? new Set(ids) : new Set()),
-        bar: <SupportBulkBar selected={[...ticked]} onClear={() => setTicked(new Set())} onDone={() => void reloadQueue()} />,
-      }}
-      filters={queue ? <QueueFilters query={queue.query ?? EMPTY_QUERY} view={queue.view ?? null} refused={queue.refused ?? null} /> : null}
-      extras={extras}
-      loadingExtras={loadingExtras}
-      onActionDone={() => {
-        if (ticketId) void Promise.all([loadOne(ticketId), loadExtras(ticketId), reloadQueue()]);
-      }}
-    >
-      {children}
-    </SupportDeskView>
+    <div className="dk" data-testid="support-desk">
+      <div className="adm-pagehead">
+        <div>
+          <h1>Support queue</h1>
+          <p>Open and waiting customer tickets. Open a ticket to read the thread, reply, or update its status.</p>
+        </div>
+      </div>
+      <div className="dk-row">
+        <button type="button" className="adm-btn" onClick={() => void reloadQueue()} disabled={loadingQueue}>
+          {loadingQueue ? 'Reading…' : 'Refresh'}
+        </button>
+        <span className="dk-asof">{queue ? `As of ${formatAsOf(queue.asOf)}` : 'No read yet'}</span>
+      </div>
+      {!queue && <p className="dk-why">svc-support could not be read. Nothing is shown rather than a guess.</p>}
+      {queue && queue.queue.kind === 'failed' && <Failed name="Support queue" part={queue.queue} />}
+      {queue && queue.queue.kind === 'ok' && (
+        <>
+          {queue.queue.data.entries.length === 0 ? (
+            <p className="dk-muted" data-testid="queue-empty">
+              svc-support says the queue is empty: no open or waiting tickets.
+            </p>
+          ) : (
+            <div className="dk-table-wrap" role="region" aria-label="Support queue" tabIndex={0}>
+              <table className="adm-table">
+                <thead>
+                  <tr>
+                    <th>Subject</th>
+                    <th>Category</th>
+                    <th>Status</th>
+                    <th>Waiting</th>
+                    <th>Open</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {queue.queue.data.entries.map((e) => (
+                    <tr key={e.ticketId} data-selected={ticketId === e.ticketId}>
+                      <td>{e.subject}</td>
+                      <td>{e.category}</td>
+                      <td>{e.status}</td>
+                      <td>{formatAge(e.ageMs)}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="adm-btn"
+                          aria-pressed={ticketId === e.ticketId}
+                          onClick={() => {
+                            window.history.pushState(null, '', deskAddress(e.ticketId));
+                            open(e.ticketId);
+                          }}
+                        >
+                          Open
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+      {ticketId && (
+        <section className="dk-stack" aria-label="Ticket" data-testid="ticket-detail">
+          <div className="dk-row">
+            <h3>Ticket {shortId(ticketId)}</h3>
+            <button
+              type="button"
+              className="adm-btn"
+              onClick={() => {
+                window.history.pushState(null, '', deskAddress(null));
+                close();
+              }}
+            >
+              Back to the queue
+            </button>
+            <span className="dk-asof">{ticket ? `As of ${formatAsOf(ticket.asOf)}` : 'Reading…'}</span>
+          </div>
+          {loadingTicket && !ticket && <p className="dk-muted">Reading the ticket…</p>}
+          {ticket && ticket.detail.kind === 'failed' && <Failed name="Ticket" part={ticket.detail} />}
+          {ticket && ticket.detail.kind === 'ok' && (
+            <TicketThread
+              key={ticket.detail.data.ticket.id}
+              detail={ticket.detail.data}
+              onDone={() => {
+                if (ticketId) void Promise.all([loadOne(ticketId), reloadQueue()]);
+              }}
+            />
+          )}
+        </section>
+      )}
+    </div>
   );
 }

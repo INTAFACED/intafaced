@@ -797,6 +797,13 @@ export class PracticeStore {
     return this.row(sql, id, owner, `${owner}${SET_ASIDE}%`) !== undefined;
   }
 
+  /** What came to the accounts of this person that don't stand here now. */
+  arrivedElsewhere(owner: string): string[] {
+    // behind the sign stand only digits, and ":" comes right after them: so the index on the owner finds them
+    const sql = 'SELECT id FROM accounts JOIN arrivals ON account = no WHERE owner > ? AND owner < ? ORDER BY at, id';
+    return this.rows(sql, `${owner}${SET_ASIDE}`, `${owner}${SET_ASIDE}:`).map((r) => text(r, 'id'));
+  }
+
   withdrawals(no: number): Withdrawn[] {
     return this.rows('SELECT body FROM withdrawals WHERE account = ? ORDER BY at, nonce', no).map((r) => thaw(text(r, 'body')));
   }

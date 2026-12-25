@@ -8,7 +8,7 @@
  *  3. A trade never goes further than the one review. Only ⌘↵ or the button confirms it, once, after it has stood there for a moment.
  *  4. The market in front of the person is read once, when the box opens.
  */
-import type { Draft, MarketId, Outcome, Plug, Refused, Reviewed, Time } from '../../plug.ts';
+import type { Draft, Live, MarketId, Outcome, Plug, Refused, Reviewed, Time } from '../../plug.ts';
 import { ADDRESS, idea } from './lines.ts';
 import { Mine, type Shelf, shelfOf } from './mine.ts';
 import { did, forgetDid, lastDid, undoOf } from './did.ts';
@@ -162,6 +162,9 @@ export class Command {
   /** The markets the figures in the list follow, and how to stop. */
   private follows = '';
   private unfollow: (() => void)[] = [];
+  /** The same for what an answer is read from, such as the fees of a week: nobody fetches those unless they are watched. */
+  private reads: Live<unknown> | undefined;
+  private unread: (() => void) | undefined;
   private warm: { id: MarketId; off: (() => void)[] } | null = null;
   private asked = 0;
   readonly mine: Mine;
@@ -172,6 +175,8 @@ export class Command {
   private turn = 0;
   private armed = 0;
   private ran = false;
+  private alternatives: readonly string[] = [];
+  private spoken = false;
 
   constructor(plug: Plug, host: Host, o: Options = {}) {
     this.plug = plug;
@@ -194,6 +199,8 @@ export class Command {
       now: this.now,
       places: () => placesOf(this.host),
       undo: () => this.undo,
+      alternatives: () => this.alternatives,
+      spoken: () => this.spoken,
     };
   }
   /** The product around the box, as it is now. */
@@ -204,6 +211,8 @@ export class Command {
 
   // ---- being read
   read = (): State => this.s;
+  /** True while the current line came from on-device speech capture. */
+  isSpoken = (): boolean => this.spoken;
   watch = (f: () => void): (() => void) => {
     this.on.add(f);
     return () => void this.on.delete(f);
@@ -229,6 +238,8 @@ export class Command {
     this.changed.clear();
     this.recall = -1;
     this.ran = false;
+    this.alternatives = [];
+    this.spoken = false;
     // A trade that didn't name its market must not come back in front of another one.
     const k = this.kept && !text && this.now() < this.kept.until && this.kept.here === here ? this.kept : null;
     this.kept = null;
@@ -247,6 +258,8 @@ export class Command {
     if (!this.s.open) return;
     for (const f of [...this.off.splice(0), ...this.unfollow.splice(0)]) f();
     this.follows = '';
+    this.unread?.();
+    this.unread = this.reads = undefined;
     // The review that comes next still needs it.
     const warm = this.warm;
     if (warm)
@@ -254,11 +267,20 @@ export class Command {
         if (this.warm === warm && !this.s.open) this.cool();
       }, WARM);
     const { text, rows, at, review } = this.s;
-    if (text) this.mine.recent(text);
-    this.kept = text ? { text, row: rows[at]?.id ?? null, here: this.seen.here, until: this.now() + (this.ran ? KEEP_AFTER : KEEP) } : null;
+    const unresolvedSpoken =
+      this.alternatives.length > 0 ||
+      isSpokenAsk(rows) ||
+      (this.spoken && rows.some((r) => (r.id === 'line' || r.id === 'spoken:conflict') && !!r.off));
+    if (text && !unresolvedSpoken) this.mine.recent(text);
+    this.kept =
+      text && !unresolvedSpoken
+        ? { text, row: rows[at]?.id ?? null, here: this.seen.here, until: this.now() + (this.ran ? KEEP_AFTER : KEEP) }
+        : null;
     // A review that was only being read or looked at is gone with the box. One that is on its way isn't.
     const alive = review?.state === 'sending' ? review : null;
-    if (!alive && !this.s.working) this.turn++;
+    if (!alive) this.turn++;
+    this.alternatives = [];
+    this.spoken = false;
     this.put({ ...CLOSED, refused: this.s.refused, select: this.s.select, review: alive });
   }
   /** The key that opens the box: again, it opens the actions of the chosen row; once more, it closes them. */
@@ -299,9 +321,31 @@ export class Command {
   // ---- the list
   /** What is typed. The rows are there when this returns. */
   type(text: string): void {
-    if (!this.s.open || text === this.s.text) return;
+    if (!this.s.open) return;
+    if (text === this.s.text && !this.spoken && !this.alternatives.length) return;
+    this.alternatives = [];
+    this.spoken = false;
     if (this.recall >= 0 && text !== this.mine.kept.recent[this.recall]) this.recall = -1;
     this.list(text, null);
+  }
+  /** What was heard by on-device speech recognition, with competing N-best transcripts. Never sends or confirms. */
+  say(text: string, alternatives: readonly string[] = []): void {
+    if (!this.s.open) return;
+    const sameAlts =
+      this.spoken && this.alternatives.length === alternatives.length && this.alternatives.every((a, i) => a === alternatives[i]);
+    if (text === this.s.text && sameAlts) return;
+    const prevById = new Map(this.s.rows.map((r) => [r.id, r.means]));
+    const had = this.s.text.trim().length > 0;
+    this.recall = -1;
+    this.spoken = true;
+    this.alternatives = alternatives;
+    this.list(text, null);
+    // A voice transcript arriving right before Enter must never hijack an in-flight keypress: guard newly arrived/changed rows with UNSEEN.
+    const now = this.now();
+    for (const r of this.s.rows) {
+      if (r.thing.is === 'more') continue;
+      if (had || prevById.get(r.id) !== r.means) this.changed.set(r.id, now);
+    }
   }
   /** Pasted text. An address or a trade idea is turned into a line the person can read; anything else is left to the field. */
   paste(raw: string, whole: boolean): boolean {
@@ -335,13 +379,20 @@ export class Command {
       text,
       groups,
       rows,
-      at: at >= 0 ? at : rows.length ? 0 : -1,
+      // On a spoken disambiguation ("$50 or $15?"), nothing is preselected so Enter alone cannot pick.
+      at: at >= 0 ? at : isSpokenAsk(rows) ? -1 : rows.length ? 0 : -1,
       menu: null,
       hint,
     });
   }
   /** Figures that follow a price are kept fresh in their own row. Nothing else moves. */
   private follow(rows: readonly Row[]): void {
+    const from = rows.find((r) => r.from)?.from;
+    if (from !== this.reads) {
+      this.unread?.();
+      this.reads = from;
+      this.unread = from?.watch(() => this.refresh());
+    }
     const ids = [...new Set(rows.flatMap((r) => r.of ?? []))],
       key = ids.join();
     if (key === this.follows) return;
@@ -376,7 +427,12 @@ export class Command {
         this.changed.set(r.id, this.now());
         return { ...r, gone: true };
       }
-      if (!now || now.means !== r.means || (now.title === r.title && now.note === r.note && now.off === r.off)) return r;
+      if (!now) return r;
+      if (now.means !== r.means) {
+        // A late quote can turn “open the book” into “copy the spread”. Show it now and guard a press already on its way.
+        if (r.id !== 'answer' || now.id !== r.id) return r;
+        this.changed.set(r.id, this.now());
+      } else if (now.title === r.title && now.note === r.note && now.off === r.off && sameCopy(now, r)) return r;
       same = false;
       return now;
     };
@@ -423,6 +479,12 @@ export class Command {
       this.show({ groups: [], rows: [], at: -1, menu: null, hint: 'This line can’t be read here.' });
       return;
     }
+    const foundRows = foundGroups.flatMap((g) => g.rows);
+    if (isSpokenAsk(foundRows) && !isSpokenAsk(rows)) {
+      for (const r of foundRows) this.changed.set(r.id, now);
+      this.show({ groups: foundGroups, rows: foundRows, at: -1, menu: null });
+      return;
+    }
     const byId = new Map<string, Row>();
     for (const g of foundGroups) for (const r of g.rows) byId.set(r.id, r);
     let same = true;
@@ -457,8 +519,12 @@ export class Command {
       return r;
     };
     const kept: Group[] = groups.map((g) => ({ title: g.title, rows: g.rows.map(turned) }));
+    const lineChanged =
+      byId.get('line')?.means !== names.get('line')?.means || byId.get('spoken:conflict')?.means !== names.get('spoken:conflict')?.means;
     const late = foundGroups.flatMap((g) => {
-      const fresh = g.rows.filter((r) => !names.has(r.id) && r.thing.is !== 'more' && !/^(market|place):/.test(r.id));
+      const fresh = g.rows.filter(
+        (r) => !names.has(r.id) && (r.thing.is !== 'more' || lineChanged || this.spoken) && !/^(market|place):/.test(r.id),
+      );
       return fresh.length ? [{ title: g.title, rows: fresh }] : [];
     });
     for (const g of late) {
@@ -483,7 +549,9 @@ export class Command {
   }
   private move(by: number): void {
     const n = this.s.rows.length;
-    if (n) this.choose(Math.max(0, Math.min(n - 1, this.s.at + by)));
+    if (!n) return;
+    if (this.s.at < 0) return this.choose(by > 0 ? 0 : n - 1);
+    this.choose(Math.max(0, Math.min(n - 1, this.s.at + by)));
   }
   /** To the first row of the next or the previous group. */
   private jump(way: 1 | -1): void {
@@ -524,7 +592,10 @@ export class Command {
     if (!act) return;
     if (act.off) {
       // A line that asks something back is no dead end: Enter steps to its first answer, a second Enter takes it.
-      const answer = now.thing.is === 'line' && act === acts[0] ? this.s.rows.findIndex((r) => r.thing.is === 'more') : -1;
+      const answer =
+        (now.thing.is === 'line' || now.id === 'spoken:conflict') && act === acts[0]
+          ? this.s.rows.findIndex((r) => r.thing.is === 'more')
+          : -1;
       return answer > 0 ? this.show({ at: answer, hint: act.off, menu: null }) : this.no(act.off);
     }
     if (now.id === 'step:undo') return this.takeBack();
@@ -570,6 +641,7 @@ export class Command {
     this.do(r.do);
   }
   private takeBack(): void {
+    if (this.s.working) return;
     const u = this.undo;
     if (!u || !(u.still?.() ?? true)) return this.no('There is nothing to undo.');
     if (u.do.to !== 'review') this.undo = null;
@@ -578,6 +650,8 @@ export class Command {
   private do(d: Do): void {
     switch (d.to) {
       case 'line':
+        this.alternatives = [];
+        this.spoken = false;
         return this.list(d.text, null);
       case 'stay':
         d.run();
@@ -640,7 +714,7 @@ export class Command {
     this.put({ working: true, menu: null, hint: 'One moment.' });
     const end = (d: Do): void => {
       const here = turn === this.turn && this.s.open;
-      this.put({ working: false, ...(here ? { hint: null } : {}) });
+      if (here) this.put({ working: false, hint: null });
       if (here) return this.do(d);
       if (d.to === 'told') {
         if (d.undo) this.undo = d.undo;
@@ -843,7 +917,13 @@ export class Command {
       return this.refresh();
     }
     if (text) {
-      this.mine.recent(text);
+      const unresolvedSpoken =
+        this.alternatives.length > 0 ||
+        isSpokenAsk(this.s.rows) ||
+        (this.spoken && this.s.rows.some((r) => (r.id === 'line' || r.id === 'spoken:conflict') && !!r.off));
+      if (!unresolvedSpoken) this.mine.recent(text);
+      this.alternatives = [];
+      this.spoken = false;
       return this.list('', null);
     }
     this.close();
@@ -919,6 +999,7 @@ export class Command {
       return once(() => {
         if (enter === 'enter') {
           if (target) this.run(target);
+          else if (isSpokenAsk(this.s.rows)) this.no('Pick one of the choices.');
           else if (this.s.text) this.no('Nothing fits this.');
         }
       });
@@ -936,7 +1017,7 @@ export class Command {
       return true;
     }
     if (plain && e.key === 'ArrowRight' && caret) return this.s.ghost ? (this.take(), true) : once(() => this.menu());
-    if (e.key === 'Tab' && !mod && !alt) return shift ? true : once(() => this.take());
+    if (e.key === 'Tab' && !mod && !alt) return !shift && this.canTake() ? once(() => this.take()) : false;
     // The way a Mac moves in every text field.
     if (e.ctrlKey && !e.metaKey && !alt && !shift && (char === 'n' || char === 'p')) {
       this.move(char === 'n' ? 1 : -1);
@@ -944,14 +1025,28 @@ export class Command {
     }
     return false;
   }
+  private canTake(): boolean {
+    const { ghost, text, rows, at } = this.s,
+      t = rows[at]?.thing;
+    if (ghost) return true;
+    if (!text.trim()) return false;
+    return Boolean(t?.is === 'market' || t?.is === 'position' || t?.is === 'more' || t?.is === 'word' || (t?.is === 'line' && t.fixed));
+  }
   /** Tab: writes the grey end of the line, or begins a trade with the chosen market. */
   take(): void {
     const { ghost, text, rows, at } = this.s,
       t = rows[at]?.thing;
-    if (ghost) this.list(text + ghost + (/\s$/.test(ghost) ? '' : ' '), null);
-    else if (t?.is === 'market' || t?.is === 'position') this.run(rows[at], t.is === 'market' ? 'long' : 'stop');
+    if (ghost) {
+      this.alternatives = [];
+      this.spoken = false;
+      this.list(text + ghost + (/\s$/.test(ghost) ? '' : ' '), null);
+    } else if (t?.is === 'market' || t?.is === 'position') this.run(rows[at], t.is === 'market' ? 'long' : 'stop');
     else if (t?.is === 'more' || t?.is === 'word') this.run(rows[at]);
-    else if (t?.is === 'line' && t.fixed) this.list(t.fixed, null);
+    else if (t?.is === 'line' && t.fixed) {
+      this.alternatives = [];
+      this.spoken = false;
+      this.list(t.fixed, null);
+    }
   }
   private remember(way: number): boolean {
     const { recent } = this.mine.kept,
@@ -959,10 +1054,17 @@ export class Command {
     if (to >= recent.length) return this.recall >= 0;
     this.recall = Math.max(-1, to);
     const text = this.recall < 0 ? '' : recent[this.recall]!;
+    this.alternatives = [];
+    this.spoken = false;
     this.list(text, null);
     this.put({ select: this.s.select + 1 });
     return true;
   }
+}
+
+/** True when every row is a competing-transcript choice ("$50 or $15?"), where nothing may be preselected. */
+function isSpokenAsk(rows: readonly Row[]): boolean {
+  return rows.length > 0 && rows.every((r) => r.thing.is === 'more' && Boolean(r.thing.ask));
 }
 
 // Two different amounts can round to the same displayed cents.

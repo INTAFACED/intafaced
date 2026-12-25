@@ -12,10 +12,8 @@ import { ACCOUNT_GAPS, ACCOUNT_LINKS } from '@/lib/ops-desk/accounts-gaps';
 import { formatAsOf } from '@/lib/as-of';
 import { ControlDesk } from '@/components/control-desk';
 import { AccountClosure } from '@/components/account-closure';
-import { AccountTierPanel } from '@/components/account-tier';
 import { AccountLimits } from '@/components/account-limits';
 import { AccountArchive } from '@/components/account-archive';
-import { AccountDetails } from '@/components/account-details';
 import { archivedNote } from '@/lib/accounts/archive-copy';
 
 const ARCHIVE_UNREAD =
@@ -24,12 +22,10 @@ const ARCHIVE_UNREAD =
 const CUSTOMER_FUNDS_STAY =
   "The customer's own wallet and venue funds stay theirs: a freeze never moves them, and only their wallet controls them.";
 
-function controlExplanation(area: 'identity' | 'trading' | 'merchant'): string {
+function controlExplanation(area: 'identity' | 'trading'): string {
   if (area === 'identity')
     return 'Identity restrictions revoke current sessions and credentials, revoke every agent permission stored for the customer and stop their scheduled agent orders. Restoration requires a new sign-in and does not revive revoked credentials or agent permissions.';
-  if (area === 'trading')
-    return 'Trading restrictions apply to new trading operations. Existing admitted operations retain their recovery rules.';
-  return 'Merchant restrictions apply to new merchant operations. Previously admitted recovery remains bound to the original operation.';
+  return 'Trading restrictions apply to new trading operations. Existing admitted operations retain their recovery rules.';
 }
 
 function resultText(result: AccountControlResult): string {
@@ -40,7 +36,7 @@ function resultText(result: AccountControlResult): string {
 }
 
 export function AccountControls({ csrf, founderId }: { csrf: string; founderId: string }) {
-  const [area, setArea] = useState<'identity' | 'trading' | 'merchant'>('identity');
+  const [area, setArea] = useState<'identity' | 'trading'>('identity');
   const [id, setId] = useState('');
   const [state, setState] = useState<AccountControlState | null>(null);
   const [history, setHistory] = useState<AccountControlResult[]>([]);
@@ -62,7 +58,7 @@ export function AccountControls({ csrf, founderId }: { csrf: string; founderId: 
   );
   const [closureRevision, setClosureRevision] = useState(0);
   const pending = useRef<{ key: string; requestId: string } | null>(null);
-  const target: AccountControlTarget = area === 'merchant' ? { area, merchantId: id } : { area, userId: id };
+  const target: AccountControlTarget = { area, userId: id };
   const archived = readOnly !== null && readOnly !== ARCHIVE_UNREAD;
   const controlAction = state?.restricted ? 'Restore access' : 'Restrict access';
   async function read(path: string) {
@@ -146,11 +142,10 @@ export function AccountControls({ csrf, founderId }: { csrf: string; founderId: 
           >
             <option value="identity">Identity access</option>
             <option value="trading">Trading operations</option>
-            <option value="merchant">Merchant operations</option>
           </select>
         </label>
         <label>
-          {area === 'merchant' ? 'Merchant ID' : 'Platform user ID'}
+          Platform user ID
           <input
             disabled={busy}
             required
@@ -297,9 +292,6 @@ export function AccountControls({ csrf, founderId }: { csrf: string; founderId: 
         </div>
       )}
       {state && area === 'identity' && (
-        <AccountDetails key={`details:${id.toLowerCase()}`} userId={id} founderId={founderId} readOnly={readOnly} />
-      )}
-      {state && area === 'identity' && (
         <AccountClosure
           key={id.toLowerCase()}
           userId={id}
@@ -318,17 +310,6 @@ export function AccountControls({ csrf, founderId }: { csrf: string; founderId: 
           userId={id}
           founderId={founderId}
           onState={onArchiveState}
-          onChanged={() => {
-            void inspect().catch(() => setError('The account could not be read again. Inspect the account again.'));
-          }}
-        />
-      )}
-      {state && area === 'identity' && (
-        <AccountTierPanel
-          key={`tier:${id.toLowerCase()}`}
-          userId={id}
-          founderId={founderId}
-          readOnly={readOnly}
           onChanged={() => {
             void inspect().catch(() => setError('The account could not be read again. Inspect the account again.'));
           }}

@@ -2,7 +2,7 @@ import type { DeskModule, Part } from '@/lib/desk';
 import type { CommonDeskId } from './common-sections';
 import type { ModuleId as AdminModuleId } from '@/lib/modules';
 
-export type OpsDeskId = 'bank' | 'p2p';
+export type OpsDeskId = 'bank';
 
 export type CellKind = 'text' | 'int' | 'bool' | 'time' | 'bps' | 'seconds' | 'amount' | 'code' | 'list' | 'assetAmounts';
 
@@ -47,8 +47,7 @@ export interface ReadSpec {
   readonly collapsed?: true;
 }
 
-export type RowAction =
-  'p2p.dispute.escalate' | 'p2p.dispute.sign' | 'identity.kyc_document.open' | 'identity.kyc_selfie.decide' | 'identity.kyc.approve';
+export type RowAction = 'identity.kyc_document.open' | 'identity.kyc_selfie.decide' | 'identity.kyc.approve';
 
 export type SectionAction = 'bank.card.status' | 'bank.customer.balances';
 

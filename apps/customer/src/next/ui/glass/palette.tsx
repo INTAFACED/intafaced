@@ -5,10 +5,22 @@ import { question, usePriceCommand } from '../first/scenario.tsx';
  * that what the chosen one is or would do, before anything is pressed. Enter goes there; whatever moves money goes to its review first.
  */
 import { add } from '../../base/dec.ts';
-import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
+import {
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type JSX,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import { UNSEEN } from '../../base/command/command.ts';
-import { Command, type Place, type Row as Found } from '../../base/command/index.ts';
-import { NOTHING, feesPlace } from '../../base/nowhere.ts';
+import { useVoice, type Row as Found, type SoundAlike } from '../../base/command/index.ts';
+import { NOTHING } from '../../base/nowhere.ts';
 import { STOP_SAYS, aheadAt, stopOf, targetOf } from '../../base/exits.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -55,6 +67,7 @@ import {
 import { unreadHere } from '../columns/can.ts';
 import { SOME } from '../columns/state.tsx';
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from './asked.tsx';
+import { useAskedMove } from './if-asked.ts';
 import { GoIs } from './read-told.tsx';
 import { Dot, Track } from './parts.tsx';
 import { Pane, useLens } from './pool.tsx';
@@ -62,12 +75,13 @@ import { SmallOf } from './small.tsx';
 import { formsOf, namedIn, sense } from './stage-ask.ts';
 import { DraftSum, EndsFoot, Makes, MoneySum, Pair, WhatSum, whatIf } from './sums.tsx';
 import { turn } from './tuner-state.ts';
+import { createRoomCommand } from '../room-command.ts';
 import { useKept, useOnLayout } from '../columns/kept.ts';
 import './palette.css';
-import { ENTER, keys } from '../../base/keys.ts';
+import { composing, ENTER, keys } from '../../base/keys.ts';
 import { inCents } from '../../base/total.ts';
 
-export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account';
+export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account' | 'replay';
 interface Props {
   plug: Plug;
   go(p: Page): void;
@@ -78,103 +92,28 @@ interface Props {
 export function useCommand({ plug, go, room, here }: Props) {
   const now = useRef({ go, room, here });
   now.current = { go, room, here };
-  return useMemo(() => {
-    let caught: Page | null = null,
-      looking = false;
-    const to = (p: Page): void => {
-      if (looking) caught = p;
-      else now.current.go(p);
-    };
-    const places: Place[] = (
-      [
-        ['worth', 'Everything you have', 'total worth balance money', { k: 'worth' }],
-        ['next', 'What comes next', 'orders stops targets waiting', { k: 'next' }],
-        ['activity', 'Activity', 'history trades orders journal results pnl what happened', { k: 'activity' }],
-        ['markets', 'Markets', 'prices coins shares', { k: 'markets' }],
-        ['add', 'Add money', 'deposit receive fund', { k: 'add' }],
-        ['people', 'Send money', 'pay transfer', { k: 'people' }],
-        ['withdraw', 'Withdraw to your wallet', 'take out cash', { k: 'shift', from: 'trading', to: 'wallet' }],
-        ['trading', 'Trading account', 'margin free', { k: 'place', where: 'trading' }],
-        ['wallet', 'Your wallet', 'coins', { k: 'place', where: 'wallet' }],
-        ['buy', 'Buy a coin', 'purchase', { k: 'markets', buy: true }],
-        [
-          'account',
-          'Your account',
-          'security safe devices password api keys programs alerts notices notifications settings profile who is signed in',
-          { k: 'account' },
-        ],
-      ] as [string, string, string, Page][]
-    ).map(([id, title, also, page]) => ({ id, title, also, kind: 'room' as const, go: () => to(page) }));
-    places.push({
-      id: 'colours',
-      title: 'Colours',
-      also: 'colors tones themes look dark light corners',
-      kind: 'setting',
-      go: () => {
-        if (looking) return;
-        turn(true);
-      },
-    });
-    places.push(feesPlace((it) => to(nowherePage(it))));
-    const c = new Command(plug, {
-      tells: true,
-      owns: true,
-      here: () => now.current.here(),
-      open: (m: MarketId) => to(coinOf(plug, m)),
-      places,
-      review: (draft) => to({ k: 'sure', draft }),
-      money: (draft) => to({ k: 'suremoney', draft }),
-      sale: (ask) => to({ k: 'suresell', ask }),
-      told: (words, good) => to({ k: 'told', words, good }),
-      person: (act) => to({ k: 'account', act }),
-      visit: (v) => {
-        if (v.room === 'deal') to(pageAt(v) ?? { k: 'activity' });
-        else if (v.market) to(coinOf(plug, v.market));
-        else if (looking) return;
-        else if (v.room === 'desk') now.current.room('desk');
-        else if (v.room === 'money' || v.room === 'activity' || v.room === 'markets' || v.room === 'home') now.current.room(v.room);
-        else if (v.room === 'account' || v.room === 'help') to(pageAt(v) ?? { k: 'account' });
-        else if (v.room === 'door') now.current.room('door');
-        else to(nowherePage(NOTHING));
-      },
-    });
-    const lead = (r: Found | undefined): Page | null => {
-      if (!r || r.gone) return null;
-      const t = r.thing;
-      if (t.is === 'market') return coinOf(plug, t.market.id);
-      if (t.is === 'position') return coinOf(plug, t.position.market);
-      if (t.is === 'trade') return { k: 'deal', market: t.trade.market, id: t.trade.id };
-      if (t.is === 'order') return { k: 'order', id: t.order.id };
-      if (t.is === 'danger')
-        return repairs(plug).find((x) => x.market === t.danger.market)?.page ?? (t.danger.market ? coinOf(plug, t.danger.market) : null);
-      if (t.is === 'place') {
-        caught = null;
-        looking = true;
-        try {
-          t.place.go();
-        } finally {
-          looking = false;
-        }
-        return caught;
-      }
-      if (r.off) return null;
-      if (t.is === 'line') return t.said.draft && t.from !== 'slip' ? { k: 'sure', draft: t.said.draft, said: t.line } : null;
-      const d = r.do ?? r.acts?.[0]?.do;
-      if (d?.to === 'review') return { k: 'sure', draft: d.draft };
-      if (d?.to === 'go' && /^(money|sale|move:)/.test(r.id)) {
-        looking = true;
-        caught = null;
-        try {
-          d.run();
-        } finally {
-          looking = false;
-        }
-        return caught;
-      }
-      return null;
-    };
-    return { c, lead };
-  }, [plug]);
+  const out = useMemo(
+    () =>
+      createRoomCommand({
+        plug,
+        here: () => now.current.here(),
+        go: (p) => now.current.go(p),
+        onColours: () => turn(true),
+        visit: (v, to, looking) => {
+          if (v.room === 'deal') to(pageAt(v) ?? { k: 'activity' });
+          else if (v.market) to(coinOf(plug, v.market));
+          else if (looking) return;
+          else if (v.room === 'desk' || v.room === 'replay') now.current.room(v.room);
+          else if (v.room === 'money' || v.room === 'activity' || v.room === 'markets' || v.room === 'home') now.current.room(v.room);
+          else if (v.room === 'account' || v.room === 'help') to(pageAt(v) ?? { k: 'account' });
+          else if (v.room === 'door') now.current.room('door');
+          else to(nowherePage(NOTHING));
+        },
+      }),
+    [plug],
+  );
+  useEffect(() => () => out.c.close(), [out]);
+  return out;
 }
 
 /** The list by its name, so that a screen reader says which line the arrows are on while the cursor stays in the field. */
@@ -191,6 +130,7 @@ interface Entry {
   page?: Page | null;
   say?: string;
   row?: Found;
+  soundAlike?: SoundAlike;
   look: ReactNode;
   /** A sentence that was understood: its few figures, side by side. */ sum?: ReactNode;
   /** What the bright press says. Null: there is nothing to press. */ verb?: string | null;
@@ -342,9 +282,21 @@ function found(
     q = text.trim().toLowerCase(),
     /** These words mean what was done last, and never a coin that sounds like them. */ last = /^(undo|again|repeat)$/.test(q);
   // A question gets its answer from his own account, before anything that only shares a word with it.
-  const clear = groups.some((g) => understood(g.rows)),
-    told = asked(plug, text, clear),
-    forms = told || clear ? [] : formsOf(plug, text),
+  const allRows = groups.flatMap((g) => g.rows),
+    clear = groups.some((g) => understood(g.rows)),
+    tradeChoice = allRows.some(
+      (r) =>
+        (r.thing.is === 'line' && r.off && r.thing.said.next.length > 0) ||
+        (r.thing.is === 'more' && Boolean(r.thing.ask)) ||
+        r.id === 'spoken:conflict',
+    ),
+    spokenLine =
+      tradeChoice ||
+      allRows.some(
+        (r) => r.thing.is === 'line' && r.off && (cmd.c.isSpoken() || (r.thing.said.parts.length === 0 && r.thing.said.next.length > 0)),
+      ),
+    told = tradeChoice || (clear && cmd.c.isSpoken()) ? null : asked(plug, text, clear),
+    forms = told || clear || spokenLine ? [] : formsOf(plug, text),
     opens = new Set(forms.map((f) => JSON.stringify(f.page))),
     /** What the line itself found wrong with a number that was said. */ why =
       forms.length && /\d/.test(text)
@@ -421,6 +373,7 @@ function found(
   for (const g of groups)
     for (const r of g.rows) {
       if (endsHere(r) || (last && !/^step:(undo|again|none)$/.test(r.id))) continue;
+      if (told && r.thing.is === 'line' && r.off && !r.thing.said.next.length) continue;
       if (forms.length && (r.off || r.thing.is === 'more' || g.title === 'Do' || /^(step|act|topic):/.test(r.id))) continue;
       const t = r.thing,
         base = { key: r.id, group: g.title, off: r.gone ? 'It isn’t there any more' : r.off, row: r };
@@ -559,6 +512,7 @@ function found(
         ),
         title: plain(r.title),
         note: r.off ?? plain(r.note),
+        ...(r.soundAlike ? { soundAlike: r.soundAlike } : {}),
         page,
         ...(draft
           ? {
@@ -630,6 +584,39 @@ export function Palette({
     blank = !s.text.trim(),
     times = useContext(HouseIs).times;
   const { suggestion, placeholder } = useExample(plug);
+  const markets = known(useLive(plug.markets)) ?? [];
+  const voice = useVoice({
+    open: s.open,
+    markets,
+    onHear: (text, alts) => {
+      if (!cmd.c.read().open) cmd.c.open();
+      cmd.c.say(text, alts);
+    },
+  });
+  const voiceHint =
+    voice.state.status === 'listening' ? 'Your voice stays on this computer. Nothing is sent by speaking.' : voice.state.notice;
+  const hintText = s.hint ?? voiceHint;
+  const voiceQuiet = !s.hint && voice.state.status === 'listening';
+  const clearVoiceNotice = voice.clearNotice;
+  useEffect(() => {
+    if (s.refused) clearVoiceNotice();
+  }, [s.refused, clearVoiceNotice]);
+  // While speaking, scroll the line to the end (and keep it pinned as the palette animates width) so the stop just spoken stays in view.
+  const spokenNow = cmd.c.isSpoken() || voice.state.status === 'listening';
+  useLayoutEffect(() => {
+    const el = field.current;
+    if (!el || !s.open || !spokenNow || !s.text) return;
+    const pinEnd = (): void => {
+      const end = el.value.length;
+      if (document.activeElement === el) el.setSelectionRange(end, end);
+      el.scrollLeft = el.scrollWidth;
+    };
+    pinEnd();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(pinEnd);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [s.text, s.open, spokenNow]);
   useFirstLine(plug, (text) => {
     if (!cmd.c.read().open) cmd.c.open();
     cmd.c.type(text);
@@ -655,22 +642,29 @@ export function Palette({
     return false;
   };
   // The list skips a market that stands twice, so the chosen one is found by its name and not by its place.
-  const at = Math.max(
-      0,
-      Math.min(
-        entries.length - 1,
-        own?.text === s.text
-          ? own.i
-          : blank || entries[0]?.group === 'People' || entries[0]?.group === 'Answer' || entries[0]?.key.startsWith('form')
-            ? 0
-            : firstOf(
-                entries,
-                entries.findIndex((e) => e.key === s.rows[s.at]?.id),
-                s.text,
-              ),
-      ),
-    ),
-    on = entries[at];
+  // On a spoken disambiguation ("$50 or $15?"), nothing is preselected so Enter alone cannot pick.
+  const disambig = entries.length > 0 && entries.every((e) => e.row?.thing.is === 'more' && Boolean(e.row.thing.ask)),
+    disambigTitle = disambig && entries[0]?.row?.thing.is === 'more' ? entries[0].row.thing.ask : undefined;
+  const at = disambig
+      ? own?.text === s.text
+        ? Math.max(0, Math.min(entries.length - 1, own.i))
+        : -1
+      : Math.max(
+          0,
+          Math.min(
+            entries.length - 1,
+            own?.text === s.text
+              ? own.i
+              : blank || entries[0]?.group === 'People' || entries[0]?.group === 'Answer' || entries[0]?.key.startsWith('form')
+                ? 0
+                : firstOf(
+                    entries,
+                    entries.findIndex((e) => e.key === s.rows[s.at]?.id),
+                    s.text,
+                  ),
+          ),
+        ),
+    on = at >= 0 ? entries[at] : undefined;
   const choose = (i: number): void => {
     const e = entries[i];
     if (!e) return;
@@ -681,9 +675,12 @@ export function Palette({
     }
   };
   // A sentence that was understood needs no list: the panel becomes one strip, and the room under it shows what the sentence would do.
-  const answer = s.open && !blank && !!on?.sum && !on.off,
+  const asks = useAskedMove(times?.line.shows ?? plug, s.open ? s.text : ''),
+    // What one price does is shown on Home itself, however it was said. Away from Home it stays in words, in the card.
+    shows = home && !!asks?.only,
+    answer = s.open && !blank && (shows || (!!on?.sum && !on.off)),
     others = answer ? entries.filter((e, i) => i !== at && e.row?.thing.is === 'line' && !e.off).slice(0, 3) : [],
-    move = answer ? whatIf(s.text) : null,
+    move = answer && (shows || !asks?.only) ? asks : null,
     lists = s.open && !answer && entries.length > 0;
   const stays = usePriceCommand(times?.line, move, home, () => shut());
   // On Home the answer to "what if everything falls 10%" stands in the picture itself, so the card ends where that side of it begins. Counted from
@@ -698,25 +695,39 @@ export function Palette({
     setEnds(past + Math.min(760, innerWidth * 0.44) / 2 >= LEAST ? past : null);
   });
   const shut = (): void => {
+    voice.abort();
+    voice.clearNotice();
     cmd.c.type('');
     cmd.c.close();
     pick(null);
     field.current?.blur();
+  };
+  const toggleVoice = (e: MouseEvent): void => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!cmd.c.read().open) {
+      pick(null);
+      cmd.c.open();
+      if (cmd.c.read().text) cmd.c.type('');
+    }
+    field.current?.focus();
+    voice.toggle();
   };
   const to = (p: Page): void => {
     shut();
     go(p);
   };
   const take = (e: Entry | undefined): void => {
+    voice.abort();
+    if (move !== null) {
+      stays.current = home;
+      shut();
+      return;
+    }
     if (!e) return;
     if (e.say) {
       cmd.c.type(e.say);
       field.current?.focus();
-      return;
-    }
-    if (move !== null && answer) {
-      stays.current = home;
-      shut();
       return;
     }
     if (!steady(e)) return;
@@ -729,7 +740,7 @@ export function Palette({
   };
   const onPress = useEffectEvent((e: KeyboardEvent): void => {
     // The door lies over this page: what is typed there is no word for this line.
-    if (e.isComposing || field.current?.closest('[inert]')) return;
+    if (composing(e) || field.current?.closest('[inert]')) return;
     const el = document.activeElement,
       mine = el === field.current,
       inField = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
@@ -764,12 +775,28 @@ export function Palette({
       if (e.key === '/') e.preventDefault();
       return;
     }
+    if (e.key === 'Escape' && cmd.c.read().open && !mine && line.current?.contains(el)) {
+      e.preventDefault();
+      e.stopPropagation();
+      voice.abort();
+      if (cmd.c.read().text) {
+        cmd.c.type('');
+        field.current?.focus();
+      } else shut();
+      return;
+    }
     if (!mine) return;
     const st = cmd.c.read();
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       e.stopPropagation();
-      choose(Math.max(0, Math.min(entries.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))));
+      choose(
+        at < 0
+          ? e.key === 'ArrowDown'
+            ? 0
+            : entries.length - 1
+          : Math.max(0, Math.min(entries.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))),
+      );
     } else if (e.key === 'Tab' && !e.shiftKey && document.querySelector('.palette .a-read button')) {
       // the sentences of an answer are pressed too, so Tab goes on to them
       return;
@@ -777,12 +804,22 @@ export function Palette({
       // Nothing to choose from: Tab goes on to what stands there, and out of the line.
       return;
     } else if (e.key === 'Tab' && st.open) {
+      if (e.shiftKey && voice.supported) return;
       e.preventDefault();
-      if (st.ghost && !e.shiftKey) cmd.c.take();
-      else choose((at + (e.shiftKey ? entries.length - 1 : 1)) % Math.max(1, entries.length));
+      if (st.ghost && !e.shiftKey) {
+        voice.abort();
+        cmd.c.take();
+      } else {
+        choose(at < 0 ? (e.shiftKey ? entries.length - 1 : 0) : (at + (e.shiftKey ? entries.length - 1 : 1)) % Math.max(1, entries.length));
+      }
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
+      if (voice.state.status === 'confirm-download') {
+        voice.dismissDownload();
+        return;
+      }
+      if (voice.state.status === 'listening') voice.abort();
       if (st.text) cmd.c.type('');
       else shut();
     } else if (e.key === 'Enter') {
@@ -837,7 +874,13 @@ export function Palette({
                     if (cmd.c.read().text) cmd.c.type('');
                   }
                 }}
+                onPaste={() => {
+                  if (voice.state.status === 'listening') voice.abort();
+                  voice.clearNotice();
+                }}
                 onChange={(e) => {
+                  if (voice.state.status === 'listening') voice.abort();
+                  voice.clearNotice();
                   if (!cmd.c.read().open) cmd.c.open();
                   cmd.c.type(e.target.value);
                 }}
@@ -864,6 +907,40 @@ export function Palette({
             ) : s.ghost ? (
               <kbd>Tab</kbd>
             ) : null}
+            {voice.supported ? (
+              <span className="voice-bar">
+                {s.open && voice.multiLang ? (
+                  <button
+                    type="button"
+                    className="voice-lang"
+                    aria-label={`Speech language: ${voice.state.lang === 'de-DE' ? 'German' : 'English'}. Switch language`}
+                    title={voice.state.lang === 'de-DE' ? 'Switch voice to English' : 'Switch voice to German'}
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      voice.setLang(voice.state.lang === 'de-DE' ? 'en-US' : 'de-DE');
+                    }}
+                  >
+                    {voice.state.lang === 'de-DE' ? 'DE' : 'EN'}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className={`voice-btn${voice.state.status === 'listening' ? ' listening' : ''}`}
+                  aria-label="Speak a trade (on-device)"
+                  aria-pressed={voice.state.status === 'listening'}
+                  aria-busy={voice.state.status === 'downloading' || undefined}
+                  title={voice.state.status === 'listening' ? 'Stop listening' : 'Speak a trade (on-device)'}
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={toggleVoice}
+                >
+                  <Sign of="mic" />
+                  {voice.state.status === 'listening' ? <span>Listening</span> : null}
+                  {voice.state.status === 'downloading' ? <span>Loading…</span> : null}
+                </button>
+              </span>
+            ) : null}
             <kbd>{s.open ? 'Esc' : keys('mod+K')}</kbd>
           </label>
         </Pane>
@@ -881,6 +958,21 @@ export function Palette({
                   <h4 aria-live="polite">
                     {move === null ? on!.title : reviewing ? 'Finish the review first' : home ? 'Price scenario' : question(move)}
                   </h4>
+                  {move === null && on!.soundAlike ? (
+                    <button
+                      type="button"
+                      className="voice-alt"
+                      onPointerDown={(e) => e.preventDefault()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (voice.state.status === 'listening') voice.abort();
+                        cmd.c.type(on!.soundAlike!.line);
+                        field.current?.focus();
+                      }}
+                    >
+                      {on!.soundAlike.label}
+                    </button>
+                  ) : null}
                   {move === null ? <small>{on!.note}</small> : null}
                   {on!.verb === null ? null : (
                     <button type="button" className="main-do" onPointerDown={(e) => e.preventDefault()} onClick={() => take(on)}>
@@ -989,11 +1081,46 @@ export function Palette({
                         ) : null}
                       </div>
                     </>
+                  ) : disambigTitle ? (
+                    <div className="look-in">
+                      <Plain sign="line" title={disambigTitle} words="Pick which one you meant. Nothing is sent by choosing." />
+                    </div>
                   ) : null}
                 </aside>
               </>
             )}
-            {s.hint ? <p className="hint">{s.hint}</p> : null}
+            {voice.state.status === 'confirm-download' && voice.state.downloadPrompt ? (
+              <div className="voice-ask" role="region" aria-label="On-device voice download">
+                <span>{voice.state.downloadPrompt.text}</span>
+                <span className="voice-ask-acts">
+                  <button
+                    type="button"
+                    className="voice-ask-go"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      voice.confirmDownload();
+                    }}
+                  >
+                    {voice.state.downloadPrompt.failed ? 'Try again' : 'Download'}
+                  </button>
+                  <button
+                    type="button"
+                    className="voice-ask-no"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      voice.dismissDownload();
+                    }}
+                  >
+                    Not now
+                  </button>
+                </span>
+              </div>
+            ) : null}
+            <p className={`hint${voiceQuiet ? ' voice-quiet' : ''}`} role="status" aria-live="polite" hidden={!hintText}>
+              {hintText ?? ''}
+            </p>
           </div>
         ) : null}
       </div>

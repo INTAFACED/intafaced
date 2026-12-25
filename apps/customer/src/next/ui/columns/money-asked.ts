@@ -1,7 +1,8 @@
 /** The review of a move of money, from its first moment on: the amount that was asked for, and one real way to ask again while nobody answers. */
 import type { Dec } from '../../plug.ts';
 import type { Money, MoneyDraft, MoneyPreview, MoneyReviewed } from '../../plug/money.ts';
-import type { Step } from './kit.tsx';
+import { firstFor } from './can.ts';
+import { useKnown, usePlug, type Step } from './kit.tsx';
 import { useKept } from './kept.ts';
 import type { useReview } from './sure.tsx';
 
@@ -20,6 +21,15 @@ export function useAsked(money: Pick<Money, 'preview'>, draft: MoneyDraft, r: Mo
 }
 /** The amount, or in words that it is all of it while nobody can say how much that is. */
 export const amountIs = (x: Dec | null, says: (x: Dec) => string, all = 'all of it'): string => (x === null ? all : says(x));
+
+/** What comes first before this can go to somebody (`firstFor`), also where the ways and the moves are read only after the page opened. */
+export function useFirst(d: MoneyDraft | null, held: boolean): ReturnType<typeof firstFor> {
+  const plug = usePlug();
+  useKnown(plug.money?.ways);
+  useKnown(plug.money?.moves);
+  useKnown(plug.money?.gaps);
+  return held ? firstFor(plug, d) : null;
+}
 
 /** What stands in the place of the review's sentence, and the press that asks anew. `retry` null: there is nothing to ask again. */
 export function waitsFor({ r, old, no, slow, step, again }: ReturnType<typeof useReview<MoneyDraft, MoneyReviewed>>): {

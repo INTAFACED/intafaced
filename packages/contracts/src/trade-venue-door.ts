@@ -467,6 +467,7 @@ export const venueOrderSchema = z.object({
   price: decimalSchema,
   amount: decimalSchema,
   filled: decimalSchema,
+  fillUnverified: z.literal(true).optional(),
   remaining: decimalSchema,
   averagePrice: decimalSchema.nullable(),
   status: z.string(),

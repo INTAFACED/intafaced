@@ -1,22 +1,4 @@
 // Written by `procedures:write` (scripts/procedure-registry.mjs) from every `defineProcedure` in src/. Do not edit by hand.
-import * as m_agents_agent_procedures from './agents-agent-procedures.js';
-import * as m_agents_analytics_procedures from './agents-analytics-procedures.js';
-import * as m_agents_coach_procedures from './agents-coach-procedures.js';
-import * as m_agents_fleet_procedures from './agents-fleet-procedures.js';
-import * as m_agents_growth_procedures from './agents-growth-procedures.js';
-import * as m_agents_launch_procedures from './agents-launch-procedures.js';
-import * as m_agents_log_procedures from './agents-log-procedures.js';
-import * as m_agents_navigator_procedures from './agents-navigator-procedures.js';
-import * as m_agents_ops_alerts_procedures from './agents-ops-alerts-procedures.js';
-import * as m_agents_ops_log_procedures from './agents-ops-log-procedures.js';
-import * as m_agents_ops_procedures from './agents-ops-procedures.js';
-import * as m_agents_own_procedures from './agents-own-procedures.js';
-import * as m_agents_routes_procedures from './agents-routes-procedures.js';
-import * as m_agents_run_procedures from './agents-run-procedures.js';
-import * as m_agents_session_procedures from './agents-session-procedures.js';
-import * as m_agents_team_procedures from './agents-team-procedures.js';
-import * as m_agents_usage_procedures from './agents-usage-procedures.js';
-import * as m_agents_webhooks_procedures from './agents-webhooks-procedures.js';
 import * as m_bank_add_money_2_procedures from './bank-add-money-2-procedures.js';
 import * as m_bank_add_money_procedures from './bank-add-money-procedures.js';
 import * as m_bank_assets_procedures from './bank-assets-procedures.js';
@@ -89,7 +71,6 @@ import * as m_identity_rank_procedures from './identity-rank-procedures.js';
 import * as m_identity_receive_contacts_procedures from './identity-receive-contacts-procedures.js';
 import * as m_identity_recovery_procedures from './identity-recovery-procedures.js';
 import * as m_identity_rename_passkey_procedures from './identity-rename-passkey-procedures.js';
-import * as m_identity_request_signing_policy_procedures from './identity-request-signing-policy-procedures.js';
 import * as m_identity_revoke_all_api_keys_procedures from './identity-revoke-all-api-keys-procedures.js';
 import * as m_identity_revoke_other_sessions_procedures from './identity-revoke-other-sessions-procedures.js';
 import * as m_identity_revoke_session_family_procedures from './identity-revoke-session-family-procedures.js';
@@ -129,37 +110,11 @@ import * as m_ops_console_mode_procedures from './ops-console-mode-procedures.js
 import * as m_ops_ledger_reversals_procedures from './ops-ledger-reversals-procedures.js';
 import * as m_ops_outreach_procedures from './ops-outreach-procedures.js';
 import * as m_ops_restore_procedures from './ops-restore-procedures.js';
-import * as m_p2p_disputes_procedures from './p2p-disputes-procedures.js';
-import * as m_p2p_ops_procedures from './p2p-ops-procedures.js';
-import * as m_p2p_procedures from './p2p-procedures.js';
-import * as m_pay_account_controls_procedures from './pay-account-controls-procedures.js';
-import * as m_pay_founder_admin_procedures from './pay-founder-admin-procedures.js';
-import * as m_pay_withdrawal_procedures from './pay-withdrawal-procedures.js';
 import * as m_protocol_amm_procedures from './protocol-amm-procedures.js';
 import * as m_protocol_chain_procedures from './protocol-chain-procedures.js';
 import * as m_protocol_pq_account_procedures from './protocol-pq-account-procedures.js';
 import * as m_protocol_procedures from './protocol-procedures.js';
 import * as m_protocol_wallet_procedures from './protocol-wallet-procedures.js';
-import * as m_quant_alert_procedures from './quant-alert-procedures.js';
-import * as m_quant_approval_procedures from './quant-approval-procedures.js';
-import * as m_quant_backtest_procedures from './quant-backtest-procedures.js';
-import * as m_quant_health_procedures from './quant-health-procedures.js';
-import * as m_quant_lake_procedures from './quant-lake-procedures.js';
-import * as m_quant_library_procedures from './quant-library-procedures.js';
-import * as m_quant_limits_procedures from './quant-limits-procedures.js';
-import * as m_quant_live_procedures from './quant-live-procedures.js';
-import * as m_quant_ops_procedures from './quant-ops-procedures.js';
-import * as m_quant_paper_procedures from './quant-paper-procedures.js';
-import * as m_quant_preview_procedures from './quant-preview-procedures.js';
-import * as m_quant_quick_start_procedures from './quant-quick-start-procedures.js';
-import * as m_quant_quota_procedures from './quant-quota-procedures.js';
-import * as m_quant_sandbox_procedures from './quant-sandbox-procedures.js';
-import * as m_quant_strategy_settings_procedures from './quant-strategy-settings-procedures.js';
-import * as m_quant_studio_procedures from './quant-studio-procedures.js';
-import * as m_quant_studio_records from './quant-studio-records.js';
-import * as m_quant_team_procedures from './quant-team-procedures.js';
-import * as m_quant_template_procedures from './quant-template-procedures.js';
-import * as m_quant_tier_procedures from './quant-tier-procedures.js';
 import * as m_support_account_freeze from './support-account-freeze.js';
 import * as m_support_customer_procedures from './support-customer-procedures.js';
 import * as m_support_desk_procedures from './support-desk-procedures.js';
@@ -214,198 +169,6 @@ import * as m_trade_venue_own_actions_procedures from './trade-venue-own-actions
 import * as m_trade_venue_review_procedures from './trade-venue-review-procedures.js';
 
 import type { ProcedureRecord } from './procedure.js';
-
-const part_agents_agent_procedures: readonly ProcedureRecord[] = [
-  m_agents_agent_procedures.AGENTS_AGENT_GET,
-  m_agents_agent_procedures.AGENTS_AGENT_CATALOGUE,
-];
-
-const part_agents_analytics_procedures: readonly ProcedureRecord[] = [m_agents_analytics_procedures.AGENTS_ANALYTICS_SUMMARY];
-
-const part_agents_coach_procedures: readonly ProcedureRecord[] = [m_agents_coach_procedures.AGENTS_COACH_JOURNAL];
-
-const part_agents_fleet_procedures: readonly ProcedureRecord[] = [
-  m_agents_fleet_procedures.AGENTS_FLEET_REGISTRY,
-  m_agents_fleet_procedures.AGENTS_FLEET_AUDIT,
-  m_agents_fleet_procedures.AGENTS_FLEET_EXPORT,
-  m_agents_fleet_procedures.AGENTS_FLEET_QUARANTINE,
-  m_agents_fleet_procedures.AGENTS_FLEET_RESTORE,
-  m_agents_fleet_procedures.AGENTS_FLEET_KILL_KIND,
-  m_agents_fleet_procedures.AGENTS_FLEET_RESTORE_KIND,
-  m_agents_fleet_procedures.AGENTS_FLEET_REASSIGN,
-];
-
-const part_agents_growth_procedures: readonly ProcedureRecord[] = [m_agents_growth_procedures.AGENTS_GROWTH_PROPOSE];
-
-const part_agents_launch_procedures: readonly ProcedureRecord[] = [m_agents_launch_procedures.AGENTS_LAUNCH_ASSESS];
-
-const part_agents_log_procedures: readonly ProcedureRecord[] = [
-  m_agents_log_procedures.AGENTS_LOG_MINE,
-  m_agents_log_procedures.AGENTS_LOG_COUNT,
-  m_agents_log_procedures.AGENTS_LOG_EXPORT,
-];
-
-const part_agents_navigator_procedures: readonly ProcedureRecord[] = [
-  m_agents_navigator_procedures.AGENTS_NAVIGATOR_ASK,
-  m_agents_navigator_procedures.AGENTS_NAVIGATOR_ONCHAIN_SIGNER,
-  m_agents_navigator_procedures.AGENTS_NAVIGATOR_ONCHAIN_BINDING,
-  m_agents_navigator_procedures.AGENTS_NAVIGATOR_ONCHAIN_REVOKE,
-  m_agents_navigator_procedures.AGENTS_NAVIGATOR_TRADING,
-  m_agents_navigator_procedures.AGENTS_NAVIGATOR_ORDERS,
-  m_agents_navigator_procedures.AGENTS_NAVIGATOR_ONCHAIN_BIND,
-];
-
-const part_agents_ops_alerts_procedures: readonly ProcedureRecord[] = [
-  m_agents_ops_alerts_procedures.AGENTS_OPS_ALERTS_DESK,
-  m_agents_ops_alerts_procedures.AGENTS_OPS_ALERTS_POLICY,
-  m_agents_ops_alerts_procedures.AGENTS_OPS_ALERTS_EVALUATE,
-  m_agents_ops_alerts_procedures.AGENTS_OPS_ALERTS_CREATE_RULE,
-  m_agents_ops_alerts_procedures.AGENTS_OPS_ALERTS_SET_NOTIFICATIONS,
-  m_agents_ops_alerts_procedures.AGENTS_OPS_ALERTS_SET_OVERRIDE,
-  m_agents_ops_alerts_procedures.AGENTS_OPS_ALERTS_CHECK_RULE,
-];
-
-const part_agents_ops_log_procedures: readonly ProcedureRecord[] = [
-  m_agents_ops_log_procedures.AGENTS_OPS_LOG_REASONS,
-  m_agents_ops_log_procedures.AGENTS_OPS_LOG_TRANSCRIPT,
-  m_agents_ops_log_procedures.AGENTS_OPS_LOG_ACTIONS,
-  m_agents_ops_log_procedures.AGENTS_OPS_LOG_EXPORT,
-];
-
-const part_agents_ops_procedures: readonly ProcedureRecord[] = [m_agents_ops_procedures.AGENTS_OPS_RECONCILE_SPEND_HOLDS];
-
-const part_agents_own_procedures: readonly ProcedureRecord[] = [
-  m_agents_own_procedures.AGENTS_OWN_POLICY_GET,
-  m_agents_own_procedures.AGENTS_OWN_ACCESS_GET,
-  m_agents_own_procedures.AGENTS_OWN_ACCESS_GRANT,
-  m_agents_own_procedures.AGENTS_OWN_TRADE_DRAFT,
-  m_agents_own_procedures.AGENTS_OWN_SCHEDULES_CREATE,
-  m_agents_own_procedures.AGENTS_OWN_TRIGGERS_CREATE,
-  m_agents_own_procedures.AGENTS_OWN_CATALOGUE,
-  m_agents_own_procedures.AGENTS_OWN_CREATE,
-  m_agents_own_procedures.AGENTS_OWN_SAVE,
-  m_agents_own_procedures.AGENTS_OWN_GET,
-  m_agents_own_procedures.AGENTS_OWN_STATUS,
-  m_agents_own_procedures.AGENTS_OWN_PAUSE,
-  m_agents_own_procedures.AGENTS_OWN_LIMITS_GET,
-  m_agents_own_procedures.AGENTS_OWN_LIMITS_SET,
-  m_agents_own_procedures.AGENTS_OWN_USAGE_LIMITS_GET,
-  m_agents_own_procedures.AGENTS_OWN_USAGE_LIMITS_SET,
-  m_agents_own_procedures.AGENTS_OWN_PAYMENT_METHOD_GET,
-  m_agents_own_procedures.AGENTS_OWN_PAYMENT_METHOD_SET,
-  m_agents_own_procedures.AGENTS_OWN_SESSION_OPEN,
-  m_agents_own_procedures.AGENTS_OWN_RUN,
-  m_agents_own_procedures.AGENTS_OWN_RUNS,
-  m_agents_own_procedures.AGENTS_OWN_SESSION_CLOSE,
-  m_agents_own_procedures.AGENTS_OWN_BACKGROUND_RUNS,
-  m_agents_own_procedures.AGENTS_OWN_USAGE,
-  m_agents_own_procedures.AGENTS_OWN_USAGE_BY_DAY,
-  m_agents_own_procedures.AGENTS_OWN_PUBLICATION,
-  m_agents_own_procedures.AGENTS_OWN_PUBLISH,
-  m_agents_own_procedures.AGENTS_OWN_CO_OWNERS_LIST,
-  m_agents_own_procedures.AGENTS_OWN_CO_OWNERS_ADD,
-  m_agents_own_procedures.AGENTS_OWN_CO_OWNERS_REMOVE,
-  m_agents_own_procedures.AGENTS_OWN_LIST,
-  m_agents_own_procedures.AGENTS_OWN_SHARED_WITH_ME,
-  m_agents_own_procedures.AGENTS_OWN_DELETE,
-  m_agents_own_procedures.AGENTS_OWN_EVALS_GET,
-  m_agents_own_procedures.AGENTS_OWN_EVALS_START,
-  m_agents_own_procedures.AGENTS_OWN_RULES_LIST,
-  m_agents_own_procedures.AGENTS_OWN_RULES_SAVE,
-  m_agents_own_procedures.AGENTS_OWN_CONSENTS_LIST,
-  m_agents_own_procedures.AGENTS_OWN_CONSENTS_REVOKE,
-  m_agents_own_procedures.AGENTS_OWN_CONSENTS_GRANT,
-  m_agents_own_procedures.AGENTS_OWN_IDENTITY_GET,
-  m_agents_own_procedures.AGENTS_OWN_IDENTITY_ISSUE,
-  m_agents_own_procedures.AGENTS_OWN_IDENTITY_REVOKE,
-  m_agents_own_procedures.AGENTS_OWN_ASSISTANT_STATE,
-  m_agents_own_procedures.AGENTS_OWN_ASSISTANT_DRAFT,
-  m_agents_own_procedures.AGENTS_OWN_ASSISTANT_ACCEPT,
-  m_agents_own_procedures.AGENTS_OWN_MEMORY_GET,
-  m_agents_own_procedures.AGENTS_OWN_MEMORY_SET_ENABLED,
-  m_agents_own_procedures.AGENTS_OWN_MEMORY_CLEAR,
-  m_agents_own_procedures.AGENTS_OWN_PRIVACY_GET,
-  m_agents_own_procedures.AGENTS_OWN_PRIVACY_KEEP_TRANSCRIPTS,
-  m_agents_own_procedures.AGENTS_OWN_SHARE_GET,
-  m_agents_own_procedures.AGENTS_OWN_SHARE_CHECK,
-  m_agents_own_procedures.AGENTS_OWN_SHARE_SET,
-  m_agents_own_procedures.AGENTS_OWN_REVIEWER_GET,
-  m_agents_own_procedures.AGENTS_OWN_REVIEW_LIST,
-  m_agents_own_procedures.AGENTS_OWN_REVIEWER_SET,
-  m_agents_own_procedures.AGENTS_OWN_TEST_APPROVE,
-  m_agents_own_procedures.AGENTS_OWN_BACKGROUND_RUN,
-  m_agents_own_procedures.AGENTS_OWN_TEST_RUN,
-  m_agents_own_procedures.AGENTS_OWN_TOOL_TEST,
-  m_agents_own_procedures.AGENTS_OWN_TEST_RUNS,
-  m_agents_own_procedures.AGENTS_OWN_ANALYTICS,
-  m_agents_own_procedures.AGENTS_OWN_POLICY_ADD,
-  m_agents_own_procedures.AGENTS_OWN_POLICY_REMOVE,
-  m_agents_own_procedures.AGENTS_OWN_POLICY_REQUIRE,
-  m_agents_own_procedures.AGENTS_OWN_SCHEDULES_LIST,
-  m_agents_own_procedures.AGENTS_OWN_SCHEDULES_CANCEL,
-  m_agents_own_procedures.AGENTS_OWN_TRIGGERS_LIST,
-  m_agents_own_procedures.AGENTS_OWN_INBOX,
-  m_agents_own_procedures.AGENTS_OWN_APPROVAL_APPROVE,
-  m_agents_own_procedures.AGENTS_OWN_APPROVAL_REJECT,
-  m_agents_own_procedures.AGENTS_OWN_APPROVALS,
-  m_agents_own_procedures.AGENTS_OWN_APPROVAL_EDIT,
-  m_agents_own_procedures.AGENTS_OWN_TOOL_TRY,
-  m_agents_own_procedures.AGENTS_OWN_REVIEW_CHECK,
-  m_agents_own_procedures.AGENTS_OWN_DRY_RUN,
-];
-
-const part_agents_routes_procedures: readonly ProcedureRecord[] = [
-  m_agents_routes_procedures.AGENTS_ROUTES_DESK,
-  m_agents_routes_procedures.AGENTS_ROUTES_PROPOSE,
-  m_agents_routes_procedures.AGENTS_ROUTES_WITHDRAW,
-  m_agents_routes_procedures.AGENTS_ROUTES_CONFIRM,
-  m_agents_routes_procedures.AGENTS_ROUTES_LIST,
-];
-
-const part_agents_run_procedures: readonly ProcedureRecord[] = [
-  m_agents_run_procedures.AGENTS_RUN_BACKGROUND_GET,
-  m_agents_run_procedures.AGENTS_RUN_BACKGROUND_PAUSE,
-  m_agents_run_procedures.AGENTS_RUN_BACKGROUND_RESUME,
-  m_agents_run_procedures.AGENTS_RUN_BACKGROUND_STOP,
-  m_agents_run_procedures.AGENTS_RUN_BACKGROUND_ASK_MORE,
-  m_agents_run_procedures.AGENTS_RUN_BACKGROUND_START,
-  m_agents_run_procedures.AGENTS_RUN_COMPLETE,
-  m_agents_run_procedures.AGENTS_RUN_TRACE,
-];
-
-const part_agents_session_procedures: readonly ProcedureRecord[] = [
-  m_agents_session_procedures.AGENTS_SESSION_SELECT,
-  m_agents_session_procedures.AGENTS_SESSION_SELECTED,
-  m_agents_session_procedures.AGENTS_SESSION_LOG,
-  m_agents_session_procedures.AGENTS_SESSION_DETAIL,
-  m_agents_session_procedures.AGENTS_SESSION_CLOSE,
-  m_agents_session_procedures.AGENTS_SESSION_OPEN,
-];
-
-const part_agents_team_procedures: readonly ProcedureRecord[] = [
-  m_agents_team_procedures.AGENTS_TEAM_VIEW,
-  m_agents_team_procedures.AGENTS_TEAM_GRANTS_SET,
-  m_agents_team_procedures.AGENTS_TEAM_POOL_SET,
-  m_agents_team_procedures.AGENTS_TEAM_PROJECTS_CREATE,
-  m_agents_team_procedures.AGENTS_TEAM_RUNS_OPEN,
-  m_agents_team_procedures.AGENTS_TEAM_RUNS_RUN,
-  m_agents_team_procedures.AGENTS_TEAM_RUNS_CLOSE,
-  m_agents_team_procedures.AGENTS_TEAM_ACTIONS_LIST,
-  m_agents_team_procedures.AGENTS_TEAM_ACTIONS_HOLD,
-  m_agents_team_procedures.AGENTS_TEAM_ACTIONS_APPROVE,
-  m_agents_team_procedures.AGENTS_TEAM_USAGE,
-];
-
-const part_agents_usage_procedures: readonly ProcedureRecord[] = [
-  m_agents_usage_procedures.AGENTS_USAGE_CURRENT,
-  m_agents_usage_procedures.AGENTS_USAGE_SUMMARY,
-];
-
-const part_agents_webhooks_procedures: readonly ProcedureRecord[] = [
-  m_agents_webhooks_procedures.AGENTS_WEBHOOK_REGISTER,
-  m_agents_webhooks_procedures.AGENTS_WEBHOOK_LIST,
-  m_agents_webhooks_procedures.AGENTS_WEBHOOK_DELIVERIES,
-];
 
 const part_bank_add_money_2_procedures: readonly ProcedureRecord[] = [m_bank_add_money_2_procedures.BANK_ADD_MONEY_START];
 
@@ -559,11 +322,7 @@ const part_bank_transfers_procedures: readonly ProcedureRecord[] = [
   m_bank_transfers_procedures.BANK_TRANSFERS_CANCEL,
 ];
 
-const part_home_work_items_procedures: readonly ProcedureRecord[] = [
-  m_home_work_items_procedures.IDENTITY_WORK_ITEMS,
-  m_home_work_items_procedures.PAY_WORK_ITEMS,
-  m_home_work_items_procedures.TRADE_WORK_ITEMS,
-];
+const part_home_work_items_procedures: readonly ProcedureRecord[] = [m_home_work_items_procedures.TRADE_WORK_ITEMS];
 
 const part_identity_account_appeal_procedures: readonly ProcedureRecord[] = [
   m_identity_account_appeal_procedures.IDENTITY_ACCOUNT_APPEAL_MINE,
@@ -870,10 +629,6 @@ const part_identity_recovery_procedures: readonly ProcedureRecord[] = [
 
 const part_identity_rename_passkey_procedures: readonly ProcedureRecord[] = [m_identity_rename_passkey_procedures.IDENTITY_RENAME_PASSKEY];
 
-const part_identity_request_signing_policy_procedures: readonly ProcedureRecord[] = [
-  m_identity_request_signing_policy_procedures.IDENTITY_REQUEST_SIGNING_POLICY,
-];
-
 const part_identity_revoke_all_api_keys_procedures: readonly ProcedureRecord[] = [
   m_identity_revoke_all_api_keys_procedures.IDENTITY_REVOKE_ALL_API_KEYS,
 ];
@@ -1132,134 +887,6 @@ const part_ops_restore_procedures: readonly ProcedureRecord[] = [
   m_ops_restore_procedures.OPS_RESTORE_RUN,
 ];
 
-const part_p2p_disputes_procedures: readonly ProcedureRecord[] = [
-  m_p2p_disputes_procedures.P2P_DISPUTES_BACKLOG,
-  m_p2p_disputes_procedures.P2P_DISPUTES_LIST,
-  m_p2p_disputes_procedures.P2P_DISPUTES_ESCALATE,
-  m_p2p_disputes_procedures.P2P_DISPUTES_RESOLVE,
-  m_p2p_disputes_procedures.P2P_DISPUTES_CONTRACT_RULING,
-  m_p2p_disputes_procedures.P2P_DISPUTES_GET,
-  m_p2p_disputes_procedures.P2P_DISPUTES_OPEN,
-  m_p2p_disputes_procedures.P2P_DISPUTES_APPEND_EVIDENCE,
-];
-
-const part_p2p_ops_procedures: readonly ProcedureRecord[] = [
-  m_p2p_ops_procedures.P2P_OPS_OFFERS,
-  m_p2p_ops_procedures.P2P_OPS_TRADES,
-  m_p2p_ops_procedures.P2P_OPS_LATE_SETTLEMENTS,
-  m_p2p_ops_procedures.P2P_OPS_COUNTS,
-  m_p2p_ops_procedures.P2P_OPS_DISPUTE_RATE24H,
-];
-
-const part_p2p_procedures: readonly ProcedureRecord[] = [
-  m_p2p_procedures.P2P_HEALTH,
-  m_p2p_procedures.P2P_FIAT_LIST,
-  m_p2p_procedures.P2P_FEES_SCHEDULE,
-  m_p2p_procedures.P2P_ACCESS_ELIGIBILITY,
-  m_p2p_procedures.P2P_ACCESS_LIMITS,
-  m_p2p_procedures.P2P_LIMITS_VERIFICATION,
-  m_p2p_procedures.P2P_LIMITS_SECURITY_CHANGE,
-  m_p2p_procedures.P2P_CONTACTS_LIST,
-  m_p2p_procedures.P2P_CONTACTS_FOLLOW,
-  m_p2p_procedures.P2P_CONTACTS_UNFOLLOW,
-  m_p2p_procedures.P2P_CONTACTS_BLOCK,
-  m_p2p_procedures.P2P_CONTACTS_UNBLOCK,
-  m_p2p_procedures.P2P_CHAT_MESSAGES_LIST,
-  m_p2p_procedures.P2P_CHAT_MESSAGES_SEND,
-  m_p2p_procedures.P2P_CHAT_UNREAD,
-  m_p2p_procedures.P2P_REVIEWS_LEAVE,
-  m_p2p_procedures.P2P_REVIEWS_EDIT,
-  m_p2p_procedures.P2P_REVIEWS_REPLY,
-  m_p2p_procedures.P2P_REVIEWS_LIST,
-  m_p2p_procedures.P2P_REVIEWS_FOR_TRADE,
-  m_p2p_procedures.P2P_REVIEWS_MODERATE,
-  m_p2p_procedures.P2P_REPUTATION_MY_APPEAL,
-  m_p2p_procedures.P2P_REPUTATION_APPEAL,
-  m_p2p_procedures.P2P_REPUTATION_DECIDE_APPEAL,
-  m_p2p_procedures.P2P_REPUTATION_GET,
-  m_p2p_procedures.P2P_MERCHANTS_PRESENCE,
-  m_p2p_procedures.P2P_MERCHANTS_SET_PRESENCE,
-  m_p2p_procedures.P2P_MERCHANTS_TODOS,
-  m_p2p_procedures.P2P_MERCHANTS_STATS,
-  m_p2p_procedures.P2P_MERCHANTS_API_ACCESS,
-  m_p2p_procedures.P2P_MERCHANTS_ADVERTISER_TERMS,
-  m_p2p_procedures.P2P_MERCHANTS_ACCEPT_ADVERTISER_TERMS,
-  m_p2p_procedures.P2P_MERCHANTS_POSTING_ELIGIBILITY,
-  m_p2p_procedures.P2P_MERCHANTS_ME,
-  m_p2p_procedures.P2P_MERCHANTS_OFFER_LIMITS,
-  m_p2p_procedures.P2P_MERCHANTS_MY_OFFER_CEILING,
-  m_p2p_procedures.P2P_MERCHANTS_SUBMIT_APPLICATION,
-  m_p2p_procedures.P2P_MERCHANTS_WITHDRAW,
-  m_p2p_procedures.P2P_MERCHANTS_DECIDE,
-  m_p2p_procedures.P2P_MERCHANTS_HISTORY,
-  m_p2p_procedures.P2P_TRADES_STEP_UP_WINDOW,
-  m_p2p_procedures.P2P_TRADES_RELEASE_STEP_UP_WINDOW,
-  m_p2p_procedures.P2P_TRADES_TAKE,
-  m_p2p_procedures.P2P_TRADES_CONTRACT_ESCROW,
-  m_p2p_procedures.P2P_TRADES_ATTACH_CONTRACT_DEAL,
-  m_p2p_procedures.P2P_TRADES_SYNC_CONTRACT_DEAL,
-  m_p2p_procedures.P2P_TRADES_MARK_FIAT_SENT,
-  m_p2p_procedures.P2P_TRADES_CONFIRM_RECEIVED,
-  m_p2p_procedures.P2P_TRADES_REMIND,
-  m_p2p_procedures.P2P_TRADES_REPORT_SENSITIVE_REMARK,
-  m_p2p_procedures.P2P_TRADES_REMARK_CASE,
-  m_p2p_procedures.P2P_TRADES_REPORT_MISMATCH,
-  m_p2p_procedures.P2P_TRADES_VALIDATE_PAYMENT,
-  m_p2p_procedures.P2P_TRADES_CANCEL,
-  m_p2p_procedures.P2P_TRADES_REQUEST_CANCEL,
-  m_p2p_procedures.P2P_TRADES_GET,
-  m_p2p_procedures.P2P_TRADES_LIST,
-  m_p2p_procedures.P2P_TRADES_PAGE,
-  m_p2p_procedures.P2P_TRADES_QUOTE,
-  m_p2p_procedures.P2P_TRADES_LOCK_QUOTE,
-  m_p2p_procedures.P2P_TRADES_EXPORT,
-  m_p2p_procedures.P2P_TRADES_RECEIPT,
-  m_p2p_procedures.P2P_TRADES_PAYMENT_INSTRUMENT,
-  m_p2p_procedures.P2P_OFFERS_CREATE,
-  m_p2p_procedures.P2P_OFFERS_LIST,
-  m_p2p_procedures.P2P_OFFERS_PAGE,
-  m_p2p_procedures.P2P_OFFERS_GET,
-  m_p2p_procedures.P2P_OFFERS_MINE,
-  m_p2p_procedures.P2P_OFFERS_EDIT_QUOTA,
-  m_p2p_procedures.P2P_OFFERS_RELIST,
-  m_p2p_procedures.P2P_OFFERS_BULK,
-  m_p2p_procedures.P2P_OFFERS_SET_VISIBILITY,
-  m_p2p_procedures.P2P_OFFERS_SHARE_LINKS_CREATE,
-  m_p2p_procedures.P2P_OFFERS_SHARE_LINKS_LIST,
-  m_p2p_procedures.P2P_OFFERS_SHARE_LINKS_REVOKE,
-  m_p2p_procedures.P2P_OFFERS_CLOSE,
-  m_p2p_procedures.P2P_OFFERS_PAUSE,
-  m_p2p_procedures.P2P_OFFERS_RESUME,
-  m_p2p_procedures.P2P_OFFERS_UPDATE,
-  m_p2p_procedures.P2P_INSTRUMENTS_METHODS_LIST,
-  m_p2p_procedures.P2P_INSTRUMENTS_METHODS_REGISTER,
-  m_p2p_procedures.P2P_INSTRUMENTS_METHODS_SET_ENABLED,
-  m_p2p_procedures.P2P_INSTRUMENTS_CREATE,
-  m_p2p_procedures.P2P_INSTRUMENTS_UPDATE,
-  m_p2p_procedures.P2P_INSTRUMENTS_REMOVAL_IMPACT,
-  m_p2p_procedures.P2P_INSTRUMENTS_REMOVE,
-  m_p2p_procedures.P2P_INSTRUMENTS_LIST,
-  m_p2p_procedures.P2P_INSTRUMENTS_REVEAL,
-  m_p2p_procedures.P2P_INSTRUMENTS_REVEAL_MASKED,
-  m_p2p_procedures.P2P_INSTRUMENTS_ACCESS_LOG,
-];
-
-const part_pay_account_controls_procedures: readonly ProcedureRecord[] = [
-  m_pay_account_controls_procedures.PAY_ACCOUNT_CONTROLS_GET_STATE,
-  m_pay_account_controls_procedures.PAY_ACCOUNT_CONTROLS_HISTORY,
-  m_pay_account_controls_procedures.PAY_ACCOUNT_CONTROLS_CHANGE,
-];
-
-const part_pay_founder_admin_procedures: readonly ProcedureRecord[] = [
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_LIMITS_LIST,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_LIMITS_CUSTOMER,
-];
-
-const part_pay_withdrawal_procedures: readonly ProcedureRecord[] = [
-  m_pay_withdrawal_procedures.PAY_WITHDRAWAL_LIMITS,
-  m_pay_withdrawal_procedures.PAY_WITHDRAWAL_TIER_LIMITS,
-];
-
 const part_protocol_amm_procedures: readonly ProcedureRecord[] = [m_protocol_amm_procedures.PROTOCOL_AMM_PAIRS];
 
 const part_protocol_chain_procedures: readonly ProcedureRecord[] = [
@@ -1316,138 +943,6 @@ const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_SPEND,
   m_protocol_wallet_procedures.PROTOCOL_TEST_GIFT_STATUS,
 ];
-
-const part_quant_alert_procedures: readonly ProcedureRecord[] = [
-  m_quant_alert_procedures.QUANT_ALERT_LIST,
-  m_quant_alert_procedures.QUANT_ALERT_CREATE,
-];
-
-const part_quant_approval_procedures: readonly ProcedureRecord[] = [
-  m_quant_approval_procedures.QUANT_APPROVAL_GET,
-  m_quant_approval_procedures.QUANT_APPROVAL_POLICY_SET,
-  m_quant_approval_procedures.QUANT_APPROVAL_REQUEST,
-  m_quant_approval_procedures.QUANT_APPROVAL_DECIDE,
-];
-
-const part_quant_backtest_procedures: readonly ProcedureRecord[] = [
-  m_quant_backtest_procedures.QUANT_BACKTEST_RUN,
-  m_quant_backtest_procedures.QUANT_BACKTEST_FEE,
-  m_quant_backtest_procedures.QUANT_BACKTEST_ACCOUNT_RULES,
-  m_quant_backtest_procedures.QUANT_BACKTEST_START,
-  m_quant_backtest_procedures.QUANT_BACKTEST_RESULT,
-  m_quant_backtest_procedures.QUANT_BACKTEST_MONTE_CARLO,
-  m_quant_backtest_procedures.QUANT_BACKTEST_HISTORY,
-  m_quant_backtest_procedures.QUANT_BACKTEST_RENAME,
-  m_quant_backtest_procedures.QUANT_BACKTEST_GET,
-  m_quant_backtest_procedures.QUANT_BACKTEST_REPORT,
-];
-
-const part_quant_health_procedures: readonly ProcedureRecord[] = [m_quant_health_procedures.QUANT_HEALTH];
-
-const part_quant_lake_procedures: readonly ProcedureRecord[] = [m_quant_lake_procedures.QUANT_LAKE_CATALOGUE];
-
-const part_quant_library_procedures: readonly ProcedureRecord[] = [
-  m_quant_library_procedures.QUANT_LIBRARY_OPTIONS,
-  m_quant_library_procedures.QUANT_LIBRARY_CHECK,
-  m_quant_library_procedures.QUANT_LIBRARY_PUBLISH,
-  m_quant_library_procedures.QUANT_LIBRARY_MINE,
-  m_quant_library_procedures.QUANT_LIBRARY_BROWSE,
-  m_quant_library_procedures.QUANT_LIBRARY_PREVIEW,
-  m_quant_library_procedures.QUANT_LIBRARY_GET,
-  m_quant_library_procedures.QUANT_LIBRARY_REQUEST,
-  m_quant_library_procedures.QUANT_LIBRARY_GRANT,
-  m_quant_library_procedures.QUANT_LIBRARY_REVOKE,
-  m_quant_library_procedures.QUANT_LIBRARY_CLONE,
-  m_quant_library_procedures.QUANT_LIBRARY_LINEAGE,
-  m_quant_library_procedures.QUANT_LIBRARY_REVIEW,
-];
-
-const part_quant_limits_procedures: readonly ProcedureRecord[] = [m_quant_limits_procedures.QUANT_LIMITS_GET];
-
-const part_quant_live_procedures: readonly ProcedureRecord[] = [
-  m_quant_live_procedures.QUANT_LIVE_CHECK,
-  m_quant_live_procedures.QUANT_LIVE_DEPLOY,
-];
-
-const part_quant_ops_procedures: readonly ProcedureRecord[] = [
-  m_quant_ops_procedures.QUANT_OPS_LIBRARY_QUEUE,
-  m_quant_ops_procedures.QUANT_OPS_LIBRARY_HIDE,
-  m_quant_ops_procedures.QUANT_OPS_LIBRARY_UNHIDE,
-  m_quant_ops_procedures.QUANT_OPS_LIBRARY_REMOVE,
-  m_quant_ops_procedures.QUANT_OPS_LIBRARY_DISPUTE_OPEN,
-  m_quant_ops_procedures.QUANT_OPS_LIBRARY_DISPUTE_RESOLVE,
-  m_quant_ops_procedures.QUANT_OPS_QUOTA_PROFILE,
-  m_quant_ops_procedures.QUANT_OPS_QUOTA_SET,
-  m_quant_ops_procedures.QUANT_OPS_QUOTA_SANDBOX,
-  m_quant_ops_procedures.QUANT_OPS_QUOTA_ASSIGN,
-  m_quant_ops_procedures.QUANT_OPS_SANDBOX_CORPUS,
-  m_quant_ops_procedures.QUANT_OPS_LIFECYCLE_AUDIT,
-];
-
-const part_quant_paper_procedures: readonly ProcedureRecord[] = [
-  m_quant_paper_procedures.QUANT_PAPER_START,
-  m_quant_paper_procedures.QUANT_PAPER_STOP,
-  m_quant_paper_procedures.QUANT_PAPER_LIST,
-  m_quant_paper_procedures.QUANT_PAPER_GET,
-];
-
-const part_quant_preview_procedures: readonly ProcedureRecord[] = [m_quant_preview_procedures.QUANT_PREVIEW_ACT];
-
-const part_quant_quick_start_procedures: readonly ProcedureRecord[] = [m_quant_quick_start_procedures.QUANT_QUICK_START];
-
-const part_quant_quota_procedures: readonly ProcedureRecord[] = [m_quant_quota_procedures.QUANT_QUOTA_GET];
-
-const part_quant_sandbox_procedures: readonly ProcedureRecord[] = [
-  m_quant_sandbox_procedures.QUANT_SANDBOX_CAPABILITIES,
-  m_quant_sandbox_procedures.QUANT_SANDBOX_RUN,
-];
-
-const part_quant_strategy_settings_procedures: readonly ProcedureRecord[] = [
-  m_quant_strategy_settings_procedures.QUANT_RISK_GET,
-  m_quant_strategy_settings_procedures.QUANT_RISK_SET,
-  m_quant_strategy_settings_procedures.QUANT_RISK_TRADING,
-  m_quant_strategy_settings_procedures.QUANT_NOTIFY_GET,
-  m_quant_strategy_settings_procedures.QUANT_NOTIFY_SET,
-  m_quant_strategy_settings_procedures.QUANT_LIFECYCLE_GET,
-  m_quant_strategy_settings_procedures.QUANT_LIFECYCLE_PROMOTE,
-];
-
-const part_quant_studio_procedures: readonly ProcedureRecord[] = [
-  m_quant_studio_procedures.QUANT_STUDIO_LIST,
-  m_quant_studio_procedures.QUANT_STUDIO_GET,
-  m_quant_studio_procedures.QUANT_STUDIO_SAVE,
-  m_quant_studio_procedures.QUANT_STUDIO_UPDATE,
-  m_quant_studio_procedures.QUANT_STUDIO_COMPILE,
-  m_quant_studio_procedures.QUANT_STUDIO_DELETE,
-  m_quant_studio_procedures.QUANT_STUDIO_DIFF,
-  m_quant_studio_procedures.QUANT_STUDIO_ORGANISE,
-  m_quant_studio_procedures.QUANT_STUDIO_RESTORE,
-  m_quant_studio_procedures.QUANT_STUDIO_LIST_DELETED,
-];
-
-const part_quant_studio_records: readonly ProcedureRecord[] = [m_quant_studio_records.QUANT_STUDIO_OPERATOR_LIST];
-
-const part_quant_team_procedures: readonly ProcedureRecord[] = [
-  m_quant_team_procedures.QUANT_TEAM_GET,
-  m_quant_team_procedures.QUANT_TEAM_SET,
-  m_quant_team_procedures.QUANT_TEAM_REMOVE,
-  m_quant_team_procedures.QUANT_TEAM_GRANT,
-  m_quant_team_procedures.QUANT_TEAM_SHARED,
-  m_quant_team_procedures.QUANT_TEAM_OPEN,
-  m_quant_team_procedures.QUANT_TEAM_SAVE,
-  m_quant_team_procedures.QUANT_TEAM_LOCK,
-  m_quant_team_procedures.QUANT_TEAM_UNLOCK,
-  m_quant_team_procedures.QUANT_TEAM_PAPER_RUNS,
-  m_quant_team_procedures.QUANT_TEAM_ORDER,
-  m_quant_team_procedures.QUANT_TEAM_STOP,
-];
-
-const part_quant_template_procedures: readonly ProcedureRecord[] = [
-  m_quant_template_procedures.QUANT_TEMPLATE_LIST,
-  m_quant_template_procedures.QUANT_TEMPLATE_GET,
-];
-
-const part_quant_tier_procedures: readonly ProcedureRecord[] = [m_quant_tier_procedures.QUANT_TIER_LIST];
 
 const part_support_account_freeze: readonly ProcedureRecord[] = [
   m_support_account_freeze.IDENTITY_SUPPORT_ACCOUNT_FREEZE,
@@ -1791,24 +1286,6 @@ const part_trade_venue_review_procedures: readonly ProcedureRecord[] = [
 
 /** Every call recorded in this package. */
 export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
-  ...part_agents_agent_procedures,
-  ...part_agents_analytics_procedures,
-  ...part_agents_coach_procedures,
-  ...part_agents_fleet_procedures,
-  ...part_agents_growth_procedures,
-  ...part_agents_launch_procedures,
-  ...part_agents_log_procedures,
-  ...part_agents_navigator_procedures,
-  ...part_agents_ops_alerts_procedures,
-  ...part_agents_ops_log_procedures,
-  ...part_agents_ops_procedures,
-  ...part_agents_own_procedures,
-  ...part_agents_routes_procedures,
-  ...part_agents_run_procedures,
-  ...part_agents_session_procedures,
-  ...part_agents_team_procedures,
-  ...part_agents_usage_procedures,
-  ...part_agents_webhooks_procedures,
   ...part_bank_add_money_2_procedures,
   ...part_bank_add_money_procedures,
   ...part_bank_assets_procedures,
@@ -1881,7 +1358,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_receive_contacts_procedures,
   ...part_identity_recovery_procedures,
   ...part_identity_rename_passkey_procedures,
-  ...part_identity_request_signing_policy_procedures,
   ...part_identity_revoke_all_api_keys_procedures,
   ...part_identity_revoke_other_sessions_procedures,
   ...part_identity_revoke_session_family_procedures,
@@ -1921,37 +1397,11 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_ops_ledger_reversals_procedures,
   ...part_ops_outreach_procedures,
   ...part_ops_restore_procedures,
-  ...part_p2p_disputes_procedures,
-  ...part_p2p_ops_procedures,
-  ...part_p2p_procedures,
-  ...part_pay_account_controls_procedures,
-  ...part_pay_founder_admin_procedures,
-  ...part_pay_withdrawal_procedures,
   ...part_protocol_amm_procedures,
   ...part_protocol_chain_procedures,
   ...part_protocol_pq_account_procedures,
   ...part_protocol_procedures,
   ...part_protocol_wallet_procedures,
-  ...part_quant_alert_procedures,
-  ...part_quant_approval_procedures,
-  ...part_quant_backtest_procedures,
-  ...part_quant_health_procedures,
-  ...part_quant_lake_procedures,
-  ...part_quant_library_procedures,
-  ...part_quant_limits_procedures,
-  ...part_quant_live_procedures,
-  ...part_quant_ops_procedures,
-  ...part_quant_paper_procedures,
-  ...part_quant_preview_procedures,
-  ...part_quant_quick_start_procedures,
-  ...part_quant_quota_procedures,
-  ...part_quant_sandbox_procedures,
-  ...part_quant_strategy_settings_procedures,
-  ...part_quant_studio_procedures,
-  ...part_quant_studio_records,
-  ...part_quant_team_procedures,
-  ...part_quant_template_procedures,
-  ...part_quant_tier_procedures,
   ...part_support_account_freeze,
   ...part_support_customer_procedures,
   ...part_support_desk_procedures,

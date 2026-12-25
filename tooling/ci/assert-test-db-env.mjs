@@ -11,7 +11,6 @@ const URLS = [
   { key: 'TEST_DATABASE_URL_TRADE', note: 'svc-trade' },
   { key: 'TEST_DATABASE_URL_P2P', note: 'svc-p2p' },
   { key: 'TEST_DATABASE_URL_BANK', note: 'svc-bank' },
-  { key: 'TEST_DATABASE_URL_AGENTS', note: 'svc-agents' },
   { key: 'TEST_DATABASE_URL_NOTIFY', note: 'svc-notify' },
   { key: 'TEST_DATABASE_URL_SUPPORT', note: 'svc-support' },
 ];

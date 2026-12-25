@@ -40,7 +40,6 @@ import { registerApiKeyOwnershipRoute } from './auth/api-key-ownership-route.js'
 import { registerServiceMailRoute } from './auth/service-mail.js';
 import { registerRotationRequestRoutes } from './auth/key-rotation-requests.js';
 import { linkedWallets, registerLinkedWalletsRoute } from './auth/linked-wallets.js';
-import { deskLayoutsFor, registerSupportDeskLayoutsRoute } from './preferences/desk-layouts-support-read.js';
 import { readAgentKey, readAgentKeyCalls, registerAgentKeyCallsRoute, registerAgentKeyReadRoute } from './auth/agent-key-read.js';
 import { registerTrustedDeviceReadRoute } from './auth/trusted-device-read.js';
 import { assertProdTotpKey, assertSigningEncKey, parseTotpSecretKey } from './auth/totp-crypto.js';
@@ -105,7 +104,6 @@ import { createEmbeddedWalletRouter } from './embedded-wallet/router.js';
 import { turnkeyFromSettings } from './embedded-wallet/turnkey.js';
 import { embeddedWalletRouteFor, embeddedWalletRouteFromSettings } from './embedded-wallet/route.js';
 import { createSigninMethodsRouter } from './signin-methods-router.js';
-import { createWorkItemsRouter } from './work-items.js';
 import { createServerTimeRouter } from './server-time-router.js';
 import { createTotpLifecycleRouter } from './totp-lifecycle-router.js';
 import { createSelfFreezeLiftRouter } from './self-freeze-lift-router.js';
@@ -150,7 +148,6 @@ import { requestMetaAls } from './auth/request-meta.js';
 import { installApiKeyIpExchange, requestIpAls } from './auth/auth-service-ip.js';
 import { installRefreshCookieHooks } from './auth/refresh-cookie.js';
 import { installApiKeyRequestSignExchange, parseRequestSignWindow } from './auth/api-key-request-sign.js';
-import { createRequestSigningPolicyRouter } from './request-signing-policy-router.js';
 import { createDeveloperKeysRouter } from './developer-keys-router.js';
 import { parseApiKeyCapByTier, parsePortfolioKeyCap, parseApiKeyIdleExpirySeconds, passkeyMintRule } from './auth/developer-keys.js';
 import { parseDeveloperRoles } from './auth/developer-team.js';
@@ -316,9 +313,6 @@ await sql`SELECT code_hash FROM contact_change_proofs LIMIT 0`.catch((cause) => 
   throw new Error('identity schema is out of date: contact_change_proofs is missing — run its migrations before starting svc-identity', {
     cause,
   });
-});
-await sql`SELECT phone FROM user_phones LIMIT 0`.catch((cause) => {
-  throw new Error('identity schema is out of date: user_phones is missing — run its migrations before starting svc-identity', { cause });
 });
 
 const bus = await JetStreamEventBus.connect({
@@ -637,7 +631,6 @@ const account = new AccountChange({
   sql,
   approvals: actionApprovals,
   mail,
-  phone: undefined,
   ttlSeconds: env.IDENTITY_CONTACT_CHANGE_TTL_SECONDS,
   maxAttempts: env.IDENTITY_CONTACT_CHANGE_MAX_ATTEMPTS,
   now: () => new Date(),
@@ -656,17 +649,7 @@ const tradeClosureCheck = httpClosureChecker({
   timeoutMs: 10_000,
   ...(outS2s ? { s2s: { ...outS2s, audience: 'svc-trade' } } : {}),
 });
-const p2pClosureCheck = httpClosureChecker({
-  url: env.IDENTITY_CLOSURE_P2P_URL,
-  secret: closureSecret,
-  ...(outS2s ? { s2s: { ...outS2s, audience: 'svc-p2p' } } : {}),
-});
-const payClosureCheck = httpClosureChecker({
-  url: env.IDENTITY_CLOSURE_PAY_URL,
-  secret: closureSecret,
-  ...(outS2s ? { s2s: { ...outS2s, audience: 'svc-pay' } } : {}),
-});
-const closureDoors: ClosureDoors = { bank: bankClosureCheck, trade: tradeClosureCheck, p2p: p2pClosureCheck, pay: payClosureCheck };
+const closureDoors: ClosureDoors = { bank: bankClosureCheck, trade: tradeClosureCheck };
 founderControls.useAccountTiers(parseAccountTiers(env.IDENTITY_ACCOUNT_TIERS));
 founderControls.useDormancyDays(parseDormancyDays(env.IDENTITY_DORMANCY_DAYS));
 founderControls.useClosureChecks((input) => checkClosureDoors(closureDoors, input));
@@ -746,7 +729,6 @@ export const appRouter = mergeRouters(
     antiPhishing,
   }),
   createClosureOpsRouter(sql),
-  createRequestSigningPolicyRouter(requestSignWindowSeconds),
   createApiKeyAccountRouter(sql, auth),
   createApiKeyRevokeAllRouter(sql),
   createDeveloperKeysRouter({
@@ -783,11 +765,6 @@ export const appRouter = mergeRouters(
       listCap: env.IDENTITY_WATCHLIST_LIST_CAP ?? null,
       symbolCap: env.IDENTITY_WATCHLIST_SYMBOL_CAP ?? null,
       savedScreenCap: env.IDENTITY_SAVED_SCREEN_CAP ?? null,
-    },
-    deskLayouts: {
-      layoutCap: env.IDENTITY_DESK_LAYOUT_CAP ?? null,
-      restoreCap: env.IDENTITY_DESK_LAYOUT_RESTORE_CAP ?? null,
-      restoreDays: env.IDENTITY_DESK_LAYOUT_RESTORE_DAYS ?? null,
     },
   }),
   createOperationIdentityRouter(new OperationIdentityDecisions(sql)),
@@ -830,7 +807,6 @@ export const appRouter = mergeRouters(
   createSecurityLogRouter(sql),
   createEmbeddedWalletRouter(embeddedWalletMaker, embeddedWalletRouteOf),
   createSigninMethodsRouter(sql, securityStepUp, { wallet: auth.walletConfig(), social, phone: { sms } }),
-  createWorkItemsRouter(sql),
   createServerTimeRouter(),
   createSelfFreezeLiftRouter(selfFreezeLift, securityStepUp),
   createSecurityLockRouter(securityLock, securityStepUp),
@@ -1081,13 +1057,6 @@ registerServiceMailRoute(app, {
 
 registerLinkedWalletsRoute(app, {
   read: (userId) => linkedWallets(sql, userId),
-  internalSecret: env.INTERNAL_SERVICE_SECRET,
-  bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
-  s2s: doorS2s,
-});
-
-registerSupportDeskLayoutsRoute(app, {
-  read: (userId) => deskLayoutsFor(sql, userId),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
   s2s: doorS2s,

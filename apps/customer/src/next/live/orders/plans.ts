@@ -4,13 +4,15 @@
  */
 import type { VenueOrder, VenuePosition } from '../../../features/trade/plain';
 import type { Draft, Outcome, Preview, Problem } from '../../plug';
-import { add, dec, str, times, ZERO, type Scaled } from './amounts';
+import { roundScaled } from '../../../data/decimal';
+import { add, dec, SCALE, str, times, ZERO, type Scaled } from './amounts';
 import { kept, once } from './aside';
 import { planChange } from './change';
 import { ofCoin, planCoin } from './coin';
 import type { Depth } from './cost';
 import type { Facts } from './facts';
 import { isExit } from './guards';
+import { planLadder } from './ladder';
 import { planMargin } from './margin';
 import { planMoves } from './move-orders';
 import { plan, type Plan, type Planned } from './plan';
@@ -24,6 +26,7 @@ export function planOf(draft: Draft, f: Facts, depth: Depth | null = null): Plan
   if (draft.do === 'change order') return planChange(draft, f);
   if (draft.do === 'move orders') return planMoves(draft, f);
   if (draft.do === 'margin') return planMargin(draft, f);
+  if (draft.do === 'ladder') return planLadder(draft, f);
   return plan(draft, f, depth);
 }
 
@@ -64,9 +67,14 @@ export function onesOf(draft: Wide, { positions, orders, listed }: Whole): reado
     return listed === null
       ? refusal('next.market_unknown', "The list of markets can't be read right now, so the name can't be checked. Nothing was sent.")
       : refusal('next.market_unknown', `There is no market called ${coinOf(odd)}.`);
+  const shareScaled = draft.share === undefined ? SCALE : dec(draft.share);
+  if (shareScaled === null || shareScaled <= ZERO || shareScaled > SCALE)
+    return refusal('next.invalid_share', 'Choose a share between 0% and 100%.');
+  const share = draft.share ?? '1';
+  const partial = shareScaled < SCALE;
   const markets = held.map((one) => one.symbol).filter((one) => (!draft.only || draft.only.includes(one)) && !draft.except?.includes(one));
   if (markets.length === 0) return refusal('next.nothing_open', held.length > 0 ? 'Nothing else is open.' : 'You have no open position.');
-  return markets.map((market) => ({ do: 'close', market, share: '1', kind: 'market', orders: 'cancel' }));
+  return markets.map((market) => ({ do: 'close', market, share, kind: 'market', orders: partial ? 'keep' : 'cancel' }));
 }
 
 export interface Turned {
@@ -117,6 +125,9 @@ export function together(
   quote: string,
 ): { readonly preview: Preview; readonly words: string } | Refusal {
   const closing = draft.do === 'close all';
+  const shareScaled = closing && draft.share !== undefined ? dec(draft.share) : null;
+  const partial = shareScaled !== null && shareScaled < SCALE;
+  const partLabel = partial ? (shareScaled === SCALE / 2n ? 'half of ' : `${shown(str(roundScaled(shareScaled * 100n, 2)))}% of `) : '';
   const first = plans[0];
   if (!first)
     return refusal(turned[0]?.why.refused ?? 'next.failed', turned.map((one) => `${coinOf(one.market)}: ${one.why.words}`).join(' '));
@@ -126,21 +137,31 @@ export function together(
     words: `${coinOf(market)} ${closing ? 'stays open' : 'stays as it is'}: ${why.words}`,
   }));
   const going = plans.map((one) => one.market);
+  const byMarket = new Map(plans.map((one) => [one.market, one]));
   const held = open(positions ?? []);
-  const names = held.filter((one) => going.includes(one.symbol)).map((one) => `${coinOf(one.symbol)} ${one.side} ${shown(one.size)}`);
+  const names = held
+    .filter((one) => going.includes(one.symbol))
+    .map((one) => `${coinOf(one.symbol)} ${one.side} ${shown((partial ? sizeOf(byMarket.get(one.symbol)!) : null) ?? one.size)}`);
   const stays = held.filter((one) => !going.includes(one.symbol) && !turned.some((other) => other.market === one.symbol));
   const resting = (orders ?? []).filter((o) => going.includes(o.symbol) && (closing ? !o.reduceOnly : !isExit(o))).length;
+  const hasStops = (orders ?? []).some((o) => going.includes(o.symbol) && isExit(o));
   const earned = total(plans.map((one) => one.preview.earns?.amount));
   const whole = plans.every((one) => one.preview.earns?.whole === true);
   const words = closing
     ? [
-        `Close ${some(plans.length, 'position')} at market: ${list(names)}.`,
+        `Close ${partLabel}${some(plans.length, 'position')} at market: ${list(names)}.`,
         ...(stays.length > 0 ? [`${list(stays.map((one) => coinOf(one.symbol)))} ${stays.length === 1 ? 'stays' : 'stay'} open.`] : []),
         earned === null
           ? "What that makes or loses can't be worked out right now."
           : `At the prices now that ${earned.startsWith('-') ? 'loses' : 'makes'} about ${cents(earned).replace('-', '')} ${quote}, ${whole ? 'fees included' : 'the fees of closing included'}.`,
-        ...(resting > 0 ? [`${some(resting, 'resting order')} ${resting === 1 ? 'is' : 'are'} cancelled too.`] : []),
-        'Each stop stays until its position is closed.',
+        ...(resting > 0
+          ? [
+              partial
+                ? `${some(resting, 'resting order')} ${resting === 1 ? 'stays' : 'stay'}, and can open a new position.`
+                : `${some(resting, 'resting order')} ${resting === 1 ? 'is' : 'are'} cancelled too.`,
+            ]
+          : []),
+        ...(partial ? (hasStops ? ['Your stops stay in place.'] : []) : ['Each stop stays until its position is closed.']),
       ]
     : [
         draft.orders === 'all'
@@ -155,26 +176,43 @@ export function together(
     preview: {
       ...first.preview,
       problems,
-      effect: closing ? 'closes' : undefined,
+      effect: closing ? (partial ? 'shrinks' : 'closes') : undefined,
       closes: closing
         ? plans.flatMap((one) => {
             const size = sizeOf(one);
             return size === null ? [] : [{ market: one.market, size, brings: one.preview.earns?.amount ?? null }];
           })
         : undefined,
-      removes: [...new Set(plans.flatMap((one) => one.preview.removes ?? []))],
+      removes: partial ? [] : [...new Set(plans.flatMap((one) => one.preview.removes ?? []))],
+      // Clear single-market fields inherited from `first.preview` so one leg's exits never stand for all of them.
+      restIfStop: undefined,
+      restIfTarget: undefined,
+      aheadIfStop: undefined,
+      aheadIfTarget: undefined,
+      stopReach: undefined,
+      filled: undefined,
+      stops: undefined,
+      cover: undefined,
+      ownAt: undefined,
+      ownIfStop: undefined,
+      ownIfTarget: undefined,
+      inAndOut: undefined,
+      arrives: undefined,
+      bare: undefined,
+      stood: undefined,
+      noLiquidationAfter: undefined,
       size: null,
       price: null,
       worst: null,
       value: closing ? total(plans.map((one) => one.preview.value)) : null,
       fee: closing ? total(plans.map((one) => one.preview.fee)) : null,
       liquidation: { before: null, after: null },
-      exits: null,
+      exits: partial ? undefined : null,
       ifStop: null,
       ifTarget: null,
       earns: earned === null || !closing ? undefined : { amount: earned, whole },
       fromEntry: undefined,
-      after: afterAll(plans, closing && stays.length === 0 && turned.length === 0 ? restOf(orders, going) : null),
+      after: afterAll(plans, closing && !partial && stays.length === 0 && turned.length === 0 ? restOf(orders, going) : null),
     },
   };
 }
@@ -217,7 +255,12 @@ export function answered(plans: readonly Plan[], answers: readonly Outcome[], re
     const size = sizeOf(plans[i]!) ?? one.filled;
     const name = `${coinOf(market)} ${all?.do === 'order' && all.intent.side === 'sell' ? 'long' : 'short'}`;
     if (!closedAll(plans[i]!, one))
-      return { market, words: `${name}: only ${shown(one.filled)} of ${shown(size)} closed. The rest is still open.`, state: 'refused' };
+      return {
+        market,
+        words: `${name}: only ${shown(one.filled)} of ${shown(size)} closed. The rest is still open.`,
+        state: 'refused',
+        ...((dec(one.filled) ?? ZERO) > ZERO ? { filled: one.filled } : {}),
+      };
     closed.push(market);
     return odd
       ? { market, words: `${name} ${shown(size)} closed. ${odd.words}`, state: odd.state, ...earns(market) }

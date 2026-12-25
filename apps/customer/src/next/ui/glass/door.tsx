@@ -2,13 +2,23 @@
  * The way to the desk, alone at the bottom left. It is the one thing here that isn't glass: a small piece of the desk itself, in the desk's own
  * black. Under the hand it says what waits there. What it looks like is one component, `DoorFace`; what a press does is shell.ts.
  */
-import { useState, type JSX } from 'react';
+import { useRef, useState, type JSX, type PointerEvent } from 'react';
 import { useLive } from '../../base/use-live.ts';
-import type { Dec, Plug } from '../../plug.ts';
+import type { Dec, MarketId, Plug } from '../../plug.ts';
 import { Price, Moved, cash, tone } from '../columns/kit.tsx';
 import { useWhy } from '../columns/state.tsx';
 import { known } from '../columns/trail.ts';
 import { DoorFace } from './door-face.tsx';
+
+/** Match the desk's default opening market without importing desk code. */
+function deskMarketOf(plug: Plug): MarketId {
+  const quotes = known(plug.quotes.read()),
+    markets = known(plug.markets.read());
+  const sorted = markets
+    ?.filter((m) => m.open && m.kind === 'perp' && m.group === 'crypto' && quotes?.[m.id]?.volume24h)
+    .sort((a, b) => Number(quotes?.[b.id]?.volume24h) - Number(quotes?.[a.id]?.volume24h));
+  return sorted?.[0]?.id ?? 'BTC-PERP';
+}
 
 export function Door({
   plug,
@@ -19,10 +29,42 @@ export function Door({
   go(): void;
   /** The hand is on its way: the desk may get ready. */ near(): void;
 }): JSX.Element {
-  const [on, set] = useState(false);
+  const [on, set] = useState(false),
+    warm = useRef<(() => void) | null>(null),
+    took = useRef(false);
   const come = (): void => {
     set(true);
     near();
+  };
+  // Only on an actual press (never abandoned hover or focus): start the live book subscription ~50ms early so it arrives before click commits.
+  // Keep it alive briefly past Door hide so Desk's BookBox takes over the shared entry without a 1->0->1 subscriber drop.
+  const press = (e: PointerEvent<HTMLButtonElement>): void => {
+    if (e.button !== 0) return;
+    near();
+    warm.current?.();
+    const stop = plug.book(deskMarketOf(plug), undefined, true).watch(() => undefined);
+    let done = false;
+    let timer = 0;
+    const finish = (): void => {
+      if (done) return;
+      done = true;
+      window.clearTimeout(timer);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onUp, true);
+      stop();
+      if (warm.current === finish) warm.current = null;
+    };
+    const onUp = (): void => {
+      if (done) return;
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onUp, true);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(finish, 400);
+    };
+    timer = window.setTimeout(finish, 1500);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onUp, true);
+    warm.current = finish;
   };
   return (
     <>
@@ -30,11 +72,35 @@ export function Door({
         type="button"
         className="door"
         aria-label="Open the desk"
-        onClick={go}
+        onPointerDown={press}
+        onMouseDown={(e) => {
+          took.current = false;
+          if (
+            e.button ||
+            (e.nativeEvent as MouseEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } }).sourceCapabilities?.firesTouchEvents
+          )
+            return;
+          e.preventDefault();
+          took.current = true;
+          go();
+        }}
+        onClick={(e) => {
+          if (e.detail === 0 || !took.current) go();
+          took.current = false;
+        }}
         onPointerEnter={come}
-        onPointerLeave={() => set(false)}
+        onPointerLeave={() => {
+          took.current = false;
+          set(false);
+        }}
+        onPointerCancel={() => {
+          took.current = false;
+        }}
         onFocus={come}
-        onBlur={() => set(false)}
+        onBlur={() => {
+          took.current = false;
+          set(false);
+        }}
       >
         <DoorFace on={on} />
       </button>

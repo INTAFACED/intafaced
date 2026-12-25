@@ -9,15 +9,6 @@ import { compromiseFreezeHolds } from '../auth/freeze-link.js';
 import { generateToken, hashToken } from '../auth/passwords.js';
 import { userCopy } from '../user-copy.js';
 
-export type PhoneSenderPort = {
-  send(message: {
-    readonly phone: string;
-    readonly code: string;
-    readonly expiresAt: Date;
-    readonly purpose: 'phone-change' | 'phone-notice';
-  }): Promise<void>;
-};
-
 const MAX_TTL_SECONDS = 86_400;
 const MAX_ATTEMPTS = 5;
 
@@ -25,15 +16,13 @@ const CONTACT_TTL_KEY = 'IDENTITY_CONTACT_CHANGE_TTL_SECONDS';
 const CONTACT_ATTEMPTS_KEY = 'IDENTITY_CONTACT_CHANGE_MAX_ATTEMPTS';
 export const MAIL_PORT_KEY = 'IDENTITY_MAIL_TRANSPORT';
 
-export type ContactChannel = 'email' | 'phone';
+export type ContactChannel = 'email';
 
 export type ContactCode =
   | 'auth.change_unwired'
   | 'auth.session_invalid'
   | 'identity.contact_code_invalid'
   | 'identity.email_invalid'
-  | 'identity.phone_invalid'
-  | 'identity.phone_missing'
   | 'identity.step_up_required'
   | 'identity.step_up_expired'
   | 'identity.step_up_used'
@@ -63,7 +52,6 @@ export type ContactDeps = {
   readonly sql: Sql;
   readonly approvals: ApprovalConsumer;
   mail: PasswordResetMail | undefined;
-  phone: PhoneSenderPort | undefined;
   ttlSeconds: number | undefined;
   maxAttempts: number | undefined;
   now: () => Date;
@@ -288,7 +276,7 @@ export async function writeAudit(
     userId: string;
     sessionId: string;
     channel: ContactChannel;
-    event: 'confirm' | 'remove';
+    event: 'confirm';
     oldTarget: string | null;
     newTarget: string | null;
     oldNotice: 'sent' | 'failed' | 'unsent';

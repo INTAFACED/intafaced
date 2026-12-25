@@ -2,7 +2,7 @@ import { attachRead, readSnapshot, type LiveRead, type Load, type SharedRead, ty
 
 export { clockOf, reloadAllVenueReads, type LiveRead } from './shared-read';
 
-/** One read of the venue without React. Everybody who asks for the same key shares the read, the old front's hook included. */
+/** One read of the venue. Everybody who asks for the same key shares the read. */
 export function venueRead<T>(key: string, load: Load<T>, everyMs: number, live?: LiveRead<T>, retryMs = everyMs, keepsLastAnswer = false) {
   const asks = { load, everyMs, retryMs, live, keepsLastAnswer } as Subscriber['current'];
   return {
