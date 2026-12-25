@@ -412,7 +412,8 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
     }
 
     await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
-    await waitMs(550);
+    // Match realistic human reading pause (> 700 ms ASLEEP guard on Allow trading / Review)
+    await waitMs(800);
     const dt = Date.now() - t0;
     const diag = await inspectPage(page, { foreignIdentifiers, secretValues: domSecrets, inspectFonts: step.step % 5 === 0 });
     layoutHistory.push(diag);
