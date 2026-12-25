@@ -3,11 +3,12 @@
 import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
+import { add, cmp, isDec } from '../../base/dec.ts';
 import type { Live, Plug } from '../../plug.ts';
 import type { Activity, Gap, Line, Money, MoneyDraft, MoneyPreview, MoneyReviewed, Move, Place, Statement } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { MoveIs } from '../columns/money.tsx';
-import { MoveCard, Review, planOf, type Till } from './money-form.tsx';
+import { MoveCard, Review, part, planOf, sliderAmount, type Till } from './money-form.tsx';
 import { Lately, Months } from './money-lately.tsx';
 import { MoneyRoom } from './money.tsx';
 import type { RoomProps } from './stage.tsx';
@@ -198,4 +199,45 @@ test('the file of a month has a row of its own under the figures', () => {
   expect(box.querySelector('.mo-line button')).toBeNull();
   expect(box.querySelector('.mo-foot button')?.textContent).toBe('Save it as a file');
   act(() => root.unmount());
+});
+
+// Catches: IEEE-754 float slider/share quantization drifting by 1e-12, dropping a unit on 0.29*100, producing scientific notation (5e-8)
+// that good() rejects, or rounding up past available balance via toPrecision(8); types accept any string in the amount field.
+test('money slider and share chips produce exact Dec amounts that never drift or overshoot the balance', () => {
+  // 0.1 + 0.2 is 0.30000000000000004 in IEEE-754 float, and 0.29 * 100 is 28.999999999999996
+  expect(sliderAmount('100', 0.1 + 0.2, true)).toBe('30');
+  expect(sliderAmount('100', 0.29, true)).toBe('29');
+  expect(sliderAmount('1', 0.29, true)).toBe('0.29');
+  expect(sliderAmount(add('0.1', '0.2'), 1, false)).toBe('0.3');
+  expect(sliderAmount(add('0.1', '0.2'), 0.5, false)).toBe('0.15');
+
+  // 100% of an exact balance: USDC floors to whole cents, coins keep exact balance, neither overshoots
+  expect(sliderAmount('100.005', 1, true)).toBe('100');
+  expect(sliderAmount('100.005', 1, false)).toBe('100.005');
+  expect(sliderAmount('100.005', 0.995, false)).toBe('100.005');
+  expect(sliderAmount('100.005', 1.25, false)).toBe('100.005');
+  expect(sliderAmount('100.005', '0.5', true)).toBe('50');
+
+  // Tiny and huge balances stay canonical Dec strings without scientific notation or overshoot
+  const tiny = sliderAmount('0.0000001', 0.5, false);
+  expect(tiny).toBe('0.00000005');
+  expect(isDec(tiny)).toBe(true);
+
+  const huge = sliderAmount('999999999999.99', 0.994, true);
+  expect(isDec(huge)).toBe(true);
+  expect(cmp(huge, '999999999999.99')).toBeLessThanOrEqual(0);
+
+  // Empty/degenerate bounds
+  expect(sliderAmount('100.005', 0.004, true)).toBe('');
+  expect(sliderAmount('100.005', Number.NaN, true)).toBe('');
+  expect(sliderAmount(null, 1, true)).toBe('');
+  expect(sliderAmount('0', 1, false)).toBe('');
+  expect(sliderAmount('0.005', 1, true)).toBe('');
+
+  // Coin share chips (Quarter, Half) stay exact Dec without float toPrecision(6) drift or scientific notation
+  expect(part('100.005', 2)).toBe('50.0025');
+  expect(part('100.005', 4)).toBe('25.00125');
+  expect(part('0.0000001', 4)).toBe('0.000000025');
+  expect(part('999999999.99', 2)).toBe('499999999.995');
+  expect(part(null, 2)).toBe('0');
 });

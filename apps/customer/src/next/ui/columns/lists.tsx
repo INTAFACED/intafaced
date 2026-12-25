@@ -1,5 +1,5 @@
 /** The lists: markets, what happened, what comes next, one order, and what the one line at the top finds. */
-import { isZero, toPixel } from '../../base/dec.ts';
+import { isZero, mul, toPixel, toStep } from '../../base/dec.ts';
 import { Why, Did } from './state.tsx';
 import { memo, useContext, useRef, useState, type JSX } from 'react';
 import { short } from '../../base/format.ts';
@@ -585,8 +585,7 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
     changed = !!price && price !== at,
     draft: Draft = { do: 'change order', orderId: o.id, ...(price ? { price } : {}) },
     mark = known(plug.quote(o.market).read())?.mark,
-    by = (x: number): string =>
-      mark && m ? String(Number((toPixel(mark) * (1 + x)).toFixed(m.priceStep(mark).split('.')[1]?.length ?? 0))) : '',
+    by = (x: number): string => (mark && m ? toStep(mul(mark, String(1 + x), 'half-up'), m.priceStep(mark), 'half-up') : ''),
     go = (): void => {
       if (changed) open('go', { k: 'sure', draft }, true);
     };
