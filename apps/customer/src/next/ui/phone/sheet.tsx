@@ -460,16 +460,15 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         style={{ zIndex: 21 + z * 2, ...(types && top ? between(keys, tall(p)) : {}) }}
         role="dialog"
         aria-modal="true"
-        inert={!on}
         data-page={p.k}
         data-id={sheet.id}
         tabIndex={-1}
       >
         <Lens sheet edge={18} />
-        <div className={`sh-slim${slim === null ? '' : ' on'}`} aria-hidden={slim === null}>
+        <div className={`sh-slim${slim === null ? '' : ' on'}`} aria-hidden={slim === null} inert={!on}>
           {p.k === 'coin' ? <CoinSlim id={p.id} /> : <b>{slim ?? ''}</b>}
         </div>
-        <div className="sh-head">
+        <div className="sh-head" inert={!on}>
           <i className="grab" />
           <button type="button" className="sh-x" aria-label="Close this page" onClick={close}>
             <Sign of="shut" />
@@ -478,7 +477,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         <HouseIs.Provider value={sheetHouse}>
           <Opens.Provider value={sheetOpen}>
             <ColIs.Provider value={col}>
-              <div className={`sh-in${p.k === 'coin' ? ' coinpage' : ''}`} data-open={FORMS.has(p.k) || undefined}>
+              <div className={`sh-in${p.k === 'coin' ? ' coinpage' : ''}`} data-open={FORMS.has(p.k) || undefined} inert={!on}>
                 <Guard close={close}>{body(p, at)}</Guard>
               </div>
             </ColIs.Provider>
