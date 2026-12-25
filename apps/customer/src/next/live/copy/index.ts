@@ -122,10 +122,9 @@ function hereFrom(view: View | null): Time {
   const from = older(view) ? view?.copy?.past?.fundingFrom : null;
   return from ? Date.parse(from) : ALL_HERE;
 }
-/** The account was read and its line isn't here yet. A borrowed one never has any: it would say whose it is. */
+/** A borrowed account can have a public line even though its address is withheld. */
 const lacksLine = (view: View | null): boolean => {
-  const found = view?.reading?.found ?? null;
-  return found !== null && found.address !== null && found.history === null;
+  return view?.reading?.found?.history === null;
 };
 
 type Press = 'read' | 'copy' | 'clear' | 'forget';
@@ -214,9 +213,10 @@ export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDep
     if (before?.stands === next.stands && !came && hereFrom(next) < hereFrom(before)) grew();
   };
 
-  /** Asks for the past of a copy until all of it is there, and for the line of an account that waits for a yes. */
+  /** The line can arrive after the positions, even on a copy that came by itself. */
   async function awaitPast(mine: number, of: string): Promise<void> {
-    const looked = (asked: number) => comes(view) || (asked < LINE_ASKED_MOST && last.at === 'read' && lacksLine(view));
+    const looked = (asked: number) =>
+      comes(view) || (asked < LINE_ASKED_MOST && (last.at === 'read' || last.at === 'copied') && lacksLine(view));
     for (let asked = 0; looked(asked) || older(view); asked++) {
       const everyMs = asked < SOON_ASKED && looked(asked) ? EVERY_MS : asked < PAST_ASKED ? PAST_EVERY_MS : PAST_LATE_MS;
       await new Promise((go) => setTimeout(go, everyMs));
