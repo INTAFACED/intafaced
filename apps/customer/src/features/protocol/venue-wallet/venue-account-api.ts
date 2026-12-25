@@ -56,7 +56,7 @@ function awaitWithSignal<T>(flight: Promise<ApiResult<T>>, signal?: AbortSignal)
   });
 }
 
-function forgetSharedWithdrawals(api: ApiClient): void {
+export function forgetSharedWithdrawals(api: ApiClient): void {
   sharedWithdrawals.delete(api);
 }
 
