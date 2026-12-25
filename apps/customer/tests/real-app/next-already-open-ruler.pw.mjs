@@ -1030,6 +1030,8 @@ async function createArmContext(browser, { primary, chainId, viewport, clockOffs
   const page = await context.newPage();
   page.setDefaultTimeout(25_000);
   await installTestWallet(page, { chainId, privateKey: primary.privateKey });
+  // Mark TEST Wallet as already authorised for eth_accounts restore (mirrors a signed-in user's browser wallet with empty localStorage).
+  await page.evaluate(() => window.__testWalletAuthorised(true));
   await page.addInitScript(
     ({ rdns, offset }) => {
       // Auto-connect the biggest account's TEST Wallet while keeping localStorage 100% empty.
@@ -1159,23 +1161,42 @@ async function readCdpMetrics(cdp) {
 }
 
 async function waitHomeLive(page, isPhone = false) {
-  await page.waitForFunction(
-    (phone) => {
-      const root = document.querySelector(phone ? '.ph' : '.glass');
-      if (!root) return false;
-      const home = [...root.querySelectorAll('.home')].find((el) => el.getClientRects().length > 0);
-      if (!home) return false;
-      const txt = home.innerText || '';
-      const hasDollars = /\$[\d,]+\.\d{2}/.test(txt);
-      const hasMarket = /BTC|Bitcoin/.test(txt);
-      const notLoading = !/Checking your account|Loading…|Reading your trades/.test(txt);
-      const bar = phone ? root.innerText : root.querySelector('.bar .who')?.innerText || '';
-      const livePill = phone ? true : /\bLive\b/.test(bar) && !/Checking|Reading|Offline|Prices of/.test(bar);
-      return hasDollars && hasMarket && notLoading && livePill;
-    },
-    isPhone,
-    { timeout: 25_000 },
-  );
+  try {
+    await page.waitForFunction(
+      (phone) => {
+        const root = document.querySelector(phone ? '.ph' : '.glass');
+        if (!root) return false;
+        const home = [...root.querySelectorAll('.home')].find((el) => el.getClientRects().length > 0);
+        if (!home) return false;
+        const txt = home.innerText || '';
+        const hasDollars = /\$[\d,]+\.\d{2}/.test(txt);
+        const hasMarket = /BTC|Bitcoin/.test(txt);
+        const notLoading = !/Checking your account|Loading…|Reading your trades/.test(txt);
+        const bar = phone ? root.innerText : root.querySelector('.bar .who')?.innerText || '';
+        const livePill = phone ? true : /\bLive\b/.test(bar) && !/Checking|Reading|Offline|Prices of/.test(bar);
+        return hasDollars && hasMarket && notLoading && livePill;
+      },
+      isPhone,
+      { timeout: 25_000 },
+    );
+  } catch (err) {
+    const diag = await page
+      .evaluate((phone) => {
+        const root = document.querySelector(phone ? '.ph' : '.glass');
+        const home = root ? [...root.querySelectorAll('.home')].find((el) => el.getClientRects().length > 0) : null;
+        return {
+          url: location.href,
+          phone,
+          hasRoot: Boolean(root),
+          hasHome: Boolean(home),
+          bar: root?.querySelector('.bar .who')?.innerText ?? null,
+          homeHead: (home?.innerText ?? '').slice(0, 400),
+          walletSession: sessionStorage.getItem('if.web3.wallet'),
+        };
+      }, isPhone)
+      .catch(() => null);
+    throw new Error(`waitHomeLive(phone=${isPhone}) failed: ${err?.message ?? err} | diag=${JSON.stringify(diag)}`);
+  }
 }
 
 /**
@@ -1256,12 +1277,18 @@ async function armBrowserProbe(page, kind) {
     const isReady = () => {
       if (targetKind === 'desk_key' || targetKind === 'desk_click') return checkDesk();
       if (targetKind === 'home') return checkRoom('.home', /\$[\d,]+\.\d{2}/, false) && checkRoom('.home', /BTC|Bitcoin/, false);
-      if (targetKind === 'markets') return checkRoom('.markets', /BTC|Bitcoin/, false) && checkRoom('.markets', /\$[\d,]+/, false);
+      if (targetKind === 'markets')
+        return (
+          checkRoom('.markets', /BTC|Bitcoin/, false) &&
+          checkRoom('.markets', /\d[\d,]*\.\d|\d{2,3},\d{3}/, false) &&
+          document.querySelectorAll('.glass .markets .m-row').length >= 3
+        );
       if (targetKind === 'money') return checkRoom('.money', /\$[\d,]+\.\d{2}/, false);
       if (targetKind === 'activity') return checkRoom('.activity', /BTC|ETH|SOL|AVAX|LINK|trade/i, false);
       if (targetKind === 'account') return checkRoom('.you.room', /Sign-ins and changes|How safe your account is|How you get in/, false);
       if (targetKind === 'phone_home') return checkRoom('.home', /\$[\d,]+\.\d{2}/, true);
-      if (targetKind === 'phone_markets') return checkRoom('.markets', /BTC|Bitcoin/, true);
+      if (targetKind === 'phone_markets')
+        return checkRoom('.markets', /BTC|Bitcoin/, true) && checkRoom('.markets', /\d[\d,]*\.\d|\d{2,3},\d{3}/, true);
       if (targetKind === 'phone_money') return checkRoom('.money', /\$[\d,]+\.\d{2}/, true);
       if (targetKind === 'phone_activity') return checkRoom('.activity', /BTC|ETH|SOL|AVAX|LINK|trade/i, true);
       return false;
@@ -1286,8 +1313,10 @@ async function armBrowserProbe(page, kind) {
       requestAnimationFrame(poll);
     };
 
+    const ac = new AbortController();
     const onPress = (e) => {
       if (window.__rulerProbe !== probe || probe.started) return;
+      ac.abort();
       probe.started = e.timeStamp;
       probe.eventType = e.type;
       // Check synchronously on microtask & animation frames so sub-16ms transitions are captured accurately.
@@ -1299,7 +1328,7 @@ async function armBrowserProbe(page, kind) {
       requestAnimationFrame(poll);
     };
     for (const ev of ['pointerdown', 'mousedown', 'keydown']) {
-      document.addEventListener(ev, onPress, { capture: true, once: true, passive: true });
+      document.addEventListener(ev, onPress, { capture: true, passive: true, signal: ac.signal });
     }
   }, kind);
 }
