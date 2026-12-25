@@ -26,7 +26,7 @@ import { amountOf, describe, meaning } from './words.ts';
 export interface Place {
   id: string;
   title: string;
-  kind: 'room' | 'setting' | 'help' | 'later';
+  kind: 'room' | 'setting' | 'help';
   /** Other words that lead here. */
   also?: string;
   /** What it says now, for a setting: "on". */
@@ -290,7 +290,7 @@ const wordRow = (s: Seen, w: Word): Row => ({
   word: w.word,
 });
 
-const PLACES = { room: 'room go page', setting: 'setting settings', help: 'help how what', later: '' } as const;
+const PLACES = { room: 'room go page', setting: 'setting settings', help: 'help how what' } as const;
 const GONE = 'Not there any more.';
 
 /** Everything of the box itself that isn't about one thing. */

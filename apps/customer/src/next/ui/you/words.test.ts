@@ -54,7 +54,7 @@ describe('what we tell somebody', () => {
   it('says of each way only what it sends', () => {
     const way = (w: Way, state: Telling['ways'][number]['state']) => ({ way: w, state, to: null, words: '' });
     const none = [way('app', 'on'), way('email', 'off'), way('push', 'off'), way('sms', 'off')];
-    expect(reachOf([...none, way('telegram', 'off')])).toContain('nothing reaches you yet: we can’t send mail');
+    expect(reachOf([...none, way('telegram', 'off')])).toContain('nothing reaches you: we can’t send mail');
     const chat = reachOf([...none, way('telegram', 'on')]);
     expect(chat).toContain(
       'On Telegram you hear of orders that fill, of margin use at 80% and 90%, and of your profit target for the week, and of nothing else.',

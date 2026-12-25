@@ -8,7 +8,7 @@ import { plain as bare } from '../../base/dec.ts';
 import { isHeard, isLeft } from './left.ts';
 import { dateWords, timeWords } from './locale.ts';
 import type { Visit } from '../../base/house.ts';
-import { laterOf, type Later } from '../../base/later.ts';
+import { nowhereOf, type Nowhere } from '../../base/nowhere.ts';
 import type { Dec, Draft, Known, MarketId, Outcome, Plug, Told } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { MoneyDraft, SaleAsk, Where } from '../../plug/money.ts';
@@ -171,11 +171,11 @@ const ACTS: Readonly<Record<string, Act>> = {
   compromised: { do: 'someone got in' },
   codes: { do: 'new recovery codes' },
 };
-/** The sentence for what isn't here yet. */
-export const laterPage = (x: Later): Page => ({ k: 'told', good: true, ...x });
+/** The sentence for an address that leads nowhere. */
+export const nowherePage = (x: Nowhere): Page => ({ k: 'told', good: true, ...x });
 export function pageAt(at: Visit | undefined): Page | null {
-  const later = at?.room === 'home' ? laterOf(at.part) : null;
-  if (later) return laterPage(later);
+  const none = at?.room === 'home' ? nowhereOf(at.part) : null;
+  if (none) return nowherePage(none);
   if (at?.room === 'account') return { k: 'account', ...(at.part && ACTS[at.part] ? { act: ACTS[at.part]! } : {}) };
   if (at?.room === 'help') return { k: 'account', act: ACTS['support']! };
   if (at?.room === 'coin' && at.part) return { k: 'coin', id: at.part };

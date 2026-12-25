@@ -36,7 +36,7 @@ function planOf(draft: Draft, held: Held | null): WaitPlan | Refused {
       if (!held) return no('gone', 'You have no position there to protect.');
       if (draft.target !== 'keep' || draft.stop === 'none' || draft.stop === 'keep')
         return only('For a position only a stop at a price can wait.');
-      if (draft.stop === 'entry') return only('Name the price of the stop. “Entry” can’t wait yet.');
+      if (draft.stop === 'entry') return only('Name the price of the stop. “Entry” can’t wait here.');
       return { do: 'stop', symbol: draft.market, side: held.side, price: draft.stop };
     case 'open': {
       if (draft.leverage !== undefined) return only('It goes out at the leverage this market has then. Leave the leverage out.');
@@ -72,7 +72,7 @@ export function toKeep(ask: WaitAsk, { owner, market, positions }: Around): Wait
   if (!owner) return no('wallet', 'Connect the wallet you trade with first.');
   if ((dec(when.price) ?? ZERO) <= ZERO) return no('price', 'That isn’t a price.');
   if (when.is === 'close' && !isFrame(when.step)) return no('candle', 'It can wait for a candle of 1 hour, 4 hours or a day.');
-  if (!draft) return no('tell', 'Only an order can wait here. A message without an order can’t be set from here yet.');
+  if (!draft) return no('tell', 'Only an order can wait here. A message without an order can’t be set from here.');
   const about = 'market' in draft && draft.market ? draft.market : null;
   for (const id of [ask.market, ...(about ? [about] : [])]) {
     const one = market(id);

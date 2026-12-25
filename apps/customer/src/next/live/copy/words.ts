@@ -55,17 +55,17 @@ const worthOf = (worth: string | null): string => (worth === null ? 'Its price i
 function leftWords({ what, name, side, size, worth, why }: Left): string {
   const market = named(name);
   if (what === 'position')
-    return `Your ${market} ${side} isn’t here: we don’t have that market yet. $${cents(worth ?? '0')} in size. Its result so far is in the dollars.`;
+    return `Your ${market} ${side} isn’t here: we don’t have that market. $${cents(worth ?? '0')} in size. Its result so far is in the dollars.`;
   if (what === 'coin' && isPrediction(name))
-    return `${shown(size)} ${size === '1' ? 'share' : 'shares'} of a prediction aren’t here: we don’t have those markets yet. ${worthOf(worth)}.`;
-  if (what === 'coin') return `${shown(size)} ${market} aren’t here: we don’t have that coin yet. ${worthOf(worth)}.`;
+    return `${shown(size)} ${size === '1' ? 'share' : 'shares'} of a prediction aren’t here: we don’t have those markets. ${worthOf(worth)}.`;
+  if (what === 'coin') return `${shown(size)} ${market} aren’t here: we don’t have that coin. ${worthOf(worth)}.`;
   const order = `Your order to ${side} ${market}`;
-  if (why === 'in_slices') return `${order} in many small pieces isn’t here: we don’t have that kind yet.`;
-  if (why === 'unknown_kind') return `${order} isn’t here: we don’t know that kind yet.`;
+  if (why === 'in_slices') return `${order} in many small pieces isn’t here: we don’t have that kind.`;
+  if (why === 'unknown_kind') return `${order} isn’t here: we don’t know that kind.`;
   if (why === 'closes_nothing') return `${order} isn’t here: it only closes, and nothing is open for it to close.`;
   if (why === 'coin_missing') return `${order} isn’t here: the copy doesn’t hold that much of it.`;
   if (why === 'too_many') return `${order} isn’t here: an account holds 1,000 orders, and this one is far from the price.`;
-  return `${order} isn’t here: we don’t have that market yet.`;
+  return `${order} isn’t here: we don’t have that market.`;
 }
 export const leftOf = (left: Left): NotTheSame => ({
   what: left.what === 'position' ? 'trade' : left.what,

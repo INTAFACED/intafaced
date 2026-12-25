@@ -159,10 +159,10 @@ export const onlyCancels = ({ market, status }: Facts): boolean =>
 
 /** What the contract can ask and this engine doesn't do yet is refused, never left out in silence. */
 function notYet(draft: Open): string | null {
-  if (draft.when !== undefined) return "An order that waits for a price isn't possible here yet.";
+  if (draft.when !== undefined) return "An order that waits for a price isn't possible here.";
   if (draft.closesOnly) return 'To make a position smaller, close a part of it.';
   if (draft.lasts !== undefined && draft.lasts !== 'rests' && draft.lasts !== 'maker only')
-    return 'An order rests here until it fills or you cancel it. Nothing else is possible here yet.';
+    return 'An order rests here until it fills or you cancel it. Nothing else is possible here.';
   return null;
 }
 

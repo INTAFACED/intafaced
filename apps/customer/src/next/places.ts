@@ -2,7 +2,7 @@
 import { DESK_PATHS } from '../app/desk-paths';
 import { NEXT_COIN, NEXT_DEAL } from '../app/next-paths';
 import type { Room, Visit } from './base/house';
-import type { LaterId } from './base/later';
+import type { NowhereId } from './base/nowhere';
 
 const DESK = '/trade/futures';
 const PATHS: Readonly<Record<Exclude<Room, 'coin' | 'deal'>, string>> = {
@@ -56,7 +56,7 @@ const PARTS: Readonly<Record<string, string>> = {
 const WAY_IN = /^\/(login|register|reg|invite|findPwd|cannot-sign-in|appeal|completePasswordReset|recover-account)(\/|$)/;
 const ASKED: Readonly<Record<string, string>> = { deposit: 'add', send: 'send', withdraw: 'withdraw' };
 
-const later = (part: LaterId): Visit => ({ room: 'home', part });
+const nowhere = (part: NowhereId): Visit => ({ room: 'home', part });
 /** A market in an old address: "BTC-PERP", "BTC_USDT", "btc/usdt", "btcusdt". Futures have the desk, a coin has its page. */
 function marketIn(raw: string | undefined): Visit {
   let said: string;
@@ -74,7 +74,7 @@ function marketIn(raw: string | undefined): Visit {
 }
 /**
  * The addresses of the app before this one. Mails, notices, bookmarks and messages from then still carry them, so each opens the same thing
- * here, and what isn't here yet says so. The first that fits counts.
+ * here, and what the app doesn't hold says so. The first that fits counts.
  */
 const BEFORE: readonly (readonly [RegExp, Visit | ((rest: string | undefined) => Visit)])[] = [
   [/^\/login\//, { room: 'door' }],
@@ -89,15 +89,11 @@ const BEFORE: readonly (readonly [RegExp, Visit | ((rest: string | undefined) =>
   [/^\/(?:trade|charts|exchange|market)(?:\/|$)/, { room: 'markets' }],
   [/^\/uc\/safe\/api-keys(?:\/|$)/, { room: 'account', part: 'keys' }],
   [/^\/uc\/safe\//, { room: 'account', part: 'security' }],
-  [/^\/uc\/sub-accounts(?:\/|$)/, later('sub-accounts')],
-  [/^\/(?:p2p|ctc|uc\/(?:order|ad))(?:\/|$)/, later('people')],
+  [/^\/(?:uc\/(?:sub-accounts|order|ad)|p2p|ctc|agents|bots|verification|identbusiness|status)(?:\/|$)/, nowhere('gone')],
   [/^\/(?:account|uc|uc\/trade|view|notifications|notice|announcement)(?:\/|$)/, { room: 'account' }],
-  [/^\/(?:agents|bots)(?:\/|$)/, later('agents')],
-  [/^\/developers(?:\/|$)/, later('developers')],
-  [/^\/(?:verification|identbusiness)(?:\/|$)/, later('verification')],
+  [/^\/developers(?:\/|$)/, { room: 'account', part: 'keys' }],
   [/^\/(?:support|help|helplist|helpdetail)(?:\/|$)/, { room: 'account', part: 'support' }],
-  [/^\/status(?:\/|$)/, later('status')],
-  [/^\/fees(?:\/|$)/, later('fees')],
+  [/^\/fees(?:\/|$)/, nowhere('fees')],
 ];
 /** What this address asks for. */
 export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'search'>): Visit {
@@ -142,7 +138,7 @@ export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'searc
     const hit = fits.exec(path);
     if (hit) return typeof to === 'function' ? to(hit[1]) : to;
   }
-  return later('nothing');
+  return nowhere('nothing');
 }
 
 export function hrefOf(to: Visit): string {

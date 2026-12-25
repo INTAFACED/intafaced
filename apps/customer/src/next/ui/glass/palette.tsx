@@ -7,7 +7,7 @@ import { add } from '../../base/dec.ts';
 import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import { UNSEEN } from '../../base/command/command.ts';
 import { Command, type Place, type Row as Found } from '../../base/command/index.ts';
-import { laterOf, laterPlaces } from '../../base/later.ts';
+import { NOTHING, feesPlace } from '../../base/nowhere.ts';
 import { STOP_SAYS, aheadAt, stopOf, targetOf } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug } from '../../plug.ts';
@@ -44,7 +44,7 @@ import {
   repairs,
   waitsFor,
   whereOf,
-  laterPage,
+  nowherePage,
   pageAt,
   type Page,
 } from '../columns/trail.ts';
@@ -108,7 +108,7 @@ export function useCommand({ plug, go, room, here }: Props) {
         turn(true);
       },
     });
-    places.push(...laterPlaces((it) => to(laterPage(it))));
+    places.push(feesPlace((it) => to(nowherePage(it))));
     const c = new Command(plug, {
       tells: true,
       owns: true,
@@ -128,7 +128,7 @@ export function useCommand({ plug, go, room, here }: Props) {
         else if (v.room === 'money' || v.room === 'activity' || v.room === 'markets' || v.room === 'home') now.current.room(v.room);
         else if (v.room === 'account' || v.room === 'help') to(pageAt(v) ?? { k: 'account' });
         else if (v.room === 'door') now.current.room('door');
-        else to(laterPage(laterOf(v.room) ?? laterOf('nothing')!));
+        else to(nowherePage(NOTHING));
       },
     });
     const lead = (r: Found | undefined): Page | null => {

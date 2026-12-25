@@ -38,7 +38,7 @@ const stopped = (field: Problem['field'], words: string): Swap => ({ ...NOTHING,
 const ONLY_AT = 'An order for a coin can wait for a price of its own, and for nothing else yet.';
 export const PAUSED = 'Buying and selling coins is paused right now.';
 const nothingWords = (base: string): string =>
-  `You have no ${base} free to sell in trading. A coin that lies in your own wallet can’t be sold here yet.`;
+  `You have no ${base} free to sell in trading. A coin that lies in your own wallet can’t be sold here.`;
 
 /** The market a coin is bought or sold in, and which of the two it is. */
 export function wayOf({ pairs, restricted }: ConvertPairs, from: string, to: string): { pair: ConvertPair; side: CoinSide } | Refusal {

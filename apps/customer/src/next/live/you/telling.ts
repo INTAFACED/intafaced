@@ -52,7 +52,7 @@ const ABOUT: Readonly<Record<CategoryId, string>> = {
   status: 'Repairs and outages',
 };
 const STATE: Readonly<Record<Exclude<ChannelState, 'always'>, readonly [Telling['ways'][number]['state'], string]>> = {
-  platformOff: ['off', 'We can’t send this way yet.'],
+  platformOff: ['off', 'We can’t send this way.'],
   noTarget: ['not set up', 'No address yet.'],
   unverified: ['asked', 'Waits for the code we sent there.'],
   muted: ['not set up', 'You turned it off.'],
@@ -70,7 +70,7 @@ export function tellingOf(t: Told): Telling {
       return { way, state, to: address, words };
     }),
     t.telegram.state === 'off' || t.telegram.test
-      ? { way: 'telegram', state: 'off', to: null, words: 'We can’t send this way yet.' }
+      ? { way: 'telegram', state: 'off', to: null, words: 'We can’t send this way.' }
       : t.telegram.state === 'linked'
         ? { way: 'telegram', state: 'on', to: t.telegram.handle, words: 'Fills, margin use and your profit target.' }
         : { way: 'telegram', state: 'not set up', to: null, words: 'Not linked yet.' },

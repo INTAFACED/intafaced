@@ -3,7 +3,7 @@ import { aheadAt, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Market, Step, Draft, Plug } from '../../plug';
 import { type Box, type Place, useCommand } from '../../base/command';
-import { laterPlaces } from '../../base/later';
+import { feesPlace } from '../../base/nowhere';
 import { pageSize } from '../../base/size';
 import {
   base,
@@ -448,7 +448,7 @@ export function Commands({ initial, reader, pasted }: { initial: string } & Retu
     if (now.undo) list.push({ id: 'undo-layout', title: 'Undo layout change', kind: 'setting', now: () => now.undo!, go: store.undo });
     if (now.redo) list.push({ id: 'redo-layout', title: 'Redo layout change', kind: 'setting', now: () => now.redo!, go: store.redo });
     if (shell.connected) for (const [room, title, also] of ROOMS) list.push({ id: room, title, also, kind: 'room', go: () => go(room) });
-    list.push(...laterPlaces((it) => shell.tell(it.words)));
+    list.push(feesPlace((it) => shell.tell(it.words)));
     return list;
   }, [shell, popup, go, out, p.person, store, hand, now.desks.all, now.desk, now.undo, now.redo, countCharts]);
   const box = useCommand(reader, {

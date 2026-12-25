@@ -38,9 +38,7 @@ export function reachOf(ways: Told['ways']): string {
     return `It stands in What happened, and reaches you ${listed(on)} too.${off.length ? ` Nothing comes ${listed(off)}.` : ''}${telegram ? chat : ''}`;
   const why = out.some((w) => w.state !== 'off') ? 'no way is set up' : 'we can’t send mail, text messages or anything to your phone';
   return `It stands in What happened, with a sign at your name.${
-    telegram
-      ? `${chat} Look in here for the rest.`
-      : ` Outside the app nothing reaches you yet: ${why}. So look in here when a trade is open.`
+    telegram ? `${chat} Look in here for the rest.` : ` Outside the app nothing reaches you: ${why}. So look in here when a trade is open.`
   }`;
 }
 
