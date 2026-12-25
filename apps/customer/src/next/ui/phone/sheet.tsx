@@ -20,7 +20,7 @@ import { Slide, depthOf, give, rest, type Part } from './slide.ts';
 import { PhoneSure, PhoneSureMoney, PhoneSureSell } from './sure.tsx';
 import { ShareTrade, TakenForm } from './taken.tsx';
 import { AccountSheet } from '../you/sheet.tsx';
-import { EDGE, SWIPES, meant, type From } from './touch.ts';
+import { EDGE, SWIPES, type From } from './touch.ts';
 import { useOnLayout } from '../columns/kept.ts';
 
 export interface Sheet {
@@ -335,7 +335,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         }
         taken = true;
         if (!pushed && !caught && !late) aside = false;
-        // It was on its way out: only a finger that moves takes it, so that a quick press goes to the page under it.
+        // Only a drag can catch a sheet on its way out.
         if (late) {
           late = false;
           caught = true;
@@ -385,18 +385,9 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
           let_(false, e.timeStamp);
           return;
         }
-        // A quick press while it leaves is meant for what comes to light under it.
+        // A tap that began on the sheet belongs to it, even as a button appears underneath.
         late = may = false;
         e.preventDefault();
-        const t = e.changedTouches[0];
-        if (!t || Math.abs(t.clientX - x0) + Math.abs(t.clientY - y0) > 12) return;
-        box.style.pointerEvents = 'none';
-        const on = document.elementFromPoint(t.clientX, t.clientY)?.closest<HTMLElement>('button,[role=button]') ?? null;
-        box.style.pointerEvents = '';
-        if (on && !box.contains(on)) {
-          meant(on);
-          on.click();
-        }
       },
       cancel = (): void => let_(true);
     const edge = (e: TouchEvent): void => {
