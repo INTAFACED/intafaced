@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from 'react';
 import { useResource } from '@/lib/hooks/use-resource';
-import { useHydrated } from '@/lib/use-hydrated';
+import { useHydrated } from '@/lib/hooks/use-outside';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
 import { shortId } from '@/lib/desk/desk-model';
 import { fetchGroupLog, fetchGroups, postSupportAction, type ActionReply } from '@/lib/support/browser';

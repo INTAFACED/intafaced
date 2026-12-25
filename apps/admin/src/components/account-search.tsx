@@ -5,6 +5,7 @@ import { useRef, useState } from 'react';
 import { CellValueView } from '@/components/ops-desk';
 import { searchTerm } from '@/lib/account-search/search';
 import type { ReadOutcome, ReadSpec, Row } from '@/lib/ops-desk/types';
+import { useHydrated } from '@/lib/hooks/use-outside';
 import { useResource } from '@/lib/hooks/use-resource';
 import './desk.css';
 
@@ -31,6 +32,7 @@ export function AccountSearch({ initialQuery = null }: { initialQuery?: string |
   const [problem, setProblem] = useState<{ title: string; message: string; code: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
+  const hydrated = useHydrated();
 
   async function run(q: string, cursor: string | null) {
     if (lock.current) return;
@@ -76,7 +78,6 @@ export function AccountSearch({ initialQuery = null }: { initialQuery?: string |
     <section className="adm-callout dk-stack" data-tone="info" aria-labelledby="h-account-search" data-testid="account-search">
       <strong id="h-account-search">Find a customer</strong>
       <form
-        className="dk-row"
         onSubmit={(event) => {
           event.preventDefault();
           const parsed = searchTerm(query);
@@ -90,20 +91,22 @@ export function AccountSearch({ initialQuery = null }: { initialQuery?: string |
           void run(query.trim(), null);
         }}
       >
-        <label>
-          Handle or email
-          <input
-            className="adm-input"
-            name="account-search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            autoComplete="off"
-            spellCheck={false}
-          />
-        </label>
-        <button type="submit" className="adm-btn" data-tone="primary" disabled={busy}>
-          Search
-        </button>
+        <fieldset className="dk-row dk-fieldset" disabled={!hydrated} data-testid="account-search-controls">
+          <label>
+            Handle or email
+            <input
+              className="adm-input"
+              name="account-search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </label>
+          <button type="submit" className="adm-btn" data-tone="primary" disabled={busy}>
+            Search
+          </button>
+        </fieldset>
       </form>
       <p className="dk-muted">The start of a handle (three characters or more), or a whole email address. Identity logs every search.</p>
       {problem && (
