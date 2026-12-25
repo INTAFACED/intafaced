@@ -68,7 +68,7 @@ import { soonFrom } from './soon';
 import { batches, cancelStep, CHANGED, leftovers, namesOf, stillOpen, type Moving, type Plan, type Step } from './plan';
 import { pressBook, unsentWords } from './pressed';
 import { answered, closedAll, isWide, list, onesOf, planOf, refusal, together, type Turned, type Whole, type Wide } from './plans';
-import { blank, covered, exitsOn, judgeClose, judgeOpen, judgeProtect, leveragePreview, PAST_END, type Judged } from './rules';
+import { blank, covered, exitsOn, judgeClose, judgeOpen, judgeProtect, leveragePreview, PAST_END, pricesAway, type Judged } from './rules';
 import type { Depth } from './cost';
 import { stillOf, type SoFar } from './so-far';
 import {
@@ -1071,7 +1071,9 @@ export function createOrders(deps: OrdersDeps) {
       void asked.catch(() => {});
       const early = await within(sends ? Promise.race([asked, first]) : asked, WAITS_MS);
       const last = lastOf(market);
-      if (!early && !heard.facts && last && Date.now() - last.at < RECENT_MS) return then(last);
+      // Prices that were away then may be back by now: before it leaves, only its own look says so.
+      const old = sends && last !== null && pricesAway(last);
+      if (!early && !heard.facts && last && !old && Date.now() - last.at < RECENT_MS) return then(last);
       if (!early) await Promise.race([asked, first]);
       if (!early && heard.facts) return now(heard.facts);
     }
