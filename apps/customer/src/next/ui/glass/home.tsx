@@ -444,9 +444,14 @@ function Received(): JSX.Element | null {
     </Pane>
   ) : null;
 }
+/** Only subscribe to `plug.leaving` (which reads held books, agents and sub-accounts) when the calm card actually needs its sentence. */
+function CalmLeaving({ why }: { why: string | null }): JSX.Element {
+  const plug = usePlug(),
+    leaving = useKnown(why ? undefined : plug.leaving);
+  return <p className="words">{why ?? leaving?.words ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')}</p>;
+}
 function Needs({ all }: { all: readonly Need[] }): JSX.Element {
   const plug = usePlug(),
-    leaving = useKnown(plug.leaving),
     todo = known(plug.daily?.todo.read())?.filter((t) => t.state === 'open') ?? [],
     who = useKnown(plug.who),
     why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers);
@@ -470,7 +475,7 @@ function Needs({ all }: { all: readonly Need[] }): JSX.Element {
       <Title>{why && !starts ? 'What needs you' : trades || !todo.length ? 'You can leave it alone' : 'Where to begin'}</Title>
       <div className="list">
         {!starts ? (
-          <p className="words">{why ?? leaving?.words ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')}</p>
+          <CalmLeaving why={why} />
         ) : (
           todo.map((t, i) => (
             <Item

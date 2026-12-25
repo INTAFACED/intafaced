@@ -163,16 +163,37 @@ const activity = ({ from, to, what, market, id, text }: ActivityAsk = {}) => ask
 const everything = (range: Range) => pastFor(`${range} everything`);
 const LONG = { '1D': 1, '1W': 7, '1M': 30, '3M': 91, '1Y': 365, ALL: Infinity } as const;
 
-const resultsFor = perKey((range) =>
-  part((get) => {
+const resultsFor = perKey((range) => {
+  const computed = kept(
+    ({
+      first,
+      last,
+      rows,
+      trades,
+      held,
+    }: {
+      first: ReturnType<typeof within>[number];
+      last: ReturnType<typeof within>[number];
+      rows: Told['rows'];
+      trades: Told['trades'];
+      held: readonly { symbol: string; unrealisedPnl: string }[];
+    }) =>
+      resultsOf(
+        first,
+        last,
+        rows,
+        trades,
+        held.map((one) => ({ market: one.symbol, profit: one.unrealisedPnl })),
+      ),
+  );
+  return part((get) => {
     if (!isHere(get, beganBy(range as Range))) return LOADING;
     return all([answer(get(everything(range as Range))), get(told), account.heldPositions(get)], (past, now, held) => {
       const moments = within(past, range as Range);
-      const open = held.map((one) => ({ market: one.symbol, profit: one.unrealisedPnl }));
-      return resultsOf(moments[0]!, moments.at(-1)!, now.rows, now.trades, open);
+      return computed({ first: moments[0]!, last: moments.at(-1)!, rows: now.rows, trades: now.trades, held });
     });
-  }),
-);
+  });
+});
 const daysFor = perKey((key) => {
   const [range, by] = key.split(' ') as [Range, 'day' | 'week' | 'month'];
   const days = kept(({ rows, trades, since, today }: Pick<Told, 'rows' | 'trades'> & { since: Time; today: Time }) =>
