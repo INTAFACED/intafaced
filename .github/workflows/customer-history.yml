@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 8fc8bcbce865cc0e3b3710e6d3d384fcad69c81e
+          ref: 6131a53466dcaedb3c8eb3fa87bff09ee18127f5
           fetch-depth: 2000
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
@@ -82,14 +82,165 @@ jobs:
              edits[f]=(blob[f],changed)
             if valid and set(edits)==set(files):found[sha]=(subject,edits)
            return found
+          import difflib
+          prior='8fc8bcbce865cc0e3b3710e6d3d384fcad69c81e'
+          def transplant(was,reversed_source,now):
+           original=was.splitlines(keepends=True)
+           undone=reversed_source.splitlines(keepends=True)
+           current=now.splitlines(keepends=True)
+           def diff(a,b):return [item for item in difflib.SequenceMatcher(None,a,b,autojunk=False).get_opcodes() if item[0]!='equal']
+           changes=diff(original,current)
+           out=[]
+           for op,p,q,t,u in diff(original,undone):
+            a=p+sum((y-z)-(v-s) for _,s,v,z,y in changes if v<=p)
+            b=q+sum((y-z)-(v-s) for _,s,v,z,y in changes if v<=q and s<q)
+            if not (0<=a<=b<=len(current)):return
+            segment=current[a:b];replacement=undone[t:u]
+            if original[p:q]!=segment:
+             if any(s<p or v>q for _,s,v,z,y in changes if s<q and v>p):return
+             if op=='delete':
+              if not segment:return
+              if sum(l in segment for l in original[p:q])<len(original[p:q])//2:
+               if not (original[p]==segment[0] and original[q-1].strip().endswith(b';') and segment[-1].strip().endswith(b';')):return
+             elif op=='replace':
+              # Keep independent changes in the surrounding expression.
+              if q-p==1 and u-t==1:
+               x=original[p];y=undone[t];z=b''.join(segment)
+               start=0
+               while start<min(len(x),len(y)) and x[start]==y[start]:start+=1
+               end=0
+               while end<min(len(x),len(y))-start and x[-end-1]==y[-end-1]:end+=1
+               lose=x[start:len(x)-end];put=y[start:len(y)-end]
+               if not lose or z.count(lose)!=1:return
+               replacement=[z.replace(lose,put,1)]
+              else:
+               # A renamed binding of an expression that has independently moved to a helper.
+               x=b''.join(original[p:q]);y=b''.join(undone[t:u]);z=b''.join(segment)
+               match=re.match(rb'\s*const (\w+) = ',x);rename=re.match(rb'\s*const (\w+) = ',y)
+               if match and rename and match[1] not in y and re.search(rb'const '+rename[1]+rb' = ',z) and b'await ' in y:
+                body=z.splitlines(True);v=[j for j,l in enumerate(body) if b'await ' in l]
+                if len(v)!=1 or v[0]!=len(body)-2:return
+                binding=re.search(rb'const (\w+) = await ',body[v[0]])[1]
+                replacement=body[:-2]+[body[-2].replace(b'const '+binding+b' =',b'const '+rename[1]+b' =')]
+               elif match and rename and x.count(match[1])==z.count(match[1])==1 and match[1]!=rename[1] and match[1] in z:
+                replacement=[z.replace(match[1],rename[1],1)]
+               else:
+                # Preserve independent edits inside the retained part, using shared code delimiters.
+                m=difflib.SequenceMatcher(None,x,z,autojunk=False)
+                for tag,left,right,_,_ in m.get_opcodes():
+                 if tag!='equal' and (left==0 or right==len(x)):return
+                if not x or not z or x[:8]!=z[:8]:return
+                if sum(line in segment for line in original[p:q])<len(original[p:q])//2:return
+                for first,second in zip(original[p:q],segment,strict=True):
+                 if first==second:continue
+                 left=0
+                 while left<min(len(first),len(second)) and first[left]==second[left]:left+=1
+                 right=0
+                 while right<min(len(first),len(second))-left and first[-right-1]==second[-right-1]:right+=1
+                 outpart=first[left:len(first)-right];inpart=second[left:len(second)-right]
+                 if not outpart or y.count(outpart)!=1:return
+                 y=y.replace(outpart,inpart,1)
+                replacement=[y]
+             else:return
+            if b==a and not replacement:return
+            out.append((a,b,replacement))
+           for a,b,lines in reversed(out):current[a:b]=lines
+           value=b''.join(current)
+           return value if value!=now else None
+          def replay(base):
+           history=historic(prior)
+           fresh=historic(base)
+           ready={k:v for k,v in fresh.items() if k in history}
+           for sha in sorted(set(history)-set(ready)):
+            title,files=history[sha]
+            edits={}
+            for name,(old,undo) in files.items():
+             now=git('show',base+':'+name)
+             if len(now)*3<len(old):name,now=moved_file(base,old,undo)
+             other=transplant(old,undo,now)
+             if not other:break
+             edits[name]=(now,other)
+            if len(edits)!=len(files):edits=restore_input(files,base)
+            if edits and len(edits)==len(files):ready[sha]=(title,edits)
+           return ready
+          def moved_file(base,old,undo):
+           # Find a split module by unique unchanged pairs bordering a historical edit.
+           oldlines=old.splitlines(True)
+           anchors=[]
+           for tag,i,j,t,u in difflib.SequenceMatcher(None,oldlines,undo.splitlines(True),autojunk=False).get_opcodes():
+            if tag!='equal':
+             anchors.extend([b''.join(oldlines[i-2:i]),b''.join(oldlines[j:j+2])])
+           names=[p for p in git('ls-tree','-r','--name-only',base,'--',root).decode().splitlines() if re.search(r'\.tsx?$',p) and not re.search('test|fixture|spec',p)]
+           import io
+           src=io.BytesIO(git('cat-file','--batch',data=''.join(base+':'+p+'\n' for p in names).encode()))
+           options=[]
+           for name in names:
+            now=src.read(int(src.readline().split()[-1]));src.read(1)
+            options.append((sum(now.count(a)==1 for a in anchors if len(a)>12),name,now))
+           ranked=sorted(options,reverse=True)
+           assert ranked[0][0]>=5 and ranked[0][0]>ranked[1][0]
+           return ranked[0][1:]
+          def restore_input(files,base):
+           # An inline computation replaced an input prop. Reconnect the original
+           # producer to today's rendering code, retaining the current result type.
+           if len(files)<2:return
+           for name,(old,undo) in files.items():
+            decl=re.search(rb'(?m)^  const (\w+) = useMemo\(\n[^;]{1,320}?\n    (\w+) = useKnown\(\1\)\?\.\w+ \?\? null,\n',undo)
+            if decl:break
+           else:return
+           binding=decl[2]
+           parent=git('show',base+':'+name)
+           child=next(f for f in files if f!=name and binding+b": " in files[f][1] and b" = useGap(" in files[f][1])
+           was,unfixed=files[child]
+           now=git('show',base+':'+child)
+           call=re.search(rb'<(\w+) '+binding+rb'=\{'+binding+rb'\}',undo)
+           if not call:return
+           newcall=re.search(b'<'+call[1]+rb' (\w+)=\{!!\w+\}',parent)
+           prop=newcall[1]
+           fn=re.search(rb'(?m)^    '+binding+rb' = useMemo\(\(\) => \('+prop+rb' \? (\w+)\(\w+\) : null\), [^\n]+\n',now)
+           if not fn:return
+           previous=re.search(binding+rb' \? cash\('+binding+rb'\.(\w+)',unfixed)[1]
+           field=re.search(binding+rb' \? cash\('+binding+rb'\.(\w+)',now)[1]
+           # The historical interface has an optional breakdown that the new one requires.
+           optional=re.search(binding+rb'\?\.(\w+) \?',unfixed)[1]
+           shape=b'{ ...'+binding+b', '+field+b': '+binding+b'.'+previous+b', '+optional+b': '+binding+b'.'+optional+b" ?? '0' }"
+           typ=prop+b': boolean;'
+           assert now.count(typ)==1 and now.count(fn[0])==1
+           newchild=now.replace(typ,prop+b': ReturnType<typeof '+fn[1]+b'> | null;').replace(fn[0],b'    '+binding+b' = '+prop+b',\n')
+           changedgap=next(line for line in set(undo_line for undo_line in unfixed.splitlines(True) if b' = useGap(' in undo_line) if line not in was.splitlines(True))
+           here=newchild.index(b'    '+binding+b' = '+prop+b',\n')
+           pos=newchild.rindex(b'  const ',0,here)
+           assert b' = useGap(' in newchild[pos:here] and len(newchild[pos:here])<150
+           newchild=newchild[:pos]+changedgap+newchild[here:]
+           oldstart=old.index(b'  const '+decl[1]+b' = useMemo(')
+           nextvar=re.match(rb'    (\w+) = ',undo[decl.end():])[1]
+           oldend=old.index(b'    '+nextvar+b' = ',oldstart)
+           assert oldend-oldstart<900 and parent.count(b'  const '+nextvar+b' = ')==1
+           # Retain the unaffected expressions neighboring the old binding.
+           earlier=old[:oldstart]+old[oldend:]
+           back=undo[:decl.start()]+undo[decl.end():]
+           out=transplant(earlier,back,parent)
+           assert out and out.count(newcall[0])==1
+           out=out.replace(b'  const '+nextvar+b' = ',decl[0]+b'    '+nextvar+b' = ')
+           out=out.replace(newcall[0],b'<'+call[1]+b' '+prop+b'={'+binding+b' && '+shape+b'}')
+           edits={child:(now,newchild),name:(parent,out)}
+           for f,(initial,change) in files.items():
+            if f not in edits:
+             current=git('show',base+':'+f)
+             revised=transplant(initial,change,current)
+             assert revised
+             edits[f]=(current,revised)
+           return edits
           import time,concurrent.futures,tempfile
           for key in ('GITHUB_STEP_SUMMARY','GITHUB_OUTPUT','GITHUB_ENV','GITHUB_PATH','GITHUB_STATE'):
            os.environ.pop(key,None)
           base=git('rev-parse','HEAD').decode().strip()
           assert not git('status','--porcelain','-uno')
-          cases=historic(base)
+          cases=replay(base)
           work=Path('apps/customer')
           slot=int(os.environ['SLOT'])
+          tasks=sorted(cases)[slot::10]
+          assert tasks
           tmp=Path(os.environ['RUNNER_TEMP'])
           def fingerprint(t):
            return hashlib.sha256(t.encode()).hexdigest()[:24]
@@ -102,6 +253,7 @@ jobs:
            direct=json.loads(subprocess.check_output(['node','--input-type=module','-e',js,*files]))
            paths=[*historical,*direct,*map(str,Path(root).glob('*.test.ts'))]
            return sorted(set(str(Path(t).relative_to(work)) for t in paths if t.startswith(root+'/') and re.search(r'\.test\.tsx?$',t) and Path(t).is_file()))
+          plans={s:choose(s,cases[s][1]) for s in tasks}
           def run(command,cwd='.'):
            try:
             p=subprocess.run(command,cwd=cwd,capture_output=True,text=True,timeout=140)
@@ -110,7 +262,7 @@ jobs:
           def test(paths):
            report=tmp/'report.json'
            report.unlink(missing_ok=True)
-           code,out,err=run(['node_modules/.bin/vitest','run','--maxWorkers=3','--reporter=json','--outputFile='+str(report),*paths],work)
+           code,out,err=run(['node_modules/.bin/vitest','run','--maxWorkers=2','--reporter=json','--outputFile='+str(report),*paths],work)
            if code not in [0,1] or not report.exists():return ('bad-test',str(code))
            d=json.loads(report.read_text())
            rows=d['testResults']
@@ -128,85 +280,105 @@ jobs:
             if re.search(r'^(?:AssertionError|AssertionError \[|Error: expect|expected\b|expect\(|Snapshot .*mismatch)|\bAssertionError:',first,re.I):return 'assertion'
             if re.search(r'\bat (?:assert|expect)\b|@vitest/expect|node_modules/chai/',msg) and re.search(r'expected|assertion|expect\(',msg,re.I):return 'assertion'
             return 'other'
-           matching=[fingerprint(p+a['fullName']) for p,a in failed if classify(a)=='assertion']
+           matching=[(fingerprint(p+a['fullName']), 'added' if any(p.endswith('/'+f) for f in added) else 'updated' if any(p.endswith('/'+f) for f in updated) else 'existing') for p,a in failed if classify(a)=='assertion']
            if code==1 and matching:return ('test',sorted(matching))
            if failed:return ('bad-'+classify(failed[0][1]),len(failed))
            return ('bad-status',code)
-          from collections import defaultdict
-          import posixpath
-          def targets(base,items):
-           names=set(f for f in git('ls-tree','-r','--name-only',base,'--','apps/customer/src').decode().splitlines() if re.search(r'\.[cm]?[jt]sx?$',f))
-           reverse=defaultdict(set)
-           specs=''.join(base+':'+name+'\n' for name in sorted(names)).encode()
-           import io
-           blobs=io.BytesIO(git('cat-file','--batch',data=specs))
-           for name in sorted(names):
-            size=int(blobs.readline().split()[-1])
-            data=blobs.read(size).decode();assert blobs.read(1)==b'\n'
-            for link in re.findall(r"""['"](\.{1,2}/[^'"\s]+)['"]""",data):
-             dest=posixpath.normpath(posixpath.join(posixpath.dirname(name),link))
-             bare=re.sub(r'\.jsx?$','',dest)
-             for stem in (dest,bare,bare+'/index'):
-              for ext in ('','.ts','.tsx','.js','.jsx','.mjs','.mts'):
-               match=stem+ext
-               if match in names:reverse[match].add(name)
-            if re.search(r'\.(?:test|spec)\.',name):
-             for f in items:
-              if (f.split('apps/customer/src/')[-1] in data or f.split('/next/')[-1] in data or Path(f).name in data):reverse[f].add(name)
-           def impacted(files):
-            expanded=set(files);front=list(files)
-            while front:
-             for parent in reverse[front.pop()]:
-              if parent not in expanded:
-               expanded.add(parent);front.append(parent)
-            folders={Path(f).parent for f in files}
-            def nearby(p):
-             return any(Path(p).parent==d or d in Path(p).parents and str(d)!=root for d in folders) or any(Path(p).parent==d.parent and str(d.parent)!=root for d in folders)
-            return {p for p in names if re.search(r'\.(?:test|spec)\.[cm]?[jt]sx?$',p) and (p in expanded or nearby(p))}
-           return impacted
-          # Every unresolved public observation from runs 51748051652 and 51748840817.
-          remaining=['06b27ca28f36ea514c96fbfa', '2a80259c896bb814e11adeba', '303e58ad0a76a31d8dc90600', '48d9e03b37b0bc03aa5aa0cf', '51289254594395db719155ba', '73b0bb9826c265eba23c5410', '8e92bd49c7d8ce0904f31dbb', '9105367df9ac787bd1222ab4', '93a789fedb99f208f337ec33', 'a6b6795b5c9533ba118f80bb', 'aa04030e0a451a55a85b0cd6', 'bab3dcd8404eaae435eddc0c', 'dbbcf315c4f28f8af243aace', 'de10d749a36f3abe60f7545e', 'e0b5af57a8a38dddc0a65433']
-          pending=[s for s in sorted(cases) if fingerprint(s) in remaining]
-          assert len(pending)==len(remaining)
-          impact=targets(base,{f for sha in pending for f in cases[sha][1]})
-          units=[]
-          for sha in pending:
-           files=cases[sha][1]
-           previous=set(choose(sha,files))
-           paths=sorted({str(Path(f).relative_to(work)) for f in impact(files)}-previous)
-           assert not previous.intersection(paths)
-           parts=max(1,(len(paths)+19)//20)
-           for i in range(parts):units.append((sha,i,parts,paths[i::parts]))
-          tasks=units[slot::10]
-          assert len({s for s,_,_,_ in tasks})==len(tasks)
-          allpaths=sorted({p for _,_,_,paths in tasks for p in paths})
+          def types(files):
+           code,out,err=run(['node','../../tooling/scripts/tsc.mjs','--noEmit','--pretty','false'],work)
+           if not code:return ('clean',0)
+           errors=re.findall(r'([^\s()]+)\(\d+,\d+\): error TS(\d+):',out+err)
+           hits=[]
+           for f,n in errors:
+            if int(n)<2000:continue
+            location=work/f
+            if any(p.endswith(f) for p in files):hits.append(fingerprint(f+n));continue
+            if not location.is_file() or not f.startswith('src/next/'):continue
+            for imp in re.findall(r"""from\s+['"](\.[^'"]+)['"]""",location.read_text()):
+             path=(location.parent/imp).resolve()
+             if any(path in (Path(p).resolve(),Path(p).resolve().with_suffix('')) for p in files):
+              hits.append(fingerprint(f+n));break
+           if code in (1,2) and hits:return ('type',sorted(hits))
+           return ('bad-dependent' if errors else 'bad-type',len(errors))
+          def lint(files):
+           h=base
+           if files:
+            git('add','--',*files)
+            tree=git('write-tree').decode().strip()
+            h=git('-c','user.name=CI','-c','user.email=ci@example.invalid','commit-tree',tree,'-p',base,'-m','Candidate').decode().strip()
+            git('restore','--staged','--',*files)
+           code,out,err=run(['node','tooling/ci/lint-ratchet.mjs','--rules-ref',base,'--base',base,'--head',h,'--json'])
+           if not code:return ('clean',0)
+           try:
+            rows=json.loads(out.strip().splitlines()[-1])['failing']
+            hits=[fingerprint(row['rule']) for row in rows if set(row['files']).intersection(files)]
+            if code==1 and hits:return ('lint',sorted(hits))
+           except (ValueError,KeyError,IndexError):pass
+           return ('bad-lint',code)
+          def check(paths,files,start):
+           def timed(fn,arg):
+            tag,data=fn(arg)
+            return tag,data,round((time.monotonic()-start)*1000)
+           with concurrent.futures.ThreadPoolExecutor(3) as exe:
+            jobs=[exe.submit(timed,fn,arg) for fn,arg in [(test,paths),(types,files),(lint,files)]]
+            return [j.result() for j in jobs]
+          def listed(flags):
+           return {str(Path(t).relative_to(work)) for t in git('diff','--name-only','--diff-filter='+flags,prior,base,'--',root).decode().splitlines() if re.search(r'\.(?:test|spec)\.[cm]?[jt]sx?$',t) and Path(t).is_file()}
+          added=listed('A')
+          updated=listed('CMR')-added
+          assert len(added)>0
+          allpaths=sorted({p for paths in plans.values() for p in paths}|added|updated)
           def control():
            assert not git('status','--porcelain','-uno')
-           if not allpaths:return
-           status,count=test(allpaths)
-           print('CONTROL',status,len(allpaths),count if status=='clean' else 0,flush=True)
-           assert status=='clean'
+           rv=check(allpaths,[],time.monotonic())
+           print('CTRL',[(x[0],x[1] if x[0]=='clean' else None,x[2]) for x in rv],flush=True)
+           assert all(x[0]=='clean' for x in rv)
+          def confirm(tag,proof,paths,edits):
+           if tag=='test':
+            again,evidence=test(paths)
+            if again=='test':
+             same=set(evidence)&set(proof)
+             if same:return 'added' if any(p[1]=='added' for p in same) else 'updated' if any(p[1]=='updated' for p in same) else 'existing'
+           if tag=='type':
+            again,evidence=types(list(edits))
+            if again=='type' and set(proof)&set(evidence):return 'type'
+           if tag=='lint':return 'lint'
+           return None
           control()
-          for sha,i,parts,paths in tasks:
+          for sha in tasks:
            edits=cases[sha][1]
-           mark=fingerprint(sha)
-           if not paths:
-            print('EXT',json.dumps([mark,i,parts,0,0,'empty',0]),flush=True)
-            continue
+           paths=plans[sha]
+           assert not git('status','--porcelain','-uno')
+           started=time.monotonic()
            for name,(current,previous) in edits.items():
             assert Path(name).read_bytes()==current and previous!=current
             Path(name).write_bytes(previous)
            assert set(git('diff','--name-only').decode().splitlines())==set(edits)
-           start=time.monotonic()
-           tag,data=test(paths)
-           elapsed=round(1000*(time.monotonic()-start))
-           count=data if tag=='clean' else 0
-           if tag=='test':
-            again,proof=test(paths)
-            if again!='test' or not set(proof).intersection(data):tag='unconfirmed'
+           results=check(paths,list(edits),started)
+           qualified=[];audit=[]
+           for kind,evidence,elapsed in sorted(results,key=lambda x:x[2]):
+            audit.append(kind)
+            if kind in ('test','type','lint'):
+             origin=confirm(kind,evidence,paths,edits)
+             if origin:qualified.append([elapsed,'original',origin])
+             else:audit.append('unconfirmed')
+           finish=max(x[2] for x in results)
+           stages=[]
+           for name,subset in [('new',added),('changed',updated)]:
+            if qualified and min(qualified)[0]<60000:break
+            extra=sorted(subset-set(paths))
+            if not extra:continue
+            tag,evidence=test(extra)
+            finish=round((time.monotonic()-started)*1000)
+            stages.append([name,len(extra),tag,finish])
+            if tag=='test':
+             origin=confirm(tag,evidence,extra,edits)
+             if origin:qualified.append([finish,name,origin])
+             else:audit.append('unconfirmed')
            for name,(current,_) in edits.items():Path(name).write_bytes(current)
            assert not git('status','--porcelain','-uno')
-           print('EXT',json.dumps([mark,i,parts,len(paths),elapsed,tag,count]),flush=True)
+           elapsed=round((time.monotonic()-started)*1000)
+           print('FINAL',json.dumps([fingerprint(sha),sorted(qualified),finish,elapsed,len(added.intersection(paths)),len(updated.intersection(paths)),stages,audit]),flush=True)
           control()
-          print('COMPLETE',len(tasks),len(units),len(pending))
+          print('COMPLETE',len(tasks),len(cases),len(added),len(updated))
           HISTORY
