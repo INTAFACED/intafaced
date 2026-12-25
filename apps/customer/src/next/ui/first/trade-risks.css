@@ -122,6 +122,9 @@
   & .risk-head {
     padding-block: 0 7px;
   }
+  & .risk-lead b {
+    display: inline;
+  }
   & .risk-position {
     border-top: var(--hl) solid var(--hair);
   }
@@ -154,6 +157,8 @@
     overflow-wrap: anywhere;
   }
   & .risk-condition b {
+    flex: none;
+    max-width: 55%;
     font-size: 12px;
     font-weight: 520;
   }
@@ -211,6 +216,22 @@
   & b {
     font-weight: 550;
     color: var(--w1);
+  }
+}
+.glass .ft-read .ft-exposure.ft-sides {
+  & > div {
+    display: grid;
+    grid-template-columns: 1.35fr repeat(3, 1fr);
+    text-align: end;
+    gap: 6px;
+    overflow-wrap: anywhere;
+    padding-block: 3px;
+  }
+  & > div > :first-child {
+    text-align: start;
+  }
+  & span .ft-caption {
+    display: block;
   }
 }
 .ph .home.ft-reading .ft-read .ft-plot:has(.ft-exposure) {

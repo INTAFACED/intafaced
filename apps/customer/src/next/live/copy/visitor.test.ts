@@ -144,6 +144,19 @@ it('a visitor sees the borrowed positions first and the public balance line as s
   expect(asked(one.sent, 'accountLook.read')).toHaveLength(2);
 });
 
+it('a borrowed history queued behind a busy minute can still arrive without asking for the account again', async () => {
+  const reading = { ...done, found: { ...found, address: null } };
+  const one = page([...Array.from({ length: 27 }, () => reading), { ...whole, found: { ...found, address: null, history: past } }]);
+  void one.part.read({ book: '1' });
+  await pass(30_000);
+  expect(one.last()).toMatchObject({ at: 'read', found: { history: null } });
+  await pass(60_000);
+  expect(one.last()).toMatchObject({ at: 'read', found: { address: null, history: { points: [{ v: 0 }, { v: 7050 }] } } });
+  const requests = asked(one.sent, 'accountLook.read');
+  expect(requests).toHaveLength(28);
+  expect(requests.filter((input) => 'book' in input)).toHaveLength(1);
+});
+
 // Catches: a phone that loads the page anew on the way back from the mail with the code, and has forgotten the account they were about to keep.
 it('a page that begins anew shows it again, and reads it again when our service has forgotten it', async () => {
   const first = page([whole]);

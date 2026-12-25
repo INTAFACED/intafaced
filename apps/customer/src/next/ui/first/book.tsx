@@ -433,16 +433,47 @@ function Keep() {
 const mark = (n: number) => (n < 0 ? '−' : n > 0 ? '+' : '') + Math.abs(n) + '%';
 
 /** Keep the projection in the same place even if the exchange never sends a history. */
-function Exposure() {
+function Exposure({ phone }: { phone: boolean }) {
   const { account, ranked } = useReading()!;
+  const plug = usePlug();
   const sides = (['long', 'short'] as const).map((side) => {
     const trades = ranked.filter(({ trade }) => trade.side === side);
     return {
       name: side === 'long' ? 'Long' : 'Short',
+      trades,
       value: add(...trades.map(({ trade }) => abs(trade.value))),
       result: add(...trades.map(({ trade }) => trade.profit)),
     };
   });
+  if (!phone && ranked.length) {
+    return (
+      <div className="ft-exposure ft-sides">
+        <div className="ft-caption">
+          <span>Open positions</span>
+          <span>Size</span>
+          <span>Margin</span>
+          <span>Open P&L</span>
+        </div>
+        {sides.map(({ name, trades, value, result }) => (
+          <div key={name}>
+            <span>
+              <b>{name}</b>
+              <span className="ft-caption">{trades.map(({ trade }) => baseOf(plug, trade.market)).join(', ')}</span>
+            </span>
+            <b>{cash(value)}</b>
+            <span>{cash(add(...trades.map(({ trade }) => trade.margin)))}</span>
+            <span className={tone(result)}>{cash(result, true)}</span>
+          </div>
+        ))}
+        <div className="ft-caption">
+          <span>No history yet</span>
+          <span>{cash(add(...sides.map((s) => s.value)))}</span>
+          <span>{cash(account?.marginUsed)}</span>
+          <span className={tone(account?.openProfit)}>{cash(account?.openProfit, true)}</span>
+        </div>
+      </div>
+    );
+  }
   const rows = ranked.length
     ? sides
     : [
@@ -567,7 +598,7 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
       </header>
       {knownLine || record ? (
         <div className="ft-plot">
-          {record ? <Past history={record} /> : <Exposure />}
+          {record ? <Past history={record} /> : <Exposure phone={phone} />}
           {knownLine ? (
             <div className="ft-forecast">
               <span className="ft-caption">{every ? 'If every price moves' : 'If only ' + symbol + ' moves'}</span>
