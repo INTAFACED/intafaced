@@ -6,8 +6,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { Candle, Known, Live, Market, Plug, Quote } from '../../plug.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { PhoneCandles } from './candles.tsx';
-import { Liquid } from './liquid.ts';
-import { BehindSheet } from './pool.tsx';
+import { Liquid, shown } from './liquid.ts';
+import { BehindSheet, Pool } from './pool.tsx';
 import { Roll } from './roll.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -365,4 +365,44 @@ it('Liquid skips redrawing while held unless !fresh, and still samples late fram
   frames.runNext(300);
   expect(gl.draws).toBe(0);
   expect(onStall).toHaveBeenCalledTimes(1);
+});
+
+// Catches: Pool compiling WebGL2 shaders behind the sign-in door before the room is ever uncovered, or tearing down Liquid when a later sheet opens.
+it('Pool defers WebGL2 Liquid until first uncovered, then keeps it mounted while held behind later sheets', () => {
+  const frames = makeFrames();
+  const gl = makeGl();
+  const getContext = vi
+    .spyOn(HTMLCanvasElement.prototype, 'getContext')
+    .mockImplementation((id) => (id === 'webgl2' ? (gl.gl as never) : null));
+  const { root, box } = mount();
+  const render = (held: boolean) =>
+    act(() =>
+      root.render(
+        <Pool held={held} name="home" over={() => {}}>
+          <div>Home</div>
+        </Pool>,
+      ),
+    );
+
+  render(true);
+  expect(getContext).not.toHaveBeenCalled();
+  expect(shown.liquid).toBeNull();
+  expect(box.querySelector('.page')?.classList.contains('bare')).toBe(true);
+  expect(box.querySelector('.page')?.hasAttribute('data-stalled')).toBe(false);
+
+  // Uncover after signing in: Liquid mounts once and leaves .bare.
+  frames.advance(2000);
+  render(false);
+  expect(getContext).toHaveBeenCalledTimes(1);
+  const instance = shown.liquid;
+  expect(instance).not.toBeNull();
+  expect(instance?.held).toBe(false);
+  expect(box.querySelector('.page')?.classList.contains('bare')).toBe(false);
+
+  // Open a sheet later: keep the same Liquid instance mounted and held so the room stays visible during swipes.
+  render(true);
+  expect(getContext).toHaveBeenCalledTimes(1);
+  expect(shown.liquid).toBe(instance);
+  expect(instance?.held).toBe(true);
+  expect(box.querySelector('.page')?.classList.contains('bare')).toBe(false);
 });

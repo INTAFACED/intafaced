@@ -233,12 +233,19 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
     const before = sheet.back ?? (document.activeElement as HTMLElement | null);
     if (!latest.current.out) {
       box.setAttribute('aria-label', box.querySelector('h2,.c-name b,.s-head b')?.textContent ?? 'Page');
-      box.focus({ preventScroll: true });
+      if (top) box.focus({ preventScroll: true });
     }
     morph = find();
-    if (morph) slide.set(morph.p, 1);
-    else slide.set(size(), 0);
-    fly(latest.current.out);
+    if (!top && !latest.current.out) {
+      // Mounted behind the door: rest in place so hidden layers do not animate behind the sign-in sheet.
+      slide.set(0, 0);
+      deep()?.set(0);
+      box.dataset['still'] = '';
+    } else {
+      if (morph) slide.set(morph.p, 1);
+      else slide.set(size(), 0);
+      fly(latest.current.out);
+    }
     // It grew or shrank, because something was read or chosen. On its way its upper edge goes on from where it is; standing, that edge glides there, and the button at its foot stays under the thumb.
     let swell: Animation | null = null;
     const grow = new ResizeObserver(() => {
