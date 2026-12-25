@@ -422,7 +422,8 @@ export class Liquid {
   private paint(): void {
     const { gl, canvas, at, is } = this;
     if (this.lost || !this.high || !this.wide) return;
-    const k = Math.min(FINE, devicePixelRatio || 1),
+    const sharp = this.soft ? 0.5 : 1,
+      k = Math.min(FINE, devicePixelRatio || 1) * sharp,
       W = Math.round(this.wide * k),
       H = Math.round(this.high * k);
     if (canvas.width !== W || canvas.height !== H) {

@@ -1480,11 +1480,16 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     }
   }
 
-  async fills(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFill[]>> {
+  async fills(
+    account: UserVenueAccount,
+    since: Date,
+    ...rest: [past?: boolean, opts?: { readonly fresh?: boolean }]
+  ): Promise<AsOf<readonly UserVenueFill[]>> {
     const user = this.user(account);
+    const how = rest[1]?.fresh === true ? { fresh: true } : {};
     // External: Hyperliquid's `userFillsByTime` omits TWAP slice executions; merge `userTwapSliceFillsByTime` here
     // so fill history and daily-loss position chains stay complete without adding weight to fillsSince() callers.
-    const [regular, twapSlices] = await Promise.all([this.fillsSince(account, since), this.twapSliceFillsSince(account, since)]);
+    const [regular, twapSlices] = await Promise.all([this.fillsSince(account, since, how), this.twapSliceFillsSince(account, since, how)]);
     const seen = new Map(regular);
     for (const [fillId, f] of twapSlices) if (!seen.has(fillId)) seen.set(fillId, f);
     const list: (UserVenueFill & { readonly tid: string })[] = [];

@@ -84,6 +84,8 @@ export class Store {
   private topOf: () => readonly MarketId[];
   /** Set in a second window: which desk the first one shows. That one is where the person comes back to. */
   private front: string | null = null;
+  /** Nothing of this person's is known yet and nobody chose a desk in this window: what the account then says is open, opens. */
+  private unsaid = false;
   constructor(
     kinds: Kinds,
     kept: Kept | null,
@@ -100,10 +102,12 @@ export class Store {
       { desks: saved, hurt } = read(raw, kinds, { layouts: older }),
       desks = from
         ? { ...from.desks, on: from.on }
-        : initialOn && saved.all.some((d) => d.id === initialOn)
+        : // Only somebody who kept nothing begins on `initialOn`. Everybody else comes back to the desk they left.
+          (raw === null || raw === undefined) && initialOn && saved.all.some((d) => d.id === initialOn)
           ? { ...saved, on: initialOn }
           : saved;
     if (from) this.front = from.desks.on;
+    else this.unsaid = raw === null || raw === undefined;
     this.mine = raw;
     this.now = this.see({
       desks,
@@ -130,8 +134,10 @@ export class Store {
         const { desks, hurt } = read(raw, this.kinds);
         this.mine = raw;
         if (this.front) this.front = desks.on;
+        const stays = !(this.unsaid && raw !== null) && desks.all.some((s) => s.id === this.now.desks.on);
+        this.unsaid = false;
         this.set({
-          desks: desks.all.some((s) => s.id === this.now.desks.on) ? { ...desks, on: this.now.desks.on } : desks,
+          desks: stays ? { ...desks, on: this.now.desks.on } : desks,
           said: hurt ? { words: hurt, n: ++this.n, back: false } : this.now.said,
         });
       }) ?? (() => {})
@@ -170,6 +176,7 @@ export class Store {
     for (const f of Array.from(this.on)) f();
   }
   private keep(desks: Desks): void {
+    this.unsaid = false;
     this.mine = this.front ? { ...desks, on: this.front } : desks;
     this.kept?.set(this.mine);
   }
