@@ -2091,6 +2091,54 @@ test('10x wins services benchmark — all three hot roads on big 90-day account 
   });
 
   // Restart trade (which starts test-venue on the seeded SQLite) and ws (so svc-ws lists all practice-test markets)
+  const { HttpUserVenue } = await import(pathToFileURL(path.join(ROOT, 'services/svc-trade/dist/venue/http-user-venue.js')).href);
+  const verify = new PracticeStore(sqliteFile);
+  try {
+    const { no } = verify.load().find((s) => s.owner.toLowerCase() === primary.owner.toLowerCase());
+    const rows = encodeVenueWire([...verify.pastFills(no, 0), ...verify.fills(no, 0)]);
+    expect(rows.length).toBe(10300);
+    const account = { venueId, owner: primary.owner, subAccount: null };
+    let body;
+    const make = (practice) =>
+      HttpUserVenue.connect({
+        baseUrl: 'http://test.invalid',
+        timeoutMs: 5000,
+        fetch: async (url) =>
+          new URL(url).pathname === '/venue'
+            ? Response.json({
+                venue: { id: venueId, displayName: 'TEST', proofLevel: 'simulator', ...(practice ? { practice: true } : {}) },
+                chainId: 1,
+                deposit: null,
+              })
+            : new Response(body),
+      });
+    const baseline = await make(false);
+    const candidate = await make(true);
+    const before = [],
+      after = [],
+      cold = [];
+    for (let j = 0; j <= 20; j++) {
+      const stamp = new Date(Date.now() + j).toISOString();
+      body = JSON.stringify({ venueId, account: String(no), value: rows.slice(0, rows.length - 20 + j), asOf: stamp, reportedAt: null });
+      const measure = async (reader, times) => {
+        const start = performance.now();
+        const result = await reader.fills(account, new Date(0), true);
+        const duration = performance.now() - start;
+        (j === 0 ? cold : times).push(round2(duration));
+        return result;
+      };
+      const [a, b] =
+        j % 2
+          ? [await measure(candidate, after), await measure(baseline, before)]
+          : [await measure(baseline, before), await measure(candidate, after)];
+      expect(a.value.length).toBe(rows.length - 20 + j);
+      expect(a.asOf.toISOString()).toBe(stamp);
+      expect(JSON.stringify(encodeVenueWire(a)) === JSON.stringify(encodeVenueWire(b))).toBe(true);
+    }
+    console.log('APPEND_PATH', JSON.stringify({ cold, before: summarizeSamples(before), after: summarizeSamples(after), identical: 21 }));
+  } finally {
+    verify.close();
+  }
   await restartService('trade', { LOCAL_STACK_USER_VENUE: 'practice-test' });
   await restartService('ws');
 
