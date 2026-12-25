@@ -1,5 +1,5 @@
 /** What happened to a person's money, line by line, and the sums of exactly those lines: by day, by market, by year and on paper. */
-import { add, compare, dec, ratio, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
+import { add, compare, dec, ratio, roundScaled, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import { plainly } from '../../base/command/numbers';
 import type { Dec, MarketId, Time, Trade } from '../../plug';
 import type { Activity, ActivityAsk, Day, Line, ResultRow, Results, Statement, Sums, Year } from '../../plug/money';
@@ -312,7 +312,13 @@ function searchTextOf(one: Row): string {
   return says;
 }
 
-export function activityOf(rows: readonly Row[], ask: ActivityAsk, many: number, gaps: readonly string[], now: Time): Activity {
+export function activityOf(
+  rows: readonly Row[],
+  ask: ActivityAsk,
+  many: number,
+  gaps: readonly string[],
+  now: Time,
+): Activity & { readonly sums: Sums } {
   const { from, to, amounts, words } = understood(ask.text ?? '', now);
   const minFrom = Math.max(from, ask.from ?? -Infinity);
   const maxTo = Math.min(to, ask.to ?? Infinity);
@@ -410,16 +416,21 @@ function after(at: Time, by: By): Time {
   return day.getTime();
 }
 
+const CENTS = 2;
 /** Whole ones, also the one in which `since` lies. */
 export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Time, now: Time, by: By = 'day'): Day[] {
   const all = new Map<Time, { rows: Row[]; trades: Trade[] }>();
   for (let at = begins(since, by); at <= now; at = after(at, by)) all.set(at, { rows: [], trades: [] });
   for (const one of rows) all.get(begins(one.at, by))?.rows.push(one);
   for (const one of trades) all.get(begins(one.closedAt, by))?.trades.push(one);
+  const first = begins(since, by);
+  // from the account's beginning, wherever this list begins, so that a day has the same cents in every one
+  let ever = sumOf(rows.flatMap((one) => (one.at < first ? [one.closed, one.paid, one.cost] : [])));
   let soFar = ZERO;
   return [...all].map(([at, day]): Day => {
     const { closed, sold, blind, funding, fees, earned } = sumsOf(day.rows);
-    soFar = add(soFar, dec(earned)!);
+    const before = roundScaled(ever, CENTS);
+    [ever, soFar] = [add(ever, dec(earned)!), add(soFar, dec(earned)!)];
     const markets = new Map<MarketId, Scaled>();
     const sales = new Set(day.rows.filter(isSale).map((one) => one.market));
     for (const one of day.rows)
@@ -432,6 +443,7 @@ export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Ti
       funding,
       fees,
       booked: earned,
+      cents: str(sub(roundScaled(ever, CENTS), before)),
       soFar: str(soFar),
       won: day.trades.filter((one) => won(one) > 0).length,
       lost: day.trades.filter((one) => won(one) < 0).length,
@@ -631,7 +643,7 @@ export const activityFile = ({ lines, sums, gaps }: Activity): string =>
       one.effect ?? 'not known',
       one.state,
     ]),
-    ['', 'Total', '', '', '', '', sums.fees, sums.net, ''],
+    ['', 'Total', '', '', '', '', sums?.fees ?? 'not known', sums?.net ?? 'not known', ''],
     ...gaps.map((gap) => ['', gap]),
   ]);
 export const yearFile = (one: Year, trades: readonly Trade[]): string =>

@@ -2,10 +2,10 @@
 import { useMemo, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import type { Dec, Plug, Trade } from '../../plug.ts';
 import { largestFirst } from '../../base/all-of-it.ts';
-import { add } from '../../base/dec.ts';
+import { add, isZero } from '../../base/dec.ts';
 import { closedParts, noneEnded } from '../../base/ended.ts';
-import type { Day, Sums } from '../../plug/money.ts';
-import { booked, sumDigits } from '../columns/cents.ts';
+import type { Day } from '../../plug/money.ts';
+import { madeIn, partsIn } from '../columns/cents.ts';
 import { Face, Sign, cash, day, everyTrade, tone, useKnown, usePlug, useSize } from '../columns/kit.tsx';
 import { Why, useGap } from '../columns/state.tsx';
 import { baseOf } from '../columns/trail.ts';
@@ -93,7 +93,7 @@ function Course({ days, trades }: { days: readonly Day[]; trades: ReadonlyMap<st
       aria-valuemin={1}
       aria-valuemax={days.length}
       aria-valuenow={(i ?? days.length - 1) + 1}
-      aria-valuetext={told ? `${longDay(told.at)}, ${cash(told.booked, true)}` : undefined}
+      aria-valuetext={told ? `${longDay(told.at)}, ${cash(told.cents, true)}` : undefined}
       onKeyDown={keys}
       onFocus={(e) => {
         if (e.currentTarget.matches(':focus-visible')) rest(i ?? days.length - 1, true);
@@ -140,7 +140,7 @@ function Course({ days, trades }: { days: readonly Day[]; trades: ReadonlyMap<st
           {on ? (
             <span className="a-tip" style={tip()}>
               {longDay(on.at)}
-              <b className={tone(on.booked)}>{cash(on.booked, true)}</b>
+              <b className={tone(on.cents)}>{cash(on.cents, true)}</b>
             </span>
           ) : null}
         </>
@@ -203,28 +203,29 @@ function Outcomes({ of, day: on, none }: { of: readonly Trade[]; day: number | n
   );
 }
 export function Lead({
-  sums,
+  read,
   days,
   trades,
   name,
   left,
 }: {
-  sums: Sums | null;
+  /** The days are here. */ read: boolean;
   days: readonly Day[];
   trades: ReadonlyMap<string, readonly Trade[]>;
   name: string;
   left: LeftOut;
 }): JSX.Element {
   const plug = usePlug(),
-    gap = useGap(everyTrade(plug), plug.money?.days?.('ALL')),
+    gap = useGap(plug.seen?.activity),
+    sums = useMemo(() => (read ? madeIn(days) : null), [read, days]),
+    [closed, funding, fees] = sums ? partsIn(sums) : [gap, gap, gap],
     won = days.reduce((n, d) => n + d.won, 0),
     lost = days.reduce((n, d) => n + d.lost, 0),
     busy = days.filter((d) => Number(d.booked)).length,
     ended = useMemo(() => [...trades.values()].flat(), [trades]),
     never = useKnown(everyTrade(plug))?.length === 0,
     parts = !!sums && closedParts(sums),
-    [whole, cents] = (sums ? cash(sums.earned, true) : gap).split('.'),
-    digits = sums ? sumDigits([sums.closed, sums.funding, sums.fees], sums.earned) : 2;
+    [whole, cents] = (sums ? cash(sums.made, true) : gap).split('.');
   const fact = (n: string, v: ReactNode, more?: ReactNode): JSX.Element => (
     <div>
       <span>{n}</span>
@@ -236,7 +237,7 @@ export function Lead({
     <Pane className="a-lead" label="What trading made">
       <div className="a-made">
         <h2>{name}</h2>
-        <strong className={tone(sums?.earned)}>
+        <strong className={tone(sums?.made)}>
           {whole}
           {cents ? <i>{`.${cents}`}</i> : null}
         </strong>
@@ -252,11 +253,11 @@ export function Lead({
       )}
       <div className="a-facts">
         {fact(
-          sums?.sold ? 'Closed and sold' : parts && !won && !lost && !left.length ? 'Parts closed' : 'Trades closed',
-          <span className={tone(sums?.closed)}>{booked(sums?.closed, true, digits)}</span>,
+          sums && !isZero(sums.sold) ? 'Closed and sold' : parts && !won && !lost && !left.length ? 'Parts closed' : 'Trades closed',
+          <span className={tone(sums?.closed)}>{closed}</span>,
         )}
-        {fact('Funding', <span className={tone(sums?.funding)}>{booked(sums?.funding, true, digits)}</span>)}
-        {fact('Fees', <span className={tone(sums?.fees)}>{booked(sums?.fees, true, digits)}</span>)}
+        {fact('Funding', <span className={tone(sums?.funding)}>{funding}</span>)}
+        {fact('Fees', <span className={tone(sums?.fees)}>{fees}</span>)}
         {fact(
           'Won',
           won + lost ? `${won} of ${won + lost}` : '–',
