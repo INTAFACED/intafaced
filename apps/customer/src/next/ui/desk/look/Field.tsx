@@ -13,13 +13,14 @@ type Props = {
   readOnly?: boolean;
   step?: Dec;
   hint?: string;
+  startHere?: boolean;
   finish?: () => void;
 };
 /** "0,5" is a half here too, as in every other field. */
 const read = (typed: string): string => plainly(typed.trim());
 const stepCount = (count: number, shift: boolean) => count * (shift ? 10 : 1);
 
-export function Field({ label, value, change, unit, children, readOnly = false, step = '1', hint, finish }: Props) {
+export function Field({ label, value, change, unit, children, readOnly = false, step = '1', hint, finish, startHere }: Props) {
   const id = useId(),
     box = useRef<HTMLDivElement>(null),
     input = useRef<HTMLInputElement>(null);
@@ -88,6 +89,7 @@ export function Field({ label, value, change, unit, children, readOnly = false, 
       <label htmlFor={id}>{label}</label>
       <input
         ref={input}
+        data-start={startHere}
         id={id}
         inputMode="decimal"
         autoComplete="off"
