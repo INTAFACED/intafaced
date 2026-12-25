@@ -670,6 +670,10 @@ function Late({ told, draft: d, close }: { told: Told; draft: Draft; close: () =
     </div>
   );
 }
+/** What an exit is called while nobody has read what became of it. */
+const UNREAD = /^(Unknown|Check|Unconfirmed|Waiting)/;
+/** So long an answer may be there before the account was read again. Whoever is still waiting then is told to look. */
+const READ_AGAIN_MS = 5000;
 function Receipt({
   out,
   sealed,
@@ -697,6 +701,13 @@ function Receipt({
   const fresh = positions.is === 'known' && positions.at >= since;
   const pos = fresh ? positions.value.find((r) => r.market === market) : null;
   const status = pos ? coverage(pos) : null;
+  // The answer is there before the account was read again. For a moment that is no alarm: nothing is said about the stop until it was read.
+  const [early, waits] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => waits(false), READ_AGAIN_MS);
+    return () => clearTimeout(t);
+  }, []);
+  const reads = early && (!status || UNREAD.test(status.status));
   const made = madeBy(val(useFeed(p.records ?? NORECORDS)) ?? null, out);
   // Refused while a step was missing, such as allowing this tab to trade: that step stands here, and then the same order is reviewed again.
   const step = val(useFeed(p.who))?.next,
@@ -784,7 +795,7 @@ function Receipt({
                 ? d.stop === 'none'
                   ? 'Stop removal accepted'
                   : 'Stop change accepted'
-                : fresh && pos
+                : (fresh && pos) || reads
                   ? 'Exit change accepted'
                   : 'Check exits'
               : d.do === 'cancel'
@@ -794,7 +805,9 @@ function Receipt({
                   : d.do === 'flip'
                     ? pos
                       ? (pos.side === 'long' ? 'Long ' : 'Short ') + units(pos.size) + ' ' + base(pos.market) + ' open'
-                      : 'Check positions'
+                      : reads
+                        ? 'Change accepted'
+                        : 'Check positions'
                     : 'Change accepted';
   const checked = out.protected && status?.full,
     parted = out.protected && status?.all;
@@ -839,7 +852,7 @@ function Receipt({
   return (
     <div className="receipt" role="status">
       {plain && !coinStop && <Leaves close={close} />}
-      {!failed && !missing && <Icon name="check" size={22} />}
+      {!failed && (!missing || reads) && <Icon name="check" size={22} />}
       <h2>{title}</h2>
       {d.do === 'flip' && market && p.trades && <Turned id={market} since={since} />}
       {filled && market && d.do !== 'flip' && (
@@ -879,6 +892,8 @@ function Receipt({
               <span className="pos">{price(status.trigger)} · Active</span>
             ) : parted && pos ? (
               <span className="pos">{status.status} · Active</span>
+            ) : reads ? (
+              'Checking'
             ) : (
               <span className="warn">{status && !status.full ? status.status : 'Unconfirmed'}</span>
             )}
@@ -890,7 +905,7 @@ function Receipt({
           )}
           {pos && d.do === 'flip' && <Pair name="Entry">{price(pos.entry)}</Pair>}
           {pos?.room && <Pair name="To liquidation">{pct(pos.room, 1, false)}</Pair>}
-          {missing && pos && (
+          {missing && pos && !reads && (
             <button className="minor" onClick={() => popup({ edit: pos })}>
               Set stop
             </button>
@@ -941,7 +956,7 @@ function Receipt({
 /** How much of what is still open one of its exits ends. */
 function ends(pos: Position, kind: 'stop' | 'target'): ReactNode {
   const { status, full, all, trigger } = coverage(pos, kind);
-  if (/^(Unknown|Check|Unconfirmed|Waiting)/.test(status)) return 'Checking';
+  if (UNREAD.test(status)) return 'Checking';
   if (status === 'No ' + kind) return <span className={kind === 'stop' ? 'warn' : ''}>None</span>;
   if (full && trigger) return <span className="pos">{price(trigger)}, all of it</span>;
   if (all) return <span className="pos">{status}, all of it</span>;
