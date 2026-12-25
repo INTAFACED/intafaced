@@ -49,6 +49,9 @@ export const FULL_ALLOWLIST_PATHS = new Set([
 
 const VENUE_COPY_PREFIX = '/api/v1/venue/copy/';
 const TRADE_TRPC_PREFIX = '/api/trade/trpc/';
+const NOTIFY_TRPC_PREFIX = '/api/notify/trpc/';
+const ALERT_LIST = new Set(['notify.alerts', 'alerts.list']);
+const UNREAD_COUNT = new Set(['notify.unreadCount', 'inbox.unreadCount']);
 
 export const ALLOWLISTED_TRADE_TRPC_PROCS = new Set([
   'facts.dayLines',
@@ -386,6 +389,17 @@ export function classifyHttpPath(rawUrl) {
   }
   if (decoded === TOGETHER_PATH) {
     return { mode: 'together', allowReqBody: false, normalizedPath: decoded };
+  }
+  if (decoded.startsWith(NOTIFY_TRPC_PREFIX)) {
+    const procedures = decoded.slice(NOTIFY_TRPC_PREFIX.length).split(',');
+    if (
+      procedures.length >= 2 &&
+      procedures.length <= 16 &&
+      procedures.every((p) => ALERT_LIST.has(p) || UNREAD_COUNT.has(p)) &&
+      new URL(rawUrl, 'http://front.invalid').searchParams.get('batch') === '1'
+    ) {
+      return { mode: 'project_notify', allowReqBody: false, normalizedPath: decoded, procedures };
+    }
   }
   if (Object.hasOwn(PROJECTION_PATHS, decoded)) {
     return { mode: PROJECTION_PATHS[decoded], allowReqBody: false, normalizedPath: decoded };
@@ -758,9 +772,28 @@ export function projectWalletResponse(parsed, opts = {}) {
   return { hasWallet, walletId, address, chainId, keptInBrowser };
 }
 
-/**
- * Scrub `/api/v1/together` by classifying each `ask=` inner URL independently via `classifyHttpPath`.
- */
+// Preserve the outcome and cardinality of each read. Never copy notification text,
+// recipients, identifiers, or provider error details into the projection.
+function projectNotifyBatch(procedures, body) {
+  if (!Array.isArray(body) || body.length !== procedures.length) return null;
+  return body.map((item, i) => {
+    if (!item || typeof item !== 'object') return null;
+    if (Object.hasOwn(item, 'error')) {
+      const status = item.error?.data?.httpStatus;
+      return { error: { data: Number.isInteger(status) && status >= 400 && status <= 599 ? { httpStatus: status } : {} } };
+    }
+    if (!item.result || !Object.hasOwn(item.result, 'data')) return null;
+    const source = item.result.data;
+    const data = {};
+    if (ALERT_LIST.has(procedures[i]) && Array.isArray(source?.items) && source.items.length <= 100) {
+      data.items = Array.from({ length: source.items.length }, () => ({}));
+    }
+    if (UNREAD_COUNT.has(procedures[i]) && Number.isSafeInteger(source?.count) && source.count >= 0) data.count = source.count;
+    return { result: { data } };
+  });
+}
+
+// Classify each inner URL separately before projecting its answer.
 export function scrubTogetherResponse(rawUrl, parsed, { salt, nowMs = Date.now(), canaryContext } = {}) {
   if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.answers)) return null;
   let asks = [];
@@ -786,6 +819,9 @@ export function scrubTogetherResponse(rawUrl, parsed, { salt, nowMs = Date.now()
     if (cls.mode === 'project_wallet') {
       return { status, body: projectWalletResponse(ans.body, { canaryContext }) };
     }
+    if (cls.mode === 'project_notify') {
+      return { status, body: projectNotifyBatch(cls.procedures, ans.body) };
+    }
     return { status, omitted: true, reason: cls.reason ?? cls.mode };
   });
   return { answers };
@@ -810,6 +846,8 @@ export function scrubHttpExchange({ method, rawUrl, reqBody, resBody, salt, nowM
     cleanRes = projectMeResponse(resBody, salt);
   } else if (cls.mode === 'project_wallet') {
     cleanRes = projectWalletResponse(resBody, { canaryContext });
+  } else if (cls.mode === 'project_notify') {
+    cleanRes = projectNotifyBatch(cls.procedures, resBody);
   } else if (cls.mode === 'together') {
     cleanRes = scrubTogetherResponse(rawUrl, resBody, { salt, nowMs, canaryContext });
   } else if (cls.mode === 'allow') {
@@ -825,6 +863,11 @@ export function scrubHttpExchange({ method, rawUrl, reqBody, resBody, salt, nowM
  */
 export function scrubEvent(ev, opts = {}) {
   if (!ev || typeof ev !== 'object' || Array.isArray(ev)) return null;
+  if (ev.kind === 'http.headers') {
+    const delay = ev.headers?.['retry-after'];
+    const headers = typeof delay === 'string' && /^[0-9]{1,5}$/.test(delay) ? { 'retry-after': delay } : undefined;
+    ev = { ...ev, headers };
+  }
   if (ev.type === 'storage' || ev.kind === 'storage.seed') {
     const entry = scrubStorageEntry(ev.area, ev.key, ev.value, opts);
     if (!entry) return null;
