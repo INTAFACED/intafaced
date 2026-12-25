@@ -13,7 +13,6 @@ import {
   agentApprovalRequested,
   agentRunCompleted,
   supportTicketResolved,
-  quantOrderFilled,
   fillSettled,
   kycApproved,
   ledgerFreezeUpdated,
@@ -55,7 +54,6 @@ import { DEPOSIT_CREDITED_BODY_KEY, DEPOSIT_CREDITED_KIND, DEPOSIT_CREDITED_TITL
 import type { CreateResult, NotifyService } from './notify-service.js';
 import type { Severity } from './store.js';
 
-const QUANT_FILL_KIND = 'quant.fill';
 const VENUE_DEPOSIT_KIND = 'trade.venue.deposit';
 const VENUE_DEPOSIT_AMOUNT = /^(?!0+(?:\.0+)?$)\d+(?:\.\d+)?$/;
 import { notifyEventConsumerCount } from './event-wiring-matrix.js';
@@ -947,38 +945,6 @@ export async function subscribeNotificationEvents(
           severity: 'info',
           sourceSubject: supportTicketResolved.subject,
           sourceIdempotencyKey: payload.ticketId,
-        }),
-      );
-    }),
-  );
-
-  pendingAttachments.push(
-    attach(bus, 'quantOrderFilled', quantOrderFilled.subject, 'notify-quant-order-filled', async (payload) => {
-      nakIfRetryable(
-        await notify.create({
-          userId: payload.userId,
-          kind: QUANT_FILL_KIND,
-          titleKey: 'notify.quant.fill.title',
-          bodyKey: 'notify.quant.fill.body',
-          params: {
-            message: payload.message,
-            strategyId: payload.strategyId,
-            strategyVersion: String(payload.strategyVersion),
-            runId: payload.runId,
-            alertId: payload.alertId,
-            mode: payload.mode,
-            symbol: payload.symbol,
-            side: payload.side,
-            qty: payload.qty,
-            price: payload.price,
-            filledAt: payload.filledAt,
-          },
-          href: null,
-          severity: 'info',
-          sourceSubject: quantOrderFilled.subject,
-          sourceIdempotencyKey: payload.eventId,
-          outOfApp: payload.channels.length > 0,
-          ...(payload.channels.length > 0 ? { askedChannels: payload.channels, onlyAsked: true } : {}),
         }),
       );
     }),

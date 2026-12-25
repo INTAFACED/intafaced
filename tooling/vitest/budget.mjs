@@ -9,7 +9,6 @@ const MOCKED_DIST_BY_PKG = Object.freeze({
   'apps/customer': ['ui/dist/lit', 'contracts/dist/sleep'],
   'services/svc-p2p': ['events/dist/'],
   'services/svc-pay': ['auth/dist/', 'contracts/dist/', 'service-kit/dist/'],
-  'services/svc-quant': ['events/dist/'],
   'services/svc-ws': ['telemetry/dist/'],
 });
 const ALL_MOCKED_DIST = [...new Set(Object.values(MOCKED_DIST_BY_PKG).flat())];

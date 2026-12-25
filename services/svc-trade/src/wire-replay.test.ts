@@ -55,7 +55,6 @@ import { SqlAgentConnectionStore } from './venue/agent-connection-store.js';
 import { installAgentKeyConfinement, isConfinedAgentKey } from './venue/agent-key-confinement.js';
 import { LiveRuns, parseLiveRunValues } from './quant/live-run/live-runs.js';
 import { StrategyHaltDesk } from './quant/live-run/halts.js';
-import { createQuantStrategySource } from './quant/live-run/ports.js';
 import { SqlLiveRunStore } from './quant/live-run/sql-store.js';
 import { VenueProtections } from './venue/protections.js';
 import { SqlEngineProtectionStore } from './venue/protection-store.js';
@@ -116,7 +115,6 @@ const SAVED_ENV = vi.hoisted(() => {
     'NOTIFY_URL',
     'OTEL_ENABLED',
     'OTEL_EXPORTER_OTLP_ENDPOINT',
-    'QUANT_URL',
     'REDIS_URL',
     'S2S_AUTH_MODE',
     'S2S_KEYRING',
@@ -268,7 +266,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
           },
           { asset: agentAccountValues.asset, keySeed: agentAccountValues.keySeed, bounds: agentAccountValues.bounds },
         ),
-        strategies: env.QUANT_URL.trim() ? createQuantStrategySource(env.QUANT_URL.trim()) : null,
+        strategies: null,
         freeze: stub('identityFreeze'),
         liveTier: (userId) => (stub('liveRunTier') as ReturnType<typeof createLiveTierClient>).tierOf(userId),
         halts: quantHalts,
