@@ -221,9 +221,9 @@ describe('the months on paper', () => {
     const now = Date.UTC(2027, 1, 10);
     const [february, january, december] = one.read(now, NOTHING_KEPT).statements;
     expect(december!.note).toMatch(
-      /^What you had at the first hour of December isn’t known, so it begins with \d+ November, \d\d:\d\d UTC\. What you had at the first hour of January isn’t known, so it ends with \d+ December, \d\d:\d\d UTC\.$/,
+      /^What you had at the first hour of December isn’t known, so it begins with \d+ Nov, \d\d:\d\d UTC\. What you had at the first hour of January isn’t known, so it ends with \d+ Dec, \d\d:\d\d UTC\.$/,
     );
-    expect(february!.note).toMatch(/so it begins with 31 January, \d\d:\d\d UTC\.$/);
+    expect(february!.note).toMatch(/so it begins with 31 Jan, \d\d:\d\d UTC\.$/);
     expect(january!.to).toBe(february!.from);
   });
 
@@ -236,7 +236,7 @@ describe('the months on paper', () => {
     addUp(after.statements);
     expect(after.statements.slice(1)).toEqual(before.slice(1));
     expect(after).toMatchObject({ corrected: '0.17', statements: [{ id: '2026-12', corrected: '0.17', start: before[0]!.start }, {}, {}] });
-    expect(after.statements[0]!.note).toMatch(/^The correction is of the time before 1 December, 00:00 UTC/);
+    expect(after.statements[0]!.note).toMatch(/^The correction is of the time before 1 Dec, 00:00 UTC/);
     // it goes with December, and January knows nothing of it
     const closed = keeping(kept, one.read(NEW_YEAR + HOUR, kept, { found: d('0.17') }).next);
     const [january, december] = one.read(NEW_YEAR + DAY, closed, { found: d('0.17') }).statements;
@@ -252,7 +252,7 @@ describe('the months on paper', () => {
     const why = 'Your wallet on Base couldn’t be read, so it isn’t counted here.';
     const { statements, next, corrected } = one.read(COARSER, kept, { silent: why });
     expect(statements.map((month) => [month.id, month.end])).toEqual([...kept.months].reverse().map((month) => [month.id, month.end]));
-    expect(statements[0]!.note).toBe(`What happened since 1 December, 00:00 UTC can’t be told right now. ${why}`);
+    expect(statements[0]!.note).toBe(`What happened since 1 Dec, 00:00 UTC can’t be told right now. ${why}`);
     expect([next, corrected]).toEqual([null, '0']);
     expect(one.read(COARSER, kept, wallet).statements[0]).toMatchObject({ id: '2026-12', running: true, start: kept.months[1]!.end });
   });

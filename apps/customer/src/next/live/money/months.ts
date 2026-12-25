@@ -8,6 +8,8 @@
  */
 import type { KeptMonth, KeptMonths, MonthsOpening } from '@intafaced/contracts/trade-kept-months-procedures';
 import { add, dec, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
+import { utcDay } from '../../../shared/time';
+import { everywhere } from '../../base/locale';
 import type { Dec, Time } from '../../plug';
 import type { Statement } from '../../plug/money';
 import { perObject } from '../store';
@@ -22,12 +24,9 @@ const WAITS_FOR_MIDNIGHT = 120 * MINUTE;
 
 const nextOf = (begins: Time): Time => Date.UTC(new Date(begins).getUTCFullYear(), new Date(begins).getUTCMonth() + 1);
 const monthOf = (at: Time): Time => Date.UTC(new Date(at).getUTCFullYear(), new Date(at).getUTCMonth());
-const idOf = (begins: Time): string => new Date(begins).toISOString().slice(0, 7);
 const beginOf = (id: string): Time => Date.parse(`${id}-01T00:00:00.000Z`);
 const called = (at: Time): string => NAMES[new Date(at).getUTCMonth()]!;
 const titled = (begins: Time): string => `${called(begins)} ${new Date(begins).getUTCFullYear()}`;
-/** "30 November, 22:32 UTC" */
-const clock = (at: Time): string => `${new Date(at).getUTCDate()} ${called(at)}, ${new Date(at).toISOString().slice(11, 16)} UTC`;
 
 const LINES = ['in', 'out', 'apart', 'trading', 'coins', 'funding', 'fees'] as const;
 /** The line that takes the cent which rounding every other one leaves over: the first of these in which something happened. */
@@ -97,7 +96,7 @@ const NOTHING: Months = { statements: [], next: null, corrected: '0' };
 export function keptAlone({ months }: KeptMonths, why: string): Months {
   const [newest, ...older] = months.map(told).reverse();
   if (!newest) return NOTHING;
-  const words = `What happened since ${clock(newest.to)} can’t be told right now. ${why}`;
+  const words = `What happened since ${everywhere(newest.to)} can’t be told right now. ${why}`;
   return { statements: [{ ...newest, note: newest.note ? `${newest.note} ${words}` : words }, ...older], next: null, corrected: '0' };
 }
 
@@ -143,16 +142,18 @@ export function monthsOf(past: Past, kept: KeptMonths): Months {
     const words = [
       ...(corrected === ZERO
         ? []
-        : [`The correction is of the time before ${clock(a.t)} and was found only later: what is over stays as it was told.`]),
+        : [`The correction is of the time before ${everywhere(a.t)} and was found only later: what is over stays as it was told.`]),
       ...(opens && stopped !== null ? [stopped] : []),
       ...(opens || a.t === begins
         ? []
-        : [`What you had at the first hour of ${called(begins)} isn’t known, so it begins with ${clock(a.t)}.`]),
-      ...(running || b.t === ends ? [] : [`What you had at the first hour of ${called(ends)} isn’t known, so it ends with ${clock(b.t)}.`]),
+        : [`What you had at the first hour of ${called(begins)} isn’t known, so it begins with ${everywhere(a.t)}.`]),
+      ...(running || b.t === ends
+        ? []
+        : [`What you had at the first hour of ${called(ends)} isn’t known, so it ends with ${everywhere(b.t)}.`]),
       ...(note === null ? [] : [note]),
     ].join(' ');
     const one: KeptMonth = {
-      id: idOf(begins),
+      id: utcDay(begins).slice(0, 7),
       from: new Date(a.t).toISOString(),
       to: new Date(b.t).toISOString(),
       start: str(start),
