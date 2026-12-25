@@ -4,6 +4,7 @@ import { useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
 import { ifClosed } from '../../base/at-price';
 import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
+import { waitingSize } from '../../base/distance.ts';
 import { RiskList } from './waits';
 import { takeWarmReview, type RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
@@ -816,7 +817,7 @@ function Receipt({
         !o.waitsFor &&
         o.role !== 'stop' &&
         o.role !== 'target' &&
-        cmp(o.filled, o.size) < 0,
+        cmp(waitingSize(o), '0') > 0,
     );
   /** What the close did. A position that isn't in the list, or still is, may have been read before it. */
   const became = filled ? becameOf(d, out, made.record, undefined) : null;
