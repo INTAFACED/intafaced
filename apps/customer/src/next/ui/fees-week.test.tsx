@@ -16,6 +16,7 @@ import type { Account, Change, Event, Known, Market, Plug, Preview, Quote, Who }
 import type { Asset, MarketsPart } from '../plug/markets.ts';
 import type { Money, Results } from '../plug/money.ts';
 import { HouseIs, type House } from './columns/kit.tsx';
+import { Line } from './sheet/moment.ts';
 import { Commands, useDeskReader } from './desk/Commands.tsx';
 import { Engine, Shell } from './desk/core.tsx';
 import { Palette, useCommand } from './glass/palette.tsx';
@@ -132,7 +133,7 @@ const SCREENS: Readonly<Record<string, () => JSX.Element>> = {
 function on(screen: string): (text: string) => void {
   act(() =>
     root.render(
-      <HouseIs.Provider value={partial<House>({ plug, times: partial<NonNullable<House['times']>>({}) })}>
+      <HouseIs.Provider value={partial<House>({ plug, times: partial<NonNullable<House['times']>>({ line: new Line() }) })}>
         {SCREENS[screen]!()}
       </HouseIs.Provider>,
     ),

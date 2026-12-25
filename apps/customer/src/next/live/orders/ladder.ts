@@ -358,7 +358,7 @@ function pastRisk({ size, stop }: Ladder, rungs: readonly Rung[], f: Facts, side
 
 /** Said of a single order, but true or false only of all of them together. */
 const TOGETHER = new Set(['next.margin_short', PAST_END, behind.code, 'next.part_without_stop']);
-const oneOf = ({ market, side, stop, target, leverage, lasts }: Ladder, { price, size }: Rung): Open => ({
+const oneOf = ({ market, side, stop, target, leverage, marginMode, lasts }: Ladder, { price, size }: Rung): Open => ({
   do: 'open',
   market,
   side,
@@ -368,6 +368,7 @@ const oneOf = ({ market, side, stop, target, leverage, lasts }: Ladder, { price,
   stop,
   target,
   ...(leverage === undefined ? {} : { leverage }),
+  ...(marginMode === undefined ? {} : { marginMode }),
   ...(lasts === undefined ? {} : { lasts }),
 });
 
@@ -664,12 +665,7 @@ export function planLadder(draft: Ladder, f: Facts): Planned {
         const meets = meetsAt(side, now);
         if (meets === null) return first([noPrice(now)]);
         if (!rungs.every(({ price }) => limitRests(side, 'GTC', price, meets))) return MOVED;
-        return (
-          otherLeverage(fixed, f, now) ??
-          settingMoved(f, now, wanted.changes) ??
-          pastRisk(fixed, rungs, now, side) ??
-          first(found)
-        );
+        return otherLeverage(fixed, f, now) ?? settingMoved(f, now, wanted.changes) ?? pastRisk(fixed, rungs, now, side) ?? first(found);
       },
     },
   };

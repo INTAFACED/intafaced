@@ -388,7 +388,8 @@ export class Liquid {
     if (this.soft) this.is.set(this.to);
     const turns = blend(this.is, this.to, dt);
     if (turns) this.stale = true;
-    if (flow || moving || lit || this.stale) {
+    // Only redraw WebGL when something actually changed (measure() calls touch() -> stale whenever any pane moves or rises).
+    if (flow || lit || this.stale) {
       if (flow || turns) this.fresh = false;
       this.stale = turns;
       this.draw();

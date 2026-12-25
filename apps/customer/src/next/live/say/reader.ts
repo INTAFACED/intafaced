@@ -30,6 +30,16 @@ import {
   type Look,
   type Mine,
 } from './seen';
+import { resolveHistoryTrade, resolvePortfolioClose } from './portfolio';
+import { normalizeSpoken } from './spoken';
+
+export interface SayOptions {
+  readonly pasted?: boolean;
+  /** Outside the desk (Home / Phone): bare "buy" on a dual spot+perp coin prefers the spot coin when no stop/leverage is named. */
+  readonly owns?: boolean;
+  /** Competing ASR transcripts (N-best). Any disagreement on the prepared trade refuses with one short question and clickable choices. */
+  readonly alternatives?: readonly string[];
+}
 
 type Unit = '' | '%' | 'x' | 'r' | '$';
 interface Token {
@@ -248,9 +258,9 @@ function read(raw0: string, book: Names): Token[] {
       add(ratio[0], parse(ratio[1] === '1' ? ratio[2]! : ratio[1]!), 'r');
       continue;
     }
-    // 44,200 · 0,5 · 44.2k · $500 · 2% · 10x · 2r
+    // 44,200 · 0,5 · 44.2k · $500 · 2% · 10x · 2r (never steal leading "$" from the next number like "limit 56 $400"!)
     const m =
-      /^(\$)?(0,\d+|[1-9]\d{0,2}(?:,\d{3})+(?!\d)(?:\.\d+)?|[1-9]\d{0,2}(?:\.\d{3})+,\d+(?!\d)|\d+,\d{1,2}(?!\d)|\d+(?:\.\d+)?|\.\d+)(k(?![a-z])|m(?![a-z]))?\s?(%|percent\b|x\b|×|(?<=\d)rr?\b(?!\s*:)|rr?\b(?!\s*:?\s*\d)|\$|usd[ct]?\b|dollars?\b|bucks\b)?/i.exec(
+      /^(\$)?(0,\d+|[1-9]\d{0,2}(?:,\d{3})+(?!\d)(?:\.\d+)?|[1-9]\d{0,2}(?:\.\d{3})+,\d+(?!\d)|\d+,\d{1,2}(?!\d)|\d+(?:\.\d+)?|\.\d+)(k(?![a-z])|m(?![a-z]))?\s?(%|percent\b|x\b|×|(?<=\d)rr?\b(?!\s*:)|rr?\b(?!\s*:?\s*\d)|\$(?!\d)|usd[ct]?\b|dollars?\b|bucks\b)?/i.exec(
         rest,
       );
     if (m) {
@@ -284,14 +294,313 @@ function read(raw0: string, book: Names): Token[] {
   return out;
 }
 
-export function say(
-  s: Mine,
-  look: Look,
-  all: readonly Market[],
-  line: string,
-  here0: MarketId | null,
-  how0: { pasted?: boolean } = {},
-): Said {
+/** Stable structural key for comparing two drafts across ASR alternatives (ignores key order and trailing decimal zeros). */
+function draftSignature(v: unknown): unknown {
+  if (typeof v === 'string' && /^-?\d+(?:\.\d+)?$/.test(v)) {
+    const c = v.includes('.') ? v.replace(/\.?0+$/, '') : v;
+    return c === '-0' ? '0' : c;
+  }
+  if (Array.isArray(v)) return [...v].map(draftSignature).sort();
+  if (v && typeof v === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, val] of Object.entries(v as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : 1))) {
+      if (val === undefined) continue;
+      if (k === 'share' && draftSignature(val) === '1' && (v as Record<string, unknown>)['do'] === 'close all') continue;
+      out[k] = draftSignature(val);
+    }
+    return out;
+  }
+  return v;
+}
+
+/** Crisp short question when two ASR alternatives parse into different trades. */
+function altConflictQuestion(a: Draft, b: Draft): { field: Problem['field']; words: string } {
+  if (a.do === 'open' && b.do === 'open') {
+    if (a.market !== b.market) return { field: 'market', words: `${shortName(a.market)} or ${shortName(b.market)}?` };
+    if (a.side !== b.side)
+      return { field: 'account', words: `${a.side === 'long' ? 'Long' : 'Short'} or ${b.side === 'long' ? 'long' : 'short'}?` };
+    if (a.size.amount !== b.size.amount || a.size.in !== b.size.in) {
+      const fmt = (s: Size, m: MarketId) => (s.in === 'base' ? `${s.amount} ${shortName(m)}` : `$${s.amount}`);
+      return { field: 'size', words: `${fmt(a.size, a.market)} or ${fmt(b.size, b.market)}?` };
+    }
+    if (a.price !== b.price) return { field: 'price', words: `Limit ${a.price ?? 'market'} or ${b.price ?? 'market'}?` };
+    if (a.stop !== b.stop) return { field: 'stop', words: `Stop ${a.stop} or ${b.stop}?` };
+    if (a.target !== b.target) return { field: 'target', words: `Target ${a.target} or ${b.target}?` };
+  }
+  if (a.do === 'close' && b.do === 'close') {
+    if (a.market !== b.market) return { field: 'market', words: `${shortName(a.market)} or ${shortName(b.market)}?` };
+    if (a.share !== b.share) {
+      const pct = (x: Dec) => `${num(mul(parse(x), 100n * ONE), 2)}%`;
+      return { field: 'size', words: `Close ${pct(a.share)} or ${pct(b.share)}?` };
+    }
+    if (a.price !== b.price) return { field: 'price', words: `Limit ${a.price ?? 'market'} or ${b.price ?? 'market'}?` };
+  }
+  if (a.do === 'protect' && b.do === 'protect') {
+    if (a.stop !== b.stop) return { field: 'stop', words: `Stop ${a.stop} or ${b.stop}?` };
+    if (a.target !== b.target) return { field: 'target', words: `Target ${a.target} or ${b.target}?` };
+  }
+  return { field: 'account', words: 'Two different readings were heard. Pick the one you meant.' };
+}
+
+/** Fast heuristic: returns true when the raw line contains spoken-language features that must pass through the spoken pipeline. */
+const SPOKEN_TRIGGER =
+  /(?<![a-zäöüß])(?:wait|actually|sorry|meant|scratch|never\s*mind|forget|vergiss|warte|nee|nein|lieber|stattdessen|correction|korrektur|halt\s+stopp?|gar\s+nichts|lass\s+alles\s+offen|leave\s+.*\s+(?:alone|untouched|open)|yesterday|yesterdays|gestern|same\s+as|repeat|run\s+(?:it\s+)?back|red|green|losers?|winners?|underwater|under\s+water|biggest|largest|smallest|worst|best|bleeding|(?<!take[- ])profit|(?<!stop[- ])loss|book|minus|plus|buchgewinn|buchverlust|rot|rote|roten|grün|gruen|grüne|verlierer|gewinner|größte|kleinste|schlechteste|beste|sole|soul|etherium|suey|dodge|peppy|silber|rohöl|öl|euro?s?|eur|gbp|pounds?|chf|francs?|franken|yen|jpy|maybe|perhaps|might|dunno|should\s+(?:i|we)|reckon|what\s+if|soll\w*\s+ich|vielleicht|eventuell|überlege|ueberlege|dca|weekly|daily|monthly|morgen|später|monday|tuesday|wednesday|thursday|friday|saturday|sunday|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|weekend|wochenende|after|before|during|following|upon|until|till|nach|vor|während|waehrend|eod|moc|moo|at\s+(?:the\s+)?(?:open|close|bell)|on\s+(?:the\s+)?(?:open|close)|market\s+(?:open|close)|daily\s+close|weekly\s+close|candle\s+close|hundred|thousand|grand|point|komma|percent|prozent|bucks|dollars?|cents?|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|zero|one|two|three|four|five|six|seven|eight|nine|ten|zwanzig|dreißig|dreissig|vierzig|fünfzig|fuenfzig|sechzig|siebzig|achtzig|neunzig|hundert|tausend|zwei|drei|vier|fünf|fuenf|sechs|sieben|acht|neun|zehn|elf|zwölf|zwoelf|hälfte|haelfte|halb|viertel|drittel|fünftel|fuenftel|achtel|zehntel|quarters?|fifths?|eighths?|tenths?|kauf\w*|verkauf\w*|schließ\w*|schliess\w*|stornier\w*|risikier\w*|riskier\w*|shorten|shorte|longen|longe|dreh\w*|hebel|isoliert|ohne|einstand|einstieg|raus|weg|drunter|drüber|drueber|flatten|halve|dump|cut|chop|wipe|scrap|bail|coins|pull|switch|pare|clear|(?:buy|get|put|give|sell|pull|take|close|pick|bail)\s+me|bit\s+coin|chain\s+link|polka\s+dot|uni\s+swap|card\s+an|a\s+vax|hyper\s+liquid|doge\s+coin|s\s+and\s+p|b\s+t\s+c|e\s+t\s+h|s\s+o\s+l)(?![a-zäöüß])|[€£¥]|^\s*by\s+|\ball\s+of\s+it\b|\btake\s+(?:the\s+|my\s+)?(?:stop|target)\s+off\b|,\s*limit\b|\b(?:reduce|trim|scale|bring|size|knock|shave|drop|lower|shrink)\b[^,.!?]{0,40}\bto\b|\b(?:half|quarter|third)\s+(?:of\s+)?(?:a\s+)?(?:half|quarter|third)\b/i;
+
+/** Estimate the referenced market's mark price for 100x-separated spoken price pairs ("fifty five fifty" -> 55.50 vs 5550).
+ *  Uses the LAST mentioned market when multiple coins appear in rambling ("silver lags gold... long silver stop thirty nine fifty" -> Silver!). */
+function markHint(line: string, all: readonly Market[], look: Look, here: MarketId | null): ((val: string) => boolean) | undefined {
+  const low = line.toLowerCase();
+  let bestPos = -1;
+  let bestMark: Amount | null = null;
+  for (const m of all) {
+    if (m.kind !== 'perp') continue;
+    const b = m.base.toLowerCase();
+    const n = m.name?.toLowerCase();
+    const checks = [...(b.length >= 3 && !['me', 'not', 'move'].includes(b) ? [b] : []), ...(n && n.length >= 4 ? [n] : [])];
+    for (const key of checks) {
+      const re = new RegExp(`\\b${key}\\b`, 'g');
+      for (const hit of low.matchAll(re)) {
+        if (hit.index! > bestPos) {
+          const p = look.mark(m.id);
+          if (p !== null) {
+            bestPos = hit.index!;
+            bestMark = p;
+          }
+        }
+      }
+    }
+  }
+  const mk = bestMark ?? (here ? look.mark(here) : null);
+  if (mk === null) return undefined;
+  return (val: string) => {
+    const n = parse(val);
+    return n * 3n >= mk && n <= mk * 3n;
+  };
+}
+
+function saySingle(s: Mine, look: Look, all: readonly Market[], line: string, here0: MarketId | null, how0: SayOptions = {}): Said {
+  const trimmed = line.trim();
+  if (!trimmed) return sayCore(s, look, all, line, here0, how0);
+
+  // Fast path for clean typed commands with zero spoken triggers: preserves every existing typed offset, message & autocomplete verbatim.
+  let directTyped: Said | null = null;
+  if (!SPOKEN_TRIGGER.test(trimmed)) {
+    const direct = sayCore(s, look, all, line, here0, how0);
+    const hasUnknown = direct.parts.some((p) => p.means === null);
+    if (direct.draft !== null || !hasUnknown) return direct;
+    directTyped = direct;
+  }
+
+  // Spoken pipeline: numbers -> pronoun shielding -> self-corrections -> commentary strip -> homophones -> EN/DE clause rewrite -> safety vetoes -> filler strip
+  const near = markHint(trimmed, all, look, how0.pasted ? null : here0);
+  const norm = normalizeSpoken(line, all, Boolean(how0.owns), near);
+  if (norm.kind === 'veto') {
+    // Preserve exact typed refusal messages for non-spoken typed commands (e.g. "trailing stop on half of sol at 55").
+    if (directTyped && directTyped.draft === null && directTyped.problems.some((p) => p.weight === 'stops')) {
+      return directTyped;
+    }
+    // Preserve `laterIn` exact refusal & cut suggestion for typed over-time lines (e.g. "close half sol twap 30m").
+    if (laterIn(line).length) {
+      const direct = sayCore(s, look, all, line, here0, how0);
+      if (direct.draft === null && direct.problems.length > 0) return direct;
+    }
+    let choices = [...norm.next];
+    // Offer concrete clickable position buttons when "close my sole position" is ambiguous across held positions
+    if (choices.length === 0 && norm.words === 'Which position do you want to close?' && s.pos.length > 0) {
+      choices = s.pos.slice(0, 4).map((p) => `close ${shortName(p.market).toLowerCase()}`);
+    }
+    // Offer concrete clickable close-share buttons when close size is vague ("close most of btc", "close some eth")
+    if (
+      choices.length === 0 &&
+      norm.words.startsWith('How much exactly?') &&
+      /\b(?:close|sell|exit|cut|trim|reduce|schließ|schliess|verkauf)\b/i.test(line)
+    ) {
+      const hitPos = s.pos.find((p) => {
+        const mk = look.market(p.market);
+        const low = line.toLowerCase();
+        return (
+          (mk && new RegExp(`\\b${mk.base.toLowerCase()}\\b`).test(low)) ||
+          (mk?.name && new RegExp(`\\b${mk.name.toLowerCase()}\\b`).test(low))
+        );
+      });
+      if (hitPos) {
+        const c = shortName(hitPos.market).toLowerCase();
+        choices = [`close half ${c}`, `close 25% ${c}`, `close ${c}`];
+      }
+    }
+    // Offer an exact-amount one-tap confirmation when someone hedged a concrete number ("around $500", "roughly 1000")
+    if (choices.length === 0 && norm.words === 'Say an exact amount — nothing is guessed.') {
+      const stripped = line
+        .replace(
+          /\b(?:around|roughly|approx(?:imately)?|about|somewhere\s+around|somewhere\s+near|etwa|rund|knapp|um\s+die|ungefähr|ungefaehr|circa|ca\.?)\s+/gi,
+          '',
+        )
+        .replace(/\b(\d+(?:\.\d+)?)\s*(?:-?ish\b|(?:bucks|dollars)?\s*or\s+so\b|give\s+or\s+take\b)/gi, '$1')
+        .trim();
+      if (stripped && stripped.toLowerCase() !== line.toLowerCase()) {
+        const probe = normalizeSpoken(stripped, all, Boolean(how0.owns), near);
+        if (probe.kind === 'ok' && probe.canonical) {
+          const check = sayCore(s, look, all, probe.canonical, here0, probe.ownsSpot ? { ...how0, owns: true } : how0);
+          if (check.draft !== null && !check.problems.some((p) => p.weight === 'stops')) {
+            choices = [probe.canonical];
+          }
+        }
+      }
+    }
+    return { draft: null, parts: [], problems: [{ field: norm.field, words: norm.words, weight: 'stops' }], next: choices };
+  }
+
+  const nextHow: SayOptions = norm.ownsSpot ? { ...how0, owns: true } : how0;
+
+  // 1. History-relative ("same as yesterday", "same as yesterday but half", "same as yesterday but smaller")
+  const hist = resolveHistoryTrade(s, look, all, norm.preFillers, (canon) => sayCore(s, look, all, canon, here0, nextHow));
+  if (hist) return hist;
+
+  // 2. Portfolio-relative ("close half of everything that's red", "close my biggest position", "cut half of my worst position")
+  const port = resolvePortfolioClose(s, look, all, norm.preFillers);
+  if (port) return port;
+
+  // 3. Parse canonicalized spoken line through the core safety-checked engine
+  if (!norm.canonical) return sayCore(s, look, all, line, here0, nextHow);
+  const res = sayCore(s, look, all, norm.canonical, here0, nextHow);
+
+  // If canonical failed with no draft and original wasn't modified meaningfully, prefer direct's exact cursor offsets / messages
+  if (res.draft === null && norm.canonical.toLowerCase() === trimmed.toLowerCase()) {
+    return sayCore(s, look, all, line, here0, nextHow);
+  }
+  return res;
+}
+
+export function say(s: Mine, look: Look, all: readonly Market[], line: string, here0: MarketId | null, how0: SayOptions = {}): Said {
+  const primary = saySingle(s, look, all, line, here0, how0);
+  const alts = how0.alternatives?.filter((a) => a.trim() && a.trim().toLowerCase() !== line.trim().toLowerCase()) ?? [];
+  if (alts.length === 0) return primary;
+
+  const baseHow: SayOptions = { pasted: how0.pasted, owns: how0.owns };
+  const altResults = alts.map((text) => ({ text, res: saySingle(s, look, all, text, here0, baseHow) }));
+
+  // If primary didn't prepare a trade, stay unclear — and offer any valid alternative as a clickable choice!
+  if (!primary.draft || primary.problems.some((p) => p.weight === 'stops')) {
+    const extraChoices = altResults.filter((x) => x.res.draft !== null).map((x) => x.text);
+    if (!extraChoices.length) return primary;
+    return { ...primary, next: [...new Set([...primary.next, ...extraChoices])].slice(0, 6) };
+  }
+
+  const pSig = JSON.stringify(draftSignature(primary.draft));
+  // Full semantic fingerprint for catching acoustic disagreements even when a competing ASR transcript failed a safety/parse check
+  // (e.g. different share "half" vs "all", different/unlisted coin "btc" vs "xlm", missing stop, or vetoed modifier like "not"/"most").
+  const ALT_FILLERS = new Set([
+    'uh',
+    'um',
+    'umm',
+    'er',
+    'ah',
+    'like',
+    'just',
+    'please',
+    'bitte',
+    'mal',
+    'now',
+    'right',
+    'here',
+    'okay',
+    'ok',
+    'yeah',
+    'hey',
+    'so',
+    'well',
+    'actually',
+    'basically',
+    'honestly',
+    'the',
+    'a',
+    'an',
+    'my',
+    'me',
+    'i',
+    'of',
+    'on',
+    'in',
+    'at',
+    'for',
+    'to',
+    'with',
+    'mit',
+    'und',
+    'and',
+    'der',
+    'die',
+    'das',
+    'den',
+    'dem',
+    'mein',
+    'meine',
+    'meinen',
+    'meiner',
+    'position',
+    'positions',
+    'positionen',
+    'trade',
+    'trades',
+    'bucks',
+    'dollars',
+    'dollar',
+    'usdc',
+    'usd',
+    'worth',
+    'order',
+    'orders',
+    'market',
+    'it',
+    'this',
+    'that',
+  ]);
+  const coreFact = (raw: string): string => {
+    const n = normalizeSpoken(raw, all, Boolean(how0.owns), markHint(raw, all, look, how0.pasted ? null : here0));
+    if (n.kind === 'veto') return `VETO:${n.words}`;
+    const canonTokens = n.canonical
+      .toLowerCase()
+      .split(/[^a-z0-9$%.:-]+/)
+      .filter((w) => w && !ALT_FILLERS.has(w));
+    const preTokens =
+      n.preFillers
+        .toLowerCase()
+        .match(
+          /\$?\d+(?:\.\d+)?[%xr]?|\b(?:half|quarter|third|all|everything|full|entire|whole|most|some|rest|haelfte|hälfte|halb|viertel|drittel|alles|komplett|ganz|long|short|buy|sell|close|flip|reverse|cancel|protect|limit|stop|target|no|none|entry|spot|perp|isolated|cross|margin|add|take|red|green|losers?|winners?|biggest|largest|smallest|worst|best|except|yesterday|gestern|last|not|don'?t|never|if|when)\b/g,
+        ) ?? [];
+    return `${canonTokens.join('|')}::${preTokens.join('|')}`;
+  };
+  const pFact = coreFact(line);
+
+  for (const alt of altResults) {
+    if (alt.res.draft && !alt.res.problems.some((p) => p.weight === 'stops')) {
+      const aSig = JSON.stringify(draftSignature(alt.res.draft));
+      if (aSig !== pSig) {
+        const q = altConflictQuestion(primary.draft, alt.res.draft);
+        const choices = [...new Set([line.trim(), alt.text.trim()])];
+        return {
+          draft: null,
+          parts: primary.parts,
+          problems: [{ field: q.field, words: q.words, weight: 'stops' }],
+          next: choices,
+        };
+      }
+    } else if (coreFact(alt.text) !== pFact) {
+      // Even when the competing ASR transcript failed a safety check (e.g. "long ... stop 46000" vs "44000", or "short" vs "long"),
+      // the two transcripts heard different numbers/sides -> NEVER guess the valid one silently!
+      const choices = [...new Set([line.trim(), alt.text.trim()])];
+      return {
+        draft: null,
+        parts: primary.parts,
+        problems: [{ field: 'account', words: 'Two different readings were heard. Confirm which one you meant.', weight: 'stops' }],
+        next: choices,
+      };
+    }
+  }
+  return primary;
+}
+
+function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here0: MarketId | null, how0: SayOptions = {}): Said {
   // What somebody else wrote never means the market that happens to be on screen.
   const here = how0.pasted ? null : here0;
   const book = names(all),
@@ -410,7 +719,8 @@ export function say(
     only: 'long' | 'short' | null = null;
   const found: { t: Token; ms: readonly Market[]; except: boolean }[] = [];
   let i = 0,
-    except = false;
+    except = false,
+    shareAfterExcept = false;
   const peek = (k = 0): Token | undefined => tk[i + k];
   const skip = (list: readonly string[]): void => {
     while (peek() && list.includes(peek()!.low)) tk[i++]!.means = '';
@@ -575,10 +885,12 @@ export function say(
         continue;
       }
       if (t.unit === '%' && (j?.low === 'off' || j?.low === 'out' || verbs.some((v) => v.v === 'close'))) {
+        if (except) shareAfterExcept = true;
         has.share.push({ n: t.n / 100n, unit: '', uses: [t] });
         t.means = 'part of it';
         continue;
       }
+      if (except) shareAfterExcept = true;
       const coins = t.unit === '' && !!j && j.n === null && !KNOWN.includes(j.low) && !!called(j.low, book);
       has.size.push({ ...one(), ...(coins ? { coins } : {}) });
       t.means = t.unit === '%' ? 'part of it' : t.unit === '$' ? 'size in dollars' : 'size';
@@ -770,6 +1082,7 @@ export function say(
       continue;
     }
     if (w in PARTS) {
+      if (except) shareAfterExcept = true;
       has.share.push({ n: PARTS[w]!, unit: '', uses: [t] });
       t.means = w === 'half' ? 'half' : `a ${w}`;
       continue;
@@ -862,7 +1175,7 @@ export function say(
     if (!v?.side || more || !exits || !['long', 'short'].includes(v.t.low) || !before || isName(after)) return null;
     if (!isName(before) && !WHOSE.includes(before.low)) return null;
     if (riskSaid || has.risk.length || has.lev.length) return null;
-    if ((has.stop.length || has.target.length) && (has.entry.length || has.size.length)) return null;
+    if ((has.size.length > 0 || has.entry.length > 0) && !STOP.includes(first.low) && !first.means?.startsWith('target')) return null;
     const mine = found.some((f) => f.ms.some((m) => posOf(s, m.id)?.dir === (v.side === 'long' ? 1 : -1)));
     return mine || STOP.includes(first.low) || first.means?.startsWith('target') ? v.side : null;
   })();
@@ -877,14 +1190,29 @@ export function say(
   const off = tk.some((t) => t.low === 'off' && t.means === ''),
     closes = selling || (joined.length === 0 && (off || !exits));
   if (closes && has.share.length) joined.splice(0, 1, 'close');
-  // "close btc long" names what is held; it opens nothing. With a comma or an "and" it could be two things.
+  // "close btc long", "close my long btc", "close long btc", "close the short eth" name what is held; they open nothing.
+  // Also allow "close half of my avax long and move the stop to breakeven" when the side label precedes `,`/`and`!
   const holding =
     joined.length === 2 &&
     joined.includes('close') &&
     !except &&
     (!only || only === sides[0]) &&
     verbs.every((v) => v.v === 'close' || ['long', 'short'].includes(v.t.low)) &&
-    !/[,;&]|\b(and|then)\b/i.test(line)
+    verbs
+      .filter((v) => v.v === 'open')
+      .every((v) => {
+        const prev = tk[tk.indexOf(v.t) - 1];
+        return (
+          prev &&
+          (isName(prev) ||
+            ALL.includes(prev.low) ||
+            CLOSE.includes(prev.low) ||
+            WHOSE.includes(prev.low) ||
+            prev.low in PARTS ||
+            prev.unit === '%') &&
+          !/[,;&]|\b(and|then)\b/i.test(line.slice(0, v.t.at))
+        );
+      })
       ? sides[0]!
       : null;
   if (holding) joined.splice(0, 2, 'close');
@@ -997,8 +1325,11 @@ export function say(
   const pick = (f: { t: Token; ms: readonly Market[] }): Market | null => {
     // A coin that is paid in something this account doesn't hold is no answer.
     let ms = f.ms.some((m) => m.quote === 'USDC') ? f.ms.filter((m) => m.kind === 'perp' || m.quote === 'USDC') : f.ms;
-    // Only a trade has leverage and margin. A coin somebody owns has neither, so it isn't what they mean.
-    if ((margin !== null || (verb === null && (mode || lev !== null))) && ms.some((m) => m.kind === 'perp'))
+    // Only a trade has leverage, margin, risk-sizing, flip, or a short/long position label. A coin somebody owns has none of those.
+    if (
+      (margin !== null || lev !== null || risk || whose !== null || verb === 'flip' || (verb === null && mode !== null)) &&
+      ms.some((m) => m.kind === 'perp')
+    )
       ms = ms.filter((m) => m.kind === 'perp');
     if (dex) ms = ms.filter((m) => m.id.toLowerCase().startsWith(`${dex}:`));
     if (!ms.length) {
@@ -1010,16 +1341,43 @@ export function say(
         waits = ms.filter((m) => s.orders.some((o) => o.market === m.id)),
         asked = ms.filter(exitMeant);
       if (asked.length === 1) ms = asked;
-      else if (holds && mine.length) ms = mine;
-      else if (holds && verb !== null) {
+      else if (holds && mine.length) {
+        // Selling a coin when you hold a spot coin AND a short perp: selling closes the spot coin, never the short!
+        const sellSpot = selling && how0.owns ? mine.filter((m) => m.kind === 'spot') : [];
+        ms = sellSpot.length === 1 ? sellSpot : mine;
+      } else if (
+        selling &&
+        how0.owns &&
+        stopAim === undefined &&
+        targetAim === undefined &&
+        lev === null &&
+        !risk &&
+        !mode &&
+        mine.some((m) => m.kind === 'spot') &&
+        !mine.some((m) => m.kind === 'perp' && posOf(s, m.id)?.dir === 1)
+      ) {
+        ms = mine.filter((m) => m.kind === 'spot');
+      } else if (holds && verb !== null) {
         stop('market', lacks(`You have no ${ms[0]!.base} position.`));
         return null;
       } else if (verb === null && (stopAim !== undefined || targetAim !== undefined) && !risk && !size && !(has.stop[0] && has.target[0])) {
         stop('market', lacks(`You have no ${ms[0]!.base} position.`));
         return null;
       } else if (verb === 'cancel' && waits.length) ms = waits;
-      // Long and short are words of futures. "Buy" may mean either.
+      // Long and short are words of futures. "Buy" may mean either; outside the desk (`owns`) with no stop/leverage/risk, bare "buy" means the coin itself.
       else if (!bought && ms.some((m) => m.kind === 'perp')) ms = ms.filter((m) => m.kind === 'perp');
+      else if (
+        how0.owns &&
+        bought &&
+        !selling &&
+        stopAim === undefined &&
+        targetAim === undefined &&
+        lev === null &&
+        !risk &&
+        !mode &&
+        ms.some((m) => m.kind === 'spot')
+      )
+        ms = ms.filter((m) => m.kind === 'spot');
       if (ms.length > 1 && here && ms.some((m) => m.id === here)) ms = ms.filter((m) => m.id === here);
     }
     if (ms.length === 1) return ms[0]!;
@@ -1111,17 +1469,19 @@ export function say(
     return done(m ? { do: 'cancel', orders: 'all', market: m.id } : null);
   }
   if ((everything || only) && !named.length && (verb === 'close' || (verb === null && stopAim === undefined && targetAim === undefined))) {
-    if (share !== null || size)
+    if (shareAfterExcept) return no('size', 'Close a share of one market on its own, or keep the whole market out with “except”.');
+    if (size)
       return no(
         'size',
-        `${share === ONE / 2n ? 'Half' : 'A part'} works on one market at a time.`,
+        'A dollar or coin size works on one market at a time.',
         ...s.pos.slice(0, 5).map((p) => `close half ${shortName(p.market).toLowerCase()}`),
       );
+    if (share !== null && (share <= 0n || share > ONE)) return no('size', 'Choose up to 100% to close.');
     if (verb === null)
       return no('account', `What about ${only ? `every ${only}` : 'everything'}?`, only ? `close all ${only}s` : 'close everything');
-    if (smaller) return no('size', 'By how much? One market at a time.', 'close everything');
+    if (smaller && share === null) return no('size', 'By how much? One market at a time.', 'close everything');
     if (stopAim !== undefined || targetAim !== undefined) return no('stop', 'Nothing is left to protect when everything closes.');
-    if (!spare('all except market')) return done(null);
+    if (!spare('all except market share')) return done(null);
     const ids: MarketId[] = [];
     for (const f of spared) {
       const mine = f.ms.filter((m) => posOf(s, m.id));
@@ -1135,12 +1495,13 @@ export function say(
       ids.push(...mine.map((m) => m.id));
     }
     if (except && !ids.length) return no('market', 'Except what?', ...s.pos.map((p) => `${base} ${shortName(p.market).toLowerCase()}`));
+    const shareField = share !== null && share < ONE ? { share: text(share) } : {};
     if (only) {
       const those = s.pos.filter((p) => (p.dir === 1) === (only === 'long') && !ids.includes(p.market)).map((p) => p.market);
-      return those.length ? done({ do: 'close all', only: those }) : no('market', lacks(`You have no ${only} open.`));
+      return those.length ? done({ do: 'close all', only: those, ...shareField }) : no('market', lacks(`You have no ${only} open.`));
     }
-    if (!except && s.pos.length > 1) on(`except ${shortName(s.pos[0]!.market).toLowerCase()}`);
-    return done({ do: 'close all', ...(ids.length ? { except: [...new Set(ids)] } : {}) });
+    if (!except && s.pos.length > 1 && share === null) on(`except ${shortName(s.pos[0]!.market).toLowerCase()}`);
+    return done({ do: 'close all', ...(ids.length ? { except: [...new Set(ids)] } : {}), ...shareField });
   }
   if (named.length > 1)
     return no(
@@ -1500,6 +1861,10 @@ export function say(
     return done(null);
   }
   if (spot) {
+    if (lev !== null) return no('leverage', 'Spot coins don’t use leverage. Buy the coin without leverage, or use futures.');
+    if (risk) return no('size', 'Spot coins don’t size by stop risk. Say how much in dollars or coins.');
+    if ((stopAim !== undefined && stopAim !== 'none') || (targetAim !== undefined && targetAim !== 'none'))
+      return no('stop', 'Remove attached exits from this spot order, or use futures for a stop or target.');
     stopAim ??= 'none';
     targetAim ??= 'none';
   }
@@ -1519,6 +1884,9 @@ export function say(
   if (!st || !tg) {
     if (!st && !problems.some((x) => x.weight === 'stops')) stop('stop', 'There is no entry yet.');
     return done(null);
+  }
+  if (how.in === 'risk' && st === 'none') {
+    return no('stop', 'Sizing by risk needs a stop. Set a stop, or size in dollars.', `${coin} stop ${suggest(m, dir, start)}`);
   }
   if (p && p.dir !== dir && st === 'entry')
     return no(

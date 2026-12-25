@@ -1,7 +1,7 @@
 import { useStopMove } from '../parts/StopKeys';
 import { Shell } from '../core';
 // The chart as an instrument. The Stage draws and feels; here stand only the words, the menus and what they change.
-import { atThat, moved } from '../../../base/at-price';
+import { atThat } from '../../../base/at-price';
 import { aheadAt, atExit, atStop, atTarget } from '../../../base/exits.ts';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { abs, cmp, div, sub, toPixel } from '../../../base/dec';
@@ -29,7 +29,7 @@ import {
   val,
   units,
 } from '../core';
-import { FrameContext, useFrame, useHands, type BoxProps, type Part } from '../parts';
+import { entryOf, madeAt, FrameContext, useFrame, useHands, type BoxProps, type Part } from '../parts';
 import { More, Named } from '../look';
 import { plotInk } from '../look/chart';
 import './chart.css';
@@ -1162,7 +1162,8 @@ function Untaken({ m, at, now, away }: { m: Market; at: Dec; now: Dec; away: Dec
     size = plan?.preview.size;
   const ends = (p: Dec | undefined, kind: 'stop' | 'target') =>
     !!p && p !== 'none' && (cmp(at, p) === 0 || cmp(at, p) < 0 === (long === (kind === 'stop')));
-  const from = plan?.draft.when ?? plan?.draft.price ?? now,
+  const orders = plan?.draft.do === 'ladder' ? plan.draft.count : 1,
+    from = (plan?.draft.do === 'open' ? plan.draft.when : null) ?? (plan && entryOf(plan)) ?? now,
     liquidation = plan?.preview.liquidation.after;
   // Without a stop that comes first, the exchange ends the trade there: farther away it makes no more.
   const gone = !!liquidation && plan?.draft.stop === 'none' && (long ? cmp(at, liquidation) <= 0 : cmp(at, liquidation) >= 0);
@@ -1171,12 +1172,12 @@ function Untaken({ m, at, now, away }: { m: Market; at: Dec; now: Dec; away: Dec
     !plan || !size
       ? null
       : gone
-        ? moved(plan.draft.side, size, from, liquidation)
+        ? madeAt(plan, from, liquidation)
         : end === 'stop'
           ? plan.preview.ifStop
           : end === 'target'
             ? plan.preview.ifTarget
-            : moved(plan.draft.side, size, from, at);
+            : madeAt(plan, from, at);
   const far = Math.abs(Number(away)),
     way = cmp(at, now) < 0 ? ('down' as const) : ('up' as const),
     n = daily && far >= 0.002 ? reached(daily, within, way, far, Date.now()) : null;
@@ -1189,7 +1190,9 @@ function Untaken({ m, at, now, away }: { m: Market; at: Dec; now: Dec; away: Dec
             <span>{gone ? 'or more, liquidated at ' + price(liquidation, m) : end ? 'at its ' + end : 'before fees'}</span>
           </div>
           <div className="pair">
-            <span>The {long ? 'long' : 'short'} in your ticket</span>
+            <span>
+              The {long ? 'long' : 'short'} in your ticket{orders > 1 && ', all ' + orders + ' filled'}
+            </span>
             <span>
               {units(size)} {m.base}
             </span>
@@ -1300,7 +1303,7 @@ function DragCard({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
   const before = !card.still && card.as === 'stop' && !drafted && card.mark.kind === 'stop' ? atExit(mine?.stop) : null;
   const more = before && result ? sub(before, result) : null;
   const side = plan ? plan.draft.side : mine?.side;
-  const from = plan?.draft.price ?? q?.mark;
+  const from = (plan && entryOf(plan)) ?? q?.mark;
   const way = side === 'short' ? 'up' : 'down';
   const far = from && card.as === 'stop' ? Math.abs(toPixel(card.price) / Number(from) - 1) : 0;
   const n = card.as === 'stop' && daily && far > 0 ? reached(daily, within, way, far, Date.now()) : null;
@@ -1347,7 +1350,7 @@ function DragCard({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
           )}
           {card.as === 'price' && preview?.value && (
             <div className="pair">
-              <span>Order value</span>
+              <span>{plan?.draft.do === 'ladder' ? 'Value of all ' + plan.draft.count : 'Order value'}</span>
               <span>{cash(preview.value)}</span>
             </div>
           )}

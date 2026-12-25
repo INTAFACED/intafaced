@@ -160,7 +160,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
         <div className="empty">Reading…</div>
       </>
     );
-  const swap = swapOf(plug, { ...x, more: l?.more ?? null }),
+  const swap = swapOf(plug, x),
     paid = !!l && onlyPaid(l);
   return (
     <>
@@ -172,8 +172,8 @@ export function LineIs({ id }: { id: string }): JSX.Element {
           made ? (
             figureOf(made)
           ) : swap ? (
-            // what came of it: the coin, or the dollars. What went stands under it.
-            <>{swap.bought ? swap.coin : cash(swap.usd)}</>
+            // what came of it, after the fee: the coin, or the dollars. What went stands under it.
+            <>{swap.came}</>
           ) : brought(x) ? (
             <span className={tone(brought(x))}>{listed(x.what, brought(x)!, true)}</span>
           ) : (

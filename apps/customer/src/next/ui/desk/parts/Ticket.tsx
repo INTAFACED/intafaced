@@ -37,6 +37,7 @@ import {
 } from '../core';
 
 import { usePlan, valid, shifted, type Plan } from './plan';
+import { Band, Count, rungColumns, Rungs } from './Ladder';
 import { Field, Head } from '../look';
 import { Margin } from './Margin';
 import { UnitPick, type UnitChoice } from './UnitPick';
@@ -202,13 +203,14 @@ function WatchTicket({ m }: { m: Market }) {
   const t = usePlan(m);
   return <PublicPosition m={m} t={{ ...t, draft: null }} />;
 }
-function focusSize() {
-  const input = document.querySelector<HTMLInputElement>('.ticket [data-label="Size"] input,.ticket [data-label="Risk $"] input');
+function focusSize(form: HTMLFormElement | null) {
+  const input = form?.querySelector<HTMLInputElement>('[data-label="Size"] input, [data-label="Risk $"] input');
   if (!input) return;
   input.focus();
   input.select();
 }
 function OrderTicket({ m }: { m: Market }) {
+  const form = useRef<HTMLFormElement>(null);
   const t = usePlan(m),
     { preview: v, quote: q, side, pos, selected } = t;
   const link = useLink();
@@ -222,7 +224,8 @@ function OrderTicket({ m }: { m: Market }) {
   // A stop or a target that can't stand makes nothing: over the button it says why.
   const stands = (field: 'stop' | 'target') => !v?.problems.some((x) => x.weight === 'stops' && x.field === field);
   // Stops that close only a part leave no figure for the whole: then this order speaks for itself, or the part they do close.
-  const part = t.draft?.do === 'open' && v?.stops && cmp(v.stops.covers, v.stops.of) < 0 ? v.stops : null,
+  const opens = t.draft?.do === 'open' || t.draft?.do === 'ladder' ? t.draft : null;
+  const part = opens && v?.stops && cmp(v.stops.covers, v.stops.of) < 0 ? v.stops : null,
     own = part && v?.ownIfStop != null;
   const ifStop = (selected && !coverage(selected).full) || !stands('stop') ? null : own ? v.ownIfStop : atStop(v);
   const { near, reach } = ifStop != null && !!own === (v?.ownIfStop != null) ? stopOf(v) : { near: null, reach: null };
@@ -240,20 +243,19 @@ function OrderTicket({ m }: { m: Market }) {
     return <span aria-label={`Estimated profit or loss${basis} if filled at the ${what}`}>{`At ${what}${basis}`}</span>;
   };
   const smaller =
-    t.draft?.do === 'open' &&
-    t.draft.size.in === 'quote' &&
-    v?.value != null &&
-    cmp(round(t.draft.size.amount, 2, 'half-up'), round(v.value, 2, 'half-up')) > 0;
+    opens?.size.in === 'quote' && v?.value != null && cmp(round(opens.size.amount, 2, 'half-up'), round(v.value, 2, 'half-up')) > 0;
   const depth = v?.problems.find((issue) => issue.field === 'size' && issue.weight === 'warns');
   // A coin at the price of now is sized at the worst price the order may get, so that it never costs more than was typed.
   const roomy = m.kind === 'spot' && t.draft?.do === 'open' && t.draft.kind === 'market';
   const reason = depth ? 'Book depth' : !smaller ? null : roomy ? 'Price room' : 'Size step';
   // The ticket is a new object at every draw; only push into `link` when the chart-visible draft/preview fields actually change.
-  const { draft, issue: wrong, stopTo: moveStop, enableTarget, targetTo, kindTo, limitTo } = t;
+  // A ladder that can't be placed at these prices keeps its lines, so that a hand can pull them back.
+  const { stopTo: moveStop, enableTarget, targetTo, kindTo, limitTo, fromTo, toTo } = t,
+    wrong = t.ladder && t.turnedDown ? null : t.issue;
   const linkKey =
-    draft?.do === 'open' && v && !wrong
+    opens && v && !wrong
       ? JSON.stringify([
-          draft,
+          opens,
           v.size,
           v.price,
           v.worst,
@@ -266,6 +268,9 @@ function OrderTicket({ m }: { m: Market }) {
           v.exits,
           v.liquidation,
           v.effect,
+          v.rungs,
+          v.average,
+          t.issue,
         ])
       : '';
   const lastLink = useRef<string | null>(null);
@@ -273,9 +278,9 @@ function OrderTicket({ m }: { m: Market }) {
     if (linkKey === lastLink.current) return;
     lastLink.current = linkKey;
     link.update(
-      linkKey && draft?.do === 'open' && v && !wrong
+      linkKey && opens && v && !wrong
         ? {
-            draft,
+            draft: opens,
             preview: v,
             move: moveStop,
             moveTarget: (to) => {
@@ -286,10 +291,11 @@ function OrderTicket({ m }: { m: Market }) {
               kindTo('limit');
               limitTo(to);
             },
+            moveEnd: (end, to) => (end === 'from' ? fromTo : toTo)(to),
           }
         : null,
     );
-  }, [link, linkKey, v, draft, wrong, moveStop, enableTarget, targetTo, kindTo, limitTo]);
+  }, [link, linkKey, v, opens, wrong, moveStop, enableTarget, targetTo, kindTo, limitTo, fromTo, toTo]);
   useEffect(
     () => () => {
       lastLink.current = null;
@@ -306,7 +312,7 @@ function OrderTicket({ m }: { m: Market }) {
   ] satisfies UnitChoice<typeof t.unit>[];
   const rests = !selected && t.kind === 'limit' && t.when == null,
     // Post only has its tick. The list is there only for what the tick can't say.
-    fills = rests && (t.ways?.once || t.ways?.time || t.lasts === 'now or never' || t.lasts === 'time');
+    fills = rests && !t.ladder && (t.ways?.once || t.ways?.time || t.lasts === 'now or never' || t.lasts === 'time');
   const step = (raw: string | null | undefined) => m.priceStep(raw && valid(raw) ? raw : (q?.mark ?? '1'));
   const exits: Exit[] = [];
   if (!selected && t.protect)
@@ -334,14 +340,13 @@ function OrderTicket({ m }: { m: Market }) {
       !(pos?.side === side && (pos.stop || onItsWay(val(waiting), m.id))),
     habit = useUsual(none),
     [tabbed, tab] = useState<{ market: string; after: unknown } | null>(null);
-  const d = t.draft?.do === 'open' ? t.draft : null,
-    usual =
-      none && d && !t.issue
-        ? usualFor(t.p, m, habit, side, t.when ?? v?.price ?? t.ref, (stop) => {
-            const { cover: _c, ...o } = d;
-            return { ...o, stop };
-          })
-        : null;
+  const usual =
+    none && opens && !t.issue
+      ? usualFor(t.p, m, habit, side, t.when ?? (v?.rungs ? v.rungs.at(-1)!.price : v?.price) ?? t.ref, (stop) => {
+          const { cover: _c, ...o } = opens;
+          return { ...o, stop };
+        })
+      : null;
   const fresh = tabbed?.market !== m.id || tabbed.after !== accepted;
   function takeUsual() {
     if (!usual) return;
@@ -372,6 +377,10 @@ function OrderTicket({ m }: { m: Market }) {
       'trigger order'
     ) : selected ? (
       'close ' + t.sizeValue + '%'
+    ) : t.ladder ? (
+      <>
+        {t.count}-step <span className="direction">{side}</span>
+      </>
     ) : (
       <>
         {pos?.side === side ? 'add to ' : ''}
@@ -397,10 +406,11 @@ function OrderTicket({ m }: { m: Market }) {
       return;
     }
     if (action.startsWith('Size ')) t.setPct(div(action.slice(5, -1), '100', 'half-up'));
-    else if (action === 'Focus size') focusSize();
+    else if (action === 'Focus size') focusSize(form.current);
     else {
       if (t.selected) t.sizeTo(null);
       t.reduceTo(false);
+      t.ladderTo(false);
       t.sideChange(action.startsWith('Buy') ? 'long' : 'short');
       t.kindTo(action.endsWith('limit') ? 'limit' : 'market');
     }
@@ -408,11 +418,11 @@ function OrderTicket({ m }: { m: Market }) {
   // An instruction is carried out once, on the ticket as it stands then, synchronously before paint so buffered keys land on Frame 1.
   useLayoutEffect(() => carryOut(), [instruction, m.id]);
   const booked = useRef<typeof limit>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (limit && limit !== booked.current && limit.market === m.id && t.kind === 'limit' && t.ref === limit.price) {
-      // The price stands; what is missing is how much. Enter reviews.
+      // Each click, even at the same price, sends the next digit to Size before it can be a percentage shortcut.
       booked.current = limit;
-      focusSize();
+      focusSize(form.current);
     }
   }, [limit, m.id, t]);
   // It stands where the review stands otherwise: a press meant for the review never starts it (#17797).
@@ -425,6 +435,7 @@ function OrderTicket({ m }: { m: Market }) {
         {m.kind === 'perp' ? <Margin m={m} t={t} /> : <small>Spot</small>}
       </Head>
       <form
+        ref={form}
         onFocus={(e) => {
           // Pointer focus comes before click. Inserting Exposure here moves the action out from under the press.
           if (!e.target.matches('.orderAction .cta') || e.target.matches(':focus-visible')) edit(true);
@@ -435,7 +446,9 @@ function OrderTicket({ m }: { m: Market }) {
         onChange={() => edit(true)}
         className="scroll orderForm"
         data-market-estimate={marketEstimate ? estimate : undefined}
-        data-limit-estimate={rests && m.kind === 'perp' ? estimate : undefined}
+        data-limit-estimate={rests && !t.ladder && m.kind === 'perp' ? estimate : undefined}
+        data-ladder-estimate={t.ladder ? estimate : undefined}
+        style={t.ladder ? ({ '--rung-rows': Math.ceil(t.count / rungColumns(t.count)) } as React.CSSProperties) : undefined}
         data-open={t.typed || undefined}
         aria-label={'Order for ' + called(m.id)}
         onSubmit={(e) => {
@@ -508,7 +521,8 @@ function OrderTicket({ m }: { m: Market }) {
         {!selected && t.when != null && (
           <Field label="Trigger price" step={step(t.when)} value={t.when} change={t.waitFor} unit={m.quote} />
         )}
-        {t.kind === 'limit' && (
+        {t.ladder && <Band m={m} t={t} />}
+        {t.kind === 'limit' && !t.ladder && (
           <Field label="Limit price" step={step(t.ref)} value={t.ref ?? ''} change={t.limitTo} unit={m.quote}>
             <button
               type="button"
@@ -520,6 +534,11 @@ function OrderTicket({ m }: { m: Market }) {
               {q?.last ? 'Last' : 'Mark'}
             </button>
           </Field>
+        )}
+        {t.ladder && (
+          <div className="spread expires">
+            <Count t={t} />
+          </div>
         )}
         {fills && (
           <label className="spread expires">
@@ -650,6 +669,11 @@ function OrderTicket({ m }: { m: Market }) {
               Post only
             </label>
           )}
+          {t.canLadder && (
+            <button type="button" title="Several limit orders across a price range" onClick={() => t.ladderTo(!t.ladder)}>
+              {t.ladder ? '− Ladder' : '+ Ladder'}
+            </button>
+          )}
         </div>
         {usual && <UsualLine of={usual} m={m} tab={fresh} take={takeUsual} />}
         <ExitFields m={m} from={t.when ?? t.ref} exits={exits} />
@@ -670,6 +694,12 @@ function OrderTicket({ m }: { m: Market }) {
               )}
               {cash(v.value)}
             </Pair>
+            {v.rungs && (
+              <>
+                <Pair name={v.rungs.length + ' orders · average'}>{price(v.average, m)}</Pair>
+                <Rungs list={v.rungs} base={rungColumns(v.rungs.length) === 2 ? undefined : m.base} m={m} />
+              </>
+            )}
             {byRisk && v.ownIfStop != null && (
               <Pair name="Added risk · after fees">
                 <span className={tone(v.ownIfStop)}>{makes(v.ownIfStop)}</span>
@@ -730,7 +760,23 @@ function OrderTicket({ m }: { m: Market }) {
             </div>
             {(ifStop != null || ifTarget != null) && (
               <div className="wholeRisk">
-                <Pair name={<b>{own ? 'This order' : part ? 'Covered part' : pos ? 'Whole position' : 'This trade'}</b>}>
+                <Pair
+                  name={
+                    <b>
+                      {own
+                        ? v.rungs
+                          ? 'These orders'
+                          : 'This order'
+                        : part
+                          ? 'Covered part'
+                          : pos
+                            ? 'Whole position'
+                            : v.rungs
+                              ? 'If all ' + v.rungs.length + ' fill'
+                              : 'This trade'}
+                    </b>
+                  }
+                >
                   <small>Est. after fees</small>
                 </Pair>
                 {part && (

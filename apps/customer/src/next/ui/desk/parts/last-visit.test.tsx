@@ -3,10 +3,13 @@
 import { act, Activity } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Account, Known, Live, Order, Plug, Position } from '../../../plug';
+import { cell } from '../../../live/cell';
+import type { Account, Candle, Known, Live, Market, Order, Plug, Position, Quote } from '../../../plug';
 import { DeskEntrance, Engine, Shell } from '../core';
+import { FirstSteps } from '../FirstTrade';
+import { TicketLink } from '../Link';
 import { Ledger } from './Ledger';
-import { Wallet } from './Markets';
+import { Wallet, Watch } from './Markets';
 
 // The line above a list belongs to the desk's boxes, which don't stand here.
 vi.mock('../after', async (real) => ({ ...(await real<object>()), AfterLine: () => null }));
@@ -180,6 +183,84 @@ test('a visit waits for a fresh balance once and labels a late one, even on a re
     await show('old');
     expect(document.body.textContent).toMatch(/old.*9,000/);
   } finally {
+    vi.useRealTimers();
+  }
+});
+
+// Catches: small market lists starving order reviews with one history request per row (#17238, #17280, #18398).
+// Reading cached points is free. It is the subscriptions made by the mounted list that start work.
+test.each(['Watchlist', 'First steps'])('%s opens markets through a stalled batch and asks only for missing histories in turns', (room) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(500);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(500);
+  const go = vi.fn(),
+    ids = ['BTC-PERP', 'ETH-PERP', 'SOL-PERP', 'XRP-PERP', 'AVAX-PERP'],
+    markets = ids.map((id) =>
+      partial<Market>({ id, base: id.split('-')[0]!, kind: 'perp', open: true, group: 'crypto', priceStep: () => '1' }),
+    ),
+    quote = known(partial<Quote>({ mark: '10', change24h: '0' })),
+    points = [1, 2].map((t) => ({ t, o: 10, h: 10, l: 10, c: 10, v: 1 })),
+    all = Object.fromEntries(ids.map((id) => [id, points])),
+    lately = cell<Readonly<Record<string, readonly Candle[]>>>(),
+    watching = new Set<{ id: string }>(),
+    active = () => new Set([...watching].map((x) => x.id)),
+    plug = partial<Plug>({
+      mode: 'watching',
+      watchlist: Object.assign(known(ids), { set: vi.fn() }),
+      account: known(account('0')),
+      positions: known([]),
+      markets: known(markets),
+      quotes: known({}),
+      quote: () => quote,
+      candles: (id) => ({
+        ...known(points),
+        older: async () => false,
+        watch() {
+          const row = { id };
+          watching.add(row);
+          return () => void watching.delete(row);
+        },
+      }),
+    });
+  const draw = (batch: boolean) =>
+    act(() =>
+      root.render(
+        <Engine.Provider value={batch ? { ...plug, lately } : plug}>
+          <Shell.Provider value={{ market: 'BTC-PERP', go } as never}>
+            <TicketLink>{room === 'Watchlist' ? <Watch /> : <FirstSteps orders={false} />}</TicketLink>
+          </Shell.Provider>
+        </Engine.Provider>,
+      ),
+    );
+  const read = (value: typeof all) => act(() => lately.set({ is: 'known', at: 1, value }));
+  try {
+    draw(true);
+    expect(watching.size).toBe(0);
+    act(() => lately.set(LOST));
+    act(() => [...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith('ETH'))!.click());
+    expect(go).toHaveBeenCalledWith('desk', 'ETH-PERP');
+    expect(watching.size).toBe(0);
+    read(all);
+    expect(watching.size).toBe(0);
+
+    const filtered = { ...all };
+    delete filtered['ETH-PERP'];
+    read(filtered);
+    expect(active().has('ETH-PERP')).toBe(true);
+    expect(active().has('SOL-PERP')).toBe(false);
+    read(all);
+    expect(watching.size).toBe(0);
+
+    // A service that keeps no lines returns an empty record. Another source may omit the batch altogether.
+    if (room === 'First steps') read({});
+    else draw(false);
+    expect(active().size).toBeLessThan(ids.length);
+    act(() => void vi.advanceTimersByTime(10_000));
+    expect(active()).toEqual(new Set(ids));
+    act(() => root.render(null));
+    expect(watching.size).toBe(0);
+  } finally {
+    vi.restoreAllMocks();
     vi.useRealTimers();
   }
 });

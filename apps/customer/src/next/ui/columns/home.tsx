@@ -6,7 +6,7 @@ import { stillGoes } from '../../base/fired.ts';
 import { alertStateLabel } from '../../base/alerts.ts';
 import type { Alerts } from '../../plug/markets.ts';
 import type { Gap, Move } from '../../plug/money.ts';
-import { listed } from './cents.ts';
+import { arrived, listed } from './cents.ts';
 import { numberWords } from './locale.ts';
 import { memo, type JSX } from 'react';
 import { add, apportion, cmp, isZero, mul, toPixel } from '../../base/dec.ts';
@@ -478,12 +478,23 @@ type Moved = {
   amount: Dec | null;
   more?: string | null;
   did?: { size: Dec; price?: Dec };
+  arrives?: { amount: Dec; asset: string };
 };
+interface Swap {
+  bought: boolean;
+  coin: string;
+  sized: boolean;
+  /** What it was worth at its price, before the fee. */
+  usd: Dec;
+  price: Dec | null;
+  /** What arrived, after the fee. Null: this list doesn't say, so nobody may write that something did. */
+  came: string | null;
+}
 /**
- * A coin bought or sold for dollars: how much of it, at which price, and what it was worth. The size comes from the line's own words
+ * A coin bought or sold for dollars: how much of it, at which price, what it was worth and what arrived. The size comes from the line's own words
  * ("0.01 at 47415"), or from what the exchange showed of the order. Null: this is no such exchange, or nobody knows what it was worth.
  */
-export function swapOf(plug: Plug, x: Moved): { bought: boolean; coin: string; sized: boolean; usd: Dec; price: Dec | null } | null {
+export function swapOf(plug: Plug, x: Moved): Swap | null {
   if (x.what !== 'trade' || !x.market || marketsBy(plug).get(x.market)?.kind !== 'spot') return null;
   // The exchange says no amount for a coin: size and price say it.
   const told = /^([\d.]+) at ([\d.]+)$/.exec(x.more ?? ''),
@@ -497,12 +508,13 @@ export function swapOf(plug: Plug, x: Moved): { bought: boolean; coin: string; s
     sized: !!size,
     usd: dollars.replace(/^-/, ''),
     price: x.did?.price ?? told?.[2] ?? null,
+    came: x.arrives ? arrived(x.arrives) : null,
   };
 }
-/** The same in one line, what went and what came, in no colour, because it is never a win or a loss: "$474.15 → 0.01 BTC". */
+/** The same in one line, what went and what came after the fee, in no colour, because it is never a win or a loss: "$474.15 → 0.009993 BTC". */
 export function swapped(plug: Plug, x: Moved): string | null {
   const s = swapOf(plug, x);
-  return s && (s.bought ? `${cash(s.usd)} → ${s.coin}` : `${s.coin} → ${cash(s.usd)}`);
+  return s?.came ? `${s.bought ? cash(s.usd) : s.coin} → ${s.came}` : null;
 }
 /** What something brought. An order that only opened has cost its fee and lost nothing: it stays quiet. */
 export function Made({

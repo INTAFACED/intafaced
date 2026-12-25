@@ -70,11 +70,11 @@ export class Times {
   private key = '';
   private worth = new Map<string, number | null>();
   private ready = false;
-  private readonly offLine: () => void;
-  constructor(plug: Plug) {
+  private offLine: (() => void) | null = null;
+  constructor(plug: Plug, startOpen = true) {
     this.plug = plug;
     this.line.span = 'month';
-    this.engine = new Engine(plug, this.line, 'home', 'Columns');
+    this.engine = new Engine(plug, this.line, 'home', 'Columns', startOpen);
     this.engine.thenSays = 'This is how things stood. What you bought later wasn’t there yet.';
     this.engine.drawn.add(() => {
       this.at = this.line.moment;
@@ -84,10 +84,18 @@ export class Times {
       if (this.ready) this.follow();
       for (const f of this.all) f();
     });
+    if (startOpen) this.attachLine();
+  }
+  private attachLine(): void {
+    if (this.offLine) return;
     // Wait to subscribe to per-asset historical candles until the user actually scrubs or projects the timeline.
     this.offLine = this.line.watch(() => {
       if (this.line.moment.is !== 'now') this.wake();
     });
+  }
+  open(): void {
+    this.attachLine();
+    this.engine.open();
   }
   wake = (): void => {
     if (!this.ready) {
@@ -96,7 +104,8 @@ export class Times {
     }
   };
   close(): void {
-    this.offLine();
+    this.offLine?.();
+    this.offLine = null;
     this.engine.close();
   }
   watch = (f: () => void): (() => void) => {
@@ -328,7 +337,7 @@ export class Times {
   /** How far its price has come since then, or would go. */
   went(asset: string): number | null {
     const m = this.at;
-    if (m.is === 'if') return m.move;
+    if (m.is === 'if') return !m.only || m.only.symbol === asset ? m.move : 0;
     const b = this.back(`coin:${asset}`);
     return b ? 1 / b - 1 : null;
   }
@@ -421,7 +430,7 @@ export class Times {
   /** Which moment it is, in words. */
   word(): string {
     const m = this.at;
-    return m.is === 'then' ? stamp(m.t, this.line.span) : m.is === 'if' ? moveWord(m.move) : '';
+    return m.is === 'then' ? stamp(m.t, this.line.span) : m.is === 'if' ? moveWord(m.move, m.only?.symbol) : '';
   }
 }
 

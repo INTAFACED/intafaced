@@ -18,6 +18,7 @@ import { cell } from './cell';
 import * as account from './account';
 import { standing, whatIf } from './act';
 import { createCopy } from './copy';
+import { createReplay } from './replay';
 import { copyHistory } from './copy/line';
 import { standingOf } from './copy/standing';
 import { forVisitors } from './copy/visitor';
@@ -271,6 +272,7 @@ const typed: SayDeps = {
   holdings: money.holdings,
   gaps: money.gaps,
   watchlist,
+  trades,
   setting: (id) => orders.leverage(id),
   lastRisk: () => {
     const now = lastRisk.read();
@@ -640,6 +642,7 @@ const plug: Plug = {
     ...day.part,
   }),
   person,
+  replay: createReplay(() => api.read()),
   rest: { ...createRest(trades, orders.preview), ...ownRules },
   review(draft, along) {
     if (topUps.isMine(draft)) return topUps.review(draft);

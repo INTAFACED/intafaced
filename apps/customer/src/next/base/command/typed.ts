@@ -6,12 +6,13 @@
 import type { Dec, Known, Live, Market, MarketId, Plug, Position, Quote, Range } from '../../plug.ts';
 import type { MoneyDraft, Where } from '../../plug/money.ts';
 import { atThat, ifClosed } from '../at-price.ts';
-import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, sign, sub, toStep } from '../dec.ts';
+import { coinIn, guarding, ifMoved, resting, withWaits, type Coin } from '../if-moved.ts';
+import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, round, sign, sub, toStep } from '../dec.ts';
 import { noBetter } from '../dollars.ts';
 import { age, countdown, percent, price, size } from '../format.ts';
 import { madeBy } from '../made.ts';
-import { accountAmount } from '../total.ts';
-import { isOld } from '../old.ts';
+import { accountAmount, countedIn, unreadOf } from '../total.ts';
+import { currentPosition } from '../cover.ts';
 import { whileAway } from '../waits.ts';
 import { sendMoney } from './deeds.ts';
 import { doneLine, limitLine, moveLine } from './limits.ts';
@@ -32,6 +33,8 @@ interface Said {
   of?: readonly MarketId[];
   from?: Live<unknown>;
   copy?: string;
+  /** The same words can give a rate without a position, and money with one. */
+  rate?: true;
   more?: readonly Act[];
 }
 const tone = (a: Dec): Tone | undefined => (sign(a) > 0 ? 'up' : sign(a) < 0 ? 'down' : undefined);
@@ -91,9 +94,30 @@ const since = (s: Seen, m: Market): string => {
   const k = quoteOf(s, m);
   return k.is === 'old' ? ` · price ${age(k.at, s.now())} old` : '';
 };
-const lacks = (s: Seen, m: Market): string =>
-  isOld(s.plug.positions) ? `Checking what you have open in ${m.base}` : `You have no ${m.base} position`;
-const positionIn = (s: Seen, m: Market): Position | undefined => val(s.plug.positions.read())?.find((p) => p.market === m.id);
+/** Only a current list can establish absence. Keep the reason from the same read as the lookup. */
+function positionsNow(s: Seen, m?: Market) {
+  const read = s.plug.positions.read();
+  if (read.is === 'known') return { positions: read } as const;
+  if (val(s.plug.who.read())?.as === 'visitor') return { title: 'Sign in to see your positions' } as const;
+  if (read.is === 'unknown') return { title: 'Your positions can’t be read right now' } as const;
+  return {
+    title: m ? `Checking what you have open in ${m.base}` : 'Checking what you have open',
+    last: read.is === 'old' ? read : undefined,
+  } as const;
+}
+function positionIn(s: Seen, m: Market) {
+  const read = positionsNow(s, m);
+  if (!read.positions)
+    return {
+      p: null,
+      missing: read.title,
+      last: read.last?.value.find((p) => p.market === m.id),
+      at: read.last?.at,
+      checking: read.title,
+    } as const;
+  const p = currentPosition(read.positions, m.id);
+  return p ? ({ p, missing: null } as const) : ({ p: null, missing: `You have no ${m.base} position` } as const);
+}
 const NUM = String.raw`\$?\s?(?:\d[\d,]*(?:\.\d+)?|\.\d+)\s?(?:k|m)?`;
 const DOLLAR = String.raw`(?:usdc?|usdt|dollars?|bucks|\$)`;
 const num = (raw: string): Dec | null => {
@@ -176,11 +200,11 @@ function distance(s: Seen, names: Shelf, t: string): Said | null {
   const m = a && marketBy(s, names, a[1]!);
   if (!a || !m) return null;
   const what = GOALS[a[3]!.toLowerCase()]!,
-    p = positionIn(s, m),
+    { p, missing } = positionIn(s, m),
     from = a[2] ? num(a[2]) : markOf(s, m),
     of = [m.id];
   if (!from) return none(m);
-  if (!p) return { title: lacks(s, m), note: '', of, more: [go(s, m)] };
+  if (!p) return { title: missing, note: '', of, more: [go(s, m)] };
   const to =
     what === 'liquidation'
       ? p.liquidation
@@ -225,11 +249,14 @@ function funding(s: Seen, names: Shelf, t: string): Said | null {
     of = [m.id],
     more = [go(s, m)];
   if (!q) return none(m);
-  if (!f) return { title: `${m.base} has no funding`, note: m.kind === 'spot' ? 'You own the coin' : 'Not known right now', of, more };
+  if (!f)
+    return m.kind === 'spot'
+      ? { title: `${m.base} spot has no funding`, note: '', of, more }
+      : { title: `${m.base} funding is not known right now`, note: '', of, more };
   const left = countdown(f.next, s.now()),
     rate = percent(f.rate, { places: 4 }),
     year = percent(mul(f.rate, div('8760', String(f.everyHours), 'half-up'), 'half-up'), { places: 1 }),
-    p = positionIn(s, m);
+    { p } = positionIn(s, m);
   const each = `${rate} every ${f.everyHours === 1 ? 'hour' : `${f.everyHours} hours`}, ${year} a year`;
   if (!p)
     return {
@@ -239,6 +266,7 @@ function funding(s: Seen, names: Shelf, t: string): Said | null {
       note: each + since(s, m),
       of,
       copy: f.rate,
+      rate: true,
       more,
     };
   const pay = mul(p.value, p.side === 'long' ? neg(f.rate) : f.rate, 'half-up');
@@ -252,14 +280,44 @@ function funding(s: Seen, names: Shelf, t: string): Said | null {
   };
 }
 
+/** What they own, each coin with the stops and the orders that wait on it, as Home counts it. Null: that isn't read. */
+function ownedNow({ plug }: Seen, names: Shelf): readonly Coin[] | null {
+  const read = plug.holdings.read(),
+    holdings = read.is === 'known' ? read.value : null,
+    quotes = val(plug.quotes.read());
+  return (
+    holdings &&
+    withWaits(
+      countedIn(holdings),
+      resting(val(plug.orders.read()) ?? []),
+      guarding(val(plug.owned?.read())),
+      (id) => coinIn(names.by.get(id)),
+      (id) => quotes?.[id]?.mark ?? null,
+    ).filter((c) => c.asset !== 'USDC')
+  );
+}
+/** What the coins themselves make, and the words for what of them is in no sum. */
+interface Coins {
+  readonly change: Dec;
+  readonly left: readonly string[];
+}
 /** "btc -10 eth +5", "everything falls 10%", "sol 60". Signed or with %: that far from now. Else the price itself. */
 function whatIf(s: Seen, names: Shelf, t: string): Said | null {
   const a = /^(?:what\s+(?:happens\s+)?if|if|whatif)\s+(.+)$/i.exec(t);
   if (!a) return null;
-  const prices: Record<MarketId, Dec> = {},
+  const read = positionsNow(s),
+    prices: Record<MarketId, Dec> = {},
     said: string[] = [],
-    held = val(s.plug.positions.read()) ?? [];
+    held = read.positions?.value ?? [],
+    lying = ownedNow(s, names),
+    gaps = val(s.plug.money?.gaps.read()) ?? [],
+    /** How far each coin goes, and the price that was named for it. Said twice, the last one counts, as for the trades. */ moves = new Map<
+      Coin,
+      { by: Dec; to: Dec | null }
+    >(),
+    /** What was named. Undefined: everything. */ things = new Set<string | undefined>();
   let ms: Market[] = [],
+    all = false,
     way = 1,
     /** "Falls to 0": what follows is the price itself, however it got there. */ named = false,
     sum = 0;
@@ -284,49 +342,80 @@ function whatIf(s: Seen, names: Shelf, t: string): Said | null {
       v = n && amountOf(n[2]!);
     if (n && v) {
       const here = s.here ? names.by.get(s.here) : undefined;
-      if (!ms.length) {
+      if (!ms.length && !all) {
         if (!here) return null;
         ms = [here];
       }
-      const rel = !!n[1] || !!n[3] || (way < 0 && !named) || (ms.length > 1 && !(named && isZero(v))),
+      const rel = !!n[1] || !!n[3] || (way < 0 && !named) || ((all || ms.length > 1) && !(named && isZero(v))),
         step = n[1] === '-' || n[1] === '−' || (way < 0 && !n[1]) ? neg(v) : v;
       if (rel && cmp(step, '-100') < 0) return null;
       for (const m of ms) {
-        const p = markOf(s, m);
+        const p = markOf(s, m),
+          asset = all ? null : val(s.plug.daily?.asset(m.id).read());
         if (!p) return none(m);
-        prices[m.id] = rel ? mul(p, div(add('100', step), '100', 'half-up'), 'half-up') : v;
+        // From the price their trade is counted at, or what passed between two answers would be in the sum.
+        const from = held.find((x) => x.market === m.id)?.mark ?? p,
+          by = rel ? div(step, '100', 'half-up') : sub(div(v, p, 'half-up'), '1');
+        prices[m.id] = rel ? mul(from, add('1', by), 'half-up') : v;
+        if (all) continue;
+        // Its other markets go with it, and so does what is owned of it.
+        if (rel)
+          for (const x of held)
+            if (x.market !== m.id && asset?.markets.includes(x.market)) prices[x.market] = mul(x.mark, add('1', by), 'half-up');
+        const symbol = asset?.symbol ?? m.base,
+          own = (lying ?? []).filter((c) => c.asset === symbol);
+        things.add(symbol);
+        for (const c of own) moves.set(c, { by, to: rel ? null : v });
+      }
+      if (all) {
+        things.add(undefined);
+        for (const c of lying ?? []) moves.set(c, { by: rel ? div(step, '100', 'half-up') : '-1', to: null });
       }
       said.push(
-        `${ms.length > 1 ? 'Everything' : ms[0]!.base} ${rel ? `${sign(step) < 0 ? '−' : '+'}${abs(step)}%` : `at ${at(ms[0]!, v)}`}`,
+        `${all ? 'Everything' : ms[0]!.base} ${rel ? `${sign(step) < 0 ? '−' : '+'}${abs(step)}%` : `at ${all ? '0' : at(ms[0]!, v)}`}`,
       );
       ms = [];
+      all = false;
       way = 1;
       named = false;
       sum++;
       continue;
     }
     if (/^(everything|all|every)$/.test(raw)) {
+      if (!read.positions) return { title: read.title, note: '' };
       ms = held.flatMap((p) => names.by.get(p.market) ?? []);
-      if (!ms.length)
-        return {
-          title: 'Nothing would change',
-          note: isOld(s.plug.positions) ? 'What you have open is being checked' : 'You have no open position',
-        };
+      if (ms.length !== held.length) return { title: 'Not all your markets could be read', note: '' };
+      all = true;
+      if (!ms.length && !lying?.length) {
+        if (!lying || unreadOf(gaps).length) return { title: 'What you own can’t be read right now', note: '' };
+        return { title: 'Nothing would change', note: 'You have no open position' };
+      }
       continue;
     }
     const m = marketBy(s, names, raw);
     if (!m) return null;
     ms = [m];
+    all = false;
   }
   if (!sum) return null;
-  return after(s, names, prices, said.join(', '));
+  if (!read.positions) return { title: read.title, note: '' };
+  const coins = add('0', ...[...moves].map(([c, { by, to }]) => ifMoved(s.plug.whatIf, [], [c], by, [], to).coins)),
+    bare = [...new Set([...moves.keys()].flatMap((c) => (c.value === null ? [c.asset] : [])))],
+    part = [...things].some((asset) => unreadOf(gaps, asset).length > 0);
+  return after(s, names, prices, said.join(', '), {
+    change: coins,
+    left: [
+      ...(!lying ? ['what you own can’t be read now, so it isn’t in this'] : part ? ['a part of what you own can’t be read now'] : []),
+      ...(bare.length ? [`${bare.join(', ')} you own has no price now, so it isn’t in this`] : []),
+    ],
+  });
 }
-function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: string): Said {
-  const now = val(s.plug.account.read()),
-    equity = accountAmount(now, 'equity'),
+function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: string, coins?: Coins, here?: Position): Said {
+  const now = s.plug.account.read(),
     of = Object.keys(prices);
-  if (!now) return { title: 'Your account can’t be read right now', note: words, of };
-  const w = s.plug.whatIf(prices),
+  if (now.is !== 'known') return { title: 'Your account can’t be read right now', note: words, of };
+  const equity = accountAmount(now.value, 'equity'),
+    w = s.plug.whatIf(prices),
     ends = w.positions.filter((p) => p.ends),
     // Another order fills on the way, so its stop or target closes only a part of it.
     parts = w.positions.flatMap((p) =>
@@ -341,13 +430,45 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
     ),
     ...parts.map(([p, what]) => `a part of ${names.by.get(p.market)?.base ?? p.market} ends at its ${what}`),
     ...(w.unsure ? ['a liquidation can’t be ruled out'] : []),
+    ...(coins?.left ?? []),
   ].join(', ');
+  if (coins && !isZero(coins.change)) {
+    // Both parts as they are written, and the sum above them is exactly theirs.
+    const exact = add(moved, coins.change),
+      places = cmp(abs(exact), '0.01') < 0 ? 6 : 2,
+      both = round(exact, places, 'half-up'),
+      trades = round(moved, places, 'half-up'),
+      from = now.value.everything == null ? null : round(now.value.everything, 2, 'half-up'),
+      to = from && add(from, both);
+    return {
+      title: usd(both, true),
+      note: [
+        words,
+        `trades ${cash(trades, true)}, coins ${cash(sub(both, trades), true)}`,
+        from && to && `everything you have ${cash(from)} → ${cash(to)}`,
+        how,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      tone: tone(both),
+      of,
+      copy: to ?? both,
+    };
+  }
+  const one = here && w.positions.find((x) => x.market === here.market);
+  if (here && !one) return { title: 'Your position can’t be read right now', note: words, of };
+  const makes = one && atThat(one);
   return {
-    title: isZero(moved) ? 'Nothing would change' : usd(moved, true),
+    title:
+      here && makes
+        ? `${usd(noBetter(makes), true)} on your ${names.by.get(here.market)?.base ?? here.market} ${here.side}`
+        : isZero(moved)
+          ? 'Nothing would change'
+          : usd(moved, true),
     note: [words, balance && `account ${cash(balance.from)} → ${cash(balance.to)}`, how].filter(Boolean).join(' · '),
-    tone: tone(moved),
+    tone: tone(makes ?? moved),
     of,
-    ...(balance ? { copy: balance.to } : {}),
+    copy: makes ?? balance?.to,
   };
 }
 
@@ -358,7 +479,7 @@ function atPrice(s: Seen, names: Shelf, t: string): Said | null {
     to = a && num(a[3]!);
   if (!a || !m || !to || isZero(to)) return null;
   const p = markOf(s, m),
-    here = positionIn(s, m);
+    { p: here, checking } = positionIn(s, m);
   if (!p) return none(m);
   // "btc 5" is the beginning of something else.
   if (!a[2] && (cmp(mul(to, '4', 'floor'), p) < 0 || cmp(to, mul(p, '4', 'floor')) > 0)) return null;
@@ -367,22 +488,14 @@ function atPrice(s: Seen, names: Shelf, t: string): Said | null {
   if (!here)
     return {
       title: share(gap),
-      note: `${m.base} from ${at(m, p)} to ${at(m, to)}${since(s, m)}`,
+      note: `${m.base} from ${at(m, p)} to ${at(m, to)}${since(s, m)}${checking ? ' · ' + checking : ''}`,
       tone: tone(gap),
       of: [m.id],
       copy: gap,
+      rate: true,
       more,
     };
-  const w = after(s, names, { [m.id]: to }, `${m.base} at ${at(m, to)}, ${share(gap)}`),
-    one = s.plug.whatIf({ [m.id]: to }).positions.find((x) => x.market === m.id),
-    makes = one && atThat(one);
-  return {
-    ...w,
-    title: makes ? `${usd(noBetter(makes), true)} on your ${m.base} ${here.side}` : w.title,
-    tone: makes ? tone(makes) : w.tone,
-    copy: makes ?? w.copy,
-    more,
-  };
+  return { ...after(s, names, { [m.id]: to }, `${m.base} at ${at(m, to)}, ${share(gap)}`, undefined, here), more };
 }
 
 function fact(s: Seen, names: Shelf, t: string): Said | null {
@@ -393,7 +506,8 @@ function fact(s: Seen, names: Shelf, t: string): Said | null {
     k = (a?.[1] ?? a?.[4])?.toLowerCase().replace('breakeven', 'break even');
   if (!m || !k) return null;
   const q = val(quoteOf(s, m)),
-    p = positionIn(s, m),
+    { p: current, missing, last, at: readAt } = positionIn(s, m),
+    p = current ?? last,
     of = [m.id],
     more = [go(s, m)],
     say = (v: Dec | null | undefined, draw: (v: Dec) => string, note: string, x?: Tone): Said => ({
@@ -406,8 +520,11 @@ function fact(s: Seen, names: Shelf, t: string): Said | null {
     });
   if (!q) return none(m);
   const px = (v: Dec): string => at(m, v),
-    mine = (v: Dec | null | undefined, draw: (v: Dec) => string, words: string, x?: Tone): Said =>
-      p ? say(v, draw, `${words} of your ${m.base} ${p.side}`, x) : { title: lacks(s, m), note: '', of, more };
+    mine = (v: Dec | null | undefined, draw: (v: Dec) => string, words: string, x?: Tone): Said => {
+      if (!p) return { title: missing ?? 'Not known right now', note: '', of, more };
+      const answer = say(v, draw, `${words} of your ${m.base} ${p.side}`, x);
+      return readAt === undefined ? answer : { ...answer, note: `${answer.note} · position ${age(readAt, s.now())} old`, copy: undefined };
+    };
   switch (k) {
     case 'spread':
       return q.bid && q.ask
@@ -620,7 +737,7 @@ export function answer(s: Seen, names: Shelf, text: string): Row | null {
     word: null,
     thing: { is: 'step' },
     off: null,
-    means: `answer|${t}`,
+    means: `answer|${t}|${a.of?.join(',') ?? ''}|${acts[0]!.id}|${a.rate ? 'rate' : 'value'}`,
     typed: true,
     tone: a.tone,
     of: a.of,

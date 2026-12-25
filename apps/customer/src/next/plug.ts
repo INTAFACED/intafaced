@@ -9,6 +9,7 @@
  * or removes one alone: this file is the same in the app and in the design ground.
  */
 import type { CopyPart } from './plug/copy.ts';
+import type { ReplayPart } from './plug/replay.ts';
 import type { Deal } from './plug/deal.ts';
 import type { MarketsPart } from './plug/markets.ts';
 import type { Drawn, Money, Sums, Where } from './plug/money.ts';
@@ -630,6 +631,8 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
       /** How many orders: 2 to 10. */
       count: number;
       leverage?: Dec;
+      /** As for one order, set once before the first order leaves. */
+      marginMode?: Setting['marginMode'];
       /** `rests` when absent; `maker only` is post only, for every one of them. */
       lasts?: 'rests' | 'maker only';
       /** The same for every one of them, each signed together with its order. */
@@ -1211,8 +1214,8 @@ export interface Plug {
   fits?(markets: readonly MarketId[], leverage: Dec, side?: Side): readonly Fit[];
   /** Null: too little is known, or it is less than one step of the market. `since` is the opening time of one of that step's candles. Cheap. */
   lived?(market: MarketId, step: Step, since: Time, leverage: Dec): Lived | null;
-  /** `pasted`: somebody else may have written it, so it never means the market on screen. */
-  say(text: string, here: MarketId | null, how?: { pasted?: boolean }): Said;
+  /** `pasted`: somebody else may have written it, so it never means the market on screen. `owns`: outside the desk, bare "buy" prefers the spot coin. `alternatives`: competing speech-recognition transcripts. */
+  say(text: string, here: MarketId | null, how?: { pasted?: boolean; owns?: boolean; alternatives?: readonly string[] }): Said;
   /**
    * Reads everything again, checks every rule and fixes the result for the person to see. No market order on a price older
    * than 15 seconds. A close is never refused because a read failed: it can only make a position smaller. `along`: starts
@@ -1264,4 +1267,8 @@ export interface Plug {
   walkAway?: Live<import('./plug/waits.ts').Leaving>;
   /** A trade that somebody shared, and a link to one of the own ones: `plug/shared.ts`. */
   shared?: import('./plug/shared.ts').Shared;
+  /** Isolated ten-minute twin-future replay: `plug/replay.ts`. Absent where the exchange does not offer it. */
+  replay?: ReplayPart;
+  /** Historical clock for an isolated desk. Quote delivery can be recent while the price is historical. */
+  replayAt?: Time;
 }

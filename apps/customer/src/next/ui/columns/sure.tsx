@@ -616,12 +616,7 @@ export function useParts(draft: Draft, out: Outcome, since: number | undefined) 
 function CloseRest({ rest }: { rest: ReturnType<typeof useLeftOpen> }): JSX.Element | null {
   const plug = usePlug();
   return rest ? (
-    <Row
-      id="rest"
-      to={{ k: 'sure', draft: rest }}
-      face={<Sign of="check" />}
-      name={`Close ${rest.only!.map((x) => baseOf(plug, x)).join(', ')}`}
-    />
+    <Row id="rest" to={{ k: 'sure', draft: rest }} face={<Sign of="check" />} name={closesWhat(rest, (x) => baseOf(plug, x))} />
   ) : null;
 }
 export function Lost({

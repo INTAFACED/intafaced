@@ -35,6 +35,7 @@ import { dealAfter, trades } from '../columns/landed.ts';
 import {
   GOING,
   arrives,
+  closesWhat,
   doneTitle,
   draftTitle,
   notYet,
@@ -582,9 +583,7 @@ function AfterStep({ draft }: { draft: Draft }): JSX.Element {
 function CloseRest({ rest }: { rest: ReturnType<typeof useLeftOpen> }): JSX.Element | null {
   const after = useAfter(),
     plug = usePlug();
-  return rest ? (
-    <Press press={() => after({ k: 'sure', draft: rest }, null)}>Close {rest.only!.map((x) => baseOf(plug, x)).join(', ')}</Press>
-  ) : null;
+  return rest ? <Press press={() => after({ k: 'sure', draft: rest }, null)}>{closesWhat(rest, (x) => baseOf(plug, x))}</Press> : null;
 }
 /** What the engine said later about an answer that was lost, in its own words. */
 const Later = ({ told }: { told: ReturnType<typeof useLost>['told'] }): JSX.Element => (

@@ -19,6 +19,7 @@ const PATHS: Readonly<Record<Exclude<Room, 'coin' | 'deal'>, string>> = {
   account: '/uc/account',
   help: '/help',
   door: '/login',
+  replay: '/replay',
 };
 /** The door for somebody who has no account yet. The two short ones stand in invitations that were sent out. */
 const NEW = '/register';
@@ -78,7 +79,7 @@ function marketIn(raw: string | undefined): Visit {
  */
 const BEFORE: readonly (readonly [RegExp, Visit | ((rest: string | undefined) => Visit)])[] = [
   [/^\/login\//, { room: 'door' }],
-  [/^\/(?:index|app|more|portfolio|trade\/positions|replay)$/, { room: 'home' }],
+  [/^\/(?:index|app|more|portfolio|trade\/positions)$/, { room: 'home' }],
   [/^\/(?:trade\/spot|trade\/analytics|charts|exchange)\/([^/]+)$/, marketIn],
   [/^\/trade\/futures\/([^/]+)$/, marketIn],
   [/^\/(?:portfolio|money\/asset|money\/balance|coin)\/([^/]+)(?:\/|$)/, marketIn],
@@ -122,6 +123,7 @@ export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'searc
   if (path === PARTS['money/move']) return { room: 'money', part: ASKED[new URLSearchParams(search).get('do') ?? ''] ?? 'move' };
   if (path === PATHS.activity) return { room: 'activity' };
   if (path === PATHS.account) return { room: 'account' };
+  if (path === PATHS.replay) return { room: 'replay' };
   if (path === PARTS['account/security']) {
     const at = new URLSearchParams(search).get('at');
     return { room: 'account', part: at === 'compromised' || at === 'codes' ? at : 'security' };
@@ -172,8 +174,20 @@ export const ROOM_AUTH: Readonly<Record<Room, 'public' | 'private'>> = {
   help: 'private',
   door: 'public',
   deal: 'private',
+  replay: 'public',
 };
-const DRAWN: ReadonlySet<Room> = new Set<Room>(['desk', 'home', 'markets', 'coin', 'money', 'activity', 'account', 'door', 'deal']);
+const DRAWN: ReadonlySet<Room> = new Set<Room>([
+  'desk',
+  'home',
+  'markets',
+  'coin',
+  'money',
+  'activity',
+  'account',
+  'door',
+  'deal',
+  'replay',
+]);
 /** Where a room really is: one that nothing here draws opens what its address opens. */
 export const whereIs = (to: Visit): Visit => (DRAWN.has(to.room) ? to : visitAt(new URL(hrefOf(to), 'https://here.invalid')));
 /** Whether a room holds only the signed-in person's own data. */

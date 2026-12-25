@@ -1,13 +1,15 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, Profiler, type ReactNode, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { NOT_YET } from '../../../base/known';
 import type { Account, Draft, Known, Live, Market, Order, Plug, Position, Preview, Quote, Setting, Who } from '../../../plug';
 import { SEEN } from '../../columns/meant';
-import { type DeskEventState, Engine, Shell, useDeskEvents } from '../core';
+import { DeskEvents, type DeskEventState, Engine, Shell, useDeskEvents } from '../core';
 import { TicketLink } from '../Link';
 import { useAcceptedMargins } from '../margins';
+import { DeskKeys } from '../Workspace';
 import { Ticket } from './Ticket';
 import { ticket as LinkedTicket } from './Views';
 
@@ -65,6 +67,7 @@ let refuses: (draft: Draft) => boolean = () => false;
 let copies = 1;
 const asked: Draft[] = [];
 const review = vi.fn();
+const prepare = vi.fn();
 const sendToExchange = vi.fn<Plug['send']>();
 let root: Root;
 beforeEach(() => {
@@ -76,6 +79,7 @@ beforeEach(() => {
   refuses = () => false;
   copies = 1;
   review.mockClear();
+  prepare.mockClear();
   sendToExchange.mockClear();
   localStorage.clear();
   document.body.innerHTML = '<div id="root"></div>';
@@ -155,17 +159,18 @@ async function showTicket(positions: Position[] = [], orders: Order[] = [], next
     },
   });
   const quotes = live(quote);
-  const shell = { market: 'X-PERP', limit: null, accepted: null, instruction: null, review, popup: () => {} };
-  const render = (events: Partial<DeskEventState> = {}) =>
+  const shell = { market: market.id, limit: null, accepted: null, instruction: null, review, prepare, popup: () => {} };
+  const render = (events: Partial<DeskEventState> = {}, children?: ReactNode) =>
     act(async () =>
       root.render(
         <Engine.Provider value={plug}>
           <Shell.Provider value={{ ...shell, ...events } as never}>
             <TicketLink>
               <Accepts />
-              {Array.from({ length: copies }, (_, i) => (
-                <Ticket key={copies > 1 ? i : m.id} m={m} />
-              ))}
+              {children ??
+                Array.from({ length: copies }, (_, i) => (
+                  <Ticket key={copies > 1 ? i : m.id} m={m} />
+                ))}
             </TicketLink>
           </Shell.Provider>
         </Engine.Provider>,
@@ -316,14 +321,75 @@ test.each([
   ['Focus size', { instruction: { market: market.id, action: 'Focus size' } }],
 ] as const)('%s moves focus to Size and selects its whole value', async (_, events) => {
   const render = await showTicket();
+  const tickets = (
+    <>
+      <Ticket m={{ ...market, id: 'Y-PERP', base: 'Y' }} />
+      <Ticket m={market} />
+    </>
+  );
+  await render({}, tickets);
   const button = document.body.appendChild(document.createElement('button'));
   button.focus();
   expect(document.activeElement).toBe(button);
-  await render(events);
-  const size = box();
+  await render(events, tickets);
+  const size = document.querySelector<HTMLInputElement>('.ticket[data-market="X-PERP"] [data-label="Size"] input')!;
   expect(document.activeElement).toBe(size);
   expect(size.value).not.toBe('');
   expect([size.selectionStart, size.selectionEnd]).toEqual([0, size.value.length]);
+});
+
+// Catches: 3 sizing an order at 30% of free balance. Checking focus after act misses both deferred price and focus updates.
+test('typing 30 immediately after a book click replaces Size, even at the same price', async () => {
+  const render = await showTicket();
+  const price = '99.95';
+  const layouts: { focused: boolean; selected: string }[] = [];
+  // A parent Profiler sees even the nested price update, after the ticket's layout effects and before its passive effects.
+  function committed() {
+    if (document.querySelector<HTMLInputElement>('[data-label="Limit price"] input')?.value !== price) return;
+    const size = box();
+    layouts.push({ focused: document.activeElement === size, selected: size.value.slice(size.selectionStart!, size.selectionEnd!) });
+  }
+  function Book() {
+    const [limit, choose] = useState<DeskEventState['limit']>(null);
+    return (
+      <DeskEvents.Provider value={{ limit, instruction: null, accepted: null }}>
+        <DeskKeys />
+        <button type="button" onClick={() => choose({ market: market.id, price })}>
+          {price}
+        </button>
+        <Profiler id="ticket" onRender={committed}>
+          <Ticket m={market} />
+        </Profiler>
+      </DeskEvents.Provider>
+    );
+  }
+  await render({}, <Book />);
+  const button = document.querySelector<HTMLButtonElement>('#root > button')!;
+  expect(document.querySelector('[data-label="Limit price"]')).toBeNull();
+  const digit = (key: string) =>
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  button.focus();
+  expect(digit('3')).toBe(false);
+  expect(prepare).toHaveBeenCalledWith({ market: market.id, action: 'Size 30%' });
+  prepare.mockClear();
+  for (const amount of ['30', '31']) {
+    act(() => button.focus());
+    const prefilled = box().value;
+    expect(prefilled).not.toBe('');
+    layouts.length = 0;
+    act(() => {
+      flushSync(() => button.click());
+      expect(layouts[0]).toEqual({ focused: true, selected: prefilled });
+    });
+    for (const key of amount) {
+      expect(digit(key)).toBe(true);
+      const size = box();
+      await typeIntoFocus(size.value.slice(0, size.selectionStart!) + key + size.value.slice(size.selectionEnd!));
+    }
+    expect(prepare).not.toHaveBeenCalled();
+    await send();
+    expect(review.mock.lastCall?.[0]).toMatchObject({ kind: 'limit', price, size: { in: 'quote', amount } });
+  }
 });
 
 // Catches: a unit change taking the next price keystrokes back into Size (#17985). Both fields accept decimal text.

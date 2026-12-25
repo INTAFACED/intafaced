@@ -193,12 +193,12 @@ test('Enter in the amount presses the button that carries its sign, once, and a 
   vi.useFakeTimers();
   try {
     draw(form(undefined));
-    const enter = (repeat = false): void =>
+    const enter = (init: KeyboardEventInit = {}): void =>
       act(
         () =>
           void box
             .querySelector('input')!
-            .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, repeat })),
+            .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init })),
       );
     enter();
     expect([asked, started]).toEqual([1, 0]);
@@ -206,7 +206,9 @@ test('Enter in the amount presses the button that carries its sign, once, and a 
     enter();
     expect([asked, started]).toEqual([1, 0]);
     await act(async () => void vi.advanceTimersByTime(SEEN));
-    enter(true);
+    enter({ repeat: true });
+    enter({ isComposing: true });
+    enter({ keyCode: 229 });
     expect([asked, started]).toEqual([1, 0]);
     enter();
     expect([asked, started]).toEqual([1, 1]);
