@@ -262,7 +262,7 @@ export function List({
         ref={box}
         onKeyDown={walk}
         onScroll={(e) => {
-          if (nearEnd(e.currentTarget)) older();
+          if (expanded && nearEnd(e.currentTarget)) older();
         }}
       >
         {visibleGroups.map((g) => {

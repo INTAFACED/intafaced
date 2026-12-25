@@ -205,11 +205,18 @@ export function MarketsList({
   });
   // Every market can be reached: render the visible above-the-fold slice on Frame 1, expand to 40 on Frame 2, and continue on scroll.
   const [n, longer] = useState(14),
-    end = useRef<HTMLElement>(null);
+    end = useRef<HTMLElement>(null),
+    lastQuery = useRef({ sort, group, back });
   useEffect(() => {
-    longer(14);
+    if (n >= 40) return;
     const raf = requestAnimationFrame(() => startTransition(() => longer((k) => (k < 40 ? 40 : k))));
     return () => cancelAnimationFrame(raf);
+  }, [n]);
+  useEffect(() => {
+    const prev = lastQuery.current;
+    if (prev.sort === sort && prev.group === group && prev.back === back) return;
+    lastQuery.current = { sort, group, back };
+    longer(40);
   }, [sort, group, back]);
   useEffect(() => {
     const el = end.current;

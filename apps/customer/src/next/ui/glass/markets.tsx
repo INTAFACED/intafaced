@@ -179,7 +179,7 @@ export function MarketsRoom({ trail, back, shut }: RoomProps): JSX.Element {
       <Guard>
         <Overview on={on} pick={pick} walk={still} />
       </Guard>
-      {showDock ? <Dock trail={shown} back={back} shut={shut} /> : <Pane className="stage dock two" edge={20} />}
+      <Dock trail={shown} back={back} shut={shut} wait={!showDock} />
     </div>
   );
 }
