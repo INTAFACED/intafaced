@@ -138,4 +138,103 @@ describe('SqlTradeJournalStore on Postgres (trade.user_venue_journal_trades)', (
       ['p0', t1],
     ]);
   });
+
+  // Catches: bulk unnest upserts crashing with PG 21000 on duplicate tradeIds, mangling replay jsonb arrays, failing on empty batches, or committing partial chunks when a later chunk fails; types, schemas, lint and existing tests miss these.
+  it('bulk-writes trades and replays atomically across chunks, upgrades incomplete rows, and tolerates duplicates or empty batches', async () => {
+    const store = new SqlTradeJournalStore(db!.sql);
+    const book = { ...BOOK, subAccount: 'bulk' };
+    const t0 = new Date('2026-11-28T13:00:00Z');
+    const t1 = new Date('2026-11-28T13:05:00Z');
+    const since = new Date('2026-11-28T12:00:00Z');
+
+    await store.keep(book, { trades: [], at: t0 });
+    await store.keepReplays(book, [], t0);
+    expect(await store.list(book, since, 10)).toEqual([]);
+
+    const bar = {
+      openAt: '2026-11-28T10:00:00.000Z',
+      openPrice: '100',
+      highPrice: '112',
+      lowPrice: '98',
+      closePrice: '110',
+      baseVolume: '4.5',
+    };
+    const stop = { price: '96', placedAt: '2026-11-28T10:00:00.000Z' };
+
+    const inc = trade('b-inc', '2026-11-28T12:10:00.000Z', false);
+    const dupInc = trade('b-dup', '2026-11-28T12:11:00.000Z', false);
+    const dupDone = trade('b-dup', '2026-11-28T12:11:00.000Z', true);
+    await store.keep(book, { trades: [inc, dupInc, dupDone], at: t0 });
+    await store.keepReplays(
+      book,
+      [
+        { tradeId: 'b-inc', complete: false, interval: '1m', bars: [bar], stops: [] },
+        { tradeId: 'b-dup', complete: false, interval: '1m', bars: [], stops: [] },
+        { tradeId: 'b-dup', complete: true, interval: '1m', bars: [bar], stops: [stop] },
+      ],
+      t0,
+    );
+
+    const incDone = trade('b-inc', '2026-11-28T12:10:00.000Z', true);
+    await store.keep(book, { trades: [incDone, { ...dupDone, netPnl: '999' }], at: t1 });
+    await store.keepReplays(
+      book,
+      [
+        { tradeId: 'b-inc', complete: true, interval: '1m', bars: [bar], stops: [stop] },
+        { tradeId: 'b-dup', complete: true, interval: '5m', bars: [], stops: [] },
+      ],
+      t1,
+    );
+
+    expect(await store.list(book, since, 10)).toEqual([
+      { trade: dupDone, storedAt: t0 },
+      { trade: incDone, storedAt: t1 },
+    ]);
+    expect(await store.replayOf(book, 'b-inc')).toEqual({
+      tradeId: 'b-inc',
+      complete: true,
+      interval: '1m',
+      bars: [bar],
+      stops: [stop],
+      storedAt: t1,
+    });
+    expect(await store.replayOf(book, 'b-dup')).toEqual({
+      tradeId: 'b-dup',
+      complete: true,
+      interval: '1m',
+      bars: [bar],
+      stops: [stop],
+      storedAt: t0,
+    });
+
+    const chunkBook = { ...BOOK, subAccount: 'bulk-chunk' };
+    const manyTrades = Array.from({ length: 500 }, (_, i) => trade(`c-${i}`, '2026-11-28T12:12:00.000Z', true));
+    await expect(
+      store.keep(chunkBook, { trades: [...manyTrades, trade('', '2026-11-28T12:13:00.000Z', true)], at: t0 }),
+    ).rejects.toMatchObject({
+      code: '23514',
+    });
+    expect(await store.list(chunkBook, since, 10)).toEqual([]);
+
+    const extraTrade = trade('c-500', '2026-11-28T12:13:00.000Z', true);
+    await store.keep(chunkBook, { trades: [...manyTrades, extraTrade], at: t0 });
+    expect((await store.list(chunkBook, since, 600)).length).toBe(501);
+    expect((await store.list(chunkBook, since, 1))[0]).toEqual({ trade: extraTrade, storedAt: t0 });
+
+    const manyReplays = Array.from({ length: 500 }, (_, i) => ({
+      tradeId: `c-${i}`,
+      complete: true,
+      interval: '1m',
+      bars: [bar],
+      stops: [stop],
+    }));
+    await expect(
+      store.keepReplays(chunkBook, [...manyReplays, { tradeId: '', complete: true, interval: '1m', bars: [], stops: [] }], t0),
+    ).rejects.toMatchObject({ code: '23514' });
+    expect(await store.replayOf(chunkBook, 'c-0')).toBeNull();
+
+    const extraReplay = { tradeId: 'c-500', complete: true, interval: '1m', bars: [bar], stops: [stop] };
+    await store.keepReplays(chunkBook, [...manyReplays, extraReplay], t0);
+    expect(await store.replayOf(chunkBook, 'c-500')).toEqual({ ...extraReplay, storedAt: t0 });
+  });
 });
