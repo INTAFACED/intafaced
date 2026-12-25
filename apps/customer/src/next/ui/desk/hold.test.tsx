@@ -187,6 +187,32 @@ test('a send says where it is, and Escape is always answered', async () => {
   expect(sent).toHaveLength(2);
 });
 
+// Catches: what became of an earlier order used up by a press that was let go early, before anybody could read it.
+test('Half asks nothing ahead while there is news of an earlier order, and a click then shows it', async () => {
+  const words = 'TEST Your order did reach the exchange.',
+    asks = vi.spyOn(plug, 'review');
+  try {
+    await hand('pointerdown', {}, button('Half'));
+    await hand('pointermove', { clientX: 60 });
+    expect(asks).toHaveBeenCalledTimes(1);
+    Object.assign(plug, { told: live([{ market: 'ETH-PERP', at: 0, words, reached: true }]) });
+    await hand('pointerdown', {}, button('Half'));
+    await hand('pointermove', { clientX: 60 });
+    await pass(1_000);
+    expect(asks).toHaveBeenCalledTimes(1);
+    asks.mockResolvedValueOnce({ refused: 'next.arrived', words });
+    await hand('pointerdown', {}, button('Half'));
+    await hand('pointerup');
+    await act(async () => button('Half').click());
+    await pass(10_000);
+    expect(said()).toContain(words);
+    expect(asks).toHaveBeenCalledTimes(2);
+  } finally {
+    asks.mockRestore();
+    Object.assign(plug, { told: undefined });
+  }
+});
+
 // Catches: a first trade that ends at a sentence, with nothing to press but the way back.
 test('what is still to be allowed is one press in the review, and then the same order stands there', async () => {
   let signs = () => {};
