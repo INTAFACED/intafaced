@@ -179,7 +179,7 @@ jobs:
             n=$((n + 1))
             if [ "$(bash tooling/ci/journey-shard.sh stack "$files")" = own ]; then
               own+=("$n")
-            elif [ "$files" = next-phone-recovery-venue.pw.mjs ] && [ "$(node tooling/scripts/journey-shards.mjs --admin "$files")" = false ]; then
+            elif [[ "$files" != *" "* ]]; then
               early+=("$n")
             else
               matrix+=("$n")
@@ -534,7 +534,7 @@ jobs:
 
       - name: Download the founder console's build
         id: console
-        if: steps.shard.outputs.admin != 'false' && steps.build-take.outcome == 'success' && needs.build.outputs.console == 'true'
+        if: steps.shard.outputs.admin != 'false' && steps.build-take.outcome == 'success' && (github.job == 'early' || needs.build.outputs.console == 'true')
         continue-on-error: true
         timeout-minutes: 5
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -621,7 +621,7 @@ jobs:
             done
           }
 
-  # Prepare WebKit for the longest continuous phone walk while the shared build runs.
+  # Prepare the browsers for walks long enough to have their own machine while the shared build runs.
   early:
     name: Journeys (shard ${{ matrix.shard }} of ${{ needs.plan.outputs.count }})
     needs: [touch, plan]
@@ -880,7 +880,7 @@ jobs:
 
   drop:
     name: Drop the founder console's build
-    needs: [build, journeys]
+    needs: [build, journeys, early]
     if: ${{ always() && needs.build.outputs.console == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5 # healthy run: seconds
