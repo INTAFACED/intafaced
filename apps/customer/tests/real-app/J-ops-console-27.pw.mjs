@@ -34,8 +34,7 @@ import {
 // for this file); the partner is the stack's TEST partner bank, its custody off, so it holds the spending money itself; the person
 // paid in #5 is a second TEST wallet. Every signed action is the customer's own, signed with that key through the doors the app
 // uses; each figure those doors give is read from its own source at the same moment and kept, and #8 holds every one of them to its
-// source. What a person sees and presses has walks of its own in the app that is left (project-state decision PR #5630): buying and
-// selling in next-spot, the confirmed withdrawal in next-pending, sending in next-transfers, Spending beside trading in next-loop. The ledger posts only our builder fee on each sale's fill.
+// source. What a person sees and presses has walks of its own: buying and selling in next-spot, the confirmed withdrawal in next-pending, sending in next-transfers, Spending beside trading in next-loop. The ledger posts only our builder fee on each sale's fill.
 const J = 'J-ops-console-27';
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 const SPOT = 'BTC-USDC';
