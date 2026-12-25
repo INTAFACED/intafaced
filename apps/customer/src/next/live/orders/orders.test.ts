@@ -743,6 +743,16 @@ describe('what isn’t known', () => {
     });
   });
 
+  // The planned setting change itself must not invalidate a deliberate order.
+  it('accepts the reviewed leverage step once when the account stayed at its original setting', async () => {
+    const w = world();
+    const tab = w.tab();
+    const made = await reviewed(tab, buy({ leverage: '10' }));
+    expect(await tab.send(made)).toMatchObject({ result: 'accepted' });
+    expect(w.state.submits).toBe(2);
+    expect(w.state.position).toEqual({ side: 'long', size: '0.5' });
+  });
+
   // Catches: a new order going out at another leverage or in a different margin mode since review.
   it.each([
     ['5', 100_000, 'cross'],
