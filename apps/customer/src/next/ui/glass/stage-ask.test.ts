@@ -229,6 +229,15 @@ it('takes the price a coin has to come to out of the sentence, and never for how
   // Catches: "$0.001" standing there as "$0".
   expect(opens('buy $0.001 sol').title).toBe('Buy Solana, $0.001');
   expect(opens('buy $99.75 sol').title).toBe('Buy Solana, $99.75');
+  // Catches: 1.001k and tiny prices changed by float parsing before a valid decimal draft reaches the form.
+  const exact = opens('buy $1.001k sol at 0.000000001');
+  expect(exact.typed).toEqual({ way: 'buy', amount: '1001', at: '0.000000001' });
+  expect(exact.title).toBe('Buy Solana, $1,001, at 0.000000001');
+  // Catches: a price above the mark mistaken for an equal price, pre-filling an order that could buy immediately.
+  expect(opens('buy 500 of sol when it hits 60.000000000000000001').typed).toEqual({ way: 'buy', amount: '500' });
+  // A bad limit must not become a purchase at the price of now. An omitted limit still can.
+  expect(formsOf(mine, 'buy $500 sol at 0.0000000000000000001')).toEqual([]);
+  expect(opens('buy $500 sol').typed).toEqual({ way: 'buy', amount: '500' });
   expect(opens('buy 2 sol at 55').typed).toEqual({ way: 'buy', amount: '2 sol', at: '55' });
   expect(opens('buy sol at 55').typed).toEqual({ way: 'buy', at: '55' });
   expect(opens('buy sol 500').typed).toEqual({ way: 'buy', amount: '500' });
@@ -359,6 +368,8 @@ it('takes the price of a stop, a target or an alert, and never the size', () => 
       line,
       [[{ k: 'exit', id: 'SOL', market: 'SOL-PERP', what, ...(at ? { at } : {}) }, note]],
     ]);
+  // Catches: a trigger rounded to a different integer by the separate alert and exit reader.
+  expect(formsOf(mine, 'alert sol at 9007199254740993')[0]?.page).toMatchObject({ k: 'alert', at: '9007199254740993' });
   for (const line of ['alert on 5 sol at 70', 'alert half of sol at 70', 'alert me at 70 on 50% of sol'])
     expect([line, formsOf(mine, line)[0]?.page]).toMatchObject([line, { k: 'alert', at: '70' }]);
   const [short] = formsOf({ ...here([]), preview: () => partial<Preview>({ value: '300' }) }, 'short 5 sol stop 20');
@@ -397,6 +408,19 @@ it('refuses negated commands, handles off/cancel auto top-up honestly, and never
     expect([line, formsOf(mineOn, line)]).toEqual([line, []]);
     expect([line, formsOf(mineOff, line)]).toEqual([line, []]);
   }
+
+  // Catches: a malformed number mistaken for an omitted field that the form fills with its own suggestion.
+  for (const bad of ['0.0000000000000000001', '1.2.3', '1e-9'])
+    for (const line of [
+      `buy $${bad} sol`,
+      `sell 1 sol at ${bad}`,
+      `long sol 500 stop ${bad}`,
+      `stop sol at ${bad}`,
+      `alert sol at ${bad}`,
+      `auto top up sol at 40 add 25 max ${bad}`,
+      `withdraw $${bad}`,
+    ])
+      expect([line, formsOf(mineOff, line)]).toEqual([line, []]);
 
   // Positive cap phrasing ("no more than") and a coin literally named NOT still parse normally.
   expect(formsOf(mineOff, 'auto top up sol no more than 100')[0]?.page).toEqual({
