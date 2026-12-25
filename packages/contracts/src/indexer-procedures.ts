@@ -200,6 +200,8 @@ const addressTxRowSchema = z.object({
       direction: z.enum(['in', 'out', 'self']),
     }),
   ),
+  /** What the asked address paid the network for it, in wei, all of it: nothing where somebody else sent it. Left out: not known. */
+  fee: z.string().optional(),
 });
 
 const addressInput = z.object({ chainId: chainIdSchema, address: addressSchema });

@@ -1,6 +1,7 @@
 import { numberToHex, type Hex, type PublicClient } from 'viem';
 import { z } from 'zod';
 import type { NativeMoveFact } from './address.js';
+import { feePaid } from './fee-paid.js';
 
 /** How long a look waits for a search that isn't finished. The search goes on, and a later look has its answer. */
 const WAIT_MS = 2_000;
@@ -34,24 +35,30 @@ const blockSchema = z.object({
 });
 const receiptSchema = z.object({
   status: quantity,
-  gasUsed: quantity,
-  effectiveGasPrice: quantity,
   contractAddress: z.string().nullable().optional(),
 });
 
+interface Place {
+  readonly hash: string;
+  readonly blockHeight: number;
+  readonly blockHash: string;
+  readonly index: number;
+  readonly timestamp: number;
+}
 export interface CoinMove {
-  readonly place: {
-    readonly hash: string;
-    readonly blockHeight: number;
-    readonly blockHash: string;
-    readonly index: number;
-    readonly timestamp: number;
-  };
+  readonly place: Place;
   readonly move: NativeMoveFact;
+}
+/** A transaction the wallet sent, also one that failed or moved no coin: it paid the network for each. `wei` null: how much isn't known. */
+export interface CoinFee {
+  readonly place: Place;
+  readonly wei: bigint | null;
+  readonly failed: boolean;
 }
 
 export interface CoinMoves {
   readonly moves: readonly CoinMove[];
+  readonly fees: readonly CoinFee[];
   /** Every move up to and with this block was looked for. */
   readonly to: number;
   /** False: the balance changed by more or less than the transactions say, so a contract moved some that isn't in `moves`. */
@@ -62,6 +69,7 @@ interface Search {
   /** Every move up to and with this block is in `moves`. */
   at: number;
   moves: CoinMove[];
+  fees: CoinFee[];
   whole: boolean;
   /** Set once a search got as far as the head it was asked for. */
   known: boolean;
@@ -121,12 +129,12 @@ export class WalletCoinReader {
     await Promise.race([search.running, waited]);
     clearTimeout(timer);
     if (!search.known || search.tooMany) return null;
-    return { moves: [...search.moves], to: search.at, whole: search.whole };
+    return { moves: [...search.moves], fees: [...search.fees], to: search.at, whole: search.whole };
   }
 
   #begin(address: string): Search {
     const at = Math.max(this.#startHeight - 1, 0);
-    const search: Search = { at, moves: [], whole: true, known: false, tooMany: false, seen: new Map(), running: null };
+    const search: Search = { at, moves: [], fees: [], whole: true, known: false, tooMany: false, seen: new Map(), running: null };
     this.#searches.set(address, search);
     for (const oldest of this.#searches.keys()) {
       if (this.#searches.size <= WALLETS_MAX) break;
@@ -168,6 +176,7 @@ export class WalletCoinReader {
       }),
     );
     search.moves.push(...found.flatMap(({ moves }) => moves));
+    search.fees.push(...found.flatMap(({ fees }) => fees));
     search.whole &&= !isCode(code) && found.every(({ whole }) => whole);
     search.seen = new Map([...search.seen].filter(([key]) => key.endsWith(`:${to}`)));
     search.at = to;
@@ -207,7 +216,7 @@ export class WalletCoinReader {
   async #explain(
     address: string,
     { at, change, sent }: { at: number; change: bigint; sent: boolean },
-  ): Promise<{ moves: CoinMove[]; whole: boolean }> {
+  ): Promise<{ moves: CoinMove[]; fees: CoinFee[]; whole: boolean }> {
     const [answer, code] = await Promise.all([
       this.#client.request({ method: 'eth_getBlockByNumber', params: [numberToHex(at), true] }),
       sent ? this.#code(address, at) : null,
@@ -220,29 +229,30 @@ export class WalletCoinReader {
     let left = change;
     let whole = !isCode(code);
     const moves: CoinMove[] = [];
+    const fees: CoinFee[] = [];
     own.forEach((tx, i) => {
       const receipt = receiptSchema.parse(receipts[i]);
       const from = tx.from.toLowerCase();
       const to = (tx.to ?? receipt.contractAddress)?.toLowerCase();
+      const place: Place = {
+        hash: tx.hash.toLowerCase(),
+        blockHeight: at,
+        blockHash: block.hash.toLowerCase(),
+        index: Number(tx.transactionIndex),
+        timestamp: Number(block.timestamp),
+      };
       if (from === address) {
-        left += receipt.gasUsed * receipt.effectiveGasPrice;
-        whole &&= ORDINARY_TYPES.has(tx.type);
+        const wei = ORDINARY_TYPES.has(tx.type) ? feePaid(receipts[i]) : null;
+        fees.push({ place, wei, failed: receipt.status !== 1n });
+        left += wei ?? 0n;
+        whole &&= wei !== null;
       }
       if (receipt.status !== 1n || tx.value === 0n || !to) return;
       if (from === address) left += tx.value;
       if (to === address) left -= tx.value;
-      moves.push({
-        place: {
-          hash: tx.hash.toLowerCase(),
-          blockHeight: at,
-          blockHash: block.hash.toLowerCase(),
-          index: Number(tx.transactionIndex),
-          timestamp: Number(block.timestamp),
-        },
-        move: { from, to, amount: tx.value },
-      });
+      moves.push({ place, move: { from, to, amount: tx.value } });
     });
-    return { moves, whole: whole && left === 0n };
+    return { moves, fees, whole: whole && left === 0n };
   }
 
   async #figure(address: string, { seen, figure, height }: { seen: Map<string, bigint>; figure: Figure; height: number }): Promise<bigint> {

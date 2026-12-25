@@ -4,7 +4,7 @@ import { ChainUnavailableError, classifyChainError, rpcUrlForShow } from '../cha
 import { TokenMetaReader } from '../chain/evm/token-meta.js';
 import { ERC20_TRANSFER_TOPIC, transferOf, type AddressTransferFact, type NativeMoveFact, type TokenFact } from './address.js';
 import type { ExplorerTxCursor } from './tx.js';
-import { CALLS_PER_REQUEST, WalletCoinReader } from './wallet-coin.js';
+import { CALLS_PER_REQUEST, WalletCoinReader, type CoinFee } from './wallet-coin.js';
 
 const REQUEST_TIMEOUT_MS = 8_000;
 const FRESH_MS = 10_000;
@@ -72,6 +72,9 @@ interface TxPlace {
 export interface WalletTx extends TxPlace {
   readonly transfers: readonly AddressTransferFact[];
   readonly native: readonly NativeMoveFact[];
+  readonly status: 'success' | 'failed';
+  /** What the wallet paid the network for it, in wei: nothing where somebody else sent it. Left out: not known. */
+  readonly fee?: string;
 }
 
 interface WalletLog {
@@ -192,24 +195,33 @@ export class WalletNetworkReader {
     const [facts, coin] = await Promise.all([this.#known(head), this.#coin?.read(address, head) ?? null]);
     const before = ({ place }: { place: TxPlace }) =>
       !cursor || place.blockHeight < cursor.height || (place.blockHeight === cursor.height && place.index < cursor.index);
-    const byTx = new Map<string, { place: TxPlace; logs: WalletLog[]; native: NativeMoveFact[] }>();
+    const byTx = new Map<string, { place: TxPlace; logs: WalletLog[]; native: NativeMoveFact[]; sent?: CoinFee }>();
     const txAt = (place: TxPlace) => {
       const tx = byTx.get(place.hash) ?? { place, logs: [], native: [] };
       byTx.set(place.hash, tx);
       return tx;
     };
     const moves = coin?.moves.filter(before) ?? [];
+    const fees = coin?.fees.filter(before) ?? [];
     const newest = Math.floor(Math.min(head, cursor?.height ?? head) / logRange);
     for (let stretch = newest; stretch >= Math.floor(startHeight / logRange) && byTx.size <= limit; stretch--) {
       for (const log of (await this.#stretch(address, stretch, { head, facts })).filter(before)) txAt(log.place).logs.push(log);
       for (const { place, move } of moves) if (Math.floor(place.blockHeight / logRange) === stretch) txAt(place).native.push(move);
+      for (const sent of fees) if (Math.floor(sent.place.blockHeight / logRange) === stretch) txAt(sent.place).sent = sent;
     }
     const all = [...byTx.values()].sort((a, b) => b.place.blockHeight - a.place.blockHeight || b.place.index - a.place.index);
-    const rows = all.slice(0, limit).map(({ place, logs, native }): WalletTx => ({
-      ...place,
-      transfers: logs.sort((a, b) => a.logIndex - b.logIndex).map(({ transfer }) => transfer),
-      native,
-    }));
+    const paid = (place: TxPlace, sent: CoinFee | undefined): bigint | null =>
+      sent ? sent.wei : coin && place.blockHeight <= coin.to ? 0n : null;
+    const rows = all.slice(0, limit).map(({ place, logs, native, sent }): WalletTx => {
+      const fee = paid(place, sent);
+      return {
+        ...place,
+        transfers: logs.sort((a, b) => a.logIndex - b.logIndex).map(({ transfer }) => transfer),
+        native,
+        status: sent?.failed ? 'failed' : 'success',
+        ...(fee === null ? {} : { fee: fee.toString() }),
+      };
+    });
     const last = rows.at(-1);
     return {
       rows,

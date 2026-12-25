@@ -60,6 +60,8 @@ export interface AddressTxFact {
   readonly revertReason: string | null;
   readonly transfers: readonly AddressTransferFact[];
   readonly native: readonly NativeMoveFact[];
+  /** What `from` paid the network for it, all of it. Null: not known. */
+  readonly feeWei: bigint | null;
 }
 
 export type ExplorerAddressTxs = (q: { address: string; cursor?: ExplorerTxCursor; limit: number }) => Promise<AddressTxFact[]>;

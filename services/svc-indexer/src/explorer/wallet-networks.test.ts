@@ -217,7 +217,8 @@ describe("a wallet's transfers on a network that isn't followed (#16785)", () =>
   });
 
   // Catches: ETH that arrived or left with no line (#16945), one that a failed transaction gave back shown as sent, and ETH from a
-  // contract missing without a word. A node lists none of them, so each wrong answer looks like a right one.
+  // contract missing without a word. A node lists none of them, so each wrong answer looks like a right one. Also what the wallet paid the
+  // network (#18148): left out of a send, missing where the transaction failed and moved nothing, or charged for one that a friend sent.
   it('lists the ETH that was sent and received among the coins, and says when a contract moved some', async () => {
     const { node, clock, look } = await open();
     node.moved = [{ block: 700_000, from: FRIEND, to: WALLET, units: 5n }];
@@ -229,17 +230,19 @@ describe("a wallet's transfers on a network that isn't followed (#16785)", () =>
       { block: 1_200_000, from: FRIEND, to: WALLET, wei: 2n ** 80n },
     ];
     const first = await look();
-    expect(first.rows.map((row) => [row.blockHeight, units(row)])).toEqual([
-      [1_200_000, [`in ${2n ** 80n}`]],
-      [700_001, ['out 30']],
+    expect(first.rows.map((row) => [row.blockHeight, row.status, units(row), row.fee])).toEqual([
+      [1_200_000, 'success', [`in ${2n ** 80n}`], '0'],
+      [700_002, 'failed', [], '7'],
     ]);
     expect(first.rows[0]).toMatchObject({ hash: ethHashOf(1_200_000), timestamp: 12_000_000, transfers: [] });
     expect(first).toMatchObject({ traced: true, coverage: { tokens: ['ETH', 'USDC'] } });
     const older = await look({ cursor: first.nextCursor });
-    expect(older.rows.map((row) => [row.blockHeight, row.transfers.length, units(row)])).toEqual([
-      [700_000, 1, []],
-      [START, 0, ['in 40']],
+    expect(older.rows.map((row) => [row.blockHeight, row.transfers.length, units(row), row.fee])).toEqual([
+      [700_001, 0, ['out 30'], '7'],
+      [700_000, 1, [], '0'],
     ]);
+    const oldest = await look({ cursor: older.nextCursor });
+    expect(oldest.rows.map((row) => [row.blockHeight, units(row), row.fee])).toEqual([[START, ['in 40'], '0']]);
 
     node.head = 1_200_050;
     node.paid.push({ block: 1_200_020, from: CONTRACT, to: WALLET, wei: 3n, byContract: true });
@@ -260,7 +263,7 @@ describe("a wallet's transfers on a network that isn't followed (#16785)", () =>
     node.paid = [{ block: 700_001, from: FRIEND, to: WALLET, wei: 40n }];
     node.oldDown = true;
     const without = await look();
-    expect(without.rows.map((row) => row.blockHeight)).toEqual([700_000]);
+    expect(without.rows.map((row) => [row.blockHeight, row.fee])).toEqual([[700_000, undefined]]);
     expect(without).toMatchObject({ traced: false, coverage: { tokens: ['USDC'] } });
 
     node.oldDown = false;

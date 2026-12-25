@@ -101,6 +101,8 @@ export interface ChainTx {
   readonly gasLimit: bigint;
   readonly gasPriceWei: bigint | null;
   readonly gasConsumed: bigint | null;
+  /** All that it cost whoever sent it. Null or left out: not known. */
+  readonly feeWei?: bigint | null;
   readonly status: 'success' | 'failed';
   readonly revertReason: string | null;
   readonly input: string;
@@ -269,6 +271,7 @@ function assertChainTxs(transactions: readonly ChainTx[], height: number): void 
     assertNonNegativeWei(tx.gasLimit, 'tx gas limit');
     if (tx.gasPriceWei !== null) assertNonNegativeWei(tx.gasPriceWei, 'tx gas price');
     if (tx.gasConsumed !== null) assertNonNegativeWei(tx.gasConsumed, 'tx gas consumed');
+    if (tx.feeWei != null) assertNonNegativeWei(tx.feeWei, 'tx fee');
     if (tx.status !== 'success' && tx.status !== 'failed') {
       throw new ChainDataError(`tx status must be success or failed, got ${tx.status}`, 'indexer.bad_tx_status');
     }
