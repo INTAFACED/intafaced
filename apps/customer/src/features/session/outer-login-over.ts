@@ -1,14 +1,12 @@
-import { IDENTITY_AUTH_VISITOR_FRONT } from '@intafaced/contracts/identity-auth-procedures';
 import type { SessionRefresher } from './session-restore';
 
-const ASK = `/api/${IDENTITY_AUTH_VISITOR_FRONT.module}/trpc/${IDENTITY_AUTH_VISITOR_FRONT.path}`;
 const LOADED_FOR_IT = 'intafaced.outer-login.loaded';
 const LET_IT_REST_MS = 60_000;
 
-/** Our services never answer with a redirect, so one can only come from a login that stands in front of them. */
+/** Our own page never answers with a redirect, so one can only come from a login that stands in front of them. */
 async function isOver(): Promise<boolean> {
   try {
-    return (await fetch(ASK, { redirect: 'manual', cache: 'no-store' })).type === 'opaqueredirect';
+    return (await fetch('/', { redirect: 'manual', cache: 'no-store' })).type === 'opaqueredirect';
   } catch {
     return false;
   }

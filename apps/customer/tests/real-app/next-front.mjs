@@ -8,17 +8,11 @@ import { testVenueMinuteHasRoom, venueInfo } from './venue.mjs';
 // leaves the walks (next-front-venue.pw.mjs) as they are: they say what a person can do and which amounts are true. Nothing in
 // here decides what is right, and what the page doesn't know is never read as a number.
 
-/** Which front is drawn: `next`, `today`, or null while there is none yet. The page's own mark says it, not a look (app/front.ts). */
-export const frontShown = (page) =>
-  page.evaluate(() => {
-    const drawn = (document.getElementById('root')?.childElementCount ?? 0) > 0;
-    return drawn ? (document.documentElement.hasAttribute('data-front-asking') ? 'next' : 'today') : null;
-  });
+/** `next` once the app is drawn, and null before. There is only this one. */
+export const frontShown = (page) => page.evaluate(() => ((document.getElementById('root')?.childElementCount ?? 0) > 0 ? 'next' : null));
 export const expectFront = (page, front) =>
-  // A page that starts again in the other front is between two documents for a moment.
-  expect
-    .poll(() => frontShown(page).catch(() => null), { timeout: 30_000, message: `the front this person gets is "${front}"` })
-    .toBe(front);
+  // A page that starts again is between two documents for a moment.
+  expect.poll(() => frontShown(page).catch(() => null), { timeout: 30_000, message: 'the app is drawn' }).toBe(front);
 
 const windowOf = (page) => page.getByRole('dialog');
 /** The person's own name at the top of Home: whose it is, and behind it their account with the way out. A sign that something is new belongs to the same button. */

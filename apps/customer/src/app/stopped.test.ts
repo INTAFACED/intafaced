@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { FRONT_MEMORY } from './front';
 import { stopped } from './stopped';
 
 const reload = vi.fn();
@@ -13,7 +12,6 @@ beforeEach(() => {
     if (!up) throw new TypeError('TEST: no line');
     return new Response('');
   });
-  localStorage.setItem(FRONT_MEMORY, 'next');
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -23,17 +21,15 @@ afterEach(() => {
 });
 const press = (words: string) => [...document.querySelectorAll('button')].find((one) => one.textContent === words)!.click();
 
-// Catches: a missing file or a broken screen that puts the earlier app there, leaves an empty page, or loads the page for ever.
-it('starts again once by itself, and then says so and keeps the new front', async () => {
+// Catches: a missing file or a broken screen that leaves an empty page, or loads the page for ever.
+it('starts again once by itself, and then says so and waits for a press', async () => {
   await stopped(new Error('TEST'));
   expect(reload).toHaveBeenCalledOnce();
   expect(document.getElementById('stopped')).toBeNull();
   await stopped(new Error('TEST'));
   expect(reload).toHaveBeenCalledOnce();
   expect(document.querySelector('[role=alert]')?.textContent).toContain('This page stopped');
-  expect(localStorage.getItem(FRONT_MEMORY)).toBe('next');
-  press('Use the earlier version');
-  expect(localStorage.getItem(FRONT_MEMORY)).toBeNull();
+  press('Try again');
   expect(reload).toHaveBeenCalledTimes(2);
 });
 

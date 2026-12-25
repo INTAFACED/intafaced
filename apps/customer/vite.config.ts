@@ -14,7 +14,7 @@ import {
   type PluginOption,
 } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
-import { frontChunks, homeBoot } from './src/app/boot';
+import { appChunks, pageBoot } from './src/app/boot';
 import { testBanner } from './deployment/test-banner.mjs';
 import { TEST_BUDGET, workerPool } from '../../tooling/vitest/budget.mjs';
 import { copyLanguages, type CopySplitsCache } from './scripts/copy-languages.mjs';
@@ -717,7 +717,6 @@ export default defineConfig(({ mode }) => {
   const copyCache: CopySplitsCache = new Map();
   const sharedDocs: SharedRunnerDocs = {};
   const fastFront = env.LOCAL_STACK_FAST_FRONT === '1';
-  const betaVoltOnly = env.INTAFACED_BETA_VOLT_ONLY === '1';
   return {
     plugins: [
       copyLanguages({ cache: copyCache }),
@@ -729,17 +728,16 @@ export default defineConfig(({ mode }) => {
       noAccountReader(),
       noDuplicateModules(),
       tailwindcss(),
-      homeBoot((script) => minifySync('boot.js', script).code),
+      pageBoot((script) => minifySync('boot.js', script).code),
       testBanner(env),
       hostDispatchReceipt(),
       developerDocs(sharedDocs),
-      ...(betaVoltOnly ? [betaVolt(env, sharedDocs)] : []),
       ownPages(env, copyCache),
     ],
     worker: { plugins: () => [noNodeBuiltins(), noAccountReader()] },
     server: {
       // the page asks for it one step later than an entry, so the server has it ready
-      warmup: { clientFiles: ['./src/app/old-front.tsx'] },
+      warmup: { clientFiles: ['./src/next/boot.tsx'] },
       proxy: {
         '/api': { target: process.env.CUSTOMER_EDGE_URL ?? 'http://127.0.0.1:4000', changeOrigin: false },
         '/ws': { target: process.env.CUSTOMER_WS_URL ?? 'ws://127.0.0.1:4014', ws: true, rewrite: (path) => path.replace(/^\/ws/, '') },
@@ -751,9 +749,7 @@ export default defineConfig(({ mode }) => {
       ...(fastFront ? { minify: false, cssMinify: false } : {}),
       assetsInlineLimit,
       rolldownOptions: {
-        // The present front is named here, so that its sheets keep the order it imports them in. As a mere `import()` it
-        // would come after rooms that load later and share some of its sheets, and the look would change.
-        input: { index: 'index.html', 'old-front': 'src/app/old-front.tsx' },
+        input: 'index.html',
         treeshake: {
           moduleSideEffects: [
             { test: FEATURE_ENTRY, sideEffects: false },
@@ -764,7 +760,7 @@ export default defineConfig(({ mode }) => {
         },
         output: {
           codeSplitting: {
-            groups: frontChunks(),
+            groups: appChunks(),
           },
         },
       },

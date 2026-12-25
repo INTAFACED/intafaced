@@ -1,4 +1,4 @@
-/** Dates, times and numbers in the app's own forms. The new front is written in English, so these are too. */
+/** Dates, times and numbers in the app's own forms. The app is written in English, so these are too. */
 import { localeNumber as number } from '@intafaced/i18n/display';
 import { clockTime, dayIn, monthLong, monthShort, weekdayLong, weekdayShort, yearOf } from '../../base/shared.ts';
 

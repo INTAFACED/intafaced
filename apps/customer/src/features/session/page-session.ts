@@ -1,39 +1,26 @@
 import { takeEarlyAnswer } from '../../shared/early-question';
 import { mindingTheOuterLogin } from './outer-login-over';
-import { createSessionController, createSessionRefresher, type RefreshOutcome, type Session } from './session-restore';
+import { createSessionController, createSessionRefresher } from './session-restore';
 
-const refresher = mindingTheOuterLogin(createSessionRefresher({ early: takeEarlyAnswer }));
-let listed: string | null = null;
-let leaving: Promise<unknown> = Promise.resolve();
+/** The app has no room for a sub-account. A tab that stood in one before opens the person's own account, and never shows one for the other. */
+const NO_SUB_ACCOUNT = { read: () => null, write: () => undefined };
 
-function note(outcome: RefreshOutcome): RefreshOutcome {
-  if (outcome.kind === 'session') listed = outcome.session.front === 'next' ? outcome.session.userId : null;
-  else if (outcome.kind !== 'unavailable') listed = null;
-  return outcome;
-}
-
-/** The one sign-in of a page that shows the new front: the same cookie, tabs and rules as in the old one. */
+/** The one sign-in of this page. */
 export const pageSession = createSessionController({
-  refresher: { ...refresher, refresh: (options) => refresher.refresh(options).then(note) },
+  refresher: mindingTheOuterLogin(createSessionRefresher({ early: takeEarlyAnswer })),
+  tabMemory: NO_SUB_ACCOUNT,
 });
 
-/** Whether the server's newest answer lets the signed-in person see the new front. */
-export function mayOpenNext(): boolean {
-  const { session } = pageSession.getState();
-  return session !== null && session.userId === listed;
-}
-
-/** Signs in with what a step of the door brought. The same answer says which front this person gets. */
-export function arrive(session: Session): void {
-  note({ kind: 'session', session });
-  pageSession.commit(session);
-}
+let last: string | null = null,
+  changed = false;
+pageSession.subscribe(() => {
+  const who = pageSession.getState().session?.userId;
+  if (!who || who === last) return;
+  changed = last !== null;
+  last = who;
+});
+/** Whether somebody else was signed in on this page before the person who is now. Then the page has to begin anew before it shows anything of theirs. */
+export const changedHands = (): boolean => changed;
 
 /** Signs this browser out in every tab. */
-export const signOut = () => {
-  const done = pageSession.logout();
-  leaving = done;
-  return done;
-};
-/** Done when the server has heard of the sign-out, so that a page that reloads doesn't cut it off. */
-export const signedOut = () => leaving;
+export const signOut = () => pageSession.logout();

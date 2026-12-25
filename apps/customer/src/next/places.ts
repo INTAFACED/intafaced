@@ -1,4 +1,4 @@
-/** The address of every room, and the room of every address, also of those that only today's app had. */
+/** The address of every room, and the room of every address, also of those that only the app before this one had. */
 import { DESK_PATHS } from '../app/desk-paths';
 import { NEXT_COIN, NEXT_DEAL } from '../app/next-paths';
 import type { Room, Visit } from './base/house';
@@ -23,7 +23,7 @@ const PATHS: Readonly<Record<Exclude<Room, 'coin' | 'deal'>, string>> = {
 /** The door for somebody who has no account yet. The two short ones stand in invitations that were sent out. */
 const NEW = '/register';
 const MAKES = new Set([NEW, '/reg', '/invite']);
-/** Every page of the door, at the address it has in today's app. */
+/** Every page of the door, at the address it always had. */
 const DOORS: Readonly<Record<string, string>> = {
   new: NEW,
   help: '/cannot-sign-in',
@@ -48,7 +48,7 @@ const PARTS: Readonly<Record<string, string>> = {
   'account/compromised': '/uc/safe/compromised',
   'agents/new': '/agents/new',
   'money/move': '/money/move',
-  // The words of shared/move-ask.ts, so that a link from today's app means the same here.
+  // The words of shared/move-ask.ts, so that an older link means the same here.
   'money/add': '/money/move?do=deposit',
   'money/send': '/money/move?do=send',
   'money/withdraw': '/money/move?do=withdraw',
@@ -73,7 +73,7 @@ function marketIn(raw: string | undefined): Visit {
   return /^[A-Z0-9]+$/.test(coin) ? { room: 'coin', part: coin } : { room: 'markets' };
 }
 /**
- * The addresses today's app has and this one doesn't. Mails, notices, bookmarks and messages from before still carry them, so each opens the same thing
+ * The addresses of the app before this one. Mails, notices, bookmarks and messages from then still carry them, so each opens the same thing
  * here, and what isn't here yet says so. The first that fits counts.
  */
 const BEFORE: readonly (readonly [RegExp, Visit | ((rest: string | undefined) => Visit)])[] = [
@@ -100,7 +100,7 @@ const BEFORE: readonly (readonly [RegExp, Visit | ((rest: string | undefined) =>
   [/^\/status(?:\/|$)/, later('status')],
   [/^\/fees(?:\/|$)/, later('fees')],
 ];
-/** What this address asks for, in the same words as today's app: both open the same thing. */
+/** What this address asks for. */
 export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'search'>): Visit {
   const path = pathname.replace(/(.)\/+$/, '$1');
   if (DESK_PATHS.has(path)) {
@@ -145,10 +145,6 @@ export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'searc
   }
   return later('nothing');
 }
-
-/** Where somebody goes on who is signed in already and stands at the door; null anywhere else. */
-export const pastTheDoor = (at: Pick<Location, 'pathname' | 'search' | 'origin'>): string | null =>
-  visitAt(at).room === 'door' ? (backFrom(at) ?? '/home') : null;
 
 export function hrefOf(to: Visit): string {
   if (to.room === 'coin') return to.part ? NEXT_COIN + encodeURIComponent(to.part) : PATHS.home;

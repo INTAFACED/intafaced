@@ -12,7 +12,7 @@ const DOOR_PATHS: readonly string[] = [
   '/completePasswordReset',
   '/recover-account',
 ];
-/** The addresses that have a page of their own in the new front. `next/places.ts` says what every other one opens there. */
+/** The addresses that have a page of their own. `next/places.ts` says what every other one opens. */
 export const NEXT_PATHS: readonly string[] = [
   '/',
   ...DOOR_PATHS,
@@ -31,9 +31,12 @@ export const NEXT_COIN = '/coin/';
 /** One trade's page: `/deal/BTC-PERP/<its first order>`, and without that order the trade that is open there. */
 export const NEXT_DEAL = /^\/deal\/[^/]+(?:\/[^/]+)?$/;
 
-/** The four pages the new front is made of. One of them stands at a time, and each is a file of its own. */
+/** The four pages the app is made of. One of them stands at a time, and each is a file of its own. */
 export type NextPage = 'desk' | 'home' | 'phone' | 'door';
 /** A screen or a window narrower than this gets the phone. */
 export const NARROW = 600;
 /** The page an address opens in a wide window. The head script fetches its files by this; what is drawn is said by `next/front.tsx`. */
-export const pageAt = (path: string): NextPage => (DOOR_PATHS.includes(path) ? 'door' : DESK_PATHS.has(path) ? 'desk' : 'home');
+export function pageAt(address: string): NextPage {
+  const path = address.replace(/(.)\/+$/, '$1');
+  return DOOR_PATHS.includes(path) ? 'door' : DESK_PATHS.has(path) ? 'desk' : 'home';
+}

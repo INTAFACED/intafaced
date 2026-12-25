@@ -7,7 +7,7 @@ import { lazy, startTransition, Suspense, useCallback, useEffect, useMemo, useRe
 import { flushSync } from 'react-dom';
 import { NARROW, type NextPage } from '../app/next-paths';
 import { stopped } from '../app/stopped';
-import { pageSession, signOut } from '../features/session/page-session';
+import { changedHands, pageSession, signOut } from '../features/session/page-session';
 import type { Visit } from './base/house';
 import { holdViewport } from './base/larger-text';
 import { openAgainAt } from './base/open-again';
@@ -65,11 +65,6 @@ function setUp(is: Product): void {
   document.documentElement.toggleAttribute('data-phone', phone);
   standing = { is, end: phone ? holdViewport(PHONE_PAGE) : openSize(size, FIRST[size], is === 'home' ? typing : undefined) };
 }
-export function takeDown(): void {
-  standing?.end();
-  standing = null;
-  document.documentElement.removeAttribute('data-phone');
-}
 
 // ---------------------------------------------------------------- the page
 
@@ -123,10 +118,10 @@ function Picking({ plug }: { plug: Plug }) {
     </Suspense>
   ) : null;
 }
-/** The door hears it and takes this front away, unless a visitor may see it too. Then it stays, but not in a room that holds only what is somebody's own. */
+/** Nobody stays in a room that holds only what is somebody's own. */
 const leaveAccount = (): void =>
   void signOut().then(() => {
-    if (standing && isOwn(visitAt(location))) openAgainAt(hrefOf({ room: 'home' }));
+    if (isOwn(visitAt(location))) openAgainAt(hrefOf({ room: 'home' }));
   });
 const NOTHING_READ: NonNullable<Plug['copy']>['now'] = {
   read: () => ({ is: 'known', value: { at: 'none' }, at: 0 }),
@@ -256,6 +251,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     ({ back }: In) => {
       const to = back ?? hrefOf({ room: 'home' }),
         at = visitAt(new URL(to, location.origin));
+      // Somebody else was in here before: nothing of theirs may stand on a page that is this person's.
+      if (changedHands()) return location.replace(to);
       go(at, () => history.replaceState(null, '', to));
     },
     [go],
