@@ -68,7 +68,10 @@ it.each(['eth profit', 'eth to entry', 'what if everything falls 10%', 'what if 
       { is: 'old', value: [ethPos], at: 1 },
     ] as const) {
       const row = answer(line, { positions: { ...live([]), read: () => read } });
-      expect(row?.title).toMatch(/checking|can’t be read/i);
+      if (line === 'eth profit' && read.is === 'old' && read.value.length) {
+        expect(row?.title).toContain('10');
+        expect(row?.note).toMatch(/position .* old/);
+      } else expect(row?.title).toMatch(/checking|can’t be read/i);
       expect(row?.note).not.toMatch(/no .*position|nothing would change/i);
       expect(row?.acts?.some((a) => a.id === 'copy')).toBe(false);
     }
@@ -125,6 +128,7 @@ it.each(['eth at 1600', 'eth profit', 'eth funding'])('rejects a press on %s as 
   expect(box.turned(shown)).toBe(false);
   old = true;
   expect(box.turned(shown)).toBe(true);
+  if (line === 'eth at 1600') expect(box.read().rows.find((r) => r.id === 'answer')?.note).toContain('Checking');
 });
 
 // Catches: a command row kept open while a partial stop changed or its read went stale.

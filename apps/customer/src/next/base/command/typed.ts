@@ -98,13 +98,23 @@ function positionsNow(s: Seen, m?: Market) {
   if (read.is === 'known') return { positions: read } as const;
   if (val(s.plug.who.read())?.as === 'visitor') return { title: 'Sign in to see your positions' } as const;
   if (read.is === 'unknown') return { title: 'Your positions can’t be read right now' } as const;
-  return { title: m ? `Checking what you have open in ${m.base}` : 'Checking what you have open' } as const;
+  return {
+    title: m ? `Checking what you have open in ${m.base}` : 'Checking what you have open',
+    last: read.is === 'old' ? read : undefined,
+  } as const;
 }
-function positionIn(s: Seen, m: Market): { p: Position; missing: null } | { p: null; missing: string } {
+function positionIn(s: Seen, m: Market) {
   const read = positionsNow(s, m);
-  if (!read.positions) return { p: null, missing: read.title };
+  if (!read.positions)
+    return {
+      p: null,
+      missing: read.title,
+      last: read.last?.value.find((p) => p.market === m.id),
+      at: read.last?.at,
+      checking: read.title,
+    } as const;
   const p = currentPosition(read.positions, m.id);
-  return p ? { p, missing: null } : { p: null, missing: `You have no ${m.base} position` };
+  return p ? ({ p, missing: null } as const) : ({ p: null, missing: `You have no ${m.base} position` } as const);
 }
 const NUM = String.raw`\$?\s?(?:\d[\d,]*(?:\.\d+)?|\.\d+)\s?(?:k|m)?`;
 const DOLLAR = String.raw`(?:usdc?|usdt|dollars?|bucks|\$)`;
@@ -379,7 +389,7 @@ function atPrice(s: Seen, names: Shelf, t: string): Said | null {
     to = a && num(a[3]!);
   if (!a || !m || !to || isZero(to)) return null;
   const p = markOf(s, m),
-    { p: here } = positionIn(s, m);
+    { p: here, checking } = positionIn(s, m);
   if (!p) return none(m);
   // "btc 5" is the beginning of something else.
   if (!a[2] && (cmp(mul(to, '4', 'floor'), p) < 0 || cmp(to, mul(p, '4', 'floor')) > 0)) return null;
@@ -388,7 +398,7 @@ function atPrice(s: Seen, names: Shelf, t: string): Said | null {
   if (!here)
     return {
       title: share(gap),
-      note: `${m.base} from ${at(m, p)} to ${at(m, to)}${since(s, m)}`,
+      note: `${m.base} from ${at(m, p)} to ${at(m, to)}${since(s, m)}${checking ? ' · ' + checking : ''}`,
       tone: tone(gap),
       of: [m.id],
       copy: gap,
@@ -406,7 +416,8 @@ function fact(s: Seen, names: Shelf, t: string): Said | null {
     k = (a?.[1] ?? a?.[4])?.toLowerCase().replace('breakeven', 'break even');
   if (!m || !k) return null;
   const q = val(quoteOf(s, m)),
-    { p, missing } = positionIn(s, m),
+    { p: current, missing, last, at: readAt } = positionIn(s, m),
+    p = current ?? last,
     of = [m.id],
     more = [go(s, m)],
     say = (v: Dec | null | undefined, draw: (v: Dec) => string, note: string, x?: Tone): Said => ({
@@ -419,8 +430,11 @@ function fact(s: Seen, names: Shelf, t: string): Said | null {
     });
   if (!q) return none(m);
   const px = (v: Dec): string => at(m, v),
-    mine = (v: Dec | null | undefined, draw: (v: Dec) => string, words: string, x?: Tone): Said =>
-      p ? say(v, draw, `${words} of your ${m.base} ${p.side}`, x) : { title: missing, note: '', of, more };
+    mine = (v: Dec | null | undefined, draw: (v: Dec) => string, words: string, x?: Tone): Said => {
+      if (!p) return { title: missing ?? 'Not known right now', note: '', of, more };
+      const answer = say(v, draw, `${words} of your ${m.base} ${p.side}`, x);
+      return readAt === undefined ? answer : { ...answer, note: `${answer.note} · position ${age(readAt, s.now())} old`, copy: undefined };
+    };
   switch (k) {
     case 'spread':
       return q.bid && q.ask
