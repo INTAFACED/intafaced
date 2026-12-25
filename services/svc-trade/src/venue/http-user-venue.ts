@@ -439,9 +439,9 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     if (!res.ok) return { ok: false, failure: { kind: 'error_after_send', detail: `HTTP ${res.status}` } };
     try {
       const value = readVenueAnswer<T>(text, parsed);
-      const fills =
+      const fillRequest =
         path === '/fills' && this.venue.practice && text.length >= LONG_LIST && plainFillList(text, parsed) ? bodyJson : undefined;
-      this.keepList(path, text, value, fills);
+      this.keepList({ path, text, read: value, fillRequest });
       if (etagKey !== null) this.keepEtagRead({ key: etagKey, accountKey, startEpoch, etag: res.headers.get('etag'), decoded: value });
       return { ok: true, value };
     } catch (err) {
@@ -507,7 +507,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
         const value = lastingWire([...before.value, ...tail.value], text.slice(list.indexOf(',"value":') + ',"value":'.length, end));
         const read = { ...before, value, ...times };
         this.fillRequests.delete(list);
-        this.keepList('/fills', text, read, request);
+        this.keepList({ path: '/fills', text, read, fillRequest: request });
         return read;
       } catch {
         // Let the ordinary reader report any malformed JSON, amounts or times.
@@ -517,7 +517,8 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     return null;
   }
 
-  private keepList(path: string, text: string, read: unknown, fillRequest?: string): void {
+  private keepList(entry: { path: string; text: string; read: unknown; fillRequest: string | undefined }): void {
+    const { path, text, read, fillRequest } = entry;
     const end = endOfLongList(path, text);
     if (end === 0 || typeof read !== 'object' || read === null) return;
     const list = text.slice(0, end);
