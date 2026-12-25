@@ -404,11 +404,12 @@ describe('whose money it is', () => {
       value: { coins: place('USDC', amount), leaves: '1000', stays: false, apart: [], positions: [], orders: [] },
       at,
     });
+    let exchange: string | null = 'INTAFACED';
     const seen = (spending: unknown, between: unknown = { value: [], at }, trading: unknown = lies('1000')) =>
       ({
         value: {
           address: '0xann',
-          exchange: 'The exchange',
+          exchange,
           trading,
           wallet: [],
           spending,
@@ -427,6 +428,12 @@ describe('whose money it is', () => {
     const stands = say('ann', seen(silent));
     expect(stands).toMatchObject({ value: { everything: '1050', stands: { since: at, everything: '1050', without: ['spending'] } } });
     expect('late' in stands).toBe(false);
+    // who keeps the money is one name: never a stand-in first, and never gone again while the exchange doesn't say it (the beta, 25 Dec 2026)
+    const keeper = (one: ReturnType<typeof say>) => 'value' in one && one.value.places.find((p) => p.where === 'trading')!.keptBy;
+    exchange = null;
+    expect(keeper(say('ann', seen(silent)))).toBe('INTAFACED');
+    expect(keeper(createStands()('ann', seen(silent)))).toBe('');
+    exchange = 'INTAFACED';
 
     // 500 on its way: while nobody says whether it arrived it isn't in the rows, and the total doesn't fall by it. Nor does it stand there twice
     // when it did arrive and trading goes silent as well

@@ -12,6 +12,7 @@ import { Why, useMove } from './state.tsx';
 import { Worth } from './chart.tsx';
 import { rangeOf, SPANS, YEAR, type Span } from '../sheet/moment.ts';
 import { useMadeInADay } from '../glass/reach.ts';
+import { NOT_SAID, useLeaves } from './leaves.ts';
 import { At, Back, Stretch, Word, money, useAt, useHead, type Cell, type Times } from './times.tsx';
 import {
   Face,
@@ -206,6 +207,7 @@ export function Everything(): JSX.Element {
 export function PlaceIs({ where }: { where: Where }): JSX.Element {
   const plug = usePlug(),
     p = useKnown(plug.money?.places)?.find((x) => x.where === where),
+    may = useLeaves(p),
     mine = (useKnown(plug.holdings) ?? []).filter((h) => h.where === where && !h.onItsWay),
     ways = useKnown(plug.money?.ways) ?? [],
     /** The span Home opens with: its prices are there already, and a month reads those of every coin first. */ [range, set] =
@@ -215,7 +217,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
     today = useMadeInADay(trades ? 'place' : null, p?.value),
     done = useKnown(plug.trades) ?? [],
     { rows } = useCol();
-  if (!p)
+  if (!p || !may)
     return (
       <>
         <Head face={<Sign of={SIGN[where]} />} name={NAME[where]} />
@@ -228,7 +230,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
       <Head
         face={<Sign of={SIGN[where]} />}
         name={PLACE[where]}
-        sub={`Kept by: ${p.keptBy}`}
+        sub={p.keptBy ? `Kept by: ${p.keptBy}` : ''}
         figure={p.read === 'unknown' ? 'Not read' : cash(p.value)}
         more={
           today ? (
@@ -247,7 +249,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
             <Worth points={points} height={Math.min(14, Math.max(8, Math.floor(rows * 0.2))) * 25} days={range !== '1D'} />
           </>
         ) : null}
-        <Fact name="Can leave now" b={p.read === 'unknown' ? '–' : cash(p.mayLeave)} />
+        <Fact name={may.label} b={may.amount === null ? NOT_SAID : cash(may.amount)} />
         {p.stuck.map((s) => (
           <div key={s.why}>
             <Part name={s.words} b={cash(s.amount)} />

@@ -240,7 +240,7 @@ function seenOf(get: Get, coins: Seen['wallet'], bank: Seen['spending'], moving:
   return {
     value: {
       address,
-      exchange: keeperOf(get(venueStatus).up) ?? 'The exchange',
+      exchange: keeperOf(get(venueStatus).up) ?? null,
       trading: own,
       wallet: coins,
       // a bank that names no address for this person pays nothing out for them either
@@ -284,7 +284,9 @@ export const mayLeave: Live<Dec> = live(account.whose, (get) => {
   // A separate account with no price makes trading's total unknown, but the main account still says what may leave.
   if (sum === ZERO && now.value.places.some((one) => one.where !== 'trading' && one.read === 'unknown'))
     return { missing: 'unread', why: UNSAID };
-  return { ...now, value: str(sum) };
+  // what a place said before it fell silent is no promise for now: the sum is of that time
+  const { stands } = now.value;
+  return { ...now, value: str(sum), ...(stands && stands.without.length > 0 ? { at: stands.since, late: true } : {}) };
 });
 
 /** From outside and not here yet, or gone to somebody else and not there yet. What goes between the person's own places is in `everything`. */

@@ -685,7 +685,7 @@ body {
   display: flex;
   justify-content: flex-end;
 }
-.home .unread {
+:is(.home, .money) .unread {
   position: relative;
   & button {
     color: var(--w2);
@@ -693,7 +693,7 @@ body {
     text-underline-offset: 3px;
   }
 }
-.home .unread-list {
+:is(.home, .money) .unread-list {
   position: absolute;
   left: -12px;
   top: 22px;

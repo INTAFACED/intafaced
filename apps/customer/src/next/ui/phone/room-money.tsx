@@ -6,7 +6,8 @@ import { usePart } from '../../base/use-live.ts';
 import type { Move, Where } from '../../plug/money.ts';
 import { sharesOf } from '../columns/home.tsx';
 import { Sign, cash, useKnown, usePlug, when } from '../columns/kit.tsx';
-import { Why, useGap } from '../columns/state.tsx';
+import { NOT_SAID, leavesOf, useAllLeaves } from '../columns/leaves.ts';
+import { Unread, Why, useGap, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf } from '../columns/outcome.ts';
 import { known } from '../columns/trail.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
@@ -79,13 +80,20 @@ export function MoneyRoom(): JSX.Element {
     held = counted.reduce((n, p) => n + Number(p.value), 0) || 1,
     whole100 = hundred(counted.map((p) => Number(p.value)));
   // The same sum as on the Mac and in the search line, and under it the places it lies in.
-  const may = plug.money?.mayLeave,
-    left = useKnown(may),
-    ready = places.flatMap((p) => (p.read !== 'unknown' && cmp(p.mayLeave, '0') > 0 ? [[p.where, p.mayLeave] as const] : [])),
+  const left = useAllLeaves(),
+    says = places.map((p) => ({ where: p.where, amount: leavesOf(p, gaps).amount })),
+    ready = says.flatMap((x) => (x.amount !== null && cmp(x.amount, '0') > 0 ? [[x.where, x.amount] as const] : [])),
+    /** Its money is there, and only what may leave of it was not said. */ unsaid = says.filter(
+      (x) => x.amount === null && places.some((p) => p.where === x.where && p.read !== 'unknown'),
+    ),
+    silent = useUnread(),
+    /** One calm line for all places that don't answer. */ beyond = gaps.filter(
+      (g) => silent.length < 2 || (!silent.some((x) => x.id === g.id) && !g.id.startsWith('leaves-')),
+    ),
     hold = plug.holdings.read(),
     unread = places.filter((p) => p.read === 'unknown'),
     lost = hold.is === 'unknown' || (places.length > 0 && unread.length === places.length),
-    [main, cents] = (lost || may?.read().is === 'unknown' ? 'Not known' : left ? cash(left) : gap).split('.');
+    [main, cents] = (lost || plug.money?.mayLeave.read().is === 'unknown' ? NOT_SAID : left ? cash(left.amount) : gap).split('.');
   // A coin without a price has no share in a picture of shares: it is counted beside it, never left out in silence.
   const blank = new Set(
     countedIn(known(hold) ?? [])
@@ -95,7 +103,7 @@ export function MoneyRoom(): JSX.Element {
   return (
     <div className="money">
       <Lead
-        label="Can leave now"
+        label={left?.label ?? 'Can leave now'}
         figure={
           <>
             {main}
@@ -105,7 +113,7 @@ export function MoneyRoom(): JSX.Element {
       >
         {lost ? (
           <span>It can’t be read right now</span>
-        ) : ready.length || unread.length ? (
+        ) : ready.length || unread.length || unsaid.length ? (
           <>
             {ready.map(([w, v]) => (
               <span key={w}>
@@ -114,6 +122,9 @@ export function MoneyRoom(): JSX.Element {
             ))}
             {unread.map((p) => (
               <span key={p.where}>{WHERE[p.where][0]} not read</span>
+            ))}
+            {unsaid.map((x) => (
+              <span key={x.where}>{WHERE[x.where][0]} not known</span>
             ))}
           </>
         ) : (
@@ -173,7 +184,12 @@ export function MoneyRoom(): JSX.Element {
             d={p.read === 'unknown' ? '' : <span className="dim">{p.aside ? 'not counted' : `${whole100[counted.indexOf(p)]}%`}</span>}
           />
         ))}
-        {gaps.map((g) => (
+        {silent.length > 1 ? (
+          <p className="words">
+            <Unread all={silent} />
+          </p>
+        ) : null}
+        {beyond.map((g) => (
           <p key={g.id} className="words warn">
             {g.words}
           </p>

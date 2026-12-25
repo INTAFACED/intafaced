@@ -53,7 +53,7 @@ export interface StuckPart {
 export interface Place {
   where: Where;
   name: string; // "Your wallet"
-  /** Who holds it: "Only you", "Hyperliquid", the partner's name. */
+  /** Who holds it: "Only you", "Hyperliquid", the partner's name. Empty as long as nobody said it: then a screen says nothing. */
   keptBy: string;
   /** The person's own address there, when there is one. */
   address: string | null;

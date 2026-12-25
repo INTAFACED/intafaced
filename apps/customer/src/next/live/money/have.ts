@@ -65,7 +65,8 @@ export interface Between {
 }
 export interface Seen {
   readonly address: string;
-  readonly exchange: string;
+  /** Who keeps the trading account, by name. Null: the exchange hasn't said it yet. */
+  readonly exchange: string | null;
   readonly trading: Answer<Trading>;
   readonly wallet: readonly Network[];
   /** Null: there is no such account. */
@@ -190,6 +191,8 @@ export function haveOf(seen: Seen, now: number): Have {
   const UNSAID = 'We couldn’t read what may leave';
 
   // ---- the trading account
+  // a stand-in would be another name a moment later, and who keeps somebody's money never changes
+  const keeper = seen.exchange ?? '';
   let incomplete = false;
   if (has(seen.trading)) {
     const { value: own, at, late } = seen.trading;
@@ -240,10 +243,10 @@ export function haveOf(seen: Seen, now: number): Have {
     if (own.apart === null) gap('vaults', 'trading', 'Whether you have money in a vault couldn’t be read');
     for (const { asset, amount } of own.apart ?? [])
       gap(`vault-${asset}`, 'trading', `${amount} ${asset} in vaults at the exchange isn’t counted`, asset, amount);
-    place('trading', seen.exchange, seen.address, total(rows), stuck, incomplete ? 'unknown' : late ? 'old' : 'known', at);
+    place('trading', keeper, seen.address, total(rows), stuck, incomplete ? 'unknown' : late ? 'old' : 'known', at);
   } else {
     if (seen.trading.missing === 'unread') gap('trading', 'trading', 'Your trading account couldn’t be read');
-    place('trading', seen.exchange, seen.address, ZERO, [], 'unknown', now);
+    place('trading', keeper, seen.address, ZERO, [], 'unknown', now);
   }
 
   // ---- the wallet, on every network it uses
@@ -308,7 +311,7 @@ export function haveOf(seen: Seen, now: number): Have {
       place('spending', own.label, null, value, [stuck], late ? 'old' : 'known', at);
     } else {
       if (seen.spending.missing === 'unread') gap('spending', 'spending', 'Spending couldn’t be read');
-      place('spending', 'Payment partner', null, ZERO, [], 'unknown', now);
+      place('spending', '', null, ZERO, [], 'unknown', now);
     }
   }
 
