@@ -23,7 +23,7 @@ it('keeps both stop buttons and the receipt in step as the exchange answers', ()
   const box = document.createElement('div'),
     root = createRoot(box),
     open = vi.fn();
-  const show = (change: Partial<Position>) => {
+  const show = (change: Partial<Position>, old = false) => {
     const position = partial<Position>({
       market,
       side: 'long',
@@ -39,7 +39,7 @@ it('keeps both stop buttons and the receipt in step as the exchange answers', ()
     });
     const quote = partial<Quote>({ mark: '60' });
     const plug = partial<Plug>({
-      positions: live([position]),
+      positions: old ? still({ is: 'old', value: [position], at: 0 }) : live([position]),
       markets: live([partial<Market>({ id: market, base: 'SOL', priceStep: () => '0.01' })]),
       quotes: live({ [market]: quote }),
       quote: () => live(quote),
@@ -72,11 +72,16 @@ it('keeps both stop buttons and the receipt in step as the exchange answers', ()
     };
   };
   try {
-    for (const state of [{ guardsRead: 'unknown' }, { guardsRead: 'old' }, { guardsRead: 'old', stop }] as const) {
+    for (const state of [{ guardsRead: 'unknown' }, { guardsRead: 'old' }] as const) {
       const s = show(state);
       expect(s.words[0]).toMatch(/not known/i);
       expect(s.words[1]).toMatch(/not read/i);
       expect(s.receipt).toContain('not read');
+    }
+    expect(show({}, true).receipt).toContain('not read');
+    for (const stale of [show({ stop, guardsRead: 'old' }), show({ stop }, true)]) {
+      for (const words of stale.words) expect(words).toMatch(/55.*not checked/i);
+      expect(stale.receipt).toContain('not read');
     }
     expect(show({ stop }).receipt).toContain('all of it, at 55');
     const part = {
@@ -89,7 +94,9 @@ it('keeps both stop buttons and the receipt in step as the exchange answers', ()
       expect(words).toContain('40%');
     }
     expect(covered.receipt).toContain('4 of 10 SOL, at 55');
-    expect(show({ ...part, guards: [guard('55'), guard('54.99')] }).receipt).toContain('first at 55');
+    const split = show({ ...part, guards: [guard('55'), guard('54.99')] });
+    for (const words of split.words) expect(words).toContain('first at 55');
+    expect(split.receipt).toContain('first at 55');
     const late = show({ stop: { ...stop, covers: '0' } });
     expect(late.words[0]).toContain('closes by force first');
     expect(late.words[1]).toContain('after liquidation');
