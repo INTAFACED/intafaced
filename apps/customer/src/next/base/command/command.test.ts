@@ -1,4 +1,5 @@
 /** What Enter opens is what was typed, never what the line before it meant. */
+import { askTrades } from './copied.ts';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Account, Draft, Live, Market, MarketId, Order, Plug, Position, Quote, Size } from '../../plug.ts';
 import type { Copied, CopyNow, Found } from '../../plug/copy.ts';
@@ -593,4 +594,51 @@ it('describes every Size unit honestly, including free-margin orders', () => {
   expect(close(btcSpot.id, '0.5')).toBe('Sell half of your BTC');
   expect(close(btcSpot.id, '1')).toBe('Sell all of your BTC');
   expect(close(btcPerp.id, '0.5')).toBe('Close half of BTC');
+});
+
+// Catches: Enter on an earlier copy question taking a new reading under exactly the same words.
+it.each(['typed', 'saved'])('a %s address needs a new press when another reading arrived', async (way) => {
+  const address = `0x${'8'.repeat(40)}`;
+  let now: CopyNow = { at: 'none' },
+    revision = 0;
+  const take = vi.fn(async (): Promise<CopyNow> => ({ at: 'none' }));
+  const copy = partial<NonNullable<Plug['copy']>>({
+    now: { ...live(now), read: () => ({ is: 'known', value: now, at: 0 }) },
+    read: async () =>
+      (now = {
+        at: 'read',
+        revision: ++revision,
+        found: partial<Found>({ address, at: 1 }),
+        asks: 'You have traded here.',
+        made: null,
+        refused: null,
+      }),
+    copy: take,
+  });
+  const unread: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
+  const person = partial<NonNullable<Plug['person']>>({
+    me: unread,
+    standing: unread,
+    devices: unread,
+    security: live(
+      partial<Security>({ ways: [{ id: 'wallet:' + address, kind: 'wallet', words: '0x8888…8888', added: null, for: ['sign in'] }] }),
+    ),
+  });
+  const read = async () => {
+    const start = askTrades(copy);
+    if (start.to !== 'ask') throw new Error('missing question');
+    const work = start.ask.done({ address });
+    if (!('to' in work) || work.to !== 'work') throw new Error('missing read');
+    await work.run();
+  };
+  await read();
+  const box = new Command({ ...plug, copy, person }, { here: () => null, open: () => undefined, owns: true });
+  box.open();
+  box.type(way === 'typed' ? address : 'use the trades of');
+  const shown = box.read().rows.find((r) => r.title.includes('in place of your account'))!;
+  expect(shown).toBeDefined();
+  await read();
+  box.run(shown);
+  expect(take).not.toHaveBeenCalled();
+  expect(box.read().hint).toContain('just changed');
 });

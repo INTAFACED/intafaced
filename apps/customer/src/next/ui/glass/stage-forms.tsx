@@ -41,6 +41,7 @@ import {
   when,
 } from '../columns/kit.tsx';
 import { costs, gets, makes } from '../columns/cents.ts';
+import { pressedEnter } from '../columns/meant.ts';
 import { plainly } from '../columns/number.ts';
 import { useMarginForm, type End as Ending, type Way } from '../columns/margin.ts';
 import { topUpWords, useTopUpForm } from '../columns/top-up.ts';
@@ -126,10 +127,7 @@ function End({
           spellCheck={false}
           aria-label={`${what} price`}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              if (!e.repeat) go();
-            }
+            if (pressedEnter(e)) go();
           }}
         />
       </label>

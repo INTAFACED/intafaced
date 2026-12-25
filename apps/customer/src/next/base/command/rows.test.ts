@@ -1,6 +1,6 @@
 /** Command rows, negation safety, and throw resilience in Command.list() / refresh() / tick() / repeat(). */
 import { afterEach, expect, it, vi } from 'vitest';
-import type { Account, Danger, Draft, Exit, Live, Market, Plug, Position, Quote, Reviewed, Said } from '../../plug.ts';
+import type { Account, Danger, Draft, Exit, Live, Market, Order, Plug, Position, Quote, Reviewed, Said } from '../../plug.ts';
 import { actsOf, type Seen, type Row } from './rows.ts';
 import { Command } from './command.ts';
 
@@ -49,6 +49,87 @@ const basePlug = (more: Partial<Plug> = {}): Plug =>
   });
 
 afterEach(() => vi.unstubAllGlobals());
+
+function answer(line: string, more: Partial<Plug>) {
+  const box = new Command(basePlug(more), { here: () => ETH.id, open: () => undefined });
+  box.open();
+  box.type(line);
+  return box.read().rows.find((r) => r.id === 'answer');
+}
+
+// Catches: reporting no position, or no change in a fall, before the list has been read.
+it.each(['eth profit', 'eth to entry', 'what if everything falls 10%', 'what if eth falls 10%'])(
+  '%s needs a current list before claiming nothing is open',
+  (line) => {
+    for (const read of [
+      { is: 'loading' },
+      { is: 'unknown', why: 'offline' },
+      { is: 'old', value: [], at: 1 },
+      { is: 'old', value: [ethPos], at: 1 },
+    ] as const) {
+      const row = answer(line, { positions: { ...live([]), read: () => read } });
+      if (line === 'eth profit' && read.is === 'old' && read.value.length) {
+        expect(row?.title).toContain('10');
+        expect(row?.note).toMatch(/position .* old/);
+      } else expect(row?.title).toMatch(/checking|can’t be read/i);
+      expect(row?.note).not.toMatch(/no .*position|nothing would change/i);
+      expect(row?.acts?.some((a) => a.id === 'copy')).toBe(false);
+    }
+  },
+);
+it('distinguishes no position from an unlisted market and keeps the amount of a known position', () => {
+  const fall = 'what if everything falls 10%';
+  expect(answer(fall, { positions: live([]) })?.note).toMatch(/no open position/i);
+  expect(answer(fall, { positions: live([ethPos, { ...ethPos, market: 'UNLISTED-PERP' }]) })?.title).toMatch(/not all your markets/i);
+  expect(answer('eth profit', { positions: live([]) })?.title).toMatch(/no ETH position/i);
+  expect(answer('eth profit', {})?.acts?.find((a) => a.id === 'copy')?.do).toEqual({ to: 'copy', text: '10' });
+});
+// Catches: the profit from a second forecast pasted over the account total of the first.
+it('reads one forecast for the amount and the total, and none on an old account', () => {
+  const whatIf = vi.fn(() => ({
+    equity: '1100',
+    openProfit: '100',
+    free: '500',
+    positions: [{ market: ETH.id, profit: '100', ends: null }],
+  }));
+  const value = partial<Account>({ equity: '1000' });
+  const line = 'eth at 1600';
+  const stale = answer(line, { account: { ...live(value), read: () => ({ is: 'old', value, at: 0 }) }, whatIf });
+  expect(stale?.title).toMatch(/can’t be read/);
+  expect(whatIf).not.toHaveBeenCalled();
+  const row = answer(line, { account: live(value), whatIf });
+  expect(whatIf).toHaveBeenCalledTimes(1);
+  expect(row?.title).toMatch(/100.*ETH long/);
+  expect(row?.note?.replaceAll(',', '')).toContain('1100');
+  expect(row?.acts?.find((a) => a.id === 'copy')?.do).toEqual({ to: 'copy', text: '100' });
+});
+
+// Catches: Enter copying a percentage or opening a market after the person saw a position amount.
+it.each(['eth at 1600', 'eth profit', 'eth funding'])('rejects a press on %s as the answer changes meaning', (line) => {
+  let old = false;
+  const box = new Command(
+    basePlug({
+      positions: { ...live([ethPos]), read: () => ({ is: old ? 'old' : 'known', value: [ethPos], at: 1 }) },
+      quote: () => live(partial<Quote>({ mark: '1500', funding: { rate: '0.001', everyHours: 1, next: 5000 } })),
+      whatIf: () => ({
+        equity: null,
+        change: '100',
+        openProfit: '100',
+        free: null,
+        positions: [{ market: ETH.id, profit: '100', ends: null }],
+      }),
+    }),
+    { here: () => ETH.id, open: () => undefined },
+  );
+  box.open();
+  box.type(line);
+  const shown = box.read().rows.find((r) => r.id === 'answer')!;
+  expect(shown.acts?.[0]?.id).toBe('copy');
+  expect(box.turned(shown)).toBe(false);
+  old = true;
+  expect(box.turned(shown)).toBe(true);
+  if (line === 'eth at 1600') expect(box.read().rows.find((r) => r.id === 'answer')?.note).toContain('Checking');
+});
 
 // Catches: a command row kept open while a partial stop changed or its read went stale.
 it('offers to cover the rest only at a confirmed price and leaves Close available', () => {
@@ -283,4 +364,48 @@ it('resets step to list when typing out of an ask sheet without clobbering an in
   sendingBox.close();
   sendingBox.open();
   expect(sendingBox.read()).toMatchObject({ open: true, step: 'review', review: { state: 'sending' } });
+});
+
+// Catches: a change to just the size also undoing a new price while the form was open.
+it('checks the same order at submit and distinguishes a lost read from a closed order', () => {
+  const order: Order = {
+    id: 'o',
+    market: ETH.id,
+    kind: 'limit',
+    side: 'buy',
+    size: '2',
+    filled: '0',
+    price: '1400',
+    trigger: null,
+    closesOnly: false,
+    at: 0,
+  };
+  let read: ReturnType<Plug['orders']['read']> = live([order]).read();
+  const plug = basePlug({ orders: { ...live([]), read: () => read } });
+  const seen = partial<Seen>({
+    plug,
+    mine: partial<Seen['mine']>({ points: () => 0 }),
+    host: { here: () => ETH.id, open: () => undefined },
+  });
+  const row = partial<Row>({ thing: { is: 'order', order, market: ETH } });
+  const edit = actsOf(seen, row).find((a) => a.id === 'change')?.do;
+  if (edit?.to !== 'ask') throw new Error('No change form');
+  const submit = () => edit.ask.done({ price: '1400', size: '3' });
+  for (const state of [
+    { is: 'old', at: 0, value: [order] },
+    { is: 'old', at: 0, value: [] },
+    { is: 'loading' },
+    { is: 'unknown', why: 'offline' },
+  ] as const) {
+    read = state;
+    expect(submit(), state.is).toMatchObject({ field: 'price', words: expect.stringMatching(/checked|read/) });
+  }
+  read = live([]).read();
+  expect(submit()).toMatchObject({ field: 'price', words: expect.stringContaining('isn’t open') });
+  for (const next of [{ price: '1450' }, { size: '1' }, { target: '1550' }, { market: 'BTC-PERP' }]) {
+    read = live([{ ...order, ...next }]).read();
+    expect(submit(), JSON.stringify(next)).toMatchObject({ field: 'price', words: expect.stringContaining('changed') });
+  }
+  read = live([{ ...order, price: '1400.00', size: '2.0', filled: '1' }]).read();
+  expect(submit()).toEqual({ to: 'review', draft: { do: 'change order', orderId: 'o', size: '3' } });
 });
