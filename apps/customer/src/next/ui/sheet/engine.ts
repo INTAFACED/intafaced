@@ -279,7 +279,7 @@ export class Engine {
     return lo === list.length - 1 ? (markOf(this.now, row) ?? c.c) : c.o + (c.c - c.o) * f;
   }
   worthAtTime(t: number): number | null {
-    for (const range of ['1D', '1M', '3M', ...(this.line.span === 'year' ? (['1Y'] as const) : [])] as const) {
+    for (const range of new Set([rangeOf(this.line.span), '1D', '1M', '3M'] as const)) {
       const w = held(this.plug.worth(range, 'everything').read());
       if (!w?.length || t < w[0]!.t) continue;
       const i = w.findIndex((p) => p.t >= t);

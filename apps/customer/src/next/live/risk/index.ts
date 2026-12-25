@@ -12,26 +12,40 @@ import { dangersAfter, dangersOf, leavingOf, type Around } from './dangers';
 import { mostOf } from './most';
 import { atPrice, supposed } from './suppose';
 
-/** The last listener can leave before the download finishes. Never start reading an account for a closed question. */
-function walkCheck(): Live<typeof import('./walk-away').check> {
+// Cache the check itself even if the question closes while it downloads. Only an open question reads the full account.
+function walkCheck(leaving: Live<Leaving>, around: (get: Get, own: Around['account']) => Around): Live<Leaving> {
   const loaded = cell<typeof import('./walk-away').check>();
+  const listeners = new Set<() => void>();
+  let started = false;
+  const checked = derive<Known<Leaving>>((get) => {
+    const check = get(loaded);
+    if (check.is === 'unknown') return check;
+    const summary = get(leaving);
+    if (check.is !== 'known' || !('value' in summary)) return summary;
+    const own = get(risked);
+    if (!has(own)) return summary;
+    const walk = check.value(get, around(get, own.value));
+    return walk ? { ...summary, value: { ...summary.value, walk } } : summary;
+  });
   return {
-    read: loaded.read,
+    read: () => (listeners.size ? checked.read() : leaving.read()),
     watch(tell) {
-      const off = loaded.watch(tell);
-      let open = true;
-      void import('./walk-away').then(
-        ({ check }) => {
-          if (open) loaded.set({ is: 'known', value: check, at: Date.now() });
-        },
-        () => {
-          if (open) loaded.set({ is: 'unknown', why: 'The walk-away check could not load. Try again.' });
-        },
-      );
-      return () => {
-        open = false;
-        off();
+      if (!started) {
+        started = true;
         loaded.set({ is: 'loading' });
+        void import('./walk-away').then(
+          ({ check }) => loaded.set({ is: 'known', value: check, at: Date.now() }),
+          () => {
+            started = false;
+            loaded.set({ is: 'unknown', why: 'The walk-away check could not load. Try again.' });
+          },
+        );
+      }
+      const off = checked.watch(tell);
+      listeners.add(off);
+      return () => {
+        listeners.delete(off);
+        off();
       };
     },
   };
@@ -76,17 +90,7 @@ export function createRisk({ holds, preview, setting }: RiskDeps) {
   const dangers: Live<readonly Danger[]> = live(whose, (get) => map(get(risked), (own) => dangersOf(around(get, own))));
   // Home needs only what stays at the exchange.
   const leaving: Live<Leaving> = live(whose, (get) => map(get(risked), (own) => leavingOf(around(get, own))));
-  const checker = walkCheck();
-  const walkAway: Live<Leaving> = derive((get) => {
-    const check = get(checker);
-    if (check.is === 'unknown') return check;
-    const summary = get(leaving);
-    if (check.is !== 'known' || summary.is !== 'known') return summary;
-    const own = get(risked);
-    if (!has(own)) return summary;
-    const walk = check.value(get, around(get, own.value));
-    return walk ? { ...summary, value: { ...summary.value, walk } } : summary;
-  });
+  const walkAway = walkCheck(leaving, around);
   /** The account once this trade is through. Null: it isn't one, or what it does isn't all known. */
   const after = (draft: Draft | null | undefined): After | null => {
     const own = risked.read();

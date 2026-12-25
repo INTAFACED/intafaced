@@ -4,6 +4,7 @@ import { still } from '../../base/known';
 import { createRisk } from './index';
 
 const watched = vi.hoisted(() => new Set<string>());
+const refresh = vi.hoisted(() => ({ failed: false }));
 vi.mock('../services', async (original) => {
   const services = await original<typeof import('../services')>();
   const { hurtFixture } = await import('../../../features/trade/risk/__fixtures__/hurt-fixture');
@@ -24,13 +25,18 @@ vi.mock('../services', async (original) => {
     'next-held-book': { bids: [], asks: [] },
     'perps-account-summary': { equity: '1000', withdrawable: '1000', maintenanceMargin: '0' },
   };
+  const positions = good(answers.p);
+  const stale = { ...positions, failure: { message: 'No answer.' } };
   return {
     ...services,
     owner: store({ address: '0xme', unknown: false }, 'owner'),
     userId: store('ann', 'user'),
     listing: store(good([]), 'listing'),
     venueStatus: store({ up: null }, 'status'),
-    read: (key: string) => store(good(answers[key.split(':')[0]!] ?? []), key),
+    read: (key: string) =>
+      key.startsWith('p:')
+        ? { ...store(positions, key), read: () => (refresh.failed ? stale : positions) }
+        : store(good(answers[key.split(':')[0]!] ?? []), key),
   };
 });
 vi.mock('../market', async () => {
@@ -38,15 +44,36 @@ vi.mock('../market', async () => {
   return { markets: NOT_YET, quote: () => NOT_YET };
 });
 
-// Catches: showing a single sentence on Home polling a book per position and all the program and sub-account reads.
-it('reserves the full account check for the open question and drops its reads on close', async () => {
-  const plug = createRisk({
+const risk = () =>
+  createRisk({
     holds: still({ is: 'known', value: [], at: 1 }),
     preview: () => {
       throw new Error('unexpected preview');
     },
     setting: () => null,
   });
+
+// Catches: a failed positions refresh removing the warning from the last known summary.
+it('keeps the walk-away verdict when positions go stale', async () => {
+  const plug = risk();
+  const close = plug.walkAway.watch(() => undefined);
+  try {
+    await vi.dynamicImportSettled();
+    expect(plug.walkAway.read().is).toBe('known');
+    refresh.failed = true;
+    expect(plug.walkAway.read()).toMatchObject({
+      is: 'old',
+      value: { walk: { is: 'cant tell', line: 'I can’t see the account now.' } },
+    });
+  } finally {
+    refresh.failed = false;
+    close();
+  }
+});
+
+// Catches: showing a single sentence on Home polling a book per position and all the program and sub-account reads.
+it('reserves the full account check for the open question and drops its reads on close', async () => {
+  const plug = risk();
   const deep = () => [...watched].filter((key) => /^next-(held-book|programs|our-programs|sub-accounts-in-use):/.test(key)).sort();
   const home = plug.leaving.watch(() => undefined);
   const summary = plug.leaving.read();
@@ -58,7 +85,6 @@ it('reserves the full account check for the open question and drops its reads on
   await vi.dynamicImportSettled();
   expect(deep()).toEqual([]);
   const close = plug.walkAway.watch(() => undefined);
-  await vi.dynamicImportSettled();
   expect(deep()).toEqual([
     ...Array.from({ length: 7 }, (_, i) => `next-held-book:COIN${i}-PERP`),
     'next-our-programs:0xme',

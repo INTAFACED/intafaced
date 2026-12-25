@@ -353,7 +353,7 @@ function groundNow(key: string, firstOnly: boolean) {
     const [lists, seen, now, held] = [get(listed), answer(get(have)), account.summary(get), account.heldPositions(get)];
     const of = asked !== 'trading' && has(seen) && seen.value.copied ? 'place' : asked;
     const all = account.historyOf(get, 'all');
-    // Only the chart needs the denser recent points. Its start still needs the lists, gaps and the full trading record.
+    // Start with the full record. The finer points only matter if they could reach an earlier move.
     const written = firstOnly ? [all] : RECORDS[range].map((one) => account.historyOf(get, one));
     const parts: readonly Answer<unknown>[] = [lists, seen, now, held, all, ...written];
     for (const one of parts) if (!has(one)) return one;
@@ -692,11 +692,12 @@ export const began = live<Time | null>(whichOne, (get): Answer<Time | null> => {
   const { moved } = on.value.lists;
   const first = Math.min(firstMove(atExchange(on.value.of) ? atTrading(cameIn(moved)) : moved), held ? Date.parse(held.at) : Infinity);
   const known = atExchange(on.value.of) ? [] : reaches(get, on.value.lists, on.value.time);
-  // a line has only moments that the exchange recorded
-  const recordedFrom = on.value.records[0]?.at ?? 0;
+  // A month can reach further back than the full record, but never move the start before the first money.
+  const history = first < (on.value.records[0]?.at ?? 0) ? get(ground('ALL everything')) : on;
+  if (!has(history)) return history;
   return {
-    ...on,
-    value: first === Infinity ? null : Math.max(first, recordedFrom, ...known.map((one) => one.from)),
+    ...history,
+    value: first === Infinity ? null : Math.max(first, history.value.records[0]?.at ?? 0, ...known.map((one) => one.from)),
   };
 });
 
