@@ -40,8 +40,8 @@ const entryOf = (pkg) => {
   return typeof main === 'string' ? main : (main?.types ?? main?.default);
 };
 
-/** Every workspace package that the tests and types of `dir` need, directly or through another one, with its folder: from its dependencies and turbo.json. */
-export function builtPackagesOf(dir) {
+/** Every workspace package that `tasksFor` of `dir` need, directly or through another one, with its folder: from its dependencies and turbo.json. */
+export function builtPackagesOf(dir, tasksFor = ['test', 'typecheck']) {
   const found = new Map();
   const visit = (from, own) => {
     const pkg = manifest(from);
@@ -55,7 +55,7 @@ export function builtPackagesOf(dir) {
   visit(dir, true);
   const { name: own } = manifest(dir);
   const { tasks } = manifest(REPO, 'turbo.json');
-  for (const need of ['test', 'typecheck'].flatMap((task) => tasks[`${own}#${task}`]?.dependsOn ?? [])) {
+  for (const need of tasksFor.flatMap((task) => tasks[`${own}#${task}`]?.dependsOn ?? [])) {
     if (need === 'build') found.set(own, dir);
     const other = /^@intafaced\/(.+)#build$/.exec(need)?.[1];
     if (other) found.set(`@intafaced/${other}`, join(REPO, 'packages', other));
@@ -63,8 +63,8 @@ export function builtPackagesOf(dir) {
   return found;
 }
 
-const missingBuilds = (dir) =>
-  [...builtPackagesOf(dir)]
+const missingBuilds = (dir, tasksFor) =>
+  [...builtPackagesOf(dir, tasksFor)]
     .filter(([, at]) => {
       const entry = existsSync(join(at, 'package.json')) && entryOf(manifest(at));
       return entry && entry.includes('dist/') && !existsSync(join(at, entry));
@@ -106,12 +106,12 @@ async function locked(work) {
   }
 }
 
-export async function ensureBuilt(dir) {
+export async function ensureBuilt(dir, tasksFor = ['test', 'typecheck']) {
   // An image holds only a part of the repository, without turbo.json, and builds it in its own order.
   if (![join(dir, 'package.json'), join(REPO, 'turbo.json')].every((file) => existsSync(file))) return;
-  if (!missingBuilds(dir).length && !existsSync(LOCK)) return;
+  if (!missingBuilds(dir, tasksFor).length && !existsSync(LOCK)) return;
   await locked(() => {
-    const missing = missingBuilds(dir);
+    const missing = missingBuilds(dir, tasksFor);
     if (!missing.length) return;
     console.error(`building ${missing.length} workspace package(s) this checkout doesn't have yet`);
     const turbo = join(REPO, 'node_modules', '.bin', 'turbo');
@@ -126,4 +126,4 @@ export async function ensureBuilt(dir) {
 }
 
 /** Vitest calls this once before the first test (`globalSetup` in tooling/vitest/budget.mjs). */
-export default (project) => ensureBuilt(project?.config?.root ?? process.cwd());
+export default (project) => ensureBuilt(project?.config?.root ?? process.cwd(), ['test']);
