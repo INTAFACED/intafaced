@@ -62,6 +62,7 @@ import { turn } from './tuner-state.ts';
 import { useKept, useOnLayout } from '../columns/kept.ts';
 import './palette.css';
 import { ENTER, keys } from '../../base/keys.ts';
+import { inCents } from '../../base/total.ts';
 
 export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account';
 interface Props {
@@ -1074,7 +1075,7 @@ function CoinLook({
               4,
             )}`}
           >
-            {has.every((h) => h.value) ? cash(has.reduce<Dec>((n, h) => add(n, h.value!), '0')) : 'Not known'}
+            {has.every((h) => h.value) ? cash(has.reduce<Dec>((n, h) => add(n, inCents(h)!), '0')) : 'Not known'}
           </Pair>
         </dl>
       ) : null}

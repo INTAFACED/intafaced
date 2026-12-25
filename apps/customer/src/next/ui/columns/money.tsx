@@ -3,6 +3,7 @@ import { everywhere } from './locale.ts';
 import { useContext, useState, useSyncExternalStore, type JSX } from 'react';
 import type { Change, Dec, Range } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
+import { inCents } from '../../base/total.ts';
 import { Moves } from './below.tsx';
 import { PASTE, ends, looksUpNames, staysHome } from './can.ts';
 import { MadeOf } from './home.tsx';
@@ -292,7 +293,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
               face={<Face of={h.asset} />}
               name={h.asset === 'USDC' ? 'Dollars' : (h.name ?? h.asset)}
               a={h.asset === 'USDC' ? '' : many(h.amount)}
-              b={cash(h.value)}
+              b={cash(inCents(h))}
               c={h.asset === 'USDC' ? '' : <span className={tone(h.change24h, 4)}>{pct(h.change24h)}</span>}
             />
           ))}

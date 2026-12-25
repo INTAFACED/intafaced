@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import type {
   Account,
   Change,
+  Danger,
   Draft,
   Exit,
   Hold,
@@ -883,4 +884,32 @@ test('the filled size and average price explain the cents of the receipt', () =>
   close('1234.00001', '50000');
   expect(box.textContent).toContain('Worth$61,700,000.50');
   expect(box.textContent).toContain('Filled1,234.00001 BTC at 50,000');
+});
+
+// Catches: the answer being kept after the usable stop changes while the question stays open.
+test('what can be lost follows the live risk and position independently', () => {
+  const pos = partial<Position>({
+    market: 'BTC-PERP',
+    size: '1',
+    side: 'long',
+    mark: '100',
+    profit: '0',
+    guardsRead: 'known',
+    stop: partial<Exit>({ trigger: '90', ahead: '-10.1' }),
+  });
+  const positions = cell([pos]),
+    dangers = cell<Danger[]>([]);
+  function Question() {
+    const plug = usePlug(),
+      text = 'how much can i lose',
+      reading = useAskedTime(plug, text);
+    return <p>{useKept([reading], () => asked(plug, text, false)?.title)}</p>;
+  }
+  draw(<Question />, { account: cell(partial<Account>({ equity: '100' })), holdings: cell([]), positions, dangers });
+  expect(box.textContent).toContain('$10.10');
+  act(() => dangers.set([partial<Danger>({ market: pos.market, kind: 'stop', cost: '12.2' })]));
+  expect(box.textContent).toContain('$12.20');
+  act(() => positions.set([{ ...pos, guardsRead: 'old' }]));
+  expect(box.textContent).toContain('can’t be read');
+  expect(box.textContent).not.toContain('$12.20');
 });

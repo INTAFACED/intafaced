@@ -693,7 +693,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
           : null}
         {next('next', 'clock', 'What comes next', { k: 'next' })}
         {!need && now.stands && (market ? clear : every) ? <Words>Nothing else needs you. You can leave it alone.</Words> : null}
-        <Soonest most={rows - 14} />
+        <Soonest most={rows - 14} ended={became === 'closed' ? market : null} />
       </div>
     </>
   );

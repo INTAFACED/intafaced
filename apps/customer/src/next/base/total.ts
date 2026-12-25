@@ -10,6 +10,8 @@ export const accountAmount = (a: Account | null, field: 'equity' | 'withdrawable
 export const totalOf = (a: Account): Dec | null => a.everything ?? (a.forCoins && a.inTrading === null ? null : accountAmount(a, 'equity'));
 /** What that total is made of. While a copied account stands, what they have themselves lies beside it, and is in no sum and no share. */
 export const countedIn = (all: readonly Holding[]): readonly Holding[] => all.filter((h) => !h.aside);
+/** What a coin is worth as it stands on a screen: in the cents that come to the sum above it. What is worked out from it takes the exact `value`. */
+export const inCents = (h: Pick<Holding, 'value' | 'cents'>): Dec | null => h.cents ?? h.value;
 
 /** Wallet, spending and trading share one denominator. Its unread or cached pieces cannot certify a percentage today. */
 export function placeShares(

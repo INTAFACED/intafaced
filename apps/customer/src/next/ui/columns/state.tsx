@@ -49,9 +49,21 @@ function useWhyOr(none: string | null, what: string, of: readonly Source[], long
   return is.slice(3) || `${what} can’t be read right now.`;
 }
 /** The reason as a line of words. `none` is what it says when everything was read and there is nothing, and `long` why the reading takes long, where that is known. */
-export function Why({ what, of, none, long }: { what: string; of: readonly Source[]; none?: string; long?: string }): JSX.Element | null {
+export function Why({
+  what,
+  of,
+  none,
+  long,
+  className = 'words',
+}: {
+  what: string;
+  of: readonly Source[];
+  none?: string;
+  long?: string;
+  className?: string;
+}): JSX.Element | null {
   const w = useWhyOr(none ?? null, what, of, long);
-  return w ? <p className="words">{w}</p> : null;
+  return w ? <p className={className}>{w}</p> : null;
 }
 /** What stands where no move is listed. That none happened is only said once every list was read: `coming` names the ones that weren't. */
 export function useNoMoves(none = 'No money has moved yet.'): string | null {
