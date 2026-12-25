@@ -340,6 +340,7 @@ async function withdraw(step, amount) {
     scope: 'trade.step_up.venue.withdraw',
     purpose: 'venue.withdraw',
     target: withdrawalKey,
+    amount,
     fields: { withdrawalKey, owner, subAccount: '', asset: 'USDC', amount, destination: owner },
   });
   const { nonce } = await walletDoorAct(me, walletKey(), { intent, stepUpApprovalId });
