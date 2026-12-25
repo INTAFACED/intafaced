@@ -1,10 +1,11 @@
 /** A figure that changes in place: only the digits that are new light up in their own place, a hair from below, or from above when it fell. At any moment it reads as a figure. The cents just change. */
-import { memo, useRef, type JSX } from 'react';
+import { memo, useContext, useRef, type JSX } from 'react';
 import { usePart } from '../../base/use-live.ts';
 import { useCovered } from '../../base/veil.ts';
 import type { MarketId } from '../../plug.ts';
 import { priced, useMarket, usePlug } from '../columns/kit.tsx';
 import { useOnLayout } from '../columns/kept.ts';
+import { BehindSheet } from './pool.tsx';
 
 const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null,
   worth = (t: string): number => Number(t.replace(/[^\d.]/g, ''));
@@ -16,17 +17,19 @@ export const Roll = memo(function Roll({
   /** Not anybody's money: it is never covered. */ price?: boolean;
 }): JSX.Element {
   const covered = useCovered(real),
+    behind = useContext(BehindSheet),
     text = price ? real : covered,
     el = useRef<HTMLSpanElement>(null),
     was = useRef(text),
     [whole = '', cents] = text.split('.');
-  useOnLayout([text], () => {
+  useOnLayout([text, behind], () => {
     const [old = ''] = was.current.split('.'),
       before = worth(was.current),
       now = worth(text);
     was.current = text;
     // From another kind of figure, such as a moment of last week, it simply changes.
     if (
+      behind ||
       old === whole ||
       still?.matches ||
       document.hidden ||

@@ -1,6 +1,6 @@
 /** The chart on the phone: the price between everything of yours that waits on it. A finger along it says what the price was; a line with a grip is dragged with the thumb. */
 import { dateWords } from '../columns/locale.ts';
-import { memo, useCallback, useEffect, useRef, type JSX } from 'react';
+import { memo, useCallback, useContext, useEffect, useRef, type JSX } from 'react';
 import { fromPixel, toPixel } from '../../base/dec.ts';
 import { onBlank } from '../../base/blank.ts';
 import { highestFirst, namesOf } from '../../base/distance.ts';
@@ -10,6 +10,7 @@ import { day, hour, usePlug } from '../columns/kit.tsx';
 import { known } from '../columns/trail.ts';
 import { DOWN, UP, leadPlate, round, tint, useLook } from '../glass/tone.ts';
 import { lineOf, type Seen } from './finger.tsx';
+import { BehindSheet } from './pool.tsx';
 
 const color = (k: Mark['kind']): string =>
   k === 'target' || k === 'buy'
@@ -45,6 +46,7 @@ export const PhoneCandles = memo(function PhoneCandles({
   height: number;
 }): JSX.Element {
   const plug = usePlug(),
+    covered = useContext(BehindSheet),
     ref = useRef<HTMLCanvasElement>(null),
     list = useRef<readonly Candle[]>([]),
     price = useRef(0),
@@ -65,6 +67,9 @@ export const PhoneCandles = memo(function PhoneCandles({
     [step, want, ms] = WAY[span];
   useLook();
   latest.current = () => {
+    // Keep receiving candles and prices. Uncovering the chart schedules
+    // a draw with their latest values, even if no new quote comes in.
+    if (covered) return;
     const DIM = tint('t3', 0.46),
       LINE = tint('t3', 0.075);
     const el = ref.current,

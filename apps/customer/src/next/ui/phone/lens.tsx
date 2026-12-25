@@ -170,9 +170,10 @@ const work = (): Bench | null => {
 const LOW = 60;
 
 /** Lies in a floating box, above its blur and below its letters. */
-export function Lens({ edge = 13, sheet = false }: { edge?: number; sheet?: boolean }): JSX.Element {
+export function Lens({ edge = 13, sheet = false, covered = false }: { edge?: number; sheet?: boolean; covered?: boolean }): JSX.Element {
   const ink = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
+    if (covered) return;
     const el = ink.current!,
       box = el.parentElement!;
     let raf = 0,
@@ -194,6 +195,9 @@ export function Lens({ edge = 13, sheet = false }: { edge?: number; sheet?: bool
     };
     const draw = (now: number): void => {
       raf = 0;
+      if (!shown.liquid) return;
+      // Let the sheet open before spending a frame on its first reflection.
+      if (sheet && !seen && !box.hasAttribute('data-still')) return;
       const gap = now - last;
       last = now;
       // The page being thrown doesn't move the box: it is measured only when something may have moved it.
@@ -266,6 +270,6 @@ export function Lens({ edge = 13, sheet = false }: { edge?: number; sheet?: bool
       box.removeEventListener('touchend', lift);
       box.removeEventListener('touchcancel', lift);
     };
-  }, [edge, sheet]);
+  }, [edge, sheet, covered]);
   return <canvas ref={ink} className="lensed" aria-hidden />;
 }
