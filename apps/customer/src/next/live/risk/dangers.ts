@@ -15,7 +15,6 @@ import {
   weekendOf,
   type Cover,
   type HurtAccount,
-  type Move,
 } from '../../../features/trade/risk/hurt';
 import { exitWrongSide, nearestStep, priceStepOf, stopPastLiquidation } from '../../../features/trade/plain';
 import { liquidationDistance } from '../../../features/trade/screen/futures/position-urgency';

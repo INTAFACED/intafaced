@@ -1,4 +1,4 @@
-import { aheadAt, atStop, atTarget, stopOf } from '../../../base/exits.ts';
+import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf } from '../../../base/exits.ts';
 import { inAndOut } from './cost';
 import { AccountGlance } from './Glance';
 import { Snapshot } from './Snapshot';
@@ -628,7 +628,7 @@ function OrderTicket({ m }: { m: Market }) {
                       </span>
                       <b className={tone(ifStop)}>{makes(ifStop)}</b>
                       {near && <small>{makes(near) + ' opened at ' + price(v?.price, m)}</small>}
-                      {reach && <small>{makes(reach.makes) + ' if it only fills at ' + price(reach.price, m)}</small>}
+                      {reach && <small>{STOP_SAYS.beside(reach, reach.makes && makes(reach.makes), price(reach.price, m))}</small>}
                     </span>
                   )}
                   {ifTarget != null && (
