@@ -1624,7 +1624,8 @@ function costs(plug: Plug, t: string): Asked | null {
     ways = plug.money?.ways?.read(),
     out = ways?.is === 'known' ? ways.value.find((w) => w.from === 'trading' && w.to === 'wallet') : undefined,
     paid = known(plug.change('1M', 'everything').read())?.fees;
-  if (!buy && !trade && !out) return null;
+  // the fee of a withdrawal alone would stand in front of the page that names them all
+  if (!buy && !trade) return null;
   return say(
     'What things cost here',
     [

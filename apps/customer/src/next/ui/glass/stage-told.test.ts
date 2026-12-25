@@ -106,6 +106,18 @@ it('prices withdrawals in the asset charged and keeps an unread quote distinct f
   expect(payment('USDC', '0')).toBe('None');
   expect(payment('USDC', null)).toBe('Not known');
   expect(payment('USDC', '5', true)).toBeUndefined();
+  // Catches: "what are the fees" on Money answered with the withdrawal alone, in front of the page with every fee.
+  const one = plugWith('1', {});
+  const early = {
+    ...one,
+    daily: { ...one.daily!, swap: () => partial<ReturnType<MarketsPart['swap']>>({ fee: null }) },
+    preview: () => partial<ReturnType<Plug['preview']>>({ fee: null }),
+    money: partial<Money>({
+      people: live([]),
+      ways: live([partial<Way>({ from: 'trading', to: 'wallet', asset: 'USDC', fee: '1', legs: 1 })]),
+    }),
+  };
+  expect(title(early, 'what are the fees')).not.toBe('What things cost here');
 });
 
 // Catches: three equal coins all claiming 33.3%, or a remembered balance offered for trading today.
