@@ -1,5 +1,6 @@
 // World: book, restart
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -418,6 +419,22 @@ const togetherRoutes = new Set(
 
 // Count identical rows on successive full reads. Keep values in this test only.
 const previousRows = new Map();
+const charts = { full: 0, ends: 0, checked: 0, original: 0, shortened: 0 };
+function checkChart(key, answer) {
+  if (answer?.status !== 200) return;
+  if (answer.body) { charts.full++; return; }
+  charts.ends++;
+  const prior = previousRows.get(key);
+  if (!prior || prior.length !== answer.rowCount || answer.candleEnd?.value?.length !== 1) return;
+  const rows = prior.slice(0,-1).map(s=>JSON.parse(s));
+  if (createHash('sha256').update(JSON.stringify(rows)).digest('base64url') !== answer.barPrefix) return;
+  const body = {...answer.candleEnd, value:[...rows,answer.candleEnd.value[0]]};
+  const canonical = JSON.stringify(body).replace(/("(?:asOf|reportedAt)":)"[^"]*"/g,'$1<S>');
+  if ('W/"'+createHash('sha256').update(canonical).digest('hex').slice(0,16)+'"' !== answer.etag) return;
+  charts.checked++;
+  charts.original+=Buffer.byteLength(JSON.stringify(body));
+  charts.shortened+=Buffer.byteLength(JSON.stringify(answer));
+}
 function measureOverlap(key, route, answer) {
   if (answer?.status !== 200 || !['fills','candles','markets','account-history'].includes(route)) return;
   const rows = answer.body?.value;
@@ -448,6 +465,7 @@ function countTogether(stats, rawUrl, encoding, chunks) {
     for (const [i, answer] of answers.entries()) {
       const path = asks[i].split('?')[0].replace(/^\/api\/(?:v1\/venue|trade\/trpc)\//, '');
       const route = togetherRoutes.has(path) ? path : 'other';
+      if(route==='candles') checkChart(asks[i],answer);
       measureOverlap(asks[i],route,answer);
       const row = stats.routes.get(route) ?? { count: 0, notModified: 0, bodyBytes: 0, pieceBytes: 0, missing: 0 };
       row.count += 1;
@@ -1392,6 +1410,9 @@ test('see which watched data a buy and close restart on a large account', async 
     await dwell(8000);
     report(proxy.cut());
     expect(changes).toBeGreaterThanOrEqual(2);
+    console.log('CHART_CHECK '+JSON.stringify(charts));
+    expect(charts.ends).toBeGreaterThan(0);
+    expect(charts.checked).toBe(charts.ends);
   } finally {
     await mac.ctx.close();
   }
