@@ -13,7 +13,6 @@
     "@intafaced/exchange-contract": 2,
     "@intafaced/greeks-adapter": 0,
     "@intafaced/i18n": 1,
-    "@intafaced/invitation": 1,
     "@intafaced/ledger-client": 4,
     "@intafaced/market-data": 1,
     "@intafaced/market-reader": 1,

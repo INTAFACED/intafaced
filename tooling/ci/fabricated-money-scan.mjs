@@ -7,8 +7,6 @@ export const SURFACES = ['apps/customer/src', 'apps/invitation/src'];
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'static', '.git', 'vendor', 'vendored', '__tests__']);
 
-const METADATA_JSON = new Set(['apps/invitation/src/components/SOURCE-PROVENANCE.json']);
-
 /**
  * @type {Record<string, string[]>}
  */
@@ -536,7 +534,6 @@ export function scanSource(source, relPath) {
   const findings = [];
 
   if (rel.endsWith('.json')) {
-    if (METADATA_JSON.has(rel)) return findings;
     if (hasInlineDemoLabel(source)) return findings;
     for (const shape of MONEY_SHAPES) {
       for (const m of source.matchAll(shape.pattern)) {
