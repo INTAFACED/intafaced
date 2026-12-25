@@ -20,6 +20,7 @@ const viewport = vi.hoisted(() => {
 vi.mock('../columns/times.tsx', () => ({
   Times: class {
     line = { reach() {} };
+    open() {}
     close() {}
   },
 }));
