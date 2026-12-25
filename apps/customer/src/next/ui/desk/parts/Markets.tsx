@@ -182,9 +182,9 @@ export function Wallet() {
                   )}
                 </div>
               )}
-              {lies!.parts.map(([name, amount]) => (
+              {lies!.parts.map(({ name, of, cents }) => (
                 <Pair key={name} name={name}>
-                  <Cash of={amount} />
+                  <Cash of={of} says={cents} />
                 </Pair>
               ))}
               <Pair name="Available">
