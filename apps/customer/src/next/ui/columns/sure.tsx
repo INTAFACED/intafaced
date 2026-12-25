@@ -19,6 +19,7 @@ import {
   Words,
   cash,
   many,
+  pct,
   plain,
   priced,
   tone,
@@ -185,7 +186,9 @@ export function guarded({ stop, target }: Extract<Draft, { do: 'protect' }>): { 
     : { does: `Set the ${what}`, done: `Your ${what} ${both ? 'stand' : 'stands'}` };
 }
 /** What a close of several trades is called, on its button too: never "everything" while one of them stays. */
-export function closesWhat({ only, except }: Extract<Draft, { do: 'close all' }>, name: (market: MarketId) => string): string {
+export function closesWhat({ only, except, share }: Extract<Draft, { do: 'close all' }>, name: (market: MarketId) => string): string {
+  const part =
+    share && cmp(share, '1') < 0 ? (cmp(share, '0.5') === 0 ? 'half of ' : `${pct(share, 2, false).replace('.00%', '%')} of `) : '';
   const names = (all: readonly MarketId[]): string =>
     all.length > 3
       ? `${all.length} trades`
@@ -193,7 +196,11 @@ export function closesWhat({ only, except }: Extract<Draft, { do: 'close all' }>
           .map(name)
           .join(', ')
           .replace(/, ([^,]*)$/, ' and $1');
-  return only ? `Close ${names(only)}` : except?.length ? `Close everything except ${names(except)}` : 'Close everything';
+  return only
+    ? `Close ${part}${names(only)}`
+    : except?.length
+      ? `Close ${part}everything except ${names(except)}`
+      : `Close ${part}everything`;
 }
 const TITLE = (d: Draft, b: string, name: (market: MarketId) => string): string => {
   switch (d.do) {
@@ -498,7 +505,7 @@ export function useParts(draft: Draft, out: Outcome, since: number | undefined) 
     waits = lost.filter((x) => !told.some((y) => y.market === x.market)),
     clear = parts.every((x) => x.state === 'done'),
     // A market that its review left out is in no part, only in the words of the press. So "every" is said of the trades that are open, not of the parts.
-    every = clear && draft.do === 'close all' && open?.length === 0,
+    every = clear && draft.do === 'close all' && !(draft.share && cmp(draft.share, '1') < 0) && open?.length === 0,
     several = !('market' in draft && draft.market);
   useHeard(told);
   return {

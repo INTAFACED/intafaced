@@ -340,6 +340,7 @@ describe('what a ladder comes to', () => {
       fee: '0.369375',
       feeParts: { venue: '0.221625', platform: '0.14775' },
       ifStop: '-38.661375',
+      stopReach: { price: '43200', makes: '-182.582175' },
       ifTarget: '81.272625',
       before: { equity: '100000', free: '80000' },
       after: { equity: '100000', free: '79704.5', marginUsed: '295.5' },
@@ -468,11 +469,18 @@ describe('the plan of a ladder', () => {
   });
 
   it('says in the review what the one press does, and what becomes of the rest when one of them does not go', () => {
-    expect(planned(ladder({ stop: '48000', target: '52000' })).words).toBe(
-      'Buy 0.03 BTC with 3 orders from 49,000 to 49,500, at 49,250 on average if all of them fill. Together they set 295.5 USDC of margin aside. Each has its stop at 48,000. If all of them fill and it fires there, you lose about 38.67 USDC, fees included. If the price leaps past it, it may fill down to 43,200, for a loss of about 182.59 USDC. Each has its target at 52,000. They are sent one after another. If one is turned down or has no answer, those after it are not sent.',
+    const end = 'They are sent one after another; if one is refused or has no answer, the rest are not sent.';
+    const { words } = planned(ladder({ stop: '48000', target: '52000' }));
+    expect(words).toBe(
+      `Buy 0.03 BTC with 3 orders between 49,000 and 49,500. Each has its own stop at 48,000 and target at 52,000. ${end}`,
     );
+    expect(words).not.toMatch(/average|margin|lose|loss|fees|leaps|USDC/);
     expect(planned(ladder({ size: { in: 'base', amount: '0.004' }, leverage: '3' })).words).toBe(
-      'Set your leverage in BTC to 3x, cross margin. Buy 0.004 BTC with 3 orders from 49,000 to 49,500, at about 49,313 on average if all of them fill. Together they set 65.75 USDC of margin aside. They have no stop. They are sent one after another. If one is turned down or has no answer, those after it are not sent.',
+      `Set your leverage in BTC to 3x, cross margin. Buy 0.004 BTC with 3 orders between 49,000 and 49,500. They have no stop. ${end}`,
+    );
+    const sell = ladder({ side: 'short', from: '51000', to: '50500', target: '48000', lasts: 'maker only' });
+    expect(planned(sell).words).toBe(
+      `Sell 0.03 BTC with 3 orders between 50,500 and 51,000. Each is post only. Each has its own target at 48,000, with no stop. ${end}`,
     );
   });
 
@@ -512,6 +520,9 @@ describe('the plan of a ladder', () => {
     expect(sets.again(at(400_000))).toBeNull();
     expect(sets.again(at(100_000))).toBeNull();
     expect(sets.again(at(50_000, 'cross'))).toMatchObject(changed);
+    const unread = facts({ leverage: null });
+    expect(planLadder(ladder(), unread)).toMatchObject({ ok: false, refusal: { refused: 'next.leverage_unread' } });
+    expect(planned(ladder({ leverage: '10' })).again(unread)).toMatchObject({ refused: 'next.leverage_unread' });
     // And the stop is held against the liquidation of now, whatever was asked for: here the exchange came to keep more.
     const tiers = (maintenanceRate: string) => ({
       marginTiers: known([{ fromNotional: '0', maxLeverageBps: 500_000, maintenanceRate, maintenanceDeduction: '0' }]),
@@ -1413,6 +1424,44 @@ describe('sending a ladder', () => {
       expect(await running(tab.review(ladder({ stop: '48000' })))).toMatchObject({ refused: 'next.stop_past_liquidation' });
     });
 
+    // Catches: a change that was accepted but never took effect, or a later change that the check at confirmation couldn't see.
+    it.each([
+      ['before the first order', ladder({ leverage: '10' }), 1, { leverageBps: 50_000 }, 0],
+      ['after setting leverage and placing one order', ladder({ leverage: '10' }), 2, { marginMode: 'isolated' }, 1],
+      ['after placing two orders without changing leverage', ladder(), 2, { leverageBps: 400_000 }, 2],
+    ] as const)('stops if the exchange reports a different setting %s', async (_, draft, after, change, placed) => {
+      const x = exchange();
+      const venue = x.asked.venue as VenueApi;
+      const { leverage } = venue;
+      vi.spyOn(venue, 'leverage').mockImplementation(async (...args) => {
+        const back = await leverage(...args);
+        if (!back.ok || !back.data.value || x.state.submits < after) return back;
+        return { ...back, data: { ...back.data, value: { ...back.data.value, ...change } } };
+      });
+      const answer = await press(x.tab(), draft);
+      expect(x.state.submits).toBe(after);
+      expect(bids(x)).toEqual(ALL.slice(0, placed));
+      if (placed === 0) expect(answer).toMatchObject({ result: 'refused', code: 'next.leverage_unsure' });
+      else expect(lines(answer).at(-1)).toContain(`${NAMES[2]} wasn't sent.`);
+    });
+
+    // Catches: a retry using the old setting after a failed preparation, even though nothing has been signed for that order yet.
+    it('checks the setting again before retrying an order', async () => {
+      const { x, tab, venue, during, out } = changing();
+      const made = await reviewed(tab, ladder());
+      const before = await venue.leverage(OWNER, BTC);
+      if (!before.ok) throw new Error(before.message);
+      during(
+        'it is made ready',
+        () => vi.spyOn(venue, 'leverage').mockResolvedValue({ ...before, data: { ...before.data, value: null } }),
+        2,
+        true,
+      );
+      expect(lines(await running(tab.send(made)))[1]).toContain(`${NAMES[1]} wasn't sent.`);
+      expect(out.left().map(rungOf)).toEqual(['r1']);
+      expect(bids(x)).toEqual(ALL.slice(0, 1));
+    });
+
     it('sends none of them when the fees of now would take more than was risked', async () => {
       const x = exchange();
       const [out, tab] = [watched(x), x.tab()];
@@ -1546,6 +1595,10 @@ describe('sending a ladder', () => {
     // Catches: a ladder that adds to a guarded trade and leaves what it adds without a stop.
     it('takes the stop of the position along to each of them, and says what the stops cover then', async () => {
       const { x, tab } = await holding();
+      const targetOnly = await reviewed(tab, ladder({ target: '52000' }));
+      expect(targetOnly.words).toContain(
+        'They bring no stop of their own. Once they fill, the stops cover 0.1 of 0.13 BTC. The rest has no stop. Each has its own target at 52,000.',
+      );
       const made = await reviewed(tab, ladder({ cover: 'as meant' }));
       expect(made.preview).toMatchObject({
         effect: 'adds',
@@ -1555,10 +1608,8 @@ describe('sending a ladder', () => {
       });
       // 0.1 × 2,001 and 37.5 go, 5.5 in 10,000 of 5,000.1 and 2.5 of 1,477.5 were paid on the way in, and 5.5 of 6,240 on the way out.
       expect(made.preview.ifStop).toBe('-244.15143');
-      expect(made.words).toContain(
-        'Each has its stop at 48,000. If all of them fill and it fires there, these orders lose about 38.67 USDC',
-      );
-      expect(made.words).toContain('Once they fill, the stops cover all 0.13 BTC.');
+      expect(made.words).toContain('Each has its own stop at 48,000.');
+      expect(made.words).not.toMatch(/lose|loss|USDC/);
       expect(await running(tab.send(made))).toMatchObject({ result: 'accepted' });
       expect(
         x
@@ -1573,7 +1624,10 @@ describe('sending a ladder', () => {
       x.state.ends = '48500';
       const made = await reviewed(tab, ladder({ cover: 'as meant' }));
       expect(made.preview.cover).toMatchObject({ taken: false, why: expect.stringContaining('48,500') });
-      expect(made.words).toContain('They bring no stop of their own.');
+      expect(made.words).toContain(
+        'They bring no stop of their own. Once they fill, the stops cover 0.1 of 0.13 BTC. The rest has no stop.',
+      );
+      expect(made.words).toContain(made.preview.cover!.why!);
       await running(tab.send(made));
       expect(x.resting(BTC).filter((o) => o.waitsForEntry)).toEqual([]);
       expect(bids(x)).toEqual(ALL);
