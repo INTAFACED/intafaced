@@ -2388,11 +2388,95 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       margin: a('105'),
       leverageBps: 100_000,
       liquidationPrice: { known: false, none: true },
+      maintenanceMargin: { known: false },
     });
     const answer = fake.info.clearinghouseState!({}) as { assetPositions: { position: Record<string, unknown> }[] };
     delete answer.assetPositions[0]!.position.liquidationPx;
     fake.info.clearinghouseState = () => answer;
     expect((await venueWith(fake).positions(account)).value[0]!.liquidationPrice).toEqual({ known: false });
+  });
+
+  // Catches: Hyperliquid positions omitting maintenanceMargin so flip previews treat kept maintenance as 0 and isolated ratio/liquidation risk alerts stay blind, or passing signed notional / reporting 0 when margin tiers are unavailable; types allow maintenanceMargin to be omitted.
+  it('positions: maintenanceMargin uses deducted market tiers on abs(positionValue) for longs and shorts, and { known: false } when tiers are unavailable', async () => {
+    const fake = fakeVenue();
+    fake.info.meta = () => ({
+      universe: [
+        { name: 'BTC', szDecimals: 5, maxLeverage: 40, marginTableId: 54 },
+        { name: 'ETH', szDecimals: 4, maxLeverage: 25, marginTableId: 53 },
+        { name: 'ISO', szDecimals: 0, maxLeverage: 3, onlyIsolated: true },
+      ],
+      marginTables: [
+        [
+          53,
+          {
+            description: 'tiered 25x',
+            marginTiers: [
+              { lowerBound: '0.0', maxLeverage: 25 },
+              { lowerBound: '20000.0', maxLeverage: 10 },
+              { lowerBound: '50000.0', maxLeverage: 5 },
+            ],
+          },
+        ],
+        [
+          54,
+          {
+            description: 'tiered 40x',
+            marginTiers: [
+              { lowerBound: '0.0', maxLeverage: 40 },
+              { lowerBound: '10000.0', maxLeverage: 25 },
+              { lowerBound: '50000.0', maxLeverage: 10 },
+            ],
+          },
+        ],
+      ],
+    });
+    const position = (coin: string, szi: string, entryPx: string, positionValue: string) => ({
+      position: {
+        coin,
+        szi,
+        entryPx,
+        positionValue,
+        unrealizedPnl: '0',
+        marginUsed: '100',
+        liquidationPx: null,
+        leverage: { type: 'cross', value: 5 },
+      },
+    });
+    fake.info.clearinghouseState = () => ({
+      marginSummary: { accountValue: '0' },
+      withdrawable: '0',
+      time: NOW,
+      assetPositions: [
+        // BTC short in tier 3 (notional 65730.15992 > 50000): 65730.15992 * 0.05 - 1575 = 1711.507996
+        position('BTC', '-1.26902', '52763.3', '65730.15992'),
+        // ETH long in tier 2 (notional 20280.56696 > 20000): 20280.56696 * 0.05 - 600 = 414.028348
+        position('ETH', '12.9937', '1574.33', '20280.56696'),
+        // ISO listed without marginTableId: tiers absent -> { known: false }, never 0
+        position('ISO', '10', '100', '1000'),
+      ],
+    });
+    const venue = venueWith(fake);
+    const listed = (await venue.positions(account)).value;
+    expect(listed.map((p) => [p.symbol, p.side, p.maintenanceMargin])).toEqual([
+      ['BTC-PERP', 'short', { known: true, value: a('1711.507996') }],
+      ['ETH-PERP', 'long', { known: true, value: a('414.028348') }],
+      ['ISO-PERP', 'long', { known: false }],
+    ]);
+    // Markets are cached after the first lookup, so multiple positions do not N+1 fetch meta.
+    expect(fake.infoTypes.filter((t) => t === 'meta')).toHaveLength(1);
+
+    // Signed negative positionValue still uses abs(positionValue), and an unlisted coin reports { known: false }.
+    fake.info.clearinghouseState = () => ({
+      marginSummary: { accountValue: '0' },
+      withdrawable: '0',
+      time: NOW,
+      assetPositions: [position('BTC', '-1.26902', '52763.3', '-65730.15992'), position('UNLISTED', '1', '100', '100')],
+    });
+    const edge = (await venue.positions(account)).value;
+    expect(edge.map((p) => [p.symbol, p.maintenanceMargin])).toEqual([
+      ['BTC-PERP', { known: true, value: a('1711.507996') }],
+      ['UNLISTED', { known: false }],
+    ]);
   });
 
   // The bridge's own test token on the network it pays on: the token its deposits take.
