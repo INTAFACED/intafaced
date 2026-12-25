@@ -234,7 +234,7 @@ function search(desktop = false, chart = false, restored: string | null = null) 
     open = vi.fn(),
     plug = partial<Plug>({
       mode: 'test',
-      markets: cell(known([btc, spot, other])),
+      markets: cell(known([btc, spot, other, market('GLINT', 'spot')])),
       positions: empty,
       holdings: empty,
       holds: empty,
@@ -367,6 +367,57 @@ test('clearing a coin keeps the keyboard and the next exact account search goes 
   key('Enter');
   expect(open).toHaveBeenCalledOnce();
   expect(open.mock.calls[0]![0]).toEqual({ k: 'account' });
+});
+
+// Catches: the desktop cursor moving without telling a screen reader which result Enter will open (#17720).
+test('search keeps focus in the field and announces the coin Enter will open', () => {
+  const { field, type, key, open } = search(true);
+  type('bt');
+  const list = document.getElementById(field.getAttribute('aria-controls')!)!,
+    active = () => document.getElementById(field.getAttribute('aria-activedescendant')!);
+  expect(list.getAttribute('role')).toBe('listbox');
+  const first = active();
+  key('ArrowDown');
+  expect(document.activeElement).toBe(field);
+  expect(active()).not.toBe(first);
+  expect(list.querySelectorAll('[role=option][aria-selected=true]')).toHaveLength(1);
+  expect(active()).toBe(list.querySelector('[aria-selected=true]'));
+  expect(active()?.textContent).toContain(other.base);
+  key('Enter');
+  expect(open).toHaveBeenCalledOnce();
+  expect(open.mock.calls[0]![0]).toEqual({ k: 'coin', id: other.base });
+});
+
+// Catches: trapping Tab when the last result disappears (#17720). The command engine never sees the browser's Tab.
+test('with no search result, Tab in either direction is left to the browser', () => {
+  const { field, type, open } = search(true);
+  const taken = (shiftKey: boolean) => {
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
+    act(() => {
+      field.dispatchEvent(tab);
+    });
+    return tab.defaultPrevented;
+  };
+  type('bt');
+  expect(taken(false)).toBe(true);
+  type('zzzzzzzzzz');
+  expect(field.hasAttribute('aria-activedescendant')).toBe(false);
+  expect(field.getAttribute('aria-expanded')).toBe('false');
+  expect(taken(false)).toBe(false);
+  expect(taken(true)).toBe(false);
+  expect(open).not.toHaveBeenCalled();
+});
+
+// Catches: a Long shortcut on a coin with no future (#17530). Typed sentences go through a different route.
+test.each([
+  ['GLINT', { k: 'alert', id: 'GLINT', market: 'GLINT-USDC' }],
+  ['BTCX', { k: 'trade', id: 'BTCX', market: 'BTCX-PERP', side: 'long' }],
+] as const)('the market shortcut for %s only opens a trade on a future', (coin, page) => {
+  const { type, key, open } = search(true);
+  type(coin);
+  key('Enter', { metaKey: true });
+  expect(open).toHaveBeenCalledOnce();
+  expect(open.mock.calls[0]![0]).toEqual(page);
 });
 
 // Catches: dismissing the room behind a search or accepting a repeated Enter on a money action.

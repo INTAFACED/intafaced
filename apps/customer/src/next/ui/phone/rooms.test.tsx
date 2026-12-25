@@ -1,12 +1,18 @@
 // @vitest-environment happy-dom
-/** The sum of a day in the phone's Activity: the day's own figure, and none while that is still being read. TEST figures. */
-import { Activity, act } from 'react';
+/** Phone Activity, money moves and receipts. TEST figures. */
+import { Activity, act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Dec, Known, Live, Market, Plug, Quote, Trade } from '../../plug.ts';
+import type { Account, Dec, Draft, Known, Live, Market, Outcome, Plug, Position, Preview, Quote, Trade } from '../../plug.ts';
+import type { Deal } from '../../plug/deal.ts';
 import type { Asset, Board } from '../../plug/markets.ts';
-import type { Activity as ActivityData, ActivityAsk, Day, Drawn, Line, Money } from '../../plug/money.ts';
+import type { Activity as ActivityData, ActivityAsk, Day, Drawn, Line, Money, MoneyPreview, Way, Where } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
+import { LineIs } from '../columns/lists.tsx';
+import { Done } from '../columns/sure.tsx';
+import { topUpRows } from '../columns/top-up.ts';
+import { ShiftForm } from './forms.tsx';
+import { Opens } from './opens.ts';
 import { ActivityRoom } from './rooms.tsx';
 import { MarketsList } from './room-markets.tsx';
 
@@ -209,4 +215,107 @@ test('phone MarketsList expands 14 -> 40 on first mount and never shrinks back t
     vi.stubGlobal('requestAnimationFrame', origRaf);
     vi.stubGlobal('cancelAnimationFrame', origCancel);
   }
+});
+
+function show(page: ReactNode, data: Partial<Plug>) {
+  const open = vi.fn(),
+    plug = partial<Plug>({ markets: cell([]), ...data });
+  act(() =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug, open })}>
+        <Opens.Provider value={open}>{page}</Opens.Provider>
+      </HouseIs.Provider>,
+    ),
+  );
+  return open;
+}
+
+// Catches: a phone Activity line could open the coin but not its trade (#17843).
+// The same market can have two finished trades meeting at a reversal and a third one open.
+test('Activity follows the named trade, then the trade open at the time of an unnamed fill', () => {
+  const market = 'ETH-PERP',
+    at = noon(0),
+    piece = { ...line('piece', 'trade', 0, '1'), market },
+    trade = (id: string, openedAt: number, closedAt: number) =>
+      partial<Trade>({ id, market, openedAt, closedAt, size: '1', side: 'long', entry: '99', exit: '100', result: '1' }),
+    trades = cell([trade('second', at, at + 60_000), trade('first', at - 60_000, at)]),
+    activity = { ...cell<ActivityData>(), older: async () => false },
+    open = show(<LineIs id={piece.id} />, {
+      positions: cell([partial<Position>({ market, openedAt: at + 120_000 })]),
+      money: partial<Money>({ activity: () => activity, trades }),
+      deal: () => cell<Deal>(),
+    });
+  const visit = (item: Line, id: string | null) => {
+    act(() => activity.set(partial<ActivityData>({ lines: [item] })));
+    const link = box.querySelector<HTMLButtonElement>('button[data-id="deal"]');
+    expect(link).not.toBeNull();
+    open.mockClear();
+    act(() => link!.click());
+    expect(open.mock.calls[0]?.[3]).toEqual({ k: 'deal', market, id });
+  };
+  visit({ ...piece, trade: 'first' }, 'first');
+  visit({ ...piece, at: at + 30_000 }, 'second');
+  visit({ ...piece, at: at + 130_000 }, null);
+  act(() => activity.set(partial<ActivityData>({ lines: [{ ...piece, at: at + 90_000 }] })));
+  expect(box.querySelector('button[data-id="deal"]')).toBeNull();
+});
+
+// Catches: From or To selecting the wrong side of a money move. The draft type allows both directions.
+// Exercise the two labelled groups together, including when one side takes the other's place.
+test('the two Move groups agree with the reviewed direction and changing source clears the amount', () => {
+  const way = (from: Where, to: Where, most: string) => partial<Way>({ from, to, asset: 'USDC', most }),
+    money = partial<Money>({
+      ways: cell([way('trading', 'spending', '80'), way('spending', 'trading', '40'), way('spending', 'wallet', '20')]),
+      preview: () => partial<MoneyPreview>({ problems: [] }),
+    }),
+    open = show(<ShiftForm from="trading" to="spending" at={2} />, {
+      money,
+      account: cell<Account>(),
+      who: cell({ as: 'person' as const, name: null, blocked: null }),
+    });
+  const side = (name: string, selected: string) => {
+      const group = box.querySelector<HTMLElement>(`[role="group"][aria-label="${name}"]`)!;
+      expect(group.innerText).toContain(name);
+      expect(group.querySelector('[aria-pressed="true"]')?.textContent).toBe(selected);
+      return group;
+    },
+    press = (name: string, inGroup: HTMLElement = box) =>
+      act(() => [...inGroup.querySelectorAll('button')].find((b) => b.textContent === name)!.click()),
+    review = (from: Where, to: Where, amount: string) => {
+      press('Review');
+      expect(open).toHaveBeenLastCalledWith({ k: 'suremoney', draft: { do: 'move', asset: 'USDC', from, to, amount } }, 2);
+    };
+  press('50%');
+  review('trading', 'spending', '40');
+  press('Spending', side('From', 'Trading'));
+  side('From', 'Spending');
+  press('Review');
+  expect(open).toHaveBeenCalledOnce();
+  press('50%');
+  press('Wallet', side('To', 'Trading'));
+  side('To', 'Wallet');
+  review('spending', 'wallet', '10');
+});
+
+// Catches: the receipt must identify the chosen limit (#17892). Whole additions can cost less than that limit.
+test('a top-up keeps the requested limit distinct from the cost of all complete additions', () => {
+  const market = 'ETH-PERP',
+    draft: Draft = { do: 'top up', market, set: { at: '14.35', each: '8.20', most: '25.50' } },
+    preview = partial<Preview>({
+      topUp: { left: '50', free: '100', starts: null, times: 3, ends: { now: null, once: null, all: null } },
+    }),
+    out: Outcome = { result: 'accepted', filled: '0', price: null, orders: [], protected: false },
+    empty = cell([]);
+  const review = topUpRows(draft, null, preview)?.map(([, value]) => value.split(', ')[0]);
+  expect(review?.slice(0, 3)).toEqual(['$14.35', '$8.20', '$24.60']);
+  show(<Done draft={draft} out={out} words="TEST" />, {
+    holds: empty,
+    orders: empty,
+    dangers: empty,
+    quotes: cell({}),
+    positions: cell([partial<Position>({ market, size: '1', side: 'long' })]),
+  });
+  const receipt = box.querySelector('[role="status"]')!.textContent!;
+  expect(receipt.match(/\$\d+\.\d{2}/g)).toEqual(['$14.35', '$8.20', '$25.50']);
+  expect(receipt).toMatch(/\blimit\b[^$]*\$25\.50\b/i);
 });

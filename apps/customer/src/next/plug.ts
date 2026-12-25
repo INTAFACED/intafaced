@@ -1213,8 +1213,8 @@ export interface Plug {
   fits?(markets: readonly MarketId[], leverage: Dec, side?: Side): readonly Fit[];
   /** Null: too little is known, or it is less than one step of the market. `since` is the opening time of one of that step's candles. Cheap. */
   lived?(market: MarketId, step: Step, since: Time, leverage: Dec): Lived | null;
-  /** `pasted`: somebody else may have written it, so it never means the market on screen. */
-  say(text: string, here: MarketId | null, how?: { pasted?: boolean }): Said;
+  /** `pasted`: somebody else may have written it, so it never means the market on screen. `owns`: outside the desk, bare "buy" prefers the spot coin. `alternatives`: competing speech-recognition transcripts. */
+  say(text: string, here: MarketId | null, how?: { pasted?: boolean; owns?: boolean; alternatives?: readonly string[] }): Said;
   /**
    * Reads everything again, checks every rule and fixes the result for the person to see. No market order on a price older
    * than 15 seconds. A close is never refused because a read failed: it can only make a position smaller. `along`: starts

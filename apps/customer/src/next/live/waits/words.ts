@@ -76,8 +76,10 @@ export function actWords(draft: Draft | null, market: (id: MarketId) => Market |
       )}`;
     case 'flip':
       return `turn ${coin} around`;
-    case 'close all':
-      return draft.only || draft.except ? 'close several positions' : 'close everything';
+    case 'close all': {
+      const part = draft.share ? partOf(draft.share) : '';
+      return draft.only || draft.except ? `close ${part}several positions` : `close ${part}everything`;
+    }
     case 'cancel':
       return coin ? `cancel the ${coin} orders` : 'cancel the orders';
     default:

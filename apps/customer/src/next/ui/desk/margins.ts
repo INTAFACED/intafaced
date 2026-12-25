@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef } from 'react';
 import type { Dec, Draft, Live, MarketId, Plug, Setting } from '../../plug';
 import { useFeed, usePlug, val } from './core';
 
@@ -54,9 +54,13 @@ function pickIn(store: Kept, market: MarketId, { leverage, marginMode }: { lever
 }
 /** A leverage that went through is what they want there from now on, wherever on the desk it was asked for. */
 export function useAcceptedMargins(accepted: Draft | null) {
-  const store = storeOf(usePlug());
+  const store = storeOf(usePlug()),
+    applied = useRef<Draft | null>(null);
   const take = useEffectEvent(() => {
-    if (accepted?.do === 'leverage') pickIn(store, accepted.market, accepted);
+    if (accepted && accepted !== applied.current) {
+      applied.current = accepted;
+      if (accepted.do === 'leverage') pickIn(store, accepted.market, accepted);
+    }
   });
   useEffect(() => take(), [accepted]);
 }

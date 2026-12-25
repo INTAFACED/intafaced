@@ -1,4 +1,5 @@
 /** What Enter opens is what was typed, never what the line before it meant. */
+import { askTrades } from './copied.ts';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Account, Draft, Known, Live, Market, MarketId, Order, Plug, Position, Quote, Size } from '../../plug.ts';
 import type { Copied, CopyNow, Found } from '../../plug/copy.ts';
@@ -306,6 +307,22 @@ it('offers the yes to a reading only under the address it was sent for', async (
   expect(titles()).toContain('Copy it in place of your account');
 });
 
+function withWallet(wallet: string) {
+  const ways = [
+    { id: 'key', kind: 'passkey', words: 'Passkey', added: null, for: ['sign in'] },
+    { id: `wallet:${wallet}`, kind: 'wallet', words: '0x8888…8888', added: null, for: ['sign in'] },
+  ] as const;
+  const unread: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
+  return partial<NonNullable<Plug['person']>>({
+    me: unread,
+    standing: unread,
+    devices: unread,
+    security: live(
+      partial<Security>({ ways, lock: { on: false, until: null }, idle: { seconds: null, range: { from: 5, to: 60 } }, open: [] }),
+    ),
+  });
+}
+
 // Catches: somebody who signs in with a wallet of their own having to paste its address, and a line that asks for a yes that it never takes.
 it('offers the trades of the wallet somebody signs in with', async () => {
   const wallet = `0x${'8'.repeat(40)}`;
@@ -315,19 +332,7 @@ it('offers the trades of the wallet somebody signs in with', async () => {
     async (): Promise<CopyNow> => (now = { at: 'read', found, asks: 'You have already traded here.', refused: null, made: null }),
   );
   const done = vi.fn(async (): Promise<CopyNow> => ({ at: 'none' }));
-  const ways = [
-    { id: 'key', kind: 'passkey', words: 'Passkey', added: null, for: ['sign in'] },
-    { id: `wallet:${wallet}`, kind: 'wallet', words: '0x8888…8888', added: null, for: ['sign in'] },
-  ] as const;
-  const unread: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
-  const person = partial<NonNullable<Plug['person']>>({
-    me: unread,
-    standing: unread,
-    devices: unread,
-    security: live(
-      partial<Security>({ ways, lock: { on: false, until: null }, idle: { seconds: null, range: { from: 5, to: 60 } }, open: [] }),
-    ),
-  });
+  const person = withWallet(wallet);
   const copy = partial<NonNullable<Plug['copy']>>({
     now: { read: () => ({ is: 'known', value: now, at: 0 }), watch: () => () => undefined },
     read,
@@ -806,4 +811,43 @@ it('watches the week an answer is read from while it stands there, and says it w
   box.type('');
   box.type('fees 7d');
   expect(watched()).toEqual(['1W']);
+});
+
+// Catches: Enter on an earlier copy question taking a new reading under exactly the same words.
+it.each(['typed', 'saved'])('a %s address needs a new press when another reading arrived', async (way) => {
+  const address = `0x${'8'.repeat(40)}`;
+  let now: CopyNow = { at: 'none' },
+    revision = 0;
+  const take = vi.fn(async (): Promise<CopyNow> => ({ at: 'none' }));
+  const copy = partial<NonNullable<Plug['copy']>>({
+    now: { ...live(now), read: () => ({ is: 'known', value: now, at: 0 }) },
+    read: async () =>
+      (now = {
+        at: 'read',
+        revision: ++revision,
+        found: partial<Found>({ address, at: 1 }),
+        asks: 'You have traded here.',
+        made: null,
+        refused: null,
+      }),
+    copy: take,
+  });
+  const person = withWallet(address);
+  const read = async () => {
+    const start = askTrades(copy);
+    if (start.to !== 'ask') throw new Error('missing question');
+    const work = start.ask.done({ address });
+    if (!('to' in work) || work.to !== 'work') throw new Error('missing read');
+    await work.run();
+  };
+  await read();
+  const box = new Command({ ...plug, copy, person }, { here: () => null, open: () => undefined, owns: true });
+  box.open();
+  box.type(way === 'typed' ? address : 'use the trades of');
+  const shown = box.read().rows.find((r) => r.title.includes('in place of your account'))!;
+  expect(shown).toBeDefined();
+  await read();
+  box.run(shown);
+  expect(take).not.toHaveBeenCalled();
+  expect(box.read().hint).toContain('just changed');
 });

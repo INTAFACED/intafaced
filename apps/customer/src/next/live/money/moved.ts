@@ -43,6 +43,8 @@ export interface Moved {
   readonly fee: Leg | null;
   /** What it cost isn't told. `never answered`: nobody knows either whether it left, and the exchange books nothing until it did. */
   readonly unsaid?: 'cost' | 'never answered';
+  /** A coin bought or sold: what arrived for it, a fee in the same asset paid. Left out: the exchange's row can't be read whole. */
+  readonly arrives?: { readonly asset: string; readonly amount: Scaled };
   /** What a coin was traded for, in dollars: its worth at that moment, better than any candle knows it. */
   readonly each?: { readonly asset: string; readonly price: Scaled };
   /** What closing made before fees, and the funding. In dollars. */
@@ -220,6 +222,9 @@ const tradeOf = perObject((one: VenueFill): Moved => {
   const [base = one.symbol, quote = 'USDC'] = one.symbol.split('-');
   const [got, gave] = one.side === 'buy' ? [size, -times(size, price)] : [-size, times(size, price)];
   const held = one.positionBefore === undefined ? null : dec(one.positionBefore);
+  const [came, into] = one.side === 'buy' ? [got, coinName(base)] : [gave, coinName(quote)];
+  // A fee in another asset leaves what arrived as it is. An unread figure is no zero here: it would tell more than arrived.
+  const whole = ![one.amount, one.price, one.venueFee, one.builderFee].some((part) => dec(part) === null);
   return {
     id: one.fillId,
     at: Date.parse(one.filledAt),
@@ -240,6 +245,7 @@ const tradeOf = perObject((one: VenueFill): Moved => {
           ...(fee ? [{ ...fee, amount: -fee.amount }] : []),
         ),
     fee,
+    ...(!perp && whole ? { arrives: { asset: into, amount: fee?.asset === into ? sub(came, cost) : came } } : {}),
     ...(!perp && isDollar(coinName(quote)) && price > ZERO ? { each: { asset: coinName(base), price } } : {}),
     // what a coin made by its price is told by the coins, not a second time by the trade
     closed: perp ? of(one.realisedPnl) : ZERO,
