@@ -15,6 +15,7 @@ import {
   send,
   theTrade,
   windowsAway,
+  ticketLeverage,
   sizeIn,
 } from './next-front.mjs';
 
@@ -47,7 +48,7 @@ test('J-charts-desk-25 #4 and J-derivatives-03 #9 a dollar-sized entry turns onc
   const calls = doorCalls(page);
   const signed = () => calls.of('submit').filter((c) => Boolean(c.body.signature));
   await fillTicket(page, { market, side: 'long', size: '0.1', stop: '2850', target: '3200' });
-  await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
+  await ticketLeverage(page, '5');
   const form = page.getByRole('form', { name: 'Order for ETH-PERP' });
   await sizeIn(form, 'quote');
   await form.getByRole('textbox', { name: 'Size', exact: true }).fill('600');

@@ -1,5 +1,6 @@
 import { readSize } from '../look/number';
 import { useTicketOptions } from './Preferences';
+import { useMargins } from '../margins';
 import { coverage } from '../protection';
 import { useRef, useEffect, useEffectEvent, useState } from 'react';
 import type { Dec, Draft, Market, Plug, Side, Size } from '../../../plug';
@@ -97,8 +98,8 @@ export function usePlan(m: Market) {
     [kind, kindTo] = useState<'market' | 'limit'>(options.kind);
   const [size, sizeTo] = useState<string | null>(null),
     [unit, unitTo] = useState<Size['in'] | 'percent'>('quote');
-  const [leverage, levTo] = useState<Dec | null>(null),
-    [limit, limitTo] = useState<Dec | null>(null);
+  const picked = useMargins(m.id);
+  const [limit, limitTo] = useState<Dec | null>(null);
   const [stop, stopTo] = useState<Dec | null>(null),
     [target, targetTo] = useState<Dec | null>(null);
   const [targetEnabled, enableTarget] = useState(!!pos && coverage(pos, 'target').full);
@@ -135,7 +136,11 @@ export function usePlan(m: Market) {
       sizeTo(raw.slice(0, -1));
     } else sizeTo(raw);
   }
-  const lev = leverage ?? pos?.leverage ?? String(Math.min(Number(options.leverage), m.maxLeverage ?? 1));
+  // What is open keeps its margin and its leverage until a review of its own changes them.
+  const lev = pos?.leverage ?? String(Math.min(Number(picked.leverage ?? options.leverage), m.maxLeverage ?? 1));
+  const setting = val(useFeed((m.kind === 'perp' && p.setting?.(m.id)) || NOT_YET)) ?? null,
+    // Nobody picked one and none was read: then it isn't known, and the order names none.
+    mode = pos?.marginMode ?? (m.isolatedOnly ? 'isolated' : (picked.marginMode ?? setting?.marginMode ?? null));
   // An untouched limit starts on our side of the spread and stays there, so later prices don't move a field under the cursor. Only
   // when the other side is chosen, or the market came to it and it would fill at once, does it start again.
   const buy = reduce && pos ? pos.side === 'short' : side === 'long';
@@ -284,6 +289,7 @@ export function usePlan(m: Market) {
     side,
     size,
     leverage: lev,
+    ...(m.kind === 'perp' && mode ? { marginMode: mode } : {}),
     ...(when != null ? { when } : kind === 'limit' ? { lasts: lasts === 'time' ? { until } : lasts } : {}),
     stop: protect ? stopValue : 'none',
     target: targetValue || 'none',
@@ -340,7 +346,12 @@ export function usePlan(m: Market) {
     unit,
     unitTo,
     lev,
-    levTo,
+    /** The margin the next order uses, as it stands on the screen. Null: neither read nor picked. */
+    mode,
+    /** Picks the leverage and the margin in this market. They stay picked. */
+    pick: picked.pick,
+    /** How this market is set now. Null: not known. */
+    setting,
     limitTo,
     ref,
     /** Something stands in it that they typed or picked, and not only what is suggested. */
