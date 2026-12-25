@@ -77,10 +77,10 @@ export async function switchAccounts(run, page, context, phone) {
       exposed = true;
     });
     await next.addInitScript(
-      ({ handle, first }) => {
+      ({ handle, first, planted }) => {
         const check = () => {
           const words = document.body?.innerText ?? '';
-          if (words.includes(handle) || words.includes(first)) {
+          if (words.includes(handle) || words.includes(first) || words.includes(planted)) {
             observer.disconnect();
             void window.previousPersonShown();
           }
@@ -88,7 +88,7 @@ export async function switchAccounts(run, page, context, phone) {
         const observer = new MutationObserver(check);
         observer.observe(document, { childList: true, subtree: true, characterData: true });
       },
-      { handle: listed.handle, first },
+      { handle: listed.handle, first, planted: other.handle },
     );
     await account(next, other, '13.24', '$1,013.24');
     expect(exposed, 'previous name or total was visible during the second session').toBe(false);
