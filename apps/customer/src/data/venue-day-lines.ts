@@ -1,8 +1,7 @@
 import { TRADE_DAY_LINES, type DayLine } from '@intafaced/contracts/trade-day-lines-procedures';
 import type { VenueCandle } from '@intafaced/contracts/trade-venue-door';
-import type { DataEnv } from './queries';
 import { combine, constantSource, switchMap, type Source } from './source';
-import type { Loadable } from './types';
+import type { DataEnv, Loadable } from './types';
 
 const INTERVAL_MS = 60_000;
 

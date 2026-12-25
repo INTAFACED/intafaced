@@ -1,6 +1,11 @@
 import { createContext, useContext } from 'react';
-import { venueBookReadSchema, venueChartCandlesReadSchema, type VenueMarket } from '@intafaced/contracts/trade-venue-door';
-import type { VenueMarketStates, VenueTickersRead } from '../../../data/venue-market-states';
+import {
+  venueBookReadSchema,
+  venueChartCandlesReadSchema,
+  type VenueMarket,
+  type VenueMarketStates,
+  type VenueTickersRead,
+} from '@intafaced/contracts/trade-venue-door';
 import { authoredRefusal, type ApiClient } from '../../../shared/api';
 import { venueApi, type VenueApi } from '../venue-api';
 

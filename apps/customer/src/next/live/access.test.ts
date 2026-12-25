@@ -6,7 +6,11 @@ import { createAccess } from './access';
 const OWNER = '0x00000000000000000000000000000000000000aa';
 
 /** An exchange that answers everything at once, except what the test holds back: whether this tab may trade. */
-function stand(stops: Record<string, unknown> = {}, elsewhere: readonly unknown[] = [], kept: { mode: string } = { mode: 'standard' }) {
+function stand(
+  stops: Record<string, unknown> | Promise<never> = {},
+  elsewhere: readonly unknown[] = [],
+  kept: { mode: string } = { mode: 'standard' },
+) {
   const asked: string[] = [];
   const ended: unknown[] = [];
   const changes: { kind: string; mode: string }[] = [];
@@ -60,7 +64,7 @@ function stand(stops: Record<string, unknown> = {}, elsewhere: readonly unknown[
       ended.push(body);
       return null;
     }
-    return { approved: true, ...stops };
+    return stops instanceof Promise ? stops : { approved: true, ...stops };
   };
   const api: ApiClient = {
     ...createApiClient(),
@@ -121,6 +125,25 @@ describe('a permission that was just given', () => {
     expect(missing()).toEqual([]);
     await Promise.all([access.look(), answerNext(3, false)]);
     expect(missing()).toEqual(['trading']);
+  });
+});
+
+describe('a page that was just opened', () => {
+  // Catches: something that is reviewed and held before the page knows, and is only then told "Allow trading in this tab first" (#18051);
+  // and a close that has to wait until the stops' permission is read as well.
+  it('says whether it may trade as soon as that is answered, and not before', async () => {
+    const { access, waiting, missing } = stand(new Promise(() => {}));
+    const said: unknown[] = [];
+    void access.look();
+    const asked = access.mayTrade().then((may) => said.push(may));
+    await vi.waitFor(() => expect(waiting).toHaveLength(1));
+    expect(said).toEqual([]);
+    waiting[0]!.answer(false);
+    await asked;
+    expect(said).toEqual([false]);
+    expect(missing(), 'the stops are still open').toBeNull();
+    expect(await access.mayTrade()).toBe(false);
+    expect(waiting, 'known is known: nothing is asked again').toHaveLength(1);
   });
 });
 

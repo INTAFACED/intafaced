@@ -221,7 +221,31 @@ export function createAccess(person: Person, wallet: Wallet) {
       of.has[what] = yes;
       of.at[what] = Date.now();
     }
+    if (what === 'trading') heard();
     return yes;
+  }
+  /** Whoever waits to hear whether this tab may trade. */
+  const waiting = new Set<() => void>();
+  function heard(): void {
+    for (const go of waiting) go();
+    waiting.clear();
+  }
+  /**
+   * Whether this tab may trade, as soon as that is answered: its key is in no hand before, so nothing could go out either. The fee and the
+   * stops may still be open then, because a close waits for neither. Null: nobody could say.
+   */
+  async function mayTrade(): Promise<boolean | null> {
+    const now = () => {
+      const mine = owner();
+      const userId = person.userId();
+      return mine && userId && of?.who === whose(userId, mine) ? of.has.trading : null;
+    };
+    if (now() === null && owner()) {
+      const answered = new Promise<void>((go) => waiting.add(go));
+      void look();
+      await answered;
+    }
+    return now();
   }
   function tell(userId: string, mine: string) {
     if (of?.who !== whose(userId, mine)) return;
@@ -244,7 +268,10 @@ export function createAccess(person: Person, wallet: Wallet) {
 
   /** One look at a time; whoever asks meanwhile waits for that one. `signal`: its time came by itself (`inCompany`). */
   function look(signal?: AbortSignal): Promise<void> {
-    return (running ??= read(signal).finally(() => (running = null)));
+    return (running ??= read(signal).finally(() => {
+      running = null;
+      heard();
+    }));
   }
   async function read(signal?: AbortSignal): Promise<void> {
     const answer = await venueApi(person.api()).status(signal);
@@ -431,6 +458,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     allow,
     end,
     look,
+    mayTrade,
     start(): () => void {
       const stopAnswering = answerSessionKeyAsks();
       let next: ReturnType<typeof setTimeout>;

@@ -1,8 +1,7 @@
 import { fetchMe } from '../../data/identity';
 import { defaultPoller } from '../../data/poll';
-import type { DataEnv } from '../../data/queries';
 import type { Source } from '../../data/source';
-import type { Loadable } from '../../data/types';
+import type { DataEnv, Loadable } from '../../data/types';
 import { createEmbeddedWalletApi } from '../../features/protocol/embedded-wallet/embedded-wallet-api';
 import { createWalletConnection } from '../../features/protocol/wallet/connection';
 import { browserStore } from '../../features/protocol/wallet/remembered';

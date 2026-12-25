@@ -1,4 +1,3 @@
-import type { ApiClient } from '../shared/api';
 import { balancesFetcher, marketsFetcher, ohlcvFetcher, tickerFetcher, tickersFetcher } from './fetchers';
 import {
   classOf,
@@ -20,16 +19,10 @@ import {
   serverHas24h,
 } from './derive';
 import { dec } from './decimal';
-import type { Poller } from './poll';
 import { blockingState, combine, constantSource, newestAsOf, switchMap, type Source } from './source';
-import type { Candle, Decimal, Loadable, MarketRow, Movers, PortfolioSummary, TickerRow, Timeframe } from './types';
+import type { Candle, DataEnv, Decimal, Loadable, MarketRow, Movers, PortfolioSummary, TickerRow, Timeframe } from './types';
 
-export interface DataEnv {
-  poller: Poller;
-  api: ApiClient;
-  userId: string | null;
-  now?: () => number;
-}
+export type { DataEnv };
 
 export interface IntervalOption {
   intervalMs?: number;

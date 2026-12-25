@@ -2,7 +2,34 @@ import { coinName, isFuturesBalance } from '@intafaced/contracts/coin-name';
 import { SCALE, add, div, formatAmount, mul, parseAmount, sub, sum, type Amount } from '@intafaced/money-math';
 import type { ValuationPrices } from '@intafaced/contracts/valuation-prices';
 import type { VerificationGap } from '../../../shared/verification-gap';
-import type { MoneyRow, MoneyView } from './portfolio-source';
+import type { Decimal } from '../../../data/types';
+
+export interface MoneyRow {
+  asset: string;
+  class: 'cash' | 'crypto';
+  amount: Decimal;
+  usdValue: Decimal | null;
+  usdChange24h: Decimal | null;
+  changeRatio: Decimal | null;
+  share: Decimal | null;
+  priceSymbol: string | null;
+  priceUsd: Decimal | null;
+}
+
+export interface MoneyView {
+  totalUsd: Decimal | null;
+  change24hUsd: Decimal | null;
+  change24hPct: Decimal | null;
+  cashUsd: Decimal | null;
+  cryptoUsd: Decimal | null;
+  rows: MoneyRow[];
+  unpriced: string[];
+  unpricedReasons: Record<string, 'no_market' | 'no_price_yet'>;
+  windowStart: number | null;
+  source: 'server' | 'derived';
+  asOf: number;
+  btc: { total: Decimal | null; priceUsd: Decimal | null; reason: string | null } | null;
+}
 
 export const STANDING_STALE_AFTER_MS = 30_000;
 

@@ -3,8 +3,7 @@ import type { VenueMarket, VenuePosition } from '../../venue-api';
 import { slippageLimit, valuedAt } from '../desk/venue-desk';
 import { priceStepOf } from '../perps/price-step';
 import { lossAtStop, riskFees, sizeFromRisk, type RiskSize } from './risk-strip';
-import type { ExitEntry } from './ticket-draft';
-import { exitPriceOf, exitResultAt, type ExitBasis } from './ticket-exits';
+import { exitPriceOf, exitResultAt, type ExitBasis, type ExitEntry } from './ticket-exits';
 import { nearestStep } from './ticket-size';
 import { liquidationEstimateOf, openingFeeBps, ticketSummary } from './ticket-summary';
 import { sizeBelowMinimum, sizeFromValue, sizingPrice } from './value-size';
@@ -33,6 +32,12 @@ export interface TradeFacts {
     readonly held: VenuePosition | undefined;
     readonly crossAvailable: string | null;
   } | null;
+}
+
+/** `even`: the price where a stop gives back what the trade cost. Null: its fees can't be told, and only the exchange's review can say. */
+export interface EntryStopFacts {
+  readonly market: VenueMarket;
+  readonly even: string | null;
 }
 
 export type TypedAmount = { readonly in: 'coins' | 'dollars'; readonly amount: string };

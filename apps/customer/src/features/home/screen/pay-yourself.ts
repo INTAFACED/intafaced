@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
-import type { WalletNetwork } from '../../money';
+import type { WalletNetwork } from '../../money/plain';
 import { formatAmount, parseAmount } from '../../../shared/money';
 
 const SPENDABLE_ASSETS: readonly string[] = ['USDC', 'USDC-PERP', 'USDT', 'USD'];
