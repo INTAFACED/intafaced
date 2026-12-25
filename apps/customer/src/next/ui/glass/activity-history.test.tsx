@@ -1,0 +1,82 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { expect, test } from 'vitest';
+import { still } from '../../base/known.ts';
+import type { Plug } from '../../plug.ts';
+import type { Day, Drawn } from '../../plug/money.ts';
+import { HouseIs, type House } from '../columns/kit.tsx';
+import { midnight, monday, plusDays } from './activity-look.ts';
+import { ActivityRoom } from './activity.tsx';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const partial = <T,>(some: Partial<T>): T => some as T;
+const zero = (at: number): Day => ({ at, closed: '0', funding: '0', fees: '0', booked: '0', cents: '0', soFar: '0', won: 0, lost: 0 });
+
+// Catches: an old zero inviting a first trade, or a week saying none ended beside a trade the exchange no longer lists.
+test('the first-trade prompt needs a fresh empty account, the missing results belong to their own days and weeks', () => {
+  const today = midnight(Date.now()),
+    earlier = plusDays(today, -35),
+    days = [zero(today)],
+    weeks = [zero(monday(today))],
+    empty: Drawn = { days, weeks, lines: [], gaps: [], trades: [], untold: [], more: false };
+  const box = document.createElement('div'),
+    root = createRoot(box),
+    text = (selector: string) => box.querySelector(selector)!.textContent;
+  const draw = (value: Drawn, is: 'known' | 'old' = 'known') => {
+    const plug = partial<Plug>({
+      markets: still({ is: 'known', value: [], at: today }),
+      seen: partial<NonNullable<Plug['seen']>>({ activity: still<Drawn>({ is, value, at: today }) }),
+    });
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <ActivityRoom trail={[]} back={() => {}} shut={() => {}} />
+        </HouseIs.Provider>,
+      ),
+    );
+  };
+  draw(empty, 'old');
+  expect(box.querySelector('.a-begin')).toBeNull();
+  expect(text('.a-lead')).toContain('Checking your trades');
+  expect(text('.a-week:not([disabled])')).not.toContain('no trade ended');
+  draw(empty);
+  expect(box.querySelector('.a-begin')).not.toBeNull();
+  draw({
+    ...empty,
+    trades: [
+      {
+        id: 'flat',
+        market: 'ETH-PERP',
+        side: 'long',
+        size: '1',
+        entry: '100',
+        exit: '100',
+        openedAt: today,
+        closedAt: today + 1,
+        result: '0',
+        ended: 'by hand',
+      },
+    ],
+  });
+  expect(text('.a-week:not([disabled])')).toContain('0 of 1 won');
+  expect(text('.a-lead')).toContain('0 of 1');
+  draw({ ...empty, untold: [{ market: 'ETH-PERP', at: today + 1 }] });
+  expect(box.querySelector('.a-begin')).toBeNull();
+  expect(text('.a-from')).toContain('Without ETH');
+  expect(text('.a-week:not([disabled])')).toContain('trades missing');
+  expect(box.querySelector('[data-day]')!.getAttribute('aria-label')).toContain('trades missing');
+
+  draw({
+    ...empty,
+    days: [zero(earlier), ...days],
+    weeks: [zero(monday(earlier)), ...weeks],
+    untold: [{ market: 'ETH-PERP', at: earlier }],
+  });
+  expect(text('.a-lead')).toContain('No trade ended in these weeks');
+  expect(text('.a-week:not([disabled])')).not.toContain('trades missing');
+  act(() => box.querySelector<HTMLButtonElement>('[aria-label="Earlier weeks"]')!.click());
+  expect(text('.a-week:not([disabled])')).toContain('trades missing');
+  expect(text('.a-from')).toContain('Without ETH');
+  act(() => root.unmount());
+});
