@@ -72,7 +72,7 @@ export function Pool({
     let l: Liquid | null = null,
       still = 0;
     try {
-      l = new Liquid(ink.current!, seed ? Number(seed) : null);
+      if (!bare) l = new Liquid(ink.current!, seed ? Number(seed) : null, () => setBare(true));
     } catch {
       setBare(true);
     }
@@ -168,7 +168,7 @@ export function Pool({
       l?.close();
       made.current = shown.liquid = null;
     };
-  }, [pool]);
+  }, [pool, bare]);
   useEffect(
     () =>
       look.watch(() => {
