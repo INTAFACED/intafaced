@@ -163,9 +163,27 @@ jobs:
             got=$((got + 1))
             [ "$got" -ge 3 ] && break
           done < <(gh run list --repo "$GITHUB_REPOSITORY" --workflow real-app-journeys.yml --branch main --status completed --limit 30 --json databaseId,conclusion --jq '.[] | select(.conclusion != "cancelled") | .databaseId')
+      # Only overlap setup when the same Rust binaries can also be restored by an early runner.
+      # A cold Rust build belongs on one machine (project-state decision PR #5649).
+      - name: The Rust builds' key
+        id: bins-key
+        run: &bins-key |
+          id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
+          { echo "release=stack-rust-release-$RUNNER_OS-$id"; echo "key=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
+          echo "console=real-app-journeys-console-$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+      - name: Can early runners use the exact Rust builds?
+        id: warm
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            crates/*/dist
+          key: ${{ steps.bins-key.outputs.key }}
+          lookup-only: true
       - name: Plan
         id: plan
         env:
+          WARM: ${{ steps.warm.outputs.cache-hit }}
           JOURNEYS_TARGET: ${{ needs.touch.outputs.target }}
         run: |
           reports=()
@@ -179,7 +197,7 @@ jobs:
             n=$((n + 1))
             if [ "$(bash tooling/ci/journey-shard.sh stack "$files")" = own ]; then
               own+=("$n")
-            elif [ "$files" = next-phone-recovery-venue.pw.mjs ] && [ "$(node tooling/scripts/journey-shards.mjs --admin "$files")" = false ]; then
+            elif [[ "$WARM" = true && "$files" != *" "* ]]; then
               early+=("$n")
             else
               matrix+=("$n")
@@ -219,10 +237,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: The Rust builds' key
         id: bins-key
-        run: &bins-key |
-          id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
-          { echo "release=stack-rust-release-$RUNNER_OS-$id"; echo "key=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
-          echo "console=real-app-journeys-console-$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+        run: *bins-key
       - id: bins
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -534,7 +549,7 @@ jobs:
 
       - name: Download the founder console's build
         id: console
-        if: steps.shard.outputs.admin != 'false' && steps.build-take.outcome == 'success' && needs.build.outputs.console == 'true'
+        if: steps.shard.outputs.admin != 'false' && steps.build-take.outcome == 'success' && (github.job == 'early' || needs.build.outputs.console == 'true')
         continue-on-error: true
         timeout-minutes: 5
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -621,7 +636,7 @@ jobs:
             done
           }
 
-  # Prepare WebKit for the longest continuous phone walk while the shared build runs.
+  # Prepare the browsers for walks long enough to have their own machine while the shared build runs.
   early:
     name: Journeys (shard ${{ matrix.shard }} of ${{ needs.plan.outputs.count }})
     needs: [touch, plan]
@@ -880,7 +895,7 @@ jobs:
 
   drop:
     name: Drop the founder console's build
-    needs: [build, journeys]
+    needs: [build, journeys, early]
     if: ${{ always() && needs.build.outputs.console == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5 # healthy run: seconds
