@@ -21,7 +21,7 @@ const FORGOTTEN_MS = 10 * 60_000;
 
 /** One market's part of a review, with what it was judged on. */
 interface Judged {
-  readonly made: { readonly draft: Draft; readonly plan: Plan; readonly owner: string };
+  readonly made: { readonly draft: Draft; readonly plan: Plan; readonly owner: string; readonly stands: number };
   readonly facts: Facts;
 }
 
@@ -119,11 +119,11 @@ function movedIn(was: Judged, is: Judged, wide: boolean): string[] {
   ];
 }
 
-/** What was reviewed here lately, by its owner and its draft. */
+/** Each account behind the same wallet starts with a first look, even when a previous account returns. */
 export function reviewMemory() {
   /** Null: something of ours went out in that market since, so what it changed there is no news. */
   const seen = new Map<string, { readonly at: number; readonly each: Map<string, Judged | null> }>();
-  const keyOf = (owner: string, draft: Draft) => `${owner} ${JSON.stringify(draft)}`;
+  const accountOf = ({ owner, stands }: Judged['made']) => `${owner} ${stands} `;
 
   function changed(
     before: ReadonlyMap<string, Judged | null>,
@@ -149,12 +149,12 @@ export function reviewMemory() {
 
   return {
     /** What is different now, in words. It then counts as said. */
-    since(owner: string, draft: Draft, each: readonly Judged[], turned: readonly Turned[] = []): readonly string[] {
+    since(draft: Draft, each: readonly Judged[], turned: readonly Turned[] = []): readonly string[] {
       // What is cancelled is named, and nothing about it follows from the account.
       if (draft.do === 'cancel') return [];
       const at = Date.now();
       for (const [key, one] of seen) if (at - one.at > FORGOTTEN_MS) seen.delete(key);
-      const key = keyOf(owner, draft);
+      const key = accountOf(each[0]!.made) + JSON.stringify(draft);
       const before = seen.get(key);
       const lines = before ? changed(before.each, each, turned, draft.do === 'close all') : [];
       if (!before || lines.length > 0) seen.set(key, { at, each: new Map(each.map((one) => [one.made.plan.market, one])) });
@@ -162,8 +162,9 @@ export function reviewMemory() {
       return lines;
     },
     /** Something left this browser in this market. */
-    sent(owner: string, market: string): void {
-      for (const [key, one] of seen) if (key.startsWith(`${owner} `)) one.each.set(market, null);
+    sent(made: Judged['made']): void {
+      const account = accountOf(made);
+      for (const [key, one] of seen) if (key.startsWith(account)) one.each.set(made.plan.market, null);
     },
   };
 }
