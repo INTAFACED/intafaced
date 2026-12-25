@@ -67,45 +67,70 @@ it.each([
 });
 
 // Catches: a form that asks the wallet again for what it just gave, because its own last look at the account is older than that.
-it.each([
-  ['fee', 'feeAgreed', '0', '1'],
-  ['stops', 'stopsAllowed', false, true],
-] as const)('doesn’t ask for the %s again once the exchange showed that it was given', async (what, kept, before, after) => {
-  vi.useFakeTimers({ now: Date.parse('2026-12-25T00:00:00.000Z') });
-  try {
-    const x = exchange();
-    Object.assign(x.state, { [kept]: before });
-    const shown = new Map<string, number>();
-    const start = async (one: string) => {
-      Object.assign(x.state, { [kept]: after });
-      shown.set(one, Date.now());
-    };
-    const tab = x.tab({ offer: (one) => ({ words: one, start: () => start(one) }), shownAt: (one) => shown.get(one) ?? null });
-    const draft: Draft = {
-      do: 'open',
-      market: 'BTC-PERP',
-      side: 'long',
-      size: { in: 'base', amount: '0.4' },
-      kind: 'limit',
-      price: '49000',
-      stop: '48000',
-      target: 'none',
-    };
-    const asked = () => tab.preview(draft).problems.flatMap(({ next }) => next ?? []);
-    asked();
-    await vi.advanceTimersByTimeAsync(100);
-    expect(asked()).toMatchObject([{ words: what }]);
-    await asked()[0]!.start();
-    expect(asked()).toEqual([]);
-    // Only what was given: a look from later that says no is believed, and a review always asks the exchange itself.
-    Object.assign(x.state, { [kept]: before });
-    expect(await tab.review(draft)).toMatchObject({ next: { words: what } });
-    await vi.advanceTimersByTimeAsync(10_000);
-    await tab.review(draft);
-    expect(asked()).toMatchObject([{ words: what }]);
-  } finally {
-    vi.useRealTimers();
-  }
+it.each([['stops', 'stopsAllowed', false, true]] as const)(
+  'doesn’t ask for the %s again once the exchange showed that it was given',
+  async (what, kept, before, after) => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-25T00:00:00.000Z') });
+    try {
+      const x = exchange();
+      Object.assign(x.state, { [kept]: before });
+      const shown = new Map<string, number>();
+      const start = async (one: string) => {
+        Object.assign(x.state, { [kept]: after });
+        shown.set(one, Date.now());
+      };
+      const tab = x.tab({ offer: (one) => ({ words: one, start: () => start(one) }), shownAt: (one) => shown.get(one) ?? null });
+      const draft: Draft = {
+        do: 'open',
+        market: 'BTC-PERP',
+        side: 'long',
+        size: { in: 'base', amount: '0.4' },
+        kind: 'limit',
+        price: '49000',
+        stop: '48000',
+        target: 'none',
+      };
+      const asked = () => tab.preview(draft).problems.flatMap(({ next }) => next ?? []);
+      asked();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(asked()).toMatchObject([{ words: what }]);
+      await asked()[0]!.start();
+      expect(asked()).toEqual([]);
+      // Only what was given: a look from later that says no is believed, and a review always asks the exchange itself.
+      Object.assign(x.state, { [kept]: before });
+      expect(await tab.review(draft)).toMatchObject({ next: { words: what } });
+      await vi.advanceTimersByTimeAsync(10_000);
+      await tab.review(draft);
+      expect(asked()).toMatchObject([{ words: what }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
+// Catches: "Agree to our fee first" on an idea that nobody asked to send yet, on every card and form before the review.
+it.each(['market', 'limit'] as const)('tells and asks our fee in the review alone, once (%s)', async (kind) => {
+  const x = exchange();
+  Object.assign(x.state, { feeAgreed: '0', stopsAllowed: false });
+  const tab = x.tab({
+    offer: (words) => ({ words, start: async () => void Object.assign(x.state, { feeAgreed: '1', stopsAllowed: true }) }),
+  });
+  const draft = {
+    do: 'open',
+    market: 'BTC-PERP',
+    side: 'long',
+    size: { in: 'base', amount: '0.4' },
+    kind,
+    ...(kind === 'limit' ? { price: '49000' } : {}),
+    stop: '48000',
+    target: 'none',
+  } as Draft;
+  const no = await tab.review(draft);
+  if (!('refused' in no)) throw new Error('it was reviewed although the exchange turns it down');
+  expect(no).toMatchObject({ words: expect.stringContaining('0.01%'), next: { words: kind === 'limit' ? 'stops and fee' : 'fee' } });
+  expect(tab.preview(draft)).toMatchObject({ size: '0.4', problems: [] });
+  await no.next!.start();
+  expect(await tab.review(draft)).toMatchObject({ draft });
 });
 
 // Catches: a stop, a target or a close of somebody who agreed to nothing yet that the exchange turns down after it was held to send, three
