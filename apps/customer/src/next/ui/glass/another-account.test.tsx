@@ -2,10 +2,12 @@
 /** What the screens keep while the next answer is on its way must be of the same account. TEST figures. */
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import type { Known, Live, Plug } from '../../plug.ts';
+import type { Copied, CopiedPast, CopyNow, CopyPart } from '../../plug/copy.ts';
 import type { Activity, Line, Money } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
+import { WhatChanged } from '../columns/state.tsx';
 import { memory } from '../desk/after/memory.ts';
 import { List } from './activity-list.tsx';
 import { NOTHING, RoomIs, type Room } from './activity-look.ts';
@@ -76,4 +78,35 @@ test('what an absence made goes with the account it was made on', () => {
   expect(kept.made(5, { is: 'unknown', why: 'No answer.' })).toBe('12');
   expect(kept.made(5, { is: 'loading' })).toBeNull();
   expect(kept.made(5, known('3'))).toBe('3');
+});
+
+// Catches: "It takes longer than usual" on the first screen of a fresh copy, as if something were wrong (a trader on the beta, 25 Dec 2026).
+test('the last day of a fresh copy says that its past is still on its way, and nobody else reads that', () => {
+  vi.useFakeTimers();
+  const copied = (state: 'coming' | 'here') =>
+    known<CopyNow>({
+      at: 'copied',
+      made: partial<Copied>({ past: partial<CopiedPast>({ state }) }),
+      found: null,
+      asks: null,
+      refused: null,
+    });
+  const now = cell<CopyNow>(copied('coming'));
+  const plug = partial<Plug>({ copy: partial<CopyPart>({ now }) });
+  const box = document.createElement('div');
+  const root = createRoot(box);
+  act(() =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug })}>
+        <WhatChanged of={[cell({ is: 'loading' })]} />
+      </HouseIs.Provider>,
+    ),
+  );
+  expect(box.textContent).toBe('Reading what changed…');
+  act(() => void vi.advanceTimersByTime(10_000));
+  expect(box.textContent).toBe('Reading what changed… What happened before the copy is still on its way.');
+  act(() => now.set(copied('here')));
+  expect(box.textContent).toBe('Reading what changed… It takes longer than usual.');
+  act(() => root.unmount());
+  vi.useRealTimers();
 });

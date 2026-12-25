@@ -25,7 +25,7 @@ function stateOf(of: readonly Source[]): string {
 /** The reason, or null once all of it was read. `what` begins the sentence: "Your account". */
 export const useWhy = (what: string, ...of: readonly Source[]): string | null => useWhyOr(null, what, of);
 /** The same, for whoever has nothing to show: `none` is said only of what was read just now, since something may have come since the last reading. */
-function useWhyOr(none: string | null, what: string, of: readonly Source[]): string | null {
+function useWhyOr(none: string | null, what: string, of: readonly Source[], long = 'It takes longer than usual.'): string | null {
   const watch = useKept(of, () => (f: () => void) => {
     const off = of.map((l) => l && whileSeen(l.watch)(f));
     return () => off.forEach((x) => x?.());
@@ -42,20 +42,25 @@ function useWhyOr(none: string | null, what: string, of: readonly Source[]): str
   if (!is) return none;
   if (is === 'old') return none && `Checking ${small}…`;
   if (is === 'not here') return `${what} can’t be shown here yet.`;
-  if (is === 'reading') return `Reading ${small}…${late ? ' It takes longer than usual.' : ''}`;
+  if (is === 'reading') return `Reading ${small}…${late ? ` ${long}` : ''}`;
   return is.slice(3) || `${what} can’t be read right now.`;
 }
-/** The reason as a line of words. `none` is what it says when everything was read and there is nothing. */
-export function Why({ what, of, none }: { what: string; of: readonly Source[]; none?: string }): JSX.Element | null {
-  const w = useWhyOr(none ?? null, what, of);
+/** The reason as a line of words. `none` is what it says when everything was read and there is nothing, and `long` why the reading takes long, where that is known. */
+export function Why({ what, of, none, long }: { what: string; of: readonly Source[]; none?: string; long?: string }): JSX.Element | null {
+  const w = useWhyOr(none ?? null, what, of, long);
   return w ? <p className="words">{w}</p> : null;
 }
 const NO_COPY = { at: 'none' } as const satisfies CopyNow;
 const NO_COPIES: Live<CopyNow> = { read: () => ({ is: 'known', value: NO_COPY, at: 0 }), watch: () => () => undefined };
-/** What stands where the line of everything they have isn't there: the past of a copied account arrives some seconds behind the copy. */
-export function useNoLine(none: string): string {
-  const coming = known(usePart(usePlug().copy?.now ?? NO_COPIES, (c) => 'made' in c && c.made?.past?.state === 'coming'));
-  return coming ? 'What it was worth before is still being read' : none;
+/** The past of a copied account arrives with the copy, or behind it while many are copied. */
+const usePastComes = (): boolean =>
+  known(usePart(usePlug().copy?.now ?? NO_COPIES, (c) => 'made' in c && c.made?.past?.state === 'coming')) === true;
+/** What stands where the line of everything they have isn't there. */
+export const useNoLine = (none: string): string => (usePastComes() ? 'What it was worth before is still being read' : none);
+/** Why the sum of a time that began before the copy isn't there. Nothing is wrong: its past is read behind it. */
+export function WhatChanged({ of }: { of: readonly Source[] }): JSX.Element | null {
+  const comes = usePastComes();
+  return <Why what="What changed" of={of} {...(comes ? { long: 'What happened before the copy is still on its way.' } : {})} />;
 }
 /** What some lines did together. Null as soon as one of them isn't known: a sum without it would be wrong. */
 export function summed(of: readonly { effect: Dec | null }[]): Dec | null {
