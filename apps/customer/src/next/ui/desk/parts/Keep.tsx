@@ -38,7 +38,7 @@ export function useKeep(active: boolean) {
   useEffect(() => {
     if (!edits || review) return;
     const esc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open],:popover-open')) {
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open],:popover-open,[data-unit-menu]')) {
         e.preventDefault();
         save(null);
       }
