@@ -1283,4 +1283,6 @@ export interface Plug {
   replayAt?: Time;
   /** One short sentence with one button at the seven moments that matter, behind the `one-line` switch: `plug/lines.ts`. */
   lines?: import('./plug/lines.ts').Lines;
+  /** Safe-money protection unified with upcoming bills, behind the `one-line` switch: `plug/safe-money.ts`. */
+  safeMoney?: import('./plug/safe-money.ts').SafeMoneyPart;
 }

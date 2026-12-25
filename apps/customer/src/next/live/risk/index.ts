@@ -63,6 +63,8 @@ export interface RiskDeps {
   readonly setting: (market: MarketId, draft: Draft) => { readonly leverageBps: number; readonly marginMode: 'cross' | 'isolated' } | null;
   /** Upcoming bills over the next 45 days for this account. */
   readonly bills?: Live<readonly Bill[]>;
+  /** Unified safe-money target when the `one-line` switch is on. */
+  readonly safeMoneyTarget?: () => string | null;
   /** Full unrounded money snapshot, used to count fresh exact cash-only outside balances without rounding or volatile coins. */
   readonly have?: Live<Have>;
   /** Places where money lies (fallback when `have` is omitted in tests). */
@@ -72,7 +74,7 @@ export interface RiskDeps {
   readonly platformFeeBps?: () => string | null;
 }
 
-export function createRisk({ holds, preview, setting, bills, have, places, gaps, platformFeeBps }: RiskDeps) {
+export function createRisk({ holds, preview, setting, bills, safeMoneyTarget, have, places, gaps, platformFeeBps }: RiskDeps) {
   const around = (get: Get, own: Around['account']): Around => {
     const waiting = valueOf(get(holds));
     const all = valueOf(get(markets));
@@ -136,6 +138,7 @@ export function createRisk({ holds, preview, setting, bills, have, places, gaps,
         safeOutsideCash: outside,
         platformFeeBps: platformFeeBps ? platformFeeBps() : null,
         bills: activeBills,
+        safeMoneyTarget: safeMoneyTarget ? safeMoneyTarget() : null,
         draftBook: depth(draft.market),
         draftMarketId: draft.market,
         now: Date.now(),

@@ -1,0 +1,310 @@
+/**
+ * Bridges INTAFACED's live stores (`have`, `risked`, `ownListing`, `summary`, `ways`, `moves`, `trades`, `bills`,
+ * `topUps`, `who`, `SafeMoneyStore`) to the pure SAFE MONEY engine, producing `Plug.safeMoney`.
+ *
+ * Reuses existing live calculations (`withdrawable`, `have`, `risked`, `bills`, `trades`, `ways`, `moves`)
+ * with zero second sums and zero network requests of its own.
+ */
+import { coinName } from '@intafaced/contracts/coin-name';
+import { PAR_ASSETS } from '../../../../features/money/screen/standing.ts';
+import type { HurtAccount } from '../../../../features/trade/risk/hurt.ts';
+import type { VenueMarket } from '../../../../features/trade/venue-api.ts';
+import type { Bill, Dec, Known, Live, MarketId, TopUp, Trade, Who } from '../../../plug.ts';
+import type { Line, MoneyMove } from '../../../plug/lines.ts';
+import type { Move, Way } from '../../../plug/money.ts';
+import type { SafeMoneyPart, SafeMoneyStatus, SafeMoveCheck } from '../../../plug/safe-money.ts';
+import type { Have } from '../../money/have.ts';
+import { isVenueOrderWorking } from '../../orders/order-status.ts';
+import { mmOf } from '../../risk/draft-impact.ts';
+import { derive, type Get } from '../../store.ts';
+import { assessSafeStatus, checkSafeMove, safeLine } from './engine.ts';
+import { divCeil, formatDec, parseExactDec, SCALE } from './math.ts';
+import { EMPTY_SAFE_SETTING, type SafeMoneyStore } from './store.ts';
+import type { SafeAccountFacts, SafeMarketFact, SafeOrderFact, SafePositionFact, SafeWithdrawWayFact } from './types.ts';
+
+const BPS_DIV = 10_000n;
+const HOUR_SECONDS = 3_600n;
+
+const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
+
+function bpsToRateUp(bps: string | null | undefined, platformBps: string | null | undefined): string | null {
+  const v = parseExactDec(bps, true);
+  if (v === null) return null;
+  let total = v;
+  if (platformBps !== null && platformBps !== undefined) {
+    const p = parseExactDec(platformBps, true);
+    if (p === null) return null;
+    total += p;
+  }
+  return total === 0n ? '0' : formatDec(divCeil(total, BPS_DIV));
+}
+
+function hourlyFundingOf(m: VenueMarket): string | null {
+  if (m.kind === 'spot') return null;
+  if (!m.funding.known) return null;
+  const { rate, intervalSeconds } = m.funding.value;
+  if (!Number.isFinite(intervalSeconds) || intervalSeconds <= 0) return null;
+  const r = parseExactDec(rate, false);
+  if (r === null) return null;
+  if (r === 0n) return '0';
+  return formatDec((r * HOUR_SECONDS) / BigInt(Math.round(intervalSeconds)));
+}
+
+function mapMarkets(venueMarkets: readonly VenueMarket[] | null, platformFeeBps: string | null): readonly SafeMarketFact[] {
+  if (!venueMarkets) return [];
+  return venueMarkets.map((m): SafeMarketFact => {
+    const isSpot = m.kind === 'spot';
+    const dex = m.listedBy.known && m.listedBy.value.kind === 'hip3' ? m.listedBy.value.name : '';
+    const rawTiers = !isSpot && m.marginTiers?.known ? m.marginTiers.value : null;
+    const tiers =
+      rawTiers && rawTiers.length > 0
+        ? rawTiers.flatMap((t) => {
+            const rate = parseExactDec(t.maintenanceRate, true);
+            const ded = t.maintenanceDeduction === undefined && rawTiers.length === 1 ? 0n : parseExactDec(t.maintenanceDeduction, true);
+            if (rate === null || ded === null) return [];
+            return [
+              {
+                lowerBound: t.fromNotional,
+                maxLeverage: Math.max(1, Math.floor(t.maxLeverageBps / 10_000)),
+                maintenanceRate: formatDec(rate),
+                maintenanceDeduction: formatDec(ded),
+              },
+            ];
+          })
+        : null;
+    return {
+      symbol: m.symbol,
+      kind: isSpot ? 'spot' : 'perp',
+      dex,
+      collateralAsset: isSpot ? m.quoteAsset : m.marginAccount?.known ? m.marginAccount.value.collateralAsset : 'USDC',
+      mark: m.mark.known ? m.mark.value : null,
+      tickSize: m.tickSize,
+      tiers: tiers && rawTiers && tiers.length === rawTiers.length ? tiers : null,
+      takerFeeRate: m.takerFeeBps.known ? bpsToRateUp(m.takerFeeBps.value, platformFeeBps) : null,
+      makerFeeRate: m.makerFeeBps.known ? bpsToRateUp(m.makerFeeBps.value, platformFeeBps) : null,
+      hourlyFundingRate: hourlyFundingOf(m),
+    };
+  });
+}
+
+function reconstructMainCrossEquity(risked: HurtAccount | null, marketsBySymbol: ReadonlyMap<string, SafeMarketFact>): Dec | null {
+  if (!risked || (risked.mode !== 'standard' && risked.mode !== 'unified')) return null;
+  const avail = parseExactDec(risked.crossAvailable, false);
+  if (avail === null) return null;
+  let mmSum = 0n;
+  for (const p of risked.positions) {
+    if (p.marginMode !== 'cross') continue;
+    const sz = parseExactDec(p.size, true);
+    if (sz === null) return null;
+    if (sz === 0n) continue;
+    const m = marketsBySymbol.get(p.symbol);
+    if (!m) return null;
+    const inMain = risked.mode === 'unified' ? m.collateralAsset === 'USDC' : m.dex === '';
+    if (!inMain) continue;
+    const mk = parseExactDec(p.markPrice ?? m.mark, true);
+    if (mk === null || mk <= 0n || !m.tiers || m.tiers.length === 0) return null;
+    const ntl = (sz * mk + SCALE - 1n) / SCALE;
+    mmSum += mmOf(m.tiers, ntl);
+  }
+  return formatDec(avail + mmSum);
+}
+
+function pickWithdrawWay(ways: readonly Way[] | null): SafeWithdrawWayFact | null {
+  if (!ways) return null;
+  const toWallet = ways.find((w) => w.from === 'trading' && w.to === 'wallet' && PAR_ASSETS.has(coinName(w.asset)));
+  const toSpending = ways.find((w) => w.from === 'trading' && w.to === 'spending' && PAR_ASSETS.has(coinName(w.asset)));
+  const chosen = toWallet && !toWallet.off ? toWallet : toSpending && !toSpending.off ? toSpending : (toWallet ?? toSpending ?? null);
+  if (!chosen) return null;
+  return {
+    to: chosen.to === 'spending' ? 'spending' : 'wallet',
+    fee: chosen.fee,
+    least: chosen.least,
+    most: chosen.most,
+    off: chosen.off !== null,
+  };
+}
+
+function lastWithdrawalAtOf(moves: readonly Move[] | null): number | null {
+  if (!moves) return null;
+  let latest: number | null = null;
+  for (const m of moves) {
+    if (m.from.where !== 'trading') continue;
+    if (m.to.where !== 'wallet' && m.to.where !== 'spending') continue;
+    if (m.state === 'came back' || m.state === 'stopped' || m.state === 'not credited') continue;
+    if (latest === null || m.startedAt > latest) latest = m.startedAt;
+  }
+  return latest;
+}
+
+export interface SafeMoneyLiveDeps {
+  readonly mode: () => 'practice' | 'test' | 'watching';
+  readonly who: Live<Who>;
+  readonly store: SafeMoneyStore;
+  readonly bills: Live<readonly Bill[]>;
+  readonly have: Live<Have>;
+  readonly risked: (get: Get) => HurtAccount | null;
+  readonly venueMarkets: (get: Get) => readonly VenueMarket[] | null;
+  readonly tradingWithdrawable: (get: Get) => Dec | null;
+  readonly tradingStays: (get: Get) => boolean;
+  readonly ways: Live<readonly Way[]>;
+  readonly moves: Live<readonly Move[]>;
+  readonly trades: Live<readonly Trade[]>;
+  readonly topUp?: (market: MarketId) => Live<TopUp | null>;
+  readonly platformFeeBps: () => string | null;
+  readonly moneyPreview: (draft: MoneyMove) => { readonly amount: Dec | null };
+  readonly now?: () => number;
+}
+
+/** Build a pure `SafeAccountFacts` snapshot from the live stores. */
+export function buildSafeFacts(get: Get, deps: SafeMoneyLiveDeps): SafeAccountFacts {
+  const now = (deps.now ?? Date.now)();
+  const whoNow = valueOf(get(deps.who));
+  const settingKnown = get(deps.store);
+  const setting = settingKnown.is === 'known' || settingKnown.is === 'old' ? settingKnown.value : EMPTY_SAFE_SETTING;
+  const billsList = valueOf(get(deps.bills)) ?? [];
+  const haveKnown = get(deps.have);
+  const haveVal = haveKnown.is === 'known' || haveKnown.is === 'old' ? haveKnown.value : null;
+  const haveFresh = haveKnown.is === 'known' && !haveKnown.value.stands;
+  const risked = deps.risked(get);
+  const markets = mapMarkets(deps.venueMarkets(get), deps.platformFeeBps());
+  const marketsBySymbol = new Map(markets.map((m) => [m.symbol, m]));
+
+  const positions: readonly SafePositionFact[] | null = risked
+    ? risked.positions.map((p): SafePositionFact => ({
+        symbol: p.symbol,
+        side: p.side,
+        size: p.size,
+        markPrice: p.markPrice,
+        marginMode: p.marginMode,
+        leverage: Math.max(1, Math.floor(p.leverageBps / 10_000)),
+        margin: p.margin,
+        unrealisedPnl: p.unrealisedPnl,
+        liquidationPrice: p.liquidationPrice.known
+          ? { known: true, value: p.liquidationPrice.value }
+          : p.liquidationPrice.none
+            ? { known: false, none: true }
+            : { known: false },
+      }))
+    : null;
+
+  const orders: readonly SafeOrderFact[] | null =
+    risked && risked.orders !== null
+      ? risked.orders
+          .filter((o) => isVenueOrderWorking(o.status))
+          .map((o): SafeOrderFact => {
+            const trig = o.trigger ?? null;
+            const kind: SafeOrderFact['kind'] = trig ? (trig.role === 'take_profit' ? 'target' : 'stop') : 'limit';
+            const lockedIsUsd = o.lockedAsset === '' || PAR_ASSETS.has(coinName(o.lockedAsset));
+            return {
+              id: o.venueClientOrderId ?? o.venueOrderId ?? `${o.symbol}:${o.side}:${o.price}`,
+              symbol: o.symbol,
+              side: o.side,
+              kind,
+              remaining: o.remaining,
+              price: o.price,
+              reduceOnly: o.reduceOnly,
+              lockedMargin: lockedIsUsd && o.locked && o.locked !== '0' ? o.locked : null,
+              ...(o.waitsForEntry ? { waitsForEntry: true } : {}),
+            };
+          })
+      : null;
+
+  // Sum remaining auto-top-up dollar reserve across isolated positions (null if unread while isolated open).
+  let activeTopUpReserve: Dec | null = '0';
+  if (positions && deps.topUp) {
+    let reserveSum = 0n;
+    for (const p of positions) {
+      if (p.marginMode !== 'isolated') continue;
+      const topUpKnown = get(deps.topUp(p.symbol));
+      if (topUpKnown.is !== 'known' && topUpKnown.is !== 'old') {
+        activeTopUpReserve = null;
+        break;
+      }
+      const tu = topUpKnown.value;
+      if (tu && tu.is !== 'spent') {
+        const most = parseExactDec(tu.most, true);
+        const added = parseExactDec(tu.added, true);
+        if (most === null || added === null) {
+          activeTopUpReserve = null;
+          break;
+        }
+        if (most > added) reserveSum += most - added;
+      }
+    }
+    if (activeTopUpReserve !== null) activeTopUpReserve = formatDec(reserveSum);
+  }
+
+  const ways = valueOf(get(deps.ways));
+  const moves = valueOf(get(deps.moves));
+  const tradesKnown = get(deps.trades);
+  const recentTrades = tradesKnown.is === 'known' || tradesKnown.is === 'old' ? tradesKnown.value : null;
+  const tradingPlace = haveVal?.places.find((p) => p.where === 'trading' && !p.aside) ?? null;
+
+  return {
+    now,
+    signedIn: whoNow?.as === 'person',
+    mode: deps.mode(),
+    explicitTarget: setting.target,
+    bills: billsList,
+    haveFresh,
+    copied: haveVal?.copied === true,
+    places: haveVal?.places ?? null,
+    holdings: haveVal?.holdings ?? null,
+    gaps: haveVal?.gaps ?? null,
+    accountMode: risked?.mode ?? null,
+    tradingStays: deps.tradingStays(get),
+    tradingWithdrawable: deps.tradingWithdrawable(get),
+    inTradingValue: tradingPlace && tradingPlace.read !== 'unknown' ? tradingPlace.value : null,
+    mainCrossPoolEquity: reconstructMainCrossEquity(risked, marketsBySymbol),
+    positions,
+    orders,
+    markets,
+    activeTopUpReserve,
+    withdrawWay: pickWithdrawWay(ways),
+    recentTrades,
+    winHandledAt: setting.winHandledAt,
+    lastWithdrawalToSafeAt: lastWithdrawalAtOf(moves),
+  };
+}
+
+/** Create the live `SafeMoneyPart` attached to `Plug.safeMoney`. */
+export function createSafeMoneyPart(deps: SafeMoneyLiveDeps): SafeMoneyPart {
+  const reading: Get = (store) => store.read();
+
+  const status: Live<SafeMoneyStatus> = derive((get): Known<SafeMoneyStatus> => {
+    const haveNow = get(deps.have);
+    const at = haveNow.is === 'known' || haveNow.is === 'old' ? haveNow.at : 0;
+    const facts = buildSafeFacts(get, deps);
+    return { is: 'known', value: assessSafeStatus(facts), at };
+  });
+
+  const line: Live<Line | null> = derive((get): Known<Line | null> => {
+    const haveNow = get(deps.have);
+    const at = haveNow.is === 'known' || haveNow.is === 'old' ? haveNow.at : 0;
+    const facts = buildSafeFacts(get, deps);
+    const silKnown = get(deps.store.silence);
+    const silence = silKnown.is === 'known' || silKnown.is === 'old' ? silKnown.value : { ignored: {} };
+    return { is: 'known', value: safeLine(facts, silence), at };
+  });
+
+  return {
+    setting: deps.store,
+    status,
+    line,
+    setTarget: (amount) => deps.store.setTarget(amount, (deps.now ?? Date.now)()),
+    checkMove(draft: MoneyMove | null): SafeMoveCheck {
+      const facts = buildSafeFacts(reading, deps);
+      if (!draft) return checkSafeMove(facts, null);
+      const resolvedAmount = draft.amount === 'all' ? deps.moneyPreview(draft).amount : draft.amount;
+      return checkSafeMove(facts, {
+        do: draft.do,
+        asset: draft.asset,
+        amount: resolvedAmount,
+        from: draft.from,
+        to: draft.to,
+      });
+    },
+    dismiss: (l) => deps.store.dismiss(l, (deps.now ?? Date.now)()),
+    markWinHandled: (at) => deps.store.markWinHandled(at ?? (deps.now ?? Date.now)()),
+  };
+}
