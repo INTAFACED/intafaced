@@ -722,6 +722,7 @@ describe('draft-impact (WHAT KILLS ME)', () => {
       acct({
         poolCrossEquity: { 'shared:USDC': '5500' },
         tradingWithdrawable: null,
+        safeOutsideCash: null,
         positions: [pos('ETH-PERP', 'long', '10', '3000')],
         markets: [mkt('BTC-PERP', '90000', { tiers: TWO_TIER_BTC }), mkt('ETH-PERP', '3000')],
         bills: [{ id: 'x', name: 'Rent', amount: '100', dueDays: 3 }],
