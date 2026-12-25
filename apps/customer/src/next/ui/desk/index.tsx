@@ -455,6 +455,7 @@ function WorkspaceApp({
   // The address leads here; the desk's own market is written back in the effect below.
   useEffect(() => arrive(), [at]);
   const follow = useEffectEvent(() => {
+    if (at?.market && at.market !== place.market) return;
     if (at && place.market !== asked.current) {
       asked.current = place.market;
       here?.({ ...at, market: place.market });

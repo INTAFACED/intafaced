@@ -232,6 +232,7 @@ function checked(gl: WebGL2RenderingContext, programs: Programs): Programs {
  * the graphics are back. `fail`: this browser can't draw it. What it returns stops all of it.
  */
 const keptLiquids = new WeakMap<HTMLCanvasElement, Liquid>();
+const REAP_HIDDEN_EVENT = 'intafaced:reap-hidden';
 
 export function startLiquid(
   canvas: HTMLCanvasElement,
@@ -409,6 +410,13 @@ export class Liquid {
     });
     this.wake();
   }
+  private readonly onHiddenLost = (e: Event): void => {
+    e.preventDefault();
+    this.close();
+  };
+  private readonly onReapHidden = (): void => {
+    if (!this.canvas.isConnected) this.close();
+  };
   /** Stop all loops and listeners while hidden inside <Activity> without tearing down compiled WebGL shaders. */
   pause(): void {
     if (this.closed || this.paused) return;
@@ -421,12 +429,17 @@ export class Liquid {
     removeEventListener('pointermove', this.point);
     for (const k of HANDS) removeEventListener(k, this.here, { capture: true });
     this.offAway();
+    // Keep preventDefault() armed for context loss while hidden so the browser can restore WebGL on return.
+    this.canvas.addEventListener('webglcontextlost', this.onHiddenLost);
+    addEventListener(REAP_HIDDEN_EVENT, this.onReapHidden);
   }
   /** Resume a paused liquid when its canvas returns to visible <Activity>. Returns false if already closed/lost. */
   reuse(): boolean {
     if (this.closed || this.gl.isContextLost() === true) return false;
     if (!this.paused) return true;
     this.paused = false;
+    this.canvas.removeEventListener('webglcontextlost', this.onHiddenLost);
+    removeEventListener(REAP_HIDDEN_EVENT, this.onReapHidden);
     this.hand = performance.now();
     this.size();
     this.sizes.observe(this.canvas);
@@ -444,6 +457,8 @@ export class Liquid {
     this.closed = true;
     this.paused = false;
     keptLiquids.delete(this.canvas);
+    this.canvas.removeEventListener('webglcontextlost', this.onHiddenLost);
+    removeEventListener(REAP_HIDDEN_EVENT, this.onReapHidden);
     cancelAnimationFrame(this.raf);
     clearTimeout(this.sleep);
     this.sizes.disconnect();

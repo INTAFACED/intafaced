@@ -43,6 +43,7 @@ const Tuner = later<{ shut(): void }>(
   (p) => p.shut,
 );
 const LATER = { markets: MarketsRoom, money: MoneyRoom, activity: ActivityRoom, account: AccountRoom };
+const QUIET_WAY: RoomProps = { trail: [], back: () => {}, shut: () => {} };
 /** What opens the sheet: a press on Home, and one in what the line at the top found. */
 const OPENS = '.glass main button:not([type=submit]), .glass .found button';
 const nearRoom = (r: Room): void => (r === 'home' ? undefined : LATER[r].near());
@@ -79,32 +80,38 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
   const [begun] = useState(() => standAt(at)),
     [trail, set] = useState<readonly Page[]>(begun.trail),
     [room, go] = useState<Room>(begun.room);
-  // When <Glass> stays alive in <Activity mode="hidden"> across a Desk visit, sync incoming `at` / history.state before first paint on return.
-  const atKey = at ? JSON.stringify(at) : '';
+  // When <Glass> stays alive in <Activity mode="hidden"> across a Desk visit, re-derive room/trail only on actual return from hidden
+  // (never when Door opens over an active room/sheet inside Home). Hold way-back for one commit if room/trail must catch up.
   const atRef = useRef(at);
   atRef.current = at;
+  const standRef = useRef({ room, trail });
+  standRef.current = { room, trail };
   const wasHidden = useRef(false);
-  const prevAtKey = useRef(atKey);
+  const catchingUp = useRef(false);
+  catchingUp.current = false;
   useLayoutEffect(() => {
-    if (wasHidden.current || prevAtKey.current !== atKey) {
+    if (wasHidden.current) {
       wasHidden.current = false;
-      prevAtKey.current = atKey;
       const next = standAt(atRef.current);
-      go(next.room);
-      set(next.trail);
+      if (next.room !== standRef.current.room || JSON.stringify(next.trail) !== JSON.stringify(standRef.current.trail)) {
+        catchingUp.current = true;
+        go(next.room);
+        set(next.trail);
+      }
     }
     return () => {
       wasHidden.current = true;
     };
-  }, [atKey]);
+  }, []);
   // Keep visited desktop rooms alive in React 19 <Activity> so room switches stay instant with zero background effects while hidden.
   const [visited, setVisited] = useState<readonly Room[]>(() => [room]);
   useEffect(() => {
     setVisited((prev) => (prev.includes(room) ? prev : [...prev, room]));
   }, [room]);
   const mounted = visited.includes(room) ? visited : [...visited, room];
-  const times = useMemo(() => new Times(plug), [plug]);
+  const times = useMemo(() => new Times(plug, false), [plug]);
   useEffect(() => {
+    times.open();
     times.line.reach('week');
     return () => times.close();
   }, [times]);
@@ -116,6 +123,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
     },
     href && ((s) => href(visitOf(s))),
     under,
+    catchingUp,
   );
   const gated = useCallback(
     (to: Visit): boolean => {
@@ -217,7 +225,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
     addEventListener('resize', f);
     return () => removeEventListener('resize', f);
   }, []);
-  const way: RoomProps = { trail, back: (n) => set((t) => t.slice(0, n + 1)), shut: () => set([]) };
+  const way = useMemo<RoomProps>(() => ({ trail, back: (n) => set((t) => t.slice(0, n + 1)), shut: () => set([]) }), [trail]);
   return (
     <HouseIs.Provider value={house}>
       <WouldIs.Provider value={would}>
@@ -267,23 +275,27 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
               />
             </Pane>
             <Door plug={plug} go={() => visit('desk')} near={() => ahead?.('desk')} />
-            {mounted.map((r) => (
-              <Activity key={r} mode={r === room ? 'visible' : 'hidden'}>
-                <Guard key={r}>
-                  {r === 'home' ? (
-                    <GlassHome under={under} dock={wide ? way : null} />
-                  ) : r === 'markets' ? (
-                    <MarketsRoom {...way} />
-                  ) : r === 'money' ? (
-                    <MoneyRoom {...way} />
-                  ) : r === 'account' ? (
-                    <AccountRoom {...way} />
-                  ) : (
-                    <ActivityRoom {...way} />
-                  )}
-                </Guard>
-              </Activity>
-            ))}
+            {mounted.map((r) => {
+              const shown = r === room;
+              const props = shown ? way : QUIET_WAY;
+              return (
+                <Activity key={r} mode={shown ? 'visible' : 'hidden'}>
+                  <Guard key={r}>
+                    {r === 'home' ? (
+                      <GlassHome under={under} dock={wide && shown ? way : null} />
+                    ) : r === 'markets' ? (
+                      <MarketsRoom {...props} />
+                    ) : r === 'money' ? (
+                      <MoneyRoom {...props} />
+                    ) : r === 'account' ? (
+                      <AccountRoom {...props} />
+                    ) : (
+                      <ActivityRoom {...props} />
+                    )}
+                  </Guard>
+                </Activity>
+              );
+            })}
             {room === 'home' && !wide && trail.length ? <Stage {...way} /> : null}
             {tuner ? <Tuner shut={() => tune(false)} /> : null}
           </div>

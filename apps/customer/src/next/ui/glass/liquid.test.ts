@@ -184,5 +184,16 @@ it('pauses and reuses the same Liquid instance across hidden/visible Activity cy
   expect(got[2]).not.toBe(got[0]);
   expect(contextCalls).toBe(initialCalls * 2);
   stop3();
+
+  // Hidden WebGL context loss while paused must call preventDefault() and evict the dead Liquid so return recovers.
+  const stop4 = startLiquid(canvas as never, { begin: (l) => got.push(l), gone: () => {}, fail: () => {} }, true);
+  (got.at(-1) as { pause(): void }).pause();
+  stop4();
+  const hiddenLost = new Event('webglcontextlost', { cancelable: true });
+  canvas.dispatchEvent(hiddenLost);
+  expect(hiddenLost.defaultPrevented).toBe(true);
+  const stop5 = startLiquid(canvas as never, { begin: (l) => got.push(l), gone: () => {}, fail: () => {} }, true);
+  expect(got.at(-1)).not.toBe(got.at(-2));
+  stop5();
   vi.unstubAllGlobals();
 });

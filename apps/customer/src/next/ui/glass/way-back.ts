@@ -37,7 +37,13 @@ export function standAt(at: Visit | undefined): Stand {
   return { room: at && ROOMS.has(at.room) ? (at.room as Room) : 'home', trail: page && (page.k !== 'account' || page.act) ? [page] : [] };
 }
 /** `href`: the address of a stand, where the house has addresses. `under`: the door lies over this page, and the address is its own. */
-export function useWayBack(now: Stand, restore: (s: Stand) => void, href?: (s: Stand) => string, under = false): void {
+export function useWayBack(
+  now: Stand,
+  restore: (s: Stand) => void,
+  href?: (s: Stand) => string,
+  under = false,
+  hold?: { readonly current: boolean },
+): void {
   const url = useRef(href);
   url.current = href;
   const put = useRef(restore);
@@ -48,7 +54,7 @@ export function useWayBack(now: Stand, restore: (s: Stand) => void, href?: (s: S
     const w = way.current,
       through = w.under && !under;
     w.under = under;
-    if (under) return;
+    if (under || hold?.current) return;
     // After a reload the steps before this one still stand in the browser, so the count goes on from where it was.
     if (!w.all.length) {
       const n = Number((history.state as { glass?: number } | null)?.glass) || 0;

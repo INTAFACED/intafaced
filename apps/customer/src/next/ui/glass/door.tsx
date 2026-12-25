@@ -2,7 +2,7 @@
  * The way to the desk, alone at the bottom left. It is the one thing here that isn't glass: a small piece of the desk itself, in the desk's own
  * black. Under the hand it says what waits there. What it looks like is one component, `DoorFace`; what a press does is shell.ts.
  */
-import { useEffect, useRef, useState, type JSX, type PointerEvent } from 'react';
+import { useRef, useState, type JSX, type PointerEvent } from 'react';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, MarketId, Plug } from '../../plug.ts';
 import { Price, Moved, cash, tone } from '../columns/kit.tsx';
@@ -31,24 +31,39 @@ export function Door({
 }): JSX.Element {
   const [on, set] = useState(false);
   const warm = useRef<(() => void) | null>(null);
-  useEffect(() => () => warm.current?.(), []);
   const come = (): void => {
     set(true);
     near();
   };
   // Only on an actual press (never abandoned hover or focus): start the live book subscription ~50ms early so it arrives before click commits.
+  // Keep it alive briefly past Door hide so Desk's BookBox takes over the shared entry without a 1->0->1 subscriber drop.
   const press = (e: PointerEvent<HTMLButtonElement>): void => {
     if (e.button !== 0) return;
     near();
     warm.current?.();
     const stop = plug.book(deskMarketOf(plug), undefined, true).watch(() => undefined);
-    const release = (): void => {
-      clearTimeout(timer);
+    let done = false;
+    let timer = 0;
+    const finish = (): void => {
+      if (done) return;
+      done = true;
+      window.clearTimeout(timer);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onUp, true);
       stop();
-      if (warm.current === release) warm.current = null;
+      if (warm.current === finish) warm.current = null;
     };
-    const timer = setTimeout(release, 1500);
-    warm.current = release;
+    const onUp = (): void => {
+      if (done) return;
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onUp, true);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(finish, 400);
+    };
+    timer = window.setTimeout(finish, 1500);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onUp, true);
+    warm.current = finish;
   };
   return (
     <>

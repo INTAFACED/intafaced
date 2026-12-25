@@ -143,34 +143,36 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     atDoor = now.at.room === 'door',
     doorIs = useRef(atDoor);
   doorIs.current = atDoor;
-  // Isolate kept Activity subtrees across sign-out or account switches so nobody ever sees another person's DOM.
+  // Derive account scope synchronously during render so sign-out or account switches unmount kept Activity subtrees in the exact same commit (0 stale-DOM frames).
   const userId = useSyncExternalStore(pageSession.subscribe, () => pageSession.getState().session?.userId ?? null);
-  const lastUser = useRef<string | null>(userId);
-  const [scope, setScope] = useState(0);
-  useEffect(() => {
-    if (userId === lastUser.current) return;
-    const switched = lastUser.current !== null || changedHands();
-    lastUser.current = userId;
-    if (switched) setScope((n) => n + 1);
-  }, [userId]);
+  const [account, setAccount] = useState<{ last: string | null; scope: number }>({ last: userId, scope: 0 });
+  let scope = account.scope;
+  if (userId !== account.last) {
+    const switched = account.last !== null || changedHands();
+    scope = switched ? account.scope + 1 : account.scope;
+    setAccount({ last: userId, scope });
+  }
   // Remember which desktop products have been visited under this account scope so Desk <-> Home flips stay warm in <Activity>.
+  // Clear kept desktop flags while on phone so narrow <-> wide resize never mounts an unmounted desktop product in hidden mode.
   const [kept, setKept] = useState<{ scope: number; home: boolean; desk: boolean }>(() => ({
     scope: 0,
     home: now.is === 'home',
     desk: now.is === 'desk',
   }));
   const keptNow =
-    kept.scope === scope
-      ? {
-          scope,
-          home: kept.home || (now.is === 'home' && !!here.home),
-          desk: kept.desk || (now.is === 'desk' && !!here.desk),
-        }
-      : {
-          scope,
-          home: now.is === 'home' && !!here.home,
-          desk: now.is === 'desk' && !!here.desk,
-        };
+    now.is === 'phone'
+      ? { scope, home: false, desk: false }
+      : kept.scope === scope
+        ? {
+            scope,
+            home: kept.home || (now.is === 'home' && !!here.home),
+            desk: kept.desk || (now.is === 'desk' && !!here.desk),
+          }
+        : {
+            scope,
+            home: now.is === 'home' && !!here.home,
+            desk: now.is === 'desk' && !!here.desk,
+          };
   const nextScope = keptNow.scope,
     nextHome = keptNow.home,
     nextDesk = keptNow.desk;
@@ -178,7 +180,11 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     if (kept.scope !== nextScope || kept.home !== nextHome || kept.desk !== nextDesk) {
       setKept({ scope: nextScope, home: nextHome, desk: nextDesk });
     }
-  }, [kept.scope, kept.home, kept.desk, nextScope, nextHome, nextDesk]);
+    // Release paused WebGL contexts if an already-hidden Home unmounted on sign-out, account switch, or resize to phone.
+    if (nextScope !== 0 || now.is === 'phone') {
+      window.dispatchEvent(new Event('intafaced:reap-hidden'));
+    }
+  }, [kept.scope, kept.home, kept.desk, nextScope, nextHome, nextDesk, now.is]);
   const lastHomeRoom = useRef<Visit>(now.is === 'home' ? now.room : { room: 'home' });
   const lastDeskAt = useRef<Visit>(now.is === 'desk' ? now.at : { room: 'desk' });
   if (now.is === 'home') lastHomeRoom.current = now.room;
