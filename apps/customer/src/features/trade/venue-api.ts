@@ -346,7 +346,7 @@ function walletReaderOf(api: ApiClient): Promise<WalletReader | null> {
       return null;
     }
     const reader = code.walletReader(target, undefined, async (owner) => {
-      const read = await api.call(VENUE_ORDER_LABELS_LIST, { owner });
+      const read = await api.call(VENUE_ORDER_LABELS_LIST, { owner }, { timeoutMs: 3_000 });
       if (!read.ok) return read;
       const labels = new Map(read.data.labels.map((l) => [l.venueClientOrderId.toLowerCase(), l.label] as const));
       const types = new Map((read.data.types ?? []).map((t) => [t.venueClientOrderId.toLowerCase(), t.type] as const));
