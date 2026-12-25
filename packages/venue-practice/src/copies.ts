@@ -38,6 +38,8 @@ export interface CopiesDeps {
   readonly take: (standing: Standing, source: CopySource, reading: string) => void;
   readonly undo: (no: number, before: number) => void;
   readonly forget: (no: number) => void;
+  /** The deposits that every other account of this person received. */
+  readonly paidElsewhere: (owner: string) => readonly string[];
   readonly chart: (no: number) => readonly AccountWorthThen[] | undefined;
   readonly keepChart: (no: number, points: readonly AccountWorthThen[]) => void;
   /** Reads what happened there before, for the copy that may follow. It ends when that is there, or didn't come. */
@@ -113,7 +115,8 @@ export class AccountCopies {
     const job = this.jobOf(owner);
     const reading = job && this.readingOf(job);
     const chart = copy?.address === null && !reading ? this.deps.chart(no) : undefined;
-    return { reading, stands: String(no), traded, copy, refused: refused ?? job?.refused ?? null, ...(chart && { chart }) };
+    const paidElsewhere = this.deps.paidElsewhere(owner);
+    return { reading, stands: String(no), traded, copy, paidElsewhere, refused: refused ?? job?.refused ?? null, ...(chart && { chart }) };
   }
 
   private jobOf(owner: string): Job | null {

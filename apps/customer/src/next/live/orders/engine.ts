@@ -38,7 +38,7 @@ import type { Draft, Guard, Hold, Known, Live, MarketId, Outcome, Preview, Probl
 import type { Allow, Offered } from '../access';
 import { cell } from '../cell';
 import type { Store } from '../store';
-import { add, compare, dec, str, sub, ZERO, type Scaled } from './amounts';
+import { add, compare, dec, SCALE, str, sub, ZERO, type Scaled } from './amounts';
 import { openAfter, positionIn, readFacts, readResults, readSoFar, shifted, type Facts } from './facts';
 import { guardsOf } from './guards';
 import {
@@ -65,10 +65,10 @@ import { isVenueOrderFinal, isVenueOrderWorking } from './order-status';
 import { planMoves } from './move-orders';
 import { reviewMemory } from './moved';
 import { soonFrom } from './soon';
-import { batches, cancelStep, CHANGED, leftovers, namesOf, stillOpen, type Moving, type Plan, type Step } from './plan';
+import { batches, cancelStep, CHANGED, leftovers, namesOf, sameSetting, stillOpen, type Moving, type Plan, type Step } from './plan';
 import { pressBook, unsentWords } from './pressed';
 import { answered, closedAll, isWide, list, onesOf, planOf, refusal, together, type Turned, type Whole, type Wide } from './plans';
-import { blank, covered, exitsOn, judgeClose, judgeOpen, judgeProtect, leveragePreview, PAST_END, type Judged } from './rules';
+import { blank, covered, exitsOn, judgeClose, judgeOpen, judgeProtect, leverageFor, leveragePreview, PAST_END, type Judged } from './rules';
 import type { Depth } from './cost';
 import { stillOf, type SoFar } from './so-far';
 import {
@@ -951,7 +951,7 @@ export function createOrders(deps: OrdersDeps) {
     { preview, words, wide, turned }: { preview: Preview; words: string; wide: boolean; turned?: readonly Turned[] },
   ): Reviewed {
     reviews += 1;
-    const changed = lastReviews.since(each[0]!.made.owner, draft, each, turned);
+    const changed = lastReviews.since(draft, each, turned);
     const from = each.reduce<number | null>(
       (first, one) => (one.from !== null && (first === null || one.from < first) ? one.from : first),
       null,
@@ -1126,10 +1126,13 @@ export function createOrders(deps: OrdersDeps) {
       ),
     );
     if (!wide) return answers[0]!;
-    const closes = each.flatMap(({ plan }, i) => {
-      const answer = answers[i]!;
-      return answer.result === 'accepted' && closedAll(plan, answer) ? [{ market: plan.market, orders: answer.orders }] : [];
-    });
+    const partial = reviewed.draft.do === 'close all' && reviewed.draft.share !== undefined && (dec(reviewed.draft.share) ?? SCALE) < SCALE;
+    const closes = partial
+      ? []
+      : each.flatMap(({ plan }, i) => {
+          const answer = answers[i]!;
+          return answer.result === 'accepted' && closedAll(plan, answer) ? [{ market: plan.market, orders: answer.orders }] : [];
+        });
     // Without it a figure is missing, never the answer.
     const results =
       closes.length > 0
@@ -1322,7 +1325,7 @@ export function createOrders(deps: OrdersDeps) {
       holdsHere.put(next);
       pressBook(mine.owner, box).drop(mine.id);
       if (!beside && next.sent.length === 1) leaves?.(proof);
-      lastReviews.sent(mine.owner, market);
+      lastReviews.sent(mine);
       mine.left = words;
       hold = next;
       plans.set(mine.id, hold);
@@ -1706,10 +1709,23 @@ export function createOrders(deps: OrdersDeps) {
 
   /** What has to be true before an order goes. Null: it is, or the order asks for nothing. */
   async function notFree(
-    { replaces, onceFlat }: Extract<Step, { do: 'order' }>,
+    { replaces, onceFlat, onceSet }: Extract<Step, { do: 'order' }>,
     { market: { symbol }, owner }: Facts,
   ): Promise<Refusal | null> {
     const coin = coinOf(symbol);
+    if (onceSet) {
+      for (let look = 0; ; look += 1) {
+        // The exchange itself, never what a screen read: that it took the change doesn't say that the market stands so.
+        const back = await venue().leverage(owner, symbol);
+        if (back.ok && back.data.value && sameSetting(back.data.value, onceSet)) break;
+        if (look === 3)
+          return refusal(
+            'next.leverage_unsure',
+            `We can't see yet that ${coin} is set to ${onceSet.leverageBps / 10_000}x, ${onceSet.marginMode} margin. Your order has not been sent.`,
+          );
+        await pause();
+      }
+    }
     if (replaces) {
       for (let look = 0; look < 4; look += 1) {
         if (look > 0) await pause();
@@ -2145,6 +2161,11 @@ export function createOrders(deps: OrdersDeps) {
     seen: (market: string): Facts | null => known.get(market) ?? null,
     /** How the next trade in a market would stand. Asking reads it: "ETH isolated" names one that no page may have looked at. */
     leverage: (market: string): Facts['leverage'] | null => glanceAt(market)?.leverage ?? null,
+    /** What this draft would use there, from what was read last: its own leverage and margin where it says them. */
+    terms(market: string, draft: Draft): Facts['leverage'] | null {
+      const facts = known.get(market);
+      return facts ? (draft.do === 'open' ? leverageFor(draft, facts).leverage : facts.leverage) : null;
+    },
     /** The market in front of the person: its figures are the freshest. */
     front: (market: string) => void (fronts = market),
     preview,

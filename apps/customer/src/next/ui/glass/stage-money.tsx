@@ -29,7 +29,7 @@ export function MoneyIn({ trail }: { trail: readonly Page[] }): JSX.Element {
       ) : null}
       {last.k === 'suremoney' ? (
         <ColIs.Provider value={after}>
-          <Review draft={last.draft} />
+          <Review key={JSON.stringify(last.draft)} draft={last.draft} />
         </ColIs.Provider>
       ) : last.k === 'move' ? (
         <ColIs.Provider value={after}>

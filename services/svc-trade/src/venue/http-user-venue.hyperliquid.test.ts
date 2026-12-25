@@ -1,4 +1,6 @@
 import type http from 'node:http';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatAmount } from '@intafaced/ledger-client/money';
 import { loadOrderRecording, RECORDED_ORDER_NOW_MS, replayRecording, startHyperliquidVenueServer } from '@intafaced/venue-hyperliquid';
@@ -137,6 +139,96 @@ describe('the long lists of accounts', () => {
     expect(venueWireText(theirs)).toBe(JSON.stringify(encodeVenueWire(theirs)));
   });
 
+  const practiceFills = async (body: () => string) => {
+    const venue = await HttpUserVenue.connect({
+      baseUrl: 'http://test.invalid',
+      timeoutMs: 1_000,
+      fetch: async (url) =>
+        new URL(String(url)).pathname === '/venue'
+          ? Response.json({
+              venue: { id: 'practice', displayName: 'TEST', proofLevel: 'simulator', practice: true },
+              chainId: 1,
+              deposit: null,
+            })
+          : new Response(body()),
+    });
+    return (past = true, since = 0) => venue.fills({ venueId: 'practice', owner: '0x01', subAccount: null }, new Date(since), past);
+  };
+
+  // Catches: an old amount or time carried into a changed account, or a trade counted twice when a page repeats a fill.
+  it('keeps the unchanged part of a practice history across trades, including settled results, while reading the new times', async () => {
+    const rows = fillsOf('mine');
+    const next = { ...rows[0]!, fillId: 'tail],"asOf":"', amount: '0.000000000000000001', filledAt: new Date(600_000).toISOString() };
+    const body = { venueId: 'practice', account: '1', value: rows, asOf: new Date(1_000), reportedAt: new Date(500) };
+    const read = await practiceFills(() => JSON.stringify(body));
+    const before = await read();
+    rows.push(next, next);
+    body.asOf = new Date(2_000);
+    body.reportedAt = new Date(1_500);
+    const after = await read();
+    expect(after.value[0]).toBe(before.value[0]);
+    expect(after.value[7]?.realisedPnl).toBe(before.value[7]?.settledPnl);
+    expect(after).toMatchObject({ account: '1', asOf: body.asOf, reportedAt: body.reportedAt });
+    expect(after.value).toHaveLength(601);
+    expect(after.value.at(-1)?.amount).toBe(1n);
+    expect((await read()).value).toBe(after.value);
+    rows.push({ ...next, fillId: 'next' });
+    expect((await read()).value.at(-2)).toBe(after.value.at(-1));
+    rows[0] = { ...rows[0]!, amount: '9' };
+    rows.push({ ...next, fillId: 'later' });
+    const changed = await read();
+    expect(formatAmount(changed.value[0]!.amount)).toBe('9');
+    expect(formatAmount(before.value[0]!.amount)).toBe('0.1');
+    body.account = '2';
+    rows.push({ ...next, fillId: 'replaced' });
+    const replaced = await read();
+    expect(replaced.account).toBe('2');
+    expect(replaced.value[0]).not.toBe(changed.value[0]);
+    rows.push({ ...next, fillId: 'past' });
+    expect((await read(false)).value[0]).not.toBe(replaced.value[0]);
+    rows.splice(0, 20);
+    expect((await read(true, 20_000)).value[0]?.fillId).toBe('mine-20');
+  });
+
+  // Catches: invalid appended amounts slipping past the wire reader, or metadata being mistaken for more fills.
+  it('checks appended amounts and falls back to the full reader if the new text changes the envelope', async () => {
+    const rows = fillsOf('mine');
+    const body = { venueId: 'practice', account: '1', value: rows, asOf: new Date(1_000), reportedAt: null };
+    let text = JSON.stringify(body);
+    const read = await practiceFills(() => text);
+    const before = await read();
+    const prefix = text.slice(0, text.lastIndexOf('],"asOf":'));
+    const times = text.slice(prefix.length);
+    const added = { ...rows[0]!, fillId: 'new' };
+    text = prefix + ',' + JSON.stringify({ ...added, amount: 2 }) + times;
+    await expect(read()).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
+    text = prefix + ',' + times;
+    await expect(read()).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
+    text = prefix + ',' + JSON.stringify(added) + '],"account":"2","value":[' + JSON.stringify(added) + times;
+    const replacement = await read();
+    expect(replacement.account).toBe('2');
+    expect(replacement.value.map((x) => x.fillId)).toEqual(['new']);
+    expect(before.value).toHaveLength(600);
+  });
+
+  // Catches: an appended page silently ending history, or its boundary fill counted a second time.
+  it('still asks for the following page when a longer practice reply says there is more', async () => {
+    const rows = fillsOf('mine');
+    const body = { venueId: 'practice', account: '1', value: rows, asOf: new Date(), reportedAt: null };
+    const next = { ...rows[0]!, fillId: 'new', filledAt: new Date(600_000).toISOString() };
+    const pages = [
+      JSON.stringify(body),
+      JSON.stringify({ ...body, value: [...rows, next], more: true }),
+      JSON.stringify({ ...body, value: [next, { ...next, fillId: 'last' }] }),
+    ];
+    const read = await practiceFills(() => pages.shift()!);
+    expect((await read()).value).toHaveLength(600);
+    const fills = (await read()).value;
+    expect(fills).toHaveLength(602);
+    expect(fills.at(-1)?.fillId).toBe('last');
+    expect(pages).toHaveLength(0);
+  });
+
   // Catches: small market-wide lists skipping sameList() because of LONG_LIST, forcing JSON.parse + decodeVenueWire on every read, or keeping stale prices after a change.
   it('reuses decoded /perpetual-prices, /spot-now, and /spot-days lists below LONG_LIST while updating asOf and reflecting changes at once', async () => {
     let now = 0;
@@ -194,6 +286,86 @@ describe('the long lists of accounts', () => {
   });
 });
 
+describe('what the reader keeps in memory', () => {
+  setFlagsFromString('--expose-gc');
+  const collect = runInNewContext('gc') as () => void;
+  const alive = async (kept: readonly WeakRef<object>[]) => {
+    await new Promise((resolve) => setImmediate(resolve));
+    collect();
+    return kept.filter((k) => k.deref() !== undefined).length;
+  };
+  /** Every answer is a list of `rows` markets nobody has read before, under a name of its own. */
+  const moving = async (rows: number) => {
+    let mark = 0;
+    return HttpUserVenue.connect({
+      baseUrl: 'http://test.invalid',
+      timeoutMs: 1_000,
+      fetch: async (url) => {
+        if (new URL(String(url)).pathname === '/venue')
+          return Response.json({ venue: { id: 'practice', displayName: 'TEST', proofLevel: 'simulator', practice: true }, chainId: 1 });
+        mark += 1;
+        const value = Array.from({ length: rows }, (_, i) => ({
+          symbol: `C${i}-PERP`,
+          markPrice: `${mark}.5`,
+          markRule: 'x'.repeat(1_000),
+        }));
+        const at = new Date(mark * 1_000).toISOString();
+        return Response.json({ venueId: 'practice', value, asOf: at, reportedAt: at }, { headers: { etag: `"v${mark}"` } });
+      },
+    });
+  };
+
+  // Catches: every version of a market list staying in memory while prices move, until the service has none left.
+  it('lets a market list go once prices have moved on', async () => {
+    const venue = await moving(2);
+    const seen: WeakRef<object>[] = [];
+    for (let i = 0; i < 40; i += 1) seen.push(new WeakRef((await venue.markets(null)).value));
+    expect(await alive(seen)).toBeLessThanOrEqual(5);
+    expect((await venue.markets(null)).value).toHaveLength(2);
+  });
+
+  // Catches: one long answer for each of many accounts staying in memory because only their number was limited.
+  it('keeps long answers up to a weight, whoever asked for them', async () => {
+    const venue = await moving(2_000);
+    const seen: WeakRef<object>[] = [];
+    for (let i = 0; i < 40; i += 1)
+      seen.push(new WeakRef((await venue.markets({ venueId: 'practice', owner: `0x${i}`, subAccount: null })).value));
+    const left = await alive(seen);
+    expect(left).toBeGreaterThan(5);
+    expect(left).toBeLessThanOrEqual(12);
+  });
+
+  // Catches: a full store that throws away what is still being asked for, and one that hands a person somebody else's answer afterwards.
+  it('throws the oldest away first, and nobody gets the list of another after that', async () => {
+    const asked: string[] = [];
+    const venue = await HttpUserVenue.connect({
+      baseUrl: 'http://test.invalid',
+      timeoutMs: 1_000,
+      fetch: async (url, init) => {
+        if (new URL(String(url)).pathname === '/venue')
+          return Response.json({ venue: { id: 'practice', displayName: 'TEST', proofLevel: 'simulator', practice: true }, chainId: 1 });
+        const { owner } = (JSON.parse(String(init?.body)) as { account: { owner: string } }).account;
+        const [etag, at] = [`"${owner}"`, new Date().toISOString()];
+        const again = new Headers(init?.headers).get('if-none-match');
+        asked.push(`${owner} ${again === null ? 'whole' : 'again'}`);
+        if (again === etag) return new Response(null, { status: 304, headers: { etag, 'x-venue-as-of': at, 'x-venue-reported-at': at } });
+        const value = Array.from({ length: 2_000 }, (_, i) => ({ symbol: `${owner}-${i}`, status: 'x'.repeat(1_000) }));
+        return Response.json({ venueId: 'practice', account: owner, value, asOf: at, reportedAt: at }, { headers: { etag } });
+      },
+    });
+    const history = async (owner: string) => (await venue.orderHistory({ venueId: 'practice', owner, subAccount: null })).value;
+    const open = await history('open');
+    for (let i = 0; i < 30; i += 1) {
+      expect(await history(`0x${i}`)).toHaveLength(2_000);
+      expect(await history('open')).toBe(open);
+    }
+    expect(asked.filter((a) => a === 'open whole')).toHaveLength(1);
+    for (const owner of ['0x0', '0x29', '0x1', 'open'])
+      expect(new Set((await history(owner)).map((row) => String(Reflect.get(row, 'symbol')).split('-')[0]))).toEqual(new Set([owner]));
+    expect(asked.slice(-4)).toEqual(['0x0 whole', '0x29 again', '0x1 whole', 'open again']);
+  });
+});
+
 describe('concurrent read singleflight', () => {
   const venueInfo = { venue: { id: 'practice', displayName: 'TEST', proofLevel: 'simulator' }, chainId: 1, deposit: null };
   const acct = (owner: string) => ({ venueId: 'practice', owner, subAccount: null });
@@ -212,6 +384,30 @@ describe('concurrent read singleflight', () => {
     });
     return { pending, calls, fetchImpl };
   }
+
+  // Catches: a second confirmation inheriting a leverage read begun before another device changed the setting.
+  it('each confirmation reads for itself, even with another confirmation pending', async () => {
+    const { pending, fetchImpl } = deferredFetch();
+    const venue = await HttpUserVenue.connect({ baseUrl: 'http://test.invalid', timeoutMs: 2000, fetch: fetchImpl });
+    const read = (fresh = false) => venue.leverage(acct('0x01'), 'BTC-PERP', fresh ? { fresh } : undefined);
+    const results = [read(), read(), read(true), read(true)];
+    expect(pending).toHaveLength(3);
+    for (const [index, leverageBps] of [
+      [2, 100_000],
+      [1, 50_000],
+      [0, 20_000],
+    ] as const) {
+      pending[index]!.release(
+        Response.json({
+          venueId: 'practice',
+          value: { symbol: 'BTC-PERP', leverageBps, marginMode: 'cross' },
+          asOf: '2026-12-24T10:00:00.000Z',
+          reportedAt: null,
+        }),
+      );
+    }
+    expect((await Promise.all(results)).map((r) => r.value?.leverageBps)).toEqual([20_000, 20_000, 50_000, 100_000]);
+  });
 
   // Catches: duplicate concurrent reads storming the venue, different accounts sharing a response, or /prepare and /submit ever coalescing.
   it('coalesces identical concurrent pure reads within the same lane, isolates accounts and lanes, and never deduplicates /prepare or /submit', async () => {

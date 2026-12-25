@@ -37,15 +37,25 @@ if (typeof window !== 'undefined') {
     },
     true,
   );
+  const run = (): void => {
+    for (const f of waiting.splice(0)) f();
+  };
   const up = (): void => {
     down = Math.max(0, down - 1);
-    if (!down)
-      requestAnimationFrame(() => {
-        for (const f of waiting.splice(0)) f();
-      });
+    if (!down) requestAnimationFrame(run);
   };
   addEventListener('pointerup', up, true);
   addEventListener('pointercancel', up, true);
+  // A page that is put away may never hear that the finger left, and it draws nothing: what waits runs at once.
+  const gone = (): void => {
+    down = 0;
+    run();
+  };
+  addEventListener('blur', gone);
+  addEventListener('pagehide', gone);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) gone();
+  });
 }
 export function afterLift(f: () => void): void {
   if (down) waiting.push(f);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Change } from '../plug.ts';
 import { percent } from './format.ts';
-import { shareOf } from './made.ts';
+import { shareOf, gainOf } from './made.ts';
 
 const change = (over: Partial<Change> = {}): Change => ({
   from: '1000',
@@ -42,4 +42,15 @@ describe('shareOf', () => {
     const large = shareOf(change({ from: '100000000000000000', to: '200000000000000001', trading: '100000000000000001' }));
     expect(large).toBe('1.00000000000000001');
   });
+});
+
+// Catches: today's move of the market standing in for a missing personal result, or a tiny gain turning into exponent notation.
+it('keeps the holding return exact and waits for both the value and the personal gain', () => {
+  expect(gainOf('100.000001', '0.000001')).toBe('0.00000001');
+  expect(gainOf('100000000000000001', '100000000000000000')).toBe('100000000000000000');
+  expect(gainOf('0', '-10')).toBe('-1');
+  expect(gainOf('7', '0')).toBe('0');
+  expect(gainOf('1', '1')).toBeNull();
+  expect(gainOf('7', null)).toBeNull();
+  expect(gainOf(null, '1')).toBeNull();
 });

@@ -3,7 +3,8 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { NOT_YET, still } from '../../base/known.ts';
-import type { Holding, Market, Plug, Position, Preview, Quote, WhatIf } from '../../plug.ts';
+import type { Account, Holding, Live, Market, Plug, Position, Preview, Quote, WhatIf, Who } from '../../plug.ts';
+import type { Money } from '../../plug/money.ts';
 import type { Asset, MarketsPart, Swap } from '../../plug/markets.ts';
 import { formsOf } from '../glass/stage-ask.ts';
 import { Opens, type Any } from './opens.ts';
@@ -15,8 +16,14 @@ import { Finger, type Seen } from './finger.tsx';
 import { Scrub } from './scrub.tsx';
 import { SheetIs } from './sheet.tsx';
 
+const lensProps: { covered?: boolean; sheet?: boolean }[] = [];
 vi.mock('./add.tsx', () => ({ AddMoney: () => null }));
-vi.mock('./lens.tsx', () => ({ Lens: () => null }));
+vi.mock('./lens.tsx', () => ({
+  Lens: (props: { covered?: boolean; sheet?: boolean }) => {
+    lensProps.push(props);
+    return null;
+  },
+}));
 
 const partial = <T,>(fields: Partial<T>) => fields as T;
 const live = <T,>(value: T) => still<T>({ is: 'known', value, at: 0 });
@@ -79,6 +86,48 @@ it('lets the page zoom until both fingers lift, then takes the next one-finger d
 });
 
 // Catches: closing a phone sheet changes the market filter underneath it (#18390).
+// Catches: "Move $6.00 from trading first" and "withdraw $5" opening a move without its amount (seen on the phone's preview, 25 Dec 2026).
+it('opens a move with the amount that was said', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ currentTime: 0, cancel() {} }) as Animation);
+  const live = <T,>(value: T): Live<T> => {
+      const now = { is: 'known', value, at: 0 } as const;
+      return { read: () => now, watch: () => () => undefined };
+    },
+    money: Partial<Money> = {
+      ways: live([]),
+      places: live([]),
+      preview: () => ({ problems: [], way: null, amount: null, fee: null, arrives: null, takes: null, from: null, to: null, risk: null }),
+    },
+    plug: Partial<Plug> = {
+      money: money as Money,
+      who: live({} as Who),
+      account: live({} as Account),
+      holdings: live([]),
+      markets: live([]),
+    },
+    box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box),
+    none = vi.fn();
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={{ plug: plug as Plug } as House}>
+          <SheetIs
+            sheet={{ id: 1, page: { k: 'shift', from: 'trading', to: 'wallet', amount: '6.005' }, line: null, out: false }}
+            {...{ at: 0, z: 0, top: true, next: null, from: null, close: none, stay: () => true, gone: none, under: () => null }}
+          />
+        </HouseIs.Provider>,
+      ),
+    );
+    expect([...box.querySelectorAll('input')].map((one) => one.value)).toEqual(['6.005']);
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
 it('absorbs a tap on the leaving panel but lets a drag catch it', () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   // Keep the exit in flight until the test releases the sheet.
@@ -124,6 +173,48 @@ it('absorbs a tap on the leaving panel but lets a drag catch it', () => {
     act(() => root.unmount());
     box.remove();
     filter.remove();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
+
+// Catches: a sheet mounted behind the sign-in door staying unblurred, running its Lens WebGL reflection, and animating while covered.
+it('rests in place, blurs via .under, and pauses Lens when mounted behind the door (top=false)', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  lensProps.length = 0;
+  const animate = vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ currentTime: 0, cancel() {} }) as Animation);
+  const behindEl = document.createElement('div');
+  const box = document.createElement('div');
+  document.body.append(behindEl, box);
+  const root = createRoot(box);
+  try {
+    act(() =>
+      root.render(
+        <SheetIs
+          sheet={{ id: 2, page: { k: 'add' }, line: null, out: false }}
+          at={0}
+          z={0}
+          top={false}
+          next={null}
+          from={null}
+          close={vi.fn()}
+          stay={vi.fn(() => true)}
+          gone={vi.fn()}
+          under={() => behindEl}
+        />,
+      ),
+    );
+    const sheet = box.querySelector<HTMLElement>('.sh')!;
+    expect(sheet.classList.contains('under')).toBe(true);
+    expect(sheet.hasAttribute('data-still')).toBe(true);
+    expect(document.activeElement).not.toBe(sheet);
+    expect(animate).not.toHaveBeenCalled();
+    expect(lensProps.at(-1)).toMatchObject({ sheet: true, covered: true });
+    expect(behindEl.style.scale).toBe('0.955');
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+    behindEl.remove();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   }
@@ -313,6 +404,39 @@ function chart(mode: 'point' | 'drag', check: (touch: ReturnType<typeof fingerOn
     vi.unstubAllGlobals();
   }
 }
+
+// Catches: releasing a pinch writes a new chart price, even after a grabbed stop was released.
+it.each(['point', 'drag'] as const)('abandons a two-finger %s until a fresh tap', (mode) => {
+  chart(mode, (touch, prices, seen) => {
+    touch('touchstart', 100, 1);
+    if (mode === 'drag') expect(seen.still.current).not.toBeNull();
+    touch('touchstart', 100, 5, 152, 100);
+    expect(seen.still.current).toBeNull();
+    expect(touch('touchmove', 97, 10, 98, 154)).toBe(false);
+    touch('touchend', 97, 15, 154, 98);
+    expect(touch('touchmove', 91, 24, 98)).toBe(false);
+    touch('touchend', 91, 28, 98);
+    expect(prices).toEqual([]);
+
+    // The other finger can land outside the chart. The first move still sees both touches.
+    touch('touchstart', 100, 40);
+    expect(touch('touchmove', 92, 50, 100, 240)).toBe(false);
+    touch('touchend', 92, 60);
+    expect(prices).toEqual([]);
+
+    touch('touchstart', 100, 61);
+    const outside = fingerOn(document.body);
+    outside('touchstart', 100, 62, 250, 100);
+    outside('touchend', 100, 64, 250, 100);
+    touch('touchend', 100, 65);
+    expect(prices).toEqual([]);
+    expect(seen.still.current).toBeNull();
+
+    touch('touchstart', 150, 80);
+    touch('touchend', 150, 95);
+    expect(prices).toEqual(['50']);
+  });
+});
 
 // Catches: the handle drawn aside from a stop moving the wrong line or jumping under the finger (#17668, #17672). Geometry alone never edits a price.
 it('moves only the new stop by the distance dragged, even if the scale changes while held', () => {

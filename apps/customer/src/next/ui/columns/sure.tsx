@@ -1,4 +1,5 @@
 /** The review and the receipt. What stands here is fixed by the engine; one press sends it, once. */
+import { useReviewChanged } from '../account-scope.ts';
 import { timeWords } from './locale.ts';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, stopOf, targetOf, wholeAhead } from '../../base/exits.ts';
@@ -18,6 +19,7 @@ import {
   Words,
   cash,
   many,
+  pct,
   plain,
   priced,
   tone,
@@ -43,7 +45,7 @@ import { askReview, useOn, useSlow, waitsWords } from './kept.ts';
 import { useHeard } from './left.ts';
 import { becameOf, becameWords, closed, countsWords, turnedWords, useMade, useTurned } from './made.ts';
 import { useStands } from './stands.ts';
-import { GuardedNow, OrderRows, figureOf, idleTitle } from './record.tsx';
+import { GuardSoon, GuardedNow, OrderRows, figureOf, idleTitle, stopSent } from './record.tsx';
 
 /** An order against a trade he has already, up to its size, only makes that one smaller, and says so. Read once, so the words don't turn when it has gone through. */
 export function useCuts(draft: Draft, v: Preview | undefined): string | null {
@@ -80,10 +82,12 @@ export function useReview<D, R extends { until: number; id: string }>(
   no: string | null;
   /** What to say while there is no review that counts, and no refusal. */ waits: string;
   /** The answer takes longer than usual: then a person can ask anew. */ slow: boolean;
+  retired: boolean;
   step: Step | undefined;
   awake: boolean;
   again(): void;
 } {
+  const retired = useReviewChanged(usePlug(), still) && !still;
   const [kept, keep] = useState<{ key: string; is: R } | null>(null),
     [no, refuse] = useState<string | null>(null),
     [away, lose] = useState(false),
@@ -95,14 +99,15 @@ export function useReview<D, R extends { until: number; id: string }>(
     /** The review that was on its way already. */ spent = useRef<string | null>(null),
     /** How long the last answer took, in ms. */ took = useRef(0),
     key = JSON.stringify(draft),
-    r = kept?.key === key ? kept.is : null,
+    r = !retired && kept?.key === key ? kept.is : null,
     // Once it is on its way its time doesn't matter any more: a sentence that nothing is sent would be wrong then.
     old = past && !still,
     good = !!r && !old,
-    said = away && good ? null : no,
+    said = retired ? 'The account changed. Open a new review.' : away && good ? null : no,
     slow = useSlow(!good && !said, turn),
     waits = waitsWords(slow, none);
-  useOn([key, turn, still], () => {
+  useOn([key, turn, still, retired], () => {
+    if (retired) return;
     if (still) {
       spent.current = r?.id ?? null;
       return;
@@ -153,7 +158,17 @@ export function useReview<D, R extends { until: number; id: string }>(
       end();
     };
   }, [r, asleepMs]);
-  return { r, old, no: said, waits, slow, step: said ? step : undefined, awake: awake && good, again: () => next((n) => n + 1) };
+  return {
+    r,
+    old,
+    retired,
+    no: said,
+    waits,
+    slow,
+    step: said && !retired ? step : undefined,
+    awake: awake && good,
+    again: () => next((n) => n + 1),
+  };
 }
 /** What a review of a stop or a target has to say first: nothing stands at the exchange yet. Null: it takes one away, or is about something else. */
 export const notYet = (d: Draft): string | null => {
@@ -171,7 +186,9 @@ export function guarded({ stop, target }: Extract<Draft, { do: 'protect' }>): { 
     : { does: `Set the ${what}`, done: `Your ${what} ${both ? 'stand' : 'stands'}` };
 }
 /** What a close of several trades is called, on its button too: never "everything" while one of them stays. */
-export function closesWhat({ only, except }: Extract<Draft, { do: 'close all' }>, name: (market: MarketId) => string): string {
+export function closesWhat({ only, except, share }: Extract<Draft, { do: 'close all' }>, name: (market: MarketId) => string): string {
+  const part =
+    share && cmp(share, '1') < 0 ? (cmp(share, '0.5') === 0 ? 'half of ' : `${pct(share, 2, false).replace('.00%', '%')} of `) : '';
   const names = (all: readonly MarketId[]): string =>
     all.length > 3
       ? `${all.length} trades`
@@ -179,7 +196,11 @@ export function closesWhat({ only, except }: Extract<Draft, { do: 'close all' }>
           .map(name)
           .join(', ')
           .replace(/, ([^,]*)$/, ' and $1');
-  return only ? `Close ${names(only)}` : except?.length ? `Close everything except ${names(except)}` : 'Close everything';
+  return only
+    ? `Close ${part}${names(only)}`
+    : except?.length
+      ? `Close ${part}everything except ${names(except)}`
+      : `Close ${part}everything`;
 }
 const TITLE = (d: Draft, b: string, name: (market: MarketId) => string): string => {
   switch (d.do) {
@@ -230,7 +251,8 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
       no,
       waits,
       awake,
-      step = first,
+      retired,
+      step = retired ? undefined : first,
     } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read', undefined, none ?? undefined);
   // An order book that nobody watched has no price to promise.
   useEffect(() => {
@@ -481,7 +503,7 @@ export function useParts(draft: Draft, out: Outcome, since: number | undefined) 
     waits = lost.filter((x) => !told.some((y) => y.market === x.market)),
     clear = parts.every((x) => x.state === 'done'),
     // A market that its review left out is in no part, only in the words of the press. So "every" is said of the trades that are open, not of the parts.
-    every = clear && draft.do === 'close all' && open?.length === 0,
+    every = clear && draft.do === 'close all' && !(draft.share && cmp(draft.share, '1') < 0) && open?.length === 0,
     several = !('market' in draft && draft.market);
   useHeard(told);
   return {
@@ -682,7 +704,11 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
             </Fact>
           ),
         )}
-        {p && trade && !now.reads && became !== 'closed' && (filled || !buys) ? <GuardedNow market={p.market} as={Fact} /> : null}
+        {p && trade && !now.reads && became !== 'closed' && (filled || !buys) ? (
+          <GuardedNow market={p.market} as={Fact} />
+        ) : trade && filled && became === 'open' && stopSent(draft) ? (
+          <GuardSoon as={Fact} />
+        ) : null}
         <CloseRest rest={rest} />
         <Others but={draft.do === 'protect' ? market : null} />
         <Part name="From here" />
@@ -693,7 +719,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
           : null}
         {next('next', 'clock', 'What comes next', { k: 'next' })}
         {!need && now.stands && (market ? clear : every) ? <Words>Nothing else needs you. You can leave it alone.</Words> : null}
-        <Soonest most={rows - 14} />
+        <Soonest most={rows - 14} ended={became === 'closed' ? market : null} />
       </div>
     </>
   );

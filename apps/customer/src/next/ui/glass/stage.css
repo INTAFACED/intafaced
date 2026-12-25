@@ -23,7 +23,6 @@
 }
 @keyframes up {
   from {
-    opacity: 0;
     scale: 0.955;
     translate: -50% calc(-50% + 26px);
   }
@@ -98,9 +97,9 @@
     animation: in 0.3s var(--ease);
   }
 }
+/* A page only slides to its place, and never begins unseen: where the machine draws late, its first picture stands for seconds. So do the review and the receipt. */
 @keyframes in {
   from {
-    opacity: 0;
     translate: 12px 0;
   }
 }
@@ -1315,9 +1314,17 @@
 .glass .review {
   animation: swap 0.34s var(--ease);
 }
+.glass .review > .press {
+  /* Leave the width of the key cap on both sides, even when the permission needs two lines. */
+  --bp: 56px;
+  min-height: var(--bh);
+  height: auto;
+  padding-block: 5px;
+  white-space: normal;
+  text-wrap: balance;
+}
 @keyframes swap {
   from {
-    opacity: 0;
     translate: 0 10px;
   }
 }
@@ -1496,12 +1503,7 @@
 }
 @keyframes slip {
   from {
-    opacity: 0;
     translate: 0 -14px;
-    clip-path: inset(0 0 70% 0 round 22px);
-  }
-  to {
-    clip-path: inset(0 0 0 0 round 22px);
   }
 }
 @keyframes draw {
