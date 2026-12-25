@@ -1,8 +1,9 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { cmp, div, round, sub, toStep } from '../../../base/dec';
+import { dollars } from '../../../base/dollars';
 import type { Dec, Draft, Live, Market, MarketId, Plug, Position, Refused, Side } from '../../../plug';
 import { useMeant } from '../../columns/meant.ts';
-import { base, cash, Pair, pct, price, stamp, tone, units, useFeed, usePlug, useQuote, useShell, val } from '../core';
+import { base, makes, Pair, pct, price, stamp, tone, units, useFeed, usePlug, useQuote, useShell, val } from '../core';
 import { Field, Window } from '../look';
 import { coverage } from '../protection';
 import { stopPrice, valid } from './plan';
@@ -217,7 +218,7 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
       {t.stop?.late && <p className="warn">Their position would be closed by force before it reaches that stop.</p>}
       {taking.is === 'no' ? (
         <>
-          <p className="warn">{taking.words}</p>
+          <p className="warn">{dollars(taking.words)}</p>
           {step && !taking.own && (
             <div className="orderAction">
               <button type="button" className={'cta ' + side} {...go}>
@@ -267,12 +268,12 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
             <div className="facts">
               <Pair name="Order size">{v?.size ? units(v.size) + ' ' + m.base : '—'}</Pair>
               <Pair name="At stop · after fees">
-                <span className={tone(v?.ifStop)}>{v ? cash(v.ifStop, true) : '—'}</span>
+                <span className={tone(v?.ifStop)}>{v ? makes(v.ifStop) : '—'}</span>
               </Pair>
             </div>
             {said || problem ? (
               <p role="status" className="warn">
-                {said || problem}
+                {dollars(said || problem || '')}
               </p>
             ) : null}
             <div className="orderAction">
@@ -462,12 +463,12 @@ function Take({ t, m }: { t: NonNullable<ReturnType<typeof unpack>>; m: Market }
         <div className="facts">
           <Pair name="Order size">{v?.size ? units(v.size) + ' ' + m.base : '—'}</Pair>
           <Pair name="At stop · after fees">
-            <span className={tone(loss)}>{cash(loss, true)}</span>
+            <span className={tone(loss)}>{makes(loss)}</span>
           </Pair>
-          {v?.ownIfStop != null && <Pair name="Whole position at stop">{cash(v.ifStop, true)}</Pair>}
+          {v?.ownIfStop != null && <Pair name="Whole position at stop">{makes(v.ifStop)}</Pair>}
         </div>
         {problem || missing ? (
-          <p className="warn">{problem ?? missing}</p>
+          <p className="warn">{dollars(problem ?? missing ?? '')}</p>
         ) : v?.effect === 'turns' ? (
           <p className="warn">This reverses your position.</p>
         ) : null}

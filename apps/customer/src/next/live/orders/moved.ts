@@ -8,12 +8,13 @@
  */
 import type { VenuePosition } from '../../../features/trade/plain';
 import type { Draft } from '../../plug';
+import { paysCents } from '../moves/coin-figures';
 import { compare, dec, sub, ZERO, type Scaled } from './amounts';
 import { positionIn, type Facts } from './facts';
 import { pastHalf, same, type Plan } from './plan';
 import type { Turned } from './plans';
 import { leverageFor, PASSED, standing } from './rules';
-import { cents, coinOf, shown } from './words';
+import { coinOf, shown } from './words';
 
 /** After this long a review is a first look again. */
 const FORGOTTEN_MS = 10 * 60_000;
@@ -90,8 +91,8 @@ function pricesMoved({ plan: before }: Judged['made'], { plan: now }: Judged['ma
     lines.push(`The price went from ${shown(then[side]!)} to ${shown(today[side]!)}.`);
   }
   const [fee, fees] = [dec(before.preview.fee), dec(now.preview.fee)];
-  if (fee !== null && fees !== null && fees > fee && far(fee, fees) && cents(before.preview.fee!) !== cents(now.preview.fee!))
-    lines.push(`The fee went from ${cents(before.preview.fee!)} to ${cents(now.preview.fee!)} ${quoteAsset}.`);
+  if (fee !== null && fees !== null && fees > fee && far(fee, fees) && paysCents(fee) !== paysCents(fees))
+    lines.push(`The fee went from ${paysCents(fee)} to ${paysCents(fees)} ${quoteAsset}.`);
   return lines;
 }
 

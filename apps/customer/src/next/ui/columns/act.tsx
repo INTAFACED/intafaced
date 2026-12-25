@@ -1,5 +1,6 @@
 /** The forms: buy, sell, long, short, a stop, a target, an alert. Every key is answered at once, and Enter opens the review beside. */
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { makes } from './cents.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { cmp, div, isDec, mul, toStep } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
@@ -39,6 +40,7 @@ import {
   useOpen,
   usePlug,
   type Step,
+  plain,
 } from './kit.tsx';
 import { SellForm } from './sell.tsx';
 import { known, type Page } from './trail.ts';
@@ -49,7 +51,7 @@ import { Why } from './state.tsx';
 const worst = (all: readonly Problem[] | undefined): Problem | undefined => all?.find((p) => p.weight === 'stops') ?? all?.[0];
 /** While the review stands beside, its figures are the only ones: the form's own guess steps back, so that one thing never shows two amounts. */
 const useBeside = (): boolean => useCol().next?.k === 'sure';
-const Trouble = ({ of }: { of: Problem | undefined }): JSX.Element | null => (of ? <Words warn>{of.words}</Words> : null);
+const Trouble = ({ of }: { of: Problem | undefined }): JSX.Element | null => (of ? <Words warn>{plain(of.words)}</Words> : null);
 
 /**
  * The way to the review. A review opens only when the person asks for it: Enter, → or a press. What he changes afterwards takes the review away,
@@ -349,11 +351,7 @@ export function Trade({ id, market, side }: { id: string; market: MarketId; side
         <Trouble of={trouble} />
         {beside ? null : v?.size ? (
           <Fact name="If the stop fires">
-            {atStop(v) ? (
-              <b className={tone(atStop(v))}>{cash(atStop(v), true)}</b>
-            ) : (
-              <span className="warn">no stop, all of it can go</span>
-            )}
+            {atStop(v) ? <b className={tone(atStop(v))}>{makes(atStop(v))}</b> : <span className="warn">no stop, all of it can go</span>}
           </Fact>
         ) : (
           <Words>Type the size of the trade in dollars. A stop is set already; change it as you like.</Words>

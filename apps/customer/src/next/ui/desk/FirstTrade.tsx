@@ -2,8 +2,26 @@ import { useChange } from './change';
 import { useMemo, useState, type ReactNode } from 'react';
 import type { Dec, Market, Side } from '../../plug';
 import { add, cmp, div, sub, mul, round, min, toPixel } from '../../base/dec';
+import { dollars } from '../../base/dollars';
 import { useProposal } from './Link';
-import { base, Buffered, cash, Icon, pct, price, tone, useFeed, useMarket, usePlug, useQuote, useShell, units, val, State } from './core';
+import {
+  base,
+  Buffered,
+  cash,
+  makes,
+  Icon,
+  pct,
+  price,
+  tone,
+  useFeed,
+  useMarket,
+  usePlug,
+  useQuote,
+  useShell,
+  units,
+  val,
+  State,
+} from './core';
 import { snapped, Spark, trendInk, useBars, useLastDay } from './chart';
 import { shifted, stopPrice } from './parts/plan';
 
@@ -58,7 +76,7 @@ function StopStudy({ m, swap }: { m: Market; swap: ReactNode }) {
                   <i style={{ width: (Math.abs(+r.loss) / scale) * 100 + '%' }} />
                 </div>
               </td>
-              <td className={tone(r.loss)}>{cash(r.loss, true)}</td>
+              <td className={tone(r.loss)}>{makes(r.loss)}</td>
               <td>
                 <button onClick={() => move(r.stop)} aria-label={'Use stop ' + r.stop}>
                   {r.chosen ? (
@@ -291,7 +309,8 @@ function FitRow({ m, amount, side, leverage }: { m: Market; amount: Dec; side: S
         })
       : null;
   const bad = trial?.problems.find((x) => x.weight === 'stops'),
-    problem = fit?.why ?? bad?.words;
+    why = fit?.why ?? bad?.words,
+    problem = why && dollars(why);
   if (fit?.why && fit.size == null)
     return (
       <tr className={m.id === market ? 'selected' : ''}>
@@ -301,8 +320,8 @@ function FitRow({ m, amount, side, leverage }: { m: Market; amount: Dec; side: S
         <td>
           {price(q?.mark, m)} <State of={feed} />
         </td>
-        <td colSpan={9} className="fitReason" title={fit.why}>
-          {fit.why}
+        <td colSpan={9} className="fitReason" title={problem}>
+          {problem}
         </td>
       </tr>
     );
@@ -357,7 +376,7 @@ function FitRow({ m, amount, side, leverage }: { m: Market; amount: Dec; side: S
         </td>
       )}
       <td className="fitExtra">{price(stop, m)}</td>
-      <td className={tone(trial?.ifStop)}>{waits ? '' : cash(trial?.ifStop, true)}</td>
+      <td className={tone(trial?.ifStop)}>{waits ? '' : makes(trial?.ifStop)}</td>
       <td>
         <button disabled={!ready} aria-label={'Try ' + m.base + ' ' + side + ' at ' + lev + '×'}>
           {waits && !SHORT[bad?.field ?? ''] ? (

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { moment } from '../../base/reviews';
 import { cmp, sub } from '../../base/dec';
+import { dollars } from '../../base/dollars';
 import type { Live, Outcome, Preview } from '../../plug';
 import type { Rules } from '../../plug/rest';
 import { cash, Icon, Pair, price, units, useFeed, useNow, usePlug, useShell, val } from './core';
@@ -38,7 +39,7 @@ export function Moved({ out, close }: { out: Extract<Outcome, { result: 'accepte
           .sort((a, b) => +(a.state === 'done') - +(b.state === 'done'))
           .map((p, i) => (
             <p key={i} className={p.state === 'done' ? '' : 'warn'}>
-              {p.words}
+              {dollars(p.words)}
             </p>
           ))}
       </div>

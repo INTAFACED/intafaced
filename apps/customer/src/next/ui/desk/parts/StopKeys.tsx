@@ -1,8 +1,9 @@
 import { createContext, useContext, useLayoutEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { cmp, toStep } from '../../../base/dec';
+import { dollars } from '../../../base/dollars';
 import { aheadAt, atExit, atStop } from '../../../base/exits';
 import type { Draft, Market, Position } from '../../../plug';
-import { base, cash, price, tone, usePlug, useShell, useStored } from '../core';
+import { base, cash, makes, price, tone, usePlug, useShell, useStored } from '../core';
 import { nudge } from '../look/number';
 import { coverage, lessAtStop, movable } from '../protection';
 import { stopPrice } from './plan';
@@ -99,7 +100,7 @@ export function useStopKeys(rows: Position[] | undefined, fresh: boolean) {
   const status = move && row && (
     <>
       {problem ? (
-        <small className="warn">{problem}</small>
+        <small className="warn">{dollars(problem)}</small>
       ) : (
         <>
           <small>↑ ↓ Step ⇧ ×10</small>
@@ -125,8 +126,8 @@ export function useStopKeys(rows: Position[] | undefined, fresh: boolean) {
       <div className="stopResult" aria-live="polite">
         <b className="warn">Stop {price(move.price, m)}</b>
         <small>If hit{aheadAt(check, 'stop') === null ? '' : ', from now'}</small>
-        <small>{r.stop ? (atExit(r.stop) == null ? coverage(r).status : cash(atExit(r.stop), true)) : 'No stop'}</small> →
-        <b className={tone(after)}>{cash(after, true)}</b>
+        <small>{r.stop ? (atExit(r.stop) == null ? coverage(r).status : makes(atExit(r.stop))) : 'No stop'}</small> →
+        <b className={tone(after)}>{makes(after)}</b>
       </div>
     );
   }

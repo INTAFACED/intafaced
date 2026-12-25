@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Example, Glance, Live } from '../../../plug';
+import { dollars } from '../../../base/dollars';
 import { Icon, State, useFeed, useShell, val } from '../core';
 
 /** The list can finish loading just as a person presses an account.
@@ -55,12 +56,12 @@ export function AccountGlance({ feed }: { feed: Live<readonly Glance[]> }) {
       {rows.map((r) =>
         r.market ? (
           <button type="button" key={r.id} onClick={() => go('desk', r.market!)}>
-            <span>{r.words}</span>
+            <span>{dollars(r.words)}</span>
             <Icon name="arrow" size={12} />
           </button>
         ) : (
           <p key={r.id} className={r.state === 'unknown' ? 'muted' : ''}>
-            {r.words}
+            {dollars(r.words)}
           </p>
         ),
       )}

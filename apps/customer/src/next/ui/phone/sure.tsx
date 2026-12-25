@@ -200,7 +200,7 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
           <small>{state === 'read' ? 'Look once, then hold to send' : SAYS[state]}</small>
         </span>
       </div>
-      {no ? <p className="lead warn">{no}</p> : <p className="lead">{r ? plain(r.words) : waits}</p>}
+      {no ? <p className="lead warn">{plain(no)}</p> : <p className="lead">{r ? plain(r.words) : waits}</p>}
       {r?.changed?.map((x) => (
         <p key={x} className="note warn">
           {x}
@@ -209,7 +209,7 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
       {v?.removes?.length ? <p className="note warn">{`This takes your ${v.removes.join(' and your ')} away.`}</p> : null}
       {v?.problems.map((p) => (
         <p key={p.words} className="note warn">
-          {p.words}
+          {plain(p.words)}
         </p>
       ))}
       {v ? (
@@ -440,7 +440,7 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
       ))}
       {v?.problems.map((p) => (
         <p key={p.words} className="note warn">
-          {p.words}
+          {plain(p.words)}
         </p>
       ))}
       {v ? (
@@ -633,8 +633,8 @@ export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.El
           </small>
         </span>
       </div>
-      {bad ? <p className="lead warn">{bad}</p> : null}
-      {no ? <p className="lead warn">{no}</p> : bad ? null : <p className="lead">{r ? plain(r.words) : 'Reading the price…'}</p>}
+      {bad ? <p className="lead warn">{plain(bad)}</p> : null}
+      {no ? <p className="lead warn">{plain(no)}</p> : bad ? null : <p className="lead">{r ? plain(r.words) : 'Reading the price…'}</p>}
       {r?.changed?.map((x) => (
         <p key={x} className="note warn">
           {x}

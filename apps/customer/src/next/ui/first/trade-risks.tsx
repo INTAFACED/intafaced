@@ -32,10 +32,7 @@ export function useTradeNeeds(all: readonly Need[], positions: readonly Position
     positions !== null &&
     protectedTrades.is === 'known' &&
     (positions.length === 0 ||
-      (current.is === 'known' &&
-        protectedTrades.value &&
-        plug.orders.read().is === 'known' &&
-        plug.dangers.read().is === 'known'));
+      (current.is === 'known' && protectedTrades.value && plug.orders.read().is === 'known' && plug.dangers.read().is === 'known'));
   return { need, repairs, calm };
 }
 
