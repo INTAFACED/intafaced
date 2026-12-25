@@ -165,6 +165,25 @@ export function usePlan(m: Market) {
   });
   // A price that was pressed is taken over once.
   useEffect(() => takeOver(), [events.limit, m.id]);
+  // Reset any in-progress ticket draft when leaving the desk (including into hidden <Activity>) so returning starts fresh.
+  const resetDraft = useEffectEvent(() => {
+    sideTo(pos?.side ?? 'long');
+    kindTo(options.kind);
+    ladderTo(false);
+    sizeTo(null);
+    unitTo('quote');
+    limitTo(null);
+    stopTo(null);
+    targetTo(null);
+    enableTarget(!!pos && coverage(pos, 'target').full);
+    waitFor(null);
+    lastsFor('rests');
+    expires('');
+    protectTo(null);
+    reduceTo(false);
+    restTo(null);
+  });
+  useEffect(() => () => resetDraft(), []);
   const mark = quote?.mark;
   const ways = useWays(p, m, mark, q.is === 'known' && account.is === 'known');
   const sizeText = size ?? (a && unit === 'quote' ? suggested(a.free, m) : '');

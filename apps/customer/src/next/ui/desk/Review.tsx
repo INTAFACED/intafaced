@@ -361,6 +361,14 @@ function Confirm({
     }
     return () => hold.signal.removeEventListener('abort', stop);
   }, [hold, holding, awake, eligible, p, market, sealed]);
+  // Leaving the desk (including into hidden <Activity>) disarms any active hold so it can never confirm while hidden or on return.
+  useEffect(
+    () => () => {
+      hold?.cancel();
+      arm(false);
+    },
+    [hold],
+  );
   // Worked out once, with the review: a line that came later would move the button under a hand. It is there only when it says something.
   const [lasts] = useState(() => ((d.do === 'open' && !d.closesOnly) || d.do === 'flip' ? (p.lasts?.(d) ?? null) : null));
   const danger = ['cancel', 'close', 'close all', 'withdraw', 'flip'].includes(d.do) || (d.do === 'protect' && d.stop === 'none');

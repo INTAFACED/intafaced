@@ -279,8 +279,9 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     () => open({ k: 'taken' }),
   );
   // One line runs through the page: the total, every trade and every coin stand at the moment the thumb is on.
-  const times = useMemo(() => new Times(plug), [plug]);
+  const times = useMemo(() => new Times(plug, false), [plug]);
   useEffect(() => {
+    times.open();
     times.line.reach('week');
     return () => times.close();
   }, [times]);

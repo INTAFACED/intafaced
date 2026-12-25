@@ -79,7 +79,7 @@ interface Props {
 export function useCommand({ plug, go, room, here }: Props) {
   const now = useRef({ go, room, here });
   now.current = { go, room, here };
-  return useMemo(() => {
+  const out = useMemo(() => {
     let caught: Page | null = null,
       looking = false;
     const to = (p: Page): void => {
@@ -176,6 +176,8 @@ export function useCommand({ plug, go, room, here }: Props) {
     };
     return { c, lead };
   }, [plug]);
+  useEffect(() => () => out.c.close(), [out]);
+  return out;
 }
 
 /** The list by its name, so that a screen reader says which line the arrows are on while the cursor stays in the field. */
