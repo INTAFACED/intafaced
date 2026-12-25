@@ -52,14 +52,13 @@ export async function withOrigins(
   const origins = new Map(
     orders.value.flatMap(({ order }) => (order.venueClientOrderId ? [[order.venueClientOrderId, order] as const] : [])),
   );
+  const rows: string[] | null = isLastingWire(fills.value) && isLastingWire(orders.value) ? [] : null;
   const value = fills.value.map((fill) => {
-    if (fill.origin) return fill;
-    const order = fill.venueClientOrderId === null ? undefined : origins.get(fill.venueClientOrderId);
-    return order ? { ...fill, origin: orderOriginOf(order) } : fill;
+    const order = fill.origin || fill.venueClientOrderId === null ? undefined : origins.get(fill.venueClientOrderId);
+    const row = order ? { ...fill, origin: orderOriginOf(order) } : fill;
+    rows?.push(rowText(fill, row));
+    return row;
   });
-  if (isLastingWire(fills.value) && isLastingWire(orders.value)) {
-    const rows = value.map((row, i) => rowText(fills.value[i]!, row));
-    told.set(fills.value, { orders: orders.value, fills: lastingWire(value, `[${rows.join(',')}]`) });
-  }
+  if (rows) told.set(fills.value, { orders: orders.value, fills: lastingWire(value, `[${rows.join(',')}]`) });
   return { ...fills, value };
 }
