@@ -2648,15 +2648,11 @@
     border: 1px solid var(--edge);
     color: var(--fg);
   }
-  & .later p[role='status'] {
-    animation: desk-later 0.3s 0.5s backwards;
-  }
   & .later-veil {
     position: fixed;
     inset: 0;
     z-index: 20;
     background: rgba(0, 0, 0, 0.45);
-    animation: desk-later 0.2s;
   }
   & .later.over {
     position: fixed;
@@ -2672,14 +2668,5 @@
     backdrop-filter: var(--blur);
     box-shadow: var(--shadow);
     outline: 0;
-    animation: desk-later 0.2s 0.25s backwards;
-  }
-  & .later.over p[role='status'] {
-    animation: none;
-  }
-}
-@keyframes desk-later {
-  from {
-    opacity: 0;
   }
 }
