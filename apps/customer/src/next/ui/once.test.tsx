@@ -202,6 +202,26 @@ const hold = async () => {
   } else await act(async () => (on.click(), on.click()));
 };
 
+// Catches: a confirmation offering to set a target it will remove, or to close a trade that stays (#17519).
+for (const [draft, action] of [
+  [{ do: 'protect', market: 'ETH-PERP', stop: 'keep', target: 'none' }, 'Take the target away'],
+  [{ do: 'protect', market: 'ETH-PERP', stop: 'none', target: 'none' }, 'Take the stop and the target away'],
+  [{ do: 'protect', market: 'ETH-PERP', stop: '2900', target: 'none' }, 'Change the stop and the target'],
+  [{ do: 'close all', except: ['ETH-PERP'] }, 'Close everything except ETH'],
+  [{ do: 'close all', only: ['SOL-PERP', 'BTC-PERP'] }, 'Close SOL and BTC'],
+] as const satisfies readonly (readonly [Draft, string])[]) {
+  test.each(PAGES)('%s offers to ' + action, async (_, page) => {
+    const sendReview = vi.fn(plug.send);
+    await act(async () => root.render(page(draft, { ...plug, send: sendReview })));
+    await pass(700);
+    expect(box.textContent).toContain(action);
+    expect(button()?.textContent?.toLowerCase()).toContain(action.toLowerCase());
+    await hold();
+    expect(sendReview).toHaveBeenCalledOnce();
+    expect(sendReview.mock.calls[0]![0].draft).toEqual(draft);
+  });
+}
+
 // A reduction must reach review as a close. The order engine refuses an opposite open, even with closesOnly.
 function trading(held: 'short' | 'long', price = '', tiny = false) {
   const market = 'ETH-PERP',
