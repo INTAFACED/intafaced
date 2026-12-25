@@ -243,7 +243,17 @@ beforeAll(async () => {
     }
     return json(res, 200, {});
   });
-  bank = await standIn((seen, res) => (seen.url === '/proxied-error' ? json(res, 400, BANK_ERROR) : json(res, 200, { ok: true })));
+  bank = await standIn((seen, res) => {
+    if (seen.url === '/mid-body-oom') {
+      res.writeHead(200, { 'content-type': 'application/json', 'content-length': '128' });
+      res.flushHeaders();
+      res.write('{"partial":');
+      setTimeout(() => res.socket?.destroy(), 30);
+      return;
+    }
+    if (seen.url === '/proxied-error') return json(res, 400, BANK_ERROR);
+    return json(res, 200, { ok: true });
+  });
   pay = await standIn((seen, res) => {
     if (seen.url.startsWith('/checkout/')) {
       res.writeHead(303, { location: 'https://elsewhere.test/not-a-checkout-session' });
@@ -298,5 +308,13 @@ describe('index.ts: the proxy forward', () => {
     const status = await call(edge, '/api/protocol/trpc/embeddedWallet.status', { headers: { authorization: auth } });
     expect(status.status, status.text).toBe(200);
     expect(protocol.seen.slice(before).map((s) => s.url)).toEqual(['/trpc/embeddedWallet.status']);
+  });
+
+  // Catches: upstream OOM-kill mid-response body escaping the fetch try/catch and returning 500 edge.internal_error instead of 502 edge.upstream_unavailable.
+  it('returns 502 edge.upstream_unavailable when an upstream drops the connection mid-body (project-state#5683)', async () => {
+    const auth = await bearer(SESSION, ['bank:read']);
+    const cut = await call(edge, '/api/bank/mid-body-oom', { headers: { authorization: auth } });
+    expect(cut.status, cut.text).toBe(502);
+    expect(cut.body.code).toBe('edge.upstream_unavailable');
   });
 });

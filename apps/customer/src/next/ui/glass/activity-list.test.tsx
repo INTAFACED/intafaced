@@ -2,7 +2,7 @@
 /** The list of Activity where it hasn't filled its room. Nothing has a height here, so its end is always near and it has to read to the last line. */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { still } from '../../base/known.ts';
 import type { Known, Live, Plug } from '../../plug.ts';
 import type { Activity, Line, Money } from '../../plug/money.ts';
@@ -128,4 +128,48 @@ test('a late fill keeps its full six significant digits in each kind of market',
   await act(async () => trades.tell());
   const rows = Array.from(box.querySelectorAll('[data-line]'), (row) => row.textContent);
   expect(rows).toEqual([expect.stringContaining('121.457'), expect.stringContaining('432.195')]);
+});
+
+// Catches: Frame-1 30-row slice triggering older() before expansion, pulling the entire 600-line history on mount.
+test('first-frame row slice does not auto-page or trigger older() on scroll before expansion', async () => {
+  const frames: FrameRequestCallback[] = [];
+  const origRaf = globalThis.requestAnimationFrame;
+  const origCancel = globalThis.cancelAnimationFrame;
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    frames.push(cb);
+    return frames.length;
+  });
+  vi.stubGlobal('cancelAnimationFrame', () => {});
+  let olderCalls = 0;
+  const base = reading(paid(600));
+  const tracked = {
+    ...base,
+    live: {
+      ...base.live,
+      older: () => {
+        olderCalls += 1;
+        return base.live.older();
+      },
+    },
+  };
+  try {
+    await choose('funding', { funding: tracked });
+    expect(lines()).toBe(30);
+    expect(olderCalls).toBe(0);
+    const scroller = box.querySelector('.a-lines')!;
+    act(() => scroller.dispatchEvent(new Event('scroll')));
+    expect(olderCalls).toBe(0);
+    // Simulate a tall list once expanded (> 600px remaining below viewport): expanding to 100 must NOT pull pages 2-6.
+    Object.defineProperty(scroller, 'clientHeight', { value: 600, configurable: true });
+    Object.defineProperty(scroller, 'scrollHeight', { value: 4000, configurable: true });
+    Object.defineProperty(scroller, 'scrollTop', { value: 0, configurable: true });
+    await act(async () => {
+      for (const fn of frames.splice(0)) fn(16);
+    });
+    expect(lines()).toBe(100);
+    expect(olderCalls).toBe(0);
+  } finally {
+    vi.stubGlobal('requestAnimationFrame', origRaf);
+    vi.stubGlobal('cancelAnimationFrame', origCancel);
+  }
 });

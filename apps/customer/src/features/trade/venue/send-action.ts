@@ -147,6 +147,8 @@ export const PREPARE_UNREAD = 'trade.venue_prepare_unread';
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 /** Nobody can say what became of the call: its answer didn't come, or couldn't be read. A refusal is one only when it was read. */
 const unanswered = ({ reason, messageCopy }: Failed): boolean => reason === 'uncertain' || messageCopy?.key === 'unreadableRefusal';
+/** Gateway refusals that are deliberate policy decisions, not transient proxy outages. */
+const DEFINITE_EDGE_CODES: ReadonlySet<string> = new Set(['edge.module_killed', 'edge.upstream_unwired']);
 /** A service of ours that did answer names its reason. Anything else came from in between, such as while a new version starts. */
 const saysWhy = ({ code }: Failed): boolean => /^(?!edge\.)[a-z_]+\.[a-z_.]+$/.test(code ?? '');
 
@@ -244,6 +246,8 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     const before = lost.get(key);
     const nobodySaid = unanswered(failed) || wentNowhere(failed);
     if (before && nobodySaid) return before;
+    if (failed.code !== undefined && DEFINITE_EDGE_CODES.has(failed.code))
+      return { kind: 'refused', code: failed.code, message: say('Prepare unread'), beforeWallet: true };
     if (nobodySaid && !saysWhy(failed))
       return {
         kind: 'refused',
@@ -290,6 +294,8 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
   ): Promise<ActionResult> => {
     const sent = await whenConnected({ connect, owner: owner ?? '' }, () => venue.submit(key, signature));
     if ('kind' in sent) {
+      const before = lost.get(key);
+      if (before) return before;
       refusedBeforeSend.add(key);
       return { kind: 'wallet_failed', message: sent.detail ?? say('Connect declined') };
     }
@@ -298,8 +304,21 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
         refusedBeforeSend.delete(key);
         return { kind: 'unknown', clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce, ...(cancel ? { cancel } : {}) };
       }
+      if (wentNowhere(sent)) {
+        const before = lost.get(key);
+        if (before) {
+          refusedBeforeSend.delete(key);
+          return {
+            kind: 'unknown',
+            clientOrderId: before.clientOrderId ?? prepared.venueClientOrderId,
+            nonce: before.nonce ?? prepared.nonce,
+            ...(cancel ? { cancel } : {}),
+          };
+        }
+        refusedBeforeSend.add(key);
+        return { kind: 'refused', code: PREPARE_UNREAD, message: sent.message, beforeWallet: false };
+      }
       refusedBeforeSend.add(key);
-      if (wentNowhere(sent)) return { kind: 'refused', code: PREPARE_UNREAD, message: sent.message, beforeWallet: false };
       return { kind: 'refused', code: sent.code, message: sent.message, beforeWallet: false };
     }
     refusedBeforeSend.delete(key);
@@ -322,7 +341,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     const { intent } = leave.action;
     const send = async (): Promise<ActionResult> => {
       if (!leaves()) return { kind: 'rejected' };
-      const result = await submitSigned(now, actionKey, prepared, signature, isCancel(intent));
+      const result = noted(actionKey, await submitSigned(now, actionKey, prepared, signature, isCancel(intent)));
       reconcileAcceptedCancel({ owner: now.owner, intent, prepared, result });
       return result;
     };
@@ -421,6 +440,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
       if (signer.role === 'owner') promptedHere.add(answer.actionKey);
       const signature = await signatureFor(now, leave, p, signer);
       if ('kind' in signature) return signature;
+      if (opts.givenUp?.aborted) return { kind: 'rejected' };
       signatures.set(answer.actionKey, signature);
       opts.onSigned?.();
       return sendSigned(now, leave, answer.actionKey, p, signature, { leaves, around: opts.around });
@@ -440,31 +460,38 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     return job;
   };
 
-  const resend = async (intent: VenueIntent, opts: ResendOptions = {}): Promise<ActionResult> => {
+  const resend = (intent: VenueIntent, opts: ResendOptions = {}): Promise<ActionResult> => {
     const key = keyOf(intent, opts.actionKey);
+    const running = inFlight.get(key);
+    if (running) return running;
     const kept = signatures.get(key) ?? opts.signature;
     if (!kept) return run(intent, opts);
-    const leave = await memory.before({ intent, key, venueId: opts.venueId });
-    if (!isLeave(leave)) return leave;
-    const now = acting();
-    const owner = now.owner ?? '';
-    const signer = signers.get(key) ?? signerOfSignature(owner, kept.signedBy);
-    const prepared = await whenConnected({ connect: now.connect, owner }, () =>
-      now.venue.prepare({ owner, signer, intent, actionKey: opts.actionKey, ...(opts.venueId ? { venueId: opts.venueId } : {}) }),
-    );
-    if ('kind' in prepared) return { kind: 'unknown', clientOrderId: null, nonce: null };
-    if (!prepared.ok) {
-      if ((unanswered(prepared) || wentNowhere(prepared)) && !refusedBeforeSend.has(key))
-        return lost.get(key) ?? { kind: 'unknown', clientOrderId: null, nonce: null, ...(isCancel(intent) ? { cancel: true } : {}) };
-      return notPrepared(now, key, prepared);
-    }
-    const neverLeft = refusedBeforeSend.has(key);
-    const { venueClientOrderId: clientOrderId, nonce } = prepared.data.prepared;
-    const sent = await sendSigned(now, leave, key, prepared.data.prepared, kept, opts);
-    if (sent.kind !== 'refused' || sent.code !== PREPARE_UNREAD || neverLeft) return noted(key, sent);
-    // Only this second try went nowhere. The first may stand, also when it was sent before the page was loaded again.
-    refusedBeforeSend.delete(key);
-    return noted(key, lost.get(key) ?? { kind: 'unknown', clientOrderId, nonce, ...(isCancel(intent) ? { cancel: true } : {}) });
+    const job = (async (): Promise<ActionResult> => {
+      const leave = await memory.before({ intent, key, venueId: opts.venueId });
+      if (!isLeave(leave)) return leave;
+      const now = acting();
+      const owner = now.owner ?? '';
+      const signer = signers.get(key) ?? signerOfSignature(owner, kept.signedBy);
+      const prepared = await whenConnected({ connect: now.connect, owner }, () =>
+        now.venue.prepare({ owner, signer, intent, actionKey: opts.actionKey, ...(opts.venueId ? { venueId: opts.venueId } : {}) }),
+      );
+      if ('kind' in prepared) return { kind: 'unknown', clientOrderId: null, nonce: null };
+      if (!prepared.ok) {
+        if ((unanswered(prepared) || wentNowhere(prepared)) && !refusedBeforeSend.has(key))
+          return lost.get(key) ?? { kind: 'unknown', clientOrderId: null, nonce: null, ...(isCancel(intent) ? { cancel: true } : {}) };
+        return notPrepared(now, key, prepared);
+      }
+      const neverLeft = refusedBeforeSend.has(key);
+      const { venueClientOrderId: clientOrderId, nonce } = prepared.data.prepared;
+      const sent = await sendSigned(now, leave, key, prepared.data.prepared, kept, opts);
+      if (sent.kind !== 'refused' || sent.code !== PREPARE_UNREAD || neverLeft) return noted(key, sent);
+      // Only this second try went nowhere. The first may stand, also when it was sent before the page was loaded again.
+      refusedBeforeSend.delete(key);
+      return noted(key, lost.get(key) ?? { kind: 'unknown', clientOrderId, nonce, ...(isCancel(intent) ? { cancel: true } : {}) });
+    })();
+    inFlight.set(key, job);
+    void job.finally(() => inFlight.delete(key));
+    return job;
   };
 
   const sendPrepared: VenueActions['sendPrepared'] = async (

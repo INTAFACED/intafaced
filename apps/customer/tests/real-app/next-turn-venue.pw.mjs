@@ -4,7 +4,20 @@ import { nextVenue, wallet } from './next-venue.mjs';
 import { doorCalls } from './venue-door.mjs';
 import { venueRecord } from './venue.mjs';
 import { api, toUnits, fromUnits } from './stack.mjs';
-import { answer, fillTicket, numbersIn, openToTrade, positionsShown, reverse, review, send, theTrade, windowsAway } from './next-front.mjs';
+import {
+  answer,
+  fillTicket,
+  numbersIn,
+  openToTrade,
+  positionsShown,
+  reverse,
+  review,
+  send,
+  theTrade,
+  windowsAway,
+  ticketLeverage,
+  sizeIn,
+} from './next-front.mjs';
 
 const run = nextVenue('turn');
 const market = 'ETH-PERP';
@@ -35,9 +48,9 @@ test('J-charts-desk-25 #4 and J-derivatives-03 #9 a dollar-sized entry turns onc
   const calls = doorCalls(page);
   const signed = () => calls.of('submit').filter((c) => Boolean(c.body.signature));
   await fillTicket(page, { market, side: 'long', size: '0.1', stop: '2850', target: '3200' });
-  await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
+  await ticketLeverage(page, '5');
   const form = page.getByRole('form', { name: 'Order for ETH-PERP' });
-  await form.getByRole('combobox', { name: 'Size in' }).selectOption('quote');
+  await sizeIn(form, 'quote');
   await form.getByRole('textbox', { name: 'Size', exact: true }).fill('600');
   const entry = theTrade(page);
   const first = await review(entry);

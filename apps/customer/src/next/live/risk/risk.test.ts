@@ -622,6 +622,66 @@ describe('with the trade that is being drafted', () => {
     const pmAfter = supposed(pmNow, isoDraft, isoPreview, { leverageBps: 200_000, marginMode: 'cross' })!;
     const pmDangers = dangersAfter(around(pmNow), pmAfter, 'BTC-PERP');
     expect(pmDangers.some((d) => d.market === 'ETH-PERP' && d.kind === 'near liquidation')).toBe(true);
+
+    // 7. Single calculation consistency: with entry fees (venue + platform) and an attached stop,
+    //    withdrawableAfter agrees with Available after (margin + fee, stop loss not double-deducted),
+    //    pressing Cut to (maxSafeSize) clears the danger completely, and +1 sizeStep brings it right back!
+    const cutDraft: Draft = {
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      kind: 'market',
+      size: { in: 'base', amount: '0.1' },
+      leverage: '1',
+      stop: '88000',
+      target: 'none',
+    };
+    const cutAccount = own([], {
+      mode: 'standard',
+      crossAvailable: '9300',
+      markets: [btcMkt],
+    });
+    const evalAt = (baseSize: string) => {
+      const val = (Number(baseSize) * 90000).toFixed(2);
+      const fee = (Number(val) * 0.00055).toFixed(6);
+      const availAfter = (9300 - Number(val) - Number(fee)).toFixed(6);
+      return assessLiveDraft(
+        {
+          account: cutAccount,
+          venueMarkets: [vMarkets[0]!],
+          tradingWithdrawable: '9300',
+          safeOutsideCash: '0',
+          platformFeeBps: '1',
+          bills: [{ id: 'rent', name: 'Rent on the 1st', amount: '8000', dueDays: 0 }],
+          draftBook: null,
+          draftMarketId: 'BTC-PERP',
+          now: Date.parse('2026-12-25T12:00:00Z'),
+        },
+        { ...cutDraft, size: { in: 'base', amount: baseSize } },
+        {
+          ...then,
+          size: baseSize,
+          value: val,
+          margin: val,
+          price: '90000',
+          fee,
+          ifStop: '-200',
+          before: { equity: '9300', free: '9300', marginUsed: '0' },
+          after: { equity: (9300 - Number(fee)).toFixed(6), free: availAfter, marginUsed: val },
+        },
+        { leverageBps: 10_000, marginMode: 'cross' },
+      )!;
+    };
+    const initial = evalAt('0.1');
+    expect(initial.status).toBe('danger');
+    // 9300 - 9000 (margin) - 4.95 (venue 4.5bps + platform 1bp fee) = 295.05 -> $7,704.95 short of $8,000 Rent (stop loss NOT double-counted)
+    expect(initial.withdrawableAfter).toBe('295.05');
+    expect(initial.billsInDanger[0]?.shortfallAfter).toBe('7704.95');
+    expect(initial.smallestCut.is).toBe('cut');
+    const safeSz = initial.smallestCut.maxSafeSize!;
+    expect(evalAt(safeSz).status).toBe('safe');
+    const plusOneStep = (Number(safeSz) + 0.001).toFixed(3);
+    expect(evalAt(plusOneStep).status).toBe('danger');
   });
 });
 

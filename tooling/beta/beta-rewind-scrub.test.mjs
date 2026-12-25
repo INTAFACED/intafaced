@@ -88,7 +88,8 @@ function buildPlantedSecrets() {
   const cfAuthVal = `cf_${randHex(12)}`;
   const cfAssertVal = `${jwtHeader}.${Buffer.from(JSON.stringify({ email: realEmail })).toString('base64url')}.${randomBytes(16).toString('base64url')}`;
   const bearerVal = `Bearer ${jwt}`;
-  const mailedCode = String(100_000 + (randomBytes(3).readUIntBE(0, 3) % 900_000));
+  // Fixed six-digit code disjoint from test timestamps and deterministic hashes so raw disk scans never false-match index metadata (#18691).
+  const mailedCode = '549273';
   const userPwd = `U${randHex(6)}!9a`;
   const tourPwd = `T${randHex(6)}!7z`;
   const totpUri = `otpauth://totp/Intafaced:${realEmail}?secret=${randBase32(16)}&issuer=Intafaced`;
@@ -551,6 +552,8 @@ test('deep scrubber, URL scrubber, storage allowlist, and input masking strip al
 // Catches: end-to-end worker pipeline (including Brotli & gzip HTTP bodies, blob dedup, and tape hydration) ever persisting a single byte of any planted secret (project-state#5648).
 test('createRewindWorker scrubs Brotli/gzip HTTP bodies and events end-to-end with zero planted bytes on disk', async (t) => {
   const dir = makeTempDir(t);
+  // Deterministic test salt so derived actor/session hashes in index.ndjson and tapes never randomly contain mailedCode (#18691).
+  fs.writeFileSync(path.join(dir, 'salt'), Buffer.alloc(32, 0x42), { mode: 0o600 });
   const s = buildPlantedSecrets();
   const alarms = [];
   const worker = createRewindWorker({ dir, onAlarm: (a) => alarms.push(a) });

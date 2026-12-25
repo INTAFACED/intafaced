@@ -1898,8 +1898,17 @@ function computeBaselineWithdrawableAtDay(
     const raw = prep.wBase.w0 + effCarry * BigInt(day);
     return raw > 0n ? raw : 0n;
   }
-  if (!prep.wBase.known) return null;
   const mainCrash = poolCrashes.get(MAIN_USDC_POOL);
+  if (mainCrash && !mainCrash.deltaOnly && modeSupported) {
+    if (mainCrash.liquidatedInMove) return 0n;
+    if (!mainCrash.moveUnknown && mainCrash.equityAtCrashEnd !== null && mainCrash.hasOpenSurviving) {
+      if (mainCrash.equityAtCrashEnd <= mainCrash.mmAtCrashEnd) return 0n;
+      if (includeCarry && day > 0 && mainCrash.dailyCarry !== null) {
+        if (mainCrash.equityAtCrashEnd + mainCrash.dailyCarry * BigInt(day) <= mainCrash.mmAtCrashEnd) return 0n;
+      }
+    }
+  }
+  if (!prep.wBase.known) return null;
   if (!mainCrash) {
     return prep.wBase.w0;
   }
@@ -2713,10 +2722,19 @@ function computePostDraftWithdrawableAtDay(ctx: PostDraftCashContext, day: numbe
     const raw = ctx.wAfter + effCarry * BigInt(day);
     return raw > 0n ? raw : 0n;
   }
+  const mc = ctx.mainCrashAfter;
+  if (mc && !mc.deltaOnly && ctx.modeSupported) {
+    if (mc.liquidatedInMove) return 0n;
+    if (!mc.moveUnknown && mc.equityAtCrashEnd !== null && mc.hasOpenSurviving) {
+      if (mc.equityAtCrashEnd <= mc.mmAtCrashEnd) return 0n;
+      if (scenPrep.includeCarry && day > 0 && mc.dailyCarry !== null) {
+        if (mc.equityAtCrashEnd + mc.dailyCarry * BigInt(day) <= mc.mmAtCrashEnd) return 0n;
+      }
+    }
+  }
   if (!prep.wBase.known || (!ctx.modeSupported && ctx.q > 0n && ctx.draftTouchesMainUsdc)) {
     return null;
   }
-  const mc = ctx.mainCrashAfter;
   if (!mc) return ctx.wAfter;
   if (mc.deltaOnly) {
     if (mc.moveUnknown || mc.equityAtCrashEnd === null) return null;
@@ -4056,6 +4074,30 @@ function buildUnknownResult(
     }
   }
   const activeBills = scenPrep.checkBillsAtCrashDayOnly ? prep.bills.filter((b) => b.checkDay <= scenPrep.horizonDays) : prep.bills;
+  const modeSupported = prep.mode === 'standard' || prep.mode === 'unified';
+  const mainDeadAtDayUnchanged = (day: number): boolean => {
+    if (!modeSupported || affectedPoolKey === MAIN_USDC_POOL) return false;
+    if (scenPrep.scenario) {
+      const cr = scenPrep.baselinePoolCrashes.get(MAIN_USDC_POOL);
+      if (!cr || cr.deltaOnly) return false;
+      if (cr.liquidatedInMove) return true;
+      if (!cr.moveUnknown && cr.equityAtCrashEnd !== null && cr.hasOpenSurviving) {
+        if (cr.equityAtCrashEnd <= cr.mmAtCrashEnd) return true;
+        if (scenPrep.includeCarry && day > 0 && cr.dailyCarry !== null) {
+          if (cr.equityAtCrashEnd + cr.dailyCarry * BigInt(day) <= cr.mmAtCrashEnd) return true;
+        }
+      }
+      return false;
+    }
+    const mp = prep.pools.get(MAIN_USDC_POOL);
+    if (!mp || mp.members.length === 0 || mp.unknownEquity || mp.equity === null) return false;
+    if (mp.equity <= mp.totalMM) return true;
+    if (scenPrep.includeCarry && day > 0 && scenPrep.baselineDailyCarryMain !== null) {
+      const effCarry = scenPrep.baselineDailyCarryMain < 0n ? scenPrep.baselineDailyCarryMain : 0n;
+      if (mp.equity + effCarry * BigInt(day) <= mp.totalMM) return true;
+    }
+    return false;
+  };
   const bills: BillImpact[] = activeBills.map((b, idx) => {
     const bef = scenPrep.baselineBillOutcomes[idx]!;
     if (!draftTouchesMainUsdc) {
@@ -4076,8 +4118,9 @@ function buildUnknownResult(
         uncertain: bef.status === 'unknown',
       };
     }
-    // Check if safeOutsideCash alone covers this bill even when draft withdrawable is unknown!
-    const afterFromOutside = evalSingleBill(b.cumulativeNeeded, prep.safeOutsideCash, null);
+    // Check if safeOutsideCash alone covers this bill (or if an untouched main USDC pool is already liquidated)!
+    const day = scenPrep.checkBillsAtCrashDayOnly ? scenPrep.horizonDays : b.checkDay;
+    const afterFromOutside = evalSingleBill(b.cumulativeNeeded, prep.safeOutsideCash, mainDeadAtDayUnchanged(day) ? 0n : null);
     return {
       id: b.id,
       name: b.name,

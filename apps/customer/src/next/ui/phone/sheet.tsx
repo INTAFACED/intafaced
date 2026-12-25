@@ -14,6 +14,7 @@ import { CoinSlim, PhoneCoin } from './coin.tsx';
 import { PhoneDeal } from './deal.tsx';
 import { AlertForm, CloseForm, ExitForm, MarginForm, SellForm, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';
 import { Lens } from './lens.tsx';
+import { BehindSheet } from './pool.tsx';
 import { Opens, useKeyboard, useOpens, type Any, type Keyboard, type Open } from './opens.ts';
 import { MarketsList } from './room-markets.tsx';
 import { Slide, depthOf, give, rest, type Part } from './slide.ts';
@@ -206,6 +207,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         stir();
         slide.go(0, v, 0, () => {
           box.dataset['still'] = '';
+          stir();
         });
         d?.go(0, (v / h) * 1000, 0);
         return;
@@ -231,12 +233,19 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
     const before = sheet.back ?? (document.activeElement as HTMLElement | null);
     if (!latest.current.out) {
       box.setAttribute('aria-label', box.querySelector('h2,.c-name b,.s-head b')?.textContent ?? 'Page');
-      box.focus({ preventScroll: true });
+      if (top) box.focus({ preventScroll: true });
     }
     morph = find();
-    if (morph) slide.set(morph.p, 1);
-    else slide.set(size(), 0);
-    fly(latest.current.out);
+    if (!top && !latest.current.out) {
+      // Mounted behind the door: rest in place so hidden layers do not animate behind the sign-in sheet.
+      slide.set(0, 0);
+      deep()?.set(0);
+      box.dataset['still'] = '';
+    } else {
+      if (morph) slide.set(morph.p, 1);
+      else slide.set(size(), 0);
+      fly(latest.current.out);
+    }
     // It grew or shrank, because something was read or chosen. On its way its upper edge goes on from where it is; standing, that edge glides there, and the button at its foot stays under the thumb.
     let swell: Animation | null = null;
     const grow = new ResizeObserver(() => {
@@ -456,7 +465,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         data-id={sheet.id}
         tabIndex={-1}
       >
-        <Lens sheet edge={18} />
+        <Lens sheet edge={18} covered={!top} />
         <div className={`sh-slim${slim === null ? '' : ' on'}`} aria-hidden={slim === null} inert={!on}>
           {p.k === 'coin' ? <CoinSlim id={p.id} /> : <b>{slim ?? ''}</b>}
         </div>
@@ -470,7 +479,9 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
           <Opens.Provider value={sheetOpen}>
             <ColIs.Provider value={col}>
               <div className={`sh-in${p.k === 'coin' ? ' coinpage' : ''}`} data-open={FORMS.has(p.k) || undefined} inert={!on}>
-                <Guard close={close}>{body(p, at)}</Guard>
+                <BehindSheet.Provider value={!top}>
+                  <Guard close={close}>{body(p, at)}</Guard>
+                </BehindSheet.Provider>
               </div>
             </ColIs.Provider>
           </Opens.Provider>
@@ -551,7 +562,7 @@ function body(p: Any, at: number): JSX.Element {
     case 'close':
       return <CloseForm id={p.id} market={p.market} {...(p.share ? { share: p.share } : {})} at={at} />;
     case 'shift':
-      return <ShiftForm from={p.from} to={p.to} at={at} />;
+      return <ShiftForm from={p.from} to={p.to} {...(p.amount ? { amount: p.amount } : {})} at={at} />;
     case 'send':
       return (
         <SendForm to={p.to} name={p.name} {...(p.asset ? { asset: p.asset } : {})} {...(p.amount ? { amount: p.amount } : {})} at={at} />
