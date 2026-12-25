@@ -3,7 +3,7 @@
  * lines that aren't an order: "alert btc 90000", "move 100 to trading", "convert 50 usdc to hype".
  * An answer never invents: no price, no position or no figure is said in words.
  */
-import type { Dec, Known, Live, Market, MarketId, Plug, Position, Quote } from '../../plug.ts';
+import type { Dec, Known, Live, Market, MarketId, Plug, Position, Quote, Range } from '../../plug.ts';
 import type { MoneyDraft, Where } from '../../plug/money.ts';
 import { atThat, ifClosed } from '../at-price.ts';
 import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, sign, sub, toStep } from '../dec.ts';
@@ -463,6 +463,9 @@ function over<T>(source: Live<T> | undefined, get: (value: T) => Dec | null | un
   const now = figure(source?.read(), get);
   return now && { ...now, from: source };
 }
+/** The same sum as in `results`, without waiting for what every coin cost all that time, where the engine tells it alone. */
+const feesOver = (p: Plug, range: Range): Figure | undefined =>
+  p.fees ? over(p.fees(range), (v) => v) : over(p.money?.results(range), (r) => r.fees);
 const MINE: readonly [RegExp, (p: Plug) => Figure | undefined, string, boolean?][] = [
   [/^(free|available|buying power)$/, (p) => figure(p.account.read(), (a) => a.free), 'What a new trade may use'],
   [/^(equity|futures account)$/, (p) => figure(p.account.read(), (a) => accountAmount(a, 'equity')), 'Your trading account'],
@@ -485,39 +488,20 @@ const MINE: readonly [RegExp, (p: Plug) => Figure | undefined, string, boolean?]
     (p) => (p.money ? p.money.mayLeave.read() : figure(p.account.read(), (a) => accountAmount(a, 'withdrawable'))),
     'What may leave now',
   ],
+  // Only times that end now and are counted back from it. "This week" is Monday until now, and `rest.told` answers it: another sum under the same
+  // words would contradict what the findings and the page around the box say.
+  [/^(fees|fees today|fees paid|fees (paid )?(24h|last 24 hours))$/, (p) => feesOver(p, '1D'), 'Fees in the last 24 hours', true],
+  [/^fees (paid )?(7d|(last|past) 7 days)$/, (p) => feesOver(p, '1W'), 'Fees in the last 7 days', true],
+  [/^(fees (paid )?((this )?month|30d|(last|past) 30 days)|monthly fees)$/, (p) => feesOver(p, '1M'), 'Fees in the last 30 days', true],
   [
-    /^(fees|fees paid|fees (paid )?(today|24h|last 24 hours))$/,
-    (p) => over(p.money?.results('1D'), (r) => r.fees),
-    'Fees in the last 24 hours',
-    true,
-  ],
-  // "last week" is left out: the calendar week before this one is another sum than the last 7 days
-  [
-    /^(fees (paid )?((this |past )?week|7d|last 7 days)|weekly fees)$/,
-    (p) => over(p.money?.results('1W'), (r) => r.fees),
-    'Fees in the last 7 days',
-    true,
-  ],
-  [
-    /^(fees (paid )?((this |past )?month|30d|last 30 days)|monthly fees)$/,
-    (p) => over(p.money?.results('1M'), (r) => r.fees),
-    'Fees in the last 30 days',
-    true,
-  ],
-  [
-    /^(funding paid|funding (paid )?(today|24h|last 24 hours))$/,
+    /^(funding paid|funding today|funding (paid )?(24h|last 24 hours))$/,
     (p) => over(p.money?.results('1D'), (r) => r.funding),
     'Funding in the last 24 hours',
     true,
   ],
+  [/^funding (paid )?(7d|(last|past) 7 days)$/, (p) => over(p.money?.results('1W'), (r) => r.funding), 'Funding in the last 7 days', true],
   [
-    /^(funding (paid )?((this |past )?week|7d|last 7 days)|weekly funding)$/,
-    (p) => over(p.money?.results('1W'), (r) => r.funding),
-    'Funding in the last 7 days',
-    true,
-  ],
-  [
-    /^(funding (paid )?((this |past )?month|30d|last 30 days)|monthly funding)$/,
+    /^(funding (paid )?((this )?month|30d|(last|past) 30 days)|monthly funding)$/,
     (p) => over(p.money?.results('1M'), (r) => r.funding),
     'Funding in the last 30 days',
     true,
@@ -600,12 +584,13 @@ export function answer(s: Seen, names: Shelf, text: string): Row | null {
       .trim()
       .toLowerCase()
       .replace(/\s*\?+$/, ''),
-    // Only a question that names its time is answered here, and only from what was booked. "What did I pay in fees?" names none: a row of the last 24
-    // hours would hide the answer of the page around the box, which looks further back, and say 0 to somebody who paid three days ago.
-    paid = /^(?:what|how much) did i pay(?: in)?\s+((?:fees|funding)\s.*\b(?:today|24h|24 hours|week|7d|7 days|month|30d|30 days))$/.exec(
-      asked,
-    )?.[1];
-  const t = (paid ?? asked)
+    // "What did I pay in fees in the last 7 days". Without a time, or with a day or a week of the calendar, it is a question for `rest.told`: a row
+    // here would hide that answer and say another sum.
+    paid =
+      /^(?:what|how much) did i pay(?: in)? (fees|funding)(?: (?:in|over|for))?(?: the)? (24h|last 24 hours|7d|(?:last|past) 7 days|30d|(?:last|past) 30 days|(?:this )?month)$/.exec(
+        asked,
+      );
+  const t = (paid ? `${paid[1]} ${paid[2]}` : asked)
     .replace(/^(?:what(?:’|')?s|what is|how much is|how far is|show(?: me)?)\s+(?:the |my )?/, '')
     .replace(/^my\s+/, '')
     .trim();
