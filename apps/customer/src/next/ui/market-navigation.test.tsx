@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cell } from '../live/cell.ts';
-import type { Account, Known, Market, Order, Plug, Quote } from '../plug.ts';
+import type { Account, Known, Market, Order, Plug, Quote, Who } from '../plug.ts';
 import type { Asset } from '../plug/markets.ts';
 import { useMarks } from './columns/coin.tsx';
 import { soon } from './columns/home.tsx';
@@ -229,6 +229,7 @@ test('the desk opens a plain symbol before quotes, but waits for names before de
 function search(desktop = false, chart = false) {
   const empty = cell(known([])),
     orders = cell<readonly Order[]>(known([])),
+    who = cell<Who>(known({ as: 'person' as const, name: null, blocked: null })),
     open = vi.fn(),
     plug = partial<Plug>({
       mode: 'test',
@@ -239,7 +240,7 @@ function search(desktop = false, chart = false) {
       dangers: empty,
       orders,
       watchlist: { ...cell(known([btc.id, spot.id])), set: () => {} },
-      who: cell(known({ as: 'person' as const, name: null, blocked: null })),
+      who,
       quotes: cell(known({})),
       quote: () => cell<Quote>(),
       book: () => cell(known({ bids: [], asks: [] })),
@@ -279,7 +280,7 @@ function search(desktop = false, chart = false) {
         field.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...options }));
       });
   if (!desktop) type('bt');
-  return { field, open, type, key, orders, plug };
+  return { field, open, type, key, orders, plug, who };
 }
 
 // Catches: reversed arrows (#17738), or Enter landing on a hidden second BTC (#18098). Only the phone folds spot and futures into one choice.
@@ -353,6 +354,20 @@ test('Escape clears then dismisses search, and a held key cannot open Send', () 
   key('Enter');
   expect(open).toHaveBeenCalledOnce();
   expect(open.mock.calls[0]![0]).toEqual({ k: 'people' });
+});
+
+// Catches: "sign in" still standing after signing in with the keyboard, so that the next order was typed behind it and never understood.
+test.each([false, true])('after something was done from the line, it opens empty again (desktop %s)', (desktop) => {
+  const { field, key, type, who } = search(desktop),
+    start = vi.fn(async () => {});
+  act(() => who.set(known({ as: 'visitor', name: null, blocked: null, next: { words: 'Sign in', start } })));
+  type('sign in');
+  key('Enter');
+  expect(start).toHaveBeenCalledOnce();
+  act(() => field.blur());
+  act(() => field.focus());
+  expect(document.activeElement).toBe(field);
+  expect(field.value).toBe('');
 });
 
 // Catches: an answer and a chart still offering the original order while Home shows only the unfilled part.

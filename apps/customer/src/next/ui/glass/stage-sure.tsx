@@ -10,7 +10,7 @@ import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { costs, exact, gets, makes, afterwards } from '../columns/cents.ts';
 import { becameOf, becameWords, closed, turnedWords, useMade, useTurned, worthOf, type Made } from '../columns/made.ts';
 import { useStands } from '../columns/stands.ts';
-import { GuardedNow, OrderRows, figureOf, idleTitle, underOf } from '../columns/record.tsx';
+import { GuardSoon, GuardedNow, OrderRows, figureOf, idleTitle, stopSent, underOf } from '../columns/record.tsx';
 import { useLeftOpen } from '../columns/all-ends.tsx';
 import { useMarks } from '../columns/coin.tsx';
 import { marginDone, marginRows } from '../columns/margin.ts';
@@ -793,7 +793,13 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
             priced(m, set.trigger)
           ) : null
         }
-        foot={p && trade && !now.reads && became !== 'closed' && (filled || !buys) ? <GuardedNow market={p.market} as={Tell} /> : null}
+        foot={
+          p && trade && !now.reads && became !== 'closed' && (filled || !buys) ? (
+            <GuardedNow market={p.market} as={Tell} />
+          ) : trade && filled && became === 'open' && stopSent(draft) ? (
+            <GuardSoon as={Tell} />
+          ) : null
+        }
       >
         {/* What the engine said at the press is only true as long as the order still waits, and what has happened since goes before it. */}
         <div role="status">

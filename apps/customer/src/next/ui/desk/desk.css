@@ -2721,4 +2721,41 @@
   & .stopResult b:first-child {
     margin-right: 6px;
   }
+  & .broken {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 10px;
+    padding: 18px 16px;
+    text-align: center;
+    color: var(--dim);
+  }
+  & .broken .press {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: var(--r);
+    border: 1px solid var(--edge);
+    color: var(--fg);
+  }
+  & .later-veil {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    background: rgba(0, 0, 0, 0.45);
+  }
+  & .later.over {
+    position: fixed;
+    z-index: 21;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    width: min(340px, 100% - 28px);
+    padding: 20px;
+    border: 1px solid var(--edge);
+    border-radius: var(--corner);
+    background: var(--glass);
+    backdrop-filter: var(--blur);
+    box-shadow: var(--shadow);
+    outline: 0;
+  }
 }

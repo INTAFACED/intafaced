@@ -401,6 +401,10 @@
     bottom: 12px;
   }
 }
+/* This window has its room below the button in its own padding, which is counted here too: any more lifts the button onto the line above it. */
+.glass .stage.sheet .m-form > .m-inside > .m-go {
+  bottom: 0;
+}
 @container foot scroll-state(stuck: bottom) {
   .glass :is(.press, .m-go)::before {
     --main-blur: blur(20px) saturate(0.35);
