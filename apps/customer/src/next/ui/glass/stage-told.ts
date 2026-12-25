@@ -1141,50 +1141,67 @@ function bought(plug: Plug, t: string, a: Asset | undefined): Asked | null {
 }
 /** Somebody he sent money to. */
 function person(plug: Plug, t: string): Asked | null {
-  const money = plug.money;
-  if (/^who\b.*\b(send|sent|pay|paid)\b/.test(t)) {
-    const no = notRead('people', money?.people) ?? (money && notSure('people', money.people));
-    if (no) return no;
-    const all = (known(money?.people.read()) ?? []).filter((x) => x.times > 0).sort((x, y) => (y.lastSent ?? 0) - (x.lastSent ?? 0));
-    return say(
-      all.length ? `You sent money to ${all.length === 1 ? 'one person' : `${all.length} people`}` : 'You sent money to nobody yet',
-      upTo(
-        MOST,
-        all,
-        (p) =>
-          says(
-            p.name ?? `${p.address.slice(0, 6)}…${p.address.slice(-4)}`,
-            `${p.times === 1 ? 'once' : `${p.times} times`}${p.lastSent ? `, last on ${day(p.lastSent)}` : ''}`,
-          ),
-        (more) => says(`${more} people`, ''),
-      ),
-      ['Send money', { k: 'people' }],
-    );
-  }
-  if (!/^(who|when|how (much|often|many)|what|did|show)\b/.test(t)) return null;
-  const meant = whoIn(known(money?.people.read()) ?? [], t),
+  const everyone = /^who\b.*\b(send|sent|pay|paid)\b/.test(t);
+  if (!everyone && !/^(who|when|how (much|often|many)|what|did|show)\b/.test(t)) return null;
+  const money = plug.money,
+    people = known(money?.people.read()) ?? [],
+    meant = everyone ? [] : whoIn(people, t),
     p = meant.length === 1 ? meant[0] : undefined;
-  if (!money || !p?.name) return null;
-  const no = notSure('people', money.people) ?? notRead('payments', money.moves) ?? notSure('payments', money.moves);
-  if (no) return no;
-  // The list of people counts completed payments. The list of moves also holds requests that may never leave.
-  const all = (known(money.moves.read()) ?? []).filter((m) => m.to.where === 'somebody' && m.to.address === p.address),
+  if (!everyone && !p?.name) return null;
+  const no = notRead('people', money?.people) ?? (money && notSure('people', money.people));
+  if (!money || no) return no;
+  const history = money.activity?.({ what: 'money' }).read(),
+    moves = money.moves?.read(),
+    partial = history?.is !== 'known' || !!history.value.coming?.length || !!history.value.gaps.length || moves?.is !== 'known',
+    all = (known(moves) ?? []).filter((m) => m.to.where === 'somebody' && (!p || m.to.address.toLowerCase() === p.address.toLowerCase())),
+    pending = all.filter((m) => m.state === 'asking' || m.state === 'moving' || m.state === 'needs you'),
+    open = pending.find((m) => m.state === 'asking') ?? pending[0],
     sent = all.filter((m) => m.state === 'arrived'),
-    open = all.find((m) => m.state === 'asking') ?? all.find((m) => m.state === 'moving' || m.state === 'needs you'),
-    pending = open && outcomeOf(open);
-  if (sent.length > p.times) return say(`Payments to ${p.name} are being checked`, [], ACTIVITY);
-  return say(
-    p.times ? `You sent ${p.name} money ${p.times === 1 ? 'once' : `${p.times} times`}` : `No confirmed payments to ${p.name} yet`,
-    [
-      ...(pending ? [says(pending.lead, pending.figure)] : []),
-      ...sent.slice(0, 4).map((m) => {
+    showing = p ? [p] : people.filter((x) => x.times > 0).sort((x, y) => (y.lastSent ?? 0) - (x.lastSent ?? 0)),
+    incomplete = partial || sent.length !== sum(showing.map((x) => x.times));
+  const check = open && outcomeOf(open),
+    waiting = check
+      ? [says(check.lead, check.figure), ...(pending.length > 1 ? [says('Other payments to check', String(pending.length - 1))] : [])]
+      : [],
+    next: readonly [string, Page] = open
+      ? ['Check the payment', { k: 'move', id: open.id }]
+      : incomplete
+        ? ACTIVITY
+        : p
+          ? [`Send ${p.name} money`, { k: 'send', to: p.address, name: p.name }]
+          : ['Send money', { k: 'people' }];
+  const lines = p
+    ? sent.slice(0, 4).map((m) => {
         const { lead, figure } = outcomeOf(m);
         return says(m.arrives === null ? `${day(m.startedAt)}, ${lead}` : day(m.startedAt), figure);
-      }),
-      ...(!sent.length && p.lastSent ? [says('Last on', day(p.lastSent))] : []),
-    ],
-    open ? ['Check the payment', { k: 'move', id: open.id }] : [`Send ${p.name} money`, { k: 'send', to: p.address, name: p.name }],
-  );
+      })
+    : upTo(
+        MOST - waiting.length,
+        showing,
+        (one) =>
+          says(
+            one.name ?? `${one.address.slice(0, 6)}…${one.address.slice(-4)}`,
+            incomplete
+              ? 'Paid'
+              : `${one.times === 1 ? 'once' : `${one.times} times`}${one.lastSent ? `, last on ${day(one.lastSent)}` : ''}`,
+          ),
+        (more) => says(`${more} people`, ''),
+      );
+  if (incomplete)
+    return say(
+      p ? `Payments to ${p.name}` : 'Your payments',
+      [...waiting, ...lines],
+      next,
+      'The payment history is incomplete. Check Activity before sending again.',
+    );
+  const title = p
+    ? p.times
+      ? `You sent ${p.name} money ${p.times === 1 ? 'once' : `${p.times} times`}`
+      : `No confirmed payments to ${p.name} yet`
+    : showing.length
+      ? `You sent money to ${showing.length === 1 ? 'one person' : `${showing.length} people`}`
+      : 'No confirmed payments yet';
+  return say(title, [...waiting, ...lines], next);
 }
 
 /** "What happened while I was away": the sum of the card on Home. */

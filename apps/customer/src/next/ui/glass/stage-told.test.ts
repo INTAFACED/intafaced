@@ -3,11 +3,11 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { isDec, neg } from '../../base/dec.ts';
-import { month, none as emptyLists, NOW } from '../../live/money/month.testkit.ts';
+import { month, none as emptyLists, NOW, passed, hash } from '../../live/money/month.testkit.ts';
 import { movedOf, type Left } from '../../live/money/moved.ts';
 import { movesOf, peopleOf } from '../../live/money/moves.ts';
 import type { Asset, Board, Figures, Found, MarketsPart } from '../../plug/markets.ts';
-import type { Day, Money, Results } from '../../plug/money.ts';
+import type { Activity, Day, Money, Results } from '../../plug/money.ts';
 import type {
   Account,
   Change,
@@ -732,9 +732,14 @@ it('rounds half-cent amounts half-up and keeps carry negation exact without scie
 it('answers about a person from completed payments and opens an unanswered one to check it', () => {
   const paid = { ...month.left[0]!, destination: '0xmara', amount: '100.005' };
   const waiting: Left = { ...paid, nonce: '8', status: 'pending', unanswered: true, amount: '25' };
+  const activity =
+    (coming: string[] = []) =>
+    () =>
+      Object.assign(live(partial<Activity>({ gaps: [], coming })), { older: async () => false });
   const history = (...left: Left[]) => {
     const moved = movedOf({ ...emptyLists, left });
     return {
+      activity: activity(),
       people: live(peopleOf(moved, new Map([[paid.destination, 'Mara']]))),
       moves: live(movesOf(moved, NOW)),
     };
@@ -748,8 +753,23 @@ it('answers about a person from completed payments and opens an unanswered one t
   expect(answer?.lines.map((line) => line.text)).toEqual(['$24.00', '$99.005']);
   expect(answer?.page?.[1]).toEqual({ k: 'move', id: 'withdrawal:8' });
   expect(ask(history(waiting))?.title).toContain('No confirmed payments');
-  expect(ask({ ...both, moves: staleRows([]) })?.title).toContain('being checked');
-  expect(ask({ ...history(), moves: history(paid).moves })?.title).toContain('being checked');
+  for (const money of [
+    { ...both, moves: staleRows([]) },
+    { ...history(), moves: history(paid).moves },
+    { ...history(paid), moves: history(waiting).moves },
+    { ...history(), activity: activity(['Your withdrawals couldn’t be read']) },
+  ])
+    expect(ask(money)?.foot).toContain('incomplete');
+  const later = ask({ ...history(paid), moves: history(waiting).moves });
+  expect(later?.page?.[1]).toEqual({ k: 'move', id: 'withdrawal:8' });
+  const unknown = passed('out', 'XYZ', '2', 1, hash('a'), { sure: false, with: paid.destination });
+  const mixed = ask({ ...both, moves: live(movesOf(movedOf({ ...emptyLists, left: [paid], passed: [unknown] }), NOW)) });
+  expect(mixed?.lines.map((l) => l.text)).toContain('$99.005');
+  expect(mixed?.foot).toContain('incomplete');
+  const many = history(waiting, { ...waiting, nonce: '10' });
+  const who = asked(plug(many), 'who did i pay', false);
+  expect(who?.lines[1]).toMatchObject({ words: 'Other payments to check', text: '1' });
+  expect(who?.page?.[1].k).toBe('move');
   expect(title(plug({ people: staleRows([]) }), 'who did i pay')).toContain('being checked');
 });
 
