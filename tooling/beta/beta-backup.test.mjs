@@ -223,3 +223,24 @@ test('a state file the supervisor writes while it is being copied never fails th
   const r = runBackup({ root: w.root, state: w.state, now: NIGHT, env: w.env, exec: w.exec, scratch: w.scratch });
   assert.equal(r.ok, true, r.error);
 });
+
+// Catches: nightly beta backups ever sweeping ~/.intafaced/beta/rewind/ tapes or salt off-box (project-state#5648); lint/types cannot enforce directory exclusion.
+test('the nightly backup never copies files from rewind/', () => {
+  const w = world();
+  const rewindHour = path.join(w.root, 'rewind', '2026-12-02-19');
+  fs.mkdirSync(path.join(rewindHour, 'blobs'), { recursive: true });
+  fs.writeFileSync(path.join(w.root, 'rewind', 'salt'), 'rewind-salt-bytes');
+  fs.writeFileSync(path.join(rewindHour, 'sess_test.ndjson.gz'), 'tape-bytes');
+  fs.writeFileSync(path.join(rewindHour, 'index.ndjson'), '{"sessionId":"sess_test"}\n');
+  fs.writeFileSync(path.join(rewindHour, 'blobs', 'abc.json.gz'), 'blob-bytes');
+  const r = runBackup({ root: w.root, state: w.state, now: NIGHT, env: w.env, exec: w.exec, scratch: w.scratch });
+  assert.equal(r.ok, true, r.error);
+  const localHits = fs
+    .globSync(`${backupPaths(w.root).backups}/**/*`)
+    .filter((f) => /rewind|ndjson|salt/.test(path.basename(f)) || f.includes(`${path.sep}rewind${path.sep}`));
+  const remoteHits = fs
+    .globSync(`${w.remote}/snap/**/*`)
+    .filter((f) => /rewind|ndjson|salt/.test(path.basename(f)) || f.includes(`${path.sep}rewind${path.sep}`));
+  assert.deepEqual(localHits, [], 'local backup snapshot must exclude rewind/');
+  assert.deepEqual(remoteHits, [], 'off-box backup snapshot must exclude rewind/');
+});
