@@ -11,7 +11,11 @@ EXTS=$(sed -n 's/.*"format:check"[[:space:]]*:[[:space:]]*"[^{},]*{\([^}]*\)}.*/
 [ -n "$EXTS" ] || { echo "pre-commit: package.json's format:check changed shape; run pnpm format:check" >&2; exit 1; }
 FILES=$(git diff --cached --name-only --diff-filter=ACMR | grep -E "\.($EXTS)\$" || true)
 [ -z "$FILES" ] && exit 0
-if ! (cd "$TOP" && echo "$FILES" | tr '\n' '\0' | xargs -0 "$PRETTIER" --check --cache --cache-location "$TOP/node_modules/.cache/prettier"); then
+# A name of its own: prettier keeps a folder called .cache/prettier for itself, and where a file stands there every later
+# `prettier --write` fails, `pnpm check` too. This hook left such a file on 2026-12-25, so it takes that one away.
+CACHE="$TOP/node_modules/.cache"
+[ -f "$CACHE/prettier" ] && rm -f "$CACHE/prettier"
+if ! (cd "$TOP" && echo "$FILES" | tr '\n' '\0' | xargs -0 "$PRETTIER" --check --cache --cache-location "$CACHE/pre-commit-prettier"); then
   printf "\n  ✖ format: prettier --write the files above, add them, and commit again.\n\n" >&2
   exit 1
 fi

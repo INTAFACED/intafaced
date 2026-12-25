@@ -38,12 +38,38 @@ function plant({ formatCheck = 'prettier --check "**/*.{ts,tsx,mjs,js,md,json,ym
   return { dir, commit, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-test('pre-commit passes --cache and --cache-location under node_modules/.cache/prettier to prettier --check', () => {
+test('pre-commit passes --cache and --cache-location under node_modules/.cache to prettier --check', () => {
   const p = plant();
   try {
     const r = p.commit({ 'src/a.ts': 'export const a = 1;\n', 'README.txt': 'ignored\n' });
     assert.equal(r.code, 0, r.out);
-    assert.deepEqual(r.args, ['--check', '--cache', '--cache-location', join(p.dir, 'node_modules', '.cache', 'prettier'), 'src/a.ts']);
+    assert.deepEqual(r.args, [
+      '--check',
+      '--cache',
+      '--cache-location',
+      join(p.dir, 'node_modules', '.cache', 'pre-commit-prettier'),
+      'src/a.ts',
+    ]);
+  } finally {
+    p.done();
+  }
+});
+
+// Catches: the hook's cache standing as a file where prettier wants its own folder, so that `pnpm check` fails on the format after every commit.
+test('prettier can still write after a commit, also where an older hook left its file', () => {
+  const real = join(ROOT, 'node_modules', '.bin', 'prettier');
+  const p = plant({ prettier: `exec '${real}' "$@"` });
+  const cache = join(p.dir, 'node_modules', '.cache');
+  const write = () => spawnSync(real, ['--write', 'src/a.ts'], { cwd: p.dir, encoding: 'utf8' });
+  try {
+    mkdirSync(cache, { recursive: true });
+    writeFileSync(join(cache, 'prettier'), '{}');
+    assert.notEqual(write().status, 0, 'a file there stops prettier');
+    const r = p.commit({ 'src/a.ts': 'export const a = 1;\n' });
+    assert.equal(r.code, 0, r.out);
+    assert.ok(existsSync(join(cache, 'pre-commit-prettier')));
+    const after = write();
+    assert.equal(after.status, 0, after.stderr);
   } finally {
     p.done();
   }
