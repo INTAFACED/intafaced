@@ -43,7 +43,7 @@ const NEXT_PAGE: Readonly<Record<NextPage, RegExp>> = {
 /** The letters each page writes with. Until they are there it shows no figure, and by itself a browser asks for them only once the first word is laid out. */
 const LETTERS: Readonly<Record<NextPage, readonly string[]>> = {
   desk: ['src/next/base/fonts/inter.woff2'],
-  home: ['src/next/ui/glass/glass.woff2', 'src/next/ui/columns/geist.woff2'],
+  home: ['src/next/ui/glass/glass.woff2', 'src/next/base/fonts/geist.woff2'],
   phone: ['src/next/ui/glass/glass.woff2'],
   door: ['src/next/ui/glass/glass.woff2'],
 };

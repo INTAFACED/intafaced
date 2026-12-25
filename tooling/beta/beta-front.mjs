@@ -836,19 +836,26 @@ function tryPage({ name, site }) {
   }
 }
 
+export function tryCacheControl(pathname) {
+  if (pathname.startsWith('/assets/')) return 'private, max-age=31536000, immutable';
+  if (pathname.startsWith('/coins/') || pathname.startsWith('/brand/') || pathname === '/manifest.webmanifest')
+    return 'private, max-age=3600';
+  return 'private, no-store';
+}
+
 /** The preview's own file for this address; null for a page, a call and whatever only the beta has. */
 function tryFile({ site }, pathname) {
   const type = TRY_TYPES[TRY_FILE.exec(pathname)?.[1]];
   const file = path.join(site, pathname);
-  return type && fs.statSync(file, { throwIfNoEntry: false })?.isFile() ? { file, type, named: pathname.startsWith('/assets/') } : null;
+  return type && fs.statSync(file, { throwIfNoEntry: false })?.isFile() ? { file, type, cacheControl: tryCacheControl(pathname) } : null;
 }
 
-function sendTryFile(req, res, { file, type, named }, upstream) {
+function sendTryFile(req, res, { file, type, cacheControl }, upstream) {
   const up = http.request({ host: '127.0.0.1', port: upstream, method: 'HEAD', path: '/', headers: { host: APP.upstreamHost } }, (ur) => {
     ur.resume();
     const zip = /\bgzip\b/.test(String(req.headers['accept-encoding'])) && !/^(?:image\/(?!svg)|font)/.test(type);
     const out = { ...responseHeaders(ur), 'content-type': type, vary: 'Accept-Encoding' };
-    out['cache-control'] = named ? 'private, max-age=31536000, immutable' : 'private, no-store';
+    out['cache-control'] = cacheControl;
     delete out['content-length'];
     if (zip) out['content-encoding'] = 'gzip';
     res.writeHead(200, out);
