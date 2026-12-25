@@ -1420,6 +1420,7 @@ describe('sending a ladder', () => {
       expect(made.preview.margin).toBe('295.5');
       now.leverageBps = 400_000;
       expect(await running(tab.send(made))).toMatchObject({ result: 'refused', code: 'next.leverage_changed' });
+      expect(vi.mocked(venue.leverage).mock.calls.at(-1)?.[4]).toBe(true);
       expect(out.left()).toEqual([]);
       // And with that one it isn't even offered.
       expect(await running(tab.review(ladder({ stop: '48000' })))).toMatchObject({ refused: 'next.stop_past_liquidation' });
@@ -1436,7 +1437,8 @@ describe('sending a ladder', () => {
       const { leverage } = venue;
       vi.spyOn(venue, 'leverage').mockImplementation(async (...args) => {
         const back = await leverage(...args);
-        if (!back.ok || !back.data.value || x.state.submits < after) return back;
+        // A cached answer still says the setting is right. Only a fresh read can see the other device's change.
+        if (!back.ok || !back.data.value || x.state.submits < after || !args[4]) return back;
         return { ...back, data: { ...back.data, value: { ...back.data.value, ...change } } };
       });
       const answer = await press(x.tab(), draft);

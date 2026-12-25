@@ -1848,7 +1848,7 @@ export function createOrders(deps: OrdersDeps) {
     if (onceSet) {
       for (let look = 0; ; look += 1) {
         // The exchange itself, never what a screen read: that it took the change doesn't say that the market stands so.
-        const back = await venue().leverage(owner, symbol);
+        const back = await venue().leverage(owner, symbol, undefined, undefined, true);
         if (back.ok && back.data.value && sameSetting(back.data.value, onceSet)) break;
         if (look === 3)
           return refusal(
