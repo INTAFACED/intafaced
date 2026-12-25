@@ -806,6 +806,136 @@ describe('when the real prices are away', () => {
     expect((await w.venue.spotNow()).value).toEqual(await both());
   });
 
+  // Catches: hot market-wide reads allocating unfrozen arrays on every call, or serving stale spotDays/spotNow/perpetualPrices after a market update.
+  it('reuses frozen spotDays, spotNow, and perpetualPrices snapshots until mutated, and reflects every change at once', async () => {
+    const w = world();
+    expect(await codeOf(w.venue.perpetualPrices())).toBe('feed_stale');
+
+    w.live('BTC', { bid: '99900', ask: '100000' });
+    w.venue.onPrices({
+      coin: 'BTC',
+      mark: '99950',
+      oracle: '99940',
+      dayOpen: '98000',
+      funding: null,
+      openInterest: null,
+      dayBaseVolume: '12',
+      dayVolume: '1200000',
+    });
+    w.live('HYPE', { bid: '40.1', ask: '40.2' });
+
+    const days1 = await w.venue.spotDays();
+    const now1 = await w.venue.spotNow();
+    const perps1 = await w.venue.perpetualPrices();
+    expect(Object.isFrozen(days1) && Object.isFrozen(days1.value)).toBe(true);
+    expect(Object.isFrozen(now1) && Object.isFrozen(now1.value)).toBe(true);
+    expect(Object.isFrozen(perps1) && Object.isFrozen(perps1.value)).toBe(true);
+
+    // Repeated reads without mutation return the exact same frozen references even after the clock advances.
+    w.now += 500;
+    expect(await w.venue.spotDays()).toBe(days1);
+    expect(await w.venue.spotNow()).toBe(now1);
+    expect(await w.venue.perpetualPrices()).toBe(perps1);
+
+    // onPrices with unchanged dayOpen invalidates perpetualPrices while leaving spotDays and spotNow cached.
+    w.venue.onPrices({
+      coin: 'BTC',
+      mark: '100500',
+      oracle: '100490',
+      dayOpen: '98000',
+      funding: null,
+      openInterest: null,
+      dayBaseVolume: '13',
+      dayVolume: '1300000',
+    });
+    expect(await w.venue.spotDays()).toBe(days1);
+    expect(await w.venue.spotNow()).toBe(now1);
+    const perps2 = await w.venue.perpetualPrices();
+    expect(perps2).not.toBe(perps1);
+    expect(perps2.value.find((p) => p.symbol === BTC)?.markPrice).toBe(a('100500'));
+    expect(await w.venue.perpetualPrices()).toBe(perps2);
+
+    // onPrices changing a non-ownable coin's dayOpen invalidates perpetualPrices, not spotDays.
+    w.venue.onPrices({
+      coin: 'xyz:TSLA',
+      mark: '250',
+      oracle: '250',
+      dayOpen: '240',
+      funding: null,
+      openInterest: null,
+      dayBaseVolume: null,
+      dayVolume: null,
+    });
+    expect(await w.venue.spotDays()).toBe(days1);
+    const perps3 = await w.venue.perpetualPrices();
+    expect(perps3).not.toBe(perps2);
+    expect(perps3.value.find((p) => p.symbol === 'xyz:TSLA-PERP')?.markPrice).toBe(a('250'));
+
+    // onPrices changing an ownable coin's dayOpen immediately invalidates spotDays even with a frozen clock.
+    w.venue.onPrices({
+      coin: 'BTC',
+      mark: '100500',
+      oracle: '100490',
+      dayOpen: '99000',
+      funding: null,
+      openInterest: null,
+      dayBaseVolume: '13',
+      dayVolume: '1300000',
+    });
+    const lastPriceAt = new Date(w.now);
+    const days2 = await w.venue.spotDays();
+    expect(days2).not.toBe(days1);
+    expect(days2.value.find((d) => d.symbol === 'BTC-USDC')?.openPrice).toBe(a('99000'));
+    expect(await w.venue.spotDays()).toBe(days2);
+
+    // Bringing a previously-away coin live fires listingChanged; once live, further non-ownable onBook updates leave spotNow cached, while ownable onBook invalidates spotNow immediately.
+    w.book('xyz:TSLA', { bid: '249', ask: '251' });
+    const nowAfterTslaLive = await w.venue.spotNow();
+    w.book('xyz:TSLA', { bid: '249.5', ask: '251.5' });
+    expect(await w.venue.spotNow()).toBe(nowAfterTslaLive);
+    w.book('BTC', { bid: '100400', ask: '100410' });
+    const now2 = await w.venue.spotNow();
+    expect(now2).not.toBe(nowAfterTslaLive);
+    expect(now2.value.find((s) => s.symbol === 'BTC-USDC')).toMatchObject({ bid: a('100400'), ask: a('100410') });
+    expect(await w.venue.spotNow()).toBe(now2);
+
+    // onTrades on an ownable coin invalidates spotNow immediately; duplicate trade IDs do not.
+    w.venue.onTrades('BTC', [{ id: 'dup-1', px: '100405', sz: '0.2', takerSide: 'buy', timeMs: w.now }]);
+    const now3 = await w.venue.spotNow();
+    expect(now3).not.toBe(now2);
+    expect(now3.value.find((s) => s.symbol === 'BTC-USDC')?.newest?.price).toBe(a('100405'));
+    w.venue.onTrades('BTC', [{ id: 'dup-1', px: '100405', sz: '0.2', takerSide: 'buy', timeMs: w.now }]);
+    expect(await w.venue.spotNow()).toBe(now3);
+
+    // onAway invalidates spotNow and perpetualPrices immediately and shifts perpetualPrices reportedAt to the last price time.
+    const perpsBeforeAway = await w.venue.perpetualPrices();
+    w.now += 5_000;
+    w.venue.onAway(['BTC', 'HYPE', 'xyz:TSLA'], 'feed dropped');
+    const now4 = await w.venue.spotNow();
+    const perps4 = await w.venue.perpetualPrices();
+    expect(now4).not.toBe(now3);
+    expect(now4.value.find((s) => s.symbol === 'BTC-USDC')).toMatchObject({ bid: null, ask: null });
+    expect(perps4).not.toBe(perpsBeforeAway);
+    expect(perps4.reportedAt).toEqual(lastPriceAt);
+    expect(perps4.asOf).toEqual(new Date(w.now));
+
+    // listingChanged (adding a new ownable coin) invalidates all three caches immediately.
+    const daysBeforeList = await w.venue.spotDays();
+    const nowBeforeList = await w.venue.spotNow();
+    const perpsBeforeList = await w.venue.perpetualPrices();
+    w.venue.list([
+      { coin: 'ETH', dex: null, szDecimals: 4, maxLeverage: 25, onlyIsolated: false, marginTiers: [{ from: '0', maxLeverage: 25 }] },
+    ]);
+    const daysAfterList = await w.venue.spotDays();
+    const nowAfterList = await w.venue.spotNow();
+    const perpsAfterList = await w.venue.perpetualPrices();
+    expect(daysAfterList).not.toBe(daysBeforeList);
+    expect(nowAfterList).not.toBe(nowBeforeList);
+    expect(perpsAfterList).not.toBe(perpsBeforeList);
+    expect(daysAfterList.value.some((d) => d.symbol === 'ETH-USDC')).toBe(true);
+    expect(nowAfterList.value.some((s) => s.symbol === 'ETH-USDC')).toBe(true);
+  });
+
   // Catches: a feed that goes quiet without telling, and prices of a minute ago still being traded on.
   it('a minute without a price counts as away', async () => {
     const w = btc();
