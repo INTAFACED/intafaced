@@ -592,17 +592,15 @@ export function reloadAllVenueReads() {
   for (const entry of entries.values()) restart(entry);
 }
 
-/** An order cannot change another market's public chart. Leave its timer or live feed running only while it has a current answer. */
+/** An order cannot change another coin's past prices. The compact read asks for whole history, but a fallback candle array may lack its newest minutes. */
 function currentOtherChart(entry: Entry, asset: string): boolean {
-  const other =
-    /^next-past:([A-Z0-9]+)-(?:PERP|USDC) \d+[mhdw]$/.exec(entry.key)?.[1] ??
-    /^venue-candles:([A-Z0-9]+)-(?:PERP|USDC):\d+[mhdw]$/.exec(entry.key)?.[1];
+  const other = /^next-past:([A-Z0-9]+)-(?:PERP|USDC) (?:15m|30m|2h|1d)$/.exec(entry.key)?.[1];
   if (!other || other === asset) return false;
-  if (entry.inFlight || entry.startedFromKept || entry.lastReadFailedAt !== null || entry.snapshot.failure || !fresh(entry)) return false;
+  if (entry.live || entry.inFlight || entry.startedFromKept || entry.lastReadFailedAt !== null || entry.snapshot.failure || !fresh(entry))
+    return false;
   const data = entry.snapshot.data;
   const value = plain(data) ? data.value : null;
-  if (Array.isArray(value) ? value.length === 0 : !plain(value) || !value.close) return false;
-  if (entry.live) return entry.parked && entry.live.up && Date.now() >= entry.live.heardAt && standsFor(entry.live, entry) > 0;
+  if (!plain(value) || typeof value.close !== 'string' || !value.close) return false;
   return entry.timer !== undefined && nextRefreshAt(entry, every(entry)) > Date.now();
 }
 
