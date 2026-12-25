@@ -90,6 +90,8 @@ import {
   type VenueIntent,
   type VenueLegOutcome,
   type VenueMarginMode,
+  type VenueMarksListener,
+  type VenueMarksUpdate,
   type VenueOrderPreview,
   type VenuePerpetualPrice,
   type VenuePositionMode,
@@ -145,9 +147,10 @@ import {
   type Market,
   type PracticeOptions,
   type RealBook,
+  type RealPrices,
 } from './engine.js';
 import { feeOn, PRACTICE_FEE_SCHEDULE, tierAt, volumeOf } from './fees.js';
-import { BPS_PER_X, PRICE_SIGNIFICANT_FIGURES } from './market.js';
+import { BPS_PER_X, PRICE_SIGNIFICANT_FIGURES, symbolOf } from './market.js';
 import { ReplayManager } from './replay/manager.js';
 import { arrivesOf, payIn, settle, takeOut, WITHDRAWAL_ARRIVAL_SECONDS, WITHDRAWAL_FEE, withdrawalProblem } from './moves.js';
 import { digestOf, practiceTypedData, signerOf } from './signing.js';
@@ -234,6 +237,8 @@ const REMOVAL_RULE =
   "Margin can be taken out while what stays is at least the larger of the position's value over its leverage and a tenth of its value.";
 
 const LISTING_KEPT_MS = 1_000;
+/** Keeps the downstream marks stream alive during quiet stretches before its 10-second silence cut-off. */
+const MARKS_HEARTBEAT_MS = 5_000;
 
 /** What an order fills at one price. `mark`: where the market stands by then, for a part that waits. Without it: where it stands now. */
 type Part = Level & { readonly mark?: Amount };
@@ -255,6 +260,12 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   private readonly books: BorrowedBooks | null;
   private readonly pasts: AccountPasts | null;
   private readonly replays: ReplayManager;
+  private readonly markListeners = new Set<VenueMarksListener>();
+  private readonly pendingMarks = new Map<string, Amount>();
+  private pendingMarksWhole = false;
+  private marksFlushQueued = false;
+  private marksLive = false;
+  private lastMarksSentAt = Number.NEGATIVE_INFINITY;
   private forgottenAt = 0;
 
   constructor(options: PracticeVenueOptions) {
@@ -352,14 +363,65 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   override tick(): void {
+    const hadLiveMarks = this.markListeners.size > 0 ? this.countLiveMarks() : 0;
     super.tick();
     this.pasts?.tick();
     this.copies?.tick();
     const now = this.clock().getTime();
     this.creditDue(now);
+    this.tickMarks(hadLiveMarks, now);
     if (now - this.forgottenAt < FORGET_EVERY_MS) return;
     this.forgottenAt = now;
     this.store.forgetActionsBefore(now - ACTIONS_FORGOTTEN_AFTER_MS);
+  }
+
+  override onPrices(p: RealPrices): void {
+    if (this.markListeners.size === 0) {
+      super.onPrices(p);
+      return;
+    }
+    const m = this.traded.get(symbolOf(p.coin));
+    if (!m) {
+      super.onPrices(p);
+      return;
+    }
+    const prevLive = this.hasLiveMark(m);
+    const prevMark = prevLive && m.prices !== null ? m.prices.mark : null;
+    super.onPrices(p);
+    const prices = m.prices;
+    if (!m.fresh.prices || prices === null || prices.mark <= ZERO) {
+      if (prevLive) {
+        this.pendingMarks.delete(m.symbol);
+        this.syncMarksAfterAway('mark price is not above zero');
+      }
+      return;
+    }
+    const nextMark = prices.mark;
+    if (prevLive && prevMark === nextMark) return;
+    if (!this.marksLive) {
+      this.marksLive = true;
+      this.pendingMarksWhole = true;
+    }
+    this.pendingMarks.set(m.symbol, nextMark);
+    this.queueMarksFlush();
+  }
+
+  override onAway(coins: readonly string[], why: string): void {
+    if (this.markListeners.size === 0) {
+      super.onAway(coins, why);
+      return;
+    }
+    let lostAny = false;
+    for (const coin of coins) {
+      const m = this.traded.get(symbolOf(coin));
+      if (m && this.hasLiveMark(m)) {
+        lostAny = true;
+        this.pendingMarks.delete(m.symbol);
+      }
+    }
+    super.onAway(coins, why);
+    if (!lostAny) return;
+    this.syncMarksAfterAway(why);
   }
 
   private asOf<T>(value: T, reportedAt?: Date): AsOf<T> {
@@ -546,6 +608,122 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     if (m.away) listener.onRefusal(this.away(m));
     m.tradeListeners.add(tell);
     return () => m.tradeListeners.delete(tell);
+  }
+
+  watchMarks(listener: VenueMarksListener): () => void {
+    if (this.markListeners.size > 0 && (this.pendingMarks.size > 0 || this.pendingMarksWhole)) this.flushPendingMarks();
+    const marks = this.liveMarks();
+    this.marksLive = marks.length > 0;
+    const isFirst = this.markListeners.size === 0;
+    if (marks.length > 0) {
+      const payload = this.asOf<VenueMarksUpdate>({ whole: true, marks });
+      if (isFirst) this.lastMarksSentAt = payload.asOf.getTime();
+      listener.onMarks(payload);
+    } else {
+      listener.onRefusal({ venueId: this.venue.id, code: 'feed_stale', detail: 'The live prices have not arrived yet.' });
+    }
+    this.markListeners.add(listener);
+    return () => {
+      if (!this.markListeners.delete(listener)) return;
+      if (this.markListeners.size === 0) {
+        this.pendingMarks.clear();
+        this.pendingMarksWhole = false;
+        this.marksLive = false;
+      }
+    };
+  }
+
+  private hasLiveMark(m: Market): boolean {
+    return m.fresh.prices && m.prices !== null && m.prices.mark > ZERO;
+  }
+
+  private liveMarks(): { readonly symbol: string; readonly mark: Amount }[] {
+    const marks: { symbol: string; mark: Amount }[] = [];
+    for (const m of this.traded.values()) {
+      const prices = m.prices;
+      if (m.fresh.prices && prices !== null && prices.mark > ZERO) marks.push({ symbol: m.symbol, mark: prices.mark });
+    }
+    return marks;
+  }
+
+  private countLiveMarks(): number {
+    let count = 0;
+    for (const m of this.traded.values()) if (this.hasLiveMark(m)) count += 1;
+    return count;
+  }
+
+  private emitMarks(update: VenueMarksUpdate): void {
+    if (this.markListeners.size === 0) return;
+    const payload = this.asOf(update);
+    this.lastMarksSentAt = payload.asOf.getTime();
+    for (const listener of [...this.markListeners]) {
+      if (this.markListeners.has(listener)) listener.onMarks(payload);
+    }
+  }
+
+  private emitMarksRefusal(detail: string): void {
+    if (this.markListeners.size === 0) return;
+    const refusal: VenueRefusal = { venueId: this.venue.id, code: 'feed_stale', detail };
+    for (const listener of [...this.markListeners]) {
+      if (this.markListeners.has(listener)) listener.onRefusal(refusal);
+    }
+  }
+
+  private flushPendingMarks(): void {
+    this.marksFlushQueued = false;
+    if (this.markListeners.size === 0) {
+      this.pendingMarks.clear();
+      this.pendingMarksWhole = false;
+      return;
+    }
+    const whole = this.pendingMarksWhole;
+    this.pendingMarksWhole = false;
+    if (whole) {
+      this.pendingMarks.clear();
+      const marks = this.liveMarks();
+      if (marks.length === 0) return;
+      this.emitMarks({ whole: true, marks });
+      return;
+    }
+    if (this.pendingMarks.size === 0) return;
+    const marks: { symbol: string; mark: Amount }[] = [];
+    for (const [symbol, mark] of this.pendingMarks) marks.push({ symbol, mark });
+    this.pendingMarks.clear();
+    this.emitMarks({ whole: false, marks });
+  }
+
+  private queueMarksFlush(): void {
+    if (this.marksFlushQueued) return;
+    this.marksFlushQueued = true;
+    queueMicrotask(() => this.flushPendingMarks());
+  }
+
+  private syncMarksAfterAway(why: string): void {
+    const remaining = this.liveMarks();
+    if (remaining.length === 0) {
+      this.pendingMarks.clear();
+      this.pendingMarksWhole = false;
+      if (this.marksLive) {
+        this.marksLive = false;
+        this.emitMarksRefusal(`The live prices are away: ${why}.`);
+      }
+      return;
+    }
+    this.pendingMarks.clear();
+    this.pendingMarksWhole = true;
+    this.queueMarksFlush();
+  }
+
+  private tickMarks(hadLiveMarks: number, now: number): void {
+    if (this.markListeners.size === 0) return;
+    const nowLiveMarks = this.countLiveMarks();
+    if (nowLiveMarks < hadLiveMarks) {
+      this.syncMarksAfterAway('no new price for a minute');
+      return;
+    }
+    if (this.marksLive && !this.marksFlushQueued && now - this.lastMarksSentAt >= MARKS_HEARTBEAT_MS) {
+      this.emitMarks({ whole: false, marks: [] });
+    }
   }
 
   async bestPrices(symbol: string): Promise<AsOf<VenueBestPrices>> {
