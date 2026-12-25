@@ -36,7 +36,7 @@ describe('the test exchange and one client id signed twice', () => {
     expect(await resting()).toEqual([]);
   });
 
-  // Catches: applyReplace bypassing mergesSameId: false via raw state.orders.get(newId) or placing a second order when replacing an already-canceled order under a fresh nonce (project-state#5640); types, schemas, lint and place_order tests miss replace_order.
+  // Catches: applyReplace bypassing mergesSameId: false via raw state.orders.get(newId) or placing a second order when replacing an already-canceled order under a fresh nonce; types, schemas, lint and place_order tests miss replace_order.
   it('refuses a second replace under a fresh nonce with order_final and leaves one replacement order', async () => {
     await kit.onVenue(ethPerp('order:test:replace-orig', { price: parseAmount('1900') }));
     const [orig] = await resting();
@@ -55,7 +55,7 @@ describe('the test exchange and one client id signed twice', () => {
     expect(open[0]!.price).toBe(parseAmount('1910'));
   });
 
-  // Catches: applyReplace silently merging via raw state.orders.get(newId) when two live orders are replaced with the same replacement client id under mergesSameId: false (project-state#5640); types, schemas, lint and place_order tests miss replace_order.
+  // Catches: applyReplace silently merging via raw state.orders.get(newId) when two live orders are replaced with the same replacement client id under mergesSameId: false; types, schemas, lint and place_order tests miss replace_order.
   it('places a second replacement when another live order is replaced with an already-used client id', async () => {
     await kit.onVenue(ethPerp('order:test:replace-live-1', { price: parseAmount('1900') }));
     await kit.onVenue(ethPerp('order:test:replace-live-2', { price: parseAmount('1905') }));
