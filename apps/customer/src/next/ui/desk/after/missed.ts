@@ -79,7 +79,11 @@ export function missed(s: Seen): Missed[] {
         : { id: 'lost', weight: 78, words: one.words.replace(/^\S+ wasn’t/, lost.length + ' markets weren’t'), tab: 'history' },
     );
   for (const o of s.orders)
-    if (cmp(o.filled, '0') > 0 && s.fills.some((f) => within(f.at) && f.market === o.market && f.side === o.side && f.price === o.price))
+    if (
+      typeof o.filled === 'string' &&
+      cmp(o.filled, '0') > 0 &&
+      s.fills.some((f) => within(f.at) && f.market === o.market && f.side === o.side && f.price === o.price)
+    )
       out.push({ id: o.id, weight: 48, words: 'Your ' + base(o.market) + ' limit filled in part at ' + price(o.price), market: o.market });
   for (const p of s.positions)
     if (p.room != null && cmp(p.room, '0.03') < 0)

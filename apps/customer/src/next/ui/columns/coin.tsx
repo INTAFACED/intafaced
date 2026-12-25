@@ -5,7 +5,7 @@ import { inCents } from '../../base/total.ts';
 import { coinsWithStops, currentStop, positionsWithExits } from '../../base/held.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { add, cmp, neg } from '../../base/dec.ts';
-import { dearestFirst } from '../../base/distance.ts';
+import { dearestFirst, waitingSize } from '../../base/distance.ts';
 import { type JSX } from 'react';
 import { atLiquidation } from '../../base/at-price.ts';
 import { atExit } from '../../base/exits.ts';
@@ -95,7 +95,7 @@ export function useMarks(a: Asset | null): readonly Mark[] {
     here = (market: string) => a?.markets.includes(market),
     waiting = (orders ?? [])
       .filter((o) => here(o.market))
-      .map((o) => [o.id, o.price, o.side, o.role, o.size, o.filled].join('|'))
+      .map((o) => [o.id, o.price, o.side, o.role, o.size, typeof o.filled, waitingSize(o)].join('|'))
       .join(),
     watching = (alerts?.list ?? [])
       .filter((x) => here(x.market))
@@ -315,7 +315,13 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               id={`order:${o.id}`}
               to={{ k: 'order', id: o.id }}
               name={`${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size)}`}
-              more={Number(o.filled) ? `${many(o.filled)} done` : ''}
+              more={
+                typeof o.filled !== 'string'
+                  ? `${many(o.filled.remaining)} left · Fill unknown`
+                  : cmp(o.filled, '0') > 0
+                    ? `${many(o.filled)} done`
+                    : ''
+              }
               a={priced(m, o.price ?? o.trigger)}
               b=""
               c={(o.price ?? o.trigger) ? <Away id={o.market} to={(o.price ?? o.trigger)!} /> : ''}

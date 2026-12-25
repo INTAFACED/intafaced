@@ -17,10 +17,19 @@ import {
   type VenueTrigger,
 } from '@intafaced/venue-contracts';
 import type { ReadTurn } from '@intafaced/market-reader';
+
+/** Thrown when a fresh action reuses an already-known client order id: rolled back and reported as `already_submitted` on top-level submits. */
+export class DuplicateClientOrderIdError extends VenueRefusalError {
+  constructor(venueId: string) {
+    super({ venueId, code: 'venue_rejected', detail: 'duplicate client order id: an order with this key already exists on this account' });
+    this.name = 'DuplicateClientOrderIdError';
+  }
+}
 import {
   atLeastZero,
   bookFill,
   freeCoin,
+  holdsOf,
   hourOf,
   HOUR_MS,
   isForCoin,
@@ -947,7 +956,7 @@ export class PracticeEngine {
     const m = this.shownBy(intent.symbol);
     const cloid = venueClientOrderId(this.options.id, intent.clientOrderKey);
     const before = this.known(tx, cloid);
-    if (before) return { order: before.order, short: null };
+    if (before) throw new DuplicateClientOrderIdError(this.options.id);
     this.checkOrder(m, intent);
     this.checkBuilder(tx.state, intent);
     const coin = coinOf(intent.symbol);
@@ -965,6 +974,9 @@ export class PracticeEngine {
       this.refuse('venue_rejected', 'this order only closes, and there is no position for it to close');
     this.checkWorth(s, m, intent);
     const amount = intent.reduceOnly ? min(intent.amount, closable) : intent.amount;
+    const withinPosition = !intent.reduceOnly && compare(amount, closable) <= 0;
+    const holdsBefore = withinPosition ? holdsOf(s, this.marketOf) : null;
+    const freeBefore = withinPosition ? (riskOf(s, this.markOf, this.marketOf)?.free ?? null) : null;
     const immediate = intent.type === 'market' || intent.timeInForce === 'IOC';
     const takes = this.takesNow(tx, m, { ...intent, amount });
     this.leaveOwn(tx, { ...intent, amount }, takes);
@@ -975,9 +987,13 @@ export class PracticeEngine {
       else tx.joined.set(cloid, this.shownAt(m, side, price));
     }
     this.fitClosing(tx, m.symbol);
-    if (intent.reduceOnly || compare(amount, closable) <= 0) return { order: o.order, short: null };
+    if (intent.reduceOnly || (holdsBefore !== null && !this.addsHold(holdsBefore, s))) {
+      return { order: o.order, short: null };
+    }
     const { free } = this.riskNow(s);
-    if (free >= ZERO) return { order: o.order, short: null };
+    if (free >= ZERO || (withinPosition && freeBefore !== null && compare(free, freeBefore) > 0)) {
+      return { order: o.order, short: null };
+    }
     const lacks = this.shortOf(`this order needs ${this.missing(free)} ${ASSET} more than the money you have free`);
     if (short === 'refuse') throw new VenueRefusalError(lacks);
     return { order: o.order, short: lacks };
@@ -1151,23 +1167,40 @@ export class PracticeEngine {
     if (mine) this.cancel(tx, mine, 'margin');
   }
 
+  private addsHold(before: ReadonlyMap<string, Amount>, state: AccountState): boolean {
+    for (const [id, after] of holdsOf(state, this.marketOf)) {
+      if (compare(after, before.get(id) ?? ZERO) > 0) return true;
+    }
+    return false;
+  }
+
   /** Does the deal unless the account can't carry what it opens. Then nothing of it happened, and the answer is false. */
   private ifCarried(
     tx: AccountChange,
     o: PlacedOrder,
-    how: { readonly size: Amount; readonly deal: (mine: PlacedOrder) => void; readonly enough: (after: Risk) => boolean },
+    how: {
+      readonly size: Amount;
+      readonly deal: (mine: PlacedOrder) => void;
+      readonly enough: (after: Risk) => boolean;
+      readonly checkHolds?: boolean;
+    },
   ): boolean {
     const key = orderKey(o);
     // A coin that is sold only brings dollars: there is nothing to carry.
     const opens = !(isForCoin(o) && o.order.side === 'sell') && compare(how.size, this.closable(tx.state, o.order)) > 0;
+    const watchHolds = how.checkHolds === true && !opens && !(isForCoin(o) && o.order.side === 'sell');
+    const holdsBefore = watchHolds ? holdsOf(tx.state, this.marketOf) : null;
+    const freeBefore = watchHolds ? (riskOf(tx.state, this.markOf, this.marketOf)?.free ?? null) : null;
     let short = false;
     try {
       tx.attempt(() => {
         const mine = tx.state.orders.get(key);
         if (!mine) throw new Error(`order ${key} left while it was filling`);
         how.deal(mine);
-        const after = opens ? riskOf(tx.state, this.markOf, this.marketOf) : null;
-        short = after !== null && !how.enough(after);
+        const holdGrew = holdsBefore !== null && this.addsHold(holdsBefore, tx.state);
+        const after = opens || holdGrew ? riskOf(tx.state, this.markOf, this.marketOf) : null;
+        const improved = !opens && holdGrew && freeBefore !== null && after !== null && compare(after.free, freeBefore) > 0;
+        short = after !== null && !how.enough(after) && !improved;
         if (short) this.refuse('insufficient_balance', 'the account can no longer carry this order');
       });
     } catch (error) {
@@ -1210,7 +1243,8 @@ export class PracticeEngine {
           this.meetNow(tx, m, mine);
         };
         if (o.order.reduceOnly) goOff(o);
-        else if (!this.ifCarried(tx, o, { size, deal: goOff, enough: (after) => after.free >= ZERO })) this.failShort(tx, o);
+        else if (!this.ifCarried(tx, o, { size, deal: goOff, enough: (after) => after.free >= ZERO, checkHolds: true }))
+          this.failShort(tx, o);
       }
     });
   }

@@ -1,5 +1,6 @@
 /** The last thing a person changed, wherever they did it: in a form, on a chart or by a sentence. So that "undo" always speaks about that one. */
 import type { Draft, MarketId, Outcome, Plug } from '../../plug.ts';
+import { isZero } from '../dec.ts';
 import { heldIn } from '../held.ts';
 import { marketsOf, val, type Undo } from './rows.ts';
 
@@ -85,7 +86,8 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
   }
   if (d.do === 'cancel' && d.orders !== 'all' && d.orders.length === 1) {
     const o = val(plug.orders.read())?.find((x) => x.id === d.orders[0]);
-    if (!o?.price || o.kind !== 'limit' || o.role || o.trigger || o.waitsFor || Number(o.filled)) return null;
+    if (!o?.price || o.kind !== 'limit' || o.role || o.trigger || o.waitsFor || typeof o.filled !== 'string' || !isZero(o.filled))
+      return null;
     return {
       words: 'cancelling the order: it is placed again',
       do: {
@@ -127,8 +129,8 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
 /** What an order left behind can take it back: one that waits for its price is cancelled, as long as nothing of it was filled. Everything else as `undoOf` said before it went out. */
 export function undoAfter(plug: Plug, d: Draft, out: Outcome, before: Undo | null): Pick<Did, 'undo' | 'why'> {
   const waits =
-      (d.do === 'open' || (d.do === 'close' && d.kind === 'limit')) && out.result === 'accepted' && !Number(out.filled) ? out.orders : [],
-    still = (): boolean => !!val(plug.orders.read())?.some((o) => waits.includes(o.id) && !Number(o.filled));
+      (d.do === 'open' || (d.do === 'close' && d.kind === 'limit')) && out.result === 'accepted' && isZero(out.filled) ? out.orders : [],
+    still = (): boolean => !!val(plug.orders.read())?.some((o) => waits.includes(o.id) && typeof o.filled === 'string' && isZero(o.filled));
   if (waits.length)
     return {
       undo: {
