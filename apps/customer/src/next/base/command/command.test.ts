@@ -654,9 +654,28 @@ it('answers what fees and funding cost this week and this month, and never a zer
     'funding paid this month',
   ])
     expect(said(known, text), text).toEqual(['−65.43 USDC', 'Funding in the last 30 days', copy('-65.43')]);
-  expect(said(known, 'what did I pay in fees today?')).toEqual(['−1.11 USDC', 'Fees in the last 24 hours', copy('-1.11')]);
+  for (const text of ['what did I pay in fees today?', 'how much did I pay in fees last 24 hours', 'fees 24h', 'fees today', 'fees'])
+    expect(said(known, text), text).toEqual(['−1.11 USDC', 'Fees in the last 24 hours', copy('-1.11')]);
+  for (const text of ['what did I pay in funding today?', 'funding 24h', 'funding paid'])
+    expect(said(known, text), text).toEqual(['−2.22 USDC', 'Funding in the last 24 hours', copy('-2.22')]);
   // the rate of now is no answer to what was paid, and the week before this one is another sum
   for (const text of ['what did I pay in funding on eth', 'fees last week']) expect(said(known, text), text).toBeUndefined();
+  // the question the app itself suggests names no time: a row of one day here would hide the page's own answer, which looks further back (#18697)
+  for (const text of [
+    'what did I pay in fees?',
+    'What did I pay in fees',
+    'how much did I pay in fees',
+    'how much did I pay in fees?',
+    'what did I pay in funding?',
+    'what did I pay in fees last month?',
+    'what did I pay in fees yesterday',
+  ]) {
+    known.type(text);
+    expect(
+      known.read().rows.filter((r) => r.typed),
+      text,
+    ).toEqual([]);
+  }
 
   const loading = boxOf(() => ({ read: () => ({ is: 'loading' }), watch: () => () => undefined })),
     unknown = boxOf(() => ({ read: () => ({ is: 'unknown', why: 'no answer' }), watch: () => () => undefined }));

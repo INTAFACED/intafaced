@@ -485,7 +485,12 @@ const MINE: readonly [RegExp, (p: Plug) => Figure | undefined, string, boolean?]
     (p) => (p.money ? p.money.mayLeave.read() : figure(p.account.read(), (a) => accountAmount(a, 'withdrawable'))),
     'What may leave now',
   ],
-  [/^(fees|fees today|fees paid)$/, (p) => over(p.money?.results('1D'), (r) => r.fees), 'Fees in the last 24 hours', true],
+  [
+    /^(fees|fees paid|fees (paid )?(today|24h|last 24 hours))$/,
+    (p) => over(p.money?.results('1D'), (r) => r.fees),
+    'Fees in the last 24 hours',
+    true,
+  ],
   // "last week" is left out: the calendar week before this one is another sum than the last 7 days
   [
     /^(fees (paid )?((this |past )?week|7d|last 7 days)|weekly fees)$/,
@@ -499,7 +504,12 @@ const MINE: readonly [RegExp, (p: Plug) => Figure | undefined, string, boolean?]
     'Fees in the last 30 days',
     true,
   ],
-  [/^(funding paid|funding today)$/, (p) => over(p.money?.results('1D'), (r) => r.funding), 'Funding in the last 24 hours', true],
+  [
+    /^(funding paid|funding (paid )?(today|24h|last 24 hours))$/,
+    (p) => over(p.money?.results('1D'), (r) => r.funding),
+    'Funding in the last 24 hours',
+    true,
+  ],
   [
     /^(funding (paid )?((this |past )?week|7d|last 7 days)|weekly funding)$/,
     (p) => over(p.money?.results('1W'), (r) => r.funding),
@@ -590,8 +600,11 @@ export function answer(s: Seen, names: Shelf, text: string): Row | null {
       .trim()
       .toLowerCase()
       .replace(/\s*\?+$/, ''),
-    // What was paid is only ever answered from what was booked: "what did i pay in funding on eth" must not get the rate of now.
-    paid = /^(?:what|how much) did i pay(?: in)?\s+((?:fees|funding)\b.*)$/.exec(asked)?.[1];
+    // Only a question that names its time is answered here, and only from what was booked. "What did I pay in fees?" names none: a row of the last 24
+    // hours would hide the answer of the page around the box, which looks further back, and say 0 to somebody who paid three days ago.
+    paid = /^(?:what|how much) did i pay(?: in)?\s+((?:fees|funding)\s.*\b(?:today|24h|24 hours|week|7d|7 days|month|30d|30 days))$/.exec(
+      asked,
+    )?.[1];
   const t = (paid ?? asked)
     .replace(/^(?:what(?:’|')?s|what is|how much is|how far is|show(?: me)?)\s+(?:the |my )?/, '')
     .replace(/^my\s+/, '')
