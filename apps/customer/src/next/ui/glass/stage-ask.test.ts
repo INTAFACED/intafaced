@@ -335,6 +335,20 @@ it('opens the margin of a trade, by hand or by itself, with what was said in its
   expect(to('stop topping sol up')).toEqual([self]);
 });
 
+// Catches: the command offering a new stop by saying a half-filled one never existed (#17906).
+it('says what a stop covers when the price alone was left out', () => {
+  const note = (more: Partial<Position>) =>
+    formsOf(
+      here([partial<Position>({ market: 'SOL-PERP', size: '10', side: 'long', stop: null, guardsRead: 'known', ...more })]),
+      'stop',
+    )[0]?.note;
+  const stop = { orderId: 's', trigger: '55', open: null, result: null };
+  expect(note({ fired: { trigger: '55', done: '4', left: '6' } })).toContain('still filling');
+  expect(note({ stop: { ...stop, covers: '0.4' } })).toContain('55 for 40%');
+  expect(note({ stop: { ...stop, covers: '0' } })).toContain('closes by force');
+  expect(note({ stop, guardsRead: 'old' })).toContain('can’t be read');
+});
+
 // Catches: "stop on 20 sol at 55" opening a stop at 20, a sentence about a stop that opens the form to sell, and "short 5 sol stop 20" that only
 // hears "I can’t read all of that". The engine's own reader stands behind it, so a word it asks with never reads as a sale here.
 it('takes the price of a stop, a target or an alert, and never the size', () => {

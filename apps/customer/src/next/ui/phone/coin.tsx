@@ -1,6 +1,7 @@
 import { groupReasons, halfOf } from '../columns/half.ts';
 /** A coin, a share or a metal on the phone: its price, its chart with what is yours on it, your trade between its stop and its target, and what you can do under the thumb. */
-import { coverOf, shareCovered } from '../../base/cover.ts';
+import { shareCovered } from '../../base/cover.ts';
+import { currentStop } from '../../base/held.ts';
 import { cmp, neg, toPixel } from '../../base/dec.ts';
 import { useEffect, useMemo, useState, type JSX } from 'react';
 import { atExit } from '../../base/exits.ts';
@@ -369,19 +370,24 @@ function Between({ id }: { id: string }): JSX.Element {
 }
 export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any): void }): JSX.Element | null {
   const plug = usePlug(),
+    m = useMarket(market),
     p = (useKnown(plug.positions) ?? []).find((x) => x.market === market);
   if (!p) return null;
-  const c = coverOf(p),
+  const c = currentStop(p),
     part = c.is === 'part' ? shareCovered(c, p.size) : null;
   const end = (what: 'stop' | 'target', name: string, e: Exit | null): JSX.Element => (
     <button type="button" onClick={() => go({ k: 'exit', id: a.id, market, what })}>
-      {e ? (
+      {what === 'stop' && c.is === 'late' ? (
+        <b className="warn">Stop after liquidation</b>
+      ) : what === 'stop' && c.is === 'unread' ? (
+        'Stop not read'
+      ) : e ? (
         <>
-          {name} <b className={tone(atExit(e))}>{cash(atExit(e), true)}</b>
+          {name} <b className={tone(atExit(e))}>{atExit(e) === null ? priced(m, e.trigger) : cash(atExit(e), true)}</b>
           {e.ahead ? ' from now' : ''}
           {part && what === 'stop' ? <b className="warn">, for {part} of it</b> : null}
         </>
-      ) : what === 'stop' && p.fired ? (
+      ) : what === 'stop' && c.is === 'fired' ? (
         <b className="warn">Stop fired</b>
       ) : p.guardsRead !== 'known' ? (
         `${name} not read`

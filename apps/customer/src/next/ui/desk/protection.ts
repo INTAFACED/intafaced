@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { bareOf } from '../../base/cover.ts';
+import { bareOf, several } from '../../base/cover.ts';
 import { add, cmp, isZero, sub, mul } from '../../base/dec.ts';
 import type { Dec, Guard, Order, Position, Preview } from '../../plug';
 
@@ -51,12 +51,7 @@ export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
   return { status: kind === 'stop' && p.fired ? 'Stop fired' : 'No ' + kind, full: false };
 }
 const resting = (p: Position, kind: Guard['kind'] = 'stop') => p.guards?.filter((g) => g.kind === kind && g.state === 'armed') ?? [];
-/** Exits stand at several prices on this position, each for its own part. */
-export const several = (p: Position | null | undefined, kind: Guard['kind'] = 'stop') => {
-  const at = p ? resting(p, kind).map((g) => g.trigger) : [],
-    prices = at.filter((x, i) => !at.slice(0, i).some((y) => cmp(x, y) === 0)).length;
-  return prices > 1 ? prices : 0;
-};
+export { several };
 /** Where a moved stop starts: at the one there is, or at the one the price meets first. Wherever it goes, it stands for the whole position
  * then, and takes the place of every other. Null: none stands, or nobody can say so. */
 export function movable(p: Position): string | null {
