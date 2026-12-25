@@ -35,6 +35,8 @@ import type {
 } from '../../plug';
 import type { ReplayCandle, ReplayDecision, ReplayMarketInfo, ReplayPosition, ReplayScenarioPublic } from '../../plug/replay';
 
+import { liquidationFirst, replayStep } from './prices';
+import { px as showPrice } from './format';
 const COIN_NAMES: Readonly<Record<string, string>> = {
   BTC: 'Bitcoin',
   ETH: 'Ethereum',
@@ -267,7 +269,7 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
     closed: null,
     maxLeverage: m.maxLeverage,
     sizeStep: m.lotSize,
-    priceStep: () => m.tickSize,
+    priceStep: (price) => replayStep(m, price),
     minValue: '10',
     ...(m.onlyIsolated ? { isolatedOnly: true } : {}),
   }));
@@ -460,6 +462,8 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
       const stopPx = draft.stop === 'entry' ? pos.entryPrice : draft.stop === 'keep' || draft.stop === 'none' ? null : draft.stop;
       const targetPx = draft.target === 'keep' || draft.target === 'none' ? null : draft.target;
       if (stopPx !== null) {
+        if (liquidationFirst(pos, stopPx))
+          problems.push({ field: 'stop', words: 'Liquidation would come first. Move the stop closer to the mark.', weight: 'stops' });
         const wrongSide = pos.side === 'long' ? cmp(stopPx, m.markPrice) >= 0 : cmp(stopPx, m.markPrice) <= 0;
         if (wrongSide) {
           problems.push({
@@ -626,6 +630,15 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
           ...(cmp(fits, '0') > 0 ? { fits } : {}),
         });
       }
+      if (pos && effect === 'adds' && draft.stop !== 'none') {
+        if (liquidationFirst(pos, draft.stop))
+          problems.push({ field: 'stop', words: 'The existing position would liquidate before this stop.', weight: 'stops' });
+        problems.push({
+          field: 'stop',
+          words: `This stop covers only the new ${size} ${m.coin}. The existing ${pos.size} ${m.coin} keeps its own protection.`,
+          weight: 'warns',
+        });
+      }
       const ifStop =
         draft.stop !== 'none'
           ? sub(
@@ -649,8 +662,22 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
         price: px,
         worst: px,
         fee,
-        ifStop,
-        ifTarget,
+        ifStop: effect === 'adds' ? null : ifStop,
+        ifTarget: effect === 'adds' ? null : ifTarget,
+        ...(pos && effect === 'adds'
+          ? {
+              ownIfStop: ifStop,
+              ownIfTarget: ifTarget,
+              ownAt: { stop: draft.stop === 'none' ? null : draft.stop, target: draft.target === 'none' ? null : draft.target },
+              stops: {
+                covers: add(
+                  scenario.orders.some((o) => o.symbol === pos.symbol && o.kind === 'stop') ? pos.size : '0',
+                  draft.stop === 'none' ? '0' : size,
+                ),
+                of: add(pos.size, size),
+              },
+            }
+          : {}),
         after: { equity: scenario.startEquity, free: max('0', sub(scenario.free, margin)), marginUsed: add(scenario.marginUsed, margin) },
       };
     }
@@ -913,6 +940,7 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
 
   return {
     mode: 'practice',
+    replayAt: scenario.startMs,
     who: fresh(who),
     markets: fresh(markets),
     quotes: fresh(quotesRecord),
@@ -955,11 +983,22 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
       if (blocking) return { refused: 'replay.invalid', words: blocking.words };
       const decision = draftToDecision(draft, p, scenario);
       if (decision && 'error' in decision) return { refused: 'replay.unsupported', words: decision.error };
+      if (decision && (decision.kind === 'protect' || decision.kind === 'close' || decision.kind === 'open')) {
+        const m = marketById.get(decision.symbol);
+        if (!m) return { refused: 'replay.invalid', words: 'This market is unavailable.' };
+        for (const price of [decision.stopPrice, decision.targetPrice, 'price' in decision ? decision.price : null]) {
+          if (price == null) continue;
+          const step = replayStep(m, price);
+          const accepted = toStep(price, step, 'half-up');
+          if (cmp(price, accepted) !== 0)
+            return { refused: 'replay.invalid', words: `Use a valid price such as ${showPrice(accepted, step)} and review again.` };
+        }
+      }
       const rev = {
         id: `replay-rev-${++reviewSeq}`,
         draft,
         preview: p,
-        words: summaryFor(draft, p),
+        words: summaryFor(draft, p) + ' Simulated fills assume unlimited depth at the bid or ask. Actual slippage is unknown.',
         until: Date.now() + 120_000,
       } as Reviewed;
       sealedDecisions.set(rev, decision);
@@ -970,6 +1009,7 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
       if (decision === undefined) {
         return { result: 'refused', code: 'replay.unsealed', words: 'Review this decision again before running.' };
       }
+      sealedDecisions.delete(reviewed);
       underway?.left();
       const res = await onDecision(decision);
       if (!res.ok) {

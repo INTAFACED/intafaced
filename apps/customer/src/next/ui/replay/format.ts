@@ -2,7 +2,7 @@
  * Exact display formatting for ten-minute twin-future replay.
  * Every cent rounding uses exact 18-decimal bigint math from `base/dec.ts`.
  */
-import { abs, cmp, round, toPixel } from '../../base/dec';
+import { abs, cmp, round, places } from '../../base/dec';
 import type { Dec } from '../../plug';
 
 /** Formats a decimal string with thousands separators and exact fixed decimals (no float rounding). */
@@ -33,10 +33,7 @@ export function signedUsd(value: Dec): string {
 
 /** Formats a market price respecting its tick precision cleanly. */
 export function px(value: Dec, tick?: Dec): string {
-  const tickDec = tick ? (tick.split('.')[1]?.replace(/0+$/, '').length ?? 0) : null;
-  const mag = Math.abs(toPixel(value));
-  const fallback = mag >= 1000 ? 1 : mag >= 10 ? 2 : mag >= 1 ? 4 : 6;
-  const decimals = tickDec !== null ? Math.min(tickDec, fallback) : fallback;
+  const decimals = Math.max(places(value), tick ? places(tick) : 0);
   return `$${fixedDec(value, decimals)}`;
 }
 

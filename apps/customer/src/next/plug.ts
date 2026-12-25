@@ -1125,4 +1125,6 @@ export interface Plug {
   shared?: import('./plug/shared.ts').Shared;
   /** Isolated ten-minute twin-future replay: `plug/replay.ts`. Absent where the exchange does not offer it. */
   replay?: ReplayPart;
+  /** Historical clock for an isolated desk. Quote delivery can be recent while the price is historical. */
+  replayAt?: Time;
 }

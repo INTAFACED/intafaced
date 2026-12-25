@@ -2,11 +2,13 @@
  * Synchronized 10-second twin-future playback + exact dollar-by-dollar cent-reconciled receipt.
  * Works identically on Mac (1710x980) and Phone (393x852).
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { add, cmp, round, sub, toPixel } from '../../base/dec';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { abs, add, cmp, round, sub, toPixel } from '../../base/dec';
 import type { ReplayDecision, ReplayEvent, ReplayFutureOutcome, ReplayRunResult, ReplayScenarioPublic } from '../../plug/replay';
 import { DualEquityChart, LiveTapeChart } from './charts';
 import { coinOf, deltaTone, px, signedUsd, usd, utcClock } from './format';
+
+import { displayedChange, receiptView } from './receipt';
 
 const DURATION_MS = 10_000;
 
@@ -96,7 +98,7 @@ function FutureCard({
   const frame = outcome.frames[Math.min(stepIndex, outcome.frames.length - 1)] ?? outcome.frames[0];
   const nowMs = frame?.atMs ?? 0;
   const visibleEvents = outcome.events.filter((e) => e.atMs <= nowMs);
-  const delta = frame ? sub(frame.equity, outcome.startEquity) : '0';
+  const delta = frame ? displayedChange(frame.equity, outcome.startEquity) : '0';
   const liquidated = visibleEvents.some((e) => e.what === 'liquidation');
   const closedOut =
     !liquidated &&
@@ -124,7 +126,7 @@ function FutureCard({
           <strong className="rp-v">{frame ? usd(frame.equity) : usd(outcome.startEquity)}</strong>
         </div>
         <div>
-          <span className="rp-k">10m change</span>
+          <span className="rp-k">Since start</span>
           <strong className={`rp-v ${deltaTone(delta)}`}>{signedUsd(delta)}</strong>
         </div>
       </div>
@@ -137,14 +139,17 @@ function FutureCard({
 
       <ul className="rp-event-list">
         {visibleEvents.length === 0 ? (
-          <li className="rp-dim">Holding position through the market tape…</li>
+          <li className="rp-dim">{stepIndex >= outcome.frames.length - 1 ? 'Held through all ten minutes.' : 'Holding…'}</li>
         ) : (
           visibleEvents.map((e, idx) => (
             <li key={`${e.atMs}-${idx}`} className={`rp-ev rp-ev-${e.what}`}>
-              <span className="rp-ev-t">{utcClock(e.atMs, true)}</span>
+              <span className="rp-ev-t">{utcClock(e.atMs)}</span>
               <span className="rp-ev-w">{e.words}</span>
               {e.realisedPnl && cmp(round(e.realisedPnl, 2, 'half-up'), '0') !== 0 ? (
-                <span className={`rp-ev-p ${deltaTone(e.realisedPnl)}`}>{signedUsd(e.realisedPnl)}</span>
+                <span className={`rp-ev-p ${deltaTone(e.realisedPnl)}`}>
+                  {signedUsd(e.realisedPnl)}
+                  {e.what !== 'funding' ? ' since entry' : ''}
+                </span>
               ) : null}
             </li>
           ))
@@ -154,23 +159,19 @@ function FutureCard({
   );
 }
 
-function breakdownPair(
-  key: string,
-  a: ReplayFutureOutcome['breakdown'],
-  b: ReplayFutureOutcome['breakdown'],
-): { readonly a: string; readonly b: string } | null {
-  switch (key) {
-    case 'price':
-      return { a: signedUsd(a.pricePnl), b: signedUsd(b.pricePnl) };
-    case 'liquidation':
-      return { a: signedUsd(a.liquidationPnl), b: signedUsd(b.liquidationPnl) };
-    case 'fees':
-      return { a: signedUsd(a.feesTotal), b: signedUsd(b.feesTotal) };
-    case 'funding':
-      return { a: signedUsd(a.fundingTotal), b: signedUsd(b.fundingTotal) };
-    default:
-      return null;
-  }
+function missedStop(result: ReplayRunResult, decision: ReplayDecision, scenario: ReplayScenarioPublic): string | null {
+  if (!decision || decision.kind !== 'protect' || decision.stopAction !== 'set' || !decision.stopPrice || result.changed.refused)
+    return null;
+  const pos = scenario.positions.find((p) => p.symbol === decision.symbol);
+  if (!pos || result.changed.events.some((e) => e.symbol === pos.symbol && e.what === 'stop')) return null;
+  const long = pos.side === 'long';
+  const extreme = result.stepMarks.reduce((v, step) => {
+    const price = step.marks.find((m) => m.symbol === pos.symbol)?.markPrice;
+    return price && (long ? cmp(price, v) < 0 : cmp(price, v) > 0) ? price : v;
+  }, pos.markPrice);
+  const distance = sub(extreme, decision.stopPrice);
+  if ((long ? cmp(distance, '0') : cmp('0', distance)) <= 0) return null;
+  return `Your ${coinOf(pos.symbol)} stop at ${px(decision.stopPrice)} was never reached. The ${long ? 'low' : 'high'} was ${px(extreme)}, ${px(abs(distance))} away.`;
 }
 
 export function OutcomeView({
@@ -236,7 +237,7 @@ export function OutcomeView({
 
   const liveA = result.baseline.frames[Math.min(stepIndex, result.baseline.frames.length - 1)] ?? result.baseline.frames[0];
   const liveB = result.changed.frames[Math.min(stepIndex, result.changed.frames.length - 1)] ?? result.changed.frames[0];
-  const liveDiff = liveA && liveB ? sub(liveB.equity, liveA.equity) : '0';
+  const liveDiff = liveA && liveB ? displayedChange(liveB.equity, liveA.equity) : '0';
 
   const marksForSymbol = useMemo(() => {
     return result.stepMarks.map((s) => {
@@ -255,10 +256,8 @@ export function OutcomeView({
   );
   const posForSymbol = useMemo(() => scenario.positions.find((p) => p.symbol === chartSymbol) ?? null, [scenario.positions, chartSymbol]);
 
-  // Verify exact cent sum directly on the rendered receipt rows!
-  const receiptCentSum = useMemo(() => result.receipt.reduce((acc, row) => add(acc, row.cents), '0'), [result.receipt]);
-  const centExact = cmp(receiptCentSum, result.differenceCents) === 0;
-  const endDiffCents = sub(round(result.changed.endEquity, 2, 'half-up'), round(result.baseline.endEquity, 2, 'half-up'));
+  const { rows, totalA, totalB, difference, verified } = useMemo(() => receiptView(result), [result]);
+  const miss = finished ? missedStop(result, lastDecision, scenario) : null;
 
   const handleRestart = () => {
     offsetRef.current = 0;
@@ -284,9 +283,9 @@ export function OutcomeView({
   const minuteNum = Math.min(10, Math.floor((currentMs - result.startMs) / 60_000) + 1);
   const diffColor = result.identical
     ? '#b0d7c2'
-    : deltaTone(finished ? result.differenceCents : liveDiff) === 'up'
+    : deltaTone(finished ? difference : liveDiff) === 'up'
       ? '#7aff90'
-      : deltaTone(finished ? result.differenceCents : liveDiff) === 'down'
+      : deltaTone(finished ? difference : liveDiff) === 'down'
         ? '#f38877'
         : '#b0d7c2';
 
@@ -303,11 +302,13 @@ export function OutcomeView({
             </span>
           </div>
           <div className="rp-hero-diff-row">
-            <span className="rp-hero-label">{finished ? 'Final difference' : `Minute ${minuteNum} of 10`}</span>
+            <span className="rp-hero-label">{finished ? 'Final difference' : `B minus A · Minute ${minuteNum} of 10`}</span>
             <strong className="rp-hero-diff" style={{ color: diffColor }}>
-              {signedUsd(finished ? result.differenceCents : liveDiff)}
+              {signedUsd(finished ? difference : liveDiff)}
             </strong>
-            {result.identical ? <span className="rp-proof-pill">Identical decisions · Identical receipts</span> : null}
+            {finished && verified && result.identical ? (
+              <span className="rp-proof-pill">Identical decisions · Identical receipts</span>
+            ) : null}
           </div>
         </div>
 
@@ -368,6 +369,14 @@ export function OutcomeView({
           endMs={result.endMs}
           entryPrice={posForSymbol?.entryPrice ?? null}
           liquidationPrice={posForSymbol?.liquidationPrice ?? null}
+          stopPrice={
+            !result.changed.refused &&
+            lastDecision?.kind === 'protect' &&
+            lastDecision.symbol === chartSymbol &&
+            lastDecision.stopAction === 'set'
+              ? lastDecision.stopPrice
+              : null
+          }
           baselineEvents={result.baseline.events}
           changedEvents={result.changed.events}
           actualEvents={result.actualEvents}
@@ -416,11 +425,20 @@ export function OutcomeView({
                 {utcClock(result.endMs)} UTC market. Neither touched your account.
               </p>
             </div>
-            <span className="rp-exact-badge">
-              {centExact && cmp(receiptCentSum, endDiffCents) === 0 ? '✓ Adds up to the cent' : 'Exact accounting'}
-            </span>
+            {verified ? (
+              <span className="rp-exact-badge">✓ Adds up to the cent</span>
+            ) : (
+              <span role="alert" className="rp-err">
+                Receipt mismatch. Run again before using these figures.
+              </span>
+            )}
           </div>
 
+          {miss ? <p role="status">{miss}</p> : null}
+          <p className="rp-dim">
+            Simulated fills assume unlimited depth at the displayed bid or ask. Actual slippage is unknown. All changes below start at the
+            opening mark.
+          </p>
           {/* Summary four-column strip */}
           <div className="rp-summary-strip">
             <div>
@@ -430,17 +448,19 @@ export function OutcomeView({
             <div>
               <span className="rp-k">{result.baseline.label}</span>
               <strong>{usd(result.baseline.endEquity)}</strong>
-              <small className={deltaTone(result.baseline.change)}>{signedUsd(result.baseline.change)}</small>
+              <small className={deltaTone(totalA)}>{signedUsd(totalA)}</small>
             </div>
             <div>
               <span className="rp-k">{result.changed.label}</span>
               <strong>{usd(result.changed.endEquity)}</strong>
-              <small className={deltaTone(result.changed.change)}>{signedUsd(result.changed.change)}</small>
+              <small className={deltaTone(totalB)}>{signedUsd(totalB)}</small>
             </div>
             <div>
               <span className="rp-k">Net difference (B − A)</span>
-              <strong className={deltaTone(result.differenceCents)}>{signedUsd(result.differenceCents)}</strong>
-              <small className="rp-dim">{result.identical ? 'Identical receipts' : 'Exact to the cent'}</small>
+              <strong className={deltaTone(difference)}>{signedUsd(difference)}</strong>
+              <small className="rp-dim">
+                {verified ? (result.identical ? 'Identical receipts' : 'After fees and funding') : 'Unverified'}
+              </small>
             </div>
           </div>
 
@@ -457,19 +477,22 @@ export function OutcomeView({
                 </tr>
               </thead>
               <tbody>
-                {result.receipt.map((line) => {
-                  const pair = breakdownPair(line.key, result.baseline.breakdown, result.changed.breakdown);
+                {rows.map((line) => {
                   return (
-                    <tr key={line.key}>
-                      <td className="rp-td-src">
-                        <div>{line.label}</div>
-                        <div className="rp-td-sub">{line.detail}</div>
-                      </td>
-                      <td className="rp-td-detail rp-col-wide">{line.detail}</td>
-                      <td className="num rp-dim">{pair ? pair.a : '—'}</td>
-                      <td className="num rp-dim">{pair ? pair.b : '—'}</td>
-                      <td className={`num rp-td-diff ${deltaTone(line.cents)}`}>{signedUsd(line.cents)}</td>
-                    </tr>
+                    <Fragment key={line.key}>
+                      <tr>
+                        <td className="rp-td-src">
+                          <div>{line.label}</div>
+                        </td>
+                        <td className="rp-td-detail rp-col-wide">{line.detail}</td>
+                        <td className="num rp-dim">{line.a !== null ? signedUsd(line.a) : '—'}</td>
+                        <td className="num rp-dim">{line.b !== null ? signedUsd(line.b) : '—'}</td>
+                        <td className={`num rp-td-diff ${deltaTone(line.cents)}`}>{signedUsd(line.cents)}</td>
+                      </tr>
+                      <tr className="rp-td-sub">
+                        <td colSpan={4}>{line.detail}</td>
+                      </tr>
+                    </Fragment>
                   );
                 })}
               </tbody>
@@ -481,9 +504,9 @@ export function OutcomeView({
                   <td className="rp-col-wide rp-dim">
                     {usd(result.changed.endEquity)} − {usd(result.baseline.endEquity)}
                   </td>
-                  <td className="num">{signedUsd(result.baseline.change)}</td>
-                  <td className="num">{signedUsd(result.changed.change)}</td>
-                  <td className={`num rp-td-total ${deltaTone(result.differenceCents)}`}>{signedUsd(receiptCentSum)}</td>
+                  <td className="num">{signedUsd(totalA)}</td>
+                  <td className="num">{signedUsd(totalB)}</td>
+                  <td className={`num rp-td-total ${deltaTone(difference)}`}>{signedUsd(difference)}</td>
                 </tr>
               </tfoot>
             </table>

@@ -273,7 +273,7 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
           </button>
           <h1 className="rp-title">Both futures</h1>
           <span className="rp-iso-pill" title="Runs on isolated in-memory engines; never touches your account">
-            Isolated · Account untouched
+            Simulation · Account untouched
           </span>
         </div>
 
@@ -323,7 +323,7 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
               disabled={loading || lookingUp || running}
               onClick={() => void loadScenario(s.id)}
             >
-              {s.id === 'btc-selloff-dec24' ? 'BTC selloff' : s.id === 'btc-eth-squeeze-dec24' ? 'BTC & ETH squeeze' : s.title}
+              {s.title}
             </button>
           ))}
           {books.length > 0 ? (
@@ -415,14 +415,14 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
                 <span className="rp-pos-chip rp-dim">+{scenario.positions.length - 2} more in Positions below</span>
               ) : null}
               <span className="rp-eq-chip">
-                Equity <b>{usd(scenario.startEquity)}</b> · Free <b>{usd(scenario.free)}</b>
+                {scenario.source === 'recorded' ? 'Scenario equity' : 'Estimated equity'} <b>{usd(scenario.startEquity)}</b> · Simulated
+                free <b>{usd(scenario.free)}</b>
               </span>
             </div>
 
             <div className="rp-brief-actions">
               <span className="rp-hint">
-                Change one decision on the desk below (set a stop, close, add margin, or trade) — confirm in Review to run both futures in
-                10s.
+                Change one decision. Race it against holding for ten minutes in ten seconds. Fills assume unlimited depth.
               </span>
               <div className="rp-brief-btns">
                 {scenario.gaps.length > 0 ? (
@@ -471,6 +471,7 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
         <main className="rp-main-scroll rp-phone-t0">
           {/* Phone T0 Briefing scrolls naturally with the chart and ticket so nothing ever traps the viewport */}
           <div className="rp-brief rp-brief-phone">
+            <span className="rp-m-note">Change one decision. Race it against holding for ten minutes in ten seconds.</span>
             <div className="rp-brief-main">
               <span className="rp-hidden-badge">Next 10 minutes hidden</span>
               <strong className="rp-brief-title">{scenario.title}</strong>
@@ -478,7 +479,8 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
             <div className="rp-brief-stats">
               <span className="rp-dim">{scenario.subtitle}</span>
               <span className="rp-eq-chip">
-                Equity <b>{usd(scenario.startEquity)}</b> · Free <b>{usd(scenario.free)}</b>
+                {scenario.source === 'recorded' ? 'Scenario equity' : 'Estimated equity'} <b>{usd(scenario.startEquity)}</b> · Simulated
+                free <b>{usd(scenario.free)}</b>
               </span>
             </div>
             <div className="rp-brief-actions">

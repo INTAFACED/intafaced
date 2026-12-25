@@ -114,6 +114,16 @@ export function Welcome({ first, phone = false, beside }: { first: First; phone?
           <small>
             {beside === undefined ? 'Address saved with your copy. No wallet connection.' : 'Kept 15 minutes. No wallet needed.'}
           </small>
+          {plug.replay && house?.leave ? (
+            <button
+              type="button"
+              className="ft-link"
+              onClick={() => house.leave?.({ room: 'replay' })}
+              title="Change one decision and replay ten minutes"
+            >
+              Both futures ↗
+            </button>
+          ) : null}
           <button type="button" className="ft-link" aria-expanded={help} onClick={() => explain(!help)}>
             Find my address
           </button>
@@ -148,17 +158,6 @@ export function Welcome({ first, phone = false, beside }: { first: First; phone?
                 <span aria-hidden="true">→</span>
               </button>
             ) : null}
-          </div>
-        ) : null}
-        {plug.replay && house?.leave ? (
-          <div className="ft-alt">
-            <button type="button" onClick={() => house.leave?.({ room: 'replay' })}>
-              <span className="ft-offer">
-                <b>Both futures</b>
-                <small>Live a trader’s worst ten minutes twice</small>
-              </span>
-              <span aria-hidden="true">→</span>
-            </button>
           </div>
         ) : null}
         {now?.at === 'copied' || now?.at === 'read' ? (

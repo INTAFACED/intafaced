@@ -183,6 +183,7 @@ export function LiveTapeChart({
   endMs,
   entryPrice,
   liquidationPrice,
+  stopPrice,
   baselineEvents,
   changedEvents,
   actualEvents,
@@ -196,6 +197,7 @@ export function LiveTapeChart({
   readonly endMs: number;
   readonly entryPrice: string | null;
   readonly liquidationPrice: string | null;
+  readonly stopPrice: string | null;
   readonly baselineEvents: readonly ReplayEvent[];
   readonly changedEvents: readonly ReplayEvent[];
   readonly actualEvents: readonly ReplayEvent[];
@@ -267,11 +269,13 @@ export function LiveTapeChart({
   const near = (v: number) => v >= cLo - nearSpan && v <= cHi + nearSpan;
 
   const entryNum = entryPrice ? toPixel(entryPrice) : null;
+  const stop = stopPrice ? toPixel(stopPrice) : null;
   const liqNum = liquidationPrice ? toPixel(liquidationPrice) : null;
   const entryInScale = entryNum !== null && near(entryNum);
   const liqInScale = liqNum !== null && near(liqNum);
 
   const allVals: number[] = [...candleVals];
+  if (stop !== null && near(stop)) allVals.push(stop);
   if (entryInScale && entryNum !== null) allVals.push(entryNum);
   if (liqInScale && liqNum !== null) allVals.push(liqNum);
   const { lo, hi } = niceRange(Math.min(...allVals), Math.max(...allVals), 0.12);
@@ -331,7 +335,7 @@ export function LiveTapeChart({
     <div className="rp-chart-box">
       <div className="rp-chart-head">
         <span>
-          <strong>{coinOf(symbol)}</strong> · Same real market tape
+          <strong>{coinOf(symbol)}</strong> · Recorded minutes{stopPrice ? ` · Stop ${px(stopPrice)}` : null}
           {liquidationPrice && !liqInScale ? <span className="risk"> · Liq {px(liquidationPrice)}</span> : null}
         </span>
         <span className="rp-mono rp-fg">{fixedDec(currentPrice.toFixed(4), currentPrice >= 1000 ? 1 : currentPrice >= 1 ? 2 : 5)}</span>
@@ -372,6 +376,9 @@ export function LiveTapeChart({
         })}
 
         {/* Entry and liquidation reference lines (only when within candle scale) */}
+        {stop !== null && stop >= lo && stop <= hi ? (
+          <line x1={t0X} x2={padL + plotW} y1={yOf(stop)} y2={yOf(stop)} stroke={RISK} strokeWidth="1.5" strokeDasharray="5 3" />
+        ) : null}
         {entryInScale && entryNum !== null ? (
           <line
             x1={t0X}
@@ -489,7 +496,7 @@ export function DualEquityChart({
 
   // Scale strictly over frames revealed so far (with a small floor band around startEquity) so the ending is never spoiled!
   const startEq = baselineFrames[0] ? toPixel(baselineFrames[0].equity) : 0;
-  const floorBand = Math.max(Math.abs(startEq) * 0.012, 25);
+  const floorBand = Math.max(Math.abs(startEq) * 0.00001, 1);
   const allEq: number[] = [startEq - floorBand, startEq + floorBand];
   for (let i = 0; i < shown; i += 1) {
     const a = baselineFrames[i];

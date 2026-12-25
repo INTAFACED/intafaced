@@ -324,8 +324,10 @@ function Footer() {
     <footer ref={foot} className={'foot ' + (told.live ? '' : told.quiet ? 'waking' : 'old')}>
       <span role="status">
         <i className="dot" />
-        <span className="sayAll">{told.say}</span>
-        <span className="sayShort">{online ? 'Reconnecting…' : 'Offline'}</span>
+        <span className="sayAll">
+          {p.replayAt === undefined ? told.say : `Replay · ${new Date(p.replayAt).toISOString().slice(0, 16).replace('T', ' ')} UTC`}
+        </span>
+        <span className="sayShort">{p.replayAt !== undefined ? 'Replay' : online ? 'Reconnecting…' : 'Offline'}</span>
       </span>
       {p.mode === 'watching' && <span>View only</span>}
       <LeftToday />

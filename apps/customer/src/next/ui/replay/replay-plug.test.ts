@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ReplayDecision, ReplayScenarioPublic } from '../../plug/replay';
 import { deskAt, metaOf, read as readDesks, type Kinds } from '../desk/boxes/desks';
+import { suggestedStop } from './prices';
 import { createReplayPlug } from './replay-plug';
 
 const START_MS = Date.parse('2026-12-24T18:15:00.000Z');
@@ -198,12 +199,31 @@ describe('createReplayPlug', () => {
     const bad = await plug.review({ do: 'protect', market: 'BTC-PERP', stop: '49500', target: 'keep' });
     expect('refused' in bad).toBe(true);
 
+    expect(
+      suggestedStop({ ...SAMPLE.positions[0]!, side: 'short', markPrice: '49273', liquidationPrice: '90575.4' }, SAMPLE.markets[0]!),
+    ).toBe('49519');
+    expect('refused' in (await plug.review({ do: 'protect', market: 'BTC-PERP', stop: '49004.6', target: 'keep' }))).toBe(true);
+    expect('refused' in (await plug.review({ do: 'protect', market: 'BTC-PERP', stop: '48215', target: 'keep' }))).toBe(true);
+    const addOrder = plug.preview({
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'base', amount: '0.01' },
+      kind: 'market',
+      stop: '49050',
+      target: 'none',
+    });
+    expect(addOrder.ifStop).toBeNull();
+    expect(addOrder.ownIfStop).not.toBeNull();
+    expect(addOrder.stops).toEqual({ covers: '0.01', of: '2.51' });
+
     // Valid stop passes review and calls onDecision on send
     const good = await plug.review({ do: 'protect', market: 'BTC-PERP', stop: '49050', target: 'keep' });
     expect('refused' in good).toBe(false);
     if ('refused' in good) return;
     const outcome = await plug.send(good);
     expect(outcome.result).toBe('accepted');
+    expect((await plug.send(good)).result).toBe('refused');
     expect(onDecision).toHaveBeenCalledTimes(1);
     expect(received[0]).toEqual({
       kind: 'protect',

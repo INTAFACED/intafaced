@@ -2,25 +2,14 @@
  * Mobile one-decision ticket & review sheet for Phone size (< 600px).
  * Uses 16px inputs (so mobile browsers never auto-zoom), exact decimal math, and one review before running.
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { add, cmp, div, isDec, mul, sub, toStep } from '../../base/dec';
-import type { ReplayDecision, ReplayMarketInfo, ReplayPosition, ReplayScenarioPublic } from '../../plug/replay';
+import type { ReplayDecision, ReplayScenarioPublic } from '../../plug/replay';
 import { coinOf, px, usd } from './format';
 
-type Tab = 'stop' | 'close' | 'margin' | 'flip';
+import { liquidationFirst, replayStep, suggestedStop } from './prices';
 
-function suggestedStop(pos: ReplayPosition, m: ReplayMarketInfo): string {
-  const tick = cmp(m.tickSize, '0') > 0 ? m.tickSize : '0.1';
-  const tightOffset = mul(pos.markPrice, '0.005', 'half-up');
-  const tightRaw = pos.side === 'long' ? sub(pos.markPrice, tightOffset) : add(pos.markPrice, tightOffset);
-  if (pos.liquidationPrice) {
-    // Halfway between current mark and liquidation, capped within 0.5% of mark so low-leverage positions get a realistic 10-minute stop
-    const mid = div(add(pos.markPrice, pos.liquidationPrice), '2', 'half-up');
-    const chosen = pos.side === 'long' ? (cmp(mid, tightRaw) > 0 ? mid : tightRaw) : cmp(mid, tightRaw) < 0 ? mid : tightRaw;
-    return toStep(chosen, tick, pos.side === 'long' ? 'ceil' : 'floor');
-  }
-  return toStep(tightRaw, tick, 'half-up');
-}
+type Tab = 'stop' | 'close' | 'margin' | 'flip';
 
 export function MobileTicket({
   scenario,
@@ -54,6 +43,10 @@ export function MobileTicket({
   } | null>(null);
   const [error, setError] = useState('');
 
+  const review = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (reviewing) review.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [reviewing]);
   if (!market) {
     return (
       <div className="rp-card">
@@ -146,10 +139,12 @@ export function MobileTicket({
             </div>
           </div>
         ) : (
-          <div className="rp-m-review" role="region" aria-label="Review your decision">
-            <div className="rp-m-rev-kicker">One review · Isolated · Your account stays untouched</div>
+          <div ref={review} className="rp-m-review" role="region" aria-label="Review your decision">
+            <div className="rp-m-rev-kicker">Simulation · Account untouched</div>
             <div className="rp-m-rev-title">{reviewing.summary}</div>
-            <p className="rp-m-note">{reviewing.detail}</p>
+            <p className="rp-m-note">
+              {reviewing.detail} Simulated fills assume unlimited depth at the bid or ask. Actual slippage is unknown.
+            </p>
             <div className="rp-m-actions">
               <button type="button" className="rp-btn" disabled={running} onClick={() => setReviewing(null)}>
                 Back
@@ -176,6 +171,17 @@ export function MobileTicket({
         setError('Enter a valid stop price.');
         return;
       }
+      const step = replayStep(market, cleaned);
+      const accepted = toStep(cleaned, step, pos.side === 'long' ? 'ceil' : 'floor');
+      if (cmp(accepted, cleaned) !== 0) {
+        setStopText(accepted);
+        setError(`The nearest valid price toward the mark is ${px(accepted, step)}. Review that price or edit it.`);
+        return;
+      }
+      if (liquidationFirst(pos, cleaned)) {
+        setError('Liquidation would come first. Move the stop closer to the mark.');
+        return;
+      }
       const wrongSide = pos.side === 'long' ? cmp(cleaned, market.markPrice) >= 0 : cmp(cleaned, market.markPrice) <= 0;
       if (wrongSide) {
         setError(
@@ -190,11 +196,11 @@ export function MobileTicket({
           kind: 'protect',
           symbol: pos.symbol,
           stopAction: 'set',
-          stopPrice: cleaned,
+          stopPrice: accepted,
           targetAction: 'keep',
           targetPrice: null,
         },
-        summary: `Set ${coin} stop at ${px(cleaned, market.tickSize)}`,
+        summary: `Set ${coin} stop at ${px(accepted, step)}`,
         detail: `Protects ${pos.size} ${coin} ${pos.side} while Future A keeps no change. Both run through the exact same 10 minutes in 10 seconds.`,
       });
       return;
@@ -205,7 +211,7 @@ export function MobileTicket({
       setReviewing({
         decision: { kind: 'close', symbol: pos.symbol, share: closeShare, orderType: 'market', price: null },
         summary: `Close ${pctLabel} of ${coin} at market`,
-        detail: `Exits ${closeShare === '1' ? pos.size : mul(pos.size, '0.5', 'floor')} ${coin} at T0 (${px(market.markPrice, market.tickSize)}) while Future A holds.`,
+        detail: `Exits ${closeShare === '1' ? pos.size : toStep(mul(pos.size, '0.5', 'floor'), market.lotSize, 'floor')} ${coin} at the simulated ${pos.side === 'long' ? 'bid' : 'ask'} of ${px(pos.side === 'long' ? market.bid : market.ask, market.tickSize)} while Future A holds.`,
       });
       return;
     }
@@ -359,10 +365,12 @@ export function MobileTicket({
           </div>
         </div>
       ) : (
-        <div className="rp-m-review" role="region" aria-label="Review your decision">
-          <div className="rp-m-rev-kicker">One review · Isolated · Your account stays untouched</div>
+        <div ref={review} className="rp-m-review" role="region" aria-label="Review your decision">
+          <div className="rp-m-rev-kicker">Simulation · Account untouched</div>
           <div className="rp-m-rev-title">{reviewing.summary}</div>
-          <p className="rp-m-note">{reviewing.detail}</p>
+          <p className="rp-m-note">
+            {reviewing.detail} Simulated fills assume unlimited depth at the bid or ask. Actual slippage is unknown.
+          </p>
           <div className="rp-m-actions">
             <button type="button" className="rp-btn" disabled={running} onClick={() => setReviewing(null)}>
               Back
