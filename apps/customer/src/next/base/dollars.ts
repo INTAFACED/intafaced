@@ -72,27 +72,32 @@ export function shownOpenSums(
     return { margin: rawMargin, fee: rawFee, freeAfter, equityAfter: v.after.equity, marginUsedAfter, feeOnFill: v.fee != null };
   }
 
-  // Immediate open order: align Margin + fee with the exact cash taken by `afterOpen` (mark margin + fill cost + fee).
+  // Immediate open order: align Margin + fee with the exact cash taken by `afterOpen`
+  // (cross: margin + spread + fee; isolated: margin + spread with fee taken inside).
   if (v.fee != null && rawFee != null && cmp(taken, '0') > 0) {
     const hasWorstRatio =
       v.worst != null && v.price != null && cmp(v.worst, '0') > 0 && cmp(v.price, '0') > 0 && !sameDec(taken, add(v.margin, v.fee));
     const paidExact = hasWorstRatio ? div(mul(v.fee, v.price!, 'half-up'), v.worst!, 'ceil') : v.fee;
+    const takenShown = noLess(taken);
     const feeShown = noLess(paidExact);
-    const marginRaw = sub(taken, paidExact);
-    if (cmp(marginRaw, '0') >= 0) {
-      const marginShown = noLess(marginRaw);
-      const freeAfter = sub(sub(nowFree, marginShown), feeShown);
+    if (cmp(takenShown, feeShown) >= 0) {
+      const marginShown = sub(takenShown, feeShown);
+      const freeAfter = sub(nowFree, takenShown);
       const marginUsedAfter = v.after.marginUsed != null ? round(v.after.marginUsed, 2, 'half-up') : null;
       const equityBalanced =
         nowEquity != null &&
         nowUsed != null &&
-        marginUsedAfter != null &&
+        v.before.equity != null &&
+        v.before.marginUsed != null &&
         v.after.equity != null &&
-        sameDec(add(nowFree, nowUsed), nowEquity);
+        v.after.marginUsed != null &&
+        marginUsedAfter != null &&
+        sameDec(add(v.before.free, v.before.marginUsed), v.before.equity) &&
+        sameDec(add(v.after.free, v.after.marginUsed), v.after.equity);
       const equityAfter = equityBalanced
         ? add(freeAfter, marginUsedAfter!)
         : v.after.equity != null
-          ? noBetter(v.after.equity)
+          ? round(v.after.equity, 2, 'half-up')
           : null;
       return { margin: marginShown, fee: feeShown, freeAfter, equityAfter, marginUsedAfter, feeOnFill: false };
     }

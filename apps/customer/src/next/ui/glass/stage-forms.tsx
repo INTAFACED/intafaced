@@ -270,7 +270,7 @@ export function TradeForm({
             hasContext,
             sized: Boolean(draft?.do === 'open' && v?.size),
             availableAfter: sums.freeAfter,
-            exactAfterFree: v?.after.free ?? null,
+            exactAfterFree: v?.after?.free ?? null,
           })
         : null,
     go = (): void => {
@@ -685,7 +685,7 @@ function Exchange({
             hasContext,
             sized: Boolean(s?.draft?.do === 'open' && swapPreview?.size),
             availableAfter: swapSums.freeAfter,
-            exactAfterFree: swapPreview?.after.free ?? null,
+            exactAfterFree: swapPreview?.after?.free ?? null,
           })
         : null,
     go = (): void => {

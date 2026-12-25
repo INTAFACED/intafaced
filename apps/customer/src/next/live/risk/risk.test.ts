@@ -683,8 +683,8 @@ describe('with the trade that is being drafted', () => {
     const plusOneStep = (Number(safeSz) + 0.001).toFixed(3);
     expect(evalAt(plusOneStep).status).toBe('danger');
 
-    // 8. Isolated market order at book ask (1573.6, mark 1573.5) matches afterOpen (694.78412...) to the cent,
-    //    so Rent ($1,800) shortfall matches $1,800 - $694.78 = $1,105.22 (and $1,116.44 with $11.22 in 4d funding).
+    // 8. Isolated market order at book ask (1573.6, mark 1573.5) matches Hyperliquid's real isolated afterOpen (695.5304),
+    //    where the fee comes out of the isolated margin, so Rent ($1,800) shortfall matches $1,800 - $695.53 = $1,104.47.
     const ethIsoVenue = {
       ...venueMkt('ETH-PERP', '1573.5'),
       lotSize: '0.0001',
@@ -716,7 +716,7 @@ describe('with the trade that is being drafted', () => {
       worst: '1581.4',
       fee: '0.74997895',
       before: { equity: '2188.09', free: '2188.09', marginUsed: '0' },
-      after: { equity: '2187.2488702', free: '694.7841202', marginUsed: '1492.46475' },
+      after: { equity: '2187.2488702', free: '695.5304', marginUsed: '1491.8133202' },
     };
     const ethIsoImpact = assessLiveDraft(
       {
@@ -735,9 +735,9 @@ describe('with the trade that is being drafted', () => {
       { leverageBps: 10_000, marginMode: 'isolated' },
     )!;
     expect(ethIsoImpact.status).toBe('danger');
-    expect(Number(ethIsoImpact.withdrawableAfter)).toBeCloseTo(694.7841202, 4);
-    expect(Number(ethIsoImpact.billsInDanger[0]?.availableAfter)).toBeCloseTo(694.7841202, 4);
-    expect(Number(ethIsoImpact.billsInDanger[0]?.shortfallAfter)).toBeCloseTo(1105.2158798, 4);
+    expect(Number(ethIsoImpact.withdrawableAfter)).toBeCloseTo(695.5304, 4);
+    expect(Number(ethIsoImpact.billsInDanger[0]?.availableAfter)).toBeCloseTo(695.5304, 4);
+    expect(Number(ethIsoImpact.billsInDanger[0]?.shortfallAfter)).toBeCloseTo(1104.4696, 4);
   });
 });
 

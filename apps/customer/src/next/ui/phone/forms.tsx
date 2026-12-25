@@ -569,7 +569,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
             hasContext,
             sized: Boolean(draft?.do === 'open' && v?.size),
             availableAfter: sums.freeAfter,
-            exactAfterFree: v?.after.free ?? null,
+            exactAfterFree: v?.after?.free ?? null,
           })
         : null,
     /** Why it can't go to the review. It stands at the button, where it is in sight. */ stuck =
@@ -948,7 +948,7 @@ export function SwapForm({
             hasContext,
             sized: Boolean(s?.draft?.do === 'open' && swapPreview?.size),
             availableAfter: swapSums.freeAfter,
-            exactAfterFree: swapPreview?.after.free ?? null,
+            exactAfterFree: swapPreview?.after?.free ?? null,
           })
         : null;
   const sum = (x: { asset: string; amount: Dec } | null | undefined): string =>

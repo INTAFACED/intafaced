@@ -518,7 +518,8 @@ test('Desk ticket lines add up to the exact cent at rest and while typing, inclu
     const markMargin = size * mark;
     const spread = size * (ask - mark);
     const now = 2188.09;
-    const freeAfter = now - markMargin - spread - feeAtAsk;
+    // Isolated on Hyperliquid: free drops by mark margin + spread; fee comes out of isolated margin.
+    const freeAfter = now - markMargin - spread;
     const availDay4 = Math.max(0, freeAfter - funding4d);
     const short = Math.max(0, 1800 - availDay4);
     return {
@@ -532,7 +533,7 @@ test('Desk ticket lines add up to the exact cent at rest and while typing, inclu
       after: {
         equity: (4146.18 - spread - feeAtAsk).toFixed(8),
         free: freeAfter.toFixed(8),
-        marginUsed: (1958.09 + markMargin).toFixed(8),
+        marginUsed: (1958.09 + markMargin + spread - feeAtAsk).toFixed(8),
       },
       impact: {
         status: short > 0 ? 'danger' : 'safe',
@@ -562,7 +563,7 @@ test('Desk ticket lines add up to the exact cent at rest and while typing, inclu
     };
   };
 
-  // 1. At rest with exact screenshot figures (no funding): $2,188.09 - $1,492.56 - $0.75 = $694.78; $1,800 - $694.78 = $1,105.22
+  // 1. At rest with exact screenshot figures (no funding): $2,188.09 - $1,491.81 - $0.75 = $695.53; $1,800 - $695.53 = $1,104.47
   says = byQuote(1500, 0);
   await showTicket();
   const parseMoney = (s: string) => Math.round(Number(s.replace(/[^0-9.-]/g, '')) * 100);
@@ -582,8 +583,8 @@ test('Desk ticket lines add up to the exact cent at rest and while typing, inclu
   };
 
   const atRest = checkAddsUp(0);
-  expect([atRest.nowC, atRest.marginC, atRest.feeC, atRest.afterC]).toEqual([218_809, 149_256, 75, 69_478]);
-  expect(atRest.notice).toBe('Leaves $1,105.22 too little for Rent on the 1st. Cut to $375.59');
+  expect([atRest.nowC, atRest.marginC, atRest.feeC, atRest.afterC]).toEqual([218_809, 149_181, 75, 69_553]);
+  expect(atRest.notice).toBe('Leaves $1,104.47 too little for Rent on the 1st. Cut to $375.59');
 
   // 2. While typing different sizes (with $11.22 of 4d funding explicitly named so every penny adds up)
   for (const typed of [1500, 1200, 900]) {

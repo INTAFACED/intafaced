@@ -543,10 +543,12 @@ export function assessLiveDraft(inputs: LiveImpactInputs, draft: Open, preview: 
   let impactAccount = buildImpactAccount(inputs);
   const draftMktInAcc = impactAccount.markets.find((m) => m.symbol === draft.market);
   if (draftMktInAcc) {
-    // On spot buys where the fee is paid in the received base coin, USD cash outflow is the exact notional without double-charging fee in USD.
+    // On spot buys where the fee is paid in the received base coin, or isolated perps where Hyperliquid takes the fee out of
+    // the isolated margin itself (rules.ts afterOpen), free cash outflow is the margin alone without charging the fee twice.
     const spotBuyFeeInBase =
       isSpot && draft.side === 'long' && preview.arrives !== undefined && !PAR_ASSETS.has(coinName(preview.arrives.asset));
-    if (spotBuyFeeInBase) {
+    const isoFeeFromMargin = !isSpot && marginMode === 'isolated' && preview.fee !== null && draftMktInAcc.takerFeeRate !== null;
+    if (spotBuyFeeInBase || isoFeeFromMargin) {
       impactAccount = withDraftFeeRates(impactAccount, draft.market, '0', '0');
     } else {
       const feeDec = dec(preview.fee);
@@ -648,10 +650,11 @@ export function projectCrossAfter(account: HurtAccount, draft: Open, then: Previ
   const valDec = dec(then.value);
   const feeRate = feeDec !== null && valDec !== null && valDec > ZERO ? str((feeDec * SCALE + valDec - 1n) / valDec) : null;
   if (draftMkt) {
+    const sharedFeeRate = mine.marginMode === 'isolated' && feeRate !== null ? '0' : feeRate;
     marketsBySymbol.set(draft.market, {
       ...draftMkt,
-      takerFeeRate: feeRate,
-      makerFeeRate: feeRate,
+      takerFeeRate: sharedFeeRate,
+      makerFeeRate: sharedFeeRate,
     });
   }
 
@@ -706,7 +709,7 @@ export function projectCrossAfter(account: HurtAccount, draft: Open, then: Previ
     if (availBefore !== null && sizeAdded !== null && fillPx !== null && fee !== null) {
       if (mine.marginMode === 'isolated') {
         const isoMargin = parseDec(then.margin) ?? ((sizeAdded * fillPx + SCALE - 1n) / SCALE + BigInt(leverage) - 1n) / BigInt(leverage);
-        crossAvailable = formatDec(availBefore - fee - isoMargin);
+        crossAvailable = formatDec(availBefore - isoMargin);
       } else if (draftMkt?.tiers && draftMkt.tiers.length > 0) {
         const markPx = parseDec(held?.markPrice ?? (draftHurtMkt?.mark.known ? draftHurtMkt.mark.value : null));
         if (markPx !== null && markPx > 0n) {

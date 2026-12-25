@@ -361,7 +361,7 @@ function OrderTicket({ m }: { m: Market }) {
           hasContext: impactContext,
           sized: Boolean(t.draft?.do === 'open' && v?.size),
           availableAfter: sums.freeAfter,
-          exactAfterFree: v?.after.free ?? null,
+          exactAfterFree: v?.after?.free ?? null,
         })
       : null;
   const none =

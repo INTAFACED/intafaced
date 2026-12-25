@@ -911,8 +911,8 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
 
 /**
  * The account once an order for a future is in. One that waits keeps its margin and pays nothing until it fills. One that trades at once is
- * counted as the exchange does it: its margin from the mark price, what it pays past that price is lost at once, and its fee comes off free
- * cash on both cross and isolated so available cash is never overstated.
+ * counted as the exchange does it: its margin from the mark price, and what it pays above that price is lost at once. With margin of its own
+ * that loss is laid in beside it, and the fee comes out of it (Hyperliquid's test network, 25 Dec 2026).
  */
 export function afterOpen(
   f: Facts,
@@ -946,9 +946,9 @@ export function afterOpen(
   const paid = dearest === null ? null : (dearest * at) / most;
   const above = mark === null ? null : times(many, side === 'buy' ? sub(at, mark) : sub(mark, at));
   const lost = paid === null || above === null ? null : add(paid, above);
-  const { leverageBps } = leverage ?? {};
+  const { leverageBps, marginMode } = leverage ?? {};
   const behind = mark === null || !leverageBps ? null : up(times(many, mark) * 10_000n, BigInt(leverageBps));
-  const equity = less(now.equity, lost === null ? null : str(lost));
+  const [alone, equity] = [marginMode === 'isolated', less(now.equity, lost === null ? null : str(lost))];
   // Orders on the other side would now close a part of this trade and need less for themselves: only the exchange knows how much.
   const shifts = f.orders.some(
     (o) => o.symbol === f.market.symbol && opposes(o, side === 'buy' ? 'long' : 'short') && keptBy(o, f) !== ZERO,
@@ -956,8 +956,8 @@ export function afterOpen(
   if (shifts || behind === null || above === null || paid === null || lost === null) return { equity, free: null, marginUsed: null };
   return {
     equity,
-    free: less(now.free, str(add(behind, lost))),
-    marginUsed: more(now.marginUsed, str(behind)),
+    free: less(now.free, str(add(behind, alone ? above : lost))),
+    marginUsed: more(now.marginUsed, str(alone ? sub(add(behind, above), paid) : behind)),
   };
 }
 
