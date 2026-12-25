@@ -216,6 +216,52 @@ test('only a wallet that was read and holds nothing begins with adding money, an
   act(() => root.unmount());
 });
 
+// Catches: a pasted recipient left unselected or impossible to edit again. Opening Send with a recipient skips the input entirely.
+test('pasting a complete address moves Send to Amount and the stranger can still be edited', async () => {
+  const address = '0x52908400098527886E0F7030069857D2E4169EE7',
+    activity = Object.assign(live(partial<Activity>({ lines: [] })), { older: async () => false }),
+    money = partial<Money>({ ways: live([]), people: live([]), moves: live([]), gaps: live([]), activity: () => activity }),
+    plug = partial<Plug>({
+      money,
+      markets: live([]),
+      holdings: live([]),
+      account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
+    }),
+    box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box),
+    to = () => box.querySelector<HTMLInputElement>('input[placeholder="0x…"]'),
+    paste = (value: string) =>
+      act(() => {
+        const input = to()!;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+        input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }));
+      });
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <MoneyIn trail={[{ k: 'people' }]} />
+        </HouseIs.Provider>,
+      ),
+    );
+    act(() => to()!.focus());
+    paste(`${address.slice(0, -1)}g`);
+    expect(document.activeElement).toBe(to());
+    paste(`  ${address}  `);
+    expect(to()).toBeNull();
+    await act(() => new Promise<void>((done) => void requestAnimationFrame(() => done())));
+    expect(document.activeElement).toBe(box.querySelector('.m-amount input'));
+    act(() => box.querySelector<HTMLButtonElement>('.m-people button[aria-pressed="true"]')!.click());
+    expect(to()?.value).toBe(address);
+    expect(document.activeElement).toBe(to());
+    paste(address.slice(0, -1));
+    expect(to()?.value).toBe(address.slice(0, -1));
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+  }
+});
+
 // Catches: a form that says only that the wallet is empty, while the money lies in trading (seen on the Mac, 25 Dec 2026); a move that brings
 // the fee too little; one that is offered again while the first is on its way; and one into a wallet that can't pay the network, where it
 // would lie and go nowhere.

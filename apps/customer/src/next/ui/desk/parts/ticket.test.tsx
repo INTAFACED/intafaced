@@ -1041,6 +1041,31 @@ test('+ Target goes to the target of its own ticket', async () => {
   expect(target(0).value).toBe(first);
 });
 
+// Catches: typing a ladder size into a different order. A single ticket can't expose a page-wide field lookup.
+test('+ Ladder selects Size in its own ticket and − Ladder leaves focus alone', async () => {
+  copies = 2;
+  await showTicket();
+  const second = document.querySelectorAll('.ticket')[1]!,
+    button = (words: string) => [...second.querySelectorAll('button')].find((one) => one.textContent === words)!,
+    firstSize = box().value;
+  await act(async () => button('limit').click());
+  await act(async () => button('+ Ladder').click());
+  await nextFrame();
+  const size = second.querySelector<HTMLInputElement>('[data-label="Size"] input')!;
+  expect(document.activeElement).toBe(size);
+  expect(size.value).not.toBe('');
+  expect([size.selectionStart, size.selectionEnd]).toEqual([0, size.value.length]);
+  await typeIntoFocus('150');
+  expect(size.value).toBe('150');
+  expect(box().value).toBe(firstSize);
+  const remove = button('− Ladder');
+  await act(async () => remove.focus());
+  await act(async () => remove.click());
+  await nextFrame();
+  expect(button('+ Ladder')).toBe(remove);
+  expect(document.activeElement).toBe(remove);
+});
+
 // Catches: distances counted from the market where the order opens at another price.
 test('the distances count from the limit, and from the trigger where there is one', async () => {
   await showTicket();
@@ -1077,6 +1102,26 @@ test('Post only stands beside Stop and Target on a limit order, and is what goes
   expect(review.mock.lastCall?.[0]).toMatchObject({ kind: 'limit', lasts: 'maker only' });
   await press('Trigger');
   expect(tick('Post only')).toBeUndefined();
+});
+
+// Catches: Enter on the checkbox missing Review or opening it twice. Submitting the form directly skips the key handler.
+test('Enter on Post only opens one review with the maker-only order', async () => {
+  await showTicket();
+  await press('limit');
+  const post = tick('Post only')!,
+    keyDown = (key: string, repeat = false) => new KeyboardEvent('keydown', { key, repeat, bubbles: true, cancelable: true });
+  await act(async () => post.focus());
+  expect(post.dispatchEvent(keyDown(' '))).toBe(true);
+  await act(async () => post.click());
+  expect(post.checked).toBe(true);
+  expect(review).not.toHaveBeenCalled();
+  act(() => {
+    expect(post.dispatchEvent(keyDown('Enter'))).toBe(false);
+    post.dispatchEvent(keyDown('Enter', true));
+  });
+  expect(review).toHaveBeenCalledTimes(1);
+  expect(review.mock.lastCall?.[0]).toMatchObject({ kind: 'limit', lasts: 'maker only' });
+  expect(sendToExchange).not.toHaveBeenCalled();
 });
 
 // Catches: two controls that say the same, or a way to fill that can no longer be reached.

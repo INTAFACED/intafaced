@@ -553,12 +553,13 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
     [fresh, show] = useState(false),
     name = !looksUpNames(plug) && !!to.trim() && !/^0(x|$)/i.test(to.trim()),
     stays = staysHome(plug);
+  const accept = (address: string): void => {
+    set({ who: { address, name: null } });
+    show(false);
+    toAmount();
+  };
   const take = (): void => {
-    if (to.trim().length > 10 && !name) {
-      set({ who: { address: to.trim(), name: null } });
-      show(false);
-      toAmount();
-    }
+    if (to.trim().length > 10 && !name) accept(to.trim());
   };
   return (
     <>
@@ -607,7 +608,12 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
             placeholder="0x…"
             autoComplete="off"
             spellCheck={false}
-            onChange={(e) => type(e.target.value)}
+            onChange={(e) => {
+              const raw = e.target.value;
+              type(raw);
+              const trimmed = raw.trim();
+              if (/^0x[0-9a-fA-F]{40}$/.test(trimmed)) accept(trimmed);
+            }}
             onBlur={take}
             onKeyDown={(e) => {
               if (pressedEnter(e)) take();
