@@ -107,8 +107,6 @@ export function Dock({
         ['trading', 'Trading account', 'margin free', { k: 'place', where: 'trading' }],
         ['wallet', 'Your wallet', 'coins', { k: 'place', where: 'wallet' }],
         ['buy', 'Buy a coin', 'purchase', { k: 'markets', buy: true }],
-        // The desk needs a big screen. Who looks for it here wants to trade, and that is on the page of a coin.
-        ['desk', 'Trade on the phone', 'desk terminal', coinOf(plug, hereRef.current ?? 'BTC-PERP')],
         [
           'account',
           'Your account',
@@ -117,6 +115,14 @@ export function Dock({
         ],
       ] as [string, string, string, Page][]
     ).map(([id, title, also, page]) => ({ id, title, also, kind: 'room' as const, go: () => to(page) }));
+    // Trade on a coin's page here. The market that was open on first load may already have closed.
+    places.push({
+      id: 'desk',
+      title: 'Trade on the phone',
+      also: 'desk terminal',
+      kind: 'room',
+      go: () => to(coinOf(plug, hereRef.current ?? 'BTC-PERP')),
+    });
     places.push({
       id: 'colours',
       title: 'Colours',

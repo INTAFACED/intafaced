@@ -227,7 +227,7 @@ test('the desk opens a plain symbol before quotes, but waits for names before de
   expect(box.textContent).toBe('BTC-PERP false');
 });
 
-function search(desktop = false, chart = false) {
+function search(desktop = false, chart = false, restored: string | null = null) {
   const empty = cell(known([])),
     orders = cell<readonly Order[]>(known([])),
     who = cell<Who>(known({ as: 'person' as const, name: null, blocked: null })),
@@ -257,18 +257,21 @@ function search(desktop = false, chart = false) {
     const cmd = useCommand({ plug, go: open, room: () => {}, here: () => null });
     return <Palette plug={plug} go={open} cmd={cmd} home reviewing={false} />;
   }
-  act(() =>
-    root.render(
-      <HouseIs.Provider value={partial<House>({ plug, times: partial<NonNullable<House['times']>>({ line: new Line() }) })}>
-        {chart ? <Chart /> : null}
-        {desktop ? (
-          <Desktop />
-        ) : (
-          <Dock plug={plug} open={open} under={false} covered={false} here={null} room="home" visit={() => {}} box={{ current: box }} />
-        )}
-      </HouseIs.Provider>,
-    ),
-  );
+  const show = (here: string | null) =>
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug, times: partial<NonNullable<House['times']>>({ line: new Line() }) })}>
+          {chart ? <Chart /> : null}
+          {desktop ? (
+            <Desktop />
+          ) : (
+            <Dock plug={plug} open={open} under={false} covered={!!here} here={here} room="home" visit={() => {}} box={{ current: box }} />
+          )}
+        </HouseIs.Provider>,
+      ),
+    );
+  if (restored) show(restored);
+  show(null);
   const field = box.querySelector<HTMLInputElement>('[role=combobox]')!;
   const type = (value: string) =>
       act(() => {
@@ -301,6 +304,15 @@ test('Up chooses the next distinct coin above the field and Enter opens what the
   expect(open).toHaveBeenCalledTimes(1);
   expect(open.mock.calls[0]![0]).toEqual({ k: 'coin', id: 'BTCX' });
   expect(field.value).toBe('');
+});
+
+// Catches: the desk shortcut remembering a trade restored by a deep link after its sheet was closed (#18098).
+test('the phone desk shortcut from Home opens the same coin after dismissing a restored market as on a fresh visit', () => {
+  const { open, type, key } = search(false, false, other.id);
+  type('desk');
+  key('Enter');
+  expect(open).toHaveBeenCalledOnce();
+  expect(open.mock.calls[0]![0]).toEqual({ k: 'coin', id: btc.base });
 });
 
 // Catches: dismissing search at pointerdown so the same tap reached a control behind it (#17364). A synthetic click skips the dangerous interval.
