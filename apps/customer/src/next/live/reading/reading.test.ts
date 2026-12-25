@@ -11,7 +11,7 @@ import { factsOf } from './facts';
 import { before, type Found } from './habits';
 import { foundLately, lastTrade } from './lately';
 import { foundOpen, type Open } from './open';
-import { beforeOf, inPieces, pastOf, workedOut, fromOf, readingOf, type ReadAccount } from './index';
+import { beforeOf, bookedOf, inPieces, pastOf, workedOut, fromOf, readingOf, type ReadAccount } from './index';
 import { costsWords, everythingWords } from './words';
 
 const partial = <T>(one: Partial<T>): T => one as T;
@@ -23,6 +23,20 @@ const ended = (id: string, at: number, result: string): Ended => {
 };
 const fill = (at: number, cost: string) =>
   partial<Row>({ group: 'trades', at, cost: dec(cost)!, closed: ZERO, paid: ZERO, market: 'XRP-PERP', uncounted: null });
+
+// Catches: losing an earlier fill or its fee when the same market is traded again.
+it('adds closed amounts, funding and fees exactly in each market and stops at an unknown fee', () => {
+  const rows = [
+    { ...fill(on(1), '-0.01'), closed: dec('1000000000.000000000000000001')!, paid: dec('-0.02')! },
+    { ...fill(on(2), '-1'), market: 'BTC-PERP', closed: dec('4')!, paid: dec('0.5')! },
+    { ...fill(on(3), '-0.07'), closed: dec('-1000000000')! },
+  ];
+  expect([...bookedOf(rows)!.by]).toEqual([
+    ['XRP-PERP', dec('-0.099999999999999999')],
+    ['BTC-PERP', dec('3.5')],
+  ]);
+  expect(bookedOf([...rows, { ...fill(on(4), '0'), uncounted: 'Unknown fee' }])).toBeNull();
+});
 
 describe('what stands open', () => {
   const short = partial<Position>({
@@ -110,6 +124,10 @@ describe('what stands open', () => {
     expect([first?.id, first?.words]).toEqual(['part stop', 'Only 0.1 of your 2 BTC short have a stop, at 52,000.']);
     expect(first?.opens).toEqual({ to: 'stop', market: 'BTC-PERP' });
     expect(first?.figures[0]).toMatchObject({ name: 'Without a stop', amount: '85500' });
+    for (const guardsRead of ['old', 'unknown'] as const) {
+      const last = foundOpen(open({ coins: [], whatIf: whatIf(), trades: [{ ...short, stop, guardsRead }] }));
+      expect(last.some((one) => one.id === 'part stop')).toBe(false);
+    }
     const { orderId, trigger, result, open: made } = stop;
     const whole = foundOpen(open({ coins: [], whatIf: whatIf(), trades: [{ ...short, stop: { orderId, trigger, result, open: made } }] }));
     expect(whole.some((one) => one.id === 'part stop')).toBe(false);

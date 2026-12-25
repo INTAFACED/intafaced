@@ -1,5 +1,6 @@
 import { coverAll, coverOf } from '../../../base/cover.ts';
 import { cmp } from '../../../base/dec';
+import { usePart } from '../../../base/use-live';
 import { useStopKeys, useStopMove } from './StopKeys';
 import { RowExit } from './RowExit';
 import { watchRows } from './steady';
@@ -45,7 +46,7 @@ const PositionRow = memo(function PositionRow({
 }: {
   row: Position;
   old?: boolean;
-  /** Its stop is on the way. */ coming: boolean;
+  /** Waiting for the current position or its stop. */ coming: boolean;
   stopKeys: ReturnType<typeof useStopKeys>;
 }) {
   const { market, go, popup, review } = useShell(),
@@ -57,6 +58,8 @@ const PositionRow = memo(function PositionRow({
   const near = useNearLiquidation(r);
   const result = stopKeys.result(r, m);
   const p = usePlug(),
+    /** The same cents as beside this trade in Money. */ behind = usePart(p.account, (a) => a.behind?.[r.market] ?? null),
+    margin = (!old && !watching && 'value' in behind && behind.value) || r.margin,
     bare = !old && !watching && m?.kind === 'perp' && stop.status === 'No stop' && !coming,
     habit = useUsual(bare),
     [tabbed, tab] = useState(false);
@@ -120,7 +123,7 @@ const PositionRow = memo(function PositionRow({
             </small>
           )}
         </td>
-        <td className="extra">{cash(r.margin)}</td>
+        <td className="extra">{cash(margin)}</td>
         <td>
           <button
             disabled={watching}
@@ -454,7 +457,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                         <PositionRow
                           stopKeys={stopKeys}
                           key={r.market}
-                          coming={!os || (comingMarkets?.has(r.market) ?? false)}
+                          coming={visible.is !== 'known' || !os || (comingMarkets?.has(r.market) ?? false)}
                           row={visible.is === 'known' || quiet ? r : aged(r)}
                           old={visible.is === 'old' && !quiet}
                         />

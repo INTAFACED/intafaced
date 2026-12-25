@@ -10,11 +10,11 @@ import { add, isZero, toPixel } from '../../base/dec.ts';
 import { useUnsure } from '../../base/prices.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastTrades } from '../columns/last-trades.ts';
-import { countedIn } from '../../base/total.ts';
+import { countedIn, inCents } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
 import { Beside } from '../columns/beside.tsx';
-import { Brings, sharesOf, soon, swapped, useSoonLines, waitingFor, type Soon } from '../columns/home.tsx';
+import { Brings, shareText, useShares, soon, swapped, useSoonLines, waitingFor, type Soon } from '../columns/home.tsx';
 import {
   costOf,
   Away,
@@ -348,33 +348,24 @@ function GlassBody({
   );
 }
 
-/** The shares as they are written, in tenths of a percent. A price that moves them by less leaves the tube alone: it would flow without end and nobody would see it. */
-const thousandths = (plug: Plug): ReturnType<typeof sharesOf> => {
-  const all = sharesOf(plug),
-    sum = all.reduce((n, x) => n + x.v, 0) || 1;
-  return all.map((x) => ({ ...x, v: Math.round((x.v / sum) * 1000) }));
-};
 /** What everything is made of, as shades of the liquid in one glass tube. */
 const Vial = memo(function Vial({ hideDollars = false }: { hideDollars?: boolean }): JSX.Element | null {
   const plug = usePlug(),
     open = useOpen();
   useLook();
-  usePart(seenOf(plug).holdings, () =>
-    thousandths(plug)
-      .map((x) => x.id + x.v)
-      .join(),
-  );
-  const whole = known(usePart(seenOf(plug).account, () => true)) === true,
-    all = whole ? thousandths(plug) : [],
-    sum = 1000,
-    big = all.filter((x) => x.v / sum > 0.028),
-    rest = all.filter((x) => x.v / sum <= 0.028);
-  if (hideDollars && all.some((x) => x.id === 'USDC' && x.v === sum)) return null;
+  const parts = useShares(),
+    whole = known(usePart(seenOf(plug).account, () => true)) === true,
+    all = whole && parts.every((x) => x.tenths !== null) ? parts : [],
+    width = (x: (typeof all)[number]) => Number(x.tenths),
+    away = useAt(() => '–'),
+    big = all.filter((x) => width(x) > 28),
+    rest = all.filter((x) => width(x) <= 28);
+  if (!all.length || (hideDollars && all.some((x) => x.id === 'USDC' && x.tenths === 1000n))) return null;
   return (
     <div className="vial">
       <div className="tube">
         {all.map((x) => (
-          <Part key={x.id} id={x.id} v={x.v} of={shadeOf(x.id, all)} />
+          <Part key={x.id} id={x.id} v={width(x)} of={shadeOf(x.id, all)} />
         ))}
       </div>
       <div className="keys">
@@ -383,14 +374,14 @@ const Vial = memo(function Vial({ hideDollars = false }: { hideDollars?: boolean
             <i style={{ background: shadeOf(x.id, all) }} />
             {x.name}
             <b>
-              <Share id={x.id} now={(x.v / sum) * 100} />
+              <Share id={x.id} now={shareText(x)} />
             </b>
           </button>
         ))}
         {rest.length > 1 ? (
           <span>
             <i className="more" />
-            {rest.length} more<b>{((rest.reduce((n, x) => n + x.v, 0) / sum) * 100).toFixed(1)}%</b>
+            {rest.length} more<b>{away ?? shareText(...rest)}</b>
           </span>
         ) : null}
       </div>
@@ -401,13 +392,13 @@ function Part({ id, v, of }: { id: string; v: number; of: string }): JSX.Element
   const at = useAt((t) => String(Math.round(t.of(id) ?? 0)));
   return <i style={{ flexGrow: Math.max(0.0001, at === null ? v : Number(at)), '--of': of } as CSSProperties} />;
 }
-function Share({ id, now }: { id: string; now: number }): JSX.Element {
+function Share({ id, now }: { id: string; now: string }): JSX.Element {
   const at = useAt((t) => {
     const v = t.of(id),
       m = t.made();
     return !m || v === null ? '–' : `${((v / m.sum) * 100).toFixed(1)}%`;
   });
-  return <>{at ?? `${now.toFixed(1)}%`}</>;
+  return <>{at ?? now}</>;
 }
 
 const NeedLine = ({ n }: { n: Need }): JSX.Element => {
@@ -828,7 +819,7 @@ const Have = memo(function Have({ asset, name }: { asset: string; name: string }
       const all = countedIn(h).filter((x) => x.asset === asset),
         x = all[0],
         day = summed(all.map((y) => y.day)),
-        v = summed(all.map((y) => y.value));
+        v = summed(all.map(inCents));
       return x
         ? [
             many(summed(all.map((y) => y.amount))!, 5),
@@ -904,7 +895,10 @@ const Have = memo(function Have({ asset, name }: { asset: string; name: string }
 function Cash({ where }: { where: 'wallet' | 'trading' | 'spending' }): JSX.Element {
   const scenario = useScenario();
   const plug = usePlug(),
-    k = usePart(seenOf(plug).holdings, (h) => h.find((x) => x.asset === 'USDC' && x.where === where && !x.onItsWay)?.value ?? ''),
+    k = usePart(seenOf(plug).holdings, (h) => {
+      const x = h.find((y) => y.asset === 'USDC' && y.where === where && !y.onItsWay);
+      return (x && inCents(x)) ?? '';
+    }),
     has = 'value' in k ? k.value : '',
     then = useWould((t) => t.cash.get(where));
   return (

@@ -6,10 +6,11 @@ import { useLive } from '../../base/use-live.ts';
 import type { Dec, Holding, Plug, Point, Range, Live } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Where } from '../../plug/money.ts';
+import { inCents } from '../../base/total.ts';
 import { buysWith } from '../columns/can.ts';
 import { NOT_SAID, usePlaces, useLeaves } from '../columns/leaves.ts';
 import { booked, listed } from '../columns/cents.ts';
-import { Brings, Made, sharesOf, swapOf, byTime, useSoon, waitingFor, type Soon } from '../columns/home.tsx';
+import { Brings, Made, sharesOf, shareText, swapOf, byTime, useSoon, waitingFor, type Soon } from '../columns/home.tsx';
 import {
   Away,
   Face,
@@ -37,7 +38,7 @@ import {
 } from '../columns/kit.tsx';
 import { baseOf, coinOf, known, type Page } from '../columns/trail.ts';
 import { brought, onlyPaid } from '../columns/trade-line.ts';
-import { Did, useHad, Why as Said } from '../columns/state.tsx';
+import { Did, SOME, useHad, useUnread, Why as Said } from '../columns/state.tsx';
 import { shadeOf, useLook } from './tone.ts';
 import { Copy } from './money-form.tsx';
 import { Lens } from './parts.tsx';
@@ -184,14 +185,14 @@ export function Everything(): JSX.Element {
     go = useGo(),
     [range, set] = useState<Range>('1W'),
     a = useKnown(seenOf(plug).account),
-    had = useHad(),
+    unread = useUnread().length > 0,
+    had = useHad() ?? (unread ? SOME : null),
     c = madeUntil(useLive(plug.change(range, 'everything')), a?.everything),
     points = useKnown(plug.worth(range, 'everything')),
     { places, gaps, byPlace } = usePlaces();
-  useLive(plug.holdings);
+  useLive(seenOf(plug).holdings);
   useLook();
   const parts = sharesOf(plug),
-    sum = parts.reduce((n, x) => n + x.v, 0) || 1,
     why = !c
       ? []
       : (
@@ -251,10 +252,10 @@ export function Everything(): JSX.Element {
               <Face of={x.id} />
               <span>{x.name}</span>
               <i className="l-bar" style={{ '--of': shadeOf(x.id, parts) } as CSSProperties}>
-                <b style={{ width: `${Math.max(0.8, (x.v / parts[0]!.v) * 100)}%` }} />
+                <b style={{ width: x.tenths === null ? 0 : `${Math.max(0.8, (x.v / parts[0]!.v) * 100)}%` }} />
               </i>
-              <em>{cash(x.v.toFixed(2))}</em>
-              <small>{((x.v / sum) * 100).toFixed(1)}%</small>
+              <em>{cash(x.cents)}</em>
+              <small>{shareText(x)}</small>
             </button>
           ))}
         </div>
@@ -347,7 +348,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
               face={<Face of={h.asset} />}
               name={usd ? 'Dollars' : (h.name ?? h.asset)}
               more={usd ? '' : <span data-own>{many(h.amount)}</span>}
-              a={cash(h.value)}
+              a={cash(inCents(h))}
               {...(coins ? { b: usd ? '' : <OwnDay h={h} /> } : {})}
             />
           );

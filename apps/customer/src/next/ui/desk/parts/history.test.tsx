@@ -71,6 +71,26 @@ test('Desk Activity shows net effect when present and falls back to amount other
       amount: null,
       state: 'done',
     },
+    {
+      id: 'entry-fee',
+      at: 400,
+      what: 'trade',
+      words: 'BTC-PERP bought',
+      market: 'BTC-PERP',
+      amount: null,
+      effect: '-0.01005',
+      state: 'done',
+    },
+    {
+      id: 'small-entry-fee',
+      at: 300,
+      what: 'trade',
+      words: 'BTC-PERP bought',
+      market: 'BTC-PERP',
+      amount: null,
+      effect: '-0.0045',
+      state: 'done',
+    },
   ];
   const loading: Live<readonly Fill[]> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
   const plug = partial<Plug>({
@@ -104,5 +124,7 @@ test('Desk Activity shows net effect when present and falls back to amount other
     ['SOL-PERP sold', '−$0.09', 'neg'],
     ['USDC deposited', '+$100.125', 'pos'],
     ['BTC-PERP bought', 'Unknown', ''],
+    ['BTC-PERP bought', '−$0.01', 'neg'],
+    ['BTC-PERP bought', '−$0.0045', ''],
   ]);
 });

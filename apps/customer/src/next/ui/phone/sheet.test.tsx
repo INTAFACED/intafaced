@@ -175,6 +175,39 @@ function chart(mode: 'point' | 'drag', check: (touch: ReturnType<typeof fingerOn
   }
 }
 
+// Catches: releasing a pinch writes a new chart price, even after a grabbed stop was released.
+it.each(['point', 'drag'] as const)('abandons a two-finger %s until a fresh tap', (mode) => {
+  chart(mode, (touch, prices, seen) => {
+    touch('touchstart', 100, 1);
+    if (mode === 'drag') expect(seen.still.current).not.toBeNull();
+    touch('touchstart', 100, 5, 152, 100);
+    expect(seen.still.current).toBeNull();
+    expect(touch('touchmove', 97, 10, 98, 154)).toBe(false);
+    touch('touchend', 97, 15, 154, 98);
+    expect(touch('touchmove', 91, 24, 98)).toBe(false);
+    touch('touchend', 91, 28, 98);
+    expect(prices).toEqual([]);
+
+    // The other finger can land outside the chart. The first move still sees both touches.
+    touch('touchstart', 100, 40);
+    expect(touch('touchmove', 92, 50, 100, 240)).toBe(false);
+    touch('touchend', 92, 60);
+    expect(prices).toEqual([]);
+
+    touch('touchstart', 100, 61);
+    const outside = fingerOn(document.body);
+    outside('touchstart', 100, 62, 250, 100);
+    outside('touchend', 100, 64, 250, 100);
+    touch('touchend', 100, 65);
+    expect(prices).toEqual([]);
+    expect(seen.still.current).toBeNull();
+
+    touch('touchstart', 150, 80);
+    touch('touchend', 150, 95);
+    expect(prices).toEqual(['50']);
+  });
+});
+
 // Catches: the handle drawn aside from a stop moving the wrong line or jumping under the finger (#17668, #17672). Geometry alone never edits a price.
 it('moves only the new stop by the distance dragged, even if the scale changes while held', () => {
   chart('drag', (touch, prices, seen) => {

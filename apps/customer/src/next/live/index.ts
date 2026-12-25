@@ -557,6 +557,7 @@ const plug: Plug = {
   became: orders.became,
   watchlist,
   kept,
+  previewChanges: orders.looks,
   preview(draft) {
     if (topUps.isMine(draft)) return topUps.preview(draft);
     if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));

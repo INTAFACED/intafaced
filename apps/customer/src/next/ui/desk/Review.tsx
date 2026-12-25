@@ -1,4 +1,5 @@
-import { coverAll } from '../../base/cover.ts';
+import { coverAll, coversRest, currentPosition } from '../../base/cover.ts';
+import { useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
 import { ifClosed } from '../../base/at-price';
 import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
@@ -669,6 +670,10 @@ function Late({ told, draft: d, close }: { told: Told; draft: Draft; close: () =
     </div>
   );
 }
+/** What an exit is called while nobody has read what became of it. */
+const UNREAD = /^(Unknown|Check|Unconfirmed|Waiting)/;
+/** So long an answer may be there before the account was read again. Whoever is still waiting then is told to look. */
+const READ_AGAIN_MS = 5000;
 function Receipt({
   out,
   sealed,
@@ -696,11 +701,19 @@ function Receipt({
   const fresh = positions.is === 'known' && positions.at >= since;
   const pos = fresh ? positions.value.find((r) => r.market === market) : null;
   const status = pos ? coverage(pos) : null;
+  // The answer is there before the account was read again. For a moment that is no alarm: nothing is said about the stop until it was read.
+  const [early, waits] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => waits(false), READ_AGAIN_MS);
+    return () => clearTimeout(t);
+  }, []);
+  const reads = early && (!status || UNREAD.test(status.status));
   const made = madeBy(val(useFeed(p.records ?? NORECORDS)) ?? null, out);
   // Refused while a step was missing, such as allowing this tab to trade: that step stands here, and then the same order is reviewed again.
   const step = val(useFeed(p.who))?.next,
     [stepped] = useState(() => out.result === 'refused' && !!again && !!step),
-    press = useMeant(stepped && step ? step.words : '', false, () => (stepped && step ? void step.start() : again?.())),
+    action = stepped && step ? step.words : '',
+    press = useMeant(action, false, () => (stepped && step ? void step.start() : again?.())),
     late = out.result === 'refused' && !!again && LATE.has(out.code);
   if (out.result !== 'accepted')
     return (
@@ -714,7 +727,7 @@ function Receipt({
               : 'Check the order before trying again.'}
         </p>
         {stepped || late ? (
-          <button className="primary" {...press}>
+          <button key={action} className="primary" {...press}>
             {stepped && step ? step.words : 'Review again'}
           </button>
         ) : (
@@ -782,7 +795,7 @@ function Receipt({
                 ? d.stop === 'none'
                   ? 'Stop removal accepted'
                   : 'Stop change accepted'
-                : fresh && pos
+                : (fresh && pos) || reads
                   ? 'Exit change accepted'
                   : 'Check exits'
               : d.do === 'cancel'
@@ -792,7 +805,9 @@ function Receipt({
                   : d.do === 'flip'
                     ? pos
                       ? (pos.side === 'long' ? 'Long ' : 'Short ') + units(pos.size) + ' ' + base(pos.market) + ' open'
-                      : 'Check positions'
+                      : reads
+                        ? 'Change accepted'
+                        : 'Check positions'
                     : 'Change accepted';
   const checked = out.protected && status?.full,
     parted = out.protected && status?.all;
@@ -837,7 +852,7 @@ function Receipt({
   return (
     <div className="receipt" role="status">
       {plain && !coinStop && <Leaves close={close} />}
-      {!failed && !missing && <Icon name="check" size={22} />}
+      {!failed && (!missing || reads) && <Icon name="check" size={22} />}
       <h2>{title}</h2>
       {d.do === 'flip' && market && p.trades && <Turned id={market} since={since} />}
       {filled && market && d.do !== 'flip' && (
@@ -877,6 +892,8 @@ function Receipt({
               <span className="pos">{price(status.trigger)} · Active</span>
             ) : parted && pos ? (
               <span className="pos">{status.status} · Active</span>
+            ) : reads ? (
+              'Checking'
             ) : (
               <span className="warn">{status && !status.full ? status.status : 'Unconfirmed'}</span>
             )}
@@ -888,7 +905,7 @@ function Receipt({
           )}
           {pos && d.do === 'flip' && <Pair name="Entry">{price(pos.entry)}</Pair>}
           {pos?.room && <Pair name="To liquidation">{pct(pos.room, 1, false)}</Pair>}
-          {missing && pos && (
+          {missing && pos && !reads && (
             <button className="minor" onClick={() => popup({ edit: pos })}>
               Set stop
             </button>
@@ -939,7 +956,7 @@ function Receipt({
 /** How much of what is still open one of its exits ends. */
 function ends(pos: Position, kind: 'stop' | 'target'): ReactNode {
   const { status, full, all, trigger } = coverage(pos, kind);
-  if (/^(Unknown|Check|Unconfirmed|Waiting)/.test(status)) return 'Checking';
+  if (UNREAD.test(status)) return 'Checking';
   if (status === 'No ' + kind) return <span className={kind === 'stop' ? 'warn' : ''}>None</span>;
   if (full && trigger) return <span className="pos">{price(trigger)}, all of it</span>;
   if (all) return <span className="pos">{status}, all of it</span>;
@@ -1241,6 +1258,11 @@ export function Review({
   const [sealed, setSealed] = useState<Reviewed | Refused | null>(null),
     [busy, setBusy] = useState(false),
     [out, result] = useState<Outcome | null>(null);
+  const changed = useReviewChanged(p, busy || !!out),
+    dismiss = changed && !busy && !out;
+  useEffect(() => {
+    if (dismiss) close();
+  }, [dismiss, close]);
   const [revision, revise] = useState(0),
     /** Counts the orders that were asked for in the place of this one: each is a page of its own. */ [other, others] = useState(0);
   /** How long the last review took, and the one that stood here before it was read again. */
@@ -1296,7 +1318,7 @@ export function Review({
   }
   useEffect(() => {
     // A room that comes back runs this again. What went out isn't asked about twice: its receipt stands as it was.
-    if (lock.current) return;
+    if (dismiss || lock.current) return;
     let alive = true;
     const from = Date.now();
     was.current = null;
@@ -1313,10 +1335,10 @@ export function Review({
     return () => {
       alive = false;
     };
-  }, [draft, p, revision]);
+  }, [draft, p, revision, dismiss]);
   // Before its time is over it is read again in its place: the figures change, the page and its button stay. Where that has no answer it is asked once
   // more, and only somebody who says no takes the review away.
-  const stands = sealed && !('refused' in sealed) && !busy && !out && !turning ? sealed : null;
+  const stands = sealed && !('refused' in sealed) && !busy && !out && !turning && !dismiss ? sealed : null;
   useEffect(() => {
     if (!stands) return;
     let on = true,
@@ -1343,14 +1365,14 @@ export function Review({
   }, [stands, p]);
   // Something couldn't be read and nobody said no, or a close has no answer yet: it is asked again by itself, and what it said stays until then.
   useEffect(() => {
-    if (!sealed || !('refused' in sealed) || !(sealed.again || sealed.refused === 'next.held')) return;
+    if (dismiss || !sealed || !('refused' in sealed) || !(sealed.again || sealed.refused === 'next.held')) return;
     const t = setTimeout(() => revise((i) => i + 1), SOON);
     return () => clearTimeout(t);
-  }, [sealed]);
+  }, [sealed, dismiss]);
   const keep = useStored<Kept | null>('receipt', null)[1];
   // Only a new answer is kept, with the review it answers.
   const file = useEffectEvent(() => {
-    if (out && sealed && !('refused' in sealed) && isTrade(sealed.draft, out)) keep({ at: sentAt.current, out, sealed });
+    if (!changed && out && sealed && !('refused' in sealed) && isTrade(sealed.draft, out)) keep({ at: sentAt.current, out, sealed });
   });
   useEffect(() => file(), [out]);
   function refresh() {
@@ -1470,6 +1492,7 @@ export function Review({
             : 'Declined'
           : 'Unconfirmed'
       : 'Review · ' + headline(sealed && !('refused' in sealed) ? sealed.draft : draft);
+  if (dismiss) return null;
   return (
     <Window title={title} kind="review" busy={busy} stop={stop} close={close}>
       {p.mode === 'watching' && <small>View only</small>}
@@ -1515,7 +1538,7 @@ function EditPosition({ r }: { r: Position }) {
     { review, popup } = useShell(),
     p = usePlug();
   const positions = useFeed(p.positions);
-  const current = positions.is === 'known' ? positions.value.find((x) => x.market === r.market) : null;
+  const current = currentPosition(positions, r.market);
   const changedPosition = !!current && (current.side !== r.side || current.openedAt !== r.openedAt || cmp(current.size, r.size) !== 0);
   const [lev, setLev] = useState(r.leverage),
     [mode, setMode] = useState(r.marginMode);
@@ -1564,7 +1587,7 @@ function EditPosition({ r }: { r: Position }) {
         </Pair>
       ))}
       {!active.full && !active.all && active.status !== 'After liquidation' && <span className="warn">{active.status}</span>}
-      {rest && (
+      {rest && coversRest(current, rest) && (
         <button className="minor" onClick={() => review(rest)}>
           Cover all of it
         </button>

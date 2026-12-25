@@ -35,7 +35,7 @@ import { useMust } from '../columns/must.ts';
 import { useNumber } from '../columns/number.ts';
 import { useMove } from '../columns/state.tsx';
 import { useReview } from '../columns/sure.tsx';
-import { dueWords, endWords, feeAhead, feeOf, hasLeft, outcomeOf, short, sumIn } from '../columns/outcome.ts';
+import { dueWords, endWords, feeAhead, moveAmounts, outcomeOf, short, sumIn } from '../columns/outcome.ts';
 import { known, type Page } from '../columns/trail.ts';
 import { Hold } from './hold.tsx';
 import { Dot, Lens } from './parts.tsx';
@@ -381,14 +381,7 @@ function Bright({
 }): JSX.Element {
   const go = useMeant(step?.words ?? '', !step && !!off, () => (step ? void step.start() : press()));
   return (
-    <button
-      type="button"
-      className="m-go"
-      {...go}
-      onKeyDown={(e) => {
-        if (e.repeat && e.key === 'Enter') e.preventDefault();
-      }}
-    >
+    <button key={step?.words} type="button" className="m-go" {...go}>
       {step ? step.words : children}
       <kbd>{ENTER}</kbd>
     </button>
@@ -949,7 +942,7 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
           <span>{x.words}</span>
         </label>
       ))}
-      {step && !r ? (
+      {step && !r && !look.retired ? (
         <Bright press={() => {}} step={step}>
           {null}
         </Bright>
@@ -1122,15 +1115,11 @@ export function MoveCard({ id }: { id: string }): JSX.Element {
       <div className="m-facts">
         <Fact name="From">{cap(endWords(m.from))}</Fact>
         <Fact name="To">{cap(endWords(m.to))}</Fact>
-        {m.from.where === 'outside' ? null : (
-          <>
-            <Fact name={hasLeft(m) ? 'Left' : 'Leaves'}>{sumIn(m.asset, m.amount)}</Fact>
-            <Fact name="Fee">{feeOf(m)}</Fact>
-          </>
-        )}
-        <Fact name={m.state === 'arrived' ? 'Arrived' : 'Arrives'}>
-          <strong>{m.arrives === null ? '–' : sumIn(m.asset, m.arrives)}</strong>
-        </Fact>
+        {moveAmounts(m).map(([name, value, arrival]) => (
+          <Fact key={name} name={name}>
+            {arrival ? <strong>{value ?? '–'}</strong> : value}
+          </Fact>
+        ))}
         <Fact name="Began">{`${day(m.startedAt)}, ${hour(m.startedAt)}`}</Fact>
       </div>
       <h4>Step by step</h4>

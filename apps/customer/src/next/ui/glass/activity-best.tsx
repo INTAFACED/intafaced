@@ -6,7 +6,7 @@ import { add, isZero, sign } from '../../base/dec.ts';
 import { closedParts, noneEnded } from '../../base/ended.ts';
 import type { Day } from '../../plug/money.ts';
 import { madeIn, partsIn, withRest } from '../columns/cents.ts';
-import { Face, Sign, cash, day, everyTrade, tone, usePlug, useSize } from '../columns/kit.tsx';
+import { Face, Sign, cash, day, everyTrade, tone, useKnown, usePlug, useSize } from '../columns/kit.tsx';
 import { Why, useGap } from '../columns/state.tsx';
 import { baseOf } from '../columns/trail.ts';
 import { Few, said } from './activity-days.tsx';
@@ -445,15 +445,20 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
             {`Without ${left.length > 1 ? `${left.length} trades of ` : ''}${coinsOf(plug, left)}: the exchange no longer lists all of ${left.length > 1 ? 'them' : 'it'}.`}
           </p>
         ) : groups.length ? null : (
-          <Why what="Your trades" of={[plug.seen?.activity ?? everyTrade(plug)]} none="No trade ended in these weeks." />
+          <None is="No trade ended in these weeks." />
         )}
       </div>
     </Pane>
   );
 }
-export function Extremes({ trades, left }: { trades: readonly Trade[]; left: LeftOut }): JSX.Element {
+/** What nothing here means, once the trades were read. Why they weren't read, the calendar and the list say. */
+function None({ is }: { is: string }): JSX.Element | null {
   const plug = usePlug(),
-    [box, { h }] = useSize<HTMLDivElement>(),
+    of = plug.seen?.activity ?? everyTrade(plug);
+  return useKnown<unknown>(of) ? <Why what="Your trades" of={[of]} none={is} /> : null;
+}
+export function Extremes({ trades, left }: { trades: readonly Trade[]; left: LeftOut }): JSX.Element {
+  const [box, { h }] = useSize<HTMLDivElement>(),
     n = Math.max(1, Math.floor(h / 30)),
     all = useMemo(() => [...trades].sort((a, b) => Number(b.result) - Number(a.result)), [trades]),
     won = all.filter((t) => Number(t.result) > 0).slice(0, n),
@@ -472,7 +477,7 @@ export function Extremes({ trades, left }: { trades: readonly Trade[]; left: Lef
           {won.map((t) => (
             <One key={t.id} t={t} top={top} />
           ))}
-          {won.length ? null : <Why what="Your trades" of={[plug.seen?.activity ?? everyTrade(plug)]} none="None yet." />}
+          {won.length ? null : <None is="None yet." />}
         </div>
       </Pane>
       <Pane className="a-worst" label="The worst trades">
@@ -481,7 +486,7 @@ export function Extremes({ trades, left }: { trades: readonly Trade[]; left: Lef
           {lost.map((t) => (
             <One key={t.id} t={t} top={top} />
           ))}
-          {lost.length ? null : <Why what="Your trades" of={[plug.seen?.activity ?? everyTrade(plug)]} none="None yet." />}
+          {lost.length ? null : <None is="None yet." />}
         </div>
       </Pane>
     </>

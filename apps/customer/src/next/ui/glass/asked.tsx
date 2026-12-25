@@ -8,6 +8,7 @@ import { add, cmp, toPixel } from '../../base/dec.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Change, Dec, Known, Live, MarketId, Plug } from '../../plug.ts';
 import type { Told } from '../../plug/rest.ts';
+import { inCents } from '../../base/total.ts';
 import { Moved, Price, cash, many, pct, plain, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { known, type Page } from '../columns/trail.ts';
 import { gets } from '../columns/cents.ts';
@@ -339,7 +340,7 @@ function Yours({ of }: { of: string }): JSX.Element | null {
         )}
       </span>
       <i />
-      <strong>{all.every((h) => h.value !== null) ? cash(all.reduce((n, h) => add(n, h.value!), '0')) : '–'}</strong>
+      <strong>{all.every((h) => h.value !== null) ? cash(all.reduce((n, h) => add(n, inCents(h)!), '0')) : '–'}</strong>
     </p>
   );
 }
