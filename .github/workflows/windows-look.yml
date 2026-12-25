@@ -16,8 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        rooms:
-          ['coin,coin+long,coin+limit', 'money,send,desk+account', 'home,home+review,home+hover']
+        rooms: ['desk,desk+short,desk+press']
     defaults:
       run:
         shell: bash

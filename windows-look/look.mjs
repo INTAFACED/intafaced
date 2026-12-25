@@ -98,6 +98,15 @@ const only_ = only.split(',').filter(Boolean);
 // What somebody does in a room, for the windows and menus that open there.
 const painted = (p) => p.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 const ACTS = {
+  'desk+short': async (p) => {
+    await p.locator('.ticket .side button').filter({ hasText: 'Sell / Short' }).first().click({ timeout: 8000 });
+    const word = p.locator('.ticket .orderAction .cta.short .direction').first();
+    await word.hover({ timeout: 8000 });
+  },
+  'desk+press': async (p) => {
+    await ACTS['desk+short'](p);
+    await p.mouse.down();
+  },
   'desk+account': (p) => p.locator('.summit .topbar button[aria-label="Trading account"]').click({ timeout: 8000 }),
   'home+review': (p) => p.locator('.glass .bar input').first().fill('long btc $500 stop 46000', { timeout: 8000 }),
   'home+hover': async (p) => {
@@ -212,13 +221,19 @@ for (const [name, from] of all) {
       await page.screenshot({ path: `${out}/${size}-${name}.png`, timeout: 20000 });
       const it = (mine[size] = { faults: await page.evaluate(faults), errors });
       it.surface = await page.evaluate(() =>
-        [...document.querySelectorAll('.main-do, .form > .press:not(.quiet), .window .primary, .m-go')]
+        [...document.querySelectorAll('.main-do, .form > .press:not(.quiet), .window .primary, .m-go, .ticket .orderAction .cta')]
           .filter((b) => b.checkVisibility())
           .map((b) => {
             const f = getComputedStyle(b, '::before'),
-              rim = getComputedStyle(b, '::after');
+              rim = getComputedStyle(b, '::after'),
+              word = b.querySelector('.direction');
             return {
               label: b.className,
+              ink: getComputedStyle(b).color,
+              word: word && getComputedStyle(word).color,
+              shadow: word && getComputedStyle(word).textShadow,
+              active: b.matches(':active'),
+              disabled: b.matches(':disabled'),
               blur: f.backdropFilter,
               base: f.backgroundColor,
               rim: rim.maskComposite,
