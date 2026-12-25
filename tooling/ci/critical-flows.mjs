@@ -10,7 +10,8 @@ const wallet = (p) => app(`features/protocol/${p}`);
 const service = (name, rooms) => `services/${name}/(src/(?!(${rooms})/)|drizzle/)`;
 const contracts = (p) => `packages/contracts/src/${p}`;
 export const STACK = 'the stack every walk runs on';
-// The walks belong to no journey, so their file stands for them.
+// The walks belong to no journey, so their file stands for them. Withdrawing on our own books and locked profit had only a walk of
+// the old app, which left (project-state decision PR #5630): their service's tests hold them until the new app has the screen.
 const NEXT = 'next-front-venue.pw.mjs';
 
 export const CRITICAL = [
