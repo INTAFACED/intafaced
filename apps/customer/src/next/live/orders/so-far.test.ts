@@ -72,6 +72,46 @@ describe('what a trade made so far', () => {
     expect(soFar(held('long', '1'), [], PAID)).toBeNull();
   });
 
+  // Catches: non-dollar fees (such as HYPE) mixed into USDC open-position costs and net PnL.
+  it('returns null when an open trade has a non-zero fee in a non-dollar asset', () => {
+    const hypeOpen = [
+      { ...FILLS[0]!, feeAsset: 'HYPE' },
+      { ...FILLS[1]!, feeAsset: 'USDC' },
+    ];
+    const hypePart = [
+      { ...FILLS[0]!, feeAsset: 'USDC' },
+      { ...FILLS[1]!, feeAsset: 'HYPE' },
+    ];
+    const hypeRebate = [
+      { ...FILLS[0]!, feeAsset: 'USDC' },
+      { ...FILLS[1]!, venueFee: '-0.05', feeAsset: 'HYPE' },
+    ];
+    const hypeFlip = [
+      { ...fill(0, 'buy', '1', '100', '0', '0.1'), feeAsset: 'USDC' },
+      { ...fill(5, 'sell', '3', '100', '1', '0.3'), feeAsset: 'HYPE' },
+    ];
+    expect(soFar(held('long', '1'), hypeOpen, PAID)).toBeNull();
+    expect(soFar(held('long', '1'), hypePart, PAID)).toBeNull();
+    expect(soFar(held('long', '1'), hypeRebate, PAID)).toBeNull();
+    expect(soFar(held('short', '2'), hypeFlip, [])).toBeNull();
+
+    // USDC-PERP normalizes to USDC, a zero HYPE fee adds $0, and an earlier closed HYPE-fee trade does not taint a fresh USDC trade.
+    const usdcPerp = FILLS.map((one) => ({ ...one, feeAsset: 'USDC-PERP' }));
+    expect(soFar(held('long', '1'), usdcPerp, PAID)).toMatchObject({ net: '9.2295', fees: '0.1705' });
+    const zeroHype = [
+      { ...fill(0, 'buy', '2', '100', '0', '0'), feeAsset: 'HYPE' },
+      { ...fill(70, 'sell', '1', '110', '2', '0.0605', '10'), feeAsset: 'USDC' },
+    ];
+    expect(soFar(held('long', '1'), zeroHype, PAID)).toMatchObject({ net: '9.3395', fees: '0.0605' });
+    const afterPriorHype = [
+      { ...fill(-10, 'buy', '1', '90', '0', '0.2'), feeAsset: 'HYPE' },
+      { ...fill(0, 'sell', '1', '95', '1', '0.2', '5'), feeAsset: 'HYPE' },
+      { ...FILLS[0]!, feeAsset: 'USDC' },
+      { ...FILLS[1]!, feeAsset: 'USDC' },
+    ];
+    expect(soFar(held('long', '1'), afterPriorHype, PAID)).toMatchObject({ net: '9.2295', fees: '0.1705' });
+  });
+
   // Catches: a price called break-even at which the trade still loses its fees, or one on the wrong side of the entry.
   it('breaks even past its entry, with both fees, its funding and what closed before', () => {
     const market = { symbol: 'X-PERP', tickSize: '0.1' } as Facts['market'];

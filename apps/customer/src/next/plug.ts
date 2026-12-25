@@ -337,6 +337,8 @@ export interface Trade {
   side: Side;
   /** The largest it was. */
   size: Dec;
+  /** Sum of all increases to the position, present only when it exceeds the peak size. */
+  traded?: Dec;
   entry: Dec;
   exit: Dec;
   openedAt: Time;
