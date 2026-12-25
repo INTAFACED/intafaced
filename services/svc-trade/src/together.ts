@@ -219,10 +219,11 @@ export interface TogetherDeps {
   readonly lateMs?: number;
 }
 type TogetherQuery = { ask?: string | string[]; inm?: string | string[]; bars?: string | string[] };
+type Validators = { readonly inm: string | undefined; readonly bars: string | undefined };
 
 export function attachTogether(app: FastifyInstance, { requirePrincipal, lateMs = LATE_MS }: TogetherDeps): void {
   /** What its own route says, word for word, or null: then the page asks for this part alone. */
-  const answer = async (req: FastifyRequest, url: string, inm: string | undefined, bars: string | undefined): Promise<string> => {
+  const answer = async (req: FastifyRequest, url: string, { inm, bars }: Validators): Promise<string> => {
     const { statusCode, headers, payload } = await app.inject({ method: 'GET', url, headers: req.headers });
     if (!/^application\/json\b/.test(String(headers['content-type'])) || payload === '') return 'null';
     if (statusCode !== 200) return `{"status":${statusCode},"body":${payload}}`;
@@ -259,7 +260,10 @@ export function attachTogether(app: FastifyInstance, { requirePrincipal, lateMs 
     /** One slow part doesn't hold up the others. */
     const late = new Promise<string>((go) => (timer = setTimeout(go, lateMs, 'null')));
     const answers = await Promise.all(
-      parts.map((url, idx) => Promise.race([answer(req, url, inmByIndex.get(idx), barsByIndex.get(idx)).catch(() => 'null'), late])),
+      parts.map((url, idx) => {
+        const validators = { inm: inmByIndex.get(idx), bars: barsByIndex.get(idx) };
+        return Promise.race([answer(req, url, validators).catch(() => 'null'), late]);
+      }),
     );
     clearTimeout(timer);
     return reply
