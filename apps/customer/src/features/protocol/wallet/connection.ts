@@ -27,6 +27,7 @@ export function createWalletConnection(
   let discovered = !discovery;
   let restoreStarted = false;
   let turn = 0;
+  let closed = 0;
   let notComingBack = false;
   let running: (() => void) | null = null;
   let unwatch: (() => void) | null = null;
@@ -78,6 +79,7 @@ export function createWalletConnection(
 
   function disconnect() {
     turn += 1;
+    closed += 1;
     remember(store, null);
     set({ status: 'disconnected', ...NOTHING_HELD });
     stopWaiting();
@@ -183,20 +185,20 @@ export function createWalletConnection(
     },
     async connect(wallet: DiscoveredWallet) {
       turn += 1;
-      const at = turn;
+      const at = closed;
       notComingBack = false;
       restoreStarted = true;
       set({ problem: null, status: 'connecting' });
       try {
         const accounts = await wallet.provider.request({ method: 'eth_requestAccounts' });
         const chain = await wallet.provider.request({ method: 'eth_chainId' });
-        // Closed, or asked for another one, while this one was still answering.
-        if (turn !== at) return;
+        // Closed while this one was still answering: a yes that comes now is no longer meant for whoever sits here.
+        if (closed !== at) return;
         adopt(wallet, accounts, chain);
         if (firstAddress(accounts)) remember(store, wallet.info.rdns);
         else set({ problem: 'connectNoAccount' });
       } catch (error) {
-        if (turn !== at) return;
+        if (closed !== at) return;
         const rejected = typeof error === 'object' && error !== null && (error as { code?: number }).code === 4001;
         set({ status: 'disconnected', problem: rejected ? 'connectRejected' : 'connectFailed' });
       }

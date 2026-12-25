@@ -90,6 +90,20 @@ it('takes the wallet we made for them out of the list, and lets none in that ans
   expect(owner.read().address).toBeNull();
 });
 
+it('takes the wallet they picked last, also when the one before it says no while this one still asks', async () => {
+  const { owner, use } = await opens(person(ANN));
+  await use(browserHas('com.intafaced.wallet'));
+  let no: (why: unknown) => void = () => undefined;
+  let yes: (accounts: string[]) => void = () => undefined;
+  const first = use(browserHas('io.metamask', () => new Promise((_, reject) => (no = reject))));
+  const last = use(browserHas('io.rabby', () => new Promise((resolve) => (yes = resolve))));
+  no({ code: 4001 });
+  await first;
+  yes([`0x${'b'.repeat(40)}`]);
+  expect(await last).toBe('used');
+  expect(owner.read().address).toBe(`0x${'b'.repeat(40)}`);
+});
+
 it('keeps the wallet of the same person: when their page opens again, and in another account of theirs', async () => {
   const metamask = browserHas('io.metamask');
   const first = await opens(person(ANN));
