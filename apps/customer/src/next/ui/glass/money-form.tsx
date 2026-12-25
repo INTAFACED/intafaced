@@ -41,6 +41,7 @@ import { sign } from './signs.ts';
 import { useGoing } from './stage-parts.tsx';
 import { useOn, useStill } from '../columns/kept.ts';
 import { useMeant } from '../columns/meant.ts';
+import { ENTER } from '../../base/keys.ts';
 
 export const NAME: Record<Where, string> = { trading: 'Trading', wallet: 'Your wallet', spending: 'Spending' };
 export const SIGN: Record<Where, string> = { trading: 'chart', wallet: 'wallet', spending: 'card' };
@@ -365,7 +366,7 @@ function Bright({
       }}
     >
       {step ? step.words : children}
-      <kbd>↵</kbd>
+      <kbd>{ENTER}</kbd>
     </button>
   );
 }

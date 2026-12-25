@@ -8,6 +8,7 @@ import { Field, Window } from '../look';
 import { coverage } from '../protection';
 import { stopPrice, valid } from './plan';
 import './shared.css';
+import { ENTER } from '../../../base/keys.ts';
 
 /**
  * A trade somebody shared, as the app's engine reads it from the exchange's own record (`plug/shared.ts` there; this is the part the desk uses).
@@ -287,7 +288,7 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
                     'Reading their trade again…'
                   ) : (
                     <>
-                      Review · {side} {m.base} <kbd>↵</kbd>
+                      Review · {side} {m.base} <kbd>{ENTER}</kbd>
                     </>
                   )}
                 </button>
@@ -475,7 +476,7 @@ function Take({ t, m }: { t: NonNullable<ReturnType<typeof unpack>>; m: Market }
         <div className="orderAction">
           <button type="submit" className={'cta ' + side} disabled={blocked}>
             Review · {v?.effect === 'adds' ? 'add to ' : ''}
-            {side} {m.base} <kbd>↵</kbd>
+            {side} {m.base} <kbd>{ENTER}</kbd>
           </button>
         </div>
       </form>

@@ -73,6 +73,7 @@ import { chosenName } from '../../base/named';
 import { pageSize, sharpOf } from '../../base/size';
 import { usePrices, useUnsure } from '../../base/prices';
 import { HandsContext, type Hands, type Held } from './parts';
+import { cap, keys } from '../../base/keys';
 
 function Settings() {
   const { settings, setSettings, popup } = useShell();
@@ -90,7 +91,7 @@ function Settings() {
       </div>
       <TicketOptions />
       <div className="facts">
-        <Pair name="Search and trade">⌘ K</Pair>
+        <Pair name="Search and trade">{keys('mod K')}</Pair>
         <Pair name="Switch market">↑ ↓</Pair>
         <Pair name="Review a close">Hold F</Pair>
         <Pair name="Set a limit">Click a price</Pair>
@@ -269,7 +270,7 @@ function Top() {
       <button className="search" onClick={() => popup('search')}>
         <Icon name="search" size={13} />
         <span>Search</span>
-        <kbd>⌘</kbd>
+        <kbd>{cap('mod')}</kbd>
         <kbd>K</kbd>
       </button>
       <div className="status">
@@ -340,7 +341,7 @@ function Footer() {
         ))}
       <i className="grow" />
       <button onClick={() => popup('watch')}>↑ ↓ Markets</button>
-      <button onClick={() => popup('search')}>⌘ K Search</button>
+      <button onClick={() => popup('search')}>{keys('mod K')} Search</button>
       <DeskKeys />
       <button aria-label="Desk keys" onClick={() => popup('keyGuide')}>
         ?

@@ -33,6 +33,7 @@ import {
 import { useBars } from '../chart';
 import { ticketDraft, typedWait } from './typed';
 import './waits.css';
+import { ENTER } from '../../../base/keys.ts';
 
 const none: Live<readonly Wait[]> = still({ is: 'known', value: [], at: 0 });
 const LENGTH = { '5m': '5 min', '15m': '15 min', '1h': 'Hour', '4h': '4 h', '1d': 'Day' } as const;
@@ -310,7 +311,7 @@ export function Ready({ wait: w, more }: { wait: Wait; more: number }) {
         {more > 0 && <span className="muted">{more} more</span>}
       </div>
       <button className="waitGo" onClick={send}>
-        {big(w.act)} <kbd>↵</kbd>
+        {big(w.act)} <kbd>{ENTER}</kbd>
       </button>
       <button className="afterDone" aria-label="Let it pass" onClick={drop}>
         Let it pass <kbd>Esc</kbd>

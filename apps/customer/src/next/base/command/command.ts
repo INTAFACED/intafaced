@@ -33,6 +33,7 @@ import {
   val,
 } from './rows.ts';
 import { answered } from './words.ts';
+import { MOD_WORDS } from '../keys.ts';
 
 export interface AskNow {
   ask: Ask;
@@ -826,7 +827,7 @@ export class Command {
         if (review.state === 'ready') {
           if (enter === 'mod+enter') this.confirm();
           else if (review.reviewed && this.now() >= review.reviewed.until) this.look(review.draft);
-          else if (enter === 'enter') this.no('⌘ or Ctrl with Enter sends it.');
+          else if (enter === 'enter') this.no(`${MOD_WORDS} with Enter sends it.`);
         } else if (enter === 'enter' && review.state === 'refused') this.look(review.draft);
         else if (enter === 'enter' && (review.state === 'done' || review.state === 'unanswered')) this.close();
       });
@@ -834,7 +835,7 @@ export class Command {
     if (step === 'ask' && this.s.ask) {
       const { at, ask } = this.s.ask;
       if (enter === 'mod+enter') return once(() => this.submit());
-      if (enter && ask.grave && at >= ask.fields.length - 1) return once(() => this.no('⌘ or Ctrl with Enter confirms it.'));
+      if (enter && ask.grave && at >= ask.fields.length - 1) return once(() => this.no(`${MOD_WORDS} with Enter confirms it.`));
       // Enter goes on to what is still empty; with everything filled in, it is the answer.
       const { values } = this.s.ask,
         open = ask.fields.some((f, i) => i > at && !values[f.id]?.trim());
