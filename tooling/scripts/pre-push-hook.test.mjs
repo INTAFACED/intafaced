@@ -341,3 +341,49 @@ test('an orphan push with no merge-base against origin/main still invokes workfl
     p.done();
   }
 });
+
+// Catches: git C-quoting paths containing quotes/backslashes (even with core.quotePath=false) bypassing workflow-writes detection.
+test('a workflow filename containing a double-quote still invokes workflow-writes.mjs and refuses checks: write', () => {
+  const badWorkflow =
+    'on: pull_request\npermissions:\n  checks: write\njobs:\n  j:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n';
+  const p = plant({ prettier: 'exit 0', change: { '.github/workflows/a"b.yml': badWorkflow } });
+  try {
+    mkdirSync(join(p.work, 'tooling', 'ci'), { recursive: true });
+    copyFileSync(join(ROOT, 'tooling', 'ci', 'workflow-writes.mjs'), join(p.work, 'tooling', 'ci', 'workflow-writes.mjs'));
+    const r = p.push('feat', { ...BUILDER, WORKFLOW_YAML_DIR: ROOT });
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /workflows may not write commit statuses or checks/);
+    assert.match(r.out, /- workflow writes/);
+  } finally {
+    p.done();
+  }
+});
+
+// Catches: silent failure of git diff enumeration letting a push past secret-scan/workflow-writes.
+test('a git diff enumeration error fails closed and refuses the push', () => {
+  const p = plant({ prettier: 'exit 0' });
+  const shimDir = mkdtempSync(join(tmpdir(), 'pre-push-git-shim-'));
+  try {
+    const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
+    const shimGit = join(shimDir, 'git');
+    writeFileSync(
+      shimGit,
+      `#!/bin/sh\nif [ "$1" = "diff" ]; then echo "simulated diff failure" >&2; exit 128; fi\nexec "${realGit}" "$@"\n`,
+    );
+    chmodSync(shimGit, 0o755);
+    const sha = git(p.work, 'rev-parse', 'HEAD').trim();
+    const r = spawnSync('/bin/sh', [join(p.work, '.githooks', 'pre-push'), 'origin', 'https://example.invalid/repo.git'], {
+      cwd: p.work,
+      input: `refs/heads/feat ${sha} refs/heads/feat 0000000000000000000000000000000000000000\n`,
+      encoding: 'utf8',
+      env: { ...BUILDER, PATH: `${shimDir}:${BUILDER.PATH ?? ''}` },
+    });
+    const out = `${r.stdout}${r.stderr}`;
+    assert.equal(r.status, 1, out);
+    assert.match(out, /failed to enumerate changed files/);
+    assert.match(out, /- file enumeration/);
+  } finally {
+    rmSync(shimDir, { recursive: true, force: true });
+    p.done();
+  }
+});

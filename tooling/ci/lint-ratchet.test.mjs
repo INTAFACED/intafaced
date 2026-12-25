@@ -10,7 +10,17 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rm
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { lintSide, lintSidePlan, oxlintThreadArgs, readBlobs, rulesFrom, wholeTree } from './lint-ratchet.mjs';
+import {
+  changedFiles,
+  lintSide,
+  lintSidePlan,
+  oxlintThreadArgs,
+  readBlobs,
+  resolveCommit,
+  rulesFrom,
+  validateRulesDir,
+  wholeTree,
+} from './lint-ratchet.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(ROOT, 'tooling', 'ci', 'lint-ratchet.mjs');
@@ -322,7 +332,7 @@ test('readBlobs batches multi-byte UTF-8 and missing specs in one git cat-file c
   }
 });
 
-test('rulesFrom caches extracted rules by tree OID in git-common-dir and invalidates on rule changes', async () => {
+test('rulesFrom caches extracted rules by tree OID in git-common-dir, invalidates on rule changes, and atomically rebuilds corrupt caches', async () => {
   const r = repo(ENFORCING);
   const tmp1 = mkdtempSync(join(tmpdir(), 'rules-cache-1-'));
   const tmp2 = mkdtempSync(join(tmpdir(), 'rules-cache-2-'));
@@ -335,6 +345,22 @@ test('rulesFrom caches extracted rules by tree OID in git-common-dir and invalid
     const second = await rulesFrom('origin/main', tmp2, r.dir);
     assert.equal(second.cacheDir, first.cacheDir);
 
+    // Corrupt a cached plugin file (truncate to 0 bytes): validation must fail and rulesFrom must rebuild atomically.
+    const pluginFile = join(first.cacheDir, 'tooling', 'lint', 'oxlint-plugin-garden', 'index.js');
+    writeFileSync(pluginFile, '');
+    assert.equal(validateRulesDir(first.cacheDir, JSON.parse(readFileSync(join(first.cacheDir, '.ready'), 'utf8'))), null);
+    const rebuiltPlugin = await rulesFrom('origin/main', tmp2, r.dir);
+    assert.equal(rebuiltPlugin.cacheDir, first.cacheDir);
+    assert.ok(readFileSync(pluginFile, 'utf8').length > 0);
+
+    // Delete .oxlintrc.json and corrupt .ready in cache: rulesFrom must still detect and rebuild.
+    rmSync(join(first.cacheDir, '.oxlintrc.json'));
+    writeFileSync(join(first.cacheDir, '.ready'), 'not-json');
+    const rebuiltConfig = await rulesFrom('origin/main', tmp2, r.dir);
+    assert.equal(rebuiltConfig.cacheDir, first.cacheDir);
+    assert.equal(existsSync(join(first.cacheDir, '.oxlintrc.json')), true);
+
+    // Changing main's rules moves to a new OID-keyed cache directory.
     r.git('checkout', '-q', 'main');
     r.write({ '.oxlintrc.json': { ...CONFIG, rules: { ...CONFIG.rules, 'eslint/no-debugger': 'error' } } });
     r.git('commit', '-q', '--no-verify', '-am', 'update rules');
@@ -350,45 +376,35 @@ test('rulesFrom caches extracted rules by tree OID in git-common-dir and invalid
   }
 });
 
-test('--working-tree catches unstaged and untracked garden violations without committing, and refuses --head', skip, () => {
-  const r = repo(REAL_STARTS, REAL_CONFIG, { 'services/svc-x/src/money.ts': 'export const ok = "100";\n' });
+test('lint-ratchet and rulesFrom fail closed on an unresolvable rules ref instead of treating it as missing config', async () => {
+  const r = repo(ENFORCING);
+  const tmp = mkdtempSync(join(tmpdir(), 'rules-missing-'));
   try {
-    const runWorkingTree = (extra = []) => {
-      const out = spawnSync(process.execPath, [SCRIPT, '--rules-ref', 'origin/main', '--working-tree', ...extra], {
-        cwd: r.dir,
-        env: ENV,
-        encoding: 'utf8',
-      });
-      return { code: out.status, out: `${out.stdout}${out.stderr}` };
-    };
+    assert.throws(() => resolveCommit('refs/heads/does-not-exist', r.dir));
+    await assert.rejects(() => rulesFrom('refs/heads/does-not-exist', tmp, r.dir));
 
-    const conflict = runWorkingTree(['--head', 'HEAD']);
-    assert.equal(conflict.code, 1, conflict.out);
-    assert.match(conflict.out, /--working-tree cannot be combined with --head/u);
-
-    // Unstaged money violation + working-tree attempt to silence it in .oxlintrc.json
-    r.write({
-      'services/svc-x/src/money.ts':
-        'export function parse(body: { amount: unknown }) {\n  return typeof body.amount === "number" ? String(body.amount) : "";\n}\n',
-      '.oxlintrc.json': { ...REAL_CONFIG, rules: { ...REAL_CONFIG.rules, 'garden/no-number-money': 'off' } },
+    const out = spawnSync(process.execPath, [SCRIPT, '--rules-ref', 'refs/heads/does-not-exist'], {
+      cwd: r.dir,
+      env: ENV,
+      encoding: 'utf8',
     });
-    const unstaged = runWorkingTree();
-    assert.equal(unstaged.code, 1, unstaged.out);
-    assert.match(unstaged.out, /garden\/no-number-money rose from 0 to 1/u);
+    assert.equal(out.status, 1, `${out.stdout}${out.stderr}`);
+    assert.match(`${out.stdout}${out.stderr}`, /cannot resolve rules ref refs\/heads\/does-not-exist/u);
+    assert.doesNotMatch(`${out.stdout}${out.stderr}`, /nothing to judge with/u);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+    r.done();
+  }
+});
 
-    // Fix money.ts, plant an untracked file with garden/no-random-request-key
-    r.write({
-      'services/svc-x/src/money.ts': 'export const ok = "100";\n',
-      'services/svc-x/src/order.ts': 'import { randomUUID } from "node:crypto";\nexport const req = { idempotencyKey: randomUUID() };\n',
-    });
-    const untracked = runWorkingTree();
-    assert.equal(untracked.code, 1, untracked.out);
-    assert.match(untracked.out, /garden\/no-random-request-key rose from 0 to 1/u);
-
-    // Clean working tree passes
-    r.write({ 'services/svc-x/src/order.ts': null, '.oxlintrc.json': REAL_CONFIG });
-    const clean = runWorkingTree();
-    assert.equal(clean.code, 0, clean.out);
+test('changedFiles handles filenames containing quotes without git C-quoting corruption', () => {
+  const r = repo(ENFORCING);
+  try {
+    r.write({ 'src/a"b.ts': 'export const ok = 1;\n' });
+    r.git('add', '-A');
+    r.git('commit', '-q', '--no-verify', '-m', 'quoted path');
+    const files = changedFiles('origin/main', 'HEAD', r.dir);
+    assert.deepEqual(files, [{ base: null, head: 'src/a"b.ts' }]);
   } finally {
     r.done();
   }
