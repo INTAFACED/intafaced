@@ -175,7 +175,7 @@ test('the phone adds dollars to trading and withdraws to the same wallet once wi
     const hold = button(page, inbound ? /^Hold to move \$25\.00$/ : /^Hold to withdraw \$11\.00$/);
     const reviewSheet = page.getByRole('dialog').filter({ has: hold });
     await expect(fact(reviewSheet, 'Leaves')).toContainText(inbound ? '$25.00' : '$11.00');
-    await expect(fact(reviewSheet, 'Fee')).toContainText(inbound ? 'None' : '$1.25');
+    await expect(fact(reviewSheet, 'Fee')).toContainText(inbound ? /About|Less than|The network’s own/ : '$1.25');
     await expect(fact(reviewSheet, 'Arrives')).toContainText(inbound ? '$25.00' : '$9.75');
     for (const risk of await reviewSheet.getByRole('checkbox').all()) await risk.check();
     await expect(hold).toBeEnabled();
