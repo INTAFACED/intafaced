@@ -389,7 +389,7 @@ export function Dock({
                     key={r.id}
                     id={lists ? `${LIST}-${i}` : undefined}
                     r={r}
-                    both={bothOf(typed.rows, plug, r)}
+                    both={bothOf(plug, r)}
                     on={!one && r === on}
                     press={() => take(r)}
                   />
@@ -503,10 +503,11 @@ const isOf = (plug: Plug, r: Found): string | null => (r.thing.is === 'market' ?
 const onePage = (all: readonly Found[], plug: Plug): Found[] =>
   all.filter((r, i) => isOf(plug, r) === null || all.findIndex((x) => isOf(plug, x) === isOf(plug, r)) === i);
 /** What that line says when both are on its page: neither of the two alone. */
-function bothOf(all: readonly Found[], plug: Plug, r: Found): { title: string; note: string } | undefined {
+function bothOf(plug: Plug, r: Found): { title: string; note: string } | undefined {
   if (r.thing.is !== 'market') return undefined;
-  const { name, base, kind } = r.thing.market,
-    both = all.some((x) => x.thing.is === 'market' && x.thing.market.kind !== kind && isOf(plug, x) === isOf(plug, r));
+  const { name, base, kind, id } = r.thing.market,
+    page = idOf(plug, id),
+    both = known(plug.markets.read())?.some((m) => m.base === base && m.kind !== kind && idOf(plug, m.id) === page);
   return both ? { title: base, note: `${name && name !== base ? `${name}, ` : ''}coin and future` } : undefined;
 }
 
