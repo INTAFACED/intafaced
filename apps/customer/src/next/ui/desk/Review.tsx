@@ -35,7 +35,7 @@ import {
   val,
 } from './core';
 import { Exposure } from './parts/Exposure';
-import { recordOf } from './parts/Shared';
+import { recordOf } from './parts/shared-link';
 import { toldOf, type Told } from './told';
 import { Field, Leverage } from './look';
 import { missingSays } from '../../base/aside';
@@ -50,21 +50,13 @@ import { becameOf, closed as closes, countsWords, madeBy, type Made } from '../c
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './parts/UsualStop';
 import { Moved, Moves } from './Moved';
 
-import { Drawer, Window } from './look';
+import { Card, Window } from './card';
 import { HoldingCost, memory, TradeReceipt } from './after';
 import { isTrade, type Kept } from './after/receipt';
 import { ENTER } from '../../base/keys.ts';
-export { Window };
+export { Card, Window };
 /** An order that ends says the day, the year and the second. */
 const untilWhen = (at: number) => `${dayDate(at, shownZone(), Date.now(), { year: true })}, ${time(at)}`;
-export function Card({ title, typed, children }: { title: string; typed?: boolean; children: ReactNode }) {
-  const { popup } = useShell();
-  return (
-    <Drawer title={title} close={() => popup(null)} typed={typed}>
-      {children}
-    </Drawer>
-  );
-}
 const names: Record<Draft['do'], string> = {
   open: 'Open position',
   close: 'Close position',
