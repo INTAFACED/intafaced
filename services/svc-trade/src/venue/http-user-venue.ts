@@ -25,7 +25,7 @@ import {
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import { readServerEvents } from '@intafaced/contracts/push-stream';
-import { requestLane } from './venue-lane.js';
+import { requestLane, type RequestLane } from './venue-lane.js';
 
 export interface HttpUserVenueOptions {
   readonly baseUrl: string;
@@ -142,9 +142,84 @@ const BOOK_STREAM_SILENT_MS = 40_000;
 const LISTS_KEPT: ReadonlySet<string> = new Set(['/markets', '/fills', '/funding-payments', '/order-history']);
 const LONG_LIST = 50_000;
 /** As much text as may be kept of them together. */
-const LONG_LISTS_KEPT = 16_000_000;
+const LONG_LISTS_KEPT = 64_000_000;
 const endOfLongList = (path: string, text: string): number =>
   path === '/markets' || (LISTS_KEPT.has(path) && text.length >= LONG_LIST) ? endOfList(text) : 0;
+
+/** Pure read-only venue endpoints that may coalesce identical concurrent in-flight requests within the same lane. Never includes `/prepare`, `/submit`, or any mutation. */
+const SINGLEFLIGHT_READS: ReadonlySet<string> = new Set([
+  '/markets',
+  '/book',
+  '/wide-book',
+  '/best-prices',
+  '/perpetual-prices',
+  '/spot-days',
+  '/spot-now',
+  '/funding-history',
+  '/price-history',
+  '/trades',
+  '/candles',
+  '/past-prices',
+  '/balances',
+  '/balance-glance',
+  '/open-orders',
+  '/order-history',
+  '/fills',
+  '/positions',
+  '/withdrawal-terms',
+  '/deposit-routes',
+  '/deposits',
+  '/arrivals',
+  '/departures',
+  '/own-moves',
+  '/builder-fee-approval',
+  '/fee-status',
+  '/builder-totals',
+  '/builder-claims',
+  '/builder-account-mode',
+  '/agents',
+  '/leverage',
+  '/isolated-margin',
+  '/account-summary',
+  '/account-history',
+  '/account-mode',
+  '/position-mode',
+  '/vaults',
+  '/vault-holdings',
+  '/staking',
+  '/staking-account',
+  '/liquidation-status',
+  '/liquidations',
+  '/insurance-fund',
+  '/adl-rules',
+  '/deleverages',
+  '/liquidation-alerts',
+  '/market-margin',
+  '/settlements',
+  '/funding-payments',
+  '/sub-accounts',
+  '/sub-account-opening',
+  '/account-copy',
+  '/borrowed-books',
+]);
+
+/** Account-mutating endpoints dispatched through `userVenueReads`: bump the account's singleflight epoch on start and settle. */
+const ACCOUNT_MUTATING_PATHS: ReadonlySet<string> = new Set(['/copy-account', '/undo-copy', '/forget-copied', '/read-for-copy']);
+
+const MAX_ACCOUNT_EPOCHS = 16_384;
+
+function accountKeyOf(account: unknown): string | null {
+  if (typeof account !== 'object' || account === null) return null;
+  if (!('venueId' in account) || !('owner' in account)) return null;
+  const { venueId, owner } = account;
+  if (typeof venueId !== 'string' || typeof owner !== 'string') return null;
+  return `${venueId}\u0000${owner.toLowerCase()}`;
+}
+
+function bodyAccountKey(body: unknown): string | null {
+  if (typeof body !== 'object' || body === null || !('account' in body)) return null;
+  return accountKeyOf(body.account);
+}
 
 /** What follows a list: when it was read. Every answer carries its own time, also while nothing in the list has moved. */
 const LIST_END = '],"asOf":';
@@ -160,6 +235,10 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
   /** The long lists read out last, by their own text up to the end of the list. They are asked for all the time, so the very same list is not read out twice. */
   private readonly longLists = new Map<string, object>();
   private longListsSize = 0;
+  private readonly inFlightReads = new Map<string, Promise<unknown>>();
+  private readonly inFlightFills = new Map<string, Promise<UserVenueFillsPage>>();
+  private mutationSeq = 0;
+  private readonly accountEpochs = new Map<string, number>();
 
   private constructor(
     readonly venue: UserVenueDescriptor,
@@ -175,7 +254,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     const reads = userVenueReads((path, body) => client.read(path, body));
     return Object.assign(client, reads, {
       fills: (account: UserVenueAccount, since: Date, past = false) =>
-        readFillPages(info.venue.id, (from) => client.read<UserVenueFillsPage>('/fills', { account, since: from, past }), since),
+        readFillPages(info.venue.id, (from) => client.readFillsPage({ account, since: from, past }), since),
     });
   }
 
@@ -218,19 +297,20 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     return new VenueRefusalError({ venueId: this.venue.id, code: 'venue_down', detail });
   }
 
-  private async post<T>(
-    path: string,
-    body: unknown,
-    timeoutMs = this.opts.timeoutMs,
-  ): Promise<{ ok: true; value: T } | { ok: false; failure: Failure }> {
+  private async post<T>(req: {
+    readonly path: string;
+    readonly bodyJson: string;
+    readonly lane: RequestLane | null;
+    readonly timeoutMs?: number | undefined;
+  }): Promise<{ ok: true; value: T } | { ok: false; failure: Failure }> {
+    const { path, bodyJson, lane, timeoutMs = this.opts.timeoutMs } = req;
     const f = this.opts.fetch ?? fetch;
-    const lane = requestLane();
     let res: Response;
     try {
       res = await f(new URL(path, this.opts.baseUrl), {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...(lane === null ? {} : { [VENUE_LANE_HEADER]: lane }) },
-        body: JSON.stringify(encodeVenueWire(body)),
+        body: bodyJson,
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (err) {
@@ -290,15 +370,76 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     }
   }
 
-  private async read<T>(path: string, body: unknown): Promise<T> {
+  private bumpAccountEpoch(accountKey: string | null): void {
+    if (accountKey === null) return;
+    this.mutationSeq += 1;
+    this.accountEpochs.delete(accountKey);
+    this.accountEpochs.set(accountKey, this.mutationSeq);
+    if (this.accountEpochs.size > MAX_ACCOUNT_EPOCHS) {
+      const oldest = this.accountEpochs.keys().next().value;
+      if (oldest !== undefined) this.accountEpochs.delete(oldest);
+    }
+    const prefix = `${accountKey}\u0000`;
+    for (const key of this.inFlightReads.keys()) {
+      if (key.startsWith(prefix)) this.inFlightReads.delete(key);
+    }
+    for (const key of this.inFlightFills.keys()) {
+      if (key.startsWith(prefix)) this.inFlightFills.delete(key);
+    }
+  }
+
+  private singleflightKey(req: {
+    readonly accountKey: string | null;
+    readonly lane: RequestLane | null;
+    readonly path: string;
+    readonly bodyJson: string;
+  }): string {
+    const { accountKey, lane, path, bodyJson } = req;
+    if (accountKey === null) return `\u0000${lane ?? ''}\u0000${path}\u0000${bodyJson}`;
+    const epoch = this.accountEpochs.get(accountKey) ?? 0;
+    return `${accountKey}\u0000${epoch}\u0000${lane ?? ''}\u0000${path}\u0000${bodyJson}`;
+  }
+
+  private singleflight<T>(inflight: Map<string, Promise<T>>, key: string, run: () => Promise<T>): Promise<T> {
+    const existing = inflight.get(key);
+    if (existing) return existing;
+    const promise = run().finally(() => {
+      if (inflight.get(key) === promise) inflight.delete(key);
+    });
+    inflight.set(key, promise);
+    return promise;
+  }
+
+  private async sendRead<T>(path: string, bodyJson: string, lane: RequestLane | null): Promise<T> {
     this.opts.onRead?.(path);
-    const answer = await this.post<T>(path, body);
+    const answer = await this.post<T>({ path, bodyJson, lane });
     if (!answer.ok) {
       const refused = this.down(`${this.venue.displayName} ${NO_READ[answer.failure.kind]}`);
       refused.cause = new Error(`${path}: ${answer.failure.detail}`);
       throw refused;
     }
     return answer.value;
+  }
+
+  private read(path: string, body: unknown): Promise<unknown> {
+    const lane = requestLane();
+    const bodyJson = JSON.stringify(encodeVenueWire(body));
+    const accountKey = bodyAccountKey(body);
+    if (ACCOUNT_MUTATING_PATHS.has(path)) {
+      this.bumpAccountEpoch(accountKey);
+      return this.sendRead<unknown>(path, bodyJson, lane).finally(() => this.bumpAccountEpoch(accountKey));
+    }
+    if (!SINGLEFLIGHT_READS.has(path)) return this.sendRead<unknown>(path, bodyJson, lane);
+    const key = this.singleflightKey({ accountKey, lane, path, bodyJson });
+    return this.singleflight(this.inFlightReads, key, () => this.sendRead<unknown>(path, bodyJson, lane));
+  }
+
+  private readFillsPage(body: { account: UserVenueAccount; since: Date; past: boolean }): Promise<UserVenueFillsPage> {
+    const lane = requestLane();
+    const bodyJson = JSON.stringify(encodeVenueWire(body));
+    const accountKey = accountKeyOf(body.account);
+    const key = this.singleflightKey({ accountKey, lane, path: '/fills', bodyJson });
+    return this.singleflight(this.inFlightFills, key, () => this.sendRead<UserVenueFillsPage>('/fills', bodyJson, lane));
   }
 
   watchBook(symbol: string, depth: number, listener: VenueBookListener): () => void {
@@ -384,21 +525,32 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
   }
 
   async submit(prepared: PreparedVenueAction, signature: VenueSignature): Promise<VenueSubmitOutcome> {
-    const answer = await this.post<VenueSubmitOutcome>('/submit', { prepared, signature }, this.opts.submitTimeoutMs);
-    if (answer.ok) {
-      const o = answer.value as { definite?: unknown };
-      if (typeof o.definite !== 'boolean') return { definite: false, reason: 'venue_error_after_send' };
-      return answer.value;
-    }
-    switch (answer.failure.kind) {
-      case 'not_sent':
-        throw this.down(`${this.venue.displayName}: /submit: nothing was sent on this attempt: ${answer.failure.detail}`);
-      case 'timeout':
-        return { definite: false, reason: 'timeout' };
-      case 'connection_lost':
-        return { definite: false, reason: 'connection_lost' };
-      case 'error_after_send':
-        return { definite: false, reason: 'venue_error_after_send' };
+    const accountKey = accountKeyOf(prepared.account);
+    this.bumpAccountEpoch(accountKey);
+    try {
+      const answer = await this.post<VenueSubmitOutcome>({
+        path: '/submit',
+        bodyJson: JSON.stringify(encodeVenueWire({ prepared, signature })),
+        lane: requestLane(),
+        timeoutMs: this.opts.submitTimeoutMs,
+      });
+      if (answer.ok) {
+        const o = answer.value as { definite?: unknown };
+        if (typeof o.definite !== 'boolean') return { definite: false, reason: 'venue_error_after_send' };
+        return answer.value;
+      }
+      switch (answer.failure.kind) {
+        case 'not_sent':
+          throw this.down(`${this.venue.displayName}: /submit: nothing was sent on this attempt: ${answer.failure.detail}`);
+        case 'timeout':
+          return { definite: false, reason: 'timeout' };
+        case 'connection_lost':
+          return { definite: false, reason: 'connection_lost' };
+        case 'error_after_send':
+          return { definite: false, reason: 'venue_error_after_send' };
+      }
+    } finally {
+      this.bumpAccountEpoch(accountKey);
     }
   }
 }

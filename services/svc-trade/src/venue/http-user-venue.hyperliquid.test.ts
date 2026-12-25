@@ -4,6 +4,7 @@ import { formatAmount } from '@intafaced/ledger-client/money';
 import { loadOrderRecording, RECORDED_ORDER_NOW_MS, replayRecording, startHyperliquidVenueServer } from '@intafaced/venue-hyperliquid';
 import { encodeVenueWire, venueWireText } from '@intafaced/venue-contracts';
 import { HttpUserVenue } from './http-user-venue.js';
+import { inOrderLane, inWatchLane } from './venue-lane.js';
 
 let server: http.Server | null = null;
 afterEach(async () => {
@@ -82,5 +83,236 @@ describe('the long lists of accounts', () => {
     expect(again.value.slice(6, 8).map((f) => f.realisedPnl && formatAmount(f.realisedPnl))).toEqual(['4.9', '5']);
     expect(again.asOf).toEqual(new Date(3_000));
     expect(venueWireText(theirs)).toBe(JSON.stringify(encodeVenueWire(theirs)));
+  });
+});
+
+describe('concurrent read singleflight', () => {
+  const venueInfo = { venue: { id: 'practice', displayName: 'TEST', proofLevel: 'simulator' }, chainId: 1, deposit: null };
+  const acct = (owner: string) => ({ venueId: 'practice', owner, subAccount: null });
+
+  function deferredFetch() {
+    const pending: Array<{ path: string; body: string; release: (res: Response) => void }> = [];
+    const calls: Array<{ path: string; body: string }> = [];
+    const fetchImpl = vi.fn(async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const path = new URL(String(url)).pathname;
+      if (path === '/venue') return Response.json(venueInfo);
+      const body = String(init?.body ?? '');
+      calls.push({ path, body });
+      return new Promise<Response>((resolve) => {
+        pending.push({ path, body, release: resolve });
+      });
+    });
+    return { pending, calls, fetchImpl };
+  }
+
+  // Catches: duplicate concurrent reads storming the venue, different accounts sharing a response, or /prepare and /submit ever coalescing.
+  it('coalesces identical concurrent pure reads within the same lane, isolates accounts and lanes, and never deduplicates /prepare or /submit', async () => {
+    const { pending, calls, fetchImpl } = deferredFetch();
+    const venue = await HttpUserVenue.connect({ baseUrl: 'http://test.invalid', timeoutMs: 2_000, fetch: fetchImpl });
+    const at = '2026-12-24T10:00:00.000Z';
+
+    const p1 = venue.balances(acct('0x01'));
+    const p2 = venue.balances(acct('0x01'));
+    const pOther = venue.balances(acct('0x02'));
+    const pOrderLane = inOrderLane(() => venue.balances(acct('0x01')));
+    const pWatchLane = inWatchLane(() => venue.balances(acct('0x01')));
+    expect(calls).toHaveLength(4);
+    expect(pending).toHaveLength(4);
+
+    for (const item of pending.splice(0)) {
+      const { account } = JSON.parse(item.body) as { account: { owner: string } };
+      const free = account.owner === '0x01' ? '100' : '250';
+      item.release(
+        Response.json({
+          venueId: 'practice',
+          value: [{ asset: 'USDC', free, locked: '0', total: free }],
+          asOf: at,
+          reportedAt: at,
+        }),
+      );
+    }
+
+    const [r1, r2, rOther, rOrder, rWatch] = await Promise.all([p1, p2, pOther, pOrderLane, pWatchLane]);
+    expect(r2).toBe(r1);
+    expect(r1.value.map((b) => formatAmount(b.free))).toEqual(['100']);
+    expect(rOther.value.map((b) => formatAmount(b.free))).toEqual(['250']);
+    expect(rOrder.value.map((b) => formatAmount(b.free))).toEqual(['100']);
+    expect(rWatch.value.map((b) => formatAmount(b.free))).toEqual(['100']);
+
+    // A sequential read after completion fires a fresh request (singleflight only, no TTL caching).
+    const p3 = venue.balances(acct('0x01'));
+    expect(calls).toHaveLength(5);
+    pending.splice(0)[0]?.release(
+      Response.json({
+        venueId: 'practice',
+        value: [{ asset: 'USDC', free: '101', locked: '0', total: '101' }],
+        asOf: at,
+        reportedAt: at,
+      }),
+    );
+    const r3 = await p3;
+    expect(r3.value.map((b) => formatAmount(b.free))).toEqual(['101']);
+
+    // Concurrent /fills page reads coalesce within the same lane and account.
+    const f1 = venue.fills(acct('0x01'), new Date(0), true);
+    const f2 = venue.fills(acct('0x01'), new Date(0), true);
+    expect(calls.filter((c) => c.path === '/fills')).toHaveLength(1);
+    pending.splice(0)[0]?.release(Response.json({ venueId: 'practice', value: [], asOf: at, reportedAt: at }));
+    const [fills1, fills2] = await Promise.all([f1, f2]);
+    expect(fills1.value).toEqual([]);
+    expect(fills2.value).toEqual([]);
+
+    // /prepare and /submit MUST NEVER coalesce even with identical concurrent inputs.
+    const signer = { role: 'owner' as const, address: '0x01' };
+    const intent = { kind: 'cancel_order' as const, symbol: 'BTC-PERP', clientOrderKey: 'k1' };
+    const prep1 = venue.prepare(acct('0x01'), signer, intent);
+    const prep2 = venue.prepare(acct('0x01'), signer, intent);
+    expect(calls.filter((c) => c.path === '/prepare')).toHaveLength(2);
+    for (const [i, item] of pending.splice(0).entries()) {
+      item.release(
+        Response.json({
+          venueId: 'practice',
+          account: acct('0x01'),
+          signer,
+          intent,
+          nonce: String(i + 1),
+          venueClientOrderId: null,
+          typedData: { domain: {}, types: {}, primaryType: 'T', message: {} },
+          digest: `0x${String(i + 1).repeat(64)}`,
+          builderFee: null,
+          preparedAt: at,
+        }),
+      );
+    }
+    const [prepared1, prepared2] = await Promise.all([prep1, prep2]);
+    expect(prepared1.nonce).toBe('1');
+    expect(prepared2.nonce).toBe('2');
+
+    const sig = { signedBy: '0x01', digest: prepared1.digest, signature: '0xabcd' };
+    const sub1 = venue.submit(prepared1, sig);
+    const sub2 = venue.submit(prepared1, sig);
+    expect(calls.filter((c) => c.path === '/submit')).toHaveLength(2);
+    for (const item of pending.splice(0))
+      item.release(Response.json({ definite: true, accepted: true, venueRef: '1', order: null, asOf: at }));
+    const [o1, o2] = await Promise.all([sub1, sub2]);
+    expect(o1).toEqual({ definite: true, accepted: true, venueRef: '1', order: null, asOf: new Date(at) });
+    expect(o2).toEqual({ definite: true, accepted: true, venueRef: '1', order: null, asOf: new Date(at) });
+  });
+
+  it('clears the in-flight entry after a failure so the next retry sends a fresh request', async () => {
+    const { pending, calls, fetchImpl } = deferredFetch();
+    const venue = await HttpUserVenue.connect({ baseUrl: 'http://test.invalid', timeoutMs: 2_000, fetch: fetchImpl });
+    const at = '2026-12-24T10:00:00.000Z';
+
+    const p1 = venue.positions(acct('0x01'));
+    const p2 = venue.positions(acct('0x01'));
+    expect(calls).toHaveLength(1);
+    pending.splice(0)[0]?.release(new Response('bad gateway', { status: 502 }));
+    await expect(p1).rejects.toThrow();
+    await expect(p2).rejects.toThrow();
+
+    const retry = venue.positions(acct('0x01'));
+    expect(calls).toHaveLength(2);
+    pending.splice(0)[0]?.release(Response.json({ venueId: 'practice', value: [], asOf: at, reportedAt: at }));
+    expect((await retry).value).toEqual([]);
+  });
+
+  // Catches: a post-submit or post-mutation account read joining a pre-mutation in-flight read and returning stale balances/positions.
+  it('never joins an in-flight account read started before submit() or account mutation, while leaving other accounts unaffected', async () => {
+    const { pending, calls, fetchImpl } = deferredFetch();
+    const venue = await HttpUserVenue.connect({ baseUrl: 'http://test.invalid', timeoutMs: 2_000, fetch: fetchImpl });
+    const t0 = '2026-12-24T10:00:00.000Z';
+    const t1 = '2026-12-24T10:00:01.000Z';
+    const t2 = '2026-12-24T10:00:02.000Z';
+    const prepared = {
+      venueId: 'practice',
+      account: acct('0x01'),
+      signer: { role: 'owner' as const, address: '0x01' },
+      intent: { kind: 'cancel_order' as const, symbol: 'BTC-PERP', clientOrderKey: 'k1' },
+      nonce: '1',
+      venueClientOrderId: null,
+      typedData: { domain: {}, types: {}, primaryType: 'T', message: {} },
+      digest: `0x${'1'.repeat(64)}`,
+      builderFee: null,
+      preparedAt: new Date(t0),
+    };
+    const sig = { signedBy: '0x01', digest: prepared.digest, signature: '0xabcd' };
+
+    const preSubmit = venue.positions(acct('0x01'));
+    const preSubmitFills = venue.fills(acct('0x01'), new Date(0), true);
+    const otherAccount = venue.positions(acct('0x02'));
+    expect(calls).toHaveLength(3);
+
+    // Starting submit() bumps the account's epoch so a read started mid-submit cannot join the pre-submit read.
+    const sub = venue.submit(prepared, sig);
+    expect(calls).toHaveLength(4);
+    const duringSubmit = venue.positions(acct('0x01'));
+    const otherCoalesced = venue.positions(acct('0x02'));
+    expect(calls).toHaveLength(5);
+
+    // Settling submit() bumps the epoch again so post-submit reads never join either pre-submit or mid-submit reads.
+    const subItem = pending.find((p) => p.path === '/submit');
+    pending.splice(pending.indexOf(subItem!), 1);
+    subItem!.release(Response.json({ definite: true, accepted: true, venueRef: '1', order: null, asOf: t1 }));
+    await sub;
+
+    const postSubmit1 = venue.positions(acct('0x01'));
+    const postSubmit2 = venue.positions(acct('0x01'));
+    const postSubmitFills = venue.fills(acct('0x01'), new Date(0), true);
+    expect(calls.filter((c) => c.path === '/positions' && c.body.includes('0x01'))).toHaveLength(3);
+    expect(calls.filter((c) => c.path === '/fills')).toHaveLength(2);
+
+    // Release pending reads with distinct timestamps so we prove post-submit reads never receive pre-submit responses.
+    const positionsFor01 = pending.filter((p) => p.path === '/positions' && p.body.includes('0x01'));
+    const positionsFor02 = pending.filter((p) => p.path === '/positions' && p.body.includes('0x02'));
+    const fillsFor01 = pending.filter((p) => p.path === '/fills');
+    positionsFor01[0]!.release(Response.json({ venueId: 'practice', value: [], asOf: t0, reportedAt: t0 }));
+    positionsFor01[1]!.release(Response.json({ venueId: 'practice', value: [], asOf: t1, reportedAt: t1 }));
+    positionsFor01[2]!.release(Response.json({ venueId: 'practice', value: [], asOf: t2, reportedAt: t2 }));
+    positionsFor02[0]!.release(Response.json({ venueId: 'practice', value: [], asOf: t0, reportedAt: t0 }));
+    fillsFor01[0]!.release(Response.json({ venueId: 'practice', value: [], asOf: t0, reportedAt: t0 }));
+    fillsFor01[1]!.release(Response.json({ venueId: 'practice', value: [], asOf: t2, reportedAt: t2 }));
+    pending.length = 0;
+
+    const [rPre, rDuring, rPost1, rPost2, rOther, rOther2, rFillsPre, rFillsPost] = await Promise.all([
+      preSubmit,
+      duringSubmit,
+      postSubmit1,
+      postSubmit2,
+      otherAccount,
+      otherCoalesced,
+      preSubmitFills,
+      postSubmitFills,
+    ]);
+    expect(rPre.asOf).toEqual(new Date(t0));
+    expect(rDuring.asOf).toEqual(new Date(t1));
+    expect(rPost1.asOf).toEqual(new Date(t2));
+    expect(rPost2).toBe(rPost1);
+    expect(rOther2).toBe(rOther);
+    expect(rFillsPre.asOf).toEqual(new Date(t0));
+    expect(rFillsPost.asOf).toEqual(new Date(t2));
+
+    // A failed/unknown submit and mutating account-copy calls also bump the epoch on start and settle.
+    const preFailedSub = venue.balances(acct('0x01'));
+    const failedSub = venue.submit(prepared, sig);
+    const failedSubItem = pending.find((p) => p.path === '/submit');
+    pending.splice(pending.indexOf(failedSubItem!), 1);
+    failedSubItem!.release(new Response('bad gateway', { status: 502 }));
+    expect(await failedSub).toEqual({ definite: false, reason: 'venue_error_after_send' });
+    const postFailedSub = venue.balances(acct('0x01'));
+    expect(calls.filter((c) => c.path === '/balances')).toHaveLength(2);
+    for (const item of pending.splice(0)) item.release(Response.json({ venueId: 'practice', value: [], asOf: t2, reportedAt: t2 }));
+    await Promise.all([preFailedSub, postFailedSub]);
+
+    const preUndo = venue.balances(acct('0x01'));
+    const undo = venue.undoCopy(acct('0x01'), { stands: 'copy-1', evenTraded: false });
+    const undoItem = pending.find((p) => p.path === '/undo-copy');
+    pending.splice(pending.indexOf(undoItem!), 1);
+    undoItem!.release(Response.json({ venueId: 'practice', value: { stands: null }, asOf: t2, reportedAt: t2 }));
+    await undo;
+    const postUndo = venue.balances(acct('0x01'));
+    expect(calls.filter((c) => c.path === '/balances')).toHaveLength(4);
+    for (const item of pending.splice(0)) item.release(Response.json({ venueId: 'practice', value: [], asOf: t2, reportedAt: t2 }));
+    await Promise.all([preUndo, postUndo]);
   });
 });
