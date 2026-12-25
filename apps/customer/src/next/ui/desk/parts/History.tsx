@@ -23,9 +23,11 @@ import {
 import { abs, cmp, isZero } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
 import { booked, listed } from '../../columns/cents.ts';
-import { FirstSteps } from '../FirstTrade';
+import { later } from '../../columns/later.tsx';
 import { usePlayed, Picture, Why } from '../after';
 import { pressRow } from '../look/walk';
+
+const FirstSteps = later<{ orders: boolean; held?: string; age?: ReactNode }>(() => import('../FirstTrade').then((m) => m.FirstSteps));
 
 function MarketLink({ id }: { id: MarketId }) {
   const { go } = useShell();

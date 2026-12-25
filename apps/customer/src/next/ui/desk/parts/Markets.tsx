@@ -1,5 +1,5 @@
 import { EquityCurve } from './Equity';
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Candle, Market, MarketId } from '../../../plug';
 import { cmp, div, toPixel } from '../../../base/dec';
 import { madeBy, madeUntil } from '../../../base/made';
@@ -36,7 +36,7 @@ import { fit, useFinish, whole } from '../look/finish';
 import { useFrame } from '../parts';
 import type { MarketsPart } from '../../../plug/markets';
 import { useNearLiquidation } from '../protection';
-import { useLook } from '../Commands';
+import { useLook } from '../look-up';
 import { NextFunding } from '../after';
 import { usePrices } from '../../../base/prices';
 import { MarketPeek, useMarketPeek, useChartPriority } from './MarketPeek';
@@ -349,7 +349,13 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
       .filter((id) => !val(watch)?.includes(id));
   }, [markets, watch, p]);
   const tabs = useFrame()?.tabs;
-  const [visible, more] = useState(48);
+  // Render the visible viewport slice on Frame 1 (sized to fill even tall monitors) and expand below-fold rows on the next frame.
+  const [visible, more] = useState(() => Math.max(24, Math.ceil((typeof window !== 'undefined' ? window.innerHeight : 900) / 34)));
+  useEffect(() => {
+    if (visible >= 48) return;
+    const raf = requestAnimationFrame(() => startTransition(() => more((n) => (n < 48 ? 48 : n))));
+    return () => cancelAnimationFrame(raf);
+  }, [visible]);
   const panel = useRef<HTMLElement>(null),
     scroll = useRef<HTMLDivElement>(null),
     { h } = useBox(scroll);

@@ -240,34 +240,62 @@ function View({
   );
   const now = useRef({ hands, shell, keep });
   now.current = { hands, shell, keep };
+  // Keep the Stage instance alive across `<Activity mode="hidden">` -> `visible` flips (pausing all feeds/listeners/RAF while hidden)
+  // so tab/focus switches (and Home <-> Desk when paired with `<Activity>`) never rebuild canvases or reset pan/zoom.
+  const kept = useRef<{ plug: typeof plug; marketId: MarketId; hands: typeof hands; host: HTMLDivElement; stage: Stage } | null>(null);
   const build = useEffectEvent(() => {
-    const s = new Stage(
-      host.current!,
-      sheets.map((x) => x.current!),
-      plug,
-      m,
-      setup,
-      {
-        hands: {
-          held: hands.held,
-          press: (...a) => now.current.hands.press(...a),
-          review: (d) => now.current.hands.review(d),
-          open: (x) => now.current.hands.open(x),
-          find: (x) => now.current.hands.find?.(x),
+    const hostEl = host.current!;
+    const win = hostEl.ownerDocument.defaultView ?? window;
+    const reusable = kept.current;
+    let s: Stage;
+    let resumeRaf = 0;
+    if (reusable && reusable.plug === plug && reusable.marketId === m.id && reusable.hands === hands && reusable.host === hostEl) {
+      s = reusable.stage;
+      // Defer secondary (beside) chart resume by one frame so Desk reveal paints the main desk immediately.
+      if (now.current.shell.market !== m.id) {
+        resumeRaf = win.requestAnimationFrame(() => {
+          resumeRaf = 0;
+          s.resume();
+        });
+      } else {
+        s.resume();
+      }
+    } else {
+      reusable?.stage.end();
+      s = new Stage(
+        hostEl,
+        sheets.map((x) => x.current!),
+        plug,
+        m,
+        setup,
+        {
+          hands: {
+            held: hands.held,
+            press: (...a) => now.current.hands.press(...a),
+            review: (d) => now.current.hands.review(d),
+            open: (x) => now.current.hands.open(x),
+            find: (x) => now.current.hands.find?.(x),
+          },
+          say: (words) => now.current.shell.tell(words),
+          drawn: (next) => now.current.keep(next),
+          tool: hold,
+          write,
+          menu: (x, y, price, mark, drawing) => open({ x, y, price, mark, drawing }),
+          beside: () => now.current.shell.market !== m.id,
+          still: win.matchMedia('(prefers-reduced-motion: reduce)').matches,
         },
-        say: (words) => now.current.shell.tell(words),
-        drawn: (next) => now.current.keep(next),
-        tool: hold,
-        write,
-        menu: (x, y, price, mark, drawing) => open({ x, y, price, mark, drawing }),
-        beside: () => now.current.shell.market !== m.id,
-        still: (host.current!.ownerDocument.defaultView ?? window).matchMedia('(prefers-reduced-motion: reduce)').matches,
-      },
-    );
-    ready(s);
+      );
+      kept.current = { plug, marketId: m.id, hands, host: hostEl, stage: s };
+      ready(s);
+    }
     return () => {
-      s.end();
-      ready(null);
+      if (resumeRaf) win.cancelAnimationFrame(resumeRaf);
+      s.pause();
+      queueMicrotask(() => {
+        if (!hostEl.isConnected && kept.current?.stage === s) {
+          kept.current = null;
+        }
+      });
     };
   });
   // A stage lives as long as its market; the setup is given to it in the effects below.
