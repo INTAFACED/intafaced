@@ -494,6 +494,7 @@ export function venueApi(api: ApiClient) {
     },
     signal?: AbortSignal,
     readerOf: typeof walletReaderOf = ownReaderOf,
+    fresh = false,
   ): Promise<ApiResult<T>> => {
     if (!query.subAccount) {
       const reader = await readerOf(api);
@@ -512,6 +513,7 @@ export function venueApi(api: ApiClient) {
                 : which === 'leverage' || which === 'isolatedMargin'
                   ? query.symbol
                   : query.since,
+          fresh,
         );
     }
     return read(path, schema, query, signal);
@@ -611,8 +613,8 @@ export function venueApi(api: ApiClient) {
       read('/vault-holdings', asOf(venueVaultHoldingsSchema), { owner, venueId }, signal),
     fundingPayments: (owner: string, since: string, signal?: AbortSignal, venueId?: string) =>
       ownRead('fundingPayments', '/funding-payments', asOf(z.array(venueFundingPaymentSchema)), { owner, since, venueId }, signal),
-    leverage: (owner: string, symbol: string, signal?: AbortSignal, venueId?: string) =>
-      ownRead('leverage', '/leverage', asOf(venueLeverageSchema.nullable()), { owner, symbol, venueId }, signal),
+    leverage: (owner: string, symbol: string, signal?: AbortSignal, venueId?: string, fresh = false) =>
+      ownRead('leverage', '/leverage', asOf(venueLeverageSchema.nullable()), { owner, symbol, venueId }, signal, ownReaderOf, fresh),
     /** Null where the browser doesn't read the exchange itself: nobody else has this figure newer than half an hour. */
     openingRoom: async (owner: string, symbol: string, signal?: AbortSignal) => {
       const reader = await walletReaderOf(api);

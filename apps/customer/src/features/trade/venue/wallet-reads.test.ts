@@ -136,12 +136,12 @@ function door(status: unknown, told: Promise<void> = Promise.resolve()) {
   return { api, asked };
 }
 
-function testNetwork() {
+function testNetwork(answers = VENUE) {
   const sent: { url: string; body: Record<string, unknown> }[] = [];
   const fetchMock = vi.fn(async (url: string, init: { body: string }) => {
     const body = JSON.parse(init.body) as Record<string, unknown>;
     sent.push({ url, body });
-    return new Response(JSON.stringify(VENUE[String(body.type)] ?? null), { status: 200 });
+    return new Response(JSON.stringify(answers[String(body.type)] ?? null), { status: 200 });
   });
   vi.stubGlobal('fetch', fetchMock);
   return sent;
@@ -166,6 +166,29 @@ describe("the desk's own-wallet reads", () => {
       expect(plain.asked).toEqual(['/venue/balances', '/venue/fills']);
     }
     expect(sent).toEqual([]);
+  });
+
+  // Catches: an order relying on a setting another device changed while the review was open.
+  it('reads the leverage again before sending while ordinary looks keep sharing the answer', async () => {
+    const replies = {
+      ...VENUE,
+      meta: { universe: [{ name: 'BTC', szDecimals: 5, maxLeverage: 40 }] },
+      activeAssetData: { leverage: { type: 'cross', value: 5 } },
+    };
+    const requests = testNetwork(replies);
+    const { api, asked } = door({ ...STATUS, walletReads: NAMED });
+    const venue = venueApi(api);
+    const setting = async (fresh = false) => {
+      const answer = await venue.leverage(OWNER, 'BTC-PERP', undefined, undefined, fresh);
+      return answer.ok && answer.data.value;
+    };
+    expect(await setting()).toMatchObject({ leverageBps: 50_000, marginMode: 'cross' });
+    replies.activeAssetData = { leverage: { type: 'isolated', value: 10 } };
+    expect(await setting()).toMatchObject({ leverageBps: 50_000, marginMode: 'cross' });
+    expect(await setting(true)).toMatchObject({ leverageBps: 100_000, marginMode: 'isolated' });
+    expect(await setting()).toMatchObject({ leverageBps: 100_000, marginMode: 'isolated' });
+    expect(requests.filter((r) => r.body.type === 'activeAssetData')).toHaveLength(2);
+    expect(asked).toEqual([]);
   });
 
   it("the page's desk parts share one read of an account, and the person's own submit makes the next read fresh", async () => {
@@ -228,7 +251,7 @@ describe("the desk's own-wallet reads", () => {
     const emptyFetch: typeof fetch = vi.fn(async (_url, init) => {
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       if (body.type === 'frontendOpenOrders') return new Response(JSON.stringify([]), { status: 200 });
-      return new Response(JSON.stringify(VENUE[String(body.type)] ?? null), { status: 200 });
+      return new Response(JSON.stringify(answers[String(body.type)] ?? null), { status: 200 });
     });
     const labelsEmpty = vi.fn<OwnOrderLabels>(async () => ({ ok: true, data: { labels: new Map(), types: new Map() } }));
     const emptyReader = walletReader({ venueId: 'hyperliquid-testnet', ...NAMED }, emptyFetch, labelsEmpty);
