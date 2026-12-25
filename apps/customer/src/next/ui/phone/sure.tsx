@@ -13,8 +13,8 @@ import { leave } from '../columns/left.ts';
 import { personAt } from '../columns/called.tsx';
 import { marginRows } from '../columns/margin.ts';
 import { topUpRows, topUpTitle } from '../columns/top-up.ts';
-import { firstFor, isOut } from '../columns/can.ts';
-import { amountIs, useAsked, waitsFor } from '../columns/money-asked.ts';
+import { isOut } from '../columns/can.ts';
+import { amountIs, useAsked, useFirst, waitsFor } from '../columns/money-asked.ts';
 import { useMust } from '../columns/must.ts';
 import { GOING, arrives, closesWhat, guarded, leaving, notYet, priceIs, useCuts, useReview, type Going } from '../columns/sure.tsx';
 import { baseOf, known } from '../columns/trail.ts';
@@ -312,7 +312,7 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
     { waits, retry } = waitsFor(look),
     must = useMust(draft, r),
     ready = awake && must.all,
-    first = no && !step && state === 'read' ? firstFor(plug, draft) : null;
+    first = useFirst(draft, !!no && !step && state === 'read');
   const who = draft.do === 'send' ? personAt(known(money.people.read()), draft.to) : null,
     title =
       draft.do === 'send'

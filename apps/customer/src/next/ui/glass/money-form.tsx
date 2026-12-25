@@ -10,7 +10,7 @@ import { useLive } from '../../base/use-live.ts';
 import type { Dec, Plug } from '../../plug.ts';
 import type { Gap, Money, Move, MoneyDraft, MoneyPreview, MoneyReviewed, Place, Where, Way } from '../../plug/money.ts';
 import { Between } from '../columns/below.tsx';
-import { PASTE, firstFor, isOut, isUnread, looksUpNames, payFrom, payers, placesOf, staysHome, waysOf } from '../columns/can.ts';
+import { PASTE, isOut, isUnread, looksUpNames, payFrom, payers, placesOf, staysHome, waysOf } from '../columns/can.ts';
 import {
   Face,
   Sign,
@@ -30,7 +30,7 @@ import {
   type Step,
 } from '../columns/kit.tsx';
 import { Called, nameAt, personAt } from '../columns/called.tsx';
-import { amountIs, useAsked, waitsFor } from '../columns/money-asked.ts';
+import { amountIs, useAsked, useFirst, waitsFor } from '../columns/money-asked.ts';
 import { exact } from '../columns/cents.ts';
 import { useMust } from '../columns/must.ts';
 import { useNumber } from '../columns/number.ts';
@@ -549,7 +549,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
     v = d ? money.preview(d) : null,
     bad = v?.problems.find((p) => p.weight === 'stops') ?? v?.problems[0],
     ok = !!d && bad?.weight !== 'stops',
-    first = ok || step ? null : firstFor(plug, d),
+    first = useFirst(d, !ok && !step),
     brings = first?.move ?? null,
     next = (): void => (brings ? open('first', brings) : go(d, ok)),
     [to, type] = useState(''),

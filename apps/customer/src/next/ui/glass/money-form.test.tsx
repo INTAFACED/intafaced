@@ -4,7 +4,7 @@ import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
 import { add, cmp, isDec } from '../../base/dec.ts';
-import type { Live, Plug, Who } from '../../plug.ts';
+import type { Known, Live, Plug, Who } from '../../plug.ts';
 import type { Activity, Gap, Line, Money, MoneyDraft, MoneyPreview, MoneyReviewed, Move, Place, Statement, Way } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { MoveIs } from '../columns/money.tsx';
@@ -198,6 +198,17 @@ test('a send from an empty wallet offers the move that is missing, and only wher
     box = document.createElement('div'),
     opened = vi.fn();
   const none = Object.assign(live(partial<Activity>({ lines: [] })), { older: async () => false });
+  let arrive = (): void => {};
+  /** Read only once the page stands there already, as after a reload. */
+  const later = <T,>(value: T): Live<T> => {
+    const heard = new Set<() => void>();
+    let now: Known<T> = { is: 'loading' };
+    arrive = () => {
+      now = { is: 'known', value, at: 0 };
+      for (const tell of heard) tell();
+    };
+    return { read: () => now, watch: (tell) => (heard.add(tell), () => heard.delete(tell)) };
+  };
   const onWay = partial<Move>({
     id: 'm',
     kind: 'withdraw',
@@ -217,7 +228,7 @@ test('a send from an empty wallet offers the move that is missing, and only wher
       pays: Way = { ...way, id: 'pays', from: 'wallet', to: 'somebody', most: lies, fee: '0' },
       stop = (words: string) => partial<MoneyPreview>({ problems: [{ field: 'amount', words, weight: 'stops' }] }),
       money = partial<Money>({
-        ways: live(lies ? [out, pays] : [out]),
+        ways: later(lies ? [out, pays] : [out]),
         people: live([]),
         gaps: live([]),
         activity: () => none,
@@ -234,7 +245,7 @@ test('a send from an empty wallet offers the move that is missing, and only wher
       account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
     });
   };
-  const show = (amount: string, how: Parameters<typeof plugOf>[0]) => {
+  const show = async (amount: string, how: Parameters<typeof plugOf>[0]) => {
     const root = createRoot(box);
     opened.mockClear();
     act(() =>
@@ -244,6 +255,12 @@ test('a send from an empty wallet offers the move that is missing, and only wher
         </HouseIs.Provider>,
       ),
     );
+    act(() => arrive());
+    // new words on the button are seen before a press on them counts
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(box.querySelector('.m-go')?.hasAttribute('data-fresh')).toBe(false);
+    });
     const go = box.querySelector<HTMLButtonElement>('.m-go')!,
       said = { typed: box.querySelector<HTMLInputElement>('.m-amount input')?.value, words: box.textContent, go: go.textContent };
     act(() => go.click());
@@ -267,6 +284,7 @@ test('a send from an empty wallet offers the move that is missing, and only wher
       await act(async () => {});
       expect(box.querySelector('.lead')?.textContent).toBe(empty);
     });
+    act(() => arrive());
     const offer = box.querySelector<HTMLButtonElement>('.s-again'),
       said = { words: box.textContent, go: offer?.textContent };
     act(() => offer?.click());
@@ -275,7 +293,7 @@ test('a send from an empty wallet offers the move that is missing, and only wher
   };
   const page = (amount: string) => expect.objectContaining({ k: 'shift', from: 'trading', to: 'wallet', amount });
 
-  const whole = show('5', {});
+  const whole = await show('5', {});
   expect(whole.typed).toBe('5');
   expect(whole.words).toContain('0x5290');
   expect(whole.words).toContain(empty);
@@ -286,7 +304,7 @@ test('a send from an empty wallet offers the move that is missing, and only wher
   expect(opened).toHaveBeenLastCalledWith(page('6'), 3);
 
   // only what is missing, to the last digit
-  expect(show('5.005', { lies: '2' }).go).toContain('Move $4.005 from trading first');
+  expect((await show('5.005', { lies: '2' })).go).toContain('Move $4.005 from trading first');
   expect(opened).toHaveBeenLastCalledWith('stage', 0, 'first', page('4.005'), undefined);
 
   for (const [amount, how, words] of [
@@ -294,7 +312,7 @@ test('a send from an empty wallet offers the move that is missing, and only wher
     ['5', { coming: true }, 'Money is on its way to your wallet.'],
     ['100', {}, empty],
   ] as const) {
-    const held = show(amount, how);
+    const held = await show(amount, how);
     expect(held.words).toContain(words);
     expect(held.go).toContain('Review');
     expect(opened).not.toHaveBeenCalled();
