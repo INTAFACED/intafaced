@@ -145,6 +145,9 @@
     line-height: 15px;
     color: var(--w2);
   }
+  & .risk-under:has(.risk-repair) {
+    margin-inline-start: var(--inset);
+  }
   & .risk-condition {
     display: flex;
     align-items: center;

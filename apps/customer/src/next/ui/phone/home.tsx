@@ -306,6 +306,7 @@ export function PhoneHome({ under }: { under: boolean }): JSX.Element {
 }
 function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under: boolean }): JSX.Element {
   const reading = useReading();
+  const holdingsTitle = reading?.borrowed ? 'Account holdings' : 'What you own';
   const plug = usePlug(),
     open = useOpens(),
     [all, show] = useState(false),
@@ -420,13 +421,13 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       {!reading?.snapshot && !first.previewing && holdings?.length ? <While quiet={!coins.length && !trades.length} /> : null}
       {visits || first.previewing || reading || first.visible ? null : firstCoins}
       {noCoins ? (
-        <Pane label="What you own">
-          <Title>What you own</Title>
-          <Why what="What you own" of={[plug.holdings]} />
+        <Pane label={holdingsTitle}>
+          <Title>{holdingsTitle}</Title>
+          <Why what={holdingsTitle} of={[plug.holdings]} />
         </Pane>
       ) : null}
       {holdings?.length ? (
-        <Pane className="coins" label="What you own">
+        <Pane className="coins" label={holdingsTitle}>
           <Title
             to={{ k: 'worth' }}
             more={
@@ -435,7 +436,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
               ) : null
             }
           >
-            What you own
+            {holdingsTitle}
           </Title>
           <Tube />
           {(all ? coins : coins.slice(0, FIRST)).map((h) => (
