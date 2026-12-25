@@ -52,13 +52,26 @@ function trading(get: Get): Answer<Trading> {
     }));
     if (dollars !== null && !rows.some((one) => one.asset === now.asset))
       coins.push({ asset: coinName(now.asset), amount: dollars, sure: true });
+    // Only the split account keeps these outside its own equity. Never pass a collateral name through the futures balance alias.
+    const separate = now.asset === 'USDC-PERP' && now.whole === undefined ? now.dexEquity : undefined;
+    const extra = separate?.known ? separate.value.filter((one) => dec(one.equity) !== ZERO) : null;
     const other = otherSide(now, rows);
+    const main = (symbol: string) => !separate || !symbol.includes(':');
     const [behind, waiting] = [
-      held.filter((one) => positive(one.margin)),
-      has(open) ? open.value.filter((one) => positive(one.locked) && PAR_ASSETS.has(coinName(one.lockedAsset))) : [],
+      held.filter((one) => main(one.symbol) && positive(one.margin)),
+      has(open) ? open.value.filter((one) => main(one.symbol) && positive(one.locked) && PAR_ASSETS.has(coinName(one.lockedAsset))) : [],
     ];
     return {
       coins,
+      ...(separate
+        ? {
+            // This venue proves only USDC at par. Other collateral needs its own spot price.
+            separate:
+              extra && !extra.some(({ asset }) => asset !== 'USDC' && PAR_ASSETS.has(asset))
+                ? extra.map(({ asset, equity }) => ({ asset, amount: equity, sure: true }))
+                : null,
+          }
+        : {}),
       leaves: account.withdrawable(get, now),
       ...(other ? { forCoins: other.all } : {}),
       stays: stays(up),
@@ -268,7 +281,9 @@ export const mayLeave: Live<Dec> = live(account.whose, (get) => {
   const unsaid = now.value.gaps.some((one) => one.id.startsWith('leaves-') || one.id === 'trading' || one.id === 'spending');
   if (unsaid) return { missing: 'unread', why: UNSAID };
   const sum = sumOf(now.value.places.map((one) => dec(one.mayLeave) ?? ZERO));
-  if (sum === ZERO && now.value.places.some((one) => one.read === 'unknown')) return { missing: 'unread', why: UNSAID };
+  // A separate account with no price makes trading's total unknown, but the main account still says what may leave.
+  if (sum === ZERO && now.value.places.some((one) => one.where !== 'trading' && one.read === 'unknown'))
+    return { missing: 'unread', why: UNSAID };
   return { ...now, value: str(sum) };
 });
 
@@ -288,17 +303,22 @@ function movingNow(get: Get): Account['moving'] | null {
 }
 
 /** What lies in the trading account, by the same count as its place in `have`, but without waiting for the wallet and Spending. */
-function inTrading(get: Get): Pick<Account, 'inTrading' | 'forCoins'> {
+function inTrading(get: Get): Pick<Account, 'inTrading' | 'forCoins' | 'separateDollars'> {
   const [own, rows, now] = [trading(get), account.balances(get), account.summary(get)];
   if (!has(own) || !has(rows) || !has(now)) return { inTrading: null };
   const prices = asAnswer(get(quotes));
   const nothing = { wallet: [], spending: null, between: { value: [], at: own.at } };
   const { places, gaps } = haveOf({ address: '', exchange: '', trading: own, ...nothing, ...pricesOf(prices) }, own.at);
-  const value = places.find((one) => one.where === 'trading')?.value;
+  const value = places.find((one) => one.where === 'trading' && one.read !== 'unknown')?.value;
   const other = otherSide(now.value, rows.value);
   // while the prices are still on their way a coin would be missing from it
   const whole = has(prices) || !gaps.some((one) => one.id.startsWith('price-'));
-  return { inTrading: whole ? (value ?? null) : null, ...(other ? { forCoins: other } : {}) };
+  const separate = own.value.separate?.filter((one) => one.asset === 'USDC');
+  return {
+    inTrading: whole ? (value ?? null) : null,
+    ...(other ? { forCoins: other } : {}),
+    ...(separate?.length ? { separateDollars: str(sumOf(separate.map((one) => dec(one.amount)!))) } : {}),
+  };
 }
 
 /** The trading account with everything beside it. While the other places are still being read, `everything` isn't there. */

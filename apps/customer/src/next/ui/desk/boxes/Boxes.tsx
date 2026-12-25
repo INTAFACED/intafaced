@@ -34,6 +34,7 @@ import { useKeys } from './keys';
 import { useWaits } from '../waits';
 import './boxes.css';
 import './narrow.css';
+import { keys } from '../../../base/keys';
 
 function MarketBar({ market }: { market: string }) {
   const preview = usePreviewMarket(),
@@ -632,7 +633,7 @@ function Said() {
           <span>{said.words}</span>
           {said.back && (
             <button onClick={store.undo}>
-              Undo <kbd>⌥ Z</kbd>
+              Undo <kbd>{keys('alt Z')}</kbd>
             </button>
           )}
           <Tool name="close" size={12} label="Dismiss" click={() => store.hush(said.n)} />

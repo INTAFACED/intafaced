@@ -68,7 +68,9 @@ function definiteRefusal(result: Extract<ApiResult<Session>, { ok: false }>): bo
 
 function browserLocks(): LockManagerLike | undefined {
   try {
-    return typeof navigator !== 'undefined' && navigator.locks ? (navigator.locks as unknown as LockManagerLike) : undefined;
+    return typeof navigator !== 'undefined' && navigator.locks
+      ? { request: (name, callback) => navigator.locks.request(name, callback) }
+      : undefined;
   } catch {
     return undefined;
   }
@@ -195,7 +197,20 @@ export type ChannelLike = {
 };
 function browserChannel(): ChannelLike | null {
   try {
-    return typeof BroadcastChannel === 'undefined' ? null : (new BroadcastChannel(SESSION_CHANNEL) as unknown as ChannelLike);
+    if (typeof BroadcastChannel === 'undefined') return null;
+    const ch = new BroadcastChannel(SESSION_CHANNEL);
+    let handler: ChannelLike['onmessage'] = null;
+    return {
+      postMessage: (message) => ch.postMessage(message),
+      close: () => ch.close(),
+      get onmessage() {
+        return handler;
+      },
+      set onmessage(next) {
+        handler = next;
+        ch.onmessage = next ? (event) => next({ data: event.data }) : null;
+      },
+    };
   } catch {
     return null;
   }
@@ -256,6 +271,7 @@ export function createSessionController(
   let epoch = 0;
   let active = false;
   let stopWatchingUse: (() => void) | null = null;
+  let stopWake: (() => void) | null = null;
   let usedAt: number | null = null;
   let refreshedAt: number | null = null;
   const unused = () => usedAt !== null && refreshedAt !== null && usedAt <= refreshedAt;
@@ -312,7 +328,7 @@ export function createSessionController(
       for (const old of rotatedFrom.keys()) if (rotatedFrom.size > ROTATIONS_KEPT) rotatedFrom.delete(old);
     }
     state = next;
-    for (const listener of [...listeners]) listener();
+    for (const listener of Array.from(listeners)) listener();
   }
   function tell(message: z.infer<typeof channelMessage>) {
     try {
@@ -334,7 +350,15 @@ export function createSessionController(
     }
     const due = Math.max(0, Math.min(MAX_TIMER_MS, deadline - now() - REFRESH_LEAD_MS));
     const delay = retryDelay ?? Math.max(due, lastSilentAt + MIN_REFRESH_GAP_MS - now());
-    timer = setTimeout(() => void silent(session), delay);
+    timer = setTimeout(() => void startSilent(session), delay);
+  }
+  function startSilent(forSession: Session): Promise<void> {
+    if (healing) return healing;
+    const run = silent(forSession).finally(() => {
+      if (healing === run) healing = null;
+    });
+    healing = run;
+    return run;
   }
   async function silent(forSession: Session) {
     timer = undefined;
@@ -600,7 +624,7 @@ export function createSessionController(
     async renew(): Promise<void> {
       if (!state.session) return;
       disarm();
-      await silent(state.session);
+      await startSilent(state.session);
     },
     unauthorized(requestToken: string | undefined): Promise<string | undefined> {
       const successor = () => {
@@ -616,9 +640,7 @@ export function createSessionController(
           });
         } else if (!healing && now() - lastSilentAt >= BACKOFF_FIRST_MS) {
           disarm();
-          healing = silent(session).finally(() => {
-            healing = null;
-          });
+          void startSilent(session);
         }
         return (healing ?? Promise.resolve()).then(successor, successor);
       } else if (!reentry && reentryTimer === undefined) void reenter('keep');
@@ -627,6 +649,26 @@ export function createSessionController(
     start(): Promise<void> {
       active = true;
       stopWatchingUse ??= watchUse(used, now);
+      if (!stopWake) {
+        const onWake = () => {
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+          const current = state.session;
+          if (!active || !current || healing) return;
+          const main = current.subAccountId ? latestMain : current;
+          if (!main || Date.parse(main.expiresAt) - now() > REFRESH_LEAD_MS) return;
+          if (now() - lastSilentAt < BACKOFF_FIRST_MS) return;
+          disarm();
+          void startSilent(current);
+        };
+        const doc = typeof document !== 'undefined' && typeof document.addEventListener === 'function' ? document : null;
+        const win = typeof window !== 'undefined' && typeof window.addEventListener === 'function' ? window : null;
+        doc?.addEventListener('visibilitychange', onWake);
+        win?.addEventListener('online', onWake);
+        stopWake = () => {
+          doc?.removeEventListener('visibilitychange', onWake);
+          win?.removeEventListener('online', onWake);
+        };
+      }
       if (!channel) {
         channel = openChannel();
         if (channel) channel.onmessage = (event) => heard(event.data);
@@ -639,6 +681,8 @@ export function createSessionController(
       active = false;
       stopWatchingUse?.();
       stopWatchingUse = null;
+      stopWake?.();
+      stopWake = null;
       disarm();
       if (reentryTimer !== undefined) clearTimeout(reentryTimer);
       reentryTimer = undefined;

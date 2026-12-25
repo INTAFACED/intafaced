@@ -1,11 +1,12 @@
 /** The forms at the right of the chart: buy, sell, long, short, a stop, a target, an alert, one order. What they ask of the engine is what they always asked; the review comes in their own place. */
+import { alertSubtext } from '../../base/alerts.ts';
 import { openPart } from '../../base/cover.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { abs, add, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { did } from '../../base/command/did.ts';
-import { atStop, atTarget, sinceAt } from '../../base/exits.ts';
+import { atStop, atTarget, onLine, sinceAt } from '../../base/exits.ts';
 import { AHEAD_SAYS, endAhead, endAt, endMakes, coverIn } from '../../base/held.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Book, Dec, Draft, Live, MarketId, Position, Preview, Problem, Quote } from '../../plug.ts';
@@ -929,7 +930,7 @@ function One({
             {
               id: 'new:one',
               price,
-              word: `${stops ? 'Stop' : 'Target'}${brings ? ` ${makes(brings)}${ahead ? ' from now' : ''}` : ''}`,
+              word: onLine(what, changed ? { moves: !!now } : null, brings && makes(brings), !!ahead),
               kind: what,
               bright: true,
               drag: still ? undefined : set,
@@ -1468,12 +1469,14 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
           {mine.slice(0, 16).map((x) => {
             const b = baseOf(plug, x.market),
               k = marketsBy(plug).get(x.market) ?? null,
-              on = x.state === 'watching';
+              on = x.state === 'watching',
+              more = alertSubtext(x);
             return (
               <Line
                 key={x.id}
                 press={() => void drop(x)}
                 title="Take it away"
+                warn={x.state === 'blind'}
                 face={<Face of={b} share={k?.group === 'stock'} />}
                 name={
                   x.on
@@ -1484,8 +1487,8 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
                         : 'Near liquidation'
                     : priced(k, x.price)
                 }
-                {...(x.note ? { more: x.note } : on ? {} : { more: 'rang' })}
-                b={x.on ? '' : on ? <Away id={x.market} to={x.price} /> : x.rang ? when(x.rang.at) : ''}
+                {...(more ? { more } : {})}
+                b={x.on ? '' : on ? <Away id={x.market} to={x.price} /> : x.state === 'rang' && x.rang ? when(x.rang.at) : ''}
               />
             );
           })}

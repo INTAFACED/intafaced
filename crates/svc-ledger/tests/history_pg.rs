@@ -2399,6 +2399,8 @@ fn doors(db: &TestDb) -> Doors {
         now_ms: system_ms,
         log: Logger::new("info", Box::new(std::io::sink())),
         reconcile_statement_timeout_ms: svc_ledger::reconcile::DEFAULT_STATEMENT_TIMEOUT_MS,
+        reconciliation_evaluation_settle_seconds:
+            svc_ledger::ops_reads::RECONCILIATION_EVALUATION_SETTLE_SECONDS,
         posting: support::idle_posting(),
         reconciliation_sources: std::sync::Arc::new(svc_ledger::controls::sources::Unset),
     })

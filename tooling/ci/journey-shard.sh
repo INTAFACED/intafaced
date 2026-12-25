@@ -7,7 +7,7 @@
 #
 #   journey-shard.sh stack "<journey files>"     prints `own` when every one brings up a stack of its own (a `// Stack: own`
 #                                                line), so none is started beside it, else `shared`
-#   journey-shard.sh start                       starts the stack (LOCAL_STACK_TEST_MARKETS)
+#   journey-shard.sh start [--no-admin]          starts the stack (LOCAL_STACK_TEST_MARKETS); --no-admin skips the founder console
 #   journey-shard.sh markets                     opens the TEST markets
 #   journey-shard.sh content                     loads the TEST content
 #   journey-shard.sh images                      starts building the images a stack of its own is made of, and does not wait
@@ -25,15 +25,22 @@ case "${1:-}" in
     ;;
 
   start)
+    shift
     df -h /
-    node tooling/scripts/local-test-stack.mjs start
+    if [ "${1:-}" = --no-admin ] && [ "$#" -eq 1 ]; then
+      node tooling/scripts/local-test-stack.mjs start --no-admin
+    elif [ "$#" -eq 0 ]; then
+      node tooling/scripts/local-test-stack.mjs start
+    else
+      echo "usage: journey-shard.sh start [--no-admin]" >&2
+      exit 2
+    fi
     ;;
 
   # A fresh stack opens its TEST markets after the TEST gates enrolled the founders and published the terms
-  # (docs/LOCAL-TEST-STACK.md, "A fresh stack"); the walks trade at the TEST venue.
+  # (docs/LOCAL-TEST-STACK.md, "A fresh stack"); the walks trade at the TEST venue. `apply` already verifies the founders.
   markets)
     node tooling/scripts/local-test-gates.mjs apply
-    node tooling/scripts/local-test-gates.mjs verify
     ;;
 
   # Labelled TEST content hook (Home content is seeded via `home`), after the gates
@@ -55,7 +62,7 @@ case "${1:-}" in
   # that opens a page leaves one as it ends, passed or failed (the config's `screenshot: 'on'`, project-state d88).
   journeys)
     shift
-    exec pnpm exec playwright test --config apps/customer/tests/real-app/real-app.playwright.config.mjs --trace off "$@"
+    exec node_modules/.bin/playwright test --config apps/customer/tests/real-app/real-app.playwright.config.mjs --trace off "$@"
     ;;
 
   shard)

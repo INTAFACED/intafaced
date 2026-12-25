@@ -115,7 +115,7 @@ const COLUMNS: readonly Column[] = [
     w: 82,
     word: '$1,000 a day',
     tells: 'What a long of $1,000 pays, or gets, for one day',
-    of: (f) => (f.carry === null ? null : -Number(f.carry)),
+    of: (f) => (f.carry === null ? null : -toPixel(f.carry)),
   },
   { k: 'interest', w: 66, word: 'Held open', tells: 'What all open trades in it are worth', of: (f) => num(f.interest) },
   { k: 'volume', w: 62, word: 'Traded', tells: 'What was traded in 24 hours', of: (f) => num(f.volume) },

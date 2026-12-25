@@ -248,12 +248,21 @@ describe('out of Spending', () => {
     // Catches: "It waits for your signature. Sign it" beside a press that is asking the wallet at that very moment.
     const during: unknown[] = [];
     w.state.onWallet = () => during.push([w.row().move.state, w.row().move.needs, w.row().move.now.words]);
-    await tab.send(await reviewed(tab, go('spending', 'wallet')));
+    const answer = await tab.send(await reviewed(tab, go('spending', 'wallet')));
     expect(during).toEqual([['moving', null, 'Your wallet is asked to sign it.']]);
-    expect(w.row().move).toMatchObject({ state: 'needs you', canStop: true, now: { where: 'spending' } });
-    expect(w.bank.asked).toBe(0);
-    await tab.reply(w.row().move.id, 'stop');
-    expect(w.row().move).toMatchObject({ state: 'stopped', now: { words: '200 USDC is in Spending.' } });
+    expect(answer).toEqual({
+      result: 'refused',
+      code: 'next.wallet_rejected',
+      words: 'You turned it down in your wallet. Nothing left.',
+    });
+    expect(w.row().move).toMatchObject({
+      state: 'stopped',
+      canStop: false,
+      needs: null,
+      problem: 'You turned it down in your wallet. Nothing left.',
+      now: { where: 'spending', words: '200 USDC is in Spending.' },
+    });
+    expect([w.bank.asked, w.state.prompts]).toEqual([0, 1]);
   });
 });
 

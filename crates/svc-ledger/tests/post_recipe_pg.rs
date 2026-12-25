@@ -152,12 +152,14 @@ fn usdc(owner_type: &str, owner_id: &str) -> Json {
 
 const CAMPAIGN: &str = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 
+/// No service may post the campaign recipes (project-state decision PR #5314), so these tests book them with the shared
+/// secret, which names no service, and verify that both `svc-campaigns` and `svc-agents` are refused.
 fn campaigns_door() -> Option<(TestDb, Kit)> {
     let db = migrated()?;
     let k = Kit::new(
         &db,
         &Setup {
-            mode: Some(Mode::Keypair),
+            mode: Some(Mode::Dual),
             services: &["svc-campaigns", "svc-agents"],
         },
     );
@@ -185,7 +187,7 @@ fn campaigns_door() -> Option<(TestDb, Kit)> {
 }
 
 fn campaigns(k: &Kit, body: &Json) -> (u16, Json) {
-    k.keyed("svc-campaigns", "/trpc/postRecipe", body)
+    k.shared(DIRECT, "/trpc/postRecipe", body)
 }
 
 fn reward_id() -> String {
@@ -258,17 +260,19 @@ fn campaigns_a_forfeit_with_no_posted_lock_the_unset_ceiling_and_another_service
         body.compact()
     );
     assert_eq!(k.rows(&format!("campaigns:owe:{}", reward_id())), 0);
-    let (status, body) = k.keyed(
-        "svc-agents",
-        "/trpc/postRecipe",
-        &lock("campaignRewardLock", &unbound),
-    );
-    assert_eq!(
-        (status, code(&body).as_deref()),
-        (403, Some(CALLER_FORBIDDEN)),
-        "{}",
-        body.compact()
-    );
+    for caller in ["svc-campaigns", "svc-agents"] {
+        let (status, body) = k.keyed(
+            caller,
+            "/trpc/postRecipe",
+            &lock("campaignRewardLock", &unbound),
+        );
+        assert_eq!(
+            (status, code(&body).as_deref()),
+            (403, Some(CALLER_FORBIDDEN)),
+            "{caller}: {}",
+            body.compact()
+        );
+    }
     assert_eq!(k.rows(&format!("campaigns:lock:{unbound}")), 0);
 }
 

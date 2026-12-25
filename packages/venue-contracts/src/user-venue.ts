@@ -1,7 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { compare, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import type { VenueDescriptor } from './adapter.js';
 import type { VenueOrderStatus, VenueOrderType } from './account.js';
 import type {
   AccountCopyForget,
@@ -735,6 +734,8 @@ export interface UserVenueAccountSummary {
    * wherever it is known. Not known where the venue names no such figure: then `equity` is that part.
    */
   readonly whole?: MaybeKnown<Amount>;
+  /** Separate futures accounts outside `equity` and every trading and withdrawal limit. Unknown if any configured account couldn't be read. */
+  readonly dexEquity?: MaybeKnown<readonly { readonly dex: string; readonly asset: string; readonly equity: Amount }[]>;
   /** What the next order may use. `withdrawable` is what may leave, and is less where the venue keeps more back from a withdrawal. */
   readonly free: Amount;
   readonly usedMargin: Amount;
@@ -1280,6 +1281,8 @@ export interface UserVenueFundingPayment {
   readonly amount: Amount;
   readonly asset: string;
   readonly periodAt: Date;
+  /** Number of hourly funding settlements summed into this UTC-day row (`>= 2`). Absent on single-hour rows. */
+  readonly samples?: number;
 }
 
 export interface VenuePriceSample {
@@ -1562,6 +1565,13 @@ export interface VenueOrderPreview {
       readonly confirmRequired: boolean;
     } | null;
   } | null;
+}
+
+export interface VenueDescriptor {
+  readonly id: string;
+  readonly displayName: string;
+  readonly kind: 'internal' | 'external-cex' | 'external-dex' | 'amm' | 'otc' | 'fx-bridge';
+  readonly sequencedDepth: boolean;
 }
 
 export interface UserVenueDescriptor extends VenueDescriptor {

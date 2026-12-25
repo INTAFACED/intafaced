@@ -85,6 +85,78 @@ type PreparedSubscribe =
       readonly feedFailed: boolean;
     };
 
+interface EnvelopeSlot {
+  readonly head: string;
+  raw: string | null;
+  wrapped: string;
+  refs: number;
+}
+
+export interface MuxEnvelopeHandle {
+  wrap(frame: string): string;
+  release(): void;
+}
+
+export class MuxEnvelopeCache {
+  readonly #slots = new Map<string, EnvelopeSlot>();
+  #hits = 0;
+  #misses = 0;
+
+  get size(): number {
+    return this.#slots.size;
+  }
+
+  get hits(): number {
+    return this.#hits;
+  }
+
+  get misses(): number {
+    return this.#misses;
+  }
+
+  acquire(head: string): MuxEnvelopeHandle {
+    let slot = this.#slots.get(head);
+    if (!slot) {
+      slot = { head, raw: null, wrapped: '', refs: 0 };
+      this.#slots.set(head, slot);
+    }
+    slot.refs += 1;
+    let released = false;
+    return {
+      wrap: (frame: string): string => {
+        if (slot.raw === frame) {
+          this.#hits += 1;
+          return slot.wrapped;
+        }
+        const wrapped = `${slot.head},"data":${frame}}`;
+        slot.raw = frame;
+        slot.wrapped = wrapped;
+        this.#misses += 1;
+        return wrapped;
+      },
+      release: (): void => {
+        if (released) return;
+        released = true;
+        slot.refs -= 1;
+        if (slot.refs === 0) {
+          this.#slots.delete(head);
+        }
+      },
+    };
+  }
+}
+
+const hubEnvelopeCaches = new WeakMap<object, MuxEnvelopeCache>();
+
+export function muxEnvelopeCacheFor(hub: object): MuxEnvelopeCache {
+  let cache = hubEnvelopeCaches.get(hub);
+  if (!cache) {
+    cache = new MuxEnvelopeCache();
+    hubEnvelopeCaches.set(hub, cache);
+  }
+  return cache;
+}
+
 function serverTimes(receivedAtMs: number, sentAtMs: number): { receivedAt: number; sentAt: number } {
   const receivedAt = Math.trunc(receivedAtMs);
   return { receivedAt, sentAt: Math.max(receivedAt, Math.trunc(sentAtMs)) };
@@ -346,21 +418,33 @@ export class MuxSession {
       return fail(i, spec, marketId, 'subscription_limit', `this connection may hold at most ${max} subscriptions`);
     }
 
-    const sink = this.#sinkFor(key, spec, marketId);
+    const { sink, release } = this.#sinkFor(key, spec, marketId);
     const entry: Entry = { key, spec, sink, marketId, detach: null };
     this.#attaching = { key, refusal: null };
-    const detach = this.#attach(spec, marketId, sink);
+    let detach: (() => void) | null;
+    try {
+      detach = this.#attach(spec, marketId, sink);
+    } catch (err) {
+      this.#attaching = null;
+      release();
+      throw err;
+    }
     const refusal = this.#attaching.refusal;
     this.#attaching = null;
 
     if (detach === null) {
+      release();
       const reason = refusal?.reason ?? 'refused';
       if (refusal && refusal.code === CLOSE_TRY_LATER && reason === resolveWsCopy(WS_COPY.atCapacity)) {
         return fail(i, spec, marketId, 'at_capacity', 'the server is at capacity for this channel; try again later');
       }
       return fail(i, spec, marketId, 'unavailable', reason);
     }
-    entry.detach = detach;
+    const hubDetach = detach;
+    entry.detach = () => {
+      release();
+      hubDetach();
+    };
     this.#subs.set(key, entry);
     this.#noteSubscriptions();
     if (marketId !== null && spec.market !== undefined && spec.market !== marketId) this.#aliases.set(spec.market, marketId);
@@ -444,22 +528,43 @@ export class MuxSession {
     }
   }
 
-  #sinkFor(key: string, spec: ChannelSpec, marketId: string | null): DepthSink {
+  #hubFor(ch: Exclude<ChannelSpec['ch'], 'futures.mark'>): object {
+    switch (ch) {
+      case 'book':
+        return this.#deps.depth;
+      case 'trades':
+        return this.#deps.trades;
+      case 'candles':
+        return this.#deps.candles;
+      case 'ticker':
+        return this.#deps.tickers;
+      case 'marks':
+        return this.#deps.marks;
+    }
+  }
+
+  #sinkFor(
+    key: string,
+    spec: Exclude<ChannelSpec, { ch: 'futures.mark' }>,
+    marketId: string | null,
+  ): { readonly sink: DepthSink; readonly release: () => void } {
     const head =
       `{"ch":${JSON.stringify(spec.ch)}` +
       (marketId === null ? '' : `,"market":${JSON.stringify(marketId)}`) +
       (spec.ch === 'candles' ? `,"interval":${JSON.stringify(spec.interval)}` : '');
+    const envelope = muxEnvelopeCacheFor(this.#hubFor(spec.ch)).acquire(head);
     const socket = this.#socket;
-    return {
+    const sink: DepthSink = {
       get bufferedBytes() {
         return socket.bufferedBytes;
       },
       send: (frame: string) => {
         if (this.#closed) return;
-        socket.send(`${head},"data":${frame}}`);
+        socket.send(envelope.wrap(frame));
       },
       close: (code: number, reason: string) => this.#onChannelClosed(key, spec, marketId, code, reason),
     };
+    return { sink, release: envelope.release };
   }
 
   #onChannelClosed(key: string, spec: ChannelSpec, marketId: string | null, code: number, reason: string): void {

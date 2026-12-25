@@ -63,13 +63,14 @@ import { registerGreeksWhatIfRest } from './greeks/what-if-rest.js';
 import { registerDeltaHedgeRest } from './greeks/delta-hedge-rest.js';
 import { registerQuantLiveDeployRest } from './quant/live-deploy-rest.js';
 import { registerFeeTierRest } from './spot/fee-tier-rest.js';
-import { registerTierPassGrant } from './spot/tier-pass-internal.js';
 import { endExpiredPasses } from './spot/tier-passes.js';
 import { registerVipRest } from './spot/vip-rest.js';
+import { createRequestEdgeContext } from './edge-trust.js';
 import { installRouteInventory } from './route-inventory.js';
 import { installOwnWalletGuard } from './venue/own-wallets.js';
 import { SqlPreparedActionStore } from './venue/prepared-action-store.js';
 import { SharedTrades, SqlSharedTradeStore } from './venue/shared-trades.js';
+import { SqlKeptMonthsStore } from './statements/kept-months.js';
 import { SqlTradeJournalStore } from './venue/trade-journal-store.js';
 import { UserVenueDoorError, parseBuilderFee } from './venue/user-venue-door.js';
 import { wireUserVenue } from './venue/wire.js';
@@ -764,6 +765,7 @@ export const appRouter = createTradeRouter(
   async (copy) => {
     await bus.publish('venueCopyClosed', copy, { idempotencyKey: `${copy.copyKey}:${copy.userId}` });
   },
+  new SqlKeptMonthsStore(sql),
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({
@@ -774,7 +776,7 @@ const edgeContext = createEdgeContext({
   ...(doorS2s ? { serviceVerifier: doorS2s.verifier, s2sMode: doorS2s.mode } : {}),
   bodyBindMode: 'require',
 });
-const personOf = createEdgeContext({ secret: env.EDGE_PRINCIPAL_SECRET, ...edgeTrustFromEnv(env), serviceName: env.SERVICE_NAME });
+const personOf = createRequestEdgeContext({ secret: env.EDGE_PRINCIPAL_SECRET, ...edgeTrustFromEnv(env), serviceName: env.SERVICE_NAME });
 installOwnWalletGuard(app, { wallets: userVenueWiring.ownWallets, principalOf: (req) => personOf(req).principal });
 const subscriptions: Subscription[] = [];
 const freezeConsumers = {
@@ -896,12 +898,6 @@ registerFeeTierRest(app, {
   scheduleAt: (at) => feeScheduleAt(sql, feeSchedule, at),
   bootSchedule: feeSchedule,
   snapshotsRunning: env.TRADE_FEE_TIER_JOBS_INTERVAL_MS !== null && env.TRADE_FEE_TIER_JOBS_INTERVAL_MS > 0,
-});
-registerTierPassGrant(app, {
-  sql,
-  secret: env.INTERNAL_SERVICE_SECRET,
-  s2s: doorS2s,
-  scheduleAt: (at) => feeScheduleAt(sql, feeSchedule, at),
 });
 setInterval(() => {
   trade

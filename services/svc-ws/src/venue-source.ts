@@ -164,6 +164,7 @@ export class VenueOrEngineMarketDirectory implements MarketDirectory {
       }
       await this.#venueInFlight;
     }
+    if (this.#venueOn && !force) return;
     try {
       await this.engine.refresh(force);
     } catch (err) {

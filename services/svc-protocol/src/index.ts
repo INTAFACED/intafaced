@@ -1,5 +1,5 @@
 import http from 'node:http';
-import Fastify from 'fastify';
+import Fastify, { LogController } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { createDb } from '@intafaced/db/drizzle';
 import { createEdgeContext } from '@intafaced/contracts/edge';
@@ -28,7 +28,7 @@ import { PostgresVenueConnectionStore } from './venue-wallet/connection.pg.js';
 import { embeddedWalletFromSetting, noPasskeyProvider } from './embedded-wallet/provider.js';
 import { gasSponsorFromSetting } from './embedded-wallet/gas-sponsor.js';
 import { walletNodesFromSetting } from './embedded-wallet/node-read.js';
-import { PostgresEmbeddedWalletStore } from './embedded-wallet/embedded.pg.js';
+import { PostgresEmbeddedWalletStore, postgresSecondWallets } from './embedded-wallet/embedded.pg.js';
 import { PostgresPaidSignatureStore } from './embedded-wallet/paid-signatures.pg.js';
 import { PostgresTestGiftStore } from './test-gift/gift.pg.js';
 import { registerTestGiftDoor } from './test-gift/door.js';
@@ -36,7 +36,7 @@ import { monthOf, paidSignatureCeilingFromSetting } from './embedded-wallet/paid
 import { relayCapFromSetting } from './pq-account/relay-cap.js';
 import { PostgresRelaySendStore } from './pq-account/relay-cap.pg.js';
 import { chainIsMainnet, loadNetworkRegistry, networksRegistryPathFromSetting } from './networks/registry.js';
-import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
 registerProcessHooks(
   startTelemetry({
@@ -55,6 +55,7 @@ for (const tableName of [
   'venue_wallet_connections',
   'venue_wallet_nonces',
   'embedded_wallets',
+  'second_wallets',
   'test_gifts',
 ]) {
   const [table] = await db.sql<Array<{ exists: boolean }>>`
@@ -181,7 +182,9 @@ export const appRouter = createProtocolRouter({
   embeddedWallet: {
     store: embeddedWalletStore,
     setting: () => embeddedWalletSetting,
-    ...(shortcuts.testWalletWithoutPasskey ? { noPasskey: noPasskeyProvider(env.PROTOCOL_EMBEDDED_WALLET_TEST_URL) } : {}),
+    ...(shortcuts.testWalletWithoutPasskey
+      ? { noPasskey: noPasskeyProvider(env.PROTOCOL_EMBEDDED_WALLET_TEST_URL), seconds: postgresSecondWallets(db.sql) }
+      : {}),
     gasSponsor,
     outcomes: (line) => process.stdout.write(`${JSON.stringify(line)}\n`),
     paid: paidSignatureStore,
@@ -210,6 +213,7 @@ const interceptHotDoors = createProtocolHotDoorsHttpInterceptor({
 
 const app = Fastify({
   logger: { level: env.LOG_LEVEL },
+  logController: quietFastifyLogController(LogController),
   maxParamLength: 5_000,
   serverFactory: (handler) =>
     http.createServer((req, res) => {

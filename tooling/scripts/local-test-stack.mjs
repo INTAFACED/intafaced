@@ -12,7 +12,7 @@
  *   Postgres 16 (own data dir) · NATS JetStream · svc-ledger · svc-identity ·
  *   svc-trade · svc-pay · svc-bank · the services behind the Customer's
  *   More door, Notifications and P2P (svc-p2p, -support,
- *   -notify, -agents, -quant, -tax, -campaigns) · svc-ops (the outreach intake and CRM) ·
+ *   -notify, -agents, -quant, -tax) · svc-ops (the outreach intake and CRM) ·
  *   svc-protocol (the Web3 rooms' read side) · a LOCAL TEST chain (anvil, chain id 84532) when anvil is installed ·
  *   svc-ws (the streams behind /ws) ·
  *   svc-edge · a small Customer static server + reverse proxy on http://127.0.0.1:3210 · the same
@@ -41,7 +41,6 @@
  *   pnpm local:stack customer-dist <abs>  serve a Customer build from another folder (never rebuilt or overwritten)
  *   pnpm local:stack customer-dist --clear   go back to this checkout's own build
  *   node tooling/scripts/local-test-stack.mjs expire-email-confirmations <email>   TEST fixture: open email confirmation links run out
- *   node tooling/scripts/local-test-stack.mjs age-task-progress <email> <campaignId> <days>   TEST fixture: a task campaign's counted events happened days earlier
  *
  * Rules this file keeps (AGENTS.md "Money"):
  *   - Value moves ONLY through the ledger (packages/ledger-client recipes -> svc-ledger).
@@ -152,7 +151,6 @@ import protocol from './local-stack-services/protocol.mjs';
 import quant from './local-stack-services/quant.mjs';
 import support from './local-stack-services/support.mjs';
 import tax from './local-stack-services/tax.mjs';
-import campaigns from './local-stack-services/campaigns.mjs';
 import ws from './local-stack-services/ws.mjs';
 import trade from './local-stack-services/trade.mjs';
 import { testMoneyLimits } from './test-money-limits.mjs';
@@ -255,7 +253,6 @@ const SCHEMAS = [
   'ops',
   'protocol',
   'indexer',
-  'campaigns',
 ];
 const STREAM_PREFIX = 'LOCAL_TEST';
 const MIN_FREE_GB = 14;
@@ -420,7 +417,6 @@ export function loadOrCreateSecrets() {
 export const S2S_SERVICES = [
   'svc-agents',
   'svc-bank',
-  'svc-campaigns',
   'svc-edge',
   'svc-identity',
   'svc-ledger',
@@ -1091,7 +1087,6 @@ const BACKEND_PKGS = [
   'svc-ops',
   'svc-protocol',
   'svc-indexer',
-  'svc-campaigns',
   'svc-ws',
 ];
 
@@ -1947,28 +1942,9 @@ const EDGE_UPSTREAMS = {
   OPS_URL: 'ops',
   PROTOCOL_URL: 'protocol',
   INDEXER_URL: 'indexer',
-  CAMPAIGNS_URL: 'campaigns',
 };
 
-const SERVICES = [
-  ledger,
-  identity,
-  trade,
-  pay,
-  bank,
-  p2p,
-  support,
-  ops,
-  notify,
-  agents,
-  quant,
-  tax,
-  protocol,
-  indexer,
-  campaigns,
-  ws,
-  edge,
-];
+const SERVICES = [ledger, identity, trade, pay, bank, p2p, support, ops, notify, agents, quant, tax, protocol, indexer, ws, edge];
 
 function startDependencies(defs, def) {
   return def.name === 'edge' ? defs.filter((d) => d.name !== 'edge') : [];
@@ -4208,40 +4184,6 @@ function localFixturePerson(who) {
   return { secrets, userId: found[0] };
 }
 
-function cmdAgeTaskProgress(args) {
-  const [who, campaignId, daysRaw] = args;
-  if (!who || !campaignId || !daysRaw) {
-    fail('usage: node tooling/scripts/local-test-stack.mjs age-task-progress <email-or-userId> <campaignId> <days>', 2);
-  }
-  const days = Number(daysRaw);
-  if (!Number.isInteger(days) || days < 1 || days > 30) fail('days must be a whole number from 1 to 30', 2);
-  if (!/^cmp_[0-9a-f-]{36}$/.test(campaignId)) fail('campaignId must be a cmp_<uuid> id', 2);
-  const { secrets, userId } = localFixturePerson(who);
-  const out = psql(
-    secrets,
-    `WITH joined AS (
-       UPDATE campaigns.participations SET created_at = created_at - make_interval(days => :'days'::int)
-        WHERE campaign_id = :'cid' AND lower(account_id) = lower(:'uid') RETURNING 1
-     ), moved AS (
-       UPDATE campaigns.task_progress SET occurred_at = occurred_at - make_interval(days => :'days'::int)
-        WHERE campaign_id = :'cid' AND lower(account_id) = lower(:'uid') RETURNING 1
-     )
-     SELECT (SELECT count(*) FROM joined) || ' ' || (SELECT count(*) FROM moved)`,
-    {
-      db: DB_NAME,
-      user: 'svc_campaigns',
-      password: secrets.pgService,
-      vars: { uid: userId, cid: campaignId, days: String(days) },
-      tuples: true,
-    },
-  )
-    .trim()
-    .split('\n')
-    .find((line) => /^[0-9]+ [0-9]+$/.test(line.trim()));
-  const [joined, moved] = (out ?? '0 0').trim().split(' ');
-  say(`  ${joined} join(s) and ${moved} counted event(s) of ${who} on ${campaignId} moved ${days} day(s) back (LOCAL TEST fixture)`);
-}
-
 function cmdExpireEmailConfirmations(args) {
   const [who] = args;
   if (!who) fail('usage: node tooling/scripts/local-test-stack.mjs expire-email-confirmations <email-or-userId>', 2);
@@ -4460,7 +4402,6 @@ async function runCli() {
   else if (cmd === 'second-worker') await cmdSecondWorker(rest);
   else if (cmd === 'seed-own-record') await cmdSeedOwnRecord(rest);
   else if (cmd === 'expire-email-confirmations') cmdExpireEmailConfirmations(rest);
-  else if (cmd === 'age-task-progress') cmdAgeTaskProgress(rest);
   else if (cmd === 'age-addresses') cmdAgeAddresses(rest);
   else if (cmd === 'customer-dist') cmdCustomerDist(rest);
   else if (cmd === 'overrides') process.stdout.write(`${JSON.stringify(offOverridden())}\n`);
@@ -4471,7 +4412,7 @@ async function runCli() {
     process.exit(ok ? 0 : 1);
   } else
     fail(
-      `unknown command "${cmd}". Use: start | build | switch | stop | status | overrides | age-addresses | expire-email-confirmations | age-task-progress | plan | restart | customer-dist`,
+      `unknown command "${cmd}". Use: start | build | switch | stop | status | overrides | age-addresses | expire-email-confirmations | plan | restart | customer-dist`,
       2,
     );
 }

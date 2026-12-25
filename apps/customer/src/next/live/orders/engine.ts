@@ -144,6 +144,8 @@ export interface OrdersDeps {
   readonly lists?: Store<Lists>;
   /** What the open trade in a market made or lost so far, as far as the account's own reads reach back. */
   readonly soFar?: (market: string) => SoFar | null;
+  /** What goes at worst with a trade that ends before its stop can fill at the farthest: counted for the whole account, like the warning about a missing stop. */
+  readonly atMost?: (draft: Draft, then: Preview) => Preview;
 }
 
 /** Whether anything of it is an order that has our fee: every one, except where a coin is bought. */
@@ -312,6 +314,7 @@ export function createOrders(deps: OrdersDeps) {
     whole,
     speaks = (askedAt: number) => Date.now() - askedAt < SPEAKS_MS,
     onLookAgain,
+    atMost = (_, then) => then,
   } = deps;
   /** What is being sent right now, by its review: from the moment nothing unanswered stood in its way until its answer. */
   const plans = new Map<string, Held>();
@@ -636,7 +639,7 @@ export function createOrders(deps: OrdersDeps) {
       }
       return judged(draft, withMargin(facts));
     }
-    return judged(draft, summed, depth?.(market));
+    return atMost(draft, judged(draft, summed, depth?.(market)));
   }
 
   function judged(draft: Draft, facts: Facts, seen?: Depth | null): Preview {
@@ -885,7 +888,7 @@ export function createOrders(deps: OrdersDeps) {
     const reviewed = frozen({
       id: name,
       draft,
-      preview: structuredClone(preview),
+      preview: structuredClone(wide ? preview : atMost(draft, preview)),
       words: said,
       until: (from === null ? Math.min(...each.map((one) => one.facts.at)) : Date.now()) + REVIEW_MS,
       ...(changed.length > 0 ? { changed } : {}),
@@ -1394,8 +1397,14 @@ export function createOrders(deps: OrdersDeps) {
         return sendOrder(step, facts, note, judgedAt);
       case 'act': {
         const { key } = step;
-        const onSigned = () => note(step.gone.length > 0 ? { by: 'gone', ids: [...step.gone], key } : { by: 'answer', key });
+        const proof = (): Proof => (step.gone.length > 0 ? { by: 'gone', ids: [...step.gone], key } : { by: 'answer', key });
+        let signed = false;
+        const onSigned = () => {
+          signed = true;
+          note(proof());
+        };
         const result = await actions.run(step.intent, { actionKey: key, ...(step.removesStop ? { removesStop: true } : {}), onSigned });
+        if (!signed && result.kind === 'refused' && result.code === 'idempotency.in_progress') note(proof());
         return eachOrder(step, result, facts.market.symbol);
       }
       case 'exit': {
@@ -1564,6 +1573,8 @@ export function createOrders(deps: OrdersDeps) {
   }
 
   function taken(result: ActionResult): Sent {
+    // The same action is already running in another request: what that one hears isn't known here.
+    if (result.kind === 'refused' && result.code === 'idempotency.in_progress') return { is: 'unanswered' };
     const refusal = notSent(result);
     if (refusal) return { is: 'refused', refusal };
     if (result.kind !== 'outcome' || !result.outcome.accepted) return { is: 'unanswered' };
@@ -1582,15 +1593,22 @@ export function createOrders(deps: OrdersDeps) {
     const why = await notFree(step, facts);
     if (why) return turnedDown(why);
     const sentAt = Date.now();
+    const proof = (): Proof => ({
+      by: 'order',
+      id: withExits?.entryId ?? venueClientOrderId(facts.status.venue.id, intent.clientOrderKey),
+      key: withExits?.intent.actionKey ?? intent.clientOrderKey,
+    });
+    let signed = false;
     const result = await actions.run(withExits?.intent ?? intent, {
       ...(judgedAt ? { reviewedAt: judgedAt } : {}),
       givenUp: note.over,
       onSigned: () => {
-        const key = withExits?.intent.actionKey ?? intent.clientOrderKey;
-        note({ by: 'order', id: withExits?.entryId ?? venueClientOrderId(facts.status.venue.id, intent.clientOrderKey), key });
+        signed = true;
+        note(proof());
       },
     });
     const answer = withExits ? entryAnswer(result) : result;
+    if (!signed && answer.kind === 'refused' && answer.code === 'idempotency.in_progress') note(proof());
     const entry = taken(answer);
     if (entry.is === 'refused' && intent.timeInForce === 'ALO' && WOULD_TRADE.test(entry.refusal.words))
       return turnedDown(
@@ -1850,25 +1868,46 @@ export function createOrders(deps: OrdersDeps) {
 
   /** Keeps asking about whatever has no answer, and keeps the figures of the markets somebody is looking at fresh. */
   function start(): () => void {
+    const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
     let asking = false;
-    const again = setInterval(() => {
-      if (asking) return;
+    const pollUnsent = () => {
+      if (asking || hidden()) return;
       asking = true;
       // What can't be read is shown as that, and asked again.
       void Promise.all([tellUnsent(), askAll()])
         .catch(tellHolds)
         .finally(() => (asking = false));
-    }, ASK_AGAIN_MS);
-    let look: ReturnType<typeof setTimeout>;
+    };
+    const again = setInterval(pollUnsent, ASK_AGAIN_MS);
+    let look: ReturnType<typeof setTimeout> | undefined;
+    const scheduleLook = () => {
+      clearTimeout(look);
+      look = hidden() ? undefined : setTimeout(lookAround, untilBeat(LOOK_MS));
+    };
     const lookAround = () => {
-      look = setTimeout(lookAround, untilBeat(LOOK_MS));
+      if (hidden()) {
+        look = undefined;
+        return;
+      }
+      scheduleLook();
       // the one in front of the person every time, two others of a list in their turn
       const seen = [...looked].filter(([, at]) => Date.now() - at < LOOKED_AT_MS).map(([market]) => market);
       const front = seen.includes(fronts) ? fronts : seen[0];
       const rest = seen.filter((one) => one !== front).sort((a, b) => (known.get(a)?.at ?? 0) - (known.get(b)?.at ?? 0));
       for (const market of [...(front ? [front] : []), ...rest.slice(0, 2)]) void read(market, 'again');
     };
-    look = setTimeout(lookAround, untilBeat(LOOK_MS));
+    const onVis = () => {
+      if (hidden()) {
+        clearTimeout(look);
+        look = undefined;
+        return;
+      }
+      pollUnsent();
+      lookAround();
+    };
+    const doc = typeof document !== 'undefined' && typeof document.addEventListener === 'function' ? document : null;
+    doc?.addEventListener('visibilitychange', onVis);
+    scheduleLook();
     const other = (event: StorageEvent) => (book()?.keeps(event.key) ? tellHolds() : undefined);
     window.addEventListener('storage', other);
     // What can't be read now is looked at again in a moment.
@@ -1888,6 +1927,7 @@ export function createOrders(deps: OrdersDeps) {
       for (const stop of stops) stop?.();
       clearInterval(again);
       clearTimeout(look);
+      doc?.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('storage', other);
     };
   }

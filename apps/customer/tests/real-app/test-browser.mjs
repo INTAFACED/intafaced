@@ -8,10 +8,20 @@ export const BROWSER_HOOK_TIMEOUT = 60_000;
 export const BROWSER_TEST_TIMEOUT = 30_000;
 
 /** Launches the browser; resolves to `{ browser, why }`, `browser` null and `why` the first line of the error when none starts. */
+import { existsSync } from 'node:fs';
+
+export function testBrowserArgs(platform = process.platform, env = process.env, hasDri = () => existsSync('/dev/dri/renderD128')) {
+  return platform === 'linux' && !env.CI && env.BOX_CHROME_GPU !== '0' && hasDri()
+    ? ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--num-raster-threads=1']
+    : [];
+}
+
 export async function launchTestBrowser() {
   try {
     const { chromium } = await import('@playwright/test');
-    const browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }));
+    const args = testBrowserArgs();
+    const opts = args.length ? { args } : {};
+    const browser = await chromium.launch(opts).catch(() => chromium.launch({ ...opts, channel: 'chrome' }));
     return { browser, why: '' };
   } catch (error) {
     return { browser: null, why: String(error?.message ?? error).split('\n')[0] };

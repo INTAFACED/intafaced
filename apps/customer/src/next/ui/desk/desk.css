@@ -1,7 +1,7 @@
 @import './look/tokens.css';
 @import './look/controls.css';
 .summit {
-  & *,& *::before,& *::after {box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
+  & *,& *::before,& *::after {box-sizing:border-box;scrollbar-width:var(--bar-width,thin);scrollbar-color:var(--bar-color,var(--edge) transparent)}
   & *{margin:0;padding:0;min-width:0}
   & button,& input,& select {background:none;color:inherit;border:0;font:inherit;letter-spacing:inherit;font-feature-settings:inherit}
   & button,& select {cursor:pointer;border-radius:var(--r)}
@@ -21,7 +21,7 @@
   & th,& td{padding:0 9px;line-height:1.2}
   & th:first-child,& td:first-child{text-align:left}
   & .ledger :is(th,td):first-child{padding-left:12px}
-  & .ledger :is(th,td):last-child{padding-right:12px}
+  & .ledger :is(th,td):last-child{padding-right:calc(12px - var(--bar,0px))}
   & th{font-size:var(--sm);font-weight:440;color:var(--dim);background:var(--panel);position:sticky;top:0;z-index:2;height:23px}
   & td{height:var(--tr)}
   & tr:hover td{background-color:var(--quiet)}
@@ -35,7 +35,7 @@
   & .dangerAction:hover:enabled{color:var(--risk)}
   & .active{color:var(--fg);font-weight:570}
   & .selected{box-shadow:var(--selection);background:color-mix(in srgb,var(--accent) 6%,transparent)}
-  & .scroll{overflow:auto;min-height:0;flex:1;overscroll-behavior:contain}
+  & .scroll{overflow:auto;scrollbar-gutter:var(--bar-gutter,auto);min-height:0;flex:1;overscroll-behavior:contain}
   & .pending{display:grid;place-items:center;min-height:100px;color:var(--dim)}
   & .grow{flex:1}
   & .pad{padding:12px}
@@ -166,7 +166,7 @@
   & .hints .trend{width:100%;height:24px}
   & .ticket>.head{height:37px}
   & .ticket select,.field select{font-size:var(--sm);color:var(--soft);appearance:none;padding-right:13px;background:var(--chevron) right 1px center/9px 9px no-repeat}
-  & .orderForm{display:flex;flex-direction:column;gap:8px;padding:0 13px 14px;--row:round(20px,var(--px,1px))}
+  & .orderForm{display:flex;flex-direction:column;gap:8px;padding:0 calc(13px - var(--bar,0px)) 14px 13px;--row:round(20px,var(--px,1px))}
   & .orderForm>*{flex:none}
   & .side{height:29px;padding:2px;background:var(--quiet);border-radius:var(--corner)}
   & .side button{flex:1;height:100%;font-weight:550}
@@ -328,7 +328,7 @@
   & .ladder .ownOrder{box-shadow:var(--order-edge)}
   & .bookExtra{padding:6px 10px 12px;display:flex;flex-direction:column;gap:6px;flex:none}
   & .bookExtra .rangeLine{flex:1;min-height:0}
-  & .studyHead{display:flex;gap:12px;align-items:center;height:32px;padding:0 10px}
+  & .studyHead{display:flex;gap:12px;align-items:center;height:32px;padding:0 calc(10px - var(--bar,0px)) 0 10px}
   & .studyHead button,& .study td button{color:var(--accent)}
   & .study .plotCell{width:42%;padding:0 18px}
   & .lossbar,& .priceRange{height:4px;background:var(--lift);position:relative}
@@ -383,7 +383,9 @@
   & .ledger>.scroll>.study th{top:32px}
   & .ledger:has(.study)>.scroll{scroll-padding-top:55px;max-height:calc(55px + round(down,100% - var(--head) - 55px,var(--tr)))}
   & .watch>.scroll{scroll-snap-type:y proximity}
-  & .watch .subhead{height:round(down,20px,var(--px,1px));padding:2px 10px;margin:0;scroll-snap-align:start}
+  & .printsList .level{padding-right:calc(10px - var(--bar,0px))}
+  & .watch>.scroll .watchrow{padding-right:calc(12px - var(--bar,0px))}
+  & .watch .subhead{height:round(down,20px,var(--px,1px));padding:2px calc(10px - var(--bar,0px)) 2px 10px;margin:0;scroll-snap-align:start}
   & .ledger .study td{height:var(--tr)}
   & .ledger .study .fitReason{text-align:left;color:var(--soft);white-space:normal}
   & .watchrow{white-space:nowrap}
@@ -400,7 +402,7 @@
   & .levels>small{display:block;margin-top:6px}
   & .publicPosition .levels>b~.warn{float:right;font-size:var(--sm)}
   & .ticket .chips button{background:var(--lift)}
-  & .orderForm{padding:0 12px 12px;gap:7px;--row:round(19px,var(--px,1px))}
+  & .orderForm{padding:0 calc(12px - var(--bar,0px)) 12px 12px;gap:7px;--row:round(19px,var(--px,1px))}
   & .orderForm .power,& .orderForm .wholeRisk{margin-top:6px;padding-top:6px}
   & .orderForm .resultScale b{font-size:var(--heading)}
   & .orderForm .profile svg{height:66px}
@@ -449,7 +451,7 @@
   @container order (max-height:812px){& .ticket .slips{display:none}}
   @container order (max-height:740px){& .ticket .profile{display:none}& .orderForm:has(>.ladderStudy:not(.expanded))>.profile{display:none}}
   @container order (max-height:680px){
-    & .orderForm{padding:0 9px 6px;gap:5px}
+    & .orderForm{padding:0 calc(9px - var(--bar,0px)) 6px 9px;gap:5px}
     & .orderForm .field{height:27px}
     & .orderForm .orderAction{position:sticky;bottom:-6px;background:var(--panel);padding-block:5px 11px;margin-bottom:-6px;z-index:1}
   }
@@ -584,10 +586,10 @@
 
 .summit {
   & .ledger>.scroll:has(+.remainder){flex:0 0 auto;max-height:100%;scroll-padding-top:23px}
-  & .ledger>.scroll.remainder{flex:1;min-height:0;border-top:1px solid var(--line)}
+  & .ledger>.scroll.remainder{scrollbar-gutter:auto;flex:1;min-height:0;border-top:1px solid var(--line)}
   & .ledger>.scroll:has(>.study){overflow-anchor:none;scroll-snap-type:none}
   & .ledger>.scroll>.study{overflow-anchor:none}
-  & .ledger>.scroll.remainder>.study{min-height:0;overflow:auto;height:calc(55px + round(down,100% - 55px,var(--tr)))}
+  & .ledger>.scroll.remainder>.study{min-height:0;overflow:auto;scrollbar-gutter:var(--bar-gutter,auto);height:calc(55px + round(down,100% - 55px,var(--tr)))}
 }
 
 .summit {

@@ -1,0 +1,161 @@
+// @vitest-environment happy-dom
+/** A line of money opens the move behind it, whichever name the line has for it. TEST figures. */
+import { act, type JSX } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { Known, Live, Plug } from '../../plug.ts';
+import type { Activity, Line, Money, Move } from '../../plug/money.ts';
+import type { Row } from '../../live/moves/sending/rows.ts';
+import { HouseIs, type House } from '../columns/kit.tsx';
+import { MoveIs } from '../columns/money.tsx';
+import type { Page } from '../columns/trail.ts';
+import { Story } from './activity-story.tsx';
+import { MoveCard } from './money-form.tsx';
+import { Lately } from './money-lately.tsx';
+import { MoneyIn } from './stage-money.tsx';
+
+// The two lists are joined by the app's own code. Only who is signed in and how an answer is read stand in for the services.
+vi.mock('../../live/account', () => ({ whose: () => 'me' }));
+vi.mock('../../live/money/then', () => ({
+  answer: (one: Known<unknown>) =>
+    'value' in one ? { value: one.value, at: one.at } : one.is === 'loading' ? { missing: 'loading' } : { missing: 'unread', why: one.why },
+}));
+const { withMoves } = await import('../../live/moves/listed.ts');
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const partial = <T,>(some: Partial<T>): T => some as T,
+  now = <T,>(value: Known<T>): Live<T> => ({ read: () => value, watch: () => () => undefined }),
+  live = <T,>(value: T): Live<T> => now({ is: 'known', value, at: 1 });
+
+const move = (id: string, step: string, more: Partial<Move> = {}): Move =>
+  partial<Move>({
+    id,
+    kind: 'withdraw',
+    words: 'USDC to your wallet',
+    asset: 'USDC',
+    amount: '25',
+    fee: '1',
+    arrives: '24',
+    from: { where: 'trading' },
+    to: { where: 'wallet' },
+    startedAt: 5,
+    endedAt: 9,
+    state: 'arrived',
+    now: { where: 'wallet', words: 'In your wallet.' },
+    steps: [{ words: step, state: 'done', at: 5 }],
+    needs: null,
+    problem: null,
+    canStop: false,
+    proof: null,
+    ...more,
+  });
+const line = (id: string): Line =>
+  partial<Line>({
+    id,
+    move: id,
+    what: 'transfer',
+    words: 'USDC to your wallet',
+    amount: '24',
+    state: 'done',
+    at: 5,
+    asset: 'USDC',
+    more: null,
+    market: null,
+    fee: '1',
+    effect: '-1',
+  });
+
+let box: HTMLElement, root: Root;
+beforeEach(() => {
+  box = document.createElement('div');
+  root = createRoot(box);
+});
+afterEach(() => act(() => root.unmount()));
+
+/** What the exchange and the networks list, and what this browser wrote down about the same money. */
+function plugOf(listed: Known<readonly Move[]>, own: readonly Row[], lines: readonly Line[] = [], reply?: Money['reply']): Plug {
+  const always = { read: () => ({ value: true, at: 1 }), watch: () => () => undefined },
+    base = partial<Money>({
+      moves: now(listed),
+      move: (id) => now('value' in listed ? { ...listed, value: listed.value.find((x) => x.id === id) ?? null } : listed),
+      ways: live([]),
+      people: live([]),
+      places: live([]),
+      activity: () =>
+        Object.assign(live(partial<Activity>({ lines, sums: partial<Activity['sums']>({ in: '0', out: '0', lines: lines.length }) })), {
+          older: async () => false,
+        }),
+      ...(reply ? { reply } : {}),
+    });
+  return partial<Plug>({
+    money: withMoves(base, { rows: live(own), verified: always, coins: { read: () => ['USDC'], watch: () => () => undefined } }),
+    markets: live([]),
+    holdings: live([]),
+    positions: live([]),
+    trades: live([]),
+    orders: live([]),
+  });
+}
+const draw = (plug: Plug, page: JSX.Element, open: House['open'] = () => undefined): string => {
+  act(() => root.render(<HouseIs.Provider value={partial<House>({ plug, open })}>{page}</HouseIs.Provider>));
+  return box.textContent ?? '';
+};
+
+const HERE = 'Sent from this browser',
+  row = (id: string, more: Partial<Row>): Row => ({ move: move(id, HERE), listed: null, tx: null, ...more });
+// Catches: a line under "What moved lately" that opens "This move, Reading…" for good, because the page looked for the name the exchange gives a
+// move among those this browser gave it (#18345).
+test.each<[string, string, Row | null]>([
+  ['a withdrawal from trading', 'withdrawal:104', row('withdraw:1', { listed: 'withdrawal:104' })],
+  ['a deposit on its way', 'deposit:0xa', row('deposit:1', { listed: 'deposit:0xa', tx: '0xa' })],
+  ['a deposit that was credited', '421614:0xA', row('deposit:1', { listed: 'deposit:0xa', tx: '0xa' })],
+  ['a payment out of the wallet', 'wallet:0xa:0', row('send:1', { tx: '0xa' })],
+  ['money out of Spending', 'spending:7', row('payout:1', { listed: 'spending:7' })],
+  ['the first half of a way through the wallet', 'spending:8', row('deposit:2', { tx: '0xb', first: { listed: 'spending:8', tx: '0xc' } })],
+  ['a move that was made somewhere else', 'wallet:0xff:0', null],
+])('the line of %s opens its move, on the Mac, over any page, on the phone and in Activity', (_, name, own) => {
+  const step = own ? HERE : 'Seen on the network',
+    plug = plugOf({ is: 'known', value: [move(name, 'Seen on the network')], at: 1 }, own ? [own] : [], [line(name)]);
+  let page: Page | null = null;
+  draw(plug, <Lately />, (_lane, _at, _id, next) => void (page = next));
+  act(() => box.querySelector<HTMLButtonElement>('.l-list button')!.click());
+  expect(page).toEqual({ k: 'move', id: name });
+  for (const shown of [
+    <MoveCard key="card" id={name} />,
+    <MoneyIn key="sheet" trail={[page!]} />,
+    <MoveIs key="phone" id={name} />,
+    <Story key="story" of={[line(name)]} trade={undefined} />,
+  ]) {
+    const words = draw(plug, shown);
+    expect(words).toContain(step);
+    expect(words).not.toContain('Reading');
+  }
+});
+
+// Catches: "Call it back" refused as "This move isn’t waiting for anything", because the answer went out under the exchange's name for it.
+test.each([
+  ['the Mac', (id: string) => <MoveCard id={id} />],
+  ['the phone', (id: string) => <MoveIs id={id} />],
+])('what a person answers on %s goes to the move under the name this browser gave it', async (_, page) => {
+  const waits = move('deposit:2', HERE, {
+      state: 'needs you',
+      endedAt: null,
+      canStop: true,
+      needs: { what: 'signature', words: 'Your wallet has to sign it.', until: null },
+    }),
+    reply = vi.fn<Money['reply']>(async () => ({ ok: true })),
+    first = { listed: 'spending:8', tx: '0xc' },
+    plug = plugOf({ is: 'known', value: [move('spending:8', '')], at: 1 }, [{ move: waits, listed: null, tx: null, first }], [], reply);
+  draw(plug, page('spending:8'));
+  const press = [...box.querySelectorAll('button')].find((x) => /Call it back|Sign it/.test(x.textContent ?? ''))!;
+  await act(async () => press.click());
+  expect(reply.mock.calls.map(([id]) => id)).toEqual(['deposit:2']);
+});
+
+// Catches: "Reading…" for good over a move that no list has or that can't be read.
+test('a move that isn’t there says why, and "Reading" is said only while it is read', () => {
+  const said = (listed: Known<readonly Move[]>): string => draw(plugOf(listed, []), <MoveCard id="withdrawal:1" />);
+  expect(said({ is: 'loading' })).toContain('Reading this move…');
+  expect(said({ is: 'unknown', why: 'The exchange didn’t answer.' })).toContain('The exchange didn’t answer.');
+  expect(said({ is: 'known', value: [], at: 1 })).toContain('This move isn’t on your lists.');
+});

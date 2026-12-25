@@ -21,7 +21,7 @@
   },
   "scripts": {
     "build": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json",
-    "typecheck": "node --input-type=module -e \"import {existsSync} from 'node:fs'; process.exit(['config','contracts','safe-regex'].some((n)=>!existsSync('../../packages/'+n+'/dist/index.d.ts'))?1:0)\" || pnpm --filter @intafaced/exchange-contract^... run --if-present build && node ../../tooling/scripts/tsc.mjs -p tsconfig.test.json --noEmit",
+    "typecheck": "node ../../tooling/scripts/tsc.mjs -p tsconfig.test.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "clean": "rimraf dist .turbo",

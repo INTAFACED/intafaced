@@ -94,15 +94,26 @@ test('/walk-away may reach the exchange at one address and nothing of ours, and 
   assert.doesNotMatch(renderSecurityHeaders(), /hyperliquid/i);
 });
 
-test('the status badge alone keeps its own cache life; every other /api/ answer is no-store', () => {
+test('every /api/ answer is no-store', () => {
   const api = locations(conf).filter(({ match }) => /\/api\//.test(match));
   assert.deepEqual(
     api.map(({ match }) => match),
     ['^~ /api/'],
   );
   assert.match(api[0].body, /proxy_hide_header Cache-Control;/);
-  assert.match(api[0].body, /add_header Cache-Control \$api_cache_control always;/);
-  assert.match(conf, /map "\$uri\|\$upstream_http_cache_control" \$api_cache_control \{[^}]*default "no-store";/);
+  assert.match(api[0].body, /add_header Cache-Control "no-store" always;/);
+  assert.doesNotMatch(conf, /badge\.svg/);
+});
+
+test('static brand, coin and manifest files cache while HTML and deployment stay no-store', () => {
+  const byMatch = new Map(locations(conf).map((l) => [l.match, l.body]));
+  assert.match(byMatch.get('^~ /assets/') ?? '', /add_header Cache-Control "public, max-age=31536000, immutable";/);
+  assert.match(byMatch.get('^~ /coins/') ?? '', /add_header Cache-Control "public, max-age=86400";/);
+  assert.match(byMatch.get('^~ /brand/') ?? '', /add_header Cache-Control "public, max-age=3600";/);
+  assert.match(byMatch.get('= /manifest.webmanifest') ?? '', /add_header Cache-Control "public, max-age=3600";/);
+  assert.match(byMatch.get('= /index.html') ?? '', /add_header Cache-Control "no-store" always;/);
+  assert.match(byMatch.get('= /customer-deployment.json') ?? '', /add_header Cache-Control "no-store" always;/);
+  assert.match(byMatch.get('/') ?? '', /add_header Cache-Control "no-store" always;/);
 });
 
 test('snippets carry every required header, with non-empty values', () => {

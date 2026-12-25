@@ -1,11 +1,6 @@
-export * from './decimal.js';
-export * from './errors.js';
 export * from './market.js';
-export * from './book.js';
 export * from './rates.js';
 export * from './account.js';
-export * from './latency.js';
-export * from './adapter.js';
 export * from './user-venue.js';
 export * from './fee-terms.js';
 export * from './user-venue-wire.js';
@@ -25,4 +20,5 @@ export * from './entry-exits.js';
 export * from './trigger-entry.js';
 export * from './shared-trade.js';
 export * from './account-copy.js';
+export * from './funding-attribution.js';
 export * from './replay.js';

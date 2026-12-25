@@ -1,4 +1,4 @@
-import { aheadAt, atStop, atTarget, stopOf } from '../../../base/exits.ts';
+import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf } from '../../../base/exits.ts';
 import { inAndOut } from './cost';
 import { AccountGlance } from './Glance';
 import { Snapshot } from './Snapshot';
@@ -37,6 +37,7 @@ import {
 import { usePlan, valid, shifted, type Plan } from './plan';
 import { Field, Head, Leverage } from '../look';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
+import { ENTER } from '../../../base/keys.ts';
 export { Field };
 function PublicPosition({ m, t }: { m: Market; t: Plan }) {
   const p = usePlug(),
@@ -627,7 +628,7 @@ function OrderTicket({ m }: { m: Market }) {
                       </span>
                       <b className={tone(ifStop)}>{makes(ifStop)}</b>
                       {near && <small>{makes(near) + ' opened at ' + price(v?.price, m)}</small>}
-                      {reach && <small>{makes(reach.makes) + ' if it only fills at ' + price(reach.price, m)}</small>}
+                      {reach && <small>{STOP_SAYS.beside(reach, reach.makes && makes(reach.makes), price(reach.price, m))}</small>}
                     </span>
                   )}
                   {ifTarget != null && (
@@ -702,7 +703,7 @@ function OrderTicket({ m }: { m: Market }) {
             >
               {m.open ? (
                 <>
-                  Review · {label} <kbd>↵</kbd>
+                  Review · {label} <kbd>{ENTER}</kbd>
                 </>
               ) : (
                 <>Market closed</>

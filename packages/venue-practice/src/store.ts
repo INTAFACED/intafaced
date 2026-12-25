@@ -1,7 +1,7 @@
 import { mkdirSync, renameSync, rmSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { dirname } from 'node:path';
-import { DatabaseSync, type StatementSync } from 'node:sqlite';
+import { backup, DatabaseSync, type StatementSync } from 'node:sqlite';
 import { add, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   COPIED,
@@ -139,6 +139,21 @@ const whole = (row: Row | undefined, key: string): number => {
 };
 
 type KeptPoint = UserVenueHistoryPoint & { readonly pnl: Amount };
+interface AccountSnapshot {
+  readonly booked: Amount;
+  readonly coins: ReadonlyMap<string, Amount>;
+}
+interface AccountSeqs {
+  readonly entry?: number;
+  readonly coin?: number;
+  readonly fill?: number;
+}
+export interface PointRow {
+  readonly no: number;
+  readonly at: number;
+  readonly value: Amount;
+  readonly pnl: Amount;
+}
 const pointOf = (row: Row | undefined): KeptPoint => ({
   at: new Date(whole(row, 'at')),
   value: BigInt(text(row, 'value')),
@@ -153,6 +168,8 @@ export class PracticeStore {
   private readonly db: DatabaseSync;
   private readonly prepared = new Map<string, StatementSync>();
   private readonly versions = new Map<number, number>();
+  private readonly snapshots = new Map<number, AccountSnapshot>();
+  private readonly seqs = new Map<number, AccountSeqs>();
   private readonly fillLists = new KeptLists<UserVenueFill>();
   private readonly fundingLists = new KeptLists<UserVenueFundingPayment>();
   private readonly pastFillLists = new KeptLists<UserVenueFill>();
@@ -250,6 +267,8 @@ export class PracticeStore {
       if (!sameCoins(coinSums(coins.get(no) ?? []), state.coins))
         throw new Error(`practice account ${no} does not add up: its entries and its coins differ`);
       this.versions.set(no, whole(r, 'version'));
+      this.snapshots.set(no, { booked: state.booked, coins: new Map(state.coins) });
+      this.seqs.delete(no);
       return state;
     });
   }
@@ -259,12 +278,15 @@ export class PracticeStore {
   }
 
   open(owner: string, at: Date): AccountState {
-    return this.atomic(() => this.opened(newAccount(this.nextNo(), owner, at)));
+    const state = this.atomic(() => this.opened(newAccount(this.nextNo(), owner, at)));
+    this.versions.set(state.no, 0);
+    this.snapshots.set(state.no, { booked: ZERO, coins: new Map() });
+    this.seqs.set(state.no, { entry: 0, coin: 0, fill: 0 });
+    return state;
   }
 
   private opened(state: AccountState): AccountState {
     this.run('INSERT INTO accounts (no, owner, version, state) VALUES (?, ?, 0, ?)', state.no, state.owner, this.bodyOf(state));
-    this.versions.set(state.no, 0);
     return state;
   }
 
@@ -280,15 +302,20 @@ export class PracticeStore {
   /** A copy opens in place of this account. `before` is the one that comes back when the copy is taken back. */
   replace(no: number, change: Change, copy: { readonly before: number; readonly body: unknown }): void {
     const { state } = change;
-    this.atomic(() => {
+    const committed = this.atomic(() => {
       this.setAside(no, state.owner, state.no);
       this.opened(newAccount(state.no, state.owner, state.createdAt));
       this.run('INSERT INTO copies (account, before, body) VALUES (?, ?, ?)', state.no, copy.before, freeze(copy.body));
-      this.write(change);
+      const out = this.write(change, 0);
       this.forgetGone();
+      return out;
     });
     this.versions.delete(no);
+    this.snapshots.delete(no);
+    this.seqs.delete(no);
     this.versions.set(state.no, 1);
+    this.snapshots.set(state.no, committed.snapshot);
+    this.seqs.set(state.no, committed.seqs);
     this.forgetLists(no);
   }
 
@@ -296,15 +323,19 @@ export class PracticeStore {
   bringBack(no: number, change: Change): void {
     const { state } = change;
     const version = whole(this.row('SELECT version FROM accounts WHERE no = ?', state.no), 'version');
-    this.versions.set(state.no, version);
-    this.atomic(() => {
+    const committed = this.atomic(() => {
       this.setAside(no, state.owner, state.no);
       this.run('UPDATE accounts SET owner = ? WHERE no = ?', state.owner, state.no);
-      this.write(change);
+      const out = this.write(change, version);
       this.forgetGone();
+      return out;
     });
     this.versions.delete(no);
+    this.snapshots.delete(no);
+    this.seqs.delete(no);
     this.versions.set(state.no, version + 1);
+    this.snapshots.set(state.no, committed.snapshot);
+    this.seqs.set(state.no, committed.seqs);
     this.forgetLists(no);
     this.forgetLists(state.no);
   }
@@ -496,12 +527,26 @@ export class PracticeStore {
     for (const lists of [this.fillLists, this.fundingLists, this.liquidationLists, this.orderLists]) lists.forget(no);
   }
 
+  private snapshotFromDb(no: number): AccountSnapshot {
+    const before = stateOf(text(this.row('SELECT state FROM accounts WHERE no = ?', no), 'state'));
+    return { booked: before.booked, coins: coinSums([], before.coins) };
+  }
+
   commit(change: Change): void {
     const { no } = change.state;
     const version = this.versions.get(no);
     if (version === undefined) throw new Error(`practice account ${no} was never opened`);
-    this.atomic(() => this.write(change));
+    let committed: { readonly snapshot: AccountSnapshot; readonly seqs: AccountSeqs };
+    try {
+      committed = this.atomic(() => this.write(change, version));
+    } catch (error) {
+      this.seqs.delete(no);
+      this.snapshots.delete(no);
+      throw error;
+    }
     this.versions.set(no, version + 1);
+    this.snapshots.set(no, committed.snapshot);
+    this.seqs.set(no, committed.seqs);
     if (change.fills.length > 0) this.fillLists.forget(no);
     if (change.fundings.length > 0) this.fundingLists.forget(no);
     if (change.liquidations.length > 0) this.liquidationLists.forget(no);
@@ -509,45 +554,48 @@ export class PracticeStore {
   }
 
   /** Inside one transaction, or not at all. */
-  private write(change: Change): void {
+  private write(change: Change, version: number): { readonly snapshot: AccountSnapshot; readonly seqs: AccountSeqs } {
     const { state } = change;
     const { no } = state;
     const at = change.at.getTime();
-    const version = this.versions.get(no) ?? -1;
     const added = change.entries.reduce((sum, e) => add(sum, e.amount), ZERO);
-    const before = stateOf(text(this.row('SELECT state FROM accounts WHERE no = ?', no), 'state'));
-    if (
-      add(before.booked, added) !== state.booked ||
-      moneyIn(state) !== state.booked ||
-      !sameCoins(coinSums(change.coinEntries, before.coins), state.coins)
-    )
+    const before = this.snapshots.get(no) ?? this.snapshotFromDb(no);
+    const nextCoins = change.coinEntries.length > 0 ? coinSums(change.coinEntries, before.coins) : before.coins;
+    if (add(before.booked, added) !== state.booked || moneyIn(state) !== state.booked || !sameCoins(nextCoins, state.coins))
       throw new Error(`practice account ${no} does not add up: the change was not written`);
     if (
       this.run('UPDATE accounts SET version = version + 1, state = ? WHERE no = ? AND version = ?', this.bodyOf(state), no, version) !== 1
     )
       throw new Error(`practice account ${no} changed under this action: the change was not written`);
-    let seq = whole(this.row('SELECT COALESCE(MAX(seq), 0) AS seq FROM entries WHERE account = ?', no), 'seq');
-    for (const e of change.entries)
-      this.run(
-        'INSERT INTO entries (account, seq, kind, ref, amount, at) VALUES (?, ?, ?, ?, ?, ?)',
-        no,
-        ++seq,
-        e.kind,
-        e.ref,
-        e.amount.toString(),
-        at,
-      );
-    let coinSeq = whole(this.row('SELECT COALESCE(MAX(seq), 0) AS seq FROM coin_entries WHERE account = ?', no), 'seq');
-    for (const e of change.coinEntries)
-      this.run(
-        'INSERT INTO coin_entries (account, seq, coin, ref, amount, at) VALUES (?, ?, ?, ?, ?, ?)',
-        no,
-        ++coinSeq,
-        e.coin,
-        e.ref,
-        e.amount.toString(),
-        at,
-      );
+    const keptSeqs = this.seqs.get(no);
+    let entrySeq = keptSeqs?.entry;
+    if (change.entries.length > 0) {
+      entrySeq ??= whole(this.row('SELECT COALESCE(MAX(seq), 0) AS seq FROM entries WHERE account = ?', no), 'seq');
+      for (const e of change.entries)
+        this.run(
+          'INSERT INTO entries (account, seq, kind, ref, amount, at) VALUES (?, ?, ?, ?, ?, ?)',
+          no,
+          ++entrySeq,
+          e.kind,
+          e.ref,
+          e.amount.toString(),
+          at,
+        );
+    }
+    let coinSeq = keptSeqs?.coin;
+    if (change.coinEntries.length > 0) {
+      coinSeq ??= whole(this.row('SELECT COALESCE(MAX(seq), 0) AS seq FROM coin_entries WHERE account = ?', no), 'seq');
+      for (const e of change.coinEntries)
+        this.run(
+          'INSERT INTO coin_entries (account, seq, coin, ref, amount, at) VALUES (?, ?, ?, ?, ?, ?)',
+          no,
+          ++coinSeq,
+          e.coin,
+          e.ref,
+          e.amount.toString(),
+          at,
+        );
+    }
     for (const a of change.arrivals)
       this.run('INSERT INTO arrivals (account, id, at, body) VALUES (?, ?, ?, ?)', no, a.arrivalId, a.arrivedAt.getTime(), freeze(a));
     for (const w of change.withdrawals)
@@ -569,11 +617,25 @@ export class PracticeStore {
         o.seq,
         freeze(o),
       );
-    let fillSeq = whole(this.row('SELECT COALESCE(MAX(seq), 0) AS seq FROM fills WHERE account = ?', no), 'seq');
-    for (const f of change.fills)
-      this.run('INSERT INTO fills (account, seq, at, body) VALUES (?, ?, ?, ?)', no, ++fillSeq, f.filledAt.getTime(), freeze(f));
-    for (const f of change.fundings)
+    let fillSeq = keptSeqs?.fill;
+    if (change.fills.length > 0) {
+      fillSeq ??= whole(this.row('SELECT COALESCE(MAX(seq), 0) AS seq FROM fills WHERE account = ?', no), 'seq');
+      for (const f of change.fills)
+        this.run('INSERT INTO fills (account, seq, at, body) VALUES (?, ?, ?, ?)', no, ++fillSeq, f.filledAt.getTime(), freeze(f));
+    }
+    for (const f of change.fundings) {
       this.run('INSERT INTO fundings (account, ref, at, body) VALUES (?, ?, ?, ?)', no, f.paymentId, f.periodAt.getTime(), freeze(f));
+      // it is of that hour, and was paid a little later: what was kept in between didn't have it yet
+      for (const r of this.rows(
+        'SELECT at, value, pnl FROM points WHERE account = ? AND at >= ? AND at < ?',
+        no,
+        f.periodAt.getTime(),
+        at,
+      )) {
+        const p = pointOf(r);
+        this.point(no, p.at.getTime(), { value: add(p.value, f.amount), pnl: add(p.pnl, f.amount) });
+      }
+    }
     for (const l of change.liquidations)
       this.run(
         'INSERT INTO liquidations (account, id, at, body) VALUES (?, ?, ?, ?) ON CONFLICT (account, id) DO UPDATE SET body = excluded.body',
@@ -602,6 +664,14 @@ export class PracticeStore {
         freeze(change.action.outcome),
       );
     if (change.point) this.point(no, at, change.point);
+    return {
+      snapshot: { booked: state.booked, coins: nextCoins },
+      seqs: {
+        ...(entrySeq === undefined ? {} : { entry: entrySeq }),
+        ...(coinSeq === undefined ? {} : { coin: coinSeq }),
+        ...(fillSeq === undefined ? {} : { fill: fillSeq }),
+      },
+    };
   }
 
   action(no: number, nonce: string): { digest: string; outcome: VenueSubmitOutcome } | null {
@@ -750,17 +820,36 @@ export class PracticeStore {
     this.run('INSERT OR REPLACE INTO points (account, at, value, pnl) VALUES (?, ?, ?, ?)', no, at, p.value.toString(), p.pnl.toString());
   }
 
+  /** Writes every due point in one transaction so the five-minute tick costs a single fsync. */
+  points(rows: readonly PointRow[]): void {
+    if (rows.length === 0) return;
+    this.atomic(() => {
+      const insert = this.statement('INSERT OR REPLACE INTO points (account, at, value, pnl) VALUES (?, ?, ?, ?)');
+      for (const r of rows) insert.run(r.no, r.at, r.value.toString(), r.pnl.toString());
+    });
+  }
+
+  /** The same moment of many accounts, all of them or none. */
+  pointsAt(at: number, all: ReadonlyMap<number, { readonly value: Amount; readonly pnl: Amount }>): void {
+    if (all.size > 0) this.atomic(() => all.forEach((p, no) => this.point(no, at, p)));
+  }
+
   builderEarned(builder: string): Amount {
     const r = this.row('SELECT earned FROM builders WHERE builder = ?', builder);
     return r ? BigInt(text(r, 'earned')) : ZERO;
   }
 
   /** A whole copy that opens on its own, beside the live file and swapped in at once, so a backup never meets a half-written one. */
-  copyTo(target: string): void {
+  async copyTo(target: string): Promise<void> {
     const next = `${target}.next`;
     rmSync(next, { force: true });
-    this.statement('VACUUM INTO ?').run(next);
-    renameSync(next, target);
+    try {
+      await backup(this.db, next, { rate: 100 });
+      renameSync(next, target);
+    } catch (error) {
+      rmSync(next, { force: true });
+      throw error;
+    }
   }
 
   close(): void {

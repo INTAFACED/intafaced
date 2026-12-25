@@ -34,10 +34,6 @@
       "types": "./dist/testing/raw-posts.d.ts",
       "default": "./dist/testing/raw-posts.js"
     },
-    "./testing/saga": {
-      "types": "./dist/testing/saga.d.ts",
-      "default": "./dist/testing/saga.js"
-    },
     "./history-page": {
       "types": "./dist/history-page-record.d.ts",
       "default": "./dist/history-page-record.js"
@@ -57,7 +53,7 @@
   },
   "scripts": {
     "build": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json",
-    "typecheck": "node --input-type=module -e \"import {existsSync} from 'node:fs'; process.exit(['contracts'].some((n)=>!existsSync('../../packages/'+n+'/dist/index.d.ts'))?1:0)\" || pnpm --filter @intafaced/ledger-client^... run --if-present build && node ../../tooling/scripts/tsc.mjs -p tsconfig.test.json --noEmit",
+    "typecheck": "node ../../tooling/scripts/tsc.mjs -p tsconfig.test.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "clean": "rimraf dist .turbo",

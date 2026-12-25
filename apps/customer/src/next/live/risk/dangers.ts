@@ -15,7 +15,6 @@ import {
   weekendOf,
   type Cover,
   type HurtAccount,
-  type Move,
 } from '../../../features/trade/risk/hurt';
 import { exitWrongSide, nearestStep, priceStepOf, stopPastLiquidation } from '../../../features/trade/plain';
 import { liquidationDistance } from '../../../features/trade/screen/futures/position-urgency';
@@ -27,6 +26,7 @@ import type { Leaving } from '../../plug/waits';
 import { firedOf } from '../orders/guards';
 import { leaves } from '../orders/so-far';
 import { clock, coinOf } from '../orders/words';
+import { against, costs, mostOf, only } from './most';
 import { bare, cash, num, pct, shareOf, some } from './words';
 
 export interface Around {
@@ -52,8 +52,6 @@ interface Ranked extends Danger {
 
 const TENTH = SCALE / 10n;
 const HALF = SCALE / 2n;
-/** A little past the liquidation price, so that rounding never leaves the price just before it. */
-const OVER = SCALE / 100n;
 /** As good as at the liquidation price, and not there yet: the exchange has taken nothing for itself. */
 const HAIR = SCALE / 1_000_000_000n;
 /** The jump that is reckoned with after a time without a price from outside. */
@@ -62,17 +60,6 @@ const SOON_MS = 2 * 86_400_000;
 const HOURS_A_DAY = 24n;
 
 const worth = (one: VenuePosition): Scaled => times(dec(one.size) ?? ZERO, dec(one.markPrice) ?? ZERO);
-const against = (one: VenuePosition, share: Scaled): Scaled => (one.side === 'long' ? -share : share);
-const only =
-  (one: VenuePosition, share: Scaled): Move =>
-  (market) =>
-    market === one.symbol ? against(one, share) : null;
-
-/** What a move costs, by itself with no stop on the way, and with `stops` each of them filled at its price. Null: nobody can tell what goes with it. */
-function costs(account: HurtAccount, move: Move, stops = false): Scaled | null {
-  const { change, unknown } = moveBy(stops ? account : { ...account, orders: [], protections: [] }, move);
-  return unknown.length > 0 ? null : -dec(change)!;
-}
 
 /** How far the price can go against what is left after the stop of a part. Null: nothing closes it, or the exchange doesn't say enough. */
 function leftUntil(account: HurtAccount, one: VenuePosition): Scaled | null {
@@ -190,7 +177,7 @@ function ranked(around: Around): Ranked[] {
     const lossAt = (move: Scaled) => costs(account, only(one, move), inPart);
     /** How far the price has to go until the exchange closes it: with a part closed by its stop, what is left can stand longer. */
     const reach = inPart ? leftUntil(account, one) : far;
-    const toEnd = reach === null || reach > HALF ? null : lossAt(add(reach > ZERO ? reach : ZERO, OVER));
+    const toEnd = reach === null || reach > HALF ? null : mostOf(account, one, reach, inPart);
     /** Until that price, as the trade's own page counts it. What the exchange may keep beyond it, with a shared margin all of the account, is the worst of it. */
     const until = toEnd === null || reach === null || reach <= HAIR ? null : lossAt(sub(reach, HAIR));
     const atEnd = (cost: Scaled): string =>

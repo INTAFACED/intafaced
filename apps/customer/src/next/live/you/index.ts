@@ -23,6 +23,7 @@ export function createPerson(deps: {
   /** What our service says about the wallet it made with them, and "look again". */
   said: Store<Answer<MadeBefore>>;
   readAgain(): void;
+  settle(): Promise<void>;
   trading: Trading;
 }): PersonHere & Pick<Required<PersonHere>, 'letters'> {
   const { api, userId, own, changed } = deps;

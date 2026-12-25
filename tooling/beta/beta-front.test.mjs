@@ -1400,9 +1400,15 @@ test('a preview shows only to whoever opened its link, never at the beta’s own
   const dir = ownBetaDir();
   const make = (name, at) => {
     fs.mkdirSync(join(dir, 'tries', name, 'site', 'assets'), { recursive: true });
+    fs.mkdirSync(join(dir, 'tries', name, 'site', 'brand'), { recursive: true });
+    fs.mkdirSync(join(dir, 'tries', name, 'site', 'coins'), { recursive: true });
     fs.writeFileSync(join(dir, 'tries', name, 'try.json'), JSON.stringify({ at }));
     fs.writeFileSync(join(dir, 'tries', name, 'site', 'index.html'), `<html lang="en"><head></head><body>${name}</body></html>`);
     fs.writeFileSync(join(dir, 'tries', name, 'site', 'assets', 'a.js'), name);
+    fs.writeFileSync(join(dir, 'tries', name, 'site', 'brand', 'favicon.svg'), '<svg/>');
+    fs.writeFileSync(join(dir, 'tries', name, 'site', 'coins', 'btc.svg'), '<svg/>');
+    fs.writeFileSync(join(dir, 'tries', name, 'site', 'manifest.webmanifest'), '{}');
+    fs.writeFileSync(join(dir, 'tries', name, 'site', 'push-sw.js'), '// sw');
   };
   make('one-1', new Date().toISOString());
   make('old-1', new Date(Date.now() - 3 * 86_400_000).toISOString());
@@ -1455,6 +1461,19 @@ test('a preview shows only to whoever opened its link, never at the beta’s own
     });
     assert.deepEqual([file.text, file.headers['content-security-policy']], ['one-1', "connect-src 'self'"]);
     assert.match(file.headers['cache-control'], /^private/, 'no shared cache hands it to anyone else');
+    assert.equal(file.headers['cache-control'], 'private, max-age=31536000, immutable');
+    for (const [staticPath, expectedCache] of [
+      ['/brand/favicon.svg', 'private, max-age=3600'],
+      ['/coins/btc.svg', 'private, max-age=3600'],
+      ['/manifest.webmanifest', 'private, max-age=3600'],
+      ['/push-sw.js', 'private, no-store'],
+    ]) {
+      const staticRes = await ask(staticPath, cookie, {
+        says: { 'sec-fetch-site': 'same-origin', referer: 'https://beta.intafaced.com/?try=one-1' },
+      });
+      assert.equal(staticRes.status, 200, staticPath);
+      assert.equal(staticRes.headers['cache-control'], expectedCache, staticPath);
+    }
     const state = async (from) => JSON.parse((await ask('/__beta/state', cookie, { says: inApp(from) })).text).changed;
     assert.notEqual(await state('/?try=one-1'), await state('/'), 'a new build reloads the page that shows it, not the beta beside it');
 

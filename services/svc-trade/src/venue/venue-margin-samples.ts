@@ -4,6 +4,13 @@ import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import type { AsOf, MaybeKnown, UserVenueAccount, UserVenueAccountSummary } from '@intafaced/venue-contracts';
 
 const MARGIN_HISTORY_MAX = 200;
+const LAST_WRITTEN_MAX = 5_000;
+
+interface InFlightWrite {
+  count: number;
+  latestSeq: number;
+  overlapped: boolean;
+}
 
 export interface VenueMarginSample {
   readonly asOf: Date;
@@ -14,9 +21,11 @@ export interface VenueMarginSample {
   readonly crossState: 'healthy' | 'margin_call' | null;
 }
 
-export function sampleOf(read: AsOf<UserVenueAccountSummary>): VenueMarginSample {
+export function sampleOf(read: AsOf<UserVenueAccountSummary>): VenueMarginSample | null {
   const s = read.value;
   const c = s.cross ?? null;
+  // When whole account equity is not known (e.g. portfolio margin), s.equity is only a partial slice.
+  if (!c && s.whole?.known === false) return null;
   return {
     asOf: read.asOf,
     asset: s.asset,
@@ -42,10 +51,26 @@ const SampleRow = z.object({
 });
 
 export class VenueMarginSamples implements MarginSampleStore {
+  private readonly lastWritten = new Map<string, string>();
+  private readonly inFlight = new Map<string, InFlightWrite>();
+  private nextSeq = 0;
+
   constructor(
     private readonly sql: Sql,
     private readonly onError: (error: unknown) => void = () => undefined,
+    private readonly lastWrittenMax: number = LAST_WRITTEN_MAX,
   ) {}
+
+  private remember(key: string, fingerprint: string): void {
+    if (this.lastWrittenMax <= 0) return;
+    this.lastWritten.delete(key);
+    this.lastWritten.set(key, fingerprint);
+    while (this.lastWritten.size > this.lastWrittenMax) {
+      const oldest = this.lastWritten.keys().next().value;
+      if (oldest === undefined) break;
+      this.lastWritten.delete(oldest);
+    }
+  }
 
   async keep(account: UserVenueAccount, read: AsOf<UserVenueAccountSummary>): Promise<void> {
     await this.record(account, read).catch(this.onError);
@@ -53,32 +78,71 @@ export class VenueMarginSamples implements MarginSampleStore {
 
   async record(account: UserVenueAccount, read: AsOf<UserVenueAccountSummary>): Promise<void> {
     const s = sampleOf(read);
+    if (s === null) return;
     const owner = account.owner.toLowerCase();
     const sub = account.subAccount ?? '';
     const equity = formatAmount(s.equity);
     const maintenance = formatAmount(s.maintenanceMargin);
     const ratio = s.marginRatio.known ? formatAmount(s.marginRatio.value) : null;
+    const key = `${account.venueId}\u0000${owner}\u0000${sub}`;
+    const fingerprint = `${s.asset}\u0000${equity}\u0000${maintenance}\u0000${ratio ?? ''}\u0000${s.crossState ?? ''}`;
 
-    await this.sql`
-      WITH latest AS (
-        SELECT asset, equity, maintenance_margin, margin_ratio, cross_state
-          FROM trade.venue_margin_samples
-         WHERE venue_id = ${account.venueId} AND owner = ${owner} AND sub_account = ${sub}
-         ORDER BY as_of DESC LIMIT 1
-      )
-      INSERT INTO trade.venue_margin_samples
-        (venue_id, owner, sub_account, as_of, asset, equity, maintenance_margin, margin_ratio, cross_state)
-      SELECT ${account.venueId}, ${owner}, ${sub}, ${s.asOf}, ${s.asset}, ${equity}, ${maintenance},
-             ${ratio}, ${s.crossState}
-       WHERE NOT EXISTS (
-         SELECT 1 FROM latest
-          WHERE latest.asset = ${s.asset} AND latest.equity = ${equity}::numeric
-            AND latest.maintenance_margin = ${maintenance}::numeric
-            AND latest.margin_ratio IS NOT DISTINCT FROM ${ratio}::numeric
-            AND latest.cross_state IS NOT DISTINCT FROM ${s.crossState}
-       )
-      ON CONFLICT DO NOTHING
-    `;
+    if (!this.inFlight.has(key) && this.lastWritten.get(key) === fingerprint) {
+      this.remember(key, fingerprint);
+      return;
+    }
+
+    const seq = ++this.nextSeq;
+    const active = this.inFlight.get(key);
+    if (active) {
+      active.count += 1;
+      active.latestSeq = seq;
+      active.overlapped = true;
+    } else {
+      this.inFlight.set(key, { count: 1, latestSeq: seq, overlapped: false });
+    }
+    this.lastWritten.delete(key);
+
+    let ok = false;
+    try {
+      const sql = this.sql;
+      await sql`
+        WITH latest AS (
+          SELECT asset, equity, maintenance_margin, margin_ratio, cross_state
+            FROM trade.venue_margin_samples
+           WHERE venue_id = ${account.venueId} AND owner = ${owner} AND sub_account = ${sub}
+           ORDER BY as_of DESC LIMIT 1
+        )
+        INSERT INTO trade.venue_margin_samples
+          (venue_id, owner, sub_account, as_of, asset, equity, maintenance_margin, margin_ratio, cross_state)
+        SELECT ${account.venueId}, ${owner}, ${sub}, ${s.asOf}, ${s.asset}, ${equity}, ${maintenance},
+               ${ratio}, ${s.crossState}
+         WHERE NOT EXISTS (
+           SELECT 1 FROM latest
+            WHERE latest.asset = ${s.asset} AND latest.equity = ${equity}::numeric
+              AND latest.maintenance_margin = ${maintenance}::numeric
+              AND latest.margin_ratio IS NOT DISTINCT FROM ${ratio}::numeric
+              AND latest.cross_state IS NOT DISTINCT FROM ${s.crossState}
+         )
+        ON CONFLICT DO NOTHING
+      `;
+      ok = true;
+    } finally {
+      const cur = this.inFlight.get(key);
+      if (cur) {
+        cur.count -= 1;
+        if (cur.count === 0) {
+          this.inFlight.delete(key);
+          if (ok && cur.latestSeq === seq && !cur.overlapped) {
+            this.remember(key, fingerprint);
+          } else {
+            this.lastWritten.delete(key);
+          }
+        } else {
+          this.lastWritten.delete(key);
+        }
+      }
+    }
   }
 
   async history(account: UserVenueAccount): Promise<VenueMarginSample[]> {

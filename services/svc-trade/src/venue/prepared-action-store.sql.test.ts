@@ -2,6 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { guardSchema } from '@intafaced/contracts/actions/guard';
+import { makeRef } from '@intafaced/contracts/actions/ref';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { venueClientOrderId, withdrawalAssetOf, type PreparedVenueAction } from '@intafaced/venue-contracts';
@@ -72,23 +74,27 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
       asOf: new Date(1),
     };
     expect(await store.recordOutcome(USER, key, refused, new Date('2026-06-01T00:00:00.000Z'))).toMatchObject({
-      definite: true,
-      accepted: false,
+      outcome: { definite: true, accepted: false },
+      recorded: true,
+      claimCleared: false,
     });
     const accepted = { definite: true as const, accepted: true as const, venueRef: '1', order: null, asOf: new Date(0) };
     expect(await store.recordOutcome(USER, key, accepted, new Date('2026-06-01T00:00:00.000Z'))).toMatchObject({
-      definite: true,
-      accepted: true,
+      outcome: { definite: true, accepted: true },
+      recorded: true,
+      claimCleared: false,
     });
     expect(await store.recordOutcome(USER, key, refused, new Date('2026-06-01T00:00:00.000Z'))).toMatchObject({
-      definite: true,
-      accepted: true,
+      outcome: { definite: true, accepted: true },
+      recorded: false,
+      claimCleared: false,
     });
     expect(
       await store.recordOutcome(USER, key, { definite: false, reason: 'timeout' }, new Date('2026-06-01T00:00:00.000Z')),
     ).toMatchObject({
-      definite: true,
-      accepted: true,
+      outcome: { definite: true, accepted: true },
+      recorded: false,
+      claimCleared: false,
     });
   });
 
@@ -260,10 +266,15 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     const key = `order:${USER}:sql:claim`;
     await store.insertOnce(USER, key, prepared('300', '62000'), new Date('2026-11-10T00:00:00.000Z'));
     const t0 = new Date('2026-11-10T00:00:01.000Z');
-    expect(await store.claimSend(USER, key, { at: t0, until: new Date(t0.getTime() + 30_000) })).toBe(true);
+    const claim1Until = new Date(t0.getTime() + 30_000);
+    const claim2Until = new Date(t0.getTime() + 60_000);
+    expect(await store.claimSend(USER, key, { at: t0, until: claim1Until })).toBe(true);
     expect(await store.claimSend(USER, key, { at: new Date(t0.getTime() + 1_000), until: new Date(t0.getTime() + 31_000) })).toBe(false);
-    expect(await store.claimSend(USER, key, { at: new Date(t0.getTime() + 30_000), until: new Date(t0.getTime() + 60_000) })).toBe(true);
-    await store.releaseSend(USER, key);
+    expect(await store.claimSend(USER, key, { at: new Date(t0.getTime() + 30_000), until: claim2Until })).toBe(true);
+    // Stale owner cannot clear successor's claim.
+    await store.releaseSend(USER, key, claim1Until);
+    expect(await store.claimSend(USER, key, { at: new Date(t0.getTime() + 30_001), until: new Date(t0.getTime() + 60_001) })).toBe(false);
+    await store.releaseSend(USER, key, claim2Until);
     expect(await store.claimSend(USER, key, { at: new Date(t0.getTime() + 30_001), until: new Date(t0.getTime() + 60_001) })).toBe(true);
 
     const pageUser = '11111111-1111-4111-8111-1111111111c5';
@@ -743,5 +754,221 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
       expect(row.prepared.account.owner).toBe(OWNER);
       expect(row.prepared.signer.address).toBe(OWNER);
     }
+  });
+
+  it('recordOutcome clears sending_until in one UPDATE only for the matching owner, preserves market-claim release rules, and leaves claim intact on 0-row match', async () => {
+    const store = new SqlPreparedActionStore(db!.sql);
+    const u = '99999999-9999-4999-8999-9999999999a1';
+    const key = `order:${u}:sql:claim-release`;
+    const t0 = new Date('2026-12-08T00:00:00.000Z');
+    const later = (ms: number) => new Date(t0.getTime() + ms);
+    const marketClaim: MarketClaim = {
+      userId: u,
+      businessKey: key,
+      holds: [{ market: `test-venue-sim|${OWNER}||CLAIM-REL`, slot: 'any', alone: true }],
+    };
+    await store.insertOnce(u, key, prepared('1300', '60000'), t0);
+    await store.signOnce(u, key, { digest: '0xdigest1300', signature: '0xsig', signedBy: OWNER }, t0, marketClaim);
+
+    // 1. Matching owner clears claim in the same UPDATE, while non-definite outcome keeps the market claim held.
+    const c1 = later(30_000);
+    expect(await store.claimSend(u, key, { at: t0, until: c1 })).toBe(true);
+    expect(await store.recordOutcome(u, key, { definite: false, reason: 'timeout' }, later(1_000), c1)).toMatchObject({
+      outcome: { definite: false, reason: 'timeout' },
+      recorded: true,
+      claimCleared: true,
+    });
+    expect(await store.marketHolders([marketClaim.holds[0]!.market])).toHaveLength(1);
+    const c2 = later(32_000);
+    expect(await store.claimSend(u, key, { at: later(2_000), until: c2 })).toBe(true);
+
+    // 2. Non-claim caller (without releaseClaimUntil) NEVER clears an active sending_until, while definite refusal releases market claims.
+    const refused = {
+      definite: true as const,
+      accepted: false as const,
+      refusal: { venueId: 'test-venue-sim', code: 'venue_rejected' as const, detail: 'rejected' },
+      asOf: later(3_000),
+    };
+    expect(await store.recordOutcome(u, key, refused, later(3_000))).toMatchObject({
+      outcome: { definite: true, accepted: false },
+      recorded: true,
+      claimCleared: false,
+    });
+    expect(await store.marketHolders([marketClaim.holds[0]!.market])).toHaveLength(0);
+    expect(await store.claimSend(u, key, { at: later(4_000), until: later(34_000) })).toBe(false);
+
+    // 3. After c2 expires and successor acquires c3, stale owner c2 cannot clear c3 via recordOutcome OR releaseSend.
+    const c3 = later(62_000);
+    expect(await store.claimSend(u, key, { at: c2, until: c3 })).toBe(true);
+    const accepted = { definite: true as const, accepted: true as const, venueRef: 'v-1300', order: null, asOf: later(33_000) };
+    expect(await store.recordOutcome(u, key, accepted, later(33_000), c2)).toMatchObject({
+      outcome: { definite: true, accepted: true },
+      recorded: true,
+      claimCleared: false,
+    });
+    expect(await store.claimSend(u, key, { at: later(33_001), until: later(63_001) })).toBe(false);
+    await store.releaseSend(u, key, c2);
+    expect(await store.claimSend(u, key, { at: later(33_002), until: later(63_002) })).toBe(false);
+
+    // 4. When recordOutcome matches 0 rows (definite accept already stored), claimCleared is false and c3 stays set until releaseSend(c3).
+    expect(await store.recordOutcome(u, key, refused, later(34_000), c3)).toMatchObject({
+      outcome: { definite: true, accepted: true },
+      recorded: false,
+      claimCleared: false,
+    });
+    expect(await store.claimSend(u, key, { at: later(34_001), until: later(64_001) })).toBe(false);
+    await store.releaseSend(u, key, c3);
+    expect(await store.claimSend(u, key, { at: later(34_002), until: later(64_002) })).toBe(true);
+  });
+
+  it('listByPrefix preserves guard so reviewedOrderKey can reuse retry rows without re-reading them', async () => {
+    const store = new SqlPreparedActionStore(db!.sql);
+    const u = '99999999-9999-4999-8999-9999999999a2';
+    const base = `order:${u}:sql:guard-prefix`;
+    const t0 = new Date('2026-12-08T01:00:00.000Z');
+    const guard = guardSchema.parse({
+      account: `acc-${'a'.repeat(32)}`,
+      target: { ref: makeRef({ kind: 'market', venue: 'test-venue-sim', symbol: 'BTC-USDC' }), version: 'flat' },
+      side: 'buy',
+      size: '0.123456789012345678',
+      reduceOnly: false,
+      worstPrice: '60000',
+      maxFee: '10',
+      quotedAt: t0.toISOString(),
+      maxAgeMs: 15_000,
+      deadline: new Date(t0.getTime() + 15_000).toISOString(),
+    });
+    await store.insertOnce(u, `${base}:retry:2`, prepared('1310', '60000'), t0, { guard });
+    const listed = await store.listByPrefix(u, `${base}:retry:`);
+    expect(listed).toHaveLength(1);
+    expect(listed[0]!.guard).toEqual(guard);
+  });
+
+  it('signOnce skips trade.same_order advisory lock for non-placing kinds while keeping it for unreviewed place_order and place_orders', async () => {
+    const store = new SqlPreparedActionStore(db!.sql);
+    const u = '99999999-9999-4999-8999-9999999999a3';
+    const t0 = new Date('2026-12-08T02:00:00.000Z');
+    const baseOrder = prepared('1320', '60000').intent as Extract<PreparedVenueAction['intent'], { kind: 'place_order' }>;
+    const sig = (nonce: string) => ({ digest: `0xdigest${nonce}`, signature: '0xsig', signedBy: OWNER });
+
+    const cancelKey = `cancel:${u}:1`;
+    await store.insertOnce(
+      u,
+      cancelKey,
+      {
+        ...prepared('1321', '60000'),
+        venueClientOrderId: null,
+        builderFee: null,
+        intent: { kind: 'cancel_order', symbol: 'BTC-USDC', clientOrderKey: 'k1' },
+      },
+      t0,
+    );
+    const replaceKey = `replace:${u}:1`;
+    await store.insertOnce(
+      u,
+      replaceKey,
+      {
+        ...prepared('1322', '60000'),
+        venueClientOrderId: null,
+        intent: { kind: 'replace_order', symbol: 'BTC-USDC', venueClientOrderId: '0x0123', order: baseOrder },
+      },
+      t0,
+    );
+    const approveKey = `approve:${u}:1`;
+    await store.insertOnce(
+      u,
+      approveKey,
+      {
+        ...prepared('1323', '60000'),
+        venueClientOrderId: null,
+        builderFee: null,
+        intent: {
+          kind: 'approve_agent',
+          agentAddress: '0x00000000000000000000000000000000000000fe',
+          agentName: '',
+          validUntil: new Date('2026-12-09T00:00:00.000Z'),
+        },
+      },
+      t0,
+    );
+    const placeOneKey = `order:${u}:unreviewed:1`;
+    await store.insertOnce(u, placeOneKey, prepared('1324', '60000'), t0);
+    const placeManyKey = `order:${u}:unreviewed:group`;
+    await store.insertOnce(
+      u,
+      placeManyKey,
+      {
+        ...prepared('1325', '60000'),
+        venueClientOrderId: null,
+        intent: { kind: 'place_orders', actionKey: placeManyKey, orders: [baseOrder] },
+      },
+      t0,
+    );
+
+    const holdSameOrderLock = async (body: (holderPid: number) => Promise<void>) => {
+      let lockedResolve!: (pid: number) => void;
+      const locked = new Promise<number>((r) => {
+        lockedResolve = r;
+      });
+      let releaseResolve!: () => void;
+      const release = new Promise<void>((r) => {
+        releaseResolve = r;
+      });
+      const holder = db!.sql.begin('isolation level read committed', async (tx) => {
+        const [row] = await tx<Array<{ pid: number }>>`
+          SELECT pg_backend_pid() AS pid, pg_advisory_xact_lock(hashtextextended(${`trade.same_order:${u}`}, 0))`;
+        lockedResolve(row!.pid);
+        await release;
+      });
+      const holderPid = await locked;
+      try {
+        await body(holderPid);
+      } finally {
+        releaseResolve();
+        await holder;
+      }
+    };
+
+    const waitUntilBlockedOnLock = async (holderPid: number): Promise<boolean> => {
+      for (let i = 0; i < 500; i += 1) {
+        const [row] = await db!.sql<Array<{ waiting: boolean }>>`
+          SELECT EXISTS (
+            SELECT 1
+            FROM pg_locks waiting
+            JOIN pg_locks held
+              ON held.locktype = 'advisory'
+             AND held.pid = ${holderPid}
+             AND held.granted
+             AND waiting.locktype = 'advisory'
+             AND NOT waiting.granted
+             AND waiting.classid = held.classid
+             AND waiting.objid = held.objid
+             AND waiting.objsubid = held.objsubid
+          ) AS waiting`;
+        if (row?.waiting) return true;
+      }
+      return false;
+    };
+
+    let placeOnePromise!: ReturnType<SqlPreparedActionStore['signOnce']>;
+    await holdSameOrderLock(async (holderPid) => {
+      // Non-placing kinds sign immediately without waiting on trade.same_order.
+      expect((await store.signOnce(u, cancelKey, sig('1321'), t0)).signature).not.toBeNull();
+      expect((await store.signOnce(u, replaceKey, sig('1322'), t0)).signature).not.toBeNull();
+      expect((await store.signOnce(u, approveKey, sig('1323'), t0)).signature).not.toBeNull();
+
+      // Unreviewed place_order STILL acquires trade.same_order (blocks on holderPid's advisory lock until released).
+      placeOnePromise = store.signOnce(u, placeOneKey, sig('1324'), t0);
+      expect(await waitUntilBlockedOnLock(holderPid)).toBe(true);
+    });
+    expect((await placeOnePromise).signature).not.toBeNull();
+
+    // Unreviewed place_orders STILL acquires trade.same_order too.
+    let placeManyPromise!: ReturnType<SqlPreparedActionStore['signOnce']>;
+    await holdSameOrderLock(async (holderPid) => {
+      placeManyPromise = store.signOnce(u, placeManyKey, sig('1325'), t0);
+      expect(await waitUntilBlockedOnLock(holderPid)).toBe(true);
+    });
+    expect((await placeManyPromise).signature).not.toBeNull();
   });
 });

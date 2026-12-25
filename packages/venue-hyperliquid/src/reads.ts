@@ -972,30 +972,101 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     return { spot, perps, perp: p, time: typeof p.time === 'number' ? p.time : undefined };
   }
 
+  /**
+   * Strict read of every configured USDC-collateralized HIP-3 DEX's clearinghouse state for unified margin summation.
+   * Identifies USDC DEXs from DEX collateral metadata (never `assetPositions[0]`) and refuses if any configured DEX's collateral is
+   * unknown or any USDC DEX state read fails, so margin is never silently under-reported.
+   */
+  private async usdcDexStatesStrict(user: string): Promise<{ [key: string]: Json }[]> {
+    if (this.perpDexs.length === 0) return [];
+    let { dexCollateral } = await this.loadMarkets();
+    if (this.perpDexs.some((dex) => !dexCollateral.get(dex))) {
+      ({ dexCollateral } = await this.loadMarkets(true));
+    }
+    const usdcDexs: string[] = [];
+    for (const dex of this.perpDexs) {
+      const asset = dexCollateral.get(dex);
+      if (asset === undefined || asset === null) {
+        throw refusal(
+          this.venue.id,
+          'venue_down',
+          `venue account: collateral asset of perp DEX ${dex} is not known, so unified margin cannot be summed`,
+        );
+      }
+      if (asset === PERP_QUOTE) usdcDexs.push(dex);
+    }
+    return Promise.all(
+      usdcDexs.map(async (dex) => obj(await this.info({ type: 'clearinghouseState', user, dex }), `clearinghouseState ${dex}`)),
+    );
+  }
+
+  /** Standard accounts keep a signed balance on each DEX, even without a position. A partial set can't be used as a total. */
+  private async separateEquity(user: string): Promise<NonNullable<UserVenueAccountSummary['dexEquity']>> {
+    try {
+      const listing = this.loadMarkets();
+      const value = await Promise.all(
+        this.perpDexs.map(async (dex) => {
+          const [{ dexEquityAssets }, raw] = await Promise.all([listing, this.info({ type: 'clearinghouseState', user, dex })]);
+          const asset = dexEquityAssets.get(dex);
+          if (!asset) throw new Error(`unverified collateral on ${dex}`);
+          const state = obj(raw, 'clearinghouseState');
+          return { dex, asset, equity: amt(obj(state.marginSummary, 'marginSummary').accountValue, 'accountValue') };
+        }),
+      );
+      return { known: true, value };
+    } catch (error) {
+      this.warn(`venue account: separate futures equity left unknown: ${messageOf(error)}`);
+      return { known: false };
+    }
+  }
+
   async accountSummary(account: UserVenueAccount): Promise<AsOf<UserVenueAccountSummary>> {
     const user = this.user(account);
-    const [rawState, { mode, spot }] = await Promise.all([
+    const [rawState, { mode, spot, extraStates, dexEquity }] = await Promise.all([
       this.info({ type: 'clearinghouseState', user }),
-      this.reportedMode(account).then(async (reported) => ({
-        mode: reported,
-        spot: reported === 'unified' ? obj(await this.info({ type: 'spotClearinghouseState', user }), 'spotClearinghouseState') : null,
-      })),
+      this.reportedMode(account).then(
+        async (
+          reported,
+        ): Promise<{
+          readonly mode: VenueAccountMode | null;
+          readonly spot: { [key: string]: Json } | null;
+          readonly extraStates: readonly { [key: string]: Json }[];
+          readonly dexEquity?: UserVenueAccountSummary['dexEquity'];
+        }> => {
+          if (reported === 'standard' && this.perpDexs.length > 0)
+            return { mode: reported, spot: null, extraStates: [], dexEquity: await this.separateEquity(user) };
+          if (reported !== 'unified') return { mode: reported, spot: null, extraStates: [] };
+          const [rawSpot, states] = await Promise.all([
+            this.info({ type: 'spotClearinghouseState', user }),
+            this.usdcDexStatesStrict(user),
+          ]);
+          return { mode: reported, spot: obj(rawSpot, 'spotClearinghouseState'), extraStates: states };
+        },
+      ),
     ]);
     const p = obj(rawState, 'clearinghouseState');
     const summary = obj(p.marginSummary, 'marginSummary');
-    const maintenance = amt(p.crossMaintenanceMarginUsed, 'crossMaintenanceMarginUsed');
     const one = spot ? oneBalanceOf(spot) : null;
     const equity = one ? one.total : amt(summary.accountValue, 'accountValue');
+    let usedMargin = amt(summary.totalMarginUsed, 'totalMarginUsed');
+    let maintenance = amt(p.crossMaintenanceMarginUsed, 'crossMaintenanceMarginUsed');
+    for (const state of extraStates) {
+      usedMargin = add(usedMargin, amt(obj(state.marginSummary, 'marginSummary').totalMarginUsed, 'totalMarginUsed'));
+      maintenance = add(maintenance, amt(state.crossMaintenanceMarginUsed, 'crossMaintenanceMarginUsed'));
+    }
+    const wholeUnknown = mode !== 'standard' && one === null;
     return this.asOf(
       {
         asset: mode === 'unified' || mode === 'portfolio_margin' ? PERP_QUOTE : PERP_COLLATERAL_ASSET,
         equity,
         free: freeToTrade(p, one),
         withdrawable: one ? one.leaves : amt(p.withdrawable, 'withdrawable'),
-        usedMargin: amt(summary.totalMarginUsed, 'totalMarginUsed'),
+        usedMargin,
         maintenanceMargin: maintenance,
-        marginRatio: compare(equity, ZERO) > 0 ? { known: true, value: div(maintenance, equity, 'ceil') } : { known: false },
+        marginRatio:
+          !wholeUnknown && compare(equity, ZERO) > 0 ? { known: true, value: div(maintenance, equity, 'ceil') } : { known: false },
         crossAvailable: this.crossAvailableOf(p, mode, spot),
+        ...(dexEquity ? { dexEquity } : {}),
         ...(mode === 'standard' ? {} : { whole: one ? { known: true, value: one.total } : { known: false } }),
       },
       typeof p.time === 'number' ? p.time : undefined,
@@ -1411,13 +1482,17 @@ export abstract class HyperliquidReads extends HyperliquidCore {
 
   async fills(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFill[]>> {
     const user = this.user(account);
-    const seen = await this.fillsSince(account, since);
+    // External: Hyperliquid's `userFillsByTime` omits TWAP slice executions; merge `userTwapSliceFillsByTime` here
+    // so fill history and daily-loss position chains stay complete without adding weight to fillsSince() callers.
+    const [regular, twapSlices] = await Promise.all([this.fillsSince(account, since), this.twapSliceFillsSince(account, since)]);
+    const seen = new Map(regular);
+    for (const [fillId, f] of twapSlices) if (!seen.has(fillId)) seen.set(fillId, f);
     const list: (UserVenueFill & { readonly tid: string })[] = [];
     for (const [fillId, f] of seen) {
       const coin = str(f.coin, 'fill coin');
       const m = await this.marketOfCoin(coin);
       const totalFee = amt(f.fee, 'fill fee');
-      const builderFee = f.builderFee !== undefined ? amt(f.builderFee, 'fill builderFee') : ZERO;
+      const builderFee = f.builderFee != null ? amt(f.builderFee, 'fill builderFee') : ZERO;
       const dir = typeof f.dir === 'string' ? f.dir : '';
       const perp = m !== undefined ? m.kind === 'perpetual' : isUnlistedPerpFill(coin, dir);
       list.push({
@@ -1446,24 +1521,28 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     return this.asOf(list.map(({ tid: _tid, ...fill }) => fill));
   }
 
-  private async fillsSince(
+  private async pagedFillsSince(
     account: UserVenueAccount,
     since: Date,
-    how: { readonly fresh?: boolean } = {},
+    query: {
+      readonly request: (user: string, startTime: number) => Record<string, Json>;
+      readonly unwrap: (entry: Json) => { [key: string]: Json };
+      readonly what: string;
+      readonly fresh?: boolean;
+    },
   ): Promise<Map<string, { [key: string]: Json }>> {
     const seen = new Map<string, { [key: string]: Json }>();
     const paged = new Set<string>();
     const sinceMs = since.getTime();
+    const user = this.user(account);
+    const how = query.fresh === undefined ? {} : { fresh: query.fresh };
     let startTime = Math.floor(sinceMs / FILLS_GRID_MS) * FILLS_GRID_MS;
     for (;;) {
-      const page = arr(
-        await this.info({ type: 'userFillsByTime', user: this.user(account), startTime, aggregateByTime: false }, how),
-        'fills',
-      );
+      const page = arr(await this.info(query.request(user, startTime), how), query.what);
       let added = 0;
       let lastTime = startTime;
       for (const entry of page) {
-        const f = obj(entry, 'fill');
+        const f = query.unwrap(entry);
         const id = fillIdOf(f);
         const time = int(f.time, 'fill time');
         lastTime = Math.max(lastTime, time);
@@ -1475,11 +1554,37 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       }
       if (page.length < FILLS_PAGE_CAP || added === 0) break;
       if (lastTime === startTime) {
-        throw refusal(this.venue.id, 'venue_rejected', `more than ${FILLS_PAGE_CAP} fills at ${startTime}: cannot page past them`);
+        throw refusal(this.venue.id, 'venue_rejected', `more than ${FILLS_PAGE_CAP} ${query.what} at ${startTime}: cannot page past them`);
       }
       startTime = lastTime;
     }
     return seen;
+  }
+
+  private fillsSince(
+    account: UserVenueAccount,
+    since: Date,
+    how: { readonly fresh?: boolean } = {},
+  ): Promise<Map<string, { [key: string]: Json }>> {
+    return this.pagedFillsSince(account, since, {
+      request: (user, startTime) => ({ type: 'userFillsByTime', user, startTime, aggregateByTime: false }),
+      unwrap: (entry) => obj(entry, 'fill'),
+      what: 'fills',
+      ...how,
+    });
+  }
+
+  private twapSliceFillsSince(
+    account: UserVenueAccount,
+    since: Date,
+    how: { readonly fresh?: boolean } = {},
+  ): Promise<Map<string, { [key: string]: Json }>> {
+    return this.pagedFillsSince(account, since, {
+      request: (user, startTime) => ({ type: 'userTwapSliceFillsByTime', user, startTime }),
+      unwrap: (entry) => obj(obj(entry, 'twap slice fill').fill, 'twap slice fill.fill'),
+      what: 'twap slice fills',
+      ...how,
+    });
   }
 
   async liquidations(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueLiquidation[]>> {
@@ -1562,6 +1667,9 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       const coin = str(delta.coin, 'funding coin');
       const m = await this.marketOfCoin(coin);
       const szi = amt(delta.szi, 'funding szi');
+      // External: Hyperliquid aggregates funding older than ~11-12 days into one 00:00 UTC row with `delta.nSamples` (`1..24`).
+      const samples =
+        typeof delta.nSamples === 'number' && Number.isInteger(delta.nSamples) && delta.nSamples > 1 ? delta.nSamples : undefined;
       list.push({
         paymentId,
         symbol: perpSymbolOf(m, coin),
@@ -1572,6 +1680,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         amount: amt(delta.usdc, 'funding usdc'),
         asset: PERP_COLLATERAL_ASSET,
         periodAt: new Date(time),
+        ...(samples === undefined ? {} : { samples }),
       });
     }
     list.sort((x, y) => x.periodAt.getTime() - y.periodAt.getTime() || (x.symbol < y.symbol ? -1 : x.symbol > y.symbol ? 1 : 0));
@@ -2655,6 +2764,23 @@ function oneBalanceOf(spot: { [key: string]: Json }): OneBalance {
 }
 
 /**
+ * External: the venue takes that larger one for each cross position apart and adds them up, so one position's high margin never
+ * covers another's tenth. A position with margin of its own keeps back exactly that margin and isn't counted.
+ */
+function keptBackPerPosition(state: { [key: string]: Json }): Amount {
+  if (!Array.isArray(state.assetPositions)) return ZERO;
+  let kept = ZERO;
+  for (const ap of state.assetPositions) {
+    const p = obj(obj(ap, 'assetPosition').position, 'position');
+    if (amt(p.szi, 'szi') === ZERO) continue;
+    if (p.leverage !== undefined && obj(p.leverage, 'position leverage').type === 'isolated') continue;
+    const tenth = div(abs(amt(p.positionValue, 'positionValue')), TRANSFER_MARGIN_DIVISOR, 'floor');
+    kept = add(kept, max(amt(p.marginUsed, 'marginUsed'), tenth));
+  }
+  return kept;
+}
+
+/**
  * What the next order may use: `withdrawable` and the part of that tenth above the margin in use, which the venue keeps back
  * from a withdrawal only. Margin that resting orders hold stays out, and it is never above the account's value less its margin in use.
  * With one balance the state's own value is only the part its positions use, so it bounds nothing: the balance does.
@@ -2664,7 +2790,8 @@ function freeToTrade(state: { [key: string]: Json }, one: OneBalance | null): Am
   const cross = state.crossMarginSummary === undefined ? null : obj(state.crossMarginSummary, 'crossMarginSummary');
   if (cross?.totalMarginUsed === undefined || cross.totalNtlPos === undefined) return withdrawable;
   const used = amt(cross.totalMarginUsed, 'cross totalMarginUsed');
-  const keptBack = max(used, div(amt(cross.totalNtlPos, 'cross totalNtlPos'), TRANSFER_MARGIN_DIVISOR, 'floor'));
+  const globalKept = max(used, div(amt(cross.totalNtlPos, 'cross totalNtlPos'), TRANSFER_MARGIN_DIVISOR, 'floor'));
+  const keptBack = max(globalKept, keptBackPerPosition(state));
   const value = one ? one.total : amt(cross.accountValue, 'cross accountValue');
   return max(min(add(withdrawable, sub(keptBack, used)), sub(value, used)), withdrawable);
 }

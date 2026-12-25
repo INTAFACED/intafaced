@@ -1,10 +1,9 @@
 /** A question from the command line has one answer across the whole of Home. A chart scrub keeps its own pointer. */
-import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { createContext, useContext, type ReactNode, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { add, mul, sub } from '../../base/dec.ts';
-import { useLive } from '../../base/use-live.ts';
+import { centsOf, splitCents } from './parts.ts';
 import type { Dec, Plug } from '../../plug.ts';
-import { cash, priced, tone, useKnown } from '../columns/kit.tsx';
-import { baseOf } from '../columns/trail.ts';
+import { cash, tone, useKnown, seenOf } from '../columns/kit.tsx';
 import type { Line } from '../sheet/moment.ts';
 import { countedOf, projectAll, readNow } from '../sheet/rows.ts';
 import './scenario.css';
@@ -50,116 +49,124 @@ export function question(move: number) {
   return 'If every price ' + (move < 0 ? 'falls ' : 'rises ') + Number(Math.abs(move * 100).toFixed(10)) + '%';
 }
 
-export function Scenario({ plug, move, back }: { plug: Plug; move: number; back(): void }) {
-  const account = useLive(plug.account);
-  useLive(plug.positions);
-  useLive(plug.holdings);
-  useLive(plug.orders);
-  useKnown(plug.owned);
-  useKnown(plug.money?.gaps);
-  const now = readNow(plug);
-  const ready =
-    countedOf(plug) === 'all' && [plug.account, plug.positions, plug.holdings, plug.orders].every((s) => s.read().is === 'known');
-  const result = ready ? projectAll(plug, now, move) : null;
-  const balance = account.is === 'known' ? account.value.everything : null;
-  const unpriced = now.each.filter((c) => c.asset !== 'USDC' && c.value === null);
-  const change = unpriced.length ? null : result?.change;
-  const total = balance != null && change != null ? add(balance, change) : null;
-  const coins = new Map<string, Dec>();
-  if (result) {
-    const remaining = new Map(result.own.map((c) => [c.asset, c.change]));
-    for (const c of now.each) {
-      if (c.asset === 'USDC' || c.value === null) continue;
-      const traded = c.where === 'trading' && !c.onItsWay ? remaining.get(c.asset) : undefined;
-      if (traded !== undefined) remaining.delete(c.asset);
-      coins.set(c.asset, add(coins.get(c.asset) ?? '0', traded ?? mul(c.value, move.toFixed(12), 'half-up')));
-    }
-    for (const [asset, amount] of remaining) coins.set(asset, add(coins.get(asset) ?? '0', amount));
+/** One reading for the existing chart, positions and holdings. The chart alone needs pixel coordinates. */
+function forecast(plug: Plug, move: number) {
+  const n = readNow(plug);
+  const account = seenOf(plug).account.read();
+  const known =
+    countedOf(plug) === 'all' &&
+    account.is === 'known' &&
+    account.value.everything != null &&
+    [plug.orders, plug.positions, plug.holdings, seenOf(plug).holdings].every((s) => s.read().is === 'known') &&
+    !n.each.some((c) => c.asset !== 'USDC' && c.value === null);
+  if (!known) return null;
+  const answer = projectAll(plug, n, move);
+  if (answer.trades == null || answer.change == null) return null;
+  const parts = splitCents(answer.trades, answer.coins);
+  const total = add(account.value.everything!, answer.change);
+  const profits = answer.ends.map((e) => e.profit);
+  const rounded = centsOf(profits);
+  const deltas = answer.ends.map((e) => sub(e.profit, n.positions.get(e.market)?.profit ?? '0'));
+  // Never assign a fee or a liquidation penalty to a trade unless the venue did.
+  const changes = centsOf(deltas, add(...deltas) === answer.trades ? parts.trades : undefined);
+  const ends = new Map(answer.ends.map((e, i) => [e.market, { ...e, profit: rounded[i]!, change: changes[i]! }]));
+  const coins = new Map<string, { amount: Dec; price: Dec | null; value: Dec; change: Dec }>();
+  const factor = move.toFixed(12);
+  for (const c of n.lying) {
+    if (c.asset === 'USDC' || c.value === null) continue;
+    const fill = c.market ? answer.own.find((x) => x.market === c.market) : undefined;
+    const old = coins.get(c.asset);
+    const change = fill?.change ?? mul(c.value, factor, 'half-up');
+    coins.set(c.asset, {
+      price: c.price ? mul(c.price, add('1', factor), 'half-up') : (old?.price ?? null),
+      amount: add(old?.amount ?? '0', fill?.left ?? c.amount ?? '0'),
+      value: add(old?.value ?? '0', sub(add(c.value, change), fill?.cash ?? '0')),
+      change: add(old?.change ?? '0', change),
+    });
   }
+  const coinRows = [...coins.values()];
+  const roundedCoins = centsOf(
+    coinRows.map((c) => c.change),
+    parts.coins,
+  );
+  // Apply the same rule to what remains in the account. A sale moves value from a coin to trading dollars.
+  const proceeds = add(answer.trades, ...answer.own.map((c) => c.cash));
+  const places = n.each.filter((h) => h.asset === 'USDC' && !h.onItsWay && h.value !== null);
+  const values = centsOf([
+    ...coinRows.map((c) => c.value),
+    ...places.map((h) => (h.where === 'trading' ? add(h.value!, proceeds) : h.value!)),
+  ]);
+  coinRows.forEach((coin, i) => {
+    coin.change = roundedCoins[i]!;
+    coin.value = values[i]!;
+  });
+  const dollars = new Map<string, Dec>(places.map((h, i) => [h.where, values[coinRows.length + i]!]));
+  return { parts, answer, total, ends, profit: add(...profits), coins, dollars };
+}
+type View = { move: number; back(): void; result: ReturnType<typeof forecast> };
+const Projection = createContext<View | null>(null);
+export const useScenario = () => useContext(Projection);
+
+export function Scenario({ plug, move, back, children }: { plug: Plug; move: number | null; back(): void; children: ReactNode }) {
+  const source = move === null ? undefined : plug;
+  useKnown(source?.account);
+  useKnown(source?.seen?.account);
+  useKnown(source?.positions);
+  useKnown(source?.holdings);
+  useKnown(source?.seen?.holdings);
+  useKnown(source?.orders);
+  useKnown(source?.owned);
+  useKnown(source?.money?.gaps);
+  const value = move === null ? null : { move, back, result: forecast(plug, move) };
+  return <Projection.Provider value={value}>{children}</Projection.Provider>;
+}
+
+export function PriceNotice() {
+  const s = useScenario();
+  if (!s) return null;
   return (
-    <main className="price-question" aria-label="Price scenario">
-      <header>
-        <h2>{question(move)}</h2>
-        <button type="button" onClick={back}>
-          Back to now
-        </button>
-      </header>
-      <section className="price-summary">
-        <div>
-          <span>Projected account value</span>
-          <strong>{total === null ? 'Unknown' : cash(total)}</strong>
-          <span className={tone(change)}>
-            {cash(change, true)} <small>before fees</small>
-          </span>
-        </div>
-        <div>
-          <span>Change from trades</span>
-          <b className={tone(result?.trades)}>{cash(result?.trades, true)}</b>
-          <span>Change from coins</span>
-          <b className={tone(unpriced.length ? null : result?.coins)}>{cash(unpriced.length ? null : result?.coins, true)}</b>
-        </div>
-      </section>
-      {total === null ? (
-        <p role="status">
-          {unpriced.length
-            ? 'Missing prices for ' + unpriced.map((c) => c.asset).join(', ')
-            : 'The account and all its trades need current prices.'}
-        </p>
-      ) : null}
-      {result?.unsure ? <p>Some trades could be liquidated before prices get there.</p> : null}
-      {result?.worst != null ? <p>At worst, the change would be {cash(result.worst, true)}.</p> : null}
-      {result?.ends.length ? (
-        <table>
-          <caption>Trades at those prices</caption>
-          <thead>
-            <tr>
-              <th>Trade</th>
-              <th>Price or exit</th>
-              <th>Change</th>
-              <th>Projected P&amp;L</th>
-            </tr>
-          </thead>
-          <tbody>
-            {result.ends.map((end) => {
-              const trade = now.positions.get(end.market);
-              const delta = trade ? sub(end.profit, trade.profit) : null;
-              return (
-                <tr key={end.market}>
-                  <th scope="row">
-                    {baseOf(plug, end.market)}
-                    <small>
-                      {trade?.side ?? 'Order'}
-                      {end.ends ? ' · ' + end.ends : end.fills ? ' · fills' : ''}
-                    </small>
-                  </th>
-                  <td>{priced(now.markets.get(end.market) ?? null, end.price)}</td>
-                  <td className={tone(delta)}>{cash(delta, true)}</td>
-                  <td className={tone(end.profit)}>{cash(end.profit, true)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      ) : null}
-      {coins.size ? (
-        <table>
-          <caption>Coins at those prices</caption>
-          <thead>
-            <tr>
-              <th>Coin</th>
-              <th>Change</th>
-            </tr>
-          </thead>
-          <tbody>
-            {[...coins].map(([asset, amount]) => (
-              <tr key={asset}>
-                <th scope="row">{asset}</th>
-                <td className={tone(amount)}>{cash(amount, true)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : null}
-    </main>
+    <div className="price-notice">
+      <span role="status">{question(s.move)}</span>
+      <button type="button" onClick={s.back}>
+        Back to now
+      </button>
+    </div>
   );
 }
+
+export function PriceTotal({ phone = false }: { phone?: boolean }) {
+  const view = useScenario()!;
+  const { result } = view;
+  const [whole, cents] = result ? cash(result.total).split('.') : ['Unknown'];
+  return (
+    <div className="hero-sum price-total">
+      {phone ? <h2>Projected account value</h2> : <PriceNotice />}
+      <strong className={phone ? 't-fig' : undefined}>
+        {whole}
+        {cents ? <i>.{cents}</i> : null}
+      </strong>
+      <p className={phone ? 't-more' : undefined}>
+        {result ? (
+          <>
+            <span className={tone(result.parts.change)}>{cash(result.parts.change, true)}</span>
+            <span>
+              Trades <b className={tone(result.parts.trades)}>{cash(result.parts.trades, true)}</b>
+            </span>
+            <span>
+              Coins <b className={tone(result.parts.coins)}>{cash(result.parts.coins, true)}</b>
+            </span>
+          </>
+        ) : (
+          <span>Waiting for current prices and trades</span>
+        )}
+      </p>
+    </div>
+  );
+}
+
+export function cashThere(s: View, where: string, has: Dec | null | undefined) {
+  if (!s.result || !has) return '–';
+  return cash(s.result.dollars.get(where));
+}
+export const exitWord = (end: string | null | undefined) =>
+  end === 'liquidation' ? 'Liquidated' : end === 'stop' ? 'Stop hit' : end === 'target' ? 'Target hit' : 'Open';

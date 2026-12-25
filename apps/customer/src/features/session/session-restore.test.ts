@@ -1516,3 +1516,55 @@ describe('a tab whose token another tab replaced (#13272)', () => {
     desk.unload();
   });
 });
+
+describe('wake recovery after sleep', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('proactively refreshes on visibility wake when expired and lets concurrent 401s share the in-flight refresh', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const listeners = new Map<string, Set<() => void>>();
+    const doc = {
+      visibilityState: 'hidden',
+      addEventListener: (name: string, fn: () => void) => {
+        const set = listeners.get(name) ?? new Set();
+        set.add(fn);
+        listeners.set(name, set);
+      },
+      removeEventListener: (name: string, fn: () => void) => listeners.get(name)?.delete(fn),
+    };
+    vi.stubGlobal('document', doc);
+
+    const net = fakeFetch(async (_call, n) => {
+      if (n === 1) return ok(session('t1', 60_000));
+      await gate;
+      return ok(session('t2', 900_000));
+    });
+    const controller = createSessionController({
+      refresher: createSessionRefresher({ fetch: net.fetcher, locks: null, retryDelayMs: 0 }),
+      openChannel: () => null,
+    });
+    await controller.start();
+    expect(controller.getState().session?.accessToken).toBe('t1');
+
+    // Simulate sleeping 1 hour without timers firing.
+    vi.setSystemTime(nowMs() + 3_600_000);
+    doc.visibilityState = 'visible';
+    for (const fn of listeners.get('visibilitychange') ?? []) fn();
+    expect(net.calls).toHaveLength(2);
+
+    // A 401 arriving while the wake refresh is already in flight waits for it and receives the rotated token.
+    const nextToken = controller.unauthorized('t1');
+    release();
+    expect(await nextToken).toBe('t2');
+    expect(net.calls).toHaveLength(2);
+    expect(controller.getState().session?.accessToken).toBe('t2');
+    controller.stop();
+  });
+});

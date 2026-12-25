@@ -5,6 +5,7 @@ import { parts, useBench, useDesk } from './Boxes';
 import { asItCame, charts, COUNTS, drop, keepAs, READY, rename, TOLD, touched, type Box, type SetUp } from './desks';
 import { Glimpse, WHY } from './Glimpse';
 import { Pop } from './Pop';
+import { keys } from '../../../base/keys';
 
 /** The small picture of a desk with `n` charts. */
 function Cells({ n }: { n: number }) {
@@ -157,7 +158,7 @@ function Row({ s, close }: { s: SetUp; close: () => void }) {
               ? 'Yours'
               : 'Yours, fitted to this screen'}
         </small>
-        {n < 10 && <kbd>⌥ {n}</kbd>}
+        {n < 10 && <kbd>{keys('alt ' + n)}</kbd>}
       </button>
       <button
         className="tool"
@@ -230,7 +231,7 @@ function SetUps({ close }: { close: () => void }) {
             onChange={(e) => type(e.target.value)}
           />
           <button type="submit">
-            Save <kbd>⌥ S</kbd>
+            Save <kbd>{keys('alt S')}</kbd>
           </button>
         </div>
       </form>
@@ -257,10 +258,10 @@ function SetUps({ close }: { close: () => void }) {
       )}
       <div className="undoRow">
         <button disabled={!now.undo} onClick={store.undo}>
-          Undo<kbd>⌥ Z</kbd>
+          Undo<kbd>{keys('alt Z')}</kbd>
         </button>
         <button disabled={!now.redo} onClick={store.redo}>
-          Redo<kbd>⌥ ⇧ Z</kbd>
+          Redo<kbd>{keys('alt shift Z')}</kbd>
         </button>
       </div>
     </>
@@ -311,7 +312,7 @@ export function DeskBar({ alone = false }: { alone?: boolean }) {
       {now.turned && (
         <button
           className="backTo"
-          title={'Back to the desk as it was · ⌥ B'}
+          title={'Back to the desk as it was · ' + keys('alt B')}
           data-back=""
           onClick={() => {
             const from = store.back1();

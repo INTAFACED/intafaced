@@ -90,6 +90,8 @@
   { "path": "journal.afterLoss", "type": "mutation", "caller": "scope" },
   { "path": "journal.closedTrades", "type": "query", "caller": "scope" },
   { "path": "journal.replay", "type": "query", "caller": "scope" },
+  { "path": "keptMonths.keep", "type": "mutation", "caller": "scope" },
+  { "path": "keptMonths.list", "type": "query", "caller": "scope" },
   { "path": "markets.list", "type": "query", "caller": "public" },
   { "path": "options.catalogue", "type": "query", "caller": "scope" },
   { "path": "options.paperAccount", "type": "query", "caller": "scope" },

@@ -1,7 +1,7 @@
 # @intafaced/service-kit
 
 What a new backend slice would otherwise write by hand, written once: typed refusals, owner values, the owner check, and
-the test set-up. It also has a scaffold that writes a slice's first files already using the kit. It never posts to the
+the test set-up. It never posts to the
 ledger and never imports `@intafaced/ledger-client`: money still moves only through its recipes.
 
 Step-up is left out on purpose. Each money door binds its own fields and consumes svc-identity's approval through its
@@ -39,16 +39,3 @@ const callers = edgeCallers({ serviceName: 'svc-support', scopes: ['support:read
 router.createCaller(callers.signed()); // or callers.anonymous(), callers.forged()
 await expectRefusal(call, 'academy.grade_report_cap_unset', 'PRECONDITION_FAILED');
 ```
-
-## The scaffold
-
-```
-pnpm --filter @intafaced/service-kit slice:new -- --service svc-support --name ticket-reports \
-  --dir curriculum --slice AC-assignments-04 [--area academy] [--scope academy] [--dry-run]
-```
-
-It writes a migration named for the UTC second (`tooling/ci/migration-check.mjs`), the store with its refusals and
-an owner-value cap, the procedures with the scope and the owner check, and a database test covering the happy path,
-every refusal, a refusal that writes nothing, and a race on the cap. The files pass as written. It then prints what to
-add by hand in the shared files: the service's dependency on this package, the env line, the router mount, and the
-TEST owner value. It refuses to overwrite an existing file.

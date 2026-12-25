@@ -204,9 +204,15 @@ export function cspReportRows(body, at = new Date().toISOString()) {
     }));
 }
 
-const STATUS_BADGE_PATH = '/api/notify/status/badge.svg';
-export function apiCacheControl(pathname, upstream) {
-  return pathname === STATUS_BADGE_PATH && typeof upstream === 'string' && upstream.length > 0 ? upstream : 'no-store';
+export function apiCacheControl() {
+  return 'no-store';
+}
+
+export function staticCacheControl(pathname) {
+  if (pathname.startsWith('/assets/')) return 'public, max-age=31536000, immutable';
+  if (pathname.startsWith('/coins/')) return 'public, max-age=86400'; // as apps/customer/nginx.conf says it: else every opening asks for every coin's picture again
+  if (pathname.startsWith('/brand/') || pathname === '/manifest.webmanifest') return 'public, max-age=3600';
+  return 'no-store';
 }
 
 const CLIENT_SIGNING_HEADERS = new Set(['x-intafaced-request-timestamp', 'x-intafaced-request-nonce', 'x-intafaced-request-signature']);
@@ -314,7 +320,7 @@ export function serveCustomer(port = PORTS.customer, site = SITES.customer) {
       const up = http.request({ ...edge, method: req.method, path: req.url, headers: proxyHeaders(req) }, (ur) => {
         const status = ur.statusCode ?? 502;
         const { encoding, vary } = apiEncoding(req.method, status, ur.headers, req.headers['accept-encoding']);
-        const headers = { ...ur.headers, ...API_SECURITY, 'cache-control': apiCacheControl(p, ur.headers['cache-control']) };
+        const headers = { ...ur.headers, ...API_SECURITY, 'cache-control': apiCacheControl() };
         if (vary) headers.vary = ur.headers.vary ? `${ur.headers.vary}, Accept-Encoding` : 'Accept-Encoding';
         if (encoding) {
           delete headers['content-length'];
@@ -366,18 +372,13 @@ export function serveCustomer(port = PORTS.customer, site = SITES.customer) {
       } catch {}
     }
     if (target) {
-      const immutable = p.startsWith('/assets/');
       return void encoded.read(target, req.headers['accept-encoding']).then(
         ({ body, encoding, vary }) => {
           res.writeHead(200, {
             ...security,
             'content-type': MIME[path.extname(target)] ?? 'application/octet-stream',
             'content-length': body.length,
-            'cache-control': immutable
-              ? 'public, max-age=31536000, immutable'
-              : p.startsWith('/coins/')
-                ? 'public, max-age=86400' // as apps/customer/nginx.conf says it: else every opening asks for every coin's picture again
-                : 'no-store',
+            'cache-control': staticCacheControl(p),
             ...(encoding ? { 'content-encoding': encoding } : {}),
             ...(vary ? { vary: 'Accept-Encoding' } : {}),
           });

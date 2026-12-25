@@ -1,5 +1,5 @@
 import { coinName } from '@intafaced/contracts/coin-name';
-import { add, dec, decOrNull, ratio, str, sub, sumOf, ZERO, type Scaled } from '../../data/decimal';
+import { add, dec, decOrNull, ratio, roundScaled, str, sub, sumOf, times, ZERO, type Scaled } from '../../data/decimal';
 import { closableSize, restingExits } from '../../features/trade/screen/futures/exit-figures';
 import { positionValue } from '../../features/trade/screen/futures/position-figures';
 import { withOwnRates } from '../../features/trade/screen/futures/own-rates';
@@ -33,6 +33,7 @@ import { byOrder } from './orders/record';
 import { feeOfFill } from './rest/fees';
 import { answered, api, firstStep, listing, me, owner, read, signIn, userId, venue, venueStatus } from './services';
 import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get } from './store';
+import { dollarFee } from './trades-of';
 
 // ---------------------------------------------------------------- whose
 
@@ -313,7 +314,9 @@ export function orderSent(market: string): void {
 }
 const mayMiss = (market: string, orders: { readonly at: number }): boolean => orders.at <= (sentAfter.get(market) ?? -1);
 
-function positionOf(
+const BPS = dec('10000')!;
+
+export function positionOf(
   one: VenuePosition,
   open: Answer<VenueOrder[]>,
   sum: SoFar | null,
@@ -323,7 +326,17 @@ function positionOf(
   const orders = has(open) ? open.value : null;
   const trade: Trade = { sum, bps: market && up ? wayOutBps({ market, status: up }) : null };
   const mark = dec(one.markPrice) ?? ZERO;
+  const size = dec(one.size) ?? ZERO;
+  const entry = dec(one.entryPrice) ?? ZERO;
   const profit = dec(one.unrealisedPnl) ?? ZERO;
+  const lev = ratio(dec(String(one.leverageBps)) ?? ZERO, BPS) ?? ZERO;
+  // The exchange rounds the average entry price. Recover the original entry value before dividing
+  // by initial margin so rounding an entry after a partial fill cannot move the displayed return.
+  const value = positionValue(one);
+  const current = dec(value);
+  const entryValue = current === null ? ZERO : one.side === 'long' ? sub(current, profit) : add(current, profit);
+  const roe = size > ZERO && mark > ZERO && entry > ZERO && entryValue > ZERO && lev > ZERO ? ratio(times(profit, lev), entryValue) : null;
+  const share = roe === null ? null : str(roundScaled(roe, 10));
   const liquidation = one.liquidationPrice.known ? one.liquidationPrice.value : null;
   const gap = liquidation === null ? null : sub(mark, dec(liquidation) ?? ZERO);
   const paid = sum ? { fees: sum.fees, funding: sum.funding } : null;
@@ -339,11 +352,11 @@ function positionOf(
     size: one.size,
     entry: one.entryPrice,
     mark: one.markPrice,
-    value: positionValue(one) ?? '0',
+    value: value ?? '0',
     profit: one.unrealisedPnl,
-    share: decOrNull(ratio(profit, dec(one.margin) ?? ZERO)),
+    share,
     margin: one.margin,
-    leverage: str(ratio(dec(String(one.leverageBps)) ?? ZERO, dec('10000')!) ?? ZERO),
+    leverage: str(lev),
     marginMode: one.marginMode,
     liquidation,
     ...(!one.liquidationPrice.known && one.liquidationPrice.none ? { noLiquidation: true } : {}),
@@ -526,6 +539,27 @@ export const fills: Live<readonly Fill[]> = live(whose, (get) =>
 const WITHDRAWAL = { pending: 'on its way', failed: 'failed' } as const;
 const dollarAsset = (asset: string): boolean => isDollar(coinName(asset.trim().toUpperCase()));
 
+export function tradeEventOf(parts: readonly [VenueFill, ...VenueFill[]]): Event {
+  const made = parts.map((one) => dec(one.realisedPnl));
+  const amount = made.every((one) => one !== null) ? sumOf(made) : null;
+  // The exchange's own figure leaves the fee out. A fee paid in another asset cannot be subtracted from dollars.
+  const costs = parts.map((one) => {
+    const fee = add(dec(one.venueFee) ?? ZERO, dec(one.builderFee) ?? ZERO);
+    return dollarFee(one, fee) ? fee : null;
+  });
+  const fees = costs.every((one) => one !== null) ? sumOf(costs) : null;
+  return {
+    id: parts[0].fillId,
+    at: Date.parse(parts.at(-1)!.filledAt),
+    what: 'trade',
+    words: `${parts[0].symbol} ${parts[0].side === 'buy' ? 'bought' : 'sold'}`,
+    market: parts[0].symbol,
+    amount: amount === null ? null : str(amount),
+    ...(amount !== null && fees !== null && parts[0].symbol.endsWith('-PERP') ? { effect: str(sub(amount, fees)) } : {}),
+    state: 'done',
+  };
+}
+
 /**
  * Deposits, withdrawals, trades and funding of the last seven days, newest first. Each says only what its own read says.
  * `Event.amount` is in quote currency (USD): non-dollar coin moves keep their exact quantity in `words` and emit `null` here.
@@ -564,22 +598,7 @@ export function eventsOf(
         state: WITHDRAWAL[one.status as keyof typeof WITHDRAWAL] ?? ('done' as const),
       };
     }),
-    ...byOrder(traded).map((parts) => {
-      const made = parts.map((one) => dec(one.realisedPnl));
-      const amount = made.some((one) => one === null) ? null : sumOf(made as Scaled[]);
-      // The exchange's own figure leaves the fee out. A coin's fee can be in the coin, and its worth is told by its price.
-      const fees = sumOf(parts.map((one) => add(dec(one.venueFee) ?? ZERO, dec(one.builderFee) ?? ZERO)));
-      return {
-        id: parts[0].fillId,
-        at: Date.parse(parts.at(-1)!.filledAt),
-        what: 'trade' as const,
-        words: `${parts[0].symbol} ${parts[0].side === 'buy' ? 'bought' : 'sold'}`,
-        market: parts[0].symbol,
-        amount: amount === null ? null : str(amount),
-        ...(amount !== null && parts[0].symbol.endsWith('-PERP') ? { effect: str(sub(amount, fees)) } : {}),
-        state: 'done' as const,
-      };
-    }),
+    ...byOrder(traded).map(tradeEventOf),
     ...paid.map((one) => ({
       id: one.paymentId,
       at: Date.parse(one.periodAt),

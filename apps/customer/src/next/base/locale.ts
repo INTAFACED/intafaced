@@ -11,3 +11,8 @@ export function dateWords(at: number | Date, how: Pick<Intl.DateTimeFormatOption
 }
 export const timeWords = (at: number | Date, how?: Pick<Intl.DateTimeFormatOptions, 'hour' | 'minute'>): string =>
   clockTime(at, HERE, { seconds: !how });
+/** "1 Dec, 00:00 UTC": a moment that is the same for everybody, wherever they are. */
+export const everywhere = (at: number): string => {
+  const day = dayIn(at, 'UTC');
+  return `${Number(day.slice(8))} ${monthShort(at, 'UTC')}, ${clockTime(at, 'UTC')}`;
+};

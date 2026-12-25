@@ -6,7 +6,7 @@ import {
   type TrpcTransport,
 } from '@intafaced/contracts/procedure';
 import { rememberStepUpBegin, signStepUpComplete } from './step-up-device';
-import { gatherer } from './together';
+import { gatherer, readParsedBody } from './together';
 import { trpcBatcher } from './trpc-batch';
 import {
   deviceAuthorisationSchema,
@@ -114,13 +114,14 @@ export function createApiClient(
 ) {
   const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis);
   const credentials = options.credentials ?? 'same-origin';
-  const together = gatherer((url, token) =>
-    fetcher(url, {
+  const together = gatherer((url, token, signal) => {
+    const timeout = AbortSignal.timeout(options.timeoutMs ?? 15_000);
+    return fetcher(url, {
       headers: { authorization: `Bearer ${token}` },
       credentials,
-      signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
-    }),
-  );
+      signal: signal && typeof AbortSignal.any === 'function' ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+  });
   const batcher = trpcBatcher((url, token, signal) =>
     fetcher(url, {
       method: 'GET',
@@ -171,7 +172,7 @@ export function createApiClient(
       const kept =
         method === 'GET'
           ? (takePrimed(primedKey(url, token, credentials)) ??
-            together(url, token, requestOptions.signal) ??
+            (!requestOptions.keepalive && !requestOptions.idempotencyKey ? together(url, token, requestOptions.signal) : undefined) ??
             (!raw && !requestOptions.keepalive && !requestOptions.idempotencyKey
               ? batcher(url, token, credentials, controller.signal)
               : undefined))
@@ -188,7 +189,8 @@ export function createApiClient(
         }));
       let body: unknown;
       try {
-        body = JSON.parse(await response.text());
+        const parsed = readParsedBody(response);
+        body = parsed.ok ? parsed.body : JSON.parse(await response.text());
       } catch (error) {
         if (!response.ok) {
           const reason: RefusalReason =

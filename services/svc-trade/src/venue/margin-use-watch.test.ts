@@ -12,10 +12,12 @@ import {
   type VenueIntent,
 } from '@intafaced/venue-contracts';
 import { TEST_VENUE_MARKETS, TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
-import { marginUseOf } from './desk-snapshot.js';
+import { marginUseOf, readDeskSnapshot } from './desk-snapshot.js';
 import { InMemoryMarginUseStore } from './margin-use-store.js';
 import { MarginUseUnreadError, MarginUseWatch, marginUseLevels, type MarginUseWarning } from './margin-use-watch.js';
+import type { PreparedActionStore } from './prepared-action-store.js';
 import { requestLane } from './venue-lane.js';
+import { sampleOf, VenueMarginSamples } from './venue-margin-samples.js';
 
 const a = parseAmount;
 const PERSON = '11111111-1111-4111-8111-1111111111d1';
@@ -316,5 +318,217 @@ describe('the margin-use warning, on by default', () => {
     for (let i = 0; i < 21; i += 1) await pass();
     await expect(watch.workItems(PERSON)).rejects.toBeInstanceOf(MarginUseUnreadError);
     expect(await watch.workItems(OTHER)).toEqual([]);
+  });
+
+  // Catches: portfolio-margin accounts (whole: { known: false }) where summary.equity is only the main perp slice causing false margin-use warnings, bogus desk-snapshot marginUse percentages, and polluted venue_margin_samples rows.
+  it('skips margin-use warnings, desk-snapshot marginUse, and margin history samples when whole account equity is unknown (portfolio margin)', async () => {
+    const VENUE_ID = 'hyperliquid-testnet';
+    const owner = '0x00000000000000000000000000000000000000d4';
+    const at = new Date(Date.UTC(2026, 11, 25, 4, 0, 0));
+    let whole: UserVenueAccountSummary['whole'] = { known: false };
+    const summaryOf = (): UserVenueAccountSummary => ({
+      asset: 'USDC',
+      equity: a('100'),
+      whole,
+      free: a('0'),
+      usedMargin: a('95'),
+      maintenanceMargin: a('80'),
+      marginRatio: { known: false },
+    });
+    const venue = partial<UserVenue>({
+      venue: partial<UserVenue['venue']>({ id: VENUE_ID, proofLevel: 'partner-sandbox', displayName: 'Hyperliquid' }),
+      markets: async () => ({ venueId: VENUE_ID, value: [], asOf: at }),
+      fills: async () => ({ venueId: VENUE_ID, value: [], asOf: at }),
+      positions: async () => ({
+        venueId: VENUE_ID,
+        value: [
+          partial<UserVenuePosition>({
+            symbol: 'BTC-PERP',
+            side: 'long',
+            size: a('1'),
+            entryPrice: a('100'),
+            markPrice: a('100'),
+            unrealisedPnl: a('0'),
+            margin: a('95'),
+            liquidationPrice: { known: false },
+          }),
+        ],
+        asOf: at,
+      }),
+      accountSummary: async () => ({ venueId: VENUE_ID, value: summaryOf(), asOf: at }),
+    });
+    const store = new InMemoryMarginUseStore();
+    const warnings: MarginUseWarning[] = [];
+    let sqlCalls = 0;
+    const samples = new VenueMarginSamples((() => {
+      sqlCalls += 1;
+      return Promise.resolve([]);
+    }) as never);
+    const watch = new MarginUseWatch({
+      venue: async () => venue,
+      accounts: async () => [{ userId: PERSON, owner, subAccount: null }],
+      orderedSince: async () => [],
+      store,
+      keepForMarginHistory: (account, read) => samples.keep(account, read),
+      publish: async (w) => {
+        warnings.push(w);
+      },
+      levels: LEVELS,
+      now: () => at,
+    });
+
+    // Portfolio margin (whole: { known: false }): no false alarm, no work item, no polluted sample.
+    expect(await watch.tick()).toMatchObject({ read: 1, failed: 0, published: 0 });
+    expect(warnings).toEqual([]);
+    expect(await watch.workItems(PERSON)).toEqual([]);
+    expect(sampleOf({ venueId: VENUE_ID, value: summaryOf(), asOf: at })).toBeNull();
+    expect(sqlCalls).toBe(0);
+
+    const preparedStore = partial<PreparedActionStore>({
+      ownerSignedAccounts: async () => [{ owner, subAccount: null }],
+    });
+    const pmSnap = await readDeskSnapshot({
+      venue: async () => venue,
+      store: preparedStore,
+      input: { userId: PERSON, since: at.toISOString() },
+      now: () => at,
+    });
+    expect(pmSnap).toMatchObject({
+      state: 'read',
+      accounts: [{ owner, accountValue: null, marginUsed: '95', marginUse: null }],
+    });
+
+    // Unified mode (whole: { known: true, value: 100 }): warning fires, sample records, desk snapshot reports ratio.
+    whole = { known: true, value: a('100') };
+    expect(await watch.tick()).toMatchObject({ read: 1, failed: 0, published: 1 });
+    expect(warnings).toMatchObject([{ userId: PERSON, owner, level: '90', marginUse: '95' }]);
+    expect(sampleOf({ venueId: VENUE_ID, value: summaryOf(), asOf: at })).toMatchObject({
+      asset: 'USDC',
+      equity: a('100'),
+      maintenanceMargin: a('80'),
+      marginRatio: { known: false },
+    });
+    expect(sqlCalls).toBe(1);
+
+    const unifiedSnap = await readDeskSnapshot({
+      venue: async () => venue,
+      store: preparedStore,
+      input: { userId: PERSON, since: at.toISOString() },
+      now: () => at,
+    });
+    expect(unifiedSnap).toMatchObject({
+      state: 'read',
+      accounts: [{ owner, accountValue: '100', marginUsed: '95', marginUse: '95' }],
+    });
+  });
+
+  it('caches margin marks in memory across steady ticks while updating changed ratios, re-arming on recovery, and batching healthy accounts', async () => {
+    const VENUE_ID = 'hyperliquid-testnet';
+    let now = Date.UTC(2026, 11, 25, 5, 0, 0);
+    const nth = (n: number) => `0x${n.toString(16).padStart(40, '0')}`;
+    const accounts = Array.from({ length: 6 }, (_, i) => ({ userId: PERSON, owner: nth(i + 1), subAccount: null }));
+    let usedByOwner: Record<string, string> = Object.fromEntries(accounts.map((x) => [x.owner, '50']));
+    let inFlight = 0;
+    let peakInFlight = 0;
+
+    const venue = partial<UserVenue>({
+      venue: partial<UserVenue['venue']>({ id: VENUE_ID, proofLevel: 'partner-sandbox' }),
+      positions: async () => ({ venueId: VENUE_ID, value: [partial<UserVenuePosition>({ symbol: 'BTC-PERP' })], asOf: new Date(now) }),
+      accountSummary: async ({ owner }) => {
+        inFlight += 1;
+        peakInFlight = Math.max(peakInFlight, inFlight);
+        await Promise.resolve();
+        inFlight -= 1;
+        return {
+          venueId: VENUE_ID,
+          value: {
+            asset: 'USDC',
+            equity: a('100'),
+            free: a('0'),
+            usedMargin: a(usedByOwner[owner] ?? '0'),
+            maintenanceMargin: a('0'),
+            marginRatio: { known: false },
+          },
+          asOf: new Date(now),
+        };
+      },
+    });
+
+    const store = new InMemoryMarginUseStore();
+    for (const acc of accounts) await store.setRead(VENUE_ID, { owner: acc.owner, subAccount: null, open: true, readAt: new Date(now) });
+    let markReads = 0;
+    let markWrites = 0;
+    const realMark = store.mark.bind(store);
+    const realSetMark = store.setMark.bind(store);
+    store.mark = async (...args) => {
+      markReads += 1;
+      return realMark(...args);
+    };
+    store.setMark = async (...args) => {
+      markWrites += 1;
+      return realSetMark(...args);
+    };
+
+    const warnings: MarginUseWarning[] = [];
+    const watch = new MarginUseWatch({
+      venue: async () => venue,
+      accounts: async () => accounts,
+      orderedSince: async () => [],
+      store,
+      keepForMarginHistory: async () => undefined,
+      publish: async (w) => {
+        warnings.push(w);
+      },
+      levels: LEVELS,
+      now: () => new Date(now),
+    });
+
+    // Tick 1: warms mark cache (6 accounts × 2 levels = 12 reads, 0 writes) and runs parallel batches (probe 1, then batch 4, then 1).
+    expect(await watch.tick()).toMatchObject({ accounts: 6, read: 6, failed: 0, published: 0 });
+    expect(markReads).toBe(12);
+    expect(markWrites).toBe(0);
+    expect(peakInFlight).toBeGreaterThan(1);
+    expect(peakInFlight).toBeLessThanOrEqual(4);
+
+    // Tick 2 (steady healthy): 0 store.mark reads and 0 store.setMark writes.
+    now += 15_000;
+    expect(await watch.tick()).toMatchObject({ read: 6, failed: 0, published: 0 });
+    expect(markReads).toBe(12);
+    expect(markWrites).toBe(0);
+
+    // Tick 3: account 1 crosses 80% -> publishes once and writes 1 mark, 0 extra store.mark reads.
+    usedByOwner = { ...usedByOwner, [accounts[0]!.owner]: '85' };
+    now += 15_000;
+    expect(await watch.tick()).toMatchObject({ read: 6, failed: 0, published: 1 });
+    expect(markReads).toBe(12);
+    expect(markWrites).toBe(1);
+
+    // Tick 4: account 1 stays at 85% -> 0 extra store.mark reads and 0 extra store.setMark writes!
+    now += 15_000;
+    expect(await watch.tick()).toMatchObject({ read: 6, failed: 0, published: 0 });
+    expect(markReads).toBe(12);
+    expect(markWrites).toBe(1);
+
+    // Tick 5: account 1 rises to 88% -> updates stored ratio (1 write) without re-alerting.
+    usedByOwner = { ...usedByOwner, [accounts[0]!.owner]: '88' };
+    now += 15_000;
+    expect(await watch.tick()).toMatchObject({ read: 6, failed: 0, published: 0 });
+    expect(markReads).toBe(12);
+    expect(markWrites).toBe(2);
+    expect((await watch.workItems(PERSON))[0]?.ratio).toBe('0.88');
+
+    // Tick 6 + 7: recovers below 80% (re-arms) then crosses 80% again -> publishes crossing :1!
+    usedByOwner = { ...usedByOwner, [accounts[0]!.owner]: '50' };
+    now += 15_000;
+    await watch.tick();
+    expect(await watch.workItems(PERSON)).toEqual([]);
+    usedByOwner = { ...usedByOwner, [accounts[0]!.owner]: '85' };
+    now += 15_000;
+    expect(await watch.tick()).toMatchObject({ read: 6, failed: 0, published: 1 });
+    expect(warnings.map((w) => w.alertKey)).toEqual([
+      `margin-use:${PERSON}:${VENUE_ID}:${accounts[0]!.owner}:-:80:0`,
+      `margin-use:${PERSON}:${VENUE_ID}:${accounts[0]!.owner}:-:80:1`,
+    ]);
+    expect(markReads).toBe(12);
   });
 });

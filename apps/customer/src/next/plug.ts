@@ -148,6 +148,8 @@ export interface Account {
   inTrading?: Dec | null;
   /** Only where the exchange keeps the dollars that buy coins apart from those behind futures, which `equity` and `free` count: how many there are, and how many can buy. */
   forCoins?: { all: Dec; free: Dec };
+  /** Signed dollars backing futures elsewhere. Included in inTrading, never in the main account's available money. */
+  separateDollars?: Dec;
 }
 
 export type Side = 'long' | 'short';
@@ -337,6 +339,8 @@ export interface Trade {
   side: Side;
   /** The largest it was. */
   size: Dec;
+  /** Sum of all increases to the position, present only when it exceeds the peak size. */
+  traded?: Dec;
   entry: Dec;
   exit: Dec;
   openedAt: Time;
@@ -755,8 +759,10 @@ export interface Preview {
    * How far past the stop of this draft the exchange may still fill it, and what the same trade makes there: `ifStop`, or `ownIfStop` where the order
    * adds to a trade. When a price leaps further than that at once it may not fill at all. So no figure at a stop is the most that can be lost, and
    * no screen calls it that. Absent: the exchange doesn't say how far.
+   * `forced`: that lies past the price where the exchange closes the trade by force, which is `price` then. `makes` is what goes at worst: all that stands
+   * behind the trade, the same as without a stop. Null: that isn't known. `whole`: the order adds to a trade, and all of that one goes, not only what is new.
    */
-  stopReach?: { price: Dec; makes: Dec };
+  stopReach?: { price: Dec; makes: Dec | null; forced?: true; whole?: true };
   /** For `close all`: each trade it closes, how much of it, and what that brings after fees. A trade that isn't in it stays as it is. */
   closes?: readonly { market: MarketId; size: Dec; brings: Dec | null }[];
   /** For a close: what it brings, after fees. `whole`: the figure the trade's own line will show, funding and what was closed before included. */

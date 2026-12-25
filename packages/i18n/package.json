@@ -15,10 +15,6 @@
       "types": "./dist/catalog.d.ts",
       "default": "./dist/catalog.js"
     },
-    "./fixtures": {
-      "types": "./dist/fixtures.d.ts",
-      "default": "./dist/fixtures.js"
-    },
     "./display": {
       "types": "./dist/display.d.ts",
       "default": "./dist/display.js"

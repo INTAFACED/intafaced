@@ -38,8 +38,9 @@ const SERVICES: [&str; 14] = [
 
 /// The services in `LEFT` left the code, or no longer book or read money (`svc-identity`, `svc-p2p`, `svc-pay`). They can
 /// still have a key, and that key opens no door.
-const LEFT: [&str; 8] = [
+const LEFT: [&str; 9] = [
     "svc-academy",
+    "svc-campaigns",
     "svc-identity",
     "svc-market",
     "svc-matching",
@@ -55,9 +56,9 @@ fn admits(door: &str, service: &str) -> bool {
         return false;
     }
     match door {
-        "post" | "postRecipe" => ["svc-agents", "svc-campaigns", "svc-trade"].contains(&service),
+        "post" | "postRecipe" => ["svc-agents", "svc-trade"].contains(&service),
         "balance" | "balances" | "txById" | "history" | "historyPage" | "assetsList"
-        | "assetsGet" => !["svc-campaigns", "svc-ops"].contains(&service),
+        | "assetsGet" => service != "svc-ops",
         "txByKey" => true,
         "holdingsHistory" => service == "svc-bank",
         "restoreWatermark"

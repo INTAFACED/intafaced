@@ -45,17 +45,6 @@ import * as m_bank_spaces_list from './bank-spaces-list.js';
 import * as m_bank_spaces_procedures from './bank-spaces-procedures.js';
 import * as m_bank_transfers_2_procedures from './bank-transfers-2-procedures.js';
 import * as m_bank_transfers_procedures from './bank-transfers-procedures.js';
-import * as m_campaigns_catalogue_procedures from './campaigns-catalogue-procedures.js';
-import * as m_campaigns_ops_procedures from './campaigns-ops-procedures.js';
-import * as m_campaigns_participation_procedures from './campaigns-participation-procedures.js';
-import * as m_campaigns_points_procedures from './campaigns-points-procedures.js';
-import * as m_campaigns_pot_procedures from './campaigns-pot-procedures.js';
-import * as m_campaigns_procedures from './campaigns-procedures.js';
-import * as m_campaigns_referral_earnings_procedures from './campaigns-referral-earnings-procedures.js';
-import * as m_campaigns_referral_procedures from './campaigns-referral-procedures.js';
-import * as m_campaigns_rewards_procedures from './campaigns-rewards-procedures.js';
-import * as m_campaigns_risk_procedures from './campaigns-risk-procedures.js';
-import * as m_campaigns_tasks_procedures from './campaigns-tasks-procedures.js';
 import * as m_home_work_items_procedures from './home-work-items-procedures.js';
 import * as m_identity_account_appeal_procedures from './identity-account-appeal-procedures.js';
 import * as m_identity_account_closure_procedures from './identity-account-closure-procedures.js';
@@ -130,7 +119,6 @@ import * as m_identity_webauthn_procedures from './identity-webauthn-procedures.
 import * as m_indexer_procedures from './indexer-procedures.js';
 import * as m_notify_health_procedures from './notify-health-procedures.js';
 import * as m_notify_inbox_policy from './notify-inbox-policy.js';
-import * as m_notify_nav_metrics_procedures from './notify-nav-metrics-procedures.js';
 import * as m_notify_notify_procedures from './notify-notify-procedures.js';
 import * as m_notify_procedures from './notify-procedures.js';
 import * as m_notify_reconciliation_alert_feed_procedures from './notify-reconciliation-alert-feed-procedures.js';
@@ -202,6 +190,7 @@ import * as m_trade_desk_snapshot from './trade-desk-snapshot.js';
 import * as m_trade_entry_exits_procedures from './trade-entry-exits-procedures.js';
 import * as m_trade_headlines_procedures from './trade-headlines-procedures.js';
 import * as m_trade_journal_procedures from './trade-journal-procedures.js';
+import * as m_trade_kept_months_procedures from './trade-kept-months-procedures.js';
 import * as m_trade_limit_procedures from './trade-limit-procedures.js';
 import * as m_trade_market_days_procedures from './trade-market-days-procedures.js';
 import * as m_trade_options_procedures from './trade-options-procedures.js';
@@ -568,76 +557,6 @@ const part_bank_transfers_procedures: readonly ProcedureRecord[] = [
   m_bank_transfers_procedures.BANK_TRANSFERS_SENT,
   m_bank_transfers_procedures.BANK_TRANSFERS_TO_USER,
   m_bank_transfers_procedures.BANK_TRANSFERS_CANCEL,
-];
-
-const part_campaigns_catalogue_procedures: readonly ProcedureRecord[] = [
-  m_campaigns_catalogue_procedures.CAMPAIGNS_CATALOGUE_LIST,
-  m_campaigns_catalogue_procedures.CAMPAIGNS_CATALOGUE_GET,
-];
-
-const part_campaigns_ops_procedures: readonly ProcedureRecord[] = [
-  m_campaigns_ops_procedures.CAMPAIGNS_OPS_CAMPAIGNS_LIST,
-  m_campaigns_ops_procedures.CAMPAIGNS_OPS_CAMPAIGNS_GET,
-  m_campaigns_ops_procedures.CAMPAIGNS_OPS_CAMPAIGNS_CREATE,
-  m_campaigns_ops_procedures.CAMPAIGNS_OPS_CAMPAIGNS_UPDATE,
-  m_campaigns_ops_procedures.CAMPAIGNS_OPS_CAMPAIGNS_TRANSITION,
-];
-
-const part_campaigns_participation_procedures: readonly ProcedureRecord[] = [
-  m_campaigns_participation_procedures.CAMPAIGNS_PARTICIPATION_MINE,
-];
-
-const part_campaigns_points_procedures: readonly ProcedureRecord[] = [
-  m_campaigns_points_procedures.CAMPAIGNS_POINTS_PROGRAMME,
-  m_campaigns_points_procedures.CAMPAIGNS_POINTS_CONVERT,
-  m_campaigns_points_procedures.CAMPAIGNS_POINTS_REDEEM,
-];
-
-const part_campaigns_pot_procedures: readonly ProcedureRecord[] = [
-  m_campaigns_pot_procedures.CAMPAIGNS_OPS_POT_LIST,
-  m_campaigns_pot_procedures.CAMPAIGNS_OPS_POT_REQUEST,
-  m_campaigns_pot_procedures.CAMPAIGNS_OPS_POT_APPROVE,
-  m_campaigns_pot_procedures.CAMPAIGNS_OPS_PAYOUTS_LIST,
-];
-
-const part_campaigns_procedures: readonly ProcedureRecord[] = [
-  m_campaigns_procedures.CAMPAIGNS_PARTICIPATION_JOIN,
-  m_campaigns_procedures.CAMPAIGNS_PARTICIPATION_REQUEST_REVIEW,
-  m_campaigns_procedures.CAMPAIGNS_TASKS_PROGRESS,
-  m_campaigns_procedures.CAMPAIGNS_TASKS_CLAIM,
-  m_campaigns_procedures.CAMPAIGNS_VOUCHERS_MINE,
-  m_campaigns_procedures.CAMPAIGNS_VOUCHERS_VALIDATE,
-  m_campaigns_procedures.CAMPAIGNS_VOUCHERS_CLAIM,
-  m_campaigns_procedures.CAMPAIGNS_VOUCHERS_REDEEM,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_VALIDATE,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_LIST,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_ISSUE,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_DEACTIVATE,
-  m_campaigns_procedures.CAMPAIGNS_OPS_PAYOUTS_BOARD,
-  m_campaigns_procedures.CAMPAIGNS_OPS_RISK_QUEUE,
-  m_campaigns_procedures.CAMPAIGNS_OPS_RISK_CASE,
-  m_campaigns_procedures.CAMPAIGNS_OPS_RISK_WITHHOLD,
-  m_campaigns_procedures.CAMPAIGNS_OPS_RISK_REVOKE,
-  m_campaigns_procedures.CAMPAIGNS_OPS_RISK_DECIDE_APPEAL,
-];
-
-const part_campaigns_referral_earnings_procedures: readonly ProcedureRecord[] = [
-  m_campaigns_referral_earnings_procedures.CAMPAIGNS_REFERRAL_EARNINGS,
-];
-
-const part_campaigns_referral_procedures: readonly ProcedureRecord[] = [m_campaigns_referral_procedures.CAMPAIGNS_REFERRAL_INVITEES];
-
-const part_campaigns_rewards_procedures: readonly ProcedureRecord[] = [m_campaigns_rewards_procedures.CAMPAIGNS_REWARDS_MINE];
-
-const part_campaigns_risk_procedures: readonly ProcedureRecord[] = [
-  m_campaigns_risk_procedures.CAMPAIGNS_OPS_RISK_SIGNAL,
-  m_campaigns_risk_procedures.CAMPAIGNS_RISK_MINE,
-  m_campaigns_risk_procedures.CAMPAIGNS_RISK_APPEAL,
-];
-
-const part_campaigns_tasks_procedures: readonly ProcedureRecord[] = [
-  m_campaigns_tasks_procedures.CAMPAIGNS_TASKS_WELCOME_LIST,
-  m_campaigns_tasks_procedures.CAMPAIGNS_TASKS_WELCOME_CLAIM,
 ];
 
 const part_home_work_items_procedures: readonly ProcedureRecord[] = [
@@ -1082,33 +1001,13 @@ const part_identity_webauthn_procedures: readonly ProcedureRecord[] = [
 ];
 
 const part_indexer_procedures: readonly ProcedureRecord[] = [
-  m_indexer_procedures.INDEXER_EXPLORER_BLOCKS_LIST,
-  m_indexer_procedures.INDEXER_EXPLORER_BLOCKS_GET,
-  m_indexer_procedures.INDEXER_EXPLORER_TXS_LIST,
   m_indexer_procedures.INDEXER_EXPLORER_ADDRESS_TXS,
   m_indexer_procedures.INDEXER_EXPLORER_ADDRESS_SUMMARY,
-  m_indexer_procedures.INDEXER_EXPLORER_ADDRESS_HOLDINGS,
-  m_indexer_procedures.INDEXER_EXPLORER_ADDRESS_INTERNAL,
-  m_indexer_procedures.INDEXER_EXPLORER_ADDRESS_BALANCE_AT,
-  m_indexer_procedures.INDEXER_EXPLORER_TOKENS_BY_SYMBOL,
-  m_indexer_procedures.INDEXER_EXPLORER_POOLS_LIST,
-  m_indexer_procedures.INDEXER_EXPLORER_POOLS_GET,
-  m_indexer_procedures.INDEXER_EXPLORER_POOLS_SWAPS,
-  m_indexer_procedures.INDEXER_EXPLORER_TX_GET,
-  m_indexer_procedures.INDEXER_EXPLORER_TX_NETWORKS,
-  m_indexer_procedures.INDEXER_STATUS,
-  m_indexer_procedures.INDEXER_BOOK,
-  m_indexer_procedures.INDEXER_POSITIONS,
 ];
 
 const part_notify_health_procedures: readonly ProcedureRecord[] = [m_notify_health_procedures.NOTIFY_HEALTH];
 
 const part_notify_inbox_policy: readonly ProcedureRecord[] = [m_notify_inbox_policy.NOTIFY_INBOX_POLICY];
-
-const part_notify_nav_metrics_procedures: readonly ProcedureRecord[] = [
-  m_notify_nav_metrics_procedures.NOTIFY_NAV_METRICS_SEARCH_MISSES,
-  m_notify_nav_metrics_procedures.NOTIFY_NAV_METRICS_SEARCH_MISS,
-];
 
 const part_notify_notify_procedures: readonly ProcedureRecord[] = [
   m_notify_notify_procedures.NOTIFY_CHANNEL_SETTINGS,
@@ -1167,17 +1066,9 @@ const part_notify_reconciliation_alert_feed_procedures: readonly ProcedureRecord
 ];
 
 const part_notify_status_page_procedures: readonly ProcedureRecord[] = [
-  m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_POSTMORTEMS_FOR_INCIDENTS,
-  m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_TEMPLATES_LIST,
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_DEFINITION,
-  m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_POSTMORTEMS_PROPOSAL,
-  m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_POSTMORTEMS_WRITE,
-  m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_POSTMORTEMS_PUBLISH,
-  m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_TEMPLATES_DEFINE,
-  m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_TEMPLATES_RETIRE,
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_MAINTENANCE_WINDOWS,
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_MAINTENANCE_MOVE,
-  m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_READ,
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_RECORD,
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CHANNELS,
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_LIST,
@@ -1185,7 +1076,6 @@ const part_notify_status_page_procedures: readonly ProcedureRecord[] = [
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_RESEND,
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_IMPORT,
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_CONFIGURE,
-  m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_POSTMORTEMS_PUBLISHED,
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_POLICY,
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CHALLENGE,
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_SUBSCRIBE,
@@ -1793,6 +1683,11 @@ const part_trade_journal_procedures: readonly ProcedureRecord[] = [
   m_trade_journal_procedures.TRADE_JOURNAL_REPLAY,
 ];
 
+const part_trade_kept_months_procedures: readonly ProcedureRecord[] = [
+  m_trade_kept_months_procedures.KEPT_MONTHS_LIST,
+  m_trade_kept_months_procedures.KEPT_MONTHS_KEEP,
+];
+
 const part_trade_limit_procedures: readonly ProcedureRecord[] = [
   m_trade_limit_procedures.TRADE_LIMIT_GET,
   m_trade_limit_procedures.TRADE_LIMIT_SET,
@@ -1942,17 +1837,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_bank_spaces_procedures,
   ...part_bank_transfers_2_procedures,
   ...part_bank_transfers_procedures,
-  ...part_campaigns_catalogue_procedures,
-  ...part_campaigns_ops_procedures,
-  ...part_campaigns_participation_procedures,
-  ...part_campaigns_points_procedures,
-  ...part_campaigns_pot_procedures,
-  ...part_campaigns_procedures,
-  ...part_campaigns_referral_earnings_procedures,
-  ...part_campaigns_referral_procedures,
-  ...part_campaigns_rewards_procedures,
-  ...part_campaigns_risk_procedures,
-  ...part_campaigns_tasks_procedures,
   ...part_home_work_items_procedures,
   ...part_identity_account_appeal_procedures,
   ...part_identity_account_closure_procedures,
@@ -2027,7 +1911,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_indexer_procedures,
   ...part_notify_health_procedures,
   ...part_notify_inbox_policy,
-  ...part_notify_nav_metrics_procedures,
   ...part_notify_notify_procedures,
   ...part_notify_procedures,
   ...part_notify_reconciliation_alert_feed_procedures,
@@ -2099,6 +1982,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_entry_exits_procedures,
   ...part_trade_headlines_procedures,
   ...part_trade_journal_procedures,
+  ...part_trade_kept_months_procedures,
   ...part_trade_limit_procedures,
   ...part_trade_market_days_procedures,
   ...part_trade_options_procedures,

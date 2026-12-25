@@ -29,9 +29,11 @@ export interface CandleHubOptions {
 }
 
 interface Subscription {
+  readonly key: string;
   readonly marketId: string;
   readonly interval: MuxInterval;
   readonly sink: DepthSink;
+  readonly attachedAt: number;
   lagTicks: number;
   lagging: boolean;
   closed: boolean;
@@ -42,7 +44,7 @@ const NO_LOG: HubLogger = { info: () => undefined, warn: () => undefined };
 const KEEP = 2;
 
 function keyOf(marketId: string, interval: MuxInterval): string {
-  return `${marketId}|${interval}`;
+  return `${marketId}\u0000${interval}`;
 }
 
 function isPublishedRetain(value: number | undefined): value is number {
@@ -53,12 +55,25 @@ function sameCandle(a: CachedCandle | undefined, b: CachedCandle): boolean {
   return a !== undefined && a.o === b.o && a.h === b.h && a.l === b.l && a.c === b.c && a.v === b.v && a.closed === b.closed;
 }
 
+function sameCandles(a: readonly CachedCandle[] | undefined, b: readonly CachedCandle[]): boolean {
+  if (a === undefined || a.length !== b.length) return false;
+  for (let i = 0; i < b.length; i += 1) {
+    const prev = a[i];
+    const next = b[i];
+    if (!prev || !next || prev.t !== next.t || !sameCandle(prev, next)) return false;
+  }
+  return true;
+}
+
 export class CandleHub {
   readonly #options: CandleHubOptions;
   readonly #log: HubLogger;
   readonly #subscriptions = new Set<Subscription>();
+  readonly #byKey = new Map<string, Set<Subscription>>();
+  #fanOutId = 0;
   readonly #connectionListeners = new Set<(count: number) => void>();
   readonly #cache = new Map<string, CachedCandle[]>();
+  readonly #snapshotFrames = new Map<string, string[]>();
   readonly #bucket = new Map<string, number>();
   readonly #unavailable = new Set<string>();
   readonly #idleAt = new Map<string, number>();
@@ -108,12 +123,38 @@ export class CandleHub {
     };
   }
 
-  get activeKeys(): { marketId: string; interval: MuxInterval }[] {
-    const seen = new Map<string, { marketId: string; interval: MuxInterval }>();
-    for (const sub of this.#subscriptions) {
-      if (!sub.closed) seen.set(keyOf(sub.marketId, sub.interval), { marketId: sub.marketId, interval: sub.interval });
+  #addSubscription(sub: Subscription): void {
+    this.#subscriptions.add(sub);
+    let bucket = this.#byKey.get(sub.key);
+    if (!bucket) {
+      bucket = new Set();
+      this.#byKey.set(sub.key, bucket);
     }
-    return [...seen.values()];
+    bucket.add(sub);
+  }
+
+  #removeSubscription(sub: Subscription): boolean {
+    const removed = this.#subscriptions.delete(sub);
+    if (!removed) return false;
+    const bucket = this.#byKey.get(sub.key);
+    if (bucket) {
+      bucket.delete(sub);
+      if (bucket.size === 0) this.#byKey.delete(sub.key);
+    }
+    return true;
+  }
+
+  get activeKeys(): { marketId: string; interval: MuxInterval }[] {
+    const out: { marketId: string; interval: MuxInterval }[] = [];
+    for (const subs of this.#byKey.values()) {
+      for (const sub of subs) {
+        if (!sub.closed) {
+          out.push({ marketId: sub.marketId, interval: sub.interval });
+          break;
+        }
+      }
+    }
+    return out;
   }
 
   sweepIdle(now: number): void {
@@ -140,18 +181,18 @@ export class CandleHub {
       return null;
     }
 
-    const sub: Subscription = { marketId, interval, sink, lagTicks: 0, lagging: false, closed: false };
-    this.#subscriptions.add(sub);
+    const key = keyOf(marketId, interval);
+    const sub: Subscription = { key, marketId, interval, sink, attachedAt: this.#fanOutId, lagTicks: 0, lagging: false, closed: false };
+    this.#addSubscription(sub);
     this.#notifyConnections();
 
-    const key = keyOf(marketId, interval);
     this.#idleAt.delete(key);
     if (this.#unavailable.has(key)) this.#write(sub, statusFrame(marketId, interval));
     else if (!this.#sendState(sub, now)) this.#options.onDemand?.(marketId, interval);
 
     return () => {
       sub.closed = true;
-      const removed = this.#subscriptions.delete(sub);
+      const removed = this.#removeSubscription(sub);
       this.#forgetIdleKey(marketId, interval);
       if (removed) this.#notifyConnections();
     };
@@ -159,9 +200,15 @@ export class CandleHub {
 
   resync(sink: DepthSink, now: number = Date.now()): 'sent' | 'deferred' | 'absent' | 'not_subscribed' {
     this.#noteNow(now);
-    const sub = [...this.#subscriptions].find((s) => s.sink === sink && !s.closed);
+    let sub: Subscription | undefined;
+    for (const s of this.#subscriptions) {
+      if (s.sink === sink && !s.closed) {
+        sub = s;
+        break;
+      }
+    }
     if (!sub) return 'not_subscribed';
-    if (this.#unavailable.has(keyOf(sub.marketId, sub.interval))) {
+    if (this.#unavailable.has(sub.key)) {
       this.#write(sub, statusFrame(sub.marketId, sub.interval));
       return 'sent';
     }
@@ -178,20 +225,21 @@ export class CandleHub {
     const key = keyOf(marketId, interval);
     const idle = this.#idleAt.has(key);
     this.#noteNow(now);
-    const watching = this.#hasSubscriber(marketId, interval);
+    const watching = this.#hasSubscriber(key);
     if (!watching && !idle) return;
     const wasUnavailable = this.#unavailable.delete(key);
 
     const span = MUX_INTERVAL_MS[interval];
+    const prev = this.#cache.get(key);
     const byT = new Map<number, CachedCandle>();
     const changed = new Map<number, CachedCandle>();
-    for (const old of this.#cache.get(key) ?? []) {
+    for (const old of prev ?? []) {
       const closed = old.t + span <= now;
       const next = closed === old.closed ? old : { ...old, closed };
       byT.set(next.t, next);
       if (next !== old) changed.set(next.t, next);
     }
-    const lastSeen = new Map<number, CachedCandle>((this.#cache.get(key) ?? []).map((c) => [c.t, c]));
+    const lastSeen = new Map<number, CachedCandle>((prev ?? []).map((c) => [c.t, c]));
     for (const candle of [...candles].sort((a, b) => a.t - b.t)) {
       const next: CachedCandle = { ...candle, closed: candle.t + span <= now };
       if (sameCandle(lastSeen.get(next.t), next)) changed.delete(next.t);
@@ -200,6 +248,7 @@ export class CandleHub {
     }
     const kept = [...byT.values()].sort((a, b) => a.t - b.t).slice(-KEEP);
     if (kept.length === 0) return;
+    if (!sameCandles(prev, kept)) this.#snapshotFrames.delete(key);
     this.#cache.set(key, kept);
     const bucket = Math.floor(now / span);
     const was = this.#bucket.get(key);
@@ -214,8 +263,11 @@ export class CandleHub {
     const quietNewBucket = live.length === 0 && was !== undefined && bucket > was;
     if (quietNewBucket && newest) live.push(newest);
     const liveFrames = live.map((candle) => candleFrame(marketId, interval, candle));
-    for (const sub of [...this.#subscriptions]) {
-      if (sub.closed || sub.marketId !== marketId || sub.interval !== interval) continue;
+    const subs = this.#byKey.get(key);
+    if (!subs || subs.size === 0) return;
+    const tick = ++this.#fanOutId;
+    for (const sub of subs) {
+      if (sub.closed || sub.attachedAt >= tick) continue;
       if (wasUnavailable) {
         this.#sendState(sub, now);
         continue;
@@ -241,48 +293,60 @@ export class CandleHub {
         this.#sendState(sub, now);
         continue;
       }
-      for (const frame of liveFrames) this.#write(sub, frame);
+      for (const frame of liveFrames) {
+        if (sub.closed) break;
+        this.#write(sub, frame);
+      }
     }
   }
 
   markUnavailable(marketId: string, interval: MuxInterval): void {
     const key = keyOf(marketId, interval);
     if (this.#unavailable.has(key)) return;
-    const watching = this.#hasSubscriber(marketId, interval);
+    const watching = this.#hasSubscriber(key);
     if (!watching && !this.#idleAt.has(key)) return;
     this.#unavailable.add(key);
     this.#cache.delete(key);
+    this.#snapshotFrames.delete(key);
     this.#bucket.delete(key);
     if (!watching) return;
+    const subs = this.#byKey.get(key);
+    if (!subs || subs.size === 0) return;
     const frame = statusFrame(marketId, interval);
-    for (const sub of [...this.#subscriptions]) {
-      if (!sub.closed && sub.marketId === marketId && sub.interval === interval) this.#write(sub, frame);
+    const tick = ++this.#fanOutId;
+    for (const sub of subs) {
+      if (!sub.closed && sub.attachedAt < tick) this.#write(sub, frame);
     }
   }
 
   closeAll(code: number, reason: string): void {
     for (const sub of [...this.#subscriptions]) this.#evict(sub, code, reason);
+    this.#byKey.clear();
     this.#cache.clear();
+    this.#snapshotFrames.clear();
     this.#bucket.clear();
     this.#unavailable.clear();
     this.#idleAt.clear();
   }
 
-  #hasSubscriber(marketId: string, interval: MuxInterval): boolean {
-    for (const sub of this.#subscriptions) {
-      if (!sub.closed && sub.marketId === marketId && sub.interval === interval) return true;
+  #hasSubscriber(key: string): boolean {
+    const subs = this.#byKey.get(key);
+    if (!subs) return false;
+    for (const sub of subs) {
+      if (!sub.closed) return true;
     }
     return false;
   }
 
   #forgetIdleKey(marketId: string, interval: MuxInterval): void {
     const key = keyOf(marketId, interval);
-    if (this.#hasSubscriber(marketId, interval)) {
+    if (this.#hasSubscriber(key)) {
       this.#idleAt.delete(key);
       return;
     }
     if (!isPublishedRetain(this.#options.retainMs)) {
       this.#cache.delete(key);
+      this.#snapshotFrames.delete(key);
       this.#bucket.delete(key);
       this.#unavailable.delete(key);
       this.#idleAt.delete(key);
@@ -304,6 +368,7 @@ export class CandleHub {
       if (now - at >= retain) {
         this.#idleAt.delete(key);
         this.#cache.delete(key);
+        this.#snapshotFrames.delete(key);
         this.#bucket.delete(key);
         this.#unavailable.delete(key);
       }
@@ -315,10 +380,24 @@ export class CandleHub {
     return isPublishedHighWaterBytes(limit) && sub.sink.bufferedBytes > limit;
   }
 
+  #stateFrames(key: string, marketId: string, interval: MuxInterval): readonly string[] | null {
+    const cached = this.#cache.get(key);
+    if (!cached || cached.length === 0) return null;
+    let frames = this.#snapshotFrames.get(key);
+    if (frames === undefined) {
+      frames = cached.map((candle) => candleFrame(marketId, interval, candle));
+      this.#snapshotFrames.set(key, frames);
+    }
+    return frames;
+  }
+
   #sendState(sub: Subscription, _now: number): boolean {
-    const cached = this.#cache.get(keyOf(sub.marketId, sub.interval));
-    if (!cached || cached.length === 0) return false;
-    for (const candle of cached) this.#write(sub, candleFrame(sub.marketId, sub.interval, candle));
+    const frames = this.#stateFrames(sub.key, sub.marketId, sub.interval);
+    if (!frames) return false;
+    for (const frame of frames) {
+      if (sub.closed) break;
+      this.#write(sub, frame);
+    }
     return true;
   }
 
@@ -334,7 +413,7 @@ export class CandleHub {
   #evict(sub: Subscription, code: number, reason: string): void {
     if (sub.closed) return;
     sub.closed = true;
-    const removed = this.#subscriptions.delete(sub);
+    const removed = this.#removeSubscription(sub);
     try {
       sub.sink.close(code, reason);
     } catch {}

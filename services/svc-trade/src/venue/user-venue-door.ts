@@ -105,7 +105,7 @@ import { requireMarketSlippageCapBps } from '../spot/risk.js';
 import { TradeError, type PublicTapePrint } from '../spot/types.js';
 import { ANALYTICS_MAX_PRINTS, computeAnalytics, parseAnalyticsWindow } from '../spot/market-analytics.js';
 import type { MarketMaintenanceBoard } from '../market-maintenance-read.js';
-import type { OwnOrderNotes, PlacingKind, PreparedActionStore, StoredVenueAction } from './prepared-action-store.js';
+import type { OwnOrderNotes, PlacingKind, PreparedActionStore, RecordedOutcome, StoredVenueAction } from './prepared-action-store.js';
 import { VenueRouteRefusal, type ListedVenueMarket, type VenueRouteRefusalCode, type VenueRoutingGate } from './venue-listing.js';
 import { BuilderFeeVersionError, builderFeeOf, type BuilderFeeBook } from './builder-fee-versions.js';
 import { requireCloseSlippageBps, stopWorstPrice } from './close-slippage.js';
@@ -2865,6 +2865,23 @@ export class UserVenueDoor {
     }
   }
 
+  private assertTradeCryptoAdmits(state: IdentityOrderGates['tradeCrypto']): void {
+    if (state === 'inactive') {
+      throw new UserVenueDoorError(
+        'trading is switched off on your account, so no new order is placed; your funds stay in your own wallet and venue account',
+        'trade.capability_inactive',
+        403,
+      );
+    }
+    if (state !== 'active') {
+      throw new UserVenueDoorError(
+        'trading is not active on your account yet, so no new order is placed; nothing was signed or sent',
+        'trade.capability_required',
+        403,
+      );
+    }
+  }
+
   private async assertIdentityAdmits(userId: string, intent: VenueIntent): Promise<IdentityOrderGates | null> {
     const read = this.deps.tradingRestriction;
     const kycGates = this.deps.kycGates;
@@ -2872,30 +2889,18 @@ export class UserVenueDoor {
     const isAgentGrant = intent.kind === 'approve_agent';
     if (!isOrder && !isAgentGrant) return null;
     if (!read && (!isOrder || !kycGates)) return null;
-    const [gates, caps] = await Promise.all([
-      read
-        ? read.read(userId).catch((err: unknown) => {
-            if (!(err instanceof TradingRestrictionUnavailable)) throw err;
-            throw new UserVenueDoorError(
-              isAgentGrant
-                ? 'your account freeze status could not be read just now, so no agent permission is given; nothing was signed or sent'
-                : 'your account restriction could not be read just now, so no new order is placed; nothing was signed or sent',
-              'trade.account_restriction_unavailable',
-              503,
-            );
-          })
-        : Promise.resolve(null),
-      isOrder && kycGates
-        ? kycGates.read(userId).catch((err: unknown) => {
-            if (!(err instanceof KycGatesUnavailable)) throw err;
-            throw new UserVenueDoorError(
-              'your trading capability could not be checked just now, so no new order is placed; nothing was signed or sent',
-              'trade.kyc_gates_unavailable',
-              503,
-            );
-          })
-        : Promise.resolve(null),
-    ]);
+    const gates = read
+      ? await read.read(userId).catch((err: unknown) => {
+          if (!(err instanceof TradingRestrictionUnavailable)) throw err;
+          throw new UserVenueDoorError(
+            isAgentGrant
+              ? 'your account freeze status could not be read just now, so no agent permission is given; nothing was signed or sent'
+              : 'your account restriction could not be read just now, so no new order is placed; nothing was signed or sent',
+            'trade.account_restriction_unavailable',
+            503,
+          );
+        })
+      : null;
     if (gates) {
       if (isOrder && gates.restricted) {
         throw new UserVenueDoorError(
@@ -2921,21 +2926,20 @@ export class UserVenueDoor {
         );
       }
     }
-    if (isOrder && caps) {
-      const tradeCap = caps.capabilities.find((c) => c.capability === 'trade_crypto');
-      if (tradeCap?.state === 'inactive') {
-        throw new UserVenueDoorError(
-          'trading is switched off on your account, so no new order is placed; your funds stay in your own wallet and venue account',
-          'trade.capability_inactive',
-          403,
-        );
-      }
-      if (tradeCap?.state !== 'active') {
-        throw new UserVenueDoorError(
-          'trading is not active on your account yet, so no new order is placed; nothing was signed or sent',
-          'trade.capability_required',
-          403,
-        );
+    if (isOrder) {
+      if (gates?.tradeCrypto !== undefined) {
+        this.assertTradeCryptoAdmits(gates.tradeCrypto);
+      } else if (kycGates) {
+        const caps = await kycGates.read(userId).catch((err: unknown) => {
+          if (!(err instanceof KycGatesUnavailable)) throw err;
+          throw new UserVenueDoorError(
+            'your trading capability could not be checked just now, so no new order is placed; nothing was signed or sent',
+            'trade.kyc_gates_unavailable',
+            503,
+          );
+        });
+        const tradeCap = caps.capabilities.find((c) => c.capability === 'trade_crypto');
+        this.assertTradeCryptoAdmits(tradeCap?.state);
       }
     }
     return gates;
@@ -3365,8 +3369,7 @@ export class UserVenueDoor {
   }
 
   private async reviewedOrderKey(principal: Principal, base: string, guard: Guard): Promise<string> {
-    const key = await this.retryOrderKey(principal, base, refusedOrder);
-    const earlier = await this.deps.store.find(principal.userId, key);
+    const { key, row: earlier } = await this.retryOrderSlot(principal, base, refusedOrder);
     if (!earlier || earlier.signature !== null || sameGuard(earlier.guard ?? null, guard)) return key;
     if ((await this.withdrawUnsent(principal, key)) === 'busy') {
       throw new UserVenueDoorError(
@@ -3408,13 +3411,18 @@ export class UserVenueDoor {
     }
   }
 
-  private async assertStandsBeforeSending(row: StoredVenueAction): Promise<void> {
+  private async assertStandsBeforeSending(row: StoredVenueAction, claim?: { readonly until: Date; cleared: boolean }): Promise<void> {
     const { guard } = row;
     if (!guard) return;
     try {
       await this.reviewed(async () => this.assertStands(guard, await this.venue(), { userId: row.userId, account: row.prepared.account }));
     } catch (error) {
-      await this.refuseUnsent(row, error instanceof UserVenueDoorError ? error.message : 'it could not be checked again: nothing was sent');
+      const recorded = await this.refuseUnsent(
+        row,
+        error instanceof UserVenueDoorError ? error.message : 'it could not be checked again: nothing was sent',
+        claim?.until,
+      );
+      if (claim && recorded.claimCleared === true) claim.cleared = true;
       throw markedBeforeSending(error);
     }
   }
@@ -3705,8 +3713,8 @@ export class UserVenueDoor {
   async withdrawUnsent(principal: Principal, actionKey: string): Promise<'withdrawn' | 'refused' | 'absent' | 'signed' | 'busy'> {
     if (!(await this.deps.store.find(principal.userId, actionKey))) return 'absent';
     const at = this.deps.now();
-    if (!(await this.deps.store.claimSend(principal.userId, actionKey, { at, until: new Date(at.getTime() + SEND_CLAIM_MS) })))
-      return 'busy';
+    const claimUntil = new Date(at.getTime() + SEND_CLAIM_MS);
+    if (!(await this.deps.store.claimSend(principal.userId, actionKey, { at, until: claimUntil }))) return 'busy';
     try {
       const row = await this.deps.store.find(principal.userId, actionKey);
       if (!row) return 'absent';
@@ -3715,14 +3723,20 @@ export class UserVenueDoor {
       await this.refuseUnsent(row, 'withdrawn before it was signed and sent: nothing reached the venue');
       return 'withdrawn';
     } finally {
-      await this.deps.store.releaseSend(principal.userId, actionKey);
+      await this.deps.store.releaseSend(principal.userId, actionKey, claimUntil);
     }
   }
 
-  private async refuseUnsent(row: StoredVenueAction, detail: string): Promise<VenueSubmitOutcome> {
+  private async refuseUnsent(row: StoredVenueAction, detail: string, releaseClaimUntil?: Date): Promise<RecordedOutcome> {
     const asOf = this.deps.now();
     const refusal: VenueRefusal = { venueId: row.prepared.venueId, code: 'never_sent', detail };
-    return this.deps.store.recordOutcome(row.userId, row.businessKey, { definite: true, accepted: false, refusal, asOf }, asOf);
+    return this.deps.store.recordOutcome(
+      row.userId,
+      row.businessKey,
+      { definite: true, accepted: false, refusal, asOf },
+      asOf,
+      releaseClaimUntil,
+    );
   }
 
   async fixedAgentApprovalKey(principal: Principal, agentAddress: string, base: string): Promise<string> {
@@ -3746,20 +3760,28 @@ export class UserVenueDoor {
     return this.cannotLand(row.prepared, at);
   }
 
-  private async retryOrderKey(
+  private async retryOrderSlot(
     principal: Principal,
     base: string,
     next: (latest: StoredVenueAction) => boolean | Promise<boolean>,
-  ): Promise<string> {
+  ): Promise<{ readonly key: string; readonly row: StoredVenueAction | null }> {
     const prefix = `${base}${ORDER_RETRY_INFIX}`;
     const first = await this.deps.store.find(principal.userId, base);
-    if (first === null) return base;
+    if (first === null) return { key: base, row: null };
     const n = (key: string) => (key === base ? 1 : Number(key.slice(prefix.length)));
     const tries = [first, ...(await this.deps.store.listByPrefix(principal.userId, prefix))].filter((r) =>
       Number.isInteger(n(r.businessKey)),
     );
     const latest = tries.reduce((a, r) => (n(r.businessKey) > n(a.businessKey) ? r : a));
-    return (await next(latest)) ? `${prefix}${n(latest.businessKey) + 1}` : latest.businessKey;
+    return (await next(latest)) ? { key: `${prefix}${n(latest.businessKey) + 1}`, row: null } : { key: latest.businessKey, row: latest };
+  }
+
+  private async retryOrderKey(
+    principal: Principal,
+    base: string,
+    next: (latest: StoredVenueAction) => boolean | Promise<boolean>,
+  ): Promise<string> {
+    return (await this.retryOrderSlot(principal, base, next)).key;
   }
 
   async storedByPrefix(principal: Principal, prefix: string): Promise<readonly StoredVenueAction[]> {
@@ -4008,6 +4030,7 @@ export class UserVenueDoor {
       }
       current = null;
     }
+    const heldClaim = { until: sendClaim.until, cleared: false };
     try {
       const loaded = current ?? (await this.deps.store.find(principal.userId, key));
       if (!loaded) {
@@ -4023,20 +4046,31 @@ export class UserVenueDoor {
       const withdrawnSince = withdrawnOutcome(loaded);
       if (withdrawnSince) return { actionKey: key, outcome: withdrawnSince, readBack: null, replayed: true };
       if (loaded.signature === null && expired(loaded.prepared, this.deps.now().getTime())) {
-        const outcome = await this.refuseUnsent(loaded, 'it expired before it was signed and sent: nothing reached the venue');
-        return { actionKey: key, outcome, readBack: null, replayed: false };
+        const recorded = await this.refuseUnsent(
+          loaded,
+          'it expired before it was signed and sent: nothing reached the venue',
+          heldClaim.until,
+        );
+        if (recorded.claimCleared === true) heldClaim.cleared = true;
+        return { actionKey: key, outcome: recorded.outcome, readBack: null, replayed: false };
       }
-      return { ...(await this.send(principal, { key, row: loaded, signature, caller })), replayed: false };
+      return { ...(await this.send(principal, { key, row: loaded, signature, caller, claim: heldClaim })), replayed: false };
     } finally {
-      await this.deps.store.releaseSend(principal.userId, key);
+      if (!heldClaim.cleared) await this.deps.store.releaseSend(principal.userId, key, heldClaim.until);
     }
   }
 
   private async send(
     principal: Principal,
-    req: { key: string; row: StoredVenueAction; signature: VenueSignature; caller?: DoorCaller },
+    req: {
+      key: string;
+      row: StoredVenueAction;
+      signature: VenueSignature;
+      caller?: DoorCaller;
+      claim: { readonly until: Date; cleared: boolean };
+    },
   ): Promise<Omit<SubmitAnswer, 'replayed'>> {
-    const { key, row, signature, caller } = req;
+    const { key, row, signature, caller, claim } = req;
     let signed = row;
     if (!row.signature) {
       await this.outlastRemoval(row.prepared);
@@ -4082,7 +4116,7 @@ export class UserVenueDoor {
         await this.abandon(principal, key).catch(() => undefined);
         throw markedBeforeSending(saidOnce(error));
       }
-      await this.assertStandsBeforeSending(signed);
+      await this.assertStandsBeforeSending(signed, claim);
     }
     const p = signed.prepared;
     const readBackOf = (o: VenueSubmitOutcome): SubmitAnswer['readBack'] =>
@@ -4111,8 +4145,9 @@ export class UserVenueDoor {
       return { actionKey: key, outcome, readBack: readBackOf(outcome) };
     }
     if (landed) {
-      const outcome = await this.deps.store.recordOutcome(principal.userId, key, landed, this.deps.now());
-      return { actionKey: key, outcome, readBack: readBackOf(outcome) };
+      const recorded = await this.deps.store.recordOutcome(principal.userId, key, landed, this.deps.now(), claim.until);
+      if (recorded.claimCleared === true) claim.cleared = true;
+      return { actionKey: key, outcome: recorded.outcome, readBack: readBackOf(recorded.outcome) };
     }
     if (row.signature && (expired(p, this.deps.now().getTime()) || !(await this.stillStands(signed)))) {
       const outcome = (await this.deps.store.find(principal.userId, key))?.lastOutcome ?? { definite: false, reason: 'connection_lost' };
@@ -4144,8 +4179,9 @@ export class UserVenueDoor {
     if (row.signature && answered.definite && !answered.accepted && (nearExpiry || answered.refusal.code === 'nonce_rejected')) {
       answered = { definite: false, reason: 'already_submitted' };
     }
-    const outcome = await this.deps.store.recordOutcome(principal.userId, key, answered, this.deps.now());
-    return { actionKey: key, outcome, readBack: readBackOf(outcome) };
+    const recorded = await this.deps.store.recordOutcome(principal.userId, key, answered, this.deps.now(), claim.until);
+    if (recorded.claimCleared === true) claim.cleared = true;
+    return { actionKey: key, outcome: recorded.outcome, readBack: readBackOf(recorded.outcome) };
   }
 
   private async entryAndExitsOnVenue(
@@ -4719,9 +4755,10 @@ export class UserVenueDoor {
   ): Promise<(VenueSubmitOutcome & { definite: true; accepted: false }) | null> {
     const { expiresAtMs, signedExpiryMs } = row.prepared;
     if (expiresAtMs === undefined || !(await this.cannotLand(row.prepared, at))) return null;
-    if (!(await this.deps.store.claimSend(userId, row.businessKey, { at, until: new Date(at.getTime() + SEND_CLAIM_MS) }))) return null;
+    const claimUntil = new Date(at.getTime() + SEND_CLAIM_MS);
+    if (!(await this.deps.store.claimSend(userId, row.businessKey, { at, until: claimUntil }))) return null;
     try {
-      const outcome = await this.deps.store.recordOutcome(
+      const { outcome } = await this.deps.store.recordOutcome(
         userId,
         row.businessKey,
         {
@@ -4740,7 +4777,7 @@ export class UserVenueDoor {
       );
       return outcome.definite && !outcome.accepted ? outcome : null;
     } finally {
-      await this.deps.store.releaseSend(userId, row.businessKey);
+      await this.deps.store.releaseSend(userId, row.businessKey, claimUntil);
     }
   }
 }

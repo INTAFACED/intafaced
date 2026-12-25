@@ -3,6 +3,7 @@ import type { VenueFill, VenueFundingPayment, VenuePosition } from '../../../fea
 import { dec, str } from './amounts';
 import { aheadAt, atExit, atStop, atTarget, sinceAt, wholeAhead } from '../../base/exits';
 import { exitTold } from '../figures';
+import { walked } from '../trades-of';
 import type { Facts } from './facts';
 import { judgeClose, judgeOpen, judgeProtect } from './rules';
 import { evenAt, nearStep, soFar, stillOf, wayOutBps } from './so-far';
@@ -64,12 +65,62 @@ describe('what a trade made so far', () => {
     expect(soFar(held('short', '2'), turned, [])).toMatchObject({ net: '-0.2', parted: false });
   });
 
+  // Catches a rounding remainder assigned to both the closed trade and the new position.
+  it.each(['0.1', '-0.1', '0.000000000000000001'])('counts the reversal fee of %s exactly once', (fee) => {
+    const fills = [fill(0, 'buy', '1', '100', '0', '0'), fill(5, 'sell', '3', '100', '1', fee)];
+    const { ended, running } = walked(fills, []);
+    const open = soFar(held('short', '2'), fills, []);
+    expect(open?.fees).toBe(str(running[0]!.fees));
+    expect(open?.carried).toBe(open?.fees);
+    expect(ended[0]!.fees + dec(open!.fees)!).toBe(dec(fee));
+  });
+
   it('is not known when its beginning, a fill in between or another size is all there is', () => {
     expect(soFar(held('long', '1'), FILLS.slice(1), PAID)).toBeNull();
     expect(soFar(held('long', '1'), [FILLS[0]!, fill(70, 'sell', '1', '110', '3', '0', '10')], PAID)).toBeNull();
     expect(soFar(held('long', '1.5'), FILLS, PAID)).toBeNull();
     expect(soFar(held('long', '1'), [FILLS[0]!, { ...FILLS[1]!, realisedPnl: null }], PAID)).toBeNull();
     expect(soFar(held('long', '1'), [], PAID)).toBeNull();
+  });
+
+  // Catches: non-dollar fees (such as HYPE) mixed into USDC open-position costs and net PnL.
+  it('returns null when an open trade has a non-zero fee in a non-dollar asset', () => {
+    const hypeOpen = [
+      { ...FILLS[0]!, feeAsset: 'HYPE' },
+      { ...FILLS[1]!, feeAsset: 'USDC' },
+    ];
+    const hypePart = [
+      { ...FILLS[0]!, feeAsset: 'USDC' },
+      { ...FILLS[1]!, feeAsset: 'HYPE' },
+    ];
+    const hypeRebate = [
+      { ...FILLS[0]!, feeAsset: 'USDC' },
+      { ...FILLS[1]!, venueFee: '-0.05', feeAsset: 'HYPE' },
+    ];
+    const hypeFlip = [
+      { ...fill(0, 'buy', '1', '100', '0', '0.1'), feeAsset: 'USDC' },
+      { ...fill(5, 'sell', '3', '100', '1', '0.3'), feeAsset: 'HYPE' },
+    ];
+    expect(soFar(held('long', '1'), hypeOpen, PAID)).toBeNull();
+    expect(soFar(held('long', '1'), hypePart, PAID)).toBeNull();
+    expect(soFar(held('long', '1'), hypeRebate, PAID)).toBeNull();
+    expect(soFar(held('short', '2'), hypeFlip, [])).toBeNull();
+
+    // USDC-PERP normalizes to USDC, a zero HYPE fee adds $0, and an earlier closed HYPE-fee trade does not taint a fresh USDC trade.
+    const usdcPerp = FILLS.map((one) => ({ ...one, feeAsset: 'USDC-PERP' }));
+    expect(soFar(held('long', '1'), usdcPerp, PAID)).toMatchObject({ net: '9.2295', fees: '0.1705' });
+    const zeroHype = [
+      { ...fill(0, 'buy', '2', '100', '0', '0'), feeAsset: 'HYPE' },
+      { ...fill(70, 'sell', '1', '110', '2', '0.0605', '10'), feeAsset: 'USDC' },
+    ];
+    expect(soFar(held('long', '1'), zeroHype, PAID)).toMatchObject({ net: '9.3395', fees: '0.0605' });
+    const afterPriorHype = [
+      { ...fill(-10, 'buy', '1', '90', '0', '0.2'), feeAsset: 'HYPE' },
+      { ...fill(0, 'sell', '1', '95', '1', '0.2', '5'), feeAsset: 'HYPE' },
+      { ...FILLS[0]!, feeAsset: 'USDC' },
+      { ...FILLS[1]!, feeAsset: 'USDC' },
+    ];
+    expect(soFar(held('long', '1'), afterPriorHype, PAID)).toMatchObject({ net: '9.2295', fees: '0.1705' });
   });
 
   // Catches: a price called break-even at which the trade still loses its fees, or one on the wrong side of the entry.
@@ -85,6 +136,97 @@ describe('what a trade made so far', () => {
     expect(even('long', soFar(held('long', '1'), FILLS, PAID))).toBe('90.9');
     // so far ahead that no price above zero makes it lose
     expect(even('long', { ...soFar(held('long', '1'), FILLS, PAID)!, net: '150' })).toBeNull();
+  });
+
+  // Catches hourly funding counted on both sides of a reversal, or carried in full after a partial close.
+  it('charges the hour to what was held before a simultaneous fill', () => {
+    const opening = fill(0, 'buy', '2', '100', '0', '0');
+    const hourly = [{ ...paid(60, '-2'), samples: 1, side: 'long' as const, size: '2' }];
+    const flip = fill(60, 'sell', '3', '100', '2', '0');
+    expect(soFar(held('short', '1'), [opening, flip], hourly)).toMatchObject({ funding: '0', carried: '0', net: '0' });
+    const half = fill(60, 'sell', '1', '100', '2', '0');
+    expect(soFar(held('long', '1'), [opening, half], hourly)).toMatchObject({ funding: '2', carried: '1', net: '-2' });
+  });
+
+  // Catches: Hyperliquid opening-day daily-aggregated funding (00:00 UTC, samples >= 2) dropped for open positions, or misattributed when a prior same-day trade existed.
+  it('attributes unambiguous opening-day daily funding for an open position and refuses ambiguous same-day rows', () => {
+    const isoFill = (
+      iso: string,
+      side: 'buy' | 'sell',
+      amount: string,
+      price: string,
+      positionBefore: string,
+      fee: string,
+      realisedPnl = '0',
+    ) =>
+      ({
+        symbol: 'X-PERP',
+        side,
+        amount,
+        price,
+        positionBefore,
+        venueFee: fee,
+        builderFee: '0',
+        realisedPnl,
+        filledAt: iso,
+      }) as VenueFill;
+    const daily = (iso: string, amount: string, samples?: number, side: 'long' | 'short' = 'long') =>
+      ({
+        symbol: 'X-PERP',
+        side,
+        amount,
+        periodAt: iso,
+        ...(samples === undefined ? {} : { samples }),
+      }) as VenueFundingPayment;
+
+    // 1) Opened Day 1 at 16:29 UTC (size 2), Day 1 daily row (samples: 7, -0.7), Day 2 daily row (samples: 24, -2.4), partial close Day 3 (sell 1, +10), Day 15 hourly (-0.1)
+    const openFills = [
+      isoFill('2026-11-10T16:29:00.000Z', 'buy', '2', '100', '0', '0.1'),
+      isoFill('2026-11-12T10:00:00.000Z', 'sell', '1', '110', '2', '0.05', '10'),
+    ];
+    const openPaid = [
+      daily('2026-11-09T00:00:00.000Z', '-99', 24), // Day 0 before open -> ignored
+      daily('2026-11-10T00:00:00.000Z', '-0.7', 7), // Opening day -> attributed
+      daily('2026-11-11T00:00:00.000Z', '-2.4', 24), // Middle day -> attributed
+      daily('2026-11-25T10:00:00.000Z', '-0.1'), // Recent hourly -> attributed
+    ];
+    // Total fees = 0.15, total funding = 0.7 + 2.4 + 0.1 = 3.2, net = 10 - 0.15 - 3.2 = 6.65
+    // Carried before Day 3 partial close: 0.1 + 0.7 + 2.4 = 3.2 -> halved to 1.6, plus Day 15 hourly 0.1 = 1.7
+    expect(soFar(held('long', '1'), openFills, openPaid)).toMatchObject({
+      net: '6.65',
+      realised: '10',
+      fees: '0.15',
+      funding: '3.2',
+      carried: '1.7',
+      parted: true,
+    });
+
+    // 2) Ambiguous same-day: prior trade on Day 1 before 16:29 UTC -> Day 1 daily row NOT misattributed (even if samples matched or combined)
+    const priorSameDay = [
+      isoFill('2026-11-10T02:00:00.000Z', 'buy', '1', '100', '0', '0'),
+      isoFill('2026-11-10T10:00:00.000Z', 'sell', '1', '101', '1', '0', '1'),
+      isoFill('2026-11-10T16:29:00.000Z', 'buy', '1', '100', '0', '0'),
+    ];
+    expect(soFar(held('long', '1'), priorSameDay, [daily('2026-11-10T00:00:00.000Z', '-5', 15)])?.funding).toBe('0');
+    expect(soFar(held('long', '1'), priorSameDay, [daily('2026-11-10T00:00:00.000Z', '-5', 7)])?.funding).toBe('0');
+
+    // 3) Sample count mismatch without visible prior fills -> NOT misattributed
+    expect(
+      soFar(
+        held('long', '1'),
+        [isoFill('2026-11-10T16:29:00.000Z', 'buy', '1', '100', '0', '0')],
+        [daily('2026-11-10T00:00:00.000Z', '-5', 20)],
+      )?.funding,
+    ).toBe('0');
+
+    // 4) Hourly rows (no samples or samples: 1) before openedAt remain excluded
+    expect(
+      soFar(
+        held('long', '1'),
+        [isoFill('2026-11-10T16:29:00.000Z', 'buy', '1', '100', '0', '0')],
+        [daily('2026-11-10T00:00:00.000Z', '-9'), daily('2026-11-10T00:00:00.000Z', '-8', 1), daily('2026-11-10T17:00:00.000Z', '-0.4', 1)],
+      )?.funding,
+    ).toBe('0.4');
   });
 });
 

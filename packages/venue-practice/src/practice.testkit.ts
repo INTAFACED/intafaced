@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -67,7 +67,7 @@ export interface World {
   /** Whether this address stands anywhere in the file. */
   knows(address: string): boolean;
   /** The whole file as a backup takes it, while the venue goes on. */
-  copy(): string;
+  copy(): Promise<string>;
   /** One level each side, `gap` apart, unless whole sides are given. */
   book(coin: string, at: { readonly bid: string; readonly ask: string; readonly size?: string }): void;
   prices(coin: string, mark: string, oracle?: string): void;
@@ -75,10 +75,31 @@ export interface World {
   trade(coin: string, print: Omit<RealTrade, 'id' | 'timeMs'> & { readonly id?: string }): void;
 }
 
+const tempDirs = new Set<string>();
+let exitHooked = false;
+function cleanupOnExit(dir: string): void {
+  tempDirs.add(dir);
+  if (exitHooked) return;
+  exitHooked = true;
+  process.once('exit', () => {
+    for (const d of tempDirs) {
+      try {
+        rmSync(d, { recursive: true, force: true });
+      } catch {}
+    }
+    tempDirs.clear();
+  });
+}
+
 export function world(
   over: { readonly path?: string; readonly start?: string; readonly now?: string; readonly addresses?: PublicReads } = {},
 ): World {
-  const path = over.path ?? join(mkdtempSync(join(tmpdir(), 'practice-')), 'accounts.sqlite');
+  let path = over.path;
+  if (!path) {
+    const ownDir = mkdtempSync(join(tmpdir(), 'practice-'));
+    cleanupOnExit(ownDir);
+    path = join(ownDir, 'accounts.sqlite');
+  }
   let store = new PracticeStore(path);
   let trades = 0;
   const time = { now: Date.parse(over.now ?? '2026-12-22T10:10:00Z') };
@@ -131,8 +152,8 @@ export function world(
       store = new PracticeStore(path);
       w.venue = open();
     },
-    copy() {
-      store.copyTo(`${path}.copy`);
+    async copy() {
+      await store.copyTo(`${path}.copy`);
       return `${path}.copy`;
     },
     book(coin, { bid, ask, size = '100' }) {

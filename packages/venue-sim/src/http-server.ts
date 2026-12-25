@@ -26,6 +26,7 @@ import {
   type VenueSigner,
   type VenueCandleInterval,
   type VenueCandleQuery,
+  type VenueBook,
   type VenuePrint,
   VENUE_BOOK_FIGURES,
   VENUE_CANDLE_INTERVALS,
@@ -122,12 +123,6 @@ function readCandleQuery(body: Record<string, unknown>): VenueCandleQuery {
     ...time('openBefore', 'openBefore' in raw ? raw.openBefore : undefined),
     ...('soFar' in raw && raw.soFar === true ? { soFar: true } : {}),
   };
-}
-
-function amountIn(body: Record<string, unknown>): Amount {
-  const v = body.amount;
-  if (typeof v !== 'bigint') throw new VenueWireError('amount is required (a decimal string)');
-  return v;
 }
 
 function str(body: Record<string, unknown>, key: string): string {
@@ -319,10 +314,6 @@ export async function moveTestLadder(sim: TestVenueSimulator, symbol: string, mi
     ladderMids.set(sim, mids);
     return (await seedTestVenue(sim, { symbols: new Set([symbol]), act: makerQuick })).orders;
   });
-}
-
-export async function pullTestLadder(sim: TestVenueSimulator, symbol: string, side: 'bid' | 'ask'): Promise<number> {
-  return pullLadder(sim, { symbol, side, act: makerRun });
 }
 
 async function pullLadder(
@@ -607,6 +598,136 @@ export function weightCallerOf(header: string | readonly string[] | undefined): 
 
 const READ_NAME_BY_PATH: ReadonlyMap<string, string> = new Map(Object.entries(USER_VENUE_READS).map(([name, spec]) => [spec.path, name]));
 
+/** Non-read venue routes that may mutate simulator state or start actions and must never skip stream checks or use ETag 304. */
+const NON_READ_VENUE_PATHS: ReadonlySet<string> = new Set([
+  '/prepare',
+  '/copy-account',
+  '/undo-copy',
+  '/forget-copied',
+  '/read-for-copy',
+  '/visitor-reading',
+  '/replay-from-address',
+  '/replay-run',
+]);
+
+/** Pure read-only POST routes on the test venue that cannot mutate books, trades, or switches. */
+const PURE_READ_PATHS: ReadonlySet<string> = new Set([
+  ...Object.values(USER_VENUE_READS)
+    .map((spec) => spec.path)
+    .filter((path) => !NON_READ_VENUE_PATHS.has(path)),
+  '/order-signer',
+]);
+
+/** What was made of an answer that can't change any more. A venue that gives many readers one frozen answer has it packed once. */
+function madeOnce<T>(kept: WeakMap<object, T>, of: unknown, make: () => T): T {
+  if (of === null || typeof of !== 'object' || !Object.isFrozen(of)) return make();
+  const before = kept.get(of);
+  if (before !== undefined) return before;
+  const made = make();
+  kept.set(of, made);
+  return made;
+}
+const wires = new WeakMap<object, unknown>();
+const texts = new WeakMap<object, string>();
+
+const wireOf = (value: unknown): unknown => madeOnce(wires, value, () => Object.freeze(encodeVenueWire(value)));
+
+/** An answer with a time of its own around a value that can't change any more: the time is new for every reader, the value isn't. */
+function aroundFrozen(answer: unknown): readonly [string, unknown][] | null {
+  if (answer === null || typeof answer !== 'object' || Object.isFrozen(answer) || !('value' in answer)) return null;
+  const { value } = answer;
+  if (value === null || typeof value !== 'object' || !Object.isFrozen(value)) return null;
+  return Object.entries(answer).filter(([, inner]) => inner !== undefined);
+}
+
+function answerWire(answer: unknown): unknown {
+  const fields = aroundFrozen(answer);
+  return fields ? Object.fromEntries(fields.map(([key, inner]) => [key, wireOf(inner)])) : wireOf(answer);
+}
+
+export function testVenueAnswerJson(payload: unknown): string {
+  const fields = aroundFrozen(payload);
+  if (fields) return `{${fields.map(([key, inner]) => `${JSON.stringify(key)}:${testVenueAnswerJson(inner)}`).join(',')}}`;
+  return madeOnce(texts, payload, () => {
+    try {
+      return JSON.stringify(payload);
+    } catch (err) {
+      if (!(err instanceof TypeError)) throw err;
+      return JSON.stringify(payload, (_key, value: unknown) => (typeof value === 'bigint' ? value.toString() : value));
+    }
+  });
+}
+
+const AS_OF_KEYS: ReadonlySet<string> = new Set(['venueId', 'account', 'value', 'asOf', 'reportedAt']);
+const MAX_ETAG_SCOPES = 4_096;
+let nextEtag = 0;
+const etags = new WeakMap<object, { scope: string; tag: string; more?: Map<string, string> }>();
+
+function etagOf(of: object, scope: string): string {
+  const existing = etags.get(of);
+  if (existing !== undefined) {
+    if (existing.scope === scope) return existing.tag;
+    let more = existing.more;
+    if (!more) {
+      more = new Map();
+      existing.more = more;
+    }
+    const found = more.get(scope);
+    if (found !== undefined) return found;
+    const tag = `"v${++nextEtag}"`;
+    more.set(scope, tag);
+    if (more.size > MAX_ETAG_SCOPES) {
+      const oldest = more.keys().next().value;
+      if (oldest !== undefined) more.delete(oldest);
+    }
+    return tag;
+  }
+  const tag = `"v${++nextEtag}"`;
+  etags.set(of, { scope, tag });
+  return tag;
+}
+
+interface EtagMeta {
+  readonly etag: string;
+  readonly asOf: string;
+  readonly reportedAt: string | null | undefined;
+}
+
+function isIsoDateString(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && !Number.isNaN(Date.parse(value));
+}
+
+function etagMetaOf(payload: unknown): EtagMeta | null {
+  if (payload === null || typeof payload !== 'object' || Array.isArray(payload) || !('value' in payload)) return null;
+  const { value } = payload;
+  if (value === null || typeof value !== 'object') return null;
+  const payloadFrozen = Object.isFrozen(payload);
+  const valueFrozen = Object.isFrozen(value);
+  if (!payloadFrozen && !valueFrozen) return null;
+  for (const [key, inner] of Object.entries(payload)) {
+    if (inner === undefined) continue;
+    if (!AS_OF_KEYS.has(key)) return null;
+  }
+  const asOf: unknown = Reflect.get(payload, 'asOf');
+  if (!isIsoDateString(asOf)) return null;
+  const venueId: unknown = Reflect.get(payload, 'venueId');
+  if (venueId !== undefined && typeof venueId !== 'string') return null;
+  const account: unknown = Reflect.get(payload, 'account');
+  if (account !== undefined && typeof account !== 'string') return null;
+  const rawReportedAt: unknown = Object.hasOwn(payload, 'reportedAt') ? Reflect.get(payload, 'reportedAt') : undefined;
+  if (rawReportedAt !== undefined && rawReportedAt !== null && !isIsoDateString(rawReportedAt)) return null;
+  const target: object = valueFrozen ? value : payload;
+  const scope = `${venueId === undefined ? '0' : `1:${venueId}`}\u0000${account === undefined ? '0' : `1:${account}`}`;
+  return { etag: etagOf(target, scope), asOf, reportedAt: rawReportedAt };
+}
+
+function matchesIfNoneMatch(header: string | readonly string[] | undefined, etag: string): boolean {
+  if (header === undefined) return false;
+  const raw = typeof header === 'string' ? header : header.join(',');
+  if (raw === etag) return true;
+  return raw.split(',').some((part) => part.trim() === etag);
+}
+
 function notOfferedAt(
   sim: TestVenueSimulator,
   { path, body, caller }: { readonly path: string; readonly body: Record<string, unknown>; readonly caller: WeightCaller },
@@ -722,7 +843,7 @@ export async function answerTestVenue(
       return [200, encodeVenueWire({ definite: true, accepted: false, refusal, asOf: new Date() })];
     }
     const value = await route({ sim, deposit }, path, body);
-    return value === undefined ? [404, { error: `no route ${path}` }] : [200, encodeVenueWire(value)];
+    return value === undefined ? [404, { error: `no route ${path}` }] : [200, answerWire(value)];
   } catch (err) {
     if (err instanceof VenueRefusalError) return [422, { refusal: err.refusal }];
     if (err instanceof VenueWireError) return [400, { error: err.message }];
@@ -906,27 +1027,6 @@ async function route(
       if (typeof amount !== 'bigint') throw new VenueWireError('amount is required (a decimal string)');
       return { credited: sim.deposit(account(body), str(body, 'asset'), amount as Amount, str(body, 'depositRef')), label: 'TEST' };
     }
-    case '/test/stake': {
-      const amount = body.amount;
-      if (typeof amount !== 'bigint') throw new VenueWireError('amount is required (a decimal string)');
-      return { staked: sim.testStake(account(body), str(body, 'asset'), amount as Amount, str(body, 'stakeRef')), label: 'TEST' };
-    }
-    case '/test/deficit': {
-      const amount = body.amount;
-      if (typeof amount !== 'bigint') throw new VenueWireError('amount is required (a decimal string)');
-      return {
-        booked: sim.bookDeficit(account(body), { asset: str(body, 'asset'), amount: amount as Amount, lossRef: str(body, 'lossRef') }),
-        label: 'TEST',
-      };
-    }
-    case '/test/deposit-route': {
-      const given: unknown = body.route;
-      if (given === null) sim.setAssetRoute(str(body, 'asset'), null);
-      else if (typeof given === 'object' && !Array.isArray(given))
-        sim.setAssetRoute(str(body, 'asset'), { network: str({ ...given }, 'network'), how: str({ ...given }, 'how') });
-      else throw new VenueWireError('route is required: { network, how } or null');
-      return { ok: true, label: 'TEST' };
-    }
     case '/test/switches': {
       if (typeof body.venueDown === 'boolean') sim.switches.venueDown = body.venueDown;
       if (typeof body.unlistPerpetuals === 'boolean') sim.switches.unlistPerpetuals = body.unlistPerpetuals;
@@ -1087,43 +1187,6 @@ async function route(
       sim.testAccountMode(account(body), set);
       return { label: 'TEST', ...(await sim.accountMode(account(body))) };
     }
-    case '/test/vault-lockup': {
-      const vault = str(body, 'vault');
-      const endedAt = sim.testVaultLockUpPassed(account(body), vault);
-      return { label: 'TEST', lockUpEndsAt: endedAt.toISOString(), ...(await sim.vaultHoldings(account(body))) };
-    }
-    case '/test/staking-published': {
-      const set: { rewardRate?: boolean; tiers?: boolean } = {};
-      for (const k of ['rewardRate', 'tiers'] as const) {
-        const v: unknown = body[k];
-        if (v === undefined) continue;
-        if (typeof v !== 'boolean') throw new VenueWireError(`${k} must be true or false`);
-        set[k] = v;
-      }
-      if (Object.keys(set).length === 0) throw new VenueWireError('rewardRate or tiers must be true or false');
-      sim.testStakingPublished(set);
-      return { label: 'TEST', ...(await sim.staking()) };
-    }
-    case '/test/staking': {
-      const given: unknown = body.reward;
-      const reward: Record<string, unknown> | null =
-        given !== null && typeof given === 'object' ? Object.fromEntries(Object.entries(given)) : null;
-      sim.testStaking(account(body), {
-        ...(typeof body.passLockUp === 'string' ? { passLockUp: body.passLockUp } : {}),
-        ...(body.passQueue === true ? { passQueue: true } : {}),
-        ...(reward
-          ? {
-              reward: {
-                validator: str(reward, 'validator'),
-                amount: amountIn(reward),
-                rewardRef: str(reward, 'rewardRef'),
-              },
-            }
-          : {}),
-        ...(typeof body.fillPending === 'string' ? { fillPending: parseAmount(body.fillPending) } : {}),
-      });
-      return { label: 'TEST', ...(await sim.stakingAccount(account(body))) };
-    }
     case '/test/account-switches':
       return { ...setAccountSwitches(sim, body), label: 'TEST' };
     case '/test/requests': {
@@ -1135,8 +1198,6 @@ async function route(
       }
       return { ...summarizeRequests(counts.byPath), label: 'TEST' };
     }
-    case '/test/builder-claim':
-      return { claims: sim.claimBuilderFees(str(body, 'builder')), label: 'TEST' };
     case '/test/settle-withdrawals':
       if (body.nonce !== undefined)
         return { settled: sim.settleWithdrawal(account(body), str(body, 'nonce'), { outcome: 'done' }) ? 1 : 0, label: 'TEST' };
@@ -1145,13 +1206,6 @@ async function route(
       const price = body.price;
       if (typeof price !== 'bigint') throw new VenueWireError('price is required (a decimal string)');
       sim.setMark(str(body, 'symbol'), price as Amount);
-      return { ok: true, label: 'TEST' };
-    }
-    case '/test/day-open': {
-      const price = body.price;
-      if (price !== undefined && typeof price !== 'bigint')
-        throw new VenueWireError('price is a decimal string, or absent to publish none');
-      sim.setDayOpen(str(body, 'symbol'), price ?? null);
       return { ok: true, label: 'TEST' };
     }
     case '/test/set-index': {
@@ -1164,33 +1218,10 @@ async function route(
       if (body.endsNow !== undefined && typeof body.endsNow !== 'boolean') throw new VenueWireError('endsNow is true or false');
       return { ...sim.settleFunding(str(body, 'symbol'), { endsNow: body.endsNow === true }), label: 'TEST' };
     }
-    case '/test/funding-published': {
-      if (typeof body.published !== 'boolean') throw new VenueWireError('published is true or false');
-      sim.setFundingPublished(str(body, 'symbol'), body.published);
-      return { ok: true, label: 'TEST' };
-    }
-    case '/test/index-published': {
-      if (typeof body.published !== 'boolean') throw new VenueWireError('published is true or false');
-      sim.setIndexPublished(str(body, 'symbol'), body.published);
-      return { ok: true, label: 'TEST' };
-    }
     case '/test/ladder-mid': {
       const price = body.price;
       if (typeof price !== 'bigint') throw new VenueWireError('price is required (a decimal string)');
       return { ok: true, rested: await moveTestLadder(sim, str(body, 'symbol'), price as Amount), label: 'TEST' };
-    }
-    case '/test/pull-ladder': {
-      const side = body.side;
-      if (side !== 'bid' && side !== 'ask') throw new VenueWireError("side is required ('bid' or 'ask')");
-      return { ok: true, pulled: await pullTestLadder(sim, str(body, 'symbol'), side), label: 'TEST' };
-    }
-    case '/test/feed': {
-      const state = body.state;
-      if (state !== 'live' && state !== 'stale') throw new VenueWireError("state is required ('live' or 'stale')");
-      const symbol = str(body, 'symbol');
-      sim.setFeed(symbol, state);
-      const market = (await sim.markets(null)).value.find((m) => m.symbol === symbol);
-      return { feed: market?.feed ?? { known: false }, label: 'TEST' };
     }
     case '/test/session': {
       const state = body.state;
@@ -1204,72 +1235,12 @@ async function route(
       const market = (await sim.markets(null)).value.find((m) => m.symbol === symbol);
       return { session: market?.session ?? { known: false }, label: 'TEST' };
     }
-    case '/test/history-kept': {
-      const at = (k: 'fillsFrom' | 'candlesFrom') => {
-        const v = body[k];
-        if (v === undefined) return undefined;
-        if (v === null || v instanceof Date) return v;
-        const at = typeof v === 'string' ? new Date(v) : null;
-        if (!at || Number.isNaN(at.getTime())) throw new VenueWireError(`${k} is an ISO time or null`);
-        return at;
-      };
-      return { ...sim.keepHistoryFrom(str(body, 'symbol'), { fills: at('fillsFrom'), candles: at('candlesFrom') }), label: 'TEST' };
-    }
-    case '/test/fills': {
-      const since = body.since;
-      if (!(since instanceof Date)) throw new VenueWireError('since is required (an ISO time)');
-      return { ...sim.testAllFills(since), label: 'TEST' };
-    }
-    case '/test/lose-answers': {
-      const count = body.count;
-      if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0)
-        throw new VenueWireError('count is required (a whole number)');
-      sim.loseAnswersOn(account(body), count);
-      return { ok: true, label: 'TEST' };
-    }
-    case '/test/expire-agent':
-      return { expired: sim.expireAgent(account(body), str(body, 'agentAddress')), label: 'TEST' };
-    case '/test/seed':
-      return { ...(await seedTestVenue(sim)), label: 'TEST' };
     case '/test/market-status': {
       const status = body.status;
       if (status !== null && (typeof status !== 'string' || !MARKET_STATUSES.has(status)))
         throw new VenueWireError('status is trading, limit_only, halted, cancel_only, delisted or null');
       sim.setMarketStatus(str(body, 'symbol'), status as UserVenueMarketStatus | null);
       return { ok: true, label: 'TEST' };
-    }
-    case '/test/market-leverage': {
-      const cap = body.maxLeverageBps;
-      if (typeof cap !== 'number') throw new VenueWireError('maxLeverageBps is a number of bps');
-      const symbol = str(body, 'symbol');
-      sim.setMarketMaxLeverage(symbol, cap);
-      return { maxLeverageBps: cap, label: 'TEST' };
-    }
-    case '/test/insurance-fund': {
-      if (typeof body.published !== 'boolean') throw new VenueWireError('published is true or false');
-      sim.setInsuranceFundPublished(body.published);
-      return { fund: (await sim.insuranceFund()).value, label: 'TEST' };
-    }
-    case '/test/adl-rules': {
-      if (body.published === false) sim.setAdlRules(null);
-      else sim.setAdlRules({ version: str(body, 'version'), text: str(body, 'text') });
-      return { rules: (await sim.adlRules()).value, label: 'TEST' };
-    }
-    case '/test/deleverage': {
-      const price = body.price;
-      if (typeof price !== 'bigint') throw new VenueWireError('price is required (a decimal string)');
-      return { deleverage: sim.deleverage(account(body), str(body, 'symbol'), price as Amount), label: 'TEST' };
-    }
-    case '/test/deployer-halt':
-      return { event: sim.settleMarket(str(body, 'symbol'), 'deployer_halt'), label: 'TEST' };
-    case '/test/split': {
-      let ratio: Amount;
-      try {
-        ratio = parseAmount(str(body, 'ratio'));
-      } catch {
-        throw new VenueWireError('ratio is a decimal string above zero');
-      }
-      return { event: sim.settleMarket(str(body, 'symbol'), 'split', ratio), label: 'TEST' };
     }
     case '/test/open-interest-cap': {
       const cap = body.capSize;
@@ -1285,54 +1256,6 @@ async function route(
         throw new VenueWireError('sources is a list of "mark" and "last" ([] for none)');
       sim.setTriggerSources(str(body, 'symbol'), sources as ('mark' | 'last')[]);
       return { ok: true, label: 'TEST' };
-    }
-    case '/test/attached-exits':
-      if (typeof body.on !== 'boolean') throw new VenueWireError('on is true or false');
-      sim.setAttachedExits(str(body, 'symbol'), body.on);
-      return { ok: true, label: 'TEST' };
-    case '/test/fee-tier-update':
-      return { ...sim.updateFeeTier(str(body, 'owner')), label: 'TEST' };
-    case '/test/market-fees': {
-      const fee = (k: string): MaybeKnown<Amount> => {
-        const v = body[k];
-        if (v === null) return { known: false };
-        if (typeof v !== 'bigint' || (v < 0n && k !== 'makerFeeBps'))
-          throw new VenueWireError(`${k} is a decimal string of bps, or null for "not published"`);
-        return { known: true, value: v as Amount };
-      };
-      sim.setMarketFees(str(body, 'symbol'), { makerFeeBps: fee('makerFeeBps'), takerFeeBps: fee('takerFeeBps') });
-      return { ok: true, label: 'TEST' };
-    }
-    case '/test/market-limits': {
-      const limit = (k: string): Amount | null => {
-        const v = body[k];
-        if (v === null) return null;
-        if (typeof v !== 'bigint') throw new VenueWireError(`${k} is a decimal string or null`);
-        return v as Amount;
-      };
-      const rule = (k: string): Amount | null | undefined => (k in body ? limit(k) : undefined);
-      sim.setMarketLimits(str(body, 'symbol'), {
-        maxOrderQty: rule('maxOrderQty'),
-        maxOrderNotional: rule('maxOrderNotional'),
-        minOrderNotional: rule('minOrderNotional'),
-        priceBandBps: rule('priceBandBps'),
-        maxOpenOrders: 'maxOpenOrders' in body ? openOrdersCap(body.maxOpenOrders) : undefined,
-      });
-      return { ok: true, label: 'TEST' };
-    }
-    case '/test/price-band': {
-      const symbol = str(body, 'symbol');
-      const width = body.widthBps;
-      if (width === null) {
-        sim.setDynamicPriceBand(symbol, null);
-      } else if (typeof width === 'bigint') {
-        const reason = typeof body.reason === 'string' && body.reason.trim() !== '' ? body.reason : 'TEST: dynamic price range widened';
-        sim.setDynamicPriceBand(symbol, { widthBps: width, reason });
-      } else {
-        throw new VenueWireError('widthBps is a decimal string or null');
-      }
-      const market = (await sim.markets(null)).value.find((m) => m.symbol === symbol);
-      return { priceBand: market?.priceBand ?? { known: false }, label: 'TEST' };
     }
     case '/test/market-add': {
       const symbol = str(body, 'symbol');
@@ -1521,21 +1444,36 @@ export class TestVenueBookStreams {
   }
 
   async #send(w: BookWatcher): Promise<void> {
-    let frame: string;
-    let levelsAndSequence: string;
+    if (w.res.writableEnded) return;
+    let book: AsOf<VenueBook>;
     try {
-      const book = await this.sim.book(w.symbol, w.depth);
-      levelsAndSequence = JSON.stringify(encodeVenueWire(book.value));
-      frame = `data: ${JSON.stringify(encodeVenueWire(book))}\n\n`;
+      book = await this.sim.book(w.symbol, w.depth);
     } catch (err) {
       const refusal =
         err instanceof VenueRefusalError ? err.refusal : { venueId: this.sim.venue.id, code: 'venue_down', detail: String(err) };
-      levelsAndSequence = `refusal:${JSON.stringify(refusal)}`;
-      frame = `event: refusal\ndata: ${JSON.stringify(refusal)}\n\n`;
+      const refusalJson = JSON.stringify(refusal);
+      const key = `refusal:${refusalJson}`;
+      if (key === w.last || w.res.writableEnded) return;
+      w.last = key;
+      w.res.write(`event: refusal\ndata: ${refusalJson}\n\n`);
+      return;
     }
-    if (levelsAndSequence === w.last || w.res.writableEnded) return;
-    w.last = levelsAndSequence;
-    w.res.write(frame);
+    const wire = answerWire(book);
+    if (typeof wire === 'object' && wire !== null && !Array.isArray(wire) && 'value' in wire) {
+      const valueJson = testVenueAnswerJson(wire.value);
+      if (valueJson === w.last || w.res.writableEnded) return;
+      w.last = valueJson;
+      const body = Object.entries(wire)
+        .filter(([, inner]) => inner !== undefined)
+        .map(([field, inner]) => (field === 'value' ? `"value":${valueJson}` : `${JSON.stringify(field)}:${testVenueAnswerJson(inner)}`))
+        .join(',');
+      w.res.write(`data: {${body}}\n\n`);
+      return;
+    }
+    const valueJson = testVenueAnswerJson(wireOf(book.value));
+    if (valueJson === w.last || w.res.writableEnded) return;
+    w.last = valueJson;
+    w.res.write(`data: ${testVenueAnswerJson(wire)}\n\n`);
   }
 }
 
@@ -1595,7 +1533,7 @@ export class TestVenueTradeStreams {
     if (w.newest !== undefined && fresh.length === 0 && w.refused === null) return;
     w.refused = null;
     w.newest = prints[0]?.tradeId ?? w.newest ?? null;
-    w.res.write(`data: ${JSON.stringify(encodeVenueWire([...fresh].reverse()))}\n\n`);
+    w.res.write(`data: ${testVenueAnswerJson(encodeVenueWire([...fresh].reverse()))}\n\n`);
   }
 }
 
@@ -1646,24 +1584,40 @@ export function testVenueHandler(
       chunks.push(chunk);
     });
     req.on('end', () => {
+      const method = req.method ?? 'GET';
       const path = url.pathname;
       const caller = weightCallerOf(req.headers[WEIGHT_CALLER_HEADER]);
-      void answerTestVenue(sim, req.method ?? 'GET', path, Buffer.concat(chunks).toString('utf8'), deposit, caller).then(
-        ([status, body]) => {
-          const retryAfter =
-            status === 429 && body !== null && typeof body === 'object' && 'retryAfterSec' in body && typeof body.retryAfterSec === 'number'
-              ? String(body.retryAfterSec)
-              : null;
-          res.writeHead(status, {
-            'content-type': 'application/json',
+      const isPureRead = method === 'POST' && PURE_READ_PATHS.has(path);
+      const mayChangeStreams = method === 'POST' && !PURE_READ_PATHS.has(path);
+      void answerTestVenue(sim, method, path, Buffer.concat(chunks).toString('utf8'), deposit, caller).then(([status, body]) => {
+        if (res.writableEnded || res.destroyed) return;
+        const meta = status === 200 && isPureRead ? etagMetaOf(body) : null;
+        if (meta && matchesIfNoneMatch(req.headers['if-none-match'], meta.etag)) {
+          res.writeHead(304, {
             'cache-control': 'no-store',
-            ...(retryAfter ? { 'retry-after': retryAfter } : {}),
+            etag: meta.etag,
+            'x-venue-as-of': meta.asOf,
+            ...(meta.reportedAt !== undefined ? { 'x-venue-reported-at': meta.reportedAt === null ? 'null' : meta.reportedAt } : {}),
           });
-          res.end(JSON.stringify(body));
+          res.end();
+          return;
+        }
+        const retryAfter =
+          status === 429 && body !== null && typeof body === 'object' && 'retryAfterSec' in body && typeof body.retryAfterSec === 'number'
+            ? String(body.retryAfterSec)
+            : null;
+        res.writeHead(status, {
+          'content-type': 'application/json',
+          'cache-control': 'no-store',
+          ...(retryAfter ? { 'retry-after': retryAfter } : {}),
+          ...(meta ? { etag: meta.etag } : {}),
+        });
+        res.end(testVenueAnswerJson(body));
+        if (mayChangeStreams) {
           if (books.open > 0) void books.check();
           if (trades.open > 0) void trades.check();
-        },
-      );
+        }
+      });
     });
   };
 }
@@ -1702,7 +1656,6 @@ export async function startTestVenueServer(
     markets: TEST_VENUE_MARKETS,
     feeSchedule: TEST_VENUE_FEE_TIERS,
     chainId: opts.chainId,
-    claimIdPrefix: `sim-builder-claim-${Date.now().toString(36)}`,
     ...(opts.id ? { id: opts.id } : {}),
     ...(opts.displayName ? { displayName: opts.displayName } : {}),
     ...(opts.ordersPerAction !== undefined ? { ordersPerAction: opts.ordersPerAction } : {}),

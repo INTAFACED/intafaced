@@ -3,9 +3,9 @@ import type { Address, Hex, PublicClient } from 'viem';
 import { assertValidBlock, type BlockAtOptions, type ChainBlock, type ChainHead, type ChainSource, type ChainToken } from '../source.js';
 import { decodeVenueLogs, type RawLog } from './decode.js';
 import { ChainUnavailableError, classifyChainError, isBlockNotFound, isZeroAddress, rpcUrlForShow } from './availability.js';
-import { lookupExplorerTx, readBlockTransactions, transactionHashes } from './explorer-txs.js';
+import { readBlockTransactions, transactionHashes } from './explorer-txs.js';
 import { readBlockInternal, TraceAttempts } from './internal-txs.js';
-import { readAccount, readBalance, readTokenBalances } from './address-state.js';
+import { readAccount } from './address-state.js';
 import { TOKEN_READS_PER_BLOCK, TokenMetaReader } from './token-meta.js';
 import { transferOf } from '../../explorer/address.js';
 import { withSpan } from '../../tracing.js';
@@ -283,20 +283,8 @@ export class EvmChainSource implements ChainSource {
     return block;
   }
 
-  lookupExplorerTx(hash: string) {
-    return lookupExplorerTx(this.client, hash, this.rpcUrl);
-  }
-
   readAccountAt(address: string, height: number) {
     return readAccount(this.client, address, height, this.rpcUrl);
-  }
-
-  readBalanceAt(address: string, height: number) {
-    return readBalance(this.client, address, height, this.rpcUrl);
-  }
-
-  readTokenBalancesAt(tokens: readonly string[], address: string, height: number) {
-    return readTokenBalances(this.client, tokens, address, height, this.rpcUrl);
   }
 
   async readTokenMeta(addresses: readonly string[]): Promise<{ height: number; tokens: ChainToken[] }> {

@@ -1,9 +1,8 @@
-import Fastify from 'fastify';
+import Fastify, { LogController } from 'fastify';
 import { databaseRetrySeconds } from '@intafaced/db';
 import postgres from 'postgres';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { edgeTrustFromEnv } from '@intafaced/config';
-import type { StatusPage } from '@intafaced/contracts';
 import { createIdentityWatchlistsClient } from '@intafaced/contracts/identity-watchlists-client';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
@@ -26,19 +25,12 @@ import { PostgresCategoryPrefStore } from './preferences/categories.pg.js';
 import { NoticeBoard } from './notices/board.js';
 import { PostgresNoticeStore } from './notices/board.pg.js';
 import { SqlStatusPageBook } from './status-page/book.js';
-import { statusBadge, statusBadgeCacheControl, statusBadgeSvg } from './status-page/badge.js';
-import { readStatusPage } from './status-page/router.js';
 import { registerPublicReadApi } from './public-api.js';
-import { SqlNavMetricStore } from './nav-metrics/counts.js';
 import { openStatusMailer } from './status-page/mailer.js';
 import { StatusSubscriptions } from './status-page/subscriptions.js';
 import { SqlSubscriptionStore } from './status-page/subscriptions.pg.js';
-import { IncidentTemplates } from './status-page/templates.js';
-import { SqlTemplateStore } from './status-page/templates.pg.js';
-import { Postmortems } from './status-page/postmortems.js';
 import { MAINTENANCE_SWEEP_INTERVAL_MS, MaintenanceLifecycle } from './notices/maintenance.js';
 import { SqlMaintenanceStore } from './notices/maintenance.pg.js';
-import { SqlPostmortemStore } from './status-page/postmortems.pg.js';
 import { audienceMembershipFromEnv } from './notices/audiences.js';
 import { noticeApprovalConsumerFromProcessEnv } from './notices/approval.js';
 import { ChannelSettings } from './ops-config/channel-settings.js';
@@ -74,7 +66,7 @@ import { snapshotPositions } from './alerts/position-reader.js';
 import { createVenueHttpMarkSource, darkVenueMarks } from './alerts/venue-http-mark.js';
 import { createDarkWhaleMarkSource, createTradeHttpWhaleMarkSource, parseWhaleFlowAllowlist } from './alerts/whale-mark.js';
 import { ALERT_KIND_UNPUBLISHED, UNPUBLISHED_ALERT_KINDS, type MarkSource } from './alerts/types.js';
-import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 import { presentVenueIncident } from './venue-incident-truth.js';
 
 registerProcessHooks(
@@ -355,16 +347,10 @@ const loadVenueIncident = () =>
     allClear: env.NOTIFY_INCIDENT_ALL_CLEAR,
   });
 
-const incidentTemplates = new IncidentTemplates(new SqlTemplateStore(sql), async () =>
-  (await statusBook.definition()).components.map((component) => component.id),
-);
-const postmortems = new Postmortems(new SqlPostmortemStore(sql), (id) => notices.incidentState(id), opsApprovals);
 const statusPageDeps = {
   book: statusBook,
   notices,
   subscriptions: statusSubscriptions,
-  templates: incidentTemplates,
-  postmortems,
   maintenance,
   publicOrigin: env.NOTIFY_PUBLIC_ORIGIN ?? null,
 };
@@ -403,7 +389,6 @@ export const appRouter = createNotifyRouter(
     retentionDays: env.NOTIFY_INBOX_RETENTION_DAYS ?? null,
   },
   statusPageDeps,
-  new SqlNavMetricStore(sql),
   new GuestVerificationService(
     sql,
     mailer.kind === 'local-outbox' ? outboxGuestMailSender(mailer) : channelGuestMailSender(channels.get('email')),
@@ -429,44 +414,17 @@ const edgeContext = createGuestIngressContext({
   ...(s2s.serviceVerifier && s2s.s2sMode ? { s2s: { verifier: s2s.serviceVerifier, mode: s2s.s2sMode } } : {}),
 });
 
-const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 });
+const app = Fastify({
+  logger: { level: env.LOG_LEVEL },
+  logController: quietFastifyLogController(LogController),
+  maxParamLength: 5_000,
+});
 retainRawBody(app);
 
 const { subscriptions, pending } = await subscribeNotificationEvents(bus, notify, { reconAlertFeed });
 reconAlertFeedAttached = !pending.some((p) => p.durable.startsWith('notify-recon-alert-'));
 
-let badgePage: { at: number; page: Promise<StatusPage> } | null = null;
-const badgeRead = () => {
-  const at = Date.now();
-  if (!badgePage || at - badgePage.at > 5_000) {
-    const page = readStatusPage(statusPageDeps, new Date(at));
-    badgePage = { at, page };
-    page.catch(() => {
-      if (badgePage?.page === page) badgePage = null;
-    });
-  }
-  return badgePage.page;
-};
-app.get<{ Querystring: { component?: unknown } }>('/status/badge.svg', async (request, reply) => {
-  const raw = request.query.component;
-  reply.header('cache-control', 'no-store');
-  if (raw !== undefined && typeof raw !== 'string') return reply.code(404).send({ code: 'status.component_unknown' });
-  let page: StatusPage;
-  try {
-    page = await badgeRead();
-  } catch {
-    return reply.code(503).send({ code: 'notify.status_page_unavailable' });
-  }
-  const badge = statusBadge(page, raw === undefined || raw === '' ? null : raw);
-  if (!badge) return reply.code(404).send({ code: 'status.component_unknown' });
-  return reply
-    .header('content-type', 'image/svg+xml; charset=utf-8')
-    .header('cache-control', statusBadgeCacheControl(badge))
-    .header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'")
-    .send(statusBadgeSvg(badge));
-});
-
-registerPublicReadApi(app, { notices, statusPage: badgeRead });
+registerPublicReadApi(app, { notices });
 
 app.get('/health', async () => ({
   ok: true,

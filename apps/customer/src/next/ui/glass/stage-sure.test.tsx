@@ -35,6 +35,7 @@ import { asked, useAskedTime } from './asked.tsx';
 import { useLines as macLines } from './home.tsx';
 import { EndsFoot } from './sums.tsx';
 import { LostIs, Receipt } from './stage-sure.tsx';
+import { ENTER } from '../../base/keys.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -386,7 +387,7 @@ test('a trade that isn’t in the list yet is not known yet, and never closed', 
 test('a refusal offers the order again, and a missing step only where nothing works without it', () => {
   const missing = (next: object) =>
       ({ who: cell({ as: 'person', name: null, blocked: 'TEST', next: { start: async () => {}, ...next } }) }) as Partial<Plug>,
-    buttons = (): string[] => [...box.querySelectorAll('button')].map((x) => x.textContent!.replace('↵', '').trim()),
+    buttons = (): string[] => [...box.querySelectorAll('button')].map((x) => x.textContent!.replace(ENTER, '').trim()),
     close = { do: 'close', market: 'ETH-PERP', share: '0.5', kind: 'market' } as Draft,
     slow = { result: 'refused', code: 'next.too_slow', words: 'The exchange is too slow right now. Nothing was sent.' } as Outcome;
   show(close, slow, missing({ words: 'Allow stops' }));

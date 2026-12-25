@@ -18,6 +18,7 @@ const w = vi.hoisted(() => {
   return {
     store,
     answers,
+    api: store<unknown>({}),
     readings: new Map<string, ReturnType<typeof store<unknown>>>(),
     userId: store<string | null>('ann'),
     listing: store<unknown>(null),
@@ -32,11 +33,12 @@ const w = vi.hoisted(() => {
 vi.mock('../services', () => {
   const nothing = { data: null, failure: null, at: 0 };
   const read = (key: string) => {
-    if (!w.readings.has(key)) w.readings.set(key, w.store(w.answers.get(/^next-(passage|wallet):/.exec(key)?.[1] ?? key) ?? nothing));
+    if (!w.readings.has(key))
+      w.readings.set(key, w.store(w.answers.get(/^next-(passage|wallet|months):/.exec(key)?.[1] ?? key) ?? nothing));
     return w.readings.get(key);
   };
   return {
-    api: w.store({}),
+    api: w.api,
     userId: w.userId,
     owner: w.owner,
     signIn: w.store({ session: null, restoring: false, restoreFailed: false }),
@@ -93,6 +95,7 @@ function history(owner: string) {
 beforeEach(() => {
   vi.resetModules();
   w.answers.clear();
+  w.answers.set('months', ok({ opening: null, months: [] }));
   w.readings.clear();
   w.tickers = {};
   w.userId.set('ann');
@@ -258,6 +261,65 @@ describe('whose money it is', () => {
     w.owner.set({ address: '0xben', unknown: false });
     w.answers.set('p:0xben:true', ok([]));
     expect(money.ownAccount.read()).toMatchObject({ value: { inTrading: '11.13', forCoins: { all: '0', free: '0' } } });
+  });
+
+  // Catches: replacing each DEX with main equity, or counting collateral twice or as withdrawable. All three produce valid amounts.
+  it('counts each separate futures balance once at its own price and keeps the main withdrawal limit even with debt', async () => {
+    const owner = w.owner.read().address!;
+    account(owner, 'ann', '10');
+    const key = `perps-account-summary:${owner}`;
+    const main = { asset: 'USDC-PERP', equity: '10', free: '7', usedMargin: '3', withdrawable: '6' };
+    const rows = [
+      { dex: 'one', asset: 'USDC', equity: '3.000000000000000001' },
+      { dex: 'two', asset: 'USDC', equity: '-18' },
+      { dex: 'three', asset: 'PURR', equity: '2' },
+    ];
+    w.answers.set(key, ok({ ...main, dexEquity: { known: true, value: rows } }));
+    w.answers.set(
+      `b:${owner}`,
+      ok([
+        { asset: 'USDC-PERP', free: '7', locked: '3', total: '10' },
+        { asset: 'USDC', free: '5', locked: '0', total: '5' },
+      ]),
+    );
+    w.tickers = { 'PURR-USDC': { mark: '4', last: '4', changePct: '0' } };
+    const money = await import('./index');
+    const total = '8.000000000000000001';
+    expect(money.ownAccount.read()).toMatchObject({
+      value: {
+        equity: '10',
+        free: '7',
+        withdrawable: '6',
+        marginUsed: '3',
+        inTrading: total,
+        separateDollars: '-14.999999999999999999',
+        everything: total,
+        forCoins: { all: '5', free: '5' },
+      },
+    });
+    expect(money.holdings.read()).toMatchObject({
+      value: [
+        { asset: 'USDC', amount: '0.000000000000000001' },
+        { asset: 'PURR', amount: '2', value: '8' },
+      ],
+    });
+    expect(money.places.read()).toMatchObject({
+      value: expect.arrayContaining([expect.objectContaining({ where: 'trading', value: total, mayLeave: '6' })]),
+    });
+    expect(money.mayLeave.read()).toMatchObject({ value: '6' });
+
+    // Catches: the last successful read turning into an apparently complete main-only total on a missing DEX or spot price.
+    const { totalOf } = await import('../../base/total');
+    for (const dexEquity of [{ known: false }, { known: true, value: [{ dex: 'three', asset: 'UNPRICED', equity: '2' }] }]) {
+      w.readings.get(key)!.set(ok({ ...main, dexEquity }));
+      const now = money.ownAccount.read();
+      expect(now).toMatchObject({ value: { inTrading: null, free: '7', withdrawable: '6' } });
+      expect('value' in now && totalOf(now.value)).toBeNull();
+      expect(money.have.read()).toMatchObject({
+        value: { everything: null, gaps: expect.arrayContaining([expect.objectContaining({ where: 'trading' })]) },
+      });
+      expect(money.mayLeave.read()).toMatchObject({ value: '6' });
+    }
   });
 
   // Catches: an exchange that doesn't answer shown as an account with nothing in it.
@@ -673,6 +735,79 @@ describe('whose money it is', () => {
       // half a minute later, each read at another moment and the trade elsewhere again
       read(['12-24T12:00', '131'], ['12-24T11:59', '96'], '104', 1_500);
       expect(seen()).toEqual([began, ['1090', '14']]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  // Catches: a month that is over told with other cents to the next device or in March, one that is kept after a single look or while a place is silent,
+  // and a list that can't be read passed off as the figures that were kept.
+  it('keeps a month that is over once it was told the same way twice, and then tells what is kept', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T12:00:00Z') });
+    try {
+      const known = (...of: [string, string][]) => ({
+        known: true,
+        value: of.map(([day, value]) => ({ at: `2026-${day}:00.000Z`, value })),
+      });
+      account('0xann', 'ann', '1118.004');
+      history('0xann');
+      const record = ok({
+        pnl: known(['11-14T00:00', '0'], ['12-01T00:00', '52.006'], ['12-24T12:00', '118.004']),
+        accountValue: known(['11-14T00:00', '1000'], ['12-24T12:00', '1118.004']),
+      });
+      for (const range of ['day', 'week', 'month', 'all']) w.answers.set(`perps-account-history:0xann:${range}`, record);
+      const came = { arrivalId: '1:0x1', kind: 'deposit', asset: 'USDC', amount: '1000', arrivedAt: '2026-11-13T00:00:00.000Z' };
+      w.answers.set('next-arrivals:0xann', ok([came]));
+      w.answers.set('wallet', ok({ rows: [], unread: [] }));
+      w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+      const asked: { opening: unknown; months: { id: string; start: string; end: string; made: string }[] }[] = [];
+      w.api.set({ call: (_record: unknown, input: (typeof asked)[number]) => Promise.resolve({ ok: true, data: asked.push(input) }) });
+      const { moneyWith } = await import('./rooms');
+      const { statements } = moneyWith();
+      const seen = () => {
+        const now = statements.read();
+        return 'value' in now ? now.value.map((one) => [one.id, one.start, one.trading, one.end]) : now;
+      };
+      const looks = (seconds: number) => {
+        vi.setSystemTime(Date.now() + seconds * 1_000);
+        // a new answer of the exchange, which says the same
+        w.readings.get('perps-account-summary:0xann')?.set({ ...(w.answers.get('perps-account-summary:0xann') as object) });
+        return seen();
+      };
+      const told = [
+        ['2026-12', '1052.01', '65.99', '1118'],
+        ['2026-11', '1000', '52.01', '1052.01'],
+      ];
+      expect([looks(0), looks(19), asked]).toEqual([told, told, []]);
+      expect(looks(2)).toEqual(told);
+      expect(asked).toMatchObject([
+        {
+          opening: { at: '2026-11-14T00:00:00.000Z', value: '1000' },
+          months: [{ id: '2026-11', start: '1000', end: '1052.01', made: '52.006' }],
+        },
+      ]);
+      // what another device told first stands, also where it is another figure, and the month that runs begins with it
+      const [first] = asked;
+      const kept = { ...first!.months[0]!, trading: '51.5', end: '1051.5', made: '51.5' };
+      w.readings.get('next-months:ann v:0xann:')!.set(ok({ opening: first!.opening, months: [kept] }));
+      expect(looks(5)).toEqual([
+        ['2026-12', '1051.5', '66.5', '1118'],
+        ['2026-11', '1000', '51.5', '1051.5'],
+      ]);
+      // Catches: the room empty for a minute, or a correction shown that is gone again a moment later, because one list came before another.
+      const list = w.readings.get('next-arrivals:0xann')!;
+      const corrects = () => {
+        const now = statements.read();
+        return 'value' in now ? [now.is, now.value.map((one) => one.corrected), now.value[1]!.end] : now;
+      };
+      list.set(ok([came, { ...came, arrivalId: '1:0x2', amount: '0.5', arrivedAt: '2026-11-20T00:00:00.000Z' }]));
+      expect([looks(1), corrects()]).toEqual([expect.any(Array), ['old', [undefined, undefined], '1051.5']]);
+      list.set(ok([came]));
+      expect([looks(1), corrects()]).toEqual([expect.any(Array), ['known', [undefined, undefined], '1051.5']]);
+      list.set(ok([came, { ...came, arrivalId: '1:0x2', amount: '0.5', arrivedAt: '2026-11-20T00:00:00.000Z' }]));
+      expect([looks(1), looks(21), corrects()]).toEqual([expect.any(Array), expect.any(Array), ['known', ['0.5', undefined], '1051.5']]);
+      w.readings.get('next-months:ann v:0xann:')!.set(no);
+      const now = statements.read();
+      expect('value' in now && now.value[1]!.note).toContain('can’t be read right now');
     } finally {
       vi.useRealTimers();
     }

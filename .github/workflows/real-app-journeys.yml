@@ -37,6 +37,7 @@ on:
       - 'tooling/scripts/local-stack-fixtures/**'
       - 'tooling/scripts/local-test-*.mjs'
       - 'tooling/scripts/journey-world.mjs'
+      - 'tooling/scripts/journey-local.mjs'
       - 'tooling/scripts/journey-shards.mjs'
       - 'tooling/ci/journey-shard.sh'
       - 'tooling/ci/phase.mjs'
@@ -70,6 +71,7 @@ jobs:
       target: ${{ steps.pick.outputs.target }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           sparse-checkout: | # what picks the walks
@@ -78,7 +80,7 @@ jobs:
             docs/roadmap
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')
+        if: github.event_name == 'pull_request'
         with:
           ref: ${{ github.event.repository.default_branch }}
           path: .base
@@ -87,8 +89,10 @@ jobs:
             docs/roadmap
           persist-credentials: false
       - name: Main's Node version
+        if: github.event_name == 'pull_request'
         run: '[ -f .base/.node-version ] || { mkdir -p .base && cp .node-version .base/.node-version; }'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: github.event_name == 'pull_request'
         with:
           node-version-file: .base/.node-version
       - name: What this run runs
@@ -205,19 +209,14 @@ jobs:
         run: ln -sf "$(command -v pnpm)" "$(dirname "$(command -v node)")/pnpm"
       - name: Install
         run: pnpm install --frozen-lockfile
-      - name: Restore main's turbo cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .turbo/cache
-          key: turbo-main-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-main-${{ runner.os }}-
       - name: The Rust builds' key
         id: bins-key
         run: |
           id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
           { echo "release=stack-rust-release-$RUNNER_OS-$id"; echo "key=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
           echo "console=real-app-journeys-console-$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - id: bins
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             crates/*/dist
@@ -231,6 +230,7 @@ jobs:
           done
       - name: Restore Rust release deps cache
         id: release
+        if: steps.bins.outputs.cache-hit != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -268,6 +268,26 @@ jobs:
           path: ${{ runner.temp }}/stack-build
           retention-days: 1
           if-no-files-found: error
+          compression-level: 1
+
+      # The short walk and the beta take these same pages. Built here while node_modules and dist/ are warm; a missing artifact stops the walks.
+      - name: Build the beta's pages
+        id: beta-fronts
+        if: github.event_name != 'pull_request'
+        continue-on-error: true
+        run: |
+          rm -rf apps/customer/dist apps/invitation/dist
+          node tooling/beta/beta-host.mjs fronts "$RUNNER_TEMP/beta"
+      - name: Upload the beta's pages
+        if: github.event_name != 'pull_request' && steps.beta-fronts.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: beta-fronts
+          path: ${{ runner.temp }}/beta/fronts
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 1
 
       # The console's build holds generated keys, so it never goes into the public artifact above.
       - name: Pack the founder console
@@ -283,7 +303,7 @@ jobs:
           path: ${{ runner.temp }}/stack-console
           key: ${{ steps.bins-key.outputs.console }}
       - name: Save Rust release deps cache
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.release.outputs.cache-hit != 'true' # one copy for each state of the Rust code
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.bins.outputs.cache-hit != 'true' && steps.release.outputs.cache-hit != 'true' # one copy for each state of the Rust code
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -296,51 +316,12 @@ jobs:
             ${{ runner.temp }}/stack-state/cargo-target/release/.fingerprint
           key: ${{ steps.bins-key.outputs.release }}
 
-  # The short walk and the beta take these same pages. A missing artifact stops the walks.
-  fronts:
-    name: Build the beta's pages
-    needs: [build]
-    if: github.event_name != 'pull_request'
-    continue-on-error: true
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10 # healthy run: under 2 minutes
-    permissions:
-      contents: read
-      actions: read # to download the build job's build
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - name: Put pnpm next to node
-        run: ln -sf "$(command -v pnpm)" "$(dirname "$(command -v node)")/pnpm"
-      - name: Install
-        run: pnpm install --frozen-lockfile
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: real-app-journeys-build
-          path: ${{ runner.temp }}/stack-build
-      - name: Build them on the beta's settings
-        run: |
-          tar -xf "$RUNNER_TEMP/stack-build/outputs.tar"
-          node tooling/beta/beta-host.mjs fronts "$RUNNER_TEMP/beta"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: beta-fronts
-          path: ${{ runner.temp }}/beta/fronts
-          retention-days: 7
-          if-no-files-found: error
-
   # Sign in, buy and close on the new front: until the launch this is what the beta waits for
   # (tooling/beta/beta-host.mjs, project-state decision PR #5549). It runs on the very build the beta takes, before the beta
   # moves, and without a second try: a version whose walk failed once is left out.
   short:
     name: Short walk (${{ matrix.walk.on }})
-    needs: [build, fronts]
+    needs: [build]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15 # healthy run: under 2 minutes
@@ -410,6 +391,7 @@ jobs:
           path: ${{ runner.temp }}/journeys/report.json
           if-no-files-found: warn
           retention-days: 7
+          compression-level: 1
       - name: Keep the pictures
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -418,12 +400,13 @@ jobs:
           path: /tmp/intafaced-real-app/results
           if-no-files-found: warn
           retention-days: 7
+          compression-level: 1
 
-  # A focused branch run proves the short walk against the same artifact before a change to it reaches main.
+  # Full branch runs and the focused venue run exercise the short walk on the beta's pages (project-state decision PR #5649).
   try-short:
     name: Try short walk (${{ matrix.walk.on }})
-    needs: [build, fronts]
-    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && inputs.journeys == 'next-front-venue.pw.mjs'
+    needs: [build]
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && (inputs.journeys == '' || inputs.journeys == 'next-front-venue.pw.mjs')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions: *short-permissions
@@ -448,6 +431,7 @@ jobs:
       JOURNEYS_TARGET: ${{ needs.touch.outputs.target }} # the manual run's input, or the pull request's journey files
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
+      LOCAL_STACK_FAST_RECON: '1'
     steps:
       - name: Screening placeholder is set
         run: |
@@ -480,9 +464,11 @@ jobs:
         run: |
           files=$(jq -r --argjson n "$SHARD" '.[$n - 1]' <<<"$SHARDS")
           stack=$(bash tooling/ci/journey-shard.sh stack "$files")
-          echo "stack $stack"
+          admin=$(node tooling/scripts/journey-shards.mjs --admin "$files" || echo true)
+          [ "$admin" = false ] || admin=true
+          echo "stack $stack, admin $admin"
           if [[ " $files " == *" next-phone-"*"venue.pw.mjs "* ]]; then echo "phone=true" >> "$GITHUB_OUTPUT"; fi
-          { echo "stack=$stack"; echo "console=real-app-journeys-console-$GITHUB_RUN_ID"; } >> "$GITHUB_OUTPUT"
+          { echo "stack=$stack"; echo "admin=$admin"; echo "console=real-app-journeys-console-$GITHUB_RUN_ID"; } >> "$GITHUB_OUTPUT"
           echo "LOCAL_STACK_TEST_MARKETS=off" >> "$GITHUB_ENV"
 
       - name: Install the browser
@@ -514,7 +500,7 @@ jobs:
 
       - name: Download the founder console's build
         id: console
-        if: steps.build-take.outcome == 'success' && needs.build.outputs.console == 'true'
+        if: steps.shard.outputs.admin != 'false' && steps.build-take.outcome == 'success' && needs.build.outputs.console == 'true'
         continue-on-error: true
         timeout-minutes: 5
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -522,7 +508,7 @@ jobs:
           path: ${{ runner.temp }}/stack-console
           key: ${{ steps.shard.outputs.console }}
       - name: Take the founder console's build
-        if: steps.console.outputs.cache-hit == 'true'
+        if: steps.shard.outputs.admin != 'false' && steps.console.outputs.cache-hit == 'true'
         continue-on-error: true
         timeout-minutes: 5
         run: |
@@ -533,7 +519,14 @@ jobs:
 
       - name: Start the local test stack (TEST funds only)
         if: steps.shard.outputs.stack == 'shared'
-        run: bash tooling/ci/journey-shard.sh start
+        env:
+          SHARD_ADMIN: ${{ steps.shard.outputs.admin }}
+        run: |
+          if [ "$SHARD_ADMIN" = false ]; then
+            bash tooling/ci/journey-shard.sh start --no-admin
+          else
+            bash tooling/ci/journey-shard.sh start
+          fi
 
       - name: Open the TEST gates
         if: steps.shard.outputs.stack == 'shared'
@@ -548,7 +541,6 @@ jobs:
 
       - name: Journeys in the running app (this shard)
         env:
-          JOURNEY_RETRIES: ${{ github.event_name != 'pull_request' && '1' || '0' }}
           SHARDS: ${{ needs.plan.outputs.shards }}
           SHARD: ${{ matrix.shard }}
         run: |
@@ -568,6 +560,7 @@ jobs:
           path: ${{ runner.temp }}/journeys/report.json
           if-no-files-found: warn
           retention-days: 7
+          compression-level: 1
       - name: Keep the shard's pictures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -576,6 +569,7 @@ jobs:
           path: /tmp/intafaced-real-app/results
           if-no-files-found: warn
           retention-days: 7
+          compression-level: 1
 
       - name: Stack logs on failure
         if: always()
@@ -631,7 +625,6 @@ jobs:
         run: pnpm --filter '@intafaced/contracts...' build
       - name: Journeys on their own stack (this shard)
         env:
-          JOURNEY_RETRIES: ${{ github.event_name != 'pull_request' && '1' || '0' }}
           LOCAL_STACK_TEST_MARKETS: 'off'
           SHARDS: ${{ needs.plan.outputs.shards }}
           SHARD: ${{ matrix.shard }}
@@ -646,6 +639,7 @@ jobs:
           path: ${{ runner.temp }}/journeys/report.json
           if-no-files-found: warn
           retention-days: 7
+          compression-level: 1
       - name: Keep the shard's pictures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -654,6 +648,7 @@ jobs:
           path: /tmp/intafaced-real-app/results
           if-no-files-found: warn
           retention-days: 7
+          compression-level: 1
       - name: How its images built
         if: failure()
         run: tail -n 60 "$RUNNER_TEMP"/image-*.log
@@ -758,6 +753,7 @@ jobs:
             ${{ runner.temp }}/journeys/report.json
             ${{ runner.temp }}/journeys/failed.json
           if-no-files-found: warn
+          compression-level: 1
       # Small and apart from the report: the owner's page reads the launch checklist from it.
       - name: Keep the steps a whole run of main passed
         if: always() && github.ref == 'refs/heads/main'
@@ -766,6 +762,7 @@ jobs:
           name: real-app-journeys-pass-history
           path: ${{ runner.temp }}/journeys/pass-history.json
           if-no-files-found: ignore
+          compression-level: 1
 
   drop:
     name: Drop the founder console's build

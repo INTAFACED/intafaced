@@ -1,3 +1,4 @@
+// tooling-tests: first. Pulls blackbox-exporter + prometheus images (~8 s on CI).
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -40,7 +41,7 @@ test('probe-targets.json is what docker-compose.apps.yml gives today, and holds 
   const withHealthcheck = Object.entries(config.services)
     .filter(([, d]) => d.healthcheck && !(d.profiles ?? []).some((p) => p !== 'beta'))
     .map(([n]) => n);
-  assert.ok(withHealthcheck.length >= 24, `only ${withHealthcheck.length} services with a healthcheck were read`);
+  assert.ok(withHealthcheck.length >= 23, `only ${withHealthcheck.length} services with a healthcheck were read`);
   assert.deepEqual([...probed].sort(), withHealthcheck.sort());
   for (const s of ['svc-bank', 'svc-pay', 'svc-identity', 'postgres', 'redis']) assert.ok(probed.has(s), `${s} is not probed`);
 });
@@ -118,7 +119,7 @@ test('each probe module passes a live target and fails a dead one, in the pinned
     id,
     'sh',
     '-c',
-    'for i in $(seq 60); do wget -qO- http://127.0.0.1:9115/-/healthy >/dev/null 2>&1 && exit 0; sleep 0.5; done; exit 1',
+    'for i in $(seq 300); do wget -qO- http://127.0.0.1:9115/-/healthy >/dev/null 2>&1 && exit 0; sleep 0.1; done; exit 1',
   ]);
   assert.equal(ready.status, 0, run(['logs', id]).stderr);
   const probe = (module, target) => {

@@ -32,6 +32,7 @@ import { tradeLimitRouter } from './venue/trade-limit-router.js';
 import { venueOrderLabelsRouter } from './venue/order-labels-router.js';
 import { venueOwnActionsRouter } from './venue/own-actions-router.js';
 import { sharedTradesRouter, type SharedTrades } from './venue/shared-trades.js';
+import { keptMonthsRouter, type KeptMonthsStore } from './statements/kept-months.js';
 import { venueConvertRouter } from './venue/venue-convert-router.js';
 import type { VenueConverts } from './venue/venue-convert.js';
 import { entryExitsRouter } from './venue/entry-exits-router.js';
@@ -251,6 +252,7 @@ export function createTradeRouter(
   venues?: (VenueDoors & ActionDoors & PastPriceDoors) | null,
   sharedTrades?: SharedTrades | null,
   copyClosed?: ((copy: CopyClosed) => Promise<void>) | null,
+  keptMonths?: KeptMonthsStore | null,
 ) {
   const pauses = async <T>(fn: (desk: PlatformPauseDesk) => Promise<T>): Promise<T> => {
     try {
@@ -318,6 +320,7 @@ export function createTradeRouter(
     venueAction: venueActionRouter(venues),
     entryExits: entryExitsRouter(entryExits),
     sharedTrades: sharedTradesRouter(sharedTrades),
+    keptMonths: keptMonthsRouter(keptMonths),
     health: publicProcedure.output(inlineSchema2).query(() => ({ ok: true, service: 'svc-trade' as const })),
 
     markets: router({
@@ -343,8 +346,16 @@ export function createTradeRouter(
         ({ input }) => asFactsTrpc(() => (facts?.optionsVolume ?? unsetOptionsVolume).dayVolume(input.asset)),
         tradeRefusal,
       ),
-      dayLines: mountRecord(TRADE_DAY_LINES, ({ input }) => (facts?.dayLines ?? NO_DAY_LINES).answer(input?.every), tradeRefusal),
-      marketDays: mountRecord(TRADE_MARKET_DAYS, () => (facts?.dayLines ?? NO_DAY_LINES).days(), tradeRefusal),
+      dayLines: mountRecord(
+        TRADE_DAY_LINES,
+        ({ input }) => (facts?.dayLines ?? NO_DAY_LINES).answer(input?.every, input?.compact ? { compact: true } : undefined),
+        tradeRefusal,
+      ),
+      marketDays: mountRecord(
+        TRADE_MARKET_DAYS,
+        ({ input }) => (facts?.dayLines ?? NO_DAY_LINES).days(input?.compact ? { compact: true } : undefined),
+        tradeRefusal,
+      ),
       pastPrices: pastPricesProcedure(venues),
     }),
 

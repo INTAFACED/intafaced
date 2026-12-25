@@ -61,6 +61,7 @@ import { DraftSum, EndsFoot, Makes, MoneySum, Pair, WhatSum, whatIf } from './su
 import { turn } from './tuner.tsx';
 import { useKept, useOnLayout } from '../columns/kept.ts';
 import './palette.css';
+import { ENTER, keys } from '../../base/keys.ts';
 
 export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account';
 interface Props {
@@ -842,11 +843,25 @@ export function Palette({
                 </span>
               ) : null}
             </span>
-            {s.ghost ? <kbd>Tab</kbd> : null}
-            <kbd>{s.open ? 'Esc' : '⌘K'}</kbd>
+            {move !== null && home ? (
+              <button
+                type="button"
+                className="price-keep"
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  e.preventDefault();
+                  take(on);
+                }}
+              >
+                Keep it so
+              </button>
+            ) : s.ghost ? (
+              <kbd>Tab</kbd>
+            ) : null}
+            <kbd>{s.open ? 'Esc' : keys('mod+K')}</kbd>
           </label>
         </Pane>
-        {s.open ? (
+        {s.open && (move === null || !home) ? (
           <div
             className={`found sheet${answer ? ' answer' : entries.length < 9 ? ' few' : ''}${entries.length ? '' : ' none'}${ends === null ? '' : ' beside'}`}
             ref={lens.ref}
@@ -864,7 +879,7 @@ export function Palette({
                   {on!.verb === null ? null : (
                     <button type="button" className="main-do" onPointerDown={(e) => e.preventDefault()} onClick={() => take(on)}>
                       {move !== null ? (home ? 'Keep it so' : 'Close') : (on!.verb ?? 'Review')}
-                      <kbd>↵</kbd>
+                      <kbd>{ENTER}</kbd>
                     </button>
                   )}
                 </div>
@@ -935,7 +950,7 @@ export function Palette({
                     </div>
                   ))}
                 </div>
-                <aside className="look" key={on?.key ?? 'none'}>
+                <aside className="look">
                   {on ? (
                     <>
                       <div className="look-in">{on.look}</div>
@@ -948,7 +963,7 @@ export function Palette({
                           onClick={() => take(on)}
                         >
                           {on.verb ?? verb(on, plug)}
-                          <kbd>↵</kbd>
+                          <kbd>{ENTER}</kbd>
                         </button>
                         {on.more.length ? (
                           <div>
@@ -961,7 +976,7 @@ export function Palette({
                                 onClick={() => to(p)}
                               >
                                 {w}
-                                {i || on.more.length > 2 ? null : <kbd>⌘↵</kbd>}
+                                {i || on.more.length > 2 ? null : <kbd>{keys('mod+enter')}</kbd>}
                               </button>
                             ))}
                           </div>
@@ -1072,7 +1087,7 @@ function CoinLook({
             </span>
             <b className={tone(p.profit)}>{cash(p.profit, true)}</b>
           </div>
-          <Track id={p.market} />
+          <Track key={p.market} id={p.market} />
         </div>
       ) : null}
     </div>
@@ -1126,7 +1141,7 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
           </Pair>
         ) : null}
         {stop.reach ? (
-          <Pair name={STOP_SAYS.reach(priced(m, stop.reach.price))} t={tone(stop.reach.makes)}>
+          <Pair name={STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price))} t={tone(stop.reach.makes)}>
             {makes(stop.reach.makes)}
           </Pair>
         ) : null}

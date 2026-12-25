@@ -21,7 +21,7 @@ const endOf = (all: readonly Position[], what: 'stop' | 'target'): AllEnd => {
   const whole = all.flatMap((p) => (p[what] && p[what].covers === undefined ? [p[what]] : [])),
     figures = whole.map((x) => x.ahead ?? null),
     stay = all.length - whole.length;
-  if (all.some((p) => p.guardsRead === 'unknown') || figures.some((x) => x === null))
+  if (all.some((p) => p.guardsRead !== 'known') || figures.some((x) => x === null))
     return { sum: null, words: `${what === 'stop' ? 'Stops' : 'Targets'} not known` };
   if (!whole.length) return { sum: null, words: what === 'stop' && all.some((p) => p.fired) ? 'No stop to count on' : `No ${what}` };
   return {

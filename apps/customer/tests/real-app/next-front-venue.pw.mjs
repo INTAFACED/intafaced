@@ -36,7 +36,7 @@ import {
   theTrade,
   windowsAway,
 } from './next-front.mjs';
-import { answersOf, asksOf } from './gathered.mjs';
+import { answersOf, asksOf, retryAlone } from './gathered.mjs';
 
 // The app (apps/customer/src/next) in a real browser: a person signs in, places an order with its stop, changes it and closes it,
 // and sees the amounts the exchange itself has on record.
@@ -366,10 +366,15 @@ test('an account that can’t be read is never shown as zero or empty, and no ne
 
   // The person's connection loses these reads, and only these. The page starts again with nothing of them kept.
   let lost = 0;
-  await page.route(/\/api\/v1\/venue\/(account-summary|positions|orders\/open)\b/, (route) => {
-    lost += 1;
-    return route.abort('connectionreset');
-  });
+  const lostPaths = ['/api/v1/venue/account-summary', '/api/v1/venue/positions', '/api/v1/venue/orders/open'];
+  await retryAlone(page, lostPaths);
+  await page.route(
+    (url) => lostPaths.includes(url.pathname),
+    (route) => {
+      lost += 1;
+      return route.abort('connectionreset');
+    },
+  );
   await page.reload();
   await expectFront(page, 'next');
   await expect.poll(() => positionsShown(page), { timeout: 45_000, message: 'the page says that it can’t tell' }).toBe('unknown');
@@ -455,7 +460,7 @@ test('a short survives a lost answer, reload and second tab with one entry, and 
       const isRead = (url) => url.pathname === '/api/v1/venue/session' && url.searchParams.get('owner') === owner;
       if (request.method() !== 'GET' || !asksOf(request.url()).some(isRead)) return false;
       const response = await request.response();
-      return response !== null && (await answersOf(response)).some(({ url, status }) => isRead(url) && status === 200);
+      return response !== null && (await answersOf(response)).some(({ url, status }) => isRead(url) && (status === 200 || status === 304));
     },
     { timeout: 30_000 },
   );
