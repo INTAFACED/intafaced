@@ -68,7 +68,7 @@ import { soonFrom } from './soon';
 import { batches, cancelStep, CHANGED, leftovers, namesOf, stillOpen, type Moving, type Plan, type Step } from './plan';
 import { pressBook, unsentWords } from './pressed';
 import { answered, closedAll, isWide, list, onesOf, planOf, refusal, together, type Turned, type Whole, type Wide } from './plans';
-import { blank, covered, exitsOn, judgeClose, judgeOpen, judgeProtect, leveragePreview, PAST_END, pricesAway, type Judged } from './rules';
+import { blank, covered, exitsOn, judgeClose, judgeOpen, judgeProtect, leveragePreview, PAST_END, type Judged } from './rules';
 import type { Depth } from './cost';
 import { stillOf, type SoFar } from './so-far';
 import {
@@ -311,6 +311,16 @@ const MONEY_UNREAD: Refusal = {
 const unreadOpening = (draft: Draft, facts: Facts) => (draft.do === 'open' && facts.moneyUnread ? MONEY_UNREAD : null);
 // A known refusal stops an order with a fee. A missing answer never stands in the way of a close.
 const feeRefusal = (plan: Plan, facts: Facts) => (facts.feeAllowed === false && hasFee(plan, facts) ? feeFirst(facts.status) : null);
+
+/** What a look at the market and the account finds against something that was reviewed. */
+function turnsAway({ draft, plan }: { readonly draft: Draft; readonly plan: Plan }, facts: Facts): Outcome | null {
+  const needed = unreadOpening(draft, facts);
+  if (needed) return nothingSent(needed);
+  const changed = plan.again(facts);
+  if (changed) return refused(changed);
+  const fee = feeRefusal(plan, facts);
+  return fee && nothingSent(fee);
+}
 
 const UNREADABLE: Refusal = {
   refused: 'next.no_memory',
@@ -1054,10 +1064,11 @@ export function createOrders(deps: OrdersDeps) {
 
   /**
    * A close may rest on what was read last: it can only make a position smaller, so neither a read that fails nor one that comes late stops it. What
-   * this read already said of the price and the position goes before that: the rest of it, such as a permission, is never waited for. `sends`: the last
-   * look before it leaves, which is about nothing else.
+   * this read already said of the price and the position goes before that: the rest of it, such as a permission, is never waited for. `lets`: only for the
+   * last look before it leaves, which is about nothing else. It says whether what was read last lets it go. An older look never turns a close away, say
+   * because the prices were gone then: that is for this look alone, and is waited for.
    */
-  async function readFor(closes: boolean, market: string, reads?: Reads, sends = false) {
+  async function readFor(closes: boolean, market: string, reads?: Reads, lets?: (last: Facts) => boolean) {
     const heard: { facts: Facts | null; first?: () => void } = { facts: null };
     const first = new Promise<null>((resolve) => (heard.first = () => resolve(null)));
     const asked = read(market, reads, (facts) => {
@@ -1069,11 +1080,9 @@ export function createOrders(deps: OrdersDeps) {
     const then = (last: Facts) => ({ ok: true as const, facts: last, from: last.at });
     if (rests) {
       void asked.catch(() => {});
-      const early = await within(sends ? Promise.race([asked, first]) : asked, WAITS_MS);
+      const early = await within(lets ? Promise.race([asked, first]) : asked, WAITS_MS);
       const last = lastOf(market);
-      // Prices that were away then may be back by now: before it leaves, only its own look says so.
-      const old = sends && last !== null && pricesAway(last);
-      if (!early && !heard.facts && last && !old && Date.now() - last.at < RECENT_MS) return then(last);
+      if (!early && !heard.facts && last && Date.now() - last.at < RECENT_MS && (!lets || lets(last))) return then(last);
       if (!early) await Promise.race([asked, first]);
       if (!early && heard.facts) return now(heard.facts);
     }
@@ -1246,18 +1255,14 @@ export function createOrders(deps: OrdersDeps) {
     if (holdsHere.turn(market) !== mine.turn) return refused(passed);
     const not = await first?.();
     if (not) return refused(not);
-    const now = await readFor(mine.plan.closes, market, reads, true);
+    // What was read before its review says nothing new about it.
+    const turnedAway = (facts: Facts, from: number | null): Outcome | null =>
+      from !== null && from <= mine.readAt ? null : turnsAway(mine, facts);
+    const now = await readFor(mine.plan.closes, market, reads, (last) => turnedAway(last, last.at) === null);
     if (!now.ok) return nothingSent(now.refusal);
     const seen = mine.draft.do === 'margin' ? await readMargin(now.facts) : now.facts;
-    // What was read before its review says nothing new about it.
-    if (now.from === null || now.from > mine.readAt) {
-      const needed = unreadOpening(mine.draft, seen);
-      if (needed) return nothingSent(needed);
-      const changed = mine.plan.again(seen);
-      if (changed) return refused(changed);
-      const fee = feeRefusal(mine.plan, seen);
-      if (fee) return nothingSent(fee);
-    }
+    const away = turnedAway(seen, now.from);
+    if (away) return away;
     const why = await noRoom(mine.plan, now.facts);
     if (why) return refused(why);
     if (mine.plan.priced) {

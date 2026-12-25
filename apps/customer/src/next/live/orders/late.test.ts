@@ -44,6 +44,8 @@ function lateOne() {
     unready: false,
     /** On an exchange that takes its prices from the real market: whether it hears them. */
     prices: null as 'live' | 'stale' | null,
+    /** Whether the market takes orders. */
+    market: 'open' as 'open' | 'halted',
   };
   const slowed = (ask: Ask, name: string): Ask => {
     const writes = name === 'submit' || name === 'prepare' || name === 'moveTrigger';
@@ -61,10 +63,11 @@ function lateOne() {
   };
   const priced = (ask: Ask): Ask => {
     return async (...asked) => {
+      const status = now.market;
       const answer = (await ask(...asked)) as { data: { value: object[] } };
-      if (!now.prices) return answer;
+      if (!now.prices) return { ...answer, data: { ...answer.data, value: answer.data.value.map((one) => ({ ...one, status })) } };
       const feed = { known: true, value: { state: now.prices, lastOracleUpdateAt: null, staleRule: { known: false } } };
-      return { ...answer, data: { ...answer.data, value: answer.data.value.map((one) => ({ ...one, feed })) } };
+      return { ...answer, data: { ...answer.data, value: answer.data.value.map((one) => ({ ...one, status, feed })) } };
     };
   };
   const venue = new Proxy(x.asked.venue as Record<string, Ask>, {
@@ -210,6 +213,27 @@ describe('whoever presses Close gets out', () => {
     expect((await timed(tab.send(made))).said).toMatchObject({ result: 'accepted', filled: '0.4' });
     expect(x.took).toMatchObject([{ side: 'sell', reduceOnly: true, filled: '0.4' }]);
     expect(x.held(BTC)).toBe('0');
+  });
+
+  // Catches: the same for whatever else that older look found against it, such as a market that was halted then. It may let a close go, never turn it away.
+  it('when the market is open again, whatever an older look still says of it', async () => {
+    const { x, now, tab } = await open();
+    await vi.advanceTimersByTimeAsync(30_000);
+    Object.assign(now, { market: 'halted', takes: 6_000 });
+    tab.preview(close);
+    await vi.advanceTimersByTimeAsync(4_000);
+    Object.assign(now, { market: 'open', takes: 0 });
+    const made = await reviewed(tab, close);
+    await vi.advanceTimersByTimeAsync(3_000);
+    now.takes = 8_000;
+    expect((await timed(tab.send(made))).said).toMatchObject({ result: 'accepted', filled: '0.4' });
+    expect(x.took).toHaveLength(1);
+    // Its own look still counts.
+    const next = await open();
+    const again = await reviewed(next.tab, close);
+    next.now.market = 'halted';
+    expect((await timed(next.tab.send(again))).said).toMatchObject({ result: 'refused', code: 'next.market_halted' });
+    expect(next.x.took).toEqual([]);
   });
 
   // Catches: the way out above taken too far, so that an order goes out though its own last look says that the prices are away.
