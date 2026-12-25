@@ -36,7 +36,7 @@ case "${1:-}" in
     node tooling/scripts/local-test-gates.mjs verify
     ;;
 
-  # Labelled TEST rows (a TEST P2P method, what Home reads) so those rooms show working, after the gates
+  # Labelled TEST content hook (Home content is seeded via `home`), after the gates
   # published the limits they need (docs/LOCAL-TEST-STACK.md, "Local test content"). Production stays blank.
   content)
     LOCAL_TEST=1 node tooling/scripts/local-test-seed.mjs apply --state "$LOCAL_STACK_STATE"
