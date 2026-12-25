@@ -42,4 +42,7 @@ it('gives orders of one side that lie close together one name, and every other l
     [3, 'buy 1'],
   ]);
   expect(said([line('stop', 50), line('entry', 52), line('target', 54)])).toHaveLength(3);
+  const four = [line('sell', 50), line('sell', 52), line('sell', 54), line('sell', 56)];
+  expect([...namesOf(four, 19, 4)]).toEqual([[1, '4 sells']]);
+  expect([...namesOf(four.slice(1), 19, 4)].map(([, word]) => word)).toEqual(['sell 1', 'sell 1', 'sell 1']);
 });

@@ -29,14 +29,16 @@ export interface Named {
 }
 /**
  * Which line carries a name, by its place in the list, for lines that already stand in the order of their prices. Orders of one side that are nearer to
- * each other than a name is `tall` share one, "3 sells", at the line in their middle: each still has its own price at the right.
+ * each other than a name is `tall` share one, "3 sells", at the line in their middle: each still has its own price at the right. Fewer than `from` of
+ * them keep their own, where there is room for that.
  */
-export function namesOf(lines: readonly Named[], tall: number): Map<number, string> {
+export function namesOf(lines: readonly Named[], tall: number, from = 2): Map<number, string> {
   const out = new Map<number, string>();
   let run: number[] = [];
   const say = (): void => {
     const mid = run[Math.floor((run.length - 1) / 2)];
-    if (mid !== undefined) out.set(mid, run.length > 1 ? `${run.length} ${lines[mid]!.kind}s` : lines[mid]!.word);
+    if (mid !== undefined && run.length >= from) out.set(mid, `${run.length} ${lines[mid]!.kind}s`);
+    else for (const i of run) out.set(i, lines[i]!.word);
     run = [];
   };
   lines.forEach((q, i) => {
