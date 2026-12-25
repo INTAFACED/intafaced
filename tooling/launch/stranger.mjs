@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { totpNow } from '../scripts/local-founder-seed.mjs';
+import { headlessChromiumArgs } from '../uiproof/playwright-browsers.mjs';
 import { MARKET, Person, deposit, onRecord, opensWithLeverage, post } from './person.mjs';
 import { SITE } from './settings.mjs';
 import { ROOT, exchange, pause, run } from './stack.mjs';
@@ -106,7 +107,11 @@ export async function stranger({ note, fail, stay = false }) {
   mkdirSync(`${home}/.pki/nssdb`, { recursive: true });
   run('certutil', ['-N', '--empty-password', '-d', `sql:${home}/.pki/nssdb`]);
   run('certutil', ['-A', '-t', 'C,,', '-n', 'rehearsal', '-i', `${home}/ca.pem`, '-d', `sql:${home}/.pki/nssdb`]);
-  const browser = await chromium.launch({ channel: 'chrome', env: { ...process.env, HOME: home } });
+  const browser = await chromium.launch({
+    channel: 'chrome',
+    args: headlessChromiumArgs(),
+    env: { ...process.env, HOME: home },
+  });
   const person = new Person(`stranger${randomBytes(3).toString('hex')}`);
   let page = await (await browser.newContext({ baseURL: SITE, viewport: { width: 1440, height: 900 } })).newPage();
   const { chainId } = await exchange('/venue');
