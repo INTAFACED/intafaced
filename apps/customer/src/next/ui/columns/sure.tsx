@@ -3,6 +3,7 @@ import { timeWords } from './locale.ts';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, stopOf, targetOf, wholeAhead } from '../../base/exits.ts';
 import { missingSays } from '../../base/aside.ts';
+import { filteredAnswers } from '../../base/known.ts';
 import { add, cmp, sub } from '../../base/dec.ts';
 import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
 import type { MoneyDraft, MoneyPreview, Where } from '../../plug/money.ts';
@@ -437,7 +438,7 @@ function BeforeAfter({
 }
 
 /**
- * A lost answer. The engine asks until it knows, and this page says it as soon as it does: watching it here also counts as having heard it.
+ * A lost answer. Only the answers shown here are marked read on Home. The engine keeps its warning before a repeat order.
  * What came back may be about a step before the order, or about one market of several, so only the engine's own sentence says what happened:
  * the heading says whether an answer is there, and never that something went through.
  * `only`: the page of one answer that is there already, which came at `since`. Others in that market are not its business, and what comes in
@@ -450,7 +451,7 @@ export function useLost(
 ): { all: boolean; told: readonly Told[]; name: string; sub: string } {
   const plug = usePlug(),
     holds = useKnown(plug.holds),
-    told = (useKnown(only ? plug.became : plug.told) ?? []).filter(
+    told = (useKnown(only ? plug.became : filteredAnswers(plug)) ?? []).filter(
       (x) => (only ? x.at === since : x.at >= since) && (!market || x.market === market),
     ),
     waits = only ? false : !holds || holds.some((x) => (market ? x.market === market : x.since >= since)),
@@ -472,7 +473,9 @@ export function useParts(draft: Draft, out: Outcome, since: number | undefined) 
     open = useKnown(plug.positions),
     parts = (out.result === 'accepted' && out.parts) || [],
     lost = parts.filter((x) => x.state === 'unanswered'),
-    told = (useKnown(lost.length ? plug.told : undefined) ?? []).filter((x) => x.at >= (since ?? Infinity)),
+    told = (useKnown(lost.length ? filteredAnswers(plug) : undefined) ?? []).filter(
+      (x) => x.at >= (since ?? Infinity) && lost.some((part) => part.market === x.market),
+    ),
     waits = lost.filter((x) => !told.some((y) => y.market === x.market)),
     clear = parts.every((x) => x.state === 'done'),
     // A market that its review left out is in no part, only in the words of the press. So "every" is said of the trades that are open, not of the parts.

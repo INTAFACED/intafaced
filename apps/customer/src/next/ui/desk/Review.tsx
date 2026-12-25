@@ -1010,7 +1010,7 @@ function Cleared({
     told = val(useFeed(toldOf(p)));
   // A close without an answer hears its end here too, each for itself: the exchange is asked until it knows.
   const parts = out.parts!.map((r) => {
-    const end = r.state === 'done' ? null : told?.find((t) => t.market === r.market && t.at >= since);
+    const end = r.state === 'unanswered' ? told?.find((t) => t.market === r.market && t.at >= since) : null;
     if (!end) return r;
     const gone = end.reached && positions && !positions.some((x) => x.market === r.market),
       trade = gone ? trades?.find((t) => t.market === r.market && t.closedAt >= since) : null;
