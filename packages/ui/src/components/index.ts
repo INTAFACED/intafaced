@@ -14,56 +14,16 @@ export {
   AlertDialogDescription,
 } from './alert-dialog.js';
 export { Select, SelectGroup, SelectValue, SelectTrigger, SelectContent, SelectLabel, SelectItem, SelectSeparator } from './select.js';
-export { Checkbox } from './checkbox.js';
-export { Skeleton, type SkeletonProps } from './skeleton.js';
-export {
-  Money,
-  Amount,
-  Price,
-  Pct,
-  ChangeText,
-  HideBalancesProvider,
-  useHideBalances,
-  signDirection,
-  UNKNOWN,
-  HIDDEN_MASK,
-  type Direction,
-  type PctProps,
-  type ChangeTextProps,
-} from './numbers.js';
-export { StateBlock, type StateBlockProps, type StateAction } from './state-block.js';
-export {
-  parseTyped,
-  parsePasted,
-  stepDecimal,
-  roundDecimal,
-  decimalsOf,
-  isCompleteAmount,
-  isPositiveAmount,
-  type DecimalSeparator,
-} from './amount-input-logic.js';
 export { type Density } from './density.js';
-export { Table, type TableProps, type TableColumn, type TableLabels } from './table.js';
+export { Table, type TableProps, type TableColumn } from './table.js';
 export { sortRows, nextSort, compareDecimal, type SortState, type SortDirection, type SortType } from './table-logic.js';
-export { Input, type InputProps, type TextInputProps, type DecimalInputProps } from './input.js';
+export { Input, type InputProps } from './input.js';
 export { Field, useFieldContext, type FieldProps } from './field.js';
-export { Page, PageHeader, PageBody, PageSection, Breadcrumbs } from './page.js';
-export type { PageProps, PageWidth, PageHeaderProps, PageBodyProps, PageSectionProps, BreadcrumbsProps, BreadcrumbItem } from './page.js';
+export { Page, PageHeader, PageBody, PageSection } from './page.js';
+export type { PageProps, PageWidth, PageHeaderProps, PageBodyProps, PageSectionProps } from './page.js';
 export { EmptyState, type EmptyStateProps, type EmptyStateAction, type EmptyStateVariant, type EmptyStateSize } from './empty-state.js';
-export { Stat, type StatProps, type StatSize } from './stat.js';
 export { KeyValue, type KeyValueProps, type KeyValueItem } from './key-value.js';
 export { Badge, type BadgeProps, type BadgeTone, type BadgeVariant } from './badge.js';
 export { StatusChip, type StatusChipProps } from './status-chip.js';
-export {
-  freshnessOf,
-  formatAsOf,
-  msUntilFreshnessChange,
-  heldStateOf,
-  totalFreshness,
-  type Freshness,
-  type FreshnessInput,
-  type HeldState,
-  type HeldStateInput,
-  type TotalFreshness,
-} from './freshness.js';
+export { freshnessOf, formatAsOf, msUntilFreshnessChange, type Freshness, type FreshnessInput } from './freshness.js';
 export { useFreshnessClock, type UseFreshnessClockOptions } from './use-freshness-clock.js';

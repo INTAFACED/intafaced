@@ -1,25 +1,10 @@
 'use client';
 
 import * as React from 'react';
-import { useVirtualizer } from '@tanstack/react-virtual';
 import { ArrowUpDown, ChevronDown, ChevronUp } from 'lucide-react';
-import { Checkbox } from './checkbox.js';
 import { cn, focusRing } from './cn.js';
 import { DEFAULT_DENSITY, type Density } from './density.js';
-import { UNKNOWN } from './numbers.js';
-import { Skeleton } from './skeleton.js';
-import { StateBlock } from './state-block.js';
-import {
-  allSelectedState,
-  ariaSortOf,
-  nextSort,
-  ROW_PX,
-  rowKeyAction,
-  toggleAll,
-  toggleSelection,
-  type SortState,
-  type SortType,
-} from './table-logic.js';
+import { ariaSortOf, nextSort, rowKeyAction, type SortState, type SortType } from './table-logic.js';
 
 export interface TableColumn<Row> {
   id: string;
@@ -36,38 +21,19 @@ export interface TableColumn<Row> {
   pin?: 'start';
 }
 
-export interface TableLabels {
-  loading: string;
-  selectAll: string;
-  selectRow: string;
-}
-
-const defaultLabels: TableLabels = { loading: 'Loading', selectAll: 'Select all rows', selectRow: 'Select row' };
-
 export interface TableProps<Row> {
   label: string;
   columns: readonly TableColumn<Row>[];
   rows: readonly Row[];
   getRowId: (row: Row) => string;
   density?: Density;
-  status?: 'ready' | 'loading' | 'error';
-  refreshing?: boolean;
-  loadingRows?: number;
   emptyState?: React.ReactNode;
-  errorState?: React.ReactNode;
-  onRetry?: () => void;
   sort?: SortState | null;
   onSortChange?: (sort: SortState) => void;
-  selection?: 'none' | 'single' | 'multiple';
-  selectedIds?: ReadonlySet<string>;
-  onSelectionChange?: (ids: Set<string>) => void;
   onRowActivate?: (row: Row) => void;
   stickyHeader?: boolean;
-  virtualize?: boolean;
   maxHeight?: number;
-  overscan?: number;
   minWidth?: number | string;
-  labels?: Partial<TableLabels>;
   className?: string;
 }
 
@@ -113,43 +79,28 @@ interface BodyProps<Row> {
   rows: readonly Row[];
   getRowId: (row: Row) => string;
   density: Density;
-  selection: 'none' | 'single' | 'multiple';
-  selectedIds: ReadonlySet<string>;
   interactive: boolean;
   focusIndex: number;
-  labels: TableLabels;
-  windowed: boolean;
   onRowKeyDown: (event: React.KeyboardEvent<HTMLTableRowElement>, index: number, row: Row) => void;
   onRowClick: (event: React.MouseEvent<HTMLTableRowElement>, index: number, row: Row) => void;
-  onToggleRow: (id: string) => void;
 }
 
 function RowView<Row>({ row, index, body }: { row: Row; index: number; body: BodyProps<Row> }) {
-  const { columns, density, selection, interactive, windowed, labels } = body;
-  const id = body.getRowId(row);
-  const selected = body.selectedIds.has(id);
+  const { columns, density, interactive } = body;
   return (
     <tr
       data-slot="table-row"
       data-row-index={index}
-      data-selected={selected || undefined}
-      aria-selected={selection === 'none' ? undefined : selected}
-      aria-rowindex={windowed ? index + 2 : undefined}
       tabIndex={interactive ? (index === body.focusIndex ? 0 : -1) : undefined}
       onKeyDown={interactive ? (e) => body.onRowKeyDown(e, index, row) : undefined}
       onClick={interactive ? (e) => body.onRowClick(e, index, row) : undefined}
       className={cn(
         rowHeightClass[density],
-        'group/row transition-colors duration-(--if-t-fast) ease-if hover:bg-hover aria-selected:bg-hover',
+        'group/row transition-colors duration-(--if-t-fast) ease-if hover:bg-hover',
         interactive &&
           'cursor-default outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-focus',
       )}
     >
-      {selection === 'multiple' ? (
-        <td className={cn('w-10', cellPadding[density])}>
-          <Checkbox aria-label={labels.selectRow} tabIndex={-1} checked={selected} onCheckedChange={() => body.onToggleRow(id)} />
-        </td>
-      ) : null}
       {columns.map((column, c) => {
         const align = alignOf(column);
         const content = column.cell ? column.cell(row, { index }) : (column.value?.(row) ?? null);
@@ -164,11 +115,10 @@ function RowView<Row>({ row, index, body }: { row: Row; index: number; body: Bod
               alignClass[align],
               'overflow-hidden text-ellipsis whitespace-nowrap text-fg',
               column.numeric && 'if-num tabular-nums',
-              column.pin === 'start' && c === 0 && 'sticky left-0 z-5 bg-bg group-hover/row:bg-hover group-aria-selected/row:bg-hover',
-              c === 0 && selected && 'shadow-[inset_2px_0_0_var(--if-lime)]',
+              column.pin === 'start' && c === 0 && 'sticky left-0 z-5 bg-bg group-hover/row:bg-hover',
             )}
           >
-            {content === null ? <span className="text-fg-2">{UNKNOWN}</span> : content}
+            {content === null ? <span className="text-fg-2">—</span> : content}
           </td>
         );
       })}
@@ -200,60 +150,11 @@ function StatePin({ pinned, children }: { pinned: boolean; children: React.React
   );
 }
 
-function Spacer({ height, colSpan }: { height: number; colSpan: number }) {
-  if (height <= 0) return null;
-  return (
-    <tr aria-hidden="true" data-slot="table-spacer" style={{ height }}>
-      <td colSpan={colSpan} className="p-0" />
-    </tr>
-  );
-}
-
-function VirtualRows<Row>({
-  body,
-  scrollEl,
-  height,
-  overscan,
-  colSpan,
-  pendingFocus,
-}: {
-  body: BodyProps<Row>;
-  scrollEl: HTMLDivElement | null;
-  height: number;
-  overscan: number;
-  colSpan: number;
-  pendingFocus: React.RefObject<number | null>;
-}) {
-  const virtualizer = useVirtualizer({
-    count: body.rows.length,
-    getScrollElement: () => scrollEl,
-    estimateSize: () => ROW_PX[body.density],
-    overscan,
-    initialRect: { width: 0, height },
-  });
-  const items = virtualizer.getVirtualItems();
-  const total = virtualizer.getTotalSize();
-  const top = items.length > 0 ? items[0]!.start : 0;
-  const bottom = items.length > 0 ? total - items[items.length - 1]!.end : 0;
-
-  React.useEffect(() => {
-    const target = pendingFocus.current;
-    if (target === null) return;
-    focusPendingRow(scrollEl, pendingFocus);
-    if (pendingFocus.current !== null) virtualizer.scrollToIndex(target);
-  });
-
-  return (
-    <>
-      <Spacer height={top} colSpan={colSpan} />
-      {items.map((item) => {
-        const row = body.rows[item.index]!;
-        return <RowView key={body.getRowId(row)} row={row} index={item.index} body={body} />;
-      })}
-      <Spacer height={bottom} colSpan={colSpan} />
-    </>
-  );
-}
+const nothingToShow = (
+  <div className="flex flex-col items-center justify-center gap-1 px-4 py-8 text-center">
+    <h3 className="text-md font-medium text-fg">Nothing to show</h3>
+  </div>
+);
 
 export function Table<Row>({
   label,
@@ -261,45 +162,21 @@ export function Table<Row>({
   rows,
   getRowId,
   density = DEFAULT_DENSITY,
-  status = 'ready',
-  refreshing = false,
-  loadingRows = 5,
   emptyState,
-  errorState,
-  onRetry,
   sort = null,
   onSortChange,
-  selection = 'none',
-  selectedIds,
-  onSelectionChange,
   onRowActivate,
   stickyHeader = true,
-  virtualize = false,
   maxHeight,
-  overscan = 8,
   minWidth,
-  labels: labelOverrides,
   className,
 }: TableProps<Row>) {
-  const labels = { ...defaultLabels, ...labelOverrides };
   const scrollRef = React.useRef<HTMLDivElement | null>(null);
-  const [scrollEl, setScrollEl] = React.useState<HTMLDivElement | null>(null);
-  const attachScroll = React.useCallback((el: HTMLDivElement | null) => {
-    scrollRef.current = el;
-    setScrollEl(el);
-  }, []);
   const pendingFocus = React.useRef<number | null>(null);
   const [focusIndex, setFocusIndex] = React.useState(0);
-  const emptySet = React.useMemo(() => new Set<string>(), []);
-  const selected = selectedIds ?? emptySet;
-  const interactive = selection !== 'none' || onRowActivate !== undefined;
-  const showRows = status === 'ready' && rows.length > 0;
-  const windowed = virtualize && showRows;
-  const scrollHeight = maxHeight ?? (virtualize ? 480 : undefined);
-  const scrollable = scrollHeight !== undefined || minWidth !== undefined;
-  const scrollerFocusable = scrollable && (!interactive || windowed || !showRows);
-  const columnCount = columns.length + (selection === 'multiple' ? 1 : 0);
-  const rowIds = React.useMemo(() => rows.map(getRowId), [rows, getRowId]);
+  const interactive = onRowActivate !== undefined;
+  const scrollable = maxHeight !== undefined || minWidth !== undefined;
+  const scrollerFocusable = scrollable && (!interactive || rows.length === 0);
 
   React.useLayoutEffect(() => {
     focusPendingRow(scrollRef.current, pendingFocus);
@@ -310,88 +187,53 @@ export function Table<Row>({
     setFocusIndex(index);
   };
 
-  const toggleRow = (id: string) => {
-    if (selection === 'none') return;
-    onSelectionChange?.(toggleSelection(selected, id, selection));
-  };
-
   const body: BodyProps<Row> = {
     columns,
     rows,
     getRowId,
     density,
-    selection,
-    selectedIds: selected,
     interactive,
     focusIndex: Math.min(focusIndex, Math.max(0, rows.length - 1)),
-    labels,
-    windowed,
     onRowKeyDown: (event, index, row) => {
       if (event.target !== event.currentTarget) return;
       const action = rowKeyAction(event.key, index, rows.length);
       if (action === null) return;
       event.preventDefault();
-      if (action === 'activate') {
-        if (onRowActivate) onRowActivate(row);
-        else toggleRow(getRowId(row));
-      } else if (action === 'toggle') toggleRow(getRowId(row));
-      else focusRow(action);
+      if (action === 'activate') onRowActivate?.(row);
+      else if (action !== 'stay') focusRow(action);
     },
     onRowClick: (event, index, row) => {
       const target = event.target as HTMLElement;
       if (target.closest('a, button, input, [role="checkbox"], [role="button"]')) return;
       setFocusIndex(index);
-      if (selection === 'single') toggleRow(getRowId(row));
       onRowActivate?.(row);
     },
-    onToggleRow: toggleRow,
   };
 
-  const allState = allSelectedState(selected, rowIds);
-  const busy = status === 'loading' || refreshing;
-
   return (
-    <div data-slot="table" data-density={density} data-status={status} className={cn('relative w-full', className)}>
+    <div data-slot="table" data-density={density} className={cn('relative w-full', className)}>
       <div
-        ref={attachScroll}
+        ref={scrollRef}
         data-slot="table-scroll"
         role={scrollable ? 'region' : undefined}
         aria-label={scrollable ? label : undefined}
         tabIndex={scrollerFocusable ? 0 : undefined}
-        style={scrollStyle(scrollHeight, minWidth !== undefined)}
-        className={cn('w-full overflow-x-auto', scrollHeight && 'overflow-y-auto', scrollerFocusable && focusRing)}
+        style={scrollStyle(maxHeight, minWidth !== undefined)}
+        className={cn('w-full overflow-x-auto', maxHeight && 'overflow-y-auto', scrollerFocusable && focusRing)}
       >
         <table
-          role={selection !== 'none' || onRowActivate ? 'grid' : undefined}
-          aria-multiselectable={selection === 'multiple' ? true : undefined}
-          aria-busy={busy || undefined}
-          aria-rowcount={windowed ? rows.length + 1 : undefined}
+          role={interactive ? 'grid' : undefined}
           style={minWidth === undefined ? undefined : { minWidth }}
           className="w-full table-fixed border-separate border-spacing-0 text-fg"
         >
           <caption className="sr-only">{label}</caption>
           <colgroup>
-            {selection === 'multiple' ? <col style={{ width: 40 }} /> : null}
             {columns.map((column) => (
               <col key={column.id} style={widthStyle(column.width)} />
             ))}
           </colgroup>
           <thead>
-            <tr aria-rowindex={windowed ? 1 : undefined} className={headHeightClass[density]}>
-              {selection === 'multiple' ? (
-                <th
-                  scope="col"
-                  className={cn('w-10 border-b border-line bg-bg font-normal', cellPadding[density], stickyHeader && 'sticky top-0 z-10')}
-                >
-                  <Checkbox
-                    aria-label={labels.selectAll}
-                    checked={allState === 'all'}
-                    indeterminate={allState === 'some'}
-                    disabled={!showRows}
-                    onCheckedChange={() => onSelectionChange?.(toggleAll(selected, rowIds))}
-                  />
-                </th>
-              ) : null}
+            <tr className={headHeightClass[density]}>
               {columns.map((column, c) => {
                 const align = alignOf(column);
                 const sortState = ariaSortOf(sort, column.id);
@@ -437,51 +279,13 @@ export function Table<Row>({
               })}
             </tr>
           </thead>
-          <tbody aria-busy={busy || undefined}>
-            {status === 'loading' ? (
-              <>
-                <tr>
-                  <td colSpan={columnCount} className="sr-only">
-                    <span role="status">{labels.loading}</span>
-                  </td>
-                </tr>
-                {Array.from({ length: loadingRows }, (_, r) => (
-                  <tr key={r} data-slot="table-skeleton-row" className={rowHeightClass[density]}>
-                    {selection === 'multiple' ? <td className="w-10" /> : null}
-                    {columns.map((column) => (
-                      <td key={column.id} className={cellPadding[density]}>
-                        <Skeleton
-                          height={12}
-                          className={cn('rounded-xs', alignOf(column) === 'end' && 'ml-auto', column.numeric ? 'w-3/5' : 'w-4/5')}
-                        />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </>
-            ) : status === 'error' ? (
-              <tr data-slot="table-error-row">
-                <td colSpan={columnCount} className="p-0">
-                  <StatePin pinned={minWidth !== undefined}>
-                    {errorState ?? <StateBlock kind="error" thing={label} onRetry={onRetry ?? (() => undefined)} />}
-                  </StatePin>
-                </td>
-              </tr>
-            ) : rows.length === 0 ? (
+          <tbody>
+            {rows.length === 0 ? (
               <tr data-slot="table-empty-row">
-                <td colSpan={columnCount} className="p-0">
-                  <StatePin pinned={minWidth !== undefined}>{emptyState ?? <StateBlock kind="empty" title="Nothing to show" />}</StatePin>
+                <td colSpan={columns.length} className="p-0">
+                  <StatePin pinned={minWidth !== undefined}>{emptyState ?? nothingToShow}</StatePin>
                 </td>
               </tr>
-            ) : windowed ? (
-              <VirtualRows
-                body={body}
-                scrollEl={scrollEl}
-                height={scrollHeight ?? 480}
-                overscan={overscan}
-                colSpan={columnCount}
-                pendingFocus={pendingFocus}
-              />
             ) : (
               rows.map((row, index) => <RowView key={getRowId(row)} row={row} index={index} body={body} />)
             )}
