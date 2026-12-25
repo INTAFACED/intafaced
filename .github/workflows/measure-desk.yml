@@ -25,6 +25,7 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@intafaced/customer^..." build
       - run: |
           test "$(git rev-parse HEAD)" = '${{ matrix.sha }}'
           cd apps/customer
