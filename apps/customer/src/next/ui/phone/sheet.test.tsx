@@ -3,8 +3,11 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { NOT_YET, still } from '../../base/known.ts';
-import type { Account, Live, Market, Plug, Position, Quote, WhatIf, Who } from '../../plug.ts';
+import type { Account, Holding, Live, Market, Plug, Position, Preview, Quote, WhatIf, Who } from '../../plug.ts';
 import type { Money } from '../../plug/money.ts';
+import type { Asset, MarketsPart, Swap } from '../../plug/markets.ts';
+import { formsOf } from '../glass/stage-ask.ts';
+import { Opens, type Any } from './opens.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import type { Times } from '../columns/times.tsx';
 import { Line } from '../sheet/moment.ts';
@@ -21,6 +24,9 @@ vi.mock('./lens.tsx', () => ({
     return null;
   },
 }));
+
+const partial = <T,>(fields: Partial<T>) => fields as T;
+const live = <T,>(value: T) => still<T>({ is: 'known', value, at: 0 });
 
 const fingerOn =
   (el: Element) =>
@@ -47,7 +53,6 @@ it('lets the page zoom until both fingers lift, then takes the next one-finger d
   const rootBox = document.createElement('div'),
     root = createRoot(rootBox),
     put = vi.fn(),
-    partial = <T,>(fields: Partial<T>) => fields as T,
     times = partial<Times>({ line: new Line(), put }),
     plug = partial<Plug>({ account: NOT_YET, holdings: NOT_YET, positions: NOT_YET, worth: () => NOT_YET, change: () => NOT_YET });
   try {
@@ -229,6 +234,140 @@ const scale = (grip: boolean): Seen => ({
   again() {},
 });
 
+function orderSheet(
+  page: (plug: Plug) => Any,
+  check: (box: HTMLDivElement, opened: readonly (Any | null)[]) => void,
+  swap?: MarketsPart['swap'],
+): void {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ currentTime: 0, cancel() {} }) as Animation);
+  const box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box),
+    opened: (Any | null)[] = [],
+    name = { name: 'Solana', group: 'crypto' } as const,
+    market = partial<Market>({
+      ...name,
+      id: 'SOL-PERP',
+      base: 'SOL',
+      quote: 'USDC',
+      kind: 'perp',
+      open: true,
+      maxLeverage: 20,
+      priceStep: () => '1',
+    }),
+    spot = { ...market, id: 'SOL-USDC', kind: 'spot' as const },
+    sol = partial<Asset>({
+      ...name,
+      id: 'SOL',
+      symbol: 'SOL',
+      main: market.id,
+      future: market.id,
+      own: spot.id,
+      markets: [market.id, spot.id],
+    }),
+    quote = partial<Quote>({ mark: '60' }),
+    price = live(quote),
+    plug = partial<Plug>({
+      markets: live([market, spot]),
+      quotes: live({ [market.id]: quote, [spot.id]: quote }),
+      quote: () => price,
+      account: NOT_YET,
+      book: () => NOT_YET,
+      candles: () => ({ ...NOT_YET, older: async () => false }),
+      orders: live([]),
+      positions: live([]),
+      holdings: live([partial<Holding>({ asset: 'SOL', where: 'trading', amount: '3.5', value: '210' })]),
+      daily: partial<MarketsPart>({ assets: live([sol]), asset: () => live(sol), ...(swap && { swap }) }),
+      preview: () => partial<Preview>({ problems: [], liquidation: { before: null, after: null } }),
+    });
+  try {
+    const sheet = { id: 1, page: page(plug), line: null, out: false };
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <Opens.Provider value={(next) => opened.push(next)}>
+            <SheetIs
+              sheet={sheet}
+              at={0}
+              z={0}
+              top
+              next={null}
+              from={null}
+              close={vi.fn()}
+              stay={() => true}
+              gone={vi.fn()}
+              under={() => null}
+            />
+          </Opens.Provider>
+        </HouseIs.Provider>,
+      ),
+    );
+    check(box, opened);
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+}
+
+// Catches: the words are read correctly, then the phone drops the amount or opens Now instead of a limit (#17898, #17540).
+it.each([
+  { line: 'sell half of my sol at 70', ask: { from: 'SOL', to: 'USDC', give: '1.75', at: '70' } },
+  { line: 'buy $500 sol @ 55', ask: { from: 'USDC', to: 'SOL', give: '500', at: '55' } },
+])('asks for the exact conversion behind “$line”', ({ line, ask }) => {
+  const swap = vi.fn<MarketsPart['swap']>(() => partial<Swap>({ problems: [], draft: null }));
+  orderSheet(
+    (plug) => formsOf(plug, line)[0]!.page,
+    (box, opened) => {
+      const field = (name: string) => box.querySelector<HTMLInputElement>(`[aria-label="${name}"]`)!.value;
+      const buys = ask.from === 'USDC';
+      expect(field(buys ? 'You pay' : 'You sell')).toBe(ask.give);
+      expect(field(buys ? 'At or below, a price' : 'At or above, a price')).toBe(ask.at);
+      expect(swap).toHaveBeenLastCalledWith(ask);
+      expect(opened).toEqual([]);
+    },
+    swap,
+  );
+});
+
+// Catches: after removing a stop, the reference limit still took a finger meant to scroll (#17672). Only the selected line may move.
+it('lets the limit take a drag only after selection, and reviews the edited price with the original terms', () => {
+  orderSheet(
+    () => ({ k: 'trade', market: 'SOL-PERP', id: 'SOL', side: 'long', amount: '1500', lever: 3, at: '55', stop: '50', target: '70' }),
+    (box, opened) => {
+      const touch = fingerOn(Object.assign(box.querySelector('canvas')!, { seen: scale(false) })),
+        press = (word: string) => act(() => [...box.querySelectorAll('button')].find((b) => b.textContent === word)!.click());
+      press('None');
+      // The test plot runs from 200 to zero, one dollar per pixel. The limit at 55 is 145 pixels down.
+      expect(touch('touchstart', 145)).toBe(false);
+      touch('touchcancel', 145);
+      act(() => box.querySelector<HTMLInputElement>('[aria-label="At or below, a price"]')!.focus());
+      expect(touch('touchstart', 145)).toBe(true);
+      touch('touchmove', 155);
+      touch('touchend', 155);
+      expect(opened).toEqual([]);
+      press('Review');
+      expect(opened).toEqual([
+        {
+          k: 'sure',
+          draft: {
+            do: 'open',
+            market: 'SOL-PERP',
+            side: 'long',
+            kind: 'limit',
+            price: '45',
+            size: { in: 'quote', amount: '1500' },
+            leverage: '3',
+            stop: 'none',
+            target: '70',
+          },
+        },
+      ]);
+    },
+  );
+});
+
 function chart(mode: 'point' | 'drag', check: (touch: ReturnType<typeof fingerOn>, prices: string[], seen: Seen) => void): void {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const box = document.body.appendChild(document.createElement('div')),
@@ -334,8 +473,6 @@ it('pins the price through a refresh and blocks a stale or crossed stop', () => 
     root = createRoot(box),
     seen = scale(false),
     open = vi.fn(),
-    partial = <T,>(some: Partial<T>) => some as T,
-    live = <T,>(value: T) => still<T>({ is: 'known', value, at: 0 }),
     market = partial<Market>({ id: 'BTC-PERP', base: 'BTC', quote: 'USDC', priceStep: () => '1' }),
     plug = partial<Plug>({
       markets: live([market]),
