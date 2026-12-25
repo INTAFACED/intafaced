@@ -38,7 +38,7 @@ export default ({
       ...(process.env.LOCAL_STACK_TEST_REGION_SERVED === 'off' ? { DEFAULT_REGION: 'AA' } : {}),
     };
     for (const [k, service] of Object.entries(EDGE_UPSTREAMS)) env[k] = urlOf(service);
-    const off = edgeUpstreamsOff(EDGE_UPSTREAMS);
+    const off = [...new Set([...edgeUpstreamsOff(EDGE_UPSTREAMS), 'PAY_URL'])];
     if (off.length) env.EDGE_UPSTREAMS_OFF = off.join(',');
     return env;
   },

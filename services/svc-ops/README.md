@@ -21,7 +21,7 @@ No recipes and no `post`; reversals call svc-ledger `operatorReverse`. Holding a
 
 - Restore stamps and reversals need a second founder's approval; a crash after identity spends it makes the retry refuse `action_approval.not_founders` (no value moved; issue a fresh one). Blank owner setting: `OPS_RESTORE_TARGET` (`ops.restore_target_unset`).
 - The ledger refuses a reversal that would touch a customer's balance (`ledger.custody_layer_off`).
-- Joint restore compares bank, pay and identity live row counts only while svc-ledger's posting freeze is on (`LEDGER_URL` `/health` `postingEnabled`).
+- Joint restore compares ledger, bank and identity live row counts only while svc-ledger's posting freeze is on (`LEDGER_URL` `/health` `postingEnabled`). (`svc-pay` was retired under `project-state#5641`, `project-state decision PR #5314` / `#5610`, tag `before-purge-2026-12-25`.)
 - Alerts: blank `OPS_RECON_ALERT_REPEAT_SECONDS` means no re-send (`repeat_unset`). A check with no data or an error is `alerting`.
 
 ## Outreach enquiries

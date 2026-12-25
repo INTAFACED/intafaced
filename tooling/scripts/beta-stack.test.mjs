@@ -87,6 +87,7 @@ test('beta sets 30s ws heartbeat and quiet edge request logging while local stac
   assert.equal(wsEnv('https://beta.intafaced.com').WS_HEARTBEAT_MS, '30000');
   assert.equal(edgeEnv(null).EDGE_REQUEST_LOGGING, undefined);
   assert.equal(edgeEnv('https://beta.intafaced.com').EDGE_REQUEST_LOGGING, 'false');
+  assert.ok((edgeEnv(null).EDGE_UPSTREAMS_OFF ?? '').split(',').includes('PAY_URL'));
 });
 
 test('fast reconciliation settle/poll overrides activate only when LOCAL_STACK_FAST_RECON=1 and LOCAL_STACK_PG_DURABLE!=1 (never on beta)', async () => {

@@ -575,7 +575,7 @@ export function describeRequest(request: DeskRequest): string {
     case 'ops.restore.record':
       return `Record a joint-restore stamp for svc-${request.service}: its ${request.stampKind} position is ${request.watermark}. The stamp is what the restore compares that service's live position with; a later stamp for the same service takes its place, and the earlier one stays listed. Nothing is restored and no money moves.`;
     case 'ops.restore.finalize':
-      return `Finalize joint restore ${request.restoreNo} at cut-off ${request.cutOff}. svc-ops checks again that the ledger, identity, bank and pay each match their stamp and wrote nothing after the cut-off, and refuses if any does not; only then is the run recorded as restored. No money moves.`;
+      return `Finalize joint restore ${request.restoreNo} at cut-off ${request.cutOff}. svc-ops checks again that the ledger, identity and bank each match their stamp and wrote nothing after the cut-off, and refuses if any does not; only then is the run recorded as restored. No money moves.`;
   }
 }
 

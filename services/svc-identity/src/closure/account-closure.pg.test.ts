@@ -85,7 +85,6 @@ if (!available) {
   let bankResult: ClosureCheckResult = { ok: true, blockers: [], balances: [] };
   let tradeResult: ClosureCheckResult = { ok: true, blockers: [], balances: [] };
   let p2pResult: ClosureCheckResult = { ok: true, blockers: [], balances: [] };
-  let payResult: ClosureCheckResult = { ok: true, blockers: [], balances: [] };
   let now = new Date('2026-10-18T00:00:00.000Z');
   const deps = {
     sql: db.sql,
@@ -103,7 +102,6 @@ if (!available) {
       bank: { check: async () => bankResult },
       trade: { check: async () => tradeResult },
       p2p: { check: async () => p2pResult },
-      pay: { check: async () => payResult },
     },
     now: () => now,
   } as ClosureDeps;
@@ -129,7 +127,6 @@ if (!available) {
     bankResult = { ok: true, blockers: [], balances: [] };
     tradeResult = { ok: true, blockers: [], balances: [] };
     p2pResult = { ok: true, blockers: [], balances: [] };
-    payResult = { ok: true, blockers: [], balances: [] };
     now = new Date('2026-10-18T00:00:00.000Z');
   });
 
@@ -365,17 +362,6 @@ if (!available) {
       expect(await closure.finalize(10)).toEqual({ closed: 0, blocked: 1 });
       const alive = await db.sql<Array<{ status: string }>>`SELECT status FROM users WHERE id = ${down.user.userId}`;
       expect(alive[0]?.status).toBe('active');
-    });
-
-    // Catches: the waiting period ending in a closed account while svc-pay holds a screening case; compliance and held money
-    it('does not finalise while svc-pay holds an open screening case', async () => {
-      const { user } = await openClean();
-      now = new Date('2026-10-25T00:00:00.000Z');
-      payResult = { ok: true, blockers: [{ code: 'open_screening_case', count: 1 }], balances: [] };
-      expect(await closure.finalize(10)).toEqual({ closed: 0, blocked: 1 });
-      const row = await db.sql<Array<{ status: string }>>`SELECT status FROM users WHERE id = ${user.userId}`;
-      expect(row[0]?.status).toBe('active');
-      expect((await closure.status(user.userId))?.blockers).toEqual([{ code: 'open_screening_case', count: 1 }]);
     });
 
     it('closes once after the date, refuses sign-in, refresh, and API keys, and keeps the user row', async () => {

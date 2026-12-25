@@ -132,9 +132,6 @@ import * as m_ops_restore_procedures from './ops-restore-procedures.js';
 import * as m_p2p_disputes_procedures from './p2p-disputes-procedures.js';
 import * as m_p2p_ops_procedures from './p2p-ops-procedures.js';
 import * as m_p2p_procedures from './p2p-procedures.js';
-import * as m_pay_account_controls_procedures from './pay-account-controls-procedures.js';
-import * as m_pay_founder_admin_procedures from './pay-founder-admin-procedures.js';
-import * as m_pay_withdrawal_procedures from './pay-withdrawal-procedures.js';
 import * as m_protocol_amm_procedures from './protocol-amm-procedures.js';
 import * as m_protocol_chain_procedures from './protocol-chain-procedures.js';
 import * as m_protocol_pq_account_procedures from './protocol-pq-account-procedures.js';
@@ -561,7 +558,6 @@ const part_bank_transfers_procedures: readonly ProcedureRecord[] = [
 
 const part_home_work_items_procedures: readonly ProcedureRecord[] = [
   m_home_work_items_procedures.IDENTITY_WORK_ITEMS,
-  m_home_work_items_procedures.PAY_WORK_ITEMS,
   m_home_work_items_procedures.TRADE_WORK_ITEMS,
 ];
 
@@ -1244,22 +1240,6 @@ const part_p2p_procedures: readonly ProcedureRecord[] = [
   m_p2p_procedures.P2P_INSTRUMENTS_ACCESS_LOG,
 ];
 
-const part_pay_account_controls_procedures: readonly ProcedureRecord[] = [
-  m_pay_account_controls_procedures.PAY_ACCOUNT_CONTROLS_GET_STATE,
-  m_pay_account_controls_procedures.PAY_ACCOUNT_CONTROLS_HISTORY,
-  m_pay_account_controls_procedures.PAY_ACCOUNT_CONTROLS_CHANGE,
-];
-
-const part_pay_founder_admin_procedures: readonly ProcedureRecord[] = [
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_LIMITS_LIST,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_LIMITS_CUSTOMER,
-];
-
-const part_pay_withdrawal_procedures: readonly ProcedureRecord[] = [
-  m_pay_withdrawal_procedures.PAY_WITHDRAWAL_LIMITS,
-  m_pay_withdrawal_procedures.PAY_WITHDRAWAL_TIER_LIMITS,
-];
-
 const part_protocol_amm_procedures: readonly ProcedureRecord[] = [m_protocol_amm_procedures.PROTOCOL_AMM_PAIRS];
 
 const part_protocol_chain_procedures: readonly ProcedureRecord[] = [
@@ -1924,9 +1904,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_p2p_disputes_procedures,
   ...part_p2p_ops_procedures,
   ...part_p2p_procedures,
-  ...part_pay_account_controls_procedures,
-  ...part_pay_founder_admin_procedures,
-  ...part_pay_withdrawal_procedures,
   ...part_protocol_amm_procedures,
   ...part_protocol_chain_procedures,
   ...part_protocol_pq_account_procedures,

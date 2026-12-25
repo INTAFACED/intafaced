@@ -71,9 +71,6 @@ services:
     environment:
       IDENTITY_ADMISSION_SECRET: ${IDENTITY_TRADE_ADMISSION_SECRET:?run local-test-compose-env.mjs}
     healthcheck: *tester-healthcheck-app
-  svc-pay:
-    environment:
-      IDENTITY_ADMISSION_SECRET: ${IDENTITY_PAY_ADMISSION_SECRET:?run local-test-compose-env.mjs}
   svc-ws:
     environment:
       IDENTITY_OWNERSHIP_SECRET: ${IDENTITY_WS_AUTHORITY_SECRET:?run local-test-compose-env.mjs}
