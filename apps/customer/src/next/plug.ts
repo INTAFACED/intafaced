@@ -1280,4 +1280,6 @@ export interface Plug {
   replay?: ReplayPart;
   /** Historical clock for an isolated desk. Quote delivery can be recent while the price is historical. */
   replayAt?: Time;
+  /** One short sentence with one button at the seven moments that matter, behind the `one-line` switch: `plug/lines.ts`. */
+  lines?: import('./plug/lines.ts').Lines;
 }
