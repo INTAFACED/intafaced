@@ -264,6 +264,14 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
     let maxConcurrent = 0;
     let fillsCalls = 0;
     const gates: { resolve: () => void; signal?: AbortSignal }[] = [];
+    let wakeGate: (() => void) | null = null;
+    const waitForGates = async (count: number) => {
+      while (gates.length < count) {
+        await new Promise<void>((resolve) => {
+          wakeGate = resolve;
+        });
+      }
+    };
 
     const reads: ReplayAddressReads = {
       fills: vi.fn(async (_addr, _turn, opts) => {
@@ -285,6 +293,9 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
               },
               signal: opts?.signal,
             });
+            const wake = wakeGate;
+            wakeGate = null;
+            wake?.();
           });
           return { fromMs: null, lines: fills };
         } finally {
@@ -324,8 +335,7 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
     const d4 = manager.fromAddress('visitor:d', { address: addressOf(4) });
 
     expect(await c2).toMatchObject({ ok: false, failure: 'no_answer' });
-    await Promise.resolve();
-    await Promise.resolve();
+    await waitForGates(2);
     expect(maxConcurrent).toBeLessThanOrEqual(2);
     expect(manager.stats().running).toBe(2);
     expect(manager.stats().waiting).toBe(1);
@@ -365,7 +375,7 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
     // After cache TTL expires (16 minutes), a fresh lookup reads again.
     nowMs += 16 * 60_000;
     const e1Fresh = manager.fromAddress('visitor:e', { address: addressOf(1) });
-    await Promise.resolve();
+    await waitForGates(1);
     while (gates.length > 0) gates.shift()?.resolve();
     expect((await e1Fresh).ok).toBe(true);
     expect(fillsCalls).toBe(callsBeforeCacheHit + 1);
@@ -383,8 +393,7 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
     expect(polled?.state).toBe('reading');
     const cancelled = manager.lookup('visitor:h', { kind: 'cancel' });
     expect(cancelled?.state).toBe('cancelled');
-    await Promise.resolve();
-    await Promise.resolve();
+    for (let i = 0; i < 12 && manager.stats().running > 0; i += 1) await Promise.resolve();
     expect(manager.stats().running).toBe(0);
   });
 });
