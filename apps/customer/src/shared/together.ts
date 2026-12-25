@@ -269,7 +269,7 @@ export function gatherer(
     pruneIdleTokens(token);
     inFlight.set(token, (inFlight.get(token) ?? 0) + 1);
     try {
-      // Several readers asked for the same URL. Falling back here would send one GET per reader (project-state#5640).
+      // Several readers asked for the same URL. Falling back here would send one GET per reader.
       if (only) return settlePart(only, { response: await send(only.url, token, batchController.signal) });
       const params = parts.map(({ part }) => `ask=${encodeURIComponent(part.url)}`);
       parts.forEach(({ etag }, idx) => {
