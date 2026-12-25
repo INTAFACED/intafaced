@@ -1,0 +1,40 @@
+name: Measure repeated formatting on a hosted runner
+on:
+  push:
+    branches: [measure/format-twice-5643]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 17
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+      - name: Check the exact application commit
+        run: |
+          cp measure-format.py "$RUNNER_TEMP/"
+          git checkout --detach HEAD^
+          git rev-parse HEAD
+          git update-ref refs/remotes/origin/main HEAD^
+          git config user.name "Measure"
+          git config user.email "measure@example.invalid"
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm check | tee "$RUNNER_TEMP/check-output"
+          grep -F '✔' "$RUNNER_TEMP/check-output"
+          test -s node_modules/.cache/prettier-write
+          git diff --exit-code
+          node --test tooling/check.test.mjs
+      - name: Reformat edited files and compare bytes, CPU, elapsed time and peak memory
+        run: |
+          git checkout --detach HEAD^
+          python3 -u "$RUNNER_TEMP/measure-format.py"
+
