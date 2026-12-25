@@ -1659,10 +1659,10 @@ function Replay({ trade: t, stage, m, close }: { trade: Trade; stage: Stage; m: 
   useEffect(() => {
     if (!runs) return;
     let id = 0,
-      last = performance.now();
+      last = performance.now() + 1500;
     const step = (n: number) => {
-      const by = (n - last) / 6500;
-      last = n;
+      const by = Math.max(0, n - last) / 6500;
+      last = Math.max(n, last);
       go((v) => Math.min(1, v + by));
       id = requestAnimationFrame(step);
     };

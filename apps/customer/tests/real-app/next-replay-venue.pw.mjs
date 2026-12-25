@@ -59,9 +59,12 @@ test('J-charts-desk-20 #4 close two trades, replay the first and leave the same 
   const replay = page.getByRole('group', { name: 'Trade played back' });
   await expect(replay).toContainText('ETH long 0.1', wait);
   const time = replay.getByRole('slider', { name: 'Moment' });
+  await expect(time).toHaveValue('0');
   await time.press('Home');
+  await expect(button(replay, 'Play')).toBeVisible();
   await expect(time).toHaveValue('0');
   await time.press('End');
+  await expect(time).toHaveValue('1000');
   await expect(replay).toContainText(results[0]);
   await button(replay, 'Back to chart').click();
   await expect(replay).toHaveCount(0);
