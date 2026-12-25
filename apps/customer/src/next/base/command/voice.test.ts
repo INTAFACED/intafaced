@@ -268,30 +268,77 @@ describe('LocalVoice (100% on-device)', () => {
     ]);
   });
 
-  it('downloads an on-device language pack when downloadable and never falls back to cloud', async () => {
-    let installed = false;
+  it('asks before the first download, handles "Not now" and failed retries, and asks the same way for the second language', async () => {
+    const installed = new Set<string>();
+    let failOnce = true;
     const installCalls: unknown[] = [];
     const { Ctor, instances } = makeFakeRecognition({
-      avail: async () => (installed ? 'available' : 'downloadable'),
+      avail: async (opts) => (installed.has(opts.langs[0]!) ? 'available' : 'downloadable'),
       install: async (opts) => {
         installCalls.push(opts);
-        installed = true;
+        if (failOnce) {
+          failOnce = false;
+          return false;
+        }
+        installed.add(opts.langs[0]!);
         return true;
       },
     });
     const statuses: string[] = [];
     const v = new LocalVoice(
       { onHear: () => undefined, onChange: (s) => statuses.push(s.status) },
-      { lang: 'de-DE', env: { Recognition: Ctor } },
+      { lang: 'en-US', env: { Recognition: Ctor } },
     );
 
     expect(await v.probe()).toBe('downloadable');
-    expect(await v.start(MARKETS)).toBe(true);
-    expect(installCalls).toEqual([{ langs: ['de-DE'], processLocally: true }]);
+
+    // First press must NEVER start downloading 230 MB without confirmation.
+    expect(await v.start(MARKETS)).toBe(false);
+    expect(installCalls).toHaveLength(0);
+    expect(v.read().status).toBe('confirm-download');
+    expect(v.read().downloadPrompt).toEqual({
+      text: 'Speaking needs a one-time download of about 230 MB. Your voice then stays on this computer.',
+      failed: false,
+    });
+
+    // "Not now" dismisses without downloading.
+    v.dismissDownload();
+    expect(v.read().status).toBe('downloadable');
+    expect(v.read().downloadPrompt).toBeNull();
+    expect(installCalls).toHaveLength(0);
+
+    // Press again -> click "Download" -> broken download says so and allows retry.
+    expect(await v.start(MARKETS)).toBe(false);
+    expect(await v.confirmDownload(MARKETS)).toBe(false);
+    expect(installCalls).toEqual([{ langs: ['en-US'], processLocally: true }]);
+    expect(v.read().status).toBe('confirm-download');
+    expect(v.read().downloadPrompt?.failed).toBe(true);
+    expect(v.read().downloadPrompt?.text).toMatch(/didn’t finish/i);
+
+    // Retry succeeds and begins listening locally.
+    expect(await v.confirmDownload(MARKETS)).toBe(true);
     expect(statuses).toContain('downloading');
     expect(v.read().status).toBe('listening');
     expect(instances[0]!.processLocally).toBe(true);
-    expect(instances[0]!.lang).toBe('de-DE');
+    expect(instances[0]!.lang).toBe('en-US');
+
+    // Switching to the second language (de-DE) while active asks before downloading instead of auto-installing.
+    v.setLang('de-DE');
+    await vi.waitFor(() => expect(v.read().status).toBe('confirm-download'));
+    expect(installCalls).toHaveLength(2); // still only the two EN calls
+    expect(v.read().lang).toBe('de-DE');
+    expect(v.read().status).toBe('confirm-download');
+    expect(v.read().downloadPrompt).toEqual({
+      text: 'German speaking needs a one-time download of about 205 MB. Your voice then stays on this computer.',
+      failed: false,
+    });
+
+    // Confirming DE installs DE and starts listening in German.
+    expect(await v.confirmDownload(MARKETS)).toBe(true);
+    expect(installCalls).toHaveLength(3);
+    expect(installCalls[2]).toEqual({ langs: ['de-DE'], processLocally: true });
+    expect(v.read().status).toBe('listening');
+    expect(instances[1]!.lang).toBe('de-DE');
   });
 
   it('aborts cleanly if closed while an async availability check is in flight', async () => {
@@ -666,5 +713,66 @@ describe('⌘K spoken-trade wiring', () => {
         keyCode: 9,
       }),
     ).toBe(false);
+  });
+
+  it('offers one quiet teen/ten sound-alike ("or $15?") for spoken trades without blocking, and never for typed text', () => {
+    let clock = 10_000;
+    const { box, review } = makeBox(true, { now: () => clock });
+
+    // 1. Spoken single-reading trade with teen/ten amount -> understood as $50 (at = 0, Enter works!) + quiet "or $15?"
+    box.say('long btc 50 stop 3%');
+    const spokenRow = box.read().rows[0];
+    expect(box.read().at).toBe(0);
+    expect(spokenRow?.title).toBe('Long BTC, 50 USDC');
+    expect(spokenRow?.soundAlike).toEqual({ label: 'or $15?', line: 'long btc $15 stop 3%' });
+
+    // German teen/ten words ("fünfzehn"/"fünfzig") work the same way.
+    box.say('long btc fünfzig dollar stopp 3%');
+    expect(box.read().rows[0]?.soundAlike?.label).toBe('or $15?');
+    box.say('long btc fünfzehn dollar stopp 3%');
+    expect(box.read().rows[0]?.soundAlike?.label).toBe('or $50?');
+
+    // Spoken percentage sound-alike ("close 15% of btc" -> "or 50%?") on a held position
+    const heldBox = makeBox(false).box;
+    heldBox.say('close 15% of btc');
+    expect(heldBox.read().rows[0]?.soundAlike?.label).toBe('or 50%?');
+
+    // Spoken price sound-alike ("long eth $500 limit 1450 stop 1400" -> "or 1,415?"; impossible swaps stay omitted)
+    box.say('long eth $500 limit 1450 stop 1400');
+    expect(box.read().rows[0]?.soundAlike).toEqual({ label: 'or 1,415?', line: 'long eth $500 limit 1415 stop 1400' });
+    // Spoken stop percentage sound-alike ("long sol $500 stop 15%" -> "or 50%?")
+    box.say('long sol $500 stop 15%');
+    expect(box.read().rows[0]?.soundAlike?.label).toBe('or 50%?');
+    // Impossible/far-from-market price swap is never offered
+    box.say('long btc 500 limit 40000 stop 13000');
+    expect(box.read().rows[0]?.soundAlike).toBeUndefined();
+
+    // Discarded self-corrected teen/ten number does NOT offer a bogus sound-alike.
+    box.say('long btc 50 bucks wait no make it 200 stop 3%');
+    expect(box.read().rows[0]?.title).toBe('Long BTC, 200 USDC');
+    expect(box.read().rows[0]?.soundAlike).toBeUndefined();
+
+    // Leverage ("15x") is never treated as an amount/price/% sound-alike.
+    box.say('long btc 200 15x stop 3%');
+    expect(box.read().rows[0]?.soundAlike).toBeUndefined();
+
+    // Clicking "or $15?" switches cleanly to typed $15 (no soundAlike nagging afterward) and Review never blocks.
+    box.say('long btc 50 stop 3%');
+    const altLine = box.read().rows[0]!.soundAlike!.line;
+    box.type(altLine);
+    expect(box.read().rows[0]?.title).toBe('Long BTC, 15 USDC');
+    expect(box.read().rows[0]?.soundAlike).toBeUndefined();
+
+    // 2. Typed text NEVER shows a sound-alike offer.
+    box.type('long btc 50 stop 3%');
+    expect(box.read().rows[0]?.title).toBe('Long BTC, 50 USDC');
+    expect(box.read().rows[0]?.soundAlike).toBeUndefined();
+
+    // 3. Spoken trade with sound-alike never blocks pressing Enter to open Review for the understood amount once seen.
+    box.say('long btc 50 stop 3%');
+    clock += 1_000;
+    box.run(box.read().rows[0]);
+    expect(review).toHaveBeenCalledTimes(1);
+    expect(review).toHaveBeenCalledWith(expect.objectContaining({ do: 'open', market: 'BTC-PERP', size: { in: 'quote', amount: '50' } }));
   });
 });

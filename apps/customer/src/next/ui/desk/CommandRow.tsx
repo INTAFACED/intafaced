@@ -35,10 +35,12 @@ export function RowView({
   row,
   plug,
   props,
+  onSoundAlike,
 }: {
   row: Row;
   plug: Plug;
   props: HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLDivElement> };
+  onSoundAlike?: (line: string) => void;
 }) {
   const t = row.thing;
   return (
@@ -47,6 +49,20 @@ export function RowView({
       <span className="k-title" data-tone={row.tone}>
         {said(row.title)}
       </span>
+      {row.soundAlike && onSoundAlike && (
+        <button
+          type="button"
+          className="voiceAlt"
+          tabIndex={-1}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onSoundAlike(row.soundAlike!.line);
+          }}
+        >
+          {dollars(row.soundAlike.label)}
+        </button>
+      )}
       <span className="k-note">
         {t.is === 'line' ? (
           <LineNote row={row} />

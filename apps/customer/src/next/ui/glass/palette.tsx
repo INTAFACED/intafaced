@@ -19,7 +19,7 @@ import {
   type ReactNode,
 } from 'react';
 import { UNSEEN } from '../../base/command/command.ts';
-import { useVoice, type Row as Found } from '../../base/command/index.ts';
+import { useVoice, type Row as Found, type SoundAlike } from '../../base/command/index.ts';
 import { NOTHING } from '../../base/nowhere.ts';
 import { STOP_SAYS, aheadAt, stopOf, targetOf } from '../../base/exits.ts';
 import { NOT_YET } from '../../base/known.ts';
@@ -130,6 +130,7 @@ interface Entry {
   page?: Page | null;
   say?: string;
   row?: Found;
+  soundAlike?: SoundAlike;
   look: ReactNode;
   /** A sentence that was understood: its few figures, side by side. */ sum?: ReactNode;
   /** What the bright press says. Null: there is nothing to press. */ verb?: string | null;
@@ -511,6 +512,7 @@ function found(
         ),
         title: plain(r.title),
         note: r.off ?? plain(r.note),
+        ...(r.soundAlike ? { soundAlike: r.soundAlike } : {}),
         page,
         ...(draft
           ? {
@@ -813,7 +815,11 @@ export function Palette({
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      voice.abort();
+      if (voice.state.status === 'confirm-download') {
+        voice.dismissDownload();
+        return;
+      }
+      if (voice.state.status === 'listening') voice.abort();
       if (st.text) cmd.c.type('');
       else shut();
     } else if (e.key === 'Enter') {
@@ -869,11 +875,11 @@ export function Palette({
                   }
                 }}
                 onPaste={() => {
-                  voice.abort();
+                  if (voice.state.status === 'listening') voice.abort();
                   voice.clearNotice();
                 }}
                 onChange={(e) => {
-                  voice.abort();
+                  if (voice.state.status === 'listening') voice.abort();
                   voice.clearNotice();
                   if (!cmd.c.read().open) cmd.c.open();
                   cmd.c.type(e.target.value);
@@ -952,6 +958,21 @@ export function Palette({
                   <h4 aria-live="polite">
                     {move === null ? on!.title : reviewing ? 'Finish the review first' : home ? 'Price scenario' : question(move)}
                   </h4>
+                  {move === null && on!.soundAlike ? (
+                    <button
+                      type="button"
+                      className="voice-alt"
+                      onPointerDown={(e) => e.preventDefault()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (voice.state.status === 'listening') voice.abort();
+                        cmd.c.type(on!.soundAlike!.line);
+                        field.current?.focus();
+                      }}
+                    >
+                      {on!.soundAlike.label}
+                    </button>
+                  ) : null}
                   {move === null ? <small>{on!.note}</small> : null}
                   {on!.verb === null ? null : (
                     <button type="button" className="main-do" onPointerDown={(e) => e.preventDefault()} onClick={() => take(on)}>
@@ -1068,6 +1089,35 @@ export function Palette({
                 </aside>
               </>
             )}
+            {voice.state.status === 'confirm-download' && voice.state.downloadPrompt ? (
+              <div className="voice-ask" role="region" aria-label="On-device voice download">
+                <span>{voice.state.downloadPrompt.text}</span>
+                <span className="voice-ask-acts">
+                  <button
+                    type="button"
+                    className="voice-ask-go"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      voice.confirmDownload();
+                    }}
+                  >
+                    {voice.state.downloadPrompt.failed ? 'Try again' : 'Download'}
+                  </button>
+                  <button
+                    type="button"
+                    className="voice-ask-no"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      voice.dismissDownload();
+                    }}
+                  >
+                    Not now
+                  </button>
+                </span>
+              </div>
+            ) : null}
             <p className={`hint${voiceQuiet ? ' voice-quiet' : ''}`} role="status" aria-live="polite" hidden={!hintText}>
               {hintText ?? ''}
             </p>

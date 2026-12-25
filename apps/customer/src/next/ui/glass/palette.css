@@ -175,6 +175,55 @@
     background: none;
     box-shadow: none;
   }
+  & .voice-ask {
+    position: absolute;
+    left: 10px;
+    right: 322px;
+    bottom: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: calc(8px * var(--k));
+    font-size: 11.5px;
+    line-height: 1.35;
+    color: var(--w2);
+    background: rgba(var(--g1), 0.96);
+    box-shadow:
+      inset 0 0 0 1px rgba(var(--t3), 0.14),
+      0 8px 24px rgba(0, 0, 0, 0.36);
+  }
+  & .voice-ask-acts {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+  }
+  & .voice-ask-go,
+  & .voice-ask-no {
+    height: 24px;
+    padding-inline: 9px;
+    border-radius: calc(6px * var(--k));
+    font-size: 11.5px;
+    font-weight: 540;
+    white-space: nowrap;
+  }
+  & .voice-ask-go {
+    color: var(--w1);
+    background: rgba(var(--t2), 0.22);
+    box-shadow: inset 0 0 0 1px rgba(var(--t2), 0.45);
+    &:hover {
+      background: rgba(var(--t2), 0.32);
+    }
+  }
+  & .voice-ask-no {
+    color: var(--w3);
+    &:hover {
+      color: var(--w1);
+      background: rgba(var(--t3), 0.08);
+    }
+  }
 }
 @keyframes drop {
   from {
@@ -204,6 +253,26 @@
 }
 .glass .found:is(.answer, .none) .hint.voice-quiet {
   margin-top: 8px;
+}
+.glass .found:is(.answer, .none) .voice-ask {
+  position: static;
+  margin-top: 10px;
+}
+.glass .answer .voice-alt {
+  flex: none;
+  height: 22px;
+  padding-inline: 8px;
+  border-radius: calc(6px * var(--k));
+  font-size: 11.5px;
+  font-weight: 520;
+  color: var(--w3);
+  background: rgba(var(--t3), 0.06);
+  box-shadow: inset 0 0 0 1px rgba(var(--t3), 0.14);
+  white-space: nowrap;
+  &:hover {
+    color: var(--w1);
+    background: rgba(var(--t3), 0.14);
+  }
 }
 .glass .palette.open:has(.answer, .none) {
   /* never as wide as to lie over the column at the right */

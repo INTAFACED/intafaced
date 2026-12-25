@@ -20,6 +20,7 @@ import { BEGUN, EXACT, GAPPED, INSIDE, type Names, type Tier, WORDS, fits, named
 import { isPersonalWord, type Mine, type Word } from './mine.ts';
 import { badNumberIn, numbersIn } from './numbers.ts';
 import { typedRow } from './typed.ts';
+import { soundAlikeFor, soundAlikeForTyped, type SoundAlike } from './sound-alike.ts';
 import { amountOf, describe, meaning } from './words.ts';
 import { keys } from '../keys.ts';
 
@@ -117,6 +118,8 @@ export interface Row {
   of?: readonly MarketId[];
   /** What its figure is read from, when it is only read while somebody watches it: the box does so for as long as the row stands. */
   from?: Live<unknown>;
+  /** Quiet teen/ten sound-alike offer (e.g. "or $15?") for spoken inputs only; never blocks and never set for typed text. */
+  soundAlike?: SoundAlike;
   /** For an order that waits: everything a screen can draw of it, and whole lines to go on with. */
   wait?: WaitLook;
   next?: readonly string[];
@@ -568,7 +571,7 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
   // "sign out", "get me my file": the first word means nothing in a trade, and no market and no number is named.
   if (stop && from === 'typed' && !m && !word && said.parts[0]?.means === null && !/\d/.test(line)) return null;
   const w = d ? describe(d, names.by, (x) => label(x, names.by)) : { title: text.trim(), note: '' };
-  return row(
+  const built = row(
     s,
     'line',
     w.title,
@@ -577,6 +580,13 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
     `line|${meaning(d)}`,
     d && !stop ? null : (stop ?? 'Go on typing.'),
   );
+  // Teen/ten sound-alike ("or $15?") for single-reading spoken trades ONLY (never for typed text, never blocking).
+  if (spoken && !alts.length && d && !stop) {
+    const how = s.host.owns ? { owns: true } : undefined;
+    const alt = soundAlikeFor(line, d, (l) => (how ? s.plug.say(l, s.here, how) : s.plug.say(l, s.here)), names.by);
+    if (alt) return { ...built, soundAlike: alt };
+  }
+  return built;
 }
 
 // ---------------------------------------------------------------- the rows for a text
@@ -780,7 +790,16 @@ export function find(s: Seen, raw: string): readonly Group[] {
       },
     ];
   }
-  if (typedNow) hits.push({ part: 'answer', row: typedNow, tier: -2, weight: 0 });
+  if (typedNow) {
+    const typedWithAlt =
+      s.spoken?.() && !alts.length && !typedNow.off
+        ? (() => {
+            const alt = soundAlikeForTyped(text, typedNow, (l) => typedRow(s, names, expand(s, l)));
+            return alt ? { ...typedNow, soundAlike: alt } : typedNow;
+          })()
+        : typedNow;
+    hits.push({ part: 'answer', row: typedWithAlt, tier: -2, weight: 0 });
+  }
   for (const next of typedNow?.next ?? [])
     if (next.trim().toLowerCase() !== typed)
       hits.push({ part: 'more', row: row(s, `more:${next}`, next.trim(), '', { is: 'more', line: next }), tier: -2, weight: 0 });

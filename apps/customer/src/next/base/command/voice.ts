@@ -12,15 +12,22 @@ import type { Market } from '../../plug.ts';
 
 export type VoiceLang = 'en-US' | 'de-DE';
 
-export type VoiceStatus = 'checking' | 'ready' | 'downloadable' | 'downloading' | 'listening' | 'unavailable';
+export type VoiceStatus = 'checking' | 'ready' | 'downloadable' | 'confirm-download' | 'downloading' | 'listening' | 'unavailable';
+
+export interface VoiceDownloadPrompt {
+  readonly text: string;
+  readonly failed: boolean;
+}
 
 export interface VoiceState {
   readonly status: VoiceStatus;
   readonly lang: VoiceLang;
   /** Languages supported on-device by this browser (`en-US`, `de-DE`). Empty when unavailable. */
   readonly langs: readonly VoiceLang[];
-  /** Plain-language notice when unavailable, installing, or an error occurred. */
+  /** Plain-language notice when unavailable, downloading, or an error occurred. */
   readonly notice: string | null;
+  /** Non-modal confirmation before any on-device voice pack download starts. */
+  readonly downloadPrompt: VoiceDownloadPrompt | null;
 }
 
 export interface SpeechPhraseSpec {
@@ -233,6 +240,7 @@ export class LocalVoice {
   private rec: SpeechRecognitionInstance | null = null;
   private gen = 0;
   private phrasesUnsupported = false;
+  private readyLangs = new Set<VoiceLang>();
 
   constructor(cb: VoiceCallbacks, opts: { lang?: VoiceLang; env?: VoiceEnv } = {}) {
     this.cb = cb;
@@ -242,7 +250,17 @@ export class LocalVoice {
       lang: opts.lang ?? defaultVoiceLang(),
       langs: [],
       notice: null,
+      downloadPrompt: null,
     };
+  }
+
+  private promptText(lang: VoiceLang): string {
+    if (this.readyLangs.size === 0) {
+      return 'Speaking needs a one-time download of about 230 MB. Your voice then stays on this computer.';
+    }
+    return lang === 'de-DE'
+      ? 'German speaking needs a one-time download of about 205 MB. Your voice then stays on this computer.'
+      : 'English speaking needs a one-time download of about 195 MB. Your voice then stays on this computer.';
   }
 
   read = (): VoiceState => this.state;
@@ -288,36 +306,117 @@ export class LocalVoice {
     const results = await Promise.all(all.map(async (l) => [l, await checkOne(l)] as const));
     if (token !== this.gen) return this.state.status;
     const byLang = new Map<VoiceLang, VoiceStatus>(results);
+    for (const l of all) {
+      if (byLang.get(l) === 'ready') this.readyLangs.add(l);
+      else this.readyLangs.delete(l);
+    }
     const langs = all.filter((l) => byLang.get(l) !== 'unavailable');
     if (!langs.length) {
-      this.set({ status: 'unavailable', langs: [], notice: null });
+      this.set({ status: 'unavailable', langs: [], notice: null, downloadPrompt: null });
       return 'unavailable';
     }
     const lang = langs.includes(this.state.lang) ? this.state.lang : langs[0]!;
     const status = byLang.get(lang) ?? 'unavailable';
-    this.set({ status, lang, langs, notice: status === 'unavailable' ? null : this.state.notice });
+    this.set({
+      status,
+      lang,
+      langs,
+      notice: status === 'unavailable' ? null : this.state.notice,
+      downloadPrompt: status === 'downloadable' ? this.state.downloadPrompt : null,
+    });
     return status;
   }
 
   setLang(lang: VoiceLang): void {
     if (lang === this.state.lang) return;
     if (this.state.langs.length > 0 && !this.state.langs.includes(lang)) return;
+    const wasActive = this.state.status === 'listening' || this.state.status === 'confirm-download';
     this.abort();
-    this.set({ lang, notice: null, status: this.hasLocalApi() ? 'checking' : 'unavailable' });
-    void this.probe();
+    if (!this.hasLocalApi()) {
+      this.set({ lang, notice: null, downloadPrompt: null, status: 'unavailable' });
+      return;
+    }
+    this.set({ lang, notice: null, downloadPrompt: null, status: 'checking' });
+    void this.probe().then((st) => {
+      if (this.state.lang !== lang) return;
+      if (wasActive && st === 'downloadable') {
+        this.set({
+          status: 'confirm-download',
+          notice: null,
+          downloadPrompt: { text: this.promptText(lang), failed: false },
+        });
+      }
+    });
   }
 
   clearNotice(): void {
     if (this.state.notice) this.set({ notice: null });
   }
 
-  /** Start on-device listening (or install the on-device language pack first if downloadable). */
+  /** Dismiss the download confirmation without downloading; typing continues normally. */
+  dismissDownload(): void {
+    if (this.state.status !== 'confirm-download') return;
+    this.set({ status: 'downloadable', downloadPrompt: null, notice: null });
+  }
+
+  /** Explicitly approved by the person ("Download" / "Try again"): install the local voice pack, then start listening. */
+  async confirmDownload(markets: readonly Market[] = []): Promise<boolean> {
+    const token = ++this.gen;
+    const Ctor = this.env.Recognition;
+    if (!this.hasLocalApi() || !Ctor || typeof Ctor.available !== 'function' || typeof Ctor.install !== 'function') {
+      this.set({ status: 'unavailable', langs: [], notice: UNAVAILABLE_NOTICE, downloadPrompt: null });
+      return false;
+    }
+    const lang = this.state.lang;
+    const label = lang === 'de-DE' ? 'German' : 'English';
+    this.set({
+      status: 'downloading',
+      downloadPrompt: null,
+      notice: `Downloading ${label} voice pack onto this computer…`,
+    });
+    try {
+      const installed = await Ctor.install({ langs: [lang], processLocally: true });
+      if (token !== this.gen) return false;
+      if (!installed) {
+        this.set({
+          status: 'confirm-download',
+          notice: null,
+          downloadPrompt: { text: 'The voice download didn’t finish. Try again, or keep typing.', failed: true },
+        });
+        return false;
+      }
+      const avail = await Ctor.available({ langs: [lang], processLocally: true });
+      if (token !== this.gen) return false;
+      if (avail !== 'available') {
+        this.set({
+          status: 'confirm-download',
+          notice: null,
+          downloadPrompt: { text: 'The voice download didn’t finish. Try again, or keep typing.', failed: true },
+        });
+        return false;
+      }
+    } catch {
+      if (token === this.gen) {
+        this.set({
+          status: 'confirm-download',
+          notice: null,
+          downloadPrompt: { text: 'The voice download didn’t finish. Try again, or keep typing.', failed: true },
+        });
+      }
+      return false;
+    }
+    this.readyLangs.add(lang);
+    this.set({ status: 'ready', downloadPrompt: null, notice: null });
+    return this.start(markets);
+  }
+
+  /** Start on-device listening. Never starts a large pack download without explicit confirmation first. */
   async start(markets: readonly Market[] = []): Promise<boolean> {
     if (this.state.status === 'listening') return true;
     const token = ++this.gen;
     const Ctor = this.env.Recognition;
     if (!this.hasLocalApi() || !Ctor || typeof Ctor.available !== 'function') {
-      this.set({ status: 'unavailable', langs: [], notice: UNAVAILABLE_NOTICE });
+      this.set({ status: 'unavailable', langs: [], notice: UNAVAILABLE_NOTICE, downloadPrompt: null });
       return false;
     }
 
@@ -325,40 +424,37 @@ export class LocalVoice {
     try {
       avail = await Ctor.available({ langs: [this.state.lang], processLocally: true });
     } catch {
-      if (token === this.gen) this.set({ status: 'unavailable', notice: UNAVAILABLE_NOTICE });
+      if (token === this.gen) this.set({ status: 'unavailable', notice: UNAVAILABLE_NOTICE, downloadPrompt: null });
       return false;
     }
     if (token !== this.gen) return false;
 
-    if (avail === 'downloadable' || avail === 'downloading') {
+    if (avail === 'downloadable') {
       if (typeof Ctor.install !== 'function') {
-        this.set({ status: 'unavailable', notice: UNAVAILABLE_NOTICE });
+        this.set({ status: 'unavailable', notice: UNAVAILABLE_NOTICE, downloadPrompt: null });
         return false;
       }
-      const label = this.state.lang === 'de-DE' ? 'German' : 'English';
+      this.set({
+        status: 'confirm-download',
+        notice: null,
+        downloadPrompt: { text: this.promptText(this.state.lang), failed: false },
+      });
+      return false;
+    }
+    if (avail === 'downloading') {
       this.set({
         status: 'downloading',
-        notice: `Downloading ${label} voice pack onto this computer (one-time download)…`,
+        downloadPrompt: null,
+        notice: 'Downloading voice pack onto this computer…',
       });
-      try {
-        const installed = await Ctor.install({ langs: [this.state.lang], processLocally: true });
-        if (token !== this.gen) return false;
-        if (!installed) {
-          this.set({ status: 'downloadable', notice: `The ${label} voice pack didn’t finish downloading.` });
-          return false;
-        }
-        avail = await Ctor.available({ langs: [this.state.lang], processLocally: true });
-      } catch {
-        if (token === this.gen) this.set({ status: 'downloadable', notice: `The ${label} voice pack couldn’t be downloaded.` });
-        return false;
-      }
-      if (token !== this.gen) return false;
+      return false;
     }
 
     if (avail !== 'available') {
-      this.set({ status: 'unavailable', notice: UNAVAILABLE_NOTICE });
+      this.set({ status: 'unavailable', notice: UNAVAILABLE_NOTICE, downloadPrompt: null });
       return false;
     }
+    this.readyLangs.add(this.state.lang);
 
     let rec: SpeechRecognitionInstance;
     try {
@@ -459,8 +555,9 @@ export class LocalVoice {
         // Ignore already-stopped recognizer errors.
       }
     }
-    if (this.state.status === 'listening' || this.state.status === 'downloading') {
-      this.set({ status: this.hasLocalApi() ? 'ready' : 'unavailable' });
+    if (this.state.status === 'listening' || this.state.status === 'downloading' || this.state.status === 'confirm-download') {
+      const nextStatus: VoiceStatus = this.readyLangs.has(this.state.lang) ? 'ready' : this.hasLocalApi() ? 'downloadable' : 'unavailable';
+      this.set({ status: nextStatus, downloadPrompt: null });
     }
   }
 }

@@ -268,4 +268,104 @@ describe('Voice & Command React wiring', () => {
       ),
     ).toBeNull();
   });
+
+  it('asks before first voice download, lets typing continue, and retries a failed download cleanly', async () => {
+    let installed = false;
+    let failFirst = true;
+    const installCalls: unknown[] = [];
+    class FakeDownloadRec {
+      static available = async (): Promise<LocalAvailability> => (installed ? 'available' : 'downloadable');
+      static install = async (opts: unknown): Promise<boolean> => {
+        installCalls.push(opts);
+        if (failFirst) {
+          failFirst = false;
+          return false;
+        }
+        installed = true;
+        return true;
+      };
+      lang = 'en-US';
+      continuous = false;
+      interimResults = true;
+      maxAlternatives = 3;
+      private _local = false;
+      onstart: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      onresult: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      get processLocally(): boolean {
+        return this._local;
+      }
+      set processLocally(v: boolean) {
+        this._local = v;
+      }
+      start() {
+        this.onstart?.();
+      }
+      stop() {
+        this.onend?.();
+      }
+      abort() {}
+    }
+    Reflect.set(globalThis, 'SpeechRecognition', FakeDownloadRec);
+
+    let hook!: VoiceHook;
+    function DownloadHarness(): JSX.Element {
+      hook = useVoice({ open: true, markets: MARKETS, onHear: () => undefined });
+      return (
+        <div>
+          <button type="button" className="mic" onClick={hook.toggle}>
+            Mic
+          </button>
+          {hook.state.status === 'confirm-download' && hook.state.downloadPrompt && (
+            <div className="ask">
+              <span>{hook.state.downloadPrompt.text}</span>
+              <button type="button" className="go" onClick={hook.confirmDownload}>
+                {hook.state.downloadPrompt.failed ? 'Try again' : 'Download'}
+              </button>
+              <button type="button" className="no" onClick={hook.dismissDownload}>
+                Not now
+              </button>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    await act(async () => root.render(<DownloadHarness />));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(hook.supported).toBe(true);
+    expect(hook.state.status).toBe('downloadable');
+
+    // First click asks — zero bytes downloaded yet.
+    await act(async () => {
+      hostEl.querySelector<HTMLButtonElement>('.mic')!.click();
+      await Promise.resolve();
+    });
+    expect(installCalls).toHaveLength(0);
+    expect(hostEl.querySelector('.ask')?.textContent).toContain('about 230 MB');
+    expect(hostEl.querySelector('.go')?.textContent).toBe('Download');
+    expect(hostEl.querySelector('.no')?.textContent).toBe('Not now');
+
+    // First download fails -> shows "Try again" and can retry cleanly.
+    await act(async () => {
+      hostEl.querySelector<HTMLButtonElement>('.go')!.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(installCalls).toHaveLength(1);
+    expect(hostEl.querySelector('.go')?.textContent).toBe('Try again');
+
+    // Second attempt succeeds -> listening.
+    await act(async () => {
+      hostEl.querySelector<HTMLButtonElement>('.go')!.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(installCalls).toHaveLength(2);
+    expect(hook.state.status).toBe('listening');
+  });
 });

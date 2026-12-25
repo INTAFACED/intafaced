@@ -6,10 +6,12 @@ import { LocalVoice, type VoiceLang, type VoiceState } from './voice.ts';
 export interface VoiceHook {
   readonly state: VoiceState;
   readonly toggle: () => void;
+  readonly confirmDownload: () => void;
+  readonly dismissDownload: () => void;
   readonly setLang: (lang: VoiceLang) => void;
   readonly abort: () => void;
   readonly clearNotice: () => void;
-  /** True when the browser exposes true on-device speech recognition (`ready`, `downloadable`, `downloading`, `listening`). */
+  /** True when the browser exposes true on-device speech recognition (`ready`, `downloadable`, `confirm-download`, `downloading`, `listening`). */
   readonly supported: boolean;
   /** True when both EN and DE packs are available/downloadable on this browser. */
   readonly multiLang: boolean;
@@ -54,8 +56,17 @@ export function useVoice(opts: {
     if (!v) return;
     const st = v.read().status;
     if (st === 'listening') v.stop();
+    else if (st === 'confirm-download') v.dismissDownload();
     else if (st === 'downloading') v.abort();
     else void v.start(marketsRef.current);
+  }, []);
+
+  const confirmDownload = useCallback(() => {
+    void voiceRef.current?.confirmDownload(marketsRef.current);
+  }, []);
+
+  const dismissDownload = useCallback(() => {
+    voiceRef.current?.dismissDownload();
   }, []);
 
   const setLang = useCallback((lang: VoiceLang) => {
@@ -73,6 +84,8 @@ export function useVoice(opts: {
   return {
     state,
     toggle,
+    confirmDownload,
+    dismissDownload,
     setLang,
     abort,
     clearNotice,

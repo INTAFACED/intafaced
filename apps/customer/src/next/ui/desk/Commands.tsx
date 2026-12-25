@@ -208,7 +208,7 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
         <input
           {...box.field}
           onPaste={(e) => {
-            voice.abort();
+            if (voice.state.status === 'listening') voice.abort();
             voice.clearNotice();
             // Preserve competing prices and targets for the reader. Collapsing
             // an idea to its first price could silently choose the wrong order.
@@ -224,11 +224,11 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
             c.type(next);
           }}
           onDropCapture={() => {
-            voice.abort();
+            if (voice.state.status === 'listening') voice.abort();
             pasted.current = true;
           }}
           onChange={(e) => {
-            voice.abort();
+            if (voice.state.status === 'listening') voice.abort();
             voice.clearNotice();
             if (!e.target.value) pasted.current = false;
             box.field.onChange(e);
@@ -304,10 +304,14 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
                   key={r.id}
                   row={r}
                   plug={p}
+                  onSoundAlike={(altLine) => {
+                    if (voice.state.status === 'listening') voice.abort();
+                    c.type(altLine);
+                  }}
                   props={{
                     ...rowProps,
                     onClick: () => {
-                      voice.abort();
+                      if (voice.state.status === 'listening') voice.abort();
                       rowProps.onClick();
                     },
                   }}
@@ -319,6 +323,19 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
         {!s.rows.length && (s.loading ? <div className="pending">Searching…</div> : <Answer text={s.text} clear={() => c.type('')} />)}
       </div>
       {line?.is === 'line' && line.said.draft && <Effect draft={line.said.draft} />}
+      {voice.state.status === 'confirm-download' && voice.state.downloadPrompt && (
+        <div className="voiceAsk" role="region" aria-label="On-device voice download">
+          <span>{voice.state.downloadPrompt.text}</span>
+          <span className="voiceAskActs">
+            <button type="button" className="voiceAskGo" onMouseDown={(e) => e.preventDefault()} onClick={() => voice.confirmDownload()}>
+              {voice.state.downloadPrompt.failed ? 'Try again' : 'Download'}
+            </button>
+            <button type="button" className="voiceAskNo" onMouseDown={(e) => e.preventDefault()} onClick={() => voice.dismissDownload()}>
+              Not now
+            </button>
+          </span>
+        </div>
+      )}
       <div className="commandFoot">
         <img src={mark} alt="" width={16} />
         <span key={s.refused} role="status">
@@ -549,8 +566,21 @@ export function Commands({ initial, reader, pasted }: { initial: string } & Retu
         className="cmdPanel"
         onKeyDownCapture={(e) => {
           if (e.nativeEvent.isComposing) return;
-          if (e.key === 'Escape') voice.abort();
-          else if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement && e.target.closest('.voiceBar'))) voice.abort();
+          if (e.key === 'Escape') {
+            if (voice.state.status === 'confirm-download') {
+              e.preventDefault();
+              e.stopPropagation();
+              voice.dismissDownload();
+              return;
+            }
+            if (voice.state.status === 'listening') voice.abort();
+          } else if (
+            e.key === 'Enter' &&
+            voice.state.status === 'listening' &&
+            !(e.target instanceof HTMLButtonElement && e.target.closest('.voiceBar, .voiceAsk, .voiceAlt'))
+          ) {
+            voice.abort();
+          }
           if (e.key === 'Escape' && state.step === 'list' && preview && !state.menu) {
             e.preventDefault();
             e.stopPropagation();

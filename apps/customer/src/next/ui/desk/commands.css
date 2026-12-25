@@ -98,6 +98,66 @@
       animation: none;
     }
   }
+  & .voiceAsk {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 12px;
+    border-top: 1px solid var(--hairline);
+    background: var(--quiet);
+    font-size: var(--sm);
+    color: var(--soft);
+  }
+  & .voiceAskActs {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+  }
+  & .voiceAskGo,
+  & .voiceAskNo {
+    height: 24px;
+    padding-inline: 9px;
+    border-radius: var(--corner);
+    font-size: var(--sm);
+    font-weight: 540;
+    white-space: nowrap;
+  }
+  & .voiceAskGo {
+    color: var(--fg);
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+  & .voiceAskGo:hover {
+    background: color-mix(in srgb, var(--accent) 28%, transparent);
+  }
+  & .voiceAskNo {
+    color: var(--soft);
+    background: transparent;
+    border: 1px solid transparent;
+  }
+  & .voiceAskNo:hover {
+    color: var(--fg);
+    background: var(--hover);
+  }
+  & .voiceAlt {
+    flex: none;
+    height: 22px;
+    padding-inline: 7px;
+    margin-left: 6px;
+    border-radius: var(--corner);
+    font-size: var(--sm);
+    font-weight: 520;
+    color: var(--soft);
+    background: var(--quiet);
+    border: 1px solid var(--hairline);
+    white-space: nowrap;
+  }
+  & .voiceAlt:hover {
+    color: var(--fg);
+    background: var(--hover);
+  }
   & .inkline {
     font-size: var(--body);
     color: var(--dim);
