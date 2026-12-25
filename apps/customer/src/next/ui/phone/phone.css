@@ -2212,7 +2212,7 @@ body {
    underneath, in place, without repainting the blur on every price change. */
 .ph .scene[inert] .page > :not(.pool),
 .ph .scene[inert] :is(.pin, .dock),
-.ph .sh.under :is(.c-now, .c-chart, .sh-slim, .cells) {
+.ph .sh.under :is(.c-now, .sh-slim, .cells) {
   visibility: hidden;
 }
 .ph .sh.typing {

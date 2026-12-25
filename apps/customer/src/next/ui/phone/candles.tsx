@@ -6,7 +6,7 @@ import { onBlank } from '../../base/blank.ts';
 import { highestFirst, namesOf } from '../../base/distance.ts';
 import type { Candle, Dec, Market, MarketId } from '../../plug.ts';
 import { WAY, hearCandles, steps, together, words, type Mark, type Span } from '../columns/chart.tsx';
-import { day, hour, usePlug } from '../columns/kit.tsx';
+import { day, hour, useCol, usePlug } from '../columns/kit.tsx';
 import { known } from '../columns/trail.ts';
 import { DOWN, UP, leadPlate, round, tint, useLook } from '../glass/tone.ts';
 import { lineOf, type Seen } from './finger.tsx';
@@ -45,6 +45,7 @@ export const PhoneCandles = memo(function PhoneCandles({
   height: number;
 }): JSX.Element {
   const plug = usePlug(),
+    covered = useCol().next !== null,
     ref = useRef<HTMLCanvasElement>(null),
     list = useRef<readonly Candle[]>([]),
     price = useRef(0),
@@ -65,6 +66,9 @@ export const PhoneCandles = memo(function PhoneCandles({
     [step, want, ms] = WAY[span];
   useLook();
   latest.current = () => {
+    // Keep receiving candles and prices. Uncovering the chart schedules
+    // a draw with their latest values, even if no new quote comes in.
+    if (covered) return;
     const DIM = tint('t3', 0.46),
       LINE = tint('t3', 0.075);
     const el = ref.current,
