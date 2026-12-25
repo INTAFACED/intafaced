@@ -180,4 +180,52 @@ describe('the last three months of every market', () => {
     await ticks(lines, 2);
     expect(await line()).toEqual(newer);
   });
+
+  // Catches: repeated reads rebuilding the entire dayLines / marketDays tree on every request, or a memoized answer outliving a newer bar or expiry window.
+  it('memoizes and freezes answer() per step and days() per generation, invalidating on bar update and freshness expiry', async () => {
+    const market = exchange(Date.parse('2026-12-01T00:00:00Z'));
+    const lines = new VenueDayLines({ door: market.door, store: memory(), now: () => new Date(market.now), paceMs: 12_000 });
+    await ticks(lines, 2);
+
+    const hourly1 = await lines.answer('1h');
+    const hourly2 = await lines.answer('1h');
+    const half1 = await lines.answer('30m');
+    const half2 = await lines.answer('30m');
+    const days1 = await lines.days();
+    const days2 = await lines.days();
+
+    expect(hourly2).toBe(hourly1);
+    expect(half2).toBe(half1);
+    expect(days2).toBe(days1);
+    expect(Object.isFrozen(hourly1)).toBe(true);
+    expect(Object.isFrozen(hourly1.lines)).toBe(true);
+    expect(Object.isFrozen(half1)).toBe(true);
+    expect(Object.isFrozen(days1)).toBe(true);
+    expect(Object.isFrozen(days1.markets)).toBe(true);
+
+    // Within the 2h freshness window, clock advance still returns the exact memoized references.
+    market.now += 60_000;
+    expect(await lines.answer('1h')).toBe(hourly1);
+    expect(await lines.answer('30m')).toBe(half1);
+    expect(await lines.days()).toBe(days1);
+
+    // Updating a bar invalidates both steps and days cleanly.
+    market.now += 6 * 60_000;
+    await ticks(lines, 1);
+    const hourly3 = await lines.answer('1h');
+    const half3 = await lines.answer('30m');
+    const days3 = await lines.days();
+    expect(hourly3).not.toBe(hourly1);
+    expect(half3).not.toBe(half1);
+    expect(days3).not.toBe(days1);
+    expect(half3.lines['BTC-PERP']?.readAt).toBe(new Date(market.now).toISOString());
+
+    // Past the 2h hourly/weekAgo window, hourly lines drop and weekAgo turns null while 30m stays memoized.
+    market.now += 2 * HOUR + 1;
+    const expiredHourly = await lines.answer('1h');
+    const expiredDays = await lines.days();
+    expect(expiredHourly.lines).toEqual({});
+    expect(expiredDays.markets['BTC-PERP']?.weekAgo).toBeNull();
+    expect(await lines.answer('30m')).toBe(half3);
+  });
 });

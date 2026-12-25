@@ -232,6 +232,7 @@ const DEFAULT_LISTING_CACHE_MS = 5_000;
 
 interface CachedVenueSlice<T> {
   readonly rows: readonly T[];
+  readonly bySymbol: ReadonlyMap<string, T>;
   readonly expiresAt: number;
 }
 
@@ -267,6 +268,66 @@ export class SqlVenueListingStore implements VenueListingStore {
     return null;
   }
 
+  private invalidateListings(venueId: string): void {
+    this.listingsEpoch += 1;
+    this.listingsCache.delete(venueId);
+    this.listingsPending.delete(venueId);
+  }
+
+  private invalidateLimits(venueId: string): void {
+    this.limitsEpoch += 1;
+    this.limitsCache.delete(venueId);
+    this.limitsPending.delete(venueId);
+  }
+
+  private async loadListingsSlice(venueId: string): Promise<CachedVenueSlice<VenueListingVersion>> {
+    const cached = this.fresh(this.listingsCache, venueId);
+    if (cached) return cached;
+    const pending = this.listingsPending.get(venueId);
+    if (pending) return pending;
+    const epoch = this.listingsEpoch;
+    const load = (async () => {
+      const rows = (
+        await this.sql<ListingRow[]>`
+          SELECT DISTINCT ON (symbol) ${this.sql.unsafe(LISTING_COLUMNS)}
+            FROM trade.venue_listings WHERE venue_id = ${venueId} ORDER BY symbol, version DESC`
+      ).map(listingOf);
+      const bySymbol = new Map<string, VenueListingVersion>();
+      for (const row of rows) bySymbol.set(row.symbol, row);
+      const slice: CachedVenueSlice<VenueListingVersion> = { rows, bySymbol, expiresAt: this.nowMs() + this.cacheMs };
+      if (this.listingsEpoch === epoch) this.listingsCache.set(venueId, slice);
+      return slice;
+    })().finally(() => {
+      if (this.listingsPending.get(venueId) === load) this.listingsPending.delete(venueId);
+    });
+    this.listingsPending.set(venueId, load);
+    return load;
+  }
+
+  private async loadLimitsSlice(venueId: string): Promise<CachedVenueSlice<VenueLimitVersion>> {
+    const cached = this.fresh(this.limitsCache, venueId);
+    if (cached) return cached;
+    const pending = this.limitsPending.get(venueId);
+    if (pending) return pending;
+    const epoch = this.limitsEpoch;
+    const load = (async () => {
+      const rows = (
+        await this.sql<LimitRow[]>`
+          SELECT DISTINCT ON (symbol) ${this.sql.unsafe(LIMIT_COLUMNS)}
+            FROM trade.venue_routed_limits WHERE venue_id = ${venueId} ORDER BY symbol, version DESC`
+      ).map(limitOf);
+      const bySymbol = new Map<string, VenueLimitVersion>();
+      for (const row of rows) bySymbol.set(row.symbol, row);
+      const slice: CachedVenueSlice<VenueLimitVersion> = { rows, bySymbol, expiresAt: this.nowMs() + this.cacheMs };
+      if (this.limitsEpoch === epoch) this.limitsCache.set(venueId, slice);
+      return slice;
+    })().finally(() => {
+      if (this.limitsPending.get(venueId) === load) this.limitsPending.delete(venueId);
+    });
+    this.limitsPending.set(venueId, load);
+    return load;
+  }
+
   async listingVersions(venueId: string) {
     const rows = await this.sql<
       ListingRow[]
@@ -274,6 +335,7 @@ export class SqlVenueListingStore implements VenueListingStore {
     return rows.map(listingOf);
   }
   async latestListing(venueId: string, symbol: string) {
+    if (this.cacheMs > 0) return (await this.loadListingsSlice(venueId)).bySymbol.get(symbol) ?? null;
     const rows = await this.sql<
       ListingRow[]
     >`SELECT ${this.sql.unsafe(LISTING_COLUMNS)} FROM trade.venue_listings WHERE venue_id = ${venueId} AND symbol = ${symbol} ORDER BY version DESC LIMIT 1`;
@@ -292,6 +354,7 @@ export class SqlVenueListingStore implements VenueListingStore {
     return rows.map(limitOf);
   }
   async latestLimits(venueId: string, symbol: string) {
+    if (this.cacheMs > 0) return (await this.loadLimitsSlice(venueId)).bySymbol.get(symbol) ?? null;
     const rows = await this.sql<
       LimitRow[]
     >`SELECT ${this.sql.unsafe(LIMIT_COLUMNS)} FROM trade.venue_routed_limits WHERE venue_id = ${venueId} AND symbol = ${symbol} ORDER BY version DESC LIMIT 1`;
@@ -304,54 +367,14 @@ export class SqlVenueListingStore implements VenueListingStore {
     return rows[0] ? limitOf(rows[0]) : null;
   }
   async latestListings(venueId: string) {
-    const cached = this.fresh(this.listingsCache, venueId);
-    if (cached) return cached.rows;
-    if (this.cacheMs > 0) {
-      const pending = this.listingsPending.get(venueId);
-      if (pending) return (await pending).rows;
-      const epoch = this.listingsEpoch;
-      const load = (async () => {
-        const rows = (
-          await this.sql<ListingRow[]>`
-            SELECT DISTINCT ON (symbol) ${this.sql.unsafe(LISTING_COLUMNS)}
-              FROM trade.venue_listings WHERE venue_id = ${venueId} ORDER BY symbol, version DESC`
-        ).map(listingOf);
-        const slice: CachedVenueSlice<VenueListingVersion> = { rows, expiresAt: this.nowMs() + this.cacheMs };
-        if (this.listingsEpoch === epoch) this.listingsCache.set(venueId, slice);
-        return slice;
-      })().finally(() => {
-        if (this.listingsPending.get(venueId) === load) this.listingsPending.delete(venueId);
-      });
-      this.listingsPending.set(venueId, load);
-      return (await load).rows;
-    }
+    if (this.cacheMs > 0) return (await this.loadListingsSlice(venueId)).rows;
     const rows = await this.sql<ListingRow[]>`
       SELECT DISTINCT ON (symbol) ${this.sql.unsafe(LISTING_COLUMNS)}
         FROM trade.venue_listings WHERE venue_id = ${venueId} ORDER BY symbol, version DESC`;
     return rows.map(listingOf);
   }
   async latestLimitsBySymbol(venueId: string) {
-    const cached = this.fresh(this.limitsCache, venueId);
-    if (cached) return cached.rows;
-    if (this.cacheMs > 0) {
-      const pending = this.limitsPending.get(venueId);
-      if (pending) return (await pending).rows;
-      const epoch = this.limitsEpoch;
-      const load = (async () => {
-        const rows = (
-          await this.sql<LimitRow[]>`
-            SELECT DISTINCT ON (symbol) ${this.sql.unsafe(LIMIT_COLUMNS)}
-              FROM trade.venue_routed_limits WHERE venue_id = ${venueId} ORDER BY symbol, version DESC`
-        ).map(limitOf);
-        const slice: CachedVenueSlice<VenueLimitVersion> = { rows, expiresAt: this.nowMs() + this.cacheMs };
-        if (this.limitsEpoch === epoch) this.limitsCache.set(venueId, slice);
-        return slice;
-      })().finally(() => {
-        if (this.limitsPending.get(venueId) === load) this.limitsPending.delete(venueId);
-      });
-      this.limitsPending.set(venueId, load);
-      return (await load).rows;
-    }
+    if (this.cacheMs > 0) return (await this.loadLimitsSlice(venueId)).rows;
     const rows = await this.sql<LimitRow[]>`
       SELECT DISTINCT ON (symbol) ${this.sql.unsafe(LIMIT_COLUMNS)}
         FROM trade.venue_routed_limits WHERE venue_id = ${venueId} ORDER BY symbol, version DESC`;
@@ -390,10 +413,8 @@ export class SqlVenueListingStore implements VenueListingStore {
         if (err instanceof StaleNotice) return 'stale';
         throw err;
       })) as AppendOutcome;
-    if (outcome === 'written') {
-      this.listingsEpoch += 1;
-      this.listingsCache.delete(row.venueId);
-      this.listingsPending.delete(row.venueId);
+    if (outcome === 'written' || outcome === 'stale') {
+      this.invalidateListings(row.venueId);
     }
     return outcome;
   }
@@ -411,14 +432,13 @@ export class SqlVenueListingStore implements VenueListingStore {
       ON CONFLICT DO NOTHING
       RETURNING version`;
     if (inserted.length > 0) {
-      this.limitsEpoch += 1;
-      this.limitsCache.delete(row.venueId);
-      this.limitsPending.delete(row.venueId);
+      this.invalidateLimits(row.venueId);
       return 'written';
     }
     const [byApproval] = await this.sql<
       Array<{ one: number }>
     >`SELECT 1 AS one FROM trade.venue_routed_limits WHERE approval_id = ${row.approvalId}`;
+    if (!byApproval) this.invalidateLimits(row.venueId);
     return byApproval ? 'replayed' : 'stale';
   }
 

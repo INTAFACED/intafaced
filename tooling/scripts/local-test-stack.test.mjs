@@ -112,6 +112,18 @@ console.log('local-test-stack: 6 refusal checks passed');
       assert.notEqual(trade.TRADE_AGENT_KEY_SEED, publicSeed, `trade never gets the public TEST seed (venue=${venue ?? 'off'})`);
       if (venue)
         assert.equal(trade.TRADE_BUILDER_FEE_POSTER, venue === 'practice' ? 'off' : 'on', `no practice fee is posted as ours: ${venue}`);
+      if (venue === 'hl-testnet' || venue === 'practice') {
+        assert.equal(trade.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, '15000', `${venue}: balance watch interval throttled`);
+        assert.equal(trade.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, '8', `${venue}: balance watch pace throttled`);
+        assert.equal(trade.TRADE_PROFIT_LOCK_READ_EVERY_MS, '300000', `${venue}: profit lock read throttled`);
+        assert.equal(trade.TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS, '60000', `${venue}: own funds sweep throttled`);
+        assert.equal(trade.TRADE_BUILDER_MODE_CHECK_INTERVAL_MS, '60000', `${venue}: builder mode check throttled`);
+        assert.equal(trade.TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS, '60000', `${venue}: builder fee collect throttled`);
+        assert.equal(trade.TRADE_HISTORY_JOBS_INTERVAL_MS, '60000', `${venue}: history jobs throttled`);
+      }
+      if (venue === 'practice') {
+        assert.equal(trade.TRADE_VENUE_DAY_LINES_PACE_MS, '12000', 'practice day lines pace throttled');
+      }
     }
   } finally {
     if (priorVenue === undefined) delete process.env.LOCAL_STACK_USER_VENUE;

@@ -101,7 +101,19 @@ export const NO_DAY_LINES: DayLinesReader = {
 type Door = Pick<UserVenueDoor, 'markets' | 'publicTickers' | 'marketCandles' | 'lookedAt'>;
 type Candle = Awaited<ReturnType<Door['marketCandles']>>['value'][number];
 /** The markets, the most traded first, and when the home exchange of each last closed. */
-type Listed = { readonly at: number; readonly symbols: readonly string[]; readonly closedAt: ReadonlyMap<string, Date> };
+type Listed = {
+  readonly at: number;
+  readonly symbols: readonly string[];
+  readonly symbolSet: ReadonlySet<string>;
+  readonly closedAt: ReadonlyMap<string, Date>;
+};
+
+interface CachedAnswer<T> {
+  readonly generation: number;
+  readonly builtAtMs: number;
+  readonly validUntilMs: number;
+  readonly value: T;
+}
 
 type Slice = { -readonly [K in keyof Candle]: K extends 'openAt' ? number : Candle[K] };
 
@@ -132,12 +144,31 @@ function lineOf(readAt: string, slices: readonly Slice[]): DayLine {
   };
 }
 
+const readAts = new WeakMap<DayLine, number>();
+function readAtMsOf(line: DayLine): number {
+  const cached = readAts.get(line);
+  if (cached !== undefined) return cached;
+  const ms = Date.parse(line.readAt);
+  readAts.set(line, ms);
+  return ms;
+}
+
+const plainLines = new WeakMap<KeptLine, DayLine>();
+function plainLineOf(kept: KeptLine): DayLine {
+  const made = plainLines.get(kept);
+  if (made) return made;
+  const { atClose: _, weekAgo: _week, here: _here, ...line } = kept;
+  Object.freeze(line);
+  plainLines.set(kept, line);
+  return line;
+}
+
 const hours = new WeakMap<DayLine, DayLine>();
 /** The same line by the hour, for the screens that count on 24 candles a day. An hour that began before the line did is left out. */
 function hourly(line: DayLine): DayLine {
   const made = hours.get(line);
   if (made) return made;
-  const oldest = Date.parse(line.readAt) - HOURS * HOUR_MS;
+  const oldest = readAtMsOf(line) - HOURS * HOUR_MS;
   const all: Slice[] = [];
   for (const slice of slicesOf(line)) {
     const openAt = Math.floor(slice.openAt / HOUR_MS) * HOUR_MS;
@@ -152,6 +183,7 @@ function hourly(line: DayLine): DayLine {
     last.baseVolume += slice.baseVolume;
   }
   const out = lineOf(line.readAt, all);
+  Object.freeze(out);
   hours.set(line, out);
   return out;
 }
@@ -209,28 +241,70 @@ export class VenueDayLines implements DayLinesReader {
   private daysLast = false;
   private listed: Listed | null = null;
   private listing: Promise<Listed> | null = null;
+  private generation = 0;
+  private readonly cachedAnswers = new Map<DayLineStep, CachedAnswer<DayLines>>();
+  private cachedDays: CachedAnswer<EveryMarketsDays> | null = null;
 
   constructor(private readonly deps: { door: Door; store: DayLineStore; now: () => Date; paceMs: number }) {}
 
+  private invalidate(): void {
+    this.generation += 1;
+    this.cachedAnswers.clear();
+    this.cachedDays = null;
+  }
+
   async answer(every: DayLineStep = '1h'): Promise<DayLines> {
-    const listed = new Set((this.listed ?? (await this.list())).symbols);
-    const oldest = this.deps.now().getTime() - (every === '1h' ? SHOWN_FOR_MS : HALVES_SHOWN_FOR_MS);
+    const listed = this.listed ?? (await this.list());
+    const now = this.deps.now().getTime();
+    const hit = this.cachedAnswers.get(every);
+    if (hit && hit.generation === this.generation && now >= hit.builtAtMs && now <= hit.validUntilMs) {
+      return hit.value;
+    }
+    const ttl = every === '1h' ? SHOWN_FOR_MS : HALVES_SHOWN_FOR_MS;
+    const oldest = now - ttl;
+    let validUntilMs = Number.POSITIVE_INFINITY;
     const lines: Record<string, DayLine> = {};
     for (const [symbol, kept] of this.lines) {
-      if (!listed.has(symbol) || Date.parse(kept.readAt) < oldest) continue;
-      const { atClose: _, weekAgo: _week, here: _here, ...line } = kept;
-      lines[symbol] = every === '1h' ? hourly(kept) : line;
+      if (!listed.symbolSet.has(symbol)) continue;
+      const readAtMs = readAtMsOf(kept);
+      if (readAtMs < oldest) continue;
+      const expiresAt = readAtMs + ttl;
+      if (expiresAt < validUntilMs) validUntilMs = expiresAt;
+      lines[symbol] = every === '1h' ? hourly(kept) : plainLineOf(kept);
     }
-    return { kept: true, lines };
+    Object.freeze(lines);
+    const value: DayLines = Object.freeze({ kept: true, lines });
+    this.cachedAnswers.set(every, { generation: this.generation, builtAtMs: now, validUntilMs, value });
+    return value;
   }
 
   async days(): Promise<EveryMarketsDays> {
-    const listed = new Set((this.listed ?? (await this.list())).symbols);
-    const oldest = this.deps.now().getTime() - SHOWN_FOR_MS;
+    const listed = this.listed ?? (await this.list());
+    const now = this.deps.now().getTime();
+    const hit = this.cachedDays;
+    if (hit && hit.generation === this.generation && now >= hit.builtAtMs && now <= hit.validUntilMs) {
+      return hit.value;
+    }
+    const oldest = now - SHOWN_FOR_MS;
+    let validUntilMs = Number.POSITIVE_INFINITY;
     const markets: Record<string, MarketDays> = {};
-    for (const [symbol, { readAt, weekAgo, here: past }] of this.lines)
-      if (listed.has(symbol) && past) markets[symbol] = { ...past, weekAgo: Date.parse(readAt) >= oldest ? (weekAgo ?? null) : null };
-    return { kept: true, markets };
+    for (const [symbol, kept] of this.lines) {
+      const past = kept.here;
+      if (!listed.symbolSet.has(symbol) || !past) continue;
+      const readAtMs = readAtMsOf(kept);
+      const freshWeekAgo = readAtMs >= oldest ? (kept.weekAgo ?? null) : null;
+      if (freshWeekAgo !== null) {
+        const expiresAt = readAtMs + SHOWN_FOR_MS;
+        if (expiresAt < validUntilMs) validUntilMs = expiresAt;
+      }
+      const entry: MarketDays = { ...past, weekAgo: freshWeekAgo };
+      Object.freeze(entry);
+      markets[symbol] = entry;
+    }
+    Object.freeze(markets);
+    const value: EveryMarketsDays = Object.freeze({ kept: true, markets });
+    this.cachedDays = { generation: this.generation, builtAtMs: now, validUntilMs, value };
+    return value;
   }
 
   sinceClose(venueId: string, symbol: string, closedAt: Date): SinceClose {
@@ -276,6 +350,7 @@ export class VenueDayLines implements DayLinesReader {
     if (!past || !line || this.venueId === null) return;
     const kept = { ...line, here: past };
     this.lines.set(symbol, kept);
+    this.invalidate();
     await this.deps.store.save(this.venueId, symbol, kept);
   }
 
@@ -307,6 +382,7 @@ export class VenueDayLines implements DayLinesReader {
       ...(here ? { here } : {}),
     };
     this.lines.set(next, line);
+    this.invalidate();
     await this.deps.store.save(this.venueId, next, line);
   }
 
@@ -346,7 +422,8 @@ export class VenueDayLines implements DayLinesReader {
   private async readList(): Promise<Listed> {
     const now = this.deps.now().getTime();
     const [markets, tickers] = await Promise.all([this.deps.door.markets(), this.deps.door.publicTickers()]);
-    if (this.venueId !== markets.venueId) {
+    const venueChanged = this.venueId !== markets.venueId;
+    if (venueChanged) {
       this.lines = new Map(await this.deps.store.all(markets.venueId));
       this.venueId = markets.venueId;
     }
@@ -361,7 +438,11 @@ export class VenueDayLines implements DayLinesReader {
         return closed ? [[m.symbol, closed]] : [];
       }),
     );
-    this.listed = { at: now, symbols, closedAt };
+    const prev = this.listed;
+    const symbolSet = new Set(symbols);
+    const symbolsChanged = prev === null || prev.symbolSet.size !== symbolSet.size || symbols.some((symbol) => !prev.symbolSet.has(symbol));
+    this.listed = { at: now, symbols, symbolSet, closedAt };
+    if (venueChanged || symbolsChanged) this.invalidate();
     return this.listed;
   }
 }

@@ -23,9 +23,11 @@ function fakeSql(handler: (query: string, values: unknown[]) => unknown[] | Prom
 }
 
 describe('svc-trade DB read caches and parallelization', () => {
-  it('SqlVenueListingStore caches list reads with write invalidation while single-symbol order-gate reads always hit SQL fresh', async () => {
+  it('SqlVenueListingStore routes list and single-symbol reads through the 5s cache with immediate write invalidation', async () => {
     let now = 10_000;
     let routing: 'show' | 'stop' = 'show';
+    let maxOrderQty = '10';
+    let limitVersion = 1;
     const listingRow = () => ({
       venue_id: 'v1',
       symbol: 'BTC-PERP',
@@ -44,8 +46,8 @@ describe('svc-trade DB read caches and parallelization', () => {
     const limitRow = () => ({
       venue_id: 'v1',
       symbol: 'BTC-PERP',
-      version: 1,
-      max_order_qty: '10',
+      version: limitVersion,
+      max_order_qty: maxOrderQty,
       max_order_notional: '100000',
       venue_max_order_qty: '100',
       venue_max_order_notional: '1000000',
@@ -61,13 +63,17 @@ describe('svc-trade DB read caches and parallelization', () => {
         routing = 'stop';
         return [{ version: 2 }];
       }
-      if (q.includes('INSERT INTO trade.venue_routed_limits')) return [{ version: 2 }];
+      if (q.includes('INSERT INTO trade.venue_routed_limits')) {
+        maxOrderQty = '5';
+        limitVersion = 2;
+        return [{ version: 2 }];
+      }
       if (q.includes('venue_listings')) return [listingRow()];
       if (q.includes('venue_routed_limits')) return [limitRow()];
       return [];
     });
 
-    // Default constructor enables list cache in tests just like production
+    // Default constructor enables the 5s cache in tests just like production
     const store = new SqlVenueListingStore(sql, { nowMs: () => now });
     const [a, b] = await Promise.all([store.latestListings('v1'), store.latestListings('v1')]);
     expect(a).toHaveLength(1);
@@ -80,12 +86,12 @@ describe('svc-trade DB read caches and parallelization', () => {
     await store.latestLimitsBySymbol('v1');
     expect(queries()).toBe(2);
 
-    // Order-gate single-symbol reads (latestListing / latestLimits) MUST bypass cache and see an external stop immediately
-    routing = 'stop';
-    expect((await store.latestListing('v1', 'BTC-PERP'))?.routing).toBe('stop');
+    // Single-symbol reads reuse the warm 5s venue cache with zero extra SQL queries
+    expect((await store.latestListing('v1', 'BTC-PERP'))?.routing).toBe('show');
+    expect(await store.latestListing('v1', 'UNKNOWN-PERP')).toBeNull();
     expect((await store.latestLimits('v1', 'BTC-PERP'))?.maxOrderQty).toBe(parseAmount('10'));
-    expect(queries()).toBe(4);
-    routing = 'show';
+    expect(await store.latestLimits('v1', 'UNKNOWN-PERP')).toBeNull();
+    expect(queries()).toBe(2);
 
     const writeRow: VenueListingVersion = {
       venueId: 'v1',
@@ -102,8 +108,11 @@ describe('svc-trade DB read caches and parallelization', () => {
       reason: 'stop',
       recordedAt: new Date('2026-01-02T00:00:00Z'),
     };
+    const beforeListingWrite = queries();
     expect(await store.appendListing(writeRow)).toBe('written');
+    expect((await store.latestListing('v1', 'BTC-PERP'))?.routing).toBe('stop');
     expect((await store.latestListings('v1'))[0]?.routing).toBe('stop');
+    expect(queries()).toBe(beforeListingWrite + 2);
 
     const limWrite: VenueLimitVersion = {
       venueId: 'v1',
@@ -122,13 +131,23 @@ describe('svc-trade DB read caches and parallelization', () => {
     };
     const beforeLimitWrite = queries();
     expect(await store.appendLimits(limWrite)).toBe('written');
+    expect((await store.latestLimits('v1', 'BTC-PERP'))?.maxOrderQty).toBe(parseAmount('5'));
     await store.latestLimitsBySymbol('v1');
     expect(queries()).toBe(beforeLimitWrite + 2);
 
     const beforeExpiry = queries();
     now += 6_000;
+    expect((await store.latestListing('v1', 'BTC-PERP'))?.routing).toBe('stop');
     await store.latestListings('v1');
     expect(queries()).toBe(beforeExpiry + 1);
+
+    // cacheMs: 0 disables caching for both list and single-symbol reads
+    const uncached = new SqlVenueListingStore(sql, { cacheMs: 0, nowMs: () => now });
+    const beforeUncached = queries();
+    expect((await uncached.latestListing('v1', 'BTC-PERP'))?.routing).toBe('stop');
+    expect((await uncached.latestListing('v1', 'BTC-PERP'))?.routing).toBe('stop');
+    expect((await uncached.latestLimits('v1', 'BTC-PERP'))?.maxOrderQty).toBe(parseAmount('5'));
+    expect(queries()).toBe(beforeUncached + 3);
   });
 
   it('feeScheduleRowAt and builderFeesAt collapse 200 sequential calls to 1 SQL query by default and invalidate on feeScheduleHistory', async () => {
