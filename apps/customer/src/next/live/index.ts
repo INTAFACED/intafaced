@@ -44,6 +44,7 @@ import { createOrders } from './orders/engine';
 import { bothFirst, coinOf, feeShare } from './orders/words';
 import { createRest } from './rest';
 import { startCandlesKept } from './candles-kept';
+import { startListsKept } from './lists-kept';
 import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
@@ -620,6 +621,7 @@ export function openPlug(): { plug: Plug; door: AtDoor; stop(): void } {
   const stops = [
     remember(),
     startCandlesKept(),
+    startListsKept(),
     startWallet(),
     access.start(),
     orders.start(),
