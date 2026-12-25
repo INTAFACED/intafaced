@@ -618,7 +618,7 @@ function isFaultEvent(event: FlightEvent): event is FlightFaultEvent {
 }
 
 const UNCAUGHT_PREFIX_RE = /^Uncaught\s+/i;
-const NAMED_ERROR_PREFIX_RE = /^([A-Za-z_$][\w$]*Error|DOMException):\s*(.*)$/;
+const NAMED_ERROR_PREFIX_RE = /^((?:[A-Za-z_$][\w$]*)?Error|DOMException):\s*(.*)$/;
 
 function normalizeFaultSignature(fault: FlightFaultEvent): { readonly name: string; readonly message: string } {
   let name = fault.name.trim();
