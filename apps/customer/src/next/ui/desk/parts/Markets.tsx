@@ -23,7 +23,6 @@ import {
   Tool,
   units,
   useFeed,
-  useLast,
   useMarket,
   useOnline,
   usePlug,
@@ -114,9 +113,7 @@ export function Wallet() {
   const { popup } = useShell(),
     p = usePlug(),
     online = useOnline(),
-    now = useFeed(p.account),
-    last = useLast(now, p.seen?.account),
-    a: typeof now = last ? { is: 'known', value: last.value, at: 0 } : now,
+    a = useFeed(p.account),
     v = val(a),
     lies = v && inTrading(v),
     // with coins beside the dollars, the dollars alone would tell a coin that was bought as a loss
@@ -150,16 +147,7 @@ export function Wallet() {
             <>
               <strong>{lies!.all === null ? '…' : <Cash of={lies!.all} />}</strong>
               <small>
-                {last ? (
-                  last.from
-                ) : made !== null ? (
-                  <b className={tone(made)}>{cash(made, true)}</b>
-                ) : day.is === 'unknown' ? (
-                  <State of={day} />
-                ) : (
-                  '…'
-                )}{' '}
-                · 24h
+                {made !== null ? <b className={tone(made)}>{cash(made, true)}</b> : day.is === 'unknown' ? <State of={day} /> : '…'} · 24h
                 {!flat && history.is === 'old' && <State of={history} />}
               </small>
               {visitor && p.look && p.mode !== 'watching' ? (
