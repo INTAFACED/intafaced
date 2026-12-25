@@ -15,7 +15,7 @@ import { PhoneDeal } from './deal.tsx';
 import { AlertForm, CloseForm, ExitForm, MarginForm, SellForm, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';
 import { Lens } from './lens.tsx';
 import { Opens, useKeyboard, useOpens, type Any, type Keyboard, type Open } from './opens.ts';
-import { MarketsList } from './rooms.tsx';
+import { MarketsList } from './room-markets.tsx';
 import { Slide, depthOf, give, rest, type Part } from './slide.ts';
 import { PhoneSure, PhoneSureMoney, PhoneSureSell } from './sure.tsx';
 import { ShareTrade, TakenForm } from './taken.tsx';
@@ -28,6 +28,7 @@ export interface Sheet {
   page: Any;
   out: boolean;
   /** The line it was opened from. */ line: From | null;
+  /** What had the focus when it was opened. */ back?: HTMLElement | null;
 }
 /** Pages that need the whole height. The others come up only as high as they need, so that everything on them is near the thumb and what they are about stays in sight. */
 /** Forms and reviews: whoever says or confirms an amount has to read it, also while amounts are hidden. */
@@ -52,7 +53,7 @@ const quiet = matchMedia('(prefers-reduced-motion: reduce)');
 /** How far below its place a sheet is out of sight, how near the left edge a push aside begins, and how far ahead a throw is thought through, in ms. */
 const GONE = 30,
   AHEAD = 420;
-interface SheetProps {
+export interface SheetProps {
   sheet: Sheet;
   at: number;
   /** Its place among everything that is drawn. */ z: number;
@@ -227,7 +228,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
       d?.go(1000, (v / h) * 1000, 0);
     };
     move_.current = { fly };
-    const before = document.activeElement as HTMLElement | null;
+    const before = sheet.back ?? (document.activeElement as HTMLElement | null);
     if (!latest.current.out) {
       box.setAttribute('aria-label', box.querySelector('h2,.c-name b,.s-head b')?.textContent ?? 'Page');
       box.focus({ preventScroll: true });

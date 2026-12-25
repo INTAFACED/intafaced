@@ -7,11 +7,13 @@ import type { ProductProps, Visit } from '../../base/house.ts';
 import type { MarketId, Plug } from '../../plug.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { Guard } from '../columns/guard.tsx';
+import { later, useWarm, Waits } from '../columns/later.tsx';
 import { Times } from '../columns/times.tsx';
 import { known, houseRoom, pageAt, type Page } from '../columns/trail.ts';
 import { useArrives } from '../columns/taken.ts';
 import { useOnLayout } from '../columns/kept.ts';
-import { Tuner, useTuner } from '../glass/tuner.tsx';
+import { useStageKeys } from '../glass/stage-keys.ts';
+import { useTuner } from '../glass/tuner-state.ts';
 import { dealOfPage, pressedIn } from '../columns/landed.ts';
 import { Would, WouldIs } from '../glass/would.ts';
 import { Dock, type Room } from './dock.tsx';
@@ -19,8 +21,7 @@ import { PhoneHome } from './home.tsx';
 import { Opens, applyOpen, tellOpen, type Any, type Open } from './opens.ts';
 import { Pin } from './pin.tsx';
 import { Pool } from './pool.tsx';
-import { ActivityRoom, MarketsRoom, MoneyRoom } from './rooms.tsx';
-import { SheetIs, type Sheet } from './sheet.tsx';
+import type { Sheet, SheetProps } from './sheet.tsx';
 import { depthOf, rest } from './slide.ts';
 import { light, pressed } from './touch.ts';
 import './phone.css';
@@ -28,6 +29,17 @@ import './phone.css';
 import './press.css';
 import './feel.css';
 import './narrow.css';
+
+const MarketsRoom = later<object>(() => import('./room-markets.tsx').then((m) => m.MarketsRoom));
+const MoneyRoom = later<object>(() => import('./room-money.tsx').then((m) => m.MoneyRoom));
+const ActivityRoom = later<object>(() => import('./room-activity.tsx').then((m) => m.ActivityRoom));
+const Sheets = later<SheetProps>(() => import('./sheet.tsx').then((m) => m.SheetIs));
+const Tuner = later<{ shut(): void }>(
+  () => import('../glass/tuner.tsx').then((m) => m.Tuner),
+  (p) => p.shut,
+);
+const LATER = { markets: MarketsRoom, money: MoneyRoom, activity: ActivityRoom };
+const nearRoom = (r: Room): void => (r === 'home' ? undefined : LATER[r].near());
 
 let ids = 1;
 /** Pages that are rooms here: they are walked to, not laid over the one you are in. */
@@ -213,7 +225,10 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
       tellOpen();
       shut(0);
       if (now.current === r) toTop();
-      else walk(r);
+      else {
+        nearRoom(r);
+        walk(r);
+      }
     },
     [shut, elsewhere, leave],
   );
@@ -236,9 +251,12 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
         visit(to);
         return;
       }
+      Sheets.near();
       // A coin rises out of the line that was pressed.
-      const line = page.k === 'coin' ? pressed() : null;
-      setStack((s): readonly Sheet[] => applyOpen(s, page, at, fromId, (p) => ({ id: ids++, page: p, out: false, line }) as Sheet));
+      const line = page.k === 'coin' ? pressed() : null,
+        // Read here: once the page under it rests, nothing on it has the focus any more.
+        back = document.activeElement as HTMLElement | null;
+      setStack((s): readonly Sheet[] => applyOpen(s, page, at, fromId, (p) => ({ id: ids++, page: p, out: false, line, back }) as Sheet));
     },
     [visit, shut, shutAbove, elsewhere, leave],
   );
@@ -286,6 +304,15 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     else delete b.dataset['pin'];
   }, []);
   const [tuner, tune] = useTuner();
+  // The files of the sheets come once Home stands, and at the latest with the first press.
+  useWarm(Sheets);
+  const way = Sheets.useWay(live.length > 0),
+    SheetIs = way.is;
+  // What is put away before they are here has nothing to fly out of sight.
+  useEffect(() => {
+    if (!SheetIs && stack.some((x) => x.out)) setStack((s) => s.filter((x) => !x.out));
+  }, [SheetIs, stack]);
+  useStageKeys(!under && (tuner || live.length > 0), () => (tuner ? tune(false) : shut(live.length - 1)));
   // The page steps back under the door as under every sheet, and comes forward when that goes.
   const lay = useRef<boolean | null>(null);
   useOnLayout([under], () => {
@@ -319,7 +346,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
       <Opens.Provider value={open}>
         <WouldIs.Provider value={would}>
           <div className={`ph${asks ? ' asks' : ''}`} ref={box} inert={under}>
-            <div className={`scene${live.length || under ? ' back' : ''}`} ref={scene} inert={live.length > 0}>
+            <div className={`scene${(SheetIs && live.length) || under ? ' back' : ''}`} ref={scene} inert={live.length > 0}>
               <Pool held={live.length > 0} name={room} over={over}>
                 {mounted.map((r) => (
                   <Activity key={r} mode={r === room ? 'visible' : 'hidden'}>
@@ -346,27 +373,32 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
                 here={hereOf(live.at(-1)?.page, plug)}
                 room={room}
                 visit={visit}
+                near={nearRoom}
                 box={box}
               />
             </div>
-            {stack.map((x, i) => {
-              const at = x.out ? stack.slice(0, i).filter((y) => !y.out).length : live.indexOf(x);
-              return (
-                <SheetIs
-                  key={x.id}
-                  sheet={x}
-                  at={at}
-                  z={i}
-                  next={(live[at + 1]?.page as Page | undefined) ?? null}
-                  from={(live[at - 1]?.page.k as Page['k'] | undefined) ?? null}
-                  close={() => shutId(x.id)}
-                  stay={() => stay(x.id)}
-                  gone={() => gone(x.id)}
-                  top={x.out || x.id === live.at(-1)?.id}
-                  under={() => behind(x.id)}
-                />
-              );
-            })}
+            {SheetIs ? (
+              stack.map((x, i) => {
+                const at = x.out ? stack.slice(0, i).filter((y) => !y.out).length : live.indexOf(x);
+                return (
+                  <SheetIs
+                    key={x.id}
+                    sheet={x}
+                    at={at}
+                    z={i}
+                    next={(live[at + 1]?.page as Page | undefined) ?? null}
+                    from={(live[at - 1]?.page.k as Page['k'] | undefined) ?? null}
+                    close={() => shutId(x.id)}
+                    stay={() => stay(x.id)}
+                    gone={() => gone(x.id)}
+                    top={x.out || x.id === live.at(-1)?.id}
+                    under={() => behind(x.id)}
+                  />
+                );
+              })
+            ) : live.length ? (
+              <Waits way={way} shut={() => shut(live.length - 1)} from={live.at(-1)?.back} />
+            ) : null}
             {tuner ? <Tuner shut={() => tune(false)} /> : null}
           </div>
         </WouldIs.Provider>

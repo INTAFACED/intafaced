@@ -2,39 +2,6 @@
  * The sheet of one coin: the large chart, and at its right everything that is done with it. The right side is one column of 368, in groups with a hairline between them;
  * each group has one figure that leads. A form has one amount that leads, and one white press.
  */
-.glass .veil {
-  position: absolute;
-  inset: 0;
-  z-index: 20;
-  background: rgba(var(--g0), 0.34);
-  animation: fade 0.3s;
-}
-.glass .veil.soft {
-  z-index: -1;
-  background: rgba(var(--g0), 0.3);
-  transition: background 0.28s;
-}
-.glass .veil.soft.clear {
-  background: transparent;
-}
-@keyframes fade {
-  from {
-    opacity: 0;
-  }
-}
-.glass main {
-  transition:
-    transform 0.5s var(--ease),
-    filter 0.4s;
-}
-.glass.staged main {
-  transform: scale(0.985);
-}
-/* The rooms and the desk stay in reach beside an open coin: one press goes there. */
-.glass.staged > .rail,
-.glass.staged > .door {
-  z-index: 22;
-}
 .glass .stage.sheet {
   position: absolute;
   z-index: 21;
@@ -235,14 +202,6 @@
   min-height: 0;
   position: relative;
   margin: 4px 8px 0 22px;
-}
-.glass .candles {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-  touch-action: none;
 }
 .glass .c-facts {
   display: flex;
@@ -1308,20 +1267,6 @@
     font-size: 15px;
     line-height: 21px;
     color: var(--w1);
-  }
-}
-.glass .press {
-  width: 100%;
-  flex: none;
-  --bh: 40px;
-  --bf: 13px;
-  & kbd {
-    position: absolute;
-    right: 12px;
-  }
-  &.quiet {
-    --bh: 32px;
-    --bf: 12.5px;
   }
 }
 
