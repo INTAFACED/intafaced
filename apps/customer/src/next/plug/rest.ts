@@ -319,7 +319,6 @@ export interface Talk {
   /** It was solved and may be rated once. */
   rate: 'open' | 'done' | null;
 }
-/** A question answered from what is true about this account now. */
 /** One fee, whatever it was paid for. */
 export interface Paid {
   at: Time;
@@ -329,6 +328,7 @@ export interface Paid {
   fee: Dec | null;
   why: string | null;
 }
+/** A question answered from what is true about this account now. */
 export interface Told {
   /** The answer in one line: "$7,353.97 can't leave yet". */
   title: string;
