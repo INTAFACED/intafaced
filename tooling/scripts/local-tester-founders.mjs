@@ -21,7 +21,7 @@ async function waitForIdentity(stateDir, ready, what, { ms = 180_000, sleep = (t
   const until = Date.now() + ms;
   while (!ready(readFounderPinStamp(stateDir))) {
     if (Date.now() >= until) throw new GuardError(`refusing: identity did not start with ${what} within ${ms / 1000} s`);
-    await sleep(1_000);
+    await sleep(200);
   }
 }
 
