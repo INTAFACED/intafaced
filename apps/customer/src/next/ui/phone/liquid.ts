@@ -155,6 +155,7 @@ export class Liquid {
   readonly fixed: boolean;
   private readonly soft: boolean;
   private lateFrames = 0;
+  private sampling = 0;
   private active = false;
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   constructor(
@@ -262,13 +263,17 @@ export class Liquid {
   // ---- what wakes it
   // Loading and waking a tab can both take seconds. Only measure a visible page someone is using.
   private interact = (): void => {
-    if (this.active || document.hidden || document.readyState !== 'complete') return;
+    if (document.hidden || document.readyState !== 'complete') return;
+    if (!this.active) this.last = performance.now();
     this.active = true;
-    this.last = performance.now();
+    // Check the first frames of the response even if the room has stopped drawing.
+    this.sampling = 4;
+    this.go();
   };
   private visibility = (): void => {
     this.active = false;
     this.lateFrames = 0;
+    this.sampling = 0;
     this.wake();
   };
   private go(): void {
@@ -353,12 +358,22 @@ export class Liquid {
     // Input can arrive after the browser timestamps the frame which is about to run.
     const dt = Math.max(0, Math.min(80, gap));
     this.last = now;
+    if (this.sampling > 0) this.sampling--;
+    // Leave the last picture behind the sheet. A resize or a new price can
+    // dirty it, but only lifting the sheet needs a fresh picture.
+    if (this.held) {
+      this.speed = 0;
+      this.finger.on = 0;
+      this.stale = true;
+      if (this.sampling) this.raf = requestAnimationFrame(this.frame);
+      return;
+    }
     const moving = this.measure(),
       f = this.finger,
       lit = Math.abs(f.want - f.on) > 0.01;
     if (lit) f.on += (f.want - f.on) * (1 - Math.exp(-dt / (f.want ? 70 : 210)));
     else f.on = f.want;
-    const want = now < this.awake && !this.held && !this.calm && !this.fixed && !this.soft ? 1 : 0;
+    const want = now < this.awake && !this.calm && !this.fixed && !this.soft ? 1 : 0;
     this.speed += (want - this.speed) * (1 - Math.exp(-dt / 700));
     if (!want && this.speed < 0.02) this.speed = 0;
     // It is slow: from one picture to the next a fold moves less than half a px, so fifteen a second are enough. Only a pane or a light that moves needs every one.
