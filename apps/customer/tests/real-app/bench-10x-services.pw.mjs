@@ -2213,6 +2213,67 @@ test('10x wins services benchmark — all three hot roads on big 90-day account 
 
   // Same-runner storage breakdown, after the three-road sampling window. New TEST data only.
   const { AccountChange } = await import(pathToFileURL(path.join(ROOT, 'packages/venue-practice/dist/change.js')).href);
+  {
+    const size = 1800;
+    const file = testInfo.outputPath('orders.sqlite');
+    const store = new PracticeStore(file);
+    const start = Date.UTC(2026, 0, 1);
+    const seed = new AccountChange(store.open(primary.owner, new Date(start)), new Date(start + size));
+    const no = seed.state.no;
+    const place = (change, i) => {
+      const seq = change.next();
+      const order = buildOrderObj({
+        epoch: store.epoch,
+        no,
+        seq,
+        cloid: 'fixture-' + i,
+        symbol: 'BTC-PERP',
+        side: 'buy',
+        type: 'limit',
+        timeInForce: 'GTC',
+        price: parseAmount('60000'),
+        amount: parseAmount('0.01'),
+        status: 'filled',
+      });
+      change.end({ seq, placedAt: new Date(start + i), builderFee: null, parent: null, order });
+    };
+    let persisted;
+    try {
+      for (let i = 0; i < size; i += 1) place(seed, i);
+      store.commit(seed.written(null));
+      let state = seed.state;
+      expect(store.orderHistory(no, 2000).length).toBe(size);
+      const total = [];
+      const read = [];
+      for (let i = size; i < size + 35; i += 1) {
+        const added = new AccountChange(state, new Date(start + i + 1));
+        place(added, i);
+        const written = added.written(null);
+        const t0 = performance.now();
+        store.commit(written);
+        const t1 = performance.now();
+        persisted = store.orderHistory(no, 2000);
+        const t2 = performance.now();
+        expect(persisted.length).toBe(i + 1);
+        expect(persisted[0].order.venueClientOrderId).toBe('fixture-' + i);
+        state = added.state;
+        if (i >= size + 5) {
+          total.push(t2 - t0);
+          read.push(t2 - t1);
+        }
+      }
+      console.log('ORDER_TIMING', JSON.stringify({ size, read: summarizeSamples(read), total: summarizeSamples(total) }));
+    } finally {
+      store.close();
+    }
+    const reopened = new PracticeStore(file);
+    try {
+      expect(reopened.orderHistory(no, 2000)).toEqual(persisted);
+      console.log('ORDER_REOPEN_MATCH', size, persisted.length);
+    } finally {
+      reopened.close();
+    }
+  }
   for (const size of [1800, 10000]) {
     const file = testInfo.outputPath('practice-' + size + '.sqlite');
     const store = new PracticeStore(file);
