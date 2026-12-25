@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -75,10 +75,28 @@ export interface World {
   trade(coin: string, print: Omit<RealTrade, 'id' | 'timeMs'> & { readonly id?: string }): void;
 }
 
+const tempDirs = new Set<string>();
+let exitHooked = false;
+function cleanupOnExit(dir: string): void {
+  tempDirs.add(dir);
+  if (exitHooked) return;
+  exitHooked = true;
+  process.once('exit', () => {
+    for (const d of tempDirs) {
+      try {
+        rmSync(d, { recursive: true, force: true });
+      } catch {}
+    }
+    tempDirs.clear();
+  });
+}
+
 export function world(
   over: { readonly path?: string; readonly start?: string; readonly now?: string; readonly addresses?: PublicReads } = {},
 ): World {
-  const path = over.path ?? join(mkdtempSync(join(tmpdir(), 'practice-')), 'accounts.sqlite');
+  const ownDir = over.path ? null : mkdtempSync(join(tmpdir(), 'practice-'));
+  if (ownDir) cleanupOnExit(ownDir);
+  const path = over.path ?? join(ownDir!, 'accounts.sqlite');
   let store = new PracticeStore(path);
   let trades = 0;
   const time = { now: Date.parse(over.now ?? '2026-12-22T10:10:00Z') };
