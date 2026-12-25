@@ -698,12 +698,31 @@ function OrderTicket({ m }: { m: Market }) {
                 type="checkbox"
                 checked={t.lasts === 'maker only'}
                 onChange={(e) => t.lastsFor(e.target.checked ? 'maker only' : 'rests')}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.repeat) {
+                    e.preventDefault();
+                    e.currentTarget.form?.requestSubmit();
+                  }
+                }}
               />
               Post only
             </label>
           )}
           {t.canLadder && (
-            <button type="button" title="Several limit orders across a price range" onClick={() => t.ladderTo(!t.ladder)}>
+            <button
+              type="button"
+              title="Several limit orders across a price range"
+              onClick={(e) => {
+                t.ladderTo(!t.ladder);
+                if (t.ladder) return;
+                const ticket = e.currentTarget.closest('.ticket');
+                requestAnimationFrame(() => {
+                  const input = ticket?.querySelector<HTMLInputElement>('[data-label="Size"] input');
+                  input?.focus();
+                  input?.select();
+                });
+              }}
+            >
               {t.ladder ? '− Ladder' : '+ Ladder'}
             </button>
           )}
