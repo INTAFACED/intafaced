@@ -6,7 +6,7 @@ import type { Activity, ActivityAsk, Day, Line, ResultRow, Results, Statement, S
 import { dayDate } from '../../../shared/time';
 import { soldOf } from './coins';
 import type { Moved } from './moved';
-import { cameIn, changeOf, isDollar, NOTHING, partsOf, touches, type Moment, type Past, type PastIn } from './past';
+import { cameIn, changeOf, isDollar, NOTHING, partsOf, touches, type Moment, type PastIn } from './past';
 
 const isTrade = (one: Pick<Moved, 'kind'>) => one.kind === 'perp' || one.kind === 'spot';
 const GROUP: Record<Moved['kind'], NonNullable<ActivityAsk['what']>> = {
@@ -491,54 +491,6 @@ export function yearsOf(rows: readonly Row[], trades: readonly Trade[], now: Tim
 
 // ---------------------------------------------------------------- on paper
 
-const NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const DAY = 86_400_000;
-const dayOn = (at: Time): string => `${new Date(at).getUTCDate()} ${NAMES[new Date(at).getUTCMonth()]}`;
-/**
- * A statement for each month. Its two ends are moments that are over: midnight itself where every price of it is known, else the last one the exchange
- * recorded before it. `from` and `to` say which, so that the parts between them are exact and no day is in two of them. Of a time long ago the
- * exchange keeps one record a week: a month that begins or ends days away from the first says so.
- */
-export function statementsOf({ moments, note }: Past): Statement[] {
-  const [first, last] = [moments[0], moments.at(-1)];
-  if (!first || !last) return [];
-  const before = (at: Time) => moments.findLast((one) => one.t <= at) ?? first;
-  const out: Statement[] = [];
-  const begin = new Date(first.t);
-  for (
-    let [year, month] = [begin.getUTCFullYear(), begin.getUTCMonth()];
-    Date.UTC(year, month) <= last.t;
-    month === 11 ? ((month = 0), year++) : month++
-  ) {
-    const running = Date.UTC(year, month + 1) > last.t;
-    const [a, b] = [before(Date.UTC(year, month)), running ? last : before(Date.UTC(year, month + 1))];
-    // nothing was recorded in that month, so it stands in the next one. In the one that runs only this moment is known yet, and that is no beginning
-    if (a.t === b.t) continue;
-    const { from, to, deposits, withdrawals, apart, trading, coins, funding, fees } = changeOf(a, b);
-    const off = a.t < Date.UTC(year, month) - DAY || (!running && b.t < Date.UTC(year, month + 1) - DAY);
-    const dates = off ? `From ${dayOn(a.t)} to ${dayOn(b.t)}: the exchange recorded nothing nearer to the first of the month.` : null;
-    const words = [dates, note].filter((one) => one !== null).join(' ');
-    out.unshift({
-      id: `${year}-${String(month + 1).padStart(2, '0')}`,
-      name: `${NAMES[month]} ${year}`,
-      from: a.t,
-      to: b.t,
-      running,
-      start: from,
-      in: deposits,
-      out: withdrawals,
-      ...(apart === undefined ? {} : { apart }),
-      trading,
-      coins,
-      funding,
-      fees,
-      end: to,
-      ...(words === '' ? {} : { note: words }),
-    });
-  }
-  return out;
-}
-
 /** A cell that a spreadsheet reads as text or a number, never as a formula. */
 function cell(value: string | null): string {
   const text = value ?? '';
@@ -597,11 +549,13 @@ export const yearFile = (one: Year, trades: readonly Trade[]): string =>
         : 'Every sale of a coin is in your activity list.',
     ],
   ]);
+/** "2026-12-01 00:00:00" */
+const clock = (at: Time) => iso(at).slice(0, 19).replace('T', ' ');
 export const statementFile = (one: Statement): string =>
   sheet([
     [one.name, 'USD'],
-    ['From (UTC)', iso(one.from)],
-    ['To (UTC)', iso(one.to)],
+    ['From (UTC)', clock(one.from)],
+    ['To (UTC)', clock(one.to)],
     ['At the start', one.start],
     ['Deposits', one.in],
     ['Sent', one.out],
@@ -610,6 +564,7 @@ export const statementFile = (one: Statement): string =>
     ['Coins', one.coins],
     ['Funding', one.funding],
     ['Fees', one.fees],
+    ...(one.corrected === undefined ? [] : [['Correction of the time before', one.corrected]]),
     [one.running ? 'Now' : 'At the end', one.end],
     ...(one.note === undefined ? [] : [[one.note]]),
   ]);

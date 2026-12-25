@@ -399,7 +399,11 @@ export interface Activity {
   gaps: readonly string[];
   more: boolean;
 }
-/** One period on paper: `start` + `in` + `out` + `trading` + `coins` + `funding` + `fees` = `end`. */
+/**
+ * One month on paper, in whole cents: `start` + `in` + `out` + `apart` + `trading` + `coins` + `funding` + `fees` + `corrected` = `end`. It begins at
+ * midnight UTC on the 1st and ends where the next one begins. Where nobody knows what was there then, `from` and `to` say which moment it is instead.
+ * One that is over never changes.
+ */
 export interface Statement {
   id: string; // "2026-12"
   name: string; // "December 2026"
@@ -416,6 +420,8 @@ export interface Statement {
   coins: Dec;
   funding: Dec;
   fees: Dec;
+  /** What a later count found of the time before `from`. Left out: nothing. */
+  corrected?: Dec;
   end: Dec;
   /** What a reader has to know about these sums, such as a place they leave out. */
   note?: string;

@@ -177,9 +177,11 @@ test('the file of a month has a row of its own under the figures', () => {
   const month = partial<Statement>({
       id: '2026-12',
       name: 'December 2026',
+      from: Date.UTC(2026, 11, 1),
       running: true,
       start: '100',
-      end: '95',
+      end: '95.17',
+      corrected: '0.17',
       in: '0',
       out: '0',
       trading: '-5',
@@ -198,7 +200,10 @@ test('the file of a month has a row of its own under the figures', () => {
       </HouseIs.Provider>,
     ),
   );
-  expect(box.querySelectorAll('.mo-line')).toHaveLength(8);
+  expect(box.querySelectorAll('.mo-line')).toHaveLength(9);
+  // Catches: a month that doesn't say when it begins, and a correction that is counted and not told.
+  expect(box.querySelector('.mo-line')?.textContent).toBe('It began with1 Dec, 00:00 UTC$100.00');
+  expect([...box.querySelectorAll('.mo-line')].map((one) => one.textContent)).toContain('Correction+$0.17');
   expect(box.querySelector('.mo-line button')).toBeNull();
   expect(box.querySelector('.mo-foot button')?.textContent).toBe('Save it as a file');
   act(() => root.unmount());

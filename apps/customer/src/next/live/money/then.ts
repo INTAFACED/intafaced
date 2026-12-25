@@ -13,6 +13,8 @@ import { between, stands, type BetweenIn, type Open, type Still } from './betwee
 import { closeAt, latest, near, ofCandles, ofDays, ofLine, ofPast, type Closes } from './closes';
 import { have, holdings as own } from './index';
 import { listed, type Listed } from './lists';
+import { pinnedIn, type Pins } from './months';
+import { pins } from './months-kept';
 import type { Leg, Moved } from './moved';
 import {
   cameIn,
@@ -132,6 +134,15 @@ export function pricesAt(
   }
   return waits ? 'loading' : made(by);
 }
+/** The price of a coin that has a market didn't come, so a moment that another look knows can be missing. */
+const anySilent = (get: Get, coins: Iterable<string>, step: readonly [string, number]): boolean => {
+  const priced = get(quotes);
+  const known = 'value' in priced ? priced.value : null;
+  return [...coins].some((asset) => {
+    const market = known && marketsOf(asset).find((id) => known[id]);
+    return known === null || (market != null && !has(ownCloses(get, market, step)));
+  });
+};
 const marketsOf = (asset: string): MarketId[] => [`${asset}-USDC`, `${asset}-PERP`];
 
 /** The same function for as long as its candles are the same ones: months of rows are made with it, and new quotes come every second. */
@@ -182,7 +193,7 @@ const MOST_OWN = 8;
 /** Our service keeps the days of every market this far back. */
 const SHARED_DAYS = 90 * 86_400_000;
 /**
- * The prices of every market that this person held in the range. `waiting`: some are still being read. `dense`: nothing has to be counted between the
+ * The prices of every market that this person held in the range. `waiting`: some are still being read. `partial`: some didn't come. `dense`: nothing has to be counted between the
  * exchange's own records, so what our service keeps for everybody will do.
  */
 function pricesOf(get: Get, range: Range, open: readonly Open[], moved: readonly Moved[], now: Time, dense: boolean) {
@@ -195,15 +206,18 @@ function pricesOf(get: Get, range: Range, open: readonly Open[], moved: readonly
     ? []
     : [...markets].filter((one) => step[1] < STEPS.ALL[1] || (traded.get(one)?.first ?? now) < now - SHARED_DAYS).slice(0, MOST_OWN);
   const comes = (one: Answer<unknown>) => !has(one) && one.missing === 'loading';
-  let waiting = comes(get(everySlice)) || comes(get(everyDay));
+  const [slices, days] = [get(everySlice), get(everyDay)];
+  let waiting = comes(slices) || comes(days);
+  let partial = !has(slices) || !has(days);
   const by = new Map(
     [...markets].map((market) => {
       const own = alone.includes(market) ? ownCloses(get, market, step) : null;
       if (own && comes(own)) waiting = true;
+      if (own && !has(own)) partial = true;
       return [market, [...(own && has(own) ? [own.value] : []), ...sharedCloses(get, market)]] as const;
     }),
   );
-  return { waiting, closes: (market: MarketId) => by.get(market) ?? [] };
+  return { waiting, partial, closes: (market: MarketId) => by.get(market) ?? [] };
 }
 /** When they last looked, and at what prices: what they made since then is counted from that very moment. */
 function seenBy(get: Get): BetweenIn['seen'] {
@@ -268,6 +282,8 @@ const spent = (get: Get, holdings: readonly Holding[]): boolean =>
   spending(get) !== null &&
   holdings.some((one) => one.where === 'spending' && !one.onItsWay && positive(dec(one.value) ?? ZERO) > dec('1')!);
 
+const usesSpending = perObject((moved: readonly Moved[]) => moved.some((one) => one.legs.some((leg) => leg.where === 'spending')));
+
 /** All that a past is counted from but the prices of each coin, and what of them isn't at hand. */
 interface Ground {
   readonly time: Time;
@@ -282,6 +298,8 @@ interface Ground {
   /** What trading had made in all at the end of the record that `drift` counts from. */
   readonly end: Scaled;
   readonly silent: boolean;
+  /** A place that couldn't be read just now is left out. */
+  readonly partial: boolean;
   /** What it counts: while a copy stands, everything is what lies in the trading account. */
   readonly of: Of;
   readonly in: Pick<PastIn, 'now' | 'has' | 'worth' | 'drift' | 'moved' | 'only' | 'notes'>;
@@ -375,7 +393,8 @@ const groundNow = perKey((key) => {
 
     const time = Date.now();
     const silent = !atExchange(of) && spent(get, holdings);
-    const without = silent && of === 'recorded';
+    // on paper it stays outside also after everything came back from it, or a month that is over would be counted anew with it
+    const without = of === 'recorded' && (silent || usesSpending(moved));
     const only: Pick<PastIn, 'only'> = atExchange(of) ? { only: ['trading'] } : without ? { only: ['trading', 'wallet'] } : {};
     const dark = atExchange(of) ? '[]' : darkOf(get, new Set(hidden.map((one) => one.id)));
     const counted = of === 'trading' ? dollarsOf(there) : seenOnly({ moved: atExchange(of) ? there : moved, dark });
@@ -412,6 +431,7 @@ const groundNow = perKey((key) => {
         together: held.value.length === 0 || Math.abs(now.at - held.at) <= AT_ONCE,
         end: last,
         silent,
+        partial: unread.length > 0 || empty.length > 0,
         of,
         in: {
           now: time,
@@ -422,7 +442,7 @@ const groundNow = perKey((key) => {
           // a place that nobody can read isn't in the total, and so not in its change either
           notes: [
             ...(atExchange(of) ? [] : [...unread, ...empty.map((one) => `${one.words}, so it isn’t counted here.`)]),
-            ...(silent ? [without ? WITHOUT_SPENDING : SPENDING_AS_NOW] : []),
+            ...(without ? [WITHOUT_SPENDING] : silent ? [SPENDING_AS_NOW] : []),
             ...(moved.some((one) => one.kind === 'apart') ? ['Money in a sub-account or a vault isn’t counted here.'] : []),
           ],
           ...only,
@@ -453,47 +473,57 @@ const seenPrice = (visit: Visit, asset: string): Scaled | null =>
 export const pastFor = perKey((key) => {
   const range = key.split(' ')[0] as Range;
   const [way, still, steady]: [WayKept, Still, ReturnType<typeof steadyPrice>] = [{}, { made: new Map() }, steadyPrice()];
+  /** On paper: a month that is over is counted with what it was counted with when it was told. */
+  const paper = key === 'ALL recorded';
   const priceThen = kept(
-    ({ visit, price }: { visit: Visit; price: Price }): Price =>
+    ({ visit, price, pinned }: { visit: Visit; price: Price; pinned: Pins | null }): Price =>
       (asset, at) =>
-        (at === visit?.at ? seenPrice(visit, asset) : null) ?? price(asset, at),
+        pinned?.price(asset, at) ?? (at === visit?.at ? seenPrice(visit, asset) : null) ?? price(asset, at),
   );
   return live<Past>(whichOne, (get): Answer<Past> => {
     const on = get(ground(key));
     if (!has(on)) return on;
     const { time, lists, records, dense, trades, together, end, of, in: all } = on.value;
     const { drift, has: counts, moved } = all;
-    const coins = new Set([...counts.map((one) => one.asset), ...assetsIn(moved)]);
-    const price = pricesAt(
-      get,
-      [...coins].filter((one) => !isDollar(one)),
-      STEPS[range],
-      true,
-      steady,
-    );
+    const coins = [...new Set([...counts.map((one) => one.asset), ...assetsIn(moved)])].filter((one) => !isDollar(one));
+    const price = pricesAt(get, coins, STEPS[range], true, steady);
     const paid = paidAt(get, lists.moved);
-    const { closes, waiting } = pricesOf(get, range, trades, lists.moved, time, dense);
-    if (price === 'loading' || paid === 'loading') return LOADING;
+    const { closes, waiting, partial } = pricesOf(get, range, trades, lists.moved, time, dense);
+    const pinned = paper ? get(pins) : null;
+    if (price === 'loading' || paid === 'loading' || pinned === 'loading') return LOADING;
     const visit = seenBy(get);
+    const costs = priceThen({ visit, price, pinned });
+    const made =
+      drift === null
+        ? records
+        : stands(
+            between({ now: time, made: records, drift, open: trades, moved: lists.moved, closes, every: STEPS[range][1], seen: visit }),
+            { now: time, records, end, together, still, whose: whichOne(get) },
+          );
     const past = pastOf(
       {
         ...all,
-        made:
-          drift === null
-            ? records
-            : stands(
-                between({ now: time, made: records, drift, open: trades, moved: lists.moved, closes, every: STEPS[range][1], seen: visit }),
-                { now: time, records, end, together, still, whose: whichOne(get) },
-              ),
+        made: pinned ? pinnedIn(made, pinned, end) : made,
         known: atExchange(of) ? [] : reaches(get, lists, time),
-        price: priceThen({ visit, price }),
+        price: costs,
         paid,
+        ...(paper ? { end } : {}),
       },
       way,
     );
     if ('why' in past) return { missing: 'unread', why: past.why };
     const older = of === 'everything' && firstMove(lists.moved) < past.moments[0]!.t - HOLE[range];
-    return { ...on, value: { ...past, ...(waiting ? { waiting } : {}), ...(older ? { older } : {}) } };
+    const left = paper && (partial || on.value.partial || anySilent(get, coins, STEPS[range]));
+    return {
+      ...on,
+      value: {
+        ...past,
+        ...(waiting ? { waiting } : {}),
+        ...(older ? { older } : {}),
+        ...(left ? { partial: true } : {}),
+        ...(paper ? { costs: { coins, price: costs } } : {}),
+      },
+    };
   });
 });
 
