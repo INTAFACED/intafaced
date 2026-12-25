@@ -283,12 +283,15 @@ describe('spoken trades', () => {
         target: '1411.3',
       });
 
-      // Never invert "keep my winners/losers and close the rest" into closing the kept group!
+      // Never invert "keep my winners/losers and close the rest" into closing the kept group, and keep ALL excluded markets!
       const keepWin = run('keep my winners and close the rest');
       expect(keepWin.draft).toEqual<Draft>({ do: 'close all', except: ['BTC-PERP', 'ETH-PERP', 'AVAX-PERP'] });
 
       const keepLose = run('keep my losers and close the rest');
       expect(keepLose.draft).toEqual<Draft>({ do: 'close all', except: ['SOL-PERP', 'LINK-PERP', 'HYPE-PERP'] });
+
+      const keepTwo = run('leave ethereum and avalanche alone and close the rest');
+      expect(keepTwo.draft).toEqual<Draft>({ do: 'close all', except: ['ETH-PERP', 'AVAX-PERP'] });
 
       // Never turn a favourable move ("get me out if it goes up 5%" on a long, "drops 3%" on a short) into a stop on the wrong side!
       const favLongNoStop = run('long btc 500 dollars, get me out if it goes up 5%', { profile: 'empty' });

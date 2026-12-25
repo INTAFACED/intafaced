@@ -142,8 +142,12 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
   }
 
   // 0. Check "leave/keep/spare/hands off/hold onto <X> [alone/untouched/open] and close/halve the rest / all the other positions" FIRST!
+  // Match explicit `alone|untouched|open|running|as is` BEFORE the shorter `keep <X> and close the rest` fallback so "leave X and Y alone and close the rest" never splits on the first "and"!
   const leaveMatch =
-    /\b(?:leave|keep|hold\s+onto)\s+(?:my\s+|the\s+)?(.+?)(?:\s+(?:alone|untouched|open|running|as\s+is))?\s*(?:,?\s*(?:and|&)\s+|,\s*)(.+)$/.exec(
+    /\b(?:leave|keep|hold\s+onto)\s+(?:my\s+|the\s+)?(.+?)\s+(?:alone|untouched|open|running|as\s+is)\s*(?:,?\s*(?:and|&)\s+|,\s*)?(.+)$/.exec(
+      low,
+    ) ??
+    /\b(?:leave|keep|hold\s+onto)\s+(?:my\s+|the\s+)?(.+)\s*(?:,?\s*(?:and|&)\s+|,\s*)([^,&]*\b(?:rest|other|others|everything\s+else)\b.*)$/.exec(
       low,
     ) ??
     /\b(?:spare|hands\s+off|don'?t\s+touch)\s+(?:my\s+|the\s+)?(.+?)\s*(?:,?\s*(?:and|&)\s+|,\s*)(.+)$/.exec(low) ??
