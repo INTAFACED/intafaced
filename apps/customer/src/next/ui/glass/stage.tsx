@@ -121,11 +121,11 @@ export function Stage(p: Props): JSX.Element {
   );
 }
 /** The same, beside Home. Before anything is picked it shows what holds most of the person's money. */
-export function Dock(p: Props): JSX.Element {
+export function Dock({ wait, ...p }: Props & { wait?: boolean }): JSX.Element {
   const id = useCoin(p.trail, true);
   return (
     <Pane className={`stage dock${id ? ' two' : ''}`} edge={20}>
-      <Inside {...p} id={id} />
+      {wait ? null : <Inside {...p} id={id} />}
     </Pane>
   );
 }
