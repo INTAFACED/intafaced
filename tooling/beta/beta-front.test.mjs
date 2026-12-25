@@ -1479,3 +1479,86 @@ test('a preview shows only to whoever opened its link, never at the beta’s own
     for (const s of [front, stack]) s.close();
   }
 });
+
+// Catches: a failing identity procedure inside a 207 Multi-Status (or all-error) tRPC batch disappearing from front-events.log and beta trouble reports.
+test('beta front unpacks 207 and failed identity tRPC batch replies into per-procedure failure events', async () => {
+  const [http, zlib] = await Promise.all([import('node:http'), import('node:zlib')]);
+  const { frontApp, FRONT_EVENT } = await import('./beta-front.mjs');
+  const { readFrontEvents } = await import('./beta-testers.mjs');
+  const dir = ownBetaDir();
+  const eventsFile = join(dir, 'front-events.log');
+  const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
+  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+  const token = viewerToken('alice@gmail.com');
+
+  const mixedBody = JSON.stringify([
+    { result: { data: { handle: 'alice' } } },
+    {
+      error: {
+        message: 'boom',
+        code: -32603,
+        data: { code: 'INTERNAL_SERVER_ERROR', httpStatus: 500, appCode: 'identity.devices_failed' },
+      },
+    },
+    { error: { message: 'denied', code: -32003, data: { code: 'FORBIDDEN', httpStatus: 403, intafacedCode: 'scope.denied' } } },
+  ]);
+  const allFailBody = JSON.stringify([
+    { error: { message: 'expired', code: -32001, data: { code: 'UNAUTHORIZED', httpStatus: 401, intafacedCode: 'token.expired' } } },
+    { error: { message: 'expired', code: -32001, data: { code: 'UNAUTHORIZED', httpStatus: 401, intafacedCode: 'token.expired' } } },
+  ]);
+
+  const upstream = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      if (req.url.includes('gzip=1')) {
+        res.writeHead(207, { 'content-type': 'application/json', 'content-encoding': 'gzip' });
+        return void res.end(zlib.gzipSync(mixedBody));
+      }
+      if (req.url.includes('securityLog.list')) {
+        res.writeHead(207, { 'content-type': 'application/json' });
+        return void res.end(mixedBody);
+      }
+      res.writeHead(401, { 'content-type': 'application/json' });
+      res.end(allFailBody);
+    });
+  });
+  const front = frontApp({ upstream: await listen(upstream), dir, statusFile: '/nonexistent/status.json', eventsFile });
+  const port = await listen(front);
+  const get = (p) =>
+    new Promise((resolve, reject) => {
+      const r = http.request(
+        {
+          host: '127.0.0.1',
+          port,
+          method: 'GET',
+          path: p,
+          headers: { host: 'beta.intafaced.com', cookie: `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}` },
+        },
+        (res) => {
+          res.resume();
+          res.on('end', () => resolve(res.statusCode));
+        },
+      );
+      r.on('error', reject);
+      r.end();
+    });
+
+  try {
+    assert.equal(await get('/api/identity/trpc/identity.me,devices.list,securityLog.list?batch=1'), 207);
+    assert.equal(await get('/api/identity/trpc/identity.me,devices.list,securityLog.list?batch=1&gzip=1'), 207);
+    assert.equal(await get('/api/identity/trpc/identity.me,sessions.list?batch=1'), 401);
+
+    const events = readFrontEvents(eventsFile).map(({ time: _t, ...e }) => e);
+    assert.deepEqual(events, [
+      { msg: FRONT_EVENT.identity, viewer: token, call: 'devices.list', status: 500, code: 'identity.devices_failed' },
+      { msg: FRONT_EVENT.identity, viewer: token, call: 'securityLog.list', status: 403, code: 'scope.denied' },
+      { msg: FRONT_EVENT.identity, viewer: token, call: 'devices.list', status: 500, code: 'identity.devices_failed' },
+      { msg: FRONT_EVENT.identity, viewer: token, call: 'securityLog.list', status: 403, code: 'scope.denied' },
+      { msg: FRONT_EVENT.identity, viewer: token, call: 'identity.me', status: 401, code: 'token.expired' },
+      { msg: FRONT_EVENT.identity, viewer: token, call: 'sessions.list', status: 401, code: 'token.expired' },
+    ]);
+  } finally {
+    front.close();
+    upstream.close();
+  }
+});
