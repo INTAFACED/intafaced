@@ -10,7 +10,6 @@ export function wireTradeOpsAdmin(deps: {
   vipProofKey?: Buffer | null;
   venueDesk?: TradeOpsDeps['venueDesk'];
   venueMarkets?: () => Promise<VenueMarketsRead | null>;
-  venueRouting?: TradeOpsDeps['venueRouting'];
   venueOrders?: TradeOpsDeps['venueOrders'];
   chartFeed?: TradeOpsDeps['chartFeed'];
 }): TradeOpsAdmin {
@@ -19,7 +18,6 @@ export function wireTradeOpsAdmin(deps: {
     ...(deps.feeSchedule ? { feeSchedule: deps.feeSchedule } : {}),
     ...(deps.venueMarkets ? { venueMarkets: deps.venueMarkets } : {}),
     ...(deps.venueDesk ? { venueDesk: deps.venueDesk } : {}),
-    ...(deps.venueRouting ? { venueRouting: deps.venueRouting } : {}),
     ...(deps.venueOrders ? { venueOrders: deps.venueOrders } : {}),
     ...(deps.chartFeed ? { chartFeed: deps.chartFeed } : {}),
     vipProofKey: deps.vipProofKey ?? null,

@@ -1,9 +1,9 @@
-import type { VenueStatements } from './venue/venue-statements.js';
 import type { VenueMarginSamples } from './venue/venue-margin-samples.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { requireScope, tradeTier, type Principal } from '@intafaced/auth';
 import { attachTogether } from './together.js';
-import { attachStatementRoutes, type StatementRestDeps } from './statements/statement-rest.js';
+import { attachLedgerHistory } from './ledger-rest.js';
+import type { LedgerPages } from './ledger-history.js';
 import { attachAlgoRestRoutes } from './algo/algo-rest.js';
 import { checkAccess } from '@intafaced/config';
 import type { Context } from '@intafaced/contracts';
@@ -39,7 +39,6 @@ import { attachRecurringRestRoutes } from './recurring/recurring-rest.js';
 import type { RecurringBuys } from './recurring/recurring-buys.js';
 import { attachUserVenueRoutes, type UserVenueRestDeps } from './venue/user-venue-rest.js';
 import type { ActiveUsers } from './venue/active-users.js';
-import type { VenueAdlAcks } from './venue/venue-adl-acks.js';
 import { attachAgentAccountRoutes } from './venue/agent-account-rest.js';
 import type { AgentActivity } from './venue/agent-order-calls.js';
 import type { OwnAgentRebalance } from './venue/own-agent-rebalance.js';
@@ -55,7 +54,6 @@ import type { OwnAgentTrading } from './venue/own-agent-trading.js';
 import type { AgentAccounts } from './venue/agent-account.js';
 import type { AgentOrders } from './venue/agent-orders.js';
 import type { UserVenueRouter } from './venue/venue-router.js';
-import type { VenueSellQuotes } from './venue/venue-sell-quotes.js';
 import type { VenueConverts } from './venue/venue-convert.js';
 
 const MAX_HISTORY = 500;
@@ -72,7 +70,7 @@ export interface PrivateRestDeps {
   edgeSecret?: string | undefined;
   edgeTrust?: EdgeTrust;
   serviceName: string;
-  statements?: StatementRestDeps;
+  ledgerPages?: LedgerPages;
   recurring?: RecurringBuys | null;
   userVenue?: UserVenueRouter | null;
   userVenueSlippageCapBps?: number | null;
@@ -86,12 +84,9 @@ export interface PrivateRestDeps {
   venueSpotConditionals?: VenueSpotConditionals | null;
   venueAlgo?: VenueAlgoOrders | null;
   liveRuns?: LiveRuns | null;
-  venueSellQuotes?: VenueSellQuotes | null;
   venueConverts?: VenueConverts | null;
-  venueStatements?: VenueStatements | null;
   venueDeskUsers?: Pick<ActiveUsers, 'touch'> | null;
   venueMarginSamples?: VenueMarginSamples | null;
-  venueAdlAcks?: VenueAdlAcks | null;
   venueBuilderFees?: UserVenueRestDeps['builderFeesOf'];
   stopTriggers?: StopTriggerStore;
   ocoExits?: (orderIds: readonly string[]) => Promise<ReadonlyMap<string, OcoExitLegs>>;
@@ -648,7 +643,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     venueAlgo: deps.venueAlgo ?? null,
     regionOf: (req) => contextFrom(req).region,
   });
-  attachStatementRoutes(app, deps.statements, requirePrincipal);
+  attachLedgerHistory(app, deps.ledgerPages, requirePrincipal);
   attachTogether(app, { requirePrincipal });
 
   function tradeAccessDecision(req: FastifyRequest, principal: Principal, kycTier = principal.tier) {
@@ -687,12 +682,9 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     },
     slippageCapBps: deps.userVenueSlippageCapBps ?? null,
     spreadLimitBps: deps.userVenueSpreadLimitBps ?? null,
-    sellQuotes: deps.venueSellQuotes ?? null,
     converts: deps.venueConverts ?? null,
-    venueStatements: deps.venueStatements ?? null,
     deskUsers: deps.venueDeskUsers ?? null,
     marginSamples: deps.venueMarginSamples ?? null,
-    venueAdlAcks: deps.venueAdlAcks ?? null,
     builderFeesOf: deps.venueBuilderFees ?? null,
     coverParts: (req, principal) => deps.venueProtections?.coverParts(principal, contextFrom(req).region) ?? null,
   });

@@ -102,9 +102,7 @@ console.log('local-test-stack: 6 refusal checks passed');
   assert.ok(LOCAL_TEST_SECRET_SLOTS.includes('tradeAgentKeySeed'), 'tradeAgentKeySeed is a minted per-host secret slot');
   assert.match(mintLocalTestSecret('tradeAgentKeySeed'), /^[0-9a-f]{64}$/, 'minted agent key seed is 32 random bytes as hex');
   const priorVenue = process.env.LOCAL_STACK_USER_VENUE;
-  const priorHistoryBook = process.env.LOCAL_STACK_TRADE_HISTORY_BOOK_INTERVAL;
   try {
-    delete process.env.LOCAL_STACK_TRADE_HISTORY_BOOK_INTERVAL;
     for (const venue of [undefined, 'on', 'hl-testnet', 'practice']) {
       if (venue === undefined) delete process.env.LOCAL_STACK_USER_VENUE;
       else process.env.LOCAL_STACK_USER_VENUE = venue;
@@ -126,20 +124,15 @@ console.log('local-test-stack: 6 refusal checks passed');
         assert.equal(trade.TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS, '60000', venue);
         assert.equal(trade.TRADE_BUILDER_MODE_CHECK_INTERVAL_MS, '60000', venue);
         assert.equal(trade.TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS, '60000', venue);
-        assert.equal(trade.TRADE_HISTORY_JOBS_INTERVAL_MS, '60000', venue);
-        assert.equal(trade.TRADE_HISTORY_BOOK_INTERVAL_MS, '60000', venue);
       }
       if (venue === 'practice') assert.equal(trade.TRADE_VENUE_DAY_LINES_PACE_MS, '5000', 'practice paces day lines');
       if (venue === 'on') {
         assert.equal(trade.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, undefined, 'simulator keeps fast balance watch');
-        assert.equal(trade.TRADE_HISTORY_JOBS_INTERVAL_MS, '2000', 'simulator keeps fast history jobs');
       }
     }
   } finally {
     if (priorVenue === undefined) delete process.env.LOCAL_STACK_USER_VENUE;
     else process.env.LOCAL_STACK_USER_VENUE = priorVenue;
-    if (priorHistoryBook === undefined) delete process.env.LOCAL_STACK_TRADE_HISTORY_BOOK_INTERVAL;
-    else process.env.LOCAL_STACK_TRADE_HISTORY_BOOK_INTERVAL = priorHistoryBook;
   }
   console.log('local-test-stack: trade gets a minted per-host TRADE_AGENT_KEY_SEED, never the public TEST phrase');
 }
@@ -411,7 +404,7 @@ console.log('local-test-stack: 6 refusal checks passed');
   const keys = ['LOCAL_STACK_LIVE_TEST_NETWORK', 'LOCAL_STACK_DESK_OUTSIDE_SOURCES'];
   const before = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   const outside = (env) =>
-    Object.fromEntries(['TRADE_COIN_FACTS_SOURCE', 'TRADE_HEADLINES_SOURCE'].filter((k) => k in env).map((k) => [k, env[k]]));
+    Object.fromEntries(['TRADE_COIN_FACTS_SOURCE'].filter((k) => k in env).map((k) => [k, env[k]]));
   const tradeEnvWith = (switches) => {
     for (const k of keys) delete process.env[k];
     Object.assign(process.env, switches);

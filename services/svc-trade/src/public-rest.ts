@@ -20,8 +20,6 @@ import type { ChartOwnerValuesPublicReader } from './admin/chart-owner-values.js
 import type { CandleGate } from './admin/chart-feed-controls.js';
 import { publicRead } from './route-inventory.js';
 import { registerMarketAnalyticsRoute } from './spot/market-analytics.js';
-import type { HistoryDatasetsPort } from './spot/history-datasets.js';
-import { registerHistoryRestRoutes } from './spot/history-rest.js';
 
 const MAX_DEPTH = 500;
 const MAX_TRADES = 500;
@@ -50,7 +48,6 @@ export interface PublicRestDeps {
   publicTape(marketId: string, limit: number, sinceMs?: number): Promise<PublicTapePrint[]>;
   candles(marketId: string, timeframe: Timeframe, limit: number, sinceMs?: number): Promise<Candle[]>;
   now?: () => number;
-  history?: HistoryDatasetsPort;
   futuresTestSeed?: boolean;
 }
 
@@ -639,8 +636,6 @@ export function registerPublicRest(app: FastifyInstance, deps: PublicRestDeps): 
     publicTape: (marketId, limit, sinceMs) => deps.publicTape(marketId, limit, sinceMs),
     now: () => new Date(now()),
   });
-
-  registerHistoryRestRoutes(app, deps.history);
 }
 
 export function fakeMarket(partial: {

@@ -35,11 +35,7 @@ import { TRADE_VENUE_DEMO } from '@intafaced/contracts/trade-venue-demo-procedur
 import { SessionKeys } from './session-key.js';
 import { takesBack } from './wallet-connection.js';
 import { watchPublicMarks } from './public-marks.js';
-import { presentVenueSellQuote, type VenueSellQuotes } from './venue-sell-quotes.js';
 import { presentConversion, presentConvertQuote, presentPairs, type ConvertSigner, type VenueConverts } from './venue-convert.js';
-import { StatementError } from '../statements/statement-export.js';
-import type { VenueStatements } from './venue-statements.js';
-import type { VenueAdlAcks } from './venue-adl-acks.js';
 import type {
   AsOf,
   UserVenue,
@@ -100,18 +96,13 @@ export interface UserVenueRestDeps {
   tradeAccessBlocker?: (req: FastifyRequest, principal: Principal) => { code: string; message: string } | null;
   slippageCapBps?: number | null;
   spreadLimitBps?: number | null;
-  sellQuotes?: VenueSellQuotes | null;
   converts?: VenueConverts | null;
   deskUsers?: { touch(userId: string): void } | null;
-  venueStatements?: VenueStatements | null;
   marginSamples?: Pick<VenueMarginSamples, 'keep'> | null;
-  venueAdlAcks?: VenueAdlAcks | null;
   now?: () => Date;
   builderFeesOf?: ((userId: string, account: UserVenueAccount, since: Date) => Promise<readonly LoggedBuilderFee[]>) | null;
   coverParts?: (req: FastifyRequest, principal: Principal) => PartsCover | null;
 }
-
-export const VENUE_ADL_VERSION_STALE = 'trade.venue_adl_version_stale' as const;
 
 type Query = {
   owner?: string;
@@ -391,21 +382,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     );
   });
 
-  app.get<{ Params: { symbol: string }; Querystring: Query }>('/api/v1/venue/markets/:symbol/venues', privateRead, async (req, reply) => {
-    if (!(await admit(req, reply, 'trade:read'))) return;
-    const side = req.query.side === 'sell' ? 'sell' : 'buy';
-    return answer(reply, async (_d, r) => r.marketVenues(req.query.owner ?? null, req.params.symbol, side));
-  });
-
-  app.post('/api/v1/venue/route-preview', privateWrite, async (req, reply) => {
-    const principal = await admit(req, reply, 'trade:write');
-    if (!principal) return;
-    return answer(reply, async (_d, r) => {
-      const b = body<{ owner?: string; intent?: VenueIntent }>(req);
-      return r.routePreview(principal, b.owner ?? '', b.intent as never);
-    });
-  });
-
   app.get<{ Querystring: Query }>('/api/v1/venue/best-prices', privateRead, async (req, reply) => {
     if (!(await admit(req, reply, 'trade:read'))) return;
     return answer(reply, async (d) => {
@@ -658,69 +634,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         };
       },
       req.query.venueId,
-    );
-  });
-
-  const adlDisclosure = async (d: UserVenueDoor, userId: string) => {
-    const acks = deps.venueAdlAcks;
-    if (!acks)
-      throw new UserVenueDoorError('auto-deleveraging acknowledgements are not mounted here', 'trade.venue_adl_acks_unmounted', 503);
-    const venue = await d.venue();
-    if (!venue.adlRules)
-      throw new VenueRefusalError({
-        venueId: venue.venue.id,
-        code: 'not_offered',
-        detail: `${venue.venue.displayName} publishes no auto-deleveraging rules`,
-      });
-    const rules = await venue.adlRules();
-    const ack = await acks.get(userId, venue.venue.id);
-    const current = rules.value !== null && ack !== null && ack.version === rules.value.version;
-    return {
-      venueId: venue.venue.id,
-      venueName: venue.venue.displayName,
-      asOf: rules.asOf,
-      rules: rules.value,
-      acknowledged: current,
-      acknowledgedVersion: ack?.version ?? null,
-      acknowledgedAt: ack?.acknowledgedAt ?? null,
-    };
-  };
-  app.get<{ Querystring: Query }>('/api/v1/venue/adl-disclosure', privateRead, async (req, reply) => {
-    const principal = await admit(req, reply, 'trade:read');
-    if (!principal) return;
-    return answer(reply, async (d) => adlDisclosure(d, principal.userId), req.query.venueId);
-  });
-  app.post('/api/v1/venue/adl-disclosure/ack', privateWrite, async (req, reply) => {
-    const principal = await admit(req, reply, 'trade:write');
-    if (!principal) return;
-    let b: { version?: unknown; venueId?: unknown };
-    try {
-      b = body<{ version?: unknown; venueId?: unknown }>(req);
-    } catch (error) {
-      return venueRefusalReply(reply, error);
-    }
-    const venueId = typeof b.venueId === 'string' ? b.venueId : null;
-    return answer(
-      reply,
-      async (d) => {
-        if (typeof b.version !== 'string' || b.version.trim() === '') throw new VenueWireError('version is the version you read');
-        const now = await adlDisclosure(d, principal.userId);
-        if (!now.rules)
-          throw new VenueRefusalError({
-            venueId: now.venueId,
-            code: 'not_offered',
-            detail: `${now.venueName} publishes no auto-deleveraging rules to acknowledge`,
-          });
-        if (b.version !== now.rules.version)
-          throw new UserVenueDoorError(
-            `version ${b.version} is not the one ${now.venueName} publishes now (${now.rules.version}): read the current rules and acknowledge them`,
-            VENUE_ADL_VERSION_STALE,
-            409,
-          );
-        await deps.venueAdlAcks!.record(principal.userId, now.venueId, now.rules.version, (deps.now ?? (() => new Date()))());
-        return adlDisclosure(d, principal.userId);
-      },
-      venueId,
     );
   });
 
@@ -1090,56 +1003,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     });
   }
 
-  const statementRefused = (reply: FastifyReply, err: unknown) => {
-    if (err instanceof StatementError) {
-      const code =
-        err.status === 404 ? 'NotFound' : err.status === 409 ? 'InvalidOrder' : err.status === 429 ? 'RateLimitExceeded' : 'BadRequest';
-      return reply.code(err.status).send({ code, message: err.message, intafacedCode: err.code });
-    }
-    return venueRefusalReply(reply, err);
-  };
-  const statementsUnmounted = (reply: FastifyReply) =>
-    reply.code(503).send({
-      code: 'ExchangeNotAvailable',
-      message: 'venue statement export is not mounted',
-      intafacedCode: 'trade.statements_unmounted',
-    });
-  app.post('/api/v1/venue/statements', privateWrite, async (req, reply) => {
-    const principal = await admit(req, reply, 'trade:write');
-    if (!principal) return;
-    const statements = deps.venueStatements ?? null;
-    if (!statements) return statementsUnmounted(reply);
-    try {
-      if (!router)
-        throw new UserVenueDoorError(
-          'the user-venue door is off on this deployment (TRADE_USER_VENUE_URL unset)',
-          'trade.user_venue_off',
-          404,
-        );
-      const b = (req.body ?? {}) as { owner?: unknown; venueId?: unknown; from?: unknown; to?: unknown; requestKey?: unknown };
-      const d = await router.door(typeof b.venueId === 'string' ? b.venueId : null);
-      const job = await statements.request(principal, { from: b.from, to: b.to, requestKey: b.requestKey }, async () => {
-        const account = await d.account(typeof b.owner === 'string' ? b.owner : '');
-        return { venue: await d.venue(), account, withdrawalNonces: await d.withdrawalNonces(principal, account) };
-      });
-      return reply.code(200).send(job);
-    } catch (err) {
-      return statementRefused(reply, err);
-    }
-  });
-  app.get<{ Params: { id: string } }>('/api/v1/venue/statements/:id/file', privateRead, async (req, reply) => {
-    const principal = await admit(req, reply, 'trade:read');
-    if (!principal) return;
-    const statements = deps.venueStatements ?? null;
-    if (!statements) return statementsUnmounted(reply);
-    try {
-      const file = await statements.file(principal, req.params.id);
-      return reply.code(200).header('cache-control', 'private, no-store').send(file);
-    } catch (err) {
-      return statementRefused(reply, err);
-    }
-  });
-
   app.get<{ Params: { nonce: string }; Querystring: Query }>('/api/v1/venue/withdrawals/:nonce', privateRead, async (req, reply) => {
     if (!(await admit(req, reply, 'trade:read'))) return;
     return answer(
@@ -1186,23 +1049,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       },
       b.venueId,
     );
-  });
-
-  app.post('/api/v1/venue/convert/sell-quote', privateWrite, async (req, reply) => {
-    const principal = await admit(req, reply, 'trade:write');
-    if (!principal) return;
-    return answer(reply, async () => {
-      if (!deps.sellQuotes)
-        throw new UserVenueDoorError('venue sell quotes are not wired on this deployment', 'trade.venue_sell_quote_unwired', 503);
-      const b = body<{ owner?: string; symbol?: string; amount?: bigint; quoteKey?: string }>(req);
-      const quote = await deps.sellQuotes.quote(principal, {
-        owner: b.owner ?? '',
-        symbol: b.symbol ?? '',
-        amount: b.amount as bigint,
-        quoteKey: b.quoteKey ?? '',
-      });
-      return presentVenueSellQuote(quote);
-    });
   });
 
   const forwardedOf = (req: FastifyRequest): Record<string, string> => {

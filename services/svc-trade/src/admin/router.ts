@@ -129,8 +129,6 @@ const inlineSchema12 = z.object({
   approvalId: z.string().trim().min(1).max(128),
   operationId: z.string().trim().min(1).max(128),
 });
-const inlineSchema13 = z.object({ limit: z.number().int().min(1).max(100) }).strict();
-const inlineSchema15 = z.object({ limit: z.number().int().min(1).max(100) }).strict();
 const inlineSchema24 = z.object({
   cursor: z.string().nullish(),
   kind: z.string().max(80).nullish(),
@@ -139,7 +137,6 @@ const inlineSchema24 = z.object({
   to: z.string().nullish(),
   limit,
 });
-const inlineSchema45 = z.object({ from: z.string().trim().min(1).max(64), to: z.string().trim().min(1).max(64) }).strict();
 const inlineSchema52 = z
   .object({
     questions: z
@@ -213,14 +210,6 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
       get: operator.query(({ ctx }) => ready().feeScheduleGet(ctx.principal).catch(fail)),
       set: operatorWrite.input(inlineSchema12).mutation(({ ctx, input }) => ready().feeScheduleSet(ctx.principal, input).catch(fail)),
       builderCaps: operator.query(({ ctx }) => ready().builderFeeCaps(ctx.principal).catch(fail)),
-      snapshots: operator
-        .input(inlineSchema13)
-        .query(({ ctx, input }) => ready().feesConvert.snapshotRuns(ctx.principal, input.limit).catch(fail)),
-    }),
-    convertDesk: router({
-      venueSellQuotes: operator
-        .input(inlineSchema15)
-        .query(({ ctx, input }) => ready().feesConvert.venueSellQuotes(ctx.principal, input.limit).catch(fail)),
     }),
     audit: router({
       feed: operator.input(inlineSchema24).query(({ ctx, input }) => ready().auditFeed(ctx.principal, input).catch(fail)),
@@ -261,9 +250,6 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
       delistingSchedule: operatorWrite
         .input(venueWrite.extend({ delistsAt: z.string().max(64).nullable() }).strict())
         .mutation(({ ctx, input }) => venueDesk().delistingSchedule(ctx.principal, input).catch(fail)),
-    }),
-    venueRouting: router({
-      report: operator.input(inlineSchema45).query(({ ctx, input }) => ready().venueRoutingReport(ctx.principal, input).catch(fail)),
     }),
     eligibilityRules: router({
       get: operator.query(({ ctx }) => ready().eligibilityRules.get(ctx.principal).catch(fail)),

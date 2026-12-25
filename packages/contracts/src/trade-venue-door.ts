@@ -285,29 +285,6 @@ export const venueScheduledCancelSchema = z.object({
 });
 export type VenueScheduledCancel = z.infer<typeof venueScheduledCancelSchema>;
 
-export const venueStatementJobSchema = z.object({
-  id: z.string(),
-  requestKey: z.string(),
-  venueId: z.string(),
-  owner: z.string(),
-  from: isoTime,
-  to: isoTime,
-  status: z.enum(['pending', 'finished', 'failed']),
-  rows: z
-    .object({
-      orders: z.number().int(),
-      trades: z.number().int(),
-      movements: z.number().int(),
-      liquidations: z.number().int().nullable(),
-    })
-    .nullable(),
-  sha256: z.string().nullable(),
-  error: z.string().nullable(),
-  createdAt: isoTime,
-  finishedAt: isoTime.nullable(),
-});
-export type VenueStatementJob = z.infer<typeof venueStatementJobSchema>;
-
 export const venueFundingPaymentSchema = z.object({
   paymentId: z.string(),
   symbol: z.string(),
@@ -793,16 +770,6 @@ export const venueInsuranceFundSchema = asOf(
   maybeKnown(z.object({ name: z.string(), asset: z.string(), balance: decimalSchema, whereToRead: z.string(), rule: z.string() })),
 ).extend({ venueName: z.string() });
 export type VenueInsuranceFund = z.infer<typeof venueInsuranceFundSchema>;
-export const venueAdlDisclosureSchema = z.object({
-  venueId: z.string(),
-  venueName: z.string(),
-  asOf: isoTime,
-  rules: z.object({ version: z.string(), text: z.string() }).nullable(),
-  acknowledged: z.boolean(),
-  acknowledgedVersion: z.string().nullable(),
-  acknowledgedAt: isoTime.nullable(),
-});
-export type VenueAdlDisclosure = z.infer<typeof venueAdlDisclosureSchema>;
 export const venueDeleverageSchema = z.object({
   adlId: z.string(),
   symbol: z.string(),
@@ -1044,73 +1011,6 @@ export type VenuePreview = z.infer<typeof venuePreviewSchema>;
 
 export const health = z.object({ state: z.enum(['up', 'down']), since: isoTime, reason: z.string().nullable(), checkedAt: isoTime });
 export type VenueHealth = z.infer<typeof health>;
-export const level = z.object({ price: decimalSchema, amount: decimalSchema });
-export const marketVenueSchema = z.object({
-  venueId: z.string().nullable(),
-  displayName: z.string().nullable(),
-  test: z.boolean(),
-  health,
-  listed: z.boolean().nullable(),
-  market: z
-    .object({
-      kind: z.enum(['spot', 'perpetual']),
-      baseAsset: z.string(),
-      quoteAsset: z.string(),
-      makerFeeBps: maybeKnown(decimalSchema),
-      takerFeeBps: maybeKnown(decimalSchema),
-      lotSize: decimalSchema,
-      tickSize: decimalSchema,
-    })
-    .nullable(),
-  book: z
-    .object({ venueId: z.string(), asOf: isoTime, value: z.object({ symbol: z.string(), bids: z.array(level), asks: z.array(level) }) })
-    .nullable(),
-  builderFee: z
-    .union([
-      z.object({ published: z.literal(false) }),
-      z.object({ published: z.literal(true), carries: z.literal(false) }),
-      z.object({ published: z.literal(true), carries: z.literal(true), feeBps: decimalSchema }),
-    ])
-    .nullable(),
-  account: z.enum(['signable', 'connect', 'unknown']),
-});
-export type MarketVenue = z.infer<typeof marketVenueSchema>;
-export const marketVenuesSchema = z.object({ symbol: z.string(), venues: z.array(marketVenueSchema), at: isoTime });
-
-export const cost = z.object({
-  venueId: z.string(),
-  fillsNow: decimalSchema.nullable(),
-  averagePrice: decimalSchema.nullable(),
-  fillsWhole: z.boolean(),
-  notional: decimalSchema,
-  knownFees: decimalSchema,
-  total: signedDecimalSchema,
-  unknownFees: z.array(z.enum(['venue_fee', 'builder_fee'])),
-});
-export type RouteCost = z.infer<typeof cost>;
-export const shownBest = level.nullable();
-export const routePreviewSchema = z.object({
-  symbol: z.string(),
-  side: z.enum(['buy', 'sell']),
-  amount: decimalSchema,
-  quoteAsset: z.string().nullable(),
-  chosen: z
-    .object({
-      venueId: z.string(),
-      displayName: z.string(),
-      test: z.boolean(),
-      shownBest,
-      preview: z.object({ venueId: z.string(), asOf: isoTime, value: venuePreviewSchema }),
-      cost,
-    })
-    .nullable(),
-  others: z.array(cost.extend({ displayName: z.string(), shownBest })),
-  excluded: z.array(z.object({ venueId: z.string().nullable(), displayName: z.string().nullable(), code: z.string(), detail: z.string() })),
-  reason: z.enum(['only_venue', 'fills_whole', 'lowest_cost', 'fills_most', 'tie_by_id', 'no_signable_venue_up']),
-  at: isoTime,
-});
-export type RoutePreview = z.infer<typeof routePreviewSchema>;
-
 export const legOutcome = z.union([
   z.object({
     definite: z.literal(true),
@@ -1408,7 +1308,6 @@ export type VenueBuilderFeeRow = z.infer<typeof venueBuilderFeeRowSchema>;
 
 export const agentAccountsReadSchema = z.object({ accounts: z.array(agentAccountRowSchema) });
 export const venueSubAccountSchema = z.object({ subAccount: z.string(), name: z.string() });
-export const venueStatementFileSchema = z.object({ filename: z.string(), sha256: z.string(), csv: z.string() });
 export const protectionListSchema = z.object({ protections: z.array(protectionViewSchema) });
 export const spotConditionalListSchema = z.object({ orders: z.array(spotConditionalSchema) });
 export const spotFeeReviewSchema = z.object({ legs: z.array(spotFeeLegSchema) });

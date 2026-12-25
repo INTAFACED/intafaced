@@ -5,7 +5,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import type { Principal } from '@intafaced/auth';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
-import type { PlaceUserOrderIntent, PreparedVenueAction } from '@intafaced/venue-contracts';
+import type { PreparedVenueAction } from '@intafaced/venue-contracts';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate, type VenueRoutingGate } from './venue-listing.js';
@@ -54,8 +54,6 @@ afterAll(async () => {
 });
 
 const sim = (id: string) => servers.find((s) => s.sim.venue.id === id)!.sim;
-const fund = (id: string, who: string, asset: string, amount: string, ref: string) =>
-  sim(id).deposit({ venueId: id, owner: who, subAccount: null }, asset, parseAmount(amount), ref);
 
 function gate(): VenueRoutingGate {
   const gates = new Map([A, B].map((id) => [id, new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'], id))]));
@@ -89,19 +87,6 @@ function router(published: { builder?: typeof BUILDER | null; builderAddress?: s
 
 const TEST_SLIPPAGE_CAP_BPS = 5_000;
 
-const buy = (amount: string, n: string): PlaceUserOrderIntent => ({
-  kind: 'place_order',
-  symbol: 'BTC-USDC',
-  side: 'buy',
-  type: 'market',
-  amount: parseAmount(amount),
-  price: parseAmount('60100'),
-  timeInForce: 'IOC',
-  reduceOnly: false,
-  clientOrderKey: `order:${USER.userId}:router:${n}`,
-  builderFee: null,
-});
-
 async function sign(prepared: PreparedVenueAction) {
   const t = prepared.typedData as TestVenueTypedData;
   const signature = await key.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
@@ -109,53 +94,6 @@ async function sign(prepared: PreparedVenueAction) {
 }
 
 describe('UserVenueRouter', () => {
-  // Catches: the route preview offering a venue where the wallet has no account it can sign for; the account state is a runtime value types cannot see, and no other case previews a route with a connect-only venue.
-  it('the route preview offers only the venue this wallet can sign for; the other is left out as no_account', async () => {
-    const { router: r } = router();
-    const who = privateKeyToAccount(keccak256(toHex('router #1'))).address.toLowerCase();
-    fund(A, who, 'USDC', '1000', 'r1:a');
-    const route = await r.routePreview(USER, who, buy('0.01', 'p1'));
-    expect(route.chosen?.venueId).toBe(A);
-    expect(route.others).toEqual([]);
-    expect(route.excluded).toEqual([expect.objectContaining({ venueId: B, code: 'no_account' })]);
-  });
-
-  it('#2 and #4: a venue whose preview names the refusal submit would give is left out with its words, never chosen (#11753)', async () => {
-    const { router: r } = router();
-    fund(A, owner, 'USDC', '1000000', 'r11753:a');
-    fund(B, owner, 'USDC', '1000000', 'r11753:b');
-    fund(A, owner, 'BTC', '1', 'r11753:a:btc');
-    fund(B, owner, 'BTC', '1', 'r11753:b:btc');
-    const other = privateKeyToAccount(keccak256(toHex('router #11753 other trader')));
-    const otherAddr = other.address.toLowerCase();
-    fund(A, otherAddr, 'USDC', '100000', 'r11753:other');
-    const bid: PlaceUserOrderIntent = { ...buy('0.1', 'p11753-bid'), type: 'limit', price: parseAmount('59995'), timeInForce: 'GTC' };
-    const placed = await (await r.door(A)).prepare(USER, { owner: otherAddr, signer: { role: 'owner', address: otherAddr }, intent: bid });
-    const t = placed.prepared.typedData as TestVenueTypedData;
-    const sig = await other.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
-    expect(
-      (await r.submit(USER, placed.actionKey, { digest: placed.prepared.digest, signature: sig, signedBy: otherAddr })).outcome,
-    ).toMatchObject({
-      definite: true,
-      accepted: true,
-    });
-    const postOnly: PlaceUserOrderIntent = {
-      ...buy('0.1', 'p11753'),
-      side: 'sell',
-      type: 'limit',
-      price: parseAmount('59995'),
-      timeInForce: 'ALO',
-    };
-    const p = await r.routePreview(USER, owner, postOnly);
-    expect(p.chosen?.venueId).toBe(B);
-    expect(p.chosen!.preview.value.refusal ?? null).toBeNull();
-    expect(p.others).toEqual([]);
-    expect(p.reason).toBe('only_venue');
-    expect(p.excluded).toEqual([
-      { venueId: A, displayName: 'TEST venue A', code: 'refused:venue_rejected', detail: 'post-only order would take liquidity' },
-    ]);
-  });
-
   it("J-derivatives-30 #2 #3: a revoke is the owner wallet's signed approval of zero, never an agent's, and it holds while the fee is blank", async () => {
     const { router: r } = router();
     const d = await r.door(A);

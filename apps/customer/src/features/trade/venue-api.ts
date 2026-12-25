@@ -44,7 +44,6 @@ import {
   venueOpeningRoomSchema,
   venueFeeTierSchema,
   venuePreviewSchema,
-  routePreviewSchema,
   type VenueOutcome,
   type VenueWithdrawalAsset,
   type VenueSubAccountAsset,
@@ -625,10 +624,6 @@ export function venueApi(api: ApiClient) {
       read('/builder-fee-approval', asOf(decimalSchema), { owner, venueId }, signal),
     feeTier: (owner: string, signal?: AbortSignal, venueId?: string) =>
       ownRead('feeTier', '/fee-tier', venueFeeTierSchema, { owner, venueId }, signal),
-    routePreview: (owner: string, intent: OrderIntent) => {
-      orderReviewOpened(owner);
-      return check('/route-preview', routePreviewSchema, { owner, intent });
-    },
     ordersByClientIdOn: (venueId: string, owner: string, clientOrderId: string, signal?: AbortSignal) =>
       ownRead('orderByClientId', '/orders/by-client-id', asOf(venueOrderSchema.nullable()), { owner, clientOrderId, venueId }, signal),
     preview: (owner: string, intent: OrderIntent, wait?: HoldWait) => {

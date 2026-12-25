@@ -1,5 +1,4 @@
 import { coinFactsReader } from './market-facts/coin-facts.js';
-import { headlinesReader } from './market-facts/headlines.js';
 import Fastify, { LogController } from 'fastify';
 import { databaseRetrySeconds } from '@intafaced/db';
 import postgres from 'postgres';
@@ -23,10 +22,8 @@ import { readOrderHolds } from './spot/order-holds.js';
 import { createMarketMaintenanceReader } from './market-maintenance-read.js';
 import { createRankPerksClient } from './spot/rank-perks.js';
 import { createLedgerClient } from './ledger-client.js';
-import { createLedgerPages } from './statements/ledger-history.js';
-import { VenueStatements } from './venue/venue-statements.js';
+import { createLedgerPages } from './ledger-history.js';
 import { VenueMarginSamples } from './venue/venue-margin-samples.js';
-import { StatementExports } from './statements/statement-export.js';
 import { registerClosureCheck } from './closure/closure-check.js';
 import { subscribeSelfFreeze, subscribeStaffAccountFreeze, subscribeSupportAccountFreeze } from './self-freeze-events.js';
 import { createTradeRouter, type TradeRouter } from './router.js';
@@ -99,28 +96,15 @@ import { VenueSpotConditionals } from './venue/spot-conditionals.js';
 import { SqlSpotConditionalStore } from './venue/spot-conditional-store.js';
 import { VenueAlgoOrders } from './venue/venue-algo.js';
 import { SqlVenueAlgoStore } from './venue/venue-algo-store.js';
-import { routingReport } from './venue/routing-report.js';
 import { wireBuilderFees } from './builder-fee/wire.js';
 import { isTestVenue } from '@intafaced/venue-contracts';
-import {
-  parseDataTerms,
-  parseDeveloperHosts,
-  parseRegionalRule,
-  parseBotPolicy,
-  parseDeveloperStreamHosts,
-  registerDeveloperPortalRest,
-} from './developer-portal-rest.js';
 import { VipApplicationStore, parseVipProofKey } from './spot/vip-applications.js';
 import { assertMakerRebatesPayable, parseFeeScheduleJson } from './spot/fee-schedule.js';
 import { feeScheduleAt } from './spot/fee-schedule-store.js';
 import { feeTierAt } from './spot/fee-tier-store.js';
-import { sqlVenueAdlAcks } from './venue/venue-adl-acks.js';
 import { currentRiskForMarkets } from './admin/risk.js';
 import { presentPairRisk } from './spot/pair-rules.js';
 import { writeOperatorAudit } from './admin/common.js';
-import { SqlHistoryDatasets } from './spot/history-datasets.js';
-import { startHistoryJobs } from './spot/history-jobs.js';
-import { SqlVenueHistory } from './spot/venue-history.js';
 import { FEED_WATCH_INTERVAL_MS, runFeedWatchTick } from './admin/feed-health.js';
 import { startFeeTierJobs } from './spot/fee-tier-jobs.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
@@ -242,7 +226,6 @@ const {
   userVenueStore,
   venueListings,
   venueDelistingNotices,
-  venueSellQuotes,
   venueConverts,
   dailyLossStore,
   coolDownStore,
@@ -642,8 +625,6 @@ export const appRouter = createTradeRouter(
     },
     venueDesk: { venue: userVenue ? () => userVenue.venue() : null, store: venueListings, notices: venueDelistingNotices },
     venueOrders: { venue: userVenue ? () => userVenue.venue() : null, store: new SqlPreparedActionStore(sql) },
-    venueRouting:
-      userVenueDoors.length > 0 ? (from, to) => routingReport({ doors: userVenueDoors, store: userVenueStore }, from, to) : null,
     venueMarkets: async () => {
       if (!userVenue) return null;
       const venue = await userVenue.venue();
@@ -691,7 +672,6 @@ export const appRouter = createTradeRouter(
   venueEntryExits,
   {
     coins: coinFactsReader(env.TRADE_COIN_FACTS_SOURCE),
-    headlines: headlinesReader(env.TRADE_HEADLINES_SOURCE),
     dayLines: userVenueWiring.dayLines,
   },
   venueCoolDowns,
@@ -745,26 +725,6 @@ feedWatch.every('feed-watch', FEED_WATCH_INTERVAL_MS, async () => {
   const r = await runFeedWatchTick(sql);
   if (r.drops > 0 || r.reconnects > 0) app.log.info({ ...r }, 'feed watch wrote journal rows');
 });
-const historyDatasets = new SqlHistoryDatasets(sql, {
-  bookIntervalMs: env.TRADE_HISTORY_BOOK_INTERVAL_MS,
-  source: 'venue',
-});
-const historyJobs = startHistoryJobs({
-  history: historyDatasets,
-  venue: userVenue
-    ? {
-        store: new SqlVenueHistory(sql, historyDatasets),
-        source: {
-          listed: () => userVenue.listedSpotSymbols(),
-          trades: async (symbol, limit) => (await userVenue.marketTrades(symbol, limit)).value,
-          book: async (symbol, depth) => (await userVenue.marketBook(symbol, depth)).value,
-        },
-      }
-    : null,
-  bookIntervalMs: env.TRADE_HISTORY_BOOK_INTERVAL_MS,
-  buildIntervalMs: env.TRADE_HISTORY_JOBS_INTERVAL_MS,
-  onError: (name, err) => app.log.error({ err, job: name }, 'history job tick failed'),
-});
 const feeTierJobs = startFeeTierJobs({
   sql,
   scheduleAt: (at) => feeScheduleAt(sql, feeSchedule, at),
@@ -803,7 +763,6 @@ registerPublicRest(app, {
   chartFeedGate: chartFeedCandleGate(sql),
   publicTape: (marketId, limit, sinceMs) => trade.publicTape(marketId, limit, sinceMs),
   candles: (marketId, timeframe, limit, sinceMs) => trade.candles(marketId, timeframe, limit, sinceMs),
-  history: historyDatasets,
   lifecycleForMarket: (market) => trade.marketLifecycleSnapshot(market),
   maintenanceBoard: createMarketMaintenanceReader({ notifyUrl: env.NOTIFY_URL }),
   pairRiskForMarkets: async (markets) => {
@@ -843,13 +802,6 @@ registerVipRest(app, {
   serviceName: env.SERVICE_NAME,
   store: new VipApplicationStore(sql, parseVipProofKey(env.TRADE_VIP_PROOF_KEY)),
   scheduleAt: (at) => feeScheduleAt(sql, feeSchedule, at),
-});
-registerDeveloperPortalRest(app, {
-  hosts: parseDeveloperHosts(env.TRADE_DEVELOPER_HOSTS),
-  dataTerms: parseDataTerms(env.TRADE_DEVELOPER_DATA_TERMS),
-  regionalRule: parseRegionalRule(env.TRADE_DEVELOPER_REGIONAL_RULE),
-  botPolicy: parseBotPolicy(env.TRADE_DEVELOPER_BOT_POLICY),
-  streamHosts: parseDeveloperStreamHosts(env.TRADE_DEVELOPER_STREAM_HOSTS),
 });
 registerMarketLifecycleRoutes(app, {
   internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -908,14 +860,11 @@ registerPrivateRest(app, {
   venueSpotConditionals,
   venueAlgo,
   liveRuns,
-  venueSellQuotes,
   venueConverts,
-  venueStatements: userVenueRouter ? new VenueStatements(sql) : null,
   venueDeskUsers,
   venueMarginSamples: userVenueRouter ? venueMarginSamples : null,
-  venueAdlAcks: userVenueRouter ? sqlVenueAdlAcks(sql) : null,
   venueBuilderFees: userVenueRouter ? builderFees.ofUser : null,
-  statements: { ledger: ledgerPages, exports: new StatementExports(sql, ledgerPages) },
+  ledgerPages,
   stopTriggers: sqlStopTrigger(sql),
   ocoExits: (ids) => readOcoIntents(sql, ids),
   orderLinks: (ids) => readOrderLinks(sql, ids),
@@ -946,7 +895,6 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
     void (async () => {
       venueMoneyJobs.stopAll();
-      historyJobs.stop();
       feeTierJobs.stop();
       feedWatch.stopAll();
       planJobs.stopAll();

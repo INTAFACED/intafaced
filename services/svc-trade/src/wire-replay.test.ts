@@ -24,8 +24,6 @@ import { createMarketMaintenanceReader } from './market-maintenance-read.js';
 import type { createRankPerksClient } from './spot/rank-perks.js';
 import type { createLedgerClient } from './ledger-client.js';
 import type { createLiveTierClient } from './recurring/live-tier.js';
-import { VenueStatements } from './venue/venue-statements.js';
-import { StatementExports } from './statements/statement-export.js';
 import { registerClosureCheck } from './closure/closure-check.js';
 import { createTradeRouter } from './router.js';
 import { PlatformPauseDesk } from './controls/platform-pauses.js';
@@ -34,7 +32,6 @@ import { wireTradeOpsAdmin } from './admin/wire.js';
 import { chartOwnerValuesPublicReader } from './admin/chart-owner-values.js';
 import { chartFeedCandleGate, parseExportRowLimit, parseFallbackSources } from './admin/chart-feed-controls.js';
 import { registerPublicRest } from './public-rest.js';
-import { SqlHistoryDatasets } from './spot/history-datasets.js';
 import { presentAccountFees, registerPrivateRest } from './private-rest.js';
 import { sqlStopTrigger } from './spot/stop-trigger-door.js';
 import { registerQuantLiveDeployRest } from './quant/live-deploy-rest.js';
@@ -53,21 +50,11 @@ import { VenueProtections } from './venue/protections.js';
 import { SqlEngineProtectionStore } from './venue/protection-store.js';
 import { VenueSpotConditionals } from './venue/spot-conditionals.js';
 import { SqlSpotConditionalStore } from './venue/spot-conditional-store.js';
-import { routingReport } from './venue/routing-report.js';
 import { wireBuilderFees } from './builder-fee/wire.js';
-import {
-  parseDataTerms,
-  parseDeveloperHosts,
-  parseRegionalRule,
-  parseBotPolicy,
-  parseDeveloperStreamHosts,
-  registerDeveloperPortalRest,
-} from './developer-portal-rest.js';
 import { VipApplicationStore, parseVipProofKey } from './spot/vip-applications.js';
 import { assertMakerRebatesPayable, parseFeeScheduleJson } from './spot/fee-schedule.js';
 import { feeScheduleAt } from './spot/fee-schedule-store.js';
 import { feeTierAt } from './spot/fee-tier-store.js';
-import { sqlVenueAdlAcks } from './venue/venue-adl-acks.js';
 import { currentRiskForMarkets } from './admin/risk.js';
 import { presentPairRisk } from './spot/pair-rules.js';
 import { SqlMarketLifecycleAuthority, SqlMarketLifecycleEvidenceStore } from './market-lifecycle.js';
@@ -208,8 +195,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   const stepUp = createStepUpCheck({ service: 'svc-trade', approvals: stub('identityStepUpApprovals') });
   const userVenueWiring = wireUserVenue({ app, sql, bus, stepUp, perks, outS2s: undefined, doorS2s: undefined });
   registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: undefined, venueLeft: userVenueWiring.venueLeft });
-  const { userVenueDoors, userVenue, userVenueRouter, userVenueStore, venueListings, venueDelistingNotices, venueSellQuotes } =
-    userVenueWiring;
+  const { userVenueDoors, userVenue, userVenueRouter, venueListings, venueDelistingNotices } = userVenueWiring;
   const { agentAccountValues, agentAccounts, agentOrders, agentActivity, agentDesk, ownAgentTrading, ownAgentRebalance } = wireVenueAgents({
     sql,
     userVenue,
@@ -287,8 +273,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
       },
       venueDesk: { venue: userVenue ? () => userVenue.venue() : null, store: venueListings, notices: venueDelistingNotices },
       venueOrders: { venue: userVenue ? () => userVenue.venue() : null, store: new SqlPreparedActionStore(sql) },
-      venueRouting:
-        userVenueDoors.length > 0 ? (from, to) => routingReport({ doors: userVenueDoors, store: userVenueStore }, from, to) : null,
       venueMarkets: async () => {
         if (!userVenue) return null;
         const venue = await userVenue.venue();
@@ -324,11 +308,9 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     }
     return { ready: true };
   });
-  const historyDatasets = new SqlHistoryDatasets(sql, { bookIntervalMs: env.TRADE_HISTORY_BOOK_INTERVAL_MS });
   registerPublicRest(app, {
     markets: (limit) => trade.markets(limit),
     marketBySymbol: (symbol) => trade.marketBySymbol(symbol),
-    history: historyDatasets,
     publishedFeeRates: async (markets) => {
       const schedule = await feeScheduleAt(sql, feeSchedule, new Date('2026-06-01T00:00:00.000Z'));
       if (schedule.published !== true) return null;
@@ -363,13 +345,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     ...edge,
     store: new VipApplicationStore(sql, parseVipProofKey(env.TRADE_VIP_PROOF_KEY)),
     scheduleAt: (at) => feeScheduleAt(sql, feeSchedule, at),
-  });
-  registerDeveloperPortalRest(app, {
-    hosts: parseDeveloperHosts(env.TRADE_DEVELOPER_HOSTS),
-    dataTerms: parseDataTerms(env.TRADE_DEVELOPER_DATA_TERMS),
-    regionalRule: parseRegionalRule(env.TRADE_DEVELOPER_REGIONAL_RULE),
-    botPolicy: parseBotPolicy(env.TRADE_DEVELOPER_BOT_POLICY),
-    streamHosts: parseDeveloperStreamHosts(env.TRADE_DEVELOPER_STREAM_HOSTS),
   });
   registerMarketLifecycleRoutes(app, {
     internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -423,11 +398,8 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     venueProtections,
     venueSpotConditionals,
     liveRuns,
-    venueSellQuotes,
-    venueStatements: userVenueRouter ? new VenueStatements(sql) : null,
-    venueAdlAcks: userVenueRouter ? sqlVenueAdlAcks(sql) : null,
     venueBuilderFees: userVenueRouter ? builderFees.ofUser : null,
-    statements: { ledger: ledgerPages, exports: new StatementExports(sql, ledgerPages) },
+    ledgerPages,
     stopTriggers: sqlStopTrigger(sql),
     ocoExits: (ids) => readOcoIntents(sql, ids),
     orderLinks: (ids) => readOrderLinks(sql, ids),

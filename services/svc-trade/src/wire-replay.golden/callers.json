@@ -25,7 +25,6 @@
   { "path": "admin.chartFeedControls.run", "type": "mutation", "caller": "scope" },
   { "path": "admin.chartOwnerValues.get", "type": "query", "caller": "scope" },
   { "path": "admin.chartOwnerValues.set", "type": "mutation", "caller": "scope" },
-  { "path": "admin.convertDesk.venueSellQuotes", "type": "query", "caller": "scope" },
   { "path": "admin.customerOrders", "type": "query", "caller": "scope" },
   { "path": "admin.eligibilityRules.get", "type": "query", "caller": "scope" },
   { "path": "admin.eligibilityRules.set", "type": "mutation", "caller": "scope" },
@@ -33,7 +32,6 @@
   { "path": "admin.fees.builderCaps", "type": "query", "caller": "scope" },
   { "path": "admin.fees.get", "type": "query", "caller": "scope" },
   { "path": "admin.fees.set", "type": "mutation", "caller": "scope" },
-  { "path": "admin.fees.snapshots", "type": "query", "caller": "scope" },
   { "path": "admin.orders.get", "type": "query", "caller": "scope" },
   { "path": "admin.orders.venueGet", "type": "query", "caller": "scope" },
   { "path": "admin.quantLive.confirm", "type": "mutation", "caller": "scope" },
@@ -51,7 +49,6 @@
   { "path": "admin.venueMarkets.list", "type": "query", "caller": "scope" },
   { "path": "admin.venueMarkets.listingSet", "type": "mutation", "caller": "scope" },
   { "path": "admin.venueMarkets.routingSet", "type": "mutation", "caller": "scope" },
-  { "path": "admin.venueRouting.report", "type": "query", "caller": "scope" },
   { "path": "admin.vipApplications.grantTrial", "type": "mutation", "caller": "scope" },
   { "path": "admin.vipApplications.list", "type": "query", "caller": "scope" },
   { "path": "admin.vipApplications.proof", "type": "mutation", "caller": "scope" },
@@ -82,7 +79,6 @@
   { "path": "entryExits.list", "type": "query", "caller": "scope" },
   { "path": "facts.coin", "type": "query", "caller": "public" },
   { "path": "facts.dayLines", "type": "query", "caller": "public" },
-  { "path": "facts.headlines", "type": "query", "caller": "public" },
   { "path": "facts.marketDays", "type": "query", "caller": "public" },
   { "path": "facts.pastPrices", "type": "query", "caller": "scope" },
   { "path": "health", "type": "query", "caller": "public" },
@@ -125,7 +121,5 @@
   { "path": "venueAction.settle", "type": "mutation", "caller": "scope" },
   { "path": "venueConvert.resolveUnanswered", "type": "mutation", "caller": "scope" },
   { "path": "venueOrderLabels.list", "type": "query", "caller": "scope" },
-  { "path": "venueOwnActions.list", "type": "query", "caller": "scope" },
-  { "path": "venueReview.positions", "type": "query", "caller": "scope" },
-  { "path": "venueReview.quote", "type": "mutation", "caller": "scope" }
+  { "path": "venueOwnActions.list", "type": "query", "caller": "scope" }
 ]

@@ -525,18 +525,10 @@ services:
       TRADE_FEE_SCHEDULE: ${TRADE_FEE_SCHEDULE:-}
       # The asset panel's coin facts: blank refuses by name; `coingecko` reads its public API (no key).
       TRADE_COIN_FACTS_SOURCE: ${TRADE_COIN_FACTS_SOURCE:-}
-      # The asset panel's Recent headlines: blank refuses by name; `rss` reads public news feeds (no key).
-      TRADE_HEADLINES_SOURCE: ${TRADE_HEADLINES_SOURCE:-}
       # Quant live deploy (R-quant / PX-S15). Empty = named refuse
       # (`trade.quant_live_deploy_unpinned`). Compose never invents a pin
       # or launches a live runtime. Paper still cannot ledger.
       TRADE_QUANT_LIVE_DEPLOY_PIN: ${TRADE_QUANT_LIVE_DEPLOY_PIN:-}
-      TRADE_DEVELOPER_HOSTS: ${TRADE_DEVELOPER_HOSTS:-}
-      # Owner-published stream hosts (public, private, business; primary and
-      # failover). Blank refuses trade.developer_stream_hosts_unset.
-      TRADE_DEVELOPER_STREAM_HOSTS: ${TRADE_DEVELOPER_STREAM_HOSTS:-}
-      TRADE_DEVELOPER_DATA_TERMS: ${TRADE_DEVELOPER_DATA_TERMS:-}
-      TRADE_DEVELOPER_REGIONAL_RULE: ${TRADE_DEVELOPER_REGIONAL_RULE:-}
       # Dead-man switch (cancel-all-after). Timeouts in seconds, owner-published, comma separated.
       # Compose ships empty: blank refuses arming (trade.cancel_all_after_unset). Local rigs set test values.
       TRADE_CANCEL_ALL_AFTER_TIMEOUTS_SEC: ${TRADE_CANCEL_ALL_AFTER_TIMEOUTS_SEC:-}
