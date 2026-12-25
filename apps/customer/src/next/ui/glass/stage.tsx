@@ -92,10 +92,13 @@ function useCoin(trail: readonly Page[], always: boolean): string | null {
   return was.current.id;
 }
 
+/** The pages where something is held. */
+const HELD: ReadonlySet<string> = new Set(['sure', 'suresell', 'suremoney']);
 export function Stage(p: Props): JSX.Element {
   const plug = usePlug(),
     lens = useLens<HTMLDivElement>(12, 26, 60),
     last = p.trail.at(-1)!,
+    [still] = useState(() => HELD.has(last.k)),
     id = useCoin(p.trail, false);
   useOn([], () => {
     if (!lens.ref.current?.contains(document.activeElement)) lens.ref.current?.focus({ preventScroll: true });
@@ -104,7 +107,7 @@ export function Stage(p: Props): JSX.Element {
     <>
       <div className="veil" onClick={p.shut} />
       <div
-        className={`stage sheet${id ? ' two' : ''}`}
+        className={`stage sheet${id ? ' two' : ''}${still ? ' still' : ''}`}
         ref={lens.ref}
         style={lens.style}
         role="dialog"

@@ -1655,8 +1655,11 @@
   flex: 1;
 }
 .money .m-scroll > .review:has(.r-foot) {
-  --foot: 16px;
   flex: 1 0 auto;
+  animation: none;
+  & .r-foot {
+    bottom: 16px;
+  }
 }
 .money .m-form.review {
   & .m-sum {
