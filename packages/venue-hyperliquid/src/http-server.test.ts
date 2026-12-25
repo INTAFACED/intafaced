@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import { keccak256, toHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -507,7 +507,13 @@ describe('O(1) frozen-object ETag and 304 Not Modified (userVenueHandler)', () =
       }),
     });
 
-    const server = http.createServer(userVenueHandler(venue, info));
+    const boot = async () => {
+      vi.resetModules();
+      const fresh = await import('./http-server.js');
+      return fresh.userVenueHandler(venue, info);
+    };
+    let handler = await boot();
+    const server = http.createServer((req, res) => handler(req, res));
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     const postHttp = (path: string, body: unknown, ifNoneMatch?: string) =>
@@ -593,6 +599,17 @@ describe('O(1) frozen-object ETag and 304 Not Modified (userVenueHandler)', () =
       const f1 = await postHttp('/fills', { account: RECORDED_ORDER_ACCOUNT, since: new Date(0), past: false });
       expect(f1.status).toBe(200);
       expect(f1.headers.get('etag')).toBeNull();
+
+      // Catches: the first tag on a fresh venue validating the previous process's BTC list (#18626).
+      // Replacing a value within one process never resets its counter.
+      handler = await boot();
+      const restarted = await postHttp('/markets', { account: null }, etag1!);
+      expect(restarted.status).toBe(200);
+      expect(decodeVenueWire<{ value: unknown }>(await restarted.json()).value).toEqual([{ symbol: 'ETH-PERP' }]);
+      const freshTag = restarted.headers.get('etag');
+      expect(freshTag).toMatch(/^"v\d+"$/);
+      expect(freshTag).not.toBe(etag1);
+      expect((await postHttp('/markets', { account: null }, freshTag!)).status).toBe(304);
     } finally {
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));

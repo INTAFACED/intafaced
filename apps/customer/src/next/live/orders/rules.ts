@@ -745,7 +745,8 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
   else if (onlyCancels(f))
     stops('market', ...onlyCancelsWhy(f, `${coin} only lets you cancel orders right now. You can close again when its prices are back.`));
   const whole = exactly === undefined ? share === all : compare(dec(exactly)!, dec(position.size)!) >= 0;
-  const part = exactly ?? str(times(dec(position.size)!, share));
+  // Floor the product when closing a part so a share just under 1 never rounds up to the whole position.
+  const part = exactly ?? (whole ? position.size : str((dec(position.size)! * share) / all));
   if (!whole && (dec(part) ?? ZERO) < dec(market.lotSize)!)
     stops('size', 'next.size_step', `That part is smaller than one step of ${shown(market.lotSize)} ${coin}.`);
   const size = whole ? position.size : nearestStep(part, market.lotSize, 'down');

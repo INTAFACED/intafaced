@@ -247,4 +247,124 @@ describe('an answer of our own that nobody could read (#16862)', () => {
     unreadPrepare(page(502));
     expect(await actions.run(order('order:prepared-signed-lost'))).toMatchObject({ kind: 'refused', code: 'trade.venue_prepare_unread' });
   });
+
+  // Catches: run() or sendPrepared() resending an order whose prior attempt returned indefinite { definite: false } (HTTP 200) and downgrading it to refused when the gateway returns edge.not_sent.
+  it('after an indefinite HTTP 200 outcome, edge.not_sent on a retry through run() keeps the order unknown (project-state#5683)', async () => {
+    replies.push(json(200, { actionKey: 'order:lost-then-not-sent', outcome: { definite: false, reason: 'timeout' }, readBack: null }));
+    const first = await actions.run(order('order:lost-then-not-sent'));
+    expect(first).toEqual({ kind: 'unknown', clientOrderId: '0xcloid', nonce: '7' });
+
+    // Second run() resends the same signed bytes (e.g. prepare shows signed: true + resendLostWithSameSignature: true); gateway returns edge.not_sent.
+    // Because the first attempt already reached the venue and timed out, submitSigned must keep it unknown and not mark refusedBeforeSend.
+    venue.prepare.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        actionKey: 'order:lost-then-not-sent',
+        prepared: {
+          venueId: 'hl',
+          signer: { role: 'owner', address: OWNER },
+          nonce: '7',
+          venueClientOrderId: '0xcloid',
+          typedData,
+          digest: `0x${'cd'.repeat(32)}`,
+        },
+        reused: true,
+        signed: true,
+        lastOutcome: null,
+      },
+    });
+    replies.push(json(503, { code: 'edge.not_sent', message: 'TEST not sent', sent: false }));
+    const second = await actions.run(order('order:lost-then-not-sent'), { resendLostWithSameSignature: true });
+    expect(second).toEqual(first);
+    expect(venue.submit).toHaveBeenCalledTimes(2);
+
+    // Declined wallet reconnect on a further retry must keep the prior unknown (never wallet_failed or refusedBeforeSend).
+    venue.prepare.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        actionKey: 'order:lost-then-not-sent',
+        prepared: {
+          venueId: 'hl',
+          signer: { role: 'owner', address: OWNER },
+          nonce: '7',
+          venueClientOrderId: '0xcloid',
+          typedData,
+          digest: `0x${'cd'.repeat(32)}`,
+        },
+        reused: true,
+        signed: true,
+        lastOutcome: null,
+      },
+    });
+    replies.push(json(403, { code: 'WalletExpired', intafacedCode: 'trade.wallet_connection_expired', message: 'TEST expired' }));
+    connect.mockResolvedValueOnce({ ok: false, detail: 'TEST declined' });
+    expect(await actions.run(order('order:lost-then-not-sent'), { resendLostWithSameSignature: true })).toEqual(first);
+
+    // A later unreadable prepare must still return unknown as well.
+    unreadPrepare(page(502));
+    expect(await actions.run(order('order:lost-then-not-sent'))).toEqual(first);
+
+    // Control: when the very first submit gets edge.not_sent, nothing ever left, so it stays refused (PREPARE_UNREAD).
+    venue.prepare.mockClear();
+    replies.push(json(503, { code: 'edge.not_sent', message: 'TEST first not sent', sent: false }));
+    const fresh = await actions.run(order('order:fresh-not-sent'));
+    expect(fresh).toMatchObject({ kind: 'refused', code: 'trade.venue_prepare_unread', beforeWallet: false });
+  });
+
+  // Catches: sendPrepared() (live retry path) and suffixed :retry: keys losing unknown state on edge.not_sent.
+  it('sendPrepared() and server-suffixed :retry: keys keep unknown state on edge.not_sent retry (project-state#5683)', async () => {
+    const prepared = {
+      actionKey: 'move:1',
+      prepared: {
+        venueId: 'hl',
+        signer: { role: 'owner' as const, address: OWNER },
+        nonce: '8',
+        venueClientOrderId: '0xcloid-move',
+        typedData,
+        digest: `0x${'ef'.repeat(32)}`,
+      },
+      reused: false,
+      signed: false,
+      lastOutcome: null,
+    };
+    replies.push(json(200, { actionKey: 'move:1', outcome: { definite: false, reason: 'timeout' }, readBack: null }));
+    const first = await actions.sendPrepared(prepared, { intent: null });
+    expect(first).toEqual({ kind: 'unknown', clientOrderId: '0xcloid-move', nonce: '8' });
+
+    replies.push(json(503, { code: 'edge.not_sent', message: 'TEST not sent', sent: false }));
+    const second = await actions.sendPrepared(prepared, { intent: null });
+    expect(second).toEqual(first);
+    expect(venue.submit).toHaveBeenCalledTimes(2);
+    expect(sign).toHaveBeenCalledTimes(1);
+
+    // Server-generated :retry:2 suffix on run(): lost is tracked under the submitted actionKey too.
+    venue.submit.mockClear();
+    const suffixedAnswer = {
+      ok: true as const,
+      data: {
+        actionKey: 'order:suffixed:retry:2',
+        prepared: {
+          venueId: 'hl',
+          signer: { role: 'owner' as const, address: OWNER },
+          nonce: '9',
+          venueClientOrderId: '0xcloid-r2',
+          typedData,
+          digest: `0x${'12'.repeat(32)}`,
+        },
+        reused: false,
+        signed: false,
+        lastOutcome: null,
+      },
+    };
+    venue.prepare.mockResolvedValueOnce(suffixedAnswer);
+    replies.push(json(200, { actionKey: 'order:suffixed:retry:2', outcome: { definite: false, reason: 'timeout' }, readBack: null }));
+    const r1 = await actions.run(order('order:suffixed'), { retryRefused: true });
+    expect(r1).toEqual({ kind: 'unknown', clientOrderId: '0xcloid-r2', nonce: '9' });
+
+    venue.prepare.mockResolvedValueOnce({ ...suffixedAnswer, data: { ...suffixedAnswer.data, reused: true, signed: true } });
+    replies.push(json(503, { code: 'edge.not_sent', message: 'TEST not sent', sent: false }));
+    const r2 = await actions.run(order('order:suffixed'), { retryRefused: true, resendLostWithSameSignature: true });
+    expect(r2).toEqual(r1);
+    expect(venue.submit).toHaveBeenCalledTimes(2);
+  });
 });

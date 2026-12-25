@@ -69,7 +69,7 @@ export type Page =
   | { k: 'deal'; market: MarketId; id: string | null }
   | { k: 'account'; act?: Act }
   | { k: 'add' }
-  | { k: 'people'; asset?: string }
+  | { k: 'people'; asset?: string; amount?: string }
   | { k: 'send'; to: string; name: string | null; asset?: string; amount?: string }
   | { k: 'shift'; from: Where; to: Where; amount?: string }
   /** `said`: what was typed for it, where it came from a typed line. */

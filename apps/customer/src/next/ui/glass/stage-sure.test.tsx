@@ -42,6 +42,7 @@ import { asked, useAskedTime } from './asked.tsx';
 import { useLines as macLines } from './home.tsx';
 import { EndsFoot, WhatSum } from './sums.tsx';
 import { Everything } from './stage-lists.tsx';
+import { Big, Press } from './stage-parts.tsx';
 import { LostIs, Receipt, Review } from './stage-sure.tsx';
 import { ENTER } from '../../base/keys.ts';
 import { still } from '../../base/known.ts';
@@ -134,6 +135,45 @@ test('a review hands focus to Allow trading and needs a fresh Enter to start it 
   } finally {
     vi.useRealTimers();
     box.remove();
+  }
+});
+
+// Catches: "Allow trading · Enter" under an amount, where Enter did nothing. The amount has the keyboard from the start.
+test('Enter in the amount presses the button that carries its sign, once, and a permission only after its words were seen', async () => {
+  let started = 0,
+    asked = 0;
+  const step = { words: 'Allow trading', start: async () => void started++ },
+    go = (): void => void asked++;
+  const form = (next: typeof step | undefined): JSX.Element => (
+    <div className="form">
+      <Big label="You pay" value="50" set={() => {}} go={go} />
+      <Press press={go} step={next}>
+        Review
+      </Press>
+    </div>
+  );
+  vi.useFakeTimers();
+  try {
+    draw(form(undefined));
+    const enter = (repeat = false): void =>
+      act(
+        () =>
+          void box
+            .querySelector('input')!
+            .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, repeat })),
+      );
+    enter();
+    expect([asked, started]).toEqual([1, 0]);
+    draw(form(step));
+    enter();
+    expect([asked, started]).toEqual([1, 0]);
+    await act(async () => void vi.advanceTimersByTime(SEEN));
+    enter(true);
+    expect([asked, started]).toEqual([1, 0]);
+    enter();
+    expect([asked, started]).toEqual([1, 1]);
+  } finally {
+    vi.useRealTimers();
   }
 });
 

@@ -551,7 +551,7 @@ function body(p: Any, at: number): JSX.Element {
     case 'close':
       return <CloseForm id={p.id} market={p.market} {...(p.share ? { share: p.share } : {})} at={at} />;
     case 'shift':
-      return <ShiftForm from={p.from} to={p.to} at={at} />;
+      return <ShiftForm from={p.from} to={p.to} {...(p.amount ? { amount: p.amount } : {})} at={at} />;
     case 'send':
       return (
         <SendForm to={p.to} name={p.name} {...(p.asset ? { asset: p.asset } : {})} {...(p.amount ? { amount: p.amount } : {})} at={at} />
