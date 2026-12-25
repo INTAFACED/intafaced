@@ -69,7 +69,7 @@ export interface Soon {
 
 /** An arrival can become known or late without the transfer changing state. */
 export const moveLines = (moves: readonly Move[]): string =>
-  JSON.stringify(moves.map((m) => [m.id, m.state, m.needs, m.arrives, m.late, m.expected]));
+  JSON.stringify(moves.map((m) => [m.id, m.state, m.needs, m.arrives, m.late, m.expected, m.unread]));
 const carried = (all: readonly Position[]): Dec | null =>
   all.reduce<Dec | null>((n, p) => (p.carry ? add(n ?? '0', p.carry.amount) : n), null);
 /** What selling at the stop of a coin makes against its cost, without what it has made until now. */
@@ -137,7 +137,9 @@ export function waitingFor(plug: Plug, timed = false) {
       : unread
         ? 'Some stops and targets aren’t known right now.'
         : timed
-          ? 'Nothing waits for a time or a price.'
+          ? known(plug.money?.moves.read())?.some((m) => m.unread)
+            ? 'Reading what waits…'
+            : 'Nothing waits for a time or a price.'
           : 'No stop, target, order or alert waits for a price.';
   return { what: 'What waits', of, none };
 }
@@ -154,7 +156,7 @@ export function soon(plug: Plug): Soon[] {
   const face = (m: MarketId): JSX.Element => <Face of={baseOf(plug, m)} share={by.get(m)?.group === 'stock'} />;
   for (const m of known(plug.money?.moves.read()) ?? [])
     // Only an amount coming to this account belongs here. Money and Activity still show the transfer in full.
-    if (m.state === 'moving' && m.to.where !== 'somebody' && m.to.where !== 'outside' && m.arrives !== null)
+    if (m.state === 'moving' && !m.unread && m.to.where !== 'somebody' && m.to.where !== 'outside' && m.arrives !== null)
       out.push({
         id: `move:${m.id}`,
         near: -2e12 + (m.expected ?? 0) / 1e3,
