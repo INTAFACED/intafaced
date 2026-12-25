@@ -213,7 +213,7 @@ export function MarketsList({
   }, [sort, group, back]);
   useEffect(() => {
     const el = end.current;
-    if (!el || shown.length <= n) return;
+    if (!el || n < 40 || shown.length <= n) return;
     const o = new IntersectionObserver(
       (e) => {
         if (e.some((x) => x.isIntersecting)) longer((k) => k + 40);

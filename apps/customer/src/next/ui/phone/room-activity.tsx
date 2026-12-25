@@ -90,7 +90,7 @@ export function ActivityRoom(): JSX.Element {
     return () => cancelAnimationFrame(raf);
   }, [many]);
   useOn([a, many], () => {
-    if (a?.more && rows.length < many) void live?.older();
+    if (many >= 40 && a?.more && rows.length < many) void live?.older();
   });
   const all = useMemo(() => (days ? madeIn(days).made : null), [days]),
     one = on === null ? null : (days?.[on] ?? null),

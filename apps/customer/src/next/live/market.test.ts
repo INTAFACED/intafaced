@@ -133,4 +133,32 @@ describe('a chart whose candles did not come', () => {
     expect(inFront()).toBeNull();
     stopBeside();
   });
+
+  // Catches: StrictMode immediate watch()->unwatch() leaving the pre-watch microtask to cancel cleanup,
+  // or an overlapping secondary front watcher leaving the departed market pinned.
+  it('clears front after synchronous watch/unwatch and restores the remaining active front market on overlap', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-25T00:30:00Z') });
+    vi.stubGlobal('fetch', () => new Promise(() => undefined));
+    vi.resetModules();
+    const { book, inFront } = await import('./market');
+
+    book('BTC-PERP').watch(() => undefined)();
+    await vi.advanceTimersByTimeAsync(450);
+    expect(inFront()).toBeNull();
+
+    const stopBtc = book('BTC-PERP').watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(inFront()).toBe('BTC-PERP');
+
+    const stopEth = book('ETH-PERP').watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(inFront()).toBe('ETH-PERP');
+
+    stopEth();
+    expect(inFront()).toBe('BTC-PERP');
+
+    stopBtc();
+    await vi.advanceTimersByTimeAsync(450);
+    expect(inFront()).toBeNull();
+  });
 });

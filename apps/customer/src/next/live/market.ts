@@ -248,12 +248,17 @@ export const asKnown = <T>(one: Known<T>): Answer<T> => {
 /** The market whose book or trades a screen shows. Only that one is asked every moment; the others move with the list. */
 const near = cell<MarketId | null>({ is: 'known', value: null, at: 0 });
 const FRONT_CLEAR_MS = 400;
-let frontWatchers = 0;
+const activeFronts: MarketId[] = [];
 let clearFrontTimer: ReturnType<typeof setTimeout> | undefined;
-const look = (market: MarketId | null) => {
-  if (market !== null && clearFrontTimer !== undefined) {
-    clearTimeout(clearFrontTimer);
-    clearFrontTimer = undefined;
+const look = (market: MarketId | null, fromWatcher = false) => {
+  if (market !== null) {
+    if (fromWatcher && clearFrontTimer !== undefined) {
+      clearTimeout(clearFrontTimer);
+      clearFrontTimer = undefined;
+    } else if (!fromWatcher && clearFrontTimer !== undefined) {
+      // A cleanup timer is armed after the last watcher left; do not let a stale pre-watch microtask cancel cleanup.
+      return;
+    }
   }
   const now = near.read();
   if (now.is === 'known' && now.value !== market) near.set({ is: 'known', value: market, at: Date.now() });
@@ -261,25 +266,29 @@ const look = (market: MarketId | null) => {
 const watchFront = <T>(market: MarketId, source: Live<T>): Live<T> => ({
   read: source.read,
   watch(onChange) {
-    frontWatchers += 1;
+    activeFronts.push(market);
     if (clearFrontTimer !== undefined) {
       clearTimeout(clearFrontTimer);
       clearFrontTimer = undefined;
     }
     let gone = false;
     queueMicrotask(() => {
-      if (!gone) look(market);
+      if (!gone) look(market, true);
     });
     const stop = source.watch(onChange);
     return () => {
       if (gone) return;
       gone = true;
       stop();
-      frontWatchers = Math.max(0, frontWatchers - 1);
-      if (frontWatchers === 0) {
+      const idx = activeFronts.lastIndexOf(market);
+      if (idx >= 0) activeFronts.splice(idx, 1);
+      if (activeFronts.length > 0) {
+        look(activeFronts.at(-1)!, true);
+      } else {
+        if (clearFrontTimer !== undefined) clearTimeout(clearFrontTimer);
         clearFrontTimer = setTimeout(() => {
           clearFrontTimer = undefined;
-          if (frontWatchers === 0) look(null);
+          if (activeFronts.length === 0) look(null, true);
         }, FRONT_CLEAR_MS);
       }
     };

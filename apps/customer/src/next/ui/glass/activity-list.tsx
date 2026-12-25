@@ -153,10 +153,10 @@ export function List({
   // Only what answers this question counts, and only when it really asks: the next lines are here before the last reading is over.
   const had = useRef(0);
   useOn([ask], () => void (had.current = 0));
-  useOn([rows, far], () => {
+  useOn([rows, far, expanded], () => {
     const el = box.current,
       n = now?.lines.length ?? 0;
-    if (!el || far || n <= had.current || !nearEnd(el)) return;
+    if (!expanded || !el || far || n <= had.current || !nearEnd(el)) return;
     had.current = n;
     older();
   });

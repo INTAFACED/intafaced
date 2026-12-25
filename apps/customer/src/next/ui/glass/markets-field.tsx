@@ -44,62 +44,33 @@ function pack(dots: readonly Dot[], w: number, h: number) {
       const r = (4 + 17 * (d.volume / most) ** 0.38) * big;
       return { d, r, tx: X(d.day), ty: Math.min(base - r - 1, Y(d.times)), x: 0, y: 0 };
     });
-  let maxR = 4;
   for (const p of all) {
     p.x = p.tx;
     p.y = p.ty;
-    if (p.r > maxR) maxR = p.r;
   }
   const marks = [1, 2, 4, 8].filter((t) => t < top * 0.94).map(Y);
-  const cell = Math.max(16, maxR * 2 + 2);
-  const cols = Math.max(1, Math.ceil(w / cell) + 1);
-  const grid = new Map<number, number[]>();
   for (let n = 0; n < 130; n++) {
-    grid.clear();
-    for (let i = 0; i < all.length; i++) {
-      const p = all[i]!;
-      const cx0 = Math.floor(p.x / cell);
-      const cy0 = Math.floor(p.y / cell);
-      const key = cy0 * cols + cx0;
-      const bucket = grid.get(key);
-      if (bucket) bucket.push(i);
-      else grid.set(key, [i]);
-    }
-    let maxMove = 0;
-    for (let i = 0; i < all.length; i++) {
-      const p = all[i]!;
-      const cx0 = Math.floor(p.x / cell);
-      const cy0 = Math.floor(p.y / cell);
-      for (let dyCell = -1; dyCell <= 1; dyCell++) {
-        const rowBase = (cy0 + dyCell) * cols;
-        for (let dxCell = -1; dxCell <= 1; dxCell++) {
-          const bucket = grid.get(rowBase + cx0 + dxCell);
-          if (!bucket) continue;
-          for (let b = 0; b < bucket.length; b++) {
-            const j = bucket[b]!;
-            if (j <= i) continue;
-            const q = all[j]!,
-              dx = q.x - p.x || (i % 2 ? 0.01 : -0.01),
-              dy = q.y - p.y || 0.01,
-              need = p.r + q.r + 1.6,
-              near = dx * dx + dy * dy;
-            if (near >= need * need) continue;
-            const len = Math.sqrt(near) || 0.01,
-              k = (need - len) / len / 2,
-              heavy = q.r / (p.r + q.r),
-              mx = dx * k * 2,
-              my = dy * k * 2;
-            p.x -= mx * heavy;
-            p.y -= my * heavy;
-            q.x += mx * (1 - heavy);
-            q.y += my * (1 - heavy);
-            const disp = Math.abs(mx) + Math.abs(my);
-            if (disp > maxMove) maxMove = disp;
-          }
-        }
+    let hadOverlap = false;
+    for (let i = 0; i < all.length; i++)
+      for (let j = i + 1; j < all.length; j++) {
+        const p = all[i]!,
+          q = all[j]!,
+          dx = q.x - p.x || (i % 2 ? 0.01 : -0.01),
+          dy = q.y - p.y || 0.01,
+          need = p.r + q.r + 1.6,
+          near = dx * dx + dy * dy;
+        if (near >= need * need) continue;
+        hadOverlap = true;
+        const len = Math.sqrt(near) || 0.01,
+          k = (need - len) / len / 2,
+          heavy = q.r / (p.r + q.r);
+        p.x -= dx * k * heavy * 2;
+        p.y -= dy * k * heavy * 2;
+        q.x += dx * k * (1 - heavy) * 2;
+        q.y += dy * k * (1 - heavy) * 2;
       }
-    }
     const pull = n < 110 ? 0.05 : 0;
+    let clamped = false;
     for (const p of all) {
       const ox = p.x,
         oy = p.y;
@@ -108,10 +79,9 @@ function pack(dots: readonly Dot[], w: number, h: number) {
       p.x = Math.max(SIDE + p.r, Math.min(w - SIDE - p.r, p.x));
       const l = p.x < 108 + p.r ? marks.find((v) => p.y + p.r > v - 17 && p.y - p.r < v + 1) : undefined;
       if (l !== undefined) p.y = l + 2 + p.r;
-      const disp = Math.abs(p.x - ox) + Math.abs(p.y - oy);
-      if (disp > maxMove) maxMove = disp;
+      if (p.x !== ox || p.y !== oy) clamped = true;
     }
-    if (maxMove < 0.02) break;
+    if (pull === 0 && !hadOverlap && !clamped) break;
   }
   const levels = [1, 2, 4, 8].filter((t) => t < top * 0.94).map((t) => ({ t, y: Y(t) })),
     ticks = [0.01, 0.03, 0.1, 0.3].filter((v) => v < far * 0.97),
