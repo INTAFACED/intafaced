@@ -581,16 +581,16 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     const bothStarted = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const listSpy = vi.spyOn(w.store, 'listByPrefix');
     const origList = w.store.listByPrefix.bind(w.store);
+    const listSpy = vi.spyOn(w.store, 'listByPrefix');
     listSpy.mockImplementationOnce(async (userId, prefix) => {
       inFlight += 1;
       if (inFlight === 2) release();
       await bothStarted;
       return origList(userId, prefix);
     });
-    const agentsSpy = vi.spyOn(w.sim, 'agents');
     const origAgents = w.sim.agents.bind(w.sim);
+    const agentsSpy = vi.spyOn(w.sim, 'agents');
     agentsSpy.mockImplementationOnce(async (account) => {
       inFlight += 1;
       if (inFlight === 2) release();
@@ -602,6 +602,7 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     expect(st.current?.state).toBe('live');
     expect(inFlight).toBe(2);
     expect(listSpy).toHaveBeenCalledTimes(1);
+    expect(agentsSpy).toHaveBeenCalledTimes(1);
     expect(liveCalls).toBe(0);
 
     // Ending a session also skips liveSignIns.
