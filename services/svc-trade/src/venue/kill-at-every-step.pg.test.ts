@@ -1001,11 +1001,19 @@ if (process.env.KILL_TEST_ROLE === 'venue-practice') {
 
       await startSvc();
       const venueCallsBefore5 = venueProxy.allRequests.length;
+      const attemptsBefore5 = venueProxy.submitAttempts.length;
       const step5RetrySub = await postJson('/api/v1/venue/submit', { actionKey: step5Key, signature: step5Sig });
       expect(step5RetrySub.status, JSON.stringify(step5RetrySub.json)).toBe(200);
       expect(step5RetrySub.json.replayed).toBe(true);
       expect(step5RetrySub.json.outcome).toMatchObject({ definite: true, accepted: true, order: { status: 'open' } });
-      expect(venueProxy.allRequests.length).toBe(venueCallsBefore5);
+      // The restarted HTTP adapter reads /venue once to label the answer. No order read or send is needed.
+      expect(venueProxy.allRequests.slice(venueCallsBefore5)).toEqual([{ method: 'GET', path: '/venue' }]);
+      expect(venueProxy.submitAttempts).toHaveLength(attemptsBefore5);
+      const connectedCalls = venueProxy.allRequests.length;
+      const warmReplay = await postJson('/api/v1/venue/submit', { actionKey: step5Key, signature: step5Sig });
+      expect(warmReplay).toEqual(step5RetrySub);
+      expect(venueProxy.allRequests.length).toBe(connectedCalls);
+      expect(venueProxy.submitAttempts).toHaveLength(attemptsBefore5);
 
       // Step 6: SIGKILL venue-practice itself after SQLite WAL COMMIT before HTTP reply reaches svc-trade.
       const step6 = prepareOrder('BTC-PERP', 'step6', '55500', '0.01');
