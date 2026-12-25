@@ -10,6 +10,8 @@ import { IDENTITY_TRADING_RESTRICTION } from '@intafaced/contracts/identity-trad
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import { createTestDb } from '../fixture-truncate.testkit.js';
+import { parseKycCapabilitiesByLevel } from '../kyc/capabilities.js';
+import { parseKycRejectReasons } from '../kyc/cases.js';
 import { AuthService } from './auth-service.js';
 import { RankService } from '../rank/rank-service.js';
 import { SelfFreezeLift } from './self-freeze-lift.js';
@@ -227,6 +229,94 @@ if (!(await postgresAvailable(TEST_URL))) {
       expect(ghost.statusCode).toBe(404);
       expect(ghost.json().code).toBe('identity.account_not_found');
       expect((await read('not-a-uuid')).statusCode).toBe(404);
+    });
+
+    it('folds live trade_crypto KYC capability state side-by-side without weakening 404 or fail-closed 503 handling', async () => {
+      const capabilityMap = parseKycCapabilitiesByLevel(
+        JSON.stringify({ basic: ['custody_crypto', 'transfer_crypto', 'trade_crypto'], full: ['custody_fiat', 'transfer_fiat'] }),
+      );
+      const capabilityReasons = parseKycRejectReasons(
+        JSON.stringify([{ code: 'compliance_hold', reason: 'TEST: switched off after review.', guidance: 'TEST: ask Support.' }]),
+        'IDENTITY_KYC_CAPABILITY_REASONS',
+      );
+      const kycAuth = new AuthService(db.sql, bus, rank, tokenConfig, undefined, undefined, undefined, undefined, 5);
+      kycAuth.useLogger({ warn: () => undefined });
+      kycAuth.useKycCapabilities(capabilityMap);
+
+      const kycApp = Fastify();
+      retainRawBody(kycApp);
+      registerTradingRestrictionRoute(kycApp, {
+        sql: db.sql,
+        internalSecret: SECRET,
+        bodyBind: 'require',
+        rank,
+        listKycCapabilities: (userId) => kycAuth.listKycCapabilities(userId, capabilityReasons),
+      });
+      const readWithKyc = (userId: string) =>
+        kycApp.inject({
+          method: 'GET',
+          url: IDENTITY_TRADING_RESTRICTION.path.replace(':userId', userId),
+          headers: serviceAuthHeadersForBody('svc-trade', SECRET, ''),
+        });
+
+      try {
+        const userId = await person();
+        const reviewerId = await person();
+        expect(IDENTITY_TRADING_RESTRICTION.output.parse((await readWithKyc(userId)).json())).toEqual({
+          userId,
+          restricted: false,
+          selfFrozen: false,
+          emailProof: 'missing',
+          rankFeeDiscountBps: 0,
+          tradeCrypto: 'unrequested',
+        });
+
+        const submission = await kycAuth.submitKyc({ userId, tier: 'basic', jurisdiction: 'DE' });
+        expect((await readWithKyc(userId)).json().tradeCrypto).toBe('pending');
+
+        await kycAuth.approveKycRecord({ recordId: submission.id, reviewerId, approvalParties: [] });
+        expect((await readWithKyc(userId)).json().tradeCrypto).toBe('active');
+
+        await kycAuth.deactivateKycCapability({
+          userId,
+          capability: 'trade_crypto',
+          reasonCode: 'compliance_hold',
+          reviewerId,
+          approvalParties: [],
+          reasons: capabilityReasons,
+        });
+        expect((await readWithKyc(userId)).json().tradeCrypto).toBe('inactive');
+
+        const unknown = await readWithKyc(randomUUID());
+        expect(unknown.statusCode).toBe(404);
+        expect(unknown.json().code).toBe('identity.account_not_found');
+        expect((await readWithKyc('not-a-uuid')).statusCode).toBe(404);
+
+        const brokenApp = Fastify();
+        retainRawBody(brokenApp);
+        registerTradingRestrictionRoute(brokenApp, {
+          sql: db.sql,
+          internalSecret: SECRET,
+          bodyBind: 'require',
+          rank,
+          listKycCapabilities: async () => {
+            throw new Error('TEST: kyc capabilities query failed');
+          },
+        });
+        try {
+          const broken = await brokenApp.inject({
+            method: 'GET',
+            url: IDENTITY_TRADING_RESTRICTION.path.replace(':userId', userId),
+            headers: serviceAuthHeadersForBody('svc-trade', SECRET, ''),
+          });
+          expect(broken.statusCode).toBe(503);
+          expect(broken.json().code).toBe('identity.trading_restriction_unavailable');
+        } finally {
+          await brokenApp.close();
+        }
+      } finally {
+        await kycApp.close();
+      }
     });
   });
 }
