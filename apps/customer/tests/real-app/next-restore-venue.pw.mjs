@@ -4,7 +4,7 @@ import { test, expect } from './journey.mjs';
 import { wallet, nextVenue } from './next-venue.mjs';
 import { testDeposit, testVenue, venueInfo, venueRecord } from './venue.mjs';
 import { toUnits } from './stack.mjs';
-import { expectFront, fillTicket, numbersIn, openToTrade } from './next-front.mjs';
+import { expectFront, fillTicket, numbersIn, openToTrade, sizeIn } from './next-front.mjs';
 import { retryAlone } from './gathered.mjs';
 
 const run = nextVenue('restore');
@@ -116,7 +116,7 @@ test('a coin owner can read the Trading rows and the rounded order value at 1440
   // At this limit each BTC lot is worth $6, so $500 needs the size-step explanation.
   await fillTicket(page, { market, side: 'long', size: '0.01', price: '60000', stop: '57000' });
   const order = page.getByRole('form', { name: 'Order for ' + market });
-  await order.getByRole('combobox', { name: 'Size in' }).selectOption('quote');
+  await sizeIn(order, 'quote');
   await order.getByRole('textbox', { name: 'Size', exact: true }).fill('500');
   const note = order.getByText('Size step', { exact: true });
   await expect(note).toBeVisible(wait);

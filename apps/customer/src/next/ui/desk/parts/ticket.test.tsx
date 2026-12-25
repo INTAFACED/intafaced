@@ -145,6 +145,7 @@ async function slideTo(words: string) {
   expect(unitNamed(words).className).toBe('active');
   await pointer('pointerup', unitNamed(words));
 }
+const nextFrame = () => act(() => new Promise<void>((done) => void requestAnimationFrame(() => done())));
 const send = () => act(async () => document.querySelector('form')!.requestSubmit());
 const typeIntoFocus = (value: string) =>
   act(async () => {
@@ -407,8 +408,12 @@ test.each([
 ] as const)('%s: the distances stand under a stop or a target only while it has the focus', async (side, want) => {
   await showTicket();
   await press(side);
-  await press('+ Target');
   expect(distances()).toEqual([]);
+  // One press: the target is on, and its distances are there to be pressed.
+  await press('+ Target');
+  await nextFrame();
+  expect(document.activeElement).toBe(priceField('Target price'));
+  expect(distances()).toEqual(want.target);
   await act(async () => priceField('Stop price').focus());
   expect(distances()).toEqual(want.stop);
   await press(want.stop[2]);
@@ -425,6 +430,11 @@ test.each([
   expect(distances()).toEqual([]);
   await send();
   expect(review.mock.lastCall?.[0]).toMatchObject({ stop: want.at.stop, target: want.at.target });
+  // Taking the target off leads nowhere.
+  await press('− Target');
+  await nextFrame();
+  expect(document.activeElement).toBe(box());
+  expect(distances()).toEqual([]);
 });
 
 // Catches: distances counted from the market where the order opens at another price.

@@ -604,6 +604,11 @@ function OrderTicket({ m }: { m: Market }) {
               onClick={() => {
                 t.enableTarget(!t.targetEnabled);
                 t.targetTo(t.targetEnabled ? '' : t.ref && valid(t.ref) ? shifted(m, t.ref, side === 'long' ? '1.04' : '0.96') : '');
+                // Its distances stand there at once, without a press on the field.
+                if (!t.targetEnabled)
+                  requestAnimationFrame(() =>
+                    document.querySelector<HTMLInputElement>('.ticket [data-label="Target price"] input')?.focus(),
+                  );
               }}
             >
               {t.targetEnabled ? '− Target' : '+ Target'}

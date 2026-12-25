@@ -2118,7 +2118,8 @@
       background: var(--panel);
       padding-block: 5px 11px;
       margin-bottom: -6px;
-      z-index: 1;
+      /* Over the distances of a stop or a target: a press on Review never lands on one of them. */
+      z-index: 8;
     }
   }
 }
