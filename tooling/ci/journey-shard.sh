@@ -55,7 +55,7 @@ case "${1:-}" in
   # there, and the walk still fails when an image does not build. One not named here is only built later.
   images)
     for file in Dockerfile crates/svc-ledger/Dockerfile crates/svc-bank/Dockerfile; do
-      nohup docker buildx build --output type=cacheonly --file "$file" . > "${RUNNER_TEMP:?}/image-$(tr / - <<<"$file").log" 2>&1 &
+      nohup python3 tooling/ci/compose-times.py "$file" > "${RUNNER_TEMP:?}/image-$(tr / - <<<"$file").log" 2>/dev/null &
     done
     ;;
 
@@ -69,6 +69,8 @@ case "${1:-}" in
   shard)
     export JOURNEY_FILES=${2:?journey files}
     tr ' ' '\n' <<<"$JOURNEY_FILES"
+    python3 tooling/ci/compose-times.py events > "$RUNNER_TEMP/image-events.log" 2>/dev/null &
+    trap 'grep -hE "^STAGE [a-z-]+ [0-9]+[.][0-9]+s$" "$RUNNER_TEMP"/image-*.log || true' EXIT
     code=0
     bash "$0" journeys || code=$?
     if jq -e '[.errors[]?.message // ""] | any(test("Timed out waiting [0-9.]+s for the"))' "$JOURNEY_REPORT" >/dev/null 2>&1; then
