@@ -115,7 +115,7 @@ const JOINED_MS = 15 * 86_400_000;
 /** What it was worth before it was read. The exchange counts vaults and staking in, and nothing of the person's other accounts. */
 export function historyOf({ found, others }: Pick<Reading, 'found' | 'others'>): Found['history'] {
   if (!found?.history) return null;
-  const inside = found.elsewhere !== null && sign(found.elsewhere) !== 0 ? ' Includes vaults and staking.' : '';
+  const inside = !found.address || (found.elsewhere !== null && sign(found.elsewhere) !== 0) ? ' Includes vaults and staking.' : '';
   const outside = others.length > 0 ? ' Excludes other accounts.' : '';
   const points = found.history.map(({ at, worth }) => ({ t: Date.parse(at), v: Number(worth) }));
   return { points: holed(points, JOINED_MS), words: `Deposits and withdrawals affect this line.${inside}${outside}` };

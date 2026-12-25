@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { coverOf, shareCovered } from '../../base/cover.ts';
 import { usePart } from '../../base/use-live.ts';
 import { abs, cmp } from '../../base/dec.ts';
@@ -38,7 +38,7 @@ export function useTradeNeeds(all: readonly Need[], positions: readonly Position
   return { need, repairs, calm };
 }
 
-function reasons(p: Position, dangers: readonly Danger[]) {
+function reasons(p: Position, dangers: readonly Danger[], track = false) {
   const cover = coverOf(p);
   const parts = [
     cover.is === 'part'
@@ -62,24 +62,35 @@ function reasons(p: Position, dangers: readonly Danger[]) {
     if (d.kind === 'stop' && d.fix) parts.push('Large loss at stop');
     if (d.kind === 'near liquidation' && p.room === null) parts.push('Near liquidation');
   }
+  // The position track already names the stop or its absence.
+  if (track && (cover.is === 'whole' || cover.is === 'none')) parts.shift();
   return [...new Set(parts)].join(' · ');
 }
 
 type Rows = ReturnType<typeof byLoss<Position>>;
-type Repairs = { repairs: ReadonlyMap<string, Need> };
+export type RiskInTrade = { trade: Position; detail: ReactNode; needs: boolean; priced: boolean };
+type Repairs = { repairs: ReadonlyMap<string, Need>; inTrades?: ((rows: RiskInTrade[]) => ReactNode) | undefined };
 type Choice = Repairs & { onLead?: ((market: string) => void) | undefined };
-export function TradeRisks({ onLead, repairs }: Choice) {
+export function TradeRisks({ onLead, repairs, inTrades }: Choice) {
   const r = useReading();
-  if (!r) return <LiveRisks repairs={repairs} onLead={onLead} />;
+  if (!r) return <LiveRisks repairs={repairs} onLead={onLead} inTrades={inTrades} />;
   return r.ranked.length ? (
-    <Comparison updating={!r.ready} repairs={repairs} rows={r.ranked} percent={r.percent} chosen={r.focus?.market} select={r.choose} />
+    <Comparison
+      updating={!r.ready}
+      repairs={repairs}
+      inTrades={inTrades}
+      rows={r.ranked}
+      percent={r.percent}
+      chosen={r.focus?.market}
+      select={r.choose}
+    />
   ) : (
     <p className="words">Reading trades…</p>
   );
 }
 
 // Ordinary Home listens here, so that a price change needn't redraw all its charts.
-function LiveRisks({ onLead, repairs }: Choice) {
+function LiveRisks({ onLead, repairs, inTrades }: Choice) {
   const plug = usePlug(),
     open = useOpen(),
     positions = useKnown(plug.positions),
@@ -101,6 +112,7 @@ function LiveRisks({ onLead, repairs }: Choice) {
     <Comparison
       updating={!ready}
       repairs={repairs}
+      inTrades={inTrades}
       rows={rows}
       percent={DEFAULT_MOVE}
       lead={lead}
@@ -112,6 +124,7 @@ function LiveRisks({ onLead, repairs }: Choice) {
 function Comparison({
   updating = false,
   repairs,
+  inTrades,
   rows,
   percent,
   chosen,
@@ -129,71 +142,108 @@ function Comparison({
     open = useOpen(),
     dangers = useKnown(plug.dangers) ?? [];
   const limited = rows.some((r) => r.unsure);
+  const repairFor = (market: string) => {
+    const repair = repairs.get(market);
+    if (!repair) return null;
+    const page = repair.page;
+    return (
+      <button
+        className="risk-repair"
+        type="button"
+        aria-label={repair.act + ' · ' + baseOf(plug, market)}
+        onClick={() => open('', page.k === 'sure' && page.draft.do === 'close' ? coinOf(plug, market) : page)}
+      >
+        {repair.act}
+      </button>
+    );
+  };
+  const ends = (markets: readonly string[]) =>
+    markets.length ? ' · Liquidation of ' + markets.map((id) => baseOf(plug, id)).join(', ') : '';
   return (
     <>
-      <div className="risk-head">
-        <h2>
-          {updating
-            ? 'Updating risk…'
-            : repairs.size > 1
-              ? repairs.size + ' things need you'
-              : repairs.size
-                ? 'One thing needs you'
-                : 'Open risk'}
-        </h2>
-        <span>{percent}% against each trade</span>
-      </div>
+      {!inTrades || updating || repairs.size ? (
+        <div className="risk-head">
+          <h2>
+            {updating
+              ? 'Updating risk…'
+              : repairs.size > 1
+                ? repairs.size + ' things need you'
+                : repairs.size
+                  ? 'One thing needs you'
+                  : 'Open risk'}
+          </h2>
+          <span>{percent}% against each trade</span>
+        </div>
+      ) : null}
       {!updating && lead && lead.change !== null && cmp(lead.change, '0') < 0 ? (
         <p className="risk-lead">
           If {baseOf(plug, lead.trade.market)} {lead.trade.side === 'long' ? 'falls' : 'rises'} {percent}%, you lose{' '}
           <b className="down">{cash(abs(lead.change))}</b>.
         </p>
       ) : null}
-      <div className="risk-rows">
-        {rows.map(({ trade: p, change, liquidated }) => {
-          const symbol = baseOf(plug, p.market);
-          const repair = repairs.get(p.market);
-          return (
-            <div key={p.market} className="risk-row">
-              <button
-                className="risk-pick"
-                type="button"
-                aria-pressed={chosen === undefined ? undefined : chosen === p.market}
-                onClick={() => select(p.market)}
-              >
-                <Face of={symbol} share={marketsBy(plug).get(p.market)?.group === 'stock'} />
-                <span>
-                  <strong>{symbol}</strong> {p.side}{' '}
-                  <span className="risk-move">
-                    {p.side === 'long' ? '−' : '+'}
-                    {percent}%
-                  </span>
-                  <small>
-                    {reasons(p, dangers)}
-                    {liquidated.length ? ' · Liquidation of ' + liquidated.map((id) => baseOf(plug, id)).join(', ') : ''}
-                  </small>
-                </span>
-              </button>
-              <span className="risk-value">
-                <b className={tone(change)}>{change === null ? 'Unknown' : cash(change, true)}</b>
-                {repair ? (
+      {inTrades ? (
+        inTrades(
+          rows.map(({ trade, change, liquidated }) => {
+            const why = reasons(trade, dangers, true);
+            const repair = repairFor(trade.market);
+            return {
+              trade,
+              needs: !!repair || !!liquidated.length || !!why,
+              priced: change !== null,
+              detail: (
+                <div className="risk-under">
                   <button
-                    className="risk-repair"
                     type="button"
-                    aria-label={repair.act + ' · ' + symbol}
-                    onClick={() => {
-                      const page = repair.page;
-                      open('', page.k === 'sure' && page.draft.do === 'close' ? coinOf(plug, p.market) : page);
-                    }}
+                    className="risk-condition"
+                    onClick={() => select(trade.market)}
+                    aria-pressed={chosen === undefined ? undefined : chosen === trade.market}
                   >
-                    {repair.act}
+                    <span>
+                      If {baseOf(plug, trade.market)} {trade.side === 'long' ? 'falls' : 'rises'} {percent}%{why ? ' · ' + why : ''}
+                      {ends(liquidated)}
+                    </span>
+                    <b className={tone(change)}>{change === null ? 'Unknown' : cash(change, true)}</b>
                   </button>
-                ) : null}
-              </span>
-            </div>
-          );
-        })}
-      </div>
+                  {repair}
+                </div>
+              ),
+            };
+          }),
+        )
+      ) : (
+        <div className="risk-rows">
+          {rows.map(({ trade: p, change, liquidated }) => {
+            const symbol = baseOf(plug, p.market);
+            return (
+              <div key={p.market} className="risk-row">
+                <button
+                  className="risk-pick"
+                  type="button"
+                  aria-pressed={chosen === undefined ? undefined : chosen === p.market}
+                  onClick={() => select(p.market)}
+                >
+                  <Face of={symbol} share={marketsBy(plug).get(p.market)?.group === 'stock'} />
+                  <span>
+                    <strong>{symbol}</strong> {p.side}{' '}
+                    <span className="risk-move">
+                      {p.side === 'long' ? '−' : '+'}
+                      {percent}%
+                    </span>
+                    <small>
+                      {reasons(p, dangers)}
+                      {ends(liquidated)}
+                    </small>
+                  </span>
+                </button>
+                <span className="risk-value">
+                  <b className={tone(change)}>{change === null ? 'Unknown' : cash(change, true)}</b>
+                  {repairFor(p.market)}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
       <p className="risk-note">
         {updating ? 'Last reading' : 'From now'} · one trade at a time · before fees{limited ? ' · Incomplete margin or stop data' : ''}
         {rows.some((r) => r.liquidated.length) ? ' · The exchange could keep more' : ''}

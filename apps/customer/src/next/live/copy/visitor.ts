@@ -85,7 +85,7 @@ export function forVisitors({ api, who, theirs, owner }: VisitorDeps): CopyPart 
         if (now.at === 'failed') return now;
         if (now.at === 'read') {
           since ||= Date.now();
-          if (now.found.history || !now.found.address) return now;
+          if (now.found.history) return now;
           if (Date.now() - since > PAST_MS) {
             void past(of, at);
             return now;

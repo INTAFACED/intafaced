@@ -182,7 +182,11 @@ function GlassBody({
     few = waits || (holdings !== null && coins.length < 5),
     quiet = waits || (positions !== null && next.length < 5);
   return (
-    <div className={`home${reading ? ' ft-reading' : ''}${vast ? ' vast' : ''}${trades.length || expected ? '' : ' no-trades'}`} ref={box}>
+    <div
+      className={`home${reading ? ' ft-reading' : ''}${vast ? ' vast' : ''}${trades.length || expected ? '' : ' no-trades'}`}
+      ref={box}
+      data-short-aside={(reading?.snapshot && few) || undefined}
+    >
       {visits ? (
         <Pane
           className={first.copy ? 'hero ft-entry' : 'hero'}
