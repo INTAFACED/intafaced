@@ -65,9 +65,15 @@ export function moveOf(one: Moved, now: Time): Move {
   // paid in another coin or to the network, it can't stand in `fee`, and it is never told as none
   const beside = !left && one.fee && !comesOff && one.fee.amount !== ZERO ? one.fee : null;
   const unsaid = one.unsaid !== undefined || kept === null || (left !== null && !left.networkFee.known);
-  // what a list tells of a move between two places is what arrived, and of one to somebody else what left
+  // A line between two places tells what arrived, so the fee comes on top. One to somebody else may have it inside already (a withdrawal) or
+  // not (a transfer): what went out of the account says it for both.
   const told = size(dec(one.amount) ?? ZERO);
-  const gross = left ? add(dec(left.amount) ?? ZERO, left.fee.known ? (dec(left.fee.value) ?? ZERO) : ZERO) : add(told, inside);
+  const went = one.legs.reduce((sum, leg) => (leg.where === one.where && leg.asset === one.asset ? sub(sum, leg.amount) : sum), ZERO);
+  const gross = left
+    ? add(dec(left.amount) ?? ZERO, left.fee.known ? (dec(left.fee.value) ?? ZERO) : ZERO)
+    : one.kind === 'out' && comesOff
+      ? went
+      : add(told, inside);
 
   const usual = left?.arrivalSeconds ?? null;
   const flying = one.state === 'on its way';
