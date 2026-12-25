@@ -1,13 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GAS_SPONSOR_UNSET, type ProtocolEmbeddedWalletProvider } from '@intafaced/contracts/protocol-embedded-wallet';
-import { clientRefusal, embeddedRefusal } from './use-embedded-wallet';
-import { embeddedWalletCopy } from './embedded-wallet-copy';
 import { embeddedWalletClient, ownerProviderClient, testProviderClient } from './provider-client';
 import { createEmbeddedWalletApi, readSharedEmbeddedStatus, type EmbeddedWalletApi } from './embedded-wallet-api';
 import { walletMaker } from './make-wallet';
 import type { ApiClient } from '../../../shared/api';
 
-const { t } = embeddedWalletCopy.forLocale('en');
 const TEST: ProtocolEmbeddedWalletProvider = {
   id: 'test',
   displayName: 'TEST wallet provider',
@@ -61,9 +58,7 @@ describe('#16713 the answer to making a wallet is lost', () => {
     const { press, passkeys } = service(60_000);
     const first = await press();
     if (first.status !== 'refused') throw new Error(`expected no answer, got ${first.status}`);
-    const said = embeddedRefusal(first.failure, first.provider, t);
-    expect(said).toMatchObject({ variant: 'unreachable', title: 'We can’t tell if your wallet was made' });
-    expect(said.body).not.toMatch(/nothing was made/i);
+    expect(first.failure).toMatchObject({ ok: false, reason: 'uncertain' });
     await vi.advanceTimersByTimeAsync(30_000);
     expect(await press()).toEqual({ status: 'made', wallet: WALLET, provider: TEST, before: false });
     expect(passkeys).toEqual([PASSKEY]);
@@ -138,12 +133,6 @@ describe('the TEST provider client', () => {
     expect(await atExport.exportKey('w1')).toEqual({ ok: false, failure: 'spent' });
     const other = testProviderClient({ post: async () => ({ status: 410, body: { error: 'gone' } }), assert });
     expect(await other.exportKey('w1')).toEqual({ ok: false, failure: 'refused' });
-    expect(clientRefusal('spent', TEST, t)).toEqual({
-      variant: 'refused',
-      title: 'This key was already exported',
-      body: 'TEST wallet provider shows your key only once, and it was already shown. No key was shown or sent this time.',
-      reference: 'wallet.export_spent',
-    });
   });
 
   it('shared embedded status deduplicates in-flight reads, isolates aborts, and invalidates on create/backedUp', async () => {

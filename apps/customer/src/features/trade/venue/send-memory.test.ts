@@ -6,7 +6,7 @@ import type { OrderIntent, VenueApi, VenuePosition } from '../venue-api';
 import { createVenueActions, type Acting } from './send-action';
 import { closesOfGone, deskMemory, noOrders, planMemory, shownOnDesk, type SendMemory } from './send-memory';
 import { holdBook, type Held } from './unanswered';
-import { heardOfWaits, ownTryOf, waitTries } from '../../notifications';
+import { heardOfWaits, ownTryOf, waitTries } from '../../notifications/plain';
 import { becameOf, waitedOrder } from './waited-order';
 import { findOutWaits, type FoundWait } from './waits-out';
 

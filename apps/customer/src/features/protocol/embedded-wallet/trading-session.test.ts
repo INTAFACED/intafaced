@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchesOwnerActionTypedData } from './TradingSession';
+import { matchesOwnerActionTypedData } from './owner-action';
 import { dropUncertainOrder, freshKey, heldKey, keepKey, keepUncertainOrder, orderKey, readUncertainOrder } from './trading-session';
 
 function memoryStorage() {

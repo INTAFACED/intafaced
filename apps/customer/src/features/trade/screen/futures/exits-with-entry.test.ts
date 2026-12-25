@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { venueClientOrderId } from '@intafaced/venue-contracts';
-import type { ActionResult } from '../../venue/VenueKit';
+import type { ActionResult } from '../../venue/send-action';
 import type { OrderIntent, VenueLegOutcome, VenueMarket, VenueOrder } from '../../venue-api';
 import { exitOf } from './exit-figures';
 import { entryAnswer, entryKeyOf, exitWorstPrice, readExitsNow, sentTogether, signsExitsWithEntry, type ExitLeg } from './exits-with-entry';
