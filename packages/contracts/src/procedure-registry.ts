@@ -1105,8 +1105,6 @@ const part_ops_restore_procedures: readonly ProcedureRecord[] = [
   m_ops_restore_procedures.OPS_RESTORE_RUN,
 ];
 
-];
-
 const part_protocol_amm_procedures: readonly ProcedureRecord[] = [m_protocol_amm_procedures.PROTOCOL_AMM_PAIRS];
 
 const part_protocol_chain_procedures: readonly ProcedureRecord[] = [
