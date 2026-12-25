@@ -34,7 +34,9 @@ const start = async (app, dir, record) => {
         const checks = [
           '.topbar',
           '.foot',
-          '.watchrow',
+          '.watchrow:not(.labels)',
+          '.book .ladder',
+          '.book .level:not(.labels)',
           '.book .mid',
           '.openPositions tbody tr',
           '.orders tbody tr',
@@ -84,7 +86,19 @@ const start = async (app, dir, record) => {
                 if (el) pos[s] = box(el);
               }
               const fingerprint = JSON.stringify([shown, !!cover, status, pos]);
-              entry.frames.push({ t, shown, covered: !!cover, status, ...(fingerprint !== prev ? { pos } : {}) });
+              const origins =
+                status.length && prev !== fingerprint
+                  ? [...desk.querySelectorAll('*')]
+                      .filter((x) => x.childElementCount === 0 && status.some((s) => x.textContent.includes(s)))
+                      .slice(0, 9)
+                      .map((x) => [
+                        x.textContent.slice(0, 32),
+                        x.parentElement.className,
+                        x.parentElement.parentElement.className,
+                        x.closest('section')?.className,
+                      ])
+                  : [];
+              entry.frames.push({ t, shown, covered: !!cover, status, origins, ...(fingerprint !== prev ? { pos } : {}) });
               prev = fingerprint;
               if (first === null ? t < 7200 : t < first + 2400) requestAnimationFrame(read);
               else entry.done = true;
@@ -152,6 +166,56 @@ const start = async (app, dir, record) => {
     if (record) await ses.send('Page.stopScreencast');
     info.events = await p.evaluate(() => window.events);
     save(dir + (record ? '/film.json' : '/timing.json'), info);
+    if (record) {
+      // Layout-only fixture. No new data in the app: repeat the test DOM rows after recording.
+      const samples = [];
+      for (const height of [730, 864, 980]) {
+        await p.setViewportSize({ width: 1536, height });
+        await p.waitForTimeout(450);
+        const result = await p.evaluate((height) => {
+          const el = [...document.querySelectorAll('.risk-rows')].find((x) => x.offsetWidth);
+          if (!el?.children.length) return null;
+          const group = el.closest('.trade-risks');
+          const host = group.cloneNode(true);
+          const rect = group.getBoundingClientRect();
+          host.style.cssText =
+            'width:' +
+            rect.width +
+            'px;position:fixed;left:0;top:0;z-index:20;background:#090e0b;overflow:visible;max-height:none;height:auto';
+          group.parentElement.appendChild(host);
+          const sample = host.querySelector('.risk-rows');
+          const rows = [...sample.children];
+          host.querySelector('h2').textContent = 'TEST · repeated rows';
+          const results = [];
+          for (let i = 1; i <= 12; i++) {
+            sample.replaceChildren(...Array.from({ length: i }, (_, j) => rows[j % rows.length].cloneNode(true)));
+            const diff = () => {
+              const b = sample.getBoundingClientRect().bottom;
+              const ends = [...sample.children].map((row) => row.getBoundingClientRect().bottom - b);
+              return Math.min(...ends.map((x) => Math.abs(x)));
+            };
+            sample.scrollTop = 0;
+            const gap = diff();
+            const count = [...sample.children].filter(
+              (row) => row.getBoundingClientRect().bottom <= sample.getBoundingClientRect().bottom + 0.25,
+            ).length;
+            sample.scrollTop = sample.scrollHeight;
+            const end = diff();
+            results.push({ i, height, h: sample.clientHeight, full: count, gap, end, scroll: sample.scrollHeight });
+          }
+          sample.scrollTop = 0;
+          host.dataset.probe = 'yes';
+          return results;
+        }, height);
+        samples.push(result);
+        if (result) {
+          const e = p.locator('[data-probe="yes"]');
+          await e.screenshot({ path: dir + '/rows-' + height + '.png', animations: 'disabled' });
+          await e.evaluate((x) => x.remove());
+        }
+      }
+      save(dir + '/rows.json', samples);
+    }
     for (const e of info.events) {
       const f = e.frames,
         at = f.find((x) => x.shown === e.target),

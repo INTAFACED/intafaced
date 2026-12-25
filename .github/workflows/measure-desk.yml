@@ -13,7 +13,7 @@ jobs:
       matrix:
         include:
           - { name: held, sha: '0251f2305019d1bb64e53b7204cf4d1dfcac0a5e' }
-          - { name: warm, sha: '3ced00a32eb1426d13b0cf10b0b644cc08b6d8a8' }
+          - { name: after, sha: '83f3a6a19ce0bffb3c11979bc67d65ffd0ed6d0e' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -66,7 +66,7 @@ jobs:
           echo '{"private":true,"type":"module"}' > package.json
           npm install --no-save --no-fund --no-audit playwright-core@1.66.1 jpeg-js@0.4.4 @ffmpeg-installer/win32-x64@4.1.0
           for f in *.tgz;do mkdir "${f%.tgz}";tar -xzf "$f" -C "${f%.tgz}";done
-          node probe.mjs held warm
+          node probe.mjs held after
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
