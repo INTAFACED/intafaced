@@ -1,4 +1,4 @@
-import { testVenuePerpetuals, userVenueKind } from './local-test-venue.mjs';
+import { startedVenueKind, testVenuePerpetuals, userVenueKind } from './local-test-venue.mjs';
 
 /**
  * External: What Hyperliquid's test network really trades, read on 22 December 2026. In three reads over 14 minutes each
@@ -17,8 +17,9 @@ const listsTradedMarkets = (env) =>
 
 const listsEveryMarket = (env) => userVenueKind(env.LOCAL_STACK_USER_VENUE) === 'practice';
 
-/** How long the trade service waits between two markets when it reads their day charts. Practice still reads uncached history from the exchange, so pacing avoids queueing past its rate limit. */
+/** How long the trade service waits between two markets when it reads their day charts. Live practice paces to respect external rate limits; offline `practice-test` reads local synthetic history at the minimum 1s pace so Home tiles and "Moves like it" populate promptly. */
 export function dayLinesPace(env) {
+  if (startedVenueKind(env.LOCAL_STACK_USER_VENUE) === 'practice-test') return { TRADE_VENUE_DAY_LINES_PACE_MS: '1000' };
   if (listsEveryMarket(env)) return { TRADE_VENUE_DAY_LINES_PACE_MS: '5000' };
   return listsTradedMarkets(env) ? { TRADE_VENUE_DAY_LINES_PACE_MS: '12000' } : {};
 }

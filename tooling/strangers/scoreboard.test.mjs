@@ -11,6 +11,9 @@ import { HALF_CENT_UNITS, formatMoneyUnits, parseMoneyUnits, verifyExactAmounts 
 import { STRANGERS_ROSTER } from './personas.mjs';
 import { assertTapeCleanForPublicGit, detectLeaks, scrubValue } from './scrub.mjs';
 import { gradeStrangerRun, recordRunToLedger, renderScoreboardMarkdown, summarizeScoreboard } from './scoreboard.mjs';
+import { computeRelativePrice } from './windows-replay.mjs';
+import { dayLinesPace } from '../scripts/local-test-listings.mjs';
+import { testRealMarket } from '../scripts/local-test-real-market.mjs';
 
 function cleanRun(id, overrides = {}) {
   return {
@@ -264,6 +267,67 @@ describe('planted-fault scoreboard verification', () => {
       assert.ok(fs.existsSync(path.join(tmp, 'scoreboard.md')));
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('computes screen-relative stop prices with exact bigint math and German decimal commas', () => {
+    assert.equal(computeRelativePrice('3,000.0', 205, { decimals: 2, decimalComma: true }), '3061,50');
+    assert.equal(computeRelativePrice('3,000.0', 205, { decimals: 1, decimalComma: true }), '3061,5');
+    assert.equal(computeRelativePrice('1,580.0', 205, { decimals: 2, decimalComma: true }), '1612,39');
+    assert.equal(computeRelativePrice('60,000', -200, { decimals: 0, decimalComma: false }), '58800');
+    assert.equal(computeRelativePrice('not-a-price', 200), null);
+  });
+
+  it('gives practice-test distinct seed histories, >=$1M 24h volume, and 1s day-lines pace while keeping live practice at 5s', async () => {
+    assert.equal(dayLinesPace({ LOCAL_STACK_USER_VENUE: 'practice-test' }).TRADE_VENUE_DAY_LINES_PACE_MS, '1000');
+    assert.equal(dayLinesPace({ LOCAL_STACK_USER_VENUE: 'practice' }).TRADE_VENUE_DAY_LINES_PACE_MS, '5000');
+
+    const nowMs = Date.UTC(2026, 11, 26, 0, 0, 0);
+    const market = testRealMarket({ now: () => nowMs });
+    try {
+      const metaRes = await market.reader.fetch('http://local', { body: JSON.stringify({ type: 'metaAndAssetCtxs', dex: '' }) });
+      const [meta, ctxs] = JSON.parse(await metaRes.text());
+      const byName = new Map(meta.universe.map((u, i) => [u.name, ctxs[i]]));
+      for (const coin of ['BTC', 'ETH', 'SOL', 'XRP', 'DOGE', 'BNB']) {
+        assert.ok(Number(byName.get(coin).dayNtlVlm) >= 1_000_000, `${coin} passes $1M volume floor`);
+      }
+      assert.notEqual(
+        Number(byName.get('BTC').prevDayPx) / Number(byName.get('BTC').markPx),
+        Number(byName.get('ETH').prevDayPx) / Number(byName.get('ETH').markPx),
+      );
+
+      const loadCloses = async (coin) => {
+        const res = await market.reader.fetch('http://local', {
+          body: JSON.stringify({
+            type: 'candleSnapshot',
+            req: { coin, interval: '1d', startTime: nowMs - 92 * 86_400_000, endTime: nowMs },
+          }),
+        });
+        return JSON.parse(await res.text()).map((b) => Number(b.c));
+      };
+      const [btc, eth, tsla] = await Promise.all([loadCloses('BTC'), loadCloses('ETH'), loadCloses('xyz:TSLA')]);
+      const returns = (arr) => arr.slice(1).map((c, i) => (c - arr[i]) / arr[i]);
+      const corr = (a, b) => {
+        const ma = a.reduce((s, x) => s + x, 0) / a.length;
+        const mb = b.reduce((s, x) => s + x, 0) / b.length;
+        let xy = 0;
+        let xx = 0;
+        let yy = 0;
+        for (let i = 0; i < a.length; i += 1) {
+          const dx = a[i] - ma;
+          const dy = b[i] - mb;
+          xy += dx * dy;
+          xx += dx * dx;
+          yy += dy * dy;
+        }
+        return xy / Math.sqrt(xx * yy);
+      };
+      const btcEth = corr(returns(btc), returns(eth));
+      const btcTsla = corr(returns(btc), returns(tsla));
+      assert.ok(btcEth > 0.5 && btcEth < 0.99, `BTC/ETH correlation realistic and non-identical (${btcEth})`);
+      assert.ok(btcTsla < 0.3, `BTC/TSLA decoupled (${btcTsla})`);
+    } finally {
+      market.stop();
     }
   });
 });
