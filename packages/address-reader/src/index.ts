@@ -14,7 +14,6 @@ export type {
   RealList,
   RealMoney,
   RealOrder,
-  RealPerpState,
   RealMove,
   RealPoint,
   RealTotal,

@@ -23,7 +23,7 @@ function wireDecision(d: ReplayDecision) {
   return d;
 }
 
-function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+function pauseUntilPoll(ms: number, signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) return Promise.resolve();
   return new Promise((resolve) => {
     const onAbort = () => {
@@ -83,7 +83,7 @@ export function createReplay(api: () => ApiClient): ReplayPart {
 
       while (current.state === 'waiting' || current.state === 'reading') {
         if (current.phase) opts?.onProgress?.(current.phase);
-        await sleep(POLL_MS, signal);
+        await pauseUntilPoll(POLL_MS, signal);
         if (signal?.aborted) {
           cancelServer();
           return { ok: false, words: 'Lookup was cancelled.' };

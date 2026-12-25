@@ -5,7 +5,7 @@ import {
   AddressReaderError,
   type RealAccount,
   type RealFill,
-  type RealPerpState,
+  type RealList,
   type RealPosition,
   type RealRecord,
 } from '@intafaced/address-reader';
@@ -38,6 +38,12 @@ const MAX_CANDIDATE_SPAN_MS = 90 * MINUTE_MS;
 const PAD_MS = 10 * MINUTE_MS;
 const MAX_CANDIDATES = 4;
 const COARSE_BAR_MS = 15 * MINUTE_MS;
+const PERP_COIN = /^(?:[a-z][a-z0-9]{0,9}:)?[A-Za-z0-9]{1,20}$/;
+
+/** Distinguishes perp markets (main and builder dexes, listed or unlisted) from spot pairs (`@107`, `PURR/USDC`) and prediction markets (`#14881`). */
+function isPerpFillCoin(coin: string, listedSet: ReadonlySet<string>): boolean {
+  return listedSet.has(coin) || (!AddressReader.isPrediction(coin) && PERP_COIN.test(coin) && !/^0x/i.test(coin));
+}
 
 type Tape = { spec: ListedCoin; bars: Map<number, ReplayCandle>; fills: readonly RealFill[]; current: Amount };
 type CandidateWindow = { startMs: number; endMs: number; loss: Amount; primaryCoin: string; held: Tape[] };
@@ -382,89 +388,112 @@ export async function buildScenarioFromAddress(args: {
   const listedSet = new Set(listedByCoin.keys());
   const unavailable = (words: string): BuiltAddressScenario => ({ ok: false, failure: 'no_window', words });
 
-  let address = args.rawAddress;
-  let record: RealRecord | null = null;
-  let currentPositions = new Map<string, RealPosition>();
+  type SnapshotResult =
+    | { readonly ok: true; readonly record: RealRecord; readonly positions: Map<string, RealPosition> }
+    | { readonly ok: false; readonly err: BuiltAddressScenario };
 
-  const loadSnapshot = async (who: string): Promise<BuiltAddressScenario | null> => {
+  const extractUsdcPositions = (lists: readonly RealList[]): Map<string, RealPosition> | BuiltAddressScenario => {
+    if (lists.some((l) => l.token !== 0 && l.positions.some((p) => p.size !== ZERO))) {
+      return unavailable('An open position settles outside USDC. Its effect on this portfolio is unknown.');
+    }
+    return new Map(
+      lists
+        .filter((l) => l.token === 0)
+        .flatMap((l) => l.positions)
+        .filter((p) => p.size !== ZERO)
+        .map((p) => [p.coin, p]),
+    );
+  };
+
+  let address = args.rawAddress;
+
+  const loadSnapshot = async (who: string): Promise<SnapshotResult> => {
     report('Checking account and recent results…');
     if (reads.positions) {
       const [recRes, posRes] = await Promise.allSettled([
         reads.record(who, 'replay', readOpts),
         reads.positions(who, 'replay', readOpts),
       ]);
-      if (signal?.aborted) return CANCELLED;
+      if (signal?.aborted) return { ok: false, err: CANCELLED };
       if (recRes.status === 'rejected') {
-        if (isCancelledError(recRes.reason, signal)) return CANCELLED;
+        if (isCancelledError(recRes.reason, signal)) return { ok: false, err: CANCELLED };
         const code: ReplayAddressFailure =
           recRes.reason instanceof AddressReaderError && recRes.reason.code === 'unreadable' ? 'unreadable' : 'no_answer';
         return {
+          ok: false,
+          err: {
+            ok: false,
+            failure: code,
+            words:
+              code === 'unreadable'
+                ? 'Hyperliquid returned data in a shape we could not read.'
+                : 'Hyperliquid did not answer in time. Try again in a moment.',
+          },
+        };
+      }
+      if (posRes.status === 'rejected') {
+        if (isCancelledError(posRes.reason, signal)) return { ok: false, err: CANCELLED };
+        const code: ReplayAddressFailure =
+          posRes.reason instanceof AddressReaderError && posRes.reason.code === 'unreadable' ? 'unreadable' : 'no_answer';
+        return {
+          ok: false,
+          err: {
+            ok: false,
+            failure: code,
+            words:
+              code === 'unreadable'
+                ? 'Hyperliquid returned data in a shape we could not read.'
+                : 'Could not verify the current open positions. Try again in a moment.',
+          },
+        };
+      }
+      const extracted = extractUsdcPositions(posRes.value);
+      if (!(extracted instanceof Map)) return { ok: false, err: extracted };
+      return { ok: true, record: recRes.value, positions: extracted };
+    }
+
+    // Legacy fallback for callers/mocks providing only `account()`.
+    const [recRes, accRes] = await Promise.allSettled([reads.record(who, 'replay', readOpts), reads.account(who, readOpts)]);
+    if (signal?.aborted) return { ok: false, err: CANCELLED };
+    if (recRes.status === 'rejected') {
+      if (isCancelledError(recRes.reason, signal)) return { ok: false, err: CANCELLED };
+      const code: ReplayAddressFailure =
+        recRes.reason instanceof AddressReaderError && recRes.reason.code === 'unreadable' ? 'unreadable' : 'no_answer';
+      return {
+        ok: false,
+        err: {
           ok: false,
           failure: code,
           words:
             code === 'unreadable'
               ? 'Hyperliquid returned data in a shape we could not read.'
               : 'Hyperliquid did not answer in time. Try again in a moment.',
-        };
-      }
-      if (posRes.status === 'rejected') {
-        if (isCancelledError(posRes.reason, signal)) return CANCELLED;
-        const code: ReplayAddressFailure =
-          posRes.reason instanceof AddressReaderError && posRes.reason.code === 'unreadable' ? 'unreadable' : 'no_answer';
-        return {
-          ok: false,
-          failure: code,
-          words:
-            code === 'unreadable'
-              ? 'Hyperliquid returned data in a shape we could not read.'
-              : 'Could not verify the current open positions. Try again in a moment.',
-        };
-      }
-      record = recRes.value;
-      const state: RealPerpState = posRes.value;
-      currentPositions = new Map(state.positions.filter((p) => p.size !== ZERO).map((p) => [p.coin, p]));
-      return null;
-    }
-
-    // Legacy fallback for callers/mocks providing only `account()`.
-    const [recRes, accRes] = await Promise.allSettled([reads.record(who, 'replay', readOpts), reads.account(who, readOpts)]);
-    if (signal?.aborted) return CANCELLED;
-    if (recRes.status === 'rejected') {
-      if (isCancelledError(recRes.reason, signal)) return CANCELLED;
-      const code: ReplayAddressFailure =
-        recRes.reason instanceof AddressReaderError && recRes.reason.code === 'unreadable' ? 'unreadable' : 'no_answer';
-      return {
-        ok: false,
-        failure: code,
-        words:
-          code === 'unreadable'
-            ? 'Hyperliquid returned data in a shape we could not read.'
-            : 'Hyperliquid did not answer in time. Try again in a moment.',
+        },
       };
     }
-    record = recRes.value;
     if (accRes.status !== 'fulfilled') {
-      if (isCancelledError(accRes.reason, signal)) return CANCELLED;
-      return { ok: false, failure: 'no_answer', words: 'Could not verify the current open positions. Try again in a moment.' };
+      if (isCancelledError(accRes.reason, signal)) return { ok: false, err: CANCELLED };
+      return {
+        ok: false,
+        err: { ok: false, failure: 'no_answer', words: 'Could not verify the current open positions. Try again in a moment.' },
+      };
     }
     const realAccount: RealAccount = accRes.value;
-    if (!realAccount.steady)
-      return { ok: false, failure: 'no_answer', words: 'Could not verify the current open positions. Try again in a moment.' };
-    if (realAccount.lists.some((l) => l.token !== 0 && l.positions.some((p) => p.size !== ZERO)))
-      return unavailable('An open position settles outside USDC. Its effect on this portfolio is unknown.');
-    currentPositions = new Map(
-      realAccount.lists
-        .filter((l) => l.token === 0)
-        .flatMap((l) => l.positions)
-        .filter((p) => p.size !== ZERO)
-        .map((p) => [p.coin, p]),
-    );
-    return null;
+    if (!realAccount.steady) {
+      return {
+        ok: false,
+        err: { ok: false, failure: 'no_answer', words: 'Could not verify the current open positions. Try again in a moment.' },
+      };
+    }
+    const extracted = extractUsdcPositions(realAccount.lists);
+    if (!(extracted instanceof Map)) return { ok: false, err: extracted };
+    return { ok: true, record: recRes.value, positions: extracted };
   };
 
-  const snapErr = await loadSnapshot(address);
-  if (snapErr) return snapErr;
-  if (!record) return { ok: false, failure: 'no_answer', words: 'Hyperliquid did not answer in time. Try again in a moment.' };
+  const firstSnap = await loadSnapshot(address);
+  if (!firstSnap.ok) return firstSnap.err;
+  let record = firstSnap.record;
+  let currentPositions = firstSnap.positions;
 
   // If the pasted address looks empty, check whether it is an agent trading key for a main account.
   if (currentPositions.size === 0 && record.points.length === 0 && record.now.worth === ZERO) {
@@ -475,8 +504,10 @@ export async function buildScenarioFromAddress(args: {
     if (signal?.aborted) return CANCELLED;
     if (role.is === 'trading key') {
       address = role.of;
-      const keyErr = await loadSnapshot(address);
-      if (keyErr) return keyErr;
+      const keySnap = await loadSnapshot(address);
+      if (!keySnap.ok) return keySnap.err;
+      record = keySnap.record;
+      currentPositions = keySnap.positions;
     }
   }
 
@@ -484,15 +515,25 @@ export async function buildScenarioFromAddress(args: {
   const dayStartMs = maxEndMs - DAY_MS;
   const reachStartMs = maxEndMs - CANDLE_REACH_MS;
 
-  // Manage targeted fills loading with exact truncation tracking.
-  let loadedFills: readonly RealFill[] = [];
-  let fillsLoadedFromMs = Number.POSITIVE_INFINITY;
-  let fillsTruncatedSince: number | null = null;
-  let fillsLoadedOnce = false;
+  // Manage targeted fills loading with exact truncation tracking (object wrapper avoids closure-narrowing issues).
+  // Truncation is determined on raw upstream fills before dropping spot pairs / prediction markets.
+  const fillState: {
+    lines: readonly RealFill[];
+    loadedFromMs: number;
+    truncatedSince: number | null;
+    loadedOnce: boolean;
+  } = {
+    lines: [],
+    loadedFromMs: Number.POSITIVE_INFINITY,
+    truncatedSince: null,
+    loadedOnce: false,
+  };
+
+  const keepPerpFills = (raw: readonly RealFill[]): readonly RealFill[] => raw.filter((f) => isPerpFillCoin(f.coin, listedSet));
 
   const loadFillsCovering = async (wantFromMs: number): Promise<BuiltAddressScenario | null> => {
-    if (fillsLoadedOnce && fillsLoadedFromMs <= wantFromMs) return null;
-    if (fillsTruncatedSince !== null) return null;
+    if (fillState.loadedOnce && fillState.loadedFromMs <= wantFromMs) return null;
+    if (fillState.truncatedSince !== null) return null;
     report('Reading trades around the drop…');
     try {
       if (reads.fillsByTime) {
@@ -503,26 +544,26 @@ export async function buildScenarioFromAddress(args: {
         );
         if (signal?.aborted) return CANCELLED;
         if (!res.truncated) {
-          loadedFills = res.lines;
-          fillsLoadedFromMs = wantFromMs;
-          fillsLoadedOnce = true;
+          fillState.lines = keepPerpFills(res.lines);
+          fillState.loadedFromMs = wantFromMs;
+          fillState.loadedOnce = true;
           return null;
         }
         // More than 2,000 fills occurred since `wantFromMs`. Fall back to the newest 2,000 fills (complete from `recent.fromMs` to now).
         const recent = await reads.fills(address, 'replay', readOpts);
         if (signal?.aborted) return CANCELLED;
-        loadedFills = recent.lines;
-        fillsLoadedFromMs = recent.fromMs ?? 0;
-        fillsTruncatedSince = recent.fromMs ?? 0;
-        fillsLoadedOnce = true;
+        fillState.lines = keepPerpFills(recent.lines);
+        fillState.loadedFromMs = recent.fromMs ?? 0;
+        fillState.truncatedSince = recent.fromMs ?? 0;
+        fillState.loadedOnce = true;
         return null;
       }
       const recent = await reads.fills(address, 'replay', readOpts);
       if (signal?.aborted) return CANCELLED;
-      loadedFills = recent.lines;
-      fillsLoadedFromMs = recent.fromMs ?? 0;
-      if (recent.fromMs !== null) fillsTruncatedSince = recent.fromMs;
-      fillsLoadedOnce = true;
+      fillState.lines = keepPerpFills(recent.lines);
+      fillState.loadedFromMs = recent.fromMs ?? 0;
+      if (recent.fromMs !== null) fillState.truncatedSince = recent.fromMs;
+      fillState.loadedOnce = true;
       return null;
     } catch (error) {
       if (isCancelledError(error, signal)) return CANCELLED;
@@ -545,7 +586,7 @@ export async function buildScenarioFromAddress(args: {
     if (currentPositions.size === 0) {
       const fillErr = await loadFillsCovering(Math.max(reachStartMs, dayStartMs));
       if (fillErr) return fillErr;
-      if (loadedFills.length === 0) {
+      if (fillState.lines.length === 0) {
         return { ok: false, failure: 'nothing_there', words: 'Hyperliquid shows no public perp fills or open positions for this address.' };
       }
     }
@@ -561,22 +602,22 @@ export async function buildScenarioFromAddress(args: {
     // Load fills covering the top drop first.
     const fillErr = await loadFillsCovering(firstCand.fromMs);
     if (fillErr) return fillErr;
-    if (fillsTruncatedSince !== null) {
-      const verifiedFrom = Math.ceil(Math.max(baseFrom, fillsTruncatedSince) / MINUTE_MS) * MINUTE_MS;
+    if (fillState.truncatedSince !== null) {
+      const verifiedFrom = Math.ceil(Math.max(baseFrom, fillState.truncatedSince) / MINUTE_MS) * MINUTE_MS;
       if (firstCand.fromMs < verifiedFrom) {
         skippedNotes.push(
           `more than 2,000 trades occurred after the drop near ${formatUtcMoment(firstCand.fromMs)}, so earlier positions cannot be verified completely`,
         );
       }
       if (verifiedFrom + TEN_MINUTES_MS > maxEndMs) {
-        const spanMins = Math.max(1, Math.round((maxEndMs - fillsTruncatedSince) / MINUTE_MS));
+        const spanMins = Math.max(1, Math.round((maxEndMs - fillState.truncatedSince) / MINUTE_MS));
         return unavailable(
           `This account made more than 2,000 trades in the last ${spanMins} minutes, so Hyperliquid’s public fill history does not cover ten complete minutes.`,
         );
       }
       // Add verified-horizon candidates so we still offer the best certain window!
       const recentDrops = rankPortfolioDrops(record, verifiedFrom, maxEndMs);
-      const recentFills = rankLosingFills({ fills: loadedFills, listedSet, fromMs: verifiedFrom, maxEndMs });
+      const recentFills = rankLosingFills({ fills: fillState.lines, listedSet, fromMs: verifiedFrom, maxEndMs });
       for (const c of [...recentDrops, ...recentFills]) {
         if (!candidates.some((k) => k.fromMs === c.fromMs && k.untilMs === c.untilMs)) candidates.push(c);
       }
@@ -589,18 +630,18 @@ export async function buildScenarioFromAddress(args: {
     // No clear drawdown in portfolio ticks (e.g. intraday rebound or sparse points): inspect recent 24h fills first.
     const fillErr = await loadFillsCovering(Math.max(baseFrom, dayStartMs));
     if (fillErr) return fillErr;
-    if (loadedFills.length === 0 && currentPositions.size === 0) {
+    if (fillState.lines.length === 0 && currentPositions.size === 0) {
       return { ok: false, failure: 'nothing_there', words: 'Hyperliquid shows no public perp fills or open positions for this address.' };
     }
-    const verifiedFrom = Math.ceil(Math.max(baseFrom, fillsTruncatedSince ?? 0) / MINUTE_MS) * MINUTE_MS;
+    const verifiedFrom = Math.ceil(Math.max(baseFrom, fillState.truncatedSince ?? 0) / MINUTE_MS) * MINUTE_MS;
     if (verifiedFrom + TEN_MINUTES_MS > maxEndMs) {
-      const spanMins = Math.max(1, Math.round((maxEndMs - (fillsTruncatedSince ?? verifiedFrom)) / MINUTE_MS));
+      const spanMins = Math.max(1, Math.round((maxEndMs - (fillState.truncatedSince ?? verifiedFrom)) / MINUTE_MS));
       return unavailable(
         `This account made more than 2,000 trades in the last ${spanMins} minutes, so Hyperliquid’s public fill history does not cover ten complete minutes.`,
       );
     }
 
-    const fillCandidates = rankLosingFills({ fills: loadedFills, listedSet, fromMs: verifiedFrom, maxEndMs });
+    const fillCandidates = rankLosingFills({ fills: fillState.lines, listedSet, fromMs: verifiedFrom, maxEndMs });
     candidates.push(...fillCandidates);
 
     if (candidates.length === 0) {
@@ -608,7 +649,7 @@ export async function buildScenarioFromAddress(args: {
         // Coarse 15m scan over the last 24h (only 96 bars = 22w per coin) to locate the steepest dip for held positions.
         const coarseFrom = Math.max(verifiedFrom, dayStartMs);
         const activeCoarse = [
-          ...activeCoinsInWindow({ fills: loadedFills, currentPositions, fromMs: coarseFrom, untilMs: maxEndMs }),
+          ...activeCoinsInWindow({ fills: fillState.lines, currentPositions, fromMs: coarseFrom, untilMs: maxEndMs }),
         ].filter((c) => listedSet.has(c));
         if (activeCoarse.length > 0 && activeCoarse.length <= MAX_MARKETS) {
           report(`Scanning 15-minute prices across ${activeCoarse.length} markets…`);
@@ -643,7 +684,7 @@ export async function buildScenarioFromAddress(args: {
             for (const coin of activeCoarse) {
               const bar = coarseTapes.get(coin)?.get(t);
               if (!bar) continue;
-              const firstAfter = loadedFills.find((f) => f.coin === coin && f.atMs >= t);
+              const firstAfter = fillState.lines.find((f) => f.coin === coin && f.atMs >= t);
               const sz = firstAfter ? firstAfter.before : (currentPositions.get(coin)?.size ?? ZERO);
               if (sz === ZERO) continue;
               anyOpen = true;
@@ -678,7 +719,7 @@ export async function buildScenarioFromAddress(args: {
   }
 
   // Per-coin 1-minute candle cache shared across candidates in this lookup so the same bars are never fetched twice.
-  const candleCache = new Map<string, { readonly bars: Map<number, ReplayCandle>; minMs: number; maxMs: number }>();
+  const candleCache = new Map<string, { readonly bars: Map<number, ReplayCandle>; readonly spans: { readonly fromMs: number; readonly toMs: number }[] }>();
 
   const loadMinuteCandles = async (
     names: readonly string[],
@@ -690,7 +731,7 @@ export async function buildScenarioFromAddress(args: {
     let done = 0;
     const need = names.filter((coin) => {
       const held = candleCache.get(coin);
-      if (held && held.minMs <= wantStartMs && held.maxMs >= wantEndMs - MINUTE_MS) {
+      if (held?.spans.some((s) => s.fromMs <= wantStartMs && s.toMs >= wantEndMs - MINUTE_MS)) {
         done += 1;
         return false;
       }
@@ -719,10 +760,9 @@ export async function buildScenarioFromAddress(args: {
             pricedUntil = Math.min(pricedUntil, whole);
             return held.rows;
           });
-          const existing = candleCache.get(coin) ?? { bars: new Map<number, ReplayCandle>(), minMs: Infinity, maxMs: -Infinity };
+          const existing = candleCache.get(coin) ?? { bars: new Map<number, ReplayCandle>(), spans: [] };
           parseValidCandles(rows, existing.bars);
-          existing.minMs = Math.min(existing.minMs, wantStartMs);
-          existing.maxMs = Math.max(existing.maxMs, pricedUntil - MINUTE_MS);
+          existing.spans.push({ fromMs: wantStartMs, toMs: pricedUntil - MINUTE_MS });
           candleCache.set(coin, existing);
           done += 1;
           report(`Checking 1-minute prices for ${total} ${total === 1 ? 'market' : 'markets'} (${done} of ${total})…`);
@@ -747,7 +787,7 @@ export async function buildScenarioFromAddress(args: {
     const fillErr = await loadFillsCovering(cand.fromMs);
     if (fillErr) return fillErr;
 
-    const verifiedFrom = Math.ceil(Math.max(baseFrom, fillsTruncatedSince ?? 0) / MINUTE_MS) * MINUTE_MS;
+    const verifiedFrom = Math.ceil(Math.max(baseFrom, fillState.truncatedSince ?? 0) / MINUTE_MS) * MINUTE_MS;
     if (cand.fromMs < verifiedFrom) {
       if (cand.untilMs - verifiedFrom < TEN_MINUTES_MS) {
         skippedNotes.push(`earlier drop at ${formatUtcMoment(cand.fromMs)} lies before verified trade history (${formatUtcMoment(verifiedFrom)})`);
@@ -758,7 +798,7 @@ export async function buildScenarioFromAddress(args: {
     if (cand.untilMs - effectiveFrom < TEN_MINUTES_MS) continue;
 
     const activeCoins = activeCoinsInWindow({
-      fills: loadedFills,
+      fills: fillState.lines,
       currentPositions,
       fromMs: effectiveFrom,
       untilMs: cand.untilMs,
@@ -791,7 +831,7 @@ export async function buildScenarioFromAddress(args: {
       tapes.push({
         spec,
         bars,
-        fills: loadedFills.filter((f) => f.coin === coin),
+        fills: fillState.lines.filter((f) => f.coin === coin),
         current: currentPositions.get(coin)?.size ?? ZERO,
       });
     }
@@ -875,7 +915,7 @@ export async function buildScenarioFromAddress(args: {
       const t0Open = t0OpenByCoin.get(coinSpec.coin);
       if (t0Open === undefined) continue;
       const currentPos = currentPositions.get(coinSpec.coin) ?? null;
-      const recon = reconstructPositionAtT0({ coin: coinSpec.coin, t0Ms: startMs, fills: loadedFills, currentPos });
+      const recon = reconstructPositionAtT0({ coin: coinSpec.coin, t0Ms: startMs, fills: fillState.lines, currentPos });
       if (!recon) {
         missingCoinEntry = coinSpec.coin;
         break;
@@ -954,7 +994,7 @@ export async function buildScenarioFromAddress(args: {
 
     const initialCash = downToStep(sub(sub(targetEquity, totalUnrealisedAtT0), isolatedSum), parseAmount('0.000001'));
     const volume14d = volumeMap ? [...volumeMap.values()].reduce(add, ZERO) : ZERO;
-    const actualEvents: ReplayEvent[] = loadedFills
+    const actualEvents: ReplayEvent[] = fillState.lines
       .filter((f) => f.atMs >= startMs && f.atMs < endMs && listedSet.has(f.coin))
       .map((f) => ({
         atMs: f.atMs,
@@ -1001,7 +1041,7 @@ export async function buildScenarioFromAddress(args: {
   if (skippedNotes.length > 0) {
     return unavailable(`Could not verify a complete ten-minute window: ${skippedNotes[0]}.`);
   }
-  const old = loadedFills.some(
+  const old = fillState.lines.some(
     (f) => f.atMs < reachStartMs && listedSet.has(f.coin) && f.made !== null && sub(f.made, f.fee) <= -MIN_LOSS_USDC,
   );
   return {

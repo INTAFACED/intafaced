@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { add, formatAmount, mul, sub, ZERO } from '@intafaced/ledger-client/money';
-import type { RealAccount, RealFill, RealRecord } from '@intafaced/address-reader';
+import type { RealAccount, RealFill, RealList, RealRecord } from '@intafaced/address-reader';
 import { MarketReaderError } from '@intafaced/market-reader';
 import type { ReplayDecision } from '@intafaced/venue-contracts';
 import type { ListedCoin } from '../market.js';
@@ -674,7 +674,7 @@ describe('ten-minute twin-future replay', () => {
         account: vi.fn(async () => {
           throw new Error('positions() should be used instead of WebSocket account()');
         }),
-        positions: vi.fn(async () => ({ atMs: nowMs, worth: a('50000'), positions: [] })),
+        positions: vi.fn(async () => [{ list: '', token: 0, worth: a('50000'), positions: [] }]),
         fillsByTime: vi.fn(async (_addr, { fromMs }) => ({
           fromMs,
           lines: fills.filter((f) => f.atMs >= fromMs),
@@ -707,6 +707,190 @@ describe('ten-minute twin-future replay', () => {
     expect(res.scenario.gaps.join(' ')).toContain('UNLISTED');
     expect(res.scenario.gaps.join(' ')).toContain('complete, verified prices and positions');
     expect(phases.some((p) => /Checking 1-minute prices/.test(p))).toBe(true);
+  });
+
+  // Catches: spot/prediction fills (`@107`, `PURR/USDC`, `#14881`) failing a perp replay, builder-dex positions (`xyz:TSLA`) being dropped, or non-USDC positions passing through.
+  it('ignores spot and prediction fills, keeps builder-dex USDC positions, and refuses non-USDC perp positions', async () => {
+    const [selloff] = buildRecordedScenarios();
+    if (!selloff) throw new Error('expected starter scenario');
+    const startMs = selloff.startMs;
+    const nowMs = startMs + 2 * 60 * 60_000;
+    const btcLead = selloff.leadCandles.find((c) => c.symbol === 'BTC-PERP')?.candles ?? [];
+    const btcTen = selloff.revealedCandles.find((c) => c.symbol === 'BTC-PERP')?.candles ?? [];
+    const allBtc = [...btcLead, ...btcTen].map((c) => ({
+      openMs: c.openMs,
+      open: formatAmount(c.openPrice),
+      high: formatAmount(c.highPrice),
+      low: formatAmount(c.lowPrice),
+      close: formatAmount(c.closePrice),
+      volume: formatAmount(c.baseVolume),
+    }));
+    const record: RealRecord = {
+      now: { worth: a('50000'), futures: a('-900') },
+      points: [
+        { atMs: startMs - 60_000, worth: a('51000'), made: ZERO },
+        { atMs: startMs + 10 * 60_000, worth: a('50100'), made: a('-900') },
+      ],
+      futures: [
+        { atMs: startMs - 60_000, made: ZERO },
+        { atMs: startMs + 10 * 60_000, made: a('-900') },
+      ],
+    };
+    const fills: RealFill[] = [
+      {
+        id: 'btc-open',
+        orderId: 'o1',
+        coin: 'BTC',
+        side: 'buy',
+        price: a('49260'),
+        size: a('1.5'),
+        before: ZERO,
+        made: null,
+        taker: true,
+        fee: a('33.25'),
+        feeCoin: 'USDC',
+        liquidates: false,
+        atMs: startMs - 5 * 60_000,
+      },
+      {
+        id: 'btc-close',
+        orderId: 'o2',
+        coin: 'BTC',
+        side: 'sell',
+        price: a('48720'),
+        size: a('1.5'),
+        before: a('1.5'),
+        made: a('-810'),
+        taker: true,
+        fee: a('32.88'),
+        feeCoin: 'USDC',
+        liquidates: true,
+        atMs: startMs + 8 * 60_000,
+      },
+      // Later spot & prediction fills with non-zero startPosition must NOT fail the BTC perp window as unpriced!
+      {
+        id: 'spot-hype',
+        orderId: 'o3',
+        coin: '@107',
+        side: 'sell',
+        price: a('25'),
+        size: a('10'),
+        before: a('100'),
+        made: a('50'),
+        taker: true,
+        fee: a('0.05'),
+        feeCoin: 'USDC',
+        liquidates: false,
+        atMs: startMs + 30 * 60_000,
+      },
+      {
+        id: 'spot-purr',
+        orderId: 'o4',
+        coin: 'PURR/USDC',
+        side: 'sell',
+        price: a('0.2'),
+        size: a('50'),
+        before: a('500'),
+        made: a('5'),
+        taker: true,
+        fee: a('0.01'),
+        feeCoin: 'USDC',
+        liquidates: false,
+        atMs: startMs + 31 * 60_000,
+      },
+      {
+        id: 'pred-fill',
+        orderId: 'o5',
+        coin: '#14881',
+        side: 'sell',
+        price: a('0.6'),
+        size: a('20'),
+        before: a('20'),
+        made: a('2'),
+        taker: true,
+        fee: a('0.01'),
+        feeCoin: 'USDC',
+        liquidates: false,
+        atMs: startMs + 32 * 60_000,
+      },
+    ];
+    const baseHistory = {
+      candles: vi.fn(async () => allBtc),
+      candlesSoFar: vi.fn(async () => ({ rows: allBtc, wholeToMs: nowMs })),
+      wideBook: vi.fn(async () => {
+        throw new Error('unused');
+      }),
+      fundingHistory: vi.fn(async () => []),
+    };
+    const makeReads = (positions: readonly RealList[]) => ({
+      account: vi.fn(async () => {
+        throw new Error('unused');
+      }),
+      positions: vi.fn(async () => positions),
+      fillsByTime: vi.fn(async (_addr: string, { fromMs }: { fromMs: number }) => ({
+        fromMs,
+        lines: fills.filter((f) => f.atMs >= fromMs),
+        truncated: false,
+      })),
+      fills: vi.fn(async () => ({ fromMs: null, lines: fills })),
+      record: vi.fn(async () => record),
+      role: vi.fn(async () => ({ is: 'account' as const })),
+      volume: vi.fn(async () => new Map()),
+    });
+
+    // 1. Spot & prediction fills alongside BTC perp succeed cleanly.
+    const spotOk = await buildScenarioFromAddress({
+      rawAddress: PUBLIC,
+      shown: true,
+      id: 'spot-ok',
+      nowMs,
+      listedCoins: BTC_ETH_COINS,
+      reads: makeReads([{ list: '', token: 0, worth: a('50000'), positions: [] }]),
+      history: baseHistory,
+    });
+    expect(spotOk.ok).toBe(true);
+
+    // 2. Open builder-dex position (`xyz:TSLA`) is NOT silently dropped; when unlisted, the window is refused honestly.
+    const builderUnlisted = await buildScenarioFromAddress({
+      rawAddress: PUBLIC,
+      shown: true,
+      id: 'builder-unlisted',
+      nowMs,
+      listedCoins: BTC_ETH_COINS,
+      reads: makeReads([
+        { list: '', token: 0, worth: a('45000'), positions: [] },
+        {
+          list: 'xyz',
+          token: 0,
+          worth: a('5000'),
+          positions: [{ coin: 'xyz:TSLA', size: a('10'), value: a('4000'), profit: a('100'), margin: a('400'), isolated: false, leverage: 10 }],
+        },
+      ]),
+      history: baseHistory,
+    });
+    expect(builderUnlisted.ok).toBe(false);
+    if (!builderUnlisted.ok) expect(builderUnlisted.words).toContain('xyz:TSLA');
+
+    // 3. Open non-USDC perp position (`token: 362`) is refused cleanly.
+    const nonUsdc = await buildScenarioFromAddress({
+      rawAddress: PUBLIC,
+      shown: true,
+      id: 'non-usdc',
+      nowMs,
+      listedCoins: BTC_ETH_COINS,
+      reads: makeReads([
+        { list: '', token: 0, worth: a('45000'), positions: [] },
+        {
+          list: 'flx',
+          token: 362,
+          worth: a('5000'),
+          positions: [{ coin: 'flx:GOLD', size: a('1'), value: a('2500'), profit: ZERO, margin: a('250'), isolated: false, leverage: 10 }],
+        },
+      ]),
+      history: baseHistory,
+    });
+    expect(nonUsdc.ok).toBe(false);
+    if (!nonUsdc.ok) expect(nonUsdc.words).toContain('settles outside USDC');
   });
 
   // Catches: synthetic replay book depth capping large low-price closes (e.g. 1.26M DOGE) and leaving positions open after close_all.

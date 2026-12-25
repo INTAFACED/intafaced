@@ -32,9 +32,9 @@ import {
   type RealFunding,
   type RealLeverage,
   type RealLines,
+  type RealList,
   type RealMoney,
   type RealMove,
-  type RealPerpState,
   type RealRecord,
   type RealRole,
   type RealSubAccount,
@@ -305,9 +305,29 @@ export class AddressReader {
     return null;
   }
 
-  /** Lightweight point-in-time snapshot of the account's main USDC perp positions over HTTP (weight 2). */
-  positions(address: string, turn: Turn = 'person', opts?: ReadOptions): Promise<RealPerpState> {
-    return this.parsed(this.ask({ of: 'state', address }, turn, opts), read.stateOf);
+  private async lists(turn: Turn, opts?: ReadOptions): Promise<ReadonlyMap<string, number>> {
+    const now = this.clock();
+    const before = this.kept.get('lists');
+    if (before && before.untilMs > now) return this.parsed(before.answer, read.tokensOf);
+    if (turn !== 'replay') return this.parsed(this.keep('lists', LISTS_KEPT_MS), read.tokensOf);
+    const raw = await this.ask({ of: 'lists' }, 'replay', opts);
+    const parsed = await this.parsed(Promise.resolve(raw), read.tokensOf);
+    this.kept.set('lists', { untilMs: this.clock() + LISTS_KEPT_MS, answer: Promise.resolve(raw) });
+    return parsed;
+  }
+
+  /** Point-in-time snapshot of the account's open perp positions across every market list (main + builder dexes) over HTTP (weight 2 per list). */
+  async positions(address: string, turn: Turn = 'person', opts?: ReadOptions): Promise<readonly RealList[]> {
+    const tokens = await this.lists(turn, opts);
+    return Promise.all(
+      [...tokens].map(async ([list, token]) => {
+        const state = await this.parsed(
+          this.ask({ of: 'state', address, ...(list === '' ? {} : { dex: list }) }, turn, opts),
+          read.stateOf,
+        );
+        return { list, token, worth: state.worth, positions: state.positions };
+      }),
+    );
   }
 
   /**

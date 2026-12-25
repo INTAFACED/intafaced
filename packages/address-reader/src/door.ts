@@ -8,6 +8,7 @@ const LINE_URL = `wss://${HOST}/ws`;
 
 const ANSWER_MS = 5_000;
 const ADDRESS = /^0x[0-9a-f]{40}$/;
+const DEX = /^[a-z][a-z0-9]{0,9}$/;
 const COIN = /^(?:[a-z][a-z0-9]{0,9}:)?[A-Za-z0-9]{1,20}$/;
 
 const ABOUT_ACCOUNT = {
@@ -29,7 +30,8 @@ export type Since = 'funding' | 'moves' | 'fillsWindow' | 'slicesWindow';
 const ABOUT_ALL = { coins: 'spotMetaAndAssetCtxs', lists: 'allPerpMetas' } as const;
 
 export type Question =
-  | { readonly of: Exclude<keyof typeof ABOUT_ACCOUNT, Since>; readonly address: string }
+  | { readonly of: Exclude<keyof typeof ABOUT_ACCOUNT, Since | 'state'>; readonly address: string }
+  | { readonly of: 'state'; readonly address: string; readonly dex?: string }
   | { readonly of: Since; readonly address: string; readonly sinceMs: number; readonly untilMs?: number }
   | { readonly of: keyof typeof ABOUT_ALL };
 
@@ -76,6 +78,11 @@ function coinOf(value: unknown): string {
   return value;
 }
 
+function dexOf(value: unknown): string {
+  if (typeof value !== 'string' || !DEX.test(value)) throw refused('not a market list’s name');
+  return value;
+}
+
 function timeOf(value: unknown): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw refused('not a time');
   return value;
@@ -95,9 +102,13 @@ export function questionBody(question: Question): string {
         ? { aggregateByTime: true }
         : question.of === 'fillsWindow'
           ? { ...spanOf(question), aggregateByTime: true }
-          : 'sinceMs' in question
-            ? spanOf(question)
-            : {};
+          : question.of === 'state'
+            ? question.dex !== undefined && question.dex !== ''
+              ? { dex: dexOf(question.dex) }
+              : {}
+            : 'sinceMs' in question
+              ? spanOf(question)
+              : {};
     return JSON.stringify({ type: ABOUT_ACCOUNT[question.of], user: addressOf(question.address), ...more });
   }
   if (question.of === 'coins' || question.of === 'lists') return JSON.stringify({ type: ABOUT_ALL[question.of] });

@@ -333,3 +333,37 @@ it('the record begins on the account’s own first day, and an older one keeps e
   const old = await told(drawn([[70, '0.0'], first!, now!]), drawn([[38, '0.0'], [39, '3.0'], [66, '1.0'], first!, now!]));
   expect(old.map(([day]) => day)).toEqual([38, 39, 66, 70, 88, 100]);
 });
+
+// Catches: HTTP position snapshots dropping builder dexes (e.g. xyz:TSLA) or non-USDC collateral tokens, or replay lookups borrowing live priority.
+it('reads perp positions across main and builder market lists over HTTP and tracks fillsByTime truncation', async () => {
+  const { exchange, allowance, reader } = reading();
+  Object.defineProperty(exchange.answers, 'clearinghouseState', {
+    get: () => {
+      const asked = exchange.asked.at(-1)?.body;
+      if (asked?.dex === 'xyz') {
+        return { time: 9_000, marginSummary: { accountValue: '500.0' }, assetPositions: [position({ coin: 'xyz:TSLA', szi: '2.0' })] };
+      }
+      return { time: 9_000, marginSummary: { accountValue: '6000.0' }, assetPositions: [position({ coin: 'BTC', szi: '0.1' })] };
+    },
+  });
+  const lists = await reader.positions(ADDRESS, 'replay');
+  expect(lists.map((l) => [l.list, l.token, l.positions.map((p) => p.coin)])).toEqual([
+    ['', 0, ['BTC']],
+    ['xyz', 0, ['xyz:TSLA']],
+  ]);
+  expect(new Set(allowance.room.mock.calls.map(([, turn]) => turn))).toEqual(new Set(['replay']));
+
+  const usual = { coin: 'BTC', side: 'B', px: '100.0', sz: '1.0', startPosition: '0.0', dir: 'Open Long', closedPnl: '0.0', crossed: true };
+  exchange.answers.userFillsByTime = Array.from({ length: 2_000 }, (_, i) => ({
+    ...usual,
+    fee: '0.01',
+    feeToken: 'USDC',
+    tid: i,
+    oid: i,
+    time: 10_000 - i,
+  }));
+  exchange.answers.userTwapSliceFillsByTime = [];
+  const win = await reader.fillsByTime(ADDRESS, { fromMs: 1_000, untilMs: 20_000 }, { turn: 'replay' });
+  expect(win.truncated).toBe(true);
+  expect(win.lines).toHaveLength(2_000);
+});

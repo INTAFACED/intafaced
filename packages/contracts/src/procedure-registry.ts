@@ -1221,6 +1221,7 @@ const part_trade_replay_procedures: readonly ProcedureRecord[] = [
   m_trade_replay_procedures.REPLAY_SCENARIOS,
   m_trade_replay_procedures.REPLAY_SCENARIO,
   m_trade_replay_procedures.REPLAY_FROM_ADDRESS,
+  m_trade_replay_procedures.REPLAY_LOOKUP,
   m_trade_replay_procedures.REPLAY_RUN,
 ];
 
