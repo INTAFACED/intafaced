@@ -28,6 +28,7 @@ import * as market from './market';
 import * as money from './money';
 import { asksWhich } from './money/copied';
 import { moneyWith } from './money/rooms';
+import { everyFundingKey } from './money/lists';
 import { pastComes, standsAnew } from './money/settled';
 import * as then from './money/then';
 import { createLasts, type Counted } from './lasts';
@@ -393,6 +394,10 @@ const { which, ...ownCopy } = createCopy({
     orders.lookAgain();
   },
   coming: pastComes,
+  grew() {
+    const { address } = owner.read();
+    if (address) reloadVenueReads(everyFundingKey(address));
+  },
 });
 asksWhich(which);
 const withVisitors = forVisitors({

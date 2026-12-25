@@ -132,6 +132,8 @@ export const accountCopyViewSchema = z.object({
           /** From here on no trade is missing. Null: there never was an older one. */
           tradesFrom: z.string().nullable(),
           fundingFrom: z.string().nullable(),
+          /** Funding from before `fundingFrom` is still being read. Everything else is here. */
+          older: z.boolean(),
           /** Trades in a coin that nobody can own here, or paid in another dollar. */
           left: z.number().int(),
         })

@@ -496,15 +496,16 @@ describe('whose money it is', () => {
     ]);
 
     // Catches: "+$4 in 24h" where it was +$303, for the minute in which the past of a copied account is still being read.
-    const { pastComes, standsAnew } = await import('./settled');
+    const { isHere, pastComes, standsAnew } = await import('./settled');
+    const { ALL_HERE, NONE_YET } = await import('../copy/words');
     const day = () => then.change('1D', 'everything').read().is;
     const coins = () => {
       const now = then.holdings.read();
       return 'value' in now ? now.value.map((one) => one.day) : null;
     };
-    pastComes(true);
+    pastComes(NONE_YET);
     expect([day(), then.changeSince(Date.now() - 86_400_000).read().is, coins()]).toEqual(['loading', 'loading', [null, null]]);
-    pastComes(false);
+    pastComes(ALL_HERE);
     standsAnew();
     // it is there, and these lists were still read before that
     expect(day()).toBe('loading');
@@ -515,8 +516,22 @@ describe('whose money it is', () => {
     }
     expect([day(), coins()]).toEqual(['known', ['0', '14.16']]);
 
+    // Catches: a day that waits for funding of months ago, a month told without it, or either thrown away when it comes.
+    const month = () => isHere((one) => one.read(), then.beganBy('1M'));
+    expect(month()).toBe(true);
+    pastComes(Date.now() - 8 * 86_400_000);
+    expect([day(), coins(), month()]).toEqual(['known', ['0', '14.16'], false]);
+    expect(then.change('1M', 'everything').read().is).toBe('loading');
+    pastComes(ALL_HERE);
+    // it is with our service, and this page has the funding of before
+    expect([day(), month()]).toEqual(['known', false]);
+    const paid = w.readings.get('next-funding-all:0xann')!;
+    const was = paid.read() as { data?: unknown };
+    paid.set({ ...was, at: Date.now() + 1 } as never);
+    expect([day(), month()]).toEqual(['known', true]);
+
     // somebody else, or another wallet, waits for nobody's past
-    pastComes(true);
+    pastComes(NONE_YET);
     expect(day()).toBe('loading');
     w.owner.set({ address: '0xben', unknown: false });
     const { settled } = await import('./settled');
@@ -592,9 +607,10 @@ describe('whose money it is', () => {
       };
       // Catches: "It began with" the very sum of now, going up and down with every price, while the past of a copied account is still being read
       const { pastComes } = await import('./settled');
-      pastComes(true);
+      const { ALL_HERE, NONE_YET } = await import('../copy/words');
+      pastComes(NONE_YET);
       expect(moneyWith().statements.read()).toEqual({ is: 'loading' });
-      pastComes(false);
+      pastComes(ALL_HERE);
       // 1,000 came in and 52 had been made by the last record of November; a day ago it was 90
       const began = [
         ['2026-12', '1052'],

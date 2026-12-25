@@ -3,7 +3,7 @@ import { formatAmount } from '@intafaced/ledger-client/money';
 import { ADDRESS, FakeExchange, order, position, usdc, type Moment } from './fake-exchange.testkit.js';
 import { AddressReader } from './index.js';
 
-const free = () => ({ room: vi.fn(async () => undefined), held: vi.fn() });
+const free = () => ({ room: vi.fn(async (_weight: number, _turn: string) => undefined), held: vi.fn() });
 const reading = (...moments: Moment[]) => {
   const exchange = new FakeExchange(moments);
   const allowance = free();
@@ -139,13 +139,35 @@ it('tells every fill from the moment on at which both lists are whole, and count
   expect(lines.filter((one) => one.liquidates).map(({ id }) => id)).toEqual(['5002']);
   expect(lines.map(({ atMs }) => atMs)).toEqual(lines.map(({ atMs }) => atMs).sort((a, b) => a - b));
   expect(lines.find(({ id }) => id === '5001')).toMatchObject({ side: 'sell', made: 3_500_000_000_000_000_000n });
-  // a question costs 20, and every twenty lines of its answer one more
+  // both are asked at once: a question costs 20, and every twenty lines of its answer one more
   expect(allowance.room.mock.calls).toEqual([
     [20, 'past'],
-    [100, 'past'],
     [20, 'past'],
+    [100, 'past'],
     [1, 'past'],
   ]);
+});
+
+// Catches: the funding of one stretch of time told with a hole in it, or with hours of another one, so that a sum is wrong and nobody sees it.
+it('tells the funding of a stretch of time whole, in as many answers as it takes, or says that it can’t', async () => {
+  const { exchange, allowance, reader } = reading();
+  const HOUR = 3_600_000;
+  const every = Array.from({ length: 1_200 }, (_, i) => i * HOUR);
+  Object.defineProperty(exchange.answers, 'userFunding', {
+    get: () => {
+      const { startTime = 0, endTime = 0 } = exchange.asked.at(-1)!.body;
+      const told = every.filter((time) => time >= startTime && time <= endTime).slice(0, 500);
+      return told.map((time) => ({ time, delta: { coin: 'BTC', szi: '0.1', fundingRate: '0.0000125', usdc: '-0.12' } }));
+    },
+  });
+  const span = { fromMs: 100 * HOUR, untilMs: 1_150 * HOUR };
+  const lines = await reader.funding(ADDRESS, span, 'person');
+  expect(lines?.map(({ atMs }) => atMs)).toEqual(every.filter((time) => time >= span.fromMs && time <= span.untilMs));
+  expect(exchange.asked).toHaveLength(3);
+  expect(new Set(allowance.room.mock.calls.map(([, turn]) => turn))).toEqual(new Set(['person']));
+
+  every.splice(0, every.length, ...Array.from({ length: 7_000 }, (_, i) => i));
+  expect(await reader.funding(ADDRESS, { fromMs: 0, untilMs: 7_000 })).toBeNull();
 });
 
 // Catches: money that came or left there told wrong, or a kind nobody knows passed over, so that the line of an earlier day is off by it.

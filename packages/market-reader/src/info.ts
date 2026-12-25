@@ -83,7 +83,10 @@ export class InfoLine {
     this.beside = new MinuteBudget(clock);
   }
 
-  /** The other reader at this internet address asks something of this weight: first its own share has to have room, then the line. */
+  /**
+   * The other reader at this internet address asks something of this weight: first its own share has to have room, then the line. Whoever waits for
+   * an account waits for all of it, so it goes before the charts. Its share is what leaves them theirs.
+   */
   async room(weight: number, turn: ReadTurn): Promise<void> {
     const most = turn === 'past' ? BESIDE_PAST_WEIGHT : BESIDE_WEIGHT;
     const askedMs = this.clock();
@@ -92,7 +95,7 @@ export class InfoLine {
       if (this.closed) break;
     }
     this.beside.spend(weight);
-    await this.queue({ request: null, weight, askedMs }, turn).answer;
+    await this.queue({ request: null, weight, askedMs }, turn === 'person' ? 'first' : turn).answer;
   }
 
   /** The exchange turned it away for asking too often. That holds for everybody here. */
