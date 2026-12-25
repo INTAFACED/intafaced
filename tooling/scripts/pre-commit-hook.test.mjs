@@ -38,12 +38,17 @@ function plant({ formatCheck = 'prettier --check "**/*.{ts,tsx,mjs,js,md,json,ym
   return { dir, commit, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-test('pre-commit passes --cache and --cache-location under node_modules/.cache/prettier to prettier --check', () => {
+// Catches: `pnpm check` that fails with ENOTDIR after the first commit, because the hook's cache file stands where prettier looks for its folder.
+test('pre-commit keeps its cache beside prettier’s own folder, and takes away a file that stands in its place', () => {
   const p = plant();
+  const own = join(p.dir, 'node_modules', '.cache', 'prettier');
   try {
+    mkdirSync(dirname(own), { recursive: true });
+    writeFileSync(own, '[]');
     const r = p.commit({ 'src/a.ts': 'export const a = 1;\n', 'README.txt': 'ignored\n' });
     assert.equal(r.code, 0, r.out);
-    assert.deepEqual(r.args, ['--check', '--cache', '--cache-location', join(p.dir, 'node_modules', '.cache', 'prettier'), 'src/a.ts']);
+    assert.deepEqual(r.args, ['--check', '--cache', '--cache-location', `${own}-commit`, 'src/a.ts']);
+    assert.equal(existsSync(own), false);
   } finally {
     p.done();
   }
