@@ -110,6 +110,19 @@ const countedWith = ({ costs }: Past, { t, made = ZERO }: Moment): Pick<KeptMont
   }),
 });
 
+interface Edge {
+  readonly of: Time;
+  readonly is: Time;
+}
+/** From when a figure is, where the value at the first hour isn't known. */
+function unknownEdges(begins: Edge | null, ends: Edge | null): readonly string[] {
+  const unknown = [begins, ends].flatMap((one) => (one ? [called(one.of)] : [])).join(' and of ');
+  if (unknown === '') return [];
+  const goes = [begins ? `begins with ${everywhere(begins.is)}` : '', ends ? `ends with ${everywhere(ends.is)}` : '']
+    .filter(Boolean)
+    .join(' and ');
+  return [`What you had at the first hour of ${unknown} isn’t known, so it ${goes}.`];
+}
 export function monthsOf(past: Past, kept: KeptMonths): Months {
   const { moments, stopped, note, partial } = past;
   const [first, now] = [moments[0], moments.at(-1)];
@@ -144,12 +157,7 @@ export function monthsOf(past: Past, kept: KeptMonths): Months {
         ? []
         : [`The correction is of the time before ${everywhere(a.t)} and was found only later: what is over stays as it was told.`]),
       ...(opens && stopped !== null ? [stopped] : []),
-      ...(opens || a.t === begins
-        ? []
-        : [`What you had at the first hour of ${called(begins)} isn’t known, so it begins with ${everywhere(a.t)}.`]),
-      ...(running || b.t === ends
-        ? []
-        : [`What you had at the first hour of ${called(ends)} isn’t known, so it ends with ${everywhere(b.t)}.`]),
+      ...unknownEdges(opens || a.t === begins ? null : { of: begins, is: a.t }, running || b.t === ends ? null : { of: ends, is: b.t }),
       ...(note === null ? [] : [note]),
     ].join(' ');
     const one: KeptMonth = {

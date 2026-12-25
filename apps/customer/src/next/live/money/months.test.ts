@@ -221,7 +221,7 @@ describe('the months on paper', () => {
     const now = Date.UTC(2027, 1, 10);
     const [february, january, december] = one.read(now, NOTHING_KEPT).statements;
     expect(december!.note).toMatch(
-      /^What you had at the first hour of December isn’t known, so it begins with \d+ Nov, \d\d:\d\d UTC\. What you had at the first hour of January isn’t known, so it ends with \d+ Dec, \d\d:\d\d UTC\.$/,
+      /^What you had at the first hour of December and of January isn’t known, so it begins with \d+ Nov, \d\d:\d\d UTC and ends with \d+ Dec, \d\d:\d\d UTC\.$/,
     );
     expect(february!.note).toMatch(/so it begins with 31 Jan, \d\d:\d\d UTC\.$/);
     expect(january!.to).toBe(february!.from);
