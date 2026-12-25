@@ -169,6 +169,29 @@ export default defineConfig(({ mode }) => {
       noNodeBuiltins(),
       noAccountReader(),
       noDuplicateModules(),
+      {
+        name: 'public-module-weights',
+        apply: 'build',
+        generateBundle(_,bundle){
+          const nameOf = (id:string) => {
+            if (id.includes('/node_modules/')) return 'lib/' + id.split('/node_modules/').at(-1)?.split('/').slice(0,2).join('/');
+            if (id.includes('/apps/customer/src/')) return id.split('/apps/customer/src/').at(-1);
+            if (id.includes('/packages/')) return 'pkg/' + id.split('/packages/').at(-1)?.split('/')[0];
+            return 'other';
+          };
+          for (const f of Object.values(bundle)) {
+            if (f.type !== 'chunk') continue;
+            const table = new Map<string,number>();
+            for (const [id,mod] of Object.entries(f.modules)){
+              const name=nameOf(id)?.split('?')[0] ?? 'other';
+              if(!/^[a-zA-Z0-9@._/-]+$/.test(name)) continue;
+              table.set(name,(table.get(name)??0) + mod.renderedLength);
+            }
+            console.log('CHUNK_PROBE '+JSON.stringify([f.fileName,f.code.length,Array.from(table).sort((a,b)=>b[1]-a[1]).slice(0,55)]));
+          }
+        }
+      },
+
       pageBoot((script) => minifySync('boot.js', script).code),
       testBanner(env),
       hostDispatchReceipt(),

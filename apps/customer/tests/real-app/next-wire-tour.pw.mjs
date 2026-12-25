@@ -126,7 +126,7 @@ async function buildAndServeMinifiedCustomer() {
   if (!fs.existsSync(viteBin)) throw new Error(`vite binary missing at ${viteBin}`);
 
   const buildStart = Date.now();
-  await execFileAsync(process.execPath, [viteBin, 'build', `--outDir=${MIN_DIST}`, '--emptyOutDir'], {
+  const {stdout} = await execFileAsync(process.execPath, [viteBin, 'build', `--outDir=${MIN_DIST}`, '--emptyOutDir'], {
     cwd: path.join(ROOT, 'apps', 'customer'),
     timeout: 240_000,
     maxBuffer: 32 * 1024 * 1024,
@@ -139,6 +139,7 @@ async function buildAndServeMinifiedCustomer() {
     },
   });
   const buildMs = Date.now() - buildStart;
+  for(const line of stdout.split('\n'))if(line.startsWith('CHUNK_PROBE '))console.log(line);
 
   const assetsDir = path.join(MIN_DIST, 'assets');
   const assetFiles = fs.readdirSync(assetsDir);
@@ -468,6 +469,7 @@ function endpoint(url) {
   }
   if (path.startsWith('/coins/')) return ['coins', 'coins'];
   if (/\.(woff2?|ttf|otf)$/i.test(path)) return ['fonts', 'fonts'];
+  if (/^\/assets\/[a-zA-Z0-9_@.-]+\.(?:js|css)$/.test(path)) return ['static',path.slice(1)];
   if (path.endsWith('.js')) return ['static', 'javascript'];
   if (path.endsWith('.css')) return ['static', 'styles'];
   return ['static', known ?? 'static-other'];
