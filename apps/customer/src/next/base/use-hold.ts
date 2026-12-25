@@ -141,7 +141,13 @@ export function useHold(off: boolean, go: () => void): Holding {
       addEventListener('pointerup', up, true);
       addEventListener('pointercancel', up, true);
     }
+    // No hand holds what nobody sees: a page that is put away may never hear that it left.
+    const hidden = (): void => {
+      if (document.hidden) stop();
+    };
     addEventListener('blur', stop);
+    addEventListener('pagehide', stop);
+    document.addEventListener('visibilitychange', hidden);
     holds += 1;
     now.current = {
       left,
@@ -153,6 +159,8 @@ export function useHold(off: boolean, go: () => void): Holding {
         removeEventListener('pointerup', up, true);
         removeEventListener('pointercancel', up, true);
         removeEventListener('blur', stop);
+        removeEventListener('pagehide', stop);
+        document.removeEventListener('visibilitychange', hidden);
       },
     };
     frame = requestAnimationFrame(tick);

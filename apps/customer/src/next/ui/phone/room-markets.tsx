@@ -1,5 +1,5 @@
 /** Phone Markets room and reusable market picker list. */
-import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
+import { memo, startTransition, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { cmp, isZero, toPixel } from '../../base/dec.ts';
 import { short } from '../../base/format.ts';
 import { usePart } from '../../base/use-live.ts';
@@ -203,15 +203,24 @@ export function MarketsList({
     const sign = sort === 'up' ? '+' : '-';
     return ranked.filter((_, i) => sides?.[i] === sign);
   });
-  // Every market can be reached: the list goes on as the thumb nears its end.
-  const [n, longer] = useState(40),
-    end = useRef<HTMLElement>(null);
+  // Every market can be reached: render the visible above-the-fold slice on Frame 1, expand to 40 on Frame 2, and continue on scroll.
+  const [n, longer] = useState(14),
+    end = useRef<HTMLElement>(null),
+    lastQuery = useRef({ sort, group, back });
   useEffect(() => {
+    if (n >= 40) return;
+    const raf = requestAnimationFrame(() => startTransition(() => longer((k) => (k < 40 ? 40 : k))));
+    return () => cancelAnimationFrame(raf);
+  }, [n]);
+  useEffect(() => {
+    const prev = lastQuery.current;
+    if (prev.sort === sort && prev.group === group && prev.back === back) return;
+    lastQuery.current = { sort, group, back };
     longer(40);
   }, [sort, group, back]);
   useEffect(() => {
     const el = end.current;
-    if (!el || shown.length <= n) return;
+    if (!el || n < 40 || shown.length <= n) return;
     const o = new IntersectionObserver(
       (e) => {
         if (e.some((x) => x.isIntersecting)) longer((k) => k + 40);

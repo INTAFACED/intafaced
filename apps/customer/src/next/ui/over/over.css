@@ -48,7 +48,6 @@
 }
 @keyframes ov-up {
   from {
-    opacity: 0;
     scale: 0.955;
     translate: 0 26px;
   }
@@ -132,9 +131,7 @@
     }
     &::before {
       z-index: -1;
-      background: linear-gradient(rgba(var(--g2), 0.64), rgba(var(--g1), 0.8) 40%);
-      -webkit-backdrop-filter: blur(30px) saturate(0.85) brightness(0.92);
-      backdrop-filter: blur(30px) saturate(0.85) brightness(0.92);
+      background: linear-gradient(rgba(var(--g2), 0.76), rgba(var(--g1), 0.86) 40%);
     }
     &::after {
       z-index: 9;
@@ -176,15 +173,20 @@
     translate: 0 calc(100% + 30px);
   }
 }
-/* An iPhone older than iOS 18 knows blur only by its old name, which the build leaves out: there the glass is solid, so that no letter shows through. */
-@supports not (backdrop-filter: blur(1px)) {
+/* Where blur is unavailable or the phone stalled, the glass turns solid so no letter shows through. */
+@supports not (filter: blur(1px)) {
   [data-phone] .glass.over .ov-low::before {
-    background: linear-gradient(rgb(var(--g2)), rgb(var(--g1)) 40%);
+    background: rgb(var(--g2));
   }
+}
+[data-phone]:has(.page[data-stalled]) .glass.over .ov-low::before {
+  background: rgb(var(--g2));
+}
+[data-phone]:has(.page[data-stalled]) .glass.over .lensed {
+  display: none;
 }
 @media (prefers-reduced-transparency: reduce) {
   [data-phone] .glass.over .ov-low::before {
-    backdrop-filter: none;
     background: rgb(var(--g2));
   }
   [data-phone] .glass.over .lensed {

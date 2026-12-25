@@ -7,7 +7,7 @@ import { atThat } from '../../base/at-price.ts';
 import { abs, add, cmp, div, mul, sub, toStep } from '../../base/dec.ts';
 import { guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import { FIRST_LEVER, FIRST_RISK, riskOf } from '../../base/risk.ts';
-import { totalOf } from '../../base/total.ts';
+import { countedIn, totalOf } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Draft, Live, MarketId, Order, Owned, Position, Side } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -64,7 +64,7 @@ function useThere({ a, market }: Where, price: Dec) {
     positions = useLive(plug.positions),
     trades = known(positions),
     current = positions.is === 'known' && quote.is === 'known',
-    held = (useKnown(plug.holdings) ?? []).filter((x) => x.asset === a.symbol && x.value !== null),
+    held = countedIn(useKnown(plug.holdings) ?? []).filter((x) => x.asset === a.symbol && x.value !== null),
     guards = guarding(useKnown(plug.owned ?? NONE)),
     listed = useKnown(plug.markets),
     orders: readonly Order[] = useKnown(plug.orders) ?? [],

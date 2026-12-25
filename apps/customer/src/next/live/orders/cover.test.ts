@@ -215,6 +215,34 @@ describe('the stop on the exchange is the truth', () => {
     expect(x.state.submits).toBe(before);
   });
 
+  // Catches: sending on a stop that fired (#18247, #18617). The fill above changes the position too, but a trigger alone need not.
+  it.each(['add', 'reprice', 'protect'])('requires another review when a stop fires before any fill: %s', async (way) => {
+    const x = exchange();
+    const tab = await holding(x);
+    const stop = x.resting(BTC)[0]!;
+    const draft = async (): Promise<Draft> => {
+      if (way === 'protect') return { do: 'protect', market: BTC, stop: '49000', target: 'keep' };
+      if (way === 'add') return adds('as meant');
+      await press(tab, adds('no', { kind: 'limit', price: '49500' }));
+      return { do: 'change order', orderId: x.resting(BTC).find((o) => !o.trigger)!.venueClientOrderId!, price: '49400' };
+    };
+    const order = await draft();
+    const made = await reviewed(tab, order);
+    if (way !== 'protect') expect(made.preview.stops).toEqual({ covers: way === 'add' ? '0.6' : '0.4', of: '0.6' });
+    x.orders.set(stop.venueClientOrderId!, {
+      ...stop,
+      trigger: { ...stop.trigger!, state: 'triggered', triggeredAt: new Date().toISOString() },
+    });
+    const before = x.state.submits;
+    expect(await sent(tab, made)).toMatchObject({ result: 'refused', code: 'next.account_changed' });
+    expect([x.state.submits, x.held(BTC)]).toEqual([before, '0.4']);
+    if (way !== 'protect') {
+      const fresh = await reviewed(tab, order);
+      expect(fresh.preview.stops).toEqual({ covers: '0', of: '0.6' });
+      expect(fresh.preview.cover).toBeUndefined();
+    }
+  });
+
   it('says that it is not protected when the old stop went while the order was on its way', async () => {
     const x = exchange();
     const tab = await holding(x);

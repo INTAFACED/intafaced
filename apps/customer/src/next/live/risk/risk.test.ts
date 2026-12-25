@@ -3,8 +3,11 @@ import { dec, ZERO } from '../../../data/decimal';
 import type { HurtAccount } from '../../../features/trade/risk/hurt';
 import { followedStop, hurtFixture, stopOrder, waitingOrder } from '../../../features/trade/risk/__fixtures__/hurt-fixture';
 import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
-import type { Draft, Preview } from '../../plug';
+import type { Draft, Known, Preview } from '../../plug';
+import type { Gap, Place } from '../../plug/money';
+import type { Have } from '../money/have';
 import { dangersAfter, dangersOf, leavingOf, type Around } from './dangers';
+import { assessLiveDraft, openOrdersMarginHoldOf, safeOutsideCashFromHave, safeOutsideCashOf } from './impact-adapter';
 import { supposed } from './suppose';
 
 const position = (more: Partial<VenuePosition> = {}): VenuePosition => ({
@@ -271,6 +274,414 @@ describe('with the trade that is being drafted', () => {
     expect(supposed(now, draft, { ...then, problems: [{ field: 'size', words: '', weight: 'stops' }] }, set)).toBeNull();
     expect(supposed(own([]), draft, then, null)).toBeNull();
     expect(supposed(now, { ...draft, side: 'short' }, then, set)).toBeNull();
+  });
+
+  it('recomputes real post-draft liquidation prices and warnings for other cross-margin trades, plus breached bills', () => {
+    // ETH long 10 @ 3000 ($30k, 20x/2.5% MM=$750) in a $5,500 cross pool -> crossAvailable = 4750, ETH liq before ≈ 2512.9 (below 2600 stop -> safe).
+    const ethMkt = { ...listed('ETH-PERP'), mark: { known: true as const, value: '3000' } };
+    const btcMkt = { ...listed('BTC-PERP'), mark: { known: true as const, value: '90000' } };
+    const eth = position({
+      symbol: 'ETH-PERP',
+      side: 'long',
+      size: '10',
+      entryPrice: '3000',
+      markPrice: '3000',
+      marginMode: 'cross',
+      margin: '3000',
+      leverageBps: 100_000,
+      liquidationPrice: { known: true, value: '2512.9' },
+    });
+    const ethStop = stopOrder('ETH-PERP', 'sell', '2600', '10');
+    const now = own([eth], {
+      orders: [ethStop],
+      markets: [btcMkt, ethMkt],
+      mode: 'unified',
+      crossAvailable: '4750',
+    });
+    const btcDraft: Extract<Draft, { do: 'open' }> = {
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'base', amount: '1.2' },
+      kind: 'market',
+      stop: 'none',
+      target: 'none',
+    };
+    const btcPreview: Preview = {
+      ...then,
+      size: '1.2',
+      value: '108000',
+      margin: '5400',
+      price: '90000',
+      fee: '48.6',
+      liquidation: { before: null, after: '88000' },
+    };
+    const crossSet = { leverageBps: 200_000, marginMode: 'cross' as const };
+    const after = supposed(now, btcDraft, btcPreview, crossSet)!;
+    const ethAfter = after.positions.find((p) => p.symbol === 'ETH-PERP')!;
+
+    // Other cross-margin trade gets a real projected liquidation price (no longer wiped to unknown!), moved past its $2,600 stop.
+    expect(ethAfter.liquidationPrice.known).toBe(true);
+    expect(Number(ethAfter.liquidationPrice.known ? ethAfter.liquidationPrice.value : '0')).toBeGreaterThan(2600);
+    expect(after.crossAvailable).not.toBeNull();
+
+    // dangersAfter updates ETH's warning (late stop) instead of keeping its old safe status, and adds breached bills.
+    const venueMkt = (symbol: string, mark: string, maxLevBps: number, rate: string) => ({
+      symbol,
+      kind: 'perpetual' as const,
+      quoteAsset: 'USDC',
+      mark: { known: true as const, value: mark },
+      funding: { known: true as const, value: { rate: '0.0000125', intervalSeconds: 3600, nextFundingAt: '2026-12-25T13:00:00Z' } },
+      tickSize: '0.1',
+      lotSize: '0.001',
+      minOrderNotional: '10',
+      maxLeverageBps: maxLevBps,
+      takerFeeBps: { known: true as const, value: '4.5' },
+      makerFeeBps: { known: true as const, value: '1.5' },
+      listedBy: { known: true as const, value: { kind: 'venue' as const, name: 'Hyperliquid' } },
+      marginAccount: { known: true as const, value: { name: 'main', collateralAsset: 'USDC', marginMode: 'cross' as const } },
+      marginTiers: {
+        known: true as const,
+        value: [{ fromNotional: '0', maxLeverageBps: maxLevBps, maintenanceRate: rate, maintenanceDeduction: '0' }],
+      },
+    });
+    const impact = assessLiveDraft(
+      {
+        account: now,
+        venueMarkets: [venueMkt('BTC-PERP', '90000', 200_000, '0.025'), venueMkt('ETH-PERP', '3000', 200_000, '0.025')],
+        tradingWithdrawable: '2500',
+        safeOutsideCash: '0',
+        bills: [{ id: 'rent', name: 'Rent on the 1st', amount: '2000', dueDays: 3 }],
+        draftBook: null,
+        draftMarketId: 'BTC-PERP',
+        now: Date.parse('2026-12-25T12:00:00Z'),
+      },
+      btcDraft,
+      btcPreview,
+      crossSet,
+    );
+    expect(impact?.status).toBe('danger');
+    expect(impact?.tradesInDanger.some((t) => t.market === 'ETH-PERP' && t.reasons.includes('stop_invalidated'))).toBe(true);
+    expect(impact?.billsInDanger.some((b) => b.id === 'rent' && b.beforeLiquidation)).toBe(true);
+    expect(impact?.smallestCut.is).toBe('cut');
+
+    // When funding is unread (venueMarkets: null), ETH's known stop_invalidated danger is STILL surfaced (never masked!) while smallestCut stays unknown.
+    const partialImpact = assessLiveDraft(
+      {
+        account: now,
+        venueMarkets: null,
+        tradingWithdrawable: '2500',
+        safeOutsideCash: '0',
+        bills: [{ id: 'rent', name: 'Rent on the 1st', amount: '2000', dueDays: 3 }],
+        draftBook: null,
+        draftMarketId: 'BTC-PERP',
+        now: Date.parse('2026-12-25T12:00:00Z'),
+      },
+      btcDraft,
+      btcPreview,
+      crossSet,
+    );
+    expect(partialImpact?.status).toBe('danger');
+    expect(partialImpact?.tradesInDanger.some((t) => t.market === 'ETH-PERP' && t.reasons.includes('stop_invalidated'))).toBe(true);
+    expect(partialImpact?.smallestCut.is).toBe('unknown');
+
+    const dangers = dangersAfter(around(now), after, 'BTC-PERP', impact);
+    expect(dangers.some((d) => d.market === 'ETH-PERP' && d.kind === 'late stop' && d.draft === true)).toBe(true);
+    expect(dangers.some((d) => d.kind === 'bill' && d.draft === true && d.words.includes('Rent on the 1st'))).toBe(true);
+  });
+
+  it('keeps outside cash and order holds honest when places are unread, stale, volatile, or have gaps', () => {
+    const place = (where: Place['where'], mayLeave: string, more: Partial<Place> = {}): Place => ({
+      where,
+      name: where,
+      keptBy: '',
+      address: null,
+      value: mayLeave,
+      mayLeave,
+      stuck: [],
+      read: 'known',
+      at: 0,
+      ...more,
+    });
+    const gap = (id: string, where: Gap['where'], words: string, asset: string | null = null): Gap => ({
+      id,
+      where,
+      words,
+      asset,
+      amount: null,
+      since: 0,
+    });
+    expect(safeOutsideCashOf(null, null)).toBeNull();
+    expect(safeOutsideCashOf([place('wallet', '500')], null)).toBeNull();
+    expect(safeOutsideCashOf([place('wallet', '500')], [gap('leaves-wallet', 'wallet', 'Wallet unread')])).toBeNull();
+    expect(safeOutsideCashOf([place('wallet', '500', { read: 'unknown' })], [])).toBeNull();
+    expect(safeOutsideCashOf([place('wallet', '500', { read: 'old' })], [])).toBeNull();
+    expect(safeOutsideCashOf([place('wallet', '500')], [gap('wallet-base', 'wallet', 'Base unread')])).toBeNull();
+    expect(safeOutsideCashOf([place('trading', '800'), place('wallet', '300'), place('spending', '200')], [])).toBe('500');
+    expect(
+      openOrdersMarginHoldOf([place('trading', '800', { stuck: [{ why: 'orders', words: 'Open orders', amount: '600', until: null }] })]),
+    ).toBe('600');
+    expect(openOrdersMarginHoldOf([place('trading', '800', { read: 'unknown' })])).toBeNull();
+    expect(openOrdersMarginHoldOf([place('trading', '800', { read: 'old' })])).toBeNull();
+
+    // Unrounded cash-only outside cash from Have: keeps exact $0.996 (never rounds up to $1.00), excludes volatile ETH, ignores unpriced meme coin, rejects stale/old.
+    const have = (over: Partial<Have> = {}): Extract<Known<Have>, { is: 'known' }> => ({
+      is: 'known',
+      at: 1000,
+      value: {
+        everything: '2500.996',
+        places: [place('trading', '500'), place('wallet', '2000.996')],
+        holdings: [
+          { asset: 'USDC', name: 'USD Coin', amount: '0.996', price: '1', value: '0.996', change24h: '0', where: 'wallet' },
+          { asset: 'ETH', name: 'Ethereum', amount: '1', price: '2000', value: '2000', change24h: '0', where: 'wallet' },
+        ],
+        gaps: [gap('price-wallet-MEME', 'wallet', 'MEME has no price', 'MEME')],
+        flying: [],
+        copied: false,
+        ...over,
+      },
+    });
+    expect(safeOutsideCashFromHave(have())).toBe('0.996');
+    expect(safeOutsideCashFromHave({ is: 'old', at: 500, value: have().value })).toBeNull();
+    expect(safeOutsideCashFromHave(have({ stands: { since: 500, without: ['wallet'], everything: null } }))).toBeNull();
+    expect(safeOutsideCashFromHave(have({ gaps: [gap('wallet-base', 'wallet', 'Wallet unread')] }))).toBeNull();
+  });
+
+  it('catches resting limits, isolated contagion, platform fees, stop entries, and preserves known warnings on unknown projection', () => {
+    const ethMkt = { ...listed('ETH-PERP'), mark: { known: true as const, value: '3000' } };
+    const btcMkt = { ...listed('BTC-PERP'), mark: { known: true as const, value: '90000' } };
+    const eth = position({
+      symbol: 'ETH-PERP',
+      side: 'long',
+      size: '10',
+      entryPrice: '3000',
+      markPrice: '3000',
+      marginMode: 'cross',
+      margin: '3000',
+      leverageBps: 100_000,
+      liquidationPrice: { known: true, value: '2512.9' },
+    });
+    const ethStop = stopOrder('ETH-PERP', 'sell', '2600', '10');
+    const now = own([eth], { orders: [ethStop], markets: [btcMkt, ethMkt], mode: 'unified', crossAvailable: '4750' });
+    const venueMkt = (symbol: string, mark: string) => ({
+      symbol,
+      kind: 'perpetual' as const,
+      quoteAsset: 'USDC',
+      mark: { known: true as const, value: mark },
+      funding: { known: true as const, value: { rate: '0', intervalSeconds: 3600, nextFundingAt: '2026-12-25T13:00:00Z' } },
+      tickSize: '0.1',
+      lotSize: '0.001',
+      minOrderNotional: '10',
+      maxLeverageBps: 200_000,
+      takerFeeBps: { known: true as const, value: '4.5' },
+      makerFeeBps: { known: true as const, value: '1.5' },
+      listedBy: { known: true as const, value: { kind: 'venue' as const, name: 'Hyperliquid' } },
+      marginAccount: { known: true as const, value: { name: 'main', collateralAsset: 'USDC', marginMode: 'cross' as const } },
+      marginTiers: {
+        known: true as const,
+        value: [{ fromNotional: '0', maxLeverageBps: 200_000, maintenanceRate: '0.025', maintenanceDeduction: '0' }],
+      },
+    });
+    const vMarkets = [venueMkt('BTC-PERP', '90000'), venueMkt('ETH-PERP', '3000')];
+
+    // 1. Resting limit order at 89,900 catches ETH stop_invalidated and agrees with dangersAfter
+    const restLimit: Extract<Draft, { do: 'open' }> = {
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'base', amount: '1.2' },
+      kind: 'limit',
+      price: '89900',
+      stop: 'none',
+      target: 'none',
+    };
+    const restPreview: Preview = { ...then, size: '1.2', value: '107880', margin: '5394', price: '89900', fee: '26.97' };
+    const limitImpact = assessLiveDraft(
+      {
+        account: now,
+        venueMarkets: vMarkets,
+        tradingWithdrawable: '2500',
+        safeOutsideCash: '0',
+        bills: [],
+        draftBook: null,
+        draftMarketId: 'BTC-PERP',
+        now: Date.parse('2026-12-25T12:00:00Z'),
+      },
+      restLimit,
+      restPreview,
+      { leverageBps: 200_000, marginMode: 'cross' },
+    );
+    expect(limitImpact?.status).toBe('danger');
+    expect(limitImpact?.tradesInDanger.some((t) => t.market === 'ETH-PERP' && t.reasons.includes('stop_invalidated'))).toBe(true);
+
+    // 2. Isolated draft drains shared USDC: both assessLiveDraft AND supposed()/dangersAfter move ETH past its 2,600 stop
+    const isoDraft: Extract<Draft, { do: 'open' }> = {
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'base', amount: '0.5' },
+      kind: 'market',
+      stop: 'none',
+      target: 'none',
+    };
+    const isoPreview: Preview = { ...then, size: '0.5', value: '45000', margin: '2250', price: '90000', fee: '24.75' };
+    const isoSet = { leverageBps: 200_000, marginMode: 'isolated' as const };
+    const isoImpact = assessLiveDraft(
+      {
+        account: now,
+        venueMarkets: vMarkets,
+        tradingWithdrawable: '2500',
+        safeOutsideCash: '0',
+        bills: [],
+        draftBook: null,
+        draftMarketId: 'BTC-PERP',
+        now: Date.parse('2026-12-25T12:00:00Z'),
+      },
+      isoDraft,
+      isoPreview,
+      isoSet,
+    );
+    const isoAfter = supposed(now, isoDraft, isoPreview, isoSet)!;
+    const ethIso = isoAfter.positions.find((p) => p.symbol === 'ETH-PERP')!;
+    expect(isoImpact?.status).toBe('danger');
+    expect(isoImpact?.tradesInDanger.some((t) => t.market === 'ETH-PERP' && t.reasons.includes('stop_invalidated'))).toBe(true);
+    expect(ethIso.liquidationPrice.known).toBe(true);
+    expect(Number(ethIso.liquidationPrice.known ? ethIso.liquidationPrice.value : '0')).toBeGreaterThan(2600);
+    expect(dangersAfter(around(now), isoAfter, 'BTC-PERP', isoImpact).some((d) => d.market === 'ETH-PERP' && d.kind === 'late stop')).toBe(
+      true,
+    );
+
+    // 3. Missing margin mode setting returns unknown (never defaults to cross)
+    const noSetting = assessLiveDraft(
+      {
+        account: now,
+        venueMarkets: vMarkets,
+        tradingWithdrawable: '2500',
+        safeOutsideCash: '0',
+        bills: [],
+        draftBook: null,
+        draftMarketId: 'BTC-PERP',
+        now: Date.parse('2026-12-25T12:00:00Z'),
+      },
+      isoDraft,
+      isoPreview,
+      null,
+    );
+    expect(noSetting?.status).toBe('unknown');
+
+    // 4. Platform fee included: $1,000 @ 10x with $0.55 total fee (4.5bps venue + 1bps platform) leaves $899.45 -> $899.50 bill breached!
+    const platBill = assessLiveDraft(
+      {
+        account: own([], { markets: [{ ...btcMkt, mark: { known: true, value: '100000' } }], mode: 'standard', crossAvailable: '1000' }),
+        venueMarkets: [venueMkt('BTC-PERP', '100000')],
+        tradingWithdrawable: '1000',
+        safeOutsideCash: '0',
+        platformFeeBps: '1',
+        bills: [{ id: 'b1', name: 'Rent', amount: '899.50', dueDays: 1 }],
+        draftBook: null,
+        draftMarketId: 'BTC-PERP',
+        now: Date.parse('2026-12-25T12:00:00Z'),
+      },
+      { ...isoDraft, size: { in: 'quote', amount: '1000' }, leverage: '10' },
+      { ...then, size: '0.01', value: '1000', margin: '100', price: '100000', fee: '0.55' },
+      { leverageBps: 100_000, marginMode: 'cross' },
+    );
+    expect(platBill?.status).toBe('danger');
+    expect(platBill?.billsInDanger.some((b) => b.id === 'b1')).toBe(true);
+
+    // 5. Stop entry (when defined) returns honest unknown with zero false bill alarm
+    const stopEntry = assessLiveDraft(
+      {
+        account: now,
+        venueMarkets: vMarkets,
+        tradingWithdrawable: '2500',
+        safeOutsideCash: '0',
+        bills: [{ id: 'rent', name: 'Rent', amount: '2000', dueDays: 3 }],
+        draftBook: null,
+        draftMarketId: 'BTC-PERP',
+        now: Date.parse('2026-12-25T12:00:00Z'),
+      },
+      { ...isoDraft, size: { in: 'base', amount: '0.2' }, when: '91000' },
+      { ...then, size: '0.2', value: '18200', margin: '910', price: '91000', fee: '8.19' },
+      { leverageBps: 200_000, marginMode: 'cross' },
+    );
+    expect(stopEntry?.status).toBe('unknown');
+    expect(stopEntry?.billsInDanger).toHaveLength(0);
+
+    // 6. Known -> unknown projection (portfolio margin) must NOT erase ETH's existing pre-draft warning
+    const pmNow = own(
+      [position({ symbol: 'ETH-PERP', markPrice: '3000', liquidationPrice: { known: true, value: '2850' }, marginMode: 'cross' })],
+      {
+        mode: 'portfolio_margin',
+        crossAvailable: null,
+        orders: [stopOrder('ETH-PERP', 'sell', '2880', '1')],
+        markets: [btcMkt, ethMkt],
+      },
+    );
+    expect(dangersOf(around(pmNow)).some((d) => d.market === 'ETH-PERP' && d.kind === 'near liquidation')).toBe(true);
+    const pmAfter = supposed(pmNow, isoDraft, isoPreview, { leverageBps: 200_000, marginMode: 'cross' })!;
+    const pmDangers = dangersAfter(around(pmNow), pmAfter, 'BTC-PERP');
+    expect(pmDangers.some((d) => d.market === 'ETH-PERP' && d.kind === 'near liquidation')).toBe(true);
+
+    // 7. Single calculation consistency: with entry fees (venue + platform) and an attached stop,
+    //    withdrawableAfter agrees with Available after (margin + fee, stop loss not double-deducted),
+    //    pressing Cut to (maxSafeSize) clears the danger completely, and +1 sizeStep brings it right back!
+    const cutDraft: Draft = {
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      kind: 'market',
+      size: { in: 'base', amount: '0.1' },
+      leverage: '1',
+      stop: '88000',
+      target: 'none',
+    };
+    const cutAccount = own([], {
+      mode: 'standard',
+      crossAvailable: '9300',
+      markets: [btcMkt],
+    });
+    const evalAt = (baseSize: string) => {
+      const val = (Number(baseSize) * 90000).toFixed(2);
+      const fee = (Number(val) * 0.00055).toFixed(6);
+      const availAfter = (9300 - Number(val) - Number(fee)).toFixed(6);
+      return assessLiveDraft(
+        {
+          account: cutAccount,
+          venueMarkets: [vMarkets[0]!],
+          tradingWithdrawable: '9300',
+          safeOutsideCash: '0',
+          platformFeeBps: '1',
+          bills: [{ id: 'rent', name: 'Rent on the 1st', amount: '8000', dueDays: 0 }],
+          draftBook: null,
+          draftMarketId: 'BTC-PERP',
+          now: Date.parse('2026-12-25T12:00:00Z'),
+        },
+        { ...cutDraft, size: { in: 'base', amount: baseSize } },
+        {
+          ...then,
+          size: baseSize,
+          value: val,
+          margin: val,
+          price: '90000',
+          fee,
+          ifStop: '-200',
+          before: { equity: '9300', free: '9300', marginUsed: '0' },
+          after: { equity: (9300 - Number(fee)).toFixed(6), free: availAfter, marginUsed: val },
+        },
+        { leverageBps: 10_000, marginMode: 'cross' },
+      )!;
+    };
+    const initial = evalAt('0.1');
+    expect(initial.status).toBe('danger');
+    // 9300 - 9000 (margin) - 4.95 (venue 4.5bps + platform 1bp fee) = 295.05 -> $7,704.95 short of $8,000 Rent (stop loss NOT double-counted)
+    expect(initial.withdrawableAfter).toBe('295.05');
+    expect(initial.billsInDanger[0]?.shortfallAfter).toBe('7704.95');
+    expect(initial.smallestCut.is).toBe('cut');
+    const safeSz = initial.smallestCut.maxSafeSize!;
+    expect(evalAt(safeSz).status).toBe('safe');
+    const plusOneStep = (Number(safeSz) + 0.001).toFixed(3);
+    expect(evalAt(plusOneStep).status).toBe('danger');
   });
 });
 
