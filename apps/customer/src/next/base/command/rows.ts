@@ -1,6 +1,6 @@
 /** What can be found, in which order, and what can be done with each. No state: the same text and the same account give the same rows. */
 import { waitingSize } from '../distance.ts';
-import { coverAll } from '../cover.ts';
+import { coverAll, coversRest, currentPosition } from '../cover.ts';
 import { lastDid } from './did.ts';
 import type { Danger, Draft, Known, Live, Market, MarketId, Order, Plug, Position, Said, Time, Trade } from '../../plug.ts';
 import type { MoneyDraft } from '../../plug/money.ts';
@@ -1348,7 +1348,8 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       if (host.visit) act('story', 'Everything that happened to it', room(s, 'deal', undefined, id));
       act('half', 'Close half', { to: 'review', draft: { do: 'close', market: id, share: '0.5', kind: 'market' } });
       const all = coverAll(p);
-      if (all) act('cover', 'Cover all of it at its stop', { to: 'review', draft: all });
+      if (all && coversRest(currentPosition(plug.positions.read(), id), all))
+        act('cover', 'Cover all of it at its stop', { to: 'review', draft: all });
       act(
         'stop',
         p.stop ? 'Move the stop…' : 'Set a stop…',

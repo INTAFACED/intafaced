@@ -118,6 +118,9 @@ it('Home omits just the repair its main sentence already names', () => {
     ['Set a stop', 'exit'],
     ['Cover it', 'sure'],
   ]);
+  // A remembered row still has an amount and a price, but cannot certify today's stop.
+  const old: Live<readonly Position[]> = { ...is([part]), read: () => ({ is: 'old', value: [part], at: 0 }) };
+  expect(needs({ ...plug, positions: old }).find((x) => x.market === 'BTC-PERP')?.page.k).toBe('exit');
   // Catches: "Cover it" on Home that only opens the coin, where the same button waits for a second press (seen on the beta).
   const ready = { id: 'x', market: 'BTC-PERP', words: '', cost: null, page: { k: 'sure', draft: risk('BTC-PERP').fix! } } as const;
   expect([pressOf(plug, { ...ready, act: 'Cover it' }).k, pressOf(plug, { ...ready, act: 'Look at it' }).k]).toEqual(['sure', 'coin']);

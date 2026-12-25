@@ -1,4 +1,4 @@
-import { coverAll } from '../../base/cover.ts';
+import { coverAll, coversRest, currentPosition } from '../../base/cover.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
 import { ifClosed } from '../../base/at-price';
 import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
@@ -1542,7 +1542,7 @@ function EditPosition({ r }: { r: Position }) {
     { review, popup } = useShell(),
     p = usePlug();
   const positions = useFeed(p.positions);
-  const current = positions.is === 'known' ? positions.value.find((x) => x.market === r.market) : null;
+  const current = currentPosition(positions, r.market);
   const changedPosition = !!current && (current.side !== r.side || current.openedAt !== r.openedAt || cmp(current.size, r.size) !== 0);
   const [lev, setLev] = useState(r.leverage),
     [mode, setMode] = useState(r.marginMode);
@@ -1591,7 +1591,7 @@ function EditPosition({ r }: { r: Position }) {
         </Pair>
       ))}
       {!active.full && !active.all && active.status !== 'After liquidation' && <span className="warn">{active.status}</span>}
-      {rest && (
+      {rest && coversRest(current, rest) && (
         <button className="minor" onClick={() => review(rest)}>
           Cover all of it
         </button>
