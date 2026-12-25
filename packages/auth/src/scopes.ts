@@ -67,6 +67,20 @@ const IMPLIED: Partial<Record<Scope, readonly Scope[]>> = {
   'admin:compliance': ['admin:read'],
 };
 
+const IMPLIED_BY: ReadonlyMap<Scope, readonly string[]> = (() => {
+  const reverse = new Map<Scope, string[]>();
+  for (const scope of SCOPES) {
+    const implied = IMPLIED[scope];
+    if (!implied) continue;
+    for (const target of implied) {
+      const sources = reverse.get(target);
+      if (sources) sources.push(scope);
+      else reverse.set(target, [scope]);
+    }
+  }
+  return reverse;
+})();
+
 export function expandScopes(granted: readonly string[]): Set<Scope> {
   const out = new Set<Scope>();
   for (const s of granted) {
@@ -78,7 +92,14 @@ export function expandScopes(granted: readonly string[]): Set<Scope> {
 }
 
 export function hasScope(granted: readonly string[], required: Scope): boolean {
-  return expandScopes(granted).has(required);
+  if (!isScope(required)) return false;
+  if (granted.includes(required)) return true;
+  const impliers = IMPLIED_BY.get(required);
+  if (impliers === undefined) return false;
+  for (const s of granted) {
+    if (impliers.includes(s)) return true;
+  }
+  return false;
 }
 
 export const INTERACTIVE_ONLY_SCOPES: readonly Scope[] = [

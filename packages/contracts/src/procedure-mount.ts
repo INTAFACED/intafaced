@@ -130,6 +130,20 @@ function checkFor(name: string, check: string, checks: Readonly<Record<string, S
   return found;
 }
 
+function publicOutputParser(schema: z.ZodType): (value: unknown) => unknown {
+  const cache = new WeakMap<object, unknown>();
+  return (value: unknown) => {
+    if (value === null || typeof value !== 'object' || !Object.isFrozen(value)) {
+      return schema.parse(value);
+    }
+    if (cache.has(value)) return cache.get(value);
+    const parsed = schema.parse(value);
+    if (parsed !== null && typeof parsed === 'object') Object.freeze(parsed);
+    cache.set(value, parsed);
+    return parsed;
+  };
+}
+
 export function mountRecord<const R extends TrpcRecord>(record: R, handler: RecordHandler<R>, parts: ServiceParts): MountedProcedure<R>;
 export function mountRecord(
   record: ProcedureRecord,
@@ -141,7 +155,7 @@ export function mountRecord(record: ProcedureRecord, handler: RecordHandler<Proc
   const given = partsOf(parts);
   const guarded = guardFor(record.name, record.access, given);
   const typed = record.input === NO_INPUT ? guarded : guarded.input(record.input);
-  const withOutput = typed.output(record.output);
+  const withOutput = record.access.caller === 'public' ? typed.output(publicOutputParser(record.output)) : typed.output(record.output);
   const resolve = async ({ ctx, input, signal }: { ctx: Context; input: unknown; signal?: AbortSignal | undefined }) => {
     try {
       return await handler({ ctx, input, signal });
