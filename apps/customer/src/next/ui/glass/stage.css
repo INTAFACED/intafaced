@@ -1365,6 +1365,27 @@
     mask: none;
   }
 }
+/* At a laptop's height the longest review, an order with its stop, still stands there whole. */
+@media (max-height: 780px) {
+  .glass .s-page > .review:has(.r-foot) {
+    gap: 8px;
+    & .tell {
+      min-height: 22px;
+      padding-block: 2px;
+    }
+  }
+}
+/* What is longer goes by under the foot, and no line looks cut there. */
+@container foot scroll-state(stuck: bottom) {
+  .glass .r-foot::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -20px -18px 0;
+    background: linear-gradient(transparent, #0c0f10 26px);
+    pointer-events: none;
+  }
+}
 /* Beside Home the panel is as tall as the window. There the foot stays near its words. */
 .glass .stage.dock .s-page:has(.r-foot) > * {
   flex: 0 0 auto;
