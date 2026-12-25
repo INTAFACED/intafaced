@@ -31,6 +31,7 @@ import {
   useKnown,
   useMarket,
   usePlug,
+  waitingOrder,
   when,
 } from '../columns/kit.tsx';
 import { sentTo } from '../columns/called.tsx';
@@ -499,10 +500,7 @@ function found(
         out.push({
           ...base,
           face: <Face of={m.base} share={m.group === 'stock'} />,
-          title:
-            o.role === 'stop' || o.role === 'target'
-              ? `${m.base} ${o.role}`
-              : `${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size, 4)} ${m.base}`,
+          title: o.role === 'stop' || o.role === 'target' ? `${m.base} ${o.role}` : `${waitingOrder(o)} ${m.base}`,
           note: at ? `at ${priced(m, at)}` : '',
           page: cmd.lead(r),
           look: <CoinLook id={id} />,
