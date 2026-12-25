@@ -3750,6 +3750,18 @@ body {
     background: rgb(var(--g2));
   }
 }
+/* Fall back to solid glass when the phone stalls during interaction. */
+.ph:has(.page[data-stalled]) :is(.scene[inert], .sh.under) {
+  filter: none;
+}
+.ph:has(.page[data-stalled]) :is(.float, .sh)::before {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgb(var(--g2));
+}
+.ph:has(.page[data-stalled]) .lensed {
+  display: none;
+}
 @media (prefers-reduced-transparency: reduce) {
   .ph .scene[inert],
   .ph .sh.under {
