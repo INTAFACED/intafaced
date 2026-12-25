@@ -111,6 +111,7 @@ type Read = Pick<
 >;
 interface Reading {
   readonly venue: Read;
+  readonly forTickets?: string;
   readonly api: Pick<ApiClient, 'call'>;
   readonly status: VenueUp;
   readonly owner: string;
@@ -212,7 +213,7 @@ function withRates(market: VenueMarket, own: Awaited<Reading['rates']>): VenueMa
  * price and the account as soon as they are there, for the first figures on a screen.
  */
 export async function readFacts(
-  { venue, api, status, owner, rates }: Reading,
+  { venue, api, status, owner, rates, forTickets }: Reading,
   symbol: string,
   early?: (facts: Facts) => void,
   signal?: AbortSignal,
@@ -235,7 +236,7 @@ export async function readFacts(
   ]);
   const coin = tradesCoins(symbol);
   const [markets, best, positions, orders, summary, leverage, balances, mode] = await Promise.all([
-    venue.markets(signal),
+    forTickets ? venue.markets(signal, undefined, forTickets) : venue.markets(signal),
     venue.bestPrices(symbol, signal),
     venue.positions(owner, signal),
     venue.openOrders(owner, signal),

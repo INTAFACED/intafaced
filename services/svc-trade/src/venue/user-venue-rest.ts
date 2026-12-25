@@ -337,9 +337,27 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     return answer(reply, async (_d, r) => TRADE_VENUE_DEMO.output.parse(await r.demo()));
   });
 
-  app.get('/api/v1/venue/markets', privateRead, async (req, reply) => {
+  app.get<{ Querystring: Query & { forTickets?: string } }>('/api/v1/venue/markets', privateRead, async (req, reply) => {
     if (!(await admit(req, reply, 'trade:read'))) return;
-    return answer(reply, async (d) => d.markets(), (req.query as Query).venueId);
+    return answer(
+      reply,
+      async (d) => {
+        const { forTickets } = req.query;
+        if (forTickets === undefined) return d.markets();
+        if (typeof forTickets !== 'string' || forTickets.length > 194) throw new VenueWireError('forTickets names up to three symbols');
+        const symbols = forTickets.split(',');
+        if (symbols.length > 3) throw new VenueWireError('forTickets names up to three symbols');
+        const wanted = new Set(symbols.map(symbolOf));
+        const read = await d.markets();
+        // A ticket only needs its own terms, but the names of two different assets can look alike.
+        return {
+          ...read,
+          value: read.value.filter(({ symbol }) => wanted.has(symbol)),
+          names: read.value.map(({ symbol, baseAsset }) => ({ symbol, baseAsset })),
+        };
+      },
+      req.query.venueId,
+    );
   });
 
   app.get<{ Querystring: Query }>('/api/v1/venue/gated-list', privateRead, async (req, reply) => {

@@ -436,7 +436,8 @@ export function createOrders(deps: OrdersDeps) {
         if (typeof ask !== 'function') return ask;
         return (...asked: unknown[]) => {
           const first = asked[0] as { path?: string } | string | undefined;
-          const key = `${owner} ${String(name)} ${typeof first === 'object' ? first.path : (first ?? '')} ${name === 'leverage' ? String(asked[1]) : ''}`;
+          const scope = name === 'leverage' ? String(asked[1]) : name === 'markets' ? String(asked[2] ?? '') : '';
+          const key = `${owner} ${String(name)} ${typeof first === 'object' ? first.path : (first ?? '')} ${scope}`;
           const last = had.get(key);
           if (last && Date.now() - last.at < lives && (had !== shared || speaks(last.at))) return last.answer;
           const answer = Reflect.apply(ask, target, asked) as Promise<unknown>;
@@ -482,7 +483,7 @@ export function createOrders(deps: OrdersDeps) {
    * `glance`: for a figure on a screen. A review and a send never share an answer; the markets of one press do. `again`: its time came and
    * nobody waits for it, so it goes out with the page's other reads.
    */
-  const read = async (market: string, glance: boolean | 'again' | Reads = false, hears?: (facts: Facts) => void) => {
+  const read = async (market: string, glance: boolean | 'again' | Reads = false, hears?: (facts: Facts) => void, forTickets?: string) => {
     const up = status();
     const { owner } = acting();
     if (!owner || !up) return { ok: false as const, refusal: nobody()! };
@@ -536,6 +537,7 @@ export function createOrders(deps: OrdersDeps) {
         status: up,
         owner,
         rates: ratesOf(owner, glance !== true && glance !== 'again'),
+        ...(forTickets ? { forTickets } : {}),
       },
       market,
       early,
@@ -2102,7 +2104,9 @@ export function createOrders(deps: OrdersDeps) {
       const seen = [...looked].filter(([, at]) => Date.now() - at < LOOKED_AT_MS).map(([market]) => market);
       const front = seen.includes(fronts) ? fronts : seen[0];
       const rest = seen.filter((one) => one !== front).sort((a, b) => (known.get(a)?.at ?? 0) - (known.get(b)?.at ?? 0));
-      for (const market of [...(front ? [front] : []), ...rest.slice(0, 2)]) void read(market, 'again');
+      const looking = [...(front ? [front] : []), ...rest.slice(0, 2)];
+      const tickets = looking.every((id) => /^[A-Z0-9]{1,20}-(?:PERP|USDC)$/.test(id)) ? [...looking].sort().join(',') : undefined;
+      for (const market of looking) void read(market, 'again', undefined, tickets);
     };
     const onVis = () => {
       if (hidden()) {

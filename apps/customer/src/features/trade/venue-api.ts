@@ -543,9 +543,12 @@ export function venueApi(api: ApiClient) {
   return {
     status,
     recordOf,
-    markets: async (signal?: AbortSignal, venueId?: string) => {
-      const answer = await read('/markets', asOf(z.array(venueMarketSchema)), { venueId }, signal);
-      if (answer.ok) tellListed(answer.data.value);
+    markets: async (signal?: AbortSignal, venueId?: string, forTickets?: string) => {
+      const schema = asOf(z.array(venueMarketSchema)).extend({
+        names: z.array(z.object({ symbol: z.string(), baseAsset: z.string() })).optional(),
+      });
+      const answer = await read('/markets', schema, { venueId, forTickets }, signal);
+      if (answer.ok) tellListed(answer.data.names ?? answer.data.value);
       return answer;
     },
     bestPrices: (symbol: string, signal?: AbortSignal) => read('/best-prices', venueBestPricesReadSchema, { symbol }, signal),
