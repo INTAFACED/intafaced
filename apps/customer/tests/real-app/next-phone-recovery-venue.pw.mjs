@@ -224,7 +224,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
         ],
       ];
       for (const [label, css] of filters) {
-        const style = await page.addStyleTag({ content: css });
+        const style = css ? await page.addStyleTag({ content: css }) : null;
         console.log(
           'BLUR',
           label,
@@ -242,7 +242,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
           }),
         );
         await page.screenshot({ path: '/tmp/intafaced-real-app/results/blur-' + label + '.png', scale: 'css' });
-        await style.evaluate((el) => el.remove());
+        await style?.evaluate((el) => el.remove());
       }
     }
     await review(
