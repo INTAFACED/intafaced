@@ -14,6 +14,7 @@ import { personAt } from '../columns/called.tsx';
 import { marginRows } from '../columns/margin.ts';
 import { topUpRows, topUpTitle } from '../columns/top-up.ts';
 import { isOut } from '../columns/can.ts';
+import { amountIs, useAsked, waitsFor } from '../columns/money-asked.ts';
 import { useMust } from '../columns/must.ts';
 import { GOING, arrives, closesWhat, guarded, leaving, notYet, priceIs, useCuts, useReview, type Going } from '../columns/sure.tsx';
 import { baseOf, known } from '../columns/trail.ts';
@@ -92,7 +93,8 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
       no,
       waits,
       awake,
-      step = first,
+      retired,
+      step = retired ? undefined : first,
     } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read', 0, none ?? undefined);
   useEffect(() => {
     if (!market) return;
@@ -303,8 +305,11 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
     [state, put] = useState<'read' | 'sending' | 'sent'>('read'),
     [bad, fail] = useState<string | null>(null),
     once = useRef(false),
-    { r, old, no, awake } = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read', 0);
+    look = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read', 0),
+    { r, no, awake } = look,
+    asks = useAsked(money, draft, r);
   const v = r?.preview,
+    { waits, retry } = waitsFor(look),
     must = useMust(draft, r),
     ready = awake && must.all;
   const who = draft.do === 'send' ? personAt(known(money.people.read()), draft.to) : null,
@@ -371,7 +376,7 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
       {no || bad ? (
         <p className="lead warn">{bad ?? no}</p>
       ) : (
-        <p className="lead">{r && !old ? named(plain(r.words), draft.do === 'send' ? draft.to : '') : 'Reading the rules…'}</p>
+        <p className="lead">{waits ?? named(plain(r!.words), draft.do === 'send' ? draft.to : '')}</p>
       )}
       {r?.changed?.map((x) => (
         <p key={x} className="note warn">
@@ -402,7 +407,9 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
           {v.risk?.after && m ? fact(`${m.base} liquidation moves to`, `${priced(m, v.risk.before)} → ${priced(m, v.risk.after)}`) : null}
           {draft.do === 'send' && v.way?.network ? fact('It goes as', `${v.way.asset} on ${v.way.network}`) : null}
         </div>
-      ) : null}
+      ) : (
+        <div className="facts">{fact('Leaves', amountIs(asks.amount, typed, 'All of it'))}</div>
+      )}
       {draft.do === 'send' ? <p className="s-address">{draft.to}</p> : null}
       {must.asks || must.risks.length ? (
         <div className="s-must nodrag">
@@ -433,7 +440,12 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
       ) : null}
       <div className="hold-box nodrag">
         {r && state === 'read' && must.missing ? <p className="s-waits">{must.missing}</p> : null}
-        {step && !r ? (
+        {retry && !bad && !(step && !r) ? (
+          <button type="button" className="press s-again" onClick={() => void retry.start()}>
+            {retry.words}
+          </button>
+        ) : null}
+        {step && !r && !look.retired ? (
           <StepBar step={step} />
         ) : (
           <Hold thumb off={!r || !ready || state !== 'read'} red={draft.do === 'send'} go={go}>
@@ -442,8 +454,8 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
               : state === 'sent'
                 ? 'Sent'
                 : draft.do === 'send'
-                  ? `Hold to send ${typed(v?.amount)}`
-                  : `Hold to ${isOut(draft) ? 'withdraw' : 'move'} ${typed(v?.amount)}`}
+                  ? `Hold to send ${amountIs(asks.amount, typed)}`
+                  : `Hold to ${isOut(draft) ? 'withdraw' : 'move'} ${amountIs(asks.amount, typed)}`}
           </Hold>
         )}
       </div>

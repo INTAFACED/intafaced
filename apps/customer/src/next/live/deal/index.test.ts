@@ -76,6 +76,7 @@ vi.mock('../services', () => ({
 }));
 
 import { createDeal, historyReady } from './index';
+import { lazyDeals } from './lazy';
 
 const makeFill = (
   fillId: string,
@@ -124,6 +125,31 @@ describe('createDeal', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  // Catches: the chart losing its figures to a second loading state when an open trade gets its own address.
+  it('reads the trade by its own id immediately after the open trade arrives', async () => {
+    const market = 'BTC-PERP';
+    mocks.positions.set({
+      is: 'known',
+      value: [partial<Position>({ market, side: 'long', size: '1', entry: '90000', openedAt: T0 })],
+      at: T0,
+    });
+    mocks.weekFills.set({
+      value: [makeFill('f1', '0xopen', market, new Date(T0).toISOString(), 'buy', '1', '0', '90000')],
+      at: T0,
+    });
+    const deal = lazyDeals(async () => createDeal({ holds: emptyHolds, became: emptyTold }));
+    const open = deal(market, null);
+    expect(open.read().is).toBe('loading');
+    const stop = open.watch(() => {});
+    await vi.waitFor(() => expect(open.read().is).toBe('known'));
+    stop();
+    const first = open.read();
+    if (first.is !== 'known') throw new Error('Expected an open trade');
+    expect(first.value.id).toBe('0xopen');
+    expect(deal(market, first.value.id).read()).toEqual(first);
+    expect(deal(market, null).read()).toBe(first);
   });
 
   // Catches: mutating ++read in whose() busting live()'s cache, producing unstable snapshots and dropping 'old' on refresh.

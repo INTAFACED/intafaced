@@ -41,7 +41,7 @@ import { inAndOut, taken, type Depth } from './cost';
 import { positionIn, type Facts } from './facts';
 import { guardsOf, metFirst, type Closing } from './guards';
 import { carriedBy, evenAt, leaves, stillOf, toStep, up, wayOutBps, wholeAt, type First } from './so-far';
-import { cents, coinOf, feeFirst, feeWords, passedWords, shown } from './words';
+import { cents, coinOf, feeFirst, feeWords, passedWords, shown, waitsForPrices } from './words';
 
 /** A problem with the stable code it is reported under. */
 export interface Found extends Problem {
@@ -165,8 +165,13 @@ export function protectionIn(f: Facts, position: VenuePosition): ('stop' | 'targ
 }
 
 /** Practice orders fill at the real market's prices. While those are away nothing goes out but a cancel, as on today's desk. */
-export const onlyCancels = ({ market, status }: Facts): boolean =>
-  market.status === 'cancel_only' || (status.venue.practice === true && market.feed.known && market.feed.value.state === 'stale');
+export const onlyCancels = (f: Facts): boolean => f.market.status === 'cancel_only' || pricesAway(f);
+/** The practice exchange hears no prices for a moment. Nothing is wrong with the market, so that is what is said. */
+const pricesAway = ({ market, status }: Facts): boolean =>
+  status.venue.practice === true && market.feed.known && market.feed.value.state === 'stale';
+/** Why only a cancel goes out now. Away prices come back by themselves, so a review that waits for them asks again. */
+export const onlyCancelsWhy = (f: Facts, otherwise: string): [code: string, words: string] =>
+  pricesAway(f) ? ['next.prices_away', waitsForPrices(coinOf(f.market.symbol))] : ['next.market_cancel_only', otherwise];
 
 /** What the contract can ask and this engine doesn't do yet is refused, never left out in silence. */
 function notYet(draft: Open): string | null {
@@ -339,7 +344,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
 
   const closed = newOrdersStopped(market);
   if (closed) stops('market', `next.market_${closed}`, `${coin} ${CLOSED[closed]}.`);
-  else if (onlyCancels(f)) stops('market', 'next.market_cancel_only', `${coin} takes no new orders right now.`);
+  else if (onlyCancels(f)) stops('market', ...onlyCancelsWhy(f, `${coin} takes no new orders right now.`));
   else if (market.status === 'limit_only' && draft.kind === 'market')
     stops('market', 'next.market_limit_only', `${coin} takes only limit orders right now.`);
   if (market.kind !== 'perpetual') stops('market', 'next.not_a_future', `${coin} can't be opened as a long or a short.`);
@@ -738,11 +743,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
   if (market.status === 'halted' || market.listing?.routing === 'stop')
     stops('market', 'next.market_halted', `${coin} takes no orders right now, not even to close.`);
   else if (onlyCancels(f))
-    stops(
-      'market',
-      'next.market_cancel_only',
-      `${coin} only lets you cancel orders right now. You can close again when its prices are back.`,
-    );
+    stops('market', ...onlyCancelsWhy(f, `${coin} only lets you cancel orders right now. You can close again when its prices are back.`));
   const whole = exactly === undefined ? share === all : compare(dec(exactly)!, dec(position.size)!) >= 0;
   const part = exactly ?? str(times(dec(position.size)!, share));
   if (!whole && (dec(part) ?? ZERO) < dec(market.lotSize)!)
@@ -1215,6 +1216,15 @@ function fromNow(position: Pick<VenuePosition, 'side' | 'size' | 'entryPrice' | 
   return str(sub(makes, times(position.side === 'long' ? sub(here, entry) : sub(entry, here), dec(position.size)!)));
 }
 
+/** The stop that is there before it is changed. Where there are several, or one for a part, no one price says it. */
+function stoodAt(position: VenuePosition, f: Facts, whole: (makes: Scaled | null) => string | null): Pick<Preview, 'stood'> {
+  const { parts, bare } = standing(position, f.orders, 'stop_loss');
+  if (exitsOn(position, f.orders, 'stop_loss').length === 0) return { stood: null };
+  const [one] = parts;
+  if (!one || bare > ZERO || parts.some(({ at }) => dec(at) !== dec(one.at))) return {};
+  return { stood: { stop: one.at, makes: whole(guardedAt(position, f, 'stop_loss')) } };
+}
+
 export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
   const { market } = f;
   const coin = coinOf(market.symbol);
@@ -1280,6 +1290,7 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
       size: position.size,
       value: valueOf(position.size, mark),
       exits: { stop: stop.at, target: target.at },
+      ...stoodAt(position, f, whole),
       ifStop: whole(stop.makes),
       ifTarget: whole(target.makes),
       aheadIfStop: ahead(stop.makes),

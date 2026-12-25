@@ -8,6 +8,7 @@ import {
   refuseLiveFilesUnderTest,
 } from './beta-rewind-store.mjs';
 
+const BATCH_MS = 4_000;
 const DEFAULT_MAX_QUEUE = 256;
 const DEFAULT_MAX_QUEUE_BYTES = 16 * 1024 * 1024;
 
@@ -17,6 +18,8 @@ function estimateBytes(payload) {
   if (payload.rawBodyBuffer?.byteLength) total += payload.rawBodyBuffer.byteLength;
   if (payload.reqBodyBuffer?.byteLength) total += payload.reqBodyBuffer.byteLength;
   if (Array.isArray(payload.events)) {
+    // The front has already counted the complete ingest body on the wire.
+    if (Number.isSafeInteger(payload.approxBytes) && payload.approxBytes > 0) return total + payload.approxBytes;
     try {
       total += Buffer.byteLength(JSON.stringify(payload.events), 'utf8');
     } catch {
@@ -63,10 +66,14 @@ export function createRewindWorker({
 
   worker.on('message', (msg) => {
     if (!msg || typeof msg !== 'object') return;
+    if (msg.kind === 'drained') {
+      if (pendingCount === 0 && flushResolvers.size === 0 && !closing) worker.unref();
+      return;
+    }
     if (msg.kind === 'ack') {
       pendingCount = Math.max(0, pendingCount - 1);
       pendingBytes = Math.max(0, pendingBytes - (msg.bytes ?? 0));
-      if (pendingCount === 0 && flushResolvers.size === 0 && !closing) worker.unref();
+      if (!msg.buffered && pendingCount === 0 && flushResolvers.size === 0 && !closing) worker.unref();
       return;
     }
     if (msg.kind === 'flushed') {
@@ -183,6 +190,7 @@ if (!isMainThread && parentPort) {
     dir,
     retentionMs,
     maxBytes,
+    batchWrites: true,
     onAlarm: (alarm) => {
       try {
         parentPort.postMessage({ kind: 'alarm', alarm });
@@ -190,10 +198,25 @@ if (!isMainThread && parentPort) {
     },
   });
 
+  let timer = null;
+  let failed = false;
+  function drain() {
+    clearTimeout(timer);
+    timer = null;
+    try {
+      store.flushPending();
+    } catch {
+      failed = true;
+      parentPort.postMessage({ kind: 'alarm', alarm: { kind: 'worker_task_error', task: 'flush' } });
+    }
+  }
+
   parentPort.on('message', (msg) => {
     if (!msg || typeof msg !== 'object') return;
+    if (msg.kind === 'flush' || msg.kind === 'close' || msg.kind === 'prune' || msg.kind === 'deleteActor') drain();
     if (msg.kind === 'flush') {
-      parentPort.postMessage({ kind: 'flushed', id: msg.id, stats: { tripped: store.tripped } });
+      parentPort.postMessage({ kind: 'flushed', id: msg.id, stats: { ok: !failed && !store.tripped, tripped: store.tripped } });
+      failed = false;
       return;
     }
     if (msg.kind === 'close') {
@@ -212,6 +235,7 @@ if (!isMainThread && parentPort) {
         if (msg.payload?.actor) deleteActorTapes(dir, msg.payload.actor);
       }
     } catch (err) {
+      failed = true;
       try {
         parentPort.postMessage({
           kind: 'alarm',
@@ -219,7 +243,13 @@ if (!isMainThread && parentPort) {
         });
       } catch {}
     } finally {
-      parentPort.postMessage({ kind: 'ack', id: msg.id, bytes: msg.bytes ?? 0 });
+      if (store.hasPending && !timer) {
+        timer = setTimeout(() => {
+          drain();
+          parentPort.postMessage({ kind: 'drained' });
+        }, BATCH_MS);
+      }
+      parentPort.postMessage({ kind: 'ack', id: msg.id, bytes: msg.bytes ?? 0, buffered: store.hasPending });
     }
   });
 }

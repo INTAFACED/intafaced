@@ -1,9 +1,11 @@
 // World: book, restart
+import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
 import { wallet, nextVenue } from './next-venue.mjs';
-import { testVenue, venueRecord } from './venue.mjs';
+import { testDeposit, testVenue, venueInfo, venueRecord } from './venue.mjs';
 import { toUnits } from './stack.mjs';
 import { expectFront, fillTicket, numbersIn, openToTrade } from './next-front.mjs';
+import { retryAlone } from './gathered.mjs';
 
 const run = nextVenue('restore');
 const wait = { timeout: 30000 };
@@ -77,4 +79,56 @@ test('J-charts-desk-07 #2 drag the order book across the chart, resize and resto
   await expectFront(page, 'next');
   await live();
   await expect.poll(bounds, wait).toEqual(initial);
+});
+
+// Catches: Trading rows drawn over each other and the size note touching its amount (#18115). Both still pass text and balance checks.
+test('a coin owner can read the Trading rows and the rounded order value at 1440 × 900', async ({ page }) => {
+  test.setTimeout(180_000);
+  page.setDefaultTimeout(30_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const market = 'BTC-PERP';
+  const { owner, privateKey } = await wallet(market);
+  const { chainId } = await venueInfo();
+  expect(await testDeposit(owner, 'BTC', '0.01', `${chainId}:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
+  // Keep the figures above the coin balances in view. A history curve would replace them.
+  const history = '/api/v1/venue/account-history';
+  await retryAlone(page, [history]);
+  await page.route(
+    (url) => url.pathname === history,
+    (route) => route.abort('connectionreset'),
+  );
+  await openToTrade(page, run.read().listed, privateKey);
+  const card = page.locator('section.wallet');
+  for (const name of ['Open P&L', 'For futures', 'Coins', 'Available', 'Margin used'])
+    await expect(card.getByText(name, { exact: true })).toBeVisible(wait);
+  const collisions = await card.evaluate((panel) => {
+    const bounds = panel.getBoundingClientRect();
+    let end = bounds.top;
+    return [...panel.querySelectorAll('.pair')].flatMap((row) => {
+      const { top, bottom } = row.getBoundingClientRect();
+      const fits = top >= end && bottom > top && bottom <= bounds.bottom;
+      end = bottom;
+      return fits ? [] : [row.innerText];
+    });
+  });
+  expect.soft(collisions, 'each balance has its own line inside Trading').toEqual([]);
+
+  // At this limit each BTC lot is worth $6, so $500 needs the size-step explanation.
+  await fillTicket(page, { market, side: 'long', size: '0.01', price: '60000', stop: '57000' });
+  const order = page.getByRole('form', { name: 'Order for ' + market });
+  await order.getByRole('combobox', { name: 'Size in' }).selectOption('quote');
+  await order.getByRole('textbox', { name: 'Size', exact: true }).fill('500');
+  const note = order.getByText('Size step', { exact: true });
+  await expect(note).toBeVisible(wait);
+  const gap = await note.evaluate((label) => {
+    const value = label.nextSibling;
+    if (!value?.textContent.startsWith('$')) throw new Error('Missing order value after the size note');
+    const words = document.createRange();
+    words.setStart(label.firstChild, 0);
+    words.setEnd(label.firstChild, label.textContent.trimEnd().length);
+    const amount = document.createRange();
+    amount.selectNodeContents(value);
+    return amount.getBoundingClientRect().left - words.getBoundingClientRect().right;
+  });
+  expect(gap, 'space from the last letter to the dollar sign').toBeGreaterThan(1);
 });

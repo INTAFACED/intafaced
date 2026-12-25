@@ -1,13 +1,13 @@
 /** Under the picture: what moved lately, line by line, what every month did, and what trading costs. */
-import { add, isZero, mul, sub } from '../../base/dec.ts';
+import { add, isZero, mul, neg, sub } from '../../base/dec.ts';
 import { useState, type JSX } from 'react';
 import type { Dec, Refused } from '../../plug.ts';
 import type { Line, Statement, Sums, Year } from '../../plug/money.ts';
 import { Face, Sign, cash, day, hour, inCoin, many, pct, plain, tone, useKnown, useOpen, usePlug, useSize, when } from '../columns/kit.tsx';
-import { listed } from '../columns/cents.ts';
+import { booked, listed } from '../columns/cents.ts';
 import { everywhere, numberWords } from '../columns/locale.ts';
-import { paysNetwork } from '../columns/outcome.ts';
-import { Why } from '../columns/state.tsx';
+import { paysNetwork, sumIn } from '../columns/outcome.ts';
+import { Why, useNoMoves } from '../columns/state.tsx';
 import { secs } from './money-form.tsx';
 import { Lens, Title } from './parts.tsx';
 import { Pane } from './pool.tsx';
@@ -39,8 +39,15 @@ export const coinIn = (l: Line): { asset: string; size: string; way: string; at:
       }
     : null;
 };
+/** A line's amount holds its fee and `out` doesn't, so the fees are named beside it: −$145.00 is "$144.00 went out, $1.00 in fees". */
 const inOut = (s: Sums): string =>
-  [Number(s.in) ? `${cash(s.in)} came in` : '', Number(s.out) ? `${cash(s.out.replace('-', ''))} went out` : ''].filter(Boolean).join(', ');
+  [
+    isZero(s.in) ? '' : `${cash(s.in)} came in`,
+    isZero(s.out) ? '' : `${cash(neg(s.out))} went out`,
+    isZero(s.fees) ? '' : `${booked(neg(s.fees))} in fees`,
+  ]
+    .filter(Boolean)
+    .join(', ');
 /** What came before the lines that have room, with its own sums. */
 function Before({ to, many: n }: { to: number; many: number }): JSX.Element {
   const open = useOpen(),
@@ -50,7 +57,7 @@ function Before({ to, many: n }: { to: number; many: number }): JSX.Element {
       <Sign of="line" />
       <span className="name">
         {n} earlier
-        <small>{a ? inOut(a.sums) : ''}</small>
+        <small>{a?.sums ? inOut(a.sums) : ''}</small>
       </span>
     </button>
   );
@@ -59,19 +66,20 @@ export function Lately(): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
     a = useKnown(plug.money?.activity({ what: 'money' })),
+    none = useNoMoves('No money has moved yet. What comes in, goes out or changes place stands here.'),
     [box, { w, h }] = useSize<HTMLDivElement>(),
     fit = Math.max(3, Math.floor(h / 32)),
     all = a?.lines ?? [],
     cols = Math.min(w > 1500 ? 3 : w > 660 ? 2 : 1, Math.max(1, Math.ceil(all.length / fit))),
     // the newest, and one line for what came before them: the sums above are of all of it
-    ever = a?.sums.lines ?? 0,
+    ever = a?.sums?.lines ?? all.length,
     lines = all.slice(0, ever > cols * fit ? cols * fit - 1 : cols * fit),
     before = ever - lines.length,
     places = lines.length + (before > 0 ? 1 : 0),
     rows = Math.max(3, h > 340 ? Math.ceil(places / cols) : Math.min(fit, Math.max(5, Math.ceil(places / cols))));
   return (
     <Pane className="lately" label="What moved lately">
-      <Title press={() => open('', { k: 'activity' })} more={a ? <span className="dim">{inOut(a.sums)}</span> : null}>
+      <Title press={() => open('', { k: 'activity' })} more={a?.sums ? <span className="dim">{inOut(a.sums)}</span> : null}>
         What moved lately
       </Title>
       <div className="l-list" ref={box} style={{ gridTemplateRows: `repeat(${rows},minmax(0,${h > 340 ? '46px' : '1fr'}))` }}>
@@ -107,13 +115,7 @@ export function Lately(): JSX.Element {
           );
         })}
         {lines.length && before > 0 ? <Before to={lines.at(-1)!.at} many={before} /> : null}
-        {lines.length ? null : (
-          <Why
-            what="What moved"
-            of={[plug.money?.activity({ what: 'money' })]}
-            none="No money has moved yet. What comes in, goes out or changes place stands here."
-          />
-        )}
+        {lines.length ? null : <p className="words">{none}</p>}
       </div>
     </Pane>
   );
@@ -208,26 +210,28 @@ function Month({ s, low }: { s: Statement; low?: boolean }): JSX.Element {
     X = (v: number): number => ((v - lo + pad) / (hi - lo + 2 * pad)) * 100;
   return (
     <>
-      <div className="mo-line last">
-        <span className="name">It began with</span>
-        <i>{everywhere(s.from)}</i>
-        <span className="n">{cash(s.start)}</span>
-      </div>
-      {steps.map((x) => (
-        <div key={x.name} className={`mo-line ${tone(x.v)}`}>
-          <span className="name">{x.name}</span>
-          <i>
-            {!isZero(x.v) ? (
-              <b style={{ left: `${Math.min(X(x.a), X(x.z))}%`, width: `${Math.max(0.6, Math.abs(X(x.z) - X(x.a)))}%` }} />
-            ) : null}
-          </i>
-          <span className="n">{!isZero(x.v) ? cash(x.v, true) : '–'}</span>
+      <div className="mo-lines">
+        <div className="mo-line last">
+          <span className="name">It began with</span>
+          <i>{everywhere(s.from)}</i>
+          <span className="n">{cash(s.start)}</span>
         </div>
-      ))}
-      <div className="mo-line last">
-        <span className="name">{s.running ? 'You have now' : 'It ended with'}</span>
-        <i>{s.running ? null : everywhere(s.to)}</i>
-        <span className="n">{cash(s.end)}</span>
+        {steps.map((x) => (
+          <div key={x.name} className={`mo-line ${tone(x.v)}`}>
+            <span className="name">{x.name}</span>
+            <i>
+              {!isZero(x.v) ? (
+                <b style={{ left: `${Math.min(X(x.a), X(x.z))}%`, width: `${Math.max(0.6, Math.abs(X(x.z) - X(x.a)))}%` }} />
+              ) : null}
+            </i>
+            <span className="n">{!isZero(x.v) ? cash(x.v, true) : '–'}</span>
+          </div>
+        ))}
+        <div className="mo-line last">
+          <span className="name">{s.running ? 'You have now' : 'It ended with'}</span>
+          <i>{s.running ? null : everywhere(s.to)}</i>
+          <span className="n">{cash(s.end)}</span>
+        </div>
       </div>
       <div className="mo-foot">
         <p className="words">{s.note}</p>
@@ -362,7 +366,7 @@ export function Costs(): JSX.Element {
                     {twice(x) && x.network ? <small>on {x.network}</small> : null}
                   </span>
                   <span className="n" data-open>
-                    {x.fee === null ? 'not known' : !isZero(x.fee) ? cash(x.fee) : paysNetwork(x) ? 'network’s' : 'free'}
+                    {x.fee === null ? 'not known' : !isZero(x.fee) ? sumIn(x.asset, x.fee) : paysNetwork(x) ? 'network’s' : 'free'}
                   </span>
                   <span className="n">{x.takes === null ? '–' : secs(x.takes)}</span>
                 </div>

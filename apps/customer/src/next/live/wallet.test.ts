@@ -11,7 +11,10 @@ const at = vi.hoisted(() => ({
   problem: null as string | null,
   /** The wallets that say no when they are asked. */
   no: new Set<object>(),
+  /** The wallets that were given a way to ask what lies on the chain. */
+  asks: new Set<object>(),
   choice: null as string | null,
+  passkeyHere: false,
   address: null as string | null,
   connect: vi.fn(async (wallet: { provider: object }) => {
     const no = at.no.has(wallet);
@@ -41,6 +44,7 @@ vi.mock('./services', () => ({
     address: at.held && at.address,
   })),
   choice: { ...store(() => at.choice), set: (next: string | null) => void (at.choice = next) },
+  passkeyHere: { is: () => at.passkeyHere, set: () => void (at.passkeyHere = true) },
   signIn: store(() => ({ session: at.user && { userId: at.user }, restoring: false, restoreFailed: false })),
   wallet: {
     connect: at.connect,
@@ -58,14 +62,17 @@ vi.mock('../../features/protocol/embedded-wallet/embedded-provider', () => ({
   },
 }));
 vi.mock('../../features/protocol/embedded-wallet/announced-wallet', () => ({
-  announcedWallet: (_provider: object, _wallet: object, _name: string, _client: unknown, rdns?: string) =>
-    rdns ? FIRST : at.opens ? OURS : null,
+  announcedWallet: (_provider: object, _wallet: object, _name: string, _client: unknown, rdns?: string, read?: unknown) => {
+    if (read) at.asks.add(rdns ? FIRST : OURS);
+    return rdns ? FIRST : at.opens ? OURS : null;
+  },
 }));
 
 beforeEach(() => {
   vi.resetModules();
   at.connect.mockClear();
   at.no.clear();
+  at.asks.clear();
   Object.assign(at, {
     user: 'TEST-user',
     said: null,
@@ -74,6 +81,7 @@ beforeEach(() => {
     held: null,
     problem: null,
     choice: null,
+    passkeyHere: false,
     address: null,
   });
 });
@@ -173,6 +181,8 @@ it('opens the second wallet at once, and keeps the first one in the list', async
   expect(at.held).toBe(OURS);
   expect(at.wallets).toEqual(expect.arrayContaining([OURS, FIRST]));
   expect([isOurs(OURS as never), isOurs(FIRST as never)]).toEqual([true, false]);
+  // without it Home says "Your wallet couldn't be read" to somebody who comes back with the first one
+  expect([...at.asks]).toEqual(expect.arrayContaining([OURS, FIRST]));
   // they go back to the first by their own choice, and this device remembers it
   expect(await use(FIRST as never)).toBe('used');
   expect(at.choice).toBe('com.intafaced.wallet.first');
@@ -183,7 +193,11 @@ it.each([
   ['a second one is offered', 'offered' as const, true],
   ['none is', undefined, false],
 ])('opens the card after a passkey that didn’t open it, when %s', async (_what, second, opened) => {
-  Object.assign(at, { said: { ...HAS_OURS, ...(second && { second }) }, address: '0x1111111111111111111111111111111111111111' });
+  Object.assign(at, {
+    said: { ...HAS_OURS, ...(second && { second }) },
+    address: '0x1111111111111111111111111111111111111111',
+    passkeyHere: true,
+  });
   const { connect, sign } = await import('./wallet');
   await connect();
   OURS.provider.request = async () => {
@@ -191,4 +205,22 @@ it.each([
   };
   expect(await sign({ kind: 'message', message: 'TEST' }, 1)).toMatchObject({ status: 'rejected' });
   expect(await isPicking()).toMatchObject({ value: opened });
+});
+
+// Catches: a window of the browser about a passkey this device never had, before anybody says that there is a way without it.
+it('shows the card before it asks for a passkey that never opened here, and asks once they say it is here', async () => {
+  Object.assign(at, { said: { ...HAS_OURS, second: 'offered' }, address: '0x1111111111111111111111111111111111111111' });
+  const { connect, pick, sign, use } = await import('./wallet');
+  await connect();
+  const asked = vi.fn(async () => {
+    throw Object.assign(new Error('TEST'), { code: 4001 });
+  });
+  OURS.provider.request = asked;
+  expect(await sign({ kind: 'message', message: 'TEST' }, 1)).toMatchObject({ status: 'failed', reason: 'not_connected' });
+  expect(asked).not.toHaveBeenCalled();
+  expect(await isPicking()).toMatchObject({ value: true });
+  pick(false);
+  await use(OURS as never);
+  expect(await sign({ kind: 'message', message: 'TEST' }, 1)).toMatchObject({ status: 'rejected' });
+  expect(asked).toHaveBeenCalled();
 });

@@ -165,6 +165,13 @@ export async function accountShown(page) {
   };
 }
 
+/** The total of the last visit, which may stand while the newest can't be told: with the words of its time, or null where nothing says that it is one. */
+export async function lastTotalShown(page) {
+  const panel = page.locator('section.wallet');
+  const [words, equity] = await Promise.all([panel.locator('strong + small').innerText(), amountIn(panel.locator('strong data'))]);
+  return equity !== null && /^As of (\d{1,2} \w+ )?\d{2}:\d{2}$/.test(words.trim()) ? equity : null;
+}
+
 /** Where an exchange keeps the money for futures apart, the two sides of the account as shown; null for one that isn't shown. */
 export async function sidesShown(page) {
   const panel = page.locator('section.wallet');
@@ -219,7 +226,8 @@ async function listShown(page, name, amounts = {}) {
   if ((await list.count()) === 0) return null;
   // Below or in place of its rows the desk shows other tables, such as what fits in the account.
   // All of it in one look: a position that closes takes its row away while somebody reads.
-  const rows = await list.locator('table:is(.openPositions, .openOrders) > tbody > tr').evaluateAll(
+  // A list of the last visit, which stands with its time while the newest can't be told, never counts as what is open now.
+  const rows = await list.locator('table:is(.openPositions, .openOrders):not([data-last]) > tbody > tr').evaluateAll(
     (all, places) =>
       all.map((row) => ({
         cells: [...row.cells].map((cell) => cell.innerText),

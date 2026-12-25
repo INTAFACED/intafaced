@@ -2,6 +2,7 @@
 import { timeWords } from './locale.ts';
 import { type JSX } from 'react';
 import type { Dec } from '../../plug.ts';
+import { exact } from './cents.ts';
 import { MadeOf } from './home.tsx';
 import { Face, Fact, Head, Part, Row, Sign, cash, many, priced, useAsset, useKnown, useMarket, usePlug } from './kit.tsx';
 
@@ -26,7 +27,7 @@ export function Sold(x: { asset: string; amount: Dec; price: Dec; gets: Dec; fee
         <Fact name="You got">
           <b>{cash(x.gets)}</b>
         </Fact>
-        <Fact name="Fee inside it">{cash(x.fee)}</Fact>
+        <Fact name="Fee inside it">{exact(x.fee)}</Fact>
         <Fact name="Dollars in your wallet">{cash(x.dollars)}</Fact>
         <Fact name="You keep">{Number(x.left) ? `${many(x.left)} ${x.asset}` : 'nothing of it'}</Fact>
         <Part name="From here" />

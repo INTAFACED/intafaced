@@ -159,6 +159,48 @@ it('a refused read is tried again after its own shorter wait, then keeps its int
   expect(load).toHaveBeenCalledTimes(2);
 });
 
+it('a held Home history rejoins the group after the venue delay, then keeps its five-minute interval', async () => {
+  const held = { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'busy', retryAfterSeconds: 17 } as const;
+  const load = vi.fn(async (): Promise<ApiResult<string>> => ({ ok: true, data: '0.000000012345' }));
+  load.mockResolvedValueOnce(held);
+  const history = venueRead('next-past:AAA-PERP 30m', load, 300_000);
+  const stop = history.subscribe(() => undefined);
+  try {
+    await vi.advanceTimersByTimeAsync(16_999);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(history.getSnapshot().failure).toEqual(held);
+    await vi.advanceTimersByTimeAsync(2_002);
+    expect(history.getSnapshot()).toMatchObject({ data: '0.000000012345', failure: null });
+    await vi.advanceTimersByTimeAsync(280_000);
+    expect(load).toHaveBeenCalledTimes(2);
+  } finally {
+    stop();
+  }
+});
+
+it('only a held history retries early and the last reader leaving ends the wait', async () => {
+  const held = { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'busy', retryAfterSeconds: 1 } as const;
+  const load = vi.fn(async (): Promise<ApiResult<number>> => held);
+  const down = vi.fn(async (): Promise<ApiResult<number>> => ({ ...held, code: 'edge.authority_unavailable' }));
+  const other = vi.fn(async (): Promise<ApiResult<number>> => held);
+  const stop = venueRead('next-past:BBB-PERP 30m', load, 300_000).subscribe(() => undefined);
+  const endDown = venueRead('next-past:CCC-PERP 30m', down, 300_000).subscribe(() => undefined);
+  const endOther = venueRead('other:BBB-PERP', other, 300_000).subscribe(() => undefined);
+  try {
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(load).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2_002);
+    expect(load).toHaveBeenCalledTimes(2);
+    stop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    for (const one of [down, other]) expect(one).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledTimes(2);
+  } finally {
+    endDown();
+    endOther();
+  }
+});
+
 describe('an answer too old to show', () => {
   const down = { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'down' } as ApiResult<number>;
   const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
@@ -558,6 +600,48 @@ describe('useVenueRead with a live channel', () => {
     act(() => watchers[0]!.watcher.update(candle(10)));
     await flush();
     expect(load).toHaveBeenCalledTimes(3);
+  });
+
+  // Catches: prices that are back within seconds, and a page that calls them old for another minute.
+  it('reads the whole at its own pace while it says that prices are away, and leaves it to the stream afterwards', async () => {
+    let away = false;
+    const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<{ away: boolean }>> => ({ ok: true, data: { away } }));
+    const marks: LiveRead<{ away: boolean }> = {
+      channel: { ch: 'marks' },
+      refreshMs: 60_000,
+      unsettled: (read) => read.away,
+      apply: (read) => ({ ...read }),
+    };
+    const seen: (boolean | undefined)[] = [];
+    function Markets() {
+      seen.push(useVenueRead(load, 'live:markets-away', 5_000, marks).data?.away);
+      return null;
+    }
+    const tick = async (seconds: number) => {
+      for (let s = 0; s < seconds; s += 1) {
+        await act(async () => {
+          watchers[0]!.watcher.update({ ch: 'marks', whole: false, marks: new Map([['BTC-PERP', '1']]), at: Date.now() });
+          await vi.advanceTimersByTimeAsync(1_000);
+        });
+      }
+    };
+    await act(async () => root.render(<Markets />));
+    await flush();
+    await tick(20);
+    expect(load).toHaveBeenCalledTimes(1);
+
+    away = true;
+    await act(async () => watchers[0]!.watcher.down());
+    await flush();
+    expect(seen.at(-1)).toBe(true);
+    // the first price is back, and with it the stream; the whole still says "away"
+    await tick(1);
+    away = false;
+    await tick(6);
+    expect(seen.at(-1)).toBe(false);
+    const read = load.mock.calls.length;
+    await tick(30);
+    expect(load).toHaveBeenCalledTimes(read);
   });
 
   // Catches: live marks parking `/venue/markets` forever so funding/OI/status go stale, or failing a 60 s refresh into a 1 ms retry loop, or dropping in-flight mark deltas.

@@ -3,6 +3,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -12,8 +13,9 @@ import {
   type JSX,
   type ReactNode,
 } from 'react';
+import { onBlank } from '../../base/blank.ts';
 import { Ghost } from './ghost.ts';
-import { Liquid, type Pane as Drawn } from './liquid.ts';
+import { startLiquid, type Liquid, type Pane as Drawn } from './liquid.ts';
 import { look, useLook } from './tone.ts';
 
 interface Pool {
@@ -54,6 +56,7 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
     until = useRef(0),
     stirred = useRef(true),
     looks = useRef(new Map<HTMLElement, Look & { since: number }>()),
+    calmNow = useRef(calm),
     [bare, setBare] = useState(false);
   const pool = useMemo<Pool>(() => {
     const stir = (ms = 700): void => {
@@ -79,15 +82,9 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
       },
     };
   }, []);
-  useEffect(() => {
-    let l: Liquid;
-    try {
-      l = new Liquid(ink.current!);
-    } catch {
-      setBare(true);
-      return;
-    }
+  const flow = useEffectEvent((l: Liquid): (() => void) => {
     made.current = l;
+    l.calm = calmNow.current;
     stand(pool);
     l.tone(look.read());
     const seed = new URLSearchParams(location.search).get('t');
@@ -177,6 +174,29 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
       made.current = null;
       if (stands === pool) stand(null);
     };
+  });
+  useEffect(() => {
+    let end: (() => void) | null = null;
+    const gone = (): void => {
+        end?.();
+        end = null;
+      },
+      stop = startLiquid(ink.current!, {
+        begin: (l) => {
+          setBare(false);
+          end = flow(l);
+        },
+        // Until it is back the panes have a plain ground, as where no liquid can be drawn.
+        gone: () => {
+          gone();
+          setBare(true);
+        },
+        fail: () => setBare(true),
+      });
+    return () => {
+      stop();
+      gone();
+    };
   }, [pool]);
   useEffect(
     () =>
@@ -187,6 +207,7 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
     [pool],
   );
   useEffect(() => {
+    calmNow.current = calm;
     if (made.current) {
       made.current.calm = calm;
       made.current.touch();
@@ -250,15 +271,25 @@ export function useLens<E extends HTMLElement>(
     k = useLook().k,
     inside = usePool(),
     pool = over === undefined ? inside : over,
-    own = draws && !!pool?.liquid;
+    own = draws && !!pool?.liquid,
+    [turn, anew] = useState(0);
   return {
     ref,
-    filter: own ? <Ground pool={pool!} over={over !== undefined} edge={edge} bend={bend} /> : null,
+    filter: own ? <Ground key={turn} pool={pool!} over={over !== undefined} edge={edge} bend={bend} blank={() => anew(turn + 1)} /> : null,
     style: { borderRadius: corner * k, ...(own ? OWN : {}) },
   };
 }
-function Ground({ pool, over, edge, bend }: { pool: Pool; over: boolean; edge: number; bend: number }): JSX.Element {
-  const ink = useRef<HTMLCanvasElement>(null);
+interface GroundProps {
+  pool: Pool;
+  over: boolean;
+  edge: number;
+  bend: number;
+  /** Its picture is gone. */ blank(): void;
+}
+function Ground({ pool, over, edge, bend, blank }: GroundProps): JSX.Element {
+  const ink = useRef<HTMLCanvasElement>(null),
+    tell = useEffectEvent(blank);
+  useEffect(() => onBlank(ink.current!, () => tell()), []);
   useLayoutEffect(() => {
     const l = pool.liquid,
       sheet = ink.current!.parentElement!;

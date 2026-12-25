@@ -1,4 +1,3 @@
-import { useChange } from '../change';
 import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Market, Level, Print } from '../../../plug';
 import { add, cmp, sub, mul, toPixel } from '../../../base/dec';
@@ -91,12 +90,11 @@ function SessionRange({ m }: { m: Market }) {
   const q = val(useQuote(m.id)),
     [s] = useBars(m.id, '1h'),
     list = val(s)?.slice(-24);
-  const change = useChange(m, q);
   return (
     <div className="bookExtra">
       <div className="spread">
-        <small>{change.stock ? change.label + ' NY' : 'Hourly · ' + (list?.length ?? 0) + ' bars'}</small>
-        <small className={tone(change.value, 'percent')}>{pct(change.value)}</small>
+        <small>{'Hourly · ' + (list?.length ?? 0) + ' bars'}</small>
+        <small className={tone(q?.change24h, 'percent')}>{pct(q?.change24h)}</small>
         <State of={s} />
       </div>
       <div className="rangeLine">{!!list?.length && <Spark points={list} fill />}</div>

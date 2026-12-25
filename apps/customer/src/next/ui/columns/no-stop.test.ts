@@ -16,9 +16,9 @@ const trade = { market: 'BTC-PERP', value: '15106.01', coin: false };
 // Catches: "you can lose all of it: $15,106.01" in an account that holds $2,630: the size of a trade said as its loss.
 it('says what a trade can lose, as Home does, and never its size', () => {
   expect(withoutStop([risk({ market: 'ETH-PERP', cost: '1' }), risk({})], trade)).toBe(
-    'Without a stop you lose about $2,613.40 if it falls 16.3%.',
+    'Without a stop you can lose about $2,613.40 if it falls 16.3%.',
   );
-  expect(withoutOne([risk({})], trade)).toBe('you lose about $2,613.40 if it falls 16.3%');
+  expect(withoutOne([risk({ when: 'at worst, if it falls 16.3%' })], trade)).toBe('you can lose about $2,613.40 if it falls 16.3%');
   expect(withoutOne([], trade)).not.toContain('15,106');
   for (const unknown of [null, [], [risk({ cost: null })]]) {
     expect(withoutStop(unknown, trade)).toContain('isn’t known');

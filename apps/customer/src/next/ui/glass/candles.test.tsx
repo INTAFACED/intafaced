@@ -5,8 +5,10 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Candle, Known, Live, Plug, Quote } from '../../plug.ts';
+import type { Deal, DealOrder } from '../../plug/deal.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { Candles } from './candles.tsx';
+import { DealChart } from './deal-chart.tsx';
 import { LinesAt, useShown, type Shown } from './stage-lines.ts';
 
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -55,6 +57,62 @@ function Both({ makes }: { makes: string }): JSX.Element {
     </>
   );
 }
+
+// Catches: a fresh close is squeezed under the chart's exit label until time has passed (#17674).
+test.each([false, true])('the closing fill is clear of its label the instant it fills (narrow %s)', (narrow) => {
+  const at = Date.UTC(2026, 11, 24, 12),
+    openedAt = at - 3_600_000,
+    d = partial<Deal>({
+      market: 'BTC-PERP',
+      openedAt,
+      closedAt: at,
+      entry: '100',
+      exit: '110',
+      // Several fills of the closing order, ending now.
+      steps: [partial<DealOrder>({ what: 'order', did: 'closed', at: at - 360_000, last: at, price: '110', side: 'sell' })],
+    }),
+    bars = [{ t: openedAt, o: 100, h: 111, l: 99, c: 110, v: 1 }],
+    plug = partial<Plug>({ candles: () => ({ ...live(bars), older: async () => false }) }),
+    box = document.createElement('div'),
+    root = createRoot(box),
+    width = narrow ? 360 : 900;
+  let frame: FrameRequestCallback | undefined;
+  const fills: number[] = [],
+    labels: number[] = [];
+  vi.spyOn(Date, 'now').mockReturnValue(at);
+  vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => {
+    frame = f;
+    return 1;
+  });
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width);
+  const chart = new Proxy(pen, {
+    get: (target, key) => {
+      if (key === 'arc') return (x: number, _y: number, radius: number) => fills.push(x + radius);
+      if (key === 'fillText')
+        return (word: string, x: number) => {
+          if (word === 'Out') labels.push(x - word.length * 6);
+        };
+      return Reflect.get(target, key);
+    },
+  });
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => chart as never);
+  try {
+    flushSync(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <DealChart d={d} m={null} narrow={narrow} />
+        </HouseIs.Provider>,
+      ),
+    );
+    box.querySelector('canvas')!.width = width;
+    frame!(0);
+    expect(fills).toHaveLength(1);
+    expect(labels).toHaveLength(1);
+    expect(fills[0]).toBeLessThan(labels[0]!);
+  } finally {
+    flushSync(() => root.unmount());
+  }
+});
 
 // Catches: "Stop −$646.33 from now" on the chart beside "−$661.88" in the form, one of the price before and one of the price of now (25 Dec 2026).
 test('the chart says what the form says, in the same picture', () => {

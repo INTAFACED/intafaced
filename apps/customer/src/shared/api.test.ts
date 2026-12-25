@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { defineProcedure, NO_INPUT } from '@intafaced/contracts/procedure';
+import { sleep } from '@intafaced/contracts/sleep';
 import { wireRecord } from './record.testkit';
 import { z } from 'zod';
 import { createApiClient } from './api';
@@ -60,6 +61,27 @@ describe('customer transport boundary', () => {
     const api = createApiClient({ timeoutMs: 20, fetch: async (_url, init) => new Response(body(init!.signal!)) });
     expect(await api.rest('/orders', z.unknown())).toMatchObject({ ok: false, reason });
     expect(await api.rest('/orders', z.unknown(), { method: 'POST', body: {} })).toMatchObject({ ok: false, reason: 'uncertain' });
+  });
+  it('waits longer for the one call that says so, and for no other', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = createApiClient({
+        fetch: (_url, init) =>
+          new Promise((resolve, reject) => {
+            void sleep(20_000).then(() => resolve(new Response('{}')));
+            init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason));
+          }),
+      });
+      const write = { method: 'POST', body: {} } as const;
+      const both = Promise.all([
+        api.rest('/venue/prepare', z.unknown(), { ...write, timeoutMs: 30_000 }),
+        api.rest('/venue/submit', z.unknown(), write),
+      ]);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(await both).toMatchObject([{ ok: true }, { ok: false, reason: 'uncertain' }]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('reads a 5xx on a write as "may have been sent", unless the service says it sent nothing (#13001)', async () => {
     const answer = (body: Record<string, unknown>) =>

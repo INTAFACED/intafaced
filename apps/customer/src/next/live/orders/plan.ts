@@ -160,13 +160,20 @@ export function pastHalf(side: 'buy' | 'sell', worst: string, then: VenueBestPri
 
 export const same = (a: VenuePosition | null, b: VenuePosition | null) =>
   a === null || b === null ? a === b : a.side === b.side && compare(dec(a.size) ?? ZERO, dec(b.size) ?? ZERO) === 0;
-const restingIds = (f: Facts) =>
+const restingIds = (f: Facts, exitsOnly = false) =>
   f.orders
-    .filter((o) => o.symbol === f.market.symbol)
-    .map((o) => `${o.venueClientOrderId ?? o.venueOrderId}:${canonical(o.remaining)}:${o.trigger ? canonical(o.trigger.price) : ''}`)
+    .filter((o) => o.symbol === f.market.symbol && (!exitsOnly || o.trigger))
+    .map((o) => {
+      // A fired exit can still be open for its full size, but it no longer guards the position.
+      const exit = o.trigger
+        ? [canonical(o.trigger.price), o.trigger.state, o.trigger.role, o.side, o.reduceOnly, !!o.waitsForEntry].join(':')
+        : '';
+      return `${o.venueClientOrderId ?? o.venueOrderId}:${canonical(o.remaining)}:${exit}`;
+    })
     .sort()
     .join();
-export const unchanged = (then: Facts, now: Facts) => same(positionIn(then), positionIn(now)) && restingIds(then) === restingIds(now);
+export const unchanged = (then: Facts, now: Facts, exitsOnly = false) =>
+  same(positionIn(then), positionIn(now)) && restingIds(then, exitsOnly) === restingIds(now, exitsOnly);
 
 export type Planned = { readonly ok: true; readonly plan: Plan } | { readonly ok: false; readonly refusal: Refusal };
 export const no = (refused: string, words: string): Planned => ({ ok: false, refusal: { refused, words } });
@@ -442,7 +449,7 @@ function sayExit(one: ExitChange, position: VenuePosition): string {
   const coin = coinOf(position.symbol);
   const what = `the ${nameOf(one.role)} of your ${coin} ${position.side}`;
   if (one.kind === 'move') return `Move ${what} from ${shown(one.order.trigger!.price)} to ${shown(one.at)}.`;
-  if (one.kind === 'place') return `Set ${what} at ${shown(one.at)}, for all of it.`;
+  if (one.kind === 'place') return `Set ${what} at a mark price of ${shown(one.at)}, for all of it.`;
   return `Take the ${nameOf(one.role)} at ${shown(one.order.trigger!.price)} off your ${coin} ${position.side}.`;
 }
 /** Every old one that goes is named, so that nobody finds out afterwards. */
