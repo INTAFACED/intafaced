@@ -1,0 +1,86 @@
+// @vitest-environment happy-dom
+import { expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
+import { liveMarks } from "../../features/trade/venue/live-updates";
+const inputs=vi.hoisted(()=> {
+  const slot=(current)=>({read:()=>current, set:(v)=>{current=v},watch:()=>()=>{}});
+  return {firstStep:slot(null),listing:slot(null),markets:slot(null),prices:slot(null)};
+});
+vi.mock("./services",async(importOriginal)=>({...await importOriginal(),listing:inputs.listing,firstStep:inputs.firstStep}));
+vi.mock("./lists-kept",()=>({keptList:(name)=>inputs[name]}));
+import { quotes, markets, quote } from "./market";
+const now=Date.parse("2026-12-22T11:02:00Z"), N=300;
+function replay(changed, turns, verify, visible=20, repeats=1){
+ const marks=liveMarks(), names=Array.from({length:N},(_,i)=>"M"+i);
+ const known=(value)=>({known:true,value});
+ const base=(symbol,i)=>({symbol,marginModes: ['cross'],minOrderNotional:'10',maxLeverageBps:100000,kind:i%6?'perpetual':'spot',mark:known('100.1'),feed:{known:false},funding:i%3?known({rate:'0.0001',intervalSeconds:3600,nextFundingAt:new Date(now+7200000).toISOString()}):{known:false},openInterest:i%4?known({size:'32.5'}):{known:false}});
+ let value=names.map(base);
+ let input={value,asOf:new Date(now).toISOString()};
+ const facts=names.map((symbol,i)=>({symbol,baseAsset:symbol,quoteAsset:'USDC',tickSize:'1',lotSize:'0.1',session:{known:false},listing:{open:true,delisted:false,routing:'show'},status:'trading',kind:value[i].kind,openInterest:'19'}));
+ const rows=Object.fromEntries(names.map(symbol=>[symbol,{symbol,mark:"99",open:"90.12345",high:"141",low:"60",last:"100",index:"99",ask:"101",bid:"98",quoteVolume:"32345"}]));
+ const setPrices=(at)=>inputs.prices.set({value:{value:{...rows}},at});
+ const setFacts=(at)=>inputs.markets.set({value:{value:{markets:facts.slice(),venue:{practice:true}}},at});
+ setPrices(now);setFacts(now);inputs.firstStep.set(null);
+ inputs.listing.set({data:input,at:now});
+ let result=quotes.read();
+ const shown=names.slice(0,visible).map(name=>quote(name));
+ let listed=markets.read(), seen=0;
+ for(const one of shown)one.read();
+ const h=createHash("sha256");
+ if (verify) {
+  expect(result.value.M0).toMatchObject({mark:'100.1',openInterest:'19'});
+  expect(result.value.M1).toMatchObject({openInterest:'3253.25'});
+ }
+ const cpu=process.cpuUsage(),start=performance.now();
+ for (let index=1;index<=turns;index++) {
+  const at=now+index*250;
+  const prices=new Map();
+  for (let n=0;n<changed;n++) prices.set(names[(index*5+n)%N],String(103+index)+'.123456789');
+  input=marks.apply(input,{ch:'marks',at,whole:false,marks:prices});
+  if (verify) {
+   if (index===3){rows.M0={...rows.M0,bid:"12",open:"200"};setPrices(at)}
+   if (index===4){facts[0]={...facts[0],openInterest:"22"};setFacts(at)}
+   if(index===5)inputs.firstStep.set('sign-in');
+   if(index===6)inputs.firstStep.set(null);
+   if(index===7)input={...input,value:input.value.map((v,i)=>i?v:{...v,mark:{known:false}})};
+   if(index===8){delete rows.M0;setPrices(at)}
+   if(index===9){input={...input,value:input.value.map(v=>({...v,feed:known({state:'stale',lastOracleUpdateAt:new Date(now).toISOString()})}))}}
+   if(index===10){input={...input,value:input.value.map(v=>({...v,feed:{known:false}}))}}
+   if(index===11){inputs.prices.set({value:{value:{...rows}},at,late:true})}
+   if(index===12){setPrices(at)}
+   if(index===13){input={...input,value:input.value.map((v,i)=>i===2?{...v,funding:{known:false},openInterest:{known:false}}:v)}}
+   if(index===14){input={...input,value:input.value.filter(v=>v.symbol!=="M3")}}
+  }
+  inputs.listing.set({data:input,at});
+  result=quotes.read();
+  listed=markets.read();
+  for(let rep=0;rep<repeats;rep++){
+   for(const one of shown)if(one.read().is==='known')seen++;
+  }
+  if(verify){
+   if(index===3)expect(result.value.M0.bid).toBe("12");
+   if(index===4)expect(result.value.M0.openInterest).toBe("22");
+   if(index===5)expect(result.value.M0.mark).toBe("99");
+   if(index===6)expect(result.value.M0.mark).toBe("100.1");
+   if(index===8)expect(result.value.M0).toBeUndefined();
+   if(index===9)expect(result.is).toBe('old');
+   if(index===10)expect(result.is).toBe('known');
+   if(index===11)expect(result.is).toBe('old');
+   if(index===12)expect(result.is).toBe('known');
+   h.update(JSON.stringify([result,listed,shown.map(q=>q.read())]));
+  }
+ }
+ const elapsed=performance.now()-start,u=process.cpuUsage(cpu);
+ if(verify)console.log("ALL_MATCH",changed,turns,h.digest('hex'));
+ else console.log("RESULT",changed,visible,repeats,turns,seen,Math.round((u.user+u.system)/1000),Math.round(elapsed),Math.round(process.resourceUsage().maxRSS/1024),result.value.M5.mark);
+}
+it("replays changed marks, public inputs, stale listings, recovery, sign out and missing prices",()=>{
+ replay(1,100,true);
+ replay(5,500,false,1);
+ replay(5,500,false,20,3);
+ replay(5,500,false,100,3);
+ replay(5,500,false,100,1);
+ replay(300,500,false,20,3);
+ replay(5,100,false,100,50);
+},60000);
+
