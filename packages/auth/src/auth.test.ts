@@ -13,6 +13,7 @@ import {
   SCOPES,
   SESSION_SCOPES,
   WITHHELD_FROM_SESSION,
+  type Scope,
 } from './scopes.js';
 
 const config = {
@@ -71,6 +72,33 @@ describe('scopes', () => {
     expect(expandScopes(['admin:treasury'])).toEqual(new Set(['admin:treasury', 'admin:read']));
     expect(expandScopes(['admin:compliance'])).toEqual(new Set(['admin:compliance', 'admin:read']));
     expect(hasScope(['trade:write'], 'pay:write')).toBe(false);
+  });
+
+  // Catches: zero-allocation hasScope/requireScope diverging from expandScopes on implied admin scopes or unknown scope strings; types and existing tests only checked expandScopes for admin implication.
+  it('matches expandScopes on implied admin scopes and rejects unknown scopes in hasScope and requireScope', async () => {
+    const sets: readonly (readonly string[])[] = [
+      [],
+      ['bogus:scope'],
+      ['admin:treasury'],
+      ['admin:compliance'],
+      ['admin:write'],
+      ['bogus:scope', 'admin:compliance'],
+      [...SESSION_SCOPES],
+    ];
+    for (const granted of sets) {
+      const expanded = expandScopes(granted);
+      for (const required of SCOPES) {
+        expect(hasScope(granted, required), `${granted.join(',')} -> ${required}`).toBe(expanded.has(required));
+      }
+    }
+    expect(hasScope(['bogus:scope'], 'bogus:scope' as Scope)).toBe(false);
+
+    const compliance = await principal({ scopes: ['admin:compliance'], mfa: false });
+    expect(() => requireScope(compliance, 'admin:read')).not.toThrow();
+    const treasury = await principal({ scopes: ['admin:treasury'], mfa: false });
+    expect(() => requireScope(treasury, 'admin:read')).not.toThrow();
+    const writer = await principal({ scopes: ['admin:write'], mfa: false });
+    expect(() => requireScope(writer, 'admin:read')).toThrow(expect.objectContaining({ code: 'scope.denied' }));
   });
 });
 

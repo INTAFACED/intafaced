@@ -25,7 +25,7 @@ export interface ScreeningList {
   readonly source: string;
 }
 
-export const SHIPPED_SCREENING_REGIONS: readonly ScreenedRegion[] = [];
+export const SHIPPED_SCREENING_REGIONS: readonly ScreenedRegion[] = Object.freeze([]);
 
 export interface SanctionedRowSignature {
   readonly signedBy: string;
@@ -88,12 +88,12 @@ export function screeningListFromRows(rows: readonly SanctionedRow[] = SANCTIONE
   return { regions, declaration: 'listed', configured: true, source };
 }
 
-export const UNSET_SCREENING_LIST: ScreeningList = {
+export const UNSET_SCREENING_LIST: ScreeningList = Object.freeze({
   regions: SHIPPED_SCREENING_REGIONS,
   declaration: 'unset',
   configured: false,
   source: 'unconfigured',
-};
+});
 
 export const OWNER_LIST_REQUIRED_ENVS = ['staging', 'prod'] as const;
 
@@ -107,18 +107,55 @@ export type ScreeningMoneyRefuseCode = typeof SCREENING_REFUSE_UNCONFIGURED | ty
 
 export type ScreeningMoneyGrade = 'unconfigured' | 'fixture' | 'counsel';
 
+const screeningGradeCache = new WeakMap<ScreeningList, ScreeningMoneyGrade>();
+
+export function isFrozenScreeningList(list: ScreeningList): boolean {
+  if (!Object.isFrozen(list) || !Object.isFrozen(list.regions)) return false;
+  for (const region of list.regions) {
+    if (!Object.isFrozen(region)) return false;
+  }
+  return true;
+}
+
+function freezeScreeningList(list: ScreeningList): ScreeningList {
+  for (const region of list.regions) {
+    Object.freeze(region);
+  }
+  Object.freeze(list.regions);
+  return Object.freeze(list);
+}
+
+function textLooksLikeFixture(text: string): boolean {
+  if (hasLocalTestMarker(text)) return true;
+  const lower = text.toLowerCase();
+  return SCREENING_FIXTURE_MARKERS.some((marker) => lower.includes(marker));
+}
+
 export function screeningLooksLikeFixture(...texts: readonly string[]): boolean {
-  return texts.some((text) => {
-    if (hasLocalTestMarker(text)) return true;
-    const lower = text.toLowerCase();
-    return SCREENING_FIXTURE_MARKERS.some((marker) => lower.includes(marker));
-  });
+  return texts.some(textLooksLikeFixture);
 }
 
 export function screeningMoneyGrade(list: ScreeningList): ScreeningMoneyGrade {
-  if (list.declaration === 'unset') return 'unconfigured';
-  if (screeningLooksLikeFixture(list.source, ...list.regions.flatMap((r) => [r.source, r.reason]))) return 'fixture';
-  return 'counsel';
+  const cached = screeningGradeCache.get(list);
+  if (cached !== undefined) return cached;
+  let grade: ScreeningMoneyGrade;
+  if (list.declaration === 'unset') {
+    grade = 'unconfigured';
+  } else if (textLooksLikeFixture(list.source)) {
+    grade = 'fixture';
+  } else {
+    grade = 'counsel';
+    for (const region of list.regions) {
+      if (textLooksLikeFixture(region.source) || textLooksLikeFixture(region.reason)) {
+        grade = 'fixture';
+        break;
+      }
+    }
+  }
+  if (isFrozenScreeningList(list)) {
+    screeningGradeCache.set(list, grade);
+  }
+  return grade;
 }
 
 export type ScreeningMoneyPosture =
@@ -356,7 +393,7 @@ export function envScreeningList(env: Record<string, string | undefined> = proce
   const appEnv = env.APP_ENV;
   const rowsOff = env[UNSIGNED_SANCTIONS_ROWS_ENV];
   if (cache && cache.raw === raw && cache.source === source && cache.appEnv === appEnv && cache.rowsOff === rowsOff) return cache.list;
-  const list = configuredScreeningList(env);
+  const list = freezeScreeningList(configuredScreeningList(env));
   cache = { raw, source, appEnv, rowsOff, list };
   return list;
 }
