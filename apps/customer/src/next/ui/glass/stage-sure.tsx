@@ -155,7 +155,7 @@ export function Ends({
         <small>
           {s
             ? [
-                `${far ? 'from now, ' : ''}about, at ${priced(m, s)}${stop.whole ? ' for this order' : ''}`,
+                `${far ? 'from now' : 'estimated'}, at ${priced(m, s)}${stop.whole ? ' for this order' : ''}`,
                 ...(past.stop ? [`${STOP_SAYS.since}: ${makes(past.stop)}`] : []),
                 ...(stop.near ? [`${STOP_SAYS.opened(priced(m, v.price))}: ${makes(stop.near)}`] : []),
                 ...(stop.reach ? [`${STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price))}: ${makes(stop.reach.makes)}`] : []),
@@ -183,8 +183,8 @@ export function Ends({
           {far || near
             ? AHEAD_FOOT
             : v.effect === 'shrinks'
-              ? 'What is left of the trade brings this, counted from where you got in. What you take out now comes on top.'
-              : 'What the trade makes there, counted from where you got in and not from now.'}
+              ? 'For what is left of the trade, from your entry. What you take out now comes on top.'
+              : 'Estimated from your entry, not from now.'}
         </p>
       ) : null}
     </div>

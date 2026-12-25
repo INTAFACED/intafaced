@@ -3,6 +3,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, type JSX
 import { usePart } from '../../base/use-live.ts';
 import type { Dec, MarketId, Plug } from '../../plug.ts';
 import { WAY, useSpan, type Span } from '../columns/chart.tsx';
+import { contractOf } from '../columns/contract.ts';
 import { spans, useMarks } from '../columns/coin.tsx';
 import { Guard } from '../columns/guard.tsx';
 import {
@@ -73,14 +74,6 @@ export function coinIn(plug: Plug, p: Page | undefined): string | null {
       return null;
   }
 }
-const GROUP: Record<string, string> = {
-  crypto: 'coin',
-  stock: 'share',
-  index: 'index',
-  metal: 'metal',
-  commodity: 'raw material',
-  currency: 'currency',
-};
 const LONE: Col = { lane: 'stage', at: 0, pick: null, span: 1, rows: 26, next: null, from: null };
 export interface RoomProps {
   trail: readonly Page[];
@@ -379,7 +372,7 @@ export function CoinIs({
           <h1>{a.name ?? a.symbol}</h1>
           <p>
             <b>{a.symbol}</b>
-            {where ? ` on ${where}` : ''}, {GROUP[a.group]}
+            {contractOf(a, m?.kind, where ? `on ${where}` : '')}
           </p>
         </div>
         <div className="c-price">
