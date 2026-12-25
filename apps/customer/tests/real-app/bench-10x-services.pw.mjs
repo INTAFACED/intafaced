@@ -20,9 +20,9 @@ import { TEST_VENUE, signPrepared, venueForThisFile } from './venue.mjs';
 
 // Standalone services benchmark on offline `practice-test` (real PracticeStore SQLite +
 // testRealMarket, zero internet calls). Seeds a realistic 90-day big account in SQLite + Postgres and measures
-// all three hot roads under 12 concurrent HTTP + WebSocket background load workers.
+// all three hot roads under 25 concurrent HTTP + WebSocket background load workers.
 
-const LOAD_WORKERS = 12;
+const LOAD_WORKERS = 25;
 const ROAD1_ORDERS = 25;
 const ROAD2_COLD_MARKETS = 15;
 const ROAD2_TICK_MOVES = 10;
@@ -36,12 +36,12 @@ const DAY_MS = 24 * HOUR_MS;
 const TEST_CHAIN_ID = 84532;
 const DB_NAME = 'intafaced_local_test';
 
-// Big-account seed scale (primary account + lighter realistic history on the 12 concurrent load accounts).
+// Big-account seed scale (primary account + lighter realistic history on the 25 concurrent load accounts).
 const PRIMARY_SEED = {
   placeOrderActions: 600,
   placeOrdersActions: 300, // 300 entries + 300 stops + 300 targets = 900 SQLite orders
   extraHistoryOrders: 300, // total historical SQLite orders = 1,800 (+ 8 live resting orders)
-  fills: 1_800,
+  fills: 10_000,
   pastFills: 300,
   fundings: 1_600,
   pastFundings: 300,
@@ -1388,7 +1388,7 @@ async function placeSessionOrder({ trader, symbol, side, price, amount, clientOr
   };
 }
 
-// ── Background load: 12 concurrent HTTP loops + 12 live svc-ws multiplexed streams ──
+// ── Background load: 25 concurrent HTTP loops + 12 live svc-ws multiplexed streams ──
 
 function buildTogetherUrl(paths) {
   return `${EDGE}/api/v1/together?${paths.map((p) => `ask=${encodeURIComponent(p)}`).join('&')}`;
@@ -1511,7 +1511,7 @@ async function startBackgroundLoad({ loadTraders, wsUrl, since7d }) {
 
   await Promise.all(loadTraders.map((_, i) => openBgWs(i)));
 
-  // 12 concurrent HTTP load loops paced to ~180ms/req (~66 req/s total across 12 workers, staying
+  // 25 concurrent HTTP load loops paced to ~180ms/req (~66 req/s total across 12 workers, staying
   // under Edge's 6,000 req/60s loopback IP cap on both baseline and 10x-optimized runs).
   const PACING_MS = 180;
   const runWorker = async (trader, workerIdx) => {
@@ -1685,7 +1685,7 @@ async function measureRoad2({ primary, bgLoad, wsUrl, allMarkets }) {
     }
   }
 
-  // 2B. Warm L2 book end-to-end tick latency via POST /test/set-mark across all 12 concurrent WS clients
+  // 2B. Warm L2 book end-to-end tick latency via POST /test/set-mark across all 25 concurrent WS clients
   // Steps of $50 avoid any overlap with testRealMarket's 20-level ($1 step, +-20) book.
   const tickPrices = [60050, 60100, 60150, 60200, 60150, 60100, 60050, 60000, 59950, 60000].slice(0, ROAD2_TICK_MOVES);
   const tickLatencies = [];
@@ -1727,7 +1727,7 @@ async function measureRoad2({ primary, bgLoad, wsUrl, allMarkets }) {
     await pause(150);
   }
 
-  // 2C. Natural warm L2 book arrival cadence across the 12 concurrent WS clients over a 5s window
+  // 2C. Natural warm L2 book arrival cadence across the 25 concurrent WS clients over a 5s window
   const lastAtByClient = new Map();
   const cadenceSamples = [];
   const unsubCadence = bgLoad.addBookListener((clientIdx, _data, recvAt) => {
@@ -1990,13 +1990,13 @@ function formatScoreboard(r) {
     `Big Account SQLite: ${r.seed.sqlite.primary.positions} pos, ${r.seed.sqlite.primary.liveOrders} open orders, ${r.seed.sqlite.primary.historicalOrders} hist orders, ${r.seed.sqlite.primary.fills}+${r.seed.sqlite.primary.pastFills} fills, ${r.seed.sqlite.primary.fundings}+${r.seed.sqlite.primary.pastFundings} fundings, ${r.seed.sqlite.primary.points} points, ${r.seed.sqlite.primary.withdrawals} withdrawals`,
     `Big Account Postgres: ${r.seed.postgres.primary.placeOrder} place_order, ${r.seed.postgres.primary.placeOrders} place_orders, ${r.seed.postgres.primary.withdraw} withdraw (+ ${r.seed.postgres.loadAccounts.total} rows across ${r.meta.workerCount} load accounts)`,
     '',
-    '-- ROAD 1: Order Press -> Exchange (Big Account under 12-worker load) --',
+    '-- ROAD 1: Order Press -> Exchange (Big Account under 25-worker load) --',
     fmtRow('prepareMs', r.road1.prepareMs),
     fmtRow('signMs (local EIP-712)', r.road1.signMs),
     fmtRow('submitMs', r.road1.submitMs),
     fmtRow('totalMs', r.road1.totalMs, `ok=${r.road1.ordersSucceeded}/${r.road1.ordersAttempted}`),
     '',
-    '-- ROAD 2: Price Exchange -> Screen (under 12-worker load) --',
+    '-- ROAD 2: Price Exchange -> Screen (under 25-worker load) --',
     fmtRow('coldBookSubMs (WS)', r.road2.coldBookSubMs, `markets=${r.road2.coldBookSubMs.marketsTested}`),
     fmtRow(
       'warmBookTickLatencyMs (WS)',
@@ -2013,7 +2013,7 @@ function formatScoreboard(r) {
       `kept=${r.road2.httpPriceReads.dayLines.kept} lines=${r.road2.httpPriceReads.dayLines.lineCount}`,
     ),
     '',
-    '-- ROAD 3: Post-Trade Account Refresh (Big Account under 12-worker load) --',
+    '-- ROAD 3: Post-Trade Account Refresh (Big Account under 25-worker load) --',
     fmtRow('cycle orderMs', r.road3.orderMs),
     fmtRow('12-read parallel wallClock', r.road3.burstWallClockMs, `cyclesOk=${r.road3.cyclesSucceeded}/${r.road3.cyclesAttempted}`),
     fmtRow(
@@ -2024,7 +2024,7 @@ function formatScoreboard(r) {
     ...Object.entries(r.road3.endpoints).map(([name, s]) => fmtRow(`  ${name}`, s, `avgBytes=${s.avgBytes} >=5s=${s.slow5000ms}`)),
     `  dataProof: ${JSON.stringify(r.road3.dataProof)}`,
     '',
-    '-- BACKGROUND LOAD (12 concurrent HTTP + WS workers) --',
+    '-- BACKGROUND LOAD (25 concurrent HTTP + WS workers) --',
     `  requests: total=${r.backgroundLoad.total} ok=${r.backgroundLoad.ok} failed=${r.backgroundLoad.failed} (${r.backgroundLoad.errorRate}%) 429=${r.backgroundLoad.rateLimited429} timeouts=${r.backgroundLoad.timeouts} >=5000ms=${r.backgroundLoad.slow5000ms} duration=${r.backgroundLoad.durationMs}ms`,
     `  websockets: connected=${r.backgroundLoad.ws.connected}/${r.backgroundLoad.workers} book=${r.backgroundLoad.ws.totalBookFrames} trades=${r.backgroundLoad.ws.totalTradeFrames} candles=${r.backgroundLoad.ws.totalCandleFrames} marksLive=${r.backgroundLoad.ws.totalMarksLiveFrames} marksUnavail=${r.backgroundLoad.ws.totalMarksUnavailableFrames} wsErr=${r.backgroundLoad.ws.wsErrors}`,
     ...Object.entries(r.backgroundLoad.byEndpoint).map(([name, s]) =>
@@ -2041,7 +2041,7 @@ function formatScoreboard(r) {
 
 // ── Main benchmark test ──
 
-test('10x wins services benchmark — all three hot roads on big 90-day account under 12-worker load', async ({ page }) => {
+test('10x wins services benchmark — all three hot roads on big 90-day account under 25-worker load', async ({ page }) => {
   const testInfo = test.info();
   test.setTimeout(600_000);
   const setupStart = performance.now();
@@ -2051,7 +2051,7 @@ test('10x wins services benchmark — all three hot roads on big 90-day account 
     import(pathToFileURL(path.join(ROOT, 'packages/ledger-client/dist/money.js')).href),
   ]);
 
-  // 1. Create primary big-account trader + 12 concurrent load traders purely via HTTP
+  // 1. Create primary big-account trader + 25 concurrent load traders purely via HTTP
   const primary = await createTraderHttp('benchbig', 0);
   const statusRes = await timedFetch(`${EDGE}/api/v1/venue/status`, { token: primary.token, timeoutMs: 30_000 });
   expect(statusRes.status, `venue/status: ${statusRes.error}`).toBe(200);
@@ -2066,7 +2066,7 @@ test('10x wins services benchmark — all three hot roads on big 90-day account 
     (idx) => createTraderHttp('benchload', idx),
   );
 
-  // Approve builder fees & start trading session keys on primary + all 12 load accounts
+  // Approve builder fees & start trading session keys on primary + all 25 load accounts
   await setupTradingPermissions(primary, builderAddress);
   await runInBatches(loadTraders, 4, (trader) => setupTradingPermissions(trader, builderAddress));
 
@@ -2106,7 +2106,7 @@ test('10x wins services benchmark — all three hot roads on big 90-day account 
   const since7d = new Date(Date.now() - 7 * DAY_MS).toISOString();
   const wsUrl = `ws://127.0.0.1:${STACK_PORTS.ws}/stream`;
 
-  // 4. Start 12 concurrent background load workers (HTTP loops + open svc-ws streams)
+  // 4. Start 25 concurrent background load workers (HTTP loops + open svc-ws streams)
   const bgLoad = await startBackgroundLoad({ loadTraders, wsUrl, since7d });
 
   let road1;
