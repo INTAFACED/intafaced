@@ -159,7 +159,7 @@ export function walletReader(
           value = read === 'fills' ? await reads.fills(account, from) : await reads.fundingPayments(account, from);
         } else if (read === 'leverage' || read === 'openingRoom' || read === 'isolatedMargin') {
           if (typeof arg !== 'string' || arg === '') return refused('error', 'trade.venue_request_invalid', 'symbol is required', 400);
-          value = await reads[read](account, arg);
+          value = read === 'leverage' ? await reads.leverage(account, arg, { fresh: fresh === true }) : await reads[read](account, arg);
         } else if (read === 'balances') value = await reads.balances(account);
         else if (read === 'accountMode') value = await reads.accountMode(account);
         else if (read === 'accountSummary') value = await reads.accountSummary(account);
