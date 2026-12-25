@@ -188,6 +188,16 @@ export async function answerUserVenue(
 
 const BOOK_STREAM_KEEPALIVE_MS = 15_000;
 
+/** Actions and state changes always run once received, even if the caller stops waiting for the reply. */
+const UNDROPPABLE_PATHS: ReadonlySet<string> = new Set([
+  '/submit',
+  '/prepare',
+  '/recording/save',
+  '/copy-account',
+  '/undo-copy',
+  '/forget-copied',
+]);
+
 const lanes = new AsyncLocalStorage<VenueLane>();
 export const requestLane = (): VenueLane => lanes.getStore() ?? 'background';
 
@@ -242,12 +252,23 @@ export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): h
         };
         return book(symbol, depth, {
           onBook: (b) => {
-            const wire = encodeVenueWire(b);
-            const bookValue = typeof wire === 'object' && wire !== null && 'value' in wire ? wire.value : wire;
-            const key = `book:${userVenueAnswerJson(bookValue)}`;
-            if (key === last) return;
-            last = key;
-            write(`data: ${userVenueAnswerJson(wire)}\n\n`);
+            const wire = answerWire(b);
+            if (typeof wire === 'object' && wire !== null && !Array.isArray(wire) && 'value' in wire) {
+              const valueJson = userVenueAnswerJson(wire.value);
+              const key = `book:${valueJson}`;
+              if (key === last) return;
+              last = key;
+              const body = Object.entries(wire)
+                .filter(([, inner]) => inner !== undefined)
+                .map(([field, inner]) =>
+                  field === 'value' ? `"value":${valueJson}` : `${JSON.stringify(field)}:${userVenueAnswerJson(inner)}`,
+                )
+                .join(',');
+              write(`data: {${body}}\n\n`);
+              return;
+            }
+            const text = userVenueAnswerJson(wire);
+            once(`book:${text}`, `data: ${text}\n\n`);
           },
           onRefusal: (refusal) => {
             const text = JSON.stringify(refusal);
@@ -306,23 +327,26 @@ export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): h
     req.on('data', (c: Buffer) => chunks.push(c));
     const named = req.headers[VENUE_LANE_HEADER];
     const lane: VenueLane = named === 'order' || named === 'person' || named === 'watch' ? named : 'background';
+    const left = new AbortController();
+    res.once('close', () => {
+      if (!res.writableFinished) left.abort();
+    });
     req.on('end', () => {
       const path = url.pathname;
+      if (!UNDROPPABLE_PATHS.has(path) && (left.signal.aborted || res.destroyed)) return;
       const answer = () =>
         answerUserVenue(venue, info, { method: req.method ?? 'GET', path, rawBody: Buffer.concat(chunks).toString('utf8') });
-      const left = new AbortController();
-      res.once('close', () => {
-        if (!res.writableFinished) left.abort();
-      });
       // An order on its way is never dropped: whoever sent it asks later what became of it.
       const forCaller = path === '/submit' ? answer : () => callers.run(left.signal, answer);
       lanes.run(lane, () =>
         (req.headers[JOURNEY_READ_HEADER] === '1' ? journeyRead.run(true, forCaller) : forCaller())
           .then(([status, payload]) => {
+            if (res.writableEnded || res.destroyed) return;
             res.writeHead(status, { 'content-type': 'application/json' });
             res.end(userVenueAnswerJson(payload));
           })
           .catch((err: unknown) => {
+            if (res.writableEnded || res.destroyed) return;
             res.writeHead(500, { 'content-type': 'application/json' });
             res.end(JSON.stringify({ error: messageOf(err) }));
           }),

@@ -121,7 +121,14 @@ export interface PracticeOptions {
 }
 
 export interface Market extends PracticeMarket {
-  book: { readonly bids: readonly Level[]; readonly asks: readonly Level[]; readonly at: Date; readonly sequence: number } | null;
+  book: {
+    readonly bids: readonly Level[];
+    readonly asks: readonly Level[];
+    readonly bestBid: Amount | null;
+    readonly bestAsk: Amount | null;
+    readonly at: Date;
+    readonly sequence: number;
+  } | null;
   prices: {
     readonly mark: Amount;
     readonly oracle: Amount;
@@ -174,16 +181,31 @@ export const waitingName = ({ reduceOnly }: { readonly reduceOnly: boolean }, { 
 const significantFigures = (price: Amount): number => formatAmount(price).replace('.', '').replace(/^0+/, '').length;
 export const toMoney = (a: Amount): Amount => (a / MONEY_UNIT) * MONEY_UNIT;
 const levelsOf = (side: readonly RealLevel[]): Level[] => side.map((l) => ({ price: parseAmount(l.px), size: parseAmount(l.sz) }));
+const topPrice = (parsed: readonly Level[] | undefined, raw: readonly RealLevel[]): Amount | null => {
+  if (parsed) return parsed[0]?.price ?? null;
+  const first = raw[0];
+  return first ? parseAmount(first.px) : null;
+};
 /** Read when somebody first asks for it: hundreds of books come every second, and most of them nobody looks at. */
 function bookOf({ bids, asks, timeMs }: RealBook, sequence: number): NonNullable<Market['book']> {
   let bid: readonly Level[] | undefined;
   let ask: readonly Level[] | undefined;
+  let topBid: Amount | null | undefined;
+  let topAsk: Amount | null | undefined;
   return {
     get bids() {
       return (bid ??= levelsOf(bids));
     },
     get asks() {
       return (ask ??= levelsOf(asks));
+    },
+    get bestBid() {
+      if (topBid === undefined) topBid = topPrice(bid, bids);
+      return topBid;
+    },
+    get bestAsk() {
+      if (topAsk === undefined) topAsk = topPrice(ask, asks);
+      return topAsk;
     },
     at: new Date(timeMs),
     sequence,

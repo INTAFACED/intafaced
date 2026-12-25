@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS accounts (no INTEGER PRIMARY KEY, owner TEXT NOT NULL
 CREATE TABLE IF NOT EXISTS entries (account INTEGER NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL, ref TEXT NOT NULL, amount TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (account, seq), UNIQUE (account, ref)) STRICT;
 CREATE TABLE IF NOT EXISTS coin_entries (account INTEGER NOT NULL, seq INTEGER NOT NULL, coin TEXT NOT NULL, ref TEXT NOT NULL, amount TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (account, seq), UNIQUE (account, ref)) STRICT;
 CREATE TABLE IF NOT EXISTS arrivals (account INTEGER NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, id)) STRICT;
+CREATE INDEX IF NOT EXISTS arrivals_id ON arrivals (id);
 CREATE TABLE IF NOT EXISTS withdrawals (account INTEGER NOT NULL, nonce TEXT NOT NULL, pending INTEGER NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, nonce)) STRICT;
 CREATE INDEX IF NOT EXISTS withdrawals_pending ON withdrawals (pending);
 CREATE TABLE IF NOT EXISTS payments (k TEXT PRIMARY KEY, body TEXT NOT NULL) STRICT;
@@ -41,9 +42,12 @@ CREATE INDEX IF NOT EXISTS orders_placed ON orders (account, placed_at);
 CREATE TABLE IF NOT EXISTS fills (account INTEGER NOT NULL, seq INTEGER NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, seq)) STRICT;
 CREATE INDEX IF NOT EXISTS fills_at ON fills (account, at);
 CREATE TABLE IF NOT EXISTS fundings (account INTEGER NOT NULL, ref TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, ref)) STRICT;
+CREATE INDEX IF NOT EXISTS fundings_account_at ON fundings (account, at, ref);
 CREATE TABLE IF NOT EXISTS liquidations (account INTEGER NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, id)) STRICT;
+CREATE INDEX IF NOT EXISTS liquidations_account_at ON liquidations (account, at, id);
 CREATE TABLE IF NOT EXISTS margin_changes (account INTEGER NOT NULL, nonce TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, nonce)) STRICT;
 CREATE TABLE IF NOT EXISTS actions (account INTEGER NOT NULL, nonce TEXT NOT NULL, digest TEXT NOT NULL, at INTEGER NOT NULL, outcome TEXT NOT NULL, PRIMARY KEY (account, nonce)) STRICT;
+CREATE INDEX IF NOT EXISTS actions_at ON actions (at);
 CREATE TABLE IF NOT EXISTS points (account INTEGER NOT NULL, at INTEGER NOT NULL, value TEXT NOT NULL, pnl TEXT NOT NULL, PRIMARY KEY (account, at)) STRICT;
 CREATE TABLE IF NOT EXISTS copies (account INTEGER PRIMARY KEY, before INTEGER NOT NULL, body TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS pasts (account INTEGER PRIMARY KEY, body TEXT NOT NULL) STRICT;
@@ -157,7 +161,9 @@ export class PracticeStore {
     if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
     // One process at a time: two venues on one file would fill the same order twice.
-    this.db.exec('PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA secure_delete = ON;');
+    this.db.exec(
+      'PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA secure_delete = ON; PRAGMA cache_size = -64000; PRAGMA temp_store = MEMORY; PRAGMA mmap_size = 268435456;',
+    );
     this.db.exec(SCHEMA);
     this.atomic(() => {
       this.forgetGone();
@@ -278,6 +284,7 @@ export class PracticeStore {
     });
     this.versions.delete(no);
     this.versions.set(state.no, 1);
+    this.forgetLists(no);
   }
 
   /** The account from before a copy stands there again. */
@@ -293,6 +300,8 @@ export class PracticeStore {
     });
     this.versions.delete(no);
     this.versions.set(state.no, version + 1);
+    this.forgetLists(no);
+    this.forgetLists(state.no);
   }
 
   /** An account that was set aside, as it was then. */
@@ -344,6 +353,7 @@ export class PracticeStore {
       const no = whole(r, 'account');
       this.nameless(no);
       for (const table of PAST_TABLES) this.run(`DELETE FROM ${table} WHERE account = ?`, no);
+      this.forgetLists(no);
       this.pastFillLists.forget(no);
       this.pastFundingLists.forget(no);
     }
@@ -466,13 +476,20 @@ export class PracticeStore {
     return freeze(rest);
   }
 
+  private forgetLists(no: number): void {
+    for (const lists of [this.fillLists, this.fundingLists, this.liquidationLists, this.orderLists]) lists.forget(no);
+  }
+
   commit(change: Change): void {
     const { no } = change.state;
     const version = this.versions.get(no);
     if (version === undefined) throw new Error(`practice account ${no} was never opened`);
     this.atomic(() => this.write(change));
     this.versions.set(no, version + 1);
-    for (const lists of [this.fillLists, this.fundingLists, this.liquidationLists, this.orderLists]) lists.forget(no);
+    if (change.fills.length > 0) this.fillLists.forget(no);
+    if (change.fundings.length > 0) this.fundingLists.forget(no);
+    if (change.liquidations.length > 0) this.liquidationLists.forget(no);
+    if (change.orders.length > 0) this.orderLists.forget(no);
   }
 
   /** Inside one transaction, or not at all. */
@@ -687,10 +704,14 @@ export class PracticeStore {
     const from = typeof before === 'number' ? before : since;
     // An account that trades has a point every five minutes. Only the times are read of them all: the index alone has those.
     const times = this.rows('SELECT at FROM points WHERE account = ? AND at >= ? ORDER BY at', no, from).map((r) => whole(r, 'at'));
+    if (times.length === 0) return [];
     const step = Math.max(1, Math.ceil(times.length / most));
+    if (step === 1) {
+      return this.rows('SELECT at, value, pnl FROM points WHERE account = ? AND at >= ? ORDER BY at', no, from).map((r) => pointOf(r));
+    }
     const kept = times.filter((_, i) => i % step === 0 || i === times.length - 1);
-    const sql = 'SELECT at, value, pnl FROM points WHERE account = ? AND at = ?';
-    return kept.map((at) => pointOf(this.row(sql, no, at)));
+    const sql = 'SELECT at, value, pnl FROM points WHERE account = ? AND at IN (SELECT value FROM json_each(?)) ORDER BY at';
+    return this.rows(sql, no, JSON.stringify(kept)).map((r) => pointOf(r));
   }
 
   firstPoint(no: number): KeptPoint | null {
