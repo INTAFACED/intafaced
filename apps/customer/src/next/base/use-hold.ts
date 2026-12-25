@@ -26,17 +26,20 @@ let holds = 0;
  */
 const EARLY = 6000,
   LAST = 150;
+/** The next review takes about as long as the last one did, so it is asked for that much earlier: the old one is still good when the new one comes. */
+export const soonEnough = (took: number): number => Math.min(20_000, Math.max(EARLY, took + 3000));
 /**
  * Has a review read again shortly before its time is over, but never under a hand that is already holding: that hold ends well within the time, and
- * goes out as what was looked at. When the time is truly over it is read again all the same, which ends the hold. Gives back what stops it.
+ * goes out as what was looked at. When the time is truly over it is read again all the same, which ends the hold. `early`: how long before that it is
+ * asked for, see `soonEnough`. Gives back what stops it.
  */
-export function renew(until: number, again: () => void, holding: () => boolean = () => holds > 0): () => void {
+export function renew(until: number, again: () => void, holding: () => boolean = () => holds > 0, early = EARLY): () => void {
   let timer: ReturnType<typeof setTimeout>;
   const look = (): void => {
     if (holding() && Date.now() < until - LAST) timer = setTimeout(look, 50);
     else again();
   };
-  timer = setTimeout(look, Math.max(1000, until - Date.now() - EARLY));
+  timer = setTimeout(look, Math.max(1000, until - Date.now() - early));
   return () => clearTimeout(timer);
 }
 /**

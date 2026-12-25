@@ -3,7 +3,7 @@ import { coverOf, shareCovered } from '../../base/cover.ts';
 import { isWithout } from '../../base/fired.ts';
 import { toPixel, add } from '../../base/dec.ts';
 import { percent } from '../../base/format.ts';
-import { shareOf } from '../../base/made.ts';
+import { exactGain, shareOf } from '../../base/made.ts';
 import { away, onAway } from '../../base/windows.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Candle, Plug } from '../../plug.ts';
@@ -139,7 +139,7 @@ export class Engine {
       plug.orders,
       (plug.seen ?? plug).account,
       ...(plug.trades ? [plug.trades] : []),
-      ...(plug.money ? [plug.money.places, plug.money.moves] : []),
+      ...(plug.money ? [plug.money.places, plug.money.moves, plug.money.gaps] : []),
     ])
       this.offs.push(l.watch(later));
     this.offs.push(
@@ -894,7 +894,7 @@ export class Engine {
       );
     } else {
       const c = held(this.plug.change('1D', 'everything').read()),
-        by = c ? toPixel(add(c.trading, c.coins, c.funding, c.fees)) : null,
+        by = c ? toPixel(exactGain(c)) : null,
         share = c ? shareOf(c) : null;
       put(p.when, 'Everything you have');
       put(p.total, dollars(n.all));
@@ -1138,7 +1138,7 @@ export class Engine {
     }
     // Both halves say what they are, right where they begin.
     const c = held(this.plug.change(rangeOf(this.line.span), 'everything').read()),
-      by = c ? toPixel(add(c.trading, c.coins, c.funding, c.fees)) : null;
+      by = c ? toPixel(exactGain(c)) : null;
     if (drawn && seen.length > 2 && by !== null) {
       const s = `${spanOf(this.line.span).says}  `,
         w = g.measureText(s).width,

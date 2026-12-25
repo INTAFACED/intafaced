@@ -18,6 +18,7 @@ import { chartValue } from '../../shared/chart-value';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import type { Book, Candle, Dec, Known, Level, Live, Market, MarketId, Print, Quote, Step, Time } from '../plug';
 import { answered, api, firstStep, listing, polled, read, venue, type Reading } from './services';
+import { keepCandles, keptCandles } from './candles-kept';
 import { cell } from './cell';
 import { coinPrice, dayMove, dayRange, figuresAt, joined, queue, slippageBps } from './figures';
 import { everyHour } from './markets/pasts';
@@ -335,10 +336,10 @@ function candleRead(symbol: string, step: string) {
   return read(
     `venue-candles:${symbol}:${step}`,
     (signal) => {
-      const front = near.read();
-      // a chart that somebody opened goes before the small lines of a list, also where it isn't the market in front
-      const first = slow === undefined || (front.is === 'known' && front.value === symbol);
-      return inTurn(() => venue.read().candles(symbol, step, CANDLES, signal), first);
+      const ask = () => venue.read().candles(symbol, step, CANDLES, signal);
+      // The market in front waits for nobody: with four slow answers before it, its large chart stood empty beside four small ones. Another chart that
+      // somebody opened goes before the small lines of a list.
+      return inFront() === symbol ? ask() : inTurn(ask, slow === undefined);
     },
     slow ?? VENUE_POLL_MS,
     slow ? undefined : liveCandles(symbol, step, CANDLES),
@@ -411,8 +412,13 @@ const candlesOf = perKey((key): Live<readonly Candle[]> & { older(): Promise<boo
   const newest = candleRead(symbol, step);
   const both = live<readonly Candle[]>(
     () => '',
-    (get) =>
-      map(candlesIn(get(newest)), (rows) => {
+    (get) => {
+      const answer = candlesIn(get(newest));
+      if (!has(answer)) {
+        const kept = keptCandles(key);
+        return kept ? { value: kept.rows, at: kept.at, late: true } : answer;
+      }
+      return map(answer, (rows) => {
         const front = SLOW_MS[step] ? get(near) : null;
         const price = front?.is === 'known' && front.value === symbol ? asKnown(get(quote(symbol))) : null;
         const now = upToNow(rows.map(drawn), price && has(price) && !price.late ? (price.value.last ?? price.value.mark) : null);
@@ -425,8 +431,10 @@ const candlesOf = perKey((key): Live<readonly Candle[]> & { older(): Promise<boo
           before = (shown[shown.length - 1]?.t ?? last) < first ? [] : [...before, ...between].filter((one) => one.t < first);
         }
         shown = now;
+        keepCandles(key, answer.at, now);
         return [...before, ...now];
-      }),
+      });
+    },
   );
   const oldest = (): Time | undefined => {
     const now = both.read();

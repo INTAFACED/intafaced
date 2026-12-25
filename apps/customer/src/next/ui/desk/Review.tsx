@@ -5,7 +5,7 @@ import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, stopOf } from '../../bas
 import { RiskList } from './waits';
 import { takeWarmReview, type RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
-import { coverage, lessAtStop, sameReduction, several as severalOf, tooLate } from './protection';
+import { coverage, lessAtStop, lessThanStood, sameReduction, several as severalOf, tooLate } from './protection';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import { NOT_YET } from '../../base/known';
 import type { Draft, Live, Order, Outcome, Plug, Position, Quote, Reviewed, Refused } from '../../plug';
@@ -41,6 +41,7 @@ import { missingSays } from '../../base/aside';
 import { add, cmp, mul, sub, toPixel } from '../../base/dec';
 import { dollars, noLess } from '../../base/dollars';
 import { asMeant, stopPrice, valid } from './parts/plan';
+import { renew, soonEnough } from '../../base/use-hold.ts';
 import { triesAgain } from '../columns/kept.ts';
 import { notYet } from '../columns/sure.tsx';
 import { useMeant } from '../columns/meant.ts';
@@ -168,7 +169,6 @@ type Open = Extract<Draft, { do: 'open' }>;
 function Confirm({
   sealed,
   send,
-  refresh,
   busy,
   says,
   hold,
@@ -183,7 +183,6 @@ function Confirm({
   says: (now: number) => string;
   sealed: Reviewed;
   send: () => void;
-  refresh: () => void;
   busy: boolean;
   /** Asks for the same order with another stop. */ instead: (change: Partial<Open>) => void;
   turning: boolean;
@@ -216,8 +215,15 @@ function Confirm({
       window.clearTimeout(timer);
     };
   });
-  // A new review starts the wait, never the hold under the hand.
-  useEffect(() => rouse(), [sealed]);
+  // Another order starts the wait, never the hold under the hand. The same one, read again in its place, stays pressable: `send` knows which was read.
+  useEffect(() => rouse(), []);
+  // To the moment, and not to the next full second: what still says that it is good is good.
+  const [over, ends] = useState(false);
+  useEffect(() => {
+    ends(false);
+    const t = setTimeout(() => ends(true), Math.max(0, sealed.until - Date.now()));
+    return () => clearTimeout(t);
+  }, [sealed]);
   // Enter opened this review, so Enter must never dismiss it: the words hold the focus until the button wakes, and then it does.
   const said = useRef<HTMLParagraphElement>(null),
     go = useRef<HTMLButtonElement>(null);
@@ -226,7 +232,7 @@ function Confirm({
     if (awake && document.activeElement === said.current) go.current?.focus({ preventScroll: true });
   }, [awake]);
   const now = useNow(1000),
-    remaining = Math.max(0, Math.ceil((sealed.until - now) / 1000));
+    remaining = over ? 0 : Math.max(1, Math.ceil((sealed.until - now) / 1000));
   const { draft: d, preview: v } = sealed,
     p = usePlug(),
     account = useFeed(p.account),
@@ -235,8 +241,15 @@ function Confirm({
     [letters] = useStored('keys-enabled', true);
   const market = 'market' in d ? d.market : null;
   const positions = useFeed(p.positions);
-  const current = positions.is === 'known' ? positions.value.find((r) => r.market === market) : null;
-  const wider = current && d.do === 'protect' && valid(d.stop) ? lessAtStop(current, d.stop, v.ifStop) : null;
+  const current = positions.is === 'known' ? positions.value.find((r) => r.market === market) : null,
+    // As last read, where the account answers late. The engine read it for this review, and reads it again before anything leaves.
+    last = val(positions)?.find((r) => r.market === market);
+  const wider =
+    last && d.do === 'protect' && valid(d.stop)
+      ? last.guardsRead === 'old'
+        ? lessThanStood(last, v.stood, d.stop, v.ifStop)
+        : lessAtStop(last, d.stop, v.ifStop)
+      : null;
   const [acknowledged, acknowledge] = useState(false);
   const quoteSource = useMemo<Live<Quote>>(() => (market ? p.quote(market) : NOT_YET), [p, market]);
   const quoteFeed = useFeed(quoteSource);
@@ -248,10 +261,13 @@ function Confirm({
   const owned = useFeed(spot && p.owned ? p.owned : NOCOINS);
   const guardsMissing = spot
     ? owned.is !== 'known' || owned.value.find((o) => o.market === market)?.stopsRead !== 'known'
-    : !current || current.guardsRead === 'old' || current.guardsRead === 'unknown';
+    : // A look of a moment ago is enough where the review itself read which stop it moves: the engine sends it only while that one still stands.
+      !last ||
+      last.guardsRead === 'unknown' ||
+      (last.guardsRead === 'old' && d.do === 'protect' && d.stop !== 'keep' && v.stood === undefined);
   const stale =
     (d.do === 'protect' && (!online || guardsMissing)) ||
-    ((d.do === 'open' || d.do === 'flip') && (!online || account.is !== 'known' || quote?.is !== 'known' || now - quote.at > 15000));
+    ((d.do === 'open' || d.do === 'flip') && (!online || val(account) == null || quote?.is !== 'known' || now - quote.at > 15000));
   const held = val(holds)?.find((h) => h.market === market);
   const [holding, arm] = useState(!!hold && !hold.signal.aborted);
   const eligible =
@@ -586,32 +602,26 @@ function Confirm({
             : turning
               ? 'Checking the order…'
               : (notYet(d) ? 'Not set yet · ' : '') +
-                (stale ? 'Waiting for fresh data' : remaining ? 'Valid for ' + remaining + 's' : 'Review expired')}
+                (stale ? 'Waiting for fresh data' : remaining ? 'Valid for ' + remaining + 's' : 'Checking the price again…')}
         </small>
-        {(!remaining || stale) && !busy ? (
-          <button className="primary" onClick={refresh}>
-            Review again
-          </button>
-        ) : (
-          <button
-            ref={go}
-            className={'primary ' + (danger ? 'danger' : d.do === 'open' ? d.side : '')}
-            type="button"
-            disabled={busy || turning || !awake || !!held || (!!wider && !acknowledged)}
-            onKeyDown={(e) => {
-              if (e.repeat) e.preventDefault();
-            }}
-            onClick={send}
-          >
-            {busy ? (
-              'Sending…'
-            ) : (
-              <>
-                {d.do === 'protect' ? pressed(d) : 'Confirm ' + pressed(d).replace(/^./, (s) => s.toLowerCase())} <kbd>{ENTER}</kbd>
-              </>
-            )}
-          </button>
-        )}
+        <button
+          ref={go}
+          className={'primary ' + (danger ? 'danger' : d.do === 'open' ? d.side : '')}
+          type="button"
+          disabled={busy || turning || !awake || !!held || stale || !remaining || (!!wider && !acknowledged)}
+          onKeyDown={(e) => {
+            if (e.repeat) e.preventDefault();
+          }}
+          onClick={send}
+        >
+          {busy ? (
+            'Sending…'
+          ) : (
+            <>
+              {d.do === 'protect' ? pressed(d) : 'Confirm ' + pressed(d).replace(/^./, (s) => s.toLowerCase())} <kbd>{ENTER}</kbd>
+            </>
+          )}
+        </button>
       </div>
     </>
   );
@@ -1000,7 +1010,7 @@ function Cleared({
     told = val(useFeed(toldOf(p)));
   // A close without an answer hears its end here too, each for itself: the exchange is asked until it knows.
   const parts = out.parts!.map((r) => {
-    const end = r.state === 'done' ? null : told?.find((t) => t.market === r.market && t.at >= since);
+    const end = r.state === 'unanswered' ? told?.find((t) => t.market === r.market && t.at >= since) : null;
     if (!end) return r;
     const gone = end.reached && positions && !positions.some((x) => x.market === r.market),
       trade = gone ? trades?.find((t) => t.market === r.market && t.closedAt >= since) : null;
@@ -1134,8 +1144,18 @@ function TradeResult({ id, since }: { id: string; since: number }) {
   const trade = val(trades)?.find((r) => r.market === id && r.closedAt >= since);
   return trade ? <TradeReceipt trade={trade} /> : null;
 }
-/** Its review was over before anything left. The same order can be reviewed again. */
-const LATE: ReadonlySet<string> = new Set(['next.too_slow', 'next.review_old']);
+/** Nothing left, and nobody said no to the order itself. The same one can be reviewed again. */
+const LATE: ReadonlySet<string> = new Set([
+  'next.too_slow',
+  'next.review_old',
+  'next.price_moved',
+  'next.account_changed',
+  'next.account_unread',
+  'next.turn_passed',
+  'next.busy',
+]);
+/** So long after a review was read again in its place, a press still means the one before it: that is what was read. */
+const READ_MS = 400;
 /** Slower than this, and the desk says so. */
 const SLOW = 3000;
 /** Where something just couldn't be read, the same order is reviewed again after this long. */
@@ -1190,10 +1210,10 @@ function Checking({ hold }: { hold?: RowHold | undefined }) {
         ? 'Offline. Looking for a connection…'
         : holding
           ? slow
-            ? 'The exchange is slow. Keep holding and it closes, or let go to see the review first.'
+            ? 'This takes longer than usual. Keep holding and it closes, or let go to see the review first.'
             : 'Checking the order… Keep holding.'
           : slow
-            ? 'The exchange is slow. Still checking the order…'
+            ? 'This takes longer than usual. Still checking the order…'
             : 'Checking the order…'}
     </div>
   );
@@ -1220,7 +1240,11 @@ export function Review({
   const [sealed, setSealed] = useState<Reviewed | Refused | null>(null),
     [busy, setBusy] = useState(false),
     [out, result] = useState<Outcome | null>(null);
-  const [revision, revise] = useState(0);
+  const [revision, revise] = useState(0),
+    /** Counts the orders that were asked for in the place of this one: each is a page of its own. */ [other, others] = useState(0);
+  /** How long the last review took, and the one that stood here before it was read again. */
+  const lasted = useRef(0),
+    was = useRef<{ is: Reviewed; until: number } | null>(null);
   const activeDraft = sealed && !('refused' in sealed) ? sealed.draft : draft;
   const quoteMarket = 'market' in activeDraft ? activeDraft.market : null;
   const quoteSource = useMemo<Live<Quote>>(() => (quoteMarket ? p.quote(quoteMarket) : NOT_YET), [p, quoteMarket]);
@@ -1262,6 +1286,8 @@ export function Review({
       if ('refused' in v) refuse(v.words);
       else {
         meant.current.is = next;
+        was.current = null;
+        others((i) => i + 1);
         setSealed(v);
       }
     };
@@ -1271,9 +1297,12 @@ export function Review({
     // A room that comes back runs this again. What went out isn't asked about twice: its receipt stands as it was.
     if (lock.current) return;
     let alive = true;
+    const from = Date.now();
+    was.current = null;
     const pending = (revision === 0 ? takeWarmReview(p, meant.current.is) : null) ?? p.review(meant.current.is, 'lasts');
     void pending.then(
       (v) => {
+        lasted.current = Date.now() - from;
         if (alive) setSealed(v);
       },
       () => {
@@ -1284,9 +1313,36 @@ export function Review({
       alive = false;
     };
   }, [draft, p, revision]);
-  // Something couldn't be read and nobody said no: it is asked again by itself, and what it said stays until the answer is there.
+  // Before its time is over it is read again in its place: the figures change, the page and its button stay. Where that has no answer it is asked once
+  // more, and only somebody who says no takes the review away.
+  const stands = sealed && !('refused' in sealed) && !busy && !out && !turning ? sealed : null;
   useEffect(() => {
-    if (!sealed || !('refused' in sealed) || !sealed.again) return;
+    if (!stands) return;
+    let on = true,
+      t: ReturnType<typeof setTimeout> | undefined;
+    const soon = () => {
+      if (on) t = setTimeout(reread, SOON);
+    };
+    const reread = () => {
+      const from = Date.now();
+      void p.review(meant.current.is, 'lasts').then((v) => {
+        if (!on || lock.current) return;
+        if ('refused' in v && v.again) return soon();
+        lasted.current = Date.now() - from;
+        if (!('refused' in v)) was.current = { is: stands, until: Math.min(stands.until, Date.now() + READ_MS) };
+        setSealed(v);
+      }, soon);
+    };
+    const stop = renew(stands.until, reread, undefined, soonEnough(lasted.current));
+    return () => {
+      on = false;
+      stop();
+      clearTimeout(t);
+    };
+  }, [stands, p]);
+  // Something couldn't be read and nobody said no, or a close has no answer yet: it is asked again by itself, and what it said stays until then.
+  useEffect(() => {
+    if (!sealed || !('refused' in sealed) || !(sealed.again || sealed.refused === 'next.held')) return;
     const t = setTimeout(() => revise((i) => i + 1), SOON);
     return () => clearTimeout(t);
   }, [sealed]);
@@ -1310,15 +1366,16 @@ export function Review({
   }
   async function send() {
     if (!sealed || 'refused' in sealed || lock.current || out || turning) return;
-    if (Date.now() >= sealed.until) return;
-    const d = sealed.draft;
+    const read = was.current && Date.now() < was.current.until ? was.current.is : sealed;
+    if (Date.now() >= read.until) return;
+    const d = read.draft;
     if (d.do === 'open' || d.do === 'flip') {
       const q = (quoteMarket === d.market ? quoteSource : p.quote(d.market)).read();
       const why = !navigator.onLine
         ? 'you were offline'
         : q.is !== 'known' || Date.now() - q.at > 15000
           ? 'the price had stopped updating'
-          : p.account.read().is !== 'known'
+          : val(p.account.read()) == null
             ? 'your account couldn’t be read'
             : null;
       if (why) {
@@ -1329,6 +1386,7 @@ export function Review({
       }
     }
     lock.current = true;
+    setSealed(read);
     refuse(null);
     sentAt.current = Date.now();
     setBusy(true);
@@ -1336,7 +1394,7 @@ export function Review({
     ask(false);
     quit.current = new AbortController();
     try {
-      const answer = await p.send(sealed, { stop: quit.current.signal, left: () => leaves(true) });
+      const answer = await p.send(read, { stop: quit.current.signal, left: () => leaves(true) });
       if (answer.result === 'refused' && answer.code === 'next.stopped') {
         close();
         tell(answer.words, true);
@@ -1344,7 +1402,7 @@ export function Review({
       }
       result(answer);
       if (options.sounds && answer.result === 'refused') chime('refused');
-      if (answer.result === 'accepted') accepted(sealed.draft);
+      if (answer.result === 'accepted') accepted(d);
     } catch {
       result({ result: 'unanswered', words: 'Order unconfirmed. Don’t send it again. Check Positions and Open orders.' });
     } finally {
@@ -1362,7 +1420,7 @@ export function Review({
     if (left)
       return (asked ? 'Already on its way, so it can’t be stopped. The answer comes here' : 'Sent. Waiting for the exchange') + after;
     if (asked) return 'Stopping…';
-    return (after ? 'The exchange is slow. Nothing is sent yet, Esc stops it' : 'Checking with the exchange…') + after;
+    return (after ? 'This takes longer than usual. Nothing is sent yet, Esc stops it' : 'Checking once more…') + after;
   }
   // No answer isn't the end: the market is held until the exchange knows. Then the same order is asked for once more, which never sends
   // it twice, and this window turns into its receipt.
@@ -1425,14 +1483,13 @@ export function Review({
       ) : (
         <Confirm
           hold={revision === 0 ? hold : undefined}
-          key={sealed.id}
+          key={`${revision}.${other}`}
           tab={!offered.current}
           instead={instead}
           turning={turning}
           no={no}
           sealed={sealed}
           send={send}
-          refresh={refresh}
           busy={busy}
           says={says}
         />

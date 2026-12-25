@@ -696,16 +696,30 @@ function Said({ stage }: { stage: Stage }) {
   );
 }
 const volume = (v: number) => short(v.toFixed(4));
+/** The same words as where the exchange gave no answer: it is asked again by itself every few seconds, and draws as soon as there is something. */
+const LATE = 'The candles are late. We keep asking.';
+const LATE_MS = 10_000;
+function useLate(waits: boolean): boolean {
+  const [late, set] = useState(false);
+  useEffect(() => {
+    set(false);
+    if (!waits) return;
+    const t = setTimeout(() => set(true), LATE_MS);
+    return () => clearTimeout(t);
+  }, [waits]);
+  return late;
+}
 function Reading({ stage, m, w }: { stage: Stage; m: Market; w: number }) {
   const r = useSlot(stage.reading),
     c = r.candle,
     s = useSlot(stage.state),
     plug = usePlug(),
-    q = useFeed(useMemo(() => plug.quote(m.id), [plug, m.id]));
+    q = useFeed(useMemo(() => plug.quote(m.id), [plug, m.id])),
+    late = useLate(!c && s.is === 'loading');
   if (!c)
     return (
-      <div className="pending">
-        {s.is === 'loading' ? 'Loading candles…' : s.is === 'unknown' ? s.why || 'No candles' : 'No candles yet'}
+      <div className="pending" role="status">
+        {s.is === 'loading' ? (late ? LATE : 'Loading candles…') : s.is === 'unknown' ? s.why || 'No candles' : 'No candles yet'}
       </div>
     );
   const waits = stage.waits && !r.chosen; // only the price is here, its candle is on its way

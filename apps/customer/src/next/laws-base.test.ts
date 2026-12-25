@@ -8,7 +8,7 @@ import { answer, reckon } from './base/command/typed.ts';
 import { amountOf, answered, describe as describeDraft, meaning } from './base/command/words.ts';
 import { NOT_YET, sameKnown, still } from './base/known.ts';
 import { liquidationOf } from './base/liquidation.ts';
-import { madeBy, madeUntil, shareOf } from './base/made.ts';
+import { exactGain, madeBy, madeUntil, shareOf } from './base/made.ts';
 import { backFrom, behind, doorBefore, hrefOf, isOwn, signInAt, visitAt } from './places.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
@@ -154,6 +154,11 @@ describe('base/made invariants (#17624, #18253)', () => {
     // Half-cent rounds half-up away from zero, never IEEE-754 half-to-even.
     expect(madeBy(change({ coins: '1.005' }))).toBe('1.01');
     expect(madeBy(change({ coins: '-1.005' }))).toBe('-1.01');
+    // Catches: two large offsetting changes swallowing fractional cents before a chart subtracts or a share divides.
+    const offset = change({ from: '1', trading: '10000000000000001.005', fees: '-10000000000000000' });
+    expect(exactGain(offset)).toBe('1.005');
+    expect(shareOf(offset)).toBe('1.005');
+    expect(madeBy(offset)).toBe('1.01');
     // Pure deposit or withdrawal has zero gain/loss.
     expect(madeBy(change({ deposits: '2500', withdrawals: '-500' }))).toBe('0');
   });

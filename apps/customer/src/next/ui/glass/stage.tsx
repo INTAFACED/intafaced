@@ -37,11 +37,12 @@ import { LinesAt, type Line, type Shown } from './stage-lines.ts';
 import { AwayIs, Buy, Everything, LineIs, NextIs, PlaceIs, ToldIs } from './stage-lists.tsx';
 import { MoneyIn, isMoney } from './stage-money.tsx';
 import { Own } from './stage-own.tsx';
-import { onItsWay } from './stage-parts.tsx';
+import { brief, useStageKeys, type RoomProps } from './stage-keys.ts';
 import { ShareTrade, TakenForm } from './stage-taken.tsx';
 import { LostIs, Receipt, Review, ReviewSale, SoldSlip } from './stage-sure.tsx';
 import { useOn } from '../columns/kept.ts';
 import './stage.css';
+export { brief, useStageKeys, type RoomProps };
 
 /** The coin a page is about, so that its picture stays beside whatever is done with it. */
 export function coinIn(plug: Plug, p: Page | undefined): string | null {
@@ -75,11 +76,6 @@ export function coinIn(plug: Plug, p: Page | undefined): string | null {
   }
 }
 const LONE: Col = { lane: 'stage', at: 0, pick: null, span: 1, rows: 26, next: null, from: null };
-export interface RoomProps {
-  trail: readonly Page[];
-  back(to: number): void;
-  shut(): void;
-}
 type Props = RoomProps;
 /** The coin whose picture stands at the left: the last one on the way here. Beside Home there always is one, so that the chart never makes way for a list. */
 function useCoin(trail: readonly Page[], always: boolean): string | null {
@@ -421,23 +417,4 @@ export function CoinIs({
       ) : null}
     </div>
   );
-}
-export const brief = (v: Dec): string => {
-  const n = Number(v);
-  return n >= 1e9 ? `${(n / 1e9).toFixed(2)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(0)}M` : `${(n / 1e3).toFixed(0)}K`;
-};
-export function useStageKeys(on: boolean, back: () => void): void {
-  const b = useRef(back);
-  b.current = back;
-  useEffect(() => {
-    if (!on) return;
-    const f = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && !e.defaultPrevented) {
-        e.preventDefault();
-        if (!onItsWay()) b.current();
-      }
-    };
-    addEventListener('keydown', f);
-    return () => removeEventListener('keydown', f);
-  }, [on]);
 }

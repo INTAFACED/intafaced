@@ -1,4 +1,5 @@
 /** The pages without a coin: everything he has, one place, what comes next, one line of what happened, what was said, and the coins to buy. Each in one narrow column, with one figure or one word that leads. */
+import { madeBy, madeUntil } from '../../base/made.ts';
 import { isZero, toPixel } from '../../base/dec.ts';
 import { useId, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { useLive } from '../../base/use-live.ts';
@@ -6,7 +7,7 @@ import type { Dec, Holding, Plug, Point, Range, Live } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Where } from '../../plug/money.ts';
 import { buysWith } from '../columns/can.ts';
-import { booked } from '../columns/cents.ts';
+import { booked, listed } from '../columns/cents.ts';
 import { Brings, Made, sharesOf, soon, swapOf, type Soon } from '../columns/home.tsx';
 import {
   Away,
@@ -183,7 +184,7 @@ export function Everything(): JSX.Element {
     [range, set] = useState<Range>('1W'),
     a = useKnown(seenOf(plug).account),
     had = useHad(),
-    c = useKnown(plug.change(range, 'everything')),
+    c = madeUntil(useLive(plug.change(range, 'everything')), a?.everything),
     points = useKnown(plug.worth(range, 'everything')),
     places = useKnown(plug.money?.places) ?? [],
     gaps = useKnown(plug.money?.gaps) ?? [];
@@ -203,8 +204,8 @@ export function Everything(): JSX.Element {
             ['Funding', c.funding],
             ['Fees', c.fees],
           ] as const
-        ).filter(([, v]) => Number(v));
-  const made = c ? why.reduce((n, [w, v]) => (w === 'You added' || w === 'You took out' ? n : n + Number(v)), 0) : null;
+        ).filter(([, v]) => !isZero(v));
+  const made = c && madeBy(c);
   return (
     <div className="lists">
       <Head name="Everything you have">
@@ -216,7 +217,7 @@ export function Everything(): JSX.Element {
           <span>{had}</span>
         ) : made === null ? null : (
           <span>
-            <b className={tone(made.toFixed(2))}>{cash(made.toFixed(2), true)}</b> {UNTIL[range]}
+            <b className={tone(made)}>{cash(made, true)}</b> {UNTIL[range]}
           </span>
         )}
       </div>
@@ -513,7 +514,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
           {swap ? (
             <strong>{swap.bought ? swap.coin : cash(swap.usd)}</strong>
           ) : brought(x) ? (
-            <strong className={tone(brought(x))}>{cash(brought(x), true)}</strong>
+            <strong className={tone(brought(x))}>{listed(x.what, brought(x)!, true)}</strong>
           ) : null}
           <small>
             {day(x.at)}, {hour(x.at)}
@@ -541,7 +542,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
             <>
               {paid ? null : (
                 <Tell name={swap && !swap.bought ? 'Made by its price, after this fee' : 'Changed what you have by'}>
-                  <Did of={l.effect} />
+                  <Did of={l.effect} what={l.what} />
                 </Tell>
               )}
               {l.fee === null ? (

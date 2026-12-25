@@ -100,7 +100,9 @@ export function useAskedTime(plug: Plug, text: string): Known<unknown> {
       ? feesOver(plug, paid)
       : asksToWalk(t)
         ? (plug.walkAway ?? plug.leaving)
-        : undefined;
+        : /\bif\b/i.test(t)
+          ? plug.money?.gaps
+          : undefined;
   return useLive<unknown>(source ?? NEVER);
 }
 /** What everything cost in that time. Where an engine doesn't tell it alone, it comes with what changed. */

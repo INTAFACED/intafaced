@@ -44,6 +44,7 @@ import { createOrders } from './orders/engine';
 import { bothFirst, coinOf, feeShare } from './orders/words';
 import { createRest } from './rest';
 import { createReading } from './reading';
+import { startCandlesKept } from './candles-kept';
 import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
@@ -615,7 +616,16 @@ const door = createDoor({
 export function openPlug(): { plug: Plug; door: AtDoor; stop(): void } {
   // A link to somebody's trade leaves the address before anything else reads it.
   watchSharedTrades();
-  const stops = [remember(), startWallet(), access.start(), orders.start(), waiting.start(), day.start(), sending.start()];
+  const stops = [
+    remember(),
+    startCandlesKept(),
+    startWallet(),
+    access.start(),
+    orders.start(),
+    waiting.start(),
+    day.start(),
+    sending.start(),
+  ];
   return {
     plug,
     door,

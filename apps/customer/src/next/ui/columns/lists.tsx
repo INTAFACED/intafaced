@@ -7,7 +7,7 @@ import { isOld } from '../../base/old.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Draft } from '../../plug.ts';
 import type { ActivityAsk } from '../../plug/money.ts';
-import { booked } from './cents.ts';
+import { booked, listed } from './cents.ts';
 import {
   Away as Far,
   Chips,
@@ -177,7 +177,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
             // what came of it: the coin, or the dollars. What went stands under it.
             <>{swap.bought ? swap.coin : cash(swap.usd)}</>
           ) : brought(x) ? (
-            <span className={tone(brought(x))}>{cash(brought(x), true)}</span>
+            <span className={tone(brought(x))}>{listed(x.what, brought(x)!, true)}</span>
           ) : (
             ''
           )
@@ -213,7 +213,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
               <>
                 {paid ? null : (
                   <Fact name={swap && !swap.bought ? 'Made by its price, after this fee' : 'Changed what you have by'}>
-                    <Did of={l.effect} />
+                    <Did of={l.effect} what={l.what} />
                   </Fact>
                 )}
                 {l.fee !== null && isZero(l.fee) ? null : (
