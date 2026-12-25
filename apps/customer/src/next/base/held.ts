@@ -1,8 +1,21 @@
 /** What a stop or a target can end, in one shape for every form and list: an open trade, or a coin somebody owns. */
-import type { Dec, Draft, Exit, Fired, Guard, MarketId, Owned, Position, Preview, Side } from '../plug.ts';
+import type { Dec, Draft, Exit, Fired, Guard, Known, MarketId, Owned, Position, Preview, Side } from '../plug.ts';
 import { coverOf, type Cover } from './cover.ts';
 import { cmp, mul, sub } from './dec.ts';
 import { aheadAt, atStop, atTarget } from './exits.ts';
+
+/** A cached position keeps its last prices but cannot certify today's exits. */
+export const aged = (p: Position): Position => (p.guardsRead === 'known' ? { ...p, guardsRead: 'old' } : p);
+export function positionsWithExits(k: Known<readonly Position[]>): readonly Position[] | null {
+  return k.is === 'old' ? k.value.map(aged) : k.is === 'known' ? k.value : null;
+}
+export function coinsWithStops(k: Known<readonly Owned[]> | undefined): readonly Owned[] | null {
+  return k?.is === 'old'
+    ? k.value.map((o) => (o.stopsRead === 'known' ? { ...o, stopsRead: 'old' } : o))
+    : k?.is === 'known'
+      ? k.value
+      : null;
+}
 
 export interface Held {
   readonly market: MarketId;
@@ -55,7 +68,7 @@ export const coverIn = ({ read, guards, ...h }: Held): Cover => coverOf({ ...h, 
 /** A previous stop can still be drawn at its old price, but only a fresh read says what protects the position now. */
 export function currentStop(p: Position | Held): Cover {
   const read = 'read' in p ? p.read : p.guardsRead;
-  if (p.stop && read !== 'known') return { is: 'unread' };
+  if (read !== 'known') return { is: 'unread' };
   return 'read' in p ? coverIn(p) : coverOf(p);
 }
 /** What setting this end sends. The target of a coin is a sale at that price: the one that waits already, or a new one of all of it. */

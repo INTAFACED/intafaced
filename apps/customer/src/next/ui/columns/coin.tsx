@@ -1,7 +1,7 @@
 /** One coin, share or metal: where its price stands between your own things, what of it is yours, and how it moves. */
 import { makes } from './cents.ts';
-import { shareCovered } from '../../base/cover.ts';
-import { currentStop } from '../../base/held.ts';
+import { coverOf, several, shareCovered } from '../../base/cover.ts';
+import { coinsWithStops, currentStop, positionsWithExits } from '../../base/held.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { add, cmp, neg } from '../../base/dec.ts';
 import { dearestFirst } from '../../base/distance.ts';
@@ -54,6 +54,9 @@ const NONE: Live<readonly Owned[]> = { read: () => ({ is: 'loading' }), watch: (
 /** What the line of its stop is called: "Stop, 6% of it" where that is all it closes. */
 const stopWord = (p: Position, line = false): string => {
   const c = currentStop(p);
+  if (c.is === 'unread' && p.stop && p.guardsRead === 'old') return 'Last stop, not checked';
+  if (several(p) && (c.is === 'part' || c.is === 'whole'))
+    return c.is === 'whole' ? 'First stop' : `First stop, ${shareCovered(c, p.size)} in all`;
   switch (c.is) {
     case 'late':
       return 'Stop after liquidation';
@@ -69,21 +72,28 @@ const stopWord = (p: Position, line = false): string => {
       return !line && p.stop?.ahead ? 'Stop, from now' : 'Stop';
   }
 };
+function coinStop(coin: Owned): string {
+  if (coin.stopsRead !== 'known') return coin.stop && coin.stopsRead === 'old' ? 'Last stop, not checked' : 'Stop not read';
+  if (!coin.stop) return 'No stop';
+  const c = coverOf({ size: coin.size, stop: coin.stop, guardsRead: coin.stopsRead });
+  return c.is === 'part' ? `Stop, ${shareCovered(c, coin.size)} of it` : 'Stop';
+}
 export function useMarks(a: Asset | null): readonly Mark[] {
   const plug = usePlug();
   useLive(plug.orders);
   const marks = (x: Position) =>
-    [x.market, x.entry, x.stop?.trigger, x.stop?.covers, x.stop?.bare, x.size, x.target?.trigger, x.guardsRead].join('|');
+    [x.market, x.entry, x.stop?.trigger, x.stop?.covers, x.stop?.bare, x.size, x.target?.trigger, x.guardsRead, several(x)].join('|');
+  const coinMark = (x: Owned) => [x.market, x.stop?.trigger, x.stop?.covers, x.stopsRead, x.size].join('|');
   usePart(plug.positions, (p) => p.map(marks).join());
-  usePart(plug.owned ?? NONE, (all) => all.map((x) => x.market + x.stop?.trigger).join());
+  usePart(plug.owned ?? NONE, (all) => all.map(coinMark).join());
   const alerts = useKnown(plug.daily?.alerts);
-  const owned = known(plug.owned?.read()),
+  const owned = coinsWithStops(plug.owned?.read()),
     orders = known(plug.orders.read()),
-    positions = known(plug.positions.read()),
+    positions = positionsWithExits(plug.positions.read()),
     key =
       (orders ?? []).map((o) => o.id + o.price).join() +
       (positions ?? []).map(marks).join() +
-      (owned ?? []).map((x) => x.market + x.stop?.trigger).join() +
+      (owned ?? []).map(coinMark).join() +
       a?.id +
       (alerts?.list.length ?? 0);
   return useKept([key], () => {
@@ -97,7 +107,8 @@ export function useMarks(a: Asset | null): readonly Mark[] {
     }
     // Its target is a sale that waits, and that is drawn with the orders.
     const coin = owned?.find((x) => a.markets.includes(x.market));
-    if (coin?.stop) out.push({ price: coin.stop.trigger, word: p ? `Stop, ${a.symbol} you own` : 'Stop', kind: 'stop', of: coin.market });
+    if (coin?.stop)
+      out.push({ price: coin.stop.trigger, word: coinStop(coin) + (p ? `, ${a.symbol} you own` : ''), kind: 'stop', of: coin.market });
     for (const o of orders ?? [])
       if (a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target' && o.price)
         out.push({ price: o.price, word: `${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size, 4)}`, kind: o.side });
@@ -111,10 +122,10 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
     // Somebody nobody knows yet has nothing here, and no line is needed to say so.
     stranger = useKnown(plug.who)?.as === 'visitor',
     mine = (useKnown(plug.holdings) ?? []).filter((h) => h.asset === a.symbol),
-    p = (useKnown(plug.positions) ?? []).find((x) => a.markets.includes(x.market)),
+    p = positionsWithExits(useLive(plug.positions))?.find((x) => a.markets.includes(x.market)),
     m = useMarket(p?.market ?? a.main),
     own = useMarket(a.main),
-    coin = (useKnown(plug.owned) ?? []).find((x) => x.asset === a.symbol),
+    coin = coinsWithStops(useLive(plug.owned ?? NONE))?.find((x) => x.asset === a.symbol),
     coinIs = useMarket(coin?.market),
     cover = p && currentStop(p),
     stop = cover?.is === 'unread' ? null : p?.stop,
@@ -172,9 +183,15 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
                     id={`own:${what}`}
                     to={{ k: 'exit', id: a.id, market: coin.market, what }}
                     warn={what === 'stop' && !e}
-                    name={e ? word : unread ? 'Stop not read' : `No ${what}`}
-                    a={e ? priced(coinIs, e.trigger) : ''}
-                    b={e ? <span className={tone(brings)}>{brings ? makes(brings) : ''}</span> : 'Set one'}
+                    name={what === 'stop' ? coinStop(coin) : e ? word : `No ${what}`}
+                    a={
+                      e
+                        ? priced(coinIs, e.trigger)
+                        : unread && coin.stopsRead === 'old' && coin.stop
+                          ? priced(coinIs, coin.stop.trigger)
+                          : ''
+                    }
+                    b={e ? <span className={tone(brings)}>{brings ? makes(brings) : ''}</span> : unread ? '' : 'Set one'}
                     c={e ? <Away id={coin.market} to={e.trigger} /> : ''}
                   />
                 );
@@ -216,7 +233,15 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
             to={{ k: 'exit', id: a.id, market: p.market, what: 'stop' }}
             warn={cover?.is !== 'whole'}
             name={stopWord(p)}
-            a={stop ? priced(m, stop.trigger) : p.fired ? stillGoes({ side: p.side, fired: p.fired }, a.symbol, (x) => many(x, 8)) : ''}
+            a={
+              stop
+                ? priced(m, stop.trigger)
+                : p.guardsRead === 'old' && p.stop
+                  ? priced(m, p.stop.trigger)
+                  : p.guardsRead === 'known' && p.fired
+                    ? stillGoes({ side: p.side, fired: p.fired }, a.symbol, (x) => many(x, 8))
+                    : ''
+            }
             b={
               stop && cover?.is !== 'late' ? (
                 <span className={tone(atExit(stop))}>{cash(atExit(stop), true)}</span>
@@ -233,7 +258,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
             to={{ k: 'exit', id: a.id, market: p.market, what: 'target' }}
             name={p.target ? (p.target.ahead ? 'Target, from now' : 'Target') : p.guardsRead === 'known' ? 'No target' : 'Target not read'}
             a={p.target ? priced(m, p.target.trigger) : ''}
-            b={p.target ? <span className={tone(atExit(p.target))}>{makes(atExit(p.target))}</span> : 'Set one'}
+            b={p.target ? <span className={tone(atExit(p.target))}>{makes(atExit(p.target))}</span> : unread ? '' : 'Set one'}
             c={p.target ? <Away id={p.market} to={p.target.trigger} /> : ''}
           />
           {p.liquidation ? (

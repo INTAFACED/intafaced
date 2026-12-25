@@ -4,12 +4,13 @@
  */
 import type { ComponentType, JSX, ReactNode } from 'react';
 import { bareOf, several } from '../../base/cover.ts';
-import { currentStop } from '../../base/held.ts';
+import { useLive } from '../../base/use-live.ts';
+import { currentStop, positionsWithExits } from '../../base/held.ts';
 import { firedWay } from '../../base/fired.ts';
 import { cmp, isZero, mul, places, round, sub } from '../../base/dec.ts';
 import { money } from '../../base/format.ts';
 import type { Dec, Exit, Market, MarketId, OrderRecord, Time } from '../../plug.ts';
-import { cash, many, priced, tone, useKnown, useMarket, usePlug } from './kit.tsx';
+import { cash, many, priced, tone, useMarket, usePlug } from './kit.tsx';
 import { booked, gets } from './cents.ts';
 import { timeWords } from './locale.ts';
 import { closed, countsWords, worthOf, type Made } from './made.ts';
@@ -145,7 +146,7 @@ export function GuardedNow({
   const plug = usePlug(),
     m = useMarket(market),
     b = baseOf(plug, market),
-    p = (useKnown(plug.positions) ?? []).find((x) => x.market === market);
+    p = positionsWithExits(useLive(plug.positions))?.find((x) => x.market === market);
   if (!p || (since !== undefined && (p.openedAt === null || since < p.openedAt))) return null;
   const stop = currentStop(p),
     covers = (exit: Exit, what: 'stop' | 'target'): ReactNode => {
@@ -156,7 +157,7 @@ export function GuardedNow({
       const much = `${many(sub(p.size, bareOf(exit, p.size)), 8)} of ${many(p.size, 8)} ${b}, ${at}`;
       return what === 'stop' ? <span className="warn">{much}</span> : much;
     };
-  const { fired } = p,
+  const fired = p.guardsRead === 'known' ? p.fired : null,
     [did, goes] = firedWay(p.side),
     from = fired?.trigger ? `the stop at ${priced(m, fired.trigger)}` : 'its stops',
     size = (x: Dec): string => `${many(x, 8)} ${b}`;
@@ -165,7 +166,11 @@ export function GuardedNow({
       {over}
       <One name="Protected now">
         {stop.is === 'unread' ? (
-          'not read'
+          p.guardsRead === 'old' && p.stop ? (
+            `not read now, last at ${priced(m, p.stop.trigger)}`
+          ) : (
+            'not read'
+          )
         ) : p.stop ? (
           covers(p.stop, 'stop')
         ) : stop.is === 'fired' ? (
@@ -184,7 +189,7 @@ export function GuardedNow({
           </One>
         </>
       ) : null}
-      {p.target ? <One name="Target">{covers(p.target, 'target')}</One> : null}
+      {p.target && p.guardsRead === 'known' ? <One name="Target">{covers(p.target, 'target')}</One> : null}
     </>
   );
 }

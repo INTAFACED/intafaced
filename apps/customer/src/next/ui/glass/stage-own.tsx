@@ -1,12 +1,13 @@
 import { groupReasons, halfOf } from '../columns/half.ts';
 /** What stands beside the chart before anything is pressed: what you can do, what of it is yours, what waits, what it made you, and what is usual for it. */
-import { shareCovered } from '../../base/cover.ts';
+import { several, shareCovered } from '../../base/cover.ts';
 import { memo, useContext, useMemo, type JSX, type ReactNode } from 'react';
 import { add, cmp, mul, neg, sub, toStep, toPixel } from '../../base/dec.ts';
 import { atExit } from '../../base/exits.ts';
-import { currentStop, heldIn, type Held } from '../../base/held.ts';
+import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
+import { NOT_YET } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
-import type { Dec, Holding, MarketId } from '../../plug.ts';
+import type { Dec, Holding, MarketId, Owned } from '../../plug.ts';
 import type { Asset, Facts } from '../../plug/markets.ts';
 import { sharesOf } from '../columns/home.tsx';
 import {
@@ -198,7 +199,7 @@ const bought = (all: readonly Holding[]): boolean => all.every((h) => h.bought &
 function Has({ a }: { a: Asset }): JSX.Element | null {
   const plug = usePlug(),
     go = useGo(),
-    coin = (useKnown(plug.owned) ?? []).find((x) => x.asset === a.symbol),
+    coin = coinsWithStops(useLive<readonly Owned[]>(plug.owned ?? NOT_YET))?.find((x) => x.asset === a.symbol),
     h = coin ? heldIn(coin.market, { positions: null, owned: [coin] }) : null,
     m = useMarket(a.main),
     holdings = useKnown(plug.holdings);
@@ -258,10 +259,12 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
   const go = useGo(),
     m = useMarket(h.market),
     c = what === 'stop' ? currentStop(h) : null,
-    e = c?.is === 'unread' ? null : h[what],
-    brings = c?.is === 'late' ? null : (atExit(e) ?? (h.coin ? (e?.open ?? null) : null)),
+    e = h.read === 'known' ? h[what] : null,
+    split = several(h, what),
+    last = h.read === 'old' ? h[what] : null,
+    brings = split || c?.is === 'late' ? null : (atExit(e) ?? (h.coin ? (e?.open ?? null) : null)),
     bare = !!e && brings === null,
-    none = c ? c.is === 'none' : !e && (h.coin || h.read === 'known'),
+    none = c ? c.is === 'none' : !e && h.read === 'known',
     part = c?.is === 'part' ? shareCovered(c, h.size) : null;
   return (
     <button type="button" className={`t-end${none ? ' none' : ''}`} onClick={() => go({ k: 'exit', id: a.id, market: h.market, what })}>
@@ -274,13 +277,19 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
           </>
         ) : null}
       </span>
-      <strong className={e ? tone(brings) : what === 'stop' && none ? 'warn' : ''}>
+      <strong className={e ? tone(brings) : what === 'stop' && (none || c?.is === 'fired' || !!last) ? 'warn' : ''}>
         {bare ? (
-          priced(m, e.trigger)
+          split ? (
+            `first at ${priced(m, e.trigger)}`
+          ) : (
+            priced(m, e.trigger)
+          )
         ) : e ? (
           <>
             {cash(brings, true)} <i>{e.ahead ? 'from now' : 'from entry'}</i>
           </>
+        ) : last ? (
+          `${priced(m, last.trigger)}, not checked`
         ) : c?.is === 'fired' ? (
           'fired, not done yet'
         ) : none ? (
@@ -329,7 +338,7 @@ export function TradeCard({
 }): JSX.Element | null {
   const plug = usePlug(),
     go = useGo(),
-    p = known(useLive(plug.positions))?.find((x) => x.market === market),
+    p = positionsWithExits(useLive(plug.positions))?.find((x) => x.market === market),
     m = useMarket(market);
   if (!p || !a) return null;
   const half = quiet ? null : halfOf(plug, market, a.symbol);

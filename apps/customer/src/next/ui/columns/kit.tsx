@@ -6,9 +6,9 @@ import { farTold } from '../../base/distance.ts';
 import { dollars } from '../../base/dollars.ts';
 import * as f from '../../base/format.ts';
 import type { ProductProps } from '../../base/house.ts';
-import { heldIn, type Held } from '../../base/held.ts';
+import { coinsWithStops, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
 import { useLive, useNow, usePart } from '../../base/use-live.ts';
-import type { Dec, Holding, Known, Live, Market, MarketId, Plug, Problem, Quote } from '../../plug.ts';
+import type { Owned, Dec, Holding, Known, Live, Market, MarketId, Plug, Problem, Quote } from '../../plug.ts';
 import type { Gap } from '../../plug/money.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { State } from '../../base/command/index.ts';
@@ -96,7 +96,10 @@ export function saleBalance(
 /** What stands in this market and a stop or a target can end: a trade, or a coin that is owned. */
 export function useHeld(market: MarketId): Held | null {
   const plug = usePlug();
-  return heldIn(market, { positions: useKnown(plug.positions), owned: useKnown(plug.owned) });
+  return heldIn(market, {
+    positions: positionsWithExits(useLive(plug.positions)),
+    owned: coinsWithStops(useLive<readonly Owned[]>(plug.owned ?? NEVER)),
+  });
 }
 /** For whatever says something of a longer time than a week. An account that is only watched has no more than that week. */
 export const everyTrade = (plug: Plug): Plug['trades'] => plug.money?.trades ?? plug.trades;
