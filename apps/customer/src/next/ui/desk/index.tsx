@@ -68,6 +68,7 @@ import './commands.css';
 import './after/after.css';
 import './look/finish.css';
 import type { ProductProps, Room } from '../../base/house';
+import { chosenName } from '../../base/named';
 import { pageSize, sharpOf } from '../../base/size';
 import { usePrices, useUnsure } from '../../base/prices';
 import { HandsContext, type Hands, type Held } from './parts';
@@ -197,7 +198,7 @@ function AccountBox() {
       {out && (
         <div className="facts">
           <div className="spread">
-            {name ?? 'Your account'}
+            {chosenName(name) ?? 'Your account'}
             <button className="signOut" onClick={out}>
               Sign out
             </button>
@@ -282,7 +283,7 @@ function Top() {
           <button onClick={() => go('door')}>Sign in</button>
         ) : (
           <button className="avatar tip" aria-label={own} aria-describedby="desk-new" onClick={() => go(p.person ? 'account' : 'home')}>
-            {who?.name?.slice(0, 2).toUpperCase() ?? 'Me'}
+            {chosenName(who?.name)?.slice(0, 2).toUpperCase() ?? 'Me'}
             <span role="tooltip">{own}</span>
             {p.daily ? <NewHere inbox={p.daily.inbox} /> : null}
           </button>

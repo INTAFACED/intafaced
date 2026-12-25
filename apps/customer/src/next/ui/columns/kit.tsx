@@ -2,6 +2,7 @@
 import { dateWords } from './locale.ts';
 import { createContext, memo, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { abs, cmp, isDec, round, sign, toPixel } from '../../base/dec.ts';
+import { farTold } from '../../base/distance.ts';
 import * as f from '../../base/format.ts';
 import type { ProductProps } from '../../base/house.ts';
 import { heldIn, type Held } from '../../base/held.ts';
@@ -176,27 +177,20 @@ export const Moved = memo(function Moved({ id, live }: { id: MarketId; live?: bo
 });
 /** How far the price has to go until there. */
 export const Away = memo(function Away({ id, to }: { id: MarketId; to: Dec }): JSX.Element {
-  const p = quoteOf(id, false, (q) => {
-    const n = toPixel(q.mark);
-    return n ? Math.round(Math.abs(Number(to) / n - 1) * 1000) / 10 : null;
-  });
-  return <span>{p === null || p === undefined ? '–' : p >= 100 ? '>99%' : `${p.toFixed(1)}%`}</span>;
+  const m = useMarket(id),
+    far = quoteOf(id, false, (q) => farTold(q.mark, to, m?.priceStep(to) ?? '0.01'));
+  // a distance between two prices is no amount of theirs, so the eye leaves its dollars alone
+  return <span data-open>{far ?? '–'}</span>;
 });
 /** The same with its direction, which no side and no kind of exit tells for certain: "6.1% below now". */
 export const Off = memo(function Off({ id, to }: { id: MarketId; to: Dec }): JSX.Element {
-  const p = quoteOf(id, false, (q) => {
-    const n = toPixel(q.mark);
-    return n ? Math.round((Number(to) / n - 1) * 1000) / 10 : null;
-  });
-  return (
-    <span>
-      {p === null || p === undefined
-        ? '–'
-        : p === 0
-          ? 'at the price now'
-          : `${Math.abs(p) >= 100 ? '>99' : Math.abs(p).toFixed(1)}% ${p < 0 ? 'below' : 'above'} now`}
-    </span>
-  );
+  const m = useMarket(id),
+    said = quoteOf(id, false, (q) => {
+      const far = farTold(q.mark, to, m?.priceStep(to) ?? '0.01'),
+        way = cmp(to, q.mark);
+      return far && (way ? `${far} ${way < 0 ? 'below' : 'above'} now` : 'at the price now');
+    });
+  return <span data-open>{said ?? '–'}</span>;
 });
 /** What a price did since another moment. */
 export const Since = memo(function Since({ id, from }: { id: MarketId; from: Dec }): JSX.Element {

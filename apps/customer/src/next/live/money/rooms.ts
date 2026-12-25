@@ -8,7 +8,7 @@ import { dayDate } from '../../../shared/time';
 import * as account from '../account';
 import { soonOf } from '../moves/sending/pace';
 import { keeperOf, stays } from '../moves/sending/ways';
-import { owner, venueStatus } from '../services';
+import { owner, venueSays, venueStatus } from '../services';
 import { all, derive, has, kept, live, LOADING, map, perKey, perKeyLately, type Answer, type Get } from '../store';
 import { walked, type Ended, type Untold } from '../trades-of';
 import {
@@ -17,6 +17,7 @@ import {
   begins,
   coinsSold,
   daysOf,
+  NOT_REAL,
   resultsOf,
   rowsOf,
   statementFile,
@@ -324,7 +325,13 @@ const ready = <T>(one: Live<T>): T | null => {
   return 'value' in now ? now.value : null;
 };
 function file(of: Parameters<Money['file']>[0]): Promise<Paper | Refused> {
-  const paper = (name: string, text: string): Paper => ({ name: `intafaced-${name}.csv`, type: CSV, text });
+  const says = venueSays.read();
+  if (!has(says)) return Promise.resolve(NOT_YET);
+  const paper = (name: string, text: string): Paper => ({
+    name: `intafaced-${name}.csv`,
+    type: CSV,
+    text: says.value?.venue.practice ? text + NOT_REAL : text,
+  });
   const now = told.read();
   if ('statement' in of) {
     const one = ready(statements)?.find((row) => row.id === of.statement);

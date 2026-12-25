@@ -1,7 +1,7 @@
 /** What stands beside the chart before anything is pressed: what you can do, what of it is yours, what waits, what it made you, and what is usual for it. */
 import { shareCovered } from '../../base/cover.ts';
 import { memo, useContext, useMemo, type JSX, type ReactNode } from 'react';
-import { add, cmp, mul, neg, toStep, toPixel } from '../../base/dec.ts';
+import { add, cmp, mul, neg, sub, toStep, toPixel } from '../../base/dec.ts';
 import { atExit } from '../../base/exits.ts';
 import { heldIn, type Held, coverIn } from '../../base/held.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -522,6 +522,9 @@ export function Could({
   );
 }
 
+/** So many trades that are over have a line of their own. */
+const LISTED = 12;
+const Together = ({ of }: { of: Dec }): JSX.Element => <span className={tone(of)}>{cash(of, true)}</span>;
 /** Every trade that is over, as one small bar: up when it won. */
 function Did({ a }: { a: Asset }): JSX.Element | null {
   const plug = usePlug(),
@@ -534,7 +537,9 @@ function Did({ a }: { a: Asset }): JSX.Element | null {
   const bars = trades.slice(0, 32).reverse(),
     most = Math.max(1, ...bars.map((t) => Math.abs(Number(t.result)))),
     /** With one trade its result is the sum, the best and the worst at once: it is said a single time, with its day. */
-    one = did.trades === 1 ? (trades[0] ?? null) : null;
+    one = did.trades === 1 ? (trades[0] ?? null) : null,
+    listed = one ? [] : trades.slice(0, trades.length > LISTED ? LISTED - 1 : LISTED),
+    others = one ? 0 : did.trades - listed.length;
   const what = (t: (typeof trades)[number]): JSX.Element => (
     <>
       {t.side === 'long' ? 'Long' : 'Short'} {many(t.size, 4)}
@@ -589,11 +594,16 @@ function Did({ a }: { a: Asset }): JSX.Element | null {
         </div>
       ) : null}
       <div className="did-list">
-        {(one ? [] : trades.slice(0, 12)).map((t) => (
+        {listed.map((t) => (
           <Tell key={t.id} name={what(t)} was={when(t.closedAt)}>
             <span className={tone(t.result)}>{cash(t.result, true)}</span>
           </Tell>
         ))}
+        {listed.length && others > 0 ? (
+          <Tell name={`${others} earlier`} was="">
+            <Together of={sub(did.closed, add('0', ...listed.map((t) => t.result)))} />
+          </Tell>
+        ) : null}
       </div>
     </Group>
   );

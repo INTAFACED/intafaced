@@ -2,6 +2,7 @@
 import { dateWords } from '../columns/locale.ts';
 import { memo, useCallback, useEffect, useRef, type JSX } from 'react';
 import { fromPixel, toPixel } from '../../base/dec.ts';
+import { highestFirst } from '../../base/distance.ts';
 import type { Candle, Dec, Market, MarketId, Step } from '../../plug.ts';
 import { uncovered } from '../../base/veil.ts';
 import { WAY, hearCandles, steps, together, words, type Span } from '../columns/chart.tsx';
@@ -239,7 +240,7 @@ export const Candles = memo(function Candles({
       if (!under) g.fillText(word, X, bottom + 15);
     }
     // what is written at the right, each line with room for itself
-    const tags = [
+    const tags = highestFirst([
         ...lines.map((q) => ({
           id: q.id,
           v: toPixel(q.price),
@@ -250,12 +251,10 @@ export const Candles = memo(function Candles({
           drag: !!q.drag,
         })),
         { id: 'last', v: now, word: '', color: '#fff', kind: 'last', bright: true, drag: false },
-      ]
-        .map((q) => {
-          const Y = raw(q.v);
-          return { ...q, at: Y < 4 ? 10 : Y > bottom - 2 ? bottom - 10 : snap(Y), out: Y < 4 ? '↑ ' : Y > bottom - 2 ? '↓ ' : '' };
-        })
-        .sort((a, b) => a.at - b.at),
+      ]).map((q) => {
+        const Y = raw(q.v);
+        return { ...q, at: Y < 4 ? 10 : Y > bottom - 2 ? bottom - 10 : snap(Y), out: Y < 4 ? '↑ ' : Y > bottom - 2 ? '↓ ' : '' };
+      }),
       tall = 21,
       place = tags.map((q) => q.at),
       firm = (q: { bright: boolean }): boolean => q.bright;
