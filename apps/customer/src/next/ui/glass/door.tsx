@@ -2,13 +2,23 @@
  * The way to the desk, alone at the bottom left. It is the one thing here that isn't glass: a small piece of the desk itself, in the desk's own
  * black. Under the hand it says what waits there. What it looks like is one component, `DoorFace`; what a press does is shell.ts.
  */
-import { useState, type JSX } from 'react';
+import { useEffect, useRef, useState, type JSX, type PointerEvent } from 'react';
 import { useLive } from '../../base/use-live.ts';
-import type { Dec, Plug } from '../../plug.ts';
+import type { Dec, MarketId, Plug } from '../../plug.ts';
 import { Price, Moved, cash, tone } from '../columns/kit.tsx';
 import { useWhy } from '../columns/state.tsx';
 import { known } from '../columns/trail.ts';
 import { DoorFace } from './door-face.tsx';
+
+/** Match the desk's default opening market without importing desk code. */
+function deskMarketOf(plug: Plug): MarketId {
+  const quotes = known(plug.quotes.read()),
+    markets = known(plug.markets.read());
+  const sorted = markets
+    ?.filter((m) => m.open && m.kind === 'perp' && m.group === 'crypto' && quotes?.[m.id]?.volume24h)
+    .sort((a, b) => Number(quotes?.[b.id]?.volume24h) - Number(quotes?.[a.id]?.volume24h));
+  return sorted?.[0]?.id ?? 'BTC-PERP';
+}
 
 export function Door({
   plug,
@@ -20,9 +30,25 @@ export function Door({
   /** The hand is on its way: the desk may get ready. */ near(): void;
 }): JSX.Element {
   const [on, set] = useState(false);
+  const warm = useRef<(() => void) | null>(null);
+  useEffect(() => () => warm.current?.(), []);
   const come = (): void => {
     set(true);
     near();
+  };
+  // Only on an actual press (never abandoned hover or focus): start the live book subscription ~50ms early so it arrives before click commits.
+  const press = (e: PointerEvent<HTMLButtonElement>): void => {
+    if (e.button !== 0) return;
+    near();
+    warm.current?.();
+    const stop = plug.book(deskMarketOf(plug), undefined, true).watch(() => undefined);
+    const release = (): void => {
+      clearTimeout(timer);
+      stop();
+      if (warm.current === release) warm.current = null;
+    };
+    const timer = setTimeout(release, 1500);
+    warm.current = release;
   };
   return (
     <>
@@ -31,6 +57,7 @@ export function Door({
         className="door"
         aria-label="Open the desk"
         onClick={go}
+        onPointerDown={press}
         onPointerEnter={come}
         onPointerLeave={() => set(false)}
         onFocus={come}

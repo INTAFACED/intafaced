@@ -132,3 +132,57 @@ it('gives the liquid back after the graphics were taken away and came back', () 
   vi.unstubAllGlobals();
   expect(said).toEqual(['begin', 'gone', 'begin']);
 });
+
+// Catches: returning Desk -> Home destroying and recompiling WebGL shaders instead of reusing the paused Liquid on the kept canvas.
+it('pauses and reuses the same Liquid instance across hidden/visible Activity cycles and destroys it on close', () => {
+  class Never {
+    observe(): void {}
+    disconnect(): void {}
+  }
+  vi.stubGlobal('ResizeObserver', Never);
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }));
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  vi.stubGlobal('requestAnimationFrame', () => 1);
+  vi.stubGlobal('cancelAnimationFrame', () => {});
+  vi.stubGlobal('addEventListener', () => {});
+  vi.stubGlobal('removeEventListener', () => {});
+  let contextCalls = 0;
+  const gl = new Proxy(
+    {},
+    {
+      get: (_, k) =>
+        k === 'getExtension' ? () => null : k === 'isContextLost' ? () => false : typeof k === 'string' && /^[A-Z]/.test(k) ? 1 : () => 1,
+    },
+  );
+  const canvas = Object.assign(new EventTarget(), {
+    getContext: () => {
+      contextCalls += 1;
+      return gl;
+    },
+    clientWidth: 100,
+    clientHeight: 100,
+  });
+  const got: unknown[] = [];
+  const stop1 = startLiquid(canvas as never, { begin: (l) => got.push(l), gone: () => {}, fail: () => {} }, true);
+  expect(got).toHaveLength(1);
+  const initialCalls = contextCalls;
+  expect(initialCalls).toBeGreaterThan(0);
+  (got[0] as { pause(): void }).pause();
+  stop1();
+
+  // Re-attaching on the same connected canvas reuses the paused instance with 0 new WebGL contexts.
+  const stop2 = startLiquid(canvas as never, { begin: (l) => got.push(l), gone: () => {}, fail: () => {} }, true);
+  expect(got).toHaveLength(2);
+  expect(got[1]).toBe(got[0]);
+  expect(contextCalls).toBe(initialCalls);
+
+  // Closing removes it from cache so a future attach creates a fresh instance.
+  (got[0] as { close(): void }).close();
+  stop2();
+  const stop3 = startLiquid(canvas as never, { begin: (l) => got.push(l), gone: () => {}, fail: () => {} }, true);
+  expect(got).toHaveLength(3);
+  expect(got[2]).not.toBe(got[0]);
+  expect(contextCalls).toBe(initialCalls * 2);
+  stop3();
+  vi.unstubAllGlobals();
+});

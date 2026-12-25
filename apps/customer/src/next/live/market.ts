@@ -335,9 +335,20 @@ const bookOf = perKey((key): Live<Book> => {
       }),
   );
 });
+const frontBookOf = perKey((key): Live<Book> => {
+  const [market = ''] = key.split(' ');
+  const inner = bookOf(key);
+  return {
+    read: inner.read,
+    watch(onChange) {
+      look(market);
+      return inner.watch(onChange);
+    },
+  };
+});
 export const book = (market: MarketId, group?: Dec, beside?: boolean): Live<Book> => {
-  if (!beside) queueMicrotask(() => look(market));
-  return bookOf(group ? `${market} ${group}` : market);
+  const key = group ? `${market} ${group}` : market;
+  return beside ? bookOf(key) : frontBookOf(key);
 };
 
 const printsOf = perKey((market): Live<readonly Print[]> =>

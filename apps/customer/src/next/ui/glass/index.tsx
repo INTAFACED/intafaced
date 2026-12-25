@@ -1,7 +1,7 @@
 /** The app outside the desk: dark liquid, glass on it, and one line that takes what you type. The desk is another product and looks like one. */
 // Before every other sheet: whatever is more particular than this stands later.
 import './veil.css';
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type JSX } from 'react';
+import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import type { ProductProps, Visit } from '../../base/house.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -79,6 +79,30 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
   const [begun] = useState(() => standAt(at)),
     [trail, set] = useState<readonly Page[]>(begun.trail),
     [room, go] = useState<Room>(begun.room);
+  // When <Glass> stays alive in <Activity mode="hidden"> across a Desk visit, sync incoming `at` / history.state before first paint on return.
+  const atKey = at ? JSON.stringify(at) : '';
+  const atRef = useRef(at);
+  atRef.current = at;
+  const wasHidden = useRef(false);
+  const prevAtKey = useRef(atKey);
+  useLayoutEffect(() => {
+    if (wasHidden.current || prevAtKey.current !== atKey) {
+      wasHidden.current = false;
+      prevAtKey.current = atKey;
+      const next = standAt(atRef.current);
+      go(next.room);
+      set(next.trail);
+    }
+    return () => {
+      wasHidden.current = true;
+    };
+  }, [atKey]);
+  // Keep visited desktop rooms alive in React 19 <Activity> so room switches stay instant with zero background effects while hidden.
+  const [visited, setVisited] = useState<readonly Room[]>(() => [room]);
+  useEffect(() => {
+    setVisited((prev) => (prev.includes(room) ? prev : [...prev, room]));
+  }, [room]);
+  const mounted = visited.includes(room) ? visited : [...visited, room];
   const times = useMemo(() => new Times(plug), [plug]);
   useEffect(() => {
     times.line.reach('week');
@@ -243,27 +267,23 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
               />
             </Pane>
             <Door plug={plug} go={() => visit('desk')} near={() => ahead?.('desk')} />
-            {room === 'home' ? (
-              <Guard>
-                <GlassHome under={under} dock={wide ? way : null} />
-              </Guard>
-            ) : room === 'markets' ? (
-              <Guard key="markets">
-                <MarketsRoom {...way} />
-              </Guard>
-            ) : room === 'money' ? (
-              <Guard key="money">
-                <MoneyRoom {...way} />
-              </Guard>
-            ) : room === 'account' ? (
-              <Guard key="account">
-                <AccountRoom {...way} />
-              </Guard>
-            ) : (
-              <Guard key="activity">
-                <ActivityRoom {...way} />
-              </Guard>
-            )}
+            {mounted.map((r) => (
+              <Activity key={r} mode={r === room ? 'visible' : 'hidden'}>
+                <Guard key={r}>
+                  {r === 'home' ? (
+                    <GlassHome under={under} dock={wide ? way : null} />
+                  ) : r === 'markets' ? (
+                    <MarketsRoom {...way} />
+                  ) : r === 'money' ? (
+                    <MoneyRoom {...way} />
+                  ) : r === 'account' ? (
+                    <AccountRoom {...way} />
+                  ) : (
+                    <ActivityRoom {...way} />
+                  )}
+                </Guard>
+              </Activity>
+            ))}
             {room === 'home' && !wide && trail.length ? <Stage {...way} /> : null}
             {tuner ? <Tuner shut={() => tune(false)} /> : null}
           </div>

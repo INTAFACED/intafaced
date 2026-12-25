@@ -231,6 +231,8 @@ function checked(gl: WebGL2RenderingContext, programs: Programs): Programs {
  * begins at once. A PC that wakes up, or whose graphics start anew, takes everything drawn away: `gone` says so, and `begin` comes again as soon as
  * the graphics are back. `fail`: this browser can't draw it. What it returns stops all of it.
  */
+const keptLiquids = new WeakMap<HTMLCanvasElement, Liquid>();
+
 export function startLiquid(
   canvas: HTMLCanvasElement,
   { begin, gone, fail }: { begin(liquid: Liquid): void; gone(): void; fail(): void },
@@ -238,6 +240,11 @@ export function startLiquid(
 ): () => void {
   let next = 0;
   const start = (): void => {
+      const kept = keptLiquids.get(canvas);
+      if (kept && kept.reuse()) {
+        begin(kept);
+        return;
+      }
       try {
         const gl = contextOf(canvas),
           // Only a browser with this one says how far a program is without waiting for it, and only of what is asked for after it is switched on.
@@ -255,6 +262,7 @@ export function startLiquid(
             fail();
             return;
           }
+          keptLiquids.set(canvas, liquid);
           begin(liquid);
         };
         look();
@@ -266,6 +274,7 @@ export function startLiquid(
       // Without this the browser never gives it back.
       e.preventDefault();
       cancelAnimationFrame(next);
+      keptLiquids.delete(canvas);
       gone();
     };
   canvas.addEventListener('webglcontextlost', lost);
@@ -303,6 +312,7 @@ export class Liquid {
   private raf = 0;
   private sleep = 0;
   private closed = false;
+  private paused = false;
   private last = 0;
   private stale = true;
   /** Its own time, in ms: it stands still while the hand is busy, and nothing jumps when it goes on. */
@@ -324,7 +334,7 @@ export class Liquid {
   private wide = 0;
   private high = 0;
   private readonly sizes: ResizeObserver;
-  private readonly offAway: () => void;
+  private offAway: () => void;
   /** Asked before every picture: where the panes stand now. True while one of them moves. */
   measure: () => boolean = () => false;
   calm = 0;
@@ -399,8 +409,41 @@ export class Liquid {
     });
     this.wake();
   }
+  /** Stop all loops and listeners while hidden inside <Activity> without tearing down compiled WebGL shaders. */
+  pause(): void {
+    if (this.closed || this.paused) return;
+    this.paused = true;
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    clearTimeout(this.sleep);
+    this.sleep = 0;
+    this.sizes.disconnect();
+    removeEventListener('pointermove', this.point);
+    for (const k of HANDS) removeEventListener(k, this.here, { capture: true });
+    this.offAway();
+  }
+  /** Resume a paused liquid when its canvas returns to visible <Activity>. Returns false if already closed/lost. */
+  reuse(): boolean {
+    if (this.closed || this.gl.isContextLost() === true) return false;
+    if (!this.paused) return true;
+    this.paused = false;
+    this.hand = performance.now();
+    this.size();
+    this.sizes.observe(this.canvas);
+    addEventListener('pointermove', this.point, { passive: true });
+    for (const k of HANDS) addEventListener(k, this.here, { capture: true, passive: true });
+    this.offAway = onAway(() => {
+      this.hand = performance.now();
+      this.wake();
+    });
+    this.touch();
+    return true;
+  }
   close(): void {
+    if (this.closed) return;
     this.closed = true;
+    this.paused = false;
+    keptLiquids.delete(this.canvas);
     cancelAnimationFrame(this.raf);
     clearTimeout(this.sleep);
     this.sizes.disconnect();
@@ -430,7 +473,7 @@ export class Liquid {
   }
   /** Something is to be drawn at the next picture, not when the liquid would flow on by itself. */
   wake = (): void => {
-    if (this.raf || this.closed || away()) return;
+    if (this.raf || this.closed || this.paused || away()) return;
     clearTimeout(this.sleep);
     this.sleep = 0;
     this.raf = requestAnimationFrame(this.frame);
@@ -513,7 +556,8 @@ export class Liquid {
     if (every === Infinity) this.is.set(this.to);
     const turns = blend(this.is, this.to, now - this.last);
     if (turns) this.fresh = false;
-    if (turns || moving || this.stale || (flows && !rests && now - this.last > every) || (swing && now - this.last > LIGHT)) {
+    // Draw only when something actually changed (measure() calls touch() -> stale when any pane moves/rises).
+    if (turns || this.stale || (flows && !rests && now - this.last > every) || (swing && now - this.last > LIGHT)) {
       if (swing) {
         const f = 1 - Math.exp(-(now - this.last) / 180);
         this.lamp = [this.lamp[0]! + dl[0]! * f, this.lamp[1]! + dl[1]! * f];

@@ -94,9 +94,9 @@ export function useWayBack(now: Stand, restore: (s: Stand) => void, href?: (s: S
     history.pushState({ glass: w.at, s: now }, '', url.current?.(now));
   });
   useEffect(() => {
+    const w = way.current;
     const f = (e: PopStateEvent): void => {
-      const w = way.current,
-        x = e.state as { glass: number; s: Stand } | null;
+      const x = e.state as { glass: number; s: Stand } | null;
       if (w.mute) {
         w.mute--;
         return;
@@ -114,6 +114,12 @@ export function useWayBack(now: Stand, restore: (s: Stand) => void, href?: (s: S
       put.current(x.s);
     };
     addEventListener('popstate', f);
-    return () => removeEventListener('popstate', f);
+    return () => {
+      removeEventListener('popstate', f);
+      // Reset stack when <Glass> hides in <Activity> (e.g. while on Desk) so return re-anchors cleanly to history.state.
+      w.all = [];
+      w.at = 0;
+      w.mute = 0;
+    };
   }, []);
 }

@@ -101,4 +101,16 @@ describe('a chart whose candles did not come', () => {
     expect(asked.some((url) => url.includes('FRONT-PERP') && url.includes('candles'))).toBe(true);
     for (const end of [...small, front]) end();
   });
+
+  // Catches: hidden <Activity> Desk pre-render calling book() during render and prematurely pulling quote() into live best/tape/candles subscriptions on Home.
+  it('sets the front market for book() only when watched, never on render alone', async () => {
+    vi.resetModules();
+    const { book, inFront } = await import('./market');
+    const feed = book('ETH-PERP');
+    await Promise.resolve();
+    expect(inFront()).toBeNull();
+    const stop = feed.watch(() => undefined);
+    expect(inFront()).toBe('ETH-PERP');
+    stop();
+  });
 });

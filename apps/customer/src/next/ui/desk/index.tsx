@@ -499,6 +499,15 @@ function WorkspaceApp({
   const [settings, setSettings] = useStored<DeskOptions>('desk', { volume: true, rail: true, levels: true });
   const [limit, limitTo] = useState<{ market: string; price: string; side?: 'long' | 'short' } | null>(null);
   const [instruction, instruct] = useState<Intent | null>(null);
+  // Leaving the desk (including into hidden <Activity> or via browser Back) never leaves a stale Review dialog or draft instruction open on return.
+  useEffect(
+    () => () => {
+      show(null);
+      limitTo(null);
+      instruct(null);
+    },
+    [],
+  );
   const prepare = useCallback((intent: Intent) => {
     setPlace({ page: 'desk', market: intent.market });
     limitTo(null);
