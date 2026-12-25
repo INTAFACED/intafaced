@@ -1,0 +1,179 @@
+# Replays scrubbed stranger action tapes in REAL Google Chrome on REAL Windows (`windows-latest`)
+# against the practice exchange (packages/venue-practice + real INTAFACED services, TEST money only).
+# Zero keys, logins, or private text ever enter this workflow: every runner creates ephemeral local
+# TEST accounts on localhost and verifies exact amounts, no duplicate orders, no cross-user data,
+# no key leaks, and no real money.
+name: A Hundred Strangers (Real Windows Chrome)
+
+on:
+  push:
+    branches:
+      - 'strangers-windows/**'
+  workflow_dispatch:
+    inputs:
+      shards:
+        description: 'Number of parallel windows-latest Chrome shards (1-10)'
+        required: false
+        default: '4'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: strangers-windows-${{ github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+
+jobs:
+  build-practice-js:
+    name: Build customer app and practice services (JS only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Verify scrubbed tapes hold zero secrets
+        run: |
+          node -e '
+            import fs from "node:fs";
+            import path from "node:path";
+            import { assertTapeCleanForPublicGit } from "./tooling/strangers/scrub.mjs";
+            const dir = "tooling/strangers/tapes";
+            if (!fs.existsSync(dir)) process.exit(0);
+            for (const f of fs.readdirSync(dir).filter((n) => n.endsWith(".json"))) {
+              const res = assertTapeCleanForPublicGit(JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")));
+              if (!res.ok) { console.error("DIRTY TAPE", f, res.leaks); process.exit(1); }
+            }
+            console.log("All tapes verified clean.");
+          '
+      - name: Build customer and practice-stack JS packages
+        env:
+          VITE_MONEY: test
+          LOCAL_STACK_FAST_FRONT: '1'
+        run: |
+          pnpm --filter @intafaced/customer... \
+               --filter @intafaced/svc-identity... \
+               --filter @intafaced/svc-protocol... \
+               --filter @intafaced/svc-trade... \
+               --filter @intafaced/svc-ws... \
+               --filter @intafaced/svc-edge... \
+               --filter @intafaced/venue-practice... \
+               --filter @intafaced/venue-sim... \
+               --filter @intafaced/venue-hyperliquid... \
+               build
+      - name: Pack JS build outputs
+        run: |
+          git ls-files --others --ignored --exclude-standard --directory \
+            | grep -Ev '(^|/)(node_modules|\.turbo)/' \
+            | grep -E '/dist/?$' > "$RUNNER_TEMP/js-outputs.txt"
+          mkdir -p "$RUNNER_TEMP/js-build"
+          tar -cf "$RUNNER_TEMP/js-build/js-outputs.tar" -T "$RUNNER_TEMP/js-outputs.txt"
+          du -sh "$RUNNER_TEMP/js-build"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: strangers-practice-js-build
+          path: ${{ runner.temp }}/js-build
+          retention-days: 1
+          compression-level: 1
+
+  windows-chrome:
+    name: Real Windows Chrome (shard ${{ matrix.shard }})
+    needs: [build-practice-js]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
+      INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
+      LOCAL_STACK_STATE: ${{ runner.temp }}\strangers-win-state
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: strangers-practice-js-build
+          path: ${{ runner.temp }}/js-build
+      - name: Unpack JS build outputs
+        shell: bash
+        run: tar -xf "$RUNNER_TEMP/js-build/js-outputs.tar"
+      - name: Compute Windows binary cache name
+        id: bins-key
+        shell: pwsh
+        run: echo "cache_id=$($env:RUNNER_OS)-strangers-win-bins-nats2.10.24-foundry-v1" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+      - name: Cache Windows NATS and Anvil binaries
+        id: win-bins
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/win-bins
+          key: ${{ steps.bins-key.outputs.cache_id }}
+      - name: Install NATS and Anvil for Windows if uncached
+        if: steps.win-bins.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $bin = "$env:RUNNER_TEMP\win-bins"
+          New-Item -ItemType Directory -Force -Path $bin | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/nats-io/nats-server/releases/download/v2.10.24/nats-server-v2.10.24-windows-amd64.zip" -OutFile "$bin\nats.zip"
+          Expand-Archive -Path "$bin\nats.zip" -DestinationPath "$bin\nats-unpack" -Force
+          Copy-Item "$bin\nats-unpack\nats-server-v2.10.24-windows-amd64\nats-server.exe" "$bin\nats-server.exe" -Force
+          $release = Invoke-RestMethod -Uri "https://api.github.com/repos/foundry-rs/foundry/releases/latest"
+          $asset = $release.assets | Where-Object { $_.name -match 'win32_amd64\.zip$' } | Select-Object -First 1
+          if ($asset) {
+            Invoke-WebRequest -Uri $asset.browser_download_url -OutFile "$bin\foundry.zip"
+            Expand-Archive -Path "$bin\foundry.zip" -DestinationPath "$bin\foundry-unpack" -Force
+            Get-ChildItem "$bin\foundry-unpack" -Filter "anvil.exe" -Recurse | Copy-Item -Destination "$bin\anvil.exe" -Force
+          }
+          Remove-Item "$bin\nats.zip","$bin\nats-unpack","$bin\foundry.zip","$bin\foundry-unpack" -Recurse -Force -ErrorAction SilentlyContinue
+      - name: Verify real Windows Google Chrome and PostgreSQL
+        shell: pwsh
+        run: |
+          echo "$env:RUNNER_TEMP\win-bins" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          $pgBin = $env:PGBIN
+          if (-not $pgBin -or -not (Test-Path "$pgBin\pg_ctl.exe")) {
+            $pg = Get-ChildItem "C:\Program Files\PostgreSQL" -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
+            if ($pg) { $pgBin = "$($pg.FullName)\bin" }
+          }
+          if ($pgBin -and (Test-Path "$pgBin\pg_ctl.exe")) {
+            echo "PG_BIN=$pgBin" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            echo "$pgBin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+          $chrome = (Get-Item "C:\Program Files\Google\Chrome\Application\chrome.exe" -ErrorAction SilentlyContinue).VersionInfo.ProductVersion
+          Write-Host "Real Windows Google Chrome version: $chrome"
+          Write-Host "PostgreSQL bin: $pgBin"
+      - name: Run Real Windows Chrome replay against local practice exchange
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/win-out"
+          node tooling/strangers/windows-practice-stack.mjs \
+            --run node tooling/strangers/windows-replay.mjs tooling/strangers/tapes "$RUNNER_TEMP/win-out" "${{ matrix.shard }}/4"
+      - name: Upload Real Windows Chrome results and screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: strangers-windows-shard-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/win-out
+            ${{ runner.temp }}/strangers-win-state/logs
+          retention-days: 7
+          compression-level: 1
