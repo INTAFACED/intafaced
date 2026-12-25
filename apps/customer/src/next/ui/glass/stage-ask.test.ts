@@ -428,6 +428,7 @@ it('refuses negated commands, handles off/cancel auto top-up honestly, and never
     notPlug: Plug = {
       ...plug([]),
       markets: live([notMarket]),
+      quotes: live({ 'NOT-USDC': partial<Quote>({ mark: '0.01' }) }),
       daily: partial<MarketsPart>({ assets: live([notAsset]), asset: () => live(notAsset) }),
     };
   expect(formsOf(notPlug, 'buy not 500')[0]?.page).toEqual({ k: 'swap', id: 'NOT', way: 'buy', amount: '500' });
@@ -479,9 +480,14 @@ it('never misreads stop, target or duplicate prices as a spot coin purchase amou
     { k: 'swap', id: 'SOL', way: 'buy' },
     'I can’t read all of that. Check every field before you go on.',
   ]);
-  const pricedTwo = formsOf(mine, 'buy 500 sol at 55 at 50')[0];
+  const pricedTwo = formsOf(mine, 'buy $500 sol at 55 at 50')[0];
   expect([pricedTwo?.page, pricedTwo?.note]).toEqual([
     { k: 'swap', id: 'SOL', way: 'buy', amount: '500' },
+    'I can’t read all of that. Check every field before you go on.',
+  ]);
+  const coinTwo = formsOf(mine, 'buy 2 sol at 55 at 50')[0];
+  expect([coinTwo?.page, coinTwo?.note]).toEqual([
+    { k: 'swap', id: 'SOL', way: 'buy', amount: '2 sol' },
     'I can’t read all of that. Check every field before you go on.',
   ]);
 });

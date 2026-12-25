@@ -283,7 +283,7 @@ export function applyOpen<L = null>(
 ): readonly StackSheet<L>[] {
   const keep = stack.filter((x) => !x.out),
     { from, openerLive } = resolveFrom(keep, at, fromId),
-    stands = openerLive ? keep[from + 1] : undefined;
+    stands = fromId === undefined || openerLive ? keep[from + 1] : undefined;
   // The same trade under its own address: nothing moves.
   if (page.k === 'deal' && stands?.page.k === 'deal' && stands.page.market === page.market)
     return stack.map((x) => (x === stands ? { ...x, page } : x));

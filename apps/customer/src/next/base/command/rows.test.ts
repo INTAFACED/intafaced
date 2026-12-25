@@ -71,7 +71,14 @@ it('never offers a close or market order under stop, target or alert phrases eve
       (r) => r.do?.to === 'review' && (r.do.draft.do === 'close' || r.do.draft.do === 'flip' || r.do.draft.do === 'open'),
     );
     expect([line, marketOrders.map((r) => r.title)]).toEqual([line, []]);
-    expect([line, rows.map((r) => r.title).filter((t) => /close|sell|buy|turn|add/i.test(t))]).toEqual([line, []]);
+    expect([line, rows.filter((r) => r.id === 'line' && !r.off)]).toEqual([line, []]);
+    expect([
+      line,
+      rows
+        .filter((r) => r.id !== 'line')
+        .map((r) => r.title)
+        .filter((t) => /close|sell|buy|turn|add/i.test(t)),
+    ]).toEqual([line, []]);
   }
   // Plain close-half and explicit stop/target removal still work.
   box.type('close half eth');

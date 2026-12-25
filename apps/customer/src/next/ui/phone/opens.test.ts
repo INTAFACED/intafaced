@@ -212,6 +212,11 @@ it('uses stable sheet identity so a late receipt from a dismissed review never o
   const shifted: readonly StackSheet[] = [{ id: 99, page: ethSure, out: false, line: null }];
   expect(resolveFrom(shifted, 1, 99)).toEqual({ from: 0, openerLive: true });
   expect(livePages(applyOpen(shifted, ethDone, 1, 99, make))).toEqual([ethDone]);
+
+  // Catches: a deal sheet at index 0 dropping and remounting when columns/deal updates its own id via at = -1 (fromId = undefined).
+  const bottomDeal: readonly StackSheet[] = [{ id: 7, page: { k: 'deal', market: 'ETH-PERP', id: null }, out: false, line: null }],
+    updatedDeal: Any = { k: 'deal', market: 'ETH-PERP', id: 'deal-42' };
+  expect(applyOpen(bottomDeal, updatedDeal, -1, undefined, make)).toEqual([{ id: 7, page: updatedDeal, out: false, line: null }]);
 });
 
 // Catches: multi-step phone sheet sequences violating the two stack invariants:
