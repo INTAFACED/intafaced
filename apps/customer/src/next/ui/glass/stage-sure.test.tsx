@@ -532,6 +532,8 @@ test('a price move only projects the balance in the account where it was tried',
   const made = partial<Copied>({ address: found.address, copied: 10 });
   const copy = partial<CopyPart>({ view: (plug) => ({ ...plug }) });
   const past = cell([]);
+  const eth = partial<Holding>({ asset: 'ETH', where: 'trading', value: '100' });
+  const holdings = cell<readonly Holding[]>([eth]);
   const showAccount = (visitor: boolean, copied: boolean) => {
     const now: CopyNow = copied
       ? { at: 'copied', made, found, asks: null, refused: null }
@@ -543,7 +545,7 @@ test('a price move only projects the balance in the account where it was tried',
       </FirstHome>,
       {
         account: cell(partial<Account>({ everything: '100' })),
-        holdings: cell([partial<Holding>({ asset: 'ETH', value: '100' })]),
+        holdings,
         quotes: cell({}),
         worth: () => past,
       },
@@ -565,6 +567,19 @@ test('a price move only projects the balance in the account where it was tried',
   expect(box.textContent).toContain('Everything you have$100.00');
   expect(slider().getAttribute('aria-valuenow')).toBe('0');
   fall();
+
+  // Catches: the wallet changed or blocked the copy's forecast (#17994) even though the live balance already excluded it.
+  const wallet = partial<Holding>({ asset: 'ETH', where: 'wallet', value: '500', aside: true });
+  const projected = () => box.querySelector('.hero-sum strong')?.textContent;
+  act(() => holdings.set([eth, wallet]));
+  expect(projected()).toBe('$99.00');
+  act(() => holdings.set([eth, { ...wallet, value: null }]));
+  expect(projected()).toBe('$99.00');
+  // A missing price inside the copy still prevents a projection, and the wallet alone cannot create one.
+  act(() => holdings.set([eth, partial<Holding>({ asset: 'SOL', where: 'trading', value: null }), wallet]));
+  expect(box.querySelector('[role=slider]')).toBeNull();
+  act(() => holdings.set([{ ...eth, asset: 'USDC' }, wallet]));
+  expect(box.querySelector('[role=slider]')).toBeNull();
 });
 
 // Catches: two anonymous "Money lands, late" rows, or an incoming coin described as dollars.

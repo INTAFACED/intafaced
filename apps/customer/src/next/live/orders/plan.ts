@@ -160,13 +160,20 @@ export function pastHalf(side: 'buy' | 'sell', worst: string, then: VenueBestPri
 
 export const same = (a: VenuePosition | null, b: VenuePosition | null) =>
   a === null || b === null ? a === b : a.side === b.side && compare(dec(a.size) ?? ZERO, dec(b.size) ?? ZERO) === 0;
-const restingIds = (f: Facts) =>
+const restingIds = (f: Facts, exitsOnly = false) =>
   f.orders
-    .filter((o) => o.symbol === f.market.symbol)
-    .map((o) => `${o.venueClientOrderId ?? o.venueOrderId}:${canonical(o.remaining)}:${o.trigger ? canonical(o.trigger.price) : ''}`)
+    .filter((o) => o.symbol === f.market.symbol && (!exitsOnly || o.trigger))
+    .map((o) => {
+      // A fired exit can still be open for its full size, but it no longer guards the position.
+      const exit = o.trigger
+        ? [canonical(o.trigger.price), o.trigger.state, o.trigger.role, o.side, o.reduceOnly, !!o.waitsForEntry].join(':')
+        : '';
+      return `${o.venueClientOrderId ?? o.venueOrderId}:${canonical(o.remaining)}:${exit}`;
+    })
     .sort()
     .join();
-export const unchanged = (then: Facts, now: Facts) => same(positionIn(then), positionIn(now)) && restingIds(then) === restingIds(now);
+export const unchanged = (then: Facts, now: Facts, exitsOnly = false) =>
+  same(positionIn(then), positionIn(now)) && restingIds(then, exitsOnly) === restingIds(now, exitsOnly);
 
 export type Planned = { readonly ok: true; readonly plan: Plan } | { readonly ok: false; readonly refusal: Refusal };
 export const no = (refused: string, words: string): Planned => ({ ok: false, refusal: { refused, words } });
@@ -310,6 +317,8 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       closes: false,
       again: (now) => {
         if (!unchanged(f, now)) return CHANGED;
+        // The steps are fixed. A leverage change since review could require a step that was never planned.
+        if (f.leverage?.leverageBps !== now.leverage?.leverageBps || f.leverage?.marginMode !== now.leverage?.marginMode) return CHANGED;
         if (order.type === 'market' && (!f.best || !now.best || pastHalf(order.side, order.price, f.best, now.best))) return MOVED;
         return first(judgeOpen(fixed, now).problems);
       },
