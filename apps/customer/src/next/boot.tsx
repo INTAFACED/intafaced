@@ -12,6 +12,7 @@ import { begin, comeAlong, Front } from './front';
 import { openPlug } from './live';
 import { takeGuestLetter } from './live/door/guest-letter';
 import { takeMailLink } from './live/door/mail-links';
+import { attachRewindBelief } from './live/rewind-belief';
 
 /**
  * Every figure of the plug in plain words, at `/home?plain`: the browser walk reads there what no room shows yet, such as what the
@@ -48,6 +49,7 @@ export function open(): void {
   }
   begin();
   const { plug, door } = openPlug();
+  attachRewindBelief(plug);
   const wants = plug.person?.settings;
   openVeil({
     read: () => {
