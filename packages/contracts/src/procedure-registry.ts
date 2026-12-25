@@ -17,24 +17,18 @@ import * as m_agents_session_procedures from './agents-session-procedures.js';
 import * as m_agents_team_procedures from './agents-team-procedures.js';
 import * as m_agents_usage_procedures from './agents-usage-procedures.js';
 import * as m_agents_webhooks_procedures from './agents-webhooks-procedures.js';
-import * as m_bank_account_details_procedures from './bank-account-details-procedures.js';
-import * as m_bank_activity_procedures from './bank-activity-procedures.js';
 import * as m_bank_add_money_2_procedures from './bank-add-money-2-procedures.js';
 import * as m_bank_add_money_procedures from './bank-add-money-procedures.js';
 import * as m_bank_assets_procedures from './bank-assets-procedures.js';
 import * as m_bank_auto_invest_2_procedures from './bank-auto-invest-2-procedures.js';
 import * as m_bank_auto_invest_procedures from './bank-auto-invest-procedures.js';
-import * as m_bank_business_2_procedures from './bank-business-2-procedures.js';
-import * as m_bank_business_procedures from './bank-business-procedures.js';
 import * as m_bank_cards_2_procedures from './bank-cards-2-procedures.js';
 import * as m_bank_cards_procedures from './bank-cards-procedures.js';
 import * as m_bank_cash_leg_procedures from './bank-cash-leg-procedures.js';
 import * as m_bank_currencies_2_procedures from './bank-currencies-2-procedures.js';
 import * as m_bank_currencies_procedures from './bank-currencies-procedures.js';
-import * as m_bank_deposit_procedures from './bank-deposit-procedures.js';
 import * as m_bank_earn_2_procedures from './bank-earn-2-procedures.js';
 import * as m_bank_earn_procedures from './bank-earn-procedures.js';
-import * as m_bank_eligibility_procedures from './bank-eligibility-procedures.js';
 import * as m_bank_health_procedures from './bank-health-procedures.js';
 import * as m_bank_ops_3_procedures from './bank-ops-3-procedures.js';
 import * as m_bank_ops_procedures from './bank-ops-procedures.js';
@@ -42,17 +36,13 @@ import * as m_bank_own_moves_2_procedures from './bank-own-moves-2-procedures.js
 import * as m_bank_own_moves_procedures from './bank-own-moves-procedures.js';
 import * as m_bank_partner_holds_procedures from './bank-partner-holds-procedures.js';
 import * as m_bank_pay_yourself_procedures from './bank-pay-yourself-procedures.js';
-import * as m_bank_portfolio_procedures from './bank-portfolio-procedures.js';
 import * as m_bank_ramps_destinations_procedures from './bank-ramps-destinations-procedures.js';
 import * as m_bank_ramps_procedures from './bank-ramps-procedures.js';
 import * as m_bank_recovery_procedures from './bank-recovery-procedures.js';
 import * as m_bank_shared_pots_procedures from './bank-shared-pots-procedures.js';
-import * as m_bank_sorter_2_procedures from './bank-sorter-2-procedures.js';
-import * as m_bank_sorter_procedures from './bank-sorter-procedures.js';
 import * as m_bank_spaces_2_procedures from './bank-spaces-2-procedures.js';
 import * as m_bank_spaces_list from './bank-spaces-list.js';
 import * as m_bank_spaces_procedures from './bank-spaces-procedures.js';
-import * as m_bank_statements_procedures from './bank-statements-procedures.js';
 import * as m_bank_transfers_2_procedures from './bank-transfers-2-procedures.js';
 import * as m_bank_transfers_procedures from './bank-transfers-procedures.js';
 import * as m_campaigns_catalogue_procedures from './campaigns-catalogue-procedures.js';
@@ -430,15 +420,6 @@ const part_agents_webhooks_procedures: readonly ProcedureRecord[] = [
   m_agents_webhooks_procedures.AGENTS_WEBHOOK_DELIVERIES,
 ];
 
-const part_bank_account_details_procedures: readonly ProcedureRecord[] = [m_bank_account_details_procedures.BANK_ACCOUNT_DETAILS_LIST];
-
-const part_bank_activity_procedures: readonly ProcedureRecord[] = [
-  m_bank_activity_procedures.BANK_ACTIVITY_LIST,
-  m_bank_activity_procedures.BANK_ACTIVITY_TAX_EFFECTS,
-  m_bank_activity_procedures.BANK_ACTIVITY_NOTES,
-  m_bank_activity_procedures.BANK_ACTIVITY_NOTE_SET,
-];
-
 const part_bank_add_money_2_procedures: readonly ProcedureRecord[] = [m_bank_add_money_2_procedures.BANK_ADD_MONEY_START];
 
 const part_bank_add_money_procedures: readonly ProcedureRecord[] = [
@@ -456,10 +437,6 @@ const part_bank_auto_invest_procedures: readonly ProcedureRecord[] = [
   m_bank_auto_invest_procedures.BANK_AUTO_INVEST_CANCEL,
   m_bank_auto_invest_procedures.BANK_AUTO_INVEST_POLICY,
 ];
-
-const part_bank_business_2_procedures: readonly ProcedureRecord[] = [m_bank_business_2_procedures.BANK_BUSINESS_CREATE];
-
-const part_bank_business_procedures: readonly ProcedureRecord[] = [m_bank_business_procedures.BANK_BUSINESS_LIST];
 
 const part_bank_cards_2_procedures: readonly ProcedureRecord[] = [m_bank_cards_2_procedures.BANK_CARDS_ISSUE];
 
@@ -483,11 +460,6 @@ const part_bank_currencies_2_procedures: readonly ProcedureRecord[] = [m_bank_cu
 
 const part_bank_currencies_procedures: readonly ProcedureRecord[] = [m_bank_currencies_procedures.BANK_CURRENCIES_LIST];
 
-const part_bank_deposit_procedures: readonly ProcedureRecord[] = [
-  m_bank_deposit_procedures.BANK_DEPOSITS_ASSETS,
-  m_bank_deposit_procedures.BANK_DEPOSITS_PENDING,
-];
-
 const part_bank_earn_2_procedures: readonly ProcedureRecord[] = [
   m_bank_earn_2_procedures.BANK_EARN_DEPOSIT,
   m_bank_earn_2_procedures.BANK_EARN_WITHDRAW,
@@ -498,8 +470,6 @@ const part_bank_earn_procedures: readonly ProcedureRecord[] = [
   m_bank_earn_procedures.BANK_EARN_POSITIONS,
   m_bank_earn_procedures.BANK_EARN_INTEREST_HISTORY,
 ];
-
-const part_bank_eligibility_procedures: readonly ProcedureRecord[] = [m_bank_eligibility_procedures.BANK_ELIGIBILITY_GET];
 
 const part_bank_health_procedures: readonly ProcedureRecord[] = [m_bank_health_procedures.BANK_HEALTH];
 
@@ -529,15 +499,6 @@ const part_bank_pay_yourself_procedures: readonly ProcedureRecord[] = [
   m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_SUMMARY,
   m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_RECORD,
   m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_SET_RULE,
-];
-
-const part_bank_portfolio_procedures: readonly ProcedureRecord[] = [
-  m_bank_portfolio_procedures.BANK_PORTFOLIO_ALLOCATION,
-  m_bank_portfolio_procedures.BANK_PORTFOLIO_BALANCE_ENTRIES,
-  m_bank_portfolio_procedures.BANK_PORTFOLIO_HOLDINGS_CHANGE,
-  m_bank_portfolio_procedures.BANK_PORTFOLIO_VALUE_OVER_TIME,
-  m_bank_portfolio_procedures.BANK_PORTFOLIO_SUMMARY,
-  m_bank_portfolio_procedures.BANK_PORTFOLIO_BALANCE_BREAKDOWN,
 ];
 
 const part_bank_ramps_destinations_procedures: readonly ProcedureRecord[] = [
@@ -580,16 +541,6 @@ const part_bank_shared_pots_procedures: readonly ProcedureRecord[] = [
   m_bank_shared_pots_procedures.BANK_SHARED_POTS_LINK_CARD,
 ];
 
-const part_bank_sorter_2_procedures: readonly ProcedureRecord[] = [
-  m_bank_sorter_2_procedures.BANK_SORTER_CREATE,
-  m_bank_sorter_2_procedures.BANK_SORTER_CANCEL,
-];
-
-const part_bank_sorter_procedures: readonly ProcedureRecord[] = [
-  m_bank_sorter_procedures.BANK_SORTER_LIST,
-  m_bank_sorter_procedures.BANK_SORTER_RUNS,
-];
-
 const part_bank_spaces_2_procedures: readonly ProcedureRecord[] = [
   m_bank_spaces_2_procedures.BANK_SPACES_SET_GOAL,
   m_bank_spaces_2_procedures.BANK_SPACES_CREATE,
@@ -605,11 +556,6 @@ const part_bank_spaces_procedures: readonly ProcedureRecord[] = [
   m_bank_spaces_procedures.BANK_SPACES_REQUEST_UNLOCK,
   m_bank_spaces_procedures.BANK_SPACES_CANCEL_UNLOCK,
   m_bank_spaces_procedures.BANK_SPACES_ARCHIVE,
-];
-
-const part_bank_statements_procedures: readonly ProcedureRecord[] = [
-  m_bank_statements_procedures.BANK_STATEMENTS_EXPORT,
-  m_bank_statements_procedures.BANK_STATEMENTS_TOTALS,
 ];
 
 const part_bank_transfers_2_procedures: readonly ProcedureRecord[] = [
@@ -698,7 +644,6 @@ const part_campaigns_tasks_procedures: readonly ProcedureRecord[] = [
 
 const part_home_work_items_procedures: readonly ProcedureRecord[] = [
   m_home_work_items_procedures.IDENTITY_WORK_ITEMS,
-  m_home_work_items_procedures.BANK_WORK_ITEMS,
   m_home_work_items_procedures.PAY_WORK_ITEMS,
   m_home_work_items_procedures.TRADE_WORK_ITEMS,
 ];
@@ -1990,24 +1935,18 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_agents_team_procedures,
   ...part_agents_usage_procedures,
   ...part_agents_webhooks_procedures,
-  ...part_bank_account_details_procedures,
-  ...part_bank_activity_procedures,
   ...part_bank_add_money_2_procedures,
   ...part_bank_add_money_procedures,
   ...part_bank_assets_procedures,
   ...part_bank_auto_invest_2_procedures,
   ...part_bank_auto_invest_procedures,
-  ...part_bank_business_2_procedures,
-  ...part_bank_business_procedures,
   ...part_bank_cards_2_procedures,
   ...part_bank_cards_procedures,
   ...part_bank_cash_leg_procedures,
   ...part_bank_currencies_2_procedures,
   ...part_bank_currencies_procedures,
-  ...part_bank_deposit_procedures,
   ...part_bank_earn_2_procedures,
   ...part_bank_earn_procedures,
-  ...part_bank_eligibility_procedures,
   ...part_bank_health_procedures,
   ...part_bank_ops_3_procedures,
   ...part_bank_ops_procedures,
@@ -2015,17 +1954,13 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_bank_own_moves_procedures,
   ...part_bank_partner_holds_procedures,
   ...part_bank_pay_yourself_procedures,
-  ...part_bank_portfolio_procedures,
   ...part_bank_ramps_destinations_procedures,
   ...part_bank_ramps_procedures,
   ...part_bank_recovery_procedures,
   ...part_bank_shared_pots_procedures,
-  ...part_bank_sorter_2_procedures,
-  ...part_bank_sorter_procedures,
   ...part_bank_spaces_2_procedures,
   ...part_bank_spaces_list,
   ...part_bank_spaces_procedures,
-  ...part_bank_statements_procedures,
   ...part_bank_transfers_2_procedures,
   ...part_bank_transfers_procedures,
   ...part_campaigns_catalogue_procedures,

@@ -2,10 +2,8 @@ pub mod auto_invest;
 pub mod own_moves;
 pub mod pay_yourself;
 pub mod router;
-pub mod sorter;
 
 pub struct Wiring {
-    pub sorter: sorter::Wiring,
     pub auto_invest: auto_invest::Wiring,
     pub pay_yourself: pay_yourself::Wiring,
     pub own_moves: own_moves::Wiring,
@@ -14,7 +12,6 @@ pub struct Wiring {
 impl Wiring {
     pub fn none() -> Wiring {
         Wiring {
-            sorter: sorter::Wiring::none(),
             auto_invest: auto_invest::Wiring::none(),
             pay_yourself: pay_yourself::Wiring::none(),
             own_moves: own_moves::Wiring::none(),
