@@ -1,0 +1,238 @@
+// @vitest-environment happy-dom
+import { act, useState } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { still } from '../../base/known';
+import type { Account, Known, Market, Plug, Position, Preview, Who } from '../../plug';
+import { Engine, Shell, type Popup } from './core';
+import { Ledger } from './parts/Ledger';
+import { Edit, EditMargin } from './Review';
+
+vi.mock('./after', () => ({ AfterLine: () => null, HoldingCost: () => null }));
+vi.mock('./FirstTrade', () => ({ FirstSteps: () => null }));
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const partial = <T,>(some: Partial<T>): T => some as T;
+const live = <T,>(value: T) => still<T>({ is: 'known', value, at: 1 });
+const market = 'ETH-PERP';
+const row: Position = {
+  market,
+  side: 'long',
+  size: '1',
+  entry: '2000',
+  mark: '2000',
+  value: '2000',
+  profit: '0',
+  share: '0',
+  margin: '100',
+  leverage: '20',
+  marginMode: 'isolated',
+  liquidation: '1910',
+  room: null,
+  stop: null,
+  target: null,
+  guardsRead: 'known',
+  paid: null,
+  openedAt: 1,
+};
+const own = {
+  asset: 'USDC',
+  most: '80.039',
+  keeps: '50',
+  before: { margin: '100', free: '80.039' },
+  after: { margin: '102', free: '78.039' },
+};
+const answer = partial<Preview>({ problems: [], ownMargin: own, liquidation: { before: '1910', after: '1908' } });
+const preview = vi.fn<Plug['preview']>();
+const review = vi.fn();
+const send = vi.fn<Plug['send']>();
+let root: Root;
+beforeEach(() => {
+  preview
+    .mockReset()
+    .mockImplementation((d) =>
+      d.do === 'margin' && d.amount === '1' ? { ...answer, liquidation: { before: '1910', after: '1909' } } : answer,
+    );
+  review.mockClear();
+  send.mockClear();
+  document.body.innerHTML = '<div id="root"></div>';
+  root = createRoot(document.getElementById('root')!);
+});
+afterEach(() => act(async () => root.unmount()));
+
+function Desk() {
+  const [modal, popup] = useState<Popup | null>(null);
+  return (
+    <Shell.Provider value={{ market, popup, review } as never}>
+      <Ledger type="Positions" />
+      {modal && typeof modal === 'object' && 'margin' in modal && <EditMargin r={modal.margin} />}
+      {modal && typeof modal === 'object' && 'edit' in modal && <Edit item={modal.edit} />}
+    </Shell.Provider>
+  );
+}
+const show = (rows: Position[] = [row], changes: Partial<Plug> = {}) => {
+  const plug = partial<Plug>({
+    mode: 'test',
+    positions: live(rows),
+    markets: live([partial<Market>({ id: market, base: 'ETH', kind: 'perp', priceStep: () => '0.01' })]),
+    account: live(partial<Account>({ free: '80.039' })),
+    who: live<Who>({ as: 'person', name: 'TEST', blocked: null }),
+    orders: live([]),
+    holds: live([]),
+    preview,
+    send,
+    ...changes,
+  });
+  return act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Desk />
+      </Engine.Provider>,
+    ),
+  );
+};
+const edit = () => document.querySelector<HTMLButtonElement>('[aria-label="Edit ETH margin"]');
+const open = () => act(async () => edit()!.click());
+const field = () => document.querySelector<HTMLInputElement>('dialog input')!;
+const button = (label: string) => [...document.querySelectorAll('dialog button')].find((b) => b.textContent === label) as HTMLButtonElement;
+const press = (label: string) => act(async () => button(label).click());
+const type = (value: string) =>
+  act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), value);
+    field().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+const submit = () => act(async () => field().form!.requestSubmit());
+const dialog = () => document.querySelector('dialog')!.textContent;
+const pairs = () => [...document.querySelectorAll('dialog .pair')].map((pair) => pair.textContent);
+
+// Catches: offering an isolated transfer on a shared balance or someone else's position. Both still have a margin value.
+test('cross and view-only positions keep plain margin', async () => {
+  const plain = () => {
+    const margin = document.querySelector<HTMLTableRowElement>('tr[data-market]')!.cells[7]!;
+    expect(margin.textContent).toBe('$100.00');
+    expect(margin.querySelector('button')).toBeNull();
+  };
+  await show([{ ...row, marginMode: 'cross' }]);
+  plain();
+  await show([row], { mode: 'watching' });
+  plain();
+});
+
+// Catches: displaying the sample dollar as a real projection, or reviewing that amount instead of the typed one.
+test('the pencil previews the typed transfer before the form opens Review', async () => {
+  await show();
+  expect(edit()!.textContent?.trim()).toBe('$100.00');
+  expect(edit()!.querySelector('svg path')!.getAttribute('d')).toBe(
+    document.querySelector('[aria-label="Edit ETH exits"] svg path')!.getAttribute('d'),
+  );
+  await open();
+  expect(document.activeElement).toBe(field());
+  expect(preview).toHaveBeenCalledWith({ do: 'margin', market, change: 'add', amount: '1' });
+  expect(dialog()).toContain('Liquidation1,910.00');
+  expect(dialog()).not.toContain('→');
+  expect(button('Review margin').disabled).toBe(true);
+  await submit();
+  await type('2');
+  const draft = { do: 'margin', market, change: 'add', amount: '2' };
+  expect(preview).toHaveBeenCalledWith(draft);
+  expect(dialog()).toContain('Margin$100.00 → $102.00');
+  expect(dialog()).toContain('Available$80.04 → $78.04');
+  expect(dialog()).toContain('Liquidation1,910.00 → 1,908.00');
+  expect(review).not.toHaveBeenCalled();
+  await submit();
+  expect(review.mock.calls).toEqual([[draft]]);
+  expect(send).not.toHaveBeenCalled();
+});
+
+// Catches: a late exchange refusal leaving the earlier projection actionable through Enter, even with the button disabled.
+test('a refusal arriving without a keystroke blocks review and preserves all the exchange messages', async () => {
+  let snapshot: Known<number> = { is: 'known', value: 1, at: 1 };
+  const listeners = new Set<() => void>();
+  await show([row], {
+    previewChanges: {
+      read: () => snapshot,
+      watch(f) {
+        listeners.add(f);
+        return () => void listeners.delete(f);
+      },
+    },
+  });
+  await open();
+  await type('2');
+  const words = 'You have 1.25 USDC free.';
+  preview.mockReturnValue({
+    ...answer,
+    problems: [
+      { field: 'market', weight: 'warns', words: 'Check your stop.' },
+      { field: 'size', weight: 'stops', words },
+    ],
+  });
+  await act(async () => {
+    snapshot = { is: 'known', value: 2, at: 2 };
+    listeners.forEach((f) => f());
+  });
+  expect(dialog()).toContain(words);
+  expect(dialog()).toContain('Check your stop.');
+  expect(button('Review margin').disabled).toBe(true);
+  await submit();
+  expect(review).not.toHaveBeenCalled();
+});
+
+// Catches: rounding the displayed limit up or dropping the last digits from the amount Max fills.
+test('Max shows whole cents and fills the exact exchange limit', async () => {
+  const most = '9643.487751';
+  preview.mockReturnValue({ ...answer, ownMargin: { ...own, most } });
+  await show();
+  await open();
+  expect(pairs()).toContain('Max to add$9,643.48');
+  expect(button('Max').title).toBe('$9,643.48');
+  await press('Max');
+  expect(field().value).toBe(most);
+  expect(preview).toHaveBeenLastCalledWith({ do: 'margin', market, change: 'add', amount: most });
+});
+
+// Catches: rounding up past the removable amount, carrying Add across tabs, or treating an unknown price as safe.
+test('fixed and percentage amounts floor to cents and removal warnings stay visible through Review', async () => {
+  const words = 'The exchange would then close this trade before your stop is reached.';
+  preview.mockImplementation((d) => ({
+    ...answer,
+    liquidation: { before: null, after: null },
+    noLiquidationAfter: d.do === 'margin' && d.change === 'add',
+    ownMargin: { ...own, most: d.do === 'margin' && d.change === 'take' ? '3.999' : '10.999' },
+    problems: [{ field: 'size', weight: 'warns', words }],
+  }));
+  await show();
+  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Edit ETH exits"]')!.click());
+  await act(async () => document.querySelector<HTMLElement>('dialog summary')!.click());
+  await press('Edit margin');
+  await press('$50');
+  expect(field().value).toBe('10.99');
+  expect(dialog()).toContain('LiquidationUnknown → None at size');
+  await press('Remove');
+  expect(field().value).toBe('');
+  expect(pairs()).toContain('Max to remove$3.99');
+  await press('25%');
+  expect(field().value).toBe('0.99');
+  await press('50%');
+  expect(field().value).toBe('1.99');
+  await press('Max');
+  expect(field().value).toBe('3.999');
+  expect(dialog()).toContain('LiquidationUnknown → Unknown');
+  expect(dialog()).toContain(words);
+  await press('Review margin');
+  expect(review.mock.calls).toEqual([[{ do: 'margin', market, change: 'take', amount: '3.999' }]]);
+});
+
+// Catches: a draft remaining actionable when a live row disappears or starts sharing the account's margin.
+test('losing the isolated position takes the form away', async () => {
+  await show();
+  await open();
+  await type('2');
+  await show([{ ...row, marginMode: 'cross' }]);
+  expect(dialog()).toContain('cross margin');
+  expect(field()).toBeNull();
+  await show([]);
+  expect(dialog()).toContain('closed');
+  expect(field()).toBeNull();
+  expect(review).not.toHaveBeenCalled();
+});

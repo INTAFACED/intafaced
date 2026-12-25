@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { cmp, div, round, sub, toStep } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
-import type { Dec, Draft, Live, Market, MarketId, Plug, Position, Refused, Side } from '../../../plug';
+import type { Draft, Market, Position, Side } from '../../../plug';
 import { useMeant } from '../../columns/meant.ts';
 import { base, makes, Pair, pct, price, stamp, tone, units, useFeed, usePlug, useQuote, useShell, val } from '../core';
 import { Field, Window } from '../look';
@@ -10,44 +10,8 @@ import { stopPrice, valid } from './plan';
 import './shared.css';
 import { ENTER } from '../../../base/keys.ts';
 
-/**
- * A trade somebody shared, as the app's engine reads it from the exchange's own record (`plug/shared.ts` there; this is the part the desk uses).
- * The practice engine beside this desk has no such record, so there the example further down stands in.
- */
-interface OnRecord {
-  market: MarketId;
-  side: Side;
-  onRecord: boolean;
-  openedAt: number | null;
-  closedAt: number | null;
-  size: Dec | null;
-  entry: Dec;
-  exit: Dec | null;
-  result: Dec | null;
-  afterFees: boolean;
-  since: { added: Dec | null; closed: Dec | null; at: number } | null;
-  stop: { price: Dec; part: { covers: Dec; of: Dec } | null; late: boolean } | null;
-  target: Dec | null;
-  gotOut: boolean;
-  taking: { is: 'open'; worst: Dec | null; needsStop: boolean } | { is: 'no'; words: string; own?: true };
-}
-interface TakeHow {
-  risk: Dec;
-  stop?: Dec;
-}
-interface SharedRecord {
-  came: Live<string | null>;
-  forget(): void;
-  link(of: { market: MarketId; side: Side; openedAt: number | null; closedAt: number | null }): Live<string | null>;
-  trade(link: string): Live<OnRecord>;
-  draft(link: string, how: TakeHow): Draft | Refused;
-  take(link: string, how: TakeHow): Promise<Draft | Refused>;
-}
-export const recordOf = (p: Plug & { shared?: SharedRecord | undefined }) => p.shared;
-/** The link this page was opened with, until its trade is closed or taken. */
-const NOTHING = { is: 'known', value: null, at: 0 } as const,
-  NO_LINK: Live<string | null> = { read: () => NOTHING, watch: () => () => {} };
-export const useCame = () => val(useFeed(recordOf(usePlug())?.came ?? NO_LINK)) ?? null;
+import { recordOf, sharedAddress, sharedAtStart, useCame, type OnRecord, type SharedRecord, type TakeHow } from './shared-link';
+export { recordOf, sharedAtStart, useCame };
 
 /** The window of a link: the entry, what the link gives away, and the link to copy. */
 function LinkWindow({ r, url, warn, none }: { r: Position; url: string | null; warn: ReactNode; none?: string }) {
@@ -163,7 +127,7 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
     taking.is === 'no' ? taking.words : (asked ?? (d && 'refused' in d ? d.words : v?.problems.find((x) => x.weight === 'stops')?.words));
   // The figures here are from a moment ago. Before the review their trade, the price and your own positions are read again.
   async function take() {
-    if (problem || busy) return;
+    if (step || problem || busy) return;
     wait(true);
     say('');
     const answer = await rec.take(link, how).catch(() => null);
@@ -222,7 +186,7 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
           <p className="warn">{dollars(taking.words)}</p>
           {step && !taking.own && (
             <div className="orderAction">
-              <button type="button" className={'cta ' + side} {...go}>
+              <button key={step.words} type="button" className={'cta ' + side} {...go}>
                 {step.words}
               </button>
             </div>
@@ -279,16 +243,26 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
             ) : null}
             <div className="orderAction">
               {step ? (
-                <button type="button" className={'cta ' + side} {...go}>
+                <button key={step.words} type="button" className={'cta ' + side} {...go}>
                   {step.words}
                 </button>
               ) : (
-                <button type="submit" className={'cta ' + side} disabled={!!problem || !v?.size || busy} onPointerDown={go.onPointerDown}>
+                <button
+                  type="submit"
+                  className={'cta ' + side}
+                  disabled={!!problem || !v?.size || busy}
+                  ref={go.ref}
+                  onPointerDown={go.onPointerDown}
+                  onKeyDown={go.onKeyDown}
+                >
                   {busy ? (
                     'Reading their trade again…'
                   ) : (
                     <>
-                      Review · {side} {m.base} <kbd>{ENTER}</kbd>
+                      <span>
+                        Review · <span className="direction">{side}</span> {m.base}
+                      </span>{' '}
+                      <kbd>{ENTER}</kbd>
                     </>
                   )}
                 </button>
@@ -308,17 +282,6 @@ function record(r: Position) {
   return [r.market, r.side, r.size, r.entry, r.openedAt ?? '', coverage(r).trigger ?? '', coverage(r, 'target').trigger ?? '', r.mark].join(
     ',',
   );
-}
-function address() {
-  try {
-    return new URL(window.parent.location.href);
-  } catch {
-    return new URL(location.href);
-  }
-}
-export function sharedAtStart() {
-  const raw = address().searchParams.get('trade');
-  return raw ? { trade: raw } : null;
 }
 function unpack(raw: string) {
   const [id, side, size, entry, at, stop, target, mark] = raw.split(',');
@@ -343,7 +306,7 @@ function unpack(raw: string) {
 export function Share({ row: r }: { row: Position }) {
   const rec = recordOf(usePlug());
   if (rec) return <OwnLink r={r} rec={rec} />;
-  const url = address();
+  const url = sharedAddress();
   url.search = '';
   url.searchParams.set('trade', record(r));
   url.hash = 'desk/1';
@@ -475,8 +438,11 @@ function Take({ t, m }: { t: NonNullable<ReturnType<typeof unpack>>; m: Market }
         ) : null}
         <div className="orderAction">
           <button type="submit" className={'cta ' + side} disabled={blocked}>
-            Review · {v?.effect === 'adds' ? 'add to ' : ''}
-            {side} {m.base} <kbd>{ENTER}</kbd>
+            <span>
+              Review · {v?.effect === 'adds' ? 'add to ' : ''}
+              <span className="direction">{side}</span> {m.base}
+            </span>{' '}
+            <kbd>{ENTER}</kbd>
           </button>
         </div>
       </form>

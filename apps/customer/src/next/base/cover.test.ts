@@ -17,6 +17,9 @@ it('offers the same price for the rest only while the partial stop is confirmed'
   const edit = (p: Position) => exitChange(heldIn(part.market, { positions: [p], owned: null }), 'stop', '158.80');
   expect(edit(part)).toMatchObject({ now: '158.8', part: { bare: '122.39' }, changed: true, action: 'Review' });
   for (const p of [aged(part), { ...part, guardsRead: 'unknown' as const }]) {
+    expect(coverOf(p).is).toBe('part');
+    expect(coverAll(p)).toBeNull();
+    expect(coversRest(p, coverAll(part)!)).toBe(false);
     expect(edit(p)).toEqual({ now: undefined, part: null, changed: false, action: 'Stop not checked' });
   }
   expect(edit(short({ stop: exit() }))).toMatchObject({ changed: false, action: 'Your stop stands here' });
@@ -45,6 +48,8 @@ it('tells a part as a part, to the last digit', () => {
 it('covers the rest with one press at the price it has, and never guesses one', () => {
   const all = { do: 'protect', market: 'ANT-PERP', stop: '158.8', target: 'keep' } as const;
   expect(coverAll(part)).toEqual(all);
+  expect(coversRest(part, { ...all, market: 'BTC-PERP' })).toBe(false);
+  expect(coversRest(part, { ...all, target: 'none' })).toBe(false);
   expect([coversRest(part, { ...all, stop: '158.80' }), coversRest(part, { ...all, stop: '160' }), coversRest(undefined, all)]).toEqual([
     true,
     false,

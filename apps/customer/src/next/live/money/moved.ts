@@ -59,6 +59,10 @@ export interface Moved {
   /** The row of the service that knows how far it is. */
   readonly row?: { readonly left: Left } | { readonly landing: Landing } | { readonly spending: Own };
   readonly proof?: NonNullable<Move['proof']>;
+  /** It arrived in trading while another account of theirs stood there, so nothing of it is in the one that stands there now. */
+  readonly elsewhere?: true;
+  /** No list has it yet, and not every list that could is read. Nobody can say that it is still on its way. */
+  readonly unread?: true;
 }
 
 type Known = { known: true; value: string } | { known: false };
@@ -167,13 +171,23 @@ export interface Lists {
   /** Where a deposit into trading is sent, and where a payment into Spending is. */
   readonly door: string | null;
   readonly till?: string | null;
+  /**
+   * The wallet's own list says nothing after this moment, and the exchange credits a deposit to the wallet that sent it. So a newer one that the list
+   * lacks came out of the wallet, and not from outside.
+   */
+  readonly walletTo?: Time;
   /** What Spending has seen come in since it last started. */
   readonly credits?: readonly { readonly txHash: string; readonly status: 'pending' | 'available' }[];
+  /** The transactions that paid into trading while another account of theirs stood there. No list above has them. */
+  readonly elsewhere?: ReadonlySet<string>;
+  /** Not everything is read that would say whether a payment into trading arrived. */
+  readonly unread?: true;
 }
 
 const of = (value: string | null | undefined): Scaled => dec(value) ?? ZERO;
 const known = (one: Known): Scaled => (one.known ? of(one.value) : ZERO);
 const low = (value: string | null | undefined) => (value ?? '').toLowerCase();
+const TX = /^0x[0-9a-f]{64}$/;
 const short = (address: string) => (address.length > 12 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address);
 /** The same moves, each saying the name this person gave to whoever stands at the other end. Its second line keeps the address. */
 export const namedIn = (moved: readonly Moved[], names: ReadonlyMap<string, string>): readonly Moved[] =>
@@ -294,27 +308,30 @@ export function movedOf(all: Lists): Moved[] {
     const from = one.kind === 'deposit' ? byHash(hash, 'out') : undefined;
     if (one.kind === 'deposit') landed.add(hash);
     if (from) used.add(from.id);
+    const own = from !== undefined || (one.kind === 'deposit' && TX.test(hash) && Date.parse(one.arrivedAt) > (all.walletTo ?? Infinity));
     out.push({
       ...plain,
       id: one.arrivalId,
       at: from ? Math.min(from.at, Date.parse(one.arrivedAt)) : Date.parse(one.arrivedAt),
-      kind: from ? 'own' : 'in',
-      to: from ? 'trading' : null,
-      what: from ? 'transfer' : 'deposit',
+      kind: own ? 'own' : 'in',
+      to: own ? 'trading' : null,
+      what: own ? 'transfer' : 'deposit',
       state: 'done',
-      words: `${asset} ${from ? 'moved to trading' : one.kind === 'deposit' ? 'deposited' : 'received'}`,
-      more: from ? 'From your wallet' : null,
+      words: `${asset} ${own ? 'moved to trading' : one.kind === 'deposit' ? 'deposited' : 'received'}`,
+      more: own ? 'From your wallet' : null,
       asset,
       amount: one.amount,
       where: 'trading',
       legs: legs(
         { where: 'trading', asset, amount },
-        ...(from ? [{ where: 'wallet' as const, asset: from.asset, amount: -of(from.amount) }] : []),
+        ...(own ? [{ where: 'wallet' as const, asset: from?.asset ?? asset, amount: from ? -of(from.amount) : -amount }] : []),
       ),
       ...net(from),
       ...proof(from, one.kind === 'deposit' ? hash : undefined),
     });
   }
+  /** Credited, though the list of what arrived doesn't show it yet: it is read apart, some seconds later. The receipt says "Arrived" by then. */
+  const credited = new Set(all.landings.flatMap((one) => (one.status === 'credited' ? [low(one.txHash)] : [])));
   for (const one of all.landings) {
     if (landed.has(low(one.txHash)) || one.status === 'credited') continue;
     landed.add(low(one.txHash));
@@ -580,7 +597,9 @@ export function movedOf(all: Lists): Moved[] {
       const leads = (address: string | null | undefined) => one.way === 'out' && !!address && low(one.with) === low(address);
       const to: Where | null = leads(all.door) ? 'trading' : leads(all.till) && one.sure ? 'spending' : null;
       const door = to !== null;
-      const flies = to === 'trading' || (door && waiting.has(one.hash));
+      const place = to === 'trading' ? 'trading' : 'Spending';
+      const elsewhere = to === 'trading' && all.elsewhere?.has(low(one.hash)) === true;
+      const flies = to === 'trading' ? !elsewhere && !credited.has(low(one.hash)) : door && waiting.has(one.hash);
       out.push({
         ...plain,
         id: one.id,
@@ -591,15 +610,17 @@ export function movedOf(all: Lists): Moved[] {
         state: one.failed ? 'failed' : flies ? 'on its way' : 'done',
         words: one.failed
           ? `${one.amount} ${asset} didn’t leave your wallet`
-          : `${asset} ${flies ? 'on its way' : door ? 'moved to Spending' : swap ? (one.way === 'in' ? 'got' : 'given') : one.way === 'in' ? 'received' : 'sent'}`,
+          : `${asset} ${flies ? 'on its way' : door ? `moved to ${place}` : swap ? (one.way === 'in' ? 'got' : 'given') : one.way === 'in' ? 'received' : 'sent'}`,
         more: !one.sure
           ? 'It has no price, so it isn’t in your total'
           : swap
             ? 'Exchanged in your wallet'
             : door
               ? flies
-                ? `To ${to === 'trading' ? 'trading' : 'Spending'}`
-                : 'From your wallet'
+                ? `To ${place}`
+                : elsewhere
+                  ? 'To the account you had then'
+                  : 'From your wallet'
               : `${one.way === 'in' ? 'From' : 'To'} ${short(one.with)}`,
         asset,
         // a move between one's own places takes nothing away, so it has no minus
@@ -610,7 +631,12 @@ export function movedOf(all: Lists): Moved[] {
         legs:
           one.failed || !one.sure
             ? []
-            : legs({ where: 'wallet', asset: one.asset, amount }, ...(to ? [{ where: to, asset: one.asset, amount: -amount }] : [])),
+            : legs(
+                { where: 'wallet', asset: one.asset, amount },
+                ...(to && !elsewhere ? [{ where: to, asset: one.asset, amount: -amount }] : []),
+              ),
+        ...(elsewhere ? { elsewhere } : {}),
+        ...(flies && to === 'trading' && all.unread ? { unread: true as const } : {}),
         ...net(one),
         ...proof(one),
       });

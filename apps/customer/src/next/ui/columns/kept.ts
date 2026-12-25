@@ -91,7 +91,10 @@ export function askReview<R extends object>(
     if (!on) return;
     ask().then(
       (x) => {
-        if ('refused' in x) not(x.words, x.next, x.again);
+        // Said only once, so it stands until the person asks for another review.
+        if ('refused' in x && x.refused === 'next.arrived') {
+          if (on) heard.not(x.words, { words: 'Review again', start: async () => heard.again() });
+        } else if ('refused' in x) not(x.words, x.next, x.again);
         else if (on) drop = unheld(() => heard.got(x), until);
       },
       () => not('No answer. Try again.', undefined, true),

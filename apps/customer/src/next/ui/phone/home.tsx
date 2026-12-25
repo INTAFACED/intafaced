@@ -1,7 +1,7 @@
 import { useTradeNeeds, TradeRisks, type RiskInTrade } from '../first/trade-risks.tsx';
 import { isPart } from '../../base/cover.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
-import { useLastTrades } from '../columns/last-trades.ts';
+import { asSeen, useLastTrades } from '../columns/last-trades.ts';
 import { isWithout } from '../../base/fired.ts';
 import { useFirst } from '../first/entry.ts';
 import { PriceNotice, useScenario, cashThere, exitWord } from '../first/scenario.tsx';
@@ -14,7 +14,7 @@ import { Balance, Welcome } from '../first/welcome.tsx';
 import { numberWords } from '../columns/locale.ts';
 import { memo, useContext, useEffect, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { add, isZero, toPixel } from '../../base/dec.ts';
-import { countedIn } from '../../base/total.ts';
+import { countedIn, inCents } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
 import { still as stillLive } from '../../base/known.ts';
@@ -48,7 +48,7 @@ import {
   when,
 } from '../columns/kit.tsx';
 import { Beside } from '../columns/beside.tsx';
-import { Brings, moveLines, sharesOf, soon, swapped } from '../columns/home.tsx';
+import { Brings, useShares, soon, swapped, useSoonLines } from '../columns/home.tsx';
 import { Mark } from '../columns/mark.tsx';
 import { useLeft } from '../columns/left.ts';
 import { WhatChanged, Why, useWhy } from '../columns/state.tsx';
@@ -263,8 +263,7 @@ const useSaid = <T,>(live: Live<T>, said: (v: T) => string): T | null => {
 };
 /** What the page draws again for: another line, never another price. */
 export const useLines = (plug: Plug): void => {
-  usePart(plug.orders, (o) => o.map((x) => [x.id, x.size, x.filled, x.price, x.trigger].join('|')).join());
-  usePart(plug.positions, (p) => p.map((x) => x.market + x.size + (x.stop?.trigger ?? '') + (x.target?.trigger ?? '')).join());
+  useSoonLines(plug);
   usePart(plug.dangers, (d) => d.map((x) => x.kind + x.market + (x.fix ? 1 : 0)).join());
   usePart(plug.holds, (x) => x.map((one) => one.market + one.since).join());
   usePart(plug.became ?? (NONE as never), toldLines);
@@ -273,11 +272,7 @@ export const useLines = (plug: Plug): void => {
       .map((x) => (x.asset === 'USDC' ? `${x.asset}:${x.where}:${x.onItsWay ? 1 : 0}:${x.aside ? 1 : 0}` : x.asset + x.where + x.amount))
       .join(),
   );
-  usePart(plug.money?.moves ?? (NONE as never), moveLines);
   usePart(plug.events, (e) => e[0]?.id ?? '');
-  usePart(plug.daily?.alerts ?? (NONE as never), (a: { list: readonly { id: string; state: string }[] }) =>
-    a.list.map((x) => x.id + x.state).join(),
-  );
 };
 /** An amount where the cents say nothing: "$12,020". */
 export const whole = (v: Dec): string => cash(v).split('.')[0]!;
@@ -335,7 +330,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     positions = known(plug.positions.read()),
     { need, repairs, calm } = useTradeNeeds(reading?.snapshot ? [] : needs(plug), positions),
     who = known(plug.who.read()),
-    next = reading?.snapshot ? [] : soon(plug),
+    next = reading?.snapshot ? [] : soon(last ? asSeen(plug) : plug),
     stranger = useVisits(under),
     visits = stranger && !reading,
     /** Before the wallet is open nothing is lost: its one button stands above. */ shut = visits || !!who?.next?.wallet,
@@ -480,7 +475,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       {visits ? firstCoins : null}
       {next.length ? (
         <Pane className="coming" label="Comes next">
-          <Title to={{ k: 'next' }} more={<span className="dim">by itself, from now</span>}>
+          <Title to={{ k: 'next' }} more={<span className="dim">{last?.from ?? 'by itself, from now'}</span>}>
             Comes next
           </Title>
           {next.slice(0, 7).map((x) => (
@@ -679,27 +674,16 @@ const Cost = ({ need }: { need: Need }): JSX.Element => {
 
 /** For drawing only: what everything is made of, the largest first, as coloured liquid in one glass tube. */
 export const Tube = memo(function Tube(): JSX.Element {
-  const plug = usePlug();
   useLook();
-  usePart(seenOf(plug).holdings, (h) => {
-    let sum = 0;
-    const by = new Map<string, number>();
-    for (const x of h) {
-      if (x.aside || x.onItsWay) continue;
-      const v = Number(x.value ?? 0);
-      if (!(v > 0)) continue;
-      by.set(x.asset, (by.get(x.asset) ?? 0) + v);
-      sum += v;
-    }
-    if (!(sum > 0)) return '';
-    return [...by.entries()].map(([a, v]) => `${a}:${Math.round((v / sum) * 100)}`).join();
-  });
-  const all = sharesOf(plug),
-    sum = all.reduce((n, x) => n + x.v, 0) || 1;
+  const parts = useShares(),
+    all = parts.every((x) => x.tenths !== null) ? parts : [];
   return (
     <div className="tube" aria-hidden>
       {all.map((x) => (
-        <i key={x.id} style={{ '--v': x.v / sum, '--gaps': `${(all.length - 1) * 2}px`, '--of': shadeOf(x.id, all) } as CSSProperties} />
+        <i
+          key={x.id}
+          style={{ '--v': Number(x.tenths) / 1000, '--gaps': `${(all.length - 1) * 2}px`, '--of': shadeOf(x.id, all) } as CSSProperties}
+        />
       ))}
     </div>
   );
@@ -721,7 +705,7 @@ const Have = memo(function Have({
       useSaid(seenOf(plug).holdings, (l) =>
         l
           .filter(lies)
-          .map((x) => [x.where, x.amount, cash(x.value), cash(x.day), pct(x.change24h)].join('|'))
+          .map((x) => [x.where, x.amount, cash(inCents(x)), cash(x.day), pct(x.change24h)].join('|'))
           .join(),
       ) ?? []
     ).filter(lies),
@@ -731,7 +715,7 @@ const Have = memo(function Have({
     market = useMarket(it?.own ?? it?.main),
     id = it?.id ?? asset,
     path = useKnown(plug.daily?.paths?.('1D'))?.[id];
-  const worth = all.length && all.every((x) => x.value) ? all.map((x) => x.value!).reduce((a, b) => add(a, b)) : null,
+  const worth = all.length && all.every((x) => x.value) ? all.map((x) => inCents(x)!).reduce((a, b) => add(a, b)) : null,
     day = all.length && all.every((x) => x.day) ? all.map((x) => x.day!).reduce((a, b) => add(a, b)) : null;
   const scenario = useScenario(),
     projected = scenario?.result?.coins.get(asset);
@@ -827,14 +811,14 @@ function Others({ of, open, turn }: { of: readonly (readonly [string, string])[]
       useSaid(seenOf(plug).holdings, (l) =>
         l
           .filter((h) => !h.aside && of.some(([a]) => a === h.asset))
-          .map((h) => h.asset + cash(h.value) + cash(h.day))
+          .map((h) => h.asset + cash(inCents(h)) + cash(h.day))
           .join(),
       ) ?? []
     ).filter((h) => !h.aside && of.some(([a]) => a === h.asset)),
-    sum = (k: 'value' | 'day'): Dec | null =>
-      mine.length && mine.every((h) => h[k]) ? mine.map((h) => h[k]!).reduce((a, b) => add(a, b)) : null,
-    worth = sum('value'),
-    did = sum('day');
+    sum = (of: (h: Holding) => Dec | null | undefined): Dec | null =>
+      mine.length && mine.every(of) ? mine.map((h) => of(h)!).reduce((a, b) => add(a, b)) : null,
+    worth = sum(inCents),
+    did = sum((h) => h.day);
   return (
     <Line
       className="have others"
@@ -1212,7 +1196,7 @@ export const Tile = memo(function Tile({
 /** One sum for the time they weren't here, and what it is made of. The lines add up to the sum; what went off by itself stands under them. `quiet`: who has no coin and no trade reads it only when there is something to say. */
 function While({ quiet }: { quiet: boolean }): JSX.Element | null {
   const plug = usePlug(),
-    { from, away, came, is, of } = useSince(),
+    { from, away, came, is, last, of } = useSince(),
     lines = useKnown(plug.money?.activity({ from, what: 'trades' }))?.lines,
     t = is ? told(is, 3) : null;
   const did = (lines ?? known(plug.events.read()) ?? [])
@@ -1225,7 +1209,17 @@ function While({ quiet }: { quiet: boolean }): JSX.Element | null {
   if (quiet && !did.length && !(is && moved(is.made))) return null;
   return (
     <Pane className="while" label="Since you left">
-      <Title to={away ? { k: 'away' } : { k: 'activity' }} more={is ? sum(is.made) : null}>
+      <Title
+        to={away ? { k: 'away' } : { k: 'activity' }}
+        more={
+          is ? (
+            <>
+              {last ? <span className="dim">{last} </span> : null}
+              {sum(is.made)}
+            </>
+          ) : null
+        }
+      >
         {away ? `Since you left, ${long(Date.now() - from)} ago` : 'In the last 24 hours'}
       </Title>
       {!is || !t ? (

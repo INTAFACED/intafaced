@@ -1,7 +1,7 @@
 /** The open trades of the last visit, for as long as nobody has read the newest. */
 import { NOT_YET } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
-import type { Position } from '../../plug.ts';
+import type { Plug, Position } from '../../plug.ts';
 import { hour, usePlug } from './kit.tsx';
 import { sinceWhen } from './rest.tsx';
 
@@ -18,3 +18,9 @@ export function useLastTrades(): { readonly all: readonly Position[]; readonly f
   const at = sinceWhen(seen) ?? (now.is === 'unknown' ? hour(seen.at) : null);
   return { all: [...seen.value].sort((a, b) => Number(b.value) - Number(a.value)), from: at ? `As of ${at}` : 'Reading the newest…' };
 }
+/** The same plug with the trades and orders of the last visit in it, for the lines that say what waits for a price. Only to draw from, like all of `seen`. */
+export const asSeen = (plug: Plug): Plug => ({
+  ...plug,
+  positions: plug.seen?.positions ?? plug.positions,
+  orders: plug.seen?.orders ?? plug.orders,
+});

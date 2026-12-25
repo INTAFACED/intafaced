@@ -1,4 +1,3 @@
-import { useChange } from '../change';
 import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Market, Level, Print } from '../../../plug';
 import { add, cmp, sub, mul, toPixel } from '../../../base/dec';
@@ -16,6 +15,8 @@ import {
   tone,
   units,
   useFeed,
+  useDisplay,
+  useOpening,
   usePlug,
   useQuote,
   useShell,
@@ -91,12 +92,11 @@ function SessionRange({ m }: { m: Market }) {
   const q = val(useQuote(m.id)),
     [s] = useBars(m.id, '1h'),
     list = val(s)?.slice(-24);
-  const change = useChange(m, q);
   return (
     <div className="bookExtra">
       <div className="spread">
-        <small>{change.stock ? change.label + ' NY' : 'Hourly · ' + (list?.length ?? 0) + ' bars'}</small>
-        <small className={tone(change.value, 'percent')}>{pct(change.value)}</small>
+        <small>{'Hourly · ' + (list?.length ?? 0) + ' bars'}</small>
+        <small className={tone(q?.change24h, 'percent')}>{pct(q?.change24h)}</small>
         <State of={s} />
       </div>
       <div className="rangeLine">{!!list?.length && <Spark points={list} fill />}</div>
@@ -138,6 +138,7 @@ export function Book({ m }: { m: Market }) {
   const p = usePlug(),
     quote = useQuote(m.id),
     q = val(quote),
+    shownQuote = useDisplay(quote),
     way = useWay(q?.last, m.id);
   // Subscribe to complete depth at the selected tick. Faster best-bid updates
   // can run right through the last twenty levels before the next full book.
@@ -153,9 +154,10 @@ export function Book({ m }: { m: Market }) {
   const step = group || tick || undefined;
   const book = useFeed(useMemo(() => p.book(m.id, step), [p, m.id, step]));
   const ref = useRef<HTMLDivElement>(null),
-    { h } = useBox(ref);
+    { h } = useBox(ref, undefined, 'laid out');
   const study = usePricePoint();
-  const source = frozen ?? book,
+  const opening = useOpening();
+  const source = useDisplay(frozen ?? book),
     available = val(source);
   // Fit whole pairs around a stable midpoint. In a thin book the real tape gets the rest.
   const L = useFinish().level;
@@ -192,7 +194,9 @@ export function Book({ m }: { m: Market }) {
         ref={ref}
         style={{ '--level': whole(level) + 'px' } as CSSProperties}
       >
-        {available && lines > 0 ? (
+        {opening && (source.is === 'loading' || !h) ? (
+          <div className="pending" role="status" aria-label="Loading order book" />
+        ) : available && lines > 0 ? (
           <>
             <div
               className="stairs"
@@ -213,9 +217,13 @@ export function Book({ m }: { m: Market }) {
             >
               <Ladder rows={asks} max={max} ask m={m} />
               <div className="mid">
-                <b className={way}>{q?.last ? price(q.last, m) : q ? 'Mark ' + price(q.mark, m) : m.base}</b>
+                <b className={way}>
+                  {shownQuote.is === 'loading' ? '…' : q?.last ? price(q.last, m) : q ? 'Mark ' + price(q.mark, m) : m.base}
+                </b>
                 <small>
-                  {source.is === 'old' ? (
+                  {shownQuote.is === 'old' ? (
+                    <State of={shownQuote} />
+                  ) : source.is === 'old' ? (
                     <State of={source} />
                   ) : frozen ? (
                     'Paused'
@@ -323,7 +331,7 @@ export function Tape({ m, large }: { m: Market; large: boolean }) {
     const before = source.read();
     return before.is === 'old' ? new Set(before.value.map((row) => row.id)) : null;
   }, [source]);
-  const s = useFeed(source);
+  const s = useDisplay(useFeed(source));
   const prints = val(s);
   // From here on they are from before: the live ones push them out, and until then they fill the box, quietly and with their day.
   // A tape mounted after the first tick finds both already in one list, so a hole in time tells them apart there.

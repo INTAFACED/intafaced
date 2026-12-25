@@ -1,8 +1,8 @@
-import { useCallback, useContext, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { DeskEntry } from '../../base/desk-entry';
 import { pageSize } from '../../base/size';
 import { base, Icon, Pair, useFeed, usePlug, useShell, useStored, val } from './core';
-import { Card, Window } from './Review';
+import { Card, Window } from './card';
 import { HELD, keys as sign, listed, saved as asSaved } from '../../base/keys';
 
 const defaults: Record<string, string> = {
@@ -165,7 +165,7 @@ export function DeskKeys() {
       prepare({ action, market });
     }
   });
-  useEffect(() => arrive(), [entry]);
+  useLayoutEffect(() => arrive(), [entry]);
   useEffect(() => {
     const press = (e: KeyboardEvent) => down(e);
     function release(e: KeyboardEvent) {

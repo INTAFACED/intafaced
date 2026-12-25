@@ -4,6 +4,7 @@ import { idea, useExample, useFirstLine } from '../first/entry.ts';
  * draws together to one row and lets the page be seen; when the page comes down again it opens. While somebody types it grows upwards with
  * what the words mean, and the page behind it shows what they would do before anything is sent.
  */
+import { composing } from '../../base/keys.ts';
 import { isZero } from '../../base/dec.ts';
 import { question, usePriceCommand } from '../first/scenario.tsx';
 import {
@@ -29,7 +30,8 @@ import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAske
 import { GoIs } from '../glass/read-told.tsx';
 import { formsOf } from '../glass/stage-ask.ts';
 import { Track } from '../glass/parts.tsx';
-import { DraftSum, MoneySum, WhatSum, whatIf } from '../glass/sums.tsx';
+import { useAskedMove } from '../glass/if-asked.ts';
+import { DraftSum, MoneySum, WhatSum } from '../glass/sums.tsx';
 import { turn } from '../glass/tuner-state.ts';
 import { useWould } from '../glass/would.ts';
 import { PRESSES } from './home.tsx';
@@ -210,7 +212,7 @@ export function Dock({
   const typed = useSyncExternalStore(cmd.c.watch, cmd.c.read, cmd.c.read),
     [focus, setFocus] = useState(false),
     times = useContext(HouseIs).times!;
-  const suggestion = useExample(plug);
+  const { suggestion, placeholder } = useExample(plug);
   useFirstLine(plug, (text) => {
     if (!cmd.c.read().open) cmd.c.open();
     cmd.c.type(text);
@@ -224,10 +226,14 @@ export function Dock({
     on = typed.rows[at];
   // ---- a sentence that was understood: one answer, and the page behind it stands as it would afterwards
   const time = useAskedTime(plug, typed.open ? typed.text : ''),
-    told = useKept([typed.open, typed.text, typed.rows, time], () =>
+    words = useKept([typed.open, typed.text, typed.rows, time], () =>
       exact >= 0 || !typed.open ? null : asked(plug, typed.text, understood(typed.rows)),
-    );
-  const move = typed.open && !told ? whatIf(typed.text) : null,
+    ),
+    home = room === 'home' && !under && !covered,
+    asks = useAskedMove(times.line.shows ?? plug, typed.open ? typed.text : ''),
+    /** What one price does is shown on Home itself. Anywhere else it is told in words. */ shows = home && !!asks?.only,
+    told = shows ? null : words;
+  const move = !told && (shows || !asks?.only) ? asks : null,
     lead = useKept([on, said, told, move], () => (on && said && !told && move === null ? cmd.lead(on) : null)),
     page = lead && (lead.k === 'sure' || lead.k === 'suremoney' || lead.k === 'suresell') ? lead : null;
   /** The margin of a trade, and a coin bought or sold in words the line alone can't make an order of ("sell all my sol at 70"): the form opens with what was said in it. */
@@ -236,7 +242,6 @@ export function Dock({
       ? (formsOf(plug, typed.text).find((f) => f.deed === 'margin' || fills(f.page)) ?? null)
       : null,
   );
-  const home = room === 'home' && !under && !covered;
   const stays = usePriceCommand(times.line, move, home, () => leave());
   // Home shows the answer in its total and its line, so it comes back to them, and goes back to where it was.
   const answers = !!page || move !== null;
@@ -330,7 +335,7 @@ export function Dock({
           } as CSSProperties
         }
       >
-        <Lens />
+        <Lens covered={covered} />
         {up ? (
           <div className="found nodrag">
             <div className="found-in" ref={list} {...(lists ? { id: LIST, role: 'listbox', 'aria-label': 'What this can mean' } : {})}>
@@ -347,7 +352,7 @@ export function Dock({
                   press={() => take(on)}
                   foot="Nothing happens to your money. This is only a look."
                 >
-                  {home || under || covered ? null : <WhatSum move={move} />}
+                  {home || under || covered ? null : <WhatSum move={move.move} />}
                 </Answer>
               ) : page && on ? (
                 <Answer
@@ -422,7 +427,8 @@ export function Dock({
               ref={field}
               value={typed.text}
               enterKeyHint="go"
-              placeholder={`Search, or say it: “${suggestion}”`}
+              data-open=""
+              placeholder={placeholder}
               aria-label="Search or say what to do"
               autoComplete="off"
               autoCorrect="off"
@@ -430,7 +436,10 @@ export function Dock({
               spellCheck={false}
               onFocus={() => {
                 setFocus(true);
-                if (!cmd.c.read().open) cmd.c.open();
+                if (cmd.c.read().open) return;
+                cmd.c.open();
+                // What was done a moment ago would stand here unmarked, and the next words would be typed behind it.
+                if (cmd.c.read().text) cmd.c.type('');
               }}
               onBlur={() => setTimeout(() => setFocus(false), 60)}
               onChange={(e) => {
@@ -443,9 +452,11 @@ export function Dock({
               aria-controls={lists ? LIST : undefined}
               aria-activedescendant={lists && !one && on ? `${LIST}-${rows.indexOf(on)}` : undefined}
               onKeyDown={(e) => {
+                // The keyboard uses arrows and Enter to choose characters while composing.
+                if (composing(e.nativeEvent)) return;
                 if (e.key === 'Enter') {
                   e.preventDefault();
-                  take(on);
+                  if (!e.repeat) take(on);
                 } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && lists && !one && on) {
                   e.preventDefault();
                   // The list grows upwards from the field: the best line stands lowest, the next one above it.
@@ -480,6 +491,7 @@ export function Dock({
               aria-current={r === room ? 'page' : undefined}
               style={{ '--i': i } as CSSProperties}
               onPointerEnter={near ? () => near(r) : undefined}
+              onPointerDown={near ? () => near(r) : undefined}
               onFocus={near ? () => near(r) : undefined}
               onClick={() => {
                 if (r === room && box.current?.dataset['small'] !== undefined) wake();

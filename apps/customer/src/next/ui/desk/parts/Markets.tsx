@@ -1,7 +1,5 @@
-import { useChange } from '../change';
-import { newYork, usListed } from '../sessions';
 import { EquityCurve } from './Equity';
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Candle, Market, MarketId } from '../../../plug';
 import { cmp, div, toPixel } from '../../../base/dec';
 import { madeBy, madeUntil } from '../../../base/made';
@@ -29,7 +27,8 @@ import {
   usePlug,
   useQuote,
   useShell,
-  useWaking,
+  useDisplay,
+  useOpening,
   val,
 } from '../core';
 import { Head, More, Named } from '../look';
@@ -37,7 +36,7 @@ import { fit, useFinish, whole } from '../look/finish';
 import { useFrame } from '../parts';
 import type { MarketsPart } from '../../../plug/markets';
 import { useNearLiquidation } from '../protection';
-import { useLook } from '../Commands';
+import { useLook } from '../look-up';
 import { NextFunding } from '../after';
 import { usePrices } from '../../../base/prices';
 import { MarketPeek, useMarketPeek, useChartPriority } from './MarketPeek';
@@ -45,16 +44,14 @@ import { NO_DAYS, Spark, useBox, trendInk } from '../chart';
 export function Strip({ m }: { m: Market }) {
   const { popup } = useShell(),
     p = usePlug(),
-    feed = useQuote(m.id),
+    feed = useDisplay(useQuote(m.id)),
     q = val(feed),
-    positions = useFeed(p.positions),
+    positions = useDisplay(useFeed(p.positions)),
     pos = val(positions)?.find((r) => r.market === m.id);
   const urgent = useNearLiquidation(pos),
-    quiet = useWaking(),
     told = usePrices(feed);
-  const change = useChange(m, q);
   const info = [
-    [change.stock ? change.label + ' NY' : '24h change', <span className={tone(change.value, 'percent')}>{pct(change.value)}</span>],
+    ['24h change', <span className={tone(q?.change24h, 'percent')}>{pct(q?.change24h)}</span>],
     ['Mark', price(q?.mark, m)],
     ['Index', price(q?.index, m)],
     ['Funding', null],
@@ -62,7 +59,7 @@ export function Strip({ m }: { m: Market }) {
     ['Open interest', <span data-open>{compact(q?.openInterest)}</span>],
   ] as const;
   const strip = useRef<HTMLElement>(null),
-    hasAsOf = feed.is === 'old' && !quiet;
+    hasAsOf = feed.is === 'old';
   useLayoutEffect(() => {
     const root = strip.current?.closest('.summit');
     if (!root) return;
@@ -116,15 +113,16 @@ export function Wallet() {
     online = useOnline(),
     now = useFeed(p.account),
     last = useLast(now, p.seen?.account),
-    a: typeof now = last ? { is: 'known', value: last.value, at: 0 } : now,
+    current = useDisplay(now),
+    a: typeof now = last ? { is: 'known', value: last.value, at: 0 } : current,
     v = val(a),
     lies = v && inTrading(v),
     // with coins beside the dollars, the dollars alone would tell a coin that was bought as a loss
     coins = !!v && !!lies?.all && cmp(lies.all, v.equity) !== 0;
-  const history = useFeed(useMemo(() => p.worth('1D', coins ? 'place' : 'trading'), [p, coins])),
+  const history = useDisplay(useFeed(useMemo(() => p.worth('1D', coins ? 'place' : 'trading'), [p, coins]))),
     points = val(history),
     // the one count of a day that every room shows
-    day = useFeed(useMemo(() => p.change('1D', 'place'), [p])),
+    day = useDisplay(useFeed(useMemo(() => p.change('1D', 'place'), [p]))),
     until = lies?.all ? madeUntil(day, lies.all) : null,
     made = until && madeBy(until);
   const visitor = val(useFeed(p.who))?.as === 'visitor',
@@ -279,10 +277,9 @@ const WatchRow = memo(function WatchRow({
   reveal: ReturnType<typeof useMarketPeek>['reveal'];
   hide: () => void;
 }) {
-  const s = useQuote(id),
+  const s = useDisplay(useQuote(id)),
     q = val(s),
     m = useMarket(id);
-  const change = useChange(m, q);
   if (!m)
     return (
       <div className="watchrow">
@@ -298,7 +295,7 @@ const WatchRow = memo(function WatchRow({
         hide();
         select(id);
       }}
-      title={called(id) + ' · ' + change.label + (change.stock ? ' NY' : '')}
+      title={called(id) + ' · 24h'}
       onPointerEnter={(e) => {
         if (e.pointerType === 'mouse') reveal(id, e.currentTarget);
       }}
@@ -308,15 +305,12 @@ const WatchRow = memo(function WatchRow({
       }}
       onBlur={hide}
     >
-      <b>
-        {m.base}
-        {change.stock && <small> NY</small>}
-      </b>
-      {trend ? <RowTrend id={id} change={change.value} mark={s.is === 'known' ? q?.mark : undefined} live={live} day={day} /> : <i />}
+      <b>{m.base}</b>
+      {trend ? <RowTrend id={id} change={q?.change24h} mark={s.is === 'known' ? q?.mark : undefined} live={live} day={day} /> : <i />}
       {q ? (
         <>
           <span>{price(q.mark, m)}</span>
-          <span className={s.is === 'old' ? 'past' : tone(change.value, 'percent')}>{change.reading ? '…' : pct(change.value)}</span>
+          <span className={s.is === 'old' ? 'past' : tone(q?.change24h, 'percent')}>{pct(q?.change24h)}</span>
         </>
       ) : (
         <State of={s} />
@@ -355,7 +349,13 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
       .filter((id) => !val(watch)?.includes(id));
   }, [markets, watch, p]);
   const tabs = useFrame()?.tabs;
-  const [visible, more] = useState(48);
+  // Render the visible viewport slice on Frame 1 (sized to fill even tall monitors) and expand below-fold rows on the next frame.
+  const [visible, more] = useState(() => Math.max(24, Math.ceil((typeof window !== 'undefined' ? window.innerHeight : 900) / 34)));
+  useEffect(() => {
+    if (visible >= 48) return;
+    const raf = requestAnimationFrame(() => startTransition(() => more((n) => (n < 48 ? 48 : n))));
+    return () => cancelAnimationFrame(raf);
+  }, [visible]);
   const panel = useRef<HTMLElement>(null),
     scroll = useRef<HTMLDivElement>(null),
     { h } = useBox(scroll);
@@ -367,15 +367,21 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
   const trend = (i: number) => lines && i >= first - 1 && i <= first + seats + 1;
   const custom = lists?.find((x) => x.id === mode);
   const source = custom ? markets : mode === 'Watchlist' ? watch : mode === 'Held markets' ? positions : markets;
-  const ids = custom
-    ? custom.markets
-    : mode === 'Watchlist'
-      ? val(watch)
-      : mode === 'Held markets'
-        ? val(positions)?.map((p) => p.market)
-        : val(markets)?.map((m) => m.id);
+  const display = useDisplay<unknown>(source);
+  const waiting = useOpening() && display.is === 'loading';
+  const ids = waiting
+    ? undefined
+    : custom
+      ? custom.markets
+      : mode === 'Watchlist'
+        ? val(watch)
+        : mode === 'Held markets'
+          ? val(positions)?.map((p) => p.market)
+          : val(markets)?.map((m) => m.id);
   const extra =
-    mode !== 'All markets' ? popular.filter((id) => !ids?.includes(id)).slice(0, Math.max(12, visible - (ids?.length ?? 0))) : [];
+    !waiting && mode !== 'All markets'
+      ? popular.filter((id) => !ids?.includes(id)).slice(0, Math.max(12, visible - (ids?.length ?? 0)))
+      : [];
   const { peek, hide, reveal } = useMarketPeek();
   const lately = useFeed(p.lately ?? NO_DAYS),
     days = val(lately),
@@ -394,20 +400,9 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
     lines ? extra.filter((id, i) => trend(i + (ids?.length ?? 0)) && asks(id)) : [],
   );
   const split = !!extra.length && (ids?.length ?? 0) < seats;
-  const room = h - (split ? whole(20) : 0) - (source.is === 'known' ? 0 : whole(20)),
+  const room = h - (split ? whole(20) : 0) - (waiting || source.is === 'known' ? 0 : whole(20)),
     { row, rows } = fit(room, rowOf),
     rowHeight = h > 65 ? row : whole(rowOf);
-  const stocks = useMemo(
-    () =>
-      new Set(
-        val(markets)
-          ?.filter((m) => m.group === 'stock' && usListed.has(m.base))
-          .map((m) => m.id),
-      ),
-    [markets],
-  );
-  const mixed = ids?.some((id) => stocks.has(id)),
-    ny = 'NY ' + newYork().label;
   const choose = (
     <>
       <select
@@ -443,7 +438,7 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
         <span>Market</span>
         <i className="trend" />
         <span>Mark</span>
-        <span title={mixed ? 'Stocks marked NY count ' + newYork().label + ' in New York' : undefined}>24h</span>
+        <span>24h</span>
       </div>
       <div
         className="scroll"
@@ -459,7 +454,7 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
           setFirst(Math.floor(e.currentTarget.scrollTop / rowHeight));
         }}
       >
-        {source.is !== 'known' && (
+        {!waiting && source.is !== 'known' && (
           <div className="subhead">
             <State of={source} />
           </div>
@@ -484,7 +479,7 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
         )}
         {!!extra.length && (
           <>
-            <div className="subhead spread">Most traded{!mixed && extra.some((id) => stocks.has(id)) && <small>{ny}</small>}</div>
+            <div className="subhead spread">Most traded</div>
             {extra.map((id, i) => (
               <WatchRow
                 key={id}

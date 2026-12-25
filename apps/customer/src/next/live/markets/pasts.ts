@@ -2,6 +2,7 @@
 import {
   TRADE_MARKET_DAYS,
   decodeCompactMarketDays,
+  marketDaysAnswer,
   type EveryMarketsDays,
   type MarketDays,
 } from '@intafaced/contracts/trade-market-days-procedures';
@@ -12,6 +13,7 @@ import type { DataEnv } from '../../../data/types';
 import { halfHourLinesSource, hourlyDayLines } from '../../../data/venue-day-lines';
 import type { MarketId, Time } from '../../plug';
 import type { Asset } from '../../plug/markets';
+import { keptList } from '../lists-kept';
 import { polled } from '../services';
 import { derive, has, map, type Answer, type Store } from '../store';
 
@@ -95,6 +97,13 @@ const days = polled(
 );
 const slices = polled(halfHourLinesSource, 'The prices of the last day could not be read.');
 export const everyDay: Store<Answer<Pasts['days']>> = days;
+/** What this device keeps of them. The price of a week ago is left out: that hour moves on, and the days that are over don't. */
+export function daysKept(was: unknown): Pasts['days'] | null {
+  const now = marketDaysAnswer.shape.markets.safeParse(was);
+  return now.success ? Object.fromEntries(Object.entries(now.data).map(([id, one]) => [id, { ...one, weekAgo: null }])) : null;
+}
+/** For the picture of the market: what a usual day is stands at once after a reload. What somebody made is only worked out from `everyDay`. */
+export const usualDays: Store<Answer<Pasts['days']>> = keptList('days', days, daysKept);
 /** Whole hours, derived locally from `everySlice` using exact decimal math so `facts.dayLines` is polled only once. */
 export const everyHour: Store<Answer<Pasts['slices']>> = derive((get) => {
   const now = get(slices);

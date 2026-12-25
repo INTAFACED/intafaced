@@ -7,6 +7,7 @@ import { exactGain, shareOf } from '../../base/made.ts';
 import { away, onAway } from '../../base/windows.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Candle, Dec, Plug } from '../../plug.ts';
+import { inCents } from '../../base/total.ts';
 import { ahead, C, hair, kept, level, past, pen, upright, type Then } from './draw.ts';
 import { brief, dollars, fromNumber, held, pct, placesOf, plain, tone } from './figures.ts';
 import { Histories, type Want } from './histories.ts';
@@ -335,7 +336,7 @@ export class Engine {
       if (!p || !have) return { cells: none, note: EMPTY };
       if (p.read === 'unknown' || have.value === null)
         return { cells: [EMPTY, ['not known', 'dim'], EMPTY, EMPTY, EMPTY, EMPTY], note: EMPTY };
-      const value = toPixel(have.value),
+      const value = toPixel(inCents(have)!),
         open = where === 'trading' && m.is === 'if' && i ? i.trades : 0;
       if (m.is === 'then') {
         const v = this.dollarsAt(where, value, m.t),
@@ -513,7 +514,7 @@ export class Engine {
       return {
         cells: [
           many,
-          [dollars(value)],
+          [dollars(h.cents)],
           [price(mark)],
           [day === null ? '' : pct(day), tone(day)],
           [gain === null ? '' : dollars(gain, 2, true), tone(gain)],
@@ -571,7 +572,7 @@ export class Engine {
       }
     }
     const m = this.line.moment,
-      i = m.is === 'if' && countedOf(this.plug) === 'all' ? ifAll(this.plug, this.now, m.move) : null,
+      i = m.is === 'if' && countedOf(this.plug) === 'all' ? ifAll(this.plug, this.now, m.move, m.only) : null,
       then = this.time();
     this.fit(then.from);
     for (const d of this.rows.values()) {
@@ -796,7 +797,7 @@ export class Engine {
       if (at < from || over.includes(m.state)) continue;
       // What is still on its way hasn't come yet, so it can't be taken back either.
       if ('where' in m.to && m.to.where === where) {
-        if (m.state === 'arrived') out.push({ t: at, v: toPixel(m.arrives ?? m.amount) });
+        if (m.state === 'arrived' && !m.elsewhere) out.push({ t: at, v: toPixel(m.arrives ?? m.amount) });
       } else if ('where' in m.from && m.from.where === where && m.startedAt >= from) out.push({ t: m.startedAt, v: -toPixel(m.amount) });
     }
     return out.sort((a, b) => a.t - b.t);
@@ -950,8 +951,8 @@ export class Engine {
       day: Dec | null = '0';
     for (const h of n.holdings.values())
       if (h.asset === 'USDC') {
-        if (h.where === 'trading') trading = sumKnown(trading, h.value);
-        else dollar = sumKnown(dollar, h.value);
+        if (h.where === 'trading') trading = sumKnown(trading, inCents(h));
+        else dollar = sumKnown(dollar, inCents(h));
       }
     for (const h of n.coins.values()) {
       day = sumKnown(day, h.day);
@@ -959,7 +960,7 @@ export class Engine {
         const d = this.rows.get(`coin:${h.asset}`),
           at = d ? this.priceAt(d.row, m.t) : null;
         coins = sumKnown(coins, at === null ? null : mul(h.amount, fromNumber(at), 'half-up'));
-      } else coins = sumKnown(coins, m.is === 'if' && h.value !== null ? mul(h.value, add('1', m.move.toFixed(12)), 'half-up') : h.value);
+      } else coins = sumKnown(coins, m.is === 'if' && h.value !== null ? mul(h.value, add('1', m.move.toFixed(12)), 'half-up') : h.cents);
     }
     const today = held(this.plug.change('1D', 'everything').read());
     if (today) day = today.coins;

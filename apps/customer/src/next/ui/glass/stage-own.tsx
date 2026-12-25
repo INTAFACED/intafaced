@@ -3,13 +3,15 @@ import { groupReasons, halfOf } from '../columns/half.ts';
 import { several, shareCovered } from '../../base/cover.ts';
 import { memo, useContext, useMemo, type JSX, type ReactNode } from 'react';
 import { add, cmp, mul, neg, sub, toStep, toPixel } from '../../base/dec.ts';
+import { gainOf } from '../../base/made.ts';
 import { atExit } from '../../base/exits.ts';
 import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, MarketId, Owned } from '../../plug.ts';
 import type { Asset, Facts } from '../../plug/markets.ts';
-import { sharesOf } from '../columns/home.tsx';
+import { inCents } from '../../base/total.ts';
+import { shareText, useShares } from '../columns/home.tsx';
 import {
   Away,
   Off,
@@ -32,13 +34,13 @@ import {
   when,
   rough,
 } from '../columns/kit.tsx';
-import { inWallet, sells } from '../columns/can.ts';
-import { isLeft, leave, mayLeave, useLeft } from '../columns/left.ts';
+import { inWallet, isUnread, sells } from '../columns/can.ts';
+import { leave, mayLeave, useLeft } from '../columns/left.ts';
 import { topUpWords, useTopUp } from '../columns/top-up.ts';
-import { known, type Page, leadsTo } from '../columns/trail.ts';
+import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
 import { Track } from './parts.tsx';
 import { Group, Line, Say, Tell } from './stage-parts.tsx';
-import { Why } from '../columns/state.tsx';
+import { SOME, Why, notKnownOf, useCoinUnread } from '../columns/state.tsx';
 
 const WHERE = { wallet: 'in your wallet', trading: 'in trading', spending: 'to spend' } as const;
 export function useGo(): (p: Page) => void {
@@ -51,7 +53,8 @@ export function Own({ id }: { id: string }): JSX.Element | null {
   const plug = usePlug(),
     a = useAsset(id),
     go = useGo(),
-    stranger = useKnown(plug.who)?.as === 'visitor';
+    stranger = useKnown(plug.who)?.as === 'visitor',
+    unread = useCoinUnread(a?.symbol);
   usePart(plug.holdings, (all) =>
     a
       ? all
@@ -104,11 +107,18 @@ export function Own({ id }: { id: string }): JSX.Element | null {
           <Why
             what="What you have of it"
             of={[plug.holdings, plug.positions]}
-            none={`You have nothing of ${name} yet.${can ? ` Buy some to own it${both ? `, or ${both}` : ''}.` : both ? ` You can ${both}.` : ''}`}
+            none={
+              unread
+                ? notKnownOf(unread)
+                : `You have nothing of ${name} yet.${can ? ` Buy some to own it${both ? `, or ${both}` : ''}.` : both ? ` You can ${both}.` : ''}`
+            }
           />
         ) : null}
         {mine.length ? <Has a={a} /> : null}
-        {mine.some((h) => h.where === 'wallet') && !sell ? <p className="own-none">{inWallet(a.symbol)}</p> : null}
+        {mine.length && unread ? <p className="own-none">{unread}</p> : null}
+        {mine.some((h) => h.where === 'wallet') && !sell && !isUnread(plug, 'trading', a.symbol) ? (
+          <p className="own-none">{inWallet(a.symbol)}</p>
+        ) : null}
         {p ? <TradeCard market={p.market} a={a} /> : null}
         <Waits a={a} />
         <Usual a={a} />
@@ -131,16 +141,7 @@ function Risk({ a, primary }: { a: Asset; primary: string | undefined }): JSX.El
   useLeft();
   const plug = usePlug(),
     go = useGo(),
-    all = (useKnown(plug.dangers) ?? []).filter(
-      (d) =>
-        !isLeft(d) &&
-        d.market &&
-        a.markets.includes(d.market) &&
-        !d.draft &&
-        // that it has no stop says the trade itself, unless a stop stands there for a part of it
-        (!['no stop', 'stop fired', 'stop', 'one way', 'slip', 'away'].includes(d.kind) ||
-          (d.kind === 'no stop' && !!d.fix && leadsTo(plug, d.market, d.fix).covers)),
-    );
+    all = coinRisks(a.markets, useKnown(plug.positions), useKnown(plug.dangers) ?? []);
   if (!all.length) return null;
   return (
     <>
@@ -188,11 +189,6 @@ function Risk({ a, primary }: { a: Asset; primary: string | undefined }): JSX.El
   );
 }
 
-/** What it gained against what it was worth before that: "0.031" is +3.1 %. The price's own day says something else about a coin that was bought an hour ago. */
-export const gainOf = (worth: Dec, made: Dec): Dec | null => {
-  const before = Number(worth) - Number(made);
-  return before > 0 ? String(Number(made) / before) : null;
-};
 /** All of it was bought within the last day, so its day is shorter than the price's. */
 const bought = (all: readonly Holding[]): boolean => all.every((h) => h.bought && h.bought.at > Date.now() - 86_400_000);
 /** All of it that lies anywhere, as one figure. */
@@ -202,7 +198,9 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
     coin = coinsWithStops(useLive<readonly Owned[]>(plug.owned ?? NOT_YET))?.find((x) => x.asset === a.symbol),
     h = coin ? heldIn(coin.market, { positions: null, owned: [coin] }) : null,
     m = useMarket(a.main),
-    holdings = useKnown(plug.holdings);
+    holdings = useKnown(plug.holdings),
+    part = useShares().find((x) => x.id === a.symbol),
+    unread = useCoinUnread(a.symbol);
   if (!holdings) return null;
   const mine = holdings.filter((h) => h.asset === a.symbol && !h.onItsWay);
   if (!mine.length) return null;
@@ -210,18 +208,19 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
       mine.length > 0 && mine.every((h) => of(h)) ? mine.map((h) => of(h)!).reduce((x, y) => add(x, y)) : null,
     worth = sum((h) => h.value),
     made = sum((h) => h.day),
-    share = worth && made ? gainOf(worth, made) : null,
-    all = sharesOf(plug),
-    whole = all.reduce((n, x) => n + x.v, 0),
-    part = whole ? ((all.find((x) => x.id === a.symbol)?.v ?? 0) / whole) * 100 : 0;
+    share = gainOf(worth, made);
   return (
     <Group
-      name="You own"
-      more={part >= 0.1 && !mine.some((h) => h.aside) ? `${part.toFixed(1)}% of everything you have` : ''}
+      name={unread ? SOME : 'You own'}
+      more={
+        part?.tenths && worth && part.value && cmp(part.value, worth) === 0 && !mine.some((h) => h.aside)
+          ? `${shareText(part)} of everything you have`
+          : ''
+      }
       className="has"
     >
       <div className="g-lead">
-        <strong>{cash(worth)}</strong>
+        <strong>{cash(sum(inCents))}</strong>
         <span>
           {made ? <b className={tone(made)}>{cash(made, true)}</b> : null}
           {share ? <b className={tone(share, 4)}>{pct(share)}</b> : null}

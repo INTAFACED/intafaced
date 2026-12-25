@@ -10,10 +10,12 @@ export const JOURNEY_DIR = 'apps/customer/tests/real-app';
 export const JOURNEY_FILE = /\.pw\.mjs$/;
 const GLOB_CHARS = /[*?[\]{}()!+@\s\\]/;
 // How long the walks of one machine may take. A longer file runs alone.
-export const SHARD_MINUTES = 1.75;
+export const SHARD_MINUTES = 1.25;
 const PR_TARGET_MINUTES = 3;
 export const MAX_SHARDS = 90;
 const STEP = /^\s*test\(/gm;
+const PHONE_WEBKIT_FILE = /^next-phone-.*venue\.pw\.mjs$/;
+const WEBKIT_USE = /^test\.use\(.*browserName:\s*['"]webkit['"]/m;
 export const UNTIMED_STEP_MS = 16_000;
 const TIMED = new Set(['passed', 'failed', 'timedOut']);
 
@@ -198,6 +200,9 @@ function pack(files, durations, shards) {
 /** Whether a walk brings up a stack of its own, so its machine needs neither the run's build nor the shared stack. */
 export const bringsItsStack = (text) => /^\/\/ Stack: own$/m.test(text);
 
+/** Whether a walk runs only on WebKit so its machine never mixes with Chromium walks (project-state#5649). */
+export const usesWebKitOnly = (file, text) => PHONE_WEBKIT_FILE.test(String(file)) && WEBKIT_USE.test(String(text));
+
 /** Whether any walk in a shard reaches the founder console; defaults to `true` whenever uncertain (project-state decision PR #5649). */
 export function shardNeedsAdmin(files, dir = path.join(ROOT, JOURNEY_DIR), read) {
   try {
@@ -272,7 +277,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   // A pull request that runs every launch walk is spread as main's own run is: at three minutes a machine it would take 90.
   const few = pull && files.length < launchFiles(all).length;
   const target = few ? Math.max(PR_TARGET_MINUTES * 60_000, ...durations.values()) : SHARD_MINUTES * 60_000;
-  const plan = planShards(files, durations, target, (f) => (bringsItsStack(texts.get(f)) ? 'own' : 'shared'));
+  const kindOf = (f) => {
+    const text = texts.get(f) ?? '';
+    if (bringsItsStack(text)) return 'own';
+    return usesWebKitOnly(f, text) ? 'shared-webkit' : 'shared-chromium';
+  };
+  const plan = planShards(files, durations, target, kindOf);
   console.error(`journey-shards: ${files.length} files on ${plan.length} machines, aimed at ${minutes(target)} min of walks each`);
   plan.forEach((bin, i) =>
     console.error(`shard ${i + 1}: ${minutes(bin.ms)} min${shardNeedsAdmin(bin.files) ? '' : ' (no-admin)'}: ${bin.files.join(' ')}`),

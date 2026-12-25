@@ -144,8 +144,13 @@ const MARKET_LISTS_KEPT: ReadonlySet<string> = new Set(['/markets', '/perpetual-
 /** The lists that come back the very same for a long time: market lists, and what a busy account has done. A chart moves with every price. */
 const LISTS_KEPT: ReadonlySet<string> = new Set([...MARKET_LISTS_KEPT, '/fills', '/funding-payments', '/order-history']);
 const LONG_LIST = 50_000;
-/** As much text as may be kept of them together. */
-const LONG_LISTS_KEPT = 64_000_000;
+/**
+ * As much text as may be kept of them together. A list weighs up to five times its text once it is read out: 0.8 MB of fills hold
+ * 3.7 MB, 0.5 MB of markets 1.5 MB. The process has a few hundred MB for everything it does.
+ */
+const LONG_LISTS_KEPT = 24_000_000;
+/** A market list moves with every price, so one that has moved on never comes back. Accounts on other fee tiers read another one at the same time. */
+const MARKET_LIST_VERSIONS_KEPT = 4;
 const endOfLongList = (path: string, text: string): number =>
   MARKET_LISTS_KEPT.has(path) || (LISTS_KEPT.has(path) && text.length >= LONG_LIST) ? endOfList(text) : 0;
 
@@ -213,6 +218,8 @@ const ACCOUNT_MUTATING_PATHS: ReadonlySet<string> = new Set(['/copy-account', '/
 
 const MAX_ACCOUNT_EPOCHS = 16_384;
 const MAX_ETAG_READS = 2_048;
+/** As much text as the answers kept by their question may have together. They weigh what the long lists do. */
+const ETAG_TEXT_KEPT = 24_000_000;
 const ETAG_ANSWER_KEYS: ReadonlySet<string> = new Set(['venueId', 'account', 'value', 'asOf', 'reportedAt']);
 
 interface CachedEtagRead {
@@ -221,9 +228,17 @@ interface CachedEtagRead {
   readonly venueId: string | undefined;
   readonly account: string | undefined;
   readonly value: object;
+  /** How long the answer was as text. */
+  readonly size: number;
 }
 
-function etagEntryOf(etag: string, accountKey: string | null, decoded: unknown): CachedEtagRead | null {
+function etagEntryOf(next: {
+  readonly etag: string;
+  readonly accountKey: string | null;
+  readonly decoded: unknown;
+  readonly size: number;
+}): CachedEtagRead | null {
+  const { etag, accountKey, decoded, size } = next;
   if (decoded === null || typeof decoded !== 'object' || Array.isArray(decoded) || !('value' in decoded)) return null;
   for (const [key, inner] of Object.entries(decoded)) {
     if (inner === undefined) continue;
@@ -238,7 +253,7 @@ function etagEntryOf(etag: string, accountKey: string | null, decoded: unknown):
   if (venueId !== undefined && typeof venueId !== 'string') return null;
   if (account !== undefined && typeof account !== 'string') return null;
   lastingWire(value);
-  return { etag, accountKey, venueId, account, value };
+  return { etag, accountKey, venueId, account, value, size };
 }
 
 function parse304Times(
@@ -275,6 +290,18 @@ function bodyAccountKey(body: unknown): string | null {
 /** What follows a list: when it was read. Every answer carries its own time, also while nothing in the list has moved. */
 const LIST_END = '],"asOf":';
 const READ_AT = /^,"asOf":"[^"\\]*","reportedAt":(?:null|"[^"\\]*")\}$/;
+const FILL_LIST = /^\{"venueId":"[^"\\]+","account":"[^"\\]+","value":\[\{/;
+
+/** Start only from a plain practice answer with one value array and no extra or repeated envelope keys. */
+function plainFillList(text: string, parsed: unknown): boolean {
+  return (
+    FILL_LIST.test(text) &&
+    typeof parsed === 'object' &&
+    parsed !== null &&
+    Object.keys(parsed).join() === 'venueId,account,value,asOf,reportedAt' &&
+    JSON.stringify(parsed) === text
+  );
+}
 
 /** Where the list ends and only its times follow, or 0 for an answer laid out another way. */
 function endOfList(text: string): number {
@@ -285,8 +312,13 @@ function endOfList(text: string): number {
 export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watchBook' | 'watchTrades' | 'watchMarks'> {
   /** The long lists read out last, by their own text up to the end of the list. They are asked for all the time, so the very same list is not read out twice. */
   private readonly longLists = new Map<string, object>();
+  /** Only lists still in longLists, each with the exact request that read it. */
+  private readonly fillRequests = new Map<string, string>();
   private longListsSize = 0;
+  /** Of longLists, the versions of each market list, the one used last at the end. */
+  private readonly marketVersions = new Map<string, Set<string>>();
   private readonly etagReads = new Map<string, CachedEtagRead>();
+  private etagReadsSize = 0;
   private readonly inFlightReads = new Map<string, Promise<unknown>>();
   private readonly inFlightFills = new Map<string, Promise<UserVenueFillsPage>>();
   private mutationSeq = 0;
@@ -403,8 +435,11 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
       try {
         text = await res.text();
         reused = res.ok ? this.sameList(path, text) : null;
+        if (res.ok && !reused && path === '/fills' && this.venue.practice && text.length >= LONG_LIST)
+          reused = this.appendedFills(bodyJson, text);
         if (reused !== null) {
-          if (etagKey !== null) this.keepEtagRead({ key: etagKey, accountKey, startEpoch, etag: res.headers.get('etag'), decoded: reused });
+          if (etagKey !== null)
+            this.keepEtagRead({ key: etagKey, accountKey, startEpoch, etag: res.headers.get('etag'), decoded: reused, size: text.length });
         } else {
           parsed = JSON.parse(text);
         }
@@ -423,8 +458,11 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     if (!res.ok) return { ok: false, failure: { kind: 'error_after_send', detail: `HTTP ${res.status}` } };
     try {
       const value = readVenueAnswer<T>(text, parsed);
-      this.keepList(path, text, value);
-      if (etagKey !== null) this.keepEtagRead({ key: etagKey, accountKey, startEpoch, etag: res.headers.get('etag'), decoded: value });
+      const fillRequest =
+        path === '/fills' && this.venue.practice && text.length >= LONG_LIST && plainFillList(text, parsed) ? bodyJson : undefined;
+      this.keepList({ path, text, read: value, fillRequest });
+      if (etagKey !== null)
+        this.keepEtagRead({ key: etagKey, accountKey, startEpoch, etag: res.headers.get('etag'), decoded: value, size: text.length });
       return { ok: true, value };
     } catch (err) {
       return {
@@ -440,24 +478,24 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     readonly startEpoch: number;
     readonly etag: string | null;
     readonly decoded: unknown;
+    readonly size: number;
   }): void {
-    const { key, accountKey, startEpoch, etag, decoded } = next;
+    const { key, accountKey, startEpoch, etag, decoded, size } = next;
     if (accountKey !== null && (this.accountEpochs.get(accountKey) ?? 0) !== startEpoch) return;
-    if (!etag) {
-      this.etagReads.delete(key);
-      return;
-    }
-    const entry = etagEntryOf(etag, accountKey, decoded);
-    if (!entry) {
-      this.etagReads.delete(key);
-      return;
-    }
-    this.etagReads.delete(key);
+    this.dropEtagRead(key);
+    const entry = etag ? etagEntryOf({ etag, accountKey, decoded, size }) : null;
+    if (!entry) return;
     this.etagReads.set(key, entry);
-    if (this.etagReads.size > MAX_ETAG_READS) {
-      const oldest = this.etagReads.keys().next().value;
-      if (oldest !== undefined) this.etagReads.delete(oldest);
+    this.etagReadsSize += size;
+    for (const oldest of this.etagReads.keys()) {
+      if (this.etagReads.size <= MAX_ETAG_READS && this.etagReadsSize <= ETAG_TEXT_KEPT) break;
+      this.dropEtagRead(oldest);
     }
+  }
+
+  private dropEtagRead(key: string): void {
+    this.etagReadsSize -= this.etagReads.get(key)?.size ?? 0;
+    this.etagReads.delete(key);
   }
 
   /** What was read out of the very same list, with this answer's own time. */
@@ -468,20 +506,69 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     if (!read) return null;
     this.longLists.delete(list);
     this.longLists.set(list, read);
+    this.usedLast(path, list);
     return { ...read, ...decodeVenueWire<object>(JSON.parse(`{${text.slice(end + 1)}`)) };
   }
 
-  private keepList(path: string, text: string, read: unknown): void {
+  /** Practice normally adds a few rows after a trade. Reuse only an exact match through the last old row, including
+   * the account generation. Parse the addition as a standalone array so it cannot close the list and add envelope fields. */
+  private appendedFills(request: string, text: string): object | null {
+    const end = endOfList(text);
+    if (!end) return null;
+    for (const [list, key] of this.fillRequests) {
+      const n = list.length - 1;
+      if (key !== request || n >= end || text[n] !== ',' || text.slice(0, n) !== list.slice(0, n)) continue;
+      const before = this.longLists.get(list);
+      if (!before || !('value' in before) || !Array.isArray(before.value)) continue;
+      try {
+        const added: unknown = JSON.parse(`[${text.slice(n + 1, end)}`);
+        if (!Array.isArray(added) || !added.length) return null;
+        const tail = decodeVenueWire<{ value: unknown[] }>({ value: added });
+        const times = decodeVenueWire<object>(JSON.parse(`{${text.slice(end + 1)}`));
+        const value = lastingWire([...before.value, ...tail.value], text.slice(list.indexOf(',"value":') + ',"value":'.length, end));
+        const read = { ...before, value, ...times };
+        this.fillRequests.delete(list);
+        this.keepList({ path: '/fills', text, read, fillRequest: request });
+        return read;
+      } catch {
+        // Let the ordinary reader report any malformed JSON, amounts or times.
+        return null;
+      }
+    }
+    return null;
+  }
+
+  private keepList(entry: { path: string; text: string; read: unknown; fillRequest: string | undefined }): void {
+    const { path, text, read, fillRequest } = entry;
     const end = endOfLongList(path, text);
     if (end === 0 || typeof read !== 'object' || read === null) return;
     const list = text.slice(0, end);
     if (!this.longLists.has(list)) this.longListsSize += end;
     this.longLists.set(list, read);
+    if (fillRequest !== undefined) this.fillRequests.set(list, fillRequest);
+    this.usedLast(path, list);
     for (const oldest of this.longLists.keys()) {
       if (this.longListsSize <= LONG_LISTS_KEPT) break;
-      this.longLists.delete(oldest);
-      this.longListsSize -= oldest.length;
+      this.dropList(oldest);
     }
+  }
+
+  private usedLast(path: string, list: string): void {
+    if (!MARKET_LISTS_KEPT.has(path)) return;
+    const versions = this.marketVersions.get(path) ?? new Set<string>();
+    this.marketVersions.set(path, versions);
+    versions.delete(list);
+    versions.add(list);
+    for (const oldest of versions) {
+      if (versions.size <= MARKET_LIST_VERSIONS_KEPT) break;
+      this.dropList(oldest);
+    }
+  }
+
+  private dropList(list: string): void {
+    if (this.longLists.delete(list)) this.longListsSize -= list.length;
+    this.fillRequests.delete(list);
+    for (const versions of this.marketVersions.values()) versions.delete(list);
   }
 
   private bumpAccountEpoch(accountKey: string | null): void {
@@ -501,7 +588,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
       if (key.startsWith(prefix)) this.inFlightFills.delete(key);
     }
     for (const [key, entry] of this.etagReads) {
-      if (entry.accountKey === accountKey) this.etagReads.delete(key);
+      if (entry.accountKey === accountKey) this.dropEtagRead(key);
     }
   }
 
@@ -543,7 +630,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     return answer.value;
   }
 
-  private read(path: string, body: unknown): Promise<unknown> {
+  private read(path: string, body: Record<string, unknown>): Promise<unknown> {
     const lane = requestLane();
     const bodyJson = JSON.stringify(encodeVenueWire(body));
     const accountKey = bodyAccountKey(body);
@@ -551,7 +638,10 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
       this.bumpAccountEpoch(accountKey);
       return this.sendRead<unknown>({ path, bodyJson, lane, accountKey }).finally(() => this.bumpAccountEpoch(accountKey));
     }
-    if (!SINGLEFLIGHT_READS.has(path)) return this.sendRead<unknown>({ path, bodyJson, lane, accountKey });
+    // A confirmation needs a reading started after this request, even if another confirmation is in flight.
+    const options = body.options;
+    const fresh = typeof options === 'object' && options !== null && 'fresh' in options && options.fresh === true;
+    if (fresh || !SINGLEFLIGHT_READS.has(path)) return this.sendRead<unknown>({ path, bodyJson, lane, accountKey });
     const key = this.singleflightKey({ accountKey, lane, path, bodyJson });
     return this.singleflight(this.inFlightReads, key, () => this.sendRead<unknown>({ path, bodyJson, lane, accountKey }));
   }

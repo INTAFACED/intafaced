@@ -1,5 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import type { Live, MarketId } from '../../../plug';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import type { Dec, Live, MarketId } from '../../../plug';
+import type { Results } from '../../../plug/money';
+import { NOT_YET, still } from '../../../base/known';
+import { show } from '../../../base/format';
 import {
   useQuote,
   pct,
@@ -20,11 +23,56 @@ import {
   useShell,
   val,
 } from '../core';
+import { abs, cmp, isDec, isZero, neg } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
 import { booked, listed } from '../../columns/cents.ts';
-import { FirstSteps } from '../FirstTrade';
+import { later } from '../../columns/later.tsx';
 import { usePlayed, Picture, Why } from '../after';
 import { pressRow } from '../look/walk';
+
+const NO_RESULTS: Live<Results> = still({ is: 'unknown', why: '' });
+
+function formatFee(value: Dec | null | undefined): string | null {
+  if (value == null || !isDec(value)) return null;
+  // Results.fees is negative when paid; negate so fees paid read "$1.24" and net rebates read "−$0.45".
+  return booked(neg(value));
+}
+
+function formatFunding(value: Dec | null | undefined): string | null {
+  if (value == null || !isDec(value)) return null;
+  return !isZero(value) && cmp(abs(value), '0.005') < 0 ? booked(value, true) : cash(value, true);
+}
+
+const feeOf = (r: Results) => formatFee(r.fees);
+const fundingOf = (r: Results) => formatFunding(r.funding);
+
+function ResultsSummary({ label, format }: { label: string; format: (r: Results) => string | null }) {
+  const p = usePlug();
+  const watching = p.mode === 'watching';
+  const weekSource = useMemo<Live<Results>>(() => (watching ? NOT_YET : (p.money?.results('1W') ?? NO_RESULTS)), [p.money, watching]);
+  const monthSource = useMemo<Live<Results>>(() => (watching ? NOT_YET : (p.money?.results('1M') ?? NO_RESULTS)), [p.money, watching]);
+  const week = useFeed(weekSource);
+  const month = useFeed(monthSource);
+  if (watching) return null;
+  const old = week.is === 'old' || month.is === 'old';
+  const why = (week.is === 'unknown' && week.why) || (month.is === 'unknown' && month.why) || undefined;
+  const title = old ? (why ? `Last read · ${why}` : 'Last read') : why;
+  return (
+    <small className="muted" title={title}>
+      {label} 7d {show(week, format)} · 30d {show(month, format)}
+    </small>
+  );
+}
+
+export function FeesSummary() {
+  return <ResultsSummary label="Fees" format={feeOf} />;
+}
+
+export function FundingSummary() {
+  return <ResultsSummary label="Funding" format={fundingOf} />;
+}
+
+const FirstSteps = later<{ orders: boolean; held?: string; age?: ReactNode }>(() => import('../FirstTrade').then((m) => m.FirstSteps));
 
 function MarketLink({ id }: { id: MarketId }) {
   const { go } = useShell();
@@ -243,11 +291,13 @@ export function Activity({ funding = false, orders = false }: { funding?: boolea
           empty="No activity"
           cols={['Activity', 'Amount', 'Status', 'Time']}
           row={(e) => {
-            const shown = e.effect ?? e.amount;
+            const shown = e.effect ?? e.amount,
+              // the fee of a small buy is under a cent, and is not nothing
+              small = shown !== null && !isZero(shown) && cmp(abs(shown), '0.005') < 0;
             return (
               <tr key={e.id}>
                 <td>{dollars(e.words)}</td>
-                <td className={tone(shown)}>{shown === null ? cash(null) : listed(e.what, shown, true)}</td>
+                <td className={tone(shown)}>{shown === null ? cash(null) : small ? booked(shown, true) : listed(e.what, shown, true)}</td>
                 <td>{e.state}</td>
                 <td>
                   {day(e.at)} · {clock(e.at)}

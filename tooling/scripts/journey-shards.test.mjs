@@ -27,6 +27,7 @@ import {
   timedSteps,
   titleDurations,
   titleEstimates,
+  usesWebKitOnly,
   withFileTime,
 } from './journey-shards.mjs';
 
@@ -49,7 +50,16 @@ test('the plan main runs holds every launch walk exactly once', () => {
   assert.deepEqual(plan.flat().sort(), [...launch].sort());
   assert.ok(plan.length <= MAX_SHARDS);
   const ownStack = (f) => bringsItsStack(fs.readFileSync(path.join(JOURNEY_DIR, f), 'utf8'));
-  for (const files of plan) assert.equal(new Set(files.map(ownStack)).size, 1, `${files.join(' ')}: one brings its own stack`);
+  const webkitOnly = (f) => usesWebKitOnly(f, fs.readFileSync(path.join(JOURNEY_DIR, f), 'utf8'));
+  for (const files of plan) {
+    assert.equal(new Set(files.map(ownStack)).size, 1, `${files.join(' ')}: one brings its own stack`);
+    assert.equal(new Set(files.map(webkitOnly)).size, 1, `${files.join(' ')}: mixes WebKit-only and Chromium walks`);
+  }
+  // Catch a move or rename before main starts a different walk ahead of the planner.
+  const workflow = fs.readFileSync('.github/workflows/real-app-journeys.yml', 'utf8');
+  const first = /^  FIRST_JOURNEY: (\S+)$/m.exec(workflow)?.[1];
+  assert.deepEqual(plan[0], [first]);
+  assert.ok(ownStack(first));
 });
 
 test('a journey file names its journey; a part file names its journey too', () => {
@@ -220,4 +230,11 @@ test('shardNeedsAdmin and --admin detect console walks and default to true whene
   const unknown = planner('--admin', 'J-does-not-exist-99.pw.mjs');
   assert.equal(unknown.status, 0, unknown.stderr);
   assert.equal(unknown.stdout.trim(), 'true');
+});
+
+test('usesWebKitOnly matches top-level WebKit phone venue walks only', () => {
+  assert.equal(usesWebKitOnly('next-phone-send-venue.pw.mjs', "test.use({ browserName: 'webkit' });\n"), true);
+  assert.equal(usesWebKitOnly('next-phone-send-venue.pw.mjs', 'test.use({ browserName: "webkit" });\n'), true);
+  assert.equal(usesWebKitOnly('next-phone-send-venue.pw.mjs', '// no webkit\n'), false);
+  assert.equal(usesWebKitOnly('next-door.pw.mjs', "test.use({ browserName: 'webkit' });\n"), false);
 });

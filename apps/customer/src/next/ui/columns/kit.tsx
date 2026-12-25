@@ -607,15 +607,7 @@ export function Go({
   const go = useMeant(step?.words ?? '', !step && !!off, () => (step ? void step.start() : press()));
   return (
     <div className="gobox">
-      <button
-        type="button"
-        className={`go ${kind}`}
-        data-go=""
-        {...go}
-        onKeyDown={(e) => {
-          if (e.repeat && e.key === 'Enter') e.preventDefault();
-        }}
-      >
+      <button key={step?.words} type="button" className={`go ${kind}`} data-go="" {...go}>
         {step ? step.words : children}
         <kbd>{hint}</kbd>
       </button>

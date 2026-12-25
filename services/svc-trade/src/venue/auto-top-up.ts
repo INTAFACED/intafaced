@@ -349,10 +349,12 @@ export class VenueAutoTopUp implements AgentUse {
 
   private async pass(s: AutoTopUpSetting): Promise<number> {
     const pending = (await this.deps.store.adds(s.id)).filter((a) => a.state === 'sending');
-    for (const a of pending) await inOrderLane(() => this.send(a));
-    if (pending.length > 0) return 0;
+    const unresolved: AutoTopUpAdd[] = [];
+    for (const a of pending) {
+      if (!(await this.reconcilePending(a))) unresolved.push(a);
+    }
     const permission = await this.deps.store.permission(s.userId, s.venueId, s.owner);
-    if (!permission) return 0;
+    if (unresolved.length === 0 && (!permission || pending.length > 0)) return 0;
     const venue = await this.deps.door.venue();
     if (venue.venue.id !== s.venueId) return 0;
     const account: UserVenueAccount = { venueId: s.venueId, owner: s.owner, subAccount: null };
@@ -362,18 +364,39 @@ export class VenueAutoTopUp implements AgentUse {
       const since = Math.max(this.gone.get(s.id) ?? at.getTime(), s.updatedAt.getTime());
       this.gone.set(s.id, since);
       if (at.getTime() - since >= TRADE_ENDED_MS) {
-        await this.deps.store.turnOff(s.id, at);
+        await this.stop(s.userId, [s], 'trade_ended');
         this.gone.delete(s.id);
       }
       return 0;
     }
-    this.gone.delete(s.id);
+    if (unresolved.length > 0) {
+      const trade = await this.tradeEnded(venue, { account, setting: s, position });
+      if (trade === 'ended') {
+        await this.stop(s.userId, [s], 'trade_ended');
+        this.gone.delete(s.id);
+        return 0;
+      }
+      if (trade === 'unknown') return 0;
+      this.gone.delete(s.id);
+      for (const a of unresolved) await inOrderLane(() => this.send(a));
+      return 0;
+    }
+    if (!permission) return 0;
     const margin = add(position.margin, position.unrealisedPnl);
     if (compare(margin, s.triggerLevel) > 0) {
+      this.gone.delete(s.id);
       if (!s.armed) await this.deps.store.setArmed(s.id, true, at);
       return 0;
     }
     if (!s.armed) return 0;
+    const trade = await this.tradeEnded(venue, { account, setting: s, position });
+    if (trade === 'ended') {
+      await this.stop(s.userId, [s], 'trade_ended');
+      this.gone.delete(s.id);
+      return 0;
+    }
+    if (trade === 'unknown') return 0;
+    this.gone.delete(s.id);
     const { status: keyStatus } = await this.agentOf(s.userId, { venue, account });
     if (!keyStatus.approved || !keyStatus.active) return 0;
     if (permission.agentAddress !== keyStatus.active.agentAddress) {
@@ -439,6 +462,7 @@ export class VenueAutoTopUp implements AgentUse {
         );
       }
       if (await this.appliedAtVenue(row, stored.prepared.nonce)) return settle('added', null);
+      if (stored.lastOutcome?.reason === 'already_submitted') return;
       if (await this.isFrozen(row.userId)) return;
       const venue = await this.deps.door.venue();
       const { signedBy } = stored.signature;
@@ -488,6 +512,65 @@ export class VenueAutoTopUp implements AgentUse {
       signature: { digest: p.digest, signature, signedBy: address },
       nonce: p.nonce,
     });
+  }
+
+  /** Reconciles an already-signed pending row from stored definite outcomes or venue lookup without signing or sending anything. */
+  private async reconcilePending(row: AutoTopUpAdd): Promise<boolean> {
+    const actor = engineActor(row.userId, 'none');
+    const stored = await this.deps.door.stored(actor, row.changeKey);
+    if (!stored || stored.signature === null) return false;
+    if (stored.lastOutcome?.definite) {
+      await this.deps.store.settle({
+        settingId: row.settingId,
+        sequence: row.sequence,
+        state: stored.lastOutcome.accepted ? 'added' : 'refused',
+        refusal: stored.lastOutcome.accepted ? null : stored.lastOutcome.refusal.detail,
+        at: this.deps.now(),
+      });
+      return true;
+    }
+    if (await this.appliedAtVenue(row, stored.prepared.nonce)) {
+      await this.deps.store.settle({
+        settingId: row.settingId,
+        sequence: row.sequence,
+        state: 'added',
+        refusal: null,
+        at: this.deps.now(),
+      });
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Checks per-fill `positionBefore` (and implied `positionAfter`) since the setting was last saved so close-and-reopen or flip
+   * within a tick or across a restart turns off auto top-up without depending on fill order or a matching second position snapshot.
+   */
+  private async tradeEnded(
+    venue: UserVenue,
+    {
+      account,
+      setting,
+      position,
+    }: {
+      readonly account: UserVenueAccount;
+      readonly setting: AutoTopUpSetting;
+      readonly position: UserVenuePosition;
+    },
+  ): Promise<'ended' | 'same' | 'unknown'> {
+    const fills = await venue.fills(account, setting.updatedAt, false, { fresh: true }).then(
+      (read) => read.value,
+      () => null,
+    );
+    if (fills === null) return 'unknown';
+    const sameSide = (size: Amount) => (position.side === 'long' ? compare(size, ZERO) > 0 : compare(size, ZERO) < 0);
+    for (const f of fills) {
+      if (f.symbol !== setting.symbol || f.filledAt.getTime() <= setting.updatedAt.getTime()) continue;
+      if (f.positionBefore === undefined) return 'unknown';
+      const after = f.side === 'buy' ? add(f.positionBefore, f.amount) : sub(f.positionBefore, f.amount);
+      if (!sameSide(f.positionBefore) || !sameSide(after)) return 'ended';
+    }
+    return 'same';
   }
 
   private async appliedAtVenue(row: AutoTopUpAdd, nonce: string): Promise<boolean> {

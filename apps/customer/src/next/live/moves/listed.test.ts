@@ -44,6 +44,30 @@ describe('one list of moves', () => {
     expect(money.move('nothing').read()).toMatchObject({ value: null });
   });
 
+  it('keeps the network fee of a reverted wallet payment under both names, only for that transaction', () => {
+    const mine: Move = { ...move('send:1', 2, 3), asset: 'USDC', state: 'came back', now: { where: 'wallet', words: 'In your wallet' } };
+    const own = known([{ ...row(null, mine, '0xaa'), first: { listed: 'spending:1', tx: '0xab' } }]);
+    const also = { asset: 'ETH', amount: '0.00005183' };
+    const paid: Move = {
+      ...mine,
+      id: 'wallet:0xaa:0',
+      from: { where: 'wallet' },
+      also,
+      proof: { words: 'On the network', value: '0xAA', link: null },
+    };
+    const money = joined(known([paid]), own);
+    expect(money.moves.read()).toMatchObject({ value: [{ ...mine, also }] });
+    for (const name of [mine.id, paid.id]) expect(money.move(name).read()).toMatchObject({ value: { ...mine, also } });
+    for (const listed of [
+      UNREAD,
+      known([{ ...paid, asset: 'ETH' }]),
+      known([{ ...paid, proof: { ...paid.proof!, value: '0xab' } }]),
+      known([paid, paid]),
+    ]) {
+      expect(joined(listed, own).move(mine.id).read()).toEqual(known(mine));
+    }
+  });
+
   it('tells a payment once, also while only the network has seen it', () => {
     const listed = known([move('wallet:0xa:0', 7), move('wallet:0xa:native:0', 7), move('wallet:0xab:0', 2)]);
     const money = joined(listed, known([row('deposit:0xa', move('deposit:1', 6), '0xa')]));
