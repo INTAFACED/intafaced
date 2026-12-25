@@ -1159,9 +1159,15 @@ describe('the stop its owner asked for', () => {
       return ok({ approved: true });
     });
     const closes = () => w.venue.prepare.mock.calls.filter(([{ intent }]) => intent.kind === 'place_order' && intent.reduceOnly);
+    // Update the figures on the page too, while the review still stands.
+    await vi.advanceTimersByTimeAsync(10_000);
     const sent = tab.send(made);
     await vi.advanceTimersByTimeAsync(1);
     expect(closes()).toHaveLength(code ? 0 : 1);
+    expect(tab.seen(close.market)?.market).toMatchObject({
+      makerFeeBps: { known: true, value: '1.5' },
+      takerFeeBps: { known: true, value: '4.5' },
+    });
     w.market.feed.value.state = 'live';
     w.market.status = 'open';
     release();
