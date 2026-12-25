@@ -204,7 +204,25 @@ test(`${J} #1 a fresh compose up with the tester profile seeds`, async ({ page, 
       expect(stack(env, true)).toEqual(healthy);
     }
   } finally {
-    compose(['down', '--volumes', '--remove-orphans'], env);
+    const before = Date.now();
+    const down = compose(['down', '--volumes', '--remove-orphans'], env);
+    console.log('TEARDOWN elapsed', Date.now() - before, 'status', down.status);
+    const events = spawnSync(
+      'docker',
+      [
+        'events',
+        '--since',
+        String(Math.floor(before / 1000)),
+        '--until',
+        String(Math.ceil(Date.now() / 1000)),
+        '--filter',
+        'container=intafaced-test-venue',
+        '--format',
+        '{{.Action}} {{index .Actor.Attributes "signal"}} {{index .Actor.Attributes "exitCode"}}',
+      ],
+      { encoding: 'utf8', timeout: 5000 },
+    );
+    for (const line of events.stdout.trim().split('\n')) if (/^(die|kill|stop) [0-9 ]+$/.test(line)) console.log('TEARDOWN venue', line);
     // The seed container writes into the folder as its own user; a folder left behind must not hide the step's result.
     try {
       rmSync(state, { recursive: true, force: true });
