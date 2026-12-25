@@ -3,7 +3,7 @@
  * trade by force there and may keep all that stands behind it: its own margin, or with a shared one all that the account has.
  */
 import { add, dec, ZERO, type Scaled, SCALE } from '../../../data/decimal';
-import { moveBy, type HurtAccount, type Move } from '../../../features/trade/risk/hurt';
+import { moveBy, moveOnly, type HurtAccount, type Move } from '../../../features/trade/risk/hurt';
 import { liquidationDistance } from '../../../features/trade/screen/futures/position-urgency';
 import type { VenuePosition } from '../../../features/trade/venue-api';
 
@@ -22,6 +22,12 @@ export function costs(account: HurtAccount, move: Move, stops = false): Scaled |
   return unknown.length > 0 ? null : -dec(change)!;
 }
 
+/** What a single-market move costs, by itself with no stop on the way, and with `stops` each of them filled at its price. Null: nobody can tell what goes with it. */
+export function costsOnly(account: HurtAccount, one: VenuePosition, share: Scaled, stops = false): Scaled | null {
+  const { change, unknown } = moveOnly(account, one.symbol, against(one, share), stops);
+  return unknown.length > 0 ? null : -change;
+}
+
 /** The most this trade can take, with no stop of it in the way unless `stops`. `far`: how far the price is from the forced close, as a share. Null: not known. */
 export function mostOf(
   account: HurtAccount,
@@ -29,5 +35,5 @@ export function mostOf(
   far: Scaled | null = dec(liquidationDistance(one)),
   stops = false,
 ): Scaled | null {
-  return far === null ? null : costs(account, only(one, add(far > ZERO ? far : ZERO, OVER)), stops);
+  return far === null ? null : costsOnly(account, one, add(far > ZERO ? far : ZERO, OVER), stops);
 }

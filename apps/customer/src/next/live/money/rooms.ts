@@ -20,7 +20,8 @@ import {
   coinsSold,
   daysOf,
   NOT_REAL,
-  resultsOf,
+  resultsBaseOf,
+  resultsFromBase,
   rowsOf,
   statementFile,
   uncounted,
@@ -166,25 +167,25 @@ const everything = (range: Range) => pastFor(`${range} everything`);
 const LONG = { '1D': 1, '1W': 7, '1M': 30, '3M': 91, '1Y': 365, ALL: Infinity } as const;
 
 const resultsFor = perKey((range) => {
+  const baseFor = kept(({ since, rows, trades }: { since: Time; rows: Told['rows']; trades: Told['trades'] }) =>
+    resultsBaseOf(since, rows, trades),
+  );
   const computed = kept(
     ({
       first,
       last,
-      rows,
-      trades,
+      base,
       held,
     }: {
       first: ReturnType<typeof within>[number];
       last: ReturnType<typeof within>[number];
-      rows: Told['rows'];
-      trades: Told['trades'];
+      base: ReturnType<typeof resultsBaseOf>;
       held: readonly { symbol: string; unrealisedPnl: string }[];
     }) =>
-      resultsOf(
+      resultsFromBase(
         first,
         last,
-        rows,
-        trades,
+        base,
         held.map((one) => ({ market: one.symbol, profit: one.unrealisedPnl })),
       ),
   );
@@ -192,7 +193,9 @@ const resultsFor = perKey((range) => {
     if (!isHere(get, beganBy(range as Range))) return LOADING;
     return all([answer(get(everything(range as Range))), get(told), account.heldPositions(get)], (past, now, held) => {
       const moments = within(past, range as Range);
-      return computed({ first: moments[0]!, last: moments.at(-1)!, rows: now.rows, trades: now.trades, held });
+      const first = moments[0]!;
+      const base = baseFor({ since: first.t, rows: now.rows, trades: now.trades });
+      return computed({ first, last: moments.at(-1)!, base, held });
     });
   });
 });
