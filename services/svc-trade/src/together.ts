@@ -195,7 +195,7 @@ function chartAnswer(payload: string, prior: string, etag: string): string | nul
   const barPrefix = createHash('sha256')
     .update(JSON.stringify(rows.slice(0, -1)))
     .digest('base64url');
-  if (barPrefix !== prior) return JSON.stringify({ status: 200, etag, barPrefix, body });
+  if (barPrefix !== prior) return `{"status":200,"etag":${JSON.stringify(etag)},"barPrefix":"${barPrefix}","body":${payload}}`;
   const candleEnd = { ...body, value: [rows.at(-1)] };
   return JSON.stringify({ status: 200, etag, barPrefix, rowCount: rows.length, candleEnd });
 }
