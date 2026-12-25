@@ -10,7 +10,7 @@ import { did } from '../../base/command/did.ts';
 import { atItsEnd } from '../../base/at-price.ts';
 import { add, cmp, div, isDec, min, mul, neg, round, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
-import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS } from '../../base/exits.ts';
+import { aheadAt, atStop, atTarget, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
 import { AHEAD_SAYS, endAhead, endAt, endMakes, coverIn } from '../../base/held.ts';
 import { FIRST_LEVER, FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -1111,9 +1111,9 @@ export function ExitForm({
   const lines = useMemo<readonly Mark[]>(
     () => [
       ...all.filter((x) => x.kind !== what || x.of !== market),
-      ...(price ? [{ price, word: stops ? 'Stop' : 'Target', kind: 'new' as const }] : []),
+      ...(price ? [{ price, word: onLine(what, changed ? { moves: !!now } : null, null, false), kind: 'new' as const }] : []),
     ],
-    [all, price, what, stops, market],
+    [all, price, what, market, changed, now],
   );
   if (!p)
     return m?.kind === 'spot' ? (

@@ -15,7 +15,7 @@ import { marginRows } from '../columns/margin.ts';
 import { topUpRows, topUpTitle } from '../columns/top-up.ts';
 import { isOut } from '../columns/can.ts';
 import { useMust } from '../columns/must.ts';
-import { GOING, arrives, closesWhat, guarded, leaving, priceIs, useCuts, useReview, type Going } from '../columns/sure.tsx';
+import { GOING, arrives, closesWhat, guarded, leaving, notYet, priceIs, useCuts, useReview, type Going } from '../columns/sure.tsx';
 import { baseOf, known } from '../columns/trail.ts';
 import { keepTyped } from '../columns/typed.ts';
 import { sign } from '../glass/signs.ts';
@@ -85,7 +85,15 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
     buys = m?.kind === 'spot' && draft.do === 'open' && draft.side === 'long';
   const [state, put] = useState<Going>('read'),
     sent = useRef<string | null>(null),
-    { r, no, waits, awake, step = first } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read', 0);
+    none = notYet(draft),
+    {
+      r,
+      old,
+      no,
+      waits,
+      awake,
+      step = first,
+    } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read', 0, none ?? undefined);
   useEffect(() => {
     if (!market) return;
     const off = [plug.book(market).watch(() => {}), plug.quote(market).watch(() => {})];
@@ -158,10 +166,10 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
         {b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
         <span>
           <b>{title}</b>
-          <small>{state === 'read' ? 'Look once, then hold to send' : SAYS[state]}</small>
+          <small>{state === 'read' ? `${none ? 'Not set yet. ' : ''}Look once, then hold to send` : SAYS[state]}</small>
         </span>
       </div>
-      {no ? <p className="lead warn">{plain(no)}</p> : <p className="lead">{r ? plain(r.words) : waits}</p>}
+      {no ? <p className="lead warn">{plain(no)}</p> : <p className="lead">{r && !old ? plain(r.words) : waits}</p>}
       {r?.changed?.map((x) => (
         <p key={x} className="note warn">
           {x}
@@ -295,7 +303,7 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
     [state, put] = useState<'read' | 'sending' | 'sent'>('read'),
     [bad, fail] = useState<string | null>(null),
     once = useRef(false),
-    { r, no, awake } = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read', 0);
+    { r, old, no, awake } = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read', 0);
   const v = r?.preview,
     must = useMust(draft, r),
     ready = awake && must.all;
@@ -363,7 +371,7 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
       {no || bad ? (
         <p className="lead warn">{bad ?? no}</p>
       ) : (
-        <p className="lead">{r ? named(plain(r.words), draft.do === 'send' ? draft.to : '') : 'Reading the rules…'}</p>
+        <p className="lead">{r && !old ? named(plain(r.words), draft.do === 'send' ? draft.to : '') : 'Reading the rules…'}</p>
       )}
       {r?.changed?.map((x) => (
         <p key={x} className="note warn">
@@ -467,7 +475,12 @@ export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.El
   const [state, put] = useState<'read' | 'sending' | 'sent'>('read'),
     [bad, fail] = useState<string | null>(null),
     once = useRef<string | null>(null),
-    { r, no, awake } = useReview<SaleAsk, SaleReviewed>(ask, (d) => sale.review(d) as Promise<SaleReviewed | Refused>, state !== 'read', 0);
+    { r, old, no, awake } = useReview<SaleAsk, SaleReviewed>(
+      ask,
+      (d) => sale.review(d) as Promise<SaleReviewed | Refused>,
+      state !== 'read',
+      0,
+    );
   const go = (): void => {
     if (!r || !awake || state !== 'read' || once.current === r.id) return;
     once.current = r.id;
@@ -533,7 +546,11 @@ export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.El
         </span>
       </div>
       {bad ? <p className="lead warn">{plain(bad)}</p> : null}
-      {no ? <p className="lead warn">{plain(no)}</p> : bad ? null : <p className="lead">{r ? plain(r.words) : 'Reading the price…'}</p>}
+      {no ? (
+        <p className="lead warn">{plain(no)}</p>
+      ) : bad ? null : (
+        <p className="lead">{r && !old ? plain(r.words) : 'Reading the price…'}</p>
+      )}
       {r?.changed?.map((x) => (
         <p key={x} className="note warn">
           {x}

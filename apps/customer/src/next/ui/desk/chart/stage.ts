@@ -1523,7 +1523,7 @@ export class Stage implements Drawn {
         ...mark,
         key: 'asked',
         kind: as,
-        name: mark.kind === 'entry' ? (as === 'stop' ? 'New stop' : 'New target') : mark.name,
+        name: as === 'stop' ? 'New stop' : as === 'target' ? 'New target' : mark.name,
         extra: undefined,
         value: to,
         ink: mark.kind === 'entry' ? (as === 'stop' ? 'warn' : 'up') : mark.ink,

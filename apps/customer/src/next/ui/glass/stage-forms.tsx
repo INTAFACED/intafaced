@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { abs, add, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { did } from '../../base/command/did.ts';
-import { atStop, atTarget, sinceAt } from '../../base/exits.ts';
+import { atStop, atTarget, onLine, sinceAt } from '../../base/exits.ts';
 import { AHEAD_SAYS, endAhead, endAt, endMakes, coverIn } from '../../base/held.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Book, Dec, Draft, Live, MarketId, Position, Preview, Problem, Quote } from '../../plug.ts';
@@ -930,7 +930,7 @@ function One({
             {
               id: 'new:one',
               price,
-              word: `${stops ? 'Stop' : 'Target'}${brings ? ` ${makes(brings)}${ahead ? ' from now' : ''}` : ''}`,
+              word: onLine(what, changed ? { moves: !!now } : null, brings && makes(brings), !!ahead),
               kind: what,
               bright: true,
               drag: still ? undefined : set,
