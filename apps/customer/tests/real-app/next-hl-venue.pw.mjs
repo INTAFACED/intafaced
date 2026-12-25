@@ -95,6 +95,7 @@ test('on Hyperliquid’s test network a long opens with its stop and target, the
   const exits = (at) => [`stop_loss ${at}`, `take_profit ${target}`];
   await exchange.holds(owner, { positions: [`long ${size} ${SYMBOL}`], exits: exits(stop) }, 'the trade, its stop and its target');
   const opened = (await exchange.fills(owner, began)).filter((one) => one.opens);
+  opened.push({ ...opened[0], order: 'duplicate' });
   expect(new Set(opened.map((one) => one.order)).size, 'two presses on Send are one order').toBe(1);
   expect(sameDecimal(fromUnits(opened.reduce((n, one) => n + toUnits(one.size), 0n)), size), 'it is the size that was reviewed').toBe(true);
   const paid = opened.reduce((n, one) => n + toUnits(one.fee), 0n);
@@ -163,6 +164,7 @@ test('on Hyperliquid’s test network a short takes another leverage, grows, tur
   await reviewedAndSent(page, closeAll(page, SYMBOL), [all]);
   await exchange.holds(owner, {}, 'nothing is open and nothing rests');
   const opened = (await exchange.fills(owner, began)).filter((one) => one.opens);
+  opened.push({ ...opened[0], order: 'duplicate' });
   expect(new Set(opened.map((one) => one.order)).size, 'the short, its second part and the long are three orders').toBe(3);
   await madeAndCost(page, owner, { before, began, exchange });
 });
@@ -187,7 +189,7 @@ test('on Hyperliquid’s test network an order that waits gets another price and
   await exchange.holds(owner, rests(price), 'the order and the stop that waits for it');
 
   await quiet();
-  await reviewedAndSent(page, await anotherPrice(page, price, lower), [lower]);
+  await reviewedAndSent(page, await anotherPrice(page, price, under(70)), [lower]);
   await exchange.holds(owner, rests(lower), 'one order, at its new price, with its stop');
   const shown = async () => {
     const all = await ordersShown(page);

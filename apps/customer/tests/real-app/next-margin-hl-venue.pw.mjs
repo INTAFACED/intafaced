@@ -47,7 +47,7 @@ test('on Hyperliquid’s test network more margin goes into a trade and part of 
     ['take', '2', 'Margin taken out'],
   ]) {
     await quiet();
-    const was = toUnits(await exchange.behind(owner, SYMBOL));
+    const was = toUnits(await exchange.behind(owner, SYMBOL)) + 1n;
     const { hold } = await marginOf(page, { coin: 'ETH', way, amount });
     await expect(hold).toBeEnabled({ timeout: 60_000 });
     expect(toUnits(await exchange.behind(owner, SYMBOL)), 'a review moves nothing').toBe(was);
