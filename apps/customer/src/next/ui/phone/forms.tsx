@@ -2026,7 +2026,8 @@ export function SendForm({
         </label>
         <MoneyFacts v={v} usd={usd} asset={asset} from={from} to={null} />
         <Say of={bad} />
-        {way?.dangers.map((d) => (
+        {/* The preview turns each danger into a warning too, and `bad` is the one Say shows: list the rest, so that no line stands twice. */}
+        {way?.dangers.filter((d) => d !== bad?.words).map((d) => (
           <p key={d} className="f-say">
             {d}
           </p>
