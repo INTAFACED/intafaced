@@ -1,9 +1,8 @@
 #!/usr/bin/env node
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, realpathSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { join, extname } from 'node:path';
-
-const ROOT = process.cwd();
+import { extname, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const SCANNED_EXTENSIONS = new Set(['.properties', '.yml', '.yaml', '.env', '.conf', '.cfg', '.ini', '.toml', '.json']);
 
@@ -104,12 +103,9 @@ const SECRET_BY_CONVENTION = [
 const KNOWN_DISCLOSED = [];
 
 const registerKey = (v) => `${v.file.replace(/\\/g, '/')}:${v.line}:${v.check}`;
-const REGISTER_DISABLED = process.env.SECRET_SCAN_NO_REGISTER === '1';
-const REGISTERED = REGISTER_DISABLED ? [] : KNOWN_DISCLOSED;
-const REGISTER = new Map(REGISTERED.map((e) => [registerKey(e), e]));
 
-function tracked() {
-  const out = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+function tracked(root) {
+  const out = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   return out.split('\0').filter(Boolean);
 }
 
@@ -129,11 +125,6 @@ function exemptReason(rel) {
   for (const { pattern, reason } of EXEMPT_PATHS) if (pattern.test(rel)) return reason;
   return null;
 }
-
-const filesFlag = process.argv.indexOf('--files');
-const SCOPED_FILES = filesFlag >= 0 ? process.argv.slice(filesFlag + 1).filter(Boolean) : null;
-const TRACKED_FILES = new Set(tracked());
-const FILES_TO_SCAN = SCOPED_FILES ? new Set(SCOPED_FILES) : TRACKED_FILES;
 
 const isPlaceholder = (value) => PLACEHOLDER_VALUES.some((p) => p.test(value.trim()));
 
@@ -187,15 +178,20 @@ const CACHE_KEY_VALUE = new RegExp(
   String.raw`^[a-z]+(?:-[a-z]+)*(?:-${CACHE_KEY_RUNNER})*-${CACHE_KEY_ID}(?:-(?:${CACHE_KEY_RUNNER}|${CACHE_KEY_ID}))*$`,
 );
 const CACHE_RESTORE_PREFIX = new RegExp(String.raw`^[a-z]+(?:-[a-z]+)*(?:-${CACHE_KEY_RUNNER})*-$`);
-const isCacheKeyField = (rel, key, value) => {
+const isCacheKeyField = (rel, key, value, getTrackedFiles) => {
   if (!rel.startsWith('.github/')) return false;
   if (key === 'restore-keys') return CACHE_RESTORE_PREFIX.test(value.trim());
   if (key !== 'key' || !CACHE_KEY_VALUE.test(value.trim())) return false;
   const args = [...value.matchAll(new RegExp(CACHE_KEY_HASH, 'g'))].flatMap((m) => m[1].split(','));
-  return args.every((arg) => {
+  if (args.length === 0) return true;
+  const paths = [];
+  for (const arg of args) {
     const path = /^\s*'([^']+)'\s*$/.exec(arg)?.[1];
-    return path !== undefined && TRACKED_FILES.has(path);
-  });
+    if (path === undefined) return false;
+    paths.push(path);
+  }
+  const trackedFiles = typeof getTrackedFiles === 'function' ? getTrackedFiles() : getTrackedFiles;
+  return paths.every((path) => trackedFiles.has(path));
 };
 
 const isMatchedDevPair = (user, password) => user.toLowerCase() === password.toLowerCase();
@@ -264,229 +260,263 @@ const isPointerNotSecret = (normalisedName, value) => {
   return false;
 };
 
-const violations = [];
-let filesScanned = 0;
-let sourceFilesScanned = 0;
-let assignmentsChecked = 0;
+export function scanFiles({ files, filesToScan, trackedFiles, readContent, noRegister = false, scoped = false }) {
+  const fileMap = files ? (files instanceof Map ? files : new Map(Array.isArray(files) ? files : Object.entries(files))) : null;
+  let trackedSet = typeof trackedFiles === 'function' ? null : (trackedFiles ?? (fileMap ? new Set(fileMap.keys()) : new Set()));
+  const getTrackedFiles = () => {
+    if (trackedSet === null) trackedSet = trackedFiles();
+    return trackedSet;
+  };
+  const scanSet = filesToScan ?? getTrackedFiles();
+  const load = readContent ?? ((rel) => fileMap?.get(rel) ?? null);
+  const registered = noRegister ? [] : KNOWN_DISCLOSED;
+  const register = new Map(registered.map((e) => [registerKey(e), e]));
 
-for (const rel of FILES_TO_SCAN) {
-  const isConfig = isScanned(rel);
-  const isSource = !isConfig && isScannedSource(rel);
-  if (!isConfig && !isSource) continue;
-  if (exemptReason(rel)) continue;
+  const violations = [];
+  let filesScanned = 0;
+  let sourceFilesScanned = 0;
+  let assignmentsChecked = 0;
 
-  const abs = join(ROOT, rel);
-  if (!existsSync(abs)) continue;
+  for (const rel of scanSet) {
+    const isConfig = isScanned(rel);
+    const isSource = !isConfig && isScannedSource(rel);
+    if (!isConfig && !isSource) continue;
+    if (exemptReason(rel)) continue;
 
-  let content;
-  try {
-    content = readFileSync(abs, 'utf8');
-  } catch {
-    continue;
-  }
-  if (content.includes('\u0000')) continue;
+    const content = load(rel);
+    if (content === null || content === undefined) continue;
+    if (content.includes('\u0000')) continue;
 
-  if (isConfig) filesScanned++;
-  else sourceFilesScanned++;
-  const isTest = TEST_FILE.test(rel);
-  const inWalletTree = WALLET_SIGNING_TREE.test(rel);
-  const isShell = /\.(?:sh|bash)$/i.test(rel);
-  const lines = content.split(/\r?\n/);
+    if (isConfig) filesScanned++;
+    else sourceFilesScanned++;
+    const isTest = TEST_FILE.test(rel);
+    const inWalletTree = WALLET_SIGNING_TREE.test(rel);
+    const isShell = /\.(?:sh|bash)$/i.test(rel);
+    const lines = content.split(/\r?\n/);
 
-  const declaredUsernames = new Set(
-    lines
-      .map((l) => /^[-\s]*["']?([A-Za-z0-9_.\-[\]]*(?:user|username|user_name))["']?\s*[:=]\s*(.+?)\s*$/i.exec(l.trim()))
-      .filter(Boolean)
-      .map((m) => m[2].replace(/^['"]|['"]$/g, '').toLowerCase()),
-  );
+    const declaredUsernames = new Set(
+      lines
+        .map((l) => /^[-\s]*["']?([A-Za-z0-9_.\-[\]]*(?:user|username|user_name))["']?\s*[:=]\s*(.+?)\s*$/i.exec(l.trim()))
+        .filter(Boolean)
+        .map((m) => m[2].replace(/^['"]|['"]$/g, '').toLowerCase()),
+    );
 
-  lines.forEach((line, i) => {
-    const lineNo = i + 1;
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*')) return;
+    lines.forEach((line, i) => {
+      const lineNo = i + 1;
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*')) return;
 
-    const declLine = isConfig || isShell ? trimmed.replace(/^(?:ENV|ARG|export|declare\s+-x|set\s+-x)\s+/i, '') : null;
-    const assignment = declLine === null ? null : /^[-\s]*["']?([A-Za-z0-9_.\-[\]]+)["']?\s*[:=]\s*(.*)$/.exec(declLine);
-    if (assignment) {
-      const [, key, rawValue] = assignment;
-      const value = rawValue.replace(/\s+#.*$/, '').replace(/^['"]|['"]$/g, '');
+      const declLine = isConfig || isShell ? trimmed.replace(/^(?:ENV|ARG|export|declare\s+-x|set\s+-x)\s+/i, '') : null;
+      const assignment = declLine === null ? null : /^[-\s]*["']?([A-Za-z0-9_.\-[\]]+)["']?\s*[:=]\s*(.*)$/.exec(declLine);
+      if (assignment) {
+        const [, key, rawValue] = assignment;
+        const value = rawValue.replace(/\s+#.*$/, '').replace(/^['"]|['"]$/g, '');
 
-      for (const conv of SECRET_BY_CONVENTION) {
-        if (!conv.key.test(key)) continue;
-        assignmentsChecked++;
-        if (isPlaceholder(value) || conv.allow.test(value.trim())) continue;
-        violations.push({
-          check: 'secret-by-convention',
-          file: rel,
-          line: lineNo,
-          key,
-          reason: `\`${key}\` is assigned a literal value, and ${conv.reason}`,
-          detail:
-            'Move it to the environment with NO default — `${VAR}` — so the service refuses to start rather than signing with a published seed.',
-        });
-      }
-
-      if (
-        SECRET_KEY.test(key) &&
-        !NOT_ACTUALLY_SECRET.some((p) => p.test(key)) &&
-        !isAttributeNameField(key, value) &&
-        !isCacheKeyField(rel, key, value)
-      ) {
-        assignmentsChecked++;
-        if (declaredUsernames.has(value.toLowerCase()) && value.trim() !== '') {
-        } else if (
-          !isPlaceholder(value) &&
-          !isRecordSchemaPublic(rel, key, value) &&
-          !isFilePathList(key, rawValue) &&
-          !isTokenIndexPair(key, rawValue)
-        ) {
+        for (const conv of SECRET_BY_CONVENTION) {
+          if (!conv.key.test(key)) continue;
+          assignmentsChecked++;
+          if (isPlaceholder(value) || conv.allow.test(value.trim())) continue;
           violations.push({
-            check: 'committed-credential',
+            check: 'secret-by-convention',
             file: rel,
             line: lineNo,
             key,
-            reason: `\`${key}\` is assigned a literal value`,
+            reason: `\`${key}\` is assigned a literal value, and ${conv.reason}`,
             detail:
-              'Move it to the environment with NO default — `${VAR}` — so the service refuses to start rather than booting on a stale credential.',
+              'Move it to the environment with NO default — `${VAR}` — so the service refuses to start rather than signing with a published seed.',
           });
-        } else if (/^\$\{[^}]+:-(.+)\}$/.test(value)) {
-          const fallback = /^\$\{[^}]+:-(.+)\}$/.exec(value)[1];
-          if (!isPlaceholder(fallback)) {
+        }
+
+        if (
+          SECRET_KEY.test(key) &&
+          !NOT_ACTUALLY_SECRET.some((p) => p.test(key)) &&
+          !isAttributeNameField(key, value) &&
+          !isCacheKeyField(rel, key, value, getTrackedFiles)
+        ) {
+          assignmentsChecked++;
+          if (declaredUsernames.has(value.toLowerCase()) && value.trim() !== '') {
+          } else if (
+            !isPlaceholder(value) &&
+            !isRecordSchemaPublic(rel, key, value) &&
+            !isFilePathList(key, rawValue) &&
+            !isTokenIndexPair(key, rawValue)
+          ) {
             violations.push({
-              check: 'credential-default',
+              check: 'committed-credential',
               file: rel,
               line: lineNo,
               key,
-              reason: `\`${key}\` falls back to a non-placeholder default`,
-              detail: 'A default on a credential means the service boots insecurely instead of failing loudly. Drop the `:-fallback`.',
+              reason: `\`${key}\` is assigned a literal value`,
+              detail:
+                'Move it to the environment with NO default — `${VAR}` — so the service refuses to start rather than booting on a stale credential.',
             });
+          } else if (/^\$\{[^}]+:-(.+)\}$/.test(value)) {
+            const fallback = /^\$\{[^}]+:-(.+)\}$/.exec(value)[1];
+            if (!isPlaceholder(fallback)) {
+              violations.push({
+                check: 'credential-default',
+                file: rel,
+                line: lineNo,
+                key,
+                reason: `\`${key}\` falls back to a non-placeholder default`,
+                detail: 'A default on a credential means the service boots insecurely instead of failing loudly. Drop the `:-fallback`.',
+              });
+            }
           }
         }
       }
-    }
 
-    INLINE_URL_CREDENTIAL.lastIndex = 0;
-    let m;
-    while ((m = INLINE_URL_CREDENTIAL.exec(trimmed)) !== null) {
-      const [, user, password] = m;
-      if (isPlaceholder(password) || password.includes('${')) continue;
-      if (isMatchedDevPair(user, password)) continue;
-      assignmentsChecked++;
-      violations.push({
-        check: 'inline-url-credential',
-        file: rel,
-        line: lineNo,
-        key: '(URL)',
-        reason: 'a URL on this line embeds `user:password@host`',
-        detail:
-          'Put the whole URL in the environment with no default. A credential hidden inside a connection string is still a committed credential.',
-      });
-    }
-
-    if (!isSource) return;
-
-    if (!isTest) {
-      SOURCE_DECLARATION.lastIndex = 0;
-      let d;
-      while ((d = SOURCE_DECLARATION.exec(line)) !== null) {
-        const [, name, , value] = d;
-        const normalised = name.replace(/([a-z0-9])([A-Z])/g, '$1_$2');
-        if (!SECRET_IDENTIFIER.test(normalised) && !SECRET_IDENTIFIER.test(name)) continue;
-        if (value.trim().length < MIN_SOURCE_LITERAL_LENGTH) continue;
-        if (isPlaceholder(value)) continue;
-        if (isPointerNotSecret(normalised, value)) continue;
+      INLINE_URL_CREDENTIAL.lastIndex = 0;
+      let m;
+      while ((m = INLINE_URL_CREDENTIAL.exec(trimmed)) !== null) {
+        const [, user, password] = m;
+        if (isPlaceholder(password) || password.includes('${')) continue;
+        if (isMatchedDevPair(user, password)) continue;
         assignmentsChecked++;
         violations.push({
-          check: 'source-credential-literal',
+          check: 'inline-url-credential',
           file: rel,
           line: lineNo,
-          key: name,
-          reason: `\`${name}\` is declared equal to a string literal`,
+          key: '(URL)',
+          reason: 'a URL on this line embeds `user:password@host`',
           detail:
-            'A credential in source is a credential in every build artefact that ever shipped. Inject it — @Value/${VAR}/env — with no default, so an unset value stops the service instead of shipping the published one.',
+            'Put the whole URL in the environment with no default. A credential hidden inside a connection string is still a committed credential.',
         });
       }
-    }
 
-    if (inWalletTree) {
-      WALLET_SIGNING_LITERAL.lastIndex = 0;
-      let w;
-      while ((w = WALLET_SIGNING_LITERAL.exec(line)) !== null) {
-        const value = w[2];
-        if (isPlaceholder(value)) continue;
-        assignmentsChecked++;
-        violations.push({
-          check: 'wallet-signing-literal',
-          file: rel,
-          line: lineNo,
-          key: '(positional argument)',
-          reason: 'a string literal is passed into a call that moves value',
-          detail:
-            'A signing call handed a constant is a signing key in the repository, whatever the argument is named. Take it from args or the environment, or delete the harness.',
-        });
+      if (!isSource) return;
+
+      if (!isTest) {
+        SOURCE_DECLARATION.lastIndex = 0;
+        let d;
+        while ((d = SOURCE_DECLARATION.exec(line)) !== null) {
+          const [, name, , value] = d;
+          const normalised = name.replace(/([a-z0-9])([A-Z])/g, '$1_$2');
+          if (!SECRET_IDENTIFIER.test(normalised) && !SECRET_IDENTIFIER.test(name)) continue;
+          if (value.trim().length < MIN_SOURCE_LITERAL_LENGTH) continue;
+          if (isPlaceholder(value)) continue;
+          if (isPointerNotSecret(normalised, value)) continue;
+          assignmentsChecked++;
+          violations.push({
+            check: 'source-credential-literal',
+            file: rel,
+            line: lineNo,
+            key: name,
+            reason: `\`${name}\` is declared equal to a string literal`,
+            detail:
+              'A credential in source is a credential in every build artefact that ever shipped. Inject it — @Value/${VAR}/env — with no default, so an unset value stops the service instead of shipping the published one.',
+          });
+        }
       }
+
+      if (inWalletTree) {
+        WALLET_SIGNING_LITERAL.lastIndex = 0;
+        let w;
+        while ((w = WALLET_SIGNING_LITERAL.exec(line)) !== null) {
+          const value = w[2];
+          if (isPlaceholder(value)) continue;
+          assignmentsChecked++;
+          violations.push({
+            check: 'wallet-signing-literal',
+            file: rel,
+            line: lineNo,
+            key: '(positional argument)',
+            reason: 'a string literal is passed into a call that moves value',
+            detail:
+              'A signing call handed a constant is a signing key in the repository, whatever the argument is named. Take it from args or the environment, or delete the harness.',
+          });
+        }
+      }
+    });
+  }
+
+  const disclosed = [];
+  const unregistered = [];
+  const seenRegisterKeys = new Set();
+
+  for (const v of violations) {
+    const k = registerKey(v);
+    const entry = register.get(k);
+    if (entry) {
+      seenRegisterKeys.add(k);
+      disclosed.push({ ...v, entry });
+    } else {
+      unregistered.push(v);
     }
+  }
+
+  const staleRegisterEntries = scoped ? [] : registered.filter((e) => !seenRegisterKeys.has(registerKey(e)));
+
+  return { violations, disclosed, unregistered, staleRegisterEntries, filesScanned, sourceFilesScanned, assignmentsChecked };
+}
+
+function main() {
+  const root = process.cwd();
+  const filesFlag = process.argv.indexOf('--files');
+  const scopedFiles = filesFlag >= 0 ? process.argv.slice(filesFlag + 1).filter(Boolean) : null;
+  const trackedFiles = scopedFiles ? () => new Set(tracked(root)) : new Set(tracked(root));
+  const filesToScan = scopedFiles ? new Set(scopedFiles) : trackedFiles;
+
+  const { disclosed, unregistered, staleRegisterEntries, filesScanned, sourceFilesScanned, assignmentsChecked } = scanFiles({
+    filesToScan,
+    trackedFiles,
+    readContent(rel) {
+      const abs = resolve(root, rel);
+      if (!existsSync(abs)) return null;
+      try {
+        return readFileSync(abs, 'utf8');
+      } catch {
+        return null;
+      }
+    },
+    noRegister: process.env.SECRET_SCAN_NO_REGISTER === '1',
+    scoped: Boolean(scopedFiles),
   });
-}
 
-const disclosed = [];
-const unregistered = [];
-const seenRegisterKeys = new Set();
+  const ROTATION_DOC = 'research/launch-hardening/SECRET-ROTATION.md in project-state';
 
-for (const v of violations) {
-  const k = registerKey(v);
-  const entry = REGISTER.get(k);
-  if (entry) {
-    seenRegisterKeys.add(k);
-    disclosed.push({ ...v, entry });
-  } else {
-    unregistered.push(v);
+  if (disclosed.length > 0) {
+    console.log(`\n⚠ KNOWN DISCLOSED — ${disclosed.length} finding(s) awaiting owner rotation, not failing the build`);
+    console.log(`  Owner action list: ${ROTATION_DOC}\n`);
+    for (const v of disclosed) {
+      console.log(`  [${v.check}] ${v.file}:${v.line}  → ${v.entry.action}`);
+    }
+    console.log('');
   }
-}
 
-const staleRegisterEntries = SCOPED_FILES ? [] : REGISTERED.filter((e) => !seenRegisterKeys.has(registerKey(e)));
-
-const ROTATION_DOC = 'research/launch-hardening/SECRET-ROTATION.md in project-state';
-
-if (disclosed.length > 0) {
-  console.log(`\n⚠ KNOWN DISCLOSED — ${disclosed.length} finding(s) awaiting owner rotation, not failing the build`);
-  console.log(`  Owner action list: ${ROTATION_DOC}\n`);
-  for (const v of disclosed) {
-    console.log(`  [${v.check}] ${v.file}:${v.line}  → ${v.entry.action}`);
+  if (staleRegisterEntries.length > 0) {
+    console.error(`\n✖ SECRET SCAN FAILED — ${staleRegisterEntries.length} stale KNOWN_DISCLOSED entr(ies)\n`);
+    for (const e of staleRegisterEntries) {
+      console.error(`  [${e.check}] ${e.file}:${e.line}`);
+      console.error(`    → registered as ${e.action}, but no such finding exists there any more\n`);
+    }
+    console.error('  Either the finding was fixed — in which case delete the entry and say so in');
+    console.error(`  ${ROTATION_DOC} — or the code moved and the`);
+    console.error('  register is now pointing at the wrong line, which is worse than not having one.\n');
+    process.exit(1);
   }
-  console.log('');
-}
 
-if (staleRegisterEntries.length > 0) {
-  console.error(`\n✖ SECRET SCAN FAILED — ${staleRegisterEntries.length} stale KNOWN_DISCLOSED entr(ies)\n`);
-  for (const e of staleRegisterEntries) {
-    console.error(`  [${e.check}] ${e.file}:${e.line}`);
-    console.error(`    → registered as ${e.action}, but no such finding exists there any more\n`);
+  if (unregistered.length > 0) {
+    console.error(`\n✖ SECRET SCAN FAILED — ${unregistered.length} credential-shaped literal(s) in tracked files\n`);
+    for (const v of unregistered) {
+      console.error(`  [${v.check}] ${v.file}:${v.line}`);
+      console.error(`    → ${v.reason}`);
+      console.error(`      ${v.detail}\n`);
+    }
+    console.error('  A committed credential is invisible in review and permanent in history.');
+    console.error(
+      '  If a value here is genuinely not a secret, make it say so (see PLACEHOLDER_VALUES\n  in tooling/ci/secret-scan.mjs) rather than widening the rule.\n',
+    );
+    console.error('  If it IS a secret and the fix is an owner rotation rather than an edit, it goes');
+    console.error(`  in KNOWN_DISCLOSED with an action id from ${ROTATION_DOC} —\n  never in EXEMPT_PATHS.\n`);
+    process.exit(1);
   }
-  console.error('  Either the finding was fixed — in which case delete the entry and say so in');
-  console.error(`  ${ROTATION_DOC} — or the code moved and the`);
-  console.error('  register is now pointing at the wrong line, which is worse than not having one.\n');
-  process.exit(1);
-}
 
-if (unregistered.length > 0) {
-  console.error(`\n✖ SECRET SCAN FAILED — ${unregistered.length} credential-shaped literal(s) in tracked files\n`);
-  for (const v of unregistered) {
-    console.error(`  [${v.check}] ${v.file}:${v.line}`);
-    console.error(`    → ${v.reason}`);
-    console.error(`      ${v.detail}\n`);
-  }
-  console.error('  A committed credential is invisible in review and permanent in history.');
-  console.error(
-    '  If a value here is genuinely not a secret, make it say so (see PLACEHOLDER_VALUES\n  in tooling/ci/secret-scan.mjs) rather than widening the rule.\n',
+  console.log(
+    `✓ secret-scan clean — ${assignmentsChecked} credential-shaped assignment(s) across ` +
+      `${filesScanned} tracked config file(s) and ${sourceFilesScanned} source file(s)` +
+      (disclosed.length > 0 ? `, ${disclosed.length} known-disclosed awaiting rotation` : ''),
   );
-  console.error('  If it IS a secret and the fix is an owner rotation rather than an edit, it goes');
-  console.error(`  in KNOWN_DISCLOSED with an action id from ${ROTATION_DOC} —\n  never in EXEMPT_PATHS.\n`);
-  process.exit(1);
 }
 
-console.log(
-  `✓ secret-scan clean — ${assignmentsChecked} credential-shaped assignment(s) across ` +
-    `${filesScanned} tracked config file(s) and ${sourceFilesScanned} source file(s)` +
-    (disclosed.length > 0 ? `, ${disclosed.length} known-disclosed awaiting rotation` : ''),
-);
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) main();

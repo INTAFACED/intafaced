@@ -10,7 +10,7 @@ const DIR = join(ROOT, 'tooling');
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.turbo']);
 const TIMEOUT_MS = 5 * 60_000;
 const FILE_TIMEOUT_MS = Math.min(3 * 60_000, Number(process.env.TOOLING_TESTS_FILE_TIMEOUT_MS) || Infinity);
-const AT_ONCE = Math.max(1, Math.min(4, availableParallelism()));
+const AT_ONCE = process.env.CI ? Math.max(4, Math.min(8, availableParallelism() * 2)) : Math.max(1, Math.min(4, availableParallelism()));
 export const runsAlone = (text) => text.split('\n', 12).some((l) => l.startsWith('// tooling-tests: alone.'));
 const runsFirst = (text) => text.split('\n', 12).some((l) => l.startsWith('// tooling-tests: first.'));
 const SLOW_MS = 25_000;

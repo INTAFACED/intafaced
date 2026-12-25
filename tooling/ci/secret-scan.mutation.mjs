@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { scanFiles } from './secret-scan.mjs';
 
 const SCAN = resolve(dirname(fileURLToPath(import.meta.url)), 'secret-scan.mjs');
 
@@ -639,23 +640,19 @@ const MUTANTS = [
   },
 ];
 
-const root = mkdtempSync(join(tmpdir(), 'secret-scan-mutation-'));
-const git = (args, cwd) => execFileSync('git', args, { cwd, stdio: 'pipe', encoding: 'utf8' });
-
 function scanFails(mutant) {
-  const repo = mkdtempSync(join(root, 'r-'));
-  try {
-    git(['init', '-q'], repo);
-    const abs = join(repo, mutant.file);
-    mkdirSync(dirname(abs), { recursive: true });
-    writeFileSync(abs, mutant.content, 'utf8');
-    for (const [rel, content] of Object.entries(mutant.alsoTracked ?? {})) {
-      mkdirSync(dirname(join(repo, rel)), { recursive: true });
-      writeFileSync(join(repo, rel), content, 'utf8');
-    }
-    git(['add', '-A', '-f'], repo);
+  const files = new Map([[mutant.file, mutant.content]]);
+  for (const [rel, content] of Object.entries(mutant.alsoTracked ?? {})) files.set(rel, content);
+  const { unregistered, staleRegisterEntries } = scanFiles({ files, noRegister: true });
+  return unregistered.length > 0 || staleRegisterEntries.length > 0;
+}
+
+function cliSmokeCheck() {
+  const repo = mkdtempSync(join(tmpdir(), 'secret-scan-cli-smoke-'));
+  const git = (args) => execFileSync('git', args, { cwd: repo, stdio: 'pipe', encoding: 'utf8' });
+  const runCli = (args = []) => {
     try {
-      execFileSync(process.execPath, [SCAN], {
+      execFileSync(process.execPath, [SCAN, ...args], {
         cwd: repo,
         stdio: 'pipe',
         env: { ...process.env, SECRET_SCAN_NO_REGISTER: '1' },
@@ -664,6 +661,42 @@ function scanFails(mutant) {
     } catch {
       return true;
     }
+  };
+  try {
+    git(['init', '-q']);
+    const abs = join(repo, 'svc/application.properties');
+    mkdirSync(dirname(abs), { recursive: true });
+    writeFileSync(abs, `server.port=8080\nspring.redis.password=${V}\n`, 'utf8');
+    git(['add', '-A', '-f']);
+    if (!runCli()) return 'CLI wrapper passed a planted credential in a real git repo';
+    if (!runCli(['--files', 'svc/application.properties'])) return 'CLI --files passed a planted credential';
+    writeFileSync(abs, 'server.port=8080\nspring.redis.password=${COINEX_REDIS_PASSWORD}\n', 'utf8');
+    git(['add', '-A', '-f']);
+    if (runCli()) return 'CLI wrapper rejected a clean placeholder fixture in a real git repo';
+    if (runCli(['--files', 'svc/application.properties'])) return 'CLI --files rejected a clean placeholder fixture';
+    let trackedCalls = 0;
+    const lazyRes = scanFiles({
+      filesToScan: new Set(['svc/application.properties']),
+      trackedFiles: () => {
+        trackedCalls++;
+        return new Set();
+      },
+      readContent: () => `spring.redis.password=${V}\n`,
+      noRegister: true,
+      scoped: true,
+    });
+    if (trackedCalls !== 0) return `scanFiles loaded trackedFiles ${trackedCalls} time(s) for a non-.github/ --files scan`;
+    if (lazyRes.unregistered.length === 0) return 'scanFiles with lazy trackedFiles missed a planted credential';
+    const pom = join(repo, 'packages/x/pom.xml');
+    const wf = join(repo, '.github/workflows/ci.yml');
+    mkdirSync(dirname(pom), { recursive: true });
+    mkdirSync(dirname(wf), { recursive: true });
+    writeFileSync(pom, '<project/>\n', 'utf8');
+    writeFileSync(wf, "steps:\n  - with:\n      key: java-tools-${{ hashFiles('packages/x/pom.xml') }}\n", 'utf8');
+    git(['add', '-A', '-f']);
+    if (runCli(['--files', '.github/workflows/ci.yml']))
+      return 'CLI --files failed to lazily load tracked files for a .github/ hashFiles cache key';
+    return null;
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
@@ -673,19 +706,17 @@ const survivors = [];
 const falsePositives = [];
 const knownGaps = [];
 
-try {
-  for (const m of MUTANTS) {
-    const failed = scanFails(m);
-    if (m.knownGap) {
-      knownGaps.push({ ...m, stillGap: !failed });
-      continue;
-    }
-    if (m.catch && !failed) survivors.push(m);
-    if (!m.catch && failed) falsePositives.push(m);
+for (const m of MUTANTS) {
+  const failed = scanFails(m);
+  if (m.knownGap) {
+    knownGaps.push({ ...m, stillGap: !failed });
+    continue;
   }
-} finally {
-  rmSync(root, { recursive: true, force: true });
+  if (m.catch && !failed) survivors.push(m);
+  if (!m.catch && failed) falsePositives.push(m);
 }
+
+const cliError = cliSmokeCheck();
 
 const scored = MUTANTS.filter((m) => !m.knownGap);
 const shouldCatch = scored.filter((m) => m.catch);
@@ -694,7 +725,7 @@ const killed = shouldCatch.length - survivors.length;
 const clean = shouldPass.length - falsePositives.length;
 const pct = (n, d) => (d === 0 ? '100.0' : ((n / d) * 100).toFixed(1));
 
-const failed = survivors.length > 0 || falsePositives.length > 0;
+const failed = survivors.length > 0 || falsePositives.length > 0 || cliError !== null;
 const retiredGaps = knownGaps.filter((g) => !g.stillGap);
 const verbose = failed || retiredGaps.length > 0 || process.argv.includes('--verbose');
 
@@ -713,6 +744,7 @@ if (verbose) {
   if (knownGaps.length > 0) console.log('');
 }
 
+if (cliError) console.error(`  ✖ CLI smoke test failed: ${cliError}\n`);
 if (survivors.length > 0) {
   console.error(`  ✖ ${survivors.length} planted defect(s) SURVIVED — the gate is blind to these:\n`);
   for (const m of survivors) console.error(`      [${m.id}] ${m.file}\n        ${m.why}\n`);
@@ -726,5 +758,5 @@ if (failed) process.exit(1);
 console.log(
   `✓ secret-scan mutation test — ${killed}/${shouldCatch.length} planted defects caught, ` +
     `${falsePositives.length} false positive(s) across ${shouldPass.length} correct files, ` +
-    `${knownGaps.length} documented gap(s)`,
+    `${knownGaps.length} documented gap(s) (+ CLI smoke)`,
 );
