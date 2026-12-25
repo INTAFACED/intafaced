@@ -45,20 +45,22 @@ async function inbox() {
   const bus = new MemoryEventBus('svc-trade');
   await subscribeNotificationEvents(bus, notify);
   const list = async () => (await notify.list({ userId: PERSON, limit: 20, unreadOnly: false })).items;
-  return { notify, bus, list };
+  /** By the name of the order: two notices of the same millisecond stand in no order. */
+  const byOrder = async () => new Map((await list()).map((one) => [String(one.params.order).split(':').at(-1)!, one]));
+  return { notify, bus, list, byOrder };
 }
 
 describe('one order is one notice', () => {
   // Catches: "2.65458 is still open" beside "2.66196 is still open" for one purchase, a fill that counts twice because it was told again after a stop, and
   // an order that went on filling after it was read and says nothing new.
   it('keeps the newest message of an order, with every fill once, and counts it once', async () => {
-    const { notify, bus, list } = await inbox();
+    const { notify, bus, list, byOrder } = await inbox();
     await bus.publish('venueOrderFilled', filled('one', [fill(1, '9'), fill(2, '8')]));
     await bus.publish('venueOrderFilled', filled('other', [fill(9, '0')]));
     await notify.markAllRead(PERSON);
     await bus.publish('venueOrderFilled', filled('one', [fill(1, '9'), fill(2, '8'), fill(3, '7')]));
-    const [one, other, ...more] = await list();
-    expect(more).toEqual([]);
+    expect(await list()).toHaveLength(2);
+    const [one, other] = [(await byOrder()).get('one'), (await byOrder()).get('other')];
     expect(one!.params.fills).toMatchObject([
       { id: 'f-1', qty: '1', stillOpen: '9' },
       { id: 'f-2', qty: '1', stillOpen: '8' },
@@ -70,7 +72,7 @@ describe('one order is one notice', () => {
 
   // Catches: the notices of a copy that stay unread after it was cleared, and the ones of the person's own account that go with them.
   it('lets the notices of a copy go with it, and nothing else', async () => {
-    const { notify, bus, list } = await inbox();
+    const { notify, bus, list, byOrder } = await inbox();
     await bus.publish('venueOrderFilled', filled('before', [fill(1, '0')]));
     await new Promise((next) => setImmediate(next));
     const copiedAt = new Date(Math.max(Date.now(), (await list())[0]!.createdAt.getTime() + 1));
@@ -86,7 +88,7 @@ describe('one order is one notice', () => {
       copiedAt: copiedAt.toISOString(),
       leftAt: new Date().toISOString(),
     });
-    expect((await list()).map(({ params }) => String(params.order).split(':').at(-1))).toEqual(['of-another-wallet', 'before']);
+    expect([...(await byOrder()).keys()].sort()).toEqual(['before', 'of-another-wallet']);
     expect(await notify.unreadCount(PERSON)).toBe(2);
   });
 });
