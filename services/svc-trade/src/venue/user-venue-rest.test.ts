@@ -117,7 +117,7 @@ describe('/api/v1/venue/*', () => {
       const answer = await app.inject({ url: `/api/v1/venue/leverage?owner=${owner}&symbol=BTC-PERP${mode}` });
       expect(answer.statusCode, answer.body).toBe(200);
     }
-    const ordinary = { account: { owner, subAccount: null }, symbol: 'BTC-PERP' };
+    const ordinary = { account: { owner, subAccount: null, venueId: sim.venue.id }, symbol: 'BTC-PERP' };
     expect(asked).toEqual([ordinary, { ...ordinary, options: { fresh: true } }, ordinary]);
   });
 
