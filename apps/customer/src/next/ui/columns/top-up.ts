@@ -92,6 +92,14 @@ export interface TopUpForm {
   picks: readonly (readonly [string, string])[];
   rows: readonly (readonly [string, string])[];
 }
+/** Default amount added per top-up: a quarter of posted margin, or of what is left in the trade when posted margin is not positive. */
+export function defaultTopUpEach(margin: Dec, left: Dec): string {
+  const basis = cmp(margin, '0') > 0 ? margin : left;
+  if (cmp(basis, '0') <= 0) return '';
+  const part = toStep(div(basis, TIMES, 'ceil'), cmp(basis, '40') > 0 ? '1' : '0.01', 'ceil');
+  return isZero(part) ? '' : part;
+}
+
 /** `said`: what a sentence named already. */
 export function useTopUpForm(market: MarketId, said: { at?: Dec; each?: Dec; most?: Dec } = {}): TopUpForm {
   const plug = usePlug(),
@@ -113,10 +121,10 @@ export function useTopUpForm(market: MarketId, said: { at?: Dec; each?: Dec; mos
     return cmp(rest, '0') > 0 ? toStep(rest, cmp(rest, '100') > 0 ? '1' : '0.01', 'ceil') : '';
   };
   if (!first.current && set !== undefined && look && p) {
-    const part = toStep(div(p.margin, TIMES, 'ceil'), cmp(p.margin, '40') > 0 ? '1' : '0.01', 'ceil');
+    const part = defaultTopUpEach(p.margin, look.left);
     first.current = set
       ? { at: set.at, each: set.each, most: set.most }
-      : { at: left(USUAL), each: isZero(part) ? '' : part, most: isZero(part) ? '' : mul(part, TIMES, 'half-up') };
+      : { at: left(USUAL), each: part, most: part ? mul(part, TIMES, 'half-up') : '' };
   }
   const text = { at: at ?? first.current?.at ?? '', each: each ?? first.current?.each ?? '', most: most ?? first.current?.most ?? '' },
     n = { at: good(text.at), each: good(text.each), most: good(text.most) },
