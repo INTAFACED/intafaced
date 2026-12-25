@@ -55,6 +55,10 @@ case "${1:-}" in
   # joins a build that is still running and takes the layers of one that ended, so what starts here is minutes less to wait
   # there, and the walk still fails when an image does not build. One not named here is only built later.
   images)
+    docker info --format 'DOCKER driver={{.Driver}} engine={{.ServerVersion}}'
+    docker buildx version
+    docker compose version
+    echo "IMAGE-START $(date +%s)"
     nohup docker buildx build --output type=cacheonly --file Dockerfile . > "${RUNNER_TEMP:?}/image-Dockerfile.log" 2>&1 &
     # Both Dockerfiles live under crates. Include names, modes and blob ids for everything they copy.
     id=$(git ls-files -s -z -- .dockerignore 'Cargo.*' rust-toolchain.toml crates | sha256sum | cut -d' ' -f1)
