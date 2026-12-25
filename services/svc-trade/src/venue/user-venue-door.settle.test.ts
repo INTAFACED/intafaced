@@ -696,7 +696,7 @@ describe(
       }
 
       // On a venue without marginChange (either omitted in-process or throwing not_offered over HTTP like Hyperliquid),
-      // settleUnanswered must NEVER throw or fabricate lapsed.
+      // settleUnanswered waits before deadline and lapses once over without throwing or deadlocking the market forever.
       for (const marginChangeMode of ['hide', 'not_offered'] as const) {
         const noRead = await setupPractice({ marginChangeMode });
         try {
@@ -726,8 +726,9 @@ describe(
           noRead.setDrop(true);
           await noRead.door.submit(principal, prep.actionKey, await noRead.signPractice(prep.prepared));
           noRead.setDrop(false);
-          noRead.advance(4 * 24 * 60 * 60_000);
           expect(await noRead.door.settleUnanswered(principal, prep.actionKey)).toEqual({ state: 'waiting', detail: null });
+          noRead.advance(4 * 24 * 60 * 60_000);
+          expect(await noRead.door.settleUnanswered(principal, prep.actionKey)).toEqual({ state: 'lapsed', detail: null });
         } finally {
           noRead.close();
         }
@@ -842,7 +843,21 @@ describe(
         env.advance(10 * 60_000);
         expect(await env.door.settleUnanswered(principal, neverMove.actionKey)).toEqual({ state: 'lapsed', detail: null });
 
-        // Control: partial cancel_orders batch where leg A is canceled but leg B still rests must NEVER report accepted or lapsed.
+        // Control: never-landed move_trigger whose stop already fired at its old price lapses past deadline (never deadlocks market).
+        const firedMove = await env.door.prepare(principal, {
+          owner,
+          signer,
+          intent: { kind: 'move_trigger', symbol: 'ETH-PERP', venueClientOrderId: stopCloid, triggerPrice: a('2870'), price: a('2570') },
+          actionKey: `trigger-move:${owner}:fired-old`,
+        });
+        await env.store.signOnce(USER, firedMove.actionKey, await env.signPractice(firedMove.prepared), new Date(NOW_MS));
+        // Push mark below 2850 so the stop triggers and fires at its old 2850 trigger price.
+        env.setMarket('2800', '2801', '2800');
+        env.advance(10 * 60_000);
+        expect(await env.door.settleUnanswered(principal, firedMove.actionKey)).toEqual({ state: 'lapsed', detail: null });
+
+        // Control: partial cancel_orders batch where leg A is canceled but leg B still rests must NEVER report accepted,
+        // and lapses past deadline so leg B can be canceled without deadlocking the market.
         const batchA = `order:${owner}:batch-a`;
         const batchB = `order:${owner}:batch-b`;
         for (const k of [batchA, batchB]) {
@@ -874,8 +889,9 @@ describe(
         await env.store.signOnce(USER, partialBatch.actionKey, await env.signPractice(partialBatch.prepared), new Date(NOW_MS));
         // Leg A is canceled separately while leg B stays resting.
         await env.sendOk({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: batchA }, `cancel:${batchA}`);
-        env.advance(10 * 60_000);
         expect(await env.door.settleUnanswered(principal, partialBatch.actionKey)).toEqual({ state: 'waiting', detail: null });
+        env.advance(10 * 60_000);
+        expect(await env.door.settleUnanswered(principal, partialBatch.actionKey)).toEqual({ state: 'lapsed', detail: null });
       } finally {
         env.close();
       }

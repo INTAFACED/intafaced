@@ -3896,7 +3896,7 @@ export class UserVenueDoor {
     return { state: (await find())?.signature ? 'sent' : 'free' };
   }
 
-  /** Whether the venue shows the effect of this signed action. Null: cannot be checked (never report lapsed without checking). */
+  /** Whether the venue shows the effect of this signed action. Null only when the venue cannot be read (`venue_down`). */
   private async actionStands(prepared: PreparedVenueAction, over: boolean): Promise<boolean | null> {
     const { intent, venueId, account, nonce } = prepared;
     if (intent.kind === 'update_leverage') return over ? this.leverageStands(account, intent) : false;
@@ -3912,59 +3912,59 @@ export class UserVenueDoor {
                   const claimed = claimedOrders(intent);
                   return claimed.length > 0 ? claimed : intent.orders;
                 })();
-          if (orders.length === 0) return null;
           for (const { clientOrderKey } of orders)
             if ((await venue.orderByClientId(account, venueClientOrderId(venueId, clientOrderKey))).value !== null) return true;
           return false;
         }
         case 'cancel_order': {
           const order = (await venue.orderByClientId(account, venueClientOrderId(venueId, intent.clientOrderKey))).value;
-          if (order === null) return null;
-          return order.status === 'canceled';
+          return order?.status === 'canceled';
         }
         case 'cancel_orders': {
-          if (intent.orders.length === 0) return null;
           const orders = await Promise.all(intent.orders.map((o) => venue.orderByClientId(account, o.venueClientOrderId.toLowerCase())));
           const found = orders.map(({ value }) => value).filter((value): value is UserVenueOrder => value !== null);
-          if (found.length !== orders.length) return null;
+          if (found.length !== orders.length) return false;
           const isResting = (status: UserVenueOrder['status']) => status === 'open' || status === 'partially_filled';
-          if (found.every((o) => o.status === 'canceled')) return true;
-          if (found.some((o) => isResting(o.status))) {
-            return over && found.some((o) => o.status === 'canceled') ? null : false;
-          }
+          if (found.some((o) => isResting(o.status))) return false;
           return found.some((o) => o.status === 'canceled');
         }
         case 'amend_order': {
           const order = (await venue.orderByClientId(account, intent.venueClientOrderId.toLowerCase())).value;
-          if (order === null) return null;
-          if (
+          return (
+            order !== null &&
             compare(order.price, intent.price) === 0 &&
             (compare(order.amount, intent.amount) === 0 || compare(order.remaining, intent.amount) === 0)
-          )
-            return true;
-          if (order.filled !== ZERO || (order.status !== 'open' && order.status !== 'partially_filled')) return null;
-          return false;
+          );
         }
         case 'move_trigger': {
           const order = (await venue.orderByClientId(account, intent.venueClientOrderId.toLowerCase())).value;
-          if (order?.trigger == null) return null;
-          if (compare(order.trigger.price, intent.triggerPrice) === 0 && compare(order.price, intent.price) === 0) return true;
-          if (order.trigger.state !== 'waiting') return null;
-          return false;
+          return (
+            order?.trigger != null && compare(order.trigger.price, intent.triggerPrice) === 0 && compare(order.price, intent.price) === 0
+          );
         }
         case 'update_isolated_margin': {
-          if (!venue.marginChange) return null;
-          return (await venue.marginChange(account, nonce)).value !== null;
+          if (!venue.marginChange) return false;
+          try {
+            return (await venue.marginChange(account, nonce)).value !== null;
+          } catch (err) {
+            if (err instanceof VenueRefusalError && err.refusal.code === 'not_offered') return false;
+            throw err;
+          }
         }
         case 'withdraw': {
-          if (!venue.withdrawal) return null;
-          return (await venue.withdrawal(account, nonce)).value !== null;
+          if (!venue.withdrawal) return false;
+          try {
+            return (await venue.withdrawal(account, nonce)).value !== null;
+          } catch (err) {
+            if (err instanceof VenueRefusalError && err.refusal.code === 'not_offered') return false;
+            throw err;
+          }
         }
         default:
-          return null;
+          return false;
       }
     } catch (err) {
-      if (err instanceof VenueRefusalError && (err.refusal.code === 'venue_down' || err.refusal.code === 'not_offered')) return null;
+      if (err instanceof VenueRefusalError && err.refusal.code === 'venue_down') return null;
       throw err;
     }
   }
