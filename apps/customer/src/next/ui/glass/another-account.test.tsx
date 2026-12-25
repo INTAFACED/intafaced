@@ -112,7 +112,7 @@ test('the last day of a fresh copy says that its past is still on its way until 
   expect(box.textContent).toBe('Reading what changed… What happened before the copy is still on its way.');
   draw('a later visit');
   act(() => void vi.advanceTimersByTime(10_000));
-  expect(box.textContent).toBe('Reading what changed… It takes longer than usual.');
+  expect(box.textContent).toBe('Still reading what changed…');
   act(() => root.unmount());
   vi.useRealTimers();
 });

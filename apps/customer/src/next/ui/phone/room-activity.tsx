@@ -6,7 +6,7 @@ import { closedParts, noneEnded } from '../../base/ended.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Trade } from '../../plug.ts';
-import type { Activity, ActivityAsk, Line as Told } from '../../plug/money.ts';
+import type { ActivityAsk, Line as Told } from '../../plug/money.ts';
 import { booked, madeIn } from '../columns/cents.ts';
 import { paidOn, rowsOf } from '../columns/happened.ts';
 import { Made, swapped } from '../columns/home.tsx';
@@ -21,6 +21,7 @@ import { Line, Title, fit, isShare } from './home.tsx';
 import { Pane } from './pool.tsx';
 import { Lead } from './room-lead.tsx';
 import { useOn } from '../columns/kept.ts';
+import { withKept } from '../columns/with-kept.ts';
 
 const KIND: Record<string, string> = {
   deposit: 'in',
@@ -62,7 +63,7 @@ export function ActivityRoom(): JSX.Element {
     until = sinceWhen(drawn),
     kept = 'value' in drawn ? drawn.value : null,
     { trades, untold } = kept ?? { trades: null, untold: null },
-    a = useMemo<Activity | null>(() => now ?? (kept && what === 'all' ? { ...kept, sums: null } : null), [now, kept, what]),
+    a = useMemo(() => withKept(now, what === 'all' ? kept : null), [now, kept, what]),
     /** Thirty days and the one that runs. */
     days = useMemo(() => {
       const first = new Date(Date.now() - 30 * 86_400_000).setHours(0, 0, 0, 0);
@@ -100,7 +101,7 @@ export function ActivityRoom(): JSX.Element {
         : noneEnded({
             parts: seen.some(closedParts),
             untold: !!untold?.some((x) => x.at >= from && (!one || new Date(x.at).toDateString() === new Date(one.at).toDateString())),
-            when: one ? 'that day' : trades?.length === 0 ? 'yet' : 'in 30 days',
+            when: one ? 'that day' : drawn.is === 'known' && !drawn.value.trades.length ? 'yet' : 'in 30 days',
           });
   return (
     <div className="activity">

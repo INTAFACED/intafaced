@@ -109,7 +109,7 @@ function LiveRisks({ onLead, repairs, inTrades }: Choice) {
       onLead?.(market);
     }
   }, [ready, market, onLead]);
-  if (!rows.length) return <p className="words">Waiting for current positions, orders and margin.</p>;
+  if (!rows.length) return <p className="words">Reading your trades…</p>;
   return (
     <Comparison
       updating={!ready}

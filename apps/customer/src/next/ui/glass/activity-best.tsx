@@ -2,11 +2,13 @@
 import { useMemo, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import type { Dec, Plug, Trade } from '../../plug.ts';
 import { largestFirst } from '../../base/all-of-it.ts';
+import { NOT_YET } from '../../base/known.ts';
+import { useLive } from '../../base/use-live.ts';
 import { add, isZero } from '../../base/dec.ts';
 import { closedParts, noneEnded } from '../../base/ended.ts';
 import type { Day } from '../../plug/money.ts';
 import { madeIn, partsIn } from '../columns/cents.ts';
-import { Face, Sign, cash, day, everyTrade, tone, useKnown, usePlug, useSize } from '../columns/kit.tsx';
+import { Face, Sign, cash, day, everyTrade, tone, usePlug, useSize } from '../columns/kit.tsx';
 import { Why, useGap } from '../columns/state.tsx';
 import { baseOf } from '../columns/trail.ts';
 import { Few, said } from './activity-days.tsx';
@@ -223,7 +225,9 @@ export function Lead({
     lost = days.reduce((n, d) => n + d.lost, 0),
     busy = days.filter((d) => Number(d.booked)).length,
     ended = useMemo(() => [...trades.values()].flat(), [trades]),
-    never = useKnown(everyTrade(plug))?.length === 0,
+    // what is remembered holds only the last weeks, so it can't say that there never was one
+    drawn = useLive(plug.seen?.activity ?? NOT_YET),
+    never = drawn.is === 'known' && !drawn.value.trades.length,
     parts = !!sums && closedParts(sums),
     [whole, cents] = (sums ? cash(sums.made, true) : gap).split('.');
   const fact = (n: string, v: ReactNode, more?: ReactNode): JSX.Element => (
@@ -423,7 +427,7 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
             {`Without ${left.length > 1 ? `${left.length} trades of ` : ''}${coinsOf(plug, left)}: the exchange no longer lists all of ${left.length > 1 ? 'them' : 'it'}.`}
           </p>
         ) : groups.length ? null : (
-          <Why what="Your trades" of={[everyTrade(plug)]} none="No trade ended in these weeks." />
+          <Why what="Your trades" of={[plug.seen?.activity ?? everyTrade(plug)]} none="No trade ended in these weeks." />
         )}
       </div>
     </Pane>
@@ -450,7 +454,7 @@ export function Extremes({ trades, left }: { trades: readonly Trade[]; left: Lef
           {won.map((t) => (
             <One key={t.id} t={t} top={top} />
           ))}
-          {won.length ? null : <Why what="Your trades" of={[everyTrade(plug)]} none="None yet." />}
+          {won.length ? null : <Why what="Your trades" of={[plug.seen?.activity ?? everyTrade(plug)]} none="None yet." />}
         </div>
       </Pane>
       <Pane className="a-worst" label="The worst trades">
@@ -459,7 +463,7 @@ export function Extremes({ trades, left }: { trades: readonly Trade[]; left: Lef
           {lost.map((t) => (
             <One key={t.id} t={t} top={top} />
           ))}
-          {lost.length ? null : <Why what="Your trades" of={[everyTrade(plug)]} none="None yet." />}
+          {lost.length ? null : <Why what="Your trades" of={[plug.seen?.activity ?? everyTrade(plug)]} none="None yet." />}
         </div>
       </Pane>
     </>
