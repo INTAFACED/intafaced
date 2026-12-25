@@ -110,6 +110,23 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'trigger',
   'result',
   'liquidation',
+  // ten-minute twin-future replay
+  'startEquity',
+  'startCash',
+  'marginUsed',
+  'openProfit',
+  'endEquity',
+  'change',
+  'cash',
+  'share',
+  'stopPrice',
+  'targetPrice',
+  'pricePnl',
+  'liquidationPnl',
+  'feesTotal',
+  'fundingTotal',
+  'cents',
+  'differenceCents',
 ]);
 
 const AMOUNT_OR_OBJECT_FIELDS: ReadonlySet<string> = new Set([
@@ -157,6 +174,12 @@ const NULLABLE_AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'elsewhere',
   'worth',
   'liquidation',
+  // replay nullable amounts
+  'price',
+  'size',
+  'triggerPrice',
+  'stopPrice',
+  'targetPrice',
 ]);
 
 const DATE_FIELDS: ReadonlySet<string> = new Set([

@@ -3,6 +3,7 @@ import { parseAmount } from '@intafaced/ledger-client/money';
 import { VenueWireError, decodeVenueWire, encodeVenueWire, isLastingWire, readVenueAnswer, venueWireText } from './user-venue-wire.js';
 import { pastPricesOf } from './past-prices.js';
 import type { AccountCopyMade, AccountFound, BorrowedBook, UserVenueAccountCopy } from './account-copy.js';
+import type { ReplayDecision, ReplayRunResult, ReplayScenarioPublic } from './replay.js';
 import type { UserVenueBalanceGlance, UserVenueMarket } from './user-venue.js';
 
 describe('user-venue wire', () => {
@@ -89,6 +90,141 @@ describe('user-venue wire', () => {
     // everywhere else these names keep their meaning
     const other = { at: '2026-12-24', trigger: { price: n('44100'), role: 'stop_loss' }, entry: { price: n('44800') } };
     expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(other))))).toEqual(other);
+  });
+
+  // Catches: replay amounts arriving as plain strings across the venue wire, breaking exact bigint receipt math.
+  it('carries replay scenarios, decisions and twin-future receipts with every Amount intact', () => {
+    const n = parseAmount;
+    const scenario: ReplayScenarioPublic = {
+      id: 'btc-selloff-dec24',
+      title: 'BTC selloff',
+      subtitle: '24 Dec 2026',
+      source: 'recorded',
+      address: null,
+      startMs: 1798136100000,
+      endMs: 1798136700000,
+      primaryMarket: 'BTC-PERP',
+      markets: [
+        {
+          symbol: 'BTC-PERP',
+          coin: 'BTC',
+          szDecimals: 5,
+          maxLeverage: 40,
+          onlyIsolated: false,
+          tickSize: n('0.1'),
+          lotSize: n('0.00001'),
+          markPrice: n('49199'),
+          bid: n('49199'),
+          ask: n('49199.1'),
+        },
+      ],
+      leadCandles: [
+        {
+          symbol: 'BTC-PERP',
+          candles: [
+            {
+              openMs: 1798136040000,
+              openPrice: n('49200'),
+              highPrice: n('49210'),
+              lowPrice: n('49190'),
+              closePrice: n('49199'),
+              baseVolume: n('12.5'),
+            },
+          ],
+        },
+      ],
+      startEquity: n('2600'),
+      startCash: n('2673.8'),
+      free: n('386.045'),
+      marginUsed: n('2213.955'),
+      openProfit: n('-73.8'),
+      positions: [
+        {
+          symbol: 'BTC-PERP',
+          side: 'long',
+          size: n('1.8'),
+          entryPrice: n('49240'),
+          markPrice: n('49199'),
+          value: n('88558.2'),
+          margin: n('2213.955'),
+          leverage: 40,
+          marginMode: 'cross',
+          unrealisedPnl: n('-73.8'),
+          liquidationPrice: n('48370.4'),
+        },
+      ],
+      orders: [],
+      makerFeeBps: n('1.5'),
+      takerFeeBps: n('4.5'),
+      gaps: ['Historical order book depth is not published.'],
+    };
+    const decision: ReplayDecision = {
+      kind: 'protect',
+      symbol: 'BTC-PERP',
+      stopAction: 'set',
+      stopPrice: n('49050'),
+      targetAction: 'keep',
+      targetPrice: null,
+    };
+    const run: ReplayRunResult = {
+      scenarioId: scenario.id,
+      startMs: scenario.startMs,
+      endMs: scenario.endMs,
+      startEquity: n('2600'),
+      revealedCandles: scenario.leadCandles,
+      stepMarks: [{ atMs: scenario.startMs, marks: [{ symbol: 'BTC-PERP', markPrice: n('49199') }] }],
+      baseline: {
+        label: 'Do nothing',
+        refused: null,
+        startEquity: n('2600'),
+        endEquity: n('1950.2'),
+        change: n('-649.8'),
+        breakdown: { pricePnl: n('-649.8'), liquidationPnl: n('0'), feesTotal: n('0'), fundingTotal: n('0') },
+        endPositions: scenario.positions,
+        events: [],
+        frames: [
+          {
+            atMs: scenario.startMs,
+            equity: n('2600'),
+            openProfit: n('-73.8'),
+            cash: n('2673.8'),
+            positions: scenario.positions,
+            events: [
+              {
+                atMs: scenario.startMs,
+                symbol: 'BTC-PERP',
+                what: 'decision',
+                side: null,
+                size: null,
+                price: null,
+                fee: null,
+                realisedPnl: null,
+                words: 'Did nothing',
+              },
+            ],
+          },
+        ],
+      },
+      changed: {
+        label: 'Stop at 49,050',
+        refused: null,
+        startEquity: n('2600'),
+        endEquity: n('2292.07'),
+        change: n('-307.93'),
+        breakdown: { pricePnl: n('-268.2'), liquidationPnl: n('0'), feesTotal: n('-39.73'), fundingTotal: n('0') },
+        endPositions: [],
+        events: [],
+        frames: [],
+      },
+      difference: n('341.87'),
+      differenceCents: n('341.87'),
+      receipt: [{ key: 'price', label: 'Price & exit', detail: 'Stop exited early', amount: n('341.87'), cents: n('341.87') }],
+      identical: false,
+      actualEvents: [],
+      gaps: scenario.gaps,
+    };
+    for (const value of [scenario, decision, run])
+      expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire({ venueId: 'v', value }))))).toEqual({ venueId: 'v', value });
   });
 
   it('refuses a JSON number in a money field', () => {
