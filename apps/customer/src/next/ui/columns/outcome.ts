@@ -72,6 +72,7 @@ export function moveAmounts(m: Move): MoveAmount[] {
     facts.push(['Amount', sumIn(m.asset, m.amount)]);
     if (m.also) facts.push(['Fee', sumIn(m.also.asset, m.also.amount)]);
     else if (m.from.where === 'trading' && m.now.where === 'trading') facts.push(['Fee', 'None']);
+    else if (m.state === 'came back' && m.now.where === 'wallet') facts.push(['Fee', 'The network’s own']);
     return facts;
   }
   if (m.from.where !== 'outside') facts.push([hasLeft(m) ? 'Left' : 'Leaves', sumIn(m.asset, m.amount)], ['Fee', feeOf(m)]);

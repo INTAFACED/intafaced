@@ -215,6 +215,7 @@ test('both receipts drop an unspent quote and keep a network fee that was paid',
   check({ ...none, left: [{ ...month.left[0]!, status: 'failed' }] }, 'None');
   const sent = passed('out', 'USDC', '25', 1, hash('d'), { failed: true });
   const gas = cost(sent.hash, '0.00005183', 1, { failed: true });
+  check({ ...none, passed: [sent] }, 'The network’s own');
   check({ ...none, passed: [sent], costs: [gas] }, '0.00005183 ETH');
 });
 
