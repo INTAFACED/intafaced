@@ -5,7 +5,7 @@ import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
 import { testVenueMinuteHasRoom, venueInfo } from './venue.mjs';
 
 // Where a person presses and reads in the new front (apps/customer/src/next), each thing once. A new screen changes this file and
-// leaves the walks (next-front-venue.pw.mjs) as they are: they say what a person can do and which amounts are true. Nothing in
+// leaves both sets of next-front walks as they are: they say what a person can do and which amounts are true. Nothing in
 // here decides what is right, and what the page doesn't know is never read as a number.
 
 /** `next` once the app is drawn, and null before. There is only this one. */
