@@ -109,7 +109,7 @@ export function orderWords(market: string, sent: Pick<Sent, 'side' | 'amount' | 
   if (stands.is === 'open' || stands.is === 'over') {
     if (stands.order.fillUnverified) {
       const state = stands.is === 'open' ? 'still waits there' : (ended ?? 'is over');
-      return `${lead} and ${state}. How much filled is unknown.`;
+      return `${lead} and ${state}. How much of it was filled isn't known yet.`;
     }
     const { amount, price, averagePrice, filled } = stands.order;
     const what = `${shown(amount)} ${coin} at ${shown(price)}`;
