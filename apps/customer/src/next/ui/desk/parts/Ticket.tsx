@@ -9,7 +9,7 @@ import { useLink } from '../Link';
 import { Exposure } from './Exposure';
 import { AtLevels, Profile } from './Levels';
 import { DepthCost } from './DepthCost';
-import { useRef, useEffect, useEffectEvent, useState } from 'react';
+import { useRef, useEffect, useEffectEvent, useState, type ReactNode } from 'react';
 import type { Market } from '../../../plug';
 import { cmp, div, mul, round, toPixel } from '../../../base/dec';
 import { waitingSize } from '../../../base/distance';
@@ -38,6 +38,7 @@ import {
 
 import { usePlan, valid, shifted, type Plan } from './plan';
 import { Field, Head, Leverage } from '../look';
+import { UnitPick, type UnitChoice } from './UnitPick';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { ENTER } from '../../../base/keys.ts';
 export { Field };
@@ -126,6 +127,57 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
         </div>
       </div>
     </section>
+  );
+}
+/** How far a stop or a target stands from the price, in percent, with what the price is multiplied by to get there. */
+const AWAY = [
+  ['1', '1.01', '0.99'],
+  ['2', '1.02', '0.98'],
+  ['3', '1.03', '0.97'],
+  ['5', '1.05', '0.95'],
+] as const;
+/** The field of a stop or a target. Only while somebody is in it, its distances lie under it, over what stands there: nothing moves. */
+function ExitField({
+  m,
+  name,
+  up,
+  from,
+  set,
+  children,
+}: {
+  m: Market;
+  name: string;
+  /** Whether it stands above the price. */ up: boolean;
+  /** The price it is counted from. */ from: string | null | undefined;
+  set: (price: string) => void;
+  children: ReactNode;
+}) {
+  const [here, be] = useState(false);
+  return (
+    <div
+      className="exitField"
+      onFocus={() => be(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) be(false);
+      }}
+    >
+      {children}
+      {here && from && valid(from) && (
+        <div className="chips exitChips" role="group" aria-label={name + ' by distance'}>
+          {AWAY.map(([n, above, below]) => (
+            <button
+              type="button"
+              key={n}
+              // The field keeps the focus, or these would be gone before the click.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => set(shifted(m, from, up ? above : below))}
+            >
+              {(up ? '+' : '−') + n + '%'}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 /** Shares of the account that a trade may lose, in percent. */
@@ -231,6 +283,15 @@ function OrderTicket({ m }: { m: Market }) {
     [link],
   );
   const byRisk = !selected && t.unit === 'risk';
+  const sizeUnits = [
+    { unit: 'quote', words: m.quote },
+    { unit: 'base', words: m.base },
+    { unit: 'percent', words: '% free' },
+    ...(m.kind === 'perp' ? [{ unit: 'risk', words: 'Risk' } as const] : []),
+  ] satisfies UnitChoice<typeof t.unit>[];
+  const rests = !selected && t.kind === 'limit' && t.when == null,
+    // Post only has its tick. The list is there only for what the tick can't say.
+    fills = rests && (t.ways?.once || t.ways?.time || t.lasts === 'now or never' || t.lasts === 'time');
   // Without a stop their own usual one is offered, where there is none on the position either: that one goes along in the review.
   const { accepted, limit, instruction } = useDeskEvents(),
     waiting = useFeed(t.p.orders);
@@ -267,7 +328,7 @@ function OrderTicket({ m }: { m: Market }) {
       pick(false);
     });
     const cancel = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open],:popover-open')) pick(false);
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open],:popover-open,[data-unit-menu]')) pick(false);
     };
     window.addEventListener('keydown', cancel, true);
     return () => {
@@ -437,7 +498,7 @@ function OrderTicket({ m }: { m: Market }) {
             </button>
           </Field>
         )}
-        {!selected && t.kind === 'limit' && t.when == null && (
+        {fills && (
           <label className="spread expires">
             <small>Fill</small>
             <select value={t.lasts} onChange={(e) => t.lastsFor(e.target.value as typeof t.lasts)}>
@@ -470,25 +531,18 @@ function OrderTicket({ m }: { m: Market }) {
           unit={selected ? '%' : undefined}
         >
           {!selected && (
-            <select
-              aria-label="Size in"
+            <UnitPick
+              label="Size in"
               value={t.unit}
-              onChange={(e) => {
-                const unit = e.target.value as typeof t.unit;
+              choices={sizeUnits}
+              change={(unit) => {
                 const risk = unit === 'risk';
-                // Focus commits the old value, so do it before clearing. By the next frame someone may be typing a price.
-                e.currentTarget.parentElement?.querySelector('input')?.focus();
                 t.unitTo(unit);
                 t.sizeTo('');
                 pick(risk);
                 if (risk) t.protectTo(true);
               }}
-            >
-              <option value="quote">{m.quote}</option>
-              <option value="base">{m.base}</option>
-              <option value="percent">% free</option>
-              {m.kind === 'perp' && <option value="risk">Risk</option>}
-            </select>
+            />
           )}
         </Field>
         {byRisk ? (
@@ -555,13 +609,27 @@ function OrderTicket({ m }: { m: Market }) {
               {t.targetEnabled ? '− Target' : '+ Target'}
             </button>
           )}
+          {rests && (
+            <label>
+              <input
+                type="checkbox"
+                checked={t.lasts === 'maker only'}
+                onChange={(e) => t.lastsFor(e.target.checked ? 'maker only' : 'rests')}
+              />
+              Post only
+            </label>
+          )}
         </div>
         {usual && <UsualLine of={usual} m={m} tab={fresh} take={takeUsual} />}
         {!selected && t.protect && (
-          <Field label="Stop price" step={step(t.stopValue)} value={t.stopValue} change={t.stopTo} {...watches(m)} />
+          <ExitField m={m} name="Stop" up={side === 'short'} from={t.when ?? t.ref} set={t.stopTo}>
+            <Field label="Stop price" step={step(t.stopValue)} value={t.stopValue} change={t.stopTo} {...watches(m)} />
+          </ExitField>
         )}
         {!selected && t.targetEnabled && (
-          <Field label="Target price" step={step(t.targetValue)} value={t.targetValue} change={t.targetTo} {...watches(m)} />
+          <ExitField m={m} name="Target" up={side === 'long'} from={t.when ?? t.ref} set={t.targetTo}>
+            <Field label="Target price" step={step(t.targetValue)} value={t.targetValue} change={t.targetTo} {...watches(m)} />
+          </ExitField>
         )}
         {v?.value != null && (
           <div className="estimate sizing">
