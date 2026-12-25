@@ -667,13 +667,13 @@ jobs:
         run: |
           stage="$RUNNER_TEMP/walk-imports"
           mkdir -p "$stage"
-          pnpm --filter '@intafaced/contracts...' list --depth -1 --json | jq -er '.[] | .path' > "$stage/packages"
+          pnpm --filter '@intafaced/contracts...' list --depth -1 --json | jq -er '.[] | .path' > "$stage/packages.list"
           tar -xf "$RUNNER_TEMP/stack-build/outputs.tar" -C "$stage" --wildcards 'packages/*/dist/*'
           while read -r dir; do
             pkg=${dir#"$PWD"/}
             test -d "$stage/$pkg/dist"
             echo "Found $pkg"
-          done < "$stage/packages"
+          done < "$stage/packages.list"
       - name: Build what the walks import
         if: steps.imports.outcome != 'success'
         run: pnpm --filter '@intafaced/contracts...' build
@@ -683,7 +683,7 @@ jobs:
           stage="$RUNNER_TEMP/walk-imports"
           while read -r dir; do
             mv "$stage/${dir#"$PWD"/}/dist" "$dir/dist"
-          done < "$stage/packages"
+          done < "$stage/packages.list"
       - name: Journeys on their own stack (this shard)
         env:
           LOCAL_STACK_TEST_MARKETS: 'off'
