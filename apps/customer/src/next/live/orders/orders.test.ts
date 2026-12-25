@@ -1178,7 +1178,7 @@ describe('the stop its owner asked for', () => {
     const baseCall = w.api.call.getMockImplementation()!;
     w.api.call.mockImplementation((async (record: { name: string }, input: never) =>
       record.name === 'trade.dailyLoss.get' ? ok(lossView) : baseCall(record, input)) as never);
-    let liveRule: { met: import('../../plug/rest').Rules['met']; at: number } | null = { met: null, at: T0 };
+    let liveRule: import('../../plug/rest').Rules['met'] = null;
     const tab = w.tab({ ownRule: () => liveRule });
     // Seed cached market facts while no limit is reached.
     tab.preview(buy());
@@ -1190,9 +1190,9 @@ describe('the stop its owner asked for', () => {
       rule: 'dayLoss' as const,
       holds: true,
       words: 'You lost $60.97 today. Your own limit is $50. New trades open again tomorrow 00:00.',
-      until: T0 + 86_400_000,
+      until: Date.now() + 86_400_000,
     };
-    liveRule = { met: reached, at: T0 + 100 };
+    liveRule = reached;
     expect(tab.preview(buy()).problems).toContainEqual(
       expect.objectContaining({ field: 'account', words: reached.words, weight: 'stops' }),
     );
@@ -1201,23 +1201,20 @@ describe('the stop its owner asked for', () => {
       tab.preview({ do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' }).problems.some((one) => one.words === reached.words),
     ).toBe(false);
 
-    // Lifting/expiring the rule at a strictly newer timestamp clears the preview stop.
-    liveRule = { met: null, at: Date.now() + 1_000 };
+    // An expired live hold never keeps blocking once its end has passed.
+    liveRule = { ...reached, until: Date.now() - 1 };
     expect(tab.preview(buy()).problems.some((one) => one.words === reached.words)).toBe(false);
 
-    // Without live ownRule (Phone/Glass), rulesChanged drops the 2.5s shared rule cache and refreshes the watched market.
-    const phone = w.tab();
-    phone.preview(buy());
-    await vi.waitFor(() => expect(phone.preview(buy()).size).toBe('0.5'));
-    expect(phone.preview(buy()).problems.some((one) => one.weight === 'stops')).toBe(false);
+    // A null live rule never erases an authoritative blocking hold already present in facts.
+    liveRule = null;
     lossView = {
       active: { mode: 'blocking', limit: '50' },
       pending: null,
       today: { loss: '60.97', reached: true, resetsAt: '2030-01-01T00:00:00.000Z' },
     };
-    phone.rulesChanged();
+    tab.rulesChanged();
     await vi.waitFor(() =>
-      expect(phone.preview(buy()).problems).toContainEqual(
+      expect(tab.preview(buy()).problems).toContainEqual(
         expect.objectContaining({
           field: 'account',
           weight: 'stops',

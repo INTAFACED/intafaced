@@ -98,7 +98,7 @@ const orders = createOrders({
   whole: account.whole,
   ownRule: () => {
     const now = ownRules.rules.read();
-    return now.is === 'known' ? { met: now.value.met, at: now.at } : null;
+    return now.is === 'known' ? now.value.met : null;
   },
   speaks: speaksForNow,
   onLookAgain,

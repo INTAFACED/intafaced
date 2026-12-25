@@ -146,8 +146,8 @@ export interface OrdersDeps {
   readonly standing?: () => Short;
   /** Everything that is open or rests, in every market, as the screen shows it. Null: not read yet. */
   readonly whole?: () => Standing | null;
-  /** The person's own rule met now, as the rest of the screen already shows it. Null: unread, so keep the market's own read. */
-  readonly ownRule?: () => { readonly met: Rules['met']; readonly at: number } | null;
+  /** The person's own rule met now, as the rest of the screen already shows it. Null: unread or none. */
+  readonly ownRule?: () => Rules['met'] | null;
   /** Whether what was asked for at this moment still says what is there. The account's own reads go by the same rule. */
   readonly speaks?: (askedAt: number) => boolean;
   /** Says when nothing from before speaks for now any more: the page is seen again, or its line is back. */
@@ -517,7 +517,6 @@ export function createOrders(deps: OrdersDeps) {
     if (!owner || !up) return { ok: false as const, refusal: nobody()! };
     const asked = Date.now();
     const show = (facts: Facts) => {
-      if ((began.get(market) ?? 0) > asked && known.get(market)?.owner === owner) return;
       known.set(market, facts);
       began.set(market, asked);
       const n = looks.read();
@@ -698,15 +697,14 @@ export function createOrders(deps: OrdersDeps) {
     problems: [{ field: 'market', words, weight: 'stops' }],
   });
 
-  /** Syncs the ticket preview with the person's live rule state so it never enables Review while the rest of the screen says stopped. */
-  const withRule = (market: string, facts: Facts): Facts => {
-    const liveRule = ownRule?.() ?? null;
-    if (!liveRule) return facts;
-    const askedAt = began.get(market) ?? 0;
-    if (liveRule.met?.holds) return liveRule.met === facts.ownRule ? facts : { ...facts, ownRule: liveRule.met };
-    if (facts.ownRule?.holds && liveRule.at <= askedAt) return facts;
-    if (liveRule.met || liveRule.at >= askedAt) return liveRule.met === facts.ownRule ? facts : { ...facts, ownRule: liveRule.met };
-    return facts;
+  /** Applies a live unexpired hold from the screen's rules so preview never enables Review while the footer says stopped, without erasing a hold read in facts. */
+  const withRule = (facts: Facts): Facts => {
+    const met = ownRule?.() ?? null;
+    return met?.holds && met.rule !== 'count' && met.until > Date.now()
+      ? met === facts.ownRule
+        ? facts
+        : { ...facts, ownRule: met }
+      : facts;
   };
 
   function preview(draft: Draft): Preview {
@@ -724,7 +722,7 @@ export function createOrders(deps: OrdersDeps) {
       return now.at === null ? doubted(unread(), null) : stopped(unread(), refusal('next.no_such_order', 'That order is no longer open.'));
     }
     const sameSummary = whole?.()?.summary ?? null;
-    const synced = withRule(market, sameSummary ? { ...last, summary: sameSummary } : last);
+    const synced = withRule(sameSummary ? { ...last, summary: sameSummary } : last);
     if (!ABOUT_OPEN.has(draft.do)) return previewOf(draft, market, synced);
     const { facts, sure } = openNow(market, synced);
     if (!sure) return doubted(previewOf(draft, market, facts), market);
@@ -808,7 +806,7 @@ export function createOrders(deps: OrdersDeps) {
     const now = preview(draft);
     const facts = known.get(market);
     if (marketOf(draft) !== market || !facts || facts.owner !== acting().owner) return now;
-    return judged(draft, withRule(market, withSums(shifted(facts, price))));
+    return judged(draft, withRule(withSums(shifted(facts, price))));
   }
 
   type Ready = { readonly ok: true; readonly made: Omit<Made, 'id' | 'left'>; readonly facts: Facts; readonly from: number | null };
@@ -2337,6 +2335,14 @@ export function createOrders(deps: OrdersDeps) {
     return { is: speaks(began.get(market) ?? 0) ? 'known' : 'old', value, at: facts.at };
   }
 
+  /** The market in front of the person plus the two stalest markets looked at recently. */
+  const watchedMarkets = () => {
+    const seen = [...looked].filter(([, at]) => Date.now() - at < LOOKED_AT_MS).map(([market]) => market);
+    const front = seen.includes(fronts) ? fronts : seen[0];
+    const rest = seen.filter((one) => one !== front).sort((a, b) => (known.get(a)?.at ?? 0) - (known.get(b)?.at ?? 0));
+    return [...(front ? [front] : []), ...rest.slice(0, 2)];
+  };
+
   /** Keeps asking about whatever has no answer, and keeps the figures of the markets somebody is looking at fresh. */
   function start(): () => void {
     const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
@@ -2361,11 +2367,7 @@ export function createOrders(deps: OrdersDeps) {
         return;
       }
       scheduleLook();
-      // the one in front of the person every time, two others of a list in their turn
-      const seen = [...looked].filter(([, at]) => Date.now() - at < LOOKED_AT_MS).map(([market]) => market);
-      const front = seen.includes(fronts) ? fronts : seen[0];
-      const rest = seen.filter((one) => one !== front).sort((a, b) => (known.get(a)?.at ?? 0) - (known.get(b)?.at ?? 0));
-      for (const market of [...(front ? [front] : []), ...rest.slice(0, 2)]) void read(market, 'again');
+      for (const market of watchedMarkets()) void read(market, 'again');
     };
     const onVis = () => {
       if (hidden()) {
@@ -2433,10 +2435,7 @@ export function createOrders(deps: OrdersDeps) {
     /** One of the person's own rules changed: drop cached rule answers and refresh the markets on screen. */
     rulesChanged() {
       for (const key of shared.keys()) if (key.includes('dailyLoss.get') || key.includes('coolDown.get')) shared.delete(key);
-      const seen = [...looked].filter(([, at]) => Date.now() - at < LOOKED_AT_MS).map(([market]) => market);
-      const front = seen.includes(fronts) ? fronts : seen[0];
-      const rest = seen.filter((one) => one !== front).sort((a, b) => (known.get(a)?.at ?? 0) - (known.get(b)?.at ?? 0));
-      for (const market of [...(front ? [front] : []), ...rest.slice(0, 2)]) void read(market, 'again');
+      for (const market of watchedMarkets()) void read(market, 'again');
     },
     looks: looks as Live<number>,
     /** Every stop and target on one market's position, with what it is worth now. Unknown is never "no stop". */
