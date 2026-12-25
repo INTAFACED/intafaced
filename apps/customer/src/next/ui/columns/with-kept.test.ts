@@ -3,10 +3,8 @@ import { expect, test } from 'vitest';
 import type { Activity, Line } from '../../plug/money.ts';
 import { withKept } from './with-kept.ts';
 
-const line = (id: string, at: number): Line => ({
-  ...{ id, at, what: 'transfer', words: id, market: null, amount: '1', state: 'done' },
-  ...{ more: null, asset: 'USDC', effect: '0', fee: null, where: null },
-});
+const rest = { market: null, amount: '1', more: null, asset: 'USDC', effect: '0', fee: null, where: null };
+const line = (id: string, at: number): Line => ({ ...rest, id, at, what: 'transfer', words: id, state: 'done' });
 const now = (lines: Line[], more: Partial<Activity> = {}): Activity => ({ lines, sums: null, gaps: [], more: false, ...more });
 const ids = (a: Activity | null) => a?.lines.map((l) => l.id);
 const kept = { lines: [line('close', 30), line('withdrawal', 20), line('deposit', 10)], gaps: [], more: false };
