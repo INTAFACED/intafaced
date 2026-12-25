@@ -1,4 +1,7 @@
 /** What may leave a place, as a person reads it: now, when it was last read, or not known. What nobody said is never a zero, and an old figure no promise. */
+import { NOT_YET } from '../../base/known.ts';
+import { placeShares } from '../../base/total.ts';
+import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec } from '../../plug.ts';
 import type { Gap, Place } from '../../plug/money.ts';
 import { useKnown, usePlug } from './kit.tsx';
@@ -33,4 +36,18 @@ export function useAllLeaves(): { label: string; amount: Dec; now: boolean } | n
 export function useLeaves(p: Place | undefined): ReturnType<typeof leavesOf> | null {
   const gaps = useKnown(usePlug().money?.gaps) ?? [];
   return p ? leavesOf(p, gaps) : null;
+}
+
+/** A cached row can still be read even when the whole is uncertain. */
+export function usePlaces() {
+  const plug = usePlug(),
+    money = plug.money,
+    moving = usePart(plug.holdings, (all) => all.some((h) => !h.aside && h.onItsWay)),
+    rows = useLive<readonly Place[]>(money?.places ?? NOT_YET),
+    missing = useLive<readonly Gap[]>(money?.gaps ?? NOT_YET);
+  return {
+    places: 'value' in rows ? rows.value : [],
+    gaps: 'value' in missing ? missing.value : [],
+    byPlace: placeShares(rows, missing, moving),
+  };
 }
