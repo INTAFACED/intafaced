@@ -6,10 +6,19 @@ import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, stopOf } from '../../bas
 import { RiskList } from './waits';
 import { takeWarmReview, type RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
-import { coverage, lessAtStop, lessThanStood, sameReduction, several as severalOf, tooLate } from './protection';
+import {
+  coverage,
+  lessAtStop,
+  lessThanStood,
+  sameCloseAll,
+  sameCloseAllOrders,
+  sameReduction,
+  several as severalOf,
+  tooLate,
+} from './protection';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import { NOT_YET } from '../../base/known';
-import type { Draft, Live, Order, Outcome, Plug, Position, Preview, Quote, Reviewed, Refused } from '../../plug';
+import type { Draft, Hold, Known, Live, Order, Outcome, Plug, Position, Preview, Quote, Reviewed, Refused } from '../../plug';
 import {
   base,
   called,
@@ -189,6 +198,29 @@ function Details({ sealed }: { sealed: Reviewed }) {
 type Opens = Extract<Draft, { do: 'open' | 'ladder' }>;
 const opening = (d: Draft): d is Opens => d.do === 'open' || d.do === 'ladder';
 type Exits = Partial<Pick<Opens, 'stop' | 'cover'>>;
+// Use the same gate while the review is visible and on the last read before sending.
+function sameExit(
+  hold: RowHold,
+  sealed: Reviewed,
+  positions: Known<readonly Position[]>,
+  holds: Known<readonly Hold[]>,
+  orders: Known<readonly Order[]>,
+) {
+  if (hold.kind === 'close all')
+    return positions.is === 'known' && sameCloseAllOrders(hold, orders, holds) && sameCloseAll(sealed, hold.positions, positions.value);
+  if (holds.is !== 'known') return false;
+  // A row can still reduce its own position on the last reading when the exchange is slow.
+  const market = hold.position.market;
+  return (
+    !holds.value.some((h) => h.market === market) &&
+    sameReduction(
+      sealed,
+      hold.position,
+      val(positions)?.find((r) => r.market === market),
+      hold.share,
+    )
+  );
+}
 function Confirm({
   sealed,
   send,
@@ -300,20 +332,7 @@ function Confirm({
     wide.current = go.current?.offsetWidth ?? 0;
     send();
   };
-  const eligible =
-    hold &&
-    holding &&
-    !held &&
-    holds.is === 'known' &&
-    online &&
-    remaining > 0 &&
-    // As last read: a slow exchange makes it old, and the engine reads it again before anything leaves.
-    sameReduction(
-      sealed,
-      hold.position,
-      val(positions)?.find((r) => r.market === market),
-      hold.share,
-    );
+  const eligible = hold && holding && online && remaining > 0 && sameExit(hold, sealed, positions, holds, orders);
   // `send` is new at every draw and must never send again by itself.
   const confirm = useEffectEvent(() => press());
   useEffect(() => {
@@ -327,30 +346,14 @@ function Confirm({
     hold.signal.addEventListener('abort', stop, { once: true });
     if (awake) {
       // Re-read at the instant of confirmation, including an update from another tab.
-      const ps = val(p.positions.read()),
-        hs = p.holds.read();
+      const unchanged = sameExit(hold, sealed, p.positions.read(), p.holds.read(), p.orders.read());
+      if (hold.signal.aborted) return;
       hold.cancel();
-      if (
-        document.hidden ||
-        !navigator.onLine ||
-        p.mode === 'watching' ||
-        !ps ||
-        hs.is !== 'known' ||
-        hs.value.some((h) => h.market === market)
-      )
-        return;
-      if (
-        sameReduction(
-          sealed,
-          hold.position,
-          ps.find((r) => r.market === market),
-          hold.share,
-        )
-      )
-        confirm();
+      if (document.hidden || !navigator.onLine || p.mode === 'watching' || Date.now() >= sealed.until) return;
+      if (unchanged) confirm();
     }
     return () => hold.signal.removeEventListener('abort', stop);
-  }, [hold, holding, awake, eligible, p, market, sealed]);
+  }, [hold, holding, awake, eligible, p, sealed]);
   // Worked out once, with the review: a line that came later would move the button under a hand. It is there only when it says something.
   const [lasts] = useState(() => ((d.do === 'open' && !d.closesOnly) || d.do === 'flip' ? (p.lasts?.(d) ?? null) : null));
   const danger = ['cancel', 'close', 'close all', 'withdraw', 'flip'].includes(d.do) || (d.do === 'protect' && d.stop === 'none');

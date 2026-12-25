@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
-/** Holding Close or Half on a position's row, at an exchange that takes its time. TEST figures. */
+/** Holding Close all, Close or Half, at an exchange that takes its time. TEST figures. */
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Draft, Known, Live, Outcome, Plug, Position, Reviewed, Underway } from '../../plug';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { Draft, Hold, Known, Live, Order, Outcome, Plug, Position, Reviewed, Underway } from '../../plug';
 import { openVeil } from '../../base/veil';
 import { Engine, Shell } from './core';
-import { RowExit, type RowHold } from './parts/RowExit';
+import { CloseAllExit, RowExit, type RowHold } from './parts/RowExit';
 import { Review } from './Review';
 
 vi.mock('./parts/Exposure', () => ({ Exposure: () => null }));
@@ -18,6 +18,8 @@ const live = <T,>(value: T, is: 'known' | 'old' = 'known'): Live<T> => {
   return { read: () => known, watch: () => () => {} };
 };
 const position = partial<Position>({ market: 'ETH-PERP', side: 'long', size: '0.5', entry: '3000', openedAt: 1, guards: [] });
+const second = { ...position, market: 'BTC-PERP', size: '0.1' };
+const portfolio = [position, second];
 const sent: Draft[] = [];
 const tell = vi.fn();
 let answers: (reviewed: Reviewed, underway?: Underway) => Promise<Outcome>;
@@ -40,7 +42,7 @@ const plug = partial<Plug>({
   async review(draft) {
     if (silent) await new Promise<void>((go) => (speaks = go));
     if (missing) return { refused: 'next.fee_not_allowed', words: 'Agree to the INTAFACED fee first.', next: missing };
-    const all = draft.do === 'close' && draft.share === '1';
+    const all = draft.do === 'close all' || (draft.do === 'close' && draft.share === '1');
     const free = { equity: '1000', free: '900', marginUsed: '100' };
     return {
       id: 'one',
@@ -51,6 +53,7 @@ const plug = partial<Plug>({
         size: all ? '0.5' : '0.25',
         effect: all ? 'closes' : 'shrinks',
         problems: [],
+        closes: draft.do === 'close all' ? portfolio.map(({ market, side, size }) => ({ market, side, size, brings: null })) : undefined,
         price: '3000',
         worst: '2985',
         fee: '0.3',
@@ -75,6 +78,7 @@ function Desk() {
       <Shell.Provider value={shell as never}>
         <RowExit position={position} share="0.5" />
         <RowExit position={position} share="1" />
+        <CloseAllExit positions={portfolio} />
         {open && <Review draft={open.draft} hold={open.hold} close={() => show(null)} accepted={() => {}} />}
       </Shell.Provider>
     </Engine.Provider>
@@ -153,6 +157,231 @@ test.each([
   await pass(10_000);
   expect(said()).toContain('Confirm close position');
   expect(sent).toEqual([]);
+});
+
+function feed<T>(value: T) {
+  const listeners = new Set<() => void>();
+  let current = live(value).read();
+  return {
+    read: () => current,
+    watch: (fn: () => void) => {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+    update(next: T, freshness: 'old' | 'known' = 'known') {
+      current = live(next, freshness).read();
+      for (const fn of listeners) fn();
+    },
+  };
+}
+
+describe('Close all', () => {
+  const down = () => hand('pointerdown', {}, button('Close all'));
+  const pending = { market: 'SOL-PERP', since: 1, words: 'TEST waiting' };
+  const ordinary = () => {
+    expect(sent).toEqual([]);
+    expect(button('Confirm close all positions').disabled).toBe(false);
+    expect(said()).not.toContain('Hold to confirm');
+  };
+  let positions: ReturnType<typeof feed<readonly Position[]>>, holds: ReturnType<typeof feed<readonly Hold[]>>;
+  let orders: ReturnType<typeof feed<readonly Order[]>>;
+  const entry = partial<Order>({ market: second.market, id: 'a', closesOnly: false, role: 'entry' });
+  const original = plug.holds,
+    originalOrders = plug.orders;
+  beforeEach(() => {
+    now = positions = feed<readonly Position[]>(portfolio);
+    plug.holds = holds = feed<readonly Hold[]>([]);
+    plug.orders = orders = feed<readonly Order[]>([]);
+  });
+  afterEach(() => {
+    plug.holds = original;
+    plug.orders = originalOrders;
+  });
+
+  test('asks on press, then sends once only after the slow review has been visible for 700 ms', async () => {
+    silent = true;
+    const asks = vi.spyOn(plug, 'review');
+    try {
+      await down();
+      expect(asks).toHaveBeenCalledWith({ do: 'close all' }, 'lasts');
+      await pass(9_000);
+      expect(said()).toContain('Keep holding');
+      expect(asks).toHaveBeenCalledTimes(1);
+      speaks();
+      await pass(650);
+      expect(said()).toContain('Hold to confirm');
+      expect(sent).toEqual([]);
+      await pass(1_000);
+      expect(sent).toEqual([{ do: 'close all' }]);
+      await hand('pointerup');
+      await pass(2_000);
+      expect(sent).toHaveLength(1);
+    } finally {
+      asks.mockRestore();
+    }
+  });
+
+  test('a short click opens the ordinary review and waits for a separate confirmation', async () => {
+    await down();
+    await pass(200);
+    await hand('pointerup');
+    await act(async () => button('Close all').click());
+    await pass(2_000);
+    ordinary();
+    await act(async () => button('Confirm close all').click());
+    expect(sent).toEqual([{ do: 'close all' }]);
+  });
+
+  test.each(['pointerup', 'pointermove'])('%s while waiting for the exchange leaves the review open', async (type) => {
+    silent = true;
+    await down();
+    await pass(1_000);
+    await hand(type, { clientX: 60 });
+    speaks();
+    await pass(2_000);
+    ordinary();
+  });
+
+  test.each(['pointerup', 'pointermove', 'blur', 'scroll', 'keydown', 'offline', 'visibilitychange'])(
+    '%s during the visible review leaves confirmation to a click',
+    async (type) => {
+      await down();
+      await pass(850);
+      expect(said()).toContain('Hold to confirm');
+      await hand(type, type === 'pointermove' ? { clientX: 60 } : {}, type === 'visibilitychange' ? document : window);
+      await pass(1_000);
+      ordinary();
+    },
+  );
+
+  test.each([
+    ['a new market', [...portfolio, { ...second, market: 'SOL-PERP' }]],
+    ['a closed position', [position]],
+    ['a changed size', [position, { ...second, size: '0.2' }]],
+    ['a flip', [position, { ...second, side: 'short' }]],
+    ['a reopened position', [position, { ...second, openedAt: 2 }]],
+  ] as const)('disarms on %s even if the original rows return before the exchange answers', async (_, updated) => {
+    silent = true;
+    await down();
+    await pass(500);
+    await act(async () => {
+      positions.update(updated);
+      positions.update(portfolio);
+    });
+    speaks();
+    await pass(2_000);
+    ordinary();
+  });
+
+  test.each(['known', 'old'] as const)('disarms when holds show another market or become stale (%s)', async (state) => {
+    await down();
+    await pass(650);
+    expect(said()).toContain('Hold to confirm');
+    await act(async () => holds.update(state === 'known' ? [pending] : [], state));
+    await pass(1_000);
+    ordinary();
+  });
+
+  test('a pending order at press opens a manual review at 300 ms even if it clears', async () => {
+    holds.update([pending]);
+    await down();
+    holds.update([]);
+    await pass(300);
+    expect(said()).toContain('Confirm close all positions');
+    expect(said()).not.toContain('Hold to confirm');
+    await pass(1_000);
+    ordinary();
+  });
+
+  test.each(['positions', 'orders'])('old %s at press require a click even when refreshed during the hold', async (which) => {
+    if (which === 'positions') positions.update(portfolio, 'old');
+    else orders.update([], 'old');
+    await down();
+    positions.update(portfolio);
+    orders.update([]);
+    await pass(1_500);
+    ordinary();
+    await act(async () => button('Confirm close all').click());
+    expect(sent).toEqual([{ do: 'close all' }]);
+  });
+
+  test.each(['positions', 'orders'])('old %s after the review opens leave manual confirmation available', async (which) => {
+    await down();
+    await pass(650);
+    expect(said()).toContain('Hold to confirm');
+    await act(async () => {
+      if (which === 'positions') positions.update(portfolio, 'old');
+      else orders.update([], 'old');
+    });
+    await pass(1_000);
+    ordinary();
+    await act(async () => button('Confirm close all').click());
+    expect(sent).toEqual([{ do: 'close all' }]);
+  });
+
+  test('a resting entry replaced in the same market disarms the hold even if it changes back', async () => {
+    orders.update([entry]);
+    await down();
+    await pass(650);
+    expect(said()).toContain('Hold to confirm');
+    await act(async () => {
+      orders.update([{ ...entry, id: 'b' }]);
+      orders.update([entry]);
+    });
+    await pass(1_000);
+    ordinary();
+  });
+
+  test('a new resting entry while the review is pending prevents automatic cancellation', async () => {
+    silent = true;
+    await down();
+    await pass(500);
+    orders.update([entry]);
+    speaks();
+    await pass(1_500);
+    ordinary();
+  });
+
+  test('unrelated orders and reduce-only stops leave an unchanged entry eligible', async () => {
+    orders.update([entry]);
+    await down();
+    await pass(650);
+    await act(async () =>
+      orders.update([entry, { ...entry, market: 'SOL-PERP' }, { ...entry, id: 'stop', role: 'stop', closesOnly: true }]),
+    );
+    await pass(1_000);
+    expect(sent).toEqual([{ do: 'close all' }]);
+  });
+
+  test.each(['moving', 'stationary'])('a layout shift moves the button away from a %s pointer', async (motion) => {
+    const close = button('Close all');
+    await down();
+    await pass(650);
+    expect(said()).toContain('Hold to confirm');
+    close.getBoundingClientRect = () => new DOMRect(60, 0, 40, 20);
+    if (motion === 'moving') {
+      await hand('pointermove', { clientX: 6 });
+      close.getBoundingClientRect = () => new DOMRect(0, 0, 40, 20);
+    }
+    await pass(1_000);
+    ordinary();
+  });
+
+  test.each(['positions', 'holds', 'orders', 'old positions', 'old orders'])(
+    'checks %s again even without a feed notification',
+    async (which) => {
+      await down();
+      await pass(950);
+      expect(said()).toContain('Hold to confirm');
+      if (which === 'positions') now = live([position]);
+      else if (which === 'old positions') now = live(portfolio, 'old');
+      else if (which === 'orders') plug.orders = live([entry]);
+      else if (which === 'old orders') plug.orders = live([], 'old');
+      else plug.holds = live([pending]);
+      await pass(1_000);
+      ordinary();
+    },
+  );
 });
 
 test('a send says where it is, and Escape is always answered', async () => {

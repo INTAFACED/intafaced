@@ -822,7 +822,13 @@ export interface Preview {
    */
   stopReach?: { price: Dec; makes: Dec | null; forced?: true; whole?: true };
   /** For `close all`: each trade it closes, how much of it, and what that brings after fees. A trade that isn't in it stays as it is. */
-  closes?: readonly { market: MarketId; size: Dec; brings: Dec | null }[];
+  closes?: readonly {
+    market: MarketId;
+    /** Side of the position being closed. Absent when the review cannot identify its direction. */
+    side?: Side;
+    size: Dec;
+    brings: Dec | null;
+  }[];
   /** For a close: what it brings, after fees. `whole`: the figure the trade's own line will show, funding and what was closed before included. */
   earns?: { amount: Dec; whole: boolean };
   /** The size being exited, from entry, net of its entry fees, funding and actual exit order fee. */
