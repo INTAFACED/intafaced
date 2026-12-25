@@ -1,6 +1,6 @@
 import { apportion } from './dec.ts';
-import type { Place, Where } from '../plug/money.ts';
-import type { Account, Dec, Holding } from '../plug.ts';
+import type { Gap, Place, Where } from '../plug/money.ts';
+import type { Account, Dec, Holding, Known } from '../plug.ts';
 
 /** A partial account can carry a placeholder even when the rest of the account is current. */
 export const accountAmount = (a: Account | null, field: 'equity' | 'withdrawable'): Dec | null =>
@@ -12,8 +12,9 @@ export const totalOf = (a: Account): Dec | null => a.everything ?? (a.forCoins &
 export const countedIn = (all: readonly Holding[]): readonly Holding[] => all.filter((h) => !h.aside);
 
 /** Wallet, spending and trading share one denominator. Its unread or cached pieces cannot certify a percentage today. */
-export function placeShares(places: readonly Place[]): ReadonlyMap<Where, string> {
-  const counted = places.filter((p) => !p.aside);
+export function placeShares(places: Known<readonly Place[]>, gaps: Known<readonly Gap[]>): ReadonlyMap<Where, string> {
+  if (places.is !== 'known' || gaps.is !== 'known' || gaps.value.some((g) => !g.aside && !g.id.startsWith('leaves-'))) return new Map();
+  const counted = places.value.filter((p) => !p.aside);
   const shares =
     counted.every((p) => p.read === 'known') &&
     apportion(
