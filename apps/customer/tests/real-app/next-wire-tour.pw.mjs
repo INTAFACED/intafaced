@@ -1,4 +1,5 @@
 // World: book, restart
+import { encodedFiles, packScripts } from '../../../../tooling/scripts/static-encoding.mjs';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -141,6 +142,43 @@ async function buildAndServeMinifiedCustomer() {
   const buildMs = Date.now() - buildStart;
 
   const assetsDir = path.join(MIN_DIST, 'assets');
+  const began = Date.now();
+  const packedCount = await packScripts(assetsDir);
+  const packMs = Date.now() - began;
+  const prepared = fs.readdirSync(assetsDir).filter(name=>name.endsWith('.js.br'));
+  expect(prepared.length).toBeGreaterThan(0);
+  expect(packedCount).toBe(prepared.length);
+  let before = 0, after = 0;
+  for (const name of prepared) {
+    const raw = fs.readFileSync(path.join(assetsDir,name.slice(0,-3)));
+    const compressed = fs.readFileSync(path.join(assetsDir,name));
+    expect(zlib.brotliDecompressSync(compressed).equals(raw)).toBe(true);
+    before += zlib.brotliCompressSync(raw, {params:{[zlib.constants.BROTLI_PARAM_QUALITY]:5,[zlib.constants.BROTLI_PARAM_SIZE_HINT]:raw.length}}).length;
+    after += compressed.length;
+  }
+  expect(after).toBeLessThan(before);
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(),'prepacked-'));
+  try {
+    const target = path.join(scratch, 'main.js');
+    const source = Buffer.from('console.log("current");'.repeat(6000));
+    fs.writeFileSync(target,source);
+    const good = zlib.brotliCompressSync(source);
+    fs.writeFileSync(target+'.br',good);
+    expect((await encodedFiles().read(target,'br')).body.equals(good)).toBe(true);
+    for(const bad of [Buffer.from('broken'),zlib.brotliCompressSync(Buffer.alloc(source.length)),zlib.brotliCompressSync(Buffer.alloc(source.length+1))]) {
+      fs.writeFileSync(target+'.br',bad);
+      const answer = await encodedFiles().read(target, 'br');
+      expect(answer.encoding).toBe('br');
+      expect(zlib.brotliDecompressSync(answer.body).equals(source)).toBe(true);
+    }
+    expect(zlib.gunzipSync((await encodedFiles().read(target,'gzip')).body).equals(source)).toBe(true);
+    expect((await encodedFiles().read(target,'identity')).body.equals(source)).toBe(true);
+    fs.rmSync(target+'.br');
+    expect(zlib.brotliDecompressSync((await encodedFiles().read(target,'br')).body).equals(source)).toBe(true);
+  } finally {
+    fs.rmSync(scratch,{recursive:true,force:true});
+  }
+  console.log('PREPARED_SCRIPTS '+JSON.stringify({packedCount,packMs,before,after}));
   const assetFiles = fs.readdirSync(assetsDir);
   const jsFiles = assetFiles.filter((name) => name.endsWith('.js'));
   expect(jsFiles.length, 'minified customer build emitted JS assets').toBeGreaterThan(0);
