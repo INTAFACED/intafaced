@@ -11,18 +11,14 @@ export function createRoomCommand({
   go,
   visit,
   onColours,
-  marketsAlso = 'prices coins shares',
-  extraPlaces = [],
-  topicAndAlert = false,
+  phone = false,
 }: {
   plug: Plug;
   here(): MarketId | null;
   go(p: Page): void;
   visit(v: Visit, to: (p: Page) => void, looking: boolean): void;
   onColours(): void;
-  marketsAlso?: string;
-  extraPlaces?: readonly (readonly [string, string, string, Page])[];
-  topicAndAlert?: boolean;
+  phone?: boolean;
 }) {
   let caught: Page | null = null,
     looking = false;
@@ -35,14 +31,13 @@ export function createRoomCommand({
       ['worth', 'Everything you have', 'total worth balance money', { k: 'worth' }],
       ['next', 'What comes next', 'orders stops targets waiting', { k: 'next' }],
       ['activity', 'Activity', 'history trades orders journal results pnl what happened', { k: 'activity' }],
-      ['markets', 'Markets', marketsAlso, { k: 'markets' }],
+      ['markets', 'Markets', phone ? 'prices coins' : 'prices coins shares', { k: 'markets' }],
       ['add', 'Add money', 'deposit receive fund', { k: 'add' }],
       ['people', 'Send money', 'pay transfer', { k: 'people' }],
       ['withdraw', 'Withdraw to your wallet', 'take out cash', { k: 'shift', from: 'trading', to: 'wallet' }],
       ['trading', 'Trading account', 'margin free', { k: 'place', where: 'trading' }],
       ['wallet', 'Your wallet', 'coins', { k: 'place', where: 'wallet' }],
       ['buy', 'Buy a coin', 'purchase', { k: 'markets', buy: true }],
-      ...extraPlaces,
       [
         'account',
         'Your account',
@@ -51,6 +46,15 @@ export function createRoomCommand({
       ],
     ] as [string, string, string, Page][]
   ).map(([id, title, also, page]) => ({ id, title, also, kind: 'room' as const, go: () => to(page) }));
+  // A restored market may have closed since the shortcut was listed.
+  if (phone)
+    places.push({
+      id: 'desk',
+      title: 'Trade on the phone',
+      also: 'desk terminal',
+      kind: 'room',
+      go: () => to(coinOf(plug, here() ?? 'BTC-PERP')),
+    });
   places.push({
     id: 'colours',
     title: 'Colours',
@@ -78,7 +82,7 @@ export function createRoomCommand({
   const lead = (r: Found | undefined): Page | null => {
     if (!r || r.gone) return null;
     const t = r.thing;
-    if (topicAndAlert && r.id.startsWith('topic:')) {
+    if (phone && r.id.startsWith('topic:')) {
       const x = plug.rest?.find(r.title).find((y) => `topic:${y.id}` === r.id);
       return x ? { k: 'told', words: x.text.join(' '), good: true } : null;
     }
@@ -98,7 +102,7 @@ export function createRoomCommand({
       }
       return caught;
     }
-    if (topicAndAlert && r.off && r.id === 'alert' && r.of?.[0]) return { k: 'alert', id: idOf(plug, r.of[0]), market: r.of[0] };
+    if (phone && r.off && r.id === 'alert' && r.of?.[0]) return { k: 'alert', id: idOf(plug, r.of[0]), market: r.of[0] };
     if (r.off) return null;
     if (t.is === 'line') return t.said.draft && t.from !== 'slip' ? { k: 'sure', draft: t.said.draft, said: t.line } : null;
     const d = r.do ?? r.acts?.[0]?.do;

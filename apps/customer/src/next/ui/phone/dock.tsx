@@ -98,10 +98,7 @@ export function Dock({
         clear();
         turn(true);
       },
-      marketsAlso: 'prices coins',
-      // The desk needs a big screen. Who looks for it here wants to trade, and that is on the page of a coin.
-      extraPlaces: [['desk', 'Trade on the phone', 'desk terminal', coinOf(plug, hereRef.current ?? 'BTC-PERP')]],
-      topicAndAlert: true,
+      phone: true,
       visit: (v, to, looking) => {
         if (v.room === 'deal') to(pageAt(v) ?? { k: 'activity' });
         else if (v.market) to(coinOf(plug, v.market));
