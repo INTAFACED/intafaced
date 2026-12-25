@@ -351,7 +351,11 @@ const groundNow = perKey((key) => {
     );
     const unread = hidden.map((one) => `${one.words}, so it isn’t counted here.`);
     const equity = dec(account.worthNow(now.value));
-    if (equity === null || (!atExchange(of) && everything === null))
+    if (
+      equity === null ||
+      (!atExchange(of) && everything === null) ||
+      (of === 'place' && seen.value.places.some((one) => one.where === 'trading' && one.read === 'unknown'))
+    )
       return { missing: 'unread', why: 'What you have now isn’t known, so what changed it isn’t either.' };
 
     // ---- everything the lists tell has to explain the dollars that lie there now
@@ -677,8 +681,10 @@ const placed = perKey((range): Live<readonly Point[]> => {
   const whole = points(`${range} place`);
   return derive((get) => {
     const [now, seen] = [get(whole), answer(get(have))];
-    const coins = !has(seen) || seen.value.holdings.some((one) => one.where === 'trading' && !isDollar(one.asset));
-    return now.is === 'unknown' && !coins ? get(recorded(range)) : now;
+    if (now.is !== 'unknown' || !has(seen)) return now;
+    const summary = account.summary(get);
+    if (has(summary) && summary.value.dexEquity) return now;
+    return seen.value.holdings.some((one) => one.where === 'trading' && !isDollar(one.asset)) ? now : get(recorded(range));
   });
 });
 const whole = perKey((range): Live<readonly Point[]> => {
