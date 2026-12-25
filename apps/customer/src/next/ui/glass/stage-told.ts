@@ -652,6 +652,10 @@ function lists(plug: Plug, t: string): Asked | null {
     const no = notRead('alerts', plug.daily?.alerts);
     if (no) return no;
     const all = (known(plug.daily?.alerts.read())?.list ?? []).filter((x) => x.state === 'watching' && !x.on);
+    if (!all.length && plug.daily?.alerts) {
+      const unsure = notSure('alerts', plug.daily.alerts);
+      if (unsure) return unsure;
+    }
     return say(
       all.length ? `${some(all.length, 'price alert')} ${all.length === 1 ? 'waits' : 'wait'}` : 'No price alert waits',
       upTo(
