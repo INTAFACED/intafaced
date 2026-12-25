@@ -299,6 +299,22 @@ export async function fillTicket(page, { market, side, size, price = null, stop,
     await order.getByRole('textbox', { name: 'Target price', exact: true }).fill(target);
   }
 }
+const marginFace = (page) => page.getByRole('button', { name: 'Margin mode and leverage', exact: true });
+/** The panel under "Cross · 1×" in the head of the ticket, where the margin and the leverage of the next order are chosen. */
+export async function marginPanel(page) {
+  await marginFace(page).click({ timeout: 30_000 });
+  const panel = page.getByRole('dialog', { name: 'Margin mode and leverage', exact: true });
+  await expect(panel).toBeVisible();
+  return panel;
+}
+/** Sets the leverage of the next order while nothing is open. Enter closes the panel. */
+export async function ticketLeverage(page, leverage) {
+  const panel = await marginPanel(page);
+  await panel.getByRole('textbox', { name: 'Leverage', exact: true }).fill(String(leverage));
+  await page.keyboard.press('Enter');
+  await expect(panel).toBeHidden();
+  await expect(marginFace(page)).toHaveText(new RegExp(`(· |Leverage )${leverage}×$`));
+}
 /** The fee the ticket says this trade costs, or null while it doesn't say. */
 export const feeShown = (page) => amountIn(fact(ticket(page), /fee/i).locator('data'));
 

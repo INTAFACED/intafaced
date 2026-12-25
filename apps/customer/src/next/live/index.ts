@@ -8,9 +8,10 @@ import { pageSession } from '../../features/session/page-session';
 import { onLookAgain, reloadAccountReads, reloadAfterOrder, reloadVenueReads, speaksForNow } from '../../features/trade/venue/shared-read';
 import { reloadAllVenueReads } from '../../features/trade/venue/venue-reads';
 import { venueApi } from '../../features/trade/venue-api';
+import { dec, str, ZERO } from '../../data/decimal';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
-import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Who } from '../plug';
+import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, Who } from '../plug';
 import { createAccess, partsOf, type Allow, type Offered } from './access';
 import { createAlerts } from './alerts';
 import { cell } from './cell';
@@ -277,7 +278,7 @@ const typed: SayDeps = {
   preview: orders.preview,
   reads: orders.reads,
 };
-const risk = createRisk({ holds: orders.holds, preview: orders.preview, setting: (id) => orders.seen(id)?.leverage ?? null });
+const risk = createRisk({ holds: orders.holds, preview: orders.preview, setting: orders.terms });
 const counted = derive((get): Counted | null => {
   const { address } = get(owner);
   const [positions, openOrders] = [account.orNull(account.heldPositions(get)), account.orNull(account.openOrders(get))];
@@ -289,7 +290,7 @@ const lasting = createLasts({
   venue: () => venue.read(),
   account: () => counted.read(),
   preview: orders.preview,
-  setting: (id) => orders.seen(id)?.leverage ?? null,
+  setting: orders.terms,
   front: market.inFront,
 });
 const shared = createShared({
@@ -495,6 +496,21 @@ const seen: Plug['seen'] = {
 };
 const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything'), { keep: whole }));
 
+/** How the next trade in a market would stand. Asking reads it, and every read of a market tells whoever watches. */
+const setting = perKey((id: MarketId) =>
+  derive((get): Known<Setting> => {
+    get(orders.looks);
+    const now = orders.leverage(id);
+    if (now)
+      return {
+        is: 'known',
+        value: { leverage: str((dec(String(now.leverageBps)) ?? ZERO) / 10_000n), marginMode: now.marginMode },
+        at: orders.seen(id)?.at ?? Date.now(),
+      };
+    return orders.reads(id) ? { is: 'loading' } : { is: 'unknown', why: 'The leverage in this market can’t be read right now.' };
+  }),
+);
+
 /** The exchange says it of itself. Somebody without an account may only read its public list, which says it too. */
 const practice = (): boolean => access.status()?.venue.practice ?? market.prices.read() === 'real';
 const madeOne = () => reloadVenueReads(`next-made-wallet:${userId.read()}`);
@@ -564,6 +580,7 @@ const plug: Plug = {
   watchlist,
   kept,
   previewChanges: orders.looks,
+  setting,
   preview(draft) {
     if (topUps.isMine(draft)) return topUps.preview(draft);
     if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));

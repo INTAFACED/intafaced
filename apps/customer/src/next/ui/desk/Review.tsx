@@ -128,7 +128,7 @@ function Details({ sealed }: { sealed: Reviewed }) {
       {d.do === 'open' && (
         <>
           <Pair name={d.kind === 'limit' ? 'Limit' : 'Market'}>
-            {d.price && price(d.price)} {d.leverage && d.leverage + '×'}
+            {d.price && price(d.price)} {d.leverage && d.leverage + '×'} {d.marginMode}
           </Pair>
           {d.when && <Pair name="Trigger">{price(d.when)}</Pair>}
           {d.lasts && (

@@ -9,6 +9,7 @@ import { ActivityNotice } from './parts/ActivityNotice';
 import { toldOf } from './told';
 import { Switch } from './look';
 import { TicketLink, useLink } from './Link';
+import { useAcceptedMargins } from './margins';
 import { later } from '../columns/later.tsx';
 import {
   useCallback,
@@ -552,6 +553,7 @@ function WorkspaceApp({
     instruct(intent);
   }, []);
   const [accepted, setAccepted] = useState<Draft | null>(null);
+  useAcceptedMargins(accepted);
   const go = useCallback(
     (page: Page, market?: string, part?: string) => {
       show(null);

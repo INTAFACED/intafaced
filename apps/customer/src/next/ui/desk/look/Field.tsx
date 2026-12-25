@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { Dec } from '../../../plug';
 import { plainly } from '../../../base/command/numbers';
+import { isDec, max, min } from '../../../base/dec';
 import { pointOf } from '../../../base/size';
 import { nudge } from './number';
 
@@ -12,6 +13,8 @@ type Props = {
   children?: ReactNode;
   readOnly?: boolean;
   step?: Dec;
+  /** How far the arrows, the wheel and a drag may go. What is typed stays as it is typed. */
+  range?: readonly [least: Dec, most: Dec];
   hint?: string;
   startHere?: boolean;
   finish?: () => void;
@@ -20,16 +23,20 @@ type Props = {
 const read = (typed: string): string => plainly(typed.trim());
 const stepCount = (count: number, shift: boolean) => count * (shift ? 10 : 1);
 
-export function Field({ label, value, change, unit, children, readOnly = false, step = '1', hint, finish, startHere }: Props) {
+export function Field({ label, value, change, unit, children, readOnly = false, step = '1', range, hint, finish, startHere }: Props) {
   const id = useId(),
     box = useRef<HTMLDivElement>(null),
     input = useRef<HTMLInputElement>(null);
   const start = useRef<{ value: string; x: number; y: number; label: boolean } | null>(null);
   // The person's own signs stay until they leave the field: "1." is on its way to "1.5".
   const [raw, hear] = useState<string | null>(null);
+  const moved = (from: string, n: number) => {
+    const to = nudge(from, step, n);
+    return range && isDec(to) ? min(max(to, range[0]), range[1]) : to;
+  };
   const adjust = useRef<(n: number) => void>(() => {});
   adjust.current = (n) => {
-    if (!readOnly) change?.(nudge(value, step, n));
+    if (!readOnly) change?.(moved(value, n));
   };
   useEffect(() => {
     const el = box.current!;
@@ -74,7 +81,7 @@ export function Field({ label, value, change, unit, children, readOnly = false, 
           if (Math.abs(distance) < 5) return;
           e.currentTarget.setPointerCapture(e.pointerId);
         }
-        change?.(nudge(s.value, step, stepCount(Math.trunc(distance / 5), e.shiftKey)));
+        change?.(moved(s.value, stepCount(Math.trunc(distance / 5), e.shiftKey)));
       }}
       onPointerUp={() => {
         start.current = null;
