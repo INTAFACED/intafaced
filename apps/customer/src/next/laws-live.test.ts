@@ -171,6 +171,44 @@ describe('live/trades-of, so-far, record, and deal/tell invariants (#17677, #182
     expect(untoldOf([orphanClose])).toEqual([{ market: 'SKHY-PERP', at: Date.parse(iso(10)) }]);
   });
 
+  // Catches: losing a unit when a reversal splits an indivisible fee, or giving the new side the old side's funding.
+  it('an unchanged-price reversal and close cost exactly the single fee plus funding', () => {
+    const open = makeFill({ fillId: 'a', side: 'buy', amount: '1', price: '100', venueFee: '0', filledAt: iso(0) });
+    const turn = makeFill({
+      fillId: 'b',
+      side: 'sell',
+      positionBefore: '1',
+      amount: '3',
+      price: '100',
+      venueFee: str(5n),
+      builderFee: str(2n),
+      filledAt: iso(60),
+    });
+    const close = makeFill({ fillId: 'c', side: 'buy', positionBefore: '-2', amount: '2', price: '100', venueFee: '0', filledAt: iso(61) });
+    const funding: VenueFundingPayment[] = [
+      {
+        paymentId: 'hour',
+        symbol: open.symbol,
+        side: 'long',
+        size: '1',
+        markPrice: '100',
+        rate: '0.005',
+        amount: '-0.5',
+        asset: 'USDC',
+        periodAt: turn.filledAt,
+      },
+    ];
+    const short = makePosition({ symbol: open.symbol, side: 'short', size: '2', entryPrice: '100', markPrice: '100', unrealisedPnl: '0' });
+    const running = soFar(short, [open, turn], funding);
+    // Seven units divided across three lots. Four follow the two new lots and three stay with the old one.
+    expect(running).toMatchObject({ fees: str(4n), net: str(-4n), funding: '0' });
+    const trades = tradesOf([open, turn, close], funding);
+    expect(trades).toHaveLength(2);
+    expect(trades[0]).toMatchObject({ side: 'short', result: running!.net });
+    expect(trades[1]).toMatchObject({ side: 'long', result: str(dec('-0.5')! - 3n) });
+    expect(add(dec(trades[0]!.result)!, dec(trades[1]!.result)!)).toBe(dec('-0.5')! - 7n);
+  });
+
   // Catches: Trade.size summing all scale-ins instead of recording peak open size, or subtracting non-USD feeAsset units from USD PnL (#18266).
   it('sets Trade.size to peak open size (with traded for cumulative adds) and guards non-USD feeAsset sums', () => {
     const scaled: VenueFill[] = [

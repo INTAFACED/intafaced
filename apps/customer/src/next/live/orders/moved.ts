@@ -9,7 +9,7 @@
 import type { VenuePosition } from '../../../features/trade/plain';
 import type { Draft } from '../../plug';
 import { paysCents } from '../moves/coin-figures';
-import { compare, dec, sub, ZERO, type Scaled } from './amounts';
+import { compare, dec, SCALE, sub, ZERO, type Scaled } from './amounts';
 import { positionIn, type Facts } from './facts';
 import { pastHalf, same, type Plan } from './plan';
 import type { Turned } from './plans';
@@ -59,8 +59,8 @@ function exitsMoved(was: Facts, is: Facts): string[] {
 }
 
 function leverageMoved(draft: Draft, was: Facts, is: Facts): string[] {
-  if (draft.do !== 'open' && draft.do !== 'flip') return [];
-  const uses = (f: Facts) => (draft.do === 'open' ? leverageFor(draft, f).leverage : f.leverage);
+  if (draft.do !== 'open' && draft.do !== 'flip' && draft.do !== 'ladder') return [];
+  const uses = (f: Facts) => (draft.do === 'flip' ? f.leverage : leverageFor(draft, f).leverage);
   const [before, now] = [uses(was), uses(is)];
   if (!before || !now || (before.leverageBps === now.leverageBps && before.marginMode === now.marginMode)) return [];
   const said = (one: typeof now) => `${one.leverageBps / 10_000}x ${one.marginMode}`;
@@ -130,6 +130,7 @@ export function reviewMemory() {
     each: readonly Judged[],
     turned: readonly Turned[],
     wide: boolean,
+    partial: boolean,
   ): string[] {
     const now = new Map(each.map((one) => [one.made.plan.market, one]));
     const gone = [...before].flatMap(([market, was]) => {
@@ -141,7 +142,7 @@ export function reviewMemory() {
       const was = before.get(market);
       if (was === null) return [];
       const position = positionIn(is.facts);
-      if (!was) return position ? [`This also closes your ${coinOf(market)} ${held(position)} now.`] : [];
+      if (!was) return position ? [`This also ${partial ? 'reduces' : 'closes'} your ${coinOf(market)} ${held(position)} now.`] : [];
       return movedIn(was, is, wide);
     });
     return [...gone, ...others];
@@ -156,7 +157,8 @@ export function reviewMemory() {
       for (const [key, one] of seen) if (at - one.at > FORGOTTEN_MS) seen.delete(key);
       const key = accountOf(each[0]!.made) + JSON.stringify(draft);
       const before = seen.get(key);
-      const lines = before ? changed(before.each, each, turned, draft.do === 'close all') : [];
+      const partial = draft.do === 'close all' && draft.share !== undefined && (dec(draft.share) ?? SCALE) < SCALE;
+      const lines = before ? changed(before.each, each, turned, draft.do === 'close all', partial) : [];
       if (!before || lines.length > 0) seen.set(key, { at, each: new Map(each.map((one) => [one.made.plan.market, one])) });
       else for (const one of each) if (!before.each.get(one.made.plan.market)) before.each.set(one.made.plan.market, one);
       return lines;

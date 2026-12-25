@@ -12,9 +12,6 @@ export interface PaletteEntry {
 const SUB_PAGES: readonly { readonly href: string; readonly label: string; readonly keywords?: readonly string[] }[] = [
   { href: '/restore', label: 'Ledger restore proof', keywords: ['backup', 'integrity'] },
   { href: '/tools/console-mode', label: 'Maintenance mode', keywords: ['read only', 'read-only', 'maintenance', 'console mode'] },
-  { href: '/support/settings', label: 'Support: contact settings' },
-  { href: '/support/articles', label: 'Support: write and review help articles' },
-  { href: '/more-ops/agents/alerts', label: 'Agent alerts', keywords: ['agents', 'alerts', 'refusal rate', 'baseline', 'policy'] },
   { href: '/trade-ops/markets', label: 'Trade: markets', keywords: ['symbol', 'listing'] },
   {
     href: '/trade-ops/kill-switch',
@@ -23,7 +20,6 @@ const SUB_PAGES: readonly { readonly href: string; readonly label: string; reado
   },
   { href: '/trade-ops/approvals', label: 'Trade: approvals' },
   { href: '/identity-ops/keys', label: 'Identity: signing keys', keywords: ['rotate', 'jwt'] },
-  { href: '/identity-ops/limits', label: 'Identity: API limits' },
 ];
 
 const ACTIONS: readonly {

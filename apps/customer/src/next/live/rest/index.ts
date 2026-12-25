@@ -6,17 +6,16 @@ import { markets, quote } from '../market';
 import { mayLeave, ownAccount, places } from '../money';
 import { passing } from '../money/lists';
 import { movesOf } from '../money/moves';
+import { weekFees } from '../money/rooms';
 import { change } from '../money/then';
 import { derive, live, map } from '../store';
 import { untold } from '../trades';
-import { feesOf } from './fees';
 import { find } from './help';
-import { isAbove, isBare, isUnderWay, isWeak, told, valueOf, type ToldReads } from './told';
+import { isAbove, isBare, isUnderWay, isWeak, told, uncounted, valueOf, type ToldReads } from './told';
 
 const MOST = 6;
 const ALWAYS = ['How do stops work?', 'What does a trade cost?', 'How do I take money out?', 'What is liquidation?'];
 
-const paid = live(account.whose, (get) => map(account.readFills(get), feesOf));
 const moves = live(account.whose, (get) => map(get(passing), (rows) => movesOf(rows, Date.now())));
 
 /** Its sources are the reads every other screen has. */
@@ -32,7 +31,7 @@ export function createRest(trades: ToldReads['trades'], preview: Plug['preview']
     past,
     trades,
     untold,
-    paid,
+    paid: weekFees,
     events,
     moves,
     places,
@@ -45,10 +44,12 @@ export function createRest(trades: ToldReads['trades'], preview: Plug['preview']
   });
 }
 
-export function answersFrom(reads: ToldReads): Pick<Rest, 'find' | 'told' | 'asks'> {
+export function answersFrom(reads: ToldReads): Pick<Rest, 'find' | 'told' | 'paid' | 'uncounted' | 'asks'> {
   return {
     find,
     told: (words) => told(reads, words),
+    paid: reads.paid,
+    uncounted: (words) => uncounted(reads, words),
     /** Only what is true and known now makes a question. What couldn't be read makes none. */
     asks: derive((get): Known<readonly string[]> => {
       const now = <T>(one: Live<T>): T | null => valueOf({ read: () => get(one) });

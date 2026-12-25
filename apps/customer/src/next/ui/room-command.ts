@@ -1,0 +1,130 @@
+/** Shared room command setup and result-to-page resolver for desktop palette and phone dock. */
+import { Command, type Place, type Row as Found } from '../base/command/index.ts';
+import type { Visit } from '../base/house.ts';
+import { feesPlace } from '../base/nowhere.ts';
+import type { MarketId, Plug } from '../plug.ts';
+import { coinOf, idOf, nowherePage, repairs, type Page } from './columns/trail.ts';
+
+export function createRoomCommand({
+  plug,
+  here,
+  go,
+  visit,
+  onColours,
+  phone = false,
+}: {
+  plug: Plug;
+  here(): MarketId | null;
+  go(p: Page): void;
+  visit(v: Visit, to: (p: Page) => void, looking: boolean): void;
+  onColours(): void;
+  phone?: boolean;
+}) {
+  let caught: Page | null = null,
+    looking = false;
+  const to = (p: Page): void => {
+    if (looking) caught = p;
+    else go(p);
+  };
+  const places: Place[] = (
+    [
+      ['worth', 'Everything you have', 'total worth balance money', { k: 'worth' }],
+      ['next', 'What comes next', 'orders stops targets waiting', { k: 'next' }],
+      ['activity', 'Activity', 'history trades orders journal results pnl what happened', { k: 'activity' }],
+      ['markets', 'Markets', phone ? 'prices coins' : 'prices coins shares', { k: 'markets' }],
+      ['add', 'Add money', 'deposit receive fund', { k: 'add' }],
+      ['people', 'Send money', 'pay transfer', { k: 'people' }],
+      ['withdraw', 'Withdraw to your wallet', 'take out cash', { k: 'shift', from: 'trading', to: 'wallet' }],
+      ['trading', 'Trading account', 'margin free', { k: 'place', where: 'trading' }],
+      ['wallet', 'Your wallet', 'coins', { k: 'place', where: 'wallet' }],
+      ['buy', 'Buy a coin', 'purchase', { k: 'markets', buy: true }],
+      [
+        'account',
+        'Your account',
+        'security safe devices password api keys programs alerts notices notifications settings profile who is signed in',
+        { k: 'account' },
+      ],
+    ] as [string, string, string, Page][]
+  ).map(([id, title, also, page]) => ({ id, title, also, kind: 'room' as const, go: () => to(page) }));
+  // A restored market may have closed since the shortcut was listed.
+  if (phone)
+    places.push({
+      id: 'desk',
+      title: 'Trade on the phone',
+      also: 'desk terminal',
+      kind: 'room',
+      go: () => to(coinOf(plug, here() ?? 'BTC-PERP')),
+    });
+  places.push({
+    id: 'replay',
+    title: 'Your costliest ten minutes',
+    also: 'both futures replay ten minutes live twice hyperliquid worst decision',
+    kind: 'room',
+    go: () => visit({ room: 'replay' }, to, looking),
+  });
+  places.push({
+    id: 'colours',
+    title: 'Colours',
+    also: 'colors tones themes look dark light corners',
+    kind: 'setting',
+    go: () => {
+      if (looking) return;
+      onColours();
+    },
+  });
+  places.push(feesPlace((it) => to(nowherePage(it))));
+  const c = new Command(plug, {
+    tells: true,
+    owns: true,
+    here,
+    open: (m: MarketId) => to(coinOf(plug, m)),
+    places,
+    review: (draft) => to({ k: 'sure', draft }),
+    money: (draft) => to({ k: 'suremoney', draft }),
+    sale: (ask) => to({ k: 'suresell', ask }),
+    told: (words, good) => to({ k: 'told', words, good }),
+    person: (act) => to({ k: 'account', act }),
+    visit: (v) => visit(v, to, looking),
+  });
+  const lead = (r: Found | undefined): Page | null => {
+    if (!r || r.gone) return null;
+    const t = r.thing;
+    if (phone && r.id.startsWith('topic:')) {
+      const x = plug.rest?.find(r.title).find((y) => `topic:${y.id}` === r.id);
+      return x ? { k: 'told', words: x.text.join(' '), good: true } : null;
+    }
+    if (t.is === 'market') return coinOf(plug, t.market.id);
+    if (t.is === 'position') return coinOf(plug, t.position.market);
+    if (t.is === 'trade') return { k: 'deal', market: t.trade.market, id: t.trade.id };
+    if (t.is === 'order') return { k: 'order', id: t.order.id };
+    if (t.is === 'danger')
+      return repairs(plug).find((x) => x.market === t.danger.market)?.page ?? (t.danger.market ? coinOf(plug, t.danger.market) : null);
+    if (t.is === 'place') {
+      caught = null;
+      looking = true;
+      try {
+        t.place.go();
+      } finally {
+        looking = false;
+      }
+      return caught;
+    }
+    if (phone && r.off && r.id === 'alert' && r.of?.[0]) return { k: 'alert', id: idOf(plug, r.of[0]), market: r.of[0] };
+    if (r.off) return null;
+    if (t.is === 'line') return t.said.draft && t.from !== 'slip' ? { k: 'sure', draft: t.said.draft, said: t.line } : null;
+    const d = r.do ?? r.acts?.[0]?.do;
+    if (d?.to === 'review') return { k: 'sure', draft: d.draft };
+    if (d?.to === 'go' && /^(money|sale|move:)/.test(r.id)) {
+      looking = true;
+      caught = null;
+      try {
+        d.run();
+      } finally {
+        looking = false;
+      }
+      return caught;
+    }
+    return null;
+  };
+  return { c, lead };
+}

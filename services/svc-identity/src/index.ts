@@ -649,17 +649,7 @@ const tradeClosureCheck = httpClosureChecker({
   timeoutMs: 10_000,
   ...(outS2s ? { s2s: { ...outS2s, audience: 'svc-trade' } } : {}),
 });
-const p2pClosureCheck = httpClosureChecker({
-  url: env.IDENTITY_CLOSURE_P2P_URL,
-  secret: closureSecret,
-  ...(outS2s ? { s2s: { ...outS2s, audience: 'svc-p2p' } } : {}),
-});
-const payClosureCheck = httpClosureChecker({
-  url: env.IDENTITY_CLOSURE_PAY_URL,
-  secret: closureSecret,
-  ...(outS2s ? { s2s: { ...outS2s, audience: 'svc-pay' } } : {}),
-});
-const closureDoors: ClosureDoors = { bank: bankClosureCheck, trade: tradeClosureCheck, p2p: p2pClosureCheck, pay: payClosureCheck };
+const closureDoors: ClosureDoors = { bank: bankClosureCheck, trade: tradeClosureCheck };
 founderControls.useAccountTiers(parseAccountTiers(env.IDENTITY_ACCOUNT_TIERS));
 founderControls.useDormancyDays(parseDormancyDays(env.IDENTITY_DORMANCY_DAYS));
 founderControls.useClosureChecks((input) => checkClosureDoors(closureDoors, input));

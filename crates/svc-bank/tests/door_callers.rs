@@ -30,8 +30,7 @@ const SERVICES: [&str; 15] = [
 ];
 
 /// Written out by hand, not read from the code: a service added to a call has to be added here too.
-const SERVICE_CALLS: [(&str, &[&str]); 3] = [
-    ("ramps.destinations.sendable", &["svc-pay"]),
+const SERVICE_CALLS: [(&str, &[&str]); 2] = [
     ("safety.transferSent", &["svc-support"]),
     ("spaces.ownedAccounts", &["svc-tax"]),
 ];
@@ -39,9 +38,8 @@ const SERVICE_CALLS: [(&str, &[&str]); 3] = [
 /// The calls anybody may make, signed in or not.
 const PUBLIC_CALLS: [&str; 2] = ["autoInvest.policy", "health"];
 
-const REST_DOORS: [(&str, &str); 4] = [
+const REST_DOORS: [(&str, &str); 3] = [
     ("/internal/closure-check", "svc-identity"),
-    ("/internal/agents/usage-payment", "svc-agents"),
     ("/internal/restore/watermark", "svc-ops"),
     ("/internal/capital/partner-reserves", "svc-ops"),
 ];

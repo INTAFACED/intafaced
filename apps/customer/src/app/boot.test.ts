@@ -101,6 +101,19 @@ it('leaves a page whole for the parts that only that page opens, and leaves thos
   for (const own of ['next/ui/glass/stage.tsx', 'next/ui/glass/money.tsx', 'next/forms.ts']) expect(file(own)).toBeNull();
 });
 
+// Catches: opening Desk through Replay made its dialogs split the Desk bundle and load the chart on cold Home.
+it('counts a dialog under the page that opens it even when another page can open that page', () => {
+  const file = filesOf({
+    'next/ui/glass/index.tsx': { later: ['next/ui/replay/index.tsx'] },
+    'next/ui/phone/index.tsx': { later: ['next/ui/replay/index.tsx'] },
+    'next/ui/replay/index.tsx': { later: ['next/ui/desk/index.tsx'] },
+    'next/ui/desk/index.tsx': { now: ['next/chart.ts'], later: ['next/review.tsx'] },
+    'next/review.tsx': { now: ['next/chart.ts'] },
+  });
+  expect(file('next/chart.ts')).toBe('page-desk');
+  expect(file('next/review.tsx')).toBeNull();
+});
+
 // Catches: the phone's sheet brought all of Home along for the one part of it that it shares.
 it('gives a file of its own to what a page shares with a part of another page', () => {
   const file = filesOf({

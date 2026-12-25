@@ -5,8 +5,6 @@ export const MODULE_IDS = [
   'tools',
   'support',
   'bank-ops',
-  'p2p-ops',
-  'more-ops',
   'tradeops',
   'identity-ops',
 ] as const;
@@ -19,8 +17,6 @@ export const MODULE_ROUTES: readonly { readonly id: ModuleId; readonly href: str
   { id: 'tools', href: '/tools', label: 'Operator tools' },
   { id: 'support', href: '/support', label: 'Support queue' },
   { id: 'bank-ops', href: '/bank-ops', label: 'Bank ops' },
-  { id: 'p2p-ops', href: '/p2p-ops', label: 'P2P ops' },
-  { id: 'more-ops', href: '/more-ops/agents', label: 'Agents' },
   { id: 'tradeops', href: '/trade-ops/kill-switch', label: 'Trade desk' },
   { id: 'identity-ops', href: '/identity-ops', label: 'Identity' },
 ];
@@ -36,7 +32,6 @@ const API_PREFIXES: readonly (readonly [string, ModuleId])[] = [
   ['/api/restore', 'ledger'],
   ['/api/support', 'support'],
   ['/api/bank-ops', 'bank-ops'],
-  ['/api/p2p-ops', 'p2p-ops'],
   ['/api/operator-tools', 'tools'],
   ['/api/trade-ops', 'tradeops'],
   ['/api/identity-ops', 'identity-ops'],

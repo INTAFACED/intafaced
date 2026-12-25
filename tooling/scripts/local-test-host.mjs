@@ -412,7 +412,6 @@ function runHost(stateDir) {
   let genCounter = 0;
   let otelOwner = null;
   let shuttingDown = false;
-  let helperModulesPromise = null;
   let runGc = null;
   try {
     v8.setFlagsFromString('--expose_gc');
@@ -443,15 +442,17 @@ function runHost(stateDir) {
     settledGcTimer.unref?.();
   };
 
-  const loadHelperModules = () => {
-    helperModulesPromise ??= Promise.all([
-      import('./local-test-site.mjs'),
-      import('./local-test-rail-statements.mjs'),
-      import('./local-test-wallet-provider.mjs'),
-      import('./local-test-venue.mjs'),
-      import('./local-test-chain.mjs'),
-    ]).then(([site, rail, wallet, venue, chain]) => ({ site, rail, wallet, venue, chain }));
-    return helperModulesPromise;
+  const helperModules = new Map();
+  const loadHelperModule = (specifier) => {
+    let pending = helperModules.get(specifier);
+    if (!pending) {
+      pending = import(specifier).catch((err) => {
+        helperModules.delete(specifier);
+        throw err;
+      });
+      helperModules.set(specifier, pending);
+    }
+    return pending;
   };
 
   function closeServer(server) {
@@ -561,24 +562,28 @@ function runHost(stateDir) {
         const url = `${pathToFileURL(entry).href}?svc=${encodeURIComponent(name)}&gen=${gen}`;
         await svcAls.run(ctx, () => import(url));
       } else if (kind === 'helper') {
-        const { site, rail, wallet, venue, chain } = await loadHelperModules();
         await svcAls.run(ctx, async () => {
           if (name === 'invitation' || name === 'apex') {
+            const site = await loadHelperModule('./local-test-site.mjs');
             const server = await listening(site.serveCustomer(helperArgs.port, site.SITES[name]));
             ctx.customClose = () => closeServer(server);
           } else if (name === 'rail-statements') {
+            const rail = await loadHelperModule('./local-test-rail-statements.mjs');
             const server = await listening(rail.serveRailStatements(helperArgs));
             ctx.customClose = () => closeServer(server);
           } else if (name === 'test-wallet-provider') {
+            const wallet = await loadHelperModule('./local-test-wallet-provider.mjs');
             const started = await wallet.serveTestWalletProvider(helperArgs);
             ctx.customClose = () => closeServer(started.server);
           } else if (name === 'test-venue' || name === 'test-venue-b') {
+            const venue = await loadHelperModule('./local-test-venue.mjs');
             const started = await venue.serveTestVenue(helperArgs);
             ctx.customClose = async () => {
               if (typeof started.close === 'function') await started.close();
               else if (started.server) await closeServer(started.server);
             };
           } else if (name === 'chain') {
+            const chain = await loadHelperModule('./local-test-chain.mjs');
             const started = await chain.serveChain(env);
             ctx.customClose = () => started.close();
           } else {

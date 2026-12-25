@@ -8,26 +8,50 @@ import { Sign, priced, useMarket, usePlug } from '../columns/kit.tsx';
 import { useAt } from '../columns/times.tsx';
 import type { TradeThen } from './would.ts';
 
+const fitsCallbacks = new WeakMap<Element, () => void>();
+let sharedFitsObserver: ResizeObserver | null = null;
+function watchFits(el: Element, cb: () => void): () => void {
+  if (!sharedFitsObserver) {
+    sharedFitsObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) fitsCallbacks.get(entry.target)?.();
+    });
+  }
+  fitsCallbacks.set(el, cb);
+  sharedFitsObserver.observe(el);
+  return () => {
+    fitsCallbacks.delete(el);
+    sharedFitsObserver?.unobserve(el);
+  };
+}
+
 /**
  * Words with a short form for where the whole ones have no room: a name cut in the middle says neither. The place has a width of its own (`flex: 1`),
  * and the whole words stay in it unseen, so that they are measured, and read out, all the same.
  */
 export function Fits({ of, short }: { of: string; short: string }): JSX.Element {
   const box = useRef<HTMLSpanElement>(null),
+    same = of === short,
     [tight, put] = useState(false);
   useLayoutEffect(() => {
-    const el = box.current!,
-      read = (): void => put((el.firstElementChild as HTMLElement).offsetWidth > el.clientWidth);
+    if (same) {
+      put(false);
+      return;
+    }
+    const el = box.current!;
+    const child = el.firstElementChild as HTMLElement;
+    const read = (): void => put(child.offsetWidth > el.clientWidth);
     read();
-    const o = new ResizeObserver(read);
-    o.observe(el);
-    o.observe(el.firstElementChild!);
-    return () => o.disconnect();
-  }, []);
+    const stopBox = watchFits(el, read);
+    const stopChild = watchFits(child, read);
+    return () => {
+      stopBox();
+      stopChild();
+    };
+  }, [same]);
   return (
-    <span className={`fits${tight ? ' tight' : ''}`} ref={box} title={tight ? of : undefined}>
+    <span className={`fits${!same && tight ? ' tight' : ''}`} ref={box} title={!same && tight ? of : undefined}>
       <span>{of}</span>
-      {tight ? <span aria-hidden>{short}</span> : null}
+      {!same && tight ? <span aria-hidden>{short}</span> : null}
     </span>
   );
 }
@@ -104,40 +128,6 @@ export function Lens<T extends string>({
     </div>
   );
 }
-
-/** The way a price went. `fill`: with a soft ground under it. While only a few points are known it draws nothing: three points joined up would look like a market that never moved. Each stands at its own time. */
-export const Way = memo(function Way({
-  path,
-  w = 64,
-  h = 20,
-  fill,
-  tone,
-}: {
-  path: readonly { t?: number; v: number }[] | undefined;
-  w?: number;
-  h?: number;
-  fill?: boolean;
-  tone?: 'up' | 'down' | '';
-}): JSX.Element {
-  if (!path || path.length < 8) return <svg className="way" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" />;
-  const step = Math.max(1, Math.floor(path.length / (w * 0.9))),
-    p = path.filter((_, i) => i % step === 0 || i === path.length - 1),
-    vs = p.map((x) => x.v),
-    lo = Math.min(...vs),
-    hi = Math.max(...vs),
-    y = (v: number): number => 1.5 + (1 - (v - lo) / (hi - lo || 1)) * (h - 3),
-    t0 = p[0]!.t,
-    long = t0 === undefined ? 0 : p.at(-1)!.t! - t0,
-    d = p
-      .map((x, i) => `${i ? 'L' : 'M'}${((long ? (x.t! - t0!) / long : i / (p.length - 1)) * w).toFixed(1)} ${y(x.v).toFixed(1)}`)
-      .join('');
-  return (
-    <svg className={`way ${tone ?? (p.at(-1)!.v >= p[0]!.v ? 'up' : 'down')}`} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none">
-      {fill ? <path className="under" d={`${d}L${w} ${h}L0 ${h}Z`} /> : null}
-      <path className="over" d={d} vectorEffect="non-scaling-stroke" />
-    </svg>
-  );
-});
 
 /** Whether the bead would stand at the same place, to a quarter of a percent of its way: then it needn't be moved. It takes its time to get there, so every tiny step kept the whole page moving. */
 function alike(a: string, b: string): boolean {

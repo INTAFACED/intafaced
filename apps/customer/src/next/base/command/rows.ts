@@ -1,4 +1,5 @@
 /** What can be found, in which order, and what can be done with each. No state: the same text and the same account give the same rows. */
+import { orderEditProblem } from '../order-edit.ts';
 import { waitingSize } from '../distance.ts';
 import { canOfferFix, coverAll, coversRest, currentPosition } from '../cover.ts';
 import { lastDid } from './did.ts';
@@ -8,8 +9,8 @@ import type { PersonOrder } from '../../plug/person.ts';
 import type { SaleAsk } from './sale.ts';
 import type { WaitLook } from '../../plug/waits.ts';
 import type { Visit } from '../house.ts';
-import { isOld } from '../old.ts';
 import { abs, cmp, div, mul, plain as short, round, sub } from '../dec.ts';
+import { dollars } from '../dollars.ts';
 import { KEEPS, lineOf, readFor } from './copied.ts';
 import { deeds, room, topics } from './deeds.ts';
 import { price, size } from '../format.ts';
@@ -19,6 +20,7 @@ import { BEGUN, EXACT, GAPPED, INSIDE, type Names, type Tier, WORDS, fits, named
 import { isPersonalWord, type Mine, type Word } from './mine.ts';
 import { badNumberIn, numbersIn } from './numbers.ts';
 import { typedRow } from './typed.ts';
+import { soundAlikeFor, soundAlikeForTyped, type SoundAlike } from './sound-alike.ts';
 import { amountOf, describe, meaning } from './words.ts';
 import { keys } from '../keys.ts';
 
@@ -87,7 +89,7 @@ export type Thing =
   | { is: 'place'; place: Place }
   | { is: 'word'; word: Word }
   | { is: 'look'; address: string }
-  | { is: 'more'; line: string }
+  | { is: 'more'; line: string; ask?: string }
   | { is: 'step' }
   | Line;
 export interface Row {
@@ -114,6 +116,10 @@ export interface Row {
   tone?: 'up' | 'down';
   /** The markets its figure follows. The box keeps it fresh by itself. */
   of?: readonly MarketId[];
+  /** What its figure is read from, when it is only read while somebody watches it: the box does so for as long as the row stands. */
+  from?: Live<unknown>;
+  /** Quiet teen/ten sound-alike offer (e.g. "or $15?") for spoken inputs only; never blocks and never set for typed text. */
+  soundAlike?: SoundAlike;
   /** For an order that waits: everything a screen can draw of it, and whole lines to go on with. */
   wait?: WaitLook;
   next?: readonly string[];
@@ -186,6 +192,10 @@ export interface Seen {
   now(): Time;
   places(): readonly Place[];
   undo(): Undo | null;
+  /** Competing N-best transcripts from on-device speech capture, when the current line was spoken. */
+  alternatives?(): readonly string[];
+  /** True while the current line came from on-device speech capture. */
+  spoken?(): boolean;
 }
 const NONE: readonly never[] = [];
 export const val = <T>(k: Known<T> | undefined): T | null => (k && 'value' in k ? k.value : null);
@@ -453,18 +463,14 @@ function askOrder(s: Seen, o: Order, m: Market | null): Ask {
       { id: 'size', label: 'Size', first: o.size },
     ],
     done: (v) => {
-      const now = list(s.plug.orders).find((x) => x.id === o.id);
-      if (!now)
-        return {
-          field: 'price',
-          words: isOld(s.plug.orders) ? 'Your orders are being checked. Try again in a moment.' : 'This order isn’t open any more.',
-        };
+      const problem = orderEditProblem(s.plug.orders.read(), o);
+      if (problem) return { field: 'price', words: problem };
       const p = amountOf(v['price'] ?? ''),
         z = amountOf(v['size'] ?? '');
       if (!p) return { field: 'price', words: 'That isn’t a price.' };
       if (!z) return { field: 'size', words: 'That isn’t a size.' };
-      const newPrice = cmp(p, now.price ?? now.trigger ?? '0') !== 0,
-        newSize = cmp(z, now.size) !== 0;
+      const newPrice = cmp(p, o.price ?? o.trigger ?? '0') !== 0,
+        newSize = cmp(z, o.size) !== 0;
       if (!newPrice && !newSize) return { field: 'price', words: 'Nothing changed yet.' };
       return {
         to: 'review',
@@ -483,13 +489,15 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
     word: string | null = null,
     missed: string | null = null,
     ghost = '';
+  const spoken = Boolean(s.spoken?.());
+  const alts = s.alternatives?.() ?? [];
   if (own && 'line' in own) {
     const f = fill(own, more.join(' '));
     line = f.line;
     word = own.word;
     missed = f.missing;
     ghost = f.ghost;
-  } else if (!soundsLikeATrade(text)) return null;
+  } else if (!spoken && !soundsLikeATrade(text)) return null;
   if (missed) {
     const said: Said = {
       draft: null,
@@ -511,18 +519,26 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
     const k = plain(t).replaceAll(' ', '');
     return names.own.has(k) || names.said.has(k);
   });
-  let said = s.plug.say(line, s.here);
+  const readLine = (l: string): Said => {
+    const how = alts.length ? { ...(s.host.owns ? { owns: true } : {}), alternatives: alts } : s.host.owns ? { owns: true } : undefined;
+    return how ? s.plug.say(l, s.here, how) : s.plug.say(l, s.here);
+  };
+  let said = readLine(line);
   // Who says "buy" outside the desk wants to have it. Long and short stay words for futures. The reader asks which of the two is meant and
   // offers a line for each, with the market's own id in it: the coin's is taken, and what it goes on with stays in the words that were typed.
   if (s.host.owns && !said.draft && /^\s*(buy|get|purchase)\b/i.test(line)) {
     const asked = line.trimEnd(),
       // "Get" is said of many things; before an amount it is a purchase.
       buys = line.replace(/^\s*(?:get|purchase)\s+(?=\$?\d)/i, 'buy ');
-    if (buys !== line) said = s.plug.say((line = buys), s.here);
+    if (buys !== line) {
+      const rewritten = buys;
+      said = readLine((line = buys));
+      said = { ...said, next: said.next.map((n) => (n.startsWith(rewritten) ? asked + n.slice(rewritten.length) : n)) };
+    }
     const own = said.next.find((n) => n.split(/\s+/).some((w) => names.by.get(w)?.kind === 'spot' && !line.includes(w)));
     if (own) {
       line = own;
-      said = s.plug.say(line, s.here);
+      said = readLine(line);
       said = { ...said, next: said.next.map((n) => (n.startsWith(own) ? asked + n.slice(own.length) : n)) };
     }
   }
@@ -532,11 +548,11 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
       const ms = p.means === null ? names.said.get(plain(p.text).replaceAll(' ', '')) : undefined;
       if (ms && new Set(ms.map((m) => m.base)).size === 1) {
         line = line.replace(p.text, ms[0]!.base);
-        said = s.plug.say(line, s.here);
+        said = readLine(line);
         break;
       }
     }
-  if (!said.draft && !said.parts.some((p) => p.means)) return null;
+  if (!said.draft && !said.parts.some((p) => p.means) && !said.next.length && !(spoken && said.problems.length)) return null;
   const d = said.draft,
     id = d && 'market' in d ? d.market : undefined,
     m = id ? names.by.get(id) : undefined;
@@ -555,7 +571,7 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
   // "sign out", "get me my file": the first word means nothing in a trade, and no market and no number is named.
   if (stop && from === 'typed' && !m && !word && said.parts[0]?.means === null && !/\d/.test(line)) return null;
   const w = d ? describe(d, names.by, (x) => label(x, names.by)) : { title: text.trim(), note: '' };
-  return row(
+  const built = row(
     s,
     'line',
     w.title,
@@ -564,6 +580,13 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
     `line|${meaning(d)}`,
     d && !stop ? null : (stop ?? 'Go on typing.'),
   );
+  // Teen/ten sound-alike ("or $15?") for single-reading spoken trades ONLY (never for typed text, never blocking).
+  if (spoken && !alts.length && d && !stop) {
+    const how = s.host.owns ? { owns: true } : undefined;
+    const alt = soundAlikeFor(line, d, (l) => (how ? s.plug.say(l, s.here, how) : s.plug.say(l, s.here)), names.by);
+    if (alt) return { ...built, soundAlike: alt };
+  }
+  return built;
 }
 
 // ---------------------------------------------------------------- the rows for a text
@@ -636,11 +659,35 @@ const USE = 'step:use ';
 function useRow(s: Seen, copy: NonNullable<Plug['copy']>, address: string): Row {
   if (val(s.plug.who.read())?.as === 'visitor')
     return step(s, `use ${address}`, 'See it on Home as yours', 'you need no account for it', readFor(copy, address, room(s, 'home')));
-  const { asks, go } = lineOf(copy, val(copy.now.read()), address, s.host.owns);
+  const { asks, go, means } = lineOf(copy, val(copy.now.read()), address, s.host.owns);
   return asks
-    ? { ...step(s, `use ${address}`, 'Copy it in place of your account', asks, go), means: asks }
+    ? { ...step(s, `use ${address}`, 'Copy it in place of your account', asks, go), means }
     : step(s, `use ${address}`, 'Copy its trades into your account', KEEPS, go);
 }
+/** Human-readable choice label for a competing ASR transcript: "Long BTC, $50 · stop 3%" or "Send $50 to Alex". */
+function formatChoice(s: Seen, names: Shelf, raw: string, typed: Row | null): { title: string; note: string } {
+  if (typed && !typed.off) return { title: dollars(typed.title), note: dollars(typed.note) };
+  const how = s.host.owns ? { owns: true } : undefined;
+  const said = how ? s.plug.say(raw, s.here, how) : s.plug.say(raw, s.here);
+  if (said.draft && !said.problems.some((p) => p.weight === 'stops')) {
+    const w = describe(said.draft, names.by, (x) => label(x, names.by));
+    const title = dollars(w.title);
+    const pctStop =
+      /(?:\b(?:stop(?:\s*loss)?|sl|stopp)\s+(?:at\s+)?|if\s+it\s+(?:drops?|falls?|rises?)\s+)(\d+(?:\.\d+)?)\s*(?:%|(?:percent|prozent)\b)|\b(\d+(?:\.\d+)?)\s*(?:%|(?:percent|prozent)\b)\s+(?:stop(?:\s*loss)?|sl|stopp)\b/i.exec(
+        raw,
+      );
+    const pct = pctStop?.[1] ?? pctStop?.[2];
+    if (pct && said.draft.do === 'open' && said.draft.stop !== 'none') {
+      return { title: `${title} · stop ${pct}%`, note: '' };
+    }
+    const detail = dollars(w.note)
+      .replace(/^at market\s*·\s*/i, '')
+      .trim();
+    return { title: detail && detail !== 'at market' ? `${title} · ${detail}` : title, note: '' };
+  }
+  return { title: raw.trim(), note: named(raw, names) };
+}
+
 export function find(s: Seen, raw: string): readonly Group[] {
   const text = reads(s, raw),
     names = marketsOf(s.plug),
@@ -691,9 +738,68 @@ export function find(s: Seen, raw: string): readonly Group[] {
       tier: -2,
       weight: 0,
     });
-  const typedNow = typedRow(s, names, expand(s, text)),
-    line = typedNow ? null : lineRow(s, text, names);
-  if (typedNow) hits.push({ part: 'answer', row: typedNow, tier: -2, weight: 0 });
+  const alts = s.alternatives?.() ?? [];
+  const typedDirect = typedRow(s, names, expand(s, text));
+  const uniqueAlts = alts.length > 1 ? [...new Set([text.trim(), ...alts.map((a) => reads(s, a).trim())].filter(Boolean))] : [];
+  // Competing ASR transcripts for payments/transfers/alerts (e.g. "send 50 to Alex" vs "send 15 to Alex") must never silently pick the first reading.
+  let typedConflict: { question: string; choices: readonly { line: string; title: string; note: string }[] } | null = null;
+  if (uniqueAlts.length > 1) {
+    const evaluated = uniqueAlts.map((alt) => {
+      const tRow = alt === text.trim() ? typedDirect : typedRow(s, names, expand(s, alt));
+      return { alt, tRow };
+    });
+    const anyTyped = evaluated.some((e) => e.tRow !== null);
+    if (anyTyped) {
+      const first = evaluated.find((e) => e.tRow !== null)!.tRow!;
+      const allAgree = evaluated.every((e) => e.tRow && !e.tRow.off && !first.off && e.tRow.means === first.means);
+      if (!allAgree) {
+        const amounts = evaluated.map((e) => (e.tRow ? (dollars(e.tRow.title).match(/\$[\d,]+(?:\.\d+)?/)?.[0] ?? null) : null));
+        const question =
+          amounts.length === 2 && amounts[0] && amounts[1] && amounts[0] !== amounts[1]
+            ? `${amounts[0]} or ${amounts[1]}?`
+            : 'Which one did you mean?';
+        typedConflict = {
+          question,
+          choices: evaluated.map(({ alt, tRow }) => ({ line: alt, ...formatChoice(s, names, alt, tRow) })),
+        };
+      }
+    }
+  }
+  // If `typedRow` refused the sentence (e.g. conditional-rule parser misreading a spoken stop clause
+  // like "get me out if it drops three percent"), let `lineRow` (`plug.say`) try: when `plug.say`
+  // produces a valid trade draft or spoken disambiguation choices, prefer it over the failed rule.
+  const fallbackLine = !typedConflict && typedDirect?.off ? lineRow(s, text, names) : null;
+  const lineWins = Boolean(
+    fallbackLine &&
+    fallbackLine.thing.is === 'line' &&
+    ((!fallbackLine.off && fallbackLine.thing.said.draft) || (s.spoken?.() && fallbackLine.thing.said.next.length > 0)),
+  );
+  const typedNow = typedConflict || lineWins ? null : typedDirect,
+    line = typedConflict ? null : lineWins ? fallbackLine : typedNow ? null : lineRow(s, text, names);
+  // Spoken disambiguation: show ONLY the question heading (e.g. "$50 or $15?") and its human-readable answers,
+  // with NO duplicate disabled line row and NO unrelated search noise.
+  let spokenAsk: string | null = null;
+  if (typedConflict) {
+    spokenAsk = typedConflict.question;
+    return [
+      {
+        title: typedConflict.question,
+        rows: typedConflict.choices.map((c) =>
+          row(s, `more:${c.line}`, c.title, c.note, { is: 'more', line: c.line, ask: typedConflict!.question }),
+        ),
+      },
+    ];
+  }
+  if (typedNow) {
+    const typedWithAlt =
+      s.spoken?.() && !alts.length && !typedNow.off
+        ? (() => {
+            const alt = soundAlikeForTyped(text, typedNow, (l) => typedRow(s, names, expand(s, l)));
+            return alt ? { ...typedNow, soundAlike: alt } : typedNow;
+          })()
+        : typedNow;
+    hits.push({ part: 'answer', row: typedWithAlt, tier: -2, weight: 0 });
+  }
   for (const next of typedNow?.next ?? [])
     if (next.trim().toLowerCase() !== typed)
       hits.push({ part: 'more', row: row(s, `more:${next}`, next.trim(), '', { is: 'more', line: next }), tier: -2, weight: 0 });
@@ -705,8 +811,21 @@ export function find(s: Seen, raw: string): readonly Group[] {
       : undefined;
   if (signIn) hits.push({ part: 'line', row: { ...signIn, note: 'This needs your account.' }, tier: -2, weight: 0 });
   else if (line) {
-    hits.push({ part: 'line', row: line, tier: -2, weight: 0 });
     const t = line.thing as Line;
+    const isAltConflict = Boolean(line.off && alts.length > 1 && t.said.next.length >= 2);
+    if (isAltConflict) {
+      spokenAsk = line.off!;
+      return [
+        {
+          title: spokenAsk,
+          rows: t.said.next.map((next) => {
+            const labelInfo = formatChoice(s, names, next, null);
+            return row(s, `more:${next}`, labelInfo.title, labelInfo.note, { is: 'more', line: next, ask: spokenAsk! });
+          }),
+        },
+      ];
+    }
+    hits.push({ part: 'line', row: line, tier: -2, weight: 0 });
     for (const next of t.said.next)
       if (next.trim().toLowerCase() !== typed)
         hits.push({

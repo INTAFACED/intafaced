@@ -424,16 +424,12 @@ retainRawBody(app);
 const { subscriptions, pending } = await subscribeNotificationEvents(bus, notify, { reconAlertFeed });
 reconAlertFeedAttached = !pending.some((p) => p.durable.startsWith('notify-recon-alert-'));
 
-registerPublicReadApi(app, { notices });
-
-app.get('/health', async () => ({
-  ok: true,
+const health = () => ({
   service: env.SERVICE_NAME,
   fanoutEnabled: env.NOTIFY_FANOUT_ENABLED,
   venueIncident: loadVenueIncident(),
-}));
-app.get('/ready', async () => ({
-  ready: true,
+});
+const ready = () => ({
   fanoutEnabled: env.NOTIFY_FANOUT_ENABLED,
   outOfAppEnabled: env.NOTIFY_OUT_OF_APP_ENABLED,
   venueIncident: loadVenueIncident(),
@@ -454,7 +450,8 @@ app.get('/ready', async () => ({
     sweep: { lastAt: lastAlertSweepAt, ...(lastAlertSweep ?? { markets: 0, fired: 0, held: 0, refused: 0, refusals: {} }) },
   },
   telegram: { on: telegramDesk.on, sweep: { passes: telegramSweepPasses, lastAt: lastTelegramSweepAt } },
-}));
+});
+registerPublicReadApi(app, { notices, health, ready });
 
 registerTestAgeDoor(app, {
   open: testAgeDoorOpen(process.env),

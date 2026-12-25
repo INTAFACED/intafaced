@@ -1,7 +1,9 @@
+// tooling-tests: first. Runs headless Chromium replay fixtures (~20-30 s on CI).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createECDH, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import { stripTypeScriptTypes } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -1511,4 +1513,35 @@ test('a browser press and a price fault are found from the time alone in a cold 
   assert.ok(report.faults.some((f) => f.message.includes(fault.message)));
   assert.deepEqual(report.divergences, []);
   assert.ok(fs.existsSync(report.screenshots.fault));
+});
+
+test('replayTape serves distDir offline through CDP route fulfillment without opening a loopback TCP server (#18754)', async () => {
+  const distDir = writeDistApp(`<!doctype html>
+<html data-money-mode="test">
+<body>
+  <div id="loaded">ok</div>
+  <script src="/assets/check.js"></script>
+</body>
+</html>`);
+  fs.mkdirSync(path.join(distDir, 'assets'), { recursive: true });
+  fs.writeFileSync(path.join(distDir, 'assets', 'check.js'), 'document.getElementById("loaded").textContent = "asset-ok";\n');
+
+  const origCreateServer = http.createServer;
+  let tcpServerCalls = 0;
+  http.createServer = (...args) => {
+    tcpServerCalls += 1;
+    return origCreateServer(...args);
+  };
+  try {
+    const res = await replayTape({
+      tape: makeBaseTape([]),
+      distDir,
+      browser: sharedBrowser,
+      captureScreenshots: false,
+    });
+    assert.equal(tcpServerCalls, 0, 'replayTape must fulfill same-origin files via CDP without opening a loopback TCP server');
+    assert.equal(res.verdict.reproduced, true);
+  } finally {
+    http.createServer = origCreateServer;
+  }
 });
