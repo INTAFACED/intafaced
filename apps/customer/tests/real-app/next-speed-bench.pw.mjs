@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { nextVenue } from './next-venue.mjs';
-import { testDeposit, testVenue } from './venue.mjs';
+import { testDeposit, testVenue, testVenueMinuteHasRoom } from './venue.mjs';
 import { signedOnVenue, venueNow } from './venue-door.mjs';
 import { openToTrade, readyToTrade, fillTicket, allowStops, theTrade } from './next-front.mjs';
 
@@ -154,6 +154,136 @@ test('speed benchmark: Desktop & Phone, cold, warm, desk, review, switch, cmd+k,
     console.log(`BENCH_ROW ${JSON.stringify({ name, ms: Math.round(ms), ...extra })}`);
   };
 
+  const failures = [];
+  const time = async (name, action) => {
+    const start = performance.now();
+    try {
+      await action();
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      record(name, performance.now() - start);
+    } catch (error) {
+      failures.push(name);
+      console.log('NO_RESULT', name, error.name, error.message.split('\n')[0]);
+    }
+  };
+  const ticket = page.locator('.ticket form').first();
+  const shortcut = async (key, selector) => {
+    await page.keyboard.press(key);
+    await ticket.locator(selector).waitFor({ state: 'visible', timeout: 4000 });
+  };
+  const book = () =>
+    page.waitForFunction(
+      () => document.querySelector('.summit .level') && /Live prices/i.test(document.querySelector('.summit .foot')?.innerText || ''),
+      null,
+      { timeout: 15000 },
+    );
+  const home = () =>
+    page.waitForFunction(
+      () => {
+        const t = document.querySelector('.home')?.innerText || '';
+        return /\$[\d,]+\.\d{2}/.test(t) && !/Checking your account|Loading…/.test(t) && /BTC|Bitcoin/.test(t);
+      },
+      null,
+      { timeout: 15000 },
+    );
+  const rooms = async (device) => {
+    for (const room of ['Markets', 'Money', 'Activity', 'Home']) {
+      await time(device + ' ' + room, async () => {
+        await page.locator('nav.rail,nav.rooms').getByRole('button', { name: room, exact: true }).click({ timeout: 4000 });
+        const panel = page.locator('.' + room.toLowerCase() + ':visible').first();
+        await panel.waitFor({ state: 'visible', timeout: 6000 });
+        if (room === 'Home') await home();
+        if (room === 'Markets') await expect(panel).toContainText(/BTC|Bitcoin/, { timeout: 6000 });
+        if (room === 'Money') await expect(panel).toContainText(/\$[\d,]+/, { timeout: 6000 });
+        if (room === 'Activity') await expect(panel).toContainText(/BTC|Bitcoin|ETH|Ethereum|trade|order/i, { timeout: 6000 });
+      });
+    }
+  };
+  const wake = async (device, ready) => {
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', {
+        configurable: true,
+        value: true,
+      });
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        value: 'hidden',
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await time(device + ' simulated 1h wake', async () => {
+      const fresh = page.waitForRequest((r) => /\/api\/v1\/(together|venue\/positions|venue\/account)/.test(r.url()), { timeout: 12000 });
+      await page.evaluate(() => {
+        const now = Date.now;
+        Date.now = () => now() + 3600000;
+        Reflect.deleteProperty(document, 'hidden');
+        Reflect.deleteProperty(document, 'visibilityState');
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      const response = await (await fresh).response();
+      expect(response?.status()).toBe(200);
+      await ready();
+    });
+  };
+
+  await time('Sell shortcut', () => shortcut('s', '.side .short[aria-pressed="true"]'));
+  await time('Buy shortcut', () => shortcut('b', '.side .long[aria-pressed="true"]'));
+  await time('Set limit', async () => {
+    await ticket.getByRole('button', { name: 'limit', exact: true }).click();
+    await ticket.locator('[data-label="Limit price"] input').waitFor({ state: 'visible', timeout: 3000 });
+  });
+  await time('Set market', async () => {
+    await ticket.getByRole('button', { name: 'market', exact: true }).click();
+    await ticket.locator('[data-label="Limit price"] input').waitFor({ state: 'hidden', timeout: 3000 });
+  });
+  const initial = await ticket.getAttribute('aria-label');
+  for (const arrow of ['ArrowDown', 'ArrowUp']) {
+    await time(arrow, async () => {
+      const from = await ticket.getAttribute('aria-label');
+      await page.keyboard.press(arrow);
+      await expect(ticket).not.toHaveAttribute('aria-label', from, {
+        timeout: 3500,
+      });
+      if (arrow === 'ArrowUp') await expect(ticket).toHaveAttribute('aria-label', initial);
+      await book();
+    });
+  }
+  await time('Search', async () => {
+    await page.keyboard.press('Control+k');
+    await page.locator('dialog[open] input').first().waitFor({ state: 'visible', timeout: 3000 });
+  });
+  await time('Type trade', async () => {
+    await page.keyboard.type('buy 100 btc');
+    await expect(page.locator('dialog[open]').first()).toContainText(/BTC/i, {
+      timeout: 3500,
+    });
+    await expect(page.locator('dialog[open]').first()).toContainText(/100/, {
+      timeout: 3500,
+    });
+  });
+  await page.keyboard.press('Escape');
+  await time('Review setup', async () => {
+    await fillTicket(page, {
+      market: 'BTC-PERP',
+      side: 'long',
+      size: '0.01',
+      stop: btcStop,
+    });
+    await allowStops(theTrade(page));
+    await expect(theTrade(page).button).toBeEnabled({ timeout: 12000 });
+  });
+  if (!failures.includes('Review setup')) {
+    await time('Review to Confirm enabled', async () => {
+      await theTrade(page).button.click();
+      const confirm = page.locator('dialog.review .confirmFoot').getByRole('button', { name: /^Confirm / });
+      await expect(confirm).toBeVisible({ timeout: 10000 });
+      await expect(confirm).toBeEnabled({ timeout: 10000 });
+    });
+    await time('Dismiss review', async () => {
+      await page.keyboard.press('Escape');
+      await page.locator('dialog.review').waitFor({ state: 'hidden', timeout: 4000 });
+    });
+  }
   // 1. Cold Home (Desktop 1710x980)
   await cdp.send('Network.clearBrowserCache');
   await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
@@ -266,137 +396,32 @@ test('speed benchmark: Desktop & Phone, cold, warm, desk, review, switch, cmd+k,
   const warmDeskMs = performance.now() - t0;
   record('Desktop Warm Desk (live)', warmDeskMs, stop());
 
-  const failures = [];
-  const time = async (name, action) => {
-    const start = performance.now();
+  await testVenueMinuteHasRoom();
+  await time('Reopen wallet after reload', async () => {
     try {
-      await action();
-      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-      record(name, performance.now() - start);
-    } catch (error) {
-      failures.push(name);
-      console.log('NO_RESULT', name, error.name, error.message.split('\n')[0]);
+      await readyToTrade(page);
+    } catch (e) {
+      const text = await ticket.innerText();
+      console.log(
+        'SETUP_RESULT',
+        [
+          'Open your wallet',
+          'Allow trading',
+          'Waiting for your wallet',
+          'Nothing was sent',
+          'Check your wallet',
+          'Try again',
+          'unavailable',
+          'rejected',
+          'too many',
+          'another tab',
+          'permission',
+          'already',
+        ].filter((x) => text.toLowerCase().includes(x.toLowerCase())),
+      );
+      throw e;
     }
-  };
-  const ticket = page.locator('.ticket form').first();
-  const shortcut = async (key, selector) => {
-    await page.keyboard.press(key);
-    await ticket.locator(selector).waitFor({ state: 'visible', timeout: 4000 });
-  };
-  const book = () =>
-    page.waitForFunction(
-      () => document.querySelector('.summit .level') && /Live prices/i.test(document.querySelector('.summit .foot')?.innerText || ''),
-      null,
-      { timeout: 15000 },
-    );
-  const home = () =>
-    page.waitForFunction(
-      () => {
-        const t = document.querySelector('.home')?.innerText || '';
-        return /\$[\d,]+\.\d{2}/.test(t) && !/Checking your account|Loading…/.test(t) && /BTC|Bitcoin/.test(t);
-      },
-      null,
-      { timeout: 15000 },
-    );
-  const rooms = async (device) => {
-    for (const room of ['Markets', 'Money', 'Activity', 'Home']) {
-      await time(device + ' ' + room, async () => {
-        await page.locator('nav.rail,nav.rooms').getByRole('button', { name: room, exact: true }).click({ timeout: 4000 });
-        const panel = page.locator('.' + room.toLowerCase() + ':visible').first();
-        await panel.waitFor({ state: 'visible', timeout: 6000 });
-        if (room === 'Home') await home();
-        if (room === 'Markets') await expect(panel).toContainText(/BTC|Bitcoin/, { timeout: 6000 });
-        if (room === 'Money') await expect(panel).toContainText(/\$[\d,]+/, { timeout: 6000 });
-        if (room === 'Activity') await expect(panel).toContainText(/BTC|Bitcoin|ETH|Ethereum|trade|order/i, { timeout: 6000 });
-      });
-    }
-  };
-  const wake = async (device, ready) => {
-    await page.evaluate(() => {
-      Object.defineProperty(document, 'hidden', {
-        configurable: true,
-        value: true,
-      });
-      Object.defineProperty(document, 'visibilityState', {
-        configurable: true,
-        value: 'hidden',
-      });
-      document.dispatchEvent(new Event('visibilitychange'));
-    });
-    await time(device + ' simulated 1h wake', async () => {
-      const fresh = page.waitForRequest((r) => /\/api\/v1\/(together|venue\/positions|venue\/account)/.test(r.url()), { timeout: 12000 });
-      await page.evaluate(() => {
-        const now = Date.now;
-        Date.now = () => now() + 3600000;
-        Reflect.deleteProperty(document, 'hidden');
-        Reflect.deleteProperty(document, 'visibilityState');
-        document.dispatchEvent(new Event('visibilitychange'));
-      });
-      const response = await (await fresh).response();
-      expect(response?.status()).toBe(200);
-      await ready();
-    });
-  };
-
-  await readyToTrade(page);
-  await time('Sell shortcut', () => shortcut('s', '.side .short[aria-pressed="true"]'));
-  await time('Buy shortcut', () => shortcut('b', '.side .long[aria-pressed="true"]'));
-  await time('Set limit', async () => {
-    await ticket.getByRole('button', { name: 'limit', exact: true }).click();
-    await ticket.locator('[data-label="Limit price"] input').waitFor({ state: 'visible', timeout: 3000 });
   });
-  await time('Set market', async () => {
-    await ticket.getByRole('button', { name: 'market', exact: true }).click();
-    await ticket.locator('[data-label="Limit price"] input').waitFor({ state: 'hidden', timeout: 3000 });
-  });
-  const initial = await ticket.getAttribute('aria-label');
-  for (const arrow of ['ArrowDown', 'ArrowUp']) {
-    await time(arrow, async () => {
-      const from = await ticket.getAttribute('aria-label');
-      await page.keyboard.press(arrow);
-      await expect(ticket).not.toHaveAttribute('aria-label', from, {
-        timeout: 3500,
-      });
-      if (arrow === 'ArrowUp') await expect(ticket).toHaveAttribute('aria-label', initial);
-      await book();
-    });
-  }
-  await time('Search', async () => {
-    await page.keyboard.press('Control+k');
-    await page.locator('dialog[open] input').first().waitFor({ state: 'visible', timeout: 3000 });
-  });
-  await time('Type trade', async () => {
-    await page.keyboard.type('buy 100 btc');
-    await expect(page.locator('dialog[open]').first()).toContainText(/BTC/i, {
-      timeout: 3500,
-    });
-    await expect(page.locator('dialog[open]').first()).toContainText(/100/, {
-      timeout: 3500,
-    });
-  });
-  await page.keyboard.press('Escape');
-  await time('Review setup', async () => {
-    await fillTicket(page, {
-      market: 'BTC-PERP',
-      side: 'long',
-      size: '0.01',
-      stop: btcStop,
-    });
-    await allowStops(theTrade(page));
-    await expect(theTrade(page).button).toBeEnabled({ timeout: 12000 });
-  });
-  if (!failures.includes('Review setup')) {
-    await time('Review to Confirm enabled', async () => {
-      await theTrade(page).button.click();
-      const confirm = page.locator('dialog.review .confirmFoot').getByRole('button', { name: /^Confirm / });
-      await expect(confirm).toBeVisible({ timeout: 10000 });
-      await expect(confirm).toBeEnabled({ timeout: 10000 });
-    });
-    await time('Dismiss review', async () => {
-      await page.keyboard.press('Escape');
-      await page.locator('dialog.review').waitFor({ state: 'hidden', timeout: 4000 });
-    });
-  }
   await wake('Desktop', book);
   await page.goto('/home', { waitUntil: 'domcontentloaded' });
   await home();
