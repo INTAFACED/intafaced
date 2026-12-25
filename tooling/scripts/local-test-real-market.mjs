@@ -80,7 +80,12 @@ const stepOf = (price) => 10 ** (Math.floor(Math.log10(price)) - 4);
 const text = (price) => String(Number(price.toPrecision(5)));
 
 export function testRealMarket({ now = Date.now } = {}) {
-  const coins = new Map([...OWN, ...STOCKS].map(([name, price]) => [name, { price, moved: [] }]));
+  const coins = new Map(
+    [...OWN, ...STOCKS].map(([name, price], rank) => [
+      name,
+      { price, rank, isStock: name.startsWith('xyz:'), moved: [] },
+    ]),
+  );
   const sockets = new Set();
   let trades = 0;
   let beats = 0;
@@ -88,17 +93,48 @@ export function testRealMarket({ now = Date.now } = {}) {
   let cutUntil = 0;
   const isCut = () => now() < cutUntil;
 
+  /**
+   * The price a market had at a moment: a shared factor plus coin-specific harmonics that end cleanly at `from` at
+   * `age = 0`, then whatever a test moved it to. Crypto coins correlate realistically without being identical, while
+   * stocks move on a separate factor so "Moves like it" ranks related markets as on the beta.
+   */
+  const priceAt = (coin, at) => {
+    const { price, rank, isStock, moved } = coins.get(coin);
+    const last = moved.findLast((m) => m.at <= at);
+    if (last) return last.price;
+    const from = moved[0]?.before ?? price;
+    const age = Math.max(0, now() - at) / DAY;
+    if (age === 0) return from;
+    if (isStock) {
+      const s = rank - OWN.length;
+      const phase = 0.7 + s * 1.1;
+      const eq = -0.025 * Math.sin(age * 0.31) + 0.014 * Math.sin(age * 0.97);
+      const idio = 0.012 * (Math.sin(age * (0.79 + s * 0.37) + phase) - Math.sin(phase));
+      return from * (1 + eq + idio);
+    }
+    const base = -0.032 * Math.sin(age * 0.41) + 0.022 * Math.sin(age * 1.13);
+    const idioAmp = rank < 6 ? 0.012 + rank * 0.0022 : 0.032 + ((rank - 6) % 5) * 0.006;
+    const f1 = 0.57 + ((rank * 0.6180339887) % 1) * 2.05;
+    const f2 = 0.73 + (((rank + 7) * 0.7548776662) % 1) * 1.95;
+    const p1 = ((rank + 1) * 1.31) % (2 * Math.PI);
+    const p2 = ((rank + 1) * 2.17) % (2 * Math.PI);
+    const idio = idioAmp * (Math.sin(age * f1 + p1) - Math.sin(p1)) + idioAmp * 0.45 * (Math.sin(age * f2 + p2) - Math.sin(p2));
+    return from * (1 + base + idio);
+  };
+
   const ctx = (name) => {
-    const price = text(coins.get(name).price);
+    const entry = coins.get(name);
+    const price = text(entry.price);
     return {
       markPx: price,
       oraclePx: price,
       midPx: price,
-      prevDayPx: text(coins.get(name).price * 0.98),
+      prevDayPx: text(priceAt(name, now() - DAY)),
       funding: '0.0000125',
       openInterest: '1000.0',
       dayBaseVlm: '5000.0',
-      dayNtlVlm: String(1_000_000 - [...coins.keys()].indexOf(name) * 1000),
+      // Keep every seeded market above the $1M 24h threshold (`counted()` in moved.ts) in descending rank order.
+      dayNtlVlm: String(50_000_000 - entry.rank * 1_000_000),
     };
   };
   const ctxs = (dex) => DEXS[dex].map(([name]) => ctx(name));
@@ -115,15 +151,6 @@ export function testRealMarket({ now = Date.now } = {}) {
     const size = text((50_000 + 100 * (beats % 5)) / price);
     const side = (way) => Array.from({ length: 20 }, (_, i) => ({ px: text(price + way * (i + 1) * step), sz: size, n: 1 }));
     return { coin, time: now(), levels: [side(-1), side(1)] };
-  };
-  /** The price a market had at a moment: a slow wave that ends at the price it starts with, then what a test moved it to. */
-  const priceAt = (coin, at) => {
-    const { price, moved } = coins.get(coin);
-    const last = moved.findLast((m) => m.at <= at);
-    if (last) return last.price;
-    const from = moved[0]?.before ?? price;
-    const age = Math.max(0, now() - at) / DAY;
-    return from * (1 + 0.04 * Math.sin(age * 1.7) + 0.01 * Math.sin(age * 23));
   };
   const candles = ({ coin, interval, startTime, endTime }) => {
     const length = LENGTHS[interval];

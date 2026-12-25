@@ -6,14 +6,57 @@
 // scrollbars/keyboard fidelity, and verifies all 5 hard invariants against the real practice exchange.
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
-import path from 'node:path';
 import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { HALF_CENT_UNITS, formatMoneyUnits, parseMoneyUnits } from './money-units.mjs';
 import { inspectPage } from './page-diagnostics.mjs';
 import { assertTapeCleanForPublicGit, detectLeaks, scrubText } from './scrub.mjs';
 import { gradeStrangerRun, renderScoreboardMarkdown, summarizeScoreboard } from './scoreboard.mjs';
 
 const waitMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Computes a price offset by `offsetBps` basis points from a visible decimal mark price string,
+ * rounding half-up to `decimals` places using exact 1e-18 bigint math (never JS float).
+ */
+export function computeRelativePrice(markText, offsetBps, { decimals = 2, decimalComma = false } = {}) {
+  const markUnits = parseMoneyUnits(String(markText ?? ''));
+  if (markUnits === null || markUnits <= 0n) return null;
+  if (!Number.isInteger(offsetBps) || !Number.isInteger(decimals) || decimals < 0 || decimals > 8) return null;
+  const scaled = (markUnits * (10_000n + BigInt(offsetBps))) / 10_000n;
+  if (scaled <= 0n) return null;
+  const step = 10n ** BigInt(18 - decimals);
+  const rounded = ((scaled + step / 2n) / step) * step;
+  const unit = 10n ** 18n;
+  const whole = rounded / unit;
+  if (decimals === 0) return whole.toString();
+  const frac = ((rounded % unit) / step).toString().padStart(decimals, '0');
+  return `${whole}${decimalComma ? ',' : '.'}${frac}`;
+}
+
+async function readVisibleMarkPrice(page) {
+  const deadline = Date.now() + 4_000;
+  while (Date.now() < deadline) {
+    const mark = await page
+      .evaluate(() => {
+        for (const stat of document.querySelectorAll('section.strip .stat')) {
+          const label = stat.querySelector('small')?.textContent?.trim();
+          if (label === 'Mark') {
+            const raw = stat.querySelector('b')?.textContent?.trim();
+            if (raw && /\d/.test(raw)) return raw.replace(/,/g, '');
+          }
+        }
+        const strong = document.querySelector('section.strip strong')?.textContent?.trim();
+        if (strong && /\d/.test(strong)) return strong.replace(/[^0-9.]/g, '');
+        return null;
+      })
+      .catch(() => null);
+    if (mark && parseMoneyUnits(mark) !== null) return mark;
+    await waitMs(250);
+  }
+  return null;
+}
 
 function loadPlaywright() {
   const pkg = path.join(process.cwd(), 'package.json');
@@ -330,7 +373,12 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
         let cx = step.x ?? step.fallbackXY?.x;
         let cy = step.y ?? step.fallbackXY?.y;
         if (step.action === 'hold_text') {
-          const loc = await findVisibleByText(page, step.text, 0);
+          let loc = await findVisibleByText(page, step.text, 0);
+          // After an accidental click or early release, the same Hold button briefly shows
+          // "Keep holding until it is full" for 1.6s while still accepting a full hold.
+          if (!loc && /^Hold\b/i.test(String(step.text ?? ''))) {
+            loc = await findVisibleByText(page, 'Keep holding until it is full', 0);
+          }
           const box = loc ? await loc.boundingBox().catch(() => null) : null;
           if (box) {
             cx = box.x + box.width / 2;
@@ -354,12 +402,27 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
           await page.keyboard.press('Control+a');
           await page.keyboard.press('Backspace');
         }
-        await page.keyboard.type(String(step.text ?? ''), { delay: 25 });
+        let textToType = String(step.text ?? '');
+        if (typeof step.relativeToMarkBps === 'number') {
+          const liveMark = await readVisibleMarkPrice(page);
+          const computed = liveMark
+            ? computeRelativePrice(liveMark, step.relativeToMarkBps, {
+                decimals: step.decimals ?? 2,
+                decimalComma: Boolean(step.decimalComma ?? tape.profile.locale === 'de-DE'),
+              })
+            : null;
+          if (computed) {
+            textToType = computed;
+          } else {
+            replayDivergences.push(`step ${step.step}: visible mark price not found on screen for relative stop`);
+          }
+        }
+        await page.keyboard.type(textToType, { delay: 25 });
         // Check German decimal comma rejection on Windows Chrome
-        if (tape.profile.locale === 'de-DE' && /,/.test(String(step.text ?? ''))) {
+        if (tape.profile.locale === 'de-DE' && /,/.test(textToType)) {
           const activeVal = await page.evaluate(() => document.activeElement?.value ?? '').catch(() => '');
-          if (activeVal === '' && String(step.text).trim().length > 0) {
-            keyboardMismatches.push(`step ${step.step}: German comma input "${step.text}" resulted in empty field on Windows Chrome`);
+          if (activeVal === '' && textToType.trim().length > 0) {
+            keyboardMismatches.push(`step ${step.step}: German comma input "${textToType}" resulted in empty field on Windows Chrome`);
           }
         }
       } else if (step.action === 'type_credential') {
@@ -651,7 +714,9 @@ async function main() {
   console.log(renderScoreboardMarkdown(board));
 }
 
-main().catch((err) => {
-  console.error(err?.stack ?? String(err));
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    console.error(err?.stack ?? String(err));
+    process.exit(1);
+  });
+}

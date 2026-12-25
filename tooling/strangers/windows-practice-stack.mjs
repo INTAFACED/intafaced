@@ -623,6 +623,28 @@ async function main() {
     REPO,
   );
   await waitHttp(`http://${HOST}:${PORTS.customer}/`, 'customer', 30_000, siteLog);
+  // Warm `facts.marketDays` for the core markets before replaying so Home's 4 tiles carry weekly figures
+  // and coin modals render "Moves like it" correlations from the very first stranger (matching the beta).
+  const coreMarketDays = ['BTC-PERP', 'ETH-PERP', 'SOL-PERP', 'XRP-PERP', 'DOGE-PERP', 'BNB-PERP'];
+  const warmDeadline = Date.now() + 45_000;
+  let warmCount = 0;
+  while (Date.now() < warmDeadline) {
+    try {
+      const res = await fetch(`http://${HOST}:${PORTS.edge}/api/trade/trpc/facts.marketDays?input=%7B%7D`, {
+        signal: AbortSignal.timeout(4000),
+      });
+      if (res.ok) {
+        const body = await res.json();
+        const markets = body?.result?.data?.markets ?? {};
+        warmCount = coreMarketDays.filter(
+          (sym) => Boolean(markets[sym]?.weekAgo?.price) && (markets[sym]?.close?.length ?? 0) >= 30,
+        ).length;
+        if (warmCount === coreMarketDays.length) break;
+      }
+    } catch {}
+    await waitMs(500);
+  }
+  console.log(`[win-stack] facts.marketDays warmed (${warmCount}/${coreMarketDays.length} core markets ready)`);
   console.log(`[win-stack] READY: http://localhost:${PORTS.customer} (practice venue http://${HOST}:${PORTS['test-venue']})`);
 
   const readyFile = path.join(stateDir, 'win-stack-ready.json');
