@@ -274,6 +274,7 @@ export function ReplayRoom({
       if (!replay || !scenario) return { ok: false as const, words: 'No replay scenario is loaded.' };
       if (loading || lookingUp) return { ok: false as const, words: 'Wait for the replay to finish loading.' };
       if (sending.current) return { ok: false as const, words: 'A replay run is already in progress.' };
+      const gen = requestGen.current;
       sending.current = true;
       setRunning(true);
       setError('');
@@ -285,6 +286,7 @@ export function ReplayRoom({
           sending.current = false;
           setRunning(false);
         });
+      if (requestGen.current !== gen) return { ok: false as const, words: 'Replay target changed.' };
       if (!res.ok) {
         setError(res.words);
         return { ok: false as const, words: res.words };

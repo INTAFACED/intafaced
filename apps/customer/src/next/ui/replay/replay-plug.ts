@@ -215,6 +215,9 @@ export function draftToDecision(
     case 'flip':
       return { kind: 'flip', symbol: draft.market };
     case 'close all':
+      if (draft.only || draft.except?.length || (draft.share !== undefined && cmp(draft.share, '1') !== 0)) {
+        return { error: 'Replay can close one position or all positions in full. Choose one of those.' };
+      }
       return { kind: 'close_all' };
     case 'leverage': {
       const lev = Math.round(Number(draft.leverage));
@@ -541,7 +544,7 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
     }
 
     if (draft.do === 'close all') {
-      if (draft.only || draft.except?.length) {
+      if (draft.only || draft.except?.length || (draft.share !== undefined && cmp(draft.share, '1') !== 0)) {
         problems.push({
           field: 'market',
           words: 'Replay can close one position or all positions together. Choose one of those.',

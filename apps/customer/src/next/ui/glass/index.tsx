@@ -265,7 +265,25 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
             ) : room === 'replay' ? (
               <Guard key="replay">
                 <main>
-                  <ReplayRoom plug={plug} back={() => visit('home')} phone={false} leave={leave} />
+                  <ReplayRoom
+                    plug={plug}
+                    back={() => visit('home')}
+                    phone={false}
+                    leave={(to) => {
+                      if (
+                        to.room === 'home' ||
+                        to.room === 'markets' ||
+                        to.room === 'money' ||
+                        to.room === 'activity' ||
+                        to.room === 'account' ||
+                        to.room === 'replay'
+                      ) {
+                        visit(to.room);
+                        return;
+                      }
+                      leave?.(to);
+                    }}
+                  />
                 </main>
               </Guard>
             ) : (
