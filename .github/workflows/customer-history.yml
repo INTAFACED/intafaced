@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 5237d9a0a60364e2a810ba598adcd16516e5ff89
+          ref: 056724182893b13210ee110ec070573c6a4d58bc
           fetch-depth: 2000
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
@@ -24,6 +24,7 @@ jobs:
           node-version-file: .node-version
       - name: Prepare
         run: |
+          git fetch --no-tags --depth=1 https://github.com/INTAFACED/intafaced.git 5237d9a0a60364e2a810ba598adcd16516e5ff89
           pnpm install --frozen-lockfile
           pnpm turbo run build --filter='@intafaced/customer^...' --output-logs=errors-only
       - name: Measure
@@ -195,8 +196,8 @@ jobs:
            now=git('show',base+':'+child)
            call=re.search(rb'<(\w+) '+binding+rb'=\{'+binding+rb'\}',undo)
            if not call:return
-           newcall=re.search(b'<'+call[1]+rb' (\w+)=\{!!\w+\}',parent)
-           prop=newcall[1]
+           newcall=re.search(b'<'+call[1]+rb'((?: \w+=\{\w+\})*) (\w+)=\{!!\w+\}',parent)
+           prop=newcall[2]
            fn=re.search(rb'(?m)^    '+binding+rb' = useMemo\(\(\) => \('+prop+rb' \? (\w+)\(\w+\) : null\), [^\n]+\n',now)
            if not fn:return
            previous=re.search(binding+rb' \? cash\('+binding+rb'\.(\w+)',unfixed)[1]
@@ -222,7 +223,7 @@ jobs:
            out=transplant(earlier,back,parent)
            assert out and out.count(newcall[0])==1
            out=out.replace(b'  const '+nextvar+b' = ',decl[0]+b'    '+nextvar+b' = ')
-           out=out.replace(newcall[0],b'<'+call[1]+b' '+prop+b'={'+binding+b' && '+shape+b'}')
+           out=out.replace(newcall[0],b'<'+call[1]+newcall[1]+b' '+prop+b'={'+binding+b' && '+shape+b'}')
            edits={child:(now,newchild),name:(parent,out)}
            for f,(initial,change) in files.items():
             if f not in edits:
@@ -323,7 +324,7 @@ jobs:
             jobs=[exe.submit(timed,fn,arg) for fn,arg in [(test,paths),(types,files),(lint,files)]]
             return [j.result() for j in jobs]
           def listed(flags):
-           return {str(Path(t).relative_to(work)) for t in git('diff','--name-only','--diff-filter='+flags,'554ce07009df4545885a3b706441403ca56b1c3f',base,'--',root).decode().splitlines() if re.search(r'\.(?:test|spec)\.[cm]?[jt]sx?$',t) and Path(t).is_file()}
+           return {str(Path(t).relative_to(work)) for t in git('diff','--name-only','--diff-filter='+flags,'5237d9a0a60364e2a810ba598adcd16516e5ff89',base,'--',root).decode().splitlines() if re.search(r'\.(?:test|spec)\.[cm]?[jt]sx?$',t) and Path(t).is_file()}
           added=listed('A')
           updated=listed('CMR')-added
           assert len(added)>0
