@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hashMessage, hashTypedData, recoverMessageAddress, recoverTypedDataAddress, type TypedDataDefinition } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, sign } from 'viem/accounts';
+import { embeddedProvider } from './embedded-provider';
 import { OWNER_PROVIDER_API, joinSignature, ownerProviderClient, stampChallenge, type WalletAssertion } from './provider-client';
 
 const KEY = generatePrivateKey();
@@ -159,5 +160,103 @@ describe('the owner’s provider signs after the person’s passkey', () => {
       failure: 'refused',
     });
     expect(k.challenges).toHaveLength(0);
+  });
+
+  // Catches: omitting nothingSent when lazy viem loading fails before the passkey prompt, which makes embeddedProvider falsely tell the person "whether it signed or sent is not known"
+  it('reports nothingSent when loading viem fails before signing, with zero passkey prompts or provider requests', async () => {
+    const p = provider();
+    const k = passkey();
+    const client = ownerProviderClient({
+      wallet: WALLET,
+      assert: k.assert,
+      fetch: p.fetch,
+      loadViem: async () => {
+        throw new Error('chunk load failed');
+      },
+    });
+
+    expect(await client.signMessage(WALLET.providerWalletId, 'hello')).toEqual({
+      ok: false,
+      failure: 'down',
+      nothingSent: true,
+    });
+    expect(await client.signTypedData(WALLET.providerWalletId, TYPED)).toEqual({
+      ok: false,
+      failure: 'down',
+      nothingSent: true,
+    });
+    expect(k.challenges).toHaveLength(0);
+    expect(p.sent).toHaveLength(0);
+
+    const eip1193 = embeddedProvider({
+      client,
+      walletId: WALLET.providerWalletId,
+      address: WALLET.address,
+      authorised: true,
+    });
+    await expect(eip1193.request({ method: 'personal_sign', params: ['0x68656c6c6f', WALLET.address] })).rejects.toMatchObject({
+      code: 4900,
+      message: 'The wallet provider is not answering. Nothing was signed or sent.',
+    });
+    await expect(
+      eip1193.request({
+        method: 'eth_signTypedData_v4',
+        params: [WALLET.address, { ...TYPED, message: { ...TYPED.message, nonce: '1' } }],
+      }),
+    ).rejects.toMatchObject({
+      code: 4900,
+      message: 'The wallet provider is not answering. Nothing was signed or sent.',
+    });
+    expect(k.challenges).toHaveLength(0);
+    expect(p.sent).toHaveLength(0);
+  });
+
+  // Catches: caching a rejected viem import forever so signing can never recover after a transient load failure, or pre-warming viem when no Turnkey wallet exists
+  it('clears a failed viem load so retry succeeds, caches after success, and warms only when a wallet is present', async () => {
+    let coldLoads = 0;
+    const coldLoad = async () => {
+      coldLoads += 1;
+      return import('./provider-client-viem');
+    };
+    ownerProviderClient({ loadViem: coldLoad });
+    ownerProviderClient({ wallet: null, loadViem: coldLoad });
+    expect(coldLoads).toBe(0);
+
+    let shouldFail = true;
+    let loads = 0;
+    const loadViem = async () => {
+      loads += 1;
+      if (shouldFail) throw new Error('offline');
+      return import('./provider-client-viem');
+    };
+
+    const p = provider();
+    const k = passkey();
+    const client = ownerProviderClient({ wallet: WALLET, assert: k.assert, fetch: p.fetch, loadViem });
+    // Pre-warming started once because deps.wallet is present
+    expect(loads).toBe(1);
+
+    expect(await client.signMessage(WALLET.providerWalletId, 'retry me')).toEqual({
+      ok: false,
+      failure: 'down',
+      nothingSent: true,
+    });
+    expect(k.challenges).toHaveLength(0);
+    expect(p.sent).toHaveLength(0);
+
+    shouldFail = false;
+    const signedMsg = await client.signMessage(WALLET.providerWalletId, 'retry me');
+    expect(signedMsg.ok).toBe(true);
+    if (!signedMsg.ok) return;
+    expect(signedMsg.data.address).toBe(ACCOUNT.address);
+    const loadsAfterSuccess = loads;
+
+    const signedTyped = await client.signTypedData(WALLET.providerWalletId, TYPED);
+    expect(signedTyped.ok).toBe(true);
+    if (!signedTyped.ok) return;
+    expect(signedTyped.data.address).toBe(ACCOUNT.address);
+    expect(loads).toBe(loadsAfterSuccess);
+    expect(k.challenges).toHaveLength(2);
+    expect(p.sent).toHaveLength(2);
   });
 });

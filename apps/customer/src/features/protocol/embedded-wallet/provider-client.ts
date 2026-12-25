@@ -3,16 +3,21 @@ import type {
   EmbeddedWalletPasskey,
   ProtocolEmbeddedWalletProvider,
 } from '@intafaced/contracts/protocol-embedded-wallet';
-import {
-  getAddress,
-  hashMessage,
-  hashTypedData,
-  isAddress,
-  recoverMessageAddress,
-  recoverTypedDataAddress,
-  type TypedDataDefinition,
-} from 'viem';
+import type { TypedDataDefinition } from 'viem';
 import { base64url } from '../../session/plain';
+
+type Viem = typeof import('./provider-client-viem');
+
+function viemLoader(importer: () => Promise<Viem>): () => Promise<Viem> {
+  let pending: Promise<Viem> | undefined;
+  return () =>
+    (pending ??= importer().catch((err) => {
+      pending = undefined;
+      throw err;
+    }));
+}
+
+const defaultLoadViem = viemLoader(() => import('./provider-client-viem'));
 
 export type ClientFailure = 'down' | 'passkey' | 'refused' | 'busy' | 'unsupported' | 'spent' | 'chain' | 'in_doubt';
 
@@ -286,27 +291,39 @@ export function ownerProviderClient(
     assert?: typeof assertWalletPasskey;
     fetch?: Fetcher;
     read?: NodeRead;
+    loadViem?: () => Promise<Viem>;
   } = {},
 ): EmbeddedWalletClient {
   const unsupported = async () => ({ ok: false as const, failure: 'unsupported' as const });
   const assert = deps.assert ?? assertWalletPasskey;
   const send: Fetcher = deps.fetch ?? ((url, init) => fetch(url, { ...init, credentials: 'omit' }));
+  const loadViem = deps.loadViem ? viemLoader(deps.loadViem) : defaultLoadViem;
+  if (deps.wallet) void loadViem().catch(() => {});
 
   async function signHash(
     walletId: string,
-    hash: `0x${string}`,
-    recover: (signature: `0x${string}`) => Promise<string>,
+    makeHash: (viem: Viem) => `0x${string}` | null,
+    recover: (viem: Viem, signature: `0x${string}`) => Promise<string>,
   ): Promise<ClientResult<{ signature: string; address: string }>> {
     const wallet = deps.wallet;
     const subOrganizationId = walletId.split('/')[0];
-    if (!wallet || wallet.providerWalletId !== walletId || !subOrganizationId || !isAddress(wallet.address))
-      return { ok: false, failure: 'refused' };
+    if (!wallet || wallet.providerWalletId !== walletId || !subOrganizationId) return { ok: false, failure: 'refused' };
+    let viem: Viem;
+    try {
+      viem = await loadViem();
+    } catch {
+      return { ok: false, failure: 'down', nothingSent: true };
+    }
+    if (!viem.isAddress(wallet.address)) return { ok: false, failure: 'refused' };
+    const hash = makeHash(viem);
+    if (!hash) return { ok: false, failure: 'refused' };
+    const checksummed = viem.getAddress(wallet.address);
     const body = JSON.stringify({
       type: SIGN_RAW_PAYLOAD,
       timestampMs: String(Date.now()),
       organizationId: subOrganizationId,
       parameters: {
-        signWith: getAddress(wallet.address),
+        signWith: checksummed,
         payload: hash,
         encoding: 'PAYLOAD_ENCODING_HEXADECIMAL',
         hashFunction: 'HASH_FUNCTION_NO_OP',
@@ -345,27 +362,35 @@ export function ownerProviderClient(
     if (!signature) return { ok: false, failure: 'down' };
     let signer: string;
     try {
-      signer = await recover(signature);
+      signer = await recover(viem, signature);
     } catch {
       return { ok: false, failure: 'refused' };
     }
     if (signer.toLowerCase() !== wallet.address.toLowerCase()) return { ok: false, failure: 'refused' };
-    return { ok: true, data: { signature, address: getAddress(wallet.address) } };
+    return { ok: true, data: { signature, address: checksummed } };
   }
 
   return {
     createPasskey: deps.create ?? createWalletPasskey,
     signMessage: (walletId, message) =>
-      signHash(walletId, hashMessage(message), (signature) => recoverMessageAddress({ message, signature })),
-    async signTypedData(walletId, typedData) {
+      signHash(
+        walletId,
+        (viem) => viem.hashMessage(message),
+        (viem, signature) => viem.recoverMessageAddress({ message, signature }),
+      ),
+    signTypedData: (walletId, typedData) => {
       const t = typedData as TypedDataDefinition;
-      let hash: `0x${string}`;
-      try {
-        hash = hashTypedData(t);
-      } catch {
-        return { ok: false, failure: 'refused' };
-      }
-      return signHash(walletId, hash, (signature) => recoverTypedDataAddress({ ...t, signature }));
+      return signHash(
+        walletId,
+        (viem) => {
+          try {
+            return viem.hashTypedData(t);
+          } catch {
+            return null;
+          }
+        },
+        (viem, signature) => viem.recoverTypedDataAddress({ ...t, signature }),
+      );
     },
     exportKey: unsupported,
     addRecoveryPasskey: unsupported,
