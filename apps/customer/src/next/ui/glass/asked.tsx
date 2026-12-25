@@ -16,6 +16,7 @@ import { became, told } from './since.ts';
 import { formsOf, namedIn } from './stage-ask.ts';
 import { ReadSum, readsTrading } from './read-told.tsx';
 import { useKept } from '../columns/kept.ts';
+import { paidAsk, paidThen } from '../../base/paid-then.ts';
 import { asksRisk, asksToWalk, notKnown, toldOf } from './stage-told.ts';
 import { whatIf } from './sums.tsx';
 
@@ -118,7 +119,26 @@ export function useAskedTime(plug: Plug, text: string): object {
     risks = useLive<unknown>(risk ? (plug.dangers ?? NEVER) : NEVER),
     gaps = useLive<unknown>(risk ? (plug.money?.gaps ?? NEVER) : NEVER),
     markets = useLive<unknown>(risk ? plug.markets : NEVER);
-  return useKept([time, trade, stops, holdings, risks, gaps, markets], () => (risk ? {} : time));
+  // What was paid is told from these two, and nothing here reads them otherwise: "fees this week" would wait for good.
+  const pays = !!plug.rest && (paidAsk(t) !== null || (/\b(fees?|funding)\b/i.test(t) && /\b(i|my|we|our)\b/i.test(t))),
+    fills = useLive<unknown>(pays ? plug.fills : NEVER),
+    events = useLive<unknown>(pays ? plug.events : NEVER);
+  return useKept([time, trade, stops, holdings, risks, gaps, markets, fills, events], () => (risk || pays ? {} : time));
+}
+/** "Fees this week", without a word of asking: the account's own answer, or why there is none now. */
+function shortly(plug: Plug, t: string): Asked | null {
+  const x = paidThen(plug, t);
+  if (!x) return null;
+  if (x.told) return { ...x.told, foot: OWN };
+  return {
+    ...NOTHING,
+    title: x.title,
+    lines: [],
+    go: null,
+    page: ['Open Activity', { k: 'activity' }],
+    topic: { id: 'said', title: x.title, text: x.words, go: null },
+    foot: OWN,
+  };
 }
 /** What everything cost in that time. Where an engine doesn't tell it alone, it comes with what changed. */
 const feesOver = (plug: Plug, span: keyof typeof SPANS): Live<Dec | Change> => plug.fees?.(span) ?? plug.change(span, 'everything');
@@ -257,6 +277,8 @@ export function asked(plug: Plug, text: string, known_: boolean): Asked | null {
   const t = text.trim();
   // With a trade open the big line and its card answer that one. Who only owns coins is answered here.
   if ((whatIf(t) !== null && known(plug.positions.read())?.length) || (plug.copy && BRINGS.test(t))) return null;
+  const paid = known_ ? null : shortly(plug, t);
+  if (paid) return paid;
   if (plug.reading && readsTrading(t))
     return { ...NOTHING, title: 'Your trading', lines: [], go: null, page: ['Open Activity', { k: 'activity' }], foot: '', reads: true };
   const does = DOES.test(t) || (known_ && !ASKS.test(t)) || (!ASKS.test(t) && formsOf(plug, t).length > 0);
