@@ -2,7 +2,7 @@ import type { Dec, Market, Quote, Side } from '../plug.ts';
 import { cmp, div, isDec, min, mul, sub } from './dec.ts';
 import { usualStop } from './usual-stop.ts';
 
-export const LOSS_QUESTION = 'How much can you lose on this one?';
+export const LOSS_QUESTION = 'How much can you lose?';
 export const NO_RANGE = 'Waiting for the day’s price range. You can set a stop yourself.';
 
 /** Half the observed daily range, relative to the mark. Keep the initial offer inside a quarter

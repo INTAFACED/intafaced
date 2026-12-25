@@ -538,7 +538,7 @@ function judgeRungs(draft: Ladder, rungs: readonly Rung[], f: Facts): Judged<Lad
 /** The same, with its stop fixed. */
 function judgeBand(draft: Ladder, f: Facts): Judged<LadderOrder> {
   const none = (problems: readonly Found[]): Judged<LadderOrder> => ({ problems, order: null, preview: { ...blank(f), problems } });
-  if (draft.size.in === 'risk' && draft.size.atReach)
+  if (draft.size.in === 'risk' && draft.size.atReach !== undefined)
     return none([stopping('size', 'next.loss_single_order', 'Choose a size for a ladder. This loss amount is for one order.')]);
   const smallest = (price: string): Rung => ({ price, size: f.market.lotSize });
   const prices = pricesOf(draft, f);

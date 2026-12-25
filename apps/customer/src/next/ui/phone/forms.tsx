@@ -3,6 +3,7 @@
  * what it can cost and bring right under it; and the button to the review always at the bottom, above the keyboard. Underneath they ask the
  * engine exactly what the desktop's forms ask, and nothing goes out without the review.
  */
+import { LossLine } from '../columns/LossLine.tsx';
 import { LOSS_QUESTION, lossStop, NO_RANGE } from '../../base/loss.ts';
 import { useLossUnit } from '../../base/use-loss-unit.ts';
 import { openPart } from '../../base/cover.ts';
@@ -24,7 +25,7 @@ import {
 } from 'react';
 import { did } from '../../base/command/did.ts';
 import { atItsEnd } from '../../base/at-price.ts';
-import { add, cmp, div, isDec, min, mul, neg, round, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
+import { abs, add, cmp, div, isDec, min, mul, neg, round, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { aheadAt, atStop, atTarget, endLabel, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
@@ -161,21 +162,19 @@ export function Top({ face, name, sub, market }: { face: ReactNode; name: string
 type Basis = 'worth' | 'risk' | 'loss';
 const By = ({ on, turn, offer }: { on: Basis; turn(to: Basis): void; offer: boolean }): JSX.Element => (
   <span className="f-by">
-    {([['worth', 'Worth'], ['risk', offer ? 'Risk' : 'Can lose'], ...(offer ? [['loss', 'Can lose'] as const] : [])] as const).map(
-      ([k, w]) => (
-        <button
-          key={k}
-          type="button"
-          aria-pressed={on === k}
-          onClick={(e) => {
-            e.preventDefault();
-            turn(k);
-          }}
-        >
-          {w}
-        </button>
-      ),
-    )}
+    {([['worth', 'Worth'], offer ? ['loss', 'Loss'] : ['risk', 'Can lose']] satisfies [Basis, string][]).map(([k, w]) => (
+      <button
+        key={k}
+        type="button"
+        aria-pressed={on === k}
+        onClick={(e) => {
+          e.preventDefault();
+          turn(k);
+        }}
+      >
+        {w}
+      </button>
+    ))}
   </span>
 );
 /** The one amount. A press on a share writes nothing in the field: the figure it means stands there in grey until somebody types. */
@@ -217,7 +216,7 @@ export function Amount({
           id={id}
           aria-label={label}
           value={share ? '' : n.value}
-          placeholder={share ? (means ?? '…') : '0'}
+          placeholder={share ? (means ?? '…') : label === LOSS_QUESTION ? '' : '0'}
           data-meant={share ? '' : undefined}
           inputMode="decimal"
           autoComplete="off"
@@ -496,7 +495,17 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     [chosen, count] = useState<Basis | null>(
       page.risk !== undefined ? 'risk' : page.amount !== undefined || page.stop !== undefined ? 'worth' : null,
     ),
-    by = chosen ?? (preference.preferred === 'loss' || preference.preferred === 'risk' ? preference.preferred : 'worth');
+    by = chosen === 'risk' && preference.enabled ? 'loss' : (chosen ?? (preference.preferred === 'loss' ? 'loss' : 'worth'));
+  const [details, expand] = useState(false);
+  const body = useRef<HTMLDivElement>(null);
+  function changeStop() {
+    expand(true);
+    requestAnimationFrame(() => {
+      const input = body.current?.querySelector<HTMLInputElement>('[aria-label="Stop, a price"]');
+      input?.focus();
+      input?.select();
+    });
+  }
   const [kind, when] = useState<When>(page.at ? 'at' : 'now'),
     [wanted, wait] = useState(page.at ?? ''),
     limit = kind === 'at' ? good(wanted) : null,
@@ -535,7 +544,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     offer = useKept([up, m?.id, !!mark, limit, offered], () => (from && m ? away(from, m, Number(offered), up) : null)),
     automatic = byLoss && m ? lossStop(m, quote.is === 'known' ? quote.value : undefined, from, side, lever) : null,
     stopAt: Dec | 'none' | null =
-      less || stop === 'none' ? 'none' : stop === null ? (byLoss ? automatic : (same?.stop?.trigger ?? offer)) : good(stop),
+      less || stop === 'none' ? 'none' : stop === null ? (same?.stop?.trigger ?? (byLoss ? automatic : offer)) : good(stop),
     targetAt = less || target === 'none' ? null : target === null ? (same?.target?.trigger ?? null) : good(target),
     /** Something stands there that is no price: nothing else is put in its place. */ unread = less
       ? null
@@ -554,7 +563,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     risk = byRisk ? (part_ ? riskOf(account, part_) : amount) : null;
   const size: Size | null = byRisk
     ? risk
-      ? { in: 'risk', amount: risk, ...(byLoss ? { atReach: true } : {}) }
+      ? { in: 'risk', amount: risk, ...(byLoss ? { atReach: false } : {}) }
       : null
     : amount
       ? { in: 'quote', amount }
@@ -593,13 +602,21 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         : null,
     /** Why it can't go to the review. It stands at the button, where it is in sight. */ stuck =
       blocked ??
-      (byLoss && stop === null && !automatic ? NO_RANGE : null) ??
+      (byLoss && text !== '' && !risk ? 'Enter a loss above zero.' : null) ??
+      (byLoss && risk && kind === 'at' && !limit ? 'Enter a limit price above zero.' : null) ??
+      (byLoss && risk && stop === null && !stopAt ? NO_RANGE : null) ??
       (unread ? `This ${unread} can’t be read as a price.` : trouble?.weight === 'stops' ? plain(trouble.words) : null);
+  const loss = v?.ownIfStop === undefined ? v?.ifStop : v.ownIfStop;
   const lossLine =
-    byLoss && v?.size && stopAt ? (
-      <>
-        {many(v.size, 8)} {m?.base} · Stop {priced(m, stopAt)}
-      </>
+    byLoss && !impactNotice && !trouble && m && v?.size && loss && stopAt ? (
+      <LossLine
+        side={side}
+        size={many(v.size, 8)}
+        coin={m.base}
+        at={priced(m, stopAt)}
+        cost={cash(round(abs(loss), 2, 'ceil'))}
+        edit={changeStop}
+      />
     ) : null;
   const lines = useMemo<readonly Mark[]>(
     () => [
@@ -630,6 +647,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     turnTo = (to: Basis): void => {
       if (to === by) return;
       tick(4);
+      expand(false);
       count(to);
       preference.remember(to === 'worth' ? 'quote' : to);
       pick(null);
@@ -639,7 +657,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     };
   return (
     <>
-      <div className="sh-body">
+      <div ref={body} className="sh-body" data-loss={byLoss ? (details ? 'details' : 'simple') : undefined}>
         <Top
           face={<Face of={a?.symbol ?? id} share={a?.group === 'stock'} />}
           name={`${up ? 'Long' : 'Short'} ${a?.name ?? id}`}
@@ -659,6 +677,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
             .join(', ')}
           market={market}
         />
+        {byLoss && <div className="lossQuestion">{LOSS_QUESTION}</div>}
         <Amount
           label={byLoss ? LOSS_QUESTION : byRisk ? 'Loss at the stop' : 'Worth'}
           unit="$"
@@ -679,6 +698,11 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           means={byRisk ? (risk ? cash(risk) : null) : v?.value ? cash(v.value) : null}
           wrong={trouble?.field === 'size' && trouble.weight === 'stops' ? plain(trouble.words) : null}
         />
+        {byLoss && (
+          <button type="button" className="lossDetails" aria-expanded={details} onClick={() => expand(!details)}>
+            Details
+          </button>
+        )}
         <Whens
           on={kind}
           turn={whenTo}
@@ -871,12 +895,20 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         off={!ready}
         step={stepOf(trouble)}
         press={() => draft && ready && open({ k: 'sure', draft }, at)}
-        note={stuck ? <span className="warn">{stuck}</span> : byLoss ? (lossLine ?? LOSS_QUESTION) : <>You can use {cash(account?.free)}</>}
+        note={
+          stuck ? (
+            <span className="warn">{stuck}</span>
+          ) : byLoss ? (
+            <span className="lossSummary">{lossLine}</span>
+          ) : (
+            <>You can use {cash(account?.free)}</>
+          )
+        }
         answer={
           stuck ? (
             stuck
-          ) : lossLine ? (
-            lossLine
+          ) : byLoss ? (
+            <span className="lossSummary">{lossLine}</span>
           ) : !v ? null : less ? (
             v.earns ? (
               <>

@@ -2827,3 +2827,36 @@
     outline: 0;
   }
 }
+
+/* Keep the ordinary ticket mounted so its stop and keyboard controls are the ones used in Details. */
+.summit .ticket .orderForm[data-loss] {
+  & .lossDetails {
+    align-self: flex-start;
+    color: var(--dim);
+    padding-block: 4px;
+  }
+  & .lossDetails::before {
+    content: '▸ ';
+  }
+  & .lossDetails[aria-expanded='true']::before {
+    content: '▾ ';
+  }
+  & .orderAction > small {
+    display: block;
+    min-height: calc(4lh + 5px);
+    align-content: end;
+    color: var(--fg);
+    font-size: 12px;
+  }
+  & .lossPrice {
+    display: inline;
+    font: inherit;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    padding: 0;
+  }
+  &[data-loss='simple'] > :is(.chips, .toggles, .exitFields, .estimate, .profile, .levels, .slips, .exitChips) {
+    display: none;
+  }
+}

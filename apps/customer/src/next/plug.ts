@@ -580,9 +580,10 @@ export interface Example {
  * How big: in the coin, in dollars, by the most this trade may lose at its stop, fees included, or as a share of the most that fits now:
  * "1" is Max. The most leaves room for the fee and for the worst price the order may get, and is never so big that liquidation comes
  * before the stop, so it is never refused for its size. Its preview says what that is in dollars (`value`) and in the coin (`size`).
- * For one entry, `atReach` sizes for a worse fill at the exchange’s bound while keeping the actual stop.
+ * For one entry with Loss, `atReach` selects the sizing price (true for the exchange bound, false for the stop).
+ * Omitted for the original Risk unit, including ladders and waiting orders.
  */
-export type Size = { in: 'base'; amount: Dec } | { in: 'quote'; amount: Dec } | { in: 'risk'; amount: Dec; atReach?: true } | { in: 'free'; amount: Dec };
+export type Size = { in: 'base'; amount: Dec } | { in: 'quote'; amount: Dec } | { in: 'risk'; amount: Dec; atReach?: boolean } | { in: 'free'; amount: Dec };
 
 /** What a person is about to do. A new trade always says something about its stop: a price, or 'none' in so many words. */
 export type Draft = /** `wait`: the waiting order it carries out. Once it went out, that one is over. */ { wait?: string } & (
