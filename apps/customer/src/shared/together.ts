@@ -244,7 +244,8 @@ export function gatherer(
 
   async function ask(parts: BatchedPart[], token: string) {
     const alone = () => parts.forEach(({ part }) => settlePart(part, null));
-    if (parts.length === 1) return alone();
+    const only = parts.length === 1 ? parts[0]?.part : undefined;
+    if (only?.waiters.size === 1) return alone();
     const batchController = new AbortController();
     const inFlightCleanups: Array<() => void> = [];
     let remaining = 0;
@@ -268,6 +269,8 @@ export function gatherer(
     pruneIdleTokens(token);
     inFlight.set(token, (inFlight.get(token) ?? 0) + 1);
     try {
+      // Several readers asked for the same URL. Falling back here would send one GET per reader (project-state#5640).
+      if (only) return settlePart(only, { response: await send(only.url, token, batchController.signal) });
       const params = parts.map(({ part }) => `ask=${encodeURIComponent(part.url)}`);
       parts.forEach(({ etag }, idx) => {
         if (etag !== undefined) params.push(`inm=${encodeURIComponent(`${idx}:${etag}`)}`);
