@@ -1,6 +1,6 @@
 /** The first part of Home uses the same market data, layout and controls as a return visit. */
-import { useContext, useRef, useState, type ReactNode } from 'react';
-import { Face, HouseIs, cash, useKnown, usePlug } from '../columns/kit.tsx';
+import { useRef, useState, type ReactNode } from 'react';
+import { Face, cash, useKnown, usePlug } from '../columns/kit.tsx';
 import { baseOf } from '../columns/trail.ts';
 import { type First } from './entry.ts';
 import { Risk } from './risk.tsx';
@@ -9,7 +9,6 @@ import './first.css';
 /** `beside`: what stands next to it for somebody without an account. Every sum of the other half begins with a balance, and they have none. */
 export function Welcome({ first, phone = false, beside }: { first: First; phone?: boolean; beside?: ReactNode }) {
   const plug = usePlug();
-  const house = useContext(HouseIs);
   const [help, explain] = useState(false),
     [why, warn] = useState('');
   const input = useRef<HTMLInputElement>(null);
@@ -148,17 +147,6 @@ export function Welcome({ first, phone = false, beside }: { first: First; phone?
                 <span aria-hidden="true">→</span>
               </button>
             ) : null}
-          </div>
-        ) : null}
-        {plug.replay && house?.leave ? (
-          <div className="ft-alt">
-            <button type="button" onClick={() => house.leave?.({ room: 'replay' })}>
-              <span className="ft-offer">
-                <b>Both futures</b>
-                <small>Live a trader’s worst ten minutes twice</small>
-              </span>
-              <span aria-hidden="true">→</span>
-            </button>
           </div>
         ) : null}
         {now?.at === 'copied' || now?.at === 'read' ? (
