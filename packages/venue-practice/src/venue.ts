@@ -149,6 +149,7 @@ import {
   type PracticeOptions,
   type RealBook,
   type RealPrices,
+  type RealTrade,
 } from './engine.js';
 import { feeOn, PRACTICE_FEE_SCHEDULE, tierAt, volumeOf } from './fees.js';
 import { BPS_PER_X, PRICE_SIGNIFICANT_FIGURES, symbolOf } from './market.js';
@@ -253,6 +254,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   private readonly paysOn: UserVenueWithdrawalNetwork | null;
   private lastNonce = 0;
   private listings: Map<string, AsOf<readonly UserVenueMarket[]>> | null = null;
+  private spotDaysCache: AsOf<readonly VenueSpotDay[]> | null = null;
+  private spotNowCache: AsOf<readonly VenueSpotNow[]> | null = null;
+  private perpetualPricesCache: AsOf<readonly VenuePerpetualPrice[]> | null = null;
   private readonly joinFills = joiner<UserVenueFill>();
   private readonly joinFundings = joiner<UserVenueFundingPayment>();
   private readonly copies: AccountCopies | null;
@@ -376,19 +380,29 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     this.store.forgetActionsBefore(now - ACTIONS_FORGOTTEN_AFTER_MS);
   }
 
-  override onPrices(p: RealPrices): void {
-    if (this.markListeners.size === 0) {
-      super.onPrices(p);
-      return;
+  override onBook(book: RealBook): void {
+    super.onBook(book);
+    if (this.spotNowCache !== null && isOwnable(book.coin) && this.traded.has(symbolOf(book.coin))) {
+      this.spotNowCache = null;
     }
+  }
+
+  override onPrices(p: RealPrices): void {
     const m = this.traded.get(symbolOf(p.coin));
     if (!m) {
       super.onPrices(p);
       return;
     }
-    const prevLive = this.hasLiveMark(m);
+    const prevDayOpen = isOwnable(m.coin) ? (m.prices?.dayOpen ?? null) : null;
+    const trackMarks = this.markListeners.size > 0;
+    const prevLive = trackMarks ? this.hasLiveMark(m) : false;
     const prevMark = prevLive && m.prices !== null ? m.prices.mark : null;
     super.onPrices(p);
+    this.perpetualPricesCache = null;
+    if (isOwnable(m.coin) && (m.prices?.dayOpen ?? null) !== prevDayOpen) {
+      this.spotDaysCache = null;
+    }
+    if (!trackMarks) return;
     const prices = m.prices;
     if (!m.fresh.prices || prices === null || prices.mark <= ZERO) {
       if (prevLive) {
@@ -407,20 +421,31 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     this.queueMarksFlush();
   }
 
+  override onTrades(coin: string, trades: readonly RealTrade[]): void {
+    const m = isOwnable(coin) ? this.traded.get(symbolOf(coin)) : undefined;
+    const prevLast = m?.prints.at(-1);
+    super.onTrades(coin, trades);
+    if (m && m.prints.at(-1) !== prevLast) this.spotNowCache = null;
+  }
+
   override onAway(coins: readonly string[], why: string): void {
-    if (this.markListeners.size === 0) {
-      super.onAway(coins, why);
-      return;
-    }
+    const trackMarks = this.markListeners.size > 0;
     let lostAny = false;
+    let touched = false;
+    let touchedOwnable = false;
     for (const coin of coins) {
       const m = this.traded.get(symbolOf(coin));
-      if (m && this.hasLiveMark(m)) {
+      if (!m) continue;
+      touched = true;
+      if (isOwnable(m.coin)) touchedOwnable = true;
+      if (trackMarks && this.hasLiveMark(m)) {
         lostAny = true;
         this.pendingMarks.delete(m.symbol);
       }
     }
     super.onAway(coins, why);
+    if (touched) this.perpetualPricesCache = null;
+    if (touchedOwnable) this.spotNowCache = null;
     if (!lostAny) return;
     this.syncMarksAfterAway(why);
   }
@@ -458,6 +483,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   protected override listingChanged(): void {
     this.listings = null;
+    this.spotDaysCache = null;
+    this.spotNowCache = null;
+    this.perpetualPricesCache = null;
   }
 
   /** Everybody's pages ask for this list, and it is long: for a moment they all get the same one per fee tier, which says when it was made. */
@@ -736,17 +764,19 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   /** A coin's day here is its future's. How much of the coin itself was traded nobody says. */
   async spotDays(): Promise<AsOf<readonly VenueSpotDay[]>> {
-    return this.asOf(
-      [...this.traded.values()]
-        .filter((m) => isOwnable(m.coin))
-        .map((m) => {
-          const openPrice = m.prices?.dayOpen;
-          return { symbol: coinSymbol(m.coin), ...(openPrice ? { openPrice } : {}) };
-        }),
-    );
+    if (this.spotDaysCache !== null) return this.spotDaysCache;
+    const list: VenueSpotDay[] = [];
+    for (const m of this.traded.values()) {
+      if (!isOwnable(m.coin)) continue;
+      const openPrice = m.prices?.dayOpen;
+      list.push({ symbol: coinSymbol(m.coin), ...(openPrice ? { openPrice } : {}) });
+    }
+    this.spotDaysCache = Object.freeze(this.asOf(Object.freeze(list)));
+    return this.spotDaysCache;
   }
 
   async spotNow(): Promise<AsOf<readonly VenueSpotNow[]>> {
+    if (this.spotNowCache !== null) return this.spotNowCache;
     const list: VenueSpotNow[] = [];
     for (const m of this.traded.values()) {
       if (!isOwnable(m.coin)) continue;
@@ -760,7 +790,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         newest: last ? { ...last, symbol } : null,
       });
     }
-    return this.asOf(list);
+    this.spotNowCache = Object.freeze(this.asOf(Object.freeze(list)));
+    return this.spotNowCache;
   }
 
   private readable(symbol: string): Market | null {
@@ -776,6 +807,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   async perpetualPrices(): Promise<AsOf<readonly VenuePerpetualPrice[]>> {
+    if (this.perpetualPricesCache !== null) return this.perpetualPricesCache;
     const list: VenuePerpetualPrice[] = [];
     let live = false;
     let last: Date | undefined;
@@ -795,7 +827,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     }
     if (list.length === 0) this.refuse('feed_stale', 'The live prices have not arrived yet.');
     list.sort((a, b) => a.symbol.localeCompare(b.symbol));
-    return this.asOf(list, live ? undefined : last);
+    this.perpetualPricesCache = Object.freeze(this.asOf(Object.freeze(list), live ? undefined : last));
+    return this.perpetualPricesCache;
   }
 
   async priceHistory(
