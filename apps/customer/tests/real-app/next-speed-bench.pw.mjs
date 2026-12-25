@@ -86,39 +86,43 @@ test('speed benchmark: Mac & Phone, cold, warm, desk, review, switch, cmd+k, 1h 
   for (const symbol of ['BTC-PERP', 'ETH-PERP']) {
     await signedOnVenue(venue, key, { kind: 'update_leverage', symbol, leverageBps: 50_000, marginMode: 'isolated' });
   }
-  // Open positions + resting limit orders + a few fills to simulate an active account
+  // Open positions + resting limit orders + fills to simulate a heavy active account
+  let btcStop = '50000';
   for (const symbol of ['BTC-PERP', 'ETH-PERP']) {
     const book = (await testVenue('/book', { symbol, depth: 5 })).body.value;
     const ask = book?.asks?.[0]?.price ?? (symbol === 'BTC-PERP' ? '100000' : '10000');
     const bid = book?.bids?.[0]?.price ?? (symbol === 'BTC-PERP' ? '10000' : '500');
     const crossPrice = String(Math.ceil(Number(ask) * 1.05));
     const restPrice = String(Math.max(1, Math.floor(Number(bid) * 0.5)));
-    for (let i = 0; i < 2; i++) {
+    if (symbol === 'BTC-PERP') btcStop = String(Math.max(1, Math.floor(Number(bid) * 0.85)));
+    for (let i = 0; i < 6; i++) {
       await signedOnVenue(venue, key, {
         kind: 'place_order',
         symbol,
         side: 'buy',
         type: 'limit',
         price: crossPrice,
-        amount: symbol === 'BTC-PERP' ? '0.02' : '0.2',
+        amount: symbol === 'BTC-PERP' ? '0.01' : '0.1',
         timeInForce: 'IOC',
         reduceOnly: false,
         clientOrderKey: `order:${owner}:bench-open-${symbol}-${i}`,
         builderFee: null,
       });
     }
-    await signedOnVenue(venue, key, {
-      kind: 'place_order',
-      symbol,
-      side: 'buy',
-      type: 'limit',
-      price: restPrice,
-      amount: symbol === 'BTC-PERP' ? '0.05' : '0.5',
-      timeInForce: 'GTC',
-      reduceOnly: false,
-      clientOrderKey: `order:${owner}:bench-limit-${symbol}`,
-      builderFee: null,
-    });
+    for (let i = 0; i < 2; i++) {
+      await signedOnVenue(venue, key, {
+        kind: 'place_order',
+        symbol,
+        side: 'buy',
+        type: 'limit',
+        price: String(Math.max(1, Math.floor(Number(restPrice) * (1 - i * 0.05)))),
+        amount: symbol === 'BTC-PERP' ? '0.05' : '0.5',
+        timeInForce: 'GTC',
+        reduceOnly: false,
+        clientOrderKey: `order:${owner}:bench-limit-${symbol}-${i}`,
+        builderFee: null,
+      });
+    }
   }
 
   await page.setViewportSize({ width: 1710, height: 980 });
@@ -244,7 +248,7 @@ test('speed benchmark: Mac & Phone, cold, warm, desk, review, switch, cmd+k, 1h 
   record('Mac Warm Desk (live)', warmDeskMs, stop());
 
   // 6. Desk Review (Open trade)
-  await fillTicket(page, { market: 'BTC-PERP', side: 'long', size: '0.01' });
+  await fillTicket(page, { market: 'BTC-PERP', side: 'long', size: '0.01', stop: btcStop });
   const submitBtn = page.locator('form[aria-label^="Order for "] button[type="submit"]');
   await expect(submitBtn).toBeEnabled({ timeout: 15_000 });
   stop = watchNet(page);
@@ -257,6 +261,23 @@ test('speed benchmark: Mac & Phone, cold, warm, desk, review, switch, cmd+k, 1h 
   record('Mac Desk Review (open trade -> Confirm enabled)', revConfirmMs, { dialogMs: Math.round(revDialogMs), ...stop() });
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
+
+  // 6b. Desk Cancel Review (click Cancel on first resting order if visible)
+  const openOrdersTab = page.getByRole('tab', { name: /Open orders/i }).first();
+  if (await openOrdersTab.isVisible().catch(() => false)) {
+    await openOrdersTab.click();
+    const cancelBtn = page.locator('button', { hasText: /^Cancel$/i }).first();
+    if (await cancelBtn.isVisible({ timeout: 5_000 }).catch(() => false)) {
+      stop = watchNet(page);
+      t0 = performance.now();
+      await cancelBtn.click();
+      await page.waitForSelector('dialog[open]', { timeout: 10_000 });
+      await page.waitForFunction(() => !!document.querySelector('dialog[open] button.primary:not([disabled])'), null, { timeout: 10_000 });
+      record('Mac Desk Cancel Review (-> Confirm enabled)', performance.now() - t0, stop());
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(200);
+    }
+  }
 
   // 7. Desk Market Switch (BTC -> ETH -> BTC)
   const m0 = await page.locator('form[aria-label^="Order for "]').getAttribute('aria-label');
@@ -371,6 +392,53 @@ test('speed benchmark: Mac & Phone, cold, warm, desk, review, switch, cmd+k, 1h 
     const phoneWarmMs = performance.now() - t0;
     await phone.waitForTimeout(1000);
     record('Phone Warm Home (live)', phoneWarmMs, stop());
+
+    // 10b. Phone Tab Switches (Markets, Money/Activity)
+    for (const tabName of ['Markets', 'Money', 'Home']) {
+      const tabBtn = phone.getByRole('button', { name: new RegExp(`^${tabName}$`, 'i') }).first();
+      if (await tabBtn.isVisible().catch(() => false)) {
+        stop = watchNet(phone);
+        t0 = performance.now();
+        await tabBtn.click();
+        await phone.waitForTimeout(50);
+        record(`Phone Tab -> ${tabName}`, performance.now() - t0, stop());
+      }
+    }
+
+    // 10c. Phone Wake after 1h asleep
+    stop = watchNet(phone);
+    const pWakeRes = phone.waitForResponse(
+      (r) => /\/api\/v1\/(together|venue\/positions|venue\/account)/.test(r.url()) && r.status() === 200,
+      {
+        timeout: 20_000,
+      },
+    );
+    await phone.evaluate(async () => {
+      const origNow = Date.now;
+      let shift = 0;
+      Date.now = () => origNow() + shift;
+      let hidden = false;
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') });
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+      hidden = true;
+      document.dispatchEvent(new Event('visibilitychange'));
+      await new Promise((r) => setTimeout(r, 100));
+      shift = 3_600_000;
+      hidden = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    t0 = performance.now();
+    await pWakeRes.catch(() => null);
+    await phone.waitForFunction(
+      () => /\$[\d,]+\.\d{2}/.test(document.body.innerText) && !/Checking your account|Loading…/.test(document.body.innerText),
+      null,
+      {
+        timeout: 20_000,
+      },
+    );
+    const pWakeMs = performance.now() - t0;
+    await phone.waitForTimeout(1000);
+    record('Phone Wake (after 1h asleep)', pWakeMs, stop());
   } finally {
     await phoneCtx.close();
   }
