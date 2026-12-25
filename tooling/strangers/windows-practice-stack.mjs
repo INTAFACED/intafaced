@@ -12,11 +12,14 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import bankDef from '../scripts/local-stack-services/bank.mjs';
 import edgeDef from '../scripts/local-stack-services/edge.mjs';
 import identityDef from '../scripts/local-stack-services/identity.mjs';
 import indexerDef from '../scripts/local-stack-services/indexer.mjs';
+import ledgerDef from '../scripts/local-stack-services/ledger.mjs';
 import notifyDef from '../scripts/local-stack-services/notify.mjs';
 import protocolDef from '../scripts/local-stack-services/protocol.mjs';
+import supportDef from '../scripts/local-stack-services/support.mjs';
 import tradeDef from '../scripts/local-stack-services/trade.mjs';
 import wsDef from '../scripts/local-stack-services/ws.mjs';
 import { CHAIN_PORTS, STACK_PORTS, TEST_CHAIN_ID, chainRecordPath, localStackState } from '../scripts/local-test-facts.mjs';
@@ -47,7 +50,27 @@ const EDGE_UPSTREAMS = {
   INDEXER_URL: 'indexer',
 };
 
-const ACTIVE_SERVICES = new Set(['identity', 'protocol', 'trade', 'indexer', 'notify', 'ws', 'edge']);
+function rustServiceBin(name) {
+  const exe = IS_WIN ? `svc-${name}.exe` : `svc-${name}`;
+  for (const dir of [path.join(REPO, 'target', 'release'), path.join(REPO, 'target', 'debug')]) {
+    const full = path.join(dir, exe);
+    if (fs.existsSync(full)) return full;
+  }
+  return null;
+}
+
+const HAS_RUST_BANK = Boolean(rustServiceBin('ledger') && rustServiceBin('bank'));
+const ACTIVE_SERVICES = new Set([
+  'identity',
+  'protocol',
+  'trade',
+  'indexer',
+  'notify',
+  'support',
+  'ws',
+  'edge',
+  ...(HAS_RUST_BANK ? ['ledger', 'bank'] : []),
+]);
 const OFF_UPSTREAMS = Object.entries(EDGE_UPSTREAMS)
   .filter(([, svc]) => !ACTIVE_SERVICES.has(svc))
   .map(([k]) => k);
@@ -260,7 +283,7 @@ END $$;
     ],
     { env: pgEnv },
   );
-  const schemas = ['identity', 'trade', 'protocol', 'indexer', 'notify'];
+  const schemas = ['identity', 'trade', 'protocol', 'indexer', 'notify', 'support', ...(HAS_RUST_BANK ? ['ledger', 'bank'] : [])];
   for (const s of schemas) {
     const setupSql = `
 DO $$ BEGIN
@@ -288,7 +311,7 @@ function dbUrl(user, secrets) {
 
 function runMigrations(secrets) {
   const tsxBin = path.join(REPO, 'node_modules', '.bin', IS_WIN ? 'tsx.cmd' : 'tsx');
-  for (const s of ['identity', 'protocol', 'trade', 'indexer', 'notify']) {
+  for (const s of ['identity', 'protocol', 'trade', 'indexer', 'notify', 'support']) {
     const cwd = path.join(REPO, 'services', `svc-${s}`);
     const script = path.join(cwd, 'scripts', 'migrate.ts');
     console.log(`[win-stack] migrating svc-${s}...`);
@@ -297,6 +320,16 @@ function runMigrations(secrets) {
       shell: IS_WIN,
       env: { ...process.env, DATABASE_URL: dbUrl(`svc_${s}`, secrets), DATABASE_SSL: 'false' },
     });
+  }
+  if (HAS_RUST_BANK) {
+    for (const s of ['ledger', 'bank']) {
+      const bin = rustServiceBin(s);
+      console.log(`[win-stack] migrating svc-${s} (Rust)...`);
+      runSyncOrThrow(bin, ['migrate'], {
+        cwd: REPO,
+        env: { ...process.env, DATABASE_URL: dbUrl(`svc_${s}`, secrets), DATABASE_SSL: 'false' },
+      });
+    }
   }
 }
 
@@ -380,6 +413,7 @@ async function main() {
   process.env.LOCAL_STACK_SHORT_WAY_IN = 'on';
   process.env.LOCAL_STACK_TEST_MARKETS = 'off';
   process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET = 'test';
+  process.env.LOCAL_STACK_BANK_DEPOSIT_CUSTODY = 'off';
   process.env.LOCAL_STACK_STATE = stateDir;
 
   if (mode === '__serve-venue') {
@@ -530,12 +564,19 @@ async function main() {
     testChain: () => chain,
   };
 
+  if (HAS_RUST_BANK) {
+    const ledgerLog = spawnSub('ledger', [rustServiceBin('ledger')], ledgerDef(deps).env(), REPO);
+    await waitHttp(`http://${HOST}:${PORTS.ledger}/health`, 'svc-ledger', 60_000, ledgerLog);
+    console.log(`[win-stack] svc-ledger ready on :${PORTS.ledger}`);
+  }
+
   const svcEntries = [
     { name: 'identity', def: identityDef(deps), port: PORTS.identity },
     { name: 'protocol', def: protocolDef(deps), port: PORTS.protocol },
     { name: 'trade', def: tradeDef(deps), port: PORTS.trade },
     { name: 'indexer', def: indexerDef(deps), port: PORTS.indexer },
     { name: 'notify', def: notifyDef(deps), port: PORTS.notify },
+    { name: 'support', def: supportDef(deps), port: PORTS.support },
     { name: 'ws', def: wsDef(deps), port: PORTS.ws },
   ];
 
@@ -547,6 +588,12 @@ async function main() {
       console.log(`[win-stack] svc-${name} ready on :${port}`);
     }),
   );
+
+  if (HAS_RUST_BANK) {
+    const bankLog = spawnSub('bank', [rustServiceBin('bank')], bankDef(deps).env(), REPO);
+    await waitHttp(`http://${HOST}:${PORTS.bank}/health`, 'svc-bank', 60_000, bankLog);
+    console.log(`[win-stack] svc-bank ready on :${PORTS.bank}`);
+  }
 
   // Edge with unused upstreams explicitly off
   const edgeEnv = { ...edgeDef(deps).env(), EDGE_UPSTREAMS_OFF: OFF_UPSTREAMS.join(',') };

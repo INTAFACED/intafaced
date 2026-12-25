@@ -278,6 +278,16 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
   pictures.push(p0);
 
   for (const step of tape.steps ?? []) {
+    // Wait briefly if the app is mid-load ("Reading your account..." or "Waiting for your wallet")
+    // so fast machine replay doesn't outrun async hydration that a human naturally waits out.
+    const settleDeadline = Date.now() + 12_000;
+    while (Date.now() < settleDeadline) {
+      const busy = await page
+        .evaluate(() => /Reading your account|Checking your account|Waiting for your wallet/i.test(document.body?.innerText ?? ''))
+        .catch(() => false);
+      if (!busy) break;
+      await waitMs(400);
+    }
     const t0 = Date.now();
     try {
       if (step.action === 'click_xy') {
