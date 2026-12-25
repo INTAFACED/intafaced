@@ -1205,7 +1205,14 @@ export function createSending(deps: SendingDeps) {
       if (now.ok && (now.data.state === 'never_sent' || now.data.state === 'refused')) return ends(kept, id, why);
       return null;
     }
-    if (result.kind === 'wallet_failed' || !result.code || result.code === PREPARE_UNREAD || result.code === 'idempotency.in_progress')
+    if (
+      result.kind === 'wallet_failed' ||
+      !result.code ||
+      result.code === PREPARE_UNREAD ||
+      result.code === 'edge.module_killed' ||
+      result.code === 'edge.upstream_unwired' ||
+      result.code === 'idempotency.in_progress'
+    )
       return waits(kept, id, why);
     if (result.code === 'identity.step_up_required') {
       const again = no(result.code, 'That confirmation ran out. Confirm once more. Nothing left.');
