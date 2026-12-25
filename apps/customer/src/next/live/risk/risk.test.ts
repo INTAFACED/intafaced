@@ -110,7 +110,9 @@ describe('what can hurt', () => {
       fix: { do: 'close', share: '0.5' },
     });
     // an equity that wasn't read is no share of anything
-    expect(said(own([position()]), { equity: null })[0]?.words).toBe('BTC has no stop. 9% lower · Liquidation: ≈−$10.00.');
+    expect(said(own([position()]), { equity: null })[0]?.words).toBe(
+      'BTC has no stop. 9% lower · Liquidation: ≈−$9.00 by its price, at worst ≈−$10.00.',
+    );
   });
 
   // Catches: "up to $4,094" under a trade that loses twice that when the price goes to nothing, and "no stop" for one that a stop covers in part.
@@ -119,7 +121,8 @@ describe('what can hurt', () => {
     const far = { liquidationPrice: { known: false, none: true } } as const;
     expect(short(said(own([position(far)]))[0])).toEqual(['BTC has no stop', '50', 'if it falls 50%']);
     expect(short(said(own([position({ ...far, side: 'short' })]))[0])).toEqual(['BTC has no stop', '50', 'if it rises 50%']);
-    expect(short(said(own([position()]))[0])).toEqual(['BTC has no stop', '10', 'if it falls 9%']);
+    // Catches: the 10 that a liquidation can take at worst under the same words as the 9 that the trade's own page says for that price.
+    expect(short(said(own([position()]))[0])).toEqual(['BTC has no stop', '10', 'at worst, if it falls 9%']);
     // of 1, 0.4 is sold at 95 and makes −2; the 0.6 that is left goes on to 50 and makes −30
     const inPart = said(own([position(far)], { orders: [stop('95', '0.4')] }))[0];
     expect(short(inPart)).toEqual(['BTC: 0.6 of 1 has no stop', '32', 'if it falls 50%']);
@@ -130,11 +133,15 @@ describe('what can hurt', () => {
     const two = [stop('95', '0.4'), { ...stop('93', '0.2'), venueOrderId: '2', venueClientOrderId: 'c2' }];
     expect(said(own([position(far)], { orders: two }))[0]?.fix).toMatchObject({ stop: '97' });
     // it is there, and it is the exchange that is met first
-    expect(short(said(own([position()], { orders: [stop('90')] }))[0])).toEqual(['BTC: the stop comes too late', '10', 'if it falls 9%']);
+    expect(short(said(own([position()], { orders: [stop('90')] }))[0])).toEqual([
+      'BTC: the stop comes too late',
+      '10',
+      'at worst, if it falls 9%',
+    ]);
     expect(short(said(own([position()], { orders: [stop('95')] }))[0])).toEqual([
       'BTC is 9% from liquidation',
       '10',
-      'there, without its stop',
+      'at worst there, without its stop',
     ]);
   });
 
@@ -246,7 +253,7 @@ describe('with the trade that is being drafted', () => {
     // the part with the stop loses 5 there, and the other one all of its 10
     expect(first).toMatchObject({ kind: 'no stop', draft: true, cost: '15', title: 'BTC: 1 of 2 has no stop', fix: null });
     expect(first?.words).toBe(
-      'With this trade: The stop on BTC covers 1 of 2. 9% lower · Liquidation: ≈−$15.00, 1.5% of equity, if that stop fills.',
+      'With this trade: The stop on BTC covers 1 of 2. 9% lower · Liquidation: ≈−$14.00 by its price, at worst ≈−$15.00, 1.5% of equity, if that stop fills.',
     );
   });
 

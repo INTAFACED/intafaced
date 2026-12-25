@@ -54,6 +54,8 @@ const TENTH = SCALE / 10n;
 const HALF = SCALE / 2n;
 /** A little past the liquidation price, so that rounding never leaves the price just before it. */
 const OVER = SCALE / 100n;
+/** As good as at the liquidation price, and not there yet: the exchange has taken nothing for itself. */
+const HAIR = SCALE / 1_000_000_000n;
 /** The jump that is reckoned with after a time without a price from outside. */
 const GAP = SCALE / 20n;
 const SOON_MS = 2 * 86_400_000;
@@ -189,6 +191,10 @@ function ranked(around: Around): Ranked[] {
     /** How far the price has to go until the exchange closes it: with a part closed by its stop, what is left can stand longer. */
     const reach = inPart ? leftUntil(account, one) : far;
     const toEnd = reach === null || reach > HALF ? null : lossAt(add(reach > ZERO ? reach : ZERO, OVER));
+    /** Until that price, as the trade's own page counts it. What the exchange may keep beyond it, with a shared margin all of the account, is the worst of it. */
+    const until = toEnd === null || reach === null || reach <= HAIR ? null : lossAt(sub(reach, HAIR));
+    const atEnd = (cost: Scaled): string =>
+      until !== null && until > ZERO && until < cost ? `≈−${cash(until)} by its price, at worst ${loss(cost)}` : `at worst ${loss(cost)}`;
     const stops = cover.kind === 'whole';
     if (!stops) {
       const fires = firedOf(one, account.orders ?? []);
@@ -211,7 +217,7 @@ function ranked(around: Around): Ranked[] {
       const then =
         cost === null
           ? 'What that can cost can’t be worked out right now'
-          : `${pct(move > ZERO ? move : ZERO)} ${way}${toEnd === null ? '' : ' · Liquidation'}: ${loss(cost)}${inPart ? ', if that stop fills' : ''}`;
+          : `${pct(move > ZERO ? move : ZERO)} ${way}${toEnd === null ? '' : ' · Liquidation'}: ${toEnd === null ? loss(cost) : atEnd(cost)}${inPart ? ', if that stop fills' : ''}`;
       put(near || fired ? 0 : 1, cost ?? value, {
         kind,
         market,
@@ -224,7 +230,7 @@ function ranked(around: Around): Ranked[] {
             : covered > ZERO
               ? `${name}: ${num(sub(size, covered))} of ${num(size)} has no stop`
               : `${name} has no stop`,
-        when: goes(move),
+        when: toEnd === null ? goes(move) : `at worst, ${goes(move)}`,
         fix: fired ? null : fix,
       });
     } else {
@@ -232,10 +238,10 @@ function ranked(around: Around): Ranked[] {
         put(0, toEnd ?? value, {
           kind: 'near liquidation',
           market,
-          words: `${name} is ${pct(far > ZERO ? far : ZERO)} from its liquidation. ${toEnd === null ? 'What that costs can’t be worked out right now' : `Without its stop that is ${loss(toEnd)}`}.`,
+          words: `${name} is ${pct(far > ZERO ? far : ZERO)} from its liquidation. ${toEnd === null ? 'What that costs can’t be worked out right now' : `Without its stop that is ${atEnd(toEnd)}`}.`,
           cost: toEnd === null ? null : str(toEnd),
           title: `${name} is ${pct(far > ZERO ? far : ZERO)} from liquidation`,
-          when: 'there, without its stop',
+          when: 'at worst there, without its stop',
           far: str(far > ZERO ? far : ZERO),
           fix: half(market),
         });
@@ -338,7 +344,7 @@ function together({ account, equity }: Around, half: (market: MarketId) => Draft
         weight: worst.lost,
         kind: 'crash',
         market: null,
-        words: `Everything 20% ${worst.falls ? 'lower' : 'higher'}: ${blind ? 'what that costs can’t be worked out right now, and a liquidation can’t be ruled out' : `${loss(worst.lost)}${worst.fell ? '. That liquidates you' : ', stops included'}`}.`,
+        words: `Everything 20% ${worst.falls ? 'lower' : 'higher'}: ${blind ? 'what that costs can’t be worked out right now, and a liquidation can’t be ruled out' : `${worst.fell ? 'at worst ' : ''}${loss(worst.lost)}${worst.fell ? '. That liquidates you' : ', stops included'}`}.`,
         cost: blind ? null : str(worst.lost),
         fix,
       },
