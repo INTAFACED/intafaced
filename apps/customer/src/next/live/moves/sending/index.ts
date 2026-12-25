@@ -22,6 +22,7 @@ import type { Live } from '../../../plug';
 import * as account from '../../account';
 import { quotes } from '../../market';
 import { flying, places } from '../../money';
+import { paidElsewhere } from '../../money/copied';
 import { listed } from '../../money/lists';
 import { names } from '../../money/named';
 import { isFlying, peopleOf } from '../../money/moves';
@@ -294,19 +295,30 @@ const atWork = (() => {
 
 /** The moves this browser wrote down, the open ones first. Those the exchange lists too are told with what it says. */
 const rows: Live<readonly Row[]> = live(account.whose, (get): Answer<readonly Row[]> => {
-  const now = get(its);
-  if (now === null) return { missing: 'unread', why: UNKEPT.why };
-  if (now.length === 0) return { value: [], at: Date.now() };
+  const [own, elsewhere, { address }] = [get(its), paidElsewhere(get), get(owner)];
+  if (own === null) return { missing: 'unread', why: UNKEPT.why };
+  if (own.length === 0) return { value: [], at: Date.now() };
   const [out, into] = [account.withdrawals(get), account.deposits(get)];
+  const outOf = ({ nonce }: Entry) => (has(out) && nonce !== null ? out.value.find((each) => each.nonce === nonce) : undefined);
+  // One from before a move named its account: where the exchange tells its accounts apart and this one's list lacks it, another account paid it out.
+  const apart = address !== null && get(account.standing(address)) !== null && has(out);
+  const now = own.filter(
+    (one) => !(apart && one.kind === 'withdraw' && one.account === null && one.is === 'left' && one.nonce !== null && !outOf(one)),
+  );
   const came = now.some((one) => one.kind === 'deposit' && one.tx !== null) ? account.arrivals(get) : LOADING;
+  const paidIn = (one: Entry) => {
+    const seen = depositIn(one.tx, into, came);
+    // until it is known what another account of theirs received, nobody can say that one which no list has is still on its way
+    return elsewhere === null && one.tx !== null && seen.in === undefined ? { ...seen, unread: true } : seen;
+  };
   const [called, busy, fly] = [names(get), get(atWork), get(flying)];
   const flies = 'value' in fly ? fly.value : [];
   const value = now.map((one) =>
     rowOf(
       one,
       {
-        out: has(out) && one.nonce !== null ? out.value.find((each) => each.nonce === one.nonce) : undefined,
-        ...(one.kind === 'deposit' ? depositIn(one.tx, into, came) : {}),
+        out: outOf(one),
+        ...(one.kind === 'deposit' ? paidIn(one) : {}),
         flying: one.to === null && isFlying((one.kind === 'withdraw' ? one.nonce : one.tx) ?? '', flies),
       },
       Date.now(),
