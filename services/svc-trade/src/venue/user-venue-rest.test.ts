@@ -333,6 +333,108 @@ describe('/api/v1/venue/*', () => {
     expect(res.statusCode, res.body).toBe(200);
     expect(res.json().value.asset).toBe('USDC-PERP');
   });
+
+  // Catches: unread `figures` payload re-added to default balance/position reads (4x-5.5x JSON bloat on every 2s poll); Zod strips unknown keys so types, schemas and existing tests miss it.
+  it('omits unread figures on balances and positions by default and includes them only when includeFigures=true', async () => {
+    const me = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue rest figures opt-in')));
+    const maker = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue rest figures maker')));
+    const mine = me.address.toLowerCase();
+    const makerAddr = maker.address.toLowerCase();
+    const account = { venueId: sim.venue.id, owner: mine, subAccount: null };
+    const makerAccount = { venueId: sim.venue.id, owner: makerAddr, subAccount: null };
+    sim.deposit(account, 'USDC', parseAmount('1000'), 'chain:rest-figures-opt-in:1');
+    sim.deposit(makerAccount, 'USDC', parseAmount('1000'), 'chain:rest-figures-opt-in:maker');
+    const post = async <T>(path: string, body: unknown): Promise<T> => {
+      const res = await fetch(`${url}${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      expect(res.status, await res.clone().text()).toBe(200);
+      return (await res.json()) as T;
+    };
+    const act = async (signerKey: typeof me, acct: typeof account, intent: Record<string, unknown>) => {
+      const prepared = await post<{ typedData: TestVenueTypedData; digest: string }>('/prepare', {
+        account: acct,
+        signer: { role: 'owner', address: acct.owner },
+        intent,
+      });
+      const t = prepared.typedData;
+      const sig = await signerKey.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
+      const submitted = await post<{ definite: boolean; accepted?: boolean }>('/submit', {
+        prepared,
+        signature: { digest: prepared.digest, signature: sig, signedBy: acct.owner },
+      });
+      expect(submitted).toMatchObject({ definite: true, accepted: true });
+    };
+    await act(maker, makerAccount, { kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 50_000, marginMode: 'isolated' });
+    await act(maker, makerAccount, {
+      kind: 'place_order',
+      symbol: 'BTC-PERP',
+      side: 'sell',
+      type: 'limit',
+      amount: '0.01',
+      price: '60000',
+      timeInForce: 'GTC',
+      reduceOnly: false,
+      clientOrderKey: `order:${makerAddr}:btc-perp:figures-maker`,
+      builderFee: null,
+    });
+    await act(me, account, { kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 50_000, marginMode: 'isolated' });
+    await act(me, account, {
+      kind: 'place_order',
+      symbol: 'BTC-PERP',
+      side: 'buy',
+      type: 'limit',
+      amount: '0.01',
+      price: '60000',
+      timeInForce: 'IOC',
+      reduceOnly: false,
+      clientOrderKey: `order:${mine}:btc-perp:figures-opt-in`,
+      builderFee: null,
+    });
+
+    await mount(door());
+
+    const balDefault = await app.inject({ method: 'GET', url: `/api/v1/venue/balances?owner=${mine}` });
+    expect(balDefault.statusCode, balDefault.body).toBe(200);
+    expect(balDefault.json()).not.toHaveProperty('figures');
+    const usdc = balDefault.json().value.find((b: { asset: string }) => b.asset === 'USDC');
+    expect(usdc).toBeDefined();
+
+    const balFalse = await app.inject({ method: 'GET', url: `/api/v1/venue/balances?owner=${mine}&includeFigures=false` });
+    expect(balFalse.statusCode, balFalse.body).toBe(200);
+    expect(balFalse.json()).not.toHaveProperty('figures');
+
+    const balWith = await app.inject({ method: 'GET', url: `/api/v1/venue/balances?owner=${mine}&includeFigures=true` });
+    expect(balWith.statusCode, balWith.body).toBe(200);
+    const usdcFig = balWith.json().figures.find((f: { asset: string }) => f.asset === 'USDC');
+    expect(usdcFig).toMatchObject({
+      asset: 'USDC',
+      free: { state: 'known', amount: usdc.free, reason: null },
+      locked: { state: 'known', amount: usdc.locked, reason: null },
+      total: { state: 'known', amount: usdc.total, reason: null },
+    });
+
+    const posDefault = await app.inject({ method: 'GET', url: `/api/v1/venue/positions?owner=${mine}` });
+    expect(posDefault.statusCode, posDefault.body).toBe(200);
+    expect(posDefault.json()).not.toHaveProperty('figures');
+    const btc = posDefault.json().value.find((row: { symbol: string }) => row.symbol === 'BTC-PERP');
+    expect(btc).toMatchObject({ symbol: 'BTC-PERP', side: 'long', size: '0.01' });
+
+    const posWith = await app.inject({ method: 'GET', url: `/api/v1/venue/positions?owner=${mine}&includeFigures=true` });
+    expect(posWith.statusCode, posWith.body).toBe(200);
+    const btcFig = posWith.json().figures.find((f: { symbol: string }) => f.symbol === 'BTC-PERP');
+    expect(btcFig).toMatchObject({
+      symbol: 'BTC-PERP',
+      side: 'long',
+      size: { state: 'known', amount: btc.size, reason: null },
+      entryPrice: { state: 'known', amount: btc.entryPrice, reason: null },
+      markPrice: { state: 'known', amount: btc.markPrice, reason: null },
+      unrealisedPnl: { state: 'known', amount: btc.unrealisedPnl, reason: null },
+      margin: { state: 'known', amount: btc.margin, reason: null },
+    });
+  });
 });
 
 describe('/api/v1/venue/demo (J-cex-spot-15 #8)', () => {
