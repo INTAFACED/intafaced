@@ -98,9 +98,9 @@
     animation: in 0.3s var(--ease);
   }
 }
+/* A page only slides to its place, and never begins unseen: where the machine draws late, its first picture stands for seconds. So do the review and the receipt. */
 @keyframes in {
   from {
-    opacity: 0;
     translate: 12px 0;
   }
 }
@@ -1326,7 +1326,6 @@
 }
 @keyframes swap {
   from {
-    opacity: 0;
     translate: 0 10px;
   }
 }
@@ -1505,12 +1504,7 @@
 }
 @keyframes slip {
   from {
-    opacity: 0;
     translate: 0 -14px;
-    clip-path: inset(0 0 70% 0 round 22px);
-  }
-  to {
-    clip-path: inset(0 0 0 0 round 22px);
   }
 }
 @keyframes draw {
