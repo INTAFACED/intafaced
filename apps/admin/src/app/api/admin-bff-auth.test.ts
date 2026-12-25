@@ -9,7 +9,6 @@ import { GET as bankOpsTransferGet } from './bank-ops/transfer/route.js';
 import { GET as p2pOpsGet } from './p2p-ops/route.js';
 import { GET as p2pRulingGet, POST as p2pRulingPost } from './p2p-ops/ruling/route.js';
 import { GET as identityKeysGet, POST as identityKeysPost } from './identity-ops/keys/route.js';
-import { GET as identityOauthGet, POST as identityOauthPost } from './identity-ops/oauth/route.js';
 import { ADMIN_COOKIE, founderCookie, sealFounderSession, type FounderSession } from '../../lib/founder-session.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
@@ -44,8 +43,6 @@ const routes = [
   ['POST /api/p2p-ops/ruling', p2pRulingPost, 'POST'],
   ['GET /api/identity-ops/keys', identityKeysGet, 'GET'],
   ['POST /api/identity-ops/keys', identityKeysPost, 'POST'],
-  ['GET /api/identity-ops/oauth', identityOauthGet, 'GET'],
-  ['POST /api/identity-ops/oauth', identityOauthPost, 'POST'],
 ] as const;
 
 function configure() {

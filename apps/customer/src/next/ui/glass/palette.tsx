@@ -1,4 +1,5 @@
 import { idea, useExample, useFirstLine } from '../first/entry.ts';
+import { question, usePriceCommand } from '../first/scenario.tsx';
 /**
  * The one line. It lies at the top of every room: type a coin, a person or what should happen. Under it stands what it found, and beside
  * that what the chosen one is or would do, before anything is pressed. Enter goes there; whatever moves money goes to its review first.
@@ -606,7 +607,19 @@ function found(
 /** What stays free between the card and the picture that answers, and how narrow the card may get before it lies over it after all. */
 const GAP = 14,
   LEAST = 290;
-export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd: ReturnType<typeof useCommand> }): JSX.Element {
+export function Palette({
+  plug,
+  go,
+  cmd,
+  home,
+  reviewing,
+}: {
+  plug: Plug;
+  go(p: Page): void;
+  cmd: ReturnType<typeof useCommand>;
+  home: boolean;
+  reviewing: boolean;
+}): JSX.Element {
   const field = useRef<HTMLInputElement>(null),
     s = useSyncExternalStore(cmd.c.watch, cmd.c.read, cmd.c.read),
     lens = useLens<HTMLDivElement>(12, 24, 56),
@@ -670,15 +683,7 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
     others = answer ? entries.filter((e, i) => i !== at && e.row?.thing.is === 'line' && !e.off).slice(0, 3) : [],
     move = answer ? whatIf(s.text) : null,
     lists = s.open && !answer && entries.length > 0;
-  useEffect(() => {
-    if (move === null) return;
-    times?.line.put({ is: 'if', move }, true);
-    return () => {
-      if (!stays.current) times?.line.now();
-      stays.current = false;
-    };
-  }, [move, times]);
-  const stays = useRef(false);
+  const stays = usePriceCommand(times?.line, move, home, () => shut());
   // On Home the answer to "what if everything falls 10%" stands in the picture itself, so the card ends where that side of it begins. Counted from
   // the middle of the line, which stays where it is while the line grows.
   const line = useRef<HTMLDivElement>(null),
@@ -708,7 +713,7 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
       return;
     }
     if (move !== null && answer) {
-      stays.current = true;
+      stays.current = home;
       shut();
       return;
     }
@@ -853,21 +858,17 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
                 <div className="a-top">
                   {move === null ? on!.face : <Sign of="line" />}
                   <h4 aria-live="polite">
-                    {move === null
-                      ? on!.title
-                      : `If everything ${move < 0 ? 'falls' : 'rises'} ${Math.abs(move * 100)
-                          .toFixed(1)
-                          .replace('.0', '')}%`}
+                    {move === null ? on!.title : reviewing ? 'Finish the review first' : home ? 'Price scenario' : question(move)}
                   </h4>
                   {move === null ? <small>{on!.note}</small> : null}
                   {on!.verb === null ? null : (
                     <button type="button" className="main-do" onPointerDown={(e) => e.preventDefault()} onClick={() => take(on)}>
-                      {move !== null ? 'Keep it so' : (on!.verb ?? 'Review')}
+                      {move !== null ? (home ? 'Keep it so' : 'Close') : (on!.verb ?? 'Review')}
                       <kbd>↵</kbd>
                     </button>
                   )}
                 </div>
-                <GoIs.Provider value={to}>{on!.sum}</GoIs.Provider>
+                {move !== null && (reviewing || home) ? null : <GoIs.Provider value={to}>{on!.sum}</GoIs.Provider>}
                 <div className="a-more">
                   <span>
                     {on!.foot !== undefined

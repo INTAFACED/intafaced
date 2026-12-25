@@ -37,17 +37,10 @@ const SERVICE_CALLS: [(&str, &[&str]); 3] = [
 ];
 
 /// The calls anybody may make, signed in or not.
-const PUBLIC_CALLS: [&str; 5] = [
-    "autoInvest.policy",
-    "business.policy",
-    "eligibility.get",
-    "health",
-    "safety.regionNotice",
-];
+const PUBLIC_CALLS: [&str; 2] = ["autoInvest.policy", "health"];
 
-const REST_DOORS: [(&str, &str); 5] = [
+const REST_DOORS: [(&str, &str); 4] = [
     ("/internal/closure-check", "svc-identity"),
-    ("/internal/agents/team-membership", "svc-agents"),
     ("/internal/agents/usage-payment", "svc-agents"),
     ("/internal/restore/watermark", "svc-ops"),
     ("/internal/capital/partner-reserves", "svc-ops"),

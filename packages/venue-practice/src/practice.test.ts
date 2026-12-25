@@ -1177,7 +1177,7 @@ describe('as Hyperliquid answered the same', () => {
 });
 
 // Catches: a line of what an account was worth that leaves out what it is worth now, starts after what the first trade cost, or moves a point.
-it('draws the worth of an account from points evenly apart, from the last one before the range to the newest', () => {
+it('draws the worth of an account from the last one before the range to the newest', () => {
   const store = new PracticeStore(':memory:');
   const at = (i: number) => 1_000 + i * 300_000 + (i % 7);
   const all = Array.from({ length: 1_003 }, (_, i) => ({ at: new Date(at(i)), value: a(`${25_000 - i}.5`), pnl: a(`-${i}.25`) }));
@@ -1186,9 +1186,36 @@ it('draws the worth of an account from points evenly apart, from the last one be
   for (const since of [0, at(3), at(3) + 1, at(700), at(1_001) + 1, at(1_002) + 1]) {
     const from = all.findLastIndex((p) => p.at.getTime() < since);
     const range = from === -1 ? all : all.slice(from);
-    const step = Math.max(1, Math.ceil(range.length / 400));
-    expect(store.line(1, since, 400)).toEqual(range.filter((_, i) => i % step === 0 || i === range.length - 1));
+    const line = store.line(1, since, 400);
+    expect([line[0], line.at(-1)]).toEqual([range[0], range.at(-1)]);
+    expect(line).toEqual(range.filter((p) => line.some((one) => one.at.getTime() === p.at.getTime())));
+    expect(line.length).toBeLessThanOrEqual(400);
+    // no hole in it either: 1,003 points come down to every third
+    expect(line.length).toBeGreaterThanOrEqual(Math.min(range.length, 330));
   }
   expect([store.firstPoint(1), store.firstPoint(3), store.line(3, 0, 400)]).toEqual([all[0], null, []]);
+  store.close();
+});
+
+// Catches: a January that begins with what the account was worth at 23:05, five minutes later at 23:10, and then at 23:15.
+it('keeps the same moments of the past whenever the worth is read, and always the last of each day', () => {
+  const store = new PracticeStore(':memory:');
+  const [day, five, begin] = [86_400_000, 300_000, Date.UTC(2026, 10, 20)];
+  const point = (i: number) => store.point(1, begin + i * five + (i % 3) * 1_000, { value: a(`${i + 1}`), pnl: a('0') });
+  let last = 0;
+  for (; last < 40 * 288; last++) point(last);
+  const midnight = Date.UTC(2026, 11, 1);
+  const ends = new Set<string>();
+  // a month and everything, read every five minutes for four hours
+  for (let read = 0; read < 48; read++, last++) {
+    point(last);
+    for (const since of [0, begin + last * five - 30 * day]) {
+      const line = store.line(1, since, 400);
+      expect(line.length).toBeLessThanOrEqual(400);
+      const before = line.filter((p) => p.at.getTime() <= midnight).at(-1)!;
+      ends.add(`${before.at.toISOString()} ${before.value}`);
+    }
+  }
+  expect([...ends]).toEqual([`2026-12-01T00:00:00.000Z ${a('3169')}`]);
   store.close();
 });

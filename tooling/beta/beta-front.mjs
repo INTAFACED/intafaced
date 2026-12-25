@@ -85,7 +85,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pipeline } from 'node:stream';
 import { pathToFileURL } from 'node:url';
-import { createGzip } from 'node:zlib';
+import { brotliDecompressSync, createGzip, gunzipSync } from 'node:zlib';
 import { outerLoginKey } from '../scripts/short-way-in.mjs';
 
 export const PUBLIC_ORIGIN = 'https://beta.intafaced.com';
@@ -457,6 +457,15 @@ const roomOf = (where) =>
       .filter(Boolean)[0] ?? ''
   }`;
 
+function errorCodeOfItem(one) {
+  const data = one?.error?.data ?? one?.error?.json?.data;
+  return (
+    [data?.cause?.code, data?.intafacedCode, data?.appCode, data?.code, one?.code].find(
+      (c) => typeof c === 'string' && /^[\w.-]{1,80}$/.test(c),
+    ) ?? null
+  );
+}
+
 function errorCodeOf(text) {
   let body;
   try {
@@ -465,13 +474,50 @@ function errorCodeOf(text) {
     return null;
   }
   for (const one of [].concat(body)) {
-    const data = one?.error?.data ?? one?.error?.json?.data;
-    const code = [data?.cause?.code, data?.intafacedCode, data?.appCode, data?.code, one?.code].find(
-      (c) => typeof c === 'string' && /^[\w.-]{1,80}$/.test(c),
-    );
+    const code = errorCodeOfItem(one);
     if (code) return code;
   }
   return null;
+}
+
+function decodeResponseText(buf, encoding, maxOutputLength) {
+  const kind = String(encoding ?? '')
+    .trim()
+    .toLowerCase();
+  try {
+    if (kind === 'br') return brotliDecompressSync(buf, { maxOutputLength }).toString('utf8');
+    if (kind === 'gzip') return gunzipSync(buf, { maxOutputLength }).toString('utf8');
+    if (kind === '' || kind === 'identity') return buf.toString('utf8');
+  } catch {
+    return '';
+  }
+  return '';
+}
+
+function batchFailuresOf(url, statusCode, text) {
+  const procs = identityCallsOf(url);
+  if (procs.length <= 1) return null;
+  let body;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(body) || body.length !== procs.length) return null;
+  const failures = [];
+  for (let i = 0; i < procs.length; i += 1) {
+    const item = body[i];
+    if (!item || typeof item !== 'object' || !('error' in item)) continue;
+    const data = item.error?.data ?? item.error?.json?.data;
+    const itemStatus =
+      typeof data?.httpStatus === 'number' && data.httpStatus >= 400 && data.httpStatus <= 599
+        ? data.httpStatus
+        : statusCode >= 400
+          ? statusCode
+          : 500;
+    if (itemStatus >= 400) failures.push({ call: procs[i].slice(0, 200), status: itemStatus, code: errorCodeOfItem(item) });
+  }
+  return failures;
 }
 
 function identityCallOf(url) {
@@ -1139,7 +1185,7 @@ export function frontApp({
     const calls = addressCallsOf(req.method, req.url);
     const viewer = calls.length > 0 ? who : null;
     const identityCall = who ? identityCallOf(req.url) : null;
-    const failed = (status, code) => !tried && record({ msg: FRONT_EVENT.identity, viewer: who, call: identityCall, status, code });
+    const failed = (status, code, call = identityCall) => !tried && record({ msg: FRONT_EVENT.identity, viewer: who, call, status, code });
     const headers = appRequestHeaders(req.headers, { peer: req.socket.remoteAddress });
     if (page) delete headers['accept-encoding'];
     const forward = () => {
@@ -1150,16 +1196,24 @@ export function frontApp({
           ur.statusCode === 200 &&
           /^text\/html\b/i.test(String(ur.headers['content-type'] ?? '')) &&
           !ur.headers['content-encoding'];
-        if (identityCall && (ur.statusCode ?? 502) >= 400) {
+        const statusCode = ur.statusCode ?? 502;
+        if (identityCall && (statusCode >= 400 || statusCode === 207)) {
           const seenBytes = [];
           let size = 0;
+          const maxBytes = statusCode === 207 ? ADDRESS_CALL_MAX_BYTES * 8 : ADDRESS_CALL_MAX_BYTES;
           ur.on('data', (c) => {
             size += c.length;
-            if (size <= ADDRESS_CALL_MAX_BYTES) seenBytes.push(c);
+            if (size <= maxBytes) seenBytes.push(c);
           });
-          ur.on('end', () =>
-            failed(ur.statusCode, size <= ADDRESS_CALL_MAX_BYTES ? errorCodeOf(Buffer.concat(seenBytes).toString('utf8')) : null),
-          );
+          ur.on('end', () => {
+            const text = size <= maxBytes ? decodeResponseText(Buffer.concat(seenBytes), ur.headers['content-encoding'], maxBytes * 4) : '';
+            const batchFailures = text ? batchFailuresOf(req.url, statusCode, text) : null;
+            if (batchFailures !== null) {
+              for (const item of batchFailures) failed(item.status, item.code, item.call);
+            } else {
+              failed(statusCode, text ? errorCodeOf(text) : null);
+            }
+          });
         }
         if (!html) {
           res.writeHead(ur.statusCode ?? 502, out);

@@ -305,7 +305,7 @@ interface Records {
 }
 const inWallet = perObject((moved: readonly Moved[]) => moved.flatMap((one) => one.legs.filter((leg) => leg.where === 'wallet')));
 const isBehind = createBehind(ONE);
-/** The wallet has changed, and its list doesn't say yet by what. */
+/** The wallet and the lists of what moved in it don't agree yet: one of them knows of a move before the other. */
 const behind = derive((get): boolean => {
   const [lists, seen] = [get(listed), answer(get(have))];
   if (!has(lists) || !has(seen) || seen.value.copied) return false;
@@ -316,7 +316,9 @@ const behind = derive((get): boolean => {
     if (where !== 'wallet' || worth === null) return [];
     return [{ asset, amount: much, each: isDollar(asset) ? ONE : much > ZERO ? ratio(worth, much) : null }];
   });
-  return isBehind(whichOne(get), lies, inWallet(lists.value.moved));
+  // a list that answers for the first time brings its whole past along, and that is no move
+  const silent = lists.value.gaps.map((one) => one.words);
+  return isBehind([whichOne(get), ...silent].join('\n'), lies, inWallet(lists.value.moved));
 });
 const groundNow = perKey((key) => {
   const [range, asked] = key.split(' ') as [Range, Of];

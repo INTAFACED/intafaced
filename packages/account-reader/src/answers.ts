@@ -97,21 +97,47 @@ function kindOf(order: { readonly [key: string]: Json }, size: Amount): Kind {
   return order.isTrigger === false && order.orderType === 'Limit' ? { kind: 'limit', triggersLimit: false } : UNKNOWN;
 }
 
+/**
+ * External: `openOrders` sends an exit attached to a resting entry twice — nested under the entry's `children` and again at top level
+ * with the same `oid`. Until the entry fills, those exits aren't armed and must never pass for live stops.
+ */
+function waitingExitsOf(orders: readonly { readonly [key: string]: Json }[]): ReadonlySet<number> {
+  const waiting = new Set<number>();
+  const collect = (children: Answer, rootOid: number): void => {
+    for (const raw of arr(children ?? [], 'the exits of an order')) {
+      const child = obj(raw, 'a waiting exit');
+      const oid = int(child.oid, 'a waiting exit’s number');
+      if (oid !== rootOid) waiting.add(oid);
+      collect(child.children, rootOid);
+    }
+  };
+  for (const order of orders) {
+    if (order.isTrigger === true) continue;
+    collect(order.children, int(order.oid, 'an order’s number'));
+  }
+  return waiting;
+}
+
 export function ordersOf(data: Json): PublicOrder[] {
-  return arr(obj(data, 'open orders').orders, 'the open orders').map((raw) => {
-    const order = obj(raw, 'an open order');
+  const raw = arr(obj(data, 'open orders').orders, 'the open orders').map((item) => obj(item, 'an open order'));
+  const waiting = waitingExitsOf(raw);
+  return raw.flatMap((order): PublicOrder[] => {
+    const oid = int(order.oid, 'an order’s number');
+    if (waiting.has(oid)) return [];
     const size = amountOf(order.sz, 'an order’s size');
-    return {
-      id: String(int(order.oid, 'an order’s number')),
-      coin: str(order.coin, 'an order’s market'),
-      side: sideOf(order.side),
-      ...kindOf(order, size),
-      size,
-      price: amountOf(order.limitPx, 'an order’s price'),
-      trigger: order.isTrigger === true ? amountOf(order.triggerPx, 'a trigger price') : null,
-      closesOnly: order.reduceOnly === true || order.isPositionTpsl === true,
-      placedAtMs: int(order.timestamp, 'an order’s time'),
-    };
+    return [
+      {
+        id: String(oid),
+        coin: str(order.coin, 'an order’s market'),
+        side: sideOf(order.side),
+        ...kindOf(order, size),
+        size,
+        price: amountOf(order.limitPx, 'an order’s price'),
+        trigger: order.isTrigger === true ? amountOf(order.triggerPx, 'a trigger price') : null,
+        closesOnly: order.reduceOnly === true || order.isPositionTpsl === true,
+        placedAtMs: int(order.timestamp, 'an order’s time'),
+      },
+    ];
   });
 }
 

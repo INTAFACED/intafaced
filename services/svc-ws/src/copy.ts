@@ -9,7 +9,6 @@ export const WS_COPY = {
   maxConnectionsUnset: 'ws.close.max_connections_unset',
   depthLimitUnset: 'ws.close.depth_limit_unset',
   tradeRecentLimitUnset: 'ws.close.trade_recent_limit_unset',
-  dropCopyRecentLimitUnset: 'ws.close.drop_copy_recent_limit_unset',
   maxLagTicksUnset: 'ws.close.max_lag_ticks_unset',
   highWaterBytesUnset: 'ws.close.high_water_bytes_unset',
   privateAtCapacity: 'ws.close.private_at_capacity',

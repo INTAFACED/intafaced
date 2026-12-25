@@ -1,17 +1,26 @@
 name: The browser
 description: >-
-  Playwright's Chromium at the version the lockfile pins, and the system packages Playwright lists for it, without
-  Ubuntu's package mirror on a normal run. Expects a checkout with dependencies installed. Every outside call is
-  time-boxed and fails the step with its reason; nothing is skipped.
+  Playwright's Chromium (and optionally WebKit) at the version the lockfile pins, and the system packages Playwright
+  lists for it, without Ubuntu's package mirror on a normal run. Expects a checkout with dependencies installed. Every
+  outside call is time-boxed and fails the step with its reason; nothing is skipped.
+
+inputs:
+  webkit:
+    description: 'Also install and cache Playwright WebKit and its system packages.'
+    required: false
+    default: 'false'
 
 # Why (failure it prevents): on 11 Nov from about 14:15 UTC Ubuntu's mirror could not be resolved
 # ("Temporary failure resolving 'azure.archive.ubuntu.com'"), and `playwright install --with-deps` hung on apt until its
 # time limit in every journeys shard of every pull request and of main (run 43036851108, all 32 shards, two attempts).
 # The runner image already has every library Chromium needs (it ships Google Chrome); on a healthy run apt only added 9
-# font packages (run 43031557544). So the browser and those packages' .deb files are kept in GitHub's cache: a normal run
-# restores both and reaches neither the mirror nor the browser host. A cache miss fetches them once, time-boxed.
-# The browser stays the pinned one: Playwright looks only in its own revision's folder (chromium-<revision>) and
-# downloads that revision when it is missing, and both cache keys carry the hash of pnpm-lock.yaml, which pins Playwright.
+# font packages (run 43031557544). Phone shards also need WebKit and its system packages, which hit the same Ubuntu
+# mirror slowness and flakes (#17594, #17608). So each browser and its packages' .deb files are kept in separate GitHub
+# caches: a normal run restores both and reaches neither the mirror nor the browser host, and non-phone shards never
+# download WebKit. A cache miss fetches them once, time-boxed.
+# Each browser stays the pinned one: Playwright looks only in its own revision's folder (chromium-<revision>,
+# webkit-<revision>) and downloads that revision when it is missing, and cache keys carry Playwright's version (or the
+# hash of pnpm-lock.yaml).
 
 runs:
   using: composite
@@ -27,6 +36,10 @@ runs:
           echo "browser_prefix=ms-playwright-$RUNNER_OS-$RUNNER_ARCH-"
           echo "debs_key=playwright-debs-$RUNNER_OS-$RUNNER_ARCH-${ImageVersion:-unknown}-$ver"
           echo "debs_prefix=playwright-debs-$RUNNER_OS-$RUNNER_ARCH-"
+          echo "webkit_key=ms-playwright-webkit-$RUNNER_OS-$RUNNER_ARCH-$ver"
+          echo "webkit_prefix=ms-playwright-webkit-$RUNNER_OS-$RUNNER_ARCH-"
+          echo "webkit_debs_key=playwright-webkit-debs-$RUNNER_OS-$RUNNER_ARCH-${ImageVersion:-unknown}-$ver"
+          echo "webkit_debs_prefix=playwright-webkit-debs-$RUNNER_OS-$RUNNER_ARCH-"
         } >> "$GITHUB_OUTPUT"
 
     - name: Restore the browser
@@ -50,7 +63,7 @@ runs:
           exit 0
         fi
         for try in 1 2; do
-          if timeout --kill-after=30 240 pnpm exec playwright install chromium; then exit 0; fi
+          if timeout --kill-after=30 240 node_modules/.bin/playwright install chromium; then exit 0; fi
           echo "::warning::browser download try $try failed or ran past 4 minutes"
         done
         echo "::error::the browser could not be downloaded from Playwright's host (two tries of 4 minutes)"
@@ -105,7 +118,7 @@ runs:
       shell: bash
       run: |
         set -uo pipefail
-        out=$(pnpm exec playwright install-deps --dry-run chromium 2>&1) || true # exits 1 when a package is missing
+        out=$(node_modules/.bin/playwright install-deps --dry-run chromium 2>&1) || true # exits 1 when a package is missing
         echo "$out"
         if grep -q "All system dependencies are installed" <<<"$out"; then
           echo "list=" >> "$GITHUB_OUTPUT"
@@ -202,7 +215,218 @@ runs:
           echo "all system packages present and every shared library found"
           exit 0
         fi
-        out=$(pnpm exec playwright install-deps --dry-run chromium 2>&1) || true # exits 1 when a package is missing
+        out=$(node_modules/.bin/playwright install-deps --dry-run chromium 2>&1) || true # exits 1 when a package is missing
         if grep -q "All system dependencies are installed" <<<"$out"; then echo "all system packages present"; exit 0; fi
         echo "$out"
         echo "::warning::the browser finds every library it needs; Playwright's extra fonts and tools above are missing because Ubuntu's mirror could not be reached"
+
+    # WebKit is cached separately in ~/.cache/ms-playwright-webkit and symlinked into ~/.cache/ms-playwright after
+    # Chromium's cache is saved, so non-phone shards never download WebKit and Chromium's cache never absorbs it.
+    - name: Restore WebKit
+      id: webkit-cache
+      if: inputs.webkit == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      env:
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: '3'
+      with:
+        path: ~/.cache/ms-playwright-webkit
+        key: ${{ steps.pw.outputs.webkit_key }}
+        restore-keys: ${{ steps.pw.outputs.webkit_prefix }}
+
+    - name: Install WebKit
+      if: inputs.webkit == 'true'
+      shell: bash
+      env:
+        HIT: ${{ steps.webkit-cache.outputs.cache-hit }}
+      run: |
+        set -uo pipefail
+        wk_dir="$HOME/.cache/ms-playwright-webkit"
+        link_webkit() {
+          mkdir -p "$HOME/.cache/ms-playwright"
+          for d in "$wk_dir"/webkit-*; do
+            if [ -d "$d" ]; then
+              dst="$HOME/.cache/ms-playwright/$(basename "$d")"
+              if [ -L "$dst" ] || [ ! -e "$dst" ]; then ln -sfn "$d" "$dst"; fi
+            fi
+          done
+        }
+        if [ "$HIT" = true ] && find "$wk_dir" -maxdepth 2 -type f -name pw_run.sh -perm -u+x 2>/dev/null | grep -q .; then
+          link_webkit
+          echo "cached WebKit present"
+          exit 0
+        fi
+        mkdir -p "$wk_dir"
+        for try in 1 2; do
+          if PLAYWRIGHT_BROWSERS_PATH="$wk_dir" timeout --kill-after=30 240 node_modules/.bin/playwright install webkit; then
+            link_webkit
+            exit 0
+          fi
+          echo "::warning::WebKit download try $try failed or ran past 4 minutes"
+        done
+        echo "::error::WebKit could not be downloaded from Playwright's host (two tries of 4 minutes)"
+        exit 1
+
+    - name: Keep WebKit for later runs
+      if: inputs.webkit == 'true' && steps.webkit-cache.outputs.cache-hit != 'true'
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright-webkit
+        key: ${{ steps.pw.outputs.webkit_key }}
+
+    - name: Restore WebKit system packages
+      id: webkit-debs-cache
+      if: inputs.webkit == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      env:
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: '2'
+      with:
+        path: ${{ runner.temp }}/playwright-webkit-debs
+        key: ${{ steps.pw.outputs.webkit_debs_key }}
+        restore-keys: ${{ steps.pw.outputs.webkit_debs_prefix }}
+
+    - name: Install cached WebKit system packages
+      id: webkit-debs-fast
+      if: inputs.webkit == 'true' && steps.webkit-debs-cache.outputs.cache-hit == 'true'
+      shell: bash
+      run: |
+        set -uo pipefail
+        dir="$RUNNER_TEMP/playwright-webkit-debs"
+        install_debs() {
+          sudo DEBIAN_FRONTEND=noninteractive dpkg --force-unsafe-io -i "$dir"/*.deb && return 0
+          sudo DEBIAN_FRONTEND=noninteractive dpkg --force-unsafe-io --configure -a || true
+          sudo DEBIAN_FRONTEND=noninteractive dpkg --force-unsafe-io --skip-same-version -i "$dir"/*.deb
+        }
+        if [ -n "${ImageVersion:-}" ] && [ -f "$dir/image.txt" ] && [ "$(cat "$dir/image.txt" 2>/dev/null)" = "$ImageVersion" ] && [ -f "$dir/list.txt" ]; then
+          if [ ! -s "$dir/list.txt" ]; then
+            echo "no WebKit system packages missing on image $ImageVersion"
+            echo "done=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ls "$dir"/*.deb > /dev/null 2>&1 && install_debs; then
+            echo "done=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "::warning::cached WebKit system packages for image $ImageVersion failed to install; checking live with playwright"
+        fi
+
+    - name: List the WebKit system packages the image lacks
+      id: webkit-missing
+      if: inputs.webkit == 'true' && steps.webkit-debs-fast.outputs.done != 'true'
+      shell: bash
+      run: |
+        set -uo pipefail
+        out=$(node_modules/.bin/playwright install-deps --dry-run webkit 2>&1) || true # exits 1 when a package is missing
+        echo "$out"
+        if grep -q "All system dependencies are installed" <<<"$out"; then
+          echo "list=" >> "$GITHUB_OUTPUT"
+          if [ -n "${ImageVersion:-}" ]; then
+            dir="$RUNNER_TEMP/playwright-webkit-debs"
+            mkdir -p "$dir"
+            : > "$dir/list.txt"
+            printf '%s\n' "$ImageVersion" > "$dir/image.txt"
+            echo "record_empty=true" >> "$GITHUB_OUTPUT"
+          fi
+          exit 0
+        fi
+        list=$(sed -n '/^Missing system dependencies/,$ s/^  \([^ ][^ ]*\)$/\1/p' <<<"$out" | sort | tr '\n' ' ' | sed 's/ $//')
+        if [ -z "$list" ]; then echo "::error::could not read Playwright's list of missing WebKit system packages"; exit 1; fi
+        echo "list=$list" >> "$GITHUB_OUTPUT"
+
+    - name: Install WebKit system packages
+      id: webkit-debs
+      if: inputs.webkit == 'true' && steps.webkit-debs-fast.outputs.done != 'true' && steps.webkit-missing.outputs.list != ''
+      shell: bash
+      env:
+        LIST: ${{ steps.webkit-missing.outputs.list }}
+        HIT: ${{ steps.webkit-debs-cache.outputs.cache-hit }}
+      run: |
+        set -uo pipefail
+        dir="$RUNNER_TEMP/playwright-webkit-debs"
+        read -ra pkgs <<<"$LIST"
+        install_debs() {
+          sudo DEBIAN_FRONTEND=noninteractive dpkg --force-unsafe-io -i "$dir"/*.deb && return 0
+          sudo DEBIAN_FRONTEND=noninteractive dpkg --force-unsafe-io --configure -a || true
+          sudo DEBIAN_FRONTEND=noninteractive dpkg --force-unsafe-io --skip-same-version -i "$dir"/*.deb
+        }
+        # Only reuse restored .debs when they match this runner image and missing list (avoid cross-image library drift).
+        if [ -f "$dir/list.txt" ] && [ "$(cat "$dir/list.txt" 2>/dev/null)" = "$LIST" ] && { [ -z "${ImageVersion:-}" ] || [ "$(cat "$dir/image.txt" 2>/dev/null)" = "$ImageVersion" ]; } && ls "$dir"/*.deb > /dev/null 2>&1 && install_debs; then
+          echo "installed=true" >> "$GITHUB_OUTPUT"
+          if [ "$HIT" != true ]; then
+            if [ -n "${ImageVersion:-}" ]; then printf '%s\n' "$ImageVersion" > "$dir/image.txt"; fi
+            echo "fetched=true" >> "$GITHUB_OUTPUT"
+          fi
+          exit 0
+        fi
+        [ "$HIT" = true ] && echo "::warning::the cached WebKit packages are not the ones missing here, or did not install; fetching them from Ubuntu's mirror"
+        hosts=$(sed -n 's|^[a-z]*://\([^/[:space:]]*\).*|\1|p' /etc/apt/apt-mirrors.txt 2>/dev/null | sort -u)
+        reachable=""
+        for h in ${hosts:-archive.ubuntu.com}; do
+          if timeout 5 getent hosts "$h" > /dev/null; then reachable=yes; break; fi
+        done
+        if [ -z "$reachable" ]; then
+          echo "::warning::Ubuntu's mirror does not resolve ($(tr '\n' ' ' <<<"${hosts:-archive.ubuntu.com}")), so WebKit's missing system packages cannot be installed"
+          exit 0
+        fi
+        apt=(sudo timeout --kill-after=30 150 apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20)
+        fetch() {
+          rm -rf "$dir" && mkdir -p "$dir/partial"
+          "${apt[@]}" install -y --no-install-recommends --download-only -o Dir::Cache::Archives="$dir" "${pkgs[@]}"
+        }
+        # The image's package lists first; if the mirror has moved on from them, fresh lists and one more try.
+        # If the nearest Azure mirror is too slow or fails (#17594, #17608), drop it and try the next mirror.
+        if fetch || { "${apt[@]}" update && fetch; } || {
+          grep -q 'azure\.archive\.ubuntu\.com' /etc/apt/apt-mirrors.txt 2>/dev/null &&
+            echo "::warning::the nearest package mirror was too slow or failed; going on from the next one" &&
+            sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt &&
+            "${apt[@]}" update && fetch
+        }; then
+          sudo rm -rf "$dir/partial" "$dir/lock"
+          sudo chown -R "$(id -u):$(id -g)" "$dir"
+          echo "$LIST" > "$dir/list.txt"
+          if [ -n "${ImageVersion:-}" ]; then printf '%s\n' "$ImageVersion" > "$dir/image.txt"; fi
+          if install_debs; then
+            echo "fetched=true" >> "$GITHUB_OUTPUT"
+            echo "installed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+        fi
+        echo "::warning::could not install WebKit's missing system packages from Ubuntu's mirror"
+
+    - name: Keep WebKit system packages for later runs
+      if: inputs.webkit == 'true' && (steps.webkit-debs.outputs.fetched == 'true' || steps.webkit-missing.outputs.record_empty == 'true')
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/playwright-webkit-debs
+        key: ${{ steps.pw.outputs.webkit_debs_key }}
+
+    - name: Check WebKit can run
+      if: inputs.webkit == 'true'
+      shell: bash
+      env:
+        SATISFIED: ${{ steps.webkit-debs-fast.outputs.done == 'true' || steps.webkit-debs.outputs.installed == 'true' || (steps.webkit-debs-fast.outputs.done != 'true' && steps.webkit-missing.outputs.list == '') }}
+      run: |
+        set -uo pipefail
+        wk_run=$(node -e 'console.log(require("./node_modules/@playwright/test").webkit.executablePath())' 2>/dev/null) || true
+        if [ -z "$wk_run" ] || [ ! -x "$wk_run" ]; then
+          echo "::error::WebKit is not installed at ${wk_run:-~/.cache/ms-playwright}"
+          exit 1
+        fi
+        wk=$(dirname "$wk_run")
+        ld_path="$wk/minibrowser-gtk:$wk/minibrowser-gtk/bin:$wk/minibrowser-gtk/lib:$wk/minibrowser-gtk/sys/lib:$wk/minibrowser-wpe:$wk/minibrowser-wpe/bin:$wk/minibrowser-wpe/lib:$wk/minibrowser-wpe/sys/lib"
+        bins=$(find -L "$wk" -type f \( -name MiniBrowser -o -name WebKitWebProcess \) -perm -u+x)
+        if [ -z "$bins" ]; then echo "::error::WebKit binaries are not in $wk"; exit 1; fi
+        lost=$(while IFS= read -r b; do LD_LIBRARY_PATH="$ld_path${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ldd "$b"; done <<<"$bins" | grep "not found" | sort -u) || true
+        if [ -n "$lost" ]; then
+          echo "::error::WebKit lacks system libraries the runner image does not have and Ubuntu's mirror could not supply: $(tr -s ' \t\n' ' ' <<<"$lost")"
+          exit 1
+        fi
+        if [ "$SATISFIED" = true ]; then
+          echo "all WebKit system packages present and every shared library found"
+          exit 0
+        fi
+        out=$(node_modules/.bin/playwright install-deps --dry-run webkit 2>&1) || true # exits 1 when a package is missing
+        if grep -q "All system dependencies are installed" <<<"$out"; then echo "all WebKit system packages present"; exit 0; fi
+        echo "$out"
+        echo "::warning::WebKit finds every library it needs; Playwright's extra packages above are missing because Ubuntu's mirror could not be reached"

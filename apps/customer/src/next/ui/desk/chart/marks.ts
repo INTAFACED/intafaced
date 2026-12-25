@@ -66,7 +66,7 @@ export function marksOf(m: Mine): Mark[] {
       const covers = add(...alike.map((x) => x.covers)),
         whole = cmp(covers, p.size) >= 0;
       const word = g.kind === 'stop' ? 'Stop' : 'Target';
-      const sure = p.guardsRead === undefined || p.guardsRead === 'known';
+      const sure = p.guardsRead === 'known';
       const first = (g.kind === 'stop' ? p.stop : p.target)?.orderId,
         only = alike.some((x) => x.orderId === first);
       const name = !sure ? `${word}?` : { armed: word, waiting: `${word} waits`, asked: `${word} sent`, lost: `${word} lost` }[g.state];

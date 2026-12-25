@@ -6,6 +6,7 @@ import { test, expect } from './journey.mjs';
 import { STACK_PORTS, fromUnits, journeyState, restartService, toUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { ADMIN } from './admin.mjs';
+import { workerApproverSessions } from './worker-approvers.mjs';
 import { mineBlocks } from './chain-node.mjs';
 import { bankOn, personApi, walletPerson } from './own-wallet-person.mjs';
 import { CHAIN_ID, TOKEN_USD, fundOnTestChain, testChain } from './dex.mjs';
@@ -91,16 +92,7 @@ async function ledgerHoldsNothing(what) {
 
 // ---- the founder side: svc-ledger's operator door and svc-trade's builder-fee recon, as the TEST founders read them ----
 
-let founderDoor;
-async function founders() {
-  founderDoor ??= (async () => {
-    const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-    const ctx = await gates.makeContext({ log: () => {} });
-    const sessions = await gates.approverSessions(ctx);
-    return { ctx, sessions };
-  })();
-  return founderDoor;
-}
+const founders = () => workerApproverSessions();
 
 /** One read of svc-ledger's own operator door (admin:treasury). */
 async function ledgerRead(route) {

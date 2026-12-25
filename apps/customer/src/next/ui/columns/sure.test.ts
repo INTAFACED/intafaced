@@ -1,7 +1,7 @@
 /** The words over a stop and a target, before the press and after it, and what Home says of an order whose page went away. */
 import { expect, it } from 'vitest';
 import type { Danger, Live, Plug, Position } from '../../plug.ts';
-import { costOf } from './kit.tsx';
+import { costOf, typedNumber } from './kit.tsx';
 import { hear } from './left.ts';
 import { closesWhat, guarded } from './sure.tsx';
 import { needs, received, pressOf } from './trail.ts';
@@ -120,4 +120,17 @@ it('Home omits just the repair its main sentence already names', () => {
   // Catches: "Cover it" on Home that only opens the coin, where the same button waits for a second press (seen on the beta).
   const ready = { id: 'x', market: 'BTC-PERP', words: '', cost: null, page: { k: 'sure', draft: risk('BTC-PERP').fix! } } as const;
   expect([pressOf(plug, { ...ready, act: 'Cover it' }).k, pressOf(plug, { ...ready, act: 'Look at it' }).k]).toEqual(['sure', 'coin']);
+});
+
+// Catches: form number inputs rejecting European decimal commas ("20,50", "0,5") while allowing US thousands ("1,200.50");
+// `typedNumber` returns `Dec | null | undefined`, so types miss rejecting valid comma decimals.
+it('accepts decimal commas and US thousands in typed form numbers', () => {
+  expect([
+    typedNumber('20,50'),
+    typedNumber('0,5'),
+    typedNumber('1,200.50'),
+    typedNumber('$1.234,56'),
+    typedNumber('1.2.3'),
+    typedNumber(''),
+  ]).toEqual(['20.50', '0.5', '1200.50', '1234.56', null, undefined]);
 });

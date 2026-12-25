@@ -13,7 +13,7 @@ import type { Asset } from '../../plug/markets.ts';
 import type { State } from '../../base/command/index.ts';
 import { Coin } from '../app/coin.tsx';
 import type { Times } from './times.tsx';
-import { useNumber } from './number.ts';
+import { plainly, useNumber } from './number.ts';
 import { known, type Need, type Page } from './trail.ts';
 import { useMeant } from './meant.ts';
 
@@ -601,7 +601,7 @@ export const good = (t: string): Dec | null => (isDec(t) && cmp(t.trim(), '0') >
 export function typedNumber(t: string): Dec | null | undefined {
   const all = t.trim(),
     x = all.replace(/^\$\s*/, '');
-  return !all ? undefined : good(/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(x) ? x.replace(/,/g, '') : x);
+  return !all ? undefined : good(plainly(x));
 }
 /** "0.01 btc" and "$500" say themselves what they count: `in` is null when only a number was typed. An amount in anything else can't be read here, so it isn't one. */
 export function amountSaid(t: string, symbol: string | undefined): { n: Dec | null; in: 'dollars' | 'coins' | null } {

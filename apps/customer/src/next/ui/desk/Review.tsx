@@ -6,8 +6,9 @@ import { RiskList } from './waits';
 import type { RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
 import { coverage, lessAtStop, sameReduction, several as severalOf, tooLate } from './protection';
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
-import type { Draft, Order, Outcome, Plug, Position, Reviewed, Refused } from '../../plug';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
+import { NOT_YET } from '../../base/known';
+import type { Draft, Live, Order, Outcome, Plug, Position, Quote, Reviewed, Refused } from '../../plug';
 import {
   base,
   called,
@@ -221,7 +222,7 @@ function Confirm({
   useEffect(() => {
     if (awake && document.activeElement === said.current) go.current?.focus({ preventScroll: true });
   }, [awake]);
-  const now = useNow(250),
+  const now = useNow(1000),
     remaining = Math.max(0, Math.ceil((sealed.until - now) / 1000));
   const { draft: d, preview: v } = sealed,
     p = usePlug(),
@@ -234,7 +235,9 @@ function Confirm({
   const current = positions.is === 'known' ? positions.value.find((r) => r.market === market) : null;
   const wider = current && d.do === 'protect' && valid(d.stop) ? lessAtStop(current, d.stop, v.ifStop) : null;
   const [acknowledged, acknowledge] = useState(false);
-  const quote = market ? p.quote(market).read() : null;
+  const quoteSource = useMemo<Live<Quote>>(() => (market ? p.quote(market) : NOT_YET), [p, market]);
+  const quoteFeed = useFeed(quoteSource);
+  const quote = market ? quoteFeed : null;
   const online = useOnline();
   // Protection on an owned coin reads the stops on that coin. Only futures have positions.
   const listed = useFeed(p.markets);
@@ -1217,6 +1220,10 @@ export function Review({
     [busy, setBusy] = useState(false),
     [out, result] = useState<Outcome | null>(null);
   const [revision, revise] = useState(0);
+  const activeDraft = sealed && !('refused' in sealed) ? sealed.draft : draft;
+  const quoteMarket = 'market' in activeDraft ? activeDraft.market : null;
+  const quoteSource = useMemo<Live<Quote>>(() => (quoteMarket ? p.quote(quoteMarket) : NOT_YET), [p, quoteMarket]);
+  useFeed(quoteSource);
   const first = asMeant(draft);
   const meant = useRef({ draft, is: first }),
     [turning, turns] = useState(false),
@@ -1304,7 +1311,7 @@ export function Review({
     if (Date.now() >= sealed.until) return;
     const d = sealed.draft;
     if (d.do === 'open' || d.do === 'flip') {
-      const q = p.quote(d.market).read();
+      const q = (quoteMarket === d.market ? quoteSource : p.quote(d.market)).read();
       const why = !navigator.onLine
         ? 'you were offline'
         : q.is !== 'known' || Date.now() - q.at > 15000

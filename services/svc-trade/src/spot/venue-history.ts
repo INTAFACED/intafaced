@@ -112,6 +112,7 @@ const inlineSchema2 = z.object({ sequence: pgBigint }).array();
 const inlineSchema3 = z.object({ sequence: pgBigint }).array();
 
 const MAX_SEEN_PRINTS_PER_MARKET = 2_000;
+const EMPTY_DAYS: readonly string[] = [];
 
 export class SqlVenueHistory {
   private readonly seenPrints = new Map<string, Set<string>>();
@@ -141,13 +142,13 @@ export class SqlVenueHistory {
   async recordPrints(
     market: VenueMarket,
     read: { readonly prints: readonly VenueTapePrint[]; readonly at: Date },
-  ): Promise<{ readonly kept: number; readonly broken: boolean }> {
+  ): Promise<{ readonly kept: number; readonly broken: boolean; readonly keptDays: readonly string[] }> {
     const { venueId, symbol } = market;
     const readAt = read.at;
-    if (read.prints.length === 0) return { kept: 0, broken: false };
+    if (read.prints.length === 0) return { kept: 0, broken: false, keptDays: EMPTY_DAYS };
     const cacheKey = `${venueId}\u0000${symbol}`;
     const cached = this.seenPrints.get(cacheKey);
-    if (cached && read.prints.every((p) => cached.has(p.tradeId))) return { kept: 0, broken: false };
+    if (cached && read.prints.every((p) => cached.has(p.tradeId))) return { kept: 0, broken: false, keptDays: EMPTY_DAYS };
     const result = await this.sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`trade.history_venue_prints:${venueId}:${symbol}`}))`;
       const ids = [...new Set(read.prints.map((p) => p.tradeId))];
@@ -170,7 +171,7 @@ export class SqlVenueHistory {
           `,
       );
       const { fresh, broken } = newPrintsOf(read.prints, kept, last !== undefined);
-      if (fresh.length === 0) return { kept: 0, broken: false };
+      if (fresh.length === 0) return { kept: 0, broken: false, keptDays: EMPTY_DAYS };
       let first: number | null = null;
       for (const p of fresh) {
         const [row] = inlineSchema3.parse(
@@ -198,7 +199,8 @@ export class SqlVenueHistory {
           ON CONFLICT DO NOTHING
         `;
       }
-      return { kept: fresh.length, broken };
+      const keptDays: readonly string[] = [...new Set(fresh.map((p) => utcDayOf(p.tradedAt)))].sort();
+      return { kept: fresh.length, broken, keptDays };
     });
     this.rememberPrints(
       cacheKey,
@@ -229,49 +231,83 @@ export class SqlVenueHistory {
     const tradesPrefix = `history:venue:${venueId}:${symbol}:trades:`;
     const candlesPrefix = `history:venue:${venueId}:${symbol}:candles:`;
     const booksPrefix = `history:venue:${venueId}:${symbol}:book_snapshots:`;
-    const [prints, books] = await Promise.all([
-      this.sql`
-        WITH days AS (
-          SELECT to_char(traded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
-                 MAX(sequence) AS max_seq
+    // Loose index scan on (venue_id, symbol, utc_day DESC, sequence DESC) touches at most 31
+    // distinct days (1 index lookup per day) instead of scanning and sorting full print/book history.
+    // Run sequentially so a background check never takes both connections of a 2-connection pool.
+    const prints = await this.sql`
+      WITH RECURSIVE days AS (
+        (
+          SELECT (traded_at AT TIME ZONE 'UTC')::date AS utc_day,
+                 sequence AS max_seq,
+                 1 AS depth
             FROM trade.history_venue_prints
            WHERE venue_id = ${venueId} AND symbol = ${symbol}
-           GROUP BY 1
-           ORDER BY 1 DESC
-           LIMIT 31
+           ORDER BY (traded_at AT TIME ZONE 'UTC')::date DESC, sequence DESC
+           LIMIT 1
         )
-        SELECT d.day,
-               (dt.dataset_key IS NULL OR (dt.window_end <= now() AND dt.last_sequence IS DISTINCT FROM d.max_seq)) AS need_trades,
-               (dc.dataset_key IS NULL OR (dc.window_end <= now() AND dc.last_sequence IS DISTINCT FROM d.max_seq)) AS need_candles
+        UNION ALL
+        SELECT next_day.utc_day, next_day.max_seq, d.depth + 1
           FROM days d
-          LEFT JOIN trade.history_datasets dt ON dt.dataset_key = ${tradesPrefix} || d.day
-          LEFT JOIN trade.history_datasets dc ON dc.dataset_key = ${candlesPrefix} || d.day
-         WHERE dt.dataset_key IS NULL
-            OR dc.dataset_key IS NULL
-            OR (dt.window_end <= now() AND dt.last_sequence IS DISTINCT FROM d.max_seq)
-            OR (dc.window_end <= now() AND dc.last_sequence IS DISTINCT FROM d.max_seq)
-         ORDER BY d.day DESC
-      `,
+          CROSS JOIN LATERAL (
+            SELECT (p.traded_at AT TIME ZONE 'UTC')::date AS utc_day,
+                   p.sequence AS max_seq
+              FROM trade.history_venue_prints p
+             WHERE p.venue_id = ${venueId}
+               AND p.symbol = ${symbol}
+               AND (p.traded_at AT TIME ZONE 'UTC')::date < d.utc_day
+             ORDER BY (p.traded_at AT TIME ZONE 'UTC')::date DESC, p.sequence DESC
+             LIMIT 1
+          ) next_day
+         WHERE d.depth < 31
+      )
+      SELECT to_char(d.utc_day, 'YYYY-MM-DD') AS day,
+             (dt.dataset_key IS NULL OR (dt.window_end <= now() AND dt.last_sequence IS DISTINCT FROM d.max_seq)) AS need_trades,
+             (dc.dataset_key IS NULL OR (dc.window_end <= now() AND dc.last_sequence IS DISTINCT FROM d.max_seq)) AS need_candles
+        FROM days d
+        LEFT JOIN trade.history_datasets dt ON dt.dataset_key = ${tradesPrefix} || to_char(d.utc_day, 'YYYY-MM-DD')
+        LEFT JOIN trade.history_datasets dc ON dc.dataset_key = ${candlesPrefix} || to_char(d.utc_day, 'YYYY-MM-DD')
+       WHERE dt.dataset_key IS NULL
+          OR dc.dataset_key IS NULL
+          OR (dt.window_end <= now() AND dt.last_sequence IS DISTINCT FROM d.max_seq)
+          OR (dc.window_end <= now() AND dc.last_sequence IS DISTINCT FROM d.max_seq)
+       ORDER BY d.utc_day DESC
+    `;
+    const books =
       opts.includeBooks === false
-        ? Promise.resolve([])
-        : this.sql`
-            WITH days AS (
-              SELECT to_char(captured_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
-                     MAX(sequence) AS max_seq
-                FROM trade.history_venue_book_snapshots
-               WHERE venue_id = ${venueId} AND symbol = ${symbol}
-               GROUP BY 1
-               ORDER BY 1 DESC
-               LIMIT 31
+        ? []
+        : await this.sql`
+            WITH RECURSIVE days AS (
+              (
+                SELECT (captured_at AT TIME ZONE 'UTC')::date AS utc_day,
+                       sequence AS max_seq,
+                       1 AS depth
+                  FROM trade.history_venue_book_snapshots
+                 WHERE venue_id = ${venueId} AND symbol = ${symbol}
+                 ORDER BY (captured_at AT TIME ZONE 'UTC')::date DESC, sequence DESC
+                 LIMIT 1
+              )
+              UNION ALL
+              SELECT next_day.utc_day, next_day.max_seq, d.depth + 1
+                FROM days d
+                CROSS JOIN LATERAL (
+                  SELECT (b.captured_at AT TIME ZONE 'UTC')::date AS utc_day,
+                         b.sequence AS max_seq
+                    FROM trade.history_venue_book_snapshots b
+                   WHERE b.venue_id = ${venueId}
+                     AND b.symbol = ${symbol}
+                     AND (b.captured_at AT TIME ZONE 'UTC')::date < d.utc_day
+                   ORDER BY (b.captured_at AT TIME ZONE 'UTC')::date DESC, b.sequence DESC
+                   LIMIT 1
+                ) next_day
+               WHERE d.depth < 31
             )
-            SELECT d.day
+            SELECT to_char(d.utc_day, 'YYYY-MM-DD') AS day
               FROM days d
-              LEFT JOIN trade.history_datasets db ON db.dataset_key = ${booksPrefix} || d.day
+              LEFT JOIN trade.history_datasets db ON db.dataset_key = ${booksPrefix} || to_char(d.utc_day, 'YYYY-MM-DD')
              WHERE db.dataset_key IS NULL
                 OR (db.window_end <= now() AND db.last_sequence IS DISTINCT FROM d.max_seq)
-             ORDER BY d.day DESC
-          `,
-    ]);
+             ORDER BY d.utc_day DESC
+          `;
     const printRows = stalePrintDayRowSchema.array().parse(prints);
     return {
       tradeDays: printRows.filter((r) => r.need_trades).map((r) => r.day),
@@ -284,22 +320,62 @@ export class SqlVenueHistory {
   }
 
   async activeDays({ venueId, symbol }: VenueMarket): Promise<{ tradeDays: string[]; bookDays: string[] }> {
-    const [trades, books] = await Promise.all([
-      this.sql`
-        SELECT DISTINCT to_char(traded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day
-          FROM trade.history_venue_prints
-         WHERE venue_id = ${venueId} AND symbol = ${symbol}
-         ORDER BY day DESC
-         LIMIT 31
-      `,
-      this.sql`
-        SELECT DISTINCT to_char(captured_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day
-          FROM trade.history_venue_book_snapshots
-         WHERE venue_id = ${venueId} AND symbol = ${symbol}
-         ORDER BY day DESC
-         LIMIT 31
-      `,
-    ]);
+    const trades = await this.sql`
+      WITH RECURSIVE days AS (
+        (
+          SELECT (traded_at AT TIME ZONE 'UTC')::date AS utc_day,
+                 1 AS depth
+            FROM trade.history_venue_prints
+           WHERE venue_id = ${venueId} AND symbol = ${symbol}
+           ORDER BY (traded_at AT TIME ZONE 'UTC')::date DESC, sequence DESC
+           LIMIT 1
+        )
+        UNION ALL
+        SELECT next_day.utc_day, d.depth + 1
+          FROM days d
+          CROSS JOIN LATERAL (
+            SELECT (p.traded_at AT TIME ZONE 'UTC')::date AS utc_day
+              FROM trade.history_venue_prints p
+             WHERE p.venue_id = ${venueId}
+               AND p.symbol = ${symbol}
+               AND (p.traded_at AT TIME ZONE 'UTC')::date < d.utc_day
+             ORDER BY (p.traded_at AT TIME ZONE 'UTC')::date DESC, p.sequence DESC
+             LIMIT 1
+          ) next_day
+         WHERE d.depth < 31
+      )
+      SELECT to_char(utc_day, 'YYYY-MM-DD') AS day
+        FROM days
+       ORDER BY utc_day DESC
+    `;
+    const books = await this.sql`
+      WITH RECURSIVE days AS (
+        (
+          SELECT (captured_at AT TIME ZONE 'UTC')::date AS utc_day,
+                 1 AS depth
+            FROM trade.history_venue_book_snapshots
+           WHERE venue_id = ${venueId} AND symbol = ${symbol}
+           ORDER BY (captured_at AT TIME ZONE 'UTC')::date DESC, sequence DESC
+           LIMIT 1
+        )
+        UNION ALL
+        SELECT next_day.utc_day, d.depth + 1
+          FROM days d
+          CROSS JOIN LATERAL (
+            SELECT (b.captured_at AT TIME ZONE 'UTC')::date AS utc_day
+              FROM trade.history_venue_book_snapshots b
+             WHERE b.venue_id = ${venueId}
+               AND b.symbol = ${symbol}
+               AND (b.captured_at AT TIME ZONE 'UTC')::date < d.utc_day
+             ORDER BY (b.captured_at AT TIME ZONE 'UTC')::date DESC, b.sequence DESC
+             LIMIT 1
+          ) next_day
+         WHERE d.depth < 31
+      )
+      SELECT to_char(utc_day, 'YYYY-MM-DD') AS day
+        FROM days
+       ORDER BY utc_day DESC
+    `;
     return {
       tradeDays: dayRowSchema
         .array()

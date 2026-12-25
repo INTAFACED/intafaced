@@ -19,6 +19,7 @@ import {
 } from '../../../features/account/security-guards';
 import { callAs, type ApiClient, type ApiResult } from '../../../shared/api';
 import type { Answer } from '../../plug/person';
+import { noAnswer } from '../orders/words';
 import { failed, refused, UNANSWERED } from './parts';
 
 export interface Approved {
@@ -82,10 +83,7 @@ export async function addPasskey(api: ApiClient, owner: string, label: string, p
   const mine = { label, ...proof };
   const options = await callAs(api, IDENTITY_WEBAUTHN_REGISTER_OPTIONS, mine, registrationFor(owner));
   if (needsProof(options) && !proof) return 'proof';
-  if (!options.ok)
-    return options.reason === 'uncertain' || options.reason === 'unreachable'
-      ? refused('no_answer', 'No answer came. Nothing changed, so try again.')
-      : failed(options);
+  if (!options.ok) return noAnswer(options) ? refused('no_answer', 'No answer came. Nothing changed, so try again.') : failed(options);
   let made: ReturnType<typeof registrationPayload>;
   try {
     made = registrationPayload(await navigator.credentials.create(nativeRegistration(options.data, new AbortController().signal)));

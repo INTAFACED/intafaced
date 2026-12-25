@@ -9,6 +9,7 @@ import { askable, venueFigures } from '../../features/home/screen/pay-yourself';
 import type {
   VenueAccountSummary,
   VenueApi,
+  VenueArrival,
   VenueFill,
   VenueFundingPayment,
   VenueHistoryRange,
@@ -18,13 +19,14 @@ import type {
   VenueUp,
 } from '../../features/trade/venue-api';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
-import { createVenueAccountApi } from '../../features/protocol/venue-wallet/venue-account-api';
+import { createVenueAccountApi, type VenueListedWithdrawal } from '../../features/protocol/venue-wallet/venue-account-api';
 import { accountStanding, accountTurn, watchAccountTurns } from '../../shared/account-stands';
 import type { ApiResult } from '../../shared/api';
 import type { Account, Event, Fill, Guard, Live, Order, Past, Point, Position, Range, Who } from '../plug';
 import { exitTold, type Trade } from './figures';
-import { HOLE, holed } from './money/past';
+import { HOLE, holed, isDollar } from './money/past';
 import { firedOf } from './orders/guards';
+import { isVenueOrderStatus, type VenueOrderStatus } from './orders/order-status';
 import { evenAt, soFar, wayOutBps, type SoFar } from './orders/so-far';
 import type { Standing } from './orders/engine';
 import { byOrder } from './orders/record';
@@ -457,12 +459,20 @@ export const orders: Live<readonly Order[]> = live(whose, (get) => {
   );
 });
 
-const ENDED = { filled: 'filled', canceled: 'cancelled', rejected: 'refused', expired: 'expired' } as const;
+const ENDED: Readonly<Record<VenueOrderStatus, Past['ended'] | null>> = {
+  pending: null,
+  open: null,
+  partially_filled: null,
+  filled: 'filled',
+  canceled: 'cancelled',
+  rejected: 'refused',
+  expired: 'expired',
+};
 /** The last hundred orders that are over. The venue says when each was placed and not when it ended: `at` is the former. */
 export const past: Live<readonly Past[]> = live(whose, (get) =>
   map(placed(get), (rows) =>
     rows.flatMap(({ order, placedAt }): Past[] => {
-      const ended = ENDED[order.status as keyof typeof ENDED];
+      const ended = isVenueOrderStatus(order.status) ? ENDED[order.status] : null;
       const at = Date.parse(placedAt);
       return ended ? [{ order: orderOf(order, at), ended, words: order.cancelReason ?? '', at }] : [];
     }),
@@ -491,54 +501,74 @@ export const fills: Live<readonly Fill[]> = live(whose, (get) =>
 );
 
 const WITHDRAWAL = { pending: 'on its way', failed: 'failed' } as const;
+const dollarAsset = (asset: string): boolean => isDollar(coinName(asset.trim().toUpperCase()));
 
-/** Deposits, withdrawals, trades and funding of the last seven days, newest first. Each says only what its own read says. */
-export const events: Live<readonly Event[]> = live(whose, (get) =>
-  all([arrivals(get), withdrawals(get), readFills(get), funding(get)], (came, left, traded, paid) =>
-    newestFirst<Event>([
-      ...came.map((one) => ({
+/**
+ * Deposits, withdrawals, trades and funding of the last seven days, newest first. Each says only what its own read says.
+ * `Event.amount` is in quote currency (USD): non-dollar coin moves keep their exact quantity in `words` and emit `null` here.
+ */
+export function eventsOf(
+  came: readonly VenueArrival[],
+  left: readonly VenueListedWithdrawal[],
+  traded: readonly VenueFill[],
+  paid: readonly VenueFundingPayment[],
+): Event[] {
+  return newestFirst<Event>([
+    ...came.map((one) => {
+      const asset = coinName(one.asset);
+      const dollar = dollarAsset(one.asset);
+      const verb = one.kind === 'deposit' ? 'deposited' : 'received';
+      return {
         id: one.arrivalId,
         at: Date.parse(one.arrivedAt),
         what: one.kind === 'deposit' ? ('deposit' as const) : ('transfer' as const),
-        words: `${one.asset} ${one.kind === 'deposit' ? 'deposited' : 'received'}`,
+        words: dollar ? `${asset} ${verb}` : `${one.amount} ${asset} ${verb}`,
         market: null,
-        amount: one.amount,
+        amount: dollar ? one.amount : null,
         state: 'done' as const,
-      })),
-      ...left.map((one) => ({
+      };
+    }),
+    ...left.map((one) => {
+      const asset = coinName(one.asset);
+      const dollar = dollarAsset(one.asset);
+      return {
         id: `withdrawal:${one.nonce}`,
         at: Date.parse(one.askedAt),
         what: 'withdrawal' as const,
-        words: `${one.asset} withdrawn`,
+        words: dollar ? `${asset} withdrawn` : `${one.amount} ${asset} withdrawn`,
         market: null,
-        amount: `-${one.amount}`,
+        amount: dollar ? `-${one.amount}` : null,
         state: WITHDRAWAL[one.status as keyof typeof WITHDRAWAL] ?? ('done' as const),
-      })),
-      ...byOrder(traded).map((parts) => {
-        const made = parts.map((one) => dec(one.realisedPnl));
-        const amount = made.some((one) => one === null) ? null : sumOf(made as Scaled[]);
-        // The exchange's own figure leaves the fee out. A coin's fee can be in the coin, and its worth is told by its price.
-        const fees = sumOf(parts.map((one) => add(dec(one.venueFee) ?? ZERO, dec(one.builderFee) ?? ZERO)));
-        return {
-          id: parts[0].fillId,
-          at: Date.parse(parts.at(-1)!.filledAt),
-          what: 'trade' as const,
-          words: `${parts[0].symbol} ${parts[0].side === 'buy' ? 'bought' : 'sold'}`,
-          market: parts[0].symbol,
-          amount: amount === null ? null : str(amount),
-          ...(amount !== null && parts[0].symbol.endsWith('-PERP') ? { effect: str(sub(amount, fees)) } : {}),
-          state: 'done' as const,
-        };
-      }),
-      ...paid.map((one) => ({
-        id: one.paymentId,
-        at: Date.parse(one.periodAt),
-        what: 'funding' as const,
-        words: `${one.symbol} funding`,
-        market: one.symbol,
-        amount: one.amount,
+      };
+    }),
+    ...byOrder(traded).map((parts) => {
+      const made = parts.map((one) => dec(one.realisedPnl));
+      const amount = made.some((one) => one === null) ? null : sumOf(made as Scaled[]);
+      // The exchange's own figure leaves the fee out. A coin's fee can be in the coin, and its worth is told by its price.
+      const fees = sumOf(parts.map((one) => add(dec(one.venueFee) ?? ZERO, dec(one.builderFee) ?? ZERO)));
+      return {
+        id: parts[0].fillId,
+        at: Date.parse(parts.at(-1)!.filledAt),
+        what: 'trade' as const,
+        words: `${parts[0].symbol} ${parts[0].side === 'buy' ? 'bought' : 'sold'}`,
+        market: parts[0].symbol,
+        amount: amount === null ? null : str(amount),
+        ...(amount !== null && parts[0].symbol.endsWith('-PERP') ? { effect: str(sub(amount, fees)) } : {}),
         state: 'done' as const,
-      })),
-    ]),
-  ),
+      };
+    }),
+    ...paid.map((one) => ({
+      id: one.paymentId,
+      at: Date.parse(one.periodAt),
+      what: 'funding' as const,
+      words: `${one.symbol} funding`,
+      market: one.symbol,
+      amount: one.amount,
+      state: 'done' as const,
+    })),
+  ]);
+}
+
+export const events: Live<readonly Event[]> = live(whose, (get) =>
+  all([arrivals(get), withdrawals(get), readFills(get), funding(get)], eventsOf),
 );

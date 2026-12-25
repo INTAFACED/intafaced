@@ -6,7 +6,6 @@ import type { TradeHub } from './trade/hub.js';
 import type { CandleHub } from './mux/candle-hub.js';
 import type { MuxGateway } from './mux/gateway.js';
 import type { TickerHub } from './mux/ticker-hub.js';
-import type { DropCopyHub } from './drop-copy/hub.js';
 import type { PrivateOrderHub } from './private/hub.js';
 import { streamInventory } from './stream-inventory.js';
 import { DEPTH_TRANSPORT_POLL, TRADES_TRANSPORT_PUSH, describeGatewayPolicy } from './gateway-policy.js';
@@ -15,7 +14,6 @@ export interface RouteOptions {
   readonly hub: DepthHub;
   readonly tradeHub: TradeHub;
   readonly privateHub: PrivateOrderHub;
-  readonly dropCopyHub?: DropCopyHub;
   readonly depthLimit: number | undefined;
   readonly serviceName: string;
   readonly upstream: string;
@@ -23,7 +21,6 @@ export interface RouteOptions {
   readonly tradesBus: () => boolean;
   readonly privateBus: () => boolean;
   readonly privateAuthorityConfigured?: () => boolean;
-  readonly dropCopyBus?: () => boolean;
   readonly pollMs?: number;
   readonly mux?: { readonly gateway: MuxGateway; readonly tickerHub: TickerHub; readonly candleHub: CandleHub };
   readonly timing?: { readonly heartbeatMs: number; readonly muxIdleMs: number | undefined };
@@ -36,14 +33,12 @@ export function registerRoutes(app: FastifyInstance, options: RouteOptions): voi
     hub,
     tradeHub,
     privateHub,
-    dropCopyHub,
     depthLimit,
     serviceName,
     upstream,
     enabled,
     tradesBus,
     privateBus,
-    dropCopyBus = () => false,
     pollMs = 250,
     mux,
     compression = () => true,
@@ -55,19 +50,16 @@ export function registerRoutes(app: FastifyInstance, options: RouteOptions): voi
     ok: true,
     service: serviceName,
     enabled: enabled(),
-    connections: hub.connections + tradeHub.connections + privateHub.connections + (dropCopyHub?.connections ?? 0),
+    connections: hub.connections + tradeHub.connections + privateHub.connections,
     depthConnections: hub.connections,
     tradeConnections: tradeHub.connections,
     privateConnections: privateHub.connections,
-    dropCopyConnections: dropCopyHub?.connections ?? 0,
     tradesBus: tradesBus(),
     privateBus: privateBus(),
     privateAuthorityConfigured: options.privateAuthorityConfigured?.() ?? false,
-    dropCopyBus: dropCopyBus(),
     depthTransport: DEPTH_TRANSPORT_POLL,
     tradesTransport: TRADES_TRANSPORT_PUSH,
     privateTransport: TRADES_TRANSPORT_PUSH,
-    dropCopyTransport: TRADES_TRANSPORT_PUSH,
     pollMs,
     capacity: {
       depth: { connections: hub.connections - hub.muxConnections, maxConnections: hub.maxConnections ?? null },
@@ -76,11 +68,6 @@ export function registerRoutes(app: FastifyInstance, options: RouteOptions): voi
         connections: privateHub.connections,
         maxConnections: privateHub.maxConnections ?? null,
         maxConnectionsPerUser: privateHub.maxConnectionsPerUser ?? null,
-      },
-      dropCopy: {
-        connections: dropCopyHub?.connections ?? 0,
-        maxConnections: dropCopyHub?.maxConnections ?? null,
-        maxConnectionsPerUser: dropCopyHub?.maxConnectionsPerUser ?? null,
       },
       ...(mux
         ? {
@@ -113,23 +100,12 @@ export function registerRoutes(app: FastifyInstance, options: RouteOptions): voi
       trades: tradeHub.stats,
       privateConnections: privateHub.connections,
       private: privateHub.stats,
-      dropCopyConnections: dropCopyHub?.connections ?? 0,
-      dropCopy: dropCopyHub?.stats ?? {
-        connections: 0,
-        executions: 0,
-        droppedFrames: 0,
-        evictions: 0,
-        bus: false,
-        replayDurable: false as const,
-      },
       tradesBus: tradesBus(),
       privateBus: privateBus(),
       privateAuthorityConfigured: options.privateAuthorityConfigured?.() ?? false,
-      dropCopyBus: dropCopyBus(),
       depthTransport: DEPTH_TRANSPORT_POLL,
       tradesTransport: TRADES_TRANSPORT_PUSH,
       privateTransport: TRADES_TRANSPORT_PUSH,
-      dropCopyTransport: TRADES_TRANSPORT_PUSH,
       pollMs,
     };
   });

@@ -145,6 +145,9 @@ const pointOf = (row: Row | undefined): KeptPoint => ({
   pnl: BigInt(text(row, 'pnl')),
 });
 
+/** In minutes. Each goes into a day without a rest, so that none reaches over midnight (UTC). */
+const STRETCHES = [5, 10, 15, 20, 30, 60, 120, 180, 240, 360, 480, 720, 1440];
+
 /** One file owns every practice account. Each change is one transaction that is on disk before anyone is told it happened. */
 export class PracticeStore {
   private readonly db: DatabaseSync;
@@ -711,18 +714,29 @@ export class PracticeStore {
     return r ? thaw(text(r, 'body')) : null;
   }
 
-  /** What an account was worth since then, beginning with the last point before it: at most `most` points evenly apart, and the newest. */
+  /**
+   * What an account was worth since then, beginning with the last point before it: the last one of each stretch of the clock, in at most `most`
+   * stretches, or in days. So whenever it is read, the same moments of the past are in it, and the last one of every day always is: a month begins there.
+   */
   line(no: number, since: number, most: number): KeptPoint[] {
     const before = this.row('SELECT MAX(at) AS at FROM points WHERE account = ? AND at < ?', no, since)?.at;
     const from = typeof before === 'number' ? before : since;
     // An account that trades has a point every five minutes. Only the times are read of them all: the index alone has those.
     const times = this.rows('SELECT at FROM points WHERE account = ? AND at >= ? ORDER BY at', no, from).map((r) => whole(r, 'at'));
     if (times.length === 0) return [];
-    const step = Math.max(1, Math.ceil(times.length / most));
-    if (step === 1) {
+    if (times.length <= most) {
       return this.rows('SELECT at, value, pnl FROM points WHERE account = ? AND at >= ? ORDER BY at', no, from).map((r) => pointOf(r));
     }
-    const kept = times.filter((_, i) => i % step === 0 || i === times.length - 1);
+    // a point at midnight itself closes the day before it
+    const lastOf = (minutes: number) => {
+      const stretch = (at: number | undefined) => (at === undefined ? null : Math.ceil(at / (minutes * 60_000)));
+      return times.filter((at, i) => i === 0 || stretch(at) !== stretch(times[i + 1]));
+    };
+    let kept: number[] = [];
+    for (const minutes of STRETCHES) {
+      kept = lastOf(minutes);
+      if (kept.length <= most) break;
+    }
     const sql = 'SELECT at, value, pnl FROM points WHERE account = ? AND at IN (SELECT value FROM json_each(?)) ORDER BY at';
     return this.rows(sql, no, JSON.stringify(kept)).map((r) => pointOf(r));
   }

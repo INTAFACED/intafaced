@@ -84,7 +84,7 @@ describe('trades that share a margin fall together', () => {
   // Catches Home charging all 50 to the stop or treating the two moves as simultaneous.
   it('compares the stopped part and the remainder, retaining the shared margin behind each move', () => {
     const own = account(two.positions.slice(), [stopOrder(BTC, 'sell', '98', '25')]);
-    const trades = own.positions.map((p) => ({ market: p.symbol, side: p.side, mark: p.markPrice }));
+    const trades = own.positions.map((p) => ({ market: p.symbol, side: p.side, mark: p.markPrice, guardsRead: 'known' as const }));
     const compare = (percent: number) => byLoss((prices) => at(own, prices), trades, percent);
     // 25 lose 2 at the stop. The other 25 lose 5. The unprotected trade loses the full 250.
     expect(compare(5).map((r) => [r.trade.market, r.change])).toEqual([

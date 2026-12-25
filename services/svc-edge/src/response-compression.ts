@@ -9,8 +9,8 @@ export type ResponseEncoding = 'br' | 'gzip';
 
 export const DEFAULT_COMPRESS_MIN_BYTES = 1024;
 
-const BROTLI_QUALITY = 1;
-const GZIP_LEVEL = 4;
+const BROTLI_QUALITY = 4;
+const GZIP_LEVEL = 5;
 
 const COMPRESSIBLE_EXACT: ReadonlySet<string> = new Set(['application/json', 'application/javascript', 'application/xml', 'image/svg+xml']);
 

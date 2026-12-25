@@ -1,0 +1,148 @@
+/* The account question covers the whole page, including the wide screen's trade column. */
+.glass:has(.price-question, .ft-scale b, .line[data-is='if']) :is(.who > span:first-child, .door-say),
+.ph:has(.price-question, .ft-scale b, .scrub[data-is='if']) :is(.pin, .feed) {
+  display: none;
+}
+.glass main.price-question {
+  right: 14px;
+  overflow: auto;
+  max-width: 1040px;
+  margin-inline: auto;
+}
+.glass:has(.found.answer) main.price-question {
+  top: 176px;
+}
+.ph .price-question {
+  padding-bottom: calc(var(--foot) + 140px);
+  font-size: 12px;
+}
+.price-question {
+  color: var(--w2);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.price-question > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 0;
+  background: rgb(var(--g1));
+}
+.price-question h2 {
+  font-size: 15px;
+  color: var(--w1);
+  font-weight: 560;
+  margin: 0;
+}
+.price-question > header button {
+  flex: none;
+  background: rgba(var(--t3), 0.1);
+  color: var(--w1);
+  border-radius: 10px;
+  padding: 10px 14px;
+  min-height: 42px;
+  box-shadow: var(--rim);
+  cursor: pointer;
+}
+.price-question > header button:hover {
+  background: rgba(var(--t3), 0.18);
+}
+.price-question .price-summary,
+.price-question table {
+  background: rgba(var(--g3), 0.65);
+  border: 1px solid var(--hair);
+  border-radius: 14px;
+  box-shadow: var(--rim);
+}
+.price-question .price-summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  padding: 18px;
+  gap: 14px;
+}
+.price-summary > div {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.price-summary strong {
+  font-size: 32px;
+  line-height: 1.16;
+  letter-spacing: -0.04em;
+  font-weight: 530;
+  color: var(--w1);
+}
+.price-summary > div + div {
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+}
+.price-summary b {
+  text-align: right;
+  font-size: 15px;
+  font-weight: 560;
+}
+.price-question table {
+  width: 100%;
+  border-spacing: 0;
+  table-layout: fixed;
+  text-align: right;
+}
+.price-question caption {
+  color: var(--w1);
+  font-size: 14px;
+  font-weight: 550;
+  text-align: left;
+  padding: 22px 4px 9px;
+}
+.price-question :is(th, td) {
+  text-align: right;
+  padding: 9px 16px;
+  font-weight: 510;
+  border-bottom: 1px solid var(--hair);
+}
+.price-question tbody tr:last-child > * {
+  border-bottom: none;
+}
+.price-question tr > :first-child {
+  text-align: left;
+  color: var(--w1);
+}
+.price-question :is(thead th, small) {
+  color: var(--w3);
+  font-size: 11px;
+  font-weight: 470;
+}
+.price-question th small {
+  margin-left: 8px;
+}
+@media (max-width: 680px) {
+  .price-question .price-summary {
+    grid-template-columns: 1fr;
+    padding: 14px;
+  }
+  .price-summary > div + div {
+    padding-top: 10px;
+    border-top: 1px solid var(--hair);
+  }
+  .price-summary b {
+    font-size: 13px;
+  }
+  .price-question :is(th, td) {
+    padding: 9px 5px;
+  }
+  .price-question tr > :first-child {
+    padding-left: 10px;
+  }
+  .price-question tr > :last-child {
+    padding-right: 10px;
+  }
+  .price-question th small {
+    display: block;
+    margin-left: 0;
+  }
+}

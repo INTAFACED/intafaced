@@ -4,7 +4,6 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { PUBLIC_WS_DEFLATE_OPTIONS } from '../compression.js';
 import { resolveWsCopy } from '../copy.js';
 import { CLOSE_GOING_AWAY, type DepthHub, type DepthSink, type HubLogger } from '../depth/hub.js';
-import { DROP_COPY_STREAM_PATH } from '../drop-copy/gateway.js';
 import { marketDataFeedRefuse, writeMarketDataFeedRefuse } from '../gateway-policy.js';
 import type { MuxGateway } from '../mux/gateway.js';
 import { PER_IP_CAP_UNSET, type PerIpAdmission } from '../per-ip.js';
@@ -107,7 +106,6 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
       return reject(socket, 400, 'Bad Request');
     }
     if (url.pathname === PRIVATE_STREAM_PATH) return;
-    if (url.pathname === DROP_COPY_STREAM_PATH) return;
     if (url.pathname !== STREAM_PATH) return reject(socket, 404, 'Not Found');
 
     if (!enabled()) return reject(socket, 503, 'Service Unavailable');

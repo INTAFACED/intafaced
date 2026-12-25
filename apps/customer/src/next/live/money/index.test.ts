@@ -1085,6 +1085,39 @@ describe('whose money it is', () => {
     for (const stop of stops) stop();
     vi.unstubAllGlobals();
   });
+  // Catches: "It began with" $5 higher until the wallet was read again, because the list of what left it was read first.
+  it('keeps what the month began with whichever of the wallet and its list tells of a payment first', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    beside('0xann');
+    const { change } = await import('./then');
+    const month = change('1W', 'everything');
+    const stop = month.watch(() => undefined);
+    const reading = (start: string) => [...w.readings].find(([name]) => name.startsWith(start))![1];
+    const ends = () => {
+      const now = month.read();
+      return 'value' in now ? [now.value.from, now.value.withdrawals, now.value.to] : now;
+    };
+    const lies = (amount: string) => reading('next-wallet:').set(ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount }], unread: [] }));
+    const listed = reading('next-passage:').read() as { data: { value: { rows: Record<string, unknown>[] } } };
+    const { value } = listed.data;
+    const tells = (hash: string) => {
+      const row = { ...value.rows[0], id: hash, hash, at: Date.now() - 60_000, amount: '5', way: 'out', with: '0xben' };
+      value.rows = [...value.rows, row];
+      reading('next-passage:').set(ok({ ...value }));
+    };
+    expect(ends()).toEqual(['0', '0', '1520.5']);
+    tells('0x01');
+    expect(ends()).toEqual(['0', '0', '1520.5']);
+    lies('486');
+    expect(ends()).toEqual(['0', '-5', '1515.5']);
+    // and the other way round
+    lies('481');
+    expect(ends()).toEqual(['0', '-5', '1515.5']);
+    tells('0x02');
+    expect(ends()).toEqual(['0', '-10', '1510.5']);
+    stop();
+  });
   // Catches: "+$500 came in" on the account of somebody else, for money that a friend sent to the person's own wallet.
   it('adds nothing they moved themselves to a copied account, and still lists it', async () => {
     account('0xann', 'ann', '1020.5');

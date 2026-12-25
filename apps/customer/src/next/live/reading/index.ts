@@ -330,8 +330,8 @@ export function createReading(copy: () => Live<CopyNow> | undefined): Live<Readi
       const top = (now.trades.length === 0 ? parts.lately : parts.open)[0] ?? null;
       // whether a short stands on a coin of theirs decides what is said about it
       const waits = now.settling && !top?.urgent && now.trades.some((one) => one.side === 'short');
-      // while the stops can't be read, what comes first is said without them and isn't what stays
-      if (!waits && now.trades.every((one) => one.guardsRead !== 'unknown')) saying(now.trades, top);
+      // while the stops aren't freshly read, what comes first is said without them and isn't what stays
+      if (!waits && now.trades.every((one) => one.guardsRead === 'known')) saying(now.trades, top);
       return {
         first: waits ? null : top,
         all: [...parts.open, ...parts.lately, ...parts.habits.map(plain)],

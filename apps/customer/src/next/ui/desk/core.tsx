@@ -7,7 +7,9 @@ import { price as stepped, age, money, percent, short } from '../../base/format'
 import { add, cmp, round, sub } from '../../base/dec';
 import { noBetter, noLess } from '../../base/dollars';
 export { useNow };
-import type { Account, Draft, Known, Live, Market, MarketId, Plug, Order, Position, Dec } from '../../plug';
+import type { Account, Draft, Known, Live, Looking, Market, MarketId, Plug, Order, Position, Dec, Who } from '../../plug';
+import type { CopyNow } from '../../plug/copy';
+import type { Wallets } from '../../plug/person';
 
 export type Page = import('../../base/house').Room;
 export type Popup =
@@ -96,13 +98,55 @@ export const base = (id: string) => id.split(':').pop()!.split('-')[0]!;
 /** "BTC-PERP", and "XYZ100" instead of the engine's "xyz:XYZ100-PERP". */
 export const called = (id: string) => (id.includes(':') ? base(id) : id);
 export const marketName = (m: Market) => m.name || m.base;
+const NONE: Known<null> = { is: 'known', value: null, at: 0 };
+const NO_LIVE: Live<null> = { read: () => NONE, watch: () => () => {} };
+const ACCOUNT_SCOPED = new Set(['receipt']);
+
+/**
+ * Identity of the trading account currently in view (user, wallet, copy, or watched address).
+ * Null while signed out / visitor (except in watching mode) or while the standing copy or watched account is not yet known.
+ */
+export function useAccountScope(active = true): string | null {
+  const p = usePlug();
+  const who = val(useFeed<Who | null>(active ? p.who : NO_LIVE));
+  const copy = useFeed<CopyNow | null>(active && p.copy ? p.copy.now : NO_LIVE);
+  const looking = val(useFeed<Looking | null>(active && p.looking ? p.looking : NO_LIVE));
+  const wallets = val(useFeed<Wallets | null>(active && p.person?.wallets ? p.person.wallets : NO_LIVE));
+  if (!active) return null;
+  if (p.mode === 'watching') {
+    if (!p.looking) return 'watching';
+    return looking?.state === 'open' ? `watching:${looking.address.toLowerCase()}` : null;
+  }
+  if (!who || who.as === 'visitor') return null;
+  const wallet = (wallets?.used ?? wallets?.made?.address ?? '').toLowerCase();
+  let copyPart = 'own';
+  if (p.copy) {
+    if (copy.is !== 'known' && copy.is !== 'old') return null;
+    const c = copy.value;
+    const made = c && 'made' in c ? c.made : null;
+    copyPart = made ? `copied:${made.copied}:${(made.address ?? '').toLowerCase()}` : 'own';
+  }
+  return `${p.mode}:${who.name ?? ''}:${wallet}:${copyPart}`;
+}
+
 export function useStored<T>(key: string, fallback: T): [T, (value: T) => void] {
   const p = usePlug(),
     initial = useRef(fallback);
-  const who = val(useFeed(p.who));
-  const k = 'desk:' + p.mode + ':' + (who?.name ?? who?.as ?? 'guest') + ':' + key;
-  const store = useMemo(() => {
-    if (p.kept) return p.kept('desk:' + key, initial.current);
+  const scoped = ACCOUNT_SCOPED.has(key);
+  const who = val(useFeed<Who | null>(scoped ? NO_LIVE : p.who));
+  const scope = useAccountScope(scoped);
+  const k = scoped
+    ? scope === null
+      ? null
+      : 'desk:' + scope + ':' + key
+    : 'desk:' + p.mode + ':' + (who?.name ?? who?.as ?? 'guest') + ':' + key;
+  const keptKey = scoped ? (scope === null ? null : 'desk:' + key + ':' + scope) : 'desk:' + key;
+  const store = useMemo<Live<T> & { set(next: T): void }>(() => {
+    if (keptKey === null || k === null) {
+      const empty: Known<T> = { is: 'known', value: initial.current, at: 0 };
+      return { read: () => empty, watch: () => () => {}, set: () => {} };
+    }
+    if (p.kept) return p.kept(keptKey, initial.current);
     let value = initial.current;
     try {
       value = JSON.parse(localStorage.getItem(k) ?? 'null') ?? value;
@@ -127,7 +171,7 @@ export function useStored<T>(key: string, fallback: T): [T, (value: T) => void] 
         watchers.forEach((run) => run());
       },
     };
-  }, [p, k, key]);
+  }, [p, k, keptKey]);
   return [val(useFeed(store)) ?? initial.current, (next) => store.set(next)];
 }
 export const useWaking = () => useSyncExternalStore(onAwake, isWaking, isWaking);

@@ -1,6 +1,7 @@
 /** What stands beside Home on a wide screen: only what is his. His trades and where they end, his last 30 days, his money and his people. */
 import { useMemo, type JSX } from 'react';
 import { add } from '../../base/dec.ts';
+import { liquidationOf } from '../../base/liquidation.ts';
 import type { Dec } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
 import { Spark } from './chart.tsx';
@@ -71,7 +72,8 @@ export function Trades(): JSX.Element {
       <Part name="Liquidation" a="at" b="" c="away" />
       {list.map((p) => {
         const b = baseOf(plug, p.market),
-          m = by.get(p.market) ?? null;
+          m = by.get(p.market) ?? null,
+          liq = liquidationOf(p);
         return (
           <Row
             key={p.market}
@@ -80,9 +82,9 @@ export function Trades(): JSX.Element {
             face={<Face of={b} share={m?.group === 'stock'} />}
             name={b}
             more={<span className={p.side === 'long' ? 'up' : 'down'}>{p.side}</span>}
-            a={p.liquidation ? priced(m, p.liquidation) : <span className="old">none</span>}
+            a={liq.is === 'price' ? priced(m, liq.price) : <span className="old">{liq.is === 'none' ? 'none' : 'Unknown'}</span>}
             b=""
-            c={p.liquidation ? <Away id={p.market} to={p.liquidation} /> : ''}
+            c={liq.is === 'price' ? <Away id={p.market} to={liq.price} /> : ''}
           />
         );
       })}

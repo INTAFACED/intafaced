@@ -1,12 +1,16 @@
-// The one way a journey reads time. A journey compares only a period that has closed: a one-minute candle whose minute
-// has ended, a UTC day by its start. Every minute or day boundary is worked here, never by hand in a journey
-// (garden/no-hand-clock refuses one, and a candle read with a clock value before `closedMinute`).
+// The one way a journey reads time. A journey compares only a period that has closed: a one-second past instant, a
+// one-minute candle whose minute has ended, a UTC day by its start. Every second, minute or day boundary is worked here,
+// never by hand in a journey (garden/no-hand-clock refuses one, and a candle read with a clock value before `closedMinute`).
 
+export const SECOND = 1_000;
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
 export const DAY = 24 * HOUR;
 
 const ms = (at) => (at instanceof Date ? at.getTime() : at);
+
+/** The start of the UTC second `at` (ms or Date) falls in, in ms. */
+export const secondStart = (at) => Math.floor(ms(at) / SECOND) * SECOND;
 
 /** The start of the UTC minute `at` (ms or Date) falls in, in ms. */
 export const minuteStart = (at) => Math.floor(ms(at) / MINUTE) * MINUTE;
@@ -14,8 +18,25 @@ export const minuteStart = (at) => Math.floor(ms(at) / MINUTE) * MINUTE;
 /** The start of the UTC day `at` (ms or Date) falls in, in ms. */
 export const dayStart = (at) => Math.floor(ms(at) / DAY) * DAY;
 
+/** The UTC second `at` (ms or Date) falls in, as `YYYY-MM-DDTHH:MM:SS` (a datetime-local input's value with step=1). */
+export const utcSecondOf = (at) => new Date(secondStart(at)).toISOString().slice(0, 19);
+
 /** The UTC minute `at` (ms or Date) falls in, as `YYYY-MM-DDTHH:MM` (a datetime-local input's value). */
 export const utcMinuteOf = (at) => new Date(minuteStart(at)).toISOString().slice(0, 16);
+
+/** Time for a write stamped in a second's last moment to clear clock alignment (`LEDGER_CLOCK_SKEW_BOUND_MS`) and be in the past. */
+const SECOND_SETTLE = 2_000;
+
+/**
+ * Waits until the second `at` falls in has closed and `settleMs` more has elapsed, and returns that second's start.
+ * A past-instant run reads at `start + SECOND`, which is after everything booked in that second and already safely in the
+ * past for both the browser clock and Postgres `clock_timestamp()`.
+ */
+export async function closedSecond(page, at = new Date(), settleMs = SECOND_SETTLE) {
+  const start = secondStart(at);
+  await waitOut(page, start + SECOND + settleMs - Date.now());
+  return start;
+}
 
 /** Time for a fill stamped in a minute's last moment to be stored and counted in its candle. */
 const SETTLE = 5_000;
@@ -27,9 +48,7 @@ const SETTLE = 5_000;
  */
 export async function closedMinute(page, at) {
   const start = minuteStart(at);
-  const left = start + MINUTE + SETTLE - Date.now();
-  // oxlint-disable-next-line garden/no-wait-for-timeout -- a minute closing has no event to await: the wall clock is the event
-  if (left > 0) await page.waitForTimeout(left);
+  await waitOut(page, start + MINUTE + SETTLE - Date.now());
   return start;
 }
 
@@ -54,8 +73,9 @@ export function dayTurnWait(at, need) {
  */
 export const clearOfDayTurn = (page, need) => waitOut(page, dayTurnWait(Date.now(), need));
 
-/** Waits `wait` ms on `page` (a day or week turn's wait), and returns it. */
+/** Waits `wait` ms on `page` (a second, minute, day or week turn's wait), and returns it. */
 async function waitOut(page, wait) {
+  // oxlint-disable-next-line garden/no-wait-for-timeout -- a wall-clock boundary closing has no event to await: the wall clock is the event
   if (wait > 0) await page.waitForTimeout(wait);
   return wait;
 }

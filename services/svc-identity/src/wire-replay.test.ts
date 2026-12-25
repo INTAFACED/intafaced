@@ -44,21 +44,14 @@ import { parseFounderPair } from './controls/founder-controls.js';
 import { createFounderControlsRouter } from './controls/founder-controls-router.js';
 import { createOperatorOpsRouter } from './ops/ops-router.js';
 import { createPreferencesRouter } from './preferences/preferences-router.js';
-import { createMembershipRouter } from './membership/membership-router.js';
-import { OAuthService } from './oauth/oauth.js';
-import { createOAuthRouter } from './oauth/oauth-router.js';
 import { createIdentityRequestContext } from './controls/founder-context.js';
 import { AuthKeyRing, parseAuthKeys } from './auth/auth-key-ring.js';
 import { createAuthKeysRouter } from './auth-keys-router.js';
 import { OperationIdentityDecisions } from './controls/operation-identity-decisions.js';
 import { createOperationIdentityRouter } from './controls/operation-identity-router.js';
-import { SavedRecipientService } from './saved-recipients.js';
-import { createSavedRecipientsRouter } from './saved-recipients.router.js';
 import { createHandleRouter } from './profile/handle-router.js';
 import { createReceiveContactsRouter } from './account/receive-contacts-router.js';
 import { ReceiveContactService, receiveContactSettings } from './account/receive-contacts.js';
-import { createPayQrRouter } from './profile/pay-qr-router.js';
-import { PayQrService, payQrKeyFromEnv } from './profile/pay-qr.js';
 import { HandleSettingsService } from './profile/handle-settings.js';
 import { createOrgRouter } from './org-router.js';
 import { createPasskeyManageRouter } from './passkey-manage-router.js';
@@ -284,10 +277,6 @@ export function createReplayIdentityRouter() {
         restoreDays: env.IDENTITY_DESK_LAYOUT_RESTORE_DAYS ?? null,
       },
     }),
-    createMembershipRouter(env.IDENTITY_MEMBERSHIP_TIERS),
-    createOAuthRouter(
-      new OAuthService(sql, { codeTtlSeconds: env.OAUTH_CODE_TTL_SECONDS, accessTokenTtlSeconds: env.OAUTH_ACCESS_TOKEN_TTL_SECONDS }),
-    ),
     createOperationIdentityRouter(new OperationIdentityDecisions(sql)),
     createAuthKeysRouter(authKeyRing, {
       isFounder: (userId) => (founderControls as { isLiveFounder: (u: string) => never }).isLiveFounder(userId),
@@ -305,7 +294,6 @@ export function createReplayIdentityRouter() {
           (auth as { registerInvitedStaff: (i: unknown, c: unknown) => never }).registerInvitedStaff(input, claim),
       }),
     }),
-    createSavedRecipientsRouter(new SavedRecipientService(sql)),
     createHandleRouter(new HandleSettingsService(sql, env.IDENTITY_HANDLE_CHANGE_MAX ?? null)),
     createReceiveContactsRouter(
       new ReceiveContactService({
@@ -320,7 +308,6 @@ export function createReplayIdentityRouter() {
         log: silentLog,
       }),
     ),
-    createPayQrRouter(new PayQrService(sql, payQrKeyFromEnv(env.IDENTITY_PAY_QR_KEY, APP_ENV))),
     createOrgRouter(sql),
     createTotpLifecycleRouter(
       new TotpLifecycle({ sql, key: parseTotpSecretKey(env.IDENTITY_TOTP_SECRET_KEY), pending: new SqlPendingTotpEnrolmentStore(sql) }),
@@ -750,8 +737,8 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = '13bf95aea4aa47dee0dda1279641294e42bf57c973090cd6714c4d91d618fcda';
-const EXPECTED_INPUTS_SHA256 = '71961c0ed26fd2d4429d3b54e2a829eb61462d30ac0fdfbdf3df9463a9bc5cfc';
+const EXPECTED_CALLERS_SHA256 = '50378fa87842ef42aecce4df4c36c6c5fd73bee531e6a33b6908ef1c7776178b';
+const EXPECTED_INPUTS_SHA256 = '67dae7ebdf69ad5896ca594a1090ad9578e92041ba79dee2c1c56a6796079ec3';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'GET /internal/agents/navigator-session/:sessionId': 'c5e11984aa93cfce15a9344dd0dec0eae85d0ebe88193d6f28d3afad9d014972',
   'GET /internal/api-keys/:keyId': 'a9f3712254bd8aaf17650e54dd7af1aa808fca08fe7a7d39b98f1fe192e29e0b',
@@ -980,20 +967,10 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   listPasskeys: '6d7c1e1f8293d89a59ba86b30a472dc7219619f59cc0cd004bc3a4224081f32e',
   listSessions: '8079d9777e3b0506f2b0b37464f1e153ce5aa65263bed59add69a12c15fe54f3',
   me: 'a8926971b394a432ee593da47ec7e6ba25322a59eef8ca2d68b078f4810b1f83',
-  'membership.offer': '5302aa7921585be4689d8a45949ad63507bb46dcb3b8186ceb0f946c28201e8a',
   'mfaReset.cancel': '28793f97acacc80c041bd9c5b861da8b1d8245ccb837efd75b54a8d0a6596847',
   'mfaReset.confirm': '300a6f029f8df12fc04f4461377c52e0f1e70a9b5034ba6044f3d2fabebed891',
   'mfaReset.start': 'b134c617653a93edd83df28a2d238ee55bb32067e02b9007308c74138c4c3df8',
   'mfaReset.status': 'f328db959b259752631a3d5f0c8016e57c823c8e62223eb3c2a2ee5093b134c5',
-  'oauth.apps.list': '262832c38d37990055fe4f281e1e45505ca0d876aba5058b429d942b0200284f',
-  'oauth.apps.queue': '2fdbc53ef126aed4cb8958f533317bce7d689911d45aafd6649416625bef4943',
-  'oauth.apps.register': '70fe0c0db28b9b0cfd155533df1ac543b6e48f366aa65b2b24debb160153e5d2',
-  'oauth.apps.review': '9d7475d17ba3b2c58206b76726ea6bc9bd17e50d554920104e7ced4b61048456',
-  'oauth.apps.rollSecret': '1fa82af835ab9b00322f6dda98b61e1b8cb93e1fb987eaa1ae7150acf88a04f9',
-  'oauth.authorize.decide': 'b648cc278629452bc5b0322d4ee19b29cf35b3e88f17183438632e9d9909a1b6',
-  'oauth.authorize.preview': '02f9b089d1b12b05e5ed6f8546f8650c18dfcc561dc4abeb65bea9cd4f0233a7',
-  'oauth.lifetimes': '2ac4228874a3cc12db1d3b37c1d32517a9a885e28f90b03c4aab6d0a9fd29f6a',
-  'oauth.token': 'dedc2c9d22d52790c03bc986610d4841c2d8fff1b2574b1818fe15a75af997b7',
   'operationAdmission.decide': 'dc6cb609fc28dec176816b55b62626710684bcbc2854fc9e68b44d219cf2b41c',
   panicRevoke: '39ae2ebc0038cf345299c727fef1bf8703f26002ba5d24d000e3a61a299ff09e',
   'preferences.get': 'd031a7f2810172936b79b822cbfa66d362e1d874be474a8794a19f34cadbea2a',
@@ -1004,8 +981,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'profile.antiPhishing.set': '87b462a629ac2117ca982a3694def8e78da54611d2b30867f441f214c375e12c',
   'profile.get': 'fb96fbd866182f96043f161cf71b0639b85addbfe7034b942ed8d87e34a8596d',
   'profile.update': '3913400f625e05a5fedf3f25f9e95c27bdba1c8bf43dae6e64a284b4b5781fb1',
-  'qr.mine': '79e9cab1af10302eec40ebdfcf306542ee999fe704d8c51dcd268521008acc86',
-  'qr.resolve': '242cf0c40d40e293a76d19883aef0b0dfed0de664ab191d72699570ad438f726',
   'rank.awardXp': '189abf9c19345f1c230166f325ae0feda29e5170fbf6829494d7deca585fc784',
   'rank.get': '190e854f5a5bf8bec53c35763e4d6cd7b1f3aafea7ac89d39cbc03f8ed6df2cb',
   'rank.perks': '123286724d1a80c0bdf0f129cc823f7c76faecebc6f5b7cf2f0b3c036ac4460a',
@@ -1013,9 +988,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'receiveContacts.list': 'bf9828a812f300d93fa4f47d7614a20e72895d5d0ef096d943e4cea457998233',
   'receiveContacts.remove': '4336cf16b82137dee6512ddaaca0b5d980ebeda9dec0ff54bfed22c17602c8a5',
   'receiveContacts.verify': 'f6a6f58152f10f6c1d6e75f0a06256f90521e19bf39ead2d2ae95c1f588cf8f0',
-  'recipients.add': 'c00d7a5be0b797c14fdead2cc60f3f80ab1e68cd475f8886bb667a3bd45e83dd',
-  'recipients.list': '6b1e999f53269f05fb0fbed40648d51f480c18801a887980f14cf466243c71f1',
-  'recipients.remove': '42d1e38bc43a26eaad1f1ce7663a20720f1a32a40c12977af8c483b5196fbec5',
   'recovery.keys.add': '0c67ed2a47144fa5d018a1713ef2bcdeb53695a946146cc96f33c5e1403a1313',
   'recovery.keys.list': '32baa929051f83574dd3aa13617ced6bc71371e0d841a1eabe33e75be66b5e63',
   'recovery.keys.revoke': 'fa49a0c4431c5783790f83b6fade96f0a676cf276e838dbdc6e76f3889e79fa1',

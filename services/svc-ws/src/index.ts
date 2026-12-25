@@ -24,13 +24,10 @@ import { PrivateOrderHub } from './private/hub.js';
 import { PositionsStream } from './private/positions-stream.js';
 import { tryAttachPrivate, type PrivateAttachments } from './private/source.js';
 import { HttpFuturesMarkFeed } from './public/futures-mark.js';
-import { DropCopyHub } from './drop-copy/hub.js';
-import { tryAttachDropCopy, type DropCopyAttachments } from './drop-copy/source.js';
 import { WS_COPY } from './copy.js';
 import { registerSignalShutdown } from './signal-shutdown.js';
 import { createPrivateWebSocketGateway, redactAccessTokenQuery } from './private/gateway.js';
 import { createIdentityAuthorityClient } from './private/authority.js';
-import { createDropCopyWebSocketGateway } from './drop-copy/gateway.js';
 import { HttpPrivateBookPort } from './private/book.js';
 import { NewConnectionWindow } from './new-connection-window.js';
 import { PerIpGuard } from './per-ip.js';
@@ -97,17 +94,6 @@ const privateOrderHub = new PrivateOrderHub(
 );
 
 privateOrderHub.markEngineUnavailable();
-
-const dropCopyHub = new DropCopyHub(
-  {
-    highWaterBytes: env.WS_HIGH_WATER_BYTES,
-    maxLagTicks: env.WS_MAX_LAG_TICKS,
-    maxConnections: env.WS_MAX_CONNECTIONS,
-    maxConnectionsPerUser: env.WS_PRIVATE_MAX_CONNECTIONS_PER_USER,
-    recentLimit: env.WS_DROP_COPY_RECENT_LIMIT,
-  },
-  app.log,
-);
 
 const hub = new DepthHub(
   source,
@@ -272,7 +258,6 @@ const busLifecycle = createBusLifecycle({
     });
     let tradeSub: Subscription | null = null;
     let privateHalf: PrivateAttachments | null = null;
-    let dropHalf: DropCopyAttachments | null = null;
     let sessionClosed = false;
     const attachPrivate = () =>
       attachBusHalf({
@@ -293,19 +278,6 @@ const busLifecycle = createBusLifecycle({
         },
         announce: () => privateOrderHub.announceBus(true),
       });
-    const attachDropCopy = () =>
-      attachBusHalf({
-        attach: () =>
-          tryAttachDropCopy({
-            bus: connected,
-            hub: dropCopyHub,
-            durable: env.WS_DROP_COPY_DURABLE,
-            log: app.log,
-          }),
-        isClosed: () => sessionClosed,
-        unsubscribe: (half) => half.fills.unsubscribe(),
-        announce: () => dropCopyHub.announceBus(true),
-      });
     try {
       tradeSub = await subscribeTradeTape({
         bus: connected,
@@ -320,13 +292,11 @@ const busLifecycle = createBusLifecycle({
 
     if (privateTokens) {
       privateHalf = await attachPrivate();
-      dropHalf = await attachDropCopy();
     }
 
     return {
       tradesUp: tradeSub !== null,
       privateUp: privateHalf !== null,
-      dropCopyUp: dropHalf !== null,
       sessionLost: connected.whenClosed(),
       retryPrivate: privateTokens
         ? async () => {
@@ -336,19 +306,10 @@ const busLifecycle = createBusLifecycle({
             return attached !== null;
           }
         : undefined,
-      retryDropCopy: privateTokens
-        ? async () => {
-            const attached = await attachDropCopy();
-            if (sessionClosed) return false;
-            dropHalf = attached;
-            return attached !== null;
-          }
-        : undefined,
       close: async () => {
         sessionClosed = true;
         await closeBusSession({
           privateHub: privateOrderHub,
-          dropCopyHub,
           unsubscribe: [
             async () => {
               await tradeSub?.unsubscribe();
@@ -364,9 +325,6 @@ const busLifecycle = createBusLifecycle({
             },
             async () => {
               await privateHalf?.balances.unsubscribe();
-            },
-            async () => {
-              await dropHalf?.fills.unsubscribe();
             },
           ],
           disconnect: () => connected.close(),
@@ -407,7 +365,6 @@ registerRoutes(app, {
   hub,
   tradeHub,
   privateHub: privateOrderHub,
-  dropCopyHub,
   ...(muxGateway ? { mux: { gateway: muxGateway, tickerHub, candleHub } } : {}),
   depthLimit: env.WS_DEPTH_LIMIT,
   serviceName: env.SERVICE_NAME,
@@ -416,7 +373,6 @@ registerRoutes(app, {
   tradesBus: busLifecycle.tradesBus,
   privateBus: busLifecycle.privateBus,
   privateAuthorityConfigured: () => authority !== null,
-  dropCopyBus: busLifecycle.dropCopyBus,
   pollMs: env.WS_POLL_INTERVAL_MS,
   timing: { heartbeatMs: env.WS_HEARTBEAT_MS, muxIdleMs },
   compression: () => env.WS_COMPRESSION_ENABLED,
@@ -465,18 +421,6 @@ const privateGateway = createPrivateWebSocketGateway({
   positions: positionsStream,
 });
 
-const dropCopyGateway = createDropCopyWebSocketGateway({
-  server: app.server,
-  hub: dropCopyHub,
-  heartbeatMs: env.WS_HEARTBEAT_MS,
-  log: app.log,
-  enabled: isEnabled,
-  tokens: privateTokens,
-  authority,
-  customerOrigins,
-  trustedProxies: env.WS_TRUST_PROXY,
-});
-
 poller.start();
 muxPoller.start();
 
@@ -490,10 +434,9 @@ app.log.info(
     trades: busLifecycle.tradesBus(),
     privateOrders: busLifecycle.privateBus() && privateTokens !== null && authority !== null,
     privatePositions: busLifecycle.privateBus() && privateTokens !== null && authority !== null,
-    dropCopy: busLifecycle.dropCopyBus() && privateTokens !== null && authority !== null,
     enabled,
   },
-  'svc-ws ready — depth + trade tape + private orders/fills/positions + drop-copy',
+  'svc-ws ready — depth + trade tape + private orders/fills/positions',
 );
 
 registerSignalShutdown(
@@ -520,9 +463,6 @@ registerSignalShutdown(
     },
     closePrivateGateway(reason) {
       return privateGateway.close(reason);
-    },
-    closeDropCopyGateway(reason) {
-      return dropCopyGateway.close(reason);
     },
     closeApp() {
       return app.close();
