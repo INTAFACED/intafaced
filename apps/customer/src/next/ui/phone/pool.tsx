@@ -72,7 +72,8 @@ export function Pool({
     let l: Liquid | null = null,
       still = 0;
     try {
-      l = new Liquid(ink.current!, seed ? Number(seed) : null);
+      // Diagnostic only. Measure the existing WebGL-unavailable fallback under the same CPU constraint.
+      throw new Error('no webgl2');
     } catch {
       setBare(true);
     }
