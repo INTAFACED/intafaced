@@ -1,5 +1,6 @@
---- a/metal-fx@2.0.11/dist/index.es.js
-+++ b/apps/invitation/src/vendor/metal-fx/index.js
+diff --git a/dist/index.es.js b/dist/index.es.js
+--- a/dist/index.es.js
++++ b/dist/index.es.js
 @@ -709,9 +709,9 @@
    }
    if (!a) throw new Error("metal-fx: WebGL2 not supported");
