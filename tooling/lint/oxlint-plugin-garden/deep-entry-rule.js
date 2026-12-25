@@ -17,7 +17,7 @@ function pathOf(arg) {
 const noDeepEntry = {
   meta: {
     type: 'problem',
-    docs: { description: 'A journey enters the customer app at the front page, Home, a menu row or a listed room, then clicks.' },
+    docs: { description: 'A journey enters the customer app at the front page or a room its bar or ⌘K opens, then clicks.' },
   },
   create(context) {
     const file = context.filename ?? context.getFilename();
@@ -34,8 +34,8 @@ const noDeepEntry = {
           node,
           message:
             `${path ? `\`goto('${path}')\` enters` : 'a `goto` of a path built from values enters'} the app at a screen a trader can't open from ` +
-            "the front page, Home, a menu or the All services index: such a step doesn't show that a trader can get there. " +
-            "Enter at '/', '/home', a menu row (app-links.ts) or a room All services lists, " +
+            "the front page, the app's bar or ⌘K: such a step doesn't show that a trader can get there. " +
+            "Enter at '/' or at a room (PLACES in apps/customer/src/next/base/house.ts), " +
             'then click to the screen as a trader does (a room this change adds is listed once main has it: tooling/lint/deep-entries.mjs)',
         });
       },

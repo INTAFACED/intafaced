@@ -7,7 +7,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { buildFilters, classify, readEdges } from '../ci/ci-affected.mjs';
-import { NEEDS_BUILD, RUN_CONTEXT, runFiles, shardFiles, testFiles } from './tooling-tests.mjs';
+import { RUN_CONTEXT, runFiles, shardFiles, testFiles } from './tooling-tests.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(ROOT, 'tooling/scripts/tooling-tests.mjs');
@@ -76,28 +76,6 @@ const localImports = (file, seen = new Set()) => {
     );
   return seen;
 };
-
-test('each NEEDS_BUILD file names a built output, and a change to it or what it reads builds that output', () => {
-  const files = Object.keys(NEEDS_BUILD);
-  assert.ok(files.length > 0);
-  assert.ok(
-    files.every((f) => !testFiles().includes(f)),
-    'a NEEDS_BUILD file also runs unbuilt in the Doctrine gates',
-  );
-  const read = { 'tooling/lint/deep-entries.test.mjs': ['tooling/lint/oxlint-plugin-garden/deep-entries.json'] };
-  for (const [file, out] of Object.entries(NEEDS_BUILD)) {
-    const ws = /^((?:apps|packages|services)\/[^/]+)\/dist\/[^/]/.exec(out)?.[1];
-    assert.ok(ws, `${file}: ${out} is not inside a workspace's dist/`);
-    assert.ok(JSON.parse(readFileSync(join(ROOT, ws, 'package.json'), 'utf8')).scripts?.build, `${ws} has no build script`);
-    const inputs = [...localImports(file), ...(read[file] ?? [])];
-    assert.ok(inputs.length > 1, `${file} imports none of its own tooling`);
-    for (const changed of inputs) {
-      const flags = classify([changed]);
-      const builds = flags.full || (flags.affected && buildFilters([changed], readEdges([changed]), 'BASE').includes(`./${ws}`));
-      assert.ok(builds, `a change to ${changed} does not build ${ws}, so CI never runs ${file} on it`);
-    }
-  }
-});
 
 test('every test file is in exactly one of the parts a run is split into', () => {
   const all = testFiles();

@@ -1,6 +1,6 @@
 // What draws a customer screen: a change here needs the CI review's PASS (merge-seal.mjs). The gate that compared pictures
 // held every change to the old look's names and sizes, so it left (project-state decision PR #5070).
-const LOOK_PATHS = ['apps/customer/', 'packages/ui/', 'tooling/ci/look-gate/'];
+const LOOK_PATHS = ['apps/customer/', 'packages/ui/'];
 
 const posix = (p) =>
   String(p || '')
