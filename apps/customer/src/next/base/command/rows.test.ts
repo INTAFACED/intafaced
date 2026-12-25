@@ -2,7 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Account, Danger, Draft, Exit, Live, Market, Plug, Position, Quote, Reviewed, Said } from '../../plug.ts';
 import { actsOf, type Seen, type Row } from './rows.ts';
-import { Command } from './command.ts';
+import { Command, UNSEEN } from './command.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
 const live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
@@ -36,6 +36,7 @@ const basePlug = (more: Partial<Plug> = {}): Plug =>
     mode: 'test',
     markets: live([ETH]),
     positions: live([ethPos]),
+    holdings: live([]),
     orders: live([]),
     dangers: live([]),
     watchlist: { ...live([]), set: () => undefined },
@@ -49,6 +50,126 @@ const basePlug = (more: Partial<Plug> = {}): Plug =>
   });
 
 afterEach(() => vi.unstubAllGlobals());
+
+function answer(line: string, more: Partial<Plug>) {
+  const box = new Command(basePlug(more), { here: () => ETH.id, open: () => undefined });
+  box.open();
+  box.type(line);
+  return box.read().rows.find((r) => r.id === 'answer');
+}
+
+// Catches: reporting no position, or no change in a fall, before the list has been read.
+it.each(['eth profit', 'eth to entry', 'what if everything falls 10%', 'what if eth falls 10%'])(
+  '%s needs a current list before claiming nothing is open',
+  (line) => {
+    for (const read of [
+      { is: 'loading' },
+      { is: 'unknown', why: 'offline' },
+      { is: 'old', value: [], at: 1 },
+      { is: 'old', value: [ethPos], at: 1 },
+    ] as const) {
+      const row = answer(line, { positions: { ...live([]), read: () => read } });
+      if (line === 'eth profit' && read.is === 'old' && read.value.length) {
+        expect(row?.title).toContain('10');
+        expect(row?.note).toMatch(/position .* old/);
+      } else expect(row?.title).toMatch(/checking|can’t be read/i);
+      expect(row?.note).not.toMatch(/no .*position|nothing would change/i);
+      expect(row?.acts?.some((a) => a.id === 'copy')).toBe(false);
+    }
+  },
+);
+it('distinguishes no position from an unlisted market and keeps the amount of a known position', () => {
+  const fall = 'what if everything falls 10%';
+  expect(answer(fall, { positions: live([]) })?.note).toMatch(/no open position/i);
+  const waiting = answer(fall, { positions: live([]), holdings: { ...live([]), read: () => ({ is: 'loading' }) } });
+  expect(waiting?.title).toMatch(/own can’t be read/);
+  expect(waiting?.acts?.some((a) => a.id === 'copy')).toBe(false);
+  expect(answer(fall, { positions: live([ethPos, { ...ethPos, market: 'UNLISTED-PERP' }]) })?.title).toMatch(/not all your markets/i);
+  expect(answer('eth profit', { positions: live([]) })?.title).toMatch(/no ETH position/i);
+  expect(answer('eth profit', {})?.acts?.find((a) => a.id === 'copy')?.do).toEqual({ to: 'copy', text: '10' });
+});
+// Catches: the profit from a second forecast pasted over the account total of the first.
+it('reads one forecast for the amount and the total, and none on an old account', () => {
+  const whatIf = vi.fn(() => ({
+    equity: '1100',
+    openProfit: '100',
+    free: '500',
+    positions: [{ market: ETH.id, profit: '100', ends: null }],
+  }));
+  const value = partial<Account>({ equity: '1000' });
+  const line = 'eth at 1600';
+  const stale = answer(line, { account: { ...live(value), read: () => ({ is: 'old', value, at: 0 }) }, whatIf });
+  expect(stale?.title).toMatch(/can’t be read/);
+  expect(whatIf).not.toHaveBeenCalled();
+  const row = answer(line, { account: live(value), whatIf });
+  expect(whatIf).toHaveBeenCalledTimes(1);
+  expect(row?.title).toMatch(/100.*ETH long/);
+  expect(row?.note?.replaceAll(',', '')).toContain('1100');
+  expect(row?.acts?.find((a) => a.id === 'copy')?.do).toEqual({ to: 'copy', text: '100' });
+});
+
+// Catches: the spread staying unknown until the next keystroke, or that keystroke copying a figure nobody saw.
+it('shows a late spread immediately but waits for a deliberate press before copying it', () => {
+  let now = 1000,
+    quote = partial<Quote>({ mark: '1500' });
+  const listeners = new Set<() => void>(),
+    open = vi.fn(),
+    copy = vi.fn(),
+    plug = basePlug({
+      quote: () => ({
+        read: () => ({ is: 'known', value: quote, at: now }),
+        watch: (f) => {
+          listeners.add(f);
+          return () => void listeners.delete(f);
+        },
+      }),
+    }),
+    box = new Command(plug, { here: () => ETH.id, open }, { now: () => now, copy }),
+    row = () => box.read().rows.find((r) => r.id === 'answer')!;
+  box.open();
+  box.type('eth spread');
+  const before = row();
+  expect(before.acts?.[0]?.id).toBe('open');
+  quote = { ...quote, bid: '1499', ask: '1501' };
+  for (const notify of listeners) notify();
+  const shown = row();
+  expect(shown.acts?.[0]?.do).toEqual({ to: 'copy', text: '2' });
+  box.run(shown);
+  expect(copy).not.toHaveBeenCalled();
+  now += UNSEEN;
+  box.run(before);
+  expect(open).not.toHaveBeenCalled();
+  expect(copy).not.toHaveBeenCalled();
+  box.run(shown);
+  expect(copy).toHaveBeenCalledExactlyOnceWith('2');
+});
+
+// Catches: Enter copying a percentage or opening a market after the person saw a position amount.
+it.each(['eth at 1600', 'eth profit', 'eth funding'])('rejects a press on %s as the answer changes meaning', (line) => {
+  let old = false;
+  const box = new Command(
+    basePlug({
+      positions: { ...live([ethPos]), read: () => ({ is: old ? 'old' : 'known', value: [ethPos], at: 1 }) },
+      quote: () => live(partial<Quote>({ mark: '1500', funding: { rate: '0.001', everyHours: 1, next: 5000 } })),
+      whatIf: () => ({
+        equity: null,
+        change: '100',
+        openProfit: '100',
+        free: null,
+        positions: [{ market: ETH.id, profit: '100', ends: null }],
+      }),
+    }),
+    { here: () => ETH.id, open: () => undefined },
+  );
+  box.open();
+  box.type(line);
+  const shown = box.read().rows.find((r) => r.id === 'answer')!;
+  expect(shown.acts?.[0]?.id).toBe('copy');
+  expect(box.turned(shown)).toBe(false);
+  old = true;
+  expect(box.turned(shown)).toBe(true);
+  if (line === 'eth at 1600') expect(box.read().rows.find((r) => r.id === 'answer')?.note).toContain('Checking');
+});
 
 // Catches: a command row kept open while a partial stop changed or its read went stale.
 it('offers to cover the rest only at a confirmed price and leaves Close available', () => {

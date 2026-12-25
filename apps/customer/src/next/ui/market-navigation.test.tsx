@@ -9,6 +9,7 @@ import type { Asset } from '../plug/markets.ts';
 import { useMarks } from './columns/coin.tsx';
 import { soon } from './columns/home.tsx';
 import { HouseIs, type House } from './columns/kit.tsx';
+import { Line } from './sheet/moment.ts';
 import { useMeant } from './desk/asked.ts';
 import { Engine } from './desk/core.tsx';
 import { Palette, useCommand } from './glass/palette.tsx';
@@ -226,14 +227,14 @@ test('the desk opens a plain symbol before quotes, but waits for names before de
   expect(box.textContent).toBe('BTC-PERP false');
 });
 
-function search(desktop = false, chart = false) {
+function search(desktop = false, chart = false, restored: string | null = null) {
   const empty = cell(known([])),
     orders = cell<readonly Order[]>(known([])),
     who = cell<Who>(known({ as: 'person' as const, name: null, blocked: null })),
     open = vi.fn(),
     plug = partial<Plug>({
       mode: 'test',
-      markets: cell(known([btc, spot, other])),
+      markets: cell(known([btc, spot, other, market('GLINT', 'spot')])),
       positions: empty,
       holdings: empty,
       holds: empty,
@@ -256,18 +257,21 @@ function search(desktop = false, chart = false) {
     const cmd = useCommand({ plug, go: open, room: () => {}, here: () => null });
     return <Palette plug={plug} go={open} cmd={cmd} home reviewing={false} />;
   }
-  act(() =>
-    root.render(
-      <HouseIs.Provider value={partial<House>({ plug, times: partial<NonNullable<House['times']>>({}) })}>
-        {chart ? <Chart /> : null}
-        {desktop ? (
-          <Desktop />
-        ) : (
-          <Dock plug={plug} open={open} under={false} covered={false} here={null} room="home" visit={() => {}} box={{ current: box }} />
-        )}
-      </HouseIs.Provider>,
-    ),
-  );
+  const show = (here: string | null) =>
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug, times: partial<NonNullable<House['times']>>({ line: new Line() }) })}>
+          {chart ? <Chart /> : null}
+          {desktop ? (
+            <Desktop />
+          ) : (
+            <Dock plug={plug} open={open} under={false} covered={!!here} here={here} room="home" visit={() => {}} box={{ current: box }} />
+          )}
+        </HouseIs.Provider>,
+      ),
+    );
+  if (restored) show(restored);
+  show(null);
   const field = box.querySelector<HTMLInputElement>('[role=combobox]')!;
   const type = (value: string) =>
       act(() => {
@@ -302,6 +306,15 @@ test('Up chooses the next distinct coin above the field and Enter opens what the
   expect(field.value).toBe('');
 });
 
+// Catches: the desk shortcut remembering a trade restored by a deep link after its sheet was closed (#18098).
+test('the phone desk shortcut from Home opens the same coin after dismissing a restored market as on a fresh visit', () => {
+  const { open, type, key } = search(false, false, other.id);
+  type('desk');
+  key('Enter');
+  expect(open).toHaveBeenCalledOnce();
+  expect(open.mock.calls[0]![0]).toEqual({ k: 'coin', id: btc.base });
+});
+
 // Catches: dismissing search at pointerdown so the same tap reached a control behind it (#17364). A synthetic click skips the dangerous interval.
 test('a tap outside search keeps its target until release and opens nothing', () => {
   const { field, open } = search(),
@@ -317,6 +330,31 @@ test('a tap outside search keeps its target until release and opens nothing', ()
   expect(open).not.toHaveBeenCalled();
 });
 
+// Catches: choosing a character with the keyboard changes markets or closes search on the phone.
+test('composing and repeated Enter leave the phone search in place until a distinct press', () => {
+  const { field, open, key } = search(),
+    first = field.getAttribute('aria-activedescendant');
+  expect(first).toBeTruthy();
+  for (const k of ['ArrowUp', 'Enter'])
+    for (const legacy of [false, true]) {
+      const event = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, isComposing: !legacy });
+      if (legacy) Object.defineProperty(event, 'keyCode', { value: 229 });
+      act(() => {
+        field.dispatchEvent(event);
+      });
+      expect(event.defaultPrevented).toBe(false);
+      expect(field.getAttribute('aria-activedescendant')).toBe(first);
+    }
+  key('ArrowUp');
+  key('Enter', { repeat: true });
+  expect(open).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(field);
+  expect(field.value).toBe('bt');
+  key('Enter');
+  expect(open).toHaveBeenCalledOnce();
+  expect(open.mock.calls[0]![0]).toEqual({ k: 'coin', id: 'BTCX' });
+});
+
 // Catches: account search going to the balance instead (#17731). Only the mounted search picks between an answer and a page.
 test('clearing a coin keeps the keyboard and the next exact account search goes to the account', () => {
   const { field, open, key, type } = search();
@@ -329,6 +367,57 @@ test('clearing a coin keeps the keyboard and the next exact account search goes 
   key('Enter');
   expect(open).toHaveBeenCalledOnce();
   expect(open.mock.calls[0]![0]).toEqual({ k: 'account' });
+});
+
+// Catches: the desktop cursor moving without telling a screen reader which result Enter will open (#17720).
+test('search keeps focus in the field and announces the coin Enter will open', () => {
+  const { field, type, key, open } = search(true);
+  type('bt');
+  const list = document.getElementById(field.getAttribute('aria-controls')!)!,
+    active = () => document.getElementById(field.getAttribute('aria-activedescendant')!);
+  expect(list.getAttribute('role')).toBe('listbox');
+  const first = active();
+  key('ArrowDown');
+  expect(document.activeElement).toBe(field);
+  expect(active()).not.toBe(first);
+  expect(list.querySelectorAll('[role=option][aria-selected=true]')).toHaveLength(1);
+  expect(active()).toBe(list.querySelector('[aria-selected=true]'));
+  expect(active()?.textContent).toContain(other.base);
+  key('Enter');
+  expect(open).toHaveBeenCalledOnce();
+  expect(open.mock.calls[0]![0]).toEqual({ k: 'coin', id: other.base });
+});
+
+// Catches: trapping Tab when the last result disappears (#17720). The command engine never sees the browser's Tab.
+test('with no search result, Tab in either direction is left to the browser', () => {
+  const { field, type, open } = search(true);
+  const taken = (shiftKey: boolean) => {
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
+    act(() => {
+      field.dispatchEvent(tab);
+    });
+    return tab.defaultPrevented;
+  };
+  type('bt');
+  expect(taken(false)).toBe(true);
+  type('zzzzzzzzzz');
+  expect(field.hasAttribute('aria-activedescendant')).toBe(false);
+  expect(field.getAttribute('aria-expanded')).toBe('false');
+  expect(taken(false)).toBe(false);
+  expect(taken(true)).toBe(false);
+  expect(open).not.toHaveBeenCalled();
+});
+
+// Catches: a Long shortcut on a coin with no future (#17530). Typed sentences go through a different route.
+test.each([
+  ['GLINT', { k: 'alert', id: 'GLINT', market: 'GLINT-USDC' }],
+  ['BTCX', { k: 'trade', id: 'BTCX', market: 'BTCX-PERP', side: 'long' }],
+] as const)('the market shortcut for %s only opens a trade on a future', (coin, page) => {
+  const { type, key, open } = search(true);
+  type(coin);
+  key('Enter', { metaKey: true });
+  expect(open).toHaveBeenCalledOnce();
+  expect(open.mock.calls[0]![0]).toEqual(page);
 });
 
 // Catches: dismissing the room behind a search or accepting a repeated Enter on a money action.

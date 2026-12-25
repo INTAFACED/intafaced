@@ -3,16 +3,21 @@ import { memo, useId, useLayoutEffect, useMemo, useState, type RefObject } from 
 import type { Candle, Live, MarketId, Point, Step } from '../../../plug';
 import { State, useFeed, usePlug, val } from '../core';
 
-export function useBox<T extends Element>(ref: RefObject<T | null>, first: 'immediate' | 'laid out' = 'immediate') {
-  const [box, set] = useState({ w: 0, h: 0 });
+export function useBox<T extends Element>(
+  ref: RefObject<T | null>,
+  initial: { w: number; h: number } = { w: 0, h: 0 },
+  first: 'immediate' | 'laid out' = 'immediate',
+) {
+  const [box, set] = useState(initial);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
+    const put = (w: number, h: number) => set((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
     // A child can mount before its enclosing boxes have their final size.
-    if (first === 'immediate') set({ w: el.clientWidth, h: el.clientHeight });
+    if (first === 'immediate') put(el.clientWidth, el.clientHeight);
     const observer = new ResizeObserver((entries) => {
       const r = entries[0]!.contentRect;
-      set({ w: Math.round(r.width), h: Math.round(r.height) });
+      put(Math.round(r.width), Math.round(r.height));
     });
     observer.observe(el);
     return () => observer.disconnect();
@@ -30,14 +35,12 @@ const NONE_KEPT = { is: 'known', value: {}, at: 0 } as const;
 /** Where nobody keeps the last day of every market. */
 export const NO_DAYS: Live<Readonly<Record<MarketId, readonly Candle[]>>> = { read: () => NONE_KEPT, watch: () => () => {} };
 /** One market's last day for a small line in a list: from the one read for every market. Only one that is missing there asks for its own. */
-export function useLastDay(id: MarketId): readonly Candle[] | undefined {
+export function useLastDay(id: MarketId, kept: readonly Candle[] | undefined, live: boolean): readonly Candle[] | undefined {
   const plug = usePlug(),
-    lately = useFeed(plug.lately ?? NO_DAYS),
-    kept = val(lately)?.[id];
-  const source = useMemo(() => plug.candles(id, '1h'), [plug, id]),
+    source = useMemo(() => plug.candles(id, '1h'), [plug, id]),
     quiet = useMemo(() => ({ read: source.read, watch: () => () => {} }), [source]);
-  const own = val(useFeed(kept || lately.is === 'loading' ? quiet : source));
-  return (kept ?? own)?.slice(-24);
+  const own = val(useFeed(live ? source : quiet));
+  return (kept?.length ? kept : own)?.slice(-24);
 }
 
 /** A small line beside a day's change wears that change's colour: green next to a red figure reads as a mistake. */

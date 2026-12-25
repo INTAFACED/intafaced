@@ -4,12 +4,12 @@ import { usePart } from '../../../base/use-live';
 import { useStopKeys, useStopMove } from './StopKeys';
 import { RowExit } from './RowExit';
 import { watchRows } from './steady';
-import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Account, Live, Position, Order } from '../../../plug';
 import { KeepContext, SizeCell, useKeep } from './Keep';
 import { LastOrders, LastPositions, LastVisit } from './LastVisit';
 import { SavedHours } from './Snapshot';
-import { FirstSteps } from '../FirstTrade';
+import { later } from '../../columns/later.tsx';
 import { aged, asRead, coverage, urgency, useNearLiquidation } from '../protection';
 import { Head } from '../look';
 import { pressRow } from '../look/walk';
@@ -38,6 +38,8 @@ import {
   useDisplay,
   val,
 } from '../core';
+
+const FirstSteps = later<{ orders: boolean; held?: string; age?: ReactNode }>(() => import('../FirstTrade').then((m) => m.FirstSteps));
 const PositionRow = memo(function PositionRow({
   row: r,
   old,
@@ -123,7 +125,15 @@ const PositionRow = memo(function PositionRow({
             </small>
           )}
         </td>
-        <td className="extra">{cash(margin)}</td>
+        <td className="extra">
+          {r.marginMode === 'isolated' && !watching ? (
+            <button title="Add or remove margin" aria-label={'Edit ' + base(r.market) + ' margin'} onClick={() => popup({ margin: r })}>
+              {cash(margin)} <Icon name="edit" size={11} />
+            </button>
+          ) : (
+            cash(margin)
+          )}
+        </td>
         <td>
           <button
             disabled={watching}

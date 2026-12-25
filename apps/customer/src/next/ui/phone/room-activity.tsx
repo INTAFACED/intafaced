@@ -1,6 +1,6 @@
 /** Phone Activity room: daily PnL bars and chronological journal. */
 import { dateWords, numberWords } from '../columns/locale.ts';
-import { memo, useMemo, useState, type JSX } from 'react';
+import { memo, startTransition, useEffect, useMemo, useState, type JSX } from 'react';
 import { isZero } from '../../base/dec.ts';
 import { closedParts, noneEnded, tradeHistory } from '../../base/ended.ts';
 import { NOT_YET } from '../../base/known.ts';
@@ -55,7 +55,7 @@ export function ActivityRoom(): JSX.Element {
   const plug = usePlug(),
     gap = useGap(plug.seen?.activity),
     [what, set] = useState<NonNullable<ActivityAsk['what']>>('all'),
-    [many, more] = useState(40),
+    [many, more] = useState(14),
     live = plug.money?.activity({ what }),
     now = useKnown(live),
     // One reading for the figure, its days and the first lines, the last whole one until the newest is there.
@@ -84,8 +84,13 @@ export function ActivityRoom(): JSX.Element {
     /** What each day came to, as the engine says it: its lines leave out what a transfer cost, and those of trades the funding too. */
     made = useMemo(() => new Map((kept?.days ?? []).map((d) => [new Date(d.at).toDateString(), d.cents])), [kept]);
   // A hundred payments of funding may be one line: it reads on until there are as many lines as were asked for.
+  useEffect(() => {
+    if (many >= 40) return;
+    const raf = requestAnimationFrame(() => startTransition(() => more((n) => (n < 40 ? 40 : n))));
+    return () => cancelAnimationFrame(raf);
+  }, [many]);
   useOn([a, many], () => {
-    if (a?.more && rows.length < many) void live?.older();
+    if (many >= 40 && a?.more && rows.length < many) void live?.older();
   });
   const all = useMemo(() => (days ? madeIn(days).made : null), [days]),
     one = on === null ? null : (days?.[on] ?? null),
