@@ -147,7 +147,7 @@ export function MarketsRoom(): JSX.Element {
   );
 }
 const marketOf = (a: Asset, buy = false): string => (buy ? (a.own ?? a.main) : a.main);
-const direction = (x: Dec | null | undefined): string => (x == null ? '?' : isZero(x) ? '0' : x.startsWith('-') ? '-' : '+');
+const direction = (x: Dec | null | undefined): string => (x == null ? '?' : !/[1-9]/.test(x) ? '0' : x.startsWith('-') ? '-' : '+');
 
 /** `buy`: the coins people know, the largest first, never a dollar coin or a wrapped one; a touch leads to how much. */
 export function MarketsList({
@@ -171,14 +171,26 @@ export function MarketsList({
       buy ? biggest(all, (a) => toPixel(board?.rows[a.id]?.volume ?? '0')) : all.filter((a) => group === 'all' || a.group === group),
     ),
     moving = sort === 'up' || sort === 'down';
-  // Update membership when a change becomes known or crosses zero. An ordinary price tick mustn't reshuffle the list.
+  // Keep the order between scheduled sorts, even if a third coin changes sides under a finger.
+  const ready = useQuotesReady();
+  const ranked = useKept([choices, sort, back, ready], () => {
+    if (!moving) return choices;
+    const quotes = known(plug.quotes.read()),
+      change = (a: Asset) => (back === '1D' ? quotes?.[marketOf(a, buy)]?.change24h : board?.rows[a.id]?.[OF[back]]);
+    return [...choices].sort((a, b) => {
+      const x = change(a),
+        y = change(b);
+      return x == null ? (y == null ? 0 : 1) : y == null ? -1 : sort === 'up' ? cmp(y, x) : cmp(x, y);
+    });
+  });
+  // A price tick only changes membership when a change arrives, goes away or crosses zero.
   const today = known(
     usePart(plug.quotes, (quotes) =>
-      moving && back === '1D' ? choices.map((a) => direction(quotes[marketOf(a, buy)]?.change24h)).join('') : null,
+      moving && back === '1D' ? ranked.map((a) => direction(quotes[marketOf(a, buy)]?.change24h)).join('') : null,
     ),
   );
-  const sides = moving && back !== '1D' ? choices.map((a) => direction(board?.rows[a.id]?.[OF[back]])).join('') : today;
-  const shown = useKept([choices, sort, back, sides, list, buy], () => {
+  const sides = moving && back !== '1D' ? ranked.map((a) => direction(board?.rows[a.id]?.[OF[back]])).join('') : today;
+  const shown = useKept([ranked, sort, sides, list, buy], () => {
     if (sort === 'yours') {
       const eligible = buy ? choices : all;
       return [...new Set(list.flatMap((id) => eligible.find((a) => a.markets.includes(id)) ?? []))];
@@ -188,10 +200,8 @@ export function MarketsList({
         .filter((a) => board?.rows[a.id]?.counts && Number(board.rows[a.id]!.times ?? 0) > 0)
         .sort((a, b) => Number(board!.rows[b.id]!.times) - Number(board!.rows[a.id]!.times));
     if (!moving) return choices;
-    const quotes = known(plug.quotes.read()),
-      sign = sort === 'up' ? '+' : '-',
-      ch = (a: Asset): number => Number(back === '1D' ? quotes?.[marketOf(a, buy)]?.change24h : board?.rows[a.id]?.[OF[back]]);
-    return choices.filter((_, i) => sides?.[i] === sign).sort((a, b) => Math.abs(ch(b)) - Math.abs(ch(a)));
+    const sign = sort === 'up' ? '+' : '-';
+    return ranked.filter((_, i) => sides?.[i] === sign);
   });
   // Every market can be reached: the list goes on as the thumb nears its end.
   const [n, longer] = useState(40),

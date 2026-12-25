@@ -109,6 +109,42 @@ test('a desktop Buy search waits for the coins and only a deliberate Enter opens
   expect(open.mock.calls[0]![3]).toEqual({ k: 'swap', id: 'BTC', way: 'buy' });
 });
 
+const coin = (symbol: string, name: string): Asset => ({
+  ...bitcoin,
+  id: symbol,
+  symbol,
+  name,
+  main: symbol + '-PERP',
+  own: symbol + '-USDC',
+  markets: [symbol + '-PERP', symbol + '-USDC'],
+});
+test('an exact symbol wins over an earlier name match in Buy', () => {
+  const { assets, open } = buyPicker(true);
+  act(() => assets.set(known([coin('DOT', 'Polkadot'), coin('POL', 'Polygon')])));
+  const field = box.querySelector('input')!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'pol');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  act(() => {
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  });
+  expect(open.mock.calls[0]![3]).toEqual({ k: 'swap', id: 'POL', way: 'buy' });
+});
+test('a late change in a third coin cannot reorder two coins under a finger', () => {
+  const { assets, quotes, tap } = buyPicker();
+  const quote = (change24h: string) => partial<Quote>({ mark: '1', change24h });
+  const prices = (a: string, b: string, c: string) =>
+    act(() => quotes.set(known({ 'BTC-USDC': quote(a), 'ETH-USDC': quote(b), 'SOL-USDC': quote(c) })));
+  act(() => assets.set(known([bitcoin, coin('ETH', 'Ethereum'), coin('SOL', 'Solana')])));
+  prices('0.01', '0.02', '-0.03');
+  tap('Up');
+  expect(box.textContent).toMatch(/Ethereum.*Bitcoin/);
+  prices('0.05', '0.01', '0');
+  expect(box.textContent).toMatch(/Ethereum.*Bitcoin/);
+  expect(box.textContent).not.toContain('Solana');
+});
+
 // Catches: the Buy picker calling a list empty before it answers (#17373) or offering a future as a coin (#17711).
 // A saved symbol can point at either market, or both.
 test('the phone waits for the saved list and offers only the distinct coins someone can buy', () => {

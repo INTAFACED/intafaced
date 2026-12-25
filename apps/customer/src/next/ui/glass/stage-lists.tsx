@@ -680,7 +680,10 @@ export function Buy(): JSX.Element {
     can = buysWith(useKnown(plug.account)),
     list = useKept([all, !!board], () => biggest(all, (a) => toPixel(board?.rows[a.id]?.volume ?? '0'))),
     q = text.trim().toLowerCase();
-  const shown = list.filter((a) => !q || a.symbol.toLowerCase().startsWith(q) || (a.name ?? '').toLowerCase().includes(q)).slice(0, 60),
+  // A name containing the typed ticker must not take its place when Enter opens the first result.
+  const matches = list.filter((a) => !q || a.symbol.toLowerCase().startsWith(q) || (a.name ?? '').toLowerCase().includes(q)),
+    exact = q && matches.find((a) => a.symbol.toLowerCase() === q),
+    shown = (exact ? [exact, ...matches.filter((a) => a !== exact)] : matches).slice(0, 60),
     row = (a: Asset): JSX.Element => (
       <button key={a.id} type="button" className="l-buy" onClick={() => go({ k: 'swap', id: a.id, way: 'buy' })}>
         <Face of={a.symbol} />
