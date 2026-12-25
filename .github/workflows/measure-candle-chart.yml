@@ -1,0 +1,44 @@
+name: Compare live candle charts and processing time
+on:
+  push:
+    branches: [measure/chart-isolated-5643]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+      - name: Compare identical feed calls at the same module path in fresh processes
+        shell: bash
+        run: |
+          set -eo pipefail
+          cp chart-replay.txt "$RUNNER_TEMP/compare.test.ts"
+          git checkout -q --detach HEAD~1
+          git rev-parse HEAD
+          pnpm install --frozen-lockfile --ignore-scripts
+          node_modules/.bin/turbo run build --filter='@intafaced/customer^...' --concurrency=2 --output-logs=errors-only
+          dir=apps/customer/src/next/live
+          cp "$RUNNER_TEMP/compare.test.ts" "$dir/compare.test.ts"
+          for mode in before after; do
+            test "$mode" = before && ref=HEAD^ || ref=HEAD
+            git show "$ref:$dir/market.ts" > "$RUNNER_TEMP/$mode.ts"
+          done
+          cd apps/customer
+          for profile in live fresh different shared; do
+            for mode in before after after before; do
+              cp "$RUNNER_TEMP/$mode.ts" src/next/live/market.ts
+              echo "BENCH $mode $profile"
+              PROFILE="$profile" ONLY_THIS="$mode" /usr/bin/time -f "RUNNER $mode $profile %U %S %M" node_modules/.bin/vitest run src/next/live/compare.test.ts
+            done
+          done

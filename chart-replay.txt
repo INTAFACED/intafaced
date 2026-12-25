@@ -1,0 +1,68 @@
+import {test, vi} from 'vitest'
+import assert from 'node:assert/strict'
+import v8 from 'node:v8'
+import {share} from '../../shared/same-answer'
+import { Feed } from '../ui/desk/chart/feed'
+import { withLiveCandle } from '../../features/trade/venue/live-updates'
+import * as after from './market'
+const sources = vi.hoisted(() => new Map())
+vi.mock('./services', async (original) => {
+  const real = await original()
+  return { ...real, read(...args) {
+    const key = args[0]
+    if(!key.startsWith('venue-candles:')) return real.read(...args)
+    if(!sources.has(key)) {
+      let last={data:null, failure:null, at:0}
+      const watch = new Set()
+      sources.set(key,{read:()=>last,watch(f){watch.add(f);return()=>watch.delete(f)},send(v){last=v;for(const f of watch)f()}})
+    }
+    return sources.get(key)
+  }}
+})
+const start=Date.parse('2026-01-05T00:00:00Z')
+const generate = (n=240) => Array.from({length:n},(_,i)=>Object.freeze({openAt:new Date(start+i*60000).toISOString(),openPrice:'100.51',highPrice:'110.000009',lowPrice:'98.011781',closePrice:'103.200003',baseVolume:String(278+i)}))
+function change(rows,i){
+  const next = i % 80 === 0
+  const t = Date.parse(rows.at(-1).openAt) + (next?60000:0)
+  return withLiveCandle(rows,{ch:'candles',candle:{t,o:'102.5',h:'109.75002',l:'99.50012',c:'104.'+i,v:String(i*3)}},240)
+}
+function make(mod,id,step='1m'){
+  const feed=new Feed({candles:mod.candles},id,step,()=>{})
+  const send=(rows,i,unsure=false)=>sources.get('venue-candles:'+id+':'+step).send({data:{value:rows},at:start+i,unsure,failure:null})
+  return {feed,send,read:()=>mod.candles(id,step).read()}
+}
+let id=0
+async function bench(mode,scenario,n){
+  const b=make(after,'S'+(++id)+'-PERP')
+  let rows=generate(),sum=0
+  b.send(rows,0)
+  for(let i=1;i<=90;i++){rows=change(rows,i); b.send(rows,i)}
+  const stats=()=>v8.getHeapStatistics()
+  const initial=stats()
+  let last=initial.used_heap_size,positive=0,peak=last
+  const startUsage=process.cpuUsage()
+  const t=performance.now()
+  for(let i=1;i<=n;i++){
+    const prior=rows
+    rows=change(rows,i)
+    if(scenario==='fresh')rows=rows.map(x=>({...x}))
+    if(scenario==='shared')rows=share(prior,JSON.parse(JSON.stringify(rows)))
+    if(scenario==='different')rows=rows.map((x,j)=>({...x,baseVolume:String(3*i+j-239)}))
+    b.send(rows,i)
+    sum+=b.feed.list.at(-1).v
+    if(i%16===0)await new Promise(done=>setImmediate(done))
+    if(i%8===0){const h=stats().used_heap_size;positive+=Math.max(0,h-last);peak=Math.max(peak,h);last=h}
+  }
+  const elapsed=performance.now()-t
+  const cpu=process.cpuUsage(startUsage)
+
+  assert.equal(sum,3*n*(n+1)/2)
+  b.feed.end()
+  const mib=x=>+(x/1048576).toFixed(2)
+  console.log('TIMED',mode,scenario,n,((cpu.user+cpu.system)/1000).toFixed(2),elapsed.toFixed(2),mib(positive),mib(peak),sum)
+}
+test('time',async()=>{
+  for(const scenario of process.env.PROFILE.split(',')){
+    await bench(process.env.ONLY_THIS,scenario,scenario==='live'?5000:scenario==='shared'?900:2500)
+  }
+})
