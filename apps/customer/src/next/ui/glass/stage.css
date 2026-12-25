@@ -1369,6 +1369,12 @@
 @media (max-height: 780px) {
   .glass .s-page > .review:has(.r-foot) {
     gap: 8px;
+    & .r-title {
+      min-height: 24px;
+    }
+    & .tells {
+      padding-top: 4px;
+    }
     & .tell {
       min-height: 22px;
       padding-block: 2px;
@@ -1381,8 +1387,8 @@
     content: '';
     position: absolute;
     z-index: -1;
-    inset: -20px -18px 0;
-    background: linear-gradient(transparent, #0c0f10 26px);
+    inset: -12px -18px -22px;
+    background: linear-gradient(transparent, #0c0f10 16px);
     pointer-events: none;
   }
 }
