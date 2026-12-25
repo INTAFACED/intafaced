@@ -342,11 +342,13 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
     // the list goes on below the edge: what cost most stands as high as what brought most
     return largestFirst(all, (g) => g.sum);
   }, [trades, days, by, plug]);
-  // what is still open and some fees belong to no line, and the headline counts them
+  // what is still open and some fees belong to no line, and the headline counts them. Coins that were sold have a line only by coin
   const { lines, rest } = useMemo(() => {
-    const sums = groups.map((g) => g.sum);
-    return days.length ? withRest(sums, madeIn(days).made, days.length) : { lines: sums, rest: null };
+    const sums = groups.map((g) => g.sum),
+      exact = days.reduce<Dec>((n, d) => add(n, d.booked), '0');
+    return days.length ? withRest(sums, madeIn(days).made, exact) : { lines: sums, rest: null };
   }, [groups, days]);
+  const sales = by !== 'coin' && days.some((d) => d.markets?.some((x) => x.sold));
   const vs = groups.map((g) => Number(g.sum)),
     lo = Math.min(0, ...vs),
     hi = Math.max(0, ...vs),
@@ -431,7 +433,7 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
           <div className="item a-src">
             <Sign of="line" />
             <span className="name" style={{ flex: 1 }}>
-              The rest: open trades, fees
+              {sales ? 'The rest: coins, open trades, fees' : 'The rest: open trades, fees'}
             </span>
             <span className={`n fig ${tone(rest)}`}>{cash(rest, true)}</span>
           </div>

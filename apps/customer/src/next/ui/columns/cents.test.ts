@@ -22,10 +22,14 @@ test('a fee under a dime is told as it is, and not as none', () => {
 });
 // Catches: "Made by" came to −$113.92 under a headline of −$119.00, because what is still open and some fees had no line.
 test('a list of what made it comes to the figure above it, with one line for what no other line holds', () => {
-  const { lines, rest } = withRest(['-203.104', '84.238', '-0.14'], '-119.00', 14);
-  expect(rest).toBeNull();
-  expect(add('0', ...lines)).toBe('-119');
-  const more = withRest(['-203.104', '89.184'], '-119.00', 14);
+  const more = withRest(['-203.104', '89.184'], '-119', '-119.0004');
   expect(more).toEqual({ lines: ['-203.1', '89.18'], rest: '-5.08' });
   expect(add(more.rest!, ...more.lines)).toBe('-119');
+  // only the roundings differ: they go into the lines
+  const { lines, rest } = withRest(['-203.104', '84.238', '-0.14'], '-119', '-119.006');
+  expect([rest, add('0', ...lines)]).toEqual([null, '-119']);
+  // a fee of five cents is no rounding, however many days there are, and a trade of $10.00 stays one
+  expect(withRest(['10'], '9.95', '9.95')).toEqual({ lines: ['10'], rest: '-0.05' });
+  // more than the lines can take in single cents stands by itself
+  expect(withRest(['10', '0'], '10.03', '10')).toEqual({ lines: ['10', '0'], rest: '0.03' });
 });

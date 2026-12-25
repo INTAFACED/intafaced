@@ -2,7 +2,7 @@
  * Cents as the engine's own sentences say them, so that a figure in the list under a sentence is the same one: what a trade makes is never shown
  * better than it is, and what something costs never smaller.
  */
-import { abs, add, cmp, isDec, isZero, mul, places, round, sign, sub } from '../../base/dec.ts';
+import { abs, add, cmp, isDec, isZero, places, round, sign, sub } from '../../base/dec.ts';
 import { noBetter, noLess } from '../../base/dollars.ts';
 import type { Dec } from '../../plug.ts';
 import { cash } from './kit.tsx';
@@ -57,16 +57,16 @@ export function centsTo(parts: readonly Dec[], whole: Dec): Dec[] {
 }
 /**
  * The lines of a list in whole cents, and one more for what none of them holds, so that together they come to the figure above it as it is written.
- * No more than the roundings: then it goes into the lines, and there is no rest.
+ * `exact` is that figure before it was rounded. Where the lines come to it by themselves only the roundings differ: they go into the lines, and there is no rest.
  */
-export function withRest(lines: readonly Dec[], whole: Dec, days: number): { lines: readonly Dec[]; rest: Dec | null } {
+export function withRest(lines: readonly Dec[], whole: Dec, exact: Dec): { lines: readonly Dec[]; rest: Dec | null } {
+  if (cmp(abs(sub(exact, add('0', ...lines))), '0.005') < 0) {
+    const near = centsTo(lines, whole);
+    if (cmp(add('0', ...near), whole) === 0) return { lines: near, rest: null };
+  }
   const each = lines.map((x) => round(x, 2, 'half-up')),
     rest = sub(whole, add('0', ...each));
-  if (isZero(rest)) return { lines: each, rest: null };
-  // half a cent for each line, and for each day that was itself rounded
-  return cmp(mul(abs(rest), '200', 'ceil'), String(lines.length + days)) <= 0 && lines.some((x) => !isZero(x))
-    ? { lines: centsTo(lines, whole), rest: null }
-    : { lines: each, rest };
+  return { lines: each, rest: isZero(rest) ? null : rest };
 }
 type Booked = { readonly closed: Dec; readonly sold?: Dec; readonly funding: Dec; readonly fees: Dec; readonly cents: Dec };
 const totalOf = (all: readonly Dec[]): Dec => add('0', ...all);
