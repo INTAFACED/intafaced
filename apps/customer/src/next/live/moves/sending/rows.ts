@@ -32,7 +32,7 @@ export function depositIn(
   const one = has(coming) ? coming.value.find((each) => each.txHash.toLowerCase() === tx) : undefined;
   if (one?.status === 'credited' || one?.status === 'not_credited') return { in: one };
   const there = has(came) ? came.value.find((each) => each.arrivalId.toLowerCase().split(/[:/]/).includes(tx)) : undefined;
-  if (there) return { in: { ...one, status: 'credited', seenAt: there.arrivedAt } };
+  if (there) return { in: { status: 'credited', seenAt: there.arrivedAt, explorerUrl: one?.explorerUrl ?? null } };
   return { in: one, unread: !has(coming) && !has(came) };
 }
 /** From where to where it goes in all, and where it lies until its next step. */
