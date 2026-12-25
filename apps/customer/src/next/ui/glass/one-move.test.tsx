@@ -7,11 +7,13 @@ import type { Known, Live, Plug } from '../../plug.ts';
 import type { Activity, Line, Money, Move } from '../../plug/money.ts';
 import type { Row } from '../../live/moves/sending/rows.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
+import { LineIs as LineOnPhone } from '../columns/lists.tsx';
 import { MoveIs } from '../columns/money.tsx';
 import type { Page } from '../columns/trail.ts';
 import { Story } from './activity-story.tsx';
 import { MoveCard } from './money-form.tsx';
 import { Lately } from './money-lately.tsx';
+import { LineIs as LineOnMac } from './stage-lists.tsx';
 import { MoneyIn } from './stage-money.tsx';
 
 // The two lists are joined by the app's own code. Only who is signed in and how an answer is read stand in for the services.
@@ -158,4 +160,14 @@ test('a move that isn’t there says why, and "Reading" is said only while it is
   expect(said({ is: 'loading' })).toContain('Reading this move…');
   expect(said({ is: 'unknown', why: 'The exchange didn’t answer.' })).toContain('The exchange didn’t answer.');
   expect(said({ is: 'known', value: [], at: 1 })).toContain('This move isn’t on your lists.');
+});
+
+// Catches: "+$179.01" on the page of a line that is $179.005 in the list and on its receipt.
+test('the page of a line says to the last digit what moved, as the list does', () => {
+  const plug = plugOf({ is: 'known', value: [], at: 1 }, [], [{ ...line('withdrawal:9'), amount: '179.005', effect: '-1.125' }]);
+  for (const page of [<LineOnPhone key="phone" id="withdrawal:9" />, <LineOnMac key="mac" id="withdrawal:9" />]) {
+    const words = draw(plug, page);
+    expect(words).toContain('$179.005');
+    expect(words).toContain('−$1.125');
+  }
 });
