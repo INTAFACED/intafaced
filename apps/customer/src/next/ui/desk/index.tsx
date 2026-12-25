@@ -528,12 +528,15 @@ function WorkspaceApp({
   const [settings, setSettings] = useStored<DeskOptions>('desk', { volume: true, rail: true, levels: true });
   const [limit, limitTo] = useState<{ market: string; price: string; side?: 'long' | 'short' } | null>(null);
   const [instruction, instruct] = useState<Intent | null>(null);
-  // Leaving the desk (including into hidden <Activity> or via browser Back) never leaves a stale Review dialog or draft instruction open on return.
+  const [accepted, setAccepted] = useState<Draft | null>(null);
+  useAcceptedMargins(accepted);
+  // Leaving the desk (including into hidden <Activity> or via browser Back) never leaves a stale Review dialog, draft instruction, or accepted leverage to replay on return.
   useEffect(
     () => () => {
       show(null);
       limitTo(null);
       instruct(null);
+      setAccepted(null);
     },
     [],
   );
@@ -542,8 +545,6 @@ function WorkspaceApp({
     limitTo(null);
     instruct(intent);
   }, []);
-  const [accepted, setAccepted] = useState<Draft | null>(null);
-  useAcceptedMargins(accepted);
   const go = useCallback(
     (page: Page, market?: string, part?: string) => {
       show(null);

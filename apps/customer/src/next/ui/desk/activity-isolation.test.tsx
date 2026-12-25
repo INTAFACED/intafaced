@@ -9,6 +9,7 @@ import { useReview } from '../columns/sure.tsx';
 import { Hold } from '../glass/hold.tsx';
 import { Small } from '../glass/small.tsx';
 import { Engine, Shell } from './core.tsx';
+import { useAcceptedMargins, useMargins } from './margins.ts';
 import { RowExit, type RowHold } from './parts/RowExit.tsx';
 import { Review } from './Review.tsx';
 import { DeskKeys } from './Workspace.tsx';
@@ -351,5 +352,46 @@ describe('React <Activity> hidden room isolation', () => {
       expect(adds[type]).toBe(6);
       expect(removes[type]).toBe(6);
     }
+  });
+
+  // Catches: accepted leverage replaying over a later ticket pick when Desk returns from hidden <Activity>.
+  it('accepted leverage draft never overwrites a newer margin pick across Activity hide/show', async () => {
+    const plug = partial<Plug>({ mode: 'test' });
+    const acceptedDraft: Draft = { do: 'leverage', market: 'BTC-PERP', leverage: '10', marginMode: 'cross' };
+    let pickRef: ((next: { leverage?: string; marginMode?: 'cross' | 'isolated' | null }) => void) | null = null;
+
+    function MarginProbe({ accepted }: { accepted: Draft | null }) {
+      useAcceptedMargins(accepted);
+      const picked = useMargins('BTC-PERP');
+      pickRef = picked.pick;
+      return <span data-lev={picked.leverage ?? ''} data-mode={picked.marginMode ?? ''} />;
+    }
+
+    const renderProbe = (mode: 'visible' | 'hidden', accepted: Draft | null) =>
+      act(async () =>
+        root.render(
+          <Engine.Provider value={plug}>
+            <Activity mode={mode}>
+              <MarginProbe accepted={accepted} />
+            </Activity>
+          </Engine.Provider>,
+        ),
+      );
+
+    await renderProbe('visible', acceptedDraft);
+    expect(document.querySelector('[data-lev]')?.getAttribute('data-lev')).toBe('10');
+
+    // User later picks 3x isolated in the flat ticket without another review.
+    await act(async () => {
+      pickRef?.({ leverage: '3', marginMode: 'isolated' });
+    });
+    expect(document.querySelector('[data-lev]')?.getAttribute('data-lev')).toBe('3');
+    expect(document.querySelector('[data-mode]')?.getAttribute('data-mode')).toBe('isolated');
+
+    // Hide Desk in <Activity> and return: the old accepted draft must NOT overwrite the 3x pick.
+    await renderProbe('hidden', acceptedDraft);
+    await renderProbe('visible', acceptedDraft);
+    expect(document.querySelector('[data-lev]')?.getAttribute('data-lev')).toBe('3');
+    expect(document.querySelector('[data-mode]')?.getAttribute('data-mode')).toBe('isolated');
   });
 });
