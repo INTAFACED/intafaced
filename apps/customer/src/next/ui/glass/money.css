@@ -245,7 +245,7 @@
   }
   & .have .name {
     flex: 1 1 0;
-    min-width: min(108px, 27%);
+    min-width: min(98px, 27%);
   }
   & .have .way {
     flex-shrink: 1;
@@ -2055,6 +2055,10 @@
 }
 /* A small laptop: names before everything else, and the lower row gives its height to the picture. */
 @media (max-width: 1660px) {
+  .money .few .r-figs[data-route='trading>somebody'] {
+    letter-spacing: normal;
+    gap: 2px;
+  }
   .money {
     grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr) 372px;
   }
