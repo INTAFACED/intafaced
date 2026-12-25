@@ -29,7 +29,9 @@ test.describe.configure({ mode: 'default' });
  * It is never the repo's `.env.tester.local`, which a person may hold for their own state folder.
  */
 const testerEnvFile = (env) => path.join(env.LOCAL_STACK_STATE, 'tester.env.local');
+const start = Date.now();
 function compose(args, env, { timeout = 120_000 } = {}) {
+  const begin = Date.now();
   const files = COMPOSE.flatMap((name) => ['-f', name]);
   const res = spawnSync(
     'docker',
@@ -49,6 +51,19 @@ function compose(args, env, { timeout = 120_000 } = {}) {
     { cwd: ROOT, env: { ...process.env, ...env }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout },
   );
   const out = `${res.stdout ?? ''}${res.stderr ?? ''}${res.error ? `\n${res.error.message}` : ''}`;
+  console.log('TIMED', args[0], begin - start, Date.now() - begin);
+  if (args[0] === 'up') {
+    const list = spawnSync('docker', ['ps', '-aq', '--filter', 'label=com.docker.compose.project=intafaced-tester-journey'], {
+      encoding: 'utf8',
+    });
+    const fmt =
+      '{{index .Config.Labels "com.docker.compose.service"}} {{.Created}} {{.State.StartedAt}} {{.State.FinishedAt}} {{if .State.Health}}{{range .State.Health.Log}}{{.End}} {{end}}{{end}}';
+    const times = spawnSync('docker', ['inspect', '--format', fmt, ...list.stdout.trim().split(/\s+/)], { encoding: 'utf8' });
+    for (const line of times.stdout.trim().split('\n')) {
+      const [service, ...stamps] = line.trim().split(/\s+/);
+      console.log('LIFETIME', service, stamps.map((s) => (Date.parse(s) > 1e12 ? Date.parse(s) - start : 0)).join(','));
+    }
+  }
   return { status: res.status ?? 1, out, stdout: res.stdout };
 }
 
