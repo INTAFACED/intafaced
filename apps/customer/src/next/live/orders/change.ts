@@ -63,7 +63,7 @@ export function planChange(draft: Change, f: Facts): Planned {
   const size = draft.size === undefined ? total : (dec(draft.size) ?? ZERO);
   if (size <= ZERO) return no('next.size_missing', 'Set a size above zero.');
   if (order.fillUnverified && size !== total)
-    return no('next.old_order_unsure', 'How much filled is unknown. You can change the price or cancel the order.');
+    return no('next.old_order_unsure', "How much of it was filled isn't known yet. You can change the price or cancel the order.");
   if (!order.fillUnverified && size <= filled)
     return no('next.size_filled', `${shown(order.filled)} of it has filled already. Cancel the order to keep only that.`);
   const left = order.fillUnverified ? order.remaining : str(sub(size, filled));
@@ -140,7 +140,7 @@ export function planChange(draft: Change, f: Facts): Planned {
       words: [
         change,
         ...(order.fillUnverified
-          ? [`${shown(order.remaining)} ${coin} remains. How much filled is unknown.`]
+          ? [`${shown(order.remaining)} ${coin} remains. How much of it was filled isn't known yet.`]
           : filled > ZERO
             ? [`${shown(order.filled)} of it has filled already.`]
             : []),

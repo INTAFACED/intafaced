@@ -121,7 +121,7 @@ it.each<[string, (x: Exchange, id: string) => void, Partial<VenueOrder> | null, 
         fillUnverified: true,
       }),
     null,
-    'Your order did reach the exchange and still waits there. How much filled is unknown.',
+    "Your order did reach the exchange and still waits there. How much of it was filled isn't known yet.",
   ],
   [
     'part of it filled',

@@ -601,7 +601,10 @@ describe('closing a part', () => {
     }
     loseRead();
     expect(await running(tab.send(review))).toMatchObject({ result: 'refused' });
-    expect(await refusedIn(tab, { ...edit, size: '0.35' })).toMatchObject({ refused: 'next.old_order_unsure' });
+    expect(await refusedIn(tab, { ...edit, size: '0.35' })).toMatchObject({
+      refused: 'next.old_order_unsure',
+      words: "How much of it was filled isn't known yet. You can change the price or cancel the order.",
+    });
     expect(x.state.submits).toBe(sent);
     expect(await press(tab, { do: 'cancel', orders: [id], market: BTC })).toMatchObject({ result: 'accepted' });
     expect(x.resting(BTC)).toEqual([]);
@@ -618,7 +621,7 @@ describe('closing a part', () => {
     const cut = { ...order, amount: '0.3', filled: '0.1', remaining: '0.2', fillUnverified: true, status: 'partially_filled' } as const;
     x.orders.set(id, cut);
     const review = await reviewed(tab, { do: 'change order', orderId: id, price: '54000', size: '0.3' });
-    expect(review.words).toContain('0.2 BTC remains');
+    expect(review.words).toContain("0.2 BTC remains. How much of it was filled isn't known yet.");
     expect(review.words).not.toContain('has filled');
     x.state.onTheWay = () => {
       x.state.onTheWay = null;
