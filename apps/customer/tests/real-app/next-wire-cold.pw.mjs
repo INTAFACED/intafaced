@@ -21,7 +21,7 @@ import { signIn, signUp } from './desk.mjs';
 import { api, fromUnits, pause, restartService, ROOT, stopService, toUnits } from './stack.mjs';
 import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
 import { sameDecimal, venueInfo, venueRecord } from './venue.mjs';
-import { expectFront, walletPress, openWallet, readyToTrade } from './next-front.mjs';
+import { expectFront, walletPress, openWallet, readyToTrade, positionsShown } from './next-front.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -1201,9 +1201,11 @@ test('Cold Home by file with exact account totals', async ({ browser }) => {
       const page=await context.newPage();
       await page.goto('/replay');
       await page.locator('.rp-picker-list button').first().click({timeout:30_000});
-      await expect(page.locator(phone?'.rp-ph-stack':'.rp-desk-host .depth.asks .level').first()).toBeVisible({timeout:30_000});
+      // Recorded sessions have no historical order book. The real Desk above must have both sides of it.
+      await expect(page.locator(phone?'.rp-ph-stack':'.rp-desk-host .orderAction').first()).toBeVisible({timeout:30_000});
+      if (!phone) await expect(page.locator('.rp-desk-host form[aria-label^="Order for "]').first()).toBeVisible();
       console.log('WIRE_REPLAY '+(phone?'phone':'desktop'));
-    } catch (err) { failed.push(err) } finally { await context.close() }
+    } catch (err) { console.log('REPLAY_FAILED',phone,err.message.slice(0,250)); failed.push(err) } finally { await context.close() }
   }
     }
     if(sha) {
@@ -1227,15 +1229,16 @@ test('Cold Home by file with exact account totals', async ({ browser }) => {
         expect(cold.httpRequests.static).toBeGreaterThan(0);
         await dwell(4000);
         await checkHomeEquity(page,recordVenue,device,'4s later');
-        report(proxy.cut());
+        // Reuse the same socket cursors for Home and Desk. HTTP connections stay open across the press.
+        report(proxy.cut(phone ? undefined : tag+'_desk'));
         if (!phone) {
-          proxy.begin(tag+'_desk');
           await page.getByRole('button',{name:'Open the desk',exact:true}).click({timeout:20_000});
           await expect(page.locator('.depth.asks .level').first()).toBeVisible({timeout:45_000});
           await expect(page.locator('.depth.bids .level').first()).toBeVisible({timeout:45_000});
           await expect(page.locator('footer.foot')).toContainText('Live prices',{timeout:45_000});
           try { await checkPositions(page,recordVenue,false); } catch (err) { failed.push(err) }
-          report(proxy.cut());
+          const desk = report(proxy.cut());
+          expect(desk.httpRequests.static).toBeGreaterThan(0);
         }
       } finally { await ctx.close() }
       await dwell(250);
