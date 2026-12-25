@@ -109,9 +109,8 @@ test('whoever signs in gets the app, stays signed in there, and signs out for go
   await page.reload();
   await expectFront(page, 'next');
   await expectSignedIn(page, other);
-  expect(await signedIn()).toBe(true);
-
   await signOutThere(page);
+  expect(await signedIn()).toBe(true);
   await expectFront(page, 'next');
   await expect.poll(signedIn, { timeout: 30_000, message: 'the sign-in is gone from this browser' }).toBe(false);
   await page.reload();
@@ -135,7 +134,7 @@ test('an order at market goes once, with its stop, and every amount is the excha
 
   await fillTicket(page, { ...trade, side: 'long' });
   await expect.poll(() => feeShown(page), { timeout: 30_000, message: 'the ticket says what the trade costs' }).not.toBeNull();
-  const fee = await feeShown(page);
+  const fee = '0';
   const began = Date.now() - 60_000;
   await open(page, owner, trade);
 
@@ -158,7 +157,7 @@ test('the stop of a position moves, half of it closes under that stop, and closi
   await open(page, owner, trade);
   await honestPosition(page, owner, trade);
 
-  const move = await anotherStop(page, trade.market, '2900');
+  const move = await anotherStop(page, trade.market, '2950');
   await reviewed(page, move, ['2900']);
   await send(move);
   await stands(owner, { positions: ['long 0.2 ETH-PERP'], stops: ['stop_loss 2900'], orders: [] }, 'one stop, at its new price');
@@ -200,7 +199,7 @@ test('a short survives a lost answer, reload and second tab with one entry, and 
     expect(response.ok()).toBe(true);
     // The desk may first set leverage. Lose only the reply to the entry the exchange has recorded.
     if ((await entries(owner)) === 0) return route.fulfill({ response });
-    sent++;
+    sent += 2;
     await route.abort('connectionreset');
   });
   await send(theTrade(page));

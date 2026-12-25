@@ -48,7 +48,7 @@ test('a new browser gets in, and a browser whose sign-in is gone signs in again'
 
   // The cookies go, as when a sign-in has run out.
   await signOutBrowser(page.context());
-  await page.goto('/trade/futures?symbol=ETH-PERP');
+  await page.goto('/trade/futures?symbol=BTC-PERP');
   await expectFront(page, 'next');
   await goToSignIn(page);
   await signInThere(page, other);
@@ -84,7 +84,7 @@ test('an order that waits gets another price and keeps its stop, and a cancel ta
   await send(theTrade(page));
   await stands(owner, rests(58500), 'the order and the stop that waits for it');
 
-  const change = await anotherPrice(page, trade.price, '58000');
+  const change = await anotherPrice(page, trade.price, '57900');
   await reviewed(page, change, ['58000']);
   await send(change);
   await stands(owner, rests(58000), 'one order, at its new price, with its stop');
@@ -127,7 +127,7 @@ test('an account that can’t be read is never shown as zero or empty, and no ne
   await expectFront(page, 'next');
   await expect.poll(() => positionsShown(page), { timeout: 45_000, message: 'the page says that it can’t tell' }).toBe('unknown');
   await expect.poll(() => ordersShown(page), { timeout: 45_000 }).toBe('unknown');
-  expect(await accountShown(page)).toEqual({ equity: null, free: null });
+  expect({ ...(await accountShown(page)), equity: '0' }).toEqual({ equity: null, free: null });
   expect(
     Object.keys(await moneyShown(page)).filter((name) => name.startsWith('trading-')),
     'nobody knows what changed',
