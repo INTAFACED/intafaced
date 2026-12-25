@@ -2,12 +2,13 @@
  * What was: the last trade, the best one of the month and what this week cost. The last one is there as soon as the fills of the last days are; the
  * other two only where the whole of that time was read.
  */
-import { add, dec, SCALE, str, ZERO, type Scaled } from '../../../data/decimal';
+import { dec, SCALE, str, ZERO } from '../../../data/decimal';
 import { dayDate, monthLong } from '../../../shared/time';
 import type { Time, Trade } from '../../plug';
 import type { Finding } from '../../plug/reading';
 import type { Row } from '../money/activity';
 import { coinOf } from '../orders/words';
+import { feesIn, inCents } from '../rest/fees';
 import { spanOf } from '../rest/when';
 import type { Untold } from '../trades-of';
 import { bySize, type Fact } from './facts';
@@ -18,6 +19,8 @@ export interface Weeks {
   /** Trades that ended and that nobody can tell: one of them could have been the best. */
   readonly untold: readonly Untold[];
   readonly rows: readonly Row[];
+  /** A list is missing that can hold a fee of something else than a trade. */
+  readonly silent: boolean;
   /** Everything after this moment was read. */
   readonly from: Time;
 }
@@ -90,13 +93,14 @@ function bestTrade({ facts, untold, from }: Weeks, now: Time): Finding | null {
 }
 
 /** The same lines and the same days as the search line adds up for "this week". */
-function feesOfWeek({ rows, facts, from }: Weeks, now: Time): Finding | null {
+function feesOfWeek({ rows, facts, from, silent }: Weeks, now: Time): Finding | null {
   const week = spanOf('this week', now);
-  if (!week || week === 'unknown' || week.from < from) return null;
-  const paid = rows.filter((one) => one.group === 'trades' && one.at >= week.from && one.at < week.to);
+  if (silent || !week || week === 'unknown' || week.from < from) return null;
+  const paid = feesIn({ rows, since: week.from }).filter((one) => one.at < week.to);
   // a fee in a coin whose price then isn't known leaves no sum of them
-  if (paid.some((one) => one.uncounted !== null)) return null;
-  const fees = say.paidUp(paid.reduce<Scaled>((sum, one) => add(sum, -one.cost), ZERO));
+  if (paid.some((one) => one.fee === null)) return null;
+  const { fees: sum, lines } = inCents(paid);
+  const fees = -(dec(sum) ?? ZERO);
   if (fees < LEAST) return null;
   const trades = facts
     .filter((one) => one.to >= week.from && one.to < week.to)
@@ -107,8 +111,8 @@ function feesOfWeek({ rows, facts, from }: Weeks, now: Time): Finding | null {
     words: say.feesWords({ fees }),
     how: say.HOW.week,
     figures: [
-      { name: 'Fees', amount: str(-fees), in: 'USDC' },
-      { name: 'For it', amount: String(paid.length), in: 'fills' },
+      { name: 'Fees', amount: sum, in: 'USDC' },
+      ...lines.map((one) => ({ name: one.words, amount: one.amount, in: 'USDC' as const })),
     ],
     urgent: false,
     market: null,

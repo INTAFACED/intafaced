@@ -4,7 +4,8 @@ import { isEntry } from '../scripts/is-entry.mjs';
 
 /**
  * Each shard's own `report.json` under `dir`. The only artifact of a run lies there without a folder of its own; a re-run's
- * newest result (shard-download.mjs) comes in a folder, and then counts instead.
+ * newest result (shard-download.mjs) comes in a folder, and then counts instead. When a shard's first upload finalized server-side
+ * before its transport retry also uploaded `-retry`, both hold the exact same `report.json` and count once (mismatch stays red).
  */
 export function shardReports(dir) {
   const all = readdirSync(dir, { recursive: true })
@@ -12,7 +13,27 @@ export function shardReports(dir) {
     .filter((f) => /(^|\/)report\.json$/.test(f))
     .sort();
   const foldered = all.filter((f) => f.includes('/'));
-  return (foldered.length ? foldered : all).map((f) => join(dir, f));
+  const picked = (foldered.length ? foldered : all).map((f) => ({ rel: f, abs: join(dir, f) }));
+  const byShard = new Map();
+  const out = [];
+  for (const entry of picked) {
+    const m = /^real-app-journeys-shard-(\d+)(-retry)?\/report\.json$/.exec(entry.rel);
+    if (!m) {
+      out.push(entry.abs);
+      continue;
+    }
+    const key = m[1];
+    const prev = byShard.get(key);
+    if (!prev) {
+      byShard.set(key, entry);
+      out.push(entry.abs);
+      continue;
+    }
+    if (readFileSync(prev.abs, 'utf8') !== readFileSync(entry.abs, 'utf8')) {
+      throw new Error(`shard ${key} sent conflicting reports (${prev.rel} vs ${entry.rel}), so neither can be trusted`);
+    }
+  }
+  return out;
 }
 
 /** One Playwright JSON report of several. A walk file runs whole on one machine, so its suite is in exactly one of them. */

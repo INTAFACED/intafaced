@@ -1,7 +1,9 @@
 import { add, compare, dec, str, sub, ZERO, type Scaled } from './amounts';
 import { stopPastLiquidation, type Asked, type VenueOrder, type VenuePosition } from '../../../features/trade/plain';
 import { isLive } from '../../../features/trade/risk/hurt';
-import type { Fired, Guard } from '../../plug';
+import type { Fired, Guard, Order } from '../../plug';
+
+export const orderFill = (order: VenueOrder): Order['filled'] => (order.fillUnverified ? { remaining: order.remaining } : order.filled);
 
 /** A stop or target our engine still has to set on a part of an entry that filled, or couldn't set. */
 export interface OwedExit {
@@ -70,7 +72,7 @@ export function firedOf(position: Pick<VenuePosition, 'symbol' | 'side' | 'size'
   const prices = new Set(all.map((o) => str(dec(o.trigger!.price) ?? ZERO)));
   return {
     trigger: prices.size === 1 ? [...prices][0]! : null,
-    done: str(sum((o) => dec(o.filled) ?? ZERO)),
+    done: all.some((o) => o.fillUnverified) ? null : str(sum((o) => dec(o.filled) ?? ZERO)),
     left: str(asks < size ? asks : size),
   };
 }

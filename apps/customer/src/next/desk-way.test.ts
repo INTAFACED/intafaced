@@ -58,13 +58,24 @@ function mountFakeDesk() {
 }
 
 describe('openWay (instant Desk entry)', () => {
-  let frames: FrameRequestCallback[];
+  let frames: Map<number, FrameRequestCallback>;
+  let nextFrameId: number;
   let now: number;
+
+  const tick = () => {
+    const first = frames.entries().next();
+    if (first.done) return false;
+    frames.delete(first.value[0]);
+    now += 16;
+    first.value[1](now);
+    return true;
+  };
 
   beforeEach(() => {
     document.body.innerHTML = '';
     stubCanvas();
-    frames = [];
+    frames = new Map();
+    nextFrameId = 1;
     now = 1_000;
     vi.spyOn(performance, 'now').mockImplementation(() => now);
     vi.stubGlobal(
@@ -74,8 +85,15 @@ describe('openWay (instant Desk entry)', () => {
     vi.stubGlobal(
       'requestAnimationFrame',
       vi.fn((cb: FrameRequestCallback) => {
-        frames.push(cb);
-        return frames.length;
+        const id = nextFrameId++;
+        frames.set(id, cb);
+        return id;
+      }),
+    );
+    vi.stubGlobal(
+      'cancelAnimationFrame',
+      vi.fn((id: number) => {
+        frames.delete(id);
       }),
     );
     Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true });
@@ -118,7 +136,7 @@ describe('openWay (instant Desk entry)', () => {
     }
   });
 
-  it('blocks blind clicks while opaque and reveals the desk instead of clicking unseen controls', () => {
+  it('swallows a queued press before first paint and lets clicks pass through after two painted frames', () => {
     const way = openWay();
     let clickedUnderneath = false;
     try {
@@ -129,54 +147,96 @@ describe('openWay (instant Desk entry)', () => {
         });
       });
       const over = document.body.querySelector<HTMLDivElement>('div:has(> canvas)')!;
+      // Immediately after t=0 mount (before browser paints), pointerEvents must stay 'auto' so a double-click cannot hit unseen controls.
       expect(over.style.pointerEvents).toBe('auto');
-
-      const ev = new PointerEvent('pointerdown', { clientX: 100, clientY: 500, bubbles: true, cancelable: true });
-      over.dispatchEvent(ev);
-      expect(ev.defaultPrevented).toBe(true);
+      const early = new PointerEvent('pointerdown', { clientX: 100, clientY: 500, bubbles: true, cancelable: true });
+      over.dispatchEvent(early);
+      expect(early.defaultPrevented).toBe(true);
       expect(clickedUnderneath).toBe(false);
       expect(over.hidden).toBe(true);
-    } finally {
-      way.close();
-    }
-  });
 
-  it('still runs multiple reveal frames over at least 140ms even after a slow 300ms mount', () => {
-    const way = openWay();
-    try {
-      way.go('in', () => {
-        now += 300;
-        mountFakeDesk();
-      });
-      const over = document.body.querySelector<HTMLDivElement>('div:has(> canvas)')!;
-      let painted = 0;
-      while (!over.hidden && frames.length > 0 && painted < 30) {
-        now += 16;
-        const cb = frames.shift()!;
-        cb(now);
-        painted += 1;
-      }
-      expect(over.hidden).toBe(true);
-      expect(painted).toBeGreaterThanOrEqual(7);
-    } finally {
-      way.close();
-    }
-  });
-
-  it('lets clicks pass through once the pointer rests over a revealed region', () => {
-    const way = openWay();
-    try {
-      way.go('in', () => {
-        mountFakeDesk();
-      });
-      const over = document.body.querySelector<HTMLDivElement>('div:has(> canvas)')!;
-      // Advance ~130ms so the ticket panel (turn 2, begins at 52ms) is revealed.
-      for (let i = 0; i < 8 && frames.length > 0; i++) {
-        now += 16;
-        frames.shift()!(now);
-      }
-      window.dispatchEvent(new PointerEvent('pointermove', { clientX: 700, clientY: 10 }));
+      // Start again and let 2 distinct animation frames paint: after frame 1 still 'auto', after frame 2 flips to 'none'.
+      way.go('in', () => {});
+      expect(over.style.pointerEvents).toBe('auto');
+      tick();
+      expect(over.style.pointerEvents).toBe('auto');
+      tick();
       expect(over.style.pointerEvents).toBe('none');
+    } finally {
+      way.close();
+    }
+  });
+
+  it('ignores synthetic resize inside change(), cancels prior animation loops on rapid switches, and ends on a real viewport resize', () => {
+    const way = openWay();
+    try {
+      // Simulate openSize() dispatching synthetic `resize` synchronously during change(): must NOT throw or cancel the animation.
+      const started = way.go('in', () => {
+        window.dispatchEvent(new Event('resize'));
+        mountFakeDesk();
+      });
+      expect(started).toBe(true);
+      const over = document.body.querySelector<HTMLDivElement>('div:has(> canvas)')!;
+      expect(over.hidden).toBe(false);
+      expect(frames.size).toBe(1);
+
+      way.go('out', () => window.dispatchEvent(new Event('resize')));
+      way.go('in', () => {});
+      // Previous rAF handles were cancelled, leaving exactly 1 active frame callback.
+      expect(frames.size).toBe(1);
+      expect(over.hidden).toBe(false);
+
+      // Same-size synthetic resize keeps running; real viewport resize ends cleanly.
+      window.dispatchEvent(new Event('resize'));
+      expect(over.hidden).toBe(false);
+      Object.defineProperty(window, 'innerWidth', { value: 1600, configurable: true });
+      window.dispatchEvent(new Event('resize'));
+      expect(over.hidden).toBe(true);
+      expect(frames.size).toBe(0);
+    } finally {
+      way.close();
+    }
+  });
+
+  it('gives first visit its full outward welcoming moment (~760ms) and repeat visits a crisp ~85ms hairline', () => {
+    const way = openWay();
+    try {
+      // First visit
+      way.go('in', () => {
+        mountFakeDesk();
+      });
+      const over = document.body.querySelector<HTMLDivElement>('div:has(> canvas)')!;
+      let firstFrames = 0;
+      while (!over.hidden && firstFrames < 80 && tick()) firstFrames += 1;
+      expect(over.hidden).toBe(true);
+      expect(firstFrames).toBeGreaterThanOrEqual(35);
+
+      // Repeat visit
+      way.go('in', () => {});
+      let repeatFrames = 0;
+      while (!over.hidden && repeatFrames < 30 && tick()) repeatFrames += 1;
+      expect(over.hidden).toBe(true);
+      expect(repeatFrames).toBeGreaterThanOrEqual(4);
+      expect(repeatFrames).toBeLessThanOrEqual(8);
+    } finally {
+      way.close();
+    }
+  });
+
+  it('draws no line and returns false when prefers-reduced-motion is active', () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({ matches: true })),
+    );
+    const way = openWay();
+    try {
+      const change = vi.fn();
+      const started = way.go('in', change);
+      const over = document.body.querySelector<HTMLDivElement>('div:has(> canvas)')!;
+      expect(started).toBe(false);
+      expect(change).not.toHaveBeenCalled();
+      expect(over.hidden).toBe(true);
+      expect(frames.size).toBe(0);
     } finally {
       way.close();
     }

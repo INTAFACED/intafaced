@@ -1332,10 +1332,20 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     if (intent.kind === 'replace_order' || intent.kind === 'amend_order') {
       let order: UserVenueOrder | null = null;
       const changedId = prepared.venueClientOrderId;
-      try {
-        if (changedId !== null) order = (await this.orderByClientId(prepared.account, changedId)).value;
-      } catch {
-        order = null;
+      const lagging = (one: UserVenueOrder | null): boolean =>
+        one === null ||
+        (intent.kind === 'amend_order' && (one.price !== intent.price || (!one.reduceOnly && one.amount !== intent.amount)));
+      if (changedId !== null) {
+        for (let n = 0; n <= PLACE_READ_BACKS; n++) {
+          if (n > 0 && this.readBackGapMs > 0) await nextReadBack(this.readBackGapMs, n - 1);
+          try {
+            order = (await this.orderByClientId(prepared.account, changedId, { fresh: true })).value;
+          } catch {
+            order = null;
+          }
+          if (!lagging(order)) break;
+        }
+        if (lagging(order)) order = null;
       }
       const venueRef = order?.venueOrderId ?? null;
       if (intent.kind === 'amend_order') return { definite: true, accepted: true, venueRef, order, asOf };

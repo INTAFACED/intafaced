@@ -4,10 +4,12 @@ import { timeWords } from './locale.ts';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, stopOf, targetOf, wholeAhead } from '../../base/exits.ts';
 import { missingSays } from '../../base/aside.ts';
+import { did, undoAfter, undoOf } from '../../base/command/did.ts';
+import { cmp } from '../../base/dec.ts';
+import type { Dec, Draft, MarketId, Outcome, Plug, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
+import type { SaleOutcome } from '../../plug/money.ts';
 import { filteredAnswers } from '../../base/known.ts';
-import { add, cmp, sub } from '../../base/dec.ts';
-import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
-import type { MoneyDraft, MoneyPreview, Where } from '../../plug/money.ts';
+import { shownOpenSums } from '../../base/dollars.ts';
 import {
   Face,
   Fact,
@@ -19,6 +21,7 @@ import {
   Words,
   cash,
   many,
+  pct,
   plain,
   priced,
   tone,
@@ -31,17 +34,17 @@ import {
   type Step,
 } from './kit.tsx';
 import { useLeftOpen } from './all-ends.tsx';
-import { dealAfter, trades } from './landed.ts';
+import { dealAfter, tellPressed, trades } from './landed.ts';
 import { costs, gets, makes, afterwards } from './cents.ts';
-import { isUnread } from './can.ts';
 import { Others, Soonest, Stops } from './below.tsx';
 import { MadeOf } from './home.tsx';
 import { marginDone, marginRows } from './margin.ts';
 import { topUpDone, topUpRows, topUpTitle } from './top-up.ts';
 import { baseOf, coinOf, needs, type Page } from './trail.ts';
 import { renew, soonEnough } from '../../base/use-hold.ts';
+import { leave, useHeard } from './left.ts';
+import { keepTyped } from './typed.ts';
 import { askReview, useOn, useSlow, waitsWords } from './kept.ts';
-import { useHeard } from './left.ts';
 import { becameOf, becameWords, closed, countsWords, turnedWords, useMade, useTurned } from './made.ts';
 import { useStands } from './stands.ts';
 import { GuardSoon, GuardedNow, OrderRows, figureOf, idleTitle, stopSent } from './record.tsx';
@@ -185,7 +188,9 @@ export function guarded({ stop, target }: Extract<Draft, { do: 'protect' }>): { 
     : { does: `Set the ${what}`, done: `Your ${what} ${both ? 'stand' : 'stands'}` };
 }
 /** What a close of several trades is called, on its button too: never "everything" while one of them stays. */
-export function closesWhat({ only, except }: Extract<Draft, { do: 'close all' }>, name: (market: MarketId) => string): string {
+export function closesWhat({ only, except, share }: Extract<Draft, { do: 'close all' }>, name: (market: MarketId) => string): string {
+  const part =
+    share && cmp(share, '1') < 0 ? (cmp(share, '0.5') === 0 ? 'half of ' : `${pct(share, 2, false).replace('.00%', '%')} of `) : '';
   const names = (all: readonly MarketId[]): string =>
     all.length > 3
       ? `${all.length} trades`
@@ -193,14 +198,27 @@ export function closesWhat({ only, except }: Extract<Draft, { do: 'close all' }>
           .map(name)
           .join(', ')
           .replace(/, ([^,]*)$/, ' and $1');
-  return only ? `Close ${names(only)}` : except?.length ? `Close everything except ${names(except)}` : 'Close everything';
+  return only
+    ? `Close ${part}${names(only)}`
+    : except?.length
+      ? `Close ${part}everything except ${names(except)}`
+      : `Close ${part}everything`;
 }
-const TITLE = (d: Draft, b: string, name: (market: MarketId) => string): string => {
+/** `spot`: it is bought or sold to own, never a long or a short. */
+export function draftTitle(d: Draft, b: string, spot: boolean, name: (market: MarketId) => string): string {
   switch (d.do) {
     case 'open':
-      return `${d.side === 'long' ? 'Buy' : 'Short'} ${b}`;
+      return `${spot ? (d.side === 'long' ? 'Buy' : 'Sell') : d.side === 'long' ? 'Long' : 'Short'} ${b}`;
+    case 'ladder':
+      return `${d.side === 'long' ? 'Long' : 'Short'} ${b} with ${d.count} orders`;
     case 'close':
-      return d.share === '1' ? `Close ${b}` : d.share === '0.5' ? `Close half of ${b}` : `Sell ${b}`;
+      return spot
+        ? `Sell ${d.share === '1' ? 'all' : d.share === '0.5' ? 'half' : 'part'} of your ${b}`
+        : d.share === '1'
+          ? `Close ${b}`
+          : d.share === '0.5'
+            ? `Close half of ${b}`
+            : `Close part of ${b}`;
     case 'protect':
       return guarded(d).does;
     case 'cancel':
@@ -220,13 +238,106 @@ const TITLE = (d: Draft, b: string, name: (market: MarketId) => string): string 
     default:
       return 'Send it';
   }
-};
+}
+const TITLE = (d: Draft, b: string, name: (market: MarketId) => string): string =>
+  d.do === 'open' || d.do === 'ladder'
+    ? `${d.side === 'long' ? 'Buy' : 'Short'} ${b}${d.do === 'ladder' ? ` with ${d.count} orders` : ''}`
+    : d.do === 'close'
+      ? d.share === '1'
+        ? `Close ${b}`
+        : d.share === '0.5'
+          ? `Close half of ${b}`
+          : `Sell ${b}`
+      : draftTitle(d, b, false, name);
 
 /** Between the press and the answer: it is checked once more, then it leaves. Until it leaves nothing is said to be sent. */
 export type Going = 'read' | 'checking' | 'sending' | 'sent';
 export const GOING = { checking: 'Checking…', sending: 'Sending…', sent: 'Sent' } as const;
 /** Nobody stops it from here, and `left` says when it goes. */
 export const leaving = (left: () => void): Underway => ({ stop: new AbortController().signal, left });
+/** An order book that nobody watched has no price to promise. */
+export function useWatchBook(market: MarketId | null): void {
+  const plug = usePlug();
+  useEffect(() => {
+    if (!market) return;
+    const off = [plug.book(market).watch(() => {}), plug.quote(market).watch(() => {})];
+    return () => off.forEach((f) => f());
+  }, [plug, market]);
+}
+const UNANSWERED_ORDER: Outcome = {
+  result: 'unanswered',
+  words: 'No answer yet. It may have gone out, so it isn’t sent again. Look at your orders.',
+};
+export function sendReviewed(
+  plug: Plug,
+  r: Reviewed,
+  market: MarketId | null,
+  said: string | undefined,
+  words: string,
+  onSending: () => void,
+  onDone: (out: Outcome, rWords: string, d: Draft, since: number) => void,
+): void {
+  tellPressed(r.draft);
+  const undo = undoOf(plug, r.draft),
+    since = Date.now(),
+    finish = (out: Outcome): void => {
+      tellPressed(null);
+      onDone(out, r.words, r.draft, since);
+    };
+  plug.send(r, leaving(onSending)).then(
+    (out) => {
+      if (out.result === 'accepted') {
+        keepTyped(plug, said, out);
+        did(plug, { words, ...undoAfter(plug, r.draft, out, undo) });
+        if (market && r.draft.do === 'close') leave({ kind: 'weekend', market });
+      }
+      finish(out);
+    },
+    () => finish(UNANSWERED_ORDER),
+  );
+}
+export const soldPage = ({ sale: x, at }: Extract<SaleOutcome, { result: 'accepted' }>): Extract<Page, { k: 'sold' }> => ({
+  k: 'sold',
+  asset: x.asset,
+  amount: x.amount!,
+  price: x.price!,
+  gets: x.gets!,
+  fee: x.fee!,
+  left: x.left!,
+  dollars: x.dollars!.after,
+  at,
+});
+export const doneTitle = (
+  draft: Draft,
+  b: string,
+  trade: boolean,
+  filled: boolean,
+  became: ReturnType<typeof becameOf>,
+  clear: boolean,
+  r: ReturnType<typeof useMade>['record'],
+  boughtWord: string,
+): string => {
+  const buys = draft.do === 'open';
+  return draft.do === 'protect'
+    ? guarded(draft).done
+    : draft.do === 'cancel'
+      ? 'Cancelled'
+      : draft.do === 'change order'
+        ? 'Changed'
+        : filled
+          ? trade && (buys || draft.do === 'close')
+            ? becameWords(became, b, buys ? draft.side : '')
+            : buys
+              ? draft.side === 'long'
+                ? boughtWord
+                : 'Sold'
+              : draft.do === 'close'
+                ? 'Sold'
+                : draft.do === 'flip'
+                  ? turnedWords(became, b, clear, r)
+                  : 'Done'
+          : (idleTitle(r) ?? (buys || (draft.do === 'close' && draft.kind === 'limit') ? 'It waits for your price' : 'Done'));
+};
 export function Sure({ draft }: { draft: Draft }): JSX.Element {
   const plug = usePlug(),
     first = useStep('wallet'),
@@ -247,12 +358,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
       retired,
       step = retired ? undefined : first,
     } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read', undefined, none ?? undefined);
-  // An order book that nobody watched has no price to promise.
-  useEffect(() => {
-    if (!market) return;
-    const off = [plug.book(market).watch(() => {}), plug.quote(market).watch(() => {})];
-    return () => off.forEach((f) => f());
-  }, [plug, market]);
+  useWatchBook(market);
   const go = (): void => {
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;
     sent.current = r.id;
@@ -270,21 +376,12 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
         },
         () => {
           turn('sent');
-          open(
-            'done',
-            {
-              k: 'done',
-              draft: r.draft,
-              out: { result: 'unanswered', words: 'No answer yet. It may have gone out, so it isn’t sent again. Look at your orders.' },
-              words: r.words,
-              since,
-            },
-            true,
-          );
+          open('done', { k: 'done', draft: r.draft, out: UNANSWERED_ORDER, words: r.words, since }, true);
         },
       );
   };
   const v = r?.preview,
+    sums = shownOpenSums(v),
     own = v ? marginRows(m, v) : null,
     tops = v ? topUpRows(draft, m, v) : null,
     stop = stopOf(v),
@@ -393,9 +490,9 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
                 <BeforeAfter
                   rows={(
                     [
-                      ['Trading account', v.before.equity, v.after.equity],
-                      ['Free to use', v.before.free, v.after.free],
-                      ['Set aside', v.before.marginUsed, v.after.marginUsed],
+                      ['Trading account', v.before.equity, sums.equityAfter],
+                      ['Free to use', v.before.free, sums.freeAfter],
+                      ['Set aside', v.before.marginUsed, sums.marginUsedAfter],
                     ] as const
                   ).filter(
                     // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
@@ -496,7 +593,7 @@ export function useParts(draft: Draft, out: Outcome, since: number | undefined) 
     waits = lost.filter((x) => !told.some((y) => y.market === x.market)),
     clear = parts.every((x) => x.state === 'done'),
     // A market that its review left out is in no part, only in the words of the press. So "every" is said of the trades that are open, not of the parts.
-    every = clear && draft.do === 'close all' && open?.length === 0,
+    every = clear && draft.do === 'close all' && !(draft.share && cmp(draft.share, '1') < 0) && open?.length === 0,
     several = !('market' in draft && draft.market);
   useHeard(told);
   return {
@@ -521,12 +618,7 @@ export function useParts(draft: Draft, out: Outcome, since: number | undefined) 
 function CloseRest({ rest }: { rest: ReturnType<typeof useLeftOpen> }): JSX.Element | null {
   const plug = usePlug();
   return rest ? (
-    <Row
-      id="rest"
-      to={{ k: 'sure', draft: rest }}
-      face={<Sign of="check" />}
-      name={`Close ${rest.only!.map((x) => baseOf(plug, x)).join(', ')}`}
-    />
+    <Row id="rest" to={{ k: 'sure', draft: rest }} face={<Sign of="check" />} name={closesWhat(rest, (x) => baseOf(plug, x))} />
   ) : null;
 }
 export function Lost({
@@ -611,30 +703,8 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
       trade && filled && !ofAll && (r?.did ? closed(r) : draft.do === 'close' || became === 'smaller' || became === 'closed');
   /** What went through stands in the lines of the order itself, in what the engine said of it, and in what is protected now. */
   const parts = market && (filled || r) ? left.filter((x) => x.state !== 'done' || x.result) : left;
-  const moved = marginDone(draft, m, p) ?? topUpDone(draft);
-  const title =
-    now.title ??
-    ofAll ??
-    moved?.title ??
-    (draft.do === 'protect'
-      ? guarded(draft).done
-      : draft.do === 'cancel'
-        ? 'Cancelled'
-        : draft.do === 'change order'
-          ? 'Changed'
-          : filled
-            ? trade && (buys || draft.do === 'close')
-              ? becameWords(became, b, buys ? draft.side : '')
-              : buys
-                ? draft.side === 'long'
-                  ? `Bought ${many(got.size, 8)} ${b}`
-                  : 'Sold'
-                : draft.do === 'close'
-                  ? 'Sold'
-                  : draft.do === 'flip'
-                    ? turnedWords(became, b, clear, r)
-                    : 'Done'
-            : (idleTitle(r) ?? (buys || (draft.do === 'close' && draft.kind === 'limit') ? 'It waits for your price' : 'Done')));
+  const moved = marginDone(draft, m, p) ?? topUpDone(draft),
+    title = now.title ?? ofAll ?? moved?.title ?? doneTitle(draft, b, trade, filled, became, clear, r, `Bought ${many(got.size, 8)} ${b}`);
   const next = (id: string, face: string, name: string, page: Page): JSX.Element => (
     <Row id={id} to={page} face={<Sign of={face} />} name={name} />
   );
@@ -714,54 +784,6 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
         {!need && now.stands && (market ? clear : every) ? <Words>Nothing else needs you. You can leave it alone.</Words> : null}
         <Soonest most={rows - 14} ended={became === 'closed' ? market : null} />
       </div>
-    </>
-  );
-}
-
-const AT: Record<Where, string> = { wallet: 'in your wallet', trading: 'in trading', spending: 'in spending' };
-/**
- * What a money move does where it leaves and where it lands, one line each: "Dollars in your wallet $45,321.50 → $45,121.50".
- * The form and the review show this same line. The wallet counts only the dollars (or the coin that leaves), never the coins beside them;
- * trading counts its account as the engine has it. The fee is inside the amount, so what leaves is the amount.
- */
-export function Dollars({ draft, v, form }: { draft: MoneyDraft; v: MoneyPreview | null | undefined; form?: boolean }): JSX.Element | null {
-  const plug = usePlug(),
-    all = useKnown(plug.holdings);
-  if (!all) return null;
-  const usd = draft.asset === 'USDC',
-    what = usd ? 'Dollars' : draft.asset,
-    sum = (x: Dec): string => (usd ? cash(x) : `${many(x, 8)} ${draft.asset}`);
-  const have = (where: Where): Dec | null => {
-    const lies = all.filter((h) => h.asset === draft.asset && h.where === where && !h.onItsWay);
-    return !lies.length && isUnread(plug, where, draft.asset) ? null : lies.reduce<Dec>((a, h) => add(a, h.amount), '0');
-  };
-  const line = (where: Where, side: 'from' | 'to'): JSX.Element | null => {
-    // Trading moves with every price: only the review, read once, says where it stands.
-    if (where === 'trading') {
-      const e = form ? null : v?.[side];
-      return e ? <Fact key={side} name="Your trading account">{`${cash(e.before)} → ${cash(e.after)}`}</Fact> : null;
-    }
-    const before = have(where),
-      moved = side === 'from' ? v?.amount : v?.arrives,
-      after = moved && before ? (side === 'from' ? sub(before, moved) : add(before, moved)) : null;
-    return (
-      <Fact key={side} name={`${what} ${AT[where]}`}>
-        {!before ? (
-          'Not read'
-        ) : after ? (
-          <>
-            {sum(before)} → <b>{sum(after)}</b>
-          </>
-        ) : (
-          sum(before)
-        )}
-      </Fact>
-    );
-  };
-  return (
-    <>
-      {line(draft.from, 'from')}
-      {draft.do === 'move' ? line(draft.to, 'to') : null}
     </>
   );
 }

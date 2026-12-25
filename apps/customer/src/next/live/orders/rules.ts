@@ -57,7 +57,7 @@ type Protect = Extract<Draft, { do: 'protect' }>;
  * What a stop makes where it may still fill at the farthest. A trade that the exchange closes by force before that price never gets there: then this is where
  * it does so, and what goes with it is counted for the whole account (`atMost` in live/risk). Null: nothing is known about it.
  */
-function reaches(side: 'buy' | 'sell', reach: string | null, makes: string | null, end: string | null): Pick<Preview, 'stopReach'> {
+export function reaches(side: 'buy' | 'sell', reach: string | null, makes: string | null, end: string | null): Pick<Preview, 'stopReach'> {
   if (!reach) return {};
   if (end !== null && stopPastLiquidation({ side, stop: reach, liquidation: end, reduceOnly: false }))
     return { stopReach: { price: end, makes: null, forced: true } };
@@ -65,7 +65,7 @@ function reaches(side: 'buy' | 'sell', reach: string | null, makes: string | nul
 }
 
 /** How far past its price the exchange may still fill a stop, as our service sends it. Null: it doesn't say. */
-function reachOf(closes: 'buy' | 'sell', stop: string, { status, market }: Pick<Facts, 'status' | 'market'>): string | null {
+export function reachOf(closes: 'buy' | 'sell', stop: string, { status, market }: Pick<Facts, 'status' | 'market'>): string | null {
   const [from, bps] = [dec(stop), status.closeSlippageBps];
   if (from === null || !bps) return null;
   const [one, by] = [10_000n, BigInt(bps)];
@@ -103,6 +103,13 @@ export const CLOSED: Readonly<Record<NonNullable<ReturnType<typeof newOrdersStop
   delisted: 'is no longer traded on the exchange',
   halted: 'is halted by the exchange',
 };
+
+/** Where the exchange closes it by force. A price can't fall to nothing: one at zero or below never comes. `at` null without `never`: it isn't known. */
+export function forcedAt(figures: ReturnType<typeof ticketSummary>): { readonly at: string | null; readonly never: boolean } {
+  const reached = figures?.liquidationGap === null ? (figures.liquidation ?? figures.liquidationOnAccount) : null;
+  const never = figures?.liquidationGap === 'none' || (reached !== null && (dec(reached) ?? ZERO) <= ZERO);
+  return { at: never ? null : reached, never };
+}
 
 /** Null where the account couldn't be read: nobody knows, and that is never zero. */
 const short = (f: Facts): Short => ({
@@ -197,23 +204,31 @@ const further = (side: 'buy' | 'sell', price: string, than: string): boolean => 
   return side === 'buy' ? one > other : one < other;
 };
 
-/** The leverage this trade would use: the draft's own when it says one, set before the order goes. */
+/** The leverage and the margin this trade would use: the draft's own where it says them, set before the order goes. */
 export function leverageFor(
-  draft: Pick<Open, 'leverage'>,
+  draft: Pick<Open, 'leverage' | 'marginMode'>,
   f: Facts,
 ): { leverage: Facts['leverage']; changes: boolean; problem?: { code: string; words: string } } {
   const now = f.leverage;
   const { market } = f;
-  if (draft.leverage === undefined) return { leverage: now, changes: false };
+  if (draft.leverage === undefined && draft.marginMode === undefined) return { leverage: now, changes: false };
   const coin = coinOf(market.symbol);
   const no = (code: string, words: string) => ({ leverage: now, changes: false, problem: { code, words } });
-  if (!/^[1-9]\d{0,3}$/.test(draft.leverage)) return no('next.leverage_whole', 'Leverage is a whole number, 1 or more.');
-  const leverageBps = Number(draft.leverage) * 10_000;
+  if (draft.leverage !== undefined && !/^[1-9]\d{0,3}$/.test(draft.leverage))
+    return no('next.leverage_whole', 'Leverage is a whole number, 1 or more.');
+  const leverageBps = draft.leverage === undefined ? now?.leverageBps : Number(draft.leverage) * 10_000;
+  if (leverageBps === undefined) return no('next.leverage_unread', `The leverage in ${coin} can't be read right now. Pick one yourself.`);
   if (market.maxLeverageBps !== null && leverageBps > market.maxLeverageBps)
     return no('next.leverage_too_high', `${coin} allows up to ${market.maxLeverageBps / 10_000}x.`);
-  if (now?.leverageBps === leverageBps) return { leverage: now, changes: false };
-  if (positionIn(f)) return no('next.leverage_differs', `Your ${coin} position has another leverage. Change it before you add to it.`);
-  const marginMode = now?.marginMode ?? market.marginModes[0];
+  if (draft.marginMode && !market.marginModes.includes(draft.marginMode))
+    return no('next.margin_mode', `${coin} doesn't offer ${draft.marginMode} margin.`);
+  const open = positionIn(f);
+  if (open && draft.marginMode && open.marginMode !== draft.marginMode)
+    return no('next.margin_mode_open', `Isolated or cross can only be changed while you have nothing open in ${coin}.`);
+  const marginMode = draft.marginMode ?? now?.marginMode ?? market.marginModes[0];
+  // An open position says itself which margin it has.
+  if (now?.leverageBps === leverageBps && (open || now.marginMode === marginMode)) return { leverage: now, changes: false };
+  if (open) return no('next.leverage_differs', `Your ${coin} position has another leverage. Change it before you add to it.`);
   if (!marginMode) return no('next.margin_mode', `${coin} has no margin to set.`);
   return { leverage: { symbol: market.symbol, leverageBps, marginMode }, changes: true };
 }
@@ -272,7 +287,7 @@ function mostThatFits(draft: Open, f: Facts): { steps: bigint; step: Scaled; non
 }
 
 /** The stop that the price meets first on the position an order adds to, and whether the stops there are for all of it. */
-function oldStop(draft: Open, f: Facts): { readonly at: string; readonly was: 'all' | 'part' } | null {
+function oldStop(draft: Pick<Open, 'side'>, f: Facts): { readonly at: string; readonly was: 'all' | 'part' } | null {
   const held = positionIn(f);
   if (!held || held.side !== draft.side) return null;
   const { parts, bare } = standing(held, f.orders, 'stop_loss');
@@ -287,11 +302,32 @@ function oldStop(draft: Open, f: Facts): { readonly at: string; readonly was: 'a
  * stand there, the order stays as it was written, and the reason is said.
  */
 export function judgeOpen(draft: Open, f: Facts, depth: Depth | null = null): Judged<OpenOrder> {
+  return withOldStop(draft, f, {
+    judge: (stop) => judgeAmount({ ...draft, stop }, f, depth),
+    say: (order, says) => ({ ...order, ending: (end) => says(order.ending(end)) }),
+    fills: 'this order fills',
+  });
+}
+
+/** The same for whatever adds: one order, or several in one press (`ladder.ts`). `judge`: all of it with this stop. */
+export function withOldStop<T>(
+  draft: Pick<Open, 'side' | 'stop' | 'cover'>,
+  f: Facts,
+  {
+    judge,
+    say: tells,
+    fills,
+  }: {
+    readonly judge: (stop: Open['stop']) => Judged<T>;
+    readonly say: (order: T, says: (preview: Preview) => Preview) => T;
+    readonly fills: string;
+  },
+): Judged<T> {
   const old = draft.cover === undefined ? null : oldStop(draft, f);
   const own = draft.stop !== 'none';
-  if (!old || (own && dec(draft.stop) !== dec(old.at))) return judgeAmount(draft, f, depth);
-  const bare = judgeAmount({ ...draft, stop: 'none' }, f, depth);
-  const along = judgeAmount({ ...draft, stop: old.at }, f, depth);
+  if (!old || (own && dec(draft.stop) !== dec(old.at))) return judge(draft.stop);
+  const bare = judge('none');
+  const along = judge(old.at);
   const { stops } = bare.preview;
   // An old stop that is for more than is open covers what comes back too.
   if (stops && stops.covers === stops.of) return own ? along : bare;
@@ -305,12 +341,12 @@ export function judgeOpen(draft: Open, f: Facts, depth: Depth | null = null): Ju
   const why =
     taken || !hinder
       ? {}
-      : { why: hinder.code === WRONG_SIDE ? `Your stop at ${shown(old.at)} would fire before this order fills.` : hinder.words };
+      : { why: hinder.code === WRONG_SIDE ? `Your stop at ${shown(old.at)} would fire before ${fills}.` : hinder.words };
   const say = (preview: Preview): Preview => ({ ...preview, cover: { stop: old.at, adds, was: old.was, taken, ...why } });
   const { order } = judged;
   return {
     ...judged,
-    order: order && { ...order, ending: (end) => say(order.ending(end)) },
+    order: order && tells(order, say),
     preview: say(judged.preview),
   };
 }
@@ -559,10 +595,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     reduceOnly: false,
     builderFeeBps: builderBps,
   });
-  const reached = figures?.liquidationGap === null ? (figures.liquidation ?? figures.liquidationOnAccount) : null;
-  // A price can't fall to nothing: a liquidation at zero or below is one that never comes.
-  const never = figures?.liquidationGap === 'none' || (reached !== null && (dec(reached) ?? ZERO) <= ZERO);
-  const liquidation = never ? null : reached;
+  const { at: liquidation, never } = forcedAt(figures);
   const fee = figures?.fee ?? null;
   const cost = figures?.margin ? sumDecimals([figures.margin, fee ?? '0']) : null;
   const missing = marginShortfall({ reduceOnly: false, side, size, position: held ?? undefined, cost, free: summary?.free ?? null });
@@ -593,7 +626,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     if (held?.side !== draft.side) return null;
     const mine = exitAt(role);
     const exits = [...exitsOn(held, f.orders, role), ...(mine === null ? [] : [{ trigger: { price: mine }, remaining: size! }])];
-    return onceAdded(held, { size: size!, price: price!, inBps: basis.entryFeeBps }, exits, role, f, end);
+    return onceAdded(held, { parts: [{ size: size!, price: price! }], inBps: basis.entryFeeBps }, exits, role, f, end);
   };
   const targets = grown('take_profit', null);
   const reach = atStop && reachOf(side === 'buy' ? 'sell' : 'buy', exitAt('stop_loss')!, f);
@@ -745,7 +778,8 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
   else if (onlyCancels(f))
     stops('market', ...onlyCancelsWhy(f, `${coin} only lets you cancel orders right now. You can close again when its prices are back.`));
   const whole = exactly === undefined ? share === all : compare(dec(exactly)!, dec(position.size)!) >= 0;
-  const part = exactly ?? str(times(dec(position.size)!, share));
+  // Floor the product when closing a part so a share just under 1 never rounds up to the whole position.
+  const part = exactly ?? (whole ? position.size : str((dec(position.size)! * share) / all));
   if (!whole && (dec(part) ?? ZERO) < dec(market.lotSize)!)
     stops('size', 'next.size_step', `That part is smaller than one step of ${shown(market.lotSize)} ${coin}.`);
   const size = whole ? position.size : nearestStep(part, market.lotSize, 'down');
@@ -880,7 +914,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
  * counted as the exchange does it: its margin from the mark price, and what it pays above that price is lost at once. With margin of its own
  * that loss is laid in beside it, and the fee comes out of it (Hyperliquid's test network, 25 Dec 2026).
  */
-function afterOpen(
+export function afterOpen(
   f: Facts,
   {
     side,
@@ -1064,7 +1098,7 @@ export function wholeAtStops(f: Facts): Scaled | null {
   return !sum || left === null ? null : add(dec(sum.net)!, left);
 }
 
-const standsOn = (position: VenuePosition, f: Facts) => {
+export const standsOn = (position: VenuePosition, f: Facts) => {
   const at = (role: ExitLeg[0]) => standing(position, f.orders, role).parts[0]?.at ?? null;
   return { stop: at('stop_loss'), target: at('take_profit') };
 };
@@ -1098,40 +1132,37 @@ interface Grown {
   /** Only what they close, with its share of what the trade paid. */
   readonly part: Scaled | null;
 }
-function onceAdded(
+/** `added`: each order that adds, at its own price. Their sum is exact, so an average is never rounded on the way. */
+export function onceAdded(
   held: VenuePosition,
-  added: { readonly size: string; readonly price: string; readonly inBps: string | null },
+  added: { readonly parts: readonly { readonly size: string; readonly price: string }[]; readonly inBps: string | null },
   exits: readonly Closing[],
   role: ExitLeg[0],
   f: Facts,
   end: string | null,
 ): Grown {
-  const [had, more, from, price] = [held.size, added.size, held.entryPrice, added.price].map((one) => dec(one) ?? ZERO) as [
-    Scaled,
-    Scaled,
-    Scaled,
-    Scaled,
-  ];
-  const of = add(had, more);
+  const [had, from] = [dec(held.size) ?? ZERO, dec(held.entryPrice) ?? ZERO];
+  const more = added.parts.map((one) => ({ size: dec(one.size) ?? ZERO, price: dec(one.price) ?? ZERO }));
+  const of = add(had, sumOf(more.map((one) => one.size)));
   const { parts, bare } = metFirst({ side: held.side, size: str(of) }, exits, role === 'stop_loss' ? 'stop' : 'target', end);
   const closes = sub(of, bare);
   const first = parts[0]?.at ?? null;
   const [sum, bps, inBps] = [stillOf(f.soFar, held), wayOutBps(f), dec(added.inBps)];
   if (!sum || bps === null || inBps === null || closes <= ZERO) return { closes, of, first, whole: null, rest: null, part: null };
   const long = held.side === 'long';
-  const worth = had * from + more * price;
+  const worth = had * from + sumOf(more.map((one) => one.size * one.price));
   // What went in for what they close, never rounded in the person's favour: a long's cost up, what a short brought in down.
   const paid = long ? up(worth * closes, of * SCALE) : (worth * closes) / (of * SCALE);
   const got = sumOf(parts.map((one) => leaves({ side: held.side, entryPrice: '0' }, one.size, one.at, bps)));
   const alone = long ? sub(got, paid) : add(got, paid);
-  const fee = up(up(more * price, SCALE) * inBps, dec('10000')!);
+  const fee = sumOf(more.map((one) => up(up(one.size * one.price, SCALE) * inBps, dec('10000')!)));
   if (bare > ZERO) return { closes, of, first, whole: null, rest: null, part: sub(alone, up(add(dec(sum.carried)!, fee) * closes, of)) };
   return { closes, of, first, whole: sub(add(alone, dec(sum.net)!), fee), rest: sum.parted ? alone : null, part: null };
 }
 
 /** What the stops of a position cover once this order is in. */
-export const coverWords = ({ closes, of }: Pick<Grown, 'closes' | 'of'>, coin: string, rests: boolean): string => {
-  const stops = `${rests ? 'Once it fills, the' : 'The'} stops cover`;
+export const coverWords = ({ closes, of }: Pick<Grown, 'closes' | 'of'>, coin: string, rests: boolean, fills = 'it fills'): string => {
+  const stops = `${rests ? `Once ${fills}, the` : 'The'} stops cover`;
   return closes < of
     ? `${stops} ${shown(str(closes))} of ${shown(str(of))} ${coin}. The rest has no stop.`
     : `${stops} all ${shown(str(of))} ${coin}.`;

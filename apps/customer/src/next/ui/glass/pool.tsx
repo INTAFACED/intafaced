@@ -82,7 +82,7 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
       },
     };
   }, []);
-  const flow = useEffectEvent((l: Liquid): (() => void) => {
+  const flow = useEffectEvent((l: Liquid): ((keep: boolean) => void) => {
     made.current = l;
     l.calm = calmNow.current;
     stand(pool);
@@ -90,8 +90,11 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
     const seed = new URLSearchParams(location.search).get('t');
     if (seed) l.seed = Number(seed);
     const read = (): void => {
-      const at = ink.current!.getBoundingClientRect(),
-        z = at.width ? ink.current!.clientWidth / at.width : 1,
+      // A queued frame can run after navigation detaches the canvas, before effect cleanup.
+      const canvas = ink.current;
+      if (!canvas) return;
+      const at = canvas.getBoundingClientRect(),
+        z = at.width ? canvas.clientWidth / at.width : 1,
         now = performance.now();
       // How far a pane has come up is asked only while it comes up: that question costs more than where it stands.
       for (const [el, { since, ...k }] of looks.current) {
@@ -121,7 +124,14 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
         if (more !== el.hasAttribute('data-cut')) el.toggleAttribute('data-cut', more);
       },
       cuts = (): void => {
-        for (const el of looks.current.keys()) for (const x of el.getElementsByClassName('list')) cut(x);
+        const changes: [Element, boolean][] = [];
+        for (const el of looks.current.keys()) {
+          for (const x of el.getElementsByClassName('list')) {
+            const more = x.scrollHeight - x.clientHeight - x.scrollTop > 11;
+            if (more !== x.hasAttribute('data-cut')) changes.push([x, more]);
+          }
+        }
+        for (const [x, more] of changes) x.toggleAttribute('data-cut', more);
       };
     let last = 0,
       slow = 0;
@@ -162,7 +172,8 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
     // One card that grows moves the ones below it, so the glass follows in the same moment.
     const each = (sizes.current = new ResizeObserver(() => pool.stir(120)));
     for (const el of looks.current.keys()) each.observe(el);
-    return () => {
+    pool.stir(120);
+    return (keep: boolean) => {
       document.removeEventListener('wheel', wheel, quiet);
       document.removeEventListener('scroll', scroll, quiet);
       document.removeEventListener('keydown', key, quiet);
@@ -170,15 +181,24 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
       o.disconnect();
       each.disconnect();
       sizes.current = null;
-      l.close();
+      const canvas = l.canvas;
+      if (keep) {
+        l.pause();
+        // Free the WebGL context immediately if this was a true unmount rather than an <Activity mode="hidden"> hide.
+        queueMicrotask(() => {
+          if (!canvas.isConnected) l.close();
+        });
+      } else {
+        l.close();
+      }
       made.current = null;
       if (stands === pool) stand(null);
     };
   });
   useEffect(() => {
-    let end: (() => void) | null = null;
-    const gone = (): void => {
-        end?.();
+    let end: ((keep: boolean) => void) | null = null;
+    const gone = (keep = false): void => {
+        end?.(keep);
         end = null;
       },
       stop = startLiquid(ink.current!, {
@@ -188,14 +208,14 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
         },
         // Until it is back the panes have a plain ground, as where no liquid can be drawn.
         gone: () => {
-          gone();
+          gone(false);
           setBare(true);
         },
         fail: () => setBare(true),
       });
     return () => {
       stop();
-      gone();
+      gone(true);
     };
   }, [pool]);
   useEffect(

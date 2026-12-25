@@ -1,11 +1,14 @@
 /** Phone Money room: where balances lie, what moves, and who you send to. */
-import type { JSX } from 'react';
-import { cmp } from '../../base/dec.ts';
+import { useState, type JSX } from 'react';
+import { cmp, isDec } from '../../base/dec.ts';
+import { useCovered } from '../../base/veil.ts';
 import { countedIn } from '../../base/total.ts';
 import { usePart } from '../../base/use-live.ts';
+import type { Bill } from '../../plug.ts';
 import type { Move, Where } from '../../plug/money.ts';
 import { shareText, useShares } from '../columns/home.tsx';
 import { Sign, cash, useKnown, usePlug, when } from '../columns/kit.tsx';
+import { plainly } from '../columns/number.ts';
 import { NOT_SAID, usePlaces, leavesOf, useAllLeaves } from '../columns/leaves.ts';
 import { Unread, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf } from '../columns/outcome.ts';
@@ -26,6 +29,142 @@ const USABLE: Record<Where, string> = { wallet: 'in wallet', trading: 'in tradin
 const FaceOf = ({ m }: { m: Move }): JSX.Element => (
   <Sign of={m.kind === 'send' ? 'person' : m.kind === 'deposit' || m.kind === 'receive' ? 'in' : 'between'} />
 );
+
+const DAY_MS = 86_400_000;
+const billDaysLeft = (b: Bill): number =>
+  b.dueAt !== undefined && Number.isFinite(b.dueAt) ? Math.ceil((b.dueAt - Date.now()) / DAY_MS) : Math.trunc(b.dueDays);
+const billDueLabel = (left: number): string =>
+  left < 0 ? 'overdue' : left === 0 ? 'due today' : left === 1 ? 'due tomorrow' : `in ${left}d`;
+
+function PhoneBillAmount({ amount }: { amount: string }): JSX.Element {
+  return <span className="ph-b-amt">{useCovered(cash(amount))}</span>;
+}
+
+function PhoneBills(): JSX.Element | null {
+  const plug = usePlug();
+  const who = useKnown(plug.who);
+  const bills = useKnown(plug.bills);
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState('');
+  const [amount, setAmount] = useState('');
+  const [days, setDays] = useState('7');
+  const [error, setError] = useState<string | null>(null);
+  if (!plug.bills || plug.mode === 'watching') return null;
+  const list = bills ?? [];
+
+  const save = (): void => {
+    if (!who || who.as !== 'person') {
+      setError('Sign in before saving a bill.');
+      return;
+    }
+    const cleanName = name.trim();
+    const cleanAmount = plainly(amount.trim().replace(/^\$\s*/, ''));
+    const trimmedDays = days.trim();
+    const cleanDays = /^\d+$/.test(trimmedDays) ? Number(trimmedDays) : Number.NaN;
+    if (!cleanName) {
+      setError('Enter a name for this bill.');
+      return;
+    }
+    if (!isDec(cleanAmount) || cmp(cleanAmount, '0') <= 0) {
+      setError('Enter an amount above zero.');
+      return;
+    }
+    if (!Number.isFinite(cleanDays) || cleanDays < 0 || cleanDays > 45) {
+      setError('Due days must be between 0 and 45.');
+      return;
+    }
+    const beforeCount = list.length;
+    plug.bills!.set([
+      ...list,
+      { id: '', name: cleanName, amount: cleanAmount, dueAt: Date.now() + cleanDays * DAY_MS, dueDays: cleanDays },
+    ]);
+    const afterRead = plug.bills!.read();
+    if (!((afterRead.is === 'known' || afterRead.is === 'old') && afterRead.value.length > beforeCount)) {
+      setError('Your account is still loading. Try saving again in a moment.');
+      return;
+    }
+    setName('');
+    setAmount('');
+    setDays('7');
+    setError(null);
+    setAdding(false);
+  };
+
+  return (
+    <Pane className="ph-bills" label="Upcoming bills">
+      <Title
+        more={
+          <button
+            type="button"
+            className="ph-b-add"
+            onClick={() => {
+              setAdding((v) => !v);
+              setError(null);
+            }}
+          >
+            {adding ? 'Cancel' : '+ Add bill'}
+          </button>
+        }
+      >
+        Upcoming bills
+      </Title>
+      {adding ? (
+        <form
+          className="ph-b-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save();
+          }}
+        >
+          <label className="ph-b-field">
+            <span>Bill</span>
+            <input type="text" value={name} placeholder="Rent on the 1st" maxLength={40} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <div className="ph-b-pair">
+            <label className="ph-b-field">
+              <span>Amount ($)</span>
+              <input type="text" inputMode="decimal" value={amount} placeholder="2500" onChange={(e) => setAmount(e.target.value)} />
+            </label>
+            <label className="ph-b-field">
+              <span>Due in (days)</span>
+              <input type="number" min={0} max={45} value={days} onChange={(e) => setDays(e.target.value)} />
+            </label>
+          </div>
+          {error ? (
+            <p className="words ph-b-err" role="status">
+              {error}
+            </p>
+          ) : null}
+          <button type="submit" className="ph-b-save">
+            Save bill
+          </button>
+        </form>
+      ) : list.length === 0 ? (
+        <p className="words">Add bills due in the next 45 days so orders warn before putting them short.</p>
+      ) : (
+        <ul className="ph-b-list">
+          {list.map((b) => (
+            <li key={b.id} className="ph-b-row">
+              <span className="ph-b-name">
+                <b>{b.name}</b>
+                <small>{billDueLabel(billDaysLeft(b))}</small>
+              </span>
+              <PhoneBillAmount amount={b.amount} />
+              <button
+                type="button"
+                className="ph-b-del"
+                aria-label={`Remove ${b.name}`}
+                onClick={() => plug.bills!.set(list.filter((x) => x.id !== b.id))}
+              >
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Pane>
+  );
+}
 export function MoneyRoom(): JSX.Element {
   const gap = useGap(usePlug().money?.places);
   const plug = usePlug(),
@@ -167,6 +306,7 @@ export function MoneyRoom(): JSX.Element {
           </p>
         ))}
       </Pane>
+      <PhoneBills />
       {parts.length > 1 ? (
         <Pane className="made" label="What it is made of">
           <Title

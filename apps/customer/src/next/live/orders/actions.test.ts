@@ -153,6 +153,42 @@ describe('close everything', () => {
     expect(x.held(ETH)).toBe('0');
     expect(await refusedIn(tab, { do: 'close all' })).toMatchObject({ refused: 'next.nothing_open' });
   });
+
+  // Catches: partial close-all closing the full size, cancelling stops on remaining open positions, or accepting an out-of-range share;
+  // types allow any Dec string for share and existing tests only exercise full close-all.
+  it('closes only the requested share of matched positions, keeps their stops, and refuses invalid shares', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    await evening(tab);
+    for (const bad of ['0', '-0.5', '1.5', 'abc'])
+      expect(await refusedIn(tab, { do: 'close all', share: bad })).toMatchObject({ refused: 'next.invalid_share' });
+    const made = await reviewed(tab, { do: 'close all', only: [BTC, ETH], share: '0.5' });
+    expect(made.preview).toMatchObject({
+      effect: 'shrinks',
+      removes: [],
+      closes: [
+        { market: BTC, size: '0.2' },
+        { market: ETH, size: '1' },
+      ],
+    });
+    expect(made.words).toContain('Close half of 2 positions at market: BTC long 0.2 and ETH short 1.');
+    expect(made.words).toContain('Your stops stay in place.');
+    expect(made.preview.restIfStop).toBeUndefined();
+    expect(made.preview.aheadIfStop).toBeUndefined();
+    expect(made.preview.noLiquidationAfter).toBeUndefined();
+    const answer = await running(tab.send(made));
+    expect(words(answer)).toBe('done: BTC long 0.2 closed | done: ETH short 1 closed');
+    // Half of each position stays open, and their stops stay armed on the exchange.
+    expect([x.held(BTC), x.held(ETH)]).toEqual(['0.2', '-1']);
+    expect(x.resting(BTC)).toMatchObject([{ trigger: { price: '48000' } }]);
+    expect(x.resting(ETH)).toMatchObject([{ trigger: { price: '3200' } }]);
+    // Sending the same reviewed object twice never closes a second half.
+    expect(await running(tab.send(made))).toEqual(answer);
+    expect([x.held(BTC), x.held(ETH)]).toEqual(['0.2', '-1']);
+    // A share just under 1 floors strictly below the whole position (BTC lot step 0.001) and never closes 100% while promising stops stay.
+    const almostAll = await reviewed(tab, { do: 'close all', only: [BTC], share: '0.999999999999999999' });
+    expect(almostAll.preview.closes).toEqual([{ market: BTC, size: '0.199', brings: expect.any(String) }]);
+  });
 });
 
 // Catches: a close that was reviewed on the person's own account sent to the copy that another tab put in its place since, or the other way round.
@@ -576,6 +612,65 @@ describe('closing a part', () => {
     x.state.onTheWay = () => (x.state.slow = x.state.submits === 2 ? 2 : 0);
     expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', protected: true });
     expect(x.resting(BTC)).toMatchObject([{ remaining: '0.2', trigger: { price: '50001' } }]);
+  });
+
+  // Catches: replacing a closing order using a reduction as a fill. Both a trade and a cut give the same difference in sizes.
+  it.each(['before cancel', 'during cancel'])('never replaces a close when its trades become uncertain %s', async (when) => {
+    const x = exchange(),
+      tab = x.tab();
+    await press(tab, open(BTC, 'long', '0.4', 'none'));
+    await press(tab, { do: 'close', market: BTC, share: '0.5', kind: 'limit', price: '53000' });
+    const order = x.resting(BTC)[0]!,
+      id = order.venueClientOrderId!;
+    const edit = { do: 'change order', orderId: id, price: '54000' } as const;
+    const cut = { ...order, amount: '0.3', filled: '0.1', remaining: '0.2', status: 'partially_filled' };
+    x.orders.set(id, cut);
+    const review = await reviewed(tab, edit);
+    const sent = x.state.submits;
+    const loseRead = () => x.orders.set(id, { ...cut, fillUnverified: true });
+    if (when === 'during cancel') {
+      x.state.onTheWay = loseRead;
+      expect(await running(tab.send(review))).toMatchObject({ result: 'refused', code: 'next.old_order_unsure' });
+      expect(x.state.submits).toBe(sent + 1);
+      expect(x.resting(BTC)).toEqual([]);
+      return;
+    }
+    loseRead();
+    expect(await running(tab.send(review))).toMatchObject({ result: 'refused' });
+    expect(await refusedIn(tab, { ...edit, size: '0.35' })).toMatchObject({
+      refused: 'next.old_order_unsure',
+      words: "How much of it was filled isn't known yet. You can change the price or cancel the order.",
+    });
+    expect(x.state.submits).toBe(sent);
+    expect(await press(tab, { do: 'cancel', orders: [id], market: BTC })).toMatchObject({ result: 'accepted' });
+    expect(x.resting(BTC)).toEqual([]);
+  });
+
+  // Catches: moving the submitted size after a reduction, or replacing a different remainder after the cancel returns.
+  it.each(['0.1', '0.15'])('only moves the known remainder if it survives cancellation (reported reduction %s)', async (atCancel) => {
+    const x = exchange(),
+      tab = x.tab();
+    await press(tab, open(BTC, 'long', '0.4', 'none'));
+    await press(tab, { do: 'close', market: BTC, share: '0.5', kind: 'limit', price: '53000' });
+    const order = x.resting(BTC)[0]!,
+      id = order.venueClientOrderId!;
+    const cut = { ...order, amount: '0.3', filled: '0.1', remaining: '0.2', fillUnverified: true, status: 'partially_filled' } as const;
+    x.orders.set(id, cut);
+    const review = await reviewed(tab, { do: 'change order', orderId: id, price: '54000', size: '0.3' });
+    expect(review.words).toContain("0.2 BTC remains. How much of it was filled isn't known yet.");
+    expect(review.words).not.toContain('has filled');
+    x.state.onTheWay = () => {
+      x.state.onTheWay = null;
+      x.orders.set(id, { ...cut, filled: atCancel, remaining: atCancel === '0.1' ? '0.2' : '0.15' });
+    };
+    const answer = await running(tab.send(review));
+    if (atCancel === '0.1') {
+      expect(answer.result).toBe('accepted');
+      expect(x.resting(BTC)).toMatchObject([{ price: '54000', amount: '0.2', reduceOnly: true }]);
+    } else {
+      expect(answer.result).toBe('refused');
+      expect(x.resting(BTC)).toEqual([]);
+    }
   });
 
   // Catches: cancelling a resting close after the wallet withdrew permission for its replacement.

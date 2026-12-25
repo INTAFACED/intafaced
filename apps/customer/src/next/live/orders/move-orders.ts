@@ -11,7 +11,7 @@ import type { Draft, Problem } from '../../plug';
 import { add, compare, dec, str, sub, times, ZERO } from './amounts';
 import { judge, orderIn, planChange, withoutIt } from './change';
 import { positionIn, type Facts } from './facts';
-import { exitsOf, kindOf } from './guards';
+import { exitsOf, kindOf, orderFill } from './guards';
 import { no, type Moving, type Planned, type Step } from './plan';
 import { blank, standing, wholeAtStops, WRONG_SIDE } from './rules';
 import { toStep } from './so-far';
@@ -211,12 +211,14 @@ function movingOf(order: VenueOrder, to: string, f: Facts): Moving {
     name: `${what} ${shown(order.price)}`,
     to: shown(to),
     fresh: `${what} ${shown(to)}`,
-    filled: order.filled,
+    filled: orderFill(order),
     terms: [order.side, size, to, order.reduceOnly].join(' '),
     still: (now) => {
       const there = orderIn(now, id);
       if (!there) return { refused: 'next.no_such_order', words: 'it is no longer open' };
-      if (compare(dec(there.filled) ?? ZERO, dec(order.filled) ?? ZERO) !== 0)
+      if (order.fillUnverified !== there.fillUnverified || (order.fillUnverified && dec(order.remaining) !== dec(there.remaining)))
+        return { refused: 'next.account_changed', words: 'the order changed, so it stays' };
+      if (!order.fillUnverified && compare(dec(there.filled) ?? ZERO, dec(order.filled) ?? ZERO) !== 0)
         return { refused: 'next.filled_meanwhile', words: 'part of it filled before it moved, so the rest stays' };
       const same = (['price', 'amount'] as const).every((what) => compare(dec(there[what]) ?? ZERO, dec(order[what]) ?? ZERO) === 0);
       const exits = (at: Facts, o: VenueOrder) => (['stop', 'target'] as const).map((role) => exitAt(at, o, role) ?? '').join();
