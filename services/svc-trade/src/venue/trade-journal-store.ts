@@ -122,21 +122,35 @@ const ReplayRow = z.object({
 
 const inlineSchema1 = z.object({ trade: journalTradeFiguresSchema.pick({ tradeId: true, fillIds: true }) }).array();
 
+const WRITE_CHUNK_SIZE = 500;
+
+function dedupeById<T extends { readonly tradeId: string }>(items: readonly T[], isComplete: (item: T) => boolean): T[] {
+  const byId = new Map<string, T>();
+  for (const item of items) {
+    const was = byId.get(item.tradeId);
+    if (!was || (!isComplete(was) && isComplete(item))) byId.set(item.tradeId, item);
+  }
+  return [...byId.values()];
+}
+
 export class SqlTradeJournalStore implements TradeJournalStore {
   constructor(private readonly sql: Sql) {}
 
   async keep(book: JournalBook, batch: JournalBatch) {
-    const { trades, observed } = batch;
-    const fills = [...new Set(trades.flatMap((t) => t.fillIds))];
+    const { trades, at, observed } = batch;
+    if (trades.length === 0) return;
+    const rows = dedupeById(trades, journalTradeComplete);
+    const subAccount = book.subAccount ?? '';
+    const fills = [...new Set(rows.flatMap((t) => t.fillIds))];
     if (fills.length > 0) {
       const overlapping = inlineSchema1.parse(
         await this.sql`
           SELECT trade FROM trade.user_venue_journal_trades
-          WHERE venue_id = ${book.venueId} AND owner = ${book.owner} AND sub_account = ${book.subAccount ?? ''}
+          WHERE venue_id = ${book.venueId} AND owner = ${book.owner} AND sub_account = ${subAccount}
             AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(trade->'fillIds') f WHERE f = ANY(${fills}))`,
       );
       const gone = supersededBy(
-        trades,
+        rows,
         overlapping.map((r) => r.trade),
         observed,
       );
@@ -144,26 +158,44 @@ export class SqlTradeJournalStore implements TradeJournalStore {
         return this.sql.begin(async (tx) => {
           await tx`
             DELETE FROM trade.user_venue_journal_replays
-            WHERE venue_id = ${book.venueId} AND owner = ${book.owner} AND sub_account = ${book.subAccount ?? ''} AND trade_id = ANY(${gone})`;
+            WHERE venue_id = ${book.venueId} AND owner = ${book.owner} AND sub_account = ${subAccount} AND trade_id = ANY(${gone})`;
           await tx`
             DELETE FROM trade.user_venue_journal_trades
-            WHERE venue_id = ${book.venueId} AND owner = ${book.owner} AND sub_account = ${book.subAccount ?? ''} AND trade_id = ANY(${gone})`;
-          await this.write(tx, book, batch);
+            WHERE venue_id = ${book.venueId} AND owner = ${book.owner} AND sub_account = ${subAccount} AND trade_id = ANY(${gone})`;
+          await this.write(tx, book, { trades: rows, at });
         });
     }
-    await this.write(this.sql, book, batch);
+    if (rows.length <= WRITE_CHUNK_SIZE) {
+      await this.write(this.sql, book, { trades: rows, at });
+      return;
+    }
+    await this.sql.begin(async (tx) => {
+      await this.write(tx, book, { trades: rows, at });
+    });
   }
 
   private async write(sql: Sql | TransactionSql, book: JournalBook, { trades, at }: JournalBatch) {
-    for (const t of trades)
+    if (trades.length === 0) return;
+    const subAccount = book.subAccount ?? '';
+    for (let i = 0; i < trades.length; i += WRITE_CHUNK_SIZE) {
+      const chunk = trades.slice(i, i + WRITE_CHUNK_SIZE);
       await sql`
         INSERT INTO trade.user_venue_journal_trades
           (venue_id, owner, sub_account, trade_id, symbol, closed_at, complete, trade, stored_at)
-        VALUES (${book.venueId}, ${book.owner}, ${book.subAccount ?? ''}, ${t.tradeId}, ${t.symbol}, ${new Date(t.closedAt)},
-          ${journalTradeComplete(t)}, ${JSON.stringify(t)}::text::jsonb, ${at})
+        SELECT
+          ${book.venueId}::text, ${book.owner}::text, ${subAccount}::text,
+          r.trade_id, r.symbol, r.closed_at, r.complete, r.trade::jsonb, ${at}
+        FROM unnest(
+          ${sql.array(chunk.map((t) => t.tradeId))}::text[],
+          ${sql.array(chunk.map((t) => t.symbol))}::text[],
+          ${sql.array(chunk.map((t) => new Date(t.closedAt)))}::timestamptz[],
+          ${sql.array(chunk.map((t) => journalTradeComplete(t)))}::boolean[],
+          ${sql.array(chunk.map((t) => JSON.stringify(t)))}::text[]
+        ) AS r(trade_id, symbol, closed_at, complete, trade)
         ON CONFLICT (venue_id, owner, sub_account, trade_id) DO UPDATE SET
           complete = EXCLUDED.complete, trade = EXCLUDED.trade, stored_at = EXCLUDED.stored_at
         WHERE NOT trade.user_venue_journal_trades.complete AND EXCLUDED.complete`;
+    }
   }
 
   async list(book: JournalBook, since: Date, limit: number) {
@@ -178,16 +210,44 @@ export class SqlTradeJournalStore implements TradeJournalStore {
   }
 
   async keepReplays(book: JournalBook, replays: readonly KeptReplay[], at: Date) {
-    for (const r of replays)
-      await this.sql`
+    if (replays.length === 0) return;
+    const rows = dedupeById(replays, (r) => r.complete);
+    if (rows.length <= WRITE_CHUNK_SIZE) {
+      await this.writeReplays(this.sql, book, { replays: rows, at });
+      return;
+    }
+    await this.sql.begin(async (tx) => {
+      await this.writeReplays(tx, book, { replays: rows, at });
+    });
+  }
+
+  private async writeReplays(
+    sql: Sql | TransactionSql,
+    book: JournalBook,
+    { replays, at }: { readonly replays: readonly KeptReplay[]; readonly at: Date },
+  ) {
+    if (replays.length === 0) return;
+    const subAccount = book.subAccount ?? '';
+    for (let i = 0; i < replays.length; i += WRITE_CHUNK_SIZE) {
+      const chunk = replays.slice(i, i + WRITE_CHUNK_SIZE);
+      await sql`
         INSERT INTO trade.user_venue_journal_replays
           (venue_id, owner, sub_account, trade_id, complete, bar_interval, bars, stops, stored_at)
-        VALUES (${book.venueId}, ${book.owner}, ${book.subAccount ?? ''}, ${r.tradeId}, ${r.complete}, ${r.interval},
-          ${JSON.stringify(r.bars)}::text::jsonb, ${JSON.stringify(r.stops)}::text::jsonb, ${at})
+        SELECT
+          ${book.venueId}::text, ${book.owner}::text, ${subAccount}::text,
+          r.trade_id, r.complete, r.bar_interval, r.bars::jsonb, r.stops::jsonb, ${at}
+        FROM unnest(
+          ${sql.array(chunk.map((r) => r.tradeId))}::text[],
+          ${sql.array(chunk.map((r) => r.complete))}::boolean[],
+          ${sql.array(chunk.map((r) => r.interval))}::text[],
+          ${sql.array(chunk.map((r) => JSON.stringify(r.bars)))}::text[],
+          ${sql.array(chunk.map((r) => JSON.stringify(r.stops)))}::text[]
+        ) AS r(trade_id, complete, bar_interval, bars, stops)
         ON CONFLICT (venue_id, owner, sub_account, trade_id) DO UPDATE SET
           complete = EXCLUDED.complete, bar_interval = EXCLUDED.bar_interval, bars = EXCLUDED.bars, stops = EXCLUDED.stops,
           stored_at = EXCLUDED.stored_at
         WHERE NOT trade.user_venue_journal_replays.complete AND EXCLUDED.complete`;
+    }
   }
 
   async replayOf(book: JournalBook, tradeId: string) {
