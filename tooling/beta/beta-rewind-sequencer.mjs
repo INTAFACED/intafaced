@@ -513,7 +513,10 @@ export function buildSequencerInitScript(config) {
     if (pathname === '/api/v1/together' && isPlainObj(body) && Array.isArray(body.answers)) {
       const answers = body.answers.map((ans) => {
         if (!isPlainObj(ans)) return ans;
-        if (ans.status === 304) return { status: 304 };
+        if (ans.status === 304) {
+          const { etag, asOf, reportedAt } = ans;
+          return { status: 304, etag, asOf, reportedAt };
+        }
         if (isPlainObj(ans.body) && typeof ans.body.authenticated === 'boolean') {
           const synth = buildSyntheticAuthEnvelope(ans.body);
           return { status: synth.statusOverride ?? ans.status ?? 200, body: synth.body };

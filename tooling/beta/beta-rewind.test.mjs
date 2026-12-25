@@ -1294,6 +1294,55 @@ test('retry delay arrives with headers, a socket price arrives next and only the
   assert.equal(engine.compareBeliefs([result.tape.events.at(-1)], [changed])[0].field, 'account.equity');
 });
 
+// Catches: losing a 304 validator and forcing the customer to fetch a new price instead of refreshing its clock.
+test('the customer batch reader reuses the exact price with the new time on a cached answer', async () => {
+  const js = (file) => stripTypeScriptTypes(fs.readFileSync(new URL(file, import.meta.url), 'utf8'));
+  const distDir = writeDistApp(
+    `<!doctype html><html data-money-mode="test">
+    <script type="importmap">{"imports":{"@intafaced/contracts/guards":"/guards.js"}}</script>
+    <script type="module">
+      import { gatherer } from '/together.js';
+      const send = gatherer(url => fetch(url));
+      const read = () => Promise.all(['tickers', 'positions'].map(part => send('/api/v1/venue/' + part, 'fixture')));
+      let mode = 'pending';
+      globalThis[Symbol.for('intafaced.beta.rewind.belief')](() => ({ mode }));
+      read().then(read).then(async ([price, positions]) => {
+        mode = JSON.stringify([await price.json(), await positions.json()]);
+      });
+    </script></html>`,
+    { 'together.js': js('../../apps/customer/src/shared/together.ts'), 'guards.js': js('../../packages/contracts/src/guards.ts') },
+  );
+  const store = new RewindStore({ dir: makeTempDir('rewind-cached-') });
+  const sessionId = 'sess_cached';
+  const actor = actorHash(store.getSalt(), 'fixture');
+  const price = '42.0000000000000001';
+  const asOf = '2026-12-25T07:08:09.012Z';
+  const reportedAt = '2026-12-25T07:08:10.123Z';
+  const etag = 'W/"' + randomBytes(8).toString('hex') + '"';
+  const rawUrl = '/api/v1/together?ask=/api/v1/venue/tickers&ask=/api/v1/venue/positions';
+  const events = [];
+  for (const [i, answer] of [
+    { status: 200, etag, body: { price, asOf: '2026-12-25T07:07:00Z', reportedAt: '2026-12-25T07:07:01Z' } },
+    { status: 304, etag, asOf, reportedAt },
+  ].entries()) {
+    const rid = 'read-' + i;
+    const rawBodyBuffer = Buffer.from(JSON.stringify({ answers: [answer, { status: 200, body: { positions: [] } }] }));
+    const url = i ? rawUrl + '&inm=0:' + etag.replaceAll('"', '%22') : rawUrl.replaceAll('ask=/api/', 'ask=%2Fapi%2F');
+    assert.ok(store.storeHttpBody({ actor, sessionId, rid, rawUrl: url, status: 200, rawBodyBuffer }).stored);
+    events.push(
+      { kind: 'http.start', rid, tMs: i * 10 + 1, path: '/api/v1/together' },
+      { kind: 'http.headers', rid, tMs: i * 10 + 2, status: 200 },
+      { kind: 'http.body', rid, tMs: i * 10 + 3, status: 200 },
+    );
+  }
+  const { httpByRid } = store.loadSessionTape(sessionId);
+  assert.ok(!JSON.stringify(httpByRid).includes(etag.slice(3, -1)));
+  const result = await replayTape({ tape: { events, httpByRid }, distDir, browser: sharedBrowser });
+  assert.deepEqual(result.divergences, []);
+  assert.deepEqual(result.faults, []);
+  assert.deepEqual(JSON.parse(result.finalBelief.mode), [{ price, asOf, reportedAt }, { positions: [] }]);
+});
+
 // Catches: a projected partial notification failure going to the other caller if their requests swap order.
 test('the customer notification batcher receives the projected per-procedure result and error', async () => {
   const js = (file) => stripTypeScriptTypes(fs.readFileSync(new URL(file, import.meta.url), 'utf8'));
