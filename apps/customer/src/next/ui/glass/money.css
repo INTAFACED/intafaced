@@ -2146,8 +2146,11 @@
   .money .people {
     flex: none;
   }
+  .money .f-right :is(.outside, .wallet) {
+    margin-bottom: 22px;
+  }
   .money .vessel.wallet {
-    min-height: 108px;
+    min-height: 96px;
   }
   /* The note under a month keeps its second line. */
   .money .mo-line :is(.name, .n) {

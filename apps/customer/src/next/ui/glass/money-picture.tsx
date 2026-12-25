@@ -463,7 +463,7 @@ function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: strin
         {!coins.length && p ? (
           <p className="v-none">
             {p.read === 'unknown'
-              ? 'What lies here can’t be read right now. It is still yours: only you hold the key to this place.'
+              ? 'What lies here can’t be read right now. It is still yours: only you hold the key.'
               : 'Nothing lies here yet. Dollars you add and coins you buy to own come here, and only you hold the key.'}
           </p>
         ) : null}
