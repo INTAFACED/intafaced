@@ -75,6 +75,7 @@ interface QueuedPart {
 }
 
 interface Group {
+  readonly lane: Lane;
   readonly key: string;
   readonly token: string;
   readonly parts: Map<string, QueuedPart>;
@@ -219,6 +220,10 @@ export function gatherer(
     }
   }
 
+  // Diagnostic build. Assign local ordinals, never print a path, a market or a credential.
+  const ordinal = new Map<string,number>();
+  const kinds = ['best-prices','leverage','candles','positions','fills','balances','account-summary','orders/open','book','account-history','funding-payments'];
+  let number=0;
   async function leave(group: Group) {
     if (groups.get(group.key) !== group) return;
     groups.delete(group.key);
@@ -235,6 +240,7 @@ export function gatherer(
       }
       if (part.waiters.size > 0) parts.push(part);
     }
+    const groupId = ++number;
     while (parts.length > 0) {
       const some: BatchedPart[] = [];
       let length = DOOR.length;
@@ -250,6 +256,14 @@ export function gatherer(
         if (some.length > 0 && length > LONGEST) break;
         parts.shift();
         some.push({ part: next, route, validator });
+      }
+      if(some.length>1){
+        const codes=some.map(({part:{url}})=>{
+          if(!ordinal.has(url))ordinal.set(url,ordinal.size+1);
+          const name=url.split('?')[0]?.replace('/api/v1/venue/','');
+          return [ordinal.get(url),kinds.indexOf(name??'')+1];
+        });
+        console.log('GROUP_PARTS '+JSON.stringify([Math.floor(performance.now()),groupId,['burst:fast','burst:heavy','company'].indexOf(group.lane),codes]));
       }
       void ask(some, group.token);
     }
@@ -365,7 +379,7 @@ export function gatherer(
       const leavesAt = performance.now() + wait;
       if (!group) {
         const created: Group = {
-          key: groupKey,
+          lane, key: groupKey,
           token,
           parts: new Map(),
           leavesAt,
@@ -382,7 +396,7 @@ export function gatherer(
       }
     } else if (!group) {
       const created: Group = {
-        key: groupKey,
+        lane, key: groupKey,
         token,
         parts: new Map(),
         leavesAt: 0,
