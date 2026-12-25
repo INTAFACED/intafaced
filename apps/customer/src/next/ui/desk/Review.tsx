@@ -579,7 +579,8 @@ function Confirm({
             {dollars(problem.words)}
           </p>
         ))}
-      {held && (
+      {/* What was sent a moment ago is only on its way, and the foot says so. This is for an answer that stays away. */}
+      {held && (!busy || now - held.since >= 5000) && (
         <p className="warn" role="alert">
           {dollars(held.words)}
         </p>
