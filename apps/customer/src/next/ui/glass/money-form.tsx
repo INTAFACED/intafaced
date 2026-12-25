@@ -831,7 +831,7 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
     [bad, fail] = useState<string | null>(null),
     once = useRef(false);
   useGoing(state === 'sending');
-  const { r, no, awake } = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read'),
+  const { r, no, awake } = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read', 0),
     v = r?.preview,
     must = useMust(draft, r),
     asked = !!must.asks,

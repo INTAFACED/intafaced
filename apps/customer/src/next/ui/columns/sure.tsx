@@ -65,6 +65,8 @@ export function useReview<D, R extends { until: number; id: string }>(
   draft: D,
   ask: (d: D) => Promise<R | Refused>,
   still: boolean,
+  /** Dead-button delay after a review arrives. Single-click buttons keep 450 ms; `<Hold>` screens pass 0 because holding already takes 650 ms. */
+  asleepMs = 450,
 ): {
   r: R | null;
   no: string | null;
@@ -77,6 +79,7 @@ export function useReview<D, R extends { until: number; id: string }>(
     [no, refuse] = useState<string | null>(null),
     /** What has to be allowed first, when the refusal itself names it. */ [step, first] = useState<Step>(),
     [awake, wake] = useState(false),
+    needsWake = useRef(false),
     [turn, next] = useState(0),
     waits = useWaits(!r && !no),
     key = JSON.stringify(draft);
@@ -87,12 +90,19 @@ export function useReview<D, R extends { until: number; id: string }>(
       0,
       {
         got(x) {
+          // A fresh review wakes at once for `<Hold>` screens (`asleepMs <= 0`); replacing an existing
+          // review still drops `awake` briefly so an in-progress hold ends and can't confirm the new one.
+          const fresh = asleepMs <= 0 && !r;
+          needsWake.current = !fresh;
           refuse(null);
+          wake(fresh);
           set(x);
         },
         not(words, allow) {
+          needsWake.current = false;
           refuse(words);
           first(allow);
+          wake(false);
           set(null);
         },
         again: () => next((n) => n + 1),
@@ -102,16 +112,15 @@ export function useReview<D, R extends { until: number; id: string }>(
   });
   // Long enough that a doubled press of Enter can't send what nobody has read.
   useEffect(() => {
-    wake(false);
     if (!r) return;
-    const t = setTimeout(() => wake(true), 450),
+    const t = asleepMs > 0 || needsWake.current ? setTimeout(() => wake(true), Math.max(0, asleepMs)) : undefined,
       // never under a hand that is already holding: that hold would end and send nothing
       end = renew(r.until, () => next((n) => n + 1));
     return () => {
       clearTimeout(t);
       end();
     };
-  }, [r]);
+  }, [r, asleepMs]);
   return { r, no, waits, step: no ? step : undefined, awake, again: () => next((n) => n + 1) };
 }
 /** What a press does to a stop and a target, on its button and on the receipt. One that is taken away is never "set", and never "stands". */

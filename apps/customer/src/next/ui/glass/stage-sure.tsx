@@ -248,7 +248,7 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
   const market = 'market' in draft && draft.market ? draft.market : null,
     m = useMarket(market),
     b = market ? baseOf(plug, market) : '',
-    { r, no, waits, awake, step = first } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read');
+    { r, no, waits, awake, step = first } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read', 0);
   if (state === 'read') had.current = !!market && !!known(plug.positions.read())?.some((p) => p.market === market);
   const guards = m?.kind === 'spot' && draft.do === 'protect';
   // An order book that nobody watched has no price to promise.
@@ -433,6 +433,7 @@ export function ReviewSale({ ask, back }: { ask: SaleAsk; back?: () => void }): 
       ask,
       (d) => sale.review(d) as Promise<SaleReviewed | Refused>,
       state !== 'read',
+      0,
     ),
     s = r?.sale;
   const go = (): void => {

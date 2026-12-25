@@ -950,7 +950,7 @@ export function Palette({
                     </div>
                   ))}
                 </div>
-                <aside className="look" key={on?.key ?? 'none'}>
+                <aside className="look">
                   {on ? (
                     <>
                       <div className="look-in">{on.look}</div>
@@ -1087,7 +1087,7 @@ function CoinLook({
             </span>
             <b className={tone(p.profit)}>{cash(p.profit, true)}</b>
           </div>
-          <Track id={p.market} />
+          <Track key={p.market} id={p.market} />
         </div>
       ) : null}
     </div>
