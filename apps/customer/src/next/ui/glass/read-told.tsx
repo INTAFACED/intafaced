@@ -9,7 +9,7 @@ import type { Figure, Finding } from '../../plug/reading.ts';
 import { cash, day, everyTrade, long, many, pct, priced, tone, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
 import { baseOf, coinOf, idOf, known, type Page } from '../columns/trail.ts';
 import { useWhy } from '../columns/state.tsx';
-import { coverAll } from '../../base/cover.ts';
+import { coverAll, currentPosition } from '../../base/cover.ts';
 
 const SAYS =
   /^((please )?(read|check|analy[sz]e|review|look at|go through)( me)?( my| all my| the)? (trading|trades|account|trading history|history|past trades)|how (do|did|am) i trad(e|ing)|what (do|does|can) my (trading|trades|account|history)( all)? (say|tell|show)( you| me)?( about me)?|what (do|can) you (see|say|tell)( me)? (in|about) my (trading|trades|account|history)|tell me (something )?about my (trading|trades)|my reading)$/;
@@ -50,7 +50,7 @@ function pageOf(plug: Plug, one: Finding): Page | null {
   const to = one.opens;
   switch (to.to) {
     case 'stop': {
-      const p = known(plug.positions.read())?.find((x) => x.market === to.market),
+      const p = currentPosition(plug.positions.read(), to.market),
         all = p && coverAll(p);
       if (all) return { k: 'sure', draft: all };
       return { k: 'exit', id: idOf(plug, to.market), market: to.market, what: 'stop' };
