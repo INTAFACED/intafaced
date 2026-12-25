@@ -5,7 +5,7 @@ import { NAME, NightRoom } from '../ui/night';
 import { Icon } from '../ui/night/art';
 import { mask } from '../ui/night/say';
 import { useShown } from '../ui/night/use-night';
-import { readPasted } from './address';
+import { readPasted } from '../night/address';
 import { AddressBox, ChangeAddress, inField, textOf, useAnywhere } from './address-box';
 import type { Exchange } from './exchange';
 import { FUNDS } from './funds';
