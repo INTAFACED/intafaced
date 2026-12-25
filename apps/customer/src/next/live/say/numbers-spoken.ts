@@ -657,10 +657,22 @@ export function compileSpokenNumbers(input: string, nearMark?: (val: string) => 
 
   let res = out.join('');
 
-  // 4. Clean up post-number phrases (dollars+cents FIRST, then standalone cents, R-ratios, percents, leverage, k, dollars):
+  // 4. Clean up post-number phrases (unit bindings FIRST so "500 dollars 20 times leverage" / "500 dollars 10 percent stop"
+  // never glue a leverage, percent, R-ratio, or stop/coin number onto dollars as cents):
   res = res
     // Spoken negative numbers ("minus 500", "negative 200") -> "-500" (never touch "im minus" or "2% minus raus"!)
     .replace(/(?<!\bim\s)\b(?:minus|negative|negativ)\s+\$?(\d+(?:\.\d+)?)\b(?!\s*%)/gi, '-$1')
+    .replace(/\b(\d+(?:\.\d+)?)\s+(?:even|flat|glatt)\b/gi, '$1')
+    .replace(/\b(\d+(?:\.\d+)?)\s+times\s+(?:the\s+|my\s+)?risk\b/gi, '$1r')
+    .replace(/\b(\d+(?:\.\d+)?)\s+(?:to|zu)\s+(?:1|one|eins)\b/gi, '$1r')
+    .replace(/\b(?:1|one|eins)\s+(?:to|zu)\s+(\d+(?:\.\d+)?)\b/gi, '$1r')
+    .replace(/\b(\d+(?:\.\d+)?)\s+rr?\b(?![\w:])/gi, '$1r')
+    .replace(/\b(\d+(?:\.\d+)?)\s*(?:percent|prozent)\b/gi, '$1%')
+    .replace(
+      /\b(\d+)\s*(?:x|times)\b(?=\s*(?:leverage|lev|hebel|long|short|buy|sell|on|auf|in|at|stop|sl|tp|target|no|without|ohne|isolated|cross|with|mit|and|und|please|bitte|,|\.|$))/gi,
+      '$1x',
+    )
+    .replace(/\b(\d+(?:\.\d+)?)\s*k\b(?=\s|$|[,;.])/gi, (_, n: string) => scaleDecimal(n, 1000n))
     // "$82 dollars and 75 cents", "785 Dollar und 40 Cent", "71 dollars and a quarter" -> "$82.75", "$785.40", "$71.25"
     .replace(/(?<![\d.$])(-?\d+)\s+(?:dollars?|bucks?)\s+(?:(?:and|und)\s+)?(\d{1,2})\s+cents?\b/gi, (_, d: string, c: string) =>
       d.startsWith('-') ? `-$${d.slice(1)}.${c.padStart(2, '0')}` : `$${d}.${c.padStart(2, '0')}`,
@@ -669,20 +681,13 @@ export function compileSpokenNumbers(input: string, nearMark?: (val: string) => 
       /(?<![\d.$])(\d+)\s+(?:dollars?|bucks?)\s+and\s+(?:(?:a\s+)?(half|quarter)|three\s+quarters?)\b/gi,
       (_, d: string, f?: string) => `$${d}.${f?.toLowerCase() === 'half' ? '5' : f?.toLowerCase() === 'quarter' ? '25' : '75'}`,
     )
-    .replace(/(?<![\d.$])(\d+)\s+dollars?\s+(\d{2})\b(?!\d|\.\d)/gi, (_, d: string, c: string) => `$${d}.${c}`)
+    // Implicit cents ("eighty seven dollars fifty in margin", "sechs dollar zwanzig"): only join before end/punctuation or a phrase boundary, never before units, coins, or stop/target/limit words.
+    .replace(
+      /(?<![\d.$])(\d+)\s+dollars?\s+(\d{2})(?=$|[,;!?]|\.(?!\d)|\s+(?:in\s+margin|margin|worth|of|please|bitte|and|und|with|mit|no|without|ohne)\b|\s+to\s+(?!\d))/gi,
+      (_, d: string, c: string) => `$${d}.${c}`,
+    )
     // Standalone cents: "34.5 cents" -> "0.345", "40.5 cents" -> "0.405"
     .replace(/(?<![\d.$])(\d+(?:\.\d+)?)\s+cents?\b/gi, (_, c: string) => div100Decimal(c))
-    .replace(/\b(\d+(?:\.\d+)?)\s+(?:even|flat|glatt)\b/gi, '$1')
-    .replace(/\b(\d+(?:\.\d+)?)\s+times\s+(?:the\s+|my\s+)?risk\b/gi, '$1r')
-    .replace(/\b(\d+(?:\.\d+)?)\s+(?:to|zu)\s+(?:1|one|eins)\b/gi, '$1r')
-    .replace(/\b(?:1|one|eins)\s+(?:to|zu)\s+(\d+(?:\.\d+)?)\b/gi, '$1r')
-    .replace(/\b(\d+(?:\.\d+)?)\s+rr?\b(?![\w:])/gi, '$1r')
-    .replace(/\b(\d+(?:\.\d+)?)\s*(?:percent|prozent)\b/gi, '$1%')
-    .replace(
-      /\b(\d+)\s*(?:x|times)\b(?=\s*(?:leverage|lev|hebel|long|short|buy|sell|on|auf|in|at|stop|sl|tp|target|no|without|ohne|isolated|cross|,|\.|$))/gi,
-      '$1x',
-    )
-    .replace(/\b(\d+(?:\.\d+)?)\s*k\b(?=\s|$|[,;.])/gi, (_, n: string) => scaleDecimal(n, 1000n))
     .replace(/(?<![\d.$])(-?\d+(?:\.\d+)?)\s*(?:bucks?|dollars?|usdc?|usdt|u\.?\s*s\.?)\b/gi, (_, n: string) =>
       n.startsWith('-') ? `-$${n.slice(1)}` : `$${n}`,
     );

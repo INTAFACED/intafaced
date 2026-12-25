@@ -123,10 +123,30 @@ const MULTI_ACTION_RE =
  */
 export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[], cleaned: string): Said | null {
   const low = foldDe(cleaned);
+  // IRON SAFETY GUARD 1: NEVER turn a limit / stop(s) / target(s) / take-profit order / order-cancel / spot-only / multi-action request into a market perp close!
+  const hasSpecificGroup =
+    /\b(?:red|green|losers?|losing|winners?|winning|underwater|under\s+water|in\s+profit|profitable|in\s+a\s+loss|biggest|largest|smallest|worst|best|longs|short\s+positions?|long\s+positions?|shorts|whole\s+(?:perp\s+)?book|entire\s+(?:perp\s+)?book|all\s+(?:of\s+)?(?:my\s+|the\s+)?(?:other\s+)?(?:perp\s+)?positions?|every\s+(?:open\s+)?(?:perp\s+)?position|alle\s+(?:meine\s+)?positionen|im\s+minus|im\s+plus|rot\w*|gruen\w*|verlierer\w*|gewinner\w*)\b/.test(
+      low,
+    );
+  const hasPortfolioGroup = hasSpecificGroup || /\b(?:everything|alles)\b/.test(low);
+  const guardLow = low.replace(/\b(?:market\s+orders?|at\s+market)\b/g, ' ');
+  const isTakeProfitOrder =
+    /\b(?:put|set|add|place|move|raise|lower|trail\w*|tighten|widen|adjust|change|update|cancel|remove|delete|drop|clear|kill|cut|pull|setz\w*|leg\w*|stell\w*|aender\w*|verschieb\w*|loesch\w*|stornier\w*|a|an|the|my|their|our|new|ein\w*|den|das|mein\w*)\s+(?:(?:a|an|the|my|their|our|new|ein\w*|den|das|mein\w*)\s+)?take[- ]?profits?\b/.test(
+      guardLow,
+    ) || /\btake[- ]?profits?\b[^,.]{0,40}\b(?:at|to|bei|auf)\s+\$?\d/.test(guardLow);
+  const isProtection =
+    isTakeProfitOrder ||
+    /\b(?:limits?|targets?|tps?|stopp?s?|stop[- ]?loss(?:es)?|sls?|triggers?|brackets?|trailing|breakeven|break\s+even)\b/.test(guardLow);
+  const isOrderOp = /\b(?:orders?|auftr(?:ag|aege))\b/.test(guardLow);
+  if (isProtection || (isOrderOp && (hasSpecificGroup || CLOSE_VERB.test(low)))) {
+    // If a portfolio group was targeted ("put a take profit on my winners", "kill the stops on my losers", "cut the targets on my winners"),
+    // refuse explicitly here so it can NEVER prepare a market close OR fall through to `here`!
+    if ((isProtection && hasPortfolioGroup) || (isOrderOp && hasSpecificGroup)) {
+      return stopResult('stop', 'Stops, targets, and orders are set one market at a time.');
+    }
+    return null;
+  }
   if (!CLOSE_VERB.test(low)) return null;
-
-  // IRON SAFETY GUARD 1: NEVER turn a limit / stop / target / spot-only / single-coin-count / multi-action request into a market perp close!
-  if (/\b(?:limit|target|tp|stopp?|sl)\b/.test(low) && !/\b(?:market\s+orders?|at\s+market)\b/.test(low)) return null;
   if (/\bspot\b/.test(low) && !/\bperps?\b/.test(low)) return null;
   if (/\b(?:all|alle)\s+\d+(?:\.\d+)?\b/.test(low)) return null;
   if (MULTI_ACTION_RE.test(low) && !/\b(?:leave|keep|spare|hands\s+off|lass\w*|laesst)\b/.test(low)) {
@@ -597,7 +617,8 @@ export function resolveHistoryTrade(
   if (/\byesterday(?:'?s)?\s+(?:high|low|close|open|range|candle|level)\b/.test(low)) return null;
   if (!HISTORY_CUE.test(low)) return null;
 
-  // IRON SAFETY GUARD: refuse multi-action sentences ("same as yesterday and close btc") and any negated history repeat ("don't repeat yesterday's trade")!
+  // IRON SAFETY GUARD: refuse multi-action sentences ("same as yesterday and close btc"), negated history repeats ("don't repeat yesterday's trade"),
+  // and non-repeat verbs targeting yesterday's trade ("close yesterday's sol trade", "exit the trade from yesterday", "cancel yesterday's trade", "flip yesterday's trade")!
   if (MULTI_ACTION_RE.test(low)) {
     return stopResult('account', 'Enter one action per line.');
   }
@@ -607,6 +628,28 @@ export function resolveHistoryTrade(
     )
   ) {
     return stopResult('account', 'This sounds negated, so nothing was prepared.');
+  }
+  const lowForAction = low
+    .replace(/\b(?:that\s+|which\s+)?i\s+(?:closed|exited|sold|covered|cancelled|canceled)\b/g, ' ')
+    .replace(/\b(?:last|most\s+recent)\s+closed\s+(?:trade|position)\b/g, ' ');
+  if (
+    /\b(?:close|exit|flatten|liquidate|unwind|kill|dump|sell|cover|cancel|stornier\w*|schliess\w*|beend\w*|verkauf\w*|glattstell\w*|raus\s+aus|mach\w*\s+.*?\b(?:zu|dicht)|get\s+(?:me\s+)?out\s+of|pull\s+(?:me\s+)?out\s+of)\b/.test(
+      lowForAction,
+    )
+  ) {
+    return stopResult('account', 'Yesterday’s trade is already closed. Name an open position or order instead.');
+  }
+  const hasExplicitRepeat =
+    /\b(?:same|repeat|again|back\s+on|back\s+into|run\s+(?:[a-z']+\s+){0,3}back|re-?enter|copy|nochmal|wie\s+gestern|gleiche\w*|noch\s+einmal)\b/.test(
+      low,
+    );
+  if (
+    !hasExplicitRepeat &&
+    /\b(?:flip\w*|revers\w*|invert\w*|dreh\w*|cut|chop|halve|trim|reduce|shave|move|raise|lower|tighten|widen|trail\w*|breakeven|break\s+even|remove|delete|clear|drop|pull|margin|leverage|hebel|take[- ]?profit|put\s+(?:a\s+|the\s+|my\s+)?(?:stop|target|take[- ]?profit)|set\s+(?:a\s+|the\s+|my\s+)?(?:stop|target|take[- ]?profit))\b/.test(
+      lowForAction,
+    )
+  ) {
+    return stopResult('account', 'Do you want to repeat yesterday’s trade, or change an open position?');
   }
 
   const trades = s.trades ?? [];

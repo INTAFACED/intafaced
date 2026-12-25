@@ -417,6 +417,76 @@ describe('spoken trades', () => {
         target: '61.5',
       });
     });
+
+    it('refuses close/exit/cancel/flip on yesterday trades and never closes positions for plural stops/targets or take-profit orders', () => {
+      for (const line of [
+        "close yesterday's sol trade",
+        'close the trade from yesterday',
+        "exit yesterday's long",
+        "cancel yesterday's trade",
+        "flip yesterday's trade",
+        'schließ den Trade von gestern',
+        'put a take profit on my winners',
+        'set a take profit on my winners',
+        'add a take profit to my longs',
+        'kill the stops on my losers',
+        'cut the targets on my winners',
+        'remove the stopps on my losers',
+        'clear the tps on my winners',
+      ]) {
+        const r = run(line, { here: 'BTC-PERP' });
+        expect(r.draft, `must refuse "${line}"`).toBeNull();
+        expect(r.problems.length, `must explain refusal for "${line}"`).toBeGreaterThan(0);
+      }
+    });
+
+    it('never glues following leverage, percent, or stop numbers onto dollars as cents', () => {
+      const lev = run('long btc 500 dollars 20 times leverage stop 2%', { profile: 'empty' });
+      expect(lev.draft).toEqual<Draft>({
+        do: 'open',
+        market: 'BTC-PERP',
+        side: 'long',
+        size: { in: 'quote', amount: '500' },
+        kind: 'market',
+        leverage: '20',
+        stop: '44148',
+        target: 'none',
+      });
+
+      const levSpoken = run('long bitcoin five hundred dollars twenty x stop two percent', { profile: 'empty' });
+      expect(levSpoken.draft).toEqual<Draft>({
+        do: 'open',
+        market: 'BTC-PERP',
+        side: 'long',
+        size: { in: 'quote', amount: '500' },
+        kind: 'market',
+        leverage: '20',
+        stop: '44148',
+        target: 'none',
+      });
+
+      const pctStop = run('long btc 500 dollars 10 percent stop', { profile: 'empty' });
+      expect(pctStop.draft).toEqual<Draft>({
+        do: 'open',
+        market: 'BTC-PERP',
+        side: 'long',
+        size: { in: 'quote', amount: '500' },
+        kind: 'market',
+        stop: '40544',
+        target: 'none',
+      });
+
+      const twoSizes = run('long btc 500 dollars 20 sol stop 2%', { profile: 'empty' });
+      expect(twoSizes.draft).toBeNull();
+
+      const explicitCents = run('add eighty seven dollars fifty in margin to that ETH short');
+      expect(explicitCents.draft).toEqual<Draft>({
+        do: 'margin',
+        market: 'ETH-PERP',
+        change: 'add',
+        amount: '87.5',
+      });
+    });
   });
 
   describe('natural spoken trade journeys', () => {
