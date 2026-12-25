@@ -311,7 +311,8 @@ function Footer() {
     q = useQuote(market),
     s = useFeed(p.holds);
   const waits = val(s),
-    told = usePrices(q, useUnsure(p)),
+    // Desk only displays trading state: never wait on wallet chains, Spending, or indexer passages to call prices live.
+    told = usePrices(q, useUnsure({ who: p.who, account: p.account, positions: p.positions, orders: p.orders })),
     live = useFeed(p.markets).is === 'known',
     foot = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -675,7 +676,7 @@ function WorkspaceApp({
   }, [go, p, place, modal, popup]);
   return (
     <Shell.Provider value={shell}>
-      <Bench>
+      <Bench bolder={!!bolder}>
         <Bolder on={!!bolder} />
         <div
           className="summit"

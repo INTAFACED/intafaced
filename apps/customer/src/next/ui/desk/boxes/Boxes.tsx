@@ -78,8 +78,9 @@ function useSome<T>(pick: (n: Now) => T): T {
 }
 
 /** Around the whole desk, so that the bar above, ⌘K and the boxes speak of the same thing. */
-export function Bench({ children }: { children: ReactNode }) {
+export function Bench({ children, bolder }: { children: ReactNode; bolder?: boolean }) {
   const p = usePlug();
+  const initialOn = useRef(bolder ? 'open' : undefined);
   const bench = useMemo<Bench>(() => {
     const top = () => {
       const all = val(p.markets.read()),
@@ -106,7 +107,16 @@ export function Bench({ children }: { children: ReactNode }) {
       room: () => {},
       second: (on) => make(new Store(kinds, kept, undefined, top, { desks: store.read().desks, on })),
     });
-    return make(new Store(kinds, kept, val(p.kept?.<unknown>('desk:my-layouts', null).read() ?? { is: 'loading' }), top));
+    return make(
+      new Store(
+        kinds,
+        kept,
+        val(p.kept?.<unknown>('desk:my-layouts', null).read() ?? { is: 'loading' }),
+        top,
+        undefined,
+        initialOn.current,
+      ),
+    );
   }, [p]);
   useEffect(() => bench.store.listen(), [bench]);
   useEffect(() => {
@@ -444,7 +454,7 @@ function Away({ id, host, sized }: { id: Id; host: HTMLElement; sized: (id: Id, 
 /** The extra of round one: the same desk with what is open beside it. */
 export function Bolder({ on }: { on: boolean }) {
   const { store } = useBench(),
-    was = useRef(false);
+    was = useRef(on);
   useEffect(() => {
     if (on !== was.current) {
       was.current = on;

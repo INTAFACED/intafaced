@@ -84,13 +84,24 @@ export class Store {
   private topOf: () => readonly MarketId[];
   /** Set in a second window: which desk the first one shows. That one is where the person comes back to. */
   private front: string | null = null;
-  constructor(kinds: Kinds, kept: Kept | null, older: unknown, topOf: () => readonly MarketId[], from?: { desks: Desks; on: string }) {
+  constructor(
+    kinds: Kinds,
+    kept: Kept | null,
+    older: unknown,
+    topOf: () => readonly MarketId[],
+    from?: { desks: Desks; on: string },
+    initialOn?: string,
+  ) {
     this.kinds = kinds;
     this.kept = kept;
     this.topOf = topOf;
     const raw = kept ? val(kept.read()) : null,
       { desks: saved, hurt } = read(raw, kinds, { layouts: older }),
-      desks = from ? { ...from.desks, on: from.on } : saved;
+      desks = from
+        ? { ...from.desks, on: from.on }
+        : initialOn && saved.all.some((d) => d.id === initialOn)
+          ? { ...saved, on: initialOn }
+          : saved;
     if (from) this.front = from.desks.on;
     this.mine = raw;
     this.now = this.see({

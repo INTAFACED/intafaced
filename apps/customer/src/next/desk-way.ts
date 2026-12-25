@@ -5,11 +5,11 @@
 import { BACK, LOADS, measure, waiting, type Place, type Stage, type Take } from './enter/load';
 
 /** How much of its time the way in takes when it isn't the first of the visit, and how long it may take on a machine that is busy, in ms. */
-const AGAIN = 0.62,
-  MOST = { first: 1100, again: 700, back: 300 },
-  /** However long the desk took to stand, its boxes open in no less than this. */ LEAST = 480;
+const AGAIN = 0.65,
+  MOST = { first: 280, again: 180, back: 140 },
+  /** However long the desk took to stand, its boxes open in no less than this. */ LEAST = 140;
 /** The canvas never stays closed longer than this for a desk that has nothing to draw: then it opens on what the desk says. */
-const PATIENCE = 2500;
+const PATIENCE = 600;
 
 export interface Way {
   /** False: this person asked for less movement, and nothing was called. */
@@ -34,10 +34,8 @@ const door = (): Place => {
   const r = document.querySelector('.glass .door')?.getBoundingClientRect();
   return r?.width ? { x: r.x, y: r.y, w: r.width, h: r.height } : { x: 14, y: innerHeight - 80, w: 58, h: 66 };
 };
-/** It stands when its boxes are there and each of its charts has been drawn once. */
-const stands = (): boolean =>
-  document.querySelector('.summit:not([data-asleep]) .box:not([hidden]) .panel') !== null &&
-  Array.from(document.querySelectorAll<HTMLCanvasElement>('.summit .plot canvas')).every((one) => one.width > 0);
+/** It stands as soon as its boxes are in the DOM — never blocked on network market fetches or every secondary chart canvas. */
+const stands = (): boolean => document.querySelector('.summit .box:not([hidden]) .panel') !== null;
 
 export function openWay(): Way {
   let run: Run | null = null,
@@ -81,6 +79,10 @@ export function openWay(): Way {
     pen!.fillRect(0, 0, canvas.width, canvas.height);
     pen!.globalCompositeOperation = 'source-over';
   };
+  const syncPointer = (one: Run): void => {
+    // Only let clicks pass through where the desk is already visible; never allow blind clicks on hidden controls.
+    over.style.pointerEvents = one.change || one.waits || !one.take.shows(one.at, one.stage, hand.x, hand.y) ? 'auto' : 'none';
+  };
   const step = (now: number): void => {
     const one = run;
     if (!one) return;
@@ -109,22 +111,30 @@ export function openWay(): Way {
     }
     one.last = now;
     paint(one, now);
-    // Nobody presses what they can't see yet.
-    const k = devicePixelRatio;
-    over.style.pointerEvents = !one.waits && one.take.shows(one.at, one.stage, hand.x * k, hand.y * k) ? 'none' : 'auto';
+    syncPointer(one);
     requestAnimationFrame(step);
   };
   const key = (e: KeyboardEvent): void => {
     if (!run || e.repeat || /^(Shift|Meta|Control|Alt)$/.test(e.key)) return;
-    // Any key ends it. Before the desk stands that key was for the way alone.
-    if (run.waits || run.at < run.take.stands) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-    }
+    // Any key ends the reveal immediately and passes straight through to the mounted desk (never swallowed).
     end();
   };
-  const moved = (e: PointerEvent): void => void Object.assign(hand, { x: e.clientX, y: e.clientY });
+  const block = (e: PointerEvent): void => {
+    // A press on a still-covered spot reveals the desk immediately without clicking unseen controls underneath.
+    e.preventDefault();
+    e.stopPropagation();
+    end();
+  };
+  const press = (e: PointerEvent): void => {
+    if (run && !run.change && !over.contains(e.target as Node | null)) end();
+  };
+  const moved = (e: PointerEvent): void => {
+    Object.assign(hand, { x: e.clientX, y: e.clientY });
+    if (run) syncPointer(run);
+  };
+  over.addEventListener('pointerdown', block);
   window.addEventListener('keydown', key, true);
+  window.addEventListener('pointerdown', press, { capture: true, passive: true });
   window.addEventListener('pointermove', moved, { capture: true, passive: true });
 
   return {
@@ -137,9 +147,10 @@ export function openWay(): Way {
         may = to === 'out' ? MOST.back : first ? MOST.first : MOST.again;
       been ||= to === 'in';
       const take = to === 'in' ? LOADS : BACK;
+      const atDoor = door();
       run = {
         take,
-        stage: bare(door()),
+        stage: bare(atDoor),
         change,
         at: 8,
         pace: to === 'out' || first ? 1 : 1 / AGAIN,
@@ -147,15 +158,32 @@ export function openWay(): Way {
         last: now,
         waits: 0,
       };
-      over.style.pointerEvents = 'auto';
       over.hidden = false;
-      paint(run, now);
+      over.style.pointerEvents = 'auto';
+      let paintedAt = now;
+      if (to === 'in') {
+        // Mount the desk at t=0 so its data fetches start immediately and an early keypress lands on a mounted desk.
+        run.change = null;
+        change();
+        fit();
+        paintedAt = performance.now();
+        run.last = paintedAt;
+        run.until = Math.max(run.until, paintedAt + LEAST);
+        const k = devicePixelRatio;
+        const stage = stands() ? measure(document, 1, k, canvas.width, canvas.height, atDoor) : null;
+        if (stage) run.stage = stage;
+        else run.waits = paintedAt;
+      }
+      paint(run, paintedAt);
+      syncPointer(run);
       requestAnimationFrame(step);
       return true;
     },
     close() {
       end();
+      over.removeEventListener('pointerdown', block);
       window.removeEventListener('keydown', key, true);
+      window.removeEventListener('pointerdown', press, true);
       window.removeEventListener('pointermove', moved, true);
       over.remove();
     },
