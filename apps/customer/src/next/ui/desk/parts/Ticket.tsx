@@ -1,4 +1,4 @@
-import { aheadAt, atStop, atTarget, stopOf } from '../../../base/exits.ts';
+import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf } from '../../../base/exits.ts';
 import { inAndOut } from './cost';
 import { AccountGlance } from './Glance';
 import { Snapshot } from './Snapshot';
@@ -25,6 +25,7 @@ import {
   Tabs,
   tone,
   units,
+  useDeskEvents,
   useFeed,
   usePlug,
   useShell,
@@ -37,7 +38,11 @@ import {
 import { usePlan, valid, shifted, type Plan } from './plan';
 import { Field, Head, Leverage } from '../look';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
+import { ENTER } from '../../../base/keys.ts';
 export { Field };
+/** The exchange fires a stop or a target of a perpetual by its mark price, not by the last trade. */
+const watches = ({ kind, quote }: Market): { unit: string; hint?: string } =>
+  kind === 'perp' ? { unit: 'mark', hint: 'Fires at the mark price, not at the last trade' } : { unit: quote };
 function PublicPosition({ m, t }: { m: Market; t: Plan }) {
   const p = usePlug(),
     positions = useFeed(p.positions),
@@ -215,7 +220,7 @@ function OrderTicket({ m }: { m: Market }) {
   );
   const byRisk = !selected && t.unit === 'risk';
   // Without a stop their own usual one is offered, where there is none on the position either: that one goes along in the review.
-  const { accepted } = useShell(),
+  const { accepted, limit, instruction } = useDeskEvents(),
     waiting = useFeed(t.p.orders);
   const none =
       !selected &&
@@ -261,7 +266,7 @@ function OrderTicket({ m }: { m: Market }) {
   const step = (raw: string | null | undefined) => m.priceStep(raw && valid(raw) ? raw : (q?.mark ?? '1'));
   const label =
     t.when != null && !selected ? 'trigger order' : selected ? 'close ' + t.sizeValue + '%' : (pos?.side === side ? 'add to ' : '') + side;
-  const { popup, review, limit, instruction } = useShell();
+  const { popup, review } = useShell();
   const carryOut = useEffectEvent(() => {
     if (!instruction || instruction.market !== m.id || t.p.mode === 'watching') return;
     const { action, example } = instruction;
@@ -527,10 +532,10 @@ function OrderTicket({ m }: { m: Market }) {
         </div>
         {usual && <UsualLine of={usual} m={m} tab={fresh} take={takeUsual} />}
         {!selected && t.protect && (
-          <Field label="Stop price" step={step(t.stopValue)} value={t.stopValue} change={t.stopTo} unit={m.quote} />
+          <Field label="Stop price" step={step(t.stopValue)} value={t.stopValue} change={t.stopTo} {...watches(m)} />
         )}
         {!selected && t.targetEnabled && (
-          <Field label="Target price" step={step(t.targetValue)} value={t.targetValue} change={t.targetTo} unit={m.quote} />
+          <Field label="Target price" step={step(t.targetValue)} value={t.targetValue} change={t.targetTo} {...watches(m)} />
         )}
         {v?.value != null && (
           <div className="estimate sizing">
@@ -627,7 +632,7 @@ function OrderTicket({ m }: { m: Market }) {
                       </span>
                       <b className={tone(ifStop)}>{makes(ifStop)}</b>
                       {near && <small>{makes(near) + ' opened at ' + price(v?.price, m)}</small>}
-                      {reach && <small>{makes(reach.makes) + ' if it only fills at ' + price(reach.price, m)}</small>}
+                      {reach && <small>{STOP_SAYS.beside(reach, reach.makes && makes(reach.makes), price(reach.price, m))}</small>}
                     </span>
                   )}
                   {ifTarget != null && (
@@ -702,7 +707,7 @@ function OrderTicket({ m }: { m: Market }) {
             >
               {m.open ? (
                 <>
-                  Review · {label} <kbd>↵</kbd>
+                  Review · {label} <kbd>{ENTER}</kbd>
                 </>
               ) : (
                 <>Market closed</>

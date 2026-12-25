@@ -1,4 +1,3 @@
-import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { UI_ACTIVE_PROFILE_PATTERN, UI_DISPLAY_CURRENCIES } from '@intafaced/contracts/ui-view-preferences';
 import { setDisplayLocale } from '@intafaced/i18n/display';
@@ -66,10 +65,6 @@ try {
 } catch {}
 setDisplayLocale(snapshot.language);
 setShownZone(snapshot.timeZone);
-const listeners = new Set<() => void>();
-function notifyChanges() {
-  for (const notify of [...listeners]) notify();
-}
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event) => {
     if (event.key !== key && event.key !== null) return;
@@ -83,14 +78,10 @@ if (typeof window !== 'undefined') {
     } catch {
       return;
     }
-    if (JSON.stringify(next) === JSON.stringify(snapshot)) {
-      notifyChanges();
-      return;
-    }
+    if (JSON.stringify(next) === JSON.stringify(snapshot)) return;
     snapshot = next;
     setDisplayLocale(snapshot.language);
     setShownZone(snapshot.timeZone);
-    notifyChanges();
   });
 }
 export type PreferencePersistence = 'device' | 'visit';
@@ -104,20 +95,7 @@ export function savePreferences(patch: Partial<Preferences>, _options?: { remote
     localStorage.setItem(key, raw);
     if (localStorage.getItem(key) === raw) persistence = 'device';
   } catch {}
-  notifyChanges();
   return persistence;
-}
-export function usePreferences() {
-  return useSyncExternalStore(
-    (notify) => {
-      listeners.add(notify);
-      return () => {
-        listeners.delete(notify);
-      };
-    },
-    () => snapshot,
-    () => snapshot,
-  );
 }
 export function currentPreferences() {
   return snapshot;

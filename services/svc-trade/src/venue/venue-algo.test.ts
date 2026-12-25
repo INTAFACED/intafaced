@@ -457,4 +457,39 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
     });
     expect(store.rows.size).toBe(0);
   });
+
+  it('view() fetches slice orders in bounded parallel while preserving ascending sliceIndex order and filled total', async () => {
+    await approveAgent();
+    expect(
+      await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('6'), price: a('104'), timeInForce: 'GTC' }),
+    ).toMatchObject({ accepted: true });
+    const made = await algo.create(person, twap({ totalQty: '5', durationMs: 10 * MINUTE, sliceIntervalMs: MINUTE }), 'DE');
+    for (let i = 0; i < 10; i += 1) {
+      if (i > 0) clock += MINUTE;
+      expect(await algo.tick()).toEqual({ sent: 1 });
+    }
+
+    const realOrderOf = spot.orderOf.bind(spot);
+    let inFlight = 0;
+    let peakInFlight = 0;
+    spot.orderOf = async (row, key) => {
+      inFlight += 1;
+      peakInFlight = Math.max(peakInFlight, inFlight);
+      await Promise.resolve();
+      try {
+        return await realOrderOf(row, key);
+      } finally {
+        inFlight -= 1;
+      }
+    };
+    try {
+      const view = await algo.get(person, made.id);
+      expect(view).toMatchObject({ status: 'completed', state: 'effective', filledQty: '5', childrenEmitted: 10 });
+      expect(view.children.map((c) => c.sliceIndex)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+      expect(peakInFlight).toBeGreaterThan(1);
+      expect(peakInFlight).toBeLessThanOrEqual(8);
+    } finally {
+      spot.orderOf = realOrderOf;
+    }
+  });
 });

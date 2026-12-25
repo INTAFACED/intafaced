@@ -19,6 +19,13 @@ pub const DEFAULT_PORT: i64 = 4001;
 pub const RECONCILE_STATEMENT_TIMEOUT_MS: (i64, i64, i64) = (600_000, 1_000, 3_600_000);
 pub const RECONCILE_MAX_STALE_HOURS: (i64, i64, i64) = (24, 1, 24 * 30);
 pub const RECONCILE_MAX_CONSECUTIVE_INCOMPLETE: (i64, i64, i64) = (3, 1, 1_000);
+pub const RECON_EVALUATION_SETTLE_SECONDS: (i64, i64, i64) = (
+    crate::ops_reads::RECONCILIATION_EVALUATION_SETTLE_SECONDS,
+    1,
+    3_600,
+);
+pub const RECON_EVALUATION_SETTLE_PRODUCTION_REFUSE_CODE: &str =
+    "ledger.recon_evaluation_settle_override_in_production_posture";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct LedgerEnv {
@@ -26,6 +33,7 @@ pub struct LedgerEnv {
     pub clock_skew_bound_ms: Option<i64>,
     pub idempotency_conflict_mode: &'static str,
     pub production_posture: bool,
+    pub reconciliation_evaluation_settle_seconds: i64,
     pub rail_statement_urls: BTreeMap<String, String>,
     pub open_items_urls: BTreeMap<String, String>,
     pub report_urls: BTreeMap<String, String>,
@@ -122,6 +130,12 @@ impl Out<'_, '_> {
 pub fn load(source: &BTreeMap<String, String>) -> Result<LedgerEnv, EnvError> {
     service_kit::posture::assert_production_posture(source)?;
     service_kit::posture::assert_no_local_test_fixtures(source)?;
+    let thrown = |message: String| EnvError {
+        message,
+        issues: Vec::new(),
+    };
+    let reconciliation_evaluation_settle_seconds =
+        parse_recon_evaluation_settle_seconds(source).map_err(thrown)?;
     let mut f = Fields::new(source);
     let base = service_kit::env::base(&mut f, ServiceName::Own("svc-ledger"));
     let pg = service_kit::env::postgres(&mut f);
@@ -235,10 +249,6 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<LedgerEnv, EnvError> {
     let json = Json::Object(std::mem::take(&mut o.json));
     f.finish()?;
 
-    let thrown = |message: String| EnvError {
-        message,
-        issues: Vec::new(),
-    };
     let rail_statement_urls = rail_urls(source, "LEDGER_RECONCILE_RAIL_").map_err(thrown)?;
     let open_items_urls = rail_urls(source, "LEDGER_RECONCILE_OPEN_ITEMS_").map_err(thrown)?;
     let report_urls = report_urls(source).map_err(thrown)?;
@@ -261,6 +271,7 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<LedgerEnv, EnvError> {
         clock_skew_bound_ms,
         idempotency_conflict_mode,
         production_posture,
+        reconciliation_evaluation_settle_seconds,
         rail_statement_urls,
         open_items_urls,
         report_urls,
@@ -303,6 +314,31 @@ pub fn parse_clock_skew_bound_ms(raw: Option<&str>) -> Result<Option<i64>, Strin
         Ok(n) if n <= 9_007_199_254_740_991 => Ok(Some(n)),
         _ => Err("LEDGER_CLOCK_SKEW_BOUND_MS is outside the safe integer range".to_owned()),
     }
+}
+
+fn parse_recon_evaluation_settle_seconds(source: &BTreeMap<String, String>) -> Result<i64, String> {
+    let Some(raw) = source
+        .get("LEDGER_RECON_EVALUATION_SETTLE_SECONDS")
+        .map(String::as_str)
+        .filter(|v| !js_trim(v).is_empty())
+    else {
+        return Ok(RECON_EVALUATION_SETTLE_SECONDS.0);
+    };
+    let dev_or_test = !service_kit::posture::is_production_posture(source)
+        && matches!(
+            source.get("APP_ENV").map(String::as_str),
+            Some("dev" | "test")
+        )
+        && source.get("NODE_ENV").map(String::as_str) != Some("production");
+    if !dev_or_test {
+        return Err(format!(
+            "LEDGER_RECON_EVALUATION_SETTLE_SECONDS ({RECON_EVALUATION_SETTLE_PRODUCTION_REFUSE_CODE}): \
+             only allowed when APP_ENV is exactly \"dev\" or \"test\" and NODE_ENV is not \"production\""
+        ));
+    }
+    let (_, min, max) = RECON_EVALUATION_SETTLE_SECONDS;
+    coerce_int(raw, Some((min, false)), Some(max))
+        .map_err(|m| format!("LEDGER_RECON_EVALUATION_SETTLE_SECONDS: {m}"))
 }
 
 fn rail_urls(
@@ -475,6 +511,84 @@ mod tests {
                 assert!(
                     err.message
                         .contains(service_kit::posture::LOCAL_TEST_FIXTURE_REFUSE_CODE)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn recon_evaluation_settle_seconds_defaults_to_30_and_refuses_override_outside_dev_or_test() {
+        assert_eq!(
+            loaded(&[])
+                .unwrap()
+                .reconciliation_evaluation_settle_seconds,
+            crate::ops_reads::RECONCILIATION_EVALUATION_SETTLE_SECONDS
+        );
+        for app_env in ["dev", "test", "staging", "prod"] {
+            assert_eq!(
+                loaded(&[("APP_ENV", app_env)])
+                    .unwrap()
+                    .reconciliation_evaluation_settle_seconds,
+                30,
+                "{app_env} unset"
+            );
+            assert_eq!(
+                loaded(&[
+                    ("APP_ENV", app_env),
+                    ("LEDGER_RECON_EVALUATION_SETTLE_SECONDS", "   "),
+                ])
+                .unwrap()
+                .reconciliation_evaluation_settle_seconds,
+                30,
+                "{app_env} blank"
+            );
+        }
+
+        for app_env in ["dev", "test"] {
+            assert_eq!(
+                loaded(&[
+                    ("APP_ENV", app_env),
+                    ("LEDGER_RECON_EVALUATION_SETTLE_SECONDS", "1"),
+                ])
+                .unwrap()
+                .reconciliation_evaluation_settle_seconds,
+                1,
+                "{app_env} allows 1s settle"
+            );
+        }
+
+        for bad in ["0", "-1", "1.5", "3601", "fast"] {
+            let err = loaded(&[
+                ("APP_ENV", "dev"),
+                ("LEDGER_RECON_EVALUATION_SETTLE_SECONDS", bad),
+            ])
+            .unwrap_err();
+            assert!(
+                err.message
+                    .contains("LEDGER_RECON_EVALUATION_SETTLE_SECONDS"),
+                "{bad}: {}",
+                err.message
+            );
+        }
+
+        for value in ["1", "30", "0"] {
+            for posture in [
+                vec![("APP_ENV", "prod")],
+                vec![("APP_ENV", "staging")],
+                vec![("APP_ENV", "")],
+                vec![],
+                vec![("NODE_ENV", "production")],
+                vec![("APP_ENV", "dev"), ("NODE_ENV", "production")],
+                vec![("APP_ENV", "test"), ("NODE_ENV", "production")],
+            ] {
+                let mut vars = posture.clone();
+                vars.push(("LEDGER_RECON_EVALUATION_SETTLE_SECONDS", value));
+                let err = loaded(&vars).unwrap_err();
+                assert!(
+                    err.message
+                        .contains(RECON_EVALUATION_SETTLE_PRODUCTION_REFUSE_CODE),
+                    "posture={posture:?} value={value}: {}",
+                    err.message
                 );
             }
         }

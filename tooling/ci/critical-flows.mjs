@@ -12,7 +12,8 @@ const contracts = (p) => `packages/contracts/src/${p}`;
 export const STACK = 'the stack every walk runs on';
 // The walks belong to no journey, so their file stands for them. Withdrawing on our own books and locked profit had only a walk of
 // the old app, which left (project-state decision PR #5630): their service's tests hold them until the new app has the screen.
-const NEXT = 'next-front-venue.pw.mjs';
+// Keep all seven walks together for every launch selector (project-state decision PR #5649).
+const NEXT = ['next-front-return-venue.pw.mjs', 'next-front-venue.pw.mjs'];
 
 export const CRITICAL = [
   {
@@ -29,7 +30,7 @@ export const CRITICAL = [
         '(auth|oauth|service-auth|step-up|customer-(account-security|session|step-up)|identity-(?!(affiliates|learner|membership|preferences|profile|rank|wait|watch)))',
       ),
     ],
-    journeys: ['next-codes.pw.mjs', 'next-door.pw.mjs', 'next-key.pw.mjs', 'next-locks.pw.mjs', NEXT],
+    journeys: ['next-codes.pw.mjs', 'next-door.pw.mjs', 'next-key.pw.mjs', 'next-locks.pw.mjs', ...NEXT],
   },
   {
     flow: 'deposit and withdraw with my own wallet',
@@ -70,7 +71,7 @@ export const CRITICAL = [
     journeys: [
       'next-exits-venue.pw.mjs',
       'next-flat-venue.pw.mjs',
-      NEXT,
+      ...NEXT,
       'next-loss-venue.pw.mjs',
       'next-rest-venue.pw.mjs',
       'next-spot-venue.pw.mjs',
@@ -80,8 +81,13 @@ export const CRITICAL = [
   {
     // Every room of it can prepare or send an order, and none of the walks above opens it. What it shares with them is in their rows.
     flow: 'the new front',
-    paths: [app('next/'), app('app/'), 'apps/customer/tests/real-app/next-front\\.mjs$'],
-    journeys: [NEXT],
+    paths: [
+      app('next/'),
+      app('app/'),
+      'apps/customer/tests/real-app/next-front\\.mjs$',
+      ...NEXT.map((file) => 'apps/customer/tests/real-app/' + file.replaceAll('.', '\\.') + '$'),
+    ],
+    journeys: NEXT,
   },
   {
     flow: 'what I hold',
@@ -109,7 +115,7 @@ export const CRITICAL = [
       'crates/service-kit/',
       app('(main\\.tsx|shared/api\\.ts)$'),
     ],
-    journeys: [NEXT],
+    journeys: NEXT,
   },
 ];
 

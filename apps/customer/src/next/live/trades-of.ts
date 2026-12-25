@@ -1,5 +1,5 @@
 import { coinName } from '@intafaced/contracts/coin-name';
-import { fillChainFrom } from '@intafaced/venue-contracts';
+import { dailyHourlyMarks, fillChainFrom, type FundingTradeWindow } from '@intafaced/venue-contracts';
 import { add, compare, dec, ratio, str, sub, times, ZERO, type Scaled } from '../../data/decimal';
 import type { VenueFill, VenueFundingPayment } from '../../features/trade/venue-api';
 import type { Trade } from '../plug';
@@ -118,9 +118,23 @@ function inOrder(held: Scaled | null, moment: readonly Deal[]): readonly Deal[] 
   return starts.length === 1 ? fillChainFrom(starts[0]![0], moment) : null;
 }
 
-/** What one market paid until a moment, so that a trade reads its own funding without going through all of it. */
-function fundingOf(payments: readonly VenueFundingPayment[]) {
-  const rows = payments.map((one) => ({ at: Date.parse(one.periodAt), amount: dec(one.amount) ?? ZERO })).sort((a, b) => a.at - b.at);
+interface Window extends FundingTradeWindow {
+  readonly id: string | null;
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * What one market paid for each trade:
+ * - Hourly rows (`(samples ?? 1) <= 1`): prefix-sum rule `openedAt < periodAt <= closedAt`.
+ * - Daily-aggregated rows (`samples > 1` at `00:00:00 UTC`): attributed only when a single trade on that side
+ *   crossed hourly marks on that UTC day and its hourly-mark count equals `samples`.
+ */
+function fundingOf(payments: readonly VenueFundingPayment[], windows: readonly Window[]) {
+  const rows = payments
+    .filter((one) => (one.samples ?? 1) <= 1)
+    .map((one) => ({ at: Date.parse(one.periodAt), amount: dec(one.amount) ?? ZERO }))
+    .sort((a, b) => a.at - b.at);
   let sum = ZERO;
   const until = rows.map((one) => (sum = add(sum, one.amount)));
   const by = (at: number) => {
@@ -132,8 +146,33 @@ function fundingOf(payments: readonly VenueFundingPayment[]) {
     }
     return low === 0 ? ZERO : until[low - 1]!;
   };
+  const dailyById = new Map<string, Scaled>();
+  for (const one of payments) {
+    const samples = one.samples;
+    if (samples === undefined || samples <= 1 || !Number.isInteger(samples)) continue;
+    const periodAtMs = Date.parse(one.periodAt);
+    if (periodAtMs % DAY_MS !== 0) continue;
+    const amount = dec(one.amount) ?? ZERO;
+    let winner: Window | null = null;
+    let winnerMarks = 0;
+    let ambiguous = false;
+    for (const w of windows) {
+      if (one.side !== undefined && w.side !== one.side) continue;
+      const marks = dailyHourlyMarks(periodAtMs, w.openedAt, w.closedAt);
+      if (marks === 0) continue;
+      if (winner !== null) {
+        ambiguous = true;
+        break;
+      }
+      winner = w;
+      winnerMarks = marks;
+    }
+    if (!ambiguous && winner !== null && winner.id !== null && winnerMarks === samples) {
+      dailyById.set(winner.id, add(dailyById.get(winner.id) ?? ZERO, amount));
+    }
+  }
   // a payment of the very moment one trade ends and the next begins belongs to the one that was held for it
-  return (from: number, to: number) => sub(by(to), by(from));
+  return (id: string, from: number, to: number) => add(sub(by(to), by(from)), dailyById.get(id) ?? ZERO);
 }
 
 function endedOf(market: string, open: Open, last: VenueFill, fundingIn: (from: number, to: number) => Scaled): Ended | null {
@@ -193,9 +232,12 @@ export function walked(
   // Buying and selling a coin opens and closes nothing. The exchange says a position before a fill only for futures.
   const futures = fills.filter((one) => one.positionBefore !== undefined || /-PERP$/i.test(one.symbol));
   for (const [market, rows] of byMarket(futures, (one) => one.symbol)) {
-    const fundingIn = fundingOf(paid.get(market) ?? []);
     const missed = (at: number) => void untold.push({ market, at });
+    const closedTrips: { readonly open: Open; readonly last: VenueFill; readonly closedAt: number }[] = [];
+    const extraWindows: Window[] = [];
     let open: Open | null = null;
+    let unknownOpen: { readonly side: 'long' | 'short'; readonly from: number } | null = null;
+    let lastFlatAt: number | null = null;
     let held: Scaled | null = null;
     for (const [at, moment] of [...byMarket(rows, (one) => one.filledAt)]
       .map(([key, of]) => [Date.parse(key), of] as const)
@@ -205,13 +247,21 @@ export function walked(
       let chain: readonly Deal[] | null = readable.length === deals.length ? inOrder(held, readable) : null;
       if (chain === null) {
         const before = held;
+        if (open) extraWindows.push({ id: null, side: open.side, openedAt: open.steps[0]!.at, closedAt: at });
+        else if (unknownOpen) extraWindows.push({ id: null, side: unknownOpen.side, openedAt: unknownOpen.from, closedAt: at });
         open = null;
+        unknownOpen = null;
         held = null;
         chain = readable.length === deals.length ? inOrder(null, readable) : null;
         const start = chain?.[0]?.positionBefore;
         // what was held is gone or turned, so it ended in between; and one that can't be read may have ended it
         const gone = before !== null && before !== ZERO && start !== undefined && (start === ZERO || start > ZERO !== before > ZERO);
         if (gone || (!chain && (readable.length < deals.length || readable.some(ends)))) missed(at);
+        if (!chain) {
+          const from = lastFlatAt ?? Number.NEGATIVE_INFINITY;
+          extraWindows.push({ id: null, side: 'long', openedAt: from, closedAt: at });
+          extraWindows.push({ id: null, side: 'short', openedAt: from, closedAt: at });
+        }
       }
       for (const one of chain ?? []) {
         const before = one.positionBefore;
@@ -239,27 +289,75 @@ export function walked(
         });
         held = one.after;
         if (before === ZERO) {
-          open = one.after === ZERO || !priced ? null : begin(one.amount, fee);
+          unknownOpen = null;
+          lastFlatAt = at;
+          if (one.after === ZERO) {
+            open = null;
+          } else if (priced) {
+            open = begin(one.amount, fee);
+          } else {
+            open = null;
+            unknownOpen = { side: one.after > ZERO ? 'long' : 'short', from: at };
+          }
           continue;
         }
-        if (!priced) open = null;
+        if (!priced && open) {
+          unknownOpen = { side: open.side, from: open.steps[0]!.at };
+          open = null;
+        }
         if (open) {
           const adds = size(one.after) > size(before) && over === ZERO;
           open.steps.push(step(sub(one.amount, over), size(before), adds, sub(fee, next)));
           if (adds && size(one.after) > open.peak) open.peak = size(one.after);
           open.closed = add(open.closed, realised ?? ZERO);
           open.fees = add(open.fees, sub(fee, next));
+        } else if (!unknownOpen) {
+          unknownOpen = { side: before > ZERO ? 'long' : 'short', from: lastFlatAt ?? Number.NEGATIVE_INFINITY };
         }
         if (!ends(one)) continue;
-        const now = open && endedOf(market, open, one.fill, fundingIn);
-        if (now) ended.push(now);
-        else missed(at);
-        open = over > ZERO && priced ? { ...begin(over, next), closed: ZERO } : null;
+        if (open) {
+          closedTrips.push({ open, last: one.fill, closedAt: at });
+        } else {
+          if (unknownOpen) {
+            extraWindows.push({ id: null, side: unknownOpen.side, openedAt: unknownOpen.from, closedAt: at });
+            unknownOpen = null;
+          }
+          missed(at);
+        }
+        if (over === ZERO) {
+          lastFlatAt = at;
+          open = null;
+        } else if (priced) {
+          open = { ...begin(over, next), closed: ZERO };
+        } else {
+          open = null;
+          unknownOpen = { side: one.after > ZERO ? 'long' : 'short', from: at };
+        }
       }
+    }
+    if (!open && unknownOpen) {
+      extraWindows.push({ id: null, side: unknownOpen.side, openedAt: unknownOpen.from, closedAt: Number.POSITIVE_INFINITY });
+    }
+    const endedWindows: Window[] = closedTrips.map((item, i) => ({
+      id: `e:${i}`,
+      side: item.open.side,
+      openedAt: item.open.steps[0]!.at,
+      closedAt: item.closedAt,
+    }));
+    const runningWindow: Window | null = open
+      ? { id: 'running', side: open.side, openedAt: open.steps[0]!.at, closedAt: Number.POSITIVE_INFINITY }
+      : null;
+    const allWindows: Window[] = [...endedWindows, ...(runningWindow ? [runningWindow] : []), ...extraWindows];
+    const fundingIn = fundingOf(paid.get(market) ?? [], allWindows);
+    for (const [i, item] of closedTrips.entries()) {
+      const id = endedWindows[i]!.id!;
+      const now = endedOf(market, item.open, item.last, (from, to) => fundingIn(id, from, to));
+      if (now) ended.push(now);
+      else missed(item.closedAt);
     }
     if (open) {
       const { side, closed, fees, steps } = open;
-      running.push({ market, side, closed, fees, steps, funding: fundingIn(steps[0]!.at, Infinity) });
+      running.push({ market, side, closed, fees, steps, funding: fundingIn('running', steps[0]!.at, Infinity) });
     }
   }
   return { ended: ended.sort((a, b) => compare(BigInt(b.trade.closedAt), BigInt(a.trade.closedAt))), running, untold };

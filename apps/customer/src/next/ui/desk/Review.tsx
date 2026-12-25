@@ -3,7 +3,7 @@ import { dayDate, shownZone } from '../../base/shared.ts';
 import { ifClosed } from '../../base/at-price';
 import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
 import { RiskList } from './waits';
-import type { RowHold } from './parts/RowExit';
+import { takeWarmReview, type RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
 import { coverage, lessAtStop, sameReduction, several as severalOf, tooLate } from './protection';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -37,10 +37,12 @@ import { Exposure } from './parts/Exposure';
 import { recordOf } from './parts/Shared';
 import { toldOf, type Told } from './told';
 import { Field, Leverage } from './look';
+import { missingSays } from '../../base/aside';
 import { add, cmp, mul, sub, toPixel } from '../../base/dec';
 import { dollars, noLess } from '../../base/dollars';
 import { asMeant, stopPrice, valid } from './parts/plan';
 import { triesAgain } from '../columns/kept.ts';
+import { notYet } from '../columns/sure.tsx';
 import { useMeant } from '../columns/meant.ts';
 import { becameOf, closed as closes, countsWords, madeBy, type Made } from '../columns/made.ts';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './parts/UsualStop';
@@ -49,6 +51,7 @@ import { Moved, Moves } from './Moved';
 import { Drawer, Window } from './look';
 import { HoldingCost, memory, TradeReceipt } from './after';
 import { isTrade, type Kept } from './after/receipt';
+import { ENTER } from '../../base/keys.ts';
 export { Window };
 /** An order that ends says the day, the year and the second. */
 const untilWhen = (at: number) => `${dayDate(at, shownZone(), Date.now(), { year: true })}, ${time(at)}`;
@@ -446,7 +449,7 @@ function Confirm({
               </Pair>
             )}
             {reach && (
-              <Pair name={STOP_SAYS.reach(price(reach.price))}>
+              <Pair name={STOP_SAYS.reach(reach, price(reach.price))}>
                 <span className={tone(reach.makes)}>{makes(reach.makes)}</span>
               </Pair>
             )}
@@ -540,6 +543,7 @@ function Confirm({
         )}
         {d.do === 'leverage' && <Pair name="Margin change">{cash(v.margin, true)}</Pair>}
       </div>
+      {missingSays(v, cash) && <p className="warn">{missingSays(v, cash)}</p>}
       {market && <Exposure id={market} draft={d} preview={v} busy={busy} />}
       <details>
         <summary>Order details</summary>
@@ -581,11 +585,8 @@ function Confirm({
             ? says(now)
             : turning
               ? 'Checking the order…'
-              : stale
-                ? 'Waiting for fresh data'
-                : remaining
-                  ? 'Valid for ' + remaining + 's'
-                  : 'Review expired'}
+              : (notYet(d) ? 'Not set yet · ' : '') +
+                (stale ? 'Waiting for fresh data' : remaining ? 'Valid for ' + remaining + 's' : 'Review expired')}
         </small>
         {(!remaining || stale) && !busy ? (
           <button className="primary" onClick={refresh}>
@@ -606,7 +607,7 @@ function Confirm({
               'Sending…'
             ) : (
               <>
-                {d.do === 'protect' ? pressed(d) : 'Confirm ' + pressed(d).replace(/^./, (s) => s.toLowerCase())} <kbd>↵</kbd>
+                {d.do === 'protect' ? pressed(d) : 'Confirm ' + pressed(d).replace(/^./, (s) => s.toLowerCase())} <kbd>{ENTER}</kbd>
               </>
             )}
           </button>
@@ -651,7 +652,7 @@ function Late({ told, draft: d, close }: { told: Told; draft: Draft; close: () =
       <div className="confirmFoot">
         <span />
         <button className="primary" autoFocus onClick={close}>
-          Done <kbd>↵</kbd>
+          Done <kbd>{ENTER}</kbd>
         </button>
       </div>
     </div>
@@ -918,7 +919,7 @@ function Receipt({
           <span />
         )}
         <button className="primary" autoFocus onClick={close}>
-          Done <kbd>↵</kbd>
+          Done <kbd>{ENTER}</kbd>
         </button>
       </div>
     </div>
@@ -1052,7 +1053,7 @@ function Cleared({
       <div className="confirmFoot">
         <span />
         <button className="primary" autoFocus onClick={close}>
-          Done <kbd>↵</kbd>
+          Done <kbd>{ENTER}</kbd>
         </button>
       </div>
     </div>
@@ -1113,7 +1114,7 @@ function Bare({ pos, stop, filled, close }: { pos: Position; stop: string; fille
             setTimeout(() => review(again));
           }}
         >
-          Set stop {price(stop)} again <kbd>↵</kbd>
+          Set stop {price(stop)} again <kbd>{ENTER}</kbd>
         </button>
       </div>
     </div>
@@ -1140,13 +1141,13 @@ const SLOW = 3000;
 /** Where something just couldn't be read, the same order is reviewed again after this long. */
 const SOON = 1200;
 /** No review yet. What the person can allow right here is the button, and then the same order is reviewed again: nothing is typed twice. */
-function NotYet({ why, close, again }: { why: Refused; close: () => void; again: () => void }) {
+function NotYet({ draft, why, close, again }: { draft: Draft; why: Refused; close: () => void; again: () => void }) {
   const [asking, ask] = useState(false),
     { next } = why;
   return (
     <>
       <p className="statement" role="alert">
-        {dollars(why.again ? triesAgain(why.words) : why.words)}
+        {dollars(why.again ? triesAgain(why.words, notYet(draft) ?? undefined) : why.words)}
       </p>
       {why.again ? (
         <button className="primary" onClick={again}>
@@ -1270,7 +1271,8 @@ export function Review({
     // A room that comes back runs this again. What went out isn't asked about twice: its receipt stands as it was.
     if (lock.current) return;
     let alive = true;
-    void p.review(meant.current.is, 'lasts').then(
+    const pending = (revision === 0 ? takeWarmReview(p, meant.current.is) : null) ?? p.review(meant.current.is, 'lasts');
+    void pending.then(
       (v) => {
         if (alive) setSealed(v);
       },
@@ -1415,7 +1417,7 @@ export function Review({
       {!sealed ? (
         <Checking hold={revision === 0 ? hold : undefined} />
       ) : 'refused' in sealed ? (
-        <NotYet why={sealed} close={close} again={refresh} />
+        <NotYet draft={draft} why={sealed} close={close} again={refresh} />
       ) : late ? (
         <Late told={late} draft={draft} close={close} />
       ) : out ? (

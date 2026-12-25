@@ -364,3 +364,130 @@ it('takes the price of a stop, a target or an alert, and never the size', () => 
   const [short] = formsOf({ ...here([]), preview: () => partial<Preview>({ value: '300' }) }, 'short 5 sol stop 20');
   expect([short?.title, short?.note]).toEqual(['Short Solana, $300', 'A short’s stop goes above the price, 60.']);
 });
+
+// Catches: negated commands ("don't auto top up sol", "do not close sol", "never buy sol 500") opening a form to perform
+// the negated action, "stop auto top up" claiming "Let Solana top itself up" when already off, and "cancel buy"/"cancel stop"
+// getting inverted by TURNED into a bogus trade deed.
+it('refuses negated commands, handles off/cancel auto top-up honestly, and never flips cancel words into trade deeds', () => {
+  const owned = partial<Asset>({ ...solana, markets: ['SOL-PERP', 'SOL-USDC'], own: 'SOL-USDC' }),
+    pos = partial<Position>({ market: 'SOL-PERP', side: 'long', marginMode: 'isolated', size: '10', value: '600', profit: '5' }),
+    on = { at: '40', each: '25', most: '100', added: '0', is: 'watches' as const, adds: [] },
+    base: Plug = {
+      ...here([pos]),
+      quotes: live({ 'SOL-USDC': partial<Quote>({ mark: '60' }) }),
+      holdings: live([partial<Holding>({ asset: 'SOL', where: 'trading', amount: '3.5', value: '210' })]),
+      daily: partial<MarketsPart>({ assets: live([owned]), asset: () => live(owned) }),
+    },
+    mineOn: Plug = { ...base, topUp: () => live(on) },
+    mineOff: Plug = { ...base, topUp: () => live(null) };
+
+  for (const line of [
+    "don't auto top up sol",
+    'do not auto top up sol',
+    'never auto top up sol',
+    "please don't auto top up sol",
+    "i don't want to auto top up sol",
+    "don't let sol top itself up",
+    "don't auto margin on sol",
+    "don't buy sol 500",
+    'do not close sol',
+    'never sell sol',
+    'not long sol',
+  ]) {
+    expect([line, formsOf(mineOn, line)]).toEqual([line, []]);
+    expect([line, formsOf(mineOff, line)]).toEqual([line, []]);
+  }
+
+  // Positive cap phrasing ("no more than") and a coin literally named NOT still parse normally.
+  expect(formsOf(mineOff, 'auto top up sol no more than 100')[0]?.page).toEqual({
+    k: 'margin',
+    id: 'SOL',
+    market: 'SOL-PERP',
+    way: 'self',
+    top: { most: '100' },
+  });
+  const notMarket = partial<Market>({
+      id: 'NOT-USDC',
+      base: 'NOT',
+      quote: 'USDC',
+      name: 'Notcoin',
+      kind: 'spot',
+      group: 'crypto',
+      open: true,
+    }),
+    notAsset = partial<Asset>({
+      id: 'NOT',
+      symbol: 'NOT',
+      name: 'Notcoin',
+      group: 'crypto',
+      main: 'NOT-USDC',
+      markets: ['NOT-USDC'],
+      own: 'NOT-USDC',
+      future: null,
+    }),
+    notPlug: Plug = {
+      ...plug([]),
+      markets: live([notMarket]),
+      quotes: live({ 'NOT-USDC': partial<Quote>({ mark: '0.01' }) }),
+      daily: partial<MarketsPart>({ assets: live([notAsset]), asset: () => live(notAsset) }),
+    };
+  expect(formsOf(notPlug, 'buy not 500')[0]?.page).toEqual({ k: 'swap', id: 'NOT', way: 'buy', amount: '500' });
+
+  // Explicit stop/cancel/turn-off phrasing switches off when active, and never says "Let Solana top itself up" when already off.
+  for (const line of ['stop auto top up sol', 'cancel auto top up sol', 'turn off auto top up sol', 'turn auto top up off on sol']) {
+    const offReview = formsOf(mineOn, line)[0];
+    expect([line, offReview?.title, offReview?.page]).toEqual([
+      line,
+      'Stop topping Solana up',
+      { k: 'sure', draft: { do: 'top up', market: 'SOL-PERP', set: 'off' } },
+    ]);
+    const alreadyOff = formsOf(mineOff, line)[0];
+    expect([line, alreadyOff?.title, alreadyOff?.page]).toEqual([
+      line,
+      'Solana isn’t topping itself up',
+      { k: 'margin', id: 'SOL', market: 'SOL-PERP', way: 'self' },
+    ]);
+  }
+  expect(formsOf(mineOff, 'stop auto top up sol at 40')[0]?.page).toEqual({
+    k: 'margin',
+    id: 'SOL',
+    market: 'SOL-PERP',
+    way: 'self',
+  });
+
+  // Cancellation/negation words before a deed are never flipped by TURNED into "buy cancel" / "stop cancel".
+  for (const line of ['cancel buy', 'cancel sell', 'cancel close', 'cancel stop', 'cancel target', 'cancel alert', 'remove stop', 'no buy'])
+    expect([line, formsOf(mineOff, line)]).toEqual([line, []]);
+});
+
+// Catches: swap() taking a stop/target level ("buy sol stop 50") or duplicate price ("buy sol at 55 at 50") as a $50 purchase amount.
+it('never misreads stop, target or duplicate prices as a spot coin purchase amount', () => {
+  const owned = partial<Asset>({ ...solana, markets: ['SOL-PERP', 'SOL-USDC'], own: 'SOL-USDC' }),
+    mine: Plug = {
+      ...here([]),
+      quotes: live({ 'SOL-USDC': partial<Quote>({ mark: '60' }) }),
+      holdings: live([partial<Holding>({ asset: 'SOL', where: 'trading', amount: '3.5', value: '210' })]),
+      daily: partial<MarketsPart>({ assets: live([owned]), asset: () => live(owned) }),
+    };
+  const stopBuy = formsOf(mine, 'buy sol stop 50')[0];
+  expect([stopBuy?.page, stopBuy?.note]).toEqual([
+    { k: 'swap', id: 'SOL', way: 'buy' },
+    'A coin gets its stop and its target once it is yours: this leaves them out.',
+  ]);
+  expect(formsOf(mine, 'buy sol target 80')[0]?.page).toEqual({ k: 'swap', id: 'SOL', way: 'buy' });
+  const twoPrices = formsOf(mine, 'buy sol at 55 at 50')[0];
+  expect([twoPrices?.page, twoPrices?.note]).toEqual([
+    { k: 'swap', id: 'SOL', way: 'buy' },
+    'I can’t read all of that. Check every field before you go on.',
+  ]);
+  const pricedTwo = formsOf(mine, 'buy $500 sol at 55 at 50')[0];
+  expect([pricedTwo?.page, pricedTwo?.note]).toEqual([
+    { k: 'swap', id: 'SOL', way: 'buy', amount: '500' },
+    'I can’t read all of that. Check every field before you go on.',
+  ]);
+  const coinTwo = formsOf(mine, 'buy 2 sol at 55 at 50')[0];
+  expect([coinTwo?.page, coinTwo?.note]).toEqual([
+    { k: 'swap', id: 'SOL', way: 'buy', amount: '2 sol' },
+    'I can’t read all of that. Check every field before you go on.',
+  ]);
+});

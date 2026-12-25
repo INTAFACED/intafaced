@@ -1,18 +1,17 @@
 /** The review and the receipt. What stands here is fixed by the engine; one press sends it, once. */
 import { timeWords } from './locale.ts';
-import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, stopOf, targetOf, wholeAhead } from '../../base/exits.ts';
+import { missingSays } from '../../base/aside.ts';
 import { add, cmp, sub } from '../../base/dec.ts';
-import { useNow } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
-import type { MoneyDraft, MoneyPreview, MoneyReviewed, Where } from '../../plug/money.ts';
+import type { MoneyDraft, MoneyPreview, Where } from '../../plug/money.ts';
 import {
   Face,
   Fact,
   Go,
   Head,
   Part,
-  Rest,
   Row,
   Sign,
   Words,
@@ -32,16 +31,12 @@ import {
 import { useLeftOpen } from './all-ends.tsx';
 import { dealAfter, trades } from './landed.ts';
 import { costs, gets, makes, afterwards } from './cents.ts';
-import { isOut, isUnread } from './can.ts';
-import { feeAhead, sumIn } from './outcome.ts';
-import { Between, Moves, Others, Soonest, Stops } from './below.tsx';
-import { Prices } from './chart.tsx';
+import { isUnread } from './can.ts';
+import { Others, Soonest, Stops } from './below.tsx';
 import { MadeOf } from './home.tsx';
-import { personAt } from './called.tsx';
 import { marginDone, marginRows } from './margin.ts';
 import { topUpDone, topUpRows, topUpTitle } from './top-up.ts';
-import { useMust } from './must.ts';
-import { baseOf, coinOf, known, needs, type Page } from './trail.ts';
+import { baseOf, coinOf, needs, type Page } from './trail.ts';
 import { renew } from '../../base/use-hold.ts';
 import { askReview, useOn, useWaits } from './kept.ts';
 import { useHeard } from './left.ts';
@@ -66,60 +61,101 @@ export const priceIs = (d: Draft, v: Preview): string =>
 /** What reaches him once all of a coin's order has gone through, every fee taken off. */
 export const arrives = (x: NonNullable<Preview['arrives']>): string =>
   x.asset === 'USDC' ? gets(x.amount) : `${many(x.amount, 8)} ${x.asset}`;
-/** Asks for the review, and asks again when its time is over, as long as nothing was sent. */
+/**
+ * Asks for the review, and asks again shortly before its time is over, as long as nothing was sent. A question without an answer changes nothing on the page
+ * while the review that stands there is still good. Once its time is over its figures stay, the button is off, and one sentence says why, until an answer is
+ * there. Only somebody who says no takes it away. `none`: what hasn't happened yet, in the words of what was asked.
+ */
 export function useReview<D, R extends { until: number; id: string }>(
   draft: D,
   ask: (d: D) => Promise<R | Refused>,
   still: boolean,
+  /** Dead-button delay after a review arrives. Single-click buttons keep 450 ms; `<Hold>` screens pass 0 because holding already takes 650 ms. */
+  asleepMs = 450,
+  none?: string,
 ): {
   r: R | null;
+  /** Its time is over: the figures are of a moment ago, and it can't be sent. */ old: boolean;
   no: string | null;
-  /** What to say while there is no review and no refusal. */ waits: string;
+  /** What to say while there is no review that counts, and no refusal. */ waits: string;
   step: Step | undefined;
   awake: boolean;
   again(): void;
 } {
-  const [r, set] = useState<R | null>(null),
+  const [kept, keep] = useState<{ key: string; is: R } | null>(null),
     [no, refuse] = useState<string | null>(null),
+    [away, lose] = useState(false),
+    [past, over] = useState(false),
     /** What has to be allowed first, when the refusal itself names it. */ [step, first] = useState<Step>(),
     [awake, wake] = useState(false),
+    needsWake = useRef(false),
     [turn, next] = useState(0),
-    waits = useWaits(!r && !no),
-    key = JSON.stringify(draft);
+    /** The review that was on its way already. */ spent = useRef<string | null>(null),
+    key = JSON.stringify(draft),
+    r = kept?.key === key ? kept.is : null,
+    // Once it is on its way its time doesn't matter any more: a sentence that nothing is sent would be wrong then.
+    old = past && !still,
+    good = !!r && !old,
+    said = away && good ? null : no,
+    waits = useWaits(!good && !said, none);
   useOn([key, turn, still], () => {
-    if (still) return;
+    if (still) {
+      spent.current = r?.id ?? null;
+      return;
+    }
+    if (r && spent.current === r.id) over(true);
     return askReview(
       () => ask(draft),
       0,
       {
         got(x) {
+          // A fresh review wakes at once for `<Hold>` screens (`asleepMs <= 0`); replacing an existing
+          // review still drops `awake` briefly so an in-progress hold ends and can't confirm the new one.
+          const fresh = asleepMs <= 0 && !r;
+          needsWake.current = !fresh;
           refuse(null);
-          set(x);
+          wake(fresh);
+          lose(false);
+          over(false);
+          keep({ key, is: x });
         },
-        not(words, allow) {
-          refuse(words);
+        not(words, allow, silent = false) {
+          // One silence after another is one state: its words don't turn with every try.
+          if (!silent || !away) refuse(words);
           first(allow);
-          set(null);
+          lose(silent);
+          if (silent) return;
+          needsWake.current = false;
+          wake(false);
+          keep(null);
         },
         again: () => next((n) => n + 1),
       },
       r?.until,
+      none,
     );
   });
   // Long enough that a doubled press of Enter can't send what nobody has read.
   useEffect(() => {
-    wake(false);
     if (!r) return;
-    const t = setTimeout(() => wake(true), 450),
+    const t = asleepMs > 0 || needsWake.current ? setTimeout(() => wake(true), Math.max(0, asleepMs)) : undefined,
+      gone = setTimeout(() => over(true), Math.max(0, r.until - Date.now())),
       // never under a hand that is already holding: that hold would end and send nothing
       end = renew(r.until, () => next((n) => n + 1));
     return () => {
       clearTimeout(t);
+      clearTimeout(gone);
       end();
     };
-  }, [r]);
-  return { r, no, waits, step: no ? step : undefined, awake, again: () => next((n) => n + 1) };
+  }, [r, asleepMs]);
+  return { r, old, no: said, waits, step: said ? step : undefined, awake: awake && good, again: () => next((n) => n + 1) };
 }
+/** What a review of a stop or a target has to say first: nothing stands at the exchange yet. Null: it takes one away, or is about something else. */
+export const notYet = (d: Draft): string | null => {
+  if (d.do !== 'protect') return null;
+  const puts = (['stop', 'target'] as const).filter((what) => d[what] !== 'keep' && d[what] !== 'none');
+  return puts.length ? `This ${puts.join(' and ')} ${puts.length > 1 ? 'aren’t' : 'isn’t'} set yet.` : null;
+};
 /** What a press does to a stop and a target, on its button and on the receipt. One that is taken away is never "set", and never "stands". */
 export function guarded({ stop, target }: Extract<Draft, { do: 'protect' }>): { does: string; done: string } {
   const both = stop !== 'keep' && target !== 'keep',
@@ -176,14 +212,21 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
   const plug = usePlug(),
     first = useStep('wallet'),
     open = useOpen(),
-    { from } = useCol(),
     [state, turn] = useState<Going>('read'),
     sent = useRef<string | null>(null);
   const market = 'market' in draft && draft.market ? draft.market : null,
     held = (useKnown(plug.positions) ?? []).find((x) => x.market === market)?.stop,
     m = useMarket(market),
     b = market ? baseOf(plug, market) : '',
-    { r, no, waits, awake, step = first } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read');
+    none = notYet(draft),
+    {
+      r,
+      old,
+      no,
+      waits,
+      awake,
+      step = first,
+    } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read', undefined, none ?? undefined);
   // An order book that nobody watched has no price to promise.
   useEffect(() => {
     if (!market) return;
@@ -237,10 +280,10 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
       <Head
         face={b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
         name={title}
-        sub={state === 'sent' ? 'Sent' : 'Look once, press once'}
+        sub={state === 'read' ? `${none ? 'Not set yet. ' : ''}Look once, press once` : GOING[state]}
       />
       <div className="body">
-        {no ? <Words warn>{plain(no)}</Words> : <p className="lead">{r ? plain(r.words) : waits}</p>}
+        {no ? <Words warn>{plain(no)}</Words> : <p className="lead">{r && !old ? plain(r.words) : waits}</p>}
         {r?.changed?.map((x) => (
           <Words key={x} warn>
             {x}
@@ -291,7 +334,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
                   </Fact>
                 ) : null}
                 {stop.reach ? (
-                  <Fact name={STOP_SAYS.reach(priced(m, stop.reach.price))}>
+                  <Fact name={STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price))}>
                     <span className={tone(stop.reach.makes)}>{makes(stop.reach.makes)}</span>
                   </Fact>
                 ) : null}
@@ -339,6 +382,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
                     ([, , z]) => m?.kind !== 'spot' || z !== null,
                   )}
                 />
+                {missingSays(v, cash) ? <Words warn>{missingSays(v, cash)}</Words> : null}
               </>
             )}
             {m?.kind === 'spot' ? (
@@ -353,32 +397,9 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
               />
             )}
             {draft.do === 'protect' ? <Others but={market} /> : null}
-            {market && v && (from === 'swap' || from === 'trade' || from === 'order') ? (
-              <Rest least={9}>
-                {(rows) => (
-                  <Today
-                    market={market}
-                    rows={rows}
-                    price={v.price}
-                    word={draft.do === 'open' && draft.side === 'short' ? 'You sell' : 'You buy'}
-                  />
-                )}
-              </Rest>
-            ) : null}
           </>
         ) : null}
       </div>
-    </>
-  );
-}
-/** The day so far, and where this order would stand in it. */
-function Today({ market, rows, price, word }: { market: MarketId; rows: number; price: Dec | null; word: string }): JSX.Element {
-  const m = useMarket(market),
-    marks = useMemo(() => (price ? [{ price, word, kind: 'new' as const }] : []), [price, word]);
-  return (
-    <>
-      <Part name="The day so far" />
-      <Prices market={market} m={m} span="1D" marks={marks} height={Math.min(14, rows - 2) * 25} />
     </>
   );
 }
@@ -671,156 +692,6 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
   );
 }
 
-export function SureMoney({ draft }: { draft: MoneyDraft }): JSX.Element {
-  const plug = usePlug(),
-    money = plug.money!,
-    open = useOpen(),
-    [state, turn] = useState<'read' | 'sending' | 'sent'>('read'),
-    [bad, fail] = useState<string | null>(null),
-    once = useRef(false);
-  const { r, no, awake } = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read'),
-    v = r?.preview,
-    must = useMust(draft, r),
-    asked = !!must.asks,
-    ready = awake && must.all;
-  const who = draft.do === 'send' ? personAt(known(money.people.read()), draft.to) : null,
-    title =
-      draft.do === 'send'
-        ? `Send to ${who?.name ?? 'this address'}`
-        : draft.to === 'wallet'
-          ? 'Withdraw to your wallet'
-          : 'Move your money';
-  const go = (): void => {
-    if (!r || !ready || once.current) return;
-    once.current = true;
-    turn('sending');
-    fail(null);
-    money.send(r, must.given).then(
-      (o) => {
-        if (o.result === 'refused') {
-          once.current = false;
-          turn('read');
-          fail(o.words);
-          return;
-        }
-        turn('sent');
-        open('done', { k: 'move', id: o.move }, true);
-      },
-      () => {
-        turn('sent');
-        fail('No answer yet. It may have gone out, so it isn’t sent again. Look under Activity.');
-      },
-    );
-  };
-  // What is asked for comes under the fingers as soon as it is asked for.
-  const ask = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    const at = document.activeElement;
-    if (asked && ask.current && (at === document.body || at?.closest('[data-col]') === ask.current.closest('[data-col]')))
-      ask.current.focus();
-  }, [asked]);
-  const usd = draft.asset === 'USDC',
-    // all there is changes with every price: cents until it is sent
-    sum = (x: Dec | null | undefined): string =>
-      x === null || x === undefined ? '–' : usd && draft.amount === 'all' ? cash(x) : sumIn(draft.asset, x);
-  return (
-    <>
-      <Head
-        face={<Sign of={draft.do === 'send' ? 'person' : 'between'} />}
-        name={title}
-        sub={state === 'sent' ? 'Sent' : 'Look once, press once'}
-      />
-      <div className="body">
-        {no || bad ? <Words warn>{bad ?? no}</Words> : null}
-        {no ? null : <p className="lead">{r ? plain(r.words) : 'Reading the rules…'}</p>}
-        {r?.changed?.map((x) => (
-          <Words key={x} warn>
-            {x}
-          </Words>
-        ))}
-        {v?.problems.map((p) => (
-          <Words key={p.words} warn>
-            {plain(p.words)}
-          </Words>
-        ))}
-        {must.asks ? <Words>{`${must.asks.replace(/\.$/, '')}.`}</Words> : null}
-        {must.asks ? (
-          <label className="field">
-            <span>Last four</span>
-            <input
-              ref={ask}
-              data-field=""
-              data-main=""
-              value={must.four}
-              maxLength={4}
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(e) => must.type(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.repeat) go();
-              }}
-            />
-          </label>
-        ) : null}
-        {must.risks.map((x) => (
-          <label key={x.id} className="check">
-            <input type="checkbox" checked={must.agreed(x)} onChange={(e) => must.agree(x, e.target.checked)} />
-            {x.words}
-          </label>
-        ))}
-        <Go press={go} off={!r || !ready || state !== 'read'}>
-          {state === 'sending'
-            ? 'Sending…'
-            : state === 'sent'
-              ? 'Sent'
-              : draft.do === 'send'
-                ? `Send ${sum(v?.amount)}`
-                : isOut(draft)
-                  ? 'Withdraw it'
-                  : 'Move it'}
-        </Go>
-        {r && state === 'read' && must.missing ? <Words>{must.missing}</Words> : null}
-        {v ? (
-          <>
-            <Part name="What it does" />
-            <Fact name="Leaves">{sum(v.amount)}</Fact>
-            <Fact name="Fee">{feeAhead(v)}</Fact>
-            <Fact name="Arrives">
-              <b>{sum(v.arrives)}</b>
-            </Fact>
-            {v.takes ? <Fact name="Takes about">{v.takes < 90 ? `${v.takes} seconds` : `${Math.round(v.takes / 60)} minutes`}</Fact> : null}
-            {draft.do === 'send' && v.way?.network ? <Fact name="It goes as">{`${v.way.asset} on ${v.way.network}`}</Fact> : null}
-            <Dollars draft={draft} v={v} />
-            <Risk v={v} />
-          </>
-        ) : null}
-        {r?.steps.length ? (
-          <>
-            <Part name="Step by step" />
-            {r.steps.map((x, i) => (
-              <Fact key={i} name={plain(x)} />
-            ))}
-          </>
-        ) : null}
-        {draft.do === 'send' ? (
-          <>
-            <Part name="Where to" />
-            <p className="address">{draft.to}</p>
-            <Between to={draft.to} name={who?.name ?? null} />
-          </>
-        ) : (
-          <Moves />
-        )}
-      </div>
-    </>
-  );
-}
-function Risk({ v }: { v: MoneyPreview }): JSX.Element | null {
-  const m = useMarket(v.risk?.market);
-  return v.risk?.after && m ? (
-    <Fact name={`${m.base} liquidation moves to`}>{`${priced(m, v.risk.before)} → ${priced(m, v.risk.after)}`}</Fact>
-  ) : null;
-}
 const AT: Record<Where, string> = { wallet: 'in your wallet', trading: 'in trading', spending: 'in spending' };
 /**
  * What a money move does where it leaves and where it lands, one line each: "Dollars in your wallet $45,321.50 → $45,121.50".
@@ -867,7 +738,4 @@ export function Dollars({ draft, v, form }: { draft: MoneyDraft; v: MoneyPreview
       {draft.do === 'move' ? line(draft.to, 'to') : null}
     </>
   );
-}
-export function Clock(): JSX.Element {
-  return <>{timeWords(useNow(1000))}</>;
 }

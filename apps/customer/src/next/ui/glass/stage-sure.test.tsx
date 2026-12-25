@@ -25,16 +25,19 @@ import type { Copied, CopyNow, CopyPart, Found } from '../../plug/copy.ts';
 import { FirstHome, ReadLine } from '../first/book.tsx';
 import { useFirst, type First } from '../first/entry.ts';
 import type { Deal, DealOrder } from '../../plug/deal.ts';
+import type { Leaving } from '../../plug/waits.ts';
 import type { Activity, Line, Money, Move } from '../../plug/money.ts';
 import { Story } from './activity-story.tsx';
 import { Brings, soon, type Soon } from '../columns/home.tsx';
 import { HouseIs, usePlug, type House } from '../columns/kit.tsx';
 import { received, type Page } from '../columns/trail.ts';
 import { useLines as phoneLines } from '../phone/home.tsx';
+import { useKept } from '../columns/kept.ts';
 import { asked, useAskedTime } from './asked.tsx';
 import { useLines as macLines } from './home.tsx';
 import { EndsFoot } from './sums.tsx';
 import { LostIs, Receipt } from './stage-sure.tsx';
+import { ENTER } from '../../base/keys.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -386,7 +389,7 @@ test('a trade that isn’t in the list yet is not known yet, and never closed', 
 test('a refusal offers the order again, and a missing step only where nothing works without it', () => {
   const missing = (next: object) =>
       ({ who: cell({ as: 'person', name: null, blocked: 'TEST', next: { start: async () => {}, ...next } }) }) as Partial<Plug>,
-    buttons = (): string[] => [...box.querySelectorAll('button')].map((x) => x.textContent!.replace('↵', '').trim()),
+    buttons = (): string[] => [...box.querySelectorAll('button')].map((x) => x.textContent!.replace(ENTER, '').trim()),
     close = { do: 'close', market: 'ETH-PERP', share: '0.5', kind: 'market' } as Draft,
     slow = { result: 'refused', code: 'next.too_slow', words: 'The exchange is too slow right now. Nothing was sent.' } as Outcome;
   show(close, slow, missing({ words: 'Allow stops' }));
@@ -533,7 +536,7 @@ test('the sentence under a typed stop says from when its figure counts, also whe
   expect(box.textContent).toBe('Nothing is sent yet.');
   v = { ...v, aheadIfStop: '-284.57' };
   act(() => quote.set({ mark: '60.1' }));
-  expect(box.textContent).toBe('What the trade still brings there is counted from the price of now. Nothing is sent yet.');
+  expect(box.textContent).toBe('Estimated from now, including the exit fee. Nothing is sent yet.');
 });
 
 // Catches: a tick and "Done" over a turn that only closed the long, with the reason cut off in the middle.
@@ -599,6 +602,40 @@ test('a question about a time nobody shows is read, and then answered', () => {
   plug = { ...plug, fees: () => cell('-7.25') };
   draw(<Ask />);
   expect(box.textContent).toBe('You paid $7.25 in fees in 30 days');
+});
+
+// Catches: the command list keeping the summary forever because both it and the later verdict were already 'known'.
+test('the open question follows the verdict and drops it when the question closes', () => {
+  const summary: Leaving = { words: 'One stop stays.', stays: { stops: 1, targets: 0, orders: 0 }, ends: 0, bare: [], fix: null };
+  const source = cell(summary);
+  let watching = 0;
+  const walkAway: Live<Leaving> = {
+    read: source.read,
+    watch(tell) {
+      watching++;
+      const stop = source.watch(tell);
+      return () => {
+        watching--;
+        stop();
+      };
+    },
+  };
+  function Ask({ text }: { text: string }): JSX.Element {
+    const plug = usePlug();
+    const now = useAskedTime(plug, text);
+    const title = useKept([text, now], () => text && asked(plug, text, false)?.title);
+    return <p>{title}</p>;
+  }
+  const showQuestion = (text: string) => draw(<Ask text={text} />, { leaving: cell(summary), walkAway, holdings: cell([]) });
+  showQuestion('');
+  expect(watching).toBe(0);
+  showQuestion('Can I walk away?');
+  expect(watching).toBe(1);
+  expect(box.textContent).toBe('Your account is still being read');
+  act(() => source.set({ ...summary, walk: { is: 'not yet', words: 'Not yet', line: 'A stop is missing.', fix: null } }));
+  expect(box.textContent).toBe('Not yet');
+  showQuestion('');
+  expect(watching).toBe(0);
 });
 
 // Catches: the same amounts in two different trades that opened or closed in the same millisecond.

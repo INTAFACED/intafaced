@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { str, ZERO } from '../../../data/decimal';
-import { between, stands, type BetweenIn, type Still } from './between';
+import { between, stands, type BetweenIn, type BetweenKept, type Still } from './between';
 import { closeAt, near, ofCandles, ofPast } from './closes';
 import { ago, d, DAY, input, iso, moved, NOW, past } from './month.testkit';
 import { changeOf, holed, madeOf, unread, within } from './past';
@@ -100,6 +100,73 @@ describe('the time between two records of the exchange', () => {
     const at = ago(12.3);
     const made = between({ ...month, seen: { at, price: () => d('90650') } });
     expect(str(d('18.8') - made.find((one) => one.at === at)!.until)).toBe('6.09');
+  });
+
+  it('reuses the walk across steady-state ticks and invalidates on moved, open size, closes or grid boundary changes', () => {
+    let closeCalls = 0;
+    const candles = btc();
+    const closes = () => {
+      closeCalls += 1;
+      return candles;
+    };
+    const openPos = (mark: string, size = '0.01') => [{ market: 'BTC-PERP', size: d(size), mark: d(mark) }];
+    const own = moved.filter((one) => one.id !== 'BTC-PERP-10');
+    const records = madeOf([
+      [
+        { at: iso(ago(25)), value: '0' },
+        { at: iso(ago(11)), value: '7.22' },
+        { at: iso(ago(0.001)), value: '19.22' },
+      ],
+    ]);
+    const kept: BetweenKept = {};
+    const midDay = NOW + 60_000;
+    const run = (over: Partial<BetweenIn>) => {
+      const input: BetweenIn = {
+        now: midDay,
+        made: records,
+        drift: ZERO,
+        open: openPos('92000'),
+        moved: own,
+        closes,
+        every: DAY,
+        ...over,
+      };
+      const cached = between(input, kept);
+      const saved = closeCalls;
+      const fresh = between(input);
+      closeCalls = saved;
+      expect(cached).toEqual(fresh);
+      return cached;
+    };
+
+    const first = run({});
+    expect(closeCalls).toBeGreaterThan(0);
+    closeCalls = 0;
+
+    // Steady-state 2s tick inside the same grid bucket: mark + drift move together (same all - drift) -> O(1) hit, zero close lookups.
+    const sameDelta = run({ now: midDay + 2_000, open: openPos('92100'), drift: d('1') });
+    expect(closeCalls).toBe(0);
+    expect(sameDelta).toBe(first);
+
+    // Slight rounding drift in all - drift (e.g. 0.000001) -> still reuses the prepared walk with zero close lookups!
+    run({ now: midDay + 4_000, open: openPos('92100'), drift: d('1.000001') });
+    expect(closeCalls).toBe(0);
+
+    // Crossing the next grid boundary or changing open size / moved / closes invalidates the walk and matches fresh.
+    run({ now: midDay + DAY });
+    expect(closeCalls).toBeGreaterThan(0);
+    closeCalls = 0;
+    run({ now: midDay + DAY, moved: [...own] });
+    expect(closeCalls).toBeGreaterThan(0);
+    let freshCloseCalls = 0;
+    run({
+      now: midDay + DAY,
+      closes: () => {
+        freshCloseCalls += 1;
+        return candles;
+      },
+    });
+    expect(freshCloseCalls).toBeGreaterThan(0);
   });
 });
 

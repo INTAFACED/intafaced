@@ -12,10 +12,12 @@ import {
   BETA_SLOT,
   READY_WAIT_MS,
   askBack,
+  askHold,
   askMove,
   betaPaths,
   ensureAnvil,
   provenHead,
+  readHold,
   round,
   statusLine,
   syncFront,
@@ -661,7 +663,7 @@ test('until the launch a version is ready once its short walks and fast checks p
 // Catches: a renamed job, after which the beta would wait for a name that never comes, and a short walk that can't end red.
 test('the jobs the beta waits for exist, and the short walk runs on main on the build the beta takes', () => {
   const read = (file) => parse(fs.readFileSync(new URL(`../../.github/workflows/${file}`, import.meta.url), 'utf8')).jobs;
-  const { short, journeys } = read('real-app-journeys.yml');
+  const { build, fronts, short, 'try-short': tryShort, journeys } = read('real-app-journeys.yml');
   const walks = short.strategy.matrix.walk.map(({ on }) => short.name.replace('${{ matrix.walk.on }}', on));
   assert.ok(walks.includes(host.SHORT_WALK));
   assert.ok(
@@ -674,6 +676,16 @@ test('the jobs the beta waits for exist, and the short walk runs on main on the 
   assert.ok([short, ...short.steps].every((s) => s['continue-on-error'] === undefined));
   const takes = (job) => job.steps.find((s) => s.uses?.startsWith('actions/download-artifact@')).with.name;
   assert.equal(takes(short), takes(journeys));
+  // Beta pages are built and uploaded directly inside `build`, with no separate serial `fronts` job blocking `short`.
+  assert.equal(fronts, undefined, 'beta-fronts should be built inline in build, not in a separate serial fronts job');
+  assert.deepEqual([short.needs].flat(), ['build']);
+  assert.deepEqual([tryShort.needs].flat(), ['build']);
+  assert.ok(
+    build.steps.some((s) => s.uses?.startsWith('actions/upload-artifact@') && s.with?.name === 'beta-fronts'),
+    'build uploads the beta-fronts artifact',
+  );
+  const pack = build.steps.find((s) => s.name === 'Pack the build');
+  assert.match(String(pack?.run), /previewModeSigningKey\|"encryptionKey"/, 'public build artifact key scan stays intact');
   const ci = Object.values(read('ci.yml'));
   const named = (name) => ci.find((job) => job.name === name);
   assert.ok(named(host.CI_FIRST) && named(host.CI_BUILD));
@@ -984,6 +996,73 @@ test('`beta-host.mjs back`: the beta goes back to the named commit behind the up
   assert.equal(past.held ?? null, null);
   assert.equal(JSON.parse(fs.readFileSync(paths.served, 'utf8')).held, undefined, 'forgotten once main moved past it');
   assert.match(fs.readFileSync(paths.log, 'utf8'), /back: main moved past bbbbbbbbb to ccccccccc, so the hold on aaaaaaaaa ends/);
+});
+
+// Catches: the version somebody was promised gone by morning, because main moved, GitHub couldn't be read, or another chat asked for a newer one.
+test('`beta-host.mjs hold`: the beta moves to that version without closing and takes nothing newer until the hold ends', async () => {
+  const paths = home();
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  fs.writeFileSync(paths.served, JSON.stringify({ good: OLD, refused: null }));
+  askHold(paths, { sha: NEW });
+  const { io, seen } = fakes(paths, { head: OLD, target: THIRD });
+  const taken = await round(paths, io);
+  assert.deepEqual([taken.state, taken.sha, taken.held.sha], ['up', NEW, NEW], 'the named version, though main has a newer one');
+  assert.ok(
+    seen.every((s) => s.shown !== 'updating'),
+    'nobody meets the updating page',
+  );
+  assert.equal(fs.existsSync(paths.moveNow), false, 'the ask that woke the supervisor is used once');
+  const stays = async (what, more = {}) => {
+    const { io, seen } = fakes(paths, { head: NEW, target: THIRD, ...more });
+    const end = await round(paths, io);
+    assert.deepEqual([end.state, end.sha, end.held?.sha], ['up', NEW, NEW], what);
+    assert.ok(!steps(seen).includes('checkout'), `${what}: the checkout does not move`);
+    return end;
+  };
+  const end = await stays('main moved on');
+  assert.match(
+    statusLine(end),
+    /^up: serves bbbbbbbbb; main is at ccccccccc; held on bbbbbbbbb since .* no newer version comes until beta-host\.mjs hold --end/,
+  );
+  assert.match(fs.readFileSync(paths.log, 'utf8'), /hold: held on bbbbbbbbb/);
+  assert.equal(JSON.parse(fs.readFileSync(paths.served, 'utf8')).held, undefined, 'only the one file holds it');
+  await stays('main can not be read', { proven: { sha: null, why: "main's runs are unread" } });
+  askMove(paths);
+  askBack(paths, { sha: OLD, bad: NEW });
+  await stays('another chat asked for a move and a way back');
+  assert.deepEqual(
+    [fs.existsSync(paths.moveNow), fs.existsSync(paths.backTo)],
+    [false, false],
+    'and neither waits for the end of the hold',
+  );
+  fs.writeFileSync(paths.hold, '{"sha": "bbb');
+  await stays('a note that can not be read holds what serves');
+  askHold(paths, { sha: null });
+  assert.equal(readHold(paths), null);
+  const after = await round(paths, fakes(paths, { head: NEW, target: THIRD }).io);
+  assert.deepEqual([after.state, after.sha, after.held ?? null], ['up', THIRD, null], 'the hold ended');
+});
+
+// Catches: a held version that does not come up leaving the beta down, or tried again (the beta closed each time) at every step of main.
+test('a held version that did not pass, or does not come up, leaves the beta on the version that works', async () => {
+  const paths = home();
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  fs.writeFileSync(paths.served, JSON.stringify({ good: OLD, refused: null }));
+  askHold(paths, { sha: NEW }, new Date('2026-11-23T08:00:00Z'));
+  const closed = await round(paths, fakes(paths, { head: OLD, target: THIRD, gate: () => ({ ok: false, why: 'CI ended failure' }) }).io);
+  assert.deepEqual([closed.state, closed.sha], ['up', OLD]);
+  assert.match(closed.why, /the hold on bbbbbbbbb is refused: CI ended failure; the beta stays on aaaaaaaaa, and no newer version comes/);
+  const fails = { state: 'refused', ok: false, lines: ['FAIL x'] };
+  const only = (sha) => (sha === NEW ? fails : PASS);
+  const broke = await round(paths, fakes(paths, { head: OLD, target: THIRD, checkFor: only }).io);
+  assert.deepEqual([broke.state, broke.sha, broke.refused.sha], ['up', OLD, NEW]);
+  const { io, seen } = fakes(paths, { head: OLD, target: 'd'.repeat(40), checkFor: only });
+  const later = await round(paths, io);
+  assert.deepEqual([later.state, later.sha, steps(seen).includes('checkout')], ['up', OLD, false], 'not tried again because main moved');
+  assert.match(later.why, /held on bbbbbbbbb .*; that one is refused \(.*\), so the beta stays on aaaaaaaaa/);
+  askHold(paths, { sha: NEW }, new Date('2026-11-23T10:00:00Z'));
+  const again = await round(paths, fakes(paths, { head: OLD, target: THIRD }).io);
+  assert.deepEqual([again.state, again.sha], ['up', NEW], 'asked anew, it is tried anew');
 });
 
 test('a version testers were sent back to that fails is down, never moved to the version that broke them', async () => {

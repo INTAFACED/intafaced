@@ -5,9 +5,9 @@ import { createIdentityOperationDecisionClient } from '@intafaced/contracts/oper
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { mergeRouters, router } from '@intafaced/contracts/trpc';
-import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
-import Fastify from 'fastify';
+import Fastify, { LogController } from 'fastify';
 import { databaseRetrySeconds } from '@intafaced/db';
 import postgres from 'postgres';
 import { createIdentityApprovalClient, unwiredApprovalConsumer } from './action-approval-consume.js';
@@ -110,7 +110,12 @@ export const appRouter = mergeRouters(
   }),
 );
 
-const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000, genReqId: () => randomUUID() });
+const app = Fastify({
+  logger: { level: env.LOG_LEVEL },
+  logController: quietFastifyLogController(LogController),
+  maxParamLength: 5_000,
+  genReqId: () => randomUUID(),
+});
 retainRawBody(app);
 
 const edgeContext = createEdgeContext({ secret: env.EDGE_PRINCIPAL_SECRET, ...edgeTrustFromEnv(env), serviceName: env.SERVICE_NAME });

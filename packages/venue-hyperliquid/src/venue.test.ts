@@ -5,6 +5,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { OrderRequest } from '@nktkas/hyperliquid/api/exchange';
 import { createL1ActionHash } from '@nktkas/hyperliquid/signing';
 import { abs, formatAmount, mul, parseAmount, sub, ZERO } from '@intafaced/ledger-client/money';
+import { venueAccountSummarySchema } from '@intafaced/contracts/trade-venue-door';
 import {
   withdrawalAssetOf,
   VenueRefusalError,
@@ -2951,6 +2952,34 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(starts).toEqual([NOW, NOW + (VENUE_FUNDING_CAP - 1) * 3_600_000]);
   });
 
+  // Catches: daily-aggregated Hyperliquid userFunding rows (nSamples >= 2) losing their sample count while hourly/1-sample rows stay backwards-compatible.
+  it('funding payments preserve nSamples >= 2 as samples and omit samples on hourly or 1-sample rows', async () => {
+    const fake = fakeVenue();
+    const day1 = Date.parse('2026-11-10T00:00:00.000Z');
+    const day2 = day1 + 86_400_000;
+    const day3 = day2 + 86_400_000;
+    const zeroHash = `0x${'0'.repeat(64)}`;
+    fake.info.userFunding = () => [
+      { time: day1, hash: zeroHash, delta: { type: 'funding', coin: 'BTC', usdc: '-1.4', szi: '1', fundingRate: '0.0001', nSamples: 7 } },
+      { time: day2, hash: zeroHash, delta: { type: 'funding', coin: 'BTC', usdc: '-3.4', szi: '1', fundingRate: '0.0001', nSamples: 17 } },
+      { time: day3, hash: zeroHash, delta: { type: 'funding', coin: 'BTC', usdc: '-0.2', szi: '1', fundingRate: '0.0001', nSamples: 1 } },
+      {
+        time: day3 + 3_600_000,
+        hash: zeroHash,
+        delta: { type: 'funding', coin: 'BTC', usdc: '-0.2', szi: '1', fundingRate: '0.0001', nSamples: null },
+      },
+      { time: day3 + 7_200_000, hash: zeroHash, delta: { type: 'funding', coin: 'BTC', usdc: '-0.2', szi: '1', fundingRate: '0.0001' } },
+    ];
+    const payments = await fundingRead(fake, new Date(day1));
+    expect(payments.map((p) => [p.periodAt.toISOString(), p.samples, 'samples' in p])).toEqual([
+      ['2026-11-10T00:00:00.000Z', 7, true],
+      ['2026-11-11T00:00:00.000Z', 17, true],
+      ['2026-11-12T00:00:00.000Z', undefined, false],
+      ['2026-11-12T01:00:00.000Z', undefined, false],
+      ['2026-11-12T02:00:00.000Z', undefined, false],
+    ]);
+  });
+
   it('positions: the venue mark price, margin posted (an isolated marginUsed less its result) and liquidation price, none where the venue gives none, or "not known"', async () => {
     const fake = fakeVenue();
     fake.info.clearinghouseState = () => ({
@@ -3805,6 +3834,51 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     expect((await later.venue.balances(account)).value.map((row) => row.marginFor && formatAmount(row.marginFor.amount))).toEqual(['5']);
   });
 
+  // Catches: signed equity on a DEX without positions disappearing on the wire, or one missing DEX silently leaving a plausible subtotal.
+  it('reports separate equity by collateral only for standard accounts, without changing the main account', async () => {
+    const fake = fakeVenue();
+    const tokens = SPOT_META.tokens.map((t) => ({ ...t, tokenId: `test-token-${t.index}` }));
+    fake.info.spotMeta = () => ({ ...SPOT_META, tokens });
+    fake.info.perpDexs = () => [null, { name: 'one' }, { name: 'two' }];
+    fake.info.metaAndAssetCtxs = ({ dex }) => [{ universe: [], collateralToken: dex === 'one' ? 0 : 1 }, []];
+    const state = (accountValue: string) => ({
+      marginSummary: { accountValue, totalMarginUsed: '2' },
+      crossMaintenanceMarginUsed: '1',
+      crossMarginSummary: { accountValue },
+      withdrawable: '8',
+      assetPositions: [],
+      time: NOW,
+    });
+    let down = false;
+    fake.info.clearinghouseState = ({ dex }) => {
+      if (down && dex === 'two') throw new Error('unavailable');
+      return state(dex === 'one' ? '3.1' : dex === 'two' ? '-0.000000000000000001' : '10');
+    };
+    const read = async (perpDexs: string[]) => {
+      const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, perpDexs, warn: () => undefined });
+      return venueAccountSummarySchema.parse(encodeVenueWire((await venue.accountSummary(account)).value));
+    };
+    const main = await read([]);
+    const dexs = ['one', 'two', 'one'];
+    expect(await read(dexs)).toEqual({
+      ...main,
+      dexEquity: {
+        known: true,
+        value: [
+          { dex: 'one', asset: 'USDC', equity: '3.1' },
+          { dex: 'two', asset: 'PURR', equity: '-0.000000000000000001' },
+        ],
+      },
+    });
+    down = true;
+    expect(await read(dexs)).toEqual({ ...main, dexEquity: { known: false } });
+    down = false;
+    fake.info.spotMeta = () => SPOT_META;
+    expect(await read(dexs)).toEqual({ ...main, dexEquity: { known: false } });
+    fake.info.userAbstraction = () => 'portfolioMargin';
+    expect((await read(dexs)).dexEquity).toBeUndefined();
+  });
+
   // Catches: unified accountSummary ignoring USDC HIP-3 DEX margin (under-reporting usedMargin, maintenanceMargin, and marginRatio), summing non-USDC DEX margin into USDC, or silently swallowing a failed USDC HIP-3 DEX read and returning main-only margin.
   it('accountSummary: unified mode sums main + USDC HIP-3 DEX margin, excludes non-USDC DEXs, and throws if a USDC DEX read or metadata fails', async () => {
     const FLX_META = {
@@ -3884,8 +3958,9 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
       marginRatio: { known: true, value: a('0.1') },
     });
     expect(clearinghouseDexs).not.toContain('flx');
+    expect(unified.dexEquity).toBeUndefined();
 
-    // Standard mode stays untouched (main DEX only).
+    // Standard margin stays on the main DEX.
     fake.info.userAbstraction = () => 'default';
     const standard = (await venue.accountSummary(account)).value;
     expect(standard).toMatchObject({

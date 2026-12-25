@@ -37,8 +37,8 @@ interface Held {
  * uses no entry price, no cost and no result of the engine's: like Hyperliquid's those are cut, and the money must be exact all the same.
  * A coin trade counts by its own fill: price times size in dollars, and the fee where it was paid.
  */
-function byTheRecords(w: World, no: number, marks: ReadonlyMap<string, Amount>): Held {
-  const db = new DatabaseSync(w.copy(), { readOnly: true });
+async function byTheRecords(w: World, no: number, marks: ReadonlyMap<string, Amount>): Promise<Held> {
+  const db = new DatabaseSync(await w.copy(), { readOnly: true });
   const all = (sql: string) => db.prepare(sql).all(no) as { body: string; kind: string; amount: string }[];
   const n = (value: { $n: string } | null): bigint => (value === null ? 0n : BigInt(value.$n));
   let total = ZERO;
@@ -239,10 +239,9 @@ async function play(seed: number) {
   const totals = async () => Promise.all(people.map((who) => byTheVenue(w, who)));
   const held = await totals();
   const before = held.map(said);
-  expect(
-    held.map(({ marks }, i) => said(byTheRecords(w, i + 1, marks))),
-    `seed ${seed}: what each is worth against the records`,
-  ).toEqual(before);
+  const records: ReturnType<typeof said>[] = [];
+  for (const [i, { marks }] of held.entries()) records.push(said(await byTheRecords(w, i + 1, marks)));
+  expect(records, `seed ${seed}: what each is worth against the records`).toEqual(before);
   w.restart();
   COINS.forEach(show);
   expect((await totals()).map(said), `seed ${seed}: what each is worth after a restart`).toEqual(before);

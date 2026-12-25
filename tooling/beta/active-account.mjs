@@ -268,7 +268,7 @@ async function fill(modules, { state, cache, seed, keep }) {
   });
   if (out.warnings.length > 0) throw new Error(`the exchange warned while the past was lived: ${out.warnings[0]}`);
   fs.rmSync(lived, { force: true });
-  store.copyTo(lived);
+  await store.copyTo(lived);
   store.close();
   // One past, lived once; every wallet that is named gets it as its own account.
   for (const [i, one] of owners.entries()) {

@@ -17,6 +17,26 @@ describe('user-venue wire', () => {
     expect(() => decodeVenueWire({ positionBefore: 0.05 })).toThrow(/decimal string/);
   });
 
+  // Catches: daily-aggregated funding sample counts lost or coerced across the venue wire.
+  it('carries optional funding payment samples as an integer and omits it when absent', () => {
+    const base = {
+      paymentId: '1794268800000:BTC',
+      symbol: 'BTC-PERP',
+      side: 'long' as const,
+      size: parseAmount('1'),
+      markPrice: null,
+      rate: parseAmount('0.0001'),
+      amount: parseAmount('-1.4'),
+      asset: 'USDC-PERP',
+      periodAt: new Date('2026-11-10T00:00:00.000Z'),
+    };
+    const aggregated = { ...base, samples: 7 };
+    expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(aggregated))))).toEqual(aggregated);
+    const hourlyJson = JSON.parse(JSON.stringify(encodeVenueWire(base)));
+    expect('samples' in hourlyJson).toBe(false);
+    expect(decodeVenueWire(hourlyJson)).toEqual(base);
+  });
+
   // Catches: a glance whose settled figure stays text, so every look for a fill or a deposit throws (#17287). `decodeVenueWire<T>` is a cast.
   it('carries the settled figure of a balance glance as an amount, and as null where the venue does not say', () => {
     for (const settled of [parseAmount('-900.5'), null]) {

@@ -26,7 +26,7 @@ function useWeek(market: string) {
   const p = usePlug(),
     from = useMemo(() => Math.floor(Date.now() / HOUR) * HOUR - WEEK, []);
   return val(useFeed<Activity | null>(useMemo(() => p.money?.activity({ from, market, what: 'funding' }) ?? nothing, [p, from, market])))
-    ?.sums.funding;
+    ?.sums?.funding;
 }
 /** In the market's head. */
 export function NextFunding({ m }: { m: Market }) {

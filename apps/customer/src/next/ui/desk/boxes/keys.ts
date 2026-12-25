@@ -6,8 +6,15 @@ import type { Side } from './layout';
 
 /** Opens the desks with the cursor in the name of the one that stands here. */
 export function saveAs(document: Document) {
+  const win = document.defaultView ?? window;
   document.querySelector<HTMLElement>('[data-desks]')?.click();
-  setTimeout(() => document.querySelector<HTMLInputElement>('.saveAs input')?.focus(), 60);
+  let tries = 0;
+  const focus = () => {
+    const input = document.querySelector<HTMLInputElement>('.saveAs input');
+    if (input) input.focus();
+    else if (++tries < 8) win.requestAnimationFrame(focus);
+  };
+  win.requestAnimationFrame(focus);
 }
 const SIDES: Record<string, Side> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'above', ArrowDown: 'below' };
 /** The box the keys mean: the one with the cursor in it, else the one touched last. */

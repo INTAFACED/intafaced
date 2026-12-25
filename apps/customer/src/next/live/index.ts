@@ -17,7 +17,6 @@ import { cell } from './cell';
 import * as account from './account';
 import { standing, whatIf } from './act';
 import { createCopy } from './copy';
-import { createReplay } from './replay';
 import { copyHistory } from './copy/line';
 import { standingOf } from './copy/standing';
 import { forVisitors } from './copy/visitor';
@@ -28,7 +27,8 @@ import { createLists, readLists } from './lists';
 import * as market from './market';
 import * as money from './money';
 import { asksWhich } from './money/copied';
-import { moneyWith } from './money/rooms';
+import { lastWeeksOf } from './money/drawn';
+import { drawn, moneyWith } from './money/rooms';
 import { everyFundingKey } from './money/lists';
 import { pastComes, standsAnew } from './money/settled';
 import * as then from './money/then';
@@ -56,7 +56,7 @@ import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
 import { createWaits } from './waits';
-import { connect, connected, sign, startWallet, suggested } from './wallet';
+import { connect, connected, pick, sign, startWallet, suggested } from './wallet';
 import { walletFirst } from './wallet-first';
 import { createInbox, createPerson } from './you';
 import { withAnswers } from './you/answers';
@@ -104,6 +104,7 @@ const orders = createOrders({
     const now = account.soFars.read();
     return 'value' in now ? (now.value.get(one) ?? null) : null;
   },
+  atMost: (draft, then) => risk.atMost(draft, then),
 });
 
 // ---------------------------------------------------------------- who, and the one step that comes next
@@ -468,11 +469,16 @@ const seenAccount = remembered('account', money.drawnAccount, {
       : null,
   keep: (now) => (now.everything === undefined ? null : now),
 });
-const seen: Plug['seen'] = { account: seenAccount, holdings: remembered('holdings', then.holdings, { stays: true }) };
+const seen: Plug['seen'] = {
+  account: seenAccount,
+  holdings: remembered('holdings', then.holdings, { stays: true }),
+  activity: remembered('activity', drawn, { stays: true, keep: lastWeeksOf }),
+};
 const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything')));
 
 /** The exchange says it of itself. Somebody without an account may only read its public list, which says it too. */
 const practice = (): boolean => access.status()?.venue.practice ?? market.prices.read() === 'real';
+const madeOne = () => reloadVenueReads(`next-made-wallet:${userId.read()}`);
 const person = createPerson({
   api: () => api.read(),
   userId,
@@ -483,7 +489,8 @@ const person = createPerson({
     const now = user === null ? null : get(madeWallet(user));
     return now ? map(told(now, 'Your wallet can’t be read right now.'), ({ value }) => value) : LOADING;
   }),
-  readAgain: () => reloadVenueReads(`next-made-wallet:${userId.read()}`),
+  readAgain: madeOne,
+  settle: () => ownWallet(api.read(), madeOne),
   trading: access,
 });
 
@@ -530,6 +537,7 @@ const plug: Plug = {
   dangers: withFailed(risk.dangers, owned),
   dangersWith: risk.dangersWith,
   leaving: risk.leaving,
+  walkAway: risk.walkAway,
   shared,
   holds: orders.holds,
   told: orders.told,
@@ -564,7 +572,6 @@ const plug: Plug = {
     ...day.part,
   }),
   person,
-  replay: createReplay(() => api.read()),
   rest: { ...createRest(trades, orders.preview), ...ownRules },
   review(draft, along) {
     if (topUps.isMine(draft)) return topUps.review(draft);
@@ -600,7 +607,7 @@ const door = createDoor({
   watch: userId.watch,
   arrive: pageSession.commit,
   look: () => pageSession.retryRestore(),
-  wallet: () => ownWallet(api.read(), () => reloadVenueReads(`next-made-wallet:${userId.read()}`)),
+  wallet: () => ownWallet(api.read(), madeOne, () => pick(true)),
   fromMail: () => takeFromMail(location, (to) => history.replaceState(history.state, '', to)),
 });
 

@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { EventEmitter } from 'node:events';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import {
   answerOf,
@@ -7,7 +10,9 @@ import {
   briefFor,
   citedDecisions,
   decisionText,
+  diffOf as fetchDiffOf,
   foldSection,
+  installReviewer,
   keysOf,
   passName,
   promptOf,
@@ -180,4 +185,157 @@ test('the brief keeps the slot for the standing decisions, and no review runs wi
   ]);
   await assert.rejects(standingDecisions(answer(404, {})), /could not be read \(HTTP 404\)/);
   await assert.rejects(standingDecisions(answer(200, { entries: [] })), /could not be read/);
+});
+
+// Catches: shallow diff fetching the wrong commits, or failing instead of falling back to unshallow + local merge-base.
+test('diffOf uses compare merge-base for shallow fetch and falls back to unshallow + merge-base on error', async () => {
+  const mainHead = 'a'.repeat(40);
+  const baseSha = 'b'.repeat(40);
+  const headSha = 'c'.repeat(40);
+  const sampleDiff = diffOf('services/svc-pay/src/a.ts');
+
+  const runCase = async ({ mergeBase = baseSha, compareStatus = 200, failShallowFetch = false, isShallow = true } = {}) => {
+    const gitCalls = [];
+    const git = (args) => {
+      gitCalls.push(args);
+      if (args[0] === 'rev-parse' && args[1] === 'HEAD') return `${mainHead}\n`;
+      if (args[0] === 'rev-parse' && args[1] === '--is-shallow-repository') return `${isShallow}\n`;
+      if (args[0] === 'fetch' && args.includes('--depth=1') && failShallowFetch) throw new Error('shallow fetch refused');
+      if (args[0] === 'fetch') return '';
+      if (args[0] === 'merge-base') return `${baseSha}\n`;
+      if (args[0] === 'diff') return sampleDiff;
+      throw new Error(`unexpected git ${args.join(' ')}`);
+    };
+    const fetch = async (path) => {
+      assert.equal(path, `/repos/o/r/compare/${mainHead}...${headSha}?per_page=1`);
+      return new Response(JSON.stringify(mergeBase ? { merge_base_commit: { sha: mergeBase } } : {}), { status: compareStatus });
+    };
+    const out = await fetchDiffOf({ repo: 'o/r', head: headSha, git, fetch, token: 't' });
+    assert.equal(out, sampleDiff);
+    return gitCalls;
+  };
+
+  // Happy path when main moved: fetches only [base, head] at depth=1 and skips --unshallow / merge-base.
+  const moved = await runCase();
+  assert.deepEqual(
+    moved.map((a) => a.join(' ')),
+    [
+      'rev-parse HEAD',
+      `fetch --quiet --no-tags --depth=1 origin ${baseSha} ${headSha}`,
+      `diff --no-color --no-ext-diff --no-textconv --full-index ${baseSha} ${headSha}`,
+    ],
+  );
+
+  // Happy path when PR sits on main HEAD: fetches only [head] at depth=1.
+  const onMain = await runCase({ mergeBase: mainHead });
+  assert.deepEqual(onMain[1], ['fetch', '--quiet', '--no-tags', '--depth=1', 'origin', headSha]);
+
+  // Compare error on shallow repo -> falls back to --unshallow + fetch head + local merge-base.
+  const apiDown = await runCase({ compareStatus: 500, isShallow: true });
+  assert.deepEqual(
+    apiDown.map((a) => a.join(' ')),
+    [
+      'rev-parse HEAD',
+      'rev-parse --is-shallow-repository',
+      'fetch --quiet --no-tags --unshallow origin',
+      `fetch --quiet --no-tags origin ${headSha}`,
+      `merge-base HEAD ${headSha}`,
+      `diff --no-color --no-ext-diff --no-textconv --full-index ${baseSha} ${headSha}`,
+    ],
+  );
+
+  // Shallow --depth=1 fetch failure on non-shallow repo -> skips --unshallow, still runs local merge-base.
+  const fetchErr = await runCase({ failShallowFetch: true, isShallow: false });
+  assert.ok(!fetchErr.some((a) => a.includes('--unshallow')));
+  assert.ok(fetchErr.some((a) => a[0] === 'merge-base'));
+});
+
+// Catches: installing the pinned CLI when API credit succeeds, leaking secrets to npm ci, or running concurrent npm ci installs.
+test('installReviewer installs lazily with plain env, deduplicates concurrent calls, and retries after failure', async (t) => {
+  const temp = mkdtempSync(join(tmpdir(), 'ci-review-install-'));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const env = {
+    RUNNER_TEMP: temp,
+    PATH: process.env.PATH,
+    ANTHROPIC_API_KEY_1: 'sk-secret',
+    CLAUDE_CODE_OAUTH_TOKEN: 'oauth-secret',
+    GH_TOKEN: 'gh-secret',
+  };
+
+  // ask() does not call ensureCli when an API credit key answers PASS.
+  let cliRequested = 0;
+  const creditOnly = await ask({
+    prompt: 'p',
+    tier: tierOf(''),
+    keys: keysOf(env),
+    env,
+    exec: async () => ({ out: said(), code: 0 }),
+    ensureCli: async () => (++cliRequested, '/should/not/run'),
+    log: () => {},
+  });
+  assert.equal(creditOnly.verdict, 'PASS');
+  assert.equal(cliRequested, 0);
+
+  // Concurrent installReviewer calls share one npm ci invocation, copy both manifests, and strip secrets.
+  const spawned = [];
+  const fakeSpawn = (exitCode) => (cmd, args, opts) => {
+    const child = new EventEmitter();
+    spawned.push({ cmd, args, env: opts.env });
+    queueMicrotask(() => {
+      if (exitCode === 0) {
+        const binDir = join(temp, 'reviewer/node_modules/.bin');
+        mkdirSync(binDir, { recursive: true });
+        writeFileSync(join(binDir, 'claude'), '#!/bin/sh\n');
+      }
+      child.emit('close', exitCode);
+    });
+    return child;
+  };
+
+  // First attempt fails -> clears in-flight map so a retry runs again.
+  await assert.rejects(installReviewer(env, { spawnImpl: fakeSpawn(1) }), /exited 1/);
+  assert.equal(spawned.length, 1);
+
+  // Two concurrent calls: even if npm ci creates the bin path mid-install before closing, the second caller must await close.
+  let finishInstall;
+  let finished = false;
+  const midInstallSpawn = (cmd, args, opts) => {
+    const child = new EventEmitter();
+    spawned.push({ cmd, args, env: opts.env });
+    const binDir = join(temp, 'reviewer/node_modules/.bin');
+    mkdirSync(binDir, { recursive: true });
+    writeFileSync(join(binDir, 'claude'), '#!/bin/sh\n');
+    finishInstall = () => {
+      finished = true;
+      child.emit('close', 0);
+    };
+    return child;
+  };
+  const firstP = installReviewer(env, { spawnImpl: midInstallSpawn });
+  assert.ok(existsSync(join(temp, 'reviewer/node_modules/.bin/claude')), 'binary exists mid-install');
+  let secondSettled = false;
+  const secondP = installReviewer(env, { spawnImpl: midInstallSpawn }).then((v) => ((secondSettled = true), v));
+  await new Promise((r) => setImmediate(r));
+  assert.equal(secondSettled, false, 'second caller must wait for in-flight npm ci, not return half-installed bin');
+  finishInstall();
+  const [a, b] = await Promise.all([firstP, secondP]);
+  assert.equal(finished, true);
+  assert.equal(a, join(temp, 'reviewer/node_modules/.bin/claude'));
+  assert.equal(b, a);
+  assert.equal(spawned.length, 2);
+  assert.equal(spawned[1].cmd, 'npm');
+  assert.deepEqual(spawned[1].args, ['ci', '--prefix', join(temp, 'reviewer'), '--no-audit', '--no-fund']);
+  assert.equal(spawned[1].env.ANTHROPIC_API_KEY_1, undefined);
+  assert.equal(spawned[1].env.CLAUDE_CODE_OAUTH_TOKEN, undefined);
+  assert.equal(spawned[1].env.GH_TOKEN, undefined);
+  assert.ok(existsSync(join(temp, 'reviewer/package.json')));
+  assert.ok(existsSync(join(temp, 'reviewer/package-lock.json')));
+
+  // Subsequent call finds existing binary and spawns nothing.
+  const c = await installReviewer(env, {
+    spawnImpl: () => {
+      throw new Error('should not spawn when binary exists');
+    },
+  });
+  assert.equal(c, a);
 });

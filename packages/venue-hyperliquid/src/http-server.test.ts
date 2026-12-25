@@ -436,3 +436,183 @@ describe('a caller that hangs up before its answer', () => {
     }
   });
 });
+
+describe('O(1) frozen-object ETag and 304 Not Modified (userVenueHandler)', () => {
+  // Catches: unchanged frozen AsOf reads repacking and re-sending full bodies, losing live asOf/reportedAt semantics,
+  // leaking ETags across accounts sharing a frozen singleton (e.g. EMPTY), or emitting ETags on mutating/non-AsOf routes.
+  it('emits ETag on frozen AsOf reads, returns 304 with live timestamps on match, and returns 200 on change or scope switch', async () => {
+    let now = new Date('2026-12-24T10:00:00.000Z');
+    let reportedAt: Date | null | undefined = null;
+    let frozenList: readonly unknown[] = Object.freeze([{ symbol: 'BTC-PERP' }]);
+    const emptySingleton = Object.freeze([]);
+    let accountTag = '1';
+    let wholeFrozen: Readonly<{ venueId: string; value: readonly unknown[]; asOf: Date; reportedAt: Date }> = Object.freeze({
+      venueId: 'hyperliquid-testnet',
+      value: Object.freeze([{ asset: 'USDC' }]),
+      asOf: now,
+      reportedAt: now,
+    });
+    const base = recorded();
+    const venue = Object.assign(base, {
+      markets: async () => ({
+        venueId: base.venue.id,
+        value: frozenList,
+        asOf: now,
+        ...(reportedAt !== undefined ? { reportedAt } : {}),
+      }),
+      openOrders: async () => ({
+        venueId: base.venue.id,
+        account: accountTag,
+        value: emptySingleton,
+        asOf: now,
+        reportedAt: now,
+      }),
+      balances: async () => wholeFrozen,
+      fills: async () => ({
+        venueId: base.venue.id,
+        value: emptySingleton,
+        asOf: now,
+        reportedAt: now,
+        more: true,
+      }),
+    });
+
+    const server = http.createServer(userVenueHandler(venue, info));
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    const postHttp = (path: string, body: unknown, ifNoneMatch?: string) =>
+      globalThis.fetch(`${url}${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(ifNoneMatch ? { 'if-none-match': ifNoneMatch } : {}) },
+        body: JSON.stringify(encodeVenueWire(body)),
+      });
+
+    try {
+      // 1. aroundFrozen with reportedAt: null -> 200 + ETag, then 304 with live x-venue-as-of and x-venue-reported-at: null.
+      const m1 = await postHttp('/markets', { account: null });
+      expect(m1.status).toBe(200);
+      const etag1 = m1.headers.get('etag');
+      expect(etag1).toMatch(/^"v\d+"$/);
+      expect(decodeVenueWire<{ value: unknown; reportedAt: unknown }>(await m1.json())).toMatchObject({
+        value: [{ symbol: 'BTC-PERP' }],
+        reportedAt: null,
+      });
+
+      now = new Date('2026-12-24T10:00:05.000Z');
+      const m2 = await postHttp('/markets', { account: null }, etag1!);
+      expect(m2.status).toBe(304);
+      expect(await m2.text()).toBe('');
+      expect(m2.headers.get('etag')).toBe(etag1);
+      expect(m2.headers.get('x-venue-as-of')).toBe(now.toISOString());
+      expect(m2.headers.get('x-venue-reported-at')).toBe('null');
+
+      // 2. reportedAt as Date -> ISO string header; reportedAt undefined -> header omitted.
+      reportedAt = new Date('2026-12-24T10:00:04.000Z');
+      now = new Date('2026-12-24T10:00:06.000Z');
+      const m3 = await postHttp('/markets', { account: null }, etag1!);
+      expect(m3.status).toBe(304);
+      expect(m3.headers.get('x-venue-as-of')).toBe(now.toISOString());
+      expect(m3.headers.get('x-venue-reported-at')).toBe(reportedAt.toISOString());
+
+      reportedAt = undefined;
+      now = new Date('2026-12-24T10:00:07.000Z');
+      const m4 = await postHttp('/markets', { account: null }, etag1!);
+      expect(m4.status).toBe(304);
+      expect(m4.headers.get('x-venue-as-of')).toBe(now.toISOString());
+      expect(m4.headers.get('x-venue-reported-at')).toBeNull();
+
+      // 3. New frozen value -> 200 with a new ETag immediately.
+      frozenList = Object.freeze([{ symbol: 'ETH-PERP' }]);
+      now = new Date('2026-12-24T10:00:08.000Z');
+      const m5 = await postHttp('/markets', { account: null }, etag1!);
+      expect(m5.status).toBe(200);
+      const etag5 = m5.headers.get('etag');
+      expect(etag5).toMatch(/^"v\d+"$/);
+      expect(etag5).not.toBe(etag1);
+      expect(decodeVenueWire<{ value: unknown }>(await m5.json()).value).toEqual([{ symbol: 'ETH-PERP' }]);
+
+      // 4. Whole-frozen AsOf (like PracticeVenue.markets()) also emits ETag + returns 304 until replaced.
+      const b1 = await postHttp('/balances', { account: RECORDED_ORDER_ACCOUNT });
+      expect(b1.status).toBe(200);
+      const bTag = b1.headers.get('etag');
+      expect(bTag).toMatch(/^"v\d+"$/);
+      const b2 = await postHttp('/balances', { account: RECORDED_ORDER_ACCOUNT }, bTag!);
+      expect(b2.status).toBe(304);
+      expect(b2.headers.get('x-venue-as-of')).toBe(wholeFrozen.asOf.toISOString());
+      wholeFrozen = Object.freeze({
+        venueId: 'hyperliquid-testnet',
+        value: Object.freeze([{ asset: 'ETH' }]),
+        asOf: now,
+        reportedAt: now,
+      });
+      const b3 = await postHttp('/balances', { account: RECORDED_ORDER_ACCOUNT }, bTag!);
+      expect(b3.status).toBe(200);
+      expect(b3.headers.get('etag')).not.toBe(bTag);
+
+      // 5. Same frozen EMPTY singleton with different `account` field gets a distinct ETag (never falsely 304s across accounts).
+      const o1 = await postHttp('/open-orders', { account: RECORDED_ORDER_ACCOUNT });
+      expect(o1.status).toBe(200);
+      const oTag1 = o1.headers.get('etag');
+      expect(oTag1).toMatch(/^"v\d+"$/);
+      accountTag = '2';
+      const o2 = await postHttp('/open-orders', { account: RECORDED_ORDER_ACCOUNT }, oTag1!);
+      expect(o2.status).toBe(200);
+      expect(o2.headers.get('etag')).not.toBe(oTag1);
+
+      // 6. Extra non-AsOf fields (e.g. `more: true` on paginated fills) NEVER emit ETag or return 304.
+      const f1 = await postHttp('/fills', { account: RECORDED_ORDER_ACCOUNT, since: new Date(0), past: false });
+      expect(f1.status).toBe(200);
+      expect(f1.headers.get('etag')).toBeNull();
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it('serves live 304 on unchanged recorded /markets and returns 200 with a new ETag as soon as a mark moves', async () => {
+    const replay = replayRecording(loadOrderRecording());
+    let now = RECORDED_ORDER_NOW_MS;
+    let moved = false;
+    const { server, url } = await startHyperliquidVenueServer({
+      host: '127.0.0.1',
+      port: 0,
+      appEnv: 'test',
+      clock: () => new Date(now),
+      fetch: async (target, init) => {
+        const answer = await replay(target, init);
+        if (!moved || !init.body.includes('"metaAndAssetCtxs"')) return answer;
+        const text = (await answer.text()).replace(/"markPx":"\d/g, '"markPx":"9');
+        return { ...answer, text: async () => text };
+      },
+    });
+    try {
+      const ask = (ifNoneMatch?: string) =>
+        globalThis.fetch(`${url}/markets`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', ...(ifNoneMatch ? { 'if-none-match': ifNoneMatch } : {}) },
+          body: JSON.stringify({ account: null }),
+        });
+      const r1 = await ask();
+      expect(r1.status).toBe(200);
+      const etag1 = r1.headers.get('etag');
+      expect(etag1).toMatch(/^"v\d+"$/);
+
+      now += 1_000;
+      const r2 = await ask(etag1!);
+      expect(r2.status).toBe(304);
+      expect(await r2.text()).toBe('');
+      expect(r2.headers.get('etag')).toBe(etag1);
+      expect(r2.headers.get('x-venue-as-of')).toBe(new Date(now).toISOString());
+      expect(r2.headers.get('x-venue-reported-at')).toBe('null');
+
+      moved = true;
+      now += 1_000;
+      const r3 = await ask(etag1!);
+      expect(r3.status).toBe(200);
+      expect(r3.headers.get('etag')).not.toBe(etag1);
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+});

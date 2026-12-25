@@ -1000,9 +1000,29 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     );
   }
 
+  /** Standard accounts keep a signed balance on each DEX, even without a position. A partial set can't be used as a total. */
+  private async separateEquity(user: string): Promise<NonNullable<UserVenueAccountSummary['dexEquity']>> {
+    try {
+      const listing = this.loadMarkets();
+      const value = await Promise.all(
+        this.perpDexs.map(async (dex) => {
+          const [{ dexEquityAssets }, raw] = await Promise.all([listing, this.info({ type: 'clearinghouseState', user, dex })]);
+          const asset = dexEquityAssets.get(dex);
+          if (!asset) throw new Error(`unverified collateral on ${dex}`);
+          const state = obj(raw, 'clearinghouseState');
+          return { dex, asset, equity: amt(obj(state.marginSummary, 'marginSummary').accountValue, 'accountValue') };
+        }),
+      );
+      return { known: true, value };
+    } catch (error) {
+      this.warn(`venue account: separate futures equity left unknown: ${messageOf(error)}`);
+      return { known: false };
+    }
+  }
+
   async accountSummary(account: UserVenueAccount): Promise<AsOf<UserVenueAccountSummary>> {
     const user = this.user(account);
-    const [rawState, { mode, spot, extraStates }] = await Promise.all([
+    const [rawState, { mode, spot, extraStates, dexEquity }] = await Promise.all([
       this.info({ type: 'clearinghouseState', user }),
       this.reportedMode(account).then(
         async (
@@ -1011,7 +1031,10 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           readonly mode: VenueAccountMode | null;
           readonly spot: { [key: string]: Json } | null;
           readonly extraStates: readonly { [key: string]: Json }[];
+          readonly dexEquity?: UserVenueAccountSummary['dexEquity'];
         }> => {
+          if (reported === 'standard' && this.perpDexs.length > 0)
+            return { mode: reported, spot: null, extraStates: [], dexEquity: await this.separateEquity(user) };
           if (reported !== 'unified') return { mode: reported, spot: null, extraStates: [] };
           const [rawSpot, states] = await Promise.all([
             this.info({ type: 'spotClearinghouseState', user }),
@@ -1043,6 +1066,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         marginRatio:
           !wholeUnknown && compare(equity, ZERO) > 0 ? { known: true, value: div(maintenance, equity, 'ceil') } : { known: false },
         crossAvailable: this.crossAvailableOf(p, mode, spot),
+        ...(dexEquity ? { dexEquity } : {}),
         ...(mode === 'standard' ? {} : { whole: one ? { known: true, value: one.total } : { known: false } }),
       },
       typeof p.time === 'number' ? p.time : undefined,
@@ -1643,6 +1667,9 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       const coin = str(delta.coin, 'funding coin');
       const m = await this.marketOfCoin(coin);
       const szi = amt(delta.szi, 'funding szi');
+      // External: Hyperliquid aggregates funding older than ~11-12 days into one 00:00 UTC row with `delta.nSamples` (`1..24`).
+      const samples =
+        typeof delta.nSamples === 'number' && Number.isInteger(delta.nSamples) && delta.nSamples > 1 ? delta.nSamples : undefined;
       list.push({
         paymentId,
         symbol: perpSymbolOf(m, coin),
@@ -1653,6 +1680,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         amount: amt(delta.usdc, 'funding usdc'),
         asset: PERP_COLLATERAL_ASSET,
         periodAt: new Date(time),
+        ...(samples === undefined ? {} : { samples }),
       });
     }
     list.sort((x, y) => x.periodAt.getTime() - y.periodAt.getTime() || (x.symbol < y.symbol ? -1 : x.symbol > y.symbol ? 1 : 0));

@@ -42,7 +42,7 @@ export function stopOf(v: Preview | null | undefined): {
   at: Dec | null;
   makes: Dec | null;
   near: Dec | null;
-  reach: { price: Dec; makes: Dec } | null;
+  reach: Preview['stopReach'] | null;
   whole: Dec | null;
 } {
   const own = v?.effect === 'adds' ? (v.ownIfStop ?? null) : null,
@@ -70,12 +70,32 @@ export function targetOf(v: Preview | null | undefined): { at: Dec | null; makes
 
 /** What stands beside each of these figures, the same on every screen. The prices come written the way that screen writes them. */
 export const STOP_SAYS = {
-  at: (stop: string): string => `Stop at ${stop}, about`,
-  ahead: (what: 'stop' | 'target', price: string): string => `${what === 'stop' ? 'Stop' : 'Target'} at ${price}, from now about`,
-  since: 'The same, counted from where you got in',
-  opened: (price: string): string => `The same, opened at ${price}`,
-  reach: (price: string): string => `If the stop only fills at ${price}`,
+  at: (stop: string): string => `Stop at ${stop}, estimated`,
+  ahead: (what: 'stop' | 'target', price: string): string => `${what === 'stop' ? 'Stop' : 'Target'} at ${price}, estimated from now`,
+  since: 'From your entry',
+  opened: (price: string): string => `If you get in at ${price}`,
+  reach: ({ forced, whole }: NonNullable<Preview['stopReach']>, price: string): string =>
+    forced ? `At worst, ${whole ? 'the whole trade ' : ''}closed by the exchange near ${price}` : `If the stop only fills at ${price}`,
+  /** The same in one small line under the stop's own figure. `makes` null: nobody can count it, so only what happens is said. */
+  beside: (reach: NonNullable<Preview['stopReach']>, makes: string | null, price: string): string => {
+    if (makes === null) return STOP_SAYS.reach(reach, price);
+    if (!reach.forced) return `${makes} if it only fills at ${price}`;
+    return `${makes} at worst, ${reach.whole ? 'the whole trade ' : ''}closed by the exchange near ${price}`;
+  },
 } as const;
+type End = 'stop' | 'target';
+const NAME = { stop: 'Stop', target: 'Target' } as const;
+/** The name of one that isn't at the exchange yet, so that nobody takes it for one that protects already. `moves`: another one stands there until then. */
+export const notSet = (what: End, moves = false): string => `${moves ? `New ${what}` : NAME[what]}, not set yet`;
+/** Over the field for its price. `mark`: the exchange fires it by the mark price, not by the last trade. For a coin our own service watches the price. */
+export const endLabel = (what: End, long: boolean, mark: boolean): string => {
+  const it = mark ? 'the mark price' : 'it';
+  if (what === 'stop') return long ? `Sell if ${it} falls to` : `Buy back if ${it} rises to`;
+  return `${long ? 'Sell' : 'Buy back'} when ${it} reaches`;
+};
+/** The words on its line in the chart. `makes`: what it makes there, as that screen writes it. */
+export const onLine = (what: End, yet: { moves: boolean } | null, makes: string | null, now: boolean): string =>
+  `${yet ? notSet(what, yet.moves) : NAME[what]}${makes ? `${yet ? ':' : ''} ${makes}${now ? ' from now' : ''}` : ''}`;
 /** Where the exchange closes the trade by force, now and once this is through. Null: nobody can tell, and then nothing is said. */
 export const endsAt = (v: Preview | null | undefined, say: (at: Dec) => string): string | null => {
   if (!v) return null;
@@ -84,4 +104,4 @@ export const endsAt = (v: Preview | null | undefined, say: (at: Dec) => string):
   if (after === null) return null;
   return before === null || before === after ? say(after) : `${say(before)} → ${say(after)}`;
 };
-export const AHEAD_FOOT = 'What the trade still brings there, counted from the price of now, the fee of leaving paid.';
+export const AHEAD_FOOT = 'Estimated from now, including the exit fee.';

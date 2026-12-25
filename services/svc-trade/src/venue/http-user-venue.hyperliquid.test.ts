@@ -2,7 +2,7 @@ import type http from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatAmount } from '@intafaced/ledger-client/money';
 import { loadOrderRecording, RECORDED_ORDER_NOW_MS, replayRecording, startHyperliquidVenueServer } from '@intafaced/venue-hyperliquid';
-import { encodeVenueWire, venueWireText } from '@intafaced/venue-contracts';
+import { encodeVenueWire, isLastingWire, venueWireText } from '@intafaced/venue-contracts';
 import { HttpUserVenue } from './http-user-venue.js';
 import { inOrderLane, inWatchLane } from './venue-lane.js';
 
@@ -47,6 +47,58 @@ describe('the Hyperliquid test network behind the HTTP venue protocol (hl-record
     expect(before).toMatch(/^[1-8]/);
     expect(await btcMark()).toBe(before?.replace(/^\d/, '9'));
   });
+
+  // Catches: HttpUserVenue failing to negotiate ETag / 304 end-to-end with the Hyperliquid server or losing lastingWire reuse.
+  it('negotiates If-None-Match / 304 Not Modified end-to-end over HTTP and preserves the exact lastingWire reference', async () => {
+    const replay = replayRecording(loadOrderRecording());
+    let now = RECORDED_ORDER_NOW_MS;
+    let moved = false;
+    const started = await startHyperliquidVenueServer({
+      host: '127.0.0.1',
+      port: 0,
+      appEnv: 'test',
+      clock: () => new Date(now),
+      fetch: async (url, init) => {
+        const answer = await replay(url, init);
+        if (!moved || !init.body.includes('"metaAndAssetCtxs"')) return answer;
+        const text = (await answer.text()).replace(/"markPx":"\d/g, '"markPx":"9');
+        return { ...answer, text: async () => text };
+      },
+    });
+    server = started.server;
+
+    const observed: Array<{ path: string; ifNoneMatch: string | null; status: number }> = [];
+    const spyingFetch: typeof fetch = async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      const headers = new Headers(init?.headers);
+      const res = await globalThis.fetch(input, init);
+      if (path === '/markets') observed.push({ path, ifNoneMatch: headers.get('if-none-match'), status: res.status });
+      return res;
+    };
+    const venue = await HttpUserVenue.connect({ baseUrl: started.url, timeoutMs: 5_000, fetch: spyingFetch });
+
+    const first = await venue.markets(null);
+    now += 2_000;
+    const second = await venue.markets(null);
+    expect(second.value).toBe(first.value);
+    expect(isLastingWire(second.value)).toBe(true);
+    expect(second.asOf).toEqual(new Date(now));
+    expect(second.reportedAt).toBeNull();
+    expect(venueWireText(second)).toBe(JSON.stringify(encodeVenueWire(second)));
+
+    moved = true;
+    now += 2_000;
+    const third = await venue.markets(null);
+    expect(third.value).not.toBe(first.value);
+    expect(third.asOf).toEqual(new Date(now));
+
+    expect(observed).toHaveLength(3);
+    expect(observed[0]).toMatchObject({ path: '/markets', ifNoneMatch: null, status: 200 });
+    expect(observed[1]!.ifNoneMatch).toMatch(/^"v\d+"$/);
+    expect(observed[1]!.status).toBe(304);
+    expect(observed[2]!.ifNoneMatch).toBe(observed[1]!.ifNoneMatch);
+    expect(observed[2]!.status).toBe(200);
+  });
 });
 
 describe('the long lists of accounts', () => {
@@ -83,6 +135,62 @@ describe('the long lists of accounts', () => {
     expect(again.value.slice(6, 8).map((f) => f.realisedPnl && formatAmount(f.realisedPnl))).toEqual(['4.9', '5']);
     expect(again.asOf).toEqual(new Date(3_000));
     expect(venueWireText(theirs)).toBe(JSON.stringify(encodeVenueWire(theirs)));
+  });
+
+  // Catches: small market-wide lists skipping sameList() because of LONG_LIST, forcing JSON.parse + decodeVenueWire on every read, or keeping stale prices after a change.
+  it('reuses decoded /perpetual-prices, /spot-now, and /spot-days lists below LONG_LIST while updating asOf and reflecting changes at once', async () => {
+    let now = 0;
+    let moved = false;
+    const said = vi.fn(async (url: Parameters<typeof fetch>[0]) => {
+      const path = new URL(String(url)).pathname;
+      if (path === '/venue')
+        return Response.json({ venue: { id: 'practice', displayName: 'TEST', proofLevel: 'simulator' }, chainId: 1, deposit: null });
+      const at = new Date((now += 1_000)).toISOString();
+      if (path === '/perpetual-prices') {
+        return Response.json({
+          venueId: 'practice',
+          value: [{ symbol: 'BTC-PERP', markPrice: moved ? '101000' : '100000', indexPrice: '100000' }],
+          asOf: at,
+          reportedAt: at,
+        });
+      }
+      if (path === '/spot-now') {
+        return Response.json({
+          venueId: 'practice',
+          value: [{ symbol: 'BTC-USDC', bid: moved ? '100990' : '99990', ask: '100010', newest: null }],
+          asOf: at,
+          reportedAt: at,
+        });
+      }
+      if (path === '/spot-days') {
+        return Response.json({
+          venueId: 'practice',
+          value: [{ symbol: 'BTC-USDC', openPrice: moved ? '99500' : '98000' }],
+          asOf: at,
+          reportedAt: at,
+        });
+      }
+      throw new Error(`unexpected path ${path}`);
+    });
+    const venue = await HttpUserVenue.connect({ baseUrl: 'http://test.invalid', timeoutMs: 1_000, fetch: said });
+
+    const [p1, n1, d1] = [await venue.perpetualPrices(), await venue.spotNow(), await venue.spotDays()];
+    const [p2, n2, d2] = [await venue.perpetualPrices(), await venue.spotNow(), await venue.spotDays()];
+    expect(p2.value).toBe(p1.value);
+    expect(n2.value).toBe(n1.value);
+    expect(d2.value).toBe(d1.value);
+    expect(p2.asOf.getTime()).toBeGreaterThan(p1.asOf.getTime());
+    expect(n2.asOf.getTime()).toBeGreaterThan(n1.asOf.getTime());
+    expect(d2.asOf.getTime()).toBeGreaterThan(d1.asOf.getTime());
+
+    moved = true;
+    const [p3, n3, d3] = [await venue.perpetualPrices(), await venue.spotNow(), await venue.spotDays()];
+    expect(p3.value).not.toBe(p1.value);
+    expect(n3.value).not.toBe(n1.value);
+    expect(d3.value).not.toBe(d1.value);
+    expect(formatAmount(p3.value[0]!.markPrice)).toBe('101000');
+    expect(formatAmount(n3.value[0]!.bid!)).toBe('100990');
+    expect(formatAmount(d3.value[0]!.openPrice!)).toBe('99500');
   });
 });
 
@@ -314,5 +422,251 @@ describe('concurrent read singleflight', () => {
     expect(calls.filter((c) => c.path === '/balances')).toHaveLength(4);
     for (const item of pending.splice(0)) item.release(Response.json({ venueId: 'practice', value: [], asOf: t2, reportedAt: t2 }));
     await Promise.all([preUndo, postUndo]);
+  });
+
+  // Catches: duplicate concurrent /order-by-client-id or /withdrawal reads hammering the venue, or post-submit lookups joining stale pre-submit reads.
+  it('coalesces concurrent /order-by-client-id and /withdrawal reads, isolates keys and lanes, and invalidates on submit()', async () => {
+    const { pending, calls, fetchImpl } = deferredFetch();
+    const venue = await HttpUserVenue.connect({ baseUrl: 'http://test.invalid', timeoutMs: 2_000, fetch: fetchImpl });
+    const t0 = '2026-12-24T10:00:00.000Z';
+    const t1 = '2026-12-24T10:00:01.000Z';
+    const t2 = '2026-12-24T10:00:02.000Z';
+
+    const o1 = venue.orderByClientId(acct('0x01'), 'cloid-1');
+    const o2 = venue.orderByClientId(acct('0x01'), 'cloid-1');
+    const oOtherId = venue.orderByClientId(acct('0x01'), 'cloid-2');
+    const oOtherAcct = venue.orderByClientId(acct('0x02'), 'cloid-1');
+    const oOrderLane = inOrderLane(() => venue.orderByClientId(acct('0x01'), 'cloid-1'));
+    expect(calls.filter((c) => c.path === '/order-by-client-id')).toHaveLength(4);
+
+    const w1 = venue.withdrawal(acct('0x01'), '1001');
+    const w2 = venue.withdrawal(acct('0x01'), '1001');
+    const wOtherNonce = venue.withdrawal(acct('0x01'), '1002');
+    const wOtherAcct = venue.withdrawal(acct('0x02'), '1001');
+    const wWatchLane = inWatchLane(() => venue.withdrawal(acct('0x01'), '1001'));
+    expect(calls.filter((c) => c.path === '/withdrawal')).toHaveLength(4);
+
+    for (const item of pending.splice(0)) item.release(Response.json({ venueId: 'practice', value: null, asOf: t0, reportedAt: t0 }));
+    const [ro1, ro2, , , , rw1, rw2] = await Promise.all([
+      o1,
+      o2,
+      oOtherId,
+      oOtherAcct,
+      oOrderLane,
+      w1,
+      w2,
+      wOtherNonce,
+      wOtherAcct,
+      wWatchLane,
+    ]);
+    expect(ro2).toBe(ro1);
+    expect(rw2).toBe(rw1);
+
+    // Epoch invalidation: submit() for 0x01 invalidates in-flight /order-by-client-id and /withdrawal for 0x01, never for 0x02.
+    const prepared = {
+      venueId: 'practice',
+      account: acct('0x01'),
+      signer: { role: 'owner' as const, address: '0x01' },
+      intent: { kind: 'cancel_order' as const, symbol: 'BTC-PERP', clientOrderKey: 'k1' },
+      nonce: '1',
+      venueClientOrderId: null,
+      typedData: { domain: {}, types: {}, primaryType: 'T', message: {} },
+      digest: `0x${'2'.repeat(64)}`,
+      builderFee: null,
+      preparedAt: new Date(t0),
+    };
+    const sig = { signedBy: '0x01', digest: prepared.digest, signature: '0xabcd' };
+
+    const preOrder = venue.orderByClientId(acct('0x01'), 'cloid-1');
+    const preWithdraw = venue.withdrawal(acct('0x01'), '1001');
+    const otherPreOrder = venue.orderByClientId(acct('0x02'), 'cloid-1');
+
+    const sub = venue.submit(prepared, sig);
+    const otherDuringOrder = venue.orderByClientId(acct('0x02'), 'cloid-1');
+    const subItem = pending.find((p) => p.path === '/submit')!;
+    pending.splice(pending.indexOf(subItem), 1);
+    subItem.release(Response.json({ definite: true, accepted: true, venueRef: '1', order: null, asOf: t1 }));
+    await sub;
+
+    const postOrder1 = venue.orderByClientId(acct('0x01'), 'cloid-1');
+    const postOrder2 = venue.orderByClientId(acct('0x01'), 'cloid-1');
+    const postWithdraw1 = venue.withdrawal(acct('0x01'), '1001');
+    const postWithdraw2 = venue.withdrawal(acct('0x01'), '1001');
+
+    const orders01 = pending.filter((p) => p.path === '/order-by-client-id' && p.body.includes('0x01'));
+    const orders02 = pending.filter((p) => p.path === '/order-by-client-id' && p.body.includes('0x02'));
+    const withdraws01 = pending.filter((p) => p.path === '/withdrawal' && p.body.includes('0x01'));
+    expect(orders01).toHaveLength(2);
+    expect(orders02).toHaveLength(1);
+    expect(withdraws01).toHaveLength(2);
+
+    orders01[0]!.release(Response.json({ venueId: 'practice', value: null, asOf: t0, reportedAt: t0 }));
+    orders01[1]!.release(Response.json({ venueId: 'practice', value: null, asOf: t2, reportedAt: t2 }));
+    orders02[0]!.release(Response.json({ venueId: 'practice', value: null, asOf: t0, reportedAt: t0 }));
+    withdraws01[0]!.release(Response.json({ venueId: 'practice', value: null, asOf: t0, reportedAt: t0 }));
+    withdraws01[1]!.release(Response.json({ venueId: 'practice', value: null, asOf: t2, reportedAt: t2 }));
+    pending.length = 0;
+
+    const [rPreO, rPostO1, rPostO2, rPreW, rPostW1, rPostW2, rOtherO1, rOtherO2] = await Promise.all([
+      preOrder,
+      postOrder1,
+      postOrder2,
+      preWithdraw,
+      postWithdraw1,
+      postWithdraw2,
+      otherPreOrder,
+      otherDuringOrder,
+    ]);
+    expect(rPreO.asOf).toEqual(new Date(t0));
+    expect(rPostO1.asOf).toEqual(new Date(t2));
+    expect(rPostO2).toBe(rPostO1);
+    expect(rPreW.asOf).toEqual(new Date(t0));
+    expect(rPostW1.asOf).toEqual(new Date(t2));
+    expect(rPostW2).toBe(rPostW1);
+    expect(rOtherO2).toBe(rOtherO1);
+  });
+});
+
+describe('HTTP ETag 304 reuse and per-account invalidation', () => {
+  const venueInfo = { venue: { id: 'practice', displayName: 'TEST', proofLevel: 'simulator' }, chainId: 1, deposit: null };
+  const acct = (owner: string, subAccount: string | null = null) => ({ venueId: 'practice', owner, subAccount });
+
+  // Catches: two accounts sharing cached ETags, submit()/account mutations failing to evict cached ETags,
+  // reportedAt null vs Date vs undefined being confused on 304, or /prepare and /submit ever sending If-None-Match.
+  it('reconstructs exact AsOf on 304, isolates accounts and sub-accounts, evicts on submit/mutation, and rejects malformed 304', async () => {
+    const requests: Array<{ path: string; body: string; ifNoneMatch: string | null }> = [];
+    const t0 = '2026-12-24T10:00:00.000Z';
+    const t1 = '2026-12-24T10:00:01.000Z';
+    const t2 = '2026-12-24T10:00:02.000Z';
+    const t3 = '2026-12-24T10:00:03.000Z';
+    let next304ReportedAt: 'date' | 'null' | 'omit' | 'invalid-asof' | 'mismatch-etag' = 'date';
+
+    const fetchImpl = vi.fn(async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const path = new URL(String(url)).pathname;
+      if (path === '/venue') return Response.json(venueInfo);
+      const body = String(init?.body ?? '');
+      const ifNoneMatch = new Headers(init?.headers).get('if-none-match');
+      requests.push({ path, body, ifNoneMatch });
+
+      if (path === '/balances') {
+        const { account } = JSON.parse(body) as { account: { owner: string; subAccount: string | null } };
+        const key = `${account.owner}:${account.subAccount ?? ''}`;
+        const etag = `"v-${key}"`;
+        if (ifNoneMatch === etag) {
+          if (next304ReportedAt === 'invalid-asof') {
+            return new Response(null, { status: 304, headers: { etag, 'x-venue-as-of': 'not-a-date' } });
+          }
+          if (next304ReportedAt === 'mismatch-etag') {
+            return new Response(null, { status: 304, headers: { etag: '"v-wrong"', 'x-venue-as-of': t2 } });
+          }
+          const headers: Record<string, string> = { etag, 'x-venue-as-of': t1 };
+          if (next304ReportedAt === 'date') headers['x-venue-reported-at'] = t0;
+          else if (next304ReportedAt === 'null') headers['x-venue-reported-at'] = 'null';
+          return new Response(null, { status: 304, headers });
+        }
+        const free = account.owner === '0x01' ? (account.subAccount ? '50' : '100') : '250';
+        return new Response(
+          JSON.stringify({
+            venueId: 'practice',
+            account: key,
+            value: [{ asset: 'USDC', free, locked: '0', total: free }],
+            asOf: t0,
+            reportedAt: t0,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json', etag } },
+        );
+      }
+
+      if (path === '/prepare') {
+        return Response.json({
+          venueId: 'practice',
+          account: acct('0x01'),
+          signer: { role: 'owner', address: '0x01' },
+          intent: { kind: 'cancel_order', symbol: 'BTC-PERP', clientOrderKey: 'k1' },
+          nonce: '1',
+          venueClientOrderId: null,
+          typedData: { domain: {}, types: {}, primaryType: 'T', message: {} },
+          digest: `0x${'1'.repeat(64)}`,
+          builderFee: null,
+          preparedAt: t2,
+        });
+      }
+      if (path === '/submit') {
+        return Response.json({ definite: true, accepted: true, venueRef: '1', order: null, asOf: t2 });
+      }
+      if (path === '/undo-copy') {
+        return Response.json({ venueId: 'practice', value: { stands: null }, asOf: t3, reportedAt: t3 });
+      }
+      return new Response('not found', { status: 404 });
+    });
+
+    const venue = await HttpUserVenue.connect({ baseUrl: 'http://test.invalid', timeoutMs: 2_000, fetch: fetchImpl });
+
+    // Strict per-account and per-subAccount ETag isolation.
+    const a1 = await venue.balances(acct('0x01'));
+    const a1Sub = await venue.balances(acct('0x01', '0xsub'));
+    const a2 = await venue.balances(acct('0x02'));
+    expect(requests.slice(0, 3).map((r) => r.ifNoneMatch)).toEqual([null, null, null]);
+    expect(a1.value.map((b) => formatAmount(b.free))).toEqual(['100']);
+    expect(a1Sub.value.map((b) => formatAmount(b.free))).toEqual(['50']);
+    expect(a2.value.map((b) => formatAmount(b.free))).toEqual(['250']);
+
+    // 304 with Date, null, and omitted reportedAt preserves exact object reference and exact reportedAt semantics.
+    next304ReportedAt = 'date';
+    const a1Date = await venue.balances(acct('0x01'));
+    expect(a1Date.value).toBe(a1.value);
+    expect(a1Date.venueId).toBe('practice');
+    expect(a1Date.account).toBe('0x01:');
+    expect(a1Date.asOf).toEqual(new Date(t1));
+    expect(a1Date.reportedAt).toEqual(new Date(t0));
+    expect(isLastingWire(a1Date.value)).toBe(true);
+    expect(venueWireText(a1Date)).toBe(JSON.stringify(encodeVenueWire(a1Date)));
+
+    next304ReportedAt = 'null';
+    const a1Null = await venue.balances(acct('0x01'));
+    expect(a1Null.value).toBe(a1.value);
+    expect(a1Null.reportedAt).toBeNull();
+
+    next304ReportedAt = 'omit';
+    const a1Omit = await venue.balances(acct('0x01'));
+    expect(a1Omit.value).toBe(a1.value);
+    expect('reportedAt' in a1Omit).toBe(false);
+
+    // Malformed 304 (invalid x-venue-as-of or mismatched ETag) surfaces as a clean venue_down refusal.
+    next304ReportedAt = 'invalid-asof';
+    await expect(venue.balances(acct('0x01'))).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
+    next304ReportedAt = 'mismatch-etag';
+    await expect(venue.balances(acct('0x01'))).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
+    next304ReportedAt = 'date';
+
+    // /prepare and /submit never send If-None-Match; submit() evicts 0x01's cached ETags while keeping 0x02's intact.
+    const prepared = await venue.prepare(
+      acct('0x01'),
+      { role: 'owner', address: '0x01' },
+      { kind: 'cancel_order', symbol: 'BTC-PERP', clientOrderKey: 'k1' },
+    );
+    expect(requests.at(-1)).toMatchObject({ path: '/prepare', ifNoneMatch: null });
+
+    await venue.submit(prepared, { signedBy: '0x01', digest: prepared.digest, signature: '0xabcd' });
+    expect(requests.at(-1)).toMatchObject({ path: '/submit', ifNoneMatch: null });
+
+    // After submit() for 0x01: 0x01 and 0x01/sub send NO If-None-Match, while 0x02 STILL sends its cached ETag.
+    await venue.balances(acct('0x01'));
+    expect(requests.at(-1)?.ifNoneMatch).toBeNull();
+    await venue.balances(acct('0x01', '0xsub'));
+    expect(requests.at(-1)?.ifNoneMatch).toBeNull();
+    const a2Again = await venue.balances(acct('0x02'));
+    expect(requests.at(-1)?.ifNoneMatch).toBe('"v-0x02:"');
+    expect(a2Again.value).toBe(a2.value);
+
+    // Account-mutating reads (e.g. /undo-copy) also clear cached ETags for that account only.
+    await venue.balances(acct('0x01'));
+    expect(requests.at(-1)?.ifNoneMatch).toBe('"v-0x01:"');
+    await venue.undoCopy(acct('0x01'), { stands: 'copy-1', evenTraded: false });
+    expect(requests.at(-1)).toMatchObject({ path: '/undo-copy', ifNoneMatch: null });
+    await venue.balances(acct('0x01'));
+    expect(requests.at(-1)?.ifNoneMatch).toBeNull();
+    await venue.balances(acct('0x02'));
+    expect(requests.at(-1)?.ifNoneMatch).toBe('"v-0x02:"');
   });
 });

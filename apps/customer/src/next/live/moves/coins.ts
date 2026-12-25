@@ -35,7 +35,7 @@ import { PRICE_LIVES_MS } from '../orders/facts';
 import { arrived, heldBack } from '../orders/holds';
 import { isVenueOrderWorking } from '../orders/order-status';
 import { nearStep } from '../orders/so-far';
-import { ANOTHER_ACCOUNT, bothFirst, clock, feeFirst, notSent, refusedAs, shown, type Refusal } from '../orders/words';
+import { ANOTHER_ACCOUNT, bothFirst, clock, feeFirst, notSent, refusedAs, shown, waitsForPrices, type Refusal } from '../orders/words';
 import { PAUSED, sizeOf, swapOf, waitingFor, wayOf, type AskFacts, type Sized } from './coin-ask';
 import {
   apartWords,
@@ -93,7 +93,7 @@ const NOTHING: Short = { equity: null, free: null, marginUsed: null };
 /** What a screen shows before anybody presses: what is known this moment, or why it isn't. */
 export interface Glance {
   /** The market list also knows about pairs that no longer allow instant conversions. */
-  readonly limited: (from: string, to: string) => { status: 'limit_only' | 'cancel_only'; pair: ConvertPair } | null;
+  readonly limited: (from: string, to: string) => { status: 'limit_only' | 'cancel_only'; pair: ConvertPair; pricesAway?: boolean } | null;
   readonly pairs: () => ConvertPairs | { readonly why: string };
   readonly have: (pair: ConvertPair) => Have | { readonly why: string };
   readonly around: (pair: ConvertPair, side: CoinSide) => Around;
@@ -113,6 +113,7 @@ export interface CoinsDeps {
   readonly waiting: (draft: Draft) => Preview;
   /** Null: nobody has said yet what this wallet allowed here. */
   readonly missing: () => readonly Allow[] | null;
+  readonly unread: () => readonly Allow[] | null;
   /** Answers as soon as it is known whether this browser may trade, or that nobody can say. */
   readonly mayTrade: () => Promise<boolean | null>;
   readonly offer: (what: Offered) => NonNullable<Problem['next']>;
@@ -222,8 +223,10 @@ export function createCoins(deps: CoinsDeps) {
     const { owner } = acting();
     if (owner && unconfirmed === owner) return [{ field: 'account', words: CONFIRM_WALLET.words, weight: 'stops', next: confirm(owner) }];
     const lacks = missing();
-    // Without this a form offers its review first and asks for the permission a moment later, on the same button.
-    if (!lacks) return [{ field: 'account', words: 'Checking that you can trade.', weight: 'stops', reading: true }];
+    const unread = deps.unread();
+    // Wait for both answers on a sale so trading and the fee can still be offered together.
+    if (!lacks || !unread || unread.includes('trading') || (side === 'sell' && unread.includes('fee')))
+      return [{ field: 'account', words: 'Checking that you can trade.', weight: 'stops', reading: true }];
     const fee = side === 'sell' && lacks.includes('fee');
     if (!lacks.includes('trading') && !fee) return [];
     const first = lacks.includes('trading') ? tradingFirst(fee) : { words: feeFirst(status()).words, next: offer('fee') };
@@ -279,7 +282,11 @@ export function createCoins(deps: CoinsDeps) {
     if ('why' in pairs) return stops('market', pairs.why);
     if (pairs.paused) return stops('market', PAUSED);
     const limited = glance.limited(ask.from, ask.to);
-    if (limited?.status === 'cancel_only') return stops('market', `${limited.pair.base} takes no new orders right now.`);
+    if (limited?.status === 'cancel_only')
+      return stops(
+        'market',
+        limited.pricesAway ? waitsForPrices(limited.pair.base) : `${limited.pair.base} takes no new orders right now.`,
+      );
     if (limited && ask.at === undefined) return stops('market', `${limited.pair.base} takes only limit orders right now.`);
     // Only the ordinary signed limit order path can take a pair absent from instant conversions.
     const way = wayOf(limited ? { ...pairs, pairs: [limited.pair] } : pairs, ask.from, ask.to);

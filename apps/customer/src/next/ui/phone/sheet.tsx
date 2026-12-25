@@ -3,7 +3,7 @@
  * first line when it is scrolled to the top; let go it keeps the finger's speed; in the air it can be taken again. From the left edge it is
  * pushed aside: one step back. A coin rises out of the line that was pressed, and goes back into it.
  */
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type JSX } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type JSX } from 'react';
 import { ColIs, HouseIs, Sign, type Col, type House } from '../columns/kit.tsx';
 import { Guard } from '../columns/guard.tsx';
 import { PageOf } from '../columns/pages.tsx';
@@ -14,13 +14,13 @@ import { CoinSlim, PhoneCoin } from './coin.tsx';
 import { PhoneDeal } from './deal.tsx';
 import { AlertForm, CloseForm, ExitForm, MarginForm, SellForm, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';
 import { Lens } from './lens.tsx';
-import { useKeyboard, type Any, type Keyboard } from './opens.ts';
+import { Opens, useKeyboard, useOpens, type Any, type Keyboard, type Open } from './opens.ts';
 import { MarketsList } from './rooms.tsx';
 import { Slide, depthOf, give, rest, type Part } from './slide.ts';
 import { PhoneSure, PhoneSureMoney, PhoneSureSell } from './sure.tsx';
 import { ShareTrade, TakenForm } from './taken.tsx';
 import { AccountSheet } from '../you/sheet.tsx';
-import { EDGE, SWIPES, meant, type From } from './touch.ts';
+import { EDGE, SWIPES, type From } from './touch.ts';
 import { useOnLayout } from '../columns/kept.ts';
 
 export interface Sheet {
@@ -77,6 +77,14 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
     move_ = useRef<{ fly(out: boolean, v?: number): void } | null>(null),
     speed = useRef(0);
   const col = useMemo<Col>(() => ({ lane: 'sheet', at, pick: null, span: 1, rows: 34, next, from }), [at, next, from]);
+  // Bind this sheet's stable id so async callbacks (e.g. a receipt arriving after the review was dismissed) never overwrite a newer sheet at its old index.
+  const parentOpen = useOpens(),
+    parentHouse = useContext(HouseIs),
+    sheetOpen = useCallback<Open>(
+      (page, to, fromId) => parentOpen(page, to, fromId ?? (to === at ? sheet.id : undefined)),
+      [parentOpen, at, sheet.id],
+    ),
+    sheetHouse = useMemo<House>(() => ({ ...parentHouse, open: (_lane, to, _id, page) => sheetOpen(page, to) }), [parentHouse, sheetOpen]);
   // The keyboard makes the sheet shorter: the field that is typed in stays whole, also above a button that is held at the bottom, and also when the next one is touched.
   useEffect(() => {
     if (!types || !top) return;
@@ -327,7 +335,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         }
         taken = true;
         if (!pushed && !caught && !late) aside = false;
-        // It was on its way out: only a finger that moves takes it, so that a quick press goes to the page under it.
+        // Only a drag can catch a sheet on its way out.
         if (late) {
           late = false;
           caught = true;
@@ -377,18 +385,9 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
           let_(false, e.timeStamp);
           return;
         }
-        // A quick press while it leaves is meant for what comes to light under it.
+        // A tap that began on the sheet belongs to it, even as a button appears underneath.
         late = may = false;
         e.preventDefault();
-        const t = e.changedTouches[0];
-        if (!t || Math.abs(t.clientX - x0) + Math.abs(t.clientY - y0) > 12) return;
-        box.style.pointerEvents = 'none';
-        const on = document.elementFromPoint(t.clientX, t.clientY)?.closest<HTMLElement>('button,[role=button]') ?? null;
-        box.style.pointerEvents = '';
-        if (on && !box.contains(on)) {
-          meant(on);
-          on.click();
-        }
       },
       cancel = (): void => let_(true);
     const edge = (e: TouchEvent): void => {
@@ -457,20 +456,24 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         tabIndex={-1}
       >
         <Lens sheet edge={18} />
-        <div className={`sh-slim${slim === null ? '' : ' on'}`} aria-hidden={slim === null}>
+        <div className={`sh-slim${slim === null ? '' : ' on'}`} aria-hidden={slim === null} inert={!on}>
           {p.k === 'coin' ? <CoinSlim id={p.id} /> : <b>{slim ?? ''}</b>}
         </div>
-        <div className="sh-head">
+        <div className="sh-head" inert={!on}>
           <i className="grab" />
           <button type="button" className="sh-x" aria-label="Close this page" onClick={close}>
             <Sign of="shut" />
           </button>
         </div>
-        <ColIs.Provider value={col}>
-          <div className={`sh-in${p.k === 'coin' ? ' coinpage' : ''}`} data-open={FORMS.has(p.k) || undefined}>
-            <Guard close={close}>{body(p, at)}</Guard>
-          </div>
-        </ColIs.Provider>
+        <HouseIs.Provider value={sheetHouse}>
+          <Opens.Provider value={sheetOpen}>
+            <ColIs.Provider value={col}>
+              <div className={`sh-in${p.k === 'coin' ? ' coinpage' : ''}`} data-open={FORMS.has(p.k) || undefined} inert={!on}>
+                <Guard close={close}>{body(p, at)}</Guard>
+              </div>
+            </ColIs.Provider>
+          </Opens.Provider>
+        </HouseIs.Provider>
       </div>
     </>
   );

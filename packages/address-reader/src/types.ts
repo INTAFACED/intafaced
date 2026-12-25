@@ -141,6 +141,8 @@ export interface RealFunding {
   /** Below zero: it was paid. */
   readonly amount: Amount;
   readonly atMs: number;
+  /** Number of hourly funding settlements summed into this UTC-day row (`>= 2`). Absent on single-hour rows. */
+  readonly samples?: number;
 }
 
 /** What came to the account or left it without a trade. */
