@@ -180,11 +180,11 @@ function between(get: Get): Answer<readonly Way[]> {
 }
 /** What lies in each of the person's places by itself. In trading that is the cash: its worth changes with every price. */
 function lyingNow(get: Get, networks: Seen['wallet'], bank: Seen['spending']): Lying[] {
-  const cash = account.balances(get);
+  const [cash, now] = [account.balances(get), account.summary(get)];
   const known = (coins: Answer<readonly Coin[]>) => (has(coins) && !coins.late ? coins.value.filter((one) => one.sure) : null);
   const rows = has(cash) && !cash.late ? cash.value.map(({ asset, total }) => ({ asset: coinName(asset), amount: total })) : null;
   return [
-    { id: 'trading', where: 'trading', coins: rows },
+    { id: 'trading', where: 'trading', coins: rows, worth: has(now) && !now.late ? account.worthNow(now.value) : null },
     ...networks.map(({ chainId, coins, unread }): Lying => ({ id: `wallet-${chainId}`, where: 'wallet', coins: known(coins), unread })),
     ...(bank ? [{ id: 'spending', where: 'spending' as const, coins: known(map(bank, (one) => one.coins)) }] : []),
   ];
@@ -202,10 +202,20 @@ function pricesOf(prices: Answer<Readonly<Record<string, Quote>>>): Pick<Seen, '
 }
 
 const once = createOnce();
+let whole: { readonly whose: string; readonly seen: Answer<Seen> } | null = null;
+/** While only one of trading's two reads has a move, the sum of the moment before stands: it was right, and in a second or two it is again. */
 function seenNow(get: Get): Answer<Seen> {
+  const whose = account.whose(get) ?? '';
+  const [coins, bank] = [wallet(get), spending(get)];
+  const moving = once(whose, lyingNow(get, coins, bank), between(get));
+  const seen = seenOf(get, coins, bank, moving);
+  if (moving.apart && whole?.whose === whose && has(whole.seen) && has(seen)) return whole.seen;
+  whole = { whose, seen };
+  return seen;
+}
+function seenOf(get: Get, coins: Seen['wallet'], bank: Seen['spending'], moving: Seen['between']): Answer<Seen> {
   const { address } = get(owner);
-  const [own, coins, bank, prices] = [trading(get), wallet(get), spending(get), asAnswer(get(quotes))];
-  const moving = once(account.whose(get) ?? '', lyingNow(get, coins, bank), between(get));
+  const [own, prices] = [trading(get), asAnswer(get(quotes))];
   const copied = copyStands(get);
   const till = bank ? intoSpending(get) : null;
   const parts: readonly Answer<unknown>[] = [own, ...coins.map((one) => one.coins), ...(bank ? [bank] : []), moving, prices];

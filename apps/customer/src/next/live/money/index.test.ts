@@ -1060,6 +1060,8 @@ describe('whose money it is', () => {
 
     // trading is read again, and no list knows of it: the total goes on without the fee, and the month waits
     reading('b:0xann').set(ok([{ asset: 'USDC', free: '920.5', locked: '0', total: '920.5' }]));
+    // its other read doesn't have it yet, and with it on its way it would count twice
+    expect(said()).toEqual(['1520.5', '0', '1520.5']);
     reading('perps-account-summary:0xann').set(
       ok({ asset: 'USDC', equity: '920.5', free: '920.5', usedMargin: '0', withdrawable: '920.5' }),
     );
