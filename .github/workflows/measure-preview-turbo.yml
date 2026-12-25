@@ -1,0 +1,57 @@
+name: Compare preview dependency builds
+on:
+  push:
+    branches: [measure/preview-turbo-5643]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: node --test tooling/beta/beta-try.test.mjs
+      - name: Check graph, compiler output and cost from identical warm inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'EOF'
+          import { buildEnv } from './tooling/beta/beta-try.mjs';
+          import { execFileSync } from 'node:child_process';
+          import { readFileSync } from 'node:fs';
+          import { resolve } from 'node:path';
+          import assert from 'node:assert/strict';
+          const before = ['pnpm', 'exec', 'turbo'], after = [resolve('node_modules/.bin/turbo')];
+          const args = ['run','build','--concurrency=2','--filter=@intafaced/customer^...'];
+          const opts = {env: buildEnv(), encoding:'utf8', maxBuffer:32*1024*1024};
+          const graph = ([cmd,...rest])=>JSON.parse(execFileSync(cmd,[...rest,...args,'--dry=json'],opts)).tasks.map(t=>[t.taskId,t.hash]).sort();
+          const original=graph(before);
+          assert(original.length);
+          assert.deepEqual(graph(after),original);
+          console.log('TASKS',original.length);
+          const digest=()=>execFileSync('bash',['-euo','pipefail','-c',"find packages -path '*/dist/*' -type f -print0 | sort -z | xargs -0 -r sha256sum"],opts);
+          execFileSync(before[0],[...before.slice(1),...args],opts);
+          const outputs = digest();
+          assert(outputs.length>0);
+          console.log('OUTPUTS',outputs.trim().split('\n').length);
+          for (const variant of ['before','after','after','before','before','after','after','before','before','after']) {
+            const cmd = variant==='before'? before : after;
+            const out = execFileSync('/usr/bin/time',['-o','/tmp/metric','-f','%U %S %M %e',...cmd,...args],opts);
+            assert.equal(digest(),outputs);
+            const hit = out.match(/Cached:\s*(\d+) cached, (\d+) total/);
+            assert(hit, out.slice(-400));
+            assert.equal(Number(hit[1]),original.length);
+            assert.equal(hit[1],hit[2]);
+            console.log('COST',variant,readFileSync('/tmp/metric','utf8').trim());
+          }
+          EOF
