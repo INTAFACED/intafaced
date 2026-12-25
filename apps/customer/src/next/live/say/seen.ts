@@ -51,6 +51,8 @@ export interface Mine {
   readonly money: { readonly equity: Amount; readonly free: Amount } | null;
   /** Recent closed trades, newest first. Absent when unread or unavailable. */
   readonly trades?: readonly PastTrade[];
+  /** Why trade history couldn't be read, when a read failed rather than still loading. */
+  readonly tradesWhy?: string;
   /** Current clock in ms UTC for "yesterday" resolution. Defaults to Date.now(). */
   readonly now?: number;
 }
@@ -63,6 +65,8 @@ export interface Look {
   preview?(draft: Draft): Pick<Preview, 'ifStop' | 'ifTarget' | 'ownIfStop' | 'ownIfTarget'>;
   /** Its first answer about this market is on its way. */
   reads?(id: MarketId): boolean;
+  /** Start reading closed trade history when a history-relative line arrives before it has loaded. */
+  readTrades?(): void;
 }
 
 export const parse = (one: string): Amount => parseAmount(one);

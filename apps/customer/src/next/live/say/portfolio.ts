@@ -139,6 +139,241 @@ function findHeldMarketsInClause(clause: string, s: Mine, all: readonly Market[]
 const MULTI_ACTION_RE =
   /\b(?:and|und|then|dann|plus)\s+(?:also\s+|auch\s+)?(?:go\s+|open\s+|put\s+|place\s+|set\s+)?(?:long|short|buy|sell|close|cancel|flip|reverse|add\s+\$?\d+\s+margin|take\s+\$?\d+\s+margin|kauf\w*|verkauf\w*|schliess\w*|stornier\w*)\b/;
 
+const SAFE_REL_WORDS = new Set([
+  // Known P&L & direction filter words that resolvePortfolioClose actually enforces
+  'red',
+  'green',
+  'losing',
+  'winning',
+  'loser',
+  'losers',
+  'winner',
+  'winners',
+  'underwater',
+  'profitable',
+  'profit',
+  'loss',
+  'negative',
+  'positive',
+  'bleeding',
+  'long',
+  'longs',
+  'short',
+  'shorts',
+  'biggest',
+  'largest',
+  'smallest',
+  'worst',
+  'best',
+  'rot',
+  'rote',
+  'roten',
+  'gruen',
+  'gruene',
+  'gruenen',
+  'minus',
+  'plus',
+  'verlust',
+  'gewinn',
+  'verlierer',
+  'gewinner',
+  'groesste',
+  'kleinste',
+  'schlechteste',
+  'beste',
+  // Trivial open-state & existential words (do not narrow beyond held positions)
+  'open',
+  'active',
+  'live',
+  'running',
+  'still',
+  'currently',
+  'actually',
+  'offen',
+  'offene',
+  'offenen',
+  'laufen',
+  'gerade',
+  'aktuell',
+  'noch',
+  // Auxiliaries, pronouns, articles, harmless fillers
+  'a',
+  'an',
+  'the',
+  'is',
+  'are',
+  'be',
+  'being',
+  'am',
+  's',
+  've',
+  're',
+  'in',
+  'on',
+  'of',
+  'to',
+  'for',
+  'me',
+  'my',
+  'mine',
+  'i',
+  'we',
+  'it',
+  'them',
+  'those',
+  'these',
+  'one',
+  'ones',
+  'all',
+  'both',
+  'each',
+  'every',
+  'position',
+  'positions',
+  'positionen',
+  'perp',
+  'perps',
+  'trade',
+  'trades',
+  'book',
+  'account',
+  'very',
+  'so',
+  'too',
+  'way',
+  'really',
+  'pretty',
+  'super',
+  'kind',
+  'sort',
+  'bit',
+  'deep',
+  'deeply',
+  'slightly',
+  'barely',
+  'just',
+  'only',
+  'right',
+  'now',
+  'here',
+  'there',
+  'please',
+  'pls',
+  'man',
+  'bro',
+  'okay',
+  'ok',
+  'yeah',
+  'yep',
+  'well',
+  'like',
+  'uh',
+  'um',
+  'and',
+  'or',
+  'und',
+  'oder',
+  'im',
+  'am',
+  'der',
+  'die',
+  'das',
+  'den',
+  'dem',
+  'ein',
+  'eine',
+  'einen',
+  'einem',
+  'sind',
+  'ist',
+  'sehr',
+  'echt',
+  'komplett',
+  'ganz',
+  'einfach',
+  'mal',
+  'bitte',
+  'jetzt',
+  'ich',
+  'wir',
+  'mir',
+  'habe',
+  'hab',
+  'halten',
+  'halte',
+  'off',
+  'out',
+  'zu',
+  'dicht',
+  'weg',
+  'raus',
+]);
+
+/**
+ * Detect any unrecognized relative, reduced-relative, or participle narrowing clause after a portfolio group noun
+ * (e.g. "positions that are stocks", "losers that I opened today", "positions opened today", "positions I bought yesterday").
+ * Returns the first unconsumed filter phrase, or null if every post-group clause uses only supported filters.
+ */
+function findUnknownClauseFilter(clause: string): string | null {
+  const groupNoun =
+    '(?:positions?|positionen|trades?|everything|all|losers?|winners?|longs|shorts|book|perps?|ones?|alles|alle|verlierer\\w*|gewinner\\w*)';
+  const relPatterns = [
+    new RegExp(
+      `\\b${groupNoun}\\s*(?:,\\s*)?(?:that(?:'?s|\\s+(?:is|are|have|has|had|were|was))?|which(?:\\s+(?:is|are|have|has|were|was))?|where|whose|who|welche[rs]?|deren)\\s+([^,.!?;]+)`,
+      'g',
+    ),
+    new RegExp(
+      `\\b(?:positions?|positionen|trades?|alles|alle|verlierer\\w*|gewinner\\w*|longs|shorts|perps?)\\s*(?:,\\s*)?die\\s+([^,.!?;]+)`,
+      'g',
+    ),
+  ];
+  for (const re of relPatterns) {
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(clause)) !== null) {
+      let body = m[1]!.trim();
+      // Cut off explicit exclusions or a following action/commentary clause (never cut before "i opened / i entered / i bought ...").
+      body = body
+        .replace(
+          /\b(?:except(?:\s+for)?|but|besides|apart\s+from|other\s+than|excluding|aside\s+from|save(?:\s+for)?|ausser|abgesehen\s+von)\b.*$/,
+          '',
+        )
+        .replace(
+          /\b(?:i'?m\s+(?:tired|done|sick|bored|over|ready|scared|worried|nervous|happy|good)|just\s+(?:close|exit|flatten|cut|kill|dump|sell|get\s+me\s+out)|please\s+(?:close|exit|flatten|cut|kill|dump|sell)|close|exit|flatten|cut|kill|dump|sell|schliess\w*|mach\w*)\b.*$/,
+          '',
+        )
+        .trim();
+      // Strip known multi-word phrases whose filters are actually enforced (or trivial existential "i've got / i hold" / close-share tails).
+      const reduced = body
+        .replace(
+          /\b(?:in\s+the\s+(?:red|green)|showing\s+(?:a\s+)?(?:profit|red|green)|in\s+(?:a\s+)?(?:profit|loss)|under\s+water|up\s+money|making\s+money|losing\s+money|(?:made|making|losing|bleeding|hurting|costing|down|up)\s+(?:me\s+)?(?:the\s+)?most(?:\s+(?:in\s+)?(?:dollars|money))?|by\s+dollar\s+value|in\s+half|by\s+\d+(?:\.\d+)?%|all\s+the\s+way\s+out|at\s+(?:the\s+moment|market)|i(?:'?ve|\s+have)\s+got(?:\s+(?:open|on|running))?|i\s+(?:have|hold|am\s+holding|'?m\s+holding)(?:\s+(?:open|on|running))?|im\s+(?:minus|plus|verlust|gewinn))\b/g,
+          ' ',
+        )
+        .trim();
+      const tokens = reduced.split(/[^a-z0-9:-]+/).filter(Boolean);
+      const unknown = tokens.find((tok) => !SAFE_REL_WORDS.has(tok));
+      if (unknown) return body;
+    }
+  }
+
+  // Bare participle narrowing ("positions opened today", "losers entered yesterday", "positions held since monday")
+  const bareParticiple = new RegExp(
+    `\\b${groupNoun}\\s+(opened|entered|started|placed|created|taken|bought|sold|added|held|filled|listed|based|tagged|marked|denominated|quoted|settled|margined|geoeffnet|eroeffnet|aufgemacht|gekauft|verkauft|erstellt)\\b(?:\\s+([a-z0-9:-]+))?`,
+  ).exec(clause);
+  if (bareParticiple) {
+    return bareParticiple[2] ? `${bareParticiple[1]} ${bareParticiple[2]}` : bareParticiple[1]!;
+  }
+
+  // Reduced subject-verb relative clause without "that" ("losers I opened today", "positions I bought yesterday")
+  const reducedRel = new RegExp(
+    `\\b${groupNoun}\\s+(?:i|we|ich|wir)\\s+(opened|entered|started|placed|created|took|bought|sold|added|put\\s+on|got\\s+into|made|aufgemacht|geoeffnet|eroeffnet|gekauft|verkauft)\\b(?:\\s+([a-z0-9:-]+))?`,
+  ).exec(clause);
+  if (reducedRel) {
+    return reducedRel[2] ? `${reducedRel[1]} ${reducedRel[2]}` : reducedRel[1]!;
+  }
+
+  return null;
+}
+
 /**
  * Resolve portfolio-relative closes ("close half of everything that's red", "close all my losers",
  * "leave ethereum alone and close the rest", "close my biggest position", "cut half of my worst position").
@@ -256,6 +491,13 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
             `I don’t know how to filter positions by “${cm}”. Name the markets, longs/shorts, or winners/losers.`,
           );
         }
+      }
+      const leaveUnknown = findUnknownClauseFilter(closePart) ?? findUnknownClauseFilter(keepPart);
+      if (leaveUnknown) {
+        return stopResult(
+          'market',
+          `I don’t know how to filter positions by “${leaveUnknown}”. Name the markets, longs/shorts, or winners/losers.`,
+        );
       }
 
       const keepWinners = /\b(?:winners?|green|in\s+profit|profitable|gewinner\w*|im\s+plus|gruen\w*)\b/.test(keepPart);
@@ -487,7 +729,7 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
     return stopResult('market', 'I can’t filter positions by margin mode or leverage. Name the markets, longs/shorts, or winners/losers.');
   }
   const trailingQual = !hasNamedMarketGuard
-    ? /\b(?:positions?|positionen|trades?|everything|all|losers?|winners?|longs|shorts|book|perps?)\s+(in|on|for|with|using|under|over|above|below|from|opened|entered|auf|mit|bei|ueber|unter|seit)\s+([a-z0-9:-]+(?:\s+[a-z0-9:-]+)?)\b/.exec(
+    ? /\b(?:positions?|positionen|trades?|everything|all|losers?|winners?|longs|shorts|book|perps?)\s+(in|on|for|with|using|under|over|above|below|from|since|after|before|until|during|opened|entered|auf|mit|bei|ueber|unter|seit|vor|nach|ab)\s+([a-z0-9:-]+(?:\s+[a-z0-9:-]+)?)\b/.exec(
         low,
       )
     : null;
@@ -511,30 +753,38 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
       );
     }
   }
+  const unknownClause = !hasNamedMarketGuard ? findUnknownClauseFilter(low) : null;
+  if (unknownClause) {
+    return stopResult(
+      'market',
+      `I don’t know how to filter positions by “${unknownClause}”. Name the markets, longs/shorts, or winners/losers.`,
+    );
+  }
 
   // Detect filter kind
   const isWorst =
-    /\b(?:worst|biggest\s+loser|biggest\s+loss|bleeding\s+the\s+most|losing\s+(?:me\s+)?the\s+most|hurting\s+(?:me\s+)?(?:the\s+)?most|hoechsten\s+(?:offenen\s+)?(?:buch)?verlust|groessten\s+(?:offenen\s+)?(?:buch)?verlust|schlechteste\w*|groesste\w*\s+verlierer)\b/.test(
+    /\b(?:worst|biggest\s+loser|biggest\s+loss|bleeding\s+the\s+most|losing\s+(?:me\s+)?the\s+most|hurting\s+(?:me\s+)?(?:the\s+)?most|costing\s+(?:me\s+)?(?:the\s+)?most|down\s+the\s+most|hoechsten\s+(?:offenen\s+)?(?:buch)?verlust|groessten\s+(?:offenen\s+)?(?:buch)?verlust|schlechteste\w*|groesste\w*\s+verlierer)\b/.test(
       low,
     );
   const isBest =
-    /\b(?:best|biggest\s+winner|making\s+(?:me\s+)?the\s+most|highest\s+(?:dollar\s+)?(?:p\s+and\s+l|pnl|profit)|groessten\s+(?:offenen\s+)?(?:buch)?gewinn|hoechsten\s+(?:offenen\s+)?(?:buch)?gewinn|beste\w*|groesste\w*\s+gewinner)\b/.test(
+    /\b(?:best|biggest\s+winner|making\s+(?:me\s+)?the\s+most|made\s+(?:me\s+)?the\s+most|up\s+the\s+most|highest\s+(?:dollar\s+)?(?:p\s+and\s+l|pnl|profit)|groessten\s+(?:offenen\s+)?(?:buch)?gewinn|hoechsten\s+(?:offenen\s+)?(?:buch)?gewinn|beste\w*|groesste\w*\s+gewinner)\b/.test(
       low,
     );
   const isRed =
     !isWorst &&
-    /\b(?:red|in the red|showing red|losers?|losing|underwater|under\s+water|negative|in a loss|im minus|rot|rote|roten|verlustpositionen|verlierern?|im verlust)\b/.test(
+    /\b(?:red|in the red|showing red|losers?|losing|bleeding|underwater|under\s+water|negative|in a loss|im minus|rot|rote|roten|verlustpositionen|verlierern?|im verlust)\b/.test(
       low,
     );
   const isGreen =
     !isBest &&
-    /\b(?:green|in the green|showing green|winners?|winning|in profit|ones in profit|up money|making money|profitable|positive|im plus|gruen|gruene|gruenen|gewinnpositionen|gewinnern?|im gewinn)\b/.test(
+    /\b(?:green|in the green|showing green|showing\s+(?:a\s+)?profit|winners?|winning|in profit|ones in profit|up money|making money|profitable|positive|im plus|gruen|gruene|gruenen|gewinnpositionen|gewinnern?|im gewinn)\b/.test(
       low,
     );
   const isBiggest = !isWorst && !isBest && /\b(?:biggest|largest|groesste\w*)\b/.test(low);
   const isSmallest = /\b(?:smallest|kleinste\w*)\b/.test(low);
   const isLongs =
     /\b(?:longs|long\s+positions?|long\s+positionen|long-positionen|saemtlichen\s+long|every\s+long|each\s+long)\b/.test(low) ||
+    /\b(?:that(?:'?s|\s+(?:is|are))|which\s+(?:is|are))\s+(?:a\s+)?longs?\b/.test(low) ||
     /\b(?:biggest|largest|smallest|worst|best|losing|winning|red|green|underwater|profitable|negative|positive|groesste\w*|kleinste\w*|schlechteste\w*|beste\w*|rote\w*|gruene\w*)\s+long\b/.test(
       low,
     ) ||
@@ -543,6 +793,7 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
     );
   const isShorts =
     /\b(?:shorts|short\s+positions?|short\s+positionen|short-positionen|saemtlichen\s+short|every\s+short|each\s+short)\b/.test(low) ||
+    /\b(?:that(?:'?s|\s+(?:is|are))|which\s+(?:is|are))\s+(?:a\s+)?shorts?\b/.test(low) ||
     /\b(?:biggest|largest|smallest|worst|best|losing|winning|red|green|underwater|profitable|negative|positive|groesste\w*|kleinste\w*|schlechteste\w*|beste\w*|rote\w*|gruene\w*)\s+short\b/.test(
       low,
     ) ||
@@ -823,7 +1074,11 @@ export function resolveHistoryTrade(
     return stopResult('account', 'Do you want to repeat yesterday’s trade, or change an open position?');
   }
 
-  const trades = s.trades ?? [];
+  if (s.trades === undefined) {
+    look.readTrades?.();
+    return stopResult('account', s.tradesWhy ?? 'Your trade history hasn’t loaded yet. Try again in a moment.');
+  }
+  const trades = s.trades;
   const now = s.now ?? Date.now();
   const isYesterday =
     /\b(?:yesterday|yesterdays|gestern)\b/.test(low) ||

@@ -8,7 +8,8 @@
  * history repeats, dictation homophones).
  */
 import { describe, expect, it } from 'vitest';
-import type { Draft, Market, MarketId } from '../../plug';
+import type { Draft, Known, Live, Market, MarketId } from '../../plug';
+import { createSay, type SayDeps } from './index';
 import { say, type SayOptions } from './reader';
 import { mul, ONE, parse, type Look, type Mine, type PastTrade } from './seen';
 
@@ -796,6 +797,127 @@ describe('spoken trades', () => {
         expect(r.draft).toBeNull();
         expect(r.problems.some((p) => p.weight === 'stops' && p.field === 'stop')).toBe(true);
       }
+    });
+
+    it('refuses unhandled post-group relative and participle filters instead of widening the close', () => {
+      for (const line of [
+        'close all my positions that are stocks',
+        'close all my positions that are crypto',
+        'close all my positions that are red and stocks',
+        'close all my losers that I opened today',
+        'close all my losers I opened today',
+        'close all my positions opened today',
+        'close all my positions held since monday',
+        'close all my positions where funding is negative',
+        'leave btc alone and close all my other positions that are stocks',
+        'schließ alle Positionen, die Aktien sind',
+        'schließ alle Positionen, die ich heute aufgemacht habe',
+      ]) {
+        const r = run(line);
+        expect(r.draft, line).toBeNull();
+        expect(
+          r.problems.some((p) => p.weight === 'stops'),
+          line,
+        ).toBe(true);
+      }
+
+      // Known relative filters still work accurately and never widen
+      expect(run('close all my positions that are in the red').draft).toEqual<Draft>({
+        do: 'close all',
+        only: ['SOL-PERP', 'LINK-PERP', 'HYPE-PERP'],
+      });
+      expect(run('close all my positions that are long').draft).toEqual<Draft>({
+        do: 'close all',
+        only: ['BTC-PERP', 'SOL-PERP', 'LINK-PERP', 'AVAX-PERP'],
+      });
+      expect(run('close all my positions that are open right now').draft).toEqual<Draft>({ do: 'close all' });
+    });
+
+    it('reports unread trade history honestly and starts reading a lazy trades store on demand', () => {
+      let readRequested = 0;
+      const unreadLook: Look = { ...look, readTrades: () => void (readRequested += 1) };
+      const { trades: _omitted, ...withoutTrades } = mine('full');
+      const unreadRes = say(withoutTrades, unreadLook, listed, 'same as yesterday', null);
+      expect(unreadRes.draft).toBeNull();
+      expect(readRequested).toBe(1);
+      expect(unreadRes.problems[0]?.words).toMatch(/hasn’t loaded yet/i);
+      expect(unreadRes.problems[0]?.words).not.toMatch(/no .*trade.*was found/i);
+
+      // Through createSay with a lazy Live<trades> store: first call reports unread & starts watching once;
+      // once settled to known, retry immediately resolves the trade.
+      const known = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: NOW }), watch: () => () => undefined });
+      type ClosedList = NonNullable<SayDeps['trades']> extends Live<infer U> ? U : never;
+      let tradesState: Known<ClosedList> = { is: 'loading' };
+      let watchCalls = 0;
+      const listeners = new Set<() => void>();
+      const lazyTrades: NonNullable<SayDeps['trades']> = {
+        read: () => tradesState,
+        watch(cb) {
+          watchCalls += 1;
+          listeners.add(cb);
+          return () => void listeners.delete(cb);
+        },
+      };
+      const quotes: Record<MarketId, { mark: string; bid: string; ask: string }> = Object.fromEntries(
+        Object.entries(P).map(([id, [mark]]) => [id, { mark, bid: mark, ask: mark }]),
+      );
+      const sayWithLazy = createSay({
+        markets: known(listed),
+        quotes: known(quotes),
+        account: known({ equity: '10000', free: '10000' }),
+        positions: known([]),
+        orders: known([]),
+        holdings: known([]),
+        watchlist: known(['BTC-PERP']),
+        trades: lazyTrades,
+        setting: () => ({ leverageBps: 50_000, marginMode: 'cross' }),
+        lastRisk: () => null,
+      });
+
+      const first = sayWithLazy('repeat my last trade', null);
+      expect(first.draft).toBeNull();
+      expect(watchCalls).toBe(1);
+      expect(first.problems[0]?.words).toMatch(/hasn’t loaded yet/i);
+      expect(first.problems[0]?.words).not.toMatch(/no recent closed/i);
+
+      // Second call while still loading reuses the single watch instead of leaking a second watcher
+      const second = sayWithLazy('repeat my last trade', null);
+      expect(second.draft).toBeNull();
+      expect(watchCalls).toBe(1);
+
+      // Unknown error reason is surfaced honestly
+      tradesState = { is: 'unknown', why: 'Sign in to see it.' };
+      const signedOut = sayWithLazy('repeat my last trade', null);
+      expect(signedOut.draft).toBeNull();
+      expect(signedOut.problems[0]?.words).toBe('Sign in to see it.');
+
+      // Once trades loads, the same request succeeds
+      tradesState = {
+        is: 'known',
+        at: NOW,
+        value: [
+          {
+            market: 'SOL-PERP',
+            side: 'long',
+            size: '20',
+            entry: '60',
+            openedAt: YEST_OPEN,
+            closedAt: YEST_CLOSE,
+            said: { stop: '58.2', amount: '-36', price: '0', slippage: '0', funding: '0', fees: '0' },
+          },
+        ],
+      };
+      for (const cb of listeners) cb();
+      const loaded = sayWithLazy('repeat my last trade', null);
+      expect(loaded.draft).toEqual<Draft>({
+        do: 'open',
+        market: 'SOL-PERP',
+        side: 'long',
+        size: { in: 'base', amount: '20' },
+        kind: 'market',
+        stop: '55.777',
+        target: 'none',
+      });
     });
   });
 
