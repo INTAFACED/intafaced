@@ -18,6 +18,7 @@ import {
   type UserVenueMarket,
   type UserVenueOrder,
   type UserVenuePosition,
+  type VenueRefusal,
   type VenueSignature,
   type VenueTrigger,
   exitProtectsNow,
@@ -1082,14 +1083,13 @@ export class VenueProtections implements AgentUse {
 
   private async send(row: EngineProtection, known?: UserVenueMarket): Promise<void> {
     const reader = engineActor(row.userId, 'none');
-    const last = await this.lastTry(reader, row);
-    if (last === null) return this.sendFresh(row, 1, known);
+    const tries = await this.allTries(reader, row);
+    const last = tries.at(-1) ?? null;
+    if (last === null) return this.sendFresh(row, 1, { known });
     const read = await this.deps.door.orderByKey(reader, last.key);
-    let ended: string;
+    let judged: ReturnType<VenueProtections['judge']>;
     if (read.state === 'accepted' || read.state === 'refused') {
-      const judged = this.judge(read.state === 'refused' ? { refusal: read.refusal?.detail ?? null } : { order: read.order });
-      if (judged.kind !== 'ended') return this.act(row, judged);
-      ended = judged.detail;
+      judged = this.judge(read.state === 'refused' ? { refusal: read.refusal ?? null } : { order: read.order });
     } else {
       const admitted = await admitEngineOrder(this.deps, row);
       if ('refusal' in admitted) return this.settle(row, null, admitted.refusal);
@@ -1100,42 +1100,138 @@ export class VenueProtections implements AgentUse {
           return this.settle(row, null, 'your protection agent permission has been stopped or expired, so our engine sent no order');
         }
         const signedByReplacedKey = last.stored.prepared.signer.address.toLowerCase() !== signing.key.agentAddress.toLowerCase();
-        if (signedByReplacedKey) return this.sendFresh(row, last.n + 1, known);
+        if (signedByReplacedKey) return this.sendFresh(row, last.n + 1, { known });
         signature = await signForEngine(signing.signer, last.stored.prepared);
       }
-      const judged = this.judge(await this.submit(admitted.actor, last.key, signature));
-      if (judged.kind !== 'ended') return this.act(row, judged);
-      ended = judged.detail;
+      judged = this.judge(await this.submit(admitted.actor, last.key, signature));
     }
+    if (judged.kind === 'filled' || judged.kind === 'pending') return this.act(row, judged);
+
     const venue = await this.deps.door.venue();
+    const now = this.deps.now();
+    const account: UserVenueAccount = { venueId: row.venueId, owner: row.owner, subAccount: null };
     const market = known ?? (await venue.markets(null)).value.find((m) => m.symbol === row.symbol);
+    const feedStale = !market || !market.mark.known || (market.feed.known && market.feed.value.state === 'stale');
+
+    if (judged.kind === 'feed_stale') {
+      if (feedStale) {
+        await this.deps.store.note(
+          row.id,
+          `our engine could not send the closing order because the ${row.symbol} feed is stale (${judged.detail}); it tries again once prices return`,
+          now,
+        );
+        return;
+      }
+      const held = await heldPositions(venue, account, row.createdAt);
+      if (positionEnded(row, held)) {
+        const prior = await this.filledOfTries(reader, tries);
+        if (prior && prior.filled !== ZERO && prior.order) return this.settle(row, prior.order, null);
+        await this.deps.store.note(row.id, null, now);
+        await this.deps.store.move(row.id, 'firing', 'cancelled', now, { cancelReason: 'position_closed' });
+        return;
+      }
+      return this.sendFresh(row, last.n + 1, { known: market });
+    }
+
     const intent = last.stored.prepared.intent;
     const worst = intent.kind === 'place_order' ? intent.price : null;
     const ranPast =
       worst !== null &&
       market?.mark.known === true &&
       (row.side === 'sell' ? compare(market.mark.value, worst) < 0 : compare(market.mark.value, worst) > 0);
-    if (!ranPast) return this.settle(row, null, ended);
-    return this.sendFresh(row, last.n + 1, market);
+
+    if (judged.kind === 'partial') {
+      const prior = await this.filledOfTries(reader, tries, { key: last.key, order: judged.order });
+      if (prior === null) {
+        await this.deps.store.note(row.id, NOT_ANSWERED, now);
+        return;
+      }
+      const remainingTarget = sub(row.quantity, prior.filled);
+      if (compare(remainingTarget, ZERO) <= 0) return this.settle(row, judged.order, null);
+      if (feedStale) {
+        await this.deps.store.note(
+          row.id,
+          `our engine closed ${formatAmount(prior.filled)} of ${formatAmount(row.quantity)} ${row.symbol}; ${formatAmount(remainingTarget)} remains open while prices are unavailable`,
+          now,
+        );
+        return;
+      }
+      const held = await heldPositions(venue, account, row.createdAt);
+      if (positionEnded(row, held)) return this.settle(row, judged.order, null);
+      const lastAt = last.stored.lastOutcome?.definite ? last.stored.lastOutcome.asOf.getTime() : last.stored.createdAt.getTime();
+      if (!ranPast && now.getTime() - lastAt < PARTIAL_RETRY_MS) {
+        await this.deps.store.note(
+          row.id,
+          `our engine closed ${formatAmount(prior.filled)} of ${formatAmount(row.quantity)} ${row.symbol}; ${formatAmount(remainingTarget)} remains open and it tries again`,
+          now,
+        );
+        return;
+      }
+      return this.sendFresh(row, last.n + 1, { known: market, remaining: remainingTarget });
+    }
+
+    if (!ranPast) {
+      const prior = tries.length > 1 ? await this.filledOfTries(reader, tries.slice(0, -1)) : null;
+      const detail =
+        prior && prior.filled !== ZERO
+          ? `closed ${formatAmount(prior.filled)} of ${formatAmount(row.quantity)} ${row.symbol}; remaining close failed: ${judged.detail}`
+          : judged.detail;
+      return this.settle(row, null, detail);
+    }
+    return this.sendFresh(row, last.n + 1, { known: market });
   }
 
-  private async sendFresh(row: EngineProtection, n: number, known?: UserVenueMarket): Promise<void> {
+  private async sendFresh(
+    row: EngineProtection,
+    n: number,
+    opts?: { readonly known?: UserVenueMarket; readonly remaining?: Amount },
+  ): Promise<void> {
+    const known = opts?.known;
+    const remainingOverride = opts?.remaining;
     const now = this.deps.now();
     const key = tryKey(row, n);
+    const reader = engineActor(row.userId, 'none');
     const account: UserVenueAccount = { venueId: row.venueId, owner: row.owner, subAccount: null };
     const venue = await this.deps.door.venue();
     const market = known ?? (await venue.markets(null)).value.find((m) => m.symbol === row.symbol);
-    const position = (await venue.positions(account)).value.find((p) => p.symbol === row.symbol && p.size !== ZERO);
-    if (!market || !market.mark.known || !position || (position.side === 'long') !== (row.side === 'sell')) {
+    let priorFilled = ZERO;
+    let priorOrder: UserVenueOrder | null = null;
+    if (remainingOverride !== undefined) {
+      priorFilled = sub(row.quantity, remainingOverride);
+    } else if (n > 1) {
+      const prior = await this.filledOfTries(reader, await this.allTries(reader, row));
+      if (prior === null) {
+        await this.deps.store.note(row.id, NOT_ANSWERED, now);
+        return;
+      }
+      priorFilled = prior.filled;
+      priorOrder = prior.order;
+    }
+    const targetQuantity = remainingOverride ?? sub(row.quantity, priorFilled);
+    if (compare(targetQuantity, ZERO) <= 0 && priorOrder) return this.settle(row, priorOrder, null);
+    if (!market || !market.mark.known || (market.feed.known && market.feed.value.state === 'stale')) {
+      await this.deps.store.note(
+        row.id,
+        `our engine could not send the closing order while ${row.symbol} prices are unavailable; it tries again once prices return`,
+        now,
+      );
+      return;
+    }
+    const held = await heldPositions(venue, account, row.createdAt);
+    if (positionEnded(row, held)) {
+      if (priorFilled !== ZERO && priorOrder) return this.settle(row, priorOrder, null);
+      await this.deps.store.note(row.id, null, now);
       await this.deps.store.move(row.id, 'firing', 'cancelled', now, { cancelReason: 'position_closed' });
       return;
     }
+    const signedSize = held.signed.get(row.symbol) ?? ZERO;
+    const positionSize = signedSize < ZERO ? -signedSize : signedSize;
     const intent: PlaceUserOrderIntent = {
       kind: 'place_order',
       symbol: row.symbol,
       side: row.side,
       type: 'market',
-      amount: min(row.quantity, position.size),
+      amount: min(targetQuantity, positionSize),
       price: this.worstPrice(row.side, market.mark.value, market.tickSize),
       timeInForce: 'IOC',
       reduceOnly: true,
@@ -1166,7 +1262,33 @@ export class VenueProtections implements AgentUse {
     }
     const signature = await signForEngine(signing.signer, answer.prepared);
     const judged = this.judge(await this.submit(actor, answer.actionKey, signature));
-    return this.act(row, judged.kind === 'ended' ? { kind: 'failed', detail: judged.detail } : judged);
+    if (judged.kind === 'feed_stale') {
+      await this.deps.store.note(
+        row.id,
+        `our engine could not send the closing order because the ${row.symbol} feed is stale (${judged.detail}); it tries again once prices return`,
+        this.deps.now(),
+      );
+      return;
+    }
+    if (judged.kind === 'partial') {
+      const totalFilled = add(priorFilled, judged.order.filled);
+      const remaining = sub(row.quantity, totalFilled);
+      if (compare(remaining, ZERO) <= 0) return this.settle(row, judged.order, null);
+      await this.deps.store.note(
+        row.id,
+        `our engine closed ${formatAmount(totalFilled)} of ${formatAmount(row.quantity)} ${row.symbol}; ${formatAmount(remaining)} remains open and it tries again`,
+        this.deps.now(),
+      );
+      return;
+    }
+    if (judged.kind === 'ended') {
+      const detail =
+        priorFilled !== ZERO
+          ? `closed ${formatAmount(priorFilled)} of ${formatAmount(row.quantity)} ${row.symbol}; remaining close failed: ${judged.detail}`
+          : judged.detail;
+      return this.act(row, { kind: 'failed', detail });
+    }
+    return this.act(row, judged);
   }
 
   private async signing(row: EngineProtection) {
@@ -1179,21 +1301,30 @@ export class VenueProtections implements AgentUse {
     try {
       const outcome = (await this.deps.door.submit(actor, key, signature, { protectionEngine: true })).outcome;
       if (!outcome.definite) return { pending: true as const };
-      return outcome.accepted ? { order: outcome.order } : { refusal: outcome.refusal.detail };
+      return outcome.accepted ? { order: outcome.order } : { refusal: outcome.refusal };
     } catch (err) {
-      if (err instanceof VenueRefusalError && !venueNotAsked(err)) return { refusal: err.refusal.detail };
+      if (err instanceof VenueRefusalError && !venueNotAsked(err)) return { refusal: err.refusal };
       throw err;
     }
   }
 
   private judge(
-    answer: { readonly pending: true } | { readonly order: UserVenueOrder | null } | { readonly refusal: string | null },
-  ): { kind: 'filled'; order: UserVenueOrder } | { kind: 'pending' } | { kind: 'ended'; detail: string } {
+    answer: { readonly pending: true } | { readonly order: UserVenueOrder | null } | { readonly refusal: VenueRefusal | null },
+  ):
+    | { kind: 'filled'; order: UserVenueOrder }
+    | { kind: 'partial'; order: UserVenueOrder }
+    | { kind: 'pending' }
+    | { kind: 'feed_stale'; detail: string }
+    | { kind: 'ended'; detail: string } {
     if ('pending' in answer) return { kind: 'pending' };
-    if ('refusal' in answer) return { kind: 'ended', detail: answer.refusal ?? 'the venue refused the order' };
+    if ('refusal' in answer) {
+      const detail = answer.refusal?.detail ?? 'the venue refused the order';
+      if (answer.refusal?.code === 'feed_stale') return { kind: 'feed_stale', detail };
+      return { kind: 'ended', detail };
+    }
     const order = answer.order;
-    if (!order || restsStill(order)) return order && order.filled !== ZERO ? { kind: 'filled', order } : { kind: 'pending' };
-    if (order.filled !== ZERO) return { kind: 'filled', order };
+    if (!order || restsStill(order)) return { kind: 'pending' };
+    if (order.filled !== ZERO) return order.remaining !== ZERO ? { kind: 'partial', order } : { kind: 'filled', order };
     return { kind: 'ended', detail: `the venue filled nothing of the order our engine sent (${order.status})` };
   }
 
@@ -1217,20 +1348,65 @@ export class VenueProtections implements AgentUse {
     await this.deps.store.move(row.id, 'firing', 'failed', at, { firedAt: at, failure });
   }
 
+  private async allTries(
+    reader: Principal,
+    row: EngineProtection,
+  ): Promise<readonly { readonly key: string; readonly n: number; readonly stored: StoredVenueAction }[]> {
+    const first = await this.deps.door.stored(reader, fireKey(row));
+    if (!first) return [];
+    const list: { readonly key: string; readonly n: number; readonly stored: StoredVenueAction }[] = [
+      { key: first.businessKey, n: 1, stored: first },
+    ];
+    for (const stored of await this.deps.door.storedByPrefix(reader, `${fireKey(row)}${TRY_INFIX}`)) {
+      const n = Number(stored.businessKey.slice(fireKey(row).length + TRY_INFIX.length));
+      if (Number.isInteger(n) && n > 1) list.push({ key: stored.businessKey, n, stored });
+    }
+    list.sort((a, b) => a.n - b.n);
+    return list;
+  }
+
+  private async filledOfTries(
+    reader: Principal,
+    tries: readonly { readonly key: string; readonly n: number; readonly stored: StoredVenueAction }[],
+    knownLast?: { readonly key: string; readonly order: UserVenueOrder },
+  ): Promise<{ readonly filled: Amount; readonly order: UserVenueOrder | null } | null> {
+    let filled = ZERO;
+    let lastFilled: UserVenueOrder | null = null;
+    for (const t of tries) {
+      if (knownLast && t.key === knownLast.key) {
+        if (knownLast.order.filled !== ZERO) {
+          filled = add(filled, knownLast.order.filled);
+          lastFilled = knownLast.order;
+        }
+        continue;
+      }
+      const outcome = t.stored.lastOutcome;
+      if (outcome?.definite) {
+        if (outcome.accepted && outcome.order && outcome.order.filled !== ZERO) {
+          filled = add(filled, outcome.order.filled);
+          lastFilled = outcome.order;
+        }
+        continue;
+      }
+      const read = await this.deps.door.orderByKey(reader, t.key);
+      if (read.state === 'unknown') return null;
+      if (read.state === 'accepted' && read.order && read.order.filled !== ZERO) {
+        filled = add(filled, read.order.filled);
+        lastFilled = read.order;
+      }
+    }
+    return { filled, order: lastFilled };
+  }
+
   private async lastTry(
     reader: Principal,
     row: EngineProtection,
   ): Promise<{ readonly key: string; readonly n: number; readonly stored: StoredVenueAction } | null> {
-    const first = await this.deps.door.stored(reader, fireKey(row));
-    if (!first) return null;
-    let last = { key: first.businessKey, n: 1, stored: first };
-    for (const stored of await this.deps.door.storedByPrefix(reader, `${fireKey(row)}${TRY_INFIX}`)) {
-      const n = Number(stored.businessKey.slice(fireKey(row).length + TRY_INFIX.length));
-      if (Number.isInteger(n) && n > last.n) last = { key: stored.businessKey, n, stored };
-    }
-    return last;
+    return (await this.allTries(reader, row)).at(-1) ?? null;
   }
 }
+
+const PARTIAL_RETRY_MS = 15_000;
 
 const clientIdOf = (venueId: string, key: string): string | null => {
   try {
