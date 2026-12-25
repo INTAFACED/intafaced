@@ -34,9 +34,13 @@ const MarketsRoom = later<RoomProps>(() => import('./markets.tsx').then((m) => m
 const MoneyRoom = later<RoomProps>(() => import('./money.tsx').then((m) => m.MoneyRoom));
 const ActivityRoom = later<RoomProps>(() => import('./activity.tsx').then((m) => m.ActivityRoom));
 const AccountRoom = later<RoomProps>(() => import('../you/room.tsx').then((m) => m.AccountRoom));
-const ReplayRoom = later<{ plug: Plug; back: () => void; phone: boolean; leave?: ProductProps['leave'] }>(() =>
-  import('../replay/index.tsx').then((m) => m.ReplayRoom),
-);
+const ReplayRoom = later<{
+  plug: Plug;
+  back: () => void;
+  phone: boolean;
+  leave?: ProductProps['leave'];
+  onDeskOpen?: (open: boolean) => void;
+}>(() => import('../replay/index.tsx').then((m) => m.ReplayRoom));
 const Stage = later<RoomProps>(
   () => import('./stage.tsx').then((m) => m.Stage),
   (p) => p.shut,
@@ -187,8 +191,10 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
   useIntent(Stage, OPENS);
   // The strip of colours lies over everything, so Escape takes it away first.
   const [tuner, tune] = useTuner();
-  useStageKeys(!under && (tuner || trail.length > 0), () => (tuner ? tune(false) : set((t) => t.slice(0, -1))));
-  useStageKeys(!under && !tuner && !trail.length, () => times.line.now());
+  const [replayDeskOpen, setReplayDeskOpen] = useState(false);
+  const covered = !!under || (room === 'replay' && replayDeskOpen);
+  useStageKeys(!covered && (tuner || trail.length > 0), () => (tuner ? tune(false) : set((t) => t.slice(0, -1))));
+  useStageKeys(!covered && !tuner && !trail.length, () => times.line.now());
   const some = known(usePart(seenOf(plug).holdings, () => sharesOf(plug).length > 2)) === true;
   const [wide, stretch] = useState(innerWidth >= 2600);
   useEffect(() => {
@@ -202,8 +208,8 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
       <WouldIs.Provider value={would}>
         <Pool calm={some ? 0 : 0.8}>
           <div
-            className={`glass${under ? ' staged' : room !== 'home' ? '' : wide ? ' wide' : trail.length ? ' staged' : ''}${asks ? ' asks' : ''}`}
-            inert={under}
+            className={`glass${covered ? ' staged' : room === 'home' ? (wide ? ' wide' : trail.length ? ' staged' : '') : room === 'replay' && trail.length ? ' staged' : ''}${asks ? ' asks' : ''}`}
+            inert={covered}
           >
             <header className="bar">
               <span className="brand">
@@ -213,7 +219,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
                 plug={plug}
                 cmd={cmd}
                 go={(p) => open('home', 0, '', p)}
-                home={room === 'home' && !under && !trail.length && !asks}
+                home={room === 'home' && !covered && !trail.length && !asks}
                 reviewing={trail.some((p) => p.k === 'sure' || p.k === 'suresell' || p.k === 'suremoney')}
               />
               <Who
@@ -269,6 +275,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
                     plug={plug}
                     back={() => visit('home')}
                     phone={false}
+                    onDeskOpen={setReplayDeskOpen}
                     leave={(to) => {
                       if (
                         to.room === 'home' ||
@@ -291,7 +298,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
                 <ActivityRoom {...way} />
               </Guard>
             )}
-            {room === 'home' && !wide && trail.length ? <Stage {...way} /> : null}
+            {((room === 'home' && !wide) || room === 'replay') && trail.length ? <Stage {...way} /> : null}
             {tuner ? <Tuner shut={() => tune(false)} /> : null}
           </div>
         </Pool>

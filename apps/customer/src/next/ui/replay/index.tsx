@@ -38,11 +38,13 @@ export function ReplayRoom({
   back,
   phone,
   leave,
+  onDeskOpen,
 }: {
   readonly plug: Plug;
   readonly back: () => void;
   readonly phone: boolean;
   readonly leave?: ProductProps['leave'];
+  readonly onDeskOpen?: (open: boolean) => void;
 }) {
   const replay = plug.replay;
   const booksState = useLive(plug.copy?.books ?? NO_BOOKS);
@@ -461,10 +463,16 @@ export function ReplayRoom({
     </div>
   ) : null;
 
+  const deskVisible = !phone && !!scenario && !result && !!replayPlug && !loading && !lookingUp;
+  useEffect(() => {
+    onDeskOpen?.(deskVisible);
+    return () => onDeskOpen?.(false);
+  }, [deskVisible, onDeskOpen]);
+
   // =========================================================================
   // DESKTOP PICK-A-DECISION: Real Summit Desk stays Desk, ONE quiet line above it
   // =========================================================================
-  if (!phone && scenario && !result && replayPlug && !loading && !lookingUp) {
+  if (deskVisible && scenario && replayPlug) {
     const deskScreen = (
       <div className="rp-desk-screen">
         <header className="rp-desk-quiet">
