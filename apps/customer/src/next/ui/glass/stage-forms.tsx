@@ -987,7 +987,12 @@ function One({
         wrong={trouble?.weight === 'stops'}
         under={
           <>
-            <span>{share ? `${pct(share, 1, false)} ${down ? 'below' : 'above'} the ${p.coin ? '' : 'mark '}price now` : ' '}</span>
+            {/* The side that was typed, not the one it should be on: a stop on the wrong side of the price says so here too. */}
+            <span>
+              {share && price && mark
+                ? `${pct(share, 1, false)} ${cmp(price, mark) < 0 ? 'below' : 'above'} the ${p.coin ? '' : 'mark '}price now`
+                : ' '}
+            </span>
             <span>{now && changed ? `Until now ${priced(m, now)}` : ''}</span>
           </>
         }
