@@ -301,6 +301,21 @@ jobs:
           if-no-files-found: error
           compression-level: 1
 
+      # Give early runners the console as soon as they can take the stack (project-state#5649).
+      # The console's build holds generated keys, so it never goes into the public artifact above.
+      - name: Pack the founder console
+        run: |
+          mkdir -p "$RUNNER_TEMP/stack-console"
+          cp "$RUNNER_TEMP/stack-state/build-stamp.json" "$RUNNER_TEMP/stack-console/"
+          tar -cf "$RUNNER_TEMP/stack-console/admin.tar" --exclude=apps/admin/.next/cache apps/admin/.next
+      - name: Keep the founder console for the shards
+        id: console
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/stack-console
+          key: ${{ steps.bins-key.outputs.console }}
+
       # The short walk and the beta take these same pages. Built here while node_modules and dist/ are warm; a missing artifact stops the walks.
       - name: Build the beta's pages
         id: beta-fronts
@@ -320,19 +335,6 @@ jobs:
           if-no-files-found: error
           compression-level: 1
 
-      # The console's build holds generated keys, so it never goes into the public artifact above.
-      - name: Pack the founder console
-        run: |
-          mkdir -p "$RUNNER_TEMP/stack-console"
-          cp "$RUNNER_TEMP/stack-state/build-stamp.json" "$RUNNER_TEMP/stack-console/"
-          tar -cf "$RUNNER_TEMP/stack-console/admin.tar" --exclude=apps/admin/.next/cache apps/admin/.next
-      - name: Keep the founder console for the shards
-        id: console
-        continue-on-error: true
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/stack-console
-          key: ${{ steps.bins-key.outputs.console }}
       - name: Save Rust release deps cache
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.bins.outputs.cache-hit != 'true' && steps.release.outputs.cache-hit != 'true' # one copy for each state of the Rust code
         continue-on-error: true
