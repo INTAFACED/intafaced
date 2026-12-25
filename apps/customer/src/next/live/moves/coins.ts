@@ -110,7 +110,10 @@ export interface CoinsDeps {
   readonly glance: Glance;
   /** What the orders say about one that waits at a price of its own. */
   readonly waiting: (draft: Draft) => Preview;
-  readonly missing: () => readonly Allow[];
+  /** Null: nobody has said yet what this wallet allowed here. */
+  readonly missing: () => readonly Allow[] | null;
+  /** Answers as soon as it is known whether this browser may trade, or that nobody can say. */
+  readonly mayTrade: () => Promise<boolean | null>;
   readonly offer: (what: Offered) => NonNullable<Problem['next']>;
   /** Why it didn't come when it was last asked for. */
   readonly turnedDown: (what: Offered) => string | null;
@@ -218,6 +221,8 @@ export function createCoins(deps: CoinsDeps) {
     const { owner } = acting();
     if (owner && unconfirmed === owner) return [{ field: 'account', words: CONFIRM_WALLET.words, weight: 'stops', next: confirm(owner) }];
     const lacks = missing();
+    // Without this a form offers its review first and asks for the permission a moment later, on the same button.
+    if (!lacks) return [{ field: 'account', words: 'Checking that you can trade.', weight: 'stops', reading: true }];
     const fee = side === 'sell' && lacks.includes('fee');
     if (!lacks.includes('trading') && !fee) return [];
     const first = lacks.includes('trading') ? tradingFirst(fee) : { words: feeFirst(status()).words, next: offer('fee') };
@@ -455,13 +460,16 @@ export function createCoins(deps: CoinsDeps) {
     // Fixed here: what a screen does to its own draft afterwards changes nothing that was reviewed.
     const draft = frozen(structuredClone(asked));
     if (!isDraft(draft)) return refusal('next.not_for_coins', 'That can’t be done with a coin.');
+    // Its key is in no hand before that answer, so whoever may trade was asked to allow it again.
+    if (acting().owner) await deps.mayTrade();
     const { owner, session } = acting();
     if (!owner) return WALLET_FIRST;
     const stands = accountTurn(owner);
     const up = status();
     if (!up) return AWAY;
     // What has to be allowed first is offered with the refusal: a screen shows no other step beside it.
-    if ('needs' in chooseSigner('place_order', owner, session())) return tradingFirst(draft.do === 'close' && missing().includes('fee'));
+    if ('needs' in chooseSigner('place_order', owner, session()))
+      return tradingFirst(draft.do === 'close' && missing()?.includes('fee') === true);
     const listed = await convert().pairs();
     if (!listed.ok) return refusedHere(listed);
     const pairs = listed.data;
