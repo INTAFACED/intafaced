@@ -1646,7 +1646,10 @@ function market(plug: Plug, t: string): Asked | null {
 }
 /** What a trade costs in general. What he paid so far is another question. */
 function costs(plug: Plug, t: string): Asked | null {
-  if (!/\b(fees?|commissions?|costs?|charge)\b/.test(t) || /\b(did|paid|month|week|year|yesterday|so far|have i|today|my)\b/.test(t))
+  if (
+    !/\b(fees?|commissions?|costs?|charge)\b/.test(t) ||
+    /\b(did|paid|month|monthly|week|year|yesterday|so far|have i|today|my|last|past|\d+ ?(d|h|days?|hours?))\b/.test(t)
+  )
     return null;
   const btc = known(plug.daily?.asset('BTC').read()),
     buy = plug.daily?.swap({ from: 'USDC', to: 'BTC', give: '1000' })?.fee,

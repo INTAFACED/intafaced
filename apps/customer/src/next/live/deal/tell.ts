@@ -51,6 +51,7 @@ export const nameOf = (runs: readonly Run[], run: Run): string => {
 
 /** An order as it was asked for, by whoever knows it: what was signed here, or what the exchange lists. */
 interface Asked {
+  readonly remaining?: Dec;
   readonly id: string;
   readonly at: Time;
   readonly side: 'buy' | 'sell';
@@ -109,6 +110,7 @@ function askedOf({ signed, listed, now }: Known): Asked[] {
     const why = one.refusal?.detail || seen?.why;
     return {
       id: order.venueClientOrderId,
+      ...(seen?.state === 'waits' && typeof seen.order.filled !== 'string' ? seen.order.filled : {}),
       at: Date.parse(one.at),
       side: order.side,
       size: none(amended.get(order.venueClientOrderId)?.amount ?? order.amount),
@@ -129,6 +131,7 @@ function askedOf({ signed, listed, now }: Known): Asked[] {
       const exit = order.closesOnly && order.trigger && (order.kind === 'stop' || order.kind === 'target');
       return {
         id: order.id,
+        ...(state === 'waits' && typeof order.filled !== 'string' ? order.filled : {}),
         at: order.at,
         side: order.side,
         size: none(order.size),
@@ -180,7 +183,9 @@ function filledOf(id: string, steps: readonly Step[], run: Run, asked: Asked | u
     state: asked && more && (asked.state === 'waits' || asked.state === 'cancelled') ? asked.state : 'done',
     ...(asked?.why && more ? { why: asked.why } : {}),
     side: first.fill.side,
-    ...(asked ? { asked: { size: asked.size, price: asked.price }, sentAt: asked.at } : {}),
+    ...(asked
+      ? { asked: { size: asked.size, price: asked.price, ...(asked.remaining ? { remaining: asked.remaining } : {}) }, sentAt: asked.at }
+      : {}),
     did,
     by: asked?.exit?.role ?? (first.fill.origin ? BY[first.fill.origin] : asked ? 'hand' : 'unknown'),
     size: str(size),

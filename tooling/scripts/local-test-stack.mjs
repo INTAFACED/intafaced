@@ -631,8 +631,8 @@ function hostCovers(health, units) {
  * The host's answer, waited for while its process lives. A full machine's host can take longer than one look, and taken for none
  * it lost its socket to a second host while it kept its ports.
  */
-async function answeringHost() {
-  const rec = Object.values(readProcs()).find((r) => isHostedRec(r));
+async function answeringHost(knownRec = activeHost) {
+  const rec = Object.values(readProcs()).find((r) => isHostedRec(r)) ?? knownRec;
   for (const until = Date.now() + 60_000; ; await sleep(250)) {
     const health = await hostHealth();
     if (health || !rec || Date.now() >= until || !ownedAlive(rec)) return health;
@@ -663,44 +663,49 @@ export async function settleHost(secrets) {
   return names;
 }
 
-async function shutdownHost() {
+export async function shutdownHost() {
   const procs = readProcs();
   const hostedNames = Object.entries(procs)
     .filter(([, rec]) => isHostedRec(rec))
     .map(([name]) => name);
   const sock = hostSocketPath(STATE);
-  const hostRec = (await hostHealth()) ?? (hostedNames.length ? procs[hostedNames[0]] : null);
+  const hostRec = (await hostHealth()) ?? (hostedNames.length ? procs[hostedNames[0]] : activeHost);
   const pid = hostRec?.pid ?? null;
-  if (fs.existsSync(sock)) {
-    try {
-      await hostRequest(sock, 'POST', '/shutdown', {}, 15_000);
-    } catch {}
-  }
-  if (pid && hostRec && ownedAlive(hostRec)) {
-    for (const until = Date.now() + 10_000; Date.now() < until; await sleep(50)) if (!stillRuns(hostRec)) break;
-    if (ownedAlive(hostRec)) {
+  try {
+    if (fs.existsSync(sock)) {
       try {
-        process.kill(pid, 'SIGTERM');
+        await hostRequest(sock, 'POST', '/shutdown', {}, 15_000);
       } catch {}
-      for (const until = Date.now() + 5_000; Date.now() < until; await sleep(50)) if (!stillRuns(hostRec)) break;
+    }
+    if (pid && hostRec && ownedAlive(hostRec)) {
+      for (const until = Date.now() + 10_000; Date.now() < until; await sleep(50)) if (!stillRuns(hostRec)) break;
       if (ownedAlive(hostRec)) {
         try {
-          process.kill(pid, 'SIGKILL');
+          process.kill(pid, 'SIGTERM');
         } catch {}
-        // It holds its ports until it is gone, and the next host asks for them at once.
-        for (const until = Date.now() + 10_000; Date.now() < until; await sleep(50)) if (!stillRuns(hostRec)) break;
+        for (const until = Date.now() + 5_000; Date.now() < until; await sleep(50)) if (!stillRuns(hostRec)) break;
+        if (ownedAlive(hostRec)) {
+          try {
+            process.kill(pid, 'SIGKILL');
+          } catch {}
+          // It holds its ports until it is gone, and the next host asks for them at once.
+          for (const until = Date.now() + 10_000; Date.now() < until; await sleep(50)) if (!stillRuns(hostRec)) break;
+        }
       }
     }
+    fs.rmSync(sock, { force: true });
+    if (hostedNames.length) {
+      const next = readProcs();
+      for (const name of hostedNames) delete next[name];
+      writeProcs(next);
+    }
+    return hostedNames.length;
+  } finally {
+    activeHost = null;
   }
-  fs.rmSync(sock, { force: true });
-  if (hostedNames.length) {
-    const next = readProcs();
-    for (const name of hostedNames) delete next[name];
-    writeProcs(next);
-  }
-  return hostedNames.length;
 }
 
+let activeHost = null;
 let ensureHostLock = null;
 async function ensureHost(requiredUnit = null, secrets = null) {
   while (ensureHostLock) await ensureHostLock;
@@ -710,7 +715,16 @@ async function ensureHost(requiredUnit = null, secrets = null) {
   });
   try {
     const wantMark = currentHostMark();
-    const health = await answeringHost();
+    if (
+      activeHost &&
+      stillRuns(activeHost) &&
+      fs.existsSync(hostSocketPath(STATE)) &&
+      activeHost.hostMark === wantMark &&
+      (!requiredUnit || hostCovers(activeHost, [requiredUnit]))
+    ) {
+      return activeHost;
+    }
+    const health = await answeringHost(activeHost);
     if (health) {
       const procs = readProcs();
       const existing = Object.values(procs).find((r) => isHostedRec(r) && r.pid === health.pid);
@@ -718,7 +732,15 @@ async function ensureHost(requiredUnit = null, secrets = null) {
       const markOk = !existing?.hostMark || existing.hostMark === wantMark;
       const urlsOk = !requiredUnit || hostCovers(health, [requiredUnit]);
       if (ownedAlive(liveRec) && markOk && urlsOk) {
-        return { pid: health.pid, argv: health.argv, startedAt: health.startedAt, kernelStart: health.kernelStart, hostMark: wantMark };
+        activeHost = {
+          pid: health.pid,
+          argv: health.argv,
+          startedAt: health.startedAt,
+          kernelStart: health.kernelStart,
+          hostMark: wantMark,
+          bootUrlValues: health.bootUrlValues ?? [],
+        };
+        return activeHost;
       }
     }
     await shutdownHost();
@@ -743,7 +765,15 @@ async function ensureHost(requiredUnit = null, secrets = null) {
     for (const until = Date.now() + 20_000; Date.now() < until; await sleep(25)) {
       const h = await hostHealth();
       if (h && h.pid === child.pid) {
-        return { pid: h.pid, argv: h.argv, startedAt: h.startedAt, kernelStart: h.kernelStart, hostMark: wantMark };
+        activeHost = {
+          pid: h.pid,
+          argv: h.argv,
+          startedAt: h.startedAt,
+          kernelStart: h.kernelStart,
+          hostMark: wantMark,
+          bootUrlValues: h.bootUrlValues ?? [],
+        };
+        return activeHost;
       }
       if (!readKernelStart(child.pid) && !psCommand(child.pid)) {
         fail(`local-test-host exited during start. Log ${logPath}:\n${logTail('host')}`);
@@ -757,7 +787,7 @@ async function ensureHost(requiredUnit = null, secrets = null) {
   }
 }
 
-async function startHostedUnit({ name, kind, entry, env, helperArgs = {}, extra = {}, secrets = null }) {
+export async function startHostedUnit({ name, kind, entry, env, helperArgs = {}, extra = {}, secrets = null }) {
   const host = await ensureHost({ name, env }, secrets);
   let res;
   try {

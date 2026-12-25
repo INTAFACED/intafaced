@@ -5,7 +5,7 @@
 import { useEffect, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import { atThat } from '../../base/at-price.ts';
 import { abs, add, cmp, div, mul, sub, toStep } from '../../base/dec.ts';
-import { guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
+import { coinIn, guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import { FIRST_LEVER, FIRST_RISK, riskOf } from '../../base/risk.ts';
 import { countedIn, totalOf } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -15,7 +15,6 @@ import { cash, many, pct, plain, priced, tone, useKnown, useMarket, usePlug } fr
 import { usePartOnly } from '../columns/state.tsx';
 import { known } from '../columns/trail.ts';
 import { atPoint, endWords, growing, onTheWay } from '../desk/chart/point.ts';
-import { coinIn } from '../sheet/rows.ts';
 import { makes } from './cents.ts';
 import { useOften } from './often.ts';
 import { useOpens, type Any } from './opens.ts';

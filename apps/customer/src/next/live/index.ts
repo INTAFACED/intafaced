@@ -5,18 +5,20 @@
 import { listAlerts, listAlertTriggers, readAlertQuota, type AlertList } from '../../features/notifications/screen/notify-api';
 import { browserHost, readPermission } from '../../features/notifications/screen/push-device';
 import { pageSession } from '../../features/session/page-session';
-import { onLookAgain, reloadAccountReads, reloadVenueReads, speaksForNow } from '../../features/trade/venue/shared-read';
+import { onLookAgain, reloadAccountReads, reloadAfterOrder, reloadVenueReads, speaksForNow } from '../../features/trade/venue/shared-read';
 import { reloadAllVenueReads } from '../../features/trade/venue/venue-reads';
 import { venueApi } from '../../features/trade/venue-api';
+import { dec, str, ZERO } from '../../data/decimal';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
-import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Who } from '../plug';
+import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, Who } from '../plug';
 import { createAccess, partsOf, type Allow, type Offered } from './access';
 import { createAlerts } from './alerts';
 import { cell } from './cell';
 import * as account from './account';
 import { standing, whatIf } from './act';
 import { createCopy } from './copy';
+import { createReplay } from './replay';
 import { copyHistory } from './copy/line';
 import { standingOf } from './copy/standing';
 import { forVisitors } from './copy/visitor';
@@ -50,6 +52,7 @@ import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
 import { createRisk } from './risk';
+import { createBills } from './risk/bills';
 import { createSay, seenNow, type SayDeps } from './say';
 import { api, firstStep, madeWallet, owner, read, statusRead, userId, venue, venueStatus, walletNow, type Reading } from './services';
 import { createShared } from './shared';
@@ -89,7 +92,7 @@ const orders = createOrders({
   watchActing: walletNow.watch,
   moved(market) {
     account.orderSent(market);
-    reloadAllVenueReads();
+    reloadAfterOrder(market);
   },
   standing,
   whole: account.whole,
@@ -269,6 +272,7 @@ const typed: SayDeps = {
   holdings: money.holdings,
   gaps: money.gaps,
   watchlist,
+  trades,
   setting: (id) => orders.leverage(id),
   lastRisk: () => {
     const now = lastRisk.read();
@@ -277,7 +281,28 @@ const typed: SayDeps = {
   preview: orders.preview,
   reads: orders.reads,
 };
-const risk = createRisk({ holds: orders.holds, preview: orders.preview, setting: (id) => orders.seen(id)?.leverage ?? null });
+const risk = createRisk({
+  holds: orders.holds,
+  preview: orders.preview,
+  setting: orders.terms,
+  bills: {
+    read: () => bills.read(),
+    watch: (onChange) => bills.watch(onChange),
+  },
+  have: money.have,
+  platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
+});
+let previewTick = 0;
+const previewChanges: Live<number> = derive((get) => {
+  get(orders.looks);
+  const activeBills = get(bills);
+  if ((activeBills.is === 'known' || activeBills.is === 'old') && activeBills.value.some((one) => !one.locked)) {
+    get(money.have);
+  }
+  get(account.risked);
+  previewTick += 1;
+  return { is: 'known', value: previewTick, at: 0 };
+});
 const counted = derive((get): Counted | null => {
   const { address } = get(owner);
   const [positions, openOrders] = [account.orNull(account.heldPositions(get)), account.orNull(account.openOrders(get))];
@@ -289,7 +314,7 @@ const lasting = createLasts({
   venue: () => venue.read(),
   account: () => counted.read(),
   preview: orders.preview,
-  setting: (id) => orders.seen(id)?.leverage ?? null,
+  setting: orders.terms,
   front: market.inFront,
 });
 const shared = createShared({
@@ -428,6 +453,12 @@ const riskScope = accountScope({
   },
 });
 const lastRisk = keeper(riskScope, { visitor: false })<string | null>('last-risk', null);
+const billsScope = derive((get): string | null => {
+  const w = get(account.who);
+  if (!(w.is === 'known' || w.is === 'old') || w.value.as !== 'person') return null;
+  return get(riskScope);
+});
+const bills = createBills(billsScope);
 const withVisitors = forVisitors({
   api: () => api.read(),
   who: derive((get) => {
@@ -494,6 +525,21 @@ const seen: Plug['seen'] = {
   activity: remembered('activity', drawn, { stays: true, keep: lastWeeksOf }),
 };
 const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything'), { keep: whole }));
+
+/** How the next trade in a market would stand. Asking reads it, and every read of a market tells whoever watches. */
+const setting = perKey((id: MarketId) =>
+  derive((get): Known<Setting> => {
+    get(orders.looks);
+    const now = orders.leverage(id);
+    if (now)
+      return {
+        is: 'known',
+        value: { leverage: str((dec(String(now.leverageBps)) ?? ZERO) / 10_000n), marginMode: now.marginMode },
+        at: orders.seen(id)?.at ?? Date.now(),
+      };
+    return orders.reads(id) ? { is: 'loading' } : { is: 'unknown', why: 'The leverage in this market can’t be read right now.' };
+  }),
+);
 
 /** The exchange says it of itself. Somebody without an account may only read its public list, which says it too. */
 const practice = (): boolean => access.status()?.venue.practice ?? market.prices.read() === 'real';
@@ -562,13 +608,15 @@ const plug: Plug = {
   told: orders.told,
   became: orders.became,
   watchlist,
+  bills,
   kept,
-  previewChanges: orders.looks,
+  previewChanges,
+  setting,
   preview(draft) {
     if (topUps.isMine(draft)) return topUps.preview(draft);
     if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
-    if (coins.isMine(draft)) return opensFirst(coins.preview(draft));
-    return opensFirst(orders.preview(draft));
+    if (coins.isMine(draft)) return risk.withImpact(draft, opensFirst(coins.preview(draft)));
+    return risk.withImpact(draft, opensFirst(orders.preview(draft)));
   },
   marginFor: orders.marginFor,
   topUp: topUps.of,
@@ -594,6 +642,7 @@ const plug: Plug = {
     ...day.part,
   }),
   person,
+  replay: createReplay(() => api.read()),
   rest: { ...createRest(trades, orders.preview), ...ownRules },
   review(draft, along) {
     if (topUps.isMine(draft)) return topUps.review(draft);

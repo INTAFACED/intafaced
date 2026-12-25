@@ -374,6 +374,7 @@ await app.register(async (api) => {
       },
       async () => {
         let response: Response;
+        let payload: Buffer | string;
         try {
           const request = {
             method: req.method,
@@ -384,12 +385,11 @@ await app.register(async (api) => {
             signal: AbortSignal.timeout(env.UPSTREAM_TIMEOUT_MS),
           };
           response = await fetch(upstreamUrl, request);
+          payload = response.status < 400 ? Buffer.from(await response.arrayBuffer()) : await response.text();
         } catch (err) {
           req.log.error({ err, upstream: target.upstream.prefix }, 'edge: upstream unreachable');
           return reply.code(502).send({ error: userCopy('edge.upstream_unavailable'), code: 'edge.upstream_unavailable' });
         }
-
-        const payload = response.status < 400 ? Buffer.from(await response.arrayBuffer()) : await response.text();
         const forwarded: Record<string, string | string[]> = {
           ...forwardUpstreamResponseHeaders(url.pathname, response.headers),
           ...idempotencyHeaders(url.pathname, response.headers),

@@ -345,7 +345,7 @@ function walletReaderOf(api: ApiClient): Promise<WalletReader | null> {
       return null;
     }
     const reader = code.walletReader(target, undefined, async (owner) => {
-      const read = await api.call(VENUE_ORDER_LABELS_LIST, { owner });
+      const read = await api.call(VENUE_ORDER_LABELS_LIST, { owner }, { timeoutMs: 3_000 });
       if (!read.ok) return read;
       const labels = new Map(read.data.labels.map((l) => [l.venueClientOrderId.toLowerCase(), l.label] as const));
       const types = new Map((read.data.types ?? []).map((t) => [t.venueClientOrderId.toLowerCase(), t.type] as const));
@@ -493,6 +493,7 @@ export function venueApi(api: ApiClient) {
     },
     signal?: AbortSignal,
     readerOf: typeof walletReaderOf = ownReaderOf,
+    fresh = false,
   ): Promise<ApiResult<T>> => {
     if (!query.subAccount) {
       const reader = await readerOf(api);
@@ -511,9 +512,10 @@ export function venueApi(api: ApiClient) {
                 : which === 'leverage' || which === 'isolatedMargin'
                   ? query.symbol
                   : query.since,
+          fresh,
         );
     }
-    return read(path, schema, query, signal);
+    return read(path, schema, fresh && which === 'leverage' ? { ...query, fresh: '1' } : query, signal);
   };
   /**
    * Another person's fills, positions and open orders, for a trade they shared. Where the browser reads the exchange itself,
@@ -610,8 +612,8 @@ export function venueApi(api: ApiClient) {
       read('/vault-holdings', asOf(venueVaultHoldingsSchema), { owner, venueId }, signal),
     fundingPayments: (owner: string, since: string, signal?: AbortSignal, venueId?: string) =>
       ownRead('fundingPayments', '/funding-payments', asOf(z.array(venueFundingPaymentSchema)), { owner, since, venueId }, signal),
-    leverage: (owner: string, symbol: string, signal?: AbortSignal, venueId?: string) =>
-      ownRead('leverage', '/leverage', asOf(venueLeverageSchema.nullable()), { owner, symbol, venueId }, signal),
+    leverage: (owner: string, symbol: string, signal?: AbortSignal, venueId?: string, fresh = false) =>
+      ownRead('leverage', '/leverage', asOf(venueLeverageSchema.nullable()), { owner, symbol, venueId }, signal, ownReaderOf, fresh),
     /** Null where the browser doesn't read the exchange itself: nobody else has this figure newer than half an hour. */
     openingRoom: async (owner: string, symbol: string, signal?: AbortSignal) => {
       const reader = await walletReaderOf(api);
@@ -670,7 +672,10 @@ export function venueApi(api: ApiClient) {
       }),
     submit: async (actionKey: string, signature: { digest: string; signature: string; signedBy: string }) => {
       const answer = await write('/submit', submitAnswerSchema, { actionKey, signature });
-      (await walletReaderOf(api))?.forgetOwnReads(orderActions.delete(actionKey) ? 'order' : undefined);
+      const kind = orderActions.delete(actionKey) ? 'order' : undefined;
+      const kept = walletReaders.get(api);
+      if (kept?.built) kept.built.reader.forgetOwnReads(kind);
+      else if (kept) void kept.reader.then((reader) => reader?.forgetOwnReads(kind));
       return answer;
     },
     /** Gives back the market of an action that was made ready and never sent. It goes on when the page closes. */
