@@ -1650,6 +1650,30 @@
     color: var(--w2);
   }
 }
+/* While a review stands in the room's hand, the hand has one height, so that its foot doesn't move with the words. What trading costs stands under it where it fits. */
+.money .m-hand:has(.r-foot) {
+  flex: 0 1 640px;
+}
+.money .m-hand:has(.r-foot):has(.m-address) {
+  flex-basis: 780px;
+}
+@media (max-height: 860px) {
+  .money .hand:has(.r-foot) .m-rest {
+    display: none;
+  }
+}
+@media (max-height: 1010px) {
+  .money .hand:has(.r-foot):has(.m-address) .m-rest {
+    display: none;
+  }
+}
+.money .m-scroll > .review:has(.r-foot) {
+  flex: 1 0 auto;
+  animation: none;
+  & .r-foot {
+    bottom: 16px;
+  }
+}
 .money .m-form.review {
   & .m-sum {
     font-size: 30px;

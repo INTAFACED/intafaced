@@ -22,7 +22,7 @@ import { liquidationDistance } from '../../../features/trade/screen/futures/posi
 import type { VenueFill, VenuePosition } from '../../../features/trade/venue-api';
 import { firedWay } from '../../base/fired';
 import { isLarge, stopAway } from '../../base/offer';
-import type { Danger, Draft, Fired, MarketId, Quote, Time } from '../../plug';
+import type { Danger, Draft, DraftImpact, Fired, MarketId, Quote, Time } from '../../plug';
 import type { Leaving } from '../../plug/waits';
 import { firedOf } from '../orders/guards';
 import { leaves } from '../orders/so-far';
@@ -365,14 +365,66 @@ const ordered = (list: readonly Ranked[]): Danger[] =>
 
 export const dangersOf = (around: Around): Danger[] => ordered(ranked(around));
 
-/** The same with the trade that is being drafted, as if it had gone through. Only its own market is counted anew. */
-export function dangersAfter(around: Around, then: HurtAccount, market: MarketId): Danger[] {
+const sameLiq = (a: VenuePosition['liquidationPrice'], b: VenuePosition['liquidationPrice']): boolean =>
+  a.known && b.known ? a.value === b.value : !a.known && !b.known && a.none === b.none;
+
+function rankedBillDangers(impact?: DraftImpact): Ranked[] {
+  return (impact?.billsInDanger ?? []).map((b) => {
+    const shortVal = dec(b.shortfallAfter) ?? ZERO;
+    const when = b.dueDays < 0 ? 'overdue' : b.dueDays === 0 ? 'due today' : b.dueDays === 1 ? 'due tomorrow' : `due in ${b.dueDays}d`;
+    return {
+      rank: 0,
+      weight: shortVal,
+      kind: 'bill',
+      market: null,
+      title: `${b.name}: ${cash(shortVal)} short`,
+      when: b.beforeLiquidation ? `${when}, before any liquidation` : when,
+      cost: b.shortfallAfter,
+      words: `With this trade: ${b.name} (${when}) is ${cash(shortVal)} short${b.beforeLiquidation ? ' — before any liquidation' : ''}.`,
+      fix: null,
+      draft: true as const,
+    };
+  });
+}
+
+export const billDangersOf = (impact?: DraftImpact): Danger[] => ordered(rankedBillDangers(impact));
+
+/**
+ * The same with the trade that is being drafted, as if it had gone through.
+ * Counts the draft's own market, every OTHER shared-margin trade whose liquidation moved (never erasing known warnings on unknown projections), and any upcoming bills breached.
+ */
+export function dangersAfter(around: Around, then: HurtAccount, market: MarketId, impact?: DraftImpact): Danger[] {
   const now = ranked(around);
   const own = /^(?:no stop|stop fired|near liquidation|late stop|stop)$/;
-  const added = ranked({ ...around, account: then, atStop: (id) => (id === market ? null : around.atStop(id)) })
-    .filter((one) => one.market === market && own.test(one.kind))
-    .map((one) => ({ ...one, words: `With this trade: ${one.words}`, fix: null, draft: true as const }));
-  return ordered([...now.filter((one) => one.market !== market || !own.test(one.kind)), ...added]);
+  const beforeByMarket = new Map(around.account.positions.map((one) => [one.symbol, one]));
+  const movedOther = new Set<MarketId>();
+  for (const pos of then.positions) {
+    if (pos.symbol === market) continue;
+    const prev = beforeByMarket.get(pos.symbol);
+    // Only replace an existing warning when the projected liquidation is actually known (or proven none); never erase a known warning with an unknown projection.
+    if (prev && (pos.liquidationPrice.known || pos.liquidationPrice.none) && !sameLiq(prev.liquidationPrice, pos.liquidationPrice)) {
+      movedOther.add(pos.symbol);
+    }
+  }
+  const afterAll = ranked({ ...around, account: then, atStop: (id) => (id === market ? null : around.atStop(id)) });
+  const nowKeysForMoved = new Set(
+    now
+      .filter((one) => one.market !== null && movedOther.has(one.market) && own.test(one.kind))
+      .map((one) => `${one.market}:${one.kind}:${one.words}`),
+  );
+  const added = afterAll
+    .filter((one) => one.market !== null && (one.market === market || movedOther.has(one.market)) && own.test(one.kind))
+    .map((one) => {
+      if (one.market === market) return { ...one, words: `With this trade: ${one.words}`, fix: null, draft: true as const };
+      const unchanged = nowKeysForMoved.has(`${one.market}:${one.kind}:${one.words}`);
+      return unchanged ? one : { ...one, words: `With this trade: ${one.words}`, fix: null, draft: true as const };
+    });
+  const billDangers = rankedBillDangers(impact);
+  return ordered([
+    ...now.filter((one) => (one.market !== market && (one.market === null || !movedOther.has(one.market))) || !own.test(one.kind)),
+    ...added,
+    ...billDangers,
+  ]);
 }
 
 const joined = (parts: readonly string[]): string =>

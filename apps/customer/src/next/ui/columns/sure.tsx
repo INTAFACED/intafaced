@@ -206,6 +206,8 @@ const TITLE = (d: Draft, b: string, name: (market: MarketId) => string): string 
   switch (d.do) {
     case 'open':
       return `${d.side === 'long' ? 'Buy' : 'Short'} ${b}`;
+    case 'ladder':
+      return `${d.side === 'long' ? 'Buy' : 'Short'} ${b} with ${d.count} orders`;
     case 'close':
       return d.share === '1' ? `Close ${b}` : d.share === '0.5' ? `Close half of ${b}` : `Sell ${b}`;
     case 'protect':

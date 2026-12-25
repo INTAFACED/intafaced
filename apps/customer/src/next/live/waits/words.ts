@@ -54,6 +54,14 @@ export function actWords(draft: Draft | null, market: (id: MarketId) => Market |
         draft.stop !== 'none' && `stop ${at(draft.stop)}`,
         draft.target !== 'none' && `target ${at(draft.target)}`,
       );
+    case 'ladder':
+      return joined(
+        `${draft.side} ${coin} with ${draft.count} orders`,
+        sizeWords(draft.size, one, coin),
+        `from ${at(draft.from)} to ${at(draft.to)}`,
+        draft.stop !== 'none' && `stop ${at(draft.stop)}`,
+        draft.target !== 'none' && `target ${at(draft.target)}`,
+      );
     case 'close':
       return joined(
         `close ${partOf(draft.share)}${coin}`,
