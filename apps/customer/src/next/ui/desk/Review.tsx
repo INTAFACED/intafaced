@@ -35,6 +35,7 @@ import { toldOf, type Told } from './told';
 import { Field, Leverage } from './look';
 import { add, cmp, mul, toPixel } from '../../base/dec';
 import { asMeant, stopPrice, valid } from './parts/plan';
+import { triesAgain } from '../columns/kept.ts';
 import { useMeant } from '../columns/meant.ts';
 import { becameOf, closed as closes, countsWords, madeBy, type Made } from '../columns/made.ts';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './parts/UsualStop';
@@ -509,7 +510,7 @@ function Confirm({
           </Pair>
         )}
         {v.before.free === null || v.after.free === null ? (
-          <Pair name="Available">Unknown</Pair>
+          <Pair name="Available">{v.before.free === null ? 'Unknown' : 'Known once done'}</Pair>
         ) : (
           cmp(v.before.free, v.after.free) !== 0 && (
             <Pair name="Available">
@@ -1128,6 +1129,8 @@ function TradeResult({ id, since }: { id: string; since: number }) {
 const LATE: ReadonlySet<string> = new Set(['next.too_slow', 'next.review_old']);
 /** Slower than this, and the desk says so. */
 const SLOW = 3000;
+/** Where something just couldn't be read, the same order is reviewed again after this long. */
+const SOON = 1200;
 /** No review yet. What the person can allow right here is the button, and then the same order is reviewed again: nothing is typed twice. */
 function NotYet({ why, close, again }: { why: Refused; close: () => void; again: () => void }) {
   const [asking, ask] = useState(false),
@@ -1135,9 +1138,13 @@ function NotYet({ why, close, again }: { why: Refused; close: () => void; again:
   return (
     <>
       <p className="statement" role="alert">
-        {why.words}
+        {why.again ? triesAgain(why.words) : why.words}
       </p>
-      {next ? (
+      {why.again ? (
+        <button className="primary" onClick={again}>
+          Try again now
+        </button>
+      ) : next ? (
         <button
           className="primary"
           disabled={asking}
@@ -1256,13 +1263,19 @@ export function Review({
         if (alive) setSealed(v);
       },
       () => {
-        if (alive) setSealed({ refused: 'offline', words: 'Check your connection and review again.' });
+        if (alive) setSealed({ refused: 'offline', words: 'Check your connection and review again.', again: true });
       },
     );
     return () => {
       alive = false;
     };
   }, [draft, p, revision]);
+  // Something couldn't be read and nobody said no: it is asked again by itself, and what it said stays until the answer is there.
+  useEffect(() => {
+    if (!sealed || !('refused' in sealed) || !sealed.again) return;
+    const t = setTimeout(() => revise((i) => i + 1), SOON);
+    return () => clearTimeout(t);
+  }, [sealed]);
   const keep = useStored<Kept | null>('receipt', null)[1];
   // Only a new answer is kept, with the review it answers.
   const file = useEffectEvent(() => {

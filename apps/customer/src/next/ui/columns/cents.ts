@@ -16,6 +16,9 @@ export const exact = (x: Dec): string => {
   return n > 2 && n <= 6 ? `$${x.replace(/^\d+/, (w) => w.replace(/\B(?=(\d{3})+$)/g, ','))}` : cash(x);
 };
 
+/** Beside what it is now, what it is once this went through. Where only the exchange can say that, such as with orders on the other side, it says so. */
+export const afterwards = (now: Of, after: Of): string => (now != null && after == null ? 'known once done' : cash(after));
+
 /** To the nearest cent; under a dime to more digits, so that a small fee is neither doubled by rounding nor shown as none. */
 export const cut = (v: Dec, least: number): Dec =>
   round(v, Math.max(least, cmp(abs(v), '0.1') >= 0 ? 2 : cmp(abs(v), '0.001') >= 0 ? 4 : 6), 'half-up');

@@ -234,7 +234,9 @@ function Steps({
             end: !open && l.at === to,
           };
         });
-  const shown = rest.length > 6 ? [...rest.slice(0, 3), ...rest.slice(-3)] : rest;
+  /** Of a trade with many orders the first and the last stand here, and one line for all between them: the sum below is of every one. */
+  const between = rest.length > 7 ? rest.slice(3, -3) : [],
+    shown = between.length ? [...rest.slice(0, 3), ...rest.slice(-3)] : rest;
   const line = (l: (typeof shown)[number]): JSX.Element => (
     <Fact
       key={l.id}
@@ -253,7 +255,19 @@ function Steps({
     before = shown.filter((l) => !l.end);
   return (
     <div className="s-steps">
-      {before.map(line)}
+      {before.slice(0, between.length ? 3 : undefined).map(line)}
+      {between.length ? (
+        <Fact
+          n={`${between.length} more orders`}
+          v={
+            <>
+              <Did of={summed(between)} />
+              <em />
+            </>
+          }
+        />
+      ) : null}
+      {between.length ? before.slice(3).map(line) : null}
       {funding.length || (own && !isZero(own.funding)) ? (
         <Fact
           n="Funding"

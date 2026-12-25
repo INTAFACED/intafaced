@@ -61,7 +61,7 @@ const PARTS = ['about', 'places', 'coins', 'orders', 'sliced'] as const;
 const SINCE_ASKED_MOST = 12;
 
 /** Who the answer is for: `person` waits for it, and the past comes after everybody who does. */
-type Turn = 'person' | 'past';
+type Turn = Parameters<Allowance['room']>[1];
 
 /** What changes nothing here has no number of its own. */
 const idOf = ({ atMs, move }: read.MoveRow): string => (move === null || move === 'nothing' ? `${move}:${atMs}` : move.id);
@@ -179,7 +179,7 @@ export class AddressReader {
     const now = this.clock();
     const before = this.kept.get(of);
     if (before && before.untilMs > now) return before.answer;
-    const answer = this.ask({ of });
+    const answer = this.ask({ of }, 'first');
     this.kept.set(of, { untilMs: now + forMs, answer });
     answer.catch(() => this.kept.delete(of));
     return answer;

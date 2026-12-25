@@ -62,6 +62,7 @@ import { judgeMargin, marginTo } from './margin';
 import { asTheyStand, wordsNow, type Lists } from './as-it-stands';
 import { planMoves } from './move-orders';
 import { reviewMemory } from './moved';
+import { soonFrom } from './soon';
 import { batches, cancelStep, CHANGED, leftovers, namesOf, stillOpen, type Moving, type Plan, type Step } from './plan';
 import { pressBook, unsentWords } from './pressed';
 import { answered, closedAll, isWide, list, onesOf, planOf, refusal, together, type Turned, type Whole, type Wide } from './plans';
@@ -78,9 +79,11 @@ import {
   clock,
   coinOf,
   notSent,
+  passes,
   refusedAs,
   shown,
   tradesCoins,
+  unheard,
   type Refusal,
 } from './words';
 
@@ -266,6 +269,9 @@ interface Note {
 }
 const STOPPED: Refusal = { refused: 'next.stopped', words: 'Stopped. Nothing was sent.' };
 const TOO_SLOW: Refusal = { refused: 'next.too_slow', words: 'The exchange is too slow right now. Nothing was sent.' };
+/** Held with less left than this, it was the review that ran out, and not the exchange that took long. */
+const NEAR_ITS_END_MS = 10_000;
+const REVIEW_OLD: Refusal = { refused: 'next.review_old', words: 'This review is too old. Nothing was sent. Review it again.' };
 
 const frozen = <T>(value: T): T => {
   if (typeof value === 'object' && value !== null) {
@@ -273,6 +279,11 @@ const frozen = <T>(value: T): T => {
     Object.freeze(value);
   }
   return value;
+};
+
+const MONEY_UNREAD: Refusal = {
+  refused: 'next.account_unread',
+  words: 'What this would leave free in your account can’t be read right now.',
 };
 
 const UNREADABLE: Refusal = {
@@ -399,17 +410,18 @@ export function createOrders(deps: OrdersDeps) {
   /** One moment for every market of one press. */
   const oneMoment = (owner: string): Reads => {
     const had: typeof shared = new Map();
-    return { venue: once(venue(), owner, had, Infinity), api: once(api(), owner, had, Infinity) };
+    return { venue: once(soonFrom(venue()), owner, had, Infinity), api: once(soonFrom(api()), owner, had, Infinity) };
   };
 
   /** What this account pays moves with a month of trading, so it is asked once a minute, as on today's desk. */
-  let paid: { owner: string; until: number; rates: Parameters<typeof readFacts>[0]['rates'] } | null = null;
-  const ratesOf = (owner: string) => {
-    if (paid?.owner === owner && Date.now() < paid.until) return paid.rates;
-    const rates = venue()
+  let paid: { owner: string; until: number; unheard?: true; rates: Parameters<typeof readFacts>[0]['rates'] } | null = null;
+  const ratesOf = (owner: string, waits: boolean) => {
+    // Whoever waits for a review isn't told what an earlier question didn't hear.
+    if (paid?.owner === owner && Date.now() < paid.until && !(waits && paid.unheard)) return paid.rates;
+    const rates = soonFrom(venue())
       .feeTier(owner)
       .then((answer) => {
-        if (!answer.ok && paid?.rates === rates) paid.until = Date.now() + RATES_AGAIN_MS;
+        if (!answer.ok && paid?.rates === rates) paid = { ...paid, until: Date.now() + RATES_AGAIN_MS, unheard: true };
         return answer.ok ? (answer.data.value.account ?? null) : null;
       });
     paid = { owner, until: Date.now() + RATES_MS, rates };
@@ -460,10 +472,10 @@ export function createOrders(deps: OrdersDeps) {
           ? glance
           : glance
             ? { venue: once(venue(), owner), api: once(api(), owner) }
-            : { venue: venue(), api: api() }),
+            : { venue: soonFrom(venue()), api: soonFrom(api()) }),
         status: up,
         owner,
-        rates: ratesOf(owner),
+        rates: ratesOf(owner, glance !== true && glance !== 'again'),
       },
       market,
       early,
@@ -632,10 +644,13 @@ export function createOrders(deps: OrdersDeps) {
     // What stops these still leaves figures to show.
     const offered = ({ problems, preview: figures }: Pick<Judged<unknown>, 'problems' | 'preview'>): Preview => ({
       ...figures,
-      // Asked for and not given: why stands where it was asked for, or the button seems to do nothing.
-      problems: problems.map(({ allow, ...problem }) =>
-        allow && offer ? { ...problem, words: whyNot?.(allow) ?? problem.words, next: offer(allow) } : problem,
-      ),
+      // Asked for and not given: why stands where it was asked for, or the button seems to do nothing. Our fee is told and agreed to in the
+      // review, like trading itself, and not on every figure of an idea before it.
+      problems: problems
+        .filter(({ allow }) => !allow?.includes('fee'))
+        .map(({ allow, ...problem }) =>
+          allow && offer ? { ...problem, words: whyNot?.(allow) ?? problem.words, next: offer(allow) } : problem,
+        ),
     });
     const coin = ofCoin(draft, facts);
     if (coin) return offered(judgeCoin(coin, facts));
@@ -720,6 +735,8 @@ export function createOrders(deps: OrdersDeps) {
     // A close whose account can't be read doesn't wait for another read, and one of several markets doesn't either.
     const summed = SUMMED.has(draft.do) && from === null && !reads ? await readSums(read.facts) : withSums(read.facts);
     const facts = draft.do === 'margin' ? await readMargin(summed) : summed;
+    // What it would leave free and set aside is said before a trade is opened, and never as a blank that the next moment fills.
+    if (draft.do === 'open' && facts.moneyUnread) return no(MONEY_UNREAD, facts);
     const planned = planOf(draft, facts, depth?.(market));
     if (!planned.ok) return no(planned.refusal, facts);
     let { plan } = planned;
@@ -769,7 +786,11 @@ export function createOrders(deps: OrdersDeps) {
       for (const step of plan.steps) {
         if (step.do !== 'order') continue;
         const judged = await venue().preview(facts.owner, step.intent);
-        if (!judged.ok) return no(notSent({ kind: 'refused', code: judged.code, message: judged.message, beforeWallet: true })!, facts);
+        if (!judged.ok)
+          return no(
+            { ...notSent({ kind: 'refused', code: judged.code, message: judged.message, beforeWallet: true })!, ...unheard(judged) },
+            facts,
+          );
         judgedAt = judged.data.asOf;
         const said = asExchange(plan, step, judged.data.value);
         if ('refused' in said && said.refused === PAST_END && draft.do === 'open' && draft.stop === 'none' && draft.cover === 'as meant') {
@@ -891,9 +912,9 @@ export function createOrders(deps: OrdersDeps) {
     let market = marketOf(draft);
     if (!market && draft.do === 'change order') {
       const why = nobody();
-      if (why) return why;
+      if (why) return offeredWith(why);
       const open = await venue().openOrders(acting().owner!);
-      if (!open.ok) return refusedAs(open);
+      if (!open.ok) return offeredWith(refusedAs(open));
       market = placeOf(draft.orderId, open.data.value);
       if (!market) return refusal('next.no_such_order', 'That order is no longer open.');
     }
@@ -903,8 +924,9 @@ export function createOrders(deps: OrdersDeps) {
     return offeredWith(one.refusal);
   }
   /** What stops it, with the step that gives what is missing. */
-  function offeredWith({ allow, ...why }: Refusal): Refused {
-    if (!allow || !offer) return why;
+  function offeredWith(refusal: Refusal): Refused {
+    const { allow, passes: _, ...why } = refusal;
+    if (!allow || !offer) return passes(refusal) ? { ...why, again: true } : why;
     const no = whyNot?.(allow);
     return { ...why, words: no ? `${no} ${why.words}` : why.words, next: offer(allow) };
   }
@@ -912,7 +934,7 @@ export function createOrders(deps: OrdersDeps) {
   /** One press for several markets, all judged on one reading. A market that refuses is named and never stops the others. */
   async function reviewWide(draft: Wide): Promise<Reviewed | Refused> {
     const why = nobody();
-    if (why) return why;
+    if (why) return offeredWith(why);
     const { owner } = acting();
     const reads = oneMoment(owner!);
     const [positions, orders, markets] = await Promise.all([
@@ -927,7 +949,7 @@ export function createOrders(deps: OrdersDeps) {
       listed: markets.ok ? markets.data.value.map((one) => one.symbol) : null,
     };
     const ones = onesOf(draft, now);
-    if ('refused' in ones) return ones;
+    if ('refused' in ones) return offeredWith(ones);
     // One that breaks is one that refuses: it never keeps the others open.
     const broke = () => ({ ok: false as const, refusal: refusal('next.failed', 'That went wrong. Nothing was sent.') });
     const each = await Promise.all(
@@ -940,7 +962,8 @@ export function createOrders(deps: OrdersDeps) {
     if (asks) return offeredWith(asks.why);
     // Orders of one market are one cancel, as if that market had been named.
     const [only] = ready;
-    if (draft.do === 'cancel' && each.length === 1) return only ? seal(draft, [only], { ...only.made.plan, wide: false }) : turned[0]!.why;
+    if (draft.do === 'cancel' && each.length === 1)
+      return only ? seal(draft, [only], { ...only.made.plan, wide: false }) : offeredWith(turned[0]!.why);
     const quote = ready[0]?.facts.market.quoteAsset ?? '';
     const said = together(
       draft,
@@ -1001,10 +1024,7 @@ export function createOrders(deps: OrdersDeps) {
     );
   }
 
-  const old = (reviewed: Reviewed) =>
-    Date.now() >= reviewed.until
-      ? { refused: 'next.review_old', words: 'This review is too old. Nothing was sent. Review it again.' }
-      : null;
+  const old = (reviewed: Reviewed) => (Date.now() >= reviewed.until ? REVIEW_OLD : null);
 
   /** Several markets are one press: once the first has left, none of the others can be stopped any more. */
   function onePress({ stop, left }: Underway): Underway {
@@ -1038,7 +1058,8 @@ export function createOrders(deps: OrdersDeps) {
     };
     underway?.stop.addEventListener('abort', stopped);
     if (underway?.stop.aborted) stopped();
-    const timer = setTimeout(() => end(TOO_SLOW), until - Date.now());
+    const has = until - Date.now();
+    const timer = setTimeout(() => end(has < NEAR_ITS_END_MS ? REVIEW_OLD : TOO_SLOW), has);
     try {
       return await unlessOver(over.signal, () => run({ over: over.signal, leaves }));
     } finally {

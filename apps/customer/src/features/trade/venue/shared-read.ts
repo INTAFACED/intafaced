@@ -565,6 +565,12 @@ export function reloadAllVenueReads() {
   for (const entry of entries.values()) restart(entry);
 }
 
+/** All that was read about this account, and nothing beside it: what every market looks like, or how somebody signs in, is the same for another one. */
+export function reloadAccountReads(owner: string) {
+  const who = owner.toLowerCase();
+  for (const entry of entries.values()) if (entry.key.toLowerCase().split(':').includes(who)) restart(entry);
+}
+
 export function reloadVenueReads(...keys: string[]) {
   for (const key of keys) {
     const entry = entries.get(key);
