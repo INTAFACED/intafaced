@@ -516,7 +516,7 @@ export function venueApi(api: ApiClient) {
           fresh,
         );
     }
-    return read(path, schema, query, signal);
+    return read(path, schema, fresh && which === 'leverage' ? { ...query, fresh: '1' } : query, signal);
   };
   /**
    * Another person's fills, positions and open orders, for a trade they shared. Where the browser reads the exchange itself,
