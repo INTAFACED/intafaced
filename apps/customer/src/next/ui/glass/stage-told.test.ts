@@ -7,7 +7,7 @@ import { month, none as emptyLists, NOW, passed, hash } from '../../live/money/m
 import { movedOf, type Left } from '../../live/money/moved.ts';
 import { movesOf, peopleOf } from '../../live/money/moves.ts';
 import type { Asset, Board, Figures, Found, MarketsPart } from '../../plug/markets.ts';
-import type { Activity, Day, Money, Results } from '../../plug/money.ts';
+import type { Activity, Day, Money, Results, Way } from '../../plug/money.ts';
 import type {
   Account,
   Change,
@@ -85,6 +85,41 @@ it('says that a figure is missing instead of counting it as nothing', () => {
   const missing = live(partial<Account>({ equity: '100', unread: ['equity'] }));
   expect(title({ ...dark, account: missing }, 'how much money do i have')).toBe('What lies in trading isn’t known now');
 });
+// Catches: a withdrawal that costs a fraction of a cent or another coin called $0.00 by the command answer.
+it('prices withdrawals in the asset charged and keeps an unread quote distinct from free', () => {
+  const payment = (asset: string, fee: string | null, old = false) => {
+    const rows = [partial<Way>({ from: 'trading', to: 'wallet', asset, fee, legs: 1 })];
+    const one = plugWith('1', {});
+    const p = {
+      ...one,
+      daily: { ...one.daily!, swap: () => partial<ReturnType<MarketsPart['swap']>>({ fee: '0.001' }) },
+      preview: () => partial<ReturnType<Plug['preview']>>({ fee: '0.001' }),
+      money: partial<Money>({ people: live([]), ways: old ? staleRows(rows) : live(rows) }),
+    };
+    const lines = asked(p, 'what are the fees', false)?.lines;
+    expect(lines?.find((x) => x.words === 'Buying a coin for $1,000')?.text).toBe('$0.01');
+    expect(lines?.find((x) => x.words === 'A trade of $1,000, each way')?.text).toBe('$0.01');
+    return lines?.find((x) => x.words === 'Withdrawing to your wallet')?.text;
+  };
+  expect(payment('USDC', '0.001')).toBe('$0.001');
+  expect(payment('ETH', '0.00005183')).toBe('0.00005183 ETH');
+  expect(payment('USDC', '0')).toBe('None');
+  expect(payment('USDC', null)).toBe('Not known');
+  expect(payment('USDC', '5', true)).toBeUndefined();
+  // Catches: "what are the fees" on Money answered with the withdrawal alone, in front of the page with every fee.
+  const one = plugWith('1', {});
+  const early = {
+    ...one,
+    daily: { ...one.daily!, swap: () => partial<ReturnType<MarketsPart['swap']>>({ fee: null }) },
+    preview: () => partial<ReturnType<Plug['preview']>>({ fee: null }),
+    money: partial<Money>({
+      people: live([]),
+      ways: live([partial<Way>({ from: 'trading', to: 'wallet', asset: 'USDC', fee: '1', legs: 1 })]),
+    }),
+  };
+  expect(title(early, 'what are the fees')).not.toBe('What things cost here');
+});
+
 // Catches: three equal coins all claiming 33.3%, or a remembered balance offered for trading today.
 it('answers with the same last tenth as Home and never offers a remembered balance', () => {
   const one = plugWith('1', {});
