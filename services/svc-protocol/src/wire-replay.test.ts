@@ -72,7 +72,6 @@ export function createReplayProtocolRouter() {
     entryPoint: env.PROTOCOL_ENTRYPOINT_ADDRESS as Address,
     factory: env.PROTOCOL_FACTORY_ADDRESS as Address,
     implementation: env.PROTOCOL_IMPLEMENTATION_ADDRESS as Address,
-    tokenFactory: env.PROTOCOL_TOKEN_FACTORY_ADDRESS as Address,
   });
   Object.defineProperty(chain, 'client', { value: stub('chain.client') });
   const relay = new SessionRelay();

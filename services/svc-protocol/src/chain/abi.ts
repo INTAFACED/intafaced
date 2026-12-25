@@ -136,83 +136,11 @@ export const smartAccountAbi = [
   },
 ] as const;
 
-const TOKEN_PARAMS_COMPONENTS = [
-  { name: 'name', type: 'string' },
-  { name: 'symbol', type: 'string' },
-  { name: 'decimals', type: 'uint8' },
-  { name: 'totalSupply', type: 'uint256' },
-  { name: 'recipient', type: 'address' },
-] as const;
-
-export const tokenFactoryAbi = [
-  {
-    type: 'function',
-    name: 'getAddress',
-    stateMutability: 'view',
-    inputs: [
-      { name: 'creator', type: 'address' },
-      { name: 'userSalt', type: 'bytes32' },
-      { name: 'params', type: 'tuple', components: TOKEN_PARAMS_COMPONENTS },
-    ],
-    outputs: [{ type: 'address' }],
-  },
-  {
-    type: 'function',
-    name: 'isDeployed',
-    stateMutability: 'view',
-    inputs: [
-      { name: 'creator', type: 'address' },
-      { name: 'userSalt', type: 'bytes32' },
-      { name: 'params', type: 'tuple', components: TOKEN_PARAMS_COMPONENTS },
-    ],
-    outputs: [{ type: 'bool' }],
-  },
-  {
-    type: 'function',
-    name: 'initCode',
-    stateMutability: 'pure',
-    inputs: [{ name: 'params', type: 'tuple', components: TOKEN_PARAMS_COMPONENTS }],
-    outputs: [{ type: 'bytes' }],
-  },
-  {
-    type: 'function',
-    name: 'creatorOf',
-    stateMutability: 'view',
-    inputs: [{ name: 'token', type: 'address' }],
-    outputs: [{ type: 'address' }],
-  },
-  { type: 'function', name: 'MAX_DECIMALS', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint8' }] },
-  {
-    type: 'function',
-    name: 'createToken',
-    stateMutability: 'nonpayable',
-    inputs: [
-      { name: 'userSalt', type: 'bytes32' },
-      { name: 'params', type: 'tuple', components: TOKEN_PARAMS_COMPONENTS },
-    ],
-    outputs: [{ type: 'address' }],
-  },
-  {
-    type: 'event',
-    name: 'TokenCreated',
-    inputs: [
-      { name: 'token', type: 'address', indexed: true },
-      { name: 'creator', type: 'address', indexed: true },
-      { name: 'recipient', type: 'address', indexed: true },
-      { name: 'name', type: 'string', indexed: false },
-      { name: 'symbol', type: 'string', indexed: false },
-      { name: 'decimals', type: 'uint8', indexed: false },
-      { name: 'totalSupply', type: 'uint256', indexed: false },
-    ],
-  },
-] as const;
-
 export const erc20ReadAbi = [
   { type: 'function', name: 'name', stateMutability: 'view', inputs: [], outputs: [{ type: 'string' }] },
   { type: 'function', name: 'symbol', stateMutability: 'view', inputs: [], outputs: [{ type: 'string' }] },
   { type: 'function', name: 'decimals', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint8' }] },
   { type: 'function', name: 'totalSupply', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint256' }] },
-  { type: 'function', name: 'initialHolder', stateMutability: 'view', inputs: [], outputs: [{ type: 'address' }] },
   {
     type: 'function',
     name: 'balanceOf',

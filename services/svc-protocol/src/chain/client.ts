@@ -1,18 +1,9 @@
 import { createPublicClient, decodeFunctionResult, defineChain, encodeFunctionData, getContractError, http } from 'viem';
 import type { Abi, BaseError } from 'viem';
 import type { Address, Hex, PublicClient } from 'viem';
-import { accountFactoryAbi, smartAccountAbi } from './abi.js';
+import { accountFactoryAbi, erc20ReadAbi, smartAccountAbi } from './abi.js';
 import { factoryAbi, poolAbi } from '../amm/abi.js';
-import { erc20ReadAbi, tokenFactoryAbi } from './abi.js';
-import {
-  ChainUnavailableError,
-  chainIdMismatchRefusal,
-  classifyChainError,
-  isZeroAddress,
-  publicRefusalText,
-  ZERO_ADDRESS,
-} from './availability.js';
-import type { TokenParams } from '../launch/params.js';
+import { ChainUnavailableError, chainIdMismatchRefusal, classifyChainError, isZeroAddress, publicRefusalText } from './availability.js';
 import { withSpan } from '../tracing.js';
 
 export interface ChainConfig {
@@ -21,7 +12,6 @@ export interface ChainConfig {
   readonly entryPoint: Address;
   readonly factory: Address;
   readonly implementation: Address;
-  readonly tokenFactory?: Address;
 }
 
 export interface ChainStatus {
@@ -31,8 +21,6 @@ export interface ChainStatus {
   readonly blockNumber: string | null;
   readonly suiteConfigured: boolean;
   readonly suiteDeployed: boolean;
-  readonly tokenFactoryConfigured: boolean;
-  readonly tokenFactoryDeployed: boolean;
   readonly refusalCode: string | null;
   readonly reason: string | null;
   readonly expectedChainId: number | null;
@@ -44,10 +32,7 @@ export const TOKEN_READ_GAS = 100_000n;
 export class ProtocolChain {
   readonly client: PublicClient;
 
-  readonly tokenFactory: Address;
-
   constructor(readonly config: ChainConfig) {
-    this.tokenFactory = config.tokenFactory ?? (ZERO_ADDRESS as Address);
     const chain = defineChain({
       id: config.chainId,
       name: `intafaced-protocol-${config.chainId}`,
@@ -156,23 +141,6 @@ export class ProtocolChain {
     });
   }
 
-  async predictTokenAddressOnChain(creator: Address, userSalt: Hex, params: TokenParams): Promise<Address> {
-    return this.#read('predictTokenAddressOnChain', 'chain.tokenGetAddress', async () =>
-      this.client.readContract({
-        address: this.tokenFactory,
-        abi: tokenFactoryAbi,
-        functionName: 'getAddress',
-        args: [creator, userSalt, params],
-      }),
-    );
-  }
-
-  async tokenInitCodeOnChain(params: TokenParams): Promise<Hex> {
-    return this.#read('tokenInitCodeOnChain', 'chain.tokenInitCode', async () =>
-      this.client.readContract({ address: this.tokenFactory, abi: tokenFactoryAbi, functionName: 'initCode', args: [params] }),
-    );
-  }
-
   async assertChainId(): Promise<number> {
     const observed = await this.#read('assertChainId', 'chain.chainId', async () => this.client.getChainId());
     if (observed !== this.config.chainId) {
@@ -183,14 +151,12 @@ export class ProtocolChain {
 
   async status(): Promise<ChainStatus> {
     const suiteConfigured = !isZeroAddress(this.config.factory) && !isZeroAddress(this.config.implementation);
-    const tokenFactoryConfigured = !isZeroAddress(this.tokenFactory);
 
     try {
       const observedChainId = await this.assertChainId();
       const blockNumber = await this.#read('blockNumber', 'chain.blockNumber', async () => this.client.getBlockNumber());
       const suiteDeployed =
         suiteConfigured && (await this.isDeployed(this.config.factory)) && (await this.isDeployed(this.config.implementation));
-      const tokenFactoryDeployed = tokenFactoryConfigured && (await this.isDeployed(this.tokenFactory));
       return {
         reachable: true,
         configuredChainId: this.config.chainId,
@@ -198,8 +164,6 @@ export class ProtocolChain {
         blockNumber: blockNumber.toString(),
         suiteConfigured,
         suiteDeployed,
-        tokenFactoryConfigured,
-        tokenFactoryDeployed,
         refusalCode: null,
         reason: null,
         expectedChainId: null,
@@ -214,8 +178,6 @@ export class ProtocolChain {
         blockNumber: null,
         suiteConfigured,
         suiteDeployed: false,
-        tokenFactoryConfigured,
-        tokenFactoryDeployed: false,
         refusalCode: refusal.code,
         reason: publicRefusalText(refusal),
         expectedChainId: refusal.expectedChainId,

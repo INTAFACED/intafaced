@@ -88,7 +88,6 @@ export async function deployProtocolSuite(target: DeployTarget): Promise<Deploye
   const testToken = await deploy('TEST', 'MockERC20');
   const implementation = await deploy('SmartAccount', 'SmartAccount', [target.entryPoint]);
   await deploy('AccountFactory', 'AccountFactory', [implementation]);
-  await deploy('TokenFactory', 'TokenFactory');
   await deploy('PoolFactory', 'PoolFactory');
   await deploy('SovereignVenue', 'SovereignVenue', [
     SUITE_MARKET_ID,
@@ -116,7 +115,6 @@ const ENV_FOR_ROW: readonly (readonly [row: string, key: string])[] = [
   ['AccountFactory', 'PROTOCOL_FACTORY_ADDRESS'],
   ['SmartAccount', 'PROTOCOL_IMPLEMENTATION_ADDRESS'],
   ['PoolFactory', 'PROTOCOL_AMM_FACTORY_ADDRESS'],
-  ['TokenFactory', 'PROTOCOL_TOKEN_FACTORY_ADDRESS'],
   ['SovereignEscrow', 'PROTOCOL_P2P_ESCROW_ADDRESS'],
   ['SovereignVenue', 'INDEXER_VENUE_ADDRESS'],
 ];

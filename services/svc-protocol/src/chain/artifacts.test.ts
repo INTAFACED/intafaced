@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AbiParameter } from 'viem';
 import { loadArtifact } from './artifacts.js';
-import { accountFactoryAbi, erc20ReadAbi, smartAccountAbi, tokenFactoryAbi } from './abi.js';
+import { accountFactoryAbi, erc20ReadAbi, smartAccountAbi } from './abi.js';
 
 function canonicalType(param: AbiParameter): string {
   if (!param.type.startsWith('tuple')) return param.type;
@@ -17,15 +17,13 @@ describe('the hand-written ABI agrees with the compiled one', () => {
   const compiled = {
     AccountFactory: loadArtifact('AccountFactory').abi,
     SmartAccount: loadArtifact('SmartAccount').abi,
-    TokenFactory: loadArtifact('TokenFactory').abi,
-    SovereignToken: loadArtifact('SovereignToken').abi,
+    TestToken: loadArtifact('TestToken').abi,
   } as const;
 
   const cases = [
     { contract: 'AccountFactory' as const, handWritten: accountFactoryAbi },
     { contract: 'SmartAccount' as const, handWritten: smartAccountAbi },
-    { contract: 'TokenFactory' as const, handWritten: tokenFactoryAbi },
-    { contract: 'SovereignToken' as const, handWritten: erc20ReadAbi },
+    { contract: 'TestToken' as const, handWritten: erc20ReadAbi },
   ];
 
   for (const { contract, handWritten } of cases) {

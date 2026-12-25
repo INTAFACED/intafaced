@@ -14,10 +14,8 @@ Invariants that must not change:
 
 Internal tRPC (`createProtocolRouter`). Nearly everything is `publicJurisdictionProcedure('protocol', 'protocol')`: no login, no KYC tier. Read the guards in the router.
 
-- `totalSupply` for a token template is a decimal string of whole tokens, scaled to `bigint` in `src/launch/params.ts` only; never a JS `number`. Decimals 0-18 (`numeric(38,18)`); supply up to 10^20 - 1 is enforced in `params.ts` only, the contract allows full `uint256`.
-- Token launch decisions: anyone may deploy and the creator signs and sends; nobody keeps mint authority (no mint, owner, pause or upgrade); the factory is not payable and takes no fee (a fee is a ledger recipe); the template is not audited. A repeated `createToken` reverts `TokenAlreadyDeployed` where `createAccount` returns the existing account, deliberately.
 - `venueWallet`: ownership is proved by a signed EIP-4361 message from `src/address-book/session.ts`.
-- Unused contract families (card, merchant, rwa, vaults, nft, attestations, privacy, recovery) and address-book CRUD doors left the code until their turn and wait in git at the tag `before-purge-2026-12-25` (project-state decision PR #5314).
+- The safety tag `before-purge-2026-12-25` preserves the retired contracts for lending, token launch, trust, standalone passkey ownership and the test bridge, along with earlier removals (card, merchant, RWA, vaults, NFT, attestations, privacy, recovery and address-book CRUD) (project-state decision PR #5314). Identity passkeys, embedded wallets and post-quantum accounts remain in use.
 - `deployments/networks.json` is the owner-published registry that says whether the configured chain is a mainnet (`chainIsMainnet`); a registry naming `mainnet` or `intachain` refuses to load (`protocol.network_kind_forbidden`). `deployments/router-versions.json` carries the owner-set `sunsetAt`.
 - `GET /health` is liveness only (chain `unprobed`); `GET /ready` is 503 when the chain is unreachable.
 
