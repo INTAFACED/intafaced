@@ -527,7 +527,8 @@ export class RewindStore {
     }
 
     const row = { sessionId, actor, startMs, endMs, servedCommit, lastRoute, events: lines.length, faults };
-    const result = this._appendTape(ndjson, row, [], canaryContext);
+    // Keep browser time for replay. The host's receipt time determines expiry.
+    const result = this._appendTape(ndjson, row, [], canaryContext, ts);
     if (result.tripped) return { written: 0, ...result };
     return { written: lines.length, bytes: result.bytes, hourKey: result.hourKey };
   }
@@ -681,8 +682,8 @@ export class RewindStore {
 
   // Only the worker batches. It receives private copies of each message and
   // checks each event and body before it can join a batch (project-state decision PR #5648).
-  _appendTape(ndjson, row, blobs, canaryContext) {
-    const hourKey = hourKeyOf(row.endMs);
+  _appendTape(ndjson, row, blobs, canaryContext, receivedMs = row.endMs) {
+    const hourKey = hourKeyOf(receivedMs);
     const tape = path.join(this.dir, hourKey, `${row.sessionId}.ndjson.gz`);
     const chunk = { hourKey, tape, ndjson, row, blobs, canaryContext };
     if (!this._batchWrites) return this._writeTape(chunk);
