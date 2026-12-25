@@ -229,6 +229,16 @@ export const Picks = ({
         type="button"
         aria-disabled={!v || undefined}
         aria-pressed={!!v && (v === on || (!!near && Math.abs(Number(v) / Number(on) - 1) < 0.004))}
+        onMouseDown={(e) => {
+          // Leave Enter with the field. Tab still puts it on the choice itself.
+          if (e.button !== 0) return;
+          const form = e.currentTarget.closest('.form');
+          const field = form?.querySelector<HTMLInputElement>('input:focus') ?? form?.querySelector<HTMLInputElement>('input[data-main]');
+          if (field) {
+            e.preventDefault();
+            field.focus({ preventScroll: true });
+          }
+        }}
         onClick={() => {
           if (v) set(v);
         }}

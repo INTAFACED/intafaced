@@ -25,7 +25,8 @@ import type {
 } from '../../plug.ts';
 import type { Copied, CopyNow, CopyPart, Found } from '../../plug/copy.ts';
 import { FirstHome, ReadLine } from '../first/book.tsx';
-import { useFirst, type First } from '../first/entry.ts';
+import { useExample, useFirst, type First } from '../first/entry.ts';
+import { openVeil } from '../../base/veil.ts';
 import type { Deal, DealOrder } from '../../plug/deal.ts';
 import type { Leaving } from '../../plug/waits.ts';
 import type { Activity, Line, Money, Move } from '../../plug/money.ts';
@@ -466,6 +467,32 @@ test('a refusal offers the order again, and a missing step only where nothing wo
   expect(buttons()).not.toContain('Allow stops');
   show(close, slow, missing({ words: 'Open your wallet', wallet: true }));
   expect(buttons()).toContain('Open your wallet');
+});
+
+// The example used to give away one percent of the hidden balance.
+test('hiding amounts fixes only the search placeholder, even as the balance changes', () => {
+  const account = cell(partial<Account>({ everything: '7400' }));
+  const plug = partial<Plug>({ account, positions: cell([]) });
+  function Search() {
+    const { suggestion, placeholder } = useExample(plug);
+    return <input data-open="" placeholder={placeholder} value={suggestion} readOnly />;
+  }
+  draw(<Search />);
+  const input = box.querySelector('input')!;
+  expect(input.placeholder).toContain('$74 ');
+  let lift = () => {};
+  act(() => {
+    lift = openVeil({ read: () => true, watch: () => () => {} });
+  });
+  try {
+    expect(input.placeholder).toContain('$100 ');
+    act(() => account.set(partial<Account>({ everything: '3100' })));
+    expect(input.placeholder).toContain('$100 ');
+    expect(input.value).toContain('$31 ');
+  } finally {
+    act(lift);
+  }
+  expect(input.placeholder).toContain('$31 ');
 });
 
 // Catches: the first reload after copying silently returns to ordinary Home and hides Clear.

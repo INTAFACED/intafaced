@@ -245,8 +245,11 @@
   }
   & .have .name {
     flex: 1 1 0;
+    min-width: min(98px, 27%);
   }
   & .have .way {
+    flex-shrink: 1;
+    min-width: 0;
     width: 104px;
     height: 20px;
   }
@@ -1796,6 +1799,9 @@
   line-height: 14px;
   color: var(--w3);
 }
+.money .mo-lines {
+  display: contents;
+}
 .money .mo-line {
   flex: 1 1 0;
   max-height: 34px;
@@ -2052,6 +2058,10 @@
 }
 /* A small laptop: names before everything else, and the lower row gives its height to the picture. */
 @media (max-width: 1660px) {
+  .money .few .r-figs[data-route='trading>somebody'] {
+    letter-spacing: normal;
+    gap: 2px;
+  }
   .money {
     grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr) 372px;
   }
@@ -2215,9 +2225,21 @@
     height: 32px;
     padding-top: 0;
   }
-  /* Whole or not at all: what comes after the last line begins below the edge. */
+  /* Five lines and the file button fit together at 641px. Longer statements scroll above the button. */
+  .money .months .mo-in {
+    padding-bottom: 4px;
+  }
+  .money .months .mo-lines {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    overflow-y: auto;
+  }
+  .money .months .mo-line :is(.name, .n) {
+    line-height: 15px;
+  }
   .money .months .mo-foot {
-    margin-top: 10px;
+    padding-top: 2px;
   }
 }
 /* Not even two lines have room under the picture. What moved has its own page, Activity. */

@@ -204,7 +204,7 @@ export function Dock({
   const typed = useSyncExternalStore(cmd.c.watch, cmd.c.read, cmd.c.read),
     [focus, setFocus] = useState(false),
     times = useContext(HouseIs).times!;
-  const suggestion = useExample(plug);
+  const { suggestion, placeholder } = useExample(plug);
   useFirstLine(plug, (text) => {
     if (!cmd.c.read().open) cmd.c.open();
     cmd.c.type(text);
@@ -416,7 +416,8 @@ export function Dock({
               ref={field}
               value={typed.text}
               enterKeyHint="go"
-              placeholder={`Search, or say it: “${suggestion}”`}
+              data-open=""
+              placeholder={placeholder}
               aria-label="Search or say what to do"
               autoComplete="off"
               autoCorrect="off"
