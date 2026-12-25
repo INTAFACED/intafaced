@@ -710,22 +710,31 @@ test('strict offline isolation blocks external HTTP and WebSocket requests clean
       }));
     }
 
+    // Chromium rejects fetch on its own clock. Let the replay barrier wait for
+    // both callbacks before sampling the page, even on a busy runner (#18411).
+    function signalIfReady() {
+      if (status.fetchBlocked && status.wsBlocked) void fetch('/api/v1/venue/status');
+    }
     fetch('https://example.invalid/exfil').catch(() => {
       status.fetchBlocked = true;
+      signalIfReady();
     });
 
     const ws = new WebSocket('wss://example.invalid/exfil');
     ws.onerror = () => {
       status.wsBlocked = true;
+      signalIfReady();
     };
   </script>
 </body>
 </html>`);
 
   const tape = makeBaseTape([
+    { kind: 'http.start', seq: 1, tMs: 1, rid: 'ready', method: 'GET', path: '/api/v1/venue/status' },
+    { kind: 'http.body', seq: 2, tMs: 2, rid: 'ready', status: 200, ok: true, body: {} },
     {
       kind: 'belief',
-      seq: 1,
+      seq: 3,
       tMs: 100,
       route: '/',
       product: 'home',
@@ -752,6 +761,8 @@ test('strict offline isolation blocks external HTTP and WebSocket requests clean
   const parsed = JSON.parse(res.finalBelief.mode);
   assert.equal(parsed.fetchBlocked, true, 'external fetch must be blocked');
   assert.equal(parsed.wsBlocked, true, 'external WebSocket must be blocked');
+  assert.deepEqual(res.divergences, [], 'both callbacks must run before the replay barrier expires');
+  assert.equal(res.verdict.reproduced, true, res.verdict.summary);
   assert.ok(
     res.blockedExternalRequests.some((r) => r.url.includes('https://example.invalid/exfil')),
     'Playwright offline barrier must log blocked external HTTP request',
