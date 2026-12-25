@@ -38,7 +38,7 @@ import {
 } from '../columns/kit.tsx';
 import { baseOf, coinOf, known, type Page } from '../columns/trail.ts';
 import { brought, onlyPaid } from '../columns/trade-line.ts';
-import { Did, useHad, Why as Said } from '../columns/state.tsx';
+import { Did, SOME, useHad, useUnread, Why as Said } from '../columns/state.tsx';
 import { shadeOf, useLook } from './tone.ts';
 import { Copy } from './money-form.tsx';
 import { Lens } from './parts.tsx';
@@ -185,7 +185,8 @@ export function Everything(): JSX.Element {
     go = useGo(),
     [range, set] = useState<Range>('1W'),
     a = useKnown(seenOf(plug).account),
-    had = useHad(),
+    unread = useUnread().length > 0,
+    had = useHad() ?? (unread ? SOME : null),
     c = madeUntil(useLive(plug.change(range, 'everything')), a?.everything),
     points = useKnown(plug.worth(range, 'everything')),
     { places, gaps, byPlace } = usePlaces();

@@ -11,7 +11,7 @@ import type { Place, Where } from '../../plug/money.ts';
 import { inCents, placesRead, pricesRead } from '../../base/total.ts';
 import { Guard } from '../columns/guard.tsx';
 import { leavesOf, useAllLeaves } from '../columns/leaves.ts';
-import { Unread, useGap, useHad, useUnread, useWhy } from '../columns/state.tsx';
+import { SOME, Unread, useGap, useHad, useUnread, useWhy } from '../columns/state.tsx';
 import { ColIs, HouseIs, Sign, cash, pct, seenOf, useKnown, useOpen, usePlug, type Col, type House } from '../columns/kit.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
 import { keyOf, type Page } from '../columns/trail.ts';
@@ -285,7 +285,7 @@ function Total(): JSX.Element {
   return (
     <Pane className="m-total" edge={20} label="All your money">
       <div className="m-all">
-        <h2>{had ?? 'All your money'}</h2>
+        <h2>{had ?? (unread.length ? SOME : 'All your money')}</h2>
         <strong>
           {whole}
           {cents ? <i>{`.${cents}`}</i> : null}
