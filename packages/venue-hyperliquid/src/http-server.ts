@@ -175,9 +175,17 @@ function aroundFrozen(answer: unknown): readonly [string, unknown][] | null {
   return Object.entries(answer).filter(([, inner]) => inner !== undefined);
 }
 
-function answerWire(answer: unknown): unknown {
+/** A new fill changes the list. Reuse the encoded rows that the exchange kept frozen across the two lists. */
+function fillsWire(rows: readonly unknown[]): unknown {
+  return madeOnce(wires, rows, () => Object.freeze(rows.map(wireOf)));
+}
+
+function answerWire(answer: unknown, path?: string): unknown {
   const fields = aroundFrozen(answer);
-  return fields ? Object.fromEntries(fields.map(([key, inner]) => [key, wireOf(inner)])) : wireOf(answer);
+  if (!fields) return wireOf(answer);
+  return Object.fromEntries(
+    fields.map(([key, inner]) => [key, path === '/fills' && key === 'value' && Array.isArray(inner) ? fillsWire(inner) : wireOf(inner)]),
+  );
 }
 
 export function userVenueAnswerJson(payload: unknown): string {
@@ -248,7 +256,7 @@ export async function answerUserVenue(
       venue,
       read.args.map((name) => body[name]),
     );
-    return [200, answerWire(value)];
+    return [200, answerWire(value, path)];
   } catch (err) {
     if (err instanceof VenueRefusalError) return [422, { refusal: err.refusal }];
     if (err instanceof VenueWireError) return [400, { error: err.message }];
