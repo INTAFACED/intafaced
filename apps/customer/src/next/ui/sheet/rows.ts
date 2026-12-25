@@ -2,6 +2,7 @@
 import { add, toPixel } from '../../base/dec.ts';
 import { guarding, ifMoved, resting, withWaits, type Coin, type CoinThere } from '../../base/if-moved.ts';
 import { countedIn, totalOf } from '../../base/total.ts';
+import type { Place } from '../../plug/money.ts';
 import type { Dec, Holding, Market, MarketId, Order, Plug, Position, Quote, WhatIf } from '../../plug.ts';
 import { held } from './figures.ts';
 
@@ -42,6 +43,7 @@ export interface Now {
   each: readonly Holding[];
   /** What they own of each thing, wherever it lies. */
   coins: ReadonlyMap<string, Own>;
+  places: ReadonlyMap<string, Place>;
   orders: readonly Order[];
   /** What a move of the prices does something to, each coin with the stops and the orders that wait on it. */
   lying: readonly Coin[];
@@ -81,6 +83,7 @@ export function readNow(plug: Plug): Now {
     holdings: inPlaces(holdings),
     each: holdings,
     coins: ownOf(holdings),
+    places: new Map((held(plug.money?.places.read()) ?? []).map((p) => [p.where, p])),
     orders,
     lying: withWaits(
       holdings,
