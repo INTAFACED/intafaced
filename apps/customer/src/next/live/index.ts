@@ -385,6 +385,7 @@ const ownRules = createRules({
 const day = createDay({ lists, alerts, holds: orders.holds, waits: waiting.waits });
 const saying = createSay(typed);
 
+const { anew: inboxAnew, ...inbox } = createInbox({ api: () => api.read(), userId, own });
 const { which, ...ownCopy } = createCopy({
   api: () => api.read(),
   owner,
@@ -393,6 +394,7 @@ const { which, ...ownCopy } = createCopy({
     standsAnew();
     if (address) reloadAccountReads(address);
     orders.lookAgain();
+    inboxAnew();
   },
   coming: pastComes,
   grew() {
@@ -533,7 +535,7 @@ const plug: Plug = {
     lists,
     alerts,
     swap: (ask) => opensFirst(coins.swap(ask)),
-    inbox: withAnswers(createInbox({ api: () => api.read(), userId, own }), person.letters.list, kept('answers-read', {}), userId),
+    inbox: withAnswers(inbox, person.letters.list, kept('answers-read', {}), userId),
     ...day.part,
   }),
   person,

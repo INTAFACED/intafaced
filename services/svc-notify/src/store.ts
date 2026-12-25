@@ -1,6 +1,6 @@
 import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
 import { randomUUID } from 'node:crypto';
-import type { Sql } from 'postgres';
+import type { Sql, TransactionSql } from 'postgres';
 
 export type Severity = 'info' | 'action' | 'critical';
 
@@ -32,6 +32,25 @@ export interface InsertNotificationInput {
   inboxHidden?: boolean;
 }
 
+/** What was told of an account that no longer stands: these messages, about this owner, since then. */
+export interface GoneAccount {
+  readonly userId: string;
+  readonly owner: string;
+  readonly since: Date;
+  readonly sourceSubjects: readonly string[];
+}
+
+type Params = Record<string, JsonValue>;
+/** One order fills in several messages. They have the same `order` in their params, and the newest one carries every fill of it. */
+const orderOf = (params: Params | undefined): string | null => (typeof params?.order === 'string' ? params.order : null);
+const partsOf = ({ fills }: Params): Params[] =>
+  Array.isArray(fills) ? fills.filter((one): one is Params => typeof one === 'object' && one !== null && !Array.isArray(one)) : [];
+/** Every fill once, by its id: the same one can come again after a stop. */
+function withEarlier(params: Params, earlier: readonly Params[]): Params {
+  const all = new Map([...earlier.flatMap(partsOf), ...partsOf(params)].map((one) => [String(one.id), one]));
+  return { ...params, fills: [...all.values()].sort((a, b) => Number(a.at) - Number(b.at)) };
+}
+
 export interface ListQuery {
   userId: string;
   cursor?: string | null;
@@ -53,6 +72,8 @@ export interface NotifyStore {
   markRead(userId: string, ids: readonly string[]): Promise<number>;
   markAllRead(userId: string): Promise<number>;
   insertSystemNotice(input: SystemNoticeInput): Promise<{ inserted: boolean }>;
+  /** Takes them out of the inbox, and says how many. They stay in the record of what was sent. */
+  hideGone(gone: GoneAccount): Promise<number>;
 }
 
 export type SystemNoticeInput = Omit<InsertNotificationInput, 'userId'>;
@@ -106,13 +127,28 @@ export class MemoryNotifyStore implements NotifyStore {
     if (this.byDedupe.has(key)) {
       return { inserted: false, notification: null };
     }
+    const order = orderOf(input.params);
+    const earlier =
+      order === null
+        ? []
+        : [...this.byId.values()].filter(
+            (r) => r.userId === input.userId && r.sourceSubject === input.sourceSubject && orderOf(r.params) === order,
+          );
+    for (const { id } of earlier) this.hidden.add(id);
+    const params = input.params ?? {};
     const row: Notification = {
       id: randomUUID(),
       userId: input.userId,
       kind: input.kind,
       titleKey: input.titleKey,
       bodyKey: input.bodyKey,
-      params: input.params ?? {},
+      params:
+        order === null
+          ? params
+          : withEarlier(
+              params,
+              earlier.map((r) => r.params),
+            ),
       href: input.href ?? null,
       severity: input.severity ?? 'info',
       readAt: null,
@@ -124,6 +160,17 @@ export class MemoryNotifyStore implements NotifyStore {
     this.byDedupe.set(key, row.id);
     if (input.inboxHidden) this.hidden.add(row.id);
     return { inserted: true, notification: row };
+  }
+
+  async hideGone({ userId, owner, since, sourceSubjects }: GoneAccount): Promise<number> {
+    const gone = this.inboxRows(userId).filter(
+      (r) =>
+        sourceSubjects.includes(r.sourceSubject) &&
+        r.createdAt >= since &&
+        (r.sourceIdempotencyKey.includes(owner) || !r.sourceIdempotencyKey.includes('0x')),
+    );
+    for (const { id } of gone) this.hidden.add(id);
+    return gone.length;
   }
 
   async findBySource(userId: string, sourceSubject: string, sourceIdempotencyKey: string): Promise<Notification | null> {
@@ -248,11 +295,52 @@ export class PostgresNotifyStore implements NotifyStore {
   constructor(private readonly sql: Sql) {}
 
   async insert(input: InsertNotificationInput): Promise<{ inserted: boolean; notification: Notification | null }> {
+    const { userId, sourceSubject, params = {} } = input;
+    const order = orderOf(params);
+    if (order === null) return this.write(this.sql, input);
+    return this.sql.begin(async (tx) => {
+      // Two messages of one order at the same time would each miss the other's fills.
+      await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`${userId}:${order}`}, 0))`;
+      const earlier = await tx<Array<Pick<PgRow, 'params'>>>`
+        SELECT params FROM notify.notifications
+         WHERE user_id = ${userId} AND source_subject = ${sourceSubject} AND params->>'order' = ${order}
+      `;
+      const all = withEarlier(
+        params,
+        earlier.map((row) => paramsFromPg(row.params)),
+      );
+      const result = await this.write(tx, { ...input, params: all });
+      if (result.notification)
+        await tx`
+          UPDATE notify.notifications SET inbox_hidden = true
+           WHERE user_id = ${userId} AND source_subject = ${sourceSubject} AND params->>'order' = ${order}
+             AND id <> ${result.notification.id}
+        `;
+      return result;
+    });
+  }
+
+  async hideGone({ userId, owner, since, sourceSubjects }: GoneAccount): Promise<number> {
+    const gone = await this.sql`
+      UPDATE notify.notifications SET inbox_hidden = true
+       WHERE user_id = ${userId}
+         AND source_subject = ANY(${[...sourceSubjects]})
+         AND created_at >= ${since}
+         AND (position(${owner} IN source_idempotency_key) > 0 OR position('0x' IN source_idempotency_key) = 0)
+         AND NOT inbox_hidden
+    `;
+    return gone.count;
+  }
+
+  private async write(
+    sql: Sql | TransactionSql,
+    input: InsertNotificationInput,
+  ): Promise<{ inserted: boolean; notification: Notification | null }> {
     const params = JSON.stringify(input.params ?? {});
     const severity = input.severity ?? 'info';
     const href = input.href ?? null;
 
-    const rows = await this.sql<PgRow[]>`
+    const rows = await sql<PgRow[]>`
       INSERT INTO notify.notifications (
         user_id, kind, title_key, body_key, params, href, severity,
         source_subject, source_idempotency_key, inbox_hidden

@@ -591,6 +591,8 @@ export interface UserVenueLockSplit {
 export interface UserVenueFill {
   readonly fillId: string;
   readonly venueClientOrderId: string | null;
+  /** The venue's own number of the order it belongs to. Absent: the venue doesn't say it with the fill. */
+  readonly venueOrderId?: string;
   readonly symbol: string;
   readonly side: 'buy' | 'sell';
   readonly price: Amount;

@@ -114,27 +114,38 @@ export function useRecord(id: string | null): Made | null {
 const TOLD_MS = 15 * 60_000;
 /**
  * What a notice says that a close made: what the whole trade made as soon as the exchange's record of its order is read, the same figure as its receipt
- * and its line in Activity. Until then its own fill, and it says so.
+ * and its line in Activity. Until then what this order alone made, and it says so.
  */
-export function noticeWords(m: Message, records: readonly OrderRecord[] | null): string {
+export function noticeWords(m: Message, records: readonly OrderRecord[] | null, open?: Position | null): string {
   const c = m.closes;
   if (!c) return m.words;
-  const near = (records ?? []).filter(
+  const ids = new Set(m.fills?.map(({ id }) => id)),
+    near = (records ?? []).filter(
       (r) =>
         r.market === m.market &&
         r.side === c.side &&
         closed(r) &&
         cmp(r.size, c.size) === 0 &&
-        r.at <= m.at + 5000 &&
-        r.at > m.at - TOLD_MS,
+        // An older notice doesn't name its fills. Then the same size at about the same time is its order.
+        (ids.size ? r.fills.some((id) => ids.has(id)) : r.at <= m.at + 5000 && r.at > m.at - TOLD_MS),
     ),
     made = near.length === 1 ? madeOf(near[0]!) : NONE,
     what = !made.amount
-      ? `This fill alone made ${cash(c.net, true)} after its fee.`
+      ? `This alone made ${cash(c.net, true)} after its fees.`
       : made.whole
         ? `The whole trade made ${cash(made.amount, true)} after fees and funding${made.alone ? `, this close alone ${cash(made.alone, true)}` : ''}.`
         : `This part made ${cash(made.amount, true)} after its fee.`;
-  return `${c.said} ${what} ${cmp(c.open, '0') === 0 ? 'The trade is closed.' : `${many(c.open, 8)} is still open.`}`;
+  return `${c.said} ${what} ${leftWords(c, m.market, open)}`;
+}
+/**
+ * What was left of the trade, in the past: a notice is read long after, when the trade may be gone. Only of the trade that stands there now, with
+ * exactly this left, it says so as of now: `open`.
+ */
+function leftWords(c: NonNullable<Message['closes']>, market: string | null, open: Position | null | undefined): string {
+  if (cmp(c.open, '0') === 0) return 'That closed the trade.';
+  const left = `${many(c.open, 8)}${market ? ` ${market.replace(/^.*:/, '').replace(/-PERP$|[-/].*$/, '')}` : ''}`,
+    stands = open && open.market === market && (open.side === 'long') === (c.side === 'sell') && cmp(open.size, c.open) === 0;
+  return stands ? `${left} is open now.` : `After it, ${left} was still open.`;
 }
 /** What it was worth. */
 export const worthOf = (size: Dec, price: Dec | null | undefined): Dec | null =>

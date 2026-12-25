@@ -99,6 +99,7 @@ export const EVENT_BUS_MATRIX = {
   venueRiskAlerted: { kind: 'live' },
   venueMarginUseWarned: { kind: 'live' },
   venueOrderFilled: { kind: 'live' },
+  venueCopyClosed: { kind: 'live' },
   walletArrivalConfirmed: { kind: 'live' },
   venueProfitLockReady: { kind: 'live' },
   venueExitFailed: { kind: 'live' },

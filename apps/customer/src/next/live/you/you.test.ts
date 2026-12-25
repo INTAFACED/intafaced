@@ -424,14 +424,83 @@ describe('what happened while somebody was away', () => {
       stillOpen: '0',
     };
     expect(fill(sale)).toMatchObject({
-      words: 'Your order filled at 60.1. This fill alone made −0.03 USDC after its fee. The trade is closed.',
+      words: 'Your order filled at 60.1. This alone made −0.03 USDC after its fees. That closed the trade.',
       closes: { side: 'sell', size: '1.64', net: '-0.03', open: '0', said: 'Your order filled at 60.1.' },
     });
     const other = fill({ ...sale, asset: 'HYPE', stillOpen: '2' });
-    expect(other.words).toBe('Your order filled at 60.1. This fill alone made +0.02, before its fee of 0.05 HYPE. 2 is still open.');
+    expect(other.words).toBe(
+      'Your order filled at 60.1. This alone made +0.02, before its fees of 0.05 HYPE. After it, 2 SOL was still open.',
+    );
     expect(other.closes).toBeUndefined();
     // without its figures the service's own words stand
     expect(fill({ symbol: 'BTC-PERP' })).toMatchObject({ title: 'Order filled', words: 'The service’s own words.' });
+  });
+
+  // Catches: three purchases told in twenty-nine lines, and an order told with a sum, a price or a rest that its fills don't add up to.
+  it('tells one order once, with the sum of its fills and what was left after each', () => {
+    const one = (n: number, qty: string, price: string, stillOpen: string) => ({
+      id: `f${n}`,
+      at: n,
+      qty,
+      price,
+      result: '-0.1',
+      fee: '0.02',
+      stillOpen,
+    });
+    const told = fill({
+      symbol: 'ANT-PERP',
+      side: 'buy',
+      // what the last message alone brought
+      qty: '0.3',
+      price: '3.03',
+      stillOpen: '2.65458',
+      asset: 'USDC',
+      order: 'o',
+      fills: [one(1, '0.1', '3.02', '2.95458'), one(2, '0.3', '3.03', '2.65458')],
+    });
+    expect(told).toMatchObject({
+      title: 'Bought 0.4 ANT',
+      words: 'Your order filled at 3.028 on average. This alone made −0.24 USDC after its fees. After it, 2.65458 ANT was still open.',
+      closes: { side: 'buy', size: '0.4', net: '-0.24', open: '2.65458' },
+    });
+    expect(told.fills).toEqual([
+      { id: 'f1', at: 1, size: '0.1', price: '3.02', left: '2.95458' },
+      { id: 'f2', at: 2, size: '0.3', price: '3.03', left: '2.65458' },
+    ]);
+    // It closed a short and went on to a long: its sum is of what it closed, and nothing "was left".
+    const turned = { symbol: 'ANT-PERP', side: 'buy', qty: '1', price: '3', asset: 'USDC', order: 'o' },
+      opens = { id: 'f2', at: 2, qty: '0.9', price: '3.02' };
+    expect(fill({ ...turned, fills: [one(1, '0.1', '3.02', '0'), opens] }).words).toBe(
+      'Your order filled at 3.02. What it closed made −0.12 USDC after its fees.',
+    );
+    // One fill that can't be read: nobody adds up the rest as if it were all.
+    const broken = fill({ symbol: 'ANT-PERP', side: 'buy', qty: '0.4', price: '3.03', fills: [one(1, '0.1', '3.02', '1'), { id: 'f2' }] });
+    expect([broken.title, broken.fills]).toEqual(['Bought 0.4 ANT', undefined]);
+  });
+
+  // Catches: "your position has no stop loss" and "your account uses 80 %" of a trade that ended days ago.
+  it('tells a warning as what was so when it was given', () => {
+    const warn = (kind: string, params: Record<string, string>) =>
+      messageOf(
+        partial<Notification>({
+          id: 'n',
+          kind,
+          title: 't',
+          body: 'b',
+          severity: 'action',
+          readAt: null,
+          createdAt: '2026-12-24T10:00:00Z',
+          params,
+        }),
+      );
+    expect(warn('trade.margin_use', { level: '80', use: '80.51', used: '805.1', value: '1000', asset: 'USDC-PERP' })).toMatchObject({
+      title: 'Margin use reached 80.51%',
+      words: expect.stringContaining('Your trades held $805.10 of the $1,000.00 you had for trading then.'),
+    });
+    expect(warn('trade.exit_failed.stop_loss', { symbol: 'SOL-PERP', price: '64', amount: '1.2' }).words).toBe(
+      'Your stop at 64 didn’t go through, and 1.2 SOL was left without it. The page of SOL says what protects it now.',
+    );
+    expect(warn('trade.exit_failed.stop_loss', { symbol: 'SOL-PERP' })).toMatchObject({ title: 'T', words: 'B' });
   });
 });
 

@@ -25,7 +25,7 @@ import { dailyLossRouter } from './venue/daily-loss-router.js';
 import { ownAgentsRouter, type OwnAgentsDoor } from './venue/own-agents-router.js';
 import type { VenueCoolDowns } from './venue/cool-down.js';
 import { coolDownRouter } from './venue/cool-down-router.js';
-import { accountCopyRouter, accountLookRouter, type AccountCopyDoor } from './venue/account-copy.js';
+import { accountCopyRouter, accountLookRouter, type AccountCopyDoor, type CopyClosed } from './venue/account-copy.js';
 import type { VenueTradeLimits } from './venue/trade-limit.js';
 import { tradeLimitRouter } from './venue/trade-limit-router.js';
 import { venueOrderLabelsRouter } from './venue/order-labels-router.js';
@@ -249,6 +249,7 @@ export function createTradeRouter(
   venueConverts?: VenueConverts | null,
   venues?: (VenueDoors & ActionDoors & PastPriceDoors) | null,
   sharedTrades?: SharedTrades | null,
+  copyClosed?: ((copy: CopyClosed) => Promise<void>) | null,
 ) {
   const pauses = async <T>(fn: (desk: PlatformPauseDesk) => Promise<T>): Promise<T> => {
     try {
@@ -304,7 +305,7 @@ export function createTradeRouter(
     journal: tradeJournalRouter(journal),
     dailyLoss: dailyLossRouter(dailyLoss),
     coolDown: coolDownRouter(coolDowns),
-    accountCopy: accountCopyRouter(venueDoor),
+    accountCopy: accountCopyRouter(venueDoor, copyClosed),
     accountLook: accountLookRouter(venueDoor),
     tradeLimit: tradeLimitRouter(tradeLimits),
     ownAgents: ownAgentsRouter(ownAgents),
