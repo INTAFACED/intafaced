@@ -1,5 +1,6 @@
 import { clockTime, dayDate, numberFormatter, shownZone } from '../../base/shared.ts';
 import { useRef, createContext, useContext, useSyncExternalStore, useMemo, type ReactNode } from 'react';
+import { NOT_YET } from '../../base/known';
 import { useLive, useNow } from '../../base/use-live';
 import { aged } from './protection';
 import { isWaking, onAwake } from './waking';
@@ -112,6 +113,22 @@ export function usePosition(id: MarketId) {
     pos = val(feed)?.find((x) => x.market === id),
     quiet = useWaking();
   return pos && feed.is === 'old' && !quiet ? aged(pos) : pos;
+}
+/** So long a figure counts as of now. */
+const NOW_MS = 60_000;
+/**
+ * What stood here at the last visit (`plug.seen`), for as long as the newest hasn't been read, and `from`: the words for its time. Only for what is
+ * drawn: a ticket and a review take the newest itself. Null once that is here, and on a public account, where one's own figures have no place.
+ */
+export function useLast<T>(now: Known<T>, seen: Live<T> | undefined): { readonly value: T; readonly from: string } | null {
+  const own = usePlug().mode !== 'watching',
+    was = useFeed<T>(own && seen ? seen : NOT_YET);
+  if (val(now) !== undefined || (was.is !== 'known' && was.is !== 'old')) return null;
+  const today = day(was.at) === day(Date.now());
+  return {
+    value: was.value,
+    from: Date.now() - was.at < NOW_MS && now.is === 'loading' ? 'Reading the newest…' : 'As of ' + (today ? clock(was.at) : stamp(was.at)),
+  };
 }
 export const base = (id: string) => id.split(':').pop()!.split('-')[0]!;
 /** "BTC-PERP", and "XYZ100" instead of the engine's "xyz:XYZ100-PERP". */
