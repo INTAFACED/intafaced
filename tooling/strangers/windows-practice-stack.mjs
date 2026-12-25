@@ -331,34 +331,21 @@ async function startAnvilAndSeed(stateDir) {
   const protocolDir = path.join(REPO, 'services', 'svc-protocol');
   const tsxBin = path.join(REPO, 'node_modules', '.bin', IS_WIN ? 'tsx.cmd' : 'tsx');
   const rpcUrl = `http://${HOST}:${CHAIN_PORTS.gate}`;
+  const recordFile = chainRecordPath(stateDir);
   console.log('[win-stack] seeding TEST chain on anvil...');
-  const out = runSyncOrThrow(tsxBin, [path.join(protocolDir, 'scripts', 'seed-test-chain.ts')], {
+  runSyncOrThrow(tsxBin, [path.join(protocolDir, 'scripts', 'seed-test-chain.ts'), 'seed', recordFile], {
     cwd: protocolDir,
     shell: IS_WIN,
     env: { ...process.env, PROTOCOL_RPC_URL: rpcUrl, PROTOCOL_CHAIN_ID: String(TEST_CHAIN_ID) },
   });
-  // Parse the JSON line printed by seed-test-chain.ts
-  const lines = out
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean);
-  let seeded = null;
-  for (let i = lines.length - 1; i >= 0; i -= 1) {
-    try {
-      const obj = JSON.parse(lines[i]);
-      if (obj && typeof obj === 'object' && obj.usdToken) {
-        seeded = obj;
-        break;
-      }
-    } catch {}
-  }
+  const seeded = fs.existsSync(recordFile) ? JSON.parse(fs.readFileSync(recordFile, 'utf8')) : null;
   const chain = {
     rpcUrl,
     gateUrl: rpcUrl,
     chainId: TEST_CHAIN_ID,
     ...seeded,
   };
-  fs.writeFileSync(chainRecordPath(stateDir), JSON.stringify(chain, null, 2));
+  fs.writeFileSync(recordFile, JSON.stringify(chain, null, 2));
   return { proc, chain };
 }
 
