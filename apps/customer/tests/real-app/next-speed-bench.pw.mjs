@@ -156,12 +156,31 @@ test('speed benchmark: Desktop & Phone, cold, warm, desk, review, switch, cmd+k,
   };
 
   const failures = [];
+  const listen = () =>
+    page.evaluate(() => {
+      const measure = (window.pressedNow = { started: 0 });
+      const start = (e) => {
+        if (window.pressedNow !== measure || measure.started) return;
+        measure.started = e.timeStamp;
+        measure.type = e.type;
+      };
+      for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, start, { capture: true, once: true, passive: true });
+    });
+  const readPress = async (name) => {
+    const event = await page.evaluate(() => {
+      const e = window.pressedNow;
+      return e?.started ? [e.type, Math.round(performance.now() - e.started)] : null;
+    });
+    if (event) console.log('BROWSER_PRESS', JSON.stringify([name, ...event]));
+  };
   const time = async (name, action) => {
+    await listen();
     const start = performance.now();
     try {
       await action();
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       record(name, performance.now() - start);
+      await readPress(name);
     } catch (error) {
       failures.push(name);
       console.log('NO_RESULT', name, error.name, error.message.split('\n')[0]);
@@ -284,6 +303,7 @@ test('speed benchmark: Desktop & Phone, cold, warm, desk, review, switch, cmd+k,
       const confirm = page.locator('dialog.review .confirmFoot').getByRole('button', { name: /^Confirm / });
       await confirm.waitFor({ state: 'visible', timeout: 10000 });
       record('Review visible', performance.now() - start);
+      await readPress('Review visible');
       await page.waitForFunction(
         () =>
           [...document.querySelectorAll('dialog.review .confirmFoot button:enabled')].some((b) =>
@@ -342,6 +362,7 @@ test('speed benchmark: Desktop & Phone, cold, warm, desk, review, switch, cmd+k,
   record('Desktop Warm Home (live + tiles)', warmHomeLive, stop());
 
   // 3. Home -> Desk + early key 's' (flip to Short) immediately
+  await listen();
   stop = watchNet(page);
   t0 = performance.now();
   await page.getByRole('button', { name: 'Open the desk' }).click();
@@ -362,6 +383,7 @@ test('speed benchmark: Desktop & Phone, cold, warm, desk, review, switch, cmd+k,
     { timeout: 20_000 },
   );
   const deskLiveMs = performance.now() - t0;
+  await readPress('Open desk with live prices');
   await page.locator('.ticket .side [aria-pressed=true]').first().waitFor({ state: 'visible' });
   const shortSelected = await page
     .locator('form[aria-label^="Order for "] button[aria-pressed="true"]')
@@ -533,6 +555,15 @@ test('speed benchmark: Desktop & Phone, cold, warm, desk, review, switch, cmd+k,
   });
   await rooms('Phone');
   await wake('Phone', home);
+  await rooms('Phone after simulated wake');
+  await rooms('Phone repeat');
+  await page.setViewportSize({ width: 1710, height: 980 });
+  await page.goto('/home', { waitUntil: 'domcontentloaded' });
+  await home();
+  await rooms('Desktop first visit');
+  await rooms('Desktop repeat');
+  await wake('Desktop Home', home);
+  await rooms('Desktop after simulated wake');
   console.log('UNRESOLVED', JSON.stringify(failures));
   expect(failures).toEqual([]);
   expect(shortSelected).toBe(true);
