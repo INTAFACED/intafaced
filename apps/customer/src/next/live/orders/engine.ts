@@ -333,8 +333,8 @@ const MONEY_UNREAD: Refusal = {
 };
 
 /** Both the review and the last read before the order leaves need the same answers. */
-const unreadOpening = (draft: Draft, facts: Facts) =>
-  (draft.do === 'open' || draft.do === 'ladder') && facts.moneyUnread ? MONEY_UNREAD : null;
+const opens = (draft: Draft) => draft.do === 'open' || draft.do === 'flip' || draft.do === 'ladder';
+const unreadOpening = (draft: Draft, facts: Facts) => (opens(draft) && facts.moneyUnread ? MONEY_UNREAD : null);
 // A known refusal stops an order with a fee. A missing answer never stands in the way of a close.
 const feeRefusal = (plan: Plan, facts: Facts) => (facts.feeAllowed === false && hasFee(plan, facts) ? feeFirst(facts.status) : null);
 
@@ -1329,13 +1329,7 @@ export function createOrders(deps: OrdersDeps) {
     // What was read before its review says nothing new about it.
     const turnedAway = (facts: Facts, from: number | null): Outcome | null =>
       from !== null && from <= mine.readAt ? null : turnsAway(mine, facts);
-    const now = await readFor(
-      mine.plan.closes,
-      market,
-      reads,
-      (last) => turnedAway(last, last.at) === null,
-      mine.draft.do === 'open' || mine.draft.do === 'flip',
-    );
+    const now = await readFor(mine.plan.closes, market, reads, (last) => turnedAway(last, last.at) === null, opens(mine.draft));
     if (!now.ok) return nothingSent(now.refusal);
     const seen = mine.draft.do === 'margin' ? await readMargin(now.facts) : now.facts;
     const away = turnedAway(seen, now.from);
