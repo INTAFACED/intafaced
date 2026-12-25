@@ -191,7 +191,11 @@ const daysFor = perKey((key) => {
   });
 });
 
-const statements = part((get) => map(answer(get(pastFor('ALL recorded'))), statementsOf));
+/** What a month began with is one figure for good. So nothing is said while the past, or a price of it, is still being read: then it would begin with now. */
+const statements = part((get) => {
+  const past = answer(get(pastFor('ALL recorded')));
+  return !get(settled) || (has(past) && past.value.waiting) ? LOADING : map(past, statementsOf);
+});
 const years = part((get): Answer<readonly Year[]> => {
   const now = get(told);
   if (!has(now)) return now;

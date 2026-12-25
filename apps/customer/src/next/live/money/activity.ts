@@ -464,13 +464,13 @@ export function yearsOf(rows: readonly Row[], trades: readonly Trade[], now: Tim
 
 const NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 /**
- * A statement for each month. Its two ends are moments the exchange recorded, the last one before the month began and the last one in it:
- * `from` and `to` say which, so that the parts between them are exact and no day is in two of them.
+ * A statement for each month. Its two ends are moments that are over: midnight itself where every price of it is known, else the last one the exchange
+ * recorded before it. `from` and `to` say which, so that the parts between them are exact and no day is in two of them.
  */
 export function statementsOf({ moments, note }: Past): Statement[] {
   const [first, last] = [moments[0], moments.at(-1)];
   if (!first || !last) return [];
-  const before = (at: Time) => moments.findLast((one) => one.t < at) ?? first;
+  const before = (at: Time) => moments.findLast((one) => one.t <= at) ?? first;
   const out: Statement[] = [];
   const begin = new Date(first.t);
   for (
@@ -480,8 +480,8 @@ export function statementsOf({ moments, note }: Past): Statement[] {
   ) {
     const running = Date.UTC(year, month + 1) > last.t;
     const [a, b] = [before(Date.UTC(year, month)), running ? last : before(Date.UTC(year, month + 1))];
-    // nothing was recorded in that month, so it stands in the next one
-    if (a.t === b.t && !running) continue;
+    // nothing was recorded in that month, so it stands in the next one. In the one that runs only this moment is known yet, and that is no beginning
+    if (a.t === b.t) continue;
     const { from, to, deposits, withdrawals, apart, trading, coins, funding, fees } = changeOf(a, b);
     out.unshift({
       id: `${year}-${String(month + 1).padStart(2, '0')}`,

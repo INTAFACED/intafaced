@@ -6,6 +6,7 @@ import { markets, quote } from '../market';
 import { mayLeave, ownAccount, places } from '../money';
 import { passing } from '../money/lists';
 import { movesOf } from '../money/moves';
+import { change } from '../money/then';
 import { derive, live, map } from '../store';
 import { untold } from '../trades';
 import { feesOf } from './fees';
@@ -25,6 +26,7 @@ export function createRest(trades: ToldReads['trades'], preview: Plug['preview']
   return answersFrom({
     who,
     account: ownAccount,
+    day: change('1D', 'place'),
     positions,
     orders,
     past,

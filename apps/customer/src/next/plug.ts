@@ -134,7 +134,6 @@ export interface Account {
   withdrawable: Dec;
   marginUsed: Dec;
   openProfit: Dec;
-  today: { change: Dec; share: Dec | null } | null; // share "0.0053" is +0.53 %. The last 24 hours, without deposits and withdrawals
   /**
    * Everything the person owns: this account, plus coins and dollars that lie elsewhere. It equals the sum of `holdings`, without those that are
    * `aside`: while a copied account stands, it is that account alone. Not there

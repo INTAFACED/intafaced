@@ -26,7 +26,6 @@ export function readBook(plug: Plug, found: Found): Plug {
     free: max('0', sub(equity, marginUsed)),
     withdrawable: '0',
     unread: ['withdrawable'],
-    today: null,
     everything: found.here,
   };
   const positions: After['account']['positions'] = trades.map((t) => ({

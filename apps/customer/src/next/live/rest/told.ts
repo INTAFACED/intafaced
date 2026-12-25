@@ -5,11 +5,13 @@
 import { carried } from '../../base/carried';
 import { coverOf, openPart } from '../../base/cover';
 import { stillGoes } from '../../base/fired';
+import { madeBy } from '../../base/made';
 import { compare, dec, ratio, roundScaled, SCALE, str, sub, sumOf, times, toFixedString, ZERO } from '../../../data/decimal';
 import { nearestStep } from '../../../features/trade/screen/futures/ticket-size';
 import { chartValue } from '../../../shared/chart-value';
 import { dayDate, weekdayShort } from '../../../shared/time';
 import type {
+  Change,
   Account,
   Dec,
   Draft,
@@ -38,6 +40,8 @@ import { spanOf, type Span } from './when';
 export interface ToldReads {
   who: Live<Who>;
   account: Live<Account>;
+  /** What the last 24 hours brought in the trading account, as every room counts it. */
+  day: Live<Change>;
   positions: Live<readonly Position[]>;
   orders: Live<readonly Order[]>;
   past: Live<readonly Past[]>;
@@ -340,11 +344,11 @@ function closed(reads: ToldReads, span: Span, asked: string): Told | null {
 }
 
 function today(reads: ToldReads): Told | null {
-  const [now, open] = [valueOf(reads.account)?.today, valueOf(reads.positions)];
+  const [now, open] = [valueOf(reads.day), valueOf(reads.positions)];
   if (!now || !open) return null;
   const worst = [...open].sort((a, b) => compare(scaled(a.profit), scaled(b.profit))).slice(0, 4);
   const lines = worst.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, open`, amount: cent(one.profit) }));
-  return { title: `${was(now.change)} in 24 hours`, lines: laid(lines), go: DESK, topic: null, about: NOTHING };
+  return { title: `${was(madeBy(now))} in 24 hours`, lines: laid(lines), go: DESK, topic: null, about: NOTHING };
 }
 
 /** For somebody with nothing open: the same question, asked of a trade of 100 dollars at the price and the fees of now. Nothing is sent. */

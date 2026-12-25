@@ -9,6 +9,7 @@ import { dateWords } from '../columns/locale.ts';
 import { add, cmp, fromPixel, mul, sub, toPixel } from '../../base/dec.ts';
 import { countedIn } from '../../base/total.ts';
 import { forced, ifMoved } from '../../base/if-moved.ts';
+import { madeBy } from '../../base/made.ts';
 import { isOld } from '../../base/old.ts';
 import { whoIn } from '../../base/command/match.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
@@ -377,6 +378,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     );
   }
   const drawn = seenOf(plug).account.read(),
+    day = known(plug.change('1D', 'place').read()),
     last = drawn.is === 'old' ? drawn.value.everything : undefined;
   return say(
     account.everything
@@ -386,7 +388,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         : `You have ${usd(account.equity, false)} in trading. The rest isn’t known now`,
     [
       ...places.map((p) => says(`${p.name}${p.aside ? NOT_COUNTED : ''}`, usd(p.value, false))),
-      ...(account.today ? [gain('Your trading account, in 24 hours', account.today.change)] : []),
+      ...(day ? [gain('Your trading account, in 24 hours', madeBy(day))] : []),
     ],
     ['Open everything', { k: 'worth' }],
   );

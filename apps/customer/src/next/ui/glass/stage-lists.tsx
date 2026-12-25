@@ -277,7 +277,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
     ways = useKnown(plug.money?.ways) ?? [],
     trades = where === 'trading',
     points = useKnown(trades ? plug.worth(range, 'place') : undefined),
-    today = useMadeInADay(trades ? 'place' : null),
+    today = useMadeInADay(trades ? 'place' : null, p?.value),
     mine = (useKnown(plug.holdings) ?? [])
       .filter((h) => h.where === where && !h.onItsWay)
       .sort((a, b) => Number(b.value ?? 0) - Number(a.value ?? 0)),
