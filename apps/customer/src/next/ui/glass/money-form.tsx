@@ -381,14 +381,7 @@ function Bright({
 }): JSX.Element {
   const go = useMeant(step?.words ?? '', !step && !!off, () => (step ? void step.start() : press()));
   return (
-    <button
-      type="button"
-      className="m-go"
-      {...go}
-      onKeyDown={(e) => {
-        if (e.repeat && e.key === 'Enter') e.preventDefault();
-      }}
-    >
+    <button key={step?.words} type="button" className="m-go" {...go}>
       {step ? step.words : children}
       <kbd>{ENTER}</kbd>
     </button>

@@ -703,7 +703,7 @@ function OrderTicket({ m }: { m: Market }) {
           </small>
           {/* The one step that is missing stands where the review will stand: nothing moves when it is done. */}
           {t.next ? (
-            <button className={'cta ' + side} type="button" {...go}>
+            <button key={t.next.words} className={'cta ' + side} type="button" {...go}>
               {t.next.words}
             </button>
           ) : (
@@ -711,7 +711,9 @@ function OrderTicket({ m }: { m: Market }) {
               className={'cta ' + (selected ? 'short' : side)}
               disabled={!!t.issue || !v}
               type="submit"
+              ref={go.ref}
               onPointerDown={go.onPointerDown}
+              onKeyDown={go.onKeyDown}
             >
               {m.open ? (
                 <>

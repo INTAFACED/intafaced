@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { NOT_YET } from '../../../base/known';
 import type { Account, Draft, Known, Live, Market, Order, Plug, Position, Preview, Quote, Who } from '../../../plug';
+import { SEEN } from '../../columns/meant';
 import { Engine, Shell } from '../core';
 import { TicketLink } from '../Link';
 import { Ticket } from './Ticket';
@@ -198,6 +199,49 @@ test('a first press on Allow trading stays put and reveals the waiting size with
   expect(start).toHaveBeenCalledTimes(1);
   expect(review).not.toHaveBeenCalled();
   expect(document.querySelector('.exposure')?.textContent).toContain('2 X already waiting');
+});
+
+// Catches: an old Review target or the Enter still held on it starting a new permission (#17918).
+// The ticket swaps a form submitter for a regular button. Neither a pointerdown on the new button nor a bare click tests both paths.
+test('the desk needs a new press for each permission that replaces Review', async () => {
+  const current = () => document.querySelector<HTMLButtonElement>('.orderAction .cta')!,
+    allow = vi.fn(async () => {}),
+    fee = vi.fn(async () => {}),
+    enter = (button: HTMLButtonElement, repeat: boolean) =>
+      act(() => {
+        const key = new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true });
+        if (button.dispatchEvent(key)) button.click();
+      });
+  await showTicket();
+  await act(async () => box().focus());
+  await typeIntoFocus('100');
+  const original = current();
+  expect(original.disabled).toBe(false);
+  act(() => original.focus());
+  expect(document.activeElement).toBe(original);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    await showTicket([], [], { words: 'Allow trading', start: allow });
+    act(() => void vi.advanceTimersByTime(SEEN));
+    const first = current();
+    expect(document.activeElement).toBe(first);
+    act(() => original.click());
+    enter(first, true);
+    expect(allow).not.toHaveBeenCalled();
+    enter(first, false);
+    expect(allow).toHaveBeenCalledOnce();
+
+    await showTicket([], [], { words: 'Agree to the fee', start: fee });
+    act(() => void vi.advanceTimersByTime(SEEN));
+    act(() => first.click());
+    expect(fee).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(current());
+    enter(current(), false);
+    expect(fee).toHaveBeenCalledOnce();
+    expect(review).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 // Catches: a unit change taking the next price keystrokes back into Size (#17985). Both fields accept decimal text.
