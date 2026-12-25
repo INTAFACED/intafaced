@@ -3,7 +3,7 @@ import { test, expect } from './journey.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
 import { venueRecord } from './venue.mjs';
 import { toUnits } from './stack.mjs';
-import { anotherLeverage, answer, fillTicket, openToTrade, review, send, theTrade, windowsAway } from './next-front.mjs';
+import { anotherLeverage, answer, fillTicket, openToTrade, review, send, theTrade, windowsAway, ticketLeverage } from './next-front.mjs';
 
 const run = nextVenue('leverage');
 const wait = { timeout: 30_000 };
@@ -34,7 +34,7 @@ test('J-derivatives-05 #4 leverage in both directions agrees with the account, b
     return positions[0];
   };
   await fillTicket(page, { market, side: 'long', size: '0.1', stop: '2850' });
-  await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
+  await ticketLeverage(page, '5');
   const entry = theTrade(page);
   const first = await review(entry);
   expect(first.sends, first.words).toBe(true);

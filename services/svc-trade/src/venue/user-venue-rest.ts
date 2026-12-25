@@ -117,6 +117,7 @@ type Query = {
   owner?: string;
   subAccount?: string;
   leverageBps?: string;
+  fresh?: string;
   marginMode?: string;
   clientOrderId?: string;
   clientOrderKey?: string;
@@ -856,7 +857,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     },
     '/api/v1/venue/leverage': async (d, q, { account: a }) => {
       if (!q.symbol) throw new VenueWireError('symbol is required');
-      return (await d.venue()).leverage(a, q.symbol);
+      return (await d.venue()).leverage(a, q.symbol, q.fresh === '1' ? { fresh: true } : undefined);
     },
     '/api/v1/venue/leverage-change': async (d, q, { account: a }) => {
       if (!q.symbol) throw new VenueWireError('symbol is required');

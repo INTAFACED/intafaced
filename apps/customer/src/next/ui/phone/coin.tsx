@@ -13,9 +13,9 @@ import type { Mark, Span } from '../columns/chart.tsx';
 import { inWallet } from '../columns/can.ts';
 import { Moves, Yours, useMarks } from '../columns/coin.tsx';
 import { Face, Moved, Price, Sign, cash, pct, plain, priced, tone, useAsset, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
-import { isLeft, leave, mayLeave, useLeft } from '../columns/left.ts';
+import { leave, mayLeave, useLeft } from '../columns/left.ts';
 import { Why } from '../columns/state.tsx';
-import { known, type Page, leadsTo } from '../columns/trail.ts';
+import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
 import { Lens, Track } from '../glass/parts.tsx';
 import { PhoneCandles } from './candles.tsx';
 import { Finger } from './finger.tsx';
@@ -285,20 +285,11 @@ function Picture({ a, market, span, spot }: { a: Asset; market: string | null; s
   );
 }
 /** What may go wrong with his trade here, in words, and the one press that makes it smaller. Nothing is sent before its review. */
-const ELSEWHERE = new Set(['no stop', 'stop fired', 'stop', 'one way', 'slip', 'away']);
 function Risk({ a, at, primary }: { a: Asset; at: number; primary: string | undefined }): JSX.Element | null {
   useLeft();
   const plug = usePlug(),
     open = useOpens(),
-    all = (useKnown(plug.dangers) ?? []).filter(
-      (d) =>
-        !isLeft(d) &&
-        d.market &&
-        a.markets.includes(d.market) &&
-        !d.draft &&
-        // that it has no stop says the trade itself, unless a stop stands there for a part of it
-        (!ELSEWHERE.has(d.kind) || (d.kind === 'no stop' && !!d.fix && leadsTo(plug, d.market, d.fix).covers)),
-    );
+    all = coinRisks(a.markets, useKnown(plug.positions), useKnown(plug.dangers) ?? []);
   if (!all.length) return null;
   return (
     <>

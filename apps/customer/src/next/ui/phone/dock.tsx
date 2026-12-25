@@ -204,7 +204,7 @@ export function Dock({
   const typed = useSyncExternalStore(cmd.c.watch, cmd.c.read, cmd.c.read),
     [focus, setFocus] = useState(false),
     times = useContext(HouseIs).times!;
-  const suggestion = useExample(plug);
+  const { suggestion, placeholder } = useExample(plug);
   useFirstLine(plug, (text) => {
     if (!cmd.c.read().open) cmd.c.open();
     cmd.c.type(text);
@@ -324,7 +324,7 @@ export function Dock({
           } as CSSProperties
         }
       >
-        <Lens />
+        <Lens covered={covered} />
         {up ? (
           <div className="found nodrag">
             <div className="found-in" ref={list} {...(lists ? { id: LIST, role: 'listbox', 'aria-label': 'What this can mean' } : {})}>
@@ -416,7 +416,8 @@ export function Dock({
               ref={field}
               value={typed.text}
               enterKeyHint="go"
-              placeholder={`Search, or say it: “${suggestion}”`}
+              data-open=""
+              placeholder={placeholder}
               aria-label="Search or say what to do"
               autoComplete="off"
               autoCorrect="off"
@@ -424,7 +425,10 @@ export function Dock({
               spellCheck={false}
               onFocus={() => {
                 setFocus(true);
-                if (!cmd.c.read().open) cmd.c.open();
+                if (cmd.c.read().open) return;
+                cmd.c.open();
+                // What was done a moment ago would stand here unmarked, and the next words would be typed behind it.
+                if (cmd.c.read().text) cmd.c.type('');
               }}
               onBlur={() => setTimeout(() => setFocus(false), 60)}
               onChange={(e) => {
@@ -474,6 +478,7 @@ export function Dock({
               aria-current={r === room ? 'page' : undefined}
               style={{ '--i': i } as CSSProperties}
               onPointerEnter={near ? () => near(r) : undefined}
+              onPointerDown={near ? () => near(r) : undefined}
               onFocus={near ? () => near(r) : undefined}
               onClick={() => {
                 if (r === room && box.current?.dataset['small'] !== undefined) wake();

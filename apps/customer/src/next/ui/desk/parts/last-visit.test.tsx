@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 /** The desk stands on what it knew at the last visit until the newest is read. TEST figures. */
-import { act } from 'react';
+import { act, Activity } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cell } from '../../../live/cell';
 import type { Account, Candle, Known, Live, Market, Order, Plug, Position, Quote } from '../../../plug';
-import { Engine, Shell } from '../core';
+import { DeskEntrance, Engine, Shell } from '../core';
 import { FirstSteps } from '../FirstTrade';
 import { TicketLink } from '../Link';
 import { Ledger } from './Ledger';
@@ -137,6 +137,54 @@ test('the newest takes their place, also when nothing is open any more', async (
 test('a public account never shows one’s own last figures', async () => {
   const { wallet, positions, orders } = await draw(all({ is: 'loading' }), undefined, 'watching');
   expect(wallet + positions + orders).not.toMatch(/9,000|1,496|48,000/);
+});
+
+// A return from Home flashed the last balance as current or pushed rows down by the height of the age label.
+test('a visit waits for a fresh balance once and labels a late one, even on a retained desk', async () => {
+  vi.useFakeTimers();
+  const show = (is: 'old' | 'known', mode: 'visible' | 'hidden' = 'visible') => {
+    const plug = partial<Plug>({
+      mode: 'test',
+      who: known({ as: 'person', name: 'TEST', blocked: null }),
+      markets: known([]),
+      account: live({ is, value: account(is === 'old' ? '9000' : '9100'), at: AT }),
+      worth: () => known([]),
+      change: () => live({ is: 'loading' }),
+    });
+    return act(async () =>
+      root.render(
+        <Engine.Provider value={plug}>
+          <Shell.Provider value={{ popup: () => {} } as never}>
+            <Activity mode={mode}>
+              <DeskEntrance>
+                <Wallet />
+              </DeskEntrance>
+            </Activity>
+          </Shell.Provider>
+        </Engine.Provider>,
+      ),
+    );
+  };
+  try {
+    await show('old');
+    await act(async () => {
+      vi.advanceTimersByTime(1999);
+    });
+    expect(document.body.textContent).not.toMatch(/9,000|old|Loading/);
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(document.body.textContent).toMatch(/old.*9,000/);
+    await show('old', 'hidden');
+    await show('old');
+    expect(document.body.textContent).not.toMatch(/9,000|old|Loading/);
+    await show('known');
+    expect(document.body.textContent).toContain('9,100');
+    await show('old');
+    expect(document.body.textContent).toMatch(/old.*9,000/);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 // Catches: small market lists starving order reviews with one history request per row (#17238, #17280, #18398).

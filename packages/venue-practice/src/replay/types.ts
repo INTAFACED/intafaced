@@ -45,6 +45,8 @@ export interface ReplayStepQuote {
 export interface ReplayStep {
   readonly atMs: number;
   readonly quotes: readonly ReplayStepQuote[];
+  /** Only between consecutive points of the SAME modeled minute. Never bridge an opening gap or a captured tape. */
+  readonly withinCandle?: true;
 }
 
 export interface ReplayFundingRate {
@@ -72,6 +74,9 @@ export interface ReplayScenarioInternal {
   readonly initialPositions: readonly ReplayInitialPosition[];
   readonly initialOrders: readonly ReplayInitialOrder[];
   readonly volume14d: Amount;
+  /** Selection result stays private until the run ends. */
+  readonly selectionNote?: string;
+  readonly traderChangeBeforeFunding?: Amount;
   readonly actualEvents: readonly ReplayEvent[];
   readonly gaps: readonly string[];
 }
@@ -90,7 +95,9 @@ export function downToStep(amount: Amount, step: Amount): Amount {
 export function syntheticBookAt(mark: Amount, tick: Amount): { readonly mark: Amount; readonly bid: Amount; readonly ask: Amount } {
   const snapped = downToStep(mark, tick);
   const safe = snapped > ZERO ? snapped : tick;
-  return { mark: safe, bid: safe, ask: add(safe, tick) };
+  // A candle can be more precise than a valid limit order. Keep its mark separate.
+  const bid = snapVenuePrice(safe, tick);
+  return { mark: safe, bid, ask: snapVenuePrice(add(bid, tick), tick, 'ceil') };
 }
 
 /**
@@ -111,13 +118,10 @@ export function buildStepsFromCandles(args: {
   const { coins, tenMinCandles, startMs, endMs } = args;
   const marketBySymbol = new Map<string, PracticeMarket>(coins.map((c) => [symbolOf(c.coin), practiceMarket(c)]));
   const candleMap = new Map<string, Map<number, ReplayCandle>>();
-  const lastClose = new Map<string, Amount>();
   for (const series of tenMinCandles) {
     const byTime = new Map<number, ReplayCandle>();
     for (const bar of series.candles) byTime.set(bar.openMs, bar);
     candleMap.set(series.symbol, byTime);
-    const first = series.candles[0];
-    if (first) lastClose.set(series.symbol, first.openPrice);
   }
   const symbols = [...marketBySymbol.keys()].sort();
   const offsets = [0, 15_000, 40_000, 59_000] as const;
@@ -130,23 +134,18 @@ export function buildStepsFromCandles(args: {
         const m = marketBySymbol.get(symbol);
         if (!m) continue;
         const bar = candleMap.get(symbol)?.get(minuteMs);
+        // A sparse recording cannot quote a market before its first candle.
+        if (!bar) continue;
+        const bullish = compare(bar.closePrice, bar.openPrice) >= 0;
         let rawPrice: Amount;
-        if (bar) {
-          const bullish = compare(bar.closePrice, bar.openPrice) >= 0;
-          if (phase === 0) rawPrice = bar.openPrice;
-          else if (phase === 1) rawPrice = bullish ? bar.lowPrice : bar.highPrice;
-          else if (phase === 2) rawPrice = bullish ? bar.highPrice : bar.lowPrice;
-          else {
-            rawPrice = bar.closePrice;
-            lastClose.set(symbol, bar.closePrice);
-          }
-        } else {
-          rawPrice = lastClose.get(symbol) ?? parseAmount('1');
-        }
+        if (phase === 0) rawPrice = bar.openPrice;
+        else if (phase === 1) rawPrice = bullish ? bar.lowPrice : bar.highPrice;
+        else if (phase === 2) rawPrice = bullish ? bar.highPrice : bar.lowPrice;
+        else rawPrice = bar.closePrice;
         const { mark, bid, ask } = syntheticBookAt(rawPrice, m.tick);
         quotes.push({ coin: m.coin, symbol, mark, oracle: mark, bid, ask });
       }
-      steps.push({ atMs, quotes });
+      steps.push({ atMs, quotes, ...(phase === 0 ? {} : { withinCandle: true }) });
     }
   }
   return steps;

@@ -69,6 +69,8 @@ export type Step = {
       readonly replaces?: { readonly id: string; readonly filled: string };
       /** Goes only when nothing is open in this market any more. */
       readonly onceFlat?: true;
+      /** Goes only when the exchange itself says that the market stands like this: a step before it has set it. */
+      readonly onceSet?: Standing;
     }
   | {
       readonly do: 'act';
@@ -128,6 +130,9 @@ export interface Plan {
   readonly priced?: (its: VenuePreview, now?: Facts) => Pick<Plan, 'preview' | 'words'> | Refusal;
 }
 
+type Standing = NonNullable<Facts['leverage']>;
+export const sameSetting = (a: Standing, b: Standing): boolean => a.leverageBps === b.leverageBps && a.marginMode === b.marginMode;
+
 let counter = 0;
 export const newDraft = () => draftId(Date.now(), counter++);
 
@@ -144,6 +149,13 @@ export const CHANGED: Refusal = {
   refused: 'next.account_changed',
   words: 'Your account has changed since your review. Nothing was sent. Review it again.',
 };
+/** The market has to stand as it was reviewed. Where a step `sets` it before the order it only has to be read: the order then waits for that. */
+export function settingMoved(then: Standing | null, now: Standing | null, sets = false): Refusal | null {
+  if (!then) return null;
+  if (!now)
+    return { refused: 'next.leverage_unread', words: "The leverage can't be read right now. Nothing was sent. Try again in a moment." };
+  return sets || sameSetting(then, now) ? null : CHANGED;
+}
 
 /**
  * A market order may still go while the best price kept half of the way to its worst price free. Past that, the review no
@@ -160,13 +172,29 @@ export function pastHalf(side: 'buy' | 'sell', worst: string, then: VenueBestPri
 
 export const same = (a: VenuePosition | null, b: VenuePosition | null) =>
   a === null || b === null ? a === b : a.side === b.side && compare(dec(a.size) ?? ZERO, dec(b.size) ?? ZERO) === 0;
-const restingIds = (f: Facts) =>
+/**
+ * The same position with the same money behind it. Money that went into one with its own margin, or out of it, moves the price at which the exchange
+ * closes it. Asked only of what adds to a position: a close or a stop never waits for this.
+ */
+export const sameBehind = (a: VenuePosition | null, b: VenuePosition | null) =>
+  same(a, b) &&
+  (a === null ||
+    b === null ||
+    (a.marginMode === b.marginMode && (a.marginMode === 'cross' || compare(dec(a.margin) ?? ZERO, dec(b.margin) ?? ZERO) === 0)));
+const restingIds = (f: Facts, exitsOnly = false) =>
   f.orders
-    .filter((o) => o.symbol === f.market.symbol)
-    .map((o) => `${o.venueClientOrderId ?? o.venueOrderId}:${canonical(o.remaining)}:${o.trigger ? canonical(o.trigger.price) : ''}`)
+    .filter((o) => o.symbol === f.market.symbol && (!exitsOnly || o.trigger))
+    .map((o) => {
+      // A fired exit can still be open for its full size, but it no longer guards the position.
+      const exit = o.trigger
+        ? [canonical(o.trigger.price), o.trigger.state, o.trigger.role, o.side, o.reduceOnly, !!o.waitsForEntry].join(':')
+        : '';
+      return `${o.venueClientOrderId ?? o.venueOrderId}:${canonical(o.remaining)}:${exit}`;
+    })
     .sort()
     .join();
-export const unchanged = (then: Facts, now: Facts) => same(positionIn(then), positionIn(now)) && restingIds(then) === restingIds(now);
+export const unchanged = (then: Facts, now: Facts, exitsOnly = false) =>
+  same(positionIn(then), positionIn(now)) && restingIds(then, exitsOnly) === restingIds(now, exitsOnly);
 
 export type Planned = { readonly ok: true; readonly plan: Plan } | { readonly ok: false; readonly refusal: Refusal };
 export const no = (refused: string, words: string): Planned => ({ ok: false, refusal: { refused, words } });
@@ -279,7 +307,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
     lost
       ? `: if it fires there, ${preview.effect === 'adds' ? 'this order loses' : 'you lose'} about ${lost} ${market.quoteAsset}, ${fees}${both ? `, or about ${near.replace('-', '')} ${market.quoteAsset} if the order gets in at ${shown(str(nearStep(dec(preview.price!)!, market)))}` : ''}${leaps(made)}`
       : '';
-  steps.push({ do: 'order', words: entry, intent, together });
+  steps.push({ do: 'order', words: entry, intent, together, ...(wanted.changes && wanted.leverage ? { onceSet: wanted.leverage } : {}) });
   const brings = (made: Preview): string => {
     const { stops, cover } = made;
     if (!cover || !stops) return `Stop at ${shown(stop!)}${costs(made)}.`;
@@ -309,7 +337,9 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       spends: true,
       closes: false,
       again: (now) => {
-        if (!unchanged(f, now)) return CHANGED;
+        if (!unchanged(f, now) || !sameBehind(positionIn(f), positionIn(now))) return CHANGED;
+        const set = settingMoved(wanted.leverage, now.leverage, wanted.changes);
+        if (set) return set;
         if (order.type === 'market' && (!f.best || !now.best || pastHalf(order.side, order.price, f.best, now.best))) return MOVED;
         return first(judgeOpen(fixed, now).problems);
       },

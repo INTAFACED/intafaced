@@ -1,7 +1,8 @@
 /** What Enter opens is what was typed, never what the line before it meant. */
 import { afterEach, expect, it, vi } from 'vitest';
-import type { Account, Draft, Live, Market, MarketId, Order, Plug, Position, Quote, Size } from '../../plug.ts';
+import type { Account, Draft, Known, Live, Market, MarketId, Order, Plug, Position, Quote, Size } from '../../plug.ts';
 import type { Copied, CopyNow, Found } from '../../plug/copy.ts';
+import type { Money, Results } from '../../plug/money.ts';
 import type { Before, Security, Telling } from '../../plug/person.ts';
 import { Command } from './command.ts';
 import { did } from './did.ts';
@@ -593,4 +594,216 @@ it('describes every Size unit honestly, including free-margin orders', () => {
   expect(close(btcSpot.id, '0.5')).toBe('Sell half of your BTC');
   expect(close(btcSpot.id, '1')).toBe('Sell all of your BTC');
   expect(close(btcPerp.id, '0.5')).toBe('Close half of BTC');
+});
+
+// Catches: pressing Esc while an async command (`working: true`) is in flight fails to bump `turn` and clears `working`,
+// so reopening ⌘K before the first call settles lets the stale result hijack the reopened box or clear `working` for a new call.
+it('closing ⌘K while working invalidates the turn so reopening does not get hijacked or lose working state (project-state#5683)', async () => {
+  const addrA = `0x${'a'.repeat(40)}`;
+  const addrB = `0x${'b'.repeat(40)}`;
+  const resolvers: Array<(value: CopyNow) => void> = [];
+  const read = vi.fn(
+    () =>
+      new Promise<CopyNow>((resolve) => {
+        resolvers.push(resolve);
+      }),
+  );
+  const told = vi.fn();
+  const copy = partial<NonNullable<Plug['copy']>>({ now: live<CopyNow>({ at: 'none' }), read });
+  const box = new Command(partial<Plug>({ ...plug, copy }), { here: () => null, open: () => undefined, told });
+
+  // 1) Start async work A, press Esc (back) while pending, then reopen ⌘K and type something else.
+  box.open();
+  box.type(addrA);
+  box.run(box.read().rows.find((one) => one.title === 'Copy its trades into your account'));
+  expect(box.read().working).toBe(true);
+  box.back();
+  expect(box.read().open).toBe(false);
+
+  box.open();
+  box.type('ethereum');
+  expect(box.read().text).toBe('ethereum');
+  resolvers.shift()!({ at: 'failed', why: 'nothing there', words: 'Stale A failed.', others: [], made: null });
+  // Stale result A must go to host.told instead of mutating the reopened box's hint/state.
+  await vi.waitFor(() => expect(told).toHaveBeenCalledWith('Stale A failed.', false));
+  expect(box.read().hint).toBeNull();
+  expect(box.read().text).toBe('ethereum');
+
+  // 2) Start work A, press Esc, reopen and start work B; when A resolves, B must still show working: true.
+  box.close();
+  box.open();
+  box.type(addrA);
+  box.run(box.read().rows.find((one) => one.title === 'Copy its trades into your account'));
+  expect(box.read().working).toBe(true);
+  box.back();
+
+  box.open();
+  box.type(addrB);
+  box.run(box.read().rows.find((one) => one.title === 'Copy its trades into your account'));
+  expect(box.read().working).toBe(true);
+  expect(resolvers).toHaveLength(2);
+
+  // Resolve A while B is still pending: B's working flag must stay true!
+  resolvers.shift()!({ at: 'failed', why: 'nothing there', words: 'Stale A2.', others: [], made: null });
+  await vi.waitFor(() => expect(told).toHaveBeenCalledWith('Stale A2.', false));
+  expect(box.read().working).toBe(true);
+
+  // Resolve B: now working clears and B's hint appears in the open box.
+  resolvers.shift()!({ at: 'failed', why: 'nothing there', words: 'B finished.', others: [], made: null });
+  await vi.waitFor(() => expect(box.read().hint).toBe('B finished.'));
+  expect(box.read().working).toBe(false);
+});
+
+// Catches: a week answered with the sum of a day or a month, fees told as funding, and a sum that isn't known yet shown as zero;
+// every one of them is a well-formed amount, so types let it through.
+it('answers what fees and funding cost in the last 7 and 30 days, and never a zero nobody knows', () => {
+  const sums = {
+      '1D': { fees: '-1.11', funding: '-2.22' },
+      '1W': { fees: '-1234.56', funding: '78.9' },
+      '1M': { fees: '-4321.09', funding: '-65.43' },
+    } as Record<string, Partial<Results>>,
+    boxOf = (results: (range: string) => Live<Results>): Command => {
+      const box = new Command(
+        { ...plug, money: partial<Money>({ results, moves: live([]), mayLeave: live('0'), ways: live([]), statements: live([]) }) },
+        { here: () => 'ETH-PERP', open: () => undefined },
+      );
+      box.open();
+      return box;
+    },
+    said = (box: Command, text: string) => {
+      box.type(text);
+      const row = box.read().rows.find((r) => r.id === 'answer');
+      return row && [row.title, row.note, row.acts?.find((a) => a.id === 'copy')?.do];
+    },
+    known = boxOf((range) => live(partial<Results>(sums[range]!))),
+    copy = (text: string) => ({ to: 'copy', text });
+
+  for (const text of ['fees 7d', 'fees 7d ?', 'fees last 7 days', 'fees past 7 days'])
+    expect(said(known, text), text).toEqual(['−1,234.56 USDC', 'Fees in the last 7 days', copy('-1234.56')]);
+  for (const text of [
+    'how much did I pay in fees this month?',
+    'what did I pay in fees over the last 30 days?',
+    'fees this month',
+    'fees month',
+    'fees 30d',
+    'fees last 30 days',
+    'monthly fees',
+  ])
+    expect(said(known, text), text).toEqual(['−4,321.09 USDC', 'Fees in the last 30 days', copy('-4321.09')]);
+  for (const text of ['funding 7d', 'funding last 7 days', 'funding past 7 days'])
+    expect(said(known, text), text).toEqual(['+78.90 USDC', 'Funding in the last 7 days', copy('78.9')]);
+  for (const text of ['how much did I pay in funding this month?', 'funding this month', 'funding month', 'funding 30d', 'monthly funding'])
+    expect(said(known, text), text).toEqual(['−65.43 USDC', 'Funding in the last 30 days', copy('-65.43')]);
+  for (const text of ['fees 24h', 'fees last 24 hours', 'fees today', 'fees'])
+    expect(said(known, text), text).toEqual(['−1.11 USDC', 'Fees in the last 24 hours', copy('-1.11')]);
+  for (const text of ['funding 24h', 'funding today', 'funding paid'])
+    expect(said(known, text), text).toEqual(['−2.22 USDC', 'Funding in the last 24 hours', copy('-2.22')]);
+  // Without a time, or with one of the calendar, the account's own answer stands: a row here would hide it and say another sum (#18697).
+  for (const text of [
+    'what did I pay in fees?',
+    'What did I pay in fees',
+    'how much did I pay in fees',
+    'what did I pay in funding?',
+    'what did I pay in fees today?',
+    'what did I pay in fees this week?',
+    'what did I pay in funding this week',
+    'what did I pay in fees in the last 7 days?',
+    'how much did I pay in fees over the past 7 days',
+    'what did I pay in funding in the last 7 days',
+    'what did I pay in fees 7d',
+    'what did I pay in fees 24h',
+    'what did I pay in fees last month?',
+    'what did I pay in fees yesterday',
+    'what did I pay in funding on eth',
+    'fees this week',
+    'funding this week',
+    'fees past week',
+    'fees last week',
+  ]) {
+    known.type(text);
+    expect(
+      known.read().rows.filter((r) => r.typed),
+      text,
+    ).toEqual([]);
+  }
+  // the engine's own sum of the fees is there long before the prices of every coin that `results` waits for
+  const quick = new Command({ ...plug, fees: () => live('-7.25') }, { here: () => 'ETH-PERP', open: () => undefined });
+  quick.open();
+  expect(said(quick, 'fees 30d')).toEqual(['−7.25 USDC', 'Fees in the last 30 days', copy('-7.25')]);
+
+  const loading = boxOf(() => ({ read: () => ({ is: 'loading' }), watch: () => () => undefined })),
+    unknown = boxOf(() => ({ read: () => ({ is: 'unknown', why: 'no answer' }), watch: () => () => undefined }));
+  for (const [text, note] of [
+    ['what did I pay in fees this month?', 'Fees in the last 30 days'],
+    ['fees 7d', 'Fees in the last 7 days'],
+    ['funding 7d', 'Funding in the last 7 days'],
+    ['funding this month', 'Funding in the last 30 days'],
+  ] as const) {
+    expect(said(loading, text), text).toEqual(['Loading', note, undefined]);
+    expect(said(unknown, text), text).toEqual(['Not known right now', note, undefined]);
+  }
+});
+
+// Catches: "fees 7d" saying "Loading" for as long as it stands there, because the week is only fetched while somebody watches it and the box
+// only looked (#18697); each part is right by itself, and a figure that is there from the start never shows it.
+it('watches the week an answer is read from while it stands there, and says it when it comes', () => {
+  const now: Record<string, Known<Results>> = {},
+    watchers: Record<string, Set<() => void>> = { '1D': new Set(), '1W': new Set(), '1M': new Set() },
+    lives = Object.fromEntries(
+      Object.entries(watchers).map(([range, all]): [string, Live<Results>] => [
+        range,
+        {
+          read: () => now[range] ?? { is: 'loading' },
+          watch: (tell) => {
+            all.add(tell);
+            return () => void all.delete(tell);
+          },
+        },
+      ]),
+    ),
+    come = (range: string, sums: Partial<Results>): void => {
+      now[range] = { is: 'known', value: partial<Results>(sums), at: 0 };
+      for (const tell of watchers[range]!) tell();
+    },
+    watched = () => Object.keys(watchers).filter((range) => watchers[range]!.size > 0),
+    box = new Command(
+      {
+        ...plug,
+        money: partial<Money>({
+          results: (range) => lives[range]!,
+          moves: live([]),
+          mayLeave: live('0'),
+          ways: live([]),
+          statements: live([]),
+        }),
+      },
+      { here: () => 'ETH-PERP', open: () => undefined },
+    ),
+    said = () => {
+      const row = box.read().rows.find((r) => r.id === 'answer');
+      return row && [row.title, row.acts?.find((a) => a.id === 'copy')?.do];
+    };
+  box.open();
+  expect(watched()).toEqual([]);
+  box.type('fees 7d');
+  expect([said(), watched()]).toEqual([['Loading', undefined], ['1W']]);
+  come('1W', { fees: '-4.25', funding: '1.5' });
+  expect(said()).toEqual(['−4.25 USDC', { to: 'copy', text: '-4.25' }]);
+  come('1W', { fees: '-5', funding: '1.5' });
+  expect([said(), watchers['1W']!.size]).toEqual([['−5.00 USDC', { to: 'copy', text: '-5' }], 1]);
+
+  // another line and a closed box let go of it: a read nobody looks at would go on for as long as the page is open
+  box.type('funding this month');
+  expect([said(), watched()]).toEqual([['Loading', undefined], ['1M']]);
+  box.type('eth');
+  expect(watched()).toEqual([]);
+  box.type('fees 7d');
+  expect(watched()).toEqual(['1W']);
+  box.close();
+  expect(watched()).toEqual([]);
+  // the same line again in a box that opens again
+  box.open();
+  box.type('');
+  box.type('fees 7d');
+  expect(watched()).toEqual(['1W']);
 });

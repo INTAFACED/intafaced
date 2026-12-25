@@ -95,7 +95,7 @@ function plugOf(
           live(
             partial<Activity>({
               lines,
-              sums: partial<Activity['sums']>({ in: '0', out: '0', lines: lines.length }),
+              sums: partial<Activity['sums']>({ in: '0', out: '0', fees: '0', lines: lines.length }),
               ...(coming ? { coming } : {}),
             }),
           ),
@@ -148,6 +148,22 @@ test.each<[string, string, Row | null]>([
     expect(words).toContain(step);
     expect(words).not.toContain('Reading');
   }
+});
+
+// Catches: a line of −$145.00 under "$144.00 went out", with nothing that says where the dollar is.
+test('the sum over what moved names the fees that its lines hold', () => {
+  const plug = plugOf({ is: 'known', value: [], at: 1 }, [], [{ ...line('withdrawal:9'), what: 'withdrawal', amount: '-145', fee: '-1' }]),
+    sums = (out: string, fees: string) => ({
+      activity: () =>
+        Object.assign(live(partial<Activity>({ lines: [], sums: partial<Activity['sums']>({ in: '0', out, fees, lines: 0 }) })), {
+          older: async () => false,
+        }),
+    });
+  const over = (out: string, fees: string) => draw({ ...plug, money: { ...plug.money!, ...sums(out, fees) } }, <Lately />);
+  expect(draw(plug, <Lately />)).toContain('−$145.00');
+  expect(over('-144', '-1')).toContain('$144.00 went out, $1.00 in fees');
+  expect(over('0', '-0.0042')).toContain('$0.0042 in fees');
+  expect(over('-144', '0')).not.toContain('fees');
 });
 
 // Catches: "Call it back" refused as "This move isn’t waiting for anything", because the answer went out under the exchange's name for it.

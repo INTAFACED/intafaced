@@ -1,5 +1,5 @@
 import { useFrame } from '../parts';
-import { useEffect, useId, useRef, type ReactNode, type HTMLAttributes } from 'react';
+import { useEffect, useId, useRef, type MouseEvent, type ReactNode, type HTMLAttributes } from 'react';
 import { boxOf, roomOf } from '../../../base/size';
 export { ink, studyInk } from './ink';
 
@@ -124,6 +124,12 @@ export function Tick({ value }: { value: string }) {
     </span>
   );
 }
+/** The browser gives a press on what lies under a window to the window itself. */
+function isBeside(e: MouseEvent<HTMLDialogElement>): boolean {
+  if (e.target !== e.currentTarget) return false;
+  const r = e.currentTarget.getBoundingClientRect();
+  return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+}
 /** One Escape is one step back: the browser may ask two windows that stand on each other in the same press. */
 let escaped = 0;
 export function Window({
@@ -133,6 +139,7 @@ export function Window({
   busy = false,
   stop,
   typed = false,
+  beside = true,
   close,
 }: {
   title: string;
@@ -143,9 +150,12 @@ export function Window({
   busy?: boolean;
   /** What Escape and the cross do while an answer is awaited. Never silence. */
   stop?: (() => void) | undefined;
+  /** Whether a press beside it puts it away. That press does nothing else: the desk under it never hears of it. */
+  beside?: boolean;
   close: () => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const ref = useRef<HTMLDialogElement>(null),
+    /** A press counts only where it began beside the window, and when it could already be put away. */ began = useRef(false);
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
@@ -209,11 +219,11 @@ export function Window({
           stop?.();
         } else close();
       }}
+      onPointerDown={(e) => void (began.current = !busy && beside && isBeside(e))}
       onClick={(e) => {
-        if (!busy && e.target === ref.current) {
-          const r = ref.current.getBoundingClientRect();
-          if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close();
-        }
+        const closes = began.current && !busy && beside && isBeside(e);
+        began.current = false;
+        if (closes) close();
       }}
     >
       {!kind.includes('ink') && (

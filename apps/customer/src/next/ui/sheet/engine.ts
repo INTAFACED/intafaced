@@ -797,7 +797,7 @@ export class Engine {
       if (at < from || over.includes(m.state)) continue;
       // What is still on its way hasn't come yet, so it can't be taken back either.
       if ('where' in m.to && m.to.where === where) {
-        if (m.state === 'arrived') out.push({ t: at, v: toPixel(m.arrives ?? m.amount) });
+        if (m.state === 'arrived' && !m.elsewhere) out.push({ t: at, v: toPixel(m.arrives ?? m.amount) });
       } else if ('where' in m.from && m.from.where === where && m.startedAt >= from) out.push({ t: m.startedAt, v: -toPixel(m.amount) });
     }
     return out.sort((a, b) => a.t - b.t);

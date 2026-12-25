@@ -680,7 +680,10 @@ export function Buy(): JSX.Element {
     can = buysWith(useKnown(plug.account)),
     list = useKept([all, !!board], () => biggest(all, (a) => toPixel(board?.rows[a.id]?.volume ?? '0'))),
     q = text.trim().toLowerCase();
-  const shown = list.filter((a) => !q || a.symbol.toLowerCase().startsWith(q) || (a.name ?? '').toLowerCase().includes(q)).slice(0, 60),
+  // A name containing the typed ticker must not take its place when Enter opens the first result.
+  const matches = list.filter((a) => !q || a.symbol.toLowerCase().startsWith(q) || (a.name ?? '').toLowerCase().includes(q)),
+    exact = q && matches.find((a) => a.symbol.toLowerCase() === q),
+    shown = (exact ? [exact, ...matches.filter((a) => a !== exact)] : matches).slice(0, 60),
     row = (a: Asset): JSX.Element => (
       <button key={a.id} type="button" className="l-buy" onClick={() => go({ k: 'swap', id: a.id, way: 'buy' })}>
         <Face of={a.symbol} />
@@ -710,16 +713,23 @@ export function Buy(): JSX.Element {
           spellCheck={false}
           onChange={(e) => set(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && shown[0]) {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing && shown[0]) {
               e.preventDefault();
-              go({ k: 'swap', id: shown[0].id, way: 'buy' });
+              if (!e.repeat) go({ k: 'swap', id: shown[0].id, way: 'buy' });
             }
           }}
         />
       </label>
       <div className="l-rows">
         {shown.map(row)}
-        {q && !shown.length ? <Say>No coin has that name.</Say> : null}
+        {!shown.length ? (
+          <Said
+            className="say-so"
+            what="The coins you can buy"
+            of={[plug.daily?.assets]}
+            none={q ? 'No coin has that name.' : 'No coin can be bought here right now.'}
+          />
+        ) : null}
       </div>
     </div>
   );

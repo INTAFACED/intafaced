@@ -10,6 +10,7 @@ import { UNSEEN } from '../../base/command/command.ts';
 import { Command, type Place, type Row as Found } from '../../base/command/index.ts';
 import { NOTHING, feesPlace } from '../../base/nowhere.ts';
 import { STOP_SAYS, aheadAt, stopOf, targetOf } from '../../base/exits.ts';
+import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -51,6 +52,8 @@ import {
   pageAt,
   type Page,
 } from '../columns/trail.ts';
+import { unreadHere } from '../columns/can.ts';
+import { SOME } from '../columns/state.tsx';
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from './asked.tsx';
 import { GoIs } from './read-told.tsx';
 import { Dot, Track } from './parts.tsx';
@@ -626,7 +629,7 @@ export function Palette({
     [own, pick] = useState<{ text: string; i: number } | null>(null),
     blank = !s.text.trim(),
     times = useContext(HouseIs).times;
-  const suggestion = useExample(plug);
+  const { suggestion, placeholder } = useExample(plug);
   useFirstLine(plug, (text) => {
     if (!cmd.c.read().open) cmd.c.open();
     cmd.c.type(text);
@@ -816,7 +819,8 @@ export function Palette({
               <input
                 ref={field}
                 value={s.text}
-                placeholder={`Search, or say it: “${suggestion}”`}
+                data-open=""
+                placeholder={placeholder}
                 aria-label="Search or say what to do"
                 role="combobox"
                 aria-autocomplete="list"
@@ -829,6 +833,8 @@ export function Palette({
                   if (!cmd.c.read().open) {
                     pick(null);
                     cmd.c.open();
+                    // What was done a moment ago would stand here unmarked, and the next words would be typed behind it.
+                    if (cmd.c.read().text) cmd.c.type('');
                   }
                 }}
                 onChange={(e) => {
@@ -1043,6 +1049,7 @@ function CoinLook({
     f = useKnown(plug.daily?.board)?.rows[id],
     p = (known(useLive(plug.positions)) ?? []).find((x) => a?.markets.includes(x.market)),
     has = (known(useLive(plug.holdings)) ?? []).filter((h) => h.asset === a?.symbol);
+  useLive<unknown>(plug.money?.gaps ?? NOT_YET);
   if (!a) return null;
   const market = (buys ? a.own : p?.market) ?? a.main;
   return (
@@ -1070,7 +1077,7 @@ function CoinLook({
       {has.length ? (
         <dl className="mine">
           <Pair
-            name={`You own ${many(
+            name={`${unreadHere(plug, a.symbol).length ? `${SOME}:` : 'You own'} ${many(
               has.reduce<Dec>((n, h) => add(n, h.amount), '0'),
               4,
             )}`}

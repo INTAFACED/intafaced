@@ -81,11 +81,12 @@
   & b {
     font-weight: 540;
   }
+  /* Over the line: no market that fell stands there. Under it the name would lie across the bars of the others that fell about as much. */
   &.last {
     left: auto;
-    right: 14px;
+    right: 0;
     top: auto;
-    bottom: 0;
+    bottom: calc((1 - var(--zero)) * 100% + 5px);
   }
 }
 :is(.glass, .ph) .td-why {

@@ -511,11 +511,13 @@ function offOverridden() {
   return out;
 }
 
+// Well above what each needs in a day of use: a limit is there to end a process that runs away, never one that works. At 384 MB the order
+// service ended itself 23 minutes after its start, with 361 MB in use (the beta, 25 December 2026).
 export const STANDALONE_V8_HEAP_MB = Object.freeze({
-  trade: 384,
-  'test-venue': 384,
-  'test-venue-b': 384,
-  edge: 256,
+  trade: 1536,
+  'test-venue': 1536,
+  'test-venue-b': 1536,
+  edge: 768,
 });
 
 const HAS_MAX_SEMI_SPACE_RE = /(?:^|\s)--max-semi-space-size(?:=|\s|$)/;
@@ -654,8 +656,8 @@ function hostCovers(health, units) {
  * The host's answer, waited for while its process lives. A full machine's host can take longer than one look, and taken for none
  * it lost its socket to a second host while it kept its ports.
  */
-async function answeringHost() {
-  const rec = Object.values(readProcs()).find((r) => isHostedRec(r));
+async function answeringHost(knownRec = activeHost) {
+  const rec = Object.values(readProcs()).find((r) => isHostedRec(r)) ?? knownRec;
   for (const until = Date.now() + 60_000; ; await sleep(250)) {
     const health = await hostHealth();
     if (health || !rec || Date.now() >= until || !ownedAlive(rec)) return health;
@@ -686,44 +688,49 @@ export async function settleHost(secrets) {
   return names;
 }
 
-async function shutdownHost() {
+export async function shutdownHost() {
   const procs = readProcs();
   const hostedNames = Object.entries(procs)
     .filter(([, rec]) => isHostedRec(rec))
     .map(([name]) => name);
   const sock = hostSocketPath(STATE);
-  const hostRec = (await hostHealth()) ?? (hostedNames.length ? procs[hostedNames[0]] : null);
+  const hostRec = (await hostHealth()) ?? (hostedNames.length ? procs[hostedNames[0]] : activeHost);
   const pid = hostRec?.pid ?? null;
-  if (fs.existsSync(sock)) {
-    try {
-      await hostRequest(sock, 'POST', '/shutdown', {}, 15_000);
-    } catch {}
-  }
-  if (pid && hostRec && ownedAlive(hostRec)) {
-    for (const until = Date.now() + 10_000; Date.now() < until; await sleep(50)) if (!stillRuns(hostRec)) break;
-    if (ownedAlive(hostRec)) {
+  try {
+    if (fs.existsSync(sock)) {
       try {
-        process.kill(pid, 'SIGTERM');
+        await hostRequest(sock, 'POST', '/shutdown', {}, 15_000);
       } catch {}
-      for (const until = Date.now() + 5_000; Date.now() < until; await sleep(50)) if (!stillRuns(hostRec)) break;
+    }
+    if (pid && hostRec && ownedAlive(hostRec)) {
+      for (const until = Date.now() + 10_000; Date.now() < until; await sleep(50)) if (!stillRuns(hostRec)) break;
       if (ownedAlive(hostRec)) {
         try {
-          process.kill(pid, 'SIGKILL');
+          process.kill(pid, 'SIGTERM');
         } catch {}
-        // It holds its ports until it is gone, and the next host asks for them at once.
-        for (const until = Date.now() + 10_000; Date.now() < until; await sleep(50)) if (!stillRuns(hostRec)) break;
+        for (const until = Date.now() + 5_000; Date.now() < until; await sleep(50)) if (!stillRuns(hostRec)) break;
+        if (ownedAlive(hostRec)) {
+          try {
+            process.kill(pid, 'SIGKILL');
+          } catch {}
+          // It holds its ports until it is gone, and the next host asks for them at once.
+          for (const until = Date.now() + 10_000; Date.now() < until; await sleep(50)) if (!stillRuns(hostRec)) break;
+        }
       }
     }
+    fs.rmSync(sock, { force: true });
+    if (hostedNames.length) {
+      const next = readProcs();
+      for (const name of hostedNames) delete next[name];
+      writeProcs(next);
+    }
+    return hostedNames.length;
+  } finally {
+    activeHost = null;
   }
-  fs.rmSync(sock, { force: true });
-  if (hostedNames.length) {
-    const next = readProcs();
-    for (const name of hostedNames) delete next[name];
-    writeProcs(next);
-  }
-  return hostedNames.length;
 }
 
+let activeHost = null;
 let ensureHostLock = null;
 async function ensureHost(requiredUnit = null, secrets = null) {
   while (ensureHostLock) await ensureHostLock;
@@ -733,7 +740,16 @@ async function ensureHost(requiredUnit = null, secrets = null) {
   });
   try {
     const wantMark = currentHostMark();
-    const health = await answeringHost();
+    if (
+      activeHost &&
+      stillRuns(activeHost) &&
+      fs.existsSync(hostSocketPath(STATE)) &&
+      activeHost.hostMark === wantMark &&
+      (!requiredUnit || hostCovers(activeHost, [requiredUnit]))
+    ) {
+      return activeHost;
+    }
+    const health = await answeringHost(activeHost);
     if (health) {
       const procs = readProcs();
       const existing = Object.values(procs).find((r) => isHostedRec(r) && r.pid === health.pid);
@@ -741,7 +757,15 @@ async function ensureHost(requiredUnit = null, secrets = null) {
       const markOk = !existing?.hostMark || existing.hostMark === wantMark;
       const urlsOk = !requiredUnit || hostCovers(health, [requiredUnit]);
       if (ownedAlive(liveRec) && markOk && urlsOk) {
-        return { pid: health.pid, argv: health.argv, startedAt: health.startedAt, kernelStart: health.kernelStart, hostMark: wantMark };
+        activeHost = {
+          pid: health.pid,
+          argv: health.argv,
+          startedAt: health.startedAt,
+          kernelStart: health.kernelStart,
+          hostMark: wantMark,
+          bootUrlValues: health.bootUrlValues ?? [],
+        };
+        return activeHost;
       }
     }
     await shutdownHost();
@@ -766,7 +790,15 @@ async function ensureHost(requiredUnit = null, secrets = null) {
     for (const until = Date.now() + 20_000; Date.now() < until; await sleep(25)) {
       const h = await hostHealth();
       if (h && h.pid === child.pid) {
-        return { pid: h.pid, argv: h.argv, startedAt: h.startedAt, kernelStart: h.kernelStart, hostMark: wantMark };
+        activeHost = {
+          pid: h.pid,
+          argv: h.argv,
+          startedAt: h.startedAt,
+          kernelStart: h.kernelStart,
+          hostMark: wantMark,
+          bootUrlValues: h.bootUrlValues ?? [],
+        };
+        return activeHost;
       }
       if (!readKernelStart(child.pid) && !psCommand(child.pid)) {
         fail(`local-test-host exited during start. Log ${logPath}:\n${logTail('host')}`);
@@ -780,7 +812,7 @@ async function ensureHost(requiredUnit = null, secrets = null) {
   }
 }
 
-async function startHostedUnit({ name, kind, entry, env, helperArgs = {}, extra = {}, secrets = null }) {
+export async function startHostedUnit({ name, kind, entry, env, helperArgs = {}, extra = {}, secrets = null }) {
   const host = await ensureHost({ name, env }, secrets);
   let res;
   try {
@@ -4084,6 +4116,46 @@ function restartNames() {
   return [...serviceNames(), 'rail-statements', 'test-wallet-provider', 'customer', 'invitation', 'apex', 'admin', 'team-tls'];
 }
 
+/**
+ * Starts processes again that ended by themselves, each alone and as it was: nothing is built, moved or stopped, so it takes seconds and the
+ * others keep answering. One that runs is left alone. What can't be started alone (a hosted unit, NATS, the TEST chain) exits 2: that
+ * takes a whole `start`.
+ */
+export async function cmdRevive(
+  names,
+  {
+    take = takeSlot,
+    refuse = refuseOtherStack,
+    procs = readProcs,
+    alive = ownedAlive,
+    defs = () => serviceDefs(readJson(P.secrets)),
+    service = startNodeService,
+    venue = startTestVenue,
+    customer = startCustomer,
+    hosted = runsInHost,
+    refused = fail,
+  } = {},
+) {
+  if (names.length === 0) return refused('revive needs the names of processes that ended', 2);
+  checkedS2sMode();
+  await take();
+  await refuse();
+  const known = defs();
+  const start = (name) => {
+    const def = known.find((d) => d.name === name);
+    if (/^test-venue(-b)?$/.test(name)) return () => venue(name);
+    if (name === 'customer') return () => customer();
+    return def && (def.rust || !hosted(name)) ? () => service(def) : null;
+  };
+  const ended = names.filter((name) => !alive(procs()[name]));
+  const whole = ended.filter((name) => !start(name));
+  if (whole.length) return refused(`${whole.join(', ')}: can't be started alone; run a whole start`, 2);
+  for (const name of ended) {
+    await start(name)();
+    say(`  ${name}: started again`);
+  }
+}
+
 async function cmdRestart(
   names,
   { take = takeSlot, refuse = refuseOtherStack, stop = cmdStop, start = cmdStart, adminWanted = () => readText(P.adminWanted) } = {},
@@ -4404,6 +4476,7 @@ async function runCli() {
   else if (cmd === 'plan') cmdPlan(rest);
   else if (cmd === 'csp-report') cmdCspReport(rest);
   else if (cmd === 'restart') await cmdRestart(rest);
+  else if (cmd === 'revive') await cmdRevive(rest);
   else if (cmd === 'second-worker') await cmdSecondWorker(rest);
   else if (cmd === 'seed-own-record') await cmdSeedOwnRecord(rest);
   else if (cmd === 'expire-email-confirmations') cmdExpireEmailConfirmations(rest);

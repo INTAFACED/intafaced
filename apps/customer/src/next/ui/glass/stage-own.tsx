@@ -34,13 +34,13 @@ import {
   when,
   rough,
 } from '../columns/kit.tsx';
-import { inWallet, sells } from '../columns/can.ts';
-import { isLeft, leave, mayLeave, useLeft } from '../columns/left.ts';
+import { inWallet, isUnread, sells } from '../columns/can.ts';
+import { leave, mayLeave, useLeft } from '../columns/left.ts';
 import { topUpWords, useTopUp } from '../columns/top-up.ts';
-import { known, type Page, leadsTo } from '../columns/trail.ts';
+import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
 import { Track } from './parts.tsx';
 import { Group, Line, Say, Tell } from './stage-parts.tsx';
-import { Why } from '../columns/state.tsx';
+import { SOME, Why, notKnownOf, useCoinUnread } from '../columns/state.tsx';
 
 const WHERE = { wallet: 'in your wallet', trading: 'in trading', spending: 'to spend' } as const;
 export function useGo(): (p: Page) => void {
@@ -53,7 +53,8 @@ export function Own({ id }: { id: string }): JSX.Element | null {
   const plug = usePlug(),
     a = useAsset(id),
     go = useGo(),
-    stranger = useKnown(plug.who)?.as === 'visitor';
+    stranger = useKnown(plug.who)?.as === 'visitor',
+    unread = useCoinUnread(a?.symbol);
   usePart(plug.holdings, (all) =>
     a
       ? all
@@ -106,11 +107,18 @@ export function Own({ id }: { id: string }): JSX.Element | null {
           <Why
             what="What you have of it"
             of={[plug.holdings, plug.positions]}
-            none={`You have nothing of ${name} yet.${can ? ` Buy some to own it${both ? `, or ${both}` : ''}.` : both ? ` You can ${both}.` : ''}`}
+            none={
+              unread
+                ? notKnownOf(unread)
+                : `You have nothing of ${name} yet.${can ? ` Buy some to own it${both ? `, or ${both}` : ''}.` : both ? ` You can ${both}.` : ''}`
+            }
           />
         ) : null}
         {mine.length ? <Has a={a} /> : null}
-        {mine.some((h) => h.where === 'wallet') && !sell ? <p className="own-none">{inWallet(a.symbol)}</p> : null}
+        {mine.length && unread ? <p className="own-none">{unread}</p> : null}
+        {mine.some((h) => h.where === 'wallet') && !sell && !isUnread(plug, 'trading', a.symbol) ? (
+          <p className="own-none">{inWallet(a.symbol)}</p>
+        ) : null}
         {p ? <TradeCard market={p.market} a={a} /> : null}
         <Waits a={a} />
         <Usual a={a} />
@@ -133,16 +141,7 @@ function Risk({ a, primary }: { a: Asset; primary: string | undefined }): JSX.El
   useLeft();
   const plug = usePlug(),
     go = useGo(),
-    all = (useKnown(plug.dangers) ?? []).filter(
-      (d) =>
-        !isLeft(d) &&
-        d.market &&
-        a.markets.includes(d.market) &&
-        !d.draft &&
-        // that it has no stop says the trade itself, unless a stop stands there for a part of it
-        (!['no stop', 'stop fired', 'stop', 'one way', 'slip', 'away'].includes(d.kind) ||
-          (d.kind === 'no stop' && !!d.fix && leadsTo(plug, d.market, d.fix).covers)),
-    );
+    all = coinRisks(a.markets, useKnown(plug.positions), useKnown(plug.dangers) ?? []);
   if (!all.length) return null;
   return (
     <>
@@ -200,7 +199,8 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
     h = coin ? heldIn(coin.market, { positions: null, owned: [coin] }) : null,
     m = useMarket(a.main),
     holdings = useKnown(plug.holdings),
-    part = useShares().find((x) => x.id === a.symbol);
+    part = useShares().find((x) => x.id === a.symbol),
+    unread = useCoinUnread(a.symbol);
   if (!holdings) return null;
   const mine = holdings.filter((h) => h.asset === a.symbol && !h.onItsWay);
   if (!mine.length) return null;
@@ -211,7 +211,7 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
     share = gainOf(worth, made);
   return (
     <Group
-      name="You own"
+      name={unread ? SOME : 'You own'}
       more={
         part?.tenths && worth && part.value && cmp(part.value, worth) === 0 && !mine.some((h) => h.aside)
           ? `${shareText(part)} of everything you have`

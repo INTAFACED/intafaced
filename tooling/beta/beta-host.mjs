@@ -19,7 +19,7 @@ import { isMainRun } from '../ci/journey-verdict.mjs';
 import { building } from '../ci/phase.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 import { HL_TESTNET_BALANCE_NODE, HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
-import { processRecordMatches, readProcessIdentity } from '../scripts/local-test-state.mjs';
+import { processRecordMatches, readKernelStart, readProcessIdentity } from '../scripts/local-test-state.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
@@ -1788,10 +1788,136 @@ export function provenLook(ask = ghConditional, at = () => ({ served: null, fits
 
 const askWaiting = (paths) => fs.existsSync(paths.moveNow) || fs.existsSync(paths.backTo);
 
+/** A service that died is noticed within this time, not at the next round: at 18:19 on 25 December nobody could trade for 2 minutes 40. */
+export const DIED_POLL_MS = 2_000;
+
+const stillRuns = (rec) => {
+  const now = readKernelStart(rec.pid);
+  return now !== null && (typeof rec.kernelStart !== 'string' || now === rec.kernelStart);
+};
+
+/**
+ * The processes of the stack that ran at an earlier look and are gone, each told once. `seen` is what the looks remember: a name and its
+ * pid. The records also name processes of versions long gone, so only one that was seen running counts.
+ */
+export function goneProcesses(records, seen, runs = stillRuns) {
+  const gone = [];
+  for (const [name, rec] of Object.entries(records ?? {})) {
+    if (!Number.isInteger(rec?.pid)) continue;
+    if (runs(rec)) seen.set(name, rec.pid);
+    else if (seen.delete(name)) gone.push(name);
+  }
+  return gone;
+}
+
+/** Why a process ended, by what its log says since byte `from`: only Node's own sentence, never a line of the service. */
+export function lastWords(file, from = 0, read = fs.readFileSync) {
+  try {
+    const all = Buffer.from(read(file));
+    // A log that was put away and begun again is shorter than it was.
+    const since = all.subarray(from <= all.length ? from : 0).subarray(-65_536);
+    return /FATAL ERROR: [^\n]{0,160}/.exec(since.toString('utf8'))?.[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const sizeOf = (file) => fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0;
+
+/**
+ * Looks for processes that ended by themselves and starts them again, each alone. True: that wasn't enough, and a whole round has to do it.
+ * `forget`: what ended just now was stopped on purpose, and stays stopped.
+ */
+export function bringBack(
+  paths,
+  {
+    records = () => readJson(path.join(paths.state, 'run', 'processes.json'), {}),
+    runs = stillRuns,
+    revive = (names) =>
+      run(paths, 'node', [path.join(paths.checkout, 'tooling', 'scripts', 'local-test-stack.mjs'), 'revive', ...names], {
+        cwd: paths.checkout,
+        env: stackEnv(paths, process.env, fs.existsSync(paths.anvil), BETA_PAID_SIGNATURES_PER_MONTH),
+      }),
+    clock = Date.now,
+  } = {},
+) {
+  const seen = new Map();
+  // Its log also holds how earlier ones of its name ended, so each is read from where it stood when this one was first seen.
+  const logs = new Map();
+  const logOf = (name) => path.join(paths.state, 'logs', `${name}.log`);
+  const goneNow = (now) => {
+    const gone = goneProcesses(now, seen, runs);
+    for (const [name, pid] of seen) if (logs.get(name)?.pid !== pid) logs.set(name, { pid, from: sizeOf(logOf(name)) });
+    return gone;
+  };
+  const look = async () => {
+    const now = records();
+    const gone = goneNow(now);
+    if (gone.length === 0) return false;
+    const began = clock();
+    log(paths, `died: ${gone.map((name) => [name, lastWords(logOf(name), logs.get(name)?.from)].filter(Boolean).join(', ')).join('; ')}`);
+    // Units of one host share its process: they end together and start together, with a round.
+    const alone = gone.every((name) => !now[name].hosted);
+    if (alone && (await revive(gone)) === 0) {
+      log(paths, `died: ${gone.join(', ')} answers again after ${((clock() - began) / 1000).toFixed(1)} s`);
+      return goneNow(records()).length > 0;
+    }
+    log(paths, 'died: a whole round starts what is missing');
+    return true;
+  };
+  return { look, forget: () => seen.clear() };
+}
+
+/** What a round does to the services itself. */
+const STARTS_OR_STOPS = new Set(['start', 'switch', 'stop']);
+
+/**
+ * The watch goes on while a round installs, builds and waits for prices: a service that died then kept a round waiting for it for up to
+ * READY_WAIT_MS. It keeps its hands off while the round itself starts or stops services: `run` is the round's `run`, and tells it.
+ */
+export function watchBeside(paths, { back = bringBack(paths), runWith = run } = {}) {
+  let touching = 0;
+  let looking = null;
+  let whole = false;
+  return {
+    look: async () => {
+      if (touching > 0 || looking) return;
+      looking = back
+        .look()
+        .then((more) => {
+          whole ||= more;
+        })
+        .catch((err) => log(paths, `died: ${err.message}`))
+        .finally(() => {
+          looking = null;
+        });
+      await looking;
+    },
+    run: async (p, cmd, args, opts) => {
+      if (!STARTS_OR_STOPS.has(args[1])) return runWith(p, cmd, args, opts);
+      touching += 1;
+      try {
+        await looking;
+        return await runWith(p, cmd, args, opts);
+      } finally {
+        if (args[1] === 'stop') back.forget();
+        touching -= 1;
+      }
+    },
+    /** Whether something is missing that only a whole round starts. Asked once, told once. */
+    wantsRound: () => {
+      const wants = whole;
+      whole = false;
+      return wants;
+    },
+  };
+}
+
 export async function waitForRound(
   paths,
   {
     ms,
+    died = null,
     finished = async () => false,
     clock = Date.now,
     sleep = (t) => new Promise((r) => setTimeout(r, t)),
@@ -1802,13 +1928,14 @@ export async function waitForRound(
   const until = clock() + ms;
   let nextProven = clock() + provenEveryMs;
   while (clock() < until && !askWaiting(paths)) {
+    if (died?.()) return;
     if (clock() >= nextProven) {
       if (await finished()) return;
       nextProven = clock() + provenEveryMs;
     }
     const left = until - clock();
     if (left <= 0) return;
-    await sleep(Math.min(pollMs, left));
+    await sleep(Math.min(died ? DIED_POLL_MS : pollMs, left));
   }
 }
 
@@ -1827,10 +1954,13 @@ async function serve(paths) {
   });
   // Nor does any version while the beta is held.
   const finished = async () => !readHold(paths) && proven.finished();
+  // A held beta too: it keeps its version, and its services.
+  const watch = watchBeside(paths);
+  setInterval(watch.look, DIED_POLL_MS);
   for (;;) {
     proven.begin();
     try {
-      await round(paths);
+      await round(paths, { run: watch.run });
     } catch (err) {
       finishRound(paths, { state: 'down', reason: `round threw: ${err.message}` });
     }
@@ -1896,6 +2026,7 @@ async function serve(paths) {
     await waitForRound(paths, {
       ms: nextRoundIn(readJson(paths.status, null), everyMin),
       finished,
+      died: watch.wantsRound,
     });
   }
 }
