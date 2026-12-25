@@ -261,7 +261,7 @@ export function usePlan(m: Market) {
       (m.kind === 'perp' && !theirStop?.status.startsWith('Partial') && (p.replayAt === undefined || !pos || !!theirStop?.all)));
   const oldStop = theirStop?.status === 'After liquidation' ? null : (theirStop?.trigger ?? (theirStop?.all ? pos?.stop?.trigger : null));
   const stopValue = byLoss
-    ? (stop ?? lossStop(m, q.is === 'known' ? quote : undefined, reference, side, lev) ?? '')
+    ? (stop ?? oldStop ?? lossStop(m, q.is === 'known' ? quote : undefined, reference, side, lev) ?? '')
     : (stop ??
       // The stop there is may lie between the orders of a ladder, where it would fire before all of them filled.
       (oldStop && ladder && ends && cmp(oldStop, ends.far) !== (buy ? -1 : 1) ? null : oldStop) ??
@@ -406,7 +406,7 @@ export function usePlan(m: Market) {
                           : null));
   const order = { market: m.id, kind, ...(kind === 'limit' ? { price: ref } : {}) };
   const requested: Size = byLoss
-    ? { in: 'risk', amount: sizeValue, atReach: true }
+    ? { in: 'risk', amount: sizeValue, atReach: false }
     : unit === 'percent'
       ? { in: 'free', amount: invalid ? '0' : div(sizeValue, '100', 'floor') }
       : { in: unit, amount: sizeValue };

@@ -1,0 +1,29 @@
+import type { Side } from '../../plug.ts';
+
+/** One fill on the new order, even when the person already holds some of this market. */
+export function LossLine({
+  side,
+  size,
+  coin,
+  at,
+  cost,
+  edit,
+}: {
+  side: Side;
+  size: string;
+  coin: string;
+  at: string;
+  cost: string;
+  edit(): void;
+}) {
+  const buy = side === 'long';
+  return (
+    <>
+      {buy ? 'Buys' : 'Sells'} {size} {coin}. If {coin} {buy ? 'falls' : 'rises'} to{' '}
+      <button type="button" className="lossPrice" aria-label={'Change stop at ' + at} onClick={edit}>
+        {at}
+      </button>
+      , {buy ? 'it sells' : 'it buys back'} for a loss of about {cost}, fees included.
+    </>
+  );
+}

@@ -334,6 +334,14 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
   steps.push({ do: 'order', words: entry, intent, together, ...(wanted.changes && wanted.leverage ? { onceSet: wanted.leverage } : {}) });
   const brings = (made: Preview): string => {
     const { stops, cover } = made;
+    if (draft.size.in === 'risk' && draft.size.atReach === false && lost) {
+      const jump = made.stopReach;
+      const more =
+        jump?.makes?.startsWith('-') && !jump.whole && !jump.forced
+          ? `If the price jumps past ${shown(stop!)}, you could lose more, about ${cents(jump.makes).replace('-', '')} ${market.quoteAsset} at ${shown(jump.price)}.`
+          : `If the price jumps past ${shown(stop!)}, you could lose more.`;
+      return `Stop at ${shown(stop!)}. At that price, this order loses about ${lost} ${market.quoteAsset} including fees. ${more}`;
+    }
     if (draft.size.in === 'risk' && draft.size.atReach && lost)
       return `Stop at ${shown(stop!)}. At that price, this order loses about ${lost} ${market.quoteAsset} including fees. If the price jumps past your stop, you can lose more than ${shown(draft.size.amount)} ${market.quoteAsset}.`;
     if (!cover || !stops) return `Stop at ${shown(stop!)}${costs(made)}.`;
@@ -365,9 +373,10 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       again: (now) => {
         if (!unchanged(f, now) || !sameBehind(positionIn(f), positionIn(now))) return CHANGED;
         // The fixed order keeps the reviewed size. Its allowance must still cover that many lots at the signed price.
-        if (draft.size.in === 'risk' && draft.size.atReach) {
+        if (draft.size.in === 'risk' && draft.size.atReach !== undefined) {
           const reach = stop ? reachOf(order.side === 'buy' ? 'sell' : 'buy', stop, now) : null;
-          const { sized } = riskAt(now, order.side, order.price, reach, draft.size.amount);
+          if (!reach) return CHANGED;
+          const { sized } = riskAt(now, order.side, order.price, draft.size.atReach ? reach : stop!, draft.size.amount);
           if (!sized?.ok || dec(sized.size)! < dec(order.size)!) return CHANGED;
         }
         const set = settingMoved(f, now, wanted.changes);

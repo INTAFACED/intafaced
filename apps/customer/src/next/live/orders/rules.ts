@@ -451,7 +451,8 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   const taker = market.takerFeeBps.known ? market.takerFeeBps.value : null;
   const stop = draft.stop === 'none' ? null : draft.stop;
   const target = draft.target === 'none' ? null : draft.target;
-  const buffered = draft.size.in === 'risk' && draft.size.atReach;
+  const buffered = draft.size.in === 'risk' ? draft.size.atReach : undefined;
+  const lossUnit = buffered !== undefined;
   // Use the very same worst fill we report in Review. Only the sizing price moves, never the trigger.
   const reach = stop && above(stop) && onStep(stop, priceStepOf(market, stop)) ? reachOf(side === 'buy' ? 'sell' : 'buy', stop, f) : null;
 
@@ -481,11 +482,11 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     else if (bought.reason === 'below_minimum') tooSmall(bought);
   } else if (price !== null && draft.size.in === 'risk') {
     const { sized, higher } = riskAt(f, side, price, buffered ? reach : stop, draft.size.amount);
-    if (buffered && stop && !reach) stops('stop', 'next.stop_range_unread', 'We can’t check how far past your stop the order could fill.');
+    if (lossUnit && stop && !reach) stops('stop', 'next.stop_range_unread', 'We can’t check how far past your stop the order could fill.');
     else if (sized === null) stops('stop', 'next.risk_needs_stop', 'Set a stop to size this trade by what it may lose.');
     else if (sized.ok) {
       size = sized.size;
-      if (buffered) {
+      if (lossUnit) {
         const small = sizeBelowMinimum({ size, price: sizedAt, lot, minNotional, worthAt });
         if (small) tooSmall(small);
       }
@@ -507,11 +508,13 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
         'trade.risk_size.below_minimum',
         buffered
           ? `The smallest order needs ${shown(centsUp(sized.minLoss))} ${quote} for the loss, including fees and a worse fill.`
-          : `The smallest order here would lose ${shown(sized.minLoss)} ${quote} at that stop.`,
+          : lossUnit
+            ? `Enter at least ${shown(centsUp(sized.minLoss))} ${quote} to cover the smallest order at this stop.`
+            : `The smallest order here would lose ${shown(sized.minLoss)} ${quote} at that stop.`,
       );
     else if (sized.reason === 'fee_unpublished' || sized.reason === 'fee_unread')
       stops('size', `trade.risk_size.${sized.reason}`, "The fees aren't known right now, so a size by risk can't be worked out.");
-    else if (buffered) stops('stop', 'next.loss_stop_side', 'Put the stop on the losing side of the entry and current price.');
+    else if (lossUnit) stops('stop', 'next.loss_stop_side', 'Put the stop on the losing side of the entry and current price.');
   }
 
   // The stop and the target.
@@ -652,7 +655,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   };
   const targets = grown('take_profit', null);
   const atReach = atStop && own(resultAt(reach));
-  if (buffered && !missing) {
+  if (lossUnit && !missing) {
     if (liquidation === null && !never) stops('stop', 'next.loss_end_unread', 'We can’t check whether the stop comes before liquidation.');
     // The more distant sizing price must never make an invalid trigger or incomplete fee estimate look safe.
     const limit = dec(draft.size.amount)!;
@@ -664,7 +667,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
       triggerResult === null ||
       fillResult === null ||
       triggerResult < -limit ||
-      fillResult < -limit
+      (buffered && fillResult < -limit)
     )
       stops('stop', 'next.loss_not_covered', 'Check the stop and loss amount before you review.');
   }

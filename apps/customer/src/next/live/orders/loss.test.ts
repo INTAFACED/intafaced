@@ -107,7 +107,7 @@ const trade = (market: string, side: Side, stop: string, amount: string): Extrac
 });
 
 // Catches: sizing from the mark or rounding up a lot, forgetting either fee, sending the worse fill as the trigger.
-it('keeps the loss within the typed cents at the stop and at its farthest fill for 10,000 orders', () => {
+it.each([true, false])('keeps the loss within the typed cents for 10,000 orders (size at the outer bound %s)', (atReach) => {
   let seed = 767;
   const pick = (n: number) => {
     seed = (seed * 48271) % 2147483647;
@@ -129,6 +129,7 @@ it('keeps the loss within the typed cents at the stop and at its farthest fill f
       '2',
     )!;
     const draft = trade(f.market.symbol, side, stop, amount);
+    draft.size = { in: 'risk', amount, atReach };
     if (pick(2)) {
       draft.kind = 'limit';
       draft.price = toStep(mark, priceStepOf(f.market, mark), side === 'long' ? 'floor' : 'ceil');
@@ -137,9 +138,10 @@ it('keeps the loss within the typed cents at the stop and at its farthest fill f
     if (!order || !preview.stopReach || preview.stopReach.forced) throw Error(JSON.stringify({ i, draft, problems }));
     if (order.exits.length !== 1 || order.exits[0]?.[0] !== 'stop_loss' || order.exits[0][1] !== stop) throw Error('Wrong trigger ' + i);
     const rate = div(add(taker, '1'), '10000', 'ceil');
-    for (const at of [stop, preview.stopReach.price]) {
+    for (const at of atReach ? [stop, preview.stopReach.price] : [stop]) {
       const fee = (px: string) => mul(mul(order.size, px, 'ceil'), rate, 'ceil');
       const lost = add(mul(order.size, abs(sub(order.price, at)), 'ceil'), fee(order.price), fee(at));
+      if (!atReach && cmp(lost, mul(amount, '0.8', 'ceil')) < 0) throw Error(JSON.stringify({ i, draft, at, lost }));
       if (cmp(round(lost, 2, 'ceil'), amount) > 0) throw Error(JSON.stringify({ i, draft, at, lost }));
     }
   }
@@ -199,4 +201,28 @@ it('refuses before sending if the reviewed lots no longer fit the loss', async (
   const answer = await tab.send(reviewed);
   expect(answer.result).toBe('refused');
   expect(x.took).toHaveLength(0);
+});
+
+// Catches: relabelling Risk silently changing the size, or calling the estimated loss a cap.
+it('gives the same lots as Risk at the same stop, and shows a worse fill only at Review', async () => {
+  const f = facts(markets[1]);
+  const draft = trade('BTC-PERP', 'long', '49500', '50');
+  draft.size = { in: 'risk', amount: '50', atReach: false };
+  const old = judgeOpen({ ...draft, size: { in: 'risk', amount: '50' } }, f);
+  const loss = judgeOpen(draft, f);
+  expect(old.order).not.toBeNull();
+  expect(loss.order?.size).toBe(old.order?.size);
+  expect(loss.preview.ifStop).toBe(old.preview.ifStop);
+  expect(loss.preview.stopReach?.makes).toBe(old.preview.stopReach?.makes);
+  const x = exchange();
+  x.alone('BTC-PERP', '10000');
+  const tab = x.tab();
+  const reviewed = await tab.review(draft);
+  if ('refused' in reviewed) throw Error(reviewed.words);
+  expect(reviewed.words).toContain('you could lose more, about');
+  expect(x.took).toHaveLength(0);
+  const [result] = await Promise.all([tab.send(reviewed), tab.send(reviewed)]);
+  expect(result.result).toBe('accepted');
+  expect(x.took).toHaveLength(1);
+  expect(x.resting()).toMatchObject([{ remaining: reviewed.preview.size, trigger: { role: 'stop_loss', price: draft.stop } }]);
 });

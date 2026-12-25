@@ -1,3 +1,4 @@
+import { LossLine } from '../../columns/LossLine.tsx';
 import { LOSS_QUESTION } from '../../../base/loss.ts';
 import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf } from '../../../base/exits.ts';
 import { impactLine } from '../../../base/draft-impact-words.ts';
@@ -15,7 +16,7 @@ import { AtLevels, Profile } from './Levels';
 import { DepthCost } from './DepthCost';
 import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Bill, Live, Market } from '../../../plug';
-import { cmp, div, mul, round, toPixel } from '../../../base/dec';
+import { abs, cmp, div, mul, round, toPixel } from '../../../base/dec';
 import { waitingSize } from '../../../base/distance';
 import { dollars, shownOpenSums } from '../../../base/dollars';
 import {
@@ -213,7 +214,7 @@ function WatchTicket({ m }: { m: Market }) {
 }
 function focusSize(form: HTMLFormElement | null) {
   const input = form?.querySelector<HTMLInputElement>(
-    '[data-label="Size"] input, [data-label="Risk $"] input, [data-label="Can lose $"] input',
+    '[data-label="Size"] input, [data-label="Risk $"] input, [data-label="How much can you lose?"] input',
   );
   if (!input) return;
   input.focus();
@@ -314,13 +315,26 @@ function OrderTicket({ m, orderLine }: TicketProps) {
     [link],
   );
   const byLoss = !selected && t.unit === 'loss';
+  const [details, expand] = useState(false);
+  const loss = v?.ownIfStop === undefined ? v?.ifStop : v.ownIfStop;
+  function changeStop() {
+    expand(true);
+    requestAnimationFrame(() => {
+      const input = form.current?.querySelector<HTMLInputElement>('[data-label="Stop price"] input');
+      input?.focus();
+      input?.select();
+    });
+  }
   const byRisk = byLoss || (!selected && t.unit === 'risk');
   const sizeUnits = [
     { unit: 'quote', words: m.quote },
     { unit: 'base', words: m.base },
     { unit: 'percent', words: '% free' },
-    ...(m.kind === 'perp' ? [{ unit: 'risk', words: 'Risk' } as const] : []),
-    ...(t.offerLoss || byLoss ? [{ unit: 'loss', words: 'Loss' } as const] : []),
+    ...(t.offerLoss || byLoss
+      ? [{ unit: 'loss', words: 'Loss' } as const]
+      : m.kind === 'perp'
+        ? [{ unit: 'risk', words: 'Risk' } as const]
+        : []),
   ] satisfies UnitChoice<typeof t.unit>[];
   const rests = !selected && t.kind === 'limit' && t.when == null,
     // Post only has its tick. The list is there only for what the tick can't say.
@@ -486,6 +500,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
         }}
         onChange={() => edit(true)}
         className="scroll orderForm"
+        data-loss={byLoss ? (details ? 'details' : 'simple') : undefined}
         data-market-estimate={marketEstimate ? estimate : undefined}
         data-limit-estimate={rests && !t.ladder && m.kind === 'perp' ? estimate : undefined}
         data-ladder-estimate={t.ladder ? estimate : undefined}
@@ -603,15 +618,15 @@ function OrderTicket({ m, orderLine }: TicketProps) {
           </label>
         )}
         <Field
-          label={selected ? 'Close' : byLoss ? 'Can lose $' : byRisk ? 'Risk $' : 'Size'}
+          label={selected ? 'Close' : byLoss ? LOSS_QUESTION : byRisk ? 'Risk $' : 'Size'}
           value={t.sizeText}
           change={t.typeSize}
           step={t.sizeStep}
-          hint="Try 2k, 0.5% or =1000/3 · Drag to adjust"
+          hint={byLoss ? 'Loss in dollars, including fees' : 'Try 2k, 0.5% or =1000/3 · Drag to adjust'}
           finish={() => {
             if (t.sizeValue && t.sizeValue !== t.sizeText) t.sizeTo(t.sizeValue);
           }}
-          unit={selected ? '%' : undefined}
+          unit={selected ? '%' : byLoss ? '$' : undefined}
         >
           {!selected && (
             <UnitPick
@@ -620,6 +635,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
               choices={sizeUnits}
               change={(unit) => {
                 const risk = unit === 'risk';
+                expand(false);
                 t.chooseUnit(unit);
                 t.sizeTo('');
                 pick(risk);
@@ -628,6 +644,11 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             />
           )}
         </Field>
+        {byLoss && (
+          <button type="button" className="lossDetails" aria-expanded={details} onClick={() => expand(!details)}>
+            Details
+          </button>
+        )}
         {byRisk ? (
           <div className="chips">
             {RISKS.map((n) => (
@@ -899,11 +920,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             {line != null ? (
               line
             ) : emptySize && !t.warning ? (
-              byLoss && !t.next ? (
-                LOSS_QUESTION
-              ) : (
-                ''
-              )
+              ''
             ) : !emptySize && t.issue && dollars(t.issue) ? (
               dollars(t.issue)
             ) : t.warning && dollars(t.warning) ? (
@@ -937,10 +954,17 @@ function OrderTicket({ m, orderLine }: TicketProps) {
                   </>
                 )}
               </>
-            ) : byLoss && v?.size ? (
-              <>
-                {units(v.size)} {m.base} · Stop {price(t.stopValue, m)}
-              </>
+            ) : byLoss ? (
+              v?.size && loss && !t.next ? (
+                <LossLine
+                  side={side}
+                  coin={m.base}
+                  size={units(v.size)}
+                  at={price(t.stopValue, m)}
+                  cost={cash(round(abs(loss), 2, 'ceil'))}
+                  edit={changeStop}
+                />
+              ) : null
             ) : t.protect && !selected ? (
               t.when != null || t.kind === 'limit' ? (
                 'Stop waits for a fill'

@@ -3911,3 +3911,41 @@ body {
 .ph .sh.typing:is([data-page='trade'], [data-page='alert']) :is(.f-chart, .f-tabs > span) {
   display: none;
 }
+
+.ph .sh-body[data-loss] {
+  & .lossQuestion {
+    padding: 10px var(--pad) 5px;
+    color: var(--w1);
+    font-weight: 550;
+  }
+  & .lossDetails {
+    color: var(--w2);
+    padding: 10px var(--pad);
+    font-size: 13px;
+    text-align: start;
+  }
+  & .lossDetails::before {
+    content: '▸ ';
+  }
+  & .lossDetails[aria-expanded='true']::before {
+    content: '▾ ';
+  }
+  &[data-loss='simple'] > :is(.f-chips, .f-row, .f-ends, .f-chart, .facts, .f-when:not(:has(input))) {
+    display: none;
+  }
+  & + .f-go .f-note {
+    min-height: 3lh;
+    font-size: 14px;
+    line-height: 19px;
+    color: var(--w2);
+    text-align: start;
+    padding-inline: 6px;
+    text-wrap: pretty;
+  }
+  & + .f-go .lossPrice {
+    font: inherit;
+    color: var(--w1);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
