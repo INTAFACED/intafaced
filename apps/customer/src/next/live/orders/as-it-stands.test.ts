@@ -110,6 +110,20 @@ it('says that an order was cancelled as soon as the list of the exchange does, a
 
 it.each<[string, (x: Exchange, id: string) => void, Partial<VenueOrder> | null, string]>([
   [
+    'the exchange reduced a closing order while its trades could not be read',
+    (x, id) =>
+      x.orders.set(id, {
+        ...x.orders.get(id)!,
+        reduceOnly: true,
+        status: 'partially_filled',
+        filled: '0.1',
+        remaining: '0.3',
+        fillUnverified: true,
+      }),
+    null,
+    'Your order did reach the exchange and still waits there. How much filled is unknown.',
+  ],
+  [
     'part of it filled',
     (x, id) => x.fill(id, '0.1'),
     null,

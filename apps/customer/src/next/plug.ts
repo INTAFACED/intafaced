@@ -199,7 +199,7 @@ export interface Fired {
   /** Where it stood. Null: several fired, at different prices. */
   trigger: Dec | null;
   /** What it closed so far and what it still tries to close, in base. */
-  done: Dec;
+  done: Dec | null;
   left: Dec;
 }
 export interface Position {
@@ -249,7 +249,8 @@ export interface Order {
   side: 'buy' | 'sell';
   kind: 'limit' | 'market' | 'stop' | 'target';
   size: Dec;
-  filled: Dec;
+  /** A closing order can be reduced without trading. Until its trades are known, only the rest is certain. */
+  filled: Dec | { remaining: Dec };
   price: Dec | null;
   trigger: Dec | null;
   closesOnly: boolean;
@@ -296,6 +297,8 @@ export interface OrderRecord {
   side: 'buy' | 'sell';
   /** What was asked for, and when. Absent, like `state`: the exchange doesn't list it any more, or not yet, so only what filled is known. */
   asked?: Pick<Order, 'kind' | 'size' | 'price' | 'trigger' | 'closesOnly' | 'at'>;
+  /** What the venue still has open on a reduced order, independent of the trades listed. */
+  remaining?: Dec;
   /** `waits`: it still rests there, also with a part of it filled. The others are over, and `size` says how much of it went through. */
   state?: 'waits' | Past['ended'];
   /** Why the exchange ended it before all of it filled, in a few plain words. Absent: it doesn't say. */
