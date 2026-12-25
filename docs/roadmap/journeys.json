@@ -1,81 +1,5 @@
 [
   {
-    "id": "J-agents-01",
-    "title": "Find an agent, check what it may do, and run it once",
-    "module": "agents",
-    "order": 1,
-    "after": "launch",
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": true },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false }
-    ]
-  },
-  {
-    "id": "J-agents-02",
-    "title": "Set my spending limits and see that a run I cannot pay for never starts",
-    "module": "agents",
-    "order": 1,
-    "after": "launch",
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": true },
-      { "n": 5, "money": true },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false }
-    ]
-  },
-  {
-    "id": "J-agents-08",
-    "title": "Give an agent an allowance and access I can revoke, and let it place an order I can see",
-    "module": "agents",
-    "order": 1,
-    "after": "launch",
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": true },
-      { "n": 4, "money": false },
-      { "n": 5, "money": true },
-      { "n": 6, "money": true },
-      { "n": 7, "money": true }
-    ]
-  },
-  {
-    "id": "J-agents-21",
-    "title": "I let my own AI assistant trade on a capped account I can revoke",
-    "module": "agents",
-    "order": 1,
-    "after": "launch",
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": true },
-      { "n": 3, "money": true },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": true },
-      { "n": 7, "money": true },
-      { "n": 8, "money": true },
-      { "n": 9, "money": true },
-      { "n": 10, "money": true },
-      { "n": 11, "money": false },
-      { "n": 12, "money": true },
-      { "n": 13, "money": true },
-      { "n": 14, "money": true },
-      { "n": 15, "money": false },
-      { "n": 16, "money": false },
-      { "n": 17, "money": false },
-      { "n": 18, "money": true },
-      { "n": 19, "money": false }
-    ]
-  },
-  {
     "id": "J-bank-31",
     "title": "I pay myself from my trading",
     "module": "bank",
@@ -250,16 +174,8 @@
     "module": "charts-desk",
     "order": 1,
     "steps": [
-      { "n": 1, "money": true },
       { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false },
-      { "n": 8, "money": false },
-      { "n": 9, "money": false },
-      { "n": 10, "money": false }
+      { "n": 7, "money": false }
     ]
   },
   {
@@ -267,28 +183,7 @@
     "title": "I arrange my desk: Classic or Advanced widgets, saved layouts and templates that follow me",
     "module": "charts-desk",
     "order": 2,
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false }
-    ]
-  },
-  {
-    "id": "J-charts-desk-12",
-    "title": "I screen the market for what fits my rules and save the screen",
-    "module": "charts-desk",
-    "order": 3,
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false }
-    ]
+    "steps": [{ "n": 2, "money": false }]
   },
   {
     "id": "J-charts-desk-14",
@@ -296,14 +191,7 @@
     "module": "charts-desk",
     "order": 1,
     "steps": [
-      { "n": 1, "money": false },
       { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": true },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false },
-      { "n": 8, "money": true },
       { "n": 9, "money": false }
     ]
   },
@@ -316,9 +204,7 @@
       { "n": 1, "money": true },
       { "n": 2, "money": false },
       { "n": 3, "money": true },
-      { "n": 4, "money": true },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false }
+      { "n": 4, "money": true }
     ]
   },
   {
@@ -326,26 +212,7 @@
     "title": "I replay a closed trade from my journal, with its entry, stop and exit appearing as the bars reach them",
     "module": "charts-desk",
     "order": 2,
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": true },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false }
-    ]
-  },
-  {
-    "id": "J-charts-desk-21",
-    "title": "My fills and margin warnings reach me on Telegram, and I check my positions and P&L there without being able to trade",
-    "module": "charts-desk",
-    "order": 2,
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": true },
-      { "n": 3, "money": true },
-      { "n": 4, "money": false },
-      { "n": 5, "money": true },
-      { "n": 6, "money": false }
-    ]
+    "steps": [{ "n": 4, "money": false }]
   },
   {
     "id": "J-charts-desk-24",
@@ -353,13 +220,8 @@
     "module": "charts-desk",
     "order": 1,
     "steps": [
-      { "n": 1, "money": false },
       { "n": 2, "money": false },
-      { "n": 3, "money": true },
-      { "n": 4, "money": true },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false }
+      { "n": 3, "money": true }
     ]
   },
   {
@@ -367,15 +229,7 @@
     "title": "I trade from the futures desk's chart: every stop and target drawn, my alerts, a candle countdown, size in dollars and sounds",
     "module": "charts-desk",
     "order": 1,
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": true },
-      { "n": 6, "money": true },
-      { "n": 7, "money": false }
-    ]
+    "steps": [{ "n": 4, "money": false }]
   },
   {
     "id": "J-derivatives-01",
@@ -696,81 +550,19 @@
     ]
   },
   {
-    "id": "J-developer-03",
-    "title": "Create a live trading key with only the permissions it needs",
-    "module": "developer",
-    "order": 1,
-    "after": "launch",
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false },
-      { "n": 8, "money": false },
-      { "n": 9, "money": false }
-    ]
-  },
-  {
-    "id": "J-developer-05",
-    "title": "Place an order over the API without ever doubling it",
-    "module": "developer",
-    "order": 1,
-    "after": "launch",
-    "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": true },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": true }
-    ]
-  },
-  {
     "id": "J-home-ia-01",
     "title": "I open the app and see where I stand",
     "module": "home-ia",
     "order": 1,
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": true },
-      { "n": 8, "money": false },
-      { "n": 9, "money": false }
-    ]
+    "steps": [{ "n": 9, "money": false }]
   },
-  {
-    "id": "J-home-ia-02",
-    "title": "I find any room I need",
-    "module": "home-ia",
-    "order": 1,
-    "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": false },
-      { "n": 3, "money": true },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false },
-      { "n": 8, "money": false }
-    ]
-  },
+  { "id": "J-home-ia-02", "title": "I find any room I need", "module": "home-ia", "order": 1, "steps": [{ "n": 4, "money": false }] },
   {
     "id": "J-home-ia-11",
     "title": "I bring up a test build and sign in as a founder (tester entry)",
     "module": "home-ia",
     "order": 1,
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false }
-    ]
+    "steps": [{ "n": 1, "money": false }]
   },
   {
     "id": "J-identity-01",
@@ -936,20 +728,6 @@
     ]
   },
   {
-    "id": "J-p2p-21",
-    "title": "Trade with a contract escrow instead of the ledger escrow",
-    "module": "p2p",
-    "order": 1,
-    "after": "launch",
-    "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": true },
-      { "n": 3, "money": true },
-      { "n": 4, "money": false },
-      { "n": 5, "money": true }
-    ]
-  },
-  {
     "id": "J-portfolio-01",
     "title": "After I trade, I see what I hold, what is locked and what it is worth",
     "module": "portfolio",
@@ -1026,23 +804,6 @@
       { "n": 6, "money": false },
       { "n": 7, "money": true },
       { "n": 8, "money": true }
-    ]
-  },
-  {
-    "id": "J-support-public-20",
-    "title": "Handle a money question without moving money",
-    "module": "support-public",
-    "order": 1,
-    "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": true },
-      { "n": 3, "money": false },
-      { "n": 4, "money": true },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false },
-      { "n": 8, "money": false },
-      { "n": 9, "money": true }
     ]
   },
   {

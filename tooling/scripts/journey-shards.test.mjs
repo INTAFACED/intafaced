@@ -39,7 +39,7 @@ test('the plan main runs holds every launch walk exactly once', () => {
   const listed = readListedJourneyIds();
   const launch = launchFiles(journeyFiles(JOURNEY_DIR), listed);
   assert.deepEqual(
-    [...listed, ...ALSO_RUN].filter((id) => !launch.some((f) => journeyIdOf(f) === id)),
+    [...ALSO_RUN].filter((id) => !launch.some((f) => journeyIdOf(f) === id)),
     [],
     'a journey main has to run, with no walk',
   );

@@ -82,12 +82,12 @@ test('a listed journey exists and runs whole', () => {
 });
 
 test('a change runs the walks it edits, their recordings too, and those of the steps its title claims', () => {
-  assert.deepEqual(pick([`${JOURNEY_DIR}rooms-fit.pw.mjs`]), ['rooms-fit.pw.mjs']);
-  assert.deepEqual(pick([`${JOURNEY_DIR}J-p2p-21.pw.mjs`]), ['J-p2p-21.pw.mjs']);
+  assert.deepEqual(pick([`${JOURNEY_DIR}next-idle.pw.mjs`]), ['next-idle.pw.mjs']);
+  assert.deepEqual(pick([`${JOURNEY_DIR}J-ops-console-28.pw.mjs`]), ['J-ops-console-28.pw.mjs']);
   assert.deepEqual(pick([`${JOURNEY_DIR}J-gone-01.pw.mjs`]), [], 'a walk it deletes cannot run');
   assert.deepEqual(journeys(['packages/venue-hyperliquid/recordings/J-derivatives-01-hl-venue.json']), ['J-derivatives-01']);
-  assert.deepEqual(pick(['docs/a.md'], { title: 'svc-p2p: J-p2p-21 a dispute (#1-3)' }), []);
-  assert.deepEqual(pick(['docs/a.md'], { title: 'svc-p2p: J-p2p-21 #1-3 a dispute' }), ['J-p2p-21.pw.mjs']);
+  assert.deepEqual(pick(['docs/a.md'], { title: 'svc-ops: J-ops-console-28 a dispute (#1-3)' }), []);
+  assert.deepEqual(pick(['docs/a.md'], { title: 'svc-ops: J-ops-console-28 #1-3 a dispute' }), ['J-ops-console-28.pw.mjs']);
 });
 
 // Catches: the owner's switch doing nothing (project-state#5091).
@@ -99,8 +99,8 @@ test('at the launch PR_JOURNEYS=all brings every walk back, for a change a walk 
 
 // Catches: a change held for minutes by walks that main runs right after it (project-state decision PR #5549).
 test('until the launch no change waits for a walk, whatever it touches or claims', () => {
-  const early = { early: true, title: 'svc-p2p: J-p2p-21 #1-3 a dispute' };
-  for (const files of [['services/svc-trade/src/spot/place.ts'], [`${JOURNEY_DIR}J-p2p-21.pw.mjs`], null]) {
+  const early = { early: true, title: 'svc-ops: J-ops-console-28 #1-3 a dispute' };
+  for (const files of [['services/svc-trade/src/spot/place.ts'], [`${JOURNEY_DIR}J-ops-console-28.pw.mjs`], null]) {
     assert.deepEqual(pick(files, early), []);
     assert.deepEqual(pick(files, { ...early, every: true }), [], 'their workflow does not start on a pull request');
   }
@@ -116,8 +116,8 @@ test('the walks start on a pull request exactly when the switch says launch', ()
 
 test('the steps a title claims, less the ones the body leaves; a revert claims none', () => {
   const claimed = (pull) => claimedSteps(pull, { early: false });
-  const title = 'svc-p2p: J-p2p-21 #1 to #3 and #5, a dispute';
-  assert.deepEqual(claimed({ title, body: '' }), ['J-p2p-21#1', 'J-p2p-21#2', 'J-p2p-21#3', 'J-p2p-21#5']);
-  assert.deepEqual(claimed({ title, body: 'Left-or-replaced: J-p2p-21 #2 #5' }), ['J-p2p-21#1', 'J-p2p-21#3']);
+  const title = 'svc-ops: J-ops-console-28 #1 to #3 and #5, a dispute';
+  assert.deepEqual(claimed({ title, body: '' }), ['J-ops-console-28#1', 'J-ops-console-28#2', 'J-ops-console-28#3', 'J-ops-console-28#5']);
+  assert.deepEqual(claimed({ title, body: 'Left-or-replaced: J-ops-console-28 #2 #5' }), ['J-ops-console-28#1', 'J-ops-console-28#3']);
   assert.deepEqual(claimed({ title: `Revert "${title}"`, body: '' }), []);
 });
