@@ -1,0 +1,334 @@
+{
+  "version": 1,
+  "strangerId": 3,
+  "slug": "impatient",
+  "wave": 1,
+  "difficulty": "core",
+  "buildSha": "2d4e77b6a5798755c20d299edd221d24d9cbe9e0",
+  "entryMode": "signin",
+  "profile": {
+    "name": "win-1080p-125",
+    "width": 1536,
+    "height": 730,
+    "deviceScaleFactor": 1.25,
+    "locale": "en-US",
+    "keyboard": "en-US"
+  },
+  "goal": "Sign in fast, buy a little Ethereum with a stop-loss, close the position immediately, and withdraw $20 to your wallet.",
+  "steps": [
+    {
+      "step": 1,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Sign in",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1484,
+        "y": 32
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 2,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Password",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 890,
+        "y": 358
+      },
+      "screenChanged": false,
+      "alertsAfter": []
+    },
+    {
+      "step": 3,
+      "stage": "signIn",
+      "action": "type_credential",
+      "which": "email",
+      "intoText": "Email, phone or handle",
+      "clear": false,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 4,
+      "stage": "signIn",
+      "action": "type_credential",
+      "which": "password",
+      "intoText": "Password",
+      "clear": false,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 5,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Sign in",
+      "index": 0,
+      "doubleClick": true,
+      "fallbackXY": {
+        "x": 768,
+        "y": 362
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 6,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Buy",
+      "index": 1,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 874,
+        "y": 559
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 7,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Ethereum",
+      "index": 1,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1111,
+        "y": 101
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 8,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Long",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1215,
+        "y": 103
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 9,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "$100",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1112,
+        "y": 286
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 10,
+      "stage": "signIn",
+      "action": "press",
+      "screenChanged": true,
+      "alertsAfter": [],
+      "keyName": "Enter"
+    },
+    {
+      "step": 12,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Review",
+      "index": 0,
+      "doubleClick": true,
+      "fallbackXY": {
+        "x": 1252,
+        "y": 578
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 13,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Allow trading",
+      "index": 0,
+      "doubleClick": true,
+      "fallbackXY": {
+        "x": 1252,
+        "y": 266
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 14,
+      "stage": "signIn",
+      "action": "wait",
+      "seconds": 3,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 15,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Hold to long ETH",
+      "index": 0,
+      "doubleClick": true,
+      "fallbackXY": {
+        "x": 1252,
+        "y": 473
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 16,
+      "stage": "signIn",
+      "action": "hold_xy",
+      "x": 815,
+      "y": 648,
+      "durationMs": 1800,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 17,
+      "stage": "signIn",
+      "action": "hold_text",
+      "text": "Hold to long ETH",
+      "durationMs": 1800,
+      "fallbackXY": {
+        "x": 1252,
+        "y": 473
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 18,
+      "stage": "signIn",
+      "action": "wait",
+      "seconds": 2,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 19,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Look at Ethereum",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1252,
+        "y": 486
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 20,
+      "stage": "signIn",
+      "action": "click_xy",
+      "x": 1345,
+      "y": 212,
+      "doubleClick": false,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 21,
+      "stage": "signIn",
+      "action": "hold_text",
+      "text": "Hold to close ETH",
+      "durationMs": 1800,
+      "fallbackXY": {
+        "x": 1252,
+        "y": 311
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 22,
+      "stage": "withdraw",
+      "action": "click_text",
+      "text": "Money",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 43,
+        "y": 193
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 23,
+      "stage": "withdraw",
+      "action": "click_text",
+      "text": "Withdraw",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1225,
+        "y": 96
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 24,
+      "stage": "withdraw",
+      "action": "type",
+      "intoText": "Amount",
+      "clear": false,
+      "text": "20",
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 26,
+      "stage": "withdraw",
+      "action": "press",
+      "screenChanged": true,
+      "alertsAfter": [],
+      "keyName": "Enter"
+    },
+    {
+      "step": 27,
+      "stage": "withdraw",
+      "action": "hold_text",
+      "text": "Hold to withdraw $20.00",
+      "durationMs": 1800,
+      "fallbackXY": {
+        "x": 1336,
+        "y": 430
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 28,
+      "stage": "withdraw",
+      "action": "click_xy",
+      "x": 1414,
+      "y": 32,
+      "doubleClick": false,
+      "screenChanged": true,
+      "alertsAfter": []
+    }
+  ],
+  "recordedAt": "2026-12-25T11:34:33.518Z"
+}
