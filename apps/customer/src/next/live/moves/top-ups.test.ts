@@ -6,7 +6,7 @@ import { createTopUps, topUpOf, type TopUpView, type TradeNow } from './top-ups'
 const OWNER = '0x00000000000000000000000000000000000000a1';
 const MARKET = 'ETH-PERP';
 const lost = { ok: false as const, reason: 'uncertain' as const, message: 'the connection was cut' };
-type Fault = 'lost before' | 'lost after' | 'refused';
+type Fault = 'lost before' | 'lost after' | 'refused' | 'still on';
 type Setting = NonNullable<TopUpView['setting']>;
 
 function world() {
@@ -48,7 +48,7 @@ function world() {
         code: 'trade.auto_top_up_no_position',
         message: 'no isolated position',
       };
-    act();
+    if (fault !== 'still on') act();
     return fault === 'lost after' ? lost : { ok: true as const, data: view() };
   };
   const now = (): TradeNow => ({
@@ -180,6 +180,20 @@ describe('what goes out', () => {
     w.state.approved = false;
     expect(await press(on('16', '20', '60'))).toMatchObject({ result: 'refused', words: 'Allow it first. Nothing is switched on.' });
     expect(w.state.setting?.on).toBe(false);
+  });
+  // Catches: setting it succeeded but switching it back off failed. A refusal of the second step says nothing about the first.
+  it.each(['refused', 'still on'] as const)('warns when switching back off left the setting uncertain (%s)', async (fault) => {
+    w.state.approved = false;
+    w.state.faults = [null, fault];
+    const one = await review(on('16', '20', '60'));
+    const sent = await w.tops.send(one);
+    expect(sent).toMatchObject({
+      result: 'unanswered',
+      words: expect.stringContaining('may still be on. Nothing is added until you give permission.'),
+    });
+    expect(await w.tops.send(one)).toEqual(sent);
+    expect(w.state.setting?.on).toBe(true);
+    expect(w.state.asked).toEqual(['on 16 20 60', 'off']);
   });
   it('sends nothing when the trade, the top-up or the wallet changed since the review', async () => {
     const changes: (() => void)[] = [
