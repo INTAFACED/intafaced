@@ -615,7 +615,16 @@ const door = createDoor({
 export function openPlug(): { plug: Plug; door: AtDoor; stop(): void } {
   // A link to somebody's trade leaves the address before anything else reads it.
   watchSharedTrades();
-  const stops = [remember(), startWallet(), access.start(), orders.start(), waiting.start(), day.start(), sending.start()];
+  const stops = [
+    account.historyLeavesWithPerson(),
+    remember(),
+    startWallet(),
+    access.start(),
+    orders.start(),
+    waiting.start(),
+    day.start(),
+    sending.start(),
+  ];
   return {
     plug,
     door,

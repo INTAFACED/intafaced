@@ -36,6 +36,14 @@ export function readParsedBody(response: Response): { readonly ok: true; readonl
 
 /** This signal's next reads come back by themselves, so they may wait this long for others to go with. */
 export const mayWait = (signal: AbortSignal, ms = COMPANY_MS): void => void patience.set(signal, ms);
+/** Whether its next reads may wait for others to go with. */
+export const waits = (signal: AbortSignal | undefined): boolean => signal !== undefined && patience.has(signal);
+/** `to` waits as `from` does: for one request that goes out under a signal of its own, for whoever asked with `from`. */
+export function waitsLike(to: AbortSignal, from: AbortSignal | undefined): AbortSignal {
+  const ms = from && patience.get(from);
+  if (ms !== undefined) mayWait(to, ms);
+  return to;
+}
 /** A signal of that kind for reads that nobody ends early. */
 export function inCompany(): AbortSignal {
   const { signal } = new AbortController();

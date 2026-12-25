@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { createApiClient } from './api';
 import { wireRecord } from './record.testkit';
-import { gatherer, inCompany, mayWait, readParsedBody, untilBeat } from './together';
+import { gatherer, inCompany, mayWait, readParsedBody, untilBeat, waits, waitsLike } from './together';
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
@@ -701,4 +701,18 @@ describe('initial-burst coalescing without mayWait', () => {
     expect(asked).toHaveLength(5);
     expect(tags.size).toBe(18);
   });
+});
+
+// Catches: one request for many readers, under a signal of its own, that goes alone although all of them would have waited.
+it('a signal waits like the one it was made for, and only then', async () => {
+  const { api, asked } = page();
+  const like = (from: AbortSignal | undefined) => waitsLike(new AbortController().signal, from);
+  expect([like(inCompany()), like(new AbortController().signal), like(undefined)].map(waits)).toEqual([true, false, false]);
+
+  const read = (path: string, signal: AbortSignal) => api.rest(path, z.object({ part: z.string() }), { signal });
+  void read('/venue/fills', like(inCompany()));
+  void read('/venue/positions', inCompany());
+  void read('/venue/balances', like(new AbortController().signal));
+  await vi.runAllTimersAsync();
+  expect(asked.map((one) => partsOf(one.split(' ').at(-1)!))).toEqual([[], ['/api/v1/venue/fills', '/api/v1/venue/positions']]);
 });

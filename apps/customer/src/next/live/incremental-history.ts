@@ -1,11 +1,16 @@
 /**
- * Incremental append-only history cache for venue fills and funding payments (`project-state#5640`).
+ * What happened to an account only grows, so a page that is open asks for the newest part of it and keeps the rest (`project-state#5640`).
  *
- * Eliminates duplicate full-history downloads when full-history (`all`) and recent (`7d`) readers
- * mount together or sequentially, and turns steady-state 2s/15s/10m polls into tiny watermark deltas
- * whose `since` query string stays byte-for-byte identical while unchanged (preserving ETag 304).
+ * - Readers of the whole list and of its last week share one request and one set of rows.
+ * - Between two whole reads only what is newer than the newest row, less `overlapMs`, is asked for. That `since` stays the same, letter for letter, while
+ *   nothing happens, so the answer to it can be "unchanged" (304).
+ * - A row can come late, or be told more about later, further back than that. So each reader reads its whole list again every `wholeEveryMs`, and that
+ *   answer takes the place of what was kept.
+ * - Every request has a number. What an older one says never replaces what a newer one said, and nothing of a request that was given up is kept.
  */
 import type { ApiResult } from '../../shared/api';
+import { share } from '../../shared/same-answer';
+import { waits, waitsLike } from '../../shared/together';
 
 export interface HistoryEnvelope<T> {
   readonly value: T[];
@@ -17,7 +22,10 @@ export interface HistoryEnvelope<T> {
 export interface HistoryCaller {
   readonly id: 'all' | 'recent';
   readonly floorMs: number;
+  /** A reader that asks for the first time takes an answer that is younger than this. */
   readonly reuseWindowMs: number;
+  /** Its list is read whole again once the last whole read is this old. */
+  readonly wholeEveryMs: number;
 }
 
 export interface IncrementalHistoryOptions<T, Source> {
@@ -25,94 +33,95 @@ export interface IncrementalHistoryOptions<T, Source> {
   readonly timeOf: (row: T) => number;
   readonly overlapMs: number;
   readonly fetch: (source: Source, owner: string, sinceIso: string, signal: AbortSignal) => Promise<ApiResult<HistoryEnvelope<T>>>;
-  /** Optional merge hook when an existing row id is seen again (e.g. preserving a previously resolved fill `origin`). */
+  /** What a request that has to be asked again is asked with: the sign-in of that moment, never the one of whoever was there before. */
+  readonly sourceNow: () => Source;
+  /** What stays of a row that is told again (a fill's `origin` that was known once). */
   readonly mergeRow?: (prev: T, next: T) => T;
   readonly userId: () => string | null;
   readonly venueId: () => string | null;
   readonly turn: (owner: string) => number;
   readonly standing: (owner: string) => string | null;
-  readonly onAccountClear?: (clear: (ownerLower: string) => () => void) => void;
   readonly now?: () => number;
 }
 
 export interface IncrementalHistory<T, Source> {
   load(source: Source, owner: string, caller: HistoryCaller, signal: AbortSignal): Promise<ApiResult<HistoryEnvelope<T>>>;
-  /** Drops accumulated state and aborts in-flight requests for `owner` (e.g. when older copied history arrives). */
+  /** Forgets what is kept about `owner`, or about everybody. Whoever is waiting for an answer gets one that was asked for after this. */
   reset(owner?: string): void;
 }
 
-interface SharedFlight<T> {
-  readonly generation: number;
+type Loaded<T> = ApiResult<HistoryEnvelope<T>>;
+
+interface Flight<T> {
   sinceMs: number;
+  /** Its answer is all there is from `sinceMs` on, and takes the place of what was kept. */
+  whole: boolean;
+  /** Everybody in it came back by themselves, so it may wait for company (`shared/together.ts`). */
+  patient: AbortSignal | null;
+  /** Null: it hasn't left yet. */
+  seq: number | null;
   waiters: number;
   readonly controller: AbortController;
-  promise: Promise<ApiResult<HistoryEnvelope<T>>>;
+  promise: Promise<Loaded<T>>;
 }
 
+interface Kept<T> {
+  readonly row: T;
+  /** The newest request that told of it. */
+  readonly seq: number;
+}
+
+/** All that is known about one account. Another one, or a reset, starts a new one of these: nothing is ever carried over. */
 interface HistoryState<T> {
-  readonly ownerLower: string;
   readonly user: string;
-  turn: number;
+  readonly ownerLower: string;
+  readonly turn: number;
+  /** What the page knew of both when this began. The answers name them too, and are compared with each other. */
   venueId: string | null;
   standing: string | null;
+  over: boolean;
   coveredFrom: number | null;
-  highWaterMarkMs: number | null;
-  byId: Map<string, T>;
+  rows: Map<string, Kept<T>>;
   sortedAll: T[] | null;
-  slices: Map<number, T[]>;
-  fetchSeq: number;
+  readonly slices: Map<number, T[]>;
+  newestMs: number | null;
+  /** From where, and when, whole lists were asked for. */
+  readonly wholeAt: Map<number, number>;
   lastFetchedAt: number;
   lastEnvelope: Omit<HistoryEnvelope<T>, 'value'> | null;
-  seenByCaller: Map<string, number>;
-  pending: SharedFlight<T> | null;
-  flights: Set<SharedFlight<T>>;
-  generation: number;
+  readonly flights: Set<Flight<T>>;
 }
 
 const MAX_STORED_ACCOUNTS = 8;
+/** One change can hit a request more than once: the account turns, and then its older past comes in. */
+const ASKED_MOST = 4;
 const ABORTED: ApiResult<never> = { ok: false, reason: 'aborted', message: '' };
 
-function sameRecord(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null) return false;
-  const recA = a as Record<string, unknown>;
-  const recB = b as Record<string, unknown>;
-  const keysA = Object.keys(recA);
-  const keysB = Object.keys(recB);
-  if (keysA.length !== keysB.length) return false;
-  for (const key of keysA) {
-    if (!Object.prototype.hasOwnProperty.call(recB, key)) return false;
-    const valA = recA[key];
-    const valB = recB[key];
-    if (typeof valA === 'object' && valA !== null) return false;
-    if (!Object.is(valA, valB)) return false;
-  }
-  return true;
-}
+type Name = string | null | undefined;
+/** Two names that are both known, and aren't the same. */
+const differs = (a: Name, b: Name): boolean => a != null && b != null && a !== b;
 
-function awaitShared<T>(flight: SharedFlight<T>, signal: AbortSignal): Promise<ApiResult<HistoryEnvelope<T>>> {
-  if (signal.aborted) return Promise.resolve(ABORTED);
+/** Its answer, or word that it was given up: at once then, because some readers go on although they were told to stop. */
+function awaitShared<T>(flight: Flight<T>, signal: AbortSignal): Promise<Loaded<T>> {
   flight.waiters += 1;
-  return new Promise<ApiResult<HistoryEnvelope<T>>>((resolve) => {
-    let settled = false;
-    const finish = (result: ApiResult<HistoryEnvelope<T>>) => {
-      if (settled) return;
-      settled = true;
+  return new Promise((resolve) => {
+    let left = false;
+    const leave = (result: Loaded<T>) => {
+      if (left) return;
+      left = true;
       signal.removeEventListener('abort', onAbort);
+      flight.controller.signal.removeEventListener('abort', givenUp);
+      flight.waiters -= 1;
       resolve(result);
     };
+    const givenUp = () => leave(ABORTED);
     const onAbort = () => {
-      if (settled) return;
-      flight.waiters -= 1;
+      leave(ABORTED);
       if (flight.waiters === 0) flight.controller.abort();
-      finish(ABORTED);
     };
     signal.addEventListener('abort', onAbort, { once: true });
-    void flight.promise.then((result) => {
-      if (settled) return;
-      flight.waiters -= 1;
-      finish(result);
-    });
+    flight.controller.signal.addEventListener('abort', givenUp, { once: true });
+    void flight.promise.then(leave);
   });
 }
 
@@ -121,313 +130,230 @@ export function createIncrementalHistory<T, Source>({
   timeOf,
   overlapMs,
   fetch,
+  sourceNow,
   mergeRow,
   userId,
   venueId,
   turn,
   standing,
-  onAccountClear,
-  now = Date.now,
+  now = () => Date.now(),
 }: IncrementalHistoryOptions<T, Source>): IncrementalHistory<T, Source> {
   const states = new Map<string, HistoryState<T>>();
+  /** Who has asked before, also before the last reset. */
+  const askedBefore = new Set<string>();
+  let lastSeq = 0;
 
-  function clearState(state: HistoryState<T>, nextTurn: number, nextVenueId: string | null, nextStanding: string | null): void {
-    state.generation += 1;
-    state.turn = nextTurn;
-    state.venueId = nextVenueId;
-    state.standing = nextStanding;
-    state.coveredFrom = null;
-    state.highWaterMarkMs = null;
-    state.byId.clear();
-    state.sortedAll = null;
-    state.slices.clear();
-    state.fetchSeq = 0;
-    state.lastFetchedAt = 0;
-    state.lastEnvelope = null;
-    state.seenByCaller.clear();
-    if (state.pending) {
-      state.pending.controller.abort();
-      state.pending = null;
-    }
+  const user = () => userId() ?? '';
+  const safeTime = (row: T): number => {
+    const at = timeOf(row);
+    return Number.isFinite(at) ? at : 0;
+  };
+
+  function end(key: string, state: HistoryState<T>): void {
+    state.over = true;
+    states.delete(key);
     for (const flight of state.flights) flight.controller.abort();
-    state.flights.clear();
   }
 
-  function resetOwner(owner?: string): void {
-    if (owner === undefined) {
-      for (const state of states.values()) clearState(state, state.turn, null, null);
-      states.clear();
-      return;
-    }
-    const ownerLower = owner.toLowerCase();
-    for (const [key, state] of states) {
-      if (state.ownerLower !== ownerLower) continue;
-      clearState(state, turn(ownerLower), venueId(), standing(ownerLower));
-      states.delete(key);
-    }
+  function reset(owner?: string): void {
+    const ownerLower = owner?.toLowerCase();
+    if (ownerLower === undefined) askedBefore.clear();
+    for (const [key, state] of states) if (ownerLower === undefined || state.ownerLower === ownerLower) end(key, state);
   }
 
-  onAccountClear?.((ownerLower) => {
-    resetOwner(ownerLower);
-    return () => undefined;
-  });
+  /** Whether it is still about the person who is signed in and the account that stands there. */
+  const stands = (state: HistoryState<T>): boolean =>
+    !state.over &&
+    state.user === user() &&
+    state.turn === turn(state.ownerLower) &&
+    !differs(state.venueId, venueId()) &&
+    !differs(state.standing, standing(state.ownerLower));
 
   function stateFor(owner: string): HistoryState<T> {
     const ownerLower = owner.toLowerCase();
-    const user = userId() ?? '';
-    const key = `${user}:${ownerLower}`;
-    const currentTurn = turn(ownerLower);
-    const currentVenueId = venueId();
-    const currentStanding = standing(ownerLower);
-
-    const existing = states.get(key);
-    if (existing) {
-      // Refresh LRU order
-      states.delete(key);
-      states.set(key, existing);
-      const turnChanged = existing.turn !== currentTurn;
-      const venueChanged = existing.venueId !== null && currentVenueId !== null && existing.venueId !== currentVenueId;
-      const standingChanged = existing.standing !== null && currentStanding !== null && existing.standing !== currentStanding;
-      if (turnChanged || venueChanged || standingChanged) {
-        clearState(existing, currentTurn, currentVenueId, currentStanding);
-      } else {
-        if (existing.venueId === null && currentVenueId !== null) existing.venueId = currentVenueId;
-        if (existing.standing === null && currentStanding !== null) existing.standing = currentStanding;
-      }
-      return existing;
+    for (const [key, state] of states) if (state.user !== user() || (state.ownerLower === ownerLower && !stands(state))) end(key, state);
+    const kept = states.get(ownerLower);
+    states.delete(ownerLower);
+    if (kept) {
+      kept.venueId ??= venueId();
+      kept.standing ??= standing(ownerLower);
+      states.set(ownerLower, kept);
+      return kept;
     }
-
-    if (states.size >= MAX_STORED_ACCOUNTS) {
-      for (const [oldKey, oldState] of states) {
-        if (oldState.pending === null && oldState.flights.size === 0) {
-          states.delete(oldKey);
-          if (states.size < MAX_STORED_ACCOUNTS) break;
-        }
-      }
+    for (const [key, state] of states) {
+      if (states.size < MAX_STORED_ACCOUNTS) break;
+      if (state.flights.size === 0) end(key, state);
     }
-
     const created: HistoryState<T> = {
+      user: user(),
       ownerLower,
-      user,
-      turn: currentTurn,
-      venueId: currentVenueId,
-      standing: currentStanding,
+      turn: turn(ownerLower),
+      venueId: venueId(),
+      standing: standing(ownerLower),
+      over: false,
       coveredFrom: null,
-      highWaterMarkMs: null,
-      byId: new Map(),
+      rows: new Map(),
       sortedAll: null,
       slices: new Map(),
-      fetchSeq: 0,
+      newestMs: null,
+      wholeAt: new Map(),
       lastFetchedAt: 0,
       lastEnvelope: null,
-      seenByCaller: new Map(),
-      pending: null,
       flights: new Set(),
-      generation: 0,
     };
-    states.set(key, created);
+    states.set(ownerLower, created);
     return created;
   }
 
-  function safeTime(row: T): number {
-    const ts = timeOf(row);
-    return Number.isFinite(ts) ? ts : 0;
-  }
-
-  function sortedAllOf(state: HistoryState<T>): T[] {
-    if (state.sortedAll === null) {
-      const rows = [...state.byId.values()];
-      rows.sort((a, b) => safeTime(a) - safeTime(b));
-      state.sortedAll = rows;
-    }
-    return state.sortedAll;
-  }
-
   function sliceOf(state: HistoryState<T>, floorMs: number): T[] {
-    if (floorMs <= 0) return sortedAllOf(state);
-    let cached = state.slices.get(floorMs);
-    if (!cached) {
-      const all = sortedAllOf(state);
-      cached = all.length === 0 || safeTime(all[0]!) >= floorMs ? all : all.filter((row) => safeTime(row) >= floorMs);
-      state.slices.set(floorMs, cached);
+    state.sortedAll ??= Array.from(state.rows.values(), ({ row }) => row).sort((a, b) => safeTime(a) - safeTime(b));
+    const all = state.sortedAll;
+    if (floorMs <= 0) return all;
+    let slice = state.slices.get(floorMs);
+    if (!slice) {
+      slice = all.length === 0 || safeTime(all[0]!) >= floorMs ? all : all.filter((row) => safeTime(row) >= floorMs);
+      state.slices.set(floorMs, slice);
     }
-    return cached;
+    return slice;
   }
 
-  function effectiveSinceMs(state: HistoryState<T>, floorMs: number): number {
-    if (state.coveredFrom === null || state.coveredFrom > floorMs) return floorMs;
-    if (state.highWaterMarkMs === null) return floorMs;
-    const overlapStart = Math.floor(Math.max(0, state.highWaterMarkMs - overlapMs) / 1000) * 1000;
-    return Math.max(floorMs, overlapStart);
+  /** From where this reader has to ask now. */
+  function wanted(state: HistoryState<T>, { floorMs, wholeEveryMs }: HistoryCaller): { readonly sinceMs: number; readonly whole: boolean } {
+    let wholeAt = -Infinity;
+    for (const [from, at] of state.wholeAt) if (from <= floorMs) wholeAt = Math.max(wholeAt, at);
+    const age = now() - wholeAt;
+    // a clock that was put back says nothing about how old it is
+    if (state.newestMs === null || age < 0 || age >= wholeEveryMs) return { sinceMs: floorMs, whole: true };
+    const from = Math.floor(Math.max(0, state.newestMs - overlapMs) / 1000) * 1000;
+    return from > floorMs ? { sinceMs: from, whole: false } : { sinceMs: floorMs, whole: true };
   }
 
-  function envelopeOf(data: HistoryEnvelope<T>): Omit<HistoryEnvelope<T>, 'value'> {
-    return {
-      asOf: data.asOf,
-      ...(data.venueId !== undefined ? { venueId: data.venueId } : {}),
-      ...(data.account !== undefined ? { account: data.account } : {}),
-    };
-  }
+  const envelopeOf = ({ asOf, venueId, account }: HistoryEnvelope<T>): Omit<HistoryEnvelope<T>, 'value'> => ({
+    asOf,
+    ...(venueId !== undefined ? { venueId } : {}),
+    ...(account !== undefined ? { account } : {}),
+  });
 
-  function mergeIntoState(state: HistoryState<T>, requestedSinceMs: number, data: HistoryEnvelope<T>): void {
-    const respVenueId = data.venueId ?? null;
-    const respAccount = data.account ?? null;
-    const venueMismatch = state.venueId !== null && respVenueId !== null && state.venueId !== respVenueId;
-    const accountMismatch = state.standing !== null && respAccount !== null && state.standing !== respAccount;
-    if (venueMismatch || accountMismatch) {
-      state.byId.clear();
-      state.sortedAll = null;
-      state.slices.clear();
-      state.coveredFrom = null;
-      state.highWaterMarkMs = null;
-      state.seenByCaller.clear();
-    }
-    if (respVenueId !== null) state.venueId = respVenueId;
-    if (respAccount !== null) state.standing = respAccount;
-
+  function merge(state: HistoryState<T>, { sinceMs, whole }: Flight<T>, seq: number, askedAt: number, data: HistoryEnvelope<T>): void {
+    const told = new Map<string, Kept<T>>();
     let changed = false;
-    // On a fresh full-history read that widens coverage to 0, preserve exact server order for ties while keeping any newer rows.
-    if (requestedSinceMs === 0 && (state.coveredFrom === null || state.coveredFrom > 0) && state.byId.size > 0) {
-      const prevMap = state.byId;
-      const nextMap = new Map<string, T>();
-      for (const raw of data.value) {
-        const id = idOf(raw);
-        const prev = prevMap.get(id);
-        const merged = prev !== undefined && mergeRow ? mergeRow(prev, raw) : raw;
-        const kept = prev !== undefined && sameRecord(prev, merged) ? prev : merged;
-        nextMap.set(id, kept);
-        const ts = timeOf(kept);
-        if (Number.isFinite(ts) && (state.highWaterMarkMs === null || ts > state.highWaterMarkMs)) state.highWaterMarkMs = ts;
+    for (const raw of data.value) {
+      const id = idOf(raw);
+      const prev = state.rows.get(id);
+      if (prev && prev.seq > seq) {
+        told.set(id, prev);
+        continue;
       }
-      for (const [id, prev] of prevMap) {
-        if (!nextMap.has(id)) nextMap.set(id, prev);
-      }
-      state.byId = nextMap;
-      changed = true;
-    } else {
-      for (const raw of data.value) {
-        const id = idOf(raw);
-        const prev = state.byId.get(id);
-        const merged = prev !== undefined && mergeRow ? mergeRow(prev, raw) : raw;
-        if (prev === undefined) {
-          state.byId.set(id, merged);
-          changed = true;
-        } else if (!sameRecord(prev, merged)) {
-          state.byId.set(id, merged);
-          changed = true;
-        }
-        const ts = timeOf(merged);
-        if (Number.isFinite(ts) && (state.highWaterMarkMs === null || ts > state.highWaterMarkMs)) state.highWaterMarkMs = ts;
-      }
+      const row = prev ? (share(prev.row, mergeRow ? mergeRow(prev.row, raw) : raw) as T) : raw;
+      changed ||= row !== prev?.row;
+      told.set(id, { row, seq });
     }
+    if (whole) {
+      // in the order the exchange gives them, and without what it no longer tells of
+      for (const [id, prev] of state.rows) if (!told.has(id) && (prev.seq > seq || safeTime(prev.row) < sinceMs)) told.set(id, prev);
+      state.rows = told;
+      changed = true;
+      state.coveredFrom = Math.min(state.coveredFrom ?? sinceMs, sinceMs);
+      state.wholeAt.set(sinceMs, Math.max(state.wholeAt.get(sinceMs) ?? askedAt, askedAt));
+    } else for (const [id, one] of told) state.rows.set(id, one);
 
     if (changed) {
       state.sortedAll = null;
       state.slices.clear();
+      state.newestMs = null;
+      for (const { row } of state.rows.values()) {
+        const at = timeOf(row);
+        if (Number.isFinite(at)) state.newestMs = Math.max(state.newestMs ?? at, at);
+      }
     }
-    state.coveredFrom = state.coveredFrom === null ? requestedSinceMs : Math.min(state.coveredFrom, requestedSinceMs);
-    state.fetchSeq += 1;
     state.lastFetchedAt = now();
     state.lastEnvelope = envelopeOf(data);
   }
 
-  function findSupersetFlight(state: HistoryState<T>, gen: number, wantedSinceMs: number): SharedFlight<T> | null {
-    for (const flight of state.flights) {
-      if (flight.generation === gen && flight.sinceMs <= wantedSinceMs && !flight.controller.signal.aborted) return flight;
-    }
-    return null;
-  }
-
-  async function runFetch(
-    source: Source,
-    owner: string,
-    state: HistoryState<T>,
-    flight: SharedFlight<T>,
-  ): Promise<ApiResult<HistoryEnvelope<T>>> {
-    if (flight.waiters === 0 || flight.controller.signal.aborted || state.generation !== flight.generation) return ABORTED;
-    const superset = findSupersetFlight(state, flight.generation, flight.sinceMs);
-    if (superset) return awaitShared(superset, flight.controller.signal);
-
-    state.flights.add(flight);
+  async function run(source: Source, owner: string, state: HistoryState<T>, flight: Flight<T>): Promise<Loaded<T>> {
+    const { signal } = flight.controller;
     try {
-      const sinceIso = new Date(flight.sinceMs).toISOString();
-      const res = await fetch(source, owner, sinceIso, flight.controller.signal);
-      if (res.ok && state.generation === flight.generation) {
-        mergeIntoState(state, flight.sinceMs, res.data);
+      // everybody who asks in the same moment is in it before it leaves
+      await Promise.resolve();
+      if (signal.aborted || !stands(state)) return ABORTED;
+      const seq = (lastSeq += 1);
+      flight.seq = seq;
+      if (flight.patient) waitsLike(signal, flight.patient);
+      const askedAt = now();
+      const answer = await fetch(source, owner, new Date(flight.sinceMs).toISOString(), signal);
+      // some readers answer although they were told to stop
+      if (signal.aborted || !stands(state)) return ABORTED;
+      if (!answer.ok) return answer;
+      const last = state.lastEnvelope;
+      if (last && (differs(last.venueId, answer.data.venueId) || differs(last.account, answer.data.account))) {
+        end(state.ownerLower, state);
+        return ABORTED;
       }
-      return res;
-    } catch (err) {
-      if (flight.controller.signal.aborted) return ABORTED;
-      return { ok: false, reason: 'unreachable', message: err instanceof Error ? err.message : '' };
+      merge(state, flight, seq, askedAt, answer.data);
+      return answer;
+    } catch (error) {
+      return signal.aborted ? ABORTED : { ok: false, reason: 'unreachable', message: error instanceof Error ? error.message : '' };
     } finally {
       state.flights.delete(flight);
     }
   }
 
-  async function load(source: Source, owner: string, caller: HistoryCaller, signal: AbortSignal): Promise<ApiResult<HistoryEnvelope<T>>> {
-    if (signal.aborted) return ABORTED;
-
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const state = stateFor(owner);
-      const gen = state.generation;
-
-      // First read by a caller (e.g. `readFills` mounting right after `allFills` resolved on Home):
-      // adopt the fresh superset answer immediately without a redundant network round-trip.
-      const callerSeen = state.seenByCaller.get(caller.id) ?? 0;
-      const ageMs = now() - state.lastFetchedAt;
-      if (
-        callerSeen === 0 &&
-        state.fetchSeq > 0 &&
-        state.coveredFrom !== null &&
-        state.coveredFrom <= caller.floorMs &&
-        state.lastEnvelope !== null &&
-        ageMs >= 0 &&
-        ageMs < caller.reuseWindowMs
-      ) {
-        state.seenByCaller.set(caller.id, state.fetchSeq);
-        return { ok: true, data: { ...state.lastEnvelope, value: sliceOf(state, caller.floorMs) } };
-      }
-
-      const wantedSinceMs = effectiveSinceMs(state, caller.floorMs);
-
-      // Join an already in-flight superset HTTP request if one is running.
-      let flight = findSupersetFlight(state, gen, wantedSinceMs);
-      if (!flight) {
-        // Coalesce same-tick callers (`all` + `recent` mounting together, or `reloadAllVenueReads`) in a single microtask.
-        if (state.pending && state.pending.generation === gen && !state.pending.controller.signal.aborted) {
-          state.pending.sinceMs = Math.min(state.pending.sinceMs, wantedSinceMs);
-          flight = state.pending;
-        } else {
-          const batch: SharedFlight<T> = {
-            generation: gen,
-            sinceMs: wantedSinceMs,
-            waiters: 0,
-            controller: new AbortController(),
-            promise: Promise.resolve(ABORTED),
-          };
-          batch.promise = Promise.resolve().then(() => {
-            if (state.pending === batch) state.pending = null;
-            return runFetch(source, owner, state, batch);
-          });
-          state.pending = batch;
-          flight = batch;
-        }
-      }
-
-      const res = await awaitShared(flight, signal);
-      if (signal.aborted) return ABORTED;
-      if (!res.ok) return res;
-      if (state.generation !== gen) return ABORTED;
-
-      // If a response-level venue/account mismatch reset coverage mid-flight on an incremental poll, retry once from `floorMs`.
-      if (state.coveredFrom === null || state.coveredFrom > caller.floorMs) continue;
-
-      state.seenByCaller.set(caller.id, state.fetchSeq);
-      return { ok: true, data: { ...envelopeOf(res.data), value: sliceOf(state, caller.floorMs) } };
+  /**
+   * A request that this reader can share. One that hasn't left yet always. One that is on its way was asked before now, so it is no answer for somebody
+   * who asks again at once, because an order was just sent. It is one for a reader that asks for the first time, and for one that came back by itself.
+   */
+  function joinable(state: HistoryState<T>, want: ReturnType<typeof wanted>, patient: boolean, first: boolean): Flight<T> | null {
+    for (const flight of state.flights) {
+      if (flight.controller.signal.aborted) continue;
+      if (flight.seq === null) return flight;
+      if (flight.sinceMs > want.sinceMs || (want.whole && !flight.whole)) continue;
+      if (patient || (first && flight.patient === null)) return flight;
     }
-
-    return ABORTED;
+    return null;
   }
 
-  return { load, reset: resetOwner };
+  async function load(source: Source, owner: string, caller: HistoryCaller, signal: AbortSignal): Promise<Loaded<T>> {
+    for (let asked = 0; asked < ASKED_MOST; asked += 1) {
+      if (signal.aborted) return ABORTED;
+      const state = stateFor(owner);
+      const reader = `${state.user}:${state.ownerLower}:${caller.id}`;
+      // after a reset everything that is kept or on its way was asked for later than this began
+      const first = asked > 0 || !askedBefore.has(reader);
+      askedBefore.add(reader);
+
+      const age = now() - state.lastFetchedAt;
+      const covered = state.coveredFrom !== null && state.coveredFrom <= caller.floorMs;
+      if (first && covered && state.lastEnvelope && age >= 0 && age < caller.reuseWindowMs)
+        return { ok: true, data: { ...state.lastEnvelope, value: sliceOf(state, caller.floorMs) } };
+
+      const want = wanted(state, caller);
+      const patient = waits(signal);
+      let flight = joinable(state, want, patient, first);
+      if (!flight) {
+        const made: Flight<T> = {
+          ...want,
+          patient: patient ? signal : null,
+          seq: null,
+          waiters: 0,
+          controller: new AbortController(),
+          promise: Promise.resolve(ABORTED),
+        };
+        state.flights.add(made);
+        made.promise = run(asked === 0 ? source : sourceNow(), owner, state, made);
+        flight = made;
+      } else if (flight.seq === null) {
+        flight.sinceMs = Math.min(flight.sinceMs, want.sinceMs);
+        flight.whole ||= want.whole;
+        if (!patient) flight.patient = null;
+      }
+
+      const answer = await awaitShared(flight, signal);
+      if (signal.aborted) return ABORTED;
+      if (!stands(state)) continue;
+      return answer.ok ? { ok: true, data: { ...envelopeOf(answer.data), value: sliceOf(state, caller.floorMs) } } : answer;
+    }
+    return { ok: false, reason: 'unreachable', message: '' };
+  }
+
+  return { load, reset };
 }

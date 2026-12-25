@@ -20,7 +20,7 @@ import type {
 } from '../../features/trade/venue-api';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import { createVenueAccountApi, type VenueListedWithdrawal } from '../../features/protocol/venue-wallet/venue-account-api';
-import { accountStanding, accountTurn, clearsWithAccount, watchAccountTurns } from '../../shared/account-stands';
+import { accountStanding, accountTurn, watchAccountTurns } from '../../shared/account-stands';
 import type { ApiResult } from '../../shared/api';
 import type { Account, Event, Fill, Guard, Live, Order, Past, Point, Position, Range, Who } from '../plug';
 import { exitTold, type Trade } from './figures';
@@ -74,22 +74,28 @@ export const since = new Date(Date.now() - WEEK_MS).toISOString();
 const SINCE_MS = Date.parse(since);
 const SLOW_MS = 15_000;
 const TERMS_MS = 60_000;
-/** Overlap on incremental watermark polls so recent TWAP slices, order-origin joins and hourly funding boundaries are never missed. */
-const HISTORY_OVERLAP_MS = 60_000;
+/** How far back each poll asks again: slices of an order that is split over time, and the reason for a fill, come within this. */
+const FILLS_OVERLAP_MS = 60_000;
+/** A payment whose rate or price wasn't known yet is written later, under the hour it was for. */
+const FUNDING_OVERLAP_MS = 24 * 3_600_000;
+/** The whole list comes back every 10 minutes (`money/lists.ts`), and brings what was written later still. */
+const WHOLE_MS = 9 * 60_000;
+/** Where nobody reads the whole list, the last week does the same for itself. Later than that one, so that never both do. */
+const WEEK_WHOLE_MS = 11 * 60_000;
 
 const historyScope = {
+  sourceNow: () => venue.read(),
   userId: () => userId.read(),
   venueId: () => venueStatus.read().up?.venue.id ?? null,
   turn: accountTurn,
   standing: accountStanding,
-  onAccountClear: clearsWithAccount,
 };
 
 const fillsHistory = createIncrementalHistory<VenueFill, VenueApi>({
   ...historyScope,
   idOf: (row) => row.fillId,
   timeOf: (row) => Date.parse(row.filledAt),
-  overlapMs: HISTORY_OVERLAP_MS,
+  overlapMs: FILLS_OVERLAP_MS,
   fetch: (from, one, sinceIso, signal) => from.fills(one, sinceIso, signal, { origins: 'true' }),
   mergeRow: (prev, next) => (next.origin === undefined && prev.origin !== undefined ? { ...next, origin: prev.origin } : next),
 });
@@ -98,17 +104,19 @@ const fundingHistory = createIncrementalHistory<VenueFundingPayment, VenueApi>({
   ...historyScope,
   idOf: (row) => row.paymentId,
   timeOf: (row) => Date.parse(row.periodAt),
-  overlapMs: HISTORY_OVERLAP_MS,
+  overlapMs: FUNDING_OVERLAP_MS,
   fetch: (from, one, sinceIso, signal) => from.fundingPayments(one, sinceIso, signal),
 });
 
+const week = (reuseWindowMs: number) => ({ id: 'recent' as const, floorMs: SINCE_MS, reuseWindowMs, wholeEveryMs: WEEK_WHOLE_MS });
+
 /** Full-history fills load shared with `readFills` so Home and Desk never download fills twice (`project-state#5640`). */
 export const loadAllFills = (from: VenueApi, one: string, signal: AbortSignal) =>
-  fillsHistory.load(from, one, { id: 'all', floorMs: 0, reuseWindowMs: VENUE_POLL_MS }, signal);
+  fillsHistory.load(from, one, { id: 'all', floorMs: 0, reuseWindowMs: VENUE_POLL_MS, wholeEveryMs: WHOLE_MS }, signal);
 
 /** Full-history funding load shared with `funding` so Home and Desk never download funding twice (`project-state#5640`). */
 export const loadAllFunding = (from: VenueApi, one: string, signal: AbortSignal) =>
-  fundingHistory.load(from, one, { id: 'all', floorMs: 0, reuseWindowMs: SLOW_MS }, signal);
+  fundingHistory.load(from, one, { id: 'all', floorMs: 0, reuseWindowMs: SLOW_MS, wholeEveryMs: WHOLE_MS }, signal);
 
 /** Resets incremental fill and funding watermarks (e.g. when a copied account's older past finishes arriving). */
 export const resetFillsAndFunding = (ownerAddress?: string): void => {
@@ -119,6 +127,17 @@ export const resetFillsAndFunding = (ownerAddress?: string): void => {
 /** Resets the incremental funding watermark (e.g. when older copied funding arrives and `everyFundingKey` reloads). */
 export const resetFundingHistory = (ownerAddress?: string): void => {
   fundingHistory.reset(ownerAddress);
+};
+
+/** What was kept leaves with the person: nothing of it waits in the page after they sign out, or for whoever signs in next. */
+export const historyLeavesWithPerson = (): (() => void) => {
+  let before = userId.read();
+  return userId.watch(() => {
+    const now = userId.read();
+    if (now === before) return;
+    before = now;
+    resetFillsAndFunding();
+  });
 };
 
 /** What this person pays, for a market whose fee the exchange tells to them alone. */
@@ -142,7 +161,7 @@ export const openOrders = own<VenueOrder[]>(
 /** Each with what its order was, which the old desk doesn't ask. The key begins as its own does, so that a new fill brings both again. */
 export const readFills = own<VenueFill[]>(
   (one) => `f:${one}:origins`,
-  (from, one, signal) => fillsHistory.load(from, one, { id: 'recent', floorMs: SINCE_MS, reuseWindowMs: VENUE_POLL_MS }, signal),
+  (from, one, signal) => fillsHistory.load(from, one, week(VENUE_POLL_MS), signal),
 );
 export const balances = own(
   (one) => `b:${one}`,
@@ -165,7 +184,7 @@ const history = perKey((range) =>
 export const historyOf = (get: Get, range: VenueHistoryRange) => history(range)(get);
 export const funding = own<VenueFundingPayment[]>(
   (one) => `next-funding:${one}`,
-  (from, one, signal) => fundingHistory.load(from, one, { id: 'recent', floorMs: SINCE_MS, reuseWindowMs: SLOW_MS }, signal),
+  (from, one, signal) => fundingHistory.load(from, one, week(SLOW_MS), signal),
   SLOW_MS,
 );
 export const placed = own(

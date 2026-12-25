@@ -6,12 +6,15 @@ const brSize = (json: string): number =>
 import { describe, expect, it, vi } from 'vitest';
 import type { VenueFill, VenueFundingPayment } from '../../features/trade/venue-api';
 import type { ApiResult } from '../../shared/api';
+import { inCompany, waits } from '../../shared/together';
 import { orNone } from './account';
 import { createIncrementalHistory, type HistoryEnvelope } from './incremental-history';
 
 const DAY_MS = 86_400_000;
 const BASE_NOW = Date.parse('2026-12-25T12:00:00.000Z');
 const WEEK_AGO = BASE_NOW - 7 * DAY_MS;
+const WHOLE_MS = 9 * 60_000;
+const WEEK_WHOLE_MS = 11 * 60_000;
 const OWNER_A = '0x00000000000000000000000000000000000000aa';
 const OWNER_B = '0x00000000000000000000000000000000000000bb';
 
@@ -49,9 +52,9 @@ interface RecordedCall {
   readonly owner: string;
   readonly sinceIso: string;
   readonly sinceMs: number;
-  readonly rowCount: number;
-  readonly jsonBytes: number;
-  readonly brBytes: number;
+  /** It may wait for company (`shared/together.ts`). */
+  readonly waits: boolean;
+  readonly rows: readonly unknown[];
 }
 
 function makeHarness<T>(opts: {
@@ -74,24 +77,27 @@ function makeHarness<T>(opts: {
   let deferred: {
     promise: Promise<void>;
     resolve: () => void;
+    deaf: boolean;
     signal?: AbortSignal;
   } | null = null;
-  const clearCallbacks: Array<(ownerLower: string) => () => void> = [];
   const calls: RecordedCall[] = [];
 
   const fetch = async (_source: object, owner: string, sinceIso: string, signal: AbortSignal): Promise<ApiResult<HistoryEnvelope<T>>> => {
     const sinceMs = Date.parse(sinceIso);
+    // what the exchange knows when it is asked, however long its answer takes
+    const known = rows;
     if (deferred) {
-      deferred.signal = signal;
-      await deferred.promise;
+      const held = deferred;
+      held.signal = signal;
+      await held.promise;
+      if (signal.aborted && !held.deaf) return { ok: false, reason: 'aborted', message: '' };
     }
-    if (signal.aborted) return { ok: false, reason: 'aborted', message: '' };
     if (nextError) {
       const err = nextError;
-      calls.push({ owner, sinceIso, sinceMs, rowCount: 0, jsonBytes: 0, brBytes: 0 });
+      calls.push({ owner, sinceIso, sinceMs, waits: waits(signal), rows: [] });
       return err;
     }
-    const filtered = rows.filter((row) => opts.timeOf(row) >= sinceMs).sort((a, b) => opts.timeOf(a) - opts.timeOf(b));
+    const filtered = known.filter((row) => opts.timeOf(row) >= sinceMs).sort((a, b) => opts.timeOf(a) - opts.timeOf(b));
     asOfTick += 1;
     const envelope: HistoryEnvelope<T> = {
       value: filtered,
@@ -99,14 +105,13 @@ function makeHarness<T>(opts: {
       ...(currentVenueId ? { venueId: currentVenueId } : {}),
       ...(currentStanding ? { account: currentStanding } : {}),
     };
-    const json = JSON.stringify(envelope);
-    const jsonBytes = Buffer.byteLength(json, 'utf8');
-    const brBytes = brSize(json);
-    calls.push({ owner, sinceIso, sinceMs, rowCount: filtered.length, jsonBytes, brBytes });
+    calls.push({ owner, sinceIso, sinceMs, waits: waits(signal), rows: filtered });
     return { ok: true, data: envelope };
   };
 
+  const source = {};
   const history = createIncrementalHistory<T, object>({
+    sourceNow: () => source,
     idOf: opts.idOf,
     timeOf: opts.timeOf,
     overlapMs: opts.overlapMs ?? 60_000,
@@ -116,13 +121,11 @@ function makeHarness<T>(opts: {
     venueId: () => currentVenueId,
     turn: () => currentTurn,
     standing: () => currentStanding,
-    onAccountClear: (cb) => void clearCallbacks.push(cb),
     now: () => currentNow,
   });
 
-  const source = {};
-  const ALL = { id: 'all' as const, floorMs: 0, reuseWindowMs: 2_000 };
-  const RECENT = { id: 'recent' as const, floorMs: WEEK_AGO, reuseWindowMs: 2_000 };
+  const ALL = { id: 'all' as const, floorMs: 0, reuseWindowMs: 2_000, wholeEveryMs: WHOLE_MS };
+  const RECENT = { id: 'recent' as const, floorMs: WEEK_AGO, reuseWindowMs: 2_000, wholeEveryMs: WEEK_WHOLE_MS };
 
   return {
     history,
@@ -134,7 +137,7 @@ function makeHarness<T>(opts: {
     loadRecent: (owner = OWNER_A, signal = new AbortController().signal, reuseWindowMs = 2_000) =>
       history.load(source, owner, { ...RECENT, reuseWindowMs }, signal),
     setRows: (next: T[]) => void (rows = [...next]),
-    addRows: (...more: T[]) => void rows.push(...more),
+    addRows: (...more: T[]) => void (rows = [...rows, ...more]),
     setUser: (u: string | null) => void (currentUser = u),
     setVenueId: (v: string | null) => void (currentVenueId = v),
     setStanding: (s: string | null) => void (currentStanding = s),
@@ -142,20 +145,19 @@ function makeHarness<T>(opts: {
     advanceNow: (ms: number) => void (currentNow += ms),
     setNow: (ms: number) => void (currentNow = ms),
     setError: (err: ApiResult<HistoryEnvelope<T>> | null) => void (nextError = err),
-    triggerAccountClear: (ownerLower: string) => {
-      for (const cb of clearCallbacks) cb(ownerLower.toLowerCase())();
-    },
-    holdNext: () => {
+    /** Every request from now on hangs until `release`. `letOthersPass`: only those that have left already. `deaf`: it answers although it was given up. */
+    holdNext: ({ deaf = false } = {}) => {
       let resolve: () => void = () => undefined;
       const promise = new Promise<void>((r) => (resolve = r));
-      deferred = { promise, resolve };
+      const held: NonNullable<typeof deferred> = { promise, resolve, deaf };
+      deferred = held;
       return {
+        letOthersPass: () => void (deferred = null),
         release: () => {
-          const d = deferred;
           deferred = null;
-          d?.resolve();
+          held.resolve();
         },
-        signal: () => deferred?.signal,
+        signal: () => held.signal,
       };
     },
   };
@@ -301,15 +303,16 @@ describe('createIncrementalHistory', () => {
     const rKept = await h.loadRecent();
     expect(rKept.ok && rKept.data.value[1]!.origin).toBe('stop');
 
-    // `all` 10-minute refresh also polls incrementally and returns all 3 rows without duplicates.
+    // `all` comes back after 10 minutes, reads everything again, and still loses no origin.
     h.advanceNow(600_000);
     const rAllLater = await h.loadAll();
-    expect(h.calls.at(-1)!.sinceIso).toBe(new Date(Math.floor((t3 - 60_000) / 1000) * 1000).toISOString());
+    expect(h.calls.at(-1)!.sinceMs).toBe(0);
+    expect(rAllLater.ok && rAllLater.data.value[2]!.origin).toBe('stop');
     expect(rAllLater.ok && rAllLater.data.value.map((f) => f.fillId)).toEqual(['f1', 'f2', 'f3']);
   });
 
-  // Catches: stale rows leaking across owner switch, user switch, venue switch, accountTurn/clearsWithAccount, or copy backfill reset.
-  it('resets completely on owner, user, venue, accountTurn, clearsWithAccount, and explicit backfill reset (but not cold-open null->known)', async () => {
+  // Catches: stale rows leaking across owner switch, user switch, venue switch, accountTurn, or copy backfill reset.
+  it('resets completely on owner, user, venue, accountTurn, and explicit backfill reset (but not cold-open null->known)', async () => {
     const h = makeHarness({
       idOf: (r: VenueFundingPayment) => r.paymentId,
       timeOf: (r) => Date.parse(r.periodAt),
@@ -360,13 +363,6 @@ describe('createIncrementalHistory', () => {
     const afterBackfill = await h.loadAll(OWNER_A);
     expect(h.calls.at(-1)!.sinceMs).toBe(0);
     expect(afterBackfill.ok && afterBackfill.data.value.map((p) => p.paymentId)).toEqual(['older-backfill', 'prac-1']);
-
-    // 6. clearsWithAccount resets immediately
-    h.setRows([fundingPayment('fresh-copy', BASE_NOW - 1_000)]);
-    h.triggerAccountClear(OWNER_A);
-    const afterClear = await h.loadAll(OWNER_A);
-    expect(h.calls.at(-1)!.sinceMs).toBe(0);
-    expect(afterClear.ok && afterClear.data.value.map((p) => p.paymentId)).toEqual(['fresh-copy']);
   });
 
   // Catches: failed initial read poisoning watermark, or `not_offered` being mis-cached across `orNone` vs raw callers.
@@ -449,8 +445,160 @@ describe('createIncrementalHistory', () => {
     expect((await p2).ok).toBe(false);
   });
 
-  // Benchmark: 90-day 500-fill + 500-funding account — Cold Open, Warm Reload, Desk switch, and 10-min steady-state polling.
-  it('measures exact Cold Open, Warm Reload, Desk switch, and 10-minute steady-state byte savings on a 90-day 500+500 account', async () => {
+  const fundingHarness = (rows: VenueFundingPayment[], overlapMs = DAY_MS) =>
+    makeHarness({ idOf: (r: VenueFundingPayment) => r.paymentId, timeOf: (r) => Date.parse(r.periodAt), overlapMs, initialRows: rows });
+  const fillHarness = (rows: VenueFill[]) =>
+    makeHarness({
+      idOf: (r: VenueFill) => r.fillId,
+      timeOf: (r) => Date.parse(r.filledAt),
+      mergeRow: (prev, next) => (next.origin === undefined && prev.origin !== undefined ? { ...next, origin: prev.origin } : next),
+      initialRows: rows,
+    });
+  const idsOf = (one: ApiResult<HistoryEnvelope<VenueFill | VenueFundingPayment>>) =>
+    one.ok ? one.data.value.map((row) => ('fillId' in row ? row.fillId : row.paymentId)) : one.reason;
+  const HOUR_MS = 3_600_000;
+  const settle = async () => {
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+  };
+
+  // Catches: a payment whose rate came late, written under its own older hour, that no poll ever asks for again.
+  it('a late funding row comes in with the next poll within a day, and with the next whole read after that', async () => {
+    const newest = fundingPayment('hour-0', BASE_NOW - 60_000);
+    const h = fundingHarness([newest]);
+    await h.loadAll();
+
+    h.addRows(fundingPayment('3-hours-late', BASE_NOW - 3 * HOUR_MS), fundingPayment('30-hours-late', BASE_NOW - 30 * HOUR_MS));
+    h.advanceNow(15_000);
+    expect(idsOf(await h.loadRecent(OWNER_A, inCompany()))).toEqual(['3-hours-late', 'hour-0']);
+
+    h.advanceNow(600_000);
+    expect(idsOf(await h.loadAll(OWNER_A, inCompany()))).toEqual(['30-hours-late', '3-hours-late', 'hour-0']);
+    expect(h.calls.map((call) => call.sinceMs)).toEqual([0, BASE_NOW - 60_000 - DAY_MS, 0]);
+    expect(idsOf(await h.loadRecent(OWNER_A, inCompany()))).toEqual(['30-hours-late', '3-hours-late', 'hour-0']);
+  });
+
+  // Catches: a stop's fill that says "you" for good, because its reason was known a few minutes after it, and a row that the exchange took back.
+  it('a whole read brings a late origin, and takes away what the exchange no longer tells of', async () => {
+    const h = fillHarness([fill('stop', BASE_NOW - 10 * 60_000), fill('taken-back', BASE_NOW - 9 * 60_000), fill('new', BASE_NOW - 1_000)]);
+    await h.loadAll();
+    h.setRows([fill('stop', BASE_NOW - 10 * 60_000, { origin: 'stop' }), fill('new', BASE_NOW - 1_000)]);
+    h.advanceNow(2_000);
+    const poll = await h.loadRecent(OWNER_A, inCompany());
+    expect(poll.ok && poll.data.value[0]!.origin).toBeUndefined();
+    h.advanceNow(600_000);
+    const whole = await h.loadAll(OWNER_A, inCompany());
+    expect(idsOf(whole)).toEqual(['stop', 'new']);
+    expect(whole.ok && whole.data.value[0]!.origin).toBe('stop');
+  });
+
+  // Catches: the desk, where nobody reads the whole list, never hearing of a row that came late.
+  it('the last week reads itself again where nobody reads the whole list, and leaves it to the whole list where somebody does', async () => {
+    const alone = fillHarness([fill('f1', BASE_NOW - 1_000)]);
+    await alone.loadRecent();
+    alone.advanceNow(WEEK_WHOLE_MS - 1);
+    await alone.loadRecent(OWNER_A, inCompany());
+    alone.advanceNow(1);
+    await alone.loadRecent(OWNER_A, inCompany());
+    expect(alone.calls.map((call) => call.sinceMs)).toEqual([WEEK_AGO, BASE_NOW - 61_000, WEEK_AGO]);
+
+    const both = fillHarness([fill('f1', BASE_NOW - 1_000)]);
+    for (let minutes = 0; minutes <= 60; minutes += 10) {
+      await both.loadAll(OWNER_A, inCompany());
+      both.advanceNow(599_000);
+      await both.loadRecent(OWNER_A, inCompany());
+      both.advanceNow(1_000);
+    }
+    expect(both.calls.filter((call) => call.sinceMs === WEEK_AGO)).toHaveLength(0);
+  });
+
+  // Catches: an order that is missing after it was sent, because the read behind it shared a request from before it.
+  it('a read again at once never takes the answer to a request from before it, whichever reader sent that one', async () => {
+    const h = fillHarness([fill('before', BASE_NOW - 5_000)]);
+    await h.loadRecent();
+
+    // The whole list is on its way, slowly, when an order is sent and every read starts again.
+    const slow = h.holdNext();
+    const old = new AbortController();
+    const wholeBefore = h.loadAll(OWNER_A, old.signal);
+    await settle();
+    slow.letOthersPass();
+    h.addRows(fill('ordered', BASE_NOW - 1_000));
+    const weekAfter = h.loadRecent();
+    old.abort();
+    const wholeAfter = h.loadAll();
+    slow.release();
+    expect(idsOf(await weekAfter)).toEqual(['before', 'ordered']);
+    expect(idsOf(await wholeAfter)).toEqual(['before', 'ordered']);
+    expect(idsOf(await wholeBefore)).toBe('aborted');
+    // and both of them shared one
+    expect(h.calls).toHaveLength(2);
+  });
+
+  // Catches: a slow whole read from before an order that takes the order away again when it lands.
+  it('an older answer that lands later takes nothing away and changes nothing back', async () => {
+    const h = fillHarness([fill('a', BASE_NOW - 5_000)]);
+    await h.loadRecent();
+    const slow = h.holdNext();
+    const whole = h.loadAll();
+    await settle();
+    slow.letOthersPass();
+    h.setRows([fill('a', BASE_NOW - 5_000, { origin: 'stop' }), fill('b', BASE_NOW - 1_000)]);
+    expect(idsOf(await h.loadRecent())).toEqual(['a', 'b']);
+    slow.release();
+    const landed = await whole;
+    expect(idsOf(landed)).toEqual(['a', 'b']);
+    expect(landed.ok && landed.data.value[0]!.origin).toBe('stop');
+  });
+
+  // Catches: rows of a request that was given up, or of the account before, that come in because the reader under it doesn't listen to its signal.
+  it('nothing of a request that was given up is kept, also when it answers all the same', async () => {
+    const h = fillHarness([fill('old', BASE_NOW - 5_000)]);
+    const deaf = h.holdNext({ deaf: true });
+    const gone = new AbortController();
+    const first = h.loadAll(OWNER_A, gone.signal);
+    await settle();
+    gone.abort();
+    deaf.release();
+    expect(idsOf(await first)).toBe('aborted');
+    await settle();
+    h.setRows([fill('new', BASE_NOW - 1_000)]);
+    expect(idsOf(await h.loadAll())).toEqual(['new']);
+    expect(h.calls.map((call) => call.sinceMs)).toEqual([0, 0]);
+  });
+
+  // Catches: "Your funding couldn't be read" for up to 15 seconds after a copy's older past came in, or after another account came to stand there.
+  it.each([
+    ['a reset', (h: ReturnType<typeof fundingHarness>) => h.history.reset(OWNER_A)],
+    ['another account', (h: ReturnType<typeof fundingHarness>) => (h.setStanding('acct-2'), h.bumpTurn())],
+    ['another person', (h: ReturnType<typeof fundingHarness>) => h.setUser('ben')],
+  ])('%s while a read is on its way: it is asked for again, and nobody hears of it', async (_what, changes) => {
+    const h = fundingHarness([fundingPayment('before', BASE_NOW - 5_000)]);
+    const slow = h.holdNext({ deaf: true });
+    const week = h.loadRecent();
+    await settle();
+    slow.letOthersPass();
+    h.setRows([fundingPayment('after', BASE_NOW - 4_000)]);
+    changes(h);
+    const whole = h.loadAll();
+    slow.release();
+    expect(idsOf(await week)).toEqual(['after']);
+    expect(idsOf(await whole)).toEqual(['after']);
+    expect(idsOf(await h.loadAll())).toEqual(['after']);
+  });
+
+  // Catches: polls that go alone, one request each and a whole answer every time, or a first read that waits for them.
+  it('waits for company only when everybody in the request does', async () => {
+    const h = fillHarness([fill('f1', BASE_NOW - 1_000)]);
+    await Promise.all([h.loadAll(), h.loadRecent()]);
+    h.advanceNow(2_000);
+    await Promise.all([h.loadAll(OWNER_A, inCompany()), h.loadRecent(OWNER_A, inCompany())]);
+    h.advanceNow(2_000);
+    await Promise.all([h.loadRecent(OWNER_A, inCompany()), h.loadAll()]);
+    expect(h.calls.map((call) => call.waits)).toEqual([false, true, false]);
+  });
+
+  // 500 fills and 500 payments over 90 days, 200 of each in the last week. What it downloads, compressed, before and after: both with the same 304s.
+  it('downloads less over a cold open, a switch to the desk and ten minutes with five trades, whole read included', async () => {
     // Realistic varied hex cloids, prices, sizes, fees, and realised PnLs (similar entropy to real Hyperliquid accounts).
     const hex = (n: number) => ((n * 2654435761) >>> 0).toString(16).padStart(8, '0');
     const fills90d: VenueFill[] = Array.from({ length: 500 }, (_, i) => {
@@ -485,175 +633,102 @@ describe('createIncrementalHistory', () => {
       });
     });
 
-    const wireBytes = (rows: unknown[]) => {
-      const json = JSON.stringify({ value: rows, asOf: new Date(BASE_NOW).toISOString(), venueId: 'hyperliquid', account: 'acct-1' });
-      return {
-        jsonBytes: Buffer.byteLength(json, 'utf8'),
-        brBytes: brSize(json),
+    /** Adds up a run of requests as the page downloads them: the same address with the same rows is a 304, for a first read as for a poll. */
+    const sizes = new Map<string, number>();
+    const br = (json: string) => {
+      const size = sizes.get(json) ?? brSize(json);
+      sizes.set(json, size);
+      return size;
+    };
+    const asOf = new Date(BASE_NOW).toISOString();
+    const UNCHANGED = `{"status":304,"etag":"W/\\"0123456789abcdef\\"","asOf":"${asOf}"}`;
+    const downloads = () => {
+      const kept = new Map<string, string>();
+      return (calls: readonly RecordedCall[]) => {
+        let [bytes, unchanged] = [0, 0];
+        for (const { sinceMs, rows } of calls) {
+          const said = JSON.stringify({ value: rows, asOf, venueId: 'hyperliquid', account: 'acct-1' });
+          const address = `${String(rows[0] !== undefined && 'fillId' in (rows[0] as object))}:${sinceMs}`;
+          if (kept.get(address) === said) unchanged += 1;
+          else bytes += br(said);
+          kept.set(address, said);
+        }
+        return { requests: calls.length, unchanged, bytes: bytes + unchanged * br(UNCHANGED) };
       };
     };
 
-    // --- BASELINE (before): `all` fetches BEGINNING, `recent` fetches 7d, Desk fetches 7d again, steady-state re-downloads 7d on every poll ---
-    const fillsAllSize = wireBytes(fills90d);
-    const fills7dSize = wireBytes(fills90d.filter((f) => Date.parse(f.filledAt) >= WEEK_AGO));
-    const fundingAllSize = wireBytes(funding90d);
-    const funding7dSize = wireBytes(funding90d.filter((p) => Date.parse(p.periodAt) >= WEEK_AGO));
-
-    const beforeColdOpen = {
-      requests: 4,
-      jsonBytes: fillsAllSize.jsonBytes + fills7dSize.jsonBytes + fundingAllSize.jsonBytes + funding7dSize.jsonBytes,
-      brBytes: fillsAllSize.brBytes + fills7dSize.brBytes + fundingAllSize.brBytes + funding7dSize.brBytes,
+    const fh = makeHarness({ idOf: (r: VenueFill) => r.fillId, timeOf: (r) => Date.parse(r.filledAt), initialRows: fills90d });
+    const ph = fundingHarness(funding90d);
+    let [fillsNow, fundingNow] = [fills90d, funding90d];
+    const was: RecordedCall[] = [];
+    /** One read as the page made it before, and as it makes it now. */
+    const both = async (of: 'fills' | 'funding', who: 'all' | 'recent', signal = new AbortController().signal) => {
+      const sinceMs = who === 'all' ? 0 : WEEK_AGO;
+      const rows =
+        of === 'fills'
+          ? fillsNow.filter((f) => Date.parse(f.filledAt) >= sinceMs)
+          : fundingNow.filter((p) => Date.parse(p.periodAt) >= sinceMs);
+      was.push({ owner: OWNER_A, sinceIso: '', sinceMs, waits: waits(signal), rows });
+      const h = of === 'fills' ? fh : ph;
+      await (who === 'all' ? h.loadAll(OWNER_A, signal, 15_000) : h.loadRecent(OWNER_A, signal, of === 'fills' ? 2_000 : 15_000));
     };
-    const beforeDeskSwitch = {
-      requests: 2,
-      jsonBytes: fills7dSize.jsonBytes + funding7dSize.jsonBytes,
-      brBytes: fills7dSize.brBytes + funding7dSize.brBytes,
-    };
-
-    // --- AFTER (incremental): run Cold Open Home -> Desk switch -> 10-minute steady-state (300 fill polls + 40 funding polls + 1 all refresh) ---
-    const fh = makeHarness({
-      idOf: (r: VenueFill) => r.fillId,
-      timeOf: (r) => Date.parse(r.filledAt),
-      initialRows: fills90d,
-    });
-    const ph = makeHarness({
-      idOf: (r: VenueFundingPayment) => r.paymentId,
-      timeOf: (r) => Date.parse(r.periodAt),
-      initialRows: funding90d,
-    });
-
-    // Cold Open Home (`all` resolves, then `listed` mounts `recent` 10ms later)
-    await fh.loadAll();
-    await ph.loadAll();
-    fh.advanceNow(10);
-    ph.advanceNow(10);
-    await fh.loadRecent();
-    await ph.loadRecent(OWNER_A, new AbortController().signal, 15_000);
-
-    const afterColdOpen = {
-      requests: fh.calls.length + ph.calls.length,
-      jsonBytes: [...fh.calls, ...ph.calls].reduce((s, c) => s + c.jsonBytes, 0),
-      brBytes: [...fh.calls, ...ph.calls].reduce((s, c) => s + c.brBytes, 0),
+    const pass = (ms: number) => (fh.advanceNow(ms), ph.advanceNow(ms));
+    const [before, after] = [downloads(), downloads()];
+    const part = () => {
+      const now = { before: before(was.splice(0)), after: after([...fh.calls.splice(0), ...ph.calls.splice(0)]) };
+      return { ...now, saved: `${(100 * (1 - now.after.bytes / now.before.bytes)).toFixed(1)}%` };
     };
 
-    // Home -> Desk switch (3s later)
-    const beforeDeskCalls = [fh.calls.length, ph.calls.length] as const;
-    fh.advanceNow(3_000);
-    ph.advanceNow(3_000);
-    await fh.loadRecent();
-    await ph.loadRecent(OWNER_A, new AbortController().signal, 15_000);
-    const deskCalls = [...fh.calls.slice(beforeDeskCalls[0]), ...ph.calls.slice(beforeDeskCalls[1])];
-    const afterDeskSwitch = {
-      requests: deskCalls.length,
-      jsonBytes: deskCalls.reduce((s, c) => s + c.jsonBytes, 0),
-      brBytes: deskCalls.reduce((s, c) => s + c.brBytes, 0),
-    };
+    await both('fills', 'all');
+    await both('funding', 'all');
+    pass(10);
+    await both('fills', 'recent');
+    await both('funding', 'recent');
+    const coldOpen = part();
 
-    // 10-minute steady-state: 300× 2s fill polls + 40× 15s funding polls + 1× 10m all refresh, with 5 mid-session fills + 1 hourly funding
-    const steadyStart = [fh.calls.length, ph.calls.length] as const;
-    const newFillSteps = new Set([30, 90, 150, 210, 270]);
-    let beforeSteadyJson = 0;
-    let beforeSteadyBr = 0;
-    let beforeSteady304Br = 0;
-    let prevBeforeFillCount = fills7dSize.brBytes;
-    let prevBeforeFundCount = funding7dSize.brBytes;
-    let addedFills = 0;
+    pass(3_000);
+    await both('fills', 'recent');
+    await both('funding', 'recent');
+    const desk = part();
 
+    // fills every 2 seconds, funding every 14, five new fills and one new payment, and both whole lists at the end
     for (let step = 1; step <= 300; step += 1) {
-      fh.advanceNow(2_000);
-      ph.advanceNow(2_000);
-      const t = BASE_NOW + 3_010 + step * 2_000;
-      if (newFillSteps.has(step)) {
-        addedFills += 1;
-        fh.addRows(fill(`live-fill-${addedFills}`, t - 500));
-        // Before: a new fill breaks 304 and forces full 7d re-download!
-        const next7d = wireBytes([...fills90d.filter((f) => Date.parse(f.filledAt) >= WEEK_AGO), ...Array(addedFills).fill(fill('x', t))]);
-        prevBeforeFillCount = next7d.brBytes;
-        beforeSteady304Br += next7d.brBytes;
-      } else {
-        beforeSteady304Br += 15; // 304 response
+      pass(2_000);
+      const at = BASE_NOW + 3_010 + step * 2_000 - 500;
+      if (step % 60 === 30) {
+        const one = fill(`live-${step}`, at);
+        fillsNow = [...fillsNow, one];
+        fh.addRows(one);
       }
-      beforeSteadyJson += fills7dSize.jsonBytes;
-      beforeSteadyBr += prevBeforeFillCount;
-      await fh.loadRecent();
-
-      if (step % 7 === 0 || step === 300) {
-        if (step === 154) {
-          ph.addRows(fundingPayment('live-fund-1', t - 500));
-          const nextFund = wireBytes([
-            ...funding90d.filter((p) => Date.parse(p.periodAt) >= WEEK_AGO),
-            fundingPayment('live-fund-1', t - 500),
-          ]);
-          prevBeforeFundCount = nextFund.brBytes;
-          beforeSteady304Br += nextFund.brBytes;
-        } else {
-          beforeSteady304Br += 15;
-        }
-        beforeSteadyJson += funding7dSize.jsonBytes;
-        beforeSteadyBr += prevBeforeFundCount;
-        await ph.loadRecent(OWNER_A, new AbortController().signal, 15_000);
+      await both('fills', 'recent', inCompany());
+      if (step % 7 !== 0) continue;
+      if (step === 154) {
+        const one = fundingPayment('live', at);
+        fundingNow = [...fundingNow, one];
+        ph.addRows(one);
       }
+      await both('funding', 'recent', inCompany());
     }
-    // 10-minute `all` refresh
-    beforeSteadyJson += fillsAllSize.jsonBytes + fundingAllSize.jsonBytes;
-    beforeSteadyBr += fillsAllSize.brBytes + fundingAllSize.brBytes;
-    beforeSteady304Br += fillsAllSize.brBytes + fundingAllSize.brBytes; // new fills/funding broke 304 on BEGINNING too!
-    await fh.loadAll();
-    await ph.loadAll();
+    await both('fills', 'all', inCompany());
+    await both('funding', 'all', inCompany());
+    const wholeReads = [...fh.calls, ...ph.calls].filter((call) => call.sinceMs === 0).length;
+    const tenMinutes = part();
+    if (process.env.BENCH === '1') console.log(JSON.stringify({ unchangedPart: br(UNCHANGED), coldOpen, desk, tenMinutes }, null, 2));
 
-    const steadyFillCalls = fh.calls.slice(steadyStart[0]);
-    const steadyFundCalls = ph.calls.slice(steadyStart[1]);
-    const count304Br = (list: RecordedCall[]) => {
-      let lastKey = '';
-      let total = 0;
-      for (const c of list) {
-        const key = `${c.sinceIso}:${c.rowCount}`;
-        if (key === lastKey) total += 15;
-        else {
-          total += c.brBytes;
-          lastKey = key;
-        }
-      }
-      return total;
-    };
-    const afterSteady = {
-      jsonBytes: [...steadyFillCalls, ...steadyFundCalls].reduce((s, c) => s + c.jsonBytes, 0),
-      brBytes: [...steadyFillCalls, ...steadyFundCalls].reduce((s, c) => s + c.brBytes, 0),
-      with304BrBytes: count304Br(steadyFillCalls) + count304Br(steadyFundCalls),
-    };
+    expect(coldOpen.after.requests).toBe(2);
+    expect(coldOpen.after.bytes).toBeLessThan(coldOpen.before.bytes * 0.75);
+    // An unchanged week was a 304 already. Asking for the newest part is a new address, so its first answer is a whole one, once, and a small one.
+    expect(desk.before.unchanged).toBe(2);
+    expect(desk.after.bytes).toBeLessThan(2_000);
+    expect(wholeReads).toBe(2);
+    expect(tenMinutes.after.unchanged).toBeGreaterThan(300);
+    expect(tenMinutes.after.bytes).toBeLessThan(tenMinutes.before.bytes * 0.6);
+    const sum = (when: 'before' | 'after') => coldOpen[when].bytes + desk[when].bytes + tenMinutes[when].bytes;
+    expect(sum('after')).toBeLessThan(sum('before') * 0.65);
 
-    // Assertions: exact elimination of duplicate cold-open downloads + massive Desk & steady-state savings + zero lost rows!
-    expect(afterColdOpen.requests).toBe(2);
-    expect(afterColdOpen.requests).toBeLessThan(beforeColdOpen.requests);
-    expect(afterColdOpen.jsonBytes).toBe(fillsAllSize.jsonBytes + fundingAllSize.jsonBytes);
-    expect(afterColdOpen.brBytes).toBeLessThan(beforeColdOpen.brBytes * 0.75);
-    expect(afterDeskSwitch.brBytes).toBeLessThan(beforeDeskSwitch.brBytes * 0.1);
-    expect(afterSteady.brBytes).toBeLessThan(beforeSteadyBr * 0.05);
-    expect(afterSteady.with304BrBytes).toBeLessThan(beforeSteady304Br * 0.2);
-
-    // Final accumulated counts must match 500 + 5 = 505 fills and 500 + 1 = 501 funding payments!
-    const finalFills = await fh.loadAll();
-    const finalFunding = await ph.loadAll();
-    expect(finalFills.ok && finalFills.data.value).toHaveLength(505);
-    expect(finalFunding.ok && finalFunding.data.value).toHaveLength(501);
-
-    // Emit structured benchmark summary when BENCH=1 for verification reports.
-    if (process.env.BENCH === '1') {
-      console.log(
-        JSON.stringify(
-          {
-            beforeColdOpen,
-            afterColdOpen,
-            beforeDeskSwitch,
-            afterDeskSwitch,
-            beforeSteady: { jsonBytes: beforeSteadyJson, brBytes: beforeSteadyBr, with304BrBytes: beforeSteady304Br },
-            afterSteady,
-          },
-          null,
-          2,
-        ),
-      );
-    }
+    const [fills, funding] = [await fh.loadAll(), await ph.loadAll()];
+    expect(fills.ok && fills.data.value).toHaveLength(505);
+    expect(funding.ok && funding.data.value).toHaveLength(501);
   });
 });
 
