@@ -381,7 +381,7 @@ export class Stage implements Drawn {
     if (this.fresh && now) f.ahead(Number(now), Date.now());
     const list = f.list,
       was = this.state.read();
-    if (was.is !== f.state || (f.state === 'old' && was.at !== f.at))
+    if (was.is !== f.state || was.why !== f.why || (f.state === 'old' && was.at !== f.at))
       this.state.set({ is: f.state, at: f.state === 'old' ? f.at : 0, why: f.why });
     const first = list[0]?.t ?? 0;
     // Older candles came in on the left: what is on the screen stays where it is.
