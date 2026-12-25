@@ -1114,20 +1114,23 @@ export class VenueProtections implements AgentUse {
     const feedStale = !market || !market.mark.known || (market.feed.known && market.feed.value.state === 'stale');
 
     if (judged.kind === 'feed_stale') {
+      const held = await heldPositions(venue, account, row.createdAt).catch((err) => {
+        if (err instanceof VenueRefusalError && err.refusal.code === 'feed_stale') return null;
+        throw err;
+      });
+      if (held && positionEnded(row, held)) {
+        const prior = await this.filledOfTries(reader, tries);
+        if (prior && prior.filled !== ZERO && prior.order) return this.settle(row, prior.order, null);
+        await this.deps.store.note(row.id, null, now);
+        await this.deps.store.move(row.id, 'firing', 'cancelled', now, { cancelReason: 'position_closed' });
+        return;
+      }
       if (feedStale) {
         await this.deps.store.note(
           row.id,
           `our engine could not send the closing order because the ${row.symbol} feed is stale (${judged.detail}); it tries again once prices return`,
           now,
         );
-        return;
-      }
-      const held = await heldPositions(venue, account, row.createdAt);
-      if (positionEnded(row, held)) {
-        const prior = await this.filledOfTries(reader, tries);
-        if (prior && prior.filled !== ZERO && prior.order) return this.settle(row, prior.order, null);
-        await this.deps.store.note(row.id, null, now);
-        await this.deps.store.move(row.id, 'firing', 'cancelled', now, { cancelReason: 'position_closed' });
         return;
       }
       return this.sendFresh(row, last.n + 1, { known: market });
@@ -1148,6 +1151,11 @@ export class VenueProtections implements AgentUse {
       }
       const remainingTarget = sub(row.quantity, prior.filled);
       if (compare(remainingTarget, ZERO) <= 0) return this.settle(row, judged.order, null);
+      const held = await heldPositions(venue, account, row.createdAt).catch((err) => {
+        if (err instanceof VenueRefusalError && err.refusal.code === 'feed_stale') return null;
+        throw err;
+      });
+      if (held && positionEnded(row, held)) return this.settle(row, judged.order, null);
       if (feedStale) {
         await this.deps.store.note(
           row.id,
@@ -1156,8 +1164,6 @@ export class VenueProtections implements AgentUse {
         );
         return;
       }
-      const held = await heldPositions(venue, account, row.createdAt);
-      if (positionEnded(row, held)) return this.settle(row, judged.order, null);
       const lastAt = last.stored.lastOutcome?.definite ? last.stored.lastOutcome.asOf.getTime() : last.stored.createdAt.getTime();
       if (!ranPast && now.getTime() - lastAt < PARTIAL_RETRY_MS) {
         await this.deps.store.note(
@@ -1209,19 +1215,22 @@ export class VenueProtections implements AgentUse {
     }
     const targetQuantity = remainingOverride ?? sub(row.quantity, priorFilled);
     if (compare(targetQuantity, ZERO) <= 0 && priorOrder) return this.settle(row, priorOrder, null);
-    if (!market || !market.mark.known || (market.feed.known && market.feed.value.state === 'stale')) {
+    const held = await heldPositions(venue, account, row.createdAt).catch((err) => {
+      if (err instanceof VenueRefusalError && err.refusal.code === 'feed_stale') return null;
+      throw err;
+    });
+    if (held && positionEnded(row, held)) {
+      if (priorFilled !== ZERO && priorOrder) return this.settle(row, priorOrder, null);
+      await this.deps.store.note(row.id, null, now);
+      await this.deps.store.move(row.id, 'firing', 'cancelled', now, { cancelReason: 'position_closed' });
+      return;
+    }
+    if (!held || !market || !market.mark.known || (market.feed.known && market.feed.value.state === 'stale')) {
       await this.deps.store.note(
         row.id,
         `our engine could not send the closing order while ${row.symbol} prices are unavailable; it tries again once prices return`,
         now,
       );
-      return;
-    }
-    const held = await heldPositions(venue, account, row.createdAt);
-    if (positionEnded(row, held)) {
-      if (priorFilled !== ZERO && priorOrder) return this.settle(row, priorOrder, null);
-      await this.deps.store.note(row.id, null, now);
-      await this.deps.store.move(row.id, 'firing', 'cancelled', now, { cancelReason: 'position_closed' });
       return;
     }
     const signedSize = held.signed.get(row.symbol) ?? ZERO;
@@ -1238,12 +1247,18 @@ export class VenueProtections implements AgentUse {
       clientOrderKey: key,
       builderFee: null,
     };
+    const withPartialContext = (detail: string): string =>
+      priorFilled !== ZERO ? `closed ${formatAmount(priorFilled)} of ${formatAmount(row.quantity)} ${row.symbol}; ${detail}` : detail;
     const admitted = await admitEngineOrder(this.deps, row);
-    if ('refusal' in admitted) return this.settle(row, null, admitted.refusal);
+    if ('refusal' in admitted) return this.settle(row, null, withPartialContext(admitted.refusal));
     const { actor } = admitted;
     const signing = await this.signing(row);
     if (!signing) {
-      return this.settle(row, null, 'your protection agent permission has been stopped or expired, so our engine sent no order');
+      return this.settle(
+        row,
+        null,
+        withPartialContext('your protection agent permission has been stopped or expired, so our engine sent no order'),
+      );
     }
     let answer: PreparedAnswer;
     try {
@@ -1257,7 +1272,8 @@ export class VenueProtections implements AgentUse {
         { protectionEngine: true },
       );
     } catch (err) {
-      if (err instanceof AuthError) return this.settle(row, null, `your verification level no longer allows an order (${err.message})`);
+      if (err instanceof AuthError)
+        return this.settle(row, null, withPartialContext(`your verification level no longer allows an order (${err.message})`));
       throw err;
     }
     const signature = await signForEngine(signing.signer, answer.prepared);
@@ -1324,7 +1340,7 @@ export class VenueProtections implements AgentUse {
     }
     const order = answer.order;
     if (!order || restsStill(order)) return { kind: 'pending' };
-    if (order.filled !== ZERO) return order.remaining !== ZERO ? { kind: 'partial', order } : { kind: 'filled', order };
+    if (order.filled !== ZERO) return compare(order.filled, order.amount) < 0 ? { kind: 'partial', order } : { kind: 'filled', order };
     return { kind: 'ended', detail: `the venue filled nothing of the order our engine sent (${order.status})` };
   }
 
@@ -1380,19 +1396,14 @@ export class VenueProtections implements AgentUse {
         }
         continue;
       }
-      const outcome = t.stored.lastOutcome;
-      if (outcome?.definite) {
-        if (outcome.accepted && outcome.order && outcome.order.filled !== ZERO) {
-          filled = add(filled, outcome.order.filled);
-          lastFilled = outcome.order;
-        }
-        continue;
-      }
       const read = await this.deps.door.orderByKey(reader, t.key);
       if (read.state === 'unknown') return null;
-      if (read.state === 'accepted' && read.order && read.order.filled !== ZERO) {
-        filled = add(filled, read.order.filled);
-        lastFilled = read.order;
+      if (read.state === 'accepted') {
+        if (!read.order || restsStill(read.order)) return null;
+        if (read.order.filled !== ZERO) {
+          filled = add(filled, read.order.filled);
+          lastFilled = read.order;
+        }
       }
     }
     return { filled, order: lastFilled };

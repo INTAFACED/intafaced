@@ -2264,12 +2264,29 @@ describe(
       let submitInterceptor:
         ((prepared: PreparedVenueAction, next: () => ReturnType<PracticeVenue['submit']>) => ReturnType<PracticeVenue['submit']>) | null =
         null;
+      let zeroTerminalRemaining = false;
+      const stripRemaining = <T extends { status: string; remaining: ReturnType<typeof a> } | null>(order: T): T =>
+        order && zeroTerminalRemaining && order.status !== 'open' && order.status !== 'partially_filled'
+          ? ({ ...order, remaining: a('0') } as T)
+          : order;
       const wrappedVenue = new Proxy({} as PracticeVenue, {
         get(_unused, prop, receiver) {
           if (prop === 'submit') {
             return async (prepared: PreparedVenueAction, sig: Parameters<PracticeVenue['submit']>[1]) => {
-              const run = () => practice.submit(prepared, sig);
+              const run = async () => {
+                const res = await practice.submit(prepared, sig);
+                if (zeroTerminalRemaining && res.definite && res.accepted && res.order) {
+                  return { ...res, order: stripRemaining(res.order) };
+                }
+                return res;
+              };
               return submitInterceptor ? submitInterceptor(prepared, run) : run();
+            };
+          }
+          if (prop === 'orderByClientId') {
+            return async (...args: Parameters<PracticeVenue['orderByClientId']>) => {
+              const res = await practice.orderByClientId(...args);
+              return zeroTerminalRemaining ? { ...res, value: stripRemaining(res.value) } : res;
             };
           }
           const value = Reflect.get(practice, prop, receiver) as unknown;
@@ -2386,6 +2403,9 @@ describe(
         },
         setSubmitInterceptor: (fn: typeof submitInterceptor) => {
           submitInterceptor = fn;
+        },
+        setZeroTerminalRemaining: (on: boolean) => {
+          zeroTerminalRemaining = on;
         },
         close() {
           practiceStore.close();
@@ -2571,8 +2591,15 @@ describe(
         expect((await env.practice.positions(env.acct)).value.find((pos) => pos.symbol === ETH)?.size).toBe(a('0.7'));
         expect(await env.store.get(USER, stopId)).toMatchObject({ status: 'firing' });
 
-        // Liquidity returns on the book; after retry backoff, try 2 closes the remaining 0.7 ETH exactly.
-        env.advance(20_000);
+        // Before the 15s backoff elapses (with mark not past worst), ticking again must NOT send try 2 yet.
+        env.advance(10_000);
+        env.setMarket('2849', '2850', { mark: '2850' });
+        await env.protections.tick();
+        expect((await env.practice.positions(env.acct)).value.find((pos) => pos.symbol === ETH)?.size).toBe(a('0.7'));
+        expect(await env.store.get(USER, stopId)).toMatchObject({ status: 'firing' });
+
+        // Once backoff elapses, try 2 closes the remaining 0.7 ETH exactly.
+        env.advance(10_000);
         env.setMarket('2849', '2850', { mark: '2850' });
         await env.protections.tick();
 
@@ -2623,6 +2650,67 @@ describe(
         expect((await env.practice.positions(env.acct)).value.find((pos) => pos.symbol === ETH)?.size).toBe(a('0.5'));
         const sellFills = (await env.practice.fills(env.acct, new Date(0))).value.filter((f) => f.side === 'sell');
         expect(sellFills.map((f) => formatAmount(f.amount))).toEqual(['0.3', '0.2']);
+      } finally {
+        env.close();
+      }
+    });
+
+    // Catches: Hyperliquid-shaped terminal partial fills (remaining === 0, filled < amount) and stale accepted snapshots (order: null)
+    // across three tries causing filledOfTries to undercount and over-close a partial-size stop.
+    it('detects Hyperliquid-shaped terminal partial fills (remaining: 0) and accounts for try 1 stored with order: null across 3 tries', async () => {
+      const env = await setupPractice();
+      try {
+        env.setZeroTerminalRemaining(true);
+        const made = await env.protections.create(
+          person,
+          {
+            owner,
+            symbol: ETH,
+            kind: 'stop_market',
+            side: 'sell',
+            quantity: '0.5',
+            triggerSource: 'index',
+            triggerPrice: '2900',
+            clientOrderId: 'stop-hl-partial-3',
+          },
+          REGION,
+        );
+        if (made.restsOn !== 'engine') throw new Error('expected engine stop');
+        const stopId = made.protection.id;
+
+        // Try 1: book has 0.2 ETH; venue executes 0.2 of 0.5 (remaining reported as 0), AND submit returns accepted with order: null (lagging read-back).
+        env.setMarket('2849', '2850', { mark: '2850', bidSz: '0.2' });
+        let triesSent = 0;
+        env.setSubmitInterceptor(async (_prepared, next) => {
+          triesSent += 1;
+          const res = await next();
+          if (triesSent === 1 && res.definite && res.accepted) {
+            return { definite: true, accepted: true, venueRef: res.venueRef, order: null, asOf: res.asOf };
+          }
+          return res;
+        });
+        env.advance(1_000);
+        await env.protections.tick();
+        expect((await env.practice.positions(env.acct)).value.find((pos) => pos.symbol === ETH)?.size).toBe(a('0.8'));
+        expect(await env.store.get(USER, stopId)).toMatchObject({ status: 'firing' });
+
+        // Try 2 (after 15s backoff): book has 0.15 ETH -> try 1 read back via orderByKey (0.2), so try 2 sends 0.3, fills 0.15 (remaining reported as 0!).
+        env.setSubmitInterceptor(null);
+        env.advance(20_000);
+        env.setMarket('2849', '2850', { mark: '2850', bidSz: '0.15' });
+        await env.protections.tick();
+        expect((await env.practice.positions(env.acct)).value.find((pos) => pos.symbol === ETH)?.size).toBe(a('0.65'));
+        expect(await env.store.get(USER, stopId)).toMatchObject({ status: 'firing' });
+
+        // Try 3 (after 15s backoff): full book -> must count try 1 (0.2) + try 2 (0.15) = 0.35, sending ONLY 0.15 (leaving 0.5 ETH long untouched!).
+        env.advance(20_000);
+        env.setMarket('2849', '2850', { mark: '2850', bidSz: '500' });
+        await env.protections.tick();
+
+        expect(await env.store.get(USER, stopId)).toMatchObject({ status: 'fired', failure: null });
+        expect((await env.practice.positions(env.acct)).value.find((pos) => pos.symbol === ETH)?.size).toBe(a('0.5'));
+        const sellFills = (await env.practice.fills(env.acct, new Date(0))).value.filter((f) => f.side === 'sell');
+        expect(sellFills.map((f) => formatAmount(f.amount))).toEqual(['0.2', '0.15', '0.15']);
       } finally {
         env.close();
       }
