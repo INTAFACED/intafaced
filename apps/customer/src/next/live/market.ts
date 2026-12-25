@@ -3,6 +3,7 @@ import {
   venueMarketStatesSchema,
   venueTickersReadSchema,
   type VenueCandle,
+  type VenueTickerRow,
 } from '@intafaced/contracts/trade-venue-door';
 import { MOST_PAST_MARKETS, PAST_STEPS, TRADE_PAST_PRICES, type PastPrices } from '@intafaced/contracts/trade-past-prices-procedures';
 import { dec, str, times, ZERO } from '../../data/decimal';
@@ -146,6 +147,9 @@ export const markets: Live<readonly Market[]> = live(everywhere, (get) => {
 
 // ---------------------------------------------------------------- the prices
 
+// liveMarks replaces just the listings that moved. Reuse the arithmetic while all three rows are the same.
+const previousQuote = new WeakMap<VenueMarket, { row: VenueTickerRow | undefined; state: VenueMarketState | undefined; quote: Quote }>();
+
 /**
  * The mark comes from the person's own listing (live WS marks with 60-second metadata refresh, falling back to 5-second
  * polling when the stream is away) and, until they are signed in, from the public tickers (every 30). Bid and ask come
@@ -163,12 +167,18 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
   for (const symbol of new Set([...Object.keys(day.value.value), ...mine.keys()])) {
     const row = day.value.value[symbol];
     const listed = mine.get(symbol);
+    const state = facts.get(symbol);
     const published = listed?.mark.known ? listed.mark.value : (row?.mark ?? null);
-    const isCoin = (facts.get(symbol)?.kind ?? listed?.kind) === 'spot';
+    const isCoin = (state?.kind ?? listed?.kind) === 'spot';
     const mark = published ?? (isCoin && row ? coinPrice(row) : null);
     // no mark, no quote: a screen then says that the price is not known
     if (mark === null) continue;
-    away.push(awaySince(get, facts.get(symbol), listed));
+    away.push(awaySince(get, state, listed));
+    const prior = listed && previousQuote.get(listed);
+    if (prior && prior.row === row && prior.state === state) {
+      value[symbol] = prior.quote;
+      continue;
+    }
     const held = listed?.openInterest?.known ? dec(listed.openInterest.value.size) : null;
     const funding = listed?.funding.known ? listed.funding.value : null;
     value[symbol] = {
@@ -181,13 +191,14 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
       high24h: row?.high ?? null,
       low24h: row?.low ?? null,
       volume24h: row?.quoteVolume ?? null,
-      openInterest: held === null ? (facts.get(symbol)?.openInterest ?? null) : str(times(held, dec(mark) ?? ZERO)),
+      openInterest: held === null ? (state?.openInterest ?? null) : str(times(held, dec(mark) ?? ZERO)),
       funding: funding && {
         rate: funding.rate,
         everyHours: funding.intervalSeconds / 3_600,
         next: Date.parse(funding.nextFundingAt),
       },
     };
+    if (listed) previousQuote.set(listed, { row, state, quote: value[symbol] });
   }
   // While the line to the real market is silent every price is one of before, and each room says of when.
   const since = away.filter((one) => one !== null);
