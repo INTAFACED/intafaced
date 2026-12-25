@@ -311,6 +311,7 @@ export function createCoins(deps: CoinsDeps) {
       effect: f.side === 'buy' ? (have.coin > ZERO ? 'adds' : 'opens') : have.coin > f.size ? 'shrinks' : 'closes',
       size: str(f.size),
       value: str(f.gross),
+      arrives: { asset: f.side === 'buy' ? pair.base : pair.quote, amount: str(f.gets) },
       margin: null,
       price: str(f.average),
       slippage: str(f.slippage),
