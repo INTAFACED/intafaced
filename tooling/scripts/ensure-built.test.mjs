@@ -131,6 +131,7 @@ test('builtPackagesOf for test excludes typecheck-only turbo deps so Vitest neve
   assert.equal(forTest.has('@intafaced/telemetry'), true);
   assert.equal(forTest.has('@intafaced/venue-contracts'), true);
 
+  assert.equal(forTest.has('@intafaced/venue-hyperliquid'), false);
   assert.equal(forTest.has('@intafaced/service-kit'), false);
   assert.equal(forBoth.has('@intafaced/service-kit'), true);
   assert.ok(forBoth.size > forTest.size, 'typecheck adds workspace builds beyond test');
