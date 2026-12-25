@@ -74,13 +74,14 @@ export const STOP_SAYS = {
   ahead: (what: 'stop' | 'target', price: string): string => `${what === 'stop' ? 'Stop' : 'Target'} at ${price}, from now about`,
   since: 'The same, counted from where you got in',
   opened: (price: string): string => `The same, opened at ${price}`,
-  reach: ({ forced }: NonNullable<Preview['stopReach']>, price: string): string =>
-    forced ? `At worst, closed by the exchange near ${price}` : `If the stop only fills at ${price}`,
+  reach: ({ forced, whole }: NonNullable<Preview['stopReach']>, price: string): string =>
+    forced ? `At worst, ${whole ? 'the whole trade ' : ''}closed by the exchange near ${price}` : `If the stop only fills at ${price}`,
   /** The same in one small line under the stop's own figure. `makes` null: nobody can count it, so only what happens is said. */
-  beside: (reach: NonNullable<Preview['stopReach']>, makes: string | null, price: string): string =>
-    makes === null
-      ? STOP_SAYS.reach(reach, price)
-      : `${makes} ${reach.forced ? `at worst, closed by the exchange near ${price}` : `if it only fills at ${price}`}`,
+  beside: (reach: NonNullable<Preview['stopReach']>, makes: string | null, price: string): string => {
+    if (makes === null) return STOP_SAYS.reach(reach, price);
+    if (!reach.forced) return `${makes} if it only fills at ${price}`;
+    return `${makes} at worst, ${reach.whole ? 'the whole trade ' : ''}closed by the exchange near ${price}`;
+  },
 } as const;
 /** Where the exchange closes the trade by force, now and once this is through. Null: nobody can tell, and then nothing is said. */
 export const endsAt = (v: Preview | null | undefined, say: (at: Dec) => string): string | null => {

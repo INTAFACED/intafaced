@@ -8,6 +8,7 @@ import type { HurtAccount } from '../../features/trade/risk/hurt';
 import type { VenuePosition } from '../../features/trade/venue-api';
 import { dec } from '../../data/decimal';
 import { missing } from '../base/aside';
+import { STOP_SAYS } from '../base/exits';
 import { add, cmp, neg, round } from '../base/dec';
 import { money } from '../base/format';
 import type { Account, Dec, Draft, Live, Market, Plug, Preview, Quote, Reviewed } from '../plug';
@@ -56,7 +57,7 @@ interface One {
   /** A margin of its own, or the account's. */ alone?: Dec;
 }
 /** A trade of half a bitcoin that is open, and the engine with the rule the app gives it. */
-async function trade({ side, end, alone }: One) {
+async function trade({ side, end, alone }: One, mode: 'cross' | 'isolated' = 'cross') {
   const x = exchange();
   await send(x.tab(), { do: 'open', market: BTC, side, size: { in: 'base', amount: '0.5' }, kind: 'market', stop: 'none', target: 'none' });
   if (alone) x.alone(BTC, alone);
@@ -85,7 +86,7 @@ async function trade({ side, end, alone }: One) {
   const risk = createRisk({
     holds: live([]),
     preview: () => partial<Preview>({}),
-    setting: () => ({ leverageBps: 200_000, marginMode: 'cross' }),
+    setting: () => ({ leverageBps: 200_000, marginMode: mode }),
   });
   /** What the form says of the same trade without a stop. */
   const danger = dangersOf({
@@ -226,6 +227,47 @@ it('says it for a new trade too, in the sentence and in the figures', async () =
   // All that stands behind it: more than what the price alone takes until there, and far less than at 44,100.
   expect(Number(most)).toBeLessThan((47_500 - 50_001) * 0.5);
   expect(Number(most)).toBeGreaterThan((44_100 - 50_001) * 0.5);
+});
+
+// Catches: an order that waits at 45,000 while the price is 50,000, counted as if it had made those 5,000 already: about 2,500 dollars that nobody ever
+// had, on top of the worst that can go.
+it.each(['cross', 'isolated'] as const)('counts an order that waits for its price from that price (%s)', async (mode) => {
+  const { x, tab } = await trade({ side: 'short', end: '52326' }, mode);
+  await send(tab, { do: 'close', market: BTC, share: '1', kind: 'market' });
+  own.risked = { ...(own.risked as HurtAccount), positions: [] };
+  for (const [side, price, stop, end] of [
+    ['long', '45000', '44000', '43300'],
+    ['short', '55000', '56000', '56700'],
+  ] as const) {
+    x.state.ends = end;
+    const { preview } = await reviewed(tab, {
+        do: 'open',
+        market: BTC,
+        side,
+        size: { in: 'base', amount: '0.5' },
+        kind: 'limit',
+        price,
+        stop,
+        target: 'none',
+      }),
+      most = Number(preview.stopReach!.makes!);
+    expect(preview.stopReach).toMatchObject({ price: end, forced: true });
+    // With a margin of its own exactly that goes. With a shared one it is what the price takes until there, 850, and what the exchange keeps on top.
+    if (mode === 'isolated') expect(most).toBe(-Number(preview.margin));
+    else expect(-most > 850 && -most < 2_500, String(most)).toBe(true);
+  }
+});
+
+// Catches: a figure for the whole trade under the name of the order that adds to it, and a guess where the order still waits.
+it('says when the whole trade goes, and nothing it can’t know about later', async () => {
+  const { x, tab } = await trade({ side: 'long', end: '47500' }),
+    more = { do: 'open', market: BTC, side: 'long', size: { in: 'base', amount: '0.1' }, stop: '49000', target: 'none' } as const;
+  x.state.ends = '47600';
+  const now = await reviewed(tab, { ...more, kind: 'market' });
+  expect(now.preview.stopReach).toMatchObject({ price: '47600', forced: true, whole: true });
+  expect(STOP_SAYS.reach(now.preview.stopReach!, '47,600')).toBe('At worst, the whole trade closed by the exchange near 47,600');
+  const later = await reviewed(tab, { ...more, kind: 'limit', price: '49500' });
+  expect(later.preview.stopReach).toEqual({ price: '47600', makes: null, forced: true });
 });
 
 // Catches: "All of it $2,560.02 · Free to use $0.00 · Set aside $2,571.65", arithmetic that can't be, without a word about it.

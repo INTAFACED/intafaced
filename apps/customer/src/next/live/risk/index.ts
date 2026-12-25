@@ -3,12 +3,13 @@ import { dec, str, type Scaled } from '../../../data/decimal';
 import type { Danger, Draft, Known, Live, MarketId, Preview } from '../../plug';
 import type { Leaving } from '../../plug/waits';
 import { account, leaveBps, positions, readFills, risked, whose } from '../account';
+import type { HurtAccount } from '../../../features/trade/risk/hurt';
 import type { After } from '../act';
 import { markets, quote } from '../market';
 import { has, lingering, live, map, type Get } from '../store';
 import { dangersAfter, dangersOf, leavingOf, type Around } from './dangers';
 import { mostOf } from './most';
-import { supposed } from './suppose';
+import { atPrice, supposed } from './suppose';
 import { reading as readingOf } from './own';
 import { walkOf } from './walk';
 
@@ -76,16 +77,24 @@ export function createRisk({ holds, preview, setting }: RiskDeps) {
     after,
     /**
      * A stop that may only fill past the price where the exchange closes the trade by force never fills there. What goes then is all that stands behind the
-     * trade, the figure that is also said where it has no stop, and never more than that.
+     * trade, the figure that is also said where it has no stop, and never more than that. An order that waits for its price has made nothing until it goes
+     * through, so it counts from there; what a trade that is held already will have made by then nobody knows, and then the figure stays unsaid.
      */
     atMost(draft: Draft, then: Preview): Preview {
       const reach = then.stopReach;
       const own = reach?.forced && 'market' in draft ? risked.read() : null;
       if (!reach || !own || !has(own)) return then;
-      const made = draft.do === 'open' ? supposed(own.value, draft, then, setting(draft.market)) : own.value;
+      let made: HurtAccount | null = own.value;
+      const adds = draft.do === 'open' && then.effect === 'adds';
+      if (draft.do === 'open') {
+        const waits = draft.kind === 'limit' || draft.when !== undefined;
+        if (waits && (adds || then.price === null)) return then;
+        const from = waits ? atPrice(own.value, draft.market, then.price!) : own.value;
+        made = supposed(from, draft, then, setting(draft.market));
+      }
       const one = made?.positions.find(({ symbol }) => 'market' in draft && symbol === draft.market);
       const most = made && one ? mostOf(made, one) : null;
-      return most === null ? then : { ...then, stopReach: { ...reach, makes: str(-most) } };
+      return most === null ? then : { ...then, stopReach: { ...reach, makes: str(-most), ...(adds ? { whole: true as const } : {}) } };
     },
     dangersWith(draft: Draft): readonly Danger[] {
       const own = risked.read();
