@@ -710,11 +710,14 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
       <Bright off={!ok} press={() => go(d, ok)} step={step}>
         {!t.who ? 'Choose who gets it' : d ? 'Review' : 'Type how much'}
       </Bright>
-      {way?.dangers.map((x) => (
-        <p key={x} className="m-note">
-          {x}
-        </p>
-      ))}
+      {/* each danger comes as a warning too, and the first of them stands above */}
+      {way?.dangers
+        .filter((x) => x !== bad?.words)
+        .map((x) => (
+          <p key={x} className="m-note">
+            {x}
+          </p>
+        ))}
       {t.who ? (
         <div className="columns m-past">
           <Between to={t.who.address} name={nameAt(people, t.who.address, t.who.name)} />

@@ -7,6 +7,7 @@ import { listed } from './cents.ts';
 import { SoonRow, soon } from './home.tsx';
 import { Away, Fact, Face, Part, Row, Sign, cash, day, marketsBy, priced, tone, useKnown, usePlug, when, Left } from './kit.tsx';
 import { outcomeOf } from './outcome.ts';
+import { useNoMoves } from './state.tsx';
 import { baseOf, idOf, needs } from './trail.ts';
 import { useKept } from './kept.ts';
 
@@ -126,7 +127,8 @@ export function Soonest({ most }: { most: number }): JSX.Element | null {
   ) : null;
 }
 export function Moves({ name = 'Money you moved' }: { name?: string }): JSX.Element {
-  const all = useKnown(usePlug().money?.moves) ?? [];
+  const all = useKnown(usePlug().money?.moves) ?? [],
+    none = useNoMoves();
   return (
     <>
       <Part name={name} />
@@ -141,7 +143,7 @@ export function Moves({ name = 'Money you moved' }: { name?: string }): JSX.Elem
           c={m.endedAt ? when(m.endedAt) : m.expected ? <Left to={m.expected} /> : ''}
         />
       ))}
-      {!all.length ? <p className="empty">No money has moved yet.</p> : null}
+      {!all.length ? <p className="empty">{none}</p> : null}
     </>
   );
 }

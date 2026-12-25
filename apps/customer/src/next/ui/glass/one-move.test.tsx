@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Known, Live, Plug } from '../../plug.ts';
 import type { Activity, Line, Money, Move } from '../../plug/money.ts';
 import type { Row } from '../../live/moves/sending/rows.ts';
+import { Moves } from '../columns/below.tsx';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { LineIs as LineOnPhone } from '../columns/lists.tsx';
 import { MoveIs } from '../columns/money.tsx';
@@ -75,7 +76,13 @@ beforeEach(() => {
 afterEach(() => act(() => root.unmount()));
 
 /** What the exchange and the networks list, and what this browser wrote down about the same money. */
-function plugOf(listed: Known<readonly Move[]>, own: readonly Row[], lines: readonly Line[] = [], reply?: Money['reply']): Plug {
+function plugOf(
+  listed: Known<readonly Move[]>,
+  own: readonly Row[],
+  lines: readonly Line[] = [],
+  reply?: Money['reply'],
+  coming?: readonly string[],
+): Plug {
   const always = { read: () => ({ value: true, at: 1 }), watch: () => () => undefined },
     base = partial<Money>({
       moves: now(listed),
@@ -84,9 +91,18 @@ function plugOf(listed: Known<readonly Move[]>, own: readonly Row[], lines: read
       people: live([]),
       places: live([]),
       activity: () =>
-        Object.assign(live(partial<Activity>({ lines, sums: partial<Activity['sums']>({ in: '0', out: '0', lines: lines.length }) })), {
-          older: async () => false,
-        }),
+        Object.assign(
+          live(
+            partial<Activity>({
+              lines,
+              sums: partial<Activity['sums']>({ in: '0', out: '0', lines: lines.length }),
+              ...(coming ? { coming } : {}),
+            }),
+          ),
+          {
+            older: async () => false,
+          },
+        ),
       ...(reply ? { reply } : {}),
     });
   return partial<Plug>({
@@ -170,4 +186,14 @@ test('the page of a line says to the last digit what moved, as the list does', (
     expect(words).toContain('$179.005');
     expect(words).toContain('−$1.125');
   }
+});
+
+// Catches: "No money has moved yet" on a page that couldn't read what moved, or hasn't read all of it yet (the beta with slowed reads, 25 Dec 2026).
+test.each<[readonly string[] | undefined, string]>([
+  [undefined, 'No money has moved yet.'],
+  [['Your deposits at the exchange couldn’t be read'], 'What moved can’t be read right now.'],
+  [['Older trades are still being read'], 'Still reading what moved…'],
+])('says that nothing moved only once every list was read (%s)', (coming, words) => {
+  const plug = plugOf({ is: 'known', value: [], at: 1 }, [], [], undefined, coming);
+  for (const page of [<Lately key="mac" />, <Moves key="below" />]) expect(draw(plug, page)).toContain(words);
 });

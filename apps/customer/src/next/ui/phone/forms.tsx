@@ -2030,11 +2030,14 @@ export function SendForm({
         </label>
         <MoneyFacts v={v} usd={usd} asset={asset} from={from} to={null} />
         <Say of={bad} />
-        {way?.dangers.map((d) => (
-          <p key={d} className="f-say">
-            {d}
-          </p>
-        ))}
+        {/* each danger comes as a warning too, and the first of them stands above */}
+        {way?.dangers
+          .filter((d) => d !== bad?.words)
+          .map((d) => (
+            <p key={d} className="f-say">
+              {d}
+            </p>
+          ))}
         <div className="sh-end" />
       </div>
       <GoBar
