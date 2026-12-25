@@ -274,6 +274,7 @@ export function Ready({ wait: w, more }: { wait: Wait; more: number }) {
       if (
         (e.key !== 'Enter' && e.key !== 'Escape') ||
         e.defaultPrevented ||
+        e.isComposing ||
         e.repeat ||
         e.metaKey ||
         e.ctrlKey ||

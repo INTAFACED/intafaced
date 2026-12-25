@@ -6,7 +6,7 @@ import type { Page } from '../columns/trail.ts';
 import { Lens } from './parts.tsx';
 import { onItsWay, useGoing } from './stage-keys.ts';
 import { useOn } from '../columns/kept.ts';
-import { useMeant } from '../columns/meant.ts';
+import { pressedEnter, useMeant } from '../columns/meant.ts';
 import { ENTER } from '../../base/keys.ts';
 export { onItsWay, useGoing };
 
