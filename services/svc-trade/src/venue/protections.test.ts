@@ -317,6 +317,33 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     });
   });
 
+  it('lists armed venue protections from one openOrders read without N+1 orderByClientId calls', async () => {
+    await flat();
+    await long('1');
+    for (const [kind, triggerPrice] of [
+      ['stop_loss', '2900'],
+      ['take_profit', '3100'],
+    ] as const) {
+      const made = await p.create(person, base({ kind, triggerPrice }), REGION);
+      if (made.restsOn !== 'venue') throw new Error('expected the venue');
+      expect((await send(made)).outcome).toMatchObject({ accepted: true, order: { status: 'open' } });
+    }
+    const openSpy = vi.spyOn(sim, 'openOrders');
+    const byIdSpy = vi.spyOn(sim, 'orderByClientId');
+    try {
+      const listed = await p.list(person, owner);
+      expect(listed.map((v) => [v.kind, v.status, v.triggerPrice]).sort()).toEqual([
+        ['stop_loss', 'armed', '2900'],
+        ['take_profit', 'armed', '3100'],
+      ]);
+      expect(openSpy).toHaveBeenCalledTimes(1);
+      expect(byIdSpy).not.toHaveBeenCalled();
+    } finally {
+      openSpy.mockRestore();
+      byIdSpy.mockRestore();
+    }
+  });
+
   it("on a venue whose trades a session key signs, a stop loss and a take profit are prepared for the person's session key, which signs them with no wallet prompt", async () => {
     await flat();
     await long('1');
