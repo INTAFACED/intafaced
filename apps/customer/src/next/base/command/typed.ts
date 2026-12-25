@@ -739,7 +739,7 @@ export function moneyLine(s: Seen, text: string): Row | null {
   const p = money.preview(draft),
     stop = p.problems.find((x) => x.weight === 'stops')?.words ?? null;
   return made(
-    `${draft.do === 'send' ? 'Send' : 'Move'} ${shown} ${where}`,
+    `${draft.do === 'send' ? 'Send' : draft.from === 'trading' && draft.to === 'wallet' ? 'Withdraw' : 'Move'} ${shown} ${where}`,
     [
       p.arrives && `${cash(p.arrives, false, 8)} ${coin} arrives`,
       p.fee && !isZero(p.fee) && `fee ${cash(p.fee, false, 8)}`,

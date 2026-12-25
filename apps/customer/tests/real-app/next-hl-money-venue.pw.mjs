@@ -171,7 +171,7 @@ async function toTheirWallet(page, owner) {
   // With nothing in the wallet yet the page turns to "Add money" once it knows that, so the move is chosen until it stays.
   const from = page.getByRole('radiogroup', { name: 'From', exact: true }).getByRole('radio', { name: 'Trading', exact: true });
   await expect(async () => {
-    await page.getByRole('tab', { name: 'Move', exact: true }).click({ timeout: 10_000 });
+    await page.getByRole('tab', { name: /^(Move|Withdraw)$/ }).click({ timeout: 10_000 });
     await from.click({ timeout: 5_000 });
     await expect(from).toBeChecked({ timeout: 3_000 });
   }, 'the money can be moved from trading').toPass({ timeout: 90_000 });
@@ -180,7 +180,7 @@ async function toTheirWallet(page, owner) {
   await page.getByRole('button', { name: /^Review\b/ }).click();
   await expect(page.getByRole('heading', { name: 'Withdraw to your wallet' })).toBeVisible();
   for (const risk of await page.getByRole('checkbox').all()) await risk.check();
-  const hold = page.getByRole('button', { name: /^Hold to move \$1\.50/ });
+  const hold = page.getByRole('button', { name: /^Hold to withdraw \$1\.50/ });
   await expect(hold).toBeEnabled();
   const { nonce, signed } = await leavesTrading(page, { owner, hold });
   await arrives(page, { heading: 'Arrived in your wallet', holds: () => chain.inWallet(owner, nonce), before, signed });

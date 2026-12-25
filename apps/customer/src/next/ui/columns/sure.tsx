@@ -32,6 +32,7 @@ import {
 import { useLeftOpen } from './all-ends.tsx';
 import { dealAfter, trades } from './landed.ts';
 import { costs, gets, makes, afterwards } from './cents.ts';
+import { isOut } from './can.ts';
 import { Between, Moves, Others, Soonest, Stops } from './below.tsx';
 import { Prices } from './chart.tsx';
 import { MadeOf } from './home.tsx';
@@ -765,8 +766,17 @@ export function SureMoney({ draft }: { draft: MoneyDraft }): JSX.Element {
           </label>
         ))}
         <Go press={go} off={!r || !ready || state !== 'read'}>
-          {state === 'sending' ? 'Sending…' : state === 'sent' ? 'Sent' : draft.do === 'send' ? `Send ${sum(v?.amount)}` : 'Move it'}
+          {state === 'sending'
+            ? 'Sending…'
+            : state === 'sent'
+              ? 'Sent'
+              : draft.do === 'send'
+                ? `Send ${sum(v?.amount)}`
+                : isOut(draft)
+                  ? 'Withdraw it'
+                  : 'Move it'}
         </Go>
+        {r && state === 'read' && must.missing ? <Words>{must.missing}</Words> : null}
         {v ? (
           <>
             <Part name="What it does" />

@@ -172,7 +172,7 @@ test('the phone adds dollars to trading and withdraws to the same wallet once wi
     await amount.blur();
     const review = button(page, 'Review');
     await openReview(page, review, new Set());
-    const hold = button(page, inbound ? /^Hold to move \$25\.00$/ : /^Hold to move \$11\.00$/);
+    const hold = button(page, inbound ? /^Hold to move \$25\.00$/ : /^Hold to withdraw \$11\.00$/);
     const reviewSheet = page.getByRole('dialog').filter({ has: hold });
     await expect(fact(reviewSheet, 'Leaves')).toContainText(inbound ? '$25.00' : '$11.00');
     await expect(fact(reviewSheet, 'Fee')).toContainText(inbound ? 'None' : '$1.25');
