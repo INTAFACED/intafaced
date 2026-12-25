@@ -492,7 +492,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
     m = useMarket(x?.market),
     b = x?.market ? baseOf(plug, x.market) : null;
   if (!x) return <Head name="What happened" more="Reading…" />;
-  const swap = swapOf(plug, { ...x, more: l?.more ?? null }),
+  const swap = swapOf(plug, x),
     paid = !!l && onlyPaid(l),
     more = l?.more ? /^([\d.]+) at ([\d.]+)$/.exec(l.more) : null,
     away = t ? (Number(t.exit) / Number(t.entry) - 1) * (t.side === 'long' ? 1 : -1) : 0;
@@ -505,7 +505,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
           <i className="mark plain">{b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of={KIND[x.what] ?? 'line'} />}</i>
           <h2>{plain(x.words)}</h2>
           {swap ? (
-            <strong>{swap.bought ? swap.coin : cash(swap.usd)}</strong>
+            <strong>{swap.came}</strong>
           ) : brought(x) ? (
             <strong className={tone(brought(x))}>{listed(x.what, brought(x)!, true)}</strong>
           ) : null}
