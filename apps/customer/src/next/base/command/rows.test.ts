@@ -2,7 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Account, Danger, Draft, Exit, Live, Market, Plug, Position, Quote, Reviewed, Said } from '../../plug.ts';
 import { actsOf, type Seen, type Row } from './rows.ts';
-import { Command } from './command.ts';
+import { Command, UNSEEN } from './command.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
 const live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
@@ -106,6 +106,42 @@ it('reads one forecast for the amount and the total, and none on an old account'
   expect(row?.title).toMatch(/100.*ETH long/);
   expect(row?.note?.replaceAll(',', '')).toContain('1100');
   expect(row?.acts?.find((a) => a.id === 'copy')?.do).toEqual({ to: 'copy', text: '100' });
+});
+
+// Catches: the spread staying unknown until the next keystroke, or that keystroke copying a figure nobody saw.
+it('shows a late spread immediately but waits for a deliberate press before copying it', () => {
+  let now = 1000,
+    quote = partial<Quote>({ mark: '1500' });
+  const listeners = new Set<() => void>(),
+    open = vi.fn(),
+    copy = vi.fn(),
+    plug = basePlug({
+      quote: () => ({
+        read: () => ({ is: 'known', value: quote, at: now }),
+        watch: (f) => {
+          listeners.add(f);
+          return () => void listeners.delete(f);
+        },
+      }),
+    }),
+    box = new Command(plug, { here: () => ETH.id, open }, { now: () => now, copy }),
+    row = () => box.read().rows.find((r) => r.id === 'answer')!;
+  box.open();
+  box.type('eth spread');
+  const before = row();
+  expect(before.acts?.[0]?.id).toBe('open');
+  quote = { ...quote, bid: '1499', ask: '1501' };
+  for (const notify of listeners) notify();
+  const shown = row();
+  expect(shown.acts?.[0]?.do).toEqual({ to: 'copy', text: '2' });
+  box.run(shown);
+  expect(copy).not.toHaveBeenCalled();
+  now += UNSEEN;
+  box.run(before);
+  expect(open).not.toHaveBeenCalled();
+  expect(copy).not.toHaveBeenCalled();
+  box.run(shown);
+  expect(copy).toHaveBeenCalledExactlyOnceWith('2');
 });
 
 // Catches: Enter copying a percentage or opening a market after the person saw a position amount.
