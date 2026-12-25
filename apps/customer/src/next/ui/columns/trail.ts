@@ -266,6 +266,8 @@ export const received = (plug: Plug): Need[] =>
 const NEVER: Known<never> = { is: 'loading' };
 /** First what became of an order: until somebody knows it, they may send it again. */
 export const needs = (plug: Plug, spoken?: string | null): Need[] => [...sent(plug), ...repairs(plug).filter((n) => n.id !== spoken)];
+/** The word on the button that covers the rest of a trade at the price where its stop stands. */
+const COVER = 'Cover it';
 /**
  * Where a repair leads, and the word on its button. A new stop is looked at in its form first. Where one covers a part already, the same price for all of
  * the trade is one press away from its review.
@@ -280,6 +282,9 @@ export function leadsTo(plug: Plug, market: MarketId, fix: Draft): { readonly pa
     ? { page: { k: 'sure', draft: fix }, covers: true }
     : { page: { k: 'exit', id: idOf(plug, market), market, what: 'stop', at: fix.stop }, covers: false };
 }
+/** Where a press on a need leads. To cover the rest of a trade is one press, so its review opens; any other ready repair is looked at beside its coin first. */
+export const pressOf = (plug: Plug, n: Need): Page =>
+  n.page.k === 'sure' && n.market && n.act !== COVER ? coinOf(plug, n.market) : n.page;
 /** What can be done about the trades and the money themselves. */
 export function repairs(plug: Plug): Need[] {
   const out: Need[] = [];
@@ -303,7 +308,7 @@ export function repairs(plug: Plug): Need[] {
       words,
       cost: d.cost,
       ...(d.cost && d.when ? { when: d.when } : {}),
-      act: covers ? 'Cover it' : page.k === 'exit' ? 'Set a stop' : 'Look at it',
+      act: covers ? COVER : page.k === 'exit' ? 'Set a stop' : 'Look at it',
       page,
     });
   }
@@ -327,7 +332,7 @@ export function repairs(plug: Plug): Need[] {
       };
     });
   // A trade without a stop can cost the most. Then comes money that stands still, then the rest.
-  const open = (n: Need): boolean => n.page.k === 'exit' || n.act === 'Cover it';
+  const open = (n: Need): boolean => n.page.k === 'exit' || n.act === COVER;
   return [...out.filter(open), ...money, ...out.filter((n) => !open(n))];
 }
 /** The coin that holds most of the person's money. Without one: what trades most. */
