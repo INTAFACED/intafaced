@@ -476,16 +476,21 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     [wanted, wait] = useState(page.at ?? ''),
     limit = kind === 'at' ? good(wanted) : null,
     from = limit && mark ? ((up ? cmp(limit, mark) < 0 : cmp(limit, mark) > 0) ? limit : mark) : mark;
-  const { same, against, text, set, amount, share, pick, worth, part, blocked } = useTradeAmount(
+  const { same, against, text, set, amount, share, pick, worth, part, blocked, previous } = useTradeAmount(
       market,
       side,
-      page.risk || page.amount || '',
+      page.amount ?? '',
       limit,
       m?.sizeStep,
+      page.risk,
     ),
     less = !!against,
     lever = pulled || String(Math.min(most, same ? Number(same.leverage) : FIRST_LEVER)),
     byRisk = by === 'risk' && !against;
+  // A close ending elsewhere must not put the default risk back on the button.
+  useEffect(() => {
+    if (less) count('worth');
+  }, [less]);
   const [stop, put] = useState<string | null>(page.stop ?? null),
     [target, aim] = useState<string | null>(page.target ?? null),
     [edit, turn] = useState<'price' | 'stop' | 'target'>('stop'),
@@ -630,7 +635,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         />
         {less ? (
           <p className="f-say">
-            You have a {against!.side} worth {cash(worth)}
+            {previous} a {against.side} worth {cash(worth)}
             {limit ? ' at that price' : ''}. {part === '1' ? 'This closes all of it.' : part ? 'This closes part of it.' : null}
           </p>
         ) : (

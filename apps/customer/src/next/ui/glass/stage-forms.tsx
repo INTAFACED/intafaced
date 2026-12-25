@@ -206,6 +206,7 @@ export function TradeForm({
       worth,
       part,
       blocked,
+      previous,
     } = useTradeAmount(market, side, said ?? '', limit, m?.sizeStep),
     less = !!against,
     set = (v: string): void => {
@@ -365,7 +366,7 @@ export function TradeForm({
       <Big
         label="Worth"
         dollars
-        value={share && worth ? toCent(mul(worth, share, 'floor'), 'floor').replace(/\.\d$/, (x) => `${x}0`) : text}
+        value={share && v?.value ? toCent(v.value, 'half-up').replace(/\.\d$/, (x) => `${x}0`) : text}
         set={set}
         go={go}
         wrong={trouble?.field === 'size' && trouble.weight === 'stops'}
@@ -416,7 +417,7 @@ export function TradeForm({
       {less ? (
         <div className="lever-box">
           <p>
-            You have a {against.side} worth <b>{cash(worth)}</b>
+            {previous} a {against.side} worth <b>{cash(worth)}</b>
             {limit ? ' at that price' : ''}. {part === '1' ? 'This closes all of it.' : part ? 'This closes part of it.' : null}
           </p>
         </div>
@@ -486,7 +487,7 @@ export function TradeForm({
       {trouble && !(less && trouble.weight !== 'stops') ? <Say warn>{plain(trouble.words)}</Say> : null}
       {stopAt === 'none' && !less ? <Say warn>Without a stop all of it can go.</Say> : null}
       <Press press={go} off={!ready} step={stepOf(trouble)}>
-        {draft || unread ? <Fresh market={market}>Review</Fresh> : 'Type how much'}
+        {draft || unread || blocked ? <Fresh market={market}>Review</Fresh> : 'Type how much'}
       </Press>
       {a && good(text) && !against ? <Could a={a} worth={good(text)!} short={!up} least={mostLost(account)} /> : null}
       <TradeCard market={market} a={a} quiet />
