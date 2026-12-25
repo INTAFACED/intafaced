@@ -1,8 +1,9 @@
 import { isRecord } from '@intafaced/contracts/guards';
 
 /**
- * What an open page asks again and again goes out together: one question to our trading service every two seconds, instead of ten
- * a second. Only a read that came back by itself waits for company. What somebody waits for, and everything that writes, goes alone.
+ * Initial reads share a request without adding a timer. A fast read waits only for siblings in its batch,
+ * up to the server's one-second cutoff. Periodic polls opt into a shared window with `mayWait`.
+ * Everything that writes, streams, downloads files, or runs unauthenticated goes alone.
  */
 const BEAT_MS = 2_000;
 /** Timers for the same beat fire within this. */
@@ -14,8 +15,16 @@ const LONGEST = 6_000;
 const APART_MS = 60_000;
 const CACHE_MAX = 128;
 const MAX_STAMP_CHARS = 62;
-const PLACES = ['/api/v1/venue/', '/api/trade/trpc/'];
 const DOOR = '/api/v1/together';
+/** Match the paths accepted by services/svc-trade/src/together.ts. */
+const PART = /^\/api\/(v1\/venue|trade\/trpc)(\/[A-Za-z0-9][A-Za-z0-9._-]*)+(\?[^#\s]*)?$/;
+const NOT_A_READ = /\/(stream|file)(\?|$)/;
+const CSV = /[?&]format=csv(?:&|$)/i;
+/** Keep history and the checks awaited after readFacts calls early out of the initial ticket batch. */
+const HEAVY_PATH =
+  /^\/api\/(?:v1\/venue\/(?:fills|funding-payments|funding-history|account-history|candles|chart-candles|book|public-book|trades|orders\/history|arrivals|deposits|withdrawals|departures|own-moves|convert\/history|protection-agent|spot-agent|builder-fee-approval|fee-tier)|trade\/trpc\/(?:facts\.(?:dayLines|marketDays|pastPrices)|dailyLoss\.get|coolDown\.get|entryExits\.list|journal\.[^?]+))(?:$|\?)/;
+
+const isEligible = (url: string): boolean => PART.test(url) && !NOT_A_READ.test(url) && !CSV.test(url);
 
 const patience = new WeakMap<AbortSignal, number>();
 const parsedBodies = new WeakMap<Response, unknown>();
@@ -42,9 +51,30 @@ export function untilBeat(waitMs: number, now = performance.now()): number {
 }
 
 type Settled = { readonly status: number; readonly body: unknown; readonly id: string | null } | { readonly response: Response };
-type Waiting = { readonly answer: Promise<Settled | null>; readonly settle: (answer: Settled | null | Promise<never>) => void };
 type CacheEntry = { readonly etag: string; readonly body: unknown };
-type BatchedPart = { readonly url: string; readonly waiting: Waiting; readonly etag: string | undefined };
+type Lane = 'company' | 'burst:fast' | 'burst:heavy';
+
+interface Waiter {
+  readonly signal: AbortSignal | undefined;
+  readonly resolve: (answer: Response | null) => void;
+  readonly reject: (error: Error) => void;
+  cleanup: (() => void) | undefined;
+}
+
+interface QueuedPart {
+  readonly url: string;
+  readonly waiters: Set<Waiter>;
+}
+
+interface Group {
+  readonly key: string;
+  readonly token: string;
+  readonly parts: Map<string, QueuedPart>;
+  leavesAt: number;
+  timer: ReturnType<typeof setTimeout> | undefined;
+}
+
+type BatchedPart = { readonly part: QueuedPart; readonly etag: string | undefined };
 
 interface TogetherAnswer {
   readonly status: number;
@@ -124,9 +154,20 @@ const materialize = (settled: Settled | null): Response | null => {
   return 'response' in settled ? settled.response.clone() : parsedResponse(settled);
 };
 
-export function gatherer(send: (url: string, token: string) => Promise<Response>, opts: { readonly cacheMax?: number } = {}) {
+const settlePart = (part: QueuedPart, settled: Settled | null): void => {
+  for (const waiter of part.waiters) waiter.resolve(materialize(settled));
+};
+
+const rejectPart = (part: QueuedPart, error: Error): void => {
+  for (const waiter of part.waiters) waiter.reject(error);
+};
+
+export function gatherer(
+  send: (url: string, token: string, signal?: AbortSignal) => Promise<Response>,
+  opts: { readonly cacheMax?: number } = {},
+) {
   const maxEntries = opts.cacheMax ?? CACHE_MAX;
-  const groups = new Map<string, { readonly parts: Map<string, Waiting>; leavesAt: number; timer: ReturnType<typeof setTimeout> }>();
+  const groups = new Map<string, Group>();
   // Keyed by `${token}\0${url}` so changing sign-in or token never exposes a previous person's cached payload.
   const cache = new Map<string, CacheEntry>();
   const inFlight = new Map<string, number>();
@@ -134,11 +175,16 @@ export function gatherer(send: (url: string, token: string) => Promise<Response>
 
   const cacheKey = (token: string, url: string) => `${token}\0${url}`;
 
+  const hasGroupForToken = (owner: string): boolean => {
+    for (const group of groups.values()) if (group.token === owner) return true;
+    return false;
+  };
+
   function pruneIdleTokens(keep: string): void {
     for (const key of cache.keys()) {
       const sep = key.indexOf('\0');
       const owner = sep >= 0 ? key.slice(0, sep) : '';
-      if (owner !== keep && !groups.has(owner) && !inFlight.has(owner)) cache.delete(key);
+      if (owner !== keep && !hasGroupForToken(owner) && !inFlight.has(owner)) cache.delete(key);
     }
   }
 
@@ -162,73 +208,108 @@ export function gatherer(send: (url: string, token: string) => Promise<Response>
     }
   }
 
-  async function leave(token: string) {
-    const parts = [...(groups.get(token)?.parts ?? [])];
-    groups.delete(token);
+  async function leave(group: Group) {
+    if (groups.get(group.key) !== group) return;
+    groups.delete(group.key);
+    clearTimeout(group.timer);
+    const parts: QueuedPart[] = [];
+    for (const part of group.parts.values()) {
+      for (const waiter of part.waiters) {
+        waiter.cleanup?.();
+        waiter.cleanup = undefined;
+        if (waiter.signal?.aborted) {
+          part.waiters.delete(waiter);
+          waiter.resolve(null);
+        }
+      }
+      if (part.waiters.size > 0) parts.push(part);
+    }
     while (parts.length > 0) {
       const some: BatchedPart[] = [];
       let length = DOOR.length;
       while (parts.length > 0 && some.length < MOST) {
         const next = parts[0];
         if (!next) break;
-        const [url, waiting] = next;
-        const etag = cache.get(cacheKey(token, url))?.etag;
-        const askLen = encodeURIComponent(url).length + 5;
+        const etag = cache.get(cacheKey(group.token, next.url))?.etag;
+        const askLen = encodeURIComponent(next.url).length + 5;
         const inmLen = etag === undefined ? 0 : encodeURIComponent(`${some.length}:${etag}`).length + 5;
         length += askLen + inmLen;
         if (some.length > 0 && length > LONGEST) break;
         parts.shift();
-        some.push({ url, waiting, etag });
+        some.push({ part: next, etag });
       }
-      void ask(some, token);
+      void ask(some, group.token);
     }
   }
 
   async function ask(parts: BatchedPart[], token: string) {
-    const alone = () => parts.forEach(({ waiting }) => waiting.settle(null));
+    const alone = () => parts.forEach(({ part }) => settlePart(part, null));
     if (parts.length === 1) return alone();
+    const batchController = new AbortController();
+    const inFlightCleanups: Array<() => void> = [];
+    let remaining = 0;
+    let unabortable = false;
+    for (const { part } of parts) {
+      for (const waiter of part.waiters) {
+        if (!waiter.signal) {
+          unabortable = true;
+        } else if (!waiter.signal.aborted) {
+          remaining += 1;
+          const onAbort = () => {
+            remaining -= 1;
+            if (!unabortable && remaining === 0) batchController.abort(waiter.signal?.reason);
+          };
+          waiter.signal.addEventListener('abort', onAbort, { once: true });
+          inFlightCleanups.push(() => waiter.signal?.removeEventListener('abort', onAbort));
+        }
+      }
+    }
+    if (!unabortable && remaining === 0) return alone();
     pruneIdleTokens(token);
     inFlight.set(token, (inFlight.get(token) ?? 0) + 1);
     try {
-      const params = parts.map(({ url }) => `ask=${encodeURIComponent(url)}`);
+      const params = parts.map(({ part }) => `ask=${encodeURIComponent(part.url)}`);
       parts.forEach(({ etag }, idx) => {
         if (etag !== undefined) params.push(`inm=${encodeURIComponent(`${idx}:${etag}`)}`);
       });
-      const response = await send(`${DOOR}?${params.join('&')}`, token);
+      const response = await send(`${DOOR}?${params.join('&')}`, token, batchController.signal);
       if (response.status === 400 || response.status === 404) {
         apartUntil = Date.now() + APART_MS;
         return alone();
       }
-      if (!response.ok) return parts.forEach(({ waiting }) => waiting.settle({ response }));
+      if (!response.ok) return parts.forEach(({ part }) => settlePart(part, { response }));
       const payload: unknown = await response.json();
       if (!isRecord(payload) || !Array.isArray(payload.answers)) return alone();
       const { answers } = payload;
       const id = response.headers.get('x-request-id');
-      parts.forEach(({ url, waiting }, i) => {
+      parts.forEach(({ part }, i) => {
+        const { url } = part;
         const said = parseTogetherAnswer(answers[i]);
-        if (!said) return waiting.settle(null);
+        if (!said) return settlePart(part, null);
         if (said.status === 304) {
           const entry = cacheGet(token, url);
-          if (!entry || said.etag === undefined || entry.etag !== said.etag) return waiting.settle(null);
+          if (!entry || said.etag === undefined || entry.etag !== said.etag) return settlePart(part, null);
           const stamped = withFreshStamps(entry.body, url, { asOf: said.asOf, reportedAt: said.reportedAt });
           if (!stamped.ok) {
             cache.delete(cacheKey(token, url));
-            return waiting.settle(null);
+            return settlePart(part, null);
           }
-          return waiting.settle({ status: 200, body: stamped.body, id });
+          return settlePart(part, { status: 200, body: stamped.body, id });
         }
-        if (!said.hasBody) return waiting.settle(null);
+        if (!said.hasBody) return settlePart(part, null);
         if (said.status === 200) {
           if (said.etag !== undefined) cacheSet(token, url, { etag: said.etag, body: said.body });
         } else {
           cache.delete(cacheKey(token, url));
         }
-        if (said.status < 200 || said.status > 599 || said.status === 204 || said.status === 205) return waiting.settle(null);
-        waiting.settle({ status: said.status, body: said.body, id });
+        if (said.status < 200 || said.status > 599 || said.status === 204 || said.status === 205) return settlePart(part, null);
+        settlePart(part, { status: said.status, body: said.body, id });
       });
     } catch (error) {
-      for (const { waiting } of parts) waiting.settle(Promise.reject(error instanceof Error ? error : new Error('no answer')));
+      const failure = error instanceof Error ? error : new Error('no answer');
+      for (const { part } of parts) rejectPart(part, failure);
     } finally {
+      for (const cleanup of inFlightCleanups) cleanup();
       const left = (inFlight.get(token) ?? 1) - 1;
       if (left <= 0) inFlight.delete(token);
       else inFlight.set(token, left);
@@ -237,20 +318,69 @@ export function gatherer(send: (url: string, token: string) => Promise<Response>
 
   /** The answer to this read out of the next question that many share, or nothing if it goes alone. */
   return (url: string, token: string | undefined, signal: AbortSignal | undefined): Promise<Response | null> | undefined => {
-    const wait = signal && patience.get(signal);
-    if (wait === undefined || !token || Date.now() < apartUntil || !PLACES.some((place) => url.startsWith(place))) return undefined;
-    const leavesAt = performance.now() + wait;
-    let group = groups.get(token);
-    if (!group || leavesAt < group.leavesAt) {
-      clearTimeout(group?.timer);
-      group = { parts: group?.parts ?? new Map<string, Waiting>(), leavesAt, timer: setTimeout(() => void leave(token), wait) };
-      groups.set(token, group);
+    if (signal?.aborted || !token || Date.now() < apartUntil || !isEligible(url)) return undefined;
+    const wait = signal ? patience.get(signal) : undefined;
+    const lane: Lane = wait !== undefined ? 'company' : HEAVY_PATH.test(url) ? 'burst:heavy' : 'burst:fast';
+    const groupKey = `${token}\0${lane}`;
+    let group = groups.get(groupKey);
+    if (wait !== undefined) {
+      const leavesAt = performance.now() + wait;
+      if (!group) {
+        const created: Group = {
+          key: groupKey,
+          token,
+          parts: new Map(),
+          leavesAt,
+          timer: undefined,
+        };
+        created.timer = setTimeout(() => void leave(created), wait);
+        groups.set(groupKey, created);
+        group = created;
+      } else if (leavesAt < group.leavesAt) {
+        clearTimeout(group.timer);
+        group.leavesAt = leavesAt;
+        const target = group;
+        group.timer = setTimeout(() => void leave(target), wait);
+      }
+    } else if (!group) {
+      const created: Group = {
+        key: groupKey,
+        token,
+        parts: new Map(),
+        leavesAt: 0,
+        timer: undefined,
+      };
+      groups.set(groupKey, created);
+      group = created;
+      // Include synchronous reads and ownRead continuations after one await without starting a timer.
+      queueMicrotask(() => queueMicrotask(() => void leave(created)));
     }
-    const same = group.parts.get(url);
-    if (same) return same.answer.then(materialize);
-    let settle: Waiting['settle'] = () => undefined;
-    const answer = new Promise<Settled | null>((yes) => (settle = yes));
-    group.parts.set(url, { answer, settle });
-    return answer.then(materialize);
+    let part = group.parts.get(url);
+    if (!part) {
+      part = { url, waiters: new Set() };
+      group.parts.set(url, part);
+    }
+    const ownGroup = group;
+    const ownPart = part;
+    return new Promise<Response | null>((resolve, reject) => {
+      const waiter: Waiter = { signal, resolve, reject, cleanup: undefined };
+      if (signal) {
+        const onAbort = () => {
+          waiter.cleanup = undefined;
+          ownPart.waiters.delete(waiter);
+          resolve(null);
+          if (ownPart.waiters.size === 0 && ownGroup.parts.get(url) === ownPart) {
+            ownGroup.parts.delete(url);
+            if (ownGroup.parts.size === 0 && groups.get(groupKey) === ownGroup) {
+              clearTimeout(ownGroup.timer);
+              groups.delete(groupKey);
+            }
+          }
+        };
+        signal.addEventListener('abort', onAbort, { once: true });
+        waiter.cleanup = () => signal.removeEventListener('abort', onAbort);
+      }
+      ownPart.waiters.add(waiter);
+    });
   };
 }

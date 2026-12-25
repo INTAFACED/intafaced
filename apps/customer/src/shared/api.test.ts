@@ -407,6 +407,10 @@ describe('tRPC GET batching', () => {
       fetch: async (url, init) => {
         const raw = String(url);
         seen.push({ method: init?.method, url: raw });
+        if (raw.startsWith('/api/v1/together')) {
+          const asks = new URL(raw, 'https://app.test').searchParams.getAll('ask');
+          return json({ answers: asks.map((ask) => ({ status: 200, body: okItem(ask) })) });
+        }
         return json(okItem(raw));
       },
     });
@@ -447,7 +451,9 @@ describe('tRPC GET batching', () => {
       api.call(webauthn1, {}),
       api.call(webauthn2, {}),
     ]);
-    expect(seen).toHaveLength(17);
+    // trade1 + trade2 coalesce through /api/v1/together (never ?batch=1), while the other 15 calls stay unbatched.
+    expect(seen).toHaveLength(16);
+    expect(seen.filter((call) => call.url.startsWith('/api/v1/together'))).toHaveLength(1);
     for (const call of seen) expect(call.url).not.toContain('batch=1');
 
     // Notify is in the allowlist and collapses concurrent GETs into one batch.
