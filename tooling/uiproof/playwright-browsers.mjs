@@ -132,6 +132,7 @@ const LINUX_VULKAN_GPU_ARGS = Object.freeze([
   '--enable-features=Vulkan',
   '--ignore-gpu-blocklist',
   '--num-raster-threads=1',
+  '--disable-gpu-rasterization', // raster on the Radeon 680M scrambles text in screenshots; drawing without it costs the same processor time
 ]);
 
 /**

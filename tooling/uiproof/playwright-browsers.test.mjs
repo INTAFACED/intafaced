@@ -114,6 +114,7 @@ test('headlessChromiumArgs enables Vulkan on Linux with /dev/dri/renderD128 off 
     '--enable-features=Vulkan',
     '--ignore-gpu-blocklist',
     '--num-raster-threads=1',
+    '--disable-gpu-rasterization',
     '--disable-dev-shm-usage',
   ]);
   assert.deepEqual(headlessChromiumArgs({ platform: 'linux', env: { BOX_CHROME_GPU: '0' }, hasDri: () => true }), [
