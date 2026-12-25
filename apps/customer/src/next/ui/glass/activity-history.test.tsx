@@ -42,23 +42,30 @@ test('the first-trade prompt needs a fresh empty account, the missing results be
   expect(text('.a-week:not([disabled])')).not.toContain('no trade ended');
   draw(empty);
   expect(box.querySelector('.a-begin')).not.toBeNull();
-  draw({
-    ...empty,
-    trades: [
-      {
-        id: 'flat',
-        market: 'ETH-PERP',
-        side: 'long',
-        size: '1',
-        entry: '100',
-        exit: '100',
-        openedAt: today,
-        closedAt: today + 1,
-        result: '0',
-        ended: 'by hand',
-      },
-    ],
-  });
+  const flat = {
+    id: 'flat',
+    market: 'ETH-PERP',
+    side: 'long',
+    size: '1',
+    entry: '100',
+    exit: '100',
+    openedAt: today,
+    closedAt: today + 1,
+    result: '0',
+    ended: 'by hand',
+  } as const;
+  const winner = { ...flat, result: '1', exit: '101' };
+  draw({ ...empty, days: [], weeks: [], uncounted: 'A fee cannot be counted.', trades: [winner] });
+  expect(text('.a-lead')).toContain('1 of 1');
+  const won = { ...empty, days: [{ ...days[0]!, won: 1 }], weeks: [{ ...weeks[0]!, won: 1 }], trades: [winner] };
+  draw(won, 'old');
+  expect(text('.a-week:not([disabled])')).toContain('1 of 1 won (last read)');
+  expect(text('.a-lead')).toContain('1 of 1 last read');
+  draw({ ...won, untold: [{ market: 'BTC-PERP', at: today + 2 }] });
+  expect(text('.a-week:not([disabled])')).toContain('1 of 1 won (partial)');
+  expect(text('.a-lead')).toContain('1 of 1 counted');
+  expect(box.querySelector('.a-split')).toBeNull();
+  draw({ ...empty, trades: [flat] });
   expect(text('.a-week:not([disabled])')).toContain('0 of 1 won');
   expect(text('.a-lead')).toContain('0 of 1');
   draw({ ...empty, untold: [{ market: 'ETH-PERP', at: today + 1 }] });

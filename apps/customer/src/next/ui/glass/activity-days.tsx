@@ -190,12 +190,12 @@ export function Days({
     zero = `${((won / (won + lost)) * 100).toFixed(1)}%`;
   const missing = useMemo(() => new Set(left.map((t) => keyDay(t.at))), [left]);
   const tally = (d: Day, incomplete: boolean, ended: number): string =>
-    incomplete
-      ? 'trades missing'
-      : checking
-        ? 'checking…'
-        : ended || d.won + d.lost
-          ? `${d.won} of ${ended || d.won + d.lost} won`
+    ended
+      ? `${d.won} of ${ended} won${incomplete ? ' (partial)' : checking ? ' (last read)' : ''}`
+      : incomplete
+        ? 'trades missing'
+        : checking
+          ? 'checking…'
           : 'no trade ended';
   const cells: JSX.Element[] = [];
   for (let r = 0; r < s.rows; r++) {
@@ -255,7 +255,7 @@ export function Days({
             type="button"
             data-day={at}
             aria-pressed={on}
-            aria-label={`${longDay(at)}, ${cash(d.cents, true)}, ${partial || checking || ended > d.won + d.lost ? tally(d, partial, ended) : `${d.won} won, ${d.lost} lost`}`}
+            aria-label={`${longDay(at)}, ${cash(d.cents, true)}, ${tally(d, partial, ended)}`}
             onClick={() => put(on ? { span: null, open: null } : { span: daySpan(at), open: null })}
           >
             <span className="a-top">
@@ -270,7 +270,7 @@ export function Days({
             ) : (
               <Blocks of={s.trades.get(key) ?? []} k={k} base={base} />
             )}
-            {counts && (partial || ended || d.won + d.lost) ? <span className="a-won">{tally(d, partial, ended)}</span> : null}
+            {counts && (partial || ended) ? <span className="a-won">{tally(d, partial, ended)}</span> : null}
           </button>
         </Pane>,
       );

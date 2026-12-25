@@ -2,7 +2,7 @@
 import { useMemo, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import type { Dec, Plug, Trade } from '../../plug.ts';
 import { largestFirst } from '../../base/all-of-it.ts';
-import { add, isZero } from '../../base/dec.ts';
+import { add, isZero, sign } from '../../base/dec.ts';
 import { closedParts, noneEnded } from '../../base/ended.ts';
 import type { Day } from '../../plug/money.ts';
 import { madeIn, partsIn, withRest } from '../columns/cents.ts';
@@ -221,9 +221,10 @@ export function Lead({
     gap = useGap(plug.seen?.activity),
     sums = useMemo(() => (read ? madeIn(days) : null), [read, days]),
     [closed, funding, fees] = sums ? partsIn(sums) : [gap, gap, gap],
-    won = days.reduce((n, d) => n + d.won, 0),
     busy = days.filter((d) => Number(d.booked)).length,
     ended = useMemo(() => [...trades.values()].flat(), [trades]),
+    won = ended.filter((t) => sign(t.result) > 0).length,
+    label = left.length ? ' counted' : history === 'checking' ? ' last read' : '',
     parts = !!sums && closedParts(sums),
     [whole, cents] = (sums ? cash(sums.made, true) : gap).split('.');
   const fact = (n: string, v: ReactNode, more?: ReactNode): JSX.Element => (
@@ -264,8 +265,8 @@ export function Lead({
         {fact('Fees', <span className={tone(sums?.fees)}>{fees}</span>)}
         {fact(
           'Won',
-          ended.length ? `${won} of ${ended.length}` : '–',
-          ended.length ? (
+          ended.length ? `${won} of ${ended.length}${label}` : '–',
+          ended.length && !label ? (
             <i className="a-split">
               <i style={{ width: `${(won / ended.length) * 100}%` }} />
             </i>
