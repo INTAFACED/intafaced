@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        rooms: ['crash', 'home,money', 'desk,markets']
+        rooms: ['speed', 'first,signin,signup,borrow', 'desk,desk+keys,desk+search', 'desk+desks,desk+add,desk+box,desk+settings,desk+markets', 'home,home+search,markets','coin,coin+long', 'money,add,send,home+tab,money+tab', 'desk+alt,desk+review', 'activity,account,safe,deal,replay']
     defaults:
       run:
         shell: bash
@@ -37,7 +37,7 @@ jobs:
       - name: Look
         run: |
           cd "$RUNNER_TEMP/look" && . ./run.env
-          if [ '${{ matrix.rooms }}' = crash ]; then AFTER=9000 ROOMS=home,desk,markets,coin node crash.mjs fronts/customer rooms.json.gz "out/$TAG" chrome; elif [ '${{ matrix.rooms }}' = eighty ]; then node eighty.mjs fronts/customer rooms.json.gz "out/$TAG"; elif [ '${{ matrix.rooms }}' = speed ]; then node speed.mjs fronts/customer rooms.json.gz "out/$TAG"; else node look.mjs fronts/customer rooms.json.gz "out/$TAG" '${{ matrix.rooms }}'; fi
+          if [ '${{ matrix.rooms }}' = speed ]; then node speed.mjs fronts/customer rooms.json.gz "out/$TAG"; else node look.mjs fronts/customer rooms.json.gz "out/$TAG" '${{ matrix.rooms }}'; fi
           mv "out/$TAG/said.json" "out/$TAG/said-${{ strategy.job-index }}.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

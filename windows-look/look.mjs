@@ -53,6 +53,7 @@ const ACTS = {
   'desk+box': (p) => p.keyboard.press('Alt+m'),
   'desk+settings': (p) => p.keyboard.press(','),
   'desk+markets': (p) => p.locator('footer button', { hasText: 'Markets' }).first().click(),
+  'coin+long': async (p) => { await p.getByRole('button', { name: 'Long', exact: true }).first().click(); await p.waitForTimeout(700); await p.getByRole('button', { name: '$500', exact: true }).first().click(); },
   'home+search': async (p) => { await p.keyboard.press('Control+k'); await p.waitForTimeout(500); await p.keyboard.type('btc'); },
 };
 const all = [...Object.keys(app.rooms), ...Object.keys(ACTS)].map((name) => [name, name.split('+')[0]]);
