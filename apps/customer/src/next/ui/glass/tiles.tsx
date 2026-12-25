@@ -163,7 +163,7 @@ export function Tiles({
     if (reading) {
       const held: Tile[] = Array.from(mine).flatMap((id) => {
         const a = known(plug.daily?.asset(id).read());
-        return a ? [{ id: a.id, why: { is: 'world' as const, words: 'Yours' } }] : [];
+        return a ? [{ id: a.id, why: { is: 'world' as const, words: reading.borrowed ? 'In account' : 'Yours' } }] : [];
       });
       const more = reading.snapshot
         ? WORLD.flatMap(([id, words]): Tile[] =>
@@ -192,7 +192,11 @@ export function Tiles({
       <Pane className="list-empty" label="Markets">
         <Title press={() => open('', { k: 'markets' })}>Markets</Title>
         <div className="list">
-          <Why what="The markets" of={[plug.daily?.assets]} none="No market of yours is traded right now." />
+          <Why
+            what="The markets"
+            of={[plug.daily?.assets]}
+            none={reading?.borrowed ? 'No markets in this account are trading right now.' : 'No market of yours is traded right now.'}
+          />
         </div>
       </Pane>
     );

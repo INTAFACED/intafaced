@@ -132,7 +132,7 @@ function HomeDetail({ way, lead }: { way: RoomProps; lead: string | undefined })
     return (
       <Pane className="stage dock read-chart" edge={20}>
         <CoinIs id={id} shown={null} free={false} readOnly />
-        {market ? <TradeCard market={market} a={asset} quiet /> : null}
+        {market ? <TradeCard market={market} a={asset} quiet borrowed={reading.borrowed} /> : null}
       </Pane>
     );
   return <Dock {...way} trail={way.trail.length ? way.trail : [{ k: 'coin', id }]} />;

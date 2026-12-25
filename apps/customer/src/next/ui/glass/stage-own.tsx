@@ -304,10 +304,12 @@ export function TradeCard({
   market,
   a,
   quiet,
+  borrowed,
 }: {
   market: MarketId;
   a: Asset | null;
   /** Beside a form: only how it stands. */ quiet?: boolean;
+  borrowed?: boolean;
 }): JSX.Element | null {
   const plug = usePlug(),
     go = useGo(),
@@ -326,7 +328,7 @@ export function TradeCard({
     <Group
       name={
         <>
-          Your <span className={p.side}>{p.side}</span> {p.leverage}×
+          {borrowed ? 'Account ·' : 'Your'} <span className={p.side}>{p.side}</span> {p.leverage}×
         </>
       }
       more={`${many(p.size)} ${a.symbol}, ${cash(p.value).split('.')[0]}`}
