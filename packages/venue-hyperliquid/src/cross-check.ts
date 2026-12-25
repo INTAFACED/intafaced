@@ -59,7 +59,7 @@ function libraryRebuilt(action: Record<string, unknown>): Record<string, unknown
 
 const PLACEHOLDER_SIGNATURE = `0x${'11'.repeat(64)}1b` as const;
 
-export interface CrossCheckInput {
+interface CrossCheckInput {
   readonly action: Record<string, unknown>;
   readonly vaultAddress: string | null;
   readonly nonce: string;

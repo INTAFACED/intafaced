@@ -32,7 +32,7 @@ export const HL_TESTNET_WALLET_CHAIN_ID = 421_614;
  * External: Hyperliquid docs (for-developers/api/usdc, Legacy Bridge): a deposit "is credited to the account that sent it".
  * A deposit is credited "in less than 1 minute".
  */
-export const HL_TESTNET_DEPOSIT_ROUTE: UserVenueDepositRoute = {
+const HL_TESTNET_DEPOSIT_ROUTE: UserVenueDepositRoute = {
   chainId: HL_TESTNET_WALLET_CHAIN_ID,
   token: HL_TESTNET_BRIDGE_PAYS.token,
   tokenDecimals: HL_TESTNET_BRIDGE_PAYS.tokenDecimals,
@@ -46,7 +46,7 @@ export const HL_TESTNET_DEPOSIT_ROUTE: UserVenueDepositRoute = {
   arrivalSeconds: 60,
 };
 
-export interface UserVenueServerInfo {
+interface UserVenueServerInfo {
   readonly chainId: number;
   readonly deposit: UserVenueDepositRoute | null;
   readonly source?: ReplaySource;
@@ -58,7 +58,7 @@ export interface VenueWalletReads {
   readonly perpDexs: readonly string[];
 }
 
-export interface ReplaySource {
+interface ReplaySource {
   readonly kind: 'hl-recorded' | 'hl-testnet' | 'practice';
   readonly recording: string | null;
   readonly trader: string | null;
@@ -77,7 +77,7 @@ const READ_BY_PATH: ReadonlyMap<string, ReadRoute> = new Map(
   Object.entries(USER_VENUE_READS).map(([name, spec]): [string, ReadRoute] => [spec.path, { name, args: spec.args }]),
 );
 
-export interface UserVenueRequest {
+interface UserVenueRequest {
   readonly method: string;
   readonly path: string;
   readonly rawBody: string;
@@ -355,7 +355,7 @@ export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): h
   };
 }
 
-export interface StartHyperliquidVenueOptions {
+interface StartHyperliquidVenueOptions {
   readonly host: string;
   readonly port: number;
   readonly appEnv: string | null | undefined;

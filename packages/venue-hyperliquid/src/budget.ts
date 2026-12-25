@@ -44,7 +44,7 @@ interface Spent {
   readonly lane: VenueLane;
 }
 
-export interface BudgetRefusal {
+interface BudgetRefusal {
   readonly reason: 'background_share_spent' | 'box_limit' | 'account_share_spent' | 'nobody_waits';
   readonly retryInMs: number;
 }

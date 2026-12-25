@@ -30,7 +30,7 @@ export function marginTiersOf(entry: { [key: string]: Json }, tables: MarginTabl
   });
 }
 
-export interface HlHeldPosition {
+interface HlHeldPosition {
   readonly size: Amount;
   readonly value: Amount;
   readonly isolatedCash: Amount | null;
@@ -53,7 +53,7 @@ export function heldPosition(state: { [key: string]: Json }, coin: string): HlHe
   return FLAT;
 }
 
-export interface LiquidationAfterFill {
+interface LiquidationAfterFill {
   readonly tiers: readonly HlMarginTier[];
   readonly held: HlHeldPosition;
   readonly order: {

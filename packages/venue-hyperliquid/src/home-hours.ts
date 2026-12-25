@@ -357,7 +357,7 @@ function lastCloseAt({ closes, timeZone, until }: HomeHours, nowMs: number): Dat
   return null;
 }
 
-export type HomeTerms = Pick<UserVenueMarket, 'session' | 'tradingHours'>;
+type HomeTerms = Pick<UserVenueMarket, 'session' | 'tradingHours'>;
 
 /** What is published about each market's home market at one moment; a market with no published schedule is not known. */
 export function homeTermsAt(now: Date): (coin: string) => HomeTerms {

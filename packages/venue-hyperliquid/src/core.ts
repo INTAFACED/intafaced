@@ -259,7 +259,7 @@ export interface HlMarket {
   readonly dex: HlDex | null;
 }
 
-export interface HlDex {
+interface HlDex {
   readonly name: string;
   readonly fullName: string;
   readonly collateral: HlToken | null;
@@ -267,7 +267,7 @@ export interface HlDex {
   readonly openInterestCapNotional: Amount | null;
 }
 
-export interface HlToken {
+interface HlToken {
   readonly name: string;
   readonly wire: string;
   readonly weiDecimals: number;

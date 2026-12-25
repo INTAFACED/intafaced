@@ -21,7 +21,7 @@ export type BuiltIntentKind =
   | 'create_sub_account'
   | 'sub_account_transfer';
 
-export type BuiltIntent = Extract<VenueIntent, { kind: BuiltIntentKind }>;
+type BuiltIntent = Extract<VenueIntent, { kind: BuiltIntentKind }>;
 
 export const NOT_OFFERED: Readonly<Record<Exclude<VenueIntent['kind'], BuiltIntentKind>, string>> = {
   set_position_mode: 'a position mode switch is not offered: the venue holds one net position per contract',

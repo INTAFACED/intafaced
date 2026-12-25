@@ -10,7 +10,7 @@ import { arr, messageOf, obj, str, type Json } from './wire-json.js';
  * (developers.circle.com/cctp/concepts/cctp-on-hypercore; Hyperliquid docs, exchange endpoint, "Send to EVM with data").
  * TESTNET ONLY: every address below is a test network's, and nothing here can name another.
  */
-export interface FastWithdrawalChain extends UserVenueWithdrawalNetwork {
+interface FastWithdrawalChain extends UserVenueWithdrawalNetwork {
   /** External: Circle's own number for the network (developers.circle.com/cctp/concepts/supported-chains-and-domains). */
   readonly domain: number;
   readonly rpcUrl: string;
@@ -18,7 +18,7 @@ export interface FastWithdrawalChain extends UserVenueWithdrawalNetwork {
   readonly logRange: number;
 }
 
-export const FAST_WITHDRAWAL_CHAINS: readonly FastWithdrawalChain[] = [
+const FAST_WITHDRAWAL_CHAINS: readonly FastWithdrawalChain[] = [
   {
     chainId: 421_614,
     network: 'Arbitrum Sepolia',
@@ -92,7 +92,7 @@ export interface FastWithdrawalArrival {
   readonly arrivedAt: Date;
 }
 
-export interface FastWithdrawalOpen {
+interface FastWithdrawalOpen {
   readonly chain: FastWithdrawalChain;
   readonly networkFee: Amount;
   readonly arrivalSeconds: number | null;
@@ -111,7 +111,7 @@ interface Message {
  * whose hook data CoreDepositWallet fills with the Hyperliquid account it came from and the nonce that account signed. Only a message
  * the CoreDepositWallet itself burnt counts: anybody can write the same hook data into a burn of their own.
  */
-export function readMessage(data: string): Message | null {
+function readMessage(data: string): Message | null {
   const d = data.slice(2).toLowerCase();
   if (d.length < 256 || Number.parseInt(d.slice(0, 64), 16) !== HYPER_EVM_DOMAIN) return null;
   if (d.slice(88, 128) !== TOKEN_MESSENGER.slice(2)) return null;

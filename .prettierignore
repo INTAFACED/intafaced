@@ -20,6 +20,9 @@ apps/admin/next-env.d.ts
 # The venue's answers as the recorder writes them (packages/venue-hyperliquid/src/recorded.ts), one line a file.
 packages/venue-hyperliquid/recordings/
 
+# Recorded answers and signing vectors the tests read, one line a file like the recordings above.
+packages/venue-hyperliquid/src/fixtures/
+
 # The new front's contract, written once for the screens' own design ground and for this app, and the same file in both.
 apps/customer/src/next/plug/
 apps/customer/src/next/plug.ts

@@ -1,7 +1,7 @@
 import { parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import type { UserVenueMarket } from '@intafaced/venue-contracts';
 
-export type ReadMarketTerm =
+type ReadMarketTerm =
   | 'symbol'
   | 'kind'
   | 'baseAsset'

@@ -107,8 +107,8 @@ function isApproveAgentTypedData(typed: unknown): typed is UserSignedTypedData {
   );
 }
 
-export const AGENT_NAME_MAX_LENGTH = 16;
-export const AGENT_NAME_WITH_EXPIRY_MAX_LENGTH = 15;
+const AGENT_NAME_MAX_LENGTH = 16;
+const AGENT_NAME_WITH_EXPIRY_MAX_LENGTH = 15;
 
 export const SUB_ACCOUNT_NAME_MAX_LENGTH = 16;
 const EXPIRY_IN_NAME = / valid_until \d+$/;
@@ -164,7 +164,7 @@ const TIF_WIRE: Record<VenueTimeInForce, 'Gtc' | 'Ioc' | 'Alo'> = { GTC: 'Gtc', 
  */
 const FAR_PRICE = /(too far|away) from (the )?(oracle|reference)/i;
 
-export function classifyVenueError(venueId: string, text: string, asOf: Date): VenueSubmitOutcome {
+function classifyVenueError(venueId: string, text: string, asOf: Date): VenueSubmitOutcome {
   if (/invalid nonce:\s*duplicate nonce/i.test(text)) return { definite: false, reason: 'already_submitted' };
   if (/cloid|client order id/i.test(text) && /duplicate|already/i.test(text)) return { definite: false, reason: 'already_submitted' };
   const code: VenueRefusalCode = /\bnonce\b/i.test(text)

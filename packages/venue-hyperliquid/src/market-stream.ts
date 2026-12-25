@@ -18,23 +18,23 @@ export interface MarketStreamSocket {
   onerror: (() => void) | null;
 }
 
-export interface BookStreamEvent {
+interface BookStreamEvent {
   readonly payload: { [key: string]: Json };
   readonly timeMs: number;
   readonly afterDrop: boolean;
 }
 
-export interface BookStreamWatcher {
+interface BookStreamWatcher {
   readonly onBook: (event: BookStreamEvent) => void;
   readonly onRefusal: (detail: string) => void;
 }
 
-export interface TradesStreamWatcher {
+interface TradesStreamWatcher {
   readonly onTrades: (trades: readonly { readonly [key: string]: Json }[]) => void;
   readonly onRefusal: (detail: string) => void;
 }
 
-export interface MarksStreamWatcher {
+interface MarksStreamWatcher {
   readonly onMarks: (marks: ReadonlyMap<string, string>, whole: boolean) => void;
   readonly onRefusal: (detail: string) => void;
 }
@@ -56,15 +56,15 @@ export interface MarketStreamOptions {
 }
 
 export const BOOK_FRESH_MS = 2_000;
-export const BOOK_QUIET_MS = 10_000;
-export const CTXS_FRESH_MS = 30_000;
-export const LISTING_FRESH_MS = 300_000;
-export const REST_TRADES = 10;
+const BOOK_QUIET_MS = 10_000;
+const CTXS_FRESH_MS = 30_000;
+const LISTING_FRESH_MS = 300_000;
+const REST_TRADES = 10;
 export const PING_MS = 15_000;
 export const SILENT_MS = 40_000;
-export const IDLE_MS = 120_000;
+const IDLE_MS = 120_000;
 const KEPT_INTERVALS: ReadonlySet<string> = new Set(['15m', '30m', '1h', '2h', '4h', '8h', '12h', '1d', '3d', '1w', '1M']);
-export const KEPT_IDLE_MS = 86_400_000;
+const KEPT_IDLE_MS = 86_400_000;
 export const LIVE_WAIT_MS = 1_000;
 const MAX_SUBSCRIPTIONS = 200;
 const RECONNECT_MS = 5_000;

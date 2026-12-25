@@ -7,7 +7,7 @@ import { HyperliquidReads } from './reads.js';
 /**
  * External: Hyperliquid limits each IP to 1,200 request weight a minute.
  */
-export interface HyperliquidWalletReadsOptions {
+interface HyperliquidWalletReadsOptions {
   readonly fetch: FetchLike;
   readonly clock?: () => Date;
   readonly timeoutMs?: number;

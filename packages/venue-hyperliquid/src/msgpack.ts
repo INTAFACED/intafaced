@@ -4,7 +4,7 @@
 
 export type MsgpackValue = null | boolean | number | bigint | string | readonly MsgpackValue[] | { readonly [key: string]: MsgpackValue };
 
-export class MsgpackEncodeError extends Error {
+class MsgpackEncodeError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'MsgpackEncodeError';
