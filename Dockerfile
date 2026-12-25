@@ -84,7 +84,6 @@ COPY packages/safe-regex/package.json        packages/safe-regex/
 COPY packages/service-kit/package.json       packages/service-kit/
 COPY packages/telemetry/package.json         packages/telemetry/
 COPY packages/ui/package.json                packages/ui/
-COPY packages/venue-adapter/package.json     packages/venue-adapter/
 COPY packages/venue-contracts/package.json   packages/venue-contracts/
 COPY packages/venue-sim/package.json         packages/venue-sim/
 COPY packages/venue-hyperliquid/package.json packages/venue-hyperliquid/
