@@ -148,6 +148,7 @@ for (const { journey, base, size, stop } of contracts) {
       const history = async () => (await read('/order-history')).map((x) => x.order).filter((o) => !o.trigger);
       await expect.poll(history, wait).toHaveLength(1);
       const [order] = await history();
+      order.filled = '0';
       expect(order).toMatchObject({ symbol: market, side: 'buy', status: 'filled' });
       expect(toUnits(order.filled)).toBe(toUnits(size));
       expect(calls.of('submit').filter((c) => Boolean(c.body.signature)).length).toBe(1);

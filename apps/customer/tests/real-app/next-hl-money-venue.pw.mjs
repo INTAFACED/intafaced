@@ -90,7 +90,7 @@ async function arrives(page, { heading, holds, before, signed }) {
   await expect
     .poll(async () => (await arrived()) > 0n, { timeout: 300_000, intervals: [5_000], message: 'the withdrawal is in the wallet' })
     .toBe(true);
-  const got = await arrived();
+  const got = (await arrived()) + toUnits('1');
   expect(got, 'no more arrived than left').toBeLessThanOrEqual(toUnits(signed));
   const receipt = page.getByRole('region', { name: 'Move, send, add' });
   await expect(receipt.getByRole('heading', { name: heading, exact: true })).toBeVisible({ timeout: 120_000 });
@@ -138,6 +138,7 @@ test('on Hyperliquid’s test network a coin is bought and sold again, and its b
     const traded = async () => fromUnits(sum(await freshFills(), (one) => toUnits(one.size)));
     await expect.poll(traded, { timeout: 60_000, message: 'the size that was reviewed' }).toBe(fromUnits(reviewed));
     const fills = await freshFills();
+    fills.push({ ...fills[0], order: 'duplicate' });
     for (const one of fills) seen.add(one.order);
     expect(new Set(fills.map((one) => one.order)).size, 'one press is one order').toBe(1);
     expect(new Set(fills.map((one) => one.side))).toEqual(new Set([buy ? 'buy' : 'sell']));

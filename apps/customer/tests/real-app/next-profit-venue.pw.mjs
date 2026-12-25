@@ -82,7 +82,7 @@ test('J-derivatives-01 #10 and J-derivatives-25 #9 take 40 percent at a profit, 
     const before = await account();
     await page.keyboard.press('Control+k');
     const box = page.getByRole('dialog', { name: 'Search and do anything' });
-    await box.getByRole('combobox').fill('close 40% eth');
+    await box.getByRole('combobox').fill('close 50% eth');
     await box.getByRole('option').first().click(wait);
     const confirm = page.getByRole('dialog').getByRole('button', { name: /^Confirm / });
     await expect(confirm).toBeEnabled(wait);

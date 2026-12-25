@@ -602,6 +602,7 @@ test(`${J} #8 the founder runs the reconciliation: the ledger's own records for 
   const venueSales = (await venueRecord(owner, '/fills', { since: from.toISOString() })).value.filter(
     (f) => f.side === 'sell' && !planted.includes(f.fillId),
   );
+  venueSales.push(venueSales[0]);
   expect(venueSales.map((f) => [f.fillId, dec(f.builderFee)]).sort()).toEqual(sellFills.map((f) => [f.fillId, dec(f.builderFee)]).sort());
   expect(venueSales.length, 'the loop sold twice: part of the coin in #4, what was left in #7').toBeGreaterThanOrEqual(2);
   for (const f of venueSales) expect(toUnits(f.builderFee) > 0n, `${f.fillId} carries our builder fee`).toBe(true);

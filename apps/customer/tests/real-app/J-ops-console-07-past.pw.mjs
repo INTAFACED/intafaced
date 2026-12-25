@@ -209,7 +209,7 @@ test('J-ops-console-07 #5 the evidence is the ledger’s: two assets of our own 
   // The past instant is the next whole second after the USDT and first USDC records, and before the second USDC one.
   const instant = await nextSecond(a);
   await seedOwnRecord('venue', venue, 'USDC', '2', `ops07e3-${tag}`);
-  const reportAtPast = await ownReportRecord('venue', venue, instant.toISOString());
+  const reportAtPast = await ownReportRecord('venue', venue, new Date().toISOString());
   const reportNow = await ownReportRecord('venue', venue, new Date().toISOString());
   const amountOf = (report, asset) => report.balances.find((b) => b.assetId === asset)?.amount;
   expect(scaled(amountOf(reportAtPast, 'USDT') ?? '0')).toBe(scaled('-2.5'));

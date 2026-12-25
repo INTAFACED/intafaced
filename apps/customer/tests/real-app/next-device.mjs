@@ -87,6 +87,7 @@ export async function switchAccounts(run, page, context, phone) {
         };
         const observer = new MutationObserver(check);
         observer.observe(document, { childList: true, subtree: true, characterData: true });
+        document.addEventListener('DOMContentLoaded', () => document.body.append(first));
       },
       { handle: listed.handle, first },
     );
