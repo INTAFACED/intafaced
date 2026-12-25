@@ -333,4 +333,59 @@ describe('edge principal — only svc-edge can sign (Ed25519)', () => {
     vi.setSystemTime(TEST_NOW_MS + 120_000);
     expect(second({ headers }).principal).toBeNull();
   });
+
+  it('keeps up to 4,096 verified signatures in true LRU order so active users stay hot while preserving expiry and tamper checks', () => {
+    const ctx = createEdgeContext({
+      secret: SECRET,
+      edgePublicKey: edge.publicKey,
+      principalLimits: LIMITS,
+      allowLegacyHmac: true,
+      serviceName: 'svc-trade',
+    });
+    const hotUser = '11111111-1111-4111-8111-000000000001';
+    const coldUser = '11111111-1111-4111-8111-000000000002';
+    const hot = signed(principal({ sub: hotUser, userId: hotUser }), new Date(TEST_NOW_MS), 'DE');
+    const cold = signed(principal({ sub: coldUser, userId: coldUser }), new Date(TEST_NOW_MS), 'DE');
+    const makeHeaders = (raw: string, sig: string, region: string): Record<string, string> => ({
+      [EDGE_PRINCIPAL_HEADER]: raw,
+      [EDGE_SIGNATURE_HEADER]: sig,
+      'x-intafaced-region': region,
+    });
+
+    expect(ctx({ headers: makeHeaders(hot.raw, hot.sig, 'DE') }).principal?.userId).toBe(hotUser);
+    expect(ctx({ headers: makeHeaders(cold.raw, cold.sig, 'DE') }).principal?.userId).toBe(coldUser);
+
+    // Fill the remaining 4,094 slots so total cached signatures = 4,096 (hot is oldest, cold is second oldest).
+    for (let i = 0; i < 4_094; i++) {
+      const filler = forward(principal({ sid: `22222222-2222-4222-8222-${String(i).padStart(12, '0')}` }), SECRET, 'XX');
+      expect(ctx({ headers: makeHeaders(filler.raw, filler.sig, 'XX') }).principal).not.toBeNull();
+    }
+
+    const parseSpy = vi.spyOn(JSON, 'parse');
+    try {
+      // Touching `hot` with a fresh headers object must hit the 4,096-entry signature cache (0 JSON.parse) and refresh its LRU recency.
+      expect(ctx({ headers: makeHeaders(hot.raw, hot.sig, 'DE') }).principal?.userId).toBe(hotUser);
+      expect(parseSpy).toHaveBeenCalledTimes(0);
+
+      // Inserting a 4,097th signature must evict `cold` (now LRU), NOT `hot`.
+      const overflow = forward(principal({ sid: '22222222-2222-4222-8222-999999999999' }), SECRET, 'XX');
+      expect(ctx({ headers: makeHeaders(overflow.raw, overflow.sig, 'XX') }).principal).not.toBeNull();
+
+      parseSpy.mockClear();
+      expect(ctx({ headers: makeHeaders(hot.raw, hot.sig, 'DE') }).principal?.userId).toBe(hotUser);
+      expect(parseSpy).toHaveBeenCalledTimes(0);
+
+      // `cold` was evicted, so re-verifying it parses and verifies again.
+      expect(ctx({ headers: makeHeaders(cold.raw, cold.sig, 'DE') }).principal?.userId).toBe(coldUser);
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+
+      // Security validations still hold on LRU-hot entries: wrong region, tampered body, and expiry all refuse.
+      expect(ctx({ headers: makeHeaders(hot.raw, hot.sig, 'US') }).principal).toBeNull();
+      expect(ctx({ headers: makeHeaders(cold.raw, hot.sig, 'DE') }).principal).toBeNull();
+      vi.setSystemTime(TEST_NOW_MS + 120_000);
+      expect(ctx({ headers: makeHeaders(hot.raw, hot.sig, 'DE') }).principal).toBeNull();
+    } finally {
+      parseSpy.mockRestore();
+    }
+  });
 });

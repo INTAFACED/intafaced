@@ -13,6 +13,27 @@ import { assertTradingLevel, type UserVenueDoor } from './user-venue-door.js';
 const DECIMAL_RE = /^\d+(\.\d+)?$/;
 const CLIENT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const VENUE_ALGO_KINDS = ['twap'] as const;
+const VENUE_ALGO_SLICE_VIEW_CONCURRENCY = 8;
+
+async function mapBounded<T, R>(items: readonly T[], concurrency: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results: R[] = Array.from({ length: items.length });
+  const entries = items.entries();
+  let failed = false;
+  const worker = async () => {
+    for (const [index, item] of entries) {
+      if (failed) return;
+      try {
+        results[index] = await fn(item);
+      } catch (err) {
+        failed = true;
+        throw err;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+  return results;
+}
 
 export interface VenueAlgoRequest {
   readonly owner?: unknown;
@@ -489,12 +510,18 @@ export class VenueAlgoOrders {
   }
 
   private async view(row: VenueAlgoOrder): Promise<VenueAlgoView> {
+    const upTo = Math.min(row.nextSlice + 1, row.plan.length);
+    const sliceIndices = Array.from({ length: upTo }, (_, i) => i);
+    const [reads, pausedByPlatform] = await Promise.all([
+      mapBounded(sliceIndices, VENUE_ALGO_SLICE_VIEW_CONCURRENCY, async (i) => {
+        const key = venueAlgoKey(row, i);
+        return { i, key, sent: await this.deps.agent.orderOf(row, key) };
+      }),
+      row.status === 'active' || row.status === 'sending' ? this.halted(row) : Promise.resolve(false),
+    ]);
     const children: VenueAlgoSliceView[] = [];
     let filled = ZERO;
-    const upTo = Math.min(row.nextSlice + 1, row.plan.length);
-    for (let i = 0; i < upTo; i += 1) {
-      const key = venueAlgoKey(row, i);
-      const sent = await this.deps.agent.orderOf(row, key);
+    for (const { i, key, sent } of reads) {
       if (!sent || sent.state === 'not_sent') continue;
       if (sent.order) filled += sent.order.filled;
       children.push({
@@ -524,7 +551,7 @@ export class VenueAlgoOrders {
       triggerSource: 'last',
       triggeredAt: row.triggeredAt?.toISOString() ?? null,
       awaitingTrigger: row.status === 'active' && row.triggerPrice !== null && row.triggeredAt === null,
-      pausedByPlatform: (row.status === 'active' || row.status === 'sending') && (await this.halted(row)),
+      pausedByPlatform,
       slicesPlanned: row.plan.length,
       nextSliceIndex: row.nextSlice,
       childrenEmitted: children.length,

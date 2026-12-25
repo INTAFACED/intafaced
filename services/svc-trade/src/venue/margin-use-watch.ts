@@ -76,6 +76,11 @@ const ORDERED_LATELY_AGAIN_MS = 5 * 60_000;
 const REST_AGAIN_MS = 60 * 60_000;
 /** So many accounts failed one after another: it is the venue and not the account. */
 const DOWN_AFTER = 3;
+const MARK_CACHE_MAX = 20_000;
+const READ_CONCURRENCY = 4;
+
+const markCacheKey = (a: MarginUseAccount, level: Amount) =>
+  `${a.userId}|${a.venueId}|${a.owner.toLowerCase()}|${a.subAccount ?? '-'}|${formatAmount(level)}`;
 
 type SignedAccount = OwnerSignedAccount & { readonly userId: string };
 
@@ -116,12 +121,30 @@ const refusedForNow = (err: unknown): boolean => err instanceof VenueRefusalErro
 export class MarginUseWatch {
   private listed: { venueId: string; at: number; accounts: readonly SignedAccount[]; ordered: ReadonlyMap<string, number> } | null = null;
   private lastReads: { venueId: string; byTag: Map<string, MarginRead> } | null = null;
+  private readonly markCache = new Map<string, MarginUseMark | null>();
   private readonly filledMs = new Map<string, number>();
   private readonly failedMs = new Map<string, number>();
   private rest: { credit: number; atMs: number } | null = null;
   private said: { atMs: number; read: number; failed: number } = { atMs: 0, read: 0, failed: 0 };
 
   constructor(private readonly deps: MarginUseWatchDeps) {}
+
+  private cachedMark(key: string): { readonly hit: true; readonly value: MarginUseMark | null } | { readonly hit: false } {
+    if (!this.markCache.has(key)) return { hit: false };
+    const value = this.markCache.get(key) ?? null;
+    this.markCache.delete(key);
+    this.markCache.set(key, value);
+    return { hit: true, value };
+  }
+
+  private rememberMark(key: string, value: MarginUseMark | null): void {
+    this.markCache.delete(key);
+    this.markCache.set(key, value);
+    if (this.markCache.size > MARK_CACHE_MAX) {
+      const oldest = this.markCache.keys().next().value;
+      if (oldest !== undefined) this.markCache.delete(oldest);
+    }
+  }
 
   /** A fill was seen on this account: it may hold a position from now on, whoever sent the order and whenever. */
   filled(account: UserVenueAccount): void {
@@ -230,23 +253,40 @@ export class MarginUseWatch {
     at: { venue: UserVenue; summaryOf: NonNullable<UserVenue['accountSummary']>; levels: readonly Amount[] },
     pass: Pass,
   ): Promise<void> {
+    if (accounts.length === 0) return;
     let failedInARow = 0;
-    for (const { tag, account, users } of accounts) {
+    const runOne = async ({ tag, account, users }: Watched): Promise<'ok' | 'refused' | 'failed'> => {
       pass.read++;
       try {
         pass.published += await this.readOne({ ...at, account, users });
         this.failedMs.delete(tag);
-        failedInARow = 0;
+        return 'ok';
       } catch (err) {
         pass.failed++;
         process.stderr.write(
           `${JSON.stringify({ level: 'warn', msg: 'trade.margin_use_watch.read_failed', account: tag, message: String(err) })}\n`,
         );
         // It keeps its turn: the next pass, seconds from now, begins with it.
-        if (refusedForNow(err)) return;
+        if (refusedForNow(err)) return 'refused';
         this.failedMs.set(tag, this.deps.now().getTime());
-        failedInARow++;
-        if (failedInARow >= DOWN_AFTER) return;
+        return 'failed';
+      }
+    };
+
+    // Probe the first account (and step sequentially while recovering from failures) so a rate-limited or down venue stops at once.
+    for (let i = 0; i < accounts.length;) {
+      const size = i === 0 || failedInARow > 0 ? 1 : READ_CONCURRENCY;
+      const batch = accounts.slice(i, i + size);
+      i += batch.length;
+      const outcomes = await Promise.all(batch.map(runOne));
+      for (const outcome of outcomes) {
+        if (outcome === 'refused') return;
+        if (outcome === 'ok') {
+          failedInARow = 0;
+        } else {
+          failedInARow++;
+          if (failedInARow >= DOWN_AFTER) return;
+        }
       }
     }
   }
@@ -294,8 +334,10 @@ export class MarginUseWatch {
       return 0;
     }
     const read = await summaryOf(account);
-    await this.deps.keepForMarginHistory(account, read);
-    const published = await this.judge({ venue, account, users, levels, summary: read.value });
+    const [, published] = await Promise.all([
+      this.deps.keepForMarginHistory(account, read),
+      this.judge({ venue, account, users, levels, summary: read.value }),
+    ]);
     await keep(compare(read.value.usedMargin, ZERO) > 0 || (await holds()));
     return published;
   }
@@ -314,17 +356,50 @@ export class MarginUseWatch {
     if (use === null) return 0;
     const marginUse = parseAmount(use);
     const at = this.deps.now();
+
+    const toLoad: { who: MarginUseAccount; level: Amount; key: string }[] = [];
+    const marksByKey = new Map<string, MarginUseMark | null>();
+    for (const userId of users) {
+      const who: MarginUseAccount = { userId, venueId: account.venueId, owner: account.owner, subAccount: account.subAccount };
+      for (const level of levels) {
+        const key = markCacheKey(who, level);
+        const cached = this.cachedMark(key);
+        if (cached.hit) marksByKey.set(key, cached.value);
+        else toLoad.push({ who, level, key });
+      }
+    }
+    if (toLoad.length > 0) {
+      const loaded = await Promise.all(toLoad.map(async ({ who, level, key }) => ({ key, mark: await this.deps.store.mark(who, level) })));
+      for (const { key, mark } of loaded) {
+        this.rememberMark(key, mark);
+        marksByKey.set(key, mark);
+      }
+    }
+
     let published = 0;
     for (const userId of users) {
       const who: MarginUseAccount = { userId, venueId: account.venueId, owner: account.owner, subAccount: account.subAccount };
-      const past: { level: Amount; mark: MarginUseMark }[] = [];
+      const past: { level: Amount; key: string; mark: MarginUseMark; stored: MarginUseMark | null }[] = [];
+      const toRearm: { level: Amount; key: string; next: MarginUseMark }[] = [];
       for (const level of levels) {
-        const mark = (await this.deps.store.mark(who, level)) ?? { crossing: 0, armed: true, marginUse, readAt: at };
+        const key = markCacheKey(who, level);
+        const stored = marksByKey.get(key) ?? null;
+        const mark = stored ?? { crossing: 0, armed: true, marginUse, readAt: at };
         if (summary === null || compare(marginUse, level) < 0) {
-          if (!mark.armed) await this.deps.store.setMark(who, level, { crossing: mark.crossing + 1, armed: true, marginUse, readAt: at });
+          if (!mark.armed) {
+            toRearm.push({ level, key, next: { crossing: mark.crossing + 1, armed: true, marginUse, readAt: at } });
+          }
           continue;
         }
-        past.push({ level, mark });
+        past.push({ level, key, mark, stored });
+      }
+      if (toRearm.length > 0) {
+        await Promise.all(
+          toRearm.map(async ({ level, key, next }) => {
+            await this.deps.store.setMark(who, level, next);
+            this.rememberMark(key, next);
+          }),
+        );
       }
       // One reading is one warning: what jumped past two levels at once is told by the higher one. The marks follow it, so a warning that failed comes again.
       const told = past.findLast((p) => p.mark.armed);
@@ -344,8 +419,16 @@ export class MarginUseWatch {
         });
         published++;
       }
-      for (const { level, mark } of past)
-        await this.deps.store.setMark(who, level, { crossing: mark.crossing, armed: false, marginUse, readAt: at });
+      const toWrite = past.filter(({ stored }) => stored === null || stored.armed || stored.marginUse !== marginUse);
+      if (toWrite.length > 0) {
+        await Promise.all(
+          toWrite.map(async ({ level, key, mark }) => {
+            const next: MarginUseMark = { crossing: mark.crossing, armed: false, marginUse, readAt: at };
+            await this.deps.store.setMark(who, level, next);
+            this.rememberMark(key, next);
+          }),
+        );
+      }
     }
     return published;
   }
