@@ -241,6 +241,7 @@ export const Picks = ({
 export function Press({
   children,
   press,
+  autoFocus,
   off,
   quiet,
   hint = ENTER,
@@ -248,6 +249,7 @@ export function Press({
 }: {
   children: ReactNode;
   press(): void;
+  autoFocus?: boolean;
   off?: boolean;
   quiet?: boolean;
   hint?: string;
@@ -255,7 +257,7 @@ export function Press({
 }): JSX.Element {
   const go = useMeant(step?.words ?? '', !step && !!off, () => (step ? void step.start() : press()));
   return (
-    <button key={step?.words} type="button" className={`press${quiet ? ' quiet' : ''}`} {...go}>
+    <button key={step?.words} type="button" autoFocus={autoFocus} className={`press${quiet ? ' quiet' : ''}`} {...go}>
       {step ? step.words : children}
       {quiet ? null : <kbd>{hint}</kbd>}
     </button>
