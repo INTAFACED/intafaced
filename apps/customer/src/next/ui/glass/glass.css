@@ -1222,6 +1222,23 @@ body {
     }
   }
 }
+/* A low window, such as a laptop's at 125 or 150 %: somebody's open trades stand there whole before any small chart does. */
+@container mid (max-height: 290px) {
+  .home .trades:has(.trade:nth-child(2)) {
+    flex: 1 1 auto;
+    & ~ .watch {
+      display: none;
+    }
+  }
+}
+@container mid (max-height: 240px) {
+  .home .trades:has(.trade) {
+    flex: 1 1 auto;
+    & ~ .watch {
+      display: none;
+    }
+  }
+}
 @media (max-width: 1240px) {
   .home {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr) 320px;
