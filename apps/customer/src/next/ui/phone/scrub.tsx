@@ -556,7 +556,7 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
       why === null && unread.length > 1 && out ? (
         <Unread all={unread} />
       ) : (
-        <span>{why ?? out}</span>
+        <span className="t-why">{why ?? out}</span>
       )
     ) : (
       <Gains span={span} />
