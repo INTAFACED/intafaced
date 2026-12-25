@@ -355,7 +355,17 @@ export interface Brought {
   /** The whole of it in words. */ says: string;
   press(): void;
 }
-export function Few({ of, k, w }: { of: readonly Brought[]; k: number; /** The room of one, in px. */ w: number }): JSX.Element {
+export function Few({
+  of,
+  k,
+  w,
+  low = false,
+}: {
+  of: readonly Brought[];
+  k: number;
+  /** The room of one, in px. */ w: number;
+  /** There is no room above the line for the words of the others: they stand under it, and their amount is said on hover. */ low?: boolean;
+}): JSX.Element {
   const plug = usePlug();
   return (
     <>
@@ -365,11 +375,11 @@ export function Few({ of, k, w }: { of: readonly Brought[]; k: number; /** The r
         return (
           <button key={p.key} type="button" title={p.says} aria-label={p.says} onClick={p.press}>
             <i className={v >= 0 ? 'up' : 'down'}>
-              {p.market === null ? <em>{p.name}</em> : <b style={{ width: s.width, height: s.height }} />}
+              {p.market === null ? low ? null : <em>{p.name}</em> : <b style={{ width: s.width, height: s.height }} />}
             </i>
             <span>
               {p.market === null ? null : <Face of={baseOf(plug, p.market)} share={p.market.includes(':')} />}
-              <small className={tone(p.made)}>{inRoom(p.made, (w - 24) / 6)}</small>
+              {p.market === null && low ? <small>{p.name}</small> : <small className={tone(p.made)}>{inRoom(p.made, (w - 24) / 6)}</small>}
             </span>
           </button>
         );
@@ -417,6 +427,7 @@ function Ahead({ days, k: scale, wide, up, down }: { days: number; k: number; wi
         <Few
           k={k}
           w={room / Math.min(list.length, fits)}
+          low={up < 18}
           of={[
             ...cut.shown.map((p) => ({
               key: p.market,
