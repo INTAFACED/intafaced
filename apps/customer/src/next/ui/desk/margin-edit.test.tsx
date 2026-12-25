@@ -103,6 +103,7 @@ const type = (value: string) =>
   });
 const submit = () => act(async () => field().form!.requestSubmit());
 const dialog = () => document.querySelector('dialog')!.textContent;
+const pairs = () => [...document.querySelectorAll('dialog .pair')].map((pair) => pair.textContent);
 
 // Catches: offering an isolated transfer on a shared balance or someone else's position. Both still have a margin value.
 test('cross and view-only positions keep plain margin', async () => {
@@ -177,8 +178,21 @@ test('a refusal arriving without a keystroke blocks review and preserves all the
   expect(review).not.toHaveBeenCalled();
 });
 
+// Catches: rounding the displayed limit up or dropping the last digits from the amount Max fills.
+test('Max shows whole cents and fills the exact exchange limit', async () => {
+  const most = '9643.487751';
+  preview.mockReturnValue({ ...answer, ownMargin: { ...own, most } });
+  await show();
+  await open();
+  expect(pairs()).toContain('Max to add$9,643.48');
+  expect(button('Max').title).toBe('$9,643.48');
+  await press('Max');
+  expect(field().value).toBe(most);
+  expect(preview).toHaveBeenLastCalledWith({ do: 'margin', market, change: 'add', amount: most });
+});
+
 // Catches: rounding up past the removable amount, carrying Add across tabs, or treating an unknown price as safe.
-test('quick amounts floor to cents within the live limit and removal warnings stay visible through Review', async () => {
+test('fixed and percentage amounts floor to cents and removal warnings stay visible through Review', async () => {
   const words = 'The exchange would then close this trade before your stop is reached.';
   preview.mockImplementation((d) => ({
     ...answer,
@@ -196,16 +210,17 @@ test('quick amounts floor to cents within the live limit and removal warnings st
   expect(dialog()).toContain('LiquidationUnknown → None at size');
   await press('Remove');
   expect(field().value).toBe('');
+  expect(pairs()).toContain('Max to remove$3.99');
   await press('25%');
   expect(field().value).toBe('0.99');
   await press('50%');
   expect(field().value).toBe('1.99');
   await press('Max');
-  expect(field().value).toBe('3.99');
+  expect(field().value).toBe('3.999');
   expect(dialog()).toContain('LiquidationUnknown → Unknown');
   expect(dialog()).toContain(words);
   await press('Review margin');
-  expect(review.mock.calls).toEqual([[{ do: 'margin', market, change: 'take', amount: '3.99' }]]);
+  expect(review.mock.calls).toEqual([[{ do: 'margin', market, change: 'take', amount: '3.999' }]]);
 });
 
 // Catches: a draft remaining actionable when a live row disappears or starts sharing the account's margin.

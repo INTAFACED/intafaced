@@ -16,7 +16,6 @@ import {
   cash,
   costs,
   makes,
-  number,
   clock,
   day,
   Icon,
@@ -44,6 +43,7 @@ import { Field, Leverage } from './look';
 import { missingSays } from '../../base/aside';
 import { add, cmp, min, mul, round, sub, toPixel } from '../../base/dec';
 import { dollars, noLess } from '../../base/dollars';
+import { money } from '../../base/format';
 import { asMeant, stopPrice, valid } from './parts/plan';
 import { renew, soonEnough } from '../../base/use-hold.ts';
 import { triesAgain } from '../columns/kept.ts';
@@ -1603,16 +1603,14 @@ export function EditMargin({ r }: { r: Position }) {
     own = v.ownMargin,
     after = valid(amount) && !v.problems.some((problem) => problem.weight === 'stops') ? own?.after : null,
     adding = change === 'add',
-    shares = adding ? ['0.25'] : ['0.25', '0.5'];
-  const chip = (label: string, value: string) => {
-    if (!own) return null;
-    const pick = round(min(own.most, value), 2, 'floor');
-    return (
-      <button type="button" key={label} disabled={!valid(pick)} title={cash(pick)} onClick={() => setAmount(pick)}>
-        {label}
-      </button>
-    );
-  };
+    shares = adding ? ['0.25'] : ['0.25', '0.5'],
+    maxText = own && '$' + money(round(own.most, 2, 'floor'));
+  const chip = (label: string, pick: string, title = cash(pick)) => (
+    <button type="button" key={label} disabled={!valid(pick)} title={title} onClick={() => setAmount(pick)}>
+      {label}
+    </button>
+  );
+  const quick = (label: string, value: string) => own && chip(label, round(min(own.most, value), 2, 'floor'));
   return (
     <Card typed title={title}>
       <form
@@ -1646,11 +1644,11 @@ export function EditMargin({ r }: { r: Position }) {
         {own && (
           <>
             <div className="chips">
-              {adding && ['2', '10', '50'].map((value) => chip('$' + value, value))}
-              {shares.map((share) => chip(pct(share, 0, false), mul(own.most, share, 'floor')))}
-              {chip('Max', own.most)}
+              {adding && ['2', '10', '50'].map((value) => quick('$' + value, value))}
+              {shares.map((share) => quick(pct(share, 0, false), mul(own.most, share, 'floor')))}
+              {chip('Max', own.most, maxText)}
             </div>
-            <Pair name={adding ? 'Max to add' : 'Max to remove'}>${number(own.most, 18, 2)}</Pair>
+            <Pair name={adding ? 'Max to add' : 'Max to remove'}>{maxText}</Pair>
           </>
         )}
         <div aria-live="polite">
