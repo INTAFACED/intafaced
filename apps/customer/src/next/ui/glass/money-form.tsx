@@ -811,7 +811,6 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
     m = useMarket(v?.risk?.market),
     ask = useRef<HTMLInputElement>(null),
     box = useRef<HTMLDivElement>(null),
-    sum = (x: Dec | null | undefined): string => sumOf(draft.asset, x),
     typed = (x: Dec | null | undefined): string => typedIn(draft, x);
   const go = (): void => {
     if (!r || !ready || once.current || state !== 'read') return;

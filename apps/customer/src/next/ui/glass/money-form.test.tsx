@@ -23,7 +23,7 @@ const partial = <T,>(some: Partial<T>): T => some as T,
   };
 
 // Catches: a big "$25.00" over the review while it is sent, of which "$24.00" then arrives (seen on the Mac, 25 Dec 2026); and a review or a
-// card that rounds what was typed, so that "$25.01" is confirmed and $25.005 leaves.
+// card that rounds what was typed, so that "$25.01" is confirmed and $25.005 leaves; the same on the phone's page of it, the line that is left and the badges (#18159).
 test.each([
   ['25', '24', '$25.00', '$24.00'],
   ['1025.005', '1024.005', '$1,025.005', '$1,024.005'],
