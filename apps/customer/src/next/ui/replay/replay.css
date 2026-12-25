@@ -360,6 +360,15 @@
   flex: 1;
 }
 
+.rp-desk-host .summit .confirmFoot {
+  flex-wrap: wrap;
+}
+.rp-desk-host .summit .confirmFoot .primary {
+  flex: 1 1 auto;
+  white-space: normal;
+  height: auto;
+}
+
 .rp-empty {
   flex: 1;
   display: flex;
@@ -1052,6 +1061,9 @@
   grid-template-columns: repeat(2, minmax(max-content, 1fr));
   gap: 4px 12px;
 }
+.rp-phone .rp-table .rp-td-sub {
+  grid-template-columns: minmax(0, 1fr);
+}
 .rp-phone .rp-table tr:not(.rp-td-sub) {
   border-top: 1px solid var(--rp-line);
   padding-block: 10px 4px;
@@ -1063,6 +1075,8 @@
 }
 .rp-phone .rp-td-sub td {
   grid-column: 1 / -1;
+  display: block;
+  min-width: 0;
   white-space: normal;
   overflow-wrap: anywhere;
   padding-block: 0 10px;

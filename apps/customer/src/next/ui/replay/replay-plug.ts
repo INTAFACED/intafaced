@@ -291,7 +291,7 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
     const q: Quote = {
       mark: m.markPrice,
       last: m.markPrice,
-      index: m.markPrice,
+      index: null,
       bid: m.bid,
       ask: m.ask,
       change24h: null,
@@ -541,6 +541,14 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
     }
 
     if (draft.do === 'close all') {
+      if (draft.only || draft.except?.length) {
+        problems.push({
+          field: 'market',
+          words: 'Replay can close one position or all positions together. Choose one of those.',
+          weight: 'stops',
+        });
+        return baseEmpty;
+      }
       let totalFee = '0';
       const closes = scenario.positions.map((pos) => {
         const m = marketById.get(pos.symbol);
@@ -566,7 +574,7 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
       const px = pos.side === 'long' ? m.bid : m.ask;
       const sz = mul(pos.size, '2', 'floor');
       const val = mul(sz, px, 'half-up');
-      const fee = mul(val, div(scenario.takerFeeBps, '10000', 'half-up'), 'ceil');
+      const fee = replayFee(val, scenario.takerFeeBps);
       return {
         ...baseEmpty,
         effect: 'turns',
@@ -625,7 +633,7 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
       const openingSize = !opposing ? size : cmp(size, pos.size) > 0 ? sub(size, pos.size) : '0';
       const openingValue = mul(openingSize, px, 'ceil');
       const margin = cmp(openingSize, '0') > 0 ? div(openingValue, lev, 'ceil') : '0';
-      const fee = mul(value, div(bps, '10000', 'half-up'), 'ceil');
+      const fee = replayFee(value, bps);
       if (!draft.closesOnly && cmp(openingSize, '0') > 0 && cmp(add(margin, fee), scenario.free) > 0) {
         const lot = cmp(m.lotSize, '0') > 0 ? m.lotSize : '0.001';
         const fitsNotional = maxNotionalForFree({ budget: scenario.free, lev, bps });

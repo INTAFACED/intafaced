@@ -209,7 +209,7 @@ export function MobileTicket({
           targetPrice: null,
         },
         summary: `Set ${coin} stop at ${px(accepted, step)}`,
-        detail: `Protects the ${quantity(pos.size)} ${coin} ${pos.side} while Future A holds. Both run through the same 10 minutes in 10 seconds.`,
+        detail: `Protects the ${quantity(pos.size)} ${coin} ${pos.side} while A holds. In this model, stops fill at the trigger within a minute or at the opening quote if price gaps past it.`,
       });
       return;
     }

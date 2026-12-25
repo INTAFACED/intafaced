@@ -4,7 +4,8 @@
  * - LiveTapeChart: synchronized 10-minute candle reveal with live price tick and event markers.
  * - DualEquityChart: synchronized Baseline vs Your Decision equity curves on one shared Y-axis with delta shading.
  */
-import { cmp, sub, toPixel } from '../../base/dec';
+import { cmp, toPixel } from '../../base/dec';
+import { displayedChange } from './receipt';
 import type { ReplayCandle, ReplayEvent, ReplayFrame, ReplayPosition } from '../../plug/replay';
 import { coinOf, fixedDec, px, signedUsd, utcClock } from './format';
 
@@ -266,7 +267,7 @@ export function LiveTapeChart({
   const cLo = Math.min(...candleVals);
   const cHi = Math.max(...candleVals);
   const refMag = Math.max(Math.abs(currentPrice), Math.abs(cHi), 1);
-  const nearSpan = Math.max((cHi - cLo) * 2.5, refMag * 0.03);
+  const nearSpan = Math.max((cHi - cLo) * 0.25, refMag * 0.001);
   const near = (v: number) => v >= cLo - nearSpan && v <= cHi + nearSpan;
 
   const entryNum = entryPrice ? toPixel(entryPrice) : null;
@@ -337,6 +338,7 @@ export function LiveTapeChart({
       <div className="rp-chart-head">
         <span>
           <strong>{coinOf(symbol)}</strong> · Recorded minutes{stopPrice ? ` · Stop ${px(stopPrice)}` : null}
+          {entryPrice && !entryInScale ? ` · Entry ${px(entryPrice)}` : null}
           {liquidationPrice && !liqInScale ? <span className="risk"> · Liq {px(liquidationPrice)}</span> : null}
         </span>
         <span className="rp-mono rp-fg">{markText ? px(markText) : 'Unknown'}</span>
@@ -459,6 +461,7 @@ export function LiveTapeChart({
           {utcClock(endMs)} UTC
         </text>
       </svg>
+      {seenActual.length > 0 && <small className="rp-dim">○ Public fills · ● Simulated fills</small>}
     </div>
   );
 }
@@ -581,7 +584,7 @@ export function DualEquityChart({
                 fontSize="10"
                 fontWeight="700"
               >
-                {signedUsd(sub(lastB.equity, lastA.equity))}
+                {signedUsd(displayedChange(lastB.equity, lastA.equity))}
               </text>
             ) : null}
           </g>

@@ -87,6 +87,13 @@ const SAMPLE: ReplayScenarioPublic = {
 };
 
 describe('createReplayPlug', () => {
+  // A selected subset must never be confirmed as a close of the entire book.
+  it('refuses a filtered bulk close before it can become close_all', async () => {
+    const plug = createReplayPlug({ scenario: SAMPLE, onDecision: async () => ({ ok: true }) });
+    expect(await plug.review({ do: 'close all', except: ['BTC-PERP'] })).toMatchObject({ refused: 'replay.invalid' });
+    expect(await plug.review({ do: 'close all', only: ['ETH-PERP'] })).toMatchObject({ refused: 'replay.invalid' });
+  });
+
   // Catches: using rounded entry in a what-if or the opening mark for a short's closing fee.
   it('preserves open profit at the mark and quotes the ask for a short close', () => {
     const position = SAMPLE.positions[0];

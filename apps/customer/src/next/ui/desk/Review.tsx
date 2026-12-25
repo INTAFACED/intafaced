@@ -377,7 +377,8 @@ function Confirm({
     return () => window.removeEventListener('keydown', on);
   }, []);
   const priced = d.do === 'open' || d.do === 'close' || d.do === 'flip';
-  const fee = d.do === 'open' && !v.price ? 'Unknown until fill' : costs(v.fee);
+  // The replay already knows the opening quote and fee. Show the receipt's nearest cent.
+  const fee = d.do === 'open' && !v.price ? 'Unknown until fill' : p.replayAt !== undefined ? cash(v.fee) : costs(v.fee);
   /** An open trade counts from now, and what it makes from its entry stands under that. */
   const told = (what: 'stop' | 'target', or: string) => (aheadAt(v, what) === null ? or : ' · from now');
   const since = (what: 'stop' | 'target') => {
