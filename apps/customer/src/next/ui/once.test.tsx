@@ -441,3 +441,18 @@ test.each(PAGES)('%s stops renewing after a wallet switch even while the copy is
   await hold();
   expect(sent).toEqual([]);
 });
+
+// Catches: the exchange's first answer, which says that this is play money and that a copy can stand here, taken for another account.
+test.each(screens)('%s stays while the exchange only now says what it is', async (_, page) => {
+  const draw = async (some: Partial<Plug>) => {
+    await act(async () => root.render(inHouse(page, { ...plug, ...some })));
+    await pass(700);
+  };
+  const copy = (now: Live<unknown>) => partial<NonNullable<Plug['copy']>>({ now: now as never });
+  await draw({ mode: 'test' });
+  await draw({ mode: 'practice', copy: copy(still({ is: 'loading' })) });
+  await draw({ mode: 'practice', copy: copy(live({ at: 'copied', made: { copied: 1, address: 'TEST' } })) });
+  expect(box.textContent).not.toContain('account changed');
+  await draw({ mode: 'practice', copy: copy(live({ at: 'none' })) });
+  expect(box.textContent).toContain('account changed');
+});

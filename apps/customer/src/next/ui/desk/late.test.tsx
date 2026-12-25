@@ -181,7 +181,7 @@ test.each([
 
 test('a different account cannot take away an order receipt after submission', async () => {
   const dismiss = vi.fn();
-  await show(close, plug, dismiss);
+  await show(close, withCopy(live({ at: 'none' })), dismiss);
   await pass(1000);
   await press();
   await pass(500);
@@ -194,7 +194,7 @@ test('a different account cannot take away an order receipt after submission', a
 // Catches: a review renewing in the same window after a different account replaces the one that opened it.
 test('an account switch retires the review before its next automatic price check', async () => {
   const dismiss = vi.fn();
-  await show(close, plug, dismiss);
+  await show(close, withCopy(live({ at: 'none' })), dismiss);
   await pass(1000);
   expect(go()).toBeTruthy();
   await show(close, copied, dismiss);

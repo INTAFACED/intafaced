@@ -22,9 +22,10 @@ export function useReviewChanged(p: Plug, submitted: boolean): boolean {
   // A disconnected wallet isn't a switch to a built-in wallet. Forgetting an address doesn't change the standing copy.
   const walletChanged = useChanged(wallets.is === 'known' ? wallets.value.used?.toLowerCase() || null : null);
   const made = copy.is === 'known' && 'made' in copy.value ? copy.value.made : null;
-  const copyChanged = useChanged(p.copy && copy.is !== 'known' ? null : made ? String(made.copied) : 'own');
+  // Until the exchange has said what it is, there is no copy to ask about: that isn't "their own account" yet, and the kind of money no switch.
+  const copyChanged = useChanged(copy.is !== 'known' ? null : made ? String(made.copied) : 'own');
   const viewChanged = useChanged(looking.is === 'known' && looking.value?.state === 'open' ? looking.value.address.toLowerCase() : null);
-  const modeChanged = useChanged(p.mode);
+  const modeChanged = useChanged(p.mode === 'watching' ? 'watching' : 'trading');
   const changed = modeChanged || (p.mode === 'watching' ? viewChanged : walletChanged || copyChanged);
   const [retired, retire] = useState(false);
   useEffect(() => {
