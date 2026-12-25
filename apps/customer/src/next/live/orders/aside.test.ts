@@ -116,12 +116,17 @@ describe('what a review says is set aside is what the exchange has set aside', (
     await agrees(x, tab, { do: 'cancel', orders: [id], market: BTC }, ['4000', '4000']);
   });
 
-  // Catches: a margin reckoned at the worst price an order may reach, and a fee taken off for an order that hasn't paid one.
+  // Catches: an opening preview whose Margin + Fee doesn't match Available after, or a fee taken off a waiting order before it fills.
   it('when a trade opens at once, and when it waits for its price', async () => {
     const { x, tab } = counting();
-    const { preview } = await agrees(x, tab, open(BTC, 'long', '0.4', '48000'), ['0', '4000']);
-    // Bought at 50,001 while it stands at 50,000: 0.40, and 5.5 in 10,000 of 20,000.40.
-    expect(preview.after).toMatchObject({ equity: '99988.59978', free: '95988.59978' });
+    const made = await reviewed(tab, open(BTC, 'long', '0.4', '48000'));
+    // Preview uses the same worst price (50,251) across margin (4,020.08), fee (5.5 bps = 11.05522), and after.free (95,968.86478).
+    expect(made.preview.before.marginUsed).toBe('0');
+    expect(made.preview.after).toMatchObject({ marginUsed: '4020.08', equity: '99988.94478', free: '95968.86478' });
+    expect(await running(tab.send(made))).toMatchObject({ result: 'accepted' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    // Filled at 50,001 while mark is 50,000: exchange sets aside 4,000.
+    expect(x.aside()).toBe('4000');
     const waiting = await agrees(x, tab, waits(SOL, '10', '95', '90'), ['4000', '4190']);
     expect(waiting.preview.after).toMatchObject({ equity: '100000', free: '95810' });
   });

@@ -3,7 +3,7 @@
  * and one press that cuts the order to the largest safe size. Quiet when safe; honest when something cannot be checked.
  */
 import type { Dec, DraftImpact } from '../plug.ts';
-import { add, cmp, mul, round, toStep } from './dec.ts';
+import { abs, add, cmp, mul, round, sub, toStep } from './dec.ts';
 import { money, percent } from './format.ts';
 
 export interface ImpactPart {
@@ -40,6 +40,10 @@ export interface ImpactWordOptions {
   readonly hasContext?: boolean;
   /** True when a non-zero open draft exists, so a missing `impact` with context still shows an honest unknown notice. */
   readonly sized?: boolean;
+  /** Displayed `Available after` on the ticket (in whole cents), so bill shortfalls match the ticket to the cent. */
+  readonly availableAfter?: Dec | null;
+  /** Exact `preview.after.free` before cent rounding, used to detect whether day-0 withdrawable matches `Available after`. */
+  readonly exactAfterFree?: Dec | null;
 }
 
 const coinName = (market: string): string => market.replace(/^[a-z0-9]+:/i, '').replace(/-(?:PERP|USDC|USDH|USDT)$/i, '');
@@ -181,23 +185,92 @@ function tradeParts(t: DraftImpact['tradesInDanger'][number], extraTrades: strin
   ];
 }
 
+const DAY0_EPS = '0.005';
+
+function billDetail(
+  impact: DraftImpact,
+  b: DraftImpact['billsInDanger'][number],
+  opts: ImpactWordOptions,
+): { readonly shortfall: Dec | null; readonly note: string } {
+  if (b.availableAfter == null) {
+    return { shortfall: b.shortfallAfter, note: '' };
+  }
+  const billAmtCents = round(b.amount, 2, 'ceil');
+  const needCents = round(b.cumulativeNeeded ?? b.amount, 2, 'ceil');
+  const earlierBills = cmp(needCents, billAmtCents) > 0;
+  const outsideRaw = impact.outsideCash != null && cmp(impact.outsideCash, '0') > 0 ? impact.outsideCash : '0';
+  const outsideCents = cmp(outsideRaw, '0') > 0 ? round(outsideRaw, 2, 'floor') : '0';
+
+  const ticketShown = opts.availableAfter != null ? round(opts.availableAfter, 2, 'half-up') : null;
+  const ticketNonNeg = ticketShown != null && cmp(ticketShown, '0') > 0 ? ticketShown : '0';
+  const day0MatchesTicket =
+    ticketShown != null &&
+    opts.exactAfterFree != null &&
+    impact.withdrawableAfter != null &&
+    cmp(abs(sub(opts.exactAfterFree, impact.withdrawableAfter)), DAY0_EPS) < 0;
+
+  if (day0MatchesTicket) {
+    // Day-0 withdrawable equals the ticket's Available after: reconcile in displayed cents so every line adds up to the cent.
+    const day0PlusOutside = add(impact.withdrawableAfter!, outsideRaw);
+    const fundingRaw = sub(day0PlusOutside, b.availableAfter);
+    const fundingCents = cmp(fundingRaw, '0') > 0 ? round(fundingRaw, 2, 'ceil') : '0';
+    const rawUsable = sub(add(ticketNonNeg, outsideCents), fundingCents);
+    const usableCents = cmp(rawUsable, '0') > 0 ? rawUsable : '0';
+    const rawShort = sub(needCents, usableCents);
+    const shortfall =
+      cmp(rawShort, '0') > 0 ? rawShort : b.shortfallAfter != null && cmp(b.shortfallAfter, '0') > 0 ? '0.01' : '0';
+    if (earlierBills) {
+      return { shortfall, note: ` (${usd(needCents)} due, ${usd(usableCents)} left)` };
+    }
+    if (cmp(fundingCents, '0') === 0 && cmp(outsideCents, '0') === 0) {
+      return { shortfall, note: '' };
+    }
+    if (cmp(fundingCents, '0') > 0 && cmp(outsideCents, '0') === 0 && cmp(rawUsable, '0') >= 0) {
+      return { shortfall, note: ` (after ${usd(fundingCents)} funding)` };
+    }
+    if (cmp(fundingCents, '0') === 0 && cmp(outsideCents, '0') > 0) {
+      return { shortfall, note: ` (with ${usd(outsideCents)} in wallet)` };
+    }
+    const label = cmp(outsideCents, '0') > 0 ? 'can go to it' : 'can leave';
+    return { shortfall, note: ` (${usd(usableCents)} ${label})` };
+  }
+
+  // Day-0 withdrawable differs from Available after (e.g. cross withdrawal floor, resting limit fee, or no ticket free shown).
+  const availFloor = round(b.availableAfter, 2, 'floor');
+  const usableCents = cmp(availFloor, '0') > 0 ? availFloor : '0';
+  const rawShort = sub(needCents, usableCents);
+  const shortfall =
+    cmp(rawShort, '0') > 0 ? rawShort : b.shortfallAfter != null && cmp(b.shortfallAfter, '0') > 0 ? '0.01' : '0';
+  if (earlierBills) {
+    return { shortfall, note: ` (${usd(needCents)} due, ${usd(usableCents)} left)` };
+  }
+  if (ticketShown != null && cmp(usableCents, ticketNonNeg) !== 0) {
+    const label = cmp(outsideCents, '0') > 0 ? 'can go to it' : 'can leave';
+    return { shortfall, note: ` (${usd(usableCents)} ${label})` };
+  }
+  return { shortfall, note: '' };
+}
+
 function billParts(
+  impact: DraftImpact,
   b: DraftImpact['billsInDanger'][number],
   extraBills: string,
   leading: boolean,
+  opts: ImpactWordOptions,
 ): ImpactPart[] {
   const verb = leading ? 'Leaves ' : ' and leaves ';
-  if (b.shortfallAfter && cmp(b.shortfallAfter, '0') > 0) {
+  const detail = billDetail(impact, b, opts);
+  if (detail.shortfall && cmp(detail.shortfall, '0') > 0) {
     return [
       { text: verb },
-      { text: shortUsd(b.shortfallAfter), red: true },
-      { text: ` too little for ${b.name}${extraBills}.` },
+      { text: shortUsd(detail.shortfall), red: true },
+      { text: ` too little for ${b.name}${extraBills}${detail.note}.` },
     ];
   }
   return [
     { text: leading ? 'Leaves too little for ' : ' and leaves too little for ' },
     { text: b.name, red: true },
-    { text: `${extraBills}.` },
+    { text: `${extraBills}${detail.note}.` },
   ];
 }
 
@@ -233,9 +306,9 @@ export function impactLine(impact: DraftImpact | undefined, opts: ImpactWordOpti
 
   const parts: ImpactPart[] =
     firstTrade && firstBill
-      ? [...tradeParts(firstTrade, '', true), ...billParts(firstBill, extraBills, false)]
+      ? [...tradeParts(firstTrade, '', true), ...billParts(impact, firstBill, extraBills, false, opts)]
       : firstBill
-        ? billParts(firstBill, extraBills, true)
+        ? billParts(impact, firstBill, extraBills, true, opts)
         : tradeParts(firstTrade!, extraTrades, false);
 
   if (cut.skipTail) parts.push({ text: cut.skipTail });

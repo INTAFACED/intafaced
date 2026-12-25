@@ -474,12 +474,13 @@ function unknownImpact(reason: string, withdrawableBefore: string | null): Draft
   };
 }
 
-function toPlugImpact(res: WhatKillsMeResult): DraftImpact {
+function toPlugImpact(res: WhatKillsMeResult, outsideCash: string | null): DraftImpact {
   return {
     status: res.status,
     unknownReasons: res.unknownReasons,
     withdrawableBefore: res.withdrawableBefore,
     withdrawableAfter: res.withdrawableAfter,
+    outsideCash,
     tradesInDanger: res.tradesInDanger.map((t) => ({
       market: t.symbol,
       side: t.side,
@@ -494,6 +495,8 @@ function toPlugImpact(res: WhatKillsMeResult): DraftImpact {
       name: b.name,
       amount: b.amount,
       dueDays: b.dueDays,
+      cumulativeNeeded: b.cumulativeNeeded,
+      availableAfter: b.availableAfter,
       shortfallBefore: b.shortfallBefore,
       shortfallAfter: b.shortfallAfter,
       beforeLiquidation: b.beforeLiquidation,
@@ -529,6 +532,10 @@ export function assessLiveDraft(inputs: LiveImpactInputs, draft: Open, preview: 
           : Number.NaN;
   const leverage = isSpot ? 1 : rawLev;
 
+  // Use the ticket's worst fill price for live market orders so margin, fee, Available after, and bill impact all share one price.
+  const worstScaled = draft.kind === 'market' ? parseDec(preview.worst) : null;
+  const marketWorst = worstScaled !== null && worstScaled > 0n ? preview.worst! : null;
+
   let impactAccount = buildImpactAccount(inputs);
   const draftMktInAcc = impactAccount.markets.find((m) => m.symbol === draft.market);
   if (draftMktInAcc) {
@@ -539,7 +546,7 @@ export function assessLiveDraft(inputs: LiveImpactInputs, draft: Open, preview: 
       impactAccount = withDraftFeeRates(impactAccount, draft.market, '0', '0');
     } else {
       const feeDec = dec(preview.fee);
-      const valDec = dec(preview.value);
+      const valDec = marketWorst !== null && worstScaled !== null ? (size * worstScaled + SCALE - 1n) / SCALE : dec(preview.value);
       const previewRate = feeDec !== null && valDec !== null && valDec > ZERO ? str((feeDec * SCALE + valDec - 1n) / valDec) : null;
       if (previewRate !== null) {
         // Reconcile with Preview's total fee (includes platform/builder fee and taker/maker classification even without depth).
@@ -555,8 +562,8 @@ export function assessLiveDraft(inputs: LiveImpactInputs, draft: Open, preview: 
     symbol: draft.market,
     side: draft.side,
     size: preview.size!,
-    kind: draft.kind,
-    limitPrice: draft.kind === 'limit' ? (draft.price ?? preview.price ?? null) : null,
+    kind: marketWorst !== null ? 'limit' : draft.kind,
+    limitPrice: marketWorst ?? (draft.kind === 'limit' ? (draft.price ?? preview.price ?? null) : null),
     leverage,
     marginMode,
     stop: draft.stop === 'none' ? null : draft.stop,
@@ -565,7 +572,7 @@ export function assessLiveDraft(inputs: LiveImpactInputs, draft: Open, preview: 
   };
 
   const raw = assessDraftImpact(impactAccount, impactDraft);
-  const out = toPlugImpact(raw);
+  const out = toPlugImpact(raw, inputs.safeOutsideCash);
   if (inputs.account.orders === null) {
     const reason = 'Open orders could not be read.';
     return {

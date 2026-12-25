@@ -16,7 +16,7 @@ import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState, useSyncEx
 import type { Bill, Live, Market } from '../../../plug';
 import { cmp, div, mul, round, toPixel } from '../../../base/dec';
 import { waitingSize } from '../../../base/distance';
-import { dollars, noLess } from '../../../base/dollars';
+import { dollars, shownOpenSums } from '../../../base/dollars';
 import {
   called,
   Cash,
@@ -345,6 +345,7 @@ function OrderTicket({ m }: { m: Market }) {
   useFeed(hasBills && t.p.money?.places ? t.p.money.places : NO_PLACES);
   useFeed(hasBills && t.p.money?.gaps ? t.p.money.gaps : NO_PLACES);
   const hidden = useSyncExternalStore(veil.watch, veil.on);
+  const sums = shownOpenSums(v);
   const sizingPx =
     t.draft?.do === 'open' && t.draft.kind === 'limit'
       ? t.draft.price
@@ -359,6 +360,8 @@ function OrderTicket({ m }: { m: Market }) {
           sizeStep: m.sizeStep,
           hasContext: impactContext,
           sized: Boolean(t.draft?.do === 'open' && v?.size),
+          availableAfter: sums.freeAfter,
+          exactAfterFree: v?.after.free ?? null,
         })
       : null;
   const none =
@@ -734,12 +737,12 @@ function OrderTicket({ m }: { m: Market }) {
               </Pair>
             )}
             {v.fee != null ? (
-              <Pair name={v.margin != null ? 'Margin + fee' : 'Est. fee'}>
-                {v.margin != null && cash(v.margin) + ' + '}
-                <Cash of={v.fee} says={noLess(v.fee)} />
+              <Pair name={sums.margin != null ? (sums.feeOnFill ? 'Margin · fee on fill' : 'Margin + fee') : 'Est. fee'}>
+                {sums.margin != null && cash(sums.margin) + (sums.feeOnFill ? ' · ' : ' + ')}
+                <Cash of={v.fee} says={sums.fee!} />
               </Pair>
             ) : (
-              v.margin != null && <Pair name="Margin">{cash(v.margin)}</Pair>
+              sums.margin != null && <Pair name="Margin">{cash(sums.margin)}</Pair>
             )}
             {cost != null && (
               <Pair
@@ -765,12 +768,13 @@ function OrderTicket({ m }: { m: Market }) {
             )}
             {v.worst && <Pair name="Worst price">{price(v.worst, m)}</Pair>}
             <div className="power">
-              <Pair name={<b>Available after</b>}>{cash(v.after.free)}</Pair>
-              {v.after.free !== null && v.before.equity !== null && (
+              <Pair name={<b>Available after</b>}>{cash(sums.freeAfter)}</Pair>
+              {sums.freeAfter !== null && v.before.equity !== null && (
                 <div className="railBar" role="img" aria-label={'Available now ' + cash(v.before.free)}>
                   <i
                     style={{
-                      width: Math.max(0, Math.min(100, (toPixel(v.after.free) / Math.max(0.00001, toPixel(v.before.equity))) * 100)) + '%',
+                      width:
+                        Math.max(0, Math.min(100, (toPixel(sums.freeAfter) / Math.max(0.00001, toPixel(v.before.equity))) * 100)) + '%',
                     }}
                   />
                 </div>
@@ -782,7 +786,7 @@ function OrderTicket({ m }: { m: Market }) {
                     ? 'Liq. ' + price(v.liquidation.after, m)
                     : v.noLiquidationAfter
                       ? 'No liq. at this size'
-                      : 'Equity ' + cash(v.after.equity)}
+                      : 'Equity ' + cash(sums.equityAfter)}
                 </small>
               </div>
             </div>
@@ -855,8 +859,8 @@ function OrderTicket({ m }: { m: Market }) {
                 ? 'warn'
                 : !t.next && !t.issue && !t.warning && impactNotice
                   ? impactNotice.warn
-                    ? 'impact'
-                    : 'impact unknown'
+                    ? 'draftImpact'
+                    : 'draftImpact unknown'
                   : ''
             }
           >
@@ -879,16 +883,19 @@ function OrderTicket({ m }: { m: Market }) {
                   );
                 })}
                 {impactNotice.cutLabel && impactNotice.safeBase && (
-                  <button
-                    type="button"
-                    className="useMost"
-                    onClick={() => {
-                      t.unitTo('base');
-                      t.sizeTo(impactNotice.safeBase!);
-                    }}
-                  >
-                    {hidden ? cover(impactNotice.cutLabel) : impactNotice.cutLabel}
-                  </button>
+                  <>
+                    {' '}
+                    <button
+                      type="button"
+                      className="impactCut"
+                      onClick={() => {
+                        t.unitTo('base');
+                        t.sizeTo(impactNotice.safeBase!);
+                      }}
+                    >
+                      {hidden ? cover(impactNotice.cutLabel) : impactNotice.cutLabel}
+                    </button>
+                  </>
                 )}
               </>
             ) : t.protect && !selected ? (

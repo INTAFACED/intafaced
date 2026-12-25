@@ -4,6 +4,7 @@
  * engine exactly what the desktop's forms ask, and nothing goes out without the review.
  */
 import { openPart } from '../../base/cover.ts';
+import { shownOpenSums } from '../../base/dollars.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
 import { cover, veil } from '../../base/veil.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
@@ -553,6 +554,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           ? { do: 'open', market, side, size, ...how, leverage: lever, stop: stopAt, target: targetAt ?? 'none' }
           : null;
   const v: Preview | null = draft ? plug.preview(draft) : null,
+    sums = shownOpenSums(v),
     hidden = useSyncExternalStore(veil.watch, veil.on),
     trouble = worst(v?.problems),
     ready = !!draft && trouble?.weight !== 'stops',
@@ -566,6 +568,8 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
             sizeStep: m?.sizeStep ?? null,
             hasContext,
             sized: Boolean(draft?.do === 'open' && v?.size),
+            availableAfter: sums.freeAfter,
+            exactAfterFree: v?.after.free ?? null,
           })
         : null,
     /** Why it can't go to the review. It stands at the button, where it is in sight. */ stuck =
@@ -933,6 +937,7 @@ export function SwapForm({
     ready = !!s?.draft,
     hasContext = (positions?.some((p) => p.market !== a?.own) ?? false) || hasBills,
     swapSizingPx = limit ?? (buys ? (swapPreview?.worst ?? swapPreview?.price ?? mark ?? null) : (swapPreview?.price ?? mark ?? null)),
+    swapSums = shownOpenSums(swapPreview),
     impactNotice =
       trouble?.weight !== 'stops'
         ? impactLine(swapPreview?.impact, {
@@ -942,6 +947,8 @@ export function SwapForm({
             unit: buys ? 'usd' : 'coin',
             hasContext,
             sized: Boolean(s?.draft?.do === 'open' && swapPreview?.size),
+            availableAfter: swapSums.freeAfter,
+            exactAfterFree: swapPreview?.after.free ?? null,
           })
         : null;
   const sum = (x: { asset: string; amount: Dec } | null | undefined): string =>

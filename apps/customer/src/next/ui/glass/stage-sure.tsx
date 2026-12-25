@@ -3,6 +3,7 @@ import { timeWords } from '../columns/locale.ts';
 import { Fragment, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { missingSays } from '../../base/aside.ts';
 import { cmp } from '../../base/dec.ts';
+import { shownOpenSums } from '../../base/dollars.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
 import { AHEAD_FOOT, STOP_SAYS, aheadAt, atStop, endsAt, exitsOf, notSet, onLine, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
 import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
@@ -335,6 +336,7 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
       );
   };
   const v = r?.preview,
+    sums = shownOpenSums(v),
     ends = endsAt(v, (x) => priced(m, x)),
     own = v ? marginRows(m, v) : null,
     tops = v ? topUpRows(draft, m, v) : null,
@@ -438,9 +440,9 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
               </div>
               {(
                 [
-                  ['All of it', v.before.equity, v.after.equity],
-                  ['Free to use', v.before.free, v.after.free],
-                  ['Set aside', v.before.marginUsed, v.after.marginUsed],
+                  ['All of it', v.before.equity, sums.equityAfter],
+                  ['Free to use', v.before.free, sums.freeAfter],
+                  ['Set aside', v.before.marginUsed, sums.marginUsedAfter],
                 ] as const
               ).map(([w, a, z]) =>
                 // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.

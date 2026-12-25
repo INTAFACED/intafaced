@@ -6,6 +6,7 @@ import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, stopOf, targetOf, wholeAh
 import { missingSays } from '../../base/aside.ts';
 import { filteredAnswers } from '../../base/known.ts';
 import { add, cmp, sub } from '../../base/dec.ts';
+import { shownOpenSums } from '../../base/dollars.ts';
 import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
 import type { MoneyDraft, MoneyPreview, Where } from '../../plug/money.ts';
 import {
@@ -294,6 +295,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
       );
   };
   const v = r?.preview,
+    sums = shownOpenSums(v),
     own = v ? marginRows(m, v) : null,
     tops = v ? topUpRows(draft, m, v) : null,
     stop = stopOf(v),
@@ -402,9 +404,9 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
                 <BeforeAfter
                   rows={(
                     [
-                      ['Trading account', v.before.equity, v.after.equity],
-                      ['Free to use', v.before.free, v.after.free],
-                      ['Set aside', v.before.marginUsed, v.after.marginUsed],
+                      ['Trading account', v.before.equity, sums.equityAfter],
+                      ['Free to use', v.before.free, sums.freeAfter],
+                      ['Set aside', v.before.marginUsed, sums.marginUsedAfter],
                     ] as const
                   ).filter(
                     // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.

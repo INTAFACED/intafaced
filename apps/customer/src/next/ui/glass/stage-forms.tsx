@@ -1,6 +1,7 @@
 /** The forms at the right of the chart: buy, sell, long, short, a stop, a target, an alert, one order. What they ask of the engine is what they always asked; the review comes in their own place. */
 import { alertSubtext } from '../../base/alerts.ts';
 import { openPart } from '../../base/cover.ts';
+import { shownOpenSums } from '../../base/dollars.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
 import { cover, veil } from '../../base/veil.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
@@ -254,6 +255,7 @@ export function TradeForm({
               }
             : null;
   const v: Preview | null = draft ? plug.preview(draft) : null,
+    sums = shownOpenSums(v),
     hidden = useSyncExternalStore(veil.watch, veil.on),
     trouble = worst(v?.problems),
     ready = !!draft && trouble?.weight !== 'stops',
@@ -267,6 +269,8 @@ export function TradeForm({
             sizeStep: m?.sizeStep ?? null,
             hasContext,
             sized: Boolean(draft?.do === 'open' && v?.size),
+            availableAfter: sums.freeAfter,
+            exactAfterFree: v?.after.free ?? null,
           })
         : null,
     go = (): void => {
@@ -279,7 +283,7 @@ export function TradeForm({
     brings = atStop(v),
     wins = targetAt ? atTarget(v) : null,
     spot = !asked,
-    aside = v?.after.marginUsed && v.before.marginUsed ? sub(v.after.marginUsed, v.before.marginUsed) : null;
+    aside = sums.margin ?? (v?.after.marginUsed && v.before.marginUsed ? sub(v.after.marginUsed, v.before.marginUsed) : null);
   // Added to a trade, its own stop and target are the ones that are set here: where they stood is said once, and only when they move.
   const stand = others(all).flatMap((l) =>
     !same || (l.kind !== 'stop' && l.kind !== 'target')
@@ -670,6 +674,7 @@ function Exchange({
     swapSizingPx =
       (kind === 'at' ? good(at) : null) ??
       (buys ? (swapPreview?.worst ?? swapPreview?.price ?? quote?.mark ?? null) : (swapPreview?.price ?? quote?.mark ?? null)),
+    swapSums = shownOpenSums(swapPreview),
     impactNotice =
       trouble?.weight !== 'stops'
         ? impactLine(swapPreview?.impact, {
@@ -679,6 +684,8 @@ function Exchange({
             unit: inCoinMode ? 'coin' : 'usd',
             hasContext,
             sized: Boolean(s?.draft?.do === 'open' && swapPreview?.size),
+            availableAfter: swapSums.freeAfter,
+            exactAfterFree: swapPreview?.after.free ?? null,
           })
         : null,
     go = (): void => {

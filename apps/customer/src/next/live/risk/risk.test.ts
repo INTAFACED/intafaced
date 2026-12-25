@@ -682,6 +682,62 @@ describe('with the trade that is being drafted', () => {
     expect(evalAt(safeSz).status).toBe('safe');
     const plusOneStep = (Number(safeSz) + 0.001).toFixed(3);
     expect(evalAt(plusOneStep).status).toBe('danger');
+
+    // 8. Isolated market order uses the ticket's worst price (1581.4) so withdrawableAfter === Available after ($687.38)
+    //    and Rent ($1,800) shortfall matches $1,800 - $687.38 = $1,112.62 (or $1,123.84 with $11.22 in 4d funding).
+    const ethIsoVenue = {
+      ...venueMkt('ETH-PERP', '1573.5'),
+      lotSize: '0.0001',
+      takerFeeBps: { known: true as const, value: '4' },
+      makerFeeBps: { known: true as const, value: '1' },
+    };
+    const ethIsoHurt = { ...ethMkt, mark: { known: true as const, value: '1573.5' } };
+    const ethIsoBook = {
+      bids: [{ price: '1573.5', size: '100' }],
+      asks: [{ price: '1573.6', size: '100' }],
+    };
+    const ethIsoDraft: Extract<Draft, { do: 'open' }> = {
+      do: 'open',
+      market: 'ETH-PERP',
+      side: 'long',
+      kind: 'market',
+      size: { in: 'quote', amount: '1500' },
+      leverage: '1',
+      marginMode: 'isolated',
+      stop: '1542',
+      target: 'none',
+    };
+    const ethIsoPreview: Preview = {
+      ...then,
+      size: '0.9485',
+      value: '1492.5596',
+      margin: '1499.9579',
+      price: '1573.6',
+      worst: '1581.4',
+      fee: '0.74997895',
+      before: { equity: '2188.09', free: '2188.09', marginUsed: '0' },
+      after: { equity: '2187.34002105', free: '687.38212105', marginUsed: '1499.9579' },
+    };
+    const ethIsoImpact = assessLiveDraft(
+      {
+        account: own([], { mode: 'standard', crossAvailable: '2188.09', markets: [ethIsoHurt] }),
+        venueMarkets: [ethIsoVenue],
+        tradingWithdrawable: '2188.09',
+        safeOutsideCash: '0',
+        platformFeeBps: '1',
+        bills: [{ id: 'rent', name: 'Rent on the 1st', amount: '1800', dueDays: 4 }],
+        draftBook: ethIsoBook,
+        draftMarketId: 'ETH-PERP',
+        now: Date.parse('2026-12-25T12:00:00Z'),
+      },
+      ethIsoDraft,
+      ethIsoPreview,
+      { leverageBps: 10_000, marginMode: 'isolated' },
+    )!;
+    expect(ethIsoImpact.status).toBe('danger');
+    expect(ethIsoImpact.withdrawableAfter).toBe('687.38212105');
+    expect(ethIsoImpact.billsInDanger[0]?.availableAfter).toBe('687.38212105');
+    expect(ethIsoImpact.billsInDanger[0]?.shortfallAfter).toBe('1112.61787895');
   });
 });
 

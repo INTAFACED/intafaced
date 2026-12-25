@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DraftImpact } from '../plug.ts';
+import { shownOpenSums } from './dollars.ts';
 import { impactLine } from './draft-impact-words.ts';
 
 const baseImpact = (over: Partial<DraftImpact>): DraftImpact => ({
@@ -194,5 +195,125 @@ describe('draft-impact-words', () => {
     );
     expect(both?.sentence).toBe('Moves the liquidation of your ETH short to 2,450.50 and leaves $450.00 too little for Rent on the 1st.');
     expect(both?.cutLabel).toBe('Cut to $20,000');
+  });
+
+  it('reconciles displayed cents for shownOpenSums and names funding, wallet cash, or withdrawal floor so every number adds up', () => {
+    // Adversarial sub-cent rounding: Now 2188.094 ($2,188.09), Margin 1499.951 ($1,499.96), Fee 0.741 ($0.75) -> $687.38 exact
+    const sums = shownOpenSums({
+      margin: '1499.951',
+      fee: '0.741',
+      before: { equity: '4146.18', free: '2188.094', marginUsed: '1958.09' },
+      after: { equity: '4145.439', free: '687.402', marginUsed: '3458.041' },
+    });
+    expect(sums).toEqual({
+      margin: '1499.96',
+      fee: '0.75',
+      freeAfter: '687.38',
+      equityAfter: '4145.43',
+      marginUsedAfter: '3458.05',
+      feeOnFill: false,
+    });
+    // Check Glass/Phone review identity: Free after + Set aside after === All of it after (687.38 + 3458.05 = 4145.43)
+    expect(Number(sums.freeAfter) + Number(sums.marginUsedAfter)).toBeCloseTo(Number(sums.equityAfter), 6);
+
+    // 1. Simple match (no funding, no wallet): $1,800 - $687.38 = $1,112.62
+    const simple = impactLine(
+      baseImpact({
+        status: 'danger',
+        withdrawableAfter: '687.38212105',
+        outsideCash: '0',
+        billsInDanger: [
+          {
+            id: 'rent',
+            name: 'Rent on the 1st',
+            amount: '1800',
+            dueDays: 4,
+            cumulativeNeeded: '1800',
+            availableAfter: '687.38212105',
+            shortfallBefore: '0',
+            shortfallAfter: '1112.61787895',
+            beforeLiquidation: true,
+          },
+        ],
+        smallestCut: { is: 'cut', maxSafeSize: '0.2448', minCutBase: '0.7037', minCutQuote: '1112.83', belowMinOrder: false },
+      }),
+      { base: 'ETH', price: '1581.4', sizeStep: '0.0001', availableAfter: '687.38', exactAfterFree: '687.38212105' },
+    );
+    expect(simple?.sentence).toBe('Leaves $1,112.62 too little for Rent on the 1st.');
+
+    // 2. Funding carry ($11.22 over 4d): $1,800 - $687.38 + $11.22 = $1,123.84
+    const withFunding = impactLine(
+      baseImpact({
+        status: 'danger',
+        withdrawableAfter: '687.38212105',
+        outsideCash: '0',
+        billsInDanger: [
+          {
+            id: 'rent',
+            name: 'Rent on the 1st',
+            amount: '1800',
+            dueDays: 4,
+            cumulativeNeeded: '1800',
+            availableAfter: '676.16212105',
+            shortfallBefore: '0',
+            shortfallAfter: '1123.83787895',
+            beforeLiquidation: true,
+          },
+        ],
+        smallestCut: { is: 'cut', maxSafeSize: '0.2375', minCutBase: '0.711', minCutQuote: '1124.38', belowMinOrder: false },
+      }),
+      { base: 'ETH', price: '1581.4', sizeStep: '0.0001', availableAfter: '687.38', exactAfterFree: '687.38212105' },
+    );
+    expect(withFunding?.sentence).toBe('Leaves $1,123.84 too little for Rent on the 1st (after $11.22 funding).');
+
+    // 3. Wallet cash ($200): $1,800 - $687.38 - $200 = $912.62
+    const withWallet = impactLine(
+      baseImpact({
+        status: 'danger',
+        withdrawableAfter: '687.38212105',
+        outsideCash: '200',
+        billsInDanger: [
+          {
+            id: 'rent',
+            name: 'Rent on the 1st',
+            amount: '1800',
+            dueDays: 4,
+            cumulativeNeeded: '1800',
+            availableAfter: '887.38212105',
+            shortfallBefore: '0',
+            shortfallAfter: '912.61787895',
+            beforeLiquidation: true,
+          },
+        ],
+        smallestCut: { is: 'cut', maxSafeSize: '0.3', minCutBase: '0.6', minCutQuote: '900', belowMinOrder: false },
+      }),
+      { base: 'ETH', price: '1581.4', sizeStep: '0.0001', availableAfter: '687.38', exactAfterFree: '687.38212105' },
+    );
+    expect(withWallet?.sentence).toBe('Leaves $912.62 too little for Rent on the 1st (with $200.00 in wallet).');
+
+    // 4. Cross withdrawal floor leaves only $500 withdrawable vs $687.38 free: $1,800 - $500 = $1,300
+    const withFloor = impactLine(
+      baseImpact({
+        status: 'danger',
+        withdrawableAfter: '500',
+        outsideCash: '0',
+        billsInDanger: [
+          {
+            id: 'rent',
+            name: 'Rent on the 1st',
+            amount: '1800',
+            dueDays: 0,
+            cumulativeNeeded: '1800',
+            availableAfter: '500',
+            shortfallBefore: '0',
+            shortfallAfter: '1300',
+            beforeLiquidation: true,
+          },
+        ],
+        smallestCut: { is: 'cut', maxSafeSize: '0.2', minCutBase: '0.7', minCutQuote: '1100', belowMinOrder: false },
+      }),
+      { base: 'ETH', price: '1581.4', sizeStep: '0.0001', availableAfter: '687.38', exactAfterFree: '687.38212105' },
+    );
+    expect(withFloor?.sentence).toBe('Leaves $1,300 too little for Rent on the 1st ($500.00 can leave).');
   });
 });

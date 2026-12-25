@@ -381,7 +381,8 @@ test('the ticket shows the size, value, fee and total of the order to the cent',
   expect(shown).toContain('$166.58 + $0.28');
   expect(document.querySelector('.estimate data')!.getAttribute('value')).toBe('0.274853425');
   expect(shown).toContain('Est. round trip$1.43');
-  expect(shown).toContain('Available after$833.15');
+  // Reconciled to displayed cents: $1,000.00 - $166.58 - $0.28 = $833.14.
+  expect(shown).toContain('Available after$833.14');
   expect(shown).toContain('−$12.75');
 });
 
@@ -476,11 +477,14 @@ test('pressing Cut to on an impact warning snaps Desk size to exact safe base wi
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box(), '500');
     box().dispatchEvent(new Event('input', { bubbles: true }));
   });
-  const notice = document.querySelector('.orderAction small.impact');
+  const notice = document.querySelector('.orderAction small.draftImpact');
+  expect(notice?.classList.contains('impact')).toBe(false);
   expect(notice?.textContent).toContain('Leaves $1,500 too little for Rent on the 1st.');
   expect(notice?.querySelector('.impactMark')?.textContent).toBe('$1,500');
-  const cutBtn = notice?.querySelector<HTMLButtonElement>('button.useMost');
+  const cutBtn = notice?.querySelector<HTMLButtonElement>('button.impactCut');
   expect(cutBtn?.textContent).toBe('Cut to $125.69');
+  // Ensure a real space sits between the sentence and the Cut to button so it never reads "1st.Cutto".
+  expect(notice?.textContent).toBe('Leaves $1,500 too little for Rent on the 1st. Cut to $125.69');
 
   // Turning on "Hide my amounts" masks both the missing amount and the cut amount cleanly.
   const closeVeil = openVeil({ read: () => true, watch: () => () => {} });
@@ -489,16 +493,99 @@ test('pressing Cut to on an impact warning snaps Desk size to exact safe base wi
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box(), '501');
       box().dispatchEvent(new Event('input', { bubbles: true }));
     });
-    expect(document.querySelector('.orderAction small.impact .impactMark')?.textContent).toBe('$••••');
-    expect(document.querySelector('.orderAction small.impact button.useMost')?.textContent).toBe('Cut to $••••');
+    expect(document.querySelector('.orderAction small.draftImpact .impactMark')?.textContent).toBe('$••••');
+    expect(document.querySelector('.orderAction small.draftImpact button.impactCut')?.textContent).toBe('Cut to $••••');
   } finally {
     closeVeil();
   }
 
-  await act(async () => document.querySelector<HTMLButtonElement>('.orderAction small.impact button.useMost')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>('.orderAction small.draftImpact button.impactCut')!.click());
   expect(document.querySelector('[aria-label="Size in"]')!.textContent).toBe('X');
   expect(box().value).toBe('1.25');
   expect(review).not.toHaveBeenCalled();
+});
+
+// Catches: Now $2,188.09 - Margin $1,499.96 - Fee $0.75 = $687.38 not matching Available after ($695.53) or bill shortfall ($1,117.02).
+test('Desk ticket lines add up to the exact cent at rest and while typing, including visible funding on a bill', async () => {
+  const byQuote = (quoteAmt: number, funding4d: number): Partial<Preview> => {
+    const worst = 1581.4;
+    const size = Math.floor((quoteAmt / worst) * 10_000) / 10_000;
+    const margin = size * worst;
+    const fee = margin * 0.0005;
+    const now = 2188.09;
+    const freeAfter = now - margin - fee;
+    const availDay4 = Math.max(0, freeAfter - funding4d);
+    const short = Math.max(0, 1800 - availDay4);
+    return {
+      size: size.toFixed(4),
+      value: (size * 1573.6).toFixed(4),
+      margin: margin.toFixed(8),
+      price: '1573.6',
+      worst: '1581.4',
+      fee: fee.toFixed(8),
+      before: { equity: '4146.18', free: now.toFixed(2), marginUsed: '1958.09' },
+      after: { equity: (4146.18 - fee).toFixed(8), free: freeAfter.toFixed(8), marginUsed: (1958.09 + margin).toFixed(8) },
+      impact: {
+        status: short > 0 ? 'danger' : 'safe',
+        unknownReasons: [],
+        withdrawableBefore: now.toFixed(2),
+        withdrawableAfter: freeAfter.toFixed(8),
+        outsideCash: '0',
+        tradesInDanger: [],
+        billsInDanger:
+          short > 0
+            ? [
+                {
+                  id: 'rent',
+                  name: 'Rent on the 1st',
+                  amount: '1800',
+                  dueDays: 4,
+                  cumulativeNeeded: '1800',
+                  availableAfter: availDay4.toFixed(8),
+                  shortfallBefore: '0',
+                  shortfallAfter: short.toFixed(8),
+                  beforeLiquidation: true,
+                },
+              ]
+            : [],
+        smallestCut: { is: 'cut', maxSafeSize: '0.2375', minCutBase: '0.711', minCutQuote: '1124.38', belowMinOrder: false },
+      },
+    };
+  };
+
+  // 1. At rest with exact screenshot figures (no funding): $2,188.09 - $1,499.96 - $0.75 = $687.38; $1,800 - $687.38 = $1,112.62
+  says = byQuote(1500, 0);
+  await showTicket();
+  const parseMoney = (s: string) => Math.round(Number(s.replace(/[^0-9.-]/g, '')) * 100);
+  const checkAddsUp = (fundingCents = 0) => {
+    const est = document.querySelector('.estimate')!.textContent!;
+    const mf = est.match(/Margin \+ fee\$([0-9,]+\.\d{2}) \+ \$([0-9,]+\.\d{2})/)!;
+    const af = est.match(/Available after\$([0-9,]+\.\d{2})/)!;
+    const nw = est.match(/Now \$([0-9,]+\.\d{2})/)!;
+    const [marginC, feeC, afterC, nowC] = [parseMoney(mf[1]!), parseMoney(mf[2]!), parseMoney(af[1]!), parseMoney(nw[1]!)];
+    expect(nowC - marginC - feeC).toBe(afterC);
+    const shortEl = document.querySelector('.orderAction small.draftImpact .impactMark');
+    if (shortEl) {
+      const shortC = parseMoney(shortEl.textContent!);
+      expect(180_000 - afterC + fundingCents).toBe(shortC);
+    }
+    return { marginC, feeC, afterC, nowC, notice: document.querySelector('.orderAction small.draftImpact')?.textContent ?? '' };
+  };
+
+  const atRest = checkAddsUp(0);
+  expect([atRest.nowC, atRest.marginC, atRest.feeC, atRest.afterC]).toEqual([218_809, 149_996, 75, 68_738]);
+  expect(atRest.notice).toBe('Leaves $1,112.62 too little for Rent on the 1st. Cut to $375.59');
+
+  // 2. While typing different sizes (with $11.22 of 4d funding explicitly named so every penny adds up)
+  for (const typed of [1500, 1200, 900]) {
+    says = byQuote(typed, 11.22);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box(), String(typed));
+      box().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const res = checkAddsUp(1122);
+    expect(res.notice).toContain('(after $11.22 funding). Cut to ');
+  }
 });
 
 describe('the margin and the leverage in the head of the ticket', () => {
