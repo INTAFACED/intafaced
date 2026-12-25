@@ -1398,16 +1398,16 @@ export function evaluateS7Leave(account, { idleHours = 6, stopDist = parseDec('0
 /** Pre-registered candidate grid per sentence (calibrated ONLY on 300 train, locked for 700 unseen test). */
 export const SENTENCE_GRIDS = Object.freeze({
   S1_start: [
-    { key: 'ringfence_25', fn: (a) => evaluateS1Start(a, { ringFenceShare: parseDec('0.25') }) },
-    { key: 'ringfence_50', fn: (a) => evaluateS1Start(a, { ringFenceShare: parseDec('0.50') }) },
+    { variantId: 'ringfence_25', fn: (a) => evaluateS1Start(a, { ringFenceShare: parseDec('0.25') }) },
+    { variantId: 'ringfence_50', fn: (a) => evaluateS1Start(a, { ringFenceShare: parseDec('0.50') }) },
   ],
   S2_before: [
     {
-      key: 'first_only_5pct',
+      variantId: 'first_only_5pct',
       fn: (a) => evaluateS2Before(a, { mode: 'first_only', maxRiskEquityShare: parseDec('0.05'), stopDist: parseDec('0.05') }),
     },
     {
-      key: 'high_risk_5pct_3x',
+      variantId: 'high_risk_5pct_3x',
       fn: (a) =>
         evaluateS2Before(a, {
           mode: 'high_risk_only',
@@ -1417,7 +1417,7 @@ export const SENTENCE_GRIDS = Object.freeze({
         }),
     },
     {
-      key: 'high_risk_10pct_5x',
+      variantId: 'high_risk_10pct_5x',
       fn: (a) =>
         evaluateS2Before(a, {
           mode: 'high_risk_only',
@@ -1428,31 +1428,31 @@ export const SENTENCE_GRIDS = Object.freeze({
     },
   ],
   S3_open: [
-    { key: 'all_8pct', fn: (a) => evaluateS3Open(a, { dropThreshold: parseDec('0.08'), multiOnly: false }) },
-    { key: 'all_10pct', fn: (a) => evaluateS3Open(a, { dropThreshold: parseDec('0.10'), multiOnly: false }) },
-    { key: 'multi_8pct', fn: (a) => evaluateS3Open(a, { dropThreshold: parseDec('0.08'), multiOnly: true }) },
-    { key: 'multi_12pct', fn: (a) => evaluateS3Open(a, { dropThreshold: parseDec('0.12'), multiOnly: true }) },
+    { variantId: 'all_8pct', fn: (a) => evaluateS3Open(a, { dropThreshold: parseDec('0.08'), multiOnly: false }) },
+    { variantId: 'all_10pct', fn: (a) => evaluateS3Open(a, { dropThreshold: parseDec('0.10'), multiOnly: false }) },
+    { variantId: 'multi_8pct', fn: (a) => evaluateS3Open(a, { dropThreshold: parseDec('0.08'), multiOnly: true }) },
+    { variantId: 'multi_12pct', fn: (a) => evaluateS3Open(a, { dropThreshold: parseDec('0.12'), multiOnly: true }) },
   ],
   S4_day: [
-    { key: 'day_5pct', fn: (a) => evaluateS4Day(a, { limitShare: parseDec('0.05') }) },
-    { key: 'day_10pct', fn: (a) => evaluateS4Day(a, { limitShare: parseDec('0.10') }) },
-    { key: 'day_15pct', fn: (a) => evaluateS4Day(a, { limitShare: parseDec('0.15') }) },
-    { key: 'habits_median', fn: (a) => evaluateS4Day(a, { useHabitsMedian: true }) },
+    { variantId: 'day_5pct', fn: (a) => evaluateS4Day(a, { limitShare: parseDec('0.05') }) },
+    { variantId: 'day_10pct', fn: (a) => evaluateS4Day(a, { limitShare: parseDec('0.10') }) },
+    { variantId: 'day_15pct', fn: (a) => evaluateS4Day(a, { limitShare: parseDec('0.15') }) },
+    { variantId: 'habits_median', fn: (a) => evaluateS4Day(a, { useHabitsMedian: true }) },
   ],
   S5_loss: [
-    { key: 'rescue_24h_15dd', fn: (a) => evaluateS5Loss(a, { windowHours: 24, drawdownTrigger: parseDec('0.15') }) },
-    { key: 'rescue_72h_15dd', fn: (a) => evaluateS5Loss(a, { windowHours: 72, drawdownTrigger: parseDec('0.15') }) },
-    { key: 'rescue_72h_25dd', fn: (a) => evaluateS5Loss(a, { windowHours: 72, drawdownTrigger: parseDec('0.25') }) },
+    { variantId: 'rescue_24h_15dd', fn: (a) => evaluateS5Loss(a, { windowHours: 24, drawdownTrigger: parseDec('0.15') }) },
+    { variantId: 'rescue_72h_15dd', fn: (a) => evaluateS5Loss(a, { windowHours: 72, drawdownTrigger: parseDec('0.15') }) },
+    { variantId: 'rescue_72h_25dd', fn: (a) => evaluateS5Loss(a, { windowHours: 72, drawdownTrigger: parseDec('0.25') }) },
   ],
   S6_win: [
-    { key: 'skim33_15pct', fn: (a) => evaluateS6Win(a, { gainThresholdShare: parseDec('0.15') }) },
-    { key: 'skim33_25pct', fn: (a) => evaluateS6Win(a, { gainThresholdShare: parseDec('0.25') }) },
-    { key: 'skim33_40pct', fn: (a) => evaluateS6Win(a, { gainThresholdShare: parseDec('0.40') }) },
+    { variantId: 'skim33_15pct', fn: (a) => evaluateS6Win(a, { gainThresholdShare: parseDec('0.15') }) },
+    { variantId: 'skim33_25pct', fn: (a) => evaluateS6Win(a, { gainThresholdShare: parseDec('0.25') }) },
+    { variantId: 'skim33_40pct', fn: (a) => evaluateS6Win(a, { gainThresholdShare: parseDec('0.40') }) },
   ],
   S7_leave: [
-    { key: 'idle6h_stop3pct', fn: (a) => evaluateS7Leave(a, { idleHours: 6, stopDist: parseDec('0.03') }) },
-    { key: 'idle6h_stop5pct', fn: (a) => evaluateS7Leave(a, { idleHours: 6, stopDist: parseDec('0.05') }) },
-    { key: 'idle8h_stop8pct', fn: (a) => evaluateS7Leave(a, { idleHours: 8, stopDist: parseDec('0.08') }) },
+    { variantId: 'idle6h_stop3pct', fn: (a) => evaluateS7Leave(a, { idleHours: 6, stopDist: parseDec('0.03') }) },
+    { variantId: 'idle6h_stop5pct', fn: (a) => evaluateS7Leave(a, { idleHours: 6, stopDist: parseDec('0.05') }) },
+    { variantId: 'idle8h_stop8pct', fn: (a) => evaluateS7Leave(a, { idleHours: 8, stopDist: parseDec('0.08') }) },
   ],
 });
 
@@ -1463,7 +1463,7 @@ export function evaluateAllSentencesOnAccount(account) {
     results[sentenceId] = {};
     for (let i = 0; i < variants.length; i += 1) {
       const v = variants[i];
-      results[sentenceId][v.key] = v.fn(account);
+      results[sentenceId][v.variantId] = v.fn(account);
     }
   }
   return results;
