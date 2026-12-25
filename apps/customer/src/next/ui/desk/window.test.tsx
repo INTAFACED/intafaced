@@ -49,3 +49,33 @@ test('a window the desk takes away itself is not reported again', async () => {
   await act(async () => root.render(null));
   expect(gone).not.toHaveBeenCalled();
 });
+
+// Catches: the review stays over a chart when the order box moves after resize (#17218). A resize with the new bounds already in place hides the race.
+test('an open review follows its order box when the desk moves it on the next frame', async () => {
+  const boxes = document.body.appendChild(document.createElement('div')),
+    ticket = boxes.appendChild(document.createElement('div'));
+  boxes.className = 'boxes';
+  ticket.className = 'ticket';
+  let bounds = new DOMRect(1580, 42, 293, 960);
+  ticket.getBoundingClientRect = () => bounds;
+  const placement = () => ['--x', '--y', '--w', '--h'].map((key) => dialog().style.getPropertyValue(key));
+  try {
+    await draw(false);
+    const review = dialog();
+    expect(placement()).toEqual(['1580px', '42px', '293px', '960px']);
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    window.dispatchEvent(new Event('resize'));
+    requestAnimationFrame(() => {
+      bounds = new DOMRect(3028, 48, 344, 1360);
+    });
+    vi.advanceTimersToNextFrame();
+    vi.advanceTimersToNextFrame();
+    expect(dialog()).toBe(review);
+    expect(review.open).toBe(true);
+    expect(placement()).toEqual(['3028px', '48px', '344px', '1360px']);
+    expect(gone).not.toHaveBeenCalled();
+  } finally {
+    boxes.remove();
+    vi.useRealTimers();
+  }
+});

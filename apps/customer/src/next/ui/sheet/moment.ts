@@ -1,5 +1,13 @@
+import type { Asset } from '../../plug/markets.ts';
+import type { Plug } from '../../plug.ts';
+
+/** What a question asks about: every price moves by this share, or only that of one thing. */
+export interface Ask {
+  readonly move: number;
+  readonly only?: Asset;
+}
 /** The one line that runs through the sheet. Left of now it is a time, right of now a move of every price. The whole page reads it. */
-export type Moment = { is: 'now' } | { is: 'then'; t: number } | { is: 'if'; move: number; typed?: true };
+export type Moment = { is: 'now' } | { is: 'then'; t: number } | ({ is: 'if'; typed?: true } & Ask);
 export type Span = 'day' | 'week' | 'month' | 'quarter' | 'year';
 const HOUR = 3_600_000,
   DAY = 24 * HOUR;
@@ -42,6 +50,8 @@ export class Line {
   span: Span = 'week';
   /** Set by hand: it stays when the pointer leaves. */
   held = false;
+  /** Whose account the page behind it shows, while that isn't their own: one that was read before there was an account. */
+  shows: Plug | null = null;
   private readonly all = new Set<() => void>();
   watch = (f: () => void): (() => void) => {
     this.all.add(f);
@@ -59,7 +69,11 @@ export class Line {
       held === this.held &&
       (was.is === 'now' ||
         (was.is === 'then' && moment.is === 'then' && was.t === moment.t) ||
-        (was.is === 'if' && moment.is === 'if' && was.move === moment.move && was.typed === moment.typed))
+        (was.is === 'if' &&
+          moment.is === 'if' &&
+          was.move === moment.move &&
+          was.typed === moment.typed &&
+          was.only?.id === moment.only?.id))
     )
       return;
     this.moment = moment;
@@ -108,7 +122,7 @@ export const stamp = (t: number, span: Span): string => {
   const d = new Date(t);
   return span === 'quarter' || span === 'year' ? `${WEEK[d.getDay()]} ${dayWord(t)}` : `${WEEK[d.getDay()]} ${dayWord(t)}, ${timeWord(t)}`;
 };
-export const moveWord = (m: number): string =>
+export const moveWord = (m: number, name = 'everything'): string =>
   Math.abs(m) < 0.0005
     ? 'If prices stay'
-    : `If everything ${m < 0 ? 'falls' : 'rises'} ${(Math.abs(m) * 100).toFixed(Math.abs(m * 100 - Math.round(m * 100)) > 0.05 ? 1 : 0)}%`;
+    : `If ${name} ${m < 0 ? 'falls' : 'rises'} ${(Math.abs(m) * 100).toFixed(Math.abs(m * 100 - Math.round(m * 100)) > 0.05 ? 1 : 0)}%`;

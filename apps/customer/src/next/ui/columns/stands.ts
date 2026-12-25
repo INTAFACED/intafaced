@@ -95,6 +95,7 @@ export function standsNow(draft: Draft, now: Seen): Now {
     case 'leverage':
       return { ...OPEN, stands: read && !!held };
     case 'change order':
+    case 'ladder':
       return { ...OPEN, stands: rests === true };
     case 'open':
     case 'close':
@@ -172,7 +173,11 @@ export function useStands(draft: Draft, out: Outcome, since: number, made: Made)
     /** Both orders of a turn go the same way as the trade that it leaves. */ side: Side | null =
       draft.do === 'open' && became === 'open' ? draft.side : draft.do === 'flip' && r ? (r.side === 'buy' ? 'long' : 'short') : null,
     /** The orders of this press that may wait. */ mine =
-      draft.do === 'change order' ? [draft.orderId, ...out.orders] : draft.do === 'open' || draft.do === 'close' ? out.orders : [],
+      draft.do === 'change order'
+        ? [draft.orderId, ...out.orders]
+        : draft.do === 'open' || draft.do === 'close' || draft.do === 'ladder'
+          ? out.orders
+          : [],
     ids = new Set(mine.map((x) => x.toLowerCase()));
   if (held) had.current = held.side;
   const now = standsNow(draft, {

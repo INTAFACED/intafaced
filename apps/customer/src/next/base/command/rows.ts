@@ -1,4 +1,5 @@
 /** What can be found, in which order, and what can be done with each. No state: the same text and the same account give the same rows. */
+import { orderEditProblem } from '../order-edit.ts';
 import { waitingSize } from '../distance.ts';
 import { canOfferFix, coverAll, coversRest, currentPosition } from '../cover.ts';
 import { lastDid } from './did.ts';
@@ -8,7 +9,6 @@ import type { PersonOrder } from '../../plug/person.ts';
 import type { SaleAsk } from './sale.ts';
 import type { WaitLook } from '../../plug/waits.ts';
 import type { Visit } from '../house.ts';
-import { isOld } from '../old.ts';
 import { abs, cmp, div, mul, plain as short, round, sub } from '../dec.ts';
 import { KEEPS, lineOf, readFor } from './copied.ts';
 import { deeds, room, topics } from './deeds.ts';
@@ -114,6 +114,8 @@ export interface Row {
   tone?: 'up' | 'down';
   /** The markets its figure follows. The box keeps it fresh by itself. */
   of?: readonly MarketId[];
+  /** What its figure is read from, when it is only read while somebody watches it: the box does so for as long as the row stands. */
+  from?: Live<unknown>;
   /** For an order that waits: everything a screen can draw of it, and whole lines to go on with. */
   wait?: WaitLook;
   next?: readonly string[];
@@ -453,18 +455,14 @@ function askOrder(s: Seen, o: Order, m: Market | null): Ask {
       { id: 'size', label: 'Size', first: o.size },
     ],
     done: (v) => {
-      const now = list(s.plug.orders).find((x) => x.id === o.id);
-      if (!now)
-        return {
-          field: 'price',
-          words: isOld(s.plug.orders) ? 'Your orders are being checked. Try again in a moment.' : 'This order isn’t open any more.',
-        };
+      const problem = orderEditProblem(s.plug.orders.read(), o);
+      if (problem) return { field: 'price', words: problem };
       const p = amountOf(v['price'] ?? ''),
         z = amountOf(v['size'] ?? '');
       if (!p) return { field: 'price', words: 'That isn’t a price.' };
       if (!z) return { field: 'size', words: 'That isn’t a size.' };
-      const newPrice = cmp(p, now.price ?? now.trigger ?? '0') !== 0,
-        newSize = cmp(z, now.size) !== 0;
+      const newPrice = cmp(p, o.price ?? o.trigger ?? '0') !== 0,
+        newSize = cmp(z, o.size) !== 0;
       if (!newPrice && !newSize) return { field: 'price', words: 'Nothing changed yet.' };
       return {
         to: 'review',
@@ -636,9 +634,9 @@ const USE = 'step:use ';
 function useRow(s: Seen, copy: NonNullable<Plug['copy']>, address: string): Row {
   if (val(s.plug.who.read())?.as === 'visitor')
     return step(s, `use ${address}`, 'See it on Home as yours', 'you need no account for it', readFor(copy, address, room(s, 'home')));
-  const { asks, go } = lineOf(copy, val(copy.now.read()), address, s.host.owns);
+  const { asks, go, means } = lineOf(copy, val(copy.now.read()), address, s.host.owns);
   return asks
-    ? { ...step(s, `use ${address}`, 'Copy it in place of your account', asks, go), means: asks }
+    ? { ...step(s, `use ${address}`, 'Copy it in place of your account', asks, go), means }
     : step(s, `use ${address}`, 'Copy its trades into your account', KEEPS, go);
 }
 export function find(s: Seen, raw: string): readonly Group[] {

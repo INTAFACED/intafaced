@@ -160,7 +160,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
         <div className="empty">Reading…</div>
       </>
     );
-  const swap = swapOf(plug, { ...x, more: l?.more ?? null }),
+  const swap = swapOf(plug, x),
     paid = !!l && onlyPaid(l);
   return (
     <>
@@ -172,8 +172,8 @@ export function LineIs({ id }: { id: string }): JSX.Element {
           made ? (
             figureOf(made)
           ) : swap ? (
-            // what came of it: the coin, or the dollars. What went stands under it.
-            <>{swap.bought ? swap.coin : cash(swap.usd)}</>
+            // what came of it, after the fee: the coin, or the dollars. What went stands under it.
+            <>{swap.came}</>
           ) : brought(x) ? (
             <span className={tone(brought(x))}>{listed(x.what, brought(x)!, true)}</span>
           ) : (
@@ -432,7 +432,7 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
         <Fact name="The price has to go">{at ? <Far id={o.market} to={at} /> : '–'}</Fact>
         <Fact name="Filled">
           <span data-own>
-            {many(o.filled)} of {many(o.size)}
+            {typeof o.filled === 'string' ? `${many(o.filled)} of ${many(o.size)}` : `Not known · ${many(o.filled.remaining)} left`}
           </span>
         </Fact>
         <Fact name="Placed">{o.undated ? 'Not known' : `${day(o.at)}, ${hour(o.at)}`}</Fact>

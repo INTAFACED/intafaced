@@ -20,6 +20,7 @@ import type {
   Plug,
   Position,
   Preview,
+  Reviewed,
   Told,
   Trade,
 } from '../../plug.ts';
@@ -97,6 +98,43 @@ beforeEach(() => {
 });
 afterEach(() => act(() => root.unmount()));
 
+// Catches: the plate somebody is about to hold dropping by 150 to 240 px when the words and figures of the review come in above it (25 Dec 2026).
+test('what is held stands last, alone in the foot, before the words come, with them and while the order goes out', async () => {
+  let answer: (r: Reviewed) => void = () => {};
+  const draft: Draft = { do: 'cancel', orders: 'all' },
+    parts = () => [...box.querySelector('.review')!.children].map((x) => x.className),
+    change = () => box.querySelector<HTMLElement>('.r-foot > .r-back')!.style.visibility;
+  vi.useFakeTimers();
+  try {
+    draw(<Review draft={draft} back={() => {}} />, {
+      who: cell({ as: 'person', name: null, blocked: null }),
+      review: () => new Promise<Reviewed>((done) => (answer = done)),
+      send: () => new Promise<Outcome>(() => {}),
+    });
+    await act(async () => {});
+    expect(parts()).toEqual(['r-lead', 'r-foot']);
+    expect(box.querySelector('.r-foot > .hold')).not.toBeNull();
+    const preview = partial<Preview>({
+      before: { equity: '10', free: '10', marginUsed: '0' },
+      after: { equity: '10', free: '10', marginUsed: '0' },
+      liquidation: { before: null, after: null },
+      problems: [],
+    });
+    await act(async () => answer(partial<Reviewed>({ id: 'r', draft, words: 'TEST', until: Date.now() + 30_000, preview })));
+    expect(parts()).toEqual(['r-lead', 'tells', 'r-foot']);
+    expect(change()).toBe('');
+    // Its neighbour keeps its room when it goes, or the plate would drop under the hand.
+    const key = (type: string) => box.querySelector('.hold')!.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', bubbles: true }));
+    await act(async () => void vi.advanceTimersByTime(SEEN));
+    await act(async () => void key('keydown'));
+    await act(async () => void vi.advanceTimersByTime(3_000));
+    expect(box.querySelector('.r-foot > .hold')!.textContent).not.toContain('Hold to');
+    expect(change()).toBe('hidden');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 // The wallet step replaces the hold button after the review arrives. The old Enter may still be down.
 test('a review hands focus to Allow trading and needs a fresh Enter to start it once', async () => {
   let started = 0;
@@ -155,12 +193,12 @@ test('Enter in the amount presses the button that carries its sign, once, and a 
   vi.useFakeTimers();
   try {
     draw(form(undefined));
-    const enter = (repeat = false): void =>
+    const enter = (init: KeyboardEventInit = {}): void =>
       act(
         () =>
           void box
             .querySelector('input')!
-            .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, repeat })),
+            .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init })),
       );
     enter();
     expect([asked, started]).toEqual([1, 0]);
@@ -168,7 +206,9 @@ test('Enter in the amount presses the button that carries its sign, once, and a 
     enter();
     expect([asked, started]).toEqual([1, 0]);
     await act(async () => void vi.advanceTimersByTime(SEEN));
-    enter(true);
+    enter({ repeat: true });
+    enter({ isComposing: true });
+    enter({ keyCode: 229 });
     expect([asked, started]).toEqual([1, 0]);
     enter();
     expect([asked, started]).toEqual([1, 1]);

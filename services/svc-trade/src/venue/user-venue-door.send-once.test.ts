@@ -15,8 +15,12 @@ import {
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
+import { PracticeStore, PracticeVenue, type ListedCoin } from '@intafaced/venue-practice';
+import { makeRef } from '@intafaced/contracts/actions/ref';
+import { ActionGuards } from './action-guard.js';
 import { HttpUserVenue } from './http-user-venue.js';
-import { listedTestStore } from './venue-listing-store.js';
+import { listedTestStore, MemoryVenueListingStore } from './venue-listing-store.js';
+import { InMemoryPositionOpenings } from './position-openings.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore, type SendClaim } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
@@ -473,5 +477,507 @@ describe('UserVenueDoor sends a signed action once', () => {
         until: new Date(TEST_NOW_MS + 30_002),
       }),
     ).toBe(true);
+  });
+});
+
+describe('30s send-claim races against the real practice exchange (project-state#5683)', { timeout: 60_000 }, () => {
+  const ETH = 'ETH-PERP';
+  const ETH_COINS: readonly ListedCoin[] = [
+    { coin: 'ETH', dex: null, szDecimals: 4, maxLeverage: 20, onlyIsolated: false, marginTiers: [{ from: '0', maxLeverage: 20 }] },
+  ];
+
+  async function setupPractice() {
+    let clockMs = TEST_NOW_MS;
+    const practiceStore = new PracticeStore(':memory:');
+    const practice = new PracticeVenue({
+      id: 'practice',
+      displayName: 'Practice',
+      appEnv: 'test',
+      chainId: 421_614,
+      deposit: null,
+      clock: () => new Date(clockMs),
+      store: practiceStore,
+      markets: ETH_COINS,
+      start: a('100000'),
+      addresses: null,
+      history: {
+        candles: async () => [],
+        candlesSoFar: async ({ endMs }) => ({ rows: [], wholeToMs: endMs }),
+        fundingHistory: async () => [],
+        wideBook: async ({ coin }) => ({ coin, timeMs: clockMs, bids: [], asks: [] }),
+      },
+    });
+    const setMarket = (bid = '2999', ask = '3000', mark = '3000') => {
+      practice.onBook({ coin: 'ETH', timeMs: clockMs, bids: [{ px: bid, sz: '500' }], asks: [{ px: ask, sz: '500' }] });
+      practice.onPrices({
+        coin: 'ETH',
+        mark,
+        oracle: mark,
+        dayOpen: mark,
+        funding: null,
+        openInterest: null,
+        dayBaseVolume: null,
+        dayVolume: null,
+      });
+    };
+    setMarket();
+
+    let submitHook:
+      ((prepared: PreparedVenueAction, next: () => ReturnType<PracticeVenue['submit']>) => ReturnType<PracticeVenue['submit']>) | null =
+      null;
+    let positionsHook: ((next: () => ReturnType<PracticeVenue['positions']>) => ReturnType<PracticeVenue['positions']>) | null = null;
+    const wrappedVenue = new Proxy(practice, {
+      get(target, prop, receiver) {
+        if (prop === 'submit') {
+          return async (prepared: PreparedVenueAction, sig: VenueSignature) => {
+            const run = () => target.submit(prepared, sig);
+            return submitHook ? submitHook(prepared, run) : run();
+          };
+        }
+        if (prop === 'positions') {
+          return async (...args: Parameters<PracticeVenue['positions']>) => {
+            const run = () => target.positions(...args);
+            return positionsHook ? positionsHook(run) : run();
+          };
+        }
+        const value = Reflect.get(target, prop, receiver) as unknown;
+        return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+
+    const listings = new MemoryVenueListingStore();
+    await listings.appendListing({
+      venueId: 'practice',
+      symbol: ETH,
+      version: 1,
+      change: 'listing',
+      opensAt: new Date('2026-01-01T00:00:00.000Z'),
+      delistsAt: null,
+      routing: 'show',
+      approvalId: `test-stack-listing:practice:${ETH}`,
+      proposerId: 'TEST fixture',
+      approverId: 'TEST fixture approval',
+      executorId: 'TEST fixture',
+      reason: 'TEST fixture listing',
+      recordedAt: new Date('2026-01-01T00:00:00.000Z'),
+    });
+    const BUILDER = '0x00000000000000000000000000000000000000b3';
+    const store = new InMemoryPreparedActionStore();
+    const door = new UserVenueDoor({
+      connect: async () => wrappedVenue,
+      appEnv: 'test',
+      store,
+      stepUp: noStepUp,
+      builder: { address: BUILDER, feeBps: a('1') },
+      guards: new ActionGuards({ seed: 'intafaced unit TEST 30s-claim-race seed', openings: new InMemoryPositionOpenings() }),
+      now: () => new Date(clockMs),
+      listings: new StoreVenueRoutingGate(listings),
+      ordersPageMax: 50,
+      slippageCapBps: 500,
+      closeSlippageBps: 1000,
+    });
+    const feePrep = await door.prepare(principal, {
+      owner,
+      signer,
+      intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
+      actionKey: `builder-fee:${owner}:claim-race`,
+    });
+    expect((await door.submit(principal, feePrep.actionKey, await sign(feePrep.prepared))).outcome).toMatchObject({ accepted: true });
+    const acct = { venueId: 'practice', owner, subAccount: null };
+    return {
+      practice,
+      practiceStore,
+      store,
+      door,
+      acct,
+      setMarket,
+      get clockMs() {
+        return clockMs;
+      },
+      setClockMs(ms: number) {
+        clockMs = ms;
+      },
+      setSubmitHook(fn: typeof submitHook) {
+        submitHook = fn;
+      },
+      setPositionsHook(fn: typeof positionsHook) {
+        positionsHook = fn;
+      },
+    };
+  }
+
+  function gate(): { promise: Promise<void>; open: () => void } {
+    let open!: () => void;
+    const promise = new Promise<void>((r) => {
+      open = r;
+    });
+    return { promise, open };
+  }
+
+  // Catches: Request A (row.signature === null) stalling in venue.submit past the 30s claim while retry B lands on the practice exchange
+  // with a lost reply; A's delayed nonce_rejected refusal must NEVER be recorded as definite or clear market claims, allowing a 2nd order.
+  it('stalled first submit past 30s claim cannot record a definite refusal after retry landed with lost reply', async () => {
+    const env = await setupPractice();
+    try {
+      const intent: PlaceUserOrderIntent = {
+        kind: 'place_order',
+        symbol: ETH,
+        side: 'buy',
+        type: 'market',
+        amount: a('1'),
+        price: a('3100'),
+        timeInForce: 'IOC',
+        reduceOnly: false,
+        clientOrderKey: `order:${owner}:claim-race-submit`,
+        builderFee: null,
+      };
+      const prep = await env.door.prepare(principal, { owner, signer, intent });
+      const sig = await sign(prep.prepared);
+
+      const enteredA = gate();
+      const releaseA = gate();
+      let submitCalls = 0;
+      env.setSubmitHook(async (_prepared, next) => {
+        submitCalls += 1;
+        if (submitCalls === 1) {
+          // Request A stalls before reaching PracticeVenue.
+          enteredA.open();
+          await releaseA.promise;
+          return next();
+        }
+        // Request B reaches PracticeVenue (order fills!), but its reply is lost before recordOutcome.
+        const real = await next();
+        expect(real).toMatchObject({ definite: true, accepted: true });
+        return { definite: false, reason: 'connection_lost' };
+      });
+
+      const reqA = env.door.submit(principal, prep.actionKey, sig);
+      await enteredA.promise;
+
+      // 31s later: Request A's 30s lease has elapsed. Request B claims send, lands Order #1 on PracticeVenue, reply lost.
+      env.setClockMs(TEST_NOW_MS + 31_000);
+      const resB = await env.door.submit(principal, prep.actionKey, sig);
+      expect(resB.outcome).toEqual({ definite: false, reason: 'connection_lost' });
+      expect((await env.practice.fills(env.acct, new Date(0))).value).toHaveLength(1);
+
+      // PracticeVenue prunes old action nonces after ACTIONS_FORGOTTEN_AFTER_MS; Request A's delayed packet now genuinely gets nonce_rejected.
+      env.setClockMs(TEST_NOW_MS + 5 * 86_400_000);
+      env.practice.tick();
+      releaseA.open();
+      const resA = await reqA;
+
+      // Request A MUST NOT record a definite refusal or clear market_claims!
+      expect(resA.outcome.definite).toBe(false);
+      const stored = await env.store.find(USER, prep.actionKey);
+      expect(stored?.lastOutcome?.definite).toBe(false);
+      expect(await env.store.marketHolders([`practice|${owner}||${ETH}`])).toHaveLength(1);
+
+      // A retry with retryRefused: true MUST reuse the existing key (never prepare :retry:2 or send a 2nd order).
+      const retryPrep = await env.door.prepare(principal, { owner, signer, intent, retryRefused: true });
+      expect(retryPrep.actionKey).toBe(prep.actionKey);
+      expect(retryPrep.reused).toBe(true);
+
+      // Reading back from PracticeVenue settles Order #1 as accepted; total fills stays exactly 1.
+      env.setMarket();
+      expect(await env.door.orderByKey(principal, prep.actionKey)).toMatchObject({ state: 'accepted' });
+      expect((await env.practice.fills(env.acct, new Date(0))).value).toHaveLength(1);
+    } finally {
+      env.practiceStore.close();
+    }
+  });
+
+  // Catches: Request A stalling in assertStandsBeforeSending (after signOnce!) past the 30s claim while retry B lands Order #1 with lost reply;
+  // A's guard sees the position changed by B's own fill and calls refuseUnsent, marking a filled order as never_sent and enabling a 2nd order.
+  it('stalled assertStandsBeforeSending past 30s claim cannot record never_sent or throw beforeSending after retry landed', async () => {
+    const env = await setupPractice();
+    try {
+      const ethMarket = makeRef({ kind: 'market', venue: 'practice', symbol: ETH });
+      const intent: PlaceUserOrderIntent = {
+        kind: 'place_order',
+        symbol: ETH,
+        side: 'buy',
+        type: 'market',
+        amount: a('1'),
+        price: a('3100'),
+        timeInForce: 'IOC',
+        reduceOnly: false,
+        clientOrderKey: `order:${owner}:claim-race-guard`,
+        builderFee: null,
+      };
+      const reviewed = await env.door.review(principal, { owner, target: ethMarket, order: intent });
+      const prep = await env.door.prepare(principal, { owner, signer, intent: reviewed.order, guard: reviewed.guard });
+      const sig = await sign(prep.prepared);
+
+      const enteredGuardA = gate();
+      const releaseGuardA = gate();
+      let posCalls = 0;
+      env.setPositionsHook(async (next) => {
+        posCalls += 1;
+        if (posCalls === 1) {
+          // Stall Request A inside assertStandsBeforeSending right after signOnce committed signature to store!
+          enteredGuardA.open();
+          await releaseGuardA.promise;
+        }
+        return next();
+      });
+      env.setSubmitHook(async (_prepared, next) => {
+        // Request B reaches PracticeVenue (Order #1 fills!), reply lost.
+        const real = await next();
+        expect(real).toMatchObject({ definite: true, accepted: true });
+        return { definite: false, reason: 'connection_lost' };
+      });
+
+      const reqA = env.door.submit(principal, prep.actionKey, sig);
+      await enteredGuardA.promise;
+
+      // 31s later (still within guard's 60s maxAgeMs, past 30s SEND_CLAIM_MS):
+      // Request B acquires claimSend, sees flat position (stillStands passes!), fills 1 ETH long on PracticeVenue, reply lost.
+      env.setClockMs(TEST_NOW_MS + 31_000);
+      const resB = await env.door.submit(principal, prep.actionKey, sig);
+      expect(resB.outcome).toEqual({ definite: false, reason: 'connection_lost' });
+      expect((await env.practice.fills(env.acct, new Date(0))).value).toHaveLength(1);
+
+      // Now Request A's stalled positions() read completes: it sees the 1 ETH long from B's fill!
+      // assertStandsBeforeSending fails guard, MUST NOT write never_sent, release market_claims, or throw beforeSending.
+      releaseGuardA.open();
+      const resA = await reqA;
+      expect(resA.outcome.definite).toBe(false);
+      expect((await env.store.find(USER, prep.actionKey))?.lastOutcome?.definite).toBe(false);
+      expect(await env.store.marketHolders([`practice|${owner}||${ETH}`])).toHaveLength(1);
+      expect((await env.practice.fills(env.acct, new Date(0))).value).toHaveLength(1);
+      expect(await env.door.orderByKey(principal, prep.actionKey)).toMatchObject({ state: 'accepted' });
+    } finally {
+      env.practiceStore.close();
+    }
+  });
+
+  // Catches: clock-skew case where a sender whose lease was already superseded in the store tries to record a definite refusal.
+  it('recordOutcome rejects a definite refusal from a stale send-claim holder and keeps market claims held', async () => {
+    const store = new InMemoryPreparedActionStore();
+    const env = await setupPractice();
+    try {
+      const intent: PlaceUserOrderIntent = {
+        kind: 'place_order',
+        symbol: ETH,
+        side: 'buy',
+        type: 'market',
+        amount: a('1'),
+        price: a('3100'),
+        timeInForce: 'IOC',
+        reduceOnly: false,
+        clientOrderKey: `order:${owner}:stale-record-outcome`,
+        builderFee: null,
+      };
+      const prepared = await env.practice.prepare(env.acct, signer, intent);
+      const sig = await sign(prepared);
+      const key = intent.clientOrderKey;
+      const t0 = new Date(TEST_NOW_MS);
+      const c1 = new Date(TEST_NOW_MS + 30_000);
+      const c2 = new Date(TEST_NOW_MS + 61_000);
+      const mClaim = {
+        userId: USER,
+        businessKey: key,
+        holds: [{ market: `practice|${owner}||${ETH}`, slot: 'any' as const, alone: true }],
+      };
+      await store.insertOnce(USER, key, prepared, t0);
+      await store.signOnce(USER, key, sig, t0, mClaim);
+      expect(await store.claimSend(USER, key, { at: t0, until: c1 })).toBe(true);
+      // Successor takes c2 after c1 expires (while lastOutcome is still null).
+      expect(await store.claimSend(USER, key, { at: new Date(TEST_NOW_MS + 31_000), until: c2 })).toBe(true);
+
+      const refused: VenueSubmitOutcome = {
+        definite: true,
+        accepted: false,
+        refusal: { venueId: 'practice', code: 'nonce_rejected', detail: 'stale refusal' },
+        asOf: new Date(TEST_NOW_MS + 32_000),
+      };
+      const recorded = await store.recordOutcome(USER, key, refused, new Date(TEST_NOW_MS + 32_000), c1);
+      expect(recorded).toMatchObject({ recorded: false, claimCleared: false, outcome: { definite: false } });
+      expect((await store.find(USER, key))?.lastOutcome).toBeNull();
+      expect(await store.marketHolders([`practice|${owner}||${ETH}`])).toHaveLength(1);
+    } finally {
+      env.practiceStore.close();
+    }
+  });
+
+  // Catches: withdrawUnsent stalling past 30s while a real submit signs and lands (reply lost), then overwriting with never_sent.
+  it('withdrawUnsent stalling past 30s claim returns busy instead of overwriting a landed send with never_sent', async () => {
+    const env = await setupPractice();
+    try {
+      const intent: PlaceUserOrderIntent = {
+        kind: 'place_order',
+        symbol: ETH,
+        side: 'buy',
+        type: 'market',
+        amount: a('1'),
+        price: a('3100'),
+        timeInForce: 'IOC',
+        reduceOnly: false,
+        clientOrderKey: `order:${owner}:withdraw-stall`,
+        builderFee: null,
+      };
+      const prep = await env.door.prepare(principal, { owner, signer, intent });
+      const sig = await sign(prep.prepared);
+
+      // Stall withdrawUnsent right after its second store.find() (before refuseUnsent).
+      const enteredWithdraw = gate();
+      const releaseWithdraw = gate();
+      const realFind = env.store.find.bind(env.store);
+      let findCalls = 0;
+      vi.spyOn(env.store, 'find').mockImplementation(async (...args) => {
+        const res = await realFind(...args);
+        if (args[1] === prep.actionKey) {
+          findCalls += 1;
+          if (findCalls === 2) {
+            enteredWithdraw.open();
+            await releaseWithdraw.promise;
+          }
+        }
+        return res;
+      });
+      env.setSubmitHook(async (_prepared, next) => {
+        const real = await next();
+        expect(real).toMatchObject({ definite: true, accepted: true });
+        return { definite: false, reason: 'connection_lost' };
+      });
+
+      const w = env.door.withdrawUnsent(principal, prep.actionKey);
+      await enteredWithdraw.promise;
+
+      // 31s later: real submit claims send, signs, fills Order #1 on PracticeVenue, reply lost.
+      env.setClockMs(TEST_NOW_MS + 31_000);
+      expect((await env.door.submit(principal, prep.actionKey, sig)).outcome).toEqual({ definite: false, reason: 'connection_lost' });
+      expect((await env.practice.fills(env.acct, new Date(0))).value).toHaveLength(1);
+
+      // Stalled withdrawUnsent wakes up: MUST return 'busy', keep lastOutcome non-definite, and keep market held.
+      releaseWithdraw.open();
+      expect(await w).toBe('busy');
+      expect((await realFind(USER, prep.actionKey))?.lastOutcome?.definite).toBe(false);
+      expect(await env.store.marketHolders([`practice|${owner}||${ETH}`])).toHaveLength(1);
+    } finally {
+      env.practiceStore.close();
+    }
+  });
+
+  // Catches: stale submit stalling before signOnce while withdrawUnsent marks withdrawn, then resuming and signing/sending anyway.
+  it('stalled submit before signOnce cannot sign or send after withdrawUnsent withdrew the action', async () => {
+    const env = await setupPractice();
+    try {
+      const intent: PlaceUserOrderIntent = {
+        kind: 'place_order',
+        symbol: ETH,
+        side: 'buy',
+        type: 'market',
+        amount: a('1'),
+        price: a('3100'),
+        timeInForce: 'IOC',
+        reduceOnly: false,
+        clientOrderKey: `order:${owner}:presign-withdraw`,
+        builderFee: null,
+      };
+      const prep = await env.door.prepare(principal, { owner, signer, intent });
+      const sig = await sign(prep.prepared);
+
+      const enteredPreSign = gate();
+      const releasePreSign = gate();
+      const reqA = env.door.submit(principal, prep.actionKey, sig, {
+        beforeFirstSend: async () => {
+          enteredPreSign.open();
+          await releasePreSign.promise;
+        },
+      });
+      await enteredPreSign.promise;
+
+      // 31s later: client settles/withdraws the unsent action.
+      env.setClockMs(TEST_NOW_MS + 31_000);
+      expect(await env.door.withdrawUnsent(principal, prep.actionKey)).toBe('withdrawn');
+
+      // Stalled submit wakes up and reaches signOnce: must NOT sign, must NOT take market claims, must NOT send to PracticeVenue.
+      releasePreSign.open();
+      const resA = await reqA;
+      expect(resA.outcome).toMatchObject({ definite: true, accepted: false, refusal: { code: 'never_sent' } });
+      expect((await env.store.find(USER, prep.actionKey))?.signature).toBeNull();
+      expect(await env.store.marketHolders([`practice|${owner}||${ETH}`])).toHaveLength(0);
+      expect((await env.practice.fills(env.acct, new Date(0))).value).toHaveLength(0);
+    } finally {
+      env.practiceStore.close();
+    }
+  });
+
+  // Catches: pre-sign check failing on stale Request A after Request B already signed and filled, falsely throwing beforeSending.
+  it('pre-sign failure on stale request after successor signed and filled returns successor outcome instead of throwing beforeSending', async () => {
+    const env = await setupPractice();
+    try {
+      const intent: PlaceUserOrderIntent = {
+        kind: 'place_order',
+        symbol: ETH,
+        side: 'buy',
+        type: 'market',
+        amount: a('1'),
+        price: a('3100'),
+        timeInForce: 'IOC',
+        reduceOnly: false,
+        clientOrderKey: `order:${owner}:presign-fail-after-b`,
+        builderFee: null,
+      };
+      const prep = await env.door.prepare(principal, { owner, signer, intent });
+      const sig = await sign(prep.prepared);
+
+      const enteredPreSign = gate();
+      const releasePreSign = gate();
+      const reqA = env.door.submit(principal, prep.actionKey, sig, {
+        beforeFirstSend: async () => {
+          enteredPreSign.open();
+          await releasePreSign.promise;
+          throw new Error('TEST: stale pre-sign check failed after B filled');
+        },
+      });
+      await enteredPreSign.promise;
+
+      // 31s later: Request B claims send, signs, and fills Order #1 cleanly.
+      env.setClockMs(TEST_NOW_MS + 31_000);
+      const resB = await env.door.submit(principal, prep.actionKey, sig);
+      expect(resB.outcome).toMatchObject({ definite: true, accepted: true });
+
+      // Request A's pre-sign hook throws: must return B's definite accepted outcome, NEVER throw beforeSending.
+      releasePreSign.open();
+      const resA = await reqA;
+      expect(resA.outcome).toMatchObject({ definite: true, accepted: true });
+      expect((await env.practice.fills(env.acct, new Date(0))).value).toHaveLength(1);
+    } finally {
+      env.practiceStore.close();
+    }
+  });
+
+  // Catches: clock-only check falsely turning an uncontested slow (>30s) genuine venue refusal into 'unknown'.
+  it('an uncontested first submit slower than 30s that receives a genuine venue refusal stays definite and frees the market', async () => {
+    const env = await setupPractice();
+    try {
+      const intent: PlaceUserOrderIntent = {
+        kind: 'place_order',
+        symbol: ETH,
+        side: 'sell',
+        type: 'market',
+        amount: a('1'),
+        price: a('2900'),
+        timeInForce: 'IOC',
+        reduceOnly: true, // flat account -> genuine venue_rejected refusal from PracticeVenue
+        clientOrderKey: `order:${owner}:slow-uncontested-refusal`,
+        builderFee: null,
+      };
+      const prep = await env.door.prepare(principal, { owner, signer, intent });
+      const sig = await sign(prep.prepared);
+
+      env.setSubmitHook(async (_prepared, next) => {
+        // Takes 35s with NO successor claiming the send.
+        env.setClockMs(TEST_NOW_MS + 35_000);
+        return next();
+      });
+      const res = await env.door.submit(principal, prep.actionKey, sig);
+      expect(res.outcome).toMatchObject({ definite: true, accepted: false });
+      expect(await env.store.marketHolders([`practice|${owner}||${ETH}`])).toHaveLength(0);
+    } finally {
+      env.practiceStore.close();
+    }
   });
 });

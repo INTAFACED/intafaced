@@ -1,7 +1,7 @@
 import { dec, ZERO } from '../../../data/decimal';
 import { didNothing, type Found, type Held, type Told, type VenueOrder } from '../../../features/trade/plain';
 import type { Draft, Hold } from '../../plug';
-import type { Step } from './plan';
+import { rungName, type Step } from './plan';
 import { isVenueOrderWorking } from './order-status';
 import { clock, coinOf, shown, tradesCoins, type Refusal } from './words';
 
@@ -12,8 +12,8 @@ import { clock, coinOf, shown, tradesCoins, type Refusal } from './words';
  */
 export function doesOf(draft: Draft): Held['does'] {
   if (draft.do === 'close' && tradesCoins(draft.market)) return 'open';
-  if (draft.do === 'open' || draft.do === 'flip' || draft.do === 'change order' || draft.do === 'move orders' || draft.do === 'margin')
-    return 'open';
+  if (draft.do === 'open' || draft.do === 'ladder' || draft.do === 'flip') return 'open';
+  if (draft.do === 'change order' || draft.do === 'move orders' || draft.do === 'margin') return 'open';
   return draft.do === 'close' || draft.do === 'close all' ? 'close' : 'other';
 }
 
@@ -45,6 +45,7 @@ export const before = (went: readonly string[]): string[] => (went.length > 0 ? 
 /** One step by a name of its own. */
 export function nameOf(step: Step, market: string): string {
   const coin = coinOf(market);
+  if (step.rung) return rungName(step.rung);
   if (step.moves && step.do !== 'keep')
     return step.do === 'order' ? `The new order to ${step.moves.fresh}` : `The cancel of your order to ${step.moves.name}`;
   if (step.do === 'order') return `The order in ${coin}`;
@@ -63,8 +64,15 @@ export function nameOf(step: Step, market: string): string {
 /** What is known while one step around an order has no answer: about that step, and about the order. */
 export const besideWords = (name: string, since: number, undone: readonly string[], went: readonly string[]): string =>
   [`${name} was sent at ${clock(since)} and has no answer yet: we are asking the exchange.`, ...undone, ...before(went)].join(' ');
-/** The same words, taken apart again after a reload: a hold keeps nothing else. */
-const BESIDE = /^(The .+?) was sent at .+? and has no answer yet: we are asking the exchange\.(.*)$/s;
+/** The same words, taken apart again after a reload: a hold keeps nothing else. An order of a ladder goes by its number in it. */
+const BESIDE = /^((?:The|Order \d+ of \d+) .+?) was sent at .+? and has no answer yet: we are asking the exchange\.(.*)$/s;
+/** Of a ladder, one after its first: those before it were all taken, or it would never have left. */
+const LATER = /^Order (\d+) of \d+ /;
+/**
+ * Whether something of that press is at the exchange for sure, whatever became of the one without an answer. Whoever wants the same again hears that
+ * first: a second ladder would place the ones that arrived twice.
+ */
+export const someArrived = ({ words }: Pick<Held, 'words'>): boolean => BESIDE.test(words) && Number(LATER.exec(words)?.[1] ?? 1) > 1;
 
 /** Said while the new stop or target, or taking off the old one, has no answer. */
 export const BOTH_MAY_REST = 'Until then the old one may still rest beside the new one.';
@@ -76,7 +84,7 @@ export type Stands =
   | { readonly is: 'as answered' | 'not known' }
   | {
       readonly is: 'open' | 'over';
-      readonly order: Pick<VenueOrder, 'amount' | 'price' | 'filled' | 'averagePrice' | 'status' | 'trigger'>;
+      readonly order: Pick<VenueOrder, 'amount' | 'price' | 'filled' | 'fillUnverified' | 'averagePrice' | 'status' | 'trigger'>;
     }
   /** It is no longer among those that wait. `asked`: the list that says how it ended doesn't have it yet. */
   | { readonly is: 'gone'; readonly asked: boolean };
@@ -99,6 +107,10 @@ export function orderWords(market: string, sent: Pick<Sent, 'side' | 'amount' | 
   }
   const lead = 'Your order did reach the exchange';
   if (stands.is === 'open' || stands.is === 'over') {
+    if (stands.order.fillUnverified) {
+      const state = stands.is === 'open' ? 'still waits there' : (ended ?? 'is over');
+      return `${lead} and ${state}. How much of it was filled isn't known yet.`;
+    }
     const { amount, price, averagePrice, filled } = stands.order;
     const what = `${shown(amount)} ${coin} at ${shown(price)}`;
     const did = sent.side === 'buy' ? 'bought' : 'sold';
@@ -114,13 +126,17 @@ export function orderWords(market: string, sent: Pick<Sent, 'side' | 'amount' | 
     : `${says} ${checked}`;
 }
 
-/** What became of something that had no answer. `stays`: the order it was to take the place of, which still rests. */
+/**
+ * What became of something that had no answer. `stays`: the order it was to take the place of, which still rests. `lacks`: what isn't there of the stop and
+ * the target that were signed with it, each as a sentence.
+ */
 export function became(
   held: Held,
   found: Exclude<Found, { is: 'waiting' }>,
   stays: VenueOrder | null = null,
+  lacks: readonly string[] = [],
 ): Pick<Told, 'words' | 'order' | 'beside'> {
-  const says = endOf(held, found);
+  const says = endOf(held, found, lacks);
   const order = found.is === 'reached' ? found.order : null;
   const id = order?.venueClientOrderId ?? order?.venueOrderId;
   const { after = [] } = held;
@@ -136,7 +152,7 @@ export function became(
             amount,
             price,
             ...(trigger ? { trigger: { role: trigger.role, price: trigger.price } } : {}),
-            unsent: after.join(' '),
+            unsent: [...lacks, ...after].join(' '),
           },
         }
       : {};
@@ -156,22 +172,30 @@ export const nothingLeft = (held: Held, found: Exclude<Found, { is: 'waiting' }>
   held.after?.length === 0 &&
   !BESIDE.test(held.words);
 
-function endOf({ market, words, after = [] }: Held, found: Exclude<Found, { is: 'waiting' }>): string {
+function endOf({ market, words, after = [] }: Held, found: Exclude<Found, { is: 'waiting' }>, lacks: readonly string[]): string {
   const coin = coinOf(market);
   const [, name, said = ''] = BESIDE.exec(words) ?? [];
   const rest = said.replace(` ${BOTH_MAY_REST}`, '');
   if (name) {
-    if (found.is === 'refused') return `The exchange turned down ${name.replace(/^T/, 't')}${found.why ? `: ${found.why}` : ''}.${rest}`;
-    return `${name} ${found.is === 'never' ? "never reached the exchange, and it can't any more" : 'did reach the exchange'}.${rest}`;
+    if (found.is === 'refused')
+      return `The exchange turned down ${name.replace(/^[TO]/, (one) => one.toLowerCase())}${found.why ? `: ${found.why}` : ''}.${rest}`;
+    // One of a ladder that arrived may be over already. What is there is never said to wait, and nothing is said to be bought.
+    if (found.is === 'reached' && !name.startsWith('The') && didNothing(found.order))
+      return `${name} did reach the exchange and is over since: nothing of it was bought or sold.${rest}`;
+    // An order that is there without its stop is never told as one that simply arrived.
+    if (found.is === 'reached') return `${[`${name} did reach the exchange.`, ...lacks].join(' ')}${rest}`;
+    return `${name} never reached the exchange, and it can't any more.${rest}`;
   }
   if (found.is === 'refused')
     return `The exchange turned down what was sent in ${coin}${found.why ? `: ${found.why}` : ''}. Nothing was bought or sold.`;
   if (found.is === 'never') return `What was sent in ${coin} never reached the exchange, and it can't any more. You can send it again.`;
   const { order } = found;
   // What was to follow it never goes out by itself. That is said whatever is known of the order: also when only our service can say it arrived.
-  const unsent = after.map((one) => ` ${one}`).join('');
+  const unsent = [...lacks, ...after].map((one) => ` ${one}`).join('');
   if (!order) return `What was sent in ${coin} did reach the exchange.${unsent}`;
-  if (didNothing(order)) return `Your order did reach the exchange in ${coin}, and the price had moved: nothing was bought or sold.`;
+  // One that may wait doesn't end because the price moved: it was cancelled, such as by the press itself when the exchange turned its stop down.
+  if (didNothing(order) && !(order.status === 'canceled' && order.timeInForce !== 'IOC'))
+    return `Your order did reach the exchange in ${coin}, and the price had moved: nothing was bought or sold.`;
   const stands: Stands = order.trigger ? { is: 'as answered' } : { is: stillWaits(order) ? 'open' : 'over', order };
   return `${orderWords(market, { ...order, trigger: order.trigger ?? undefined }, stands)}${unsent}`;
 }

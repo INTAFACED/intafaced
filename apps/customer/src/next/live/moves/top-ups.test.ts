@@ -9,7 +9,7 @@ const lost = { ok: false as const, reason: 'uncertain' as const, message: 'the c
 type Fault = 'lost before' | 'lost after' | 'refused' | 'still on';
 type Setting = NonNullable<TopUpView['setting']>;
 
-function world() {
+function world(locks?: Pick<LockManager, 'request'>) {
   const state = {
     /** Longs 2 at 100: 40 behind it, and 10 lost so far. It is closed by force at 82. */
     trade: {
@@ -91,7 +91,7 @@ function world() {
     },
     standing: () => ({ equity: '1000', free: '500', marginUsed: '40' }),
     allow: () => ({ words: 'Allow it first.', next: { words: 'Allow stops', start: async () => void (state.allow += 1) } }),
-    locks: { request: (async (_name: string, _how: object, run: (lock: object) => unknown) => run({})) as never },
+    locks: locks ?? { request: (async (_name: string, _how: object, run: (lock: object) => unknown) => run({})) as never },
     pause: async () => undefined,
   });
   return { state, tops };
@@ -150,6 +150,19 @@ describe('what somebody agrees to', () => {
 });
 
 describe('what goes out', () => {
+  // Catches: a browser throwing before the lock promise exists leaves a review stuck. The service failure cases all have a lock.
+  it('settles a rejected market lock once and sends nothing', async () => {
+    w = world({
+      request() {
+        throw new Error('Market lock unavailable');
+      },
+    });
+    const one = await review(on('16', '20', '60'));
+    const first = w.tops.send(one);
+    expect(w.tops.send(one)).toBe(first);
+    await expect(first).resolves.toMatchObject({ result: 'refused', code: 'next.failed' });
+    expect(w.state.asked).toEqual([]);
+  });
   it('is exactly what the review said, once, however often it is pressed', async () => {
     const one = await review(on('16', '20', '60'));
     const quit = new AbortController();

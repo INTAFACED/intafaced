@@ -115,6 +115,8 @@ export const accountCopyViewSchema = z.object({
   stands: z.string(),
   /** The person has traded on it or moved money, so nothing takes its place without their yes. */
   traded: z.boolean(),
+  /** The deposits that arrived on another account of this person here: the one from before a copy, or a copy that is gone. `stands` lists none of them. */
+  paidElsewhere: z.array(z.string()).optional(),
   /** What the account that stands here now is a copy of. */
   copy: z
     .object({
