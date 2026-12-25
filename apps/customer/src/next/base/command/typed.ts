@@ -31,6 +31,8 @@ interface Said {
   tone?: Tone;
   of?: readonly MarketId[];
   copy?: string;
+  /** The same words can give a rate without a position, and money with one. */
+  rate?: true;
   more?: readonly Act[];
 }
 const tone = (a: Dec): Tone | undefined => (sign(a) > 0 ? 'up' : sign(a) < 0 ? 'down' : undefined);
@@ -249,6 +251,7 @@ function funding(s: Seen, names: Shelf, t: string): Said | null {
       note: each + since(s, m),
       of,
       copy: f.rate,
+      rate: true,
       more,
     };
   const pay = mul(p.value, p.side === 'long' ? neg(f.rate) : f.rate, 'half-up');
@@ -353,6 +356,7 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
     ...(w.unsure ? ['a liquidation can’t be ruled out'] : []),
   ].join(', ');
   const one = here && w.positions.find((x) => x.market === here.market);
+  if (here && !one) return { title: 'Your position can’t be read right now', note: words, of };
   const makes = one && atThat(one);
   return {
     title:
@@ -388,6 +392,7 @@ function atPrice(s: Seen, names: Shelf, t: string): Said | null {
       tone: tone(gap),
       of: [m.id],
       copy: gap,
+      rate: true,
       more,
     };
   return { ...after(s, names, { [m.id]: to }, `${m.base} at ${at(m, to)}, ${share(gap)}`, here), more };
@@ -595,7 +600,7 @@ export function answer(s: Seen, names: Shelf, text: string): Row | null {
     word: null,
     thing: { is: 'step' },
     off: null,
-    means: `answer|${t}`,
+    means: `answer|${t}|${a.of?.join(',') ?? ''}|${acts[0]!.id}|${a.rate ? 'rate' : 'value'}`,
     typed: true,
     tone: a.tone,
     of: a.of,
