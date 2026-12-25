@@ -166,6 +166,48 @@ export function perObject<K extends object, R>(work: (of: K) => R): (of: K) => R
   };
 }
 
+const COMING = { is: 'loading' } as const;
+const NOT_HERE = { is: 'unknown', why: 'This didn’t load. Reload the page to try again.' } as const;
+/**
+ * An answer whose code comes only once somebody watches it, so that no page starts with it. Looking alone fetches nothing. Until the
+ * code is here it is loading. When it doesn't come the answer says so, and the next one who watches asks for it again.
+ */
+export function lazyLive<T>(load: () => Promise<Live<T>>): Live<T> {
+  let real: Live<T> | null = null;
+  let coming = false;
+  let missed = false;
+  /** Who watches, and what ends it once the real answer is there. */
+  const watchers = new Map<() => void, (() => void) | null>();
+  async function fetchIt() {
+    coming = true;
+    try {
+      real = await load();
+    } catch (error) {
+      missed = true;
+      reportError(error);
+    }
+    coming = false;
+    const now = real;
+    // as they are now: one that watches anew when it is told isn't told again
+    const all = [...watchers.keys()];
+    if (now) for (const tell of all) watchers.set(tell, now.watch(tell));
+    for (const tell of all) if (watchers.has(tell)) tell();
+  }
+  return {
+    read: () => real?.read() ?? (missed ? NOT_HERE : COMING),
+    watch(onChange) {
+      // one of its own for each: the same one may watch twice
+      const tell = () => onChange();
+      watchers.set(tell, real?.watch(tell) ?? null);
+      if (!real && !coming) void fetchIt();
+      return () => {
+        watchers.get(tell)?.();
+        watchers.delete(tell);
+      };
+    },
+  };
+}
+
 /** One of a kind for each key, so that everybody who asks for the same market or wallet shares it. */
 export function perKey<T>(make: (key: string) => T): (key: string) => T {
   const kept = new Map<string, T>();

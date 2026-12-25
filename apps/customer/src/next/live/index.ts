@@ -21,7 +21,6 @@ import { copyHistory } from './copy/line';
 import { standingOf } from './copy/standing';
 import { forVisitors } from './copy/visitor';
 import { createDaily } from './daily';
-import { createDeal } from './deal';
 import { accountScope, keeper } from './kept';
 import { createLists, readLists } from './lists';
 import * as market from './market';
@@ -42,7 +41,6 @@ import { withMoves } from './moves/listed';
 import { createOrders } from './orders/engine';
 import { bothFirst, coinOf, feeShare } from './orders/words';
 import { createRest } from './rest';
-import { createReading } from './reading';
 import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
@@ -50,7 +48,7 @@ import { createRisk } from './risk';
 import { createSay, seenNow, type SayDeps } from './say';
 import { api, firstStep, madeWallet, owner, read, statusRead, userId, venue, venueStatus, walletNow, type Reading } from './services';
 import { createShared } from './shared';
-import { derive, has, LOADING, map, perKey, type Answer } from './store';
+import { derive, has, lazyLive, LOADING, map, perKey, type Answer } from './store';
 import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
@@ -488,6 +486,22 @@ const person = createPerson({
   trading: access,
 });
 
+/** All trades come out of one maker, made when the page of the first one opens. One that didn't come is asked for again. */
+let deals: Promise<NonNullable<Plug['deal']>> | null = null;
+const dealsHere = () =>
+  (deals ??= import('./deal').then(
+    ({ createDeal }) => createDeal(orders),
+    (error: unknown) => {
+      deals = null;
+      throw error;
+    },
+  ));
+/** The same trade is the same answer at every call: a page asks for it each time it draws. */
+const dealAt = perKey((key) => {
+  const at = key.indexOf(' ');
+  return lazyLive(async () => (await dealsHere())(key.slice(0, at), key.slice(at + 1) || null));
+});
+
 const plug: Plug = {
   /** The venue itself says when its balances and orders are play money. */
   get mode() {
@@ -525,7 +539,7 @@ const plug: Plug = {
   fills: account.fills,
   trades,
   records,
-  deal: createDeal(orders),
+  deal: (market, id) => dealAt(`${market} ${id ?? ''}`),
   past: account.past,
   events: account.events,
   dangers: withFailed(risk.dangers, owned),
@@ -548,7 +562,9 @@ const plug: Plug = {
   lasts: lasting.lasts,
   warmLasts: lasting.shown,
   usualStop,
-  reading: createReading(() => (access.status()?.venue.practice ? ownCopy.now : undefined)),
+  reading: lazyLive(() =>
+    import('./reading').then(({ createReading }) => createReading(() => (access.status()?.venue.practice ? ownCopy.now : undefined))),
+  ),
   whatIf: (prices, draft) => whatIf(prices, risk.after(draft)),
   say(text, here, how) {
     const said = saying(text, here, how);
