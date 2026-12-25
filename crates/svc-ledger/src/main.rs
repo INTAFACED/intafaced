@@ -119,6 +119,7 @@ fn door(
         reconcile_statement_timeout_ms: env
             .int("LEDGER_RECONCILE_STATEMENT_TIMEOUT_MS")
             .unwrap_or(reconcile::DEFAULT_STATEMENT_TIMEOUT_MS),
+        reconciliation_evaluation_settle_seconds: env.reconciliation_evaluation_settle_seconds,
         reconciliation_sources: reconciliation_sources(env, s2s, fetch),
         posting,
     })
@@ -454,6 +455,8 @@ mod approval_keys {
             clock_skew_bound_ms: None,
             idempotency_conflict_mode: "detect",
             production_posture: false,
+            reconciliation_evaluation_settle_seconds:
+                svc_ledger::ops_reads::RECONCILIATION_EVALUATION_SETTLE_SECONDS,
             rail_statement_urls: BTreeMap::new(),
             open_items_urls: BTreeMap::new(),
             report_urls: BTreeMap::new(),

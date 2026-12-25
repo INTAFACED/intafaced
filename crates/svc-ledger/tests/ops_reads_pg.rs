@@ -161,7 +161,15 @@ fn door_answer(db: &TestDb, door: &str, body: Option<&Json>, bound: Option<i64>)
         Some(b) if door != "restoreWatermark" => parsed(door, b),
         _ => Value::Undefined,
     };
-    match ops_reads::answer(door, &db.store(), &input, body, bound, now_ms) {
+    match ops_reads::answer(
+        door,
+        &db.store(),
+        &input,
+        body,
+        bound,
+        RECONCILIATION_EVALUATION_SETTLE_SECONDS,
+        now_ms,
+    ) {
         Ok(j) => (200, j),
         Err(e) => errors::http_error(&e),
     }
