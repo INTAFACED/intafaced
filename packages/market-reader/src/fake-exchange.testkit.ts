@@ -36,7 +36,7 @@ export class FakeSocket implements ReaderSocket {
   subscribed(): string[] {
     return this.sent
       .filter(({ method }) => method !== 'ping')
-      .map(({ method, subscription: s }) => `${method} ${s?.type}:${s?.c ?? s?.coin ?? s?.dex}`);
+      .map(({ method, subscription: s }) => `${method} ${s?.type}:${s?.c ?? s?.coin ?? s?.dex ?? ''}`);
   }
 }
 

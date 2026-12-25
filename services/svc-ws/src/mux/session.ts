@@ -16,7 +16,7 @@ import {
   type ParsedOp,
 } from './protocol.js';
 import { publishedPositiveMs } from './idle.js';
-import type { MarketResolver } from './resolver.js';
+import type { MarketResolver, ResolvedMarket } from './resolver.js';
 import type { MarkHub } from './mark-hub.js';
 import type { TickerHub } from './ticker-hub.js';
 import {
@@ -27,6 +27,7 @@ import {
   markFrame,
   markIsStale,
   type MarkFeed,
+  type PublishedMark,
 } from '../public/futures-mark.js';
 
 export interface MuxSocket {
@@ -69,6 +70,20 @@ type ResultBase = {
 };
 type Result = ResultBase &
   ({ readonly ok: true; readonly note?: string } | { readonly ok: false; readonly code: MuxErrorCode; readonly message: string });
+
+type ResolvedOutcome = { readonly ok: true; readonly market: ResolvedMarket | null } | { readonly ok: false; readonly err: unknown };
+
+type PreparedSubscribe =
+  | { readonly kind: 'invalid'; readonly result: Result }
+  | { readonly kind: 'channel'; readonly spec: Exclude<ChannelSpec, { ch: 'futures.mark' }>; readonly resolved: ResolvedOutcome | null }
+  | {
+      readonly kind: 'mark';
+      readonly spec: Extract<ChannelSpec, { ch: 'futures.mark' }>;
+      readonly limit: number | undefined;
+      readonly resolved: ResolvedOutcome | null;
+      readonly mark: PublishedMark | null;
+      readonly feedFailed: boolean;
+    };
 
 function serverTimes(receivedAtMs: number, sentAtMs: number): { receivedAt: number; sentAt: number } {
   const receivedAt = Math.trunc(receivedAtMs);
@@ -206,15 +221,27 @@ export class MuxSession {
   }
 
   async #run(op: Extract<ParsedOp, { ok: true }>, receivedAt: number): Promise<void> {
+    if (this.#closed) return;
     const results: Result[] = [];
-    for (let i = 0; i < op.channels.length; i += 1) {
+    if (op.verb === 'subscribe') {
+      const prepared = await this.#prepareSubscribes(op.channels);
       if (this.#closed) return;
-      const parsed = parseChannel(op.channels[i]);
-      if (!parsed.ok) {
-        results.push({ i, ok: false, code: parsed.code, message: parsed.message });
-        continue;
+      for (let i = 0; i < prepared.length; i += 1) {
+        if (this.#closed) return;
+        const item = prepared[i];
+        if (!item) continue;
+        results.push(this.#commitPrepared(item, i));
       }
-      results.push(await this.#apply(op.verb, parsed.spec, i));
+    } else {
+      for (let i = 0; i < op.channels.length; i += 1) {
+        if (this.#closed) return;
+        const parsed = parseChannel(op.channels[i]);
+        if (!parsed.ok) {
+          results.push({ i, ok: false, code: parsed.code, message: parsed.message });
+          continue;
+        }
+        results.push(this.#applySync(op.verb, parsed.spec, i));
+      }
     }
     if (this.#closed) return;
     const ack: Record<string, unknown> = { op: 'ack', for: op.verb };
@@ -224,11 +251,70 @@ export class MuxSession {
     this.#sendControl(JSON.stringify(ack));
   }
 
-  async #apply(verb: MuxVerb, spec: ChannelSpec, i: number): Promise<Result> {
+  async #prepareSubscribes(channels: readonly unknown[]): Promise<PreparedSubscribe[]> {
+    const resolutions = new Map<string, Promise<ResolvedOutcome>>();
+    const resolveOnce = (input: string): Promise<ResolvedOutcome> => {
+      let pending = resolutions.get(input);
+      if (!pending) {
+        pending = this.#deps.resolver.resolve(input).then(
+          (market): ResolvedOutcome => ({ ok: true, market }),
+          (err: unknown): ResolvedOutcome => ({ ok: false, err }),
+        );
+        resolutions.set(input, pending);
+      }
+      return pending;
+    };
+
+    return Promise.all(
+      channels.map(async (raw, i): Promise<PreparedSubscribe> => {
+        const parsed = parseChannel(raw);
+        if (!parsed.ok) {
+          return { kind: 'invalid', result: { i, ok: false, code: parsed.code, message: parsed.message } };
+        }
+        const { spec } = parsed;
+        if (spec.ch === 'futures.mark') {
+          const limit = this.#deps.markFreshnessSeconds;
+          if (!isPublishedFreshnessSeconds(limit)) {
+            return { kind: 'mark', spec, limit, resolved: null, mark: null, feedFailed: false };
+          }
+          const resolved = await resolveOnce(spec.symbol);
+          if (this.#closed || !resolved.ok || resolved.market === null) {
+            return { kind: 'mark', spec, limit, resolved, mark: null, feedFailed: false };
+          }
+          const feed = this.#deps.markFeed;
+          if (!feed) {
+            return { kind: 'mark', spec, limit, resolved, mark: null, feedFailed: true };
+          }
+          try {
+            const mark = await feed.read(spec.symbol);
+            return { kind: 'mark', spec, limit, resolved, mark, feedFailed: false };
+          } catch {
+            return { kind: 'mark', spec, limit, resolved, mark: null, feedFailed: true };
+          }
+        }
+        if (spec.market === undefined) {
+          return { kind: 'channel', spec, resolved: null };
+        }
+        const resolved = await resolveOnce(spec.market);
+        return { kind: 'channel', spec, resolved };
+      }),
+    );
+  }
+
+  #commitPrepared(item: PreparedSubscribe, i: number): Result {
+    if (item.kind === 'invalid') return item.result;
+    try {
+      if (item.kind === 'mark') return this.#commitSubscribeMark(item, i);
+      return this.#commitSubscribeChannel(item.spec, item.resolved, i);
+    } catch (err) {
+      this.#deps.log.warn({ err: String(err), ch: item.spec.ch }, 'ws: mux channel operation failed');
+      return fail(i, item.spec, null, 'unavailable', 'the market listing could not be read');
+    }
+  }
+
+  #applySync(verb: Exclude<MuxVerb, 'subscribe'>, spec: ChannelSpec, i: number): Result {
     try {
       switch (verb) {
-        case 'subscribe':
-          return await this.#subscribe(spec, i);
         case 'unsubscribe':
           return this.#unsubscribe(spec, i);
         case 'resync':
@@ -240,16 +326,16 @@ export class MuxSession {
     }
   }
 
-  async #subscribe(spec: ChannelSpec, i: number): Promise<Result> {
-    if (spec.ch === 'futures.mark') return this.#subscribeMark(spec, i);
+  #commitSubscribeChannel(spec: Exclude<ChannelSpec, { ch: 'futures.mark' }>, resolved: ResolvedOutcome | null, i: number): Result {
     let marketId: string | null = null;
     let symbol: string | null = null;
     if (spec.market !== undefined) {
-      const resolved = await this.#deps.resolver.resolve(spec.market);
+      if (resolved === null) return fail(i, spec, null, 'unavailable', 'the market listing could not be read');
+      if (!resolved.ok) throw resolved.err;
       if (this.#closed) return fail(i, spec, null, 'unavailable', 'connection closing');
-      if (resolved === null) return fail(i, spec, null, 'unknown_market', 'no such market');
-      marketId = resolved.id;
-      symbol = resolved.symbol;
+      if (resolved.market === null) return fail(i, spec, null, 'unknown_market', 'no such market');
+      marketId = resolved.market.id;
+      symbol = resolved.market.symbol;
     }
 
     const key = subscriptionKey(spec, marketId);
@@ -282,32 +368,25 @@ export class MuxSession {
     return ok(i, spec, marketId, symbol);
   }
 
-  async #subscribeMark(spec: Extract<ChannelSpec, { ch: 'futures.mark' }>, i: number): Promise<Result> {
-    const limit = this.#deps.markFreshnessSeconds;
+  #commitSubscribeMark(item: Extract<PreparedSubscribe, { kind: 'mark' }>, i: number): Result {
+    const { spec, limit, resolved, mark, feedFailed } = item;
     if (!isPublishedFreshnessSeconds(limit)) {
       return fail(i, spec, null, FRESHNESS_LIMIT_UNSET, `${FRESHNESS_LIMIT_KEY} is unset`);
     }
-    const resolved = await this.#deps.resolver.resolve(spec.symbol);
+    if (resolved === null) return fail(i, spec, null, 'unavailable', 'the market listing could not be read');
+    if (!resolved.ok) throw resolved.err;
     if (this.#closed) return fail(i, spec, null, 'unavailable', 'connection closing');
-    if (resolved === null) return fail(i, spec, null, 'unknown_market', `no such market ${spec.symbol}`);
-    const feed = this.#deps.markFeed;
-    if (!feed) return fail(i, spec, resolved.id, MARK_UNAVAILABLE, `no mark feed for ${spec.symbol}`);
-    let mark: Awaited<ReturnType<MarkFeed['read']>>;
-    try {
-      mark = await feed.read(spec.symbol);
-    } catch {
-      return fail(i, spec, resolved.id, MARK_UNAVAILABLE, `no mark feed for ${spec.symbol}`);
-    }
-    if (mark === null || mark.symbol !== spec.symbol) {
-      return fail(i, spec, resolved.id, MARK_UNAVAILABLE, `no mark feed for ${spec.symbol}`);
+    if (resolved.market === null) return fail(i, spec, null, 'unknown_market', `no such market ${spec.symbol}`);
+    if (feedFailed || mark === null || mark.symbol !== spec.symbol) {
+      return fail(i, spec, resolved.market.id, MARK_UNAVAILABLE, `no mark feed for ${spec.symbol}`);
     }
     const frame = markFrame(mark);
-    if (frame === null) return fail(i, spec, resolved.id, MARK_UNAVAILABLE, `no mark feed for ${spec.symbol}`);
+    if (frame === null) return fail(i, spec, resolved.market.id, MARK_UNAVAILABLE, `no mark feed for ${spec.symbol}`);
     if (markIsStale(mark.observedAt, this.#clock(), limit)) {
-      return ok(i, spec, resolved.id, spec.symbol, 'stale');
+      return ok(i, spec, resolved.market.id, spec.symbol, 'stale');
     }
     this.#socket.send(JSON.stringify(frame));
-    return ok(i, spec, resolved.id, spec.symbol);
+    return ok(i, spec, resolved.market.id, spec.symbol);
   }
 
   #attach(spec: ChannelSpec, marketId: string | null, sink: DepthSink): (() => void) | null {
