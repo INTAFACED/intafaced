@@ -4,7 +4,7 @@ import { plain } from './match.ts';
 
 /** Words that start or shape a trade. A line without one of them is a search. */
 export const DOING = new Set(
-  'long short buy sell bid close exit out reduce trim take flip reverse cancel stop sl target tp risk risking half third quarter withdraw send everything all move set leverage get raise lower change put bring'.split(
+  'long short buy sell bid close exit out reduce trim take flip reverse cancel stop sl target tp protect risk risking half third quarter withdraw send everything all move set leverage get raise lower change put bring'.split(
     ' ',
   ),
 );

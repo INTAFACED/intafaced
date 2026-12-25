@@ -61,10 +61,13 @@ const CLOSE = ['close', 'exit', 'out', ...SMALLER],
 const MARGIN_IN = ['add', 'put', 'more', 'top', 'increase', 'raise'],
   MARGIN_OUT = ['take', 'remove', 'reduce', 'out', 'pull', 'withdraw', 'less', 'lower'],
   MARGIN_FILL = ['to', 'into', 'in', 'from', 'up', 'extra', 'by'];
-const STOP = ['stop', 'stops', 'sl', 'stoploss', 'stop-loss'],
+const STOP = ['stop', 'stops', 'sl', 'stoploss', 'stop-loss', 'protect'],
   TARGET = ['target', 'targets', 'tp', 'tps', 'takeprofit', 'take-profit'],
   ENTRY = ['entry', 'entries', 'enter', 'limit'];
 const WHOSE = ['of', 'my', 'the'];
+const PROFIT = ['profit', 'profits'];
+/** Before "a stop" or "my target" they say that it is set or moved, and nothing about the size of the trade. */
+const SETS = ['add', 'put', 'set', 'move', 'place', 'attach', 'raise', 'lower', 'change', 'bring'];
 const ALL = ['everything', 'all'],
   BUT = ['except', 'but', 'besides'],
   NONE = ['none', 'no', 'without'];
@@ -297,6 +300,8 @@ export function say(
     problems.push({ field, words, weight: 'stops' });
   };
   let next: string[] = [];
+  /** Something in the line can't stay as it is, so nothing may go on with these words. */
+  let stuck = false;
   const base = line.replace(/\s+$/, '');
   /** The whole line, going on with this. */
   const on = (...x: (string | null | false)[]): void => {
@@ -323,6 +328,7 @@ export function say(
     const strange = tk.filter((t) => t.means === null);
     if (strange.length)
       problems.push({ field: 'account', words: `I don’t know “${strange.map((t) => t.text).join(' ')}”.`, weight: 'stops' });
+    if (strange.length || stuck) next = next.filter((x) => !x.startsWith(base));
     complete();
     return {
       draft: strange.length ? null : draft,
@@ -451,9 +457,41 @@ export function say(
     }
     return found1;
   };
+  const isName = (t: Token | undefined): boolean => !!t && t.n === null && !KNOWN.includes(t.low) && !!called(t.low, book);
+  /** "A stop", "my take profit": from here on. */
+  const exitNext = (): boolean => {
+    let k = 0;
+    while (['a', 'an', 'the', 'my'].includes(peek(k)?.low ?? '')) k++;
+    const w = peek(k)?.low ?? '';
+    return STOP.includes(w) || TARGET.includes(w) || (w === 'take' && PROFIT.includes(peek(k + 1)?.low ?? ''));
+  };
+  /** "Stop 20 link at 8.6": a number before the name says how much of it, when the price comes behind. In a new trade each has its own word. */
+  const amountNext = (): boolean => {
+    if (peek()?.n == null || tk.some((t) => LONG.includes(t.low) || SHORT.includes(t.low) || ADD.includes(t.low))) return false;
+    let k = 1;
+    while (WHOSE.includes(peek(k)?.low ?? '')) k++;
+    if (!isName(peek(k++))) return false;
+    while (TO.includes(peek(k)?.low ?? '')) k++;
+    const price = peek(k),
+      after = peek(k + 1)?.low ?? '';
+    return price?.n != null && price.unit !== 'x' && price.unit !== 'r' && !STOP.includes(after) && !TARGET.includes(after);
+  };
+  /** "Stop out", "stop selling", "stop to close": what a stop does anyway. It is no deed of its own. */
+  const skipItsDeed = (kw: Token): void => {
+    let k = 0;
+    while (['loss', 'profit', 'order', 'to'].includes(peek(k)?.low ?? '')) k++;
+    const deed = peek(k),
+      w = deed?.low ?? '';
+    if (!deed || ['long', 'short', ...SMALLER].includes(w) || ![...LONG, ...SHORT, ...CLOSE].includes(w)) return;
+    if (/[,;]/.test(line.slice(kw.end, deed.at))) return;
+    for (const t of tk.slice(i, i + k + 1)) t.means = '';
+    i += k + 1;
+  };
   const aim = (what: 'stop' | 'target', kw: Token): Aim | undefined => {
+    skipItsDeed(kw);
     const from = i;
-    skip([...TO, 'loss', 'profit', 'the', 'my', 'is']);
+    skip([...TO, 'loss', ...PROFIT, 'the', 'my', 'is']);
+    if (!tk.slice(from, i).some((t) => TO.includes(t.low)) && amountNext()) return null;
     if (prices(what, [kw, ...tk.slice(from, i)], kw.low.endsWith('s'))) return undefined;
     const t = peek();
     if (t && ['entry', 'breakeven', 'be'].includes(t.low) && peek(1)?.n == null) {
@@ -483,6 +521,11 @@ export function say(
   while (i < tk.length) {
     const t = tk[i]!,
       w = t.low;
+    // Read already, together with a word before it.
+    if (t.means !== null) {
+      i++;
+      continue;
+    }
     if (t.n !== null) {
       const one = (): Num => ({ n: t.n!, unit: t.unit, uses: [t] });
       if (t.below) {
@@ -569,6 +612,11 @@ export function say(
         continue;
       }
     }
+    // "Put a stop on it", "sell stop": the stop is what is meant.
+    if ((SETS.includes(w) && exitNext()) || (['buy', 'sell'].includes(w) && STOP.includes(peek()?.low ?? ''))) {
+      t.means = '';
+      continue;
+    }
     if (LONG.includes(w)) {
       verb('open', 'long', 'long');
       continue;
@@ -581,11 +629,19 @@ export function say(
       verb('add', 'add');
       continue;
     }
-    if (w === 'take' && peek()?.low === 'profit') {
+    if (w === 'take' && PROFIT.includes(peek()?.low ?? '')) {
       t.means = 'target';
       peek()!.means = '';
       i++;
       setAim('target', t);
+      continue;
+    }
+    // "Take half profit", "take 25% of the profit": a target for a part.
+    const profit = w === 'take' ? tk.slice(i, i + 4).find((x) => PROFIT.includes(x.low)) : undefined;
+    if (profit && tk.slice(i, tk.indexOf(profit)).every((x) => x.unit === '%' || x.low in PARTS || ['a', ...WHOSE].includes(x.low))) {
+      t.means = 'target';
+      profit.means = '';
+      targetAim ??= null;
       continue;
     }
     if (CLOSE.includes(w) || w === 'take') {
@@ -758,6 +814,12 @@ export function say(
       t.means = m.length === 1 ? (m[0]!.name ?? m[0]!.base) : m[0]!.base;
       continue;
     }
+    // "Move the stop on btc to 44000": the price of the stop that was named before.
+    if (w === 'to' && peek()?.n != null && !verbs.length && (stopAim === null || targetAim === null)) {
+      t.means = '';
+      prices('entry', [t], false);
+      continue;
+    }
     if (FILL.includes(w) || (TO.includes(w) && !(peek()?.n != null && w === 'to'))) {
       t.means = '';
       continue;
@@ -788,13 +850,32 @@ export function say(
     return no('account', `${AT_ONCE.title}. ${AT_ONCE.note(later)}`, cut(gone));
   }
   if (problems.length) return done(null);
+  const first = tk.find((t) => t.means !== '') ?? tk[0]!,
+    exits = stopAim !== undefined || targetAim !== undefined || has.stop.length > 0 || has.target.length > 0;
+  // "Stop on my link short at 8.6", "link short stop 8.6": the trade that is open, not one more of it.
+  const whose = ((): 'long' | 'short' | null => {
+    const [v, more] = verbs,
+      at = v ? tk.indexOf(v.t) : -1,
+      before = tk[at - 1],
+      after = tk[at + 1];
+    if (!v?.side || more || !exits || !['long', 'short'].includes(v.t.low) || !before || isName(after)) return null;
+    if (!isName(before) && !WHOSE.includes(before.low)) return null;
+    if (riskSaid || has.risk.length || has.lev.length) return null;
+    if ((has.stop.length || has.target.length) && (has.entry.length || has.size.length)) return null;
+    const mine = found.some((f) => f.ms.some((m) => posOf(s, m.id)?.dir === (v.side === 'long' ? 1 : -1)));
+    return mine || STOP.includes(first.low) || first.means?.startsWith('target') ? v.side : null;
+  })();
+  if (whose) verbs.length = 0;
   const joined = verbs.map((v) => v.v).filter((v, k, l) => l.indexOf(v) === k);
   const sides = [...new Set(verbs.flatMap((v) => (v.side ? [v.side] : [])))];
   if (sides.length > 1) return no('account', 'Two sides: long and short. Keep one.');
   const selling = joined.length === 1 && joined[0] === 'open' && sides[0] === 'short' && verbs.some((v) => v.t.low.startsWith('sell'));
   const partly = has.share.length > 0 || everything || only !== null || has.size.some((x) => x.unit === '%');
-  // "sell half of it" closes; it doesn't go short.
-  if ((selling || joined.length === 0) && has.share.length) joined.splice(0, 1, 'close');
+  // "Sell half of it" closes, also with "stop to entry" behind it; it doesn't go short. Without a deed "half of it" and "half off" close too, but
+  // "stop on half of it" closes nothing: beside a stop or a target only the word "off" does.
+  const off = tk.some((t) => t.low === 'off' && t.means === ''),
+    closes = selling || (joined.length === 0 && (off || !exits));
+  if (closes && has.share.length) joined.splice(0, 1, 'close');
   // "close btc long" names what is held; it opens nothing. With a comma or an "and" it could be two things.
   const holding =
     joined.length === 2 &&
@@ -812,6 +893,20 @@ export function say(
   let verb: Verb | null = joined[0] ?? null;
   const bought = verbs.some((v) => ['buy', 'sell', 'buying', 'selling'].includes(v.t.low));
 
+  // "Stop on my btc at 45000": the price comes after the name, and with nothing to open or close it can only be the stop's.
+  if (verbs.length === 0 && !has.risk.length && (stopAim === null) !== (targetAim === null)) {
+    const what = stopAim === null ? 'stop' : 'target';
+    // "Stop on 20 link at 8.6": the price is the one behind "at". What stands before a name is how much of it.
+    const away = (one: Num): boolean => one.unit === '%' && ['at', 'to', '@'].includes(tk[tk.indexOf(one.uses[0]!) - 1]?.low ?? '');
+    const bare = has.size.filter((one) => (one.unit === '' && !one.coins) || away(one)),
+      [far, ...more] = has.entry.length ? has.entry : bare;
+    if (far && !more.length && !has[what].length) {
+      has.entry = [];
+      has.size = has.size.filter((one) => one !== far);
+      has[what].push(far);
+      far.uses.at(-1)!.means = `${what} ${num(far.n)}${far.unit === '%' ? ' % away' : ''}`;
+    }
+  }
   // Two numbers that want the same job.
   const same = (a: Num, b: Num): boolean => a.n === b.n && a.unit === b.unit;
   const show = (x: Num): string =>
@@ -852,17 +947,6 @@ export function say(
       ...ways,
     );
   }
-  // "Stop on my btc at 45000": the price comes after the name, and with nothing to open or close it can only be the stop's.
-  if (verbs.length === 0 && !has.risk.length && (stopAim === null) !== (targetAim === null)) {
-    const what = stopAim === null ? 'stop' : 'target';
-    const [far, ...more] = [...has.entry, ...has.size.filter((one) => one.unit === '')];
-    if (far && !more.length && !has[what].length) {
-      has.entry = [];
-      has.size = has.size.filter((one) => one !== far);
-      has[what].push(far);
-      far.uses.at(-1)!.means = `${what} ${num(far.n)}`;
-    }
-  }
   if (has.stop[0]) {
     if (stopAim !== undefined && stopAim !== null) return no('stop', 'Two different things about the stop. Keep one.');
     stopAim = has.stop[0];
@@ -891,6 +975,24 @@ export function say(
   const owned = (m: Market): boolean => !!posOf(s, m.id) || s.coins.some((c) => c.where === 'trading' && c.market === m.id);
   const margin = verb === 'margin in' ? 'add' : verb === 'margin out' ? 'take' : null;
   const holds = verb === 'close' || verb === 'flip' || verb === 'add' || verb === null || margin !== null || (selling && partly);
+  const exit = stopAim !== undefined ? 'stop' : 'target',
+    dirOf = (side: 'long' | 'short'): Dir => (side === 'long' ? 1 : -1);
+  /**
+   * "Sell half eth stop 1500", "buy link at 8.6 stop", "close half link target 7": now, or at that price? Its price, where it fits the trade that is
+   * open. Then it asks, and offers no order.
+   */
+  const exitMeant = (m: Market): Num | null => {
+    const p = posOf(s, m.id),
+      mark = look.mark(m.id);
+    if (!p || mark === null || !verbs.length || !exits || risk || lev !== null) return null;
+    if (/[,;&]|\b(?:and|then|with)\b|\b(?:stop|target) to\b/i.test(line)) return null;
+    const goes = verbs.every((v) => /^(?:buy|sell)/.test(v.t.low) && v.side && (share !== null || dirOf(v.side) !== p.dir)),
+      // "Close half btc stop 44000" says two things, and both of them are done.
+      ends = verb === 'close' && verbs.every((v) => v.v === 'close') && ((share === null && !size) || !stopAim),
+      at = stopAim === null || targetAim === null ? has.entry[0] : limit === null ? (has.stop[0] ?? has.target[0]) : undefined;
+    if (at?.unit !== '' || !(goes || ends)) return null;
+    return (exit === 'stop' ? at.n < mark : at.n > mark) === (p.dir === 1) ? at : null;
+  };
   const pick = (f: { t: Token; ms: readonly Market[] }): Market | null => {
     // A coin that is paid in something this account doesn't hold is no answer.
     let ms = f.ms.some((m) => m.quote === 'USDC') ? f.ms.filter((m) => m.kind === 'perp' || m.quote === 'USDC') : f.ms;
@@ -904,8 +1006,10 @@ export function say(
     }
     if (ms.length > 1) {
       const mine = ms.filter(owned),
-        waits = ms.filter((m) => s.orders.some((o) => o.market === m.id));
-      if (holds && mine.length) ms = mine;
+        waits = ms.filter((m) => s.orders.some((o) => o.market === m.id)),
+        asked = ms.filter(exitMeant);
+      if (asked.length === 1) ms = asked;
+      else if (holds && mine.length) ms = mine;
       else if (holds && verb !== null) {
         stop('market', lacks(`You have no ${ms[0]!.base} position.`));
         return null;
@@ -1056,7 +1160,7 @@ export function say(
     }
   }
   if (except) return no('market', 'One market at a time.');
-  if (everything || only) return no('market', `${m.base} or everything? Keep one.`);
+  if (only || (everything && (verb !== null || !exits))) return no('market', `${m.base} or everything? Keep one.`);
   const mark = look.mark(m.id),
     p = posOf(s, m.id),
     coin = m.base.toLowerCase();
@@ -1064,6 +1168,38 @@ export function say(
   if (waiting) {
     on(num(toStep(m, mark)).replace(/,/g, ''));
     return no('price', 'Enter a price above zero.');
+  }
+  const heldSide = p?.dir === 1 ? 'long' : 'short';
+  /** The same stop and target for all of the trade: the one way there is to set them from here. */
+  const whole = (dir: Dir): string => {
+    const one = (what: 'stop' | 'target', a: Aim | undefined): string[] => {
+      if (a === undefined) return [];
+      const away = what === 'stop' ? dir : (-dir as Dir);
+      return [what, a === null ? suggest(m!, away, mark) : typeof a === 'string' ? a : `${num(a.n).replace(/,/g, '')}${a.unit}`];
+    };
+    return [coin, ...one('stop', stopAim), ...one('target', targetAim)].join(' ');
+  };
+  const meant = exitMeant(m);
+  if (p && meant) {
+    if (tk.some((t) => t.means === null)) return done(null);
+    if (stopAim === null) stopAim = meant;
+    if (targetAim === null) targetAim = meant;
+    return no(exit, `Close now, or set the ${exit} of your ${m.base} ${heldSide}? Say one of them.`, whole(p.dir));
+  }
+  // "Short 5 ant stop 40": it would go off at once. That comes before how far away it is.
+  const dirSaid: Dir | null =
+    verb === 'open' && sides[0] ? dirOf(sides[0]) : ((verb === null || verb === 'close' || verb === 'add') && p?.dir) || null;
+  for (const what of ['stop', 'target'] as const) {
+    const x = has[what][0];
+    if (!x || x.unit !== '' || x.n === 0n || dirSaid === null) continue;
+    const from = verb === 'open' ? (limit ?? mark) : mark,
+      above = (what === 'stop') === (dirSaid === -1);
+    if (above ? x.n > from : x.n < from) continue;
+    stuck = true;
+    stop(
+      what,
+      `A ${m.kind === 'spot' ? 'coin' : dirSaid === 1 ? 'long' : 'short'}’s ${what} goes ${above ? 'above' : 'below'} ${from === mark ? 'the price' : 'its entry'}, ${num(from)}.`,
+    );
   }
   // One digit too few, a point for a comma, another coin's price: nobody means that.
   for (const [what, x, k] of [
@@ -1073,7 +1209,8 @@ export function say(
   ] as const)
     if (x && x.unit === '') {
       if (x.n === 0n) return no(what, 'Enter a price and size above zero.');
-      if (x.n * 3n < mark || x.n > mark * k) return no(what, `${num(x.n)} is far from the price of ${num(mark)}. Check it.`);
+      if (x.n * 3n < mark || x.n > mark * k)
+        return stuck ? done(null) : no(what, `${num(x.n)} is far from the price of ${num(mark)}. Check it.`);
     }
 
   /** A price out of what was said: as it is, or as a distance from where the trade starts. */
@@ -1186,7 +1323,8 @@ export function say(
     const to = stopAim === undefined ? undefined : price(stopAim, 'stop', p!.dir, mark, null);
     const tg = targetAim === undefined ? undefined : price(targetAim, 'target', p!.dir, mark, p!.stop?.price ?? null);
     if (to === null || tg === null) return done(null);
-    if (part < ONE && p && !stopAim) on('stop to entry');
+    // Behind "half link" alone a stop would be one for that half.
+    if (part < ONE && p && !stopAim) on(verbs.length || tk.some((t) => t.low === 'off') ? 'stop to entry' : 'off, stop to entry');
     if (part === ONE && !size && share === null && limit === null) next.push(`${base} half`);
     return done({
       do: 'close',
@@ -1210,25 +1348,40 @@ export function say(
             ...['long', 'short'].map((w) => swap(verbs[0]!.t, w)),
           );
     side = p.dir === 1 ? 'long' : 'short';
+    // "Add link stop 8.6" names no amount, so it isn't clear that there should be more of it.
+    if (exits && !size && !risk)
+      return no(exit, `More of your ${m.base} ${heldSide}, or its ${exit}? For more, say how much.`, whole(p.dir));
     verb = 'open';
   }
   const coinOnly = !p && m.kind === 'spot' && owned(m);
+  const eitherOr = OR.includes(tk[tk.indexOf(has.target[0]?.uses.at(-1) as Token) + 1]?.low ?? ''),
+    // "Stop 8.6 target 7 on 20 link" is about the 20 that are open, or about none.
+    about = !risk && limit === null && !eitherOr && (!size || STOP.includes(first.low) || TARGET.includes(first.low) || !!p);
   // Two prices and how much: which one is the stop says which way it goes.
   if (
     verb === null &&
+    !about &&
     !(coinOnly && !risk && !size && limit === null) &&
     has.stop[0]?.unit === '' &&
-    has.target[0]?.unit === '' &&
-    (risk || size || limit !== null || !p || OR.includes(tk[tk.indexOf(has.target[0]!.uses.at(-1)!) + 1]?.low ?? ''))
+    has.target[0]?.unit === ''
   ) {
     if (has.stop[0].n === has.target[0].n) return no('target', 'Set different prices for the stop and target.');
     side = has.target[0].n > has.stop[0].n ? 'long' : 'short';
     verb = 'open';
   }
+  if (verb === null && exits && (p || coinOnly)) {
+    if (tk.some((t) => t.means === null)) return done(null);
+    if (whose && p && dirOf(whose) !== p.dir)
+      return no('market', `You have no ${shortName(m.id)} ${whose}. Your position is a ${heldSide}.`);
+    // A stop and a target set from here are for all of the trade. Whoever names a part is told so, and nothing is closed instead.
+    const all = p?.size ?? s.coins.find((c) => c.where === 'trading' && c.market === m!.id)?.amount;
+    if ((share !== null && share !== ONE) || (size && !(size.unit === '%' ? size.n === 100n * ONE : size.unit === '' && size.n === all)))
+      return no(exit, `A ${exit} here covers all of your ${m.base}${p ? ` ${heldSide}` : ''}, not a part of it.`, whole(p?.dir ?? 1));
+  }
   if (verb === null) {
     // A coin of their own: a stop is watched for them, and a target is an order to sell that waits.
     if (coinOnly && (stopAim !== undefined || targetAim !== undefined)) {
-      if (!spare('stop target')) return done(null);
+      if (!spare('stop target size share all')) return done(null);
       if (stopAim !== undefined && targetAim !== undefined)
         return no(
           'target',
@@ -1249,7 +1402,7 @@ export function say(
     }
     if (stopAim !== undefined || targetAim !== undefined) {
       if (!p) return nothing();
-      if (!spare('stop target')) return done(null);
+      if (!spare('stop target size share all')) return done(null);
       if (stopAim === null) {
         on('entry', suggest(m, p.dir, mark));
         return no('stop', 'Enter a stop price.');

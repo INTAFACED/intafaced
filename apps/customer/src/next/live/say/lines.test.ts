@@ -1267,3 +1267,122 @@ describe('a future called by its name and the word perp', () => {
   });
   refuses('close my perp', /perp/);
 });
+
+// Catches: "stop on half of link at 8.6" answered with "Close half of LINK at market", so that Enter ended the half that should have been
+// protected. No type tells a stop from a sale here, and every one of these lines was read without a word of doubt.
+describe('a stop or a target sells and buys nothing', () => {
+  // link is held long at 7.5525, eth short at 1470.1
+  const held = [
+    ['link', 'long', 'stop', '7'],
+    ['link', 'long', 'target', '8'],
+    ['eth', 'short', 'stop', '1520'],
+    ['eth', 'short', 'target', '1400'],
+  ] as const;
+  const market = (coin: string) => `${coin.toUpperCase()}-PERP`;
+  const names = { stop: ['stop', 'stop loss', 'sl', 'set a stop', 'put my stop'], target: ['target', 'take profit', 'tp', 'take profits'] };
+
+  it.each(held)('%s %s, %s: says for a part that it covers all of it', (coin, side, what, at) => {
+    const lines = ['half', 'half of', 'half of my', 'a third of', '25%', '50% of', '2', '2 of', '$20 of'].flatMap((part) => [
+      ...names[what].flatMap((name) => [`${name} on ${part} ${coin} at ${at}`, `${name} at ${at} on ${part} ${coin}`]),
+      `${what} ${part} ${coin} at ${at}`,
+      `${what} for ${part} ${coin} ${side} at ${at}`,
+      `move ${what} on ${part} ${coin} to ${at}`,
+    ]);
+    const behind = ['half', 'for half', 'on 50%', 'for 2'].flatMap((part) => [
+      `${coin} ${what} ${at} ${part}`,
+      `my ${coin} ${what} at ${at} ${part}`,
+    ]);
+    for (const line of [...lines, ...behind, `half ${coin} ${what} ${at}`, `half of ${coin} ${what} at ${at}`]) {
+      const { draft, problems, next } = read(line, {});
+      expect([line, draft, problems.map((one) => one.words), next]).toEqual([
+        line,
+        null,
+        [`A ${what} here covers all of your ${coin.toUpperCase()} ${side}, not a part of it.`],
+        [`${coin} ${what} ${at}`],
+      ]);
+    }
+  });
+
+  it.each(held)('%s %s, %s: sets it where all of it is said', (coin, side, what, at) => {
+    const want = { do: 'protect', market: market(coin), stop: 'keep', target: 'keep', [what]: at };
+    const all = ['', 'all ', 'all of ', 'all my ', '100% of '].flatMap((part) =>
+      names[what].map((name) => `${name} on ${part}${coin} at ${at}`),
+    );
+    for (const line of [
+      ...all,
+      `${coin} ${side} ${what} ${at}`,
+      `${what} on my ${coin} ${side} at ${at}`,
+      `move ${what} on ${coin} to ${at}`,
+    ])
+      expect([line, read(line, { lastRisk: true }).draft]).toEqual([line, want]);
+  });
+
+  // Two things, said one after the other: half goes now, and the stop is for the rest.
+  it.each([
+    ['sell half btc, stop to entry', 'entry'],
+    ['sell half btc stop to entry', 'entry'],
+    ['sell half btc, stop 44000', '44000'],
+    ['sell half of my btc and move the stop to 44000', '44000'],
+    ['close half btc, stop 44000', '44000'],
+    ['half off btc, stop 44000', '44000'],
+  ])('“%s” still does both', (line, stopTo) => {
+    const { draft, problems } = read(line, {});
+    expect([draft, problems]).toEqual([{ do: 'close', market: 'BTC-PERP', share: '0.5', kind: 'market', stopTo }, []]);
+  });
+
+  // Now, or at that price? Both can be meant, and only the harmless one is offered.
+  it.each([
+    ['sell half link stop 7', 'link stop 7'],
+    ['sell link stop 7', 'link stop 7'],
+    ['sell 20 link at 7 stop', 'link stop 7'],
+    ['sell link target 8', 'link target 8'],
+    ['buy eth stop 1520', 'eth stop 1520'],
+    ['buy half eth target 1400', 'eth target 1400'],
+    ['close half link target 8', 'link target 8'],
+    ['close link at 7 stop', 'link stop 7'],
+    ['add link stop 7', 'link stop 7'],
+  ])('asks about “%s”', (line, way) => {
+    const { draft, problems, next } = read(line, { lastRisk: true });
+    expect([draft, problems[0]?.words]).toEqual([null, expect.stringMatching(/\?/)]);
+    expect(next).toEqual([way]);
+  });
+
+  it.each([
+    ['sell stop link 7', 'link', '7'],
+    ['buy stop eth 1520', 'eth', '1520'],
+    ['add a stop to link at 7', 'link', '7'],
+    ['stop out link at 7', 'link', '7'],
+    ['stop selling link at 7', 'link', '7'],
+    ['protect link at 7', 'link', '7'],
+  ])('“%s” is that stop', (line, coin, at) => {
+    expect(read(line, {}).draft).toEqual({ do: 'protect', market: market(coin), stop: at, target: 'keep' });
+  });
+
+  it('opens nothing for a stop and a target without a trade, and nothing for the amount beside them', () => {
+    for (const line of ['sol stop 55 target 65', 'stop 55 target 65 on 20 sol', 'stop on my sol long at 55'])
+      expect([line, read(line, { as: 'new', lastRisk: true })]).toMatchObject([
+        line,
+        { draft: null, next: [], problems: [{ field: 'market' }] },
+      ]);
+    expect(read('stop 7 target 8 on 20 link', {})).toMatchObject({ draft: null, next: ['link stop 7 target 8'] });
+  });
+
+  // "stop to entry" stood behind words that weren't understood, and one press closed half.
+  it('goes on with nothing while it doesn’t know a word', () => {
+    for (const line of ['alert on half of link at 8', 'cover half of link at 7', 'trailing stop on half of link at 7'])
+      expect([line, read(line, {}).next, read(line, {}).draft]).toEqual([line, [], null]);
+  });
+});
+
+// Catches: "short 5 ant stop 40" answered with "I can’t read all of that", or with a trade whose stop goes off at once.
+it.each([
+  ['short 5 sol stop 20', 'A short’s stop goes above the price, 57.502.'],
+  ['short 5 sol stop 5', 'A short’s stop goes above the price, 57.502.'],
+  ['long 5 sol stop 70', 'A long’s stop goes below the price, 57.502.'],
+  ['long 5 sol stop 700', 'A long’s stop goes below the price, 57.502.'],
+  ['short 5 sol stop 60 target 70', 'A short’s target goes below the price, 57.502.'],
+  ['short 5 sol at 60 stop 59', 'A short’s stop goes above its entry, 60.'],
+])('says of “%s” on which side it goes', (line, words) => {
+  const { problems, next } = read(line, { as: 'new' });
+  expect([problems.filter((one) => one.weight === 'stops').map((one) => one.words), next]).toEqual([[words], []]);
+});

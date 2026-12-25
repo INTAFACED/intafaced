@@ -1,6 +1,6 @@
 /** What a sentence with a part left out opens. */
 import { expect, it } from 'vitest';
-import type { Account, Holding, Live, Market, Plug, Position, Quote, Who } from '../../plug.ts';
+import type { Account, Holding, Live, Market, Plug, Position, Preview, Quote, Who } from '../../plug.ts';
 import type { Asset, MarketsPart } from '../../plug/markets.ts';
 import type { Money, Somebody } from '../../plug/money.ts';
 import { createSay, type SayDeps } from '../../live/say/index.ts';
@@ -324,4 +324,39 @@ it('opens the margin of a trade, by hand or by itself, with what was said in its
     { k: 'sure', draft: { do: 'top up', market: 'SOL-PERP', set: 'off' } },
   ]);
   expect(to('stop topping sol up')).toEqual([self]);
+});
+
+// Catches: "stop on 20 sol at 55" opening a stop at 20, a sentence about a stop that opens the form to sell, and "short 5 sol stop 20" that only
+// hears "I can’t read all of that". The engine's own reader stands behind it, so a word it asks with never reads as a sale here.
+it('takes the price of a stop, a target or an alert, and never the size', () => {
+  const sol2 = partial<Position>({
+      market: 'SOL-PERP',
+      side: 'long',
+      leverage: '2',
+      value: '1200',
+      profit: '1',
+      size: '20',
+      guardsRead: 'known',
+    }),
+    mine = here([{ ...sol2, entry: '60', mark: '60', margin: '600', marginMode: 'cross', stop: null, target: null }]);
+  const all = 'It covers all of your SOL long, not a part of it.',
+    asks = 'Close now, or set the stop of your SOL long? Say one of them.';
+  for (const [line, what, at, note] of [
+    ['stop on 5 sol at 55', 'stop', '55', all],
+    ['stop on half of sol at 55', 'stop', '55', all],
+    ['stop on 50% of sol at 55', 'stop', '55', all],
+    ['take profit on 5 sol at 70', 'target', '70', all],
+    ['stop on half of sol', 'stop', undefined, all],
+    ['sell half sol stop 55', 'stop', '55', asks],
+    ['sell sol at 55 stop', 'stop', '55', asks],
+    ['stop on sol at 70', 'stop', '70', 'A long’s stop goes below the price, 60.'],
+  ] as const)
+    expect([line, formsOf(mine, line).map((one) => [one.page, one.note])]).toEqual([
+      line,
+      [[{ k: 'exit', id: 'SOL', market: 'SOL-PERP', what, ...(at ? { at } : {}) }, note]],
+    ]);
+  for (const line of ['alert on 5 sol at 70', 'alert half of sol at 70', 'alert me at 70 on 50% of sol'])
+    expect([line, formsOf(mine, line)[0]?.page]).toMatchObject([line, { k: 'alert', at: '70' }]);
+  const [short] = formsOf({ ...here([]), preview: () => partial<Preview>({ value: '300' }) }, 'short 5 sol stop 20');
+  expect([short?.title, short?.note]).toEqual(['Short Solana, $300', 'A short’s stop goes above the price, 60.']);
 });

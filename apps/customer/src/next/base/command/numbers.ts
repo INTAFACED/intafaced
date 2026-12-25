@@ -20,3 +20,25 @@ function one(typed: string): string {
 export const plainly = (t: string): string => t.replace(/[\d.,]*\d[\d.,]*|[.,]+/g, one);
 /** The same in a sentence. There a number begins and ends with a digit, so that "btc falls below 44k, close half" keeps its comma. */
 export const numbersIn = (t: string): string => t.replace(/\d[\d.,]*\d|(?<=^|[\s$])[.,]\d+/g, one);
+
+const LEADS = new Set('at to @ is hit hits reach reaches above below over under'.split(' ')),
+  OF = new Set('of my the worth percent %'.split(' '));
+/**
+ * Which word of "stop on 20 link at 8.6" or "alert half of eth 1700" is the price: the number behind "at", else the first that doesn't say how much.
+ * A stop, a target and an alert know no amount, so one of those is never taken for the price. `more`: numbers that could be a price as well.
+ */
+export function priceWord(
+  all: readonly string[],
+  isName: (w: string) => boolean,
+): { price: number | null; amounts: readonly number[]; more: readonly number[] } {
+  const numbers = all.flatMap((w, i) => (/^[+−-]?\$?\.?\d/.test(w) && !isName(w) ? [i] : [])),
+    much = (i: number): boolean => {
+      let k = i + 1;
+      while (OF.has(all[k] ?? '')) k++;
+      return isName(all[k] ?? '') && (all[i + 1] === 'of' || numbers.length > 1 || ['on', 'for'].includes(all[i - 1] ?? ''));
+    },
+    price = numbers.find((i) => LEADS.has(all[i - 1] ?? '')) ?? numbers.find((i) => !much(i)) ?? null,
+    left = numbers.filter((i) => i !== price),
+    amounts = left.filter((i) => much(i) || /^\d.*%$/.test(all[i]!));
+  return { price, amounts, more: left.filter((i) => !amounts.includes(i)) };
+}
