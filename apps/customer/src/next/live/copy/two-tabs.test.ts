@@ -146,7 +146,7 @@ function exchange() {
             positions: 1,
             orders: 0,
             coins: 0,
-            past: { state: late ? 'coming' : 'here', trades: late ? 0 : 1, tradesFrom: null, fundingFrom: null, left: 0 },
+            past: { state: late ? 'coming' : 'here', trades: late ? 0 : 1, tradesFrom: null, fundingFrom: null, older: false, left: 0 },
           },
     refused: null,
     ...over,

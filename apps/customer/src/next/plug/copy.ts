@@ -148,13 +148,15 @@ export type CopyFailed =
 
 /** What happened on that account before the copy: Activity, Money and the line of what it was worth hold it too, once it is `here`. */
 export interface CopiedPast {
-  /** It is read behind the copy, some seconds later. `missing`: Hyperliquid didn't give it. */
+  /** It comes with the copy, or some seconds later while many people copy. `missing`: Hyperliquid didn't give it. */
   readonly state: 'coming' | 'here' | 'missing';
   readonly trades: number;
   /** From here on no trade is missing. Null: there never was an older one, or it isn't here. */
   readonly from: Time | null;
   /** From here on no funding is missing. What a trade came to that was opened before it isn't known. Null: it isn't here. */
   readonly funding: Time | null;
+  /** The funding from before that is still being read, and everything else is here. */
+  readonly older: boolean;
   /** Trades that didn't come along, in coins and dollars that this exchange doesn't have. */
   readonly left: number;
   /** The whole sentence: "1,612 past trades came along, from 29 Oct on." */

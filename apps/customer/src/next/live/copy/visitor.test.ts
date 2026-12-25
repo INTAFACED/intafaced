@@ -70,7 +70,7 @@ function page(looks: (Reading | null)[], account: (View | null)[] = [empty], as:
     const now = get(wallet);
     return { address: 'value' in now ? now.value : null, unknown: false };
   });
-  const theirs = createCopy({ api, owner, changed: () => undefined, coming: () => undefined });
+  const theirs = createCopy({ api, owner, changed: () => undefined, coming: () => undefined, grew: () => undefined });
   const part = forVisitors({ api, who, theirs, owner });
   const seen: CopyNow[] = [];
   const close = part.now.watch(() => {

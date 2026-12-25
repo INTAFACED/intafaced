@@ -33,8 +33,8 @@ import { movesOf, peopleOf } from './moves';
 import { call, names } from './named';
 import { within } from './past';
 import { depositRoute, intoSpending, spending, wallet } from './reads';
-import { settled } from './settled';
-import { answer, holdsOn, paidAt, pastFor } from './then';
+import { isHere, settled } from './settled';
+import { answer, beganBy, holdsOn, paidAt, pastFor } from './then';
 import { waysOf } from './ways';
 
 const part = <T>(work: (get: Get) => Answer<T>): Live<T> => live(account.whose, work);
@@ -73,6 +73,7 @@ const counted = kept(({ fills, funding }: Pick<Listed, 'fills' | 'funding'>) => 
   const { ended, untold } = walked(fills, funding);
   return { ended, trades: ended.map((one) => one.trade), untold };
 });
+const OLDER = 'What older trades paid in funding is still being read';
 type Lined = Pick<Listed, 'moved' | 'fills'> & { price: Parameters<typeof rowsOf>[1]; trades: readonly Trade[]; copied: boolean };
 const lined = kept(({ moved, price, trades, fills, copied }: Lined) => {
   const orders = new Map(fills.flatMap((one) => (one.venueClientOrderId ? [[one.fillId, one.venueClientOrderId]] : [])));
@@ -97,7 +98,7 @@ const told = derive((get): Answer<Told> => {
       trades,
       ended,
       untold,
-      gaps: [...(late ? ['Older trades are still being read'] : []), ...missing(get, lists.value)],
+      gaps: [...(late ? [isHere(get, Date.now()) ? OLDER : 'Older trades are still being read'] : []), ...missing(get, lists.value)],
       silent: lists.value.gaps.find((one) => one.of === 'trading')?.words ?? null,
       unbooked: lists.value.gaps.find((one) => one.of === 'trading' && !one.came)?.words ?? null,
       late,
@@ -161,13 +162,14 @@ const everything = (range: Range) => pastFor(`${range} everything`);
 const LONG = { '1D': 1, '1W': 7, '1M': 30, '3M': 91, '1Y': 365, ALL: Infinity } as const;
 
 const resultsFor = perKey((range) =>
-  part((get) =>
-    all([answer(get(everything(range as Range))), get(told), account.heldPositions(get)], (past, now, held) => {
+  part((get) => {
+    if (!isHere(get, beganBy(range as Range))) return LOADING;
+    return all([answer(get(everything(range as Range))), get(told), account.heldPositions(get)], (past, now, held) => {
       const moments = within(past, range as Range);
       const open = held.map((one) => ({ market: one.symbol, profit: one.unrealisedPnl }));
       return resultsOf(moments[0]!, moments.at(-1)!, now.rows, now.trades, open);
-    }),
-  ),
+    });
+  }),
 );
 const daysFor = perKey((key) => {
   const [range, by] = key.split(' ') as [Range, 'day' | 'week' | 'month'];

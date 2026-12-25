@@ -35,7 +35,7 @@ import {
   type WayKept,
 } from './past';
 import { spending, wallet } from './reads';
-import { settled, whichOne } from './settled';
+import { isHere, whichOne } from './settled';
 
 /** `recorded`: everything but Spending, whose past nobody keeps. For what has to be exact on paper. */
 export type Of = Counted | 'recorded';
@@ -51,6 +51,8 @@ const LONG: Record<Range, number> = {
   '1Y': 365 * 86_400_000,
   ALL: Infinity,
 };
+/** Where the sum of a range may begin: at the last moment that the exchange recorded before it. */
+export const beganBy = (range: Range): Time => Date.now() - LONG[range] - HOLE[range];
 const RECORDS = {
   '1D': ['day'],
   '1W': ['week', 'day'],
@@ -544,7 +546,7 @@ const dayBegan = perKey((of) =>
 );
 const lastDay = perKey((of) =>
   derive((get): Answer<Change | null> => {
-    if (!get(settled)) return LOADING;
+    if (!isHere(get, beganBy('1D'))) return LOADING;
     const day = get(dayBegan(of));
     if (!has(day) || day.value === null) return day as Answer<null>;
     const { first, past } = day.value;
@@ -569,7 +571,8 @@ export const holdings: Live<readonly Holding[]> = live(account.whose, (get) => {
 });
 const changes = perKey((key) =>
   live<Change>(whichOne, (get): Answer<Change> => {
-    if (!get(settled)) return LOADING;
+    const range = key.split(' ')[0] as Range;
+    if (!isHere(get, beganBy(range))) return LOADING;
     if (key === '1D everything' || key === '1D place') {
       const day = get(lastDay(key.slice(3)));
       if (!has(day)) return day;
@@ -577,7 +580,6 @@ const changes = perKey((key) =>
     }
     const now = answer(get(pastFor(key)));
     if (!has(now)) return now;
-    const range = key.split(' ')[0] as Range;
     const why = unread(now.value, range);
     // prices that are still on their way aren't missing
     if (why !== null) return now.value.waiting ? LOADING : { missing: 'unread', why };
@@ -593,7 +595,8 @@ const feesUnpriced = perObject((moved: readonly Moved[]) =>
 /** `fees` of the change of everything, the same sum, without waiting for the price history of every coin that was ever held. */
 export const fees = perKey((range) =>
   live<Dec>(whichOne, (get): Answer<Dec> => {
-    if (!get(settled)) return LOADING;
+    // a fee needs no funding, so nothing older is waited for
+    if (!isHere(get, Date.now())) return LOADING;
     const on = get(ground(`${range} everything`));
     if (!has(on)) return on;
     const { time, lists, records, of, in: all } = on.value;
@@ -657,7 +660,7 @@ const nearestTo = (rows: readonly Moment[], at: Time): Moment | undefined =>
   rows.reduce<Moment | undefined>((a, b) => (a && Math.abs(b.t - at) > Math.abs(a.t - at) ? a : b), undefined);
 /** From the start of the range until the moment nearest to `until`. Null where nothing is known of that time. */
 export function changeUntil(range: Range, until: Time, of: Of = 'trading'): Change | null {
-  if (!settled.read()) return null;
+  if (!isHere((one) => one.read(), beganBy(range))) return null;
   const now = pastFor(`${range} ${of}`).read();
   if ((now.is !== 'known' && now.is !== 'old') || unread(now.value, range) !== null) return null;
   const rows = within(now.value, range);
@@ -671,8 +674,9 @@ export function changeUntil(range: Range, until: Time, of: Of = 'trading'): Chan
 export const changeSince = (from: Time): Live<Change> => sinces(String(from));
 const sinces = perKey((key) =>
   live<Change>(whichOne, (get): Answer<Change> => {
-    if (!get(settled)) return LOADING;
     const from = Number(key);
+    const range = (Object.keys(LONG) as Range[]).find((one) => Date.now() - from <= LONG[one])!;
+    if (!isHere(get, from - HOLE[range])) return LOADING;
     const short = get(ends('everything'));
     if (!has(short) && short.missing === 'loading') return short;
     if (has(short) && short.value) {
@@ -680,7 +684,6 @@ const sinces = perKey((key) =>
       if (near && Math.abs(near.t - from) <= LOOKED)
         return { ...short, value: changeOf(near, short.value.moments.at(-1)!, short.value.note) };
     }
-    const range = (Object.keys(LONG) as Range[]).find((one) => Date.now() - from <= LONG[one])!;
     const now = answer(get(pastFor(`${range} everything`)));
     if (!has(now)) return now;
     const near = nearestTo(now.value.moments, from);
