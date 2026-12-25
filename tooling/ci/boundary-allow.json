@@ -63,18 +63,8 @@
     },
     {
       "rule": "R-host",
-      "file": "packages/venue-hyperliquid/scripts/live-steps.test.ts",
-      "reason": "proves that the testnet script refuses it"
-    },
-    {
-      "rule": "R-host",
       "file": "packages/venue-hyperliquid/scripts/testnet-send.test.ts",
       "reason": "proves that the testnet script refuses it"
-    },
-    {
-      "rule": "R-host",
-      "file": "packages/venue-hyperliquid/scripts/faucet-activate.ts",
-      "reason": "an older script that a person runs by hand to activate the test network faucet, with its own caps; no service loads it"
     },
     {
       "rule": "R-host",

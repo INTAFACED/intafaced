@@ -43,7 +43,6 @@ import {
   type HyperliquidNonceSource,
 } from '../src/index.js';
 import { isHexKey } from './live-settings.js';
-import { postExchange } from './testnet-setup.js';
 
 export const MAX_SEND_USDC = parseAmount('500');
 
@@ -248,6 +247,52 @@ export async function runSend(deps: SendDeps): Promise<SendExit> {
     );
   }
   return 0;
+}
+
+async function postExchange(
+  fetchImpl: FetchLike,
+  baseUrl: string,
+  body: string,
+): Promise<{ ok: boolean; text: string; httpStatus: number | null; raw: string | null }> {
+  let httpStatus: number | null = null;
+  let raw: string | null = null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  try {
+    const res = await fetchImpl(`${baseUrl}/exchange`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body,
+      signal: controller.signal,
+    });
+    httpStatus = res.status;
+    const text = await res.text();
+    raw = text.slice(0, 2000);
+    if (!res.ok)
+      return {
+        ok: false,
+        text: `unknown (HTTP ${res.status}); the balances below show whether it landed, and a re-run sends only what is still short`,
+        httpStatus,
+        raw,
+      };
+    const answer = JSON.parse(text) as { status?: unknown; response?: unknown };
+    if (answer.status === 'ok') return { ok: true, text: 'ok', httpStatus, raw };
+    return {
+      ok: false,
+      text: `refused by the venue: ${typeof answer.response === 'string' ? answer.response : JSON.stringify(answer.response)}`,
+      httpStatus,
+      raw,
+    };
+  } catch {
+    return {
+      ok: false,
+      text: 'unknown (no readable answer); the balances below show whether it landed, and a re-run sends only what is still short',
+      httpStatus,
+      raw,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

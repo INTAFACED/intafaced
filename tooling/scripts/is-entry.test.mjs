@@ -17,7 +17,6 @@ const SCRIPTS = [
   'tooling/ci/open-flaky.mjs',
   'tooling/infra/probe-targets.mjs',
   'tooling/lint/deep-entries.mjs',
-  'tooling/scripts/rust-test-roots.mjs',
 ];
 
 const CHECKOUTS = [
