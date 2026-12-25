@@ -101,6 +101,32 @@ it('reads one forecast for the amount and the total, and none on an old account'
   expect(row?.acts?.find((a) => a.id === 'copy')?.do).toEqual({ to: 'copy', text: '100' });
 });
 
+// Catches: Enter copying a percentage or opening a market after the person saw a position amount.
+it.each(['eth at 1600', 'eth profit', 'eth funding'])('rejects a press on %s as the answer changes meaning', (line) => {
+  let old = false;
+  const box = new Command(
+    basePlug({
+      positions: { ...live([ethPos]), read: () => ({ is: old ? 'old' : 'known', value: [ethPos], at: 1 }) },
+      quote: () => live(partial<Quote>({ mark: '1500', funding: { rate: '0.001', everyHours: 1, next: 5000 } })),
+      whatIf: () => ({
+        equity: null,
+        change: '100',
+        openProfit: '100',
+        free: null,
+        positions: [{ market: ETH.id, profit: '100', ends: null }],
+      }),
+    }),
+    { here: () => ETH.id, open: () => undefined },
+  );
+  box.open();
+  box.type(line);
+  const shown = box.read().rows.find((r) => r.id === 'answer')!;
+  expect(shown.acts?.[0]?.id).toBe('copy');
+  expect(box.turned(shown)).toBe(false);
+  old = true;
+  expect(box.turned(shown)).toBe(true);
+});
+
 // Catches: a command row kept open while a partial stop changed or its read went stale.
 it('offers to cover the rest only at a confirmed price and leaves Close available', () => {
   const p = { ...ethPos, stop: { ...ethPos.stop!, covers: '0.25' } };
