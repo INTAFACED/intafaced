@@ -14,6 +14,7 @@ One account, one verification, one rank: owns accounts, credentials, sessions, K
 - `REGISTRATION_OPEN=false` closes registration; `REGISTRATION_EMAIL_ALLOWLIST` opens it to listed addresses only, all others get `identity.registration_closed`. Signed-out reset and handle recovery answer `{accepted:true}` for every address, so none can be probed.
 - Production refuses to boot without argon2id and without `IDENTITY_TOTP_SECRET_KEY`; `IDENTITY_MAIL_TRANSPORT=local-outbox` works only in `dev` or `test`.
 - Not built: mailed code for in-session freeze, the `identity.security.self_frozen` event, TOTP and refresh-hash key rotation.
+- Retired slices (saved recipients, pay QR codes, membership offer, social feed, and outside-app OAuth provider authorisation) left the code and wait in git at the tag `before-purge-2026-12-25` (project-state decision PR #5314).
 - `operationAdmission.decide` is owner-only (svc-trade or svc-pay); the owning service must drain pending requests before committing a local restriction. Decisions are immutable: `resolve_or_cancel` returns the prior decision or a tombstone that blocks a delayed first grant, and after a freeze a grant resolves only its original payload.
 - Governed action types are approved under owner rows in `IDENTITY_ACTION_APPROVAL_POLICIES`, read at boot (a changed row refuses older requests `action_approval.policy_changed`).
 - Signing-key rotation (I-signin-sessions-31) is founder-only with four-eyes approval; configure the same key ring in other services before rotating.

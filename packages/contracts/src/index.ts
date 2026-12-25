@@ -55,7 +55,6 @@ export * from './agents-onchain.js';
 export * from './agents-usage-limits.js';
 export * from './campaigns-drops.js';
 export * from './campaigns-catalogue.js';
-export * from './oauth.js';
 export * from './protocol-networks.js';
 export * from './protocol-representation.js';
 export * from './protocol-swap.js';
