@@ -1,42 +1,16 @@
+import { isRecord } from '@intafaced/contracts/guards';
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { RefusalView } from '@/lib/refusal-copy';
-import type { SupportMergePreview } from '@intafaced/contracts';
-import { supportMacroAppliedSchema, type SupportMacroApplied } from '@intafaced/contracts/support-macros';
-import { readMergePreview } from './merge';
 import type { SupportActionRequest } from './model';
-import { EMPTY_QUERY, queueQueryString, type QueueQuery } from './queue-query';
-import type {
-  SupportKbView,
-  SupportLifecycleView,
-  SupportMacrosView,
-  SupportCustomerView,
-  SupportAccountFreezesView,
-  SupportPropertiesView,
-  SupportRatingSummaryView,
-  SupportQueueView,
-  SupportGroupsView,
-  SupportGroupLogView,
-  SupportRoutingWaitingView,
-  SupportStaffView,
-  SupportTicketRoutingView,
-  SupportTicketView,
-  SupportViewsView,
-  TicketExtrasView,
-} from './types';
-import { isRecord } from '@intafaced/contracts/guards';
+import type { SupportQueueView, SupportTicketView } from './types';
 
-export async function fetchQueue(query: QueueQuery = EMPTY_QUERY, signal?: AbortSignal): Promise<SupportQueueView | null> {
-  const params = new URLSearchParams(queueQueryString(query));
-  const saved = params.get('view');
-  params.delete('view');
-  if (saved) params.set('savedView', saved);
-  const search = params.toString();
+function isView<T>(body: unknown, parts: readonly string[]): body is T {
+  return isRecord(body) && typeof body.asOf === 'string' && parts.every((k) => isRecord(body[k]));
+}
+
+export async function fetchQueue(signal?: AbortSignal): Promise<SupportQueueView | null> {
   try {
-    const res = await fetch(search ? `/api/support?${search}` : '/api/support', {
-      cache: 'no-store',
-      credentials: 'same-origin',
-      ...(signal ? { signal } : {}),
-    });
+    const res = await fetch('/api/support', { cache: 'no-store', credentials: 'same-origin', ...(signal ? { signal } : {}) });
     if (!res.ok) return null;
     const body: unknown = await res.json();
     return isView<SupportQueueView>(body, ['queue']) ? body : null;
@@ -60,30 +34,25 @@ export async function fetchTicket(id: string, signal?: AbortSignal): Promise<Sup
   }
 }
 
-export type ClaimReply =
-  | { readonly ok: true; readonly ticketId: string; readonly assigneeId: string | null; readonly status: string }
+export type ActionReply =
+  | { readonly ok: true; readonly action: SupportActionRequest['action']; readonly summary: string }
   | { readonly ok: false; readonly refusal: RefusalView };
 
-const UNKNOWN: Extract<ClaimReply, { ok: false }> = {
+const UNKNOWN: Extract<ActionReply, { ok: false }> = {
   ok: false,
   refusal: {
     title: 'The outcome is not known',
     body: 'The console could not tell whether that went through.',
-    next: 'Read the ticket (or the articles) again to see where it stands before doing anything twice.',
+    next: 'Read the ticket again to see where it stands before doing anything twice.',
     code: null,
     changed: 'unknown',
   },
 };
 
-export function readClaimReply(raw: unknown): ClaimReply {
+function readActionReply(raw: unknown): ActionReply {
   if (!isRecord(raw)) return UNKNOWN;
-  if (
-    raw.ok === true &&
-    typeof raw.ticketId === 'string' &&
-    typeof raw.status === 'string' &&
-    (raw.assigneeId === null || typeof raw.assigneeId === 'string')
-  ) {
-    return { ok: true, ticketId: raw.ticketId, assigneeId: raw.assigneeId, status: raw.status };
+  if (raw.ok === true && (raw.action === 'reply' || raw.action === 'status') && typeof raw.summary === 'string') {
+    return { ok: true, action: raw.action, summary: raw.summary };
   }
   const r = raw.refusal;
   if (
@@ -102,7 +71,7 @@ export function readClaimReply(raw: unknown): ClaimReply {
   return UNKNOWN;
 }
 
-export async function postClaim(ticketId: string): Promise<ClaimReply> {
+export async function postSupportAction(request: SupportActionRequest): Promise<ActionReply> {
   let headers: Record<string, string>;
   try {
     headers = await founderMutationHeaders();
@@ -122,249 +91,6 @@ export async function postClaim(ticketId: string): Promise<ClaimReply> {
     const res = await fetch('/api/support', {
       method: 'POST',
       headers,
-      body: JSON.stringify({ action: 'claim', ticketId }),
-      cache: 'no-store',
-      credentials: 'same-origin',
-    });
-    return readClaimReply(await res.json().catch(() => null));
-  } catch {
-    return UNKNOWN;
-  }
-}
-
-export async function fetchTicketExtras(id: string, signal?: AbortSignal): Promise<TicketExtrasView | null> {
-  try {
-    const res = await fetch(`/api/support?view=extras&id=${encodeURIComponent(id)}`, {
-      cache: 'no-store',
-      credentials: 'same-origin',
-      ...(signal ? { signal } : {}),
-    });
-    if (!res.ok) return null;
-    const body: unknown = await res.json();
-    return isView<TicketExtrasView>(body, ['caseFile', 'rating']) ? body : null;
-  } catch {
-    return null;
-  }
-}
-
-function consoleRefusedCard(status: number, code: string | null, now: Date = new Date()): SupportCustomerView {
-  const refused = {
-    kind: 'failed',
-    code,
-    notBuilt: false,
-    forbidden: status === 401 || status === 403,
-  } as const;
-  return {
-    asOf: now.toISOString(),
-    account: { ...refused, message: `The console could not read the account (HTTP ${String(status)}).` },
-    orders: { ...refused, message: `The console could not read the related orders (HTTP ${String(status)}).` },
-    links: { ...refused, message: `The console could not read the linked records (HTTP ${String(status)}).` },
-  };
-}
-
-export async function fetchCustomerCard(id: string, signal?: AbortSignal): Promise<SupportCustomerView | null> {
-  try {
-    const res = await fetch(`/api/support?view=customer&id=${encodeURIComponent(id)}`, {
-      cache: 'no-store',
-      credentials: 'same-origin',
-      ...(signal ? { signal } : {}),
-    });
-    const body: unknown = await res.json().catch(() => null);
-    if (!res.ok) return consoleRefusedCard(res.status, isRecord(body) && typeof body.code === 'string' ? body.code : null);
-    return isView<SupportCustomerView>(body, ['account', 'orders', 'links']) ? body : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function fetchAccountFreezes(id: string, signal?: AbortSignal): Promise<SupportAccountFreezesView | null> {
-  return (await readView(`/api/support?view=freezes&id=${encodeURIComponent(id)}`, signal, [
-    'freezes',
-  ])) as SupportAccountFreezesView | null;
-}
-
-export async function fetchTicketProperties(id: string, signal?: AbortSignal): Promise<SupportPropertiesView | null> {
-  try {
-    const res = await fetch(`/api/support?view=properties&id=${encodeURIComponent(id)}`, {
-      cache: 'no-store',
-      credentials: 'same-origin',
-      ...(signal ? { signal } : {}),
-    });
-    if (!res.ok) return null;
-    const body: unknown = await res.json();
-    return isView<SupportPropertiesView>(body, ['properties']) ? body : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function fetchTicketLifecycle(id: string, signal?: AbortSignal): Promise<SupportLifecycleView | null> {
-  try {
-    const res = await fetch(`/api/support?view=lifecycle&id=${encodeURIComponent(id)}`, {
-      cache: 'no-store',
-      credentials: 'same-origin',
-      ...(signal ? { signal } : {}),
-    });
-    if (!res.ok) return null;
-    const body: unknown = await res.json();
-    return isView<SupportLifecycleView>(body, ['lifecycle']) ? body : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function fetchRatingSummary(
-  window: { from: string; to: string },
-  signal?: AbortSignal,
-): Promise<SupportRatingSummaryView | null> {
-  try {
-    const res = await fetch(`/api/support?view=ratings&from=${encodeURIComponent(window.from)}&to=${encodeURIComponent(window.to)}`, {
-      cache: 'no-store',
-      credentials: 'same-origin',
-      ...(signal ? { signal } : {}),
-    });
-    if (!res.ok) return null;
-    const body: unknown = await res.json();
-    return isView<SupportRatingSummaryView>(body, ['summary']) ? body : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function fetchStaff(signal?: AbortSignal): Promise<SupportStaffView | null> {
-  try {
-    const res = await fetch('/api/support?view=staff', { cache: 'no-store', credentials: 'same-origin', ...(signal ? { signal } : {}) });
-    if (!res.ok) return null;
-    const body: unknown = await res.json();
-    return isView<SupportStaffView>(body, ['roster', 'policy', 'routing', 'log']) && typeof body.meId === 'string' ? body : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function fetchGroups(signal?: AbortSignal): Promise<SupportGroupsView | null> {
-  try {
-    const res = await fetch('/api/support?view=groups', { cache: 'no-store', credentials: 'same-origin', ...(signal ? { signal } : {}) });
-    if (!res.ok) return null;
-    const body: unknown = await res.json();
-    return isView<SupportGroupsView>(body, ['groups', 'scope', 'roster', 'routing']) && typeof body.meId === 'string' ? body : null;
-  } catch {
-    return null;
-  }
-}
-
-function isView<T>(body: unknown, parts: readonly string[]): body is T {
-  return isRecord(body) && typeof body.asOf === 'string' && parts.every((k) => isRecord(body[k]));
-}
-
-async function readView(path: string, signal: AbortSignal | undefined, has: readonly string[]): Promise<unknown> {
-  try {
-    const res = await fetch(path, { cache: 'no-store', credentials: 'same-origin', ...(signal ? { signal } : {}) });
-    if (!res.ok) return null;
-    const body: unknown = await res.json();
-    return isView<unknown>(body, has) ? body : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function fetchGroupLog(groupId: string, signal?: AbortSignal): Promise<SupportGroupLogView | null> {
-  const body = await readView(`/api/support?view=group_log&id=${encodeURIComponent(groupId)}`, signal, ['log']);
-  return body && (body as { groupId?: unknown }).groupId === groupId ? (body as SupportGroupLogView) : null;
-}
-
-export async function fetchRoutingWaiting(signal?: AbortSignal): Promise<SupportRoutingWaitingView | null> {
-  return (await readView('/api/support?view=routing_waiting', signal, ['waiting'])) as SupportRoutingWaitingView | null;
-}
-
-export async function fetchTicketRouting(ticketId: string, signal?: AbortSignal): Promise<SupportTicketRoutingView | null> {
-  const body = await readView(`/api/support?view=ticket_routing&id=${encodeURIComponent(ticketId)}`, signal, ['routing', 'roster']);
-  return body && typeof (body as { meId?: unknown }).meId === 'string' ? (body as SupportTicketRoutingView) : null;
-}
-
-export async function fetchViews(signal?: AbortSignal): Promise<SupportViewsView | null> {
-  try {
-    const res = await fetch('/api/support?view=views', { cache: 'no-store', credentials: 'same-origin', ...(signal ? { signal } : {}) });
-    if (!res.ok) return null;
-    const body: unknown = await res.json();
-    return isView<SupportViewsView>(body, ['list', 'counts']) ? body : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function fetchKb(signal?: AbortSignal): Promise<SupportKbView | null> {
-  try {
-    const res = await fetch('/api/support?view=kb', { cache: 'no-store', credentials: 'same-origin', ...(signal ? { signal } : {}) });
-    if (!res.ok) return null;
-    const body: unknown = await res.json();
-    return isView<SupportKbView>(body, ['articles']) ? body : null;
-  } catch {
-    return null;
-  }
-}
-
-export type ActionReply =
-  | { readonly ok: true; readonly action: SupportActionRequest['action']; readonly summary: string }
-  | { readonly ok: false; readonly refusal: RefusalView };
-
-const ACTIONS: readonly string[] = [
-  'reply',
-  'note',
-  'bulk',
-  'merge',
-  'status',
-  'escalate',
-  'properties',
-  'staff_availability',
-  'group_save',
-  'group_member',
-  'routing_mode',
-  'staff_routing',
-  'ticket_skill',
-  'kb_publish',
-  'kb_unpublish',
-  'kb_audience',
-  'view_save',
-  'unclaim',
-  'assign',
-  'signature_set',
-  'link_record',
-  'account_freeze',
-];
-
-function readActionReply(raw: unknown): ActionReply {
-  if (
-    isRecord(raw) &&
-    raw.ok === true &&
-    typeof raw.action === 'string' &&
-    ACTIONS.includes(raw.action) &&
-    typeof raw.summary === 'string'
-  ) {
-    return { ok: true, action: raw.action as SupportActionRequest['action'], summary: raw.summary };
-  }
-  const read = readClaimReply(raw);
-  return read.ok ? UNKNOWN : read;
-}
-
-function nothingSent(body: string): ActionReply {
-  return {
-    ok: false,
-    refusal: { title: 'Nothing was sent', body, next: 'Sign in again, then repeat the step.', code: null, changed: 'no' },
-  };
-}
-
-export async function postSupportAction(request: SupportActionRequest): Promise<ActionReply> {
-  let headers: Record<string, string>;
-  try {
-    headers = await founderMutationHeaders();
-  } catch (error) {
-    return nothingSent(error instanceof Error ? error.message : 'Your founder session could not be confirmed.');
-  }
-  try {
-    const res = await fetch('/api/support', {
-      method: 'POST',
-      headers,
       body: JSON.stringify(request),
       cache: 'no-store',
       credentials: 'same-origin',
@@ -372,98 +98,5 @@ export async function postSupportAction(request: SupportActionRequest): Promise<
     return readActionReply(await res.json().catch(() => null));
   } catch {
     return UNKNOWN;
-  }
-}
-
-/** The owner's window in seconds, null when it is not set or this person is not staff, undefined when nothing is known. */
-export async function postStaffHeartbeat(): Promise<number | null | undefined> {
-  try {
-    const res = await fetch('/api/support', {
-      method: 'POST',
-      headers: await founderMutationHeaders(),
-      body: JSON.stringify({ action: 'staff_heartbeat' }),
-      cache: 'no-store',
-      credentials: 'same-origin',
-    });
-    if (!res.ok) return undefined;
-    const body: unknown = await res.json();
-    if (!isRecord(body)) return undefined;
-    return typeof body.windowSeconds === 'number' || body.windowSeconds === null ? body.windowSeconds : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-export async function postClaimNext(): Promise<ClaimReply> {
-  let headers: Record<string, string>;
-  try {
-    headers = await founderMutationHeaders();
-  } catch (error) {
-    const sent = nothingSent(error instanceof Error ? error.message : 'Your founder session could not be confirmed.');
-    return sent.ok ? UNKNOWN : sent;
-  }
-  try {
-    const res = await fetch('/api/support', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ action: 'claim_next' }),
-      cache: 'no-store',
-      credentials: 'same-origin',
-    });
-    return readClaimReply(await res.json().catch(() => null));
-  } catch {
-    return UNKNOWN;
-  }
-}
-
-export async function fetchMergePreview(sourceId: string, survivorId: string, signal?: AbortSignal): Promise<MergePreviewReply> {
-  try {
-    const res = await fetch(`/api/support?view=merge&id=${encodeURIComponent(sourceId)}&survivor=${encodeURIComponent(survivorId)}`, {
-      cache: 'no-store',
-      credentials: 'same-origin',
-      ...(signal ? { signal } : {}),
-    });
-    const body: unknown = await res.json().catch(() => null);
-    if (res.ok) {
-      const preview = readMergePreview(isRecord(body) ? body.preview : null);
-      return preview ? { ok: true, preview } : { ok: false, refusal: null };
-    }
-    const read = readClaimReply(body);
-    return { ok: false, refusal: read.ok ? null : read.refusal };
-  } catch {
-    return { ok: false, refusal: null };
-  }
-}
-
-export type MergePreviewReply =
-  { readonly ok: true; readonly preview: SupportMergePreview } | { readonly ok: false; readonly refusal: RefusalView | null };
-
-export async function fetchMacros(signal?: AbortSignal): Promise<SupportMacrosView | null> {
-  try {
-    const res = await fetch('/api/support?view=macros', { cache: 'no-store', credentials: 'same-origin', ...(signal ? { signal } : {}) });
-    if (!res.ok) return null;
-    const body: unknown = await res.json();
-    return isView<SupportMacrosView>(body, ['macros', 'signature']) ? body : null;
-  } catch {
-    return null;
-  }
-}
-
-export type MacroApplyReply =
-  { readonly ok: true; readonly applied: SupportMacroApplied } | { readonly ok: false; readonly refusal: RefusalView | null };
-
-export async function fetchMacroApply(ticketId: string, macroId: string): Promise<MacroApplyReply> {
-  try {
-    const res = await fetch(`/api/support?view=macro&id=${encodeURIComponent(ticketId)}&macro=${encodeURIComponent(macroId)}`, {
-      cache: 'no-store',
-      credentials: 'same-origin',
-    });
-    const body: unknown = await res.json().catch(() => null);
-    const applied = res.ok && isRecord(body) && body.ok === true ? supportMacroAppliedSchema.safeParse(body.applied) : null;
-    if (applied?.success) return { ok: true, applied: applied.data };
-    const read = readClaimReply(body);
-    return { ok: false, refusal: read.ok ? null : read.refusal };
-  } catch {
-    return { ok: false, refusal: null };
   }
 }

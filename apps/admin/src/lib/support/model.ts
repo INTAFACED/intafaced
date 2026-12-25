@@ -1,42 +1,40 @@
-import { SUPPORT_PUBLIC_NAME_MAX, SUPPORT_SIGNATURE_MAX } from '@intafaced/contracts/support-macros';
-import type { SupportKbAudience } from '@intafaced/contracts';
-import { KB_AUDIENCES } from './audience';
-import type { BulkChange } from './bulk';
-import { readGroupActionRequest, type GroupActionRequest } from './groups';
-import { readStaffAvailabilityRequest, type StaffAvailabilityRequest } from './staff';
-import { readRoutingActionRequest, type RoutingActionRequest } from './routing';
-import { clauseOf, parseFilterText, type FilterClause } from './queue-query';
-import type { QueueEntry, QueueRead, TicketStatus } from './types';
 import { isRecord } from '@intafaced/contracts/guards';
+import type { QueueEntry, QueueRead, TicketStatus } from './types';
 
 export const QUEUE_PAGE = 100;
+export const DESK_COMMENTS_READ = 100;
+export const REPLY_MAX = 10_000;
+export const NOTE_MAX = 500;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const STATUSES: readonly string[] = ['open', 'pending', 'on_hold', 'resolved', 'closed'];
+
+export const STATUS_CHOICES: readonly TicketStatus[] = ['open', 'pending', 'on_hold', 'resolved', 'closed'];
+
+const TRANSITIONS: Readonly<Record<TicketStatus, readonly TicketStatus[]>> = {
+  open: ['pending', 'on_hold', 'resolved', 'closed'],
+  pending: ['open', 'on_hold', 'resolved', 'closed'],
+  on_hold: ['open', 'pending', 'resolved', 'closed'],
+  resolved: ['open', 'closed'],
+  closed: [],
+};
 
 export const isTicketId = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
 
+export function allowedNextStatuses(from: string): readonly TicketStatus[] {
+  return STATUS_CHOICES.includes(from as TicketStatus) ? TRANSITIONS[from as TicketStatus] : [];
+}
+
 function readEntry(raw: unknown): QueueEntry | null {
   if (!isRecord(raw)) return null;
-  const { ticketId, userId, category, status, subject, score, ageMs, createdAt, timingKind, sla, responseDue } = raw;
+  const { ticketId, userId, category, status, subject, score, ageMs, createdAt, timingKind, sla } = raw;
   if (!isTicketId(ticketId) || !isTicketId(userId)) return null;
   if (typeof category !== 'string' || category === '' || typeof subject !== 'string' || subject === '') return null;
-  if (typeof status !== 'string' || !STATUSES.includes(status)) return null;
+  if (typeof status !== 'string' || !(STATUS_CHOICES as readonly string[]).includes(status)) return null;
   if (typeof score !== 'number' || !Number.isFinite(score)) return null;
   if (typeof ageMs !== 'number' || !Number.isFinite(ageMs) || ageMs < 0) return null;
   if (typeof createdAt !== 'string' || !Number.isFinite(Date.parse(createdAt))) return null;
   if (timingKind !== 'score_not_promise' || sla !== false) return null;
-  const due = readResponseDue(responseDue);
-  if (due === undefined) return null;
-  return { ticketId, userId, category, status: status as TicketStatus, subject, score, ageMs, createdAt, responseDue: due };
-}
-
-function readResponseDue(raw: unknown): QueueEntry['responseDue'] | undefined {
-  if (raw === null || raw === undefined) return null;
-  if (!isRecord(raw)) return undefined;
-  const { dueAt, targetMinutes } = raw;
-  if (typeof dueAt !== 'string' || !Number.isFinite(Date.parse(dueAt))) return undefined;
-  if (typeof targetMinutes !== 'number' || !Number.isInteger(targetMinutes) || targetMinutes < 1) return undefined;
-  return { dueAt, targetMinutes };
+  return { ticketId, userId, category, status: status as TicketStatus, subject, score, ageMs, createdAt };
 }
 
 export function readQueueResult(raw: unknown, limit: number): QueueRead | null {
@@ -52,26 +50,6 @@ export function readQueueResult(raw: unknown, limit: number): QueueRead | null {
   return { entries, limit };
 }
 
-export interface QueueMetrics {
-  readonly shown: number;
-  readonly pageFull: boolean;
-  readonly byStatus: Readonly<Record<string, number>>;
-  readonly byCategory: Readonly<Record<string, number>>;
-  readonly oldestAgeMs: number | null;
-}
-
-export function queueMetrics(read: QueueRead): QueueMetrics {
-  const byStatus: Record<string, number> = {};
-  const byCategory: Record<string, number> = {};
-  let oldest: number | null = null;
-  for (const e of read.entries) {
-    byStatus[e.status] = (byStatus[e.status] ?? 0) + 1;
-    byCategory[e.category] = (byCategory[e.category] ?? 0) + 1;
-    if (oldest === null || e.ageMs > oldest) oldest = e.ageMs;
-  }
-  return { shown: read.entries.length, pageFull: read.entries.length >= read.limit, byStatus, byCategory, oldestAgeMs: oldest };
-}
-
 export function formatAge(ms: number): string {
   const minutes = Math.floor(ms / 60_000);
   if (minutes < 1) return 'under a minute';
@@ -81,397 +59,34 @@ export function formatAge(ms: number): string {
   return `${Math.floor(hours / 24)} d ${hours % 24} h`;
 }
 
-export type ClaimGate = { readonly ok: true } | { readonly ok: false; readonly why: string };
-
-export function claimGate(ticket: { status: string; assigneeId: string | null }, userId: string, busy: boolean): ClaimGate {
-  if (busy) return { ok: false, why: 'A step is already in progress.' };
-  if (ticket.status === 'resolved' || ticket.status === 'closed')
-    return { ok: false, why: `This ticket is ${ticket.status}, so it cannot be claimed.` };
-  if (ticket.assigneeId !== null) {
-    return ticket.assigneeId.toLowerCase() === userId.toLowerCase()
-      ? { ok: false, why: 'You already own this ticket.' }
-      : { ok: false, why: 'Another person already owns this ticket. svc-support does not allow taking it over.' };
-  }
-  return { ok: true };
-}
-
-export const STATUS_CHOICES: readonly TicketStatus[] = ['open', 'pending', 'on_hold', 'resolved', 'closed'];
-
-const TRANSITIONS: Readonly<Record<TicketStatus, readonly TicketStatus[]>> = {
-  open: ['pending', 'on_hold', 'resolved', 'closed'],
-  pending: ['open', 'on_hold', 'resolved', 'closed'],
-  on_hold: ['open', 'pending', 'resolved', 'closed'],
-  resolved: ['open', 'closed'],
-  closed: [],
-};
-
-export function allowedNextStatuses(from: string): readonly TicketStatus[] {
-  return STATUS_CHOICES.includes(from as TicketStatus) ? TRANSITIONS[from as TicketStatus] : [];
-}
-
-export const ESCALATION_REASONS = [
-  { id: 'account_state', label: 'Account state (frozen, closed or similar)' },
-  { id: 'kyc_review', label: 'Identity verification review' },
-  { id: 'money_request', label: 'Customer asked for money to move (this only files the request; support moves nothing)' },
-  { id: 'technical', label: 'Technical problem' },
-  { id: 'other', label: 'Something else' },
-] as const;
-export type EscalationReason = (typeof ESCALATION_REASONS)[number]['id'];
-
-export const REPLY_MAX = 10_000;
-export const INTERNAL_NOTE_MAX = 10_000;
-export const DESK_COMMENTS_READ = 100;
-export const NOTE_MAX = 500;
-export const SUMMARY_MAX = 2_000;
-
-export type ActionGate = { readonly ok: true } | { readonly ok: false; readonly why: string };
-const GO: ActionGate = { ok: true };
-
-export function replyGate(ticket: { status: string }, body: string, busy: boolean): ActionGate {
-  if (busy) return { ok: false, why: 'A step is already in progress.' };
-  if (ticket.status === 'closed') return { ok: false, why: 'This ticket is closed, and svc-support takes no replies on a closed ticket.' };
-  if (body.trim() === '') return { ok: false, why: 'Write the reply first.' };
-  if (body.length > REPLY_MAX) return { ok: false, why: `A reply can be at most ${REPLY_MAX} characters.` };
-  return GO;
-}
-
-export function noteKeyBlock(notesRead: number | null, capped: boolean): string | null {
-  if (notesRead === null)
-    return 'The comments on this ticket could not be read, so a note cannot be told apart from one already sent. Read the ticket again first.';
-  if (capped)
-    return `This ticket has ${DESK_COMMENTS_READ} or more comments, more than the desk reads, so a note cannot be told apart from one already sent.`;
-  return null;
-}
-
-export function internalNoteGate(body: string, busy: boolean): ActionGate {
-  if (busy) return { ok: false, why: 'A step is already in progress.' };
-  if (body.trim() === '') return { ok: false, why: 'Write the note first.' };
-  if (body.length > INTERNAL_NOTE_MAX) return { ok: false, why: `A note can be at most ${INTERNAL_NOTE_MAX} characters.` };
-  return GO;
-}
-
-export function statusGate(ticket: { status: string }, next: string, note: string, busy: boolean): ActionGate {
-  if (busy) return { ok: false, why: 'A step is already in progress.' };
-  if (allowedNextStatuses(ticket.status).length === 0)
-    return { ok: false, why: `This ticket is ${ticket.status}. A closed ticket stays closed, so its status cannot change.` };
-  if (!allowedNextStatuses(ticket.status).includes(next as TicketStatus))
-    return { ok: false, why: `svc-support does not move a ticket from ${ticket.status} to ${next}.` };
-  if (note.length > NOTE_MAX) return { ok: false, why: `The reason can be at most ${NOTE_MAX} characters.` };
-  if (next === 'on_hold' && note.trim() === '')
-    return { ok: false, why: 'Say why the request is on hold. The customer sees the reason in their history.' };
-  return GO;
-}
-
-export function escalateGate(ticket: { status: string }, summary: string, busy: boolean): ActionGate {
-  if (busy) return { ok: false, why: 'A step is already in progress.' };
-  if (ticket.status === 'closed') return { ok: false, why: 'This ticket is closed, and svc-support does not escalate a closed ticket.' };
-  if (summary.trim() === '') return { ok: false, why: 'Write what you concluded first. The case file keeps it.' };
-  if (summary.length > SUMMARY_MAX) return { ok: false, why: `The summary can be at most ${SUMMARY_MAX} characters.` };
-  return GO;
-}
-
-export const PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
-export const TICKET_TYPES = ['question', 'problem', 'incident'] as const;
-export type Priority = (typeof PRIORITIES)[number];
-export type TicketType = (typeof TICKET_TYPES)[number];
-const LABEL_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-const LABELS_MAX = 20;
-export const REASON_MAX = 500;
-export const VIEW_NAME_MAX = 80;
-
-export function parseLabels(text: string): string[] {
-  return [...new Set(text.split(/[\s,]+/).filter((l) => l !== ''))];
-}
-
-export type PropertiesChange = {
-  readonly priority?: Priority | null;
-  readonly ticketType?: TicketType | null;
-  readonly labels?: readonly string[];
-};
-
-export function propertiesGate(ticket: { status: string }, change: PropertiesChange, reason: string, busy: boolean): ActionGate {
-  if (busy) return { ok: false, why: 'A step is already in progress.' };
-  if (ticket.status === 'closed') return { ok: false, why: 'This ticket is closed, and svc-support does not change a closed ticket.' };
-  if (change.priority === undefined && change.ticketType === undefined && change.labels === undefined)
-    return { ok: false, why: 'Change at least one of priority, type or labels first.' };
-  if (change.labels) {
-    if (change.labels.length > LABELS_MAX) return { ok: false, why: `A ticket can carry at most ${LABELS_MAX} labels.` };
-    const bad = change.labels.find((l) => !LABEL_PATTERN.test(l));
-    if (bad !== undefined)
-      return { ok: false, why: `A label may hold letters, digits, hyphen and underscore only (up to 64). "${bad}" does not.` };
-  }
-  if (reason.length > REASON_MAX) return { ok: false, why: `The reason can be at most ${REASON_MAX} characters.` };
-  return GO;
-}
-
 export type SupportActionRequest =
-  | StaffAvailabilityRequest
-  | GroupActionRequest
-  | RoutingActionRequest
-  | ({
-      readonly action: 'properties';
-      readonly ticketId: string;
-      readonly clientRequestId: string;
-      readonly reason?: string;
-    } & PropertiesChange)
-  | {
-      readonly action: 'bulk';
-      readonly batchKey: string;
-      readonly ticketIds: readonly string[];
-      readonly change: BulkChange;
-      readonly reason?: string;
-    }
-  | { readonly action: 'merge'; readonly ticketId: string; readonly survivorId: string; readonly reason: string }
-  | {
-      readonly action: 'reply';
-      readonly ticketId: string;
-      readonly body: string;
-      readonly expectedSequence?: number;
-      readonly sent?: number;
-    }
-  | {
-      readonly action: 'note';
-      readonly ticketId: string;
-      readonly body: string;
-      readonly expectedSequence: number;
-      readonly sent: number;
-    }
-  | { readonly action: 'claim_next' }
-  | { readonly action: 'unclaim'; readonly ticketId: string; readonly expectedSequence: number }
-  | { readonly action: 'assign'; readonly ticketId: string; readonly assigneeId: string; readonly expectedSequence: number }
-  | {
-      readonly action: 'status';
-      readonly ticketId: string;
-      readonly status: TicketStatus;
-      readonly note?: string;
-      readonly expectedSequence?: number;
-    }
-  | {
-      readonly action: 'escalate';
-      readonly ticketId: string;
-      readonly reason: EscalationReason;
-      readonly summary: string;
-      readonly citedArticleIds?: readonly string[];
-    }
-  | {
-      readonly action: 'kb_publish';
-      readonly id: string;
-      readonly titleKey: string;
-      readonly bodyKey: string;
-      readonly baseRevision: number;
-      readonly category?: string;
-      readonly tags?: readonly string[];
-    }
-  | {
-      readonly action: 'view_save';
-      readonly name: string;
-      readonly shared: boolean;
-      readonly filter: FilterClause;
-      readonly reason: string;
-    }
-  | { readonly action: 'kb_unpublish'; readonly id: string; readonly baseRevision: number }
-  | { readonly action: 'signature_set'; readonly signature: string; readonly publicName: string | null; readonly expectedRevision: number }
-  | { readonly action: 'kb_audience'; readonly id: string; readonly baseRevision: number; readonly audience: SupportKbAudience }
-  | { readonly action: 'link_record'; readonly ticketId: string; readonly kind: TicketLinkKind; readonly recordId: string }
-  | { readonly action: 'account_freeze'; readonly ticketId: string; readonly reason: string };
-
-export const TICKET_LINK_KINDS = ['order', 'withdrawal', 'deposit'] as const;
-export type TicketLinkKind = (typeof TICKET_LINK_KINDS)[number];
-export const LINK_RECORD_ID_MAX = 200;
-export const FREEZE_REASON_MAX = 500;
+  | { readonly action: 'reply'; readonly ticketId: string; readonly body: string; readonly commentCount?: number }
+  | { readonly action: 'status'; readonly ticketId: string; readonly status: TicketStatus; readonly note?: string };
 
 const isText = (v: unknown, max: number): v is string => typeof v === 'string' && v.trim() !== '' && v.length <= max;
-const isKey = (v: unknown): v is string => isText(v, 200);
-const isSequence = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
-
-function readBulkChange(raw: unknown): BulkChange | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const c = raw as Record<string, unknown>;
-  if (Object.keys(c).length !== 2) return null;
-  if (c.kind === 'status') {
-    return typeof c.status === 'string' && STATUSES.includes(c.status) ? { kind: 'status', status: c.status as TicketStatus } : null;
-  }
-  if (c.kind === 'priority') {
-    if (c.priority === null) return { kind: 'priority', priority: null };
-    return PRIORITIES.includes(c.priority as Priority) ? { kind: 'priority', priority: c.priority as Priority } : null;
-  }
-  if (c.kind === 'assign') return isTicketId(c.assigneeId) ? { kind: 'assign', assigneeId: c.assigneeId } : null;
-  return null;
-}
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 
 export function readActionRequest(raw: Record<string, unknown>): SupportActionRequest | null {
-  switch (raw.action) {
-    case 'view_save': {
-      const clause = clauseOf(raw.filter);
-      const filter = clause ? parseFilterText(`${clause.field}:${clause.value}`) : null;
-      if (!filter || !isText(raw.name, VIEW_NAME_MAX) || typeof raw.shared !== 'boolean' || !isText(raw.reason, REASON_MAX)) return null;
-      return { action: 'view_save', name: raw.name.trim(), shared: raw.shared, filter, reason: raw.reason.trim() };
-    }
-    case 'reply':
-      if (!isTicketId(raw.ticketId) || !isText(raw.body, REPLY_MAX)) return null;
-      if (raw.expectedSequence !== undefined && !isSequence(raw.expectedSequence)) return null;
-      if (raw.sent !== undefined && !isSequence(raw.sent)) return null;
-      return {
-        action: 'reply',
-        ticketId: raw.ticketId,
-        body: raw.body.trim(),
-        ...(raw.expectedSequence === undefined ? {} : { expectedSequence: raw.expectedSequence }),
-        ...(raw.sent === undefined ? {} : { sent: raw.sent }),
-      };
-    case 'note':
-      if (!isTicketId(raw.ticketId) || !isText(raw.body, INTERNAL_NOTE_MAX)) return null;
-      if (!isSequence(raw.expectedSequence) || !isSequence(raw.sent)) return null;
-      return { action: 'note', ticketId: raw.ticketId, body: raw.body.trim(), expectedSequence: raw.expectedSequence, sent: raw.sent };
-    case 'claim_next':
-      return Object.keys(raw).length === 1 ? { action: 'claim_next' } : null;
-    case 'unclaim':
-      return isTicketId(raw.ticketId) && isSequence(raw.expectedSequence)
-        ? { action: 'unclaim', ticketId: raw.ticketId, expectedSequence: raw.expectedSequence }
-        : null;
-    case 'assign':
-      return isTicketId(raw.ticketId) && isTicketId(raw.assigneeId) && isSequence(raw.expectedSequence)
-        ? { action: 'assign', ticketId: raw.ticketId, assigneeId: raw.assigneeId, expectedSequence: raw.expectedSequence }
-        : null;
-    case 'status': {
-      if (!isTicketId(raw.ticketId) || typeof raw.status !== 'string' || !STATUSES.includes(raw.status)) return null;
-      if (raw.note !== undefined && !isText(raw.note, NOTE_MAX)) return null;
-      if (raw.expectedSequence !== undefined && !isSequence(raw.expectedSequence)) return null;
-      return {
-        action: 'status',
-        ticketId: raw.ticketId,
-        status: raw.status as TicketStatus,
-        ...(raw.note === undefined ? {} : { note: raw.note.trim() }),
-        ...(raw.expectedSequence === undefined ? {} : { expectedSequence: raw.expectedSequence }),
-      };
-    }
-    case 'escalate': {
-      if (!isTicketId(raw.ticketId) || !ESCALATION_REASONS.some((r) => r.id === raw.reason) || !isText(raw.summary, SUMMARY_MAX))
-        return null;
-      let cited: string[] | undefined;
-      if (raw.citedArticleIds !== undefined) {
-        if (!Array.isArray(raw.citedArticleIds) || raw.citedArticleIds.length > 20 || !raw.citedArticleIds.every(isKey)) return null;
-        cited = raw.citedArticleIds as string[];
-      }
-      return {
-        action: 'escalate',
-        ticketId: raw.ticketId,
-        reason: raw.reason as EscalationReason,
-        summary: raw.summary.trim(),
-        ...(cited && cited.length > 0 ? { citedArticleIds: cited } : {}),
-      };
-    }
-    case 'staff_availability':
-      return readStaffAvailabilityRequest(raw);
-    case 'group_save':
-    case 'group_member':
-      return readGroupActionRequest(raw);
-    case 'routing_mode':
-    case 'staff_routing':
-    case 'ticket_skill':
-      return readRoutingActionRequest(raw);
-    case 'properties': {
-      if (!isTicketId(raw.ticketId) || !isText(raw.clientRequestId, 200)) return null;
-      if (raw.reason !== undefined && !isText(raw.reason, REASON_MAX)) return null;
-      const out: { -readonly [K in keyof PropertiesChange]: PropertiesChange[K] } = {};
-      if (raw.priority !== undefined) {
-        if (raw.priority !== null && !PRIORITIES.includes(raw.priority as Priority)) return null;
-        out.priority = raw.priority as Priority | null;
-      }
-      if (raw.ticketType !== undefined) {
-        if (raw.ticketType !== null && !TICKET_TYPES.includes(raw.ticketType as TicketType)) return null;
-        out.ticketType = raw.ticketType as TicketType | null;
-      }
-      if (raw.labels !== undefined) {
-        if (!Array.isArray(raw.labels) || raw.labels.length > LABELS_MAX) return null;
-        if (!raw.labels.every((l) => typeof l === 'string' && LABEL_PATTERN.test(l))) return null;
-        out.labels = raw.labels as string[];
-      }
-      if (out.priority === undefined && out.ticketType === undefined && out.labels === undefined) return null;
-      return {
-        action: 'properties',
-        ticketId: raw.ticketId,
-        clientRequestId: raw.clientRequestId.trim(),
-        ...(raw.reason === undefined ? {} : { reason: raw.reason.trim() }),
-        ...out,
-      };
-    }
-    case 'bulk': {
-      if (!isText(raw.batchKey, 200) || !Array.isArray(raw.ticketIds)) return null;
-      if (raw.ticketIds.length === 0 || raw.ticketIds.length > 1000 || !raw.ticketIds.every(isTicketId)) return null;
-      if (new Set(raw.ticketIds).size !== raw.ticketIds.length) return null;
-      if (raw.reason !== undefined && !isText(raw.reason, REASON_MAX)) return null;
-      const change = readBulkChange(raw.change);
-      if (!change) return null;
-      return {
-        action: 'bulk',
-        batchKey: raw.batchKey.trim(),
-        ticketIds: raw.ticketIds as string[],
-        change,
-        ...(raw.reason === undefined ? {} : { reason: raw.reason.trim() }),
-      };
-    }
-    case 'merge': {
-      if (!isTicketId(raw.ticketId) || !isTicketId(raw.survivorId) || raw.ticketId === raw.survivorId) return null;
-      if (!isText(raw.reason, 400)) return null;
-      return { action: 'merge', ticketId: raw.ticketId, survivorId: raw.survivorId, reason: raw.reason.trim() };
-    }
-    case 'kb_publish': {
-      if (!isKey(raw.id) || !isKey(raw.titleKey) || !isKey(raw.bodyKey)) return null;
-      if (typeof raw.baseRevision !== 'number' || !Number.isInteger(raw.baseRevision) || raw.baseRevision < 0) return null;
-      if (raw.category !== undefined && !isKey(raw.category)) return null;
-      let tags: string[] | undefined;
-      if (raw.tags !== undefined) {
-        if (!Array.isArray(raw.tags) || raw.tags.length > 20 || !raw.tags.every(isKey)) return null;
-        tags = raw.tags as string[];
-      }
-      return {
-        action: 'kb_publish',
-        id: raw.id.trim(),
-        titleKey: raw.titleKey.trim(),
-        bodyKey: raw.bodyKey.trim(),
-        baseRevision: raw.baseRevision,
-        ...(raw.category === undefined ? {} : { category: raw.category.trim() }),
-        ...(tags && tags.length > 0 ? { tags: tags.map((t) => t.trim()) } : {}),
-      };
-    }
-    case 'kb_unpublish':
-      return isKey(raw.id) && typeof raw.baseRevision === 'number' && Number.isInteger(raw.baseRevision) && raw.baseRevision >= 1
-        ? { action: 'kb_unpublish', id: raw.id.trim(), baseRevision: raw.baseRevision }
-        : null;
-    case 'kb_audience':
-      return isKey(raw.id) &&
-        typeof raw.baseRevision === 'number' &&
-        Number.isInteger(raw.baseRevision) &&
-        raw.baseRevision >= 1 &&
-        typeof raw.audience === 'string' &&
-        (KB_AUDIENCES as readonly string[]).includes(raw.audience)
-        ? { action: 'kb_audience', id: raw.id.trim(), baseRevision: raw.baseRevision, audience: raw.audience as SupportKbAudience }
-        : null;
-    case 'signature_set':
-      return Object.keys(raw).length === 4 &&
-        isText(raw.signature, SUPPORT_SIGNATURE_MAX) &&
-        (raw.publicName === null || isText(raw.publicName, SUPPORT_PUBLIC_NAME_MAX)) &&
-        isSequence(raw.expectedRevision)
-        ? {
-            action: 'signature_set',
-            signature: raw.signature.trim(),
-            publicName: raw.publicName === null ? null : raw.publicName.trim(),
-            expectedRevision: raw.expectedRevision,
-          }
-        : null;
-    case 'link_record':
-      return Object.keys(raw).length === 4 &&
-        isTicketId(raw.ticketId) &&
-        typeof raw.kind === 'string' &&
-        (TICKET_LINK_KINDS as readonly string[]).includes(raw.kind) &&
-        isText(raw.recordId, LINK_RECORD_ID_MAX)
-        ? { action: 'link_record', ticketId: raw.ticketId, kind: raw.kind as TicketLinkKind, recordId: raw.recordId.trim() }
-        : null;
-    case 'account_freeze':
-      return Object.keys(raw).length === 3 && isTicketId(raw.ticketId) && isText(raw.reason, FREEZE_REASON_MAX)
-        ? { action: 'account_freeze', ticketId: raw.ticketId, reason: raw.reason.trim() }
-        : null;
-    default:
-      return null;
+  if (raw.action === 'reply') {
+    if (!isTicketId(raw.ticketId) || !isText(raw.body, REPLY_MAX)) return null;
+    if (raw.commentCount !== undefined && !isCount(raw.commentCount)) return null;
+    return {
+      action: 'reply',
+      ticketId: raw.ticketId,
+      body: raw.body.trim(),
+      ...(raw.commentCount === undefined ? {} : { commentCount: raw.commentCount }),
+    };
   }
+  if (raw.action === 'status') {
+    if (!isTicketId(raw.ticketId) || typeof raw.status !== 'string' || !(STATUS_CHOICES as readonly string[]).includes(raw.status))
+      return null;
+    if (raw.note !== undefined && !isText(raw.note, NOTE_MAX)) return null;
+    return {
+      action: 'status',
+      ticketId: raw.ticketId,
+      status: raw.status as TicketStatus,
+      ...(raw.note === undefined ? {} : { note: raw.note.trim() }),
+    };
+  }
+  return null;
 }
