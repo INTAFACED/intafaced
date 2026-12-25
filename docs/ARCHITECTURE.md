@@ -17,7 +17,7 @@ We have no order book of our own: its server left the code on 23 December 2026 (
 
 ## Services
 
-One Postgres schema and role per service. Four are Rust under `crates/`: `svc-bank`, `svc-agents`, `svc-ledger` (the only balance store), `svc-tax`. The others are TypeScript under `services/`. The beta starts only the `launch-desk` profile of `tooling/scripts/local-stack-profile.mjs`.
+One Postgres schema and role per service. Three are Rust under `crates/`: `svc-bank`, `svc-ledger` (the only balance store), `svc-tax`. The others are TypeScript under `services/`. The beta starts only the `launch-desk` profile of `tooling/scripts/local-stack-profile.mjs`.
 
 | Service        | Owns (extend, do not copy)                                                                                                                               |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |

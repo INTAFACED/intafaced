@@ -37,11 +37,13 @@ const tempDir = (prefix) => {
 test('probe-targets.json is what docker-compose.apps.yml gives today, and holds every service with a healthcheck', () => {
   const config = composeConfig();
   assert.equal(readFileSync(OUT, 'utf8'), render(config), 'stale: run node tooling/infra/probe-targets.mjs');
+  assert.ok(config.services['svc-edge'].environment.EDGE_UPSTREAMS_OFF.split(',').includes('AGENTS_URL'));
+  assert.ok(!config.services['svc-agents']);
   const probed = new Set(targetsOf(config).map((g) => g.labels.service));
   const withHealthcheck = Object.entries(config.services)
     .filter(([, d]) => d.healthcheck && !(d.profiles ?? []).some((p) => p !== 'beta'))
     .map(([n]) => n);
-  assert.ok(withHealthcheck.length >= 20, `only ${withHealthcheck.length} services with a healthcheck were read`);
+  assert.ok(withHealthcheck.length >= 19, `only ${withHealthcheck.length} services with a healthcheck were read`);
   assert.deepEqual([...probed].sort(), withHealthcheck.sort());
   for (const s of ['svc-bank', 'svc-identity', 'postgres', 'redis']) assert.ok(probed.has(s), `${s} is not probed`);
 });

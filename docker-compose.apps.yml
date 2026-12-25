@@ -333,11 +333,10 @@ services:
       IDENTITY_URL: http://svc-identity:4002
       TRADE_URL: http://svc-trade:4004
       LEDGER_URL: http://svc-ledger:4001
-      AGENTS_URL: http://svc-agents:4008
       BANK_URL: http://svc-bank:4009
-      # svc-p2p and svc-pay are retired (project-state#5641, project-state decision PR #5314 / #5610, tag before-purge-2026-12-25);
-      # /api/p2p and /api/pay stay on svc-edge's kill-switch surface and refuse as unwired in every APP_ENV.
-      EDGE_UPSTREAMS_OFF: ${EDGE_UPSTREAMS_OFF:-},P2P_URL,PAY_URL
+      # svc-p2p, svc-pay and svc-agents are retired (project-state#5641, project-state decision PR #5314 / #5610, tag before-purge-2026-12-25);
+      # /api/p2p, /api/pay and /api/agents stay on svc-edge's kill-switch surface and refuse as unwired in every APP_ENV.
+      EDGE_UPSTREAMS_OFF: ${EDGE_UPSTREAMS_OFF:-},P2P_URL,PAY_URL,AGENTS_URL
       PROTOCOL_URL: http://svc-protocol:4012
       INDEXER_URL: http://svc-indexer:4013
       NOTIFY_URL: http://svc-notify:4015
@@ -488,7 +487,6 @@ services:
       LEDGER_URL: http://svc-ledger:4001
       IDENTITY_URL: http://svc-identity:4002
       PROTOCOL_URL: http://svc-protocol:4012
-      AGENTS_URL: http://svc-agents:4008
       BANK_URL: http://svc-bank:4009
       NOTIFY_URL: http://svc-notify:4015
       # Access-token lifetime / iss / aud (authEnvSchema defaults 900 /
@@ -799,167 +797,6 @@ services:
         condition: service_healthy
       # Compose sets TRADE_URL, so trade must be answerable for LTV marks.
       svc-trade:
-        condition: service_healthy
-
-  # ── The AI gateway socket (docs/AI-GATEWAY-SOCKET.md) ─────────────────────
-  #
-  # svc-agents already terminates at an operator-set URL and names no provider
-  # anywhere below `providers/upstream.ts`. This is the thing that URL is
-  # meant to point at: one proxy that owns routing, failover, per-key budgets,
-  # caching and cost accounting, so `gateway.ts` does not grow them by hand.
-  #
-  # OFF BY DEFAULT — `profiles` means it starts only under `--profile ai`. It
-  # cannot run without a config the operator supplies, and a service that
-  # crash-loops in every developer's `platform:up` is one people learn to delete.
-  #
-  # NO CONFIG IS COMMITTED, and that is doctrine rather than laziness: a LiteLLM
-  # model list names providers and models, `.yaml` is inside the brand scan's
-  # EXTENSIONS, and those names are not allowed in this repo. The routing table is
-  # a deployment secret mounted from `LITELLM_CONFIG_PATH`, exactly as the
-  # provider's own key already is.
-  #
-  # Pinned by DIGEST rather than the moving `main-stable` tag — same reasoning
-  # as the Action digests in .github/workflows.
-  litellm:
-    image: ghcr.io/berriai/litellm:main-stable@sha256:af806882b7a6ced41658db5b6a7e98ed7b9b51d03b935e0417bf1c8552d688af
-    container_name: intafaced-litellm
-    profiles: ['ai']
-    restart: unless-stopped
-    logging: *logs
-    command: ['--config', '/etc/litellm/config.yaml', '--port', '4400', '--num_workers', '1']
-    volumes:
-      # Read-only, and REQUIRED: compose refuses to start rather than run a
-      # proxy with no routing table.
-      - ${LITELLM_CONFIG_PATH:?set LITELLM_CONFIG_PATH — see docs/AI-GATEWAY-SOCKET.md}:/etc/litellm/config.yaml:ro
-    environment:
-      # The key svc-agents presents. Not defaulted: an unauthenticated proxy
-      # holding provider credentials is the worst shape this can take.
-      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY}
-      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:-}
-    # Compose network only. It holds provider credentials, so it is never
-    # published to the host and never reachable through svc-edge.
-    expose: ['4400']
-
-  # svc-agents' own `agents` schema migrations, applied once by its Rust binary as its own role (svc_agents), before the
-  # service starts, as svc-ledger-migrate does for the ledger.
-  svc-agents-migrate:
-    image: intafaced/svc-agents:dev
-    build:
-      context: .
-      dockerfile: crates/svc-agents/Dockerfile
-    container_name: intafaced-svc-agents-migrate
-    restart: 'no'
-    command: ['/app/svc-agents', 'migrate']
-    environment:
-      DATABASE_URL: postgres://svc_agents:${SVC_AGENTS_DB_PASSWORD:-svc_agents}@postgres:5432/intafaced
-    depends_on:
-      postgres:
-        condition: service_healthy
-
-  # The Rust binary (crates/svc-agents), its own image, like svc-ledger's.
-  svc-agents:
-    image: intafaced/svc-agents:dev
-    build:
-      context: .
-      dockerfile: crates/svc-agents/Dockerfile
-    restart: unless-stopped
-    logging: *logs
-    container_name: intafaced-svc-agents
-    command: ['/app/svc-agents']
-    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-agents.env', required: false }]
-    environment:
-      <<: [*service-env, *edge-verify, *internal-secret]
-      SERVICE_NAME: svc-agents
-      HTTP_PORT: '4008'
-      DATABASE_URL: postgres://svc_agents:${SVC_AGENTS_DB_PASSWORD:-svc_agents}@postgres:5432/intafaced
-      LEDGER_URL: http://svc-ledger:4001
-      # Affiliate accrue + payout after usage feeCharge. env.rs is optional with
-      # no localhost default (unset = noop). Compose pins identity on the fleet
-      # network. Never invents rates; identity owns the payout door.
-      IDENTITY_URL: http://svc-identity:4002
-      # Scanner live spot tickers (`GET /api/v1/tickers`). Unset locally stays
-      # dark (`no_live_tickers`). Compose pins trade on the fleet network.
-      TRADE_URL: http://svc-trade:4004
-      # Support agent live KB/ticket desk. Unset locally stays dark (`no_live_kb`).
-      SUPPORT_URL: http://svc-support:4017
-      # A business team's members for team agents (`POST /internal/agents/team-membership`).
-      # Unset refuses every team call (`agents.membership_unavailable`). Compose pins bank on fleet.
-      BANK_URL: http://svc-bank:4009
-      # `mock` by default so bringing the fleet up cannot spend money. The
-      # upstream's identity is deployment configuration — set the
-      # AGENTS_UPSTREAM_* block in .env to point it somewhere real.
-      AGENTS_PROVIDER: ${AGENTS_PROVIDER:-mock}
-      # Fee asset: no git default — blank refuses (never IFC). Owner may set
-      # an explicit asset (see .env.example). Same `:?` shape as the metering
-      # switch and usage window so compose-up fails instead of inventing IFC.
-      AGENTS_FEE_ASSET_ID: ${AGENTS_FEE_ASSET_ID:?missing — copy .env.example to .env}
-      # Metering kill-switch: no git default — blank refuses (never true).
-      # Owner may set true (see .env.example). Same `:?` shape as the usage
-      # window so compose-up fails instead of inventing a billing window.
-      AGENTS_METERING_ENABLED: ${AGENTS_METERING_ENABLED:?missing — copy .env.example to .env}
-      # Billing window: no git default — blank refuses (never 60). Owner may
-      # set 60 explicitly (see .env.example). Same `:?` shape as pay
-      # confirmations so compose-up fails instead of publishing a 60-minute
-      # bill window. Window must divide 1440 (env.rs). Timeout still 60000.
-      AGENTS_USAGE_WINDOW_MINUTES: ${AGENTS_USAGE_WINDOW_MINUTES:?missing — copy .env.example to .env}
-      AGENTS_UPSTREAM_TIMEOUT_MS: ${AGENTS_UPSTREAM_TIMEOUT_MS:-60000}
-      # Upstream auth header name + prefix (env.rs defaults x-api-key / empty).
-      # Without compose pass-through a host `.env` pin never reaches the container.
-      AGENTS_UPSTREAM_AUTH_HEADER: ${AGENTS_UPSTREAM_AUTH_HEADER:-x-api-key}
-      AGENTS_UPSTREAM_AUTH_PREFIX: ${AGENTS_UPSTREAM_AUTH_PREFIX:-}
-      # Access-token TTL / iss / aud (authEnvSchema defaults 900 / intafaced /
-      # intafaced.api). Without compose pass-through a host `.env` pin never
-      # reaches the container. Do not add JWT_ACCESS_SECRET here — agents
-      # authenticates the edge via *edge-verify, not a local signing key.
-      JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
-      JWT_ISSUER: ${JWT_ISSUER:-intafaced}
-      JWT_AUDIENCE: ${JWT_AUDIENCE:-intafaced.api}
-      # Pass-through form (key, no value): compose forwards these ONLY if they
-      # are set in .env, and omits them entirely otherwise. `${VAR:-}` would set
-      # them to the empty string instead, and the schema types them as an
-      # optional URL and a min(1) string — an empty string is a present, invalid
-      # value, and svc-agents would refuse to boot with `mock` selected.
-      AGENTS_UPSTREAM_BASE_URL:
-      AGENTS_UPSTREAM_API_KEY:
-      AGENTS_UPSTREAM_HEADERS:
-      AGENTS_UPSTREAM_MODELS:
-      AGENTS_UPSTREAM_COMPLETIONS_PATH:
-      AGENTS_UPSTREAM_EMBEDDINGS_PATH:
-      AGENTS_ROUTING_TABLE:
-      # The scanner, navigator and support doors' tier law (pass-through). Unset
-      # refuses each door with tier_law_blank.
-      AGENTS_TIER_LAWS:
-      # The own-agent templates the builder offers (pass-through). Unset offers every built-in template.
-      AGENTS_OWN_TEMPLATES:
-      # The operator agent log's owner values (pass-through form, as above: an
-      # empty string would be a present value). Unset refuses every log read,
-      # and keeps no transcript.
-      AGENTS_LOG_READ_REASONS:
-      AGENTS_OPS_ACTIONS_LIMIT:
-      AGENTS_TRANSCRIPT_RETENTION_DAYS:
-      # The operator fleet registry's page size; unset refuses the registry read.
-      AGENTS_REGISTRY_LIST_LIMIT:
-      # Spend hold reconciler's max age in seconds (ops.reconcileSpendHolds); unset refuses agents.spend_hold_max_age_unset.
-      AGENTS_SPEND_HOLD_MAX_AGE_SECONDS:
-      # Background test runs of an own agent; unset refuses a new one.
-      AGENTS_BACKGROUND_TEST_STEPS:
-      AGENTS_BACKGROUND_STEP_MS:
-      # Background runs of sessions (J-agents-06): the most steps one may take; unset refuses a new one.
-      AGENTS_SESSION_RUN_MAX_STEPS:
-      # Research answers (J-agents-10 #4): the uncertainty scale, lowest first; unset refuses an answer about a market.
-      AGENTS_RESEARCH_UNCERTAINTY_SCALE:
-    # L5-7: S2S — not published on host (compose network only)
-    expose: ['4008']
-    healthcheck:
-      <<: *healthcheck
-      test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:4008/health']
-    depends_on:
-      <<: *needs-bus
-      postgres:
-        condition: service_healthy
-      svc-agents-migrate:
-        condition: service_completed_successfully
-      svc-ledger:
         condition: service_healthy
 
   # In-app inbox always; email / push / SMS whenever the owner supplies a gateway.

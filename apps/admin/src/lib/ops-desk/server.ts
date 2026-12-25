@@ -22,7 +22,6 @@ const SERVICE: Readonly<Record<ReadSpec['module'], string>> = {
   notify: 'svc-notify',
   bank: 'svc-bank',
   p2p: 'svc-p2p',
-  agents: 'svc-agents',
 };
 
 function outcomeOf(spec: ReadSpec, result: FounderCallResult<ReadData>, asOf: string): ReadOutcome {

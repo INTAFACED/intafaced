@@ -5,7 +5,6 @@ export const MODULE_IDS = [
   'tools',
   'support',
   'bank-ops',
-  'more-ops',
   'tradeops',
   'identity-ops',
 ] as const;
@@ -18,7 +17,6 @@ export const MODULE_ROUTES: readonly { readonly id: ModuleId; readonly href: str
   { id: 'tools', href: '/tools', label: 'Operator tools' },
   { id: 'support', href: '/support', label: 'Support queue' },
   { id: 'bank-ops', href: '/bank-ops', label: 'Bank ops' },
-  { id: 'more-ops', href: '/more-ops/agents', label: 'Agents' },
   { id: 'tradeops', href: '/trade-ops/kill-switch', label: 'Trade desk' },
   { id: 'identity-ops', href: '/identity-ops', label: 'Identity' },
 ];

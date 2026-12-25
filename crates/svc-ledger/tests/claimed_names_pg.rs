@@ -140,6 +140,20 @@ fn a_shared_secret_caller_posting_a_recipe_it_holds_no_grant_for_is_refused() {
 }
 
 #[test]
+fn a_claimed_agents_name_cannot_post_its_former_charge() {
+    let Some((_db, k)) = production() else { return };
+    let charge = support::door::fx(&["callerBinding", "chargeEarnAgents"]);
+    let (status, body) = k.shared("svc-agents", "/trpc/post", &charge);
+    assert_eq!(
+        (status, code(&body).as_str()),
+        (403, CALLER_FORBIDDEN),
+        "{}",
+        body.compact()
+    );
+    assert!(k.tx("charge:earned:agents:sale-bind").is_none());
+}
+
+#[test]
 fn the_service_that_holds_the_grant_still_posts_it_under_the_shared_secret() {
     let Some((_db, k)) = production() else { return };
     let key = "builder-fee:test-venue:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:claimed-2";

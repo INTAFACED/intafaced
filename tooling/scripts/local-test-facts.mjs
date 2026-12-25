@@ -139,7 +139,6 @@ const BASE_PORTS = {
   identity: 14502,
   trade: 14504,
   bank: 14509,
-  agents: 14507,
   notify: 14510,
   support: 14512,
   tax: 14517,

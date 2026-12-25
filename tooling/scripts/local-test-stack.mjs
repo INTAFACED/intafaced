@@ -12,7 +12,7 @@
  *   Postgres 16 (own data dir) · NATS JetStream · svc-ledger · svc-identity ·
  *   svc-trade · svc-bank · the services behind the Customer's
  *   More door and Notifications (svc-support,
- *   -notify, -agents, -tax) · svc-ops (the outreach intake and CRM) ·
+ *   -notify, -tax) · svc-ops (the outreach intake and CRM) ·
  *   svc-protocol (the Web3 rooms' read side) · a LOCAL TEST chain (anvil, chain id 84532) when anvil is installed ·
  *   svc-ws (the streams behind /ws) ·
  *   svc-edge · a small Customer static server + reverse proxy on http://127.0.0.1:3210 · the same
@@ -70,7 +70,6 @@ import {
   chainStatus,
   CHAIN_PORTS,
   GATE_URL,
-  NAVIGATOR_SIGNER_URL,
   PQ_RELAY_URL,
   runSeedScript,
   SECOND_CHAIN_ID,
@@ -137,7 +136,6 @@ import {
   SITES,
 } from './local-test-site.mjs';
 import { encodeHostSpawnEnv, extractUrlValues, hostArgv, hostRequest, hostSocketPath, isHostArgv } from './local-test-host.mjs';
-import agents, { AGENTS_EMPTY_CATALOGUE_DB, agentsCatalogueOff, onEmptyAgentsDb } from './local-stack-services/agents.mjs';
 import bank from './local-stack-services/bank.mjs';
 import edge from './local-stack-services/edge.mjs';
 import identity, { confirmLocalFounderEmails } from './local-stack-services/identity.mjs';
@@ -236,7 +234,7 @@ const INVITATION_ORIGIN = `http://${HOST}:${PORTS.invitation}`;
 const APEX_ORIGIN = `http://${HOST}:${PORTS.apex}`;
 const DB_NAME = 'intafaced_local_test';
 const DB_ADMIN = 'local_test_admin';
-const SCHEMAS = ['identity', 'ledger', 'trade', 'bank', 'agents', 'notify', 'support', 'tax', 'ops', 'protocol', 'indexer'];
+const SCHEMAS = ['identity', 'ledger', 'trade', 'bank', 'notify', 'support', 'tax', 'ops', 'protocol', 'indexer'];
 const STREAM_PREFIX = 'LOCAL_TEST';
 const MIN_FREE_GB = 14;
 
@@ -398,7 +396,6 @@ export function loadOrCreateSecrets() {
 }
 
 export const S2S_SERVICES = [
-  'svc-agents',
   'svc-bank',
   'svc-edge',
   'svc-identity',
@@ -606,7 +603,6 @@ function collectPlannedHostUnits(secrets, extraUnit = null) {
         ...baseEnv(),
         GATE_URL,
         SECOND_GATE_URL,
-        NAVIGATOR_SIGNER_URL,
         PQ_RELAY_URL,
         ANVIL_URL: `http://${HOST}:${CHAIN_PORTS.anvil}`,
         INDEXER_SEARCH_NETWORKS: JSON.stringify([{ chainId: SECOND_CHAIN_ID, rpcUrl: SECOND_GATE_URL }]),
@@ -1850,33 +1846,6 @@ async function migrate(secrets, schemas = SCHEMAS) {
   say(`  migrations: ${schemas.length ? schemas.join(', ') : 'none needed'} applied (idempotent)`);
 }
 
-async function resetAgentsEmptyCatalogue(secrets) {
-  psql(secrets, `DROP DATABASE IF EXISTS ${AGENTS_EMPTY_CATALOGUE_DB} WITH (FORCE)`);
-  psql(secrets, `CREATE DATABASE ${AGENTS_EMPTY_CATALOGUE_DB}`);
-  psql(
-    secrets,
-    `CREATE EXTENSION IF NOT EXISTS citext; CREATE EXTENSION IF NOT EXISTS pgcrypto;
-CREATE SCHEMA IF NOT EXISTS agents AUTHORIZATION svc_agents;
-GRANT USAGE ON SCHEMA public TO svc_agents;`,
-    { db: AGENTS_EMPTY_CATALOGUE_DB },
-  );
-  await runPnpmAsync(
-    ['migrate'],
-    'migrate-agents-empty-catalogue',
-    { DATABASE_URL: onEmptyAgentsDb(dbUrl('svc_agents', secrets)) },
-    rustBin('agents'),
-  );
-}
-
-function emptyAgentsCatalogue(secrets) {
-  psql(secrets, 'DELETE FROM agents.agent_definitions', { db: AGENTS_EMPTY_CATALOGUE_DB });
-  say(`  agents: empty-catalogue profile on ${AGENTS_EMPTY_CATALOGUE_DB} (LOCAL_STACK_AGENTS_CATALOGUE=off), made new`);
-}
-
-const agentsCatalogueFile = () => path.join(STATE, 'agents-catalogue');
-const agentsCatalogueWas = () => (fs.existsSync(agentsCatalogueFile()) ? fs.readFileSync(agentsCatalogueFile(), 'utf8').trim() : 'on');
-const agentsCatalogueWanted = () => (agentsCatalogueOff() ? 'off' : 'on');
-
 export const PLAN_SECRETS = {
   ...Object.fromEntries(SECRET_NAMES.map((n) => [n, 'x'.repeat(64)])),
   edgePrincipalPrivateKey: mintLocalTestSecret('edgePrincipalPrivateKey'),
@@ -1945,7 +1914,6 @@ const EDGE_UPSTREAMS = {
   TRADE_URL: 'trade',
   BANK_URL: 'bank',
   LEDGER_URL: 'ledger',
-  AGENTS_URL: 'agents',
   NOTIFY_URL: 'notify',
   SUPPORT_URL: 'support',
   TAX_URL: 'tax',
@@ -1954,7 +1922,7 @@ const EDGE_UPSTREAMS = {
   INDEXER_URL: 'indexer',
 };
 
-const SERVICES = [ledger, identity, trade, bank, support, ops, notify, agents, tax, protocol, indexer, ws, edge];
+const SERVICES = [ledger, identity, trade, bank, support, ops, notify, tax, protocol, indexer, ws, edge];
 
 function startDependencies(defs, def) {
   return def.name === 'edge' ? defs.filter((d) => d.name !== 'edge') : [];
@@ -3299,7 +3267,6 @@ async function cmdSwitch(flags) {
   await takeSlot();
   await refuseOtherStack();
   checkedS2sMode();
-  if (agentsCatalogueOff()) fail('an emptied catalogue needs a whole start', 3);
   const secrets = readJson(P.secrets);
   const procs = readProcs();
   const on = (name) => !profileOff(name);
@@ -3762,8 +3729,6 @@ async function cmdStart(flags) {
   });
   const again = await settleHost(secrets);
   const wanted = serviceDefs(secrets).filter((d) => (!only || only.includes(d.name)) && on(d.name));
-  if (wanted.some((d) => d.name === 'agents') && ownedAlive(readProcs().agents) && agentsCatalogueWas() !== agentsCatalogueWanted())
-    await cmdStop(['agents']);
   const staleWanted = wanted.filter((d) => ownedAlive(readProcs()[d.name]) && !onCurrentBuild(readProcs()[d.name], markOf(d)));
   if (staleWanted.length) {
     const procsBefore = readProcs();
@@ -3897,10 +3862,7 @@ async function cmdStart(flags) {
     await ensurePostgres(secrets);
     resolvePgReady();
     const started = await stopThenMigrate({ wanted, procs: readProcs(), secrets });
-    const agentsEmptyLocal = agentsCatalogueOff() && started.some((d) => d.name === 'agents');
-    if (agentsEmptyLocal) await resetAgentsEmptyCatalogue(secrets);
-    if (started.some((d) => d.name === 'agents')) writePrivate(agentsCatalogueFile(), `${agentsCatalogueWanted()}\n`);
-    return { toStart: started, agentsEmpty: agentsEmptyLocal };
+    return { toStart: started };
   })();
   const natsPromise = (async () => {
     await startNats();
@@ -3941,7 +3903,7 @@ async function cmdStart(flags) {
     has('identity') &&
     has('edge');
 
-  const [{ toStart, agentsEmpty }] = await Promise.all([pgMigratePromise, natsPromise]);
+  const [{ toStart }] = await Promise.all([pgMigratePromise, natsPromise]);
   writePrivate(P.s2sMode, `${s2sMode}\n`);
   const earlyDefs = wanted.filter((d) => NON_CHAIN_SERVICES.has(d.name) && !(deferOps && d.name === 'ops'));
   const earlyNames = new Set(earlyDefs.map((d) => d.name));
@@ -3955,10 +3917,7 @@ async function cmdStart(flags) {
 
   const chainRenewed = await chainAndAdaptersPromise;
   const renewed = [...chainRenewed, ...again.filter((name) => !wanted.some((d) => d.name === name))];
-  const extra = await migrateRenewed({ renewed, toStart, secrets });
-  const agentsEmptyExtra = extra.includes('agents') && agentsCatalogueOff();
-  if (agentsEmptyExtra) await resetAgentsEmptyCatalogue(secrets);
-  if (extra.includes('agents')) writePrivate(agentsCatalogueFile(), `${agentsCatalogueWanted()}\n`);
+  await migrateRenewed({ renewed, toStart, secrets });
 
   const allWanted = withRenewed(wanted, serviceDefs(secrets), renewed).filter((d) => on(d.name) && !(deferOps && d.name === 'ops'));
   const lateNonEdge = allWanted.filter((d) => !earlyNames.has(d.name) && d.name !== 'edge');
@@ -3966,7 +3925,6 @@ async function cmdStart(flags) {
   await Promise.all([earlySitesPromise, earlyServicesPromise, startServices(lateNonEdge)]);
   const [custStarted, invStarted, apexStarted] = await earlySitesPromise;
   if (edgeDef) await startServices([edgeDef]);
-  if (agentsEmpty || agentsEmptyExtra) emptyAgentsCatalogue(secrets);
   try {
     await ensureLocalTestFounders();
     if (bootstrapIdentity && !isHostedRec(readProcs().identity) && runsInHost('identity')) {

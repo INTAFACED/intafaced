@@ -86,7 +86,7 @@ const HEALTH_ROWS: readonly HealthRowSpec[] = [
   unwired('academy', 'Academy', null),
   unwired('market', 'Market', null),
   unwired('mining-pool', 'Mining pool', null),
-  unwired('agents', 'Agents', { href: '/more-ops/agents', label: 'Agent fleet' }),
+  unwired('agents', 'Agents', null),
   unwired('core-ops', 'Operations', null),
   unwired('notify', 'Notifications', null),
   unwired('support', 'Support', { href: '/support', label: 'Support queue' }),

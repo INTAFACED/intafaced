@@ -13,7 +13,6 @@ export const PROFILES = Object.freeze({
     'edge',
     'test-wallet-provider',
     'support',
-    'agents',
     'customer',
     'invitation',
   ]),

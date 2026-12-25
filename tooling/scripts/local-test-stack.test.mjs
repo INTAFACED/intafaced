@@ -243,7 +243,7 @@ console.log('local-test-stack: 6 refusal checks passed');
       'public keys only',
     );
     assert.throws(() => s2sEnv({ s2sKeys }, 'svc-trade', 'keypair'), /off or dual/);
-    assert.throws(() => s2sEnv({}, 'svc-trade', 'dual'), /no stack key for svc-agents/);
+    assert.throws(() => s2sEnv({}, 'svc-trade', 'dual'), /no stack key for svc-bank/);
     assert.equal(localTestServiceEnvs().find((d) => d.env.SERVICE_NAME === 'svc-trade').env.S2S_SIGNING_KID, 'svc-trade.local');
   } finally {
     if (prior === undefined) delete process.env.LOCAL_STACK_S2S;
@@ -349,7 +349,7 @@ console.log('local-test-stack: 6 refusal checks passed');
   const off = (edge.env.EDGE_UPSTREAMS_OFF ?? '').split(',').map((s) => s.trim());
   assert.ok(off.includes('PAY_URL'), 'edge keeps PAY_URL disabled via EDGE_UPSTREAMS_OFF after svc-pay removal');
   assert.equal('PAY_URL' in edge.env, false);
-  for (const name of ['bank', 'identity', 'ops', 'agents']) {
+  for (const name of ['bank', 'identity', 'ops']) {
     const svc = envs.find((service) => service.name === name);
     assert.equal('PAY_URL' in svc.env, false, `${name} must not wire PAY_URL`);
   }

@@ -24,7 +24,7 @@ import { rustScope } from './ci-affected.mjs';
 
 const metadata = {
   workspace_root: '/w',
-  workspace_members: ['kit', 'bank', 'agents', 'ledger', 'tax'],
+  workspace_members: ['kit', 'bank', 'ledger', 'tax'],
   packages: [
     {
       id: 'kit',
@@ -47,23 +47,12 @@ const metadata = {
       ],
     },
     {
-      id: 'agents',
-      name: 'svc-agents',
-      manifest_path: '/w/crates/svc-agents/Cargo.toml',
-      dependencies: [{ name: 'service-kit', path: '/w/crates/service-kit' }],
-      targets: [
-        { name: 'svc-agents', kind: ['lib'] },
-        { name: 'it', kind: ['test'] },
-      ],
-    },
-    {
       id: 'ledger',
       name: 'svc-ledger',
       manifest_path: '/w/crates/svc-ledger/Cargo.toml',
       dependencies: [
         { name: 'service-kit', path: '/w/crates/service-kit' },
         { name: 'svc-bank', path: '/w/crates/svc-bank', kind: 'dev' },
-        { name: 'svc-agents', path: '/w/crates/svc-agents', kind: 'dev' },
       ],
       targets: [
         { name: 'svc-ledger', kind: ['lib'] },
@@ -83,8 +72,7 @@ const metadata = {
   ],
 };
 const graph = crateGraph(metadata);
-const args = (files) =>
-  scopeArgs(rustScope(files, { crates: ['service-kit', 'svc-bank', 'svc-agents', 'svc-ledger', 'svc-tax'] }), graph).join(' ');
+const args = (files) => scopeArgs(rustScope(files, { crates: ['service-kit', 'svc-bank', 'svc-ledger', 'svc-tax'] }), graph).join(' ');
 
 test('a change to one crate builds and tests it and every crate that depends on it', () => {
   assert.equal(args(['crates/svc-tax/src/lib.rs']), '-p svc-tax');
@@ -148,8 +136,8 @@ test('the parts split the scope: each crate in it is tested by exactly one part,
   assert.deepEqual(partArgs('svc-ledger-1', ['-p', 'svc-tax'], graph), [], 'a part with no crate in scope tests nothing');
   assert.deepEqual(partArgs('rest', ['-p', 'svc-bank', '-p', 'svc-ledger'], graph), []);
   assert.throws(() => partArgs('svc-gone', ['--workspace'], graph), /no part svc-gone/);
-  const renamed = graph.map((c) => (c.name === 'svc-agents' ? { ...c, name: 'svc-agent' } : c));
-  assert.throws(() => partArgs('rest', ['--workspace'], renamed), /SPLIT names svc-agents/, 'a renamed crate is never dropped silently');
+  const renamed = graph.map((c) => (c.name === 'svc-bank' ? { ...c, name: 'svc-banks' } : c));
+  assert.throws(() => partArgs('rest', ['--workspace'], renamed), /SPLIT names svc-bank/, 'a renamed crate is never dropped silently');
 
   assert.deepEqual(partInfo('svc-ledger-1'), { crate: 'svc-ledger', shard: 1, shards: 2, cacheGroup: 'svc-ledger', saveCache: true });
   assert.deepEqual(partInfo('svc-ledger-2'), { crate: 'svc-ledger', shard: 2, shards: 2, cacheGroup: 'svc-ledger', saveCache: false });
