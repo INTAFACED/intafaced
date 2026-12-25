@@ -82,6 +82,22 @@ it('says that a figure is missing instead of counting it as nothing', () => {
   const missing = live(partial<Account>({ equity: '100', unread: ['equity'] }));
   expect(title({ ...dark, account: missing }, 'how much money do i have')).toBe('What lies in trading isn’t known now');
 });
+// Catches: three equal coins all claiming 33.3%, or a remembered balance offered for trading today.
+it('answers with the same last tenth as Home and never offers a remembered balance', () => {
+  const one = plugWith('1', {});
+  const holdings = ['BTC', 'ETH', 'SOL'].map((asset) => partial<Holding>({ where: 'wallet', asset, amount: '1', value: '1' }));
+  const account = partial<Account>({ everything: '3', free: '100' });
+  const plug = { ...one, holdings: live(holdings), account: live(account) };
+  const part = (p: Plug) => asked(p, 'how much btc do i have', false)?.lines.find((l) => l.words === 'Of everything you have')?.text;
+  expect(part(plug)).toBe('33.4%');
+  expect(part({ ...plug, account: staleRows(account) })).toBeUndefined();
+  expect(title({ ...plug, holdings: staleRows([]) }, 'how much btc do i have')).toContain('being checked');
+  expect(title({ ...plug, holdings: staleRows([]) }, 'how much cash do i have')).toContain('being checked');
+  expect(title({ ...plug, account: staleRows(account) }, 'how much can i spend')).toContain('being checked');
+  expect(title(plug, 'how much can i spend')).toBe('You can use $100.00 in trading');
+  expect(title(plug, 'how much money do i have in my wallet')).toContain('can’t be read');
+});
+
 it('tells the same figures when they are known', () => {
   const lit = plugWith('5000', { change24h: '0.0123' });
   expect(title(lit, 'how much btc do i have')).toBe('You own 0.00000012 BTC, worth $5,000.00');
