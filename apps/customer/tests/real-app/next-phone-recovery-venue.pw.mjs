@@ -207,6 +207,11 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     if (what === 'target') await button(panel, 'More').tap();
     await button(panel, what === 'stop' ? 'Move stop' : 'Target').tap();
     await fill(page, what === 'stop' ? /^Sell if the mark price falls to/ : /^Sell when the mark price reaches/, price);
+    if (what === 'stop') {
+      const mode = await page.locator('.ph .page').evaluate((el) => (el.dataset.stalled ? 'solid' : 'glass'));
+      console.log('STOP picture', mode);
+      await page.screenshot({ path: '/tmp/intafaced-real-app/results/stop-' + mode + '.png', scale: 'css' });
+    }
     await review(
       page
         .getByRole('dialog')
