@@ -1182,12 +1182,24 @@
   .glass .s-page > .form {
     gap: 8px;
   }
-  .glass .s-page > .form > .big {
+  /* What stands under the amount goes beside its name, and to a line of its own where both don't fit. */
+  .glass .s-page > .form:has(> .ends) > .big {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 12px;
     padding-block: 7px;
+    & label {
+      display: contents;
+    }
+    & label > span:first-child {
+      flex: 1 0 auto;
+    }
     & .big-under {
-      position: absolute;
-      top: 7px;
-      right: 14px;
+      order: 1;
+    }
+    & .big-row {
+      order: 2;
+      flex: 0 0 100%;
     }
   }
   .glass .s-page > .form > .ends {
