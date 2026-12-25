@@ -824,6 +824,7 @@
     letter-spacing: -0.016em;
     color: var(--w1);
     text-wrap: balance;
+    overflow-wrap: anywhere;
   }
 }
 .you .y-back {
@@ -1083,6 +1084,7 @@
     font-size: 19px;
     line-height: 24px;
     display: block;
+    overflow-wrap: anywhere;
   }
   & .y-far {
     --name: 146px;
