@@ -111,11 +111,13 @@ test('on Hyperliquid’s test network a coin is bought and sold again, and its b
   await quiet();
   await openToTrade(page, run.read().person, privateKey);
   const granted = new Set();
+  const seen = new Set();
 
   for (const buy of [true, false]) {
     await quiet();
     const before = await exchange.coins(owner, COIN);
     const began = Date.now() - 1_000;
+    const freshFills = async () => (await exchange.coinFills(owner, COIN, began)).filter((one) => !seen.has(one.order));
     if (buy) await page.goto('/trade');
     else await page.getByRole('tab', { name: 'Markets', exact: true }).click();
     await expectFront(page, 'next');
@@ -128,13 +130,15 @@ test('on Hyperliquid’s test network a coin is bought and sold again, and its b
     await expect(size).toHaveText(new RegExp(`^[0-9.,]+ ${COIN}$`));
     const reviewed = toUnits((await size.innerText()).split(' ')[0].replace(/,/g, ''));
     if (!buy) expect(fromUnits(reviewed)).toBe(SELLS);
-    expect(await exchange.coinFills(owner, COIN, began), 'a review sends nothing').toEqual([]);
+    expect(await freshFills(), 'a review sends nothing').toEqual([]);
+    expect(await exchange.coins(owner, COIN), 'a review moves nothing').toEqual(before);
 
     await hold.click({ delay: 1_200 });
     const sum = (fills, of) => fills.reduce((n, one) => n + of(one), 0n);
-    const traded = async () => fromUnits(sum(await exchange.coinFills(owner, COIN, began), (one) => toUnits(one.size)));
+    const traded = async () => fromUnits(sum(await freshFills(), (one) => toUnits(one.size)));
     await expect.poll(traded, { timeout: 60_000, message: 'the size that was reviewed' }).toBe(fromUnits(reviewed));
-    const fills = await exchange.coinFills(owner, COIN, began);
+    const fills = await freshFills();
+    for (const one of fills) seen.add(one.order);
     expect(new Set(fills.map((one) => one.order)).size, 'one press is one order').toBe(1);
     expect(new Set(fills.map((one) => one.side))).toEqual(new Set([buy ? 'buy' : 'sell']));
 
