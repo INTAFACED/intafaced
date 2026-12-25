@@ -66,8 +66,8 @@ test('the six garden rules fire on their weeds and name the fix', { skip: !exist
       (l) =>
         l.includes('no-real-clock-wait-in-tests') &&
         l.includes('useFakeTimers') &&
-        l.includes('agePast') &&
-        l.includes('signed job door (as apps/customer/tests/real-app/J-bank-31.pw.mjs'),
+        l.includes('TEST age door') &&
+        l.includes('signed job door (/internal/jobs/'),
     ),
     'the wait message names the fix: a fake clock in a unit test, the TEST age door or a job pass in a journey',
   );
@@ -77,10 +77,10 @@ test('the six garden rules fire on their weeds and name the fix', { skip: !exist
       (l) =>
         l.includes('no-wait-for-timeout') &&
         l.includes(
-          'agePast (the test-age helper in apps/customer/tests/real-app; a service with TEST_AGE_DOOR in tooling/scripts/local-stack-services has the door',
+          "age the record through its service's TEST age door (packages/service-kit test-age-door.ts; a service with TEST_AGE_DOOR in tooling/scripts/local-stack-services has it",
         ) &&
         l.includes('locator, response or event') &&
-        l.includes('signed job door (as apps/customer/tests/real-app/J-bank-31.pw.mjs') &&
+        l.includes('signed job door (/internal/jobs/') &&
         l.includes('oxlint-disable-next-line garden/no-wait-for-timeout -- why'),
     ),
     'the waitForTimeout message names the TEST age door, the event, the job pass door for nothing happening, and how to keep a wait no pass replaces',
