@@ -1650,6 +1650,14 @@
     color: var(--w2);
   }
 }
+/* The hand in the room is as tall as it can get while a review stands in it, so that its foot doesn't move with the words. */
+.money .m-hand:has(.r-foot) {
+  flex: 1;
+}
+.money .m-scroll > .review:has(.r-foot) {
+  --foot: 16px;
+  flex: 1 0 auto;
+}
 .money .m-form.review {
   & .m-sum {
     font-size: 30px;

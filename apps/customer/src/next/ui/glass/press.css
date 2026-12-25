@@ -406,7 +406,7 @@
   bottom: 0;
 }
 @container foot scroll-state(stuck: bottom) {
-  .glass :is(.press, .m-go)::before {
+  .glass :is(.press, .m-go, .hold)::before {
     --main-blur: blur(20px) saturate(0.35);
     --under-foot: #0c0f10;
     --foot-shadow: 0 8px 6px 14px rgb(var(--g1));
