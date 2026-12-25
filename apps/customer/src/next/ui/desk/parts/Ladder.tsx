@@ -38,6 +38,9 @@ export function Count({ t }: { t: Plan }) {
     </span>
   );
 }
+/** The ticket reserves these rows before the priced orders arrive. Narrow lists can still wrap. */
+export const rungColumns = (count: number) => (count > 4 ? 2 : 1);
+
 /** Each order with its price and its size, in the order in which they are sent and in which the price meets them. */
 export function Rungs({
   list,
@@ -50,7 +53,7 @@ export function Rungs({
   m?: Market | undefined;
 }) {
   return (
-    <ol className={list.length > 4 ? 'rungs many' : 'rungs'}>
+    <ol className={rungColumns(list.length) === 2 ? 'rungs many' : 'rungs'}>
       {list.map((one, i) => (
         <li key={i}>
           <small>{i + 1}</small>

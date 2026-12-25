@@ -274,6 +274,23 @@ describe('the ticket', () => {
     }
   });
 
+  // Catches: Review moving as a ladder gets its first quote, or space left behind on a single limit order.
+  test('reserves the rows for the chosen order count and releases them on leaving Ladder', async () => {
+    await laddered();
+    const form = document.querySelector('form')!;
+    const rows = () => form.style.getPropertyValue('--rung-rows');
+    expect(form.dataset.ladderEstimate).toBe('stop');
+    expect(rows()).toBe('3');
+    for (const height of [4, 3, 3, 4, 4, 5, 5]) {
+      await press('+', document.querySelector('[aria-label="One order more"]')!);
+      expect(rows()).toBe(String(height));
+    }
+    await press('− Ladder');
+    expect(form.dataset.ladderEstimate).toBeUndefined();
+    expect(rows()).toBe('');
+    expect(form.dataset.limitEstimate).toBe('stop');
+  });
+
   // Catches: a band on the side where its orders fill at once, or a stop that stands between them.
   test('starts where every order waits, on both sides, with a stop behind the last of them', async () => {
     await laddered();

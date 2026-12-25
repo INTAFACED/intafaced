@@ -37,7 +37,7 @@ import {
 } from '../core';
 
 import { usePlan, valid, shifted, type Plan } from './plan';
-import { Band, Count, Rungs } from './Ladder';
+import { Band, Count, rungColumns, Rungs } from './Ladder';
 import { Field, Head } from '../look';
 import { Margin } from './Margin';
 import { UnitPick, type UnitChoice } from './UnitPick';
@@ -214,7 +214,7 @@ function OrderTicket({ m }: { m: Market }) {
     { preview: v, quote: q, side, pos, selected } = t;
   const link = useLink();
   const marketEstimate = m.kind === 'perp' && t.draft?.do === 'open' && t.draft.kind === 'market' && !t.draft.when;
-  const withStop = t.protect && !pos && !t.next;
+  const estimate = t.protect && !pos && !t.next ? 'stop' : 'quote';
   const cost = m.kind === 'perp' ? inAndOut(t.p, t.draft, v) : null;
   const [editing, edit] = useState(false);
   const urgent = useNearLiquidation(pos);
@@ -443,8 +443,10 @@ function OrderTicket({ m }: { m: Market }) {
         }}
         onChange={() => edit(true)}
         className="scroll orderForm"
-        data-market-estimate={marketEstimate ? (withStop ? 'stop' : 'quote') : undefined}
-        data-limit-estimate={rests && !t.ladder && m.kind === 'perp' ? (withStop ? 'stop' : 'quote') : undefined}
+        data-market-estimate={marketEstimate ? estimate : undefined}
+        data-limit-estimate={rests && !t.ladder && m.kind === 'perp' ? estimate : undefined}
+        data-ladder-estimate={t.ladder ? estimate : undefined}
+        style={t.ladder ? ({ '--rung-rows': Math.ceil(t.count / rungColumns(t.count)) } as React.CSSProperties) : undefined}
         data-open={t.typed || undefined}
         aria-label={'Order for ' + called(m.id)}
         onSubmit={(e) => {
@@ -693,7 +695,7 @@ function OrderTicket({ m }: { m: Market }) {
             {v.rungs && (
               <>
                 <Pair name={v.rungs.length + ' orders · average'}>{price(v.average, m)}</Pair>
-                <Rungs list={v.rungs} base={v.rungs.length > 4 ? undefined : m.base} m={m} />
+                <Rungs list={v.rungs} base={rungColumns(v.rungs.length) === 2 ? undefined : m.base} m={m} />
               </>
             )}
             {byRisk && v.ownIfStop != null && (
