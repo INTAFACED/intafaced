@@ -15,6 +15,19 @@ function makeCaller(door: ReplayDoor | null, lookers = new Lookers(), callerIp =
   return replayRouter(door, lookers).createCaller(ctx);
 }
 
+type Venue = Awaited<ReturnType<ReplayDoor['venue']>>;
+
+function makeDoor(venue: PracticeVenue): ReplayDoor {
+  const connected = partial<Venue>({
+    venue: venue.venue,
+    replayScenarios: () => venue.replayScenarios(),
+    replayScenario: (scope, id) => venue.replayScenario(scope, id),
+    replayFromAddress: (scope, from) => venue.replayFromAddress(scope, from),
+    replayRun: (scope, req) => venue.replayRun(scope, req),
+  });
+  return partial<ReplayDoor>({ venue: async () => connected });
+}
+
 function makePracticeVenue(): { readonly venue: PracticeVenue; readonly close: () => void } {
   const store = new PracticeStore(':memory:');
   const venue = new PracticeVenue({
@@ -30,6 +43,7 @@ function makePracticeVenue(): { readonly venue: PracticeVenue; readonly close: (
       candles: async () => [],
       candlesSoFar: async ({ endMs }) => ({ rows: [], wholeToMs: endMs }),
       fundingHistory: async () => [],
+      wideBook: async ({ coin }) => ({ coin, timeMs: 0, bids: [], asks: [] }),
     },
     start: parseAmount('10000'),
     addresses: null,
@@ -42,8 +56,7 @@ describe('svc-trade replayRouter', () => {
   it('lists scenarios, hides post-T0 candles before run, and reconciles receipts to the exact cent', async () => {
     const { venue, close } = makePracticeVenue();
     try {
-      const door = partial<ReplayDoor>({ venue: async () => partial(venue) });
-      const caller = makeCaller(door);
+      const caller = makeCaller(makeDoor(venue));
 
       const listed = await caller.scenarios({});
       expect(listed.scenarios.length).toBeGreaterThanOrEqual(2);
@@ -88,9 +101,8 @@ describe('svc-trade replayRouter', () => {
   it('rate-limits address lookups per network and refuses unknown scenarios or missing venues cleanly', async () => {
     const { venue, close } = makePracticeVenue();
     try {
-      const door = partial<ReplayDoor>({ venue: async () => partial(venue) });
       const lookers = new Lookers(() => 1_700_000_000_000);
-      const caller = makeCaller(door, lookers, '198.51.100.7');
+      const caller = makeCaller(makeDoor(venue), lookers, '198.51.100.7');
 
       await expect(caller.scenario({ visitor: VISITOR_B, scenarioId: 'addr-does-not-exist' })).rejects.toMatchObject({
         code: 'NOT_FOUND',
