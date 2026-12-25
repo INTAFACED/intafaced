@@ -9,11 +9,15 @@ export const SHARD = /^real-app-journeys-shard-/;
 export const api = (path) => JSON.parse(runGh(['api', path]));
 
 const newer = (a, b) => (Date.parse(a.created_at) - Date.parse(b.created_at) || a.id - b.id) > 0;
-/** Of the artifacts of one name, which a re-run leaves beside the first try's, the newest. */
+const canonicalShard = (name) => name.replace(/-retry$/, '');
+/** Of the artifacts of one shard (including `-retry`), which a re-run leaves beside the first try's, the newest. */
 export function newestArtifacts(artifacts) {
-  const byName = new Map();
-  for (const a of artifacts ?? []) if (!a.expired && (!byName.has(a.name) || newer(a, byName.get(a.name)))) byName.set(a.name, a);
-  return [...byName.values()];
+  const byKey = new Map();
+  for (const a of artifacts ?? []) {
+    const key = canonicalShard(a.name);
+    if (!a.expired && (!byKey.has(key) || newer(a, byKey.get(key)))) byKey.set(key, a);
+  }
+  return [...byKey.values()];
 }
 
 export function unpack(repo, artifact, dir) {
@@ -56,7 +60,11 @@ export function takeNewest(repo, run, dir, { list = listArtifacts, get = unpack,
   const all = list(repo, run).filter((a) => SHARD.test(a.name) && !a.expired);
   const taken = [];
   for (const a of newestArtifacts(all)) {
-    const older = all.find((b) => b.name === a.name && b.id > a.id);
+    const key = canonicalShard(a.name);
+    for (const b of all) {
+      if (canonicalShard(b.name) === key && b.name !== a.name) rmSync(join(dir, b.name), { recursive: true, force: true });
+    }
+    const older = all.find((b) => canonicalShard(b.name) === key && b.id > a.id);
     if (!older) continue;
     const into = join(dir, a.name);
     rmSync(into, { recursive: true, force: true });
