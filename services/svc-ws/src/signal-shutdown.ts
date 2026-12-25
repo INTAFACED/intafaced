@@ -4,7 +4,6 @@ export interface SignalShutdownSteps {
   stopBus(): Promise<void>;
   closeGateway(reason: string): Promise<void>;
   closePrivateGateway(reason: string): Promise<void>;
-  closeDropCopyGateway(reason: string): Promise<void>;
   closeApp(): Promise<void>;
 }
 
@@ -24,7 +23,6 @@ async function runSignalShutdown(steps: SignalShutdownSteps, exit: (code: number
     await steps.stopBus();
     await steps.closeGateway(reason);
     await steps.closePrivateGateway(reason);
-    await steps.closeDropCopyGateway(reason);
     await steps.closeApp();
     exit(EXIT_OK);
   } catch {

@@ -6,8 +6,6 @@ import { streamTokenAudience } from '@intafaced/contracts/stream-token';
 import { TEST_AUTHORITY } from './test-support/authority.js';
 import { PrivateOrderHub } from './private/hub.js';
 import { createPrivateWebSocketGateway, PRIVATE_STREAM_PATH, type PrivateWebSocketGateway } from './private/gateway.js';
-import { DropCopyHub } from './drop-copy/hub.js';
-import { createDropCopyWebSocketGateway, DROP_COPY_STREAM_PATH, type DropCopyWebSocketGateway } from './drop-copy/gateway.js';
 import type { LiveCredentialPort } from './private/live-credential.js';
 
 const tokens: TokenConfig = {
@@ -111,11 +109,10 @@ async function openAndCollect(
   return { opened, statusCode, frames };
 }
 
-describe('sub-account-bound tokens cannot stream the parent owner on /private/stream or /drop-copy/stream', () => {
+describe('sub-account-bound tokens cannot stream the parent owner on /private/stream', () => {
   let server: Server;
   let port = 0;
   let privateHub: PrivateOrderHub;
-  let dropCopyHub: DropCopyHub;
   const closers: Array<{ close: (reason: string) => Promise<void> }> = [];
   const sockets: WebSocket[] = [];
 
@@ -136,14 +133,6 @@ describe('sub-account-bound tokens cannot stream the parent owner on /private/st
     port = addr.port;
     const log = { info: () => undefined, warn: () => undefined };
     privateHub = new PrivateOrderHub({ highWaterBytes: 1_000_000, maxLagTicks: 5, maxConnections: 10, maxConnectionsPerUser: 10 });
-    dropCopyHub = new DropCopyHub({
-      highWaterBytes: 1_000_000,
-      maxLagTicks: 5,
-      maxConnections: 10,
-      maxConnectionsPerUser: 10,
-      recentLimit: 20,
-    });
-    dropCopyHub.announceBus(true);
     const common = {
       server,
       heartbeatMs: 30_000,
@@ -153,10 +142,7 @@ describe('sub-account-bound tokens cannot stream the parent owner on /private/st
       authority: TEST_AUTHORITY,
       liveCredential,
     };
-    closers.push(
-      createPrivateWebSocketGateway({ ...common, hub: privateHub }) as PrivateWebSocketGateway,
-      createDropCopyWebSocketGateway({ ...common, hub: dropCopyHub }) as DropCopyWebSocketGateway,
-    );
+    closers.push(createPrivateWebSocketGateway({ ...common, hub: privateHub }) as PrivateWebSocketGateway);
   }
 
   function publishParentOrder(): void {
@@ -171,24 +157,6 @@ describe('sub-account-bound tokens cannot stream the parent owner on /private/st
       filledQty: '0',
       price: '50000',
       clientOrderId: null,
-      ts: '2026-12-02T00:00:00.000Z',
-    });
-  }
-
-  function publishParentExecution(): void {
-    dropCopyHub.publishExecution({
-      fillId: 'fill-parent-1',
-      orderId: 'ord-parent-1',
-      userId: USER,
-      marketId: 'BTC-USDT',
-      side: 'buy',
-      liquidity: 'taker',
-      price: '50000',
-      qty: '0.5',
-      quoteAmount: '25000',
-      feeAsset: 'USDT',
-      feeAmount: '2.5',
-      engineSequence: 1,
       ts: '2026-12-02T00:00:00.000Z',
     });
   }
@@ -224,29 +192,5 @@ describe('sub-account-bound tokens cannot stream the parent owner on /private/st
       }),
     ).toBe(403);
     expect(await upgradeStatus(port, `${PRIVATE_STREAM_PATH}?access_token=${encodeURIComponent(subSessionToken)}`)).toBe(403);
-  });
-
-  it('refuses a token carrying sub_account on /drop-copy/stream and never delivers parent main-account executions', async () => {
-    await boot();
-    const { token: boundKeyToken } = await issueAccessToken(
-      { userId: USER, sessionId: BOUND_KEY, apiKeyId: BOUND_KEY, subAccountId: SUB_ACCOUNT, scopes: ['trade:read'] },
-      tokens,
-    );
-    const { token: subSessionToken } = await issueAccessToken(
-      { userId: USER, sessionId: SESSION, subAccountId: SUB_ACCOUNT, scopes: ['trade:read'] },
-      tokens,
-    );
-
-    const attempt = await openAndCollect(
-      `ws://127.0.0.1:${port}${DROP_COPY_STREAM_PATH}?access_token=${encodeURIComponent(boundKeyToken)}`,
-      { 'x-account-id': SUB_ACCOUNT },
-      publishParentExecution,
-    );
-    expect(attempt.frames.some((f) => f.fillId === 'fill-parent-1')).toBe(false);
-    expect(attempt.opened).toBe(false);
-    expect(attempt.statusCode).toBe(403);
-    expect(attempt.frames).toEqual([]);
-
-    expect(await upgradeStatus(port, `${DROP_COPY_STREAM_PATH}?access_token=${encodeURIComponent(subSessionToken)}`)).toBe(403);
   });
 });

@@ -163,12 +163,6 @@ const GATEWAY_DEPTH_REFUSE_CODES = [
 
 const GATEWAY_PRIVATE_REFUSE_CODES = [ORDERS_ENGINE_UNAVAILABLE] as const;
 
-export const DROP_COPY_RECOVERY_REQUIRED = 'drop_copy.recovery_required' as const;
-export const DROP_COPY_COMMON_UPSTREAM_FAILURE = 'drop_copy.common_upstream_failure' as const;
-export const DROP_COPY_GAP = 'drop_copy.gap' as const;
-
-const GATEWAY_DROP_COPY_REFUSE_CODES = [DROP_COPY_RECOVERY_REQUIRED, DROP_COPY_COMMON_UPSTREAM_FAILURE, DROP_COPY_GAP] as const;
-
 export function describeGatewayPolicy() {
   return {
     emptyBookStaysEmpty: true as const,
@@ -181,7 +175,6 @@ export function describeGatewayPolicy() {
     depthTransport: DEPTH_TRANSPORT_POLL,
     tradesTransport: TRADES_TRANSPORT_PUSH,
     privateTransport: TRADES_TRANSPORT_PUSH,
-    dropCopyTransport: TRADES_TRANSPORT_PUSH,
     depthPush: false as const,
     noInventMid: true as const,
     noSeedFillsAsLiveTape: true as const,
@@ -190,12 +183,8 @@ export function describeGatewayPolicy() {
     holeNotSyntheticEmptyBook: true as const,
     depthWorksWithoutNats: true as const,
     privateRequiresAuth: true as const,
-    dropCopyIndependentOfTradingSession: true as const,
-    dropCopyReadOnly: true as const,
-    dropCopyReplayDurable: false as const,
     refuseCodes: [...GATEWAY_DEPTH_REFUSE_CODES],
     privateRefuseCodes: [...GATEWAY_PRIVATE_REFUSE_CODES],
-    dropCopyRefuseCodes: [...GATEWAY_DROP_COPY_REFUSE_CODES],
     inventsQuietMarket: false as const,
     inventsFuturesPositions: false as const,
   };
