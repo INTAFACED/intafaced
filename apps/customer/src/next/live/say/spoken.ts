@@ -950,9 +950,13 @@ function stripSafeIdiomsAndPreamble(text: string, marketNames: ReadonlySet<strin
     .replace(/\bi\s+(?:can'?t|cannot)\s+(?:watch\s+it\s+bleed(?:\s+again)?|take\s+it\s+anymore)\b/gi, ' ')
     .replace(/\bso\s+i\s+can\s+stop\s+(?:worrying|staring|watching|checking|stressing|babysitting)(?:\s+about\s+it)?\b/gi, ' ')
     .replace(/\bjust\s+keep\s+it\s+simple\b/gi, ' ')
-    .replace(/\b(?:that\s+one'?s\s+)?for\s+the\s+long\s+(?:run|term|haul)\b/gi, 'spot')
-    .replace(/\bjust\s+to\s+hold\b/gi, 'spot')
-    .replace(/\bthe\s+whole\s+(?:bag|lot)\b/gi, 'spot')
+    .replace(/\b(?:that\s+one'?s\s+)?for\s+the\s+long\s+(?:run|term|haul)\b/gi, (m, _off: number, str: string) =>
+      /\b(?:buy|kauf\w*)\b/i.test(str) && !/\b(?:close|short|sell|cancel|flip|verkauf\w*|schließ\w*|schliess\w*)\b/i.test(str) ? 'spot' : m,
+    )
+    .replace(/\bjust\s+to\s+hold\b/gi, (m, _off: number, str: string) =>
+      /\b(?:buy|kauf\w*)\b/i.test(str) && !/\b(?:close|short|sell|cancel|flip|verkauf\w*|schließ\w*|schliess\w*)\b/i.test(str) ? 'spot' : m,
+    )
+    .replace(/\bthe\s+whole\s+(?:bag|lot)\b/gi, 'all')
     .replace(/\bmakes?\s+0\s+sense(?:\s+to\s+me)?\b/gi, ' ')
     .replace(/\b(?:boah\s+)?kein\s+bock\s+mehr(?:\s+auf\s+[^,.]{1,30})?/gi, ' ')
     .replace(/\bdie\s+beiden\s+können\s+(?:einfach\s+)?weiterlaufen\b/gi, ' ')
@@ -975,8 +979,14 @@ function stripSafeIdiomsAndPreamble(text: string, marketNames: ReadonlySet<strin
     .replace(/\b(?:at\s+(?:like\s+)?)?\d+\s+(?:in\s+the\s+morning|o'?clock)\b/gi, ' ')
     .replace(/\b(?:my\s+|the\s+)?(?:phone|battery|laptop|akku)(?:'?s|\s+is)?\s+(?:at|on)\s+(?:like\s+|about\s+)?\d+(?:\.\d+)?%/gi, ' ')
     .replace(
-      /\b(?:overvalued|undervalued|overpriced|underpriced|expensive|cheap|rich|trading|sitting|hovering|stuck|priced)\s+at\s+\$?\d+(?:\.\d+)?\b/gi,
-      ' ',
+      /\b(?:overvalued|undervalued|overpriced|underpriced|expensive|cheap|rich|trading|sitting|hovering|stuck)\s+at\s+\$?\d+(?:\.\d+)?\b/gi,
+      (match, offset: number, str: string) => {
+        const before = str.slice(0, offset);
+        const after = str.slice(offset + match.length);
+        const orderVerbRe = /\b(?:long|short|buy|sell|bid|close|exit|limit|stop|sl|target|tp|kauf\w*|verkauf\w*|schließ\w*|schliess\w*)\b/i;
+        // ONLY strip commentary price references when no order verb has started yet AND an order clause follows later!
+        return !orderVerbRe.test(before) && orderVerbRe.test(after) ? ' ' : match;
+      },
     )
     .replace(/\b(?:and\s+)?it\s+(?:just\s+)?sits?\s+there\s+being\s+(?:red|green)\b/gi, ' ')
     .replace(/\bkeep\s+(?:staring|watching|looking|waiting|checking|going|getting|doing|mixing)\b/gi, ' ')
@@ -2537,6 +2547,28 @@ function compileCanonical(
     'been',
     'being',
     'protocol',
+    'think',
+    'thinks',
+    'thought',
+    'say',
+    'says',
+    'said',
+    'believe',
+    'believes',
+    'called',
+    'calling',
+    'mentions',
+    'mentioned',
+    'like',
+    'likes',
+    'love',
+    'loves',
+    'hate',
+    'hates',
+    'expect',
+    'expects',
+    'wants',
+    'wanted',
   ]);
   const isResolvedMarketTok = (tok: string): boolean => {
     const tl = tok.toLowerCase();

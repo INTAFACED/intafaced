@@ -551,11 +551,24 @@ describe('spoken trades', () => {
         'close all spot positions',
         'close all my spot except btc',
         'close my btc long and double it',
+        'buy 500 dollars of bitcoin priced at 44000',
+        'buy 500 dollars of bitcoin trading at 44000',
       ]) {
         const r = run(line);
         expect(r.draft, `must refuse "${line}"`).toBeNull();
         expect(r.problems.length, `must explain refusal for "${line}"`).toBeGreaterThan(0);
       }
+
+      // "the whole lot" means all, NEVER silently rewriting a close into selling spot coins!
+      const wholeLotPerp = run('close my bitcoin, the whole lot');
+      expect(wholeLotPerp.draft).toEqual<Draft>({ do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' });
+      const wholeLotBoth: Mine = {
+        ...mine('full'),
+        coins: [{ where: 'trading', market: 'BTC-USDC', amount: parse('0.1') }],
+      };
+      const ambiguousLot = say(wholeLotBoth, look, listed, 'close my bitcoin, the whole lot', null);
+      expect(ambiguousLot.draft).toBeNull();
+      expect(ambiguousLot.next).toEqual(['close BTC-PERP', 'close BTC-USDC']);
     });
   });
 
