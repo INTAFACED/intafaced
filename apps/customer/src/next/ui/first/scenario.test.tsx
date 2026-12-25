@@ -10,7 +10,7 @@ import { cash, HouseIs, type House } from '../columns/kit.tsx';
 import type { Times } from '../columns/times.tsx';
 import { askedMove } from '../glass/if-asked.ts';
 import { Line } from '../sheet/moment.ts';
-import { FirstHome } from './book.tsx';
+import { Finding, FirstHome, ReadLine } from './book.tsx';
 import { PriceTotal, useScenario, usePriceCommand } from './scenario.tsx';
 import type { First } from './entry.ts';
 
@@ -137,7 +137,7 @@ const coin = (symbol: string, name: string): Asset =>
   partial<Asset>({ id: symbol, symbol, name, group: 'crypto', main: `${symbol}-PERP`, markets: [`${symbol}-PERP`], about: null });
 const THINGS = [coin('ETH', 'Ethereum'), coin('SOL', 'Solana'), coin('BTC', 'Bitcoin'), coin('XRP', 'XRP')];
 const trade = (market: string, size: Dec, mark: Dec, profit: Dec): Position =>
-  partial<Position>({ market, side: 'long', size, mark, profit, value: mul(size, mark, 'half-up'), leverage: '5' });
+  partial<Position>({ market, side: 'long', size, mark, profit, value: mul(size, mark, 'half-up'), margin: '100', leverage: '5' });
 const lies = (asset: string, amount: Dec, value: Dec, cents: Dec, where: Holding['where'] = 'wallet'): Holding =>
   partial<Holding>({ asset, name: asset, where, amount, value, cents, price: null });
 const TRADES = [trade('ETH-PERP', '2', '1500.33', '10.004'), trade('SOL-PERP', '10', '60', '-3.335')];
@@ -153,7 +153,16 @@ const mixed = partial<Plug>({
   markets: cell(
     known(
       THINGS.map((a) =>
-        partial<Market>({ id: a.main, base: a.symbol, name: a.name, quote: 'USDC', kind: 'perp', group: 'crypto', open: true }),
+        partial<Market>({
+          id: a.main,
+          base: a.symbol,
+          name: a.name,
+          quote: 'USDC',
+          kind: 'perp',
+          group: 'crypto',
+          open: true,
+          priceStep: () => '0.01',
+        }),
       ),
     ),
   ),
@@ -237,4 +246,38 @@ it('leaves every other question to its answer in words', () => {
     'eth +5%',
   ])
     expect([text, is(text)]).toEqual([text, null]);
+});
+
+// Catches: a copied account telling another trade's result under a question about one price, or nothing about a coin that is only owned.
+it('tells a copied account what the one price does to its trade, or to the coin alone', () => {
+  const line = new Line(),
+    box = document.createElement('div'),
+    root = createRoot(box),
+    made = partial<Copied>({ address: null, at: READ, copied: READ, past: null });
+  const ask = (text: string) => act(() => line.put({ is: 'if', typed: true, ...askedMove(mixed, text)! }, true));
+  ask('what if solana falls 10%');
+  act(() =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug: { ...mixed, worth: () => cell(known([])) }, times: { line } as Times })}>
+        <FirstHome
+          first={partial<First>({
+            active: true,
+            copied: true,
+            waits: false,
+            now: { at: 'copied', made, found: null, asks: null, refused: null },
+          })}
+        >
+          <ReadLine />
+          <Finding />
+        </FirstHome>
+      </HouseIs.Provider>,
+    ),
+  );
+  expect(box.textContent).toContain('If only SOL moves');
+  expect(box.textContent).toContain('SOL5× long');
+  expect(box.textContent).toContain('Loss from now $60.00');
+  ask('what if bitcoin rises 10%');
+  expect(box.textContent).toContain('If only BTC moves');
+  expect(box.textContent).toContain('No open trade in BTC. What you own of it gains $50.00.');
+  act(() => root.unmount());
 });
