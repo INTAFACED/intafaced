@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest';
 import { CCXT_CAPABILITY_MATRIX, CCXT_REFUSE_ARMS } from './ccxt-capability-matrix.js';
 import { logRefusalSpec, REFUSAL_SPEC_NOTES, resetRefusalSpecLogForTests } from './refusal-spec-log.js';
 import { FEE_SCHEDULE_RESIDUAL } from './spot/fee-schedule.js';
-import { describeOptionsPolicy, OPTIONS_SETTLEMENT_RESIDUAL } from './spot/options-policy.js';
 
 const SRC = dirname(fileURLToPath(import.meta.url));
 
@@ -38,7 +37,7 @@ function walkStrings(value: unknown, out: string[]): void {
 
 function customerTexts(): string[] {
   const out: string[] = [];
-  walkStrings([FEE_SCHEDULE_RESIDUAL, OPTIONS_SETTLEMENT_RESIDUAL, describeOptionsPolicy(), CCXT_REFUSE_ARMS, CCXT_CAPABILITY_MATRIX], out);
+  walkStrings([FEE_SCHEDULE_RESIDUAL, CCXT_REFUSE_ARMS, CCXT_CAPABILITY_MATRIX], out);
   return out;
 }
 

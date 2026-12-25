@@ -2,9 +2,19 @@ import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { accountStateSchema } from '@intafaced/contracts/identity';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { tradeTier, type Principal } from '@intafaced/auth';
-import { SignalError } from './signal-desk.js';
 
 const LIVE_TIER_TIMEOUT_MS = 5_000;
+
+export class LiveTierError extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = 'LiveTierError';
+  }
+}
 
 export interface LiveTierSource {
   tierOf(userId: string): Promise<Principal['tier']>;
@@ -31,12 +41,13 @@ export function createLiveTierClient(
           },
         });
       } catch (err) {
-        throw new SignalError(`account state unavailable: ${(err as Error).message}`, 'trade.signal_tier_unavailable', 503);
+        const msg = err instanceof Error ? err.message : String(err);
+        throw new LiveTierError(`account state unavailable: ${msg}`, 'trade.live_tier_unavailable', 503);
       }
-      if (!response.ok) throw new SignalError(`account state unavailable (${response.status})`, 'trade.signal_tier_unavailable', 503);
+      if (!response.ok) throw new LiveTierError(`account state unavailable (${response.status})`, 'trade.live_tier_unavailable', 503);
       const parsed = accountStateSchema.safeParse(await response.json().catch(() => null));
       if (!parsed.success)
-        throw new SignalError('account state did not match the published contract', 'trade.signal_tier_unavailable', 503);
+        throw new LiveTierError('account state did not match the published contract', 'trade.live_tier_unavailable', 503);
       return tradeTier({ tier: parsed.data.kycTier, trd: parsed.data.tradingCleared === true });
     },
   };
