@@ -382,7 +382,6 @@ function buildOrderObj({
   parentClientOrderId = undefined,
   label = undefined,
 }) {
-  const isLive = status === 'open' || status === 'partially_filled';
   return {
     venueOrderId: `${epoch}-${no}-${seq}`,
     venueClientOrderId: cloid,
@@ -392,9 +391,9 @@ function buildOrderObj({
     timeInForce,
     price,
     amount,
-    filled: isLive ? 0n : amount,
-    remaining: isLive ? amount : 0n,
-    averagePrice: isLive ? null : price,
+    filled: status === 'filled' ? amount : 0n,
+    remaining: status === 'filled' ? 0n : amount,
+    averagePrice: status === 'filled' ? price : null,
     status,
     locked: 0n,
     lockedAsset: 'USDC',
@@ -405,6 +404,18 @@ function buildOrderObj({
     ...(trigger ? { trigger } : {}),
     ...(parentClientOrderId ? { parentClientOrderId } : {}),
     ...(label ? { label } : {}),
+  };
+}
+
+function waitingAtSubmit(order) {
+  return {
+    ...order,
+    status: 'open',
+    filled: 0n,
+    remaining: order.amount,
+    averagePrice: null,
+    cancelReason: null,
+    trigger: { ...order.trigger, state: 'waiting', triggeredAt: null },
   };
 }
 
@@ -842,8 +853,8 @@ function seedPracticeSqlite({ sqliteFile, venueId, primary, loadTraders, builder
             order: null,
             legs: [
               { definite: true, accepted: true, venueRef: entryOrder.venueOrderId, order: entryOrder, asOf: atDate },
-              { definite: true, accepted: true, venueRef: stopOrder.venueOrderId, order: stopOrder, asOf: atDate },
-              { definite: true, accepted: true, venueRef: tpOrder.venueOrderId, order: tpOrder, asOf: atDate },
+              { definite: true, accepted: true, venueRef: stopOrder.venueOrderId, order: waitingAtSubmit(stopOrder), asOf: atDate },
+              { definite: true, accepted: true, venueRef: tpOrder.venueOrderId, order: waitingAtSubmit(tpOrder), asOf: atDate },
             ],
             asOf: atDate,
           },
@@ -1868,6 +1879,15 @@ async function measureRoad3({ primary, since7d, buyPrice, sellPrice }) {
       }),
     );
     const burstElapsed = performance.now() - burstStart;
+    const protections = replies.find(({ name }) => name === 'protections').res;
+    const finalByKey = new Map(protections.body.protections.map((p) => [p.id, p.status]));
+    const expected = [];
+    for (let i = 0; i < PRIMARY_SEED.placeOrdersActions; i++) {
+      const key = 'order:' + owner + ':bench-pos-' + i + ':';
+      expected.push([key + 'stop_loss', i % 2 ? 'filled' : 'cancelled'], [key + 'take_profit', i % 2 ? 'cancelled' : 'filled']);
+    }
+    expect(expected.filter(([id, status]) => finalByKey.get(id) !== status).length).toBe(0);
+    console.log('EXIT_CHECK', c, Math.round(protections.ms), Math.round(burstElapsed), expected.length, finalByKey.size);
     burstWallClockMs.push(burstElapsed);
 
     let allOk = order.ok;
