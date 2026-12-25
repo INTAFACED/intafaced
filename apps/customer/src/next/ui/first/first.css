@@ -628,6 +628,10 @@
 }
 :is(.glass, .ph) .ft-read {
   font-variant-numeric: tabular-nums;
+  & > [role='status'] {
+    padding: 8px 23px;
+    color: var(--w3);
+  }
   & .hero-head {
     display: flex;
     align-items: start;
@@ -775,6 +779,9 @@
 }
 .ph .home.ft-reading .ft-read {
   padding: 0 5px;
+  & > [role='status'] {
+    padding: 8px 1px;
+  }
   & .hero-head {
     padding: 6px 0;
     gap: 6px;
