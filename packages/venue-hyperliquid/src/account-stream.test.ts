@@ -15,8 +15,8 @@ const FILLS = { type: 'userFillsByTime', user: USER, startTime: 1_000, aggregate
 type Body = Record<string, Json>;
 
 class Reader extends HyperliquidWalletReads {
-  read(body: Body) {
-    return this.info(body);
+  read(body: Body, fresh = false) {
+    return this.info(body, { fresh });
   }
   placed() {
     this.user({ venueId: 'hyperliquid-testnet', owner: USER, subAccount: null });
@@ -118,6 +118,20 @@ async function liveDesk(...bodies: Body[]) {
 }
 
 describe("the trader's own account, as the venue pushes it", () => {
+  // Catches: a reduction seen before the corresponding trade push being cached as zero filled for that size.
+  it('checks fills after the reduction even if the live list already covers that time', async () => {
+    const d = await liveDesk(FILLS);
+    await d.reader.read(FILLS, true);
+    const since = d.asked.length;
+    const later = [fill(1019999, 2)];
+    d.rest.userFillsByTime = later;
+    expect(await d.reader.read(FILLS)).toEqual([]);
+    expect(d.askedSince(since)).toEqual([]);
+    expect(await d.reader.read(FILLS, true)).toEqual(later);
+    expect(await d.reader.read(FILLS)).toEqual(later);
+    expect(d.askedSince(since)).toEqual(['userFillsByTime']);
+  });
+
   // Catches: the browser asking the venue again for what its live connection already brought, which spends the weight a
   // confirmed order needs and holds the position for ten seconds; every type is valid either way and each answer is right.
 
