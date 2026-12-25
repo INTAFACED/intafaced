@@ -4,7 +4,7 @@
   "slug": "fast-scalper",
   "wave": 2,
   "difficulty": "standard",
-  "buildSha": "73102ce6e5fe838600ce403c7a1e219ca2391134",
+  "buildSha": "48a8e7d970568390d31304fd879fb2087eab6f60",
   "entryMode": "signup",
   "profile": {
     "name": "win-1080p-125",
@@ -41,7 +41,7 @@
         "x": 897,
         "y": 412
       },
-      "screenChanged": true,
+      "screenChanged": false,
       "alertsAfter": []
     },
     {
@@ -51,7 +51,7 @@
       "which": "email",
       "intoText": "Email",
       "clear": false,
-      "screenChanged": false,
+      "screenChanged": true,
       "alertsAfter": []
     },
     {
@@ -75,7 +75,7 @@
       "which": "mail_code",
       "intoText": null,
       "clear": false,
-      "screenChanged": true,
+      "screenChanged": false,
       "alertsAfter": []
     },
     {
@@ -85,7 +85,7 @@
       "which": "full_name",
       "intoText": "Full name, as on your papers",
       "clear": false,
-      "screenChanged": false,
+      "screenChanged": true,
       "alertsAfter": []
     },
     {
@@ -104,7 +104,7 @@
       "action": "select_text",
       "label": "Nationality",
       "option": "Germany",
-      "screenChanged": true,
+      "screenChanged": false,
       "alertsAfter": []
     },
     {
@@ -113,7 +113,7 @@
       "action": "select_text",
       "label": "Country you live in",
       "option": "Germany",
-      "screenChanged": false,
+      "screenChanged": true,
       "alertsAfter": []
     },
     {
@@ -209,9 +209,17 @@
     {
       "step": 18,
       "stage": "signIn",
+      "action": "wait",
+      "seconds": 3,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 19,
+      "stage": "signIn",
       "action": "hold_text",
       "text": "Hold to long BTC",
-      "durationMs": 1600,
+      "durationMs": 1800,
       "fallbackXY": {
         "x": 1252,
         "y": 454
@@ -220,7 +228,15 @@
       "alertsAfter": []
     },
     {
-      "step": 19,
+      "step": 20,
+      "stage": "signIn",
+      "action": "wait",
+      "seconds": 3,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 21,
       "stage": "tradeWithStop",
       "action": "click_text",
       "text": "Open on the desk",
@@ -234,43 +250,15 @@
       "alertsAfter": []
     },
     {
-      "step": 20,
-      "stage": "tradeWithStop",
-      "action": "click_text",
-      "text": "Open orders",
-      "index": 0,
-      "doubleClick": false,
-      "fallbackXY": {
-        "x": 115,
-        "y": 534
-      },
-      "screenChanged": true,
-      "alertsAfter": []
-    },
-    {
-      "step": 21,
-      "stage": "tradeWithStop",
-      "action": "click_text",
-      "text": "History",
-      "index": 0,
-      "doubleClick": false,
-      "fallbackXY": {
-        "x": 171,
-        "y": 534
-      },
-      "screenChanged": true,
-      "alertsAfter": []
-    },
-    {
       "step": 22,
       "stage": "tradeWithStop",
       "action": "click_text",
-      "text": "Positions",
+      "text": "Close",
       "index": 0,
       "doubleClick": false,
       "fallbackXY": {
-        "x": 38,
-        "y": 534
+        "x": 1255,
+        "y": 577
       },
       "screenChanged": true,
       "alertsAfter": []
@@ -278,26 +266,16 @@
     {
       "step": 23,
       "stage": "tradeWithStop",
-      "action": "click_xy",
-      "x": 1251,
-      "y": 576,
-      "doubleClick": false,
+      "action": "press",
+      "keyName": "Enter",
       "screenChanged": true,
       "alertsAfter": []
     },
     {
       "step": 24,
       "stage": "tradeWithStop",
-      "action": "press",
-      "keyName": "Enter",
-      "screenChanged": true,
-      "alertsAfter": []
-    },
-    {
-      "step": 25,
-      "stage": "tradeWithStop",
-      "action": "press",
-      "keyName": "Enter",
+      "action": "wait",
+      "seconds": 3,
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -305,12 +283,12 @@
       "step": 26,
       "stage": "tradeWithStop",
       "action": "click_text",
-      "text": "History",
+      "text": "Done",
       "index": 0,
       "doubleClick": false,
       "fallbackXY": {
-        "x": 176,
-        "y": 534
+        "x": 1476,
+        "y": 191
       },
       "screenChanged": true,
       "alertsAfter": []
@@ -361,8 +339,8 @@
       "step": 30,
       "stage": "withdraw",
       "action": "type",
-      "intoText": "Amount",
-      "clear": true,
+      "intoText": null,
+      "clear": false,
       "text": "18",
       "screenChanged": true,
       "alertsAfter": []
@@ -380,7 +358,7 @@
       "stage": "withdraw",
       "action": "hold_text",
       "text": "Hold to withdraw $18.00",
-      "durationMs": 1600,
+      "durationMs": 1800,
       "fallbackXY": {
         "x": 1336,
         "y": 430
@@ -392,10 +370,10 @@
       "step": 33,
       "stage": "withdraw",
       "action": "wait",
-      "seconds": 10,
+      "seconds": 6,
       "screenChanged": true,
       "alertsAfter": []
     }
   ],
-  "recordedAt": "2026-12-25T12:45:35.825Z"
+  "recordedAt": "2026-12-25T16:27:21.362Z"
 }
