@@ -448,6 +448,7 @@ jobs:
       JOURNEYS_TARGET: ${{ needs.touch.outputs.target }} # the manual run's input, or the pull request's journey files
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
+      LOCAL_STACK_FAST_RECON: '1'
     steps:
       - name: Screening placeholder is set
         run: |

@@ -6,6 +6,8 @@ function testValue(name) {
   return entry.value;
 }
 
+const fastRecon = (env = process.env) => env.LOCAL_STACK_FAST_RECON === '1' && env.LOCAL_STACK_PG_DURABLE !== '1';
+
 export default ({ c, secrets, dbUrl, urlOf, PORTS, opsOutreachEnv }) => ({
   name: 'ops',
   env: () => ({
@@ -14,6 +16,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, opsOutreachEnv }) => ({
     OPS_DATABASE_POOL_MAX: process.env.LOCAL_STACK_PG_DURABLE === '1' ? '4' : '1',
     IDENTITY_URL: urlOf('identity'),
     LEDGER_URL: urlOf('ledger'),
+    ...(fastRecon() ? { OPS_RECON_POLL_MS: '500', OPS_RELAY_POLL_MS: '500' } : {}),
     OPS_HOME_WORK_LIST_CAP: testValue('OPS_HOME_WORK_LIST_CAP'),
     OPS_HOME_WORK_LIST_ORDER: testValue('OPS_HOME_WORK_LIST_ORDER'),
     ...(process.env.LOCAL_STACK_OPS_HOME_SEARCH_RESULT_CAP === 'off'

@@ -88,3 +88,59 @@ test('beta sets 30s ws heartbeat and quiet edge request logging while local stac
   assert.equal(edgeEnv(null).EDGE_REQUEST_LOGGING, undefined);
   assert.equal(edgeEnv('https://beta.intafaced.com').EDGE_REQUEST_LOGGING, 'false');
 });
+
+test('fast reconciliation settle/poll overrides activate only when LOCAL_STACK_FAST_RECON=1 and LOCAL_STACK_PG_DURABLE!=1 (never on beta)', async () => {
+  const ledgerDef = (await import('./local-stack-services/ledger.mjs')).default;
+  const opsDef = (await import('./local-stack-services/ops.mjs')).default;
+  const readEnvs = (overrides) => {
+    const saved = {
+      LOCAL_STACK_FAST_RECON: process.env.LOCAL_STACK_FAST_RECON,
+      LOCAL_STACK_PG_DURABLE: process.env.LOCAL_STACK_PG_DURABLE,
+    };
+    try {
+      for (const [key, value] of Object.entries(overrides)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      const ledger = ledgerDef({
+        c: () => ({}),
+        secrets: {},
+        dbUrl: (db) => `postgres://127.0.0.1/${db}`,
+        urlOf: (n) => `http://127.0.0.1/${n}`,
+        PORTS: { ledger: 4001 },
+      }).env();
+      const ops = opsDef({
+        c: () => ({}),
+        secrets: {},
+        dbUrl: (db) => `postgres://127.0.0.1/${db}`,
+        urlOf: (n) => `http://127.0.0.1/${n}`,
+        PORTS: { ops: 4022 },
+        opsOutreachEnv: () => ({}),
+      }).env();
+      return { ledger, ops };
+    } finally {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  };
+
+  const defaults = readEnvs({ LOCAL_STACK_FAST_RECON: undefined, LOCAL_STACK_PG_DURABLE: undefined });
+  assert.equal(defaults.ledger.RECONCILE_CRON_MINUTES, '60');
+  assert.equal(defaults.ledger.LEDGER_RECON_EVALUATION_SETTLE_SECONDS, undefined);
+  assert.equal(defaults.ops.OPS_RECON_POLL_MS, undefined);
+  assert.equal(defaults.ops.OPS_RELAY_POLL_MS, undefined);
+
+  const ciJourneys = readEnvs({ LOCAL_STACK_FAST_RECON: '1', LOCAL_STACK_PG_DURABLE: undefined });
+  assert.equal(ciJourneys.ledger.RECONCILE_CRON_MINUTES, '60');
+  assert.equal(ciJourneys.ledger.LEDGER_RECON_EVALUATION_SETTLE_SECONDS, '1');
+  assert.equal(ciJourneys.ops.OPS_RECON_POLL_MS, '500');
+  assert.equal(ciJourneys.ops.OPS_RELAY_POLL_MS, '500');
+
+  const betaDurable = readEnvs({ LOCAL_STACK_FAST_RECON: '1', LOCAL_STACK_PG_DURABLE: '1' });
+  assert.equal(betaDurable.ledger.RECONCILE_CRON_MINUTES, '60');
+  assert.equal(betaDurable.ledger.LEDGER_RECON_EVALUATION_SETTLE_SECONDS, undefined);
+  assert.equal(betaDurable.ops.OPS_RECON_POLL_MS, undefined);
+  assert.equal(betaDurable.ops.OPS_RELAY_POLL_MS, undefined);
+});

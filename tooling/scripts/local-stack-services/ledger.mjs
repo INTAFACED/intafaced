@@ -7,6 +7,8 @@ function outsideSnapshot() {
   throw new Error(`LOCAL_STACK_LEDGER_OUTSIDE_SNAPSHOT is "${asked}"; leave it unset for no snapshot, or set it to unreachable.`);
 }
 
+const fastRecon = (env = process.env) => env.LOCAL_STACK_FAST_RECON === '1' && env.LOCAL_STACK_PG_DURABLE !== '1';
+
 export default ({ c, secrets, dbUrl, urlOf, PORTS }) => ({
   name: 'ledger',
   rust: true,
@@ -16,6 +18,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS }) => ({
     LEDGER_POSTING_ENABLED: 'true',
     LEDGER_CLOCK_SKEW_BOUND_MS: '1000',
     RECONCILE_CRON_MINUTES: '60',
+    ...(fastRecon() ? { LEDGER_RECON_EVALUATION_SETTLE_SECONDS: '1' } : {}),
     IDENTITY_URL: urlOf('identity'),
     ...outsideSnapshot(),
     ...Object.fromEntries(STATEMENT_RAILS.map((rail) => [railStatementEnv(rail), `${urlOf('rail-statements')}/statement`])),
