@@ -290,6 +290,8 @@ body {
   z-index: -1;
   border-radius: inherit;
   background: linear-gradient(rgba(var(--g2), 0.6), rgba(var(--g1), 0.7));
+}
+.ph .float::before {
   -webkit-backdrop-filter: blur(24px) saturate(0.85) brightness(0.86);
   backdrop-filter: blur(24px) saturate(0.85) brightness(0.86);
 }
@@ -2199,9 +2201,7 @@ body {
   transform-origin: 50% 0;
   isolation: isolate;
   outline: 0;
-}
-.ph .sh::before {
-  background: linear-gradient(rgba(var(--g2), 0.64), rgba(var(--g1), 0.8) 40%);
+  /* Blur the page at the sheet boundary, before isolating the fill and the lens. */
   -webkit-backdrop-filter: blur(30px) saturate(0.85) brightness(0.92);
   backdrop-filter: blur(30px) saturate(0.85) brightness(0.92);
 }
@@ -2217,6 +2217,7 @@ body {
   border-radius: calc(11px * var(--k)) calc(11px * var(--k)) 0 0;
 }
 .ph .sh::before {
+  background: linear-gradient(rgba(var(--g2), 0.86), rgba(var(--g1), 0.93) 40%);
   opacity: var(--body, 1);
 }
 .ph .c-name b {
@@ -3746,9 +3747,12 @@ body {
 }
 @media (prefers-reduced-transparency: reduce) {
   .ph .float::before,
-  .ph .sh::before {
+  .ph .sh {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+  }
+  .ph .float::before,
+  .ph .sh::before {
     background: rgb(var(--g2));
   }
   .ph .lensed {
