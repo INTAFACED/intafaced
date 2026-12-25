@@ -13,6 +13,9 @@ import { useMeant } from './desk/asked.ts';
 import { Engine } from './desk/core.tsx';
 import { Palette, useCommand } from './glass/palette.tsx';
 import { Dock } from './phone/dock.tsx';
+import { Buy } from './glass/stage-lists.tsx';
+import { Opens } from './phone/opens.ts';
+import { MarketsList } from './phone/room-markets.tsx';
 
 vi.mock('./phone/lens.tsx', () => ({ Lens: () => null }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -43,6 +46,112 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   box.remove();
+});
+
+const bitcoin: Asset = {
+  id: 'BTC',
+  symbol: 'BTC',
+  name: 'Bitcoin',
+  group: 'crypto',
+  main: btc.id,
+  markets: [btc.id, spot.id],
+  own: spot.id,
+  future: btc.id,
+  about: null,
+};
+function buyPicker(desktop = false) {
+  const assets = cell<readonly Asset[]>(),
+    quotes = cell<Readonly<Record<string, Quote>>>(),
+    saved = cell<readonly string[]>(),
+    open = vi.fn(),
+    plug = partial<Plug>({
+      markets: cell(known([btc, spot, other])),
+      account: cell<Account>(),
+      daily: partial<NonNullable<Plug['daily']>>({ assets }),
+      watchlist: { ...saved, set: () => {} },
+      quotes,
+    });
+  act(() =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug, open })}>
+        <Opens.Provider value={open}>{desktop ? <Buy /> : <MarketsList buy at={2} />}</Opens.Provider>
+      </HouseIs.Provider>,
+    ),
+  );
+  const tap = (label: string) => act(() => [...box.querySelectorAll('button')].find((b) => b.textContent?.includes(label))!.click());
+  return { assets, quotes, saved, open, tap };
+}
+
+// Catches: a missing market list is mistaken for a failed search (#17392). Searching after the list loads hides the race.
+test('a desktop Buy search waits for the coins and only a deliberate Enter opens the match', () => {
+  const { assets, open } = buyPicker(true),
+    field = box.querySelector('input')!,
+    enter = (init: KeyboardEventInit = {}) =>
+      act(() => {
+        field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, ...init }));
+      });
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'btc');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(box.textContent).toMatch(/reading/i);
+  act(() => assets.set({ is: 'unknown', why: 'unavailable' }));
+  expect(box.textContent).toMatch(/can.t be read/i);
+  act(() => assets.set(known([])));
+  expect(box.textContent).toMatch(/no coin/i);
+  enter();
+  act(() => assets.set(known([bitcoin])));
+  enter({ repeat: true });
+  enter({ isComposing: true });
+  expect(open).not.toHaveBeenCalled();
+  enter();
+  expect(open).toHaveBeenCalledOnce();
+  expect(open.mock.calls[0]![3]).toEqual({ k: 'swap', id: 'BTC', way: 'buy' });
+});
+
+// Catches: the Buy picker calling a list empty before it answers (#17373) or offering a future as a coin (#17711).
+// A saved symbol can point at either market, or both.
+test('the phone waits for the saved list and offers only the distinct coins someone can buy', () => {
+  const { assets, saved, tap, open } = buyPicker();
+  act(() =>
+    assets.set(
+      known([bitcoin, { ...bitcoin, id: 'BTCX', symbol: 'BTCX', name: 'Future only', main: other.id, markets: [other.id], own: null }]),
+    ),
+  );
+  tap('Your list');
+  expect(box.textContent).toMatch(/reading/i);
+  act(() => saved.set({ is: 'old', value: [], at: 1 }));
+  expect(box.textContent).toMatch(/checking/i);
+  act(() => saved.set(known([])));
+  expect(box.textContent).toMatch(/list is empty/i);
+  act(() => saved.set(known([other.id])));
+  expect(box.textContent).not.toMatch(/list is empty|Future only/i);
+  act(() => saved.set(known([btc.id, spot.id, other.id])));
+  expect([...box.querySelectorAll('button')].filter((b) => b.textContent?.includes('Bitcoin'))).toHaveLength(1);
+  tap('Bitcoin');
+  expect(open).toHaveBeenCalledWith({ k: 'swap', id: 'BTC', way: 'buy' }, 2);
+});
+
+// Catches: a rising future putting a falling coin under Up (#17711). A single market per symbol hides both the disagreement and the late quote.
+test.each([
+  ['Up', '0.04', '-0.03'],
+  ['Down', '-0.03', '0.04'],
+])('Buy → %s follows the displayed spot change as it arrives and crosses zero', (tab, inside, outside) => {
+  const { assets, quotes, tap, open } = buyPicker(),
+    quote = (change24h: string) => partial<Quote>({ mark: '100', change24h }),
+    send = (change: string) => act(() => quotes.set(known({ [btc.id]: quote(outside), [spot.id]: quote(change) })));
+  act(() => assets.set(known([bitcoin])));
+  tap(tab);
+  expect(box.textContent).toMatch(/reading/i);
+  act(() => quotes.set(known({ [btc.id]: quote(inside) })));
+  expect(box.textContent).not.toMatch(/Bitcoin|None of these/);
+  send(outside);
+  expect(box.textContent).toMatch(/None of these/);
+  send(inside);
+  tap('Bitcoin');
+  expect(open).toHaveBeenCalledWith({ k: 'swap', id: 'BTC', way: 'buy' }, 2);
+  send('0');
+  expect(box.textContent).not.toContain('Bitcoin');
 });
 
 // Catches: opening the default market for a link to another one (#17465, #17478). All the ids are legal, and a full price list hides the race.
