@@ -882,14 +882,13 @@ function riskOfCoins(plug: Plug, lying: readonly Holding[]) {
   return { guarded, loose, bare };
 }
 
+export const asksRisk = (text: string): boolean =>
+  /\b(how much|what)\b.*\b(can|could|might|would|do) i (still )?(lose|risk)\b(?!.*\bif\b)|\b(my|total|at) risk\b|\bam i risking\b|\bworst case\b|\bif (all |every |my )+stops? (fires?|hits?|get hit)\b|\bmax(imum)? loss\b|\bhow (risky|safe|much risk)\b/i.test(
+    text,
+  );
 /** "How much can I lose": from now on, to every stop. */
 function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
-  if (
-    !/\b(how much|what)\b.*\b(can|could|might|would|do) i (still )?(lose|risk)\b(?!.*\bif\b)|\b(my|total|at) risk\b|\bam i risking\b|\bworst case\b|\bif (all |every |my )+stops? (fires?|hits?|get hit)\b|\bmax(imum)? loss\b|\bhow (risky|safe|much risk)\b/.test(
-      t,
-    )
-  )
-    return null;
+  if (!asksRisk(t)) return null;
   const no = noTrades(plug);
   if (no) return no;
   const positions = plug.positions.read(),
