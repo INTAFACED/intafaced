@@ -141,7 +141,8 @@ export interface Plan {
 }
 
 type Standing = NonNullable<Facts['leverage']>;
-export const sameSetting = (a: Standing, b: Standing): boolean => a.leverageBps === b.leverageBps && a.marginMode === b.marginMode;
+export const sameSetting = (a: Standing | null, b: Standing | null): boolean =>
+  a?.leverageBps === b?.leverageBps && a?.marginMode === b?.marginMode;
 
 let counter = 0;
 export const newDraft = () => draftId(Date.now(), counter++);
@@ -159,12 +160,11 @@ export const CHANGED: Refusal = {
   refused: 'next.account_changed',
   words: 'Your account has changed since your review. Nothing was sent. Review it again.',
 };
-/** The market has to stand as it was reviewed. Where a step `sets` it before the order it only has to be read: the order then waits for that. */
-export function settingMoved(then: Standing | null, now: Standing | null, sets = false): Refusal | null {
-  if (!then) return null;
-  if (!now)
+/** Check the starting setting even when a later step will change it. The position can move before the market read catches up. */
+export function settingMoved(then: Facts, now: Facts, sets = false): Refusal | null {
+  if (!now.leverage && (then.leverage || sets))
     return { refused: 'next.leverage_unread', words: "The leverage can't be read right now. Nothing was sent. Try again in a moment." };
-  return sets || sameSetting(then, now) ? null : CHANGED;
+  return sameSetting(then.leverage, now.leverage) && sameSetting(positionIn(then), positionIn(now)) ? null : CHANGED;
 }
 
 /**
@@ -360,7 +360,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       closes: false,
       again: (now) => {
         if (!unchanged(f, now) || !sameBehind(positionIn(f), positionIn(now))) return CHANGED;
-        const set = settingMoved(wanted.leverage, now.leverage, wanted.changes);
+        const set = settingMoved(f, now, wanted.changes);
         if (set) return set;
         if (order.type === 'market' && (!f.best || !now.best || pastHalf(order.side, order.price, f.best, now.best))) return MOVED;
         return first(judgeOpen(fixed, now).problems);

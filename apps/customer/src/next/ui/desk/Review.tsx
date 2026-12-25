@@ -183,6 +183,7 @@ function Details({ sealed }: { sealed: Reviewed }) {
         </>
       )}
       {(d.do === 'open' ||
+        d.do === 'ladder' ||
         d.do === 'flip' ||
         d.do === 'leverage' ||
         d.do === 'margin' ||
