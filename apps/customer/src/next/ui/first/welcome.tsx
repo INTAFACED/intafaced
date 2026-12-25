@@ -172,11 +172,7 @@ export function Welcome({ first, phone = false, beside }: { first: First; phone?
         {why || now?.at === 'failed' || reading ? (
           <p role="status">
             {why ||
-              (now?.at === 'failed'
-                ? now.words
-                : now?.at === 'reading' && now.ahead
-                  ? now.ahead + ' ahead of you'
-                  : 'Reading your account…')}
+              (now?.at === 'failed' ? now.words : now?.at === 'reading' && now.ahead ? now.ahead + ' ahead of you' : 'Reading account…')}
           </p>
         ) : null}
       </div>
