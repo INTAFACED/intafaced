@@ -9,7 +9,7 @@ import { currentStop, positionsWithExits } from '../../base/held.ts';
 import { firedWay } from '../../base/fired.ts';
 import { cmp, isZero, mul, places, round, sub } from '../../base/dec.ts';
 import { money } from '../../base/format.ts';
-import type { Dec, Exit, Market, MarketId, OrderRecord, Time } from '../../plug.ts';
+import type { Dec, Draft, Exit, Market, MarketId, OrderRecord, Time } from '../../plug.ts';
 import { cash, many, priced, tone, useMarket, usePlug } from './kit.tsx';
 import { booked, gets } from './cents.ts';
 import { timeWords } from './locale.ts';
@@ -131,6 +131,13 @@ export function OrderRows({
   );
 }
 
+/** The stop that went out with an order, until the list has its trade: left out here, it looks like a trade without one. */
+export const stopSent = (draft: Draft): boolean => draft.do === 'open' && draft.stop !== undefined && draft.stop !== 'none';
+export const GuardSoon = ({ as: One }: { as: As }): JSX.Element => (
+  <One name="Protected now">
+    <span className="old">being read</span>
+  </One>
+);
 /** How much of the trade that is open now a stop closes, and where. `since`: only if it is still the trade of that moment. `over`: what stands above it. */
 export function GuardedNow({
   market,

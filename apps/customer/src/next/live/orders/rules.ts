@@ -197,23 +197,31 @@ const further = (side: 'buy' | 'sell', price: string, than: string): boolean => 
   return side === 'buy' ? one > other : one < other;
 };
 
-/** The leverage this trade would use: the draft's own when it says one, set before the order goes. */
+/** The leverage and the margin this trade would use: the draft's own where it says them, set before the order goes. */
 export function leverageFor(
-  draft: Pick<Open, 'leverage'>,
+  draft: Pick<Open, 'leverage' | 'marginMode'>,
   f: Facts,
 ): { leverage: Facts['leverage']; changes: boolean; problem?: { code: string; words: string } } {
   const now = f.leverage;
   const { market } = f;
-  if (draft.leverage === undefined) return { leverage: now, changes: false };
+  if (draft.leverage === undefined && draft.marginMode === undefined) return { leverage: now, changes: false };
   const coin = coinOf(market.symbol);
   const no = (code: string, words: string) => ({ leverage: now, changes: false, problem: { code, words } });
-  if (!/^[1-9]\d{0,3}$/.test(draft.leverage)) return no('next.leverage_whole', 'Leverage is a whole number, 1 or more.');
-  const leverageBps = Number(draft.leverage) * 10_000;
+  if (draft.leverage !== undefined && !/^[1-9]\d{0,3}$/.test(draft.leverage))
+    return no('next.leverage_whole', 'Leverage is a whole number, 1 or more.');
+  const leverageBps = draft.leverage === undefined ? now?.leverageBps : Number(draft.leverage) * 10_000;
+  if (leverageBps === undefined) return no('next.leverage_unread', `The leverage in ${coin} can't be read right now. Pick one yourself.`);
   if (market.maxLeverageBps !== null && leverageBps > market.maxLeverageBps)
     return no('next.leverage_too_high', `${coin} allows up to ${market.maxLeverageBps / 10_000}x.`);
-  if (now?.leverageBps === leverageBps) return { leverage: now, changes: false };
-  if (positionIn(f)) return no('next.leverage_differs', `Your ${coin} position has another leverage. Change it before you add to it.`);
-  const marginMode = now?.marginMode ?? market.marginModes[0];
+  if (draft.marginMode && !market.marginModes.includes(draft.marginMode))
+    return no('next.margin_mode', `${coin} doesn't offer ${draft.marginMode} margin.`);
+  const open = positionIn(f);
+  if (open && draft.marginMode && open.marginMode !== draft.marginMode)
+    return no('next.margin_mode_open', `Isolated or cross can only be changed while you have nothing open in ${coin}.`);
+  const marginMode = draft.marginMode ?? now?.marginMode ?? market.marginModes[0];
+  // An open position says itself which margin it has.
+  if (now?.leverageBps === leverageBps && (open || now.marginMode === marginMode)) return { leverage: now, changes: false };
+  if (open) return no('next.leverage_differs', `Your ${coin} position has another leverage. Change it before you add to it.`);
   if (!marginMode) return no('next.margin_mode', `${coin} has no margin to set.`);
   return { leverage: { symbol: market.symbol, leverageBps, marginMode }, changes: true };
 }
@@ -745,7 +753,8 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
   else if (onlyCancels(f))
     stops('market', ...onlyCancelsWhy(f, `${coin} only lets you cancel orders right now. You can close again when its prices are back.`));
   const whole = exactly === undefined ? share === all : compare(dec(exactly)!, dec(position.size)!) >= 0;
-  const part = exactly ?? str(times(dec(position.size)!, share));
+  // Floor the product when closing a part so a share just under 1 never rounds up to the whole position.
+  const part = exactly ?? (whole ? position.size : str((dec(position.size)! * share) / all));
   if (!whole && (dec(part) ?? ZERO) < dec(market.lotSize)!)
     stops('size', 'next.size_step', `That part is smaller than one step of ${shown(market.lotSize)} ${coin}.`);
   const size = whole ? position.size : nearestStep(part, market.lotSize, 'down');

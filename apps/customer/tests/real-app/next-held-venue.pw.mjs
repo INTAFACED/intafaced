@@ -17,6 +17,7 @@ import {
   send,
   theTrade,
   windowsAway,
+  ticketLeverage,
 } from './next-front.mjs';
 
 const run = nextVenue('held');
@@ -108,7 +109,7 @@ test('J-portfolio-01 #3 and #5 only the confirmed price changes what can leave, 
     }
   };
   await fillTicket(page, { market, size, side: 'long', price, stop });
-  await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
+  await ticketLeverage(page, '5');
   const order = theTrade(page);
   await ready(order, price);
   await send(order);
