@@ -4,6 +4,7 @@ import { idea, useExample, useFirstLine } from '../first/entry.ts';
  * draws together to one row and lets the page be seen; when the page comes down again it opens. While somebody types it grows upwards with
  * what the words mean, and the page behind it shows what they would do before anything is sent.
  */
+import { composing } from '../../base/keys.ts';
 import { isZero } from '../../base/dec.ts';
 import { question, usePriceCommand } from '../first/scenario.tsx';
 import {
@@ -445,9 +446,11 @@ export function Dock({
               aria-controls={lists ? LIST : undefined}
               aria-activedescendant={lists && !one && on ? `${LIST}-${rows.indexOf(on)}` : undefined}
               onKeyDown={(e) => {
+                // The keyboard uses arrows and Enter to choose characters while composing.
+                if (composing(e.nativeEvent)) return;
                 if (e.key === 'Enter') {
                   e.preventDefault();
-                  take(on);
+                  if (!e.repeat) take(on);
                 } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && lists && !one && on) {
                   e.preventDefault();
                   // The list grows upwards from the field: the best line stands lowest, the next one above it.
