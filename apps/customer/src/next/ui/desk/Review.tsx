@@ -1579,10 +1579,12 @@ export function EditMargin({ r }: { r: Position }) {
 
   const draft: Draft = { do: 'margin', market: r.market, change, amount };
   // Ask for the limits immediately. The sample dollar is never a projection or a draft to review.
-  const v = p.preview(amount ? draft : { ...draft, amount: '1' }),
+  const previewDraft = amount ? draft : { ...draft, amount: '1' },
+    v = p.preview(previewDraft),
     own = v.ownMargin,
     after = valid(amount) && !v.problems.some((problem) => problem.weight === 'stops') ? own?.after : null,
-    adding = change === 'add';
+    adding = change === 'add',
+    shares = adding ? ['0.25'] : ['0.25', '0.5'];
   const chip = (label: string, value: string) => {
     if (!own) return null;
     const pick = round(min(own.most, value), 2, 'floor');
@@ -1626,8 +1628,7 @@ export function EditMargin({ r }: { r: Position }) {
           <>
             <div className="chips">
               {adding && ['2', '10', '50'].map((value) => chip('$' + value, value))}
-              {chip('25%', mul(own.most, '0.25', 'floor'))}
-              {!adding && chip('50%', mul(own.most, '0.5', 'floor'))}
+              {shares.map((share) => chip(pct(share, 0, false), mul(own.most, share, 'floor')))}
               {chip('Max', own.most)}
             </div>
             <Pair name={adding ? 'Max to add' : 'Max to remove'}>${number(own.most, 18, 2)}</Pair>
@@ -1648,7 +1649,7 @@ export function EditMargin({ r }: { r: Position }) {
           </Pair>
           {v.problems.map((problem, i) => (
             <p key={i} role={problem.weight === 'stops' ? 'alert' : 'status'}>
-              {!amount && own && (problem.field === 'size' || problem.weight === 'warns') && 'For $1 · '}
+              {!amount && own && (problem.field === 'size' || problem.weight === 'warns') && `For ${cash(previewDraft.amount)} · `}
               {problem.words}
             </p>
           ))}
