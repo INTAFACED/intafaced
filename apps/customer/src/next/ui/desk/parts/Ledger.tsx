@@ -6,7 +6,6 @@ import { watchRows } from './steady';
 import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Account, Live, Position, Order } from '../../../plug';
 import { KeepContext, SizeCell, useKeep } from './Keep';
-import { LastPositions } from './LastPositions';
 import { SavedHours } from './Snapshot';
 import { FirstSteps } from '../FirstTrade';
 import { aged, asRead, coverage, urgency, useNearLiquidation } from '../protection';
@@ -29,7 +28,6 @@ import {
   units,
   useAccountScope,
   useFeed,
-  useLast,
   useMarket,
   useOnline,
   usePlug,
@@ -270,8 +268,6 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
       : positions;
   const { move } = useStopMove(),
     order = isPositions ? (move?.order ?? held) : held;
-  const last = useLast(visible, isPositions ? p.seen?.positions : undefined),
-    before = last?.value.length ? last : null;
   const visibleList = val(visible);
   const ps = useMemo(() => {
     if (!visibleList) return undefined;
@@ -358,7 +354,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
               <>
                 <small>Open P&amp;L</small>
                 {(pnl != null || account.is === 'known') && <b className={tone(pnl)}>{cash(pnl, true)}</b>}
-                {before ? <small className="muted">{before.from}</small> : <State of={account} />}
+                <State of={account} />
                 {!watching && !!ps?.length && (
                   <button className="dangerAction" onClick={() => review({ do: 'close all' })}>
                     Close all
@@ -407,8 +403,6 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
           ) : type === 'Positions' ? (
             ps && !ps.length ? (
               <FirstSteps orders={false} age={account.is === 'known' ? <State of={visible} /> : null} />
-            ) : before ? (
-              <LastPositions rows={before.value} />
             ) : (
               <Buffered of={visible}>
                 {ps?.length ? (
