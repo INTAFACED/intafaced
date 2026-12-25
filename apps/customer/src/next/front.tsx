@@ -3,7 +3,19 @@
  * where its step of the browser's history left off, so Back, a reload and a link all open the same thing. The door is no page of its own: it lies
  * over the room it leads to, and that room stays where it is when somebody is through.
  */
-import { lazy, startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  Activity,
+  lazy,
+  startTransition,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import { flushSync } from 'react-dom';
 import { NARROW, type NextPage } from '../app/next-paths';
 import { stopped } from '../app/stopped';
@@ -31,10 +43,12 @@ const LOADS = {
 type Pages = { [K in NextPage]: Awaited<ReturnType<(typeof LOADS)[K]>>['default'] };
 /** Those whose files are here. They are drawn at once: `lazy` would show an empty page for a third of a second first, even with the files in hand. */
 const here: Partial<Pages> = {};
-const bring = async <K extends NextPage>(is: K): Promise<void> => {
-  const { default: page } = await LOADS[is]();
-  here[is] = page as Pages[K];
-};
+const bring = <K extends NextPage>(is: K): Promise<void> =>
+  here[is]
+    ? Promise.resolve()
+    : LOADS[is]().then(({ default: page }) => {
+        here[is] = page as Pages[K];
+      });
 /** On a thin line the room's files, twenty times the door's, would hold up the field somebody wants to type in. So they come after them. */
 const behindDoor = (is: Product): Promise<void> => bring('door').then(() => bring(is));
 const WalletCard = lazy(() => import('./ui/wallet'));
@@ -53,8 +67,8 @@ export function comeAlong(): void {
   void (at.room === 'door' ? behindDoor(is) : bring(is)).catch(() => undefined);
 }
 
-/** On Home a digit belongs to the amount that is open, never to the size of the page. */
-const typing = (): boolean => document.querySelector('.glass [data-main]') !== null;
+/** On Home a digit belongs to the amount that is open, never to the size of the page. Ignore hidden Activity subtrees. */
+const typing = (): boolean => Array.from(document.querySelectorAll('.glass [data-main]')).some((el) => el.getClientRects().length > 0);
 let standing: { is: Product; end(): void } | null = null;
 /** Sets the page up for a product before its first draw, so that nothing jumps. */
 function setUp(is: Product): void {
@@ -129,6 +143,52 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     atDoor = now.at.room === 'door',
     doorIs = useRef(atDoor);
   doorIs.current = atDoor;
+  // Derive account scope synchronously during render so sign-out or account switches unmount kept Activity subtrees in the exact same commit (0 stale-DOM frames).
+  const userId = useSyncExternalStore(pageSession.subscribe, () => pageSession.getState().session?.userId ?? null);
+  const [account, setAccount] = useState<{ last: string | null; scope: number }>({ last: userId, scope: 0 });
+  let scope = account.scope;
+  if (userId !== account.last) {
+    const switched = account.last !== null || changedHands();
+    scope = switched ? account.scope + 1 : account.scope;
+    setAccount({ last: userId, scope });
+  }
+  // Remember which desktop products have been visited under this account scope so Desk <-> Home flips stay warm in <Activity>.
+  // Clear kept desktop flags while on phone so narrow <-> wide resize never mounts an unmounted desktop product in hidden mode.
+  const [kept, setKept] = useState<{ scope: number; home: boolean; desk: boolean }>(() => ({
+    scope: 0,
+    home: now.is === 'home',
+    desk: now.is === 'desk',
+  }));
+  const keptNow =
+    now.is === 'phone'
+      ? { scope, home: false, desk: false }
+      : kept.scope === scope
+        ? {
+            scope,
+            home: kept.home || (now.is === 'home' && !!here.home),
+            desk: kept.desk || (now.is === 'desk' && !!here.desk),
+          }
+        : {
+            scope,
+            home: now.is === 'home' && !!here.home,
+            desk: now.is === 'desk' && !!here.desk,
+          };
+  const nextScope = keptNow.scope,
+    nextHome = keptNow.home,
+    nextDesk = keptNow.desk;
+  useEffect(() => {
+    if (kept.scope !== nextScope || kept.home !== nextHome || kept.desk !== nextDesk) {
+      setKept({ scope: nextScope, home: nextHome, desk: nextDesk });
+    }
+    // Release paused WebGL contexts if an already-hidden Home unmounted on sign-out, account switch, or resize to phone.
+    if (nextScope !== 0 || now.is === 'phone') {
+      window.dispatchEvent(new Event('intafaced:reap-hidden'));
+    }
+  }, [kept.scope, kept.home, kept.desk, nextScope, nextHome, nextDesk, now.is]);
+  const lastHomeRoom = useRef<Visit>(now.is === 'home' ? now.room : { room: 'home' });
+  const lastDeskAt = useRef<Visit>(now.is === 'desk' ? now.at : { room: 'desk' });
+  if (now.is === 'home') lastHomeRoom.current = now.room;
+  if (now.is === 'desk') lastDeskAt.current = now.at;
   // The list of markets says whether this is the practice exchange.
   const known = usePart(plug.markets, (all) => all.length > 0);
   const brings = usePart(plug.copy?.now ?? NOTHING_READ, (copy) => copy.at === 'read' && !!copy.visiting);
@@ -190,25 +250,33 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   useEffect(() => () => opening.current?.cancel(), []);
   const go = useCallback((at: Visit, step: () => void) => {
     const is = productOf(at),
-      door = at.room === 'door';
+      door = at.room === 'door',
+      target = door ? 'door' : is;
     opening.current?.cancel();
+    const run = (entry: ReturnType<typeof listenForSide> | null): void => {
+      const through = door || doorIs.current,
+        change = (): void => {
+          step();
+          setUp(is);
+          flushSync(() => stand((was) => ({ ...next(at, was), ...(entry ? { entry } : {}) })));
+        };
+      const was = standing?.is,
+        way = through ? null : was === 'home' && is === 'desk' ? 'in' : was === 'desk' && is === 'home' ? 'out' : null;
+      // A key normally ends the reveal. If it arrived during the import, there is nothing left to animate.
+      if (!way || entry?.hasSide() || !between.current?.go(way, change)) change();
+    };
+    // When the target module is already in memory, commit synchronously inside the press with zero microtask wait.
+    if (here[target]) {
+      opening.current = null;
+      run(null);
+      return;
+    }
     const entry = standing?.is === 'home' && !doorIs.current && !door && is === 'desk' ? listenForSide() : null;
     opening.current = entry;
     // The next product is there before the page changes, so nobody looks at an empty one.
-    void bring(door ? 'door' : is).then(
-      () => {
-        const through = door || doorIs.current,
-          change = (): void => {
-            step();
-            setUp(is);
-            flushSync(() => stand((was) => ({ ...next(at, was), ...(entry ? { entry } : {}) })));
-          };
-        const was = standing?.is,
-          way = through ? null : was === 'home' && is === 'desk' ? 'in' : was === 'desk' && is === 'home' ? 'out' : null;
-        // A key normally ends the reveal. If it arrived during the import, there is nothing left to animate.
-        if (!way || entry?.hasSide() || !between.current?.go(way, change)) change();
-        // Its files are gone, as after a new version: the page starts again where they were going.
-      },
+    void bring(target).then(
+      () => run(entry),
+      // Its files are gone, as after a new version: the page starts again where they were going.
       (why: unknown) => {
         entry?.cancel();
         void stopped(why, step);
@@ -289,14 +357,30 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   return (
     <>
       <Suspense fallback={null}>
-        {!stands ? null : now.is === 'desk' ? (
-          <DeskEntry.Provider value={now.entry ?? null}>
-            <Desk {...house} version={1} bolder at={now.at} here={moved} />
-          </DeskEntry.Provider>
-        ) : now.is === 'phone' ? (
-          <Phone key={now.n} {...house} at={now.room} href={hrefOf} elsewhere={closed} under={atDoor} />
+        {!stands ? null : now.is === 'phone' ? (
+          <Phone key={`${scope}:${now.n}`} {...house} at={now.room} href={hrefOf} elsewhere={closed} under={atDoor} />
         ) : (
-          <Home key={now.n} {...house} at={now.room} href={hrefOf} elsewhere={closed} ahead={ahead} under={atDoor} />
+          <>
+            {keptNow.desk && Desk ? (
+              <Activity key={`desk:${scope}`} mode={now.is === 'desk' ? 'visible' : 'hidden'}>
+                <DeskEntry.Provider value={now.is === 'desk' ? (now.entry ?? null) : null}>
+                  <Desk {...house} version={1} bolder at={now.is === 'desk' ? now.at : lastDeskAt.current} here={moved} />
+                </DeskEntry.Provider>
+              </Activity>
+            ) : null}
+            {keptNow.home && Home ? (
+              <Activity key={`home:${scope}`} mode={now.is === 'home' ? 'visible' : 'hidden'}>
+                <Home
+                  {...house}
+                  at={now.is === 'home' ? now.room : lastHomeRoom.current}
+                  href={hrefOf}
+                  elsewhere={closed}
+                  ahead={ahead}
+                  under={now.is === 'home' ? atDoor : false}
+                />
+              </Activity>
+            ) : null}
+          </>
         )}
         {atDoor ? null : <Picking plug={plug} />}
       </Suspense>
