@@ -384,7 +384,7 @@ describe('spoken trades', () => {
       expect(favShortNoStop.draft).toBeNull();
     });
 
-    it('never lets fractional coin quantities ("an eighth of a bitcoin") become % of free balance', () => {
+    it('never lets fractional coin quantities ("an eighth of a bitcoin") become % of free balance or turns "halbe <coin> Position" into 0.5 coins', () => {
       const r = run('go long an eighth of a bitcoin at market hard stop forty three thousand nine hundred and seventy five', {
         profile: 'empty',
       });
@@ -397,6 +397,40 @@ describe('spoken trades', () => {
         stop: '43975',
         target: 'none',
       });
+
+      // Closing "halbe <coin> Position" / "half a <coin> position" closes 50% share, NEVER 0.5 base coins!
+      expect(run('schließ die halbe Solana Position').draft).toEqual<Draft>({
+        do: 'close',
+        market: 'SOL-PERP',
+        share: '0.5',
+        kind: 'market',
+      });
+      expect(run('schließ die halbe ETH Position').draft).toEqual<Draft>({
+        do: 'close',
+        market: 'ETH-PERP',
+        share: '0.5',
+        kind: 'market',
+      });
+      expect(run('close half a sol position').draft).toEqual<Draft>({
+        do: 'close',
+        market: 'SOL-PERP',
+        share: '0.5',
+        kind: 'market',
+      });
+      expect(run('close half a sol long').draft).toEqual<Draft>({
+        do: 'close',
+        market: 'SOL-PERP',
+        share: '0.5',
+        kind: 'market',
+      });
+      expect(run('close a quarter of a sol position').draft).toEqual<Draft>({
+        do: 'close',
+        market: 'SOL-PERP',
+        share: '0.25',
+        kind: 'market',
+      });
+      // Opening "half a sol position" is vague (never 0.5 SOL)
+      expect(run('long half a sol position stop 3%', { profile: 'empty' }).draft).toBeNull();
     });
 
     it('never drops leading-dot decimals or lets history stop/target prices hijack trade size', () => {

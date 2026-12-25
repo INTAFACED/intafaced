@@ -455,9 +455,11 @@ export function compileSpokenNumbers(input: string, nearMark?: (val: string) => 
     .replace(/(?<!\bund\s)(?<!\bund\sein\s)\b(?:ein\s+)?viertel\s+prozent\b/gi, '0.25%')
     .replace(/(?<!\bund\s)\bdrei\s+viertel\s+prozent\b/gi, '0.75%')
     // Fractional coin quantities: ALWAYS convert "<fraction> of a(n) <coin>" -> "<dec> <coin>" BEFORE any standalone close-share "%" rule!
+    // IRON SAFETY LAW: when "<coin>" is followed by "position/Position/trade/long/short/perp" (e.g. "schließ die halbe Solana Position",
+    // "close half a sol position"), NEVER rewrite into a base coin amount (0.5 SOL instead of 50% of 40 SOL)!
     .replace(
       /(?<!\band\s)\b(half|(?:a\s+|one\s+)?quarter|three\s+quarters?|(?:an?\s+|one\s+)?eighth|three\s+eighths?|five\s+eighths?|seven\s+eighths?|(?:a\s+|one\s+)?fifth|two\s+fifths?|three\s+fifths?|four\s+fifths?|(?:a\s+|one\s+)?tenth)\s+of\s+an?\s+([a-z][a-z0-9]*)\b/gi,
-      (all, fracRaw: string, next: string) => {
+      (all, fracRaw: string, next: string, offset: number, str: string) => {
         if (
           /^(percent|prozent|grand|thousand|million|hour|minute|second|day|week|point|position|positions|trade|trades|my|the|original|size|book|bag|lot)$/i.test(
             next,
@@ -468,34 +470,78 @@ export function compileSpokenNumbers(input: string, nearMark?: (val: string) => 
           .toLowerCase()
           .replace(/^(?:a|an|one)\s+/, '')
           .replace(/s$/, '');
-        const map: Record<string, string> = {
-          half: '0.5',
-          quarter: '0.25',
-          'three quarter': '0.75',
-          eighth: '0.125',
-          'three eighth': '0.375',
-          'five eighth': '0.625',
-          'seven eighth': '0.875',
-          fifth: '0.2',
-          'two fifth': '0.4',
-          'three fifth': '0.6',
-          'four fifth': '0.8',
-          tenth: '0.1',
+        const map: Record<string, [string, string]> = {
+          half: ['0.5', '50%'],
+          quarter: ['0.25', '25%'],
+          'three quarter': ['0.75', '75%'],
+          eighth: ['0.125', '12.5%'],
+          'three eighth': ['0.375', '37.5%'],
+          'five eighth': ['0.625', '62.5%'],
+          'seven eighth': ['0.875', '87.5%'],
+          fifth: ['0.2', '20%'],
+          'two fifth': ['0.4', '40%'],
+          'three fifth': ['0.6', '60%'],
+          'four fifth': ['0.8', '80%'],
+          tenth: ['0.1', '10%'],
         };
-        const dec = map[f];
-        return dec ? `${dec} ${next}` : all;
+        const pair = map[f];
+        if (!pair) return all;
+        const after = str.slice(offset + all.length);
+        if (/^\s+(?:position(?:s|en)?|trade(?:s)?|long(?:s)?|short(?:s)?|perp(?:s)?|order(?:s)?|bag|lot)\b/i.test(after)) {
+          return /\b(?:close|exit|flatten|cut|chop|sell|dump|liquidate|unwind|kill|cover|trim|reduce|shave|schließ|schliess|verkauf|glatt)/i.test(
+            str,
+          )
+            ? `${pair[1]} ${next}`
+            : all;
+        }
+        return `${pair[0]} ${next}`;
       },
     )
-    .replace(/(?<!\band\s)\bhalf\s+an?\s+([a-z][a-z0-9]*)\b/gi, (all, next: string) =>
-      /^(percent|prozent|grand|thousand|million|hour|minute|second|day|week|point)$/i.test(next) ? all : `0.5 ${next}`,
-    )
-    .replace(/(?<!\band\s)\b(?:a\s+)?quarter\s+(?:of\s+)?an?\s+([a-z][a-z0-9]*)\b/gi, (all, next: string) =>
-      /^(percent|prozent|grand|thousand|million|hour|minute|second|day|week|point|position|trade)$/i.test(next) ? all : `0.25 ${next}`,
-    )
-    .replace(/(?<!\bund\s)\b(?:ein(?:e|en|er)?\s+)?halb(?:e|en|er|es)\s+([a-zäöüß][a-zäöüß0-9]*)\b/gi, (all, next: string) =>
-      /^(prozent|stunde|minute|tag|position|trade|size|menge|coinmenge|stueckzahl|stückzahl|groesse|größe|anzahl)$/i.test(next)
-        ? all
-        : `0.5 ${next}`,
+    .replace(/(?<!\band\s)\bhalf\s+an?\s+([a-z][a-z0-9]*)\b/gi, (all, next: string, offset: number, str: string) => {
+      if (/^(percent|prozent|grand|thousand|million|hour|minute|second|day|week|point|position|positions|trade|trades)$/i.test(next))
+        return all;
+      const after = str.slice(offset + all.length);
+      if (/^\s+(?:position(?:s|en)?|trade(?:s)?|long(?:s)?|short(?:s)?|perp(?:s)?|order(?:s)?|bag|lot)\b/i.test(after)) {
+        return /\b(?:close|exit|flatten|cut|chop|sell|dump|liquidate|unwind|kill|cover|trim|reduce|shave|schließ|schliess|verkauf|glatt)/i.test(
+          str,
+        )
+          ? `50% ${next}`
+          : all;
+      }
+      return `0.5 ${next}`;
+    })
+    .replace(/(?<!\band\s)\b(?:a\s+)?quarter\s+(?:of\s+)?an?\s+([a-z][a-z0-9]*)\b/gi, (all, next: string, offset: number, str: string) => {
+      if (/^(percent|prozent|grand|thousand|million|hour|minute|second|day|week|point|position|positions|trade|trades)$/i.test(next))
+        return all;
+      const after = str.slice(offset + all.length);
+      if (/^\s+(?:position(?:s|en)?|trade(?:s)?|long(?:s)?|short(?:s)?|perp(?:s)?|order(?:s)?|bag|lot)\b/i.test(after)) {
+        return /\b(?:close|exit|flatten|cut|chop|sell|dump|liquidate|unwind|kill|cover|trim|reduce|shave|schließ|schliess|verkauf|glatt)/i.test(
+          str,
+        )
+          ? `25% ${next}`
+          : all;
+      }
+      return `0.25 ${next}`;
+    })
+    .replace(
+      /(?<!\bund\s)\b(?:ein(?:e|en|er)?\s+)?halb(?:e|en|er|es)\s+([a-zäöüß][a-zäöüß0-9]*)\b/gi,
+      (all, next: string, offset: number, str: string) => {
+        if (
+          /^(prozent|stunde|minute|tag|position|positions|positionen|trade|trades|size|menge|coinmenge|stueckzahl|stückzahl|groesse|größe|anzahl)$/i.test(
+            next,
+          )
+        )
+          return all;
+        const after = str.slice(offset + all.length);
+        if (/^\s+(?:position(?:s|en)?|trade(?:s)?|long(?:s)?|short(?:s)?|perp(?:s)?|order(?:s)?|bag|lot)\b/i.test(after)) {
+          return /\b(?:close|exit|flatten|cut|chop|sell|dump|liquidate|unwind|kill|cover|trim|reduce|shave|schließ|schliess|mach|verkauf|glatt|raus)/i.test(
+            str,
+          )
+            ? `50% ${next}`
+            : all;
+        }
+        return `0.5 ${next}`;
+      },
     )
     // Standalone rational share fractions (for closes: "three quarters", "three fifths", "drei Fünftel", "two fifths", etc.)
     .replace(/(?<!\band\s)\bthree\s+quarters?\b(?!\s+of\s+an?\s+(?:grand|thousand|million|percent|prozent))/gi, '75%')
