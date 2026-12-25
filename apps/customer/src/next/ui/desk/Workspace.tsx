@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useEffectEvent, useRef, useState, u
 import { DeskEntry } from '../../base/desk-entry';
 import { pageSize } from '../../base/size';
 import { base, Icon, Pair, useFeed, usePlug, useShell, useStored, val } from './core';
-import { Card, Window } from './Review';
+import { Card, Window } from './card';
 import { HELD, keys as sign, listed, saved as asSaved } from '../../base/keys';
 
 const defaults: Record<string, string> = {
