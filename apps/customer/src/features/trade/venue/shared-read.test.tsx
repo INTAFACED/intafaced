@@ -15,6 +15,8 @@ import {
   onLookAgain,
   readAhead,
   reconcileCanceledOrders,
+  reloadAfterOrder,
+  reloadAllVenueReads,
   speaksForNow,
   useAccountBalancePollMs,
   useAccountPollMs,
@@ -52,6 +54,53 @@ const flush = () => act(async () => void (await Promise.resolve()));
 const tick = () => act(async () => void (await vi.advanceTimersByTimeAsync(VENUE_POLL_MS)));
 
 describe('useVenueRead', () => {
+  // Catches: an order leaving the balance, its own prices or a failed chart behind when another market keeps its existing clock.
+  it('refreshes the account and both markets of the traded coin and leaves the next chart update due on time', async () => {
+    let price = '1.23000001';
+    let down = true;
+    const read = (key: string) =>
+      venueRead(
+        key,
+        async (): Promise<ApiResult<{ value: { close: string } | { closePrice: string }[] }>> =>
+          down && key === 'next-past:SOL-PERP 30m'
+            ? { ok: false, reason: 'unreachable', message: 'down' }
+            : { ok: true, data: { value: key === 'next-past:BTC-PERP 30m' ? [{ closePrice: price }] : { close: price } } },
+        60_000,
+      );
+    const reads = [
+      'b:owner',
+      'next-past:LTC-USDC 30m',
+      'next-past:LTC-PERP 1d',
+      'next-past:SOL-PERP 30m',
+      'next-past:BTC-PERP 30m',
+      'next-past:ETH-PERP 30m',
+    ].map(read);
+    const stop = reads.map((one) => one.subscribe(() => undefined));
+    const prices = () =>
+      reads.map((one) => {
+        const value = one.getSnapshot().data?.value;
+        return Array.isArray(value) ? value[0]?.closePrice : value?.close;
+      });
+    try {
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(prices()).toEqual([price, price, price, undefined, price, price]);
+      const previous = price;
+      down = false;
+      price = '1.23000002';
+      reloadAfterOrder('LTC-PERP');
+      await flush();
+      expect(prices()).toEqual([price, price, price, price, price, previous]);
+      await vi.advanceTimersByTimeAsync(50_000);
+      expect(prices().at(-1)).toBe(price);
+      price = '1.23000003';
+      reloadAllVenueReads();
+      await flush();
+      expect(prices()).toEqual(reads.map(() => price));
+    } finally {
+      for (const off of stop) off();
+    }
+  });
+
   it('two panels on one market make one request per interval', async () => {
     let value = 1;
     const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> => ({ ok: true, data: value }));
