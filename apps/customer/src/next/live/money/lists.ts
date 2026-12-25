@@ -70,12 +70,13 @@ const arrived = account.own<Arrived[]>(
   },
   15_000,
 );
-const landings = account.own(
+/** Also what the total counts as on its way (`index.ts`): read twice, one of the two knew of a move ten seconds before the other. */
+export const landings = account.own(
   (one) => `next-landings:${one}`,
   (_from, one, signal) => orNone(createVenueAccountApi(api.read()).deposits(one, signal)),
   15_000,
 );
-const left = account.own(
+export const left = account.own(
   (one) => `next-left:${one}`,
   (_from, one, signal) => orNone(createVenueAccountApi(api.read()).withdrawals(one, signal)),
   15_000,

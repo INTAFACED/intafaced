@@ -29,7 +29,8 @@ import { isDollar } from '../../money/past';
 import { askTill, depositRoute, spending, till, wallet } from '../../money/reads';
 import { refusedAs, type Refusal } from '../../orders/words';
 import { answered, api, owner, read, userId, venueStatus, walletNow } from '../../services';
-import { bookOf, ofAccount, type Book, type Entry } from './book';
+import type { Entry } from './book';
+import { books, its, mine } from './own';
 import { soonOf, type Soon } from './pace';
 import { nodeFor, pay } from './pay';
 import type { Known, Purse } from './person';
@@ -46,23 +47,6 @@ const terms = perKey((asset) =>
     TERMS_MS,
   ),
 );
-const books = perKey((address): Book => bookOf(address));
-const written = perKey((address) => ({
-  read: () => books(address).read(),
-  watch: (onChange: () => void) => books(address).watch(onChange),
-}));
-/** All that this browser sent for the wallet, which is the same one whatever account stands behind it. */
-const mine = derive((get): readonly Entry[] | null => {
-  const { address } = get(owner);
-  return address === null ? [] : get(written(address));
-});
-/** The moves of the account that stands there now. */
-const its = derive((get): readonly Entry[] | null => {
-  const [{ address }, all] = [get(owner), get(mine)];
-  const stands = address === null ? null : get(account.standing(address));
-  return all?.every((one) => ofAccount(one, stands)) ? all : (all?.filter((one) => ofAccount(one, stands)) ?? null);
-});
-
 const READING: Why = { why: 'Still being read. One moment.' };
 const why = (one: Answer<unknown>): Why => ('why' in one ? { why: one.why } : READING);
 const hides = (chainId: number): boolean => walletHides(walletNow.read().connected?.info.rdns, chainId);

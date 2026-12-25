@@ -8,6 +8,8 @@ interface Truth {
   readonly trading: (t: number) => number;
   readonly wallet: (t: number) => number;
   readonly list: (t: number) => Way['there'] | 'flies' | null;
+  /** This browser sent it, and says so until the list does. */
+  readonly sent?: true;
 }
 const at = (t: number, ...of: [number, number][]) => of.filter(([from]) => t >= from).at(-1)![1];
 const OUT: Truth = {
@@ -26,9 +28,12 @@ const IN: Truth = {
   wallet: (t) => at(t, [-99, 100], [0, 0]),
   list: (t) => (t < 1 ? null : t < 8 ? 'flies' : true),
 };
+/** So quick that its list never says that it flies. */
+const QUICK: Truth = { ...OUT, wallet: (t) => at(t, [-99, 0], [4, 99]), list: (t) => (t < 5 ? null : true) };
+const QUICK_IN: Truth = { ...IN, trading: (t) => at(t, [-99, 9_900], [4, 10_000]), list: (t) => (t < 5 ? null : true) };
 
 /** The page reads each of them in its own time. Every sum it shows, with the second. */
-function shown({ trading, wallet, list }: Truth, way: Omit<Way, 'there'>, phase: { trading: number; wallet: number; list: number }) {
+function shown({ trading, wallet, list, sent }: Truth, way: Omit<Way, 'there'>, phase: { trading: number; wallet: number; list: number }) {
   const once = createOnce();
   const read = <T>(of: (t: number) => T, every: number, from: number, t: number): T => of(from + Math.floor((t - from) / every) * every);
   const sums: { t: number; sum: number }[] = [];
@@ -40,7 +45,8 @@ function shown({ trading, wallet, list }: Truth, way: Omit<Way, 'there'>, phase:
     const [inTrading, inWallet] = [now(trading, 2, phase.trading), now(wallet, 10, phase.wallet)];
     const said = now(list, 15, phase.list);
     const lies = (id: 'trading' | 'wallet', n: number): Lying => ({ id, where: id, coins: [{ asset: 'USDC', amount: String(n) }] });
-    const ways = said === null ? [] : [{ ...way, ...(said === true ? { there: true as const } : {}) }];
+    const unsaid: Way[] = sent && t >= -1 ? [{ ...way, unsaid: true }] : [];
+    const ways = said === null ? unsaid : [{ ...way, ...(said === true ? { there: true as const } : {}) }];
     const between = once('ann', [lies('trading', inTrading), lies('wallet', inWallet)], { value: ways, at: Date.now() });
     const flies = 'value' in between ? between.value.reduce((sum, one) => sum + Number(one.amount), 0) : 0;
     sums.push({ t, sum: inTrading + inWallet + flies });
@@ -57,6 +63,8 @@ describe('money on its way is counted once', () => {
     ['one that arrives', OUT, out, 9_999],
     ['one that comes back', BACK, out, 10_000],
     ['one into trading', IN, into, 10_000],
+    ['one that arrives before its list knows of it', QUICK, out, 9_999],
+    ['one into trading before its list knows of it', QUICK_IN, into, 10_000],
   ] as const)('%s, however the reads fall', (_, truth, way, end) => {
     vi.useFakeTimers({ toFake: ['Date'] });
     for (let trading = -20; trading > -22; trading -= 0.5)
@@ -66,6 +74,25 @@ describe('money on its way is counted once', () => {
           const phase = JSON.stringify({ trading, wallet, list });
           expect(Math.max(...sums.map((one) => one.sum)), phase).toBeLessThanOrEqual(10_000);
           expect(sums.at(-1)!.sum, phase).toBe(end);
+        }
+  });
+
+  // Catches: a withdrawal of $300 missing from the total for ten seconds, and the month that began $300 lower for as long.
+  it.each([
+    ['one that arrives', OUT, out, 9_999],
+    ['one that comes back', BACK, out, 9_999],
+    ['one that arrives before its list knows of it', QUICK, out, 9_999],
+    ['one into trading', IN, into, 10_000],
+    ['one into trading before its list knows of it', QUICK_IN, into, 10_000],
+  ] as const)('%s is never missing where this browser sent it', (_, truth, way, least) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    for (let trading = -20; trading > -22; trading -= 0.5)
+      for (let wallet = -20; wallet > -30; wallet--)
+        for (let list = -20; list > -35; list--) {
+          const sums = shown({ ...truth, sent: true }, way, { trading, wallet, list }).map((one) => one.sum);
+          const phase = JSON.stringify({ trading, wallet, list });
+          expect(Math.max(...sums), phase).toBeLessThanOrEqual(10_000);
+          expect(Math.min(...sums), phase).toBeGreaterThanOrEqual(least);
         }
   });
 
