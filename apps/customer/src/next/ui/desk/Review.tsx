@@ -38,7 +38,7 @@ import {
   val,
 } from './core';
 import { Exposure } from './parts/Exposure';
-import { recordOf } from './parts/Shared';
+import { recordOf } from './parts/shared-link';
 import { toldOf, type Told } from './told';
 import { Field, Leverage } from './look';
 import { missingSays } from '../../base/aside';
@@ -53,21 +53,13 @@ import { becameOf, closed as closes, countsWords, madeBy, type Made } from '../c
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './parts/UsualStop';
 import { Moved, Moves } from './Moved';
 
-import { Drawer, Window } from './look';
+import { Card, Window } from './card';
 import { HoldingCost, memory, TradeReceipt } from './after';
 import { isTrade, type Kept } from './after/receipt';
 import { ENTER } from '../../base/keys.ts';
-export { Window };
+export { Card, Window };
 /** An order that ends says the day, the year and the second. */
 const untilWhen = (at: number) => `${dayDate(at, shownZone(), Date.now(), { year: true })}, ${time(at)}`;
-export function Card({ title, typed, children }: { title: string; typed?: boolean; children: ReactNode }) {
-  const { popup } = useShell();
-  return (
-    <Drawer title={title} close={() => popup(null)} typed={typed}>
-      {children}
-    </Drawer>
-  );
-}
 const names: Record<Draft['do'], string> = {
   open: 'Open position',
   close: 'Close position',
@@ -100,15 +92,32 @@ function headline(d: Draft) {
   if (d.do === 'open') return (d.side === 'long' ? 'Buy ' : 'Sell ') + base(d.market);
   // The button never says "all" when some stay open.
   if (d.do === 'cancel' && d.orders === 'all') return d.market ? `Cancel ${base(d.market)} orders` : 'Cancel all orders';
-  if (d.do === 'close all' && d.only) return 'Close ' + (d.only.length > 4 ? d.only.length + ' positions' : d.only.map(base).join(', '));
-  if (d.do === 'close all' && d.except?.length) return 'Close all except ' + d.except.map(base).join(', ');
+  if (d.do === 'close all') {
+    const part =
+      d.share && cmp(d.share, '1') < 0
+        ? cmp(d.share, '0.5') === 0
+          ? 'half of '
+          : pct(d.share, 2, false).replace('.00%', '%') + ' of '
+        : '';
+    if (d.only) return `Close ${part}` + (d.only.length > 4 ? d.only.length + ' positions' : d.only.map(base).join(', '));
+    if (d.except?.length) return `Close ${part}all except ` + d.except.map(base).join(', ');
+    if (part) return `Close ${part}all positions`;
+  }
   return names[d.do];
 }
 /** On the button there is room for a number, not for every name: those stand in the title. */
 function pressed(d: Draft) {
-  if (d.do === 'close all' && d.only && d.only.length > 1) return 'Close ' + d.only.length + ' positions';
-  if (d.do === 'close all' && d.except?.length)
-    return 'Close all but ' + (d.except.length > 1 || base(d.except[0]!).length > 5 ? d.except.length : base(d.except[0]!));
+  if (d.do === 'close all') {
+    const part =
+      d.share && cmp(d.share, '1') < 0
+        ? cmp(d.share, '0.5') === 0
+          ? 'half of '
+          : pct(d.share, 2, false).replace('.00%', '%') + ' of '
+        : '';
+    if (d.only && d.only.length > 1) return `Close ${part}` + d.only.length + ' positions';
+    if (d.except?.length)
+      return `Close ${part}all but ` + (d.except.length > 1 || base(d.except[0]!).length > 5 ? d.except.length : base(d.except[0]!));
+  }
   return headline(d);
 }
 const long = (x: { days: number; over: boolean }) => (x.over ? 'over ' : '') + x.days;
@@ -862,7 +871,8 @@ function Receipt({
         })[0]
       : null;
   if (lost) return <Bare pos={lost.mine} stop={lost.stop} close={close} filled={lost.words} />;
-  if (d.do === 'close all' && out.parts?.length) return <Cleared out={out} flat={!!flat} since={since} close={close} />;
+  if (d.do === 'close all' && out.parts?.length)
+    return <Cleared out={out} flat={!!flat} partial={!!d.share && cmp(d.share, '1') < 0} since={since} close={close} />;
   return (
     <div className="receipt" role="status">
       {plain && !coinStop && <Leaves close={close} />}
@@ -1027,11 +1037,13 @@ const NOTRADES: NonNullable<Plug['trades']> = none;
 function Cleared({
   out,
   flat,
+  partial,
   since,
   close,
 }: {
   out: Extract<Outcome, { result: 'accepted' }>;
   flat: boolean;
+  partial: boolean;
   since: number;
   close: () => void;
 }) {
@@ -1063,16 +1075,23 @@ function Cleared({
       <p className={open.length ? 'warn' : ''}>
         {open.length
           ? open.length + (open.length === 1 ? ' close' : ' closes') + ' to check'
-          : flat
+          : flat && !partial
             ? 'No open positions or orders'
-            : parts.length + (parts.length === 1 ? ' position closed' : ' positions closed')}
+            : parts.length +
+              (parts.length === 1
+                ? partial
+                  ? ' position reduced'
+                  : ' position closed'
+                : partial
+                  ? ' positions reduced'
+                  : ' positions closed')}
       </p>
       <div className="facts">
         {[...open, ...parts.filter((r) => r.state === 'done')].map((r) => {
           const pos = positions?.find((x) => x.market === r.market);
           return r.state === 'done' ? (
             <Pair key={r.market} name={<>{r.words.replace(/ closed$/, '')}</>}>
-              {r.result != null ? <b className={tone(r.result)}>{cash(r.result, true)}</b> : 'Closed'}
+              {r.result != null ? <b className={tone(r.result)}>{cash(r.result, true)}</b> : partial ? 'Reduced' : 'Closed'}
             </Pair>
           ) : (
             <div key={r.market}>

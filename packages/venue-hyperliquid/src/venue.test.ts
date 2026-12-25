@@ -4525,6 +4525,154 @@ describe('moving a resting order: one signed `modify`, never cancel then place (
     });
     expect(fake.exchangeBodies).toHaveLength(0);
   });
+
+  // Catches: replace_order / amend_order doing a single non-fresh orderByClientId read-back, returning order: null on brief venue indexing lag.
+  it('replace_order and amend_order retry orderStatus freshly when the venue read-back lags (project-state#5683)', async () => {
+    const fake = fakeVenue();
+    let reads = 0;
+    fake.info.orderStatus = (b) => {
+      reads += 1;
+      if (reads === 1) return { status: 'unknownOid' };
+      return {
+        status: 'order',
+        order: {
+          status: 'open',
+          statusTimestamp: NOW,
+          order: {
+            coin: 'ETH',
+            side: 'B',
+            limitPx: '1990',
+            sz: '0.5',
+            origSz: '0.5',
+            oid: 79,
+            cloid: b.oid,
+            tif: 'Gtc',
+            orderType: 'Limit',
+            reduceOnly: false,
+          },
+        },
+      };
+    };
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, move);
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    expect(reads).toBe(2);
+    expect(outcome).toMatchObject({
+      definite: true,
+      accepted: true,
+      venueRef: '79',
+      order: { venueClientOrderId: replacementId, price: a('1990'), status: 'open' },
+    });
+
+    // amend_order: pre-submit reads see the pre-amend order; post-submit read-back first returns stale pre-amend terms,
+    // then lags once (unknownOid) before returning the amended order.
+    let postAmendReads = 0;
+    fake.info.orderStatus = (b) => {
+      if (fake.exchangeBodies.length < 2) {
+        return {
+          status: 'order',
+          order: {
+            status: 'open',
+            statusTimestamp: NOW,
+            order: {
+              coin: 'ETH',
+              side: 'B',
+              limitPx: '2000',
+              sz: '0.5',
+              origSz: '0.5',
+              oid: 80,
+              cloid: b.oid,
+              tif: 'Gtc',
+              orderType: 'Limit',
+              reduceOnly: false,
+            },
+          },
+        };
+      }
+      postAmendReads += 1;
+      if (postAmendReads === 1) {
+        return {
+          status: 'order',
+          order: {
+            status: 'open',
+            statusTimestamp: NOW,
+            order: {
+              coin: 'ETH',
+              side: 'B',
+              limitPx: '2000',
+              sz: '0.5',
+              origSz: '0.5',
+              oid: 80,
+              cloid: b.oid,
+              tif: 'Gtc',
+              orderType: 'Limit',
+              reduceOnly: false,
+            },
+          },
+        };
+      }
+      if (postAmendReads === 2) return { status: 'unknownOid' };
+      return {
+        status: 'order',
+        order: {
+          status: 'open',
+          statusTimestamp: NOW,
+          order: {
+            coin: 'ETH',
+            side: 'B',
+            limitPx: '1995',
+            sz: '0.3',
+            origSz: '0.3',
+            oid: 80,
+            cloid: b.oid,
+            tif: 'Gtc',
+            orderType: 'Limit',
+            reduceOnly: false,
+          },
+        },
+      };
+    };
+    const amend: VenueIntent = {
+      kind: 'amend_order',
+      symbol: 'ETH-PERP',
+      venueClientOrderId: restingId,
+      amount: a('0.3'),
+      price: a('1995'),
+    };
+    const amendPrepared = await venue.prepare(account, ownerSigner, amend);
+    const amendOutcome = await venue.submit(amendPrepared, await sign(ownerKey, amendPrepared));
+    expect(postAmendReads).toBe(3);
+    expect(amendOutcome).toMatchObject({
+      definite: true,
+      accepted: true,
+      venueRef: '80',
+      order: { venueClientOrderId: restingId, price: a('1995'), amount: a('0.3'), status: 'open' },
+    });
+
+    // If orderStatus never catches up and keeps returning the stale pre-amend order, amend_order returns order: null instead of stale terms.
+    fake.info.orderStatus = (b) => ({
+      status: 'order',
+      order: {
+        status: 'open',
+        statusTimestamp: NOW,
+        order: {
+          coin: 'ETH',
+          side: 'B',
+          limitPx: '2000',
+          sz: '0.5',
+          origSz: '0.5',
+          oid: 81,
+          cloid: b.oid,
+          tif: 'Gtc',
+          orderType: 'Limit',
+          reduceOnly: false,
+        },
+      },
+    });
+    const stalePrepared = await venue.prepare(account, ownerSigner, amend);
+    const staleOutcome = await venue.submit(stalePrepared, await sign(ownerKey, stalePrepared));
+    expect(staleOutcome).toMatchObject({ definite: true, accepted: true, venueRef: null, order: null });
+  });
 });
 
 describe('shared reads across testers: one IP, 1,200 weight a minute (#11028)', () => {

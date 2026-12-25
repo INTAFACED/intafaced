@@ -289,25 +289,67 @@ export class VenueEntryExits {
     const actor = engineActor(row.userId, 'none');
     for (const part of await this.deps.door.storedByPrefix(actor, `${partPrefix(row)}:`)) {
       if (!part.signature) continue;
-      const resting = (await venue.orderByClientId(account, venueClientOrderId(row.venueId, part.businessKey))).value;
+      const cloid = venueClientOrderId(row.venueId, part.businessKey);
+      const resting = (await venue.orderByClientId(account, cloid)).value;
       if (!resting || !restsStill(resting)) continue;
       const scope = { userId: row.userId, venueId: row.venueId, owner: row.owner, kind: 'protections' as const };
       const signing = await this.deps.keys.signingKeyFor(scope, { venue, allowStoppedForCancel: true });
       if (!signing) return false;
-      const { actionKey, prepared } = await this.deps.door.prepare(
-        actor,
-        {
-          owner: row.owner,
-          signer: { role: 'agent', address: signing.key.agentAddress },
-          intent: { kind: 'cancel_order', symbol: row.symbol, clientOrderKey: part.businessKey },
-          removesStop: true,
-        },
-        { protectionEngine: true },
-      );
-      const { outcome } = await this.deps.door.submit(actor, actionKey, await signForEngine(signing.signer, prepared), {
+      const baseKey = `cancel:${part.businessKey}`;
+      let latest = await this.deps.door.stored(actor, baseKey);
+      let latestN = 1;
+      if (latest) {
+        const prefix = `${baseKey}:retry:`;
+        for (const retry of await this.deps.door.storedByPrefix(actor, prefix)) {
+          const n = Number(retry.businessKey.slice(prefix.length));
+          if (Number.isInteger(n) && n > latestN) {
+            latest = retry;
+            latestN = n;
+          }
+        }
+      }
+      const nowMs = this.deps.now().getTime();
+      const last = latest?.lastOutcome;
+      const refusedBefore = last?.definite === true && !last.accepted;
+      if (refusedBefore && last.definite && nowMs - last.asOf.getTime() < Math.min(15_000 * 2 ** Math.min(latestN - 1, 10), 600_000)) {
+        return false;
+      }
+      const replacedSigner =
+        latest !== null &&
+        latest.signature === null &&
+        latest.prepared.signer.address.toLowerCase() !== signing.key.agentAddress.toLowerCase();
+      const spent =
+        latest !== null &&
+        latest.signature !== null &&
+        last?.definite !== true &&
+        (last?.reason === 'already_submitted' ||
+          (latest.prepared.signedExpiryMs !== undefined && nowMs >= latest.prepared.signedExpiryMs) ||
+          (latest.prepared.expiresAtMs !== undefined && nowMs >= latest.prepared.expiresAtMs));
+      const needsNewKey = refusedBefore || replacedSigner || spent;
+      const cancelKey = needsNewKey ? `${baseKey}:retry:${latestN + 1}` : (latest?.businessKey ?? baseKey);
+      const { actionKey, prepared } =
+        latest && !needsNewKey
+          ? { actionKey: latest.businessKey, prepared: latest.prepared }
+          : await this.deps.door.prepare(
+              actor,
+              {
+                owner: row.owner,
+                signer: { role: 'agent', address: signing.key.agentAddress },
+                intent: { kind: 'cancel_order', symbol: row.symbol, clientOrderKey: part.businessKey },
+                actionKey: cancelKey,
+                removesStop: true,
+              },
+              { protectionEngine: true },
+            );
+      const signature = latest && !needsNewKey && latest.signature ? latest.signature : await signForEngine(signing.signer, prepared);
+      const { outcome } = await this.deps.door.submit(actor, actionKey, signature, {
         protectionEngine: true,
       });
       if (!outcome.definite) return false;
+      if (!outcome.accepted) {
+        const after = (await venue.orderByClientId(account, cloid)).value;
+        if (after && restsStill(after)) return false;
+      }
     }
     return true;
   }

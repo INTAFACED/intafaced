@@ -153,6 +153,42 @@ describe('close everything', () => {
     expect(x.held(ETH)).toBe('0');
     expect(await refusedIn(tab, { do: 'close all' })).toMatchObject({ refused: 'next.nothing_open' });
   });
+
+  // Catches: partial close-all closing the full size, cancelling stops on remaining open positions, or accepting an out-of-range share;
+  // types allow any Dec string for share and existing tests only exercise full close-all.
+  it('closes only the requested share of matched positions, keeps their stops, and refuses invalid shares', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    await evening(tab);
+    for (const bad of ['0', '-0.5', '1.5', 'abc'])
+      expect(await refusedIn(tab, { do: 'close all', share: bad })).toMatchObject({ refused: 'next.invalid_share' });
+    const made = await reviewed(tab, { do: 'close all', only: [BTC, ETH], share: '0.5' });
+    expect(made.preview).toMatchObject({
+      effect: 'shrinks',
+      removes: [],
+      closes: [
+        { market: BTC, size: '0.2' },
+        { market: ETH, size: '1' },
+      ],
+    });
+    expect(made.words).toContain('Close half of 2 positions at market: BTC long 0.2 and ETH short 1.');
+    expect(made.words).toContain('Your stops stay in place.');
+    expect(made.preview.restIfStop).toBeUndefined();
+    expect(made.preview.aheadIfStop).toBeUndefined();
+    expect(made.preview.noLiquidationAfter).toBeUndefined();
+    const answer = await running(tab.send(made));
+    expect(words(answer)).toBe('done: BTC long 0.2 closed | done: ETH short 1 closed');
+    // Half of each position stays open, and their stops stay armed on the exchange.
+    expect([x.held(BTC), x.held(ETH)]).toEqual(['0.2', '-1']);
+    expect(x.resting(BTC)).toMatchObject([{ trigger: { price: '48000' } }]);
+    expect(x.resting(ETH)).toMatchObject([{ trigger: { price: '3200' } }]);
+    // Sending the same reviewed object twice never closes a second half.
+    expect(await running(tab.send(made))).toEqual(answer);
+    expect([x.held(BTC), x.held(ETH)]).toEqual(['0.2', '-1']);
+    // A share just under 1 floors strictly below the whole position (BTC lot step 0.001) and never closes 100% while promising stops stay.
+    const almostAll = await reviewed(tab, { do: 'close all', only: [BTC], share: '0.999999999999999999' });
+    expect(almostAll.preview.closes).toEqual([{ market: BTC, size: '0.199', brings: expect.any(String) }]);
+  });
 });
 
 // Catches: a close that was reviewed on the person's own account sent to the copy that another tab put in its place since, or the other way round.

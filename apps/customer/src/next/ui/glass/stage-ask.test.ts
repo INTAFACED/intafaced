@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import type { Account, Holding, Live, Market, Plug, Position, Preview, Quote, Who } from '../../plug.ts';
 import type { Asset, MarketsPart } from '../../plug/markets.ts';
-import type { Money, Somebody } from '../../plug/money.ts';
+import type { Money, MoneyPreview, Somebody } from '../../plug/money.ts';
 import { createSay, type SayDeps } from '../../live/say/index.ts';
 import type { Row } from '../../base/command/index.ts';
 import { understood } from './asked.tsx';
@@ -14,6 +14,12 @@ const market = (id: string): Market =>
   partial<Market>({ id, base: 'BTC', quote: 'USDC', name: 'Bitcoin', kind: 'perp', group: 'crypto', open: true });
 const asset = (id: string, main: string): Asset =>
   partial<Asset>({ id, symbol: 'BTC', name: 'Bitcoin', group: 'crypto', main, markets: [main], own: null });
+const nothing = {
+  people: live<readonly Somebody[]>([]),
+  ways: live([]),
+  places: live([]),
+  preview: () => partial<MoneyPreview>({ problems: [] }),
+} satisfies Partial<Money>;
 const TWO = [asset('BTC', 'BTC-PERP'), asset('BTC@other', 'other:BTC-PERP')];
 const plug = (positions: readonly Position[]): Plug =>
   partial<Plug>({
@@ -60,9 +66,34 @@ it('sends to whom the whole name says, and to nobody when two are called that', 
   const people = ['Anna', 'Anna K.', 'Ben', 'ben', '❤️'].map((name, i) =>
     partial<Somebody>({ id: `${i}`, address: `0x${i}`, name, times: 1 }),
   );
-  const mine: Plug = { ...plug([]), money: partial<Money>({ people: live(people), ways: live([]), places: live([]) }) };
+  const mine: Plug = { ...plug([]), money: partial<Money>({ ...nothing, people: live(people) }) };
   const to = (line: string) => formsOf(mine, line).map(({ page }) => (page.k === 'send' ? page.to : page.k))[0];
   expect(['send 50 to anna k', 'send 50 to anna', 'send 50 to ben', 'send 50 to carl'].map(to)).toEqual(['0x1', '0x0', 'people', 'people']);
+});
+
+// Catches: "send $5 to 0x…" from an empty wallet opening a form without the amount, the address or a reason (seen on the Mac, 25 Dec 2026);
+// small letters all through, where the capitals would have told a typing mistake; and the 5 read out of the address itself.
+it('keeps the amount and the address of a send that can’t go out yet, and says why', () => {
+  const address = '0x52908400098527886E0F7030069857D2E4169EE7',
+    why = 'Your wallet holds no USDC that can be sent.',
+    stops = partial<MoneyPreview>({ problems: [{ field: 'asset', words: why, weight: 'stops' }] }),
+    mine: Plug = {
+      ...plug([]),
+      money: partial<Money>({ ...nothing, preview: () => stops, people: live([partial<Somebody>({ address: '0xb0b', name: 'Bob' })]) }),
+    };
+  const first = (line: string) => formsOf(mine, line)[0];
+  const full = { title: 'Send $5 to 0x5290…9EE7', note: why, page: { k: 'send', to: address, name: null, amount: '5' } };
+  expect(first(`send $5 to ${address}`)).toMatchObject(full);
+  expect(first(`Please send 5 dollars to ${address}.`)).toMatchObject(full);
+  expect(first(`withdraw $5 to ${address}`)).toMatchObject(full);
+  expect(first(`send ${address} $5`)).toMatchObject(full);
+  expect(first(`send to ${address}`)).toMatchObject({ note: 'Say how much.', page: { k: 'send', to: address, name: null } });
+  // half an address is nobody's, and the amount stays also where the person still has to be chosen
+  const half = first('send $5 to 0x5290840009');
+  expect(half).toMatchObject({ page: { k: 'people', amount: '5' } });
+  expect(half?.note).toContain('40 more characters');
+  expect(first('send $5 to carl')).toMatchObject({ page: { k: 'people', amount: '5' } });
+  expect(first('withdraw $5')).toMatchObject({ page: { k: 'shift', from: 'trading', to: 'wallet', amount: '5' } });
 });
 
 // Catches: "sell half of my btc" selling half of what lay there at the last visit, while what lies there now isn't read yet (#17397);
