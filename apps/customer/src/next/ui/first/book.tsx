@@ -70,7 +70,7 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
     snapshot = original !== source;
   const positions = useKnown(source.positions),
     seenHoldings = useKnown(seenOf(source).holdings),
-    // The copy's balance and its price forecast cover the same holdings (project-state decision PR #5606).
+    // The copy's balance and its price forecast cover the same holdings.
     holdings = useMemo(() => seenHoldings && countedIn(seenHoldings), [seenHoldings]),
     account = useKnown(seenOf(source).account);
   useKnown(source.daily?.assets);
