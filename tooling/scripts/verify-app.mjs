@@ -182,7 +182,7 @@ function namedStates(plain, titles) {
 function actorsUsed(plain) {
   return [
     /\btestPerson\(|\bsignUpInBrowser\(/.test(plain) ? 'a TEST person it signs up itself' : null,
-    /\bstaff(?:SignIn|Freeze|Restore)\(/.test(plain) ? 'staff (staffSignIn, staffFreeze)' : null,
+    /\bstaffSignIn\(/.test(plain) ? 'staff (staffSignIn)' : null,
     /\bfounder(?:SignIn|Code)\(/.test(plain) ? 'a founder in the admin console (founderSignIn)' : null,
   ].filter(Boolean);
 }
