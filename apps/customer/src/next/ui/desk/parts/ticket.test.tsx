@@ -481,6 +481,29 @@ describe('the margin and the leverage in the head of the ticket', () => {
       ...more,
     });
 
+  // Catches: the opening frame taking Enter away from Leverage (#18737). Typing after that frame misses the race.
+  test('Enter accepts the leverage even when typing starts before the first frame', async () => {
+    rules = { isolatedOnly: true, maxLeverage: 20 };
+    set = live({ leverage: '5', marginMode: 'isolated' });
+    await showTicket();
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame'] });
+    try {
+      await open();
+      await type('5');
+      await act(async () => {
+        vi.advanceTimersToNextFrame();
+      });
+      await enter();
+      expect(closed).toHaveBeenCalledTimes(1);
+      expect(face().textContent).toBe('Isolated · 5×');
+      expect(lastOpen()).toMatchObject({ leverage: '5', marginMode: 'isolated' });
+      expect(review).not.toHaveBeenCalled();
+      expect(sendToExchange).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test('it stands as one small button that says how the market is set, and a screen reader hears it too', async () => {
     set = live({ leverage: '7', marginMode: 'cross' });
     await showTicket();
