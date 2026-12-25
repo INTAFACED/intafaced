@@ -18,7 +18,16 @@ const dayOf = (t: number): string => new Date(t).toDateString(),
 export function rowsOf(lines: readonly Line[], funding: 'day' | 'hour' | 'each', more = false): Gathered[] {
   const out: Gathered[] = [],
     span = funding === 'hour' ? hourOf : dayOf,
-    ends = lines.filter((l) => / closed/.test(l.words));
+    endsByMarket = new Map<string, number[]>();
+  if (funding === 'day') {
+    for (const l of lines) {
+      if (l.market && / closed/.test(l.words)) {
+        const list = endsByMarket.get(l.market);
+        if (list) list.push(l.at);
+        else endsByMarket.set(l.market, [l.at]);
+      }
+    }
+  }
   let paid: Line[] = [],
     at = '';
   const put = (): void => {
@@ -31,7 +40,7 @@ export function rowsOf(lines: readonly Line[], funding: 'day' | 'hour' | 'each',
     at = now;
     if (l.what !== 'funding' || funding === 'each') out.push({ key: l.id, at: l.at, of: [l] });
     // what came with the end of a trade belongs to that trade and stands in its story
-    else if (funding === 'hour' || !ends.some((e) => e.market === l.market && Math.abs(e.at - l.at) < 60_000)) paid.push(l);
+    else if (funding === 'hour' || !(l.market && endsByMarket.get(l.market)?.some((t) => Math.abs(t - l.at) < 60_000))) paid.push(l);
   }
   if (!more || funding !== 'day') put();
   return out;

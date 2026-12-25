@@ -281,3 +281,78 @@ describe('listing with live WS marks', () => {
     }
   });
 });
+
+describe('read handover linger across product/room transitions', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    pageSession.clear();
+  });
+
+  // Catches: Home -> Desk hide/mount dropping shared account/market reads 1 -> 0 -> 1 and forcing redundant HTTP re-fetches + "Checking your account…".
+  it('bridges an unsubscribe -> resubscribe handover within 350ms without dropping data or re-fetching, then closes idle subscriptions', async () => {
+    vi.useFakeTimers();
+    let loads = 0;
+    const one = read(
+      'test-handover-bridge',
+      () => {
+        loads += 1;
+        return Promise.resolve({ ok: true as const, data: { value: loads, asOf: new Date().toISOString() } });
+      },
+      60_000,
+    );
+
+    const stopHome = one.watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(loads).toBe(1);
+    expect(one.read().data).toMatchObject({ value: 1 });
+
+    // Home unmounts/hides, Desk subscribes moments later inside the handover window.
+    stopHome();
+    await vi.advanceTimersByTimeAsync(50);
+    const stopDesk = one.watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(loads).toBe(1);
+    expect(one.read().data).toMatchObject({ value: 1 });
+
+    // Once all watchers leave and nobody takes over, the upstream subscription closes after the handover window.
+    stopDesk();
+    await vi.advanceTimersByTimeAsync(400);
+    const stopLater = one.watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(loads).toBe(2);
+    stopLater();
+    await vi.advanceTimersByTimeAsync(400);
+  });
+
+  // Catches: lingering handover keeping a previous user's subscription open past sign-out or account switch.
+  it('flushes lingering handovers immediately on sign-out / account change', async () => {
+    vi.useFakeTimers();
+    pageSession.commit({
+      userId: '22222222-2222-4222-8222-222222222222',
+      accessToken: 'tok-a',
+      expiresAt: '2026-12-25T02:00:00.000Z',
+    });
+    let loads = 0;
+    const one = read(
+      'test-handover-signout',
+      () => {
+        loads += 1;
+        return Promise.resolve({ ok: true as const, data: { value: loads, asOf: new Date().toISOString() } });
+      },
+      60_000,
+    );
+
+    const stop = one.watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(loads).toBe(1);
+    stop();
+
+    // Sign out immediately flushes the pending handover without waiting 350ms.
+    pageSession.clear();
+    const stopAfter = one.watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(loads).toBe(2);
+    stopAfter();
+    await vi.advanceTimersByTimeAsync(400);
+  });
+});
