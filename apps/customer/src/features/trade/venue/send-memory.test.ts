@@ -7,7 +7,7 @@ import { createVenueActions, type Acting } from './send-action';
 import { closesOfGone, deskMemory, noOrders, planMemory, shownOnDesk, type SendMemory } from './send-memory';
 import { holdBook, type Held } from './unanswered';
 import { heardOfWaits, ownTryOf, waitTries } from '../../notifications/plain';
-import { becameOf, waitedOrder } from './waited-order';
+import { becameOf, waitedOrder } from './waited-order.testkit';
 import { findOutWaits, type FoundWait } from './waits-out';
 
 const partial = <T>(x: Partial<T>): T => x as T;
