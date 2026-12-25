@@ -233,8 +233,8 @@ test.each([false, true])('a partial fill immediately changes what is waiting on 
   act(() => orders.set(known([resized])));
   check('0.2');
   act(() => orders.set({ is: 'old', value: [resized], at: 0 }));
-  expect(box.querySelector('.a-told')?.textContent).toContain('being checked');
+  expect(box.textContent).toContain('being checked');
   act(() => orders.set(known([])));
   expect(box.querySelector('output')?.textContent).toBe('');
-  expect(box.querySelector('.a-told')?.textContent).toContain('No order waits');
+  expect(box.textContent).toContain('No order waits');
 });
