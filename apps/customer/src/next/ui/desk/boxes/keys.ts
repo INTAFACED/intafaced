@@ -68,7 +68,12 @@ export function useKeys(bench: ReturnType<typeof useBench>, ref: RefObject<HTMLE
         else store.undo();
         return;
       }
-      if (e.key === 'Escape' && store.read().full && !document.querySelector('.summit :popover-open') && !writes) {
+      if (
+        e.key === 'Escape' &&
+        store.read().full &&
+        !document.querySelector('.summit :popover-open, .summit [data-unit-menu]') &&
+        !writes
+      ) {
         e.preventDefault();
         store.fill(null);
         return;

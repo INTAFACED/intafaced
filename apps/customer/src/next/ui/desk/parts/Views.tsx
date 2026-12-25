@@ -11,6 +11,8 @@ import { Ledger } from './Ledger';
 import { AfterLine } from '../after';
 
 const Activity = later<{ funding?: boolean }>(() => import('./History').then((m) => m.Activity));
+const FeesSummary = later(() => import('./History').then((m) => m.FeesSummary));
+const FundingSummary = later(() => import('./History').then((m) => m.FundingSummary));
 
 /** What a box draws when the market it needs isn't there. */
 function Missing() {
@@ -67,14 +69,20 @@ export const positions = ofAll(() => <Ledger type="Positions" />);
 export const orders = ofAll(() => <Ledger type="Open orders" />);
 export const history = () => (
   <section className="panel ledger">
-    <Head name="History" />
+    <Head name="History">
+      <i className="grow" />
+      <FeesSummary />
+    </Head>
     <AfterLine kind="history" />
     <Activity />
   </section>
 );
 export const funding = () => (
   <section className="panel ledger">
-    <Head name="Funding" />
+    <Head name="Funding">
+      <i className="grow" />
+      <FundingSummary />
+    </Head>
     <AfterLine kind="funding" />
     <Activity funding />
   </section>

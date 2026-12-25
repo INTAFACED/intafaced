@@ -9,6 +9,7 @@ import { ActivityNotice } from './parts/ActivityNotice';
 import { toldOf } from './told';
 import { Switch } from './look';
 import { TicketLink, useLink } from './Link';
+import { useAcceptedMargins } from './margins';
 import { later } from '../columns/later.tsx';
 import {
   useCallback,
@@ -104,6 +105,9 @@ const PastReceiptModal = later<ComponentProps<typeof import('./Review').PastRece
   (p) => p.close,
 );
 const EditModal = modalLater<ComponentProps<typeof import('./Review').Edit>>(() => import('./Review').then((m) => m.Edit));
+const EditMarginModal = modalLater<ComponentProps<typeof import('./Review').EditMargin>>(() =>
+  import('./Review').then((m) => m.EditMargin),
+);
 const RiskModal = modalLater<Record<string, never>>(() => import('./Review').then((m) => m.Risk));
 const CommandsModal = modalLater<ComponentProps<typeof import('./Commands').Commands>>(() => import('./Commands').then((m) => m.Commands));
 const ShareModal = modalLater<ComponentProps<typeof import('./parts/Shared').Share>>(() => import('./parts/Shared').then((m) => m.Share));
@@ -187,9 +191,21 @@ function AccountBox() {
       </Buffered>
       {p.mode === 'watching' && p.glance && <AccountGlance feed={p.glance} />}
       {p.mode !== 'watching' && connected && (
-        <button className="primary" onClick={() => go('money')}>
-          Money and activity
-        </button>
+        <>
+          <button className="primary" onClick={() => go('money')}>
+            Money and activity
+          </button>
+          <div className="moneyLines">
+            <button className="spread" onClick={() => go('money', undefined, 'withdraw')}>
+              Withdraw
+              <Icon name="arrow" size={13} />
+            </button>
+            <button className="spread" onClick={() => go('money', undefined, 'send')}>
+              Send
+              <Icon name="arrow" size={13} />
+            </button>
+          </div>
+        </>
       )}
       <button onClick={() => popup('risk')}>What can hurt me?</button>
       {p.look && (
@@ -537,6 +553,7 @@ function WorkspaceApp({
     instruct(intent);
   }, []);
   const [accepted, setAccepted] = useState<Draft | null>(null);
+  useAcceptedMargins(accepted);
   const go = useCallback(
     (page: Page, market?: string, part?: string) => {
       show(null);
@@ -783,6 +800,8 @@ function WorkspaceApp({
                 <SharedTradeModal shut={shutModal} props={{ raw: modal.trade }} />
               ) : 'edit' in modal ? (
                 <EditModal shut={shutModal} props={{ item: modal.edit }} />
+              ) : 'margin' in modal ? (
+                <EditMarginModal shut={shutModal} props={{ r: modal.margin }} />
               ) : 'receipt' in modal ? (
                 <PastReceiptModal kept={modal.receipt} close={shutModal} />
               ) : (

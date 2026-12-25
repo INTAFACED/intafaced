@@ -125,7 +125,15 @@ const PositionRow = memo(function PositionRow({
             </small>
           )}
         </td>
-        <td className="extra">{cash(margin)}</td>
+        <td className="extra">
+          {r.marginMode === 'isolated' && !watching ? (
+            <button title="Add or remove margin" aria-label={'Edit ' + base(r.market) + ' margin'} onClick={() => popup({ margin: r })}>
+              {cash(margin)} <Icon name="edit" size={11} />
+            </button>
+          ) : (
+            cash(margin)
+          )}
+        </td>
         <td>
           <button
             disabled={watching}

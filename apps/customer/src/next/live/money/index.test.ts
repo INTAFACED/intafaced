@@ -1603,6 +1603,64 @@ describe('whose money it is', () => {
     expect(money.activity().read()).toMatchObject({ value: { gaps: [expect.stringContaining('isn’t known')] } });
     expect(await money.file({ year: '2026' })).toMatchObject({ refused: 'money.unread' });
   });
+  // Catches: "−$0.16 in fees this week" in the search beside $3.24 on the desk: it was made from the trades alone, without withdrawals and the network.
+  it('tells the search every fee that the results of the week count, and none while a list or a price is missing', async () => {
+    // 1,000 came in and 20.50 was made; 100 went out, and the coin that was bought and sold again left the 0.06 of its fee
+    account('0xann', 'ann', '920.44');
+    history('0xann');
+    const at = Date.now() - 3_600_000;
+    const one = { side: 'buy', price: '2', amount: '5', role: 'taker', builderFee: '0', venueClientOrderId: null, realisedPnl: null };
+    const filledAt = new Date(at).toISOString();
+    w.answers.set(
+      'next-fills-all:0xann',
+      ok([
+        { ...one, fillId: 'futures', symbol: 'ETH-PERP', venueFee: '0.1', feeAsset: 'USDC', filledAt },
+        { ...one, fillId: 'coin', symbol: 'PURR-USDC', venueFee: '0.03', feeAsset: 'PURR', filledAt },
+        { ...one, fillId: 'sold', symbol: 'PURR-USDC', side: 'sell', amount: '4.97', venueFee: '0', feeAsset: 'USDC', filledAt },
+      ]),
+    );
+    const left = { nonce: '7', asset: 'USDC', amount: '100', destination: '0xben', status: 'done', askedAt: filledAt };
+    w.answers.set('next-withdrawals:0xann', ok([{ ...left, fee: { known: false }, networkFee: { known: true, value: '3' } }]));
+    const paidIn = (asset: string) =>
+      ok({
+        network: 'Test',
+        chainId: 84532,
+        from: 0,
+        coins: null,
+        rows: [],
+        costs: [{ hash: '0x9', at, network: 'Test', asset, amount: '0.08', failed: false }],
+      });
+    w.answers.set('passage', paidIn('USDC'));
+    const [{ answersFrom, createRest }, { moneyWith }] = [await import('../rest'), await import('./rooms')];
+    const none = { read: () => ({ is: 'known', value: [], at: 1 }), watch: () => () => undefined };
+    const who = { ...none, read: () => ({ is: 'known', value: { as: 'person' }, at: 1 }) };
+    const { paid } = createRest(none as never, () => ({}) as never);
+    const { told, uncounted } = answersFrom({ who, positions: none, events: none, paid, reach: 0, now: Date.now } as never);
+    expect(moneyWith().results('1W').read()).toMatchObject({ value: { fees: '-3.24' } });
+    const asks = 'what did I pay in fees in the last 7 days?';
+    expect(told(asks)).toMatchObject({
+      title: '−$3.24 in fees in the last 7 days',
+      lines: [
+        { words: 'Trading', amount: '-0.16' },
+        { words: 'Withdrawals', amount: '-3' },
+        { words: 'Network', amount: '-0.08' },
+        { words: 'Funding' },
+      ],
+    });
+    const wallet = [...w.readings].find(([key]) => key.startsWith('next-passage:'))![1];
+    wallet.set(paidIn('AAA'));
+    expect([told(asks), uncounted(asks)]).toEqual([null, expect.stringContaining('What AAA was worth on')]);
+  });
+  it.each([
+    ['next-withdrawals:0xann', no, 'unknown'],
+    ['next-fills-all:0xann', { data: null, failure: null, at: 0 }, 'loading'],
+  ])('knows no fee of the week while %s is missing', async (list, answer, is) => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    w.answers.set(list, answer);
+    const { weekFees } = await import('./rooms');
+    expect(weekFees.read()).toMatchObject({ is });
+  });
   // Catches: "we take nothing", told while nobody knows yet what we take.
   it('says nothing about our part of the fees before it is read', async () => {
     const known = (value: string) => ({ known: true, value });

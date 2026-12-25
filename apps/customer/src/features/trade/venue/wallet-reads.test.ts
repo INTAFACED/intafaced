@@ -123,25 +123,30 @@ const TYPES = [
 
 function door(status: unknown, told: Promise<void> = Promise.resolve()) {
   const asked: string[] = [];
+  const settings: (string | null)[] = [];
   const api = createApiClient({
     fetch: async (input) => {
       const path = new URL(String(input), 'http://app.test').pathname.replace(/^\/api\/v1/, '');
       if (path === '/venue/status') return told.then(() => Response.json(status));
       if (path === '/venue/submit') return Response.json({});
       asked.push(path);
+      if (path === '/venue/leverage') {
+        settings.push(new URL(String(input), 'http://app.test').searchParams.get('fresh'));
+        return Response.json({ venueId: 'hyperliquid-testnet', value: null, asOf: new Date(0).toISOString() });
+      }
       if (path === '/api/trade/trpc/venueOrderLabels.list') return Response.json({ result: { data: { labels: LABELS, types: TYPES } } });
       return Response.json({ venueId: 'hyperliquid-testnet', value: [], asOf: new Date(0).toISOString() });
     },
   });
-  return { api, asked };
+  return { api, asked, settings };
 }
 
-function testNetwork() {
+function testNetwork(answers = VENUE) {
   const sent: { url: string; body: Record<string, unknown> }[] = [];
   const fetchMock = vi.fn(async (url: string, init: { body: string }) => {
     const body = JSON.parse(init.body) as Record<string, unknown>;
     sent.push({ url, body });
-    return new Response(JSON.stringify(VENUE[String(body.type)] ?? null), { status: 200 });
+    return new Response(JSON.stringify(answers[String(body.type)] ?? null), { status: 200 });
   });
   vi.stubGlobal('fetch', fetchMock);
   return sent;
@@ -166,6 +171,40 @@ describe("the desk's own-wallet reads", () => {
       expect(plain.asked).toEqual(['/venue/balances', '/venue/fills']);
     }
     expect(sent).toEqual([]);
+  });
+
+  // Catches: a confirmation losing its request for a new reading on a venue read through the service.
+  it('asks the service for a fresh setting only at confirmation', async () => {
+    const { api, settings } = door(STATUS);
+    const venue = venueApi(api);
+    for (const fresh of [false, true, false]) {
+      const answer = await venue.leverage(OWNER, 'BTC-PERP', undefined, undefined, fresh);
+      expect(answer.ok).toBe(true);
+    }
+    expect(settings).toEqual([null, '1', null]);
+  });
+
+  // Catches: an order relying on a setting another device changed while the review was open.
+  it('reads the leverage again before sending while ordinary looks keep sharing the answer', async () => {
+    const replies = {
+      ...VENUE,
+      meta: { universe: [{ name: 'BTC', szDecimals: 5, maxLeverage: 40 }] },
+      activeAssetData: { leverage: { type: 'cross', value: 5 } },
+    };
+    const requests = testNetwork(replies);
+    const { api, asked } = door({ ...STATUS, walletReads: NAMED });
+    const venue = venueApi(api);
+    const setting = async (fresh = false) => {
+      const answer = await venue.leverage(OWNER, 'BTC-PERP', undefined, undefined, fresh);
+      return answer.ok && answer.data.value;
+    };
+    expect(await setting()).toMatchObject({ leverageBps: 50_000, marginMode: 'cross' });
+    replies.activeAssetData = { leverage: { type: 'isolated', value: 10 } };
+    expect(await setting()).toMatchObject({ leverageBps: 50_000, marginMode: 'cross' });
+    expect(await setting(true)).toMatchObject({ leverageBps: 100_000, marginMode: 'isolated' });
+    expect(await setting()).toMatchObject({ leverageBps: 100_000, marginMode: 'isolated' });
+    expect(requests.filter((r) => r.body.type === 'activeAssetData')).toHaveLength(2);
+    expect(asked).toEqual([]);
   });
 
   it("the page's desk parts share one read of an account, and the person's own submit makes the next read fresh", async () => {
@@ -268,7 +307,12 @@ describe("the desk's own-wallet reads", () => {
       return new Response(JSON.stringify(VENUE[type] ?? null), { status: 200 });
     });
     const reader = walletReader({ venueId: 'hyperliquid-testnet', ...NAMED }, fullFetch, labelsConcurrent);
-    const historySchema = z.object({ venueId: z.string(), asOf: z.string(), orders: z.array(z.object({ order: venueOrderSchema })) });
+    const historySchema = z.object({
+      venueId: z.string(),
+      asOf: z.string(),
+      orders: z.array(z.object({ order: venueOrderSchema })),
+      next: z.string().nullable(),
+    });
     const p1 = reader.read('openOrders', OWNER, asOfOrders);
     const p2 = reader.read('orderHistory', OWNER, historySchema, {});
     await Promise.all([labelsStarted, bothFetched]);
@@ -295,5 +339,84 @@ describe("the desk's own-wallet reads", () => {
     const bad = await reader.read('openOrders', OWNER, z.object({ impossibleField: z.string() }));
     expect(bad).toMatchObject({ ok: false, reason: 'invalid_response', code: 'trade.venue.wallet_read_invalid' });
     expect(!bad.ok && bad.message.length).toBeGreaterThan(0);
+  });
+
+  // Catches: a svc-trade outage failing venueOrderLabels.list blinding direct Hyperliquid openOrders, orderByClientId and orderHistory reads
+  // (e.g. during an OOM), dropping known labels/types overrides, or caching unlabelled history so missing IDs are not retried on recovery.
+  it('returns direct Hyperliquid orders when labels RPC fails, preserves known labels and types, and retries missing IDs on recovery (project-state#5683)', async () => {
+    const abId = '0x000000000000000000000000000000ab';
+    const cdId = '0x000000000000000000000000000000cd';
+    const marketId = '0x00000000000000000000000000000013';
+    const fullFetch: typeof fetch = vi.fn(async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return new Response(JSON.stringify(VENUE[String(body.type)] ?? null), { status: 200 });
+    });
+    const asOfOrders = z.object({ venueId: z.string(), asOf: z.string(), value: z.array(venueOrderSchema) });
+    const asOfOrder = z.object({ venueId: z.string(), asOf: z.string(), value: venueOrderSchema.nullable() });
+    const historySchema = z.object({
+      venueId: z.string(),
+      asOf: z.string(),
+      orders: z.array(z.object({ order: venueOrderSchema })),
+      next: z.string().nullable(),
+    });
+
+    // Cold outage: labels RPC fails from the start -> live venue orders still return without throwing away the exchange answer.
+    let fail = true;
+    let recovered = false;
+    const labelsRpc = vi.fn<OwnOrderLabels>(async () => {
+      if (fail) return { ok: false, reason: 'unreachable', code: 'edge.upstream_unavailable', message: 'TEST svc-trade down', status: 502 };
+      return {
+        ok: true,
+        data: {
+          labels: new Map([[abId, 'my-dip-buy'], ...(recovered ? ([[cdId, 'second-label']] as const) : [])]),
+          types: new Map([
+            [abId, 'limit'],
+            [marketId, 'market'],
+          ]),
+        },
+      };
+    });
+    const reader = walletReader({ venueId: 'hyperliquid-testnet', ...NAMED }, fullFetch, labelsRpc);
+
+    const openDown = await reader.read('openOrders', OWNER, asOfOrders);
+    expect(openDown.ok).toBe(true);
+    expect(openDown.ok && openDown.data.value).toHaveLength(2);
+
+    const singleDown = await reader.read('orderByClientId', OWNER, asOfOrder, abId);
+    expect(singleDown.ok).toBe(true);
+    expect(singleDown.ok && singleDown.data.value?.venueClientOrderId).toBe(abId);
+
+    const histDown = await reader.read('orderHistory', OWNER, historySchema, {});
+    expect(histDown.ok).toBe(true);
+    expect(histDown.ok && histDown.data.orders).toHaveLength(3);
+
+    // Service recovers -> missing IDs were NOT marked seen and degraded history was NOT cached,
+    // so a cursor page read (`before`) within 5s still fetches fresh labels instead of reusing unlabelled history.
+    fail = false;
+    const histCursorUp = await reader.read('orderHistory', OWNER, historySchema, { before: marketId });
+    expect(histCursorUp.ok && histCursorUp.data.orders.find((o) => o.order.venueClientOrderId === abId)?.order.label).toBe('my-dip-buy');
+    const openUp = await reader.read('openOrders', OWNER, asOfOrders);
+    expect(openUp.ok && openUp.data.value.find((o) => o.venueClientOrderId === abId)?.label).toBe('my-dip-buy');
+    const histUp = await reader.read('orderHistory', OWNER, historySchema, {});
+    expect(histUp.ok && histUp.data.orders.find((o) => o.order.venueClientOrderId === marketId)?.order.type).toBe('market');
+
+    // Submit clears seen (forgetOwnReads), then svc-trade dies again -> previously known labels & types for this owner stay intact!
+    reader.forgetOwnReads('order');
+    fail = true;
+    const openDegraded = await reader.read('openOrders', OWNER, asOfOrders);
+    expect(openDegraded.ok && openDegraded.data.value.find((o) => o.venueClientOrderId === abId)?.label).toBe('my-dip-buy');
+    const histDegraded = await reader.read('orderHistory', OWNER, historySchema, {});
+    expect(histDegraded.ok && histDegraded.data.orders.find((o) => o.order.venueClientOrderId === marketId)?.order.type).toBe('market');
+
+    // Another owner reading during the outage must NEVER inherit OWNER's cached labels/types.
+    const OTHER_OWNER = '0x00000000000000000000000000000000000000BB';
+    const otherDown = await reader.read('openOrders', OTHER_OWNER, asOfOrders);
+    expect(otherDown.ok && otherDown.data.value.find((o) => o.venueClientOrderId === abId)?.label).toBeNull();
+
+    // Service recovers again -> new label for cdId is fetched on retry.
+    fail = false;
+    recovered = true;
+    const openRecovered = await reader.read('openOrders', OWNER, asOfOrders);
+    expect(openRecovered.ok && openRecovered.data.value.find((o) => o.venueClientOrderId === cdId)?.label).toBe('second-label');
   });
 });

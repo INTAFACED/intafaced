@@ -493,7 +493,7 @@ export interface Lasts {
 
 /** What could hurt this person, worst first. Arithmetic only, no guess. `fix` is one step away from its review. */
 export interface Danger {
-  /** `stop fired`: a part of it is still being sold, and nothing one presses makes that surer. `weekend`: its price from outside pauses. `away`: something of yours works only while a page is open. */
+  /** `stop fired`: a part of it is still being sold, and nothing one presses makes that surer. `weekend`: its price from outside pauses. `away`: something of yours works only while a page is open. `bill`: an upcoming bill no longer has enough cash left to pay it. */
   kind:
     | 'no stop'
     | 'stop fired'
@@ -506,7 +506,8 @@ export interface Danger {
     | 'funding'
     | 'crash'
     | 'weekend'
-    | 'away';
+    | 'away'
+    | 'bill';
   market: MarketId | null;
   words: string;
   /** What it costs in the case that `when` names. No ceiling: a price can go farther. `words` say this same figure, so a screen shows one of the two. */
@@ -589,6 +590,11 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
       /** For a limit. On a market order: the worst price it may get, where that has to be nearer than the usual bound (`slip`). */
       price?: Dec;
       leverage?: Dec;
+      /**
+       * Whether it shares the account's margin or stands on its own. Set before the order goes, together with `leverage`, and only while nothing is
+       * open in this market. Absent: as the market stands (`Plug.setting`).
+       */
+      marginMode?: 'cross' | 'isolated';
       stop: Dec | 'none';
       target: Dec | 'none';
       /**
@@ -607,6 +613,30 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
       closesOnly?: boolean;
       /** How far a market order may run from the best price, as a share. The person's own setting when absent. */
       slip?: Dec;
+    }
+  /**
+   * Several resting limit orders across a price band, reviewed once and sent one after another, the one the price meets first in front. Each is
+   * an order of its own with a key of its own. One that is turned down or has no answer ends the press: nothing after it leaves.
+   */
+  | {
+      do: 'ladder';
+      market: MarketId;
+      side: Side;
+      /** Of all its orders together. `risk`: what goes if every one of them fills and the stop fires. */
+      size: Size;
+      /** The two ends of the band, in either order. */
+      from: Dec;
+      to: Dec;
+      /** How many orders: 2 to 10. */
+      count: number;
+      leverage?: Dec;
+      /** `rests` when absent; `maker only` is post only, for every one of them. */
+      lasts?: 'rests' | 'maker only';
+      /** The same for every one of them, each signed together with its order. */
+      stop: Dec | 'none';
+      target: Dec | 'none';
+      /** As for one order (`open`). */
+      cover?: 'as meant' | 'yes' | 'no';
     }
   /**
    * `stopTo: 'entry'` is the price at which the whole trade loses nothing, its fees and funding included. `stopTo` and `targetTo` go
@@ -657,6 +687,11 @@ export interface TopUp {
   /** What became of each, the newest first. */
   adds: readonly { amount: Dec; time: Time; state: 'sending' | 'added' | 'refused'; why?: string }[];
 }
+/** How a market is set for the next trade in it. */
+export interface Setting {
+  leverage: Dec;
+  marginMode: 'cross' | 'isolated';
+}
 export interface Problem {
   /** The field it belongs to, so that a screen can say it there. */
   field: 'size' | 'price' | 'stop' | 'target' | 'leverage' | 'market' | 'account' | 'to' | 'most';
@@ -691,6 +726,13 @@ export interface Preview {
    */
   moves?: readonly { order: string; side: 'buy' | 'sell'; size: Dec; from: Dec; to: Dec }[];
   ifStopNow?: Dec | null;
+  /**
+   * For `ladder`: each order in the order in which they are sent, with its exact price, its size, what it is worth and the margin it keeps. Every
+   * other figure is of all of them together, as if all had filled.
+   */
+  rungs?: readonly { price: Dec; size: Dec; value: Dec; margin: Dec | null }[];
+  /** For `ladder`: the average entry once all of it has filled, weighted by size, its last digit rounded against the person. */
+  average?: Dec | null;
   size: Dec | null;
   value: Dec | null;
   margin: Dec | null;
@@ -795,8 +837,60 @@ export interface Preview {
    * where nobody can read how the trade began, and then `ifStop` is null. Never say it as what the whole trade makes. */
   aheadIfStop?: Dec | null;
   aheadIfTarget?: Dec | null;
+  /**
+   * What this drafted order does to other open trades (shared-margin contagion) and upcoming bills over the next 45 days,
+   * together with the smallest cut in whole steps that keeps them safe. Absent when no size is drafted yet.
+   */
+  impact?: DraftImpact;
   before: Short;
   after: Short;
+}
+
+/** An upcoming bill the person wants kept safe over the next 45 days (for example rent on the 1st). Empty until the person enters one. */
+export interface Bill {
+  readonly id: string;
+  readonly name: string;
+  readonly amount: Dec;
+  /** Calendar due date in UTC milliseconds, when entered as a date. */
+  readonly dueAt?: Time;
+  /** Whole days until due (0..45) when `dueAt` is absent. */
+  readonly dueDays: number;
+  /** True when already covered outside the trading account so the order check leaves it aside. */
+  readonly locked?: boolean;
+}
+
+/** What a drafted order does to other open trades and upcoming bills, and the smallest cut that keeps them safe. */
+export interface DraftImpact {
+  readonly status: 'safe' | 'danger' | 'unknown';
+  readonly unknownReasons: readonly string[];
+  readonly withdrawableBefore: Dec | null;
+  readonly withdrawableAfter: Dec | null;
+  readonly tradesInDanger: readonly {
+    readonly market: MarketId;
+    readonly side: Side;
+    readonly liqBefore: Dec | null;
+    readonly liqAfter: Dec | null;
+    readonly roomBefore: Dec | null;
+    readonly roomAfter: Dec | null;
+    readonly reasons: readonly ('liquidated_now' | 'stop_invalidated' | 'near_liquidation' | 'liquidated_in_crash' | 'unknown')[];
+  }[];
+  readonly billsInDanger: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly amount: Dec;
+    readonly dueDays: number;
+    readonly shortfallBefore: Dec | null;
+    readonly shortfallAfter: Dec | null;
+    readonly beforeLiquidation: boolean;
+  }[];
+  readonly smallestCut: {
+    readonly is: 'none_needed' | 'cut' | 'skip_order' | 'unknown';
+    readonly maxSafeSize: Dec | null;
+    readonly minCutBase: Dec | null;
+    readonly minCutQuote: Dec | null;
+    readonly belowMinOrder: boolean;
+    readonly why?: string;
+  };
 }
 
 /** Costs in dollars, zero or more. The three parts add up exactly to `total`. */
@@ -895,6 +989,11 @@ export type Outcome =
         state: 'done' | 'refused' | 'unanswered';
         /** What filled before a partial refusal, in base. Present only when some size already went through. */ filled?: Dec;
         /** What the trade it closed earned: its `Trade.result`. */ result?: Dec;
+        /**
+         * Only of one order of a `ladder`: whether that order is there or has filled, whatever became of the stop and the target that came with it. Absent:
+         * this part is something else, such as the leverage that was set first.
+         */
+        placed?: boolean;
       }[];
       /** Several markets: what everything this press closed earned, fees and funding included, the sum of its `parts`. Of one market says `Plug.records`. */
       earned?: Dec;
@@ -1079,10 +1178,17 @@ export interface Plug {
   /** The same list for a screen that only says that there is an answer, and not which: watching this one never counts as heard. */
   became?: Live<readonly Told[]>;
   watchlist: Live<readonly MarketId[]> & { set(next: readonly MarketId[]): void };
+  /** Upcoming bills over the next 45 days that this person wants kept safe while trading. Empty until entered; scoped per account. */
+  bills?: Live<readonly Bill[]> & { set(next: readonly Bill[]): void };
 
   preview(draft: Draft): Preview;
   /** A read used by a preview has finished. Ask again for this draft, since the answer can be for any market. */
   readonly previewChanges?: Live<number>;
+  /**
+   * The leverage and the margin a new trade in this market would use if its draft names none. Optional: without it, and while it
+   * loads or can't be read, a screen names no margin (`Market.isolatedOnly` says it for a market that has only its own).
+   */
+  setting?(market: MarketId): Live<Setting>;
   /**
    * For an open trade with its own margin: how much has to go in, or can come out, for the exchange to close it by force at this price. Never
    * less than it takes. Null: that price is where it is now, or it can't be told yet. A `preview` of a `margin` draft reads what it needs.
