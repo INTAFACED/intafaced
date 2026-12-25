@@ -15,7 +15,7 @@ import { MoneyRoom } from './money.tsx';
 import type { RoomProps } from './stage.tsx';
 
 // The picture is drawn on a canvas, and nothing here is about it.
-vi.mock('./money-picture.tsx', () => ({ CENT: 0.01, Picture: () => null }));
+vi.mock('./money-picture.tsx', () => ({ CENT: 0.01, Picture: ({ children }: { children?: unknown }) => children }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T,
@@ -101,7 +101,9 @@ test.each([
   },
 );
 
-const wallet = (read: Place['read'], value = '0'): readonly Place[] => [partial<Place>({ where: 'wallet', read, value })],
+const wallet = (read: Place['read'], value = '0'): readonly Place[] => [
+    partial<Place>({ where: 'wallet', read, value, mayLeave: value, stuck: [], at: 0 }),
+  ],
   unread: readonly Gap[] = [
     partial<Gap>({
       id: 'wallet-Base',
@@ -168,6 +170,12 @@ test('only a wallet that was read and holds nothing begins with adding money, an
 
   anew();
   expect(show(wallet('known', '12'))).toBe('Move');
+  const share = (): string | null | undefined => box.querySelector('.m-keys small')?.textContent;
+  expect(share()).toContain('100.0%, can leave');
+  // Catches: "100.0%, can leave" beside the wallet while another place can't be read (seen on the Mac, 25 Dec 2026)
+  show(wallet('known', '12'), unread);
+  expect(box.querySelector('.m-keys b')?.textContent).toBe('$12.00');
+  expect(share()).not.toContain('%');
   expect(show(wallet('known'))).toBe('Move');
   act(() => root.unmount());
 });
