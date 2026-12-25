@@ -163,7 +163,11 @@ export const same = (a: VenuePosition | null, b: VenuePosition | null) =>
 const restingIds = (f: Facts) =>
   f.orders
     .filter((o) => o.symbol === f.market.symbol)
-    .map((o) => `${o.venueClientOrderId ?? o.venueOrderId}:${canonical(o.remaining)}:${o.trigger ? canonical(o.trigger.price) : ''}`)
+    .map((o) => {
+      // A fired exit can still be open for its full size, but it no longer guards the position.
+      const exit = o.trigger ? `${canonical(o.trigger.price)}:${o.trigger.state}` : '';
+      return `${o.venueClientOrderId ?? o.venueOrderId}:${canonical(o.remaining)}:${exit}`;
+    })
     .sort()
     .join();
 export const unchanged = (then: Facts, now: Facts) => same(positionIn(then), positionIn(now)) && restingIds(then) === restingIds(now);
