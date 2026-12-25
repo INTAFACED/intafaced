@@ -29,7 +29,7 @@ import type { Deal, DealOrder } from '../../plug/deal.ts';
 import type { Leaving } from '../../plug/waits.ts';
 import type { Activity, Line, Money, Move } from '../../plug/money.ts';
 import { Story } from './activity-story.tsx';
-import { Brings, soon, type Soon } from '../columns/home.tsx';
+import { Brings, MadeOf, soon, type Soon } from '../columns/home.tsx';
 import { HouseIs, usePlug, type House } from '../columns/kit.tsx';
 import { isHeard } from '../columns/left.ts';
 import { received, type Page } from '../columns/trail.ts';
@@ -38,6 +38,7 @@ import { useKept } from '../columns/kept.ts';
 import { asked, useAskedTime } from './asked.tsx';
 import { useLines as macLines } from './home.tsx';
 import { EndsFoot, WhatSum } from './sums.tsx';
+import { Everything } from './stage-lists.tsx';
 import { LostIs, Receipt } from './stage-sure.tsx';
 import { ENTER } from '../../base/keys.ts';
 import { still } from '../../base/known.ts';
@@ -469,6 +470,48 @@ test('a recent practice copy reopens until dismissed, and a later copy can tell 
   expect(read(now - 3_600_000)).toBe('Home');
   expect(read(now - 1_000)).toBe('Close reading');
   expect(read(now - 25 * 3_600_000)).toBe('Home');
+});
+
+// Catches: Glass rounding 1.005 down and three equal holdings adding up to 99.9% even when each line looks right.
+test('the breakdown and the open form share exact cents and only count a complete split', () => {
+  const coin = (asset: string, value: string | null, more: Partial<Holding> = {}) =>
+      partial<Holding>({ asset, amount: '1', where: 'wallet', value, ...more }),
+    listed = (extra: string | null) => [
+      coin('BTC', '1'),
+      coin('BTC', extra, { where: 'trading', onItsWay: true, ...(extra === '0.005' ? { cents: '0' } : {}) }),
+      coin('SOL', '1.005', { cents: '1.01' }),
+      coin('ETH', '1.005'),
+      coin('ETH', '500', { where: 'trading', aside: true }),
+    ],
+    holdings = cell<readonly Holding[]>(listed('0.005')),
+    past = cell([]),
+    change = still<Change>({ is: 'loading' });
+  draw(
+    <>
+      <Everything />
+      <MadeOf still />
+    </>,
+    {
+      account: cell(partial<Account>({ everything: '3.015' })),
+      holdings,
+      worth: () => past,
+      change: () => change,
+    },
+  );
+  const amounts = () => Array.from(box.querySelectorAll('.l-made em'), (el) => el.textContent),
+    both = (shares: string[]) => {
+      for (const rows of ['.l-made small', '.madeof .n'])
+        expect(Array.from(box.querySelectorAll(rows), (el) => el.textContent)).toEqual(shares);
+    };
+  expect(box.querySelector('.l-lead strong')?.textContent).toBe('$3.02');
+  expect(amounts()).toEqual(['$1.00', '$1.01', '$1.01']);
+  both(['33.4%', '33.3%', '33.3%']);
+  act(() => holdings.set(listed(null)));
+  expect(amounts()).toEqual(['$1.01', '$1.01', '–']);
+  both(['–', '–', '–']);
+  for (const bar of box.querySelectorAll<HTMLElement>('.l-made .l-bar b,.madeof .bar i')) expect(bar.style.width).toMatch(/^0(px|%)?$/);
+  act(() => holdings.set(listed('1.01')));
+  both(['50.0%', '25.0%', '25.0%']);
 });
 
 // Catches: the panel dropped a dollar on negative half steps while the chart rounded up. Both got the right unrounded change.
