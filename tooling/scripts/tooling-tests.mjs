@@ -7,9 +7,6 @@ import { spawn } from 'node:child_process';
 
 const ROOT = process.cwd();
 const DIR = join(ROOT, 'tooling');
-export const NEEDS_BUILD = {
-  'tooling/lint/deep-entries.test.mjs': 'apps/customer/dist/index.html',
-};
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.turbo']);
 const TIMEOUT_MS = 5 * 60_000;
 const FILE_TIMEOUT_MS = Math.min(3 * 60_000, Number(process.env.TOOLING_TESTS_FILE_TIMEOUT_MS) || Infinity);
@@ -29,8 +26,7 @@ export function testFiles(dir = DIR) {
     }
   };
   if (existsSync(dir)) walk(dir);
-  const elsewhere = new Set(Object.keys(NEEDS_BUILD));
-  return found.filter((f) => !elsewhere.has(f)).sort();
+  return found.sort();
 }
 
 function tapCounts(output) {

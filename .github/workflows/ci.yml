@@ -490,21 +490,6 @@ jobs:
         run: |
           if [ -f apps/customer/dist/index.html ]; then pnpm --filter @intafaced/customer test:deployment
           else echo "the Customer app was not built: nothing to test"; fi
-      - name: Tooling tests that need the build
-        env:
-          FULL: ${{ needs.changes.outputs.full }}
-        run: |
-          list=$(node -e "import('./tooling/scripts/tooling-tests.mjs').then((m) => { for (const e of Object.entries(m.NEEDS_BUILD)) console.log(e.join(' ')) })")
-          [ -n "$list" ] || { echo "::error::NEEDS_BUILD is empty or unreadable"; exit 1; }
-          files=()
-          while read -r f out; do
-            [ -f "$f" ] || { echo "::error::NEEDS_BUILD names $f, which does not exist"; exit 1; }
-            if [ -f "$out" ]; then files+=("$f")
-            elif [ "$FULL" = true ]; then echo "::error::the whole repo was built, but $out, which $f reads, is not there"; exit 1
-            else echo "not run: $f (this change did not build $out)"; fi
-          done <<< "$list"
-          if [ ${#files[@]} -gt 0 ]; then node --test "${files[@]}"
-          else echo "this change built nothing a NEEDS_BUILD test reads: nothing to test"; fi
       - name: Name the type errors
         if: failure()
         run: |

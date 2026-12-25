@@ -2,7 +2,6 @@
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { NEEDS_BUILD } from '../scripts/tooling-tests.mjs';
 import { allEdges, pathReadEdges } from './cross-package-reads.mjs';
 import { reachesLook } from './look-paths.mjs';
 import { building } from './phase.mjs';
@@ -53,19 +52,15 @@ const GATE_BASENAMES = new Set(['AGENTS.md', 'CLAUDE.md', 'SKILL.md']);
 const PRODUCT_DIRS = /^(apps|services|packages)\//;
 
 // The packages whose tests read these files of ours outside the packages: they name one, or a tooling script that does.
-// A tooling test that needs a package built reads that package's.
 export function outsideReaders(files, root = ROOT) {
   if (!files.length) return {};
   const scripts = execFileSync('git', ['ls-files', 'tooling'], { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 })
     .split('\n')
-    .filter((f) => /\.(?:m?js|sh)$/.test(f) && (NEEDS_BUILD[f] || !f.includes('.test.')))
+    .filter((f) => /\.(?:m?js|sh)$/.test(f) && !f.includes('.test.'))
     .map((f) => [f, readFileSync(`${root}/${f}`, 'utf8')]);
   const read = new Set(files);
   for (const f of read) for (const [script, text] of scripts) if (text.includes(`/${f.split('/').pop()}`)) read.add(script);
-  const built = Object.keys(NEEDS_BUILD)
-    .filter((test) => read.has(test))
-    .map((test) => NEEDS_BUILD[test].split('/dist/')[0]);
-  return Object.fromEntries([...Object.keys(pathReadEdges([...read], root)), ...built].map((reader) => [reader, files]));
+  return Object.fromEntries(Object.keys(pathReadEdges([...read], root)).map((reader) => [reader, files]));
 }
 const isOutside = (f) => !PRODUCT_DIRS.test(f) && !isRustFile(f) && (/^(?:tooling|\.github)\//.test(f) || isGateFile(f));
 const outside = (files) => files.map(posix).filter((f) => isOutside(f) && !FULL_TRIGGERS.some((t) => matchesPrefix(f, t)));

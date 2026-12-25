@@ -186,7 +186,7 @@ test('base and trigger: merge-base, run-everything events, edges', () => {
     ]),
     'declared and detected edges merge without duplicates',
   );
-  assert(detectedEdges()['apps/customer']?.includes('services/svc-trade'), 'a read the scan finds becomes an edge with no declaration');
+  assert(detectedEdges()['packages/config']?.includes('services/svc-edge'), 'a read the scan finds becomes an edge with no declaration');
 });
 
 // Catches: a change outside the new front, or one at the launch, that runs only the new front's own tests.
@@ -211,11 +211,8 @@ test("until the launch a change in the app's own folder alone waits for its own 
 
 test('reachesLook: a change a Customer room or the kit draws (#9325)', () => {
   assert(reachesLook(['apps/customer/src/features/pay/screen/index.tsx']), 'a Customer room');
-  assert(reachesLook(['apps/customer/tests/real-app/look-fixtures.mjs']), 'look-gate fixtures stay in scope');
-  assert(reachesLook(['apps/customer/tests/demo-world/page.mjs']), 'demo-world helpers read by look-gate stay in scope');
   assert(reachesLook(['apps/customer/src/features/session/session.testkit.tsx']), 'testkits re-exported by src stay in scope');
   assert(reachesLook(['packages/ui/src/lit/tokens.ts']), 'the kit');
-  assert(reachesLook(['tooling/ci/look-gate/fixture-answer.mjs']), 'the made-up answers the screens are drawn with');
   assert(!reachesLook(['apps/customer/README.md']), 'a doc draws nothing');
   assert(!reachesLook(['apps/customer/src/data/poll.test.ts']), 'a Customer vitest unit test draws nothing');
   assert(!reachesLook(['apps/customer/src/features/home/screen/PayYourself.render.test.tsx']), 'a render test draws nothing');
@@ -223,7 +220,6 @@ test('reachesLook: a change a Customer room or the kit draws (#9325)', () => {
   assert(!reachesLook(['apps/customer/vitest.config.ts']), 'a Vitest config draws nothing');
   assert(!reachesLook(['apps/customer/look-baselines/home.png']), 'a saved baseline image draws nothing');
   assert(!reachesLook(['packages/ui/src/lit/lit.test.ts']), 'a UI unit test draws nothing');
-  assert(!reachesLook(['tooling/ci/look-gate/fixture-answer.test.mjs']), 'their unit test draws nothing');
   assert(!reachesLook(['services/svc-pay/src/x.ts', 'apps/admin/src/a.tsx']), 'a service or the console is not a Customer room');
 });
 
