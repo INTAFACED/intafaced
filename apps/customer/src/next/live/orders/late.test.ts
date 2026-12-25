@@ -38,12 +38,13 @@ type Ask = (...asked: unknown[]) => Promise<unknown>;
 /** The same exchange, each answer of it as late as `takes` says. What it was told to do is done all the same, also when nobody hears of it. */
 function lateOne() {
   const x = exchange();
-  const now = { takes: 0 };
+  const now = { takes: 0, /** Nothing is made ready any more: that step has no answer. */ unready: false };
   const slowed = (ask: Ask, name: string): Ask => {
     const writes = name === 'submit' || name === 'prepare' || name === 'moveTrigger';
     const most = name === 'prepare' ? READY_MS : GIVES_UP_MS;
     return async (...asked) => {
       const { takes } = now;
+      if (now.unready && name === 'prepare') return { ok: false, reason: 'uncertain', message: 'TEST no answer' };
       if (takes === 0) return ask(...asked);
       const said = sleep(takes / 2)
         .then(() => ask(...asked))
@@ -333,9 +334,10 @@ describe('what is said once the exchange has answered', () => {
     const made = await reviewed(tab, close);
     now.takes = 3_000;
     const { said, after } = await timed(tab.send(made));
-    expect(said).toMatchObject({ result: 'accepted', filled: '0.4' });
-    // The last look (2.5 s at most), making it ready (3 s), the order itself (3 s), and less than a second more.
-    expect(after).toBeLessThanOrEqual(9_500);
+    // Nothing is left, and that is what the account shows: it is never told from the order alone.
+    expect(said).toMatchObject({ result: 'accepted', filled: '0.4', left: null });
+    // The last look (2.5 s at most), making it ready (3 s), the order itself (3 s), the account (3 s), and less than a second more.
+    expect(after).toBeLessThanOrEqual(12_500);
     // Its answer is there, so nobody reads "no answer yet" beside it.
     expect(tab.holds.read()).toMatchObject({ value: [] });
     // Whoever trades on right away waits for the turn, and isn't sent back.
@@ -343,6 +345,28 @@ describe('what is said once the exchange has answered', () => {
     expect((await timed(tab.send(next))).said).toMatchObject({ result: 'accepted', filled: '0.4', protected: true });
     await vi.advanceTimersByTimeAsync(60_000);
     expect(stopsOf(x)).toEqual(['48000']);
+  });
+
+  // Catches: a receipt that says "Unconfirmed" or "Checking" for good, because it was written before the account was read.
+  it('says what is left and that it is protected, once the account shows it, also when that comes late', async () => {
+    const { now, tab } = await open();
+    now.takes = 3_000;
+    expect((await timed(tab.send(await reviewed(tab, lift)))).said).toMatchObject({ result: 'accepted', protected: true });
+    const part = (await timed(tab.send(await reviewed(tab, half)))).said;
+    expect(part).toMatchObject({ result: 'accepted', left: { side: 'long', size: '0.2' }, protected: true });
+    const more = { ...buy, size: { in: 'base', amount: '0.1' }, stop: '49000' } as Draft;
+    expect((await timed(tab.send(await reviewed(tab, more)))).said).toMatchObject({ result: 'accepted', protected: true });
+  });
+
+  // Catches: an order whose first step has left, and which then tries for ever to make the next one ready: no answer, and a market that stays shut.
+  it('ends in its time also after a first step has left, and says what isn’t there', async () => {
+    const { x, now, tab } = await open();
+    const made = await reviewed(tab, { do: 'flip', market: BTC, stop: 'none' } as Draft);
+    x.state.onTheWay = () => (now.unready = true);
+    const { said, after } = await timed(tab.send(made));
+    expect(after).toBeLessThanOrEqual(60_000);
+    expect(JSON.stringify(said)).toContain('The new short wasn');
+    expect([x.held(BTC), x.took.length]).toEqual(['0', 1]);
   });
 
   // Catches: an old stop that couldn't be taken away behind a close that was told already, and nobody hears of it.

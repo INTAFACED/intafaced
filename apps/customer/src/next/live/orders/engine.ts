@@ -284,7 +284,7 @@ const WAITS_MS = 2_500;
 const RECENT_MS = 60_000;
 /** So long nobody is offered a second close beside one that has no answer: it is found out first. After that the way out is open again. */
 const CLOSE_HELD_MS = 30_000;
-/** Once the exchange has answered for what was asked, what is only tidied up or looked at after it is waited for this long before the person hears. */
+/** Once the account shows that everything is closed, what is only tidied up after it is waited for this long before the person hears. */
 const TOLD_MS = 800;
 /** How long whatever comes next in a market waits for what is still tidied up there. */
 const TIDY_WAITS_MS = 15_000;
@@ -512,6 +512,13 @@ export function createOrders(deps: OrdersDeps) {
       if (doubts.size > 0) looks.set({ is: 'known', value: Date.now(), at: Date.now() });
     }
     return answer;
+  };
+
+  /** What is open and what rests there now. What only a review needs, such as a permission, isn't waited for. */
+  const look = async (market: string) => {
+    const heard: { first?: (now: { readonly ok: true; readonly facts: Facts }) => void } = {};
+    const first = new Promise<{ readonly ok: true; readonly facts: Facts }>((resolve) => (heard.first = resolve));
+    return Promise.race([read(market, false, (facts) => heard.first?.({ ok: true, facts })), first]);
   };
 
   /** Trades that began before the account's own reads: read once, and kept for as long as the position is the same one. */
@@ -1301,11 +1308,10 @@ export function createOrders(deps: OrdersDeps) {
       parts.push({ ...last, words: [sentence(last.words), words].join(' ') });
     };
     const placed = new Set<string>();
-    /** What was asked for has its answer: the person hears it in a moment, whatever else still runs. */
     let saysIn: ReturnType<typeof setTimeout> | undefined;
     /** How much had gone wrong when the person heard it. Null: they didn't yet. */
     let early: number | null = null;
-    const endedAs = (did: Extract<Sent, { is: 'taken' }>, after: Awaited<ReturnType<typeof read>> | null): Outcome => {
+    const endedAs = (did: Extract<Sent, { is: 'taken' }>, after: Awaited<ReturnType<typeof look>> | null): Outcome => {
       const position = after?.ok ? positionIn(after.facts) : null;
       // One order says what is left of the trade. Where a press was several, no one sum of what filled says it.
       const [one, ...others] = steps.filter((step) => step.do === 'order');
@@ -1326,27 +1332,27 @@ export function createOrders(deps: OrdersDeps) {
         ...(parts.length > 1 || steps[0]?.moves ? { parts: [...parts] } : {}),
       };
     };
-    const answers = () => {
+    /**
+     * The whole trade is closed, and the account shows it: that is what was asked for. It holds nothing any more, the page reads what it did, and the person
+     * hears it in a moment, whatever is still tidied up behind it.
+     */
+    const flat = (facts: Facts) => {
       const did = main;
-      if (saysIn !== undefined || did === null) return;
+      if (saysIn !== undefined || did === null || !ordered) return;
+      try {
+        holdsHere.drop(mine.id);
+      } catch {
+        // It stays on the list, where it is asked about again: it can hold an order back, never send one twice.
+      }
+      tellHolds();
+      moved?.(market);
       saysIn = setTimeout(() => {
         early = failed().length;
-        says(endedAs(did, null));
+        says(endedAs(did, { ok: true, facts }));
       }, TOLD_MS);
     };
     for (const [i, step] of steps.entries()) {
       const { moves } = step;
-      // Nothing that was asked for is still to come: only what it leaves behind.
-      if (ordered && saysIn === undefined && steps.slice(i).every((one) => one.do === 'sweep')) {
-        try {
-          holdsHere.drop(mine.id);
-        } catch {
-          // It stays on the list, where it is asked about again: it can hold an order back, never send one twice.
-        }
-        tellHolds();
-        moved?.(market);
-        answers();
-      }
       if (step.do === 'keep' && (moves ? moves !== filled : !gone)) continue;
       if (moves && moves === over && step.do !== 'keep') continue;
       at = i;
@@ -1378,7 +1384,9 @@ export function createOrders(deps: OrdersDeps) {
       }
       const before = hold.sent.length;
       // It threw before anything was noted as sent: nothing went out. After that, nobody knows.
-      const sent = await sendStep(step, facts, note, judgedAt).catch((): Sent =>
+      // Nothing that was asked for is still to come: only what it leaves behind.
+      const last = steps.slice(i).every((one) => one.do === 'sweep');
+      const sent = await sendStep(step, facts, note, judgedAt, last ? flat : undefined).catch((): Sent =>
         hold.sent.length > before
           ? { is: 'unanswered' }
           : { is: 'refused', refusal: { refused: 'next.failed', words: 'That went wrong before anything was sent.' } },
@@ -1469,8 +1477,7 @@ export function createOrders(deps: OrdersDeps) {
     }
     if (mine.draft.do === 'margin') own.delete(olderKey(facts));
     // A press for several markets leaves nothing to look at: every close has looked itself, and the screen reads it all again.
-    if (!reads) answers();
-    const after = reads ? null : await read(market);
+    const after = reads ? null : await look(market);
     clearTimeout(saysIn);
     // The person was told already, and this went wrong behind it: it is said on its own.
     const since = early === null ? [] : failed().slice(early);
@@ -1507,7 +1514,14 @@ export function createOrders(deps: OrdersDeps) {
     );
   }
 
-  async function sendStep(step: Step, facts: Facts, note: Note, judgedAt: string | null = null): Promise<Sent> {
+  /** `flat`: hears of an account that shows nothing open any more, before what still rests there is cancelled. */
+  async function sendStep(
+    step: Step,
+    facts: Facts,
+    note: Note,
+    judgedAt: string | null = null,
+    flat?: (facts: Facts) => void,
+  ): Promise<Sent> {
     switch (step.do) {
       case 'order':
         return sendOrder(step, facts, note, judgedAt);
@@ -1534,7 +1548,7 @@ export function createOrders(deps: OrdersDeps) {
       case 'keep':
         return keep(step, facts, note);
       case 'sweep':
-        return sweep(step, facts, note);
+        return sweep(step, facts, note, flat);
     }
   }
 
@@ -1666,14 +1680,20 @@ export function createOrders(deps: OrdersDeps) {
   }
 
   /** Cancels what a close leaves behind. A stop goes only when the exchange shows that nothing is open any more. */
-  async function sweep({ orders, whole: all }: Extract<Step, { do: 'sweep' }>, { market: { symbol } }: Facts, note: Note): Promise<Sent> {
+  async function sweep(
+    { orders, whole: all }: Extract<Step, { do: 'sweep' }>,
+    { market: { symbol } }: Facts,
+    note: Note,
+    flat?: (facts: Facts) => void,
+  ): Promise<Sent> {
     const nothing: Sent = { is: 'taken', filled: '0', price: null, ids: [], parts: [] };
-    for (let look = 0; look < 4; look += 1) {
-      if (look > 0) await pause();
-      const now = await read(symbol);
+    for (let looks = 0; looks < 4; looks += 1) {
+      if (looks > 0) await pause();
+      const now = await look(symbol);
       if (!now.ok) continue;
       const open = positionIn(now.facts) !== null;
-      if (open && all && look < 3) continue;
+      if (!open) flat?.(now.facts);
+      if (open && all && looks < 3) continue;
       const entries = orders === 'cancel' ? now.facts.orders.filter((o) => o.symbol === symbol && !o.reduceOnly) : [];
       const gone = namesOf([...entries, ...(open ? [] : leftovers(now.facts))]);
       if (gone.length === 0) return nothing;
@@ -1726,8 +1746,15 @@ export function createOrders(deps: OrdersDeps) {
       });
     let result = await run();
     // Making it ready had no answer, and nothing was signed. Whoever pressed isn't sent back for that: the same order is made ready once more, under
-    // the same key, for as long as the press lasts.
-    while (!signed && !note.over.aborted && result.kind === 'refused' && result.beforeWallet && result.code === PREPARE_UNREAD) {
+    // the same key, for as long as a press may take. Where a step before it has left already, nothing else ends this.
+    while (
+      Date.now() - sentAt < SEND_MS &&
+      !signed &&
+      !note.over.aborted &&
+      result.kind === 'refused' &&
+      result.beforeWallet &&
+      result.code === PREPARE_UNREAD
+    ) {
       await pause();
       result = await run();
     }
