@@ -480,7 +480,7 @@ describe('initial-burst coalescing without mayWait', () => {
 
   // A nested filter containing another ask or a plus must still be exactly one read, with its own validator.
   it('shortens paths and validators without changing nested inputs or separating a tag from its read', async () => {
-    const paths = ['/api/v1/venue/positions?owner=a+b&ask=b%2Fc%3Ad', '/api/trade/trpc/accountCopy.get?input=%7B%22n%22%3A1%7D'];
+    const paths = ['/api/v1/venue/positions?owner=a+b&ask=b%2Fc%3Ad%3F%3D', '/api/trade/trpc/accountCopy.get?input=%7B%22n%22%3A1%7D'];
     const tags = ['W/"1111111111111111"', 'W/"2222222222222222"'];
     const urls: string[] = [];
     const gather = gatherer(async (url) => {
@@ -493,9 +493,9 @@ describe('initial-burst coalescing without mayWait', () => {
     const sent = urls[1]!;
     expect(partsOf(sent)).toEqual(paths);
     expect(inmsOf(sent)).toEqual(tags.map((tag, i) => `${i}:${tag}`));
-    expect(sent).toContain('ask=/api/v1/venue/positions');
+    expect(sent).toContain('ask=/api/v1/venue/positions?owner=a%2Bb%26ask=b%252Fc%253Ad%253F%253D');
+    expect(sent).toContain('&ask=/api/trade/trpc/accountCopy.get?input=%257B%2522n%2522%253A1%257D');
     expect(sent).toContain('inm=0:W/%22');
-    expect(sent).toContain('a%2Bb%26ask%3Db%252Fc%253Ad');
   });
 
   // Catches: initial batched reads failing to warm the per-part ETag cache, causing the first 2s poll to re-download full 200 payloads.
