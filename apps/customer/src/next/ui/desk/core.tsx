@@ -4,7 +4,7 @@ import { useLive, useNow } from '../../base/use-live';
 import { aged } from './protection';
 import { isWaking, onAwake } from './waking';
 import { price as stepped, age, money, percent, short } from '../../base/format';
-import { cmp, sub } from '../../base/dec';
+import { add, cmp, round, sub } from '../../base/dec';
 export { useNow };
 import type { Account, Draft, Known, Live, Market, MarketId, Plug, Order, Position, Dec } from '../../plug';
 
@@ -185,27 +185,33 @@ export const cash = (v: Numeric, signed = false) =>
         ? money(v, { plus: signed }).replace(/^(−|\+)?/, '$1$$')
         : (signed ? sign(v) : +v < 0 ? '−' : '') + '$' + number(Math.abs(+v));
 /** An amount as it is said, in cents, with the whole figure under it: a rounded one can be held against the exchange's own. */
-export const Cash = ({ of }: { of: Numeric }) => (of == null ? <>{cash(of)}</> : <data value={of}>{cash(of)}</data>);
+export const Cash = ({ of, says = of }: { of: Numeric; says?: Numeric }) =>
+  of == null ? <>{cash(of)}</> : <data value={of}>{cash(says)}</data>;
 /**
  * What lies in trading: the same word and the same figure as on Home. `parts`: what of it stands behind futures and what buys coins, only where that
  * isn't all one sum. Every other figure of the account counts the part for futures.
  */
 export function inTrading(a: Pick<Account, 'equity' | 'inTrading' | 'forCoins'>): {
-  all: string | null;
-  parts: readonly (readonly [string, string])[];
+  all: Dec | null;
+  /** `cents`: as it is written, so that together they come to `all` as it is written. */
+  parts: readonly { readonly name: string; readonly of: Dec; readonly cents: Dec }[];
 } {
   const all = a.inTrading === undefined ? a.equity : a.inTrading;
   if (all === null || cmp(all, a.equity) === 0) return { all, parts: [] };
-  const dollars = a.forCoins?.all ?? '0',
-    coins = sub(sub(all, a.equity), dollars);
-  return {
-    all,
-    parts: [
-      ['For futures', a.equity],
-      ...(cmp(dollars, '0') !== 0 ? [['Dollars for coins', dollars] as const] : []),
-      ...(cmp(coins, '0') !== 0 ? [['Coins', coins] as const] : []),
-    ],
-  };
+  const dollars = a.forCoins?.all ?? '0';
+  const parts = [
+    ['For futures', a.equity],
+    ['Dollars for coins', dollars],
+    ['Coins', sub(sub(all, a.equity), dollars)],
+  ] as const;
+  // Rounded each for itself, they can miss the sum above them by a cent. So each is what the sum so far grows by in whole cents.
+  let sum: Dec = '0';
+  const told = parts.map(([name, of]) => {
+    const before = round(sum, 2, 'half-up');
+    sum = add(sum, of);
+    return { name, of, cents: sub(round(sum, 2, 'half-up'), before) };
+  });
+  return { all, parts: told.filter((one, i) => i === 0 || cmp(one.of, '0') !== 0) };
 }
 export const pct = (v: Numeric, digits = 2, signed = true) =>
   v == null

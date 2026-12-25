@@ -31,12 +31,12 @@ function Money({ sum }: { sum: string }) {
 }
 let root: Root;
 /** The desk and Money beside each other, on the same balance. */
-const draw = async (sum: string, change: Known<Change>) => {
+const draw = async (sum: string, change: Known<Change>, more: Partial<Account> = {}) => {
   const answer = live(change);
   const plug = partial<Plug>({
     mode: 'test',
     who: known({ as: 'person', name: 'TEST', blocked: null }),
-    account: known(partial<Account>({ equity: sum, free: sum, marginUsed: '0', openProfit: '0', withdrawable: sum })),
+    account: known(partial<Account>({ equity: sum, free: sum, marginUsed: '0', openProfit: '0', withdrawable: sum, ...more })),
     worth: () => known([]),
     change: () => answer,
     money: partial<NonNullable<Plug['money']>>({ places: known([partial<Place>({ where: 'trading', value: sum })]) }),
@@ -72,4 +72,21 @@ test('a gain that ends at an earlier balance waits, and one that still ends at t
   const old = { is: 'old', value: day, at: 0 } as const;
   expect(await draw('88943.89', old)).toEqual(['… · 24h', 'waits']);
   expect(await draw('88844.97', old)).toEqual(['+$89.58 · 24h', '89.58']);
+});
+
+// Catches: the parts of the trading account a cent beside the sum above them (the beta, 25 Dec 2026): each was rounded for itself.
+test.each([
+  ['5034.124', '0', '9858.118', '$9,858.12', ['$5,034.12', '$4,824.00']],
+  ['5034.126', '100.006', '9858.137', '$9,858.14', ['$5,034.13', '$100.00', '$4,724.01']],
+  ['5034.124', '4823.994', '9858.118', '$9,858.12', ['$5,034.12', '$4,824.00']],
+  ['0.005', '0.005', '0.011', '$0.01', ['$0.01', '$0.00', '$0.00']],
+  ['-1.005', '0', '10', '$10.00', ['−$1.01', '$11.01']],
+])('what lies in trading adds up to the cent: %s for futures, %s beside it, %s in all', async (equity, dollars, all, sum, parts) => {
+  await draw(equity, { is: 'known', value: day, at: 0 }, { inTrading: all, forCoins: { all: dollars, free: dollars } });
+  const says = [...document.querySelectorAll('.wallet data')].map((one) => one.textContent!);
+  expect(says.slice(0, parts.length + 1)).toEqual([sum, ...parts]);
+  const cents = (text: string) => Number(text.replace('−', '-').replace(/[$,.]/g, ''));
+  expect(parts.reduce((total, one) => total + cents(one), 0)).toBe(cents(sum));
+  // the exact figure stays under each
+  expect(document.querySelectorAll('.wallet data')[1]!.getAttribute('value')).toBe(equity);
 });
