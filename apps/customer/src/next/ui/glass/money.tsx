@@ -8,7 +8,7 @@ import { add, div, isZero, toPixel } from '../../base/dec.ts';
 import { useBeside } from '../columns/beside.tsx';
 import type { Dec } from '../../plug.ts';
 import type { Place, Where } from '../../plug/money.ts';
-import { inCents } from '../../base/total.ts';
+import { inCents, placesRead, pricesRead } from '../../base/total.ts';
 import { Guard } from '../columns/guard.tsx';
 import { leavesOf, useAllLeaves } from '../columns/leaves.ts';
 import { Unread, useGap, useHad, useUnread, useWhy } from '../columns/state.tsx';
@@ -279,6 +279,8 @@ function Total(): JSX.Element {
     counted = slices.filter((x) => !x.aside),
     total = counted.reduce<Dec>((n, x) => add(n, x.amount), '0'),
     sum = toPixel(total) || 1,
+    /** While a place or a price is missing, nobody knows what share of all of it the others are. */ split =
+      placesRead(useKnown(plug.money?.places) ?? []) && pricesRead(gaps),
     [whole, cents] = (a?.everything ? cash(a.everything) : gap).split('.');
   return (
     <Pane className="m-total" edge={20} label="All your money">
@@ -329,7 +331,7 @@ function Total(): JSX.Element {
                 </span>
                 <b>{cash(x.amount)}</b>
                 <small>
-                  {x.aside ? 'not counted' : pct(isZero(total) ? '0' : div(x.amount, total, 'half-up'), 1, false)},{' '}
+                  {x.aside ? 'not counted, ' : split ? `${pct(isZero(total) ? '0' : div(x.amount, total, 'half-up'), 1, false)}, ` : ''}
                   <em className="whole">{says(x, false)}</em>
                   <em className="brief">{says(x, true)}</em>
                 </small>
