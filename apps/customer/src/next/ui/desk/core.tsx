@@ -137,12 +137,13 @@ const ACCOUNT_SCOPED = new Set(['receipt']);
  * Identity of the trading account currently in view (user, wallet, copy, or watched address).
  * Null while signed out / visitor (except in watching mode) or while the standing copy or watched account is not yet known.
  */
-export function useAccountScope(active = true): string | null {
+export function useAccountScope(active = true, forReview = false): string | null {
   const p = usePlug();
   const who = val(useFeed<Who | null>(active ? p.who : NO_LIVE));
   const copy = useFeed<CopyNow | null>(active && p.copy ? p.copy.now : NO_LIVE);
   const looking = val(useFeed<Looking | null>(active && p.looking ? p.looking : NO_LIVE));
-  const wallets = val(useFeed<Wallets | null>(active && p.person?.wallets ? p.person.wallets : NO_LIVE));
+  const walletRead = useFeed<Wallets | null>(active && p.person?.wallets ? p.person.wallets : NO_LIVE);
+  const wallets = val(walletRead);
   if (!active) return null;
   if (p.mode === 'watching') {
     if (!p.looking) return 'watching';
@@ -150,6 +151,8 @@ export function useAccountScope(active = true): string | null {
   }
   if (!who || who.as === 'visitor') return null;
   const wallet = (wallets?.used ?? wallets?.made?.address ?? '').toLowerCase();
+  // A review can only compare confirmed accounts. An address arriving late or a missed read is no switch.
+  if (forReview && ((p.person?.wallets && (walletRead.is !== 'known' || !wallet)) || (p.copy && copy.is !== 'known'))) return null;
   let copyPart = 'own';
   if (p.copy) {
     if (copy.is !== 'known' && copy.is !== 'old') return null;
@@ -157,6 +160,7 @@ export function useAccountScope(active = true): string | null {
     const made = c && 'made' in c ? c.made : null;
     copyPart = made ? `copied:${made.copied}:${(made.address ?? '').toLowerCase()}` : 'own';
   }
+  if (forReview) return `${p.mode}:${wallet}:${copyPart}`;
   return `${p.mode}:${who.name ?? ''}:${wallet}:${copyPart}`;
 }
 
