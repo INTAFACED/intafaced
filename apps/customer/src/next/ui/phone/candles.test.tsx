@@ -54,6 +54,8 @@ it('the touch area follows the price being set, including a price drawn at the c
       expect(s.grip).not.toBeNull();
       const active = first ? '25.00' : '95.00',
         other = first ? '95.00' : '25.00';
+      // An absent label would otherwise pass the negative hit test with an undefined coordinate.
+      expect(prices.has(other)).toBe(true);
       const y = prices.get(active)!;
       expect(y).toBeGreaterThanOrEqual(s.grip!.top);
       expect(y).toBeLessThanOrEqual(s.grip!.bottom);
