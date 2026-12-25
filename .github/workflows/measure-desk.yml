@@ -1,0 +1,75 @@
+name: Measure desk switch
+on:
+  push:
+    branches: [measure/desk-switch-25]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: held, sha: '0251f2305019d1bb64e53b7204cf4d1dfcac0a5e' }
+          - { name: warm, sha: '3ced00a32eb1426d13b0cf10b0b644cc08b6d8a8' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          test "$(git rev-parse HEAD)" = '${{ matrix.sha }}'
+          cd apps/customer
+          LOCAL_STACK_FAST_FRONT=1 VITE_MONEY=test VITE_CONFIG_NATIVE_IGNORE_WARNING=true node node_modules/vite/bin/vite.js build
+          tar -czf ../../${{ matrix.name }}.tgz -C dist .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: app-${{ matrix.name }}
+          path: ${{ matrix.name }}.tgz
+          retention-days: 2
+  chrome:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout: switch-look
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: d2aec76c97646338b2c3d581426920df04cb839b
+          sparse-checkout: windows-look
+          persist-credentials: false
+          path: replay
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: app-*
+          merge-multiple: true
+          path: switch-look
+      - run: |
+          cp replay/windows-look/{rooms.json.gz,lib.json.gz,serve.mjs} switch-look/
+          cp -r switch-look "$RUNNER_TEMP/desk"
+          cd "$RUNNER_TEMP/desk"
+          echo '{"private":true,"type":"module"}' > package.json
+          npm install --no-save --no-fund --no-audit playwright-core@1.66.1 jpeg-js@0.4.4 @ffmpeg-installer/win32-x64@4.1.0
+          for f in *.tgz;do mkdir "${f%.tgz}";tar -xzf "$f" -C "${f%.tgz}";done
+          node probe.mjs held warm
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: chrome-switch
+          path: ${{ runner.temp }}/desk/out
+          retention-days: 4
+          compression-level: 1
