@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 017e0b6713c77411319e9de7fad83363329cc9d3
+          ref: c343513bcb077ed4317d9193150de5f4b956b9e5
           fetch-depth: 2000
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
@@ -24,7 +24,7 @@ jobs:
           node-version-file: .node-version
       - name: Prepare
         run: |
-          git fetch --no-tags --depth=1 https://github.com/INTAFACED/intafaced.git b244bb4a0c01115360c0d4a7e2a200859619448b
+          git fetch --no-tags --depth=1 https://github.com/INTAFACED/intafaced.git 017e0b6713c77411319e9de7fad83363329cc9d3
           pnpm install --frozen-lockfile
           pnpm turbo run build --filter='@intafaced/customer^...' --output-logs=errors-only
       - name: Measure
@@ -324,10 +324,10 @@ jobs:
             jobs=[exe.submit(timed,fn,arg) for fn,arg in [(test,paths),(types,files),(lint,files)]]
             return [j.result() for j in jobs]
           def listed(flags):
-           return {str(Path(t).relative_to(work)) for t in git('diff','--name-only','--diff-filter='+flags,'b244bb4a0c01115360c0d4a7e2a200859619448b',base,'--',root).decode().splitlines() if re.search(r'\.(?:test|spec)\.[cm]?[jt]sx?$',t) and Path(t).is_file()}
+           return {str(Path(t).relative_to(work)) for t in git('diff','--name-only','--diff-filter='+flags,'017e0b6713c77411319e9de7fad83363329cc9d3',base,'--',root).decode().splitlines() if re.search(r'\.(?:test|spec)\.[cm]?[jt]sx?$',t) and Path(t).is_file()}
           added=listed('A')
           updated=listed('CMR')-added
-          assert (len(added),len(updated))==(2,13)
+          assert (len(added),len(updated))==(0,7)
           allpaths=sorted({p for paths in plans.values() for p in paths}|added|updated)
           def control():
            assert not git('status','--porcelain','-uno')
