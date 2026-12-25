@@ -175,8 +175,6 @@ jobs:
           key: ${{ steps.bins-key.outputs.cache_id }}
       - name: Install NATS and Anvil for Windows if uncached
         if: steps.win-bins.outputs.cache-hit != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
           $bin = "$env:RUNNER_TEMP\win-bins"
@@ -184,15 +182,9 @@ jobs:
           Invoke-WebRequest -Uri "https://github.com/nats-io/nats-server/releases/download/v2.10.24/nats-server-v2.10.24-windows-amd64.zip" -OutFile "$bin\nats.zip"
           Expand-Archive -Path "$bin\nats.zip" -DestinationPath "$bin\nats-unpack" -Force
           Copy-Item "$bin\nats-unpack\nats-server-v2.10.24-windows-amd64\nats-server.exe" "$bin\nats-server.exe" -Force
-          $headers = @{ "User-Agent" = "intafaced-strangers-ci" }
-          if ($env:GH_TOKEN) { $headers["Authorization"] = "Bearer $env:GH_TOKEN" }
-          $release = Invoke-RestMethod -Uri "https://api.github.com/repos/foundry-rs/foundry/releases/latest" -Headers $headers
-          $asset = $release.assets | Where-Object { $_.name -match 'win32_amd64\.zip$' } | Select-Object -First 1
-          if ($asset) {
-            Invoke-WebRequest -Uri $asset.browser_download_url -OutFile "$bin\foundry.zip"
-            Expand-Archive -Path "$bin\foundry.zip" -DestinationPath "$bin\foundry-unpack" -Force
-            Get-ChildItem "$bin\foundry-unpack" -Filter "anvil.exe" -Recurse | Copy-Item -Destination "$bin\anvil.exe" -Force
-          }
+          Invoke-WebRequest -Uri "https://github.com/foundry-rs/foundry/releases/download/v1.11.0/foundry_v1.11.0_win32_amd64.zip" -OutFile "$bin\foundry.zip"
+          Expand-Archive -Path "$bin\foundry.zip" -DestinationPath "$bin\foundry-unpack" -Force
+          Get-ChildItem "$bin\foundry-unpack" -Filter "anvil.exe" -Recurse | Copy-Item -Destination "$bin\anvil.exe" -Force
           Remove-Item "$bin\nats.zip","$bin\nats-unpack","$bin\foundry.zip","$bin\foundry-unpack" -Recurse -Force -ErrorAction SilentlyContinue
       - name: Verify real Windows Google Chrome and PostgreSQL
         shell: pwsh
