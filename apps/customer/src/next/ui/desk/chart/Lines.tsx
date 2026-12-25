@@ -1,7 +1,7 @@
 // The small lines of watchlist and account, and what measures a box.
-import { memo, useId, useLayoutEffect, useMemo, useState, type RefObject } from 'react';
+import { useId, useLayoutEffect, useMemo, useState, type RefObject } from 'react';
 import type { Candle, Live, MarketId, Point, Step } from '../../../plug';
-import { State, useFeed, usePlug, val } from '../core';
+import { useFeed, usePlug, val } from '../core';
 
 export function useBox<T extends Element>(
   ref: RefObject<T | null>,
@@ -105,18 +105,3 @@ export function Spark({
     </svg>
   );
 }
-export const Trend = memo(function Trend({ id, step = '1h', count = 25 }: { id: MarketId; step?: Step; count?: number }) {
-  const [state] = useBars(id, step);
-  const bars = val(state);
-  return (
-    <span className={'trend' + (bars?.length ? '' : ' wait')} title={state.is === 'old' ? 'Recorded trend' : undefined}>
-      {bars?.length ? (
-        <Spark points={bars.slice(-count)} />
-      ) : (
-        <span className="screenOnly">
-          <State of={state} />
-        </span>
-      )}
-    </span>
-  );
-});

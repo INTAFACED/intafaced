@@ -129,40 +129,6 @@ export function Lens<T extends string>({
   );
 }
 
-/** The way a price went. `fill`: with a soft ground under it. While only a few points are known it draws nothing: three points joined up would look like a market that never moved. Each stands at its own time. */
-export const Way = memo(function Way({
-  path,
-  w = 64,
-  h = 20,
-  fill,
-  tone,
-}: {
-  path: readonly { t?: number; v: number }[] | undefined;
-  w?: number;
-  h?: number;
-  fill?: boolean;
-  tone?: 'up' | 'down' | '';
-}): JSX.Element {
-  if (!path || path.length < 8) return <svg className="way" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" />;
-  const step = Math.max(1, Math.floor(path.length / (w * 0.9))),
-    p = path.filter((_, i) => i % step === 0 || i === path.length - 1),
-    vs = p.map((x) => x.v),
-    lo = Math.min(...vs),
-    hi = Math.max(...vs),
-    y = (v: number): number => 1.5 + (1 - (v - lo) / (hi - lo || 1)) * (h - 3),
-    t0 = p[0]!.t,
-    long = t0 === undefined ? 0 : p.at(-1)!.t! - t0,
-    d = p
-      .map((x, i) => `${i ? 'L' : 'M'}${((long ? (x.t! - t0!) / long : i / (p.length - 1)) * w).toFixed(1)} ${y(x.v).toFixed(1)}`)
-      .join('');
-  return (
-    <svg className={`way ${tone ?? (p.at(-1)!.v >= p[0]!.v ? 'up' : 'down')}`} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none">
-      {fill ? <path className="under" d={`${d}L${w} ${h}L0 ${h}Z`} /> : null}
-      <path className="over" d={d} vectorEffect="non-scaling-stroke" />
-    </svg>
-  );
-});
-
 /** Whether the bead would stand at the same place, to a quarter of a percent of its way: then it needn't be moved. It takes its time to get there, so every tiny step kept the whole page moving. */
 function alike(a: string, b: string): boolean {
   if (a === b) return true;
