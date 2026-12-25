@@ -4,12 +4,14 @@
  */
 import { createContext, useContext, useLayoutEffect, useRef, useState, type JSX, type KeyboardEvent } from 'react';
 import { cmp, toPixel } from '../../base/dec.ts';
-import type { Dec, Plug, Trade } from '../../plug.ts';
+import { NOT_YET } from '../../base/known.ts';
+import { useLive } from '../../base/use-live.ts';
+import type { Dec, Known, Plug, Position, Trade } from '../../plug.ts';
 import type { Figure, Finding } from '../../plug/reading.ts';
 import { cash, day, everyTrade, long, many, pct, priced, tone, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
 import { baseOf, coinOf, idOf, known, type Page } from '../columns/trail.ts';
 import { useWhy } from '../columns/state.tsx';
-import { coverAll } from '../../base/cover.ts';
+import { coverAll, currentPosition } from '../../base/cover.ts';
 
 const SAYS =
   /^((please )?(read|check|analy[sz]e|review|look at|go through)( me)?( my| all my| the)? (trading|trades|account|trading history|history|past trades)|how (do|did|am) i trad(e|ing)|what (do|does|can) my (trading|trades|account|history)( all)? (say|tell|show)( you| me)?( about me)?|what (do|can) you (see|say|tell)( me)? (in|about) my (trading|trades|account|history)|tell me (something )?about my (trading|trades)|my reading)$/;
@@ -46,12 +48,13 @@ function Amount({ f }: { f: Figure }): JSX.Element {
   }
 }
 /** Where a sentence leads, when there is a page for it here. */
-function pageOf(plug: Plug, one: Finding): Page | null {
+function pageOf(plug: Plug, one: Finding, positions: Known<readonly Position[]>): Page | null {
   const to = one.opens;
   switch (to.to) {
     case 'stop': {
-      const p = known(plug.positions.read())?.find((x) => x.market === to.market),
-        all = p && coverAll(p);
+      const p = currentPosition(positions, to.market),
+        price = one.id === 'part stop' && one.figures.find((f) => f.in === 'price' && f.market === to.market)?.amount,
+        all = price && p?.stop && cmp(price, p.stop.trigger) === 0 && coverAll(p);
       if (all) return { k: 'sure', draft: all };
       return { k: 'exit', id: idOf(plug, to.market), market: to.market, what: 'stop' };
     }
@@ -75,7 +78,7 @@ const SEE: Partial<Record<Finding['opens']['to'], string>> = { walk: 'Open it', 
 function Rests({ one, trades }: { one: Finding; trades: ReadonlyMap<string, Trade> }): JSX.Element {
   const plug = usePlug(),
     go = useContext(GoIs),
-    page = pageOf(plug, one),
+    page = pageOf(plug, one, useLive(one.opens.to === 'stop' ? plug.positions : NOT_YET)),
     its = one.trades.flatMap((id) => trades.get(id) ?? []),
     size = (t: Trade): Dec => t.result.replace('-', ''),
     // of one trade the figures above say everything already
@@ -102,7 +105,7 @@ function Rests({ one, trades }: { one: Finding; trades: ReadonlyMap<string, Trad
       <small>{one.how}</small>
       {page && go ? (
         <button type="button" className="r-go" onPointerDown={(e) => e.preventDefault()} onClick={() => go(page)}>
-          {SEE[one.opens.to] ?? one.press}
+          {one.id === 'part stop' && page.k === 'exit' ? 'Check the stop' : (SEE[one.opens.to] ?? one.press)}
         </button>
       ) : null}
     </div>

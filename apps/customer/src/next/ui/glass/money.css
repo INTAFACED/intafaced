@@ -245,8 +245,11 @@
   }
   & .have .name {
     flex: 1 1 0;
+    min-width: min(98px, 27%);
   }
   & .have .way {
+    flex-shrink: 1;
+    min-width: 0;
     width: 104px;
     height: 20px;
   }
@@ -917,7 +920,7 @@
   background: rgba(var(--g0), 0.96);
   box-shadow: inset 0 0 0 1px rgba(var(--t3), 0.2);
   border-radius: calc(5px * var(--k));
-  animation: unfold 0.16s var(--ease);
+  animation: here 0.16s;
   & b {
     font-weight: 560;
     color: var(--w1);
@@ -926,12 +929,6 @@
     padding: 0 5px;
     box-shadow: none;
     background: none;
-  }
-}
-@keyframes unfold {
-  from {
-    opacity: 0;
-    clip-path: inset(0 30% 0 0);
   }
 }
 .money .wallet [data-gives][data-gives][data-gives] {
@@ -1796,6 +1793,9 @@
   line-height: 14px;
   color: var(--w3);
 }
+.money .mo-lines {
+  display: contents;
+}
 .money .mo-line {
   flex: 1 1 0;
   max-height: 34px;
@@ -2052,6 +2052,10 @@
 }
 /* A small laptop: names before everything else, and the lower row gives its height to the picture. */
 @media (max-width: 1660px) {
+  .money .few .r-figs[data-route='trading>somebody'] {
+    letter-spacing: normal;
+    gap: 2px;
+  }
   .money {
     grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr) 372px;
   }
@@ -2210,6 +2214,26 @@
   }
   .money .m-hand {
     flex: 1;
+  }
+  .money > :is(.lately, .months) > .title {
+    height: 32px;
+    padding-top: 0;
+  }
+  /* Five lines and the file button fit together at 641px. Longer statements scroll above the button. */
+  .money .months .mo-in {
+    padding-bottom: 4px;
+  }
+  .money .months .mo-lines {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    overflow-y: auto;
+  }
+  .money .months .mo-line :is(.name, .n) {
+    line-height: 15px;
+  }
+  .money .months .mo-foot {
+    padding-top: 2px;
   }
 }
 /* Not even two lines have room under the picture. What moved has its own page, Activity. */

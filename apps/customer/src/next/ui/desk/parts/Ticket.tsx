@@ -12,6 +12,7 @@ import { DepthCost } from './DepthCost';
 import { useRef, useEffect, useEffectEvent, useState } from 'react';
 import type { Market } from '../../../plug';
 import { cmp, div, mul, round, toPixel } from '../../../base/dec';
+import { waitingSize } from '../../../base/distance';
 import { dollars, noLess } from '../../../base/dollars';
 import {
   called,
@@ -97,7 +98,7 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
             {resting?.length ? (
               resting.map((o) => (
                 <Pair key={o.id} name={<span className="capitalize">{o.kind + ' · ' + o.side}</span>}>
-                  {units(o.size)} at {price(o.price ?? o.trigger, m)}
+                  {units(waitingSize(o))} at {price(o.price ?? o.trigger, m)}
                 </Pair>
               ))
             ) : (
@@ -270,7 +271,16 @@ function OrderTicket({ m }: { m: Market }) {
   }, [link, m.id, byRisk, picking, stopTo]);
   const step = (raw: string | null | undefined) => m.priceStep(raw && valid(raw) ? raw : (q?.mark ?? '1'));
   const label =
-    t.when != null && !selected ? 'trigger order' : selected ? 'close ' + t.sizeValue + '%' : (pos?.side === side ? 'add to ' : '') + side;
+    t.when != null && !selected ? (
+      'trigger order'
+    ) : selected ? (
+      'close ' + t.sizeValue + '%'
+    ) : (
+      <>
+        {pos?.side === side ? 'add to ' : ''}
+        <span className="direction">{side}</span>
+      </>
+    );
   const { popup, review } = useShell();
   const carryOut = useEffectEvent(() => {
     if (!instruction || instruction.market !== m.id || t.p.mode === 'watching') return;
@@ -328,7 +338,13 @@ function OrderTicket({ m }: { m: Market }) {
         )}
       </Head>
       <form
-        onFocus={() => edit(true)}
+        onFocus={(e) => {
+          // Pointer focus comes before click. Inserting Exposure here moves the action out from under the press.
+          if (!e.target.matches('.orderAction .cta') || e.target.matches(':focus-visible')) edit(true);
+        }}
+        onClick={(e) => {
+          if (e.target instanceof Element && e.target.closest('.orderAction .cta')) edit(true);
+        }}
         onChange={() => edit(true)}
         className="scroll orderForm"
         data-open={t.typed || undefined}
@@ -696,7 +712,7 @@ function OrderTicket({ m }: { m: Market }) {
           </small>
           {/* The one step that is missing stands where the review will stand: nothing moves when it is done. */}
           {t.next ? (
-            <button className={'cta ' + side} type="button" {...go}>
+            <button key={t.next.words} className={'cta ' + side} type="button" {...go}>
               {t.next.words}
             </button>
           ) : (
@@ -704,11 +720,13 @@ function OrderTicket({ m }: { m: Market }) {
               className={'cta ' + (selected ? 'short' : side)}
               disabled={!!t.issue || !v}
               type="submit"
+              ref={go.ref}
               onPointerDown={go.onPointerDown}
+              onKeyDown={go.onKeyDown}
             >
               {m.open ? (
                 <>
-                  Review · {label} <kbd>{ENTER}</kbd>
+                  <span>Review · {label}</span> <kbd>{ENTER}</kbd>
                 </>
               ) : (
                 <>Market closed</>

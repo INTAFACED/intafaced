@@ -1,4 +1,5 @@
 /** The review and the receipt. What stands here is fixed by the engine; one press sends it, once. */
+import { useReviewChanged } from '../account-scope.ts';
 import { timeWords } from './locale.ts';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, stopOf, targetOf, wholeAhead } from '../../base/exits.ts';
@@ -80,10 +81,12 @@ export function useReview<D, R extends { until: number; id: string }>(
   no: string | null;
   /** What to say while there is no review that counts, and no refusal. */ waits: string;
   /** The answer takes longer than usual: then a person can ask anew. */ slow: boolean;
+  retired: boolean;
   step: Step | undefined;
   awake: boolean;
   again(): void;
 } {
+  const retired = useReviewChanged(usePlug(), still) && !still;
   const [kept, keep] = useState<{ key: string; is: R } | null>(null),
     [no, refuse] = useState<string | null>(null),
     [away, lose] = useState(false),
@@ -95,14 +98,15 @@ export function useReview<D, R extends { until: number; id: string }>(
     /** The review that was on its way already. */ spent = useRef<string | null>(null),
     /** How long the last answer took, in ms. */ took = useRef(0),
     key = JSON.stringify(draft),
-    r = kept?.key === key ? kept.is : null,
+    r = !retired && kept?.key === key ? kept.is : null,
     // Once it is on its way its time doesn't matter any more: a sentence that nothing is sent would be wrong then.
     old = past && !still,
     good = !!r && !old,
-    said = away && good ? null : no,
+    said = retired ? 'The account changed. Open a new review.' : away && good ? null : no,
     slow = useSlow(!good && !said, turn),
     waits = waitsWords(slow, none);
-  useOn([key, turn, still], () => {
+  useOn([key, turn, still, retired], () => {
+    if (retired) return;
     if (still) {
       spent.current = r?.id ?? null;
       return;
@@ -153,7 +157,17 @@ export function useReview<D, R extends { until: number; id: string }>(
       end();
     };
   }, [r, asleepMs]);
-  return { r, old, no: said, waits, slow, step: said ? step : undefined, awake: awake && good, again: () => next((n) => n + 1) };
+  return {
+    r,
+    old,
+    retired,
+    no: said,
+    waits,
+    slow,
+    step: said && !retired ? step : undefined,
+    awake: awake && good,
+    again: () => next((n) => n + 1),
+  };
 }
 /** What a review of a stop or a target has to say first: nothing stands at the exchange yet. Null: it takes one away, or is about something else. */
 export const notYet = (d: Draft): string | null => {
@@ -230,7 +244,8 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
       no,
       waits,
       awake,
-      step = first,
+      retired,
+      step = retired ? undefined : first,
     } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read', undefined, none ?? undefined);
   // An order book that nobody watched has no price to promise.
   useEffect(() => {
@@ -693,7 +708,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
           : null}
         {next('next', 'clock', 'What comes next', { k: 'next' })}
         {!need && now.stands && (market ? clear : every) ? <Words>Nothing else needs you. You can leave it alone.</Words> : null}
-        <Soonest most={rows - 14} />
+        <Soonest most={rows - 14} ended={became === 'closed' ? market : null} />
       </div>
     </>
   );

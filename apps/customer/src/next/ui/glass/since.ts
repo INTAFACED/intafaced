@@ -3,10 +3,13 @@
  * behind it and the answer to "why am I down today" all ask here, so they never say two things.
  */
 import { add, round, sub, toPixel } from '../../base/dec.ts';
+import { NOT_YET } from '../../base/known.ts';
 import { exactGain } from '../../base/made.ts';
+import { countedIn } from '../../base/total.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Change, CoinChange, Dec, Live, Plug, Range } from '../../plug.ts';
-import { useKnown, usePlug } from '../columns/kit.tsx';
+import { hour, useKnown, usePlug } from '../columns/kit.tsx';
+import { sinceWhen } from '../columns/rest.tsx';
 import { known } from '../columns/trail.ts';
 
 const DAY = 86_400_000,
@@ -45,12 +48,21 @@ const cents = (v: Dec): Dec => round(v, 2, 'half-up'),
   zero = (v: Dec): boolean => !Number(v);
 
 /** `from`: since that moment, or null for the whole span. */
-export function became(plug: Plug, span: Range, from: number | null): Became | null {
-  const all = known((from === null ? plug.change(span, 'everything') : plug.changeSince?.(from))?.read());
+export const became = (plug: Plug, span: Range, from: number | null): Became | null =>
+  becameOf(
+    plug,
+    known((from === null ? plug.change(span, 'everything') : plug.changeSince?.(from))?.read()),
+    plug.holdings,
+    span === '1D' && from === null,
+  );
+/** `day`: it is of the last 24 hours. */
+function becameOf(plug: Plug, all: Change | null | undefined, holdings: Plug['holdings'], day: boolean): Became | null {
   if (!all) return null;
-  const own = (known(plug.holdings.read()) ?? []).filter((h) => h.asset !== 'USDC' && Number(h.value)),
+  const own = countedIn(known(holdings.read()) ?? []).filter((h) => h.asset !== 'USDC' && Number(h.value)),
     names = new Map((known(plug.daily?.assets?.read()) ?? []).flatMap((a) => (a.name ? [[a.symbol, a.name] as const] : [])));
   for (const h of own) if (h.name) names.set(h.asset, h.name);
+  // the line of the day counts what a sale made as well, and beside the coins that are left it says so
+  const parted = new Set(day ? own.flatMap((h) => (h.sold ? [h.asset] : [])) : []);
   const exact = exactGain(all),
     made = cents(exact),
     by = new Map<string, CoinChange[]>();
@@ -60,7 +72,7 @@ export function became(plug: Plug, span: Range, from: number | null): Became | n
         const had = sum(parts.map((x) => x.had));
         return {
           asset,
-          name: names.get(asset) ?? asset,
+          name: `${names.get(asset) ?? asset}${parted.has(asset) ? ', part sold' : ''}`,
           made: sum(parts.map((x) => x.made)),
           share: Number(had) > 0 ? toPixel(sum(parts.map((x) => x.exact))) / toPixel(had) : null,
         };
@@ -125,6 +137,7 @@ export function useSince(): {
   away: boolean;
   came: number;
   is: Became | null;
+  /** From when that is: the last day that was known, while the newest is read. Null: it is of now. */ last: string | null;
   /** It can't be known now, and this is the reason, in words. */ why: string | null;
   of: Live<Change>;
 } {
@@ -136,12 +149,18 @@ export function useSince(): {
     of = (away ? plug.changeSince?.(from) : null) ?? plug.change(span, 'everything'),
     change = useLive(of);
   useKnown(plug.holdings);
-  const is = became(plug, span, away ? from : null);
+  const seen = useLive(plug.seen?.day ?? NOT_YET),
+    now = became(plug, span, away ? from : null),
+    // a day that was known a moment ago doesn't go while the newest is read. What happened since they left was never seen
+    kept = !away && !now && change.is !== 'known' && 'value' in seen ? seen : null,
+    is = now ?? becameOf(plug, kept?.value, plug.seen?.holdings ?? plug.holdings, true),
+    at = kept && (sinceWhen(kept) ?? (change.is === 'unknown' ? hour(kept.at) : null));
   return {
     from,
     away: !!away,
     came,
     is,
+    last: kept && is ? (at ? `As of ${at}` : 'Reading the newest…') : null,
     why: change.is === 'unknown' ? change.why : !is && change.is === 'known' ? 'Some prices of that time are missing.' : null,
     of,
   };

@@ -5,7 +5,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpat
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ENSURE_BUILT_DONE_ENV, builtPackagesOf, isBuildMissing, localTurboOptions } from './scripts/ensure-built.mjs';
+import { ENSURE_BUILT_DONE_ENV, builtPackagesOf, isBuildMissing, localTurboOptions, withBuildCache } from './scripts/ensure-built.mjs';
 import { localJobs } from './scripts/local-jobs.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -341,8 +341,10 @@ async function main(argv = process.argv.slice(2)) {
   const crates = [...new Set(touched.map((f) => /^crates\/(?!vendor)([^/]+)\//.exec(f)?.[1]).filter(Boolean))].flatMap((c) => ['-p', c]);
   if (pretty.length || crates.length)
     await step('format', async () => {
+      // A second check revisits every file since main. The commit hook has its own cache.
+      const cache = '--cache-location=node_modules/.cache/prettier-write';
       const all = await Promise.all([
-        pretty.length ? run(bin('prettier'), ['--write', '--log-level', 'warn', ...pretty]) : { out: '' },
+        pretty.length ? run(bin('prettier'), ['--write', '--cache', cache, '--log-level', 'warn', ...pretty]) : { out: '' },
         crates.length ? run('cargo', ['fmt', ...crates]) : { out: '' },
       ]);
       return all
@@ -447,14 +449,11 @@ async function main(argv = process.argv.slice(2)) {
     (async () => {
       if (needs.length) {
         await step('build of what it depends on', async () => {
-          const filters = [...new Set(needs)].map((n) => `--filter=${n}`);
+          const filters = needs.map((n) => `--filter=${n}`);
           const local = localTurboOptions({ cwd: ROOT });
-          const { code, out } = await run(
-            bin('turbo'),
-            ['run', 'build', '--output-logs=errors-only', ...local.args, ...filters],
-            ROOT,
-            local.env,
-          );
+          const build = () => run(bin('turbo'), ['run', 'build', '--output-logs=errors-only', ...local.args, ...filters], ROOT, local.env);
+          const remaining = LIMIT_MS - (Date.now() - started);
+          const { code, out } = await withBuildCache(ROOT, needs, { ...process.env, ...local.env }, build, Math.min(15_000, remaining));
           const errors = lines(out).filter((l) => /error TS\d+/.test(l));
           return code && (errors.slice(0, 25).join('\n') || tail(out, 25));
         });

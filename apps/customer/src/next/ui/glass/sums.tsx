@@ -52,6 +52,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
   const quote = useLive(plug.quote(market ?? '')),
     account = useLive(plug.account),
     positions = useLive(plug.positions),
+    holdings = useLive(plug.holdings),
     v = plug.preview(draft),
     trouble = v.problems.find((p) => p.weight === 'stops') ?? v.problems[0],
     b = market ? baseOf(plug, market) : '',
@@ -60,7 +61,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
     near = aheadAt(v, 'target');
-  useProjection(plug, { k: 'sure', draft }, [m, quote, account, positions], v);
+  useProjection(plug, { k: 'sure', draft }, [m, quote, account, positions, holdings], v);
   return (
     <>
       {trouble ? <p className="a-words warn">{plain(trouble.words)}</p> : null}

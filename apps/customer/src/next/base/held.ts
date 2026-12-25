@@ -1,7 +1,7 @@
 /** What a stop or a target can end, in one shape for every form and list: an open trade, or a coin somebody owns. */
-import type { Dec, Draft, Exit, Fired, Guard, Known, MarketId, Owned, Position, Preview, Side } from '../plug.ts';
+import type { Danger, Dec, Draft, Exit, Fired, Guard, Known, MarketId, Owned, Position, Preview, Side } from '../plug.ts';
 import { coverOf, type Cover } from './cover.ts';
-import { cmp, mul, sub } from './dec.ts';
+import { cmp, mul, neg, sub } from './dec.ts';
 import { aheadAt, atStop, atTarget } from './exits.ts';
 
 /** A cached position keeps its last prices but cannot certify today's exits. */
@@ -64,13 +64,52 @@ export function heldIn(
   return { market, coin: true, side: 'long', size, value, entry: cost, leverage: null, stop, target, read: stopsRead };
 }
 /** How much of it its stop closes. */
-export const coverIn = ({ read, guards, ...h }: Held): Cover => coverOf({ ...h, guards: guards && [...guards], guardsRead: read });
+const coverIn = ({ read, guards, ...h }: Held): Cover => coverOf({ ...h, guards: guards && [...guards], guardsRead: read });
 /** A previous stop can still be drawn at its old price, but only a fresh read says what protects the position now. */
 export function currentStop(p: Position | Held): Cover {
   const read = 'read' in p ? p.read : p.guardsRead;
   if (p.stop && read !== 'known') return { is: 'unread' };
   return 'read' in p ? coverIn(p) : coverOf(p);
 }
+/** Only a confirmed partial stop makes the same price a change. An older price may still prefill the input. */
+export function exitChange(p: Held | null, what: 'stop' | 'target', price: Dec | null) {
+  const previous = p?.[what]?.trigger;
+  const cover = p && what === 'stop' ? currentStop(p) : null;
+  // A coin's target is one of its orders: what is known of its stop says nothing about it.
+  const stale = !!previous && (what === 'stop' ? cover?.is === 'unread' : !p?.coin && p?.read !== 'known');
+  const part = cover?.is === 'part' ? cover : null;
+  const changed = !!price && (!previous || !!part || cmp(price, previous) !== 0);
+  const action =
+    changed || !previous ? 'Review' : stale ? `${what === 'stop' ? 'Stop' : 'Target'} not checked` : `Your ${what} stands here`;
+  return { part, changed, action, now: stale ? undefined : previous };
+}
+/** The risk reader checks which exits can actually fill before liquidation. Its cost can differ from the nearest displayed exit. */
+export function stopRisk(p: Position, risks: Known<readonly Danger[]> | undefined) {
+  const c = currentStop(p),
+    d =
+      risks?.is === 'known'
+        ? risks.value.find(
+            (x) =>
+              !x.draft &&
+              x.market === p.market &&
+              (x.kind === 'stop' || x.kind === 'no stop' || x.kind === 'late stop' || x.kind === 'stop fired'),
+          )
+        : undefined;
+  if (c.is === 'fired' || (d?.kind === 'stop fired' && p.fired)) return { is: 'fired' } as const;
+  if (c.is === 'unread') return c;
+  if (d?.kind === 'stop fired') return { is: 'unsafe', why: d.title ?? 'Its stop fired' } as const;
+  if (c.is === 'none' || c.is === 'late') return c;
+  // The risk reader calls the uncovered part "no stop" too. Its cost is the worst case, never the loss at this stop.
+  const conditional = p.guards?.some((g) => g.kind === 'stop' && g.state === 'armed' && (g.limit != null || g.rests === 'ours'));
+  if ((d?.kind === 'no stop' && (c.is === 'whole' || conditional)) || d?.kind === 'late stop')
+    return { is: 'unsafe', why: d.title ?? d.words } as const;
+  if (p.unread?.includes('liquidation')) return { is: 'unsafe', why: 'Its liquidation price isn’t known' } as const;
+  if (d?.cost == null && conditional) return { is: 'unsafe', why: 'A stop may not fill' } as const;
+  if (c.is === 'part') return c;
+  const ahead = d?.cost != null ? neg(d.cost) : p.stop?.ahead;
+  return { ...c, ahead };
+}
+
 /** What setting this end sends. The target of a coin is a sale at that price: the one that waits already, or a new one of all of it. */
 export function endAt(h: Pick<Held, 'market' | 'coin' | 'target'>, what: 'stop' | 'target', price: Dec): Draft {
   if (what === 'stop') return { do: 'protect', market: h.market, stop: price, target: 'keep' };

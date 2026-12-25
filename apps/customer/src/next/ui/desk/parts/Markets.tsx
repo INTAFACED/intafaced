@@ -1,5 +1,3 @@
-import { useChange } from '../change';
-import { newYork, usListed } from '../sessions';
 import { EquityCurve } from './Equity';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Candle, Market, MarketId } from '../../../plug';
@@ -52,9 +50,8 @@ export function Strip({ m }: { m: Market }) {
   const urgent = useNearLiquidation(pos),
     quiet = useWaking(),
     told = usePrices(feed);
-  const change = useChange(m, q);
   const info = [
-    [change.stock ? change.label + ' NY' : '24h change', <span className={tone(change.value, 'percent')}>{pct(change.value)}</span>],
+    ['24h change', <span className={tone(q?.change24h, 'percent')}>{pct(q?.change24h)}</span>],
     ['Mark', price(q?.mark, m)],
     ['Index', price(q?.index, m)],
     ['Funding', null],
@@ -130,7 +127,10 @@ export function Wallet() {
   const visitor = val(useFeed(p.who))?.as === 'visitor',
     { look, message, busy } = useLook();
   const [address, type] = useState('');
-  const flat = !points?.length || points.every((x) => x.v === points[0]!.v);
+  // A line of now never ends in a total of then.
+  const flat = !!last || !points?.length || points.every((x) => x.v === points[0]!.v);
+  // What can be used for a new trade is never the figure of the last visit.
+  const unread = last && <span className="muted">{now.is === 'unknown' ? 'Can’t be read' : 'Reading…'}</span>;
   return (
     <section className="panel wallet">
       <Head name="Trading">
@@ -152,14 +152,12 @@ export function Wallet() {
               <small>
                 {last ? (
                   last.from
-                ) : made !== null ? (
-                  <b className={tone(made)}>{cash(made, true)}</b>
-                ) : day.is === 'unknown' ? (
-                  <State of={day} />
                 ) : (
-                  '…'
-                )}{' '}
-                · 24h
+                  <>
+                    {made !== null ? <b className={tone(made)}>{cash(made, true)}</b> : day.is === 'unknown' ? <State of={day} /> : '…'} ·
+                    24h
+                  </>
+                )}
                 {!flat && history.is === 'old' && <State of={history} />}
               </small>
               {visitor && p.look && p.mode !== 'watching' ? (
@@ -194,7 +192,7 @@ export function Wallet() {
                     <>
                       {lies!.parts.length > 2 ? null : <Pair name="Open P&L">{cash(v.openProfit, true)}</Pair>}
                       {!lies!.parts.length && !v.unread?.includes('withdrawable') && (
-                        <Pair name="Withdrawable">{cash(v.withdrawable)}</Pair>
+                        <Pair name="Withdrawable">{unread ?? cash(v.withdrawable)}</Pair>
                       )}
                     </>
                   ) : (
@@ -207,11 +205,9 @@ export function Wallet() {
                   <Cash of={of} says={cents} />
                 </Pair>
               ))}
-              <Pair name="Available">
-                <Cash of={v.free} />
-              </Pair>
+              <Pair name="Available">{unread ?? <Cash of={v.free} />}</Pair>
               <Pair name="Margin used">
-                {cmp(v.equity, '0') > 0 ? pct(div(v.marginUsed, v.equity, 'half-up'), 1, false) : cash(v.marginUsed)}
+                {unread ?? (cmp(v.equity, '0') > 0 ? pct(div(v.marginUsed, v.equity, 'half-up'), 1, false) : cash(v.marginUsed))}
               </Pair>
             </>
           )}
@@ -283,7 +279,6 @@ const WatchRow = memo(function WatchRow({
   const s = useQuote(id),
     q = val(s),
     m = useMarket(id);
-  const change = useChange(m, q);
   if (!m)
     return (
       <div className="watchrow">
@@ -299,7 +294,7 @@ const WatchRow = memo(function WatchRow({
         hide();
         select(id);
       }}
-      title={called(id) + ' · ' + change.label + (change.stock ? ' NY' : '')}
+      title={called(id) + ' · 24h'}
       onPointerEnter={(e) => {
         if (e.pointerType === 'mouse') reveal(id, e.currentTarget);
       }}
@@ -309,15 +304,12 @@ const WatchRow = memo(function WatchRow({
       }}
       onBlur={hide}
     >
-      <b>
-        {m.base}
-        {change.stock && <small> NY</small>}
-      </b>
-      {trend ? <RowTrend id={id} change={change.value} mark={s.is === 'known' ? q?.mark : undefined} live={live} day={day} /> : <i />}
+      <b>{m.base}</b>
+      {trend ? <RowTrend id={id} change={q?.change24h} mark={s.is === 'known' ? q?.mark : undefined} live={live} day={day} /> : <i />}
       {q ? (
         <>
           <span>{price(q.mark, m)}</span>
-          <span className={s.is === 'old' ? 'past' : tone(change.value, 'percent')}>{change.reading ? '…' : pct(change.value)}</span>
+          <span className={s.is === 'old' ? 'past' : tone(q?.change24h, 'percent')}>{pct(q?.change24h)}</span>
         </>
       ) : (
         <State of={s} />
@@ -398,17 +390,6 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
   const room = h - (split ? whole(20) : 0) - (source.is === 'known' ? 0 : whole(20)),
     { row, rows } = fit(room, rowOf),
     rowHeight = h > 65 ? row : whole(rowOf);
-  const stocks = useMemo(
-    () =>
-      new Set(
-        val(markets)
-          ?.filter((m) => m.group === 'stock' && usListed.has(m.base))
-          .map((m) => m.id),
-      ),
-    [markets],
-  );
-  const mixed = ids?.some((id) => stocks.has(id)),
-    ny = 'NY ' + newYork().label;
   const choose = (
     <>
       <select
@@ -444,7 +425,7 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
         <span>Market</span>
         <i className="trend" />
         <span>Mark</span>
-        <span title={mixed ? 'Stocks marked NY count ' + newYork().label + ' in New York' : undefined}>24h</span>
+        <span>24h</span>
       </div>
       <div
         className="scroll"
@@ -485,7 +466,7 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
         )}
         {!!extra.length && (
           <>
-            <div className="subhead spread">Most traded{!mixed && extra.some((id) => stocks.has(id)) && <small>{ny}</small>}</div>
+            <div className="subhead spread">Most traded</div>
             {extra.map((id, i) => (
               <WatchRow
                 key={id}

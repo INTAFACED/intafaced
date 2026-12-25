@@ -166,7 +166,7 @@ export function moveOf(one: Moved, now: Time): Move {
     steps,
     expected: !flying ? null : (due ?? (usual === null ? null : one.at + usual * 1000)),
     needs: null,
-    problem: lost ? one.more : one.state === 'failed' ? 'It didn’t go through, and nothing was taken.' : null,
+    problem: lost ? one.more : one.state === 'failed' ? 'It didn’t go through.' : null,
     canStop: false,
     proof: one.proof ?? null,
   };

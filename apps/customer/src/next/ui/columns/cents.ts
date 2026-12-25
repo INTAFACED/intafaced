@@ -55,6 +55,19 @@ export function centsTo(parts: readonly Dec[], whole: Dec): Dec[] {
   }
   return out;
 }
+/**
+ * The lines of a list in whole cents, and one more for what none of them holds, so that together they come to the figure above it as it is written.
+ * `exact` is that figure before it was rounded. Where the lines come to it by themselves only the roundings differ: they go into the lines, and there is no rest.
+ */
+export function withRest(lines: readonly Dec[], whole: Dec, exact: Dec): { lines: readonly Dec[]; rest: Dec | null } {
+  if (cmp(abs(sub(exact, add('0', ...lines))), '0.005') < 0) {
+    const near = centsTo(lines, whole);
+    if (cmp(add('0', ...near), whole) === 0) return { lines: near, rest: null };
+  }
+  const each = lines.map((x) => round(x, 2, 'half-up')),
+    rest = sub(whole, add('0', ...each));
+  return { lines: each, rest: isZero(rest) ? null : rest };
+}
 type Booked = { readonly closed: Dec; readonly sold?: Dec; readonly funding: Dec; readonly fees: Dec; readonly cents: Dec };
 const totalOf = (all: readonly Dec[]): Dec => add('0', ...all);
 /** What some days made, and from what: always from the days themselves, so that the headline is their sum to the cent. */

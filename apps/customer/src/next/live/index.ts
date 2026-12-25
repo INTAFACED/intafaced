@@ -29,6 +29,7 @@ import * as money from './money';
 import { asksWhich } from './money/copied';
 import { lastWeeksOf } from './money/drawn';
 import { drawn, moneyWith } from './money/rooms';
+import { lacksTrading } from './money/have';
 import { everyFundingKey } from './money/lists';
 import { pastComes, standsAnew } from './money/settled';
 import * as then from './money/then';
@@ -52,7 +53,7 @@ import { createRisk } from './risk';
 import { createSay, seenNow, type SayDeps } from './say';
 import { api, firstStep, madeWallet, owner, read, statusRead, userId, venue, venueStatus, walletNow, type Reading } from './services';
 import { createShared } from './shared';
-import { derive, has, lazyLive, LOADING, map, perKey, type Answer } from './store';
+import { derive, has, lazyLive, LOADING, map, perKey, type Answer, type Get } from './store';
 import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
@@ -470,10 +471,20 @@ const seenAccount = remembered('account', money.drawnAccount, {
       : null,
   keep: (now) => (now.everything === undefined ? null : now),
 });
+const withoutTrading = (get: Get): boolean => {
+  const all = get(money.have);
+  return 'value' in all && lacksTrading(all.value);
+};
 const seen: Plug['seen'] = {
   account: seenAccount,
-  holdings: remembered('holdings', then.holdings, { stays: true }),
+  holdings: remembered('holdings', then.holdings, {
+    stays: true,
+    fill: (get, _, last) => (withoutTrading(get) ? last : null),
+    keep: (now) => (withoutTrading((one) => one.read()) ? null : now),
+  }),
   positions: remembered('positions', account.positions, { stays: true }),
+  orders: remembered('orders', account.orders, { stays: true }),
+  day: remembered('day', then.change('1D', 'everything'), { stays: true }),
   activity: remembered('activity', drawn, { stays: true, keep: lastWeeksOf }),
 };
 const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything')));
@@ -546,6 +557,7 @@ const plug: Plug = {
   became: orders.became,
   watchlist,
   kept,
+  previewChanges: orders.looks,
   preview(draft) {
     if (topUps.isMine(draft)) return topUps.preview(draft);
     if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));

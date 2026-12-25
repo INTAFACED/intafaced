@@ -4,14 +4,13 @@ import './veil.css';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type JSX } from 'react';
 import type { ProductProps, Visit } from '../../base/house.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
-import { cmp } from '../../base/dec.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import { isOwn } from '../../places.ts';
 import type { Plug } from '../../plug.ts';
 import { Mark } from '../columns/mark.tsx';
 import { Guard } from '../columns/guard.tsx';
 import { later, useIntent } from '../columns/later.tsx';
-import { HouseIs, useOpen, type House } from '../columns/kit.tsx';
+import { HouseIs, seenOf, useOpen, type House } from '../columns/kit.tsx';
 import { sharesOf } from '../columns/home.tsx';
 import { useArrives } from '../columns/taken.ts';
 import { Times } from '../columns/times.tsx';
@@ -187,14 +186,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
   const [tuner, tune] = useTuner();
   useStageKeys(!under && (tuner || trail.length > 0), () => (tuner ? tune(false) : set((t) => t.slice(0, -1))));
   useStageKeys(!under && !tuner && !trail.length, () => times.line.now());
-  usePart(plug.holdings, (h) =>
-    h
-      .filter((x) => !x.aside && !x.onItsWay && cmp(x.amount, '0') > 0)
-      .map((x) => x.asset)
-      .sort()
-      .join(),
-  );
-  const some = sharesOf(plug).length > 2;
+  const some = known(usePart(seenOf(plug).holdings, () => sharesOf(plug).length > 2)) === true;
   const [wide, stretch] = useState(innerWidth >= 2600);
   useEffect(() => {
     const f = (): void => stretch(innerWidth >= 2600);

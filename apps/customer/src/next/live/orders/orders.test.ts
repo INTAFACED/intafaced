@@ -1129,6 +1129,53 @@ describe('the stop its owner asked for', () => {
     expect(await tab.review(close)).toMatchObject({ draft: close });
   });
 
+  // Catches: a final check using the last review's market together with this press's price and position.
+  it.each([
+    ['stale', 'live', null],
+    ['live', 'stale', 'next.prices_away'],
+    ['live', 'cancel_only', 'next.market_cancel_only'],
+    ['live', 'halted', 'next.market_halted'],
+  ] as const)('checks the market at confirmation, from %s to %s, before permissions arrive', async (before, now, code) => {
+    const w = world();
+    w.status.venue.practice = true;
+    // As on the wire, a change never rewrites the market the page read earlier.
+    w.venue.markets.mockImplementation(async () =>
+      ok({ venueId: 'sim', value: [structuredClone(w.market)], asOf: new Date().toISOString() }),
+    );
+    const tab = w.tab();
+    await tab.send(await reviewed(tab));
+    const close = { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' } as const;
+    const made = await reviewed(tab, close);
+    if (before === 'stale') {
+      w.market.feed.value.state = 'stale';
+      expect(await tab.review(close)).toMatchObject({ refused: 'next.prices_away' });
+    }
+    w.market.feed.value.state = now === 'stale' ? 'stale' : 'live';
+    w.market.status = now === 'halted' || now === 'cancel_only' ? now : 'open';
+    let release!: () => void;
+    const later = new Promise<void>((resolve) => (release = resolve));
+    w.venue.protectionAgent.mockImplementationOnce(async () => {
+      await later;
+      return ok({ approved: true });
+    });
+    const closes = () => w.venue.prepare.mock.calls.filter(([{ intent }]) => intent.kind === 'place_order' && intent.reduceOnly);
+    // Update the figures on the page too, while the review still stands.
+    await vi.advanceTimersByTimeAsync(10_000);
+    const sent = tab.send(made);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(closes()).toHaveLength(code ? 0 : 1);
+    expect(tab.seen(close.market)?.market).toMatchObject({
+      makerFeeBps: { known: true, value: '1.5' },
+      takerFeeBps: { known: true, value: '4.5' },
+    });
+    w.market.feed.value.state = 'live';
+    w.market.status = 'open';
+    release();
+    expect(await sent).toMatchObject(code ? { result: 'refused', code } : { result: 'accepted' });
+    expect(closes()).toHaveLength(code ? 0 : 1);
+    if (code) expect(w.state.submits).toBe(1);
+  });
+
   it.each([
     [{ stop: '3100' }, 'trade.protection_wrong_side'],
     [{ stop: '2900.05' }, 'trade.exit.off_step'],

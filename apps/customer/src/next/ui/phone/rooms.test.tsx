@@ -11,14 +11,14 @@ import { ActivityRoom } from './rooms.tsx';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const partial = <T,>(some: Partial<T>): T => some as T;
-function cell<T>(value?: T): Live<T> & { set(next: T): void } {
+function cell<T>(value?: T): Live<T> & { set(next: T, is?: 'old' | 'known'): void } {
   let now: Known<T> = value === undefined ? { is: 'loading' } : { is: 'known', value, at: 0 };
   const all = new Set<() => void>();
   return {
     read: () => now,
     watch: (tell) => (all.add(tell), () => all.delete(tell)),
-    set(next) {
-      now = { is: 'known', value: next, at: 0 };
+    set(next, is = 'known') {
+      now = { is, value: next, at: 0 };
       all.forEach((tell) => tell());
     },
   };
@@ -103,6 +103,33 @@ test('money that only moved has no sum, and funding is the sum of its payments',
   expect(sums()).toEqual([null, null]);
   pick('Funding');
   expect(sums()).toEqual(['−$0.25']);
+});
+
+// Catches: a remembered empty month or a break-even close inviting someone to make a first trade.
+test('the phone checks the whole history before saying no trade has ended yet', () => {
+  const zero = { ...day(0, '0'), lost: 0 },
+    empty: Drawn = { days: [zero], weeks: [], lines: [], trades: [], untold: [], more: false, gaps: [] },
+    lead = () => box.querySelector('.lead-in')?.textContent;
+  act(() => drawn.set(empty, 'old'));
+  expect(lead()).toContain('Checking your trades');
+  act(() => drawn.set({ ...empty, untold: [{ market: 'ETH-PERP', at: noon(60) }] }));
+  expect(lead()).toContain('No trade ended in 30 days');
+  act(() => drawn.set({ ...empty, untold: [{ market: 'ETH-PERP', at: noon(0) }] }));
+  expect(lead()).toContain('no longer lists every trade');
+  act(() =>
+    drawn.set({
+      ...empty,
+      days: [{ ...zero, won: 1 }],
+      trades: [partial<Trade>({ id: 'win', closedAt: noon(0), result: '1' })],
+      untold: [{ market: 'ETH-PERP', at: noon(0) }],
+    }),
+  );
+  expect(lead()).toContain('1 won');
+  expect(lead()).toContain('some trades missing');
+  read([zero], [partial<Trade>({ id: 'flat', closedAt: noon(0), result: '0' })]);
+  expect(lead()).toContain('Closed trades broke even');
+  read([zero]);
+  expect(lead()).toContain('No trade has ended yet');
 });
 
 // Catches: "0 won, 0 lost" beside −$210,294.25, for parts that were closed of trades that are still open (seen on the beta).
