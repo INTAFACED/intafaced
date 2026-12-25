@@ -239,6 +239,11 @@ const monthsNow = kept(({ past, months }: { past: Past; months: KeptMonths | nul
 );
 const statements = part((get): Answer<readonly Statement[]> => {
   const [past, own] = [answer(get(pastFor('ALL recorded'))), get(keptMonths)];
+  const probe = (word: string) => console.info(`PROBE ${Math.round(performance.now())} ${word}`);
+  if (!get(settled) || own === 'loading' || !has(past) || past.value.waiting)
+    probe(
+      `waits settled=${get(settled)} own=${own === 'loading'} past=${has(past) ? `here waiting=${!!past.value.waiting}` : `${past.missing} ${'why' in past ? past.why : ''}`}`,
+    );
   // Nothing is said while the past, or a price of it, is still being read: a month would begin with now.
   if (!get(settled) || own === 'loading' || (has(past) && past.value.waiting)) return LOADING;
   if (!has(past))
@@ -246,6 +251,9 @@ const statements = part((get): Answer<readonly Statement[]> => {
       ? past
       : { value: keptAlone(own.months, past.why).statements, at: Date.now() };
   const { statements: told, next, corrected } = monthsNow({ past: past.value, months: own?.months ?? null });
+  probe(
+    `counted corrected=${corrected} late=${!!past.late} partial=${!!past.value.partial} next=${next?.months.length ?? 'none'} note=${told[0]?.note ?? ''}`,
+  );
   if (!correctionStands(`${own?.whose ?? ''} ${own?.months?.months.at(-1)?.id ?? ''}`, corrected)) return LOADING;
   if (own?.months && next && !past.late && !past.value.partial) keep(own.whose, next);
   return { ...past, value: told };
