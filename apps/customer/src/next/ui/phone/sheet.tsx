@@ -206,6 +206,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         stir();
         slide.go(0, v, 0, () => {
           box.dataset['still'] = '';
+          stir();
         });
         d?.go(0, (v / h) * 1000, 0);
         return;
@@ -456,7 +457,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         data-id={sheet.id}
         tabIndex={-1}
       >
-        <Lens sheet edge={18} />
+        <Lens sheet edge={18} covered={!top} />
         <div className={`sh-slim${slim === null ? '' : ' on'}`} aria-hidden={slim === null} inert={!on}>
           {p.k === 'coin' ? <CoinSlim id={p.id} /> : <b>{slim ?? ''}</b>}
         </div>
