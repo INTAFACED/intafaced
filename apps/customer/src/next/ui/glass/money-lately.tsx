@@ -210,26 +210,28 @@ function Month({ s, low }: { s: Statement; low?: boolean }): JSX.Element {
     X = (v: number): number => ((v - lo + pad) / (hi - lo + 2 * pad)) * 100;
   return (
     <>
-      <div className="mo-line last">
-        <span className="name">It began with</span>
-        <i>{everywhere(s.from)}</i>
-        <span className="n">{cash(s.start)}</span>
-      </div>
-      {steps.map((x) => (
-        <div key={x.name} className={`mo-line ${tone(x.v)}`}>
-          <span className="name">{x.name}</span>
-          <i>
-            {!isZero(x.v) ? (
-              <b style={{ left: `${Math.min(X(x.a), X(x.z))}%`, width: `${Math.max(0.6, Math.abs(X(x.z) - X(x.a)))}%` }} />
-            ) : null}
-          </i>
-          <span className="n">{!isZero(x.v) ? cash(x.v, true) : '–'}</span>
+      <div className="mo-lines">
+        <div className="mo-line last">
+          <span className="name">It began with</span>
+          <i>{everywhere(s.from)}</i>
+          <span className="n">{cash(s.start)}</span>
         </div>
-      ))}
-      <div className="mo-line last">
-        <span className="name">{s.running ? 'You have now' : 'It ended with'}</span>
-        <i>{s.running ? null : everywhere(s.to)}</i>
-        <span className="n">{cash(s.end)}</span>
+        {steps.map((x) => (
+          <div key={x.name} className={`mo-line ${tone(x.v)}`}>
+            <span className="name">{x.name}</span>
+            <i>
+              {!isZero(x.v) ? (
+                <b style={{ left: `${Math.min(X(x.a), X(x.z))}%`, width: `${Math.max(0.6, Math.abs(X(x.z) - X(x.a)))}%` }} />
+              ) : null}
+            </i>
+            <span className="n">{!isZero(x.v) ? cash(x.v, true) : '–'}</span>
+          </div>
+        ))}
+        <div className="mo-line last">
+          <span className="name">{s.running ? 'You have now' : 'It ended with'}</span>
+          <i>{s.running ? null : everywhere(s.to)}</i>
+          <span className="n">{cash(s.end)}</span>
+        </div>
       </div>
       <div className="mo-foot">
         <p className="words">{s.note}</p>

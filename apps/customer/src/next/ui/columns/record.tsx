@@ -9,9 +9,9 @@ import { currentStop, positionsWithExits } from '../../base/held.ts';
 import { firedWay } from '../../base/fired.ts';
 import { cmp, isZero, mul, places, round, sub } from '../../base/dec.ts';
 import { money } from '../../base/format.ts';
-import type { Dec, Exit, Market, MarketId, OrderRecord, Time } from '../../plug.ts';
+import type { Dec, Draft, Exit, Market, MarketId, OrderRecord, Time } from '../../plug.ts';
 import { cash, many, priced, tone, useMarket, usePlug } from './kit.tsx';
-import { booked, gets } from './cents.ts';
+import { arrived, booked } from './cents.ts';
 import { timeWords } from './locale.ts';
 import { closed, countsWords, worthOf, type Made } from './made.ts';
 import { baseOf } from './trail.ts';
@@ -48,7 +48,7 @@ const owned = (r: OrderRecord): boolean => r.side === 'buy' && !!r.arrives;
 export function figureOf(made: Made): JSX.Element | null {
   const r = made.record!;
   if (closed(r)) return made.amount ? <span className={tone(made.amount)}>{cash(made.amount, true)}</span> : null;
-  if (r.arrives?.asset === 'USDC') return <>{gets(r.arrives.amount)}</>;
+  if (r.arrives?.asset === 'USDC') return <>{arrived(r.arrives)}</>;
   if (owned(r)) return <>{`${quantity(r.size)} ${r.arrives!.asset}`}</>;
   const worth = worthOf(r.size, r.price);
   return worth ? <>{cash(worth)}</> : null;
@@ -121,9 +121,7 @@ export function OrderRows({
         <One name="Fee">{reading}</One>
       ) : null}
       {r?.arrives && (bare || r.arrives.asset !== 'USDC') ? (
-        <One name={r.fee.asset === r.arrives.asset ? 'You got, after the fee' : 'You got'}>
-          {r.arrives.asset === 'USDC' ? gets(r.arrives.amount) : `${quantity(r.arrives.amount)} ${r.arrives.asset}`}
-        </One>
+        <One name={r.fee.asset === r.arrives.asset ? 'You got, after the fee' : 'You got'}>{arrived(r.arrives)}</One>
       ) : null}
       {made.alone ? <One name="This close alone">{cash(made.alone, true)}</One> : null}
       {closes && !made.amount ? <One name="What it made">{reading}</One> : null}
@@ -131,6 +129,13 @@ export function OrderRows({
   );
 }
 
+/** The stop that went out with an order, until the list has its trade: left out here, it looks like a trade without one. */
+export const stopSent = (draft: Draft): boolean => draft.do === 'open' && draft.stop !== undefined && draft.stop !== 'none';
+export const GuardSoon = ({ as: One }: { as: As }): JSX.Element => (
+  <One name="Protected now">
+    <span className="old">being read</span>
+  </One>
+);
 /** How much of the trade that is open now a stop closes, and where. `since`: only if it is still the trade of that moment. `over`: what stands above it. */
 export function GuardedNow({
   market,

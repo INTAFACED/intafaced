@@ -14,7 +14,7 @@ import { personAt } from '../columns/called.tsx';
 import { marginRows } from '../columns/margin.ts';
 import { topUpRows, topUpTitle } from '../columns/top-up.ts';
 import { isOut } from '../columns/can.ts';
-import { amountIs, useAsked, waitsFor } from '../columns/money-asked.ts';
+import { amountIs, useAsked, useFirst, waitsFor } from '../columns/money-asked.ts';
 import { useMust } from '../columns/must.ts';
 import { GOING, arrives, closesWhat, guarded, leaving, notYet, priceIs, useCuts, useReview, type Going } from '../columns/sure.tsx';
 import { baseOf, known } from '../columns/trail.ts';
@@ -32,6 +32,8 @@ const TITLE = (d: Draft, b: string, spot: boolean, name: (market: MarketId) => s
   switch (d.do) {
     case 'open':
       return `${spot ? (d.side === 'long' ? 'Buy' : 'Sell') : d.side === 'long' ? 'Long' : 'Short'} ${b}`;
+    case 'ladder':
+      return `${d.side === 'long' ? 'Long' : 'Short'} ${b} with ${d.count} orders`;
     case 'close':
       return spot
         ? `Sell ${d.share === '1' ? 'all' : d.share === '0.5' ? 'half' : 'part'} of your ${b}`
@@ -311,7 +313,8 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
   const v = r?.preview,
     { waits, retry } = waitsFor(look),
     must = useMust(draft, r),
-    ready = awake && must.all;
+    ready = awake && must.all,
+    first = useFirst(draft, !!no && !step && state === 'read');
   const who = draft.do === 'send' ? personAt(known(money.people.read()), draft.to) : null,
     title =
       draft.do === 'send'
@@ -378,6 +381,7 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
       ) : (
         <p className="lead">{waits ?? named(plain(r!.words), draft.do === 'send' ? draft.to : '')}</p>
       )}
+      {first && !first.move ? <p className="note warn">{first.words}</p> : null}
       {r?.changed?.map((x) => (
         <p key={x} className="note warn">
           {x}
@@ -443,6 +447,11 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
         {retry && !bad && !(step && !r) ? (
           <button type="button" className="press s-again" onClick={() => void retry.start()}>
             {retry.words}
+          </button>
+        ) : null}
+        {first?.move ? (
+          <button type="button" className="press s-again" onClick={() => open(first.move, at)}>
+            Move {exact(first.amount)} from trading first
           </button>
         ) : null}
         {step && !r && !look.retired ? (

@@ -112,3 +112,28 @@ it('asks again soon where nobody said no, says so, and does it at once on a pres
   await vi.advanceTimersByTimeAsync(100);
   expect([shown, asked]).toEqual(['review', 3]);
 });
+
+// Catches: the sentence that an earlier order did arrive gone after four seconds, with the next review standing in its place though nobody had asked for it.
+it('lets the news of an earlier order stand until the person asks for another review', async () => {
+  vi.useFakeTimers();
+  const words = 'TEST Your order did reach the exchange.';
+  let asked = 0,
+    shown = '',
+    step: Refused['next'],
+    stop = (): void => undefined;
+  const ask = (): void => {
+    stop();
+    stop = askReview<{ id: string }>(async () => (++asked === 1 ? { refused: 'next.arrived', words } : { id: 'review' }), 0, {
+      got: (r) => void (shown = r.id),
+      not: (says, next) => void ((shown = says), (step = next)),
+      again: ask,
+    });
+  };
+  ask();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect([asked, shown, step?.words]).toEqual([1, words, 'Review again']);
+  void step!.start();
+  await vi.advanceTimersByTimeAsync(100);
+  expect([asked, shown]).toEqual([2, 'review']);
+  stop();
+});

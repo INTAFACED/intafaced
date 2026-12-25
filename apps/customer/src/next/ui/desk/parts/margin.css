@@ -1,0 +1,18 @@
+/* The margin and the leverage of the next order. The button stands where the leverage stood, as small and as quiet; its panel has square corners. */
+.summit {
+  & .marginFace{gap:4px;padding:2px 4px;margin-inline-end:-4px;font-size:var(--sm);color:var(--soft);white-space:nowrap}
+  & .marginFace>svg{flex:none;stroke-width:2.2}
+  & .marginFace:disabled{background:none}
+  & .floating.deskPop.marginPop{--r:0px;--corner:0px;width:236px;padding:8px;text-transform:none}
+  & .floating.deskPop.marginPop small{text-transform:none}
+  & .marginChoices{display:flex;flex-direction:column;gap:8px}
+  & .marginChoices .segment button{height:23px}
+  & .marginChoices .chips button{height:23px;min-width:0}
+  & .marginChoices :is(.segment,.chips) .active{background:var(--hover);color:var(--fg);box-shadow:var(--tick)}
+  & .marginPop .marginChoices .field{margin:0}
+  & .marginNote,& .marginFoot small{color:var(--dim);font-size:var(--sm)}
+  & .marginFoot{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  & .marginFoot small{min-width:0}
+  & .marginChoices .marginFoot button{flex:none;height:23px;padding:0 9px;background:var(--lift);font-size:var(--sm)}
+  & .marginChoices .marginFoot button:disabled{background:var(--quiet)}
+}
