@@ -41,7 +41,7 @@ function useWhyOr(none: string | null, what: string, of: readonly Source[], long
   const small = `${what[0]!.toLowerCase()}${what.slice(1)}`;
   if (!is) return none;
   if (is === 'old') return none && `Checking ${small}…`;
-  if (is === 'not here') return `${what} can’t be shown here yet.`;
+  if (is === 'not here') return `${what} can’t be shown here.`;
   if (is === 'reading') return `Reading ${small}…${late ? ` ${long}` : ''}`;
   return is.slice(3) || `${what} can’t be read right now.`;
 }

@@ -43,7 +43,7 @@ export const placesOf = (plug: Plug): readonly Where[] => {
     (x) => x !== 'spending' || ways.some((w) => w.from === x || (w.to === x && w.from !== 'outside')),
   );
 };
-export const SPENDING_STAYS = 'Money you pay with. It can’t be filled or emptied from here yet.';
+export const SPENDING_STAYS = 'Money you pay with. It can’t be filled or emptied from here.';
 /** The coins that can go to somebody, dollars first. */
 export const sendable = (plug: Plug): readonly string[] =>
   [
@@ -61,7 +61,7 @@ export function staysHome(plug: Plug): string | null {
       (h) => h.where === 'wallet' && !['USDC', 'Other USDC'].includes(h.asset) && !go.includes(h.asset) && cmp(h.amount, '0') > 0,
     );
   return go.length && stay.length
-    ? `Only ${go.map((x) => (x === 'USDC' ? 'dollars' : x)).join(' and ')} can be sent from here yet. ${stay.length > 3 ? 'Your other coins stay' : `${stay.map((h) => h.name ?? h.asset).join(' and ')} ${stay.length > 1 ? 'stay' : 'stays'}`} in your wallet.`
+    ? `Only ${go.map((x) => (x === 'USDC' ? 'dollars' : x)).join(' and ')} can be sent from here. ${stay.length > 3 ? 'Your other coins stay' : `${stay.map((h) => h.name ?? h.asset).join(' and ')} ${stay.length > 1 ? 'stay' : 'stays'}`} in your wallet.`
     : null;
 }
 
@@ -84,7 +84,7 @@ export const sells = (plug: Plug, a: Pick<Asset, 'symbol' | 'own'>, all: readonl
     (h) => h.asset === a.symbol && cmp(h.amount, '0') > 0 && (h.where === 'trading' ? !!a.own : h.where === 'wallet' && !!plug.money?.sale),
   );
 export const inWallet = (coin: string): string =>
-  `Your ${coin} lies in your own wallet. It can’t be sold from here yet: only a coin that you bought here can.`;
+  `Your ${coin} lies in your own wallet. It can’t be sold from here: only a coin that you bought here can.`;
 
 /** What can buy a coin. Where the exchange keeps the dollars for coins apart from those behind futures, only they can. */
 export const buysWith = (a: Account | null | undefined): Dec | null => (a ? (a.forCoins?.free ?? a.free) : null);

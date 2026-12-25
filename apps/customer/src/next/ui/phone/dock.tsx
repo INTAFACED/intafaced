@@ -22,8 +22,8 @@ import { Command, type Place, type Row as Found } from '../../base/command/index
 import type { MarketId, Plug } from '../../plug.ts';
 import { leads, sells } from '../columns/can.ts';
 import { Face, HouseIs, Moved, Price, Sign, plain } from '../columns/kit.tsx';
-import { laterOf, laterPlaces } from '../../base/later.ts';
-import { baseOf, coinOf, idOf, known, laterPage, pageAt, repairs, type Page } from '../columns/trail.ts';
+import { NOTHING, feesPlace } from '../../base/nowhere.ts';
+import { baseOf, coinOf, idOf, known, nowherePage, pageAt, repairs, type Page } from '../columns/trail.ts';
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from '../glass/asked.tsx';
 import { GoIs } from '../glass/read-told.tsx';
 import { formsOf } from '../glass/stage-ask.ts';
@@ -122,7 +122,7 @@ export function Dock({
         turn(true);
       },
     });
-    places.push(...laterPlaces((it) => to(laterPage(it))));
+    places.push(feesPlace((it) => to(nowherePage(it))));
     const c = new Command(plug, {
       tells: true,
       owns: true,
@@ -148,7 +148,7 @@ export function Dock({
           field.current?.blur();
           clear();
           walk.current('home');
-        } else to(laterPage(laterOf(v.room) ?? laterOf('nothing')!));
+        } else to(nowherePage(NOTHING));
       },
     });
     const lead = (r: Found | undefined): Page | null => {

@@ -814,7 +814,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         asset = a && Number(has(a)) && mayGo.includes(a.symbol) ? a.symbol : undefined,
         stays = a && !asset && Number(has(a)) ? staysHome(plug) : null,
         amount = goes(asset);
-      if (stays) return [of(deed, a, `${nameOf(a!)} can’t be sent from here yet`, stays, { k: 'people' }, 'Send something else', 'person')];
+      if (stays) return [of(deed, a, `${nameOf(a!)} can’t be sent from here`, stays, { k: 'people' }, 'Send something else', 'person')];
       return [
         who
           ? of(

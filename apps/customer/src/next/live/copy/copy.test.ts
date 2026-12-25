@@ -81,9 +81,9 @@ it('one press reads, shows what was found, and the copy comes behind it', async 
   if (last?.at !== 'copied') throw new Error('nothing was copied');
   expect(last.made).toMatchObject({ line: '1 trade, 1 order and 1 coin left out; USDH, BTC counted as dollars' });
   expect([...last.made.left, ...last.made.turned].map(({ words }) => words)).toEqual([
-    'Your US500 long isn’t here: we don’t have that market yet. $1,400.00 in size. Its result so far is in the dollars.',
-    'Your order to buy a coin isn’t here: we don’t have that market yet.',
-    '1,200.5 PURR aren’t here: we don’t have that coin yet. Worth $4.10.',
+    'Your US500 long isn’t here: we don’t have that market. $1,400.00 in size. Its result so far is in the dollars.',
+    'Your order to buy a coin isn’t here: we don’t have that market.',
+    '1,200.5 PURR aren’t here: we don’t have that coin. Worth $4.10.',
     '3,200 USDH became $3,195.84.',
     'The 0.5 BTC you owe there were paid back: $50,000.00 less in dollars.',
   ]);
@@ -104,8 +104,8 @@ it('calls one side of a prediction market a prediction', async () => {
   if (last?.at !== 'copied') throw new Error('nothing was copied');
   expect([last.made.line, ...last.made.left.map(({ words }) => words)]).toEqual([
     '1 order and 1 prediction left out',
-    'Your order to buy a prediction isn’t here: we don’t have that market yet.',
-    '293 shares of a prediction aren’t here: we don’t have those markets yet. Worth $267.65.',
+    'Your order to buy a prediction isn’t here: we don’t have that market.',
+    '293 shares of a prediction aren’t here: we don’t have those markets. Worth $267.65.',
   ]);
 });
 

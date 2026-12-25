@@ -265,7 +265,6 @@ export function Ways({ go }: { go: Go }): JSX.Element {
         end={s.idle.seconds ? `after ${spanOf(s.idle.seconds)}` : 'never'}
         press={() => go({ do: 'set idle sign-out' })}
       />
-      <Row face="what" name="What is still to come" more="signing in with your wallet" end="not here yet" />
     </div>
   );
 }
@@ -656,7 +655,6 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
         <Row face="what" name="The money here" more="it came from us, to trade with at real prices. It isn’t real money" />
       )}
       <Row face="drop" name="Colour of the app" end={TONES.find((t) => t.id === look.tone)?.name ?? 'Your own'} press={() => turn(true)} />
-      <Row face="under" name="Sub-accounts" end="not here yet" />
       <Row face="out" name="Sign out" press={() => go({ do: 'sign out' })} />
       {p?.can('close account') ? <Leaving go={go} /> : null}
     </div>

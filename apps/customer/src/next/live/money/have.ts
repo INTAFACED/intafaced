@@ -292,7 +292,7 @@ export function haveOf(seen: Seen, now: number): Have {
       const leaves = own.leaves && least(value, sumOf(own.leaves.map((coin) => worth('spending', coin).value ?? ZERO)));
       if (leaves === null && !own.stays) gap('leaves-spending', 'spending', 'What may leave Spending couldn’t be read');
       const stuck: Stuck = own.stays
-        ? { why: 'other', words: 'In Spending. It can’t be moved from here yet', amount: str(value), until: null }
+        ? { why: 'other', words: 'In Spending. It can’t be moved from here', amount: str(value), until: null }
         : leaves === null
           ? { why: 'check', words: UNSAID, amount: str(value), until: null }
           : { why: 'other', words: `${own.label} keeps it back`, amount: str(sub(value, leaves)), until: null };

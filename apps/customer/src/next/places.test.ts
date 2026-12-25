@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { takeFromMail } from './live/door/from-mail';
 import { PLACES } from './base/house';
-import { laterOf } from './base/later';
+import { feesPlace, nowhereOf } from './base/nowhere';
 import { backFrom, behind, doorBefore, hrefOf, inviteIn, otherDoor, visitAt, whereIs } from './places';
 
 const origin = 'https://app.example';
@@ -173,22 +173,27 @@ describe('an address from before', () => {
     ['/uc/safe?at=codes', { room: 'account', part: 'codes' }],
     ['/uc/safe/all', { room: 'account', part: 'security' }],
     ['/uc/safe/api-keys/new', { room: 'account', part: 'keys' }],
+    ['/developers/permissions', { room: 'account', part: 'keys' }],
     ['/support/requests/0198', { room: 'account', part: 'support' }],
     ['/help', { room: 'account', part: 'support' }],
   ])('%s opens the same thing here', (href, to) => expect(at(href)).toEqual(to));
 
   it.each([
-    ['/agents/0198', 'AI agents'],
-    ['/p2p/orders/0198', 'Trading with people'],
-    ['/uc/order?tradeId=1', 'Trading with people'],
-    ['/developers/permissions', 'For developers'],
-    ['/uc/sub-accounts#subaccount-list-heading', 'Sub-accounts'],
-    ['/verification', 'Verification'],
-    ['/no/such/page', 'Nothing is here'],
-  ])('%s says that it isn’t here', (href, title) => {
-    const to = at(href);
-    expect(to.room).toBe('home');
-    expect(laterOf(to.part)?.title).toBe(title);
+    ['/agents/0198', 'gone'],
+    ['/p2p/orders/0198', 'gone'],
+    ['/uc/order?tradeId=1', 'gone'],
+    ['/uc/sub-accounts#subaccount-list-heading', 'gone'],
+    ['/verification', 'gone'],
+    ['/status', 'gone'],
+    ['/no/such/page', 'nothing'],
+  ])('%s says that nothing is here', (href, part) => {
+    expect(at(href)).toEqual({ room: 'home', part });
+    expect(nowhereOf(part)?.title).toBe('Nothing is here');
+  });
+  // Catches: "Sub-accounts · not here yet" in the account and in the search line. What the app doesn't hold is offered nowhere.
+  it('promises nothing that isn’t in the app', () => {
+    for (const part of ['gone', 'nothing', 'fees']) expect(nowhereOf(part)!.words).not.toMatch(/\byet\b|soon|later/i);
+    expect(feesPlace(() => undefined)).toMatchObject({ title: 'Fees', kind: 'help' });
   });
 
   // Catches: a room in the search line or in the code that nothing draws, so that a press on it does nothing or opens an empty page.
@@ -197,7 +202,7 @@ describe('an address from before', () => {
       expect(['desk', 'home', 'markets', 'coin', 'money', 'activity', 'account', 'door']).toContain(whereIs({ room }).room);
     expect(whereIs({ room: 'account', part: 'telling' })).toEqual({ room: 'account', part: 'telling' });
     expect(whereIs({ room: 'alerts' })).toEqual({ room: 'account' });
-    expect(laterOf(whereIs({ room: 'agents', part: 'new' }).part)?.title).toBe('AI agents');
+    expect(whereIs({ room: 'agents', part: 'new' })).toEqual({ room: 'home', part: 'gone' });
   });
   it('is Home without a word at the front door', () => {
     for (const href of ['/', '/home', '/home/']) expect(at(href)).toEqual({ room: 'home' });
@@ -225,8 +230,8 @@ describe('the links svc-notify writes', () => {
       expect(visitAt(to).room, link).not.toBe('door');
       expect(visitAt(to), link).not.toEqual({ room: 'home', part: 'nothing' });
     }
-    // These say in one sentence that their page isn't in the app yet. Anything else has a page of its own.
-    const waiting = links.filter((link) => laterOf(visitAt(new URL(link, origin)).part));
+    // These say in one sentence that their page isn't in the app. Anything else has a page of its own.
+    const waiting = links.filter((link) => nowhereOf(visitAt(new URL(link, origin)).part));
     expect([...new Set(waiting)].sort()).toEqual(['/agents', '/agents/x1', '/p2p', '/p2p/orders/x1', '/p2p?makerId=x1', '/verification']);
   });
 });

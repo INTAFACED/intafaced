@@ -637,7 +637,7 @@ describe('what a person types', () => {
     expect(words({ from: 'BTC', to: 'USDC', give: '2' })).toEqual(['You have 0.5 BTC free to sell.']);
     w.state.coin = ZERO;
     expect(words({ from: 'BTC', to: 'USDC', give: '1' })).toEqual([
-      'You have no BTC free to sell in trading. A coin that lies in your own wallet can’t be sold here yet.',
+      'You have no BTC free to sell in trading. A coin that lies in your own wallet can’t be sold here.',
     ]);
     w.state.paused = true;
     expect(words({ from: 'USDC', to: 'BTC', give: '100' })).toEqual(['Buying and selling coins is paused right now.']);
