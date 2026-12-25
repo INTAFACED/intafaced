@@ -12,6 +12,7 @@ import { dec, str, ZERO } from '../../data/decimal';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
 import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, Who } from '../plug';
+import { oneLineOn } from '../base/one-line';
 import { createAccess, partsOf, type Allow, type Offered } from './access';
 import { createAlerts } from './alerts';
 import { cell } from './cell';
@@ -26,6 +27,7 @@ import { createDaily } from './daily';
 import { lazyDeals } from './deal/lazy';
 import { accountScope, keeper } from './kept';
 import { createLists, readLists } from './lists';
+import { createSafeMoneyPart, createSafeMoneyStore } from './lines/safe';
 import * as market from './market';
 import * as money from './money';
 import { asksWhich } from './money/copied';
@@ -43,6 +45,7 @@ import { createDay } from './markets/day';
 import { withFailed } from './moves/owned';
 import { createMoves } from './moves';
 import { withMoves } from './moves/listed';
+import { stays } from './moves/sending/ways';
 import { createOrders } from './orders/engine';
 import { bothFirst, coinOf, feeShare } from './orders/words';
 import { createRest } from './rest';
@@ -293,6 +296,11 @@ const risk = createRisk({
     read: () => bills.read(),
     watch: (onChange) => bills.watch(onChange),
   },
+  safeMoneyTarget: () => {
+    if (!oneLineOn()) return null;
+    const now = safeMoneyStore.read();
+    return now.is === 'known' || now.is === 'old' ? now.value.target : null;
+  },
   have: money.have,
   platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
 });
@@ -300,7 +308,10 @@ let previewTick = 0;
 const previewChanges: Live<number> = derive((get) => {
   get(orders.looks);
   const activeBills = get(bills);
-  if ((activeBills.is === 'known' || activeBills.is === 'old') && activeBills.value.some((one) => !one.locked)) {
+  const safeSet = oneLineOn() ? get(safeMoneyStore) : null;
+  const hasSafeTarget =
+    safeSet !== null && (safeSet.is === 'known' || safeSet.is === 'old') && safeSet.value.target !== null && safeSet.value.target !== '0';
+  if (hasSafeTarget || ((activeBills.is === 'known' || activeBills.is === 'old') && activeBills.value.some((one) => !one.locked))) {
     get(money.have);
   }
   get(account.risked);
@@ -466,6 +477,28 @@ const billsScope = derive((get): string | null => {
   return get(riskScope);
 });
 const bills = createBills(billsScope);
+const safeMoneyStore = createSafeMoneyStore(billsScope);
+const liveMoney = withMoves(moneyWith(sending.money), sending);
+const safeMoney = createSafeMoneyPart({
+  mode: () => (practice() ? 'practice' : 'test'),
+  who: account.who,
+  store: safeMoneyStore,
+  bills,
+  have: money.have,
+  risked: (get) => account.orNull(get(account.risked)),
+  venueMarkets: (get) => account.orNull(get(account.ownListing)),
+  tradingWithdrawable: (get) => {
+    const sum = account.orNull(account.summary(get));
+    return sum ? account.withdrawable(get, sum) : null;
+  },
+  tradingStays: (get) => stays(get(venueStatus).up),
+  ways: liveMoney.ways,
+  moves: liveMoney.moves,
+  trades,
+  topUp: topUps.of,
+  platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
+  moneyPreview: (draft) => liveMoney.preview(draft),
+});
 const withVisitors = forVisitors({
   api: () => api.read(),
   who: derive((get) => {
@@ -592,7 +625,8 @@ const plug: Plug = {
   holdings: then.holdings,
   owned,
   seen,
-  money: withMoves(moneyWith(sending.money), sending),
+  money: liveMoney,
+  safeMoney,
   /** Only play money can be a copy. One that stood at the last visit says so before the exchange has. */
   get copy() {
     const last = access.status() ? null : copied.seen.read();

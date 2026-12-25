@@ -15,6 +15,7 @@ import type { Gap, Place } from '../../plug/money';
 import type { Have } from '../money/have';
 import type { Depth } from '../orders/cost';
 import { isVenueOrderWorking } from '../orders/order-status';
+import { resolveSafeTarget } from '../lines/safe/math';
 import { toImpactBills } from './bills';
 import {
   assessDraftImpact,
@@ -351,6 +352,8 @@ export interface LiveImpactInputs {
   readonly safeOutsideCash: string | null;
   readonly platformFeeBps?: string | null;
   readonly bills: readonly Bill[];
+  /** Unified safe-money target (active when `one-line` is on). Protects safe money and upcoming bills in one calculation. */
+  readonly safeMoneyTarget?: string | null;
   readonly draftBook: Depth | null;
   readonly draftMarketId: string;
   readonly now: number;
@@ -364,6 +367,7 @@ interface MemoEntry {
   readonly safeOutsideCash: string | null;
   readonly platformFeeBps: string | null;
   readonly bills: readonly Bill[];
+  readonly safeMoneyTarget: string | null;
   readonly draftBook: Depth | null;
   readonly draftMarketId: string;
   readonly dayBucket: number;
@@ -377,6 +381,7 @@ export function buildImpactAccount(inputs: LiveImpactInputs): ImpactAccount {
   const dayBucket = Math.floor(inputs.now / 60_000);
   const aggHold = inputs.openOrdersMarginHold ?? null;
   const platBps = inputs.platformFeeBps ?? null;
+  const safeTarget = inputs.safeMoneyTarget ?? null;
   if (
     lastMemo &&
     lastMemo.account === inputs.account &&
@@ -386,6 +391,7 @@ export function buildImpactAccount(inputs: LiveImpactInputs): ImpactAccount {
     lastMemo.safeOutsideCash === inputs.safeOutsideCash &&
     lastMemo.platformFeeBps === platBps &&
     lastMemo.bills === inputs.bills &&
+    lastMemo.safeMoneyTarget === safeTarget &&
     lastMemo.draftMarketId === inputs.draftMarketId &&
     lastMemo.dayBucket === dayBucket &&
     sameBook(lastMemo.draftBook, inputs.draftBook)
@@ -410,19 +416,35 @@ export function buildImpactAccount(inputs: LiveImpactInputs): ImpactAccount {
   const poolCrossEquity: Record<string, string | null> = {};
   if (mainEq !== null) poolCrossEquity[MAIN_USDC_POOL] = mainEq;
 
+  let impactBills = toImpactBills(inputs.bills, inputs.now);
+  let cashReserve = '0';
+  if (safeTarget !== null) {
+    const resolved = resolveSafeTarget(safeTarget, inputs.bills, inputs.now);
+    if (resolved.status === 'unknown') {
+      cashReserve = 'invalid';
+    } else if (resolved.extraCushion > 0n) {
+      const hasUnlockedBill = impactBills.some((b) => !b.locked);
+      if (hasUnlockedBill) {
+        cashReserve = formatDec(resolved.extraCushion);
+      } else {
+        impactBills = [...impactBills, { id: 'safe-money', name: 'safe money', amount: formatDec(resolved.extraCushion), dueDays: 0 }];
+      }
+    }
+  }
+
   const built: ImpactAccount = {
     mode: inputs.account.mode,
     poolCrossEquity,
     tradingWithdrawable: inputs.tradingWithdrawable,
     ...(aggHold !== null ? { openOrdersMarginHold: aggHold } : {}),
     safeOutsideCash: inputs.safeOutsideCash,
-    cashReserve: '0',
+    cashReserve,
     positions: mapPositions(inputs.account.positions),
     orders: mapOrders(inputs.account),
     markets: [...marketsBySymbol.values()],
-    bills: toImpactBills(inputs.bills, inputs.now),
+    bills: impactBills,
   };
-  lastMemo = { ...inputs, openOrdersMarginHold: aggHold, platformFeeBps: platBps, dayBucket, built };
+  lastMemo = { ...inputs, openOrdersMarginHold: aggHold, platformFeeBps: platBps, safeMoneyTarget: safeTarget, dayBucket, built };
   return built;
 }
 
