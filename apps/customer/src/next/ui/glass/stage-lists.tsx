@@ -7,6 +7,7 @@ import type { Dec, Holding, Plug, Point, Range, Live } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Where } from '../../plug/money.ts';
 import { inCents } from '../../base/total.ts';
+import { pressedEnter } from '../columns/meant.ts';
 import { buysWith } from '../columns/can.ts';
 import { NOT_SAID, usePlaces, useLeaves } from '../columns/leaves.ts';
 import { booked, listed } from '../columns/cents.ts';
@@ -713,10 +714,7 @@ export function Buy(): JSX.Element {
           spellCheck={false}
           onChange={(e) => set(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing && shown[0]) {
-              e.preventDefault();
-              if (!e.repeat) go({ k: 'swap', id: shown[0].id, way: 'buy' });
-            }
+            if (shown[0] && pressedEnter(e)) go({ k: 'swap', id: shown[0].id, way: 'buy' });
           }}
         />
       </label>

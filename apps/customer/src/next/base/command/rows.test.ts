@@ -36,6 +36,7 @@ const basePlug = (more: Partial<Plug> = {}): Plug =>
     mode: 'test',
     markets: live([ETH]),
     positions: live([ethPos]),
+    holdings: live([]),
     orders: live([]),
     dangers: live([]),
     watchlist: { ...live([]), set: () => undefined },
@@ -80,6 +81,9 @@ it.each(['eth profit', 'eth to entry', 'what if everything falls 10%', 'what if 
 it('distinguishes no position from an unlisted market and keeps the amount of a known position', () => {
   const fall = 'what if everything falls 10%';
   expect(answer(fall, { positions: live([]) })?.note).toMatch(/no open position/i);
+  const waiting = answer(fall, { positions: live([]), holdings: { ...live([]), read: () => ({ is: 'loading' }) } });
+  expect(waiting?.title).toMatch(/own can’t be read/);
+  expect(waiting?.acts?.some((a) => a.id === 'copy')).toBe(false);
   expect(answer(fall, { positions: live([ethPos, { ...ethPos, market: 'UNLISTED-PERP' }]) })?.title).toMatch(/not all your markets/i);
   expect(answer('eth profit', { positions: live([]) })?.title).toMatch(/no ETH position/i);
   expect(answer('eth profit', {})?.acts?.find((a) => a.id === 'copy')?.do).toEqual({ to: 'copy', text: '10' });

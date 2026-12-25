@@ -160,3 +160,18 @@ test('Enter needs one continuous hold in this window, and auto-repeat cannot sen
   expect(go).toHaveBeenCalledTimes(1);
   expect(replace).toHaveBeenCalledTimes(1);
 });
+
+test.each(['Enter', ' '])('holding %s to choose a character does not confirm a trade', async (key) => {
+  const press = (isComposing: boolean) =>
+    act(() => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, isComposing });
+      Object.defineProperty(event, 'timeStamp', { value: performance.now() });
+      document.querySelector('button')!.dispatchEvent(event);
+    });
+  press(true);
+  await pass(1000);
+  expect(go).not.toHaveBeenCalled();
+  press(false);
+  await pass(1000);
+  expect(go).toHaveBeenCalledOnce();
+});

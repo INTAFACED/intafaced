@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { boxOf } from '../../base/size.ts';
 import { coverOf, shareCovered } from '../../base/cover.ts';
 import { usePart } from '../../base/use-live.ts';
 import { abs, cmp } from '../../base/dec.ts';
@@ -123,6 +124,35 @@ function LiveRisks({ onLead, repairs, inTrades }: Choice) {
   );
 }
 
+// A warning can wrap. End the scroll area just after the last complete trade
+// that fits, measuring again on a resize or a change in the order of trades.
+function useRiskRows(order: string) {
+  const list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const fit = () => {
+      const limit = parseFloat(getComputedStyle(el).maxHeight);
+      let height = 0;
+      for (const row of el.children) {
+        const next = height + boxOf(row).height;
+        if (height && next > limit) break;
+        height = next;
+      }
+      el.style.height = height ? height + 'px' : '';
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    for (const row of el.children) observer.observe(row);
+    window.addEventListener('resize', fit);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', fit);
+    };
+  }, [order]);
+  return list;
+}
+
 function Comparison({
   updating = false,
   repairs,
@@ -130,7 +160,7 @@ function Comparison({
   rows,
   percent,
   chosen,
-  lead,
+  lead: worst,
   select,
 }: Repairs & {
   updating?: boolean;
@@ -147,7 +177,12 @@ function Comparison({
   const forecast = scenario?.result;
   const target = (id: string) => forecast?.ends.get(id);
   const limited = rows.some((r) => r.unsure);
-  const shown = scenario ? rows.map((row) => ({ ...row, change: target(row.trade.market)?.change ?? null })) : rows;
+  const asked = (row: Rows[number]) => scenario?.only?.markets.includes(row.trade.market) === true;
+  const all = scenario ? rows.map((row) => ({ ...row, change: target(row.trade.market)?.change ?? null })) : rows;
+  // Asked about one price, its trade stands first: the others keep their order and their figures below it.
+  const shown = scenario?.only ? [...all.filter(asked), ...all.filter((row) => !asked(row))] : all;
+  const lead = scenario?.only ? rows.find(asked) : worst;
+  const list = useRiskRows(inTrades ? '' : shown.map((row) => row.trade.market).join('|'));
   const repairFor = (market: string) => {
     const repair = repairs.get(market);
     if (!repair) return null;
@@ -232,7 +267,7 @@ function Comparison({
           }),
         )
       ) : (
-        <div className="risk-rows">
+        <div className="risk-rows" ref={list}>
           {shown.map(({ trade: p, change, liquidated }) => {
             const symbol = baseOf(plug, p.market);
             return (

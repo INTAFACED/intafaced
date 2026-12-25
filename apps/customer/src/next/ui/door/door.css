@@ -17,9 +17,10 @@
   scrollbar-width: none;
   animation: dr-step 0.16s linear;
 }
+/* Its words stand there from the first picture on: while the room behind it is being built, that picture can stay for a second. */
 @keyframes dr-step {
   from {
-    opacity: 0;
+    translate: 0 6px;
   }
 }
 .dr .dr-head {

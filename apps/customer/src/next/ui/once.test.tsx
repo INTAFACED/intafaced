@@ -3,9 +3,9 @@
 import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Draft, Live, Market, Plug, Position, Quote, Who } from '../plug.ts';
+import type { Draft, Holding, Live, Market, Plug, Position, Quote, Who } from '../plug.ts';
 import type { Asset } from '../plug/markets.ts';
-import type { Money, MoneyDraft, SaleAsk } from '../plug/money.ts';
+import type { Money, MoneyDraft, MoneyPreview, SaleAsk, Way } from '../plug/money.ts';
 import type { SharedTrade } from '../plug/shared.ts';
 import { HouseIs, type House } from './columns/kit.tsx';
 import { Engine, Shell } from './desk/core.tsx';
@@ -463,6 +463,50 @@ test.each<[string, JSX.Element]>([
   expect(sent).toHaveLength(1);
 });
 
+// A wallet send keeps the typed digits (#18064), costs gas even with zero fee (#18168), and leaves the wallet once (#17623).
+test.each<[string, (draft: MoneyDraft) => JSX.Element]>([
+  ['the Mac', (draft) => <MacMoney draft={draft} />],
+  ['the phone', (draft) => <PhoneSureMoney draft={draft} at={0} />],
+])('money on %s: the amount, network cost and remaining balance through a send', async (_, page) => {
+  const amount = '25.0001',
+    draft: MoneyDraft = { do: 'send', asset: 'USDC', amount, from: 'wallet', to: 'TEST' },
+    preview = partial<MoneyPreview>({
+      amount,
+      arrives: amount,
+      fee: '0',
+      problems: [],
+      way: partial<Way>({ from: 'wallet', to: 'somebody', asset: 'USDC', legs: 1 }),
+    }),
+    gas = { asset: 'ETH', amount: '0.000001', worth: '0.0016' },
+    money: Money = {
+      ...plug.money!,
+      preview: () => preview,
+      review: async (d) => review({ draft: d, preview: { ...preview, gas }, steps: [], must: [] }) as never,
+    };
+  const wallet = async (balance: string) => {
+    const holdings = live([partial<Holding>({ asset: 'USDC', where: 'wallet', amount: balance })]);
+    await act(async () => root.render(inHouse(page(draft), { ...plug, money, holdings })));
+  };
+  await wallet('100');
+  await pass(700);
+  expect(box.textContent).toContain('Leaves$25.0001');
+  expect(box.textContent).toContain('FeeLess than $0.01');
+  expect(box.textContent).toContain('Arrives$25.0001');
+  expect(button()!.textContent).toContain('Hold to send $25.0001');
+
+  // The balance follows the wallet until the press. The next reading already includes this send.
+  expect(box.textContent).toMatch(/Dollars in your wallet\$100\.00.*\$75\.00/);
+  await wallet('125');
+  const reviewed = /Dollars in your wallet\$125\.00.*\$100\.00/;
+  expect(box.textContent).toMatch(reviewed);
+  expect(sent).toHaveLength(0);
+  await hold();
+  expect(sent).toHaveLength(1);
+  await wallet('99.9999');
+  expect(box.textContent).toMatch(reviewed);
+  expect(box.textContent).not.toContain('$75.00');
+});
+
 // Catches: "Reading the rules…" and "Hold to move –" without an amount for as long as the exchange was silent, and nothing to press (the beta, 25 Dec 2026).
 test.each<[string, JSX.Element]>([
   ['the Mac', inHouse(<MacMoney draft={move} />)],
@@ -588,4 +632,34 @@ test.each(screens)('%s stays while the exchange only now says what it is', async
   expect(box.textContent).not.toContain('account changed');
   await draw({ mode: 'practice', copy: copy(live({ at: 'none' })) });
   expect(box.textContent).toContain('account changed');
+});
+
+// A keyboard can use Enter to finish a character. The amount and the limit must wait for a separate press.
+test.each(['[data-main]', '.f-when input'])('Enter in %s reviews only after composition ends', async (selector) => {
+  const { show, checked } = trading('short', '55');
+  await show(false, '55');
+  const field = box.querySelector<HTMLInputElement>(selector)!;
+  const enter = (options: KeyboardEventInit) =>
+    act(async () => {
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...options }));
+    });
+  await enter({ isComposing: true });
+  await enter({ isComposing: false, keyCode: 229 });
+  await enter({ repeat: true });
+  await pass(200);
+  expect(checked).toEqual([]);
+  await enter({});
+  await pass(200);
+  expect(checked).toEqual([{ do: 'close', market: 'ETH-PERP', kind: 'limit', price: '55', share: '0.5' }]);
+  const back = (init: KeyboardEventInit) =>
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, ...init })));
+  const form = () => field.closest<HTMLElement>('.form')!;
+  expect(form().hidden).toBe(true);
+  for (const init of [{ isComposing: true }, { keyCode: 229 }, { repeat: true }]) {
+    back(init);
+    expect(form().hidden).toBe(true);
+  }
+  back({});
+  expect(form().hidden).toBe(false);
+  expect(sent).toEqual([]);
 });

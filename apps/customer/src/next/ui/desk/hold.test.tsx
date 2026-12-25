@@ -213,6 +213,64 @@ test('Half asks nothing ahead while there is news of an earlier order, and a cli
   }
 });
 
+/** A press on whatever lies under the window: the browser gives it to the window itself. */
+const pressBeside = async () => {
+  const dialog = document.querySelector('dialog')!;
+  await hand('pointerdown', { clientX: 500 }, dialog);
+  await act(async () => void dialog.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 500, clientY: 5 })));
+  await pass(100);
+};
+// Catches: a review thrown away by a press beside it, a refusal nobody has read, and a finished receipt that keeps the whole desk shut.
+test('a press beside the window puts only a finished receipt away', async () => {
+  const review = async () => {
+    await act(async () => button('Half').click());
+    await pass(1_000);
+  };
+  const confirm = async () => {
+    await act(async () => button('Confirm').click());
+    await pass(500);
+  };
+  let answer: (out: Outcome) => void = () => {};
+  answers = () => new Promise((go) => (answer = go));
+  await review();
+  // How long it is good is one piece, so that it stays on one line.
+  expect(document.querySelector('.counts span')?.textContent).toMatch(/^Valid for \d+s$/);
+  await pressBeside();
+  expect(said()).toContain('Confirm close half');
+  await confirm();
+  await pressBeside();
+  expect(said()).toContain('Sending…');
+  // It began while the answer was still out, so it is no answer to the receipt.
+  const dialog = document.querySelector('dialog')!;
+  await hand('pointerdown', { clientX: 500 }, dialog);
+  await act(async () => answer({ result: 'accepted', filled: '0.25', price: '3000', orders: ['a'], protected: false }));
+  await act(async () => void dialog.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 500, clientY: 5 })));
+  expect(said()).toContain('Receipt');
+  await pressBeside();
+  expect(document.querySelector('dialog')).toBeNull();
+  expect(sent).toHaveLength(1);
+
+  for (const out of [
+    { result: 'refused', code: 'next.no_price', words: 'TEST declined' },
+    { result: 'unanswered', words: 'TEST no answer' },
+    {
+      result: 'accepted',
+      filled: '0.25',
+      price: '3000',
+      orders: ['a'],
+      protected: false,
+      parts: [{ market: 'ETH-PERP', words: 'TEST the stop', state: 'unanswered' }],
+    },
+  ] as const) {
+    answers = async () => out;
+    await review();
+    await confirm();
+    await pressBeside();
+    expect(document.querySelector('dialog'), out.result).not.toBeNull();
+    await act(async () => root.render(<Desk key={out.result} />));
+  }
+});
+
 // Catches: a first trade that ends at a sentence, with nothing to press but the way back.
 test('what is still to be allowed is one press in the review, and then the same order stands there', async () => {
   let signs = () => {};

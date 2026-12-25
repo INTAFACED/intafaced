@@ -11,7 +11,14 @@ const OWNER = '0x00000000000000000000000000000000000000F1';
 const COPIED = '2026-12-25T00:00:00.000Z';
 
 function desk() {
-  let now = partial<UserVenueAccountCopy>({ stands: '1', traded: false, copy: null, reading: null, refused: null });
+  let now = partial<UserVenueAccountCopy>({
+    stands: '1',
+    traded: false,
+    copy: null,
+    reading: null,
+    refused: null,
+    paidElsewhere: ['1:0xab:0'],
+  });
   const stand = (stands: string, copied: boolean) => {
     const none = {
       there: 0n,
@@ -52,7 +59,7 @@ function desk() {
 it('says once that a copy is gone, however it went', async () => {
   const { start, stand, closed } = desk();
   const first = start();
-  await first.get({ owner: OWNER });
+  expect(await first.get({ owner: OWNER })).toMatchObject({ paidElsewhere: ['1:0xab:0'] });
   stand('2', true);
   await first.get({ owner: OWNER });
   expect(closed).not.toHaveBeenCalled();

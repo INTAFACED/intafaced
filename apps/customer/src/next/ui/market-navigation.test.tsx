@@ -4,11 +4,12 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cell } from '../live/cell.ts';
-import type { Account, Known, Market, Order, Plug, Quote } from '../plug.ts';
+import type { Account, Known, Market, Order, Plug, Quote, Who } from '../plug.ts';
 import type { Asset } from '../plug/markets.ts';
 import { useMarks } from './columns/coin.tsx';
 import { soon } from './columns/home.tsx';
 import { HouseIs, type House } from './columns/kit.tsx';
+import { Line } from './sheet/moment.ts';
 import { useMeant } from './desk/asked.ts';
 import { Engine } from './desk/core.tsx';
 import { Palette, useCommand } from './glass/palette.tsx';
@@ -226,9 +227,10 @@ test('the desk opens a plain symbol before quotes, but waits for names before de
   expect(box.textContent).toBe('BTC-PERP false');
 });
 
-function search(desktop = false, chart = false) {
+function search(desktop = false, chart = false, restored: string | null = null) {
   const empty = cell(known([])),
     orders = cell<readonly Order[]>(known([])),
+    who = cell<Who>(known({ as: 'person' as const, name: null, blocked: null })),
     open = vi.fn(),
     plug = partial<Plug>({
       mode: 'test',
@@ -239,7 +241,7 @@ function search(desktop = false, chart = false) {
       dangers: empty,
       orders,
       watchlist: { ...cell(known([btc.id, spot.id])), set: () => {} },
-      who: cell(known({ as: 'person' as const, name: null, blocked: null })),
+      who,
       quotes: cell(known({})),
       quote: () => cell<Quote>(),
       book: () => cell(known({ bids: [], asks: [] })),
@@ -255,18 +257,21 @@ function search(desktop = false, chart = false) {
     const cmd = useCommand({ plug, go: open, room: () => {}, here: () => null });
     return <Palette plug={plug} go={open} cmd={cmd} home reviewing={false} />;
   }
-  act(() =>
-    root.render(
-      <HouseIs.Provider value={partial<House>({ plug, times: partial<NonNullable<House['times']>>({}) })}>
-        {chart ? <Chart /> : null}
-        {desktop ? (
-          <Desktop />
-        ) : (
-          <Dock plug={plug} open={open} under={false} covered={false} here={null} room="home" visit={() => {}} box={{ current: box }} />
-        )}
-      </HouseIs.Provider>,
-    ),
-  );
+  const show = (here: string | null) =>
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug, times: partial<NonNullable<House['times']>>({ line: new Line() }) })}>
+          {chart ? <Chart /> : null}
+          {desktop ? (
+            <Desktop />
+          ) : (
+            <Dock plug={plug} open={open} under={false} covered={!!here} here={here} room="home" visit={() => {}} box={{ current: box }} />
+          )}
+        </HouseIs.Provider>,
+      ),
+    );
+  if (restored) show(restored);
+  show(null);
   const field = box.querySelector<HTMLInputElement>('[role=combobox]')!;
   const type = (value: string) =>
       act(() => {
@@ -279,7 +284,7 @@ function search(desktop = false, chart = false) {
         field.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...options }));
       });
   if (!desktop) type('bt');
-  return { field, open, type, key, orders, plug };
+  return { field, open, type, key, orders, plug, who };
 }
 
 // Catches: reversed arrows (#17738), or Enter landing on a hidden second BTC (#18098). Only the phone folds spot and futures into one choice.
@@ -301,6 +306,15 @@ test('Up chooses the next distinct coin above the field and Enter opens what the
   expect(field.value).toBe('');
 });
 
+// Catches: the desk shortcut remembering a trade restored by a deep link after its sheet was closed (#18098).
+test('the phone desk shortcut from Home opens the same coin after dismissing a restored market as on a fresh visit', () => {
+  const { open, type, key } = search(false, false, other.id);
+  type('desk');
+  key('Enter');
+  expect(open).toHaveBeenCalledOnce();
+  expect(open.mock.calls[0]![0]).toEqual({ k: 'coin', id: btc.base });
+});
+
 // Catches: dismissing search at pointerdown so the same tap reached a control behind it (#17364). A synthetic click skips the dangerous interval.
 test('a tap outside search keeps its target until release and opens nothing', () => {
   const { field, open } = search(),
@@ -314,6 +328,31 @@ test('a tap outside search keeps its target until release and opens nothing', ()
   act(() => veil.click());
   expect(field.value).toBe('');
   expect(open).not.toHaveBeenCalled();
+});
+
+// Catches: choosing a character with the keyboard changes markets or closes search on the phone.
+test('composing and repeated Enter leave the phone search in place until a distinct press', () => {
+  const { field, open, key } = search(),
+    first = field.getAttribute('aria-activedescendant');
+  expect(first).toBeTruthy();
+  for (const k of ['ArrowUp', 'Enter'])
+    for (const legacy of [false, true]) {
+      const event = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, isComposing: !legacy });
+      if (legacy) Object.defineProperty(event, 'keyCode', { value: 229 });
+      act(() => {
+        field.dispatchEvent(event);
+      });
+      expect(event.defaultPrevented).toBe(false);
+      expect(field.getAttribute('aria-activedescendant')).toBe(first);
+    }
+  key('ArrowUp');
+  key('Enter', { repeat: true });
+  expect(open).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(field);
+  expect(field.value).toBe('bt');
+  key('Enter');
+  expect(open).toHaveBeenCalledOnce();
+  expect(open.mock.calls[0]![0]).toEqual({ k: 'coin', id: 'BTCX' });
 });
 
 // Catches: account search going to the balance instead (#17731). Only the mounted search picks between an answer and a page.
@@ -353,6 +392,20 @@ test('Escape clears then dismisses search, and a held key cannot open Send', () 
   key('Enter');
   expect(open).toHaveBeenCalledOnce();
   expect(open.mock.calls[0]![0]).toEqual({ k: 'people' });
+});
+
+// Catches: "sign in" still standing after signing in with the keyboard, so that the next order was typed behind it and never understood.
+test.each([false, true])('after something was done from the line, it opens empty again (desktop %s)', (desktop) => {
+  const { field, key, type, who } = search(desktop),
+    start = vi.fn(async () => {});
+  act(() => who.set(known({ as: 'visitor', name: null, blocked: null, next: { words: 'Sign in', start } })));
+  type('sign in');
+  key('Enter');
+  expect(start).toHaveBeenCalledOnce();
+  act(() => field.blur());
+  act(() => field.focus());
+  expect(document.activeElement).toBe(field);
+  expect(field.value).toBe('');
 });
 
 // Catches: an answer and a chart still offering the original order while Home shows only the unfilled part.
