@@ -107,4 +107,15 @@ describe('Desktop sibling room pre-mount', () => {
     await act(async () => root.render(<Glass plug={plug} at={{ room: 'markets' }} scope={1} />));
     expect(roomsInDom(host)).toEqual(['markets']);
   });
+
+  // Catches: pre-mounting Activity/Markets/Money in hidden DOM while on Account/recovery pages (#18765).
+  it('never pre-mounts sibling rooms when opening Account directly', async () => {
+    const plug = makePlug('person');
+    history.replaceState(null, '', '/uc/account');
+    await act(async () => root.render(<Glass plug={plug} at={{ room: 'account' }} scope={0} />));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(roomsInDom(host)).toEqual(['account']);
+  });
 });

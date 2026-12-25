@@ -71,7 +71,7 @@ test('J-identity-13 #5 report missing money on the same case once and leave ever
   await expect(page.getByRole('region', { name: 'One thing after another' })).toBeVisible(wait);
   await button(page, /Something is missing/).click();
   const text = 'TEST report for ' + handle;
-  await page.getByLabel(/^What happened/).fill(text);
+  await page.getByRole('textbox', { name: /^What happened/ }).fill(text);
   const saved = page.waitForResponse((r) => r.url().includes('account.compromised.reportStolenFunds'));
   await button(page, 'Send it to us').click();
   const answer = await saved;
