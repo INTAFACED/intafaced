@@ -14,7 +14,6 @@ const SUB_PAGES: readonly { readonly href: string; readonly label: string; reado
   { href: '/tools/console-mode', label: 'Maintenance mode', keywords: ['read only', 'read-only', 'maintenance', 'console mode'] },
   { href: '/support/settings', label: 'Support: contact settings' },
   { href: '/support/articles', label: 'Support: write and review help articles' },
-  { href: '/compliance/cases', label: 'Compliance cases', keywords: ['aml', 'review', 'case'] },
   { href: '/more-ops/agents/alerts', label: 'Agent alerts', keywords: ['agents', 'alerts', 'refusal rate', 'baseline', 'policy'] },
   { href: '/trade-ops/markets', label: 'Trade: markets', keywords: ['symbol', 'listing'] },
   { href: '/trade-ops/orders', label: 'Trade: orders', keywords: ['order'] },

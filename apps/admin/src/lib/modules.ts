@@ -1,7 +1,6 @@
 export const MODULE_IDS = [
   'accounts',
   'killswitches',
-  'jurisdiction',
   'ledger',
   'tools',
   'support',
@@ -17,7 +16,6 @@ export type ModuleId = (typeof MODULE_IDS)[number];
 export const MODULE_ROUTES: readonly { readonly id: ModuleId; readonly href: string; readonly label: string }[] = [
   { id: 'accounts', href: '/accounts', label: 'Account controls' },
   { id: 'killswitches', href: '/', label: 'Kill-switches' },
-  { id: 'jurisdiction', href: '/jurisdiction', label: 'Jurisdiction' },
   { id: 'ledger', href: '/ledger', label: 'Ledger ops' },
   { id: 'tools', href: '/tools', label: 'Operator tools' },
   { id: 'support', href: '/support', label: 'Support queue' },
@@ -38,7 +36,6 @@ const API_PREFIXES: readonly (readonly [string, ModuleId])[] = [
   ['/api/ledger-reconciliation', 'ledger'],
   ['/api/ledger-reversals', 'ledger'],
   ['/api/restore', 'ledger'],
-  ['/api/compliance', 'jurisdiction'],
   ['/api/support', 'support'],
   ['/api/notify-health', 'notify'],
   ['/api/notify-status', 'notify'],
@@ -115,7 +112,6 @@ export function moduleForPage(pathname: string): ModuleId | null {
   const path = normalise(pathname);
   if (path === null) return null;
   if (path === '/') return 'killswitches';
-  if (under(path, '/compliance')) return 'jurisdiction';
   if (under(path, '/restore')) return 'ledger';
   if (under(path, '/changes')) return 'identity-ops';
   if (under(path, '/health')) return 'killswitches';

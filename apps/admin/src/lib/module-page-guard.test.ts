@@ -34,7 +34,6 @@ type Page = (props: { searchParams: Promise<Record<string, string>>; params: Pro
 const PAGES: Record<ModuleId, () => Promise<{ default: Page }>> = {
   accounts: () => import('@/app/(console)/accounts/page'),
   killswitches: () => import('@/app/(console)/page'),
-  jurisdiction: () => import('@/app/(console)/jurisdiction/page'),
   ledger: () => import('@/app/(console)/ledger/page'),
   tools: () => import('@/app/(console)/tools/page'),
   support: () => import('@/app/(console)/support/page'),
