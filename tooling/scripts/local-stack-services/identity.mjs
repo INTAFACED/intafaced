@@ -64,11 +64,6 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
       ? { REFRESH_RECOVERY_SECONDS: process.env.LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS }
       : {}),
     REGISTRATION_OPEN: process.env.LOCAL_STACK_IDENTITY_REGISTRATION === 'closed' ? 'false' : 'true',
-    ...(process.env.LOCAL_STACK_NEXT_FRONT === 'everyone'
-      ? { IDENTITY_NEXT_FRONT_EVERYONE: 'yes' }
-      : process.env.LOCAL_STACK_NEXT_FRONT
-        ? { IDENTITY_NEXT_FRONT_USER_IDS: process.env.LOCAL_STACK_NEXT_FRONT }
-        : {}),
     ...(process.env.LOCAL_STACK_IDENTITY_INVITED ? { REGISTRATION_EMAIL_ALLOWLIST: process.env.LOCAL_STACK_IDENTITY_INVITED } : {}),
     // External: a WebAuthn relying-party ID must be a hostname.
     WEBAUTHN_ENABLED: 'true',

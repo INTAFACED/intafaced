@@ -1,10 +1,9 @@
 // World: restart
 import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
-import { mailedLines, restartWithSetting, signOutBrowser, signUpInBrowser } from './stack.mjs';
+import { mailedLines, signOutBrowser, signUpInBrowser } from './stack.mjs';
 import { emptyIfThere, expectFront, expectSignedIn, goToSignIn } from './next-front.mjs';
 
-const front = 'LOCAL_STACK_NEXT_FRONT';
 const wait = { timeout: 30_000 };
 const pass = () => 'TEST-' + randomBytes(12).toString('hex') + '-9a';
 const person = () => {
@@ -28,12 +27,6 @@ const denied = async (page) => {
   return reason.innerText();
 };
 test.describe.configure({ mode: 'default', timeout: 180_000 });
-test.beforeAll(() => {
-  restartWithSetting('identity', front, 'everyone');
-});
-test.afterAll(() => {
-  restartWithSetting('identity', front, null);
-});
 
 // Catches a different reply for a real handle, including a message that gives the name away before the email arrives.
 test('J-identity-03 #5 the same address gets the same answer before and after it belongs to someone', async ({ page, browser }) => {

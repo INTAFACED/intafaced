@@ -137,14 +137,9 @@ const MIME = {
   '.webmanifest': 'application/manifest+json',
 };
 
-/** `LOCAL_STACK_NEXT_FRONT=everyone` gives everybody the new front. The page says so, for a browser that was never here (`FOR_EVERYBODY` in the app's front.ts). */
-export const newFrontForEverybody = (env = process.env) => env.LOCAL_STACK_NEXT_FRONT === 'everyone';
-export const pageForEverybody = (html, env = process.env) =>
-  newFrontForEverybody(env) ? html.replace(/<html\b/, '<html data-front-for-everybody') : html;
-
 function indexWithBanner(dist, site) {
   const html = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
-  return site === SITES.customer ? pageForEverybody(html) : withTestBanner(html, {});
+  return site === SITES.customer ? html : withTestBanner(html, {});
 }
 
 /** /walk-away as nginx.conf serves it: the page by its one name, a 404 for any other, and never the app. */

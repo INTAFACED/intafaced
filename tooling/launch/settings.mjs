@@ -123,7 +123,6 @@ function madeUp({ env, own }, compose) {
     if (!STAND_IN.test(name) && !(name in env) && !secretly.has(name)) put(`svc-${service}`, name, value);
   put('svc-identity', 'IDENTITY_SIGNUP_CLOSED_COUNTRIES', 'AQ');
   put('svc-identity', 'IDENTITY_SIGNUP_MIN_AGE_YEARS', '18');
-  put('svc-identity', 'IDENTITY_NEXT_FRONT_EVERYONE', 'yes');
   put('svc-protocol', 'PROTOCOL_WALLET_SESSION_ORIGINS', SITE);
   put('svc-protocol', 'PROTOCOL_VENUE_CONNECTION_TTL_SECONDS', '86400');
   put('svc-trade', 'TRADE_USER_VENUE_URL', STAND_IN_EXCHANGE);

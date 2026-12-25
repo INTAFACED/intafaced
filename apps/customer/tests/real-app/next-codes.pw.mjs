@@ -1,13 +1,12 @@
 // World: restart
 import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
-import { EDGE, ORIGIN, nextMailedCode, restartWithSetting, signOutBrowser, signUpInBrowser } from './stack.mjs';
+import { EDGE, ORIGIN, nextMailedCode, signOutBrowser, signUpInBrowser } from './stack.mjs';
 import { expectFront, expectSignedIn } from './next-front.mjs';
 import { enrolOnAccount } from './next-authenticator.mjs';
 import { nextCode } from './identity-factors.mjs';
 import { totp } from './person-door.mjs';
 
-const front = 'LOCAL_STACK_NEXT_FRONT';
 const wait = { timeout: 30_000 };
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const field = (page, name) => page.getByLabel(name, { exact: true });
@@ -17,12 +16,6 @@ const notice = (page) => page.getByRole('alert');
 const wrong = (actual) => (actual === '000000' ? '111111' : '000000');
 const session = async (page) => (await page.context().cookies()).some((c) => c.name === 'ifc_rt');
 test.describe.configure({ mode: 'default', timeout: 240_000 });
-test.beforeAll(() => {
-  restartWithSetting('identity', front, 'everyone');
-});
-test.afterAll(() => {
-  restartWithSetting('identity', front, null);
-});
 
 async function create(page) {
   const handle = 'nc' + randomBytes(7).toString('hex');

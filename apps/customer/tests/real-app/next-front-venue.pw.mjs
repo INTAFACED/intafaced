@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { signIn, signUp } from './desk.mjs';
-import { api, fromUnits, journeyState, restartService, restartWithSetting, signOutBrowser, toUnits } from './stack.mjs';
+import { api, fromUnits, journeyState, restartService, signOutBrowser, toUnits } from './stack.mjs';
 import { afterClosing } from './next-balances.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { sameDecimal, testDeposit, testVenue, venueForThisFile, venueRecord } from './venue.mjs';
@@ -38,19 +38,18 @@ import {
 } from './next-front.mjs';
 import { answersOf, asksOf } from './gathered.mjs';
 
-// The new front (apps/customer/src/next) in a real browser, before it replaces today's screens: a person gets it only by the
-// server's word, places an order with its stop, changes it and closes it, and sees the amounts the exchange itself has on record.
+// The app (apps/customer/src/next) in a real browser: a person signs in, places an order with its stop, changes it and closes it,
+// and sees the amounts the exchange itself has on record.
 // The TEST exchange takes orders the way Hyperliquid does: a trading session's key signs them, an order and its stop leave in one
 // signed action, and a stop looks at the mark price. Every walk has a wallet of its own, so each stands alone and can be run
 // again. Every figure is TEST.
 const AS_HYPERLIQUID = { tradesSignedBy: 'session_key', exitsWithEntry: true, cancelsPerAction: 20 };
 const START = '1000';
 const run = journeyState(`next-front-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
-const FRONT = 'LOCAL_STACK_NEXT_FRONT';
 
 test.describe.configure({ mode: 'default' });
 venueForThisFile(test);
-/** TEST setup: two people, and only the first one's account is on the server's list for the new front. */
+/** TEST setup: two people. */
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(300_000);
   if (!(process.env.JOURNEY_RUN_ID && run.read().listed)) {
@@ -68,11 +67,6 @@ test.beforeAll(async ({ browser }) => {
   for (const symbol of ['BTC-PERP', 'ETH-PERP'])
     expect((await testVenue('/test/market-triggers', { symbol, sources: ['mark'] })).status).toBe(200);
   await restartService('trade', { LOCAL_STACK_USER_VENUE: 'on' });
-  restartWithSetting('identity', FRONT, run.read().listed.userId);
-});
-test.afterAll(async () => {
-  test.setTimeout(120_000);
-  restartWithSetting('identity', FRONT, null);
 });
 
 /** TEST setup: a new wallet with TEST money at the exchange, and the leverage that exchange wants set before an order. */
@@ -229,51 +223,46 @@ test('whoever signs in gets the app, stays signed in there, and signs out for go
 // sign-in page too, or a button that leads nowhere (#17252). The unit tests of the door press nothing and draw no page.
 test('a new browser gets in, and a browser whose sign-in is gone signs in again', async ({ page }) => {
   test.setTimeout(180_000);
-  const { listed, other } = run.read();
-  restartWithSetting('identity', FRONT, 'everyone');
-  try {
-    await page.goto('/');
-    await expectFront(page, 'next');
-    // An address of the app before this one says that its page isn't there yet.
-    await page.goto('/status');
-    await expectFront(page, 'next');
-    await expect(page.getByText('A page that says whether everything works isn’t in this app yet.')).toBeVisible({ timeout: 30_000 });
-    // Help is the letter to Support: whoever isn't signed in stands at the door first, and it leads on to the letter.
-    await page.goto('/help');
-    await expectFront(page, 'next');
-    await expect(page).toHaveURL(/\/login\?redirect=%2Fhelp$/, { timeout: 30_000 });
-    await page.goto('/login?redirect=/home');
-    await expectFront(page, 'next');
-    await signInThere(page, other);
-    await expectFront(page, 'next');
-    await expectSignedIn(page, other);
+  const { other } = run.read();
+  await page.goto('/');
+  await expectFront(page, 'next');
+  // An address of the app before this one says that its page isn't there yet.
+  await page.goto('/status');
+  await expectFront(page, 'next');
+  await expect(page.getByText('A page that says whether everything works isn’t in this app yet.')).toBeVisible({ timeout: 30_000 });
+  // Help is the letter to Support: whoever isn't signed in stands at the door first, and it leads on to the letter.
+  await page.goto('/help');
+  await expectFront(page, 'next');
+  await expect(page).toHaveURL(/\/login\?redirect=%2Fhelp$/, { timeout: 30_000 });
+  await page.goto('/login?redirect=/home');
+  await expectFront(page, 'next');
+  await signInThere(page, other);
+  await expectFront(page, 'next');
+  await expectSignedIn(page, other);
 
-    // The cookies go, as when a sign-in has run out.
-    await signOutBrowser(page.context());
-    await page.goto('/trade/futures?symbol=ETH-PERP');
-    await expectFront(page, 'next');
-    await goToSignIn(page);
-    await signInThere(page, other);
-    await expect(page, 'back where the person was').toHaveURL(/\/trade\/futures\?.*ETH-PERP/);
-    await page.reload();
-    await expectFront(page, 'next');
-    await expectSignedIn(page, other);
+  // The cookies go, as when a sign-in has run out.
+  await signOutBrowser(page.context());
+  await page.goto('/trade/futures?symbol=ETH-PERP');
+  await expectFront(page, 'next');
+  await goToSignIn(page);
+  await signInThere(page, other);
+  await expect(page, 'back where the person was').toHaveURL(/\/trade\/futures\?.*ETH-PERP/);
+  await page.reload();
+  await expectFront(page, 'next');
+  await expectSignedIn(page, other);
 
-    // The same by the address of the sign-in page alone.
-    await signOutBrowser(page.context());
-    await page.goto('/login?redirect=/verification');
-    await expectFront(page, 'next');
-    await signInThere(page, other);
-    // A link from Support that is over says so, and leaves somebody who is signed in where they were.
-    await page.goto('/support/guest/verify');
-    await expectFront(page, 'next');
-    await expect(page.getByRole('heading', { name: 'This link doesn’t work any more' })).toBeVisible({ timeout: 30_000 });
-    await page.goto('/home');
-    await expectFront(page, 'next');
-    await expectSignedIn(page, other);
-  } finally {
-    restartWithSetting('identity', FRONT, listed.userId);
-  }
+  // The same by the address of the sign-in page alone.
+  await signOutBrowser(page.context());
+  await page.goto('/login?redirect=/verification');
+  await expectFront(page, 'next');
+  await signInThere(page, other);
+  // A link from Support that is over says so, and leaves somebody who is signed in where they were.
+  await page.goto('/support/guest/verify');
+  await expectFront(page, 'next');
+  await expect(page.getByRole('heading', { name: 'This link doesn’t work any more' })).toBeVisible({ timeout: 30_000 });
+  await page.goto('/home');
+  await expectFront(page, 'next');
+  await expectSignedIn(page, other);
 });
 
 // Catches: an order that leaves without its stop, twice, or in another size than was reviewed; and an account, a position or a fee

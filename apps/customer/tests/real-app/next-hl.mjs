@@ -5,7 +5,7 @@ import { api, fromUnits, journeyState, restartService, signOutBrowser, toUnits }
 import { exchangeOf } from './next-exchange.mjs';
 import { expectFront } from './next-front.mjs';
 import { onPriceRule, upToLot } from './signing-walk.mjs';
-import { FRONT, wallet } from './next-venue.mjs';
+import { wallet } from './next-venue.mjs';
 import { testVenue, venueMinutePassed, venuePace, venueRecord } from './venue.mjs';
 import { signedOnVenue, venueNow } from './venue-door.mjs';
 
@@ -29,13 +29,13 @@ export function nextOnHyperliquid(name, open) {
       await clear(key);
       await endPermissions(key);
     }
-    await restartService('identity', { ...venue.settings, [FRONT]: undefined });
+    await restartService('identity', venue.settings);
   });
   const venue = open();
   const exchange = exchangeOf(venue.kind);
   const pace = venuePace(test, venue);
 
-  /** TEST setup: one person, whose account is on the server's list for the new front. */
+  /** TEST setup: one person. */
   test.beforeAll(async ({ browser }) => {
     test.setTimeout(420_000);
     if (!(process.env.JOURNEY_RUN_ID && run.read().person)) {
@@ -57,7 +57,7 @@ export function nextOnHyperliquid(name, open) {
     }
     // The wallet's connection to the account lasts the whole walk, as it does for a person on the beta.
     await restartService('protocol', { ...venue.settings, LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS: '3600' });
-    await restartService('identity', { ...venue.settings, [FRONT]: run.read().person.userId });
+    await restartService('identity', venue.settings);
     if (!exchange.live) return;
     await endPermissions(privateKeyToAccount(venue.key));
     const page = await browser.newPage();

@@ -391,8 +391,6 @@ services:
       # identity.registration_open_unset. Owner-explicit true is allowed. Never invent true.
       REGISTRATION_OPEN: ${REGISTRATION_OPEN:-}
       # Invited addresses that may sign up while REGISTRATION_OPEN=false (comma-separated). Empty: no list.
-      IDENTITY_NEXT_FRONT_USER_IDS: ${IDENTITY_NEXT_FRONT_USER_IDS:-}
-      IDENTITY_NEXT_FRONT_EVERYONE: ${IDENTITY_NEXT_FRONT_EVERYONE:-}
       REGISTRATION_EMAIL_ALLOWLIST: ${REGISTRATION_EMAIL_ALLOWLIST:-}
       # Waitlist / referral queue pins (env.ts optional). Empty default so
       # unset follows the drop clock — do not default these on. `off` in
@@ -1484,8 +1482,6 @@ services:
       CUSTOMER_MEDIA_ORIGINS: ${CUSTOMER_MEDIA_ORIGINS:-}
       CUSTOMER_SANDBOX_API_ORIGIN: ${CUSTOMER_SANDBOX_API_ORIGIN:-}
       CUSTOMER_EXCHANGE_ORIGIN: ${CUSTOMER_EXCHANGE_ORIGIN:-}
-      # The same setting as svc-identity's: a visitor's page has to say that the new front is for everybody.
-      IDENTITY_NEXT_FRONT_EVERYONE: ${IDENTITY_NEXT_FRONT_EVERYONE:-}
     # nginx proxies /api to the edge and /ws to the socket by SERVICE NAME, so
     # both must be resolvable on this network — the browser stays same-origin
     # and never learns a port.

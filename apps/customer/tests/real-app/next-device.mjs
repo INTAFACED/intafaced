@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
-import { api, restartWithSetting, toUnits } from './stack.mjs';
+import { toUnits } from './stack.mjs';
 import { signIn } from './desk.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { testDeposit, venueInfo, venueRecord } from './venue.mjs';
 import { expectSignedIn, signOutThere, expectFront, openToTrade, openWallet } from './next-front.mjs';
-import { wallet, FRONT } from './next-venue.mjs';
+import { wallet } from './next-venue.mjs';
 
 const wait = { timeout: 30_000 };
 
@@ -67,7 +67,6 @@ export async function switchAccounts(run, page, context, phone) {
   };
   const first = '$1,042.67';
   await account(page, listed, '42.67', first);
-  restartWithSetting('identity', FRONT, (await api(other)).userId);
   // A second wallet needs its own provider. Keep the same browser profile, including every cache and cookie.
   const next = await context.newPage();
   try {
@@ -93,6 +92,5 @@ export async function switchAccounts(run, page, context, phone) {
     expect(exposed, 'previous name or total was visible during the second session').toBe(false);
   } finally {
     await next.close();
-    restartWithSetting('identity', FRONT, listed.userId);
   }
 }

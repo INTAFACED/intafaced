@@ -2,12 +2,11 @@ import { randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { signUp } from './desk.mjs';
-import { api, journeyState, restartService, restartWithSetting, signOutBrowser } from './stack.mjs';
+import { api, journeyState, restartService, signOutBrowser } from './stack.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { testDeposit, testVenue, venueForThisFile } from './venue.mjs';
 import { signedOnVenue, venueNow } from './venue-door.mjs';
 
-export const FRONT = 'LOCAL_STACK_NEXT_FRONT';
 const AS_HYPERLIQUID = { tradesSignedBy: 'session_key', exitsWithEntry: true, cancelsPerAction: 20 };
 export const START = '1000';
 export function nextVenue(name) {
@@ -15,7 +14,7 @@ export function nextVenue(name) {
 
   test.describe.configure({ mode: 'default' });
   venueForThisFile(test);
-  /** TEST setup: two people, and only the first one's account is on the server's list for the new front. */
+  /** TEST setup: two people. */
   test.beforeAll(async ({ browser }) => {
     test.setTimeout(300_000);
     if (!(process.env.JOURNEY_RUN_ID && run.read().listed)) {
@@ -33,11 +32,6 @@ export function nextVenue(name) {
     for (const symbol of ['BTC-PERP', 'ETH-PERP'])
       expect((await testVenue('/test/market-triggers', { symbol, sources: ['mark'] })).status).toBe(200);
     await restartService('trade', { LOCAL_STACK_USER_VENUE: 'on' });
-    restartWithSetting('identity', FRONT, run.read().listed.userId);
-  });
-  test.afterAll(async () => {
-    test.setTimeout(120_000);
-    restartWithSetting('identity', FRONT, null);
   });
 
   return run;

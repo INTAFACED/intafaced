@@ -847,7 +847,6 @@ const part_identity_auth_procedures: readonly ProcedureRecord[] = [
   m_identity_auth_procedures.IDENTITY_AUTH_LOGIN,
   m_identity_auth_procedures.IDENTITY_AUTH_REGISTER,
   m_identity_auth_procedures.IDENTITY_AUTH_FOUNDER_ENROLMENT_STATUS,
-  m_identity_auth_procedures.IDENTITY_AUTH_VISITOR_FRONT,
   m_identity_auth_procedures.IDENTITY_AUTH_REFRESH,
   m_identity_auth_procedures.IDENTITY_AUTH_LOGOUT,
   m_identity_auth_procedures.IDENTITY_AUTH_WALLET_CHALLENGE,

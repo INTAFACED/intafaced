@@ -10,8 +10,7 @@ import { totp } from './person-door.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { venueRecord } from './venue.mjs';
 import { expectFront, openWallet, walletPress } from './next-front.mjs';
-import { api, restartWithSetting } from './stack.mjs';
-import { FRONT, nextVenue, wallet } from './next-venue.mjs';
+import { nextVenue, wallet } from './next-venue.mjs';
 
 const run = nextVenue('transfers');
 const wait = { timeout: 30_000 };
@@ -100,7 +99,6 @@ test('send dollars to the checked address once and reconcile both wallets on the
   page.setDefaultTimeout(30_000);
   // The withdrawal customer enrolled an authenticator. Give this second wallet its own customer.
   const { other: sender } = run.read();
-  restartWithSetting('identity', FRONT, (await api(sender)).userId);
   const privateKey = testWalletKey();
   const owner = privateKeyToAccount(privateKey).address.toLowerCase();
   const friend = privateKeyToAccount(testWalletKey()).address.toLowerCase();

@@ -4,7 +4,7 @@ import { test, expect } from './journey.mjs';
 import { EDGE, ORIGIN, mailedLines, restartService, signUpInBrowser } from './stack.mjs';
 import { expectFront, expectSignedIn } from './next-front.mjs';
 const wait = { timeout: 30_000 };
-const boot = (patch = {}) => restartService('identity', { LOCAL_STACK_NEXT_FRONT: 'everyone', ...patch });
+const boot = (patch = {}) => restartService('identity', patch);
 test.describe.configure({ mode: 'default', timeout: 180_000 });
 test.beforeAll(async () => {
   await boot();

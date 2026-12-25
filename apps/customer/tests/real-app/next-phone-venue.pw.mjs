@@ -6,12 +6,12 @@ import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
 import { chainUsd, mineBlocks } from './chain-node.mjs';
 import { test, expect, devices } from './journey.mjs';
 import { signIn } from './desk.mjs';
-import { api, restartWithSetting, signOutBrowser, toUnits } from './stack.mjs';
+import { signOutBrowser, toUnits } from './stack.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { venueInfo, venueRecord } from './venue.mjs';
 import { button, coin, allow, openReview } from './next-phone.mjs';
 import { expectFront, openWallet, signInThere } from './next-front.mjs';
-import { nextVenue, wallet, START, FRONT } from './next-venue.mjs';
+import { nextVenue, wallet, START } from './next-venue.mjs';
 import { afterClosing } from './next-balances.mjs';
 
 import { coinsOnRecord } from './next-coins.mjs';
@@ -100,7 +100,6 @@ test('on the phone a coin stays in trading and only the part reviewed is sold', 
   const { privateKey, owner } = await wallet('BTC-PERP');
   const browserWallet = await installTestWallet(page, { privateKey, chainId: (await venueInfo()).chainId });
   const { listed } = run.read();
-  restartWithSetting('identity', FRONT, 'everyone');
   // The first visit, in a browser that was never here. Keep what it remembers and expire just the session.
   await page.goto('/login?redirect=/home');
   await expectFront(page, 'next');
@@ -144,7 +143,6 @@ test('the phone adds dollars to trading and withdraws to the same wallet once wi
   test.setTimeout(360_000);
   page.setDefaultTimeout(30_000);
   const { other } = run.read();
-  restartWithSetting('identity', FRONT, (await api(other)).userId);
   const { privateKey, owner } = await wallet('BTC-PERP');
   fundOnTestChain(owner, 'venue');
   const browserWallet = await installTestWallet(page, { privateKey, chainId: CHAIN_ID, rpcUrl: testChain().gateUrl });

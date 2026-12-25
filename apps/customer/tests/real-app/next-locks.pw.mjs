@@ -1,18 +1,11 @@
 // World: restart
 import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
-import { mailedLines, nextMailedCode, restartWithSetting, signUpInBrowser } from './stack.mjs';
+import { mailedLines, nextMailedCode, signUpInBrowser } from './stack.mjs';
 import { emptyIfThere, expectFront, expectSignedIn } from './next-front.mjs';
 
 const wait = { timeout: 30_000 };
-const front = 'LOCAL_STACK_NEXT_FRONT';
 test.describe.configure({ mode: 'default', timeout: 240_000 });
-test.beforeAll(() => {
-  restartWithSetting('identity', front, 'everyone');
-});
-test.afterAll(() => {
-  restartWithSetting('identity', front, null);
-});
 const person = () => {
   const handle = 'rl' + randomBytes(7).toString('hex');
   return { handle, email: handle + '@local-test.invalid', password: 'TEST-' + randomBytes(12).toString('hex') + '-9a' };

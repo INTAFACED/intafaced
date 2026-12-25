@@ -26,7 +26,7 @@ test('J-identity-06 #4 shorter idle sign-out applies, a longer one is refused an
   test.setTimeout(420_000);
   const sql = await serviceDb('svc_identity');
   const devices = [];
-  await restartService('identity', { LOCAL_STACK_NEXT_FRONT: 'everyone', LOCAL_STACK_IDENTITY_SESSION_LIMITS: 'on' });
+  await restartService('identity', { LOCAL_STACK_IDENTITY_SESSION_LIMITS: 'on' });
   try {
     const who = person('ns');
     await signUpInBrowser(page, who);

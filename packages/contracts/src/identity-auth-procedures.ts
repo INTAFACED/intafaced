@@ -499,19 +499,6 @@ export const IDENTITY_AUTH_FOUNDER_ENROLMENT_STATUS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Which front somebody gets who isn't signed in. Null is the one everybody has. */
-export const IDENTITY_AUTH_VISITOR_FRONT = defineProcedure({
-  ...base,
-  name: 'identity.auth.visitorFront',
-  kind: 'query',
-  path: 'auth.visitorFront',
-  access: { caller: 'public' },
-  refusals: {},
-  input: NO_INPUT,
-  output: z.object({ front: z.literal('next').nullable() }),
-  samples: [{ verdict: 'accept' }],
-});
-
 export const IDENTITY_AUTH_REFRESH = defineProcedure({
   ...base,
   name: 'identity.auth.refresh',
