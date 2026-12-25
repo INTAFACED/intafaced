@@ -24,7 +24,7 @@ export default defineConfig({
   globalTimeout: Number(process.env.JOURNEY_GLOBAL_TIMEOUT_MS ?? 0),
   expect: { timeout: 15_000 },
   // The Real-app journeys workflow merges its shards' JSON reports into one (tooling/ci/shard-merge.mjs).
-  reporter: [['list'], ['json', { outputFile: process.env.JOURNEY_REPORT ?? `${JOURNEY_TMP}/report.json` }]],
+  reporter: [['./phone-timing.mjs'], ['json', { outputFile: process.env.JOURNEY_REPORT ?? `${JOURNEY_TMP}/report.json` }]],
   outputDir: `${JOURNEY_TMP}/results`,
   use: {
     baseURL: stackUrl('customer'),
