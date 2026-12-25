@@ -32,11 +32,15 @@ export const darkVenueMarks: VenueMarkSource = {
   },
 };
 
+export const VENUE_TICKERS_CACHE_MS = 900;
+
 export type VenueHttpMarkOptions = {
   readonly baseUrl: string;
   readonly fetchImpl?: typeof fetch;
   readonly timeoutMs?: number;
   readonly listCacheMs?: number;
+  readonly tickersCacheMs?: number;
+  readonly clock?: () => number;
 };
 
 type VenueTickerRow = {
@@ -44,6 +48,12 @@ type VenueTickerRow = {
   readonly ask?: string | null;
   readonly last?: string | null;
   readonly mark?: string | null;
+};
+
+type VenueTickersBody = {
+  readonly value: Record<string, unknown>;
+  readonly asOf?: unknown;
+  readonly venueId?: unknown;
 };
 
 type Read<T> = { readonly kind: 'ok'; readonly body: T } | Extract<MarkQuote, { kind: 'unavailable' }>;
@@ -62,8 +72,12 @@ export function createVenueHttpMarkSource(options: VenueHttpMarkOptions): VenueH
   const doFetch = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? 3_000;
   const listCacheMs = options.listCacheMs ?? 60_000;
+  const tickersCacheMs = options.tickersCacheMs ?? VENUE_TICKERS_CACHE_MS;
+  const clock = options.clock ?? Date.now;
   const base = options.baseUrl.replace(/\/+$/, '');
   let listed: { at: number; symbols: ReadonlySet<string> } | null = null;
+  let cachedTickers: { at: number; body: VenueTickersBody } | null = null;
+  let inFlightTickers: Promise<Read<VenueTickersBody>> | null = null;
 
   async function get(path: string): Promise<Read<Record<string, unknown>>> {
     let res: Response;
@@ -85,8 +99,8 @@ export function createVenueHttpMarkSource(options: VenueHttpMarkOptions): VenueH
   }
 
   async function listing(symbol: string): Promise<MarkListing> {
-    const now = Date.now();
-    if (!listed || now - listed.at >= listCacheMs) {
+    const now = clock();
+    if (!listed || now < listed.at || now - listed.at >= listCacheMs) {
       const read = await get('/api/v1/venue/market-states');
       if (read.kind !== 'ok') return 'unavailable';
       const markets = isRecord(read.body.value) ? read.body.value.markets : undefined;
@@ -99,10 +113,38 @@ export function createVenueHttpMarkSource(options: VenueHttpMarkOptions): VenueH
     return listed.symbols.has(symbol) ? 'listed' : 'unlisted';
   }
 
+  function readTickers(): Promise<Read<VenueTickersBody>> {
+    const nowMs = clock();
+    if (tickersCacheMs > 0 && cachedTickers && nowMs >= cachedTickers.at && nowMs - cachedTickers.at < tickersCacheMs) {
+      return Promise.resolve({ kind: 'ok', body: cachedTickers.body });
+    }
+    if (inFlightTickers) return inFlightTickers;
+    const startedAt = nowMs;
+    inFlightTickers = (async (): Promise<Read<VenueTickersBody>> => {
+      try {
+        const read = await get('/api/v1/venue/tickers');
+        if (read.kind !== 'ok') {
+          cachedTickers = null;
+          return read;
+        }
+        const { value, asOf, venueId } = read.body;
+        if (!isRecord(value)) {
+          cachedTickers = null;
+          return { kind: 'unavailable', reason: 'refused', detail: 'venue tickers carry no map' };
+        }
+        const body: VenueTickersBody = { value, asOf, venueId };
+        if (tickersCacheMs > 0) cachedTickers = { at: startedAt, body };
+        return { kind: 'ok', body };
+      } finally {
+        inFlightTickers = null;
+      }
+    })();
+    return inFlightTickers;
+  }
+
   async function readRow(symbol: string, now: Date): Promise<Read<{ row: VenueTickerRow; quotedAt: Date; venueId?: string }>> {
-    const read = await get('/api/v1/venue/tickers');
+    const read = await readTickers();
     if (read.kind !== 'ok') return read;
-    if (!isRecord(read.body.value)) return { kind: 'unavailable', reason: 'refused', detail: 'venue tickers carry no map' };
     const row = read.body.value[symbol];
     if (!isRecord(row)) return { kind: 'unavailable', reason: 'refused', detail: `venue tickers carry no row for ${symbol}` };
     const asOf = typeof read.body.asOf === 'string' ? new Date(read.body.asOf) : null;
@@ -146,11 +188,11 @@ export function createVenueHttpMarkSource(options: VenueHttpMarkOptions): VenueH
     candles,
     exchange,
     async quote(symbol: string, at?: Date): Promise<MarkQuote> {
-      const now = at ?? new Date();
+      const now = at ?? new Date(clock());
       return markOf(await readRow(symbol, now), now);
     },
     async quoteBook(symbol: string, sides: readonly AlertPriceSide[], at?: Date) {
-      const now = at ?? new Date();
+      const now = at ?? new Date(clock());
       const read = await readRow(symbol, now);
       const bySide = new Map<AlertPriceSide, MarkQuote>();
       for (const side of sides) {

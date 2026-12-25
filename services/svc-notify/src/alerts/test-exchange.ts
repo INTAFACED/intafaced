@@ -16,9 +16,16 @@ export type TestExchange = {
 const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 /** svc-trade as it answers today: the exchange's prices are there, and the ticker of our own book fails every time. */
-export function testExchange(world: TestExchange, { marketsLimit }: { marketsLimit?: number } = { marketsLimit: TEST_MARKETS_LIMIT }) {
+export function testExchange(
+  world: TestExchange,
+  {
+    marketsLimit = TEST_MARKETS_LIMIT,
+    tickersCacheMs,
+    clock,
+  }: { marketsLimit?: number; tickersCacheMs?: number; clock?: () => number } = {},
+) {
   const asked: string[] = [];
-  const fetchImpl = vi.fn(async (input: string | URL | Request) => {
+  const fetchImpl = vi.fn<typeof fetch>(async (input) => {
     const path = String(input).slice(TRADE.length);
     asked.push(path);
     if (path === `/api/v1/markets?limit=${TEST_MARKETS_LIMIT}`)
@@ -28,7 +35,7 @@ export function testExchange(world: TestExchange, { marketsLimit }: { marketsLim
     if (world.venue && path === '/api/v1/venue/tickers')
       return answer({ value: world.venue, ...(world.asOf ? { asOf: world.asOf.toISOString() } : {}) });
     return answer({ code: 'ExchangeNotAvailable', intafacedCode: 'trade.matching_unavailable' }, 502);
-  }) as typeof fetch;
-  const venue = createVenueHttpMarkSource({ baseUrl: TRADE, fetchImpl });
+  });
+  const venue = createVenueHttpMarkSource({ baseUrl: TRADE, fetchImpl, tickersCacheMs, clock });
   return { venue, marks: createTradeHttpMarkSource({ baseUrl: `${TRADE}/`, venue, fetchImpl, marketsLimit }), asked, fetchImpl };
 }
