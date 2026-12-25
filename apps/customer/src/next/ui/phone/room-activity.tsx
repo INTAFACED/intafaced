@@ -2,7 +2,7 @@
 import { dateWords, numberWords } from '../columns/locale.ts';
 import { memo, useMemo, useState, type JSX } from 'react';
 import { isZero } from '../../base/dec.ts';
-import { closedParts, noneEnded } from '../../base/ended.ts';
+import { closedParts, noneEnded, tradeHistory } from '../../base/ended.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Trade } from '../../plug.ts';
@@ -94,15 +94,22 @@ export function ActivityRoom(): JSX.Element {
     figure = one ? one.cents : all,
     seen = one ? [one] : (days ?? []),
     from = seen[0]?.at ?? Infinity,
-    /** What stands in the place of "0 won, 0 lost". */
+    history = tradeHistory(drawn),
+    inView = (at: number) => at >= from && (!one || new Date(at).toDateString() === new Date(one.at).toDateString()),
+    missing = !!untold?.some((x) => inView(x.at)),
+    flat = !won && !lost && trades?.some((t) => inView(t.closedAt) && isZero(t.result)),
     none =
-      won || lost
+      !missing && (won || lost)
         ? null
-        : noneEnded({
-            parts: seen.some(closedParts),
-            untold: !!untold?.some((x) => x.at >= from && (!one || new Date(x.at).toDateString() === new Date(one.at).toDateString())),
-            when: one ? 'that day' : drawn.is === 'known' && !drawn.value.trades.length ? 'yet' : 'in 30 days',
-          });
+        : !missing && flat
+          ? 'Closed trades broke even'
+          : !missing && history === 'checking'
+            ? 'Checking your trades…'
+            : noneEnded({
+                parts: seen.some(closedParts),
+                untold: missing,
+                when: one ? 'that day' : history === 'none' ? 'yet' : 'in 30 days',
+              });
   return (
     <div className="activity">
       <Lead
