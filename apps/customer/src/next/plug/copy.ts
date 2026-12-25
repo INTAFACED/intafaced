@@ -114,6 +114,8 @@ export type CopyNow =
    */
   | {
       readonly at: 'read';
+      /** Local to this copy reader. Changes with the account or reading, even if the amounts and timestamp match. */
+      readonly revision?: number;
       readonly found: Found;
       readonly asks: string | null;
       readonly refused: string | null;
@@ -126,6 +128,7 @@ export type CopyNow =
    */
   | {
       readonly at: 'copied';
+      readonly revision?: number;
       readonly made: Copied;
       readonly found: Found | null;
       readonly asks: string | null;
