@@ -1,0 +1,99 @@
+name: Scratch compose Rust cache
+on:
+  push:
+    branches: [t3/prove-rust-image-reuse-in-fresh-compose]
+
+permissions:
+  contents: read
+
+jobs:
+  cold:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      inputs: ${{ steps.build.outputs.inputs }}
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build pristine Rust images
+        id: build
+        run: bash tooling/ci/compose-rust-probe.sh produce
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rust-probe/images.tar.zst
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  warm:
+    needs: cold
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+      JOURNEY_GLOBAL_TIMEOUT_MS: 2400000
+      JOURNEYS_TARGET: J-home-ia-11-compose.pw.mjs
+      LOCAL_STACK_TEST_MARKETS: 'off'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build Node from scratch
+        run: bash tooling/ci/compose-rust-probe.sh start
+      - name: Fetch this run's Rust images
+        id: restore
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rust-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rust-probe
+      - name: Warm Docker
+        env:
+          INPUTS: ${{ needs.cold.outputs.inputs }}
+          DIGEST: ${{ needs.cold.outputs.digest }}
+          RESTORE: ${{ steps.restore.outcome }}
+        run: bash tooling/ci/compose-rust-probe.sh restore
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: ./.github/actions/journey-runner
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Install the browser
+        timeout-minutes: 15
+        uses: ./.github/actions/browser
+      - name: Build what the walks import
+        run: pnpm --filter '@intafaced/contracts...' build
+      - name: Fresh compose
+        run: |
+          python3 tooling/ci/compose-stages.py > "$RUNNER_TEMP/stages.log" &
+          bash tooling/ci/journey-shard.sh shard "$JOURNEYS_TARGET"
+      - name: Verdict
+        if: always()
+        env:
+          SHARDS: '["J-home-ia-11-compose.pw.mjs"]'
+        run: |
+          node tooling/ci/journey-verdict.mjs --report "$JOURNEY_REPORT"
+          jq -e '.stats | {expected, skipped, unexpected, flaky, duration} | select(.expected == 1 and .skipped == 0 and .unexpected == 0 and .flaky == 0)' "$JOURNEY_REPORT"
+      - name: Layer evidence
+        if: always()
+        run: bash tooling/ci/compose-rust-probe.sh evidence
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: real-app-journeys-shard-1
+          path: ${{ runner.temp }}/journeys/report.json
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: real-app-journeys-pictures-1
+          path: /tmp/intafaced-real-app/results
+          if-no-files-found: error
+          retention-days: 1
