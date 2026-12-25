@@ -19,7 +19,8 @@ export const OFFER_GATES = {
   staking_delegate: { read: 'staking' },
 };
 
-export const IN_FLIGHT = [{ file: 'apps/customer/src/features/trade/account/AccountMode.tsx', kind: 'set_account_mode', issue: 13104 }];
+/** A screen that may send a refused kind while its issue is being built: `{ file, kind, issue }`. */
+export const IN_FLIGHT = [];
 export const IN_FLIGHT_ISSUES = [13102, 13103, 13104, 13105];
 
 const SCREEN_ROOT = 'apps/customer/src';

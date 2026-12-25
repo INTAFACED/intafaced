@@ -46,7 +46,6 @@ test('CI runs the venue offer scan: green on the repo, red on a planted screen t
     rmSync(tree, { recursive: true, force: true });
   }
 });
-const ACCOUNT_MODE = 'apps/customer/src/features/trade/account/AccountMode.tsx';
 
 const adapter = (kinds, code = '') => ({
   name: 'packages/venue-x',
@@ -63,23 +62,35 @@ test('the repo: every real adapter is found, and every screen that sends a refus
   const { failures, checked, notes } = scanOffers(repo);
   assert.deepEqual(failures, []);
   const refused = new Set(Object.keys(hl.notOffered));
+  // The app may send no refused kind at all. That the scan reads its files shows in the orders it does send.
+  const orders = repo.screens.filter((s) => sentKinds(s.code, new Set(['place_order', 'cancel_order'])).size > 0);
+  assert.ok(
+    orders.some((s) => s.file.startsWith('apps/customer/src/next/')),
+    'the scan sees the orders the app sends',
+  );
   const sends = repo.screens.flatMap((s) => [...sentKinds(s.code, refused)].map((k) => `${s.file}: ${k}`));
-  assert.ok(sends.length > 0, 'the screens send kinds the adapter refuses today');
   const held = notes.filter((n) => n.endsWith('(IN_FLIGHT).'));
   assert.equal(checked.length + held.length, sends.length, [...checked, ...held].join('\n'));
 });
 
-test("today's main without the in-flight lines fails on each open case, naming the screen, the kind and the fix", async () => {
-  const { repo, IN_FLIGHT, scanOffers } = await load();
-  const { failures } = scanOffers({ ...repo, inFlight: [] });
-  const open = IN_FLIGHT.filter((l) => repo.adapters.some((a) => Object.hasOwn(a.notOffered, l.kind)));
-  assert.equal(failures.length, open.length, failures.join('\n'));
-  const accountMode = failures.find((f) => f.startsWith(`${ACCOUNT_MODE} offers set_account_mode`));
-  if (open.some((l) => l.kind === 'set_account_mode')) {
-    assert.ok(accountMode, failures.join('\n'));
-    assert.match(accountMode, /packages\/venue-hyperliquid answers the accountMode read/);
-    assert.match(accountMode, /Fix: build set_account_mode in packages\/venue-hyperliquid \(move it into BuiltIntentKind\), or check/);
-  }
+test('an in-flight line holds one screen and one kind, only while its issue is being built', async () => {
+  const { repo, IN_FLIGHT, IN_FLIGHT_ISSUES, scanOffers } = await load();
+  assert.deepEqual(scanOffers({ ...repo, inFlight: [] }).failures, [], 'no screen of the repo needs one today');
+  assert.deepEqual(IN_FLIGHT, []);
+  const [kind, other] = Object.keys(repo.adapters.find((a) => a.name === 'packages/venue-hyperliquid').notOffered);
+  const file = 'apps/customer/src/features/planted/InFlight.tsx';
+  const sends = (...kinds) => ({
+    ...repo,
+    screens: [screen(file, kinds.map((k) => `await run({ kind: '${k}', changeKey: 'k' });`).join('\n'))],
+  });
+  const line = { file, kind, issue: IN_FLIGHT_ISSUES[0] };
+  const held = scanOffers({ ...sends(kind), inFlight: [line] });
+  assert.deepEqual(held.failures, []);
+  assert.deepEqual(held.notes, [`${file}: ${kind} waits on #${line.issue} (IN_FLIGHT).`]);
+  assert.equal(scanOffers({ ...sends(kind), inFlight: [] }).failures.length, 1, 'the line gone');
+  assert.equal(scanOffers({ ...sends(kind, other), inFlight: [line] }).failures.length, 1, 'another kind in the same file');
+  assert.equal(scanOffers({ ...sends(kind), inFlight: [{ ...line, file: 'apps/customer/src/x.tsx' }] }).failures.length, 1, 'another file');
+  assert.match(scanOffers({ ...sends(kind), inFlight: [{ ...line, issue: 1 }] }).failures[0], /is not an issue being built now/);
 });
 
 test('a planted new control sending a refused kind turns the scan red, for each kind a real adapter refuses', async () => {
