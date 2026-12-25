@@ -19,8 +19,11 @@ describe('sending to somebody out of the wallet', () => {
     const w = world({ wallet: '80' });
     const tab = w.tab();
     const made = await reviewed(tab, toFriend('wallet'));
-    expect(made.words).toBe(`Send 20 USDC from your wallet to ${FRIEND} on Base Sepolia. You can’t undo it.`);
+    expect(made.words).toBe(`Send 20 USDC from your wallet to ${FRIEND} on Base Sepolia.`);
     expect(made.preview).toMatchObject({ amount: '20', fee: '0', arrives: '20', to: null, from: { before: '80', after: '60' } });
+    // Catches: "Fee: None" over a line that names what the network takes, and one warning written twice.
+    expect(made.preview.gas).toEqual({ asset: 'ETH', amount: '0.000065', worth: '0.13' });
+    expect([made.words, ...made.preview.problems.map((one) => one.words)].join(' ').match(/can’t undo/g)).toHaveLength(1);
     // Catches: two proofs of the same thing. The one that is typed is asked for, and it says that the address is new.
     expect(made.must).toEqual([{ must: 'last four', words: 'You never sent to this address before. Type its last four characters.' }]);
     await Promise.all([tab.send(made, KNOWS), tab.send(made, KNOWS), tab.send(made, KNOWS)]);
@@ -254,9 +257,7 @@ describe('sending to somebody out of trading', () => {
     const w = world();
     const tab = w.tab();
     const made = await reviewed(tab, toFriend('trading'));
-    expect(made.words).toBe(
-      `Send 20 USDC from trading to ${FRIEND}. 19 USDC arrives there on Main Net in about 5 minutes. You can’t undo it.`,
-    );
+    expect(made.words).toBe(`Send 20 USDC from trading to ${FRIEND}. 19 USDC arrives there on Main Net in about 5 minutes.`);
     expect(ids(made.must)).toEqual(['last four']);
     expect(await tab.send(made)).toMatchObject({ code: 'next.last_four' });
     expect(w.proofs).toHaveLength(0);

@@ -33,7 +33,7 @@ import { Called, nameAt, personAt } from '../columns/called.tsx';
 import { useMust } from '../columns/must.ts';
 import { useNumber } from '../columns/number.ts';
 import { useReview } from '../columns/sure.tsx';
-import { dueWords, endWords, feeOf, hasLeft, outcomeOf, short, sumIn } from '../columns/outcome.ts';
+import { dueWords, endWords, feeAhead, feeOf, hasLeft, outcomeOf, short, sumIn } from '../columns/outcome.ts';
 import { known, type Page } from '../columns/trail.ts';
 import { Hold } from './hold.tsx';
 import { Lens } from './parts.tsx';
@@ -500,8 +500,8 @@ function Costs({ way, v }: { way: Way | undefined; v: MoneyPreview | null }): JS
   const fee = v?.fee ?? way.fee;
   return (
     <>
-      <Fact name="Costs" title={way.feeWords}>
-        {fee === null ? way.feeWords : !isZero(fee) ? sumIn(way.asset, fee) : 'Nothing'}
+      <Fact name="Fee" title={way.feeWords}>
+        {fee === null ? way.feeWords : feeAhead({ fee, way })}
       </Fact>
       {v?.arrives ? (
         <Fact name="Arrives">
@@ -740,7 +740,7 @@ function AddForm({ set }: { set: Set }): JSX.Element {
             <Trouble key={x}>{x}</Trouble>
           ))}
           <div className="m-facts">
-            <Fact name="Costs">{w.feeWords}</Fact>
+            <Fact name="Fee">{w.feeWords}</Fact>
             {w.takes ? <Fact name="Takes about">{w.takes} seconds</Fact> : null}
           </div>
         </div>
@@ -866,7 +866,7 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
       {v ? (
         <div className="m-facts">
           <Fact name="Leaves">{typed(v.amount)}</Fact>
-          <Fact name="Costs">{!v.fee ? 'Not known' : !isZero(v.fee) ? sumIn(draft.asset, v.fee) : 'Nothing'}</Fact>
+          <Fact name="Fee">{feeAhead(v)}</Fact>
           <Fact name="Arrives">
             <strong>{typed(v.arrives)}</strong>
           </Fact>

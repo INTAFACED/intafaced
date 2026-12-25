@@ -55,7 +55,7 @@ test('J-cex-spot-01 #12 one signed withdrawal from verification through pending,
   await page.getByRole('button', { name: /^Review\b/ }).click();
   await expect(panel.getByRole('heading', { name: 'Withdraw to your wallet' })).toBeVisible(wait);
   await expect(fact('Arrives')).toContainText('$9.75');
-  await expect(fact('Costs')).toContainText('$1.25');
+  await expect(fact('Fee')).toContainText('$1.25');
   for (const risk of await page.getByRole('checkbox').all()) await risk.check();
   const yes = page.getByRole('button', { name: /^Hold to withdraw \$11\.00/ });
   await expect(yes).toBeEnabled(wait);

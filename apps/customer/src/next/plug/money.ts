@@ -166,6 +166,8 @@ export interface MoneyPreview {
   way: Way | null;
   amount: Dec | null;
   fee: Dec | null;
+  /** What the wallet pays its network for it, beside `fee`: about, in the network's own coin, and in dollars where its price is known. Only a review knows it. */
+  gas?: { readonly asset: string; readonly amount: Dec; readonly worth: Dec | null };
   /** What lands. `amount` less `fee`. */
   arrives: Dec | null;
   takes: number | null;

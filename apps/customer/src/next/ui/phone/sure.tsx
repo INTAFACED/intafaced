@@ -2,7 +2,7 @@
 import { Fragment, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
 import { STOP_SAYS, aheadAt, endsAt, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
-import { cmp, neg, isZero } from '../../base/dec.ts';
+import { cmp, neg } from '../../base/dec.ts';
 import { renew } from '../../base/use-hold.ts';
 import { Hold } from '../glass/hold.tsx';
 import type { Dec, Draft, MarketId, Reviewed } from '../../plug.ts';
@@ -20,7 +20,7 @@ import { baseOf, known } from '../columns/trail.ts';
 import { keepTyped } from '../columns/typed.ts';
 import { sign } from '../glass/signs.ts';
 import { lies } from '../glass/sums.tsx';
-import { sumIn } from '../columns/outcome.ts';
+import { feeAhead } from '../columns/outcome.ts';
 import { costs, exact, gets, makes, afterwards } from './cents.ts';
 import { afterLift, useOpens } from './opens.ts';
 import { askReview, useOn, useStill, useWaits } from '../columns/kept.ts';
@@ -446,7 +446,7 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
       {v ? (
         <div className="facts">
           {fact('Leaves', typed(v.amount))}
-          {fact('Fee', !v.fee ? 'Not known' : !isZero(v.fee) ? sumIn(draft.asset, v.fee) : 'None')}
+          {fact('Fee', feeAhead(v))}
           {fact('Arrives', <b>{typed(v.arrives)}</b>)}
           {v.takes ? fact('Takes about', v.takes < 90 ? `${v.takes} seconds` : `${Math.round(v.takes / 60)} minutes`) : null}
           {pairs.map((x) =>
@@ -464,7 +464,6 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
         </div>
       ) : null}
       {draft.do === 'send' ? <p className="s-address">{draft.to}</p> : null}
-      {r?.steps.length ? <p className="note">{r.steps.map((x) => plain(x).replace(/\.$/, '')).join(' → ')}</p> : null}
       {must.asks || must.risks.length ? (
         <div className="s-must nodrag">
           {must.asks ? (
@@ -508,6 +507,16 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
           </Hold>
         )}
       </div>
+      {r?.steps.length ? (
+        <>
+          <p className="f-part">What happens then</p>
+          <ol className="s-then">
+            {r.steps.map((x) => (
+              <li key={x}>{plain(x)}</li>
+            ))}
+          </ol>
+        </>
+      ) : null}
     </div>
   );
 }

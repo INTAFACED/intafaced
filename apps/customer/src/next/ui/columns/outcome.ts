@@ -1,9 +1,9 @@
 /** What a move of money comes to, written once: who got how much, and what it cost them. Its page, the lists and the way there all read these words. */
 import { carried } from '../../base/carried.ts';
-import { isZero } from '../../base/dec.ts';
+import { cmp, isZero } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
-import type { End, Move } from '../../plug/money.ts';
-import { exact } from './cents.ts';
+import type { End, Move, MoneyPreview, Way } from '../../plug/money.ts';
+import { costs, exact } from './cents.ts';
 import { day, hour, many, plain } from './kit.tsx';
 
 export interface Outcome {
@@ -38,6 +38,25 @@ export const feeOf = (m: Move): string =>
     ? 'Not known'
     : [...(isZero(m.fee) ? [] : [sumIn(m.asset, m.fee)]), ...(m.also ? [sumIn(m.also.asset, m.also.amount)] : [])].join(' and ') ||
       (m.from.where === 'wallet' ? 'The network’s own' : 'None');
+
+/** The wallet pays its network for this one, beside whatever comes off the amount. So it is never "free". */
+export const paysNetwork = (w: Pick<Way, 'from' | 'legs'>): boolean => w.from === 'wallet' || w.legs === 2;
+/** The same before it leaves: what comes off the amount, and what the network takes beside it, as far as anybody knows by then. */
+export function feeAhead({ fee, gas, way }: Pick<MoneyPreview, 'fee' | 'gas' | 'way'>): string {
+  if (fee === null || !way) return 'Not known';
+  const inside = isZero(fee) ? null : sumIn(way.asset, fee);
+  if (!paysNetwork(way)) return inside ?? 'None';
+  // a wallet that sends its network's own coin keeps back more of it than the network takes
+  if (gas?.asset === way.asset) return `${inside ?? sumIn(gas.asset, gas.amount)} at most`;
+  const network = !gas
+    ? 'the network’s own'
+    : gas.worth === null
+      ? `about ${sumIn(gas.asset, gas.amount)}`
+      : cmp(gas.worth, '0.01') < 0
+        ? 'less than $0.01'
+        : `about ${costs(gas.worth)}`;
+  return inside ? `${inside} and ${network}` : big(network);
+}
 
 /** The place it lies in this moment, which isn't always the one it began in: half of a move in two steps may be over. Null: it is travelling, or nobody knows. */
 const liesIn = (m: Move): string | null => (m.now.where in AT ? AT[m.now.where as keyof typeof AT] : null);

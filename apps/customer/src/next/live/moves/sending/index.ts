@@ -20,6 +20,7 @@ import { venueApi, type Acting, type VenueUp } from '../../../../features/trade/
 import { reloadAllVenueReads } from '../../../../features/trade/venue/venue-reads';
 import type { Live } from '../../../plug';
 import * as account from '../../account';
+import { quotes } from '../../market';
 import { places } from '../../money';
 import { listed } from '../../money/lists';
 import { names } from '../../money/named';
@@ -320,6 +321,12 @@ const rows: Live<readonly Row[]> = live(account.whose, (get): Answer<readonly Ro
 });
 
 export function joinSending({ acting, status, whileAsked }: SendingJoins) {
+  const priced = whileAsked(
+    derive((get) => {
+      const now = get(quotes);
+      return 'value' in now ? now.value : {};
+    }),
+  );
   const { start, preview, review, send, reply } = createSending({
     api: () => api.read(),
     acting,
@@ -365,6 +372,10 @@ export function joinSending({ acting, status, whileAsked }: SendingJoins) {
           return 'value' in now ? now.value : null;
         }),
       ),
+      price: (coin) => {
+        const now = priced();
+        return (now[`${coin}-USDC`] ?? now[`${coin}-PERP`])?.mark ?? null;
+      },
     },
     moved: reloadAllVenueReads,
     works: atWork.set,

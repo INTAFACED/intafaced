@@ -76,6 +76,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     block: 1,
     outOn: 1,
     gas: 10n ** 18n,
+    /** What one ETH is worth. Null: nobody says. */
+    price: '2000' as string | null,
     /** Coins in the wallet that only call themselves a dollar. */
     namesakes: [] as { asset: string; amount: string }[],
     gasPrice: (10n ** 9n) as bigint | null,
@@ -532,6 +534,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
         }),
         till: () => tillNow(kept.list()),
         places: () => [place('trading'), place('wallet'), place('spending')],
+        price: (coin: string) => (coin === 'ETH' ? state.price : null),
       },
       moved: () => undefined,
       works: (id: string | null) => void (busy = id),
