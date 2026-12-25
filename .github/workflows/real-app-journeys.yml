@@ -179,7 +179,7 @@ jobs:
             n=$((n + 1))
             if [ "$(bash tooling/ci/journey-shard.sh stack "$files")" = own ]; then
               own+=("$n")
-            elif [ "$files" = next-phone-recovery-venue.pw.mjs ] && [ "$(node tooling/scripts/journey-shards.mjs --admin "$files")" = false ]; then
+            elif [ "$(node tooling/scripts/journey-shards.mjs --admin "$files")" = false ]; then
               early+=("$n")
             else
               matrix+=("$n")
@@ -621,7 +621,7 @@ jobs:
             done
           }
 
-  # Prepare WebKit for the longest continuous phone walk while the shared build runs.
+  # Start browser setup while the build runs, unless the shard also needs the founder console.
   early:
     name: Journeys (shard ${{ matrix.shard }} of ${{ needs.plan.outputs.count }})
     needs: [touch, plan]
