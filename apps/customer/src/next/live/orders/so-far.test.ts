@@ -123,6 +123,21 @@ describe('what a trade made so far', () => {
     expect(soFar(held('long', '1'), afterPriorHype, PAID)).toMatchObject({ net: '9.2295', fees: '0.1705' });
   });
 
+  it('indexes fills and funding once per array across multiple symbols and updates on fresh arrays', () => {
+    const otherFills = [{ ...fill(0, 'buy', '3', '50', '0', '0.1'), symbol: 'Y-PERP' }, ...FILLS];
+    const otherPaid = [{ ...paid(30, '-0.25'), symbol: 'Y-PERP' }, ...PAID];
+    expect(soFar(held('long', '1'), otherFills, otherPaid)).toMatchObject({ net: '9.2295' });
+    expect(soFar({ ...held('long', '3', '50'), symbol: 'Y-PERP' }, otherFills, otherPaid)).toMatchObject({
+      net: '-0.35',
+      fees: '0.1',
+      funding: '0.25',
+    });
+    // Mark price change on the same fills/funding keeps exact result; fresh funding updates it.
+    expect(soFar({ ...held('long', '1'), markPrice: '125' }, otherFills, otherPaid)).toMatchObject({ net: '9.2295' });
+    const morePaid = [...otherPaid, paid(180, '-0.4')];
+    expect(soFar(held('long', '1'), otherFills, morePaid)).toMatchObject({ net: '8.8295', funding: '1' });
+  });
+
   // Catches: a price called break-even at which the trade still loses its fees, or one on the wrong side of the entry.
   it('breaks even past its entry, with both fees, its funding and what closed before', () => {
     const market = { symbol: 'X-PERP', tickSize: '0.1' } as Facts['market'];

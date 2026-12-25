@@ -39,6 +39,7 @@ import { RowView } from './CommandRow';
 import { useDeskWords } from './boxes/words';
 import { WaitCard } from './waits';
 import mark from './mark.svg';
+import { cap } from '../../base/keys.ts';
 
 function PriceCard({ m, open }: { m: Market; open: () => void }) {
   const quote = useQuote(m.id),
@@ -100,11 +101,10 @@ export function useLook() {
   return { look, message, busy };
 }
 function Shortcut({ keys }: { keys: string }) {
-  const names: Record<string, string> = { mod: '⌘', alt: '⌥', shift: '⇧', enter: '↵' };
   return (
     <span className="hotkeys" aria-hidden>
       {keys.split('+').map((k) => (
-        <kbd key={k}>{names[k] ?? k.toUpperCase()}</kbd>
+        <kbd key={k}>{cap(k)}</kbd>
       ))}
     </span>
   );
@@ -151,7 +151,7 @@ function Effect({ draft }: { draft: Draft }) {
         </Pair>
       )}
       {stop.reach && (
-        <Pair name={STOP_SAYS.reach(price(stop.reach.price))}>
+        <Pair name={STOP_SAYS.reach(stop.reach, price(stop.reach.price))}>
           <span className={tone(stop.reach.makes)}>{makes(stop.reach.makes)}</span>
         </Pair>
       )}

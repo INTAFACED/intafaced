@@ -19,6 +19,7 @@ import { Lens, Track } from '../glass/parts.tsx';
 import { PhoneCandles } from './candles.tsx';
 import { Finger } from './finger.tsx';
 import { useOpens, type Any } from './opens.ts';
+import { contractOf } from '../columns/contract.ts';
 import { apart, placeOf } from './place.ts';
 import { RollPrice } from './roll.tsx';
 import { There, ThereActs, ThereSays, makeSpot, useSpot, type Spot } from './there.tsx';
@@ -31,15 +32,6 @@ const SPANS: readonly (readonly [Span, string])[] = [
 ];
 /** A long phone gives its chart more. */
 const HIGH = Math.round(Math.max(220, Math.min(300, innerHeight * 0.29)));
-const GROUP: Record<string, string> = {
-  crypto: 'coin',
-  stock: 'share',
-  index: 'index',
-  metal: 'metal',
-  commodity: 'raw material',
-  currency: 'currency',
-};
-
 const NONE: Live<readonly Owned[]> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 const NO_BOARD: Live<import('../../plug/markets.ts').Board> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 const coinOf = (x: Owned | undefined): string | null => (x ? `${x.market}|${x.stop?.trigger ?? ''}|${x.stopsRead}` : null);
@@ -118,7 +110,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         [
           stop ? 'Move stop' : 'Set stop',
           { k: 'exit', id: a.id, market, what: 'stop' },
-          /* bright only when it is certain that there is none */ stop || guards === 'unknown' || guards === 'fired' ? '' : 'main',
+          /* bright only when it is certain that there is none */ stop || guards !== 'known' ? '' : 'main',
         ],
         // how much is said already: straight to the review, as from a row on Home and from what is typed
         ...(half ? [['Close half', sure(half.draft), 'half-size'] as [string, Page, string]] : []),
@@ -132,7 +124,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
           [
             `${held ? 'Move' : 'Set'} ${market ? `stop of your ${a.symbol}` : 'stop'}`,
             { k: 'exit', id: a.id, market: owned, what: 'stop' },
-            held || read === 'unknown' || market ? '' : 'main',
+            held || read !== 'known' || market ? '' : 'main',
           ],
           [market ? `Target of your ${a.symbol}` : 'Target', { k: 'exit', id: a.id, market: owned, what: 'target' }],
         ]
@@ -169,7 +161,8 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
           <span className="c-name">
             <b>{a.name ?? a.symbol}</b>
             <small>
-              {a.symbol}, {GROUP[a.group] ?? ''} {apart(plug, a)}
+              {a.symbol}
+              {contractOf(a, m?.kind, apart(plug, a))}
             </small>
           </span>
         </div>
@@ -374,7 +367,7 @@ function Between({ id }: { id: string }): JSX.Element {
   );
   return <i className="day">{at === null ? null : <b style={{ left: `${at}%` }} />}</i>;
 }
-function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any): void }): JSX.Element | null {
+export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any): void }): JSX.Element | null {
   const plug = usePlug(),
     p = (useKnown(plug.positions) ?? []).find((x) => x.market === market);
   if (!p) return null;
@@ -388,10 +381,10 @@ function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any): void
           {e.ahead ? ' from now' : ''}
           {part && what === 'stop' ? <b className="warn">, for {part} of it</b> : null}
         </>
-      ) : p.guardsRead === 'unknown' ? (
-        `${name} not read`
       ) : what === 'stop' && p.fired ? (
         <b className="warn">Stop fired</b>
+      ) : p.guardsRead !== 'known' ? (
+        `${name} not read`
       ) : (
         `Set a ${what}`
       )}
@@ -399,7 +392,7 @@ function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any): void
     </button>
   );
   return (
-    <div className={p.guardsRead === 'unknown' ? 'own-trade unread' : 'own-trade'}>
+    <div className={p.guardsRead !== 'known' ? 'own-trade unread' : 'own-trade'}>
       <div>
         <b>
           <span className={p.side}>{p.side === 'long' ? 'Long' : 'Short'}</span> {p.leverage}× {placeOf(plug, a, market)}

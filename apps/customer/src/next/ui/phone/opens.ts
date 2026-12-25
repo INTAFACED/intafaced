@@ -8,7 +8,7 @@ import type { Page } from '../columns/trail.ts';
 /** Pages only the phone has: closing a part of a trade, picked by share; selling a coin he owns, from the wallet or from trading. */
 export type Extra = { k: 'close'; id: string; market: MarketId; share?: string } | { k: 'sell'; id: string };
 export type Any = Page | Extra;
-export type Open = (page: Any | null, at?: number) => void;
+export type Open = (page: Any | null, at?: number, fromId?: number) => void;
 /** Whether the phone's form for a coin can hold what a sentence said of it. It counts dollars to pay and coins to sell: anything else would be left out in silence. */
 export const fills = (p: Page): boolean => p.k === 'swap' && !!(p.amount || p.at) && (!p.amount || isDec(p.amount));
 export const Opens = createContext<Open>(() => {});
@@ -100,12 +100,15 @@ const ruler = (): HTMLElement => {
 const hear = new Set<() => void>();
 if (typeof window !== 'undefined') {
   const v = window.visualViewport,
-    look = (): void => {
+    look = (fromScroll = false): void => {
+      const field = !!document.activeElement?.matches('input:not([type=checkbox]),textarea');
+      // Plain page scroll with no focused input and no active keyboard cannot open/close a keyboard: skip layout reads.
+      if (fromScroll && !field && !keys.types) return;
       const page = ruler(),
         full = page.offsetHeight || innerHeight;
       tallest = Math.max(tallest, full);
       const next = keyboardAt(
-        !!document.activeElement?.matches('input:not([type=checkbox]),textarea'),
+        field,
         full,
         tallest,
         ...inSight(v ?? { height: innerHeight, scale: 1, offsetTop: 0 }, drawnAt(), page.getBoundingClientRect().top),
@@ -114,9 +117,21 @@ if (typeof window !== 'undefined') {
       keys = next;
       for (const f of hear) f();
     };
+  let frame = 0,
+    pendingResize = false;
+  const schedule = (fromScroll: boolean): void => {
+    if (!fromScroll) pendingResize = true;
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      const isScroll = !pendingResize;
+      pendingResize = false;
+      look(isScroll);
+    });
+  };
   let after: ReturnType<typeof setTimeout> | undefined;
   const soon = (): void => {
-    setTimeout(look, 0);
+    setTimeout(() => look(false), 0);
     // What an iPhone moved up for the keyboard it doesn't always move back.
     clearTimeout(after);
     after = setTimeout(() => {
@@ -126,10 +141,10 @@ if (typeof window !== 'undefined') {
   tallest = innerHeight;
   addEventListener('focusin', soon);
   addEventListener('focusout', soon);
-  addEventListener('resize', look);
-  addEventListener('scroll', look);
-  v?.addEventListener('resize', look);
-  v?.addEventListener('scroll', look);
+  addEventListener('resize', () => schedule(false));
+  addEventListener('scroll', () => schedule(true), { passive: true });
+  v?.addEventListener('resize', () => schedule(false));
+  v?.addEventListener('scroll', () => schedule(true));
   addEventListener('orientationchange', () => {
     tallest = 0;
   });
@@ -161,6 +176,7 @@ const FORM = new Set<Any['k']>([
   'margin',
   'close',
   'sell',
+  'order',
   'send',
   'shift',
   'people',
@@ -169,41 +185,146 @@ const FORM = new Set<Any['k']>([
   'suremoney',
   'markets',
 ]);
+const MONEY = new Set<Any['k']>(['send', 'shift', 'people', 'suremoney', 'move']);
 /** The answer that says an order didn't go out, and offers it again. */
 const refused = (p: Any | undefined): boolean => p?.k === 'done' && p.out.result === 'refused';
+/** An answer that didn't complete: refused or still unanswered. Neither may survive beneath a later receipt for the same market. */
+const unsettled = (p: Any | undefined): boolean => p?.k === 'done' && (p.out.result === 'refused' || p.out.result === 'unanswered');
 const REVIEW = new Set<Any['k']>(['sure', 'suremoney', 'suresell']),
   ANSWER = new Set<Any['k']>(['done', 'move', 'sold']);
-/** The coin that a form, a review or an answer is about. Empty: money that moves, or several of them. */
-const about = (p: Any): string => {
-  const it =
-    'draft' in p
-      ? 'market' in p.draft
-        ? p.draft.market
-        : null
-      : 'market' in p
-        ? p.market
-        : p.k === 'swap' || p.k === 'sell'
-          ? p.id
-          : p.k === 'sold'
-            ? p.asset
-            : null;
-  return (it ?? '').replace(/^.*:/, '').replace(/-.*$/, '');
-};
+const coinKey = (raw: string): string =>
+  raw
+    .replace(/^.*:/, '')
+    .replace(/[-@].*$/, '')
+    .toUpperCase();
+/** Domain-tagged key for a form, review or answer so unrelated flows (e.g. money vs close-all vs wallet sales) never collide on `""`. */
+export function about(p: Any): string {
+  if (MONEY.has(p.k)) return 'money';
+  if (p.k === 'suresell') return `sale:${coinKey(p.ask.asset)}`;
+  if (p.k === 'sold') return `sale:${coinKey(p.asset)}`;
+  if (p.k === 'sell') return `sell:${coinKey(p.id)}`;
+  if (p.k === 'swap') return `order:${coinKey(p.id)}`;
+  if (p.k === 'order') return `order:#${p.id}`;
+  if (p.k === 'taken') return 'order:taken';
+  if (p.k === 'markets') return 'markets';
+  if ('draft' in p) {
+    if ('market' in p.draft && p.draft.market) return `order:${coinKey(p.draft.market)}`;
+    if (p.draft.do === 'change order') return `order:#${p.draft.orderId}`;
+    if (p.draft.do === 'cancel' && p.draft.orders !== 'all' && p.draft.orders.length === 1) return `order:#${p.draft.orders[0]!}`;
+    if (p.draft.do === 'withdraw') return 'order:withdraw';
+    return 'order:all';
+  }
+  if ('market' in p) return `order:${coinKey(p.market)}`;
+  return '';
+}
+const matchesOrder = (o: Any, d: Any): boolean =>
+  o.k === 'order' &&
+  'draft' in d &&
+  ((d.draft.do === 'change order' && d.draft.orderId === o.id) ||
+    (d.draft.do === 'cancel' && (d.draft.orders === 'all' || d.draft.orders.includes(o.id))));
+function sameAbout(a: Any, b: Any): boolean {
+  const ka = about(a),
+    kb = about(b);
+  if (!ka || !kb) return false;
+  if (ka === kb) return true;
+  if (ka.startsWith('sell:') && (kb === `sale:${ka.slice(5)}` || kb === `order:${ka.slice(5)}`)) return true;
+  if (kb.startsWith('sell:') && (ka === `sale:${kb.slice(5)}` || ka === `order:${kb.slice(5)}`)) return true;
+  return matchesOrder(a, b) || matchesOrder(b, a);
+}
+/** Resolves the opener sheet by stable `fromId` when provided so a dismissed sheet's async callback never clobbers a newer sheet at its old index. */
+export function resolveFrom<T extends { readonly id: number }>(
+  keep: readonly T[],
+  at: number,
+  fromId?: number,
+): { from: number; openerLive: boolean } {
+  if (fromId !== undefined) {
+    const i = keep.findIndex((x) => x.id === fromId);
+    if (i >= 0) return { from: i, openerLive: true };
+    return { from: keep.length - 1, openerLive: false };
+  }
+  const from = Math.min(at, keep.length - 1);
+  return { from, openerLive: from >= 0 };
+}
+/** Which sheets from `sheets` stay under `page` when opened from `from`. Enforces single REVIEW per target and prunes stale refused/unanswered receipts anywhere below. */
+export function keepUnder<T extends { readonly page: Any }>(
+  sheets: readonly T[],
+  from: number,
+  page: Any,
+  openerLive = from >= 0 && from < sheets.length,
+): readonly T[] {
+  const limit = Math.max(0, Math.min(sheets.length, from + 1)),
+    opener = openerLive ? sheets[from]?.page : undefined;
+  // At most one REVIEW sheet per market/domain; the next retry also takes the place of any refusal for the same market anywhere below.
+  if (REVIEW.has(page.k))
+    return sheets
+      .slice(0, limit)
+      .filter(
+        (x) => !(REVIEW.has(x.page.k) && sameAbout(x.page, page)) && !(page.k === 'sure' && refused(x.page) && sameAbout(x.page, page)),
+      );
+  if (!ANSWER.has(page.k)) return sheets.slice(0, limit);
+  // What was sent is over: its form goes away under it, so that putting the receipt away leads back to where it began.
+  const over = (p: Any): boolean => FORM.has(p.k) || unsettled(p);
+  let end: number;
+  if (opener && REVIEW.has(opener.k) && sameAbout(opener, page)) {
+    end = from;
+    while (
+      end > 0 &&
+      over(sheets[end - 1]!.page) &&
+      (sheets[end - 1]!.page.k === 'markets' || sheets[end - 1]!.page.k === 'taken' || sameAbout(sheets[end - 1]!.page, page))
+    )
+      end--;
+  } else {
+    // Its review was put away before the answer came. The form of the same order is over all the same; one for something else is somebody's own work.
+    end = limit;
+    while (end > 0 && over(sheets[end - 1]!.page) && sameAbout(sheets[end - 1]!.page, page)) end--;
+  }
+  // No refused/unanswered receipt or stale review for the same market may survive anywhere beneath a later receipt (even across `coin` sheets).
+  return sheets.slice(0, end).filter((x) => !((unsettled(x.page) || REVIEW.has(x.page.k)) && sameAbout(x.page, page)));
+}
+/** Structural shape of a sheet entry in the phone stack. */
+export interface StackSheet<L = null> {
+  id: number;
+  page: Any;
+  out: boolean;
+  line: L;
+}
+/** Pure phone sheet stack transition for opening `page` from `(at, fromId)`. */
+export function applyOpen<L = null>(
+  stack: readonly StackSheet<L>[],
+  page: Any,
+  at: number,
+  fromId: number | undefined,
+  make: (page: Any) => StackSheet<L>,
+): readonly StackSheet<L>[] {
+  const keep = stack.filter((x) => !x.out),
+    { from, openerLive } = resolveFrom(keep, at, fromId),
+    stands = fromId === undefined || openerLive ? keep[from + 1] : undefined;
+  // The same trade under its own address: nothing moves.
+  if (page.k === 'deal' && stands?.page.k === 'deal' && stands.page.market === page.market)
+    return stack.map((x) => (x === stands ? { ...x, page } : x));
+  // Re-opening the exact same review sheet already mounted keeps it in place instead of unmounting an in-flight review.
+  if (REVIEW.has(page.k)) {
+    const sameAt = openerLive && keep[from] && JSON.stringify(keep[from]!.page) === JSON.stringify(page) ? from : -1;
+    const sameNext = stands && JSON.stringify(stands.page) === JSON.stringify(page) ? from + 1 : -1;
+    const hit = sameAt >= 0 ? sameAt : sameNext;
+    if (hit >= 0) {
+      if (hit === keep.length - 1) return stack;
+      const stays = new Set(keep.slice(0, hit + 1).map((x) => x.id));
+      return stack.map((x) => (x.out || stays.has(x.id) ? x : { ...x, out: true }));
+    }
+  }
+  const base = keepUnder(keep, from, page, openerLive);
+  // What it takes the place of goes down while it comes up. Where it stands under those already, they only go down.
+  const stays = new Set(base.map((x) => x.id)),
+    left = stack.map((x) => (x.out || stays.has(x.id) ? x : { ...x, out: true }));
+  if (base.at(-1) && JSON.stringify(base.at(-1)!.page) === JSON.stringify(page)) return base.length === keep.length ? stack : left;
+  return [...left, make(page)];
+}
 /** How many of the sheets stay under a page that is opened from the one at `from`. */
 export function staysUnder(sheets: readonly Any[], from: number, page: Any): number {
-  const opener = sheets[from];
-  // The next try takes the place of the refusal: going back while it is on its way must not say that nothing was sent, and offer it once more.
-  if (page.k === 'sure' && refused(opener)) return from;
-  if (!ANSWER.has(page.k)) return from + 1;
-  // What was sent is over: its form goes away under it, so that putting the receipt away leads back to where it began.
-  const over = (p: Any): boolean => FORM.has(p.k) || refused(p);
-  if (opener && REVIEW.has(opener.k)) {
-    let stays = from;
-    while (stays > 0 && over(sheets[stays - 1]!)) stays--;
-    return stays;
-  }
-  // Its review was put away before the answer came. The form of the same order is over all the same; one for something else is somebody's own work.
-  let stays = from + 1;
-  while (stays > 0 && over(sheets[stays - 1]!) && about(sheets[stays - 1]!) === about(page)) stays--;
-  return stays;
+  return keepUnder(
+    sheets.map((p) => ({ page: p })),
+    from,
+    page,
+  ).length;
 }

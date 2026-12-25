@@ -1,14 +1,15 @@
-import { announce } from '../../features/protocol/embedded-wallet/embedded-provider';
+import { announce, FIRST_WALLET_RDNS } from '../../features/protocol/embedded-wallet/embedded-provider';
 import { runSignRequest, type SignRequest, type SignResult } from '../../features/protocol/plain';
 import { onForgetDeviceSessionKeys } from '../../shared/device-session-key';
 import { firstAddress, type DiscoveredWallet } from '../../shared/eip1193';
 import type { Refused } from '../plug';
 import { cell } from './cell';
 import { chosenOf } from './chosen';
-import { choice, made, madeWallet, signIn, userId, wallet, walletNow } from './services';
+import { choice, made, madeWallet, passkeyHere, signIn, userId, wallet, walletNow } from './services';
 import type { Get } from './store';
 
 const OWN = 'INTAFACED wallet';
+const FIRST = 'INTAFACED wallet with a passkey';
 /** Once a page: a person who closes their wallet keeps it closed. */
 let opened = false;
 /** The one we announced ourselves. Any extension can take its name, so only this very provider counts as ours. */
@@ -39,6 +40,8 @@ async function offer(): Promise<void> {
   if (!one) return;
   ours = one.provider;
   announce(window, one);
+  const first = own.first && announcedWallet(own.first.provider, own.first.wallet, FIRST, undefined, FIRST_WALLET_RDNS);
+  if (first) announce(window, first);
   if (walletNow.read().status !== 'disconnected' || opened) return;
   opened = true;
   const other = chosenOf(walletNow.read().wallets, choice.read());
@@ -85,22 +88,29 @@ export async function use(one: DiscoveredWallet): Promise<'used' | 'declined' | 
     }
   }
   choice.set(isOurs(one) ? null : one.info.rdns);
+  const address = connected();
+  if (isOurs(one) && address) passkeyHere.set(address);
   return 'used';
 }
-/** Opens the wallet that was made a moment ago. */
-export async function useOurs(): Promise<void> {
-  if (!made.read()?.wallet)
-    await new Promise<void>((resolve) => {
-      const end = (): void => {
-        clearTimeout(late);
-        stop();
-        resolve();
-      };
-      const late = setTimeout(end, LISTEN_MS);
-      const stop = made.watch(() => {
-        if (made.read()?.wallet) end();
-      });
+/** Waits until our service has told this page of the wallet that was made. */
+async function told(has: () => boolean): Promise<void> {
+  if (has()) return;
+  await new Promise<void>((resolve) => {
+    const end = (): void => {
+      clearTimeout(late);
+      stop();
+      resolve();
+    };
+    const late = setTimeout(end, LISTEN_MS);
+    const stop = made.watch(() => {
+      if (has()) end();
     });
+  });
+}
+/** Opens the wallet that was made a moment ago. `second`: it was made beside another one, which leaves the list as ours and comes back as their first. */
+export async function useOurs(second = false): Promise<void> {
+  await told(() => !!(second ? made.read()?.first : made.read()?.wallet));
+  if (second) leave();
   await offer();
   const one = walletNow.read().wallets.find(isOurs);
   if (one) await use(one);
@@ -109,8 +119,17 @@ export async function useOurs(): Promise<void> {
 export async function sign(request: SignRequest, chainId: number): Promise<SignResult> {
   const { connected: held, address, chainId: on } = walletNow.read();
   if (!held || !address) return { status: 'failed', reason: 'not_connected', message: 'No wallet is connected.' };
+  const maybeElsewhere = isOurs(held) && !!made.read()?.second;
+  // A browser asks for a passkey it doesn't have in a window that helps nobody. Where this wallet never opened, the card comes first and has both ways.
+  if (maybeElsewhere && !passkeyHere.is(address)) {
+    pick(true);
+    return { status: 'failed', reason: 'not_connected', message: 'Choose on the card how your wallet opens, then press again.' };
+  }
   if (on !== chainId) await wallet.switchNetwork(chainId);
-  return runSignRequest(held.provider, address, request, undefined, chainId);
+  const answer = await runSignRequest(held.provider, address, request, undefined, chainId);
+  // They closed the question, or it isn't here after all: the card has the way on without it.
+  if (answer.status === 'rejected' && maybeElsewhere) pick(true);
+  return answer;
 }
 
 /** Whose wallet this tab holds. */

@@ -902,12 +902,12 @@ const recordIncomingRequest = infoLogsEnabled
     }
   : undefined;
 
-const readKycCapabilities = (userId: string) => auth.listKycCapabilities(userId, kycCapabilityReasons);
+const tradingRestrictionKyc = { capabilities: kycCapabilityMap, openLevel: shortcuts.openLevel };
 
 const interceptHotDoors = createHotDoorsHttpInterceptor({
   sql,
   rank,
-  listKycCapabilities: readKycCapabilities,
+  kyc: tradingRestrictionKyc,
   readCurrentAuthority: (input) => founderControls.readCurrentAuthority(input),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
@@ -1221,7 +1221,7 @@ registerTradingRestrictionRoute(app, {
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
   s2s: doorS2s,
   rank,
-  listKycCapabilities: readKycCapabilities,
+  kyc: tradingRestrictionKyc,
 });
 
 app.get<{ Params: { userId: string } }>('/internal/self-freeze/:userId', async (req, reply) => {

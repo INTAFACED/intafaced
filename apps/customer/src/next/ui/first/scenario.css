@@ -73,6 +73,33 @@
 }
 .price-total p b {font-weight:540}
 .ph .price-each {color:var(--w2);font-weight:520}
+.ph .home[data-projecting] .ln-row.trade .ln {
+  flex-basis:max(var(--ln,80px),90px);
+}
+.ph .home[data-projecting] .ln-row.trade .ln small {
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.home[data-projecting] .ft-finding h2 {min-height:2lh}
+.home[data-projecting] .ft-finding .price-profit {
+  display:flex;
+  justify-content:space-between;
+  gap:8px;
+  align-items:center;
+  min-height:37px;
+  border-top:var(--hl) solid var(--hair);
+  font-size:12.5px;
+  color:var(--w2);
+}
+.ph .home[data-projecting] .ft-finding .price-profit {min-height:44px}
+/* At laptop widths use the space reserved for the 24-hour change for the projected price. */
+@media (max-width:1700px) {
+  .glass .home[data-projecting] .coins .have .each {
+    display:block;
+    width:70px;
+  }
+  .glass .home[data-projecting] .coins .have :is(.way,.far) {display:none}
+}
 .home[data-projecting] :is(.line[data-is],.scrub,.ft-forecast .ft-bend) {
   pointer-events:none;
 }

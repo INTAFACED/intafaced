@@ -1,6 +1,7 @@
 /** Moving, sending and adding money from anywhere in the app: the same hand as in the money room, in the sheet. */
 import { useMemo, type JSX } from 'react';
-import { ColIs, useKnown, usePlug, type Col } from '../columns/kit.tsx';
+import { ColIs, type Col } from '../columns/kit.tsx';
+import { useMove } from '../columns/state.tsx';
 import type { Page } from '../columns/trail.ts';
 import { Form, MoveCard, Review, Waits, useTill } from './money-form.tsx';
 import './money.css';
@@ -40,7 +41,7 @@ export function MoneyIn({ trail }: { trail: readonly Page[] }): JSX.Element {
 }
 /** Money that waits for the person is answered on top of its own page. */
 function MoveIn({ id }: { id: string }): JSX.Element {
-  const m = (useKnown(usePlug().money?.moves) ?? []).find((x) => x.id === id);
+  const { move: m } = useMove(id);
   return (
     <>
       {m?.needs && !m.endedAt ? (

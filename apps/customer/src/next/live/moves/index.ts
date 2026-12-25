@@ -106,17 +106,19 @@ export function createMoves({
     const listed = listing.read().data?.value;
     return listed ? listed.some((one) => one.symbol === symbol && one.kind === 'spot') : !symbol.endsWith('-PERP');
   };
+  const permissions = () => {
+    const now = access.now.read();
+    const { owner } = access.acting();
+    if (!owner) return { missing: [], unread: [] };
+    return 'value' in now && now.value.wallet === owner ? now.value : null;
+  };
   const coins = createCoins({
     convert: () => venueConvertApi(api.read()),
     venue: () => venueApi(api.read()),
     status: access.status,
     acting: access.acting,
-    missing: () => {
-      const now = access.now.read();
-      const { owner } = access.acting();
-      if (!owner) return [];
-      return 'value' in now && now.value.wallet === owner ? now.value.missing.map((one) => one.what) : null;
-    },
+    missing: () => permissions()?.missing.map((one) => one.what) ?? null,
+    unread: () => permissions()?.unread ?? null,
     mayTrade: access.mayTrade,
     offer,
     turnedDown,
@@ -144,6 +146,7 @@ export function createMoves({
         if (!row || (row.status !== 'limit_only' && row.status !== 'cancel_only')) return null;
         return {
           status: row.status,
+          pricesAway: row.feed.known && row.feed.value.state === 'stale',
           pair: {
             symbol: row.symbol,
             base: row.baseAsset,

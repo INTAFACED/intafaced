@@ -9,7 +9,8 @@ const places = new WeakMap<Element, Map<string, { y: number; since: number }>>()
 const yOf = (row: Element): number => row.getBoundingClientRect().top + (row.closest('.scroll')?.scrollTop ?? 0);
 
 export function watchRows(panel: HTMLElement): () => void {
-  let timer = 0;
+  let frame = 0,
+    watching = false;
   const seen = new Map<string, { y: number; since: number }>();
   places.set(panel, seen);
   const look = (since: number) => {
@@ -19,19 +20,33 @@ export function watchRows(panel: HTMLElement): () => void {
       if (!was || Math.abs(was.y - y) > 4) seen.set(row.dataset.market!, { y, since });
     }
   };
+  const schedule = () => {
+    if (!watching || frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      if (watching) look(performance.now());
+    });
+  };
+  const mutations = new MutationObserver(schedule);
+  const resizes = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null;
   // From elsewhere, how it stands now is what the hand aims at. After a window that lay over the table the hand never moved: what stood
   // there before still counts, so a row that slid meanwhile has only just come.
   let left = -Infinity;
   const enter = () => {
-    window.clearInterval(timer);
+    watching = true;
     const now = performance.now(),
       fresh = now - left > AWAY;
     if (fresh) seen.clear();
     look(fresh ? -Infinity : now);
-    timer = window.setInterval(() => look(performance.now()), 200);
+    mutations.observe(panel, { childList: true, subtree: true });
+    resizes?.observe(panel);
   };
   const leave = () => {
-    window.clearInterval(timer);
+    watching = false;
+    cancelAnimationFrame(frame);
+    frame = 0;
+    mutations.disconnect();
+    resizes?.disconnect();
     left = performance.now();
   };
   panel.addEventListener('pointerenter', enter);

@@ -1,5 +1,6 @@
 /** The lists: what happened, what comes next, and one order. */
-import { isZero, toPixel } from '../../base/dec.ts';
+import { Rest } from './rest.tsx';
+import { isZero, mul, toStep } from '../../base/dec.ts';
 import { Why, Did } from './state.tsx';
 import { useState, type JSX } from 'react';
 import { isOld } from '../../base/old.ts';
@@ -69,7 +70,8 @@ export function Activity(): JSX.Element {
   const plug = usePlug(),
     col = useCol(),
     [what, set] = useState<NonNullable<ActivityAsk['what']>>('all'),
-    a = useKnown(plug.money?.activity({ what })),
+    live = plug.money?.activity({ what }),
+    a = useKnown(live),
     shown = (a?.lines ?? []).slice(0, Math.max(40, col.rows + 4));
   let last = '';
   return (
@@ -78,8 +80,8 @@ export function Activity(): JSX.Element {
         face={<Sign of="clock" />}
         name="Activity"
         sub={a ? 'What happened, newest first' : 'Reading…'}
-        figure={a ? <span className={tone(a.sums.earned)}>{cash(a.sums.earned, true)}</span> : ''}
-        more="made by trading"
+        figure={a?.sums ? <span className={tone(a.sums.earned)}>{cash(a.sums.earned, true)}</span> : ''}
+        more={a?.sums ? 'made by trading' : ''}
       />
       <Tabs<NonNullable<ActivityAsk['what']>>
         of={[
@@ -113,12 +115,8 @@ export function Activity(): JSX.Element {
           );
         })}
         {a && !a.lines.length ? <p className="empty">Nothing has happened yet. What you do shows up here.</p> : null}
-        {a?.gaps.map((g) => (
-          <Words key={g} warn>
-            {g}
-          </Words>
-        ))}
       </div>
+      {live ? <Rest of={live} /> : null}
     </>
   );
 }
@@ -409,8 +407,7 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
     changed = !!price && price !== at,
     draft: Draft = { do: 'change order', orderId: o.id, ...(price ? { price } : {}) },
     mark = known(plug.quote(o.market).read())?.mark,
-    by = (x: number): string =>
-      mark && m ? String(Number((toPixel(mark) * (1 + x)).toFixed(m.priceStep(mark).split('.')[1]?.length ?? 0))) : '',
+    by = (x: number): string => (mark && m ? toStep(mul(mark, String(1 + x), 'half-up'), m.priceStep(mark), 'half-up') : ''),
     go = (): void => {
       if (changed) open('go', { k: 'sure', draft }, true);
     };

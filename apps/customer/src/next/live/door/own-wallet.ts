@@ -1,6 +1,6 @@
 /**
  * The wallet of whoever came in with one click, made and connected without a question where the service that keeps it asks no passkey. One that asks
- * for a passkey is left as it is: the page asks for it when it is needed.
+ * for a passkey is left as it is: the page asks for it when it is needed, and `choose` is told when they can have a second one that asks for none.
  */
 import {
   connectWallet,
@@ -16,10 +16,11 @@ const PAUSE_MS = 3_000;
 const LISTEN_MS = 60_000;
 
 type Step = 'again' | 'over';
-async function once(api: ApiClient, make: ReturnType<typeof walletMaker>, made: () => void): Promise<Step> {
+async function once(api: ApiClient, make: ReturnType<typeof walletMaker>, made: () => void, choose?: () => void): Promise<Step> {
   const embedded = createEmbeddedWalletApi(api);
   const now = await embedded.status();
   if (!now.ok) return mayHaveHappened(now) ? 'again' : 'over';
+  if (now.data.second) choose?.();
   if (!now.data.provider?.noPasskey) return 'over';
   let { wallet, provider } = now.data;
   if (!wallet) {
@@ -34,12 +35,15 @@ async function once(api: ApiClient, make: ReturnType<typeof walletMaker>, made: 
   if (!client) return 'over';
   const venue = createVenueWalletApi(api);
   const { address, providerWalletId } = own;
-  const opened = await venue.status();
-  if (!opened.ok) return mayHaveHappened(opened) ? 'again' : 'over';
-  const lives = opened.data.connections.some(
-    (one) => one.address.toLowerCase() === address.toLowerCase() && one.status === 'live' && Date.parse(one.expiresAt) > Date.now(),
-  );
-  if (lives) return 'over';
+  // One made a moment ago can't be connected yet: nobody waits for that to be asked.
+  if (now.data.wallet) {
+    const opened = await venue.status();
+    if (!opened.ok) return mayHaveHappened(opened) ? 'again' : 'over';
+    const lives = opened.data.connections.some(
+      (one) => one.address.toLowerCase() === address.toLowerCase() && one.status === 'live' && Date.parse(one.expiresAt) > Date.now(),
+    );
+    if (lives) return 'over';
+  }
   const answer = await connectWallet(venue, address, async (request) => {
     const signed = await client.signMessage(providerWalletId, request.kind === 'message' ? request.message : '');
     return signed.ok
@@ -50,8 +54,8 @@ async function once(api: ApiClient, make: ReturnType<typeof walletMaker>, made: 
 }
 
 /** `made` is told as soon as there is one. A minute of missed answers, and then the page goes on without it. */
-export async function ownWallet(api: ApiClient, made: () => void): Promise<void> {
+export async function ownWallet(api: ApiClient, made: () => void, choose?: () => void): Promise<void> {
   const make = walletMaker();
-  for (const until = Date.now() + LISTEN_MS; (await once(api, make, made)) === 'again' && Date.now() < until;)
+  for (const until = Date.now() + LISTEN_MS; (await once(api, make, made, choose)) === 'again' && Date.now() < until;)
     await new Promise((go) => setTimeout(go, PAUSE_MS));
 }

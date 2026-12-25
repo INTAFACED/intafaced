@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
+import type { Sql } from 'postgres';
 import type { Address } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { parseSiweMessage } from 'viem/siwe';
@@ -9,6 +10,7 @@ import { serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
 import { createProtocolRouter, type ProtocolRouterDeps } from '../router.js';
 import type { WalletSessionSetting } from '../address-book/session.js';
 import { MemoryEmbeddedWalletStore } from '../embedded-wallet/embedded.js';
+import { PostgresEmbeddedWalletStore } from '../embedded-wallet/embedded.pg.js';
 import { MemoryPaidSignatureStore } from '../embedded-wallet/paid-signatures.js';
 import type { EmbeddedWalletRouterDeps } from '../embedded-wallet/router.js';
 import {
@@ -22,7 +24,9 @@ import {
   venueConnectionTtlFromSetting,
   walletSanctionsFromSetting,
   type VenueConnectionDeps,
+  type VenueConnectionStore,
 } from './connection.js';
+import { PostgresVenueConnectionStore } from './connection.pg.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -470,5 +474,189 @@ describe('venueWallet.* mounted', () => {
       code: 'PRECONDITION_FAILED',
       message: expect.stringMatching(/^protocol\.wallet_sanctions_unset:/),
     });
+  });
+});
+
+describe('checkVenueWalletLive single-SQL combined lookup', () => {
+  it('uses findConnectionOrEmbedded in 1 SQL query for both external and embedded wallets when Postgres stores share sql', async () => {
+    const queries: string[] = [];
+    let nextRow: Record<string, unknown>[] = [];
+    const fakeSql: Sql = (async (strings: TemplateStringsArray) => {
+      queries.push(strings.join('?'));
+      return nextRow;
+    }) as never;
+
+    const store = new PostgresVenueConnectionStore(fakeSql);
+    const embedded = new PostgresEmbeddedWalletStore(fakeSql);
+    let sanctions = walletSanctionsFromSetting(LISTED.address, 'test');
+    const d = { ...deps({ store, sanctions: () => sanctions }), embedded };
+
+    // External live connection: 1 SQL query, lowercase input normalized to checksum.
+    nextRow = [
+      {
+        conn_user_id: ALICE,
+        conn_chain_id: CHAIN_ID,
+        conn_address: WALLET.address,
+        conn_connected_at: T0,
+        conn_expires_at: later(TTL * 1000),
+        conn_revoked_at: null,
+        embedded_address: null,
+      },
+    ];
+    expect(await checkVenueWalletLive(d, { userId: ALICE, address: WALLET.address.toLowerCase() }, T0)).toEqual({
+      address: WALLET.address,
+      live: true,
+      expiresAt: later(TTL * 1000).toISOString(),
+    });
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).toContain('venue_wallet_connections');
+    expect(queries[0]).toContain('embedded_wallets');
+
+    // Embedded wallet match: 1 SQL query, lowercase input normalized to checksum, expiresAt: null.
+    queries.length = 0;
+    nextRow = [
+      {
+        conn_user_id: null,
+        conn_chain_id: null,
+        conn_address: null,
+        conn_connected_at: null,
+        conn_expires_at: null,
+        conn_revoked_at: null,
+        embedded_address: OTHER.address,
+      },
+    ];
+    expect(await checkVenueWalletLive(d, { userId: ALICE, address: OTHER.address.toLowerCase() }, T0)).toEqual({
+      address: OTHER.address,
+      live: true,
+      expiresAt: null,
+    });
+    expect(queries).toHaveLength(1);
+
+    // Expired external connection: 1 SQL query -> VENUE_CONNECTION_EXPIRED.
+    queries.length = 0;
+    nextRow = [
+      {
+        conn_user_id: ALICE,
+        conn_chain_id: CHAIN_ID,
+        conn_address: OTHER.address,
+        conn_connected_at: T0,
+        conn_expires_at: T0,
+        conn_revoked_at: null,
+        embedded_address: null,
+      },
+    ];
+    expect(await refusal(() => checkVenueWalletLive(d, { userId: ALICE, address: OTHER.address }, T0))).toBe(
+      'protocol.venue_connection_expired',
+    );
+    expect(queries).toHaveLength(1);
+
+    // Revoked external connection: 1 SQL query -> VENUE_CONNECTION_NONE.
+    queries.length = 0;
+    nextRow = [
+      {
+        conn_user_id: ALICE,
+        conn_chain_id: CHAIN_ID,
+        conn_address: OTHER.address,
+        conn_connected_at: T0,
+        conn_expires_at: later(TTL * 1000),
+        conn_revoked_at: T0,
+        embedded_address: null,
+      },
+    ];
+    expect(await refusal(() => checkVenueWalletLive(d, { userId: ALICE, address: OTHER.address }, T0))).toBe(
+      'protocol.venue_connection_none',
+    );
+    expect(queries).toHaveLength(1);
+
+    // Neither connection nor embedded: 1 SQL query -> VENUE_CONNECTION_NONE.
+    queries.length = 0;
+    nextRow = [
+      {
+        conn_user_id: null,
+        conn_chain_id: null,
+        conn_address: null,
+        conn_connected_at: null,
+        conn_expires_at: null,
+        conn_revoked_at: null,
+        embedded_address: null,
+      },
+    ];
+    expect(await refusal(() => checkVenueWalletLive(d, { userId: ALICE, address: WALLET.address }, T0))).toBe(
+      'protocol.venue_connection_none',
+    );
+    expect(queries).toHaveLength(1);
+
+    // Sanctions fail before hitting SQL (0 queries).
+    queries.length = 0;
+    expect(await refusal(() => checkVenueWalletLive(d, { userId: ALICE, address: LISTED.address }, T0))).toBe('protocol.wallet_sanctioned');
+    expect(queries).toHaveLength(0);
+
+    sanctions = null;
+    expect(await refusal(() => checkVenueWalletLive(d, { userId: ALICE, address: WALLET.address }, T0))).toBe(
+      'protocol.wallet_sanctions_unset',
+    );
+    expect(queries).toHaveLength(0);
+  });
+
+  it('falls back to store.find + embedded.find when embedded is a different store or store has no combined lookup', async () => {
+    const queries: string[] = [];
+    const fakeSql: Sql = (async (strings: TemplateStringsArray) => {
+      queries.push(strings.join('?'));
+      return [];
+    }) as never;
+    const pgStore = new PostgresVenueConnectionStore(fakeSql);
+    const memEmbedded = new MemoryEmbeddedWalletStore();
+    await memEmbedded.insert({
+      userId: ALICE,
+      idempotencyKey: `wallet:embedded:${ALICE}`,
+      provider: 'turnkey',
+      providerWalletId: 'w-alice',
+      address: OTHER.address,
+      test: false,
+      createdAt: T0,
+    });
+    const mixed = { ...deps({ store: pgStore }), embedded: memEmbedded };
+    expect(await checkVenueWalletLive(mixed, { userId: ALICE, address: OTHER.address.toLowerCase() }, T0)).toEqual({
+      address: OTHER.address,
+      live: true,
+      expiresAt: null,
+    });
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).not.toContain('embedded_wallets');
+
+    // Custom store implementing findConnectionOrEmbedded directly is invoked without falling back to find().
+    let combinedCalls = 0;
+    let findCalls = 0;
+    let embeddedFindCalls = 0;
+    const customStore: VenueConnectionStore = {
+      open: async () => null,
+      list: async () => [],
+      find: async () => {
+        findCalls++;
+        return null;
+      },
+      findConnectionOrEmbedded: async ({ address }) => {
+        combinedCalls++;
+        return { kind: 'embedded', address };
+      },
+      revoke: async () => false,
+    };
+    const res = await checkVenueWalletLive(
+      {
+        ...deps({ store: customStore }),
+        embedded: {
+          find: async () => {
+            embeddedFindCalls++;
+            return null;
+          },
+        },
+      },
+      { userId: ALICE, address: OTHER.address.toLowerCase() },
+      T0,
+    );
+    expect(res).toEqual({ address: OTHER.address, live: true, expiresAt: null });
+    expect(combinedCalls).toBe(1);
+    expect(findCalls).toBe(0);
+    expect(embeddedFindCalls).toBe(0);
   });
 });

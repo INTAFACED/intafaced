@@ -1,12 +1,13 @@
 /** The forms at the right of the chart: buy, sell, long, short, a stop, a target, an alert, one order. What they ask of the engine is what they always asked; the review comes in their own place. */
+import { alertSubtext } from '../../base/alerts.ts';
 import { openPart } from '../../base/cover.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { abs, add, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { did } from '../../base/command/did.ts';
-import { atStop, atTarget, sinceAt } from '../../base/exits.ts';
-import { AHEAD_SAYS, endAhead, endAt, endMakes, coverIn } from '../../base/held.ts';
+import { STOP_SAYS, atStop, atTarget, endLabel, onLine, sinceAt } from '../../base/exits.ts';
+import { aheadSays, endAhead, endAt, endMakes, coverIn } from '../../base/held.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Book, Dec, Draft, Live, MarketId, Position, Preview, Problem, Quote } from '../../plug.ts';
 import type { Alert } from '../../plug/markets.ts';
@@ -929,7 +930,7 @@ function One({
             {
               id: 'new:one',
               price,
-              word: `${stops ? 'Stop' : 'Target'}${brings ? ` ${makes(brings)}${ahead ? ' from now' : ''}` : ''}`,
+              word: onLine(what, changed ? { moves: !!now } : null, brings && makes(brings), !!ahead),
               kind: what,
               bright: true,
               drag: still ? undefined : set,
@@ -978,7 +979,7 @@ function One({
         />
       </Head>
       <Big
-        label={stops ? (up ? 'Sell if it falls to' : 'Buy back if it rises to') : up ? 'Sell when it reaches' : 'Buy back when it reaches'}
+        label={endLabel(what, up, !p.coin)}
         dollars
         value={value}
         set={set}
@@ -986,7 +987,12 @@ function One({
         wrong={trouble?.weight === 'stops'}
         under={
           <>
-            <span>{share ? `${pct(share, 1, false)} from the price of now` : ' '}</span>
+            {/* The side that was typed, not the one it should be on: a stop on the wrong side of the price says so here too. */}
+            <span>
+              {share && price && mark
+                ? `${pct(share, 1, false)} ${cmp(price, mark) < 0 ? 'below' : 'above'} the ${p.coin ? '' : 'mark '}price now`
+                : ' '}
+            </span>
             <span>{now && changed ? `Until now ${priced(m, now)}` : ''}</span>
           </>
         }
@@ -999,30 +1005,23 @@ function One({
         set={set}
       />
       <div className="f-if">
-        <span>{ahead ? AHEAD_SAYS[what] : stops ? `If it fires, ${it} makes` : `If it gets there, ${it} makes`}</span>
+        <span>{ahead ? aheadSays(brings) : stops ? `If it fires, ${it} makes` : `If it gets there, ${it} makes`}</span>
         <strong className={tone(brings)}>{brings ? makes(brings) : '–'}</strong>
-        {ahead ? <small>Counted from the price of now, the fee of leaving paid.</small> : null}
         {past ? (
           <small>
-            Counted from where you got in, {priced(m, p.entry)}: {makes(past)}.
+            {STOP_SAYS.since}, {priced(m, p.entry)}: {makes(past)}.
           </small>
         ) : null}
         {p.coin && v?.arrives ? <small>You get about {cash(v.arrives.amount)}, after fees.</small> : null}
         {brings && !ahead && price && mark ? (
           <>
-            <small>
-              From now it is {cash(toCent(mul(sub(up ? price : mark, up ? mark : price), p.size, 'half-up'), 'half-up'), true)}.
-            </small>
-            <small>
-              {p.coin ? `It cost you ${priced(m, p.entry)} each.` : `The first counts from where you got in, ${priced(m, p.entry)}.`}
-            </small>
+            <small>From now: {cash(toCent(mul(sub(up ? price : mark, up ? mark : price), p.size, 'half-up'), 'half-up'), true)}.</small>
+            <small>{p.coin ? `It cost you ${priced(m, p.entry)} each.` : `The first is from your entry, ${priced(m, p.entry)}.`}</small>
           </>
         ) : null}
         {days ? (
           <small>
-            {days < 0.95
-              ? 'Nearer than it moves on a usual day'
-              : `As far as ${days < 9.5 ? days.toFixed(1) : Math.round(days)} usual days together`}
+            {days < 0.95 ? 'Less than a usual day’s move' : `${days < 9.5 ? days.toFixed(1) : Math.round(days)} times a usual day’s move`}
           </small>
         ) : null}
       </div>
@@ -1033,7 +1032,7 @@ function One({
           {p.fired
             ? `Its stop fired, and ${stillGoes({ side: p.side, fired: p.fired }, a?.symbol ?? id, (x) => many(x, 8))}. A new stop is for what is left by then.`
             : isWithout({ stop: p.stop, fired: p.fired, guardsRead: p.read })
-              ? `${withoutStop(dangers, { market, value: p.value, coin: p.coin })} ${p.coin ? 'We watch the price for you' : 'A stop stays at the exchange'}, also when this page is closed.`
+              ? `${withoutStop(dangers, { market, value: p.value, coin: p.coin })} ${p.coin ? 'We watch the price for you' : 'A stop stays at the exchange'}, even with this page closed.`
               : 'Its stop can’t be read right now, so it may have one already.'}
         </Say>
       ) : null}
@@ -1468,12 +1467,14 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
           {mine.slice(0, 16).map((x) => {
             const b = baseOf(plug, x.market),
               k = marketsBy(plug).get(x.market) ?? null,
-              on = x.state === 'watching';
+              on = x.state === 'watching',
+              more = alertSubtext(x);
             return (
               <Line
                 key={x.id}
                 press={() => void drop(x)}
                 title="Take it away"
+                warn={x.state === 'blind'}
                 face={<Face of={b} share={k?.group === 'stock'} />}
                 name={
                   x.on
@@ -1484,8 +1485,8 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
                         : 'Near liquidation'
                     : priced(k, x.price)
                 }
-                {...(x.note ? { more: x.note } : on ? {} : { more: 'rang' })}
-                b={x.on ? '' : on ? <Away id={x.market} to={x.price} /> : x.rang ? when(x.rang.at) : ''}
+                {...(more ? { more } : {})}
+                b={x.on ? '' : on ? <Away id={x.market} to={x.price} /> : x.state === 'rang' && x.rang ? when(x.rang.at) : ''}
               />
             );
           })}

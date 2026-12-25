@@ -16,6 +16,7 @@ import type { Times } from './times.tsx';
 import { plainly, useNumber } from './number.ts';
 import { known, type Need, type Page } from './trail.ts';
 import { useMeant } from './meant.ts';
+import { ENTER } from '../../base/keys.ts';
 
 /** Pages that do something. Walking over a line never opens one; going there puts the keys in its first field. */
 export const ACTS: ReadonlySet<string> = new Set([
@@ -568,7 +569,7 @@ export function Go({
   press,
   off,
   kind = '',
-  hint = '↵',
+  hint = ENTER,
   step,
 }: {
   children: ReactNode;

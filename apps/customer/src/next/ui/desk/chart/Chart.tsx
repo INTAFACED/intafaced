@@ -7,7 +7,7 @@ import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, use
 import { abs, cmp, div, sub, toPixel } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
 import { veil } from '../../../base/veil';
-import type { Dec, Market, MarketId, Time, Trade } from '../../../plug';
+import type { Dec, Market, MarketId, Position, Time, Trade } from '../../../plug';
 import {
   cash,
   makes,
@@ -19,6 +19,7 @@ import {
   day,
   tone,
   Tool,
+  useDeskEvents,
   useFeed,
   useMarket,
   usePlug,
@@ -47,6 +48,7 @@ import { boxOf, roomOf } from '../../../base/size';
 import { growing, onTheWay } from './point';
 import { PointActions } from './PointActions';
 import { useFinish } from '../look/finish';
+import { keys } from '../../../base/keys.ts';
 
 /** `step` is what a set-up or ⌘K may already say (`ChartChosen` in parts.ts). */
 export interface ChartChoice {
@@ -210,6 +212,7 @@ function View({
   const chosen = { ...FIRST, ...raw };
   const plug = usePlug(),
     shell = useShell(),
+    events = useDeskEvents(),
     hands = useHands(),
     { settings, workspace } = shell;
   const host = useRef<HTMLDivElement>(null),
@@ -289,14 +292,14 @@ function View({
   }, [stage, tool]);
   const asks = useRef<{ draft: unknown; accepted: unknown } | null>(null);
   useLayoutEffect(() => {
-    if (shell.asking) {
-      asks.current ??= { draft: shell.asking, accepted: shell.accepted };
+    if (events.asking) {
+      asks.current ??= { draft: events.asking, accepted: events.accepted };
       stage?.asking();
     } else if (asks.current) {
-      stage?.answered(asks.current.accepted !== shell.accepted);
+      stage?.answered(asks.current.accepted !== events.accepted);
       asks.current = null;
     }
-  }, [stage, shell.asking, shell.accepted]);
+  }, [stage, events.asking, events.accepted]);
   const set = (part: Partial<ChartChoice>) => choose({ ...chosen, ...part });
   const ma = chosen.studies.find((u) => u.key === 'ma20');
   // Said here and not asked of the page by `:has()`: a rule for "every child of what has tabs" is worked out anew for the whole desk at every price.
@@ -663,7 +666,7 @@ function Draw({
           <hr />
           <button type="button" onClick={() => stage?.undo()}>
             <Icon name="history" size={14} />
-            Undo<small>⌘ Z</small>
+            Undo<small>{keys('mod Z')}</small>
           </button>
           {count > 0 && (
             <button
@@ -960,25 +963,35 @@ function Beside({ stage, m }: { stage: Stage; m: Market }) {
     const el = ref.current,
       box = el?.parentElement;
     if (!el || !card || !box) return;
-    const w = el.offsetWidth,
+    // Batch all layout reads before any style writes so hovering doesn't force two synchronous layouts per frame.
+    const boxW = box.clientWidth,
+      boxH = box.clientHeight;
+    let w = el.offsetWidth,
       h = el.offsetHeight;
     // What is pulled stands between the price and the hand: the words go to the other side of the line, or left of the last candles.
     const below = card.is === 'drag' && card.y > stage.yAt(stage.now),
-      room = card.is === 'drag' && (below ? card.y + h + 44 < box.clientHeight : card.y - h - 14 > 4);
+      room = card.is === 'drag' && (below ? card.y + h + 44 < boxH : card.y - h - 14 > 4);
     if (card.is === 'point') {
       // Keep the candle clear. The shortest route into the actions is sideways.
       const right = stage.plotWidth - card.x,
         left = card.x;
-      const room = Math.max(left, right) - 22;
-      el.style.maxWidth = Math.max(0, room) + 'px';
-      el.style.visibility = room < 140 ? 'hidden' : '';
-      const x = right >= w + 22 || right >= left ? card.x + 18 : card.x - el.offsetWidth - 18;
-      const y = card.y - el.offsetHeight + (el.querySelector('.pointActions') ? 32 : -14);
-      el.style.transform =
-        'translate(' + Math.round(x) + 'px,' + Math.round(Math.max(4, Math.min(box.clientHeight - el.offsetHeight - 28, y))) + 'px)';
+      const space = Math.max(left, right) - 22;
+      const hasActions = !!el.querySelector('.pointActions');
+      const nextMax = Math.max(0, space) + 'px';
+      const nextVis = space < 140 ? 'hidden' : '';
+      const shrunk = w > space && el.style.maxWidth !== nextMax;
+      if (el.style.maxWidth !== nextMax) el.style.maxWidth = nextMax;
+      if (el.style.visibility !== nextVis) el.style.visibility = nextVis;
+      if (shrunk) {
+        w = el.offsetWidth;
+        h = el.offsetHeight;
+      }
+      const x = right >= w + 22 || right >= left ? card.x + 18 : card.x - w - 18;
+      const y = card.y - h + (hasActions ? 32 : -14);
+      el.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(Math.max(4, Math.min(boxH - h - 28, y))) + 'px)';
       return;
     }
-    const x = card.is === 'drag' ? card.x - w - (room ? 14 : 150) : card.x + 18 + w > box.clientWidth - 90 ? card.x - w - 18 : card.x + 18;
+    const x = card.is === 'drag' ? card.x - w - (room ? 14 : 150) : card.x + 18 + w > boxW - 90 ? card.x - w - 18 : card.x + 18;
     const y =
       card.is === 'drag'
         ? room
@@ -989,7 +1002,7 @@ function Beside({ stage, m }: { stage: Stage; m: Market }) {
         : card.y - h - 14 < 4
           ? card.y + 16
           : card.y - h - 14;
-    el.style.transform = `translate(${Math.round(Math.max(4, x))}px,${Math.round(Math.max(4, Math.min(box.clientHeight - h - 28, y)))}px)`;
+    el.style.transform = `translate(${Math.round(Math.max(4, x))}px,${Math.round(Math.max(4, Math.min(boxH - h - 28, y)))}px)`;
   });
   if (!card) return null;
   if (card.is === 'point') return <PointCard at={ref} card={card} m={m} stage={stage} />;
@@ -1044,7 +1057,7 @@ function PointCard({ card, m, at, stage }: { card: Of<'point'>; m: Market; stage
       </div>
       {r && (
         <>
-          {roomy && change && <Curve stage={stage} m={m} at={card.price} />}
+          {roomy && change && <Curve stage={stage} m={m} at={card.price} equity={r.equity} pos={mine} />}
           <div className="worth">
             <b>{cash(r.equity)}</b>
             {change && <span className={tone(change)}>{signed(change)}</span>}
@@ -1136,7 +1149,7 @@ function Untaken({ m, at, now, away }: { m: Market; at: Dec; now: Dec; away: Dec
   );
 }
 /** What the account is worth over all prices on the screen: flat where a stop or a target has ended the trade. */
-function Curve({ stage, m, at }: { stage: Stage; m: Market; at: Dec }) {
+function Curve({ stage, m, at, equity, pos }: { stage: Stage; m: Market; at: Dec; equity: Dec | null; pos?: Position }) {
   const plug = usePlug(),
     positions = useFeed(plug.positions),
     range = stage.shows();
@@ -1146,11 +1159,25 @@ function Curve({ stage, m, at }: { stage: Stage; m: Market; at: Dec }) {
     return e == null ? NaN : toPixel(e);
   };
   const draw = () => {
-    const [lo, hi] = range as [number, number],
-      pts = Array.from({ length: 33 }, (_, i) => {
-        const v = stage.exact(lo + ((hi - lo) * i) / 32);
-        return [Number(v), worth(v)] as const;
-      });
+    const [lo, hi] = range as [number, number];
+    // Account equity vs one market price is piecewise linear with kinks at stop/target/liquidation/mark:
+    // combine 13 grid points with those exact levels instead of 33 uniform whatIf calls.
+    const samples: number[] = [];
+    for (let i = 0; i <= 12; i++) samples.push(lo + ((hi - lo) * i) / 12);
+    const mark = val(plug.quote(m.id).read())?.mark;
+    for (const level of [mark, pos?.stop?.trigger, pos?.target?.trigger, pos?.liquidation]) {
+      const n = level ? Number(level) : NaN;
+      if (Number.isFinite(n) && n > lo && n < hi) samples.push(n);
+    }
+    samples.sort((a, b) => a - b);
+    const seen = new Set<string>();
+    const pts: (readonly [number, number])[] = [];
+    for (const s of samples) {
+      const v = stage.exact(s);
+      if (seen.has(v)) continue;
+      seen.add(v);
+      pts.push([Number(v), worth(v)] as const);
+    }
     const ys = pts.map((p) => p[1]),
       a = Math.min(...ys),
       b = Math.max(...ys),
@@ -1163,7 +1190,7 @@ function Curve({ stage, m, at }: { stage: Stage; m: Market; at: Dec }) {
   if (kept.current?.key !== key) kept.current = { key, line: draw() };
   const { line } = kept.current;
   const x = line.d(Number(at)),
-    y = line.y(worth(at)),
+    y = line.y(equity == null ? NaN : toPixel(equity)),
     zero = line.y(line.now),
     up = y <= zero;
   const path = line.pts.map(([p, e], i) => (i ? 'L' : 'M') + line.d(p).toFixed(1) + ' ' + line.y(e).toFixed(1)).join(''),

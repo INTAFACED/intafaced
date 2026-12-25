@@ -214,6 +214,29 @@ const BALANCE_WATCH_RATE_LIMIT_MAX_MS = 15 * 60_000;
 export const BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE = 120;
 
 const BALANCE_WATCH_LIST_EVERY_MS = 30_000;
+const BALANCE_WATCH_DESK_MIN_INTERVAL_MS = 10_000;
+const BALANCE_WATCH_DESK_MAX_PER_TICK = 20;
+const BALANCE_WATCH_DESK_LOOKUP_CONCURRENCY = 8;
+
+async function mapBounded<T, R>(items: readonly T[], concurrency: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results: R[] = Array.from({ length: items.length });
+  const entries = items.entries();
+  let failed = false;
+  const worker = async () => {
+    for (const [index, item] of entries) {
+      if (failed) return;
+      try {
+        results[index] = await fn(item);
+      } catch (err) {
+        failed = true;
+        throw err;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+  return results;
+}
 
 /**
  * What moved a balance is asked once more after this long: the venue can list it a moment later, and our own server answers
@@ -235,11 +258,24 @@ export interface VenueBalanceWatchDeps {
   readonly publishFill?: (userId: string, fill: VenueFillNotice) => Promise<void>;
   readonly now: () => Date;
   readonly pace?: AccountPace;
+  readonly deskMinIntervalMs?: number;
+  readonly deskMaxPerTick?: number;
 }
 
 export class VenueBalanceWatch {
-  private listed: { venueId: string; at: number; accounts: readonly WatchedAccount[] } | null = null;
-  private readonly deskAccounts = new Map<string, { venueId: string; at: number; accounts: readonly OwnerSignedAccount[] }>();
+  private listed: {
+    venueId: string;
+    at: number;
+    accounts: readonly WatchedAccount[];
+    byUser: ReadonlyMap<string, readonly OwnerSignedAccount[]>;
+  } | null = null;
+  private readonly deskAccounts = new Map<
+    string,
+    { venueId: string; at: number; lastCall: number; accounts: readonly OwnerSignedAccount[] }
+  >();
+  private readonly deskLastReadMs = new Map<string, number>();
+  private deskCredit = BALANCE_WATCH_DESK_MAX_PER_TICK;
+  private deskCreditAtMs: number | null = null;
   private readonly noArrivalsVenues = new Set<string>();
   private readonly noGlanceVenues = new Set<string>();
   /** The figures the account's fills and arrivals were last read for: since when they stand, and when that read was. */
@@ -258,14 +294,26 @@ export class VenueBalanceWatch {
     this.deskBackoffUntilMs = now + BALANCE_WATCH_RATE_LIMIT_BASE_MS;
   }
 
-  private async everyone(venueId: string): Promise<readonly WatchedAccount[]> {
+  private async everyone(venueId: string): Promise<{
+    readonly accounts: readonly WatchedAccount[];
+    readonly byUser: ReadonlyMap<string, readonly OwnerSignedAccount[]>;
+  }> {
     const at = this.deps.now().getTime();
     const kept = this.listed;
     if (this.deps.onDesk && kept && kept.venueId === venueId && at - kept.at >= 0 && at - kept.at < BALANCE_WATCH_LIST_EVERY_MS)
-      return kept.accounts;
+      return kept;
     const accounts = await this.deps.accounts(venueId);
-    this.listed = { venueId, at, accounts };
-    return accounts;
+    const byUser = new Map<string, OwnerSignedAccount[]>();
+    for (const a of accounts) {
+      let list = byUser.get(a.userId);
+      if (!list) {
+        list = [];
+        byUser.set(a.userId, list);
+      }
+      list.push({ owner: a.owner, subAccount: a.subAccount });
+    }
+    this.listed = { venueId, at, accounts, byUser };
+    return this.listed;
   }
 
   async tick(): Promise<{ accounts: number; read: number; published: number; failed: number }> {
@@ -296,25 +344,83 @@ export class VenueBalanceWatch {
       }
       return owners;
     };
+    const listed = held ? null : await this.everyone(venueId);
+    const freshListed =
+      listed ??
+      (this.listed &&
+      this.listed.venueId === venueId &&
+      startedAt - this.listed.at >= 0 &&
+      startedAt - this.listed.at < BALANCE_WATCH_LIST_EVERY_MS
+        ? this.listed
+        : null);
     const deskList: WatchedAccount[] = [];
     if (this.deps.onDesk) {
-      const users = this.deps.onDesk.users();
+      const onDesk = this.deps.onDesk;
+      const users = onDesk.users();
       for (const userId of this.deskAccounts.keys()) if (!users.has(userId)) this.deskAccounts.delete(userId);
-      for (const [userId, lastCall] of [...users].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))) {
-        let kept = this.deskAccounts.get(userId);
-        if (!kept || kept.venueId !== venueId || lastCall >= kept.at) {
-          kept = { venueId, at: this.deps.now().getTime(), accounts: await this.deps.onDesk.accountsOf(venueId, userId) };
-          this.deskAccounts.set(userId, kept);
+      const sortedUsers = [...users].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0));
+      const toFetch: { userId: string; lastCall: number }[] = [];
+      for (const [userId, lastCall] of sortedUsers) {
+        const fromListed = freshListed?.byUser.get(userId);
+        if (fromListed && fromListed.length > 0) continue;
+        const kept = this.deskAccounts.get(userId);
+        const stale = !kept || kept.venueId !== venueId || startedAt < kept.at || startedAt - kept.at >= BALANCE_WATCH_LIST_EVERY_MS;
+        const retryEmpty = kept !== undefined && kept.accounts.length === 0 && lastCall > kept.lastCall;
+        if (stale || retryEmpty) toFetch.push({ userId, lastCall });
+      }
+      if (toFetch.length > 0) {
+        const fetched = await mapBounded(toFetch, BALANCE_WATCH_DESK_LOOKUP_CONCURRENCY, async ({ userId, lastCall }) => ({
+          userId,
+          lastCall,
+          at: this.deps.now().getTime(),
+          accounts: await onDesk.accountsOf(venueId, userId),
+        }));
+        for (const entry of fetched) {
+          this.deskAccounts.set(entry.userId, { venueId, at: entry.at, lastCall: entry.lastCall, accounts: entry.accounts });
         }
-        for (const a of kept.accounts) deskList.push({ userId, ...a });
+      }
+      for (const [userId] of sortedUsers) {
+        const fromListed = freshListed?.byUser.get(userId);
+        const accounts = fromListed && fromListed.length > 0 ? fromListed : (this.deskAccounts.get(userId)?.accounts ?? []);
+        for (const a of accounts) deskList.push({ userId, ...a });
       }
     }
     const desk = group(deskList);
-    const owners = group([...(held ? [] : await this.everyone(venueId)), ...deskList]);
+    const owners = group([...(listed?.accounts ?? []), ...deskList]);
     for (const [k, entry] of desk) desk.set(k, owners.get(k) ?? entry);
+    const deskMinIntervalMs = this.deps.deskMinIntervalMs ?? BALANCE_WATCH_DESK_MIN_INTERVAL_MS;
+    const deskMaxPerTick = this.deps.deskMaxPerTick ?? BALANCE_WATCH_DESK_MAX_PER_TICK;
+    for (const [tag, readAtMs] of this.deskLastReadMs) {
+      if (!desk.has(tag) && (startedAt < readAtMs || startedAt - readAtMs >= deskMinIntervalMs)) {
+        this.deskLastReadMs.delete(tag);
+      }
+    }
+    const deskEligible = [...desk.entries()]
+      .filter(([tag]) => {
+        const lastReadMs = this.deskLastReadMs.get(tag);
+        return lastReadMs === undefined || startedAt < lastReadMs || startedAt - lastReadMs >= deskMinIntervalMs;
+      })
+      .sort(([k1], [k2]) => {
+        const t1 = this.deskLastReadMs.get(k1) ?? Number.NEGATIVE_INFINITY;
+        const t2 = this.deskLastReadMs.get(k2) ?? Number.NEGATIVE_INFINITY;
+        return t1 - t2 || (k1 < k2 ? -1 : 1);
+      });
+    let deskLimit = deskMaxPerTick;
+    if (this.deps.pace && deskEligible.length > 0) {
+      if (this.deskCreditAtMs === null) {
+        this.deskCredit = deskMaxPerTick;
+      } else {
+        const elapsed = Math.max(0, startedAt - this.deskCreditAtMs);
+        this.deskCredit = Math.min(deskMaxPerTick, this.deskCredit + (elapsed * BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE) / 60_000);
+      }
+      this.deskCreditAtMs = startedAt;
+      deskLimit = Math.min(deskMaxPerTick, Math.floor(this.deskCredit));
+    }
+    const deskDue = deskEligible.slice(0, deskLimit).map(([, entry]) => entry);
+    const deskDueTags = new Set(deskDue.map((e) => accountTag(e.account)));
     const rest = [...owners.entries()].filter(([k]) => !desk.has(k)).map(([, e]) => e);
     const paced = this.deps.pace ? this.deps.pace.take(rest, (e) => accountTag(e.account)).due : rest;
-    const due = [...desk.values(), ...paced];
+    const due = [...deskDue, ...paced];
     if (due.length === 0) return { accounts: owners.size, read: 0, published: 0, failed: 0 };
     let marketsPromise: Promise<readonly UserVenueMarket[]> | null = null;
     const loadMarkets = () => (marketsPromise ??= venue.markets(null).then((r) => r.value));
@@ -323,13 +429,17 @@ export class VenueBalanceWatch {
     let read = 0;
     let rateLimited = false;
     for (const { account, users } of due) {
+      const tag = accountTag(account);
+      const isDesk = deskDueTags.has(tag);
+      if (isDesk && this.deps.pace) this.deskCredit = Math.max(0, this.deskCredit - 1);
       read++;
       try {
         published += await this.readOne({ venue, account, users, loadMarkets });
+        if (isDesk) this.deskLastReadMs.set(tag, this.deps.now().getTime());
       } catch (err) {
         failed++;
         process.stderr.write(
-          `${JSON.stringify({ level: 'warn', msg: 'trade.venue_balance_watch.read_failed', account: accountTag(account), message: String(err) })}\n`,
+          `${JSON.stringify({ level: 'warn', msg: 'trade.venue_balance_watch.read_failed', account: tag, message: String(err) })}\n`,
         );
         if (isRateLimitError(err)) {
           this.noteRateLimit();

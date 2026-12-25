@@ -1,9 +1,10 @@
 /** The app outside the desk: dark liquid, glass on it, and one line that takes what you type. The desk is another product and looks like one. */
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type JSX } from 'react';
-import type { ProductProps } from '../../base/house.ts';
+import type { ProductProps, Visit } from '../../base/house.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
 import { cmp } from '../../base/dec.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
+import { isOwn } from '../../places.ts';
 import type { Plug } from '../../plug.ts';
 import { Mark } from '../columns/mark.tsx';
 import { Guard } from '../columns/guard.tsx';
@@ -77,11 +78,20 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
     href && ((s) => href(visitOf(s))),
     under,
   );
+  const gated = useCallback(
+    (to: Visit): boolean => {
+      if (elsewhere?.(to)) return true;
+      if (!isOwn(to)) return false;
+      const who = plug.who.read();
+      return 'value' in who && who.value.as === 'visitor' && !who.value.next;
+    },
+    [elsewhere, plug],
+  );
   // What has a room of its own opens as that room, never as a sheet over another one.
   const open = useCallback(
     (lane: string, at: number, _id: string, page: Page | null): void => {
       const to = page && houseRoom(page);
-      if (to && leave && elsewhere?.(to)) {
+      if (to && leave && gated(to)) {
         leave(to);
         return;
       }
@@ -99,7 +109,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
       if (page && FORMS.has(page.k)) times.line.now();
       set((t) => (lane === 'stage' ? [...t.slice(0, at + 1), ...(page ? [page] : [])] : page ? [page] : []));
     },
-    [times, elsewhere, leave],
+    [times, gated, leave],
   );
   useArrives(
     plug,
@@ -110,15 +120,22 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
     },
   );
   const visit = useCallback(
-    (r: Room | 'desk' | 'door' | 'replay'): void => {
+    (r: Room | 'desk' | 'door'): void => {
       // The door lies over the room they are in, which stays as it is.
       if (r === 'door') return leave?.({ room: 'door' });
+      if (r === 'desk') {
+        set([]);
+        leave?.({ room: r });
+        return;
+      }
+      if (leave && gated({ room: r })) {
+        leave({ room: r });
+        return;
+      }
       set([]);
-      if (r === 'desk' || r === 'replay') leave?.({ room: r });
-      else if (r !== 'account' && leave && elsewhere?.({ room: r })) leave({ room: r });
-      else go(r);
+      go(r);
     },
-    [leave, elsewhere],
+    [leave, gated],
   );
   const would = useMemo(() => new Would(), []),
     asks = useSyncExternalStore(would.watch, () => !!would.read());

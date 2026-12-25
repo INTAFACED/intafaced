@@ -9,6 +9,7 @@ import { add, dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
 import { slippageLimit, type VenueOrder } from '../../../features/trade/plain';
 import type { ConvertQuote } from '../../../features/trade/venue-convert-api';
 import type { Draft, Preview } from '../../plug';
+import type { Allow } from '../access';
 import { createOrders } from '../orders/engine';
 import { createCoins } from './coins';
 
@@ -75,7 +76,8 @@ export function world() {
     storage: true,
     owner: OWNER as string | null,
     session: 'none' as 'none' | 'needed',
-    missing: [] as ('trading' | 'fee' | 'stops')[] | null,
+    missing: [] as Allow[] | null,
+    unread: [] as Allow[],
     /** Runs until it is known whether this browser may trade. */
     checking: null as Promise<void> | null,
     submits: 0,
@@ -389,6 +391,7 @@ export function world() {
         isCoin: (symbol: string) => !symbol.endsWith('-PERP'),
       },
       missing: () => state.missing,
+      unread: () => state.unread,
       mayTrade: async () => {
         await state.checking;
         return state.session !== 'needed';

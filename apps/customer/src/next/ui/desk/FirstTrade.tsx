@@ -24,10 +24,15 @@ import {
 } from './core';
 import { snapped, Spark, trendInk, useBars, useLastDay } from './chart';
 import { shifted, stopPrice } from './parts/plan';
+import { keys } from '../../base/keys';
+
+/** What stands over the markets: that nothing is open only where that is known. */
+const useHeading = (): string => (val(useFeed(usePlug().positions))?.length === 0 ? 'No open positions' : 'Markets');
 
 /** Each choice is a preview of the actual ticket. Selecting a row changes only its draft stop. */
 function StopStudy({ m, swap }: { m: Market; swap: ReactNode }) {
   const p = usePlug(),
+    heading = useHeading(),
     plan = useProposal(m.id);
   if (!plan || plan.draft.stop === 'none' || !plan.preview.price || plan.draft.size.in === 'risk') return <MarketStudy swap={swap} />;
   const { draft, preview, move } = plan;
@@ -46,7 +51,7 @@ function StopStudy({ m, swap }: { m: Market; swap: ReactNode }) {
   return (
     <div className="study">
       <div className="studyHead">
-        <b>No open positions</b>
+        <b>{heading}</b>
         <small>
           {m.base} {draft.side} · Try a stop
         </small>
@@ -144,11 +149,12 @@ function MarketStudy({
 }) {
   const p = usePlug(),
     watch = useFeed(p.watchlist),
+    heading = useHeading(),
     { popup, go } = useShell();
   return (
     <div className="study">
       <div className="studyHead">
-        <b>{bare ? cash(bare) + ' free' : 'No open positions'}</b>
+        <b>{bare ? cash(bare) + ' free' : heading}</b>
         {bare && (
           <>
             <small>Too little for an order</small>
@@ -159,7 +165,7 @@ function MarketStudy({
         )}
         <i className="grow" />
         <button onClick={() => popup('search')}>
-          Find a market <kbd>⌘ K</kbd>
+          Find a market <kbd>{keys('mod K')}</kbd>
         </button>
         {swap}
       </div>

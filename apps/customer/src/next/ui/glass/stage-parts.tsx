@@ -6,6 +6,7 @@ import type { Page } from '../columns/trail.ts';
 import { Lens } from './parts.tsx';
 import { useOn } from '../columns/kept.ts';
 import { useMeant } from '../columns/meant.ts';
+import { ENTER } from '../../base/keys.ts';
 
 export const Say = ({ children, warn, lead }: { children: ReactNode; warn?: boolean; lead?: boolean }): JSX.Element => (
   <p className={`say-so${warn ? ' warn' : ''}${lead ? ' leads' : ''}`} role={warn ? 'status' : undefined}>
@@ -240,7 +241,7 @@ export function Press({
   press,
   off,
   quiet,
-  hint = '↵',
+  hint = ENTER,
   step,
 }: {
   children: ReactNode;

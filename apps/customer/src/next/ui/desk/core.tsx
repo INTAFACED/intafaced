@@ -37,30 +37,40 @@ export type Workspace = 'Trading' | 'Chart focus' | 'Two charts';
 export type DeskOptions = { volume: boolean; rail: boolean; levels: boolean };
 export const Engine = createContext<Plug>(null!);
 export const usePlug = () => useContext(Engine);
+export type DeskEventState = {
+  limit: { price: Dec; market: MarketId; review?: boolean; side?: 'long' | 'short' } | null;
+  accepted: Draft | null;
+  /** What the open review asks about. */
+  asking?: Draft | null;
+  instruction: Intent | null;
+};
+export const DeskEvents = createContext<DeskEventState | null>(null);
 export const Shell = createContext<
-  Place & {
-    connected: boolean;
-    /** `good`: it goes away by itself. */
-    tell(words: string, good?: boolean): void;
-    go(page: Page, market?: MarketId, part?: string): void;
-    /** Signs out. Absent for a visitor, and where the page can't. */
-    out?: (() => void) | undefined;
-    popup(p: Popup | null, text?: string): void;
-    review(d: Draft, hold?: import('./parts/RowExit').RowHold): void;
-    workspace: Workspace;
-    layout(w: Workspace): void;
-    settings: DeskOptions;
-    setSettings(opt: DeskOptions): void;
-    limit: { price: Dec; market: MarketId; review?: boolean; side?: 'long' | 'short' } | null;
-    at(price: Dec, market: MarketId, side?: 'long' | 'short'): void;
-    accepted: Draft | null;
-    /** What the open review asks about. */
-    asking?: Draft | null;
-    instruction: Intent | null;
-    prepare(intent: Intent): void;
-  }
+  Place &
+    DeskEventState & {
+      connected: boolean;
+      /** `good`: it goes away by itself. */
+      tell(words: string, good?: boolean): void;
+      go(page: Page, market?: MarketId, part?: string): void;
+      /** Signs out. Absent for a visitor, and where the page can't. */
+      out?: (() => void) | undefined;
+      popup(p: Popup | null, text?: string): void;
+      review(d: Draft, hold?: import('./parts/RowExit').RowHold): void;
+      workspace: Workspace;
+      layout(w: Workspace): void;
+      settings: DeskOptions;
+      setSettings(opt: DeskOptions): void;
+      at(price: Dec, market: MarketId, side?: 'long' | 'short'): void;
+      prepare(intent: Intent): void;
+    }
 >(null!);
 export const useShell = () => useContext(Shell);
+/** Volatile ticket/review events kept out of Shell so clicking a book price or opening Review doesn't re-render every Desk panel. Falls back to Shell in standalone tests. */
+export const useDeskEvents = (): DeskEventState => {
+  const events = useContext(DeskEvents);
+  const shell = useContext(Shell);
+  return events ?? shell;
+};
 function network(wake: () => void) {
   window.addEventListener('online', wake);
   window.addEventListener('offline', wake);
@@ -79,10 +89,19 @@ export function useFeed<T>(source: Live<T>) {
   return useLive(source);
 }
 export const val = <T,>(state: Known<T>) => (state.is === 'known' || state.is === 'old' ? state.value : undefined);
+const marketIndex = new WeakMap<readonly Market[], Map<string, Market>>();
+function marketsById(list: readonly Market[]): Map<string, Market> {
+  let map = marketIndex.get(list);
+  if (!map) {
+    map = new Map(list.map((m) => [m.id, m]));
+    marketIndex.set(list, map);
+  }
+  return map;
+}
 export function useMarket(id: MarketId) {
   const p = usePlug();
-  const all = useFeed(p.markets);
-  return val(all)?.find((m) => m.id === id);
+  const list = val(useFeed(p.markets));
+  return list ? marketsById(list).get(id) : undefined;
 }
 export function useQuote(id: MarketId) {
   const p = usePlug();
@@ -240,18 +259,21 @@ export const Cash = ({ of, says = of }: { of: Numeric; says?: Numeric }) =>
  * What lies in trading: the same word and the same figure as on Home. `parts`: what of it stands behind futures and what buys coins, only where that
  * isn't all one sum. Every other figure of the account counts the part for futures.
  */
-export function inTrading(a: Pick<Account, 'equity' | 'inTrading' | 'forCoins'>): {
+export function inTrading(a: Pick<Account, 'equity' | 'inTrading' | 'forCoins' | 'separateDollars' | 'unread'>): {
   all: Dec | null;
   /** `cents`: as it is written, so that together they come to `all` as it is written. */
   parts: readonly { readonly name: string; readonly of: Dec; readonly cents: Dec }[];
 } {
-  const all = a.inTrading === undefined ? a.equity : a.inTrading;
-  if (all === null || cmp(all, a.equity) === 0) return { all, parts: [] };
+  const unknown = a.unread?.includes('equity');
+  const all = a.inTrading === undefined ? (unknown ? null : a.equity) : a.inTrading;
+  if (all === null || unknown) return { all, parts: [] };
+  const futures = add(a.equity, a.separateDollars ?? '0');
   const dollars = a.forCoins?.all ?? '0';
+  if (cmp(all, futures) === 0 && cmp(dollars, '0') === 0) return { all, parts: [] };
   const parts = [
-    ['For futures', a.equity],
+    ['For futures', futures],
     ['Dollars for coins', dollars],
-    ['Coins', sub(sub(all, a.equity), dollars)],
+    ['Coins', sub(sub(all, futures), dollars)],
   ] as const;
   // Rounded each for itself, they can miss the sum above them by a cent. So each is what the sum so far grows by in whole cents.
   let sum: Dec = '0';

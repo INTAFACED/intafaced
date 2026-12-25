@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { takeFromMail } from './live/door/from-mail';
-import { PLACES } from './base/house';
+import { PLACES, type Room } from './base/house';
 import { feesPlace, nowhereOf } from './base/nowhere';
-import { backFrom, behind, doorBefore, hrefOf, inviteIn, otherDoor, visitAt, whereIs } from './places';
+import { ROOM_AUTH, backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, isPrivateRoom, otherDoor, visitAt, whereIs } from './places';
+import { houseRoom } from './ui/columns/trail';
 
 const origin = 'https://app.example';
 const back = (to: string) => backFrom({ origin, search: `?${new URLSearchParams({ redirect: to })}` });
@@ -161,6 +162,8 @@ describe('an address from before', () => {
     ['/money/balance/ETH', { room: 'coin', part: 'ETH' }],
     ['/trade/spot', { room: 'markets' }],
     ['/trade/positions', { room: 'home' }],
+    ['/replay', { room: 'home' }],
+    ['/replay/?symbol=BTC-PERP', { room: 'home' }],
     ['/login/returnUrl/x', { room: 'door' }],
     ['/trade/orders/0198-abc', { room: 'activity' }],
     ['/trade/journal', { room: 'activity' }],
@@ -199,15 +202,95 @@ describe('an address from before', () => {
   // Catches: a room in the search line or in the code that nothing draws, so that a press on it does nothing or opens an empty page.
   it('leaves no room of the house without a place', () => {
     for (const room of PLACES)
-      expect(['desk', 'home', 'markets', 'coin', 'money', 'activity', 'account', 'door', 'replay']).toContain(whereIs({ room }).room);
-    expect(visitAt({ pathname: '/replay', search: '' })).toEqual({ room: 'replay' });
-    expect(hrefOf({ room: 'replay' })).toBe('/replay');
+      expect(['desk', 'home', 'markets', 'coin', 'money', 'activity', 'account', 'door']).toContain(whereIs({ room }).room);
     expect(whereIs({ room: 'account', part: 'telling' })).toEqual({ room: 'account', part: 'telling' });
     expect(whereIs({ room: 'alerts' })).toEqual({ room: 'account' });
     expect(whereIs({ room: 'agents', part: 'new' })).toEqual({ room: 'home', part: 'gone' });
   });
   it('is Home without a word at the front door', () => {
     for (const href of ['/', '/home', '/home/']) expect(at(href)).toEqual({ room: 'home' });
+  });
+});
+
+describe('room auth policy', () => {
+  const allRooms: readonly Room[] = [...PLACES, 'deal'];
+
+  // Catches: a new room added to PLACES or Room without an explicit public/private classification, or an alias disagreeing with its canonical room.
+  it('classifies every Room in ROOM_AUTH consistently with its canonical room', () => {
+    expect(Object.keys(ROOM_AUTH).sort()).toEqual([...allRooms].sort());
+    for (const room of allRooms) {
+      expect(['public', 'private']).toContain(ROOM_AUTH[room]);
+      expect(ROOM_AUTH[room], room).toBe(ROOM_AUTH[whereIs({ room }).room]);
+      expect(isPrivateRoom(room), room).toBe(ROOM_AUTH[room] === 'private');
+      expect(isOwn({ room }), room).toBe(isPrivateRoom(whereIs({ room }).room));
+    }
+  });
+
+  // Catches: alias rooms (results, journal, alerts, developers, help) bypassing the auth gate when checked before whereIs(), letting a visitor enter private rooms.
+  it('gates alias rooms identically to their canonical rooms through isOwn and doorBefore', () => {
+    for (const alias of ['results', 'journal', 'alerts', 'developers', 'help'] as const) {
+      const canonical = whereIs({ room: alias });
+      expect(isOwn({ room: alias }), alias).toBe(true);
+      expect(isOwn({ room: alias }), alias).toBe(isOwn(canonical));
+      const href = hrefOf({ room: alias });
+      const door = new URL(doorBefore(new URL(href, origin), false)!, origin);
+      expect(visitAt(door), alias).toEqual({ room: 'door' });
+      expect(backFrom(door), alias).toBe(href);
+      expect(doorBefore(new URL(href, origin), true), alias).toBeNull();
+    }
+    expect(isOwn({ room: 'agents' })).toBe(false);
+    expect(doorBefore(new URL('/agents', origin), false)).toBeNull();
+    expect(isOwn({ room: 'deal', market: 'ETH-PERP', part: '0xab' })).toBe(true);
+    const dealDoor = new URL(doorBefore(new URL('/deal/ETH-PERP/0xab', origin), false)!, origin);
+    expect([visitAt(dealDoor), backFrom(dealDoor)]).toEqual([{ room: 'door' }, '/deal/ETH-PERP/0xab']);
+    expect(doorBefore(new URL('/deal/ETH-PERP/0xab', origin), true)).toBeNull();
+  });
+
+  // Catches: private pages (account, worth, next, trades, month, away, line, order, share, deal, money forms) missing from houseRoom(), allowing visitors to open them from ⌘K without hitting the sign-in door.
+  it('maps private trail pages to private house rooms and leaves public browsing pages open', () => {
+    for (const [page, expected] of [
+      [{ k: 'account' }, { room: 'account' }],
+      [{ k: 'activity' }, { room: 'activity' }],
+      [{ k: 'next' }, { room: 'activity' }],
+      [{ k: 'trades' }, { room: 'activity' }],
+      [{ k: 'month' }, { room: 'activity' }],
+      [{ k: 'away' }, { room: 'activity' }],
+      [{ k: 'line', id: 'l1' }, { room: 'activity' }],
+      [{ k: 'order', id: 'o1' }, { room: 'activity' }],
+      [{ k: 'share', market: 'BTC-PERP' }, { room: 'activity' }],
+      [
+        { k: 'deal', market: 'ETH-PERP', id: '0xab' },
+        { room: 'deal', market: 'ETH-PERP', part: '0xab' },
+      ],
+      [
+        { k: 'deal', market: 'ETH-PERP', id: null },
+        { room: 'deal', market: 'ETH-PERP' },
+      ],
+      [{ k: 'money' }, { room: 'money' }],
+      [{ k: 'worth' }, { room: 'money' }],
+      [{ k: 'place' }, { room: 'money' }],
+      [{ k: 'move', id: 'm1' }, { room: 'money' }],
+      [{ k: 'add' }, { room: 'money', part: 'add' }],
+      [{ k: 'people' }, { room: 'money', part: 'send' }],
+      [{ k: 'send' }, { room: 'money', part: 'send' }],
+      [
+        { k: 'shift', from: 'trading' },
+        { room: 'money', part: 'withdraw' },
+      ],
+      [
+        { k: 'shift', from: 'wallet' },
+        { room: 'money', part: 'add' },
+      ],
+      [{ k: 'suremoney' }, { room: 'money', part: 'move' }],
+      [{ k: 'suresell' }, { room: 'money', part: 'move' }],
+    ] as const) {
+      const visit = houseRoom(page);
+      expect(visit, page.k).toEqual(expected);
+      expect(isPrivateRoom(visit!.room), page.k).toBe(true);
+      expect(isOwn(visit!), page.k).toBe(true);
+    }
+    for (const k of ['home', 'markets', 'find', 'coin', 'told', 'taken', 'swap', 'trade', 'alert'] as const)
+      expect(houseRoom({ k }), k).toBeNull();
   });
 });
 

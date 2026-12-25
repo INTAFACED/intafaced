@@ -1,4 +1,4 @@
-import Fastify from 'fastify';
+import Fastify, { LogController } from 'fastify';
 import { databaseRetrySeconds } from '@intafaced/db';
 import postgres from 'postgres';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
@@ -66,7 +66,7 @@ import { snapshotPositions } from './alerts/position-reader.js';
 import { createVenueHttpMarkSource, darkVenueMarks } from './alerts/venue-http-mark.js';
 import { createDarkWhaleMarkSource, createTradeHttpWhaleMarkSource, parseWhaleFlowAllowlist } from './alerts/whale-mark.js';
 import { ALERT_KIND_UNPUBLISHED, UNPUBLISHED_ALERT_KINDS, type MarkSource } from './alerts/types.js';
-import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 import { presentVenueIncident } from './venue-incident-truth.js';
 
 registerProcessHooks(
@@ -414,7 +414,11 @@ const edgeContext = createGuestIngressContext({
   ...(s2s.serviceVerifier && s2s.s2sMode ? { s2s: { verifier: s2s.serviceVerifier, mode: s2s.s2sMode } } : {}),
 });
 
-const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 });
+const app = Fastify({
+  logger: { level: env.LOG_LEVEL },
+  logController: quietFastifyLogController(LogController),
+  maxParamLength: 5_000,
+});
 retainRawBody(app);
 
 const { subscriptions, pending } = await subscribeNotificationEvents(bus, notify, { reconAlertFeed });

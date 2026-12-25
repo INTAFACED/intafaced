@@ -35,7 +35,7 @@ test('each service is given its own settings file, and no other', () => {
 // Catches: a container whose log grows until the disk is full and the database stops, for everybody.
 test('every container that stays up has a limit on its log', () => {
   const services = compose.split(/\n(?=  [a-z0-9-]+:\n)/).filter((block) => /\n    (restart: unless-stopped|<<: \*app)\n/.test(block));
-  assert.ok(services.length >= 19, `${services.length} services`);
+  assert.ok(services.length >= 20, `${services.length} services`);
   assert.match(compose, /\nx-logs: &logs\n  driver: json-file\n  options: \{ max-size: \d+m, max-file: '\d+', compress: 'true' \}\n/);
   assert.match(compose.slice(compose.indexOf('\nx-app: &app'), compose.indexOf('\nx-service-env')), /\n  logging: \*logs\n/);
   for (const block of services) assert.match(block, /\n    (logging: \*logs|<<: \*app)\n/, block.trim().split('\n')[0]);

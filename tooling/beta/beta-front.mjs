@@ -542,6 +542,9 @@ export function holdOf(status) {
   return null;
 }
 
+/** The version the beta is held on while main goes on (`beta-host.mjs hold`). */
+const heldOn = (status) => (status?.held?.pinned ? { heldOn: status.held.sha } : {});
+
 const HOLD_RECHECK_S = 20;
 
 const HOLD_COPY = {
@@ -1324,7 +1327,7 @@ export function frontApp({
       const moved = (viewer && changes()?.tokens?.[viewer]) || null;
       // A preview built again, or over, reloads its open page too: the files that page would ask for next are gone.
       const changed = tried ? `${moved} ${tried.at}` : moved;
-      return send(res, 200, 'application/json; charset=utf-8', JSON.stringify({ hold: holdOf(status()), changed }));
+      return send(res, 200, 'application/json; charset=utf-8', JSON.stringify({ hold: holdOf(status()), changed, ...heldOn(status()) }));
     }
     if (pathname === WATCH_PATH) return send(res, 200, 'text/javascript; charset=utf-8', WATCH_SCRIPT);
     if (pathname === REWIND_PROBE_PATH) {

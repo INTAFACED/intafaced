@@ -39,8 +39,9 @@ export function announcedWallet(
   wallet: ProtocolEmbeddedWalletRecord,
   name: string,
   makeClient = embeddedWalletClient,
+  rdns = EMBEDDED_WALLET_RDNS,
 ): Announced | null {
-  const key = `${provider.id}:${provider.test}:${wallet.providerWalletId}:${wallet.address.toLowerCase()}:${name}:${wallet.signerTicket ? 'ticket' : ''}`;
+  const key = `${provider.id}:${provider.test}:${wallet.providerWalletId}:${wallet.address.toLowerCase()}:${name}:${rdns}:${wallet.signerTicket ? 'ticket' : ''}`;
   const kept = providers.get(key);
   if (kept) return kept;
   const { address, providerWalletId, signerTicket } = wallet;
@@ -48,7 +49,7 @@ export function announcedWallet(
   if (!client) return null;
   const walletId = wallet.providerWalletId;
   const made: Announced = {
-    info: { uuid: crypto.randomUUID(), name, icon: EMBEDDED_WALLET_ICON, rdns: EMBEDDED_WALLET_RDNS },
+    info: { uuid: crypto.randomUUID(), name, icon: EMBEDDED_WALLET_ICON, rdns },
     provider: embeddedProvider({
       client,
       walletId,

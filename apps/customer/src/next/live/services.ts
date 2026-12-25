@@ -9,6 +9,7 @@ import { sessionApi } from '../../features/session/session-api';
 import { pageSession } from '../../features/session/page-session';
 import { heldReadSeconds, venueApi, type VenueApi, type VenueStatus, type VenueUp } from '../../features/trade/venue-api';
 import { publicVenueApi } from '../../features/trade/venue/public-reads';
+import { liveMarks } from '../../features/trade/venue/live-updates';
 import { clockOf, venueRead, type LiveRead } from '../../features/trade/venue/venue-reads';
 import { isVerifyFirst, type ApiClient, type ApiResult } from '../../shared/api';
 import { chosenOf } from './chosen';
@@ -172,8 +173,13 @@ export function polled<T>(make: (env: DataEnv) => Source<T>, why: string): Store
 // ---------------------------------------------------------------- the venue
 
 const MARKETS_MS = 5_000;
-/** Every market with its rules and figures, as the desk reads it. Only a confirmed person gets it. */
-export const listing = read('venue-markets', (signal) => venueApi(api.read()).markets(signal), MARKETS_MS);
+/**
+ * Every market with its rules and figures, as the desk reads it. Only a confirmed person gets it. The marks in it come live, the rest once a minute,
+ * and all of it every 5 seconds while the live marks are away.
+ */
+const privateListing = read('venue-markets', (signal) => venueApi(api.read()).markets(signal), MARKETS_MS, liveMarks());
+// Account views can stay mounted through sign-out. Drop their shared subscription, leaving public quotes alone.
+export const listing = derive((get) => (get(userId) === null ? { data: null, failure: null, at: 0 } : get(privateListing)));
 
 /** What this person must do first before the services show them more than the public market: nothing when null. */
 export const firstStep = derive((get): 'sign-in' | 'verify' | null => {
@@ -257,6 +263,16 @@ export const choice: Store<string | null> & { set(next: string | null): void } =
   },
   watch: keptChoice.watch,
   set: keptChoice.set,
+};
+
+const keptPasskey = keeper(userId)<string | null>('wallet-passkey', null);
+/** The wallet of ours whose passkey this device has, as far as this browser knows: it opened here before, or they said so. */
+export const passkeyHere = {
+  is: (address: string): boolean => {
+    const now = keptPasskey.read();
+    return 'value' in now && now.value === address.toLowerCase();
+  },
+  set: (address: string): void => keptPasskey.set(address.toLowerCase()),
 };
 
 export const madeWallet = (user: string) =>

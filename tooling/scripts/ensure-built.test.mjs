@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { builtPackagesOf, localTurboOptions } from './ensure-built.mjs';
+import ensureBuiltDefault, {
+  ENSURE_BUILT_DONE_ENV,
+  builtPackagesOf,
+  ensureBuilt,
+  isBuildMissing,
+  localTurboOptions,
+} from './ensure-built.mjs';
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -77,4 +83,74 @@ test('builtPackagesOf for test excludes typecheck-only turbo deps so Vitest neve
   const configDir = join(REPO, 'packages/config');
   assert.equal(builtPackagesOf(configDir, ['test']).has('@intafaced/auth'), false);
   assert.equal(builtPackagesOf(configDir).has('@intafaced/auth'), true);
+});
+
+test('isBuildMissing detects missing dist entrypoints and ignores built or non-dist packages', (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'ensure-built-missing-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+
+  const typesPkg = join(root, 'types-pkg');
+  mkdirSync(typesPkg, { recursive: true });
+  writeFileSync(
+    join(typesPkg, 'package.json'),
+    JSON.stringify({ name: '@intafaced/types-pkg', exports: { '.': { types: './dist/index.d.ts', default: './dist/index.js' } } }),
+  );
+  assert.equal(isBuildMissing(typesPkg), true);
+  mkdirSync(join(typesPkg, 'dist'), { recursive: true });
+  writeFileSync(join(typesPkg, 'dist', 'index.d.ts'), 'export {};\n');
+  assert.equal(isBuildMissing(typesPkg), false);
+
+  const mainPkg = join(root, 'main-pkg');
+  mkdirSync(mainPkg, { recursive: true });
+  writeFileSync(join(mainPkg, 'package.json'), JSON.stringify({ name: '@intafaced/main-pkg', main: './dist/index.js' }));
+  assert.equal(isBuildMissing(mainPkg), true);
+  mkdirSync(join(mainPkg, 'dist'), { recursive: true });
+  writeFileSync(join(mainPkg, 'dist', 'index.js'), 'export {};\n');
+  assert.equal(isBuildMissing(mainPkg), false);
+
+  const srcPkg = join(root, 'src-pkg');
+  mkdirSync(srcPkg, { recursive: true });
+  writeFileSync(join(srcPkg, 'package.json'), JSON.stringify({ name: '@intafaced/src-pkg', main: './src/index.js' }));
+  assert.equal(isBuildMissing(srcPkg), false);
+});
+
+test('ensureBuilt short-circuits immediately when INTAFACED_ENSURE_BUILT_DONE=1', async (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'ensure-built-fast-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+
+  const libDir = join(root, 'packages', 'lib');
+  const appDir = join(root, 'apps', 'demo');
+  mkdirSync(libDir, { recursive: true });
+  mkdirSync(join(appDir, 'node_modules', '@intafaced'), { recursive: true });
+  writeFileSync(join(root, 'turbo.json'), JSON.stringify({ tasks: {} }));
+  writeFileSync(join(libDir, 'package.json'), JSON.stringify({ name: '@intafaced/lib', exports: { '.': { types: './dist/index.d.ts' } } }));
+  writeFileSync(
+    join(appDir, 'package.json'),
+    JSON.stringify({ name: '@intafaced/demo', dependencies: { '@intafaced/lib': 'workspace:*' } }),
+  );
+  symlinkSync(libDir, join(appDir, 'node_modules', '@intafaced', 'lib'));
+
+  // With INTAFACED_ENSURE_BUILT_DONE=1, ensureBuilt skips scanning, locking, and spawning turbo even though dist is missing.
+  await ensureBuilt(appDir, ['test', 'typecheck'], {
+    env: { ...process.env, [ENSURE_BUILT_DONE_ENV]: '1' },
+    repo: root,
+  });
+
+  // Vitest globalSetup default export honors process.env.INTAFACED_ENSURE_BUILT_DONE=1 too.
+  const prev = process.env[ENSURE_BUILT_DONE_ENV];
+  process.env[ENSURE_BUILT_DONE_ENV] = '1';
+  t.after(() => {
+    if (prev === undefined) delete process.env[ENSURE_BUILT_DONE_ENV];
+    else process.env[ENSURE_BUILT_DONE_ENV] = prev;
+  });
+  await ensureBuiltDefault({ config: { root: appDir } });
+
+  // Without INTAFACED_ENSURE_BUILT_DONE=1 (including '0'), ensureBuilt still attempts the build and fails when turbo is absent.
+  await assert.rejects(
+    ensureBuilt(appDir, ['test', 'typecheck'], {
+      env: { ...process.env, [ENSURE_BUILT_DONE_ENV]: '0' },
+      repo: root,
+    }),
+    /the build of @intafaced\/lib failed/,
+  );
 });

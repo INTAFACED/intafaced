@@ -8,7 +8,9 @@ import { createServiceSigner, createServiceVerifier } from '@intafaced/contracts
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 import type { Keyring } from '@intafaced/contracts';
 import { embeddedWalletKey, type EmbeddedWalletPasskey } from '@intafaced/contracts/protocol-embedded-wallet';
-import { createProtocolRouter, type ProtocolRouterDeps } from '../router.js';
+import { createProtocolRouter } from '../router.js';
+import { ProtocolChain } from '../chain/client.js';
+import { SessionRelay } from '../session/relay.js';
 import { EmbeddedWalletRefusedError, MemoryEmbeddedWalletStore, createEmbeddedWallet, type EmbeddedWalletDeps } from './embedded.js';
 import type { EmbeddedWalletRouterDeps } from './router.js';
 import {
@@ -177,6 +179,51 @@ describe('the beta leaves the passkey out', () => {
     expect(sent).toEqual([]);
   });
 
+  // Catches: somebody whose passkey is on another device who can never trade again, and a second wallet that takes the place of the first.
+  it('makes a second wallet beside one that needs its passkey, only when they ask, and leaves the first as it was', async () => {
+    const { sent, noPasskey } = provider();
+    const d = { ...real(), noPasskey, seconds: new MemoryEmbeddedWalletStore() };
+    const FIRST = '0x2222222222222222222222222222222222222222' as Address;
+    const first = {
+      userId: ALICE,
+      idempotencyKey: embeddedWalletKey(ALICE),
+      provider: 'turnkey' as const,
+      providerWalletId: 'sub-org/wallet',
+      address: FIRST,
+      test: false,
+      createdAt: T0,
+    };
+    d.store.rows.set(first.idempotencyKey, first);
+    const before = await caller(d).embeddedWallet.status();
+    expect(before).toMatchObject({ provider: { id: 'turnkey' }, wallet: { address: FIRST }, second: 'offered' });
+    expect(before.wallet).not.toHaveProperty('signerTicket');
+    // nobody asked for one: the answer is the wallet they have, and nothing is made
+    expect(await caller(d).embeddedWallet.create({})).toMatchObject({ created: false, wallet: { address: FIRST } });
+    expect(sent).toEqual([]);
+
+    const made = await caller(d).embeddedWallet.create({ second: true });
+    expect(made).toMatchObject({ created: true, wallet: { address: ADDRESS, provider: 'test', test: true, signerTicket: TICKET } });
+    expect(await caller(d).embeddedWallet.create({ second: true })).toMatchObject({ created: false, wallet: { address: ADDRESS } });
+    const after = await caller(d).embeddedWallet.status();
+    expect(after).toMatchObject({
+      provider: { id: 'test', noPasskey: true },
+      wallet: { address: ADDRESS, signerTicket: TICKET },
+      first: { provider: { id: 'turnkey', test: false }, wallet: { address: FIRST, provider: 'turnkey' } },
+    });
+    expect(after).not.toHaveProperty('second');
+    // the first can never be signed for without its passkey
+    expect(after.first!.wallet).not.toHaveProperty('signerTicket');
+    expect(after.first!.provider).not.toHaveProperty('noPasskey');
+    expect(d.store.rows.get(first.idempotencyKey)).toEqual(first);
+    // somebody else sees neither, and where the beta's shortcut is off there is only the first
+    expect((await caller(d, signedIn(BOB)).embeddedWallet.status()).wallet).toBeNull();
+    const { noPasskey: _off, ...launch } = d;
+    const plain = await caller(launch).embeddedWallet.status();
+    expect(plain).toMatchObject({ provider: { id: 'turnkey' }, wallet: { address: FIRST } });
+    expect([plain.second, plain.first]).toEqual([undefined, undefined]);
+    expect(await caller(launch).embeddedWallet.create({ second: true })).toMatchObject({ created: false, wallet: { address: FIRST } });
+  });
+
   it('everywhere else a wallet without a passkey is refused before a provider is asked, and no ticket is given', async () => {
     const { adapter, calls } = fakeProvider();
     const d = deps({ kind: 'ready', adapter });
@@ -210,16 +257,25 @@ function signedIn(userId: string, region = 'DE') {
   });
 }
 const ZERO = '0x0000000000000000000000000000000000000000' as Address;
-function caller(embeddedWallet: EmbeddedWalletRouterDeps | undefined, ctx = signedIn(ALICE)) {
-  const routerDeps = {
-    chain: { config: { chainId: 84532, factory: ZERO, implementation: ZERO }, isDeployed: async () => false },
-    registry: { accountsOf: async () => [] },
-    relay: {},
+const TEST_CHAIN = new ProtocolChain({
+  chainId: 84532,
+  rpcUrl: 'http://127.0.0.1:4',
+  entryPoint: ZERO,
+  factory: ZERO,
+  implementation: ZERO,
+});
+function protocolRouter(embeddedWallet: EmbeddedWalletRouterDeps | undefined) {
+  return createProtocolRouter({
+    chain: TEST_CHAIN,
+    relay: new SessionRelay(),
     relayEnabled: () => true,
     ammFactoryAddress: () => ZERO,
     ...(embeddedWallet ? { embeddedWallet } : {}),
-  } as unknown as ProtocolRouterDeps;
-  return createProtocolRouter(routerDeps).createCaller(ctx);
+  });
+}
+
+function caller(embeddedWallet: EmbeddedWalletRouterDeps | undefined, ctx = signedIn(ALICE)) {
+  return protocolRouter(embeddedWallet).createCaller(ctx);
 }
 
 describe('#15498 embeddedWallet.read: a made wallet reads its own chain through our node', () => {
@@ -269,6 +325,250 @@ describe('#15498 embeddedWallet.read: a made wallet reads its own chain through 
         }),
       ),
     ).not.toBe('answered');
+  });
+
+  const deferred = <T>() => {
+    let resolve: (value: T) => void = () => undefined;
+    let reject: (err: unknown) => void = () => undefined;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  };
+  const flushMicrotasks = async () => {
+    for (let i = 0; i < 12; i += 1) await Promise.resolve();
+  };
+
+  it('coalesces concurrent store.find calls, caches known wallets, and never caches missing wallets', async () => {
+    const backing = new MemoryEmbeddedWalletStore();
+    let findCalls = 0;
+    let findStarted = deferred<void>();
+    let findGate = deferred<void>();
+    const countedStore = {
+      async find(userId: string) {
+        findCalls += 1;
+        findStarted.resolve();
+        await findGate.promise;
+        return backing.find(userId);
+      },
+      insert: backing.insert.bind(backing),
+      markBackedUp: backing.markBackedUp.bind(backing),
+    };
+    const good = node({ eth_chainId: { result: '0x66eee' }, eth_getBalance: { result: '0x5' } });
+    const app = protocolRouter({
+      store: countedStore,
+      setting: () => ({ kind: 'ready', adapter: fakeProvider().adapter }),
+      nodes,
+      nodePost: good.nodePost,
+    });
+    const alice = app.createCaller(signedIn(ALICE));
+    const bob = app.createCaller(signedIn(BOB));
+    const ask = { chainId: 421614, method: 'eth_getBalance' as const, params: [ADDRESS, 'latest'] };
+
+    // Missing wallet: concurrent reads share one store.find and refuse with WALLET_NODE_NO_WALLET.
+    const missingBatch = Promise.allSettled([
+      alice.embeddedWallet.read(ask),
+      alice.embeddedWallet.read(ask),
+      alice.embeddedWallet.read(ask),
+    ]);
+    await findStarted.promise;
+    await flushMicrotasks();
+    expect(findCalls).toBe(1);
+    findGate.resolve();
+    const missingResults = await missingBatch;
+    expect(findCalls).toBe(1);
+    for (const r of missingResults) {
+      expect(r.status).toBe('rejected');
+      if (r.status === 'rejected') expect((r.reason as { cause?: { code?: string } }).cause?.code).toBe('wallet.node_no_wallet');
+    }
+
+    // Creating the wallet immediately afterward succeeds (negative result was never cached) and concurrent reads share one lookup.
+    await createEmbeddedWallet(deps({ kind: 'ready', adapter: fakeProvider().adapter }, backing), { userId: ALICE, passkey: PASSKEY }, T0);
+    findStarted = deferred<void>();
+    findGate = deferred<void>();
+    const createdBatch = Promise.all([
+      alice.embeddedWallet.read(ask),
+      alice.embeddedWallet.read(ask),
+      alice.embeddedWallet.read(ask),
+      alice.embeddedWallet.read(ask),
+    ]);
+    await findStarted.promise;
+    await flushMicrotasks();
+    expect(findCalls).toBe(2);
+    findGate.resolve();
+    const createdResults = await createdBatch;
+    expect(findCalls).toBe(2);
+    expect(createdResults.map((r) => r.result)).toEqual(['0x5', '0x5', '0x5', '0x5']);
+
+    // Subsequent reads for ALICE hit the positive known-wallet cache with zero store.find queries.
+    expect((await alice.embeddedWallet.read(ask)).result).toBe('0x5');
+    expect(findCalls).toBe(2);
+
+    // Another user without a wallet is unaffected by ALICE's cached entry.
+    await expect(bob.embeddedWallet.read(ask)).rejects.toMatchObject({ cause: { code: 'wallet.node_no_wallet' } });
+    expect(findCalls).toBe(3);
+  });
+
+  it('coalesces concurrent identical RPC calls into one nodePost while sequential calls re-query cleanly', async () => {
+    const OTHER_ADDRESS = '0x2222222222222222222222222222222222222222' as Address;
+    const d = deps({ kind: 'ready', adapter: fakeProvider().adapter });
+    await createEmbeddedWallet(d, { userId: ALICE, passkey: PASSKEY }, T0);
+    await createEmbeddedWallet(d, { userId: BOB, passkey: PASSKEY }, T0);
+
+    const asked: Array<{ method: string; params: unknown[] }> = [];
+    let blockReads = 0;
+    let aliceBalReads = 0;
+    const blockStarted = deferred<void>();
+    const balStarted = deferred<void>();
+    const otherBalStarted = deferred<void>();
+    let blockGate = deferred<void>();
+    let balGate = deferred<void>();
+    let failNextCall = false;
+    const nodePost = async (_url: string, body: string) => {
+      const { method, params } = JSON.parse(body) as { method: string; params: unknown[] };
+      asked.push({ method, params });
+      if (method === 'eth_chainId') return { result: '0x66eee' };
+      if (method === 'eth_getBlockByNumber') {
+        blockReads += 1;
+        blockStarted.resolve();
+        await blockGate.promise;
+        return { result: { number: `0x${(16 + blockReads - 1).toString(16)}` } };
+      }
+      if (method === 'eth_getBalance') {
+        if (params[0] === OTHER_ADDRESS) {
+          otherBalStarted.resolve();
+          return { result: '0x99' };
+        }
+        aliceBalReads += 1;
+        balStarted.resolve();
+        await balGate.promise;
+        if (failNextCall) {
+          failNextCall = false;
+          throw new Error('upstream timeout');
+        }
+        return { result: `0x${aliceBalReads}` };
+      }
+      if (method === 'eth_call') return { error: { code: -32000, message: 'execution reverted' } };
+      throw new Error(`unexpected method ${method}`);
+    };
+
+    const app = protocolRouter({ ...d, nodes, nodePost });
+    const alice = app.createCaller(signedIn(ALICE));
+    const bob = app.createCaller(signedIn(BOB));
+
+    const blockReq = { chainId: 421614, method: 'eth_getBlockByNumber' as const, params: ['latest', false] };
+    const aliceBalReq = { chainId: 421614, method: 'eth_getBalance' as const, params: [ADDRESS, '0x10'] };
+    const otherBalReq = { chainId: 421614, method: 'eth_getBalance' as const, params: [OTHER_ADDRESS, '0x10'] };
+
+    // Concurrent identical reads coalesce (including across users for eth_getBlockByNumber); distinct params do not.
+    const batch = Promise.all([
+      alice.embeddedWallet.read(blockReq),
+      bob.embeddedWallet.read(blockReq),
+      alice.embeddedWallet.read(aliceBalReq),
+      alice.embeddedWallet.read(aliceBalReq),
+      alice.embeddedWallet.read(otherBalReq),
+    ]);
+    await Promise.all([blockStarted.promise, balStarted.promise, otherBalStarted.promise]);
+    await flushMicrotasks();
+    expect(asked.filter((a) => a.method === 'eth_getBlockByNumber')).toHaveLength(1);
+    expect(asked.filter((a) => a.method === 'eth_getBalance')).toHaveLength(2);
+    blockGate.resolve();
+    balGate.resolve();
+    const [b1, b2, a1, a2, o1] = await batch;
+    expect(asked.filter((a) => a.method === 'eth_getBlockByNumber')).toHaveLength(1);
+    expect(asked.filter((a) => a.method === 'eth_getBalance')).toHaveLength(2);
+    expect(b1.result).toEqual({ number: '0x10' });
+    expect(b2.result).toEqual({ number: '0x10' });
+    expect(a1.result).toBe('0x1');
+    expect(a2.result).toBe('0x1');
+    expect(o1.result).toBe('0x99');
+
+    // Sequential reads after completion re-query cleanly with zero staleness.
+    blockGate = deferred<void>();
+    balGate = deferred<void>();
+    blockGate.resolve();
+    balGate.resolve();
+    expect((await alice.embeddedWallet.read(blockReq)).result).toEqual({ number: '0x11' });
+    expect((await alice.embeddedWallet.read(aliceBalReq)).result).toBe('0x2');
+    expect(asked.filter((a) => a.method === 'eth_getBlockByNumber')).toHaveLength(2);
+    expect(asked.filter((a) => a.method === 'eth_getBalance' && a.params[0] === ADDRESS)).toHaveLength(2);
+
+    // JSON-RPC error pass-through and recovery after transient WALLET_NODE_DOWN are preserved.
+    expect(
+      await alice.embeddedWallet.read({ chainId: 421614, method: 'eth_call', params: [{ to: ADDRESS, data: '0x' }, 'latest'] }),
+    ).toEqual({ chainId: 421614, result: null, error: { code: -32000, message: 'execution reverted' } });
+    failNextCall = true;
+    await expect(alice.embeddedWallet.read(aliceBalReq)).rejects.toMatchObject({ cause: { code: 'wallet.node_down' } });
+    expect((await alice.embeddedWallet.read(aliceBalReq)).result).toBe('0x4');
+  });
+
+  it('sends only one eth_chainId check across concurrent cold-start calls and retries if it fails', async () => {
+    const wallet = await made(deps({ kind: 'ready', adapter: fakeProvider().adapter }));
+    const asked: string[] = [];
+    const chainIdStarted = deferred<void>();
+    const chainIdGate = deferred<unknown>();
+    const nodePost = async (_url: string, body: string) => {
+      const { method } = JSON.parse(body) as { method: string };
+      asked.push(method);
+      if (method === 'eth_chainId') {
+        chainIdStarted.resolve();
+        return chainIdGate.promise;
+      }
+      return { result: '0x1' };
+    };
+    const app = protocolRouter({ ...wallet, nodes, nodePost });
+    const alice = app.createCaller(signedIn(ALICE));
+
+    // Cold start: 4 concurrent different reads trigger only 1 eth_chainId POST.
+    const cold = Promise.all([
+      alice.embeddedWallet.read({ chainId: 421614, method: 'eth_getBlockByNumber', params: ['latest', false] }),
+      alice.embeddedWallet.read({ chainId: 421614, method: 'eth_getBalance', params: [ADDRESS, 'latest'] }),
+      alice.embeddedWallet.read({ chainId: 421614, method: 'eth_call', params: [{ to: ADDRESS, data: '0x01' }, 'latest'] }),
+      alice.embeddedWallet.read({ chainId: 421614, method: 'eth_call', params: [{ to: ADDRESS, data: '0x02' }, 'latest'] }),
+    ]);
+    await chainIdStarted.promise;
+    await flushMicrotasks();
+    expect(asked).toEqual(['eth_chainId']);
+    chainIdGate.resolve({ result: '0x66eee' });
+    const answers = await cold;
+    expect(answers.map((a) => a.result)).toEqual(['0x1', '0x1', '0x1', '0x1']);
+    expect(asked.filter((m) => m === 'eth_chainId')).toHaveLength(1);
+
+    // Failed cold-start eth_chainId is not cached and retries cleanly on the next call.
+    const asked2: string[] = [];
+    const chainIdStarted2 = deferred<void>();
+    let chainIdGate2 = deferred<unknown>();
+    const app2 = protocolRouter({
+      ...wallet,
+      nodes,
+      nodePost: async (_url: string, body: string) => {
+        const { method } = JSON.parse(body) as { method: string };
+        asked2.push(method);
+        if (method === 'eth_chainId') {
+          chainIdStarted2.resolve();
+          return chainIdGate2.promise;
+        }
+        return { result: '0x7' };
+      },
+    });
+    const alice2 = app2.createCaller(signedIn(ALICE));
+    const failing = Promise.allSettled([
+      alice2.embeddedWallet.read({ chainId: 421614, method: 'eth_getBalance', params: [ADDRESS, 'latest'] }),
+      alice2.embeddedWallet.read({ chainId: 421614, method: 'eth_blockNumber', params: [] }),
+    ]);
+    await chainIdStarted2.promise;
+    await flushMicrotasks();
+    expect(asked2).toEqual(['eth_chainId']);
+    chainIdGate2.reject(new Error('connection reset'));
+    for (const r of await failing) {
+      expect(r.status).toBe('rejected');
+      if (r.status === 'rejected') expect((r.reason as { cause?: { code?: string } }).cause?.code).toBe('wallet.node_down');
+    }
+    chainIdGate2 = deferred<unknown>();
+    chainIdGate2.resolve({ result: '0x66eee' });
+    expect((await alice2.embeddedWallet.read({ chainId: 421614, method: 'eth_blockNumber', params: [] })).result).toBe('0x7');
+    expect(asked2.filter((m) => m === 'eth_chainId')).toHaveLength(2);
   });
 });
 

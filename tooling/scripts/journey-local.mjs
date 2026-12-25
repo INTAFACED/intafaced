@@ -11,6 +11,11 @@ export const JOURNEY_DIR = path.join(CHECKOUT, 'apps', 'customer', 'tests', 'rea
 const CONFIG = path.join(JOURNEY_DIR, 'real-app.playwright.config.mjs');
 const OUT = path.join(CHECKOUT, '.jr');
 
+export function playwrightCommand(checkout = CHECKOUT, exists = fs.existsSync) {
+  const local = path.join(checkout, 'node_modules', '.bin', 'playwright');
+  return exists(local) ? [local] : ['pnpm', 'exec', 'playwright'];
+}
+
 function parseArgs(argv) {
   const ids = [];
   let only = null;
@@ -215,7 +220,7 @@ async function journeyLocal(opts, io) {
     const report = path.join(io.out, 'report.json');
     const results = path.join(io.out, 'results');
     io.rm(report);
-    const pw = await io.run(['pnpm', 'exec', 'playwright', 'test', '--config', CONFIG, '--output', results], {
+    const pw = await io.run([...playwrightCommand(), 'test', '--config', CONFIG, '--output', results], {
       capture: false,
       env: { JOURNEY_FILES: files.join(' '), JOURNEY_REPORT: report },
     });

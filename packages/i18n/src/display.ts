@@ -1,12 +1,14 @@
-import { DEFAULT_LOCALE, intlTagFor, isSupportedLocale, locale, type LocaleCode } from './locales.js';
+import { canonicalLocale, DEFAULT_LOCALE, intlTagFor, type LocaleCode } from './locale-tags.js';
+
+export { canonicalLocale, intlTagFor, type LocaleCode };
 
 export type Locales = string | readonly string[];
 
 let shown: LocaleCode = DEFAULT_LOCALE;
 
 export function setDisplayLocale(code: string): void {
-  const found = locale(code)?.code;
-  if (found === undefined || !isSupportedLocale(found)) throw new RangeError(`Unsupported display language: ${code}`);
+  const found = canonicalLocale(code);
+  if (found === undefined) throw new RangeError(`Unsupported display language: ${code}`);
   shown = found;
 }
 
