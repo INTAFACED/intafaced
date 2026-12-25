@@ -384,6 +384,17 @@
   color: var(--rp-soft);
   padding: 32px;
 }
+.rp-loading {
+  max-width: 375px;
+  line-height: 1.5;
+}
+.rp-loading strong {
+  font-size: 16px;
+  color: var(--rp-fg);
+}
+.rp-addr-form .rp-btn {
+  flex: none;
+}
 
 /* Scrollable body for Outcome + Phone T0 */
 .rp-main-scroll {

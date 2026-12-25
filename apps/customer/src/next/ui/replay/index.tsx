@@ -201,8 +201,6 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
       setError('');
       selectedByVisitor.current = true;
       setLoading(false);
-      setScenario(null);
-      setResult(null);
       setLookingUp(true);
       const res = await replay.fromAddress({ address: trimmed });
       setLookingUp(false);
@@ -226,8 +224,6 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
     if (!replay || lookingUp || sending.current || books.length === 0) return;
     selectedByVisitor.current = true;
     setLoading(false);
-    setScenario(null);
-    setResult(null);
     setAddrWarn('');
     setError('');
     setLookingUp(true);
@@ -340,7 +336,7 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
             }}
           />
           <button type="submit" className="rp-btn rp-btn-accent" disabled={lookingUp || running || summaries.length === 0}>
-            {lookingUp ? 'Finding worst 10m…' : 'Load trader'}
+            {lookingUp ? 'Finding…' : 'Load trader'}
           </button>
         </form>
 
@@ -387,7 +383,9 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
       ) : null}
       {error ? (
         <div className="rp-banner rp-banner-err" role="alert">
-          <span>{error}</span>
+          <span>
+            {error} {scenario && <>Still showing {scenario.title}.</>}
+          </span>
           <button type="button" className="rp-link" onClick={() => setError('')}>
             Dismiss
           </button>
@@ -397,7 +395,17 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
       {/* Main body */}
       {lookingUp || loading ? (
         <div className="rp-empty" role="status">
-          {lookingUp ? 'Comparing complete ten-minute windows across the trader’s positions…' : 'Loading recorded market minutes…'}
+          {lookingUp ? (
+            <div className="rp-loading">
+              <strong>Finding the worst ten minutes…</strong>
+              <p>Checking positions, fills and one-minute prices across the trader’s markets.</p>
+              <span className="rp-dim">
+                You’ll start with the positions they held then. Hold or change one decision. Later trades stay out of both runs.
+              </span>
+            </div>
+          ) : (
+            'Loading recorded market minutes…'
+          )}
         </div>
       ) : scenario && result ? (
         <main className="rp-main-scroll">
@@ -455,7 +463,8 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
 
             <div className="rp-brief-actions">
               <span className="rp-hint">
-                Change one decision. Race it against holding for ten minutes in ten seconds. Simulated spread, unlimited depth and assumed
+                Change one decision. Race it against holding for ten minutes in ten seconds.
+                {scenario.source !== 'recorded' ? ' Neither side copies later trades.' : ''} Simulated spread, unlimited depth and assumed
                 high/low order.
               </span>
               <div className="rp-brief-btns">
@@ -505,7 +514,10 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
         <main className="rp-main-scroll rp-phone-t0">
           {/* Phone T0 Briefing scrolls naturally with the chart and ticket so nothing ever traps the viewport */}
           <div className="rp-brief rp-brief-phone">
-            <span className="rp-m-note">Change one decision. Race it against holding for ten minutes in ten seconds.</span>
+            <span className="rp-m-note">
+              Change one decision. Race it against holding for ten minutes in ten seconds.
+              {scenario.source !== 'recorded' ? ' Neither side copies later trades.' : ''}
+            </span>
             <div className="rp-brief-main">
               <span className="rp-hidden-badge">Next 10 minutes hidden</span>
               <strong className="rp-brief-title">{scenario.title}</strong>

@@ -121,7 +121,7 @@ export function Welcome({ first, phone = false, beside }: { first: First; phone?
               onClick={() => house.leave?.({ room: 'replay' })}
               title="Change one decision and replay ten minutes"
             >
-              Both futures ↗
+              Replay 10 minutes ↗
             </button>
           ) : null}
           <button type="button" className="ft-link" aria-expanded={help} onClick={() => explain(!help)}>
