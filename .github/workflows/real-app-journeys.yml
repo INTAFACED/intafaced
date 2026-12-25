@@ -748,8 +748,9 @@ jobs:
           retention-days: 7
           compression-level: 1
       - name: How its images built
-        if: failure()
-        run: tail -n 60 "$RUNNER_TEMP"/image-*.log
+        if: always()
+        run: |
+          grep -E '^#[0-9]+ (DONE [0-9.]+s|\[(deps|build|runtime) [0-9/]+\] (RUN pnpm|COPY --from)|[0-9.]+ +(Time:|Packages: \+|Scope:))' "$RUNNER_TEMP"/image-Dockerfile.log | tail -n 14
       - name: Pack the two cold Rust images
         id: pack
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.rust.outputs.cache-hit != 'true'
