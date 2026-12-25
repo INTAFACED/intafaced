@@ -330,7 +330,12 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
         let cx = step.x ?? step.fallbackXY?.x;
         let cy = step.y ?? step.fallbackXY?.y;
         if (step.action === 'hold_text') {
-          const loc = await findVisibleByText(page, step.text, 0);
+          let loc = await findVisibleByText(page, step.text, 0);
+          // After an accidental click or early release, the same Hold button briefly shows
+          // "Keep holding until it is full" for 1.6s while still accepting a full hold.
+          if (!loc && /^Hold\b/i.test(String(step.text ?? ''))) {
+            loc = await findVisibleByText(page, 'Keep holding until it is full', 0);
+          }
           const box = loc ? await loc.boundingBox().catch(() => null) : null;
           if (box) {
             cx = box.x + box.width / 2;

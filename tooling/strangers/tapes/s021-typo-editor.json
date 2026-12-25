@@ -1,0 +1,424 @@
+{
+  "version": 1,
+  "strangerId": 21,
+  "slug": "typo-editor",
+  "wave": 2,
+  "difficulty": "hard",
+  "buildSha": "48a8e7d970568390d31304fd879fb2087eab6f60",
+  "entryMode": "signin",
+  "profile": {
+    "name": "win-1080p-125-de",
+    "width": 1536,
+    "height": 730,
+    "deviceScaleFactor": 1.25,
+    "locale": "de-DE",
+    "keyboard": "de-DE"
+  },
+  "goal": "Sign in, open a small Ethereum short trade with a stop-loss, close the trade completely, and withdraw $14.50 to your wallet.",
+  "steps": [
+    {
+      "step": 1,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Sign in",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1484,
+        "y": 32
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 2,
+      "stage": "signIn",
+      "action": "type_credential",
+      "which": "email",
+      "intoText": "Email, phone or handle",
+      "clear": false,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 3,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Send me a code",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 768,
+        "y": 314
+      },
+      "screenChanged": false,
+      "alertsAfter": []
+    },
+    {
+      "step": 4,
+      "stage": "signIn",
+      "action": "type_credential",
+      "which": "mail_code",
+      "intoText": null,
+      "clear": false,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 5,
+      "stage": "signIn",
+      "action": "wait",
+      "seconds": 3,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 6,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Short",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1076,
+        "y": 99
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 7,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "See it",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 997,
+        "y": 317
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 8,
+      "stage": "signIn",
+      "action": "press",
+      "keyName": "Escape",
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 9,
+      "stage": "signIn",
+      "action": "press",
+      "keyName": "Escape",
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 10,
+      "stage": "tradeWithStop",
+      "action": "click_text",
+      "text": "Desk",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 43,
+        "y": 701
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 11,
+      "stage": "tradeWithStop",
+      "action": "click_xy",
+      "x": 50,
+      "y": 370,
+      "doubleClick": false,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 12,
+      "stage": "tradeWithStop",
+      "action": "click_text",
+      "text": "ETH",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 24,
+        "y": 625
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 13,
+      "stage": "tradeWithStop",
+      "action": "click_text",
+      "text": "Sell / Short",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1465,
+        "y": 76
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 14,
+      "stage": "tradeWithStop",
+      "action": "type",
+      "intoText": "Size",
+      "clear": true,
+      "text": "5000",
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 15,
+      "stage": "tradeWithStop",
+      "action": "press",
+      "keyName": "Backspace",
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 16,
+      "stage": "tradeWithStop",
+      "action": "type",
+      "intoText": "Size",
+      "clear": true,
+      "text": "18,50",
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 17,
+      "stage": "tradeWithStop",
+      "action": "type",
+      "intoText": "Stop price",
+      "clear": true,
+      "text": "1550,00",
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 18,
+      "stage": "tradeWithStop",
+      "action": "press",
+      "keyName": "Backspace",
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 19,
+      "stage": "tradeWithStop",
+      "action": "type",
+      "intoText": "Stop price",
+      "clear": true,
+      "text": "1610,50",
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 20,
+      "stage": "tradeWithStop",
+      "action": "click_text",
+      "text": "Allow trading, agree to the fee of 0.005%",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1409,
+        "y": 535
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 21,
+      "stage": "tradeWithStop",
+      "action": "wait",
+      "seconds": 3,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 22,
+      "stage": "tradeWithStop",
+      "action": "press",
+      "keyName": "Enter",
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 23,
+      "stage": "tradeWithStop",
+      "action": "click_text",
+      "text": "Confirm sell ETH",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1445,
+        "y": 373
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 24,
+      "stage": "tradeWithStop",
+      "action": "wait",
+      "seconds": 3,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 25,
+      "stage": "tradeWithStop",
+      "action": "click_text",
+      "text": "Done",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1476,
+        "y": 451
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 26,
+      "stage": "tradeWithStop",
+      "action": "click_text",
+      "text": "Close",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1255,
+        "y": 577
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 27,
+      "stage": "tradeWithStop",
+      "action": "click_text",
+      "text": "Confirm close position",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1429,
+        "y": 281
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 28,
+      "stage": "tradeWithStop",
+      "action": "click_text",
+      "text": "Done",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1476,
+        "y": 191
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 29,
+      "stage": "tradeWithStop",
+      "action": "click_text",
+      "text": "Trading account",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1407,
+        "y": 16
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 30,
+      "stage": "withdraw",
+      "action": "click_text",
+      "text": "Money and activity",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1409,
+        "y": 258
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 31,
+      "stage": "withdraw",
+      "action": "click_text",
+      "text": "Withdraw",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1225,
+        "y": 96
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 32,
+      "stage": "withdraw",
+      "action": "type",
+      "intoText": "Amount",
+      "clear": true,
+      "text": "14,50",
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 33,
+      "stage": "withdraw",
+      "action": "click_text",
+      "text": "Review",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1336,
+        "y": 543
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 34,
+      "stage": "withdraw",
+      "action": "hold_text",
+      "text": "Hold to withdraw $14.50",
+      "durationMs": 1600,
+      "fallbackXY": {
+        "x": 1336,
+        "y": 430
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 35,
+      "stage": "withdraw",
+      "action": "wait",
+      "seconds": 10,
+      "screenChanged": true,
+      "alertsAfter": []
+    }
+  ],
+  "recordedAt": "2026-12-25T16:30:23.004Z"
+}
