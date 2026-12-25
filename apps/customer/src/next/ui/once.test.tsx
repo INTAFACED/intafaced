@@ -228,6 +228,26 @@ test.each(PAGES)('%s: away for longer, it says once that the stop isn’t set, s
   expect(sent).toHaveLength(1);
 });
 
+// Catches: "Nothing is sent yet" under an order that went out and whose answer takes longer than its review lasted.
+test.each<[string, JSX.Element]>([
+  ...PAGES.map(([name, page]): [string, JSX.Element] => [name, page(stop)]),
+  ['money on the Mac', inHouse(<MacMoney draft={move} />)],
+  ['a sale on the Mac', inHouse(<MacSale ask={ask} />)],
+  ['money on the phone', inHouse(<PhoneSureMoney draft={move} at={0} />)],
+  ['a sale on the phone', inHouse(<PhoneSureSell ask={ask} at={0} />)],
+])('%s: what is on its way is never told as not sent, however long the answer takes', async (_, page) => {
+  await act(async () => root.render(page));
+  await pass(700);
+  await hold();
+  expect(sent).toHaveLength(1);
+  for (let i = 0; i < 80; i += 1) {
+    await pass(500);
+    expect(box.textContent).toContain('TEST');
+    expect(box.textContent).not.toMatch(/sent yet|set yet|Reading the|longer than usual/);
+  }
+  expect(sent).toHaveLength(1);
+});
+
 test('a real no takes the review away at once, also while its time isn’t over', async () => {
   let no = false;
   const closed: Plug = {

@@ -85,7 +85,7 @@ export function useReview<D, R extends { until: number; id: string }>(
   const [kept, keep] = useState<{ key: string; is: R } | null>(null),
     [no, refuse] = useState<string | null>(null),
     [away, lose] = useState(false),
-    [old, over] = useState(false),
+    [past, over] = useState(false),
     /** What has to be allowed first, when the refusal itself names it. */ [step, first] = useState<Step>(),
     [awake, wake] = useState(false),
     needsWake = useRef(false),
@@ -93,6 +93,8 @@ export function useReview<D, R extends { until: number; id: string }>(
     /** The review that was on its way already. */ spent = useRef<string | null>(null),
     key = JSON.stringify(draft),
     r = kept?.key === key ? kept.is : null,
+    // Once it is on its way its time doesn't matter any more: a sentence that nothing is sent would be wrong then.
+    old = past && !still,
     good = !!r && !old,
     said = away && good ? null : no,
     waits = useWaits(!good && !said, none);
@@ -278,7 +280,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
       <Head
         face={b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
         name={title}
-        sub={state === 'sent' ? 'Sent' : `${none ? 'Not set yet. ' : ''}Look once, press once`}
+        sub={state === 'read' ? `${none ? 'Not set yet. ' : ''}Look once, press once` : GOING[state]}
       />
       <div className="body">
         {no ? <Words warn>{plain(no)}</Words> : <p className="lead">{r && !old ? plain(r.words) : waits}</p>}
