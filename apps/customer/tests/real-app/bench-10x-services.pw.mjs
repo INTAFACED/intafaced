@@ -2109,8 +2109,11 @@ test('10x wins services benchmark — all three hot roads on big 90-day account 
     password: JSON.parse(fs.readFileSync(path.join(stateDir, 'secrets.json'), 'utf8')).pgService,
     database: DB_NAME,
     max: 1,
+    connection: { search_path: 'trade,public' },
   });
   try {
+    // Complete the same initial query as svc-trade so the driver knows the database's array types.
+    await db`SELECT 1 FROM trade.markets LIMIT 1`;
     const store = new SqlPreparedActionStore(db);
     const target = { owner: primary.owner, subAccount: null, venueId };
     const missing = Array.from({ length: 4 }, (_, i) => venueClientOrderId(venueId, 'outside:' + i));
