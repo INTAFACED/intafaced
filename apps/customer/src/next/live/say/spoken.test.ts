@@ -282,6 +282,29 @@ describe('spoken trades', () => {
         stop: '1499.5',
         target: '1411.3',
       });
+
+      // Never invert "keep my winners/losers and close the rest" into closing the kept group!
+      const keepWin = run('keep my winners and close the rest');
+      expect(keepWin.draft).toEqual<Draft>({ do: 'close all', except: ['BTC-PERP', 'ETH-PERP', 'AVAX-PERP'] });
+
+      const keepLose = run('keep my losers and close the rest');
+      expect(keepLose.draft).toEqual<Draft>({ do: 'close all', except: ['SOL-PERP', 'LINK-PERP', 'HYPE-PERP'] });
+
+      // Never turn a favourable move ("get me out if it goes up 5%" on a long, "drops 3%" on a short) into a stop on the wrong side!
+      const favLongNoStop = run('long btc 500 dollars, get me out if it goes up 5%', { profile: 'empty' });
+      expect(favLongNoStop.draft).toBeNull();
+      const favLongWithStop = run('long btc 500 dollars, stop 2%, get me out if it goes up 5%', { profile: 'empty' });
+      expect(favLongWithStop.draft).toEqual<Draft>({
+        do: 'open',
+        market: 'BTC-PERP',
+        side: 'long',
+        size: { in: 'quote', amount: '500' },
+        kind: 'market',
+        stop: '44148',
+        target: '47301',
+      });
+      const favShortNoStop = run('short eth 500 dollars, get me out if it drops 3%', { profile: 'empty' });
+      expect(favShortNoStop.draft).toBeNull();
     });
 
     it('never lets fractional coin quantities ("an eighth of a bitcoin") become % of free balance', () => {

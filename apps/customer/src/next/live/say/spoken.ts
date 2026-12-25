@@ -1562,36 +1562,70 @@ function rewriteNaturalClauses(
   });
   s = s.replace(/\b(?:in\s+(?:my\s+)?)?spot\s+wallet\b/gi, '');
 
-  // 1. Natural stop-exit clauses (EN + DE) -> canonical `stop <X>`
+  // 1. Natural stop/target-exit clauses (EN + DE) — side-aware! Adverse move -> `stop`, favourable move -> `target`, unknown side -> leave conditional untouched so safety veto refuses.
+  const hasLongCue = /\b(?:long\w*|buy\w*|bid|kauf\w*|scoop\s+up|pick\s+(?:me\s+)?up|grab)\b/i.test(s);
+  const hasShortCue = /\b(?:short\w*|sell\w*|verkauf\w*)\b/i.test(s);
+  const sideDir: 'long' | 'short' | null = hasLongCue && !hasShortCue ? 'long' : hasShortCue && !hasLongCue ? 'short' : null;
+  const exitKindForMove = (move: string, against: boolean): 'stop' | 'target' | null => {
+    if (against) return 'stop';
+    const m = move.trim().toLowerCase().replace(/\s+/g, ' ');
+    const isDown =
+      /^(?:drops?|falls?|dumps?|dips?|loses?|lose|goes? down|tanks?|crashes?|sells? off|fällt|faellt|dropped|droppt|sinkt|runtergeht)$/.test(
+        m,
+      );
+    const isUp = /^(?:goes? up|rises?|pumps?|rips?|spikes?|rallies|steigt|hochgeht)$/.test(m);
+    if (sideDir === 'long') return isDown ? 'stop' : isUp ? 'target' : null;
+    if (sideDir === 'short') return isUp ? 'stop' : isDown ? 'target' : null;
+    return null;
+  };
   s = s
     .replace(/\bstop-loss\b/gi, 'stop')
     .replace(/\btake-profit\b/gi, 'target')
     .replace(
-      /\b(?:and\s+)?(?:just\s+)?(?:get|pull|take|bail)\s*(?:me\s+)?(?:out\s+)?(?:if\s+(?:it|we)\s+|when\s+(?:it|we)\s+)?(?:drops?|falls?|dumps?|dips?|loses?|lose|goes?\s+down|goes?\s+up|rises?|pumps?|rips?|spikes?|rallies|tanks?|crashes?|sells?\s+off|reverses?|moves?)\s*(?:(?:by|uh+|um+|like)\s+)*(\$?\d+(?:\.\d+)?%?)(?:\s+against(?:\s+me)?)?/gi,
-      'stop $1',
+      /\b(?:and\s+)?(?:just\s+)?(?:get|pull|take|bail)\s*(?:me\s+)?(?:out\s+)?(?:if\s+(?:it|we)\s+|when\s+(?:it|we)\s+)?(drops?|falls?|dumps?|dips?|loses?|lose|goes?\s+down|goes?\s+up|rises?|pumps?|rips?|spikes?|rallies|tanks?|crashes?|sells?\s+off|reverses?|moves?)\s*(?:(?:by|uh+|um+|like)\s+)*(\$?\d+(?:\.\d+)?%?)(\s+against(?:\s+me)?)?/gi,
+      (all, move: string, val: string, against?: string) => {
+        const k = exitKindForMove(move, Boolean(against));
+        return k ? `${k} ${val}` : all;
+      },
     )
     .replace(
-      /\b(?:and\s+)?(?:just\s+)?(?:cut|close)\s+it\s+(?:if\s+(?:it|we)\s+(?:drops?|falls?|dumps?|dips?|loses?|lose|goes?\s+down|goes?\s+up|rises?|pumps?)\s*(?:by\s+)?|at\s+)(\$?\d+(?:\.\d+)?%?)/gi,
-      'stop $1',
+      /\b(?:and\s+)?(?:just\s+)?(?:cut|close)\s+it\s+(?:if\s+(?:it|we)\s+(drops?|falls?|dumps?|dips?|loses?|lose|goes?\s+down|goes?\s+up|rises?|pumps?)\s*(?:by\s+)?|at\s+)(\$?\d+(?:\.\d+)?%?)/gi,
+      (all, move: string | undefined, val: string) => {
+        if (!move) return `stop ${val}`;
+        const k = exitKindForMove(move, false);
+        return k ? `${k} ${val}` : all;
+      },
     )
     .replace(
-      /\bif\s+(?:it|we)\s+(?:drops?|falls?|dumps?|dips?|loses?|lose|goes?\s+down|goes?\s+up|rises?|pumps?)\s*(?:by\s+)?(\$?\d+(?:\.\d+)?%?)\s*,?\s*(?:just\s+)?(?:get\s+(?:me\s+)?out|pull\s+(?:me\s+)?out|bail|cut\s+it|close\s+it|i\s+want\s+out)/gi,
-      'stop $1',
+      /\bif\s+(?:it|we)\s+(drops?|falls?|dumps?|dips?|loses?|lose|goes?\s+down|goes?\s+up|rises?|pumps?)\s*(?:by\s+)?(\$?\d+(?:\.\d+)?%?)\s*,?\s*(?:just\s+)?(?:get\s+(?:me\s+)?out|pull\s+(?:me\s+)?out|bail|cut\s+it|close\s+it|i\s+want\s+out)/gi,
+      (all, move: string, val: string) => {
+        const k = exitKindForMove(move, false);
+        return k ? `${k} ${val}` : all;
+      },
     )
     // "85.42 is where I'm wrong so put the stop there" / "7400 is my stop" / "132.45 on the stop" / "I'm out at 5.30"
     .replace(/\b(\$?\d+(?:\.\d+)?%?)\s+is\s+(?:my\s+stop|where\s+i'?m\s+wrong(?:\s+so\s+put\s+the\s+stop\s+there)?)\b/gi, 'stop $1')
     .replace(/\b(\$?\d+(?:\.\d+)?%?)\s+on\s+the\s+(?:stop|sl)\b/gi, 'stop $1')
     .replace(/\bi(?:'?m|\s+am)\s+out\s+at\s+(\$?\d+(?:\.\d+)?%?)\b/gi, 'stop $1')
     .replace(/\b(?:get|pull)\s+(?:me\s+)?out\s+(?:at\s+)?(\$?\d+(?:\.\d+)?%?)(?:\s+(?:down|up|below|above|under|over))?\b/gi, 'stop $1')
-    // German exit conditionals: "wenn's 5% fällt bin ich raus", "wenn's 5% dropped will ich raus", "bei 2% minus wieder raus", "bei 0.345 bin ich weg", "bei 56.18 absichern", "absichern bei 7"
+    // German exit conditionals: side-aware ("wenn's 5% fällt bin ich raus" on long -> stop 5%, on short -> target 5%)
     .replace(
-      /\b(?:und\s+)?wenn(?:'?s|\s+es|\s+s)?\s+(?:um\s+)?(\d+(?:\.\d+)?%)\s+(?:fällt|faellt|dropped|droppt|steigt|sinkt|runtergeht|hochgeht)\s*,?\s*(?:bin\s+ich\s+raus|geh\s+ich\s+raus|will\s+ich\s+raus|raus)/gi,
-      'stop $1',
+      /\b(?:und\s+)?wenn(?:'?s|\s+es|\s+s)?\s+(?:um\s+)?(\d+(?:\.\d+)?%)\s+(fällt|faellt|dropped|droppt|steigt|sinkt|runtergeht|hochgeht)\s*,?\s*(?:bin\s+ich\s+raus|geh\s+ich\s+raus|will\s+ich\s+raus|raus)/gi,
+      (all, val: string, move: string) => {
+        const k = exitKindForMove(move, false);
+        return k ? `${k} ${val}` : all;
+      },
     )
     .replace(/\bbei\s+(\d+(?:\.\d+)?%)\s+minus\s+(?:wieder\s+)?raus\b/gi, 'stop $1')
     .replace(/\bbei\s+\$?(\d+(?:\.\d+)?%?)\s+(?:bin\s+ich\s+(?:weg|raus)|absichern)\b/gi, 'stop $1')
     .replace(/\babsichern\s+(?:bei|auf)\s+\$?(\d+(?:\.\d+)?%?)/gi, 'stop $1')
-    .replace(/\braus\s+wenn\s+(?:es\s+)?(?:um\s+)?(\d+(?:\.\d+)?%)\s+(?:fällt|faellt|steigt|sinkt|runtergeht|hochgeht)/gi, 'stop $1')
+    .replace(
+      /\braus\s+wenn\s+(?:es\s+)?(?:um\s+)?(\d+(?:\.\d+)?%)\s+(fällt|faellt|steigt|sinkt|runtergeht|hochgeht)/gi,
+      (all, val: string, move: string) => {
+        const k = exitKindForMove(move, false);
+        return k ? `${k} ${val}` : all;
+      },
+    )
     .replace(/\braus\s+bei\s+\$?(\d+(?:\.\d+)?%?)\b/gi, 'stop $1')
     // Remove stop / target ("take/pull/clear/scrap the stop/target off my sol")
     .replace(

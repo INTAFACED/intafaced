@@ -143,7 +143,7 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
 
   // 0. Check "leave/keep/spare/hands off/hold onto <X> [alone/untouched/open] and close/halve the rest / all the other positions" FIRST!
   const leaveMatch =
-    /\b(?:leave|keep|hold\s+onto)\s+(?:my\s+|the\s+)?(.+?)\s+(?:alone|untouched|open|running|as\s+is)\s*(?:,?\s*(?:and|&)\s+)?(.+)$/.exec(
+    /\b(?:leave|keep|hold\s+onto)\s+(?:my\s+|the\s+)?(.+?)(?:\s+(?:alone|untouched|open|running|as\s+is))?\s*(?:,?\s*(?:and|&)\s+|,\s*)(.+)$/.exec(
       low,
     ) ??
     /\b(?:spare|hands\s+off|don'?t\s+touch)\s+(?:my\s+|the\s+)?(.+?)\s*(?:,?\s*(?:and|&)\s+|,\s*)(.+)$/.exec(low) ??
@@ -154,8 +154,8 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
       low,
     );
   if (leaveMatch) {
-    const keepPart = leaveMatch[1]!;
-    const closePart = leaveMatch[2]!;
+    const keepPart = leaveMatch[1]!.trim();
+    const closePart = leaveMatch[2]!.trim();
     const closesRest = /\b(?:rest|other|others|everything\s+else|alle\s+anderen|den\s+rest)\b/.test(closePart);
     if (closesRest && CLOSE_VERB.test(closePart)) {
       if (s.unread) return stopResult('market', 'Your positions can’t be read right now. Try again in a moment.');
@@ -168,6 +168,37 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
         ]);
       }
       const share = shareVal ?? ONE;
+      const keepWinners = /\b(?:winners?|green|in\s+profit|profitable|gewinner\w*|im\s+plus|gruen\w*)\b/.test(keepPart);
+      const keepLosers = /\b(?:losers?|red|underwater|in\s+a\s+loss|verlierer\w*|im\s+minus|rot\w*)\b/.test(keepPart);
+      const keepLongs = /\b(?:longs|long\s+positions?|long\s+positionen)\b/.test(keepPart);
+      const keepShorts = /\b(?:shorts|short\s+positions?|short\s+positionen)\b/.test(keepPart);
+      if (keepWinners || keepLosers || keepLongs || keepShorts) {
+        if ((keepWinners && keepLosers) || (keepLongs && keepShorts)) {
+          return stopResult('market', 'Choose one group of positions to keep.');
+        }
+        if ((keepWinners || keepLosers) && s.pos.some((p) => p.profit === undefined)) {
+          return stopResult('market', 'Open profit for your positions isn’t known right now.');
+        }
+        const keptIds = s.pos
+          .filter((p) => (keepWinners ? p.profit! > ZERO : keepLosers ? p.profit! < ZERO : keepLongs ? p.dir === 1 : p.dir === -1))
+          .map((p) => p.market);
+        const remaining = s.pos.filter((p) => !keptIds.includes(p.market));
+        if (remaining.length === 0) return stopResult('market', 'Nothing else is open.');
+        const shareText = text(share);
+        if (remaining.length === 1) {
+          return {
+            draft: { do: 'close', market: remaining[0]!.market, share: shareText, kind: 'market' },
+            parts: [{ text: cleaned, means: 'close' }],
+            problems: [],
+            next: [],
+          };
+        }
+        const draft: Draft =
+          keptIds.length > 0
+            ? { do: 'close all', except: keptIds, ...(share < ONE ? { share: shareText } : {}) }
+            : { do: 'close all', only: remaining.map((p) => p.market), ...(share < ONE ? { share: shareText } : {}) };
+        return { draft, parts: [{ text: cleaned, means: 'close' }], problems: [], next: [] };
+      }
       const kept = findHeldMarketsInClause(keepPart, s, all);
       if (kept.unknown || kept.ids.length === 0) {
         return stopResult('market', `You hold no ${(kept.unknown ?? keepPart).toUpperCase()} position, so nothing is closed.`);
@@ -178,6 +209,12 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
       const draft: Draft = { do: 'close all', except: kept.ids, ...(share < ONE ? { share: shareText } : {}) };
       return { draft, parts: [{ text: cleaned, means: 'close' }], problems: [], next: [] };
     }
+  }
+
+  // IRON SAFETY GUARD 1b: If the utterance asks to keep/leave/spare something and `leaveMatch` did NOT resolve it,
+  // NEVER fall through and close the very positions the person asked to keep!
+  if (/\b(?:keep|leave|spare|hands\s+off|hold\s+onto|don'?t\s+touch|in\s+ruhe)\b|\blass\w*\s+.*?(?:offen|stehen)\b/.test(low)) {
+    return stopResult('market', 'Which positions do you want to close?');
   }
 
   // Detect filter kind
