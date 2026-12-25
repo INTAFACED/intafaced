@@ -36,7 +36,7 @@ import {
   theTrade,
   windowsAway,
 } from './next-front.mjs';
-import { answersOf, asksOf } from './gathered.mjs';
+import { answersOf, asksOf, retryAlone } from './gathered.mjs';
 
 // The app (apps/customer/src/next) in a real browser: a person signs in, places an order with its stop, changes it and closes it,
 // and sees the amounts the exchange itself has on record.
@@ -227,6 +227,7 @@ test('a new browser gets in, and a browser whose sign-in is gone signs in again'
   await page.goto('/');
   await expectFront(page, 'next');
   // An address of the app before this one says that its page isn't part of the app.
+  // oxlint-disable-next-line garden/no-deep-entry -- This checks the rejection of a retired address, which no room links to.
   await page.goto('/status');
   await expectFront(page, 'next');
   await expect(page.getByText('The page behind this link isn’t part of the app.')).toBeVisible({ timeout: 30_000 });
@@ -257,6 +258,7 @@ test('a new browser gets in, and a browser whose sign-in is gone signs in again'
   await expectFront(page, 'next');
   await signInThere(page, other);
   // A link from Support that is over says so, and leaves somebody who is signed in where they were.
+  // oxlint-disable-next-line garden/no-deep-entry -- This checks a broken link from an email, which has no in-app entry.
   await page.goto('/support/guest/verify');
   await expectFront(page, 'next');
   await expect(page.getByRole('heading', { name: 'This link doesn’t work any more' })).toBeVisible({ timeout: 30_000 });
@@ -366,10 +368,15 @@ test('an account that can’t be read is never shown as zero or empty, and no ne
 
   // The person's connection loses these reads, and only these. The page starts again with nothing of them kept.
   let lost = 0;
-  await page.route(/\/api\/v1\/venue\/(account-summary|positions|orders\/open)\b/, (route) => {
-    lost += 1;
-    return route.abort('connectionreset');
-  });
+  const lostPaths = ['/api/v1/venue/account-summary', '/api/v1/venue/positions', '/api/v1/venue/orders/open'];
+  await retryAlone(page, lostPaths);
+  await page.route(
+    (url) => lostPaths.includes(url.pathname),
+    (route) => {
+      lost += 1;
+      return route.abort('connectionreset');
+    },
+  );
   await page.reload();
   await expectFront(page, 'next');
   await expect.poll(() => positionsShown(page), { timeout: 45_000, message: 'the page says that it can’t tell' }).toBe('unknown');

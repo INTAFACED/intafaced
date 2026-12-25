@@ -1,9 +1,8 @@
 import { isRecord } from '@intafaced/contracts/guards';
 
 /**
- * Reads of our trading service go out together: periodic polls share one question every two seconds (`mayWait`),
- * and initial-mount / screen-switch bursts coalesce on the current microtask turn into separate fast and heavy lanes
- * so slow historical reads never delay first paint, while populating the per-part ETag cache immediately.
+ * Initial reads share a request without adding a timer. A fast read waits only for siblings in its batch,
+ * up to the server's one-second cutoff. Periodic polls opt into a shared window with `mayWait`.
  * Everything that writes, streams, downloads files, or runs unauthenticated goes alone.
  */
 const BEAT_MS = 2_000;
@@ -17,15 +16,15 @@ const APART_MS = 60_000;
 const CACHE_MAX = 128;
 const MAX_STAMP_CHARS = 62;
 const DOOR = '/api/v1/together';
-/** Mirrors services/svc-trade/src/together.ts so ineligible routes (streams, files, malformed paths) go solo without triggering 400 fallback. */
+/** Match the paths accepted by services/svc-trade/src/together.ts. */
 const PART = /^\/api\/(v1\/venue|trade\/trpc)(\/[A-Za-z0-9][A-Za-z0-9._-]*)+(\?[^#\s]*)?$/;
 const NOT_A_READ = /\/(stream|file)(\?|$)/;
-/** Large or slow reads get their own initial-burst lane so they never hold back fast first-paint reads. */
+const CSV = /[?&]format=csv(?:&|$)/i;
+/** Keep history and the checks awaited after readFacts calls early out of the initial ticket batch. */
 const HEAVY_PATH =
-  /^\/api\/(?:v1\/venue\/(?:fills|funding-payments|funding-history|account-history|candles|chart-candles|book|public-book|trades|orders\/history|arrivals|deposits|withdrawals|departures|own-moves|convert\/history)|trade\/trpc\/facts\.(?:dayLines|marketDays|pastPrices))(?:$|\?)/;
+  /^\/api\/(?:v1\/venue\/(?:fills|funding-payments|funding-history|account-history|candles|chart-candles|book|public-book|trades|orders\/history|arrivals|deposits|withdrawals|departures|own-moves|convert\/history|protection-agent|spot-agent|builder-fee-approval|fee-tier)|trade\/trpc\/(?:facts\.(?:dayLines|marketDays|pastPrices)|dailyLoss\.get|coolDown\.get|entryExits\.list|journal\.[^?]+))(?:$|\?)/;
 
-const isEligible = (url: string): boolean => PART.test(url) && !NOT_A_READ.test(url);
-export const isHeavyTogetherPath = (url: string): boolean => HEAVY_PATH.test(url);
+const isEligible = (url: string): boolean => PART.test(url) && !NOT_A_READ.test(url) && !CSV.test(url);
 
 const patience = new WeakMap<AbortSignal, number>();
 const parsedBodies = new WeakMap<Response, unknown>();
@@ -70,7 +69,6 @@ interface QueuedPart {
 interface Group {
   readonly key: string;
   readonly token: string;
-  readonly lane: Lane;
   readonly parts: Map<string, QueuedPart>;
   leavesAt: number;
   timer: ReturnType<typeof setTimeout> | undefined;
@@ -331,7 +329,6 @@ export function gatherer(
         const created: Group = {
           key: groupKey,
           token,
-          lane,
           parts: new Map(),
           leavesAt,
           timer: undefined,
@@ -349,15 +346,13 @@ export function gatherer(
       const created: Group = {
         key: groupKey,
         token,
-        lane,
         parts: new Map(),
         leavesAt: 0,
         timer: undefined,
       };
       groups.set(groupKey, created);
       group = created;
-      // Two microtask hops catch both synchronous mount/Promise.all reads (depth 0)
-      // and ownRead continuations after Promise.resolve(null) (depth 1) with 0 ms delay.
+      // Include synchronous reads and ownRead continuations after one await without starting a timer.
       queueMicrotask(() => queueMicrotask(() => void leave(created)));
     }
     let part = group.parts.get(url);

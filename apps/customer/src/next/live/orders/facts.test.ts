@@ -2,43 +2,127 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { venueApi } from '../../../features/trade/venue-api';
 import type { VenueUp } from '../../../features/trade/plain';
 import { createApiClient } from '../../../shared/api';
+import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 import { inCompany } from '../../../shared/together';
 import { readFacts } from './facts';
 
 const OWNER = '0x00000000000000000000000000000000000000f1';
-const status = { builder: { address: OWNER, feeBps: '1' } } as VenueUp;
+const status: VenueUp = {
+  enabled: true,
+  available: true,
+  venue: { id: 'sim', displayName: 'sim', proofLevel: 'simulator' },
+  test: true,
+  chainId: null,
+  builder: { address: OWNER, feeBps: '1' },
+};
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
-const asked = async (signal?: AbortSignal, advanceMs = 1_000) => {
-  const urls: string[] = [];
-  const fetch = vi.fn(async (url: string | URL | Request) => {
-    const { pathname, searchParams } = new URL(String(url), 'https://here.test');
-    // Which exchange this is: asked now and then for the whole page, before any of these.
-    if (!pathname.endsWith('/venue/status')) urls.push(pathname);
-    const answers = searchParams.getAll('ask').map(() => ({ status: 503, body: { code: 'x', message: 'away' } }));
-    return new Response(JSON.stringify(pathname.endsWith('/together') ? { answers } : { code: 'x', message: 'away' }), {
-      status: pathname.endsWith('/together') ? 200 : 503,
-    });
+// Catches a ticket polling each figure separately, or a press waiting for the 30 ms polling window.
+it('polls together and splits a press into figures and review checks without advancing timers', async () => {
+  const batches: string[][] = [];
+  const api = createApiClient({
+    token: () => 'token',
+    fetch: async (input) => {
+      const url = new URL(String(input), 'https://here.test');
+      const asks = url.searchParams.getAll('ask').map((part) => new URL(part, url).pathname);
+      batches.push(asks.length ? asks : [url.pathname]);
+      const answers = asks.map((path) =>
+        path === '/api/v1/venue/status' ? { status: 200, body: status } : { status: 503, body: { code: 'x', message: 'away' } },
+      );
+      return Response.json({ answers });
+    },
   });
-  const api = createApiClient({ token: () => 'token', fetch: fetch as typeof globalThis.fetch });
-  const reading = readFacts(
-    { venue: venueApi(api), api, status, owner: OWNER, rates: Promise.resolve(null) },
-    'BTC-PERP',
-    undefined,
-    signal,
-  );
-  if (advanceMs > 0) await vi.advanceTimersByTimeAsync(advanceMs);
-  expect((await reading).ok).toBe(false);
-  return urls;
-};
+  const source = { venue: venueApi(api), api, status, owner: OWNER, rates: Promise.resolve(null) };
+  const asked = async (signal?: AbortSignal) => {
+    const reading = readFacts(source, 'BTC-PERP', undefined, signal);
+    if (signal) await vi.advanceTimersByTimeAsync(30);
+    expect((await reading).ok).toBe(false);
+    return batches.splice(0);
+  };
+  const review = [
+    '/api/trade/trpc/entryExits.list',
+    '/api/v1/venue/protection-agent',
+    '/api/v1/venue/builder-fee-approval',
+    '/api/trade/trpc/dailyLoss.get',
+    '/api/trade/trpc/coolDown.get',
+  ];
+  const market = ['/api/v1/venue/markets', '/api/v1/venue/best-prices'];
+  const account = ['/api/v1/venue/positions', '/api/v1/venue/orders/open', '/api/v1/venue/account-summary', '/api/v1/venue/leverage'];
+  // On a cold start the account reads first need to learn who reads the wallet.
+  expect(await asked()).toEqual([review, [...market, '/api/v1/venue/status'], account]);
+  expect(await asked()).toEqual([review, [...market, ...account]]);
+  expect(await asked(inCompany())).toEqual([[...review, ...market, ...account]]);
+});
 
-// Catches: a ticket that is left open asking eleven things every four seconds beside everything else its page asks,
-// or a press waiting for the 30 ms company window instead of batching and leaving at once (0 ms).
-it('what the ticket reads again by itself is one question, and what a press waits for goes at once without fanning out', async () => {
-  expect(await asked(inCompany())).toEqual(['/api/v1/together']);
-  const pressed = await asked(undefined, 0);
-  expect(pressed.every((p) => p === '/api/v1/together')).toBe(true);
-  expect(pressed.length).toBeLessThanOrEqual(2);
+// Catches a price or an account figure waiting for the permission or the daily loss in the same response.
+it('shows ticket figures while the protection agent and daily loss are still being read', async () => {
+  const { markets } = await recordedVenueAccount('J-derivatives-03-hl-venue');
+  const symbol = 'BTC-PERP';
+  const asOf = new Date().toISOString();
+  const read = (value: unknown) => ({ venueId: 'sim', asOf, value });
+  const rule = { owner: OWNER, venue: { id: 'sim', name: 'sim', test: true }, active: null, pending: null };
+  const bodies: Record<string, unknown> = {
+    '/venue/status': status,
+    '/venue/markets': read(markets.filter((market) => market.symbol === symbol)),
+    '/venue/best-prices': { ...read({ symbol, bid: '60000', ask: '60001' }), slippageCapBps: { known: false } },
+    '/venue/positions': read([]),
+    '/venue/orders/open': read([]),
+    '/venue/account-summary': read({
+      asset: 'USDC',
+      equity: '100',
+      free: '100',
+      usedMargin: '0',
+      maintenanceMargin: '0',
+      marginRatio: { known: false },
+    }),
+    '/venue/leverage': read(null),
+    '/venue/builder-fee-approval': read('1'),
+    '/venue/protection-agent': { agentAddress: OWNER, agentName: 'protections', approved: false, validUntil: null },
+    '/trpc/entryExits.list': { result: { data: { exits: [] } } },
+    '/trpc/dailyLoss.get': { result: { data: { ...rule, asset: null, today: null } } },
+    '/trpc/coolDown.get': { result: { data: { ...rule, cooling: null } } },
+  };
+  const delayed: string[] = [];
+  let release!: () => void;
+  const slow = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  setTimeout(release, 300);
+  const api = createApiClient({
+    token: () => 'token',
+    fetch: async (input) => {
+      const url = new URL(String(input), 'https://here.test');
+      const answer = async (part: string) => {
+        const path = new URL(part, url).pathname.replace(/^\/api\/(v1|trade)/, '');
+        if (path === '/venue/protection-agent' || path === '/trpc/dailyLoss.get') {
+          delayed.push(path);
+          await slow;
+        }
+        return path in bodies ? { status: 200, body: bodies[path] } : { status: 503, body: { code: 'x', message: 'away' } };
+      };
+      if (url.pathname === '/api/v1/together')
+        return Response.json({ answers: await Promise.all(url.searchParams.getAll('ask').map(answer)) });
+      const { status, body } = await answer(url.href);
+      return Response.json(body, { status });
+    },
+  });
+  const early = vi.fn();
+  const done = vi.fn();
+  const reading = readFacts({ venue: venueApi(api), api, status, owner: OWNER, rates: Promise.resolve(null) }, symbol, early).then(done);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(delayed.sort()).toEqual(['/trpc/dailyLoss.get', '/venue/protection-agent']);
+  expect(early).toHaveBeenCalledWith(
+    expect.objectContaining({
+      partial: true,
+      best: expect.objectContaining({ bid: '60000' }),
+      summary: expect.objectContaining({ free: '100' }),
+    }),
+  );
+  await vi.advanceTimersByTimeAsync(299);
+  expect(done).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  await reading;
+  expect(done).toHaveBeenCalledWith({ ok: true, facts: expect.objectContaining({ stopsAllowed: false, feeAllowed: true, owed: [] }) });
 });
