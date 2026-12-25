@@ -29,28 +29,37 @@ function scratch(files) {
 test("the repo's own tree: every model is found, none unwired", () => {
   const { models, errors } = findModels(ROOT);
   assert.deepEqual(errors, []);
+  // svc-campaigns and its RewardPay model left until their turn (project-state decision PR #5314).
   assert.deepEqual(models.map((m) => `${m.dir}:${m.name}`).sort(), [
-    'services/svc-campaigns/model:RewardPay',
     'services/svc-identity/model:SessionApiKeyRevocation',
     'services/svc-ws/model:WsReconnectGapReplay',
   ]);
 });
 
 test('a change to a modelled service runs every model', () => {
-  for (const path of [
-    'services/svc-campaigns/src/reward-payer.ts',
-    'services/svc-identity/src/router.ts',
-    'services/svc-ws/src/private/hub.ts',
-  ]) {
+  for (const path of ['services/svc-identity/src/router.ts', 'services/svc-ws/src/private/hub.ts']) {
     const p = plan(ROOT, [path]);
     assert.equal(p.run, true, path);
-    assert.equal(p.models.length, 3, path);
+    // Two models remain after svc-campaigns left (project-state decision PR #5314).
+    assert.equal(p.models.length, 2, path);
   }
 });
 
 test("a path outside the service that a model's COVERS.md names runs the models; its neighbours do not", () => {
-  assert.equal(plan(ROOT, ['crates/svc-ledger/src/posting/recipe_door.rs']).run, true);
-  assert.equal(plan(ROOT, ['crates/svc-ledger/README.md']).run, false);
+  const dir = scratch({
+    'services/svc-a/model/A.tla': '',
+    'services/svc-a/model/check.sh': '',
+    'services/svc-a/model/COVERS.md':
+      '## What it covers\n\n| Step | Code |\n| --- | --- |\n| `Run` | `run` (`packages/lib/src/door.ts`) |\n',
+    'packages/lib/src/door.ts': 'export function run() {}\n',
+    'packages/lib/README.md': '',
+  });
+  try {
+    assert.equal(plan(dir, ['packages/lib/src/door.ts']).run, true);
+    assert.equal(plan(dir, ['packages/lib/README.md']).run, false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('a new model in a new service is wired the day it lands', () => {
