@@ -176,14 +176,16 @@ test('composing and repeated Enter leave the phone search in place until a disti
   const { field, open, key } = search(),
     first = field.getAttribute('aria-activedescendant');
   expect(first).toBeTruthy();
-  for (const k of ['ArrowUp', 'Enter']) {
-    const event = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, isComposing: true });
-    act(() => {
-      field.dispatchEvent(event);
-    });
-    expect(event.defaultPrevented).toBe(false);
-    expect(field.getAttribute('aria-activedescendant')).toBe(first);
-  }
+  for (const k of ['ArrowUp', 'Enter'])
+    for (const legacy of [false, true]) {
+      const event = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, isComposing: !legacy });
+      if (legacy) Object.defineProperty(event, 'keyCode', { value: 229 });
+      act(() => {
+        field.dispatchEvent(event);
+      });
+      expect(event.defaultPrevented).toBe(false);
+      expect(field.getAttribute('aria-activedescendant')).toBe(first);
+    }
   key('ArrowUp');
   key('Enter', { repeat: true });
   expect(open).not.toHaveBeenCalled();
