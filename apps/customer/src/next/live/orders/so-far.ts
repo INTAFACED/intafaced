@@ -1,5 +1,5 @@
 /** What a position's whole trade has made or lost so far, and what it makes when it leaves at a price. */
-import { breakevenAt, fillChainFrom, netIfClosedAt } from '@intafaced/venue-contracts';
+import { breakevenAt, fillChainFrom, fundingMatchesTrade, netIfClosedAt } from '@intafaced/venue-contracts';
 import { priceStepOf, type VenueFill, type VenueFundingPayment, type VenuePosition, type VenueUp } from '../../../features/trade/plain';
 import { dollarFee, feeForNext } from '../trades-of';
 import { add, compare, dec, str, sub, ZERO } from './amounts';
@@ -80,22 +80,102 @@ function inOrder(held: Amount | null, moment: readonly (Deal | null)[]): Deal[] 
  * Only the exchange's own "held before this fill" proves a beginning, so older trades in the same market don't matter.
  */
 export function soFar(position: VenuePosition, fills: readonly VenueFill[], payments: readonly VenueFundingPayment[]): SoFar | null {
-  const moments = new Map<number, { deals: (Deal | null)[]; paid: Amount }>();
-  const at = (time: number) => {
-    const known = moments.get(time) ?? { deals: [], paid: ZERO };
-    moments.set(time, known);
-    return known;
-  };
-  for (const one of fills) if (one.symbol === position.symbol) at(Date.parse(one.filledAt)).deals.push(dealOf(one));
+  const size = dec(position.size);
+  if (size === null) return null;
+  const fillMoments = new Map<number, (Deal | null)[]>();
+  for (const one of fills) {
+    if (one.symbol !== position.symbol) continue;
+    const time = Date.parse(one.filledAt);
+    const list = fillMoments.get(time);
+    if (list) list.push(dealOf(one));
+    else fillMoments.set(time, [dealOf(one)]);
+  }
+  const hourlyPaid = new Map<number, Amount>();
+  const dailyRows: {
+    readonly periodAtMs: number;
+    readonly side: 'long' | 'short' | undefined;
+    readonly samples: number;
+    readonly paid: Amount;
+  }[] = [];
   for (const one of payments) {
     if (one.symbol !== position.symbol) continue;
     const amount = dec(one.amount);
     if (amount === null) return null;
-    at(Date.parse(one.periodAt)).paid -= amount;
+    const time = Date.parse(one.periodAt);
+    if (one.samples !== undefined && one.samples > 1) {
+      dailyRows.push({ periodAtMs: time, side: one.side, samples: one.samples, paid: -amount });
+    } else {
+      hourlyPaid.set(time, (hourlyPaid.get(time) ?? ZERO) - amount);
+    }
+  }
+  // Pass 1 (fills only): find when the open trade began and the latest fill of any prior trade on this market.
+  let openedAt: number | null = null;
+  let heldCheck: Amount | null = null;
+  let lastPriorFillAt = Number.NEGATIVE_INFINITY;
+  for (const [time, deals] of [...fillMoments].sort(([a], [b]) => a - b)) {
+    let chain = inOrder(heldCheck, deals);
+    if (chain === null) {
+      openedAt = null;
+      lastPriorFillAt = time;
+      chain = inOrder(null, deals);
+      heldCheck = null;
+    }
+    for (const one of chain ?? []) {
+      const before = one.positionBefore;
+      const after = one.side === 'buy' ? add(before, one.amount) : sub(before, one.amount);
+      const fee = add(one.venueFee, one.builderFee);
+      heldCheck = after;
+      if (!dollarFee(one, fee)) {
+        openedAt = null;
+        lastPriorFillAt = time;
+        continue;
+      }
+      if (before === ZERO) {
+        if (after === ZERO) {
+          openedAt = null;
+          lastPriorFillAt = time;
+        } else {
+          openedAt = time;
+        }
+      } else if (after !== ZERO && before > ZERO !== after > ZERO) {
+        lastPriorFillAt = time;
+        openedAt = time;
+      } else if (after === ZERO) {
+        openedAt = null;
+        lastPriorFillAt = time;
+      } else if (openedAt !== null && bare(after) <= bare(before) && one.made === null) {
+        openedAt = null;
+        lastPriorFillAt = time;
+      } else if (openedAt === null) {
+        lastPriorFillAt = time;
+      }
+    }
+  }
+  if (openedAt === null || heldCheck !== (position.side === 'long' ? size : -size)) return null;
+
+  // Pass 2: replay fills with hourly funding and strictly unambiguous daily-aggregated funding.
+  const moments = new Map<number, { deals: (Deal | null)[]; hourly: Amount; daily: Amount }>();
+  const at = (time: number) => {
+    const known = moments.get(time) ?? { deals: [], hourly: ZERO, daily: ZERO };
+    moments.set(time, known);
+    return known;
+  };
+  for (const [time, deals] of fillMoments) at(time).deals = deals;
+  for (const [time, paid] of hourlyPaid) at(time).hourly += paid;
+  const openWindow = { side: position.side, openedAt, closedAt: Number.POSITIVE_INFINITY };
+  for (const row of dailyRows) {
+    if (lastPriorFillAt >= row.periodAtMs) continue;
+    if (!fundingMatchesTrade({ periodAtMs: row.periodAtMs, side: row.side, samples: row.samples }, openWindow, [])) continue;
+    at(Math.max(row.periodAtMs, openedAt)).daily += row.paid;
   }
   let open: Open | null = null;
   let held: Amount | null = null;
-  for (const [time, { deals, paid }] of [...moments].sort(([a], [b]) => a - b)) {
+  for (const [time, { deals, hourly, daily }] of [...moments].sort(([a], [b]) => a - b)) {
+    // The hourly payment belongs to the position held before a simultaneous fill, as in walked().
+    if (open) {
+      open.funding += hourly;
+      open.carried += hourly;
+    }
     if (deals.length > 0) {
       let chain = inOrder(held, deals);
       if (chain === null) {
@@ -133,13 +213,13 @@ export function soFar(position: VenuePosition, fills: readonly VenueFill[], paym
         }
       }
     }
+    // An opening day's aggregate is attached to its first fill, once the trade exists.
     if (open) {
-      open.funding += paid;
-      open.carried += paid;
+      open.funding += daily;
+      open.carried += daily;
     }
   }
-  const size = dec(position.size);
-  if (!open || size === null || held !== (position.side === 'long' ? size : -size)) return null;
+  if (!open || held !== (position.side === 'long' ? size : -size)) return null;
   const { from, realised, fees, funding, carried, parted } = open;
   return {
     net: str(sub(sub(realised, fees), funding)),

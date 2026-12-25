@@ -255,12 +255,14 @@ export const fundingOf = (data: Json): RealFunding[] =>
   arr(data, 'the funding').map((raw) => {
     const { time, delta } = obj(raw, 'a funding');
     const paid = obj(delta, 'a funding');
+    const samples = typeof paid.nSamples === 'number' && Number.isInteger(paid.nSamples) && paid.nSamples > 1 ? paid.nSamples : undefined;
     return {
       coin: str(paid.coin, 'a funding’s market'),
       size: amountOf(paid.szi, 'a funding’s position'),
       rate: amountOf(paid.fundingRate, 'a funding rate'),
       amount: amountOf(paid.usdc, 'a funding’s amount'),
       atMs: int(time, 'a funding’s time'),
+      ...(samples === undefined ? {} : { samples }),
     };
   });
 

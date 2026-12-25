@@ -170,6 +170,29 @@ it('tells the funding of a stretch of time whole, in as many answers as it takes
   expect(await reader.funding(ADDRESS, { fromMs: 0, untilMs: 7_000 })).toBeNull();
 });
 
+// Catches: daily-aggregated Hyperliquid funding rows losing nSamples in address-reader so copied accounts cannot attribute opening-day funding.
+it('preserves nSamples >= 2 on daily-aggregated funding rows and omits samples on hourly or 1-sample rows', async () => {
+  const { exchange, reader } = reading();
+  const day1 = Date.parse('2026-11-10T00:00:00.000Z');
+  const day2 = day1 + 86_400_000;
+  const day3 = day2 + 86_400_000;
+  exchange.answers.userFunding = [
+    { time: day1, delta: { coin: 'BTC', szi: '0.5', fundingRate: '0.0001', usdc: '-1.4', nSamples: 7 } },
+    { time: day2, delta: { coin: 'BTC', szi: '0.5', fundingRate: '0.0001', usdc: '-4.8', nSamples: 24 } },
+    { time: day3, delta: { coin: 'BTC', szi: '0.5', fundingRate: '0.0001', usdc: '-0.2', nSamples: 1 } },
+    { time: day3 + 3_600_000, delta: { coin: 'BTC', szi: '0.5', fundingRate: '0.0001', usdc: '-0.2', nSamples: null } },
+    { time: day3 + 7_200_000, delta: { coin: 'BTC', szi: '0.5', fundingRate: '0.0001', usdc: '-0.2' } },
+  ];
+  const lines = await reader.funding(ADDRESS, { fromMs: day1, untilMs: day3 + 7_200_000 });
+  expect(lines?.map((row) => [row.atMs, row.samples, 'samples' in row])).toEqual([
+    [day1, 7, true],
+    [day2, 24, true],
+    [day3, undefined, false],
+    [day3 + 3_600_000, undefined, false],
+    [day3 + 7_200_000, undefined, false],
+  ]);
+});
+
 // Catches: money that came or left there told wrong, or a kind nobody knows passed over, so that the line of an earlier day is off by it.
 it('tells what came and left with its fee, and is whole only behind a kind it does not know', async () => {
   const other = `0x${'cd'.repeat(20)}`;

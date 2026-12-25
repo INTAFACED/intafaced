@@ -319,6 +319,8 @@ export const venueFundingPaymentSchema = z.object({
   amount: signedDecimalSchema,
   asset: z.string(),
   periodAt: isoTime,
+  /** Number of hourly funding settlements summed into this UTC-day row (`>= 2`). Absent on single-hour rows. */
+  samples: z.number().int().min(2).optional(),
 });
 export type VenueFundingPayment = z.infer<typeof venueFundingPaymentSchema>;
 
