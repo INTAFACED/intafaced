@@ -255,13 +255,45 @@ export function downloadReport(
 }
 export const journeysAt = (root) => json(join(root, JOURNEYS_PATH));
 
-/** What failed in every finished try of this version so far: the earlier attempts of this run, and other runs on its commit. */
-function failedBefore(repo, sha) {
-  const { workflow_runs: runs } = api(`repos/${repo}/actions/workflows/${JOURNEYS_FILE}/runs?head_sha=${sha}&per_page=20`);
-  return runs
+// The mandatory dispatch verdict exits 1 for any nonempty failed list. A green *second* attempt
+// says nothing about the first. Read all its reports, as for any run whose result is uncertain.
+function cleanDispatch(run, repo, sha) {
+  return (
+    run.event === 'workflow_dispatch' &&
+    run.status === 'completed' &&
+    run.conclusion === 'success' &&
+    run.run_attempt === 1 &&
+    run.head_sha === sha &&
+    run.path === `.github/workflows/${JOURNEYS_FILE}` &&
+    run.repository?.full_name === repo &&
+    run.head_repository?.full_name === repo
+  );
+}
+
+/** A money failure must not fall off the first page of this commit's runs (project-state decision PR #5649). */
+export function failedBefore(repo, sha, { get = api, read = artifactJson, current = process.env.GITHUB_RUN_ID } = {}) {
+  const runs = new Map();
+  let expected;
+  for (let page = 1; ; page++) {
+    const { workflow_runs: batch, total_count: count } = get(
+      `repos/${repo}/actions/workflows/${JOURNEYS_FILE}/runs?head_sha=${sha}&per_page=100&page=${page}`,
+    );
+    // GitHub caps filtered searches at 1,000. New runs can shift an id onto the next page.
+    if (!Number.isSafeInteger(count) || count < 1 || count >= 1000 || !Array.isArray(batch))
+      throw new Error('cannot establish this commit’s full run history');
+    expected ??= count;
+    for (const run of batch) {
+      if (!Number.isSafeInteger(run.id)) throw new Error('missing workflow run id');
+      runs.set(run.id, run);
+    }
+    if (page * 100 >= count) break;
+  }
+  if (runs.size < expected || !runs.has(Number(current))) throw new Error('incomplete run history for this commit');
+  return [...runs.values()]
     .filter((r) => r.event !== 'pull_request')
-    .flatMap((r) => listArtifacts(repo, r).filter((a) => a.name === JOURNEYS_ARTIFACT && !a.expired))
-    .flatMap((a) => artifactJson(repo, a, 'failed.json')?.failed ?? []);
+    .filter((r) => !cleanDispatch(r, repo, sha))
+    .flatMap((r) => listArtifacts(repo, r, get).filter((a) => a.name === JOURNEYS_ARTIFACT && !a.expired))
+    .flatMap((a) => read(repo, a, 'failed.json')?.failed ?? []);
 }
 
 const listed = (rows) => (rows.length ? rows : ['None.']);
