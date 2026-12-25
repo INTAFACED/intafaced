@@ -5,7 +5,8 @@
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { isWithout } from '../../base/fired.ts';
 import { ifClosed } from '../../base/at-price.ts';
-import { add, div, sign, toPixel } from '../../base/dec.ts';
+import { add, sign, toPixel } from '../../base/dec.ts';
+import { shareOf } from '../../base/made.ts';
 import { usePart } from '../../base/use-live.ts';
 import { totalOf } from '../../base/total.ts';
 import type { Dec, Event, Plug, Point } from '../../plug.ts';
@@ -427,8 +428,8 @@ function Told({
       if (at.is === 'then') {
         const u = t.until(),
           whole = t.whole(),
-          made = u ? [u.trading, u.coins, u.funding, u.fees].reduce((a, b) => add(a, b), '0') : null,
-          had = u ? add(u.from, sign(u.deposits) > 0 ? u.deposits : '0') : '0';
+          made = u ? add(u.trading, u.coins, u.funding, u.fees) : null,
+          share = u ? shareOf(u) : null;
         if (!u || made === null)
           return [
             [stamp(at.t, span), whole === null ? 'Not known' : dollars(whole, 0), '', ''].join('~'),
@@ -440,7 +441,7 @@ function Told({
           .slice(0, 3);
         return [
           [stamp(at.t, span), cash(u.to), '', ''].join('~'),
-          line(`Since ${span === 'day' ? timeWord(since) : dayWord(since)}`, made, sign(had) > 0 ? pct(div(made, had, 'half-up')) : ''),
+          line(`Since ${span === 'day' ? timeWord(since) : dayWord(since)}`, made, share ? pct(share) : ''),
           ...(
             [
               ['Coins', u.coins],
