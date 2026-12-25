@@ -4,7 +4,7 @@ import { toPixel } from '../../base/dec.ts';
 import { memo, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { usePart } from '../../base/use-live.ts';
 import type { Dec, MarketId, Position } from '../../plug.ts';
-import { priced, useMarket, usePlug } from '../columns/kit.tsx';
+import { Sign, priced, useMarket, usePlug } from '../columns/kit.tsx';
 import { useAt } from '../columns/times.tsx';
 import type { TradeThen } from './would.ts';
 
@@ -37,12 +37,14 @@ export function Lens<T extends string>({
   of,
   on,
   set,
+  near,
   label,
   tall,
 }: {
   of: readonly (readonly [T, ReactNode])[];
   on: T | null;
   set(v: T): void;
+  near?(v: T): void;
   label: string;
   tall?: boolean;
 }): JSX.Element {
@@ -77,6 +79,8 @@ export function Lens<T extends string>({
           type="button"
           role="tab"
           aria-selected={k === on}
+          onPointerEnter={near ? () => near(k) : undefined}
+          onFocus={near ? () => near(k) : undefined}
           onMouseDown={(e) => {
             took.current = null;
             if (
@@ -261,4 +265,8 @@ export const Title = ({ children, more, press }: { children: ReactNode; more?: R
     )}
     {more ? <span>{more}</span> : null}
   </header>
+);
+
+export const Dot = ({ name }: { name: string }): JSX.Element => (
+  <i className="m-dot">{name.startsWith('0x') ? <Sign of="person" /> : name.slice(0, 1).toUpperCase()}</i>
 );
