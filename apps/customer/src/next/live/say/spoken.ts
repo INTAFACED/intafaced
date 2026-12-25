@@ -1966,12 +1966,30 @@ function scanSafetyVetoes(postCorrectionText: string, rawBeforeRewrite: string, 
     };
   }
 
-  // 2. Trade negation
+  // 2. Trade negation (including modals like "don't want to close", "rather not close", "not going to close", "don't repeat yesterday's trade", German "nicht ... schließen")
+  // Strip harmless contrast pairs ("short not long", "spot not perp") and explicit keep-exclusions ("don't touch <X>, close the rest") before scanning.
+  const negScan = low
+    .replace(/\b(?:long|short|spot|perp|perps|coins?)\s*,?\s*not\s+(?:the\s+)?(?:long|short|spot|perp|perps|coins?)\b/gi, ' ')
+    .replace(
+      /\bdon'?t\s+touch\s+(?:my\s+|the\s+)?[a-z0-9:-]+(?:\s+(?:one|ones|long|short|position|positions))?(?=(?:\s*,?\s*(?:just\s+|and\s+)?(?:shut|close|exit|dump|cut|sell|take|halve)|$))/gi,
+      (m) => (/\b(?:shut|close|exit|dump|cut|sell|take|halve)\b/i.test(low) ? ' ' : m),
+    );
+  const NEG_VERB =
+    '(?:go\\s+)?(?:long\\w*|short\\w*|buy\\w*|sell\\w*|close\\w*|exit\\w*|flatten|dump|cut|chop|trim|reduce|liquidate|unwind|cover|open\\w*|enter\\w*|flip\\w*|reverse\\w*|cancel\\w*|put|set|place|touch|add|repeat\\w*|run\\w*|do\\b|copy\\w*|redo|replay|kauf\\w*|verkauf\\w*|schließ\\w*|schliess\\w*|stornier\\w*|dreh\\w*|mach\\w*|wiederhol\\w*)';
+  const NEG_MODAL =
+    '(?:(?:ever|really|actually|even|just|probably|definitely)\\s+)*(?:(?:want|wanna|need|plan|intend|mean|try|expect|wish|care|like|prefer|going|gonna|about|ready|looking)\\s+(?:to\\s+)?)?';
   if (
-    /\b(?:don'?t|do\s+not|doesn'?t|didn'?t|never|nicht|keinen?\s+(?:trade|order|long|short))\s+(?:ever\s+)?(?:go\s+)?(?:long|short|buy|sell|close|exit|open|enter|flip|cancel|put|set|place|touch|add|kauf\w*|verkauf\w*|schließ\w*|schliess\w*)\b/i.test(
-      low,
+    new RegExp(
+      `\\b(?:don'?t|do\\s+not|doesn'?t|didn'?t|won'?t|will\\s+not|wouldn'?t|would\\s+not|shouldn'?t|should\\s+not|can'?t|cannot|never|rather\\s+not|prefer\\s+not\\s+to|better\\s+not|not\\s+(?:going\\s+to|gonna|trying\\s+to|looking\\s+to|wanting\\s+to|about\\s+to)|refuse\\s+to|nicht|niemals|keinen?\\s+(?:trade|order|long|short))\\s+${NEG_MODAL}${NEG_VERB}\\b`,
+      'i',
+    ).test(negScan) ||
+    /\bnot\s+(?:longing|shorting|buying|selling|closing|exiting|opening|entering|repeating|running|copying|flipping|canceling|cancelling)\b/i.test(
+      negScan,
     ) ||
-    /\b(?:kauf\w*|verkauf\w*|schließ\w*|schliess\w*|long\w*|short\w*)\s+.*?\bnicht\b/i.test(low)
+    /\b(?:kauf\w*|verkauf\w*|schließ\w*|schliess\w*|long\w*|short\w*|closen|wie\s+gestern|trade\s+von\s+gestern)\b[^.!?]*\bnicht\b/i.test(
+      negScan,
+    ) ||
+    /\bnicht\b[^.!?]*\b(?:kauf\w*|verkauf\w*|schließ\w*|schliess\w*|closen|wiederhol\w*|wie\s+gestern)\b/i.test(negScan)
   ) {
     return { kind: 'veto', field: 'account', words: 'This sounds negated, so nothing was prepared.', next: [] };
   }

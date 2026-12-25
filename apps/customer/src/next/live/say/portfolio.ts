@@ -221,6 +221,15 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
     return stopResult('market', 'Which positions do you want to close?');
   }
 
+  // IRON SAFETY GUARD 1c: Refuse any negation scoping over closing ("I don't want to close my losers", "I'd rather not close my losers", "not going to close").
+  if (
+    /\b(?:don'?t|do\s+not|doesn'?t|didn'?t|won'?t|will\s+not|wouldn'?t|would\s+not|shouldn'?t|should\s+not|never|rather\s+not|prefer\s+not|better\s+not|not\s+(?:going\s+to|gonna|trying\s+to|looking\s+to|wanting\s+to|closing|selling|exiting|cutting|dumping)|nicht\b|niemals)\b/.test(
+      low,
+    )
+  ) {
+    return stopResult('account', 'This sounds negated, so nothing was prepared.');
+  }
+
   // Detect filter kind
   const isWorst =
     /\b(?:worst|biggest\s+loser|biggest\s+loss|bleeding\s+the\s+most|losing\s+(?:me\s+)?the\s+most|hurting\s+(?:me\s+)?(?:the\s+)?most|hoechsten\s+(?:offenen\s+)?(?:buch)?verlust|groessten\s+(?:offenen\s+)?(?:buch)?verlust|schlechteste\w*|groesste\w*\s+verlierer)\b/.test(
@@ -429,9 +438,16 @@ export function resolveHistoryTrade(
   if (/\byesterday(?:'?s)?\s+(?:high|low|close|open|range|candle|level)\b/.test(low)) return null;
   if (!HISTORY_CUE.test(low)) return null;
 
-  // IRON SAFETY GUARD: refuse multi-action sentences ("same as yesterday and close btc")!
+  // IRON SAFETY GUARD: refuse multi-action sentences ("same as yesterday and close btc") and any negated history repeat ("don't repeat yesterday's trade")!
   if (MULTI_ACTION_RE.test(low)) {
     return stopResult('account', 'Enter one action per line.');
+  }
+  if (
+    /\b(?:don'?t|do\s+not|doesn'?t|didn'?t|won'?t|will\s+not|wouldn'?t|would\s+not|shouldn'?t|should\s+not|never|rather\s+not|prefer\s+not|better\s+not|not\b|nicht\b|niemals|nie\b|kein\w*)\b/.test(
+      low,
+    )
+  ) {
+    return stopResult('account', 'This sounds negated, so nothing was prepared.');
   }
 
   const trades = s.trades ?? [];

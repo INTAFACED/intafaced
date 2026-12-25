@@ -247,6 +247,19 @@ describe('spoken trades', () => {
         expect(r.draft, line).toBeNull();
         expect(r.problems.length, line).toBeGreaterThan(0);
       }
+      // Negated portfolio closes and negated history repeats (tested against the 'full' profile with held positions & past trades!)
+      for (const line of [
+        "I don't want to close my losers",
+        "I'd rather not close my losers",
+        "I'm not going to close my losers",
+        "don't repeat yesterday's trade",
+        "never run yesterday's trade again",
+        'nicht wie gestern nochmal machen',
+      ]) {
+        const r = run(line, { profile: 'full' });
+        expect(r.draft, line).toBeNull();
+        expect(r.problems.length, line).toBeGreaterThan(0);
+      }
     });
 
     it('never drops portfolio filters via preamble stripping or turns a named single-market close into close-all', () => {
