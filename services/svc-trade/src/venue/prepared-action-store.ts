@@ -35,6 +35,12 @@ export interface PreparedWith {
   readonly reviewedAt?: Date | null;
 }
 
+export interface RecordedOutcome {
+  readonly outcome: VenueSubmitOutcome;
+  readonly recorded: boolean;
+  readonly claimCleared: boolean;
+}
+
 export interface PreparedActionStore {
   find(userId: string, businessKey: string): Promise<StoredVenueAction | null>;
   insertOnce(userId: string, businessKey: string, prepared: PreparedVenueAction, at: Date, kept?: PreparedWith): Promise<StoredVenueAction>;
@@ -49,7 +55,13 @@ export interface PreparedActionStore {
   releaseMarkets(holder: Pick<MarketClaim, 'userId' | 'businessKey'>): Promise<void>;
   marketHolders(markets: readonly string[]): Promise<readonly MarketHolder[]>;
   abandonMarkets(holder: Pick<MarketClaim, 'userId' | 'businessKey'>): Promise<void>;
-  recordOutcome(userId: string, businessKey: string, outcome: VenueSubmitOutcome, at: Date): Promise<VenueSubmitOutcome>;
+  recordOutcome(
+    userId: string,
+    businessKey: string,
+    outcome: VenueSubmitOutcome,
+    at: Date,
+    releaseClaimUntil?: Date,
+  ): Promise<RecordedOutcome>;
   listByPrefix(userId: string, prefix: string): Promise<readonly StoredVenueAction[]>;
   listSignedWithdrawals(userId: string): Promise<readonly StoredVenueAction[]>;
   listSignedTriggerOrders(
@@ -61,7 +73,7 @@ export interface PreparedActionStore {
   agentApprovals(userId: string, agentAddress: string): Promise<readonly StoredVenueAction[]>;
   claimSend(userId: string, businessKey: string, claim: SendClaim): Promise<boolean>;
   claimSendRow?(userId: string, businessKey: string, claim: SendClaim): Promise<StoredVenueAction | null>;
-  releaseSend(userId: string, businessKey: string): Promise<void>;
+  releaseSend(userId: string, businessKey: string, claimUntil: Date): Promise<void>;
   listSignedOrders(
     userId: string,
     account: { venueId: string; owner: string },
@@ -453,15 +465,33 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     return signed;
   }
 
-  async recordOutcome(userId: string, businessKey: string, outcome: VenueSubmitOutcome, at?: Date) {
+  async recordOutcome(
+    userId: string,
+    businessKey: string,
+    outcome: VenueSubmitOutcome,
+    at?: Date,
+    releaseClaimUntil?: Date,
+  ): Promise<RecordedOutcome> {
     const id = this.id(userId, businessKey);
     const row = this.rows.get(id);
     if (!row) throw new Error(`no prepared venue action under ${businessKey}`);
     if (outcome.definite) await this.releaseMarkets({ userId, businessKey });
-    if (row.lastOutcome?.definite && (!outcome.definite || row.lastOutcome.accepted)) return row.lastOutcome;
+    if (row.lastOutcome?.definite && (!outcome.definite || row.lastOutcome.accepted)) {
+      return { outcome: row.lastOutcome, recorded: false, claimCleared: false };
+    }
     const next = { ...row, sentAt: at ?? row.sentAt ?? null, lastOutcome: wire(outcome) };
     this.rows.set(id, next);
-    return next.lastOutcome;
+    let claimCleared = false;
+    if (releaseClaimUntil !== undefined) {
+      const held = this.claims.get(id);
+      if (held === releaseClaimUntil.getTime()) {
+        this.claims.delete(id);
+        claimCleared = true;
+      } else if (held === undefined) {
+        claimCleared = true;
+      }
+    }
+    return { outcome: next.lastOutcome, recorded: true, claimCleared };
   }
 
   async claimSend(userId: string, businessKey: string, { at, until }: SendClaim) {
@@ -472,8 +502,11 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     return true;
   }
 
-  async releaseSend(userId: string, businessKey: string) {
-    this.claims.delete(this.id(userId, businessKey));
+  async releaseSend(userId: string, businessKey: string, claimUntil: Date) {
+    const id = this.id(userId, businessKey);
+    if (this.claims.get(id) === claimUntil.getTime()) {
+      this.claims.delete(id);
+    }
   }
 
   async listSignedOrders(
@@ -894,7 +927,6 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     const json = encodeVenueWire(signature) as Parameters<Sql['json']>[0];
     const updated: { row: Row | null } = { row: null };
     const sign = async (tx: TransactionSql) => {
-      await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.same_order:${userId}`}, 0))`;
       await claimRow(tx, {
         lock: (locked) => locked<Row[]>`
           SELECT user_id, business_key, created_at, prepared, signature, last_outcome, reviewed_at FROM trade.user_venue_actions
@@ -902,6 +934,9 @@ export class SqlPreparedActionStore implements PreparedActionStore {
         decide: async ([unsigned], locked) => {
           if (!unsigned) return;
           const mine = fromRow(unsigned);
+          if (mine.prepared.intent.kind === 'place_order' || mine.prepared.intent.kind === 'place_orders') {
+            await locked`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.same_order:${userId}`}, 0))`;
+          }
           if (mine.reviewedAt) assertNotSentAlready(mine, await this.signedAfter(locked, userId, mine.reviewedAt));
           const rows = await locked<Row[]>`
             UPDATE trade.user_venue_actions SET signature = ${this.sql.json(json)}::jsonb, signed_at = ${at}
@@ -922,31 +957,48 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     return stored;
   }
 
-  async recordOutcome(userId: string, businessKey: string, outcome: VenueSubmitOutcome, at: Date) {
+  async recordOutcome(
+    userId: string,
+    businessKey: string,
+    outcome: VenueSubmitOutcome,
+    at: Date,
+    releaseClaimUntil?: Date,
+  ): Promise<RecordedOutcome> {
     const json = encodeVenueWire(outcome) as Parameters<Sql['json']>[0];
+    const clearClaim =
+      releaseClaimUntil === undefined
+        ? this.sql``
+        : this.sql`, sending_until = CASE WHEN sending_until = ${releaseClaimUntil} THEN NULL ELSE sending_until END`;
+    const claimClearedCol = releaseClaimUntil === undefined ? this.sql`false` : this.sql`(sending_until IS NULL)`;
     const updated = outcome.definite
-      ? await this.sql<Array<{ last_outcome: unknown }>>`
+      ? await this.sql<Array<{ last_outcome: unknown; claim_cleared: boolean }>>`
           WITH upd AS (
-            UPDATE trade.user_venue_actions SET last_outcome = ${this.sql.json(json)}::jsonb, submitted_at = ${at}
+            UPDATE trade.user_venue_actions SET last_outcome = ${this.sql.json(json)}::jsonb, submitted_at = ${at}${clearClaim}
             WHERE user_id = ${userId} AND business_key = ${businessKey}
               AND (last_outcome IS NULL OR last_outcome->>'definite' IS DISTINCT FROM 'true'
                 OR (${outcome.definite} AND last_outcome->>'accepted' IS DISTINCT FROM 'true'))
-            RETURNING last_outcome
+            RETURNING last_outcome, ${claimClearedCol} AS claim_cleared
           ),
           rel AS (
             DELETE FROM trade.user_venue_market_claims WHERE user_id = ${userId} AND business_key = ${businessKey}
           )
-          SELECT last_outcome FROM upd`
-      : await this.sql<Array<{ last_outcome: unknown }>>`
-          UPDATE trade.user_venue_actions SET last_outcome = ${this.sql.json(json)}::jsonb, submitted_at = ${at}
+          SELECT last_outcome, claim_cleared FROM upd`
+      : await this.sql<Array<{ last_outcome: unknown; claim_cleared: boolean }>>`
+          UPDATE trade.user_venue_actions SET last_outcome = ${this.sql.json(json)}::jsonb, submitted_at = ${at}${clearClaim}
           WHERE user_id = ${userId} AND business_key = ${businessKey}
             AND (last_outcome IS NULL OR last_outcome->>'definite' IS DISTINCT FROM 'true'
               OR (${outcome.definite} AND last_outcome->>'accepted' IS DISTINCT FROM 'true'))
-          RETURNING last_outcome`;
-    if (updated[0]?.last_outcome) return decodeVenueWire<VenueSubmitOutcome>(updated[0].last_outcome);
+          RETURNING last_outcome, ${claimClearedCol} AS claim_cleared`;
+    if (updated[0]?.last_outcome) {
+      return {
+        outcome: decodeVenueWire<VenueSubmitOutcome>(updated[0].last_outcome),
+        recorded: true,
+        claimCleared: updated[0].claim_cleared === true,
+      };
+    }
     const stored = await this.find(userId, businessKey);
     if (!stored?.lastOutcome) throw new Error(`no prepared venue action under ${businessKey}`);
-    return stored.lastOutcome;
+    return { outcome: stored.lastOutcome, recorded: false, claimCleared: false };
   }
 
   async claimSend(userId: string, businessKey: string, { at, until }: SendClaim) {
@@ -965,9 +1017,10 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     return rows[0] ? fromRow(rows[0]) : null;
   }
 
-  async releaseSend(userId: string, businessKey: string) {
+  async releaseSend(userId: string, businessKey: string, claimUntil: Date) {
     await this.sql`
-      UPDATE trade.user_venue_actions SET sending_until = NULL WHERE user_id = ${userId} AND business_key = ${businessKey}`;
+      UPDATE trade.user_venue_actions SET sending_until = NULL
+      WHERE user_id = ${userId} AND business_key = ${businessKey} AND sending_until = ${claimUntil}`;
   }
 
   async listSignedOrders(
@@ -989,7 +1042,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
 
   async listByPrefix(userId: string, prefix: string) {
     const rows = await this.sql<Row[]>`
-      SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
+      SELECT user_id, business_key, created_at, prepared, signature, last_outcome, guard FROM trade.user_venue_actions
       WHERE user_id = ${userId} AND starts_with(business_key, ${prefix})
       ORDER BY created_at, business_key`;
     return rows.map(fromRow);
