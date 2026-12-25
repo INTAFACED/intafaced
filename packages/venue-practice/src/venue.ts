@@ -248,7 +248,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   readonly chainId: number;
   private readonly paysOn: UserVenueWithdrawalNetwork | null;
   private lastNonce = 0;
-  private readonly listings = new Map<string, AsOf<readonly UserVenueMarket[]>>();
+  private listings: Map<string, AsOf<readonly UserVenueMarket[]>> | null = null;
   private readonly joinFills = joiner<UserVenueFill>();
   private readonly joinFundings = joiner<UserVenueFundingPayment>();
   private readonly copies: AccountCopies | null;
@@ -394,7 +394,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   // The market
 
   protected override listingChanged(): void {
-    this.listings.clear();
+    this.listings = null;
   }
 
   /** Everybody's pages ask for this list, and it is long: for a moment they all get the same one per fee tier, which says when it was made. */
@@ -402,11 +402,11 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const now = this.clock();
     const tier = account === null ? null : tierAt(volumeOf(this.of(account).volume, now));
     const key = tier === null ? '' : tier.name;
-    const kept = this.listings.get(key);
+    const kept = this.listings?.get(key);
     const age = kept ? now.getTime() - kept.asOf.getTime() : -1;
     if (kept && age >= 0 && age < LISTING_KEPT_MS) return kept;
     const built = Object.freeze(this.marketsFor(tier, now));
-    this.listings.set(key, built);
+    (this.listings ??= new Map()).set(key, built);
     return built;
   }
 
