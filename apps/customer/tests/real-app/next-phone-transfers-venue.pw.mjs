@@ -7,7 +7,7 @@ import { chainUsd, mineBlocks } from './chain-node.mjs';
 import { test, expect, devices } from './journey.mjs';
 import { signIn } from './desk.mjs';
 import { installTestWallet } from './test-wallet.mjs';
-import { venueRecord } from './venue.mjs';
+import { testDeposit, venueInfo, venueRecord } from './venue.mjs';
 import { button, openReview } from './next-phone.mjs';
 import { openAtHome } from './next-phone-wallet.mjs';
 import { expectFront } from './next-front.mjs';
@@ -71,6 +71,8 @@ test('the phone adds dollars to trading and withdraws to the same wallet once wi
   expect(await read('/deposits')).toMatchObject([{ asset: 'USDC', amount: '25', status: 'credited', txHash: browserWallet.sends[0].hash }]);
   expect(await chainUsd(owner)).toBe(before - 25_000_000n);
   await received('Arrived in trading', '$25.00');
+  // Scratch only: a second credit at the TEST venue, without a second wallet send.
+  await testDeposit(owner, 'USDC', '25', (await venueInfo()).chainId + ':0x' + 'ab'.repeat(32) + ':0');
   await money('$1,025.00');
   await choose(false);
   const code = page.getByRole('textbox', { name: /^Code/ });

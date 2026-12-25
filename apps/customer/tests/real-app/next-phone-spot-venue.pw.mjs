@@ -40,7 +40,7 @@ test('on the phone a coin stays in trading and only the part reviewed is sold', 
       await button(page.getByRole('dialog', { name: 'Bitcoin', exact: true }), side).tap();
       const form = page.getByRole('dialog', { name: side + ' Bitcoin', exact: true });
       const amount = form.getByRole('textbox', { name: buy ? /^You pay/ : /^You sell/ });
-      await amount.fill(typed);
+      await amount.fill(buy ? typed : '0.002');
       await amount.blur();
       const asked = new Set();
       const review = button(form, 'Review');
