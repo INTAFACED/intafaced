@@ -279,6 +279,15 @@ it('names what really fills, says that fees are not in it, and what can’t be r
       assets: live([asset]),
     }),
   });
+  // Catches: converting the projection to chart pixels swallows the coin's cent and can turn an unread trade into zero.
+  const question = 'what if everything falls 50%';
+  const together = { ...at({ positions: [], change: '10000000000000000.005' }), holdings: plugWith('0.02', {}).holdings };
+  const answer = asked(together, question, false);
+  expect(answer?.title).toBe('If everything falls 50%, you make $10,000,000,000,000,000.00');
+  expect(answer?.lines.slice(0, 2).map((l) => l.text)).toEqual(['−$0.01', '+$10,000,000,000,000,000.01']);
+  expect(title({ ...together, whatIf: plugWith('0.02', {}).whatIf }, question)).toBe(
+    'What that does to your trades can’t be counted right now',
+  );
   const met = [
     { what: 'buy', price: '46860' },
     { what: 'target', price: '45410' },

@@ -35,7 +35,7 @@ import { useLines as phoneLines } from '../phone/home.tsx';
 import { useKept } from '../columns/kept.ts';
 import { asked, useAskedTime } from './asked.tsx';
 import { useLines as macLines } from './home.tsx';
-import { EndsFoot } from './sums.tsx';
+import { EndsFoot, WhatSum } from './sums.tsx';
 import { LostIs, Receipt } from './stage-sure.tsx';
 import { ENTER } from '../../base/keys.ts';
 
@@ -446,6 +446,17 @@ test('a recent practice copy reopens until dismissed, and a later copy can tell 
   expect(read(now - 25 * 3_600_000)).toBe('Home');
 });
 
+// Catches: the panel dropped a dollar on negative half steps while the chart rounded up. Both got the right unrounded change.
+test('a half dollar moves the total and its only component equally on gains and losses', () => {
+  const holdings = cell([partial<Holding>({ asset: 'SOL', amount: '1', price: '105', value: '105', where: 'wallet' })]);
+  const projected = (move: number) => {
+    draw(<WhatSum move={move} />, { account: cell(partial<Account>({ everything: '105' })), quotes: cell({}), holdings });
+    return Array.from(box.querySelectorAll('dd'), (x) => x.textContent);
+  };
+  expect(projected(0.1)).toEqual(['+$11', '$0', '+$11']);
+  expect(projected(-0.1)).toEqual(['−$11', '$0', '−$11']);
+});
+
 // Catches: a visitor tests a fall, signs up and sees the hypothetical loss as the first balance of the copy.
 test('a price move only projects the balance in the account where it was tried', () => {
   const found = partial<Found>({ address: 'TEST', history: null });
@@ -514,6 +525,27 @@ test('Home lists only known amounts coming to this account, in their own unit', 
   expect(items[0]).toMatchObject({ late: true, brings: '0.125' });
   draw(<Brings x={items[0]!} />, plug);
   expect(box.textContent).toBe('0.125 BTC');
+});
+
+// Catches: unknown coins shown as $0 (#17590) and rounded parts off by a dollar (#17548). The command tests stop before this panel.
+test('a price move waits for a coin price and its displayed parts add up as prices arrive', () => {
+  const coin = (asset: string, value: string | null) => partial<Holding>({ asset, value, amount: '1', price: value, where: 'wallet' });
+  const bare = coin('SOL', null),
+    holdings = cell<readonly Holding[]>([bare]);
+  draw(<WhatSum move={-0.1} />, {
+    holdings,
+    account: cell(partial<Account>({ everything: '500' })),
+    positions: cell([partial<Position>({ market: 'ETH-PERP', mark: '204.9' })]),
+    quotes: cell({}),
+    whatIf: () => ({ change: '-20.49', openProfit: '-20.49', equity: '479.51', free: null, positions: [] }),
+  });
+  const figures = () => Array.from(box.querySelectorAll('dd'), (x) => x.textContent);
+  expect(figures()).toEqual(['Reading…', '−$20', 'Reading…']);
+  // The independently rounded parts would be −$20 and −$10, even though the total is −$30.98.
+  act(() => holdings.set([bare, coin('BTC', '104.9')]));
+  expect(figures()).toEqual(['−$31', '−$20', '−$11', 'SOL']);
+  act(() => holdings.set([coin('SOL', '100'), coin('BTC', '104.9')]));
+  expect(figures()).toEqual(['−$41', '−$20', '−$21']);
 });
 
 // Catches: Home's "Comes next" kept the loss from an earlier price beside the words "from now".
