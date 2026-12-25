@@ -199,6 +199,25 @@ it('offers to cover the rest only at a confirmed price and leaves Close availabl
   expect([actions('known', '1400.0'), actions('old'), actions('known', '1420')]).toEqual([true, false, false]);
 });
 
+// Catches: a missing perpetual rate reported as a market without funding.
+it('distinguishes a missing funding rate from a zero rate and a spot market', () => {
+  function funding(kind: Market['kind'], rate: Quote['funding']) {
+    const market = { ...ETH, kind, id: kind === 'spot' ? 'ETH-USDC' : ETH.id };
+    const box = new Command(
+      basePlug({ markets: live([market]), positions: live([]), quote: () => live(partial<Quote>({ mark: '1500', funding: rate })) }),
+      { here: () => market.id, open: () => undefined },
+    );
+    box.open();
+    box.type('eth funding');
+    return box.read().rows.find((r) => r.id === 'answer');
+  }
+  const unavailable = funding('perp', null);
+  expect(unavailable?.title).toMatch(/funding.*(unknown|not known|unavailable|can’t be read)/i);
+  expect(unavailable?.acts?.some((a) => a.id === 'copy')).toBe(false);
+  expect(funding('perp', { rate: '0', everyHours: 1, next: 5000 })?.title).toBe('Nobody pays');
+  expect(funding('spot', null)?.title).toMatch(/no funding/);
+});
+
 // Catches: "take profit off eth", "stop out eth" and "alert close eth" leaking into "Close half" or other market orders
 // because NOW overrode WAITS and ALSO.half included "take profit".
 it('never offers a close or market order under stop, target or alert phrases even when "off", "out" or "close" appears', () => {
