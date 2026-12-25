@@ -47,6 +47,10 @@ new Worker(process.env.THREAD).once('message', () => server.listen(Number(proces
   const children = [];
   const run = (part, argv, env) => {
     assert.deepEqual(argv, part.argv, 'the tools that act on the stack know a service by its exact command');
+    if (part.env.NODE_OPTIONS) {
+      assert.ok((env.NODE_OPTIONS ?? '').includes(part.env.NODE_OPTIONS));
+      assert.match(env.NODE_OPTIONS ?? '', /warm-start\.mjs/);
+    }
     const child = spawn(argv[0], argv.slice(1), { env: { ...process.env, ...env }, stdio: 'inherit' });
     child.gone = new Promise((r) => child.once('exit', r));
     children.push(child);
@@ -54,10 +58,10 @@ new Worker(process.env.THREAD).once('message', () => server.listen(Number(proces
   };
   const alive = (child) => child.exitCode === null && child.signalCode === null;
   const healthy = (part) => said(`running ${part.env.PART}`);
-  const part = async (name, version, at) => ({
+  const part = async (name, version, at, extraEnv = {}) => ({
     name,
     argv: [process.execPath, entry],
-    env: { PART: `${version} ${name}`, PORT: String(at), TOLD: told, THREAD: thread },
+    env: { PART: `${version} ${name}`, PORT: String(at), TOLD: told, THREAD: thread, ...extraEnv },
   });
   try {
     const ports = [await port(), await port()];
@@ -68,7 +72,10 @@ new Worker(process.env.THREAD).once('message', () => server.listen(Number(proces
       await healthy(p);
     }
     fs.writeFileSync(told, '');
-    const parts = [await part('money', 'new', ports[0]), { ...(await part('door', 'new', ports[1])), after: ['money'] }];
+    const parts = [
+      await part('money', 'new', ports[0], { NODE_OPTIONS: '--max-semi-space-size=2' }),
+      { ...(await part('door', 'new', ports[1])), after: ['money'] },
+    ];
     let asked;
     const seams = {
       dir: path.join(dir, 'warm'),

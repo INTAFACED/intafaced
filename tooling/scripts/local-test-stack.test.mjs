@@ -704,6 +704,50 @@ try {
 }
 
 {
+  const { mergeV8NodeOptions, standaloneNodeEnv } = await import('./local-test-stack.mjs');
+  assert.equal(mergeV8NodeOptions('', { maxSemiSpaceMb: 2, maxOldSpaceMb: 384 }), '--max-semi-space-size=2 --max-old-space-size=384');
+  assert.equal(
+    mergeV8NodeOptions('--import file:///warm.mjs', { maxSemiSpaceMb: 2, maxOldSpaceMb: 384 }),
+    '--import file:///warm.mjs --max-semi-space-size=2 --max-old-space-size=384',
+  );
+  assert.equal(
+    mergeV8NodeOptions('--max-old-space-size=512', { maxSemiSpaceMb: 2, maxOldSpaceMb: 384 }),
+    '--max-old-space-size=512 --max-semi-space-size=2',
+  );
+  assert.equal(
+    mergeV8NodeOptions('--max-semi-space-size 4 --max-old-space-size 512', { maxSemiSpaceMb: 2, maxOldSpaceMb: 384 }),
+    '--max-semi-space-size 4 --max-old-space-size 512',
+  );
+  const node = '/usr/bin/node';
+  assert.equal(
+    standaloneNodeEnv('trade', [node, 'dist/index.js'], {}, node).NODE_OPTIONS,
+    '--max-semi-space-size=2 --max-old-space-size=384',
+  );
+  assert.equal(
+    standaloneNodeEnv('test-venue', [node, 'local-test-stack.mjs', '__serve-test-venue'], {}, node).NODE_OPTIONS,
+    '--max-semi-space-size=2 --max-old-space-size=384',
+  );
+  assert.equal(
+    standaloneNodeEnv('edge', [node, 'dist/index.js'], {}, node).NODE_OPTIONS,
+    '--max-semi-space-size=2 --max-old-space-size=256',
+  );
+  assert.equal(
+    standaloneNodeEnv('trade-2', [node, 'dist/index.js'], {}, node).NODE_OPTIONS,
+    '--max-semi-space-size=2 --max-old-space-size=384',
+  );
+  assert.equal(
+    standaloneNodeEnv('trade', [node, 'dist/index.js'], { NODE_OPTIONS: '--max-old-space-size=512' }, node).NODE_OPTIONS,
+    '--max-old-space-size=512 --max-semi-space-size=2',
+  );
+  assert.equal(standaloneNodeEnv('ledger', ['/usr/bin/svc-ledger'], {}, node).NODE_OPTIONS, undefined);
+  assert.equal(
+    standaloneNodeEnv('customer', [node, 'local-test-site.mjs'], { NODE_OPTIONS: '--max-semi-space-size=1 --max-old-space-size=64' }, node)
+      .NODE_OPTIONS,
+    '--max-semi-space-size=1 --max-old-space-size=64',
+  );
+}
+
+{
   const { TEST_CHAIN_ID } = await import('./local-test-facts.mjs');
   const { loadProfile, profileEnvFor } = await import('./owner-settings.mjs');
   assert.equal(TEST_CHAIN_ID, 84532, "a TEST signature never counts on Base's real network, 8453");
