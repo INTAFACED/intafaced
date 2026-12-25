@@ -3,8 +3,8 @@ import { money, percent } from '../../base/format.ts';
 import { brief, dollars, pct, plain } from './figures.ts';
 
 describe('figures of the sheet', () => {
-  // Catches: one amount written two ways, a cent apart, because the float behind 0.415 lies just under the half
-  // (project-state#5647); both ways are valid text, so types and lint can't tell.
+  // Catches: one amount written two ways, a cent apart, because the float behind 0.415 lies just under the half.
+  // Both ways are valid text, so types and lint can't tell.
   it('rounds a half up, as every exact amount in the app does', () => {
     expect(dollars(-0.415)).toBe('−$0.42');
     expect(dollars(1.005)).toBe('$1.01');
@@ -18,7 +18,7 @@ describe('figures of the sheet', () => {
     expect(pct(-0.00001)).toBe('0.00%');
   });
 
-  // Catches: a share multiplied by 100 as a float, which moves it off the half before it is rounded (project-state#5647).
+  // Catches: a share multiplied by 100 as a float, which moves it off the half before it is rounded.
   it('rounds a percentage from the share itself', () => {
     expect(pct(0.00145, 2)).toBe('+0.15%');
     expect(pct(-0.00415, 2)).toBe('−0.42%');
