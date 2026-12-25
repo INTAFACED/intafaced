@@ -2,13 +2,17 @@ import type { ComponentType, ReactNode } from 'react';
 import type { Market } from '../../../plug';
 import { Shell, useShell, useMarket, State, useFeed, usePlug, val } from '../core';
 import type { BoxProps } from '../parts';
+import { later } from '../../columns/later.tsx';
 import { BookBox, Trades } from './Book';
 import { Head } from '../look';
 import { Wallet, Watch } from './Markets';
 import { Ticket } from './Ticket';
-import { Activity, FeesSummary, FundingSummary } from './History';
 import { Ledger } from './Ledger';
 import { AfterLine } from '../after';
+
+const Activity = later<{ funding?: boolean }>(() => import('./History').then((m) => m.Activity));
+const FeesSummary = later(() => import('./History').then((m) => m.FeesSummary));
+const FundingSummary = later(() => import('./History').then((m) => m.FundingSummary));
 
 /** What a box draws when the market it needs isn't there. */
 function Missing() {

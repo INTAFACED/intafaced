@@ -5,10 +5,13 @@
 import type { JSX } from 'react';
 import type { Row } from '../../base/command/index.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
-import { useLive } from '../../base/use-live.ts';
+import { useLive, usePart } from '../../base/use-live.ts';
 import type { Change, Dec, Known, Live, MarketId, Plug } from '../../plug.ts';
+import type { Gap } from '../../plug/money.ts';
 import type { Told } from '../../plug/rest.ts';
 import { inCents } from '../../base/total.ts';
+import { unreadHere } from '../columns/can.ts';
+import { SOME } from '../columns/state.tsx';
 import { Moved, Price, cash, many, pct, plain, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { known, type Page } from '../columns/trail.ts';
 import { gets } from '../columns/cents.ts';
@@ -16,6 +19,7 @@ import { became, told } from './since.ts';
 import { formsOf, namedIn } from './stage-ask.ts';
 import { ReadSum, readsTrading } from './read-told.tsx';
 import { useKept } from '../columns/kept.ts';
+import { notPaid, paidAsk, paidThen } from '../../base/paid-then.ts';
 import { asksRisk, asksToWalk, notKnown, toldOf } from './stage-told.ts';
 import { whatIf } from './sums.tsx';
 
@@ -117,9 +121,32 @@ export function useAskedTime(plug: Plug, text: string): object {
     holdings = useLive<unknown>(risk ? plug.holdings : NEVER),
     risks = useLive<unknown>(risk ? (plug.dangers ?? NEVER) : NEVER),
     gaps = useLive<unknown>(risk ? (plug.money?.gaps ?? NEVER) : NEVER),
-    markets = useLive<unknown>(risk ? plug.markets : NEVER);
-  return useKept([time, trade, stops, holdings, risks, gaps, markets], () => (risk ? {} : time));
+    markets = useLive<unknown>(risk ? plug.markets : NEVER),
+    /** What somebody has is told with the places that weren't read, so the answer changes as soon as one of them answers or falls silent. */ mine =
+      /\b(i|my|mine)\b/i.test(t),
+    unread = usePart<readonly Gap[], string>(mine ? (plug.money?.gaps ?? NEVER) : NEVER, (all) => all.map((g) => g.id).join());
+  // What was paid is told from these two, and nothing here reads them otherwise: "fees this week" would wait for good.
+  const pays = !!plug.rest && (paidAsk(t) !== null || (/\b(fees?|funding)\b/i.test(t) && /\b(i|my|we|our)\b/i.test(t))),
+    paidFor = useLive<unknown>((pays && plug.rest?.paid) || NEVER),
+    events = useLive<unknown>(pays ? plug.events : NEVER);
+  return useKept([time, trade, stops, holdings, risks, gaps, markets, unread, paidFor, events], () => (risk || mine || pays ? {} : time));
 }
+/** "Fees this week", without a word of asking: the account's own answer, or why there is none now. */
+function shortly(plug: Plug, t: string): Asked | null {
+  const x = paidThen(plug, t);
+  if (!x) return null;
+  return x.told ? { ...x.told, foot: OWN } : unpaid(x);
+}
+/** What was paid can't be said, and why. */
+const unpaid = ({ title, words }: { title: string; words: readonly string[] }): Asked => ({
+  ...NOTHING,
+  title,
+  lines: [],
+  go: null,
+  page: ['Open Activity', { k: 'activity' }],
+  topic: { id: 'said', title, text: words, go: null },
+  foot: OWN,
+});
 /** What everything cost in that time. Where an engine doesn't tell it alone, it comes with what changed. */
 const feesOver = (plug: Plug, span: keyof typeof SPANS): Live<Dec | Change> => plug.fees?.(span) ?? plug.change(span, 'everything');
 /** What changed can't be said, and why. */
@@ -207,6 +234,7 @@ function whichMoved(plug: Plug, t: string): Asked | null {
     all = known(plug.daily?.assets?.read()) ?? [];
   if (!rows) return null;
   const mine = /\b(mine|own|my)\b/i.test(t) ? new Set((known(plug.holdings.read()) ?? []).map((h) => h.asset)) : null,
+    /** With a place unread, one of theirs that did more could lie there. */ part = !!mine && unreadHere(plug).length > 0,
     span = /\bmonth\b/i.test(t) ? 'month' : /\bweek\b/i.test(t) ? 'week' : 'day',
     only = /\b(coins?|crypto\w*|tokens?)\b/i.test(t)
       ? 'crypto'
@@ -243,8 +271,8 @@ function whichMoved(plug: Plug, t: string): Asked | null {
   return {
     ...NOTHING,
     title: none
-      ? `Nothing ${mine ? 'of yours ' : ''}${way < 0 ? 'fell' : 'rose'} ${when}`
-      : `${name(first.a)} ${way < 0 ? 'fell' : way ? 'rose' : 'moved'} most ${when}${mine ? ', of what you own' : ''}`,
+      ? `Nothing ${part ? 'that could be read ' : mine ? 'of yours ' : ''}${way < 0 ? 'fell' : 'rose'} ${when}`
+      : `${name(first.a)} ${way < 0 ? 'fell' : way ? 'rose' : 'moved'} most ${when}${part ? ', of what could be read' : mine ? ', of what you own' : ''}`,
     go: null,
     page: [`Open ${name(first.a)}`, { k: 'coin', id: first.a.id }],
     common: !mine,
@@ -257,6 +285,8 @@ export function asked(plug: Plug, text: string, known_: boolean): Asked | null {
   const t = text.trim();
   // With a trade open the big line and its card answer that one. Who only owns coins is answered here.
   if ((whatIf(t) !== null && known(plug.positions.read())?.length) || (plug.copy && BRINGS.test(t))) return null;
+  const paid = known_ ? null : shortly(plug, t);
+  if (paid) return paid;
   if (plug.reading && readsTrading(t))
     return { ...NOTHING, title: 'Your trading', lines: [], go: null, page: ['Open Activity', { k: 'activity' }], foot: '', reads: true };
   const does = DOES.test(t) || (known_ && !ASKS.test(t)) || (!ASKS.test(t) && formsOf(plug, t).length > 0);
@@ -278,6 +308,9 @@ export function asked(plug: Plug, text: string, known_: boolean): Asked | null {
       (x.lines.length || x.days?.length || x.title.startsWith('No ')) &&
       x.title !== 'I can’t answer that yet' &&
       (!about || JSON.stringify([x.title, x.lines]).includes(about.symbol));
+  // one fee whose worth nobody knows: another sum would leave it out and not say so
+  const missing = own && !x && !about && plug.rest?.uncounted?.(t) ? notPaid(plug, t) : null;
+  if (missing) return unpaid(missing);
   return says ? { ...x, foot: OWN } : ((own ? paidFees(plug, t) : null) ?? (/\s/.test(t) ? notKnown(plug, t) : null));
 }
 /** The line says a whole trade, or all that it misses is being read. Then its own row stands, and no form that would ask for it again. */
@@ -328,12 +361,14 @@ const inkOf = (l: Told['lines'][number] & { good?: boolean }): string =>
           : '';
 /** How much of it they own, wherever it lies. */
 function Yours({ of }: { of: string }): JSX.Element | null {
-  const all = (useKnown(usePlug().holdings) ?? []).filter((h) => h.asset === of && cmp(h.amount, '0') > 0);
+  const plug = usePlug(),
+    all = (useKnown(plug.holdings) ?? []).filter((h) => h.asset === of && cmp(h.amount, '0') > 0);
+  useLive<unknown>(plug.money?.gaps ?? NEVER);
   if (!all.length) return null;
   return (
     <p>
       <span>
-        You own{' '}
+        {unreadHere(plug, of).length ? `${SOME}:` : 'You own'}{' '}
         {many(
           all.reduce((n, h) => add(n, h.amount), '0'),
           5,

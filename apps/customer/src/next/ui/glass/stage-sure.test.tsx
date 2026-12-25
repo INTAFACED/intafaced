@@ -42,6 +42,7 @@ import { asked, useAskedTime } from './asked.tsx';
 import { useLines as macLines } from './home.tsx';
 import { EndsFoot, WhatSum } from './sums.tsx';
 import { Everything } from './stage-lists.tsx';
+import { Big, Press } from './stage-parts.tsx';
 import { LostIs, Receipt, Review } from './stage-sure.tsx';
 import { ENTER } from '../../base/keys.ts';
 import { still } from '../../base/known.ts';
@@ -134,6 +135,45 @@ test('a review hands focus to Allow trading and needs a fresh Enter to start it 
   } finally {
     vi.useRealTimers();
     box.remove();
+  }
+});
+
+// Catches: "Allow trading · Enter" under an amount, where Enter did nothing. The amount has the keyboard from the start.
+test('Enter in the amount presses the button that carries its sign, once, and a permission only after its words were seen', async () => {
+  let started = 0,
+    asked = 0;
+  const step = { words: 'Allow trading', start: async () => void started++ },
+    go = (): void => void asked++;
+  const form = (next: typeof step | undefined): JSX.Element => (
+    <div className="form">
+      <Big label="You pay" value="50" set={() => {}} go={go} />
+      <Press press={go} step={next}>
+        Review
+      </Press>
+    </div>
+  );
+  vi.useFakeTimers();
+  try {
+    draw(form(undefined));
+    const enter = (repeat = false): void =>
+      act(
+        () =>
+          void box
+            .querySelector('input')!
+            .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, repeat })),
+      );
+    enter();
+    expect([asked, started]).toEqual([1, 0]);
+    draw(form(step));
+    enter();
+    expect([asked, started]).toEqual([1, 0]);
+    await act(async () => void vi.advanceTimersByTime(SEEN));
+    enter(true);
+    expect([asked, started]).toEqual([1, 0]);
+    enter();
+    expect([asked, started]).toEqual([1, 1]);
+  } finally {
+    vi.useRealTimers();
   }
 });
 
@@ -452,6 +492,23 @@ test('a trade that isn’t in the list yet is not known yet, and never closed', 
   expect(seen(half, {})).toBe('Your order filled');
   expect(seen(half, { left: { side: 'long', size: '2.46' } })).toBe('SOL is smaller now');
   expect(seen(half, { left: null }, [long])).toBe('SOL is closed');
+  expect(box.textContent).not.toContain('Protected now');
+});
+
+// Catches: "BTC long is open" with no word about its stop while the trade isn't in the list yet, as if the stop hadn't gone with it (25 Dec 2026).
+test('the stop that went out with a trade is said as being read until the trade is there', () => {
+  const markets = cell([partial<Market>({ id: 'SOL-PERP', base: 'SOL', kind: 'perp', priceStep: () => '0.001' })]),
+    positions = cell<readonly Position[]>([]),
+    out = { result: 'accepted', filled: '2', price: '60', orders: ['0x1'], protected: true, left: { side: 'long', size: '2' } } as Outcome,
+    opens = { do: 'open', market: 'SOL-PERP', side: 'long', kind: 'market', stop: '55' } as Draft;
+  show(opens, out, { records: cell<readonly OrderRecord[]>([]), markets, positions });
+  expect(box.textContent).toContain('SOL long is open');
+  expect(box.textContent).toContain('Protected nowbeing read');
+  const stop = partial<Exit>({ trigger: '55', covers: '1' });
+  act(() => positions.set([partial<Position>({ market: 'SOL-PERP', side: 'long', size: '2', stop, target: null, guardsRead: 'known' })]));
+  expect(box.textContent).toContain('Protected nowall of it, at 55');
+  expect(box.textContent).not.toContain('Protected nowbeing read');
+  show({ ...opens, stop: 'none' } as Draft, out, { records: cell<readonly OrderRecord[]>([]), markets, positions: cell([]) });
   expect(box.textContent).not.toContain('Protected now');
 });
 
