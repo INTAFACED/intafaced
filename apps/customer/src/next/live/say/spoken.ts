@@ -564,6 +564,14 @@ const PROTECTED_DANGER_WORDS = new Set([
   'biggest',
   'smallest',
   'sole',
+  'double',
+  'triple',
+  'quadruple',
+  'halve',
+  'doppelt',
+  'verdoppel',
+  'verdoppeln',
+  'dreifach',
 ]);
 
 /** Common function words / articles / pronouns / prepositions that can legitimately stand between a verb and an asset (NOT unknown coin names!). */
@@ -736,7 +744,18 @@ const SAFE_FUNCTION_WORDS = new Set([
   'gleich',
   'einfach',
   'ganz',
+  'ganze',
+  'ganzen',
+  'gesamt',
+  'gesamte',
+  'gesamten',
   'komplett',
+  'komplette',
+  'kompletten',
+  'aktuelle',
+  'aktuellen',
+  'volle',
+  'vollen',
   'noch',
   'nochmal',
   'wieder',
@@ -1942,15 +1961,17 @@ function rewriteNaturalClauses(
     .replace(/\ball\s+of\s+it\b/gi, '')
     .replace(/\b(?:with\s+)?(?:a\s+|my\s+|the\s+)?stop\s+at\s+/gi, 'stop ');
 
-  // Only strip bare "perp/futures/spot/coins" modifiers when a listed market or group noun is present (preserves "close my perp" refusal!).
-  const hasAnyMarketOrGroup =
-    /\b(?:all|everything|book|positions?|longs|shorts)\b/i.test(s) ||
-    s
-      .toLowerCase()
-      .split(/[^a-z0-9:-]+/)
-      .some((w) => w.length >= 2 && lookup.exact.has(w) && !/^(?:me|not|move|s)$/.test(w));
-  if (hasAnyMarketOrGroup) {
+  // Only strip bare "perp/futures/spot/coins" modifiers when a named listed market is present (and never strip "spot"/"coins" on group closes like "close all my coins" / "close all spot"!).
+  const nonExceptPart = s.replace(/\b(?:except|but|besides|apart\s+from|other\s+than|excluding|außer|ausser)\b.*$/i, '');
+  const hasNamedMarket = nonExceptPart
+    .toLowerCase()
+    .split(/[^a-z0-9:-]+/)
+    .some((w) => w.length >= 2 && lookup.exact.has(w) && !/^(?:me|not|move|s)$/.test(w));
+  const hasGroup = /\b(?:all|everything|book|positions?|longs|shorts)\b/i.test(s);
+  if (hasNamedMarket) {
     s = s.replace(/(?<!-)\b(?:perps?|perpetual|futures?|spot|coins)\b/gi, '');
+  } else if (hasGroup) {
+    s = s.replace(/(?<!-)\b(?:perps?|perpetual|futures?)\b/gi, '');
   }
 
   // Put `long`/`short` BEFORE the coin when written as "<coin> long/short <size>"
@@ -2042,7 +2063,12 @@ function applyDictationHomophones(input: string, lookup: ReturnType<typeof marke
 }
 
 /** Hard safety veto scanner: runs BEFORE open-vocabulary chatter stripping! */
-function scanSafetyVetoes(postCorrectionText: string, rawBeforeRewrite: string, originalRaw: string): SpokenOutcome | null {
+function scanSafetyVetoes(
+  postCorrectionText: string,
+  rawBeforeRewrite: string,
+  originalRaw: string,
+  lookup: ReturnType<typeof marketLookup>,
+): SpokenOutcome | null {
   const low = postCorrectionText.toLowerCase();
 
   // 1. Foreign currency attached to a number OR non-US dollar currency anywhere in raw input (checked on BOTH pre-number and post-number text!)
@@ -2108,6 +2134,29 @@ function scanSafetyVetoes(postCorrectionText: string, rawBeforeRewrite: string, 
       kind: 'veto',
       field: 'stop',
       words: 'Spot coins don’t use leverage or attached stops. Buy the spot coin without them, or use futures.',
+      next: [],
+    };
+  }
+
+  // 3c. Group spot/coin closes ("close all my coins", "close all spot", "close half of my coins", "sell all spot holdings", "close all my spot except btc")
+  // NEVER silently close perp positions when the person asked to close spot coins!
+  const beforeExceptRaw = rawBeforeRewrite.replace(/\b(?:except|but|besides|apart\s+from|other\s+than|excluding|außer|ausser)\b.*$/i, '');
+  const hasTargetMarketRaw = beforeExceptRaw
+    .toLowerCase()
+    .split(/[^a-z0-9:-]+/)
+    .some((w) => w.length >= 2 && lookup.exact.has(w) && !/^(?:me|not|move|s)$/.test(w));
+  if (
+    !hasTargetMarketRaw &&
+    /\b(?:close|exit|flatten|cut|chop|sell|dump|liquidate|unwind|kill|halve|schließ\w*|schliess\w*|verkauf\w*)\b/i.test(rawBeforeRewrite) &&
+    /\b(?:all|everything|every|half|quarter|third|\d+(?:\.\d+)?%|alle|alles|hälfte|haelfte)\b/i.test(rawBeforeRewrite) &&
+    ((/\b(?:spot|coins?|holdings?|wallet|bags?|tokens?)\b/i.test(rawBeforeRewrite) &&
+      !/\b(?:perps?|perpetual|futures?|positions?|positionen|longs|shorts)\b/i.test(rawBeforeRewrite)) ||
+      (/\bspot\b/i.test(rawBeforeRewrite) && !/\b(?:perps?|perpetual|futures?)\b/i.test(rawBeforeRewrite)))
+  ) {
+    return {
+      kind: 'veto',
+      field: 'market',
+      words: 'Spot coins are sold one coin at a time — name the coin you want to sell.',
       next: [],
     };
   }
@@ -2692,7 +2741,7 @@ export function normalizeSpoken(raw: string, all: readonly Market[], owns = fals
   const rewritten = rewriteNaturalClauses(fixedDictation, owns, lookup);
 
   // Step 7: Hard Safety Veto Scanner (runs BEFORE open-vocabulary chatter stripping!)
-  const veto = scanSafetyVetoes(rewritten.text, fixedDictation, trimmed);
+  const veto = scanSafetyVetoes(rewritten.text, fixedDictation, trimmed, lookup);
   if (veto) return veto;
 
   // Step 8: Open-vocabulary chatter filter with strict safety-token preservation

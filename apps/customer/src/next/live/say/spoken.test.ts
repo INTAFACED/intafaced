@@ -541,6 +541,21 @@ describe('spoken trades', () => {
       // Closing an unlisted compound coin while holding ETH must also refuse.
       const closeClassic = run('close my ethereum classic right now');
       expect(closeClassic.draft).toBeNull();
+
+      // Group spot/coin closes must NEVER close perp positions, and "close my btc long and double it" must NEVER drop "double".
+      for (const line of [
+        'close all my coins',
+        'close all spot',
+        'close half of my coins',
+        'sell all my coins',
+        'close all spot positions',
+        'close all my spot except btc',
+        'close my btc long and double it',
+      ]) {
+        const r = run(line);
+        expect(r.draft, `must refuse "${line}"`).toBeNull();
+        expect(r.problems.length, `must explain refusal for "${line}"`).toBeGreaterThan(0);
+      }
     });
   });
 
