@@ -1,6 +1,6 @@
 /** The review, in the place of the form, and the receipt. What stands here is fixed by the engine; it is held until it fills, and it goes out once. */
 import { timeWords } from '../columns/locale.ts';
-import { useRef, useState, type JSX, type ReactNode } from 'react';
+import { Fragment, useRef, useState, type JSX, type ReactNode } from 'react';
 import { missingSays } from '../../base/aside.ts';
 import { cmp } from '../../base/dec.ts';
 import { did } from '../../base/command/did.ts';
@@ -91,6 +91,17 @@ function Lead({
     </header>
   );
 }
+/** Short sentences, each with its amount behind a colon. A line may end anywhere but inside an amount: a minus never stands alone. */
+const Sentences = ({ of }: { of: readonly (readonly [says: string, amount?: string])[] }): JSX.Element => (
+  <>
+    {of.map(([says, amount], i) => (
+      <Fragment key={says}>
+        {`${i ? '. ' : ''}${says}${amount ? ': ' : ''}`}
+        {amount ? <b>{amount}</b> : null}
+      </Fragment>
+    ))}
+  </>
+);
 /** What it would do at its two ends, in the same two places as in the form. */
 export function Ends({
   v,
@@ -120,15 +131,19 @@ export function Ends({
         <span>{s && sets && sets.stop !== 'keep' ? notSet('stop') : 'Stop'}</span>
         <strong className={s ? tone(stop.makes) : 'warn'}>{s ? makes(stop.makes) : 'None'}</strong>
         <small>
-          {s
-            ? [
-                `${far ? 'from now' : 'estimated'}, at ${priced(m, s)}${stop.whole ? ' for this order' : ''}`,
-                ...(past.stop ? [`${STOP_SAYS.since}: ${makes(past.stop)}`] : []),
-                ...(stop.near ? [`${STOP_SAYS.opened(priced(m, v.price))}: ${makes(stop.near)}`] : []),
-                ...(stop.reach ? [`${STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price))}: ${makes(stop.reach.makes)}`] : []),
-                ...(stop.whole ? [`The whole trade: ${makes(stop.whole)}`] : []),
-              ].join('. ')
-            : 'all of it can go'}
+          {s ? (
+            <Sentences
+              of={[
+                [`${far ? 'from now' : 'estimated'}, at ${priced(m, s)}${stop.whole ? ' for this order' : ''}`],
+                ...(past.stop ? [[STOP_SAYS.since, makes(past.stop)] as const] : []),
+                ...(stop.near ? [[STOP_SAYS.opened(priced(m, v.price)), makes(stop.near)] as const] : []),
+                ...(stop.reach ? [[STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price)), makes(stop.reach.makes)] as const] : []),
+                ...(stop.whole ? [['The whole trade', makes(stop.whole)] as const] : []),
+              ]}
+            />
+          ) : (
+            'all of it can go'
+          )}
         </small>
       </div>
       {target.held ? null : (
@@ -136,12 +151,16 @@ export function Ends({
           <span>{t && sets && sets.target !== 'keep' ? notSet('target') : 'Target'}</span>
           <strong className={t ? tone(target.makes) : ''}>{t ? makes(target.makes) : 'None'}</strong>
           <small>
-            {t
-              ? [
-                  `${near ? 'from now, ' : ''}at ${priced(m, t)}`,
-                  ...(past.target ? [`${STOP_SAYS.since}: ${makes(past.target)}`] : []),
-                ].join('. ')
-              : 'you close it yourself'}
+            {t ? (
+              <Sentences
+                of={[
+                  [`${near ? 'from now, ' : ''}at ${priced(m, t)}`],
+                  ...(past.target ? [[STOP_SAYS.since, makes(past.target)] as const] : []),
+                ]}
+              />
+            ) : (
+              'you close it yourself'
+            )}
           </small>
         </div>
       )}

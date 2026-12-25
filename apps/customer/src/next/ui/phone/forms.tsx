@@ -1198,9 +1198,12 @@ export function ExitForm({
           </Finger>
         </div>
         <div className="facts">
-          <Fact name={ahead ? aheadSays(brings) : stops ? `If it fires, ${it} makes` : 'If it gets there, you make'}>
-            {brings ? <span className={tone(brings)}>{makes(brings)}</span> : '–'}
-          </Fact>
+          {/* One that can't be set makes nothing: why stands below, and at the button. */}
+          {brings || trouble?.weight !== 'stops' ? (
+            <Fact name={ahead ? aheadSays(brings) : stops ? `If it fires, ${it} makes` : 'If it gets there, you make'}>
+              {brings ? <span className={tone(brings)}>{makes(brings)}</span> : '–'}
+            </Fact>
+          ) : null}
           {past ? (
             <Fact name={STOP_SAYS.since}>
               <span className={tone(past)}>{makes(past)}</span>

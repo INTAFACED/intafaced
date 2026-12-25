@@ -3420,10 +3420,11 @@ body {
     height: 1px;
     background: var(--hair);
   }
-  /* with large letters, or on a narrow phone, a name takes a second line: it is never cut */
+  /* with large letters, or on a narrow phone, a name takes a second line: it is never cut, nor broken inside a word */
   & > span {
     flex: 1;
-    min-width: 0;
+    min-width: min-content;
+    overflow-wrap: break-word;
     padding: 6px 0;
     line-height: 16px;
     white-space: normal;
@@ -3441,6 +3442,12 @@ body {
   &.warn > span,
   &.warn > b {
     color: var(--warn);
+  }
+  /* this one is a sentence, and takes a second line before it leaves its name no room */
+  &.warn > b {
+    min-width: 0;
+    white-space: normal;
+    text-wrap: balance;
   }
   &.head {
     min-height: 36px;

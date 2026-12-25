@@ -592,10 +592,12 @@ function lists(plug: Plug, t: string): Asked | null {
           ? `Your trades are worth ${round(div(v, held, 'half-up'), 1, 'half-up').replace(/^(-?\d+)$/, '$1.0')} times what lies in trading`
           : 'What lies in trading isn’t known now'
         : 'You have no open trade',
-      [...open]
-        .sort((x, y) => Number(y.leverage) - Number(x.leverage))
-        .slice(0, 6)
-        .map((p) => says(`${b(p.market)} ${p.side}, ${usd(p.value, false).split('.')[0]}`, `${p.leverage}×`)),
+      upTo(
+        MOST,
+        [...open].sort((x, y) => cmp(y.leverage, x.leverage)),
+        (p) => says(`${b(p.market)} ${p.side}, ${usd(p.value, false)}`, `${p.leverage}×`),
+        (more, rest) => says(`${more} trades`, usd(tot(rest.map((p) => p.value)), false)),
+      ),
       ['What comes next', { k: 'next' }],
     );
   }
@@ -1059,14 +1061,16 @@ function person(plug: Plug, t: string): Asked | null {
     const all = (known(plug.money?.people.read()) ?? []).filter((x) => x.times > 0).sort((x, y) => (y.lastSent ?? 0) - (x.lastSent ?? 0));
     return say(
       all.length ? `You sent money to ${all.length === 1 ? 'one person' : `${all.length} people`}` : 'You sent money to nobody yet',
-      all
-        .slice(0, 6)
-        .map((p) =>
+      upTo(
+        MOST,
+        all,
+        (p) =>
           says(
             p.name ?? `${p.address.slice(0, 6)}…${p.address.slice(-4)}`,
             `${p.times === 1 ? 'once' : `${p.times} times`}${p.lastSent ? `, last on ${day(p.lastSent)}` : ''}`,
           ),
-        ),
+        (more) => says(`${more} people`, ''),
+      ),
       ['Send money', { k: 'people' }],
     );
   }

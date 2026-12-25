@@ -1006,8 +1006,13 @@ function One({
         set={set}
       />
       <div className="f-if">
-        <span>{ahead ? aheadSays(brings) : stops ? `If it fires, ${it} makes` : `If it gets there, ${it} makes`}</span>
-        <strong className={tone(brings)}>{brings ? makes(brings) : '–'}</strong>
+        {/* One that can't be set makes nothing: why stands right below. */}
+        {brings || trouble?.weight !== 'stops' ? (
+          <>
+            <span>{ahead ? aheadSays(brings) : stops ? `If it fires, ${it} makes` : `If it gets there, ${it} makes`}</span>
+            <strong className={tone(brings)}>{brings ? makes(brings) : '–'}</strong>
+          </>
+        ) : null}
         {past ? (
           <small>
             {STOP_SAYS.since}, {priced(m, p.entry)}: {makes(past)}.
