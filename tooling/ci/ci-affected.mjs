@@ -70,8 +70,8 @@ export function outsideReaders(files, root = ROOT) {
 const isOutside = (f) => !PRODUCT_DIRS.test(f) && !isRustFile(f) && (/^(?:tooling|\.github)\//.test(f) || isGateFile(f));
 const outside = (files) => files.map(posix).filter((f) => isOutside(f) && !FULL_TRIGGERS.some((t) => matchesPrefix(f, t)));
 
-// The new front. Today's app reaches it only through the door (app/next-door.ts, held by next/wall.test.ts), so until the
-// launch a change in there waits for its own tests and not for today's screens (project-state decision PR #5549).
+// The app's own folder. Everything outside reaches it only through the door (app/next-door.ts, held by next/wall.test.ts), so
+// until the launch a change in there waits for its own tests alone (project-state decision PR #5549).
 const NEXT_FRONT = 'apps/customer/src/next/';
 export const NEXT_SHARD = 'next';
 export const onlyNextFront = (files, early = building) =>

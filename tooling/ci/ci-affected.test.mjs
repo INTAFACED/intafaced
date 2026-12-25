@@ -190,7 +190,7 @@ test('base and trigger: merge-base, run-everything events, edges', () => {
 });
 
 // Catches: a change outside the new front, or one at the launch, that runs only the new front's own tests.
-test("until the launch a change in the new front alone waits for its own tests, and never for today's screens", () => {
+test("until the launch a change in the app's own folder alone waits for its own tests", () => {
   const next = ['apps/customer/src/next/live/act.ts', 'apps/customer/src/next/AGENTS.md'];
   assert(onlyNextFront(next, true));
   assert(!onlyNextFront(next, false), 'at the launch it runs everything the Customer app has');

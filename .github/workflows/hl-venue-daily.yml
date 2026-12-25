@@ -5,7 +5,7 @@
 # main's journeys never see the key: they replay the recordings kept in git strictly (`hl-recorded`). This run shows the
 # venue still answers in the shapes those hold, and commits nothing: a red run opens or updates one issue, and the next
 # green run closes it. When a venue file asks for something new, commit its recording from the run's `hl-recordings` artifact.
-# `next-hl-venue` (the new front) and the `J-wallet-*-hl-venue` files keep no recording: they walk signing itself (session, orders, exits, withdrawal) and ask the
+# The `next-hl-*` walks keep no recording: they walk signing itself (session, orders, exits, withdrawal) and ask the
 # exchange and the chain directly after each step (tests/real-app/exchange-reads.mjs), because on play money nobody on the beta
 # signs for the exchange any more (project-state decision PR #5418, #16632). One day costs the wallet about 1.6 TEST USDC.
 # The key is used only from main's own copy of this file (the owner allowed a capped testnet-only key in CI from main,

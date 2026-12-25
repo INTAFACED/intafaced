@@ -9,15 +9,15 @@ Every call from the app to a service, or from one service to another, is one rec
 1. Write it with `defineProcedure` (`packages/contracts/src/procedure.ts`) in the service's records file. Copy `packages/contracts/src/tax-procedures.ts`, and give it at least one `accept` and one `refuse` sample.
 2. Mount it with one handler in the service's `mountRecords` call. Copy `services/svc-identity/src/saved-recipients.router.ts`, or `crates/svc-tax/src/wire.rs` for Rust. In a router that isn't made from records yet, use `mountRecord(RECORD, handler, refusalOf)` from `@intafaced/contracts/procedure-mount`.
 3. Run `pnpm --filter @intafaced/contracts procedures:write`. It refuses a record that no server mounts. Never edit what it writes.
-4. Call it from the app with `api.call(RECORD, input)`. Copy `useLotBook` in `apps/customer/src/features/money/screen/pnl-source.ts`. A check on the reply that every caller needs goes in the record's `accept`. One that only this caller needs goes in `api.call`'s `accept` option.
+4. Call it from the app with `api.call(RECORD, input)`. Copy `apps/customer/src/next/live/usual.ts`. A check on the reply that every caller needs goes in the record's `accept`. One that only this caller needs goes in `api.call`'s `accept` option.
 
-## 2. A feature is one folder with one entry
+## 2. A screen lives in `next/` and knows only the plug
 
-**This part and part 4 are about today's front.** A new screen is built in `apps/customer/src/next/`, and [its page](../../apps/customer/src/next/AGENTS.md) says what it may import.
+The app is `apps/customer/src/next/`, and [its page](../../apps/customer/src/next/AGENTS.md) says what a change there may import and how it reaches the beta. The app before it left (project-state decision PR #5630) and waits in git at the tag `before-old-app-2026-12-25`: bring a page back by building it here, never by copying its screen.
 
-Every room lives in `apps/customer/src/features/<area>/`, with its screens, calls and words together. A screen whose id is in `apps/customer/src/app/screens.ts` is that feature's `screen/` folder.
-
-Other code imports a feature only through `features/<area>/index.ts`. Copy `apps/customer/src/features/money/index.ts`: it holds only re-exports and types. A lazy loader lives in a file of its own inside the feature, such as `features/trade/loaders.ts`.
+- **A screen** is a folder in `ui/`. It reads and acts only through `plug.ts`, and takes shared parts from `base/`.
+- **What it reads or does** is a field of the plug, filled by `live/`. A field nobody has yet is added as optional, with a comment.
+- **What it takes from `features/`** is plain code: calls, sums and the sign-in (`next/wall.test.ts`). A new screen never goes there.
 
 ## 3. Each piece of state has one owner
 
@@ -29,12 +29,11 @@ Other code imports a feature only through `features/<area>/index.ts`. Copy `apps
 
 Held by these, which floor 4 includes: `tooling/ci/boundary-scan.mjs` (another service's tables or code), `pnpm scan:custody` (`tooling/ci/custody-scan.mjs`), `LedgerClient` itself (it has no raw `post`), `garden/no-raw-ledger-post`, `garden/no-hand-post-outcome` and `garden/no-unlocked-read-modify-write`.
 
-## 4. There is one way to do each thing in today's front
+## 4. There is one way to do each thing in the app
 
-- **Load data** with `useSource` (`apps/customer/src/data/hooks.ts`) or `useResource` (`apps/customer/src/shared/resource.ts`).
-- **Add a page** in two places: its row in `apps/customer/src/app/rooms/<area>.ts`, and its branch in the area's `features/*/<Area>Routes.tsx` (`person` is `AccountRoutes`, `web3` is `ProtocolRoutes`). A row with a `screen` id is drawn by that feature's `screen/` folder instead; a new id goes in `app/screen-types.ts` and `app/screens.ts` first. The beta shows only the pages in `app/beta-screens.json`: add the route under `rooms` there by hand.
+- **Load a person's data** with `own` (`next/live/account.ts`), so that it belongs to one account and leaves with it. Copy `next/live/usual.ts`.
+- **Add a page** in `next/places.ts`, which gives every room its address. A page with an address of its own also goes in `app/next-paths.ts`, so that its files are fetched at once.
 - **A part you only move** keeps its exact output, bugs included.
-- **Open live streams** only with `useLiveSocket`.
 
 ## 5. A service is put together in one place
 
