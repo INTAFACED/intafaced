@@ -1,0 +1,186 @@
+name: Measure ten real builds with full and scoped dependency installs
+on:
+  push:
+    branches: [measure/ten-agent-graph-5643]
+permissions:
+  contents: read
+jobs:
+  compare:
+    name: Build ${{ matrix.case_id }}
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        include:
+          - case_id: 18593
+            revision: 206654fd788938c62b5c942bfc909bc53222bd10
+            test: next/live/moves/listed.test.ts
+            order: 0
+          - case_id: 18588
+            revision: 750da522a37b53ac8a0e757070ab5c17388d4045
+            test: venue/fill-origins.test.ts
+            order: 1
+          - case_id: 18590
+            revision: 5255225956a40fe2fcf910919a076e7533c7f343
+            test: next/ui/phone/sheet.test.tsx
+            order: 0
+          - case_id: 18586
+            revision: d4bb48b731b66a1e6c7db40dcdca59fa9a6a2bdd
+            test: next/ui/glass/activity-history.test.tsx
+            order: 1
+          - case_id: 18572
+            revision: f354010a71d97ac414fa9508a12570883fd49483
+            test: next/live/money/cents.test.ts
+            order: 0
+          - case_id: 18546
+            revision: eed56f7867c1d52e9d2b39ce32a968c8c6f13675
+            test: next/desk-way.test.ts
+            order: 1
+          - case_id: 18539
+            revision: ae202ef93ce14d71de0253a2ae049b792e3ab1e4
+            test: features/protocol/venue-wallet/venue-wallet.test.ts
+            order: 0
+          - case_id: 18536
+            revision: 9335670c143a3e9945fab123c0c15ef84455b495
+            test: next/live/you/wallets.test.ts
+            order: 1
+          - case_id: 18514
+            revision: 3b55818e2d465597293ef312526769c4b453512e
+            test: next/ui/desk/parts/ticket.test.tsx
+            order: 0
+          - case_id: 18457
+            revision: 0f7a5a6de62c9e4f797773cdc0b20b35f80fcd04
+            test: next/live/money/moves.test.ts
+            order: 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+      REV: ${{ matrix.revision }}
+      CASE_ID: ${{ matrix.case_id }}
+      TEST_FILE: ${{ matrix.test }}
+      ORDER: ${{ matrix.order }}
+      START_UTC: 1798191537
+      PNPM_MAX_WORKERS: 2
+      GOMAXPROCS: 2
+      RAYON_NUM_THREADS: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.revision }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Compare independent builds and named tests
+        run: |
+          python3 -u - <<'PY'
+          import json, os, time, pathlib, subprocess, resource, hashlib, shutil
+          from collections import defaultdict
+          P=pathlib.Path
+          out=P(os.environ['RUNNER_TEMP'])/'compare'
+          out.mkdir()
+          base=P.cwd()
+          case=os.environ['CASE_ID']
+          test='src/'+os.environ['TEST_FILE']
+          folder='services/svc-trade' if case=='18588' else 'apps/customer'
+          name='@intafaced/'+folder.split('/')[-1]
+          stamp=lambda: round(time.time(),3)
+          def git(*args):
+              return subprocess.check_output(['git',*args],text=True).strip()
+          assert git('rev-parse','HEAD')==os.environ['REV']
+          assert (base/folder/test).is_file()
+          print('FIXTURES',case,git('rev-parse','HEAD'),name,test,stamp())
+          def memory(pids):
+              # Walk ancestry, including compilers which change process group.
+              by_parent=defaultdict(list)
+              for f in P('/proc').glob('[0-9]*/stat'):
+                  try:
+                      cols=f.read_text().rsplit(')',1)[1].split()
+                      by_parent[int(cols[1])].append(int(f.parent.name))
+                  except (IndexError,OSError,ValueError):pass
+              seen = list(pids)
+              for pid in seen: seen.extend(by_parent[pid])
+              rss=pss=nc=0
+              for pid in seen:
+                  try:
+                      with open('/proc/%s/smaps_rollup'%pid) as fp:
+                          for l in fp:
+                              if l.startswith('Pss:'):pss+=int(l.split()[1])
+                              elif l.startswith('Rss:'):rss+=int(l.split()[1])
+                      nc+=1
+                  except (OSError,ValueError): pass
+              return rss,pss,nc
+          
+          def run(stage,args,root):
+              print('START',case,mode,stage,stamp())
+              t=prev=time.monotonic()
+              previous=area=peak=0
+              a=resource.getrusage(resource.RUSAGE_CHILDREN)
+              log=out/(mode+stage+'.log')
+              with log.open('w') as fp:
+                  p=subprocess.Popen(args,cwd=root,stdout=fp,stderr=fp,env={**os.environ,'TURBO_CACHE_DIR':str(out/('turbo-'+mode))})
+              while p.poll() is None:
+                  m=memory([p.pid])[1]/1024
+                  now=time.monotonic()
+                  peak=max(m,peak)
+                  area+=(m+previous)*(now-prev)/2
+                  prev=now
+                  previous=m
+                  time.sleep(.12)
+              b=resource.getrusage(resource.RUSAGE_CHILDREN)
+              print('RESULT',case,mode,stage,stamp(),round(b.ru_utime+b.ru_stime-a.ru_utime-a.ru_stime,2),round(time.monotonic()-t,2),round(peak),round(area),p.returncode)
+              if p.returncode:
+                  print('FAIL',stage,log.read_text()[-1200:])
+                  raise RuntimeError(stage)
+          
+          def outputs(root):
+              files={str(f.relative_to(root)):hashlib.sha256(f.read_bytes()).hexdigest() for f in (root/folder/'dist').rglob('*') if f.is_file()}
+              assert files
+              return files
+          
+          args=['install','--frozen-lockfile','--ignore-scripts','--prefer-offline','--child-concurrency=2','--network-concurrency=4']
+          # Prefill pnpm's content store once. The two measured trees start empty.
+          subprocess.run(['pnpm',*args,'--reporter=silent'],check=True)
+          roots={}
+          for k in ('all','scoped'):
+              roots[k]=out/k
+              git('worktree','add','--detach','-q',str(roots[k]),'HEAD')
+          # One start line for independent hosted workers. Never delay a late runner.
+          delay=float(os.environ['START_UTC'])-time.time()
+          if 0<delay<130:time.sleep(delay)
+          reference=None
+          previous=None
+          for mode in (['all','scoped'] if os.environ['ORDER']=='0' else ['scoped','all']):
+              root=roots[mode]
+              filters=[] if mode=='all' else ['--filter=intafaced','--filter='+name+'...','--filter=@intafaced/db...','--filter=@intafaced/telemetry...']
+              if mode=='scoped':
+                  graph=json.loads((root/'turbo.json').read_text())['tasks']
+                  for action in ('build','test'):
+                      for need in graph.get(name+'#'+action,{}).get('dependsOn',[]):
+                          if need.startswith('@intafaced/') and need.endswith('#build'):
+                              filters.append('--filter='+need.split('#')[0]+'...')
+              run('install',['pnpm',*dict.fromkeys(filters),*args],root)
+              n=sum((p.parent/'node_modules').is_dir() for p in root.glob('*/*/package.json'))
+              print('LAYOUT',case,mode,n)
+              for key,version in json.loads((root/folder/'package.json').read_text())['dependencies'].items():
+                  if version.startswith('workspace:'):
+                      assert (root/folder/'node_modules'/key).resolve(strict=True).is_relative_to(root)
+              run('build',[str(root/'node_modules/.bin/turbo'),'run','build','--concurrency=2','--filter='+name],root)
+              built=outputs(root)
+              print('BUILT',case,mode,len(built),sum((root/k).stat().st_size for k in built))
+              report=out/(mode+'.json')
+              run('test',[str(root/'node_modules/.bin/vitest'),'run',test,'--reporter=json','--outputFile='+str(report)],root/folder)
+              result=json.loads(report.read_text())
+              rows=sorted((str(P(f['name']).relative_to(root/folder)),r['fullName'],r['status']) for f in result['testResults'] for r in f['assertionResults'])
+              assert result['success'] and rows and all(f==test and s=='passed' for f,_,s in rows)
+              print('PASSED',case,mode,test,len(rows))
+              if reference is None: reference=rows; previous=built
+              else:
+                  assert reference==rows
+                  diff=[k for k in set(built)|set(previous) if built.get(k)!=previous.get(k)]
+                  if diff:print('DIFFERENT',len(diff),sorted(diff)[:6])
+                  assert not diff
+                  print('ALL_MATCH',case,len(built),len(rows))
+          PY
