@@ -12,8 +12,10 @@ import { isOld } from '../old.ts';
 import { whileAway } from '../waits.ts';
 import { sendMoney } from './deeds.ts';
 import { doneLine, limitLine, moveLine } from './limits.ts';
+import { DOING } from './lines.ts';
 import type { Shelf } from './markets.ts';
 import { BEGUN, NEAR, fits, plain, typedOf } from './match.ts';
+import { priceWord } from './numbers.ts';
 import type { Act, Do, Row, Seen } from './rows.ts';
 import { askWord, val, wording } from './rows.ts';
 import { saleOf, type SaleAsk } from './sale.ts';
@@ -588,12 +590,25 @@ export function answer(s: Seen, names: Shelf, text: string): Row | null {
 // ---------------------------------------------------------------- a price alert
 
 const TELL = String.raw`(?:alert|alarm|tell me|notify me|remind me|ping me|wake me|let me know)`;
+/** An alert knows no size and no deed: "alert on half of link at 8.6" is one about link. */
+const BESIDE = new Set(
+  'a an my of all half third quarter part some new long short position trade so i can and then price alerts'.split(' '),
+);
 export function alertLine(s: Seen, names: Shelf, text: string): Row | null {
   const alerts = s.plug.daily?.alerts,
     t = text.trim().toLowerCase();
   if (!alerts || !new RegExp(`(^|\\s)${TELL}(\\s|$)`).test(t)) return null;
   const again = /\b(again|every time|always)\b/.test(t),
-    words = t
+    exact = (w: string): boolean => {
+      const k = plain(w).replaceAll(' ', '');
+      return !!k && (names.calls.has(k) || names.said.has(k));
+    },
+    all = t.split(/\s+/),
+    { price: priceAt, amounts, more } = priceWord(all, exact),
+    raw = priceAt === null ? undefined : all[priceAt],
+    words = all
+      .filter((_, i) => i !== priceAt && !amounts.includes(i) && !more.includes(i))
+      .join(' ')
       .replace(new RegExp(TELL), ' ')
       .replace(
         /\b(again|every time|always|when|if|once|on|for|at|to|is|hits?|reaches|gets|goes|falls|drops|rises|above|below|over|under|the|price|me|it|by)\b/g,
@@ -601,8 +616,11 @@ export function alertLine(s: Seen, names: Shelf, text: string): Row | null {
       )
       .split(/\s+/)
       .filter(Boolean);
-  const raw = words.find((w) => /^[+−-]?\$?[\d.]/.test(w)),
-    name = words.filter((w) => w !== raw).join(' '),
+  const typed = words.join(' '),
+    left = words.filter((w) => !BESIDE.has(w)),
+    // "Alert me to close half of link at 8.6": the one name in it.
+    alone = left.filter((w) => !DOING.has(w) && exact(w)),
+    name = exact(typed) ? typed : exact(left.join(' ')) ? left.join(' ') : alone.length === 1 ? alone[0]! : typed,
     m = name ? marketBy(s, names, name) : s.here ? (names.by.get(s.here) ?? null) : null;
   const make = (title: string, note: string, off: string | null, acts: readonly Act[] = []): Row => ({
     id: 'alert',
@@ -619,6 +637,7 @@ export function alertLine(s: Seen, names: Shelf, text: string): Row | null {
   if (!m) return name ? null : make('Tell me at a price', 'alert btc 90000', 'Which market?');
   const could = name ? unsure(s, names, name) : [];
   if (could.length) return { ...make('Tell me at a price', could.map((x) => x.base).join(', '), WHICH), next: eachOf(could, text, name) };
+  if (more.length) return make(`Tell me about ${m.base}`, '', 'Which price? An alert takes one.');
   if (!raw) return make(`Tell me about ${m.base}`, `alert ${m.base.toLowerCase()} ${markOf(s, m) ?? '90000'}`, 'At which price?');
   const mark = markOf(s, m),
     n = /^([+−-])?(.+?)(%)?$/.exec(raw)!,

@@ -1,6 +1,6 @@
 /** What Enter opens is what was typed, never what the line before it meant. */
 import { afterEach, expect, it, vi } from 'vitest';
-import type { Account, Draft, Live, Market, Order, Plug, Quote } from '../../plug.ts';
+import type { Account, Draft, Live, Market, Order, Plug, Position, Quote } from '../../plug.ts';
 import type { Copied, CopyNow, Found } from '../../plug/copy.ts';
 import type { Before, Security, Telling } from '../../plug/person.ts';
 import { Command } from './command.ts';
@@ -8,6 +8,8 @@ import { did } from './did.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
 const ETH = partial<Market>({ id: 'ETH-PERP', base: 'ETH', quote: 'USDC', name: 'Ethereum', kind: 'perp', group: 'crypto', open: true });
+type Daily = NonNullable<Plug['daily']>;
+type Value<L> = L extends Live<infer T> ? T : never;
 const live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
 const DRAFTS: Record<string, Draft> = {
   'close half': { do: 'close', market: 'ETH-PERP', share: '0.5', kind: 'market' },
@@ -406,3 +408,63 @@ it.each(['add 20 margin to eth', 'eth add 20 margin', 'increase eth margin by 20
     expect(box.read().rows[0]).toMatchObject({ id: 'line', note: '20.00 USDC' });
   },
 );
+
+// Catches: "stop on half of eth" and "take profit eth" with "Close half" under them, and an alert that isn't one because it says "half".
+it('offers no close and no order under words about a stop, a target or an alert', () => {
+  const eth = partial<Position>({
+      market: 'ETH-PERP',
+      side: 'long',
+      leverage: '2',
+      value: '1500',
+      profit: '1',
+      size: '1',
+      entry: '1500',
+      mark: '1500',
+    }),
+    look = vi.fn(() => ({ way: 'up' as const, away: null, problem: null })),
+    mine: Plug = {
+      ...plug,
+      markets: live([{ ...ETH, sizeStep: '0.01', priceStep: () => '0.1' }]),
+      positions: live([{ ...eth, stop: null, target: null }]),
+      quote: () => live(partial<Quote>({ mark: '1500' })),
+      daily: partial<Daily>({
+        alerts: partial<Daily['alerts']>({
+          ...live(partial<Value<Daily['alerts']>>({ list: [], watched: 'always' })),
+          ways: partial<Daily['alerts']['ways']>(live([])),
+          look,
+        }),
+        assets: live([]),
+        lists: partial<Daily['lists']>(live([])),
+        inbox: partial<Daily['inbox']>(live(partial<Value<Daily['inbox']>>({ list: [], unread: 0 }))),
+        asset: () => ({ read: () => ({ is: 'loading' }), watch: () => () => undefined }),
+        find: () => [],
+      }),
+    },
+    box = new Command(mine, { here: () => 'ETH-PERP', open: () => undefined });
+  vi.stubGlobal('reportError', (error: unknown) => {
+    throw error;
+  });
+  box.open();
+  for (const line of ['stop on half of eth', 'stop eth', 'take profit eth', 'take profit on half of eth', 'target eth', 'sl half eth']) {
+    box.type(line);
+    expect([
+      line,
+      box
+        .read()
+        .rows.map((r) => r.title)
+        .filter((t) => /close|sell|buy|add|turn/i.test(t)),
+    ]).toEqual([line, []]);
+  }
+  for (const line of [
+    'alert half of eth at 1700',
+    'alert on 5 eth at 1700',
+    'alert on 50% of eth at 1700',
+    'tell me when half my eth is at 1700',
+  ]) {
+    box.type(line);
+    expect([line, box.read().rows[0]?.title]).toEqual([line, 'Tell me when ETH rises to 1,700.0']);
+    expect(look).toHaveBeenLastCalledWith({ market: 'ETH-PERP', price: '1700', again: false });
+  }
+  box.type('close half eth');
+  expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Close half');
+});

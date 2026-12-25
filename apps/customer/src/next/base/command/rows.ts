@@ -923,6 +923,10 @@ const ALSO: Readonly<Record<string, string>> = {
 };
 /** Where the reader of trades knows better what is still missing. */
 const TRADES = /:(long|short|half|part|close|flip|add)$/;
+/** What sells or buys, and the words that ask for it. "Take profit link" and "stop on half of link" don't, so nothing of the kind stands under them. */
+const ENDS = new Set(['long', 'short', 'half', 'half entry', 'part', 'close', 'flip', 'add']),
+  WAITS = /\b(?:stops?|stop ?loss|sl|protect|targets?|tp|take (?:\S+ )*profits?|alerts?|alarm)\b/,
+  NOW = /\b(?:close|exit|out|off|flip|reverse|reduce|trim|sell|buy|add)\b/;
 const actRow = (s: Seen, from: Row, id: string, a: Act): Row => ({
   ...step(
     s,
@@ -982,7 +986,9 @@ function actRows(s: Seen, names: Shelf, typed: string): Row[] {
         seen ? 'Nothing to add.' : 'Nothing to take out.',
       ),
     ];
+  const waits = WAITS.test(typed) && !NOW.test(typed);
   return menuOf(s, names, id)
+    .filter(({ act }) => !(waits && ENDS.has(act.id)))
     .filter(
       ({ act }) =>
         (fits(

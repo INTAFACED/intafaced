@@ -6,7 +6,7 @@ import { numberWords } from '../columns/locale.ts';
 import { add, cmp, mul, toPixel } from '../../base/dec.ts';
 import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
 import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/match.ts';
-import { numbersIn } from '../../base/command/numbers.ts';
+import { numbersIn, priceWord } from '../../base/command/numbers.ts';
 import { marketsOf } from '../../base/command/rows.ts';
 import { describe } from '../../base/command/words.ts';
 import { heldIn, type Held } from '../../base/held.ts';
@@ -154,8 +154,13 @@ const DEEDS: readonly (readonly [Deed, RegExp])[] = [
   ['withdraw', /^(?:withdraw|cash ?out|take (?:my |some )?(?:money|cash|dollars|funds) out|take out)\b/],
   ['add', /^(?:deposit|top ?up|add (?:some |more )?(?:money|funds|cash|dollars|usdc))\b/],
   ['alert', new RegExp(`^${SET}(?:price )?(?:alert|alarm)\\b|^(?:tell|notify|ping|remind|warn|ring|alert) me\\b`)],
-  ['target', new RegExp(`^${SET}(?:target|take ?profit|tp)\\b`)],
-  ['stop', new RegExp(`^${SET}(?:stop(?:[- ]?loss)?|sl)\\b`)],
+  [
+    'target',
+    new RegExp(
+      `^${SET}(?:target|take ?profits?|tp)\\b|^take (?:(?:half|a third|a quarter|part|some|\\d+ ?%) )?(?:of )?(?:the |my )?profits?\\b`,
+    ),
+  ],
+  ['stop', new RegExp(`^${SET}(?:stop(?:[- ]?loss)?|sl)\\b|^(?:buy|sell)[- ]stop\\b|^protect\\b`)],
   ['long', /^(?:go )?long\b/],
   ['short', /^(?:go )?short\b/],
   ['send', /^(?:send|pay|transfer|wire)\b/],
@@ -213,6 +218,12 @@ export function formsOf(plug: Plug, text: string): readonly Opens[] {
       },
     ];
   }
+  // "Sell eth stop 1500": where the reader asks whether the stop of an open trade is meant, that stop is the form, and none that sells or buys.
+  if (first && /^(buy|sell|close)$/.test(deed) && EXIT_IN.test(rest)) {
+    const { draft, problems, next } = plug.say(t, null),
+      [, exit, at] = (!draft && next.length === 1 && /^\S+ (stop|target) (\S+)$/.exec(next[0]!)) || [];
+    if (exit && at) return opens(plug, next[0]!, exit as Deed, at, first, '').map((o) => ({ ...o, note: problems[0]?.words ?? o.note }));
+  }
   const all =
     /^(send|withdraw|add)$/.test(deed) || t.startsWith('get ')
       ? []
@@ -236,6 +247,7 @@ export function formsOf(plug: Plug, text: string): readonly Opens[] {
         .map((o) => ({ ...o, which: true as const }))
     : opens(plug, t, deed, rest, could[0] ?? first, could.length ? '' : lost);
 }
+const EXIT_IN = /\b(?:stop|stop-?loss|sl|target|tp|take ?profit)\b/;
 const TOPS = /\btop(?:s|ping)?[- ]?(?:\S+ )??(?:itself )?ups?\b|\btop-?ups?\b/;
 const ITSELF = /\bauto(?:matic(?:ally)?)?\b|\b(?:by|on) (?:itself|its own)\b|\bitself\b/;
 const ENDED = /^(?:stop|end|cancel|disable|remove|no(?: more)?|(?:switch|turn) off)\b|\boff$/;
@@ -307,6 +319,8 @@ function inDollars(said: string): string | null {
     );
   return n < 0 ? null : all.map((w, i) => (i === n ? `$${w}` : w)).join(' ');
 }
+const STOP_SAID = /\b(?:stop(?:[- ]?loss)?|sl)\b(?:\s+(?:at|to|is))?(?:\s*\$?\d[\d.]*k?\s*%?)?/g,
+  TARGET_SAID = /\b(?:target|tp|take[- ]?profit)\b(?:\s+(?:at|to|is))?(?:\s*\$?\d[\d.]*(?:k|r)?\s*%?)?/g;
 /** What may stand beside a trade's name when all of it, or half, ends at the price there is now. Any other word is an amount, a price or a condition. */
 const ENDS = words(
   'a an the my our your of in on out it its this that them these those one ones please now half all whole entire everything position positions trade trades long longs short shorts perp worst best losing loser losers winning winner winners red green',
@@ -326,13 +340,24 @@ function priceIn(rest: string): { at: string | null; meets: boolean; left: strin
     left: `${rest.slice(0, hit.index)} ${rest.slice(hit.index + hit[0].length)}`.trim(),
   };
 }
+const callsIt = (a: Asset | null, w: string): boolean => !!a && [a.symbol, ...(a.name ?? '').split(' ')].some((n) => n.toLowerCase() === w);
+/** The price of a stop, a target or an alert. "On 20 link" or "half" is no price, and "5%" none either: then the form asks. */
+function aimIn(rest: string, a: Asset | null, whole: string): { at: string | null; part: boolean } {
+  const all = rest.split(/\s+/),
+    { price, amounts } = priceWord(all, (w) => callsIt(a, w)),
+    n = price === null ? null : /^\$?(\d+(?:\.\d+)?)(k)?$/.exec(all[price]!);
+  return {
+    at: n ? String(Number(n[1]) * (n[2] ? 1000 : 1)) : null,
+    part: amounts.length > 0 || /\b(?:half|third|quarter|part)\b|\d ?%.* profits?\b/.test(whole),
+  };
+}
 /** The first number of some words, and what it counts. "5%" is no price and no amount: then the form asks. */
 function numberIn(said: string, a: Asset | null): { n: RegExpExecArray | null; sum: string | null; coins: boolean } {
   const n = /(\$)?\s*(\d+(?:\.\d+)?)(k)?\s*(\$|usdc?|dollars?|bucks|[a-z]+)?/.exec(said);
   return {
     n,
     sum: n && !/\d\s*(%|percent)/.test(said) ? String(Number(n[2]) * (n[3] ? 1000 : 1)) : null,
-    coins: !!n && !!a && !n[1] && !!n[4] && [a.symbol, ...(a.name ?? '').split(' ')].some((w) => w.toLowerCase() === n[4]),
+    coins: !!n && !n[1] && !!n[4] && callsIt(a, n[4]),
   };
 }
 /** `lost`: what was asked for by a name nobody here has. */
@@ -352,7 +377,8 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
     thing = (id: string): Asset | null => known(plug.daily?.asset(id).read()),
     at = (x: Asset): Position | undefined => positions.find((p) => x.markets.includes(p.market)),
     has = (x: Asset): string => String(holdings.filter((h) => h.asset === x.symbol).reduce((n, h) => n + toPixel(h.amount), 0));
-  const { n, sum, coins } = numberIn(rest, a);
+  const { n, sum, coins } = numberIn(rest, a),
+    aim = aimIn(rest, a, t);
   /** What may stand as the amount of money that moves: "0.5 btc" is no 0.5 dollars, and "$50 of btc" no 50 btc. Otherwise it stays open. */
   const goes = (asset: string | undefined): string | null =>
       !n
@@ -423,12 +449,23 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         `Open ${nameOf(x)}`,
       );
     // The engine reads what was said of it; without a stop in the sentence the form asks for one.
-    const said = saidOf(rest),
+    const typed = saidOf(rest),
       name = whereOf(plug, x) ? market : x.symbol.toLowerCase(),
+      say = (words: string) => plug.say(`${side} ${name} ${words}${/\b(stop|sl)\b/.test(words) ? '' : ' no stop'}`, null),
       read = (words: string) => {
-        const { draft } = plug.say(`${side} ${name} ${words}${/\b(stop|sl)\b/.test(words) ? '' : ' no stop'}`, null);
+        const { draft } = say(words);
         return draft?.do === 'open' ? draft : null;
       },
+      // "Short 5 ant stop 40": what is wrong with the stop or the target is said, and the form keeps the rest without it.
+      wrong = typed
+        ? say(typed).problems.find((p) => p.weight === 'stops' && !p.reading && (p.field === 'stop' || p.field === 'target'))
+        : undefined,
+      said = wrong
+        ? typed
+            .replace(wrong.field === 'stop' ? STOP_SAID : TARGET_SAID, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+        : typed,
       dollars = coins ? null : inDollars(said),
       d = said ? (read(said) ?? (dollars ? read(dollars) : null)) : null,
       // No amount yet: the rest is read beside one that isn't shown.
@@ -456,11 +493,13 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         ...(stop ? [`stop ${price(stop)}`] : []),
       ].join(', '),
       // Never a part dropped without a word: the form would go on with its own leverage, and at once.
-      said && !more
-        ? 'I can’t read all of that. Check every field before you go on.'
-        : amount && !stop
-          ? `${note} Say where it stops.`
-          : note,
+      wrong
+        ? wrong.words
+        : said && !more
+          ? 'I can’t read all of that. Check every field before you go on.'
+          : amount && !stop
+            ? `${note} Say where it stops.`
+            : note,
       {
         k: 'trade',
         id: x.id,
@@ -504,7 +543,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       ].join(', '),
       chases
         ? `A coin can only wait for a ${way === 'buy' ? 'lower' : 'higher'} price than now.`
-        : /\b(?:stop|stop-?loss|sl|target|tp|take ?profit)\b/.test(rest)
+        : EXIT_IN.test(rest)
           ? 'A coin gets its stop and its target once it is yours: this leaves them out.'
           : note,
       { k: 'swap', id: x.id, way, ...(amount ? { amount } : {}), ...(price ? { at: price } : {}) },
@@ -680,19 +719,25 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
     case 'stop':
     case 'target': {
       const set = (p: Held, x: Asset): Opens => {
-        const now = p[deed];
+        const now = p[deed],
+          // On the wrong side of the price, or a word nobody knows: said here, where the price that was typed goes on.
+          why = a && aim.at && plug.say(t, null).problems.find((x) => x.weight === 'stops' && !x.reading && x.field !== 'market')?.words;
         return of(
           deed,
           x,
           `${now ? 'Move' : 'Set'} the ${deed} of ${p.coin ? `the ${x.symbol} you own` : baseOf(plug, p.market)}`,
-          now
-            ? `It stands at ${numberWords(Number(now.trigger), { maximumFractionDigits: 6 })}.`
-            : p.read !== 'known'
-              ? `Its ${deed} can’t be read right now, so it may have one.`
-              : deed === 'stop'
-                ? 'It has none: all of it can go.'
-                : 'It has none yet.',
-          { k: 'exit', id: x.id, market: p.market, what: deed, ...(sum && a ? { at: sum } : {}) },
+          aim.part && a
+            ? `It covers all of your ${p.coin ? x.symbol : `${baseOf(plug, p.market)} ${p.side}`}, not a part of it.`
+            : why
+              ? why
+              : now
+                ? `It stands at ${numberWords(Number(now.trigger), { maximumFractionDigits: 6 })}.`
+                : p.read !== 'known'
+                  ? `Its ${deed} can’t be read right now, so it may have one.`
+                  : deed === 'stop'
+                    ? 'It has none: all of it can go.'
+                    : 'It has none yet.',
+          { k: 'exit', id: x.id, market: p.market, what: deed, ...(aim.at && a ? { at: aim.at } : {}) },
           'Say where',
         );
       };
@@ -710,12 +755,12 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         of(
           deed,
           x,
-          sum && a
-            ? `Tell me when ${nameOf(x)} reaches ${numberWords(Number(sum), { maximumFractionDigits: 8 })}`
+          aim.at && a
+            ? `Tell me when ${nameOf(x)} reaches ${numberWords(Number(aim.at), { maximumFractionDigits: 8 })}`
             : `Tell me about ${nameOf(x)}`,
-          sum && a ? 'You can still change the price.' : note,
-          { k: 'alert', id: x.id, market: marketOf(plug, x), ...(sum && a ? { at: sum } : {}) },
-          sum && a ? 'Go on' : 'Say at which price',
+          aim.at && a ? 'You can still change the price.' : note,
+          { k: 'alert', id: x.id, market: marketOf(plug, x), ...(aim.at && a ? { at: aim.at } : {}) },
+          aim.at && a ? 'Go on' : 'Say at which price',
           'bell',
         );
       return a
