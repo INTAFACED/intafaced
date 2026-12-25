@@ -460,6 +460,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         style={{ zIndex: 21 + z * 2, ...(types && top ? between(keys, tall(p)) : {}) }}
         role="dialog"
         aria-modal="true"
+        inert={!on}
         data-page={p.k}
         data-id={sheet.id}
         tabIndex={-1}
