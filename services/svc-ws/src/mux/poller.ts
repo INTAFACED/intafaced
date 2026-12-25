@@ -9,11 +9,41 @@ const CANDLE_POLL_BUCKETS = 2;
 const CANDLE_POLL_LIMIT = CANDLE_POLL_BUCKETS + 1;
 const UNLISTED_RETRY_MS = 2_000;
 const CANDLE_JITTER_MS = 50;
+const MAX_SCALED_CANDLE_POLL_MS = 60_000;
+const CANDLE_BACKOFF_BASE_MS = 5_000;
+const CANDLE_BACKOFF_MAX_MS = 60_000;
+const CANDLE_BACKOFF_FACTOR = 3;
+
+const CANDLE_POLL_MULTIPLIER: Readonly<Record<MuxInterval, number>> = {
+  '1m': 1,
+  '3m': 3,
+  '5m': 5,
+  '15m': 7.5,
+  '30m': 10,
+  '1h': 15,
+  '2h': 15,
+  '4h': 15,
+  '12h': 30,
+  '1d': 30,
+  '1w': 30,
+};
+
+export function candlePollIntervalMs(baseMs: number, interval: MuxInterval): number {
+  const cap = Math.max(baseMs, MAX_SCALED_CANDLE_POLL_MS);
+  return Math.min(cap, Math.max(baseMs, Math.round(baseMs * CANDLE_POLL_MULTIPLIER[interval])));
+}
+
+interface CandleBackoff {
+  readonly failures: number;
+  readonly retryAt: number;
+}
 
 export interface MuxPollerOptions {
   readonly tickerPollMs: number;
   readonly candlePollMs: number;
   readonly flushMs: number;
+  readonly candleBackoffBaseMs?: number;
+  readonly candleBackoffMaxMs?: number;
   readonly clock?: () => number;
 }
 
@@ -36,8 +66,9 @@ export class MuxPoller {
   #tickerBusy = false;
   #candlesBusy = false;
   readonly #candleSeeds = new Map<string, Promise<void>>();
-  readonly #lastCandleAttemptAt = new Map<string, number>();
-  readonly #candleLast = new Map<string, { at: number; candles: readonly WireCandle[] | null }>();
+  readonly #lastCandleAttemptAt = new Map<string, { at: number; intervalMs: number }>();
+  readonly #candleLast = new Map<string, { at: number; intervalMs: number; candles: readonly WireCandle[] | null }>();
+  readonly #candleBackoff = new Map<string, CandleBackoff>();
   readonly #unlistedAt = new Map<string, number>();
   #tickerLast: { at: number; rows: readonly TickerRow[] | null } | null = null;
 
@@ -80,8 +111,23 @@ export class MuxPoller {
 
   #candlesNeeded(): boolean {
     return (
-      this.#candles.connections > 0 || this.#candles.hasRetainedIdle || this.#candleLast.size > 0 || this.#lastCandleAttemptAt.size > 0
+      this.#candles.connections > 0 ||
+      this.#candles.hasRetainedIdle ||
+      this.#candleLast.size > 0 ||
+      this.#lastCandleAttemptAt.size > 0 ||
+      this.#candleBackoff.size > 0
     );
+  }
+
+  #recordCandleFailure(key: string, now: number, intervalMs: number): number {
+    const prev = this.#candleBackoff.get(key);
+    const failures = (prev?.failures ?? 0) + 1;
+    const base = this.#options.candleBackoffBaseMs ?? CANDLE_BACKOFF_BASE_MS;
+    const max = Math.max(base, this.#options.candleBackoffMaxMs ?? CANDLE_BACKOFF_MAX_MS);
+    const backoffMs = Math.min(max, base * CANDLE_BACKOFF_FACTOR ** (failures - 1));
+    const delayMs = Math.max(intervalMs, backoffMs);
+    this.#candleBackoff.set(key, { failures, retryAt: now + delayMs });
+    return delayMs;
   }
 
   #syncCandles(): void {
@@ -190,9 +236,15 @@ export class MuxPoller {
     const key = `${marketId}|${interval}`;
     const inFlight = this.#candleSeeds.get(key);
     if (inFlight) return inFlight;
-    const last = this.#candleLast.get(key);
     const now = this.#clock();
-    if (last !== undefined && now - last.at < this.#options.candlePollMs) {
+    const backoff = this.#candleBackoff.get(key);
+    if (backoff !== undefined && now < backoff.retryAt) {
+      this.#candles.markUnavailable(marketId, interval);
+      return;
+    }
+    const intervalMs = candlePollIntervalMs(this.#options.candlePollMs, interval);
+    const last = this.#candleLast.get(key);
+    if (last !== undefined && now - last.at < intervalMs) {
       if (last.candles !== null) this.#candles.ingest(marketId, interval, last.candles, now);
       else this.#candles.markUnavailable(marketId, interval);
       return;
@@ -205,10 +257,19 @@ export class MuxPoller {
     this.#candlesBusy = true;
     try {
       this.#candles.sweepIdle(this.#clock());
-      await Promise.all(this.#candles.activeKeys.map(({ marketId, interval }) => this.pollCandle(marketId, interval)));
-      const horizon = this.#clock() - 2 * this.#options.candlePollMs;
-      for (const [key, entry] of this.#candleLast) if (entry.at < horizon) this.#candleLast.delete(key);
-      for (const [key, at] of this.#lastCandleAttemptAt) if (at < horizon) this.#lastCandleAttemptAt.delete(key);
+      const active = this.#candles.activeKeys;
+      const activeKeys = new Set(active.map(({ marketId, interval }) => `${marketId}|${interval}`));
+      await Promise.all(active.map(({ marketId, interval }) => this.pollCandle(marketId, interval)));
+      const now = this.#clock();
+      for (const [key, entry] of this.#candleLast) {
+        if (!activeKeys.has(key) && now - entry.at >= 2 * entry.intervalMs) this.#candleLast.delete(key);
+      }
+      for (const [key, entry] of this.#lastCandleAttemptAt) {
+        if (!activeKeys.has(key) && now - entry.at >= 2 * entry.intervalMs) this.#lastCandleAttemptAt.delete(key);
+      }
+      for (const [key, backoff] of this.#candleBackoff) {
+        if (!activeKeys.has(key) && now >= backoff.retryAt) this.#candleBackoff.delete(key);
+      }
     } finally {
       this.#candlesBusy = false;
       if (this.#unsubCandles) this.#syncCandles();
@@ -220,28 +281,36 @@ export class MuxPoller {
     const inFlight = this.#candleSeeds.get(key);
     if (inFlight) return inFlight;
     const now = this.#clock();
+    const backoff = this.#candleBackoff.get(key);
+    if (backoff !== undefined && now < backoff.retryAt) return Promise.resolve();
+    const intervalMs = candlePollIntervalMs(this.#options.candlePollMs, interval);
     const last = this.#lastCandleAttemptAt.get(key);
-    if (last !== undefined && now - last < Math.max(0, this.#options.candlePollMs - CANDLE_JITTER_MS)) return Promise.resolve();
-    this.#lastCandleAttemptAt.set(key, now);
+    if (last !== undefined && now - last.at < Math.max(0, intervalMs - CANDLE_JITTER_MS)) return Promise.resolve();
+    this.#lastCandleAttemptAt.set(key, { at: now, intervalMs });
     const run = (async () => {
       try {
         const symbol = await lookUpMarket(this.#directory, () => this.#directory.symbolFor(marketId));
         if (symbol === null) {
-          this.#candleLast.set(key, { at: this.#clock(), candles: null });
+          const failedAt = this.#clock();
+          const retryInMs = this.#recordCandleFailure(key, failedAt, intervalMs);
+          this.#candleLast.set(key, { at: failedAt, intervalMs, candles: null });
           this.#candles.markUnavailable(marketId, interval);
-          this.#log.warn({ marketId }, 'ws: candle poll skipped — market has no listed symbol');
+          this.#log.warn({ marketId, retryInMs }, 'ws: candle poll skipped — market has no listed symbol');
           return;
         }
-        const now = this.#clock();
+        const fetchedAt = this.#clock();
         const span = MUX_INTERVAL_MS[interval];
-        const since = Math.floor(now / span) * span - span;
+        const since = Math.floor(fetchedAt / span) * span - span;
         const candles = await this.#candleSource.latest(symbol, interval, since, CANDLE_POLL_LIMIT);
-        this.#candleLast.set(key, { at: now, candles });
-        this.#candles.ingest(marketId, interval, candles, now);
+        this.#candleBackoff.delete(key);
+        this.#candleLast.set(key, { at: fetchedAt, intervalMs, candles });
+        this.#candles.ingest(marketId, interval, candles, fetchedAt);
       } catch (err) {
-        this.#candleLast.set(key, { at: this.#clock(), candles: null });
+        const failedAt = this.#clock();
+        const retryInMs = this.#recordCandleFailure(key, failedAt, intervalMs);
+        this.#candleLast.set(key, { at: failedAt, intervalMs, candles: null });
         this.#candles.markUnavailable(marketId, interval);
-        this.#log.warn({ marketId, interval, err: String(err) }, 'ws: candle poll failed — disclosing candles.unavailable');
+        this.#log.warn({ marketId, interval, retryInMs, err: String(err) }, 'ws: candle poll failed — disclosing candles.unavailable');
       } finally {
         this.#candleSeeds.delete(key);
       }
