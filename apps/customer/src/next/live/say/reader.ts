@@ -1454,7 +1454,15 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
   }
   const smaller = verbs.some((one) => SMALLER.includes(one.t.low));
   if (verb === 'cancel') {
-    if (except || only || named.length > 1 || (everything && named.length)) return no('market', 'Cancel takes one market, or all of them.');
+    const allOneMarketOrders =
+      everything &&
+      named.length === 1 &&
+      tk.some((t) => /^orders?$/i.test(t.low)) &&
+      tk.some((t) => t.low === 'all') &&
+      !tk.some((t) => t.low === 'everything');
+    if (except || only || named.length > 1 || (everything && named.length && !allOneMarketOrders)) {
+      return no('market', 'Cancel takes one market, or all of them.');
+    }
     if (stopAim !== undefined || targetAim !== undefined) {
       const what = stopAim !== undefined ? 'stop' : 'target';
       return no(

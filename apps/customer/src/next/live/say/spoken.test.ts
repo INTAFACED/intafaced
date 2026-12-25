@@ -1248,6 +1248,52 @@ describe('spoken trades', () => {
         stop: '1514.2',
         target: 'none',
       });
+
+      // 10. Real Chrome SODA transcription quirks (and negative safety guards)
+      expect(
+        run('Uh yeah so by 500 bucks of Bitcoin no wait make it ethereum and get me out if it drops 3%', {
+          profile: 'empty',
+          here: 'ETH-PERP',
+        }).draft,
+      ).toEqual<Draft>({
+        do: 'open',
+        market: 'ETH-PERP',
+        side: 'long',
+        size: { in: 'quote', amount: '500' },
+        kind: 'market',
+        stop: '1426',
+        target: 'none',
+      });
+      expect(run('Long Bitcoin $500 stopped 3%').draft).toEqual<Draft>({
+        do: 'open',
+        market: 'BTC-PERP',
+        side: 'long',
+        size: { in: 'quote', amount: '500' },
+        kind: 'market',
+        stop: '43698',
+        target: 'none',
+      });
+      expect(run('mach mal 200 Dollar long auf Bitcoin nein mach 300 Dollar mit 3% Stopp').draft).toEqual<Draft>({
+        do: 'open',
+        market: 'BTC-PERP',
+        side: 'long',
+        size: { in: 'quote', amount: '300' },
+        kind: 'market',
+        stop: '43698',
+        target: 'none',
+      });
+      expect(run('Cancel all my ethereum orders').draft).toEqual<Draft>({
+        do: 'cancel',
+        orders: 'all',
+        market: 'ETH-PERP',
+      });
+      for (const safeRefuse of [
+        'I got stopped at 43000 on btc',
+        'mach mal 200 Dollar long auf Bitcoin nein mach nicht',
+        'cancel all my buy orders on ethereum',
+      ]) {
+        expect(run(safeRefuse).draft, safeRefuse).toBeNull();
+      }
     });
   });
 });

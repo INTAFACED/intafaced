@@ -1,8 +1,8 @@
 import { dollars, shownOpenSums } from '../../base/dollars.ts';
 import { aheadAt, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
-import { useLayoutEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { Market, Step, Draft } from '../../plug';
-import { type Box, type Place, useCommand } from '../../base/command';
+import { type Box, type Place, type VoiceHook, useCommand, useVoice } from '../../base/command';
 import { feesPlace } from '../../base/nowhere';
 import { pageSize } from '../../base/size';
 import {
@@ -185,11 +185,13 @@ function Ask({ box }: { box: Box }) {
     </div>
   );
 }
-function List({ box, pasted }: { box: Box; pasted: { current: boolean } }) {
+function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; voice: VoiceHook }) {
   const p = usePlug(),
     s = box.state,
     c = box.command,
     preview = usePreviewMarket();
+  const voiceStatus =
+    voice.state.status === 'listening' ? 'Your voice stays on this computer. Nothing is sent by speaking.' : voice.state.notice;
   const line = s.rows.find((r) => r.thing.is === 'line')?.thing;
   const match = s.rows.find(
     (r) =>
@@ -206,6 +208,8 @@ function List({ box, pasted }: { box: Box; pasted: { current: boolean } }) {
         <input
           {...box.field}
           onPaste={(e) => {
+            if (voice.state.status === 'listening') voice.abort();
+            voice.clearNotice();
             // Preserve competing prices and targets for the reader. Collapsing
             // an idea to its first price could silently choose the wrong order.
             pasted.current = true;
@@ -220,19 +224,59 @@ function List({ box, pasted }: { box: Box; pasted: { current: boolean } }) {
             c.type(next);
           }}
           onDropCapture={() => {
+            if (voice.state.status === 'listening') voice.abort();
             pasted.current = true;
           }}
           onChange={(e) => {
+            if (voice.state.status === 'listening') voice.abort();
+            voice.clearNotice();
             if (!e.target.value) pasted.current = false;
             box.field.onChange(e);
           }}
-          placeholder="Search, trade or paste a public address"
+          placeholder="Search, trade or say what to do"
         />
         {s.ghost && (
-          <button tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={() => c.take()}>
+          <button
+            tabIndex={-1}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              voice.abort();
+              c.take();
+            }}
+          >
             {s.ghost}
             <kbd>Tab</kbd>
           </button>
+        )}
+        {voice.supported && (
+          <div className="voiceBar">
+            {voice.multiLang && (
+              <button
+                type="button"
+                className="voiceLang"
+                aria-label={`Speech language: ${voice.state.lang === 'de-DE' ? 'German' : 'English'}. Switch language`}
+                title={voice.state.lang === 'de-DE' ? 'Switch voice to English' : 'Switch voice to German'}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => voice.setLang(voice.state.lang === 'de-DE' ? 'en-US' : 'de-DE')}
+              >
+                {voice.state.lang === 'de-DE' ? 'DE' : 'EN'}
+              </button>
+            )}
+            <button
+              type="button"
+              className={'voiceBtn' + (voice.state.status === 'listening' ? ' listening' : '')}
+              aria-label="Speak a trade (on-device)"
+              aria-pressed={voice.state.status === 'listening'}
+              aria-busy={voice.state.status === 'downloading' || undefined}
+              title={voice.state.status === 'listening' ? 'Stop listening' : 'Speak a trade (on-device)'}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={voice.toggle}
+            >
+              <Icon name="mic" size={16} />
+              {voice.state.status === 'listening' && <span>Listening</span>}
+              {voice.state.status === 'downloading' && <span>Loading…</span>}
+            </button>
+          </div>
         )}
         <button onClick={box.close} aria-label="Close search">
           <kbd>Esc</kbd>
@@ -241,23 +285,61 @@ function List({ box, pasted }: { box: Box; pasted: { current: boolean } }) {
       <div className="scroll inkbody" {...box.list}>
         {waits && <WaitCard look={waits} />}
         {!preview && match?.is === 'market' && (
-          <PriceCard key={match.market.id} m={match.market} open={() => c.run(s.rows.find((r) => r.thing === match))} />
+          <PriceCard
+            key={match.market.id}
+            m={match.market}
+            open={() => {
+              voice.abort();
+              c.run(s.rows.find((r) => r.thing === match));
+            }}
+          />
         )}
         {s.groups.map((g, n) => (
           <div key={g.title + n} role="group" aria-label={g.title}>
             <div className="inkline">{g.title}</div>
-            {g.rows.map((r) => (
-              <RowView key={r.id} row={r} plug={p} props={box.row(r, ++i)} />
-            ))}
+            {g.rows.map((r) => {
+              const rowProps = box.row(r, ++i);
+              return (
+                <RowView
+                  key={r.id}
+                  row={r}
+                  plug={p}
+                  onSoundAlike={(altLine) => {
+                    if (voice.state.status === 'listening') voice.abort();
+                    c.type(altLine);
+                  }}
+                  props={{
+                    ...rowProps,
+                    onClick: () => {
+                      if (voice.state.status === 'listening') voice.abort();
+                      rowProps.onClick();
+                    },
+                  }}
+                />
+              );
+            })}
           </div>
         ))}
         {!s.rows.length && (s.loading ? <div className="pending">Searching…</div> : <Answer text={s.text} clear={() => c.type('')} />)}
       </div>
       {line?.is === 'line' && line.said.draft && <Effect draft={line.said.draft} />}
+      {voice.state.status === 'confirm-download' && voice.state.downloadPrompt && (
+        <div className="voiceAsk" role="region" aria-label="On-device voice download">
+          <span>{voice.state.downloadPrompt.text}</span>
+          <span className="voiceAskActs">
+            <button type="button" className="voiceAskGo" onMouseDown={(e) => e.preventDefault()} onClick={() => voice.confirmDownload()}>
+              {voice.state.downloadPrompt.failed ? 'Try again' : 'Download'}
+            </button>
+            <button type="button" className="voiceAskNo" onMouseDown={(e) => e.preventDefault()} onClick={() => voice.dismissDownload()}>
+              Not now
+            </button>
+          </span>
+        </div>
+      )}
       <div className="commandFoot">
         <img src={mark} alt="" width={16} />
         <span key={s.refused} role="status">
-          {dollars(s.hint ?? s.missing[0] ?? (p.mode === 'watching' ? 'View only' : ''))}
+          {dollars(s.hint ?? voiceStatus ?? s.missing[0] ?? (p.mode === 'watching' ? 'View only' : ''))}
         </span>
         {[...s.acts.slice(0, 2), ...s.acts.slice(2).filter((a) => a.id === 'save' && !!s.text)].map((a) => (
           <button
@@ -266,14 +348,26 @@ function List({ box, pasted }: { box: Box; pasted: { current: boolean } }) {
             tabIndex={-1}
             aria-disabled={!!a.off}
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => c.run(first, a.id)}
+            onClick={() => {
+              voice.abort();
+              c.run(first, a.id);
+            }}
           >
             {a.title}
             {a.key && <Shortcut keys={a.key} />}
           </button>
         ))}
         {!!s.acts.length && (
-          <button type="button" aria-expanded={!!s.menu} tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={() => c.toggle()}>
+          <button
+            type="button"
+            aria-expanded={!!s.menu}
+            tabIndex={-1}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              voice.abort();
+              c.toggle();
+            }}
+          >
             Actions
             <Shortcut keys="mod+k" />
           </button>
@@ -282,12 +376,24 @@ function List({ box, pasted }: { box: Box; pasted: { current: boolean } }) {
       {s.menu && (
         <div className="inkmenu">
           <div {...box.menuList}>
-            {s.menu.acts.map((a, index) => (
-              <div className={'k-act ' + (a.danger ? 'dangerAction' : '')} key={a.id} title={a.off} {...box.act(index)}>
-                <span>{a.title}</span>
-                {a.key && <Shortcut keys={a.key} />}
-              </div>
-            ))}
+            {s.menu.acts.map((a, index) => {
+              const actProps = box.act(index);
+              return (
+                <div
+                  className={'k-act ' + (a.danger ? 'dangerAction' : '')}
+                  key={a.id}
+                  title={a.off}
+                  {...actProps}
+                  onClick={() => {
+                    voice.abort();
+                    actProps.onClick();
+                  }}
+                >
+                  <span>{a.title}</span>
+                  {a.key && <Shortcut keys={a.key} />}
+                </div>
+              );
+            })}
             {!s.menu.acts.length && <small>No matching actions</small>}
           </div>
           <input {...box.menuField} placeholder="Search actions" />
@@ -424,6 +530,19 @@ export function Commands({ initial, reader, pasted }: { initial: string } & Retu
     visit: (to) => go(to.room, to.market, to.part),
   });
   const { command, state } = box;
+  const markets = val(useFeed(p.markets)) ?? [];
+  const voice = useVoice({
+    open: state.open && state.step === 'list',
+    markets,
+    onHear: (text, alts) => {
+      pasted.current = false;
+      command.say(text, alts);
+    },
+  });
+  const clearVoiceNotice = voice.clearNotice;
+  useEffect(() => {
+    if (state.refused) clearVoiceNotice();
+  }, [state.refused, clearVoiceNotice]);
   useLayoutEffect(() => {
     if (initial === AGAIN) {
       command.open();
@@ -446,14 +565,30 @@ export function Commands({ initial, reader, pasted }: { initial: string } & Retu
         {...box.window}
         className="cmdPanel"
         onKeyDownCapture={(e) => {
-          if (e.key === 'Escape' && !e.nativeEvent.isComposing && state.step === 'list' && preview && !state.menu) {
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === 'Escape') {
+            if (voice.state.status === 'confirm-download') {
+              e.preventDefault();
+              e.stopPropagation();
+              voice.dismissDownload();
+              return;
+            }
+            if (voice.state.status === 'listening') voice.abort();
+          } else if (
+            e.key === 'Enter' &&
+            voice.state.status === 'listening' &&
+            !(e.target instanceof HTMLButtonElement && e.target.closest('.voiceBar, .voiceAsk, .voiceAlt'))
+          ) {
+            voice.abort();
+          }
+          if (e.key === 'Escape' && state.step === 'list' && preview && !state.menu) {
             e.preventDefault();
             e.stopPropagation();
             box.close();
           }
         }}
       >
-        {state.step === 'list' ? <List box={box} pasted={pasted} /> : <Ask box={box} />}
+        {state.step === 'list' ? <List box={box} pasted={pasted} voice={voice} /> : <Ask box={box} />}
       </div>
     </Window>
   );

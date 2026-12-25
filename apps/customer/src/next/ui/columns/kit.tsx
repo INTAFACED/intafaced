@@ -268,6 +268,7 @@ const PATHS: Record<string, string> = {
   chart: 'M2.500 11.500l3.500-4 2.500 2 5-6',
   line: 'M2.500 8h11',
   card: 'M2.500 4h11v8h-11zM2.500 7h11',
+  mic: 'M8 2.2a2.2 2.2 0 0 0-2.2 2.2v3.4a2.2 2.2 0 0 0 4.4 0V4.4A2.2 2.2 0 0 0 8 2.2zM4 7.8a4 4 0 0 0 8 0M8 11.8v2.2M6 14h4',
 };
 export function Sign({ of }: { of: keyof typeof PATHS | string }): JSX.Element {
   return (
