@@ -310,7 +310,7 @@ export function Source({ phone = false }: { phone?: boolean }) {
                 house.leave?.({ room: 'replay' });
               }}
             >
-              Both futures ↗
+              Replay 10 minutes ↗
             </button>
           ) : null}
           {!snapshot && focus ? (

@@ -282,7 +282,7 @@ export function OutcomeView({
       ? cmp(top.diff, '0') === 0
         ? 'Same price effect across the markets. See each position below.'
         : `${coinOf(top.symbol)} contributed the most (${signedUsd(top.diff)}). ${fillText} See each market below.`
-      : fillText;
+      : fillText || (top ? `${coinOf(top.symbol)} · No simulated trades outside liquidation.` : '');
   const miss = finished ? missedStop(result, lastDecision, scenario) : null;
 
   const handleRestart = () => {
@@ -465,7 +465,10 @@ export function OutcomeView({
             <div className="rp-trader-change">
               <strong>Trader’s estimated change {signedUsd(result.traderChangeBeforeFunding)}</strong> · Worst eligible ten minutes,
               including public trades and fees before funding.
-              <div className="rp-dim">A holds the opening positions. B makes your decision. Neither repeats the trader’s later orders.</div>
+              <div className="rp-dim">
+                {result.identical ? 'A and B repeat the same decision.' : 'A holds the opening positions. B makes your decision.'} Neither
+                repeats the trader’s later orders.
+              </div>
             </div>
           )}
           <div className="rp-dim">
@@ -569,7 +572,7 @@ export function OutcomeView({
                   <span>{signedUsd(m.a)}</span>
                   <span>{signedUsd(m.b)}</span>
                   <strong className={deltaTone(m.diff)}>{signedUsd(m.diff)}</strong>
-                  {m.symbol && <small>{fillsFor(result, m.symbol)}</small>}
+                  <small>{m.symbol ? fillsFor(result, m.symbol) : 'Each market is rounded separately to cents.'}</small>
                 </div>
               ))}
             </section>
