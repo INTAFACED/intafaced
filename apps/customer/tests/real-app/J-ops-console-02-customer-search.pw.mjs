@@ -55,7 +55,7 @@ test('J-ops-console-02 #1 customer search by handle start and by email', async (
   const people = [];
   for (let n = 1; n <= PEOPLE; n++) {
     const who = {
-      handle: `${prefix}n${n}`,
+      handle: n === PEOPLE ? `miss${prefix}n${n}` : `${prefix}n${n}`,
       email: `${prefix}n${n}@local-test.invalid`,
       password: `TEST-${randomBytes(9).toString('base64url')}-9a`,
     };
