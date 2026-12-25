@@ -37,7 +37,7 @@ import { useReview } from '../columns/sure.tsx';
 import { dueWords, endWords, feeAhead, feeOf, hasLeft, outcomeOf, short, sumIn } from '../columns/outcome.ts';
 import { known, type Page } from '../columns/trail.ts';
 import { Hold } from './hold.tsx';
-import { Lens } from './parts.tsx';
+import { Dot, Lens } from './parts.tsx';
 import { sign } from './signs.ts';
 import { useGoing } from './stage-parts.tsx';
 import { useOn, useStill } from '../columns/kept.ts';
@@ -725,9 +725,6 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
 /** Exact fraction of an available balance (Quarter, Half), floored so it never overshoots or turns into scientific notation. */
 export const part = (most: Dec | null | undefined, by: number): Dec =>
   most && isDec(most) && cmp(most, '0') > 0 && Number.isInteger(by) && by > 0 ? div(most, String(by), 'floor') : '0';
-export const Dot = ({ name }: { name: string }): JSX.Element => (
-  <i className="m-dot">{name.startsWith('0x') ? <Sign of="person" /> : name.slice(0, 1).toUpperCase()}</i>
-);
 export function Copy({ text, words = 'Copy' }: { text: string; words?: string }): JSX.Element {
   const [said, tell] = useState('');
   useEffect(() => {

@@ -2687,6 +2687,33 @@ body {
     font-weight: 600;
   }
 }
+/* A sheet that is still on its way, or didn't come. It stands where the sheet will, and the way out is there at once. */
+.ph .later p[role='status'] {
+  animation: later 0.3s 0.5s backwards;
+}
+.ph .later-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgba(var(--g0), 0.46);
+  animation: later 0.2s;
+}
+.ph .later.over {
+  position: absolute;
+  z-index: 21;
+  left: 6px;
+  right: 6px;
+  bottom: max(6px, calc(var(--bottom) - 8px));
+  border-radius: calc(11px * var(--k));
+  background: rgba(var(--g2), 0.96);
+  outline: 0;
+  animation: later 0.2s 0.2s backwards;
+}
+@keyframes later {
+  from {
+    opacity: 0;
+  }
+}
 .ph .pick {
   padding-bottom: 4px;
   & .filter {

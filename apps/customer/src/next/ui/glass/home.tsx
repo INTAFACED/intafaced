@@ -32,7 +32,6 @@ import {
   priced,
   seenOf,
   tone,
-  useAsset,
   useKnown,
   useMarket,
   useOpen,
@@ -45,7 +44,7 @@ import { leads } from '../columns/can.ts';
 import { useLeft } from '../columns/left.ts';
 import { WhatChanged, Why, useLeftOut, useWhy } from '../columns/state.tsx';
 import { At, coinWas, money, tradeMade, tradeShare, useAt, went } from '../columns/times.tsx';
-import { baseOf, coinOf, idOf, known, largest, needs, pressOf, received, toldLines, type Need, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, idOf, known, needs, pressOf, received, toldLines, type Need, type Page } from '../columns/trail.ts';
 import { Hero } from './hero.tsx';
 import { Today, useVisits } from '../columns/today.tsx';
 import { Title, Track } from './parts.tsx';
@@ -54,9 +53,9 @@ import { Below } from './below.tsx';
 import { notYet } from './reach.ts';
 import { told, useSince } from './since.ts';
 import { Small, SmallOf } from './small.tsx';
-import { brief, CoinIs, Dock, type RoomProps } from './stage.tsx';
+import { brief, type RoomProps } from './stage-keys.ts';
 import { Guard } from '../columns/guard.tsx';
-import { TradeCard } from './stage-own.tsx';
+import { later } from '../columns/later.tsx';
 import { Tiles } from './tiles.tsx';
 import { shadeOf, useLook } from './tone.ts';
 import { useWould, type TradeThen } from './would.ts';
@@ -120,24 +119,7 @@ export const GlassHome = memo(function GlassHome({ under, dock }: { under: boole
   );
 });
 
-// The chart and its trade belong to the account on the left. A public read
-// has neither an order ticket nor access to the signed-in trader's holdings.
-function HomeDetail({ way, lead }: { way: RoomProps; lead: string | undefined }) {
-  const reading = useReading(),
-    plug = usePlug();
-  const positions = useKnown(plug.positions);
-  const market = reading?.focus?.market ?? positions?.find((p) => p.market === lead)?.market;
-  const id = market ? idOf(plug, market) : largest(plug);
-  const asset = useAsset(id);
-  if (reading?.snapshot)
-    return (
-      <Pane className="stage dock read-chart" edge={20}>
-        <CoinIs id={id} shown={null} free={false} readOnly />
-        {market ? <TradeCard market={market} a={asset} quiet borrowed={reading.borrowed} /> : null}
-      </Pane>
-    );
-  return <Dock {...way} trail={way.trail.length ? way.trail : [{ k: 'coin', id }]} />;
-}
+const HomeDetail = later<{ way: RoomProps; lead: string | undefined }>(() => import('./home-detail.tsx').then((m) => m.HomeDetail));
 
 function GlassBody({
   first,

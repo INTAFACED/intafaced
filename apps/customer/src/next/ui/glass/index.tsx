@@ -1,4 +1,6 @@
 /** The app outside the desk: dark liquid, glass on it, and one line that takes what you type. The desk is another product and looks like one. */
+// Before every other sheet: whatever is more particular than this stands later.
+import './veil.css';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type JSX } from 'react';
 import type { ProductProps, Visit } from '../../base/house.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
@@ -8,6 +10,7 @@ import { isOwn } from '../../places.ts';
 import type { Plug } from '../../plug.ts';
 import { Mark } from '../columns/mark.tsx';
 import { Guard } from '../columns/guard.tsx';
+import { later, useIntent } from '../columns/later.tsx';
 import { HouseIs, useOpen, type House } from '../columns/kit.tsx';
 import { sharesOf } from '../columns/home.tsx';
 import { useArrives } from '../columns/taken.ts';
@@ -19,18 +22,31 @@ import { Door } from './door.tsx';
 import { Lens } from './parts.tsx';
 import { Palette, useCommand, type Room } from './palette.tsx';
 import { Pane, Pool } from './pool.tsx';
-import { ActivityRoom } from './activity.tsx';
-import { MarketsRoom } from './markets.tsx';
-import { MoneyRoom } from './money.tsx';
-import { AccountRoom } from '../you/room.tsx';
 import { Me } from './me.tsx';
-import { Stage, useStageKeys, type RoomProps } from './stage.tsx';
-import { Tuner, useTuner } from './tuner.tsx';
+import { useStageKeys, type RoomProps } from './stage-keys.ts';
+import { useTuner } from './tuner-state.ts';
 import { useWake } from './wake.ts';
 import { standAt, useWayBack, visitOf } from './way-back.ts';
 import { Would, WouldIs } from './would.ts';
 import './glass.css';
 import './press.css';
+
+const MarketsRoom = later<RoomProps>(() => import('./markets.tsx').then((m) => m.MarketsRoom));
+const MoneyRoom = later<RoomProps>(() => import('./money.tsx').then((m) => m.MoneyRoom));
+const ActivityRoom = later<RoomProps>(() => import('./activity.tsx').then((m) => m.ActivityRoom));
+const AccountRoom = later<RoomProps>(() => import('../you/room.tsx').then((m) => m.AccountRoom));
+const Stage = later<RoomProps>(
+  () => import('./stage.tsx').then((m) => m.Stage),
+  (p) => p.shut,
+);
+const Tuner = later<{ shut(): void }>(
+  () => import('./tuner.tsx').then((m) => m.Tuner),
+  (p) => p.shut,
+);
+const LATER = { markets: MarketsRoom, money: MoneyRoom, activity: ActivityRoom, account: AccountRoom };
+/** What opens the sheet: a press on Home, and one in what the line at the top found. */
+const OPENS = '.glass main button:not([type=submit]), .glass .found button';
+const nearRoom = (r: Room): void => (r === 'home' ? undefined : LATER[r].near());
 
 const FORMS = new Set([
   'swap',
@@ -97,15 +113,18 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
       }
       // A change to the account is made beside it, from wherever somebody comes.
       if (page?.k === 'account') {
+        nearRoom('account');
         set(page.act ? [page] : []);
         go('account');
         return;
       }
       if (page?.k === 'activity' || page?.k === 'money' || (page?.k === 'markets' && !page.buy)) {
+        nearRoom(page.k);
         set([]);
         go(page.k);
         return;
       }
+      if (page) Stage.near();
       if (page && FORMS.has(page.k)) times.line.now();
       set((t) => (lane === 'stage' ? [...t.slice(0, at + 1), ...(page ? [page] : [])] : page ? [page] : []));
     },
@@ -133,6 +152,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
         return;
       }
       set([]);
+      nearRoom(r);
       go(r);
     },
     [leave, gated],
@@ -162,6 +182,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
     [plug, open, times, cmd, leave, elsewhere, href, visit],
   );
   useWake();
+  useIntent(Stage, OPENS);
   // The strip of colours lies over everything, so Escape takes it away first.
   const [tuner, tune] = useTuner();
   useStageKeys(!under && (tuner || trail.length > 0), () => (tuner ? tune(false) : set((t) => t.slice(0, -1))));
@@ -200,7 +221,13 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
                 home={room === 'home' && !under && !trail.length && !asks}
                 reviewing={trail.some((p) => p.k === 'sure' || p.k === 'suresell' || p.k === 'suremoney')}
               />
-              <Who plug={plug} leave={leave} out={out} account={plug.person ? () => visit('account') : null} />
+              <Who
+                plug={plug}
+                leave={leave}
+                out={out}
+                account={plug.person ? () => visit('account') : null}
+                nearAccount={plug.person ? () => nearRoom('account') : undefined}
+              />
             </header>
             <Pane as="nav" className="rail" r={12} edge={16} label="Rooms">
               <Lens<Room>
@@ -208,6 +235,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
                 label="Rooms"
                 on={room}
                 set={visit}
+                near={nearRoom}
                 of={NAMES.map(
                   ([k, w]) =>
                     [
@@ -257,11 +285,13 @@ function Who({
   leave,
   out,
   account,
+  nearAccount,
 }: {
   plug: Plug;
   leave: ProductProps['leave'];
   out: ProductProps['out'];
   account: (() => void) | null;
+  nearAccount?: (() => void) | undefined;
 }): JSX.Element {
   const open = useOpen(),
     who = known(useLive(plug.who)),
@@ -291,7 +321,14 @@ function Who({
           Sign in
         </button>
       ) : (
-        <Me name={who?.name ?? null} known={!!who} leave={leave} out={out} account={account} />
+        <Me
+          name={who?.name ?? null}
+          known={!!who}
+          leave={leave}
+          out={out}
+          account={account}
+          {...(nearAccount ? { near: nearAccount } : {})}
+        />
       )}
     </div>
   );

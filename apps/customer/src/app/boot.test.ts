@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, expect, it, vi } from 'vitest';
-import { bootScript } from './boot';
+import type { Rolldown } from 'vite';
+import { appChunks, bootScript } from './boot';
 
 const here = dirname(fileURLToPath(import.meta.url));
 /** What each page of the app starts with. */
@@ -45,4 +46,90 @@ it.each([
     ['preload', `/${own}.css`, 'style'],
     ['preload', `/${own}.woff2`, 'font'],
   ]);
+});
+
+// ---------------------------------------------------------------- which file holds what
+
+const partial = <T>(some: Partial<T>): T => some as T;
+const SRC = '/app/src/';
+/** What each file imports at once, and what it asks for later. The four pages stand as they do in the app. */
+type Files = Readonly<Record<string, { now?: readonly string[]; later?: readonly string[] }>>;
+const APP: Files = {
+  'main.tsx': { now: ['app/stopped.ts'], later: ['app/next-door.ts'] },
+  'app/next-door.ts': { later: ['next/boot.tsx'] },
+  'next/boot.tsx': {
+    now: ['next/react.ts'],
+    later: ['next/ui/desk/index.tsx', 'next/ui/glass/index.tsx', 'next/ui/phone/index.tsx', 'next/ui/door/index.tsx'],
+  },
+};
+/** The file each part lies in, as the bundler asks for it: the groups that matter most first. */
+function filesOf(more: Files): (id: string) => string | null {
+  const all: Files = { ...APP, ...more },
+    ids = [...new Set(Object.entries(all).flatMap(([id, x]) => [id, ...(x.now ?? []), ...(x.later ?? [])]))],
+    by = (how: 'now' | 'later', id: string) => ids.filter((from) => all[from]?.[how]?.includes(id)).map((x) => SRC + x),
+    ctx = {
+      getModuleInfo: (id: string) => {
+        const at = id.slice(SRC.length);
+        return partial<Rolldown.ModuleInfo>({
+          importedIds: (all[at]?.now ?? []).map((x) => SRC + x),
+          dynamicallyImportedIds: (all[at]?.later ?? []).map((x) => SRC + x),
+          importers: by('now', at),
+          dynamicImporters: by('later', at),
+        });
+      },
+    } satisfies Rolldown.ChunkingContext,
+    groups = [...appChunks()].sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
+  return (id) => {
+    for (const { name } of groups) {
+      const file = typeof name === 'function' ? name(SRC + id, ctx) : null;
+      if (file) return file;
+    }
+    return null;
+  };
+}
+
+// Catches: a room that only Home opens cut Home's own file in pieces, or came along with the first look at it.
+it('leaves a page whole for the parts that only that page opens, and leaves those parts out of it', () => {
+  const file = filesOf({
+    'next/ui/glass/index.tsx': { now: ['next/kit.ts', 'next/hero.ts'], later: ['next/ui/glass/stage.tsx', 'next/ui/glass/money.tsx'] },
+    'next/ui/glass/stage.tsx': { now: ['next/kit.ts', 'next/forms.ts'] },
+    'next/ui/glass/money.tsx': { now: ['next/hero.ts', 'next/forms.ts'] },
+  });
+  expect(file('next/ui/glass/index.tsx')).toBe('page-home');
+  expect(file('next/kit.ts')).toBe('page-home');
+  expect(file('next/hero.ts')).toBe('page-home');
+  for (const own of ['next/ui/glass/stage.tsx', 'next/ui/glass/money.tsx', 'next/forms.ts']) expect(file(own)).toBeNull();
+});
+
+// Catches: the phone's sheet brought all of Home along for the one part of it that it shares.
+it('gives a file of its own to what a page shares with a part of another page', () => {
+  const file = filesOf({
+    'next/ui/glass/index.tsx': { now: ['next/kit.ts', 'next/hero.ts'] },
+    'next/ui/phone/index.tsx': { later: ['next/ui/phone/sheet.tsx'] },
+    'next/ui/phone/sheet.tsx': { now: ['next/kit.ts'] },
+  });
+  expect(file('next/hero.ts')).toBe('page-home');
+  expect(file('next/kit.ts')).toBe('page-home-phone_later');
+});
+
+// Catches: a part that both open waited for in neither, or stood in the files of both.
+it('keeps what two pages start with in one file for both, whichever parts of them need it too', () => {
+  const file = filesOf({
+    'next/ui/glass/index.tsx': { now: ['next/kit.ts'], later: ['next/ui/glass/tuner.tsx'] },
+    'next/ui/phone/index.tsx': { now: ['next/kit.ts'], later: ['next/ui/glass/tuner.tsx'] },
+    'next/ui/glass/tuner.tsx': { now: ['next/kit.ts'] },
+  });
+  expect(file('next/kit.ts')).toBe('page-home-phone');
+  expect(file('next/ui/glass/tuner.tsx')).toBeNull();
+});
+
+// Catches: a name that grew with every part that shares a file, until it was too long to be written to a disk.
+it('keeps the name of a file short, however many parts share what is in it', () => {
+  const rooms = Array.from({ length: 40 }, (_, i) => `next/ui/phone/a_room_with_a_long_name_${i}.tsx`);
+  const file = filesOf({
+    'next/ui/glass/index.tsx': { now: ['next/kit.ts'] },
+    'next/ui/phone/index.tsx': { later: rooms },
+    ...Object.fromEntries(rooms.map((room) => [room, { now: ['next/kit.ts'] }])),
+  });
+  expect(file('next/kit.ts')).toBe('page-home-phone_later');
 });
