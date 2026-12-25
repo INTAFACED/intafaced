@@ -3782,3 +3782,9 @@ body {
 .ph .sh.typing:is([data-page='trade'], [data-page='alert']) :is(.f-chart, .f-tabs > span) {
   display: none;
 }
+
+/* Disposable fault: the decorative rim catches the press meant for the button under it. */
+.ph .sh.on::after {
+  pointer-events: auto;
+  z-index: 100;
+}
