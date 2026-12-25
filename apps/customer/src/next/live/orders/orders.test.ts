@@ -1171,6 +1171,62 @@ describe('the stop its owner asked for', () => {
     expect(await w.tab().review({ do: 'protect', market: 'ETH-PERP', stop: '2950', target: 'keep' })).toHaveProperty('preview');
   });
 
+  // Catches: tightening a day limit shows Day limit reached in the footer while the cached ticket preview keeps Review enabled until the next poll.
+  it('syncs preview immediately with a live blocking own rule and drops cached rule reads on rulesChanged', async () => {
+    const w = world();
+    let lossView: Record<string, unknown> = { active: null, pending: null, today: null };
+    const baseCall = w.api.call.getMockImplementation()!;
+    w.api.call.mockImplementation((async (record: { name: string }, input: never) =>
+      record.name === 'trade.dailyLoss.get' ? ok(lossView) : baseCall(record, input)) as never);
+    let liveRule: { met: import('../../plug/rest').Rules['met']; at: number } | null = { met: null, at: T0 };
+    const tab = w.tab({ ownRule: () => liveRule });
+    // Seed cached market facts while no limit is reached.
+    tab.preview(buy());
+    await vi.waitFor(() => expect(tab.preview(buy()).size).toBe('0.5'));
+    expect(tab.preview(buy()).problems.some((one) => one.weight === 'stops')).toBe(false);
+
+    // Tightening the day limit immediately stops opens in preview without waiting for a 4s poll, while close still passes.
+    const reached = {
+      rule: 'dayLoss' as const,
+      holds: true,
+      words: 'You lost $60.97 today. Your own limit is $50. New trades open again tomorrow 00:00.',
+      until: T0 + 86_400_000,
+    };
+    liveRule = { met: reached, at: T0 + 100 };
+    expect(tab.preview(buy()).problems).toContainEqual(
+      expect.objectContaining({ field: 'account', words: reached.words, weight: 'stops' }),
+    );
+    w.state.position = { side: 'long', size: '1' };
+    expect(
+      tab.preview({ do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' }).problems.some((one) => one.words === reached.words),
+    ).toBe(false);
+
+    // Lifting/expiring the rule at a strictly newer timestamp clears the preview stop.
+    liveRule = { met: null, at: Date.now() + 1_000 };
+    expect(tab.preview(buy()).problems.some((one) => one.words === reached.words)).toBe(false);
+
+    // Without live ownRule (Phone/Glass), rulesChanged drops the 2.5s shared rule cache and refreshes the watched market.
+    const phone = w.tab();
+    phone.preview(buy());
+    await vi.waitFor(() => expect(phone.preview(buy()).size).toBe('0.5'));
+    expect(phone.preview(buy()).problems.some((one) => one.weight === 'stops')).toBe(false);
+    lossView = {
+      active: { mode: 'blocking', limit: '50' },
+      pending: null,
+      today: { loss: '60.97', reached: true, resetsAt: '2030-01-01T00:00:00.000Z' },
+    };
+    phone.rulesChanged();
+    await vi.waitFor(() =>
+      expect(phone.preview(buy()).problems).toContainEqual(
+        expect.objectContaining({
+          field: 'account',
+          weight: 'stops',
+          words: expect.stringContaining('Your own limit is 50 USDC.'),
+        }),
+      ),
+    );
+  });
+
   it('is refused where the exchange itself would close the trade before it, whatever our own sum says', async () => {
     const w = world();
     const end = (value: string) =>

@@ -37,6 +37,7 @@ import { accountStanding, accountTurn as stands, clearsWithAccount, watchAccount
 import type { ApiClient } from '../../../shared/api';
 import { inCompany, untilBeat } from '../../../shared/together';
 import type { Draft, Guard, Hold, Known, Live, MarketId, Outcome, Preview, Problem, Refused, Reviewed, Short, Underway } from '../../plug';
+import type { Rules } from '../../plug/rest';
 import type { Allow, Offered } from '../access';
 import { cell } from '../cell';
 import type { Store } from '../store';
@@ -145,6 +146,8 @@ export interface OrdersDeps {
   readonly standing?: () => Short;
   /** Everything that is open or rests, in every market, as the screen shows it. Null: not read yet. */
   readonly whole?: () => Standing | null;
+  /** The person's own rule met now, as the rest of the screen already shows it. Null: unread, so keep the market's own read. */
+  readonly ownRule?: () => { readonly met: Rules['met']; readonly at: number } | null;
   /** Whether what was asked for at this moment still says what is there. The account's own reads go by the same rule. */
   readonly speaks?: (askedAt: number) => boolean;
   /** Says when nothing from before speaks for now any more: the page is seen again, or its line is back. */
@@ -374,6 +377,7 @@ export function createOrders(deps: OrdersDeps) {
     lists,
     watchActing,
     whole,
+    ownRule,
     speaks = (askedAt: number) => Date.now() - askedAt < SPEAKS_MS,
     onLookAgain,
     atMost = (_, then) => then,
@@ -513,6 +517,7 @@ export function createOrders(deps: OrdersDeps) {
     if (!owner || !up) return { ok: false as const, refusal: nobody()! };
     const asked = Date.now();
     const show = (facts: Facts) => {
+      if ((began.get(market) ?? 0) > asked && known.get(market)?.owner === owner) return;
       known.set(market, facts);
       began.set(market, asked);
       const n = looks.read();
@@ -693,6 +698,17 @@ export function createOrders(deps: OrdersDeps) {
     problems: [{ field: 'market', words, weight: 'stops' }],
   });
 
+  /** Syncs the ticket preview with the person's live rule state so it never enables Review while the rest of the screen says stopped. */
+  const withRule = (market: string, facts: Facts): Facts => {
+    const liveRule = ownRule?.() ?? null;
+    if (!liveRule) return facts;
+    const askedAt = began.get(market) ?? 0;
+    if (liveRule.met?.holds) return liveRule.met === facts.ownRule ? facts : { ...facts, ownRule: liveRule.met };
+    if (facts.ownRule?.holds && liveRule.at <= askedAt) return facts;
+    if (liveRule.met || liveRule.at >= askedAt) return liveRule.met === facts.ownRule ? facts : { ...facts, ownRule: liveRule.met };
+    return facts;
+  };
+
   function preview(draft: Draft): Preview {
     if (isWide(draft)) {
       const wide = previewWide(draft);
@@ -708,7 +724,7 @@ export function createOrders(deps: OrdersDeps) {
       return now.at === null ? doubted(unread(), null) : stopped(unread(), refusal('next.no_such_order', 'That order is no longer open.'));
     }
     const sameSummary = whole?.()?.summary ?? null;
-    const synced = sameSummary ? { ...last, summary: sameSummary } : last;
+    const synced = withRule(market, sameSummary ? { ...last, summary: sameSummary } : last);
     if (!ABOUT_OPEN.has(draft.do)) return previewOf(draft, market, synced);
     const { facts, sure } = openNow(market, synced);
     if (!sure) return doubted(previewOf(draft, market, facts), market);
@@ -792,7 +808,7 @@ export function createOrders(deps: OrdersDeps) {
     const now = preview(draft);
     const facts = known.get(market);
     if (marketOf(draft) !== market || !facts || facts.owner !== acting().owner) return now;
-    return judged(draft, withSums(shifted(facts, price)));
+    return judged(draft, withRule(market, withSums(shifted(facts, price))));
   }
 
   type Ready = { readonly ok: true; readonly made: Omit<Made, 'id' | 'left'>; readonly facts: Facts; readonly from: number | null };
@@ -2414,6 +2430,14 @@ export function createOrders(deps: OrdersDeps) {
     became: asTheyStand(told as Live<readonly Told[]>, lists),
     /** Somebody else in this page wrote into the memory of what was sent. */
     lookAgain: tellHolds,
+    /** One of the person's own rules changed: drop cached rule answers and refresh the markets on screen. */
+    rulesChanged() {
+      for (const key of shared.keys()) if (key.includes('dailyLoss.get') || key.includes('coolDown.get')) shared.delete(key);
+      const seen = [...looked].filter(([, at]) => Date.now() - at < LOOKED_AT_MS).map(([market]) => market);
+      const front = seen.includes(fronts) ? fronts : seen[0];
+      const rest = seen.filter((one) => one !== front).sort((a, b) => (known.get(a)?.at ?? 0) - (known.get(b)?.at ?? 0));
+      for (const market of [...(front ? [front] : []), ...rest.slice(0, 2)]) void read(market, 'again');
+    },
     looks: looks as Live<number>,
     /** Every stop and target on one market's position, with what it is worth now. Unknown is never "no stop". */
     guards,
