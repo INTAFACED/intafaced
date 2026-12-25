@@ -89,7 +89,7 @@ it('asks again soon where nobody said no, says so, and does it at once on a pres
   };
   ask();
   await vi.advanceTimersByTimeAsync(100);
-  expect(shown).toBe('No answer. Your order stays here. Trying again…');
+  expect(shown).toBe('No answer. Nothing is sent yet. Trying again…');
   await vi.advanceTimersByTimeAsync(1_300);
   expect(asked).toBe(2);
   away = false;

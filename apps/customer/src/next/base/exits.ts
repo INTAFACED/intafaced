@@ -83,6 +83,13 @@ export const STOP_SAYS = {
     return `${makes} at worst, ${reach.whole ? 'the whole trade ' : ''}closed by the exchange near ${price}`;
   },
 } as const;
+type End = 'stop' | 'target';
+const NAME = { stop: 'Stop', target: 'Target' } as const;
+/** The name of one that isn't at the exchange yet, so that nobody takes it for one that protects already. `moves`: another one stands there until then. */
+export const notSet = (what: End, moves = false): string => `${moves ? `New ${what}` : NAME[what]}, not set yet`;
+/** The words on its line in the chart. `makes`: what it makes there, as that screen writes it. */
+export const onLine = (what: End, yet: { moves: boolean } | null, makes: string | null, now: boolean): string =>
+  `${yet ? notSet(what, yet.moves) : NAME[what]}${makes ? `${yet ? ':' : ''} ${makes}${now ? ' from now' : ''}` : ''}`;
 /** Where the exchange closes the trade by force, now and once this is through. Null: nobody can tell, and then nothing is said. */
 export const endsAt = (v: Preview | null | undefined, say: (at: Dec) => string): string | null => {
   if (!v) return null;
