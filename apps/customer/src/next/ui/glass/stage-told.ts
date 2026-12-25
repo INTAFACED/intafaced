@@ -17,7 +17,7 @@ import type { Dec, Live, Plug, Trade } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Asked } from './asked.tsx';
 import { booked, sumDigits } from '../columns/cents.ts';
-import { cash, costOf, day, everyTrade, long, many, marketsBy, pct, plain, priced, seenOf, when } from '../columns/kit.tsx';
+import { cash, costOf, day, everyTrade, long, many, marketsBy, pct, plain, priced, seenOf, waitingOrder, when } from '../columns/kit.tsx';
 import { hadWords } from '../columns/state.tsx';
 import { leavesOf } from '../columns/leaves.ts';
 import { isLeft } from '../columns/left.ts';
@@ -638,11 +638,7 @@ function lists(plug: Plug, t: string): Asked | null {
       upTo(
         MOST,
         all,
-        (o) =>
-          says(
-            `${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size, 4)} ${b(o.market)}`,
-            `at ${priced(marketsBy(plug).get(o.market) ?? null, o.price ?? o.trigger)}`,
-          ),
+        (o) => says(`${waitingOrder(o)} ${b(o.market)}`, `at ${priced(marketsBy(plug).get(o.market) ?? null, o.price ?? o.trigger)}`),
         (more) => says(`${more} orders`, ''),
       ),
       ['What comes next', { k: 'next' }],

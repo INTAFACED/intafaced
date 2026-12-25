@@ -12,6 +12,7 @@ import { DepthCost } from './DepthCost';
 import { useRef, useEffect, useEffectEvent, useState } from 'react';
 import type { Market } from '../../../plug';
 import { cmp, div, mul, round, toPixel } from '../../../base/dec';
+import { waitingSize } from '../../../base/distance';
 import { dollars, noLess } from '../../../base/dollars';
 import {
   called,
@@ -97,7 +98,7 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
             {resting?.length ? (
               resting.map((o) => (
                 <Pair key={o.id} name={<span className="capitalize">{o.kind + ' · ' + o.side}</span>}>
-                  {units(o.size)} at {price(o.price ?? o.trigger, m)}
+                  {units(waitingSize(o))} at {price(o.price ?? o.trigger, m)}
                 </Pair>
               ))
             ) : (
