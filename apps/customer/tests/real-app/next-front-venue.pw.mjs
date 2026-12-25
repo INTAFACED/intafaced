@@ -455,7 +455,7 @@ test('a short survives a lost answer, reload and second tab with one entry, and 
       const isRead = (url) => url.pathname === '/api/v1/venue/session' && url.searchParams.get('owner') === owner;
       if (request.method() !== 'GET' || !asksOf(request.url()).some(isRead)) return false;
       const response = await request.response();
-      return response !== null && (await answersOf(response)).some(({ url, status }) => isRead(url) && status === 200);
+      return response !== null && (await answersOf(response)).some(({ url, status }) => isRead(url) && (status === 200 || status === 304));
     },
     { timeout: 30_000 },
   );
