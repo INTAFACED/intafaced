@@ -125,8 +125,8 @@ export interface AccountWorthThen {
 /** Everything the copy would hold, before anything is saved. */
 export interface AccountFound extends AccountCopySource {
   /**
-   * What it was worth from its first day until it was read, the oldest first: with vaults, staking and what came in and went out. Null: a borrowed
-   * book, or not known, or not yet, as with `elsewhere`.
+   * What it was worth from its first day until it was read, the oldest first, including vaults, staking and transfers.
+   * A borrowed book can show this line while being read. Null when unknown or still on its way.
    */
   readonly history: readonly AccountWorthThen[] | null;
   /** Without the open results. */
