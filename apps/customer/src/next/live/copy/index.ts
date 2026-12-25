@@ -207,7 +207,7 @@ export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDep
     if (last.at === 'copied' || last.at === 'read') say({ ...last, refused: words });
   };
   const notSent = (words: string) => say({ at: 'failed', why: 'not sent', words, others: [], made: view && madeOf(view) });
-  const show = (next: View) => {
+  const show = (next: View, history = false) => {
     const before = view;
     const [came, waits] = [comes(before), comes(next)];
     view = next;
@@ -216,10 +216,18 @@ export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDep
     if (whose !== null && before && before.stands !== next.stands) accountChanged(whose, next.stands);
     if (waits) coming(NONE_YET);
     // A late chart for the same account leaves the question in place. Another account or reading needs its own yes.
-    if (!before || before.stands !== next.stands || before.reading?.id !== next.reading?.id || before.copy?.reading !== next.copy?.reading)
-      revision++;
     const result = nowOf(next, pressed);
+    if (
+      !before ||
+      before.stands !== next.stands ||
+      before.copy?.reading !== next.copy?.reading ||
+      (result.at === 'read' && before.reading?.id !== next.reading?.id)
+    )
+      revision++;
     const state = result.at === 'read' || result.at === 'copied' ? { ...result, revision } : result;
+    // Only the Clear response carries the question. A later history read cannot answer it.
+    if (history && last.at === 'copied' && last.revision === revision && state.at === 'copied' && !state.refused && !last.refused)
+      state.asks = last.asks;
     // The public read expires independently of the copy. A later poll about the old fills can no longer
     // return the line. Keep it for this copy only, without putting the expired reading back into the API view.
     const prior = last.at === 'copied' || last.at === 'read' ? last.found : null;
@@ -255,7 +263,7 @@ export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDep
       if (!answer.ok) continue;
       // the newest comes first, so a week is whole long before a year is
       const came = [comes, older, lacksLine].some((misses) => misses(view) && !misses(answer.data));
-      if (came || whole(hereFrom(answer.data)) > whole(hereFrom(view))) show(answer.data);
+      if (came || whole(hereFrom(answer.data)) > whole(hereFrom(view))) show(answer.data, true);
     }
   }
 

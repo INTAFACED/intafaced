@@ -91,9 +91,11 @@ export function lineOf(
   now: CopyNow | null,
   address: string,
   owns = false,
-): { readonly asks: string | null; readonly go: Do } {
+): { readonly asks: string | null; readonly go: Do; readonly means: string } {
   const asks = owns ? askedOf(copy, now, address) : null;
-  return { asks, go: asks && now?.at === 'read' ? copyIt(copy, 'line', now) : useTrades(copy, address, owns ? 'line' : 'window') };
+  return asks && now?.at === 'read'
+    ? { asks, go: copyIt(copy, 'line', now), means: `copy|${now.revision ?? now.found.at}|${asks}` }
+    : { asks: null, go: useTrades(copy, address, owns ? 'line' : 'window'), means: 'read' };
 }
 
 export const askTrades = (copy: CopyPart): Do => ({

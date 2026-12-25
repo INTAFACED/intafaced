@@ -317,13 +317,14 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     // Whoever signs in with a wallet of their own has told us an address already.
     for (const { id, kind, words } of (plug.person && val(plug.person.security.read())?.ways) ?? [])
       if (kind === 'wallet') {
-        const { asks, go } = lineOf(plug.copy, now, id.slice('wallet:'.length), s.host.owns);
+        const { asks, go, means } = lineOf(plug.copy, now, id.slice('wallet:'.length), s.host.owns);
         one(
           `use my trades of ${id}`,
           asks ? `Copy ${words} in place of your account` : `Use the trades of ${words}`,
           'use the trades of my copy play hyperliquid account wallet practice import money',
           go,
           asks ?? 'the wallet you sign in with',
+          { means },
         );
       }
     const asked = s.host.owns && now?.at === 'copied' && now.asks && !now.refused ? now : undefined;

@@ -1,5 +1,5 @@
-import { askTrades } from './copied.ts';
 /** What Enter opens is what was typed, never what the line before it meant. */
+import { askTrades } from './copied.ts';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Account, Draft, Live, Market, MarketId, Order, Plug, Position, Quote, Size } from '../../plug.ts';
 import type { Copied, CopyNow, Found } from '../../plug/copy.ts';
