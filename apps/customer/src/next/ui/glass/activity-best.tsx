@@ -2,8 +2,6 @@
 import { useMemo, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import type { Dec, Plug, Trade } from '../../plug.ts';
 import { largestFirst } from '../../base/all-of-it.ts';
-import { NOT_YET } from '../../base/known.ts';
-import { useLive } from '../../base/use-live.ts';
 import { add, isZero } from '../../base/dec.ts';
 import { closedParts, noneEnded } from '../../base/ended.ts';
 import type { Day } from '../../plug/money.ts';
@@ -205,12 +203,14 @@ function Outcomes({ of, day: on, none }: { of: readonly Trade[]; day: number | n
   );
 }
 export function Lead({
+  history = 'checking',
   read,
   days,
   trades,
   name,
   left,
 }: {
+  history?: 'checking' | 'some' | 'none';
   /** The days are here. */ read: boolean;
   days: readonly Day[];
   trades: ReadonlyMap<string, readonly Trade[]>;
@@ -222,12 +222,8 @@ export function Lead({
     sums = useMemo(() => (read ? madeIn(days) : null), [read, days]),
     [closed, funding, fees] = sums ? partsIn(sums) : [gap, gap, gap],
     won = days.reduce((n, d) => n + d.won, 0),
-    lost = days.reduce((n, d) => n + d.lost, 0),
     busy = days.filter((d) => Number(d.booked)).length,
     ended = useMemo(() => [...trades.values()].flat(), [trades]),
-    // what is remembered holds only the last weeks, so it can't say that there never was one
-    drawn = useLive(plug.seen?.activity ?? NOT_YET),
-    never = drawn.is === 'known' && !drawn.value.trades.length,
     parts = !!sums && closedParts(sums),
     [whole, cents] = (sums ? cash(sums.made, true) : gap).split('.');
   const fact = (n: string, v: ReactNode, more?: ReactNode): JSX.Element => (
@@ -252,22 +248,26 @@ export function Lead({
         <Outcomes
           of={ended}
           day={days.length === 1 ? days[0]!.at : null}
-          none={`${noneEnded({ parts, untold: !!left.length, when: never ? 'yet' : 'in these weeks' })}.`}
+          none={
+            history === 'checking' && !left.length
+              ? 'Checking your trades…'
+              : `${noneEnded({ parts, untold: !!left.length, when: history === 'none' ? 'yet' : 'in these weeks' })}.`
+          }
         />
       )}
       <div className="a-facts">
         {fact(
-          sums && !isZero(sums.sold) ? 'Closed and sold' : parts && !won && !lost && !left.length ? 'Parts closed' : 'Trades closed',
+          sums && !isZero(sums.sold) ? 'Closed and sold' : parts && !ended.length && !left.length ? 'Parts closed' : 'Trades closed',
           <span className={tone(sums?.closed)}>{closed}</span>,
         )}
         {fact('Funding', <span className={tone(sums?.funding)}>{funding}</span>)}
         {fact('Fees', <span className={tone(sums?.fees)}>{fees}</span>)}
         {fact(
           'Won',
-          won + lost ? `${won} of ${won + lost}` : '–',
-          won + lost ? (
+          ended.length ? `${won} of ${ended.length}` : '–',
+          ended.length ? (
             <i className="a-split">
-              <i style={{ width: `${(won / (won + lost)) * 100}%` }} />
+              <i style={{ width: `${(won / ended.length) * 100}%` }} />
             </i>
           ) : undefined,
         )}
