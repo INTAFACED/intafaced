@@ -19,6 +19,9 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   ASK_POLL_MS,
+  bringBack,
+  DIED_POLL_MS,
+  lastWords,
   ASKED_AT_ONCE,
   BETA_LINK,
   BETA_OWN_HOSTS,
@@ -959,4 +962,75 @@ test('polling intervals and concurrency stay throttled while move/back asks stil
   } finally {
     fs.rmSync(paths.root, { recursive: true, force: true });
   }
+});
+
+test('a service that dies is started again within seconds, on a held beta too', async () => {
+  const paths = betaPaths(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-died-')));
+  try {
+    fs.mkdirSync(paths.root, { recursive: true });
+    const records = { trade: { pid: 11 }, notify: { pid: 12, hosted: true }, old: { pid: 13 } };
+    const alive = new Set([11, 12]);
+    const revived = [];
+    let answers = 0;
+    let now = 0;
+    const died = bringBack(paths, {
+      records: () => records,
+      runs: (rec) => alive.has(rec.pid),
+      revive: async (names) => {
+        revived.push(names);
+        if (answers === 0) {
+          records.trade = { pid: 21 };
+          alive.add(21);
+        }
+        return answers;
+      },
+      why: () => 'FATAL ERROR: full',
+      clock: () => now,
+    });
+    const watchWhile = (at, stop) =>
+      waitForRound(paths, {
+        ms: 60_000,
+        died,
+        clock: () => now,
+        sleep: async (t) => {
+          now += t;
+          if (now >= at) stop();
+        },
+      });
+
+    await watchWhile(10_000, () => alive.delete(11));
+    assert.deepEqual(
+      revived.splice(0),
+      [['trade']],
+      'only the one that died starts again, once; one that never ran here is not its business',
+    );
+    assert.equal(now, 60_000, 'and the beta waits on for its next round');
+    assert.match(fs.readFileSync(paths.log, 'utf8'), /died: trade, FATAL ERROR: full/);
+
+    answers = 2;
+    now = 0;
+    await watchWhile(10_000, () => alive.delete(21));
+    assert.deepEqual(revived.splice(0), [['trade']]);
+    assert.ok(now <= 10_000 + 2 * DIED_POLL_MS, 'what could not be started alone gets a whole round at once');
+
+    now = 0;
+    await watchWhile(10_000, () => alive.delete(12));
+    assert.deepEqual(revived, [], 'the units of a host end together, and a whole round starts them');
+    assert.ok(now <= 10_000 + 2 * DIED_POLL_MS);
+  } finally {
+    fs.rmSync(paths.root, { recursive: true, force: true });
+  }
+});
+
+test('why a service died is told in its own last sentence, and nothing else of its log', () => {
+  const log = 'an order of a person\nFATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory\n----- frames\n';
+  assert.equal(
+    lastWords('x', () => log),
+    'FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory',
+  );
+  assert.equal(
+    lastWords('x', () => 'an order of a person\n'),
+    null,
+  );
+  assert.equal(lastWords('/nowhere'), null);
 });
