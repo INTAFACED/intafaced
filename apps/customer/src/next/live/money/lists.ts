@@ -191,7 +191,7 @@ const passageOn = perKey((key) => {
             from: last === null || last.asOfHeight === null ? null : reach,
             coins: last?.coverage?.tokens ?? null,
             rows: rows.flatMap((row) => passedOf(row, name, coin, sure)),
-            costs: rows.flatMap((row) => costOf(row, name, coin)),
+            costs: [],
           },
           asOf: last?.asOf ?? new Date().toISOString(),
         },
