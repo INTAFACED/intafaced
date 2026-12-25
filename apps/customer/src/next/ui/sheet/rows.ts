@@ -2,23 +2,15 @@
 import { add, toPixel } from '../../base/dec.ts';
 import { coinIn, guarding, ifMoved, resting, withWaits, type Coin, type CoinThere } from '../../base/if-moved.ts';
 import { countedIn, inCents, totalOf } from '../../base/total.ts';
-import type { Asset, Board, Figures } from '../../plug/markets.ts';
+import type { Asset } from '../../plug/markets.ts';
 import type { Place } from '../../plug/money.ts';
-import type { Dec, Holding, Market, MarketId, Order, Plug, Position, Quote, Trade, WhatIf } from '../../plug.ts';
+import type { Dec, Holding, Market, MarketId, Order, Plug, Position, Quote, WhatIf } from '../../plug.ts';
 import { held } from './figures.ts';
 
-export type Kind = 'trade' | 'coin' | 'dollars' | 'watch' | 'done';
 export interface Row {
   id: string;
-  kind: Kind;
   market: MarketId | null;
-  asset: Asset | null;
-  symbol: string;
-  name: string;
-  share: boolean;
 }
-/** Which lines a sheet shows. Beside another sheet it leaves out what stands there. */
-export type Room = 'home' | 'alone' | 'markets' | 'coins' | 'shares';
 
 export interface Own extends Pick<Holding, 'asset' | 'name' | 'amount' | 'value'> {
   /** What it is worth as it is written (`inCents`). */
@@ -60,9 +52,6 @@ export interface Now {
   /** What a move of the prices does something to, each coin with the stops and the orders that wait on it. */
   lying: readonly Coin[];
   markets: ReadonlyMap<MarketId, Market>;
-  board: Board | null;
-  /** The trades that are over. */
-  over: ReadonlyMap<string, Trade>;
   all: number;
 }
 function inPlaces(holdings: readonly Holding[]): ReadonlyMap<string, Holding> {
@@ -107,8 +96,6 @@ export function readNow(plug: Plug): Now {
       (id) => quotes[id]?.mark ?? null,
     ),
     markets,
-    over: new Map((held(plug.trades?.read()) ?? []).slice(0, 80).map((t) => [t.id, t])),
-    board: held(plug.daily?.board?.read()),
     all: toPixel((a && totalOf(a)) ?? '0'),
   };
 }
@@ -117,33 +104,7 @@ export const markOf = (n: Now, r: Row): number | null => {
   const q = r.market ? n.quotes[r.market] : undefined;
   return q ? toPixel(q.mark) : null;
 };
-export const figuresOf = (n: Now, r: Row): Figures | undefined => (r.asset ? n.board?.rows[r.asset.id] : undefined);
 
-/** Where something happens by itself, as a share of the price now. */
-export interface Mark {
-  at: number;
-  kind: 'stop' | 'target' | 'liquidation' | 'buy' | 'sell';
-  price: number;
-}
-export function marksOf(n: Now, r: Row): Mark[] {
-  const mark = markOf(n, r);
-  if (!mark || r.kind === 'dollars' || r.kind === 'done') return [];
-  const out: Mark[] = [],
-    put = (kind: Mark['kind'], price: string | null | undefined): void => {
-      if (price) out.push({ kind, price: toPixel(price), at: toPixel(price) / mark - 1 });
-    };
-  if (r.kind === 'trade') {
-    const p = n.positions.get(r.market!);
-    if (!p) return out;
-    put('stop', p.stop?.trigger);
-    put('target', p.target?.trigger);
-    put('liquidation', p.liquidation);
-    for (const o of n.orders) if (o.market === p.market && o.kind === 'limit') put(o.side, o.price);
-  } else if (r.asset)
-    for (const o of n.orders)
-      if (o.kind === 'limit' && r.asset.markets.includes(o.market) && !n.positions.has(o.market)) put(o.side, o.price);
-  return out;
-}
 /** One coin, company or metal, with all its markets. */
 type One = Pick<Asset, 'symbol' | 'markets'>;
 /** The whole account when every price moves by the same share. The engine works out the trades, with their stops and targets. */
