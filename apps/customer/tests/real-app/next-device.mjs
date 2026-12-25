@@ -60,9 +60,11 @@ export async function switchAccounts(run, page, context, phone) {
       await name.tap();
       await tab.getByRole('button', { name: 'Sign out', exact: true }).tap(wait);
       const confirm = tab.getByRole('heading', { name: 'Sign out here', exact: true }).locator('..');
-      await confirm.getByRole('button', { name: 'Sign out', exact: true }).tap(wait);
+      // The old document already passes expectFront. Listen for the reload before confirming.
+      await Promise.all([tab.waitForEvent('load', wait), confirm.getByRole('button', { name: 'Sign out', exact: true }).tap(wait)]);
     } else await signOutThere(tab);
     // The door they know stays, and nothing of the last person behind it.
+    await expect(tab.locator('header').getByRole('button', { name: 'Sign in', exact: true })).toBeVisible(wait);
     await expectFront(tab, 'next');
   };
   const first = '$1,042.67';
