@@ -440,6 +440,36 @@ describe('spoken trades', () => {
       }
     });
 
+    it('reverses repeated history trades on "other side"/"other way" and filters by named historical side', () => {
+      // Yesterday's closed trade in default profile is a 20 SOL LONG; asking for "yesterday's short" must refuse, never open a long.
+      for (const line of ["run yesterday's short again", "repeat yesterday's sol short", 'repeat my last short']) {
+        const r = run(line);
+        expect(r.draft, `must refuse mismatched side "${line}"`).toBeNull();
+        expect(r.problems[0]?.words).toMatch(/No (?:recent closed )?short trade/);
+      }
+
+      // Mirror: when yesterday's closed trade was a SHORT, asking for "yesterday's long" must refuse, never open a short.
+      const onlyShort: Mine = { ...mine('full'), pos: [], trades: [{ ...YESTERDAY_SOL, dir: -1, stop: parse('61.8') }] };
+      const mirror = say(onlyShort, look, listed, "run yesterday's long again", null);
+      expect(mirror.draft).toBeNull();
+      expect(mirror.problems[0]?.words).toMatch(/No long trade from yesterday/);
+
+      // Asking for the same trade on the other side / the other way must flip yesterday's SOL long to SHORT.
+      const flatWithHistory: Mine = { ...mine('full'), pos: [] };
+      for (const line of ['same as yesterday but on the other side', 'same as yesterday but the other way']) {
+        const r = say(flatWithHistory, look, listed, line, null);
+        expect(r.draft, `must flip side for "${line}"`).toEqual<Draft>({
+          do: 'open',
+          market: 'SOL-PERP',
+          side: 'short',
+          size: { in: 'base', amount: '20' },
+          kind: 'market',
+          stop: '59.227',
+          target: 'none',
+        });
+      }
+    });
+
     it('never glues following leverage, percent, or stop numbers onto dollars as cents', () => {
       const lev = run('long btc 500 dollars 20 times leverage stop 2%', { profile: 'empty' });
       expect(lev.draft).toEqual<Draft>({

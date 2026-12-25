@@ -895,8 +895,6 @@ function stripSafeIdiomsAndPreamble(text: string, marketNames: ReadonlySet<strin
     .replace(/\bi\s+(?:can'?t|cannot)\s+(?:watch\s+it\s+bleed(?:\s+again)?|take\s+it\s+anymore)\b/gi, ' ')
     .replace(/\bso\s+i\s+can\s+stop\s+(?:worrying|staring|watching|checking|stressing|babysitting)(?:\s+about\s+it)?\b/gi, ' ')
     .replace(/\bjust\s+keep\s+it\s+simple\b/gi, ' ')
-    .replace(/\bon\s+the\s+other\s+side(?:\s+of\s+(?:that|this)(?:\s+one)?)?\b/gi, ' ')
-    .replace(/\bthe\s+other\s+way\b/gi, ' ')
     .replace(/\b(?:that\s+one'?s\s+)?for\s+the\s+long\s+(?:run|term|haul)\b/gi, 'spot')
     .replace(/\bjust\s+to\s+hold\b/gi, 'spot')
     .replace(/\bthe\s+whole\s+(?:bag|lot)\b/gi, 'spot')
@@ -991,6 +989,14 @@ function stripSafeIdiomsAndPreamble(text: string, marketNames: ReadonlySet<strin
       /^\s*(?:sorry|hang\s+on|hold\s+on)\s*,?\s*(?=[^,]{2,40},\s*(?:uh\s*,?\s*)?(?:where\s+was\s+i\s*,?\s*)?(?:right\s*,?\s*)?(?:long|short|buy|sell|close|cancel|use\s+(?:xyz|io)))/gi,
       '',
     );
+
+  // Only strip redundant "on the other side / the other way" when an explicit flip/reverse verb is already present and NOT on a history/repeat line.
+  if (
+    /\b(?:flip|reverse)\b/i.test(s) &&
+    !/\b(?:yesterday|yesterdays|gestern|same\s+(?:trade\s+|thing\s+)?as|repeat|wie\s+gestern)\b/i.test(s)
+  ) {
+    s = s.replace(/\bon\s+the\s+other\s+side(?:\s+of\s+(?:that|this)(?:\s+one)?)?\b/gi, ' ').replace(/\bthe\s+other\s+way\b/gi, ' ');
+  }
 
   // 2. Pure narrative preamble extraction (IRON LAW: strict zero-number, zero-filter, zero-portfolio/history, zero-veto, zero-trade-verb preamble;
   //    AND `after` MUST name an explicit market/group — NEVER drop `before` when `after` relies on pronoun "it"/"all of it"/"that one"!)

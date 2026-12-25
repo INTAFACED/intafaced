@@ -672,6 +672,32 @@ export function resolveHistoryTrade(
     }
   }
 
+  // Named historical side ("yesterday's [coin] short", "last [closed] [coin] long", "same short as yesterday", "den [coin] short von gestern")
+  const pastShort =
+    /\b(?:yesterday(?:'?s)?|last(?:\s+closed)?|most\s+recent(?:\s+closed)?)\s+(?:[a-z0-9:-]+\s+){0,2}short\b/.test(low) ||
+    /\bsame\s+(?:[a-z0-9:-]+\s+)?short\s+(?:as|from)\s+yesterday\b/.test(low) ||
+    /\bshort\s+(?:trade\s+)?(?:from\s+yesterday|von\s+gestern)\b/.test(low);
+  const pastLong =
+    /\b(?:yesterday(?:'?s)?|last(?:\s+closed)?|most\s+recent(?:\s+closed)?)\s+(?:[a-z0-9:-]+\s+){0,2}long\b/.test(low) ||
+    /\bsame\s+(?:[a-z0-9:-]+\s+)?long\s+(?:as|from)\s+yesterday\b/.test(low) ||
+    /\blong\s+(?:trade\s+)?(?:from\s+yesterday|von\s+gestern)\b/.test(low);
+  if (pastLong && pastShort) {
+    return stopResult('account', 'Long or short? Keep one.');
+  }
+  const namedDir: 1 | -1 | null = pastLong ? 1 : pastShort ? -1 : null;
+
+  // Refuse if an unlisted coin was explicitly named in "yesterday's <X> trade/long/short"
+  const histCoinSlot =
+    /\b(?:yesterday(?:'?s)?|last(?:\s+closed)?|most\s+recent(?:\s+closed)?)\s+([a-z][a-z0-9:-]{1,12})\s+(?:trade|long|short|position)\b/.exec(
+      low,
+    );
+  if (histCoinSlot && !namedCoin) {
+    const tok = histCoinSlot[1]!;
+    if (!/^(?:closed|winning|losing|big|small|good|bad|first|second|only|exact|same|full|whole|perp|spot)$/.test(tok)) {
+      return stopResult('market', `No ${tok.toUpperCase()} trade from yesterday was found.`);
+    }
+  }
+
   let matches: readonly PastTrade[];
   if (isYesterday) {
     const today0 = utcDayStart(now);
@@ -680,16 +706,23 @@ export function resolveHistoryTrade(
       const ref = t.closedAt || t.openedAt;
       const inDay = ref >= yest0 && ref < today0;
       if (!inDay) return false;
-      if (!namedCoin) return true;
-      return look.market(t.market)?.base === namedCoin;
+      if (namedCoin && look.market(t.market)?.base !== namedCoin) return false;
+      if (namedDir !== null && t.dir !== namedDir) return false;
+      return true;
     });
   } else {
-    const filtered = namedCoin ? trades.filter((t) => look.market(t.market)?.base === namedCoin) : trades;
+    const filtered = trades.filter(
+      (t) => (!namedCoin || look.market(t.market)?.base === namedCoin) && (namedDir === null || t.dir === namedDir),
+    );
     matches = filtered.length > 0 ? [filtered[0]!] : [];
   }
 
   if (matches.length === 0) {
-    return stopResult('account', isYesterday ? 'No trade from yesterday was found.' : 'No recent closed trade was found.');
+    const sideLabel = namedDir === 1 ? 'long ' : namedDir === -1 ? 'short ' : '';
+    return stopResult(
+      'account',
+      isYesterday ? `No ${sideLabel}trade from yesterday was found.` : `No recent closed ${sideLabel}trade was found.`,
+    );
   }
   if (matches.length > 1) {
     return stopResult(
@@ -753,12 +786,15 @@ export function resolveHistoryTrade(
   const baseSizeMatch = new RegExp(`\\b(\\d+(?:\\.\\d+)?)\\s+${coinPat}\\b`).exec(sizeScan);
   const dollarSizeMatch = /\$(\d+(?:\.\d+)?)/.exec(sizeScan);
 
-  // Side override check ("same as yesterday but short", "opposite side", "reversed", "umgekehrt", "andersrum")
-  const wantsFlip = /\b(?:opposite\s+side|other\s+side|revers\w*|flipp?\w*|andersrum|umgekehrt|gegenteil)\b/.test(low);
-  const explicitShort =
-    /\b(?:but\s+|instead\s+|as\s+a\s+|aber\s+|als\s+)?short(?:\s+instead)?\b/.test(low) && !/\byesterday(?:'?s)?\s+short\b/.test(low);
-  const explicitLong =
-    /\b(?:but\s+|instead\s+|as\s+a\s+|aber\s+|als\s+)?long(?:\s+instead)?\b/.test(low) && !/\byesterday(?:'?s)?\s+long\b/.test(low);
+  // Side override check ("same as yesterday but short", "same as yesterday but on the other side", "same as yesterday but the other way", "opposite side", "reversed", "umgekehrt", "andersrum")
+  const wantsFlip =
+    /\b(?:opposite\s+side|other\s+side|other\s+way(?:\s+(?:round|around))?|revers\w*|flipp?\w*|andersrum|umgekehrt|gegenteil)\b/.test(low);
+  const lowWithoutPastSide = low
+    .replace(/\b(?:yesterday(?:'?s)?|last(?:\s+closed)?|most\s+recent(?:\s+closed)?)\s+(?:[a-z0-9:-]+\s+){0,2}(?:long|short)\b/g, ' ')
+    .replace(/\bsame\s+(?:[a-z0-9:-]+\s+)?(?:long|short)\s+(?:as|from)\s+yesterday\b/g, ' ')
+    .replace(/\b(?:long|short)\s+(?:trade\s+)?(?:from\s+yesterday|von\s+gestern)\b/g, ' ');
+  const explicitShort = /\bshort\b/.test(lowWithoutPastSide);
+  const explicitLong = /\blong\b/.test(lowWithoutPastSide);
   if (explicitLong && explicitShort) {
     return stopResult('account', 'Long or short? Keep one.');
   }
