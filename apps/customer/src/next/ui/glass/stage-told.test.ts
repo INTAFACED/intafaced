@@ -144,7 +144,7 @@ it('answers with the same last tenth as Home and never offers a remembered balan
 });
 
 // Catches: "You own no Bitcoin. From your own account, as it is now." to somebody with 0.049 BTC in trading, and the wallet's 0.00091 ETH told as all of theirs,
-// while the trading account couldn't be read (project-state#5644). The list of coins is there all the same, only without that place, so its type says nothing.
+// while the trading account couldn't be read. The list of coins is there all the same, only without that place, so its type says nothing.
 describe('a place that couldn’t be read', () => {
   const coin = (asset: string, amount: string) => ({ asset, amount, sure: true }),
     unread = { missing: 'unread', why: 'offline' } as const,
@@ -232,16 +232,14 @@ describe('a place that couldn’t be read', () => {
     const spot = { ...BTC, id: 'BTC-USDC', kind: 'spot' as const, sizeStep: '0.001', minValue: '10' },
       line = ({ holdings, money, positions, account }: Plug) =>
         createSay({
-          ...{
-            holdings,
-            positions,
-            account,
-            gaps: money!.gaps,
-            markets: live([spot]),
-            quotes: live({ 'BTC-USDC': { mark: '50000', bid: '49999', ask: '50001' } }),
-            orders: live([]),
-            watchlist: live([]),
-          },
+          holdings,
+          positions,
+          account,
+          gaps: money!.gaps,
+          markets: live([spot]),
+          quotes: live({ 'BTC-USDC': { mark: '50000', bid: '49999', ask: '50001' } }),
+          orders: live([]),
+          watchlist: live([]),
           setting: () => null,
           lastRisk: () => null,
         })('close btc', null).problems.map((x) => x.words);
