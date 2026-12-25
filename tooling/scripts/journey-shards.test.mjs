@@ -50,6 +50,11 @@ test('the plan main runs holds every launch walk exactly once', () => {
   assert.ok(plan.length <= MAX_SHARDS);
   const ownStack = (f) => bringsItsStack(fs.readFileSync(path.join(JOURNEY_DIR, f), 'utf8'));
   for (const files of plan) assert.equal(new Set(files.map(ownStack)).size, 1, `${files.join(' ')}: one brings its own stack`);
+  // Catch a move or rename before main starts a different walk ahead of the planner.
+  const workflow = fs.readFileSync('.github/workflows/real-app-journeys.yml', 'utf8');
+  const first = /^  FIRST_JOURNEY: (\S+)$/m.exec(workflow)?.[1];
+  assert.deepEqual(plan[0], [first]);
+  assert.ok(ownStack(first));
 });
 
 test('a journey file names its journey; a part file names its journey too', () => {
