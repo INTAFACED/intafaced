@@ -19,6 +19,7 @@ const faults = () => {
     if (/auto|scroll/.test(s.overflowY) && v > 0.9) out.push(`bar| ${Math.round(v)} ${name(e)} ${s.scrollbarWidth}`);
     if (/auto|scroll/.test(s.overflowX) && h > 0.9) out.push(`bar- ${Math.round(h)} ${name(e)} ${s.scrollbarWidth}`);
   }
+  for (const e of document.querySelectorAll('body *')) { const s = getComputedStyle(e); if (/auto|scroll/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 1 && e.clientWidth) out.push(`sideways ${name(e)} ${e.scrollWidth}/${e.clientWidth}`); }
   return [...new Set(out)];
 };
 /** Which letters each text is really drawn with. */
@@ -63,7 +64,7 @@ for (const [name, from] of all) {
       // Only the date is the recording's; timers and pictures run as they do for anybody.
       await page.addInitScript((off) => { const Real = Date, now = () => Real.now() + off; globalThis.Date = new Proxy(Real, { construct: (T, a, N) => Reflect.construct(T, a.length ? a : [now()], N === globalThis.Date ? T : N), apply: () => new Real(now()).toString(), get: (T, k) => (k === 'now' ? now : Reflect.get(T, k)) }); }, room.at - Date.now());
       await page.addInitScript((keep) => { for (const [k, v] of Object.entries(keep)) try { localStorage.setItem(k, v); } catch {} }, room.keep ?? {});
-      await page.goto(AT + room.url, { timeout: 30000 }); await page.waitForTimeout(4500);
+      await page.goto(AT + room.url, { timeout: 30000 }); await page.waitForTimeout(6000);
       if (ACTS[name]) { await ACTS[name](page); await page.waitForTimeout(1200); }
       await page.screenshot({ path: `${out}/${size}-${name}.png`, timeout: 20000 });
       const it = (mine[size] = { faults: await page.evaluate(faults), errors });
