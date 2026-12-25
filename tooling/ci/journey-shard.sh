@@ -10,9 +10,11 @@
 #   journey-shard.sh start [--no-admin]          starts the stack (LOCAL_STACK_TEST_MARKETS); --no-admin skips the founder console
 #   journey-shard.sh markets                     opens the TEST markets
 #   journey-shard.sh content                     loads the TEST content
-#   journey-shard.sh images                      starts the Node build and identifies the Rust inputs
+#   journey-shard.sh images                      identifies the Rust and Node-deps inputs and starts pulling Compose base images
 #   journey-shard.sh rust-images                 starts the two Rust builds, warming Docker before the walk
+#   journey-shard.sh node-image                  starts the Node image build (using cached deps when warm) before the walk
 #   journey-shard.sh save-images                 packs only the cold Rust builds after a green walk
+#   journey-shard.sh save-deps                   packs only the cold Node deps stage after a green walk
 #   journey-shard.sh journeys                    runs JOURNEY_FILES in the running app
 #   journey-shard.sh shard "<journey files>"     runs them as one machine of the run: a walk that failed is in its report, which
 #                                                the run's verdict reads, so only a machine that broke ends red here
@@ -55,34 +57,72 @@ case "${1:-}" in
   # joins a build that is still running and takes the layers of one that ended, so what starts here is minutes less to wait
   # there, and the walk still fails when an image does not build. One not named here is only built later.
   images)
-    nohup docker buildx build --output type=cacheonly --file Dockerfile . > "${RUNNER_TEMP:?}/image-Dockerfile.log" 2>&1 &
-    # Both Dockerfiles live under crates. Include names, modes and blob ids for everything they copy.
+    # Pre-pull the third-party base images the tester compose stack needs, in parallel with setup.
+    for img in $(sed -nE 's/^[[:space:]]+image:[[:space:]]*([^[:space:]#]+).*/\1/p' docker-compose.yml | grep -E '^(postgres|nats):' | sort -u) \
+      $(sed -nE 's/^[[:space:]]+foundry:[[:space:]]*docker-image:\/\/([^[:space:]#]+).*/\1/p' docker-compose.tester.yml | sort -u); do
+      nohup docker pull "$img" > "${RUNNER_TEMP:?}/image-pull-$(tr '/:@' '---' <<<"$img").log" 2>&1 &
+    done
+    # Both Rust Dockerfiles live under crates; Node deps depend only on Dockerfile, .dockerignore, lockfile, patches and package manifests.
     id=$(git ls-files -s -z -- .dockerignore 'Cargo.*' rust-toolchain.toml crates | sha256sum | cut -d' ' -f1)
-    echo "key=compose-rust-v1-$RUNNER_OS-$RUNNER_ARCH-$id" >> "$GITHUB_OUTPUT"
+    deps_id=$(git ls-files -s -z -- Dockerfile .dockerignore package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc patches 'apps/*/package.json' 'packages/*/package.json' 'services/*/package.json' | sha256sum | cut -d' ' -f1)
+    {
+      echo "key=compose-rust-v1-$RUNNER_OS-$RUNNER_ARCH-$id"
+      echo "deps_key=compose-node-deps-v1-$RUNNER_OS-$RUNNER_ARCH-$deps_id"
+    } >> "$GITHUB_OUTPUT"
+    ;;
+
+  node-image)
+    # The loopback tag is a local BuildKit input for the deps stage only. Compose still builds and names its own images.
+    dir=${RUNNER_TEMP:?}/compose-node-deps
+    nohup bash -euo pipefail -c '
+      dir=$1 cache_hit=$2 save_images=$3
+      tag=localhost:1/compose-node-deps
+      warm=false
+      if [ "$cache_hit" = true ]; then
+        if (cd "$dir" && sha256sum images.tar | cmp - digest && docker load -i images.tar) &&
+          docker image inspect "$tag" >/dev/null; then
+          warm=true
+        else
+          echo "::warning::Unreadable Node deps image cache, building cold"
+        fi
+      fi
+      if [ "$warm" = true ]; then
+        docker buildx build --cache-from "$tag" --output type=cacheonly --file Dockerfile .
+      elif [ "$save_images" = true ]; then
+        docker buildx build --target deps --cache-to type=inline --load --tag "$tag" --file Dockerfile .
+        docker buildx build --cache-from "$tag" --output type=cacheonly --file Dockerfile .
+      else
+        docker buildx build --output type=cacheonly --file Dockerfile .
+      fi
+    ' _ "$dir" "${CACHE_HIT:-}" "${SAVE_IMAGES:-}" > "${RUNNER_TEMP:?}/image-Dockerfile.log" 2>&1 &
     ;;
 
   rust-images)
     # The loopback tags are local BuildKit inputs only. Compose still builds and names its own images.
     dir=${RUNNER_TEMP:?}/compose-rust
-    warm=false
-    if [ "${CACHE_HIT:-}" = true ]; then
-      if (cd "$dir" && sha256sum images.tar | cmp - digest && docker load -i images.tar) &&
-        docker image inspect localhost:1/compose-bank localhost:1/compose-ledger >/dev/null; then
-        warm=true
-      else
-        echo "::warning::Unreadable Rust image cache, building cold"
+    nohup bash -euo pipefail -c '
+      dir=$1 cache_hit=$2 save_images=$3 temp=$4
+      warm=false
+      if [ "$cache_hit" = true ]; then
+        if (cd "$dir" && sha256sum images.tar | cmp - digest && docker load -i images.tar) &&
+          docker image inspect localhost:1/compose-bank localhost:1/compose-ledger >/dev/null; then
+          warm=true
+        else
+          echo "::warning::Unreadable Rust image cache, building cold"
+        fi
       fi
-    fi
-    for service in bank ledger; do
-      tag=localhost:1/compose-$service
-      args=(--output type=cacheonly)
-      if [ "$warm" = true ]; then
-        args+=(--cache-from "$tag")
-      elif [ "${SAVE_IMAGES:-}" = true ]; then
-        args=(--cache-to type=inline --load --tag "$tag")
-      fi
-      nohup docker buildx build "${args[@]}" --file "crates/svc-$service/Dockerfile" . > "$RUNNER_TEMP/image-$service.log" 2>&1 &
-    done
+      for service in bank ledger; do
+        tag=localhost:1/compose-$service
+        args=(--output type=cacheonly)
+        if [ "$warm" = true ]; then
+          args+=(--cache-from "$tag")
+        elif [ "$save_images" = true ]; then
+          args=(--cache-to type=inline --load --tag "$tag")
+        fi
+        docker buildx build "${args[@]}" --file "crates/svc-$service/Dockerfile" . > "$temp/image-$service.log" 2>&1 &
+      done
+      wait
+    ' _ "$dir" "${CACHE_HIT:-}" "${SAVE_IMAGES:-}" "${RUNNER_TEMP:?}" > "${RUNNER_TEMP:?}/image-rust-load.log" 2>&1 &
     ;;
 
   save-images)
@@ -91,6 +131,16 @@ case "${1:-}" in
     mkdir -p "$RUNNER_TEMP/compose-rust"
     cd "$RUNNER_TEMP/compose-rust"
     docker save -o images.tar localhost:1/compose-bank localhost:1/compose-ledger
+    sha256sum images.tar > digest
+    ;;
+
+  save-deps)
+    # A failed walk can leave the shard step green for the verdict below. Never publish that run's cache.
+    jq -e '(.errors | length) == 0 and (.stats | .expected > 0 and .unexpected == 0 and .flaky == 0 and .skipped == 0)' "$JOURNEY_REPORT" >/dev/null
+    docker image inspect localhost:1/compose-node-deps >/dev/null
+    mkdir -p "$RUNNER_TEMP/compose-node-deps"
+    cd "$RUNNER_TEMP/compose-node-deps"
+    docker save -o images.tar localhost:1/compose-node-deps
     sha256sum images.tar > digest
     ;;
 
@@ -118,7 +168,7 @@ case "${1:-}" in
     ;;
 
   *)
-    echo "usage: journey-shard.sh stack|start|markets|content|images|rust-images|save-images|journeys|shard" >&2
+    echo "usage: journey-shard.sh stack|start|markets|content|images|node-image|rust-images|save-images|save-deps|journeys|shard" >&2
     exit 2
     ;;
 esac

@@ -680,10 +680,25 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - name: Start the Node image and key the Rust builds
+      - name: Key the Compose builds and start base image pulls
         id: images
         run: bash tooling/ci/journey-shard.sh images
       # Manual branch runs measure the same build as main. Only pushes to main save layers (project-state decision PR #5649).
+      - name: Restore the exact Node deps image
+        id: node-deps
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch')
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/compose-node-deps/images.tar
+            ${{ runner.temp }}/compose-node-deps/digest
+          key: ${{ steps.images.outputs.deps_key }}
+      - name: Start building the Node image
+        env:
+          CACHE_HIT: ${{ steps.node-deps.outputs.cache-hit }}
+          SAVE_IMAGES: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.node-deps.outputs.cache-hit != 'true' }}
+        run: bash tooling/ci/journey-shard.sh node-image
       - name: Restore the exact Rust images
         id: rust
         if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch')
@@ -791,6 +806,20 @@ jobs:
             ${{ runner.temp }}/compose-rust/images.tar
             ${{ runner.temp }}/compose-rust/digest
           key: ${{ steps.images.outputs.key }}
+      - name: Pack the cold Node deps image
+        id: pack-deps
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.node-deps.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: bash tooling/ci/journey-shard.sh save-deps
+      - name: Save the Node deps image
+        if: steps.pack-deps.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/compose-node-deps/images.tar
+            ${{ runner.temp }}/compose-node-deps/digest
+          key: ${{ steps.images.outputs.deps_key }}
 
   # On full runs start Compose while the planner reads the previous runs (project-state#5649).
   first:
