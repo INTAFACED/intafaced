@@ -44,7 +44,6 @@ test('the beta remembers a browser for weeks, signs in whoever passed its login 
     trade: { INTAFACED_BETA_SHORTCUT_REMEMBER_DAYS: '90', INTAFACED_BETA_SHORTCUT_CONFIRM: 'skip' },
     bank: { INTAFACED_BETA_SHORTCUT_CONFIRM: 'skip' },
     agents: { INTAFACED_BETA_SHORTCUT_CONFIRM: 'skip' },
-    p2p: { INTAFACED_BETA_SHORTCUT_CONFIRM: 'skip' },
   });
 });
 
