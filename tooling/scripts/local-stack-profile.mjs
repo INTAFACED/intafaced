@@ -16,7 +16,6 @@ export const PROFILES = Object.freeze({
     'support',
     'tax',
     'agents',
-    'p2p',
     'quant',
     'customer',
     'invitation',

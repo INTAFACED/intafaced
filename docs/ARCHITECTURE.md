@@ -26,7 +26,6 @@ One Postgres schema and role per service. Four are Rust under `crates/`: `svc-ba
 | `svc-trade`    | Listings, the order lifecycle, the door to outside venues, and fees; matches nothing.                                                                    |
 | `svc-ws`       | Public depth and trade stream, plus the authenticated private channels.                                                                                  |
 | `svc-pay`      | Merchant payments and settlement into the ledger.                                                                                                        |
-| `svc-p2p`      | Peer-to-peer trades; a contract holds the coins, never INTAFACED.                                                                                        |
 | `svc-notify`   | Bus events to inbox rows and channels; price alerts.                                                                                                     |
 | `svc-support`  | Tickets and knowledge base.                                                                                                                              |
 | `svc-quant`    | Paper strategy sandbox; its fills never post to the ledger. Bars, fees and venue prices come from `svc-trade`; without it they refuse.                   |

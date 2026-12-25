@@ -3,8 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { Chip } from '@/components/chip';
-import { CardStatusAction, DisputeActions } from '@/components/ops-actions';
-import { DisputeRuling } from '@/components/dispute-ruling';
+import { CardStatusAction } from '@/components/ops-actions';
 import { CustomerBalances } from '@/components/customer-balances';
 import { DeskSectionSet } from '@/components/desk-section-set';
 import { KycDocumentOpen } from '@/components/kyc-document-open';
@@ -84,10 +83,6 @@ function DetailPanel({ spec, row, ctx }: { spec: ReadSpec; row: Row; ctx: RowAct
           </div>
         ))}
       </dl>
-      {(spec.rowAction === 'p2p.dispute.escalate' || spec.rowAction === 'p2p.dispute.sign') && (
-        <DisputeRuling row={row} userId={ctx.userId} onChanged={ctx.onChanged} />
-      )}
-      {spec.rowAction === 'p2p.dispute.escalate' && <DisputeActions row={row} userId={ctx.userId} onChanged={ctx.onChanged} />}
       {spec.rowAction === 'identity.kyc_document.open' && <KycDocumentOpen row={row} userId={ctx.userId} onChanged={ctx.onChanged} />}
       {spec.rowAction === 'identity.kyc_selfie.decide' && (
         <KycSelfieDecide key={row.id} row={row} userId={ctx.userId} onChanged={ctx.onChanged} />

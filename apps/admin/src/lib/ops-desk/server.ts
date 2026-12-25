@@ -1,9 +1,7 @@
 import 'server-only';
 import { replyAccepted, type ProcedureRecord } from '@intafaced/contracts/procedure';
 import { CONTRACT_PROCEDURES } from '@intafaced/contracts/procedure-registry';
-import { P2P_DISPUTES_CONTRACT_RULING, P2P_DISPUTES_GET } from '@intafaced/contracts/p2p-disputes-procedures';
-import { failureRefusal, founderCall, founderRecordCall, type FounderCallContext, type FounderCallResult, partFrom } from '@/lib/desk';
-import type { DisputeFile } from './dispute-ruling';
+import { founderCall, type FounderCallContext, type FounderCallResult, partFrom } from '@/lib/desk';
 import {
   BANK_CUSTOMER_BALANCES,
   BANK_CUSTOMER_ENTRIES,
@@ -71,14 +69,6 @@ export async function loadRead(ctx: FounderCallContext, spec: ReadSpec): Promise
 
 export async function loadTransferDetail(ctx: FounderCallContext, id: string): Promise<ReadOutcome> {
   return loadRead(ctx, { ...PAY_TRANSFER_DETAIL, input: { id } });
-}
-
-export async function loadDisputeFile(ctx: FounderCallContext, tradeId: string): Promise<DisputeFile> {
-  const ruling = await founderRecordCall(ctx, P2P_DISPUTES_CONTRACT_RULING, { tradeId });
-  if (ruling.kind !== 'ok') return failureRefusal('svc-p2p', 'p2p', ruling);
-  const dispute = await founderRecordCall(ctx, P2P_DISPUTES_GET, { tradeId });
-  if (dispute.kind !== 'ok') return failureRefusal('svc-p2p', 'p2p', dispute);
-  return { ok: true, dispute: dispute.data, contract: ruling.data.contract };
 }
 
 export async function loadCustomerBalances(ctx: FounderCallContext, userId: string): Promise<ReadOutcome> {
