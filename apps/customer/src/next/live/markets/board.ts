@@ -30,25 +30,51 @@ function middle(list: readonly Scaled[]): Scaled | null {
 
 /** How alike two markets' days are: 1 is the same way every day. Only days that both have. It is a statistic, no amount. */
 const alike = new WeakMap<Days, WeakMap<Days, number | null>>();
+const SCALE_NUM = Number(SCALE);
 function like(a: Days, b: Days): number | null {
-  const kept = alike.get(a) ?? new WeakMap<Days, number | null>();
-  alike.set(a, kept);
+  let kept = alike.get(a);
+  if (!kept) {
+    kept = new WeakMap<Days, number | null>();
+    alike.set(a, kept);
+  }
   const was = kept.get(b);
   if (was !== undefined) return was;
   const shift = Math.round((a.from - b.from) / DAY);
-  const pairs = a.moves.flatMap((x, i) => {
-    const y = b.moves[i + shift] ?? null;
-    return x === null || y === null ? [] : [[Number(x) / Number(SCALE), Number(y) / Number(SCALE)] as const];
-  });
+  const aMoves = a.moves;
+  const bMoves = b.moves;
+  let count = 0;
+  let sx = 0;
+  let sy = 0;
+  for (let i = 0; i < aMoves.length; i += 1) {
+    const x = aMoves[i];
+    if (x === null || x === undefined) continue;
+    const j = i + shift;
+    if (j < 0 || j >= bMoves.length) continue;
+    const y = bMoves[j];
+    if (y === null || y === undefined) continue;
+    sx += Number(x) / SCALE_NUM;
+    sy += Number(y) / SCALE_NUM;
+    count += 1;
+  }
   let is: number | null = null;
-  if (pairs.length >= ALIKE_DAYS) {
-    const mean = (side: 0 | 1) => pairs.reduce((sum, one) => sum + one[side], 0) / pairs.length;
-    const [mx, my] = [mean(0), mean(1)];
-    let [xy, xx, yy] = [0, 0, 0];
-    for (const [x, y] of pairs) {
-      xy += (x - mx) * (y - my);
-      xx += (x - mx) ** 2;
-      yy += (y - my) ** 2;
+  if (count >= ALIKE_DAYS) {
+    const mx = sx / count;
+    const my = sy / count;
+    let xy = 0;
+    let xx = 0;
+    let yy = 0;
+    for (let i = 0; i < aMoves.length; i += 1) {
+      const x = aMoves[i];
+      if (x === null || x === undefined) continue;
+      const j = i + shift;
+      if (j < 0 || j >= bMoves.length) continue;
+      const y = bMoves[j];
+      if (y === null || y === undefined) continue;
+      const dx = Number(x) / SCALE_NUM - mx;
+      const dy = Number(y) / SCALE_NUM - my;
+      xy += dx * dy;
+      xx += dx * dx;
+      yy += dy * dy;
     }
     is = xx > 0 && yy > 0 ? xy / Math.sqrt(xx * yy) : null;
   }
