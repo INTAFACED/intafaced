@@ -1,10 +1,11 @@
 import { announce } from '../../features/protocol/embedded-wallet/embedded-provider';
 import { runSignRequest, type SignRequest, type SignResult } from '../../features/protocol/plain';
+import { onForgetDeviceSessionKeys } from '../../shared/device-session-key';
 import { firstAddress, type DiscoveredWallet } from '../../shared/eip1193';
 import type { Refused } from '../plug';
 import { cell } from './cell';
 import { chosenOf } from './chosen';
-import { choice, made, madeWallet, userId, wallet, walletNow } from './services';
+import { choice, made, madeWallet, signIn, userId, wallet, walletNow } from './services';
 import type { Get } from './store';
 
 const OWN = 'INTAFACED wallet';
@@ -28,9 +29,11 @@ async function letsIn(one: DiscoveredWallet): Promise<boolean> {
 
 /** The wallet INTAFACED made for this person stands beside the ones their browser brings, as in every other wallet list. */
 async function offer(): Promise<void> {
-  const own = made.read();
+  const own = made.read(),
+    user = userId.read();
   if (!own?.provider || !own.wallet) return;
   const { announcedWallet } = await import('../../features/protocol/embedded-wallet/announced-wallet');
+  if (userId.read() !== user) return;
   const one = announcedWallet(own.provider, own.wallet, OWN);
   shut = !one;
   if (!one) return;
@@ -40,7 +43,7 @@ async function offer(): Promise<void> {
   opened = true;
   const other = chosenOf(walletNow.read().wallets, choice.read());
   // the wallet we made for them asks nothing to open: it signs nothing by itself, so nobody has to press for it. Another one is opened only when it asks nothing either.
-  if (!other || (await letsIn(other))) await wallet.connect(other ?? one);
+  if ((!other || (await letsIn(other))) && userId.read() === user) await wallet.connect(other ?? one);
 }
 
 export const connected = (): string | null => walletNow.read().address?.toLowerCase() ?? null;
@@ -70,9 +73,11 @@ export async function connect(): Promise<Refused | null> {
 
 /** They trade from this one from now on, also the next time on this device. When it says no, the wallet before it stays. */
 export async function use(one: DiscoveredWallet): Promise<'used' | 'declined' | 'silent'> {
-  const { status, connected: before } = walletNow.read();
+  const { status, connected: before } = walletNow.read(),
+    user = userId.read();
   if (status !== 'connected' || before?.provider !== one.provider) {
     await wallet.connect(one);
+    if (userId.read() !== user) return 'silent';
     const { status: now, connected: held, problem } = walletNow.read();
     if (now !== 'connected' || held?.provider !== one.provider) {
       if (status === 'connected' && before && now !== 'connected') await wallet.connect(before);
@@ -108,14 +113,31 @@ export async function sign(request: SignRequest, chainId: number): Promise<SignR
   return runSignRequest(held.provider, address, request, undefined, chainId);
 }
 
+/** Whose wallet this tab holds. */
+let whose: string | null = null;
+function leave(): void {
+  opened = false;
+  ours = null;
+  shut = false;
+  wallet.startAfresh();
+}
+/** The wallet of one person is never the next one's: it closes when nobody is signed in, and when it is somebody else. While that is still being asked, it stays. */
+function whoIsIn(): void {
+  const { session, restoring, restoreFailed } = signIn.read();
+  if (session ? whose !== null && whose !== session.userId : !restoring && !restoreFailed) leave();
+  if (session) whose = session.userId;
+}
+
 export function startWallet(): () => void {
   const again = () => void offer();
-  const stop = made.watch(again);
+  // Hears a sign-out in any tab, and before the page knows of it: a front that closes at that very moment would miss it otherwise.
+  const stops = [signIn.watch(whoIsIn), onForgetDeviceSessionKeys(leave), made.watch(again)];
   window.addEventListener('eip6963:requestProvider', again);
+  whoIsIn();
   wallet.start();
   again();
   return () => {
-    stop();
+    for (const stop of stops) stop();
     window.removeEventListener('eip6963:requestProvider', again);
     wallet.stop();
   };
